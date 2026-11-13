@@ -16,16 +16,17 @@ Last updated: 2026-11-13.
 | M7 | Closures (`func`, `*func`, function values, deferred literals) | ✅ done |
 | M7.1 | Method values (`x.M`, `&x.M`) | ✅ done |
 | M8 | Interfaces (owned/borrowed, assertions, type switches, `error`) | ✅ done |
-| M9–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M9 | Maps (owned `map[K]V`, entry borrows, insertion-order iteration) | ✅ done |
+| M10–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 25 programs, golden stdout, built with the leak check
+* `testdata/run/` — 29 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
-  closures, method values, interfaces, errors, and 6 runtime panic cases). 8 are marked
+  closures, method values, interfaces, errors, maps, and 7 runtime panic cases). 9 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 25 programs, 212 `// ERROR category "message"`
+* `testdata/fail/` — 27 programs, 256 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -50,7 +51,12 @@ Last updated: 2026-11-13.
   while borrowed by a method value, method values outliving the receiver,
   use after moving into `&x.M`, mutating methods through shared refs,
   non-Copy by-value receivers, `Drop`, reference-returning methods,
-  method expressions).
+  method expressions), and maps (`maps.go`, `maps_types.go`: writes,
+  deletes and inserts while an entry or range borrow is live, mutable entry
+  borrows vs. reads, writes through `ref[map]`, moving values out of
+  entries, entry references outliving the map, keys used after being moved
+  in, borrowed keys inserted, invalid key types, comma-ok rules, literal
+  duplicate keys, `make` arity).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -75,6 +81,7 @@ Last updated: 2026-11-13.
 | mergesort (M6, views; Go twin uses sub-slices) | 0.16 | 0.49 | 0.53 | 32640 | 33920 | yes |
 | closures (M7, comparator quicksort + generator) | 0.16 | 0.27 | 0.32 | 16896 | 17920 | yes |
 | shapes (M8, dynamic dispatch + type switch + errors) | 0.26 | 0.11 | 0.11 | 1664 | 2176 | yes |
+| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.24 | 0.42 | 0.57 | 58472 | 32000 | yes |
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -91,10 +98,13 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | mergesort | 17128 | 14472 | 823728 | 2405957 | 1597602 |
 | closures | 17264 | 14472 | 823728 | 2406413 | 1597602 |
 | shapes | 22344 | 18648 | 877008 | 2428671 | 1613986 |
+| maps | 21488 | 18568 | 827824 | 2413839 | 1601698 |
 
 Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
 at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger), ≈ 63 ms/op at
-M8 (24 fixtures). On the
+M8 (24 fixtures); at M9 (29 fixtures) the same machine, noisier that day,
+measured ≈ 85 ms for the M8 tree and ≈ 104 ms for M9 — proportional to the
+added fixtures. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -125,6 +135,15 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   `errors.Is/As`/`%w`; comma-ok assertions are shared-only and need a
   zeroable target; methods of interfaces cannot return references; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
+* Maps: the borrow checker treats a whole map as one place (two entry
+  borrows conflict, even with `ref`s to different keys while one is `mut`);
+  no interface keys; no moving a value out of a map; no `delete` during
+  `range`; `m[k][i] = x` on a missing key panics with GBC's "mutable borrow
+  of missing map key" where Go reports an index error; the in-place
+  `m[k] = append(m[k], ...)` form is not recognized for call-expression
+  keys; no hash seed (no hash-flooding protection); the `maps` benchmark's
+  peak RSS is ~1.8× Go's (dense entry array plus index table, doubled on
+  growth).
 
 ## Log
 
@@ -173,3 +192,21 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   did not compile). Added an `&x.M` hint when a method value
   is assigned to a `*func`. 1 run and 2 fail fixtures (16 annotations);
   sanitizer and fuzz runs clean.
+* 2026-11-13 — M9 maps: proposal 0007; owned `map[K]V` (moved, `clone`
+  deep-copies, destroyed with its entries), hashable keys, nil maps,
+  `make`, literals, `len`, `delete`, comma-ok (`v, ok := m[k]`,
+  `r, ok := &m[k]`), entry borrows `&m[k]` / `mut(m[k])` checked as loans
+  on the map, inserts/op-assign/`++` and same-key in-place `append`,
+  `range` / `range mut(m)` in insertion order, Go-identical sorted `fmt`
+  output. Runtime: dense entry array + open-addressing index in generated C
+  over `gbc_alloc`. Bugs found on the way: `t := s; s = append(s, 2)` was
+  not reported as a use after move (append-in-place is now an update);
+  returning a reborrow through a `ref[map]` parameter was a false
+  positive; fuzzing found two pre-existing crashes (`fmt--`, `make.A()`:
+  package and builtin names used as operands reached IR undiagnosed), fixed
+  by reporting them where the name is resolved, and assignments to
+  non-addressable names now say "cannot assign to". 2 run fixtures
+  (`maps.go` is gocompat and matches Go exactly), 2 panic fixtures, 2 fail
+  fixtures (41 annotations); all 113 compiling line-deletion mutants of the
+  map fixtures produce valid C; sanitizer and 2.5-minute fuzz runs clean;
+  `maps` benchmark ≈ 1.35× faster than Go.

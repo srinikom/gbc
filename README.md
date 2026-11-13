@@ -96,6 +96,20 @@ get := c.Get   // shared borrow of c while get is live
 inc := &c.Inc  // owning: *func(), takes its own copy of c
 ```
 
+Maps are owned values; entries can be borrowed, and the borrow checker
+stops the map from changing while they are
+([`0007-maps.md`](docs/design/0007-maps.md)):
+
+```go
+counts := map[string]int{}
+counts["go"]++                  // inserts (the key moves into the map)
+r := &counts["go"]              // borrows the entry (Go cannot do this)
+fmt.Println(*r, counts)         // 1 map[go:1]; keys print sorted, as in Go
+for k, v := range mut(counts) { // iteration in insertion order; v is mut[int]
+	*v += len(*k)
+}
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

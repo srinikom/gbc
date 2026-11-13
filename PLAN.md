@@ -38,6 +38,14 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 
 ## Decisions made
 
+* M9: maps are owned (moved, `clone` deep-copies); lookups borrow the key,
+  inserts move it; `&m[k]` / `mut(m[k])` borrow entries (a loan on the
+  whole map); writes through `m[k].f` panic on a missing key; nil-map
+  inserts panic as in Go; iteration is in insertion order and holds a
+  borrow of the map for the loop (`range mut(m)` for mutable values);
+  `fmt` sorts keys like Go. Keys: booleans, numbers, strings, and
+  arrays/structs of them.
+
 * M7.1: `x.M` is a borrowing closure over the receiver place (exclusive
   for `mut[T]` receivers and mutating interface methods); `&x.M` is an
   owning `*func` that moves or copies the receiver. By-value receivers

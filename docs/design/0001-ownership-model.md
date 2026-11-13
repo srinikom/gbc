@@ -128,7 +128,8 @@ conservatively:
 
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
-goroutines, channels, `select`, maps, recursive closures, closures
+goroutines, channels, `select`, interface map keys and moving values out
+of maps (maps: 0007-maps.md), recursive closures, closures
 returning references, generics, package-level variables, imports other than
 `fmt` and `errors`,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
