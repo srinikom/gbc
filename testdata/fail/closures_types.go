@@ -30,7 +30,7 @@ func main() {
 	y := 5
 	y() // ERROR type "cannot call non-function y"
 	rv := R{N: 1}
-	mv := rv.Get    // ERROR unsupported "method value"
+	mv := R.Get     // ERROR unsupported "method expression"
 	println(o == o) // ERROR type "invalid operation"
 	noop()()        // ERROR type "noop(...) (no value) used as function"
 	_, _, _, _, _, _, _, _ = fs, h, k, n, m, o, mv, rv

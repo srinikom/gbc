@@ -351,7 +351,7 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	if x.Type.Kind == Invalid {
 		return invalid
 	}
-	t, n, _ := derefAll(x.Type)
+	t, n, shared := derefAll(x.Type)
 	mode := x.Mode
 	if n > 0 {
 		mode = Variable
@@ -365,15 +365,16 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 			return TV{Mode: mode, Type: st.Fields[i].Type}
 		}
 	}
-	if t.Kind == Named {
-		if _, ok := t.Name.Methods[e.Sel.Name]; ok {
-			c.unsupported(e.Pos(), "method value (call the method directly)")
-			return invalid
+	if IsIface(t) {
+		if i := t.MethodIndex(e.Sel.Name); i >= 0 {
+			m := Under(t).Methods[i]
+			return c.methodValue(e, x, &MethodVal{Iface: t, Index: i, Mut: m.Mut, Sig: m.Sig}, shared)
 		}
 	}
-	if IsIface(t) && t.MethodIndex(e.Sel.Name) >= 0 {
-		c.unsupported(e.Pos(), "method value (call the method directly)")
-		return invalid
+	if t.Kind == Named {
+		if m, ok := t.Name.Methods[e.Sel.Name]; ok {
+			return c.methodValue(e, x, &MethodVal{Func: m, Mut: m.RecvKind == RecvMut, Sig: m.Sig()}, shared)
+		}
 	}
 	c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (type %s has no field or method %s)", exprStr(e), x.Type, e.Sel.Name)
 	return invalid
@@ -452,6 +453,19 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 			tv := c.funcLit(fl, true)
 			c.info.Types[e.X] = tv
 			return tv
+		}
+		if sel, ok := unparen(e.X).(*ast.SelectorExpr); ok {
+			x := c.expr(sel, nil)
+			if mv := c.info.MethodVals[sel]; mv != nil {
+				if x.Type.Kind == Invalid {
+					return invalid
+				}
+				mv.Owned = true
+				return TV{Mode: Value, Type: NewFunc(mv.Sig.Params, mv.Sig.Elem, true)}
+			}
+			if x.Type.Kind == Invalid {
+				return invalid
+			}
 		}
 		if cl, ok := unparen(e.X).(*ast.CompositeLit); ok {
 			var h *Type
@@ -889,6 +903,10 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	}
 	if tv.Type.Kind == View && t.Kind == MutView {
 		c.errorf(e.Pos(), diag.Mutability, "cannot use shared view %s as mutview[%s]; create a mutable view with mut(s[a:b])", exprStr(e), t.Elem)
+		return false
+	}
+	if sel, ok := unparen(e).(*ast.SelectorExpr); ok && t.Kind == OwnFn && c.info.MethodVals[sel] != nil {
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s; write &%s for an owning method value", exprStr(e), tv.Type, t, ctx, exprStr(e))
 		return false
 	}
 	if _, ok := unparen(e).(*ast.FuncLit); ok && t.Kind == OwnFn {

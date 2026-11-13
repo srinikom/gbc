@@ -1069,7 +1069,8 @@ func (g *gen) envName(fn *ir.Func) string {
 	fmt.Fprintf(&b, "typedef struct %s {\n", name)
 	for i, id := range fn.Captures {
 		et := fn.Locals[id].Type.Elem
-		if fn.Src.Owned {
+		if fn.Src.Owned || types.IsIfaceRef(fn.Locals[id].Type) {
+			// owned values, or a borrowed interface pair (method values)
 			fmt.Fprintf(&b, "\t%s c%d;\n", g.ctype(et), i)
 		} else {
 			fmt.Fprintf(&b, "\t%s *c%d;\n", g.ctype(et), i)
@@ -1182,7 +1183,11 @@ func (f *fgen) makeClosure(r *ir.MakeClosure) string {
 		fmt.Fprintf(&f.decl, "\t%s %s;\n", env, v)
 	}
 	var parts []string
-	for _, p := range r.Places {
+	for i, p := range r.Places {
+		if types.IsIfaceRef(r.Fn.Locals[r.Fn.Captures[i]].Type) {
+			parts = append(parts, f.place(p))
+			continue
+		}
 		parts = append(parts, "&"+f.place(p))
 	}
 	return fmt.Sprintf("({ %s = (%s){ %s }; (gbc_fnval){ (void (*)(void))%s, &%s, NULL }; })", v, env, strings.Join(parts, ", "), tramp, v)

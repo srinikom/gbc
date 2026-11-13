@@ -440,3 +440,30 @@ func FmtMethod(t *Type) (*Func, bool) {
 	}
 	return nil, false
 }
+
+// methodValue checks x.M used as a value (docs/design/0006-method-values.md).
+func (c *checker) methodValue(e *ast.SelectorExpr, x TV, mv *MethodVal, shared bool) TV {
+	name := mv.Name()
+	if mv.Func != nil {
+		m := mv.Func
+		c.info.Uses[e.Sel] = m
+		if m.Name == "Drop" {
+			c.errorf(e.Sel.Pos(), diag.Type, "Drop cannot be used as a value: it runs automatically when the value is destroyed")
+			return invalid
+		}
+		if m.RecvKind == RecvValue && !IsCopy(m.RecvBase.Type()) {
+			c.errorf(e.Pos(), diag.Type, "cannot use method %s as a value: its receiver of non-copyable type %s is taken by value (use a ref[%s] receiver)", name, m.RecvBase.Name, m.RecvBase.Name)
+			return invalid
+		}
+	}
+	if IsRef(mv.Sig.Elem) {
+		c.errorf(e.Pos(), diag.Unsupported, "method %s returns a reference and cannot be used as a function value", name)
+		return invalid
+	}
+	if mv.Mut && shared {
+		c.errorf(e.Pos(), diag.Mutability, "cannot use mutating method %s as a value through a shared reference %s", name, exprStr(e.X))
+		return invalid
+	}
+	c.info.MethodVals[e] = mv
+	return TV{Mode: Value, Type: NewFunc(mv.Sig.Params, mv.Sig.Elem, false)}
+}

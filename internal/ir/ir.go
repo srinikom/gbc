@@ -389,6 +389,8 @@ type Program struct {
 	Main  *Func
 	Info  *types.Info
 	lits  map[*types.Func]*Func
+	// thunks: lifted functions of method values, by name
+	thunks map[string]*Func
 }
 
 // ---- printing (for debugging and golden tests) ----

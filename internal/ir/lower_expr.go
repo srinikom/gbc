@@ -301,6 +301,11 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 			if fl, ok := types.Unparen(e.X).(*ast.FuncLit); ok {
 				return b.makeClosure(fl, true, tv.Type)
 			}
+			if sel, ok := types.Unparen(e.X).(*ast.SelectorExpr); ok {
+				if mv := b.info.MethodVals[sel]; mv != nil {
+					return b.methodValue(sel, mv, tv.Type)
+				}
+			}
 			if cl, ok := types.Unparen(e.X).(*ast.CompositeLit); ok {
 				inner := b.typeOf(cl)
 				t := b.temp(inner, cl.Pos())
@@ -330,7 +335,12 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 			return &Builtin{Name: "strindex", Args: []Operand{s, i}, Type: types.TUint8}
 		}
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
-	case *ast.SelectorExpr, *ast.StarExpr:
+	case *ast.SelectorExpr:
+		if mv := b.info.MethodVals[e]; mv != nil {
+			return b.methodValue(e, mv, tv.Type)
+		}
+		return &Use{Op: placeOp(b.place(e), tv.Type)}
+	case *ast.StarExpr:
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	case *ast.TypeAssertExpr:
 		ai := b.info.Asserts[e]

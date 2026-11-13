@@ -205,6 +205,24 @@ type CallInfo struct {
 	Mut     bool     // CallIface: mutating method
 }
 
+// MethodVal describes a method value x.M (docs/design/0006).
+type MethodVal struct {
+	Func  *Func // concrete method, or nil for an interface method
+	Iface *Type // interface type (interface method values)
+	Index int   // interface method index
+	Mut   bool  // the receiver is borrowed exclusively
+	Owned bool  // &x.M: the receiver moves into the closure
+	Sig   *Type // kind Fn
+}
+
+// Name returns a readable name of the method.
+func (mv *MethodVal) Name() string {
+	if mv.Func != nil {
+		return mv.Func.FullName()
+	}
+	return mv.Iface.String() + "." + Under(mv.Iface).Methods[mv.Index].Name
+}
+
 // AssertInfo describes a type assertion x.(T) (docs/design/0005).
 type AssertInfo struct {
 	Iface   *Type // static interface type of x
@@ -223,20 +241,21 @@ type TypeSwitchInfo struct {
 
 // Info is the output of type checking.
 type Info struct {
-	Types     map[ast.Expr]TV
-	Defs      map[*ast.Ident]Object
-	Uses      map[*ast.Ident]Object
-	Calls     map[*ast.CallExpr]*CallInfo
-	Fields    map[*ast.SelectorExpr]int // field index for field selections
-	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
-	Asserts   map[*ast.TypeAssertExpr]*AssertInfo
-	Switches  map[*ast.TypeSwitchStmt]*TypeSwitchInfo
-	ErrorsNew *Func                  // prelude constructor behind errors.New / fmt.Errorf
-	Funcs     []*Func                // in source order, including methods
-	Lits      map[*ast.FuncLit]*Func // function literals
-	FuncVals  map[*ast.Ident]*Func   // named functions used as values
-	TypeNames []*TypeName            // in source order
-	Main      *Func
+	Types      map[ast.Expr]TV
+	Defs       map[*ast.Ident]Object
+	Uses       map[*ast.Ident]Object
+	Calls      map[*ast.CallExpr]*CallInfo
+	Fields     map[*ast.SelectorExpr]int // field index for field selections
+	Implicit   map[ast.Node]*Var         // vars declared without an identifier (unused today)
+	Asserts    map[*ast.TypeAssertExpr]*AssertInfo
+	Switches   map[*ast.TypeSwitchStmt]*TypeSwitchInfo
+	ErrorsNew  *Func // prelude constructor behind errors.New / fmt.Errorf
+	MethodVals map[*ast.SelectorExpr]*MethodVal
+	Funcs      []*Func                // in source order, including methods
+	Lits       map[*ast.FuncLit]*Func // function literals
+	FuncVals   map[*ast.Ident]*Func   // named functions used as values
+	TypeNames  []*TypeName            // in source order
+	Main       *Func
 }
 
 func (in *Info) TypeOf(e ast.Expr) *Type {

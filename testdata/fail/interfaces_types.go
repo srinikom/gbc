@@ -73,7 +73,7 @@ func main() {
 	var mi mut[Shape] = m
 	_, ok := mi.(Circle) // ERROR unsupported "comma-ok type assertion on a mutable interface reference"
 	_, ok = s.(Destroy)
-	f := s.Area                         // ERROR unsupported "method value"
+	f := Shape.Area                     // ERROR unsupported "method expression"
 	defer s.Area()                      // ERROR unsupported "defer of s.Area is not supported"
 	var e error = fmt.Errorf("x %w", c) // ERROR type "unsupported verb %w"
 	_, _, _, _, _, _, _, _, _ = b, ro, w, miss, mr, own, r2, n, ok

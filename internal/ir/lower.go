@@ -44,7 +44,7 @@ type builder struct {
 // Build lowers every checked function to IR. It must only be called when
 // type checking reported no errors.
 func Build(info *types.Info) *Program {
-	prog := &Program{Info: info, lits: map[*types.Func]*Func{}}
+	prog := &Program{Info: info, lits: map[*types.Func]*Func{}, thunks: map[string]*Func{}}
 	for _, f := range info.Funcs {
 		fn := buildFunc(prog, info, f)
 		prog.Funcs = append(prog.Funcs, fn)
@@ -1323,4 +1323,103 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 	b.loops = b.loops[:len(b.loops)-1]
 	b.cur = end
 	b.popScope(s.End())
+}
+
+// ---- method values (docs/design/0006-method-values.md) ----
+
+// methodValue lowers x.M / &x.M to a closure over the receiver place.
+func (b *builder) methodValue(e *ast.SelectorExpr, mv *types.MethodVal, t *types.Type) *MakeClosure {
+	p := b.derefAll(b.placeOrTemp(e.X))
+	rt := b.fn.PlaceType(p)
+	fn := b.methodThunk(mv, rt, e.Pos())
+	mc := &MakeClosure{Fn: fn, Owned: mv.Owned, Type: t, Pos: e.Pos()}
+	if mv.Owned {
+		mc.Ops = []Operand{placeOp(p, rt)}
+	} else {
+		mc.Places = []Place{p}
+		mc.Mut = []bool{mv.Mut}
+	}
+	return mc
+}
+
+// methodThunk returns the lifted function of a method value: its single
+// capture is the receiver (a pointer to it; for borrowing interface method
+// values, a copy of the borrowed {data, vt} pair).
+func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos) *Func {
+	kind := "fm"
+	if mv.Owned {
+		kind = "fmown"
+	}
+	name := mv.Name() + "-" + kind
+	if fn, ok := b.prog.thunks[name]; ok {
+		return fn
+	}
+	sig := mv.Sig
+	src := &types.Func{Name: name, Owned: mv.Owned, Pos: pos}
+	for _, p := range sig.Params {
+		src.Params = append(src.Params, &types.Var{Name: "_", Type: p})
+	}
+	if !(sig.Elem.Kind == types.Tuple && len(sig.Elem.Elems) == 0) {
+		if sig.Elem.Kind == types.Tuple {
+			src.Results = sig.Elem.Elems
+		} else {
+			src.Results = []*types.Type{sig.Elem}
+		}
+	}
+	nb := &builder{prog: b.prog, info: b.info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{}, deferM: map[*ast.DeferStmt]*deferRec{}}
+	fn := &Func{Name: name, Src: src, Ret: -1, RetType: src.Result(), Pos: pos, End: pos}
+	b.prog.thunks[name] = fn
+	nb.fn = fn
+	nb.cur = nb.newBlock()
+	nb.pushScope()
+	var ct *types.Type
+	switch {
+	case mv.Owned:
+		ct = types.NewRawRef(rt, true) // &env->c0
+	case types.IsIface(rt):
+		ct = types.NewRef(rt) // the borrowed pair itself
+		if mv.Mut {
+			ct = types.NewMutRef(rt)
+		}
+	default:
+		ct = types.NewRawRef(rt, mv.Mut)
+	}
+	capID := nb.newLocal("recv", ct, pos, LocalParam)
+	fn.Locals[capID].Capture = true
+	fn.Params = append(fn.Params, capID)
+	fn.Captures = append(fn.Captures, capID)
+	var args []Operand
+	for _, p := range sig.Params {
+		id := nb.newLocal("", p, pos, LocalParam)
+		fn.Params = append(fn.Params, id)
+		args = append(args, placeOp(Place{Local: id}, p))
+	}
+	if len(src.Results) > 0 {
+		fn.Ret = nb.newLocalNoScope("", fn.RetType, pos, LocalReturn)
+	}
+	recv := Place{Local: capID}.WithProj(Proj{Kind: ProjDeref})
+	var call Rvalue
+	if mv.Func == nil {
+		call = &CallIface{Recv: recv, Iface: mv.Iface, Index: mv.Index, Mut: mv.Mut, Args: args, Sig: sig, Pos: pos}
+	} else {
+		m := mv.Func
+		var op Operand
+		switch m.RecvKind {
+		case types.RecvValue:
+			op = Operand{Kind: OpCopy, Place: recv, Type: rt}
+		default:
+			r := nb.temp(m.Recv.Type, pos)
+			nb.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: recv, Pos: pos}, true, pos)
+			op = placeOp(Place{Local: r}, m.Recv.Type)
+		}
+		call = &Call{Func: m, Args: append([]Operand{op}, args...)}
+	}
+	if fn.Ret >= 0 {
+		nb.assign(Place{Local: fn.Ret}, call, true, pos)
+	} else {
+		nb.emit(&Eval{Src: call, P: pos})
+	}
+	nb.exit(pos)
+	b.prog.Funcs = append(b.prog.Funcs, fn)
+	return fn
 }
