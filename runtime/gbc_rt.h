@@ -496,6 +496,127 @@ __attribute__((noreturn, cold)) static void gbc_panic_assert(const gbc_iface *v,
 	exit(2);
 }
 
+/* ---- maps (docs/design/0007-maps.md) ----
+ * Entries {uint64 h; K k; V v;} live in insertion order in ents[0..n);
+ * h == 0 marks a deleted entry. idx is an open-addressing table of
+ * 2*cap slots holding entry index + 1 (0 = empty), so it is at least half
+ * empty. A nil map has ents == idx == NULL. Key-specific code (hashing,
+ * equality, lookups) is generated per map type. */
+typedef struct gbc_map {
+	void *ents;
+	int32_t *idx;
+	int64_t len; /* live entries */
+	int64_t n;   /* used entries, including deleted ones */
+	int64_t cap; /* entry capacity (a power of two) */
+} gbc_map;
+
+static inline uint64_t gbc_hash64(uint64_t x) {
+	x ^= x >> 33;
+	x *= UINT64_C(0xff51afd7ed558ccd);
+	x ^= x >> 33;
+	x *= UINT64_C(0xc4ceb9fe1a85ec53);
+	x ^= x >> 33;
+	return x;
+}
+
+static inline uint64_t gbc_hash_mix(uint64_t h, uint64_t x) {
+	return gbc_hash64(h ^ (x + UINT64_C(0x9e3779b97f4a7c15) + (h << 6) + (h >> 2)));
+}
+
+static inline uint64_t gbc_hash_bytes(const uint8_t *p, int64_t n) {
+	uint64_t h = UINT64_C(0xcbf29ce484222325);
+	int64_t i = 0;
+	for (; i + 8 <= n; i += 8) {
+		uint64_t w;
+		memcpy(&w, p + i, 8);
+		h = (h ^ w) * UINT64_C(0x100000001b3);
+		h ^= h >> 29;
+	}
+	for (; i < n; i++) h = (h ^ p[i]) * UINT64_C(0x100000001b3);
+	return gbc_hash64(h ^ (uint64_t)n);
+}
+
+static inline uint64_t gbc_hash_f64(double d) {
+	uint64_t u;
+	if (d == 0) d = 0; /* +0 and -0 are equal keys */
+	memcpy(&u, &d, 8);
+	return gbc_hash64(u);
+}
+
+/* final key hash: never 0 (0 marks deleted entries) */
+static inline uint64_t gbc_hash_fin(uint64_t h) { return h | (UINT64_C(1) << 63); }
+
+static void gbc_map_index(gbc_map *m, size_t esize) {
+	uint64_t mask = (uint64_t)m->cap * 2 - 1;
+	memset(m->idx, 0, (size_t)m->cap * 2 * sizeof(int32_t));
+	for (int64_t j = 0; j < m->n; j++) {
+		uint64_t h = *(uint64_t *)((char *)m->ents + (size_t)j * esize);
+		if (!h) continue;
+		uint64_t i = h & mask;
+		while (m->idx[i]) i = (i + 1) & mask;
+		m->idx[i] = (int32_t)(j + 1);
+	}
+}
+
+static gbc_map gbc_map_make(int64_t hint, size_t esize) {
+	if (hint < 0) gbc_panic_cstr("runtime error: makemap: size out of range");
+	int64_t cap = 8;
+	while (cap < hint) {
+		if (cap >= (INT64_C(1) << 30)) gbc_panic_cstr("runtime error: makemap: size out of range");
+		cap *= 2;
+	}
+	gbc_map m = {0};
+	m.ents = gbc_alloc(cap * (int64_t)esize);
+	m.idx = (int32_t *)gbc_alloc(cap * 2 * (int64_t)sizeof(int32_t));
+	m.cap = cap;
+	return m;
+}
+
+/* Make room for one more entry: compact away deleted entries if at least
+ * half are deleted, else double the capacity. Rebuilds the index. */
+static void gbc_map_grow(gbc_map *m, size_t esize) {
+	if (m->len <= m->n / 2) {
+		int64_t j = 0;
+		for (int64_t i = 0; i < m->n; i++) {
+			char *e = (char *)m->ents + (size_t)i * esize;
+			if (!*(uint64_t *)e) continue;
+			if (i != j) memcpy((char *)m->ents + (size_t)j * esize, e, esize);
+			j++;
+		}
+		memset((char *)m->ents + (size_t)j * esize, 0, (size_t)(m->n - j) * esize);
+		m->n = j;
+	} else {
+		if (m->cap >= (INT64_C(1) << 30)) gbc_oom();
+		int64_t nc = m->cap * 2;
+		m->ents = gbc_grow(m->ents, m->cap * (int64_t)esize, nc * (int64_t)esize);
+		gbc_free(m->idx);
+		m->idx = (int32_t *)gbc_alloc(nc * 2 * (int64_t)sizeof(int32_t));
+		m->cap = nc;
+	}
+	gbc_map_index(m, esize);
+}
+
+/* index of the first live entry at or after i, or -1 */
+static inline int64_t gbc_map_next(const gbc_map *m, int64_t i, size_t esize) {
+	for (; i < m->n; i++)
+		if (*(uint64_t *)((char *)m->ents + (size_t)i * esize)) return i;
+	return -1;
+}
+
+static void gbc_map_free(gbc_map *m) {
+	gbc_free(m->ents);
+	gbc_free(m->idx);
+	memset(m, 0, sizeof *m);
+}
+
+__attribute__((noreturn, cold)) static void gbc_panic_nilmap(void) {
+	gbc_panic_cstr("assignment to entry in nil map");
+}
+
+__attribute__((noreturn, cold)) static void gbc_panic_mapkey(void) {
+	gbc_panic_cstr("runtime error: mutable borrow of missing map key");
+}
+
 static void gbc_init(void) {}
 
 static void gbc_finish(void) {

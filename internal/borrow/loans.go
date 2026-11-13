@@ -150,6 +150,19 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt) {
 					nb.union(ls[p.Local])
 				}
 			}
+		case *ir.MapRef:
+			for _, l := range c.loanAt[s] {
+				nb.set(l)
+			}
+			if p := r.Map; len(p.Proj) > 0 && p.Proj[0].Kind == ir.ProjDeref && c.isRef[p.Local] {
+				nb.union(ls[p.Local])
+			}
+		case *ir.MapEntry:
+			// an entry of the map the loop's reference designates: it
+			// holds that reference's loans
+			if p := r.Map; len(p.Proj) > 0 && p.Proj[0].Kind == ir.ProjDeref && c.isRef[p.Local] {
+				nb.union(ls[p.Local])
+			}
 		case *ir.Use:
 			c.operandLoans(ls, r.Op, nb)
 		case *ir.Call:
@@ -338,7 +351,11 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 	case accRead:
 		d = c.errorf(a.pos, cat, "cannot use %s because it is mutably borrowed", name)
 	case accWrite:
-		d = c.errorf(a.pos, cat, "cannot assign to %s because it is borrowed", name)
+		if a.mapOp != "" {
+			d = c.errorf(a.pos, cat, "cannot %s map %s because it is borrowed", a.mapOp, name)
+		} else {
+			d = c.errorf(a.pos, cat, "cannot assign to %s because it is borrowed", name)
+		}
 	case accMove:
 		d = c.errorf(a.pos, cat, "cannot move out of %s because it is borrowed", name)
 	case accTake:
@@ -346,7 +363,9 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 	case accBorrowShared:
 		d = c.errorf(a.pos, cat, "cannot borrow %s as shared because it is also borrowed as mutable", name)
 	case accBorrowMut:
-		if l.mut {
+		if a.mapOp != "" {
+			d = c.errorf(a.pos, cat, "cannot %s map %s because it is borrowed", a.mapOp, name)
+		} else if l.mut {
 			d = c.errorf(a.pos, cat, "cannot borrow %s as mutable more than once at a time", name)
 		} else {
 			d = c.errorf(a.pos, cat, "cannot borrow %s as mutable because it is also borrowed as shared", name)
@@ -381,7 +400,10 @@ func (c *funcChecker) checkReturn(held bitset, ret *ir.Return) {
 	held.each(func(li int) {
 		l := c.loans[li]
 		loc := c.fn.Locals[l.place.Local]
-		if loc.Kind == ir.LocalParam && types.IsRef(loc.Type) && len(l.place.Proj) > 0 && l.place.Proj[0].Kind == ir.ProjDeref {
+		if types.IsRef(loc.Type) && len(l.place.Proj) > 0 && l.place.Proj[0].Kind == ir.ProjDeref {
+			// data behind a reference: a parameter's referent outlives the
+			// call; any other reference local's own loans were inherited by
+			// the reborrow and are checked separately
 			return
 		}
 		var d *diag.Diagnostic

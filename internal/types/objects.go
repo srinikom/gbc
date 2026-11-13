@@ -154,7 +154,7 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview"} {
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }
@@ -251,11 +251,19 @@ type Info struct {
 	Switches   map[*ast.TypeSwitchStmt]*TypeSwitchInfo
 	ErrorsNew  *Func // prelude constructor behind errors.New / fmt.Errorf
 	MethodVals map[*ast.SelectorExpr]*MethodVal
+	MapIndex   map[*ast.IndexExpr]*MapIndex
 	Funcs      []*Func                // in source order, including methods
 	Lits       map[*ast.FuncLit]*Func // function literals
 	FuncVals   map[*ast.Ident]*Func   // named functions used as values
 	TypeNames  []*TypeName            // in source order
 	Main       *Func
+}
+
+// MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).
+type MapIndex struct {
+	Map     *Type // the map type (underlying)
+	KeyRef  bool  // the key has type ref[K]/mut[K] (lookups only, or Copy K)
+	CommaOk bool  // v, ok := m[k] or r, ok := &m[k]
 }
 
 func (in *Info) TypeOf(e ast.Expr) *Type {

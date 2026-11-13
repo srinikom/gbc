@@ -137,6 +137,10 @@ func (c *funcChecker) initAccess(st bitset, a access, report bool) {
 		if report {
 			c.checkMutable(a)
 		}
+		if a.update {
+			c.checkInit(st, a.place, a.pos, true, report)
+			return
+		}
 		if whole {
 			if parent := c.paths[mp].parent; parent >= 0 {
 				if u := c.firstUninit(st, parent, false); u >= 0 && report && !c.exempt(a.place.Local) {
@@ -248,6 +252,10 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a view (use take(...) on a mutview to leave a zero value, or clone(...))", c.placeName(a.place))
 				return
 			}
+			if l := c.fn.Locals[a.place.Local]; l.Entry != "" {
+				c.errorf(a.pos, diag.Move, "cannot move out of map entry %s; borrow it with &%s, or clone(%s)", l.Entry, l.Entry, l.Entry)
+				return
+			}
 			if types.IsRef(t) {
 				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
 				return
@@ -284,6 +292,10 @@ func (c *funcChecker) checkMutable(a access) {
 			return
 		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.Ref {
+			if a.mapOp != "" {
+				c.errorf(a.pos, diag.Mutability, "cannot %s map %s, which is behind a shared reference", a.mapOp, c.placeName(a.place))
+				return
+			}
 			if a.call {
 				c.errorf(a.pos, diag.Mutability, "cannot call %s through a shared reference: calling a closure may update its captured state", c.placeName(a.place))
 				return

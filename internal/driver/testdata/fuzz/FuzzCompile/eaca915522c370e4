@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("package main\nimport\"fmt\"\nconst(A=iota,0X0)\nconst A00=0\ntype A000000 float64\nfunc fib(n int)int{if 0<0{return 0}\nreturn fib(000)%fib(000)}\nfunc A01(a,b int)int{for 0!=0{a,a=0,0X0}\nreturn 0}\nfunc main(){fmt--}")

@@ -48,6 +48,9 @@ type Local struct {
 	// Capture marks a closure parameter standing for a captured variable
 	// (type ref[T]/mut[T]; uses of the variable are *param).
 	Capture bool
+	// Entry names the map entry (source text "m[k]") a MapRef temporary
+	// points at, for diagnostics.
+	Entry string
 }
 
 // Display returns a user-facing name for diagnostics.
@@ -182,6 +185,36 @@ type SliceRef struct {
 	Pos    token.Pos
 }
 
+// MapMode selects what a MapRef does when the key is missing.
+type MapMode int
+
+const (
+	MapZero      MapMode = iota // shared lookup: point at a zero value
+	MapPanic                    // mutable lookup: panic
+	MapInsertKey                // insert the key (moved) with a zero value
+)
+
+// MapRef looks up Key in the map at Map and yields a pointer to the value
+// (type ref/mut[V] with Raw set): a shared or exclusive loan on Map.
+type MapRef struct {
+	Mut  bool
+	Map  Place
+	Key  Operand // read (MapZero, MapPanic) or moved (MapInsert)
+	Mode MapMode
+	Pos  token.Pos
+}
+
+// MapEntry yields a reference to the key (Key) or value of the live entry
+// at position Index of the map at Map (range loops). Map is always *r for
+// a reference r held by the loop; the result inherits r's loans and is a
+// read of Map.
+type MapEntry struct {
+	Map   Place
+	Index Operand
+	Key   bool
+	Mut   bool
+}
+
 // MakeClosure creates a closure value for a lifted function literal.
 // Borrowing closures borrow each captured place (Mut: exclusively);
 // owning closures move/copy the Ops into a heap environment.
@@ -257,6 +290,8 @@ func (Ref) isRvalue()         {}
 func (SliceRef) isRvalue()    {}
 func (MakeClosure) isRvalue() {}
 func (FuncValue) isRvalue()   {}
+func (MapRef) isRvalue()      {}
+func (MapEntry) isRvalue()    {}
 func (CallValue) isRvalue()   {}
 func (FnBorrow) isRvalue()    {}
 func (Call) isRvalue()        {}
@@ -305,6 +340,23 @@ type AppendInPlace struct {
 	P     token.Pos
 }
 
+// MapInsert stores Map[Key] = Val, moving both in; an existing value is
+// destroyed and the new key dropped. An exclusive update of Map.
+type MapInsert struct {
+	Map      Place
+	Key, Val Operand
+	P        token.Pos
+}
+
+// MapDelete removes Key (read) from the map at Map, destroying the entry.
+type MapDelete struct {
+	Map Place
+	Key Operand
+	P   token.Pos
+}
+
+func (s *MapInsert) Pos() token.Pos     { return s.P }
+func (s *MapDelete) Pos() token.Pos     { return s.P }
 func (s *Assign) Pos() token.Pos        { return s.P }
 func (s *Eval) Pos() token.Pos          { return s.P }
 func (s *Drop) Pos() token.Pos          { return s.P }
@@ -494,6 +546,18 @@ func (f *Func) RvalueString(r Rvalue) string {
 		return fmt.Sprintf("closure %s{%s}", r.Fn.Name, strings.Join(parts, ", "))
 	case *FuncValue:
 		return "funcval " + r.Func.FullName()
+	case *MapRef:
+		k := "&"
+		if r.Mut {
+			k = "mut "
+		}
+		return fmt.Sprintf("mapref/%d %s%s[%s]", r.Mode, k, f.PlaceString(r.Map), f.OperandString(r.Key))
+	case *MapEntry:
+		what := "val"
+		if r.Key {
+			what = "key"
+		}
+		return fmt.Sprintf("mapentry %s %s[#%s]", what, f.PlaceString(r.Map), f.OperandString(r.Index))
 	case *CallValue:
 		return fmt.Sprintf("call %s(%s)", f.PlaceString(r.Callee), f.ops(r.Args))
 	case *FnBorrow:
@@ -536,6 +600,10 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    dead _%d\n", s.Local)
 			case *AppendInPlace:
 				fmt.Fprintf(&b, "    append %s <- %s\n", f.PlaceString(s.Place), f.ops(s.Elems))
+			case *MapInsert:
+				fmt.Fprintf(&b, "    %s[%s] <- %s\n", f.PlaceString(s.Map), f.OperandString(s.Key), f.OperandString(s.Val))
+			case *MapDelete:
+				fmt.Fprintf(&b, "    delete %s[%s]\n", f.PlaceString(s.Map), f.OperandString(s.Key))
 			}
 		}
 		switch t := bl.Term.(type) {

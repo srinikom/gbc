@@ -23,6 +23,7 @@ type checker struct {
 	iotaStack   []int64
 	litCount    map[*Func]int
 	inReturn    bool
+	blankFirst  bool // the first destination of the assignment being checked is _
 }
 
 // Check type-checks a package (all files must belong to package main).
@@ -40,6 +41,7 @@ func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
 			Asserts:    map[*ast.TypeAssertExpr]*AssertInfo{},
 			Switches:   map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
 			MethodVals: map[*ast.SelectorExpr]*MethodVal{},
+			MapIndex:   map[*ast.IndexExpr]*MapIndex{},
 			Lits:       map[*ast.FuncLit]*Func{},
 			FuncVals:   map[*ast.Ident]*Func{},
 		},
@@ -281,6 +283,8 @@ func containsRef(t *Type) bool {
 		return true
 	case Array, Slice, Box:
 		return containsRef(t.Elem)
+	case Map:
+		return containsRef(t.Key) || containsRef(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
 			if containsRef(f.Type) {
@@ -428,7 +432,18 @@ func (c *checker) typ(e ast.Expr) *Type {
 		}
 		return st
 	case *ast.MapType:
-		c.unsupported(e.Pos(), "map type")
+		k := c.typ(e.Key)
+		v := c.typ(e.Value)
+		if k.Kind == Invalid || v.Kind == Invalid {
+			return TInvalid
+		}
+		c.noRefInside(k, e.Key.Pos(), "a map")
+		c.noRefInside(v, e.Value.Pos(), "a map")
+		if !containsRef(k) && !Hashable(k) {
+			c.errorf(e.Key.Pos(), diag.Type, "invalid map key type %s (keys must be booleans, numbers, strings, or arrays/structs of them)", k)
+			return TInvalid
+		}
+		return NewMap(k, v)
 	case *ast.ChanType:
 		c.unsupported(e.Pos(), "channel type (concurrency is disabled until transfer rules are designed)")
 	case *ast.FuncType:

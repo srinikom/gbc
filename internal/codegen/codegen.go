@@ -151,6 +151,8 @@ func key(t *types.Type) string {
 		return fmt.Sprintf("[%d]%s", t.Len, key(t.Elem))
 	case types.Slice:
 		return "[]" + key(t.Elem)
+	case types.Map:
+		return "map[" + key(t.Key) + "]" + key(t.Elem)
 	case types.View, types.MutView:
 		return "view:" + key(t.Elem)
 	case types.Fn, types.OwnFn:
@@ -194,6 +196,8 @@ func (g *gen) ctype(t *types.Type) string {
 		return g.ctype(t.Elem) + "*"
 	case types.Fn, types.OwnFn:
 		return "gbc_fnval"
+	case types.Map:
+		return "gbc_map"
 	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
 	default:
 		if c, ok := basicC[t.Kind]; ok {
@@ -350,6 +354,10 @@ func (f *fgen) stmt(s ir.Stmt) {
 			fmt.Fprintf(f.b, "\t%s(&%s);\n", f.dropFn(t), f.place(s.Place))
 		}
 	case *ir.StorageDead:
+	case *ir.MapInsert:
+		f.mapInsert(s)
+	case *ir.MapDelete:
+		f.mapDelete(s)
 	case *ir.AppendInPlace:
 		t := f.fn.PlaceType(s.Place)
 		elemT := types.Under(t).Elem
@@ -605,6 +613,10 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return f.callIface(r)
 	case *ir.TypeTest:
 		return f.typeTest(r)
+	case *ir.MapRef:
+		return f.mapRef(r)
+	case *ir.MapEntry:
+		return f.mapEntry(r, dst)
 	}
 	panic(fmt.Sprintf("codegen: unexpected rvalue %T", rv))
 }
@@ -729,6 +741,9 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		b.WriteString("_ap; })")
 		return b.String()
 	case "make":
+		if types.IsMap(r.Type) {
+			return fmt.Sprintf("gbc_map_make((int64_t)(%s), sizeof(%s))", arg(0), f.mapEnt(r.Type))
+		}
 		ln := arg(0)
 		cp := ln
 		if len(r.Args) > 1 {
@@ -777,12 +792,19 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		if types.Under(r.Args[0].Type).Kind == types.Slice {
 			return fmt.Sprintf("((%s).ptr == NULL)", arg(0))
 		}
+		if types.IsMap(r.Args[0].Type) {
+			return fmt.Sprintf("((%s).idx == NULL)", arg(0))
+		}
 		if types.Under(r.Args[0].Type).Kind == types.OwnFn {
 			return fmt.Sprintf("((%s).fn == NULL)", arg(0))
 		}
 		return fmt.Sprintf("(%s == NULL)", arg(0))
 	case "conv":
 		return f.conv(r.Args[0], r.Type)
+	case "mapnext":
+		return fmt.Sprintf("gbc_map_next(&%s, %s, sizeof(%s))", arg(0), arg(1), f.mapEnt(r.Args[0].Type))
+	case "mapfound":
+		return fmt.Sprintf("(%s != &%s)", arg(0), f.mapZero(r.Args[0].Type.Elem))
 	}
 	panic("codegen: unknown builtin " + r.Name)
 }
@@ -875,6 +897,8 @@ func (g *gen) dropFn(t *types.Type) string {
 			b.WriteString("\tgbc_free(p->ptr);\n")
 		case u.Kind == types.Array:
 			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < %d; i++) %s(&p->a[i]);\n", u.Len, g.dropFn(u.Elem))
+		case u.Kind == types.Map:
+			g.mapDropBody(b, u)
 		}
 		b.WriteString("\tmemset(p, 0, sizeof *p);\n}\n")
 	})
@@ -927,6 +951,8 @@ func (g *gen) cloneFn(t *types.Type) string {
 			if types.NeedsDrop(u.Elem) {
 				fmt.Fprintf(b, "\tfor (int64_t i = 0; i < %d; i++) r.a[i] = %s(&p->a[i]);\n", u.Len, g.cloneFn(u.Elem))
 			}
+		case u.Kind == types.Map:
+			g.mapCloneBody(b, u)
 		}
 		b.WriteString("\treturn r;\n}\n")
 	})

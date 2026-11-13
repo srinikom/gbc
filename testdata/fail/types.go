@@ -10,6 +10,8 @@ func noret() int {
 } // ERROR type "missing return"
 
 func main() {
+	fmt--              // ERROR type "use of package fmt without selector"
+	len = 2            // ERROR unsupported "built-in len must be called directly"
 	_ = 1 % fmt()      // ERROR type "use of package fmt without selector"
 	var x int = "s"    // ERROR type "cannot use \"s\" (untyped string) as int value"
 	y := undefinedName // ERROR type "undefined: undefinedName"
@@ -32,6 +34,7 @@ func main() {
 	h.Drop()    // ERROR type "Drop cannot be called explicitly"
 	k := new(H) // ERROR type "has no zero value"
 	_ = k
+	two = nil // ERROR type "cannot assign to two (neither addressable nor a map index expression)"
 }
 
 type H struct{ N int }

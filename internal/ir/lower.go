@@ -131,6 +131,12 @@ func inferCaptureModes(fn *Func) {
 				for _, e := range s.Elems {
 					op(e)
 				}
+			case *MapInsert:
+				mark(s.Map)
+				op(s.Key)
+				op(s.Val)
+			case *MapDelete:
+				mark(s.Map)
 			}
 			switch r := rv.(type) {
 			case *Ref:
@@ -143,6 +149,15 @@ func inferCaptureModes(fn *Func) {
 				}
 			case *Take:
 				mark(r.Place)
+			case *MapRef:
+				if r.Mut {
+					mark(r.Map)
+				}
+				op(r.Key)
+			case *MapEntry:
+				if r.Mut {
+					mark(r.Map)
+				}
 			case *FnBorrow:
 				mark(r.Place)
 			case *CallValue:
@@ -391,6 +406,10 @@ func (b *builder) stmt(s ast.Stmt) {
 	case *ast.EmptyStmt:
 	case *ast.ExprStmt:
 		call := types.Unparen(s.X).(*ast.CallExpr)
+		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "delete" {
+			b.withTemps(s.End(), func() { b.deleteStmt(call) })
+			return
+		}
 		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "panic" {
 			// abort: temporaries are intentionally not destroyed
 			b.withTemps(s.End(), func() {
@@ -422,7 +441,7 @@ func (b *builder) stmt(s ast.Stmt) {
 		b.withTemps(s.End(), func() { b.assignStmt(s) })
 	case *ast.IncDecStmt:
 		b.withTemps(s.End(), func() {
-			p := b.place(s.X)
+			p := b.placeM(s.X, pmInsert)
 			t := b.typeOf(s.X)
 			op := token.ADD
 			if s.Tok == token.DEC {
@@ -559,8 +578,17 @@ func (b *builder) discard(p pending, pos token.Pos) {
 }
 
 func (b *builder) tupleDefine(lhs []*ast.Ident, rhs ast.Expr, isVar bool) {
-	if ta, ok := types.Unparen(rhs).(*ast.TypeAssertExpr); ok && b.info.Asserts[ta] != nil && b.info.Asserts[ta].CommaOk {
-		b.commaOk(ta, func(i int, rv Rvalue, pos token.Pos) {
+	ta, isAssert := types.Unparen(rhs).(*ast.TypeAssertExpr)
+	isAssert = isAssert && b.info.Asserts[ta] != nil && b.info.Asserts[ta].CommaOk
+	if isAssert || b.isCommaOkMap(rhs) {
+		lower := func(store func(i int, rv Rvalue, pos token.Pos)) {
+			if isAssert {
+				b.commaOk(ta, store)
+			} else {
+				b.commaOkMap(rhs, store)
+			}
+		}
+		lower(func(i int, rv Rvalue, pos token.Pos) {
 			n := lhs[i]
 			if n.Name == "_" {
 				return
@@ -630,13 +658,18 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 			}
 		}
 	case token.ASSIGN:
+		store := func(i int, rv Rvalue, pos token.Pos) {
+			if id, ok := s.Lhs[i].(*ast.Ident); ok && id.Name == "_" {
+				return
+			}
+			b.store(s.Lhs[i], rv, s.Lhs[i].Pos())
+		}
 		if ta, ok := types.Unparen(s.Rhs[0]).(*ast.TypeAssertExpr); ok && len(s.Lhs) == 2 && b.info.Asserts[ta] != nil && b.info.Asserts[ta].CommaOk {
-			b.commaOk(ta, func(i int, rv Rvalue, pos token.Pos) {
-				if id, ok := s.Lhs[i].(*ast.Ident); ok && id.Name == "_" {
-					return
-				}
-				b.assign(b.place(s.Lhs[i]), rv, false, s.Lhs[i].Pos())
-			})
+			b.commaOk(ta, store)
+			return
+		}
+		if len(s.Lhs) == 2 && len(s.Rhs) == 1 && b.isCommaOkMap(s.Rhs[0]) {
+			b.commaOkMap(s.Rhs[0], store)
 			return
 		}
 		if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
@@ -647,9 +680,8 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 				if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
 					continue
 				}
-				dst := b.place(l)
 				src := Place{Local: tmp}.WithProj(Proj{Kind: ProjField, Field: i})
-				b.assign(dst, &Use{Op: placeOp(src, tt.Elems[i])}, false, l.Pos())
+				b.store(l, &Use{Op: placeOp(src, tt.Elems[i])}, l.Pos())
 			}
 			return
 		}
@@ -661,7 +693,7 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 			}
 			if call, ok := types.Unparen(r).(*ast.CallExpr); ok {
 				if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "append" && b.samePlace(l, call.Args[0]) {
-					dst := b.place(l)
+					dst := b.placeM(l, pmInsert)
 					elemT := types.Under(b.typeOf(l)).Elem
 					var elems []Operand
 					for _, a := range call.Args[1:] {
@@ -671,7 +703,11 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 					return
 				}
 			}
-			dst := b.place(l)
+			if ix, mi := b.mapIndex(l); mi != nil {
+				b.mapStore(ix, mi, func() Operand { return b.exprTo(r, mi.Map.Elem) }, s.Pos())
+				return
+			}
+			dst := b.mutPlace(l)
 			b.assignExpr(dst, r, b.typeOf(l), false)
 			return
 		}
@@ -681,14 +717,13 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 				b.discard(ops[i], l.Pos())
 				continue
 			}
-			dst := b.place(l)
-			b.assign(dst, &Use{Op: ops[i].op}, false, l.Pos())
+			b.store(l, &Use{Op: ops[i].op}, l.Pos())
 		}
 	default:
 		op := types.OpAssign(s.Tok)
 		l, r := s.Lhs[0], s.Rhs[0]
 		t := b.typeOf(l)
-		dst := b.place(l)
+		dst := b.placeM(l, pmInsert)
 		var x, y Operand
 		if types.IsString(t) {
 			x = Operand{Kind: OpRead, Place: dst, Type: t}
@@ -720,13 +755,43 @@ func (b *builder) samePlace(x, y ast.Expr) bool {
 		if !ok || !b.samePlace(x.X, ys.X) {
 			return false
 		}
-		xt, yt := b.tv(x.Index), b.tv(ys.Index)
-		if xt.Mode == types.Constant && yt.Mode == types.Constant {
-			return constant.Compare(xt.Val, token.EQL, yt.Val)
-		}
-		return b.samePlace(x.Index, ys.Index)
+		return b.sameValue(x.Index, ys.Index)
 	}
 	return false
+}
+
+// sameValue reports whether two side-effect-free expressions syntactically
+// denote the same value (constants, places, and composite literals of them).
+func (b *builder) sameValue(x, y ast.Expr) bool {
+	x, y = types.Unparen(x), types.Unparen(y)
+	xt, yt := b.tv(x), b.tv(y)
+	if xt.Mode == types.Constant || yt.Mode == types.Constant {
+		return xt.Mode == yt.Mode && constant.Compare(xt.Val, token.EQL, yt.Val)
+	}
+	switch x := x.(type) {
+	case *ast.CompositeLit:
+		yc, ok := y.(*ast.CompositeLit)
+		if !ok || !types.Identical(xt.Type, yt.Type) || len(x.Elts) != len(yc.Elts) {
+			return false
+		}
+		for i := range x.Elts {
+			if !b.sameValue(x.Elts[i], yc.Elts[i]) {
+				return false
+			}
+		}
+		return true
+	case *ast.KeyValueExpr:
+		ykv, ok := y.(*ast.KeyValueExpr)
+		if !ok {
+			return false
+		}
+		if id, ok := x.Key.(*ast.Ident); ok && b.info.ObjectOf(id) == nil {
+			yid, ok := ykv.Key.(*ast.Ident)
+			return ok && yid.Name == id.Name && b.sameValue(x.Value, ykv.Value) // field name
+		}
+		return b.sameValue(x.Key, ykv.Key) && b.sameValue(x.Value, ykv.Value)
+	}
+	return b.samePlace(x, y)
 }
 
 func (b *builder) returnStmt(s *ast.ReturnStmt) {
@@ -827,6 +892,10 @@ func (b *builder) forStmt(s *ast.ForStmt) {
 }
 
 func (b *builder) rangeStmt(s *ast.RangeStmt) {
+	if xt := b.typeOf(s.X); types.IsMap(xt) || xt.Kind == types.MutRef && types.IsMap(xt.Elem) {
+		b.rangeMap(s)
+		return
+	}
 	b.pushScope()
 	xt := b.typeOf(s.X)
 	u := types.Under(xt)
@@ -935,7 +1004,7 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 			b.vars[v] = lid
 			dst = Place{Local: lid}
 		} else {
-			dst = b.place(e)
+			dst = b.mutPlace(e)
 			init = false
 		}
 		b.assign(dst, rv(), init, e.Pos())
@@ -1329,7 +1398,11 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 
 // methodValue lowers x.M / &x.M to a closure over the receiver place.
 func (b *builder) methodValue(e *ast.SelectorExpr, mv *types.MethodVal, t *types.Type) *MakeClosure {
-	p := b.derefAll(b.placeOrTemp(e.X))
+	pm := pmRead
+	if mv.Mut || mv.Owned {
+		pm = pmMut
+	}
+	p := b.derefAll(b.placeOrTempM(e.X, pm))
 	rt := b.fn.PlaceType(p)
 	fn := b.methodThunk(mv, rt, e.Pos())
 	mc := &MakeClosure{Fn: fn, Owned: mv.Owned, Type: t, Pos: e.Pos()}

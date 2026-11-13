@@ -49,6 +49,7 @@ const (
 	Fn      // func(P...) R: borrowing callable (closure or function)
 	OwnFn   // *func(P...) R: owning closure with a heap environment
 	Iface   // interface: owned (boxed dynamic value) or borrowed via ref/mut
+	Map     // map[K]V: owned hash map (Key, Elem)
 	Tuple   // multiple results; zero-length tuple is "no value"
 )
 
@@ -56,7 +57,8 @@ const (
 // or structure via Identical.
 type Type struct {
 	Kind    Kind
-	Elem    *Type      // Array, Slice, Box, Ref, MutRef, View, MutView
+	Elem    *Type      // Array, Slice, Box, Ref, MutRef, View, MutView, Map (value)
+	Key     *Type      // Map
 	Len     int64      // Array
 	Fields  []*Field   // Struct
 	Elems   []*Type    // Tuple
@@ -174,6 +176,7 @@ func NewRef(e *Type) *Type            { return &Type{Kind: Ref, Elem: e} }
 func NewMutRef(e *Type) *Type         { return &Type{Kind: MutRef, Elem: e} }
 func NewView(e *Type) *Type           { return &Type{Kind: View, Elem: e} }
 func NewMutView(e *Type) *Type        { return &Type{Kind: MutView, Elem: e} }
+func NewMap(k, v *Type) *Type         { return &Type{Kind: Map, Key: k, Elem: v} }
 func NewFunc(params []*Type, result *Type, owned bool) *Type {
 	k := Fn
 	if owned {
@@ -231,6 +234,8 @@ func Identical(a, b *Type) bool {
 		return a.Len == b.Len && Identical(a.Elem, b.Elem)
 	case Slice, Box, Ref, MutRef, View, MutView:
 		return Identical(a.Elem, b.Elem)
+	case Map:
+		return Identical(a.Key, b.Key) && Identical(a.Elem, b.Elem)
 	case Fn, OwnFn:
 		return SameSignature(a, b)
 	case Iface:
@@ -319,6 +324,8 @@ func (t *Type) String() string {
 		return fmt.Sprintf("[%d]%s", t.Len, t.Elem)
 	case Slice:
 		return "[]" + t.Elem.String()
+	case Map:
+		return "map[" + t.Key.String() + "]" + t.Elem.String()
 	case Box:
 		return "*" + t.Elem.String()
 	case Ref:
@@ -485,7 +492,7 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box, OwnFn, Iface:
+	case String, Slice, Box, OwnFn, Iface, Map:
 		return true
 	case Array:
 		return NeedsDrop(t.Elem)
@@ -534,6 +541,8 @@ func Cloneable(t *Type) bool {
 		return false
 	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)
+	case Map:
+		return Cloneable(t.Key) && Cloneable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
 			if !Cloneable(f.Type) {
@@ -549,6 +558,31 @@ func Cloneable(t *Type) bool {
 func Comparable(t *Type) bool {
 	u := Under(t)
 	return IsBasic(u) || IsUntyped(u)
+}
+
+// Hashable reports whether t can be a map key: booleans, numbers, strings,
+// and arrays/structs of hashable types without Drop.
+func Hashable(t *Type) bool {
+	switch t.Kind {
+	case Named:
+		return !t.Name.HasDrop() && Hashable(t.Name.Underlying)
+	case Array:
+		return Hashable(t.Elem)
+	case Struct:
+		for _, f := range t.Fields {
+			if !Hashable(f.Type) {
+				return false
+			}
+		}
+		return true
+	}
+	return IsBasic(t)
+}
+
+// IsMap reports whether t is a map type.
+func IsMap(t *Type) bool {
+	u := Under(t)
+	return u != nil && u.Kind == Map
 }
 
 func IsOrdered(t *Type) bool { return IsNumeric(t) || IsString(t) }

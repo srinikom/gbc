@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("package main\ntype S struct{V int}\nfunc(s ref[S])A00()ref[int]{return&s.V}\nfunc A0000()S{return S{}}\nfunc main(){make.A()}")

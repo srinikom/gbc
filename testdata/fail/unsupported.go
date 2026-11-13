@@ -18,8 +18,8 @@ type Holder struct {
 func (h *Holder) M() {} // ERROR type "pointer receiver"
 
 func main() {
-	go main()          // ERROR unsupported "goroutines are not supported"
-	m := map[int]int{} // ERROR unsupported "map type"
+	go main()              // ERROR unsupported "goroutines are not supported"
+	var m map[int]ref[int] // ERROR unsupported "cannot be stored in a map"
 	f := func() {}
 	var c chan int // ERROR unsupported "channel type"
 	for i := 0; i < 2; i++ {

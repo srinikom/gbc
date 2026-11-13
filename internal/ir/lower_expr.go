@@ -141,7 +141,7 @@ func (b *builder) refSource(e ast.Expr) Place {
 	case *ast.CallExpr:
 		if ci := b.info.Calls[x]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "mut" {
 			if _, ok := types.Unparen(x.Args[0]).(*ast.SliceExpr); !ok {
-				return b.derefBoxes(b.place(x.Args[0]))
+				return b.derefBoxes(b.mutPlace(x.Args[0]))
 			}
 		}
 	}
@@ -171,7 +171,11 @@ func (b *builder) viewTemp(r *SliceRef, t *types.Type, pos token.Pos) Operand {
 
 // sliceRef lowers s[a:b] (non-string) to a view borrow of s's elements.
 func (b *builder) sliceRef(e *ast.SliceExpr, mut bool) *SliceRef {
-	p := b.derefAll(b.placeOrTemp(e.X))
+	m := pmRead
+	if mut {
+		m = pmMut
+	}
+	p := b.derefAll(b.placeOrTempM(e.X, m))
 	r := &SliceRef{Mut: mut, Place: p, Pos: e.Pos()}
 	if e.Low != nil {
 		lo := b.expr(e.Low)
@@ -194,7 +198,11 @@ func (b *builder) viewOf(e ast.Expr, mut bool) Operand {
 		elem = b.typeOf(se).Elem
 		r = b.sliceRef(se, mut)
 	} else {
-		p := b.derefAll(b.placeOrTemp(e))
+		m := pmRead
+		if mut {
+			m = pmMut
+		}
+		p := b.derefAll(b.placeOrTempM(e, m))
 		elem = types.Under(b.fn.PlaceType(p)).Elem
 		r = &SliceRef{Mut: mut, Place: p, Pos: e.Pos()}
 	}
@@ -235,17 +243,28 @@ func (b *builder) derefAll(p Place) Place {
 
 // place lowers an addressable expression to a Place. Non-addressable
 // operands of selectors/indexing are materialized in temporaries.
-func (b *builder) place(e ast.Expr) Place {
+func (b *builder) place(e ast.Expr) Place { return b.placeM(e, pmRead) }
+
+// placeM lowers a place for the given use; the mode matters only for map
+// entries, which are looked up with a shared or exclusive MapRef.
+func (b *builder) placeM(e ast.Expr, m placeMode) Place {
+	inner := m
+	if inner == pmInsert {
+		inner = pmMut
+	}
 	switch e := types.Unparen(e).(type) {
 	case *ast.Ident:
 		return b.varPlace(e)
 	case *ast.SelectorExpr:
-		base := b.derefAll(b.placeOrTemp(e.X))
+		base := b.derefAll(b.placeOrTempM(e.X, inner))
 		return base.WithProj(Proj{Kind: ProjField, Field: b.info.Fields[e]})
 	case *ast.StarExpr:
-		return b.placeOrTemp(e.X).WithProj(Proj{Kind: ProjDeref})
+		return b.placeOrTempM(e.X, inner).WithProj(Proj{Kind: ProjDeref})
 	case *ast.IndexExpr:
-		base := b.derefAll(b.placeOrTemp(e.X))
+		if mi := b.info.MapIndex[e]; mi != nil {
+			return b.mapEntryPlace(e, mi, m)
+		}
+		base := b.derefAll(b.placeOrTempM(e.X, inner))
 		idx := b.indexLocal(e.Index)
 		return base.WithProj(Proj{Kind: ProjIndex, Index: idx})
 	}
@@ -325,6 +344,9 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 			t := b.temp(inner, e.Pos())
 			b.assign(Place{Local: t}, b.compositeLit(e, inner), true, e.Pos())
 			return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
+		}
+		if types.IsMap(tv.Type) {
+			return b.mapLit(e, tv.Type)
 		}
 		return b.compositeLit(e, tv.Type)
 	case *ast.IndexExpr:
@@ -466,7 +488,11 @@ func (b *builder) recv(x ast.Expr, m *types.Func) func() Operand {
 	xt := b.typeOf(x)
 	switch m.RecvKind {
 	case types.RecvRef, types.RecvMut:
-		p := b.derefAll(b.placeOrTemp(x))
+		pm := pmRead
+		if m.RecvKind == types.RecvMut {
+			pm = pmMut
+		}
+		p := b.derefAll(b.placeOrTempM(x, pm))
 		rt := m.Recv.Type
 		return func() Operand {
 			r := b.temp(rt, x.Pos())
@@ -496,7 +522,12 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		}
 		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallIface:
-		recv := b.ifacePlace(ci.Recv)
+		var recv Place
+		if ci.Mut {
+			recv = b.derefAll(b.placeOrTempM(ci.Recv, pmMut))
+		} else {
+			recv = b.ifacePlace(ci.Recv)
+		}
 		var args []Operand
 		for i, a := range e.Args {
 			args = append(args, b.argTo(a, ci.Sig.Params[i]))
@@ -552,6 +583,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		}
 		return &Builtin{Name: "append", Args: args, Type: t}
 	case "make":
+		if types.IsMap(t) {
+			hint := constOp(constant.MakeInt64(0), types.TInt)
+			if len(e.Args) > 1 {
+				hint = b.expr(e.Args[1])
+			}
+			return &Builtin{Name: "make", Args: []Operand{hint}, Type: t}
+		}
 		args := []Operand{b.expr(e.Args[1])}
 		if len(e.Args) > 2 {
 			args = append(args, b.expr(e.Args[2]))
@@ -569,9 +607,9 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		if se, ok := types.Unparen(e.Args[0]).(*ast.SliceExpr); ok {
 			return b.sliceRef(se, true)
 		}
-		return &Ref{Mut: true, Place: b.place(e.Args[0]), Pos: e.Pos()}
+		return &Ref{Mut: true, Place: b.mutPlace(e.Args[0]), Pos: e.Pos()}
 	case "take":
-		return &Take{Place: b.place(e.Args[0])}
+		return &Take{Place: b.mutPlace(e.Args[0])}
 	case "clone":
 		at := b.typeOf(e.Args[0])
 		if types.IsView(at) {

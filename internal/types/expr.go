@@ -210,9 +210,15 @@ func (c *checker) ident(e *ast.Ident) TV {
 		c.info.FuncVals[e] = o
 		return TV{Mode: Value, Type: sig}
 	case *Builtin:
-		return TV{Mode: BuiltinMode, Type: TInvalid}
+		// Calls of builtins never get here; any other use is reported now,
+		// because an invalid type would otherwise be taken for an error
+		// reported earlier.
+		c.errorf(e.Pos(), diag.Unsupported, "built-in %s must be called directly", e.Name)
+		return invalid
 	case *PkgName:
-		return TV{Mode: PackageMode, Type: TInvalid}
+		// pkg.F(...) is resolved before checking operands
+		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", e.Name)
+		return invalid
 	}
 	return invalid
 }
@@ -310,6 +316,26 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 			} else if int64(len(e.Elts)) < u.Len && !Zeroable(u.Elem) {
 				c.errorf(e.Pos(), diag.Type, "missing array elements: element type %s has no zero value", u.Elem)
 			}
+		}
+	case Map:
+		seen := map[string]bool{}
+		for _, el := range e.Elts {
+			kv, ok := el.(*ast.KeyValueExpr)
+			if !ok {
+				c.errorf(el.Pos(), diag.Type, "missing key in map literal")
+				c.expr(el, u.Elem)
+				continue
+			}
+			if c.assign(kv.Key, c.expr(kv.Key, u.Key), u.Key, "map literal") {
+				if tv := c.info.Types[kv.Key]; tv.Mode == Constant && tv.Val != nil {
+					k := tv.Val.ExactString()
+					if seen[k] {
+						c.errorf(kv.Key.Pos(), diag.Type, "duplicate key %s in map literal", exprStr(kv.Key))
+					}
+					seen[k] = true
+				}
+			}
+			c.assign(kv.Value, c.expr(kv.Value, u.Elem), u.Elem, "map literal")
 		}
 	default:
 		c.errorf(e.Pos(), diag.Type, "invalid composite literal type %s", t)
@@ -418,6 +444,14 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 	if n > 0 {
 		mode = Variable
 	}
+	if u := Under(t); u.Kind == Map {
+		mi := &MapIndex{Map: u}
+		c.info.MapIndex[e] = mi
+		if !c.mapKey(e.Index, u, mi) {
+			return invalid
+		}
+		return TV{Mode: Variable, Type: u.Elem}
+	}
 	idx := c.intIndex(e.Index)
 	if IsView(t) {
 		return TV{Mode: Variable, Type: t.Elem}
@@ -444,6 +478,43 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 	}
 	c.errorf(e.Pos(), diag.Type, "invalid operation: cannot index %s (type %s)", exprStr(e.X), x.Type)
 	return invalid
+}
+
+// mapKey checks the key of a map index or delete: K, or ref[K]/mut[K]
+// (recorded in mi.KeyRef when mi is not nil).
+func (c *checker) mapKey(k ast.Expr, m *Type, mi *MapIndex) bool {
+	kx := c.expr(k, m.Key)
+	if kx.Type.Kind == Invalid {
+		return false
+	}
+	if (kx.Type.Kind == Ref || kx.Type.Kind == MutRef) && Identical(kx.Type.Elem, m.Key) {
+		if mi != nil {
+			mi.KeyRef = true
+		}
+		return true
+	}
+	return c.assign(k, kx, m.Key, "map index")
+}
+
+// mapIndexOf returns the map index info of e (parentheses stripped), or nil.
+func (c *checker) mapIndexOf(e ast.Expr) (*ast.IndexExpr, *MapIndex) {
+	ix, ok := unparen(e).(*ast.IndexExpr)
+	if !ok {
+		return nil, nil
+	}
+	return ix, c.info.MapIndex[ix]
+}
+
+// mapInsert checks a map index used as the target of an inserting write
+// (m[k] = v, m[k] op= v, m[k]++): the key is moved into the map.
+func (c *checker) mapInsert(e ast.Expr) {
+	ix, mi := c.mapIndexOf(e)
+	if mi == nil {
+		return
+	}
+	if mi.KeyRef && !IsCopy(mi.Map.Key) {
+		c.errorf(ix.Index.Pos(), diag.Move, "cannot insert borrowed key %s into %s: the map owns its keys; insert clone(%s)", exprStr(ix.Index), exprStr(ix.X), exprStr(ix.Index))
+	}
 }
 
 func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
@@ -573,7 +644,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map {
 			if IsIfaceRef(other.Type) {
 				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
 				return invalid
@@ -805,7 +876,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface
+		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:

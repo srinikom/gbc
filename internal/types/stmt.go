@@ -54,6 +54,19 @@ func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool)
 		if tv.Type.Kind == Invalid {
 			return nil, false
 		}
+		if mi, amp := c.commaOkMap(rhs[0]); mi != nil && lhsN == 2 && !c.inReturn {
+			v := mi.Map.Elem
+			if amp && !Zeroable(v) && !c.blankFirst {
+				c.errorf(rhs[0].Pos(), diag.Type, "comma-ok lookup %s needs a zero value of %s to refer to when the key is missing; test for the key with _, ok := %s", exprStr(rhs[0]), v, exprStr(rhs[0]))
+				return nil, false
+			}
+			if !amp && !IsCopy(v) && !c.blankFirst {
+				c.errorf(rhs[0].Pos(), diag.Move, "cannot copy value of non-copyable type %s out of map entry %s; borrow it: r, ok := &%s", v, exprStr(rhs[0]), exprStr(rhs[0]))
+				return nil, false
+			}
+			mi.CommaOk = true
+			return []TV{{Mode: Value, Type: tv.Type}, {Mode: Value, Type: TBool}}, true
+		}
 		if tv.Type.Kind != Tuple || len(tv.Type.Elems) != lhsN {
 			c.errorf(rhs[0].Pos(), diag.Type, "assignment mismatch: %d variables but %s returns %s", lhsN, exprStr(rhs[0]), describeCount(tv.Type))
 			return nil, false
@@ -85,6 +98,42 @@ func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool)
 		out = append(out, tv)
 	}
 	return out, false
+}
+
+// target checks that the checked expression x of l can be assigned to.
+// Packages, builtins and types have no type to propagate an earlier error,
+// so they are reported here.
+func (c *checker) target(l ast.Expr, x TV) bool {
+	if x.Mode == Variable {
+		return x.Type.Kind != Invalid
+	}
+	switch x.Mode {
+	case TypeExpr, FuncMode, NoValue:
+	default:
+		if x.Type.Kind == Invalid {
+			return false // already reported
+		}
+	}
+	c.errorf(l.Pos(), diag.Type, "cannot assign to %s (neither addressable nor a map index expression)", exprStr(l))
+	return false
+}
+
+func isBlank(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "_"
+}
+
+// commaOkMap recognizes m[k] and &m[k] on maps.
+func (c *checker) commaOkMap(e ast.Expr) (*MapIndex, bool) {
+	r := unparen(e)
+	amp := false
+	if u, ok := r.(*ast.UnaryExpr); ok && u.Op == token.AND {
+		r, amp = unparen(u.X), true
+	}
+	if ix, ok := r.(*ast.IndexExpr); ok {
+		return c.info.MapIndex[ix], amp
+	}
+	return nil, false
 }
 
 func describeCount(t *Type) string {
@@ -140,13 +189,13 @@ func (c *checker) stmt(s ast.Stmt) {
 		c.assignStmt(s)
 	case *ast.IncDecStmt:
 		x := c.expr(s.X, nil)
-		if x.Type.Kind == Invalid {
+		if !c.target(s.X, x) {
 			return
 		}
-		if x.Mode != Variable {
-			c.errorf(s.X.Pos(), diag.Type, "cannot assign to %s", exprStr(s.X))
-		} else if !IsNumeric(x.Type) {
+		if !IsNumeric(x.Type) {
 			c.errorf(s.Pos(), diag.Type, "invalid operation: %s%s (non-numeric type %s)", exprStr(s.X), s.Tok, x.Type)
+		} else {
+			c.mapInsert(s.X)
 		}
 	case *ast.ReturnStmt:
 		res := c.fn.Results
@@ -338,7 +387,9 @@ func (c *checker) varSpec(vs *ast.ValueSpec) {
 			hints = append(hints, t)
 		}
 	}
+	c.blankFirst = vs.Names[0].Name == "_"
 	tvs, tuple := c.rhsTypes(len(vs.Names), vs.Values, hints)
+	c.blankFirst = false
 	types := make([]*Type, len(vs.Names))
 	for i := range vs.Names {
 		vt := TInvalid
@@ -391,7 +442,9 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 		if !anyNew {
 			c.errorf(s.Pos(), diag.Type, "no new variables on left side of :=")
 		}
+		c.blankFirst = isBlank(s.Lhs[0])
 		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, hints)
+		c.blankFirst = false
 		var newVars []func()
 		for i, l := range s.Lhs {
 			id := l.(*ast.Ident)
@@ -426,12 +479,16 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 				continue
 			}
 			x := c.expr(l, nil)
-			if x.Type.Kind != Invalid && x.Mode != Variable {
-				c.errorf(l.Pos(), diag.Type, "cannot assign to %s (neither addressable nor a map index expression)", exprStr(l))
+			if c.target(l, x) {
+				c.mapInsert(l)
+			} else {
+				x.Type = TInvalid
 			}
 			lts = append(lts, x.Type)
 		}
+		c.blankFirst = isBlank(s.Lhs[0])
 		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, lts)
+		c.blankFirst = false
 		if tvs == nil {
 			return
 		}
@@ -456,9 +513,11 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 			return
 		}
 		x := c.expr(s.Lhs[0], nil)
-		if x.Type.Kind != Invalid && x.Mode != Variable {
-			c.errorf(s.Lhs[0].Pos(), diag.Type, "cannot assign to %s", exprStr(s.Lhs[0]))
+		if !c.target(s.Lhs[0], x) {
+			c.expr(s.Rhs[0], nil)
+			return
 		}
+		c.mapInsert(s.Lhs[0])
 		op := opAssign[s.Tok]
 		bin := &ast.BinaryExpr{X: s.Lhs[0], OpPos: s.TokPos, Op: op, Y: s.Rhs[0]}
 		saved := c.info.Types[s.Lhs[0]]
@@ -504,6 +563,20 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 					c.errorf(s.Value.Pos(), diag.Move, "cannot copy element of non-copyable type %s out of %s; use `for i := range %s` and borrow &%s[i]", u.Elem, exprStr(s.X), exprStr(s.X), exprStr(s.X))
 				}
 			}
+		case u.Kind == Map || u.Kind == MutRef && IsMap(u.Elem):
+			mt, mutRange := u, false
+			if u.Kind == MutRef {
+				mt, mutRange = Under(u.Elem), true
+			}
+			kt, vt = mt.Key, mt.Elem
+			if !IsCopy(kt) {
+				kt = NewRef(kt)
+			}
+			if mutRange {
+				vt = NewMutRef(vt)
+			} else if !IsCopy(vt) {
+				vt = NewRef(vt)
+			}
 		case u.Kind == Ref || u.Kind == MutRef:
 			c.errorf(s.X.Pos(), diag.Type, "cannot range over reference %s; dereference it: range *%s", exprStr(s.X), exprStr(s.X))
 		default:
@@ -542,9 +615,10 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 				t = vt
 			}
 			lx := c.expr(l, nil)
-			if lx.Mode != Variable && lx.Type.Kind != Invalid {
-				c.errorf(l.Pos(), diag.Type, "cannot assign to %s", exprStr(l))
-			} else if lx.Type.Kind != Invalid && t.Kind != Invalid && !Identical(lx.Type, t) {
+			if !c.target(l, lx) {
+				continue
+			}
+			if t.Kind != Invalid && !Identical(lx.Type, t) {
 				c.errorf(l.Pos(), diag.Type, "cannot assign %s to %s in range", t, lx.Type)
 			}
 		}

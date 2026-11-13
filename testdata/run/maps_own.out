@@ -1,0 +1,22 @@
+drop 1
+drop 2
+len 2
+4 true false
+end of scope
+drop 3
+drop 4
+3 3 0
+map[x:{13}]
+100 map[s:Sq(10) t:Sq(3)]
+s 400
+t 36
+map[c:1 go:2] 3
+map[0:v0 1:v1 2:v2 3:v3]
+map[0:v0 1:one 2:v2 3:v3 10:ten] 5
+[v0 one v2 v3 ten]
+dyn
+map[hello:3]
+1
+map[hello:3]
+map[5:[hello]]
+map[5:[HELLO]]

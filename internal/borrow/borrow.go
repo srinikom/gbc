@@ -55,6 +55,10 @@ type access struct {
 	init     bool // destination of an initializing assignment
 	call     bool // exclusive use of a function value by calling it
 	deferred bool // capture by a deferred function literal (runs at exit)
+	// update: an in-place modification of an initialized value (append,
+	// map insert/delete); unlike an assignment it does not (re)initialize.
+	update bool
+	mapOp  string // "insert into" / "delete from": names map updates in messages
 }
 
 type loan struct {
@@ -215,6 +219,19 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 		}
 	case *ir.TypeTest:
 		out = operandAccess(r.Op, pos, out)
+	case *ir.MapRef:
+		out = operandAccess(r.Key, pos, out)
+		a := access{place: r.Map, kind: accBorrowShared, pos: r.Pos}
+		if r.Mut {
+			a.kind = accBorrowMut
+		}
+		if r.Mode == ir.MapInsertKey {
+			a.mapOp = "insert into"
+		}
+		out = append(out, a)
+	case *ir.MapEntry:
+		out = operandAccess(r.Index, pos, out)
+		out = append(out, access{place: r.Map, kind: accRead, pos: pos})
 	case *ir.MakeClosure:
 		if r.Owned {
 			for _, o := range r.Ops {
@@ -262,7 +279,14 @@ func stmtAccesses(s ir.Stmt) []access {
 		for _, e := range s.Elems {
 			out = operandAccess(e, s.P, out)
 		}
-		out = append(out, access{place: s.Place, kind: accWrite, pos: s.P, dst: true})
+		out = append(out, access{place: s.Place, kind: accWrite, pos: s.P, dst: true, update: true})
+	case *ir.MapInsert:
+		out = operandAccess(s.Key, s.P, out)
+		out = operandAccess(s.Val, s.P, out)
+		out = append(out, access{place: s.Map, kind: accWrite, pos: s.P, dst: true, update: true, mapOp: "insert into"})
+	case *ir.MapDelete:
+		out = operandAccess(s.Key, s.P, out)
+		out = append(out, access{place: s.Map, kind: accWrite, pos: s.P, dst: true, update: true, mapOp: "delete from"})
 	}
 	return out
 }
@@ -384,6 +408,8 @@ func (c *funcChecker) collectLoans() {
 					add(r.Place, r.Mut, r.Pos)
 				case *ir.SliceRef:
 					add(r.Place, r.Mut, r.Pos)
+				case *ir.MapRef:
+					add(r.Map, r.Mut, r.Pos)
 				case *ir.FnBorrow:
 					add(r.Place, true, r.Pos)
 				case *ir.MakeClosure:
@@ -412,6 +438,24 @@ func (c *funcChecker) collectLoans() {
 // placeName renders a place in source terms (auto-deref is implicit).
 func (c *funcChecker) placeName(p ir.Place) string {
 	l := c.fn.Locals[p.Local]
+	proj := p.Proj
+	if l.Entry != "" && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
+		// *t for a map lookup temporary t: the entry itself
+		s := l.Entry
+		t := l.Type.Elem
+		for _, pr := range proj[1:] {
+			switch pr.Kind {
+			case ir.ProjField:
+				if t.Kind != types.Tuple {
+					s = s + "." + types.StructOf(t).Fields[pr.Field].Name
+				}
+			case ir.ProjIndex:
+				s = s + "[_]"
+			}
+			t = ir.ProjType(t, pr)
+		}
+		return s
+	}
 	if l.Kind == ir.LocalTemp || l.Kind == ir.LocalDefer || l.Name == "" {
 		return "temporary value"
 	}

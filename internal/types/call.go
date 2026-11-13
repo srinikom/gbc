@@ -74,10 +74,6 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 	switch ft.Mode {
 	case TypeExpr:
 		return c.conversion(e, ft.Type)
-	case PackageMode:
-		c.errorf(e.Fun.Pos(), diag.Type, "use of package %s without selector", exprStr(e.Fun))
-	case BuiltinMode:
-		c.errorf(e.Fun.Pos(), diag.Unsupported, "built-in %s must be called directly", exprStr(e.Fun))
 	case NoValue:
 		c.errorf(e.Fun.Pos(), diag.Type, "%s (no value) used as function", exprStr(e.Fun))
 	case Value, Variable, Constant:
@@ -264,7 +260,7 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if u.Kind == Array {
 			return TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(u.Len)}
 		}
-		if u.Kind == Slice || (name == "len" && IsString(u)) {
+		if u.Kind == Slice || (name == "len" && (IsString(u) || u.Kind == Map)) {
 			if IsUntyped(x.Type) {
 				c.convert(e.Args[0], x, TString)
 			}
@@ -296,7 +292,7 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		}
 		return TV{Mode: Value, Type: s.Type}
 	case "make":
-		if !c.nargs(e, name, 2, 3) {
+		if !c.nargs(e, name, 1, 3) {
 			return invalid
 		}
 		t := c.typ(e.Args[0])
@@ -307,8 +303,20 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if t.Kind == Invalid {
 			return invalid
 		}
+		if Under(t).Kind == Map {
+			if len(e.Args) > 2 {
+				c.errorf(e.Args[2].Pos(), diag.Type, "invalid operation: make(%s, ...) expects 1 or 2 arguments; found %d", t, len(e.Args))
+				return invalid
+			}
+			info.ElemTyp = t
+			return TV{Mode: Value, Type: t}
+		}
+		if len(e.Args) < 2 {
+			c.errorf(e.Pos(), diag.Type, "invalid operation: make(%s) expects 2 or 3 arguments; found 1", t)
+			return invalid
+		}
 		if Under(t).Kind != Slice {
-			c.errorf(e.Args[0].Pos(), diag.Unsupported, "make(%s) is not supported; only slices can be made", t)
+			c.errorf(e.Args[0].Pos(), diag.Unsupported, "make(%s) is not supported; only slices and maps can be made", t)
 			return invalid
 		}
 		elem := Under(t).Elem
@@ -471,6 +479,26 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		return TV{Mode: Value, Type: t}
+	case "delete":
+		if !c.nargs(e, name, 2, 2) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			c.expr(e.Args[1], nil)
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		t, _, _ := derefAll(x.Type)
+		if !IsMap(t) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) is not a map", exprStr(e.Args[0]), x.Type)
+			c.expr(e.Args[1], nil)
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		if x.Mode != Variable {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot delete from %s: it is not an addressable place", exprStr(e.Args[0]))
+		}
+		c.mapKey(e.Args[1], Under(t), nil)
+		return TV{Mode: NoValue, Type: TVoid}
 	case "min", "max":
 		if !c.nargs(e, name, 1, -1) {
 			return invalid
@@ -515,6 +543,8 @@ func Printable(t *Type) bool {
 		return Printable(t.Name.Underlying)
 	case Ref, MutRef, View, MutView, Box, Array, Slice:
 		return Printable(t.Elem)
+	case Map:
+		return Printable(t.Key) && Printable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
 			if !Printable(f.Type) {

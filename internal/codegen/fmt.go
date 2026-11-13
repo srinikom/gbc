@@ -83,6 +83,8 @@ func (g *gen) fmtFn(t *types.Type) string {
 			}
 			fmt.Fprintf(b, "\tgbc_buf_byte(b, '[');\n\tfor (int64_t i = 0; i < %s; i++) {\n\t\tif (i) gbc_buf_byte(b, ' ');\n\t\t%s\n\t}\n\tgbc_buf_byte(b, ']');\n",
 				n, g.fmtValue("b", elems+"[i]", u.Elem, "f"))
+		case u.Kind == types.Map:
+			g.mapFmtBody(b, t)
 		case u.Kind == types.Box:
 			fmt.Fprintf(b, "\tif (!*p) { gbc_buf_cstr(b, \"<nil>\"); return; }\n\tgbc_buf_byte(b, '&');\n\t%s\n", g.fmtValue("b", "(**p)", u.Elem, "f"))
 		case u.Kind == types.Ref || u.Kind == types.MutRef:
