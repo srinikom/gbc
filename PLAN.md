@@ -21,7 +21,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M8 | Interfaces | owned interface values (from boxes), borrowed `ref[I]`/`mut[I]`, `mut`-marked mutating methods, embedding, borrowing assertions and type switches, `error`/`any`/`errors.New`/`fmt.Errorf`, `Error`/`String` printing — `docs/design/0005-interfaces.md` | proposal + fixtures |
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
 | M10 | Lifetime annotations | `[a lifetime]` parameters, `ref[T, a]`, borrowing structs, precise returned-reference provenance, multiple reference results, `split`, reference-returning closures/function values/interface methods — `docs/design/0008-lifetimes.md` | proposal + fixtures |
-| M11 | Panic unwinding | cleanup on panic, `recover` | proposal + fixtures |
+| M11 | Panic unwinding | cleanup on panic (deferred calls, destructors), `recover`, `-panic=abort` — `docs/design/0009-panics.md` | proposal + fixtures |
 | M12 | Concurrency | Send/Sync-like transfer rules, goroutines, channels | proposal, compile-fail tests for sharing, then enable |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
 | M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
@@ -30,9 +30,14 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 
 * Shared ownership: whether to add an explicit `rc[T]` (non-atomic, cycles
   leak, not Send) or leave it out.
-* Panic strategy default once unwinding exists (M11).
 
 ## Decisions made
+
+* M11: panics unwind by default via explicit unwind edges (flag checks
+  after calls, direct jumps from runtime checks), `-panic=abort` opts out;
+  a panic in a deferred call replaces the current one (Go), a panic in
+  `Drop` while unwinding aborts; `recover` only in deferred literals of
+  functions whose results have zero values.
 
 * M10: lifetimes are declared as `[a lifetime]` type parameters and used as
   `ref[T, a]`; elided lifetimes keep the pre-M10 "borrows from all
