@@ -14,15 +14,18 @@ Last updated: 2026-11-13.
 | M5 | Performance tracking | ✅ baseline recorded |
 | M6 | Slice views (`view[T]`, `mutview[T]`, `copy`) | ✅ done |
 | M7 | Closures (`func`, `*func`, function values, deferred literals) | ✅ done |
-| M7.1–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M7.1 | Method values | ⏳ not started |
+| M8 | Interfaces (owned/borrowed, assertions, type switches, `error`) | ✅ done |
+| M9–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 22 programs, golden stdout, built with the leak check
+* `testdata/run/` — 24 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
-  closures, and 6 runtime panic cases). 7 are marked `// gocompat` and are also run with the Go
+  closures, interfaces, errors, and 6 runtime panic cases). 8 are marked
+  `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 21 programs, 158 `// ERROR category "message"`
+* `testdata/fail/` — 23 programs, 196 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -37,7 +40,12 @@ Last updated: 2026-11-13.
   (`closures.go`, `closures_types.go`: captured variables used while
   captured, captures outliving their scope, moves out of captures, use after
   moving into an owning closure, recursive closures, calls through shared
-  references, returned borrowing closures, type errors).
+  references, returned borrowing closures, type errors), and interfaces
+  (`interfaces.go`, `interfaces_types.go`: borrowed interfaces outliving or
+  conflicting with their referent, assertions held across reassignment,
+  moves into interfaces, mutating calls through shared refs/views/type
+  switches, missing methods, wrong receiver kinds, by-value non-Copy
+  receivers, plain values without `&`, comparisons, `%w`).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -61,6 +69,7 @@ Last updated: 2026-11-13.
 | strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
 | mergesort (M6, views; Go twin uses sub-slices) | 0.16 | 0.49 | 0.53 | 32640 | 33920 | yes |
 | closures (M7, comparator quicksort + generator) | 0.16 | 0.27 | 0.32 | 16896 | 17920 | yes |
+| shapes (M8, dynamic dispatch + type switch + errors) | 0.26 | 0.11 | 0.11 | 1664 | 2176 | yes |
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -76,9 +85,11 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | strings | 21144 | 18568 | 827824 | 2419481 | 1605794 |
 | mergesort | 17128 | 14472 | 823728 | 2405957 | 1597602 |
 | closures | 17264 | 14472 | 823728 | 2406413 | 1597602 |
+| shapes | 22344 | 18648 | 877008 | 2428671 | 1613986 |
 
 Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
-at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger). On the
+at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger), ≈ 63 ms/op at
+M8 (24 fixtures). On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -104,6 +115,11 @@ Benchmarks are performance evidence only, not evidence of memory safety.
 * Owning closures capture by move/copy, unlike Go's shared variables.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
+* Interfaces: owned interface values need a box (`&T{...}`); no interface
+  equality, no consuming assertions (moving the dynamic value out), no
+  `errors.Is/As`/`%w`; comma-ok assertions are shared-only and need a
+  zeroable target; methods of interfaces cannot return references; nested
+  values inside interfaces print as `&{...}` where Go prints addresses.
 
 ## Log
 
@@ -129,3 +145,17 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   package name or a no-value call (`fmt()`, `f()()`); fixed with
   diagnostics. 1 run and 2 fail fixtures (30 annotations); callback
   benchmark with a Go twin.
+* 2026-11-13 — M8 interfaces: proposal 0005; interface types with `mut`
+  markers and embedding, `error`/`any`, owned interfaces from boxes,
+  `ref[I]`/`mut[I]` from any implementing place, I→J conversions, dynamic
+  dispatch via per-(type, interface) vtables, borrowing assertions,
+  comma-ok, type switches (with `nil`, multi-type, default and mutable
+  bindings), `errors.New`/`fmt.Errorf` via a GBC source prelude,
+  `Error`/`String` printing, `panic(err)`. Lowering: temporaries of
+  `if`/`switch` init statements now live to the end of the statement
+  (needed for `if v, ok := f().(T); ok`). Fixed a cascading
+  "cannot assign bool to invalid type" diagnostic. 2 run fixtures
+  (`errors.go` is gocompat and matches Go exactly) and 2 fail fixtures
+  (38 annotations); every compiling line-deletion mutant of the new
+  fixtures produces valid C; sanitizer and 2-minute fuzz runs clean;
+  dispatch benchmark at parity with Go.

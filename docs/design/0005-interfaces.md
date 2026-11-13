@@ -88,14 +88,23 @@ implements `any`.
 | `x.(J)` (J an interface) | `ref[J]` / `mut[J]` |
 | `v, ok := x.(T)` (shared only) | `ref[T]`, `bool`; on failure `v` refers to a static zero `T` (T must have a zero value) or a nil `J` |
 
+The dynamic value of an interface is never itself a box, so `x.(T)` and
+`x.(*T)` are the same assertion (Go code asserting `x.(*T)` keeps working;
+the result is a `ref[T]` either way), and type switch cases may be written
+either way.
+
+Assertions on a temporary borrow it: `if v, ok := f().(T); ok { ... }`
+works because temporaries of `if`/`switch` init statements live until the
+end of the statement (0001 §4).
+
 `switch v := x.(type)` binds `v` as `ref[T]`/`mut[T]` in single-type cases
 and as the borrowed interface itself in `default`, multi-type and `nil`
 cases. Results borrow from `x` exactly like `&x`. Moving the dynamic value
 out of an owned interface is not supported yet.
 
 Failed assertions panic with
-`interface conversion: main.Shape is main.Circle, not main.Square`
-(or `interface is nil`).
+`interface conversion: main.Shape is *main.Circle, not *main.Square`
+(or `interface is nil, not ...`).
 
 ## `error`, `errors.New`, `fmt.Errorf`, printing
 
@@ -104,10 +113,16 @@ Failed assertions panic with
   a GBC source prelude.
 * `fmt` prints an interface's dynamic value; `nil` prints `<nil>`. Values
   with an `Error() string` or `String() string` method are printed with it
-  for `%v`, `%s`, `%q` and the `Print` family — at top level and through
-  interfaces — following Go's method-set rule: a by-value method applies to
+  (`Error` first) for `%v`, `%s`, `%q` and the `Print` family — at any
+  depth — following Go's method-set rule: a by-value method applies to
   values and references, a `ref` method only to references, boxes and
-  interface values.
+  interface values. Without such a method, a struct, array or slice inside
+  an interface prints as `&{...}`, like the `*T` Go would store; scalars
+  print plainly. (Go prints nested pointers as addresses; GBC always prints
+  contents.)
+* Dynamic type names in panic messages follow Go's `*T` form:
+  `interface conversion: main.Shape is *main.Circle, not *main.Square`.
+* `panic(err)` accepts interface values and prints them like `fmt`.
 
 ## Examples
 
@@ -164,6 +179,16 @@ type's descriptor (id, name, destructor, formatter) followed by one adapter
 per interface method in method-name order. Conversions to other interfaces
 and assertions to interface types index a per-target table by type id; the
 program is a single package, so all tables are generated statically.
+
+## Compatibility impact
+
+Go code using interfaces with pointer receivers translates mechanically:
+pointer receivers become `ref[T]`/`mut[T]`, methods that mutate are marked
+`mut` in the interface, `&T{...}` values stay as they are, and
+`x.(*T)` assertions keep their spelling. Values stored in interfaces by
+value (`var s Shape = Circle{1}`) need `&`; `[]any{1, "a"}` has no
+equivalent yet (boxes of basic values: `new(int)`). Comparison of
+interface values and `errors.Is/As` are unavailable.
 
 ## Unresolved questions
 

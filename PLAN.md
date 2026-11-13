@@ -18,7 +18,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M6 | Slice views | `view[T]`/`mutview[T]` borrowed sub-slices (`s[a:b]`, `mut(s[a:b])`), `copy`, invalidation on growth — `docs/design/0003-slice-views.md` | proposal + fixtures |
 | M7 | Closures | borrowing `func` closures, owning `*func` closures (`&func`), named functions as values, `defer func(){}` — `docs/design/0004-closures.md` | proposal + fixtures |
 | M7.1 | Method values | `x.M` as a closure capturing the receiver per receiver kind | proposal + fixtures |
-| M8 | Interfaces | owned boxed interface values and borrowed interface views; method sets with ref/mut receivers | proposal + fixtures |
+| M8 | Interfaces | owned interface values (from boxes), borrowed `ref[I]`/`mut[I]`, `mut`-marked mutating methods, embedding, borrowing assertions and type switches, `error`/`any`/`errors.New`/`fmt.Errorf`, `Error`/`String` printing — `docs/design/0005-interfaces.md` | proposal + fixtures |
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
 | M10 | Lifetime annotations | precise returned-reference provenance; references in structs | proposal + fixtures |
 | M11 | Panic unwinding | cleanup on panic, `recover` | proposal + fixtures |
@@ -37,6 +37,13 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
   multiple reference results).
 
 ## Decisions made
+
+* M8: mutating interface methods are marked with a leading `mut`
+  parameter (`Inc(mut)`); owned interface values come only from boxes;
+  assertions and type switches borrow (`x.(T)` is `ref[T]`, `x.(*T)` is
+  the same); `error`, `any`, `errors.New` and `fmt.Errorf` (no `%w`) are
+  included, `errors.New` via a GBC source prelude. Temporaries of
+  `if`/`switch` init statements live until the end of the statement.
 
 * M7: owning closures are `&func…` with type `*func(…)`; one borrowing `func`
   type (moves, reborrowed at calls); deferred literals are created at exit

@@ -67,6 +67,25 @@ next()
 fmt.Println(next())               // 2; the environment is freed with next
 ```
 
+Interfaces own a boxed value or borrow one; mutating methods are marked
+`mut` ([`0005-interfaces.md`](docs/design/0005-interfaces.md)):
+
+```go
+type Shape interface {
+	Area() float64
+	Scale(mut, f float64)
+}
+
+shapes := []Shape{&Circle{1}, &Rect{2, 3}} // owned: the boxes move in
+c := Circle{3}
+var r ref[Shape] = &c                       // borrowed: no allocation
+if k, ok := shapes[0].(Circle); ok {        // assertions borrow: k is ref[Circle]
+	fmt.Println(k.R, r.Area())
+}
+err := fmt.Errorf("bad shape %d", 2)        // error, errors.New, err != nil as in Go
+fmt.Println(err)
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

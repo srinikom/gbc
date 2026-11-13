@@ -108,6 +108,11 @@ conservatively:
   correct without separate drop flags. Static analysis still rejects every use
   of a moved value; the zeroing is never observable by safe code.
 * Assigning to an initialized owned place destroys its old value first.
+* Temporaries live until the end of their full statement, except that
+  temporaries created by the init statement of `if`/`switch`/type switch
+  live until the end of the whole statement (like Rust's `if let`
+  scrutinee), so `if v, ok := f().(T); ok { use(v) }` may borrow from the
+  result of `f()`.
 
 ## 5. `defer` and `panic`
 
@@ -123,12 +128,14 @@ conservatively:
 
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
-goroutines, channels, `select`, maps, interfaces, recursive closures, closures
-returning references, generics, package-level variables, imports other than `fmt`,
+goroutines, channels, `select`, maps, recursive closures, closures
+returning references, generics, package-level variables, imports other than
+`fmt` and `errors`,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
-0003-slice-views.md; string slicing copies), method values,
-type switches/assertions, finalizers.
+0003-slice-views.md; string slicing copies), method values, interface
+equality and type-set interfaces (interfaces: 0005-interfaces.md),
+finalizers.
 
 ## 7. Divergences from Go to be aware of
 
@@ -141,6 +148,9 @@ type switches/assertions, finalizers.
 * Integer overflow wraps (two's complement), as in Go.
 * Owning closures (`&func`) capture by move/copy: the enclosing function does
   not see their updates. Borrowing closures (`func`) share variables as in Go.
+* Owned interface values are made only from boxes (`&T{...}`), never from
+  plain values; type assertions borrow (`x.(T)` is a `ref[T]`), and
+  `x.(T)` and `x.(*T)` mean the same. Interfaces compare only with `nil`.
 
 ## Accepted examples
 
