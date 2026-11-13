@@ -49,3 +49,26 @@ for f in "$root"/bench/*.go; do
 		"$(size "$work/$name.gbc")" "$(size "$work/$name.gbc.s")" "$static" \
 		"$(size "$work/$name.go")" "$(size "$work/$name.go.s")"
 done
+
+# Panic strategy (docs/design/0009-panics.md): the default unwinds
+# (landing blocks, flag tests after calls); -panic=abort compiles the same
+# C with GBC_PANIC_ABORT, where the tests fold away.
+echo
+echo "| benchmark | unwind run (s) | abort run (s) | unwind size | abort size |"
+echo "|---|---|---|---|---|"
+for f in "$root"/bench/*.go; do
+	name=$(basename "$f" .go)
+	"$work/gbc" build -panic=abort -o "$work/$name.abort" "$f"
+	best() { # best of 3 wall-clock runs
+		local b=999
+		for _ in 1 2 3; do
+			local s e d
+			s=$(now); "$1" > /dev/null; e=$(now)
+			d=$(echo "$e - $s" | bc)
+			b=$(echo "if ($d < $b) $d else $b" | bc)
+		done
+		echo "$b"
+	}
+	printf "| %s | %.2f | %.2f | %s | %s |\n" "$name" "$(best "$work/$name.gbc")" "$(best "$work/$name.abort")" \
+		"$(size "$work/$name.gbc")" "$(size "$work/$name.abort")"
+done

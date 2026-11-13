@@ -47,12 +47,87 @@ type gen struct {
 	ifaces    map[string]*ifaceInfo
 	ifaceList []*ifaceInfo
 	convs     []*ifaceInfo // interfaces needing a conversion lookup
+
+	// nopanic: functions that can never panic (calls need no flag test)
+	nopanic map[*types.Func]bool
+}
+
+// computeNoPanic finds the functions that can never raise a panic: no
+// runtime check, no panic statement, no call through a function value or
+// interface, and only calls to such functions (an optimistic fixpoint, so
+// recursion is allowed). Panics in Drop methods abort and do not count.
+func (g *gen) computeNoPanic() {
+	g.nopanic = map[*types.Func]bool{}
+	for _, fn := range g.prog.Funcs {
+		if fn.Src != nil {
+			g.nopanic[fn.Src] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, fn := range g.prog.Funcs {
+			if fn.Src == nil || !g.nopanic[fn.Src] {
+				continue
+			}
+			if g.funcMayPanic(fn) {
+				g.nopanic[fn.Src] = false
+				changed = true
+			}
+		}
+	}
+}
+
+func (g *gen) funcMayPanic(fn *ir.Func) bool {
+	for _, bl := range fn.Blocks {
+		if bl.Landing {
+			continue
+		}
+		for _, s := range bl.Stmts {
+			if g.stmtMayPanic(fn, s) {
+				return true
+			}
+		}
+		if bl.Term != nil && ir.TermMayPanic(fn, bl.Term) {
+			return true
+		}
+	}
+	return false
+}
+
+// stmtMayPanic refines ir.MayPanic with the callee of a direct call.
+func (g *gen) stmtMayPanic(fn *ir.Func, s ir.Stmt) bool {
+	var rv ir.Rvalue
+	var dst *ir.Place
+	switch s := s.(type) {
+	case *ir.Assign:
+		rv, dst = s.Src, &s.Dst
+	case *ir.Eval:
+		rv = s.Src
+	case *ir.DeferMark:
+		return false // the deferred calls are checked themselves
+	default:
+		return ir.MayPanic(fn, s)
+	}
+	call, ok := rv.(*ir.Call)
+	if !ok {
+		return ir.MayPanic(fn, s)
+	}
+	if !g.nopanic[call.Func] || dst != nil && ir.PlaceMayPanic(fn, *dst) {
+		return true
+	}
+	for _, a := range call.Args {
+		if a.Kind != ir.OpConst && ir.PlaceMayPanic(fn, a.Place) {
+			return true
+		}
+	}
+	return false
 }
 
 // Generate returns the C source for prog.
 func Generate(prog *ir.Program) string {
 	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{},
 		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}}
+	g.computeNoPanic()
 	for _, fn := range prog.Funcs {
 		g.protos.WriteString(g.funcSig(fn) + ";\n")
 	}
@@ -315,6 +390,9 @@ type fgen struct {
 	fail    string
 	unwinds bool // the current block has a landing block
 	inDefer bool // between the markers of a deferred call
+
+	trivial    map[ir.BlockID]bool // landing blocks with nothing to run
+	curTrivial bool
 }
 
 func (g *gen) function(fn *ir.Func) {
@@ -340,8 +418,26 @@ func (g *gen) function(fn *ir.Func) {
 			entry[bl.Unwind] = true
 		}
 	}
-	if len(entry) > 0 {
-		f.decl.WriteString("\tgbc_psave _ps = {0};\n\tgbc_psave *_dr = NULL;\n\t(void)_ps; (void)_dr;\n")
+	// A landing block with nothing to run just returns (the panic stays
+	// in flight); only the others set it aside in _ps.
+	f.trivial = map[ir.BlockID]bool{}
+	saves := false
+	for id := range entry {
+		if _, resume := fn.Blocks[id].Term.(*ir.Resume); resume && len(fn.Blocks[id].Stmts) == 0 {
+			f.trivial[id] = true
+		} else {
+			saves = true
+		}
+	}
+	for _, bl := range fn.Blocks {
+		for _, st := range bl.Stmts {
+			if _, ok := st.(*ir.DeferMark); ok {
+				saves = true
+			}
+		}
+	}
+	if saves {
+		f.decl.WriteString("\tgbc_psave _ps;\n\tgbc_psave *_dr;\n")
 	}
 	for _, bl := range fn.Blocks {
 		fmt.Fprintf(f.b, "bb%d:;\n", bl.ID)
@@ -354,7 +450,8 @@ func (g *gen) function(fn *ir.Func) {
 		default:
 			f.fail = `gbc_fatal("unexpected panic")`
 		}
-		if entry[bl.ID] {
+		f.curTrivial = f.trivial[bl.ID]
+		if entry[bl.ID] && !f.curTrivial {
 			f.b.WriteString("\tgbc_land_begin(&_ps);\n")
 		}
 		for _, s := range bl.Stmts {
@@ -383,6 +480,14 @@ func callLike(rv ir.Rvalue) bool {
 		return true
 	}
 	return false
+}
+
+// callMayPanic reports whether rv calls code that may raise a panic.
+func (f *fgen) callMayPanic(rv ir.Rvalue) bool {
+	if c, ok := rv.(*ir.Call); ok {
+		return !f.nopanic[c.Func]
+	}
+	return callLike(rv)
 }
 
 // checkAfter returns the test of the panic flag after a call, running
@@ -617,7 +722,7 @@ func (f *fgen) stmt(s ir.Stmt) {
 			cleanup = fmt.Sprintf("%s(&%s); ", f.dropFn(t), tmp)
 		}
 		check := ""
-		if callLike(s.Src) {
+		if f.callMayPanic(s.Src) {
 			check = f.checkAfter(cleanup)
 		}
 		if f.unwinds && cleanup != "" && ir.PlaceMayPanic(f.fn, s.Dst) {
@@ -636,7 +741,7 @@ func (f *fgen) stmt(s ir.Stmt) {
 		}
 	case *ir.Eval:
 		check := ""
-		if callLike(s.Src) {
+		if f.callMayPanic(s.Src) {
 			check = f.checkAfter("")
 		}
 		fmt.Fprintf(f.b, "\t{ %s%s; %s}\n", pre, f.rvalue(s.Src, nil), check)
@@ -703,13 +808,19 @@ func (f *fgen) term(t ir.Terminator) {
 		// After a recovery the function returns the results set by a
 		// return statement before the panic (zero values otherwise), as
 		// in Go; while unwinding they are destroyed.
+		drop, ret := "", "return;"
 		if f.fn.Ret >= 0 {
-			drop := ""
 			if types.NeedsDrop(f.fn.RetType) {
 				drop = fmt.Sprintf("%s(&%s); ", f.dropFn(f.fn.RetType), localName(f.fn, f.fn.Ret))
 			}
-			fmt.Fprintf(f.b, "\tif (gbc_land_end(&_ps)) { %sreturn %s; }\n\treturn %s;\n", drop, f.zero(f.fn.RetType), localName(f.fn, f.fn.Ret))
-		} else {
+			ret = fmt.Sprintf("return %s;", f.zero(f.fn.RetType))
+		}
+		switch {
+		case f.curTrivial:
+			fmt.Fprintf(f.b, "\t%s%s\n", drop, ret)
+		case f.fn.Ret >= 0:
+			fmt.Fprintf(f.b, "\tif (gbc_land_end(&_ps)) { %s%s }\n\treturn %s;\n", drop, ret, localName(f.fn, f.fn.Ret))
+		default:
 			f.b.WriteString("\tgbc_land_end(&_ps);\n\treturn;\n")
 		}
 	case nil:
