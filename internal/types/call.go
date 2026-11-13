@@ -208,6 +208,13 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		t, _, _ := derefAll(x.Type)
+		if IsView(t) {
+			if name == "cap" {
+				c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: views have no capacity (cap of %s)", exprStr(e.Args[0]))
+				return invalid
+			}
+			return TV{Mode: Value, Type: TInt}
+		}
 		u := Under(t)
 		if x.Mode == Constant && IsString(u) && name == "len" {
 			return TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(int64(len(constant.StringVal(x.Val))))}
@@ -233,6 +240,11 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		u := Under(s.Type)
+		if IsView(s.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot append to a view: %s borrows a fixed window of a slice; append to the owning slice, or clone(...) it first", exprStr(e.Args[0]))
+			c.argsOnly(&ast.CallExpr{Args: e.Args[1:]})
+			return invalid
+		}
 		if u.Kind != Slice {
 			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) is not a slice", exprStr(e.Args[0]), s.Type)
 			return invalid
@@ -309,6 +321,17 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if !c.nargs(e, name, 1, 1) {
 			return invalid
 		}
+		if se, ok := unparen(e.Args[0]).(*ast.SliceExpr); ok {
+			x := c.expr(se, nil)
+			if x.Type.Kind == Invalid {
+				return invalid
+			}
+			if !IsView(x.Type) {
+				c.errorf(e.Pos(), diag.Type, "cannot borrow %s mutably: it is not an addressable place", exprStr(se))
+				return invalid
+			}
+			return TV{Mode: Value, Type: NewMutView(x.Type.Elem)}
+		}
 		x := c.expr(e.Args[0], nil)
 		if x.Type.Kind == Invalid {
 			return invalid
@@ -326,6 +349,49 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		c.errorf(e.Pos(), diag.Type, "ref[T] is a type; borrow a value with &x")
 		c.argsOnly(e)
 		return invalid
+	case "view", "mutview":
+		c.errorf(e.Pos(), diag.Type, "%s[T] is a type; create a view by slicing: s[a:b] or mut(s[a:b])", name)
+		c.argsOnly(e)
+		return invalid
+	case "copy":
+		if !c.nargs(e, name, 2, 2) {
+			return invalid
+		}
+		dst, src := c.expr(e.Args[0], nil), c.expr(e.Args[1], nil)
+		if dst.Type.Kind == Invalid || src.Type.Kind == Invalid || !c.isValue(e.Args[0], dst) || !c.isValue(e.Args[1], src) {
+			return invalid
+		}
+		de, se := viewBase(dst.Type), viewBase(src.Type)
+		if de == nil || IsString(dst.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: copy destination %s (type %s) is not a slice or view", exprStr(e.Args[0]), dst.Type)
+			return invalid
+		}
+		if se == nil || IsString(src.Type) {
+			c.errorf(e.Args[1].Pos(), diag.Type, "invalid argument: copy source %s (type %s) is not a slice, array or view", exprStr(e.Args[1]), src.Type)
+			return invalid
+		}
+		if !Identical(de, se) {
+			c.errorf(e.Pos(), diag.Type, "arguments to copy have different element types %s and %s", de, se)
+			return invalid
+		}
+		if !Cloneable(de) {
+			c.errorf(e.Pos(), diag.Type, "cannot copy elements of type %s (not cloneable)", de)
+			return invalid
+		}
+		switch d, _, _ := derefAll(dst.Type); {
+		case dst.Type.Kind == View:
+			c.errorf(e.Args[0].Pos(), diag.Mutability, "cannot copy into shared view %s; use a mutable view mut(s[a:b])", exprStr(e.Args[0]))
+			return invalid
+		case Under(d).Kind == Array:
+			c.errorf(e.Args[0].Pos(), diag.Type, "copy destination %s is an array; copy into a mutable view mut(%s[:])", exprStr(e.Args[0]), exprStr(e.Args[0]))
+			return invalid
+		case !IsView(dst.Type) && dst.Mode != Variable:
+			if _, ok := unparen(e.Args[0]).(*ast.SliceExpr); !ok {
+				c.errorf(e.Args[0].Pos(), diag.Type, "copy destination %s is not an addressable place", exprStr(e.Args[0]))
+				return invalid
+			}
+		}
+		return TV{Mode: Value, Type: TInt}
 	case "take":
 		if !c.nargs(e, name, 1, 1) {
 			return invalid
@@ -355,6 +421,8 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		t := x.Type
 		if t.Kind == Ref || t.Kind == MutRef {
 			t = t.Elem
+		} else if IsView(t) {
+			t = NewSlice(t.Elem) // clone(view) produces an owned slice
 		}
 		if !Cloneable(t) {
 			c.errorf(e.Args[0].Pos(), diag.Type, "cannot clone value of type %s (types with Drop or exclusive references are not cloneable)", t)
@@ -403,7 +471,7 @@ func Printable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return Printable(t.Name.Underlying)
-	case Ref, MutRef, Box, Array, Slice:
+	case Ref, MutRef, View, MutView, Box, Array, Slice:
 		return Printable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {

@@ -123,6 +123,16 @@ type Ref struct {
 	Pos   token.Pos
 }
 
+// SliceRef borrows the elements Lo..Hi of a slice or array place (or of a
+// view's target, *v) as a view (s[a:b]) or mutview (mut(s[a:b])). Nil
+// bounds default to 0 and the length. The loan covers the whole place.
+type SliceRef struct {
+	Mut    bool
+	Place  Place
+	Lo, Hi *Operand
+	Pos    token.Pos
+}
+
 // Call calls a function or method; for methods Args[0] is the receiver.
 type Call struct {
 	Func *types.Func
@@ -159,6 +169,7 @@ func (Use) isRvalue()       {}
 func (BinOp) isRvalue()     {}
 func (UnOp) isRvalue()      {}
 func (Ref) isRvalue()       {}
+func (SliceRef) isRvalue()  {}
 func (Call) isRvalue()      {}
 func (Builtin) isRvalue()   {}
 func (Aggregate) isRvalue() {}
@@ -269,6 +280,9 @@ func ProjType(t *types.Type, pr Proj) *types.Type {
 		}
 		return types.StructOf(t).Fields[pr.Field].Type
 	case ProjDeref:
+		if types.IsView(t) {
+			return types.ViewTarget(t)
+		}
 		return t.Elem
 	case ProjIndex:
 		return types.Under(t).Elem
@@ -344,6 +358,18 @@ func (f *Func) RvalueString(r Rvalue) string {
 			return "mut " + f.PlaceString(r.Place)
 		}
 		return "&" + f.PlaceString(r.Place)
+	case *SliceRef:
+		bound := func(o *Operand) string {
+			if o == nil {
+				return ""
+			}
+			return f.OperandString(*o)
+		}
+		s := fmt.Sprintf("view %s[%s:%s]", f.PlaceString(r.Place), bound(r.Lo), bound(r.Hi))
+		if r.Mut {
+			s = "mut" + s
+		}
+		return s
 	case *Call:
 		return fmt.Sprintf("%s(%s)", r.Func.FullName(), f.ops(r.Args))
 	case *Builtin:

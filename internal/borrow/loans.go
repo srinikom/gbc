@@ -125,6 +125,11 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt) {
 			if len(r.Place.Proj) > 0 && r.Place.Proj[0].Kind == ir.ProjDeref && c.isRef[r.Place.Local] {
 				nb.union(ls[r.Place.Local])
 			}
+		case *ir.SliceRef:
+			nb.set(c.loanAt[s])
+			if len(r.Place.Proj) > 0 && r.Place.Proj[0].Kind == ir.ProjDeref && c.isRef[r.Place.Local] {
+				nb.union(ls[r.Place.Local])
+			}
 		case *ir.Use:
 			c.operandLoans(ls, r.Op, nb)
 		case *ir.Call:
@@ -170,7 +175,7 @@ func (c *funcChecker) throughRefDeref(ap, lp ir.Place) bool {
 	}
 	t := c.fn.PlaceType(ap)
 	for _, pr := range lp.Proj[len(ap.Proj):] {
-		if pr.Kind == ir.ProjDeref && (t.Kind == types.Ref || t.Kind == types.MutRef) {
+		if pr.Kind == ir.ProjDeref && types.IsRef(t) {
 			return true
 		}
 		t = ir.ProjType(t, pr)

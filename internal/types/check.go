@@ -243,13 +243,13 @@ func (c *checker) resolveNamed(tn *TypeName) {
 // noRefInside rejects reference types nested inside aggregates.
 func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 	if containsRef(t) {
-		c.errorf(pos, diag.Unsupported, "reference types (ref/mut) cannot be stored in %s; references may only be locals, parameters or single results", where)
+		c.errorf(pos, diag.Unsupported, "reference types (ref/mut/view/mutview) cannot be stored in %s; references may only be locals, parameters or single results", where)
 	}
 }
 
 func containsRef(t *Type) bool {
 	switch t.Kind {
-	case Ref, MutRef:
+	case Ref, MutRef, View, MutView:
 		return true
 	case Array, Slice, Box:
 		return containsRef(t.Elem)
@@ -355,16 +355,21 @@ func (c *checker) typ(e ast.Expr) *Type {
 		return NewArray(elem, n)
 	case *ast.IndexExpr:
 		if id, ok := e.X.(*ast.Ident); ok {
-			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && (b.Name == "ref" || b.Name == "mut") {
+			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				elem := c.typ(e.Index)
 				if IsRef(elem) {
 					c.errorf(e.Index.Pos(), diag.Unsupported, "references to references are not supported")
 					return TInvalid
 				}
-				if b.Name == "ref" {
+				switch b.Name {
+				case "ref":
 					return NewRef(elem)
+				case "mut":
+					return NewMutRef(elem)
+				case "view":
+					return NewView(elem)
 				}
-				return NewMutRef(elem)
+				return NewMutView(elem)
 			}
 		}
 		c.unsupported(e.Pos(), "generic type instantiation")
@@ -553,6 +558,16 @@ func exprStr(e ast.Expr) string {
 		return "(" + exprStr(e.X) + ")"
 	case *ast.IndexExpr:
 		return exprStr(e.X) + "[" + exprStr(e.Index) + "]"
+	case *ast.SliceExpr:
+		s := exprStr(e.X) + "["
+		if e.Low != nil {
+			s += exprStr(e.Low)
+		}
+		s += ":"
+		if e.High != nil {
+			s += exprStr(e.High)
+		}
+		return s + "]"
 	case *ast.BasicLit:
 		return e.Value
 	case *ast.CallExpr:
@@ -577,3 +592,8 @@ func exprStr(e ast.Expr) string {
 
 // ExprString renders an expression for diagnostics.
 func ExprString(e ast.Expr) string { return exprStr(e) }
+
+// isRefCtor reports whether name is a builtin reference type constructor.
+func isRefCtor(name string) bool {
+	return name == "ref" || name == "mut" || name == "view" || name == "mutview"
+}

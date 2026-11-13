@@ -173,6 +173,18 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 			k = accBorrowMut
 		}
 		out = append(out, access{place: r.Place, kind: k, pos: pos})
+	case *ir.SliceRef:
+		if r.Lo != nil {
+			out = operandAccess(*r.Lo, pos, out)
+		}
+		if r.Hi != nil {
+			out = operandAccess(*r.Hi, pos, out)
+		}
+		k := accBorrowShared
+		if r.Mut {
+			k = accBorrowMut
+		}
+		out = append(out, access{place: r.Place, kind: k, pos: pos})
 	case *ir.Call:
 		for _, a := range r.Args {
 			out = operandAccess(a, pos, out)
@@ -324,7 +336,11 @@ func (c *funcChecker) collectLoans() {
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Stmts {
 			if as, ok := s.(*ir.Assign); ok {
-				if r, ok := as.Src.(*ir.Ref); ok {
+				switch r := as.Src.(type) {
+				case *ir.Ref:
+					c.loanAt[as] = len(c.loans)
+					c.loans = append(c.loans, loan{place: r.Place, mut: r.Mut, pos: r.Pos})
+				case *ir.SliceRef:
 					c.loanAt[as] = len(c.loans)
 					c.loans = append(c.loans, loan{place: r.Place, mut: r.Mut, pos: r.Pos})
 				}
@@ -347,7 +363,9 @@ func (c *funcChecker) placeName(p ir.Place) string {
 	for _, pr := range p.Proj {
 		switch pr.Kind {
 		case ir.ProjDeref:
-			pendingDeref++
+			if !types.IsView(t) { // a view's elements are written v[...], not *v
+				pendingDeref++
+			}
 		case ir.ProjField:
 			pendingDeref = 0
 			if t.Kind == types.Tuple {

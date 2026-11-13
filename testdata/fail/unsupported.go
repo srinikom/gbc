@@ -12,7 +12,7 @@ type I interface{ M() } // ERROR unsupported "interface type"
 type G[T any] struct{ v T } // ERROR unsupported "generic type declaration"
 
 type Holder struct {
-	r ref[int] // ERROR unsupported "reference types (ref/mut) cannot be stored in a struct field"
+	r ref[int] // ERROR unsupported "cannot be stored in a struct field"
 }
 
 func (h *Holder) M() {} // ERROR type "pointer receiver"
@@ -26,7 +26,7 @@ func main() {
 		defer println(i) // ERROR unsupported "defer inside a loop"
 	}
 	xs := []int{1, 2, 3}
-	ys := xs[1:] // ERROR unsupported "sub-slicing"
+	ys := xs[1:2:3] // ERROR unsupported "3-index slices are not supported"
 	var refs []ref[int] // ERROR unsupported "cannot be stored in a slice or array"
 L: // ERROR unsupported "labeled statement"
 	for {

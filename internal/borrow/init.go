@@ -228,7 +228,11 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 	for _, pr := range a.place.Proj {
 		switch pr.Kind {
 		case ir.ProjDeref:
-			if t.Kind == types.Ref || t.Kind == types.MutRef {
+			if types.IsView(t) {
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a view (use take(...) on a mutview to leave a zero value, or clone(...))", c.placeName(a.place))
+				return
+			}
+			if types.IsRef(t) {
 				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
 				return
 			}
@@ -249,7 +253,20 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 // checkMutable rejects writes/exclusive access through shared references.
 func (c *funcChecker) checkMutable(a access) {
 	t := c.fn.Locals[a.place.Local].Type
-	for _, pr := range a.place.Proj {
+	for i, pr := range a.place.Proj {
+		if pr.Kind == ir.ProjDeref && t.Kind == types.View {
+			name := c.placeName(a.place)
+			vname := c.placeName(ir.Place{Local: a.place.Local, Proj: a.place.Proj[:i]})
+			switch a.kind {
+			case accBorrowMut:
+				c.errorf(a.pos, diag.Mutability, "cannot borrow elements of %s as mutable: %s is a shared view (create a mutview with mut(s[a:b]) from the owner)", vname, vname)
+			case accTake:
+				c.errorf(a.pos, diag.Mutability, "cannot take %s: %s is a shared view", name, vname)
+			default:
+				c.errorf(a.pos, diag.Mutability, "cannot assign to %s: %s is a shared view", name, vname)
+			}
+			return
+		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.Ref {
 			switch a.kind {
 			case accBorrowMut:

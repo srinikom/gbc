@@ -61,6 +61,10 @@ func (b *builder) exprRead(e ast.Expr) Operand {
 // mut[T] -> ref[T] coercion.
 func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if t != nil && types.IsView(t) && !types.Identical(et, t) && types.Coercible(et, t) {
+		// mutview -> view, ref/mut of []T -> view/mutview: reborrow the target.
+		return b.viewTemp(&SliceRef{Mut: t.Kind == types.MutView, Place: b.derefAll(b.placeOrTemp(e)), Pos: e.Pos()}, t, e.Pos())
+	}
 	if t != nil && t.Kind == types.Ref && et.Kind == types.MutRef {
 		p := b.placeOrTemp(e).WithProj(Proj{Kind: ProjDeref})
 		r := b.temp(t, e.Pos())
@@ -74,6 +78,10 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 // mut[T] places so the caller keeps its reference.
 func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if et.Kind == types.MutView && t.Kind == types.MutView && b.tv(e).Mode == types.Variable {
+		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
+		return b.viewTemp(&SliceRef{Mut: true, Place: p, Pos: e.Pos()}, t, e.Pos())
+	}
 	if et.Kind == types.MutRef && t.Kind == types.MutRef && b.tv(e).Mode == types.Variable {
 		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
 		r := b.temp(t, e.Pos())
@@ -81,6 +89,50 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 		return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}
 	}
 	return b.exprTo(e, t)
+}
+
+// viewTemp stores a view borrow in a fresh temporary of type t and returns
+// an operand consuming it.
+func (b *builder) viewTemp(r *SliceRef, t *types.Type, pos token.Pos) Operand {
+	tmp := b.temp(t, pos)
+	b.assign(Place{Local: tmp}, r, true, pos)
+	return placeOp(Place{Local: tmp}, t)
+}
+
+// sliceRef lowers s[a:b] (non-string) to a view borrow of s's elements.
+func (b *builder) sliceRef(e *ast.SliceExpr, mut bool) *SliceRef {
+	p := b.derefAll(b.placeOrTemp(e.X))
+	r := &SliceRef{Mut: mut, Place: p, Pos: e.Pos()}
+	if e.Low != nil {
+		lo := b.expr(e.Low)
+		r.Lo = &lo
+	}
+	if e.High != nil {
+		hi := b.expr(e.High)
+		r.Hi = &hi
+	}
+	return r
+}
+
+// viewOf lowers a copy() argument to a view operand: slice expressions are
+// borrowed with the requested mutability, views are reborrowed, and slice
+// or array places are borrowed whole.
+func (b *builder) viewOf(e ast.Expr, mut bool) Operand {
+	var elem *types.Type
+	var r *SliceRef
+	if se, ok := types.Unparen(e).(*ast.SliceExpr); ok {
+		elem = b.typeOf(se).Elem
+		r = b.sliceRef(se, mut)
+	} else {
+		p := b.derefAll(b.placeOrTemp(e))
+		elem = types.Under(b.fn.PlaceType(p)).Elem
+		r = &SliceRef{Mut: mut, Place: p, Pos: e.Pos()}
+	}
+	t := types.NewView(elem)
+	if mut {
+		t = types.NewMutView(elem)
+	}
+	return b.viewTemp(r, t, e.Pos())
 }
 
 // placeOrTemp returns the place of e, materializing rvalues in a temporary.
@@ -104,6 +156,9 @@ func (b *builder) derefAll(p Place) Place {
 	for t.Kind == types.Box || t.Kind == types.Ref || t.Kind == types.MutRef {
 		p = p.WithProj(Proj{Kind: ProjDeref})
 		t = t.Elem
+	}
+	if types.IsView(t) {
+		p = p.WithProj(Proj{Kind: ProjDeref})
 	}
 	return p
 }
@@ -199,6 +254,9 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 	case *ast.SelectorExpr, *ast.StarExpr:
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	case *ast.SliceExpr:
+		if !types.IsString(b.typeOf(e.X)) {
+			return b.sliceRef(e, false)
+		}
 		s := b.exprRead(e.X)
 		lo, hi := constOp(constant.MakeInt64(0), types.TInt), constOp(constant.MakeInt64(-1), types.TInt)
 		if e.Low != nil {
@@ -388,15 +446,25 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		}
 		return f
 	case "mut":
+		if se, ok := types.Unparen(e.Args[0]).(*ast.SliceExpr); ok {
+			return b.sliceRef(se, true)
+		}
 		return &Ref{Mut: true, Place: b.place(e.Args[0]), Pos: e.Pos()}
 	case "take":
 		return &Take{Place: b.place(e.Args[0])}
 	case "clone":
 		at := b.typeOf(e.Args[0])
+		if types.IsView(at) {
+			return &Builtin{Name: "vclone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
+		}
 		if types.IsRef(at) {
 			return &Builtin{Name: "clone", Args: []Operand{b.readDeref(e.Args[0])}, Type: t}
 		}
 		return &Builtin{Name: "clone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
+	case "copy":
+		dst := b.viewOf(e.Args[0], true)
+		src := b.viewOf(e.Args[1], false)
+		return &Builtin{Name: "copy", Args: []Operand{dst, src}, Type: types.TInt}
 	case "min", "max":
 		var args []Operand
 		for _, a := range e.Args {

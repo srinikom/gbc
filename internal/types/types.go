@@ -41,17 +41,19 @@ const (
 	Struct
 	Array
 	Slice
-	Box    // *T: owning, nil-able heap pointer
-	Ref    // ref[T]: shared borrow
-	MutRef // mut[T]: exclusive borrow
-	Tuple  // multiple results; zero-length tuple is "no value"
+	Box     // *T: owning, nil-able heap pointer
+	Ref     // ref[T]: shared borrow
+	MutRef  // mut[T]: exclusive borrow
+	View    // view[T]: shared borrowed window of elements
+	MutView // mutview[T]: exclusive borrowed window of elements
+	Tuple   // multiple results; zero-length tuple is "no value"
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
 // or structure via Identical.
 type Type struct {
 	Kind   Kind
-	Elem   *Type    // Array, Slice, Box, Ref, MutRef
+	Elem   *Type    // Array, Slice, Box, Ref, MutRef, View, MutView
 	Len    int64    // Array
 	Fields []*Field // Struct
 	Elems  []*Type  // Tuple
@@ -122,6 +124,8 @@ func NewArray(e *Type, n int64) *Type { return &Type{Kind: Array, Elem: e, Len: 
 func NewBox(e *Type) *Type            { return &Type{Kind: Box, Elem: e} }
 func NewRef(e *Type) *Type            { return &Type{Kind: Ref, Elem: e} }
 func NewMutRef(e *Type) *Type         { return &Type{Kind: MutRef, Elem: e} }
+func NewView(e *Type) *Type           { return &Type{Kind: View, Elem: e} }
+func NewMutView(e *Type) *Type        { return &Type{Kind: MutView, Elem: e} }
 func NewTuple(ts ...*Type) *Type {
 	if len(ts) == 1 {
 		return ts[0]
@@ -149,7 +153,7 @@ func Identical(a, b *Type) bool {
 		return a.Name == b.Name
 	case Array:
 		return a.Len == b.Len && Identical(a.Elem, b.Elem)
-	case Slice, Box, Ref, MutRef:
+	case Slice, Box, Ref, MutRef, View, MutView:
 		return Identical(a.Elem, b.Elem)
 	case Struct:
 		if len(a.Fields) != len(b.Fields) {
@@ -232,6 +236,10 @@ func (t *Type) String() string {
 		return "ref[" + t.Elem.String() + "]"
 	case MutRef:
 		return "mut[" + t.Elem.String() + "]"
+	case View:
+		return "view[" + t.Elem.String() + "]"
+	case MutView:
+		return "mutview[" + t.Elem.String() + "]"
 	case Struct:
 		var parts []string
 		for _, f := range t.Fields {
@@ -276,9 +284,22 @@ func IsBasic(t *Type) bool {
 	t = Under(t)
 	return t != nil && t.Kind >= Bool && t.Kind <= String
 }
+
+// IsRef reports whether t is a reference type (ref, mut, view, mutview):
+// non-owning, checked by the borrow checker, never stored in aggregates.
 func IsRef(t *Type) bool {
-	return t != nil && (t.Kind == Ref || t.Kind == MutRef)
+	return t != nil && (t.Kind == Ref || t.Kind == MutRef || t.Kind == View || t.Kind == MutView)
 }
+
+// IsView reports whether t is view[T] or mutview[T].
+func IsView(t *Type) bool { return t != nil && (t.Kind == View || t.Kind == MutView) }
+
+// SharedRef reports whether t is a shared (read-only) reference type.
+func SharedRef(t *Type) bool { return t != nil && (t.Kind == Ref || t.Kind == View) }
+
+// ViewTarget returns the type of the elements a view designates when it is
+// dereferenced in the IR (*v): a slice of its element type.
+func ViewTarget(t *Type) *Type { return NewSlice(t.Elem) }
 
 // Default returns the default type of an untyped constant type.
 func Default(t *Type) *Type {
@@ -309,7 +330,7 @@ func IsCopy(t *Type) bool {
 	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float64,
 		UntypedInt, UntypedFloat, UntypedRune, UntypedBool:
 		return true
-	case Ref:
+	case Ref, View:
 		return true
 	case Array:
 		return IsCopy(t.Elem)
@@ -362,7 +383,7 @@ func Zeroable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)
-	case Ref, MutRef, Tuple:
+	case Ref, MutRef, View, MutView, Tuple:
 		return false
 	case Array:
 		return Zeroable(t.Elem)
@@ -383,7 +404,7 @@ func Cloneable(t *Type) bool {
 		return !t.Name.HasDrop() && Cloneable(t.Name.Underlying)
 	case MutRef, Tuple:
 		return false
-	case Array, Slice, Box:
+	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {

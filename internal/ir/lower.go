@@ -663,7 +663,7 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 			bound = Operand{Kind: OpCopy, Place: Place{Local: n}, Type: xt}
 		default:
 			needBorrow := isIdent(s.Value) || types.IsString(u)
-			if !needBorrow && u.Kind == types.Slice {
+			if !needBorrow && (u.Kind == types.Slice || types.IsView(u)) {
 				// index-only: evaluate len once, no borrow held
 				n := b.newLocal("", types.TInt, pos, LocalTemp)
 				b.assign(Place{Local: n}, &Builtin{Name: "len", Args: []Operand{b.exprRead(s.X)}, Type: types.TInt}, true, pos)
@@ -685,9 +685,18 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 				b.assignExpr(Place{Local: t}, s.X, xt, true)
 				src = Place{Local: t}
 			}
-			r := b.newLocal("", types.NewRef(xt), pos, LocalTemp)
-			b.assign(Place{Local: r}, &Ref{Place: src, Pos: pos}, true, pos)
-			coll = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+			if types.IsView(u) {
+				// iterate through a shared reborrow of the view's target
+				vt := types.NewView(u.Elem)
+				r := b.newLocal("", vt, pos, LocalTemp)
+				b.assign(Place{Local: r}, &SliceRef{Place: src.WithProj(Proj{Kind: ProjDeref}), Pos: pos}, true, pos)
+				coll = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+				xt = types.ViewTarget(vt)
+			} else {
+				r := b.newLocal("", types.NewRef(xt), pos, LocalTemp)
+				b.assign(Place{Local: r}, &Ref{Place: src, Pos: pos}, true, pos)
+				coll = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+			}
 			haveColl = true
 			n := b.newLocal("", types.TInt, pos, LocalTemp)
 			b.assign(Place{Local: n}, &Builtin{Name: "len", Args: []Operand{{Kind: OpRead, Place: coll, Type: xt}}, Type: types.TInt}, true, pos)

@@ -166,6 +166,14 @@ static inline bool gbc_str_eq(gbc_string a, gbc_string b) {
 	return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0);
 }
 
+static inline void gbc_slice_check(int64_t lo, int64_t hi, int64_t n) {
+	if (__builtin_expect(lo < 0 || lo > hi || hi > n, 0)) {
+		gbc_flush();
+		fprintf(stderr, "panic: runtime error: slice bounds out of range [%lld:%lld] with length %lld\n", (long long)lo, (long long)hi, (long long)n);
+		exit(2);
+	}
+}
+
 static inline uint8_t gbc_str_index(gbc_string s, int64_t i) { return s.ptr[gbc_idx(i, s.len)]; }
 
 static gbc_string gbc_str_sub(gbc_string s, int64_t lo, int64_t hi) {

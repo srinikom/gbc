@@ -18,7 +18,7 @@ func TestHunt(t *testing.T) {
 	files, _ := filepath.Glob("../../../testdata/*/*.go")
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 	deadline := time.Now().Add(60 * time.Second)
-	toks := []string{"*", "&", "(", ")", "{", "}", "[", "]", "ref[", "mut(", "take(", ".", ",", "\n", "nil", "x", "int", "type T T\n", "struct{", "for {", "if"}
+	toks := []string{"*", "&", "(", ")", "{", "}", "[", "]", "ref[", "mut(", "take(", ".", ",", "\n", "nil", "x", "int", "type T T\n", "struct{", "for {", "if", "view[", "mutview[", "[1:]", "[:", ":]", "copy(", "mut(s[:])"}
 	for time.Now().Before(deadline) {
 		src, _ := os.ReadFile(files[r.Intn(len(files))])
 		for k := 0; k < 1+r.Intn(4); k++ {

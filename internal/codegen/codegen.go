@@ -138,6 +138,8 @@ func key(t *types.Type) string {
 		return fmt.Sprintf("[%d]%s", t.Len, key(t.Elem))
 	case types.Slice:
 		return "[]" + key(t.Elem)
+	case types.View, types.MutView:
+		return "view:" + key(t.Elem)
 	case types.Box, types.Ref, types.MutRef:
 		return "*" + key(t.Elem)
 	}
@@ -172,7 +174,7 @@ func (g *gen) ctype(t *types.Type) string {
 		}
 	case types.Box, types.Ref, types.MutRef:
 		return g.ctype(t.Elem) + "*"
-	case types.Struct, types.Tuple, types.Array, types.Slice:
+	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
 	default:
 		if c, ok := basicC[t.Kind]; ok {
 			return c
@@ -249,6 +251,9 @@ func (g *gen) define(t *types.Type) {
 		fmt.Fprintf(&b, "\t%s a[%d];\n", byValue(t.Elem), n)
 	case types.Slice:
 		fmt.Fprintf(&b, "\t%s *ptr;\n\tint64_t len;\n\tint64_t cap;\n", g.ctype(t.Elem))
+	case types.View, types.MutView:
+		// same leading layout as a slice: ptr, len (no capacity)
+		fmt.Fprintf(&b, "\t%s *ptr;\n\tint64_t len;\n", g.ctype(t.Elem))
 	}
 	b.WriteString("};\n")
 	g.defs.WriteString(b.String())
@@ -378,7 +383,10 @@ func (f *fgen) place(p ir.Place) string {
 		case ir.ProjField:
 			s = fmt.Sprintf("(%s).%s", s, fieldName(t, pr.Field))
 		case ir.ProjDeref:
-			if t.Kind == types.Box {
+			if types.IsView(t) {
+				// *v denotes the viewed elements; the view value itself
+				// carries ptr/len and is indexed like a slice.
+			} else if t.Kind == types.Box {
 				s = fmt.Sprintf("(*GBC_NN(%s))", s)
 			} else {
 				s = fmt.Sprintf("(*%s)", s)
@@ -532,6 +540,8 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return x
 	case *ir.Ref:
 		return "(&" + f.place(r.Place) + ")"
+	case *ir.SliceRef:
+		return f.sliceRef(r, dst)
 	case *ir.Call:
 		var args []string
 		for _, a := range r.Args {
@@ -701,6 +711,10 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 			acc = fmt.Sprintf("({ %s _a = %s, _b = %s; _b %s _a ? _b : _a; })", ct, acc, arg(i), op)
 		}
 		return acc
+	case "vclone":
+		return fmt.Sprintf("%s(%s)", f.viewCloneFn(r.Type), arg(0))
+	case "copy":
+		return fmt.Sprintf("%s(%s, %s)", f.viewCopyFn(r.Args[0].Type), arg(0), arg(1))
 	case "strindex":
 		return fmt.Sprintf("gbc_str_index(%s, %s)", arg(0), arg(1))
 	case "substr":
@@ -909,3 +923,61 @@ func init() {
 var f2i string
 
 var _ = sort.Strings
+
+// sliceRef emits a bounds-checked view of a slice, array, or view target.
+func (f *fgen) sliceRef(r *ir.SliceRef, vt *types.Type) string {
+	src := f.place(r.Place)
+	st := types.Under(f.fn.PlaceType(r.Place))
+	ptr, n := fmt.Sprintf("(%s).ptr", src), fmt.Sprintf("(%s).len", src)
+	if st.Kind == types.Array {
+		ptr, n = fmt.Sprintf("(%s).a", src), fmt.Sprint(st.Len)
+	}
+	lo, hi := "0", "_n"
+	if r.Lo != nil {
+		lo = f.operand(*r.Lo)
+	}
+	if r.Hi != nil {
+		hi = f.operand(*r.Hi)
+	}
+	if vt == nil {
+		vt = types.NewView(st.Elem)
+	}
+	return fmt.Sprintf("({ int64_t _n = %s; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); gbc_slice_check(_lo, _hi, _n); %s *_p = %s; (%s){ _p ? _p + _lo : _p, _hi - _lo }; })",
+		n, lo, hi, f.ctype(st.Elem), ptr, f.ctype(vt))
+}
+
+// viewCloneFn returns a function copying a view's elements into a new
+// owned slice of type st.
+func (g *gen) viewCloneFn(st *types.Type) string {
+	elem := types.Under(st).Elem
+	vt := types.NewView(elem)
+	name := "gbc_vclone_" + g.id(st)
+	ct, vct, et, mk := g.ctype(st), g.ctype(vt), g.ctype(elem), g.makeFn(st)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static %s %s(%s v) {\n\t%s r = %s(v.len, v.len);\n", ct, name, vct, ct, mk)
+		if types.NeedsDrop(elem) {
+			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < v.len; i++) r.ptr[i] = %s(&v.ptr[i]);\n", g.cloneFn(elem))
+		} else {
+			fmt.Fprintf(b, "\tif (v.len) memcpy(r.ptr, v.ptr, (size_t)v.len * sizeof(%s));\n", et)
+		}
+		b.WriteString("\treturn r;\n}\n")
+	})
+}
+
+// viewCopyFn returns copy(dst, src) for views of the given element type.
+// The borrow checker guarantees dst and src do not overlap.
+func (g *gen) viewCopyFn(dt *types.Type) string {
+	elem := dt.Elem
+	vt := types.NewView(elem)
+	name := "gbc_vcopy_" + g.id(vt)
+	vct, et := g.ctype(vt), g.ctype(elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static int64_t %s(%s d, %s s) {\n\tint64_t n = d.len < s.len ? d.len : s.len;\n", name, vct, vct)
+		if types.NeedsDrop(elem) {
+			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < n; i++) { %s(&d.ptr[i]); d.ptr[i] = %s(&s.ptr[i]); }\n", g.dropFn(elem), g.cloneFn(elem))
+		} else {
+			fmt.Fprintf(b, "\tif (n) memmove(d.ptr, s.ptr, (size_t)n * sizeof(%s));\n", et)
+		}
+		b.WriteString("\treturn n;\n}\n")
+	})
+}

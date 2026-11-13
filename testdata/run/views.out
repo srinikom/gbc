@@ -1,0 +1,21 @@
+5 10 0
+[1 2 0 0] [2 0 0] [0 0]
+[2 0 0] 3
+3 1 2 0
+[5 6 9 109]
+3 [6 9 42] [6 9 42 109]
+1 [42 9 42 109]
+[1 2 3 7 8 9] true false true
+gamma 
+[alpha be x y] [x y] [alpha be]
+[{1 2} {13 4} {15 6}] 15 [{13 4} {15 6}]
+[{1 2}] 2
+alpha [ be x y]
+be
+2 b
+visit b
+visit c
+end
+close a
+close b
+close c

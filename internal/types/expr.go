@@ -77,8 +77,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 			return invalid
 		}
 		if !IsString(x.Type) {
-			c.errorf(e.Pos(), diag.Unsupported, "sub-slicing a %s is not supported: slices are owned buffers and views are not designed yet; copy the elements you need", x.Type)
-			return invalid
+			return c.sliceView(e, x)
 		}
 		if e.Slice3 {
 			c.errorf(e.Pos(), diag.Type, "3-index slice of string")
@@ -132,6 +131,45 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 	}
 	c.errorf(e.Pos(), diag.Syntax, "unexpected expression")
 	return invalid
+}
+
+// viewBase returns the element type of a sliceable non-string operand
+// (slice or array, possibly behind boxes/references, or a view), or nil.
+func viewBase(t *Type) *Type {
+	if IsView(t) {
+		return t.Elem
+	}
+	t, _, _ = derefAll(t)
+	if IsView(t) {
+		return t.Elem
+	}
+	u := Under(t)
+	if u.Kind == Slice || u.Kind == Array {
+		return u.Elem
+	}
+	return nil
+}
+
+// sliceView checks s[a:b] on a slice, array or view: a shared borrow of the
+// elements, typed view[T] (see docs/design/0003-slice-views.md).
+func (c *checker) sliceView(e *ast.SliceExpr, x TV) TV {
+	elem := viewBase(x.Type)
+	if elem == nil {
+		c.errorf(e.Pos(), diag.Type, "cannot slice %s (type %s)", exprStr(e.X), x.Type)
+		return invalid
+	}
+	if !c.isValue(e.X, x) {
+		return invalid
+	}
+	if e.Slice3 {
+		c.errorf(e.Pos(), diag.Unsupported, "3-index slices are not supported: views have no capacity")
+	}
+	for _, ix := range []ast.Expr{e.Low, e.High} {
+		if ix != nil {
+			c.intIndex(ix)
+		}
+	}
+	return TV{Mode: Value, Type: NewView(elem)}
 }
 
 func (c *checker) ident(e *ast.Ident) TV {
@@ -346,7 +384,7 @@ func (c *checker) intIndex(ix ast.Expr) TV {
 
 func (c *checker) index(e *ast.IndexExpr) TV {
 	if id, ok := e.X.(*ast.Ident); ok {
-		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && (b.Name == "ref" || b.Name == "mut") {
+		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 			return TV{Mode: TypeExpr, Type: c.typ(e)}
 		}
 	}
@@ -365,6 +403,9 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 		mode = Variable
 	}
 	idx := c.intIndex(e.Index)
+	if IsView(t) {
+		return TV{Mode: Variable, Type: t.Elem}
+	}
 	u := Under(t)
 	switch u.Kind {
 	case String, UntypedString:
@@ -809,9 +850,12 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if Identical(tv.Type, t) {
 		return true
 	}
-	// Coercion: mut[T] -> ref[T] (implicit shared reborrow).
-	if tv.Type.Kind == MutRef && t.Kind == Ref && Identical(tv.Type.Elem, t.Elem) {
+	if Coercible(tv.Type, t) {
 		return true
+	}
+	if tv.Type.Kind == View && t.Kind == MutView {
+		c.errorf(e.Pos(), diag.Mutability, "cannot use shared view %s as mutview[%s]; create a mutable view with mut(s[a:b])", exprStr(e), t.Elem)
+		return false
 	}
 	c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s", exprStr(e), tv.Type, t, ctx)
 	return false
@@ -838,6 +882,25 @@ func (c *checker) isValue(e ast.Expr, tv TV) bool {
 		c.errorf(e.Pos(), diag.Unsupported, "function values are not supported; call %s directly", exprStr(e))
 	case PackageMode:
 		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", exprStr(e))
+	}
+	return false
+}
+
+// Coercible reports whether a value of type from is implicitly converted to
+// type to by a reborrow: mut[T] -> ref[T], mutview[T] -> view[T], and
+// ref/mut of []T -> view[T], mut[[]T] -> mutview[T].
+func Coercible(from, to *Type) bool {
+	switch {
+	case from.Kind == MutRef && to.Kind == Ref:
+		return Identical(from.Elem, to.Elem)
+	case from.Kind == MutView && to.Kind == View:
+		return Identical(from.Elem, to.Elem)
+	case (from.Kind == Ref || from.Kind == MutRef) && IsView(to):
+		if to.Kind == MutView && from.Kind != MutRef {
+			return false
+		}
+		u := Under(from.Elem)
+		return u.Kind == Slice && Identical(u.Elem, to.Elem)
 	}
 	return false
 }

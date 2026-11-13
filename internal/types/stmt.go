@@ -475,7 +475,7 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 		case IsString(u):
 			c.defaultType(s.X, x)
 			kt, vt = TInt, TInt32
-		case u.Kind == Slice || u.Kind == Array:
+		case u.Kind == Slice || u.Kind == Array || IsView(u):
 			kt, vt = TInt, u.Elem
 			if s.Value != nil && !IsCopy(u.Elem) {
 				if id, ok := s.Value.(*ast.Ident); !ok || id.Name != "_" {

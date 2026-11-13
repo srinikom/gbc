@@ -56,7 +56,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 				b.WriteString("\t" + g.fmtValue("b", "p->"+fieldName(t, i), ft, "f") + "\n")
 			}
 			b.WriteString("\tgbc_buf_byte(b, '}');\n")
-		case u.Kind == types.Slice || u.Kind == types.Array:
+		case u.Kind == types.Slice || u.Kind == types.Array || types.IsView(u):
 			n := "p->len"
 			elems := "p->ptr"
 			if u.Kind == types.Array {
