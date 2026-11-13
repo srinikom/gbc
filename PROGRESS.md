@@ -16,17 +16,19 @@ Last updated: 2026-11-13.
 
 ## Test inventory
 
-* `testdata/run/` — 17 programs, golden stdout, built with the leak check.
-  8 are marked `// gocompat` and are also run with the Go toolchain to check
-  that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 18 programs with `// ERROR category "message"`
+* `testdata/run/` — 19 programs, golden stdout, built with the leak check
+  (including destructor-order and cleanup-path stress tests, and 5 runtime
+  panic cases). 7 are marked `// gocompat` and are also run with the Go
+  toolchain to check that GBC's output is identical (`TestGoCompat`).
+* `testdata/fail/` — 17 programs, 93 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
   references to locals/owned params/boxes, dangling scopes, temporaries,
   mutability through shared refs, moves out of borrows/indices/Drop types,
   uninitialized refs and Drop types, deferred borrows, unsupported features,
-  type errors, recursive types.
+  type errors, recursive types, and an adversarial soundness regression set
+  (`adversarial.go`: 16 would-be use-after-free / aliasing programs).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -47,7 +49,7 @@ Last updated: 2026-11-13.
 | sieve | 0.12 | 0.11 | 0.12 | 20864 | 22016 | yes |
 | strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
 
-Compile pipeline (to C, all 17 run fixtures): `BenchmarkCompile` ≈ 37 ms/op.
+Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
 ## Known limitations
@@ -72,4 +74,5 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   infrastructure and fixed: stack overflow on self-containing struct types
   (fuzz), missing diagnostic when calling a struct field (fuzz), `_ = x`
   reads invisible to the checker (unit test), empty-string `memcpy(NULL)` UB
-  (UBSan), Go float formatting threshold (Go cross-check).
+  (UBSan), Go float formatting threshold (Go cross-check), slice allocation
+  size overflow (review).
