@@ -245,7 +245,7 @@ func (g *gen) define(t *types.Type) {
 			u = u.Name.Underlying
 		}
 		switch u.Kind {
-		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice:
+		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
 			g.define(u)
 		}
 		return c
@@ -775,6 +775,8 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return fmt.Sprintf("%s(%s)", f.viewCloneFn(r.Type), arg(0))
 	case "copy":
 		return fmt.Sprintf("%s(%s, %s)", f.viewCopyFn(r.Args[0].Type), arg(0), arg(1))
+	case "split":
+		return fmt.Sprintf("%s(%s, %s)", f.viewSplitFn(r.Type), arg(0), arg(1))
 	case "strindex":
 		return fmt.Sprintf("gbc_str_index(%s, %s)", arg(0), arg(1))
 	case "substr":
@@ -1064,6 +1066,17 @@ func (g *gen) viewCopyFn(dt *types.Type) string {
 			fmt.Fprintf(b, "\tif (n) memmove(d.ptr, s.ptr, (size_t)n * sizeof(%s));\n", et)
 		}
 		b.WriteString("\treturn n;\n}\n")
+	})
+}
+
+// viewSplitFn returns split(v, i) for the tuple type of its two halves.
+func (g *gen) viewSplitFn(tt *types.Type) string {
+	vt := types.NewView(tt.Elems[0].Elem)
+	name := "gbc_vsplit_" + g.id(vt)
+	vct, tct := g.ctype(vt), g.ctype(tt)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static %s %s(%s v, int64_t i) {\n\tgbc_slice_check(i, i, v.len);\n\t%s r;\n", tct, name, vct, tct)
+		b.WriteString("\tr.f0.ptr = v.ptr; r.f0.len = i;\n\tr.f1.ptr = v.ptr + i; r.f1.len = v.len - i;\n\treturn r;\n}\n")
 	})
 }
 

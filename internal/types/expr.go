@@ -203,8 +203,8 @@ func (c *checker) ident(e *ast.Ident) TV {
 		return TV{Mode: TypeExpr, Type: o.Type()}
 	case *Func:
 		sig := o.Sig()
-		if IsRef(sig.Elem) {
-			c.errorf(e.Pos(), diag.Unsupported, "function %s returns a reference and cannot be used as a function value", o.Name)
+		if o.HasNamedLifetimes() {
+			c.errorf(e.Pos(), diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", o.Name)
 			return invalid
 		}
 		c.info.FuncVals[e] = o
@@ -532,6 +532,10 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 					return invalid
 				}
 				mv.Owned = true
+				if mv.Func != nil && Borrows(mv.Func.RecvBase.Type()) {
+					c.errorf(e.Pos(), diag.Lifetime, "owning method value &%s cannot hold a receiver of borrowing type: the closure may outlive the borrowed data", exprStr(sel))
+					return invalid
+				}
 				return TV{Mode: Value, Type: NewFunc(mv.Sig.Params, mv.Sig.Elem, true)}
 			}
 			if x.Type.Kind == Invalid {

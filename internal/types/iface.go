@@ -148,6 +148,13 @@ func Implements(t, it *Type) (bool, string) {
 		if !SameSignature(f.Sig(), m.Sig) {
 			return false, fmt.Sprintf("method %s has signature %s, want %s", m.Name, f.Sig(), m.Sig)
 		}
+		set := map[*Lifetime]bool{}
+		for _, p := range f.Params {
+			Lifetimes(p.Type, set)
+		}
+		if len(set) > 0 {
+			return false, fmt.Sprintf("method %s names lifetimes in its parameters, which an interface call cannot express", m.Name)
+		}
 		switch f.RecvKind {
 		case RecvMut:
 			if !m.Mut {
@@ -456,10 +463,15 @@ func (c *checker) methodValue(e *ast.SelectorExpr, x TV, mv *MethodVal, shared b
 			return invalid
 		}
 	}
-	if IsRef(mv.Sig.Elem) {
+	if Borrows(mv.Sig.Elem) {
 		c.errorf(e.Pos(), diag.Unsupported, "method %s returns a reference and cannot be used as a function value", name)
 		return invalid
 	}
+	if mv.Func != nil && mv.Func.HasNamedLifetimes() {
+		c.errorf(e.Pos(), diag.Unsupported, "method %s names lifetimes in its parameters and cannot be used as a function value (function types elide lifetimes)", name)
+		return invalid
+	}
+
 	if mv.Mut && shared {
 		c.errorf(e.Pos(), diag.Mutability, "cannot use mutating method %s as a value through a shared reference %s", name, exprStr(e.X))
 		return invalid

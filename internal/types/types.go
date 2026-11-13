@@ -69,6 +69,104 @@ type Type struct {
 	// to the interface variable (IR closure-capture parameters) instead of
 	// a copy of the {data, vt} pair.
 	Raw bool
+	// Life is the lifetime of a reference (Ref, MutRef, View, MutView);
+	// nil when elided (docs/design/0008-lifetimes.md).
+	Life *Lifetime
+	// LifeArgs instantiates a borrowing struct (Named); nil when elided.
+	LifeArgs []*Lifetime
+}
+
+// Lifetime is a named lifetime parameter of a function or a struct type.
+// Lifetimes are erased after borrow checking.
+type Lifetime struct {
+	Name string
+	Pos  token.Pos
+	ID   int
+}
+
+// IsBorrowing reports whether tn declares lifetime parameters.
+func (tn *TypeName) IsBorrowing() bool { return len(tn.LifeParams) > 0 }
+
+// Instance returns tn instantiated with lifetime arguments.
+func (tn *TypeName) Instance(args []*Lifetime) *Type {
+	if args == nil {
+		return tn.Type()
+	}
+	return &Type{Kind: Named, Name: tn, LifeArgs: args}
+}
+
+// Borrows reports whether values of t hold borrowed references: reference
+// types, borrowing structs, and aggregates/tuples containing them.
+func Borrows(t *Type) bool {
+	if t == nil {
+		return false
+	}
+	switch t.Kind {
+	case Ref, MutRef, View, MutView, Fn:
+		return true
+	case Named:
+		return t.Name.IsBorrowing()
+	case Array:
+		return Borrows(t.Elem)
+	case Struct:
+		for _, f := range t.Fields {
+			if Borrows(f.Type) {
+				return true
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if Borrows(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Lifetimes reports the named lifetimes appearing in t (into set) and
+// whether any borrowing position of t has an elided lifetime.
+func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
+	if t == nil {
+		return false
+	}
+	switch t.Kind {
+	case Ref, MutRef, View, MutView:
+		if t.Life != nil {
+			set[t.Life] = true
+		} else {
+			elided = true
+		}
+		if Lifetimes(t.Elem, set) {
+			elided = true
+		}
+	case Fn:
+		elided = true
+	case Named:
+		if t.Name.IsBorrowing() {
+			if t.LifeArgs == nil {
+				return true
+			}
+			for _, l := range t.LifeArgs {
+				set[l] = true
+			}
+		}
+	case Array:
+		return Lifetimes(t.Elem, set)
+	case Struct:
+		for _, f := range t.Fields {
+			if Lifetimes(f.Type, set) {
+				elided = true
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if Lifetimes(e, set) {
+				elided = true
+			}
+		}
+	}
+	return elided
 }
 
 // NewRawRef returns a ref/mut[t] that is a pointer to t even when t is an
@@ -125,6 +223,7 @@ type TypeName struct {
 	Pos        token.Pos
 	ID         int
 	Spec       *ast.TypeSpec
+	LifeParams []*Lifetime // borrowing struct: declared lifetime parameters
 	typ        *Type
 
 	resolved bool
@@ -319,6 +418,13 @@ func (t *Type) String() string {
 	case UntypedNil:
 		return "untyped nil"
 	case Named:
+		if len(t.LifeArgs) > 0 {
+			var as []string
+			for _, l := range t.LifeArgs {
+				as = append(as, l.Name)
+			}
+			return t.Name.Name + "[" + strings.Join(as, ", ") + "]"
+		}
 		return t.Name.Name
 	case Array:
 		return fmt.Sprintf("[%d]%s", t.Len, t.Elem)
@@ -328,14 +434,12 @@ func (t *Type) String() string {
 		return "map[" + t.Key.String() + "]" + t.Elem.String()
 	case Box:
 		return "*" + t.Elem.String()
-	case Ref:
-		return "ref[" + t.Elem.String() + "]"
-	case MutRef:
-		return "mut[" + t.Elem.String() + "]"
-	case View:
-		return "view[" + t.Elem.String() + "]"
-	case MutView:
-		return "mutview[" + t.Elem.String() + "]"
+	case Ref, MutRef, View, MutView:
+		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview"}[t.Kind]
+		if t.Life != nil {
+			return ctor + "[" + t.Elem.String() + ", " + t.Life.Name + "]"
+		}
+		return ctor + "[" + t.Elem.String() + "]"
 	case Fn, OwnFn:
 		var ps []string
 		for _, p := range t.Params {
@@ -487,6 +591,30 @@ func IsCopy(t *Type) bool {
 	return false
 }
 
+// HasUserDrop reports whether destroying a value of t runs a user Drop
+// method (of t or of a field/element).
+func HasUserDrop(t *Type) bool {
+	switch t.Kind {
+	case Named:
+		return t.Name.HasDrop() || HasUserDrop(t.Name.Underlying)
+	case Array:
+		return HasUserDrop(t.Elem)
+	case Struct:
+		for _, f := range t.Fields {
+			if HasUserDrop(f.Type) {
+				return true
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if HasUserDrop(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // NeedsDrop reports whether destroying a value of t has an effect.
 func NeedsDrop(t *Type) bool {
 	switch t.Kind {
@@ -536,7 +664,7 @@ func Zeroable(t *Type) bool {
 func Cloneable(t *Type) bool {
 	switch t.Kind {
 	case Named:
-		return !t.Name.HasDrop() && Cloneable(t.Name.Underlying)
+		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && Cloneable(t.Name.Underlying)
 	case MutRef, Tuple, Fn, OwnFn, Iface:
 		return false
 	case Array, Slice, Box, View, MutView:

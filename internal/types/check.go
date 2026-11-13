@@ -24,6 +24,12 @@ type checker struct {
 	litCount    map[*Func]int
 	inReturn    bool
 	blankFirst  bool // the first destination of the assignment being checked is _
+
+	// lifetimes (docs/design/0008-lifetimes.md)
+	lifes         map[string]*Lifetime // lifetimes in scope
+	implicitLifes bool                 // receiver type: undeclared lifetimes are introduced
+	borrowStruct  *TypeName            // resolving the fields of this borrowing struct
+	noNamedLifes  string               // non-empty: naming lifetimes is not allowed here (what)
 }
 
 // Check type-checks a package (all files must belong to package main).
@@ -128,15 +134,18 @@ func (c *checker) checkPackage(files []*ast.File) {
 
 	// 1. Declare type names.
 	for _, ts := range typeSpecs {
+		var lps []*Lifetime
 		if ts.TypeParams != nil && len(ts.TypeParams.List) > 0 {
-			c.unsupported(ts.Pos(), "generic type declaration")
-			continue
+			var ok bool
+			if lps, ok = c.lifetimeParams(ts.TypeParams, nil); !ok {
+				continue
+			}
 		}
 		if ts.Assign.IsValid() {
 			c.unsupported(ts.Pos(), "type alias")
 			continue
 		}
-		tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id()}
+		tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), LifeParams: lps}
 		if ts.Name.Name == "_" {
 			continue
 		}
@@ -259,7 +268,22 @@ func (c *checker) resolveNamed(tn *TypeName) {
 	}
 	tn.resolved = true
 	tn.Underlying = TInvalid
+	saveLifes, saveBS, saveNo := c.lifes, c.borrowStruct, c.noNamedLifes
+	c.lifes, c.borrowStruct, c.noNamedLifes = nil, nil, ""
+	if tn.IsBorrowing() {
+		if _, ok := tn.Spec.Type.(*ast.StructType); !ok {
+			c.errorf(tn.Spec.Name.Pos(), diag.Unsupported, "lifetime parameters are only supported on struct types")
+			c.lifes, c.borrowStruct, c.noNamedLifes = saveLifes, saveBS, saveNo
+			return
+		}
+		c.lifes = map[string]*Lifetime{}
+		for _, l := range tn.LifeParams {
+			c.lifes[l.Name] = l
+		}
+		c.borrowStruct = tn
+	}
 	u := c.typ(tn.Spec.Type)
+	c.lifes, c.borrowStruct, c.noNamedLifes = saveLifes, saveBS, saveNo
 	if u.Kind == Named {
 		c.resolveNamed(u.Name)
 		u = Under(u)
@@ -270,10 +294,151 @@ func (c *checker) resolveNamed(tn *TypeName) {
 	}
 }
 
+// lifetimeParams resolves a type-parameter list that may only declare
+// lifetimes ([a, b lifetime]); names are added to into when non-nil.
+func (c *checker) lifetimeParams(fl *ast.FieldList, into map[string]*Lifetime) ([]*Lifetime, bool) {
+	var out []*Lifetime
+	seen := map[string]bool{}
+	for _, f := range fl.List {
+		if id, ok := f.Type.(*ast.Ident); !ok || id.Name != "lifetime" {
+			c.errorf(f.Type.Pos(), diag.Unsupported, "type parameters are not supported; only lifetime parameters ([a lifetime]) can be declared")
+			return nil, false
+		}
+		for _, n := range f.Names {
+			if seen[n.Name] {
+				c.errorf(n.Pos(), diag.Type, "lifetime %s redeclared", n.Name)
+				return nil, false
+			}
+			seen[n.Name] = true
+			l := &Lifetime{Name: n.Name, Pos: n.Pos(), ID: c.id()}
+			out = append(out, l)
+			if into != nil {
+				into[n.Name] = l
+			}
+		}
+	}
+	return out, true
+}
+
+// lifetime resolves a lifetime argument (ref[T, a], N[a]).
+func (c *checker) lifetime(e ast.Expr) *Lifetime {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		c.errorf(e.Pos(), diag.Type, "%s is not a lifetime name", exprStr(e))
+		return nil
+	}
+	if c.noNamedLifes != "" {
+		c.errorf(e.Pos(), diag.Unsupported, "lifetimes cannot be named in %s; elided lifetimes borrow from all reference arguments", c.noNamedLifes)
+		return nil
+	}
+	if l := c.lifes[id.Name]; l != nil {
+		return l
+	}
+	if c.implicitLifes {
+		l := &Lifetime{Name: id.Name, Pos: id.Pos(), ID: c.id()}
+		c.lifes[id.Name] = l
+		return l
+	}
+	c.errorf(e.Pos(), diag.Type, "undefined lifetime %s (declare it as a type parameter: [%s lifetime])", id.Name, id.Name)
+	return nil
+}
+
+// refType builds ref/mut/view/mutview[elem] (with an optional lifetime).
+func (c *checker) refType(ctor string, elemX, lifeX ast.Expr) *Type {
+	elem := c.typ(elemX)
+	if IsRef(elem) {
+		c.errorf(elemX.Pos(), diag.Unsupported, "references to references are not supported")
+		return TInvalid
+	}
+	var life *Lifetime
+	if lifeX != nil {
+		if life = c.lifetime(lifeX); life == nil {
+			return TInvalid
+		}
+	}
+	var t *Type
+	switch ctor {
+	case "ref":
+		t = NewRef(elem)
+	case "mut":
+		t = NewMutRef(elem)
+	case "view":
+		t = NewView(elem)
+	default:
+		t = NewMutView(elem)
+	}
+	t.Life = life
+	return t
+}
+
+// instance resolves N[a, ...] for a borrowing struct N.
+func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		c.unsupported(e.Pos(), "generic type instantiation")
+		return TInvalid
+	}
+	tn, ok := c.scope.Lookup(id.Name).(*TypeName)
+	if !ok || !tn.IsBorrowing() {
+		if ok {
+			c.errorf(e.Pos(), diag.Type, "%s has no lifetime parameters", id.Name)
+		} else {
+			c.unsupported(e.Pos(), "generic type instantiation")
+		}
+		return TInvalid
+	}
+	c.info.Uses[id] = tn
+	if len(args) != len(tn.LifeParams) {
+		c.errorf(e.Pos(), diag.Type, "%s has %d lifetime parameter(s), got %d", tn.Name, len(tn.LifeParams), len(args))
+		return TInvalid
+	}
+	var ls []*Lifetime
+	for _, a := range args {
+		l := c.lifetime(a)
+		if l == nil {
+			return TInvalid
+		}
+		ls = append(ls, l)
+	}
+	return tn.Instance(ls)
+}
+
+// borrowField checks a field type of borrowing struct tn: references must
+// name one of its lifetimes and point to data without references.
+func (c *checker) borrowField(tn *TypeName, ft *Type, pos token.Pos) {
+	if !Borrows(ft) || ft.Kind == Invalid {
+		return
+	}
+	switch ft.Kind {
+	case Ref, MutRef, View, MutView:
+		if ft.Life == nil {
+			c.errorf(pos, diag.Type, "reference field of %s must name one of its lifetimes (e.g. %s)", tn.Name, withLife(ft, tn.LifeParams[0]))
+		} else if Borrows(ft.Elem) {
+			c.errorf(pos, diag.Unsupported, "reference field cannot point to %s, which itself holds references", ft.Elem)
+		}
+	case Fn:
+		c.errorf(pos, diag.Unsupported, "func values cannot be stored in struct fields")
+	case Named:
+		if ft.LifeArgs == nil {
+			c.errorf(pos, diag.Type, "field of borrowing type %s must name its lifetimes (e.g. %s[%s])", ft.Name.Name, ft.Name.Name, tn.LifeParams[0].Name)
+		}
+	case Array:
+		// already reported when the array type was resolved
+	default:
+		c.noRefInside(ft, pos, "a nested struct of a field")
+	}
+}
+
+func withLife(t *Type, l *Lifetime) string {
+	u := *t
+	u.Life = l
+	return u.String()
+}
+
 // noRefInside rejects reference types nested inside aggregates.
 func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 	if containsRef(t) {
-		c.errorf(pos, diag.Unsupported, "reference types (ref/mut/view/mutview/func) cannot be stored in %s; references may only be locals, parameters or single results", where)
+		c.errorf(pos, diag.Unsupported, "reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in %s; references may only be locals, parameters, results, or fields of structs with lifetime parameters", where)
 	}
 }
 
@@ -281,6 +446,8 @@ func containsRef(t *Type) bool {
 	switch t.Kind {
 	case Ref, MutRef, View, MutView, Fn:
 		return true
+	case Named:
+		return t.Name.IsBorrowing()
 	case Array, Slice, Box:
 		return containsRef(t.Elem)
 	case Map:
@@ -351,7 +518,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 			return TInvalid
 		}
 		c.info.Uses[e] = tn
-		return tn.Type()
+		return tn.Type() // a borrowing struct without arguments: elided lifetimes
 	case *ast.ParenExpr:
 		return c.typ(e.X)
 	case *ast.StarExpr:
@@ -363,9 +530,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 			c.errorf(e.Pos(), diag.Unsupported, "pointer to interface type %s is not supported: an interface value already owns its dynamic value", elem)
 			return TInvalid
 		}
-		if IsRef(elem) {
-			c.noRefInside(elem, e.Pos(), "a box")
-		}
+		c.noRefInside(elem, e.Pos(), "a box")
 		return NewBox(elem)
 	case *ast.ArrayType:
 		elem := c.typ(e.Elt)
@@ -391,30 +556,23 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.IndexExpr:
 		if id, ok := e.X.(*ast.Ident); ok {
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
-				elem := c.typ(e.Index)
-				if IsRef(elem) {
-					c.errorf(e.Index.Pos(), diag.Unsupported, "references to references are not supported")
-					return TInvalid
-				}
-				switch b.Name {
-				case "ref":
-					return NewRef(elem)
-				case "mut":
-					return NewMutRef(elem)
-				case "view":
-					return NewView(elem)
-				}
-				return NewMutView(elem)
+				return c.refType(b.Name, e.Index, nil)
 			}
 		}
-		c.unsupported(e.Pos(), "generic type instantiation")
-		return TInvalid
+		return c.instance(e, e.X, []ast.Expr{e.Index})
 	case *ast.StructType:
 		st := &Type{Kind: Struct}
 		seen := map[string]bool{}
+		bs := c.borrowStruct
+		c.borrowStruct = nil // nested struct types are not borrowing structs
+		defer func() { c.borrowStruct = bs }()
 		for _, f := range e.Fields.List {
 			ft := c.typ(f.Type)
-			c.noRefInside(ft, f.Type.Pos(), "a struct field")
+			if bs != nil {
+				c.borrowField(bs, ft, f.Type.Pos())
+			} else if containsRef(ft) {
+				c.errorf(f.Type.Pos(), diag.Unsupported, "reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a struct field unless the struct declares lifetime parameters (type S[a lifetime] struct{ f ref[T, a] })")
+			}
 			if len(f.Names) == 0 {
 				c.unsupported(f.Pos(), "embedded field")
 				continue
@@ -455,7 +613,16 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.Ellipsis:
 		c.unsupported(e.Pos(), "variadic parameter")
 	case *ast.IndexListExpr:
-		c.unsupported(e.Pos(), "generic type instantiation")
+		if id, ok := e.X.(*ast.Ident); ok {
+			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
+				if len(e.Indices) != 2 {
+					c.errorf(e.Pos(), diag.Type, "%s takes a type and an optional lifetime: %s[T, a]", b.Name, b.Name)
+					return TInvalid
+				}
+				return c.refType(b.Name, e.Indices[0], e.Indices[1])
+			}
+		}
+		return c.instance(e, e.X, e.Indices)
 	default:
 		c.errorf(e.Pos(), diag.Type, "%s is not a type", exprStr(e))
 	}
@@ -463,11 +630,19 @@ func (c *checker) typ(e ast.Expr) *Type {
 }
 
 func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
-	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id()}
+	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Lifes: map[string]*Lifetime{}}
 	if fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
-		c.unsupported(fd.Pos(), "generic function")
-		return nil
+		if fd.Recv != nil {
+			c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters; lifetimes of the receiver type are introduced by the receiver (mut[T[a]])")
+			return nil
+		}
+		if _, ok := c.lifetimeParams(fd.Type.TypeParams, f.Lifes); !ok {
+			return nil
+		}
 	}
+	saveLifes := c.lifes
+	c.lifes = f.Lifes
+	defer func() { c.lifes = saveLifes }()
 	if fd.Body == nil {
 		c.errorf(fd.Pos(), diag.Unsupported, "function declarations without a body (external/assembly functions) are not supported")
 		return nil
@@ -478,7 +653,9 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 			return nil
 		}
 		r := fd.Recv.List[0]
+		c.implicitLifes = true
 		rt := c.typ(r.Type)
+		c.implicitLifes = false
 		base := rt
 		switch rt.Kind {
 		case Ref:
@@ -557,14 +734,6 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 				f.Results = append(f.Results, rt)
 			}
 		}
-		if len(f.Results) > 1 {
-			for _, r := range f.Results {
-				if IsRef(r) {
-					c.errorf(fd.Type.Results.Pos(), diag.Unsupported, "reference results are only supported for single-result functions")
-					break
-				}
-			}
-		}
 	}
 	c.info.Funcs = append(c.info.Funcs, f)
 	return f
@@ -572,6 +741,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 
 func (c *checker) funcBody(f *Func) {
 	c.fn = f
+	c.lifes = f.Lifes
 	c.scope = NewScope(c.pkg)
 	if f.Recv != nil && f.Recv.Name != "_" {
 		c.scope.Insert(f.Recv.Name, f.Recv)
@@ -590,6 +760,7 @@ func (c *checker) funcBody(f *Func) {
 	}
 	c.scope = c.pkg
 	c.fn = nil
+	c.lifes = nil
 }
 
 func exprStr(e ast.Expr) string {
@@ -653,6 +824,9 @@ func (c *checker) funcType(e *ast.FuncType) *Type {
 		return TInvalid
 	}
 	var params, results []*Type
+	saveNo := c.noNamedLifes
+	c.noNamedLifes = "function types"
+	defer func() { c.noNamedLifes = saveNo }()
 	for _, p := range e.Params.List {
 		if _, ok := p.Type.(*ast.Ellipsis); ok {
 			c.unsupported(p.Pos(), "variadic parameter")
@@ -666,10 +840,6 @@ func (c *checker) funcType(e *ast.FuncType) *Type {
 	if e.Results != nil {
 		for _, r := range e.Results.List {
 			t := c.typ(r.Type)
-			if IsRef(t) {
-				c.errorf(r.Type.Pos(), diag.Unsupported, "function values cannot return references (%s); planned with lifetime annotations", t)
-				return TInvalid
-			}
 			for i := 0; i < max(1, len(r.Names)); i++ {
 				results = append(results, t)
 			}
@@ -728,10 +898,6 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 				bad = true
 			}
 			rt := c.typ(r.Type)
-			if IsRef(rt) {
-				c.errorf(r.Type.Pos(), diag.Unsupported, "function literals cannot return references (%s); planned with lifetime annotations", rt)
-				bad = true
-			}
 			for i := 0; i < max(1, len(r.Names)); i++ {
 				lit.Results = append(lit.Results, rt)
 			}
@@ -766,7 +932,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		}
 		seen[v] = true
 		lit.Captures = append(lit.Captures, v)
-		if owned && IsRef(v.Type) {
+		if owned && Borrows(v.Type) {
 			c.errorf(id.Pos(), diag.Lifetime, "owning closure cannot capture %s (type %s): the closure may outlive the borrowed data", v.Name, v.Type)
 			bad = true
 		}

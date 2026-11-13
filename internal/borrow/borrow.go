@@ -65,6 +65,10 @@ type loan struct {
 	place ir.Place
 	mut   bool
 	pos   token.Pos
+	// origin >= 0 marks a pseudo-loan standing for data a parameter
+	// borrows from the caller (index into funcChecker.origins); it never
+	// conflicts with accesses (place.Local is -1).
+	origin int
 }
 
 type funcChecker struct {
@@ -85,8 +89,20 @@ type funcChecker struct {
 	loanAt map[*ir.Assign][]int // loans created by an assignment
 	// derefLoans[l]: loans whose place goes through *l (l a reference local)
 	derefLoans []bitset
-	isRef      []bool
-	useSites   [][]token.Pos // per local, positions of uses
+	// isRef[l]: local l holds loans (its type is a reference, a borrowing
+	// struct, or contains them: types.Borrows).
+	isRef    []bool
+	useSites [][]token.Pos // per local, positions of uses
+
+	// lifetimes (docs/design/0008-lifetimes.md)
+	origins      []origin
+	entry        loanState         // loan state at function entry (parameter origins)
+	storeAllowed map[ir.LocalID]bitset // ref parameter -> origins storable behind it
+	retAllowed   bitset            // origins a returned value may hold; nil: any
+	retLifes     string            // the result's lifetimes, for messages
+	pts          [][]ptsTarget     // what each reference local may point into
+	dropUse      []bool            // destroying the local runs a user Drop that reads its references
+	sigs         map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture
 }
@@ -111,9 +127,12 @@ func newFuncChecker(fn *ir.Func, diags *diag.List) *funcChecker {
 	}
 	c.rpo = reversePostorder(fn)
 	c.isRef = make([]bool, len(fn.Locals))
+	c.dropUse = make([]bool, len(fn.Locals))
 	for i, l := range fn.Locals {
-		c.isRef[i] = types.IsRef(l.Type)
+		c.isRef[i] = types.Borrows(l.Type)
+		c.dropUse[i] = c.isRef[i] && types.HasUserDrop(l.Type)
 	}
+	c.sigs = map[*types.Func]*sigEff{}
 	c.useSites = make([][]token.Pos, len(fn.Locals))
 	return c
 }
@@ -151,6 +170,7 @@ func reversePostorder(fn *ir.Func) []ir.BlockID {
 func (c *funcChecker) run() {
 	c.buildPaths()
 	c.collectLoans()
+	c.computePts()
 	c.initAnalysis()
 	live := c.liveness()
 	c.borrowAnalysis(live)
@@ -401,9 +421,18 @@ func (c *funcChecker) collectLoans() {
 			if as, ok := s.(*ir.Assign); ok {
 				add := func(p ir.Place, mut bool, pos token.Pos) {
 					c.loanAt[as] = append(c.loanAt[as], len(c.loans))
-					c.loans = append(c.loans, loan{place: p, mut: mut, pos: pos})
+					c.loans = append(c.loans, loan{place: p, mut: mut, pos: pos, origin: -1})
 				}
 				switch r := as.Src.(type) {
+				case *ir.CallValue:
+					// a reference result borrows the callee (its captures)
+					if types.Borrows(c.fn.PlaceType(as.Dst)) {
+						add(r.Callee, true, r.Pos)
+					}
+				case *ir.CallIface:
+					if types.Borrows(c.fn.PlaceType(as.Dst)) {
+						add(r.Recv, r.Mut, r.Pos)
+					}
 				case *ir.Ref:
 					add(r.Place, r.Mut, r.Pos)
 				case *ir.SliceRef:
@@ -422,6 +451,7 @@ func (c *funcChecker) collectLoans() {
 			}
 		}
 	}
+	c.collectOrigins()
 	c.derefLoans = make([]bitset, len(c.fn.Locals))
 	for li, l := range c.loans {
 		if len(l.place.Proj) > 0 && l.place.Proj[0].Kind == ir.ProjDeref && c.isRef[l.place.Local] {

@@ -442,6 +442,31 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			}
 		}
 		return TV{Mode: Value, Type: TInt}
+	case "split":
+		// split(v, i): v[:i] and v[i:] as two disjoint views
+		// (docs/design/0008-lifetimes.md)
+		if !c.nargs(e, name, 2, 2) {
+			return invalid
+		}
+		v := c.expr(e.Args[0], nil)
+		if v.Type.Kind == Invalid || !c.isValue(e.Args[0], v) {
+			return invalid
+		}
+		if !IsView(v.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: split needs a view or mutview, not %s (type %s); borrow one with %s[:] or mut(%s[:])", exprStr(e.Args[0]), v.Type, exprStr(e.Args[0]), exprStr(e.Args[0]))
+			return invalid
+		}
+		i := c.expr(e.Args[1], TInt)
+		if i.Type.Kind == Invalid {
+			return invalid
+		}
+		if !IsInteger(i.Type) {
+			c.errorf(e.Args[1].Pos(), diag.Type, "invalid argument: split index %s (type %s) must be an integer", exprStr(e.Args[1]), i.Type)
+			return invalid
+		}
+		c.convert(e.Args[1], i, TInt)
+		half := &Type{Kind: v.Type.Kind, Elem: v.Type.Elem}
+		return TV{Mode: Value, Type: NewTuple(half, half)}
 	case "take":
 		if !c.nargs(e, name, 1, 1) {
 			return invalid

@@ -53,6 +53,23 @@ type Func struct {
 	Parent   *Func  // enclosing function
 	Captures []*Var // captured variables of enclosing functions, in first-use order
 	Owned    bool   // &func literal: captures are moved into a heap environment
+
+	// Lifes are the lifetimes in scope in the signature and body: declared
+	// type parameters and those introduced by the receiver type.
+	Lifes map[string]*Lifetime
+}
+
+// HasNamedLifetimes reports whether a parameter or result names a
+// lifetime (docs/design/0008-lifetimes.md).
+func (f *Func) HasNamedLifetimes() bool {
+	set := map[*Lifetime]bool{}
+	for _, p := range f.Params {
+		Lifetimes(p.Type, set)
+	}
+	for _, r := range f.Results {
+		Lifetimes(r, set)
+	}
+	return len(set) > 0
 }
 
 // Body returns the function body.
@@ -154,7 +171,7 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete"} {
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }

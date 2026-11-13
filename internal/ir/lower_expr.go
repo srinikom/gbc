@@ -623,6 +623,10 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		dst := b.viewOf(e.Args[0], true)
 		src := b.viewOf(e.Args[1], false)
 		return &Builtin{Name: "copy", Args: []Operand{dst, src}, Type: types.TInt}
+	case "split":
+		v := b.argTo(e.Args[0], b.typeOf(e.Args[0]))
+		i := b.exprTo(e.Args[1], types.TInt)
+		return &Builtin{Name: "split", Args: []Operand{v, i}, Type: t}
 	case "min", "max":
 		var args []Operand
 		for _, a := range e.Args {
