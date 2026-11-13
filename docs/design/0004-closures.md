@@ -168,8 +168,8 @@ Callback-style Go code works unchanged when the callback parameter is
 written `func(...)`. Returned or stored closures must be written `&func`
 with `*func(...)` types, and see copies of captured values. Recursive
 closures (`var f func(); f = func() { f() }`) are rejected (the closure would
-borrow itself); use a named function. Method values (`x.M`) remain
-unsupported (planned M7.1).
+borrow itself); use a named function. Method values (`x.M`, `&x.M`) are
+closures over the receiver; see 0006-method-values.md.
 
 ## Unresolved questions
 

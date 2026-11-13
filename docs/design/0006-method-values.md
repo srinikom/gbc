@@ -52,7 +52,7 @@ twice(c.Inc)              // borrows c mutably for the call
 fmt.Println(c.Get())      // 2
 get := c.Get              // shared borrow of c
 fmt.Println(get(), c.N)   // reads are fine
-inc := &c.Inc             // c moves into the owning closure
+inc := &c.Inc             // the owning closure gets its own copy of c (Counter is Copy)
 inc()
 b := Button{OnClick: inc} // OnClick *func(): stored like any owning closure
 ```

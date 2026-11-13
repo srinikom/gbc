@@ -14,18 +14,18 @@ Last updated: 2026-11-13.
 | M5 | Performance tracking | ✅ baseline recorded |
 | M6 | Slice views (`view[T]`, `mutview[T]`, `copy`) | ✅ done |
 | M7 | Closures (`func`, `*func`, function values, deferred literals) | ✅ done |
-| M7.1 | Method values | ⏳ not started |
+| M7.1 | Method values (`x.M`, `&x.M`) | ✅ done |
 | M8 | Interfaces (owned/borrowed, assertions, type switches, `error`) | ✅ done |
 | M9–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 24 programs, golden stdout, built with the leak check
+* `testdata/run/` — 25 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
-  closures, interfaces, errors, and 6 runtime panic cases). 8 are marked
+  closures, method values, interfaces, errors, and 6 runtime panic cases). 8 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 23 programs, 196 `// ERROR category "message"`
+* `testdata/fail/` — 25 programs, 212 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -45,7 +45,12 @@ Last updated: 2026-11-13.
   conflicting with their referent, assertions held across reassignment,
   moves into interfaces, mutating calls through shared refs/views/type
   switches, missing methods, wrong receiver kinds, by-value non-Copy
-  receivers, plain values without `&`, comparisons, `%w`).
+  receivers, plain values without `&`, comparisons, `%w`), and method
+  values (`method_values.go`, `method_values_types.go`: receivers used
+  while borrowed by a method value, method values outliving the receiver,
+  use after moving into `&x.M`, mutating methods through shared refs,
+  non-Copy by-value receivers, `Drop`, reference-returning methods,
+  method expressions).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -112,7 +117,7 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   conflict (no `split` yet), and `copy(s, s[1:])` is rejected.
 * Every `func` value is exclusive (no freely copyable read-only callables);
   closures cannot return references; recursive closures are rejected.
-* Owning closures capture by move/copy, unlike Go's shared variables.
+* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own a copy of the receiver; method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
 * Interfaces: owned interface values need a box (`&T{...}`); no interface
@@ -159,3 +164,12 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   (38 annotations); every compiling line-deletion mutant of the new
   fixtures produces valid C; sanitizer and 2-minute fuzz runs clean;
   dispatch benchmark at parity with Go.
+* 2026-11-13 — M7.1 method values: proposal 0006; `x.M` lowers to a
+  borrowing closure whose thunk (`T.M-fm`) calls the method or dispatches
+  through the interface; `&x.M` is an owning closure holding the receiver.
+  While designing it, found and fixed closures capturing an interface
+  variable (the capture parameter used the `{data, vt}` borrowed-interface
+  representation while the environment held a pointer, so the generated C
+  did not compile). Added an `&x.M` hint when a method value
+  is assigned to a `*func`. 1 run and 2 fail fixtures (16 annotations);
+  sanitizer and fuzz runs clean.

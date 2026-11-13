@@ -86,6 +86,16 @@ err := fmt.Errorf("bad shape %d", 2)        // error, errors.New, err != nil as 
 fmt.Println(err)
 ```
 
+Method values are closures over the receiver
+([`0006-method-values.md`](docs/design/0006-method-values.md)):
+
+```go
+c := Counter{}
+twice(c.Inc)   // borrows c mutably for the call
+get := c.Get   // shared borrow of c while get is live
+inc := &c.Inc  // owning: *func(), takes its own copy of c
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

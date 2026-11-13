@@ -133,7 +133,8 @@ returning references, generics, package-level variables, imports other than
 `fmt` and `errors`,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
-0003-slice-views.md; string slicing copies), method values, interface
+0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are
+supported, 0006-method-values.md), interface
 equality and type-set interfaces (interfaces: 0005-interfaces.md),
 finalizers.
 

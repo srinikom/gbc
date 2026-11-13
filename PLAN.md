@@ -38,6 +38,12 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 
 ## Decisions made
 
+* M7.1: `x.M` is a borrowing closure over the receiver place (exclusive
+  for `mut[T]` receivers and mutating interface methods); `&x.M` is an
+  owning `*func` that moves or copies the receiver. By-value receivers
+  need Copy types; methods returning references and `Drop` cannot be
+  values; method expressions (`T.M`) stay unsupported.
+
 * M8: mutating interface methods are marked with a leading `mut`
   parameter (`Inc(mut)`); owned interface values come only from boxes;
   assertions and type switches borrow (`x.(T)` is `ref[T]`, `x.(*T)` is
