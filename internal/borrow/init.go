@@ -91,10 +91,14 @@ func (c *funcChecker) setTree(st bitset, id int, v bool) {
 // firstUninit returns an uninitialized path among the ancestors of id (and
 // id itself), and, if deep, its descendants.
 func (c *funcChecker) firstUninit(st bitset, id int, deep bool) int {
+	top := -1 // report the outermost uninitialized ancestor
 	for p := id; p >= 0; p = c.paths[p].parent {
 		if st.has(p) {
-			return p
+			top = p
 		}
+	}
+	if top >= 0 {
+		return top
 	}
 	if deep {
 		var walk func(int) int
