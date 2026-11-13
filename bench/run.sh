@@ -2,6 +2,7 @@
 # Compares GBC-compiled programs against the Go toolchain on the same source.
 # Usage: bench/run.sh   (from the repository root)
 # Prints a markdown table; record results in PROGRESS.md.
+# Programs using GBC-only syntax (e.g. views) have a Go twin in bench/go/.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -13,7 +14,8 @@ echo "|---|---|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
 	t0=$(now); "$work/gbc" build -o "$work/$name.gbc" "$f"; t1=$(now)
-	go build -o "$work/$name.go" "$f"
+	gosrc="$f"; [ -f "$root/bench/go/$name.go" ] && gosrc="$root/bench/go/$name.go"
+	go build -o "$work/$name.go" "$gosrc"
 	rss() { /usr/bin/time -f "%M" "$@" 2>&1 >/dev/null | tail -1; }
 	t2=$(now); GBC_LEAKCHECK=1 "$work/$name.gbc" > "$work/$name.gbc.out"; t3=$(now)
 	t4=$(now); "$work/$name.go" > "$work/$name.go.out"; t5=$(now)
@@ -41,7 +43,8 @@ for f in "$root"/bench/*.go; do
 	if "$cc" -O2 -std=gnu11 -fwrapv -fno-strict-aliasing -w -static -s -o "$work/$name.gbc.static" "$work/$name.c" -lm 2>/dev/null; then
 		static=$(size "$work/$name.gbc.static")
 	fi
-	go build -ldflags="-s -w" -o "$work/$name.go.s" "$f"
+	gosrc="$f"; [ -f "$root/bench/go/$name.go" ] && gosrc="$root/bench/go/$name.go"
+	go build -ldflags="-s -w" -o "$work/$name.go.s" "$gosrc"
 	printf "| %s | %s | %s | %s | %s | %s |\n" "$name" \
 		"$(size "$work/$name.gbc")" "$(size "$work/$name.gbc.s")" "$static" \
 		"$(size "$work/$name.go")" "$(size "$work/$name.go.s")"

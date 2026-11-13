@@ -35,6 +35,23 @@ func main() {
 }
 ```
 
+Sub-slicing borrows instead of aliasing
+([`0003-slice-views.md`](docs/design/0003-slice-views.md)):
+
+```go
+func sum(v view[int]) int { t := 0; for _, x := range v { t += x }; return t }
+
+s := []int{1, 2, 3, 4}
+fmt.Println(sum(s[1:3]))     // shared view: 5
+m := mut(s[2:])               // exclusive view
+m[0] = 9
+part := clone(s[:2])          // owned copy
+copy(mut(s[2:]), part)        // s == [1 2 1 2]
+v := s[1:]
+s = append(s, 5)              // error[borrow]: cannot assign to s because it is borrowed
+fmt.Println(v)
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
@@ -63,7 +80,7 @@ internal/driver/    pipeline, C compiler invocation, fixture tests
 runtime/            C runtime (allocator counters, strings, fmt, panics)
 testdata/run/       programs that must compile and run (golden output)
 testdata/fail/      programs that must be rejected (annotated diagnostics)
-bench/              benchmarks vs the Go toolchain
+bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
 docs/design/        semantics and architecture
 ```
 

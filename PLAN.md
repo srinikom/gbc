@@ -15,7 +15,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M3 | Cleanup | drop elaboration on every exit path, user `Drop`, `defer`, abort-on-panic | leak check + ASan/UBSan clean on all run fixtures; destructor order fixtures |
 | M4 | Verification infrastructure | fixture harness, Go cross-check, fuzzing, mutation tests, GC-free dependency test | all automated |
 | M5 | Performance tracking | benchmark programs vs Go, compile-time benchmark | numbers recorded in PROGRESS.md |
-| M6 | Slice views | `view[T]`-style borrowed sub-slices (`s[a:b]` as a borrow), invalidation on growth | proposal + fixtures |
+| M6 | Slice views | `view[T]`/`mutview[T]` borrowed sub-slices (`s[a:b]`, `mut(s[a:b])`), `copy`, invalidation on growth — `docs/design/0003-slice-views.md` | proposal + fixtures |
 | M7 | Closures | non-escaping closures capturing by borrow; `move` closures owning captures; `defer func(){}` | proposal + fixtures |
 | M8 | Interfaces | owned boxed interface values and borrowed interface views; method sets with ref/mut receivers | proposal + fixtures |
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
@@ -23,6 +23,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M11 | Panic unwinding | cleanup on panic, `recover` | proposal + fixtures |
 | M12 | Concurrency | Send/Sync-like transfer rules, goroutines, channels | proposal, compile-fail tests for sharing, then enable |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
+| M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
 
 ## Decisions needed (open)
 
@@ -31,3 +32,11 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 * Shared ownership: whether to add an explicit `rc[T]` (non-atomic, cycles
   leak, not Send) or leave it out.
 * Panic strategy default once unwinding exists (M11).
+* Disjoint mutable views (`split(mut(s), i)`) — deferred to M10 (needs
+  multiple reference results).
+
+## Decisions made
+
+* M6: views are spelled `view[T]` / `mutview[T]`; string slicing keeps
+  copying; `split` is deferred. Direct Go compatibility of view-using code is
+  not a goal because existing Go code will go through the M14 translator.

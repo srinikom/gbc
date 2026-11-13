@@ -19,13 +19,15 @@ library features behave differently, as documented below.
 | `*T` | **owning** heap box, nil-able | **no** | yes | `nil` |
 | `ref[T]` | shared borrow of a `T` | yes | no | none (must assign) |
 | `mut[T]` | exclusive borrow of a `T` | **no** (reborrowed at call sites) | no | none |
+| `view[T]` | shared borrowed window of elements (`s[a:b]`, see 0003) | yes | no | none |
+| `mutview[T]` | exclusive borrowed window (`mut(s[a:b])`, see 0003) | **no** (reborrowed at call sites) | no | none |
 | `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` |
 
 Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.
 
-`ref[T]` and `mut[T]` may appear only as the type of a local variable, a
+`ref[T]`, `mut[T]`, `view[T]` and `mutview[T]` may appear only as the type of a local variable, a
 parameter, a receiver, or a single function result. They may not be stored in
 struct fields, arrays, slices, boxes, or other references (rejected with an
 `unsupported` diagnostic). This keeps every reference in a named local, so
@@ -120,7 +122,8 @@ conservatively:
 goroutines, channels, `select`, maps, interfaces, closures / function literals,
 function values, generics, package-level variables, imports other than `fmt`,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
-sub-slicing of slices (`s[a:b]`; strings are supported and copy), method values,
+3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
+0003-slice-views.md; string slicing copies), method values,
 type switches/assertions, finalizers.
 
 ## 7. Divergences from Go to be aware of
@@ -167,7 +170,7 @@ func bad() ref[int] { x := 1; return &x } // error[lifetime]
 
 * Lifetime annotations for functions returning references derived from a
   subset of arguments; references stored in aggregates.
-* Slice views (`view[T]`) for sub-slicing with borrow tracking.
+* Disjoint mutable views (`split`) — see 0003.
 * Unwinding panics with cleanup and `recover`.
 * Shared ownership (explicit `Rc`-like type with documented cycle behavior).
 * Concurrency (`Send`/`Sync`-like transfer permissions) — see AGENTS.md; not
