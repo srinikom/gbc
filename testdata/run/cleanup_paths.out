@@ -1,0 +1,26 @@
+sink loop0
+drop loop0
+drop loop1
+sink loop2
+drop loop2
+drop loop3
+boxed 2
+1
+pair [4 5]
+both
+two
+drop tmp00
+drop tmp01
+drop tmp02
+drop inner0
+drop tmp10
+drop tmp11
+drop inner1
+drop outer
+9
+drop e0
+2
+{p [new]} [q]
+p fresh
+drop e0b
+drop e1
