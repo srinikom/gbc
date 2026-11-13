@@ -17,16 +17,18 @@ Last updated: 2026-11-13.
 | M7.1 | Method values (`x.M`, `&x.M`) | ✅ done |
 | M8 | Interfaces (owned/borrowed, assertions, type switches, `error`) | ✅ done |
 | M9 | Maps (owned `map[K]V`, entry borrows, insertion-order iteration) | ✅ done |
-| M10–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M10 | Lifetime annotations (`[a lifetime]`, `ref[T, a]`, borrowing structs, `split`) | ✅ done |
+| M11–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 29 programs, golden stdout, built with the leak check
+* `testdata/run/` — 32 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
-  closures, method values, interfaces, errors, maps, and 7 runtime panic cases). 9 are marked
+  closures, method values, interfaces, errors, maps, lifetimes and borrowing
+  structs, and 8 runtime panic cases). 9 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 27 programs, 256 `// ERROR category "message"`
+* `testdata/fail/` — 29 programs, 305 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -56,7 +58,15 @@ Last updated: 2026-11-13.
   borrows vs. reads, writes through `ref[map]`, moving values out of
   entries, entry references outliving the map, keys used after being moved
   in, borrowed keys inserted, invalid key types, comma-ok rules, literal
-  duplicate keys, `make` arity).
+  duplicate keys, `make` arity), and lifetime annotations
+  (`lifetime_annots.go`, `lifetime_annots_types.go`: results returning or
+  structs storing data of the wrong lifetime, references to callee
+  locals stored behind `mut` parameters, lending iterators, borrowing
+  structs outliving their data, stores made by calls, `split` overlap,
+  Drop of borrowing structs as a use, reference results of closures and
+  interface methods, invalid lifetime declarations, borrowing structs in
+  slices/maps/boxes/owning closures, lifetime-naming methods as values or
+  interface implementations).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -82,6 +92,7 @@ Last updated: 2026-11-13.
 | closures (M7, comparator quicksort + generator) | 0.16 | 0.27 | 0.32 | 16896 | 17920 | yes |
 | shapes (M8, dynamic dispatch + type switch + errors) | 0.26 | 0.11 | 0.11 | 1664 | 2176 | yes |
 | maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.24 | 0.42 | 0.57 | 58472 | 32000 | yes |
+| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.17 | 0.36 | 0.49 | 34020 | 107376 | yes |
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -99,20 +110,33 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | closures | 17264 | 14472 | 823728 | 2406413 | 1597602 |
 | shapes | 22344 | 18648 | 877008 | 2428671 | 1613986 |
 | maps | 21488 | 18568 | 827824 | 2413839 | 1601698 |
+| tokenize | 17136 | 14472 | 823728 | 2406174 | 1597602 |
 
 Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
 at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger), ≈ 63 ms/op at
 M8 (24 fixtures); at M9 (29 fixtures) the same machine, noisier that day,
 measured ≈ 85 ms for the M8 tree and ≈ 104 ms for M9 — proportional to the
-added fixtures. On the
+added fixtures; at M10 (32 fixtures) ≈ 125 ms, while the M9 and M10
+compilers take the same time on the same 29 fixtures (≈ 101 vs ≈ 106 ms,
+within noise). On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
 ## Known limitations
 
-* Returned references are conservatively assumed to borrow from *all*
-  reference arguments (no lifetime annotations yet).
+* Lifetimes (M10): one loan set per local, so the fields of a borrowing
+  struct and the results of one call are not distinguished; a borrowing
+  struct may not hold a reference to another borrowing value, nor `func`
+  fields or arrays of references; references cannot be stored in slices,
+  maps, boxes or owned interfaces; no outlives constraints (`b: a`);
+  function types, closures and interface methods always elide lifetimes
+  (results borrow from all reference arguments, a closure cannot store
+  one captured variable's data into another); methods whose parameters
+  name lifetimes cannot be method values or implement interface methods;
+  returning a reference obtained through an exclusive field (a lending
+  iterator) needs an elided result. Unannotated results still borrow
+  from all reference arguments.
 * `for i, v := range s` holds a shared borrow of `s` for the whole loop.
 * Slice/array elements are treated as one place for overlap (borrowing
   `&s[0]` blocks writes to `s[1]`).
@@ -124,9 +148,9 @@ Benchmarks are performance evidence only, not evidence of memory safety.
 * Diagnostics for conflicts inside a single statement point at the statement
   start rather than the specific operand.
 * Views borrow the whole source slice: two `mutview`s of disjoint halves
-  conflict (no `split` yet), and `copy(s, s[1:])` is rejected.
+  must come from `split`, and `copy(s, s[1:])` is rejected.
 * Every `func` value is exclusive (no freely copyable read-only callables);
-  closures cannot return references; recursive closures are rejected.
+  recursive closures are rejected.
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
@@ -210,3 +234,24 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   fixtures (41 annotations); all 113 compiling line-deletion mutants of the
   map fixtures produce valid C; sanitizer and 2.5-minute fuzz runs clean;
   `maps` benchmark ≈ 1.35× faster than Go.
+* 2026-11-13 — M10 lifetime annotations: proposal 0008; `[a lifetime]`
+  parameters on functions and structs (methods take them from the
+  receiver type), `ref/mut/view/mutview[T, a]`, borrowing structs with
+  reference fields (Copy rules, `Drop` allowed — destruction counts as a
+  use), multiple reference results, `split(v, i)`, and reference results
+  for function types, literals and interface methods (elided lifetimes).
+  Borrow checker: loans for every local whose type holds references, inner
+  loans for references to borrowing values, parameter origin pseudo-loans
+  checked at returns and at stores behind `mut` parameters, call-site
+  provenance and store effects derived from callee signatures, and a
+  flow-insensitive points-to relation so stores through references reach
+  the owner. Found while reviewing: reborrowing through an exclusive
+  reference field must keep the outer reference borrowed (otherwise a
+  lending iterator could hand out aliasing `mut` references) — fixed and
+  covered by fixtures; boxes of borrowing structs and owning method values
+  over borrowing receivers were not rejected — fixed. All pre-M10
+  fixtures unchanged except the "not supported yet" expectations M10
+  lifts. 3 run fixtures and 2 fail fixtures (50 annotations); all 112
+  compiling line-deletion mutants of the new run fixtures produce valid C;
+  sanitizer and 2.5-minute fuzz runs clean; `tokenize` benchmark ≈ 1.35×
+  faster than Go with a third of its peak memory.
