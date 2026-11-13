@@ -20,7 +20,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M7.1 | Method values | `x.M` as a closure capturing the receiver per receiver kind | proposal + fixtures |
 | M8 | Interfaces | owned interface values (from boxes), borrowed `ref[I]`/`mut[I]`, `mut`-marked mutating methods, embedding, borrowing assertions and type switches, `error`/`any`/`errors.New`/`fmt.Errorf`, `Error`/`String` printing — `docs/design/0005-interfaces.md` | proposal + fixtures |
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
-| M10 | Lifetime annotations | precise returned-reference provenance; references in structs | proposal + fixtures |
+| M10 | Lifetime annotations | `[a lifetime]` parameters, `ref[T, a]`, borrowing structs, precise returned-reference provenance, multiple reference results, `split`, reference-returning closures/function values/interface methods — `docs/design/0008-lifetimes.md` | proposal + fixtures |
 | M11 | Panic unwinding | cleanup on panic, `recover` | proposal + fixtures |
 | M12 | Concurrency | Send/Sync-like transfer rules, goroutines, channels | proposal, compile-fail tests for sharing, then enable |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
@@ -28,15 +28,16 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 
 ## Decisions needed (open)
 
-* Lifetime annotation syntax (M10) — candidates: `ref[T, 'a]`-like via named
-  type parameters, or per-function `// gbc:returns-from p` pragmas.
 * Shared ownership: whether to add an explicit `rc[T]` (non-atomic, cycles
   leak, not Send) or leave it out.
 * Panic strategy default once unwinding exists (M11).
-* Disjoint mutable views (`split(mut(s), i)`) — deferred to M10 (needs
-  multiple reference results).
 
 ## Decisions made
+
+* M10: lifetimes are declared as `[a lifetime]` type parameters and used as
+  `ref[T, a]`; elided lifetimes keep the pre-M10 "borrows from all
+  reference arguments" rule; borrowing structs may declare `Drop`
+  (destruction counts as a use); `split(v, i)` splits a view/mutview.
 
 * M9: maps are owned (moved, `clone` deep-copies); lookups borrow the key,
   inserts move it; `&m[k]` / `mut(m[k])` borrow entries (a loan on the
