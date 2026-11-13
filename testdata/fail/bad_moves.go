@@ -18,5 +18,4 @@ func fromDrop(f File) string {
 	return f.Name // ERROR move "cannot move out of field f.Name: type File implements Drop"
 }
 
-
 func main() {}

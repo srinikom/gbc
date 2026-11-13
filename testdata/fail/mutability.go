@@ -15,7 +15,6 @@ func borrowMut(p ref[P]) {
 	_ = m
 }
 
-
 func slice(s ref[[]int]) {
 	(*s)[0] = 1 // ERROR mutability "behind a shared reference"
 }
