@@ -117,7 +117,7 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   conflict (no `split` yet), and `copy(s, s[1:])` is rejected.
 * Every `func` value is exclusive (no freely copyable read-only callables);
   closures cannot return references; recursive closures are rejected.
-* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own a copy of the receiver; method expressions (`T.M`) are unsupported.
+* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
 * Interfaces: owned interface values need a box (`&T{...}`); no interface
