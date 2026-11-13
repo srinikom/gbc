@@ -96,12 +96,12 @@ type funcChecker struct {
 
 	// lifetimes (docs/design/0008-lifetimes.md)
 	origins      []origin
-	entry        loanState         // loan state at function entry (parameter origins)
+	entry        loanState             // loan state at function entry (parameter origins)
 	storeAllowed map[ir.LocalID]bitset // ref parameter -> origins storable behind it
-	retAllowed   bitset            // origins a returned value may hold; nil: any
-	retLifes     string            // the result's lifetimes, for messages
-	pts          [][]ptsTarget     // what each reference local may point into
-	dropUse      []bool            // destroying the local runs a user Drop that reads its references
+	retAllowed   bitset                // origins a returned value may hold; nil: any
+	retLifes     string                // the result's lifetimes, for messages
+	pts          [][]ptsTarget         // what each reference local may point into
+	dropUse      []bool                // destroying the local runs a user Drop that reads its references
 	sigs         map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture

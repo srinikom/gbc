@@ -47,7 +47,7 @@ type PtrI *Shape // ERROR unsupported "pointer to interface type"
 
 func shared(r ref[Shape]) { r.Scale(2) } // ERROR mutability "cannot call mutating method Shape.Scale through a shared reference r"
 
-func noRefResult() interface{ F() ref[int] } { return nil } // ERROR unsupported "function values cannot return references"
+func noRefResult() interface{ F() ref[int, a] } { return nil } // ERROR unsupported "lifetimes cannot be named in function types"
 
 func main() {
 	var s Shape = Circle{1} // ERROR type "interface values own a heap value; use &Circle{...}"

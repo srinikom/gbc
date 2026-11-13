@@ -9,7 +9,7 @@ var global int // ERROR unsupported "package-level variables are not supported"
 
 type I interface{ ~int } // ERROR unsupported "interface type elements other than methods"
 
-type G[T any] struct{ v T } // ERROR unsupported "generic type declaration"
+type G[T any] struct{ v T } // ERROR unsupported "only lifetime parameters"
 
 type Holder struct {
 	r ref[int] // ERROR unsupported "cannot be stored in a struct field"
