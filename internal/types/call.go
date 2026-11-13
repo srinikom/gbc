@@ -355,6 +355,21 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			c.errorf(e.Args[0].Pos(), diag.Unsupported, "panic argument must be a string, number, bool or interface value (got %s)", x.Type)
 		}
 		return TV{Mode: NoValue, Type: TVoid}
+	case "recover":
+		if !c.nargs(e, name, 0, 0) {
+			return invalid
+		}
+		if c.fn == nil || !c.fn.Deferred {
+			c.errorf(e.Pos(), diag.Unsupported, "recover must be called directly in a function literal deferred with defer func() { ... }() (docs/design/0009-panics.md)")
+			return TV{Mode: Value, Type: TAny}
+		}
+		for _, r := range c.fn.Parent.Results {
+			if !Zeroable(r) {
+				c.errorf(e.Pos(), diag.Type, "cannot recover in %s: its result type %s has no zero value to return after recovery", c.fn.Parent.FullName(), r)
+				break
+			}
+		}
+		return TV{Mode: Value, Type: TAny}
 	case "print", "println":
 		for _, a := range e.Args {
 			x := c.expr(a, nil)

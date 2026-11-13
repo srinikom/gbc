@@ -39,6 +39,8 @@ flags (build/run):
   -leakcheck   exit with status 3 if heap allocations leak (also: GBC_LEAKCHECK=1)
   -sanitize    build with AddressSanitizer and UBSan
   -keep-c f    also write the generated C source to f
+  -panic s     panic strategy: unwind (default; deferred calls and
+               destructors run, recover works) or abort (print and exit)
   -time        print phase timings`)
 	os.Exit(2)
 }
@@ -56,10 +58,15 @@ func main() {
 	san := fs.Bool("sanitize", false, "enable ASan/UBSan")
 	keep := fs.String("keep-c", "", "write C source")
 	timing := fs.Bool("time", false, "print phase timings")
+	panicMode := fs.String("panic", "unwind", "panic strategy: unwind or abort")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
 		usage()
+	}
+	if *panicMode != "unwind" && *panicMode != "abort" {
+		fmt.Fprintf(os.Stderr, "gbc: -panic must be unwind or abort, not %q\n", *panicMode)
+		os.Exit(2)
 	}
 	if !strings.HasPrefix(*opt, "-") {
 		*opt = "-O" + *opt
@@ -79,7 +86,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%-8s %v\n", p, res.Timing[p])
 		}
 	}
-	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, KeepC: *keep}
+	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, KeepC: *keep, PanicAbort: *panicMode == "abort"}
 	switch cmd {
 	case "check":
 		return

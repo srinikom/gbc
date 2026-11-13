@@ -168,7 +168,7 @@ func (g *gen) mapFns(mt *types.Type) string {
 		fmt.Fprintf(b, "static inline %s *gbc_mget_%s(const gbc_map *m, const %s *k) { %s *e = %s(m, k); return e ? &e->v : &%s; }\n", vt, id, kt, ent, find, zero)
 	})
 	g.helper("gbc_mmut_"+id, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static inline %s *gbc_mmut_%s(gbc_map *m, const %s *k) { %s *e = %s(m, k); if (__builtin_expect(!e, 0)) gbc_panic_mapkey(); return &e->v; }\n", vt, id, kt, ent, find)
+		fmt.Fprintf(b, "static inline %s *gbc_mmut_%s(gbc_map *m, const %s *k) { %s *e = %s(m, k); return e ? &e->v : NULL; }\n", vt, id, kt, ent, find)
 	})
 	drop := func(fn, lv string) string {
 		if fn == "" {
@@ -250,9 +250,15 @@ func (f *fgen) mapRef(r *ir.MapRef) string {
 	kt := f.ctype(types.Under(mt).Key)
 	switch r.Mode {
 	case ir.MapInsertKey:
-		return fmt.Sprintf("gbc_mins_%s(%s, %s)", id, m, f.operand(r.Key))
+		drop := ""
+		if types.NeedsDrop(types.Under(mt).Key) {
+			drop = fmt.Sprintf("%s(&_mk); ", f.dropFn(types.Under(mt).Key))
+		}
+		return fmt.Sprintf("({ gbc_map *_mm = %s; %s _mk = %s; if (__builtin_expect(!_mm->idx, 0)) { gbc_raise_nilmap(); %s } gbc_mins_%s(_mm, _mk); })",
+			m, kt, f.operand(r.Key), withCleanup(drop, f.fail), id)
 	case ir.MapPanic:
-		return fmt.Sprintf("({ %s _mk = %s; gbc_mmut_%s(%s, &_mk); })", kt, f.operand(r.Key), id, m)
+		vt := f.ctype(types.Under(mt).Elem)
+		return fmt.Sprintf("({ %s _mk = %s; %s *_mv = gbc_mmut_%s(%s, &_mk); if (__builtin_expect(!_mv, 0)) { gbc_raise_mapkey(); %s; } _mv; })", kt, f.operand(r.Key), vt, id, m, f.fail)
 	}
 	return fmt.Sprintf("({ %s _mk = %s; gbc_mget_%s(%s, &_mk); })", kt, f.operand(r.Key), id, m)
 }
@@ -272,11 +278,19 @@ func (f *fgen) mapEntry(r *ir.MapEntry, dst *types.Type) string {
 	return "(&" + lv + ")"
 }
 
-func (f *fgen) mapInsert(s *ir.MapInsert) {
+func (f *fgen) mapInsert(s *ir.MapInsert, pre string) {
 	mt := f.fn.PlaceType(s.Map)
 	id := f.mapFns(mt)
 	u := types.Under(mt)
-	fmt.Fprintf(f.b, "\t{ %s _k = %s; %s _v = %s; gbc_mput_%s(&%s, _k, _v); }\n", f.ctype(u.Key), f.operand(s.Key), f.ctype(u.Elem), f.operand(s.Val), id, f.place(s.Map))
+	drop := ""
+	if types.NeedsDrop(u.Key) {
+		drop += fmt.Sprintf("%s(&_k); ", f.dropFn(u.Key))
+	}
+	if types.NeedsDrop(u.Elem) {
+		drop += fmt.Sprintf("%s(&_v); ", f.dropFn(u.Elem))
+	}
+	fmt.Fprintf(f.b, "\t{ %sgbc_map *_mm = &%s; %s _k = %s; %s _v = %s; if (__builtin_expect(!_mm->idx, 0)) { gbc_raise_nilmap(); %s } gbc_mput_%s(_mm, _k, _v); }\n",
+		pre, f.place(s.Map), f.ctype(u.Key), f.operand(s.Key), f.ctype(u.Elem), f.operand(s.Val), withCleanup(drop, f.fail), id)
 }
 
 func (f *fgen) mapDelete(s *ir.MapDelete) {

@@ -76,7 +76,7 @@ func Generate(prog *ir.Program) string {
 	out.WriteString("\n/* ---- functions ---- */\n")
 	out.WriteString(g.body.String())
 	if prog.Main != nil {
-		fmt.Fprintf(&out, "\nint main(void) {\n\tgbc_init();\n\t%s();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
+		fmt.Fprintf(&out, "\nint main(void) {\n\tgbc_init();\n\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
 	}
 	return out.String()
 }
@@ -307,10 +307,22 @@ type fgen struct {
 	tmp  int
 	envs map[string]bool // closure environments declared in this frame
 	decl strings.Builder
+
+	// Panics (docs/design/0009-panics.md). fail is the C statement run
+	// after a runtime check raised a panic: a jump to the current block's
+	// landing block, preceded by the destruction of values the current
+	// statement already computed.
+	fail    string
+	unwinds bool // the current block has a landing block
+	inDefer bool // between the markers of a deferred call
 }
 
 func (g *gen) function(fn *ir.Func) {
 	var body strings.Builder
+	// codegen adds temporaries: work on a copy of the local table
+	cp := *fn
+	cp.Locals = append([]*ir.Local(nil), fn.Locals...)
+	fn = &cp
 	f := &fgen{gen: g, fn: fn, b: &body, envs: map[string]bool{}}
 	isParam := map[ir.LocalID]bool{}
 	for _, p := range fn.Params {
@@ -322,8 +334,29 @@ func (g *gen) function(fn *ir.Func) {
 		}
 		fmt.Fprintf(&f.decl, "\t%s %s = {0};\n", g.ctype(l.Type), localName(fn, l.ID))
 	}
+	entry := map[ir.BlockID]bool{}
+	for _, bl := range fn.Blocks {
+		if bl.Unwind >= 0 {
+			entry[bl.Unwind] = true
+		}
+	}
+	if len(entry) > 0 {
+		f.decl.WriteString("\tgbc_psave _ps = {0};\n\tgbc_psave *_dr = NULL;\n\t(void)_ps; (void)_dr;\n")
+	}
 	for _, bl := range fn.Blocks {
 		fmt.Fprintf(f.b, "bb%d:;\n", bl.ID)
+		f.unwinds = bl.Unwind >= 0 && !bl.Landing
+		switch {
+		case f.unwinds:
+			f.fail = fmt.Sprintf("goto bb%d", bl.Unwind)
+		case bl.Landing:
+			f.fail = `gbc_fatal("panic during cleanup")`
+		default:
+			f.fail = `gbc_fatal("unexpected panic")`
+		}
+		if entry[bl.ID] {
+			f.b.WriteString("\tgbc_land_begin(&_ps);\n")
+		}
 		for _, s := range bl.Stmts {
 			f.stmt(s)
 		}
@@ -334,20 +367,294 @@ func (g *gen) function(fn *ir.Func) {
 
 func (f *fgen) newTmp() string { f.tmp++; return fmt.Sprintf("_g%d", f.tmp) }
 
+// newLocal adds a codegen temporary of type t to the function.
+func (f *fgen) newLocal(t *types.Type) ir.LocalID {
+	id := ir.LocalID(len(f.fn.Locals))
+	f.fn.Locals = append(f.fn.Locals, &ir.Local{ID: id, Type: t, Kind: ir.LocalTemp})
+	fmt.Fprintf(&f.decl, "\t%s %s = {0};\n", f.ctype(t), localName(f.fn, id))
+	return id
+}
+
+// callLike reports whether rv calls user code that may raise a panic (the
+// flag is tested after it).
+func callLike(rv ir.Rvalue) bool {
+	switch rv.(type) {
+	case *ir.Call, *ir.CallValue, *ir.CallIface:
+		return true
+	}
+	return false
+}
+
+// checkAfter returns the test of the panic flag after a call, running
+// cleanup (a C statement, may be empty) before the jump.
+func (f *fgen) checkAfter(cleanup string) string {
+	if !f.unwinds || f.inDefer {
+		return ""
+	}
+	return fmt.Sprintf("if (GBC_PANICKING) %s ", withCleanup(cleanup, f.fail))
+}
+
+// stmtOperands returns pointers to the operands of a statement, in
+// evaluation order.
+func stmtOperands(s ir.Stmt) []*ir.Operand {
+	var ops []*ir.Operand
+	add := func(os []ir.Operand) {
+		for i := range os {
+			ops = append(ops, &os[i])
+		}
+	}
+	switch s := s.(type) {
+	case *ir.Assign:
+		ops = rvOperands(s.Src)
+	case *ir.Eval:
+		ops = rvOperands(s.Src)
+	case *ir.MapInsert:
+		ops = append(ops, &s.Key, &s.Val)
+	case *ir.AppendInPlace:
+		add(s.Elems)
+	}
+	return ops
+}
+
+func rvOperands(rv ir.Rvalue) []*ir.Operand {
+	var ops []*ir.Operand
+	add := func(os []ir.Operand) {
+		for i := range os {
+			ops = append(ops, &os[i])
+		}
+	}
+	switch r := rv.(type) {
+	case *ir.Use:
+		ops = append(ops, &r.Op)
+	case *ir.BinOp:
+		ops = append(ops, &r.X, &r.Y)
+	case *ir.UnOp:
+		ops = append(ops, &r.X)
+	case *ir.Call:
+		add(r.Args)
+	case *ir.CallValue:
+		add(r.Args)
+	case *ir.CallIface:
+		add(r.Args)
+	case *ir.Builtin:
+		add(r.Args)
+	case *ir.Aggregate:
+		add(r.Ops)
+	case *ir.MakeClosure:
+		add(r.Ops)
+	case *ir.MapRef:
+		ops = append(ops, &r.Key)
+	case *ir.TypeTest:
+		ops = append(ops, &r.Op)
+	}
+	return ops
+}
+
+// materialize protects a statement that moves owned values and performs
+// runtime checks: a check failing after a move would lose the moved value.
+// The operands are evaluated first, in order, into temporaries; the
+// statement then uses the temporaries, and the fail action destroys the
+// moved ones (all-zero, so a no-op, once consumed). It returns the C
+// statements evaluating the temporaries and the statement to emit (a copy
+// of s, the IR is not modified).
+func (f *fgen) materialize(s ir.Stmt) (string, ir.Stmt) {
+	if !f.unwinds || f.inDefer {
+		return "", s
+	}
+	ops := stmtOperands(s)
+	moves, checked := false, false
+	for _, o := range ops {
+		if o.Kind == ir.OpMove && types.NeedsDrop(o.Type) {
+			moves = true
+		}
+	}
+	if !moves || !ir.MayPanic(f.fn, s) {
+		return "", s
+	}
+	_ = checked
+	base := f.fail
+	s = cloneStmt(s)
+	var pre strings.Builder
+	var drops strings.Builder
+	for _, o := range stmtOperands(s) {
+		if o.Kind == ir.OpConst {
+			continue
+		}
+		id := f.newLocal(o.Type)
+		name := localName(f.fn, id)
+		fmt.Fprintf(&pre, "%s = %s; ", name, f.operand(*o))
+		if o.Kind == ir.OpMove && types.NeedsDrop(o.Type) {
+			fmt.Fprintf(&drops, "%s(&%s); ", f.dropFn(o.Type), name)
+			// the operand still moves (out of the temporary)
+		} else if o.Kind == ir.OpMove {
+			o.Kind = ir.OpCopy
+		}
+		o.Place = ir.Place{Local: id}
+		// operands evaluated later may fail: destroy those moved so far
+		if drops.Len() > 0 {
+			f.fail = withCleanup(drops.String(), base)
+		}
+	}
+	return pre.String(), s
+}
+
+// withCleanup returns a fail action that destroys values (C statements
+// in cleanup) before jumping. The panic was already raised: the flag is
+// cleared while they are destroyed so their Drop methods run normally (a
+// panic escaping one aborts, as for every destructor).
+func withCleanup(cleanup, fail string) string {
+	if cleanup == "" {
+		return "{ " + fail + "; }"
+	}
+	return "{ gbc_panicking_ = false; " + cleanup + "gbc_panicking_ = true; " + fail + "; }"
+}
+
+// panicValue returns the C expression of the value panic(o) raises: an
+// owned any (docs/design/0009-panics.md).
+func (f *fgen) panicValue(o ir.Operand) string {
+	t := o.Type
+	if types.IsUntyped(t) {
+		t = types.Default(t)
+	}
+	switch {
+	case types.IsIface(t):
+		return f.ifaceConv(f.operand(o), t, types.TAny) // moved
+	case types.IsIfaceRef(t):
+		// a borrowed interface: its formatted text
+		v := f.newTmp()
+		return fmt.Sprintf("({ gbc_buf _pb = {0}; gbc_iface %s = %s; gbc_iface_fmt(&_pb, &%s, &gbc_fmt_v); gbc_string *_b = (gbc_string *)gbc_alloc(sizeof(gbc_string)); *_b = gbc_buf_to_string(&_pb); (gbc_iface){ (void *)_b, &%s }; })",
+			v, f.operand(o), v, f.vtable(types.TString, types.TAny))
+	}
+	ct := f.ctype(t)
+	val := f.operand(o)
+	if types.IsString(t) {
+		val = fmt.Sprintf("({ gbc_string _ps = %s; gbc_str_clone(&_ps); })", val)
+	}
+	return fmt.Sprintf("({ %s *_b = (%s *)gbc_alloc(sizeof(%s)); *_b = %s; (gbc_iface){ (void *)_b, &%s }; })", ct, ct, ct, val, f.vtable(t, types.TAny))
+}
+
+// cloneStmt copies a statement and its rvalue deeply enough that its
+// operands can be replaced.
+func cloneStmt(s ir.Stmt) ir.Stmt {
+	switch s := s.(type) {
+	case *ir.Assign:
+		c := *s
+		c.Src = cloneRvalue(s.Src)
+		return &c
+	case *ir.Eval:
+		c := *s
+		c.Src = cloneRvalue(s.Src)
+		return &c
+	case *ir.MapInsert:
+		c := *s
+		return &c
+	case *ir.AppendInPlace:
+		c := *s
+		c.Elems = append([]ir.Operand(nil), s.Elems...)
+		return &c
+	}
+	return s
+}
+
+func cloneRvalue(rv ir.Rvalue) ir.Rvalue {
+	cp := func(os []ir.Operand) []ir.Operand { return append([]ir.Operand(nil), os...) }
+	switch r := rv.(type) {
+	case *ir.Use:
+		c := *r
+		return &c
+	case *ir.BinOp:
+		c := *r
+		return &c
+	case *ir.UnOp:
+		c := *r
+		return &c
+	case *ir.Call:
+		c := *r
+		c.Args = cp(r.Args)
+		return &c
+	case *ir.CallValue:
+		c := *r
+		c.Args = cp(r.Args)
+		return &c
+	case *ir.CallIface:
+		c := *r
+		c.Args = cp(r.Args)
+		return &c
+	case *ir.Builtin:
+		c := *r
+		c.Args = cp(r.Args)
+		return &c
+	case *ir.Aggregate:
+		c := *r
+		c.Ops = cp(r.Ops)
+		return &c
+	case *ir.MakeClosure:
+		c := *r
+		c.Ops = cp(r.Ops)
+		return &c
+	case *ir.MapRef:
+		c := *r
+		return &c
+	case *ir.TypeTest:
+		c := *r
+		return &c
+	}
+	return rv
+}
+
 func (f *fgen) stmt(s ir.Stmt) {
+	saveFail := f.fail
+	defer func() { f.fail = saveFail }()
+	pre, s := f.materialize(s)
 	switch s := s.(type) {
 	case *ir.Assign:
 		t := f.fn.PlaceType(s.Dst)
 		val := f.rvalue(s.Src, t)
 		ct := f.ctype(t)
 		tmp := f.newTmp()
-		if !s.Init && types.NeedsDrop(t) {
-			fmt.Fprintf(f.b, "\t{ %s %s = %s; %s(&%s); %s = %s; }\n", ct, tmp, val, f.dropFn(t), f.place(s.Dst), f.place(s.Dst), tmp)
+		cleanup := ""
+		if types.NeedsDrop(t) {
+			cleanup = fmt.Sprintf("%s(&%s); ", f.dropFn(t), tmp)
+		}
+		check := ""
+		if callLike(s.Src) {
+			check = f.checkAfter(cleanup)
+		}
+		if f.unwinds && cleanup != "" && ir.PlaceMayPanic(f.fn, s.Dst) {
+			// the destination's checks run after the value was computed
+			f.fail = withCleanup(cleanup, f.fail)
+			p := f.newTmp()
+			drop := ""
+			if !s.Init {
+				drop = fmt.Sprintf("%s(%s); ", f.dropFn(t), p)
+			}
+			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %s%s *%s = &%s; %s*%s = %s; }\n", pre, ct, tmp, val, check, ct, p, f.place(s.Dst), drop, p, tmp)
+		} else if !s.Init && types.NeedsDrop(t) {
+			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %s%s(&%s); %s = %s; }\n", pre, ct, tmp, val, check, f.dropFn(t), f.place(s.Dst), f.place(s.Dst), tmp)
 		} else {
-			fmt.Fprintf(f.b, "\t{ %s %s = %s; %s = %s; }\n", ct, tmp, val, f.place(s.Dst), tmp)
+			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %s%s = %s; }\n", pre, ct, tmp, val, check, f.place(s.Dst), tmp)
 		}
 	case *ir.Eval:
-		fmt.Fprintf(f.b, "\t%s;\n", f.rvalue(s.Src, nil))
+		check := ""
+		if callLike(s.Src) {
+			check = f.checkAfter("")
+		}
+		fmt.Fprintf(f.b, "\t{ %s%s; %s}\n", pre, f.rvalue(s.Src, nil), check)
+	case *ir.DeferMark:
+		switch {
+		case s.Begin && s.Unwinding:
+			f.b.WriteString("\t_dr = gbc_rec; gbc_rec = &_ps;\n")
+			f.inDefer = true
+		case s.Begin:
+			f.b.WriteString("\t_dr = gbc_rec; gbc_rec = NULL;\n")
+			f.inDefer = true
+		case s.Unwinding:
+			f.inDefer = false
+			f.b.WriteString("\tgbc_rec = _dr; gbc_defer_end(&_ps);\n")
+		default:
+			f.inDefer = false
+			fmt.Fprintf(f.b, "\tgbc_rec = _dr; %s\n", f.checkAfter(""))
+		}
 	case *ir.Drop:
 		t := f.fn.PlaceType(s.Place)
 		if types.NeedsDrop(t) {
@@ -355,7 +662,7 @@ func (f *fgen) stmt(s ir.Stmt) {
 		}
 	case *ir.StorageDead:
 	case *ir.MapInsert:
-		f.mapInsert(s)
+		f.mapInsert(s, pre)
 	case *ir.MapDelete:
 		f.mapDelete(s)
 	case *ir.AppendInPlace:
@@ -363,14 +670,14 @@ func (f *fgen) stmt(s ir.Stmt) {
 		elemT := types.Under(t).Elem
 		push := f.pushFn(t)
 		var tmps []string
-		b := "\t{ "
+		p := f.newTmp()
+		// the destination's checks run before the elements are moved
+		b := fmt.Sprintf("\t{ %s%s *%s = &%s; ", pre, f.ctype(t), p, f.place(s.Place))
 		for _, e := range s.Elems {
 			tmp := f.newTmp()
 			tmps = append(tmps, tmp)
 			b += fmt.Sprintf("%s %s = %s; ", f.ctype(elemT), tmp, f.operand(e))
 		}
-		p := f.newTmp()
-		b += fmt.Sprintf("%s *%s = &%s; ", f.ctype(t), p, f.place(s.Place))
 		for _, tmp := range tmps {
 			b += fmt.Sprintf("%s(%s, %s); ", push, p, tmp)
 		}
@@ -391,15 +698,22 @@ func (f *fgen) term(t ir.Terminator) {
 			f.b.WriteString("\treturn;\n")
 		}
 	case *ir.Panic:
-		if types.IsString(t.Msg.Type) {
-			fmt.Fprintf(f.b, "\tgbc_panic_str(%s);\n", f.operand(t.Msg))
+		fmt.Fprintf(f.b, "\t{ gbc_iface _pv = %s; gbc_raise_val(_pv); }\n\t%s;\n", f.panicValue(t.Msg), f.fail)
+	case *ir.Resume:
+		// After a recovery the function returns the results set by a
+		// return statement before the panic (zero values otherwise), as
+		// in Go; while unwinding they are destroyed.
+		if f.fn.Ret >= 0 {
+			drop := ""
+			if types.NeedsDrop(f.fn.RetType) {
+				drop = fmt.Sprintf("%s(&%s); ", f.dropFn(f.fn.RetType), localName(f.fn, f.fn.Ret))
+			}
+			fmt.Fprintf(f.b, "\tif (gbc_land_end(&_ps)) { %sreturn %s; }\n\treturn %s;\n", drop, f.zero(f.fn.RetType), localName(f.fn, f.fn.Ret))
 		} else {
-			v := f.newTmp()
-			fmt.Fprintf(f.b, "\t{ gbc_buf _pb = {0}; %s %s = %s; %s gbc_buf_byte(&_pb, 0); gbc_panic_cstr(_pb.p); }\n",
-				f.ctype(t.Msg.Type), v, f.operand(t.Msg), f.fmtValue("&_pb", v, t.Msg.Type, "&gbc_fmt_v"))
+			f.b.WriteString("\tgbc_land_end(&_ps);\n\treturn;\n")
 		}
 	case nil:
-		f.b.WriteString("\tgbc_panic_cstr(\"unreachable\");\n")
+		f.b.WriteString("\tgbc_fatal(\"unreachable\");\n")
 	}
 }
 
@@ -420,7 +734,7 @@ func (f *fgen) place(p ir.Place) string {
 				// a borrowed interface is a copy of the {data, vt} pair:
 				// *r denotes the same interface value.
 			} else if t.Kind == types.Box {
-				s = fmt.Sprintf("(*GBC_NN(%s))", s)
+				s = fmt.Sprintf("(*GBC_NN(%s, %s))", s, f.fail)
 			} else {
 				s = fmt.Sprintf("(*%s)", s)
 			}
@@ -428,9 +742,9 @@ func (f *fgen) place(p ir.Place) string {
 			idx := localName(f.fn, pr.Index)
 			u := types.Under(t)
 			if u.Kind == types.Array {
-				s = fmt.Sprintf("(%s).a[gbc_idx(%s, %d)]", s, idx, u.Len)
+				s = fmt.Sprintf("(%s).a[GBC_IDX(%s, %d, %s)]", s, idx, u.Len, f.fail)
 			} else {
-				s = fmt.Sprintf("(%s).ptr[gbc_idx(%s, (%s).len)]", s, idx, s)
+				s = fmt.Sprintf("(%s).ptr[GBC_IDX(%s, (%s).len, %s)]", s, idx, s, f.fail)
 			}
 		}
 		t = ir.ProjType(t, pr)
@@ -649,11 +963,11 @@ func (f *fgen) binop(r *ir.BinOp) string {
 		}
 		_, signed, _ := intInfo(xt)
 		m := map[bool]map[token.Token]string{true: {token.QUO: "GBC_SDIV", token.REM: "GBC_SREM"}, false: {token.QUO: "GBC_UDIV", token.REM: "GBC_UREM"}}[signed][r.Op]
-		return fmt.Sprintf("%s((%s)%s, (%s)%s)", m, ct, x, ct, y)
+		return fmt.Sprintf("%s((%s)%s, (%s)%s, %s)", m, ct, x, ct, y, f.fail)
 	case token.SHL, token.SHR:
 		bits, signed, ustr := intInfo(xt)
 		_, ysigned, _ := intInfo(r.Y.Type)
-		cnt := fmt.Sprintf("gbc_shcount((int64_t)%s, %v)", y, ysigned)
+		cnt := fmt.Sprintf("GBC_SHCNT(%s, %s)", y, f.fail)
 		if !ysigned {
 			cnt = fmt.Sprintf("((uint64_t)%s)", y)
 		}
@@ -742,14 +1056,19 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return b.String()
 	case "make":
 		if types.IsMap(r.Type) {
-			return fmt.Sprintf("gbc_map_make((int64_t)(%s), sizeof(%s))", arg(0), f.mapEnt(r.Type))
+			return fmt.Sprintf("({ int64_t _mh = (int64_t)(%s); if (__builtin_expect(_mh < 0 || _mh > GBC_MAP_MAXHINT, 0)) { gbc_raise_cstr(\"runtime error: makemap: size out of range\"); %s; } gbc_map_make(_mh, sizeof(%s)); })",
+				arg(0), f.fail, f.mapEnt(r.Type))
 		}
 		ln := arg(0)
-		cp := ln
+		cp := "_ml"
 		if len(r.Args) > 1 {
 			cp = arg(1)
 		}
-		return fmt.Sprintf("%s((int64_t)(%s), (int64_t)(%s))", f.makeFn(r.Type), ln, cp)
+		et := f.ctype(types.Under(r.Type).Elem)
+		return fmt.Sprintf("({ int64_t _ml = (int64_t)(%s), _mc = (int64_t)(%s); "+
+			"if (__builtin_expect(_ml < 0 || _mc < _ml, 0)) { gbc_raise_cstr(\"runtime error: makeslice: len out of range\"); %s; } "+
+			"if (__builtin_expect(_mc > INT64_MAX / (int64_t)sizeof(%s), 0)) { gbc_raise_cstr(\"runtime error: makeslice: cap out of range\"); %s; } %s(_ml, _mc); })",
+			ln, cp, f.fail, et, f.fail, f.makeFn(r.Type))
 	case "newbox":
 		et := f.ctype(r.Type.Elem)
 		return fmt.Sprintf("({ %s *_bx = (%s *)gbc_alloc(sizeof(%s)); *_bx = %s; _bx; })", et, et, et, arg(0))
@@ -776,11 +1095,20 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 	case "copy":
 		return fmt.Sprintf("%s(%s, %s)", f.viewCopyFn(r.Args[0].Type), arg(0), arg(1))
 	case "split":
-		return fmt.Sprintf("%s(%s, %s)", f.viewSplitFn(r.Type), arg(0), arg(1))
+		vt := types.NewView(r.Type.Elems[0].Elem)
+		return fmt.Sprintf("({ %s _sv = %s; int64_t _si = %s; GBC_SLICE_CHK(_si, _si, _sv.len, %s); %s(_sv, _si); })",
+			f.ctype(vt), arg(0), arg(1), f.fail, f.viewSplitFn(r.Type))
 	case "strindex":
-		return fmt.Sprintf("gbc_str_index(%s, %s)", arg(0), arg(1))
+		return fmt.Sprintf("({ gbc_string _ss = %s; _ss.ptr[GBC_IDX(%s, _ss.len, %s)]; })", arg(0), arg(1), f.fail)
 	case "substr":
-		return fmt.Sprintf("gbc_str_sub(%s, %s, %s)", arg(0), arg(1), arg(2))
+		return fmt.Sprintf("({ gbc_string _ss = %s; int64_t _sl = %s, _sh = %s; if (_sh < 0) _sh = _ss.len; GBC_SLICE_CHK(_sl, _sh, _ss.len, %s); gbc_str_sub(_ss, _sl, _sh); })",
+			arg(0), arg(1), arg(2), f.fail)
+	case "recover":
+		mk := "NULL"
+		if fn := f.prog.Info.RuntimeErrorNew; fn != nil {
+			mk = funcName(fn)
+		}
+		return fmt.Sprintf("({ gbc_iface _rv = {0}; char *_rm = NULL; if (gbc_recover(&_rv, &_rm) && _rm) { _rv = %s(gbc_str_from_bytes((const uint8_t *)_rm, (int64_t)strlen(_rm))); free(_rm); } _rv; })", mk)
 	case "runeat":
 		return fmt.Sprintf("gbc_rune_at(%s, %s)", arg(0), arg(1))
 	case "runelen":
@@ -879,7 +1207,7 @@ func (g *gen) dropFn(t *types.Type) string {
 			}
 		case u.Kind == types.Struct:
 			if t.Kind == types.Named && t.Name.HasDrop() {
-				fmt.Fprintf(b, "\tif (!p->__live) return;\n\t%s(p);\n", funcName(t.Name.Methods["Drop"]))
+				fmt.Fprintf(b, "\tif (!p->__live) return;\n\t%s(p);\n\tif (GBC_PANICKING) gbc_drop_panicked();\n", funcName(t.Name.Methods["Drop"]))
 			}
 			for i, fl := range u.Fields {
 				if types.NeedsDrop(fl.Type) {
@@ -1029,8 +1357,8 @@ func (f *fgen) sliceRef(r *ir.SliceRef, vt *types.Type) string {
 	if vt == nil {
 		vt = types.NewView(st.Elem)
 	}
-	return fmt.Sprintf("({ int64_t _n = %s; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); gbc_slice_check(_lo, _hi, _n); %s *_p = %s; (%s){ _p ? _p + _lo : _p, _hi - _lo }; })",
-		n, lo, hi, f.ctype(st.Elem), ptr, f.ctype(vt))
+	return fmt.Sprintf("({ int64_t _n = %s; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); GBC_SLICE_CHK(_lo, _hi, _n, %s); %s *_p = %s; (%s){ _p ? _p + _lo : _p, _hi - _lo }; })",
+		n, lo, hi, f.fail, f.ctype(st.Elem), ptr, f.ctype(vt))
 }
 
 // viewCloneFn returns a function copying a view's elements into a new
@@ -1075,7 +1403,7 @@ func (g *gen) viewSplitFn(tt *types.Type) string {
 	name := "gbc_vsplit_" + g.id(vt)
 	vct, tct := g.ctype(vt), g.ctype(tt)
 	return g.helper(name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static %s %s(%s v, int64_t i) {\n\tgbc_slice_check(i, i, v.len);\n\t%s r;\n", tct, name, vct, tct)
+		fmt.Fprintf(b, "static %s %s(%s v, int64_t i) {\n\t%s r; /* the caller checked 0 <= i <= v.len */\n", tct, name, vct, tct)
 		b.WriteString("\tr.f0.ptr = v.ptr; r.f0.len = i;\n\tr.f1.ptr = v.ptr + i; r.f1.len = v.len - i;\n\treturn r;\n}\n")
 	})
 }
@@ -1238,6 +1566,6 @@ func (f *fgen) callValue(r *ir.CallValue) string {
 	for _, a := range r.Args {
 		args = append(args, f.operand(a))
 	}
-	return fmt.Sprintf("({ gbc_fnval _c = %s; if (__builtin_expect(!_c.fn, 0)) gbc_panic_nil(); ((%s (*)(%s))_c.fn)(%s); })",
-		f.place(r.Callee), ret, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(args, ", "))
+	return fmt.Sprintf("({ gbc_fnval _c = %s; if (__builtin_expect(!_c.fn, 0)) { gbc_raise_nil(); %s; } ((%s (*)(%s))_c.fn)(%s); })",
+		f.place(r.Callee), f.fail, ret, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(args, ", "))
 }

@@ -15,6 +15,10 @@ import (
 // ErrorsNewName is the prelude function implementing errors.New.
 const ErrorsNewName = "__gbc_errorsNew"
 
+// RuntimeErrorNewName is the prelude function making the error value that
+// recover returns for a runtime error (docs/design/0009-panics.md).
+const RuntimeErrorNewName = "__gbc_runtimeErrorNew"
+
 // interfaceType resolves an interface type literal.
 func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 	t := &Type{Kind: Iface}

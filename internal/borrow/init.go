@@ -14,9 +14,11 @@ func (c *funcChecker) initAnalysis() {
 	n := len(c.paths)
 	in := make([]bitset, len(c.fn.Blocks))
 	out := make([]bitset, len(c.fn.Blocks))
+	uw := make([]bitset, len(c.fn.Blocks)) // states at panic points
 	for i := range c.fn.Blocks {
 		in[i] = newBitset(n)
 		out[i] = newBitset(n)
+		uw[i] = newBitset(n)
 	}
 	// Entry: everything uninitialized except parameters and defer slots.
 	entry := newBitset(n)
@@ -42,6 +44,12 @@ func (c *funcChecker) initAnalysis() {
 						any = true
 					}
 				}
+				for _, p := range c.unwindPreds[b] {
+					if reachable[p] {
+						st.union(uw[p])
+						any = true
+					}
+				}
 				if any && !reachable[b] {
 					reachable[b] = true
 					changed = true
@@ -49,30 +57,52 @@ func (c *funcChecker) initAnalysis() {
 				in[b] = st
 			}
 			st := in[b].copy()
-			c.initBlock(b, st, false)
-			if !st.equal(out[b]) {
+			u := newBitset(n)
+			c.initBlock(b, st, false, u)
+			if !st.equal(out[b]) || !u.equal(uw[b]) {
 				out[b] = st
+				uw[b] = u
 				changed = true
 			}
 		}
 	}
+	c.initIn = in
 	for _, b := range c.rpo {
 		if reachable[b] {
-			c.initBlock(b, in[b].copy(), true)
+			c.initBlock(b, in[b].copy(), true, nil)
 		}
 	}
 }
 
-func (c *funcChecker) initBlock(b ir.BlockID, st bitset, report bool) {
+// initBlock applies block b to the state st. When uw is non-nil it
+// accumulates the states at the block's panic points: before and after
+// each statement that may panic (a panic may happen after some of its
+// operands were moved).
+func (c *funcChecker) initBlock(b ir.BlockID, st bitset, report bool, uw bitset) {
 	blk := c.fn.Blocks[b]
-	for _, s := range blk.Stmts {
+	c.unwinding = blk.Landing
+	for j, s := range blk.Stmts {
+		pp := uw != nil && c.panics[b][j]
+		if pp {
+			uw.union(st)
+		}
 		for _, a := range stmtAccesses(s) {
 			c.initAccess(st, a, report)
 		}
+		if pp {
+			uw.union(st)
+		}
 	}
 	if blk.Term != nil {
+		pp := uw != nil && c.panics[b][len(blk.Stmts)]
+		if pp {
+			uw.union(st)
+		}
 		for _, a := range termAccesses(blk.Term) {
 			c.initAccess(st, a, report)
+		}
+		if pp {
+			uw.union(st)
 		}
 	}
 }
@@ -212,7 +242,9 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		} else {
 			d = c.errorf(pos, diag.Move, "use of moved value: %s", name)
 		}
-		if c.deferredUse {
+		if c.deferredUse && c.unwinding {
+			c.note(d, site, "value moved here; a panic after this point unwinds the function and runs the deferred function")
+		} else if c.deferredUse {
 			c.note(d, site, "value moved here, before the deferred function runs at function exit")
 		} else if site >= pos {
 			c.note(d, site, "value moved here, in a previous iteration of the loop")

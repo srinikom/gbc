@@ -76,8 +76,10 @@ func methodFmt(buf, ptr string, m *types.Func, fmtp, fallback string) string {
 	if m.RecvKind == types.RecvValue {
 		call = fmt.Sprintf("%s(*%s)", funcName(m), ptr)
 	}
-	return fmt.Sprintf("if ((%s)->verb == 'v' || (%s)->verb == 's' || (%s)->verb == 'q') { gbc_string _ms = %s; gbc_fmt_string(%s, &_ms, %s); gbc_str_drop(&_ms); } else { %s }",
-		fmtp, fmtp, fmtp, call, buf, fmtp, fallback)
+	// like Go's fmt, a panic in the method is caught and reported in the
+	// output: %!v(PANIC=String method: msg)
+	return fmt.Sprintf("if ((%s)->verb == 'v' || (%s)->verb == 's' || (%s)->verb == 'q') { gbc_string _ms = %s; if (GBC_PANICKING) gbc_fmt_panic(%s, %s, %s); else gbc_fmt_string(%s, &_ms, %s); gbc_str_drop(&_ms); } else { %s }",
+		fmtp, fmtp, fmtp, call, buf, fmtp, cString(m.Name), buf, fmtp, fallback)
 }
 
 func (g *gen) ifaceOf(t *types.Type) *ifaceInfo {
@@ -211,7 +213,7 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		conv := f.convFn(c.Type)
 		switch c.Mode {
 		case ir.AssertPanic:
-			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type->id) : NULL; if (__builtin_expect(!_v, 0)) gbc_panic_assert(&_j, %s, %s); (gbc_iface){ _j.data, _v }; })", src, conv, have, want)
+			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type->id) : NULL; if (__builtin_expect(!_v, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (gbc_iface){ _j.data, _v }; })", src, conv, have, want, f.fail)
 		case ir.AssertZero:
 			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type->id) : NULL; _v ? (gbc_iface){ _j.data, _v } : (gbc_iface){0}; })", src, conv)
 		}
@@ -221,7 +223,7 @@ func (f *fgen) refConv(r *ir.Ref) string {
 	ct := f.ctype(c.Type)
 	switch c.Mode {
 	case ir.AssertPanic:
-		return fmt.Sprintf("({ gbc_iface _j = %s; if (__builtin_expect(!_j.vt || _j.vt->type != &%s, 0)) gbc_panic_assert(&_j, %s, %s); (%s *)_j.data; })", src, d.name, have, want, ct)
+		return fmt.Sprintf("({ gbc_iface _j = %s; if (__builtin_expect(!_j.vt || _j.vt->type != &%s, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (%s *)_j.data; })", src, d.name, have, want, f.fail, ct)
 	case ir.AssertZero:
 		return fmt.Sprintf("({ gbc_iface _j = %s; (_j.vt && _j.vt->type == &%s) ? (%s *)_j.data : &%s; })", src, d.name, ct, f.zeroObj(c.Type))
 	}
@@ -245,6 +247,6 @@ func (f *fgen) callIface(r *ir.CallIface) string {
 	for _, a := range r.Args {
 		args = append(args, f.operand(a))
 	}
-	return fmt.Sprintf("({ gbc_iface _i = %s; if (__builtin_expect(!_i.vt, 0)) gbc_panic_nil(); ((%s (*)(%s))_i.vt->m[%d])(%s); })",
-		f.place(r.Recv), ret, strings.Join(append([]string{"void *"}, ps...), ", "), r.Index, strings.Join(args, ", "))
+	return fmt.Sprintf("({ gbc_iface _i = %s; if (__builtin_expect(!_i.vt, 0)) { gbc_raise_nil(); %s; } ((%s (*)(%s))_i.vt->m[%d])(%s); })",
+		f.place(r.Recv), f.fail, ret, strings.Join(append([]string{"void *"}, ps...), ", "), r.Index, strings.Join(args, ", "))
 }

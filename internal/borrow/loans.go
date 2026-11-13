@@ -15,6 +15,7 @@ func (c *funcChecker) liveness() []bitset {
 		liveIn[i] = newBitset(n)
 		liveOut[i] = newBitset(n)
 	}
+	c.liveIn_ = liveIn
 	changed := true
 	for changed {
 		changed = false
@@ -29,10 +30,7 @@ func (c *funcChecker) liveness() []bitset {
 			}
 			liveOut[b] = out
 			st := out.copy()
-			c.liveTerm(blk, st)
-			for j := len(blk.Stmts) - 1; j >= 0; j-- {
-				c.liveStmt(blk.Stmts[j], st)
-			}
+			c.liveBlock(b, st, nil)
 			if !st.equal(liveIn[b]) {
 				liveIn[b] = st
 				changed = true
@@ -40,6 +38,37 @@ func (c *funcChecker) liveness() []bitset {
 		}
 	}
 	return liveOut
+}
+
+// liveBlock transforms the live-out set st of block b into its live-in
+// set. If outs is non-nil, outs[j] receives the set live after statement
+// j. At a panic point the locals live in the landing block are live too,
+// and so are the borrowing values with Drop it may destroy.
+func (c *funcChecker) liveBlock(b ir.BlockID, st bitset, outs []bitset) {
+	blk := c.fn.Blocks[b]
+	landing := func(j int) {
+		if !c.panics[b][j] {
+			return
+		}
+		st.union(c.liveIn_[blk.Unwind])
+		if c.dropLive != nil && c.dropLive[b] != nil && c.dropLive[b][j] != nil {
+			st.union(c.dropLive[b][j])
+		}
+	}
+	landing(len(blk.Stmts))
+	if outs != nil {
+		outs[len(blk.Stmts)] = st.copy()
+	}
+	c.liveTerm(blk, st)
+	landing(len(blk.Stmts))
+	for j := len(blk.Stmts) - 1; j >= 0; j-- {
+		landing(j)
+		if outs != nil {
+			outs[j] = st.copy()
+		}
+		c.liveStmt(blk.Stmts[j], st, blk.Landing)
+		landing(j)
+	}
 }
 
 func (c *funcChecker) liveTerm(blk *ir.Block, st bitset) {
@@ -50,8 +79,82 @@ func (c *funcChecker) liveTerm(blk *ir.Block, st bitset) {
 	}
 }
 
+// dropLiveness computes dropLive: for each panic point, the locals whose
+// destruction by the landing block reads borrowed data (user Drop on a
+// borrowing value) and that may hold a value there. Landing blocks
+// destroy every local, so their Drop statements are not uses by
+// themselves (most locals are already gone at most panic points).
+func (c *funcChecker) dropLiveness() {
+	var tracked []ir.LocalID
+	for i, d := range c.dropUse {
+		if d {
+			tracked = append(tracked, ir.LocalID(i))
+		}
+	}
+	if len(tracked) == 0 {
+		return
+	}
+	n := len(c.fn.Locals)
+	in := make([]bitset, len(c.fn.Blocks))
+	out := make([]bitset, len(c.fn.Blocks))
+	for i := range c.fn.Blocks {
+		in[i], out[i] = newBitset(n), newBitset(n)
+	}
+	// maybe-initialized = not definitely uninitialized; derived from the
+	// paths' maybe-uninitialized state is not enough (it cannot tell
+	// "maybe" from "definitely"), so run a small forward analysis.
+	transfer := func(s ir.Stmt, st bitset) {
+		for _, a := range stmtAccesses(s) {
+			if !a.place.IsLocal() || !c.dropUse[a.place.Local] {
+				continue
+			}
+			switch a.kind {
+			case accWrite:
+				st.set(int(a.place.Local))
+			case accMove, accDead, accTake:
+				st.clear(int(a.place.Local))
+			}
+		}
+	}
+	c.dropLive = make([][]bitset, len(c.fn.Blocks))
+	changed := true
+	for changed {
+		changed = false
+		for _, b := range c.rpo {
+			blk := c.fn.Blocks[b]
+			st := newBitset(n)
+			for _, p := range c.preds[b] {
+				st.union(out[p])
+			}
+			for _, p := range c.unwindPreds[b] {
+				st.union(out[p]) // conservative: may-init anywhere in p
+				st.union(in[p])
+			}
+			in[b] = st.copy()
+			pts := make([]bitset, len(blk.Stmts)+1)
+			for j, s := range blk.Stmts {
+				if c.panics[b][j] {
+					pts[j] = st.copy()
+				}
+				transfer(s, st)
+				if c.panics[b][j] {
+					pts[j].union(st)
+				}
+			}
+			if c.panics[b][len(blk.Stmts)] {
+				pts[len(blk.Stmts)] = st.copy()
+			}
+			c.dropLive[b] = pts
+			if !st.equal(out[b]) {
+				out[b] = st
+				changed = true
+			}
+		}
+	}
+}
+
 // liveStmt transforms live-after into live-before for one statement.
-func (c *funcChecker) liveStmt(s ir.Stmt, st bitset) {
+func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, landing bool) {
 	acc := stmtAccesses(s)
 	for _, a := range acc {
 		if a.dst && a.place.IsLocal() {
@@ -62,7 +165,7 @@ func (c *funcChecker) liveStmt(s ir.Stmt, st bitset) {
 		usedLocals(a, func(l ir.LocalID) { st.set(int(l)) })
 	}
 	// Destroying a borrowing value with a user Drop uses its references.
-	if d, ok := s.(*ir.Drop); ok && d.Place.IsLocal() && c.dropUse[d.Place.Local] {
+	if d, ok := s.(*ir.Drop); ok && !landing && d.Place.IsLocal() && c.dropUse[d.Place.Local] {
 		st.set(int(d.Place.Local))
 	}
 }
@@ -401,13 +504,7 @@ func (c *funcChecker) checkBlock(b ir.BlockID, ls loanState, liveOutB bitset) {
 	blk := c.fn.Blocks[b]
 	// Per-statement live-out sets, computed backward.
 	outs := make([]bitset, len(blk.Stmts)+1)
-	st := liveOutB.copy()
-	c.liveTerm(blk, st)
-	outs[len(blk.Stmts)] = liveOutB.copy()
-	for j := len(blk.Stmts) - 1; j >= 0; j-- {
-		outs[j] = st.copy()
-		c.liveStmt(blk.Stmts[j], st)
-	}
+	c.liveBlock(b, liveOutB.copy(), outs)
 	for j, s := range blk.Stmts {
 		acc := stmtAccesses(s)
 		// Locals used by this statement hold loans that must stay valid
@@ -429,7 +526,7 @@ func (c *funcChecker) checkBlock(b ir.BlockID, ls loanState, liveOutB bitset) {
 	}
 	if blk.Term != nil {
 		for _, a := range termAccesses(blk.Term) {
-			holders := liveOutB.copy()
+			holders := outs[len(blk.Stmts)].copy()
 			usedLocals(a, func(l ir.LocalID) { holders.set(int(l)) })
 			c.checkAccess(a, ls, holders)
 		}

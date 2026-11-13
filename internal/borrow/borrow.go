@@ -77,6 +77,16 @@ type funcChecker struct {
 
 	preds [][]ir.BlockID
 	rpo   []ir.BlockID
+	// Unwinding (docs/design/0009-panics.md): unwindPreds[l] lists the
+	// blocks whose panic points unwind to landing block l; panics[b][j]
+	// marks statement j of block b as a panic point (index len(Stmts):
+	// the terminator).
+	unwindPreds [][]ir.BlockID
+	panics      [][]bool
+	// dropLive[b][j]: locals with a user Drop reading their references
+	// that may be initialized at panic point j of block b (the landing
+	// block destroys them, which uses their loans).
+	dropLive [][]bitset
 
 	// move paths
 	paths    []*movePath
@@ -105,6 +115,10 @@ type funcChecker struct {
 	sigs         map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture
+	unwinding   bool // checking a landing block
+
+	initIn  []bitset // maybe-uninitialized move paths at block entry
+	liveIn_ []bitset // live-in sets of the last liveness run
 }
 
 type movePath struct {
@@ -125,6 +139,26 @@ func newFuncChecker(fn *ir.Func, diags *diag.List) *funcChecker {
 			c.preds[s] = append(c.preds[s], b.ID)
 		}
 	}
+	c.unwindPreds = make([][]ir.BlockID, len(fn.Blocks))
+	c.panics = make([][]bool, len(fn.Blocks))
+	for _, b := range fn.Blocks {
+		pp := make([]bool, len(b.Stmts)+1)
+		any := false
+		if b.Unwind >= 0 {
+			for j, s := range b.Stmts {
+				pp[j] = ir.MayPanic(fn, s)
+				any = any || pp[j]
+			}
+			if b.Term != nil {
+				pp[len(b.Stmts)] = ir.TermMayPanic(fn, b.Term)
+				any = any || pp[len(b.Stmts)]
+			}
+			if any {
+				c.unwindPreds[b.Unwind] = append(c.unwindPreds[b.Unwind], b.ID)
+			}
+		}
+		c.panics[b.ID] = pp
+	}
 	c.rpo = reversePostorder(fn)
 	c.isRef = make([]bool, len(fn.Locals))
 	c.dropUse = make([]bool, len(fn.Locals))
@@ -143,6 +177,9 @@ func reversePostorder(fn *ir.Func) []ir.BlockID {
 	var visit func(b ir.BlockID)
 	visit = func(b ir.BlockID) {
 		seen[b] = true
+		if u := fn.Blocks[b].Unwind; u >= 0 && !seen[u] {
+			visit(u)
+		}
 		if t := fn.Blocks[b].Term; t != nil {
 			for _, s := range t.Succs() {
 				if !seen[s] {
@@ -172,6 +209,7 @@ func (c *funcChecker) run() {
 	c.collectLoans()
 	c.computePts()
 	c.initAnalysis()
+	c.dropLiveness()
 	live := c.liveness()
 	c.borrowAnalysis(live)
 }

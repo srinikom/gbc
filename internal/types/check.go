@@ -22,6 +22,7 @@ type checker struct {
 	nextID      int
 	iotaStack   []int64
 	litCount    map[*Func]int
+	deferLit    *ast.FuncLit // literal of the defer statement being checked
 	inReturn    bool
 	blankFirst  bool // the first destination of the assignment being checked is _
 
@@ -201,6 +202,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	}
 	if f, ok := c.pkg.objs[ErrorsNewName].(*Func); ok {
 		c.info.ErrorsNew = f
+	}
+	if f, ok := c.pkg.objs[RuntimeErrorNewName].(*Func); ok {
+		c.info.RuntimeErrorNew = f
 	}
 	if o, ok := c.pkg.objs["main"].(*Func); !ok {
 		c.errorf(token.NoPos, diag.Type, "function main is undeclared in the main package")
@@ -869,7 +873,8 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		c.litCount = map[*Func]int{}
 	}
 	c.litCount[root]++
-	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned}
+	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned,
+		Deferred: c.deferLit == e}
 	if e.Type.TypeParams != nil && len(e.Type.TypeParams.List) > 0 {
 		c.unsupported(e.Pos(), "generic function literal")
 		return invalid

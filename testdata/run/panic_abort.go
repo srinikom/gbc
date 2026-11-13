@@ -1,3 +1,4 @@
+// panic: abort
 // exit: 2
 // stderr: panic: boom 42
 package main

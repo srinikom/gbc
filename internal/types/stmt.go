@@ -321,7 +321,11 @@ func (c *checker) stmt(s ast.Stmt) {
 		if c.loopDepth > 0 {
 			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
 		}
+		if fl, ok := unparen(s.Call.Fun).(*ast.FuncLit); ok {
+			c.deferLit = fl
+		}
 		c.expr(s.Call, nil)
+		c.deferLit = nil
 		ci := c.info.Calls[s.Call]
 		if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && ci.Name == "Errorf") {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))

@@ -26,8 +26,8 @@ import (
 	gbcrt "gbc/runtime"
 )
 
-// needsPrelude reports whether a program uses errors.New or fmt.Errorf,
-// which are implemented in the GBC source prelude.
+// needsPrelude reports whether a program uses errors.New, fmt.Errorf or
+// recover, which are implemented in the GBC source prelude.
 func needsPrelude(files []*ast.File) bool {
 	found := false
 	for _, f := range files {
@@ -38,6 +38,9 @@ func needsPrelude(files []*ast.File) bool {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Errorf" {
+				found = true
+			}
+			if id, ok := n.(*ast.Ident); ok && id.Name == "recover" {
 				found = true
 			}
 			return !found
@@ -125,6 +128,10 @@ type BuildOptions struct {
 	LeakCheck bool   // compile in the allocation leak check
 	Sanitize  bool   // AddressSanitizer + UBSan
 	KeepC     string // if non-empty, also write the C source here
+	// PanicAbort selects the abort panic strategy: a panic prints its
+	// message and exits; no deferred call or destructor runs
+	// (docs/design/0009-panics.md). The default unwinds.
+	PanicAbort bool
 }
 
 // BuildBinary compiles C source to an executable at out.
@@ -157,6 +164,9 @@ func BuildBinary(csrc, out string, opts BuildOptions) error {
 	args := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w", "-o", out, cfile, "-lm"}
 	if opts.LeakCheck {
 		args = append([]string{"-DGBC_LEAKCHECK"}, args...)
+	}
+	if opts.PanicAbort {
+		args = append([]string{"-DGBC_PANIC_ABORT"}, args...)
 	}
 	if opts.Sanitize {
 		args = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, args...)

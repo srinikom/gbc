@@ -627,6 +627,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		v := b.argTo(e.Args[0], b.typeOf(e.Args[0]))
 		i := b.exprTo(e.Args[1], types.TInt)
 		return &Builtin{Name: "split", Args: []Operand{v, i}, Type: t}
+	case "recover":
+		return &Builtin{Name: "recover", Type: t}
 	case "min", "max":
 		var args []Operand
 		for _, a := range e.Args {

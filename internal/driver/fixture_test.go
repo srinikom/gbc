@@ -21,6 +21,7 @@ var update = flag.Bool("update", false, "update golden .out files")
 //   - stdout must match name.out; directives in comments:
 //     // exit: N        expected exit status (default 0)
 //     // stderr: text   expected substring of stderr
+//     // panic: abort    build with the abort panic strategy
 //
 // Fail fixtures (testdata/fail/*.go): each line carrying
 //
@@ -52,7 +53,8 @@ func TestRunFixtures(t *testing.T) {
 				t.Fatalf("compile errors:\n%s", res.Diags.String())
 			}
 			exe := filepath.Join(t.TempDir(), name)
-			if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, Opt: "-O1"}); err != nil {
+			abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
+			if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, Opt: "-O1", PanicAbort: abort}); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(exe)

@@ -53,6 +53,7 @@ type Func struct {
 	Parent   *Func  // enclosing function
 	Captures []*Var // captured variables of enclosing functions, in first-use order
 	Owned    bool   // &func literal: captures are moved into a heap environment
+	Deferred bool   // literal called directly by a defer statement (may call recover)
 
 	// Lifes are the lifetimes in scope in the signature and body: declared
 	// type parameters and those introduced by the receiver type.
@@ -166,12 +167,12 @@ func init() {
 	}
 	errIface := &Type{Kind: Iface, Methods: []*IMethod{{Name: "Error", Sig: NewFunc(nil, TString, false)}}}
 	universe.Insert("error", &TypeName{Name: "error", Underlying: errIface, resolved: true})
-	universe.Insert("any", &TypeName{Name: "any", Underlying: &Type{Kind: Iface}, typ: &Type{Kind: Iface}, resolved: true})
+	universe.Insert("any", &TypeName{Name: "any", Underlying: TAny, typ: TAny, resolved: true})
 	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split"} {
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }
@@ -258,22 +259,24 @@ type TypeSwitchInfo struct {
 
 // Info is the output of type checking.
 type Info struct {
-	Types      map[ast.Expr]TV
-	Defs       map[*ast.Ident]Object
-	Uses       map[*ast.Ident]Object
-	Calls      map[*ast.CallExpr]*CallInfo
-	Fields     map[*ast.SelectorExpr]int // field index for field selections
-	Implicit   map[ast.Node]*Var         // vars declared without an identifier (unused today)
-	Asserts    map[*ast.TypeAssertExpr]*AssertInfo
-	Switches   map[*ast.TypeSwitchStmt]*TypeSwitchInfo
-	ErrorsNew  *Func // prelude constructor behind errors.New / fmt.Errorf
-	MethodVals map[*ast.SelectorExpr]*MethodVal
-	MapIndex   map[*ast.IndexExpr]*MapIndex
-	Funcs      []*Func                // in source order, including methods
-	Lits       map[*ast.FuncLit]*Func // function literals
-	FuncVals   map[*ast.Ident]*Func   // named functions used as values
-	TypeNames  []*TypeName            // in source order
-	Main       *Func
+	Types     map[ast.Expr]TV
+	Defs      map[*ast.Ident]Object
+	Uses      map[*ast.Ident]Object
+	Calls     map[*ast.CallExpr]*CallInfo
+	Fields    map[*ast.SelectorExpr]int // field index for field selections
+	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
+	Asserts   map[*ast.TypeAssertExpr]*AssertInfo
+	Switches  map[*ast.TypeSwitchStmt]*TypeSwitchInfo
+	ErrorsNew *Func // prelude constructor behind errors.New / fmt.Errorf
+	// RuntimeErrorNew makes the error recovered from a runtime error.
+	RuntimeErrorNew *Func
+	MethodVals      map[*ast.SelectorExpr]*MethodVal
+	MapIndex        map[*ast.IndexExpr]*MapIndex
+	Funcs           []*Func                // in source order, including methods
+	Lits            map[*ast.FuncLit]*Func // function literals
+	FuncVals        map[*ast.Ident]*Func   // named functions used as values
+	TypeNames       []*TypeName            // in source order
+	Main            *Func
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).

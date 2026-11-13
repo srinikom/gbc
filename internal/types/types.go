@@ -263,7 +263,9 @@ var (
 	TUBool   = basic(UntypedBool)
 	TUNil    = basic(UntypedNil)
 	TInvalid = basic(Invalid)
-	TVoid    = &Type{Kind: Tuple}
+	// TAny is the empty interface any (the type of recover()).
+	TAny  = &Type{Kind: Iface}
+	TVoid = &Type{Kind: Tuple}
 )
 
 func basic(k Kind) *Type { t := &Type{Kind: k}; Typ[k] = t; return t }

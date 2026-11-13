@@ -333,6 +333,17 @@ type StorageDead struct {
 	P     token.Pos
 }
 
+// DeferMark brackets the execution of one deferred call (Begin before
+// the call, !Begin after it). Unwinding marks calls run by a landing block
+// while a panic is in flight (docs/design/0009-panics.md): the panic is
+// set aside during the call, may be recovered by it, and is replaced by a
+// panic the call raises.
+type DeferMark struct {
+	Begin     bool
+	Unwinding bool
+	P         token.Pos
+}
+
 // AppendInPlace implements p = append(p, elems...) as a mutation of p.
 type AppendInPlace struct {
 	Place Place
@@ -356,6 +367,7 @@ type MapDelete struct {
 }
 
 func (s *MapInsert) Pos() token.Pos     { return s.P }
+func (s *DeferMark) Pos() token.Pos     { return s.P }
 func (s *MapDelete) Pos() token.Pos     { return s.P }
 func (s *Assign) Pos() token.Pos        { return s.P }
 func (s *Eval) Pos() token.Pos          { return s.P }
@@ -374,21 +386,34 @@ type If struct {
 }
 type Return struct{ P token.Pos }
 
-// Panic aborts the program (panic strategy: abort; no cleanup runs).
+// Panic raises a panic with value Msg (moved when it is an owned
+// interface, read otherwise) and transfers control to the block's unwind
+// target (docs/design/0009-panics.md).
 type Panic struct {
 	Msg Operand
 	P   token.Pos
 }
 
+// Resume ends a landing block: the function returns to its caller with
+// the panic still in flight (or recovered), returning zero results.
+type Resume struct{ P token.Pos }
+
 func (t *Goto) Succs() []BlockID   { return []BlockID{t.Target} }
 func (t *If) Succs() []BlockID     { return []BlockID{t.Then, t.Else} }
 func (t *Return) Succs() []BlockID { return nil }
 func (t *Panic) Succs() []BlockID  { return nil }
+func (t *Resume) Succs() []BlockID { return nil }
 
 type Block struct {
 	ID    BlockID
 	Stmts []Stmt
 	Term  Terminator
+	// Unwind is the landing block a panic raised by any statement of this
+	// block (or its Panic terminator) transfers control to; -1 for landing
+	// blocks themselves.
+	Unwind BlockID
+	// Landing marks blocks of the cleanup code run while unwinding.
+	Landing bool
 }
 
 type Func struct {
@@ -583,7 +608,14 @@ func (f *Func) String() string {
 		fmt.Fprintf(&b, "  local _%d %s: %s (kind %d)\n", l.ID, l.Name, l.Type, l.Kind)
 	}
 	for _, bl := range f.Blocks {
-		fmt.Fprintf(&b, " bb%d:\n", bl.ID)
+		switch {
+		case bl.Landing:
+			fmt.Fprintf(&b, " bb%d (landing):\n", bl.ID)
+		case bl.Unwind >= 0:
+			fmt.Fprintf(&b, " bb%d (unwind bb%d):\n", bl.ID, bl.Unwind)
+		default:
+			fmt.Fprintf(&b, " bb%d:\n", bl.ID)
+		}
 		for _, s := range bl.Stmts {
 			switch s := s.(type) {
 			case *Assign:
@@ -604,6 +636,15 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    %s[%s] <- %s\n", f.PlaceString(s.Map), f.OperandString(s.Key), f.OperandString(s.Val))
 			case *MapDelete:
 				fmt.Fprintf(&b, "    delete %s[%s]\n", f.PlaceString(s.Map), f.OperandString(s.Key))
+			case *DeferMark:
+				what := "end"
+				if s.Begin {
+					what = "begin"
+				}
+				if s.Unwinding {
+					what += " (unwinding)"
+				}
+				fmt.Fprintf(&b, "    deferred call %s\n", what)
 			}
 		}
 		switch t := bl.Term.(type) {
@@ -615,6 +656,8 @@ func (f *Func) String() string {
 			fmt.Fprintf(&b, "    return\n")
 		case *Panic:
 			fmt.Fprintf(&b, "    panic %s\n", f.OperandString(t.Msg))
+		case *Resume:
+			fmt.Fprintf(&b, "    resume\n")
 		case nil:
 			fmt.Fprintf(&b, "    <no terminator>\n")
 		}

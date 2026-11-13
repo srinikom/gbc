@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"sort"
 
 	"gbc/internal/types"
 )
@@ -34,7 +35,12 @@ type builder struct {
 	loops  []*loopCtx
 	defers []*deferRec
 	deferM map[*ast.DeferStmt]*deferRec
-	temps  []*scope
+	// lowered: deferred calls whose defer statement has been lowered, in
+	// order; a statement lowered after k of them unwinds to landings[k].
+	lowered   []*deferRec
+	landings  map[int]*Block
+	inLanding bool
+	temps     []*scope
 	// extend: temporaries of the statement being lowered belong to the
 	// enclosing scope (init statements of if/switch: they live until the
 	// end of the whole statement, like Rust's if-let scrutinee).
@@ -56,7 +62,7 @@ func Build(info *types.Info) *Program {
 }
 
 func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
-	b := &builder{prog: prog, info: info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{}, deferM: map[*ast.DeferStmt]*deferRec{}}
+	b := newBuilder(prog, info)
 	body := f.Body()
 	pos := body.Pos()
 	if f.Decl != nil {
@@ -100,10 +106,73 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 			b.terminate(&Panic{Msg: Operand{Kind: OpConst, Const: constant.MakeString("missing return"), Type: types.TString}, P: body.Rbrace})
 		}
 	}
+	b.finishLandings(body.Rbrace)
 	if f.Lit != nil && !f.Owned {
 		inferCaptureModes(fn)
 	}
 	return fn
+}
+
+func newBuilder(prog *Program, info *types.Info) *builder {
+	return &builder{prog: prog, info: info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{},
+		deferM: map[*ast.DeferStmt]*deferRec{}, landings: map[int]*Block{}}
+}
+
+// landing returns the landing block for panics raised after k deferred
+// calls have been registered (created empty; filled by finishLandings).
+func (b *builder) landing(k int) BlockID {
+	if l, ok := b.landings[k]; ok {
+		return l.ID
+	}
+	save := b.inLanding
+	b.inLanding = true
+	l := b.newBlock()
+	b.inLanding = save
+	b.landings[k] = l
+	return l.ID
+}
+
+// setUnwind gives the current block the unwind target of the statements
+// about to be emitted, starting a new block when it changes.
+func (b *builder) setUnwind() {
+	if b.inLanding {
+		return
+	}
+	want := b.landing(len(b.lowered))
+	if b.cur.Unwind == want {
+		return
+	}
+	if b.cur.Unwind >= 0 {
+		next := b.newBlock()
+		b.cur.Term = &Goto{Target: next.ID}
+		b.cur = next
+	}
+	b.cur.Unwind = want
+}
+
+// finishLandings fills the landing blocks: run the registered deferred
+// calls (each guarded by its flag), destroy every owned local (moved,
+// destroyed and uninitialized locals are all-zero, for which destruction
+// is a no-op) and resume unwinding in the caller.
+func (b *builder) finishLandings(pos token.Pos) {
+	ks := make([]int, 0, len(b.landings))
+	for k := range b.landings {
+		ks = append(ks, k)
+	}
+	sort.Ints(ks)
+	b.inLanding = true
+	for _, k := range ks {
+		b.cur = b.landings[k]
+		b.runDefers(pos, b.lowered[:k], true)
+		for id := len(b.fn.Locals) - 1; id >= 0; id-- {
+			// the result is returned after a recovery (Resume)
+			if LocalID(id) != b.fn.Ret && types.NeedsDrop(b.fn.Locals[id].Type) {
+				b.emit(&Drop{Place: Place{Local: LocalID(id)}, P: pos})
+			}
+		}
+		b.terminate(&Resume{P: pos})
+	}
+	b.inLanding = false
 }
 
 // inferCaptureModes gives each capture parameter of a borrowing closure
@@ -242,7 +311,7 @@ func (b *builder) makeClosure(e *ast.FuncLit, owned bool, t *types.Type) *MakeCl
 // ---- infrastructure ----
 
 func (b *builder) newBlock() *Block {
-	bl := &Block{ID: BlockID(len(b.fn.Blocks))}
+	bl := &Block{ID: BlockID(len(b.fn.Blocks)), Unwind: -1, Landing: b.inLanding}
 	b.fn.Blocks = append(b.fn.Blocks, bl)
 	return bl
 }
@@ -280,11 +349,16 @@ func (b *builder) ensureBlock() {
 
 func (b *builder) emit(s Stmt) {
 	b.ensureBlock()
+	b.setUnwind()
 	b.cur.Stmts = append(b.cur.Stmts, s)
 }
 
 func (b *builder) terminate(t Terminator) {
 	b.ensureBlock()
+	switch t.(type) {
+	case *Panic, *If:
+		b.setUnwind()
+	}
 	b.cur.Term = t
 	b.cur = nil
 }
@@ -347,7 +421,7 @@ func (b *builder) cleanupTemps(pos token.Pos) {
 // exit runs deferred calls, destroys all locals and returns.
 func (b *builder) exit(pos token.Pos) {
 	b.cleanupTemps(pos)
-	b.runDefers(pos)
+	b.runDefers(pos, b.lowered, false)
 	for i := len(b.scopes) - 1; i >= 0; i-- {
 		b.cleanup(b.scopes[i], pos)
 	}
@@ -411,9 +485,14 @@ func (b *builder) stmt(s ast.Stmt) {
 			return
 		}
 		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "panic" {
-			// abort: temporaries are intentionally not destroyed
+			// temporaries are destroyed by the landing block
 			b.withTemps(s.End(), func() {
-				msg := b.exprRead(call.Args[0])
+				var msg Operand
+				if types.IsIface(b.typeOf(call.Args[0])) {
+					msg = b.expr(call.Args[0]) // the owned value moves into the panic
+				} else {
+					msg = b.exprRead(call.Args[0])
+				}
 				b.terminate(&Panic{Msg: msg, P: call.Pos()})
 			})
 			return
@@ -1225,15 +1304,21 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 		}
 	})
 	b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(true), types.TBool)}, false, s.Pos())
+	b.lowered = append(b.lowered, rec)
 }
 
-func (b *builder) runDefers(pos token.Pos) {
-	for i := len(b.defers) - 1; i >= 0; i-- {
-		rec := b.defers[i]
+// runDefers runs the registered deferred calls recs in reverse order, each
+// only if its flag is set. Only deferred calls whose defer statement was
+// already lowered can have run, so only those are considered (a deferred
+// literal's captures may not exist before its defer statement).
+func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
+	for i := len(recs) - 1; i >= 0; i-- {
+		rec := recs[i]
 		then, join := b.newBlock(), b.newBlock()
 		b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: rec.flag}, Type: types.TBool}, Then: then.ID, Else: join.ID})
 		b.cur = then
 		b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, false, pos)
+		b.emit(&DeferMark{Begin: true, Unwinding: unwinding, P: rec.pos})
 		switch rec.ci.Kind {
 		case types.CallFunc, types.CallMethod, types.CallValue:
 			var ops []Operand
@@ -1289,6 +1374,7 @@ func (b *builder) runDefers(pos token.Pos) {
 			}
 			b.emit(&Eval{Src: f, P: rec.pos})
 		}
+		b.emit(&DeferMark{Unwinding: unwinding, P: rec.pos})
 		b.gotoBlock(join)
 		b.cur = join
 	}
@@ -1439,7 +1525,7 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 			src.Results = []*types.Type{sig.Elem}
 		}
 	}
-	nb := &builder{prog: b.prog, info: b.info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{}, deferM: map[*ast.DeferStmt]*deferRec{}}
+	nb := newBuilder(b.prog, b.info)
 	fn := &Func{Name: name, Src: src, Ret: -1, RetType: src.Result(), Pos: pos, End: pos}
 	b.prog.thunks[name] = fn
 	nb.fn = fn
@@ -1493,6 +1579,7 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 		nb.emit(&Eval{Src: call, P: pos})
 	}
 	nb.exit(pos)
+	nb.finishLandings(pos)
 	b.prog.Funcs = append(b.prog.Funcs, fn)
 	return fn
 }

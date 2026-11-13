@@ -1,10 +1,20 @@
 package main
 
 // GBC source prelude: compiled into programs that use errors.New or
-// fmt.Errorf (docs/design/0005-interfaces.md).
+// fmt.Errorf (docs/design/0005-interfaces.md) or recover
+// (docs/design/0009-panics.md).
 
 type __gbc_errorString struct{ s string }
 
 func (e ref[__gbc_errorString]) Error() string { return clone(e.s) }
 
 func __gbc_errorsNew(s string) error { return &__gbc_errorString{s: s} }
+
+// __gbc_runtimeError is the value recover returns for a runtime error
+// (index out of range, nil dereference, ...): an error whose text is Go's
+// message.
+type __gbc_runtimeError struct{ msg string }
+
+func (e ref[__gbc_runtimeError]) Error() string { return clone(e.msg) }
+
+func __gbc_runtimeErrorNew(s string) error { return &__gbc_runtimeError{msg: s} }
