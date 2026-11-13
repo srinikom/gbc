@@ -1,0 +1,14 @@
+outer: hello
+drop outer
+between
+early: start
+drop early
+early: start
+early: end
+drop early
+iter0: body
+drop iter0
+drop iter1
+iter2: body
+drop iter2
+first half 3 first half? 7
