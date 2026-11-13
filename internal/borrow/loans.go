@@ -120,15 +120,35 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt) {
 		}
 		nb := newBitset(len(c.loans))
 		switch r := s.Src.(type) {
-		case *ir.Ref:
-			nb.set(c.loanAt[s])
-			if len(r.Place.Proj) > 0 && r.Place.Proj[0].Kind == ir.ProjDeref && c.isRef[r.Place.Local] {
-				nb.union(ls[r.Place.Local])
+		case *ir.Ref, *ir.SliceRef:
+			var p ir.Place
+			if rr, ok := r.(*ir.Ref); ok {
+				p = rr.Place
+			} else {
+				p = r.(*ir.SliceRef).Place
 			}
-		case *ir.SliceRef:
-			nb.set(c.loanAt[s])
-			if len(r.Place.Proj) > 0 && r.Place.Proj[0].Kind == ir.ProjDeref && c.isRef[r.Place.Local] {
-				nb.union(ls[r.Place.Local])
+			for _, l := range c.loanAt[s] {
+				nb.set(l)
+			}
+			if len(p.Proj) > 0 && p.Proj[0].Kind == ir.ProjDeref && c.isRef[p.Local] {
+				nb.union(ls[p.Local])
+			}
+		case *ir.FnBorrow, *ir.MakeClosure:
+			// Closures and func reborrows also inherit the loans of any
+			// reference-typed variable they borrow (whole or through *).
+			for _, l := range c.loanAt[s] {
+				nb.set(l)
+			}
+			var places []ir.Place
+			if fb, ok := r.(*ir.FnBorrow); ok {
+				places = []ir.Place{fb.Place}
+			} else {
+				places = r.(*ir.MakeClosure).Places
+			}
+			for _, p := range places {
+				if c.isRef[p.Local] {
+					nb.union(ls[p.Local])
+				}
 			}
 		case *ir.Use:
 			c.operandLoans(ls, r.Op, nb)
@@ -138,6 +158,17 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt) {
 			}
 		}
 		ls[s.Dst.Local] = nb
+		// Overwriting a reference kills the loans taken through it (*d…):
+		// *d now denotes different memory, and every holder of such a loan
+		// also inherited d's own loans, which keep protecting the original
+		// data (NLL's kill rule; enables m = mut(m[i:])).
+		if kill := c.derefLoans[s.Dst.Local]; kill != nil {
+			for _, b := range ls {
+				if b != nil {
+					b.subtract(kill)
+				}
+			}
+		}
 	case *ir.StorageDead:
 		if c.isRef[s.Local] {
 			ls[s.Local] = newBitset(len(c.loans))

@@ -54,3 +54,10 @@ func (b bitset) equal(o bitset) bool {
 	}
 	return true
 }
+
+// subtract removes all elements of o from b.
+func (b bitset) subtract(o bitset) {
+	for i := range b {
+		b[i] &^= o[i]
+	}
+}

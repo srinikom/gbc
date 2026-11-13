@@ -1,0 +1,26 @@
+[15 3 12 6]
+3
+[3 6 12 15]
+[15 12 6 3]
+0=ann 1=bob 
+2
+20 7
+42
+12 13
+10
+hi eve ok
+1 101 -1 
+6
+true true
+using env1
+drop env1
+replaced
+in body file
+drop file
+8
+4
+deferred sees: early
+deferred sees: late
+early late
+deferred at 1 now 42
+end

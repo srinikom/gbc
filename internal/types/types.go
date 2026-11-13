@@ -46,6 +46,8 @@ const (
 	MutRef  // mut[T]: exclusive borrow
 	View    // view[T]: shared borrowed window of elements
 	MutView // mutview[T]: exclusive borrowed window of elements
+	Fn      // func(P...) R: borrowing callable (closure or function)
+	OwnFn   // *func(P...) R: owning closure with a heap environment
 	Tuple   // multiple results; zero-length tuple is "no value"
 )
 
@@ -57,6 +59,7 @@ type Type struct {
 	Len    int64    // Array
 	Fields []*Field // Struct
 	Elems  []*Type  // Tuple
+	Params []*Type  // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
 	Name   *TypeName
 }
 
@@ -126,6 +129,34 @@ func NewRef(e *Type) *Type            { return &Type{Kind: Ref, Elem: e} }
 func NewMutRef(e *Type) *Type         { return &Type{Kind: MutRef, Elem: e} }
 func NewView(e *Type) *Type           { return &Type{Kind: View, Elem: e} }
 func NewMutView(e *Type) *Type        { return &Type{Kind: MutView, Elem: e} }
+func NewFunc(params []*Type, result *Type, owned bool) *Type {
+	k := Fn
+	if owned {
+		k = OwnFn
+	}
+	return &Type{Kind: k, Params: params, Elem: result}
+}
+
+// IsFunc reports whether t is a function value type.
+func IsFunc(t *Type) bool {
+	t = Under(t)
+	return t != nil && (t.Kind == Fn || t.Kind == OwnFn)
+}
+
+// SameSignature reports whether two function types have identical
+// parameter and result types.
+func SameSignature(a, b *Type) bool {
+	if len(a.Params) != len(b.Params) || !Identical(a.Elem, b.Elem) {
+		return false
+	}
+	for i := range a.Params {
+		if !Identical(a.Params[i], b.Params[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func NewTuple(ts ...*Type) *Type {
 	if len(ts) == 1 {
 		return ts[0]
@@ -155,6 +186,8 @@ func Identical(a, b *Type) bool {
 		return a.Len == b.Len && Identical(a.Elem, b.Elem)
 	case Slice, Box, Ref, MutRef, View, MutView:
 		return Identical(a.Elem, b.Elem)
+	case Fn, OwnFn:
+		return SameSignature(a, b)
 	case Struct:
 		if len(a.Fields) != len(b.Fields) {
 			return false
@@ -240,6 +273,19 @@ func (t *Type) String() string {
 		return "view[" + t.Elem.String() + "]"
 	case MutView:
 		return "mutview[" + t.Elem.String() + "]"
+	case Fn, OwnFn:
+		var ps []string
+		for _, p := range t.Params {
+			ps = append(ps, p.String())
+		}
+		s := "func(" + strings.Join(ps, ", ") + ")"
+		if t.Kind == OwnFn {
+			s = "*" + s
+		}
+		if t.Elem != nil && !(t.Elem.Kind == Tuple && len(t.Elem.Elems) == 0) {
+			s += " " + t.Elem.String()
+		}
+		return s
 	case Struct:
 		var parts []string
 		for _, f := range t.Fields {
@@ -285,10 +331,11 @@ func IsBasic(t *Type) bool {
 	return t != nil && t.Kind >= Bool && t.Kind <= String
 }
 
-// IsRef reports whether t is a reference type (ref, mut, view, mutview):
+// IsRef reports whether t is a reference type (ref, mut, view, mutview,
+// borrowing func):
 // non-owning, checked by the borrow checker, never stored in aggregates.
 func IsRef(t *Type) bool {
-	return t != nil && (t.Kind == Ref || t.Kind == MutRef || t.Kind == View || t.Kind == MutView)
+	return t != nil && (t.Kind == Ref || t.Kind == MutRef || t.Kind == View || t.Kind == MutView || t.Kind == Fn)
 }
 
 // IsView reports whether t is view[T] or mutview[T].
@@ -357,7 +404,7 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box:
+	case String, Slice, Box, OwnFn:
 		return true
 	case Array:
 		return NeedsDrop(t.Elem)
@@ -383,7 +430,7 @@ func Zeroable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)
-	case Ref, MutRef, View, MutView, Tuple:
+	case Ref, MutRef, View, MutView, Fn, Tuple:
 		return false
 	case Array:
 		return Zeroable(t.Elem)
@@ -402,7 +449,7 @@ func Cloneable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Cloneable(t.Name.Underlying)
-	case MutRef, Tuple:
+	case MutRef, Tuple, Fn, OwnFn:
 		return false
 	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)

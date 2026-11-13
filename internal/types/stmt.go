@@ -17,7 +17,7 @@ func (c *checker) blockStmts(list []ast.Stmt) {
 }
 
 func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
-	v := &Var{Name: id.Name, Type: t, Pos: id.Pos(), ID: c.id()}
+	v := &Var{Name: id.Name, Type: t, Pos: id.Pos(), ID: c.id(), Owner: c.fn}
 	c.info.Defs[id] = v
 	if id.Name == "_" {
 		return v
@@ -252,13 +252,13 @@ func (c *checker) stmt(s ast.Stmt) {
 		if c.loopDepth > 0 {
 			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
 		}
-		if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); ok {
-			c.unsupported(s.Call.Fun.Pos(), "deferred function literal (closures)")
-			return
-		}
 		c.expr(s.Call, nil)
 		ci := c.info.Calls[s.Call]
-		if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt &&
+		if ci != nil && ci.Kind == CallValue {
+			if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); !ok {
+				c.errorf(s.Pos(), diag.Unsupported, "defer of a function value is not supported; defer a function literal or a direct call")
+			}
+		} else if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt &&
 			!(ci.Kind == CallBuiltin && (ci.Name == "print" || ci.Name == "println")) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		}

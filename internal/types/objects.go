@@ -17,6 +17,7 @@ type Var struct {
 	Pos   token.Pos
 	ID    int
 	Param bool
+	Owner *Func // function (or function literal) declaring the variable
 }
 
 type Const struct {
@@ -46,6 +47,39 @@ type Func struct {
 	Decl     *ast.FuncDecl
 	Pos      token.Pos
 	ID       int
+
+	// Function literals (closures).
+	Lit      *ast.FuncLit
+	Parent   *Func  // enclosing function
+	Captures []*Var // captured variables of enclosing functions, in first-use order
+	Owned    bool   // &func literal: captures are moved into a heap environment
+}
+
+// Body returns the function body.
+func (f *Func) Body() *ast.BlockStmt {
+	if f.Lit != nil {
+		return f.Lit.Body
+	}
+	return f.Decl.Body
+}
+
+// Sig returns the function's type as a value of kind Fn.
+func (f *Func) Sig() *Type {
+	var ps []*Type
+	for _, p := range f.Params {
+		ps = append(ps, p.Type)
+	}
+	return NewFunc(ps, f.Result(), false)
+}
+
+// encloses reports whether f is a strict ancestor of g.
+func (f *Func) encloses(g *Func) bool {
+	for p := g.Parent; p != nil; p = p.Parent {
+		if p == f {
+			return true
+		}
+	}
+	return false
 }
 
 // Result returns the call's result type: TVoid, the single result, or a tuple.
@@ -150,7 +184,8 @@ const (
 	CallMethod
 	CallBuiltin
 	CallConversion
-	CallFmt // fmt.Println and friends
+	CallFmt   // fmt.Println and friends
+	CallValue // call of a function value (closure or func variable)
 )
 
 type CallInfo struct {
@@ -160,6 +195,7 @@ type CallInfo struct {
 	Recv    ast.Expr // receiver expression for methods
 	Conv    *Type    // target type for conversions
 	ElemTyp *Type    // make/new element type
+	Sig     *Type    // CallValue: the callee's function type
 }
 
 // Info is the output of type checking.
@@ -171,6 +207,8 @@ type Info struct {
 	Fields    map[*ast.SelectorExpr]int // field index for field selections
 	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
 	Funcs     []*Func                   // in source order, including methods
+	Lits      map[*ast.FuncLit]*Func    // function literals
+	FuncVals  map[*ast.Ident]*Func      // named functions used as values
 	TypeNames []*TypeName               // in source order
 	Main      *Func
 }

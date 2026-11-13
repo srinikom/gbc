@@ -167,7 +167,13 @@ func (c *funcChecker) initAccess(st bitset, a access, report bool) {
 			c.checkMutable(a)
 		}
 	}
+	c.checkInitAcc(st, a, report)
+}
+
+func (c *funcChecker) checkInitAcc(st bitset, a access, report bool) {
+	c.deferredUse = a.deferred
 	c.checkInit(st, a.place, a.pos, true, report)
+	c.deferredUse = false
 }
 
 func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool, report bool) {
@@ -202,7 +208,9 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		} else {
 			d = c.errorf(pos, diag.Move, "use of moved value: %s", name)
 		}
-		if site >= pos {
+		if c.deferredUse {
+			c.note(d, site, "value moved here, before the deferred function runs at function exit")
+		} else if site >= pos {
 			c.note(d, site, "value moved here, in a previous iteration of the loop")
 		} else {
 			c.note(d, site, "value moved here")
@@ -228,6 +236,14 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 	for _, pr := range a.place.Proj {
 		switch pr.Kind {
 		case ir.ProjDeref:
+			if l := c.fn.Locals[a.place.Local]; l.Capture && len(a.place.Proj) >= 1 {
+				if c.fn.Src.Owned {
+					c.errorf(a.pos, diag.Move, "cannot move captured variable %s out of an owning closure (it may be called again); use clone(%s) or take(%s)", l.Name, l.Name, l.Name)
+				} else {
+					c.errorf(a.pos, diag.Move, "cannot move captured variable %s out of a borrowing closure (it may be called again); use clone(%s)", l.Name, l.Name)
+				}
+				return
+			}
 			if types.IsView(t) {
 				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a view (use take(...) on a mutview to leave a zero value, or clone(...))", c.placeName(a.place))
 				return
@@ -268,6 +284,10 @@ func (c *funcChecker) checkMutable(a access) {
 			return
 		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.Ref {
+			if a.call {
+				c.errorf(a.pos, diag.Mutability, "cannot call %s through a shared reference: calling a closure may update its captured state", c.placeName(a.place))
+				return
+			}
 			switch a.kind {
 			case accBorrowMut:
 				c.errorf(a.pos, diag.Mutability, "cannot borrow %s as mutable, as it is behind a shared reference", c.placeName(a.place))

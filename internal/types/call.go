@@ -37,8 +37,12 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 				return c.methodCall(e, sel, x, m, shared)
 			}
 		}
-		// Field selection followed by a call: function-typed fields do not exist.
-		if tv := c.selector(sel); tv.Type.Kind != Invalid {
+		// Field selection followed by a call: only function-valued fields
+		// (owning closures) can be called.
+		if tv := c.expr(sel, nil); tv.Type.Kind != Invalid {
+			if IsFunc(tv.Type) {
+				return c.callValue(e, tv.Type)
+			}
 			c.errorf(e.Pos(), diag.Type, "invalid operation: cannot call non-function %s (type %s)", exprStr(sel), tv.Type)
 		}
 		c.argsOnly(e)
@@ -62,13 +66,37 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 	switch ft.Mode {
 	case TypeExpr:
 		return c.conversion(e, ft.Type)
+	case PackageMode:
+		c.errorf(e.Fun.Pos(), diag.Type, "use of package %s without selector", exprStr(e.Fun))
+	case BuiltinMode:
+		c.errorf(e.Fun.Pos(), diag.Unsupported, "built-in %s must be called directly", exprStr(e.Fun))
+	case NoValue:
+		c.errorf(e.Fun.Pos(), diag.Type, "%s (no value) used as function", exprStr(e.Fun))
 	case Value, Variable, Constant:
+		if IsFunc(ft.Type) {
+			return c.callValue(e, ft.Type)
+		}
 		if ft.Type.Kind != Invalid {
-			c.errorf(e.Pos(), diag.Unsupported, "cannot call non-function %s (function values are not supported)", exprStr(e.Fun))
+			c.errorf(e.Pos(), diag.Type, "invalid operation: cannot call non-function %s (type %s)", exprStr(e.Fun), ft.Type)
 		}
 	}
 	c.argsOnly(e)
 	return invalid
+}
+
+// callValue checks a call of a function value (closure or func variable).
+func (c *checker) callValue(e *ast.CallExpr, ft *Type) TV {
+	sig := Under(ft)
+	c.info.Calls[e] = &CallInfo{Kind: CallValue, Sig: sig}
+	var params []*Var
+	for _, p := range sig.Params {
+		params = append(params, &Var{Name: "_", Type: p})
+	}
+	c.args(e, params, exprStr(e.Fun))
+	if sig.Elem.Kind == Tuple && len(sig.Elem.Elems) == 0 {
+		return TV{Mode: NoValue, Type: TVoid}
+	}
+	return TV{Mode: Value, Type: sig.Elem}
 }
 
 func (c *checker) result(f *Func) TV {
@@ -480,7 +508,7 @@ func Printable(t *Type) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid:
+	case Tuple, Invalid, Fn, OwnFn:
 		return false
 	}
 	return true

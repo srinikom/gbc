@@ -144,4 +144,22 @@ func appendWhileRanging() {
 	}
 }
 
+func reassignedViewKeepsSource() {
+	s := []int{1, 2, 3}
+	other := []int{4}
+	m := mut(s[:])
+	w := mut(m[1:])
+	m = mut(other[:]) // ok: kills the loan on *m, w still borrows s
+	m[0] = 0
+	s = append(s, 1) // ERROR borrow "cannot assign to s because it is borrowed"
+	w[0] = 1
+}
+
+func shrinkingWindow(m mutview[int]) {
+	for len(m) > 1 {
+		m = mut(m[1:]) // ok: reborrow through m, then overwrite m
+		m[0] = 1
+	}
+}
+
 func main() {}

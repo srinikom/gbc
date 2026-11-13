@@ -39,6 +39,7 @@ type gen struct {
 	protos  strings.Builder
 	helpers strings.Builder
 	have    map[string]bool // generated helpers
+	envs    strings.Builder // closure environment structs
 	body    strings.Builder
 }
 
@@ -59,6 +60,7 @@ func Generate(prog *ir.Program) string {
 	out.WriteString("\n/* ---- types ---- */\n")
 	out.WriteString(g.fwd.String())
 	out.WriteString(g.defs.String())
+	out.WriteString(g.envs.String())
 	out.WriteString("\n/* ---- prototypes ---- */\n")
 	out.WriteString(g.protos.String())
 	out.WriteString("\n/* ---- helpers ---- */\n")
@@ -140,6 +142,8 @@ func key(t *types.Type) string {
 		return "[]" + key(t.Elem)
 	case types.View, types.MutView:
 		return "view:" + key(t.Elem)
+	case types.Fn, types.OwnFn:
+		return "fn"
 	case types.Box, types.Ref, types.MutRef:
 		return "*" + key(t.Elem)
 	}
@@ -174,6 +178,8 @@ func (g *gen) ctype(t *types.Type) string {
 		}
 	case types.Box, types.Ref, types.MutRef:
 		return g.ctype(t.Elem) + "*"
+	case types.Fn, types.OwnFn:
+		return "gbc_fnval"
 	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
 	default:
 		if c, ok := basicC[t.Kind]; ok {
@@ -278,14 +284,16 @@ func (g *gen) funcSig(fn *ir.Func) string {
 
 type fgen struct {
 	*gen
-	fn  *ir.Func
-	b   *strings.Builder
-	tmp int
+	fn   *ir.Func
+	b    *strings.Builder
+	tmp  int
+	envs map[string]bool // closure environments declared in this frame
+	decl strings.Builder
 }
 
 func (g *gen) function(fn *ir.Func) {
-	f := &fgen{gen: g, fn: fn, b: &g.body}
-	fmt.Fprintf(f.b, "%s {\n", g.funcSig(fn))
+	var body strings.Builder
+	f := &fgen{gen: g, fn: fn, b: &body, envs: map[string]bool{}}
 	isParam := map[ir.LocalID]bool{}
 	for _, p := range fn.Params {
 		isParam[p] = true
@@ -294,7 +302,7 @@ func (g *gen) function(fn *ir.Func) {
 		if isParam[l.ID] {
 			continue
 		}
-		fmt.Fprintf(f.b, "\t%s %s = {0};\n", g.ctype(l.Type), localName(fn, l.ID))
+		fmt.Fprintf(&f.decl, "\t%s %s = {0};\n", g.ctype(l.Type), localName(fn, l.ID))
 	}
 	for _, bl := range fn.Blocks {
 		fmt.Fprintf(f.b, "bb%d:;\n", bl.ID)
@@ -303,7 +311,7 @@ func (g *gen) function(fn *ir.Func) {
 		}
 		f.term(bl.Term)
 	}
-	f.b.WriteString("}\n\n")
+	fmt.Fprintf(&g.body, "%s {\n%s%s}\n\n", g.funcSig(fn), f.decl.String(), body.String())
 }
 
 func (f *fgen) newTmp() string { f.tmp++; return fmt.Sprintf("_g%d", f.tmp) }
@@ -542,6 +550,14 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return "(&" + f.place(r.Place) + ")"
 	case *ir.SliceRef:
 		return f.sliceRef(r, dst)
+	case *ir.MakeClosure:
+		return f.makeClosure(r)
+	case *ir.FuncValue:
+		return fmt.Sprintf("((gbc_fnval){ (void (*)(void))%s, NULL, NULL })", f.funcTramp(r.Func))
+	case *ir.FnBorrow:
+		return fmt.Sprintf("({ gbc_fnval _fb = %s; _fb.drop = NULL; _fb; })", f.place(r.Place))
+	case *ir.CallValue:
+		return f.callValue(r)
 	case *ir.Call:
 		var args []string
 		for _, a := range r.Args {
@@ -727,6 +743,9 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		if types.Under(r.Args[0].Type).Kind == types.Slice {
 			return fmt.Sprintf("((%s).ptr == NULL)", arg(0))
 		}
+		if types.Under(r.Args[0].Type).Kind == types.OwnFn {
+			return fmt.Sprintf("((%s).fn == NULL)", arg(0))
+		}
 		return fmt.Sprintf("(%s == NULL)", arg(0))
 	case "conv":
 		return f.conv(r.Args[0], r.Type)
@@ -777,6 +796,9 @@ func (g *gen) proto(s string) { g.protos.WriteString(s + ";\n") }
 func (g *gen) dropFn(t *types.Type) string {
 	if types.Under(t).Kind == types.String {
 		return "gbc_str_drop"
+	}
+	if types.Under(t).Kind == types.OwnFn {
+		return "gbc_fnval_drop"
 	}
 	name := "gbc_drop_" + g.id(t)
 	if g.have[name] {
@@ -980,4 +1002,161 @@ func (g *gen) viewCopyFn(dt *types.Type) string {
 		}
 		b.WriteString("\treturn n;\n}\n")
 	})
+}
+
+// ---- closures (docs/design/0004-closures.md) ----
+
+// sigC returns the C result type and parameter types of a function type.
+func (g *gen) sigC(sig *types.Type) (string, []string) {
+	ret := "void"
+	if !(sig.Elem.Kind == types.Tuple && len(sig.Elem.Elems) == 0) {
+		ret = g.ctype(sig.Elem)
+	}
+	var ps []string
+	for _, p := range sig.Params {
+		ps = append(ps, g.ctype(p))
+	}
+	return ret, ps
+}
+
+// envName returns the C environment struct for a lifted literal, defining
+// it on first use: pointers to the captured variables (borrowing) or the
+// captured values themselves (owning).
+func (g *gen) envName(fn *ir.Func) string {
+	name := "gbc_env_" + sanitize(fn.Name)
+	if g.have[name] {
+		return name
+	}
+	g.have[name] = true
+	var b strings.Builder
+	fmt.Fprintf(&b, "typedef struct %s {\n", name)
+	for i, id := range fn.Captures {
+		et := fn.Locals[id].Type.Elem
+		if fn.Src.Owned {
+			fmt.Fprintf(&b, "\t%s c%d;\n", g.ctype(et), i)
+		} else {
+			fmt.Fprintf(&b, "\t%s *c%d;\n", g.ctype(et), i)
+		}
+	}
+	fmt.Fprintf(&b, "} %s;\n", name)
+	g.envs.WriteString(b.String())
+	return name
+}
+
+// litTramp returns the trampoline calling a lifted literal with its
+// captures unpacked from the environment.
+func (g *gen) litTramp(fn *ir.Func) string {
+	name := "gbc_tramp_" + sanitize(fn.Name)
+	if g.have[name] {
+		return name
+	}
+	env := ""
+	if len(fn.Captures) > 0 {
+		env = g.envName(fn)
+	}
+	return g.helper(name, func(b *strings.Builder) {
+		ret := "void"
+		if fn.Ret >= 0 {
+			ret = g.ctype(fn.RetType)
+		}
+		var ps, args []string
+		ps = append(ps, "void *env")
+		for i, id := range fn.Captures {
+			if fn.Src.Owned {
+				args = append(args, fmt.Sprintf("&e->c%d", i))
+			} else {
+				args = append(args, fmt.Sprintf("e->c%d", i))
+			}
+			_ = id
+		}
+		for i, id := range fn.Params[len(fn.Captures):] {
+			ps = append(ps, fmt.Sprintf("%s a%d", g.ctype(fn.Locals[id].Type), i))
+			args = append(args, fmt.Sprintf("a%d", i))
+		}
+		fmt.Fprintf(b, "static %s %s(%s) {\n", ret, name, strings.Join(ps, ", "))
+		if env != "" {
+			fmt.Fprintf(b, "\t%s *e = (%s *)env;\n", env, env)
+		} else {
+			b.WriteString("\t(void)env;\n")
+		}
+		r := ""
+		if ret != "void" {
+			r = "return "
+		}
+		fmt.Fprintf(b, "\t%s%s(%s);\n}\n", r, funcName(fn.Src), strings.Join(args, ", "))
+	})
+}
+
+// funcTramp returns the trampoline for a named function used as a value.
+func (g *gen) funcTramp(fn *types.Func) string {
+	name := "gbc_ftramp_" + sanitize(fn.Name)
+	return g.helper(name, func(b *strings.Builder) {
+		ret, ps := g.sigC(fn.Sig())
+		params := []string{"void *env"}
+		var args []string
+		for i, p := range ps {
+			params = append(params, fmt.Sprintf("%s a%d", p, i))
+			args = append(args, fmt.Sprintf("a%d", i))
+		}
+		r := ""
+		if ret != "void" {
+			r = "return "
+		}
+		fmt.Fprintf(b, "static %s %s(%s) {\n\t(void)env;\n\t%s%s(%s);\n}\n", ret, name, strings.Join(params, ", "), r, funcName(fn), strings.Join(args, ", "))
+	})
+}
+
+// envDropFn returns the destructor of an owning closure's environment.
+func (g *gen) envDropFn(fn *ir.Func) string {
+	name := "gbc_envdrop_" + sanitize(fn.Name)
+	env := g.envName(fn)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(void *p) {\n\t%s *e = (%s *)p;\n", name, env, env)
+		for i, id := range fn.Captures {
+			et := fn.Locals[id].Type.Elem
+			if types.NeedsDrop(et) {
+				fmt.Fprintf(b, "\t%s(&e->c%d);\n", g.dropFn(et), i)
+			}
+		}
+		b.WriteString("\tgbc_free(e);\n}\n")
+	})
+}
+
+func (f *fgen) makeClosure(r *ir.MakeClosure) string {
+	tramp := f.litTramp(r.Fn)
+	if len(r.Fn.Captures) == 0 {
+		return fmt.Sprintf("((gbc_fnval){ (void (*)(void))%s, NULL, NULL })", tramp)
+	}
+	env := f.envName(r.Fn)
+	var b strings.Builder
+	if r.Owned {
+		fmt.Fprintf(&b, "({ %s *_e = (%s *)gbc_alloc(sizeof(%s)); ", env, env, env)
+		for i, o := range r.Ops {
+			fmt.Fprintf(&b, "_e->c%d = %s; ", i, f.operand(o))
+		}
+		fmt.Fprintf(&b, "(gbc_fnval){ (void (*)(void))%s, _e, %s }; })", tramp, f.envDropFn(r.Fn))
+		return b.String()
+	}
+	// The environment of a borrowing closure lives in the creating frame;
+	// its contents (addresses of frame variables) are the same every time.
+	v := "_" + env
+	if !f.envs[v] {
+		f.envs[v] = true
+		fmt.Fprintf(&f.decl, "\t%s %s;\n", env, v)
+	}
+	var parts []string
+	for _, p := range r.Places {
+		parts = append(parts, "&"+f.place(p))
+	}
+	return fmt.Sprintf("({ %s = (%s){ %s }; (gbc_fnval){ (void (*)(void))%s, &%s, NULL }; })", v, env, strings.Join(parts, ", "), tramp, v)
+}
+
+func (f *fgen) callValue(r *ir.CallValue) string {
+	ret, ps := f.sigC(r.Sig)
+	args := []string{"_c.env"}
+	for _, a := range r.Args {
+		args = append(args, f.operand(a))
+	}
+	return fmt.Sprintf("({ gbc_fnval _c = %s; if (__builtin_expect(!_c.fn, 0)) gbc_panic_nil(); ((%s (*)(%s))_c.fn)(%s); })",
+		f.place(r.Callee), ret, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(args, ", "))
 }

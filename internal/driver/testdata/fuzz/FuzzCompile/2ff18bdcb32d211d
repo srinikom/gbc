@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("package main\nimport\"fmt\"\ntype P struct{A int\nB string\nC bool\nX float64}\nfunc main(){A:=P{0,\"\",true,00}%fmt()}")

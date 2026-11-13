@@ -1,6 +1,7 @@
 package types
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -20,6 +21,7 @@ type checker struct {
 	switchDepth int
 	nextID      int
 	iotaStack   []int64
+	litCount    map[*Func]int
 }
 
 // Check type-checks a package (all files must belong to package main).
@@ -34,6 +36,8 @@ func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
 			Calls:    map[*ast.CallExpr]*CallInfo{},
 			Fields:   map[*ast.SelectorExpr]int{},
 			Implicit: map[ast.Node]*Var{},
+			Lits:     map[*ast.FuncLit]*Func{},
+			FuncVals: map[*ast.Ident]*Func{},
 		},
 		pkg: NewScope(universe),
 	}
@@ -243,13 +247,13 @@ func (c *checker) resolveNamed(tn *TypeName) {
 // noRefInside rejects reference types nested inside aggregates.
 func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 	if containsRef(t) {
-		c.errorf(pos, diag.Unsupported, "reference types (ref/mut/view/mutview) cannot be stored in %s; references may only be locals, parameters or single results", where)
+		c.errorf(pos, diag.Unsupported, "reference types (ref/mut/view/mutview/func) cannot be stored in %s; references may only be locals, parameters or single results", where)
 	}
 }
 
 func containsRef(t *Type) bool {
 	switch t.Kind {
-	case Ref, MutRef, View, MutView:
+	case Ref, MutRef, View, MutView, Fn:
 		return true
 	case Array, Slice, Box:
 		return containsRef(t.Elem)
@@ -328,6 +332,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 		return c.typ(e.X)
 	case *ast.StarExpr:
 		elem := c.typ(e.X)
+		if elem.Kind == Fn {
+			return NewFunc(elem.Params, elem.Elem, true)
+		}
 		if IsRef(elem) {
 			c.noRefInside(elem, e.Pos(), "a box")
 		}
@@ -401,7 +408,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.ChanType:
 		c.unsupported(e.Pos(), "channel type (concurrency is disabled until transfer rules are designed)")
 	case *ast.FuncType:
-		c.unsupported(e.Pos(), "function type")
+		return c.funcType(e)
 	case *ast.InterfaceType:
 		c.unsupported(e.Pos(), "interface type")
 	case *ast.SelectorExpr:
@@ -457,7 +464,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		if len(r.Names) == 1 {
 			name, pos = r.Names[0].Name, r.Names[0].Pos()
 		}
-		f.Recv = &Var{Name: name, Type: rt, Pos: pos, ID: c.id(), Param: true}
+		f.Recv = &Var{Name: name, Type: rt, Pos: pos, ID: c.id(), Param: true, Owner: f}
 		if len(r.Names) == 1 {
 			c.info.Defs[r.Names[0]] = f.Recv
 		}
@@ -489,10 +496,10 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		}
 		pt := c.typ(p.Type)
 		if len(p.Names) == 0 {
-			f.Params = append(f.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true})
+			f.Params = append(f.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true, Owner: f})
 		}
 		for _, n := range p.Names {
-			v := &Var{Name: n.Name, Type: pt, Pos: n.Pos(), ID: c.id(), Param: true}
+			v := &Var{Name: n.Name, Type: pt, Pos: n.Pos(), ID: c.id(), Param: true, Owner: f}
 			f.Params = append(f.Params, v)
 			c.info.Defs[n] = v
 		}
@@ -538,9 +545,9 @@ func (c *checker) funcBody(f *Func) {
 		}
 	}
 	c.loopDepth = 0
-	c.blockStmts(f.Decl.Body.List)
-	if len(f.Results) > 0 && !c.isTerminatingList(f.Decl.Body.List) {
-		c.errorf(f.Decl.Body.Rbrace, diag.Type, "missing return")
+	c.blockStmts(f.Body().List)
+	if len(f.Results) > 0 && !c.isTerminatingList(f.Body().List) {
+		c.errorf(f.Body().Rbrace, diag.Type, "missing return")
 	}
 	c.scope = c.pkg
 	c.fn = nil
@@ -572,6 +579,8 @@ func exprStr(e ast.Expr) string {
 		return e.Value
 	case *ast.CallExpr:
 		return exprStr(e.Fun) + "(...)"
+	case *ast.FuncLit:
+		return "func literal"
 	case *ast.UnaryExpr:
 		return e.Op.String() + exprStr(e.X)
 	case *ast.BinaryExpr:
@@ -596,4 +605,138 @@ func ExprString(e ast.Expr) string { return exprStr(e) }
 // isRefCtor reports whether name is a builtin reference type constructor.
 func isRefCtor(name string) bool {
 	return name == "ref" || name == "mut" || name == "view" || name == "mutview"
+}
+
+// funcType resolves a function type to a borrowing func type.
+func (c *checker) funcType(e *ast.FuncType) *Type {
+	if e.TypeParams != nil && len(e.TypeParams.List) > 0 {
+		c.unsupported(e.Pos(), "generic function type")
+		return TInvalid
+	}
+	var params, results []*Type
+	for _, p := range e.Params.List {
+		if _, ok := p.Type.(*ast.Ellipsis); ok {
+			c.unsupported(p.Pos(), "variadic parameter")
+			return TInvalid
+		}
+		t := c.typ(p.Type)
+		for i := 0; i < max(1, len(p.Names)); i++ {
+			params = append(params, t)
+		}
+	}
+	if e.Results != nil {
+		for _, r := range e.Results.List {
+			t := c.typ(r.Type)
+			if IsRef(t) {
+				c.errorf(r.Type.Pos(), diag.Unsupported, "function values cannot return references (%s); planned with lifetime annotations", t)
+				return TInvalid
+			}
+			for i := 0; i < max(1, len(r.Names)); i++ {
+				results = append(results, t)
+			}
+		}
+	}
+	for _, t := range append(append([]*Type(nil), params...), results...) {
+		if t.Kind == Invalid {
+			return TInvalid
+		}
+	}
+	return NewFunc(params, (&Func{Results: results}).Result(), false)
+}
+
+// funcLit checks a function literal: a borrowing closure, or an owning one
+// for &func (docs/design/0004-closures.md).
+func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
+	parent := c.fn
+	if parent == nil {
+		c.unsupported(e.Pos(), "function literal outside a function")
+		return invalid
+	}
+	root := parent
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	if c.litCount == nil {
+		c.litCount = map[*Func]int{}
+	}
+	c.litCount[root]++
+	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned}
+	if e.Type.TypeParams != nil && len(e.Type.TypeParams.List) > 0 {
+		c.unsupported(e.Pos(), "generic function literal")
+		return invalid
+	}
+	bad := false
+	for _, p := range e.Type.Params.List {
+		if _, ok := p.Type.(*ast.Ellipsis); ok {
+			c.unsupported(p.Pos(), "variadic parameter")
+			bad = true
+			continue
+		}
+		pt := c.typ(p.Type)
+		if len(p.Names) == 0 {
+			lit.Params = append(lit.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true, Owner: lit})
+		}
+		for _, n := range p.Names {
+			v := &Var{Name: n.Name, Type: pt, Pos: n.Pos(), ID: c.id(), Param: true, Owner: lit}
+			lit.Params = append(lit.Params, v)
+			c.info.Defs[n] = v
+		}
+	}
+	if e.Type.Results != nil {
+		for _, r := range e.Type.Results.List {
+			if len(r.Names) > 0 {
+				c.unsupported(r.Pos(), "named result")
+				bad = true
+			}
+			rt := c.typ(r.Type)
+			if IsRef(rt) {
+				c.errorf(r.Type.Pos(), diag.Unsupported, "function literals cannot return references (%s); planned with lifetime annotations", rt)
+				bad = true
+			}
+			for i := 0; i < max(1, len(r.Names)); i++ {
+				lit.Results = append(lit.Results, rt)
+			}
+		}
+	}
+	// Check the body in its own function context.
+	saveFn, saveScope, saveLoop, saveSwitch := c.fn, c.scope, c.loopDepth, c.switchDepth
+	c.fn, c.scope, c.loopDepth, c.switchDepth = lit, NewScope(c.scope), 0, 0
+	for _, p := range lit.Params {
+		if p.Name != "_" {
+			if prev := c.scope.Insert(p.Name, p); prev != nil {
+				c.errorf(p.Pos, diag.Type, "duplicate argument %s", p.Name)
+			}
+		}
+	}
+	c.blockStmts(e.Body.List)
+	if len(lit.Results) > 0 && !c.isTerminatingList(e.Body.List) {
+		c.errorf(e.Body.Rbrace, diag.Type, "missing return")
+	}
+	c.fn, c.scope, c.loopDepth, c.switchDepth = saveFn, saveScope, saveLoop, saveSwitch
+	// Captures: variables of enclosing functions used in the body
+	// (including through nested literals), in order of first use.
+	seen := map[*Var]bool{}
+	ast.Inspect(e.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		v, ok := c.info.Uses[id].(*Var)
+		if !ok || seen[v] || v.Owner == nil || !v.Owner.encloses(lit) {
+			return true
+		}
+		seen[v] = true
+		lit.Captures = append(lit.Captures, v)
+		if owned && IsRef(v.Type) {
+			c.errorf(id.Pos(), diag.Lifetime, "owning closure cannot capture %s (type %s): the closure may outlive the borrowed data", v.Name, v.Type)
+			bad = true
+		}
+		return true
+	})
+	c.info.Lits[e] = lit
+	if bad {
+		return invalid
+	}
+	sig := lit.Sig()
+	return TV{Mode: Value, Type: NewFunc(sig.Params, sig.Elem, owned)}
 }

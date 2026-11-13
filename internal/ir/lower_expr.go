@@ -61,6 +61,18 @@ func (b *builder) exprRead(e ast.Expr) Operand {
 // mut[T] -> ref[T] coercion.
 func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if t != nil && t.Kind == types.Fn && et.Kind == types.OwnFn {
+		// borrow an owning closure as a func value
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.placeOrTemp(e), Pos: e.Pos()}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
+	if t != nil && t.Kind == types.OwnFn && et.Kind == types.Fn {
+		// a named function as an owning closure (no environment)
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncVals[types.Unparen(e).(*ast.Ident)], Type: t}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
 	if t != nil && types.IsView(t) && !types.Identical(et, t) && types.Coercible(et, t) {
 		// mutview -> view, ref/mut of []T -> view/mutview: reborrow the target.
 		return b.viewTemp(&SliceRef{Mut: t.Kind == types.MutView, Place: b.derefAll(b.placeOrTemp(e)), Pos: e.Pos()}, t, e.Pos())
@@ -78,6 +90,11 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 // mut[T] places so the caller keeps its reference.
 func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if et.Kind == types.Fn && t.Kind == types.Fn && b.tv(e).Mode == types.Variable {
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.place(e), Pos: e.Pos()}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
 	if et.Kind == types.MutView && t.Kind == types.MutView && b.tv(e).Mode == types.Variable {
 		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
 		return b.viewTemp(&SliceRef{Mut: true, Place: p, Pos: e.Pos()}, t, e.Pos())
@@ -168,7 +185,7 @@ func (b *builder) derefAll(p Place) Place {
 func (b *builder) place(e ast.Expr) Place {
 	switch e := types.Unparen(e).(type) {
 	case *ast.Ident:
-		return Place{Local: b.localOf(e)}
+		return b.varPlace(e)
 	case *ast.SelectorExpr:
 		base := b.derefAll(b.placeOrTemp(e.X))
 		return base.WithProj(Proj{Kind: ProjField, Field: b.info.Fields[e]})
@@ -217,11 +234,20 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	}
 	switch e := types.Unparen(e).(type) {
+	case *ast.Ident:
+		if f := b.info.FuncVals[e]; f != nil {
+			return &FuncValue{Func: f, Type: tv.Type}
+		}
+	case *ast.FuncLit:
+		return b.makeClosure(e, false, tv.Type)
 	case *ast.BinaryExpr:
 		return b.binary(e, tv.Type)
 	case *ast.UnaryExpr:
 		switch e.Op {
 		case token.AND:
+			if fl, ok := types.Unparen(e.X).(*ast.FuncLit); ok {
+				return b.makeClosure(fl, true, tv.Type)
+			}
 			if cl, ok := types.Unparen(e.X).(*ast.CompositeLit); ok {
 				inner := b.typeOf(cl)
 				t := b.temp(inner, cl.Pos())
@@ -395,6 +421,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	switch ci.Kind {
 	case types.CallFunc, types.CallMethod:
 		return &Call{Func: ci.Func, Args: b.callArgs(e, ci)}
+	case types.CallValue:
+		callee := b.placeOrTemp(e.Fun)
+		var args []Operand
+		for i, a := range e.Args {
+			args = append(args, b.argTo(a, ci.Sig.Params[i]))
+		}
+		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallConversion:
 		a := e.Args[0]
 		from := b.typeOf(a)

@@ -24,7 +24,9 @@ type deferRec struct {
 }
 
 type builder struct {
+	prog   *Program
 	info   *types.Info
+	capt   map[*types.Var]bool // captured variables (closure bodies)
 	fn     *Func
 	cur    *Block
 	vars   map[*types.Var]LocalID
@@ -38,9 +40,9 @@ type builder struct {
 // Build lowers every checked function to IR. It must only be called when
 // type checking reported no errors.
 func Build(info *types.Info) *Program {
-	prog := &Program{Info: info}
+	prog := &Program{Info: info, lits: map[*types.Func]*Func{}}
 	for _, f := range info.Funcs {
-		fn := buildFunc(info, f)
+		fn := buildFunc(prog, info, f)
 		prog.Funcs = append(prog.Funcs, fn)
 		if f == info.Main {
 			prog.Main = fn
@@ -49,9 +51,16 @@ func Build(info *types.Info) *Program {
 	return prog
 }
 
-func buildFunc(info *types.Info, f *types.Func) *Func {
-	b := &builder{info: info, vars: map[*types.Var]LocalID{}, deferM: map[*ast.DeferStmt]*deferRec{}}
-	fn := &Func{Name: f.FullName(), Src: f, Ret: -1, RetType: f.Result(), Pos: f.Decl.Pos(), End: f.Decl.Body.Rbrace}
+func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
+	b := &builder{prog: prog, info: info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{}, deferM: map[*ast.DeferStmt]*deferRec{}}
+	body := f.Body()
+	pos := body.Pos()
+	if f.Decl != nil {
+		pos = f.Decl.Pos()
+	} else {
+		pos = f.Lit.Pos()
+	}
+	fn := &Func{Name: f.FullName(), Src: f, Ret: -1, RetType: f.Result(), Pos: pos, End: body.Rbrace}
 	b.fn = fn
 	b.cur = b.newBlock()
 	b.pushScope()
@@ -59,6 +68,16 @@ func buildFunc(info *types.Info, f *types.Func) *Func {
 		id := b.newLocal(f.Recv.Name, f.Recv.Type, f.Recv.Pos, LocalParam)
 		b.vars[f.Recv] = id
 		fn.Params = append(fn.Params, id)
+	}
+	for _, v := range f.Captures {
+		// Captured variables become mut[T] parameters; borrowing closures
+		// downgrade them to ref[T] after lowering if never mutated.
+		id := b.newLocal(v.Name, types.NewMutRef(v.Type), v.Pos, LocalParam)
+		fn.Locals[id].Capture = true
+		b.vars[v] = id
+		b.capt[v] = true
+		fn.Params = append(fn.Params, id)
+		fn.Captures = append(fn.Captures, id)
 	}
 	for _, p := range f.Params {
 		id := b.newLocal(p.Name, p.Type, p.Pos, LocalParam)
@@ -68,16 +87,130 @@ func buildFunc(info *types.Info, f *types.Func) *Func {
 	if len(f.Results) > 0 {
 		fn.Ret = b.newLocalNoScope("", fn.RetType, f.Pos, LocalReturn)
 	}
-	b.collectDefers(f.Decl.Body)
-	b.stmtList(f.Decl.Body.List)
+	b.collectDefers(body)
+	b.stmtList(body.List)
 	if b.cur != nil {
 		if len(f.Results) == 0 {
-			b.exit(f.Decl.Body.Rbrace)
+			b.exit(body.Rbrace)
 		} else {
-			b.terminate(&Panic{Msg: Operand{Kind: OpConst, Const: constant.MakeString("missing return"), Type: types.TString}, P: f.Decl.Body.Rbrace})
+			b.terminate(&Panic{Msg: Operand{Kind: OpConst, Const: constant.MakeString("missing return"), Type: types.TString}, P: body.Rbrace})
 		}
 	}
+	if f.Lit != nil && !f.Owned {
+		inferCaptureModes(fn)
+	}
 	return fn
+}
+
+// inferCaptureModes gives each capture parameter of a borrowing closure
+// the weakest reference type its uses allow: mut[T] if the body writes,
+// mutably borrows, takes from, calls or moves the variable, else ref[T].
+func inferCaptureModes(fn *Func) {
+	mut := map[LocalID]bool{}
+	mark := func(p Place) { mut[p.Local] = true }
+	op := func(o Operand) {
+		if o.Kind == OpMove {
+			mark(o.Place)
+		}
+	}
+	for _, bl := range fn.Blocks {
+		for _, s := range bl.Stmts {
+			var rv Rvalue
+			switch s := s.(type) {
+			case *Assign:
+				mark(s.Dst)
+				rv = s.Src
+			case *Eval:
+				rv = s.Src
+			case *AppendInPlace:
+				mark(s.Place)
+				for _, e := range s.Elems {
+					op(e)
+				}
+			}
+			switch r := rv.(type) {
+			case *Ref:
+				if r.Mut {
+					mark(r.Place)
+				}
+			case *SliceRef:
+				if r.Mut {
+					mark(r.Place)
+				}
+			case *Take:
+				mark(r.Place)
+			case *FnBorrow:
+				mark(r.Place)
+			case *CallValue:
+				mark(r.Callee)
+				for _, a := range r.Args {
+					op(a)
+				}
+			case *MakeClosure:
+				for i, p := range r.Places {
+					if r.Mut[i] {
+						mark(p)
+					}
+				}
+				for _, o := range r.Ops {
+					op(o)
+				}
+			case *Use:
+				op(r.Op)
+			case *Call:
+				for _, a := range r.Args {
+					op(a)
+				}
+			case *Builtin:
+				for _, a := range r.Args {
+					op(a)
+				}
+			case *Aggregate:
+				for _, a := range r.Ops {
+					op(a)
+				}
+			case *BinOp:
+				op(r.X)
+				op(r.Y)
+			case *UnOp:
+				op(r.X)
+			}
+		}
+	}
+	for _, id := range fn.Captures {
+		if !mut[id] {
+			l := fn.Locals[id]
+			l.Type = types.NewRef(l.Type.Elem)
+		}
+	}
+}
+
+// liftLit lowers a function literal to its own IR function (once).
+func (b *builder) liftLit(lit *types.Func) *Func {
+	if fn, ok := b.prog.lits[lit]; ok {
+		return fn
+	}
+	fn := buildFunc(b.prog, b.info, lit)
+	b.prog.lits[lit] = fn
+	b.prog.Funcs = append(b.prog.Funcs, fn)
+	return fn
+}
+
+// makeClosure lowers a function literal expression to a closure value.
+func (b *builder) makeClosure(e *ast.FuncLit, owned bool, t *types.Type) *MakeClosure {
+	lit := b.info.Lits[e]
+	fn := b.liftLit(lit)
+	mc := &MakeClosure{Fn: fn, Owned: owned, Type: t, Pos: e.Pos()}
+	for i, v := range lit.Captures {
+		p := b.varPlaceOf(v)
+		if owned {
+			mc.Ops = append(mc.Ops, placeOp(p, v.Type))
+			continue
+		}
+		mc.Places = append(mc.Places, p)
+		mc.Mut = append(mc.Mut, fn.Locals[fn.Captures[i]].Type.Kind == types.MutRef)
+	}
+	return mc
 }
 
 // ---- infrastructure ----
@@ -207,9 +340,18 @@ func placeOp(p Place, t *types.Type) Operand {
 	return Operand{Kind: OpMove, Place: p, Type: t}
 }
 
-func (b *builder) localOf(id *ast.Ident) LocalID {
-	v := b.info.ObjectOf(id).(*types.Var)
-	return b.vars[v]
+// varPlace returns the place of a variable: its local, or *param for a
+// variable captured by the closure being lowered.
+func (b *builder) varPlace(id *ast.Ident) Place {
+	return b.varPlaceOf(b.info.ObjectOf(id).(*types.Var))
+}
+
+func (b *builder) varPlaceOf(v *types.Var) Place {
+	p := Place{Local: b.vars[v]}
+	if b.capt[v] {
+		p = p.WithProj(Proj{Kind: ProjDeref})
+	}
+	return p
 }
 
 // ---- statements ----
@@ -414,7 +556,7 @@ func (b *builder) tupleDefine(lhs []*ast.Ident, rhs ast.Expr, isVar bool) {
 			b.vars[v] = id
 			dst = Place{Local: id}
 		} else {
-			dst = Place{Local: b.localOf(n)}
+			dst = b.varPlace(n)
 			init = false
 		}
 		b.assign(dst, &Use{Op: placeOp(src, tt.Elems[i])}, init, n.Pos())
@@ -450,7 +592,7 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 				b.assignOperandOrExpr(Place{Local: lid}, ops[i], s.Rhs[i], v.Type, true)
 			} else {
 				v := b.info.Uses[id].(*types.Var)
-				b.assignOperandOrExpr(Place{Local: b.vars[v]}, ops[i], s.Rhs[i], v.Type, false)
+				b.assignOperandOrExpr(b.varPlaceOf(v), ops[i], s.Rhs[i], v.Type, false)
 			}
 		}
 	case token.ASSIGN:
@@ -892,6 +1034,10 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 				rec.args = append(rec.args, b.newLocal("", t, n.Pos(), LocalDefer))
 			}
 			switch ci.Kind {
+			case types.CallValue:
+				for _, p := range ci.Sig.Params {
+					add(p)
+				}
 			case types.CallFunc:
 				for _, p := range ci.Func.Params {
 					add(p.Type)
@@ -929,6 +1075,10 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 	rec := b.deferM[s]
 	b.withTemps(s.End(), func() {
 		switch rec.ci.Kind {
+		case types.CallValue:
+			for i, a := range s.Call.Args {
+				b.assign(Place{Local: rec.args[i]}, &Use{Op: b.argTo(a, rec.ci.Sig.Params[i])}, false, s.Pos())
+			}
 		case types.CallFunc, types.CallMethod:
 			ops := b.callArgs(s.Call, rec.ci)
 			for i, op := range ops {
@@ -965,13 +1115,28 @@ func (b *builder) runDefers(pos token.Pos) {
 		b.cur = then
 		b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, false, pos)
 		switch rec.ci.Kind {
-		case types.CallFunc, types.CallMethod:
+		case types.CallFunc, types.CallMethod, types.CallValue:
 			var ops []Operand
 			for _, a := range rec.args {
 				ops = append(ops, placeOp(Place{Local: a}, b.fn.Locals[a].Type))
 			}
-			call := &Call{Func: rec.ci.Func, Args: ops}
-			rt := rec.ci.Func.Result()
+			var call Rvalue
+			var rt *types.Type
+			if rec.ci.Kind == types.CallValue {
+				// The deferred literal is created now, at exit, so it
+				// borrows its captures only for the duration of the call.
+				fl := types.Unparen(rec.call.Fun).(*ast.FuncLit)
+				ft := b.typeOf(rec.call.Fun)
+				c := b.newLocalNoScope("", ft, rec.pos, LocalTemp)
+				mc := b.makeClosure(fl, false, ft)
+				mc.Deferred = true
+				b.assign(Place{Local: c}, mc, true, rec.pos)
+				call = &CallValue{Callee: Place{Local: c}, Args: ops, Sig: rec.ci.Sig, Pos: rec.pos}
+				rt = rec.ci.Sig.Elem
+			} else {
+				call = &Call{Func: rec.ci.Func, Args: ops}
+				rt = rec.ci.Func.Result()
+			}
 			if rt.Kind == types.Tuple && len(rt.Elems) == 0 {
 				b.emit(&Eval{Src: call, P: rec.pos})
 			} else {

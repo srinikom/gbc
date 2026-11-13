@@ -94,6 +94,19 @@ static inline int64_t gbc_idx(int64_t i, int64_t n) {
 	return i;
 }
 
+/* Function values: code pointer (a trampoline taking env first), the
+ * environment, and its destructor (owning closures only). */
+typedef struct gbc_fnval {
+	void (*fn)(void);
+	void *env;
+	void (*drop)(void *);
+} gbc_fnval;
+
+static inline void gbc_fnval_drop(gbc_fnval *p) {
+	if (p->drop) p->drop(p->env);
+	memset(p, 0, sizeof *p);
+}
+
 #define GBC_NN(p) ({ __typeof__(p) _p = (p); if (__builtin_expect(!_p, 0)) gbc_panic_nil(); _p; })
 
 /* Move: read a value and leave the zero bit-pattern behind (drop is a no-op

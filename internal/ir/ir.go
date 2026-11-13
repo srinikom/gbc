@@ -45,6 +45,9 @@ type Local struct {
 	Type *types.Type
 	Pos  token.Pos
 	Kind LocalKind
+	// Capture marks a closure parameter standing for a captured variable
+	// (type ref[T]/mut[T]; uses of the variable are *param).
+	Capture bool
 }
 
 // Display returns a user-facing name for diagnostics.
@@ -133,6 +136,42 @@ type SliceRef struct {
 	Pos    token.Pos
 }
 
+// MakeClosure creates a closure value for a lifted function literal.
+// Borrowing closures borrow each captured place (Mut: exclusively);
+// owning closures move/copy the Ops into a heap environment.
+type MakeClosure struct {
+	Deferred bool // created at function exit for a deferred literal
+	Fn       *Func
+	Owned    bool
+	Places   []Place
+	Mut      []bool
+	Ops      []Operand
+	Type     *types.Type
+	Pos      token.Pos
+}
+
+// FuncValue is a named function used as a value (no environment).
+type FuncValue struct {
+	Func *types.Func
+	Type *types.Type
+}
+
+// CallValue calls a function value stored in Callee. The call is an
+// exclusive use of the callee (it may update captured state).
+type CallValue struct {
+	Callee Place
+	Args   []Operand
+	Sig    *types.Type
+	Pos    token.Pos
+}
+
+// FnBorrow borrows a function value (a func reborrow, or a *func viewed as
+// func) for the lifetime of the result; the borrow is exclusive.
+type FnBorrow struct {
+	Place Place
+	Pos   token.Pos
+}
+
 // Call calls a function or method; for methods Args[0] is the receiver.
 type Call struct {
 	Func *types.Func
@@ -165,16 +204,20 @@ type Fmt struct {
 	Args   []Operand
 }
 
-func (Use) isRvalue()       {}
-func (BinOp) isRvalue()     {}
-func (UnOp) isRvalue()      {}
-func (Ref) isRvalue()       {}
-func (SliceRef) isRvalue()  {}
-func (Call) isRvalue()      {}
-func (Builtin) isRvalue()   {}
-func (Aggregate) isRvalue() {}
-func (Take) isRvalue()      {}
-func (Fmt) isRvalue()       {}
+func (Use) isRvalue()         {}
+func (BinOp) isRvalue()       {}
+func (UnOp) isRvalue()        {}
+func (Ref) isRvalue()         {}
+func (SliceRef) isRvalue()    {}
+func (MakeClosure) isRvalue() {}
+func (FuncValue) isRvalue()   {}
+func (CallValue) isRvalue()   {}
+func (FnBorrow) isRvalue()    {}
+func (Call) isRvalue()        {}
+func (Builtin) isRvalue()     {}
+func (Aggregate) isRvalue()   {}
+func (Take) isRvalue()        {}
+func (Fmt) isRvalue()         {}
 
 // ---- statements ----
 
@@ -258,6 +301,9 @@ type Func struct {
 	Blocks  []*Block
 	Pos     token.Pos
 	End     token.Pos
+	// Captures lists the capture parameters of a lifted function literal
+	// (a prefix of Params, in types.Func.Captures order).
+	Captures []LocalID
 }
 
 func (f *Func) Local(id LocalID) *Local { return f.Locals[id] }
@@ -291,9 +337,10 @@ func ProjType(t *types.Type, pr Proj) *types.Type {
 }
 
 type Program struct {
-	Funcs []*Func
+	Funcs []*Func // includes lifted function literals
 	Main  *Func
 	Info  *types.Info
+	lits  map[*types.Func]*Func
 }
 
 // ---- printing (for debugging and golden tests) ----
@@ -370,6 +417,25 @@ func (f *Func) RvalueString(r Rvalue) string {
 			s = "mut" + s
 		}
 		return s
+	case *MakeClosure:
+		var parts []string
+		if r.Owned {
+			return fmt.Sprintf("closure own %s{%s}", r.Fn.Name, f.ops(r.Ops))
+		}
+		for i, p := range r.Places {
+			k := "&"
+			if r.Mut[i] {
+				k = "mut "
+			}
+			parts = append(parts, k+f.PlaceString(p))
+		}
+		return fmt.Sprintf("closure %s{%s}", r.Fn.Name, strings.Join(parts, ", "))
+	case *FuncValue:
+		return "funcval " + r.Func.FullName()
+	case *CallValue:
+		return fmt.Sprintf("call %s(%s)", f.PlaceString(r.Callee), f.ops(r.Args))
+	case *FnBorrow:
+		return "fnborrow " + f.PlaceString(r.Place)
 	case *Call:
 		return fmt.Sprintf("%s(%s)", r.Func.FullName(), f.ops(r.Args))
 	case *Builtin:

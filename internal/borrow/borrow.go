@@ -48,11 +48,13 @@ const (
 )
 
 type access struct {
-	place ir.Place
-	kind  accKind
-	pos   token.Pos
-	dst   bool // destination write (happens after operand evaluation)
-	init  bool // destination of an initializing assignment
+	place    ir.Place
+	kind     accKind
+	pos      token.Pos
+	dst      bool // destination write (happens after operand evaluation)
+	init     bool // destination of an initializing assignment
+	call     bool // exclusive use of a function value by calling it
+	deferred bool // capture by a deferred function literal (runs at exit)
 }
 
 type loan struct {
@@ -75,10 +77,14 @@ type funcChecker struct {
 	moveSite map[int]token.Pos
 
 	// loans
-	loans    []loan
-	loanAt   map[*ir.Assign]int
-	isRef    []bool
-	useSites [][]token.Pos // per local, positions of uses
+	loans  []loan
+	loanAt map[*ir.Assign][]int // loans created by an assignment
+	// derefLoans[l]: loans whose place goes through *l (l a reference local)
+	derefLoans []bitset
+	isRef      []bool
+	useSites   [][]token.Pos // per local, positions of uses
+
+	deferredUse bool // checkInit is reporting a deferred literal's capture
 }
 
 type movePath struct {
@@ -89,7 +95,7 @@ type movePath struct {
 }
 
 func newFuncChecker(fn *ir.Func, diags *diag.List) *funcChecker {
-	c := &funcChecker{fn: fn, diags: diags, pathKey: map[string]int{}, moveSite: map[int]token.Pos{}, loanAt: map[*ir.Assign]int{}}
+	c := &funcChecker{fn: fn, diags: diags, pathKey: map[string]int{}, moveSite: map[int]token.Pos{}, loanAt: map[*ir.Assign][]int{}}
 	c.preds = make([][]ir.BlockID, len(fn.Blocks))
 	for _, b := range fn.Blocks {
 		if b.Term == nil {
@@ -188,6 +194,26 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 	case *ir.Call:
 		for _, a := range r.Args {
 			out = operandAccess(a, pos, out)
+		}
+	case *ir.CallValue:
+		out = append(out, access{place: r.Callee, kind: accBorrowMut, pos: pos, call: true})
+		for _, a := range r.Args {
+			out = operandAccess(a, pos, out)
+		}
+	case *ir.FnBorrow:
+		out = append(out, access{place: r.Place, kind: accBorrowMut, pos: pos})
+	case *ir.MakeClosure:
+		if r.Owned {
+			for _, o := range r.Ops {
+				out = operandAccess(o, pos, out)
+			}
+		}
+		for i, p := range r.Places {
+			k := accBorrowShared
+			if r.Mut[i] {
+				k = accBorrowMut
+			}
+			out = append(out, access{place: p, kind: k, pos: pos, deferred: r.Deferred})
 		}
 	case *ir.Builtin:
 		for _, a := range r.Args {
@@ -336,15 +362,34 @@ func (c *funcChecker) collectLoans() {
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Stmts {
 			if as, ok := s.(*ir.Assign); ok {
+				add := func(p ir.Place, mut bool, pos token.Pos) {
+					c.loanAt[as] = append(c.loanAt[as], len(c.loans))
+					c.loans = append(c.loans, loan{place: p, mut: mut, pos: pos})
+				}
 				switch r := as.Src.(type) {
 				case *ir.Ref:
-					c.loanAt[as] = len(c.loans)
-					c.loans = append(c.loans, loan{place: r.Place, mut: r.Mut, pos: r.Pos})
+					add(r.Place, r.Mut, r.Pos)
 				case *ir.SliceRef:
-					c.loanAt[as] = len(c.loans)
-					c.loans = append(c.loans, loan{place: r.Place, mut: r.Mut, pos: r.Pos})
+					add(r.Place, r.Mut, r.Pos)
+				case *ir.FnBorrow:
+					add(r.Place, true, r.Pos)
+				case *ir.MakeClosure:
+					if !r.Owned {
+						for i, p := range r.Places {
+							add(p, r.Mut[i], r.Pos)
+						}
+					}
 				}
 			}
+		}
+	}
+	c.derefLoans = make([]bitset, len(c.fn.Locals))
+	for li, l := range c.loans {
+		if len(l.place.Proj) > 0 && l.place.Proj[0].Kind == ir.ProjDeref && c.isRef[l.place.Local] {
+			if c.derefLoans[l.place.Local] == nil {
+				c.derefLoans[l.place.Local] = newBitset(len(c.loans))
+			}
+			c.derefLoans[l.place.Local].set(li)
 		}
 	}
 }

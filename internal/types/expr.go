@@ -95,6 +95,9 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 		x := c.expr(e.X, nil)
 		switch x.Mode {
 		case TypeExpr:
+			if x.Type.Kind == Fn {
+				return TV{Mode: TypeExpr, Type: NewFunc(x.Type.Params, x.Type.Elem, true)}
+			}
 			return TV{Mode: TypeExpr, Type: NewBox(x.Type)}
 		}
 		switch x.Type.Kind {
@@ -114,8 +117,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.InterfaceType, *ast.StructType:
 		return TV{Mode: TypeExpr, Type: c.typ(e)}
 	case *ast.FuncLit:
-		c.unsupported(e.Pos(), "function literal (closures)")
-		return invalid
+		return c.funcLit(e, false)
 	case *ast.TypeAssertExpr:
 		c.unsupported(e.Pos(), "type assertion")
 		return invalid
@@ -197,7 +199,13 @@ func (c *checker) ident(e *ast.Ident) TV {
 	case *TypeName:
 		return TV{Mode: TypeExpr, Type: o.Type()}
 	case *Func:
-		return TV{Mode: FuncMode, Type: TInvalid}
+		sig := o.Sig()
+		if IsRef(sig.Elem) {
+			c.errorf(e.Pos(), diag.Unsupported, "function %s returns a reference and cannot be used as a function value", o.Name)
+			return invalid
+		}
+		c.info.FuncVals[e] = o
+		return TV{Mode: Value, Type: sig}
 	case *Builtin:
 		return TV{Mode: BuiltinMode, Type: TInvalid}
 	case *PkgName:
@@ -433,6 +441,11 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 	switch e.Op {
 	case token.AND:
+		if fl, ok := unparen(e.X).(*ast.FuncLit); ok {
+			tv := c.funcLit(fl, true)
+			c.info.Types[e.X] = tv
+			return tv
+		}
 		if cl, ok := unparen(e.X).(*ast.CompositeLit); ok {
 			var h *Type
 			if hint != nil && hint.Kind == Box {
@@ -539,7 +552,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: mismatched types %s and untyped nil", other.Type)
 			return invalid
 		}
@@ -763,7 +776,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice
+		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:
@@ -853,8 +866,15 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if Coercible(tv.Type, t) {
 		return true
 	}
+	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
+		return true // named functions have no environment to own
+	}
 	if tv.Type.Kind == View && t.Kind == MutView {
 		c.errorf(e.Pos(), diag.Mutability, "cannot use shared view %s as mutview[%s]; create a mutable view with mut(s[a:b])", exprStr(e), t.Elem)
+		return false
+	}
+	if _, ok := unparen(e).(*ast.FuncLit); ok && t.Kind == OwnFn {
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s; write &func(...) {...} for an owning closure", exprStr(e), tv.Type, t, ctx)
 		return false
 	}
 	c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s", exprStr(e), tv.Type, t, ctx)
@@ -891,6 +911,8 @@ func (c *checker) isValue(e ast.Expr, tv TV) bool {
 // ref/mut of []T -> view[T], mut[[]T] -> mutview[T].
 func Coercible(from, to *Type) bool {
 	switch {
+	case from.Kind == OwnFn && to.Kind == Fn:
+		return SameSignature(from, to)
 	case from.Kind == MutRef && to.Kind == Ref:
 		return Identical(from.Elem, to.Elem)
 	case from.Kind == MutView && to.Kind == View:
@@ -903,4 +925,10 @@ func Coercible(from, to *Type) bool {
 		return u.Kind == Slice && Identical(u.Elem, to.Elem)
 	}
 	return false
+}
+
+// IsFuncName reports whether e names a top-level function used as a value.
+func (c *checker) IsFuncName(e ast.Expr) bool {
+	id, ok := unparen(e).(*ast.Ident)
+	return ok && c.info.FuncVals[id] != nil
 }

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"os" // ERROR unsupported "import \"os\" is not supported"
+	"os"     // ERROR unsupported "import \"os\" is not supported"
 	"unsafe" // ERROR unsupported "package unsafe is not supported"
 )
 
@@ -18,15 +18,15 @@ type Holder struct {
 func (h *Holder) M() {} // ERROR type "pointer receiver"
 
 func main() {
-	go main()         // ERROR unsupported "goroutines are not supported"
+	go main()          // ERROR unsupported "goroutines are not supported"
 	m := map[int]int{} // ERROR unsupported "map type"
-	f := func() {}     // ERROR unsupported "function literal"
-	var c chan int     // ERROR unsupported "channel type"
+	f := func() {}
+	var c chan int // ERROR unsupported "channel type"
 	for i := 0; i < 2; i++ {
 		defer println(i) // ERROR unsupported "defer inside a loop"
 	}
 	xs := []int{1, 2, 3}
-	ys := xs[1:2:3] // ERROR unsupported "3-index slices are not supported"
+	ys := xs[1:2:3]     // ERROR unsupported "3-index slices are not supported"
 	var refs []ref[int] // ERROR unsupported "cannot be stored in a slice or array"
 L: // ERROR unsupported "labeled statement"
 	for {
