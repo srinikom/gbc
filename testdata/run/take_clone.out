@@ -1,0 +1,5 @@
+t 0 [a b] [changed b]
+y [x  z] 3
+x copy
+boxed second
+[[p] [q r]] [[p] [Q r]]

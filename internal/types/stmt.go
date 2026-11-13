@@ -480,9 +480,6 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 					c.errorf(s.Value.Pos(), diag.Move, "cannot copy element of non-copyable type %s out of %s; use `for i := range %s` and borrow &%s[i]", u.Elem, exprStr(s.X), exprStr(s.X), exprStr(s.X))
 				}
 			}
-			if s.Value != nil && x.Mode != Variable {
-				c.errorf(s.X.Pos(), diag.Unsupported, "ranging with a value variable requires an addressable slice or array (assign %s to a variable first)", exprStr(s.X))
-			}
 		case u.Kind == Ref || u.Kind == MutRef:
 			c.errorf(s.X.Pos(), diag.Type, "cannot range over reference %s; dereference it: range *%s", exprStr(s.X), exprStr(s.X))
 		default:

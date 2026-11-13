@@ -234,9 +234,11 @@ func (b *builder) stmt(s ast.Stmt) {
 	case *ast.ExprStmt:
 		call := types.Unparen(s.X).(*ast.CallExpr)
 		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "panic" {
-			var msg Operand
-			b.withTemps(s.End(), func() { msg = b.exprRead(call.Args[0]) })
-			b.terminate(&Panic{Msg: msg, P: call.Pos()})
+			// abort: temporaries are intentionally not destroyed
+			b.withTemps(s.End(), func() {
+				msg := b.exprRead(call.Args[0])
+				b.terminate(&Panic{Msg: msg, P: call.Pos()})
+			})
 			return
 		}
 		b.withTemps(s.End(), func() {
@@ -378,11 +380,13 @@ func (b *builder) assignExpr(dst Place, e ast.Expr, t *types.Type, init bool) {
 	b.assign(dst, &Use{Op: op}, init, e.Pos())
 }
 
+// discard implements `_ = e`: e is evaluated but places are not moved.
 func (b *builder) discard(p pending, pos token.Pos) {
-	op := p.op
 	if !p.ok {
-		op = b.expr(p.expr)
+		b.exprRead(p.expr) // value temporaries are destroyed with the statement
+		return
 	}
+	op := p.op
 	if op.Kind == OpMove || (op.Kind == OpConst && types.NeedsDrop(op.Type)) {
 		t := b.temp(op.Type, pos)
 		b.assign(Place{Local: t}, &Use{Op: op}, true, pos)
@@ -696,12 +700,16 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 	idxOp := Operand{Kind: OpCopy, Place: Place{Local: idx}, Type: idxT}
 	b.assign(Place{Local: c}, &BinOp{Op: token.LSS, X: idxOp, Y: bound, Type: types.TBool}, true, pos)
 	b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: c}, Type: types.TBool}, Then: body.ID, Else: exit.ID})
+	// size of the current rune for string ranges (outlives the body scope:
+	// it is read by the post statement)
+	step := constOp(constant.MakeInt64(1), idxT)
+	var sz LocalID
+	if haveColl && types.IsString(u) {
+		sz = b.newLocal("", types.TInt, pos, LocalTemp)
+	}
 	b.cur = body
 	b.pushScope()
-	// size of the current rune for string ranges
-	step := constOp(constant.MakeInt64(1), idxT)
 	if haveColl && types.IsString(u) {
-		sz := b.newLocal("", types.TInt, pos, LocalTemp)
 		b.assign(Place{Local: sz}, &Builtin{Name: "runelen", Args: []Operand{{Kind: OpRead, Place: coll, Type: xt}, idxOp}, Type: types.TInt}, true, pos)
 		step = Operand{Kind: OpCopy, Place: Place{Local: sz}, Type: types.TInt}
 	}

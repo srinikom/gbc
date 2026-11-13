@@ -324,7 +324,7 @@ static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *
 	if (!is_unsigned && v < 0) { neg = true; mag = (uint64_t)0 - (uint64_t)v; }
 	else mag = (uint64_t)v;
 	if (neg) out[n++] = '-';
-	else if (f->plus) out[n++] = '+';
+	else if (f->plus && f->verb != 'v') out[n++] = '+';
 	gbc_utoa(out + n, mag, base, upper, &k);
 	n += k;
 	gbc_pad(b, out, n, f, true);
@@ -355,18 +355,22 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 	/* digits like "-1.2345e+05" */
 	char *e = strchr(digits, 'e');
 	int exp = atoi(e + 1);
-	if (exp < -4 || exp >= 21) {
+	/* strconv 'g' with shortest precision: eprec = 6, or nd when the
+	 * number is an integer with fewer digits */
+	int eprec = 6;
+	if (eprec > prec && prec >= exp + 1) eprec = prec;
+	if (exp < -4 || exp >= eprec) {
 		/* mantissa then e+XX with at least two exponent digits */
 		int ml = (int)(e - digits);
 		n = 0;
-		if (f->plus && v >= 0) out[n++] = '+';
+		if (f->plus && f->verb != 'v' && v >= 0) out[n++] = '+';
 		memcpy(out + n, digits, (size_t)ml);
 		n += ml;
 		n += snprintf(out + n, sizeof out - (size_t)n, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
 	} else {
 		int dec = prec - 1 - exp;
 		if (dec < 0) dec = 0;
-		n = snprintf(out, sizeof out, f->plus ? "%+.*f" : "%.*f", dec, v);
+		n = snprintf(out, sizeof out, (f->plus && f->verb != 'v') ? "%+.*f" : "%.*f", dec, v);
 	}
 	gbc_pad(b, out, n, f, true);
 }

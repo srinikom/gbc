@@ -1,0 +1,20 @@
+inner 3
+close z 3
+got y
+close y 2
+close early-a 1
+close early-b 2
+close early-a 1
+1 3
+body 0
+close loop 0
+close loop 1
+close loop 2
+h
+close x 1
+end of main
+close s0 0
+close s1 1
+close boxed 7
+close chained 8
+close x2 9

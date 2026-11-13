@@ -1,0 +1,12 @@
+deferred second 99
+deferred first 1
+unlock res
+drop L
+99
+conditional 5
+deferred first 5
+unlock res
+drop L
+50
+main body
+main done
