@@ -147,6 +147,9 @@ func init() {
 	} {
 		universe.Insert(name, &TypeName{Name: name, Underlying: t, typ: t, resolved: true})
 	}
+	errIface := &Type{Kind: Iface, Methods: []*IMethod{{Name: "Error", Sig: NewFunc(nil, TString, false)}}}
+	universe.Insert("error", &TypeName{Name: "error", Underlying: errIface, resolved: true})
+	universe.Insert("any", &TypeName{Name: "any", Underlying: &Type{Kind: Iface}, typ: &Type{Kind: Iface}, resolved: true})
 	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
@@ -186,6 +189,7 @@ const (
 	CallConversion
 	CallFmt   // fmt.Println and friends
 	CallValue // call of a function value (closure or func variable)
+	CallIface // interface method call (dynamic dispatch)
 )
 
 type CallInfo struct {
@@ -195,7 +199,26 @@ type CallInfo struct {
 	Recv    ast.Expr // receiver expression for methods
 	Conv    *Type    // target type for conversions
 	ElemTyp *Type    // make/new element type
-	Sig     *Type    // CallValue: the callee's function type
+	Sig     *Type    // CallValue, CallIface: the callee's function type
+	Iface   *Type    // CallIface: the static interface type
+	Index   int      // CallIface: method index in Under(Iface).Methods
+	Mut     bool     // CallIface: mutating method
+}
+
+// AssertInfo describes a type assertion x.(T) (docs/design/0005).
+type AssertInfo struct {
+	Iface   *Type // static interface type of x
+	Target  *Type // asserted type (boxes stripped: x.(*T) is x.(T))
+	Mut     bool  // result is mut[Target] (x is mut[I])
+	CommaOk bool  // v, ok := x.(T)
+}
+
+// TypeSwitchInfo describes a type switch.
+type TypeSwitchInfo struct {
+	Iface *Type
+	Mut   bool
+	Cases [][]*Type // per clause; a nil entry is the nil case; nil list is default
+	Vars  []*Var    // per clause binding (nil without a binding)
 }
 
 // Info is the output of type checking.
@@ -206,10 +229,13 @@ type Info struct {
 	Calls     map[*ast.CallExpr]*CallInfo
 	Fields    map[*ast.SelectorExpr]int // field index for field selections
 	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
-	Funcs     []*Func                   // in source order, including methods
-	Lits      map[*ast.FuncLit]*Func    // function literals
-	FuncVals  map[*ast.Ident]*Func      // named functions used as values
-	TypeNames []*TypeName               // in source order
+	Asserts   map[*ast.TypeAssertExpr]*AssertInfo
+	Switches  map[*ast.TypeSwitchStmt]*TypeSwitchInfo
+	ErrorsNew *Func                  // prelude constructor behind errors.New / fmt.Errorf
+	Funcs     []*Func                // in source order, including methods
+	Lits      map[*ast.FuncLit]*Func // function literals
+	FuncVals  map[*ast.Ident]*Func   // named functions used as values
+	TypeNames []*TypeName            // in source order
 	Main      *Func
 }
 

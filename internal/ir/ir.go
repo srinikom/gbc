@@ -119,11 +119,57 @@ type UnOp struct {
 	Type *types.Type
 }
 
-// Ref borrows a place (&x or mut(x)).
+// Ref borrows a place (&x or mut(x)). With Conv, the borrow produces a
+// borrowed interface (ref[I]/mut[I] of a concrete or interface place) or the
+// result of a type assertion on an interface place (ref[T]/mut[T] of the
+// dynamic value); the loan covers Place either way.
 type Ref struct {
 	Mut   bool
 	Place Place
 	Pos   token.Pos
+	Conv  *RefConv
+}
+
+type RefConvKind int
+
+const (
+	ConvIface  RefConvKind = iota // borrow as interface Type
+	ConvAssert                    // assert the dynamic value of an interface place is Type
+)
+
+type AssertMode int
+
+const (
+	AssertPanic     AssertMode = iota // x.(T): panic on mismatch
+	AssertZero                        // v, ok := x.(T): refer to a zero value on mismatch
+	AssertUnchecked                   // type switch clause: already tested
+)
+
+type RefConv struct {
+	Kind  RefConvKind
+	Type  *types.Type // target interface (ConvIface) or asserted type (ConvAssert)
+	Iface *types.Type // ConvAssert: static interface type of the place (messages)
+	Mode  AssertMode
+}
+
+// CallIface calls method Index of the interface value in Recv (an
+// interface-typed place: an owned interface or *r of a borrowed one).
+// Mutating methods are an exclusive use of Recv, others read it.
+type CallIface struct {
+	Recv  Place
+	Iface *types.Type
+	Index int
+	Mut   bool
+	Args  []Operand
+	Sig   *types.Type
+	Pos   token.Pos
+}
+
+// TypeTest reports whether the interface value Op holds dynamic type Target
+// (or, for an interface Target, a type implementing it).
+type TypeTest struct {
+	Op     Operand
+	Target *types.Type
 }
 
 // SliceRef borrows the elements Lo..Hi of a slice or array place (or of a
@@ -218,6 +264,8 @@ func (Builtin) isRvalue()     {}
 func (Aggregate) isRvalue()   {}
 func (Take) isRvalue()        {}
 func (Fmt) isRvalue()         {}
+func (CallIface) isRvalue()   {}
+func (TypeTest) isRvalue()    {}
 
 // ---- statements ----
 
@@ -401,10 +449,22 @@ func (f *Func) RvalueString(r Rvalue) string {
 	case *UnOp:
 		return fmt.Sprintf("%s%s", r.Op, f.OperandString(r.X))
 	case *Ref:
+		s := "&" + f.PlaceString(r.Place)
 		if r.Mut {
-			return "mut " + f.PlaceString(r.Place)
+			s = "mut " + f.PlaceString(r.Place)
 		}
-		return "&" + f.PlaceString(r.Place)
+		if r.Conv != nil {
+			if r.Conv.Kind == ConvIface {
+				s += " as " + r.Conv.Type.String()
+			} else {
+				s += fmt.Sprintf(".(%s)/%d", r.Conv.Type, r.Conv.Mode)
+			}
+		}
+		return s
+	case *CallIface:
+		return fmt.Sprintf("icall %s.%s(%s)", f.PlaceString(r.Recv), types.Under(r.Iface).Methods[r.Index].Name, f.ops(r.Args))
+	case *TypeTest:
+		return fmt.Sprintf("typetest %s is %s", f.OperandString(r.Op), r.Target)
 	case *SliceRef:
 		bound := func(o *Operand) string {
 			if o == nil {

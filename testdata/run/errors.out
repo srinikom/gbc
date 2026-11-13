@@ -1,0 +1,15 @@
+3 <nil>
+division by zero
+error: negative dividend -4 (divisor 2)
+0 parse error at 0
+1 other: unexpected EOF
+2 ok
+3 parse error at 3
+code 7
+line 3: code 7|line 3: code 7|"line 3: code 7"
+true
+6 <nil>
+1 sumAll: negative dividend -4 (divisor 2)
+3 a <nil> line 1: code 2
+21°C -3°C
+21°C 21°C {21}

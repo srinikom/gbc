@@ -7,3 +7,9 @@ import _ "embed"
 
 //go:embed gbc_rt.h
 var Header string
+
+// Prelude is GBC source compiled into programs that use errors.New or
+// fmt.Errorf.
+//
+//go:embed prelude.go.txt
+var Prelude string

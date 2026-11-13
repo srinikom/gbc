@@ -452,6 +452,50 @@ static void gbc_print_float(gbc_buf *b, double v) {
 	gbc_buf_cstr(b, out);
 }
 
+/* ---- interfaces (docs/design/0005-interfaces.md) ----
+ * An interface value is {data, vt}: data points at the dynamic value (owned
+ * box for owned interfaces, borrowed place for ref/mut interfaces) and vt
+ * at a per-(type, interface) method table, NULL for nil. */
+typedef struct gbc_type {
+	int32_t id;
+	const char *name;
+	void (*drop)(void *); /* destroys the value and frees its box */
+	void (*fmt)(gbc_buf *, void *, const gbc_fmt *);
+} gbc_type;
+
+typedef struct gbc_vtable {
+	const gbc_type *type;
+	void (*m[])(void);
+} gbc_vtable;
+
+typedef struct gbc_iface {
+	void *data;
+	const gbc_vtable *vt;
+} gbc_iface;
+
+static void gbc_iface_drop(gbc_iface *p) {
+	if (!p->vt) return;
+	const gbc_type *t = p->vt->type;
+	void *d = p->data;
+	p->vt = NULL;
+	p->data = NULL;
+	t->drop(d);
+}
+
+static void gbc_iface_fmt(gbc_buf *b, const gbc_iface *p, const gbc_fmt *f) {
+	if (!p->vt) { gbc_pad(b, "<nil>", 5, f, false); return; }
+	p->vt->type->fmt(b, p->data, f);
+}
+
+__attribute__((noreturn, cold)) static void gbc_panic_assert(const gbc_iface *v, const char *iface, const char *want) {
+	fflush(stdout);
+	if (!v->vt)
+		fprintf(stderr, "panic: interface conversion: interface is nil, not %s\n", want);
+	else
+		fprintf(stderr, "panic: interface conversion: %s is %s, not %s\n", iface, v->vt->type->name, want);
+	exit(2);
+}
+
 static void gbc_init(void) {}
 
 static void gbc_finish(void) {

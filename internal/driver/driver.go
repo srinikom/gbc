@@ -23,7 +23,28 @@ import (
 	"gbc/internal/frontend"
 	"gbc/internal/ir"
 	"gbc/internal/types"
+	gbcrt "gbc/runtime"
 )
+
+// needsPrelude reports whether a program uses errors.New or fmt.Errorf,
+// which are implemented in the GBC source prelude.
+func needsPrelude(files []*ast.File) bool {
+	found := false
+	for _, f := range files {
+		for _, imp := range f.Imports {
+			if imp.Path.Value == `"errors"` {
+				return true
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Errorf" {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
+}
 
 // Result is the outcome of compiling a package to C.
 type Result struct {
@@ -83,6 +104,11 @@ func compileFiles(r *Result, files []*ast.File) (res *Result) {
 		f()
 		r.Timing[name] = time.Since(start)
 		return !r.Diags.HasErrors()
+	}
+	if needsPrelude(files) {
+		if f := frontend.ParseSource(r.Fset, "gbc_prelude.go", []byte(gbcrt.Prelude), r.Diags); f != nil {
+			files = append(files, f)
+		}
 	}
 	var info *types.Info
 	phase("check", func() { info = types.Check(r.Fset, files, r.Diags) })

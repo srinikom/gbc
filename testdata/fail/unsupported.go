@@ -7,7 +7,7 @@ import (
 
 var global int // ERROR unsupported "package-level variables are not supported"
 
-type I interface{ M() } // ERROR unsupported "interface type"
+type I interface{ ~int } // ERROR unsupported "interface type elements other than methods"
 
 type G[T any] struct{ v T } // ERROR unsupported "generic type declaration"
 

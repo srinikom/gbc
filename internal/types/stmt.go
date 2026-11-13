@@ -31,6 +31,24 @@ func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
 // rhsTypes evaluates right-hand sides for n destinations, supporting a single
 // multi-value call. It returns one TV per destination (or nil on mismatch).
 func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool) {
+	if ta, ok := unparen(rhs[0]).(*ast.TypeAssertExpr); ok && len(rhs) == 1 && lhsN == 2 && !c.inReturn {
+		tv := c.expr(ta, nil)
+		c.info.Types[rhs[0]] = tv
+		if tv.Type.Kind == Invalid {
+			return nil, false
+		}
+		ai := c.info.Asserts[ta]
+		if ai.Mut {
+			c.errorf(ta.Pos(), diag.Unsupported, "comma-ok type assertion on a mutable interface reference is not supported; use a type switch")
+			return nil, false
+		}
+		if !IsIface(ai.Target) && !Zeroable(ai.Target) {
+			c.errorf(ta.Pos(), diag.Type, "comma-ok type assertion to %s needs a zero value to refer to on failure; use a type switch", ai.Target)
+			return nil, false
+		}
+		ai.CommaOk = true
+		return []TV{{Mode: Value, Type: tv.Type}, {Mode: Value, Type: TBool}}, true
+	}
 	if len(rhs) == 1 && lhsN > 1 {
 		tv := c.expr(rhs[0], nil)
 		if tv.Type.Kind == Invalid {
@@ -94,7 +112,7 @@ func (c *checker) stmt(s ast.Stmt) {
 			return
 		}
 		tv := c.expr(call, nil)
-		if ci := c.info.Calls[call]; ci != nil && (ci.Kind == CallConversion ||
+		if ci := c.info.Calls[call]; ci != nil && (ci.Kind == CallConversion || ci.Kind == CallFmt && ci.Name == "Errorf" ||
 			ci.Kind == CallBuiltin && (ci.Name == "len" || ci.Name == "cap" || ci.Name == "append" || ci.Name == "make" || ci.Name == "new" || ci.Name == "mut" || ci.Name == "clone" || ci.Name == "min" || ci.Name == "max")) {
 			if tv.Type.Kind != Invalid {
 				c.errorf(s.Pos(), diag.Type, "%s (value) is not used", exprStr(s.X))
@@ -143,7 +161,9 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.argsOnly(&ast.CallExpr{Args: s.Results})
 			return
 		}
+		c.inReturn = true
 		tvs, tuple := c.rhsTypes(len(res), s.Results, res)
+		c.inReturn = false
 		if tvs == nil {
 			return
 		}
@@ -254,7 +274,9 @@ func (c *checker) stmt(s ast.Stmt) {
 		}
 		c.expr(s.Call, nil)
 		ci := c.info.Calls[s.Call]
-		if ci != nil && ci.Kind == CallValue {
+		if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && ci.Name == "Errorf") {
+			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
+		} else if ci != nil && ci.Kind == CallValue {
 			if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); !ok {
 				c.errorf(s.Pos(), diag.Unsupported, "defer of a function value is not supported; defer a function literal or a direct call")
 			}
@@ -271,7 +293,7 @@ func (c *checker) stmt(s ast.Stmt) {
 	case *ast.LabeledStmt:
 		c.unsupported(s.Pos(), "labeled statement")
 	case *ast.TypeSwitchStmt:
-		c.unsupported(s.Pos(), "type switch")
+		c.typeSwitch(s)
 	default:
 		c.errorf(s.Pos(), diag.Syntax, "unexpected statement")
 	}
@@ -377,7 +399,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 				c.info.Uses[id] = v
 				if tvs != nil && !tuple {
 					c.assign(s.Rhs[i], tvs[i], v.Type, "assignment")
-				} else if tvs != nil && !Identical(tvs[i].Type, v.Type) {
+				} else if tvs != nil && v.Type.Kind != Invalid && !Identical(tvs[i].Type, v.Type) {
 					c.errorf(l.Pos(), diag.Type, "cannot assign %s to %s", tvs[i].Type, v.Type)
 				}
 				continue
@@ -421,7 +443,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 				continue
 			}
 			if tuple {
-				if !Identical(tvs[i].Type, lts[i]) {
+				if lts[i].Kind != Invalid && !Identical(tvs[i].Type, lts[i]) {
 					c.errorf(s.Lhs[i].Pos(), diag.Type, "cannot assign %s to %s", tvs[i].Type, lts[i])
 				}
 			} else {
@@ -556,6 +578,18 @@ func (c *checker) isTerminating(s ast.Stmt) bool {
 		return s.Else != nil && c.isTerminating(s.Body) && c.isTerminating(s.Else)
 	case *ast.ForStmt:
 		return s.Cond == nil && !hasBreak(s.Body, true)
+	case *ast.TypeSwitchStmt:
+		hasDefault := false
+		for _, cl := range s.Body.List {
+			cc := cl.(*ast.CaseClause)
+			if cc.List == nil {
+				hasDefault = true
+			}
+			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
+				return false
+			}
+		}
+		return hasDefault
 	case *ast.SwitchStmt:
 		hasDefault := false
 		for _, cl := range s.Body.List {

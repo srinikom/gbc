@@ -202,6 +202,19 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 		}
 	case *ir.FnBorrow:
 		out = append(out, access{place: r.Place, kind: accBorrowMut, pos: pos})
+	case *ir.CallIface:
+		// A mutating method is an exclusive use of the interface value;
+		// a shared one reads it.
+		k := accRead
+		if r.Mut {
+			k = accBorrowMut
+		}
+		out = append(out, access{place: r.Recv, kind: k, pos: r.Pos})
+		for _, a := range r.Args {
+			out = operandAccess(a, pos, out)
+		}
+	case *ir.TypeTest:
+		out = operandAccess(r.Op, pos, out)
 	case *ir.MakeClosure:
 		if r.Owned {
 			for _, o := range r.Ops {

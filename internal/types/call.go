@@ -19,6 +19,9 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 		if id, ok := sel.X.(*ast.Ident); ok {
 			if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
 				c.info.Uses[id] = pk
+				if pk.Path == "errors" {
+					return c.errorsCall(e, sel.Sel)
+				}
 				return c.fmtCall(e, sel.Sel)
 			}
 		}
@@ -32,6 +35,11 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 			return invalid
 		}
 		base, _, shared := derefAll(x.Type)
+		if IsIface(base) {
+			if i := base.MethodIndex(sel.Sel.Name); i >= 0 {
+				return c.ifaceCall(e, sel, base, i, shared)
+			}
+		}
 		if base.Kind == Named {
 			if m, ok := base.Name.Methods[sel.Sel.Name]; ok {
 				return c.methodCall(e, sel, x, m, shared)
@@ -166,6 +174,12 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		return invalid
 	}
 	c.info.Calls[e] = &CallInfo{Kind: CallConversion, Conv: t}
+	if IsIface(t) || IsIfaceRef(t) {
+		if !c.assign(a, x, t, "conversion") {
+			return invalid
+		}
+		return TV{Mode: Value, Type: t}
+	}
 	tu := Under(t)
 	if x.Mode == Constant && IsBasic(tu) && (IsNumeric(x.Type) && IsNumeric(tu) || IsString(x.Type) && IsString(tu) || IsBoolean(x.Type) && IsBoolean(tu)) {
 		v := x.Val
@@ -329,8 +343,8 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return TV{Mode: NoValue, Type: TVoid}
 		}
 		x = c.defaultType(e.Args[0], x)
-		if !IsBasic(x.Type) {
-			c.errorf(e.Args[0].Pos(), diag.Unsupported, "panic argument must be a string, number or bool (got %s)", x.Type)
+		if x.Type.Kind != Invalid && !IsBasic(x.Type) && !IsIface(x.Type) && !IsIfaceRef(x.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Unsupported, "panic argument must be a string, number, bool or interface value (got %s)", x.Type)
 		}
 		return TV{Mode: NoValue, Type: TVoid}
 	case "print", "println":
@@ -514,19 +528,19 @@ func Printable(t *Type) bool {
 	return true
 }
 
-var fmtFuncs = map[string]bool{"Println": true, "Print": true, "Printf": true, "Sprintf": true, "Sprint": true, "Sprintln": true}
+var fmtFuncs = map[string]bool{"Println": true, "Print": true, "Printf": true, "Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true}
 
 func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	name := sel.Name
 	if !fmtFuncs[name] {
-		c.errorf(sel.Pos(), diag.Unsupported, "fmt.%s is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf)", name)
+		c.errorf(sel.Pos(), diag.Unsupported, "fmt.%s is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf, Errorf)", name)
 		c.argsOnly(e)
 		return invalid
 	}
 	c.info.Calls[e] = &CallInfo{Kind: CallFmt, Name: name}
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	args := e.Args
-	if name == "Printf" || name == "Sprintf" {
+	if name == "Printf" || name == "Sprintf" || name == "Errorf" {
 		if len(args) == 0 {
 			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
 			return invalid
@@ -558,7 +572,28 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	if strings.HasPrefix(name, "S") {
 		return TV{Mode: Value, Type: TString}
 	}
+	if name == "Errorf" {
+		if c.info.ErrorsNew == nil {
+			c.errorf(sel.Pos(), diag.Internal, "fmt.Errorf: error prelude missing")
+			return invalid
+		}
+		return TV{Mode: Value, Type: universe.Lookup("error").(*TypeName).Type()}
+	}
 	return TV{Mode: NoValue, Type: TVoid}
+}
+
+// errorsCall checks errors.New(s): a call of the prelude constructor.
+func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
+	if sel.Name != "New" || c.info.ErrorsNew == nil {
+		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New)", sel.Name)
+		c.argsOnly(e)
+		return invalid
+	}
+	f := c.info.ErrorsNew
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: f}
+	c.args(e, f.Params, "errors.New")
+	return c.result(f)
 }
 
 // Verb is one parsed formatting directive.

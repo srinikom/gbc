@@ -22,6 +22,7 @@ type checker struct {
 	nextID      int
 	iotaStack   []int64
 	litCount    map[*Func]int
+	inReturn    bool
 }
 
 // Check type-checks a package (all files must belong to package main).
@@ -36,6 +37,8 @@ func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
 			Calls:    map[*ast.CallExpr]*CallInfo{},
 			Fields:   map[*ast.SelectorExpr]int{},
 			Implicit: map[ast.Node]*Var{},
+			Asserts:  map[*ast.TypeAssertExpr]*AssertInfo{},
+			Switches: map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
 			Lits:     map[*ast.FuncLit]*Func{},
 			FuncVals: map[*ast.Ident]*Func{},
 		},
@@ -79,6 +82,16 @@ func (c *checker) checkPackage(files []*ast.File) {
 				}
 				fileScope[name] = true
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "fmt"})
+			case "errors":
+				name := "errors"
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				if name == "_" || name == "." {
+					c.unsupported(imp.Pos(), "blank or dot import")
+					continue
+				}
+				c.pkg.Insert(name, &PkgName{Name: name, Path: "errors"})
 			case "unsafe":
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
@@ -86,7 +99,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 			case "reflect", "runtime":
 				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
-				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\" is available", path)
+				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\" and \"errors\" are available", path)
 			}
 		}
 		for _, d := range f.Decls {
@@ -166,6 +179,16 @@ func (c *checker) checkPackage(files []*ast.File) {
 				c.errorf(d.Pos, diag.Type, "Drop method must have the signature func (x mut[%s]) Drop()", tn.Name)
 			}
 		}
+	}
+	for _, tn := range c.info.TypeNames {
+		if IsIface(tn.Underlying) && len(tn.Methods) > 0 {
+			for _, m := range tn.Methods {
+				c.errorf(m.Pos, diag.Type, "invalid receiver type %s (methods cannot be declared on interface types)", tn.Name)
+			}
+		}
+	}
+	if f, ok := c.pkg.objs[ErrorsNewName].(*Func); ok {
+		c.info.ErrorsNew = f
 	}
 	if o, ok := c.pkg.objs["main"].(*Func); !ok {
 		c.errorf(token.NoPos, diag.Type, "function main is undeclared in the main package")
@@ -314,11 +337,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.Ident:
 		o := c.scope.Lookup(e.Name)
 		if o == nil {
-			if e.Name == "error" || e.Name == "any" {
-				c.unsupported(e.Pos(), "interface type "+e.Name)
-			} else {
-				c.errorf(e.Pos(), diag.Type, "undefined type: %s", e.Name)
-			}
+			c.errorf(e.Pos(), diag.Type, "undefined type: %s", e.Name)
 			return TInvalid
 		}
 		tn, ok := o.(*TypeName)
@@ -334,6 +353,10 @@ func (c *checker) typ(e ast.Expr) *Type {
 		elem := c.typ(e.X)
 		if elem.Kind == Fn {
 			return NewFunc(elem.Params, elem.Elem, true)
+		}
+		if IsIface(elem) {
+			c.errorf(e.Pos(), diag.Unsupported, "pointer to interface type %s is not supported: an interface value already owns its dynamic value", elem)
+			return TInvalid
 		}
 		if IsRef(elem) {
 			c.noRefInside(elem, e.Pos(), "a box")
@@ -410,7 +433,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.FuncType:
 		return c.funcType(e)
 	case *ast.InterfaceType:
-		c.unsupported(e.Pos(), "interface type")
+		return c.interfaceType(e)
 	case *ast.SelectorExpr:
 		c.unsupported(e.Pos(), "qualified type "+exprStr(e))
 	case *ast.Ellipsis:

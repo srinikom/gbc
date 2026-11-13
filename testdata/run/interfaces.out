@@ -1,0 +1,21 @@
+17.5 [&{2} Rect(1x1.5) Sq<2>]
+12
+27 circle r=3 rect 1x1.5 sq or res, area 4
+{3 3} rect 3x3
+circle 2
+not a circle
+2 2
+true <nil>
+100 {Sq<10> h}
+0 true
+drop made
+replaced
+12 named circle
+still named: circle
+3
+int 5 string or float hi string or float 2.5 nil shape 16 shape 9
+100 &{100}
+area 0
+drop scoped
+4 end
+drop in slice

@@ -10,7 +10,7 @@ func noret() int {
 } // ERROR type "missing return"
 
 func main() {
-	_ = 1 % fmt() // ERROR type "use of package fmt without selector"
+	_ = 1 % fmt()      // ERROR type "use of package fmt without selector"
 	var x int = "s"    // ERROR type "cannot use \"s\" (untyped string) as int value"
 	y := undefinedName // ERROR type "undefined: undefinedName"
 	p := P{}

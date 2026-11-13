@@ -1,0 +1,442 @@
+package types
+
+// Interfaces (docs/design/0005-interfaces.md): declarations, method sets,
+// conversions, method calls, type assertions and type switches.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"sort"
+
+	"gbc/internal/diag"
+)
+
+// ErrorsNewName is the prelude function implementing errors.New.
+const ErrorsNewName = "__gbc_errorsNew"
+
+// interfaceType resolves an interface type literal.
+func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
+	t := &Type{Kind: Iface}
+	byName := map[string]*IMethod{}
+	add := func(m *IMethod) {
+		if prev, ok := byName[m.Name]; ok {
+			if prev.Mut != m.Mut || !SameSignature(prev.Sig, m.Sig) {
+				c.errorf(m.Pos, diag.Type, "duplicate method %s", m.Name)
+			}
+			return
+		}
+		byName[m.Name] = m
+		t.Methods = append(t.Methods, m)
+	}
+	for _, f := range e.Methods.List {
+		if len(f.Names) == 0 {
+			if _, ok := f.Type.(*ast.Ident); !ok {
+				c.errorf(f.Type.Pos(), diag.Unsupported, "interface type elements other than methods and embedded interfaces (%s) are not supported", exprStr(f.Type))
+				continue
+			}
+			et := c.typ(f.Type)
+			if et.Kind == Named && !et.Name.resolved {
+				c.resolveNamed(et.Name)
+			}
+			if et.Kind == Invalid {
+				continue
+			}
+			if !IsIface(et) {
+				c.errorf(f.Type.Pos(), diag.Unsupported, "interface type elements other than methods and embedded interfaces (%s) are not supported", exprStr(f.Type))
+				continue
+			}
+			for _, m := range Under(et).Methods {
+				add(m)
+			}
+			continue
+		}
+		ft, ok := f.Type.(*ast.FuncType)
+		if !ok {
+			c.errorf(f.Pos(), diag.Syntax, "invalid interface method")
+			continue
+		}
+		for _, n := range f.Names {
+			if n.Name == "Drop" {
+				c.errorf(n.Pos(), diag.Type, "interfaces cannot declare Drop: destructors run automatically and cannot be called")
+				continue
+			}
+			mut, params := splitMutMarker(ft.Params)
+			sig := c.funcType(&ast.FuncType{Func: ft.Func, Params: params, Results: ft.Results})
+			if sig.Kind == Invalid {
+				continue
+			}
+			add(&IMethod{Name: n.Name, Sig: sig, Mut: mut, Pos: n.Pos()})
+		}
+	}
+	sort.Slice(t.Methods, func(i, j int) bool { return t.Methods[i].Name < t.Methods[j].Name })
+	return t
+}
+
+// splitMutMarker recognizes the mutating-method marker written as the first
+// parameter: M(mut), M(mut, x T) (parsed as names "mut", "x"), M(_ mut, ...).
+func splitMutMarker(fl *ast.FieldList) (bool, *ast.FieldList) {
+	if fl == nil || len(fl.List) == 0 {
+		return false, fl
+	}
+	first := fl.List[0]
+	isMutIdent := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "mut" }
+	rest := &ast.FieldList{Opening: fl.Opening, Closing: fl.Closing}
+	switch {
+	case len(first.Names) == 0 && isMutIdent(first.Type):
+		rest.List = fl.List[1:]
+	case len(first.Names) == 1 && isMutIdent(first.Type):
+		rest.List = fl.List[1:]
+	case len(first.Names) > 1 && first.Names[0].Name == "mut":
+		nf := *first
+		nf.Names = first.Names[1:]
+		rest.List = append([]*ast.Field{&nf}, fl.List[1:]...)
+	default:
+		return false, fl
+	}
+	return true, rest
+}
+
+// GoName renders a type the way Go's runtime names it in messages.
+func GoName(t *Type) string {
+	switch t.Kind {
+	case Named:
+		if t.Name.Name == "error" && t.Name.Methods == nil {
+			return "error"
+		}
+		return "main." + t.Name.Name
+	case Iface:
+		if len(t.Methods) == 0 {
+			return "interface {}"
+		}
+	}
+	return t.String()
+}
+
+// Implements reports whether a value of concrete or interface type t can
+// be used as interface type it, and if not, why.
+func Implements(t, it *Type) (bool, string) {
+	iu := Under(it)
+	if IsIface(t) {
+		tu := Under(t)
+		for _, m := range iu.Methods {
+			i := t.MethodIndex(m.Name)
+			if i < 0 {
+				return false, fmt.Sprintf("missing method %s", m.Name)
+			}
+			n := tu.Methods[i]
+			if !SameSignature(n.Sig, m.Sig) {
+				return false, fmt.Sprintf("method %s has signature %s, want %s", m.Name, n, m)
+			}
+			if n.Mut && !m.Mut {
+				return false, fmt.Sprintf("method %s is mutating in %s but shared in %s", m.Name, t, it)
+			}
+		}
+		return true, ""
+	}
+	if len(iu.Methods) == 0 {
+		return true, ""
+	}
+	if t.Kind != Named || t.Name.Methods == nil {
+		return false, fmt.Sprintf("missing method %s", iu.Methods[0].Name)
+	}
+	for _, m := range iu.Methods {
+		f, ok := t.Name.Methods[m.Name]
+		if !ok {
+			return false, fmt.Sprintf("missing method %s", m.Name)
+		}
+		if !SameSignature(f.Sig(), m.Sig) {
+			return false, fmt.Sprintf("method %s has signature %s, want %s", m.Name, f.Sig(), m.Sig)
+		}
+		switch f.RecvKind {
+		case RecvMut:
+			if !m.Mut {
+				return false, fmt.Sprintf("method %s has receiver mut[%s] but %s declares it shared; mark it mutating in the interface: %s(mut, ...)", m.Name, t, it, m.Name)
+			}
+		case RecvValue:
+			if !IsCopy(t) {
+				return false, fmt.Sprintf("method %s takes its receiver of non-copyable type %s by value; use a ref[%s] or mut[%s] receiver", m.Name, t, t, t)
+			}
+		}
+	}
+	return true, ""
+}
+
+// stripBoxes removes owning box layers: the dynamic value of an interface
+// is never itself a box.
+func stripBoxes(t *Type) *Type {
+	for t.Kind == Box {
+		t = t.Elem
+	}
+	return t
+}
+
+// ifaceAssignable checks implicit conversions to interface types (owned I,
+// ref[I], mut[I]). It returns handled=false if `to` is not interface-like.
+func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handled, ok bool) {
+	switch {
+	case IsIface(to):
+		switch {
+		case from.Kind == Box && !IsIface(stripBoxes(from)):
+			dyn := stripBoxes(from)
+			if ok, why := Implements(dyn, to); !ok {
+				c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s does not implement %s (%s)", exprStr(e), from, to, ctx, dyn, to, why)
+				return true, false
+			}
+			if from.Elem.Kind == Box {
+				c.errorf(e.Pos(), diag.Unsupported, "cannot use %s (type %s) as %s value: nested boxes cannot be interface values", exprStr(e), from, to)
+				return true, false
+			}
+			return true, true
+		case IsIface(from):
+			if ok, why := Implements(from, to); !ok {
+				c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s", exprStr(e), from, to, ctx, why)
+				return true, false
+			}
+			return true, true
+		case IsIfaceRef(from) || from.Kind == Ref || from.Kind == MutRef:
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: an owned interface value cannot be made from a reference; use ref[%s] / mut[%s], or move a box", exprStr(e), from, to, ctx, to, to)
+			return true, false
+		case IsRef(from) || from.Kind == Tuple:
+			return false, false
+		}
+		if ok, why := Implements(from, to); !ok {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s does not implement %s (%s)", exprStr(e), from, to, ctx, from, to, why)
+			return true, false
+		}
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: interface values own a heap value; use &%s{...} or a box *%s", exprStr(e), from, to, ctx, from, from)
+		return true, false
+	case IsIfaceRef(to):
+		if from.Kind != Ref && from.Kind != MutRef {
+			if from.Kind == Box {
+				if u, ok := unparen(e).(*ast.UnaryExpr); ok && u.Op == token.AND {
+					c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: &T{...} creates an owned box, not a borrow; borrow a variable (v := T{...}; &v) or use an owned %s", exprStr(e), from, to, ctx, to.Elem)
+				} else {
+					c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: borrow the box contents with &*%s", exprStr(e), from, to, ctx, exprStr(e))
+				}
+				return true, false
+			}
+			if IsIface(from) {
+				c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: borrow it with &%s or mut(%s)", exprStr(e), from, to, ctx, exprStr(e), exprStr(e))
+				return true, false
+			}
+			return false, false
+		}
+		if to.Kind == MutRef && from.Kind != MutRef {
+			c.errorf(e.Pos(), diag.Mutability, "cannot use shared reference %s (type %s) as %s; borrow mutably with mut(...)", exprStr(e), from, to)
+			return true, false
+		}
+		dyn := stripBoxes(from.Elem)
+		if ok, why := Implements(dyn, to.Elem); !ok {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s does not implement %s (%s)", exprStr(e), from, to, ctx, dyn, to.Elem, why)
+			return true, false
+		}
+		return true, true
+	}
+	return false, false
+}
+
+// IfaceCoercible reports whether a reference converts implicitly to a
+// borrowed interface (ref/mut of T or of another interface).
+func IfaceCoercible(from, to *Type) bool {
+	if !IsIfaceRef(to) || (from.Kind != Ref && from.Kind != MutRef) || (to.Kind == MutRef && from.Kind != MutRef) {
+		return false
+	}
+	ok, _ := Implements(stripBoxes(from.Elem), to.Elem)
+	return ok
+}
+
+// assertSubject classifies the operand of x.(T) / x.(type): its interface
+// type and whether the result borrows mutably.
+func (c *checker) assertSubject(x ast.Expr) (TV, *Type, bool, bool) {
+	tv := c.expr(x, nil)
+	if tv.Type.Kind == Invalid || !c.isValue(x, tv) {
+		return tv, nil, false, false
+	}
+	switch {
+	case IsIface(tv.Type):
+		return tv, tv.Type, false, true
+	case IsIfaceRef(tv.Type):
+		return tv, tv.Type.Elem, tv.Type.Kind == MutRef, true
+	}
+	c.errorf(x.Pos(), diag.Type, "invalid operation: %s (type %s) is not an interface", exprStr(x), tv.Type)
+	return tv, nil, false, false
+}
+
+// assertTarget resolves the T of x.(T) for interface it.
+func (c *checker) assertTarget(e ast.Expr, it *Type) *Type {
+	t := c.typ(e)
+	c.info.Types[e] = TV{Mode: TypeExpr, Type: t}
+	if t.Kind == Invalid {
+		return t
+	}
+	t = stripBoxes(t)
+	if IsRef(t) {
+		c.errorf(e.Pos(), diag.Type, "cannot assert to reference type %s: interfaces never hold references", t)
+		return TInvalid
+	}
+	if !IsIface(t) {
+		if ok, why := Implements(t, it); !ok {
+			c.errorf(e.Pos(), diag.Type, "impossible type assertion: %s does not implement %s (%s)", t, it, why)
+			return TInvalid
+		}
+	}
+	return t
+}
+
+func refTo(t *Type, mut bool) *Type {
+	if mut {
+		return NewMutRef(t)
+	}
+	return NewRef(t)
+}
+
+// typeAssert checks x.(T): a borrow of the dynamic value.
+func (c *checker) typeAssert(e *ast.TypeAssertExpr, commaOk bool) TV {
+	if e.Type == nil {
+		c.errorf(e.Pos(), diag.Type, "invalid syntax tree: use of .(type) outside type switch")
+		return invalid
+	}
+	_, it, mut, ok := c.assertSubject(e.X)
+	if !ok {
+		c.typ(e.Type)
+		return invalid
+	}
+	t := c.assertTarget(e.Type, it)
+	if t.Kind == Invalid {
+		return invalid
+	}
+	if commaOk {
+		if mut {
+			c.errorf(e.Pos(), diag.Unsupported, "comma-ok type assertion on a mutable interface reference is not supported; use a type switch")
+			return invalid
+		}
+		if !IsIface(t) && !Zeroable(t) {
+			c.errorf(e.Pos(), diag.Type, "comma-ok type assertion to %s needs a zero value to refer to on failure; use a type switch", t)
+			return invalid
+		}
+	}
+	c.info.Asserts[e] = &AssertInfo{Iface: it, Target: t, Mut: mut, CommaOk: commaOk}
+	return TV{Mode: Value, Type: refTo(t, mut)}
+}
+
+// ifaceCall checks a method call through an interface value.
+func (c *checker) ifaceCall(e *ast.CallExpr, sel *ast.SelectorExpr, it *Type, idx int, shared bool) TV {
+	m := Under(it).Methods[idx]
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	if m.Mut && shared {
+		c.errorf(sel.Pos(), diag.Mutability, "cannot call mutating method %s.%s through a shared reference %s (use a mut[%s])", it, m.Name, exprStr(sel.X), it)
+	}
+	c.info.Calls[e] = &CallInfo{Kind: CallIface, Recv: sel.X, Iface: it, Index: idx, Mut: m.Mut, Sig: m.Sig}
+	var params []*Var
+	for _, p := range m.Sig.Params {
+		params = append(params, &Var{Name: "_", Type: p})
+	}
+	c.args(e, params, fmt.Sprintf("%s.%s", it, m.Name))
+	if m.Sig.Elem.Kind == Tuple && len(m.Sig.Elem.Elems) == 0 {
+		return TV{Mode: NoValue, Type: TVoid}
+	}
+	return TV{Mode: Value, Type: m.Sig.Elem}
+}
+
+// typeSwitch checks `switch [v :=] x.(type) { ... }`.
+func (c *checker) typeSwitch(s *ast.TypeSwitchStmt) {
+	c.openScope()
+	defer c.closeScope()
+	if s.Init != nil {
+		c.stmt(s.Init)
+	}
+	var ta *ast.TypeAssertExpr
+	var bind *ast.Ident
+	switch a := s.Assign.(type) {
+	case *ast.AssignStmt:
+		if len(a.Lhs) == 1 && len(a.Rhs) == 1 && a.Tok == token.DEFINE {
+			bind, _ = a.Lhs[0].(*ast.Ident)
+			ta, _ = a.Rhs[0].(*ast.TypeAssertExpr)
+		}
+	case *ast.ExprStmt:
+		ta, _ = a.X.(*ast.TypeAssertExpr)
+	}
+	if ta == nil || ta.Type != nil {
+		c.errorf(s.Assign.Pos(), diag.Syntax, "invalid type switch guard")
+		return
+	}
+	if bind != nil && bind.Name == "_" {
+		c.errorf(bind.Pos(), diag.Type, "no new variable on left side of :=")
+		bind = nil
+	}
+	_, it, mut, ok := c.assertSubject(ta.X)
+	info := &TypeSwitchInfo{Iface: it, Mut: mut}
+	seenDefault := false
+	for _, cl := range s.Body.List {
+		cc := cl.(*ast.CaseClause)
+		var cases []*Type
+		if cc.List == nil {
+			if seenDefault {
+				c.errorf(cc.Pos(), diag.Type, "multiple defaults in switch")
+			}
+			seenDefault = true
+		}
+		for _, e := range cc.List {
+			if id, isId := e.(*ast.Ident); isId && id.Name == "nil" {
+				if _, isConst := c.scope.Lookup("nil").(*Const); isConst {
+					cases = append(cases, nil)
+					continue
+				}
+			}
+			if !ok {
+				c.typ(e)
+				continue
+			}
+			cases = append(cases, c.assertTarget(e, it))
+		}
+		info.Cases = append(info.Cases, cases)
+		c.openScope()
+		var v *Var
+		if bind != nil && ok {
+			vt := refTo(it, mut)
+			if len(cases) == 1 && cases[0] != nil {
+				vt = refTo(cases[0], mut)
+			}
+			v = &Var{Name: bind.Name, Type: vt, Pos: bind.Pos(), ID: c.id(), Owner: c.fn}
+			c.scope.Insert(bind.Name, v)
+			c.info.Implicit[cc] = v
+		}
+		info.Vars = append(info.Vars, v)
+		c.breakable(func() { c.blockStmts(cc.Body) })
+		c.closeScope()
+	}
+	if ok {
+		c.info.Switches[s] = info
+	}
+}
+
+// fmtMethod returns the Error or String method fmt uses for values of t
+// (Go's method-set rule: by-value methods of Copy types apply to values;
+// ref methods only to references, boxes and interface contents).
+func FmtMethod(t *Type) (*Func, bool) {
+	ptr := false
+	if t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
+		t, ptr = t.Elem, true
+	}
+	if t.Kind != Named || t.Name.Methods == nil {
+		return nil, false
+	}
+	for _, name := range []string{"Error", "String"} {
+		f, ok := t.Name.Methods[name]
+		if !ok || len(f.Params) != 0 || len(f.Results) != 1 || Under(f.Results[0]).Kind != String {
+			continue
+		}
+		switch f.RecvKind {
+		case RecvValue:
+			if IsCopy(t) {
+				return f, ptr
+			}
+		case RecvRef:
+			if ptr {
+				return f, ptr
+			}
+		}
+	}
+	return nil, false
+}

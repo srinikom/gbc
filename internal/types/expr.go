@@ -100,6 +100,10 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 			}
 			return TV{Mode: TypeExpr, Type: NewBox(x.Type)}
 		}
+		if IsIfaceRef(x.Type) {
+			c.errorf(e.Pos(), diag.Type, "cannot dereference interface reference %s: it designates the dynamic value; call its methods or use a type assertion", exprStr(e.X))
+			return invalid
+		}
 		switch x.Type.Kind {
 		case Invalid:
 			return invalid
@@ -119,8 +123,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 	case *ast.FuncLit:
 		return c.funcLit(e, false)
 	case *ast.TypeAssertExpr:
-		c.unsupported(e.Pos(), "type assertion")
-		return invalid
+		return c.typeAssert(e, false)
 	case *ast.KeyValueExpr:
 		c.errorf(e.Pos(), diag.Type, "unexpected key:value expression")
 		return invalid
@@ -368,6 +371,10 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 			return invalid
 		}
 	}
+	if IsIface(t) && t.MethodIndex(e.Sel.Name) >= 0 {
+		c.unsupported(e.Pos(), "method value (call the method directly)")
+		return invalid
+	}
 	c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (type %s has no field or method %s)", exprStr(e), x.Type, e.Sel.Name)
 	return invalid
 }
@@ -552,7 +559,11 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface {
+			if IsIfaceRef(other.Type) {
+				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
+				return invalid
+			}
 			c.errorf(e.Pos(), diag.Type, "invalid operation: mismatched types %s and untyped nil", other.Type)
 			return invalid
 		}
@@ -605,6 +616,10 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 		ok = IsNumeric(t)
 	case token.REM, token.AND, token.OR, token.XOR, token.AND_NOT:
 		ok = IsInteger(t)
+	}
+	if !ok && (e.Op == token.EQL || e.Op == token.NEQ) && (IsIface(t) || IsIfaceRef(t)) {
+		c.errorf(e.Pos(), diag.Unsupported, "invalid operation: %s (interface values can only be compared with nil)", exprStr(e))
+		return invalid
 	}
 	if !ok {
 		c.errorf(e.Pos(), diag.Type, "invalid operation: operator %s not defined on %s (type %s)", e.Op, exprStr(e.X), t)
@@ -776,7 +791,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn
+		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:
@@ -868,6 +883,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	}
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own
+	}
+	if handled, ok := c.ifaceAssignable(e, tv.Type, t, ctx); handled {
+		return ok
 	}
 	if tv.Type.Kind == View && t.Kind == MutView {
 		c.errorf(e.Pos(), diag.Mutability, "cannot use shared view %s as mutview[%s]; create a mutable view with mut(s[a:b])", exprStr(e), t.Elem)

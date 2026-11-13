@@ -48,19 +48,50 @@ const (
 	MutView // mutview[T]: exclusive borrowed window of elements
 	Fn      // func(P...) R: borrowing callable (closure or function)
 	OwnFn   // *func(P...) R: owning closure with a heap environment
+	Iface   // interface: owned (boxed dynamic value) or borrowed via ref/mut
 	Tuple   // multiple results; zero-length tuple is "no value"
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
 // or structure via Identical.
 type Type struct {
-	Kind   Kind
-	Elem   *Type    // Array, Slice, Box, Ref, MutRef, View, MutView
-	Len    int64    // Array
-	Fields []*Field // Struct
-	Elems  []*Type  // Tuple
-	Params []*Type  // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
-	Name   *TypeName
+	Kind    Kind
+	Elem    *Type      // Array, Slice, Box, Ref, MutRef, View, MutView
+	Len     int64      // Array
+	Fields  []*Field   // Struct
+	Elems   []*Type    // Tuple
+	Params  []*Type    // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
+	Methods []*IMethod // Iface, sorted by name
+	Name    *TypeName
+}
+
+// IMethod is a method of an interface type.
+type IMethod struct {
+	Name string
+	Sig  *Type // kind Fn
+	Mut  bool  // mutating: declared with the leading `mut` marker
+	Pos  token.Pos
+}
+
+// IsIface reports whether t is an (owned) interface type.
+func IsIface(t *Type) bool {
+	u := Under(t)
+	return u != nil && u.Kind == Iface
+}
+
+// IsIfaceRef reports whether t is ref[I] or mut[I] for an interface I.
+func IsIfaceRef(t *Type) bool {
+	return t != nil && (t.Kind == Ref || t.Kind == MutRef) && IsIface(t.Elem)
+}
+
+// MethodIndex returns the index of the named method of an interface type.
+func (t *Type) MethodIndex(name string) int {
+	for i, m := range Under(t).Methods {
+		if m.Name == name {
+			return i
+		}
+	}
+	return -1
 }
 
 type Field struct {
@@ -188,6 +219,17 @@ func Identical(a, b *Type) bool {
 		return Identical(a.Elem, b.Elem)
 	case Fn, OwnFn:
 		return SameSignature(a, b)
+	case Iface:
+		if len(a.Methods) != len(b.Methods) {
+			return false
+		}
+		for i, m := range a.Methods {
+			n := b.Methods[i]
+			if m.Name != n.Name || m.Mut != n.Mut || !SameSignature(m.Sig, n.Sig) {
+				return false
+			}
+		}
+		return true
 	case Struct:
 		if len(a.Fields) != len(b.Fields) {
 			return false
@@ -292,6 +334,15 @@ func (t *Type) String() string {
 			parts = append(parts, f.Name+" "+f.Type.String())
 		}
 		return "struct{" + strings.Join(parts, "; ") + "}"
+	case Iface:
+		if len(t.Methods) == 0 {
+			return "any"
+		}
+		var parts []string
+		for _, m := range t.Methods {
+			parts = append(parts, m.String())
+		}
+		return "interface{" + strings.Join(parts, "; ") + "}"
 	case Tuple:
 		var parts []string
 		for _, e := range t.Elems {
@@ -300,6 +351,22 @@ func (t *Type) String() string {
 		return "(" + strings.Join(parts, ", ") + ")"
 	}
 	return "?"
+}
+
+// String renders a method as written in an interface.
+func (m *IMethod) String() string {
+	var ps []string
+	if m.Mut {
+		ps = append(ps, "mut")
+	}
+	for _, p := range m.Sig.Params {
+		ps = append(ps, p.String())
+	}
+	s := m.Name + "(" + strings.Join(ps, ", ") + ")"
+	if r := m.Sig.Elem; r != nil && !(r.Kind == Tuple && len(r.Elems) == 0) {
+		s += " " + r.String()
+	}
+	return s
 }
 
 // ---- classification predicates ----
@@ -404,7 +471,7 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box, OwnFn:
+	case String, Slice, Box, OwnFn, Iface:
 		return true
 	case Array:
 		return NeedsDrop(t.Elem)
@@ -449,7 +516,7 @@ func Cloneable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Cloneable(t.Name.Underlying)
-	case MutRef, Tuple, Fn, OwnFn:
+	case MutRef, Tuple, Fn, OwnFn, Iface:
 		return false
 	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)

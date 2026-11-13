@@ -32,6 +32,6 @@ func main() {
 	rv := R{N: 1}
 	mv := rv.Get    // ERROR unsupported "method value"
 	println(o == o) // ERROR type "invalid operation"
-	noop()() // ERROR type "noop(...) (no value) used as function"
+	noop()()        // ERROR type "noop(...) (no value) used as function"
 	_, _, _, _, _, _, _, _ = fs, h, k, n, m, o, mv, rv
 }

@@ -10,6 +10,24 @@ import (
 
 // fmtValue returns C statements formatting the lvalue v of type t into buf.
 func (g *gen) fmtValue(buf, v string, t *types.Type, fmtp string) string {
+	if types.IsIface(t) || types.IsIfaceRef(t) {
+		return fmt.Sprintf("gbc_iface_fmt(%s, &%s, %s);", buf, v, fmtp)
+	}
+	if m, ptr := types.FmtMethod(t); m != nil {
+		plain := g.fmtPlain(buf, v, t, fmtp)
+		if !ptr {
+			return methodFmt(buf, "(&"+v+")", m, fmtp, plain)
+		}
+		if t.Kind == types.Box {
+			return fmt.Sprintf("if (!%s) gbc_buf_cstr(%s, \"<nil>\"); else { %s }", v, buf, methodFmt(buf, v, m, fmtp, plain))
+		}
+		return methodFmt(buf, v, m, fmtp, plain)
+	}
+	return g.fmtPlain(buf, v, t, fmtp)
+}
+
+// fmtPlain formats without Error/String methods.
+func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 	u := types.Under(t)
 	switch {
 	case u.Kind == types.Bool || u.Kind == types.UntypedBool:

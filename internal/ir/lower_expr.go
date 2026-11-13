@@ -61,6 +61,20 @@ func (b *builder) exprRead(e ast.Expr) Operand {
 // mut[T] -> ref[T] coercion.
 func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if t != nil && types.IsIface(t) && !types.Identical(et, t) && !types.IsUntyped(et) && !b.isNil(e) {
+		// box or other interface -> owned interface (moves)
+		op := b.expr(e)
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &Builtin{Name: "iface", Args: []Operand{op}, Type: t}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
+	if t != nil && types.IsIfaceRef(t) && !types.Identical(et, t) {
+		// ref/mut of T or of another interface -> borrowed interface
+		p := b.refSource(e)
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvIface, Type: t.Elem}}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
 	if t != nil && t.Kind == types.Fn && et.Kind == types.OwnFn {
 		// borrow an owning closure as a func value
 		tmp := b.temp(t, e.Pos())
@@ -90,6 +104,9 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 // mut[T] places so the caller keeps its reference.
 func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 	et := b.typeOf(e)
+	if (types.IsIface(t) || types.IsIfaceRef(t)) && !types.Identical(et, t) {
+		return b.exprTo(e, t)
+	}
 	if et.Kind == types.Fn && t.Kind == types.Fn && b.tv(e).Mode == types.Variable {
 		tmp := b.temp(t, e.Pos())
 		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.place(e), Pos: e.Pos()}, true, e.Pos())
@@ -106,6 +123,42 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 		return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}
 	}
 	return b.exprTo(e, t)
+}
+
+// refSource returns the place a reference expression designates, with
+// boxes stripped (the dynamic value of a borrowed interface): x for &x and
+// mut(x), else *e.
+func (b *builder) refSource(e ast.Expr) Place {
+	switch x := types.Unparen(e).(type) {
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			switch types.Unparen(x.X).(type) {
+			case *ast.CompositeLit, *ast.FuncLit:
+			default:
+				return b.derefBoxes(b.place(x.X))
+			}
+		}
+	case *ast.CallExpr:
+		if ci := b.info.Calls[x]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "mut" {
+			if _, ok := types.Unparen(x.Args[0]).(*ast.SliceExpr); !ok {
+				return b.derefBoxes(b.place(x.Args[0]))
+			}
+		}
+	}
+	return b.derefAll(b.placeOrTemp(e))
+}
+
+func (b *builder) derefBoxes(p Place) Place {
+	for b.fn.PlaceType(p).Kind == types.Box {
+		p = p.WithProj(Proj{Kind: ProjDeref})
+	}
+	return p
+}
+
+// ifacePlace returns the interface-typed place of an owned interface or
+// borrowed interface expression.
+func (b *builder) ifacePlace(e ast.Expr) Place {
+	return b.derefAll(b.placeOrTemp(e))
 }
 
 // viewTemp stores a view borrow in a fresh temporary of type t and returns
@@ -279,6 +332,10 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	case *ast.SelectorExpr, *ast.StarExpr:
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
+	case *ast.TypeAssertExpr:
+		ai := b.info.Asserts[e]
+		p := b.ifacePlace(e.X)
+		return &Ref{Mut: ai.Mut, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvAssert, Type: ai.Target, Iface: ai.Iface, Mode: AssertPanic}}
 	case *ast.SliceExpr:
 		if !types.IsString(b.typeOf(e.X)) {
 			return b.sliceRef(e, false)
@@ -428,8 +485,18 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			args = append(args, b.argTo(a, ci.Sig.Params[i]))
 		}
 		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos()}
+	case types.CallIface:
+		recv := b.ifacePlace(ci.Recv)
+		var args []Operand
+		for i, a := range e.Args {
+			args = append(args, b.argTo(a, ci.Sig.Params[i]))
+		}
+		return &CallIface{Recv: recv, Iface: ci.Iface, Index: ci.Index, Mut: ci.Mut, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallConversion:
 		a := e.Args[0]
+		if types.IsIface(ci.Conv) || types.IsIfaceRef(ci.Conv) {
+			return &Use{Op: b.exprTo(a, ci.Conv)}
+		}
 		from := b.typeOf(a)
 		var op Operand
 		if types.IsBasic(from) && !types.IsString(from) || types.IsUntyped(from) {
@@ -443,6 +510,16 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	case types.CallFmt:
 		f := &Fmt{Name: ci.Name}
 		args := e.Args
+		if ci.Name == "Errorf" {
+			f.Name = "Sprintf"
+			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+			for _, a := range args[1:] {
+				f.Args = append(f.Args, b.exprRead(a))
+			}
+			msg := b.temp(types.TString, e.Pos())
+			b.assign(Place{Local: msg}, f, true, e.Pos())
+			return &Call{Func: b.info.ErrorsNew, Args: []Operand{placeOp(Place{Local: msg}, types.TString)}}
+		}
 		if ci.Name == "Printf" || ci.Name == "Sprintf" {
 			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
 			args = args[1:]

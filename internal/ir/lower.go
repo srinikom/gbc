@@ -35,6 +35,10 @@ type builder struct {
 	defers []*deferRec
 	deferM map[*ast.DeferStmt]*deferRec
 	temps  []*scope
+	// extend: temporaries of the statement being lowered belong to the
+	// enclosing scope (init statements of if/switch: they live until the
+	// end of the whole statement, like Rust's if-let scrutinee).
+	extend bool
 }
 
 // Build lowers every checked function to IR. It must only be called when
@@ -143,6 +147,13 @@ func inferCaptureModes(fn *Func) {
 				mark(r.Place)
 			case *CallValue:
 				mark(r.Callee)
+				for _, a := range r.Args {
+					op(a)
+				}
+			case *CallIface:
+				if r.Mut {
+					mark(r.Recv)
+				}
 				for _, a := range r.Args {
 					op(a)
 				}
@@ -297,6 +308,11 @@ func (b *builder) cleanup(sc *scope, pos token.Pos) {
 // withTemps runs f with a fresh temporary scope and destroys the temporaries
 // afterwards (end of full expression / statement).
 func (b *builder) withTemps(pos token.Pos, f func()) {
+	if b.extend && len(b.temps) == 0 {
+		b.extend = false
+		f()
+		return
+	}
 	ts := &scope{}
 	b.temps = append(b.temps, ts)
 	f()
@@ -432,6 +448,8 @@ func (b *builder) stmt(s ast.Stmt) {
 		b.branch(s)
 	case *ast.DeferStmt:
 		b.deferStmt(s)
+	case *ast.TypeSwitchStmt:
+		b.typeSwitch(s)
 	}
 }
 
@@ -541,6 +559,22 @@ func (b *builder) discard(p pending, pos token.Pos) {
 }
 
 func (b *builder) tupleDefine(lhs []*ast.Ident, rhs ast.Expr, isVar bool) {
+	if ta, ok := types.Unparen(rhs).(*ast.TypeAssertExpr); ok && b.info.Asserts[ta] != nil && b.info.Asserts[ta].CommaOk {
+		b.commaOk(ta, func(i int, rv Rvalue, pos token.Pos) {
+			n := lhs[i]
+			if n.Name == "_" {
+				return
+			}
+			if v, ok := b.info.Defs[n].(*types.Var); ok {
+				id := b.newLocal(n.Name, v.Type, n.Pos(), LocalUser)
+				b.vars[v] = id
+				b.assign(Place{Local: id}, rv, true, n.Pos())
+			} else {
+				b.assign(b.varPlace(n), rv, false, n.Pos())
+			}
+		})
+		return
+	}
 	tt := b.typeOf(rhs)
 	tmp := b.temp(tt, rhs.Pos())
 	b.assign(Place{Local: tmp}, b.rvalue(rhs), true, rhs.Pos())
@@ -596,6 +630,15 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 			}
 		}
 	case token.ASSIGN:
+		if ta, ok := types.Unparen(s.Rhs[0]).(*ast.TypeAssertExpr); ok && len(s.Lhs) == 2 && b.info.Asserts[ta] != nil && b.info.Asserts[ta].CommaOk {
+			b.commaOk(ta, func(i int, rv Rvalue, pos token.Pos) {
+				if id, ok := s.Lhs[i].(*ast.Ident); ok && id.Name == "_" {
+					return
+				}
+				b.assign(b.place(s.Lhs[i]), rv, false, s.Lhs[i].Pos())
+			})
+			return
+		}
 		if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 			tt := b.typeOf(s.Rhs[0])
 			tmp := b.temp(tt, s.Rhs[0].Pos())
@@ -723,10 +766,18 @@ func (b *builder) cond(e ast.Expr) Operand {
 	return op
 }
 
+// initStmt lowers the init statement of if/switch; its temporaries live
+// until the end of the whole statement.
+func (b *builder) initStmt(s ast.Stmt) {
+	b.extend = true
+	b.stmt(s)
+	b.extend = false
+}
+
 func (b *builder) ifStmt(s *ast.IfStmt) {
 	b.pushScope()
 	if s.Init != nil {
-		b.stmt(s.Init)
+		b.initStmt(s.Init)
 	}
 	c := b.cond(s.Cond)
 	thenB, join := b.newBlock(), b.newBlock()
@@ -913,7 +964,7 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 func (b *builder) switchStmt(s *ast.SwitchStmt) {
 	b.pushScope()
 	if s.Init != nil {
-		b.stmt(s.Init)
+		b.initStmt(s.Init)
 	}
 	var tag Operand
 	hasTag := s.Tag != nil
@@ -1172,4 +1223,104 @@ func (b *builder) runDefers(pos token.Pos) {
 		b.gotoBlock(join)
 		b.cur = join
 	}
+}
+
+// ---- interfaces ----
+
+// commaOk lowers v, ok := x.(T): ok is a type test and v refers to the
+// dynamic value, or to a static zero value of T when the test fails.
+func (b *builder) commaOk(ta *ast.TypeAssertExpr, store func(i int, rv Rvalue, pos token.Pos)) {
+	ai := b.info.Asserts[ta]
+	p := b.ifacePlace(ta.X)
+	ok := b.temp(types.TBool, ta.Pos())
+	b.assign(Place{Local: ok}, &TypeTest{Op: Operand{Kind: OpRead, Place: p, Type: b.fn.PlaceType(p)}, Target: ai.Target}, true, ta.Pos())
+	store(0, &Ref{Place: p, Pos: ta.Pos(), Conv: &RefConv{Kind: ConvAssert, Type: ai.Target, Iface: ai.Iface, Mode: AssertZero}}, ta.Pos())
+	store(1, &Use{Op: Operand{Kind: OpCopy, Place: Place{Local: ok}, Type: types.TBool}}, ta.Pos())
+}
+
+// typeSwitch lowers a type switch to a chain of type tests on the subject;
+// clause bindings borrow the dynamic value (or the interface itself).
+func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
+	b.pushScope()
+	if s.Init != nil {
+		b.initStmt(s.Init)
+	}
+	info := b.info.Switches[s]
+	var x ast.Expr
+	switch a := s.Assign.(type) {
+	case *ast.AssignStmt:
+		x = a.Rhs[0].(*ast.TypeAssertExpr).X
+	case *ast.ExprStmt:
+		x = a.X.(*ast.TypeAssertExpr).X
+	}
+	pos := x.Pos()
+	xt := b.typeOf(x)
+	var subj Place
+	switch {
+	case types.IsIface(xt) && b.tv(x).Mode == types.Variable:
+		r := b.newLocal("", types.NewRef(xt), pos, LocalTemp)
+		b.assign(Place{Local: r}, &Ref{Place: b.place(x), Pos: pos}, true, pos)
+		subj = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+	case types.IsIface(xt):
+		t := b.newLocal("", xt, pos, LocalTemp)
+		b.assignExpr(Place{Local: t}, x, xt, true)
+		subj = Place{Local: t}
+	default: // ref[I] / mut[I]
+		r := b.newLocal("", xt, pos, LocalTemp)
+		b.assign(Place{Local: r}, &Use{Op: b.argTo(x, xt)}, true, pos)
+		subj = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+	}
+	it := info.Iface
+	read := Operand{Kind: OpRead, Place: subj, Type: it}
+	end := b.newBlock()
+	clauses := s.Body.List
+	bodies := make([]*Block, len(clauses))
+	for i := range clauses {
+		bodies[i] = b.newBlock()
+	}
+	var defaultBody *Block
+	for i, cl := range clauses {
+		cc := cl.(*ast.CaseClause)
+		if cc.List == nil {
+			defaultBody = bodies[i]
+			continue
+		}
+		for _, t := range info.Cases[i] {
+			c := b.newLocalNoScope("", types.TBool, cc.Pos(), LocalTemp)
+			if t == nil {
+				b.assign(Place{Local: c}, &Builtin{Name: "isnil", Args: []Operand{read}, Type: types.TBool}, true, cc.Pos())
+			} else {
+				b.assign(Place{Local: c}, &TypeTest{Op: read, Target: t}, true, cc.Pos())
+			}
+			next := b.newBlock()
+			b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: c}, Type: types.TBool}, Then: bodies[i].ID, Else: next.ID})
+			b.cur = next
+		}
+	}
+	if defaultBody != nil {
+		b.gotoBlock(defaultBody)
+	} else {
+		b.gotoBlock(end)
+	}
+	b.loops = append(b.loops, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
+	for i, cl := range clauses {
+		cc := cl.(*ast.CaseClause)
+		b.cur = bodies[i]
+		b.pushScope()
+		if v := info.Vars[i]; v != nil {
+			id := b.newLocal(v.Name, v.Type, v.Pos, LocalUser)
+			b.vars[v] = id
+			conv := &RefConv{Kind: ConvIface, Type: it}
+			if cs := info.Cases[i]; len(cs) == 1 && cs[0] != nil {
+				conv = &RefConv{Kind: ConvAssert, Type: cs[0], Iface: it, Mode: AssertUnchecked}
+			}
+			b.assign(Place{Local: id}, &Ref{Mut: info.Mut, Place: subj, Pos: v.Pos, Conv: conv}, true, v.Pos)
+		}
+		b.stmtList(cc.Body)
+		b.popScope(cc.End())
+		b.gotoBlock(end)
+	}
+	b.loops = b.loops[:len(b.loops)-1]
+	b.cur = end
+	b.popScope(s.End())
 }
