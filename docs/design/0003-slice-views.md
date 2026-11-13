@@ -1,0 +1,175 @@
+# 0003 — Slice views (`view[T]`, `mutview[T]`)
+
+Status: accepted (M6). Builds on 0001 (ownership model).
+
+## Motivation
+
+In Go, `s[a:b]` creates a second slice header that aliases the backing
+array of `s`. Writes through either alias are visible through the other, and
+`append` on either may or may not reallocate, so whether the aliases still
+share storage depends on capacity at run time. Without a tracing GC or
+reference counting this cannot be made memory-safe: freeing the backing
+store when one alias is dropped would leave the other dangling.
+
+GBC therefore treats sub-slicing as **borrowing**: `s[a:b]` produces a
+non-owning window into `s`'s elements that is checked by the borrow checker
+exactly like `ref`/`mut`. Owned sub-slices are obtained explicitly with
+`clone(s[a:b])`.
+
+Existing Go programs are expected to reach GBC through a source translator
+(planned), which rewrites `[]T` parameters that are only read or written in
+place into `view[T]`/`mutview[T]`. Direct Go compatibility of view-using code
+is therefore not a goal.
+
+## Types
+
+| Type | Meaning | Copy | Drop | Zero value |
+|---|---|---|---|---|
+| `view[T]` | shared, read-only window of contiguous `T` elements | yes | no | none |
+| `mutview[T]` | exclusive, writable window | no (moves; reborrowed implicitly when passed) | no | none |
+
+Views are **reference types**: the same placement rules as `ref`/`mut` apply.
+They may be locals, parameters and single results, and may not be stored in
+struct fields, slices, arrays, boxes, or other references.
+
+Representation: `{T *ptr; int64 len}`. Views have no capacity.
+
+## Creating views
+
+| Expression | Type | Borrows |
+|---|---|---|
+| `s[a:b]`, `s[a:]`, `s[:b]`, `s[:]` (s a slice or array, possibly through ref/mut/box) | `view[T]` | `s` shared |
+| `mut(s[a:b])` | `mutview[T]` | `s` exclusively |
+| `v[a:b]` (v a view) | `view[T]` | reborrow of `*v` |
+| `mut(m[a:b])` (m a mutview) | `mutview[T]` | exclusive reborrow of `*m` |
+| `&s` where `view[T]` expected (s a `[]T`) — via `ref[[]T]` coercion | `view[T]` | `s` shared |
+
+Coercions at assignments, arguments and returns:
+
+* `mutview[T]` → `view[T]` (shared reborrow, like `mut[T]` → `ref[T]`);
+* `ref[[]T]` / `mut[[]T]` → `view[T]`; `mut[[]T]` → `mutview[T]`;
+* `mutview[T]` arguments are reborrowed implicitly, so the caller keeps
+  its view.
+
+Bounds `0 ≤ a ≤ b ≤ len` are checked at run time; a violation panics with
+`runtime error: slice bounds out of range [a:b] with length n` (exit 2,
+abort strategy). Three-index slices `s[a:b:c]` are rejected (no capacity).
+Slicing strings is unchanged: it copies and yields an owned `string`.
+
+## Operations
+
+* `len(v)`; `cap(v)` is rejected.
+* `v[i]` reads an element (bounds-checked); `m[i] = x` writes through a
+  `mutview`; writes through a `view` are mutability errors. Elements cannot
+  be moved out of a view (use `take(m[i])` on a `mutview`, or `clone`).
+* `&v[i]` / `mut(m[i])` borrow an element (reborrows of the view).
+* `for i := range v`, `for i, x := range v` (x requires a copyable element
+  type, as for slices).
+* `clone(v)` returns a new owned `[]T` (deep copy; element type must be
+  cloneable).
+* `copy(dst, src) int` copies `min(len(dst), len(src))` elements and returns
+  the count. `dst` must be writable: a `mutview`, or a slice place / slice
+  expression, which is borrowed mutably for the call; `src` may be any view,
+  slice or array, which is borrowed shared. Elements needing cleanup are
+  cloned into place after the old destination elements are destroyed.
+* Views print like slices with `fmt` (`[1 2 3]`).
+* `append` to a view is rejected: a view is a fixed window and cannot grow
+  the slice it borrows. Append to the owning slice, or `clone` first.
+
+## Borrow-checking rules
+
+A view creation is a loan on the **whole** source place (`s`, or `*r` for a
+reference, or `*v` for a view), shared for `view` and exclusive for
+`mutview`. The existing NLL machinery then gives:
+
+* growth invalidation: `s = append(s, x)`, `s = nil`, moving `s`, or `s`
+  going out of scope while a view of it is live are errors;
+* writes `s[i] = x` while a `view` is live, and any use of `s` while a
+  `mutview` is live, are errors;
+* two live `mutview`s of the same slice conflict, even if their windows are
+  disjoint (elements are not split; see "Unresolved");
+* a returned view must derive from a reference or view parameter;
+  returning a view of a local slice is a lifetime error.
+
+## Examples
+
+Accepted:
+
+```go
+func sum(v view[int]) int {
+	t := 0
+	for _, x := range v {
+		t += x
+	}
+	return t
+}
+
+func fill(m mutview[int], x int) {
+	for i := range m {
+		m[i] = x
+	}
+}
+
+func tail(v view[int]) view[int] { return v[1:] }
+
+func main() {
+	s := []int{1, 2, 3, 4}
+	fmt.Println(sum(s[1:3]))      // 5
+	fill(mut(s[2:]), 0)            // s == [1 2 0 0]
+	fmt.Println(tail(s[:]))        // [2 0 0]
+	part := clone(s[:2])           // owned []int
+	n := copy(mut(s[2:]), part)    // s == [1 2 1 2]
+	fmt.Println(n, s)
+}
+```
+
+Rejected:
+
+```go
+v := s[1:]
+s = append(s, 5)      // error[borrow]: cannot assign to s because it is borrowed
+fmt.Println(v)
+
+v := s[:]
+v[0] = 1              // error[mutability]: cannot assign to *v[_], which is behind a shared reference
+
+a := mut(s[:2])
+b := mut(s[2:])       // error[borrow]: cannot borrow s as mutable more than once at a time
+a[0] = b[0]
+
+func bad() view[int] {
+	s := []int{1}
+	return s[:]       // error[lifetime]: cannot return a reference to local variable s
+}
+
+type T struct{ v view[int] } // error[unsupported]: reference types cannot be stored in a struct field
+
+v = append(v, 1)      // error[type]: cannot append to a view
+```
+
+## Ownership invariants
+
+* A view never owns elements; creating, copying, or discarding a view
+  performs no allocation or cleanup.
+* While any view of `s` is live, `s`'s backing store is neither freed nor
+  reallocated (all such operations are writes/moves/drops of `s`, which
+  conflict with the loan).
+* Exclusive access through a `mutview` excludes all other access to `s`.
+
+## Compatibility impact
+
+Go code using `s[a:b]` on slices compiles only when the result is used
+within the rules above; functions must declare `view[T]`/`mutview[T]`
+parameters where Go would take `[]T`. Programs that rely on aliasing after
+`append`, on three-index slices, or on `cap` of sub-slices are rejected.
+
+## Unresolved questions
+
+* Disjoint mutable windows (`split(mut(s), i) (mutview[T], mutview[T])`) for
+  divide-and-conquer algorithms; requires multiple reference results and is
+  deferred to M10 (lifetime annotations).
+* Whether `[]T` arguments should coerce to `view[T]` without `[:]`
+  (a translator can insert `[:]`; implicit borrowing of owned values would
+  hide a borrow in what looks like a move).
+* Byte views of strings (`view[byte]` from a `string`) for zero-copy
+  parsing.
