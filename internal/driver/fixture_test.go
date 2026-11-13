@@ -93,7 +93,7 @@ func TestRunFixtures(t *testing.T) {
 	}
 }
 
-var errRe = regexp.MustCompile(`// ERROR (\w+) "([^"]*)"`)
+var errRe = regexp.MustCompile(`// ERROR (\w+) "((?:[^"\\]|\\.)*)"`)
 
 func TestFailFixtures(t *testing.T) {
 	root := repoRoot(t)
@@ -114,7 +114,7 @@ func TestFailFixtures(t *testing.T) {
 			var wants []*want
 			for i, line := range strings.Split(string(src), "\n") {
 				for _, m := range errRe.FindAllStringSubmatch(line, -1) {
-					wants = append(wants, &want{line: i + 1, cat: m[1], msg: m[2]})
+					wants = append(wants, &want{line: i + 1, cat: m[1], msg: strings.ReplaceAll(m[2], `\"`, `"`)})
 				}
 			}
 			if len(wants) == 0 {

@@ -229,7 +229,9 @@ func (c *checker) resolveNamed(tn *TypeName) {
 		u = Under(u)
 	}
 	tn.Underlying = u
-	c.noRefInside(u, tn.Spec.Type.Pos(), "a type definition")
+	if IsRef(u) {
+		c.noRefInside(u, tn.Spec.Type.Pos(), "a type definition")
+	}
 }
 
 // noRefInside rejects reference types nested inside aggregates.
@@ -358,6 +360,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 		seen := map[string]bool{}
 		for _, f := range e.Fields.List {
 			ft := c.typ(f.Type)
+			c.noRefInside(ft, f.Type.Pos(), "a struct field")
 			if len(f.Names) == 0 {
 				c.unsupported(f.Pos(), "embedded field")
 				continue

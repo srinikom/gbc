@@ -190,11 +190,11 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 			}
 		}
 	}
-	name := c.placeName(p)
+	name := c.pathName(u) // the variable (or field) that is uninitialized
 	if ok {
 		var d *diag.Diagnostic
-		if u != mp {
-			d = c.errorf(pos, diag.Move, "use of partially moved value: %s (%s was moved)", name, c.pathName(u))
+		if u != mp && !c.isDescendant(mp, u) {
+			d = c.errorf(pos, diag.Move, "use of partially moved value: %s (%s was moved)", c.placeName(p), name)
 		} else {
 			d = c.errorf(pos, diag.Move, "use of moved value: %s", name)
 		}

@@ -22,9 +22,6 @@ func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
 	if id.Name == "_" {
 		return v
 	}
-	if t.Kind != Invalid && containsRef(t) && !IsRef(t) {
-		c.noRefInside(t, id.Pos(), "this variable")
-	}
 	if prev := c.scope.Insert(id.Name, v); prev != nil {
 		c.errorf(id.Pos(), diag.Type, "%s redeclared in this block", id.Name)
 	}
@@ -62,7 +59,12 @@ func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool)
 		if hints != nil {
 			h = hints[i]
 		}
-		out = append(out, c.expr(r, h))
+		tv := c.expr(r, h)
+		if tv.Type.Kind == Tuple && len(tv.Type.Elems) > 1 {
+			c.errorf(r.Pos(), diag.Type, "assignment mismatch: 1 variable but %s returns %d values", exprStr(r), len(tv.Type.Elems))
+			tv = invalid
+		}
+		out = append(out, tv)
 	}
 	return out, false
 }
