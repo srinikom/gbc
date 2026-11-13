@@ -865,6 +865,7 @@ func (g *gen) pushFn(st *types.Type) string {
 	return g.helper(name, func(b *strings.Builder) {
 		fmt.Fprintf(b, "static void %s(%s *s, %s v) {\n", name, ct, et)
 		fmt.Fprintf(b, "\tif (s->len == s->cap) {\n\t\tint64_t nc = s->cap ? s->cap * 2 : 4;\n")
+		fmt.Fprintf(b, "\t\tif (nc <= s->cap || nc > INT64_MAX / (int64_t)sizeof(%s)) gbc_oom();\n", et)
 		fmt.Fprintf(b, "\t\ts->ptr = (%s *)gbc_grow(s->ptr, s->cap * (int64_t)sizeof(%s), nc * (int64_t)sizeof(%s));\n\t\ts->cap = nc;\n\t}\n", et, et, et)
 		b.WriteString("\ts->ptr[s->len++] = v;\n}\n")
 	})
@@ -876,6 +877,7 @@ func (g *gen) makeFn(st *types.Type) string {
 	return g.helper(name, func(b *strings.Builder) {
 		fmt.Fprintf(b, "static %s %s(int64_t len, int64_t cap) {\n", ct, name)
 		b.WriteString("\tif (len < 0 || cap < len) gbc_panic_cstr(\"runtime error: makeslice: len out of range\");\n")
+		fmt.Fprintf(b, "\tif (cap > INT64_MAX / (int64_t)sizeof(%s)) gbc_panic_cstr(\"runtime error: makeslice: cap out of range\");\n", et)
 		fmt.Fprintf(b, "\t%s s = {0};\n\tif (cap > 0) s.ptr = (%s *)gbc_alloc(cap * (int64_t)sizeof(%s));\n\ts.len = len;\n\ts.cap = cap;\n\treturn s;\n}\n", ct, et, et)
 	})
 }

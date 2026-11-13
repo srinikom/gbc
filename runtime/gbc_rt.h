@@ -64,7 +64,8 @@ __attribute__((noreturn, cold)) static void gbc_oom(void) {
 }
 
 static inline void *gbc_alloc(int64_t size) {
-	if (size <= 0) size = 1;
+	if (size < 0) gbc_oom();
+	if (size == 0) size = 1;
 	void *p = calloc(1, (size_t)size);
 	if (!p) gbc_oom();
 	gbc_allocs++;
