@@ -129,11 +129,30 @@ src[0] = 'x'       // error[borrow]: src is borrowed by tz, t1 and t2
 lo, hi := split(mut(xs[:]), 2) // two disjoint mutable views
 ```
 
+Panics unwind: deferred calls run, then every owned value is destroyed,
+and `recover` works as in Go ([`0009-panics.md`](docs/design/0009-panics.md)):
+
+```go
+func run() int {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println("recovered:", r) // runtime error: integer divide by zero
+		}
+	}()
+	g := Guard{"g"} // its Drop runs while unwinding
+	return div(1, 0)
+}
+```
+
+`-panic=abort` builds exit immediately on a panic instead (no destructors,
+no deferred calls), with slightly smaller binaries.
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
 $ ./gbc check prog.go       # diagnostics only
 $ ./gbc build -o prog prog.go -leakcheck
+$ ./gbc build -panic=abort prog.go
 $ ./gbc emit-c prog.go      # inspect generated C
 ```
 

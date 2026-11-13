@@ -1,7 +1,8 @@
 # 0009 — Panics: unwinding and `recover`
 
-Status: accepted (M11). Supersedes the abort-only rule of 0001 §5. Builds
-on 0001 (cleanup), 0004 (deferred literals), 0005 (interfaces, `error`).
+Status: implemented (M11). Supersedes the abort-only rule of 0001 §5.
+Builds on 0001 (cleanup), 0004 (deferred literals), 0005 (interfaces,
+`error`). Changes from the accepted proposal are marked *(changed)*.
 
 ## Motivation
 
@@ -25,10 +26,13 @@ call ran and no value was destroyed. That is sound but breaks:
   `nil` when there is none. It may only be called directly in the body of
   a function literal used in a `defer` statement (`defer func() { ... }()`);
   elsewhere it is a compile error (Go returns `nil` there). After a
-  recovery the function whose deferred call recovered returns normally,
-  with the **zero values** of its results; therefore `recover` is rejected
-  in functions whose result types have no zero value (references, types
-  with `Drop`, borrowing structs).
+  recovery the function whose deferred call recovered returns normally:
+  *(changed)* like Go, it returns the results a `return` statement set
+  before the panic (a deferred call panicking after `return 7` still
+  returns 7), and the **zero values** of its results otherwise; therefore
+  `recover` is rejected in functions whose result types have no zero value
+  (references, types with `Drop`, borrowing structs). The remaining
+  deferred calls of the function still run.
 * **Panic values.** `panic(v)` takes ownership of `v` as an `any`:
   strings, numbers and booleans are boxed; owned interface values (e.g.
   `error`) move; a borrowed interface (`ref[I]`) is formatted into a
@@ -42,14 +46,24 @@ call ran and no value was destroyed. That is sound but breaks:
   verify that panic paths free everything.
 * **Panics during cleanup.** A panic raised by a deferred call replaces the
   current panic and unwinding continues (Go semantics; the message chain
-  `panic: first` / `panic: second` is printed). A panic raised by a `Drop`
-  method while unwinding aborts the process immediately with
-  `panic during cleanup` (destructors must not panic, as in Rust). Outside
-  unwinding, a panicking `Drop` unwinds like any other panic.
+  `panic: first` / `\tpanic: second` is printed; recovering the second
+  panic discards both, as in Go). *(changed)* A panic escaping a `Drop`
+  method always aborts the process with `fatal error: panic during cleanup
+  (a Drop method panicked)` — while unwinding (as proposed) and also on a
+  normal scope exit: destructors must not panic. Letting a destructor
+  panic unwind outside unwinding would require every destructor call to be
+  a panic point, and a struct's remaining fields to be destroyed by a
+  nested landing; aborting keeps destruction a straight-line operation.
+* **`fmt` and panicking methods** *(added)*. As in Go, a panic in a
+  `String` or `Error` method called by `fmt` is caught and printed in the
+  output (`%!v(PANIC=String method: msg)`); it does not unwind.
 * **Not recoverable:** stack overflow and out-of-memory abort.
 * **`-panic=abort`** keeps the pre-M11 behaviour (print, exit 2, nothing
   runs) for smaller and slightly faster binaries. `recover` then always
-  returns `nil`. The program is checked exactly as with unwinding.
+  returns `nil`, and a panicking `String` method called by `fmt` exits too.
+  The program is checked exactly as with unwinding, and the generated C is
+  the same: the strategy is selected when the C is compiled
+  (`-DGBC_PANIC_ABORT`).
 
 ## Ownership interaction
 
@@ -75,16 +89,40 @@ call ran and no value was destroyed. That is sound but breaks:
 
 * IR: each block records its unwind target (`Block.Unwind`), a landing
   block per number of `defer` statements already passed; landing blocks run
-  the deferred calls (guarded by their flags), destroy all owned locals and
-  end in `Resume`. `panic` is a terminator with an unwind edge. Deferred
-  calls are bracketed by markers so codegen can save/restore the panic
-  state around them.
-* Runtime: a panicking flag and the current panic (value or runtime-error
-  message); raising sets them and returns; generated code checks the flag
-  after calls that may panic and jumps to the landing block; runtime
-  checks jump directly. A whole-program analysis finds functions that can
-  never panic; calls to them need no check.
-* `main` checks the flag after `F_main` returns.
+  the deferred calls (guarded by their flags), destroy all owned locals
+  except the result and end in `Resume`. `panic` is a terminator with an
+  unwind edge. Deferred calls are bracketed by `DeferMark`s so codegen can
+  save/restore the panic state around them. `ir.MayPanic` defines the
+  panic points (runtime checks, calls, `panic`, the end of a deferred call
+  run on a normal exit); the borrow checker and codegen share it.
+* Borrow checker: the state flowing into a landing block is the union of
+  the states before and after every panic point that unwinds to it
+  (initialization, loans); at a panic point the locals live in the landing
+  block are live. Landing blocks destroy every local, so their `Drop`s are
+  not uses by themselves; instead a borrowing value with `Drop` is a use at
+  each panic point where it may be initialized (a small forward analysis).
+* Runtime (`gbc_rt.h`): the current panic is a value (`any`) or a runtime
+  error message, plus the text of the panics it replaced; raising sets a
+  flag and returns. Runtime checks (`GBC_IDX`, `GBC_NN`, division, shifts,
+  slice bounds, assertions, nil maps, `make`) raise and jump to the landing
+  block; the flag is tested after calls. A landing block sets the panic
+  aside (`gbc_land_begin`) so deferred calls and destructors run normally,
+  `recover` takes it from there, and `gbc_land_end` resumes unwinding
+  unless it was recovered. `recover` turns a runtime error message into an
+  `error` value through the prelude (`__gbc_runtimeErrorNew`). `main`
+  tests the flag after `F_main` and calls `gbc_die`.
+* No leaks on a failed check: when a statement moves owned values and may
+  panic, its operands are first evaluated into temporaries, and a failing
+  check destroys the ones moved so far before jumping; an assignment's
+  value is destroyed if the destination's check fails; map inserts destroy
+  the key and value on a nil map; `fmt` evaluates its operands before
+  allocating its buffer (LeakSanitizer found that one).
+* Cost: a whole-program fixpoint finds functions that can never panic
+  (no runtime check, `panic`, indirect call or call to a function that
+  may panic); calls to them need no flag test. Landing blocks with nothing
+  to run return directly. On the benchmarks unwinding costs 0–8% over
+  `-panic=abort` (`fib` compiles to identical code) and up to ~4 KB of
+  binary size.
 
 ## Accepted example
 
@@ -102,8 +140,8 @@ func run() int {
 }
 ```
 
-`run` prints `drop g`, then `recovered: runtime error: integer divide by
-zero`, and returns 0.
+`run` prints `recovered: runtime error: integer divide by zero` (deferred
+calls run first, as at a normal return), then `drop g`, and returns 0.
 
 ## Rejected examples
 
@@ -116,9 +154,16 @@ func f() ref[int] {
 func g() { r := recover() } // error: recover must be called in a deferred function literal
 
 func h(s string) {
-	defer func() { fmt.Println(s) }()
-	t := s       // error: s moved, but the deferred literal may run after a panic below
-	work(t)
+	defer func() { fmt.Println(s) }() // error: use of moved value: s
+	t := s // note: value moved here; a panic after this point unwinds the
+	work(t) //      function and runs the deferred function
+}
+
+func k(b *int, xs []int) int {
+	defer func() { fmt.Println(*b) }() // error: use of moved value: b
+	take(b)      // take may panic after b moved into it
+	b = new(int) // reinitializing afterwards does not help
+	return xs[3]
 }
 ```
 
@@ -133,9 +178,25 @@ func h(s string) {
   `nil`.
 * Assertions on recovered values work for strings/numbers (`r.(string)` is
   a `ref[string]`) and errors.
+* Runtime errors are plain `error` values: `r.(runtime.Error)` is not
+  available.
+* `panic` takes strings, numbers, booleans and interface values (as
+  before); other values must be put in an interface (`panic(&T{...})`).
+
+## Testing
+
+* Run fixtures: `recover.go` (marked `gocompat`: output identical to `go
+  run`), `unwind.go` (destructor output on every kind of panic path, leak
+  checked), `panic_unrecovered.go` (chained message, status 2, no leak),
+  `panic_drop.go` (abort), `panic_abort.go` (`// panic: abort` header);
+  the eight runtime-error fixtures from M3–M10 now unwind.
+* Fail fixtures: `recover_types.go`, `unwind_borrow.go`.
+* All run fixtures pass under ASan/UBSan/LSan; every compiling single-line
+  deletion of the new fixtures produces valid C; fuzzing clean.
 
 ## Unresolved questions
 
 * Named results (needed for the full `err = recover()` idiom).
 * Panics in concurrent code (M12: per-thread panic state).
 * Stack traces.
+* Stack overflow is still a SIGSEGV, not a recoverable or reported panic.

@@ -9,7 +9,7 @@ Last updated: 2026-11-13.
 | M0 | Project skeleton | ✅ done |
 | M1 | Core language | ✅ done |
 | M2 | Ownership analysis | ✅ done |
-| M3 | Cleanup (drop elaboration, Drop, defer, abort) | ✅ done |
+| M3 | Cleanup (drop elaboration, Drop, defer, abort) | ✅ done (abort superseded by M11) |
 | M4 | Verification infrastructure | ✅ done |
 | M5 | Performance tracking | ✅ baseline recorded |
 | M6 | Slice views (`view[T]`, `mutview[T]`, `copy`) | ✅ done |
@@ -18,17 +18,20 @@ Last updated: 2026-11-13.
 | M8 | Interfaces (owned/borrowed, assertions, type switches, `error`) | ✅ done |
 | M9 | Maps (owned `map[K]V`, entry borrows, insertion-order iteration) | ✅ done |
 | M10 | Lifetime annotations (`[a lifetime]`, `ref[T, a]`, borrowing structs, `split`) | ✅ done |
-| M11–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M11 | Panic unwinding (`recover`, cleanup on panic, `-panic=abort`) | ✅ done |
+| M12–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 32 programs, golden stdout, built with the leak check
+* `testdata/run/` — 36 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
-  structs, and 8 runtime panic cases). 9 are marked
+  structs, 8 runtime panic cases that now unwind, unwinding/recover
+  (`recover.go`, `unwind.go`), an unrecovered chained panic, a panicking
+  `Drop`, and one `// panic: abort` build). 10 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 29 programs, 305 `// ERROR category "message"`
+* `testdata/fail/` — 31 programs, 318 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -66,7 +69,11 @@ Last updated: 2026-11-13.
   Drop of borrowing structs as a use, reference results of closures and
   interface methods, invalid lifetime declarations, borrowing structs in
   slices/maps/boxes/owning closures, lifetime-naming methods as values or
-  interface implementations).
+  interface implementations), and panics (`recover_types.go`,
+  `unwind_borrow.go`: `recover` outside deferred literals or in functions
+  without zero results, values moved before a later panic point that a
+  deferred literal uses, borrowing values with `Drop` live at panic
+  points).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -84,15 +91,17 @@ Last updated: 2026-11-13.
 
 | benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB) | go max RSS (KB) | output match |
 |---|---|---|---|---|---|---|
-| binarytrees | 0.14 | 1.93 | 4.37 | 34048 | 35888 | yes |
-| fib | 0.14 | 0.04 | 0.05 | 1280 | 2048 | yes |
-| sieve | 0.12 | 0.11 | 0.12 | 20864 | 22016 | yes |
-| strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
-| mergesort (M6, views; Go twin uses sub-slices) | 0.16 | 0.49 | 0.53 | 32640 | 33920 | yes |
-| closures (M7, comparator quicksort + generator) | 0.16 | 0.27 | 0.32 | 16896 | 17920 | yes |
-| shapes (M8, dynamic dispatch + type switch + errors) | 0.26 | 0.11 | 0.11 | 1664 | 2176 | yes |
-| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.24 | 0.42 | 0.57 | 58472 | 32000 | yes |
-| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.17 | 0.36 | 0.49 | 34020 | 107376 | yes |
+| binarytrees | 0.17 | 1.98 | 3.99 | 34048 | 36336 | yes |
+| fib | 0.15 | 0.04 | 0.06 | 1280 | 1920 | yes |
+| sieve | 0.15 | 0.12 | 0.11 | 20864 | 21888 | yes |
+| strings | 0.20 | 0.12 | 0.13 | 12256 | 14428 | yes |
+| mergesort (M6, views; Go twin uses sub-slices) | 0.19 | 0.49 | 0.54 | 32512 | 33792 | yes |
+| closures (M7, comparator quicksort + generator) | 0.19 | 0.29 | 0.32 | 16896 | 18048 | yes |
+| shapes (M8, dynamic dispatch + type switch + errors) | 0.29 | 0.11 | 0.11 | 1664 | 2176 | yes |
+| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.27 | 0.41 | 0.59 | 58472 | 31488 | yes |
+| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.20 | 0.35 | 0.48 | 34016 | 108872 | yes |
+
+(M11 numbers; GBC binaries use the default unwinding strategy.)
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -102,15 +111,33 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 
 | benchmark | gbc | gbc stripped | gbc static stripped | go | go -s -w |
 |---|---|---|---|---|---|
-| binarytrees | 16976 | 14472 | 823728 | 2418497 | 1605794 |
-| fib | 16608 | 14472 | 819632 | 2405543 | 1597602 |
-| sieve | 16840 | 14472 | 823728 | 2405470 | 1597602 |
-| strings | 21144 | 18568 | 827824 | 2419481 | 1605794 |
-| mergesort | 17128 | 14472 | 823728 | 2405957 | 1597602 |
-| closures | 17264 | 14472 | 823728 | 2406413 | 1597602 |
-| shapes | 22344 | 18648 | 877008 | 2428671 | 1613986 |
-| maps | 21488 | 18568 | 827824 | 2413839 | 1601698 |
-| tokenize | 17136 | 14472 | 823728 | 2406174 | 1597602 |
+| binarytrees | 21640 | 18568 | 827824 | 2418497 | 1605794 |
+| fib | 16864 | 14472 | 823728 | 2405543 | 1597602 |
+| sieve | 17392 | 14472 | 823728 | 2405470 | 1597602 |
+| strings | 21712 | 18568 | 827824 | 2419481 | 1605794 |
+| mergesort | 21744 | 18568 | 827824 | 2405957 | 1597602 |
+| closures | 21960 | 18568 | 827824 | 2406413 | 1597602 |
+| shapes | 27112 | 22744 | 881104 | 2428671 | 1613986 |
+| maps | 22064 | 18568 | 827824 | 2413839 | 1601698 |
+| tokenize | 21896 | 18568 | 827824 | 2406174 | 1597602 |
+
+Panic strategy (M11): unwinding vs `-panic=abort`, best of 3 runs. The
+unwinding cost is the flag test after calls to functions that may panic
+and the landing blocks; calls to functions that can never panic are not
+tested (`fib` compiles to identical code). Run-time differences are within
+0–8%; binaries grow by up to ~4.4 KB.
+
+| benchmark | unwind run (s) | abort run (s) | unwind size | abort size |
+|---|---|---|---|---|
+| binarytrees | 1.98 | 1.97 | 21640 | 17288 |
+| closures | 0.28 | 0.26 | 21960 | 17600 |
+| fib | 0.03 | 0.03 | 16864 | 16608 |
+| maps | 0.41 | 0.40 | 22064 | 21832 |
+| mergesort | 0.48 | 0.48 | 21744 | 17504 |
+| shapes | 0.11 | 0.10 | 27112 | 22648 |
+| sieve | 0.11 | 0.11 | 17392 | 17152 |
+| strings | 0.11 | 0.11 | 21712 | 21400 |
+| tokenize | 0.35 | 0.36 | 21896 | 21616 |
 
 Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
 at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger), ≈ 63 ms/op at
@@ -118,7 +145,10 @@ M8 (24 fixtures); at M9 (29 fixtures) the same machine, noisier that day,
 measured ≈ 85 ms for the M8 tree and ≈ 104 ms for M9 — proportional to the
 added fixtures; at M10 (32 fixtures) ≈ 125 ms, while the M9 and M10
 compilers take the same time on the same 29 fixtures (≈ 101 vs ≈ 106 ms,
-within noise). On the
+within noise). At M11 the compiler is ≈ 10–15% slower on the M10 fixture
+set (≈ 107–130 ms for M10 vs ≈ 136–146 ms, 20×3 runs): every panic point
+adds unwind edges to the analyses and landing blocks to codegen; all 36
+fixtures take ≈ 144–167 ms. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -137,6 +167,14 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   returning a reference obtained through an exclusive field (a lending
   iterator) needs an elided result. Unannotated results still borrow
   from all reference arguments.
+* Panics (M11): no named results, so the Go idiom of setting `err` from
+  a recovered panic needs a captured variable; runtime errors are plain
+  `error` values (no `runtime.Error`); `panic` accepts strings, numbers,
+  booleans and interfaces only; a panic escaping a `Drop` method always
+  aborts; stack overflow is a SIGSEGV; no stack traces. The borrow
+  checker treats every call as a possible panic point (a deferred literal
+  cannot use a value moved into any later call, even one that never
+  panics) — the no-panic analysis is used only by codegen.
 * `for i, v := range s` holds a shared borrow of `s` for the whole loop.
 * Slice/array elements are treated as one place for overlap (borrowing
   `&s[0]` blocks writes to `s[1]`).
@@ -255,3 +293,26 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   compiling line-deletion mutants of the new run fixtures produce valid C;
   sanitizer and 2.5-minute fuzz runs clean; `tokenize` benchmark ≈ 1.35×
   faster than Go with a third of its peak memory.
+* 2026-11-13 — M11 panic unwinding: proposal 0009. IR landing blocks per
+  number of registered deferred calls (run deferred calls, destroy every
+  owned local, `Resume`), unwind targets on blocks, `DeferMark`s around
+  deferred calls; `ir.MayPanic` defines panic points for the borrow
+  checker (unwind edges for init/loan/liveness analyses, `Drop` of
+  borrowing values as a use where they may be initialized) and codegen.
+  `recover` (deferred literals only; zero-valued results), runtime errors
+  recovered as `error` values with Go's messages, Go-style chained
+  messages, `fmt` catching `String`/`Error` panics, `-panic=abort` as a C
+  compile-time switch. Found on the way: deferred literals run at an early
+  return before their `defer` statement read uninitialized captures
+  (latent since M7; only lowered defers run now); comparing with `go run`
+  showed a recovering function must return the results its `return`
+  already set, and that a recovered panic discards the panics it
+  replaced; a value destroyed on a failed check ran its `Drop` with the
+  panic flag set (cleanup now clears it); LeakSanitizer found `fmt`'s
+  buffer leaking when an operand check failed. Decision change: a panic
+  escaping `Drop` aborts in every context, not only while unwinding
+  (documented in 0009). 4 run fixtures (`recover.go` gocompat, identical
+  to Go), 2 fail fixtures (13 annotations); all 337 compiling
+  line-deletion mutants of the new and defer/closure/interface fixtures
+  produce valid C; sanitizer and fuzz runs clean; unwinding costs 0–8% vs
+  `-panic=abort`.

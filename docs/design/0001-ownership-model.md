@@ -126,8 +126,11 @@ only from the arguments whose types carry the result's lifetimes):
   variables only during the call and sees their final values (see 0004).
   `defer` inside a loop and `defer` of other function values are unsupported.
 * `panic` and runtime errors (index out of range, nil box dereference,
-  division by zero) **abort** the process (exit status 2). Destructors and
-  deferred calls do not run on panic. `recover` is unsupported.
+  division by zero) **unwind** (since M11, docs/design/0009-panics.md):
+  each frame runs its deferred calls, then destroys its owned locals;
+  `recover` in a deferred literal stops the panic. `-panic=abort` keeps
+  the original strategy: exit with status 2, no destructor or deferred call
+  runs. A panic escaping a `Drop` method always aborts.
 
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
@@ -192,7 +195,7 @@ func bad() ref[int] { x := 1; return &x } // error[lifetime]
 * Lifetime annotations for functions returning references derived from a
   subset of arguments; references stored in aggregates.
 * Disjoint mutable views (`split`) — see 0003.
-* Unwinding panics with cleanup and `recover`.
+* ~~Unwinding panics with cleanup and `recover`.~~ Done in M11 (0009).
 * Shared ownership (explicit `Rc`-like type with documented cycle behavior).
 * Concurrency (`Send`/`Sync`-like transfer permissions) — see AGENTS.md; not
   enabled until designed.
