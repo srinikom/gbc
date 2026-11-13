@@ -1,0 +1,144 @@
+// Package driver wires the compiler phases together:
+//
+//	parse (frontend) -> check (types) -> lower (ir) -> borrow check (borrow)
+//	-> C generation (codegen) -> system C compiler.
+//
+// Each phase runs only if the previous ones produced no diagnostics. Compiler
+// crashes are converted into "internal" diagnostics.
+package driver
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime/debug"
+	"time"
+
+	"gbc/internal/borrow"
+	"gbc/internal/codegen"
+	"gbc/internal/diag"
+	"gbc/internal/frontend"
+	"gbc/internal/ir"
+	"gbc/internal/types"
+)
+
+// Result is the outcome of compiling a package to C.
+type Result struct {
+	Fset   *token.FileSet
+	Diags  *diag.List
+	Prog   *ir.Program
+	C      string
+	Timing map[string]time.Duration
+}
+
+func (r *Result) OK() bool { return !r.Diags.HasErrors() }
+
+// CompileSource compiles a single in-memory file.
+func CompileSource(name string, src []byte) *Result {
+	fset := token.NewFileSet()
+	diags := diag.NewList(fset)
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
+	start := time.Now()
+	f := frontend.ParseSource(fset, name, src, diags)
+	r.Timing["parse"] = time.Since(start)
+	if f == nil {
+		return r
+	}
+	return compileFiles(r, []*ast.File{f})
+}
+
+// CompilePaths compiles files or a package directory.
+func CompilePaths(paths []string) *Result {
+	fset := token.NewFileSet()
+	diags := diag.NewList(fset)
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
+	start := time.Now()
+	files := frontend.ParsePaths(fset, paths, diags)
+	r.Timing["parse"] = time.Since(start)
+	if diags.HasErrors() {
+		return r
+	}
+	if len(files) == 0 {
+		diags.Add(token.Position{}, diag.Syntax, "no Go source files")
+		return r
+	}
+	return compileFiles(r, files)
+}
+
+func compileFiles(r *Result, files []*ast.File) (res *Result) {
+	defer func() {
+		if p := recover(); p != nil {
+			r.Diags.Add(token.Position{}, diag.Internal, fmt.Sprintf("internal compiler error: %v\n%s", p, debug.Stack()))
+			res = r
+		}
+	}()
+	phase := func(name string, f func()) bool {
+		if r.Diags.HasErrors() {
+			return false
+		}
+		start := time.Now()
+		f()
+		r.Timing[name] = time.Since(start)
+		return !r.Diags.HasErrors()
+	}
+	var info *types.Info
+	phase("check", func() { info = types.Check(r.Fset, files, r.Diags) })
+	phase("lower", func() { r.Prog = ir.Build(info) })
+	phase("borrow", func() { borrow.Check(r.Prog, r.Diags) })
+	phase("codegen", func() { r.C = codegen.Generate(r.Prog) })
+	return r
+}
+
+// BuildOptions controls native code generation.
+type BuildOptions struct {
+	CC        string // C compiler (default: $CC or "cc")
+	Opt       string // optimization flag, e.g. "-O2"
+	LeakCheck bool   // compile in the allocation leak check
+	Sanitize  bool   // AddressSanitizer + UBSan
+	KeepC     string // if non-empty, also write the C source here
+}
+
+// BuildBinary compiles C source to an executable at out.
+func BuildBinary(csrc, out string, opts BuildOptions) error {
+	cc := opts.CC
+	if cc == "" {
+		cc = os.Getenv("CC")
+	}
+	if cc == "" {
+		cc = "cc"
+	}
+	opt := opts.Opt
+	if opt == "" {
+		opt = "-O2"
+	}
+	dir, err := os.MkdirTemp("", "gbc-build-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	cfile := filepath.Join(dir, "main.c")
+	if err := os.WriteFile(cfile, []byte(csrc), 0o644); err != nil {
+		return err
+	}
+	if opts.KeepC != "" {
+		if err := os.WriteFile(opts.KeepC, []byte(csrc), 0o644); err != nil {
+			return err
+		}
+	}
+	args := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w", "-o", out, cfile, "-lm"}
+	if opts.LeakCheck {
+		args = append([]string{"-DGBC_LEAKCHECK"}, args...)
+	}
+	if opts.Sanitize {
+		args = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, args...)
+	}
+	cmd := exec.Command(cc, args...)
+	outb, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("C compiler failed: %v\n%s", err, outb)
+	}
+	return nil
+}

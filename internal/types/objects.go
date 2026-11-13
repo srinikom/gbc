@@ -1,0 +1,191 @@
+package types
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+)
+
+// Object is a named language entity: *Var, *Const, *TypeName, *Func,
+// *Builtin or *PkgName.
+type Object interface{ objName() string }
+
+// Var is a local variable, parameter or receiver.
+type Var struct {
+	Name  string
+	Type  *Type
+	Pos   token.Pos
+	ID    int
+	Param bool
+}
+
+type Const struct {
+	Name string
+	Type *Type
+	Val  constant.Value
+	Pos  token.Pos
+}
+
+// RecvKind describes how a method takes its receiver.
+type RecvKind int
+
+const (
+	RecvNone  RecvKind = iota
+	RecvValue          // (x T): copy or move
+	RecvRef            // (x ref[T])
+	RecvMut            // (x mut[T])
+)
+
+type Func struct {
+	Name     string
+	Recv     *Var
+	RecvKind RecvKind
+	RecvBase *TypeName
+	Params   []*Var
+	Results  []*Type
+	Decl     *ast.FuncDecl
+	Pos      token.Pos
+	ID       int
+}
+
+// Result returns the call's result type: TVoid, the single result, or a tuple.
+func (f *Func) Result() *Type {
+	switch len(f.Results) {
+	case 0:
+		return TVoid
+	case 1:
+		return f.Results[0]
+	}
+	return &Type{Kind: Tuple, Elems: f.Results}
+}
+
+// FullName is a stable, human readable name (Type.Method or func).
+func (f *Func) FullName() string {
+	if f.RecvBase != nil {
+		return f.RecvBase.Name + "." + f.Name
+	}
+	return f.Name
+}
+
+type Builtin struct{ Name string }
+
+type PkgName struct{ Name, Path string }
+
+func (o *Var) objName() string      { return o.Name }
+func (o *Const) objName() string    { return o.Name }
+func (o *TypeName) objName() string { return o.Name }
+func (o *Func) objName() string     { return o.Name }
+func (o *Builtin) objName() string  { return o.Name }
+func (o *PkgName) objName() string  { return o.Name }
+
+type Scope struct {
+	parent *Scope
+	objs   map[string]Object
+}
+
+func NewScope(parent *Scope) *Scope { return &Scope{parent: parent, objs: map[string]Object{}} }
+
+func (s *Scope) Lookup(name string) Object {
+	for ; s != nil; s = s.parent {
+		if o, ok := s.objs[name]; ok {
+			return o
+		}
+	}
+	return nil
+}
+
+func (s *Scope) Insert(name string, o Object) Object {
+	if prev, ok := s.objs[name]; ok {
+		return prev
+	}
+	s.objs[name] = o
+	return nil
+}
+
+var universe *Scope
+
+func init() {
+	universe = NewScope(nil)
+	for name, t := range map[string]*Type{
+		"bool": TBool, "int": TInt, "int8": TInt8, "int16": TInt16, "int32": TInt32, "int64": TInt64,
+		"uint": TUint, "uint8": TUint8, "uint16": TUint16, "uint32": TUint32, "uint64": TUint64,
+		"float64": TFloat64, "string": TString, "byte": TUint8, "rune": TInt32,
+	} {
+		universe.Insert(name, &TypeName{Name: name, Underlying: t, typ: t, resolved: true})
+	}
+	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})
+	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
+	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
+	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
+		"mut", "ref", "take", "clone", "min", "max"} {
+		universe.Insert(b, &Builtin{Name: b})
+	}
+}
+
+// Mode classifies an expression.
+type Mode int
+
+const (
+	NoValue  Mode = iota
+	Value         // rvalue
+	Variable      // addressable place
+	Constant
+	TypeExpr
+	BuiltinMode
+	PackageMode
+	FuncMode
+)
+
+// TV records the checked type and mode of an expression.
+type TV struct {
+	Mode Mode
+	Type *Type
+	Val  constant.Value
+}
+
+type CallKind int
+
+const (
+	CallFunc CallKind = iota
+	CallMethod
+	CallBuiltin
+	CallConversion
+	CallFmt // fmt.Println and friends
+)
+
+type CallInfo struct {
+	Kind    CallKind
+	Func    *Func
+	Name    string   // builtin or fmt function name
+	Recv    ast.Expr // receiver expression for methods
+	Conv    *Type    // target type for conversions
+	ElemTyp *Type    // make/new element type
+}
+
+// Info is the output of type checking.
+type Info struct {
+	Types     map[ast.Expr]TV
+	Defs      map[*ast.Ident]Object
+	Uses      map[*ast.Ident]Object
+	Calls     map[*ast.CallExpr]*CallInfo
+	Fields    map[*ast.SelectorExpr]int // field index for field selections
+	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
+	Funcs     []*Func                   // in source order, including methods
+	TypeNames []*TypeName               // in source order
+	Main      *Func
+}
+
+func (in *Info) TypeOf(e ast.Expr) *Type {
+	if tv, ok := in.Types[e]; ok {
+		return tv.Type
+	}
+	return nil
+}
+
+// ObjectOf returns the object an identifier defines or uses.
+func (in *Info) ObjectOf(id *ast.Ident) Object {
+	if o := in.Defs[id]; o != nil {
+		return o
+	}
+	return in.Uses[id]
+}

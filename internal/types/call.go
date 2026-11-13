@@ -1,0 +1,539 @@
+package types
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"strings"
+
+	"gbc/internal/diag"
+)
+
+func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
+	if e.Ellipsis.IsValid() {
+		c.unsupported(e.Ellipsis, "spreading arguments with ...")
+		return invalid
+	}
+	fun := unparen(e.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if id, ok := sel.X.(*ast.Ident); ok {
+			if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
+				c.info.Uses[id] = pk
+				return c.fmtCall(e, sel.Sel)
+			}
+		}
+		x := c.expr(sel.X, nil)
+		if x.Mode == TypeExpr {
+			c.unsupported(sel.Pos(), "method expression")
+			return invalid
+		}
+		if x.Type.Kind == Invalid {
+			c.argsOnly(e)
+			return invalid
+		}
+		base, _, shared := derefAll(x.Type)
+		if base.Kind == Named {
+			if m, ok := base.Name.Methods[sel.Sel.Name]; ok {
+				return c.methodCall(e, sel, x, m, shared)
+			}
+		}
+		// Field selection followed by a call: function-typed fields do not exist.
+		c.selector(sel)
+		c.argsOnly(e)
+		return invalid
+	}
+	if id, ok := fun.(*ast.Ident); ok {
+		switch o := c.scope.Lookup(id.Name).(type) {
+		case *Builtin:
+			c.info.Uses[id] = o
+			c.info.Types[e.Fun] = TV{Mode: BuiltinMode, Type: TInvalid}
+			return c.builtin(e, o.Name, hint)
+		case *Func:
+			c.info.Uses[id] = o
+			c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+			c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: o}
+			c.args(e, o.Params, o.Name)
+			return c.result(o)
+		}
+	}
+	ft := c.expr(e.Fun, nil)
+	switch ft.Mode {
+	case TypeExpr:
+		return c.conversion(e, ft.Type)
+	case Value, Variable, Constant:
+		if ft.Type.Kind != Invalid {
+			c.errorf(e.Pos(), diag.Unsupported, "cannot call non-function %s (function values are not supported)", exprStr(e.Fun))
+		}
+	}
+	c.argsOnly(e)
+	return invalid
+}
+
+func (c *checker) result(f *Func) TV {
+	switch len(f.Results) {
+	case 0:
+		return TV{Mode: NoValue, Type: TVoid}
+	case 1:
+		return TV{Mode: Value, Type: f.Results[0]}
+	}
+	return TV{Mode: Value, Type: f.Result()}
+}
+
+func (c *checker) argsOnly(e *ast.CallExpr) {
+	for _, a := range e.Args {
+		c.expr(a, nil)
+	}
+}
+
+func (c *checker) args(e *ast.CallExpr, params []*Var, name string) {
+	if len(e.Args) != len(params) {
+		which := "not enough"
+		if len(e.Args) > len(params) {
+			which = "too many"
+		}
+		c.errorf(e.Rparen, diag.Type, "%s arguments in call to %s (have %d, want %d)", which, name, len(e.Args), len(params))
+		c.argsOnly(e)
+		return
+	}
+	for i, a := range e.Args {
+		pt := params[i].Type
+		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
+	}
+}
+
+func (c *checker) methodCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV, m *Func, shared bool) TV {
+	c.info.Uses[sel.Sel] = m
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	if m.Name == "Drop" {
+		c.errorf(sel.Sel.Pos(), diag.Type, "Drop cannot be called explicitly: it runs automatically when the value is destroyed")
+	}
+	switch m.RecvKind {
+	case RecvMut:
+		if shared {
+			c.errorf(sel.Pos(), diag.Mutability, "cannot call method %s with mut receiver through a shared reference %s", m.FullName(), exprStr(sel.X))
+		}
+	case RecvValue:
+		if x.Type.Kind == Ref || x.Type.Kind == MutRef || x.Type.Kind == Box {
+			if !IsCopy(m.Recv.Type) && x.Type.Kind != Box {
+				c.errorf(sel.Pos(), diag.Move, "cannot move out of %s to call %s (receiver of non-copyable type %s is taken by value)", exprStr(sel.X), m.FullName(), m.Recv.Type)
+			}
+		}
+	}
+	c.info.Calls[e] = &CallInfo{Kind: CallMethod, Func: m, Recv: sel.X}
+	c.args(e, m.Params, m.FullName())
+	return c.result(m)
+}
+
+func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
+	if len(e.Args) != 1 {
+		c.errorf(e.Pos(), diag.Type, "conversion to %s needs exactly one argument", t)
+		c.argsOnly(e)
+		return invalid
+	}
+	a := e.Args[0]
+	x := c.expr(a, t)
+	if x.Type.Kind == Invalid || t.Kind == Invalid || !c.isValue(a, x) {
+		return invalid
+	}
+	c.info.Calls[e] = &CallInfo{Kind: CallConversion, Conv: t}
+	tu := Under(t)
+	if x.Mode == Constant && IsBasic(tu) && (IsNumeric(x.Type) && IsNumeric(tu) || IsString(x.Type) && IsString(tu) || IsBoolean(x.Type) && IsBoolean(tu)) {
+		v := x.Val
+		if IsInteger(tu) {
+			if !isIntegral(v) {
+				c.errorf(a.Pos(), diag.Type, "cannot convert %s (constant %s) to %s: truncated", exprStr(a), v, t)
+				return invalid
+			}
+			v = constant.ToInt(v)
+		} else if IsFloat(tu) {
+			v = constant.ToFloat(v)
+		}
+		if !c.representable(a, v, t) {
+			return invalid
+		}
+		c.info.Types[a] = TV{Mode: Constant, Type: t, Val: v}
+		return TV{Mode: Constant, Type: t, Val: v}
+	}
+	if IsUntyped(x.Type) {
+		if IsString(tu) && IsInteger(x.Type) {
+			x = c.convert(a, x, TInt32)
+		} else if IsNumeric(tu) && IsNumeric(x.Type) || IsString(tu) && IsString(x.Type) {
+			x = c.convert(a, x, t)
+		} else {
+			x = c.defaultType(a, x)
+		}
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+	}
+	xu := Under(x.Type)
+	switch {
+	case Identical(xu, tu):
+	case IsNumeric(xu) && IsNumeric(tu):
+	case IsString(tu) && IsInteger(xu):
+		// string(rune)
+	case IsString(tu) && xu.Kind == Slice && Identical(xu.Elem, TUint8):
+		// string([]byte): copies
+	case tu.Kind == Slice && Identical(tu.Elem, TUint8) && IsString(xu):
+		// []byte(string): copies
+	default:
+		c.errorf(e.Pos(), diag.Type, "cannot convert %s (type %s) to type %s", exprStr(a), x.Type, t)
+		return invalid
+	}
+	return TV{Mode: Value, Type: t}
+}
+
+func (c *checker) nargs(e *ast.CallExpr, name string, min, max int) bool {
+	n := len(e.Args)
+	if n < min || (max >= 0 && n > max) {
+		c.errorf(e.Pos(), diag.Type, "wrong number of arguments to %s (have %d)", name, n)
+		c.argsOnly(e)
+		return false
+	}
+	return true
+}
+
+func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
+	info := &CallInfo{Kind: CallBuiltin, Name: name}
+	c.info.Calls[e] = info
+	switch name {
+	case "len", "cap":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			return invalid
+		}
+		t, _, _ := derefAll(x.Type)
+		u := Under(t)
+		if x.Mode == Constant && IsString(u) && name == "len" {
+			return TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(int64(len(constant.StringVal(x.Val))))}
+		}
+		if u.Kind == Array {
+			return TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(u.Len)}
+		}
+		if u.Kind == Slice || (name == "len" && IsString(u)) {
+			if IsUntyped(x.Type) {
+				c.convert(e.Args[0], x, TString)
+			}
+			return TV{Mode: Value, Type: TInt}
+		}
+		c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) for %s", exprStr(e.Args[0]), x.Type, name)
+		return invalid
+	case "append":
+		if !c.nargs(e, name, 1, -1) {
+			return invalid
+		}
+		s := c.expr(e.Args[0], hint)
+		if s.Type.Kind == Invalid || !c.isValue(e.Args[0], s) {
+			c.argsOnly(&ast.CallExpr{Args: e.Args[1:]})
+			return invalid
+		}
+		u := Under(s.Type)
+		if u.Kind != Slice {
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) is not a slice", exprStr(e.Args[0]), s.Type)
+			return invalid
+		}
+		for _, a := range e.Args[1:] {
+			c.assign(a, c.expr(a, u.Elem), u.Elem, "argument to append")
+		}
+		return TV{Mode: Value, Type: s.Type}
+	case "make":
+		if !c.nargs(e, name, 2, 3) {
+			return invalid
+		}
+		t := c.typ(e.Args[0])
+		c.info.Types[e.Args[0]] = TV{Mode: TypeExpr, Type: t}
+		for _, a := range e.Args[1:] {
+			c.intIndex(a)
+		}
+		if t.Kind == Invalid {
+			return invalid
+		}
+		if Under(t).Kind != Slice {
+			c.errorf(e.Args[0].Pos(), diag.Unsupported, "make(%s) is not supported; only slices can be made", t)
+			return invalid
+		}
+		elem := Under(t).Elem
+		if !Zeroable(elem) {
+			if tv := c.info.Types[e.Args[1]]; !(tv.Mode == Constant && constant.Sign(tv.Val) == 0) {
+				c.errorf(e.Pos(), diag.Type, "make(%s, n) needs zero values but element type %s has none; start empty and append", t, elem)
+			}
+		}
+		info.ElemTyp = t
+		return TV{Mode: Value, Type: t}
+	case "new":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		t := c.typ(e.Args[0])
+		c.info.Types[e.Args[0]] = TV{Mode: TypeExpr, Type: t}
+		if t.Kind == Invalid {
+			return invalid
+		}
+		if !Zeroable(t) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "new(%s): type has no zero value; use &%s{...}", t, t)
+			return invalid
+		}
+		info.ElemTyp = t
+		return TV{Mode: Value, Type: NewBox(t)}
+	case "panic":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		x = c.defaultType(e.Args[0], x)
+		if !IsBasic(x.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Unsupported, "panic argument must be a string, number or bool (got %s)", x.Type)
+		}
+		return TV{Mode: NoValue, Type: TVoid}
+	case "print", "println":
+		for _, a := range e.Args {
+			x := c.expr(a, nil)
+			if x.Type.Kind == Invalid || !c.isValue(a, x) {
+				continue
+			}
+			x = c.defaultType(a, x)
+			if x.Type.Kind != Invalid && !IsBasic(x.Type) {
+				c.errorf(a.Pos(), diag.Type, "illegal argument %s (type %s) for built-in %s", exprStr(a), x.Type, name)
+			}
+		}
+		return TV{Mode: NoValue, Type: TVoid}
+	case "mut":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+		if x.Mode != Variable {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot borrow %s mutably: it is not an addressable place (assign it to a variable first)", exprStr(e.Args[0]))
+			return invalid
+		}
+		if IsRef(x.Type) {
+			c.errorf(e.Pos(), diag.Unsupported, "cannot borrow reference variable %s: references to references are not supported (pass %s directly; mut references are reborrowed automatically)", exprStr(e.Args[0]), exprStr(e.Args[0]))
+			return invalid
+		}
+		return TV{Mode: Value, Type: NewMutRef(x.Type)}
+	case "ref":
+		c.errorf(e.Pos(), diag.Type, "ref[T] is a type; borrow a value with &x")
+		c.argsOnly(e)
+		return invalid
+	case "take":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+		if x.Mode != Variable {
+			c.errorf(e.Args[0].Pos(), diag.Type, "take requires an addressable place, got %s", exprStr(e.Args[0]))
+			return invalid
+		}
+		if !Zeroable(x.Type) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot take %s: type %s has no zero value to leave behind", exprStr(e.Args[0]), x.Type)
+			return invalid
+		}
+		return TV{Mode: Value, Type: x.Type}
+	case "clone":
+		if !c.nargs(e, name, 1, 1) {
+			return invalid
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			return invalid
+		}
+		x = c.defaultType(e.Args[0], x)
+		t := x.Type
+		if t.Kind == Ref || t.Kind == MutRef {
+			t = t.Elem
+		}
+		if !Cloneable(t) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot clone value of type %s (types with Drop or exclusive references are not cloneable)", t)
+			return invalid
+		}
+		return TV{Mode: Value, Type: t}
+	case "min", "max":
+		if !c.nargs(e, name, 1, -1) {
+			return invalid
+		}
+		var t *Type
+		var tvs []TV
+		for _, a := range e.Args {
+			x := c.expr(a, nil)
+			tvs = append(tvs, x)
+			if x.Type.Kind == Invalid {
+				return invalid
+			}
+			if !IsUntyped(x.Type) {
+				t = x.Type
+			}
+		}
+		if t == nil {
+			for i, a := range e.Args {
+				tvs[i] = c.defaultType(a, tvs[i])
+			}
+			t = tvs[0].Type
+		}
+		for i, a := range e.Args {
+			if !c.assign(a, tvs[i], t, "argument to "+name) {
+				return invalid
+			}
+		}
+		if !IsOrdered(t) || IsString(t) {
+			c.errorf(e.Pos(), diag.Type, "%s requires numeric arguments", name)
+			return invalid
+		}
+		return TV{Mode: Value, Type: t}
+	}
+	c.errorf(e.Pos(), diag.Unsupported, "builtin %s", name)
+	return invalid
+}
+
+// Printable reports whether fmt can format values of type t.
+func Printable(t *Type) bool {
+	switch t.Kind {
+	case Named:
+		return Printable(t.Name.Underlying)
+	case Ref, MutRef, Box, Array, Slice:
+		return Printable(t.Elem)
+	case Struct:
+		for _, f := range t.Fields {
+			if !Printable(f.Type) {
+				return false
+			}
+		}
+		return true
+	case Tuple, Invalid:
+		return false
+	}
+	return true
+}
+
+var fmtFuncs = map[string]bool{"Println": true, "Print": true, "Printf": true, "Sprintf": true, "Sprint": true, "Sprintln": true}
+
+func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
+	name := sel.Name
+	if !fmtFuncs[name] {
+		c.errorf(sel.Pos(), diag.Unsupported, "fmt.%s is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf)", name)
+		c.argsOnly(e)
+		return invalid
+	}
+	c.info.Calls[e] = &CallInfo{Kind: CallFmt, Name: name}
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	args := e.Args
+	if name == "Printf" || name == "Sprintf" {
+		if len(args) == 0 {
+			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
+			return invalid
+		}
+		f := c.expr(args[0], nil)
+		if f.Mode != Constant || !IsString(f.Type) {
+			c.errorf(args[0].Pos(), diag.Unsupported, "fmt.%s format must be a constant string", name)
+		} else {
+			c.convert(args[0], f, TString)
+			nverbs, err := CountVerbs(constant.StringVal(f.Val))
+			if err != "" {
+				c.errorf(args[0].Pos(), diag.Type, "fmt.%s format %s", name, err)
+			} else if nverbs != len(args)-1 {
+				c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs but %d arguments", name, nverbs, len(args)-1)
+			}
+		}
+		args = args[1:]
+	}
+	for _, a := range args {
+		x := c.expr(a, nil)
+		if x.Type.Kind == Invalid || !c.isValue(a, x) {
+			continue
+		}
+		x = c.defaultType(a, x)
+		if x.Type.Kind != Invalid && !Printable(x.Type) {
+			c.errorf(a.Pos(), diag.Type, "cannot format %s (type %s)", exprStr(a), x.Type)
+		}
+	}
+	if strings.HasPrefix(name, "S") {
+		return TV{Mode: Value, Type: TString}
+	}
+	return TV{Mode: NoValue, Type: TVoid}
+}
+
+// Verb is one parsed formatting directive.
+type Verb struct {
+	Lit   string // literal text preceding the verb
+	Verb  byte   // 0 for trailing literal
+	Minus bool
+	Plus  bool
+	Zero  bool
+	Width int
+	Prec  int // -1 if absent
+}
+
+// ParseFormat splits a constant format string into verbs. Supported verbs:
+// %v %d %s %t %f %g %e %x %X %c %q %b %o %%; flags - + 0; width; .precision.
+func ParseFormat(f string) ([]Verb, string) {
+	var out []Verb
+	var lit strings.Builder
+	for i := 0; i < len(f); i++ {
+		if f[i] != '%' {
+			lit.WriteByte(f[i])
+			continue
+		}
+		i++
+		if i >= len(f) {
+			return nil, "ends with a lone %"
+		}
+		if f[i] == '%' {
+			lit.WriteByte('%')
+			continue
+		}
+		v := Verb{Prec: -1}
+		for ; i < len(f) && strings.IndexByte("-+0 #", f[i]) >= 0; i++ {
+			switch f[i] {
+			case '-':
+				v.Minus = true
+			case '+':
+				v.Plus = true
+			case '0':
+				v.Zero = true
+			}
+		}
+		for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
+			v.Width = v.Width*10 + int(f[i]-'0')
+		}
+		if i < len(f) && f[i] == '.' {
+			i++
+			v.Prec = 0
+			for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
+				v.Prec = v.Prec*10 + int(f[i]-'0')
+			}
+		}
+		if i >= len(f) {
+			return nil, "ends in the middle of a verb"
+		}
+		if strings.IndexByte("vdstfgexXcqbo", f[i]) < 0 {
+			return nil, "has unsupported verb %" + string(f[i])
+		}
+		v.Verb = f[i]
+		v.Lit = lit.String()
+		lit.Reset()
+		out = append(out, v)
+	}
+	out = append(out, Verb{Lit: lit.String(), Prec: -1})
+	return out, ""
+}
+
+func CountVerbs(f string) (int, string) {
+	vs, err := ParseFormat(f)
+	if err != "" {
+		return 0, err
+	}
+	return len(vs) - 1, ""
+}
+
+var _ = token.NoPos

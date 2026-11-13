@@ -1,0 +1,986 @@
+package ir
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+
+	"gbc/internal/types"
+)
+
+type scope struct{ locals []LocalID }
+
+type loopCtx struct {
+	brk, cont BlockID // cont == -1 for switch
+	depth     int     // len(scopes) when the construct was entered
+}
+
+type deferRec struct {
+	flag LocalID
+	call *ast.CallExpr
+	ci   *types.CallInfo
+	args []LocalID // -1 for constant arguments (fmt only)
+	pos  token.Pos
+}
+
+type builder struct {
+	info   *types.Info
+	fn     *Func
+	cur    *Block
+	vars   map[*types.Var]LocalID
+	scopes []*scope
+	loops  []*loopCtx
+	defers []*deferRec
+	deferM map[*ast.DeferStmt]*deferRec
+	temps  []*scope
+}
+
+// Build lowers every checked function to IR. It must only be called when
+// type checking reported no errors.
+func Build(info *types.Info) *Program {
+	prog := &Program{Info: info}
+	for _, f := range info.Funcs {
+		fn := buildFunc(info, f)
+		prog.Funcs = append(prog.Funcs, fn)
+		if f == info.Main {
+			prog.Main = fn
+		}
+	}
+	return prog
+}
+
+func buildFunc(info *types.Info, f *types.Func) *Func {
+	b := &builder{info: info, vars: map[*types.Var]LocalID{}, deferM: map[*ast.DeferStmt]*deferRec{}}
+	fn := &Func{Name: f.FullName(), Src: f, Ret: -1, RetType: f.Result(), Pos: f.Decl.Pos(), End: f.Decl.Body.Rbrace}
+	b.fn = fn
+	b.cur = b.newBlock()
+	b.pushScope()
+	if f.Recv != nil {
+		id := b.newLocal(f.Recv.Name, f.Recv.Type, f.Recv.Pos, LocalParam)
+		b.vars[f.Recv] = id
+		fn.Params = append(fn.Params, id)
+	}
+	for _, p := range f.Params {
+		id := b.newLocal(p.Name, p.Type, p.Pos, LocalParam)
+		b.vars[p] = id
+		fn.Params = append(fn.Params, id)
+	}
+	if len(f.Results) > 0 {
+		fn.Ret = b.newLocalNoScope("", fn.RetType, f.Pos, LocalReturn)
+	}
+	b.collectDefers(f.Decl.Body)
+	b.stmtList(f.Decl.Body.List)
+	if b.cur != nil {
+		if len(f.Results) == 0 {
+			b.exit(f.Decl.Body.Rbrace)
+		} else {
+			b.terminate(&Panic{Msg: Operand{Kind: OpConst, Const: constant.MakeString("missing return"), Type: types.TString}, P: f.Decl.Body.Rbrace})
+		}
+	}
+	return fn
+}
+
+// ---- infrastructure ----
+
+func (b *builder) newBlock() *Block {
+	bl := &Block{ID: BlockID(len(b.fn.Blocks))}
+	b.fn.Blocks = append(b.fn.Blocks, bl)
+	return bl
+}
+
+func (b *builder) newLocalNoScope(name string, t *types.Type, pos token.Pos, kind LocalKind) LocalID {
+	id := LocalID(len(b.fn.Locals))
+	b.fn.Locals = append(b.fn.Locals, &Local{ID: id, Name: name, Type: t, Pos: pos, Kind: kind})
+	return id
+}
+
+func (b *builder) newLocal(name string, t *types.Type, pos token.Pos, kind LocalKind) LocalID {
+	id := b.newLocalNoScope(name, t, pos, kind)
+	sc := b.scopes[len(b.scopes)-1]
+	sc.locals = append(sc.locals, id)
+	return id
+}
+
+func (b *builder) temp(t *types.Type, pos token.Pos) LocalID {
+	id := b.newLocalNoScope("", t, pos, LocalTemp)
+	if len(b.temps) > 0 {
+		ts := b.temps[len(b.temps)-1]
+		ts.locals = append(ts.locals, id)
+	} else {
+		sc := b.scopes[len(b.scopes)-1]
+		sc.locals = append(sc.locals, id)
+	}
+	return id
+}
+
+func (b *builder) ensureBlock() {
+	if b.cur == nil {
+		b.cur = b.newBlock() // unreachable code
+	}
+}
+
+func (b *builder) emit(s Stmt) {
+	b.ensureBlock()
+	b.cur.Stmts = append(b.cur.Stmts, s)
+}
+
+func (b *builder) terminate(t Terminator) {
+	b.ensureBlock()
+	b.cur.Term = t
+	b.cur = nil
+}
+
+func (b *builder) gotoBlock(target *Block) {
+	if b.cur != nil {
+		b.terminate(&Goto{Target: target.ID})
+	}
+}
+
+func (b *builder) assign(dst Place, rv Rvalue, init bool, pos token.Pos) {
+	b.emit(&Assign{Dst: dst, Src: rv, Init: init, P: pos})
+}
+
+func (b *builder) pushScope() { b.scopes = append(b.scopes, &scope{}) }
+
+// popScope emits cleanup for the innermost scope and removes it.
+func (b *builder) popScope(pos token.Pos) {
+	sc := b.scopes[len(b.scopes)-1]
+	if b.cur != nil {
+		b.cleanup(sc, pos)
+	}
+	b.scopes = b.scopes[:len(b.scopes)-1]
+}
+
+func (b *builder) cleanup(sc *scope, pos token.Pos) {
+	for i := len(sc.locals) - 1; i >= 0; i-- {
+		id := sc.locals[i]
+		if types.NeedsDrop(b.fn.Locals[id].Type) {
+			b.emit(&Drop{Place: Place{Local: id}, P: pos})
+		}
+		b.emit(&StorageDead{Local: id, P: pos})
+	}
+}
+
+// withTemps runs f with a fresh temporary scope and destroys the temporaries
+// afterwards (end of full expression / statement).
+func (b *builder) withTemps(pos token.Pos, f func()) {
+	ts := &scope{}
+	b.temps = append(b.temps, ts)
+	f()
+	b.temps = b.temps[:len(b.temps)-1]
+	if b.cur != nil {
+		b.cleanup(ts, pos)
+	}
+}
+
+// cleanupTemps destroys all live temporaries (used before return/break).
+func (b *builder) cleanupTemps(pos token.Pos) {
+	for i := len(b.temps) - 1; i >= 0; i-- {
+		b.cleanup(b.temps[i], pos)
+	}
+}
+
+// exit runs deferred calls, destroys all locals and returns.
+func (b *builder) exit(pos token.Pos) {
+	b.cleanupTemps(pos)
+	b.runDefers(pos)
+	for i := len(b.scopes) - 1; i >= 0; i-- {
+		b.cleanup(b.scopes[i], pos)
+	}
+	b.terminate(&Return{P: pos})
+}
+
+func (b *builder) tv(e ast.Expr) types.TV { return b.info.Types[e] }
+
+func (b *builder) typeOf(e ast.Expr) *types.Type { return b.info.Types[e].Type }
+
+func constOp(v constant.Value, t *types.Type) Operand {
+	return Operand{Kind: OpConst, Const: v, Type: t}
+}
+
+func zeroOp(t *types.Type) Operand { return Operand{Kind: OpConst, Type: t} }
+
+func placeOp(p Place, t *types.Type) Operand {
+	if types.IsCopy(t) {
+		return Operand{Kind: OpCopy, Place: p, Type: t}
+	}
+	return Operand{Kind: OpMove, Place: p, Type: t}
+}
+
+func (b *builder) localOf(id *ast.Ident) LocalID {
+	v := b.info.ObjectOf(id).(*types.Var)
+	return b.vars[v]
+}
+
+// ---- statements ----
+
+func (b *builder) stmtList(list []ast.Stmt) {
+	for _, s := range list {
+		b.stmt(s)
+	}
+}
+
+func (b *builder) block(list []ast.Stmt, end token.Pos) {
+	b.pushScope()
+	b.stmtList(list)
+	b.popScope(end)
+}
+
+func (b *builder) stmt(s ast.Stmt) {
+	switch s := s.(type) {
+	case *ast.BlockStmt:
+		b.block(s.List, s.Rbrace)
+	case *ast.EmptyStmt:
+	case *ast.ExprStmt:
+		call := types.Unparen(s.X).(*ast.CallExpr)
+		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "panic" {
+			var msg Operand
+			b.withTemps(s.End(), func() { msg = b.exprRead(call.Args[0]) })
+			b.terminate(&Panic{Msg: msg, P: call.Pos()})
+			return
+		}
+		b.withTemps(s.End(), func() {
+			rv := b.call(call)
+			t := b.typeOf(call)
+			if t.Kind == types.Tuple && len(t.Elems) == 0 {
+				b.emit(&Eval{Src: rv, P: call.Pos()})
+			} else {
+				tmp := b.temp(t, call.Pos())
+				b.assign(Place{Local: tmp}, rv, true, call.Pos())
+			}
+		})
+	case *ast.DeclStmt:
+		gd := s.Decl.(*ast.GenDecl)
+		if gd.Tok != token.VAR {
+			return // constants are folded by the checker
+		}
+		for _, sp := range gd.Specs {
+			vs := sp.(*ast.ValueSpec)
+			b.withTemps(vs.End(), func() { b.varSpec(vs) })
+		}
+	case *ast.AssignStmt:
+		b.withTemps(s.End(), func() { b.assignStmt(s) })
+	case *ast.IncDecStmt:
+		b.withTemps(s.End(), func() {
+			p := b.place(s.X)
+			t := b.typeOf(s.X)
+			op := token.ADD
+			if s.Tok == token.DEC {
+				op = token.SUB
+			}
+			one := constant.MakeInt64(1)
+			if types.IsFloat(t) {
+				one = constant.MakeFloat64(1)
+			}
+			b.assign(p, &BinOp{Op: op, X: placeOp(p, t), Y: constOp(one, t), Type: t}, false, s.Pos())
+		})
+	case *ast.ReturnStmt:
+		b.returnStmt(s)
+	case *ast.IfStmt:
+		b.ifStmt(s)
+	case *ast.ForStmt:
+		b.forStmt(s)
+	case *ast.RangeStmt:
+		b.rangeStmt(s)
+	case *ast.SwitchStmt:
+		b.switchStmt(s)
+	case *ast.BranchStmt:
+		b.branch(s)
+	case *ast.DeferStmt:
+		b.deferStmt(s)
+	}
+}
+
+func (b *builder) varSpec(vs *ast.ValueSpec) {
+	var declT *types.Type
+	if len(vs.Values) == 0 {
+		for _, n := range vs.Names {
+			v := b.info.Defs[n].(*types.Var)
+			id := b.newLocal(n.Name, v.Type, n.Pos(), LocalUser)
+			b.vars[v] = id
+			if types.Zeroable(v.Type) {
+				b.assign(Place{Local: id}, &Use{Op: zeroOp(v.Type)}, true, n.Pos())
+			}
+		}
+		return
+	}
+	_ = declT
+	if len(vs.Values) == 1 && len(vs.Names) > 1 {
+		b.tupleDefine(vs.Names, vs.Values[0], true)
+		return
+	}
+	ops := b.multiRHS(vs.Values, func(i int) *types.Type { return b.info.Defs[vs.Names[i]].(*types.Var).Type })
+	for i, n := range vs.Names {
+		v := b.info.Defs[n].(*types.Var)
+		if n.Name == "_" {
+			b.discard(ops[i], n.Pos())
+			continue
+		}
+		id := b.newLocal(n.Name, v.Type, n.Pos(), LocalUser)
+		b.vars[v] = id
+		b.assignOperandOrExpr(Place{Local: id}, ops[i], vs.Values[i], v.Type, true)
+	}
+}
+
+// pending is either an already evaluated operand or an expression to be
+// evaluated directly into its destination (single assignment).
+type pending struct {
+	op   Operand
+	ok   bool
+	expr ast.Expr
+}
+
+// multiRHS evaluates right-hand sides. With a single RHS the expression is
+// returned unevaluated so it can be lowered directly into the destination;
+// with several, they are evaluated into temporaries first (Go's two-phase
+// assignment semantics).
+func (b *builder) multiRHS(rhs []ast.Expr, target func(i int) *types.Type) []pending {
+	out := make([]pending, len(rhs))
+	if len(rhs) == 1 {
+		out[0] = pending{expr: rhs[0]}
+		return out
+	}
+	for i, r := range rhs {
+		op := b.exprTo(r, target(i))
+		if op.Kind == OpCopy || op.Kind == OpMove {
+			// materialize, so later assignments cannot affect it
+			if b.fn.Locals[op.Place.Local].Kind != LocalTemp || !op.Place.IsLocal() {
+				t := b.temp(op.Type, r.Pos())
+				b.assign(Place{Local: t}, &Use{Op: op}, true, r.Pos())
+				op = placeOp(Place{Local: t}, op.Type)
+			}
+		}
+		out[i] = pending{op: op, ok: true}
+	}
+	return out
+}
+
+func (b *builder) assignOperandOrExpr(dst Place, p pending, e ast.Expr, t *types.Type, init bool) {
+	if p.ok {
+		b.assign(dst, &Use{Op: p.op}, init, e.Pos())
+		return
+	}
+	b.assignExpr(dst, e, t, init)
+}
+
+// assignExpr lowers e directly into dst (avoiding a temporary for calls).
+func (b *builder) assignExpr(dst Place, e ast.Expr, t *types.Type, init bool) {
+	tv := b.tv(e)
+	needCoerce := t != nil && !types.Identical(t, tv.Type) && !types.IsUntyped(tv.Type) && tv.Type.Kind != types.Invalid
+	if tv.Mode == types.Value && !needCoerce && !b.isNil(e) {
+		if bin, ok := types.Unparen(e).(*ast.BinaryExpr); !ok || (bin.Op != token.LAND && bin.Op != token.LOR) {
+			rv := b.rvalue(e)
+			b.assign(dst, rv, init, e.Pos())
+			return
+		}
+	}
+	op := b.exprTo(e, t)
+	b.assign(dst, &Use{Op: op}, init, e.Pos())
+}
+
+func (b *builder) discard(p pending, pos token.Pos) {
+	op := p.op
+	if !p.ok {
+		op = b.expr(p.expr)
+	}
+	if op.Kind == OpMove || (op.Kind == OpConst && types.NeedsDrop(op.Type)) {
+		t := b.temp(op.Type, pos)
+		b.assign(Place{Local: t}, &Use{Op: op}, true, pos)
+	}
+}
+
+func (b *builder) tupleDefine(lhs []*ast.Ident, rhs ast.Expr, isVar bool) {
+	tt := b.typeOf(rhs)
+	tmp := b.temp(tt, rhs.Pos())
+	b.assign(Place{Local: tmp}, b.rvalue(rhs), true, rhs.Pos())
+	for i, n := range lhs {
+		src := Place{Local: tmp}.WithProj(Proj{Kind: ProjField, Field: i})
+		if n.Name == "_" {
+			continue // remains in the temporary and is destroyed with it
+		}
+		var dst Place
+		init := true
+		if v, ok := b.info.Defs[n].(*types.Var); ok {
+			id := b.newLocal(n.Name, v.Type, n.Pos(), LocalUser)
+			b.vars[v] = id
+			dst = Place{Local: id}
+		} else {
+			dst = Place{Local: b.localOf(n)}
+			init = false
+		}
+		b.assign(dst, &Use{Op: placeOp(src, tt.Elems[i])}, init, n.Pos())
+	}
+}
+
+func (b *builder) assignStmt(s *ast.AssignStmt) {
+	switch s.Tok {
+	case token.DEFINE:
+		var ids []*ast.Ident
+		for _, l := range s.Lhs {
+			ids = append(ids, l.(*ast.Ident))
+		}
+		if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
+			b.tupleDefine(ids, s.Rhs[0], false)
+			return
+		}
+		target := func(i int) *types.Type {
+			if ids[i].Name == "_" {
+				return nil
+			}
+			return b.info.ObjectOf(ids[i]).(*types.Var).Type
+		}
+		ops := b.multiRHS(s.Rhs, target)
+		for i, id := range ids {
+			if id.Name == "_" {
+				b.discard(ops[i], id.Pos())
+				continue
+			}
+			if v, ok := b.info.Defs[id].(*types.Var); ok {
+				lid := b.newLocal(id.Name, v.Type, id.Pos(), LocalUser)
+				b.vars[v] = lid
+				b.assignOperandOrExpr(Place{Local: lid}, ops[i], s.Rhs[i], v.Type, true)
+			} else {
+				v := b.info.Uses[id].(*types.Var)
+				b.assignOperandOrExpr(Place{Local: b.vars[v]}, ops[i], s.Rhs[i], v.Type, false)
+			}
+		}
+	case token.ASSIGN:
+		if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
+			tt := b.typeOf(s.Rhs[0])
+			tmp := b.temp(tt, s.Rhs[0].Pos())
+			b.assign(Place{Local: tmp}, b.rvalue(s.Rhs[0]), true, s.Rhs[0].Pos())
+			for i, l := range s.Lhs {
+				if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
+					continue
+				}
+				dst := b.place(l)
+				src := Place{Local: tmp}.WithProj(Proj{Kind: ProjField, Field: i})
+				b.assign(dst, &Use{Op: placeOp(src, tt.Elems[i])}, false, l.Pos())
+			}
+			return
+		}
+		if len(s.Lhs) == 1 {
+			l, r := s.Lhs[0], s.Rhs[0]
+			if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
+				b.discard(pending{expr: r}, r.Pos())
+				return
+			}
+			if call, ok := types.Unparen(r).(*ast.CallExpr); ok {
+				if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "append" && b.samePlace(l, call.Args[0]) {
+					dst := b.place(l)
+					elemT := types.Under(b.typeOf(l)).Elem
+					var elems []Operand
+					for _, a := range call.Args[1:] {
+						elems = append(elems, b.exprTo(a, elemT))
+					}
+					b.emit(&AppendInPlace{Place: dst, Elems: elems, P: s.Pos()})
+					return
+				}
+			}
+			dst := b.place(l)
+			b.assignExpr(dst, r, b.typeOf(l), false)
+			return
+		}
+		ops := b.multiRHS(s.Rhs, func(i int) *types.Type { return b.typeOf(s.Lhs[i]) })
+		for i, l := range s.Lhs {
+			if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
+				b.discard(ops[i], l.Pos())
+				continue
+			}
+			dst := b.place(l)
+			b.assign(dst, &Use{Op: ops[i].op}, false, l.Pos())
+		}
+	default:
+		op := types.OpAssign(s.Tok)
+		l, r := s.Lhs[0], s.Rhs[0]
+		t := b.typeOf(l)
+		dst := b.place(l)
+		var x, y Operand
+		if types.IsString(t) {
+			x = Operand{Kind: OpRead, Place: dst, Type: t}
+			y = b.exprRead(r)
+		} else {
+			x = placeOp(dst, t)
+			y = b.expr(r)
+		}
+		b.assign(dst, &BinOp{Op: op, X: x, Y: y, Type: t}, false, s.Pos())
+	}
+}
+
+// samePlace reports whether two expressions denote the same place
+// syntactically (used to recognise in-place append).
+func (b *builder) samePlace(x, y ast.Expr) bool {
+	x, y = types.Unparen(x), types.Unparen(y)
+	switch x := x.(type) {
+	case *ast.Ident:
+		yi, ok := y.(*ast.Ident)
+		return ok && b.info.ObjectOf(x) != nil && b.info.ObjectOf(x) == b.info.ObjectOf(yi)
+	case *ast.SelectorExpr:
+		ys, ok := y.(*ast.SelectorExpr)
+		return ok && x.Sel.Name == ys.Sel.Name && b.samePlace(x.X, ys.X)
+	case *ast.StarExpr:
+		ys, ok := y.(*ast.StarExpr)
+		return ok && b.samePlace(x.X, ys.X)
+	case *ast.IndexExpr:
+		ys, ok := y.(*ast.IndexExpr)
+		if !ok || !b.samePlace(x.X, ys.X) {
+			return false
+		}
+		xt, yt := b.tv(x.Index), b.tv(ys.Index)
+		if xt.Mode == types.Constant && yt.Mode == types.Constant {
+			return constant.Compare(xt.Val, token.EQL, yt.Val)
+		}
+		return b.samePlace(x.Index, ys.Index)
+	}
+	return false
+}
+
+func (b *builder) returnStmt(s *ast.ReturnStmt) {
+	b.withTemps(s.Pos(), func() {
+		if b.fn.Ret < 0 {
+			return
+		}
+		ret := Place{Local: b.fn.Ret}
+		res := b.fn.Src.Results
+		switch {
+		case len(res) == 1:
+			b.assignExpr(ret, s.Results[0], res[0], true)
+		case len(s.Results) == 1:
+			b.assign(ret, b.rvalue(s.Results[0]), true, s.Pos())
+		default:
+			var ops []Operand
+			for i, r := range s.Results {
+				ops = append(ops, b.exprTo(r, res[i]))
+			}
+			b.assign(ret, &Aggregate{Type: b.fn.RetType, Ops: ops}, true, s.Pos())
+		}
+	})
+	b.exit(s.Pos())
+}
+
+func (b *builder) cond(e ast.Expr) Operand {
+	var op Operand
+	b.withTemps(e.End(), func() {
+		op = b.expr(e)
+		if op.Kind != OpConst {
+			// keep the condition in a temp that outlives the temp scope
+			t := b.newLocalNoScope("", types.TBool, e.Pos(), LocalTemp)
+			b.assign(Place{Local: t}, &Use{Op: op}, true, e.Pos())
+			op = Operand{Kind: OpCopy, Place: Place{Local: t}, Type: types.TBool}
+		}
+	})
+	return op
+}
+
+func (b *builder) ifStmt(s *ast.IfStmt) {
+	b.pushScope()
+	if s.Init != nil {
+		b.stmt(s.Init)
+	}
+	c := b.cond(s.Cond)
+	thenB, join := b.newBlock(), b.newBlock()
+	elseB := join
+	if s.Else != nil {
+		elseB = b.newBlock()
+	}
+	b.terminate(&If{Cond: c, Then: thenB.ID, Else: elseB.ID})
+	b.cur = thenB
+	b.stmt(s.Body)
+	b.gotoBlock(join)
+	if s.Else != nil {
+		b.cur = elseB
+		b.stmt(s.Else)
+		b.gotoBlock(join)
+	}
+	b.cur = join
+	b.popScope(s.End())
+}
+
+func (b *builder) forStmt(s *ast.ForStmt) {
+	b.pushScope()
+	if s.Init != nil {
+		b.stmt(s.Init)
+	}
+	head, body, post, exit := b.newBlock(), b.newBlock(), b.newBlock(), b.newBlock()
+	b.gotoBlock(head)
+	b.cur = head
+	if s.Cond != nil {
+		c := b.cond(s.Cond)
+		b.terminate(&If{Cond: c, Then: body.ID, Else: exit.ID})
+	} else {
+		b.gotoBlock(body)
+	}
+	b.cur = body
+	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes)})
+	b.stmt(s.Body)
+	b.loops = b.loops[:len(b.loops)-1]
+	b.gotoBlock(post)
+	b.cur = post
+	if s.Post != nil {
+		b.stmt(s.Post)
+	}
+	b.gotoBlock(head)
+	b.cur = exit
+	b.popScope(s.End())
+}
+
+func (b *builder) rangeStmt(s *ast.RangeStmt) {
+	b.pushScope()
+	xt := b.typeOf(s.X)
+	u := types.Under(xt)
+	pos := s.X.Pos()
+	isIdent := func(e ast.Expr) bool {
+		if e == nil {
+			return false
+		}
+		id, ok := e.(*ast.Ident)
+		return !ok || id.Name != "_"
+	}
+	var bound Operand // loop bound (int)
+	var coll Place    // place of the collection, via a shared borrow
+	var haveColl bool
+	var elemT *types.Type
+	idx := b.newLocal("", types.TInt, pos, LocalTemp)
+	idxT := types.TInt
+	if types.IsInteger(u) {
+		idxT = xt
+		b.fn.Locals[idx].Type = xt
+	}
+	b.withTemps(pos, func() {
+		switch {
+		case types.IsInteger(u):
+			n := b.newLocal("", xt, pos, LocalTemp)
+			b.assignExpr(Place{Local: n}, s.X, xt, true)
+			bound = Operand{Kind: OpCopy, Place: Place{Local: n}, Type: xt}
+		default:
+			needBorrow := isIdent(s.Value) || types.IsString(u)
+			if !needBorrow && u.Kind == types.Slice {
+				// index-only: evaluate len once, no borrow held
+				n := b.newLocal("", types.TInt, pos, LocalTemp)
+				b.assign(Place{Local: n}, &Builtin{Name: "len", Args: []Operand{b.exprRead(s.X)}, Type: types.TInt}, true, pos)
+				bound = Operand{Kind: OpCopy, Place: Place{Local: n}, Type: types.TInt}
+				return
+			}
+			if !needBorrow && u.Kind == types.Array {
+				b.exprRead(s.X) // evaluate for side effects
+				bound = constOp(constant.MakeInt64(u.Len), types.TInt)
+				return
+			}
+			var src Place
+			if b.tv(s.X).Mode == types.Variable {
+				src = b.place(s.X)
+			} else {
+				t := b.newLocal("", xt, pos, LocalTemp)
+				b.assignExpr(Place{Local: t}, s.X, xt, true)
+				src = Place{Local: t}
+			}
+			r := b.newLocal("", types.NewRef(xt), pos, LocalTemp)
+			b.assign(Place{Local: r}, &Ref{Place: src, Pos: pos}, true, pos)
+			coll = Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
+			haveColl = true
+			n := b.newLocal("", types.TInt, pos, LocalTemp)
+			b.assign(Place{Local: n}, &Builtin{Name: "len", Args: []Operand{{Kind: OpRead, Place: coll, Type: xt}}, Type: types.TInt}, true, pos)
+			bound = Operand{Kind: OpCopy, Place: Place{Local: n}, Type: types.TInt}
+			if types.IsString(u) {
+				elemT = types.TInt32
+			} else {
+				elemT = u.Elem
+			}
+		}
+	})
+	b.assign(Place{Local: idx}, &Use{Op: constOp(constant.MakeInt64(0), idxT)}, true, pos)
+	head, body, post, exit := b.newBlock(), b.newBlock(), b.newBlock(), b.newBlock()
+	b.gotoBlock(head)
+	b.cur = head
+	c := b.newLocalNoScope("", types.TBool, pos, LocalTemp)
+	idxOp := Operand{Kind: OpCopy, Place: Place{Local: idx}, Type: idxT}
+	b.assign(Place{Local: c}, &BinOp{Op: token.LSS, X: idxOp, Y: bound, Type: types.TBool}, true, pos)
+	b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: c}, Type: types.TBool}, Then: body.ID, Else: exit.ID})
+	b.cur = body
+	b.pushScope()
+	// size of the current rune for string ranges
+	step := constOp(constant.MakeInt64(1), idxT)
+	if haveColl && types.IsString(u) {
+		sz := b.newLocal("", types.TInt, pos, LocalTemp)
+		b.assign(Place{Local: sz}, &Builtin{Name: "runelen", Args: []Operand{{Kind: OpRead, Place: coll, Type: xt}, idxOp}, Type: types.TInt}, true, pos)
+		step = Operand{Kind: OpCopy, Place: Place{Local: sz}, Type: types.TInt}
+	}
+	bindVar := func(e ast.Expr, rv func() Rvalue) {
+		if !isIdent(e) {
+			return
+		}
+		var dst Place
+		init := true
+		if s.Tok == token.DEFINE {
+			id := e.(*ast.Ident)
+			v := b.info.Defs[id].(*types.Var)
+			lid := b.newLocal(id.Name, v.Type, id.Pos(), LocalUser)
+			b.vars[v] = lid
+			dst = Place{Local: lid}
+		} else {
+			dst = b.place(e)
+			init = false
+		}
+		b.assign(dst, rv(), init, e.Pos())
+	}
+	bindVar(s.Key, func() Rvalue { return &Use{Op: idxOp} })
+	if haveColl {
+		bindVar(s.Value, func() Rvalue {
+			if types.IsString(u) {
+				return &Builtin{Name: "runeat", Args: []Operand{{Kind: OpRead, Place: coll, Type: xt}, idxOp}, Type: types.TInt32}
+			}
+			return &Use{Op: Operand{Kind: OpCopy, Place: coll.WithProj(Proj{Kind: ProjIndex, Index: idx}), Type: elemT}}
+		})
+	}
+	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes) - 1})
+	b.stmt(s.Body)
+	b.loops = b.loops[:len(b.loops)-1]
+	b.popScope(s.Body.Rbrace)
+	b.gotoBlock(post)
+	b.cur = post
+	b.assign(Place{Local: idx}, &BinOp{Op: token.ADD, X: idxOp, Y: step, Type: idxT}, false, pos)
+	b.gotoBlock(head)
+	b.cur = exit
+	b.popScope(s.End())
+}
+
+func (b *builder) switchStmt(s *ast.SwitchStmt) {
+	b.pushScope()
+	if s.Init != nil {
+		b.stmt(s.Init)
+	}
+	var tag Operand
+	hasTag := s.Tag != nil
+	if hasTag {
+		tt := b.typeOf(s.Tag)
+		tv := b.tv(s.Tag)
+		switch {
+		case tv.Mode == types.Constant:
+			tag = constOp(tv.Val, tt)
+		case tv.Mode == types.Variable && !types.IsCopy(tt):
+			// hold a shared borrow of the tag for the comparisons
+			b.withTemps(s.Tag.End(), func() {
+				p := b.place(s.Tag)
+				r := b.newLocal("", types.NewRef(tt), s.Tag.Pos(), LocalTemp)
+				b.assign(Place{Local: r}, &Ref{Place: p, Pos: s.Tag.Pos()}, true, s.Tag.Pos())
+				tag = Operand{Kind: OpRead, Place: Place{Local: r}.WithProj(Proj{Kind: ProjDeref}), Type: tt}
+			})
+		default:
+			t := b.newLocal("", tt, s.Tag.Pos(), LocalTemp)
+			b.withTemps(s.Tag.End(), func() { b.assignExpr(Place{Local: t}, s.Tag, tt, true) })
+			kind := OpCopy
+			if !types.IsCopy(tt) {
+				kind = OpRead
+			}
+			tag = Operand{Kind: kind, Place: Place{Local: t}, Type: tt}
+		}
+	}
+	end := b.newBlock()
+	var defaultClause *ast.CaseClause
+	var defaultBody *Block
+	clauses := s.Body.List
+	bodies := make([]*Block, len(clauses))
+	for i := range clauses {
+		bodies[i] = b.newBlock()
+	}
+	for i, cl := range clauses {
+		cc := cl.(*ast.CaseClause)
+		if cc.List == nil {
+			defaultClause, defaultBody = cc, bodies[i]
+			continue
+		}
+		for _, e := range cc.List {
+			var c Operand
+			if hasTag {
+				b.withTemps(e.End(), func() {
+					var y Operand
+					if types.IsString(tag.Type) {
+						y = b.exprRead(e)
+					} else {
+						y = b.expr(e)
+					}
+					t := b.newLocalNoScope("", types.TBool, e.Pos(), LocalTemp)
+					b.assign(Place{Local: t}, &BinOp{Op: token.EQL, X: tag, Y: y, Type: types.TBool}, true, e.Pos())
+					c = Operand{Kind: OpCopy, Place: Place{Local: t}, Type: types.TBool}
+				})
+			} else {
+				c = b.cond(e)
+			}
+			next := b.newBlock()
+			b.terminate(&If{Cond: c, Then: bodies[i].ID, Else: next.ID})
+			b.cur = next
+		}
+	}
+	_ = defaultClause
+	if defaultBody != nil {
+		b.gotoBlock(defaultBody)
+	} else {
+		b.gotoBlock(end)
+	}
+	b.loops = append(b.loops, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
+	for i, cl := range clauses {
+		cc := cl.(*ast.CaseClause)
+		b.cur = bodies[i]
+		b.block(cc.Body, cc.End())
+		b.gotoBlock(end)
+	}
+	b.loops = b.loops[:len(b.loops)-1]
+	b.cur = end
+	b.popScope(s.End())
+}
+
+func (b *builder) branch(s *ast.BranchStmt) {
+	var target *loopCtx
+	var dest BlockID
+	for i := len(b.loops) - 1; i >= 0; i-- {
+		l := b.loops[i]
+		if s.Tok == token.BREAK {
+			target, dest = l, l.brk
+			break
+		}
+		if l.cont >= 0 {
+			target, dest = l, l.cont
+			break
+		}
+	}
+	if target == nil {
+		return
+	}
+	for i := len(b.scopes) - 1; i >= target.depth; i-- {
+		b.cleanup(b.scopes[i], s.Pos())
+	}
+	b.terminate(&Goto{Target: dest})
+}
+
+// ---- defer ----
+
+func (b *builder) collectDefers(body *ast.BlockStmt) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
+			ci := b.info.Calls[n.Call]
+			rec := &deferRec{call: n.Call, ci: ci, pos: n.Pos()}
+			rec.flag = b.newLocal("", types.TBool, n.Pos(), LocalDefer)
+			b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, true, n.Pos())
+			add := func(t *types.Type) {
+				rec.args = append(rec.args, b.newLocal("", t, n.Pos(), LocalDefer))
+			}
+			switch ci.Kind {
+			case types.CallFunc:
+				for _, p := range ci.Func.Params {
+					add(p.Type)
+				}
+			case types.CallMethod:
+				add(ci.Func.Recv.Type)
+				for _, p := range ci.Func.Params {
+					add(p.Type)
+				}
+			default: // fmt / print
+				args := n.Call.Args
+				if ci.Name == "Printf" {
+					args = args[1:]
+				}
+				for _, a := range args {
+					tv := b.tv(a)
+					switch {
+					case tv.Mode == types.Constant:
+						rec.args = append(rec.args, -1)
+					case types.IsCopy(tv.Type):
+						add(tv.Type)
+					default:
+						add(types.NewRef(tv.Type))
+					}
+				}
+			}
+			b.defers = append(b.defers, rec)
+			b.deferM[n] = rec
+		}
+		return true
+	})
+}
+
+func (b *builder) deferStmt(s *ast.DeferStmt) {
+	rec := b.deferM[s]
+	b.withTemps(s.End(), func() {
+		switch rec.ci.Kind {
+		case types.CallFunc, types.CallMethod:
+			ops := b.callArgs(s.Call, rec.ci)
+			for i, op := range ops {
+				b.assign(Place{Local: rec.args[i]}, &Use{Op: op}, false, s.Pos())
+			}
+		default:
+			args := s.Call.Args
+			if rec.ci.Name == "Printf" {
+				args = args[1:]
+			}
+			for i, a := range args {
+				id := rec.args[i]
+				if id < 0 {
+					continue
+				}
+				lt := b.fn.Locals[id].Type
+				if lt.Kind == types.Ref && !types.IsCopy(b.typeOf(a)) {
+					p := b.placeOrTemp(a)
+					b.assign(Place{Local: id}, &Ref{Place: p, Pos: a.Pos()}, false, a.Pos())
+				} else {
+					b.assign(Place{Local: id}, &Use{Op: b.expr(a)}, false, a.Pos())
+				}
+			}
+		}
+	})
+	b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(true), types.TBool)}, false, s.Pos())
+}
+
+func (b *builder) runDefers(pos token.Pos) {
+	for i := len(b.defers) - 1; i >= 0; i-- {
+		rec := b.defers[i]
+		then, join := b.newBlock(), b.newBlock()
+		b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: rec.flag}, Type: types.TBool}, Then: then.ID, Else: join.ID})
+		b.cur = then
+		b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, false, pos)
+		switch rec.ci.Kind {
+		case types.CallFunc, types.CallMethod:
+			var ops []Operand
+			for _, a := range rec.args {
+				ops = append(ops, placeOp(Place{Local: a}, b.fn.Locals[a].Type))
+			}
+			call := &Call{Func: rec.ci.Func, Args: ops}
+			rt := rec.ci.Func.Result()
+			if rt.Kind == types.Tuple && len(rt.Elems) == 0 {
+				b.emit(&Eval{Src: call, P: rec.pos})
+			} else {
+				t := b.newLocalNoScope("", rt, rec.pos, LocalTemp)
+				b.assign(Place{Local: t}, call, true, rec.pos)
+				if types.NeedsDrop(rt) {
+					b.emit(&Drop{Place: Place{Local: t}, P: rec.pos})
+				}
+			}
+		default:
+			args := rec.call.Args
+			f := &Fmt{Name: rec.ci.Name}
+			if rec.ci.Name == "Printf" {
+				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+				args = args[1:]
+			}
+			for i, a := range args {
+				id := rec.args[i]
+				if id < 0 {
+					tv := b.tv(a)
+					f.Args = append(f.Args, constOp(tv.Val, tv.Type))
+					continue
+				}
+				lt := b.fn.Locals[id].Type
+				if lt.Kind == types.Ref && !types.IsCopy(b.typeOf(a)) {
+					f.Args = append(f.Args, Operand{Kind: OpRead, Place: Place{Local: id}.WithProj(Proj{Kind: ProjDeref}), Type: lt.Elem})
+				} else {
+					f.Args = append(f.Args, Operand{Kind: OpCopy, Place: Place{Local: id}, Type: lt})
+				}
+			}
+			b.emit(&Eval{Src: f, P: rec.pos})
+		}
+		b.gotoBlock(join)
+		b.cur = join
+	}
+}

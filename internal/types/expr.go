@@ -1,0 +1,843 @@
+package types
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"math"
+
+	"gbc/internal/diag"
+)
+
+var invalid = TV{Mode: Value, Type: TInvalid}
+
+func unparen(e ast.Expr) ast.Expr {
+	for {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
+			return e
+		}
+		e = p.X
+	}
+}
+
+// Unparen strips parentheses.
+func Unparen(e ast.Expr) ast.Expr { return unparen(e) }
+
+// expr checks e and records its TV. hint is only used to elide composite
+// literal types (e.g. elements of []Point{{1, 2}}).
+func (c *checker) expr(e ast.Expr, hint *Type) TV {
+	tv := c.expr0(e, hint)
+	if tv.Type == nil {
+		tv.Type = TInvalid
+	}
+	c.info.Types[e] = tv
+	return tv
+}
+
+func (c *checker) expr0(e ast.Expr, hint *Type) TV {
+	switch e := e.(type) {
+	case *ast.BadExpr:
+		return invalid
+	case *ast.Ident:
+		return c.ident(e)
+	case *ast.BasicLit:
+		var t *Type
+		switch e.Kind {
+		case token.INT:
+			t = TUInt
+		case token.FLOAT:
+			t = TUFloat
+		case token.CHAR:
+			t = TURune
+		case token.STRING:
+			t = TUString
+		default:
+			c.unsupported(e.Pos(), "imaginary literal")
+			return invalid
+		}
+		v := constant.MakeFromLiteral(e.Value, e.Kind, 0)
+		if v.Kind() == constant.Unknown {
+			c.errorf(e.Pos(), diag.Syntax, "malformed literal %s", e.Value)
+			return invalid
+		}
+		return TV{Mode: Constant, Type: t, Val: v}
+	case *ast.ParenExpr:
+		return c.expr(e.X, hint)
+	case *ast.CompositeLit:
+		t := c.compositeLit(e, hint)
+		return TV{Mode: Value, Type: t}
+	case *ast.SelectorExpr:
+		return c.selector(e)
+	case *ast.IndexExpr:
+		return c.index(e)
+	case *ast.SliceExpr:
+		x := c.expr(e.X, nil)
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+		if !IsString(x.Type) {
+			c.errorf(e.Pos(), diag.Unsupported, "sub-slicing a %s is not supported: slices are owned buffers and views are not designed yet; copy the elements you need", x.Type)
+			return invalid
+		}
+		if e.Slice3 {
+			c.errorf(e.Pos(), diag.Type, "3-index slice of string")
+		}
+		for _, ix := range []ast.Expr{e.Low, e.High} {
+			if ix != nil {
+				c.intIndex(ix)
+			}
+		}
+		if IsUntyped(x.Type) {
+			c.convert(e.X, x, TString)
+		}
+		return TV{Mode: Value, Type: TString}
+	case *ast.StarExpr:
+		x := c.expr(e.X, nil)
+		switch x.Mode {
+		case TypeExpr:
+			return TV{Mode: TypeExpr, Type: NewBox(x.Type)}
+		}
+		switch x.Type.Kind {
+		case Invalid:
+			return invalid
+		case Box, Ref, MutRef:
+			return TV{Mode: Variable, Type: x.Type.Elem}
+		}
+		c.errorf(e.Pos(), diag.Type, "invalid indirect of %s (type %s)", exprStr(e.X), x.Type)
+		return invalid
+	case *ast.UnaryExpr:
+		return c.unary(e, hint)
+	case *ast.BinaryExpr:
+		return c.binary(e)
+	case *ast.CallExpr:
+		return c.call(e, hint)
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.InterfaceType, *ast.StructType:
+		return TV{Mode: TypeExpr, Type: c.typ(e)}
+	case *ast.FuncLit:
+		c.unsupported(e.Pos(), "function literal (closures)")
+		return invalid
+	case *ast.TypeAssertExpr:
+		c.unsupported(e.Pos(), "type assertion")
+		return invalid
+	case *ast.KeyValueExpr:
+		c.errorf(e.Pos(), diag.Type, "unexpected key:value expression")
+		return invalid
+	case *ast.IndexListExpr:
+		c.unsupported(e.Pos(), "generic instantiation")
+		return invalid
+	case *ast.Ellipsis:
+		c.unsupported(e.Pos(), "...")
+		return invalid
+	}
+	c.errorf(e.Pos(), diag.Syntax, "unexpected expression")
+	return invalid
+}
+
+func (c *checker) ident(e *ast.Ident) TV {
+	if e.Name == "_" {
+		c.errorf(e.Pos(), diag.Type, "cannot use _ as value")
+		return invalid
+	}
+	if e.Name == "iota" && len(c.iotaStack) > 0 && c.scope.Lookup("iota") == nil {
+		return TV{Mode: Constant, Type: TUInt, Val: constant.MakeInt64(c.iotaStack[len(c.iotaStack)-1])}
+	}
+	o := c.scope.Lookup(e.Name)
+	if o == nil {
+		c.errorf(e.Pos(), diag.Type, "undefined: %s", e.Name)
+		return invalid
+	}
+	c.info.Uses[e] = o
+	switch o := o.(type) {
+	case *Var:
+		return TV{Mode: Variable, Type: o.Type}
+	case *Const:
+		if o.Type == TUNil {
+			return TV{Mode: Value, Type: TUNil}
+		}
+		return TV{Mode: Constant, Type: o.Type, Val: o.Val}
+	case *TypeName:
+		return TV{Mode: TypeExpr, Type: o.Type()}
+	case *Func:
+		return TV{Mode: FuncMode, Type: TInvalid}
+	case *Builtin:
+		return TV{Mode: BuiltinMode, Type: TInvalid}
+	case *PkgName:
+		return TV{Mode: PackageMode, Type: TInvalid}
+	}
+	return invalid
+}
+
+func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
+	var t *Type
+	switch {
+	case e.Type != nil:
+		if at, ok := e.Type.(*ast.ArrayType); ok && at.Len != nil {
+			if _, ok := at.Len.(*ast.Ellipsis); ok {
+				elem := c.typ(at.Elt)
+				c.noRefInside(elem, at.Elt.Pos(), "a slice or array")
+				t = NewArray(elem, int64(len(e.Elts)))
+				break
+			}
+		}
+		t = c.typ(e.Type)
+	case hint != nil:
+		t = hint
+	default:
+		c.errorf(e.Pos(), diag.Type, "missing type in composite literal")
+		return TInvalid
+	}
+	boxed := false
+	if e.Type == nil && t.Kind == Box {
+		// []*T{{...}} elides &T{...}
+		boxed = true
+		t = t.Elem
+	}
+	u := Under(t)
+	switch u.Kind {
+	case Invalid:
+	case Struct:
+		keyed := len(e.Elts) > 0
+		for _, el := range e.Elts {
+			if _, ok := el.(*ast.KeyValueExpr); !ok {
+				keyed = false
+			}
+		}
+		set := make([]bool, len(u.Fields))
+		if keyed {
+			for _, el := range e.Elts {
+				kv := el.(*ast.KeyValueExpr)
+				id, ok := kv.Key.(*ast.Ident)
+				if !ok {
+					c.errorf(kv.Key.Pos(), diag.Type, "invalid field name %s in struct literal", exprStr(kv.Key))
+					continue
+				}
+				i := u.FieldIndex(id.Name)
+				if i < 0 {
+					c.errorf(id.Pos(), diag.Type, "unknown field %s in struct literal of type %s", id.Name, t)
+					continue
+				}
+				if set[i] {
+					c.errorf(id.Pos(), diag.Type, "duplicate field name %s in struct literal", id.Name)
+				}
+				set[i] = true
+				ft := u.Fields[i].Type
+				c.assign(kv.Value, c.expr(kv.Value, ft), ft, "struct literal")
+			}
+		} else if len(e.Elts) > 0 {
+			for i, el := range e.Elts {
+				if _, ok := el.(*ast.KeyValueExpr); ok {
+					c.errorf(el.Pos(), diag.Type, "mixture of field:value and value elements in struct literal")
+					continue
+				}
+				if i >= len(u.Fields) {
+					c.errorf(el.Pos(), diag.Type, "too many values in struct literal of type %s", t)
+					break
+				}
+				set[i] = true
+				ft := u.Fields[i].Type
+				c.assign(el, c.expr(el, ft), ft, "struct literal")
+			}
+			if len(e.Elts) < len(u.Fields) {
+				c.errorf(e.Rbrace, diag.Type, "too few values in struct literal of type %s", t)
+			}
+		}
+		for i, f := range u.Fields {
+			if !set[i] && !Zeroable(f.Type) {
+				c.errorf(e.Pos(), diag.Type, "missing field %s in struct literal: type %s has no zero value", f.Name, f.Type)
+			}
+		}
+	case Slice, Array:
+		for _, el := range e.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				c.unsupported(kv.Pos(), "indexed elements in slice/array literals")
+				continue
+			}
+			c.assign(el, c.expr(el, u.Elem), u.Elem, "slice literal")
+		}
+		if u.Kind == Array {
+			if int64(len(e.Elts)) > u.Len {
+				c.errorf(e.Pos(), diag.Type, "array index %d out of bounds [0:%d]", u.Len, u.Len)
+			} else if int64(len(e.Elts)) < u.Len && !Zeroable(u.Elem) {
+				c.errorf(e.Pos(), diag.Type, "missing array elements: element type %s has no zero value", u.Elem)
+			}
+		}
+	default:
+		c.errorf(e.Pos(), diag.Type, "invalid composite literal type %s", t)
+		return TInvalid
+	}
+	if boxed {
+		return NewBox(t)
+	}
+	return t
+}
+
+// derefAll strips boxes and references for auto-dereferencing selectors and
+// method calls. It reports whether a shared reference was crossed.
+func derefAll(t *Type) (*Type, int, bool) {
+	n, shared := 0, false
+	for t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
+		if t.Kind == Ref {
+			shared = true
+		}
+		t = t.Elem
+		n++
+	}
+	return t, n, shared
+}
+
+func (c *checker) selector(e *ast.SelectorExpr) TV {
+	if id, ok := e.X.(*ast.Ident); ok {
+		if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
+			c.info.Uses[id] = pk
+			c.errorf(e.Pos(), diag.Unsupported, "%s.%s can only be called directly", id.Name, e.Sel.Name)
+			return invalid
+		}
+	}
+	x := c.expr(e.X, nil)
+	if x.Mode == TypeExpr {
+		c.unsupported(e.Pos(), "method expression")
+		return invalid
+	}
+	if x.Type.Kind == Invalid {
+		return invalid
+	}
+	t, n, _ := derefAll(x.Type)
+	mode := x.Mode
+	if n > 0 {
+		mode = Variable
+	}
+	if st := StructOf(t); st != nil {
+		if i := st.FieldIndex(e.Sel.Name); i >= 0 {
+			c.info.Fields[e] = i
+			if mode != Variable {
+				mode = Value
+			}
+			return TV{Mode: mode, Type: st.Fields[i].Type}
+		}
+	}
+	if t.Kind == Named {
+		if _, ok := t.Name.Methods[e.Sel.Name]; ok {
+			c.unsupported(e.Pos(), "method value (call the method directly)")
+			return invalid
+		}
+	}
+	c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (type %s has no field or method %s)", exprStr(e), x.Type, e.Sel.Name)
+	return invalid
+}
+
+func (c *checker) intIndex(ix ast.Expr) TV {
+	tv := c.expr(ix, nil)
+	if tv.Type.Kind == Invalid {
+		return tv
+	}
+	if !IsInteger(tv.Type) && !(tv.Mode == Constant && isIntegral(tv.Val)) {
+		c.errorf(ix.Pos(), diag.Type, "invalid index %s (type %s must be integer)", exprStr(ix), tv.Type)
+		return invalid
+	}
+	if IsUntyped(tv.Type) {
+		tv = c.convert(ix, tv, TInt)
+	}
+	if tv.Mode == Constant && constant.Sign(tv.Val) < 0 {
+		c.errorf(ix.Pos(), diag.Type, "invalid index %s (index must be non-negative)", exprStr(ix))
+	}
+	return tv
+}
+
+func (c *checker) index(e *ast.IndexExpr) TV {
+	if id, ok := e.X.(*ast.Ident); ok {
+		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && (b.Name == "ref" || b.Name == "mut") {
+			return TV{Mode: TypeExpr, Type: c.typ(e)}
+		}
+	}
+	x := c.expr(e.X, nil)
+	if x.Mode == TypeExpr || x.Mode == FuncMode {
+		c.unsupported(e.Pos(), "generic instantiation")
+		return invalid
+	}
+	if x.Type.Kind == Invalid {
+		c.intIndex(e.Index)
+		return invalid
+	}
+	t, n, _ := derefAll(x.Type)
+	mode := x.Mode
+	if n > 0 {
+		mode = Variable
+	}
+	idx := c.intIndex(e.Index)
+	u := Under(t)
+	switch u.Kind {
+	case String, UntypedString:
+		if IsUntyped(x.Type) {
+			c.convert(e.X, x, TString)
+		}
+		return TV{Mode: Value, Type: TUint8}
+	case Slice:
+		return TV{Mode: Variable, Type: u.Elem}
+	case Array:
+		if idx.Mode == Constant {
+			if v, ok := constant.Int64Val(idx.Val); ok && v >= u.Len {
+				c.errorf(e.Index.Pos(), diag.Type, "invalid index %s (out of bounds for %d-element array)", exprStr(e.Index), u.Len)
+			}
+		}
+		if mode != Variable {
+			mode = Value
+		}
+		return TV{Mode: mode, Type: u.Elem}
+	}
+	c.errorf(e.Pos(), diag.Type, "invalid operation: cannot index %s (type %s)", exprStr(e.X), x.Type)
+	return invalid
+}
+
+func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
+	switch e.Op {
+	case token.AND:
+		if cl, ok := unparen(e.X).(*ast.CompositeLit); ok {
+			var h *Type
+			if hint != nil && hint.Kind == Box {
+				h = hint.Elem
+			}
+			t := c.compositeLit(cl, h)
+			c.info.Types[e.X] = TV{Mode: Value, Type: t}
+			if t.Kind == Invalid {
+				return invalid
+			}
+			return TV{Mode: Value, Type: NewBox(t)}
+		}
+		x := c.expr(e.X, nil)
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+		if x.Mode != Variable {
+			c.errorf(e.Pos(), diag.Type, "cannot borrow %s: it is not an addressable place (assign it to a variable first)", exprStr(e.X))
+			return invalid
+		}
+		if IsRef(x.Type) {
+			c.errorf(e.Pos(), diag.Unsupported, "cannot borrow reference variable %s: references to references are not supported (use %s directly, or &*%s to reborrow)", exprStr(e.X), exprStr(e.X), exprStr(e.X))
+			return invalid
+		}
+		return TV{Mode: Value, Type: NewRef(x.Type)}
+	case token.ARROW:
+		c.unsupported(e.Pos(), "channel receive")
+		return invalid
+	}
+	x := c.expr(e.X, nil)
+	if x.Type.Kind == Invalid {
+		return invalid
+	}
+	ok := false
+	switch e.Op {
+	case token.SUB, token.ADD:
+		ok = IsNumeric(x.Type)
+	case token.NOT:
+		ok = IsBoolean(x.Type)
+	case token.XOR:
+		ok = IsInteger(x.Type)
+	}
+	if !ok {
+		c.errorf(e.Pos(), diag.Type, "invalid operation: operator %s not defined on %s (type %s)", e.Op, exprStr(e.X), x.Type)
+		return invalid
+	}
+	if x.Mode == Constant {
+		var prec uint
+		if IsUnsigned(x.Type) {
+			prec = uint(sizeOf(Under(x.Type)) * 8)
+		}
+		v := constant.UnaryOp(e.Op, x.Val, prec)
+		r := TV{Mode: Constant, Type: x.Type, Val: v}
+		if !IsUntyped(x.Type) && !c.representable(e, v, x.Type) {
+			return invalid
+		}
+		return r
+	}
+	return TV{Mode: Value, Type: x.Type}
+}
+
+func isComparison(op token.Token) bool {
+	switch op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return true
+	}
+	return false
+}
+
+func untypedRank(t *Type) int {
+	switch t.Kind {
+	case UntypedInt:
+		return 1
+	case UntypedRune:
+		return 2
+	case UntypedFloat:
+		return 3
+	}
+	return 0
+}
+
+func (c *checker) binary(e *ast.BinaryExpr) TV {
+	x := c.expr(e.X, nil)
+	y := c.expr(e.Y, nil)
+	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
+		return invalid
+	}
+	if x.Mode == TypeExpr || y.Mode == TypeExpr || x.Mode == NoValue || y.Mode == NoValue ||
+		x.Mode == FuncMode || y.Mode == FuncMode || x.Mode == BuiltinMode || y.Mode == BuiltinMode {
+		c.errorf(e.Pos(), diag.Type, "invalid operand in %s", exprStr(e))
+		return invalid
+	}
+	if e.Op == token.SHL || e.Op == token.SHR {
+		return c.shift(e, x, y)
+	}
+	// nil comparisons for boxes and slices.
+	if (e.Op == token.EQL || e.Op == token.NEQ) && (x.Type == TUNil || y.Type == TUNil) {
+		other, otherE := x, e.X
+		if x.Type == TUNil {
+			other, otherE = y, e.Y
+		}
+		u := Under(other.Type)
+		if other.Type == TUNil {
+			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
+			return invalid
+		}
+		if u.Kind != Box && u.Kind != Slice {
+			c.errorf(e.Pos(), diag.Type, "invalid operation: mismatched types %s and untyped nil", other.Type)
+			return invalid
+		}
+		_ = otherE
+		if x.Type == TUNil {
+			c.info.Types[e.X] = TV{Mode: Value, Type: other.Type}
+		} else {
+			c.info.Types[e.Y] = TV{Mode: Value, Type: other.Type}
+		}
+		return TV{Mode: Value, Type: TBool}
+	}
+	// Unify operand types.
+	switch {
+	case IsUntyped(x.Type) && IsUntyped(y.Type):
+		if x.Mode == Constant && y.Mode == Constant {
+			xr, yr := untypedRank(x.Type), untypedRank(y.Type)
+			if xr > 0 && yr > 0 {
+				if yr > xr {
+					x.Type = y.Type
+				}
+				y.Type = x.Type
+			}
+		} else if IsBoolean(x.Type) && IsBoolean(y.Type) {
+			x.Type, y.Type = TBool, TBool
+		}
+	case IsUntyped(x.Type):
+		x = c.convert(e.X, x, y.Type)
+	case IsUntyped(y.Type):
+		y = c.convert(e.Y, y, x.Type)
+	}
+	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
+		return invalid
+	}
+	if !Identical(x.Type, y.Type) {
+		c.errorf(e.Pos(), diag.Type, "invalid operation: %s (mismatched types %s and %s)", exprStr(e), x.Type, y.Type)
+		return invalid
+	}
+	t := x.Type
+	var ok bool
+	switch e.Op {
+	case token.LAND, token.LOR:
+		ok = IsBoolean(t)
+	case token.EQL, token.NEQ:
+		ok = Comparable(t)
+	case token.LSS, token.LEQ, token.GTR, token.GEQ:
+		ok = IsOrdered(t)
+	case token.ADD:
+		ok = IsNumeric(t) || IsString(t)
+	case token.SUB, token.MUL, token.QUO:
+		ok = IsNumeric(t)
+	case token.REM, token.AND, token.OR, token.XOR, token.AND_NOT:
+		ok = IsInteger(t)
+	}
+	if !ok {
+		c.errorf(e.Pos(), diag.Type, "invalid operation: operator %s not defined on %s (type %s)", e.Op, exprStr(e.X), t)
+		return invalid
+	}
+	if x.Mode == Constant && y.Mode == Constant {
+		if isComparison(e.Op) {
+			return TV{Mode: Constant, Type: TUBool, Val: constant.MakeBool(constant.Compare(x.Val, e.Op, y.Val))}
+		}
+		if (e.Op == token.QUO || e.Op == token.REM) && constant.Sign(y.Val) == 0 {
+			c.errorf(e.Y.Pos(), diag.Type, "invalid operation: division by zero")
+			return invalid
+		}
+		op := e.Op
+		if op == token.QUO && IsInteger(t) {
+			op = token.QUO_ASSIGN // integer division in go/constant
+		}
+		v := constant.BinaryOp(x.Val, op, y.Val)
+		if IsInteger(t) && !IsUntyped(t) {
+			v = wrapConst(v, Under(t))
+		}
+		if !IsUntyped(t) && !c.representable(e, v, t) {
+			return invalid
+		}
+		return TV{Mode: Constant, Type: t, Val: v}
+	}
+	if (e.Op == token.QUO || e.Op == token.REM) && y.Mode == Constant && IsInteger(t) && constant.Sign(y.Val) == 0 {
+		c.errorf(e.Y.Pos(), diag.Type, "invalid operation: division by zero")
+	}
+	if isComparison(e.Op) {
+		if IsUntyped(x.Type) {
+			c.convert(e.X, x, Default(x.Type))
+			c.convert(e.Y, y, Default(y.Type))
+		}
+		return TV{Mode: Value, Type: TBool}
+	}
+	return TV{Mode: Value, Type: t}
+}
+
+// wrapConst is a no-op hook: typed constant overflow is reported by
+// representable, matching Go.
+func wrapConst(v constant.Value, _ *Type) constant.Value { return v }
+
+func (c *checker) shift(e *ast.BinaryExpr, x, y TV) TV {
+	if !IsInteger(y.Type) && !(y.Mode == Constant && isIntegral(y.Val)) {
+		c.errorf(e.Y.Pos(), diag.Type, "invalid shift count %s", exprStr(e.Y))
+		return invalid
+	}
+	if y.Mode == Constant && constant.Sign(y.Val) < 0 {
+		c.errorf(e.Y.Pos(), diag.Type, "invalid negative shift count %s", exprStr(e.Y))
+		return invalid
+	}
+	if IsUntyped(y.Type) {
+		y = c.convert(e.Y, y, TUint)
+	}
+	if x.Mode == Constant && y.Mode == Constant {
+		if !isIntegral(x.Val) {
+			c.errorf(e.X.Pos(), diag.Type, "invalid operation: shifted operand %s must be integer", exprStr(e.X))
+			return invalid
+		}
+		s, ok := constant.Uint64Val(y.Val)
+		if !ok || s > 1023 {
+			c.errorf(e.Y.Pos(), diag.Type, "invalid shift count %s", exprStr(e.Y))
+			return invalid
+		}
+		t := x.Type
+		if t.Kind == UntypedFloat || t.Kind == UntypedRune {
+			t = TUInt
+		}
+		v := constant.Shift(constant.ToInt(x.Val), e.Op, uint(s))
+		if !IsUntyped(t) && !c.representable(e, v, t) {
+			return invalid
+		}
+		return TV{Mode: Constant, Type: t, Val: v}
+	}
+	if IsUntyped(x.Type) {
+		x = c.convert(e.X, x, TInt)
+	}
+	if !IsInteger(x.Type) {
+		c.errorf(e.X.Pos(), diag.Type, "invalid operation: shifted operand %s (type %s) must be integer", exprStr(e.X), x.Type)
+		return invalid
+	}
+	return TV{Mode: Value, Type: x.Type}
+}
+
+func isIntegral(v constant.Value) bool {
+	if v == nil {
+		return false
+	}
+	switch v.Kind() {
+	case constant.Int:
+		return true
+	case constant.Float:
+		return constant.ToInt(v).Kind() == constant.Int
+	}
+	return false
+}
+
+func sizeOf(t *Type) int {
+	switch t.Kind {
+	case Int8, Uint8:
+		return 1
+	case Int16, Uint16:
+		return 2
+	case Int32, Uint32:
+		return 4
+	}
+	return 8
+}
+
+// representable checks that constant v fits in t and reports otherwise.
+func (c *checker) representable(e ast.Expr, v constant.Value, t *Type) bool {
+	u := Under(t)
+	bad := func(why string) bool {
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (untyped constant %s) as %s value: %s", exprStr(e), v, t, why)
+		return false
+	}
+	switch {
+	case IsInteger(u):
+		if !isIntegral(v) {
+			return bad("truncated")
+		}
+		iv := constant.ToInt(v)
+		bits := sizeOf(u) * 8
+		var lo, hi constant.Value
+		if IsUnsigned(u) {
+			lo = constant.MakeInt64(0)
+			hi = constant.Shift(constant.MakeInt64(1), token.SHL, uint(bits))
+			hi = constant.BinaryOp(hi, token.SUB, constant.MakeInt64(1))
+		} else {
+			lo = constant.UnaryOp(token.SUB, constant.Shift(constant.MakeInt64(1), token.SHL, uint(bits-1)), 0)
+			hi = constant.BinaryOp(constant.Shift(constant.MakeInt64(1), token.SHL, uint(bits-1)), token.SUB, constant.MakeInt64(1))
+		}
+		if constant.Compare(iv, token.LSS, lo) || constant.Compare(iv, token.GTR, hi) {
+			return bad("overflows")
+		}
+	case IsFloat(u):
+		if v.Kind() != constant.Int && v.Kind() != constant.Float {
+			return bad("not numeric")
+		}
+		f, _ := constant.Float64Val(constant.ToFloat(v))
+		if math.IsInf(f, 0) {
+			return bad("overflows")
+		}
+	case IsString(u):
+		if v.Kind() != constant.String {
+			return bad("not a string")
+		}
+	case IsBoolean(u):
+		if v.Kind() != constant.Bool {
+			return bad("not a boolean")
+		}
+	default:
+		return bad("type has no constants")
+	}
+	return true
+}
+
+// convert converts an untyped operand to type t (recording the new type), or
+// checks that a typed operand already has type t.
+func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
+	if tv.Type.Kind == Invalid || t.Kind == Invalid {
+		return TV{Mode: tv.Mode, Type: t, Val: tv.Val}
+	}
+	if !IsUntyped(tv.Type) {
+		return tv
+	}
+	u := Under(t)
+	ok := false
+	switch tv.Type.Kind {
+	case UntypedNil:
+		ok = u.Kind == Box || u.Kind == Slice
+	case UntypedBool:
+		ok = IsBoolean(u)
+	case UntypedString:
+		ok = IsString(u)
+	case UntypedInt, UntypedRune, UntypedFloat:
+		ok = IsNumeric(u)
+	}
+	if !ok {
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (%s) as %s value", exprStr(e), tv.Type, t)
+		return invalid
+	}
+	if tv.Mode == Constant && !IsUntyped(t) {
+		if !c.representable(e, tv.Val, t) {
+			return invalid
+		}
+		if IsInteger(u) {
+			tv.Val = constant.ToInt(tv.Val)
+		} else if IsFloat(u) {
+			tv.Val = constant.ToFloat(tv.Val)
+		}
+	}
+	tv.Type = t
+	c.setType(e, tv)
+	return tv
+}
+
+func (c *checker) setType(e ast.Expr, tv TV) {
+	for {
+		old, ok := c.info.Types[e]
+		if ok {
+			old.Type = tv.Type
+			if tv.Mode == Constant {
+				old.Val = tv.Val
+			}
+			c.info.Types[e] = old
+		} else {
+			c.info.Types[e] = tv
+		}
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+			continue
+		case *ast.BinaryExpr:
+			// non-constant untyped expression: push type to operands
+			if old.Mode != Constant && !isComparison(x.Op) && x.Op != token.LAND && x.Op != token.LOR {
+				c.setType(x.X, tv)
+				if x.Op != token.SHL && x.Op != token.SHR {
+					c.setType(x.Y, tv)
+				}
+			}
+		case *ast.UnaryExpr:
+			if old.Mode != Constant {
+				c.setType(x.X, tv)
+			}
+		}
+		return
+	}
+}
+
+// defaultType converts an untyped operand to its default type.
+func (c *checker) defaultType(e ast.Expr, tv TV) TV {
+	if tv.Type == TUNil {
+		c.errorf(e.Pos(), diag.Type, "use of untyped nil")
+		return invalid
+	}
+	if IsUntyped(tv.Type) {
+		return c.convert(e, tv, Default(tv.Type))
+	}
+	return tv
+}
+
+// assign checks that tv (from expression e) can be stored in a location of
+// type t. ctx names the context for the error message.
+func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
+	if tv.Type.Kind == Invalid || t.Kind == Invalid {
+		return false
+	}
+	if !c.isValue(e, tv) {
+		return false
+	}
+	if IsUntyped(tv.Type) {
+		return c.convert(e, tv, t).Type.Kind != Invalid
+	}
+	if Identical(tv.Type, t) {
+		return true
+	}
+	// Coercion: mut[T] -> ref[T] (implicit shared reborrow).
+	if tv.Type.Kind == MutRef && t.Kind == Ref && Identical(tv.Type.Elem, t.Elem) {
+		return true
+	}
+	c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s", exprStr(e), tv.Type, t, ctx)
+	return false
+}
+
+// isValue reports whether tv denotes a value; reports an error otherwise.
+func (c *checker) isValue(e ast.Expr, tv TV) bool {
+	switch tv.Mode {
+	case Value, Variable, Constant:
+		if tv.Type.Kind == Tuple {
+			if len(tv.Type.Elems) == 0 {
+				c.errorf(e.Pos(), diag.Type, "%s (no value) used as value", exprStr(e))
+			} else {
+				c.errorf(e.Pos(), diag.Type, "multiple-value %s in single-value context", exprStr(e))
+			}
+			return false
+		}
+		return true
+	case NoValue:
+		c.errorf(e.Pos(), diag.Type, "%s (no value) used as value", exprStr(e))
+	case TypeExpr:
+		c.errorf(e.Pos(), diag.Type, "%s (type) is not an expression", exprStr(e))
+	case BuiltinMode, FuncMode:
+		c.errorf(e.Pos(), diag.Unsupported, "function values are not supported; call %s directly", exprStr(e))
+	case PackageMode:
+		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", exprStr(e))
+	}
+	return false
+}

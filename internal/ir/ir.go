@@ -1,0 +1,401 @@
+// Package ir defines GBC's typed, control-flow-graph intermediate
+// representation and the lowering from the checked AST.
+//
+// Invariants (checked by the borrow checker, relied on by codegen):
+//   - Every function body is a list of basic blocks with explicit
+//     terminators. Short-circuit operators, loops, switch and defer are
+//     lowered to explicit control flow.
+//   - Every memory access is expressed on a Place (local + projections), and
+//     operands say whether they Copy, Move, or Read (non-consuming, shared
+//     access) the place.
+//   - Borrows are explicit Ref rvalues; method auto-borrows, mut->ref
+//     coercions and implicit reborrows of mut arguments are already
+//     materialized.
+//   - Cleanup is explicit: Drop statements are emitted at every scope exit
+//     (block end, break, continue, return) in reverse declaration order, and
+//     StorageDead marks the end of a local's storage.
+//   - Local and block IDs are dense and stable for a given input.
+package ir
+
+import (
+	"fmt"
+	"go/constant"
+	"go/token"
+	"strings"
+
+	"gbc/internal/types"
+)
+
+type LocalID int
+type BlockID int
+
+type LocalKind int
+
+const (
+	LocalUser LocalKind = iota
+	LocalParam
+	LocalTemp
+	LocalReturn
+	LocalDefer // deferred-call argument or flag; guarded by a runtime flag
+)
+
+type Local struct {
+	ID   LocalID
+	Name string
+	Type *types.Type
+	Pos  token.Pos
+	Kind LocalKind
+}
+
+// Display returns a user-facing name for diagnostics.
+func (l *Local) Display() string {
+	if l.Name != "" && l.Kind != LocalTemp {
+		return l.Name
+	}
+	return "temporary value"
+}
+
+type ProjKind int
+
+const (
+	ProjField ProjKind = iota
+	ProjDeref
+	ProjIndex
+)
+
+type Proj struct {
+	Kind  ProjKind
+	Field int
+	Index LocalID // ProjIndex: local holding the index
+}
+
+type Place struct {
+	Local LocalID
+	Proj  []Proj
+}
+
+func (p Place) WithProj(pr Proj) Place {
+	np := make([]Proj, len(p.Proj), len(p.Proj)+1)
+	copy(np, p.Proj)
+	return Place{Local: p.Local, Proj: append(np, pr)}
+}
+
+func (p Place) IsLocal() bool { return len(p.Proj) == 0 }
+
+type OpKind int
+
+const (
+	OpCopy  OpKind = iota // copy a Copy-type value
+	OpMove                // move ownership out of the place
+	OpRead                // non-consuming shared read (print, compare, concat, len)
+	OpConst               // constant or zero value (Const == nil means zero)
+)
+
+type Operand struct {
+	Kind  OpKind
+	Place Place
+	Const constant.Value
+	Type  *types.Type
+}
+
+// ---- rvalues ----
+
+type Rvalue interface{ isRvalue() }
+
+type Use struct{ Op Operand }
+
+type BinOp struct {
+	Op   token.Token
+	X, Y Operand
+	Type *types.Type // result type
+}
+
+type UnOp struct {
+	Op   token.Token
+	X    Operand
+	Type *types.Type
+}
+
+// Ref borrows a place (&x or mut(x)).
+type Ref struct {
+	Mut   bool
+	Place Place
+	Pos   token.Pos
+}
+
+// Call calls a function or method; for methods Args[0] is the receiver.
+type Call struct {
+	Func *types.Func
+	Args []Operand
+}
+
+// Builtin is a builtin operation. Names: len, cap, append, make, clone,
+// min, max, strindex, substr, runeat, runelen, conv, newbox.
+type Builtin struct {
+	Name string
+	Args []Operand
+	Type *types.Type // result type
+}
+
+// Aggregate builds a struct, array or slice value. Missing struct fields are
+// OpConst zero operands.
+type Aggregate struct {
+	Type *types.Type
+	Ops  []Operand
+}
+
+// Take moves a value out of a place and leaves its zero value behind.
+type Take struct{ Place Place }
+
+// Fmt formats operands (all OpRead/OpCopy/OpConst). Name is a fmt function
+// or "print"/"println" (builtin, stderr).
+type Fmt struct {
+	Name   string
+	Format []types.Verb // Printf/Sprintf only
+	Args   []Operand
+}
+
+func (Use) isRvalue()       {}
+func (BinOp) isRvalue()     {}
+func (UnOp) isRvalue()      {}
+func (Ref) isRvalue()       {}
+func (Call) isRvalue()      {}
+func (Builtin) isRvalue()   {}
+func (Aggregate) isRvalue() {}
+func (Take) isRvalue()      {}
+func (Fmt) isRvalue()       {}
+
+// ---- statements ----
+
+type Stmt interface{ Pos() token.Pos }
+
+// Assign evaluates Src and stores it in Dst. If Init is false and Dst's type
+// needs cleanup, the old value is destroyed after Src is evaluated.
+type Assign struct {
+	Dst  Place
+	Src  Rvalue
+	Init bool
+	P    token.Pos
+}
+
+// Eval evaluates an rvalue with no result (void call, print).
+type Eval struct {
+	Src Rvalue
+	P   token.Pos
+}
+
+// Drop destroys the value in a place (scope exit).
+type Drop struct {
+	Place Place
+	P     token.Pos
+}
+
+// StorageDead ends the storage of a local: no borrow of it may be live.
+type StorageDead struct {
+	Local LocalID
+	P     token.Pos
+}
+
+// AppendInPlace implements p = append(p, elems...) as a mutation of p.
+type AppendInPlace struct {
+	Place Place
+	Elems []Operand
+	P     token.Pos
+}
+
+func (s *Assign) Pos() token.Pos        { return s.P }
+func (s *Eval) Pos() token.Pos          { return s.P }
+func (s *Drop) Pos() token.Pos          { return s.P }
+func (s *StorageDead) Pos() token.Pos   { return s.P }
+func (s *AppendInPlace) Pos() token.Pos { return s.P }
+
+// ---- terminators ----
+
+type Terminator interface{ Succs() []BlockID }
+
+type Goto struct{ Target BlockID }
+type If struct {
+	Cond       Operand
+	Then, Else BlockID
+}
+type Return struct{ P token.Pos }
+
+// Panic aborts the program (panic strategy: abort; no cleanup runs).
+type Panic struct {
+	Msg Operand
+	P   token.Pos
+}
+
+func (t *Goto) Succs() []BlockID   { return []BlockID{t.Target} }
+func (t *If) Succs() []BlockID     { return []BlockID{t.Then, t.Else} }
+func (t *Return) Succs() []BlockID { return nil }
+func (t *Panic) Succs() []BlockID  { return nil }
+
+type Block struct {
+	ID    BlockID
+	Stmts []Stmt
+	Term  Terminator
+}
+
+type Func struct {
+	Name    string
+	Src     *types.Func
+	Locals  []*Local
+	Params  []LocalID // receiver first
+	Ret     LocalID   // -1 when the function has no result
+	RetType *types.Type
+	Blocks  []*Block
+	Pos     token.Pos
+	End     token.Pos
+}
+
+func (f *Func) Local(id LocalID) *Local { return f.Locals[id] }
+
+// PlaceType returns the type of a place.
+func (f *Func) PlaceType(p Place) *types.Type {
+	t := f.Locals[p.Local].Type
+	for _, pr := range p.Proj {
+		t = ProjType(t, pr)
+	}
+	return t
+}
+
+// ProjType returns the type after applying one projection.
+func ProjType(t *types.Type, pr Proj) *types.Type {
+	switch pr.Kind {
+	case ProjField:
+		if t.Kind == types.Tuple {
+			return t.Elems[pr.Field]
+		}
+		return types.StructOf(t).Fields[pr.Field].Type
+	case ProjDeref:
+		return t.Elem
+	case ProjIndex:
+		return types.Under(t).Elem
+	}
+	return nil
+}
+
+type Program struct {
+	Funcs []*Func
+	Main  *Func
+	Info  *types.Info
+}
+
+// ---- printing (for debugging and golden tests) ----
+
+func (f *Func) PlaceString(p Place) string {
+	s := fmt.Sprintf("_%d", p.Local)
+	if l := f.Locals[p.Local]; l.Name != "" {
+		s = fmt.Sprintf("%s_%d", l.Name, p.Local)
+	}
+	t := f.Locals[p.Local].Type
+	for _, pr := range p.Proj {
+		switch pr.Kind {
+		case ProjField:
+			if t.Kind == types.Tuple {
+				s = fmt.Sprintf("%s.%d", s, pr.Field)
+			} else {
+				s = fmt.Sprintf("%s.%s", s, types.StructOf(t).Fields[pr.Field].Name)
+			}
+		case ProjDeref:
+			s = "(*" + s + ")"
+		case ProjIndex:
+			s = fmt.Sprintf("%s[_%d]", s, pr.Index)
+		}
+		t = ProjType(t, pr)
+	}
+	return s
+}
+
+func (f *Func) OperandString(o Operand) string {
+	switch o.Kind {
+	case OpCopy:
+		return "copy " + f.PlaceString(o.Place)
+	case OpMove:
+		return "move " + f.PlaceString(o.Place)
+	case OpRead:
+		return "read " + f.PlaceString(o.Place)
+	}
+	if o.Const == nil {
+		return "zero(" + o.Type.String() + ")"
+	}
+	return o.Const.ExactString()
+}
+
+func (f *Func) ops(os []Operand) string {
+	var parts []string
+	for _, o := range os {
+		parts = append(parts, f.OperandString(o))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (f *Func) RvalueString(r Rvalue) string {
+	switch r := r.(type) {
+	case *Use:
+		return f.OperandString(r.Op)
+	case *BinOp:
+		return fmt.Sprintf("%s %s %s", f.OperandString(r.X), r.Op, f.OperandString(r.Y))
+	case *UnOp:
+		return fmt.Sprintf("%s%s", r.Op, f.OperandString(r.X))
+	case *Ref:
+		if r.Mut {
+			return "mut " + f.PlaceString(r.Place)
+		}
+		return "&" + f.PlaceString(r.Place)
+	case *Call:
+		return fmt.Sprintf("%s(%s)", r.Func.FullName(), f.ops(r.Args))
+	case *Builtin:
+		return fmt.Sprintf("%s(%s)", r.Name, f.ops(r.Args))
+	case *Aggregate:
+		return fmt.Sprintf("%s{%s}", r.Type, f.ops(r.Ops))
+	case *Take:
+		return "take " + f.PlaceString(r.Place)
+	case *Fmt:
+		return fmt.Sprintf("fmt.%s(%s)", r.Name, f.ops(r.Args))
+	}
+	return "?"
+}
+
+func (f *Func) String() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "func %s:\n", f.Name)
+	for _, l := range f.Locals {
+		fmt.Fprintf(&b, "  local _%d %s: %s (kind %d)\n", l.ID, l.Name, l.Type, l.Kind)
+	}
+	for _, bl := range f.Blocks {
+		fmt.Fprintf(&b, " bb%d:\n", bl.ID)
+		for _, s := range bl.Stmts {
+			switch s := s.(type) {
+			case *Assign:
+				init := ""
+				if s.Init {
+					init = " (init)"
+				}
+				fmt.Fprintf(&b, "    %s = %s%s\n", f.PlaceString(s.Dst), f.RvalueString(s.Src), init)
+			case *Eval:
+				fmt.Fprintf(&b, "    %s\n", f.RvalueString(s.Src))
+			case *Drop:
+				fmt.Fprintf(&b, "    drop %s\n", f.PlaceString(s.Place))
+			case *StorageDead:
+				fmt.Fprintf(&b, "    dead _%d\n", s.Local)
+			case *AppendInPlace:
+				fmt.Fprintf(&b, "    append %s <- %s\n", f.PlaceString(s.Place), f.ops(s.Elems))
+			}
+		}
+		switch t := bl.Term.(type) {
+		case *Goto:
+			fmt.Fprintf(&b, "    goto bb%d\n", t.Target)
+		case *If:
+			fmt.Fprintf(&b, "    if %s goto bb%d else bb%d\n", f.OperandString(t.Cond), t.Then, t.Else)
+		case *Return:
+			fmt.Fprintf(&b, "    return\n")
+		case *Panic:
+			fmt.Fprintf(&b, "    panic %s\n", f.OperandString(t.Msg))
+		case nil:
+			fmt.Fprintf(&b, "    <no terminator>\n")
+		}
+	}
+	return b.String()
+}

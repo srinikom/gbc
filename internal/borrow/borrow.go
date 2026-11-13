@@ -1,0 +1,399 @@
+// Package borrow implements GBC's ownership checks on the IR:
+//
+//  1. Initialization / move analysis (forward "maybe uninitialized" dataflow
+//     over move paths): rejects use after move, use before initialization,
+//     moves out of borrowed or indexed content, and partial moves out of types
+//     with Drop.
+//  2. Mutability: rejects writes and exclusive borrows through shared
+//     references.
+//  3. Non-lexical borrow checking: liveness of reference-typed locals
+//     (backward dataflow) combined with loan flow (which loans each reference
+//     local may hold; forward dataflow). A loan is live at a point if a
+//     reference local that may hold it is live there. Every access is checked
+//     against live loans on overlapping places.
+//  4. Returned references: a returned reference may only hold loans of data
+//     behind reference parameters.
+//
+// Input invariant: IR produced by package ir from a well-typed program.
+// Output: diagnostics only; the IR is not modified.
+package borrow
+
+import (
+	"go/token"
+	"sort"
+
+	"gbc/internal/diag"
+	"gbc/internal/ir"
+	"gbc/internal/types"
+)
+
+// Check runs all ownership analyses on every function of prog.
+func Check(prog *ir.Program, diags *diag.List) {
+	for _, fn := range prog.Funcs {
+		c := newFuncChecker(fn, diags)
+		c.run()
+	}
+}
+
+type accKind int
+
+const (
+	accRead accKind = iota
+	accMove
+	accWrite // assignment (destination) or in-place mutation
+	accTake
+	accBorrowShared
+	accBorrowMut
+	accDead // Drop or StorageDead
+)
+
+type access struct {
+	place ir.Place
+	kind  accKind
+	pos   token.Pos
+	dst   bool // destination write (happens after operand evaluation)
+	init  bool // destination of an initializing assignment
+}
+
+type loan struct {
+	place ir.Place
+	mut   bool
+	pos   token.Pos
+}
+
+type funcChecker struct {
+	fn    *ir.Func
+	diags *diag.List
+
+	preds [][]ir.BlockID
+	rpo   []ir.BlockID
+
+	// move paths
+	paths    []*movePath
+	pathKey  map[string]int
+	rootPath []int // local -> path id
+	moveSite map[int]token.Pos
+
+	// loans
+	loans    []loan
+	loanAt   map[*ir.Assign]int
+	isRef    []bool
+	useSites [][]token.Pos // per local, positions of uses
+}
+
+type movePath struct {
+	local    ir.LocalID
+	proj     []ir.Proj
+	parent   int
+	children []int
+}
+
+func newFuncChecker(fn *ir.Func, diags *diag.List) *funcChecker {
+	c := &funcChecker{fn: fn, diags: diags, pathKey: map[string]int{}, moveSite: map[int]token.Pos{}, loanAt: map[*ir.Assign]int{}}
+	c.preds = make([][]ir.BlockID, len(fn.Blocks))
+	for _, b := range fn.Blocks {
+		if b.Term == nil {
+			continue
+		}
+		for _, s := range b.Term.Succs() {
+			c.preds[s] = append(c.preds[s], b.ID)
+		}
+	}
+	c.rpo = reversePostorder(fn)
+	c.isRef = make([]bool, len(fn.Locals))
+	for i, l := range fn.Locals {
+		c.isRef[i] = types.IsRef(l.Type)
+	}
+	c.useSites = make([][]token.Pos, len(fn.Locals))
+	return c
+}
+
+func reversePostorder(fn *ir.Func) []ir.BlockID {
+	seen := make([]bool, len(fn.Blocks))
+	var post []ir.BlockID
+	var visit func(b ir.BlockID)
+	visit = func(b ir.BlockID) {
+		seen[b] = true
+		if t := fn.Blocks[b].Term; t != nil {
+			for _, s := range t.Succs() {
+				if !seen[s] {
+					visit(s)
+				}
+			}
+		}
+		post = append(post, b)
+	}
+	visit(0)
+	// unreachable blocks are appended so they are still visited (with
+	// optimistic states) and never produce spurious errors.
+	for i := range fn.Blocks {
+		if !seen[i] {
+			visit(ir.BlockID(i))
+		}
+	}
+	out := make([]ir.BlockID, len(post))
+	for i, b := range post {
+		out[len(post)-1-i] = b
+	}
+	return out
+}
+
+func (c *funcChecker) run() {
+	c.buildPaths()
+	c.collectLoans()
+	c.initAnalysis()
+	live := c.liveness()
+	c.borrowAnalysis(live)
+}
+
+// ---- access extraction ----
+
+func operandAccess(op ir.Operand, pos token.Pos, out []access) []access {
+	switch op.Kind {
+	case ir.OpCopy, ir.OpRead:
+		return append(out, access{place: op.Place, kind: accRead, pos: pos})
+	case ir.OpMove:
+		return append(out, access{place: op.Place, kind: accMove, pos: pos})
+	}
+	return out
+}
+
+func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
+	switch r := rv.(type) {
+	case *ir.Use:
+		out = operandAccess(r.Op, pos, out)
+	case *ir.BinOp:
+		out = operandAccess(r.X, pos, out)
+		out = operandAccess(r.Y, pos, out)
+	case *ir.UnOp:
+		out = operandAccess(r.X, pos, out)
+	case *ir.Ref:
+		k := accBorrowShared
+		if r.Mut {
+			k = accBorrowMut
+		}
+		out = append(out, access{place: r.Place, kind: k, pos: pos})
+	case *ir.Call:
+		for _, a := range r.Args {
+			out = operandAccess(a, pos, out)
+		}
+	case *ir.Builtin:
+		for _, a := range r.Args {
+			out = operandAccess(a, pos, out)
+		}
+	case *ir.Aggregate:
+		for _, a := range r.Ops {
+			out = operandAccess(a, pos, out)
+		}
+	case *ir.Take:
+		out = append(out, access{place: r.Place, kind: accTake, pos: pos})
+	case *ir.Fmt:
+		for _, a := range r.Args {
+			out = operandAccess(a, pos, out)
+		}
+	}
+	return out
+}
+
+func stmtAccesses(s ir.Stmt) []access {
+	var out []access
+	switch s := s.(type) {
+	case *ir.Assign:
+		out = rvalueAccesses(s.Src, s.P, out)
+		out = append(out, access{place: s.Dst, kind: accWrite, pos: s.P, dst: true, init: s.Init})
+	case *ir.Eval:
+		out = rvalueAccesses(s.Src, s.P, out)
+	case *ir.Drop:
+		out = append(out, access{place: s.Place, kind: accDead, pos: s.P})
+	case *ir.StorageDead:
+		out = append(out, access{place: ir.Place{Local: s.Local}, kind: accDead, pos: s.P})
+	case *ir.AppendInPlace:
+		for _, e := range s.Elems {
+			out = operandAccess(e, s.P, out)
+		}
+		out = append(out, access{place: s.Place, kind: accWrite, pos: s.P, dst: true})
+	}
+	return out
+}
+
+func termAccesses(t ir.Terminator) []access {
+	switch t := t.(type) {
+	case *ir.If:
+		return operandAccess(t.Cond, token.NoPos, nil)
+	case *ir.Panic:
+		return operandAccess(t.Msg, t.P, nil)
+	}
+	return nil
+}
+
+// usedLocals returns locals read by an access (base locals of non-dest
+// places, the base of projected destinations, and index locals).
+func usedLocals(a access, f func(ir.LocalID)) {
+	for _, p := range a.place.Proj {
+		if p.Kind == ir.ProjIndex {
+			f(p.Index)
+		}
+	}
+	if a.kind == accDead {
+		return
+	}
+	if a.dst && a.place.IsLocal() {
+		return
+	}
+	f(a.place.Local)
+}
+
+// ---- move paths ----
+
+func (c *funcChecker) pathFor(local ir.LocalID, proj []ir.Proj) int {
+	key := pathKeyOf(local, proj)
+	if id, ok := c.pathKey[key]; ok {
+		return id
+	}
+	parent := -1
+	if len(proj) > 0 {
+		parent = c.pathFor(local, proj[:len(proj)-1])
+	}
+	id := len(c.paths)
+	c.paths = append(c.paths, &movePath{local: local, proj: append([]ir.Proj(nil), proj...), parent: parent})
+	c.pathKey[key] = id
+	if parent >= 0 {
+		c.paths[parent].children = append(c.paths[parent].children, id)
+	}
+	return id
+}
+
+func pathKeyOf(local ir.LocalID, proj []ir.Proj) string {
+	b := make([]byte, 0, 8+len(proj)*3)
+	b = append(b, byte(local), byte(local>>8), byte(local>>16), byte(local>>24))
+	for _, p := range proj {
+		switch p.Kind {
+		case ir.ProjField:
+			b = append(b, 'f', byte(p.Field), byte(p.Field>>8))
+		case ir.ProjDeref:
+			b = append(b, 'd')
+		}
+	}
+	return string(b)
+}
+
+// movePathPrefix returns the longest move-path prefix of p and whether the
+// whole place is a move path. Move paths go through struct/tuple fields and
+// box dereferences only.
+func (c *funcChecker) movePathPrefix(p ir.Place) (int, bool) {
+	t := c.fn.Locals[p.Local].Type
+	n := 0
+	for _, pr := range p.Proj {
+		ok := false
+		switch pr.Kind {
+		case ir.ProjField:
+			ok = true
+		case ir.ProjDeref:
+			ok = t.Kind == types.Box
+		}
+		if !ok {
+			break
+		}
+		t = ir.ProjType(t, pr)
+		n++
+	}
+	return c.pathFor(p.Local, p.Proj[:n]), n == len(p.Proj)
+}
+
+func (c *funcChecker) buildPaths() {
+	c.rootPath = make([]int, len(c.fn.Locals))
+	for i := range c.fn.Locals {
+		c.rootPath[i] = c.pathFor(ir.LocalID(i), nil)
+	}
+	for _, b := range c.fn.Blocks {
+		for _, s := range b.Stmts {
+			for _, a := range stmtAccesses(s) {
+				c.movePathPrefix(a.place)
+				usedLocals(a, func(l ir.LocalID) { c.useSites[l] = append(c.useSites[l], a.pos) })
+			}
+		}
+		if b.Term != nil {
+			for _, a := range termAccesses(b.Term) {
+				c.movePathPrefix(a.place)
+			}
+		}
+	}
+}
+
+func (c *funcChecker) collectLoans() {
+	for _, b := range c.fn.Blocks {
+		for _, s := range b.Stmts {
+			if as, ok := s.(*ir.Assign); ok {
+				if r, ok := as.Src.(*ir.Ref); ok {
+					c.loanAt[as] = len(c.loans)
+					c.loans = append(c.loans, loan{place: r.Place, mut: r.Mut, pos: r.Pos})
+				}
+			}
+		}
+	}
+}
+
+// ---- diagnostics helpers ----
+
+// placeName renders a place in source terms (auto-deref is implicit).
+func (c *funcChecker) placeName(p ir.Place) string {
+	l := c.fn.Locals[p.Local]
+	if l.Kind == ir.LocalTemp || l.Kind == ir.LocalDefer || l.Name == "" {
+		return "temporary value"
+	}
+	s := l.Name
+	t := l.Type
+	pendingDeref := 0
+	for _, pr := range p.Proj {
+		switch pr.Kind {
+		case ir.ProjDeref:
+			pendingDeref++
+		case ir.ProjField:
+			pendingDeref = 0
+			if t.Kind == types.Tuple {
+				s = s + "." + string(rune('0'+pr.Field))
+			} else {
+				s = s + "." + types.StructOf(t).Fields[pr.Field].Name
+			}
+		case ir.ProjIndex:
+			pendingDeref = 0
+			s = s + "[_]"
+		}
+		t = ir.ProjType(t, pr)
+	}
+	for i := 0; i < pendingDeref; i++ {
+		s = "*" + s
+	}
+	return s
+}
+
+func (c *funcChecker) pathName(id int) string {
+	mp := c.paths[id]
+	return c.placeName(ir.Place{Local: mp.local, Proj: mp.proj})
+}
+
+func (c *funcChecker) errorf(pos token.Pos, cat, format string, args ...any) *diag.Diagnostic {
+	return c.diags.Errorf(pos, cat, format, args...)
+}
+
+func (c *funcChecker) note(d *diag.Diagnostic, pos token.Pos, format string, args ...any) {
+	if pos.IsValid() {
+		c.diags.Note(d, pos, format, args...)
+	}
+}
+
+// laterUse finds the first use of local l after pos (or the first use
+// overall for loop back edges).
+func (c *funcChecker) laterUse(l ir.LocalID, pos token.Pos) token.Pos {
+	sites := append([]token.Pos(nil), c.useSites[l]...)
+	sort.Slice(sites, func(i, j int) bool { return sites[i] < sites[j] })
+	for _, s := range sites {
+		if s > pos {
+			return s
+		}
+	}
+	if len(sites) > 0 {
+		return sites[0]
+	}
+	return token.NoPos
+}

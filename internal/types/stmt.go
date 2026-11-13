@@ -1,0 +1,606 @@
+package types
+
+import (
+	"go/ast"
+	"go/token"
+
+	"gbc/internal/diag"
+)
+
+func (c *checker) openScope()  { c.scope = NewScope(c.scope) }
+func (c *checker) closeScope() { c.scope = c.scope.parent }
+
+func (c *checker) blockStmts(list []ast.Stmt) {
+	for _, s := range list {
+		c.stmt(s)
+	}
+}
+
+func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
+	v := &Var{Name: id.Name, Type: t, Pos: id.Pos(), ID: c.id()}
+	c.info.Defs[id] = v
+	if id.Name == "_" {
+		return v
+	}
+	if t.Kind != Invalid && containsRef(t) && !IsRef(t) {
+		c.noRefInside(t, id.Pos(), "this variable")
+	}
+	if prev := c.scope.Insert(id.Name, v); prev != nil {
+		c.errorf(id.Pos(), diag.Type, "%s redeclared in this block", id.Name)
+	}
+	return v
+}
+
+// rhsTypes evaluates right-hand sides for n destinations, supporting a single
+// multi-value call. It returns one TV per destination (or nil on mismatch).
+func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool) {
+	if len(rhs) == 1 && lhsN > 1 {
+		tv := c.expr(rhs[0], nil)
+		if tv.Type.Kind == Invalid {
+			return nil, false
+		}
+		if tv.Type.Kind != Tuple || len(tv.Type.Elems) != lhsN {
+			c.errorf(rhs[0].Pos(), diag.Type, "assignment mismatch: %d variables but %s returns %s", lhsN, exprStr(rhs[0]), describeCount(tv.Type))
+			return nil, false
+		}
+		var out []TV
+		for _, t := range tv.Type.Elems {
+			out = append(out, TV{Mode: Value, Type: t})
+		}
+		return out, true
+	}
+	if len(rhs) != lhsN {
+		c.errorf(rhs[0].Pos(), diag.Type, "assignment mismatch: %d variables but %d values", lhsN, len(rhs))
+		for _, r := range rhs {
+			c.expr(r, nil)
+		}
+		return nil, false
+	}
+	var out []TV
+	for i, r := range rhs {
+		var h *Type
+		if hints != nil {
+			h = hints[i]
+		}
+		out = append(out, c.expr(r, h))
+	}
+	return out, false
+}
+
+func describeCount(t *Type) string {
+	if t.Kind == Tuple {
+		if len(t.Elems) == 0 {
+			return "no value"
+		}
+		return string(rune('0'+len(t.Elems))) + " values"
+	}
+	return "1 value"
+}
+
+func (c *checker) stmt(s ast.Stmt) {
+	switch s := s.(type) {
+	case *ast.BlockStmt:
+		c.openScope()
+		c.blockStmts(s.List)
+		c.closeScope()
+	case *ast.EmptyStmt:
+	case *ast.ExprStmt:
+		call, ok := unparen(s.X).(*ast.CallExpr)
+		if !ok {
+			c.expr(s.X, nil)
+			c.errorf(s.Pos(), diag.Type, "%s (value) is not used", exprStr(s.X))
+			return
+		}
+		tv := c.expr(call, nil)
+		if ci := c.info.Calls[call]; ci != nil && (ci.Kind == CallConversion ||
+			ci.Kind == CallBuiltin && (ci.Name == "len" || ci.Name == "cap" || ci.Name == "append" || ci.Name == "make" || ci.Name == "new" || ci.Name == "mut" || ci.Name == "clone" || ci.Name == "min" || ci.Name == "max")) {
+			if tv.Type.Kind != Invalid {
+				c.errorf(s.Pos(), diag.Type, "%s (value) is not used", exprStr(s.X))
+			}
+		}
+	case *ast.DeclStmt:
+		gd, ok := s.Decl.(*ast.GenDecl)
+		if !ok {
+			c.errorf(s.Pos(), diag.Syntax, "unexpected declaration")
+			return
+		}
+		switch gd.Tok {
+		case token.VAR:
+			for _, sp := range gd.Specs {
+				c.varSpec(sp.(*ast.ValueSpec))
+			}
+		case token.CONST:
+			c.constDecl(gd)
+		case token.TYPE:
+			c.unsupported(gd.Pos(), "local type declaration (declare types at package level)")
+		default:
+			c.errorf(gd.Pos(), diag.Syntax, "unexpected declaration")
+		}
+	case *ast.AssignStmt:
+		c.assignStmt(s)
+	case *ast.IncDecStmt:
+		x := c.expr(s.X, nil)
+		if x.Type.Kind == Invalid {
+			return
+		}
+		if x.Mode != Variable {
+			c.errorf(s.X.Pos(), diag.Type, "cannot assign to %s", exprStr(s.X))
+		} else if !IsNumeric(x.Type) {
+			c.errorf(s.Pos(), diag.Type, "invalid operation: %s%s (non-numeric type %s)", exprStr(s.X), s.Tok, x.Type)
+		}
+	case *ast.ReturnStmt:
+		res := c.fn.Results
+		if len(s.Results) == 0 {
+			if len(res) > 0 {
+				c.errorf(s.Pos(), diag.Type, "not enough return values (have 0, want %d)", len(res))
+			}
+			return
+		}
+		if len(res) == 0 {
+			c.errorf(s.Pos(), diag.Type, "too many return values")
+			c.argsOnly(&ast.CallExpr{Args: s.Results})
+			return
+		}
+		tvs, tuple := c.rhsTypes(len(res), s.Results, res)
+		if tvs == nil {
+			return
+		}
+		if tuple {
+			for i, tv := range tvs {
+				if !Identical(tv.Type, res[i]) {
+					c.errorf(s.Results[0].Pos(), diag.Type, "cannot use %s value as %s in return statement", tv.Type, res[i])
+				}
+			}
+			return
+		}
+		for i, r := range s.Results {
+			c.assign(r, tvs[i], res[i], "return statement")
+		}
+	case *ast.IfStmt:
+		c.openScope()
+		if s.Init != nil {
+			c.stmt(s.Init)
+		}
+		c.cond(s.Cond)
+		c.stmt(s.Body)
+		if s.Else != nil {
+			c.stmt(s.Else)
+		}
+		c.closeScope()
+	case *ast.ForStmt:
+		c.openScope()
+		if s.Init != nil {
+			c.stmt(s.Init)
+		}
+		if s.Cond != nil {
+			c.cond(s.Cond)
+		}
+		if s.Post != nil {
+			if as, ok := s.Post.(*ast.AssignStmt); ok && as.Tok == token.DEFINE {
+				c.errorf(s.Post.Pos(), diag.Syntax, "cannot declare in post statement of for loop")
+			}
+			c.stmt(s.Post)
+		}
+		c.loopDepth++
+		c.stmt(s.Body)
+		c.loopDepth--
+		c.closeScope()
+	case *ast.RangeStmt:
+		c.rangeStmt(s)
+	case *ast.SwitchStmt:
+		c.openScope()
+		if s.Init != nil {
+			c.stmt(s.Init)
+		}
+		var tag TV
+		if s.Tag != nil {
+			tag = c.expr(s.Tag, nil)
+			if c.isValue(s.Tag, tag) {
+				tag = c.defaultType(s.Tag, tag)
+				if tag.Type.Kind != Invalid && !Comparable(tag.Type) {
+					c.errorf(s.Tag.Pos(), diag.Type, "cannot switch on %s (type %s is not comparable)", exprStr(s.Tag), tag.Type)
+				}
+			}
+		}
+		seenDefault := false
+		for _, cl := range s.Body.List {
+			cc := cl.(*ast.CaseClause)
+			if cc.List == nil {
+				if seenDefault {
+					c.errorf(cc.Pos(), diag.Type, "multiple defaults in switch")
+				}
+				seenDefault = true
+			}
+			for _, e := range cc.List {
+				if s.Tag != nil {
+					x := c.expr(e, nil)
+					if tag.Type != nil && tag.Type.Kind != Invalid && x.Type.Kind != Invalid {
+						c.assign(e, x, tag.Type, "switch case")
+					}
+				} else {
+					c.cond(e)
+				}
+			}
+			c.openScope()
+			c.loopDepth += 0
+			c.breakable(func() { c.blockStmts(cc.Body) })
+			c.closeScope()
+		}
+		c.closeScope()
+	case *ast.BranchStmt:
+		if s.Label != nil {
+			c.unsupported(s.Pos(), "labeled break/continue")
+			return
+		}
+		switch s.Tok {
+		case token.BREAK:
+			if c.loopDepth == 0 && c.switchDepth == 0 {
+				c.errorf(s.Pos(), diag.Type, "break is not in a loop or switch")
+			}
+		case token.CONTINUE:
+			if c.loopDepth == 0 {
+				c.errorf(s.Pos(), diag.Type, "continue is not in a loop")
+			}
+		case token.GOTO:
+			c.unsupported(s.Pos(), "goto")
+		case token.FALLTHROUGH:
+			c.unsupported(s.Pos(), "fallthrough")
+		}
+	case *ast.DeferStmt:
+		if c.loopDepth > 0 {
+			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
+		}
+		if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); ok {
+			c.unsupported(s.Call.Fun.Pos(), "deferred function literal (closures)")
+			return
+		}
+		c.expr(s.Call, nil)
+		ci := c.info.Calls[s.Call]
+		if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt &&
+			!(ci.Kind == CallBuiltin && (ci.Name == "print" || ci.Name == "println")) {
+			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
+		}
+	case *ast.GoStmt:
+		c.errorf(s.Pos(), diag.Unsupported, "goroutines are not supported: concurrency is disabled until Send/Sync-like transfer rules are designed")
+	case *ast.SelectStmt:
+		c.unsupported(s.Pos(), "select statement (concurrency)")
+	case *ast.SendStmt:
+		c.unsupported(s.Pos(), "channel send (concurrency)")
+	case *ast.LabeledStmt:
+		c.unsupported(s.Pos(), "labeled statement")
+	case *ast.TypeSwitchStmt:
+		c.unsupported(s.Pos(), "type switch")
+	default:
+		c.errorf(s.Pos(), diag.Syntax, "unexpected statement")
+	}
+}
+
+func (c *checker) breakable(f func()) {
+	c.switchDepth++
+	f()
+	c.switchDepth--
+}
+
+func (c *checker) cond(e ast.Expr) {
+	x := c.expr(e, nil)
+	if x.Type.Kind == Invalid || !c.isValue(e, x) {
+		return
+	}
+	if !IsBoolean(x.Type) {
+		c.errorf(e.Pos(), diag.Type, "non-boolean condition %s (type %s)", exprStr(e), x.Type)
+		return
+	}
+	c.convert(e, x, TBool)
+}
+
+func (c *checker) varSpec(vs *ast.ValueSpec) {
+	var t *Type
+	if vs.Type != nil {
+		t = c.typ(vs.Type)
+	}
+	if len(vs.Values) == 0 {
+		if t == nil {
+			c.errorf(vs.Pos(), diag.Syntax, "missing type or init expr")
+			return
+		}
+		for _, n := range vs.Names {
+			c.declareVar(n, t)
+		}
+		return
+	}
+	var hints []*Type
+	if t != nil {
+		for range vs.Names {
+			hints = append(hints, t)
+		}
+	}
+	tvs, tuple := c.rhsTypes(len(vs.Names), vs.Values, hints)
+	types := make([]*Type, len(vs.Names))
+	for i := range vs.Names {
+		vt := TInvalid
+		if tvs != nil {
+			switch {
+			case t != nil:
+				vt = t
+				if tuple {
+					if !Identical(tvs[i].Type, t) {
+						c.errorf(vs.Values[0].Pos(), diag.Type, "cannot assign %s to %s", tvs[i].Type, t)
+					}
+				} else {
+					c.assign(vs.Values[i], tvs[i], t, "variable declaration")
+				}
+			case tuple:
+				vt = tvs[i].Type
+			default:
+				if c.isValue(vs.Values[i], tvs[i]) {
+					vt = c.defaultType(vs.Values[i], tvs[i]).Type
+				}
+			}
+		}
+		types[i] = vt
+	}
+	for i, n := range vs.Names {
+		c.declareVar(n, types[i])
+	}
+}
+
+func (c *checker) assignStmt(s *ast.AssignStmt) {
+	switch s.Tok {
+	case token.DEFINE:
+		var hints []*Type
+		// Existing variables in the same scope act as hints/targets.
+		anyNew := false
+		for _, l := range s.Lhs {
+			id, ok := l.(*ast.Ident)
+			if !ok {
+				c.errorf(l.Pos(), diag.Syntax, "non-name %s on left side of :=", exprStr(l))
+				return
+			}
+			var h *Type
+			if v, ok := c.scope.objs[id.Name].(*Var); ok && id.Name != "_" {
+				h = v.Type
+			} else if id.Name != "_" {
+				anyNew = true
+			}
+			hints = append(hints, h)
+		}
+		if !anyNew {
+			c.errorf(s.Pos(), diag.Type, "no new variables on left side of :=")
+		}
+		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, hints)
+		var newVars []func()
+		for i, l := range s.Lhs {
+			id := l.(*ast.Ident)
+			if v, ok := c.scope.objs[id.Name].(*Var); ok && id.Name != "_" {
+				c.info.Uses[id] = v
+				if tvs != nil && !tuple {
+					c.assign(s.Rhs[i], tvs[i], v.Type, "assignment")
+				} else if tvs != nil && !Identical(tvs[i].Type, v.Type) {
+					c.errorf(l.Pos(), diag.Type, "cannot assign %s to %s", tvs[i].Type, v.Type)
+				}
+				continue
+			}
+			vt := TInvalid
+			if tvs != nil {
+				if tuple {
+					vt = tvs[i].Type
+				} else if c.isValue(s.Rhs[i], tvs[i]) {
+					vt = c.defaultType(s.Rhs[i], tvs[i]).Type
+				}
+			}
+			id2, vt2 := id, vt
+			newVars = append(newVars, func() { c.declareVar(id2, vt2) })
+		}
+		for _, f := range newVars {
+			f()
+		}
+	case token.ASSIGN:
+		var lts []*Type
+		for _, l := range s.Lhs {
+			if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
+				lts = append(lts, nil)
+				continue
+			}
+			x := c.expr(l, nil)
+			if x.Type.Kind != Invalid && x.Mode != Variable {
+				c.errorf(l.Pos(), diag.Type, "cannot assign to %s (neither addressable nor a map index expression)", exprStr(l))
+			}
+			lts = append(lts, x.Type)
+		}
+		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, lts)
+		if tvs == nil {
+			return
+		}
+		for i := range s.Lhs {
+			if lts[i] == nil {
+				if !tuple && c.isValue(s.Rhs[i], tvs[i]) {
+					c.defaultType(s.Rhs[i], tvs[i])
+				}
+				continue
+			}
+			if tuple {
+				if !Identical(tvs[i].Type, lts[i]) {
+					c.errorf(s.Lhs[i].Pos(), diag.Type, "cannot assign %s to %s", tvs[i].Type, lts[i])
+				}
+			} else {
+				c.assign(s.Rhs[i], tvs[i], lts[i], "assignment")
+			}
+		}
+	default: // op-assign
+		if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+			c.errorf(s.Pos(), diag.Syntax, "assignment operation %s requires single-valued expressions", s.Tok)
+			return
+		}
+		x := c.expr(s.Lhs[0], nil)
+		if x.Type.Kind != Invalid && x.Mode != Variable {
+			c.errorf(s.Lhs[0].Pos(), diag.Type, "cannot assign to %s", exprStr(s.Lhs[0]))
+		}
+		op := opAssign[s.Tok]
+		bin := &ast.BinaryExpr{X: s.Lhs[0], OpPos: s.TokPos, Op: op, Y: s.Rhs[0]}
+		saved := c.info.Types[s.Lhs[0]]
+		r := c.binary(bin)
+		c.info.Types[s.Lhs[0]] = saved
+		if r.Type.Kind != Invalid && x.Type.Kind != Invalid && !Identical(r.Type, x.Type) && !IsUntyped(r.Type) {
+			c.errorf(s.Pos(), diag.Type, "invalid operation: %s %s %s (mismatched types)", exprStr(s.Lhs[0]), s.Tok, exprStr(s.Rhs[0]))
+		}
+	}
+}
+
+var opAssign = map[token.Token]token.Token{
+	token.ADD_ASSIGN: token.ADD, token.SUB_ASSIGN: token.SUB, token.MUL_ASSIGN: token.MUL,
+	token.QUO_ASSIGN: token.QUO, token.REM_ASSIGN: token.REM, token.AND_ASSIGN: token.AND,
+	token.OR_ASSIGN: token.OR, token.XOR_ASSIGN: token.XOR, token.SHL_ASSIGN: token.SHL,
+	token.SHR_ASSIGN: token.SHR, token.AND_NOT_ASSIGN: token.AND_NOT,
+}
+
+// OpAssign maps x op= y tokens to the binary operator.
+func OpAssign(t token.Token) token.Token { return opAssign[t] }
+
+func (c *checker) rangeStmt(s *ast.RangeStmt) {
+	c.openScope()
+	defer c.closeScope()
+	x := c.expr(s.X, nil)
+	var kt, vt *Type
+	if x.Type.Kind != Invalid && c.isValue(s.X, x) {
+		u := Under(x.Type)
+		switch {
+		case IsInteger(u):
+			x = c.defaultType(s.X, x)
+			kt = x.Type
+			if s.Value != nil {
+				c.errorf(s.Value.Pos(), diag.Type, "range over %s permits only one iteration variable", exprStr(s.X))
+			}
+		case IsString(u):
+			c.defaultType(s.X, x)
+			kt, vt = TInt, TInt32
+		case u.Kind == Slice || u.Kind == Array:
+			kt, vt = TInt, u.Elem
+			if s.Value != nil && !IsCopy(u.Elem) {
+				if id, ok := s.Value.(*ast.Ident); !ok || id.Name != "_" {
+					c.errorf(s.Value.Pos(), diag.Move, "cannot copy element of non-copyable type %s out of %s; use `for i := range %s` and borrow &%s[i]", u.Elem, exprStr(s.X), exprStr(s.X), exprStr(s.X))
+				}
+			}
+			if s.Value != nil && x.Mode != Variable {
+				c.errorf(s.X.Pos(), diag.Unsupported, "ranging with a value variable requires an addressable slice or array (assign %s to a variable first)", exprStr(s.X))
+			}
+		case u.Kind == Ref || u.Kind == MutRef:
+			c.errorf(s.X.Pos(), diag.Type, "cannot range over reference %s; dereference it: range *%s", exprStr(s.X), exprStr(s.X))
+		default:
+			c.errorf(s.X.Pos(), diag.Type, "cannot range over %s (type %s)", exprStr(s.X), x.Type)
+		}
+	}
+	if kt == nil {
+		kt, vt = TInvalid, TInvalid
+	}
+	switch s.Tok {
+	case token.DEFINE:
+		if s.Key != nil {
+			if id, ok := s.Key.(*ast.Ident); ok {
+				c.declareVar(id, kt)
+			} else {
+				c.errorf(s.Key.Pos(), diag.Syntax, "non-name on left side of :=")
+			}
+		}
+		if s.Value != nil {
+			if id, ok := s.Value.(*ast.Ident); ok {
+				c.declareVar(id, vt)
+			} else {
+				c.errorf(s.Value.Pos(), diag.Syntax, "non-name on left side of :=")
+			}
+		}
+	case token.ASSIGN:
+		for i, l := range []ast.Expr{s.Key, s.Value} {
+			if l == nil {
+				continue
+			}
+			if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
+				continue
+			}
+			t := kt
+			if i == 1 {
+				t = vt
+			}
+			lx := c.expr(l, nil)
+			if lx.Mode != Variable && lx.Type.Kind != Invalid {
+				c.errorf(l.Pos(), diag.Type, "cannot assign to %s", exprStr(l))
+			} else if lx.Type.Kind != Invalid && t.Kind != Invalid && !Identical(lx.Type, t) {
+				c.errorf(l.Pos(), diag.Type, "cannot assign %s to %s in range", t, lx.Type)
+			}
+		}
+	}
+	c.loopDepth++
+	c.stmt(s.Body)
+	c.loopDepth--
+}
+
+// isTerminatingList implements Go's terminating statement rules.
+func (c *checker) isTerminatingList(list []ast.Stmt) bool {
+	if len(list) == 0 {
+		return false
+	}
+	return c.isTerminating(list[len(list)-1])
+}
+
+func (c *checker) isTerminating(s ast.Stmt) bool {
+	switch s := s.(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		if call, ok := unparen(s.X).(*ast.CallExpr); ok {
+			if ci := c.info.Calls[call]; ci != nil && ci.Kind == CallBuiltin && ci.Name == "panic" {
+				return true
+			}
+		}
+	case *ast.BlockStmt:
+		return c.isTerminatingList(s.List)
+	case *ast.IfStmt:
+		return s.Else != nil && c.isTerminating(s.Body) && c.isTerminating(s.Else)
+	case *ast.ForStmt:
+		return s.Cond == nil && !hasBreak(s.Body, true)
+	case *ast.SwitchStmt:
+		hasDefault := false
+		for _, cl := range s.Body.List {
+			cc := cl.(*ast.CaseClause)
+			if cc.List == nil {
+				hasDefault = true
+			}
+			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
+				return false
+			}
+		}
+		return hasDefault
+	}
+	return false
+}
+
+func hasBreakList(list []ast.Stmt) bool {
+	for _, s := range list {
+		if hasBreak(s, false) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasBreak reports whether s contains an unlabeled break that targets the
+// enclosing statement.
+func hasBreak(s ast.Node, top bool) bool {
+	found := false
+	ast.Inspect(s, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.BranchStmt:
+			if n.Tok == token.BREAK && n.Label == nil {
+				found = true
+			}
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+			return n == s && top
+		case *ast.FuncLit:
+			return false
+		}
+		return true
+	})
+	return found
+}

@@ -1,0 +1,262 @@
+package borrow
+
+import (
+	"go/token"
+
+	"gbc/internal/diag"
+	"gbc/internal/ir"
+	"gbc/internal/types"
+)
+
+// initAnalysis computes "maybe uninitialized" move paths and reports uses of
+// moved or uninitialized values, illegal moves, and mutability violations.
+func (c *funcChecker) initAnalysis() {
+	n := len(c.paths)
+	in := make([]bitset, len(c.fn.Blocks))
+	out := make([]bitset, len(c.fn.Blocks))
+	for i := range c.fn.Blocks {
+		in[i] = newBitset(n)
+		out[i] = newBitset(n)
+	}
+	// Entry: everything uninitialized except parameters and defer slots.
+	entry := newBitset(n)
+	for id, mp := range c.paths {
+		k := c.fn.Locals[mp.local].Kind
+		if k != ir.LocalParam && k != ir.LocalDefer {
+			entry.set(id)
+		}
+	}
+	reachable := make([]bool, len(c.fn.Blocks))
+	reachable[0] = true
+	in[0].assign(entry)
+	changed := true
+	for changed {
+		changed = false
+		for _, b := range c.rpo {
+			if b != 0 {
+				st := newBitset(n)
+				any := false
+				for _, p := range c.preds[b] {
+					if reachable[p] {
+						st.union(out[p])
+						any = true
+					}
+				}
+				if any && !reachable[b] {
+					reachable[b] = true
+					changed = true
+				}
+				in[b] = st
+			}
+			st := in[b].copy()
+			c.initBlock(b, st, false)
+			if !st.equal(out[b]) {
+				out[b] = st
+				changed = true
+			}
+		}
+	}
+	for _, b := range c.rpo {
+		if reachable[b] {
+			c.initBlock(b, in[b].copy(), true)
+		}
+	}
+}
+
+func (c *funcChecker) initBlock(b ir.BlockID, st bitset, report bool) {
+	blk := c.fn.Blocks[b]
+	for _, s := range blk.Stmts {
+		for _, a := range stmtAccesses(s) {
+			c.initAccess(st, a, report)
+		}
+	}
+	if blk.Term != nil {
+		for _, a := range termAccesses(blk.Term) {
+			c.initAccess(st, a, report)
+		}
+	}
+}
+
+func (c *funcChecker) setTree(st bitset, id int, v bool) {
+	if v {
+		st.set(id)
+	} else {
+		st.clear(id)
+	}
+	for _, ch := range c.paths[id].children {
+		c.setTree(st, ch, v)
+	}
+}
+
+// firstUninit returns an uninitialized path among the ancestors of id (and
+// id itself), and, if deep, its descendants.
+func (c *funcChecker) firstUninit(st bitset, id int, deep bool) int {
+	for p := id; p >= 0; p = c.paths[p].parent {
+		if st.has(p) {
+			return p
+		}
+	}
+	if deep {
+		var walk func(int) int
+		walk = func(x int) int {
+			for _, ch := range c.paths[x].children {
+				if st.has(ch) {
+					return ch
+				}
+				if r := walk(ch); r >= 0 {
+					return r
+				}
+			}
+			return -1
+		}
+		return walk(id)
+	}
+	return -1
+}
+
+func (c *funcChecker) exempt(l ir.LocalID) bool { return c.fn.Locals[l].Kind == ir.LocalDefer }
+
+func (c *funcChecker) initAccess(st bitset, a access, report bool) {
+	// Index locals are read.
+	for _, p := range a.place.Proj {
+		if p.Kind == ir.ProjIndex {
+			c.checkInit(st, ir.Place{Local: p.Index}, a.pos, true, report)
+		}
+	}
+	switch a.kind {
+	case accDead:
+		mp, _ := c.movePathPrefix(a.place)
+		c.setTree(st, mp, true)
+		return
+	case accWrite:
+		mp, whole := c.movePathPrefix(a.place)
+		if report {
+			c.checkMutable(a)
+		}
+		if whole {
+			if parent := c.paths[mp].parent; parent >= 0 {
+				if u := c.firstUninit(st, parent, false); u >= 0 && report && !c.exempt(a.place.Local) {
+					d := c.errorf(a.pos, diag.Move, "cannot assign to %s: %s was moved or is uninitialized", c.placeName(a.place), c.pathName(u))
+					c.note(d, c.moveSite[u], "value moved here")
+				}
+			}
+			c.setTree(st, mp, false)
+			return
+		}
+		c.checkInit(st, a.place, a.pos, false, report)
+		return
+	case accMove:
+		mp, whole := c.movePathPrefix(a.place)
+		if report {
+			c.checkMovable(a, whole)
+		}
+		c.checkInit(st, a.place, a.pos, true, report)
+		if whole {
+			c.setTree(st, mp, true)
+			if _, ok := c.moveSite[mp]; !ok {
+				c.moveSite[mp] = a.pos
+			}
+		}
+		return
+	case accTake, accBorrowMut:
+		if report {
+			c.checkMutable(a)
+		}
+	}
+	c.checkInit(st, a.place, a.pos, true, report)
+}
+
+func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool, report bool) {
+	if c.exempt(p.Local) {
+		return
+	}
+	mp, whole := c.movePathPrefix(p)
+	u := c.firstUninit(st, mp, deep && whole)
+	if u < 0 || !report {
+		return
+	}
+	// Find a recorded move of u or a related path for the note.
+	site, ok := c.moveSite[u]
+	if !ok {
+		for q := u; q >= 0 && !ok; q = c.paths[q].parent {
+			site, ok = c.moveSite[q]
+		}
+	}
+	if !ok {
+		for id, s := range c.moveSite {
+			if c.isDescendant(id, u) {
+				site, ok = s, true
+				break
+			}
+		}
+	}
+	name := c.placeName(p)
+	if ok {
+		var d *diag.Diagnostic
+		if u != mp {
+			d = c.errorf(pos, diag.Move, "use of partially moved value: %s (%s was moved)", name, c.pathName(u))
+		} else {
+			d = c.errorf(pos, diag.Move, "use of moved value: %s", name)
+		}
+		if site >= pos {
+			c.note(d, site, "value moved here, in a previous iteration of the loop")
+		} else {
+			c.note(d, site, "value moved here")
+		}
+		return
+	}
+	c.errorf(pos, diag.Init, "use of possibly uninitialized %s", name)
+}
+
+func (c *funcChecker) isDescendant(x, anc int) bool {
+	for p := x; p >= 0; p = c.paths[p].parent {
+		if p == anc {
+			return true
+		}
+	}
+	return false
+}
+
+// checkMovable reports moves out of places that are not move paths and
+// partial moves out of types with Drop.
+func (c *funcChecker) checkMovable(a access, whole bool) {
+	t := c.fn.Locals[a.place.Local].Type
+	for _, pr := range a.place.Proj {
+		switch pr.Kind {
+		case ir.ProjDeref:
+			if t.Kind == types.Ref || t.Kind == types.MutRef {
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
+				return
+			}
+		case ir.ProjIndex:
+			c.errorf(a.pos, diag.Move, "cannot move out of element %s of a slice or array (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
+			return
+		case ir.ProjField:
+			if t.Kind == types.Named && t.Name.HasDrop() {
+				c.errorf(a.pos, diag.Move, "cannot move out of field %s: type %s implements Drop", c.placeName(a.place), t)
+				return
+			}
+		}
+		t = ir.ProjType(t, pr)
+	}
+	_ = whole
+}
+
+// checkMutable rejects writes/exclusive access through shared references.
+func (c *funcChecker) checkMutable(a access) {
+	t := c.fn.Locals[a.place.Local].Type
+	for _, pr := range a.place.Proj {
+		if pr.Kind == ir.ProjDeref && t.Kind == types.Ref {
+			switch a.kind {
+			case accBorrowMut:
+				c.errorf(a.pos, diag.Mutability, "cannot borrow %s as mutable, as it is behind a shared reference", c.placeName(a.place))
+			case accTake:
+				c.errorf(a.pos, diag.Mutability, "cannot take %s, as it is behind a shared reference", c.placeName(a.place))
+			default:
+				c.errorf(a.pos, diag.Mutability, "cannot assign to %s, which is behind a shared reference", c.placeName(a.place))
+			}
+			return
+		}
+		t = ir.ProjType(t, pr)
+	}
+}

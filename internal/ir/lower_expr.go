@@ -1,0 +1,408 @@
+package ir
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+
+	"gbc/internal/types"
+)
+
+func (b *builder) isNil(e ast.Expr) bool {
+	id, ok := types.Unparen(e).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	k, ok := b.info.Uses[id].(*types.Const)
+	return ok && k.Name == "nil" && k.Val == nil
+}
+
+// expr lowers e to an operand that consumes the value: places of non-Copy
+// type are moved.
+func (b *builder) expr(e ast.Expr) Operand {
+	tv := b.tv(e)
+	if tv.Mode == types.Constant {
+		return constOp(tv.Val, tv.Type)
+	}
+	if b.isNil(e) {
+		return zeroOp(tv.Type)
+	}
+	if tv.Mode == types.Variable {
+		return placeOp(b.place(e), tv.Type)
+	}
+	rv := b.rvalue(e)
+	if u, ok := rv.(*Use); ok {
+		return u.Op
+	}
+	t := b.temp(tv.Type, e.Pos())
+	b.assign(Place{Local: t}, rv, true, e.Pos())
+	return placeOp(Place{Local: t}, tv.Type)
+}
+
+// exprRead lowers e to a non-consuming operand (for printing, comparison,
+// len, concatenation).
+func (b *builder) exprRead(e ast.Expr) Operand {
+	tv := b.tv(e)
+	if tv.Mode == types.Variable {
+		p := b.place(e)
+		if types.IsCopy(tv.Type) {
+			return Operand{Kind: OpCopy, Place: p, Type: tv.Type}
+		}
+		return Operand{Kind: OpRead, Place: p, Type: tv.Type}
+	}
+	op := b.expr(e)
+	if op.Kind == OpMove {
+		op.Kind = OpRead // temporary; destroyed at end of statement
+	}
+	return op
+}
+
+// exprTo lowers e for storage into a location of type t, applying the
+// mut[T] -> ref[T] coercion.
+func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
+	et := b.typeOf(e)
+	if t != nil && t.Kind == types.Ref && et.Kind == types.MutRef {
+		p := b.placeOrTemp(e).WithProj(Proj{Kind: ProjDeref})
+		r := b.temp(t, e.Pos())
+		b.assign(Place{Local: r}, &Ref{Place: p, Pos: e.Pos()}, true, e.Pos())
+		return Operand{Kind: OpCopy, Place: Place{Local: r}, Type: t}
+	}
+	return b.expr(e)
+}
+
+// argTo lowers a call argument: like exprTo, plus implicit reborrowing of
+// mut[T] places so the caller keeps its reference.
+func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
+	et := b.typeOf(e)
+	if et.Kind == types.MutRef && t.Kind == types.MutRef && b.tv(e).Mode == types.Variable {
+		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
+		r := b.temp(t, e.Pos())
+		b.assign(Place{Local: r}, &Ref{Mut: true, Place: p, Pos: e.Pos()}, true, e.Pos())
+		return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}
+	}
+	return b.exprTo(e, t)
+}
+
+// placeOrTemp returns the place of e, materializing rvalues in a temporary.
+func (b *builder) placeOrTemp(e ast.Expr) Place {
+	if b.tv(e).Mode == types.Variable {
+		return b.place(e)
+	}
+	op := b.expr(e)
+	if (op.Kind == OpMove || op.Kind == OpCopy) && b.fn.Locals[op.Place.Local].Kind == LocalTemp && op.Place.IsLocal() {
+		return op.Place
+	}
+	t := b.temp(op.Type, e.Pos())
+	b.assign(Place{Local: t}, &Use{Op: op}, true, e.Pos())
+	return Place{Local: t}
+}
+
+// derefTo adds deref projections until the place has a non-pointer type
+// (auto-dereference for selectors, indexing and receivers).
+func (b *builder) derefAll(p Place) Place {
+	t := b.fn.PlaceType(p)
+	for t.Kind == types.Box || t.Kind == types.Ref || t.Kind == types.MutRef {
+		p = p.WithProj(Proj{Kind: ProjDeref})
+		t = t.Elem
+	}
+	return p
+}
+
+// place lowers an addressable expression to a Place. Non-addressable
+// operands of selectors/indexing are materialized in temporaries.
+func (b *builder) place(e ast.Expr) Place {
+	switch e := types.Unparen(e).(type) {
+	case *ast.Ident:
+		return Place{Local: b.localOf(e)}
+	case *ast.SelectorExpr:
+		base := b.derefAll(b.placeOrTemp(e.X))
+		return base.WithProj(Proj{Kind: ProjField, Field: b.info.Fields[e]})
+	case *ast.StarExpr:
+		return b.placeOrTemp(e.X).WithProj(Proj{Kind: ProjDeref})
+	case *ast.IndexExpr:
+		base := b.derefAll(b.placeOrTemp(e.X))
+		idx := b.indexLocal(e.Index)
+		return base.WithProj(Proj{Kind: ProjIndex, Index: idx})
+	}
+	return b.placeOrTemp(e)
+}
+
+func (b *builder) indexLocal(e ast.Expr) LocalID {
+	op := b.expr(e)
+	if op.Kind == OpCopy && op.Place.IsLocal() && b.fn.Locals[op.Place.Local].Kind == LocalTemp {
+		return op.Place.Local
+	}
+	t := b.temp(op.Type, e.Pos())
+	b.assign(Place{Local: t}, &Use{Op: op}, true, e.Pos())
+	return t
+}
+
+// readPlaceDeref returns a Read operand of e's referent after auto-deref
+// (len(r), clone(r)).
+func (b *builder) readDeref(e ast.Expr) Operand {
+	p := b.derefAll(b.placeOrTemp(e))
+	t := b.fn.PlaceType(p)
+	k := OpRead
+	if types.IsCopy(t) {
+		k = OpCopy
+	}
+	return Operand{Kind: k, Place: p, Type: t}
+}
+
+// rvalue lowers a value (non-place) expression.
+func (b *builder) rvalue(e ast.Expr) Rvalue {
+	tv := b.tv(e)
+	if tv.Mode == types.Constant {
+		return &Use{Op: constOp(tv.Val, tv.Type)}
+	}
+	if b.isNil(e) {
+		return &Use{Op: zeroOp(tv.Type)}
+	}
+	if tv.Mode == types.Variable {
+		return &Use{Op: placeOp(b.place(e), tv.Type)}
+	}
+	switch e := types.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		return b.binary(e, tv.Type)
+	case *ast.UnaryExpr:
+		switch e.Op {
+		case token.AND:
+			if cl, ok := types.Unparen(e.X).(*ast.CompositeLit); ok {
+				inner := b.typeOf(cl)
+				t := b.temp(inner, cl.Pos())
+				b.assign(Place{Local: t}, b.compositeLit(cl, inner), true, cl.Pos())
+				return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
+			}
+			return &Ref{Place: b.place(e.X), Pos: e.Pos()}
+		case token.ADD:
+			return &Use{Op: b.expr(e.X)}
+		}
+		return &UnOp{Op: e.Op, X: b.expr(e.X), Type: tv.Type}
+	case *ast.CallExpr:
+		return b.call(e)
+	case *ast.CompositeLit:
+		if tv.Type.Kind == types.Box {
+			inner := tv.Type.Elem
+			t := b.temp(inner, e.Pos())
+			b.assign(Place{Local: t}, b.compositeLit(e, inner), true, e.Pos())
+			return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
+		}
+		return b.compositeLit(e, tv.Type)
+	case *ast.IndexExpr:
+		// string indexing (value mode)
+		if types.IsString(b.typeOf(e.X)) {
+			s := b.exprRead(e.X)
+			i := b.expr(e.Index)
+			return &Builtin{Name: "strindex", Args: []Operand{s, i}, Type: types.TUint8}
+		}
+		return &Use{Op: placeOp(b.place(e), tv.Type)}
+	case *ast.SelectorExpr, *ast.StarExpr:
+		return &Use{Op: placeOp(b.place(e), tv.Type)}
+	case *ast.SliceExpr:
+		s := b.exprRead(e.X)
+		lo, hi := constOp(constant.MakeInt64(0), types.TInt), constOp(constant.MakeInt64(-1), types.TInt)
+		if e.Low != nil {
+			lo = b.expr(e.Low)
+		}
+		if e.High != nil {
+			hi = b.expr(e.High)
+		}
+		return &Builtin{Name: "substr", Args: []Operand{s, lo, hi}, Type: types.TString}
+	}
+	panic("ir: unexpected value expression " + types.ExprString(e))
+}
+
+func (b *builder) binary(e *ast.BinaryExpr, t *types.Type) Rvalue {
+	switch e.Op {
+	case token.LAND, token.LOR:
+		res := b.temp(types.TBool, e.Pos())
+		x := b.expr(e.X)
+		evalY, short, join := b.newBlock(), b.newBlock(), b.newBlock()
+		if e.Op == token.LAND {
+			b.terminate(&If{Cond: x, Then: evalY.ID, Else: short.ID})
+		} else {
+			b.terminate(&If{Cond: x, Then: short.ID, Else: evalY.ID})
+		}
+		b.cur = evalY
+		b.assign(Place{Local: res}, &Use{Op: b.expr(e.Y)}, true, e.Y.Pos())
+		b.gotoBlock(join)
+		b.cur = short
+		b.assign(Place{Local: res}, &Use{Op: constOp(constant.MakeBool(e.Op == token.LOR), types.TBool)}, true, e.Pos())
+		b.gotoBlock(join)
+		b.cur = join
+		return &Use{Op: Operand{Kind: OpCopy, Place: Place{Local: res}, Type: types.TBool}}
+	}
+	if b.isNil(e.X) || b.isNil(e.Y) {
+		other := e.X
+		if b.isNil(e.X) {
+			other = e.Y
+		}
+		var rv Rvalue = &Builtin{Name: "isnil", Args: []Operand{b.exprRead(other)}, Type: types.TBool}
+		if e.Op == token.NEQ {
+			t := b.temp(types.TBool, e.Pos())
+			b.assign(Place{Local: t}, rv, true, e.Pos())
+			rv = &UnOp{Op: token.NOT, X: Operand{Kind: OpCopy, Place: Place{Local: t}, Type: types.TBool}, Type: types.TBool}
+		}
+		return rv
+	}
+	var x, y Operand
+	if types.IsString(b.typeOf(e.X)) {
+		x, y = b.exprRead(e.X), b.exprRead(e.Y)
+	} else {
+		x, y = b.expr(e.X), b.expr(e.Y)
+	}
+	return &BinOp{Op: e.Op, X: x, Y: y, Type: t}
+}
+
+func (b *builder) compositeLit(e *ast.CompositeLit, t *types.Type) Rvalue {
+	u := types.Under(t)
+	switch u.Kind {
+	case types.Struct:
+		ops := make([]Operand, len(u.Fields))
+		set := make([]bool, len(u.Fields))
+		for i, el := range e.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				fi := u.FieldIndex(kv.Key.(*ast.Ident).Name)
+				ops[fi] = b.exprTo(kv.Value, u.Fields[fi].Type)
+				set[fi] = true
+			} else {
+				ops[i] = b.exprTo(el, u.Fields[i].Type)
+				set[i] = true
+			}
+		}
+		for i, f := range u.Fields {
+			if !set[i] {
+				ops[i] = zeroOp(f.Type)
+			}
+		}
+		return &Aggregate{Type: t, Ops: ops}
+	default: // slice or array
+		var ops []Operand
+		for _, el := range e.Elts {
+			ops = append(ops, b.exprTo(el, u.Elem))
+		}
+		if u.Kind == types.Array {
+			for int64(len(ops)) < u.Len {
+				ops = append(ops, zeroOp(u.Elem))
+			}
+		}
+		return &Aggregate{Type: t, Ops: ops}
+	}
+}
+
+// callArgs evaluates the receiver and arguments of a function or method
+// call in the order: receiver place, arguments, receiver borrow.
+func (b *builder) callArgs(e *ast.CallExpr, ci *types.CallInfo) []Operand {
+	f := ci.Func
+	var finishRecv func() Operand
+	if ci.Kind == types.CallMethod {
+		finishRecv = b.recv(ci.Recv, f)
+	}
+	var args []Operand
+	for i, a := range e.Args {
+		args = append(args, b.argTo(a, f.Params[i].Type))
+	}
+	if finishRecv != nil {
+		args = append([]Operand{finishRecv()}, args...)
+	}
+	return args
+}
+
+// recv evaluates a receiver expression; the returned function performs the
+// final borrow/move after the other arguments have been evaluated.
+func (b *builder) recv(x ast.Expr, m *types.Func) func() Operand {
+	base := m.RecvBase.Type()
+	xt := b.typeOf(x)
+	switch m.RecvKind {
+	case types.RecvRef, types.RecvMut:
+		p := b.derefAll(b.placeOrTemp(x))
+		rt := m.Recv.Type
+		return func() Operand {
+			r := b.temp(rt, x.Pos())
+			b.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: p, Pos: x.Pos()}, true, x.Pos())
+			return placeOp(Place{Local: r}, rt)
+		}
+	default:
+		if types.Identical(xt, base) {
+			op := b.expr(x)
+			return func() Operand { return op }
+		}
+		p := b.derefAll(b.placeOrTemp(x))
+		return func() Operand { return placeOp(p, base) }
+	}
+}
+
+func (b *builder) call(e *ast.CallExpr) Rvalue {
+	ci := b.info.Calls[e]
+	switch ci.Kind {
+	case types.CallFunc, types.CallMethod:
+		return &Call{Func: ci.Func, Args: b.callArgs(e, ci)}
+	case types.CallConversion:
+		a := e.Args[0]
+		from := b.typeOf(a)
+		var op Operand
+		if types.IsBasic(from) && !types.IsString(from) || types.IsUntyped(from) {
+			op = b.expr(a)
+		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
+			op = b.expr(a) // ownership transfers through the conversion
+		} else {
+			op = b.exprRead(a) // string <-> []byte copies
+		}
+		return &Builtin{Name: "conv", Args: []Operand{op}, Type: ci.Conv}
+	case types.CallFmt:
+		f := &Fmt{Name: ci.Name}
+		args := e.Args
+		if ci.Name == "Printf" || ci.Name == "Sprintf" {
+			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+			args = args[1:]
+		}
+		for _, a := range args {
+			f.Args = append(f.Args, b.exprRead(a))
+		}
+		return f
+	}
+	// builtins
+	t := b.typeOf(e)
+	switch ci.Name {
+	case "len", "cap":
+		return &Builtin{Name: ci.Name, Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TInt}
+	case "append":
+		elemT := types.Under(t).Elem
+		args := []Operand{b.expr(e.Args[0])}
+		for _, a := range e.Args[1:] {
+			args = append(args, b.exprTo(a, elemT))
+		}
+		return &Builtin{Name: "append", Args: args, Type: t}
+	case "make":
+		args := []Operand{b.expr(e.Args[1])}
+		if len(e.Args) > 2 {
+			args = append(args, b.expr(e.Args[2]))
+		}
+		return &Builtin{Name: "make", Args: args, Type: t}
+	case "new":
+		return &Builtin{Name: "newbox", Args: []Operand{zeroOp(t.Elem)}, Type: t}
+	case "print", "println":
+		f := &Fmt{Name: ci.Name}
+		for _, a := range e.Args {
+			f.Args = append(f.Args, b.exprRead(a))
+		}
+		return f
+	case "mut":
+		return &Ref{Mut: true, Place: b.place(e.Args[0]), Pos: e.Pos()}
+	case "take":
+		return &Take{Place: b.place(e.Args[0])}
+	case "clone":
+		at := b.typeOf(e.Args[0])
+		if types.IsRef(at) {
+			return &Builtin{Name: "clone", Args: []Operand{b.readDeref(e.Args[0])}, Type: t}
+		}
+		return &Builtin{Name: "clone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
+	case "min", "max":
+		var args []Operand
+		for _, a := range e.Args {
+			args = append(args, b.expr(a))
+		}
+		return &Builtin{Name: ci.Name, Args: args, Type: t}
+	}
+	panic("ir: unexpected builtin " + ci.Name)
+}
