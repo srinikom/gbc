@@ -23,3 +23,26 @@ for f in "$root"/bench/*.go; do
 	printf "| %s | %.2f | %.2f | %.2f | %s | %s | %s |\n" "$name" \
 		"$(echo "$t1 - $t0" | bc)" "$(echo "$t3 - $t2" | bc)" "$(echo "$t5 - $t4" | bc)" "$grss" "$orss" "$match"
 done
+
+# Binary sizes (bytes). GBC binaries link libc dynamically by default; Go
+# binaries are statically linked and carry the Go runtime (scheduler, GC,
+# reflection metadata). The static GBC column links glibc statically for an
+# apples-to-apples comparison against Go's self-contained executables.
+cc=${CC:-cc}
+size() { stat -c %s "$1"; }
+echo
+echo "| benchmark | gbc | gbc stripped | gbc static stripped | go | go -s -w |"
+echo "|---|---|---|---|---|---|"
+for f in "$root"/bench/*.go; do
+	name=$(basename "$f" .go)
+	cp "$work/$name.gbc" "$work/$name.gbc.s" && strip "$work/$name.gbc.s"
+	"$work/gbc" emit-c "$f" > "$work/$name.c"
+	static="?"
+	if "$cc" -O2 -std=gnu11 -fwrapv -fno-strict-aliasing -w -static -s -o "$work/$name.gbc.static" "$work/$name.c" -lm 2>/dev/null; then
+		static=$(size "$work/$name.gbc.static")
+	fi
+	go build -ldflags="-s -w" -o "$work/$name.go.s" "$f"
+	printf "| %s | %s | %s | %s | %s | %s |\n" "$name" \
+		"$(size "$work/$name.gbc")" "$(size "$work/$name.gbc.s")" "$static" \
+		"$(size "$work/$name.go")" "$(size "$work/$name.go.s")"
+done

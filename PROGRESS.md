@@ -49,6 +49,19 @@ Last updated: 2026-11-13.
 | sieve | 0.12 | 0.11 | 0.12 | 20864 | 22016 | yes |
 | strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
 
+Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
+static and include the Go runtime (scheduler, GC, type metadata). The
+"static stripped" column links glibc statically for a like-for-like
+comparison with Go's self-contained executables — almost all of its ~800 KB
+is glibc (stdio/printf, locale), not GBC's runtime.
+
+| benchmark | gbc | gbc stripped | gbc static stripped | go | go -s -w |
+|---|---|---|---|---|---|
+| binarytrees | 16976 | 14472 | 823728 | 2418497 | 1605794 |
+| fib | 16608 | 14472 | 819632 | 2405543 | 1597602 |
+| sieve | 16840 | 14472 | 823728 | 2405470 | 1597602 |
+| strings | 21144 | 18568 | 827824 | 2419481 | 1605794 |
+
 Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
