@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 // Go twin of bench/tokenize.go: the same algorithm with plain slices.

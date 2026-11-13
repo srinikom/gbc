@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 // Tokenizer and iterator over borrowed data (M10 borrowing structs).
