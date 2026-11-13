@@ -24,3 +24,10 @@ func main() {
 	fmt.Println(p.Data) // ERROR move "use of moved value: p"
 	_ = q
 }
+
+func blank() {
+	s := "x"
+	t := s
+	_ = s // ERROR move "use of moved value: s"
+	_ = t
+}

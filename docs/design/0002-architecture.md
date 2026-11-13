@@ -1,0 +1,54 @@
+# 0002 — Compiler architecture and phase invariants
+
+```
+source (.go) ──frontend──▶ go/ast ──types──▶ Info ──ir──▶ CFG IR ──borrow──▶ (diagnostics)
+                                                              └──codegen──▶ C ──cc──▶ executable
+```
+
+| Phase | Package | Input | Output / invariant |
+|---|---|---|---|
+| Parse | `internal/frontend` | bytes | `*ast.File` with exact spans (standard `go/parser`); syntax errors become `syntax` diagnostics. |
+| Check | `internal/types` | AST | `types.Info`: every visited expression has a concrete type and mode; every identifier is resolved; every unsupported construct produced an `unsupported` diagnostic. Ownership properties (`IsCopy`, `NeedsDrop`, `Zeroable`, `Cloneable`) are defined on `types.Type`. References never appear inside aggregates. |
+| Lower | `internal/ir` | Info (error-free) | CFG of basic blocks. Every access is a `Place` (local + field/deref/index projections) with an operand kind (`copy`, `move`, `read`, `const`). Borrows are explicit `Ref` rvalues (auto-borrows, `mut→ref` coercions and mut reborrows materialized). Every scope exit (block end, `break`, `continue`, `return`) carries explicit `Drop`/`StorageDead`. Deferred calls are lowered to flag-guarded calls at each exit. Local/block IDs are dense and deterministic. |
+| Borrow check | `internal/borrow` | IR | Diagnostics only. Four analyses (see 0001): init/move dataflow over move paths; mutability through shared refs; NLL loans (liveness × loan flow) with place-overlap conflicts; returned-reference provenance. |
+| Codegen | `internal/codegen` | checked IR | One C translation unit: runtime header + types + helpers (per-type drop/clone/format/push) + functions. Moves zero their source; drop functions are idempotent on zero values and zero their target. |
+| Link | `internal/driver` | C | `cc -std=gnu11 -fwrapv -O2 … -lm`; optional `-DGBC_LEAKCHECK`, `-fsanitize=address,undefined`. |
+
+## Determinism
+
+Diagnostics are sorted by position; IR IDs follow source order; type and
+helper names in C are assigned in first-use order of a deterministic
+traversal, so output is stable across runs.
+
+## Analysis state
+
+All analysis state is per function (`borrow.funcChecker`) or per compilation
+(`types.checker`, `codegen.gen`); there is no global mutable state.
+
+## Error containment
+
+`driver.compileFiles` converts compiler panics into `internal` diagnostics,
+and phases after the first failing phase do not run. `FuzzCompile` and
+`TestMutations` assert that malformed input never yields an `internal`
+diagnostic.
+
+## Borrow checker details
+
+* **Move paths** are a place's prefix through struct/tuple fields and box
+  derefs. The init analysis tracks a "maybe uninitialized" bit per move path;
+  using a path requires all ancestors (and, for whole-value uses, all
+  descendants) to be initialized.
+* **Loans** are created by each `Ref` statement. A forward dataflow computes,
+  per reference-typed local, the set of loans it may hold (`r = &x` holds
+  `{L}`; reborrows `&*p` also inherit `p`'s loans; call results inherit the
+  loans of all reference arguments).
+* **Liveness** is a backward dataflow over locals.
+* **Conflicts**: at each access, the relevant loans are those held by locals
+  that are live after the statement — plus, for operand accesses, locals used
+  by the same statement (operands are evaluated simultaneously; the
+  destination write happens afterwards). A loan conflicts if places overlap
+  and the access kind is incompatible (shared loans allow reads only;
+  exclusive loans allow nothing). Writes/destruction of a reference local do
+  not invalidate data reborrowed through it.
+* **Return check**: a returned reference may only hold loans whose place
+  starts with a deref of a reference parameter.

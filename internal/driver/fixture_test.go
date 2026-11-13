@@ -182,3 +182,22 @@ func TestGoCompat(t *testing.T) {
 		})
 	}
 }
+
+// BenchmarkCompile measures front-to-back compile time (to C) of all run
+// fixtures; track it in PROGRESS.md to catch analysis slowdowns.
+func BenchmarkCompile(b *testing.B) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "run", "*.go"))
+	var srcs [][]byte
+	for _, f := range files {
+		s, _ := os.ReadFile(f)
+		srcs = append(srcs, s)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for _, s := range srcs {
+			if r := CompileSource("bench.go", s); !r.OK() {
+				b.Fatal(r.Diags)
+			}
+		}
+	}
+}

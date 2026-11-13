@@ -1,0 +1,33 @@
+# GBC plan
+
+GBC compiles a subset of Go syntax with Rust-style ownership and borrow
+checking to native code (via C) with deterministic cleanup and no garbage
+collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
+`docs/design/0002-architecture.md`. Status of each milestone: `PROGRESS.md`.
+
+## Milestones
+
+| # | Milestone | Scope | Exit criteria |
+|---|-----------|-------|---------------|
+| M0 | Project skeleton | Go module, phase packages, CLI, design docs | `go vet`, `go test ./...` run |
+| M1 | Core language | scalars, strings, structs, arrays, slices, owning boxes, functions, methods, multiple results, control flow, constants/iota, `fmt` subset | run fixtures match goldens and real Go where compatible |
+| M2 | Ownership analysis | moves, partial moves, init tracking, `ref[T]`/`mut[T]`, NLL borrow checking, reborrows, returned references, mutability | fail fixtures cover every diagnostic category with spans |
+| M3 | Cleanup | drop elaboration on every exit path, user `Drop`, `defer`, abort-on-panic | leak check + ASan/UBSan clean on all run fixtures; destructor order fixtures |
+| M4 | Verification infrastructure | fixture harness, Go cross-check, fuzzing, mutation tests, GC-free dependency test | all automated |
+| M5 | Performance tracking | benchmark programs vs Go, compile-time benchmark | numbers recorded in PROGRESS.md |
+| M6 | Slice views | `view[T]`-style borrowed sub-slices (`s[a:b]` as a borrow), invalidation on growth | proposal + fixtures |
+| M7 | Closures | non-escaping closures capturing by borrow; `move` closures owning captures; `defer func(){}` | proposal + fixtures |
+| M8 | Interfaces | owned boxed interface values and borrowed interface views; method sets with ref/mut receivers | proposal + fixtures |
+| M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
+| M10 | Lifetime annotations | precise returned-reference provenance; references in structs | proposal + fixtures |
+| M11 | Panic unwinding | cleanup on panic, `recover` | proposal + fixtures |
+| M12 | Concurrency | Send/Sync-like transfer rules, goroutines, channels | proposal, compile-fail tests for sharing, then enable |
+| M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
+
+## Decisions needed (open)
+
+* Lifetime annotation syntax (M10) — candidates: `ref[T, 'a]`-like via named
+  type parameters, or per-function `// gbc:returns-from p` pragmas.
+* Shared ownership: whether to add an explicit `rc[T]` (non-atomic, cycles
+  leak, not Send) or leave it out.
+* Panic strategy default once unwinding exists (M11).

@@ -383,7 +383,12 @@ func (b *builder) assignExpr(dst Place, e ast.Expr, t *types.Type, init bool) {
 // discard implements `_ = e`: e is evaluated but places are not moved.
 func (b *builder) discard(p pending, pos token.Pos) {
 	if !p.ok {
-		b.exprRead(p.expr) // value temporaries are destroyed with the statement
+		// The read must appear in the IR so it is checked like any use.
+		// Value temporaries are destroyed with the statement.
+		op := b.exprRead(p.expr)
+		if op.Kind != OpConst {
+			b.emit(&Eval{Src: &Use{Op: op}, P: p.expr.Pos()})
+		}
 		return
 	}
 	op := p.op
@@ -666,7 +671,9 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 				return
 			}
 			if !needBorrow && u.Kind == types.Array {
-				b.exprRead(s.X) // evaluate for side effects
+				if op := b.exprRead(s.X); op.Kind != OpConst { // evaluate (and check) the operand
+					b.emit(&Eval{Src: &Use{Op: op}, P: pos})
+				}
 				bound = constOp(constant.MakeInt64(u.Len), types.TInt)
 				return
 			}

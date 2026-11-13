@@ -1,0 +1,75 @@
+# GBC progress
+
+Last updated: 2026-11-13.
+
+## Milestone status
+
+| # | Milestone | Status |
+|---|-----------|--------|
+| M0 | Project skeleton | ✅ done |
+| M1 | Core language | ✅ done |
+| M2 | Ownership analysis | ✅ done |
+| M3 | Cleanup (drop elaboration, Drop, defer, abort) | ✅ done |
+| M4 | Verification infrastructure | ✅ done |
+| M5 | Performance tracking | ✅ baseline recorded |
+| M6–M13 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+
+## Test inventory
+
+* `testdata/run/` — 17 programs, golden stdout, built with the leak check.
+  8 are marked `// gocompat` and are also run with the Go toolchain to check
+  that GBC's output is identical (`TestGoCompat`).
+* `testdata/fail/` — 18 programs with `// ERROR category "message"`
+  annotations covering: use after move (straight-line, branches, loops,
+  partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
+  conflicts, slice invalidation (element borrows, range loops), returning
+  references to locals/owned params/boxes, dangling scopes, temporaries,
+  mutability through shared refs, moves out of borrows/indices/Drop types,
+  uninitialized refs and Drop types, deferred borrows, unsupported features,
+  type errors, recursive types.
+* Unit tests: ownership predicates, constants, format parsing (types);
+  place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
+  format (borrow); GC-free binary dependencies (driver).
+* Robustness: `FuzzCompile` (≈835k executions clean), `TestMutations`
+  (every single-line deletion of every fixture).
+* Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
+  (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`).
+
+## Performance (2026-11-13, x86-64 Linux, gcc 11 -O2, go1.26.2)
+
+`bench/run.sh` — same source compiled by GBC and by Go; GBC binaries run with
+`GBC_LEAKCHECK=1` (any leak would fail the run).
+
+| benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB) | go max RSS (KB) | output match |
+|---|---|---|---|---|---|---|
+| binarytrees | 0.14 | 1.93 | 4.37 | 34048 | 35888 | yes |
+| fib | 0.14 | 0.04 | 0.05 | 1280 | 2048 | yes |
+| sieve | 0.12 | 0.11 | 0.12 | 20864 | 22016 | yes |
+| strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
+
+Compile pipeline (to C, all 17 run fixtures): `BenchmarkCompile` ≈ 37 ms/op.
+Benchmarks are performance evidence only, not evidence of memory safety.
+
+## Known limitations
+
+* Returned references are conservatively assumed to borrow from *all*
+  reference arguments (no lifetime annotations yet).
+* `for i, v := range s` holds a shared borrow of `s` for the whole loop.
+* Slice/array elements are treated as one place for overlap (borrowing
+  `&s[0]` blocks writes to `s[1]`).
+* Destroying very long box chains (e.g. a 10⁶-node linked list) recurses in
+  the generated destructor and can overflow the C stack.
+* Float `%v` formatting follows Go's shortest-representation rules via
+  C's `%e`/`%f`; `%g` with explicit precision uses C semantics.
+* Printing a box prints `&value`; Go prints an address for nested pointers.
+* Diagnostics for conflicts inside a single statement point at the statement
+  start rather than the specific operand.
+
+## Log
+
+* 2026-11-13 — M0–M5: frontend, checker, IR, borrow checker, C backend,
+  runtime, fixtures, fuzzing, sanitizers, benchmarks. Bugs found by the test
+  infrastructure and fixed: stack overflow on self-containing struct types
+  (fuzz), missing diagnostic when calling a struct field (fuzz), `_ = x`
+  reads invisible to the checker (unit test), empty-string `memcpy(NULL)` UB
+  (UBSan), Go float formatting threshold (Go cross-check).
