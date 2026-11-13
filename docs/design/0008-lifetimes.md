@@ -1,6 +1,6 @@
 # 0008 — Lifetime annotations
 
-Status: accepted (M10). Builds on 0001 (ownership, returned references),
+Status: implemented (M10). Builds on 0001 (ownership, returned references),
 0003 (views), 0004 (closures), 0005 (interfaces).
 
 ## Motivation
@@ -103,8 +103,9 @@ was built from, not the iterator variable.
   of borrowing per struct), and `func` fields are not supported yet.
 * A borrowing struct holds the loans of every reference stored in it. It
   is Copy when all its fields are Copy (so `mut` fields make it move-only).
-  It has no zero value (`var it Iter` is rejected; build it with a
-  literal).
+  It has no zero value: `var it Iter` declares an uninitialized variable
+  (as for references) that must be assigned before use, and struct
+  literals must set every reference field.
 * Borrowing structs may appear where references may: locals, parameters,
   results, receivers, fields of other borrowing structs, and behind
   `ref`/`mut`. They cannot be stored in slices, arrays, maps, boxes,

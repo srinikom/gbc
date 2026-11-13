@@ -29,11 +29,13 @@ Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.
 
-`ref[T]`, `mut[T]`, `view[T]`, `mutview[T]` and `func(...)` may appear only as the type of a local variable, a
-parameter, a receiver, or a single function result. They may not be stored in
-struct fields, arrays, slices, boxes, or other references (rejected with an
-`unsupported` diagnostic). This keeps every reference in a named local, so
-lifetimes can be checked without lifetime annotations.
+`ref[T]`, `mut[T]`, `view[T]`, `mutview[T]` and `func(...)` may appear as the
+type of a local variable, a parameter, a receiver, or a function result, and
+(since M10) as fields of *borrowing structs* — structs that declare lifetime
+parameters, `type Iter[a lifetime] struct{ s view[int, a] }`. They may not be
+stored in arrays, slices, maps, boxes, owned interfaces or other references
+(rejected with an `unsupported` diagnostic); neither may borrowing structs.
+Lifetime annotations are described in `0008-lifetimes.md`.
 
 ## 2. Moves
 
@@ -82,7 +84,8 @@ re-initializes it.
 ### Returned references
 
 A function returning `ref[T]`/`mut[T]` without lifetime annotations is checked
-conservatively:
+conservatively (with annotations, see `0008-lifetimes.md`, the result borrows
+only from the arguments whose types carry the result's lifetimes):
 
 * In the callee, the returned reference must be derived from a reference
   *parameter* (`return &p.field` where `p ref[S]`). Returning a reference to a

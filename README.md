@@ -110,6 +110,25 @@ for k, v := range mut(counts) { // iteration in insertion order; v is mut[int]
 }
 ```
 
+Lifetime annotations say where returned references come from, and let
+structs hold references ([`0008-lifetimes.md`](docs/design/0008-lifetimes.md)):
+
+```go
+type Tokenizer[a lifetime] struct {
+	src view[byte, a]
+	pos int
+}
+
+// Tokens borrow the source, not the tokenizer.
+func (t mut[Tokenizer[a]]) Next() (view[byte, a], bool) { ... }
+
+tz := Tokenizer{src: src[:]}
+t1, _ := tz.Next()
+t2, _ := tz.Next() // ok: t1 is still valid
+src[0] = 'x'       // error[borrow]: src is borrowed by tz, t1 and t2
+lo, hi := split(mut(xs[:]), 2) // two disjoint mutable views
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
