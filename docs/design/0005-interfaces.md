@@ -1,0 +1,174 @@
+# 0005 — Interfaces
+
+Status: accepted (M8). Builds on 0001 (ownership), 0003 (views), 0004
+(closures).
+
+## Motivation
+
+A Go interface value is a pointer to some value plus its dynamic type; the
+GC keeps the value alive. GBC provides the same two forms it has for
+closures: **owned** interface values that own a heap value and destroy it,
+and **borrowed** interfaces (`ref[I]`, `mut[I]`) that point at a value owned
+elsewhere. Because the concrete receiver kinds are invisible through an
+interface, the interface itself declares which methods may mutate.
+
+## Declaring interfaces
+
+```go
+type Shape interface {
+	Area() float64             // shared: callable through any interface value
+	Scale(mut, f float64)      // mutating: needs exclusive access
+}
+type Named interface {
+	Shape                      // embedding
+	Name() string
+}
+```
+
+* A method is **mutating** if its parameter list starts with the marker
+  `mut`: `Inc(mut)`, `Scale(mut, f float64)`, or `Write(_ mut, p view[byte]) int`.
+  The marker is valid Go syntax, so the standard parser keeps working.
+* Embedded interfaces contribute their methods; duplicate names with
+  different signatures are errors. Type-set elements (`~int`, unions) are
+  unsupported.
+* Predeclared: `error` (`interface { Error() string }`) and `any`
+  (`interface{}`).
+* Methods cannot be declared on interface types.
+
+## Implementation (method sets)
+
+A concrete type `T` implements `I` if for every method `m` of `I`, `T` has a
+method `m` with an identical signature and a compatible receiver:
+
+| Interface method | accepted receivers on `T` |
+|---|---|
+| shared | `ref[T]`; by value if `T` is Copy |
+| mutating | `mut[T]`, `ref[T]`; by value if `T` is Copy |
+
+By-value receivers of non-Copy types cannot implement interface methods
+(calling one would move the value out of the interface). Every type
+implements `any`.
+
+## Owned interface values (`I`)
+
+* Created **only from a box**: `var s Shape = &Circle{R: 1}`, or from any
+  `*Circle`; the box moves into the interface (no copy, no hidden
+  allocation). A plain value `Circle{1}` is rejected with a suggestion.
+  A `nil` box yields a `nil` interface (Go's "typed nil" is not
+  reproduced).
+* Move-only, `nil`-able, zero value `nil`; may be stored in fields, slices
+  and returned. Compared only with `nil`.
+* Destroying an owned interface destroys the dynamic value (running `Drop`
+  methods) and frees the box.
+* Calling a shared method reads the value; calling a mutating method is an
+  exclusive use of the interface variable.
+* Conversion `I → J` (owned to owned) is allowed when every method of `J`
+  is in `I` with the same signature, and every method that is mutating in
+  `I` is also mutating in `J` (otherwise a shared `J` call could reach a
+  `mut` receiver).
+
+## Borrowed interfaces (`ref[I]`, `mut[I]`)
+
+* `&x` / `mut(x)` of any `T` implementing `I` converts to `ref[I]` /
+  `mut[I]` (also `mut[T] → ref[I]`); no allocation, the data pointer is `&x`,
+  and the usual loans apply.
+* `&i` / `mut(i)` of an owned interface `i` borrow it; `ref[I] → ref[J]`
+  follows the `I → J` rule.
+* Through `ref[I]` only shared methods may be called; `mut[I]` allows all.
+* `*r` of an interface reference cannot be written, moved or taken: the
+  borrowed interface designates the dynamic value, not the variable holding
+  it.
+
+## Type assertions and type switches (borrowing)
+
+| Expression | Result |
+|---|---|
+| `x.(T)` with `x` an `I`, `ref[I]` | `ref[T]` (panics on mismatch) |
+| `x.(T)` with `x` a `mut[I]`; `mut(i).(T)` | `mut[T]` |
+| `x.(J)` (J an interface) | `ref[J]` / `mut[J]` |
+| `v, ok := x.(T)` (shared only) | `ref[T]`, `bool`; on failure `v` refers to a static zero `T` (T must have a zero value) or a nil `J` |
+
+`switch v := x.(type)` binds `v` as `ref[T]`/`mut[T]` in single-type cases
+and as the borrowed interface itself in `default`, multi-type and `nil`
+cases. Results borrow from `x` exactly like `&x`. Moving the dynamic value
+out of an owned interface is not supported yet.
+
+Failed assertions panic with
+`interface conversion: main.Shape is main.Circle, not main.Square`
+(or `interface is nil`).
+
+## `error`, `errors.New`, `fmt.Errorf`, printing
+
+* `errors.New(s)` and `fmt.Errorf(format, args...)` (no `%w`) return an owned
+  `error` whose dynamic type is an internal string-holding struct defined in
+  a GBC source prelude.
+* `fmt` prints an interface's dynamic value; `nil` prints `<nil>`. Values
+  with an `Error() string` or `String() string` method are printed with it
+  for `%v`, `%s`, `%q` and the `Print` family — at top level and through
+  interfaces — following Go's method-set rule: a by-value method applies to
+  values and references, a `ref` method only to references, boxes and
+  interface values.
+
+## Examples
+
+Accepted:
+
+```go
+type Shape interface {
+	Area() float64
+	Scale(mut, f float64)
+}
+type Circle struct{ R float64 }
+func (c ref[Circle]) Area() float64      { return 3 * c.R * c.R }
+func (c mut[Circle]) Scale(f float64)    { c.R *= f }
+
+func total(shapes view[Shape]) float64 {
+	t := 0.0
+	for i := range shapes {
+		t += shapes[i].Area()
+	}
+	return t
+}
+
+func grow(s mut[Shape]) { s.Scale(2) }
+
+func main() {
+	shapes := []Shape{&Circle{1}, &Circle{2}}
+	grow(mut(shapes[0]))
+	c := Circle{3}
+	var r ref[Shape] = &c            // borrowed, no allocation
+	fmt.Println(total(shapes[:]), r.Area())
+	if k, ok := shapes[1].(Circle); ok {
+		fmt.Println(k.R)
+	}
+}
+```
+
+Rejected:
+
+```go
+var s Shape = Circle{1}   // error[type]: interface values own a heap value; use &Circle{...}
+func f(r ref[Shape]) { r.Scale(2) } // error[mutability]: mutating method through shared ref
+type Bad struct{ s string }
+func (b Bad) Area() float64 { ... } // Bad does not implement Shape: by-value receiver of non-copyable type
+c := Circle{1}
+r := ref[Shape](&c)
+c.R = 2                   // error[borrow]: c is borrowed
+```
+
+## Representation
+
+`{data, vtable}` for owned and borrowed interfaces alike (`ref[I]` is a copy
+of the pair, not a pointer to it). A vtable holds a pointer to the dynamic
+type's descriptor (id, name, destructor, formatter) followed by one adapter
+per interface method in method-name order. Conversions to other interfaces
+and assertions to interface types index a per-target table by type id; the
+program is a single package, so all tables are generated statically.
+
+## Unresolved questions
+
+* Consuming assertions (`take` the dynamic value out of an owned interface).
+* Interface equality on dynamic values.
+* Error wrapping (`%w`, `errors.Is/As`) — M13.
+* Avoiding the box for small values (escape analysis may place it on the
+  stack when the interface does not escape).
