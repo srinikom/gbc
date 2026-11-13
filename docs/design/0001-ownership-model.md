@@ -21,13 +21,15 @@ library features behave differently, as documented below.
 | `mut[T]` | exclusive borrow of a `T` | **no** (reborrowed at call sites) | no | none |
 | `view[T]` | shared borrowed window of elements (`s[a:b]`, see 0003) | yes | no | none |
 | `mutview[T]` | exclusive borrowed window (`mut(s[a:b])`, see 0003) | **no** (reborrowed at call sites) | no | none |
+| `func(P) R` | borrowing closure / function value (see 0004) | **no** (reborrowed at call sites) | no | none |
+| `*func(P) R` | owning closure with a heap environment (`&func…`, see 0004) | no | yes (captures, environment) | `nil` |
 | `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` |
 
 Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.
 
-`ref[T]`, `mut[T]`, `view[T]` and `mutview[T]` may appear only as the type of a local variable, a
+`ref[T]`, `mut[T]`, `view[T]`, `mutview[T]` and `func(...)` may appear only as the type of a local variable, a
 parameter, a receiver, or a single function result. They may not be stored in
 struct fields, arrays, slices, boxes, or other references (rejected with an
 `unsupported` diagnostic). This keeps every reference in a named local, so
@@ -112,15 +114,17 @@ conservatively:
 * `defer f(args)` evaluates `args` immediately (moving/borrowing them) and
   runs the call at function exit, in LIFO order, **before** locals are
   destroyed. Borrowed arguments therefore keep their loans live until exit.
-  `defer` inside a loop and `defer func(){...}()` are unsupported in v1.
+  `defer func(){...}()` creates the closure at exit, so it borrows captured
+  variables only during the call and sees their final values (see 0004).
+  `defer` inside a loop and `defer` of other function values are unsupported.
 * `panic` and runtime errors (index out of range, nil box dereference,
   division by zero) **abort** the process (exit status 2). Destructors and
   deferred calls do not run on panic. `recover` is unsupported.
 
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
-goroutines, channels, `select`, maps, interfaces, closures / function literals,
-function values, generics, package-level variables, imports other than `fmt`,
+goroutines, channels, `select`, maps, interfaces, recursive closures, closures
+returning references, generics, package-level variables, imports other than `fmt`,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method values,
@@ -135,6 +139,8 @@ type switches/assertions, finalizers.
 * `println` writes to stderr (as in Go); `fmt.Println/Printf/Print` write to
   stdout; float formatting uses C `%g` semantics for `%v`.
 * Integer overflow wraps (two's complement), as in Go.
+* Owning closures (`&func`) capture by move/copy: the enclosing function does
+  not see their updates. Borrowing closures (`func`) share variables as in Go.
 
 ## Accepted examples
 

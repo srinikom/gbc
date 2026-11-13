@@ -9,7 +9,7 @@ source (.go) ──frontend──▶ go/ast ──types──▶ Info ──ir�
 |---|---|---|---|
 | Parse | `internal/frontend` | bytes | `*ast.File` with exact spans (standard `go/parser`); syntax errors become `syntax` diagnostics. |
 | Check | `internal/types` | AST | `types.Info`: every visited expression has a concrete type and mode; every identifier is resolved; every unsupported construct produced an `unsupported` diagnostic. Ownership properties (`IsCopy`, `NeedsDrop`, `Zeroable`, `Cloneable`) are defined on `types.Type`. References never appear inside aggregates. |
-| Lower | `internal/ir` | Info (error-free) | CFG of basic blocks. Every access is a `Place` (local + field/deref/index projections) with an operand kind (`copy`, `move`, `read`, `const`). Borrows are explicit `Ref` rvalues, and views explicit `SliceRef` rvalues whose loan covers the whole source place (auto-borrows, `mut→ref`/`mutview→view` coercions and mut/mutview reborrows materialized). A view `v` is dereferenced as `*v`, typed as a slice of its element type. Every scope exit (block end, `break`, `continue`, `return`) carries explicit `Drop`/`StorageDead`. Deferred calls are lowered to flag-guarded calls at each exit. Local/block IDs are dense and deterministic. |
+| Lower | `internal/ir` | Info (error-free) | CFG of basic blocks. Every access is a `Place` (local + field/deref/index projections) with an operand kind (`copy`, `move`, `read`, `const`). Borrows are explicit `Ref` rvalues, and views explicit `SliceRef` rvalues whose loan covers the whole source place (auto-borrows, `mut→ref`/`mutview→view` coercions and mut/mutview reborrows materialized). A view `v` is dereferenced as `*v`, typed as a slice of its element type. Function literals are lifted to separate IR functions whose leading parameters are `ref[T]`/`mut[T]` captures (uses become `*capture`); `MakeClosure` creates the value (borrowing: one loan per captured place; owning: moves into the environment), `CallValue` calls one (an exclusive use of the callee), `FnBorrow` reborrows one. Every scope exit (block end, `break`, `continue`, `return`) carries explicit `Drop`/`StorageDead`. Deferred calls are lowered to flag-guarded calls at each exit. Local/block IDs are dense and deterministic. |
 | Borrow check | `internal/borrow` | IR | Diagnostics only. Four analyses (see 0001): init/move dataflow over move paths; mutability through shared refs; NLL loans (liveness × loan flow) with place-overlap conflicts; returned-reference provenance. |
 | Codegen | `internal/codegen` | checked IR | One C translation unit: runtime header + types + helpers (per-type drop/clone/format/push) + functions. Moves zero their source; drop functions are idempotent on zero values and zero their target. |
 | Link | `internal/driver` | C | `cc -std=gnu11 -fwrapv -O2 … -lm`; optional `-DGBC_LEAKCHECK`, `-fsanitize=address,undefined`. |
@@ -50,5 +50,9 @@ diagnostic.
   and the access kind is incompatible (shared loans allow reads only;
   exclusive loans allow nothing). Writes/destruction of a reference local do
   not invalidate data reborrowed through it.
+* **Kill rule**: overwriting a reference local `d` kills every loan whose
+  place goes through `*d` (holders of such loans also inherited `d`'s own
+  loans, which keep protecting the original data); this admits
+  `m = mut(m[i:])` and similar cursor updates.
 * **Return check**: a returned reference may only hold loans whose place
   starts with a deref of a reference parameter.

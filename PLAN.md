@@ -16,7 +16,8 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M4 | Verification infrastructure | fixture harness, Go cross-check, fuzzing, mutation tests, GC-free dependency test | all automated |
 | M5 | Performance tracking | benchmark programs vs Go, compile-time benchmark | numbers recorded in PROGRESS.md |
 | M6 | Slice views | `view[T]`/`mutview[T]` borrowed sub-slices (`s[a:b]`, `mut(s[a:b])`), `copy`, invalidation on growth — `docs/design/0003-slice-views.md` | proposal + fixtures |
-| M7 | Closures | non-escaping closures capturing by borrow; `move` closures owning captures; `defer func(){}` | proposal + fixtures |
+| M7 | Closures | borrowing `func` closures, owning `*func` closures (`&func`), named functions as values, `defer func(){}` — `docs/design/0004-closures.md` | proposal + fixtures |
+| M7.1 | Method values | `x.M` as a closure capturing the receiver per receiver kind | proposal + fixtures |
 | M8 | Interfaces | owned boxed interface values and borrowed interface views; method sets with ref/mut receivers | proposal + fixtures |
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
 | M10 | Lifetime annotations | precise returned-reference provenance; references in structs | proposal + fixtures |
@@ -37,6 +38,9 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 
 ## Decisions made
 
+* M7: owning closures are `&func…` with type `*func(…)`; one borrowing `func`
+  type (moves, reborrowed at calls); deferred literals are created at exit
+  (Go semantics for captured values).
 * M6: views are spelled `view[T]` / `mutview[T]`; string slicing keeps
   copying; `split` is deferred. Direct Go compatibility of view-using code is
   not a goal because existing Go code will go through the M14 translator.

@@ -13,15 +13,16 @@ Last updated: 2026-11-13.
 | M4 | Verification infrastructure | ✅ done |
 | M5 | Performance tracking | ✅ baseline recorded |
 | M6 | Slice views (`view[T]`, `mutview[T]`, `copy`) | ✅ done |
-| M7–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M7 | Closures (`func`, `*func`, function values, deferred literals) | ✅ done |
+| M7.1–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 21 programs, golden stdout, built with the leak check
+* `testdata/run/` — 22 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
-  and 6 runtime panic cases). 7 are marked `// gocompat` and are also run with the Go
+  closures, and 6 runtime panic cases). 7 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 19 programs, 127 `// ERROR category "message"`
+* `testdata/fail/` — 21 programs, 158 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -32,11 +33,17 @@ Last updated: 2026-11-13.
   (`adversarial.go`: 16 would-be use-after-free / aliasing programs), and
   slice views (`views.go`, `views_types.go`: growth invalidation, writes
   through shared views, overlapping mutviews, returned views of locals,
-  views through boxes/calls/defer, temporaries, type errors).
+  views through boxes/calls/defer, temporaries, type errors), and closures
+  (`closures.go`, `closures_types.go`: captured variables used while
+  captured, captures outliving their scope, moves out of captures, use after
+  moving into an owning closure, recursive closures, calls through shared
+  references, returned borrowing closures, type errors).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
-* Robustness: `FuzzCompile` (≈835k + 923k executions clean), `TestMutations`
+* Robustness: `FuzzCompile` (several runs clean after fixes; the crash it
+  found in M7 is kept as a corpus regression in
+  `internal/driver/testdata/fuzz`), `TestMutations`
   (every single-line deletion of every fixture).
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
   (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`).
@@ -53,6 +60,7 @@ Last updated: 2026-11-13.
 | sieve | 0.12 | 0.11 | 0.12 | 20864 | 22016 | yes |
 | strings | 0.16 | 0.11 | 0.13 | 12260 | 15016 | yes |
 | mergesort (M6, views; Go twin uses sub-slices) | 0.16 | 0.49 | 0.53 | 32640 | 33920 | yes |
+| closures (M7, comparator quicksort + generator) | 0.16 | 0.27 | 0.32 | 16896 | 17920 | yes |
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -67,8 +75,12 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | sieve | 16840 | 14472 | 823728 | 2405470 | 1597602 |
 | strings | 21144 | 18568 | 827824 | 2419481 | 1605794 |
 | mergesort | 17128 | 14472 | 823728 | 2405957 | 1597602 |
+| closures | 17264 | 14472 | 823728 | 2406413 | 1597602 |
 
-Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op.
+Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
+at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger). On the
+original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
+`emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
 ## Known limitations
@@ -87,6 +99,9 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   start rather than the specific operand.
 * Views borrow the whole source slice: two `mutview`s of disjoint halves
   conflict (no `split` yet), and `copy(s, s[1:])` is rejected.
+* Every `func` value is exclusive (no freely copyable read-only callables);
+  closures cannot return references; recursive closures are rejected.
+* Owning closures capture by move/copy, unlike Go's shared variables.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
 
@@ -105,3 +120,12 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   reborrows, `copy`, `clone(view)`, range/len/index/fmt on views; 2 run and
   2 fail fixtures (34 annotations); mergesort benchmark with a Go twin in
   `bench/go/`. Sanitizer and fuzz runs clean.
+* 2026-11-13 — M7 closures: proposal 0004; `func(...)` borrowing closures
+  (capture modes inferred from the lifted body), `*func(...)` owning closures
+  (`&func`, heap environment destroyed with the value), named functions as
+  values, calls of function values, implicit reborrows, deferred literals
+  created at exit. Borrow checker: NLL kill rule for overwritten references
+  (admits `m = mut(m[i:])`). Fuzzing found a pre-existing crash on calling a
+  package name or a no-value call (`fmt()`, `f()()`); fixed with
+  diagnostics. 1 run and 2 fail fixtures (30 annotations); callback
+  benchmark with a Go twin.

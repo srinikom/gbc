@@ -52,6 +52,21 @@ s = append(s, 5)              // error[borrow]: cannot assign to s because it is
 fmt.Println(v)
 ```
 
+Closures borrow what they capture, or own it with `&func`
+([`0004-closures.md`](docs/design/0004-closures.md)):
+
+```go
+func counter() *func() int { n := 0; return &func() int { n++; return n } }
+
+total := 0
+add := func(x int) { total += x } // borrows total mutably while add is live
+add(2)
+fmt.Println(total)                // ok: add is no longer used
+next := counter()
+next()
+fmt.Println(next())               // 2; the environment is freed with next
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
