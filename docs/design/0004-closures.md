@@ -1,0 +1,179 @@
+# 0004 — Closures and function values
+
+Status: accepted (M7). Builds on 0001 (ownership) and 0003 (views).
+
+## Motivation
+
+A Go closure keeps the variables it mentions alive through the garbage
+collector. Without a GC a closure must either **borrow** its captured
+variables, so the borrow checker bounds how long it lives, or **own** them,
+so they move into a heap environment the closure destroys. Most Go code uses
+the first kind (callbacks: comparators, visitors, `defer func(){...}()`); the
+second covers generators, stored handlers and returned closures.
+
+## Types
+
+| Type | Written | Meaning | Copy | Drop | Zero value |
+|---|---|---|---|---|---|
+| `func(P...) R` | `func(...) {...}`, a named function | **borrowing** callable; may capture variables by reference | no (moves; reborrowed implicitly when passed) | no | none |
+| `*func(P...) R` | `&func(...) {...}`, a named function | **owning** closure; captured values live in a heap environment | no (moves) | yes: destroys captures, frees the environment | `nil` |
+
+* `func(...)` is a **reference type** (like `ref`, `mut`, views): it may be
+  a local, a parameter or a single result, never a struct field, element,
+  or box content. It never owns anything.
+* `*func(...)` is an ordinary owned value: it may be stored anywhere,
+  returned, and moved; it is compared only with `nil`.
+* Function types may not return references (`ref`, `mut`, views, `func`):
+  a call result's provenance would have to name captured state. Planned with
+  lifetime annotations (M10).
+* Named (top-level) functions are values of either type; they have no
+  environment.
+* `*func(...)` values coerce to `func(...)` (a borrow of the owning closure).
+
+## Borrowing closures (`func(...) {...}`)
+
+Each captured variable is **borrowed when the closure is created**:
+
+* **exclusively** if the body assigns to it (also `x++`, `x.f = …`,
+  `x[i] = …`, `x = append(x, …)`), borrows it with `mut(...)`/`mut(x[a:b])`,
+  calls a `mut` method on it, `take`s from it, or calls it (for captured
+  closures);
+* **shared** otherwise.
+
+The closure value holds these loans, so the NLL rules apply: while the
+closure may still be called, conflicting uses of the captured variables are
+errors; after its last use they are free again. Go semantics are preserved:
+the closure sees and updates the variables themselves, not copies.
+
+Captured variables cannot be moved out of inside the body (that would make
+the closure callable only once); the diagnostic suggests an owning closure.
+Capturing a reference-typed variable (a `ref`, view or borrowing closure)
+also inherits that variable's loans.
+
+Calling a closure is an exclusive use of the closure value (calls may update
+captured state), so a closure cannot be called through a shared reference
+or view, and cannot be passed as an argument to its own call. Passing a
+`func` value as an argument reborrows it implicitly, so the caller keeps it.
+
+## Owning closures (`&func(...) {...}`)
+
+Captured variables are **moved** into a heap environment when the closure is
+created (Copy-type values are copied), exactly like passing them as
+arguments; later uses of moved variables are "use of moved value" errors.
+The body works on the environment's copies, which persist across calls (a
+counter generator keeps its count). **This diverges from Go**: the enclosing
+function no longer sees updates made by the closure.
+
+Owning closures cannot capture reference-typed variables (`ref`, `mut`,
+views, `func`): the closure may outlive the borrowed data.
+
+Destroying an owning closure destroys its captured values (in capture order)
+and frees the environment; a `nil` closure is a no-op. Calling a `nil`
+owning closure panics with a nil-dereference error.
+
+## Deferred function literals
+
+`defer func(params) {...}(args)`:
+
+* `args` are evaluated when the `defer` statement executes (as in Go);
+* the closure itself is created **at function exit**, immediately before it
+  is called, so it borrows its captured variables only for the duration of
+  the call and sees their values at exit (Go semantics). Deferred calls run
+  before locals are destroyed (0001 §5), so every captured variable is
+  still alive.
+
+`defer` of other closure values and `defer` inside loops remain unsupported.
+
+## Examples
+
+Accepted:
+
+```go
+func apply(v mutview[int], f func(int) int) {
+	for i := range v {
+		v[i] = f(v[i])
+	}
+}
+
+func counter() *func() int {
+	n := 0
+	return &func() int { n++; return n }
+}
+
+func main() {
+	k := 3
+	s := []int{1, 2, 3}
+	apply(mut(s[:]), func(x int) int { return x * k }) // borrows k
+	total := 0
+	add := func(x int) { total += x }                   // borrows total mutably
+	add(1)
+	add(2)
+	fmt.Println(total)                                   // ok: add is dead
+	next := counter()
+	next()
+	fmt.Println(next())                                  // 2
+	defer func() { fmt.Println("exit", total) }()        // sees the final total
+	total = 100
+}
+```
+
+Rejected:
+
+```go
+total := 0
+add := func(x int) { total += x }
+total = 5          // error[borrow]: cannot assign to total because it is borrowed
+add(1)
+
+var f func()
+{
+	x := 1
+	f = func() { fmt.Println(x) } // error[lifetime]: x does not live long enough
+}
+f()
+
+type H struct{ cb func() }      // error[unsupported]: reference types cannot be stored in a struct field
+
+s := []string{"a"}
+g := &func() { fmt.Println(s) } // s moved into the closure
+fmt.Println(s)                  // error[move]: use of moved value: s
+
+name := "x"
+h := func() string { return name } // error[move]: cannot move captured variable name out of a borrowing closure
+```
+
+## Ownership invariants
+
+* A borrowing closure's environment holds only pointers to the captured
+  variables; its storage is part of the creating function's frame and is
+  never freed separately. The loans it holds keep every captured variable
+  alive and correctly aliased for as long as the closure can be called.
+* An owning closure's environment is owned by exactly one `*func` value and
+  destroyed exactly once (moves zero the source, as for boxes).
+* No reference into a closure environment ever escapes a call: closures
+  cannot return references.
+
+## Representation
+
+`{fn, env, drop}`: a code pointer to a trampoline taking the environment as
+its first argument, the environment pointer (stack for borrowing closures,
+heap for owning ones, `NULL` for named functions), and the environment
+destructor (owning closures only). Closure bodies are lowered to ordinary
+functions taking each captured variable as a `ref`/`mut` parameter, so the
+borrow checker checks them like any other function.
+
+## Compatibility impact
+
+Callback-style Go code works unchanged when the callback parameter is
+written `func(...)`. Returned or stored closures must be written `&func`
+with `*func(...)` types, and see copies of captured values. Recursive
+closures (`var f func(); f = func() { f() }`) are rejected (the closure would
+borrow itself); use a named function. Method values (`x.M`) remain
+unsupported (planned M7.1).
+
+## Unresolved questions
+
+* Read-only callables that can be copied freely (Rust's `Fn`); today every
+  `func` value is exclusive.
+* Owning closures that capture by reference within a scope (useful with
+  scoped goroutines, M12).
