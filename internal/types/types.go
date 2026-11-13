@@ -76,6 +76,7 @@ type TypeName struct {
 	typ        *Type
 
 	resolved bool
+	cyclic   bool // contains itself by value (invalid)
 }
 
 func (tn *TypeName) Type() *Type {

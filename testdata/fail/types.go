@@ -41,3 +41,7 @@ type Bad int
 
 func (b mut[Bad]) Drop() {} // ERROR unsupported "Drop methods are only supported on struct types"
 
+
+func (p mut[P]) Call() {
+	p.X(0) // ERROR type "cannot call non-function p.X"
+}

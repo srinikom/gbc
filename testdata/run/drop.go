@@ -2,7 +2,6 @@ package main
 
 import "fmt"
 
-
 type File struct {
 	Name string
 	ID   int

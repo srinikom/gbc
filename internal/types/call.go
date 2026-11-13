@@ -38,7 +38,9 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 			}
 		}
 		// Field selection followed by a call: function-typed fields do not exist.
-		c.selector(sel)
+		if tv := c.selector(sel); tv.Type.Kind != Invalid {
+			c.errorf(e.Pos(), diag.Type, "invalid operation: cannot call non-function %s (type %s)", exprStr(sel), tv.Type)
+		}
 		c.argsOnly(e)
 		return invalid
 	}

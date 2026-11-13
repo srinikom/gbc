@@ -236,6 +236,7 @@ static void gbc_buf_reserve(gbc_buf *b, int64_t extra) {
 }
 
 static void gbc_buf_write(gbc_buf *b, const void *s, int64_t n) {
+	if (n <= 0) return; /* s may be NULL for empty strings */
 	gbc_buf_reserve(b, n);
 	memcpy(b->p + b->len, s, (size_t)n);
 	b->len += n;

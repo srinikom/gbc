@@ -145,15 +145,21 @@ func (c *checker) checkPackage(files []*ast.File) {
 	// 5. Recursive-type and Drop validation.
 	for _, tn := range c.info.TypeNames {
 		c.checkCycle(tn, nil)
+	}
+	for _, tn := range c.info.TypeNames {
+		if tn.cyclic {
+			// Recursive predicates (IsCopy, NeedsDrop, ...) must never see
+			// a type that contains itself by value.
+			tn.Underlying = TInvalid
+		}
+	}
+	for _, tn := range c.info.TypeNames {
 		if d, ok := tn.Methods["Drop"]; ok {
 			if tn.Underlying.Kind != Struct {
 				c.errorf(d.Pos, diag.Unsupported, "Drop methods are only supported on struct types")
 			}
 			if d.RecvKind != RecvMut || len(d.Params) != 0 || len(d.Results) != 0 {
 				c.errorf(d.Pos, diag.Type, "Drop method must have the signature func (x mut[%s]) Drop()", tn.Name)
-			}
-			if IsCopy(tn.Underlying) && !NeedsDrop(tn.Underlying) {
-				// fine: Drop makes the type non-Copy.
 			}
 		}
 	}
@@ -267,9 +273,17 @@ func containsRef(t *Type) bool {
 func (c *checker) checkCycle(tn *TypeName, path []*TypeName) {
 	for _, p := range path {
 		if p == tn {
-			c.errorf(path[0].Pos, diag.Type, "invalid recursive type %s (use *%s for an owning indirection)", path[0].Name, tn.Name)
+			if !tn.cyclic {
+				c.errorf(tn.Pos, diag.Type, "invalid recursive type %s (use *%s for an owning indirection)", tn.Name, tn.Name)
+			}
+			for _, q := range path {
+				q.cyclic = true
+			}
 			return
 		}
+	}
+	if tn.cyclic && len(path) > 0 {
+		return
 	}
 	path = append(path, tn)
 	var walk func(t *Type)
