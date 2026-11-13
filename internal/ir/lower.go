@@ -76,7 +76,7 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 	for _, v := range f.Captures {
 		// Captured variables become mut[T] parameters; borrowing closures
 		// downgrade them to ref[T] after lowering if never mutated.
-		id := b.newLocal(v.Name, types.NewMutRef(v.Type), v.Pos, LocalParam)
+		id := b.newLocal(v.Name, types.NewRawRef(v.Type, true), v.Pos, LocalParam)
 		fn.Locals[id].Capture = true
 		b.vars[v] = id
 		b.capt[v] = true
@@ -191,7 +191,7 @@ func inferCaptureModes(fn *Func) {
 	for _, id := range fn.Captures {
 		if !mut[id] {
 			l := fn.Locals[id]
-			l.Type = types.NewRef(l.Type.Elem)
+			l.Type = types.NewRawRef(l.Type.Elem, false)
 		}
 	}
 }

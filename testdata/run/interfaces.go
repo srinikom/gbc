@@ -188,6 +188,13 @@ func main() {
 	modify(mut(ac))
 	fmt.Println(cc.N, ac)
 
+	// closures capturing interface variables (by reference or by move)
+	var cs Shape = &Res{"captured"}
+	replace := func() { cs = &Circle{1} } // drops Res "captured"
+	replace()
+	areaOf := &func() float64 { return cs.Area() } // cs moves into the closure
+	fmt.Println(areaOf())
+
 	// Drop runs when the owning interface is destroyed
 	{
 		var d Shape = &Res{"scoped"}

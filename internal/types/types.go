@@ -63,6 +63,20 @@ type Type struct {
 	Params  []*Type    // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
 	Methods []*IMethod // Iface, sorted by name
 	Name    *TypeName
+	// Raw marks a ref/mut of an interface represented as a plain pointer
+	// to the interface variable (IR closure-capture parameters) instead of
+	// a copy of the {data, vt} pair.
+	Raw bool
+}
+
+// NewRawRef returns a ref/mut[t] that is a pointer to t even when t is an
+// interface (see Type.Raw).
+func NewRawRef(t *Type, mut bool) *Type {
+	k := Ref
+	if mut {
+		k = MutRef
+	}
+	return &Type{Kind: k, Elem: t, Raw: true}
 }
 
 // IMethod is a method of an interface type.
@@ -81,7 +95,7 @@ func IsIface(t *Type) bool {
 
 // IsIfaceRef reports whether t is ref[I] or mut[I] for an interface I.
 func IsIfaceRef(t *Type) bool {
-	return t != nil && (t.Kind == Ref || t.Kind == MutRef) && IsIface(t.Elem)
+	return t != nil && !t.Raw && (t.Kind == Ref || t.Kind == MutRef) && IsIface(t.Elem)
 }
 
 // MethodIndex returns the index of the named method of an interface type.

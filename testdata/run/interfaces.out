@@ -15,6 +15,8 @@ still named: circle
 3
 int 5 string or float hi string or float 2.5 nil shape 16 shape 9
 100 &{100}
+drop captured
+3
 area 0
 drop scoped
 4 end
