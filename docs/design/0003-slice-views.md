@@ -52,8 +52,8 @@ Coercions at assignments, arguments and returns:
   its view.
 
 Bounds `0 ≤ a ≤ b ≤ len` are checked at run time; a violation panics with
-`runtime error: slice bounds out of range [a:b] with length n` (exit 2,
-abort strategy). Three-index slices `s[a:b:c]` are rejected (no capacity).
+`runtime error: slice bounds out of range [a:b] with length n`
+(a recoverable panic since M11, see 0009). Three-index slices `s[a:b:c]` are rejected (no capacity).
 Slicing strings is unchanged: it copies and yields an owned `string`.
 
 ## Operations
