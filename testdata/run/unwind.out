@@ -1,0 +1,24 @@
+span -> runtime error: invalid memory address or nil pointer dereference
+[end outer end outer]
+  drop loop2
+  drop loop0
+  drop loop1
+loop -> runtime error: index out of range [2] with length 0
+aggregate -> runtime error: index out of range [7] with length 2
+  drop map-c
+  drop map-a
+  drop map-b
+map -> assignment to entry in nil map
+  closure sees captured
+  drop captured
+closure -> runtime error: invalid memory address or nil pointer dereference
+  drop square
+iface -> negative side
+  drop deep0
+  drop deep1
+  drop deep2
+  drop deep3
+deep -> runtime error: integer divide by zero
+  drop boxed
+assert -> interface conversion: interface {} is *main.Res, not *string
+done

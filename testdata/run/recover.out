@@ -1,0 +1,20 @@
+safeDiv(7, 2) = 3
+  recovered: runtime error: integer divide by zero
+safeDiv(1, 0) = 0
+index: "element 1 = 2"
+  error: runtime error: index out of range [5] with length 3
+index: ""
+order:
+  deferred 3
+  deferred 2 recovers: order
+  deferred 1
+replaced:
+  outer sees: second
+  recovered: panic in a deferred call after return
+returnSet: 7
+  int: 42
+  is error: true custom failure
+  body runs normally
+  recover without a panic: <nil>
+  caught from depth: assignment to entry in nil map
+catchNested: 0

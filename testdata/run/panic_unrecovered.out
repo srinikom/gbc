@@ -1,0 +1,5 @@
+inner deferred
+drop inner
+drop outer
+main deferred
+drop main

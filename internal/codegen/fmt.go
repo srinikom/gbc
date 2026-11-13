@@ -95,15 +95,16 @@ func (g *gen) fmtFn(t *types.Type) string {
 }
 
 func (f *fgen) fmtCall(r *ir.Fmt) string {
-	var b strings.Builder
-	b.WriteString("({ gbc_buf _fb = {0}; ")
+	// The operands are evaluated (and their runtime checks run) before
+	// the buffer is allocated: a failing check jumps away.
+	var pre, b strings.Builder
 	isStr := func(o ir.Operand) bool { return types.IsString(o.Type) }
-	val := func(i int) string {
-		o := r.Args[i]
-		v := f.newTmp()
-		fmt.Fprintf(&b, "%s %s = %s; ", f.ctype(o.Type), v, f.operand(o))
-		return v
+	vals := make([]string, len(r.Args))
+	for i, o := range r.Args {
+		vals[i] = f.newTmp()
+		fmt.Fprintf(&pre, "%s %s = %s; ", f.ctype(o.Type), vals[i], f.operand(o))
 	}
+	val := func(i int) string { return vals[i] }
 	switch r.Name {
 	case "print", "println":
 		for i, o := range r.Args {
@@ -121,7 +122,7 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			b.WriteString("gbc_buf_byte(&_fb, '\\n'); ")
 		}
 		b.WriteString("fflush(stdout); gbc_buf_flush(&_fb, stderr); })")
-		return b.String()
+		return "({ " + pre.String() + "gbc_buf _fb = {0}; " + b.String()
 	case "Println", "Sprintln", "Print", "Sprint":
 		ln := strings.HasSuffix(r.Name, "ln")
 		for i, o := range r.Args {
@@ -153,5 +154,5 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 	} else {
 		b.WriteString("gbc_buf_flush(&_fb, stdout); })")
 	}
-	return b.String()
+	return "({ " + pre.String() + "gbc_buf _fb = {0}; " + b.String()
 }
