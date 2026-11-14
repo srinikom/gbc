@@ -41,7 +41,9 @@ func TestRunFixtures(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no run fixtures")
 	}
+	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
 	sanitize := os.Getenv("GBC_SANITIZE") == "1"
+	tsan := os.Getenv("GBC_SANITIZE") == "thread"
 	for _, file := range files {
 		file := file
 		name := strings.TrimSuffix(filepath.Base(file), ".go")
@@ -54,10 +56,18 @@ func TestRunFixtures(t *testing.T) {
 			}
 			exe := filepath.Join(t.TempDir(), name)
 			abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
-			if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, Opt: "-O1", PanicAbort: abort}); err != nil {
+			if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(exe)
+			if tsan {
+				// GCC's ThreadSanitizer rejects the high-entropy ASLR
+				// layouts of recent Linux kernels ("unexpected memory
+				// mapping"); run without address randomization
+				if sa, err := exec.LookPath("setarch"); err == nil {
+					cmd = exec.Command(sa, "-R", exe)
+				}
+			}
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			err := cmd.Run()

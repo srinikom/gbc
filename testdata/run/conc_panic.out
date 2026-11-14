@@ -1,0 +1,12 @@
+drop sent-to-closed
+send recovered: send on closed channel
+close twice recovered: close of closed channel
+close nil recovered: close of nil channel
+drop select-send
+select send recovered: send on closed channel
+goroutine recovered: runtime error: index out of range [3] with length 0
+drop goroutine-local
+after wait
+goroutine still sees borrowed-data
+drop borrowed-data
+wg recovered: spawner fails

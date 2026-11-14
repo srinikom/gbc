@@ -9,14 +9,24 @@ import (
 )
 
 // TestNoGCDependencies verifies that generated programs depend only on the
-// C standard library: the C source includes only standard headers, and the
-// linked binary has no garbage-collector or Go runtime symbols.
+// C standard library (plus POSIX threads for concurrent programs): the C
+// source includes only these headers, and the linked binary has no
+// garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	res := CompilePaths([]string{filepath.Join(repoRoot(t), "testdata", "run", "boxes.go")})
+	for _, prog := range []string{"boxes.go", "conc_channels.go"} {
+		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
+	}
+}
+
+func checkGCFree(t *testing.T, prog string) {
+	res := CompilePaths([]string{filepath.Join(repoRoot(t), "testdata", "run", prog)})
 	if !res.OK() {
 		t.Fatal(res.Diags)
 	}
-	allowed := map[string]bool{"stdint.h": true, "stdbool.h": true, "stdio.h": true, "stdlib.h": true, "string.h": true, "math.h": true, "stdarg.h": true}
+	allowed := map[string]bool{"stdint.h": true, "stdbool.h": true, "stdio.h": true, "stdlib.h": true, "string.h": true, "math.h": true, "stdarg.h": true,
+		// GBC_THREADS (docs/design/0010-concurrency.md): POSIX threads,
+		// nanosleep for the leak check's quiescence wait
+		"pthread.h": true, "time.h": true}
 	for _, m := range regexp.MustCompile(`#include <([^>]+)>`).FindAllStringSubmatch(res.C, -1) {
 		if !allowed[m[1]] {
 			t.Errorf("generated C includes non-standard header %s", m[1])
@@ -30,7 +40,7 @@ func TestNoGCDependencies(t *testing.T) {
 	if err != nil {
 		t.Skipf("nm unavailable: %v", err)
 	}
-	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memset|memcmp|strlen|strchr|strtod|atoi|snprintf|vsnprintf|fprintf|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|__.*|_.*)$`)
+	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memset|memcmp|strlen|strchr|strtod|atoi|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|rand|__.*|_.*)$`)
 	for _, line := range strings.Split(string(nm), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {

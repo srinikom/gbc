@@ -1,0 +1,18 @@
+pipeline: 55
+pool: 2870
+received 1
+release handle, len 2
+len via clone: 2
+drop token 2
+drop token 3
+drop token 1
+sent 11
+drop token 10
+after select
+got 11
+drop token 11
+goroutine has 20
+drop token 20
+through ref: 7
+nil chan: true 0 0
+false

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"gbc/internal/borrow"
@@ -127,6 +128,7 @@ type BuildOptions struct {
 	Opt       string // optimization flag, e.g. "-O2"
 	LeakCheck bool   // compile in the allocation leak check
 	Sanitize  bool   // AddressSanitizer + UBSan
+	TSan      bool   // ThreadSanitizer (exclusive with Sanitize)
 	KeepC     string // if non-empty, also write the C source here
 	// PanicAbort selects the abort panic strategy: a panic prints its
 	// message and exits; no deferred call or destructor runs
@@ -168,7 +170,13 @@ func BuildBinary(csrc, out string, opts BuildOptions) error {
 	if opts.PanicAbort {
 		args = append([]string{"-DGBC_PANIC_ABORT"}, args...)
 	}
-	if opts.Sanitize {
+	if strings.Contains(csrc, "#define GBC_THREADS") {
+		args = append(args, "-pthread")
+	}
+	switch {
+	case opts.TSan:
+		args = append([]string{"-fsanitize=thread", "-fno-omit-frame-pointer"}, args...)
+	case opts.Sanitize:
 		args = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, args...)
 	}
 	cmd := exec.Command(cc, args...)

@@ -1,0 +1,12 @@
+sum: 500500 500500 500500
+squares: [0 1 4 9 16]
+len/cap: 0 3
+len/cap: 2 3
+selected a
+b
+default (empty)
+sent c
+c true
+"" false
+nil channel never ready
+receiver total: 45

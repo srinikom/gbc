@@ -19,6 +19,12 @@
  * reaches main, gbc_die prints it and exits with status 2. Compiled with
  * -DGBC_PANIC_ABORT, raising prints the panic and exits immediately.
  * gbc_fatal always exits (out of memory, panics in Drop methods).
+ *
+ * Concurrency (docs/design/0010-concurrency.md), compiled in only when the
+ * program uses it (GBC_THREADS): goroutines are POSIX threads; the panic
+ * state and the allocation counters are per thread; channels, select and
+ * WaitGroups share one scheduler lock, which also counts blocked
+ * goroutines to detect deadlocks.
  */
 #ifndef GBC_RT_H
 #define GBC_RT_H
@@ -30,6 +36,13 @@
 #include <string.h>
 #include <math.h>
 #include <stdarg.h>
+#ifdef GBC_THREADS
+#include <pthread.h>
+#include <time.h>
+#define GBC_TLS _Thread_local
+#else
+#define GBC_TLS
+#endif
 
 typedef struct gbc_string {
 	uint8_t *ptr;
@@ -37,7 +50,9 @@ typedef struct gbc_string {
 	int64_t cap; /* > 0: heap-owned buffer; 0: static or empty */
 } gbc_string;
 
-static int64_t gbc_allocs, gbc_frees, gbc_bytes;
+/* per thread; a goroutine adds its counts to gbc_*_done when it exits */
+static GBC_TLS int64_t gbc_allocs, gbc_frees, gbc_bytes;
+static int64_t gbc_allocs_done, gbc_frees_done, gbc_bytes_done;
 
 static void gbc_flush(void) { fflush(stdout); }
 
@@ -82,13 +97,13 @@ typedef struct gbc_psave {
 	bool recovered;
 } gbc_psave;
 
-static bool gbc_panicking_;
-static gbc_iface gbc_pval;
-static char *gbc_pmsg;      /* runtime error message (malloc'd) when pval is nil */
-static gbc_psave *gbc_rec;  /* the panic recover() takes, or NULL */
+static GBC_TLS bool gbc_panicking_;
+static GBC_TLS gbc_iface gbc_pval;
+static GBC_TLS char *gbc_pmsg;      /* runtime error message (malloc'd) when pval is nil */
+static GBC_TLS gbc_psave *gbc_rec;  /* the panic recover() takes, or NULL */
 /* texts of the panics the current one replaced (oldest first), each
  * terminated by GBC_CHAIN_SEP; part of the panic like gbc_pval */
-static char *gbc_pchain;
+static GBC_TLS char *gbc_pchain;
 #define GBC_CHAIN_SEP '\x1e'
 
 #ifdef GBC_PANIC_ABORT
@@ -772,20 +787,476 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
 	exit(2);
 }
 
+#ifdef GBC_THREADS
+/* ---- goroutines, channels, select, WaitGroup ----
+ * One scheduler lock (gbc_sched_mu) protects every channel, every
+ * WaitGroup and the goroutine counts. A goroutine that must wait links a
+ * gbc_sudog (on its own stack) into a channel's queue and parks on its
+ * condition variable; the goroutine that completes the operation copies
+ * the value, unlinks the sudog (and, for a select, its siblings) and
+ * readies it. gbc_nblocked counts parked goroutines: when it reaches the
+ * number of live goroutines, nothing can ever wake them (deadlock). */
+
+static pthread_mutex_t gbc_sched_mu = PTHREAD_MUTEX_INITIALIZER;
+static int64_t gbc_ngor = 1;  /* live goroutines, main included */
+static int64_t gbc_nblocked;  /* parked goroutines */
+
+struct gbc_sudog;
+
+typedef struct gbc_g {
+	pthread_cond_t cv;
+	bool cv_init;
+	bool woken;
+	int fired;        /* index of the case that completed */
+	bool ok;          /* receive: a value was received (not closed) */
+	bool closed;      /* send: woken by close */
+	struct gbc_sudog *sel; /* sudogs of a parked select */
+	int nsel;
+	uint64_t rng;
+} gbc_g;
+
+static GBC_TLS gbc_g gbc_curg;
+
+static gbc_g *gbc_me(void) {
+	gbc_g *g = &gbc_curg;
+	if (!g->cv_init) {
+		pthread_cond_init(&g->cv, NULL);
+		g->cv_init = true;
+		g->rng = (uint64_t)(uintptr_t)g * 0x9E3779B97F4A7C15ull | 1;
+	}
+	return g;
+}
+
+typedef struct gbc_waitq {
+	struct gbc_sudog *first, *last;
+} gbc_waitq;
+
+typedef struct gbc_sudog {
+	gbc_g *g;
+	void *elem; /* send: the value; receive: the destination */
+	int idx;
+	gbc_waitq *q; /* queue it is linked in, or NULL */
+	struct gbc_sudog *next, *prev;
+} gbc_sudog;
+
+typedef struct gbc_chan {
+	int64_t refs; /* handles (atomic) */
+	int64_t cap, len, head;
+	int64_t esize;
+	void (*edrop)(void *);
+	bool closed;
+	char *buf;
+	gbc_waitq recvq, sendq;
+} gbc_chan;
+
+typedef struct gbc_wg {
+	int64_t n;      /* running goroutines started by Go */
+	gbc_g *waiter;
+} gbc_wg;
+
+static inline void gbc_lock(void) { pthread_mutex_lock(&gbc_sched_mu); }
+static inline void gbc_unlock(void) { pthread_mutex_unlock(&gbc_sched_mu); }
+
+__attribute__((noreturn, cold)) static void gbc_deadlock(void) {
+	gbc_flush();
+	fprintf(stderr, "fatal error: all goroutines are asleep - deadlock!\n");
+	fflush(stderr);
+	_Exit(2);
+}
+
+/* Park the current goroutine until gbc_ready; the lock is held. */
+static void gbc_park(gbc_g *g) {
+	if (++gbc_nblocked >= gbc_ngor) gbc_deadlock();
+	while (!g->woken) pthread_cond_wait(&g->cv, &gbc_sched_mu);
+	g->woken = false;
+}
+
+static void gbc_ready(gbc_g *g) {
+	g->woken = true;
+	gbc_nblocked--;
+	pthread_cond_signal(&g->cv);
+}
+
+/* Block forever (operations on nil channels, empty select). */
+__attribute__((noreturn)) static void gbc_block_forever(void) {
+	gbc_g *g = gbc_me();
+	for (;;) gbc_park(g);
+}
+
+static void gbc_q_push(gbc_waitq *q, gbc_sudog *s) {
+	s->q = q;
+	s->next = NULL;
+	s->prev = q->last;
+	if (q->last) q->last->next = s; else q->first = s;
+	q->last = s;
+}
+
+static void gbc_q_del(gbc_sudog *s) {
+	gbc_waitq *q = s->q;
+	if (!q) return;
+	if (s->prev) s->prev->next = s->next; else q->first = s->next;
+	if (s->next) s->next->prev = s->prev; else q->last = s->prev;
+	s->q = NULL;
+}
+
+/* Take the first waiter; a select's other sudogs leave their queues. */
+static gbc_sudog *gbc_q_pop(gbc_waitq *q) {
+	gbc_sudog *s = q->first;
+	if (!s) return NULL;
+	gbc_q_del(s);
+	gbc_g *g = s->g;
+	if (g->sel) {
+		for (int i = 0; i < g->nsel; i++) gbc_q_del(&g->sel[i]);
+		g->sel = NULL;
+	}
+	g->fired = s->idx;
+	return s;
+}
+
+static inline char *gbc_chan_slot(gbc_chan *c, int64_t i) {
+	return c->buf + ((c->head + i) % c->cap) * c->esize;
+}
+
+static gbc_chan *gbc_chan_make(int64_t cap, int64_t esize, void (*edrop)(void *)) {
+	gbc_chan *c = (gbc_chan *)gbc_alloc(sizeof(gbc_chan));
+	c->refs = 1;
+	c->cap = cap;
+	c->esize = esize;
+	c->edrop = edrop;
+	if (cap > 0) c->buf = (char *)gbc_alloc(cap * esize);
+	return c;
+}
+
+static inline gbc_chan *gbc_chan_clone(gbc_chan *c) {
+	if (c) __atomic_add_fetch(&c->refs, 1, __ATOMIC_RELAXED);
+	return c;
+}
+
+static inline gbc_chan *gbc_chan_clonep(gbc_chan **p) { return gbc_chan_clone(*p); }
+
+/* Destroy a handle; the last one frees the channel and the values still
+ * buffered in it. No goroutine can be blocked on it then: a blocked
+ * operation uses a live handle. */
+static void gbc_chan_drop(gbc_chan **p) {
+	gbc_chan *c = *p;
+	*p = NULL;
+	if (!c || __atomic_sub_fetch(&c->refs, 1, __ATOMIC_ACQ_REL) != 0) return;
+	if (c->edrop)
+		for (int64_t i = 0; i < c->len; i++) c->edrop(gbc_chan_slot(c, i));
+	gbc_free(c->buf);
+	gbc_free(c);
+}
+
+static int64_t gbc_chan_len(gbc_chan *c) {
+	if (!c) return 0;
+	gbc_lock();
+	int64_t n = c->len;
+	gbc_unlock();
+	return n;
+}
+
+static int64_t gbc_chan_cap(gbc_chan *c) { return c ? c->cap : 0; }
+
+/* The send half: deliver v (moved: zeroed afterwards) to a waiting
+ * receiver or the buffer. Lock held; returns false if it must wait. */
+static bool gbc_chan_trysend(gbc_chan *c, void *v) {
+	gbc_sudog *r = gbc_q_pop(&c->recvq);
+	if (r) {
+		memcpy(r->elem, v, (size_t)c->esize);
+		r->g->ok = true;
+		gbc_ready(r->g);
+		return true;
+	}
+	if (c->len < c->cap) {
+		memcpy(gbc_chan_slot(c, c->len), v, (size_t)c->esize);
+		c->len++;
+		return true;
+	}
+	return false;
+}
+
+/* The receive half; lock held; *ok receives whether a value was received
+ * (false: closed). Returns false if it must wait. */
+static bool gbc_chan_tryrecv(gbc_chan *c, void *dst, bool *ok) {
+	gbc_sudog *s = gbc_q_pop(&c->sendq);
+	if (s) {
+		if (c->cap == 0) {
+			memcpy(dst, s->elem, (size_t)c->esize);
+		} else {
+			/* full buffer: take the head, the sender's value goes to the tail */
+			memcpy(dst, gbc_chan_slot(c, 0), (size_t)c->esize);
+			memcpy(gbc_chan_slot(c, 0), s->elem, (size_t)c->esize);
+			c->head = (c->head + 1) % c->cap;
+		}
+		s->g->closed = false;
+		gbc_ready(s->g);
+		*ok = true;
+		return true;
+	}
+	if (c->len > 0) {
+		memcpy(dst, gbc_chan_slot(c, 0), (size_t)c->esize);
+		memset(gbc_chan_slot(c, 0), 0, (size_t)c->esize);
+		c->head = (c->head + 1) % c->cap;
+		c->len--;
+		*ok = true;
+		return true;
+	}
+	if (c->closed) {
+		memset(dst, 0, (size_t)c->esize);
+		*ok = false;
+		return true;
+	}
+	return false;
+}
+
+/* Send *v; false if the channel is closed (v is then not consumed). */
+static bool gbc_chan_send(gbc_chan *c, void *v) {
+	if (!c) gbc_block_forever();
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	if (c->closed) {
+		gbc_unlock();
+		return false;
+	}
+	if (!gbc_chan_trysend(c, v)) {
+		gbc_sudog s = {me, v, 0, NULL, NULL, NULL};
+		gbc_q_push(&c->sendq, &s);
+		me->closed = false;
+		gbc_park(me);
+		if (me->closed) {
+			gbc_unlock();
+			return false;
+		}
+	}
+	gbc_unlock();
+	memset(v, 0, (size_t)c->esize);
+	return true;
+}
+
+/* Receive into *dst (the zero value when closed); returns ok. */
+static bool gbc_chan_recv(gbc_chan *c, void *dst) {
+	if (!c) gbc_block_forever();
+	gbc_g *me = gbc_me();
+	bool ok;
+	gbc_lock();
+	if (!gbc_chan_tryrecv(c, dst, &ok)) {
+		gbc_sudog s = {me, dst, 0, NULL, NULL, NULL};
+		gbc_q_push(&c->recvq, &s);
+		me->ok = false;
+		gbc_park(me);
+		ok = me->ok;
+	}
+	gbc_unlock();
+	return ok;
+}
+
+/* 0, or 1: nil channel, 2: already closed. */
+static int gbc_chan_close(gbc_chan *c) {
+	if (!c) return 1;
+	gbc_lock();
+	if (c->closed) {
+		gbc_unlock();
+		return 2;
+	}
+	c->closed = true;
+	gbc_sudog *s;
+	while ((s = gbc_q_pop(&c->recvq))) {
+		memset(s->elem, 0, (size_t)c->esize);
+		s->g->ok = false;
+		gbc_ready(s->g);
+	}
+	while ((s = gbc_q_pop(&c->sendq))) {
+		s->g->closed = true;
+		gbc_ready(s->g);
+	}
+	gbc_unlock();
+	return 0;
+}
+
+typedef struct gbc_scase {
+	gbc_chan *c;
+	void *elem; /* send: the value (moved when sent); receive: destination */
+	bool send;
+} gbc_scase;
+
+/* select: returns the index of the case that ran, -1 for the default, or
+ * -2-i when send case i found its channel closed. *ok: receive result. */
+static int gbc_select(gbc_scase *cs, int n, bool dflt, bool *ok) {
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	me->rng ^= me->rng << 13;
+	me->rng ^= me->rng >> 7;
+	me->rng ^= me->rng << 17;
+	int start = n > 0 ? (int)(me->rng % (uint64_t)n) : 0;
+	for (int k = 0; k < n; k++) {
+		int i = (start + k) % n;
+		gbc_chan *c = cs[i].c;
+		if (!c) continue;
+		if (cs[i].send) {
+			if (c->closed) {
+				gbc_unlock();
+				return -2 - i;
+			}
+			if (gbc_chan_trysend(c, cs[i].elem)) {
+				gbc_unlock();
+				memset(cs[i].elem, 0, (size_t)c->esize);
+				return i;
+			}
+		} else if (gbc_chan_tryrecv(c, cs[i].elem, ok)) {
+			gbc_unlock();
+			return i;
+		}
+	}
+	if (dflt) {
+		gbc_unlock();
+		return -1;
+	}
+	gbc_sudog ss[n > 0 ? n : 1];
+	for (int i = 0; i < n; i++) {
+		ss[i] = (gbc_sudog){me, cs[i].elem, i, NULL, NULL, NULL};
+		if (cs[i].c) gbc_q_push(cs[i].send ? &cs[i].c->sendq : &cs[i].c->recvq, &ss[i]);
+	}
+	me->sel = ss;
+	me->nsel = n;
+	me->ok = false;
+	me->closed = false;
+	gbc_park(me); /* forever if every channel is nil */
+	int i = me->fired;
+	if (cs[i].send) {
+		if (me->closed) {
+			gbc_unlock();
+			return -2 - i;
+		}
+		gbc_unlock();
+		memset(cs[i].elem, 0, (size_t)cs[i].c->esize);
+		return i;
+	}
+	*ok = me->ok;
+	gbc_unlock();
+	return i;
+}
+
+/* ---- goroutines ---- */
+
+typedef struct gbc_gostart {
+	void (*entry)(void *);
+	void *arg;
+	gbc_wg *wg;
+} gbc_gostart;
+
+static void gbc_goexit(gbc_wg *wg) {
+	__atomic_add_fetch(&gbc_allocs_done, gbc_allocs, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
+	gbc_allocs = gbc_frees = gbc_bytes = 0;
+	gbc_lock();
+	if (wg && --wg->n == 0 && wg->waiter) {
+		gbc_g *w = wg->waiter;
+		wg->waiter = NULL;
+		gbc_ready(w);
+	}
+	gbc_ngor--;
+	if (gbc_ngor > 0 && gbc_nblocked >= gbc_ngor) gbc_deadlock();
+	gbc_unlock();
+	if (gbc_curg.cv_init) pthread_cond_destroy(&gbc_curg.cv);
+}
+
+static void *gbc_thread_main(void *p) {
+	gbc_gostart st = *(gbc_gostart *)p;
+	free(p);
+	st.entry(st.arg);
+	if (GBC_PANICKING) gbc_die(); /* an unrecovered panic ends the program */
+	gbc_goexit(st.wg);
+	return NULL;
+}
+
+/* Start a goroutine running entry(arg); with wg, wg.Wait waits for it. */
+static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
+	gbc_gostart *st = (gbc_gostart *)malloc(sizeof(gbc_gostart));
+	if (!st) gbc_oom();
+	*st = (gbc_gostart){entry, arg, wg};
+	gbc_lock();
+	gbc_ngor++;
+	if (wg) wg->n++;
+	gbc_unlock();
+	pthread_attr_t a;
+	pthread_attr_init(&a);
+	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+	pthread_attr_setstacksize(&a, (size_t)8 << 20);
+	pthread_t t;
+	if (pthread_create(&t, &a, gbc_thread_main, st) != 0) gbc_fatal("runtime: failed to create new OS thread");
+	pthread_attr_destroy(&a);
+}
+
+static void gbc_wg_wait(gbc_wg *wg) {
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	while (wg->n > 0) {
+		wg->waiter = me;
+		gbc_park(me);
+	}
+	gbc_unlock();
+}
+
+/* Destroying a WaitGroup waits for its goroutines. */
+static inline void gbc_wg_drop(gbc_wg *wg) { gbc_wg_wait(wg); }
+
+static void gbc_free_env(void *p) { gbc_free(p); }
+
+/* Goroutines other than the current one that are still alive. */
+static int64_t gbc_others(void) {
+	gbc_lock();
+	int64_t n = gbc_ngor - 1;
+	gbc_unlock();
+	return n;
+}
+
+/* Before the leak check at the end of main: wait until every other
+ * goroutine has exited or is blocked forever. */
+static void gbc_quiesce(void) {
+	for (;;) {
+		gbc_lock();
+		bool q = gbc_nblocked >= gbc_ngor - 1;
+		int64_t n = gbc_ngor - 1;
+		gbc_unlock();
+		if (q) {
+			if (n > 0) fprintf(stderr, "gbc: leak check skipped: %lld goroutine(s) still blocked\n", (long long)n);
+			return;
+		}
+		struct timespec ts = {0, 1000000};
+		nanosleep(&ts, NULL);
+	}
+}
+#else
+static int64_t gbc_others(void) { return 0; }
+#endif
+
 static void gbc_init(void) {}
 
-static bool gbc_leaked(void) {
-	const char *stats = getenv("GBC_STATS");
-	if (stats && *stats && *stats != '0')
-		fprintf(stderr, "gbc: allocs=%lld frees=%lld bytes=%lld\n", (long long)gbc_allocs, (long long)gbc_frees, (long long)gbc_bytes);
+static bool gbc_leakcheck_on(void) {
 	bool check = false;
 #ifdef GBC_LEAKCHECK
 	check = true;
 #endif
 	const char *lc = getenv("GBC_LEAKCHECK");
 	if (lc && *lc && *lc != '0') check = true;
-	if (check && gbc_allocs != gbc_frees) {
-		fprintf(stderr, "gbc: leak detected: %lld allocations, %lld frees\n", (long long)gbc_allocs, (long long)gbc_frees);
+	return check;
+}
+
+static bool gbc_leaked(void) {
+	int64_t allocs = gbc_allocs + __atomic_load_n(&gbc_allocs_done, __ATOMIC_ACQUIRE);
+	int64_t frees = gbc_frees + __atomic_load_n(&gbc_frees_done, __ATOMIC_ACQUIRE);
+	int64_t bytes = gbc_bytes + __atomic_load_n(&gbc_bytes_done, __ATOMIC_ACQUIRE);
+	const char *stats = getenv("GBC_STATS");
+	if (stats && *stats && *stats != '0')
+		fprintf(stderr, "gbc: allocs=%lld frees=%lld bytes=%lld\n", (long long)allocs, (long long)frees, (long long)bytes);
+	if (!gbc_leakcheck_on())
+		return false;
+	/* values owned by goroutines that are still running are live */
+	if (gbc_others() > 0)
+		return false;
+	if (allocs != frees) {
+		fprintf(stderr, "gbc: leak detected: %lld allocations, %lld frees\n", (long long)allocs, (long long)frees);
 		return true;
 	}
 	return false;
@@ -793,6 +1264,10 @@ static bool gbc_leaked(void) {
 
 static void gbc_finish(void) {
 	fflush(stdout);
+#ifdef GBC_THREADS
+	if (gbc_leakcheck_on())
+		gbc_quiesce();
+#endif
 	if (gbc_leaked()) exit(3);
 }
 
