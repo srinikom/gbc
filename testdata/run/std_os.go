@@ -89,8 +89,8 @@ func main() {
 	fmt.Println(n, err, f.Name())
 	fmt.Fprintf(&f, "%s %d\n", "line", 4)
 	fmt.Println(f.Close())
-	fmt.Println(f.Close())           // second Close: ErrClosed
-	_, err = f.Write(data[:1])       // use after Close is an error, not UB
+	fmt.Println(f.Close())     // second Close: ErrClosed
+	_, err = f.Write(data[:1]) // use after Close is an error, not UB
 	fmt.Println(err, errors.Is(&err, &os.ErrClosed))
 
 	g, err := os.Open(&name)

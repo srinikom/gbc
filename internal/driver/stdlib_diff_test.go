@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"math"
@@ -13,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 	"unicode/utf8"
 )
 
@@ -374,4 +377,154 @@ func TestStdDifferentialSort(t *testing.T) {
 	}
 	src.WriteString("}\n")
 	diffRun(t, src.String(), w.String())
+}
+
+// TestStdDifferentialIO compares bufio.Scanner tokenization (lines,
+// words, runes, bytes; small token limits) on generated inputs fed in
+// chunks of several sizes, and time.Duration formatting and rounding
+// (docs/design/0015-stdlib-io.md).
+func TestStdDifferentialIO(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	ins := []string{"", "\n", "\r\n", "a", "a\n", "a\r\n", "a\r", "\r", "\n\n", "a\n\nb", "no final newline", "x\r\ny\r\n\r\nz",
+		"  lead and trail  ", "\t\v\f", "é è ü", "\xff\xfe", "a\xe2\x82", strings.Repeat("x", 25) + "\nshort\n"}
+	pieces := []string{"a", "bc", " ", "  ", "\t", "\n", "\r\n", "\r", "é", "世", "\xff", "\xe2\x82", " ", " ", "\u0085", "word", strings.Repeat("y", 23)}
+	for i := 0; i < 60; i++ {
+		var b strings.Builder
+		for k := r.Intn(14); k > 0; k-- {
+			b.WriteString(pieces[r.Intn(len(pieces))])
+		}
+		ins = append(ins, b.String())
+	}
+	steps := []int{1, 3, 4096}
+	var want strings.Builder
+	for _, s := range ins {
+		for mode := 0; mode < 4; mode++ {
+			for range steps {
+				want.WriteString(goScan(s, mode, 0))
+			}
+		}
+		want.WriteString(goScan(s, 0, 20))
+		want.WriteString(goScan(s, 1, 20))
+	}
+	durs := []int64{0, 1, -1, 999, 1000, 1001, 999999, 1000000, 1500000, 999999999, 1e9, 1e9 + 1, 59e9, 60e9, 3599e9, 3600e9, 1<<63 - 1, -1 << 63, -1<<63 + 1}
+	for i := 0; i < 80; i++ {
+		d := r.Int63n(1 << uint(r.Intn(62)+1))
+		if r.Intn(2) == 0 {
+			d = -d
+		}
+		durs = append(durs, d)
+	}
+	ms := []int64{0, 1, 7, 1000, 1e6, 1e9, 60e9, 3600e9, -5}
+	var dlist strings.Builder
+	for _, d := range durs {
+		dlist.WriteString(fmt.Sprintf("\t\t%d,\n", d))
+		dd := time.Duration(d)
+		want.WriteString(dd.String() + " " + dd.Abs().String())
+		for _, m := range ms {
+			want.WriteString(" " + dd.Round(time.Duration(m)).String() + "/" + dd.Truncate(time.Duration(m)).String())
+		}
+		want.WriteString(fmt.Sprintf(" %v %v %v\n", dd.Seconds(), dd.Minutes(), dd.Hours()))
+	}
+	src := `package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"time"
+)
+
+type chunky struct {
+	data string
+	pos  cell[int]
+	step int
+}
+
+func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
+	pos := *c.pos.Borrow()
+	if pos >= len(c.data) {
+		return 0, io.EOF
+	}
+	n := 0
+	for n < len(p) && n < c.step && pos+n < len(c.data) {
+		p[n] = c.data[pos+n]
+		n++
+	}
+	*c.pos.BorrowMut() = pos + n
+	return n, nil
+}
+
+func scan(data string, step int, mode int, max int) {
+	r := chunky{data: data, step: step}
+	sc := bufio.NewScanner(&r)
+	switch mode {
+	case 1:
+		sc.Split(bufio.ScanWords)
+	case 2:
+		sc.Split(bufio.ScanRunes)
+	case 3:
+		sc.Split(bufio.ScanBytes)
+	}
+	if max > 0 {
+		sc.Buffer(make([]byte, 0, 16), max)
+	}
+	n := 0
+	for sc.Scan() {
+		fmt.Printf("%q ", sc.Text())
+		n++
+	}
+	fmt.Println(n, sc.Err())
+}
+
+func main() {
+	ins := []string{
+` + goList(ins) + `	}
+	steps := []int{1, 3, 4096}
+	for i := range ins {
+		for mode := 0; mode < 4; mode++ {
+			for _, step := range steps {
+				scan(clone(ins[i]), step, mode, 0)
+			}
+		}
+		scan(clone(ins[i]), 2, 0, 20)
+		scan(clone(ins[i]), 2, 1, 20)
+	}
+	durs := []int64{
+` + dlist.String() + `	}
+	ms := []int64{0, 1, 7, 1000, 1e6, 1e9, 60e9, 3600e9, -5}
+	for _, d := range durs {
+		dd := time.Duration(d)
+		fmt.Print(dd.String() + " " + dd.Abs().String())
+		for _, m := range ms {
+			fmt.Print(" " + dd.Round(time.Duration(m)).String() + "/" + dd.Truncate(time.Duration(m)).String())
+		}
+		fmt.Printf(" %v %v %v\n", dd.Seconds(), dd.Minutes(), dd.Hours())
+	}
+}
+`
+	diffRun(t, src, want.String())
+}
+
+// goScan is the Go side of TestStdDifferentialIO.
+func goScan(data string, mode, max int) string {
+	var out strings.Builder
+	sc := bufio.NewScanner(iotest.OneByteReader(strings.NewReader(data)))
+	switch mode {
+	case 1:
+		sc.Split(bufio.ScanWords)
+	case 2:
+		sc.Split(bufio.ScanRunes)
+	case 3:
+		sc.Split(bufio.ScanBytes)
+	}
+	if max > 0 {
+		sc.Buffer(make([]byte, 0, 16), max)
+	}
+	n := 0
+	for sc.Scan() {
+		fmt.Fprintf(&out, "%q ", sc.Text())
+		n++
+	}
+	fmt.Fprintln(&out, n, sc.Err())
+	return out.String()
 }
