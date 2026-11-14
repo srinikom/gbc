@@ -221,6 +221,8 @@ func funcName(f *types.Func) string {
 		pre = f.Pkg.Prefix
 	}
 	switch {
+	case f.Extern && f.Pkg.Hidden:
+		return strings.TrimPrefix(f.Name, "__") // prelude support in gbc_rt.h
 	case f.Extern:
 		return "gbc_std_" + strings.ReplaceAll(sanitize(f.Pkg.Path), "_u002f", "_") + "_" + sanitize(f.Name)
 	case f.RecvBase != nil:
@@ -1170,6 +1172,18 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 func (f *fgen) binop(r *ir.BinOp) string {
 	xt := r.X.Type
 	x, y := f.operand(r.X), f.operand(r.Y)
+	if types.IsErrorish(xt) {
+		// identity comparison (docs/design/0014-stdlib.md)
+		es := "NULL"
+		if tn := f.prog.Info.ErrorString; tn != nil {
+			es = "&" + f.dynType(tn.Type()).name
+		}
+		neg := ""
+		if r.Op == token.NEQ {
+			neg = "!"
+		}
+		return fmt.Sprintf("(%sgbc_err_eq(%s, %s, %s))", neg, x, y, es)
+	}
 	if types.IsString(xt) {
 		switch r.Op {
 		case token.ADD:
@@ -1900,7 +1914,7 @@ func reachable(prog *ir.Program) []*ir.Func {
 // a standard-library package that has some).
 func (g *gen) usesStd() bool {
 	for _, f := range g.prog.Info.Funcs {
-		if f.Extern {
+		if f.Extern && !f.Pkg.Hidden {
 			return true
 		}
 	}

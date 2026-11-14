@@ -543,6 +543,20 @@ static void gbc_print_float(gbc_buf *b, double v) {
 
 /* ---- interfaces ---- */
 
+/* Error identity (docs/design/0014-stdlib.md): every errors.New value gets
+ * a fresh id (the first field of the prelude's __gbc_errorString); copies
+ * of sentinel errors keep it. */
+static uint64_t gbc_err_ids;
+static uint64_t gbc_errID(void) { return __atomic_add_fetch(&gbc_err_ids, 1, __ATOMIC_RELAXED); }
+
+/* a == b for error values: both nil, the same value, or errors.New values
+ * (es: their dynamic type) with the same identity. */
+static bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es) {
+	if (!a.vt || !b.vt) return a.vt == b.vt;
+	if (a.data == b.data) return true;
+	return es && a.vt->type == es && b.vt->type == es && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
+}
+
 static void gbc_iface_drop(gbc_iface *p) {
 	if (!p->vt) return;
 	const gbc_type *t = p->vt->type;

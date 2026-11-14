@@ -4,11 +4,44 @@ package errors
 // fmt.Errorf (docs/design/0005-interfaces.md) or recover
 // (docs/design/0009-panics.md).
 
-type __gbc_errorString struct{ s string }
+// Every errors.New value has a unique identity; copies of a sentinel
+// error share it (docs/design/0014-stdlib.md). id must stay the first
+// field: the C helper gbc_err_eq reads it.
+type __gbc_errorString struct {
+	id uint64
+	s  string
+}
 
 func (e ref[__gbc_errorString]) Error() string { return clone(e.s) }
 
-func __gbc_errorsNew(s string) error { return &__gbc_errorString{s: s} }
+// __gbc_errID returns a fresh identity (an atomic counter in the runtime).
+func __gbc_errID() uint64
+
+func __gbc_errorsNew(s string) error { return &__gbc_errorString{id: __gbc_errID(), s: s} }
+
+// __gbc_errorCopy copies a sentinel error (a package-level error
+// initialized by errors.New or fmt.Errorf) keeping its identity.
+func __gbc_errorCopy(e ref[error]) error {
+	if s, ok := e.(__gbc_errorString); ok {
+		return &__gbc_errorString{id: s.id, s: clone(s.s)}
+	}
+	return nil
+}
+
+type __gbc_isError interface {
+	Is(target ref[error]) bool
+}
+
+// __gbc_errorsIs is errors.Is: identity, then the Is method protocol.
+func __gbc_errorsIs(err ref[error], target ref[error]) bool {
+	if err == target {
+		return true
+	}
+	if x, ok := err.(__gbc_isError); ok {
+		return x.Is(target)
+	}
+	return false
+}
 
 // __gbc_runtimeError is the value recover returns for a runtime error
 // (index out of range, nil dereference, ...): an error whose text is Go's

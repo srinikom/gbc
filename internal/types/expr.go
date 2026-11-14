@@ -717,6 +717,10 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 		}
 		return TV{Mode: Value, Type: TBool}
 	}
+	// error values compare by identity (docs/design/0014-stdlib.md).
+	if (e.Op == token.EQL || e.Op == token.NEQ) && IsErrorish(x.Type) && IsErrorish(y.Type) {
+		return TV{Mode: Value, Type: TBool}
+	}
 	// Unify operand types.
 	switch {
 	case IsUntyped(x.Type) && IsUntyped(y.Type):
@@ -760,7 +764,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 		ok = IsInteger(t)
 	}
 	if !ok && (e.Op == token.EQL || e.Op == token.NEQ) && (IsIface(t) || IsIfaceRef(t)) {
-		c.errorf(e.Pos(), diag.Unsupported, "invalid operation: %s (interface values can only be compared with nil)", exprStr(e))
+		c.errorf(e.Pos(), diag.Unsupported, "invalid operation: %s (interface values can only be compared with nil; only error values compare with each other)", exprStr(e))
 		return invalid
 	}
 	if !ok {

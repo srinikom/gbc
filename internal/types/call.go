@@ -725,17 +725,24 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	return TV{Mode: NoValue, Type: TVoid}
 }
 
-// errorsCall checks errors.New(s): a call of the prelude constructor.
+// errorsCall checks errors.New(s) and errors.Is(err, target): calls of
+// prelude functions.
 func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
-	if sel.Name != "New" || c.info.ErrorsNew == nil {
-		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New)", sel.Name)
+	var f *Func
+	switch sel.Name {
+	case "New":
+		f = c.info.ErrorsNew
+	case "Is":
+		f = c.info.ErrorsIs
+	}
+	if f == nil {
+		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is)", sel.Name)
 		c.argsOnly(e)
 		return invalid
 	}
-	f := c.info.ErrorsNew
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: f}
-	c.args(e, f.Params, "errors.New")
+	c.args(e, f.Params, "errors."+sel.Name)
 	return c.result(f)
 }
 

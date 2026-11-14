@@ -340,6 +340,7 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 			if id, ok := sel.X.(*ast.Ident); ok {
 				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg == nil && (pk.Path == "errors" && sel.Sel.Name == "New" || pk.Path == "fmt" && sel.Sel.Name == "Errorf") {
+					v.Sentinel = IsErrorType(t)
 					return
 				}
 			}

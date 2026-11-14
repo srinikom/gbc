@@ -224,6 +224,20 @@ func IsIface(t *Type) bool {
 }
 
 // IsIfaceRef reports whether t is ref[I] or mut[I] for an interface I.
+// IsErrorType reports whether t is the predeclared error interface.
+func IsErrorType(t *Type) bool {
+	return t != nil && t.Kind == Named && t.Name != nil && Object(t.Name) == universe.Lookup("error")
+}
+
+// IsErrorish reports whether t is error, ref[error] or mut[error]: the
+// types whose values compare by identity (docs/design/0014-stdlib.md).
+func IsErrorish(t *Type) bool {
+	if t != nil && !t.Raw && (t.Kind == Ref || t.Kind == MutRef) {
+		t = t.Elem
+	}
+	return IsErrorType(t)
+}
+
 func IsIfaceRef(t *Type) bool {
 	return t != nil && !t.Raw && (t.Kind == Ref || t.Kind == MutRef) && IsIface(t.Elem)
 }

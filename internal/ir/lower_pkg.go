@@ -124,3 +124,21 @@ func (b *builder) globalSpec(gi *types.GlobalInit) {
 		b.assignOperandOrExpr(b.globalPlace(v, true, vs.Names[i].Pos()), ops[i], vs.Values[i], v.Type, true)
 	}
 }
+
+// sentinel returns the sentinel error global e names, if any.
+func (b *builder) sentinel(e ast.Expr) *types.Var {
+	if id, ok := b.unq(e).(*ast.Ident); ok {
+		if v, ok := b.info.Uses[id].(*types.Var); ok && v.Sentinel {
+			return v
+		}
+	}
+	return nil
+}
+
+// sentinelCopy makes a copy of sentinel error v (used by value) carrying
+// its identity (docs/design/0014-stdlib.md).
+func (b *builder) sentinelCopy(e ast.Expr, v *types.Var) Rvalue {
+	ref := b.temp(types.NewRef(v.Type), e.Pos())
+	b.assign(Place{Local: ref}, &Ref{Place: b.globalPlace(v, false, e.Pos()), Pos: e.Pos()}, true, e.Pos())
+	return &Call{Func: b.info.ErrorCopy, Args: []Operand{placeOp(Place{Local: ref}, types.NewRef(v.Type))}}
+}

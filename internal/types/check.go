@@ -238,6 +238,15 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if f, ok := c.pkg.objs[ErrorsNewName].(*Func); ok {
 		c.info.ErrorsNew = f
 	}
+	if f, ok := c.pkg.objs["__gbc_errorCopy"].(*Func); ok {
+		c.info.ErrorCopy = f
+	}
+	if f, ok := c.pkg.objs["__gbc_errorsIs"].(*Func); ok {
+		c.info.ErrorsIs = f
+	}
+	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
+		c.info.ErrorString = tn
+	}
 	if f, ok := c.pkg.objs[RuntimeErrorNewName].(*Func); ok {
 		c.info.RuntimeErrorNew = f
 	}
@@ -690,7 +699,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 	c.lifes = f.Lifes
 	defer func() { c.lifes = saveLifes }()
 	if fd.Body == nil {
-		if !c.pkgObj.Std || fd.Recv != nil {
+		if !c.pkgObj.Std && !c.pkgObj.Hidden || fd.Recv != nil {
 			c.errorf(fd.Pos(), diag.Unsupported, "function declarations without a body (external/assembly functions) are not supported")
 			return nil
 		}

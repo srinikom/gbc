@@ -28,6 +28,11 @@ func (b *builder) expr(e ast.Expr) Operand {
 		return zeroOp(tv.Type)
 	}
 	if tv.Mode == types.Variable {
+		if v := b.sentinel(e); v != nil {
+			t := b.temp(tv.Type, e.Pos())
+			b.assign(Place{Local: t}, b.sentinelCopy(e, v), true, e.Pos())
+			return placeOp(Place{Local: t}, tv.Type)
+		}
 		return placeOp(b.place(e), tv.Type)
 	}
 	rv := b.rvalue(e)
@@ -306,6 +311,9 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 		return &Use{Op: zeroOp(tv.Type)}
 	}
 	if tv.Mode == types.Variable {
+		if v := b.sentinel(e); v != nil {
+			return b.sentinelCopy(e, v)
+		}
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	}
 	switch e := b.unq(e).(type) {
@@ -427,7 +435,7 @@ func (b *builder) binary(e *ast.BinaryExpr, t *types.Type) Rvalue {
 		return rv
 	}
 	var x, y Operand
-	if types.IsString(b.typeOf(e.X)) {
+	if types.IsString(b.typeOf(e.X)) || types.IsErrorish(b.typeOf(e.X)) {
 		x, y = b.exprRead(e.X), b.exprRead(e.Y)
 	} else {
 		x, y = b.expr(e.X), b.expr(e.Y)

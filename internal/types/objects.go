@@ -23,6 +23,10 @@ type Var struct {
 	Global bool
 	Pkg    *Package
 	spec   *globalSpec
+	// Sentinel: a global of type error initialized by errors.New or
+	// fmt.Errorf; using it by value makes a copy with the same identity
+	// (docs/design/0014-stdlib.md).
+	Sentinel bool
 }
 
 // QualName is the variable's name, qualified by its package outside main.
@@ -298,6 +302,10 @@ type Info struct {
 	Asserts   map[*ast.TypeAssertExpr]*AssertInfo
 	Switches  map[*ast.TypeSwitchStmt]*TypeSwitchInfo
 	ErrorsNew *Func // prelude constructor behind errors.New / fmt.Errorf
+	// Prelude support for error identity (docs/design/0014-stdlib.md).
+	ErrorCopy   *Func     // copy of a sentinel error
+	ErrorsIs    *Func     // errors.Is
+	ErrorString *TypeName // dynamic type of errors.New values
 	// RuntimeErrorNew makes the error recovered from a runtime error.
 	RuntimeErrorNew *Func
 	MethodVals      map[*ast.SelectorExpr]*MethodVal
