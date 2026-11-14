@@ -1,6 +1,7 @@
 # 0014 — Standard library I: strings, strconv, math, unicode, sort, slices
 
-Status: proposed (M13.2). Builds on 0013 (packages), 0003 (views),
+Status: implemented (M13.2). See "Implementation notes" for decisions
+made while implementing. Builds on 0013 (packages), 0003 (views),
 0005 (interfaces, errors), 0004 (closures).
 
 ## Motivation
@@ -175,6 +176,79 @@ copies; `sort.Slice` takes element comparators; `errors.Is` takes borrows.
 `Replacer`, `Title`, `strconv.Append*`, `math/big`, `math/rand`
 (separate decision), `sort.Sort` with `sort.Interface`, `slices.Insert`/
 `Delete`/`Compact`, `errors.As`, `Unwrap` chains.
+
+## Implementation notes (M13.2)
+
+Decisions taken while implementing, within the approved design:
+
+* **`append(dst, src...)`** is now supported for the built-in `append`
+  only: `src` (a slice, a view, a borrow of one, or a string when `dst`
+  is `[]byte`) is *read*, and its elements are copied, so they must be
+  Copy ("append them one at a time (moving or cloning each)" otherwise).
+  `p = append(p, p...)` is an in-place append and handles the source
+  being the destination's own buffer. Spreading into other calls stays
+  unsupported.
+* **`string(view[byte])`** converts (copying), like `string([]byte)`.
+* **utf8 additions.** Because string slicing copies, `utf8` adds
+  `DecodeRuneInStringAt(s, i)` and `DecodeLastRuneInStringAt(s, end)`
+  (decode at an offset / before an end without copying); `strings` uses
+  them. `utf8.FullRuneInString` and `strings.CutPrefix`/`CutSuffix`,
+  `IndexFunc`, `LastIndexFunc`, `LastIndexAny`, `ContainsFunc`,
+  `SplitAfterN`, `ToTitle`, `TrimLeftFunc`, `TrimRightFunc` and
+  `Builder.Write`/`Cap` are also provided.
+* **Extern ABI.** Besides scalars, `string` and `ref[string]`, stdlib
+  externs may take an owned `[]byte` (consumed) or a `view[byte]`, and
+  return a `[]byte`; they travel as `gbc_sbytes`/`gbc_sbview` structs
+  with the slice layout. `strings` uses this to build results in a
+  `[]byte` and adopt the buffer as the string without copying. The
+  hidden prelude may declare externs too (`__gbc_errID`).
+* **Error identity** is a per-`errors.New` id (an atomic counter) stored
+  in the prelude's error value; `==` on errors is the C helper
+  `gbc_err_eq` (both nil, the same value, or `errors.New` values with
+  the same id). Sentinel copies are made by the prelude's
+  `__gbc_errorCopy` wherever the IR would move a sentinel global.
+* **strconv.** `FormatFloat` supports `b`, `e`, `E`, `f`, `g`, `G`
+  (shortest via round-trip digit search, as `fmt` does); `x`/`X` panic
+  ("not supported by GBC"). `ParseFloat` validates Go's syntax in GBC
+  (underscores, hexadecimal mantissas with mandatory `p` exponent,
+  `inf`/`infinity`/`nan`), then calls `strtod`/`strtof`. `NumError` has
+  `Is(target ref[error]) bool` instead of `Unwrap`.
+* **`%q`** now matches `strconv.Quote`/`QuoteRune` (invalid bytes as
+  `\xNN`, non-printable runes as `\u`/`\U` escapes); the runtime embeds
+  the `IsPrint` table generated with the `unicode` tables
+  (`runtime/gbc_uprint.h`).
+* **unicode tables** are packed into string constants borrowed in place
+  with `&table` (no initialization, no allocation); predicates are
+  derived by evaluating Go's functions on every code point, so they agree
+  with Go for all runes by construction (tested exhaustively by
+  `testdata/run/std_unicode.go`).
+* **sort/slices** helpers are generated per element type
+  (`internal/codegen/generic.go`). All sorts are stable merge sorts;
+  Go's unstable sorts may order equal elements differently (observable
+  only with ties in `SortFunc`/`sort.Slice` or `-0`/`+0`). Also
+  provided: `sort.Search(n, f func(int) bool)`; `slices.Max`/`Min` follow
+  Go's builtin `max`/`min` for floats (NaN wins, `max(-0, 0) == 0`).
+  Results of `slices.Max`/`Min` on non-Copy elements borrow the slice.
+* **Unresolved imports** no longer cascade: after "cannot find package",
+  uses of the package name report nothing more.
+
+### Verification done
+
+* Run fixtures: `std_math` (gocompat), `std_utf8`, `std_unicode`
+  (gocompat; every code point), `std_strings`, `std_strconv`,
+  `std_sort`, `sort_panic` (owned elements with destructor counters, a
+  panicking comparator recovered, permutation and single destruction
+  checked), `error_identity`, `const_borrow`, `append_spread`
+  (gocompat), `fmt_quote` (gocompat); `pkgs/run/sentinels`.
+* Fail fixtures: `const_borrow`, `const_borrow_types`, `errors`,
+  `errors_types`, `append_spread`, `append_spread_types`, `sort_types`,
+  `sort_borrow`.
+* `TestStdDifferentialStrings`/`Strconv`/`Sort`
+  (`internal/driver/stdlib_diff_test.go`): ~50k result lines over edge
+  cases and seeded random inputs (invalid UTF-8, case folding, number
+  syntax, float bit patterns, NaN ordering) compared with Go.
+* GC audit covers the stdlib fixtures (libm, `strtod`/`strtof`,
+  `memchr`, `memmove` allowed).
 
 ## Unresolved questions
 

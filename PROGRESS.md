@@ -23,11 +23,12 @@ Last updated: 2026-11-13.
 | M12.1 | Synchronization (`mutex[T]`, `rwmutex[T]`, typed atomics, Send/Sync) | ✅ done |
 | M12.2 | Shared ownership (`rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`) | ✅ done |
 | M13.1 | Packages (go.mod imports, exported names, package-level variables, init order) | ✅ done |
-| M13.2–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M13.2 | Standard library I (`strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`, `slices`, `errors.Is`) | ✅ done |
+| M13.3–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 52 programs, golden stdout, built with the leak check
+* `testdata/run/` — 64 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -36,17 +37,27 @@ Last updated: 2026-11-13.
   `conc_*.go`: channels, scoped goroutines, panics, deadlock, abort),
   4 synchronization programs `sync_*.go` and 4 shared-ownership programs
   `shared*.go` (including a deliberate cycle reported by the leak
-  checker). 12 are marked
-  `// gocompat` and are also run with the Go
+  checker), and the standard library (M13.2: `std_math`, `std_utf8`,
+  `std_unicode` over every code point, `std_strings`, `std_strconv`,
+  `std_sort`, `sort_panic` with destructor counters and a panicking
+  comparator, `error_identity`, `const_borrow`, `append_spread`,
+  `fmt_quote`). 16 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
+* Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
+  one generated GBC program per package group applies `strings`/`utf8`,
+  `strconv` and `sort`/`slices` to edge cases and seeded random inputs
+  (invalid UTF-8, case folding, number syntax incl. underscores and hex
+  floats, float bit patterns in every format, NaN ordering, large
+  slices); ~50k result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
-  (docs/design/0013-packages.md): 5 run programs (`basic` also compared
+  (docs/design/0013-packages.md): 6 run programs (`sentinels`: sentinel
+  errors across packages, `==` and `errors.Is` by identity) (`basic` also compared
   with `go run`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 37 programs, 416 `// ERROR category "message"`
+* `testdata/fail/` — 45 programs, 445 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -99,7 +110,14 @@ Last updated: 2026-11-13.
   guards and `rc`/`arc`, moves out of guarded or shared data, borrows of
   shared data outliving the handle, `sync.Mutex`/function atomics,
   wrong guard methods, non-Send/non-Sync values in `go`, channels,
-  owning closures, interfaces and `wg.Go`).
+  owning closures, interfaces and `wg.Go`), and the standard library
+  (`const_borrow*`, `errors*`, `append_spread*`, `sort_types.go`,
+  `sort_borrow.go`: writes through `&"literal"`, non-sentinel error
+  globals by value, comparisons of non-error interfaces, `errors.As`,
+  non-Copy spreads, read-only/owned arguments to sorts, unordered or
+  incomparable element types, by-value comparator parameters, closures
+  reading the slice being sorted, `slices.Max` results outliving the
+  slice).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -206,6 +224,23 @@ Benchmarks are performance evidence only, not evidence of memory safety.
 
 ## Known limitations
 
+* Standard library (M13.2): only the functions listed in
+  `docs/design/0014-stdlib.md`; calls need explicit borrows
+  (`strings.Contains(&s, &"x")`); results are copies (no zero-copy
+  substrings); `strconv.FormatFloat` has no `x`/`X` formats, no
+  `strconv.Append*`; no `strings.Reader`/`Replacer`, `errors.As`, `Unwrap`
+  chains or `%w`; `sort`/`slices` are built-ins (no user-written generic
+  functions) and all sorts are stable (Go's unstable sorts may order ties
+  differently); `slices.Equal`/`Contains`/`Index` need basic element
+  types. `unicode` tables follow the host Go's Unicode version when
+  regenerated (`go run ./stdlib/unicode/gen`).
+* Compile time: the borrow checker's loan dataflow keeps one loan bitset
+  per reference local per block, so its cost grows roughly
+  quadratically with the size of one function (a generated 5000-line
+  `main` took 4.5 s to check; the same code split into 60 functions,
+  65 ms). Very large literal-heavy functions also produce large C files
+  (1.5 MB, ~7–11 s with gcc -O1).
+
 * Packages (M13.1): no third-party modules (`require`), vendoring or
   separate compilation (the whole program is one C file); package-level
   variables are read-only (no plain mutable globals even in
@@ -272,9 +307,9 @@ Benchmarks are performance evidence only, not evidence of memory safety.
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
-* Interfaces: owned interface values need a box (`&T{...}`); no interface
-  equality, no consuming assertions (moving the dynamic value out), no
-  `errors.Is/As`/`%w`; comma-ok assertions are shared-only and need a
+* Interfaces: owned interface values need a box (`&T{...}`); only
+  `error` values compare (by identity, M13.2); no consuming assertions
+  (moving the dynamic value out), no `errors.As`/`%w`; comma-ok assertions are shared-only and need a
   zeroable target; methods of interfaces cannot return references; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
 * Maps: the borrow checker treats a whole map as one place (two entry
@@ -288,6 +323,29 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   growth).
 
 ## Log
+
+* 2026-11-13 — M13.2 standard library I (proposal 0014): packages
+  written in GBC under `stdlib/_src` and embedded (`strings` with
+  `Builder`, `strconv`, `math`, `unicode` with tables generated from Go's
+  package, `unicode/utf8`), `sort`/`slices` as compiler built-ins with
+  per-type C helpers (stable merge sort; a panicking comparator stops
+  comparisons and the sort finishes as a permutation), `&"literal"`
+  borrows of static storage, error identity (`==` on errors, sentinel
+  copies, `errors.Is` with the `Is` method protocol, `strconv.NumError`),
+  `append(dst, src...)`, `string(view[byte])`, an extern ABI for owned
+  `[]byte`/`view[byte]` (adopting buffers as strings without copying).
+  Found by the differential tests: `%q` printed invalid UTF-8 as U+FFFD
+  and non-printable runes raw (now `strconv.Quote`-exact, with a
+  generated `IsPrint` table in the runtime), Go's `Unquote("''")` returns
+  `""` without error, and `FormatFloat(…, 'b', …, 32)` must print `±Inf`
+  for values that overflow float32. Also: uses of an unresolved import no
+  longer cascade "undefined" errors; "value moved here, in a previous
+  iteration of the loop" was wrongly reported for two uses in one
+  statement; the loan dataflow reuses its state buffers. 12 run fixtures
+  (4 gocompat) plus `pkgs/run/sentinels`, 8 fail fixtures (29
+  annotations), three differential suites; all run fixtures clean under
+  ASan/UBSan and TSan; GC audit extended to the stdlib fixtures (libm,
+  `strtod`/`strtof`, `memchr`, `memmove`).
 
 * 2026-11-13 — M13.1 packages: loader (`go.mod`, one package per
   directory, cycle detection), per-package checking with exported-name

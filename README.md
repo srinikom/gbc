@@ -201,6 +201,21 @@ var Names = []string{"a", "b"}   // read-only; destroyed at exit
 func Hit() int64 { return hits.Add(1) }
 ```
 
+A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md))
+provides `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`,
+`slices` and `errors.Is`, with Go's behavior (differentially tested
+against Go) and signatures that say what is borrowed: strings that are
+only read are `ref[string]` (`&s`, or `&"literal"`, a borrow of static
+storage), results are owned, and comparators receive element borrows:
+
+```go
+k, v, ok := strings.Cut(&line, &"=")
+n, err := strconv.Atoi(&v)
+if errors.Is(&err, &strconv.ErrSyntax) { ... }
+sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
+i, found := slices.BinarySearch(&names, &"bob")
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
