@@ -583,6 +583,9 @@ func (f *fgen) callMayPanic(rv ir.Rvalue) bool {
 	if c, ok := rv.(*ir.Call); ok {
 		return !f.nopanic[c.Func]
 	}
+	if b, ok := rv.(*ir.Builtin); ok && ir.GenericCalls(b.Name) {
+		return true
+	}
 	return callLike(rv)
 }
 
@@ -1302,6 +1305,9 @@ func (f *fgen) aggregate(r *ir.Aggregate) string {
 
 func (f *fgen) builtin(r *ir.Builtin) string {
 	arg := func(i int) string { return f.operand(r.Args[i]) }
+	if r.Elem != nil || r.Name == "sort.Search" {
+		return f.generic(r)
+	}
 	switch r.Name {
 	case "len", "cap":
 		at := types.Under(r.Args[0].Type)

@@ -36,6 +36,9 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 				if pk.Path == "errors" {
 					return c.errorsCall(e, sel.Sel)
 				}
+				if pk.Path == "sort" || pk.Path == "slices" {
+					return c.genericCall(e, pk.Path, sel.Sel)
+				}
 				if pk.Path == "sync" {
 					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported (package sync provides only WaitGroup)", id.Name, sel.Sel.Name)
 					c.argsOnly(e)

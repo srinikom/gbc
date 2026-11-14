@@ -106,7 +106,7 @@ func cPrefix(path string) string {
 }
 
 // builtinPackages are provided by the compiler itself.
-var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync": "sync", "sync/atomic": "atomic"}
+var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync": "sync", "sync/atomic": "atomic", "sort": "sort", "slices": "slices"}
 
 // IsBuiltinPackage reports whether path names a package the compiler
 // provides without source, or rejects with a specific diagnostic.

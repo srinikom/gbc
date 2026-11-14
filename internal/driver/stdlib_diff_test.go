@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,6 +25,9 @@ import (
 // compares its output with want line by line.
 func diffRun(t *testing.T, src, want string) {
 	t.Helper()
+	if d := os.Getenv("GBC_DIFF_DUMP"); d != "" {
+		os.WriteFile(filepath.Join(d, t.Name()+".go"), []byte(src), 0o644)
+	}
 	res := CompileSource("diff.go", []byte(src))
 	if !res.OK() {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
@@ -262,4 +268,110 @@ func main() {
 		}
 	}
 	diffRun(t, src, w.String())
+}
+
+func TestStdDifferentialSort(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	var ints [][]int
+	var strs [][]string
+	var fls [][]float64
+	for i := 0; i < 60; i++ {
+		n := r.Intn(40)
+		if i%10 == 0 {
+			n = 200 + r.Intn(300)
+		}
+		var a []int
+		var s []string
+		var f []float64
+		for k := 0; k < n; k++ {
+			a = append(a, r.Intn(50)-25)
+			s = append(s, diffStrings(0, 0)[r.Intn(28)])
+			switch r.Intn(10) {
+			case 0:
+				f = append(f, math.NaN())
+			case 1:
+				f = append(f, math.Inf(1-2*r.Intn(2)))
+			default:
+				f = append(f, float64(r.Intn(40)-20)/4)
+			}
+		}
+		ints, strs, fls = append(ints, a), append(strs, s), append(fls, f)
+	}
+	var src strings.Builder
+	src.WriteString("package main\n\nimport (\n\t\"fmt\"\n\t\"math\"\n\t\"slices\"\n\t\"sort\"\n)\n\nvar _ = math.Pi\n\n")
+	var w strings.Builder
+	for i := range ints {
+		fmt.Fprintf(&src, "func case%d() {\n\t{\n\t\ta := %#v\n\t\ts := []string{\n%s\t\t}\n\t\tf := []float64{", i, ints[i], goList(strs[i]))
+		for k, v := range fls[i] {
+			if k > 0 {
+				src.WriteString(", ")
+			}
+			switch {
+			case math.IsNaN(v):
+				src.WriteString("math.NaN()")
+			case math.IsInf(v, 1):
+				src.WriteString("math.Inf(1)")
+			case math.IsInf(v, -1):
+				src.WriteString("math.Inf(-1)")
+			default:
+				fmt.Fprintf(&src, "%v", v)
+			}
+		}
+		src.WriteString("}\n")
+		src.WriteString(`		if len(a) > 0 {
+			fmt.Println(slices.Max(&a), slices.Min(&a), *slices.Max(&s), *slices.Min(&s), slices.Max(&f), slices.Min(&f))
+		}
+		fmt.Println(slices.Index(&a, 3), slices.Contains(&s, &"a"), slices.Index(&f, 0.5), sort.IntsAreSorted(&a), slices.IsSorted(&s))
+		b := clone(a)
+		slices.Reverse(mut(b))
+		fmt.Println(slices.Equal(&a, &b), b)
+		sort.Ints(mut(a))
+		slices.Sort(mut(s))
+		sort.Float64s(mut(f))
+		fmt.Println(a, sort.IntsAreSorted(&a), sort.SearchInts(&a, 3), sort.SearchFloat64s(&f, 0.5), sort.SearchStrings(&s, &"b"))
+		fmt.Printf("%q\n", s)
+		fmt.Println(f, sort.Float64sAreSorted(&f))
+		for k := -26; k <= 26; k += 4 {
+			i, ok := slices.BinarySearch(&a, k)
+			fmt.Print(i, ok, " ")
+		}
+		i, ok := slices.BinarySearch(&f, math.NaN())
+		j, ok2 := slices.BinarySearch(&s, &"ab")
+		fmt.Println(i, ok, j, ok2)
+		slices.SortFunc(mut(a), func(x, y ref[int]) int { return *y - *x })
+		fmt.Println(a)
+	}
+}
+
+`)
+		a, s, f := slices.Clone(ints[i]), slices.Clone(strs[i]), slices.Clone(fls[i])
+		if len(a) > 0 {
+			fmt.Fprintln(&w, slices.Max(a), slices.Min(a), slices.Max(s), slices.Min(s), slices.Max(f), slices.Min(f))
+		}
+		fmt.Fprintln(&w, slices.Index(a, 3), slices.Contains(s, "a"), slices.Index(f, 0.5), sort.IntsAreSorted(a), slices.IsSorted(s))
+		b := slices.Clone(a)
+		slices.Reverse(b)
+		fmt.Fprintln(&w, slices.Equal(a, b), b)
+		sort.Ints(a)
+		slices.Sort(s)
+		sort.Float64s(f)
+		fmt.Fprintln(&w, a, sort.IntsAreSorted(a), sort.SearchInts(a, 3), sort.SearchFloat64s(f, 0.5), sort.SearchStrings(s, "b"))
+		fmt.Fprintf(&w, "%q\n", s)
+		fmt.Fprintln(&w, f, sort.Float64sAreSorted(f))
+		for k := -26; k <= 26; k += 4 {
+			i, ok := slices.BinarySearch(a, k)
+			fmt.Fprint(&w, i, ok, " ")
+		}
+		i, ok := slices.BinarySearch(f, math.NaN())
+		j, ok2 := slices.BinarySearch(s, "ab")
+		fmt.Fprintln(&w, i, ok, j, ok2)
+		slices.SortFunc(a, func(x, y int) int { return y - x })
+		fmt.Fprintln(&w, a)
+	}
+	src.WriteString("func main() {\n")
+	for i := range ints {
+		fmt.Fprintf(&src, "\tcase%d()\n", i)
+	}
+	src.WriteString("}\n")
+	diffRun(t, src.String(), w.String())
 }

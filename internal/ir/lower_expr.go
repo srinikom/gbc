@@ -590,6 +590,14 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	}
 	// builtins
 	t := b.typeOf(e)
+	if ci.Params != nil {
+		// sort/slices (docs/design/0014-stdlib.md)
+		var args []Operand
+		for i, a := range e.Args {
+			args = append(args, b.argTo(a, ci.Params[i]))
+		}
+		return &Builtin{Name: ci.Name, Args: args, Type: t, Elem: ci.ElemTyp}
+	}
 	switch ci.Name {
 	case "len", "cap":
 		return &Builtin{Name: ci.Name, Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TInt}

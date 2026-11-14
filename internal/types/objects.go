@@ -249,6 +249,7 @@ type CallInfo struct {
 	Index   int      // CallIface: method index in Under(Iface).Methods
 	Mut     bool     // CallIface: mutating method
 	WG      *Var     // CallWG: the WaitGroup variable
+	Params  []*Type  // sort/slices built-ins: the parameter types (generic.go)
 }
 
 // RecvInfo describes a channel receive <-ch (docs/design/0010-concurrency.md).

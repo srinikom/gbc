@@ -1,0 +1,12 @@
+recovered: comparator failed
+5 5 true 0
+0 4 item2 true
+dropped 5
+recovered: comparator failed
+40 40 true 0
+0 39 item20 true
+dropped 40
+recovered: comparator failed
+200 200 true 0
+0 199 item100 true
+dropped 200

@@ -94,6 +94,9 @@ func RvalueMayPanic(fn *Func, rv Rvalue) bool {
 		case "make", "substr", "strindex", "split", "makechan", "chansend", "close", "cborrow", "cborrowmut":
 			return true
 		}
+		if GenericMayPanic(r.Name) {
+			return true
+		}
 		return anyOperandMayPanic(fn, r.Args)
 	case *Aggregate:
 		return anyOperandMayPanic(fn, r.Ops)

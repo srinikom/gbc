@@ -197,6 +197,29 @@ func (ls loanState) copy() loanState {
 	return out
 }
 
+// copyFrom sets ls to o (same shape), copying the bits: transfers may
+// replace a local's set, so storage is never shared.
+func (ls loanState) copyFrom(o loanState) {
+	for i, b := range o {
+		if b == nil {
+			continue
+		}
+		if ls[i] == nil || len(ls[i]) != len(b) {
+			ls[i] = b.copy()
+		} else {
+			copy(ls[i], b)
+		}
+	}
+}
+
+func (ls loanState) clear() {
+	for _, b := range ls {
+		for i := range b {
+			b[i] = 0
+		}
+	}
+}
+
 func (ls loanState) union(o loanState) bool {
 	changed := false
 	for i, b := range ls {
@@ -400,7 +423,7 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 			// such a loan also inherited d's own loans, which keep
 			// protecting the original data (NLL's kill rule; enables
 			// m = mut(m[i:])).
-			if kill := c.derefLoans[d]; kill != nil {
+			if kill := c.derefLoans[d]; kill != nil && !kill.empty() {
 				for _, b := range ls {
 					if b != nil {
 						b.subtract(kill)
@@ -489,23 +512,25 @@ func (c *funcChecker) borrowAnalysis(liveOut []bitset) {
 		out[i] = c.newLoanState()
 	}
 	in[0] = c.entry.copy()
+	// buffers are reused across iterations (the states are large: one
+	// loan set per reference local)
+	st := c.newLoanState()
 	changed := true
 	for changed {
 		changed = false
 		for _, b := range c.rpo {
 			if b != 0 {
-				st := c.newLoanState()
+				in[b].clear()
 				for _, p := range c.preds[b] {
-					st.union(out[p])
+					in[b].union(out[p])
 				}
-				in[b] = st
 			}
-			st := in[b].copy()
+			st.copyFrom(in[b])
 			for _, s := range c.fn.Blocks[b].Stmts {
 				c.loanTransfer(st, s, nil)
 			}
 			if !st.equal(out[b]) {
-				out[b] = st
+				out[b].copyFrom(st)
 				changed = true
 			}
 		}

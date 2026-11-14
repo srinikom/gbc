@@ -1,0 +1,7 @@
+[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19] true 7 20
+[apple banana fig pear] 2 true false 3 pear apple
+[NaN -Inf -1 0 2 3] NaN NaN
+[{Dan 20} {Bob 25} {Alice 30} {Carol 30}]
+[{Dan 20} {Carol 30} {Bob 25} {Alice 30}] 1
+[4 3 2 1 0 5] true false
+8 false
