@@ -88,7 +88,7 @@ func tokens() {
 }
 
 func selectDrops() {
-	full := make(chan Token)       // unbuffered, no receiver: never ready
+	full := make(chan Token) // unbuffered, no receiver: never ready
 	ready := make(chan Token, 1)
 	select {
 	case full <- Token{10}:
