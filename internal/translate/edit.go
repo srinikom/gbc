@@ -28,6 +28,11 @@ type edit struct {
 	stmt     int       // hoist: offset of the statement the temporary precedes
 	seq      int       // insertion order (stable tiebreak)
 	pre      *rendered // prerendered insertion (hoisted declarations)
+	// copy: an insertion of src[clo:chi) rendered with the edits inside
+	// it, between text and post
+	copy     bool
+	clo, chi int
+	post     string
 }
 
 // Wrapping levels: at one node, higher levels wrap lower ones.
@@ -68,6 +73,12 @@ func (e *editor) insertStmt(off int, text string) {
 
 func (e *editor) replace(off, end int, text string) {
 	e.add(edit{kind: replace, off: off, end: end, text: text, key: (end-off)*8 + lvAdapt - 1})
+}
+
+// insertCopy inserts pre + (src[lo:hi) with its edits) + post before the
+// statement at off, like insertStmt.
+func (e *editor) insertCopy(off int, pre string, lo, hi int, post string) {
+	e.add(edit{kind: insPrefix, off: off, end: off, text: pre, key: 1 << 40, copy: true, clo: lo, chi: hi, post: post})
 }
 
 // hoistExpr moves src[off:end) (with its own edits) into "name := ...;"
@@ -196,6 +207,22 @@ func (e *editor) apply() *rendered {
 		pre.append(e.renderRange(h.off, h.end, inner))
 		pre.insert("; ", h.off)
 		top = append(top, edit{kind: insPrefix, off: h.stmt, end: h.stmt, key: 1<<40 + 1, seq: h.seq, pre: pre})
+	}
+	for i, x := range top {
+		if !x.copy {
+			continue
+		}
+		var inner []edit
+		for _, y := range es {
+			if !y.copy && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
+				inner = append(inner, y)
+			}
+		}
+		pre := &rendered{}
+		pre.insert(x.text, x.off)
+		pre.append(e.renderRange(x.clo, x.chi, inner))
+		pre.insert(x.post, x.off)
+		top[i].pre = pre
 	}
 	sort.SliceStable(top, func(i, j int) bool { return lessEdit(top[i], top[j]) })
 	return e.renderRange(0, len(e.src), top)

@@ -331,7 +331,7 @@ func (t *translator) freshTypeName(base string) string {
 // genMutexes rewrites declarations, regions and accesses for one file.
 func (t *translator) genMutexes(f *ast.File) {
 	fi := t.fileIndex(f.Pos())
-	for _, p := range t.mutexes {
+	for _, p := range t.mutexList() {
 		if len(p.guarded) == 0 {
 			continue
 		}
@@ -749,4 +749,13 @@ func (t *translator) outsideGuard(p *mutexPlan, recv string, at ast.Node) string
 		t.insertAt(stmt.End(), "; "+g+".Unlock()")
 	}
 	return g
+}
+
+func (t *translator) mutexList() []*mutexPlan {
+	var ps []*mutexPlan
+	for _, p := range t.mutexes {
+		ps = append(ps, p)
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].mu.Pos() < ps[j].mu.Pos() })
+	return ps
 }

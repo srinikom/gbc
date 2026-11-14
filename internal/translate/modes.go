@@ -82,7 +82,8 @@ func (t *translator) infer() {
 	t.inMut = map[*types.Var]bool{}
 	t.borrowed = map[*types.Var]mode{}
 	var params []*types.Var
-	for fn, fd := range t.funcs {
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
 		_ = fn
 		if fd.Recv != nil {
 			for _, fl := range fd.Recv.List {
@@ -221,7 +222,8 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 }
 
 func (t *translator) isReceiver(v *types.Var) bool {
-	for _, fd := range t.funcs {
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
 		if fd.Recv != nil {
 			for _, fl := range fd.Recv.List {
 				for _, n := range fl.Names {
@@ -765,7 +767,8 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 // ifaceParamModes: the parameter modes of an interface method are those
 // of its implementations in the package (unified by unifyMethods).
 func (t *translator) ifaceParamModes(m *types.Func) []mode {
-	for fn, fd := range t.funcs {
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
 		if fn.Name() != m.Name() || fd.Recv == nil {
 			continue
 		}
@@ -816,7 +819,8 @@ func (t *translator) unifyMethods() bool {
 		for i := 0; i < it.NumMethods(); i++ {
 			m := it.Method(i)
 			ifaces = append(ifaces, m)
-			for fn, fd := range t.funcs {
+			for _, fn := range t.funcList {
+				fd := t.funcs[fn]
 				if fn.Name() != m.Name() || fd.Recv == nil {
 					continue
 				}
@@ -872,7 +876,8 @@ func (t *translator) unifyMethods() bool {
 		}
 	}
 	// io.Reader / io.Writer implementations
-	for fn, fd := range t.funcs {
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
 		if fd.Recv == nil {
 			continue
 		}

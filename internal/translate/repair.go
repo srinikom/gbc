@@ -220,8 +220,21 @@ func placeMatches(src, name string) bool {
 	name = derefRe.ReplaceAllString(name, "$1") // (*x): a borrowed variable in the output
 	pat := regexp.QuoteMeta(name)
 	pat = strings.ReplaceAll(pat, `\[_\]`, `\[.+?\]`)
-	ok, _ := regexp.MatchString("^"+pat+"$", src)
-	return ok
+	if ok, _ := regexp.MatchString("^"+pat+"$", src); ok {
+		return true
+	}
+	// promoted fields: the output names l.Item.Name for the Go l.Name
+	sp, np := strings.Split(src, "."), strings.Split(name, ".")
+	if len(sp) < 2 || len(np) <= len(sp) || sp[0] != np[0] || sp[len(sp)-1] != np[len(np)-1] {
+		return false
+	}
+	j := 0
+	for _, p := range np {
+		if j < len(sp) && p == sp[j] {
+			j++
+		}
+	}
+	return j == len(sp)
 }
 
 // matchPlace finds a place expression matching name in the statement

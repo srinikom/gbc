@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -23,6 +24,7 @@ func (t *translator) generate() []*rendered {
 		t.genSignatures(f)
 		t.genTypes(f)
 		t.genPatterns(f)
+		t.genEmbedded(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genBoxing(f)
@@ -55,7 +57,8 @@ func (t *translator) generate() []*rendered {
 			}
 			return true
 		})
-		for g, names := range t.goClones {
+		for _, g := range sortedByPos(t.goClones) {
+			names := t.goClones[g]
 			if t.fileIndex(g.Pos()) == t.fileIndex(f.Pos()) {
 				pre := "{"
 				for _, n := range names {
@@ -64,7 +67,7 @@ func (t *translator) generate() []*rendered {
 				t.wrapNode(g, pre+" ", " }", lvClone+1)
 			}
 		}
-		for e := range t.clones {
+		for _, e := range sortedByPos(t.clones) {
 			if t.fileIndex(e.Pos()) != t.fileIndex(f.Pos()) {
 				continue
 			}
@@ -739,28 +742,33 @@ func (t *translator) genRange(r *ast.RangeStmt) {
 	if idx == "" {
 		idx = t.srcOf(r.Key)
 	}
-	var xs string
+	t.replaceRange(r.Key.Pos(), r.Value.End(), idx)
+	at := r.Body.Lbrace + 1
+	pre := fmt.Sprintf(" %s := &", vid.Name)
+	post := fmt.Sprintf("[%s];", idx)
+	if plan.mut {
+		pre = fmt.Sprintf(" %s := mut(", vid.Name)
+		post = fmt.Sprintf("[%s]);", idx)
+	} else if plan.clone {
+		pre = fmt.Sprintf(" %s := clone(", vid.Name)
+		post = fmt.Sprintf("[%s]);", idx)
+	}
+	if _, isPtr := t.typeOf(r.X).Underlying().(*types.Pointer); isPtr {
+		pre += "(*"
+		post = ")" + post
+	}
 	switch unparen(r.X).(type) {
 	case *ast.Ident, *ast.SelectorExpr:
-		xs = t.srcOf(r.X)
+		// the element expression repeats X with its own rewrites
+		t.ed[t.fileIndex(at)].insertCopy(t.off(at), pre, t.off(r.X.Pos()), t.off(r.X.End()), post)
 	default:
-		// a call or literal: range over a temporary
-		if xs = t.hoist(r.X); xs == "" {
+		// a call, literal or slice expression: range over a temporary
+		name := t.hoist(r.X)
+		if name == "" {
 			return
 		}
+		t.insertAt(at, pre+name+post)
 	}
-	t.replaceRange(r.Key.Pos(), r.Value.End(), idx)
-	if _, isPtr := t.typeOf(r.X).Underlying().(*types.Pointer); isPtr {
-		xs = "(*" + xs + ")"
-	}
-	init := fmt.Sprintf(" %s := &%s[%s];", vid.Name, xs, idx)
-	if plan.mut {
-		init = fmt.Sprintf(" %s := mut(%s[%s]);", vid.Name, xs, idx)
-	}
-	if plan.clone {
-		init = fmt.Sprintf(" %s := clone(%s[%s]);", vid.Name, xs, idx)
-	}
-	t.insertAt(r.Body.Lbrace+1, init)
 }
 
 // ---- sort comparators ----
@@ -912,4 +920,23 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 
 func (t *translator) wrapRange(from, to token.Pos, pre, post string) {
 	t.ed[t.fileIndex(from)].wrap(t.off(from), t.off(to), pre, post, lvClone+3)
+}
+
+// sortedByPos returns the keys of a map of nodes in source order (the
+// output must not depend on map iteration).
+func sortedByPos[K interface {
+	comparable
+	ast.Node
+}, V any](m map[K]V) []K {
+	ks := make([]K, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Slice(ks, func(i, j int) bool {
+		if ks[i].Pos() != ks[j].Pos() {
+			return ks[i].Pos() < ks[j].Pos()
+		}
+		return ks[i].End() > ks[j].End()
+	})
+	return ks
 }

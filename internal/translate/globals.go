@@ -165,7 +165,13 @@ func atomicFor(v *types.Var) *atomicPlan {
 func (t *translator) genGlobals(f *ast.File) {
 	fi := t.fileIndex(f.Pos())
 	usesAtomic := false
-	for v, ap := range t.atomics {
+	var avs []*types.Var
+	for v := range t.atomics {
+		avs = append(avs, v)
+	}
+	sort.Slice(avs, func(i, j int) bool { return avs[i].Pos() < avs[j].Pos() })
+	for _, v := range avs {
+		ap := t.atomics[v]
 		for _, id := range t.uses[v] {
 			if t.fileIndex(id.Pos()) == fi {
 				usesAtomic = true

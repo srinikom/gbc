@@ -119,9 +119,10 @@ type translator struct {
 	pkg   *types.Package
 	info  *types.Info
 
-	parent map[ast.Node]ast.Node
-	uses   map[*types.Var][]*ast.Ident
-	funcs  map[*types.Func]*ast.FuncDecl
+	parent   map[ast.Node]ast.Node
+	uses     map[*types.Var][]*ast.Ident
+	funcs    map[*types.Func]*ast.FuncDecl
+	funcList []*types.Func // the keys of funcs in source order
 
 	// inference results
 	modes        map[*types.Var]mode // parameters and receivers
@@ -210,6 +211,7 @@ func (t *translator) typecheck() error {
 			if fd, ok := n.(*ast.FuncDecl); ok {
 				if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
 					t.funcs[fn] = fd
+					t.funcList = append(t.funcList, fn)
 				}
 			}
 			return true

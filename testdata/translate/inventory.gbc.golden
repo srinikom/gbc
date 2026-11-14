@@ -1,0 +1,105 @@
+// flags: -clone
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+type Money int64
+
+func (m Money) String() string { return fmt.Sprintf("$%d.%02d", m/100, m%100) }
+
+type Item struct {
+	SKU   string
+	Name  string
+	Price Money
+	Tags  []string
+}
+
+type Line struct {
+	Item Item
+	Qty  int
+}
+
+func (l ref[Line]) Total() Money { return l.Item.Price * Money(l.Qty) }
+
+type Order struct {
+	ID    int
+	Lines []Line
+	Notes map[string]string
+}
+
+func (o mut[Order]) Add(it Item, qty int) {
+	for i := range o.Lines {
+		if o.Lines[i].Item.SKU == it.SKU {
+			o.Lines[i].Qty += qty
+			return
+		}
+	}
+	o.Lines = append(o.Lines, Line{Item: it, Qty: qty})
+}
+
+func (o ref[Order]) Total() Money {
+	var t Money
+	for _i := range o.Lines {
+		l := &o.Lines[_i]
+		t += l.Total()
+	}
+	return t
+}
+
+func (o ref[Order]) Tagged(tag ref[string]) []string {
+	var out []string
+	for _i2 := range o.Lines {
+		l := &o.Lines[_i2]
+		for _i3 := range l.Item.Tags {
+			t := &l.Item.Tags[_i3]
+			if (*t) == (*tag) {
+				out = append(out, clone(l.Item.Name))
+				break
+			}
+		}
+	}
+	return out
+}
+
+func catalog() map[string]Item {
+	return map[string]Item{
+		"A1": {SKU: "A1", Name: "apple", Price: 50, Tags: []string{"fruit", "red"}},
+		"B2": {SKU: "B2", Name: "bread", Price: 325, Tags: []string{"bakery"}},
+		"C3": {SKU: "C3", Name: "cherry", Price: 1299, Tags: []string{"fruit", "red", "seasonal"}},
+	}
+}
+
+func summary(o ref[Order]) string {
+	parts := []string{}
+	for _i4 := range o.Lines {
+		l := &o.Lines[_i4]
+		parts = append(parts, fmt.Sprintf("%dx%s", l.Qty, l.Item.Name))
+	}
+	sort.Strings(mut(parts[:]))
+	return fmt.Sprintf("order %d: %s = %v", o.ID, strings.Join(parts[:], &", "), o.Total())
+}
+
+func main() {
+	cat := catalog()
+	o := &Order{ID: 7, Notes: map[string]string{}}
+	o.Add(clone(cat["A1"]), 3)
+	o.Add(clone(cat["C3"]), 1)
+	o.Add(clone(cat["A1"]), 2)
+	o.Add(clone(cat["B2"]), 1)
+	o.Notes["gift"] = "yes"
+	fmt.Println(summary(&*o))
+	fmt.Println(o.Tagged(&"red"), o.Tagged(&"bakery"), len(o.Notes))
+	best := 0
+	_t1 := o.Lines[1:]
+	for i := range _t1 {
+		l := &_t1[i]
+		if l.Total() > o.Lines[best].Total() {
+			best = i + 1
+		}
+	}
+	fmt.Println("biggest:", o.Lines[best].Item.Name, o.Lines[best].Total())
+}
