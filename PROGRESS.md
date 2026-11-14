@@ -20,20 +20,25 @@ Last updated: 2026-11-13.
 | M10 | Lifetime annotations (`[a lifetime]`, `ref[T, a]`, borrowing structs, `split`) | ✅ done |
 | M11 | Panic unwinding (`recover`, cleanup on panic, `-panic=abort`) | ✅ done |
 | M12 | Concurrency (goroutines, channels, `select`, `sync.WaitGroup.Go`) | ✅ done |
-| M12.1–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M12.1 | Synchronization (`mutex[T]`, `rwmutex[T]`, typed atomics, Send/Sync) | ✅ done |
+| M12.2 | Shared ownership (`rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`) | ✅ done |
+| M13–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 43 programs, golden stdout, built with the leak check
+* `testdata/run/` — 51 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
   (`recover.go`, `unwind.go`), an unrecovered chained panic, a panicking
   `Drop`, one `// panic: abort` build, and 7 concurrency programs
-  `conc_*.go`: channels, scoped goroutines, panics, deadlock, abort). 11 are marked
+  `conc_*.go`: channels, scoped goroutines, panics, deadlock, abort),
+  4 synchronization programs `sync_*.go` and 4 shared-ownership programs
+  `shared*.go` (including a deliberate cycle reported by the leak
+  checker). 12 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 33 programs, 355 `// ERROR category "message"`
+* `testdata/fail/` — 37 programs, 416 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -79,7 +84,14 @@ Last updated: 2026-11-13.
   use after moving into `go` or a send, conflicting `wg.Go` goroutines,
   writes to data a goroutine reads, data or loop/block locals destroyed
   before their WaitGroup, moving a borrowed channel, borrows passed to or
-  captured by `go`, borrowed channel elements, WaitGroup misuse).
+  captured by `go`, borrowed channel elements, WaitGroup misuse), and
+  synchronization/shared ownership (`sync.go`, `sync_types.go`,
+  `shared.go`, `shared_types.go`: guards escaping or outliving their
+  mutex, moving locked mutexes, use after `Unlock`, writes through read
+  guards and `rc`/`arc`, moves out of guarded or shared data, borrows of
+  shared data outliving the handle, `sync.Mutex`/function atomics,
+  wrong guard methods, non-Send/non-Sync values in `go`, channels,
+  owning closures, interfaces and `wg.Go`).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -194,6 +206,17 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   checker treats every call as a possible panic point (a deferred literal
   cannot use a value moved into any later call, even one that never
   panics) — the no-panic analysis is used only by codegen.
+* Synchronization (M12.1): no `TryLock`, `sync.Once`, `sync.Cond`,
+  `sync.Map`, atomic pointers; guard types cannot be written (no guard
+  parameters); `rwmutex` and contended `mutex` paths use the global
+  scheduler lock; `wg.Go` captures must be Send and Sync even when only
+  exclusively borrowed (conservative).
+* Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
+  comparison, no unwrapping a unique handle; values that are not Send
+  (`rc`, `weak`) cannot be captured by owning closures or stored in
+  interface values; destroying very long handle chains can overflow the
+  C stack (as for boxes); strong cycles leak (reported by the leak
+  checker, never collected).
 * Concurrency (M12): goroutines are OS threads (8 MiB reserved stacks);
   one global scheduler lock; unbuffered handoffs ≈ 10× slower than Go;
   no mutexes/atomics yet (M12.1), no timers, `context`, `runtime.Gosched`;

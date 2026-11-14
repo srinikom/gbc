@@ -13,7 +13,7 @@ import (
 // source includes only these headers, and the linked binary has no
 // garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	for _, prog := range []string{"boxes.go", "conc_channels.go"} {
+	for _, prog := range []string{"boxes.go", "conc_channels.go", "sync_mutex.go", "shared.go"} {
 		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
 	}
 }

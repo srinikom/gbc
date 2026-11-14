@@ -33,9 +33,10 @@ internally synchronized. The two Rust-like properties become:
   declared. Owning closures (`*func`) and owned interface values are Send:
   they cannot capture or hold borrows (0004, 0005).
 * **Sync** (`ref[T]` may be used from several goroutines at once): every
-  GBC type. Nothing can be mutated through a shared borrow, except
-  channels, whose operations lock. Mutexes and atomics (planned for
-  M12.1) will be the first types to define Sync explicitly.
+  GBC type in M12. Nothing could be mutated through a shared borrow,
+  except channels, whose operations lock. Since M12.1/M12.2 both Send and
+  Sync are computed structurally (mutexes, atomics, `cell`, `rc`, `arc`):
+  see 0011 and 0012.
 
 ## Goroutines: `go`
 

@@ -68,6 +68,11 @@ func TestRunFixtures(t *testing.T) {
 					cmd = exec.Command(sa, "-R", exe)
 				}
 			}
+			if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
+				// the fixture leaks on purpose (status 3 from GBC's own
+				// leak check); LeakSanitizer would report it first
+				cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
+			}
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			err := cmd.Run()

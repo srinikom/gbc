@@ -1,6 +1,6 @@
 # 0012 — Shared ownership: `rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`
 
-Status: accepted (M12.2). Builds on 0001 (ownership), 0010/0011 (Send,
+Status: implemented (M12.2). Builds on 0001 (ownership), 0010/0011 (Send,
 Sync, mutexes).
 
 ## Motivation
@@ -107,6 +107,23 @@ smuggle an `rc` to another thread). Use `arc` there.
   unwinding) — deterministic, but it depends on which handle goes last.
 * `cell[T]` is `{ int64 flag; T v; }`; guards are `T*` and find the flag
   with `offsetof`.
+
+## Implementation and verification
+
+* Types and checks share the M12.1 code (`internal/types/sync.go`,
+  `internal/ir/lower_sync.go`, `internal/codegen/sync.go`). `rc`/`arc`
+  dereferences are nil-checked like boxes and treated as owned paths by
+  the borrow checker (borrows of shared data borrow the handle);
+  mutation and moves through them are rejected there.
+* Fixtures: `testdata/run/shared*.go` (shared configuration, last-handle
+  destruction observed through `weak`, a tree with weak parent links and
+  its destruction order, shared `cell` counters, run-time borrow
+  conflicts recovered, nil handles, a strong cycle reported by the leak
+  checker with status 3, `arc` fan-out to `go` goroutines),
+  `testdata/fail/shared*.go`.
+* Known limitation: destroying a long chain of handles (a list of a
+  million nodes each holding the next) recurses in the generated
+  destructors and can overflow the C stack, as for boxes.
 
 ## Unresolved questions
 

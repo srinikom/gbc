@@ -196,7 +196,7 @@ func bad() ref[int] { x := 1; return &x } // error[lifetime]
   subset of arguments; references stored in aggregates.
 * Disjoint mutable views (`split`) — see 0003.
 * ~~Unwinding panics with cleanup and `recover`.~~ Done in M11 (0009).
-* Shared ownership (explicit `Rc`-like type with documented cycle behavior).
+* ~~Shared ownership.~~ Done in M12.2 (0012): `rc`, `weak`, `cell`, `arc`.
 * ~~Concurrency (`Send`/`Sync`-like transfer permissions).~~ Done in M12
   (0010): goroutines, owned channel handles, `select`, `sync.WaitGroup.Go`.
-  Mutexes and atomics remain (M12.1).
+  Mutexes and atomics: M12.1 (0011).

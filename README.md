@@ -165,6 +165,26 @@ xs[0] = 1 // error[borrow]: cannot assign to xs[_] because it is borrowed
 wg.Wait()
 ```
 
+Locks own the data they protect, and shared ownership is explicit
+([`0011-sync.md`](docs/design/0011-sync.md),
+[`0012-shared-ownership.md`](docs/design/0012-shared-ownership.md)):
+
+```go
+hits := mutex(map[string]int{})
+g := hits.Lock()   // used like a mut[map[string]int]
+g["home"]++        // unlocked when g is destroyed (or g.Unlock())
+
+var total atomic.Int64   // Go's typed atomics
+total.Add(1)
+
+cfg := rc(Config{env: "prod"})     // shared, read-only
+svc := Service{cfg: clone(cfg)}    // another handle, not a copy
+node := rc(cell(Node{}))           // cell: run-time checked mutation
+node.BorrowMut().count++
+parent := weak(node)               // does not keep node alive
+shared := arc(mutex(0))            // for goroutines started with go
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

@@ -23,21 +23,32 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M10 | Lifetime annotations | `[a lifetime]` parameters, `ref[T, a]`, borrowing structs, precise returned-reference provenance, multiple reference results, `split`, reference-returning closures/function values/interface methods — `docs/design/0008-lifetimes.md` | proposal + fixtures |
 | M11 | Panic unwinding ✅ | cleanup on panic (deferred calls, destructors), `recover`, `-panic=abort` — `docs/design/0009-panics.md` | proposal + fixtures |
 | M12 | Concurrency ✅ | Send (no borrows) transfer rule, goroutines as OS threads, owned channel handles with explicit `clone`, `select`, scoped goroutines via `sync.WaitGroup.Go` — `docs/design/0010-concurrency.md` | proposal, compile-fail tests for sharing, then enable |
-| M12.1 | Synchronization | `mutex[T]` with lock guards, atomics; the first explicitly Sync types | proposal + fixtures |
-| M12.2 | Shared ownership | explicit `rc[T]` (non-atomic, not Send) with weak references for cycles, `arc[T]` (atomic, Send) for goroutines (`arc[mutex[T]]` for shared mutable state); cost, cycle and thread-safety contract documented; checked mutable cell type as a separate decision | proposal + fixtures, leak checker reports cycles |
+| M12.1 | Synchronization ✅ | `mutex[T]` with lock guards, atomics; the first explicitly Sync types | proposal + fixtures |
+| M12.2 | Shared ownership ✅ | explicit `rc[T]` (non-atomic, not Send) with weak references for cycles, `arc[T]` (atomic, Send) for goroutines (`arc[mutex[T]]` for shared mutable state); cost, cycle and thread-safety contract documented; checked mutable cell type as a separate decision | proposal + fixtures, leak checker reports cycles |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
 | M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
 
 ## Decisions needed (open)
 
-* M12.2: how shared values are mutated — read-only only, a checked cell
-  type (runtime borrow flag), or only through `mutex[T]`.
+None at the moment; per-milestone questions are listed in the design
+documents' "Unresolved questions" sections.
 
 ## Decisions made
 
-* Shared ownership will be added as explicit types (M12.2, after the
-  M12.1 atomics it builds on, before M13/M14): `rc[T]`, weak references,
-  `arc[T]`. Never introduced implicitly (AGENTS.md).
+* M12.1: `mutex[T]`/`rwmutex[T]` own their data; `Lock` needs a shared
+  borrow and returns a guard used like `mut[T]` that unlocks when
+  destroyed or on `g.Unlock()`; no poisoning (Go semantics), no
+  reentrancy (self-deadlock is reported); Go's typed atomics only,
+  sequentially consistent; plain `sync.Mutex` rejected (the translator
+  rewrites it). Send/Sync computed structurally; wg.Go captures need
+  Send and Sync (conservative).
+* M12.2: shared ownership is explicit: `rc[T]` (non-atomic, neither Send
+  nor Sync, nil-able), `weak[T]` (`weak(r)`, `w.Upgrade()`), `cell[T]`
+  (run-time checked `Borrow`/`BorrowMut`, panics on conflict, Send but not
+  Sync), `arc[T]` (atomic counts). Shared data is read-only; `clone(r)`
+  adds a handle; cycles leak (no collector; the leak checker reports
+  them). Non-Send values cannot be captured by owning closures or put in
+  interface values, whose types do not record it.
 
 * M12: a type is Send iff it holds no borrow; every type is Sync (no
   interior mutability except internally locked channels). `go` moves its
