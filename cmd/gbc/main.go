@@ -8,6 +8,8 @@
 //	gbc run   [flags] <file.go|dir>...   compile and run
 //	gbc emit-c <file.go|dir>...          print generated C
 //	gbc ir <file.go|dir>...              print the IR
+//	gbc translate [-o dir] [-clone] [-rc] <file.go|dir>...
+//	                                     translate a Go program to GBC
 package main
 
 import (
@@ -16,11 +18,66 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"gbc/internal/driver"
+	"gbc/internal/translate"
 )
+
+// translateCmd implements "gbc translate".
+func translateCmd(args []string) {
+	fs := flag.NewFlagSet("translate", flag.ExitOnError)
+	out := fs.String("o", "", "output directory")
+	clone := fs.Bool("clone", false, "allow inexact clones")
+	rc := fs.Bool("rc", false, "share aliased pointers through rc[cell[T]]")
+	partial := fs.Bool("partial", false, "write the translation even if it has errors")
+	fs.Usage = usage
+	_ = fs.Parse(args)
+	if fs.NArg() == 0 {
+		usage()
+	}
+	res, err := translate.Translate(fs.Args(), translate.Options{Clone: *clone, RC: *rc})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gbc translate:", err)
+		os.Exit(1)
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	for _, e := range res.Errors {
+		fmt.Fprintln(os.Stderr, e)
+	}
+	if !res.OK() && !*partial {
+		os.Exit(1)
+	}
+	names := make([]string, 0, len(res.Files))
+	for n := range res.Files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if *out == "" {
+			if len(names) > 1 {
+				fmt.Printf("// ---- %s ----\n", n)
+			}
+			os.Stdout.Write(res.Files[n])
+			continue
+		}
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(filepath.Join(*out, n), res.Files[n], 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	if !res.OK() {
+		os.Exit(1)
+	}
+}
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage: gbc <command> [flags] <file.go|dir>...
@@ -31,6 +88,11 @@ commands:
   run      compile and run
   emit-c   print generated C
   ir       print the intermediate representation
+  translate  translate a Go program (package main) to GBC
+             (-o dir: write files there; -clone: allow clones that
+             differ from Go's sharing; -rc: share aliased pointers
+             through rc[cell[T]]; -partial: write the output even
+             when errors remain; docs/design/0016-translator.md)
 
 flags (build/run):
   -o file      output executable (build; default: base name of input)
@@ -51,6 +113,10 @@ func main() {
 		usage()
 	}
 	cmd := os.Args[1]
+	if cmd == "translate" {
+		translateCmd(os.Args[2:])
+		return
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	out := fs.String("o", "", "output executable")
 	cc := fs.String("cc", "", "C compiler")
@@ -134,5 +200,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+	}
+	if !res.OK() {
+		os.Exit(1)
 	}
 }

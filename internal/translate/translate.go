@@ -1,0 +1,565 @@
+// Package translate rewrites ordinary Go programs into GBC
+// (docs/design/0016-translator.md): it infers how each function uses its
+// non-Copy parameters, rewrites signatures and call sites to borrow
+// (`&x`, `mut(x)`, `x[:]`, `view[T]`, `ref[T]` …), and then checks the
+// result with GBC's own checker, repairing what can be repaired without
+// changing the program's meaning (exact clones) and reporting the rest
+// at Go source positions.
+package translate
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gbc/internal/driver"
+)
+
+// Options select the opt-in rewrites.
+type Options struct {
+	// Clone allows clones that are not exact (slices, maps, boxes):
+	// Go shares these values, GBC copies them. Each is reported.
+	Clone bool
+	// RC rewrites aliased pointer types *T to rc[cell[T]].
+	RC bool
+}
+
+// Diag is a translator message at a Go source position.
+type Diag struct {
+	Pos token.Position
+	Msg string
+}
+
+func (d Diag) String() string {
+	if !d.Pos.IsValid() {
+		return d.Msg
+	}
+	return fmt.Sprintf("%s:%d:%d: %s", d.Pos.Filename, d.Pos.Line, d.Pos.Column, d.Msg)
+}
+
+// Result is the outcome of a translation.
+type Result struct {
+	Files    map[string][]byte // base name -> GBC source (gofmt-formatted)
+	Errors   []Diag            // translation failed if non-empty
+	Warnings []Diag            // inexact clones (-clone) and rc rewrites (-rc)
+}
+
+func (r *Result) OK() bool { return len(r.Errors) == 0 }
+
+// Translate translates one package main given as files of one directory
+// or as a directory.
+func Translate(paths []string, opts Options) (*Result, error) {
+	var files []string
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if st.IsDir() {
+			ms, _ := filepath.Glob(filepath.Join(p, "*.go"))
+			for _, m := range ms {
+				if !strings.HasSuffix(m, "_test.go") {
+					files = append(files, m)
+				}
+			}
+		} else {
+			files = append(files, p)
+		}
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no Go files in %v", paths)
+	}
+	sort.Strings(files)
+	srcs := map[string][]byte{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		srcs[f] = b
+	}
+	return TranslateSources(files, srcs, opts)
+}
+
+// TranslateSources translates in-memory files (names in order).
+func TranslateSources(names []string, srcs map[string][]byte, opts Options) (*Result, error) {
+	t := &translator{opts: opts, fset: token.NewFileSet()}
+	for _, n := range names {
+		f, err := parser.ParseFile(t.fset, n, srcs[n], parser.ParseComments)
+		if err != nil {
+			return nil, err
+		}
+		t.files = append(t.files, f)
+		t.srcs = append(t.srcs, srcs[n])
+		t.names = append(t.names, n)
+	}
+	if err := t.typecheck(); err != nil {
+		return nil, err
+	}
+	return t.run(), nil
+}
+
+type translator struct {
+	opts  Options
+	fset  *token.FileSet
+	files []*ast.File
+	srcs  [][]byte
+	names []string
+	pkg   *types.Package
+	info  *types.Info
+
+	parent map[ast.Node]ast.Node
+	uses   map[*types.Var][]*ast.Ident
+	funcs  map[*types.Func]*ast.FuncDecl
+
+	// inference results
+	modes    map[*types.Var]mode // parameters and receivers
+	borrowed map[*types.Var]mode // variables that are references in GBC
+	ifaceMut map[*types.Func]bool
+	ranges   map[*ast.RangeStmt]*rangePlan
+	addrMut  map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
+	cmpRefs  map[*ast.FuncLit]*cmpPlan
+
+	// mutex pattern (planned once)
+	mutexes   map[*types.Var]*mutexPlan
+	guardedBy map[*types.Var]*mutexPlan
+	muRegions map[*ast.ExprStmt]*muRegion
+	muStmts   map[ast.Stmt]bool
+
+	atomics map[*types.Var]*atomicPlan
+	inits   map[*ast.FuncDecl]*initPlan
+
+	freshNames map[freshKey]string
+	freshTaken map[string]bool
+
+	// repair decisions (persist across rounds)
+	clones   map[ast.Expr]bool
+	goClones map[*ast.GoStmt][]string // variables a goroutine literal captures as clones
+	rcTypes  map[*types.TypeName]bool
+
+	// per generation round
+	ed        []*editor
+	handled   map[*ast.Ident]bool
+	tmp       int
+	boxes     map[string]string // generated box helpers
+	outGuards map[outKey]string
+	errs      []Diag
+	warns     []Diag
+	warnSeen  map[string]bool
+}
+
+func (t *translator) typecheck() error {
+	t.info = &types.Info{
+		Types:      map[ast.Expr]types.TypeAndValue{},
+		Defs:       map[*ast.Ident]types.Object{},
+		Uses:       map[*ast.Ident]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{},
+		Implicits:  map[ast.Node]types.Object{},
+		Scopes:     map[ast.Node]*types.Scope{},
+	}
+	var errs []string
+	conf := types.Config{Importer: importer.Default(), Error: func(err error) { errs = append(errs, err.Error()) }}
+	pkg, _ := conf.Check("main", t.fset, t.files, t.info)
+	if len(errs) > 0 {
+		// retry with the source importer (no export data available)
+		errs = nil
+		t.info.Types, t.info.Defs, t.info.Uses = map[ast.Expr]types.TypeAndValue{}, map[*ast.Ident]types.Object{}, map[*ast.Ident]types.Object{}
+		t.info.Selections, t.info.Implicits, t.info.Scopes = map[*ast.SelectorExpr]*types.Selection{}, map[ast.Node]types.Object{}, map[ast.Node]*types.Scope{}
+		conf.Importer = importer.ForCompiler(t.fset, "source", nil)
+		pkg, _ = conf.Check("main", t.fset, t.files, t.info)
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("the input is not a valid Go program:\n\t%s", strings.Join(errs, "\n\t"))
+	}
+	if pkg.Name() != "main" {
+		return fmt.Errorf("gbc translate expects package main, got package %s", pkg.Name())
+	}
+	t.pkg = pkg
+	t.parent = map[ast.Node]ast.Node{}
+	t.uses = map[*types.Var][]*ast.Ident{}
+	t.funcs = map[*types.Func]*ast.FuncDecl{}
+	for _, f := range t.files {
+		var stack []ast.Node
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			if len(stack) > 0 {
+				t.parent[n] = stack[len(stack)-1]
+			}
+			stack = append(stack, n)
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := t.info.Uses[id].(*types.Var); ok {
+					t.uses[v] = append(t.uses[v], id)
+				}
+			}
+			if fd, ok := n.(*ast.FuncDecl); ok {
+				if fn, ok := t.info.Defs[fd.Name].(*types.Func); ok {
+					t.funcs[fn] = fd
+				}
+			}
+			return true
+		})
+	}
+	return nil
+}
+
+const maxRounds = 60
+
+// run infers modes, then generates, checks and repairs until the GBC
+// checker accepts the program or no repair applies.
+func (t *translator) run() *Result {
+	t.clones = map[ast.Expr]bool{}
+	t.goClones = map[*ast.GoStmt][]string{}
+	t.rcTypes = map[*types.TypeName]bool{}
+	t.warnSeen = map[string]bool{}
+	t.freshNames = map[freshKey]string{}
+	t.freshTaken = map[string]bool{}
+	t.unsupported()
+	t.planMutexes()
+	t.planGlobals()
+	if len(t.errs) > 0 {
+		return &Result{Errors: t.errs}
+	}
+	var outs []*rendered
+	var gdiags []gbcDiag
+	for round := 0; round < maxRounds; round++ {
+		t.infer()
+		t.errs = nil
+		outs = t.generate()
+		if len(t.errs) > 0 {
+			return &Result{Errors: t.errs}
+		}
+		gdiags = t.gbcCheck(outs)
+		if len(gdiags) == 0 {
+			break
+		}
+		if !t.repair(outs, gdiags) {
+			break
+		}
+	}
+	res := &Result{Files: map[string][]byte{}, Warnings: t.warns}
+	for _, d := range gdiags {
+		res.Errors = append(res.Errors, t.explain(outs, d))
+	}
+	for i, r := range outs {
+		text := []byte(r.text.String())
+		if f, err := format.Source(text); err == nil {
+			text = f
+		}
+		res.Files[filepath.Base(t.names[i])] = text
+	}
+	sort.Slice(res.Errors, func(i, j int) bool { return lessPos(res.Errors[i].Pos, res.Errors[j].Pos) })
+	return res
+}
+
+func lessPos(a, b token.Position) bool {
+	if a.Filename != b.Filename {
+		return a.Filename < b.Filename
+	}
+	if a.Line != b.Line {
+		return a.Line < b.Line
+	}
+	return a.Column < b.Column
+}
+
+// ---- checking with GBC ----
+
+type gbcDiag struct {
+	file      int // index into t.files (-1: unknown)
+	off       int // output offset
+	cat, msg  string
+	notes     []gbcNote
+	formatted string
+}
+
+type gbcNote struct {
+	file, off int
+	msg       string
+}
+
+// gbcCheck writes the translated files to a temporary directory and
+// compiles them with the GBC front end and borrow checker.
+func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
+	dir, err := os.MkdirTemp("", "gbc-translate-")
+	if err != nil {
+		t.errs = append(t.errs, Diag{Msg: err.Error()})
+		return nil
+	}
+	defer os.RemoveAll(dir)
+	var paths []string
+	byPath := map[string]int{}
+	for i, r := range outs {
+		p := filepath.Join(dir, filepath.Base(t.names[i]))
+		os.WriteFile(p, []byte(r.text.String()), 0o644)
+		paths = append(paths, p)
+		byPath[p] = i
+	}
+	res := driver.CompilePaths(paths)
+	if res.OK() {
+		return nil
+	}
+	lineStarts := make([][]int, len(outs))
+	for i, r := range outs {
+		lineStarts[i] = lineOffsets(r.text.String())
+	}
+	offOf := func(p token.Position) (int, int) {
+		i, ok := byPath[p.Filename]
+		if !ok || p.Line < 1 || p.Line > len(lineStarts[i]) {
+			return -1, 0
+		}
+		return i, lineStarts[i][p.Line-1] + p.Column - 1
+	}
+	var out []gbcDiag
+	for _, d := range res.Diags.Items {
+		f, off := offOf(d.Pos)
+		g := gbcDiag{file: f, off: off, cat: d.Category, msg: d.Msg, formatted: d.String()}
+		for _, n := range d.Notes {
+			nf, noff := offOf(n.Pos)
+			g.notes = append(g.notes, gbcNote{file: nf, off: noff, msg: n.Msg})
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+func lineOffsets(s string) []int {
+	ls := []int{0}
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			ls = append(ls, i+1)
+		}
+	}
+	return ls
+}
+
+// goPos maps an output offset of file i back to a Go source position.
+func (t *translator) goPos(outs []*rendered, file, off int) token.Pos {
+	if file < 0 {
+		return token.NoPos
+	}
+	in := outs[file].inOffset(off)
+	tf := t.fset.File(t.files[file].Pos())
+	if in > tf.Size() {
+		in = tf.Size()
+	}
+	return tf.Pos(in)
+}
+
+// explain turns a remaining GBC diagnostic into a translator error at
+// the Go position, with advice for the common aliasing cases.
+func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
+	pos := t.goPos(outs, d.file, d.off)
+	msg := "cannot translate: " + d.msg
+	if m := movedRe.FindStringSubmatch(d.msg); m != nil {
+		msg = fmt.Sprintf("cannot translate: %s is used after it was moved", m[1])
+		if len(d.notes) > 0 {
+			np := t.fset.Position(t.goPos(outs, d.notes[0].file, d.notes[0].off))
+			msg += fmt.Sprintf(" (at line %d)", np.Line)
+		}
+		if e := t.findPlace(pos, m[1]); e != nil {
+			msg += "; " + t.shareAdvice(t.typeOf(e))
+		}
+	} else if strings.HasPrefix(d.msg, "cannot move out of") {
+		msg = "cannot translate: " + d.msg
+		if e := t.outermostPlaceAt(pos); e != nil {
+			msg += "; " + t.shareAdvice(t.typeOf(e))
+		}
+	}
+	return Diag{Pos: t.fset.Position(pos), Msg: msg}
+}
+
+func (t *translator) shareAdvice(ty types.Type) string {
+	switch u := ty.Underlying().(type) {
+	case *types.Slice:
+		return "Go slices share their elements, GBC slices have one owner (use -clone to copy, which changes behavior if a copy is modified)"
+	case *types.Map:
+		return "Go maps are shared, GBC maps have one owner (use -clone to copy, which changes behavior if a copy is modified)"
+	case *types.Pointer:
+		_ = u
+		return "Go pointers alias, GBC boxes have one owner (use -rc to share them through rc[cell[T]], or -clone to copy)"
+	}
+	return "the value has one owner in GBC (use -clone to copy it)"
+}
+
+var movedRe = regexp.MustCompile(`^use of moved value: (.+)$`)
+
+// ---- helpers ----
+
+func (t *translator) typeOf(e ast.Expr) types.Type {
+	if tv, ok := t.info.Types[e]; ok && tv.Type != nil {
+		return tv.Type
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		if o := t.info.Uses[id]; o != nil {
+			return o.Type()
+		}
+		if o := t.info.Defs[id]; o != nil {
+			return o.Type()
+		}
+	}
+	return types.Typ[types.Invalid]
+}
+
+func (t *translator) fileIndex(pos token.Pos) int {
+	for i, f := range t.files {
+		if f.FileStart <= pos && pos <= f.FileEnd {
+			return i
+		}
+	}
+	return -1
+}
+
+func (t *translator) off(pos token.Pos) int { return t.fset.Position(pos).Offset }
+
+func (t *translator) srcOf(n ast.Node) string {
+	i := t.fileIndex(n.Pos())
+	if i < 0 {
+		return ""
+	}
+	return string(t.srcs[i][t.off(n.Pos()):t.off(n.End())])
+}
+
+func (t *translator) errorf(pos token.Pos, format string, args ...any) {
+	t.errs = append(t.errs, Diag{Pos: t.fset.Position(pos), Msg: "cannot translate: " + fmt.Sprintf(format, args...)})
+}
+
+func (t *translator) warnf(pos token.Pos, format string, args ...any) {
+	d := Diag{Pos: t.fset.Position(pos), Msg: fmt.Sprintf(format, args...)}
+	if !t.warnSeen[d.String()] {
+		t.warnSeen[d.String()] = true
+		t.warns = append(t.warns, d)
+	}
+}
+
+func (t *translator) qualifier(p *types.Package) string {
+	if p == t.pkg {
+		return ""
+	}
+	return p.Name()
+}
+
+func (t *translator) typeString(ty types.Type) string { return types.TypeString(ty, t.qualifier) }
+
+// isCopy reports whether values of the Go type are Copy in GBC (basic
+// non-string types, and arrays/structs of them).
+func isCopy(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&types.IsString == 0 && u.Kind() != types.UntypedNil
+	case *types.Array:
+		return isCopy(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if !isCopy(u.Field(i).Type()) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// exactClone reports whether clone(x) is indistinguishable from Go's
+// copy of x: immutable values (strings and aggregates of strings and
+// Copy values) and channel handles (docs/design/0016-translator.md).
+func (t *translator) exactClone(ty types.Type) bool {
+	if p, ok := ty.(*types.Pointer); ok {
+		if n, ok := p.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+			return true // another rc handle to the same object
+		}
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return true
+	case *types.Chan:
+		return true
+	case *types.Array:
+		return t.exactClone(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if !t.exactClone(u.Field(i).Type()) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func unparen(e ast.Expr) ast.Expr {
+	for {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
+			return e
+		}
+		e = p.X
+	}
+}
+
+func (t *translator) varOf(e ast.Expr) *types.Var {
+	if id, ok := unparen(e).(*ast.Ident); ok {
+		if v, ok := t.info.Uses[id].(*types.Var); ok {
+			return v
+		}
+	}
+	return nil
+}
+
+// calleeFunc returns the statically called function or method.
+func (t *translator) calleeFunc(call *ast.CallExpr) *types.Func {
+	switch f := unparen(call.Fun).(type) {
+	case *ast.Ident:
+		fn, _ := t.info.Uses[f].(*types.Func)
+		return fn
+	case *ast.SelectorExpr:
+		if sel := t.info.Selections[f]; sel != nil {
+			fn, _ := sel.Obj().(*types.Func)
+			return fn
+		}
+		fn, _ := t.info.Uses[f.Sel].(*types.Func)
+		return fn
+	}
+	return nil
+}
+
+// qualifiedName is "pkg.F" for package functions and "pkg.T.M" for
+// methods of named types of other packages.
+func qualifiedName(fn *types.Func) string {
+	if fn.Pkg() == nil {
+		return fn.Name()
+	}
+	sig := fn.Type().(*types.Signature)
+	if r := sig.Recv(); r != nil {
+		rt := r.Type()
+		if p, ok := rt.(*types.Pointer); ok {
+			rt = p.Elem()
+		}
+		if n, ok := rt.(*types.Named); ok {
+			return fn.Pkg().Name() + "." + n.Obj().Name() + "." + fn.Name()
+		}
+		return ""
+	}
+	return fn.Pkg().Name() + "." + fn.Name()
+}
+
+func isBlank(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "_"
+}
+
+func quote(s string) string { return strconv.Quote(s) }
+
+var _ = bytes.Equal

@@ -1,0 +1,865 @@
+package translate
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+// generate renders every file with the current inference and repair
+// decisions.
+func (t *translator) generate() []*rendered {
+	t.ed = make([]*editor, len(t.files))
+	for i := range t.files {
+		t.ed[i] = &editor{src: t.srcs[i]}
+	}
+	t.handled = map[*ast.Ident]bool{}
+	t.tmp = 0
+	t.boxes = nil
+	t.outGuards = map[outKey]string{}
+	for _, f := range t.files {
+		t.genSignatures(f)
+		t.genTypes(f)
+		t.genPatterns(f)
+		t.genMutexes(f)
+		t.genGlobals(f)
+		t.genBoxing(f)
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				t.genCall(n)
+			case *ast.RangeStmt:
+				t.genRange(n)
+			case *ast.FuncLit:
+				t.genComparator(n)
+			}
+			return true
+		})
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Ident:
+				t.genUse(n)
+			case *ast.AssignStmt:
+				t.genReslice(n)
+			}
+			return true
+		})
+		for g, names := range t.goClones {
+			if t.fileIndex(g.Pos()) == t.fileIndex(f.Pos()) {
+				pre := "{"
+				for _, n := range names {
+					pre += " " + n + " := clone(" + n + ");"
+				}
+				t.wrapNode(g, pre+" ", " }", lvClone+1)
+			}
+		}
+		for e := range t.clones {
+			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
+				t.wrapNode(e, "clone(", ")", lvClone)
+			}
+		}
+	}
+	if h := t.boxHelpers(); h != "" {
+		t.ed[0].insertStmt(len(t.ed[0].src), h)
+	}
+	outs := make([]*rendered, len(t.ed))
+	for i, e := range t.ed {
+		outs[i] = e.apply()
+	}
+	return outs
+}
+
+// genReslice: "m = m[a:b]" for a mutview m keeps it mutable.
+func (t *translator) genReslice(as *ast.AssignStmt) {
+	if as.Tok != token.ASSIGN || len(as.Lhs) != len(as.Rhs) {
+		return
+	}
+	for i, l := range as.Lhs {
+		if m, ok := t.borrowMode(t.varOf(l)); ok && m == mMutView {
+			if se, ok := unparen(as.Rhs[i]).(*ast.SliceExpr); ok && t.srcOf(se.X) == t.srcOf(l) {
+				t.wrapNode(as.Rhs[i], "mut(", ")", lvAdapt)
+			}
+		}
+	}
+}
+
+// ---- edit helpers on AST nodes ----
+
+func (t *translator) edFor(n ast.Node) *editor { return t.ed[t.fileIndex(n.Pos())] }
+
+func (t *translator) wrapNode(n ast.Node, pre, post string, level int) {
+	t.edFor(n).wrap(t.off(n.Pos()), t.off(n.End()), pre, post, level)
+}
+
+func (t *translator) replaceNode(n ast.Node, text string) {
+	off, end := t.off(n.Pos()), t.off(n.End())
+	if text == "" {
+		// deleting a whole-line statement or declaration: drop the line
+		src := t.edFor(n).src
+		lo, hi := off, end
+		for lo > 0 && (src[lo-1] == ' ' || src[lo-1] == '\t') {
+			lo--
+		}
+		for hi < len(src) && (src[hi] == ' ' || src[hi] == '\t' || src[hi] == ';') {
+			hi++
+		}
+		if (lo == 0 || src[lo-1] == '\n') && hi < len(src) && src[hi] == '\n' {
+			off, end = lo, hi+1
+		}
+	}
+	t.edFor(n).replace(off, end, text)
+}
+
+func (t *translator) replaceRange(from, to token.Pos, text string) {
+	t.ed[t.fileIndex(from)].replace(t.off(from), t.off(to), text)
+}
+
+func (t *translator) insertAt(pos token.Pos, text string) {
+	t.ed[t.fileIndex(pos)].insertStmt(t.off(pos), text)
+}
+
+// ---- types ----
+
+// stdPtr reports whether ty is a pointer to a named type of another
+// package (*bufio.Writer, *os.File, *strings.Builder): GBC's library
+// returns these by value.
+func (t *translator) stdPtr(ty types.Type) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return false
+	}
+	n, ok := p.Elem().(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.pkg
+}
+
+// isBox reports whether ty is a Go pointer that becomes a GBC box *T.
+func (t *translator) isBox(ty types.Type) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok || t.stdPtr(ty) {
+		return false
+	}
+	if n, ok := p.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+		return false
+	}
+	return true
+}
+
+// gbcType renders a Go type in GBC syntax.
+func (t *translator) gbcType(ty types.Type) string {
+	switch u := ty.(type) {
+	case *types.Pointer:
+		if t.stdPtr(ty) {
+			return t.gbcType(u.Elem())
+		}
+		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+			return "rc[cell[" + t.gbcType(n) + "]]"
+		}
+		return "*" + t.gbcType(u.Elem())
+	case *types.Slice:
+		return "[]" + t.gbcType(u.Elem())
+	case *types.Array:
+		return fmt.Sprintf("[%d]%s", u.Len(), t.gbcType(u.Elem()))
+	case *types.Map:
+		return "map[" + t.gbcType(u.Key()) + "]" + t.gbcType(u.Elem())
+	case *types.Chan:
+		switch u.Dir() {
+		case types.SendOnly:
+			return "chan<- " + t.gbcType(u.Elem())
+		case types.RecvOnly:
+			return "<-chan " + t.gbcType(u.Elem())
+		}
+		return "chan " + t.gbcType(u.Elem())
+	}
+	return t.typeString(ty)
+}
+
+// paramType is the GBC type of a parameter of Go type ty in mode m.
+func (t *translator) paramType(m mode, ty types.Type) string {
+	switch m {
+	case mView, mMutView:
+		w := "view["
+		if m == mMutView {
+			w = "mutview["
+		}
+		if s, ok := ty.Underlying().(*types.Slice); ok {
+			return w + t.gbcType(s.Elem()) + "]"
+		}
+	case mRef, mMut:
+		w := "ref["
+		if m == mMut {
+			w = "mut["
+		}
+		if t.isBox(ty) {
+			return w + t.gbcType(ty.(*types.Pointer).Elem()) + "]"
+		}
+		return w + t.gbcType(ty) + "]"
+	case mRefBox:
+		return "ref[" + t.gbcType(ty) + "]"
+	case mMutBox:
+		return "mut[" + t.gbcType(ty) + "]"
+	}
+	return t.gbcType(ty)
+}
+
+// genSignatures rewrites parameter and receiver types.
+func (t *translator) genSignatures(f *ast.File) {
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		if fd.Recv != nil && len(fd.Recv.List) == 1 {
+			fl := fd.Recv.List[0]
+			ty := t.typeOf(fl.Type)
+			m, ok := mRef, true
+			if len(fl.Names) > 0 {
+				v, _ := t.info.Defs[fl.Names[0]].(*types.Var)
+				m, ok = t.modes[v]
+			} else if isCopy(ty) {
+				ok = false
+			}
+			if ok && m != mOwned {
+				t.replaceNode(fl.Type, t.paramType(m, ty))
+			}
+		}
+		t.genFields(fd.Type.Params)
+	}
+	// function literals: parameters keep Go types (owned)
+}
+
+func (t *translator) genFields(fl *ast.FieldList) {
+	if fl == nil {
+		return
+	}
+	for _, field := range fl.List {
+		if el, ok := field.Type.(*ast.Ellipsis); ok {
+			// GBC has no variadic parameters: take a slice
+			t.replaceNode(el, "[]"+t.gbcType(t.typeOf(el.Elt)))
+			continue
+		}
+		ty := t.typeOf(field.Type)
+		any := false
+		var parts []string
+		for _, n := range field.Names {
+			v, _ := t.info.Defs[n].(*types.Var)
+			m, ok := t.modes[v]
+			if ok && m != mOwned {
+				any = true
+			} else {
+				m = mOwned
+			}
+			parts = append(parts, n.Name+" "+t.paramType(m, ty))
+		}
+		if any {
+			t.replaceNode(field, strings.Join(parts, ", "))
+		}
+	}
+}
+
+// genTypes rewrites *pkg.T type expressions to pkg.T, and function
+// types that hold closures beyond a call (results, fields, elements,
+// globals) to owning closures *func(...) (0004).
+func (t *translator) genTypes(f *ast.File) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		if ft, ok := n.(*ast.FuncType); ok && t.owningFuncType(ft) {
+			t.wrapNode(ft, "*", "", lvAdapt)
+		}
+		if lit, ok := n.(*ast.FuncLit); ok && t.escapingLit(lit) {
+			t.wrapNode(lit, "&", "", lvAdapt)
+		}
+		if s, ok := n.(*ast.StarExpr); ok {
+			if tv, ok := t.info.Types[s]; ok && tv.IsType() && t.stdPtr(tv.Type) {
+				t.replaceNode(s, t.srcOf(s.X))
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// ---- uses of borrowed variables ----
+
+// borrowKind: how a variable is represented in GBC.
+func (t *translator) borrowMode(v *types.Var) (mode, bool) {
+	if v == nil {
+		return 0, false
+	}
+	m, ok := t.borrowed[v]
+	return m, ok && m != mOwned
+}
+
+// genUse inserts "(*x)" (or "clone(*x)") where a borrowed variable of a
+// value type is used as a value.
+func (t *translator) genUse(id *ast.Ident) {
+	v, _ := t.info.Uses[id].(*types.Var)
+	m, ok := t.borrowMode(v)
+	if !ok || t.handled[id] {
+		return
+	}
+	switch m {
+	case mView, mMutView:
+		return
+	case mRefBox, mMutBox:
+		if p, ok := t.parent[id].(*ast.BinaryExpr); ok && (isNilExpr(t, p.X) || isNilExpr(t, p.Y)) {
+			t.wrapNode(id, "(*", ")", lvDeref)
+		}
+		return
+	}
+	if t.isBox(v.Type()) {
+		return // ref[T]/mut[T] for a Go *T: Go code dereferences explicitly
+	}
+	if _, ok := v.Type().Underlying().(*types.Interface); ok {
+		return // an interface reference designates the dynamic value
+	}
+	var n ast.Node = id
+	for {
+		if p, ok := t.parent[n].(*ast.ParenExpr); ok {
+			n = p
+			continue
+		}
+		break
+	}
+	switch p := t.parent[n].(type) {
+	case *ast.SelectorExpr:
+		if p.X == n {
+			return
+		}
+	case *ast.IndexExpr:
+		if p.X == n {
+			return
+		}
+		if t.cloneBorrowed(id, v, n.(ast.Expr)) {
+			return
+		}
+	case *ast.SliceExpr:
+		if p.X == n {
+			if _, ok := v.Type().Underlying().(*types.Basic); !ok {
+				return
+			}
+		}
+	case *ast.UnaryExpr:
+		if p.Op == token.AND {
+			return // handled by the call-site adaptation
+		}
+	case *ast.CallExpr:
+		if unparen(p.Fun) != n {
+			if b, ok := t.builtinName(p); ok && (b == "len" || b == "cap") {
+				return
+			}
+			if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
+				if strings.HasPrefix(fn.Name(), "Print") || strings.HasPrefix(fn.Name(), "Fprint") {
+					return // fmt prints what a reference refers to
+				}
+			}
+			if ms := t.argModes(p); ms != nil {
+				if i := argIndex(p, n.(ast.Expr)); i >= 0 && i < len(ms) && ms[i] != mOwned {
+					return // reborrow
+				}
+			}
+			if t.cloneBorrowed(id, v, n.(ast.Expr)) {
+				return
+			}
+		}
+	default:
+		if t.cloneBorrowed(id, v, n.(ast.Expr)) {
+			return
+		}
+	}
+	t.wrapNode(id, "(*", ")", lvDeref)
+}
+
+// cloneBorrowed writes clone(*x) for a borrowed variable used where an
+// owned value is needed, when the clone is exact (or -clone).
+func (t *translator) cloneBorrowed(id *ast.Ident, v *types.Var, e ast.Expr) bool {
+	if isCopy(v.Type()) || !t.ownedContext(e) {
+		return false
+	}
+	if !t.exactClone(v.Type()) {
+		if !t.opts.Clone {
+			return false
+		}
+		t.warnf(id.Pos(), "-clone: %s is copied here (Go shares it; the copies differ if either is modified afterwards)", id.Name)
+	}
+	t.wrapNode(id, "clone(*", ")", lvDeref)
+	return true
+}
+
+// ownedContext reports whether expression e is consumed by value
+// (stored, returned, passed to an owned parameter).
+func (t *translator) ownedContext(e ast.Expr) bool {
+	switch p := t.parent[e].(type) {
+	case *ast.AssignStmt:
+		for _, r := range p.Rhs {
+			if r == e {
+				return true
+			}
+		}
+	case *ast.ValueSpec, *ast.ReturnStmt, *ast.CompositeLit, *ast.SendStmt:
+		return true
+	case *ast.KeyValueExpr:
+		return p.Value == e
+	case *ast.IndexExpr:
+		// a map key stored by an assignment (m[k] = v, m[k]++)
+		if p.Index == e {
+			if _, isMap := t.typeOf(p.X).Underlying().(*types.Map); isMap {
+				switch q := t.parent[p].(type) {
+				case *ast.IncDecStmt:
+					return true
+				case *ast.AssignStmt:
+					for _, l := range q.Lhs {
+						if l == ast.Expr(p) {
+							return true
+						}
+					}
+				}
+			}
+		}
+	case *ast.CallExpr:
+		if b, ok := t.builtinName(p); ok {
+			return b == "append" || b == "panic"
+		}
+		if tv, ok := t.info.Types[p.Fun]; ok && tv.IsType() {
+			return true
+		}
+		return true
+	}
+	return false
+}
+
+// ---- call sites ----
+
+func (t *translator) genCall(call *ast.CallExpr) {
+	if _, ok := t.parent[call].(*ast.GoStmt); ok {
+		return
+	}
+	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" && strings.HasPrefix(fn.Name(), "Fprint") && len(call.Args) > 0 {
+		w := call.Args[0]
+		m := mRef
+		if t.writerIsMut(t.typeOf(w)) {
+			m = mMut
+		}
+		t.adaptArg(w, m)
+		return
+	}
+	t.genVariadicCall(call)
+	ms := t.argModes(call)
+	if ms == nil {
+		return
+	}
+	for i, a := range call.Args {
+		if i >= len(ms) {
+			break
+		}
+		if call.Ellipsis.IsValid() && i == len(call.Args)-1 {
+			if b, ok := t.builtinName(call); ok && b == "append" {
+				t.adaptArg(a, mView)
+			}
+			continue
+		}
+		if ms[i] != mOwned {
+			t.adaptArg(a, ms[i])
+		}
+	}
+}
+
+// adaptArg makes argument a fit a parameter of mode m.
+func (t *translator) adaptArg(a ast.Expr, m mode) {
+	ty := t.typeOf(a)
+	x := unparen(a)
+	if isNilExpr(t, x) {
+		return
+	}
+	av := t.varOf(x)
+	am, aBorrowed := t.borrowMode(av)
+	switch m {
+	case mView, mMutView:
+		if _, ok := ty.Underlying().(*types.Slice); !ok {
+			return
+		}
+		if aBorrowed && (am == mView || am == mMutView) {
+			return
+		}
+		if _, ok := x.(*ast.SliceExpr); ok {
+			if m == mMutView {
+				t.wrapNode(a, "mut(", ")", lvAdapt)
+			}
+			return
+		}
+		if aBorrowed {
+			// a ref[[]T]: view its elements
+			if m == mMutView {
+				t.wrapNode(a, "mut((*", ")[:])", lvAdapt)
+			} else {
+				t.wrapNode(a, "(*", ")[:]", lvAdapt)
+			}
+			return
+		}
+		if m == mMutView {
+			t.wrapNode(a, "mut(", "[:])", lvAdapt)
+		} else {
+			t.wrapNode(a, "", "[:]", lvAdapt)
+		}
+	case mRef, mMut:
+		pre := "&"
+		if m == mMut {
+			pre = "mut("
+		}
+		post := ""
+		if m == mMut {
+			post = ")"
+		}
+		if t.isBox(ty) {
+			if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				if _, lit := unparen(u.X).(*ast.CompositeLit); !lit {
+					if v := t.varOf(u.X); v != nil {
+						if _, b := t.borrowMode(v); b {
+							t.replaceNode(a, t.srcOf(u.X)) // &x of a reference: the reference
+							t.markHandled(u.X)
+							return
+						}
+					}
+					if m == mMut {
+						t.replaceNode(u, "mut("+t.srcOf(u.X)+")")
+					}
+					return
+				}
+			}
+			if aBorrowed {
+				switch am {
+				case mRefBox, mMutBox:
+					t.wrapNode(a, pre+"**", post, lvAdapt)
+				}
+				return
+			}
+			if t.addressable(x) {
+				t.wrapNode(a, pre+"*", post, lvAdapt)
+				return
+			}
+			if name := t.hoist(a); name != "" {
+				t.wrapNode(a, pre+"*", post, lvAdapt)
+			}
+			return
+		}
+		if aBorrowed {
+			return
+		}
+		if isCopy(ty) && !t.stdPtr(ty) {
+			if _, ok := x.(*ast.BasicLit); !ok {
+				if tv, ok := t.info.Types[x]; !ok || tv.Value == nil {
+					return
+				}
+			}
+		}
+		if t.addressable(x) || isConstExpr(t, x) && isBasicLit(x) || t.isConstIdent(x) {
+			t.wrapNode(a, pre, post, lvAdapt)
+			return
+		}
+		if t.hoist(a) != "" {
+			t.wrapNode(a, pre, post, lvAdapt)
+		}
+	case mRefBox, mMutBox:
+		if aBorrowed {
+			return
+		}
+		pre, post := "&", ""
+		if m == mMutBox {
+			pre, post = "mut(", ")"
+		}
+		if t.addressable(x) {
+			t.wrapNode(a, pre, post, lvAdapt)
+		} else if t.hoist(a) != "" {
+			t.wrapNode(a, pre, post, lvAdapt)
+		}
+	}
+}
+
+func (t *translator) markHandled(e ast.Expr) {
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			t.handled[id] = true
+		}
+		return true
+	})
+}
+
+func isBasicLit(e ast.Expr) bool {
+	_, ok := e.(*ast.BasicLit)
+	return ok
+}
+
+func isConstExpr(t *translator, e ast.Expr) bool {
+	tv, ok := t.info.Types[e]
+	return ok && tv.Value != nil
+}
+
+func (t *translator) isConstIdent(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		_, ok := t.info.Uses[x].(*types.Const)
+		return ok
+	case *ast.SelectorExpr:
+		_, ok := t.info.Uses[x.Sel].(*types.Const)
+		return ok
+	}
+	return false
+}
+
+// addressable reports whether GBC can borrow e in place.
+func (t *translator) addressable(e ast.Expr) bool {
+	switch x := unparen(e).(type) {
+	case *ast.Ident:
+		_, ok := t.info.Uses[x].(*types.Var)
+		return ok
+	case *ast.SelectorExpr:
+		if sel := t.info.Selections[x]; sel != nil {
+			return sel.Kind() == types.FieldVal
+		}
+		_, ok := t.info.Uses[x.Sel].(*types.Var) // pkg.Var
+		return ok
+	case *ast.IndexExpr:
+		return true
+	case *ast.StarExpr:
+		return true
+	}
+	return false
+}
+
+// hoist moves a non-addressable argument into a temporary declared
+// before the enclosing statement; it returns "" (and reports) when there
+// is no statement to place it before.
+func (t *translator) hoist(e ast.Expr) string {
+	stmt, ok := t.hoistPoint(e)
+	if !ok {
+		t.errorf(e.Pos(), "%s must be borrowed but is not addressable here; assign it to a variable first", t.srcOf(e))
+		return ""
+	}
+	t.tmp++
+	name := fmt.Sprintf("_t%d", t.tmp)
+	for t.usedName(name) {
+		t.tmp++
+		name = fmt.Sprintf("_t%d", t.tmp)
+	}
+	t.edFor(e).hoistExpr(t.off(stmt.Pos()), t.off(e.Pos()), t.off(e.End()), name)
+	return name
+}
+
+// hoistPoint finds the statement (in a statement list) before which a
+// temporary for e can be declared without changing evaluation.
+func (t *translator) hoistPoint(e ast.Node) (ast.Stmt, bool) {
+	var prev ast.Node = e
+	for n := t.parent[e]; n != nil; prev, n = n, t.parent[n] {
+		switch s := n.(type) {
+		case *ast.FuncLit, *ast.FuncDecl:
+			return nil, false
+		case *ast.ForStmt:
+			if prev == s.Cond || prev == s.Post {
+				return nil, false
+			}
+		case *ast.IfStmt:
+			if prev == s.Cond && s.Init != nil {
+				return nil, false
+			}
+			if _, elseIf := t.parent[s].(*ast.IfStmt); elseIf && (prev == s.Cond || prev == s.Init) {
+				return nil, false
+			}
+		case *ast.SwitchStmt:
+			if prev == s.Tag && s.Init != nil {
+				return nil, false
+			}
+		case *ast.BinaryExpr:
+			if (s.Op == token.LAND || s.Op == token.LOR) && prev == s.Y {
+				return nil, false
+			}
+		}
+		if st, ok := n.(ast.Stmt); ok {
+			switch t.parent[n].(type) {
+			case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
+				if _, isCase := n.(*ast.CaseClause); !isCase {
+					return st, true
+				}
+			}
+		}
+	}
+	return nil, false
+}
+
+// ---- range loops ----
+
+func (t *translator) genRange(r *ast.RangeStmt) {
+	plan := t.ranges[r]
+	if plan == nil {
+		if v := t.varOf(r.X); v != nil {
+			if m, ok := t.borrowMode(v); ok && (m == mRef || m == mMut) && !t.isBox(v.Type()) {
+				t.handled[unparen(r.X).(*ast.Ident)] = true
+				t.wrapNode(r.X, "*", "", lvDeref)
+			}
+		}
+		return
+	}
+	vid := r.Value.(*ast.Ident)
+	if _, isMap := t.typeOf(r.X).Underlying().(*types.Map); isMap {
+		t.insertAt(r.Body.Lbrace+1, fmt.Sprintf(" %s := clone(*%s);", vid.Name, vid.Name))
+		return
+	}
+	idx := plan.idx
+	if idx == "" {
+		idx = t.srcOf(r.Key)
+	}
+	var xs string
+	switch unparen(r.X).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		xs = t.srcOf(r.X)
+	default:
+		// a call or literal: range over a temporary
+		if xs = t.hoist(r.X); xs == "" {
+			return
+		}
+	}
+	t.replaceRange(r.Key.Pos(), r.Value.End(), idx)
+	if _, isPtr := t.typeOf(r.X).Underlying().(*types.Pointer); isPtr {
+		xs = "(*" + xs + ")"
+	}
+	init := fmt.Sprintf(" %s := &%s[%s];", vid.Name, xs, idx)
+	if plan.clone {
+		init = fmt.Sprintf(" %s := clone(%s[%s]);", vid.Name, xs, idx)
+	}
+	t.insertAt(r.Body.Lbrace+1, init)
+}
+
+// ---- sort comparators ----
+
+func (t *translator) genComparator(lit *ast.FuncLit) {
+	p := t.cmpRefs[lit]
+	if p == nil {
+		return
+	}
+	if p.bad.IsValid() {
+		t.errorf(p.bad, "the sort comparator uses its index other than as %s[i]; GBC comparators receive the elements (func(a, b ref[T]) bool)", p.slice)
+		return
+	}
+	et := t.gbcType(p.elem)
+	t.replaceRange(p.params.Opening, p.params.Closing+1, fmt.Sprintf("(%s, %s ref[%s])", p.a, p.b, et))
+	for v, name := range map[*types.Var]string{p.i: p.a, p.j: p.b} {
+		for _, id := range t.uses[v] {
+			ix := t.parent[id].(*ast.IndexExpr)
+			t.replaceNode(ix, "(*"+name+")")
+			t.markHandled(ix)
+		}
+	}
+}
+
+// owningFuncType reports whether a function type expression is in a
+// position that owns the closure: a result, a struct field, an element
+// or a package-level variable.
+func (t *translator) owningFuncType(ft *ast.FuncType) bool {
+	if tv, ok := t.info.Types[ft]; !ok || !tv.IsType() {
+		return false
+	}
+	switch p := t.parent[ft].(type) {
+	case *ast.Field:
+		fl, _ := t.parent[p].(*ast.FieldList)
+		switch q := t.parent[fl].(type) {
+		case *ast.FuncType:
+			return q.Results == fl
+		case *ast.StructType:
+			return true
+		}
+	case *ast.ArrayType:
+		return p.Elt == ast.Expr(ft)
+	case *ast.MapType:
+		return p.Value == ast.Expr(ft)
+	case *ast.ChanType:
+		return true
+	case *ast.ValueSpec:
+		if gd, ok := t.parent[p].(*ast.GenDecl); ok {
+			_, top := t.parent[gd].(*ast.File)
+			return top
+		}
+	}
+	return false
+}
+
+// escapingLit reports whether a function literal outlives the statement
+// that creates it (returned, stored, sent): it becomes an owning closure
+// &func(...) {...} whose captures move into its environment.
+func (t *translator) escapingLit(lit *ast.FuncLit) bool {
+	var n ast.Node = lit
+	for {
+		if p, ok := t.parent[n].(*ast.ParenExpr); ok {
+			n = p
+			continue
+		}
+		break
+	}
+	e := n.(ast.Expr)
+	switch p := t.parent[n].(type) {
+	case *ast.ReturnStmt, *ast.CompositeLit, *ast.SendStmt:
+		return true
+	case *ast.KeyValueExpr:
+		return p.Value == e
+	case *ast.CallExpr:
+		if b, ok := t.builtinName(p); ok && b == "append" {
+			return argIndex(p, e) > 0
+		}
+	case *ast.AssignStmt:
+		for i, r := range p.Rhs {
+			if r != e || i >= len(p.Lhs) {
+				continue
+			}
+			l := p.Lhs[i]
+			if id, ok := l.(*ast.Ident); ok {
+				v, _ := t.info.Defs[id].(*types.Var)
+				if v == nil {
+					v, _ = t.info.Uses[id].(*types.Var)
+				}
+				if v == nil {
+					return false
+				}
+				if v.Parent() == t.pkg.Scope() {
+					return true
+				}
+				return t.effects(v)&effEscape != 0
+			}
+			return true // a field, element or map entry
+		}
+	case *ast.ValueSpec:
+		if v := t.definedBy(e); v != nil {
+			return v.Parent() == t.pkg.Scope() || t.effects(v)&effEscape != 0
+		}
+	}
+	return false
+}
+
+// genVariadicCall passes the variadic arguments of a call of a package
+// function as a slice literal (f(a, b, c) -> f(a, []T{b, c})).
+func (t *translator) genVariadicCall(call *ast.CallExpr) {
+	fn := t.calleeFunc(call)
+	if fn == nil || t.funcs[fn] == nil {
+		return
+	}
+	sig := fn.Type().(*types.Signature)
+	if !sig.Variadic() {
+		return
+	}
+	if call.Ellipsis.IsValid() {
+		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
+		return
+	}
+	n := sig.Params().Len() - 1
+	st := t.gbcType(sig.Params().At(n).Type())
+	if len(call.Args) <= n {
+		sep := ""
+		if n > 0 {
+			sep = ", "
+		}
+		t.insertAt(call.Rparen, sep+st+"{}")
+		return
+	}
+	t.wrapRange(call.Args[n].Pos(), call.Args[len(call.Args)-1].End(), st+"{", "}")
+}
+
+func (t *translator) wrapRange(from, to token.Pos, pre, post string) {
+	t.ed[t.fileIndex(from)].wrap(t.off(from), t.off(to), pre, post, lvClone+3)
+}

@@ -1,0 +1,1060 @@
+package translate
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+// Effects of one use of a variable (docs/design/0016-translator.md).
+type effect uint
+
+const (
+	effRead     effect = 1 << iota
+	effMut             // writes data behind the variable (visible to the caller in Go)
+	effLocal           // writes the variable's own value (a local copy in Go)
+	effReassign        // assigns the variable itself
+	effEscape          // moves the value somewhere (stored, returned, sent, ...)
+	effNil             // compared with nil
+)
+
+// rangePlan describes a range loop over a slice/array whose element
+// variable is not Copy: the loop iterates by index and binds the element
+// as a borrow (ref) or as a clone.
+type rangePlan struct {
+	elem  *types.Var
+	clone bool
+	idx   string // index variable name to use when the key is blank
+}
+
+// cmpPlan: a sort.Slice comparator func(i, j int) bool rewritten to
+// func(a, b ref[T]) bool.
+type cmpPlan struct {
+	slice  string // source text of the sorted slice
+	i, j   *types.Var
+	a, b   string
+	elem   types.Type
+	bad    token.Pos // a use of i or j other than slice[i] / slice[j]
+	params *ast.FieldList
+}
+
+// unsupported reports Go features the translator does not handle.
+func (t *translator) unsupported() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if n.Type.TypeParams != nil && len(n.Type.TypeParams.List) > 0 {
+					t.errorf(n.Pos(), "generic functions are not supported by GBC")
+				}
+			case *ast.TypeSpec:
+				if n.TypeParams != nil && len(n.TypeParams.List) > 0 {
+					t.errorf(n.Pos(), "generic types are not supported by GBC")
+				}
+			case *ast.BranchStmt:
+				if n.Tok == token.GOTO {
+					t.errorf(n.Pos(), "goto is not supported by GBC")
+				}
+			}
+			return true
+		})
+		for _, imp := range f.Imports {
+			p := strings.Trim(imp.Path.Value, `"`)
+			if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
+				t.errorf(imp.Pos(), "import %q: only standard packages can be translated", p)
+			}
+		}
+	}
+}
+
+// infer computes parameter/receiver modes (a fixed point over the call
+// graph), interface method mutability, range plans and comparator plans.
+func (t *translator) infer() {
+	t.modes = map[*types.Var]mode{}
+	t.ifaceMut = map[*types.Func]bool{}
+	t.ranges = map[*ast.RangeStmt]*rangePlan{}
+	t.addrMut = map[*ast.UnaryExpr]bool{}
+	t.cmpRefs = map[*ast.FuncLit]*cmpPlan{}
+	t.borrowed = map[*types.Var]mode{}
+	var params []*types.Var
+	for fn, fd := range t.funcs {
+		_ = fn
+		if fd.Recv != nil {
+			for _, fl := range fd.Recv.List {
+				for _, n := range fl.Names {
+					if v, ok := t.info.Defs[n].(*types.Var); ok {
+						params = append(params, v)
+					}
+				}
+			}
+		}
+		for _, fl := range fd.Type.Params.List {
+			if _, ok := fl.Type.(*ast.Ellipsis); ok {
+				continue
+			}
+			for _, n := range fl.Names {
+				if v, ok := t.info.Defs[n].(*types.Var); ok {
+					params = append(params, v)
+				}
+			}
+		}
+	}
+	for _, v := range params {
+		if m, ok := t.initialMode(v); ok {
+			t.modes[v] = m
+		}
+	}
+	for iter := 0; iter < 100; iter++ {
+		changed := false
+		for _, v := range params {
+			cur, ok := t.modes[v]
+			if !ok {
+				continue
+			}
+			m := t.modeFor(v, t.effects(v))
+			if j := joinMode(cur, m); j != cur {
+				t.modes[v] = j
+				changed = true
+			}
+		}
+		if t.unifyMethods() {
+			changed = true
+		}
+		if !changed {
+			break
+		}
+	}
+	for v, m := range t.modes {
+		if m != mOwned {
+			t.borrowed[v] = m
+		}
+	}
+	t.planLocals()
+}
+
+// initialMode is the optimistic starting mode of a parameter; ok is false
+// for parameters the translator leaves unchanged (Copy types, channels,
+// functions, rc types).
+func (t *translator) initialMode(v *types.Var) (mode, bool) {
+	ty := v.Type()
+	if isCopy(ty) {
+		return 0, false
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Chan, *types.Signature:
+		return 0, false
+	case *types.Slice:
+		return mView, true
+	case *types.Pointer:
+		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+			return 0, false
+		}
+		return mRef, true
+	}
+	return mRef, true
+}
+
+// modeFor maps the effects of a parameter's uses to its GBC mode.
+func (t *translator) modeFor(v *types.Var, e effect) mode {
+	ty := v.Type()
+	switch u := ty.Underlying().(type) {
+	case *types.Slice:
+		if e&(effEscape|effReassign|effLocal) != 0 {
+			return mOwned
+		}
+		if e&effMut != 0 {
+			return mMutView
+		}
+		return mView
+	case *types.Map, *types.Interface:
+		if _, isIface := u.(*types.Interface); isIface && e&effNil != 0 {
+			return mOwned // a borrowed interface is never nil in GBC
+		}
+		if e&(effEscape|effReassign|effLocal) != 0 {
+			return mOwned
+		}
+		if e&effMut != 0 {
+			return mMut
+		}
+		return mRef
+	case *types.Pointer:
+		_ = u
+		if t.isReceiver(v) {
+			if e&(effMut|effLocal) != 0 {
+				return mMut
+			}
+			return mRef
+		}
+		if e&(effEscape|effReassign) != 0 {
+			return mOwned
+		}
+		if e&effNil != 0 {
+			if e&(effMut|effLocal) != 0 {
+				return mMutBox
+			}
+			return mRefBox
+		}
+		if e&(effMut|effLocal) != 0 {
+			return mMut
+		}
+		return mRef
+	}
+	// strings, structs, arrays (value types)
+	if t.isReceiver(v) {
+		return mRef // a non-Copy value receiver: borrowed
+	}
+	if e&(effReassign|effLocal) != 0 {
+		return mOwned
+	}
+	if e&effEscape != 0 && !t.exactClone(ty) {
+		return mOwned
+	}
+	if e&effMut != 0 {
+		return mMut
+	}
+	return mRef
+}
+
+func (t *translator) isReceiver(v *types.Var) bool {
+	for _, fd := range t.funcs {
+		if fd.Recv != nil {
+			for _, fl := range fd.Recv.List {
+				for _, n := range fl.Names {
+					if t.info.Defs[n] == v {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// joinMode is the least mode allowing both a and b.
+func joinMode(a, b mode) mode {
+	if a == b {
+		return a
+	}
+	if a == mOwned || b == mOwned {
+		return mOwned
+	}
+	rank := func(m mode) int {
+		switch m {
+		case mRef, mView:
+			return 0
+		case mMut, mMutView, mRefBox:
+			return 1
+		case mMutBox:
+			return 2
+		}
+		return 3
+	}
+	box := func(m mode) bool { return m == mRefBox || m == mMutBox }
+	if box(a) || box(b) {
+		if a == mMutBox || b == mMutBox || a == mMut || b == mMut {
+			return mMutBox
+		}
+		return mRefBox
+	}
+	if rank(a) >= rank(b) {
+		return a
+	}
+	return b
+}
+
+// effects unions the effects of every use of v.
+func (t *translator) effects(v *types.Var) effect {
+	var e effect
+	for _, id := range t.uses[v] {
+		e |= t.useEffect(id)
+	}
+	return e
+}
+
+// useEffect classifies one use of a variable by its context.
+func (t *translator) useEffect(id *ast.Ident) effect { return t.placeEffect(id, id) }
+
+// placeEffect classifies the use of a place expression (rooted at id).
+func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
+	var n ast.Node = start
+	proj, indirect := false, false
+	if _, ok := t.typeOf(id).Underlying().(*types.Pointer); ok {
+		// the variable itself is a pointer: writes through it are visible
+		// to the caller
+	}
+	for {
+		p := t.parent[n]
+		switch p := p.(type) {
+		case *ast.ParenExpr:
+			n = p
+			continue
+		case *ast.SelectorExpr:
+			if p.X == n {
+				sel := t.info.Selections[p]
+				if sel != nil && sel.Kind() == types.FieldVal {
+					if fv, _ := sel.Obj().(*types.Var); t.guardedBy[fv] != nil {
+						return effRead // guarded data: reached through a shared borrow of the mutex
+					}
+					if sel.Indirect() || isPointer(t.typeOf(p.X)) {
+						indirect = true
+					}
+					proj = true
+					n = p
+					continue
+				}
+				if sel != nil && sel.Kind() == types.MethodVal {
+					if call, ok := t.parent[p].(*ast.CallExpr); ok && unparen(call.Fun) == p {
+						return t.inGo(id, t.methodEffect(p, sel, indirect || isPointer(t.typeOf(p.X))))
+					}
+					return effEscape
+				}
+			}
+		case *ast.IndexExpr:
+			if p.X == n {
+				switch t.typeOf(p.X).Underlying().(type) {
+				case *types.Slice, *types.Map, *types.Pointer:
+					indirect = true
+				}
+				proj = true
+				n = p
+				continue
+			}
+			return effRead
+		case *ast.StarExpr:
+			if p.X == n {
+				indirect = true
+				proj = true
+				n = p
+				continue
+			}
+		case *ast.SliceExpr:
+			if p.X == n {
+				if _, ok := t.typeOf(p.X).Underlying().(*types.Basic); ok {
+					return effRead // substring: a copy
+				}
+				if _, ok := t.typeOf(p.X).Underlying().(*types.Slice); ok {
+					indirect = true
+				}
+				proj = true
+				n = p
+				continue
+			}
+			return effRead
+		}
+		break
+	}
+	return t.inGo(id, t.ctxEffect(n.(ast.Expr), proj, indirect))
+}
+
+func isPointer(ty types.Type) bool {
+	_, ok := ty.Underlying().(*types.Pointer)
+	return ok
+}
+
+// inGo adds effEscape for uses inside a goroutine literal (go func(){...}()):
+// the goroutine takes what it uses.
+func (t *translator) inGo(id *ast.Ident, e effect) effect {
+	for n := t.parent[ast.Node(id)]; n != nil; n = t.parent[n] {
+		if fl, ok := n.(*ast.FuncLit); ok {
+			if call, ok := t.parent[fl].(*ast.CallExpr); ok && call.Fun == fl {
+				if _, ok := t.parent[call].(*ast.GoStmt); ok && !t.isWGGo(call) {
+					return e | effEscape
+				}
+			}
+		}
+		if _, ok := n.(*ast.FuncDecl); ok {
+			break
+		}
+	}
+	return e
+}
+
+func write(indirect bool) effect {
+	if indirect {
+		return effMut
+	}
+	return effLocal
+}
+
+// methodEffect is the effect of calling method sel on a receiver
+// expression.
+func (t *translator) methodEffect(se *ast.SelectorExpr, sel *types.Selection, indirect bool) effect {
+	fn, _ := sel.Obj().(*types.Func)
+	if fn == nil {
+		return effRead
+	}
+	if t.recvMode(fn) == mMut {
+		if _, ok := t.typeOf(se.X).Underlying().(*types.Interface); ok {
+			return effMut
+		}
+		return write(indirect)
+	}
+	return effRead
+}
+
+// recvMode is the GBC receiver mode of a method.
+func (t *translator) recvMode(fn *types.Func) mode {
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() == nil {
+		return mOwned
+	}
+	if _, ok := sig.Recv().Type().Underlying().(*types.Interface); ok {
+		if t.ifaceMut[fn] {
+			return mMut
+		}
+		return mRef
+	}
+	if fd := t.funcs[fn]; fd != nil {
+		if fd.Recv != nil && len(fd.Recv.List[0].Names) > 0 {
+			if v, ok := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var); ok {
+				if m, ok := t.modes[v]; ok {
+					return m
+				}
+			}
+		}
+		if _, ok := sig.Recv().Type().(*types.Pointer); ok {
+			return mRef // unnamed receiver: no uses
+		}
+		return mOwned
+	}
+	if s := loadStdSigs()[qualifiedName(fn)]; s != nil {
+		return s.recv
+	}
+	if fn.Pkg() != nil && (fn.Pkg().Path() == "sync" || fn.Pkg().Path() == "sync/atomic") {
+		return mRef // shared operations
+	}
+	return mRef
+}
+
+// ctxEffect classifies the use of expression n (a place rooted at the
+// variable) by its parent.
+func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
+	escape := func() effect {
+		if isCopy(t.typeOf(n)) {
+			return effRead
+		}
+		if proj {
+			return effRead // moved out of a projection: repaired by clone or rejected
+		}
+		return effEscape
+	}
+	switch p := t.parent[n].(type) {
+	case *ast.AssignStmt:
+		for i, l := range p.Lhs {
+			if l == n {
+				if proj {
+					return write(indirect)
+				}
+				if _, isSlice := t.typeOf(n).Underlying().(*types.Slice); isSlice && len(p.Rhs) == len(p.Lhs) {
+					if se, ok := unparen(p.Rhs[i]).(*ast.SliceExpr); ok && p.Tok == token.ASSIGN && t.srcOf(se.X) == t.srcOf(n) {
+						return effRead // m = m[a:b]: a view can be narrowed in place
+					}
+				}
+				return effReassign
+			}
+		}
+		return escape()
+	case *ast.IncDecStmt:
+		if proj {
+			return write(indirect)
+		}
+		return effReassign
+	case *ast.ValueSpec, *ast.ReturnStmt:
+		return escape()
+	case *ast.CompositeLit:
+		return escape()
+	case *ast.KeyValueExpr:
+		if p.Value == n {
+			if _, ok := t.parent[p].(*ast.CompositeLit); ok {
+				return escape()
+			}
+		}
+		return effRead
+	case *ast.SendStmt:
+		if p.Value == n {
+			return escape()
+		}
+		return effRead
+	case *ast.CallExpr:
+		if unparen(p.Fun) == n {
+			return effRead
+		}
+		return t.argEffect(p, n, escape, indirect)
+	case *ast.UnaryExpr:
+		if p.Op == token.AND {
+			return t.addrEffect(p, indirect)
+		}
+		return effRead
+	case *ast.RangeStmt:
+		if p.X == n {
+			return effRead
+		}
+		return effReassign
+	case *ast.TypeAssertExpr:
+		// a type switch with "case nil" tests the interface for nil
+		var sw ast.Node = t.parent[p]
+		if _, ok := sw.(*ast.AssignStmt); ok {
+			sw = t.parent[sw]
+		} else if _, ok := sw.(*ast.ExprStmt); ok {
+			sw = t.parent[sw]
+		}
+		if ts, ok := sw.(*ast.TypeSwitchStmt); ok {
+			for _, c := range ts.Body.List {
+				for _, x := range c.(*ast.CaseClause).List {
+					if isNilExpr(t, x) {
+						return effRead | effNil
+					}
+				}
+			}
+		}
+		return effRead
+	case *ast.BinaryExpr:
+		if p.Op == token.EQL || p.Op == token.NEQ {
+			if isNilExpr(t, p.X) || isNilExpr(t, p.Y) {
+				return effRead | effNil
+			}
+		}
+		return effRead
+	}
+	return effRead
+}
+
+func isNilExpr(t *translator, e ast.Expr) bool {
+	id, ok := unparen(e).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, isNil := t.info.Uses[id].(*types.Nil)
+	return isNil
+}
+
+// addrEffect: &place — what the pointer is used for.
+func (t *translator) addrEffect(u *ast.UnaryExpr, indirect bool) effect {
+	switch p := t.parent[u].(type) {
+	case *ast.CallExpr:
+		if unparen(p.Fun) == ast.Expr(u) {
+			return effRead
+		}
+		ms := t.argModes(p)
+		i := argIndex(p, u)
+		if ms != nil && i >= 0 && i < len(ms) {
+			switch ms[i] {
+			case mRef, mRefBox, mView:
+				return effRead
+			case mOwned:
+				return effEscape
+			}
+		}
+	case *ast.AssignStmt, *ast.ValueSpec:
+		// p := &x: depends on how the pointer is used
+		if v := t.definedBy(u); v != nil {
+			e := t.effects(v)
+			if e&(effEscape|effReassign) != 0 {
+				return effEscape
+			}
+			if e&(effMut|effLocal) != 0 {
+				return write(indirect)
+			}
+			return effRead
+		}
+	}
+	return write(indirect)
+}
+
+// definedBy returns the variable initialized by expression e in
+// "v := e" / "var v = e".
+func (t *translator) definedBy(e ast.Expr) *types.Var {
+	switch p := t.parent[e].(type) {
+	case *ast.AssignStmt:
+		if p.Tok == token.DEFINE && len(p.Lhs) == len(p.Rhs) {
+			for i, r := range p.Rhs {
+				if r == e {
+					if id, ok := p.Lhs[i].(*ast.Ident); ok {
+						v, _ := t.info.Defs[id].(*types.Var)
+						return v
+					}
+				}
+			}
+		}
+	case *ast.ValueSpec:
+		for i, r := range p.Values {
+			if r == e && i < len(p.Names) {
+				v, _ := t.info.Defs[p.Names[i]].(*types.Var)
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+func argIndex(call *ast.CallExpr, e ast.Expr) int {
+	for i, a := range call.Args {
+		if a == e {
+			return i
+		}
+	}
+	return -1
+}
+
+// argEffect: the variable (or a projection of it) is argument n of call.
+func (t *translator) argEffect(call *ast.CallExpr, n ast.Expr, escape func() effect, indirect bool) effect {
+	if _, ok := t.parent[call].(*ast.GoStmt); ok && !t.isWGGo(call) {
+		return escape()
+	}
+	i := argIndex(call, n)
+	if b, ok := t.builtinName(call); ok {
+		switch b {
+		case "len", "cap", "print", "println", "min", "max", "close", "new", "make", "complex", "real", "imag":
+			return effRead
+		case "append":
+			if i == 0 {
+				if _, ok := t.parent[call].(*ast.AssignStmt); ok {
+					return escape()
+				}
+				return escape()
+			}
+			if call.Ellipsis.IsValid() && i == len(call.Args)-1 {
+				return effRead
+			}
+			return escape()
+		case "copy":
+			if i == 0 {
+				return effMut
+			}
+			return effRead
+		case "delete", "clear":
+			return effMut
+		case "panic":
+			return escape()
+		}
+		return effRead
+	}
+	if tv, ok := t.info.Types[call.Fun]; ok && tv.IsType() {
+		// conversion: same-representation conversions of non-Copy
+		// values move
+		if types.Identical(t.typeOf(n).Underlying(), tv.Type.Underlying()) {
+			return escape()
+		}
+		return effRead
+	}
+	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
+		if strings.HasPrefix(fn.Name(), "Fprint") && i == 0 {
+			if t.writerIsMut(t.typeOf(n)) {
+				return effMut
+			}
+		}
+		return effRead
+	}
+	ms := t.argModes(call)
+	if ms == nil || i < 0 {
+		return escape()
+	}
+	if i >= len(ms) {
+		return escape()
+	}
+	switch ms[i] {
+	case mRef, mView, mRefBox:
+		return effRead
+	case mMut, mMutView, mMutBox:
+		if indirect || isPointer(t.typeOf(n)) {
+			return effMut
+		}
+		switch t.typeOf(n).Underlying().(type) {
+		case *types.Slice, *types.Map, *types.Interface:
+			return effMut
+		}
+		return effLocal
+	}
+	return escape()
+}
+
+func (t *translator) builtinName(call *ast.CallExpr) (string, bool) {
+	if id, ok := unparen(call.Fun).(*ast.Ident); ok {
+		if b, ok := t.info.Uses[id].(*types.Builtin); ok {
+			return b.Name(), true
+		}
+	}
+	return "", false
+}
+
+// writerIsMut reports whether the Write method of the writer type has a
+// mutating receiver in GBC (bufio.Writer, strings.Builder).
+func (t *translator) writerIsMut(ty types.Type) bool {
+	ms := types.NewMethodSet(ty)
+	for i := 0; i < ms.Len(); i++ {
+		if fn, ok := ms.At(i).Obj().(*types.Func); ok && fn.Name() == "Write" {
+			return t.recvMode(fn) == mMut
+		}
+	}
+	return false
+}
+
+// argModes returns the GBC modes of the arguments of a call, or nil when
+// unknown (calls of function values).
+func (t *translator) argModes(call *ast.CallExpr) []mode {
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return nil
+	}
+	if fd := t.funcs[fn]; fd != nil {
+		var ms []mode
+		for _, fl := range fd.Type.Params.List {
+			names := fl.Names
+			if len(names) == 0 {
+				ms = append(ms, mOwned)
+				continue
+			}
+			for _, nm := range names {
+				v, _ := t.info.Defs[nm].(*types.Var)
+				if m, ok := t.modes[v]; ok {
+					ms = append(ms, m)
+				} else {
+					ms = append(ms, mOwned)
+				}
+			}
+		}
+		return ms
+	}
+	if fn.Pkg() == nil {
+		return nil
+	}
+	name := qualifiedName(fn)
+	if s := loadStdSigs()[name]; s != nil {
+		return s.params
+	}
+	elemCopy := true
+	if len(call.Args) > 0 {
+		if sl, ok := t.typeOf(call.Args[0]).Underlying().(*types.Slice); ok {
+			elemCopy = isCopy(sl.Elem())
+		}
+	}
+	if ms := builtinSig(name, len(call.Args), elemCopy); ms != nil {
+		return ms
+	}
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		if _, ok := sig.Recv().Type().Underlying().(*types.Interface); ok {
+			return t.ifaceParamModes(fn)
+		}
+	}
+	return nil
+}
+
+// ifaceParamModes: the parameter modes of an interface method are those
+// of its implementations in the package (unified by unifyMethods).
+func (t *translator) ifaceParamModes(m *types.Func) []mode {
+	for fn, fd := range t.funcs {
+		if fn.Name() != m.Name() || fd.Recv == nil {
+			continue
+		}
+		recv := fn.Type().(*types.Signature).Recv().Type()
+		it, _ := m.Type().(*types.Signature).Recv().Type().Underlying().(*types.Interface)
+		if it == nil || !(types.Implements(recv, it) || types.Implements(types.NewPointer(recv), it)) {
+			continue
+		}
+		var call ast.CallExpr
+		_ = call
+		var ms []mode
+		for _, fl := range fd.Type.Params.List {
+			for _, nm := range fl.Names {
+				v, _ := t.info.Defs[nm].(*types.Var)
+				if mm, ok := t.modes[v]; ok {
+					ms = append(ms, mm)
+				} else {
+					ms = append(ms, mOwned)
+				}
+			}
+		}
+		return ms
+	}
+	return nil
+}
+
+// unifyMethods makes the implementations of each interface method agree
+// on parameter modes, marks interface methods mutating when an
+// implementation mutates, and forces io.Reader/io.Writer shapes.
+func (t *translator) unifyMethods() bool {
+	changed := false
+	type impl struct {
+		fn     *types.Func
+		params []*types.Var
+	}
+	byIface := map[*types.Func][]impl{}
+	var ifaces []*types.Func
+	scope := t.pkg.Scope()
+	for _, name := range scope.Names() {
+		tn, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		it, ok := tn.Type().Underlying().(*types.Interface)
+		if !ok {
+			continue
+		}
+		for i := 0; i < it.NumMethods(); i++ {
+			m := it.Method(i)
+			ifaces = append(ifaces, m)
+			for fn, fd := range t.funcs {
+				if fn.Name() != m.Name() || fd.Recv == nil {
+					continue
+				}
+				recv := fn.Type().(*types.Signature).Recv().Type()
+				base := recv
+				if p, ok := recv.(*types.Pointer); ok {
+					base = p.Elem()
+				}
+				if !types.Implements(base, it) && !types.Implements(types.NewPointer(base), it) {
+					continue
+				}
+				byIface[m] = append(byIface[m], impl{fn: fn, params: t.paramVars(fd)})
+			}
+		}
+	}
+	for _, m := range ifaces {
+		impls := byIface[m]
+		mut := false
+		for _, im := range impls {
+			if t.recvMode(im.fn) == mMut {
+				mut = true
+			}
+		}
+		if mut && !t.ifaceMut[m] {
+			t.ifaceMut[m] = true
+			changed = true
+		}
+		n := m.Type().(*types.Signature).Params().Len()
+		for k := 0; k < n; k++ {
+			var j mode = -1
+			for _, im := range impls {
+				if k < len(im.params) {
+					if mm, ok := t.modes[im.params[k]]; ok {
+						if j < 0 {
+							j = mm
+						} else {
+							j = joinMode(j, mm)
+						}
+					}
+				}
+			}
+			if j < 0 {
+				continue
+			}
+			for _, im := range impls {
+				if k < len(im.params) {
+					if mm, ok := t.modes[im.params[k]]; ok && mm != j {
+						t.modes[im.params[k]] = j
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	// io.Reader / io.Writer implementations
+	for fn, fd := range t.funcs {
+		if fd.Recv == nil {
+			continue
+		}
+		ps := t.paramVars(fd)
+		sig := fn.Type().(*types.Signature)
+		if len(ps) == 1 && sig.Results().Len() == 2 && types.Identical(ps[0].Type(), types.NewSlice(types.Typ[types.Byte])) {
+			want := mOwned
+			switch fn.Name() {
+			case "Read":
+				want = mMutView
+			case "Write":
+				want = mView
+			default:
+				continue
+			}
+			if m, ok := t.modes[ps[0]]; ok && m != want && m != mOwned {
+				t.modes[ps[0]] = want
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func (t *translator) paramVars(fd *ast.FuncDecl) []*types.Var {
+	var out []*types.Var
+	for _, fl := range fd.Type.Params.List {
+		for _, nm := range fl.Names {
+			v, _ := t.info.Defs[nm].(*types.Var)
+			out = append(out, v)
+		}
+		if len(fl.Names) == 0 {
+			out = append(out, nil)
+		}
+	}
+	return out
+}
+
+// planLocals decides range loops, address-of locals and comparators.
+func (t *translator) planLocals() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.RangeStmt:
+				t.planRange(n)
+			case *ast.UnaryExpr:
+				if _, lit := unparen(n.X).(*ast.CompositeLit); n.Op == token.AND && !lit {
+					if v := t.definedBy(n); v != nil {
+						e := t.effects(v)
+						if e&(effMut|effLocal) != 0 {
+							t.addrMut[n] = true
+							t.borrowed[v] = mMut
+						} else if e&(effEscape|effReassign) == 0 {
+							t.borrowed[v] = mRef
+						}
+					}
+				}
+			case *ast.CallExpr:
+				t.planComparator(n)
+			}
+			return true
+		})
+	}
+}
+
+func (t *translator) planRange(r *ast.RangeStmt) {
+	if r.Tok != token.DEFINE {
+		return
+	}
+	if _, isMap := t.typeOf(r.X).Underlying().(*types.Map); isMap {
+		// GBC binds non-Copy map keys (and values) as ref[...]
+		if kid, ok := r.Key.(*ast.Ident); ok && !isBlank(kid) {
+			if kv, _ := t.info.Defs[kid].(*types.Var); kv != nil && !isCopy(kv.Type()) {
+				t.borrowed[kv] = mRef
+			}
+		}
+	}
+	if r.Value == nil || isBlank(r.Value) {
+		return
+	}
+	id, ok := r.Value.(*ast.Ident)
+	if !ok {
+		return
+	}
+	v, _ := t.info.Defs[id].(*types.Var)
+	if v == nil || isCopy(v.Type()) {
+		return
+	}
+	e := t.effects(v)
+	switch xt := t.typeOf(r.X).Underlying().(type) {
+	case *types.Map:
+		t.borrowed[v] = mRef
+		if e&(effEscape|effReassign|effLocal|effMut) != 0 {
+			if t.exactClone(v.Type()) || t.opts.Clone {
+				t.ranges[r] = &rangePlan{elem: v, clone: true}
+				delete(t.borrowed, v)
+			}
+		}
+		_ = xt
+		return
+	case *types.Slice, *types.Array, *types.Pointer:
+	default:
+		return
+	}
+	plan := &rangePlan{elem: v}
+	if e&(effEscape|effReassign|effLocal) != 0 {
+		if !t.exactClone(v.Type()) && !t.opts.Clone {
+			return // left as is: GBC reports the copy
+		}
+		if !t.exactClone(v.Type()) {
+			t.warnf(r.Value.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
+		}
+		plan.clone = true
+	} else {
+		t.borrowed[v] = mRef
+	}
+	if r.Key == nil || isBlank(r.Key) {
+		plan.idx = t.freshName(r, "i")
+	}
+	t.ranges[r] = plan
+}
+
+// freshName returns a name not used anywhere in the package and not
+// handed out before; the name is remembered per (node, base) so it stays
+// the same across repair rounds.
+func (t *translator) freshName(n ast.Node, base string) string {
+	key := freshKey{n, base}
+	if name, ok := t.freshNames[key]; ok && n != nil {
+		return name
+	}
+	for i := 1; ; i++ {
+		name := "_" + base
+		if i > 1 {
+			name = fmt.Sprintf("_%s%d", base, i)
+		}
+		if t.pkg.Scope().Lookup(name) == nil && !t.usedName(name) && !t.freshTaken[name] {
+			t.freshTaken[name] = true
+			t.freshNames[key] = name
+			return name
+		}
+	}
+}
+
+type freshKey struct {
+	n    ast.Node
+	base string
+}
+
+func (t *translator) usedName(name string) bool {
+	for id := range t.info.Defs {
+		if id.Name == name {
+			return true
+		}
+	}
+	for id := range t.info.Uses {
+		if id.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// planComparator recognizes sort.Slice(x, func(i, j int) bool {...}).
+func (t *translator) planComparator(call *ast.CallExpr) {
+	fn := t.calleeFunc(call)
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "sort" {
+		return
+	}
+	switch fn.Name() {
+	case "Slice", "SliceStable", "SliceIsSorted":
+	default:
+		return
+	}
+	if len(call.Args) != 2 {
+		return
+	}
+	lit, ok := call.Args[1].(*ast.FuncLit)
+	if !ok || len(lit.Type.Params.List) == 0 {
+		return
+	}
+	var vars []*types.Var
+	for _, fl := range lit.Type.Params.List {
+		for _, nm := range fl.Names {
+			v, _ := t.info.Defs[nm].(*types.Var)
+			vars = append(vars, v)
+		}
+	}
+	if len(vars) != 2 || vars[0] == nil || vars[1] == nil {
+		return
+	}
+	sl, ok := t.typeOf(call.Args[0]).Underlying().(*types.Slice)
+	if !ok {
+		return
+	}
+	p := &cmpPlan{slice: t.srcOf(call.Args[0]), i: vars[0], j: vars[1], elem: sl.Elem(), params: lit.Type.Params}
+	p.a, p.b = t.freshName(lit, "a"), t.freshName(lit, "b")
+	for _, v := range []*types.Var{p.i, p.j} {
+		for _, id := range t.uses[v] {
+			ix, ok := t.parent[id].(*ast.IndexExpr)
+			if !ok || ix.Index != ast.Expr(id) || t.srcOf(ix.X) != p.slice {
+				p.bad = id.Pos()
+			}
+		}
+	}
+	t.cmpRefs[lit] = p
+}
