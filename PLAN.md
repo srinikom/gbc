@@ -24,15 +24,20 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M11 | Panic unwinding ✅ | cleanup on panic (deferred calls, destructors), `recover`, `-panic=abort` — `docs/design/0009-panics.md` | proposal + fixtures |
 | M12 | Concurrency ✅ | Send (no borrows) transfer rule, goroutines as OS threads, owned channel handles with explicit `clone`, `select`, scoped goroutines via `sync.WaitGroup.Go` — `docs/design/0010-concurrency.md` | proposal, compile-fail tests for sharing, then enable |
 | M12.1 | Synchronization | `mutex[T]` with lock guards, atomics; the first explicitly Sync types | proposal + fixtures |
+| M12.2 | Shared ownership | explicit `rc[T]` (non-atomic, not Send) with weak references for cycles, `arc[T]` (atomic, Send) for goroutines (`arc[mutex[T]]` for shared mutable state); cost, cycle and thread-safety contract documented; checked mutable cell type as a separate decision | proposal + fixtures, leak checker reports cycles |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
 | M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
 
 ## Decisions needed (open)
 
-* Shared ownership: whether to add an explicit `rc[T]` (non-atomic, cycles
-  leak, not Send) or leave it out.
+* M12.2: how shared values are mutated — read-only only, a checked cell
+  type (runtime borrow flag), or only through `mutex[T]`.
 
 ## Decisions made
+
+* Shared ownership will be added as explicit types (M12.2, after the
+  M12.1 atomics it builds on, before M13/M14): `rc[T]`, weak references,
+  `arc[T]`. Never introduced implicitly (AGENTS.md).
 
 * M12: a type is Send iff it holds no borrow; every type is Sync (no
   interior mutability except internally locked channels). `go` moves its
