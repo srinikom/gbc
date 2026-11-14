@@ -1426,7 +1426,7 @@ func (f *fgen) conv(o ir.Operand, to *types.Type) string {
 	switch {
 	case types.IsString(tu) && types.IsInteger(fu):
 		return fmt.Sprintf("gbc_str_from_rune((int64_t)%s)", x)
-	case types.IsString(tu) && fu.Kind == types.Slice:
+	case types.IsString(tu) && (fu.Kind == types.Slice || types.IsView(fu)):
 		return fmt.Sprintf("({ %s _bs = %s; gbc_str_from_bytes(_bs.ptr, _bs.len); })", f.ctype(from), x)
 	case tu.Kind == types.Slice && types.IsString(fu):
 		return fmt.Sprintf("({ gbc_string _ss = %s; %s _r = %s(_ss.len, _ss.len); if (_ss.len) memcpy(_r.ptr, _ss.ptr, (size_t)_ss.len); _r; })", x, ct, f.makeFn(to))

@@ -1,0 +1,13 @@
+true 6 21 6 30
+"Hello, World! héllo wörld"
+["Hello," "World!" "héllo" "wörld"]
+["a" "b" "" "c"]
+["a" "b,,c"]
+["a," "b," "," "c"]
+["h" "é" "l" "l" "o"]
+x-y-z ababababab   HELLO, WORLD! HÉLLO WÖRLD   àéî abc
+oinky oinky oink moo moo -a-b-c-
+key value true true true true true
+hi hi!! body 4 4
+ab-éab-éab-é 15 coo -1
+"A�B" "abc"

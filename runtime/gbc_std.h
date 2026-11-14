@@ -90,4 +90,97 @@ static double gbc_std_math_Cbrt(double x) { return cbrt(x); }
 static uint64_t gbc_std_math_Float64bits(double f) { uint64_t b; memcpy(&b, &f, 8); return b; }
 static double gbc_std_math_Float64frombits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
 
+/* ---- strconv ---- */
+
+/* Shortest decimal digits that round-trip v (as float64, or float32 when
+ * bits == 32): digits without the point in d (NUL-terminated), returns
+ * the decimal exponent of the first digit (v = 0.d * 10^(exp+1)). */
+static int gbc_std_shortest(double v, int bits, char *d, int *nd) {
+	char tmp[64];
+	int prec;
+	for (prec = 1; prec <= 17; prec++) {
+		snprintf(tmp, sizeof tmp, "%.*e", prec - 1, v);
+		if (bits == 32 ? (float)strtod(tmp, NULL) == (float)v : strtod(tmp, NULL) == v) break;
+	}
+	int n = 0;
+	char *p = tmp;
+	if (*p == '-') p++;
+	for (; *p && *p != 'e'; p++)
+		if (*p != '.') d[n++] = *p;
+	d[n] = 0;
+	*nd = n;
+	return atoi(p + 1);
+}
+
+/* strconv.FormatFloat for the formats b, e, E, f, g, G (x and X panic in
+ * the GBC caller). */
+static gbc_string gbc_std_strconv_formatFloat(double v, uint8_t fmt, int64_t prec, int64_t bits) {
+	gbc_buf b = {0};
+	if (bits == 32) v = (double)(float)v;
+	if (isnan(v)) { gbc_buf_cstr(&b, "NaN"); return gbc_buf_to_string(&b); }
+	if (isinf(v)) { gbc_buf_cstr(&b, v > 0 ? "+Inf" : "-Inf"); return gbc_buf_to_string(&b); }
+	char out[1100];
+	if (prec >= 0) {
+		if (prec > 1000) prec = 1000;
+		char spec[8] = {'%', '.', '*', (char)fmt, 0};
+		snprintf(out, sizeof out, spec, (int)prec, v);
+		gbc_buf_cstr(&b, out);
+		return gbc_buf_to_string(&b);
+	}
+	char d[32];
+	int nd;
+	int exp = gbc_std_shortest(v, (int)bits, d, &nd);
+	if (signbit(v)) gbc_buf_byte(&b, '-');
+	if (v == 0) { d[0] = '0'; d[1] = 0; nd = 1; exp = 0; }
+	char f = (char)fmt;
+	if (f == 'g' || f == 'G') /* shortest: %e when exp < -4 || exp >= 6 */
+		f = (exp < -4 || exp >= 6) ? (f == 'g' ? 'e' : 'E') : 'f';
+	if (f == 'e' || f == 'E') {
+		gbc_buf_byte(&b, d[0]);
+		if (nd > 1) { gbc_buf_byte(&b, '.'); gbc_buf_write(&b, d + 1, nd - 1); }
+		snprintf(out, sizeof out, "%c%c%02d", f, exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
+		gbc_buf_cstr(&b, out);
+	} else {
+		if (exp >= nd - 1) {
+			gbc_buf_write(&b, d, nd);
+			for (int i = 0; i < exp - (nd - 1); i++) gbc_buf_byte(&b, '0');
+		} else if (exp >= 0) {
+			gbc_buf_write(&b, d, exp + 1);
+			gbc_buf_byte(&b, '.');
+			gbc_buf_write(&b, d + exp + 1, nd - exp - 1);
+		} else {
+			gbc_buf_cstr(&b, "0.");
+			for (int i = 0; i < -exp - 1; i++) gbc_buf_byte(&b, '0');
+			gbc_buf_write(&b, d, nd);
+		}
+	}
+	return gbc_buf_to_string(&b);
+}
+
+/* strtod/strtof of a string validated (and stripped of underscores) by
+ * the GBC caller */
+static double gbc_std_strconv_parseFloat(const gbc_string *s, int64_t bits) {
+	char buf[512];
+	char *p = s->len < (int64_t)sizeof buf ? buf : (char *)gbc_alloc(s->len + 1);
+	memcpy(p, s->ptr, (size_t)s->len);
+	p[s->len] = 0;
+	double v = bits == 32 ? (double)strtof(p, NULL) : strtod(p, NULL);
+	if (p != buf) gbc_free(p);
+	return v;
+}
+
+static uint32_t gbc_std_strconv_float32bits(double f) { float x = (float)f; uint32_t b; memcpy(&b, &x, 4); return b; }
+
+static gbc_string gbc_std_strconv_Quote(const gbc_string *s) {
+	gbc_buf b = {0};
+	gbc_fmt_quote(&b, s->ptr, s->len);
+	return gbc_buf_to_string(&b);
+}
+
+static gbc_string gbc_std_strconv_QuoteRune(int32_t r) {
+	gbc_buf b = {0};
+	gbc_fmt_quote_rune(&b, r);
+	return gbc_buf_to_string(&b);
+}
+
 #endif

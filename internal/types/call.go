@@ -257,8 +257,8 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 	case IsNumeric(xu) && IsNumeric(tu):
 	case IsString(tu) && IsInteger(xu):
 		// string(rune)
-	case IsString(tu) && xu.Kind == Slice && Identical(xu.Elem, TUint8):
-		// string([]byte): copies
+	case IsString(tu) && (xu.Kind == Slice || IsView(xu)) && Identical(xu.Elem, TUint8):
+		// string([]byte), string(view[byte]): copies
 	case tu.Kind == Slice && Identical(tu.Elem, TUint8) && IsString(xu):
 		// []byte(string): copies
 	default:

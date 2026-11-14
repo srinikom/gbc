@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"math/rand"
 	"os/exec"
 	"path/filepath"
@@ -124,6 +125,140 @@ func main() {
 			fmt.Fprintf(&w, "%q|%q|%q|%q|%q|%q|%q\n", strings.Split(a, b), strings.SplitAfterN(a, b, 2), strings.Trim(a, b), strings.TrimLeft(a, b), strings.TrimRight(a, b), strings.Replace(a, b, "<>", -1), strings.Replace(a, b, "", 2))
 			before, after, found := strings.Cut(a, b)
 			fmt.Fprintf(&w, "%q|%q|%v|%q|%q\n", before, after, found, strings.TrimPrefix(a, b), strings.TrimSuffix(a, b))
+		}
+	}
+	diffRun(t, src, w.String())
+}
+
+func TestStdDifferentialStrconv(t *testing.T) {
+	r := rand.New(rand.NewSource(2))
+	nums := []string{"", "0", "-0", "+0", "1", "-1", "+", "-", "42", "4x2", "007", "0x1F", "0X1f", "0b101", "0o17", "0_1", "1_000", "1__0", "_1", "1_",
+		"0x_1F", "0x", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551615",
+		"18446744073709551616", "255", "256", "-128", "-129", "zz", "ZZ", "1e10", "1.5", ".5", "5.", ".", "1e", "1e+", "1e-5", "1E5", "0x1p-2",
+		"0x1.8p1", "0x1.8", "0x.8p0", "1p2", "inf", "+Inf", "-infinity", "INFINITY", "infin", "nan", "NaN", "+nan", "1e400", "-1e400", "1e-400",
+		"4.9e-324", "2.2250738585072014e-308", "1.7976931348623157e308", "1.7976931348623159e308", "3.4028235e38", "3.4028236e38", "0.1", "123456789012345678901234567890",
+		" 1", "1 ", "true", "TRUE", "True", "tRUE", "t", "F", "maybe"}
+	pieces := []string{"0", "1", "7", "9", "-", "+", "_", "x", "e", ".", "p", "a", "f", "Z", "b", "o", "inf", "nan"}
+	for i := 0; i < 300; i++ {
+		var b strings.Builder
+		for k := 1 + r.Intn(8); k > 0; k-- {
+			b.WriteString(pieces[r.Intn(len(pieces))])
+		}
+		nums = append(nums, b.String())
+	}
+	quoted := []string{`""`, `"abc"`, `"a\tb"`, `"☺"`, `"\U0001F30D"`, `"\xff"`, `"\377"`, `"\400"`, `"\ud800"`, `"\q"`, `"a"b"`, "\"a\nb\"", `"\'"`,
+		`'a'`, `'ab'`, `''`, `'\''`, `'\"'`, `'\x41'`, `'☺'`, "`raw\\n`", "`a\rb`", "`a`b`", `"unterminated`, `x`, `"`, "\"\xff\"", `'☺'`}
+	var fbits []uint64
+	for _, f := range []float64{0, 1, -1, 0.1, 1.0 / 3, 1e21, 1e20, 123456, 1234567, 1e-5, 1e-4, 5e-324, 1.7976931348623157e308, 100, 0.5, 2.5, 3.4028235e38, 1e23} {
+		fbits = append(fbits, math.Float64bits(f), math.Float64bits(-f))
+	}
+	for i := 0; i < 150; i++ {
+		fbits = append(fbits, r.Uint64())
+		fbits = append(fbits, math.Float64bits(float64(r.Intn(100000))/float64(1+r.Intn(1000))))
+	}
+	var ints []int64
+	for i := 0; i < 100; i++ {
+		ints = append(ints, r.Int63()>>uint(r.Intn(63))*int64(1-2*r.Intn(2)))
+	}
+	ints = append(ints, 0, -1, math.MaxInt64, math.MinInt64)
+	var fl, il strings.Builder
+	for _, b := range fbits {
+		fmt.Fprintf(&fl, "\t\t%d,\n", b)
+	}
+	for _, v := range ints {
+		fmt.Fprintf(&il, "\t\t%d,\n", v)
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+)
+
+func main() {
+	nums := []string{
+` + goList(nums) + `	}
+	quoted := []string{
+` + goList(quoted) + `	}
+	fbits := []uint64{
+` + fl.String() + `	}
+	ints := []int64{
+` + il.String() + `	}
+	bases := []int{0, 2, 8, 10, 16, 36, 1, 37}
+	sizes := []int{0, 8, 32, 64, 65}
+	for i := range nums {
+		s := &nums[i]
+		n, err := strconv.Atoi(s)
+		fmt.Println(n, err)
+		for _, base := range bases {
+			for _, size := range sizes {
+				v, err := strconv.ParseInt(s, base, size)
+				u, err2 := strconv.ParseUint(s, base, size)
+				fmt.Println(v, err, u, err2)
+			}
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		f32, err32 := strconv.ParseFloat(s, 32)
+		b, errb := strconv.ParseBool(s)
+		fmt.Println(f, err, f32, err32, b, errb, strconv.Quote(s))
+	}
+	for i := range quoted {
+		u, err := strconv.Unquote(&quoted[i])
+		fmt.Printf("%q %v\n", u, err)
+	}
+	fmts := []byte{'e', 'E', 'f', 'g', 'G', 'b'}
+	precs := []int{-1, 0, 1, 3, 10}
+	for _, bits := range fbits {
+		f := math.Float64frombits(bits)
+		for _, c := range fmts {
+			for _, p := range precs {
+				fmt.Println(strconv.FormatFloat(f, c, p, 64), strconv.FormatFloat(f, c, p, 32))
+			}
+		}
+		fmt.Println(f)
+	}
+	for _, v := range ints {
+		for base := 2; base <= 36; base += 7 {
+			fmt.Println(strconv.FormatInt(v, base), strconv.FormatUint(uint64(v), base), strconv.Itoa(int(v)))
+		}
+	}
+}
+`
+	var w strings.Builder
+	bases := []int{0, 2, 8, 10, 16, 36, 1, 37}
+	sizes := []int{0, 8, 32, 64, 65}
+	for _, s := range nums {
+		n, err := strconv.Atoi(s)
+		fmt.Fprintln(&w, n, err)
+		for _, base := range bases {
+			for _, size := range sizes {
+				v, err := strconv.ParseInt(s, base, size)
+				u, err2 := strconv.ParseUint(s, base, size)
+				fmt.Fprintln(&w, v, err, u, err2)
+			}
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		f32, err32 := strconv.ParseFloat(s, 32)
+		b, errb := strconv.ParseBool(s)
+		fmt.Fprintln(&w, f, err, f32, err32, b, errb, strconv.Quote(s))
+	}
+	for _, q := range quoted {
+		u, err := strconv.Unquote(q)
+		fmt.Fprintf(&w, "%q %v\n", u, err)
+	}
+	for _, bits := range fbits {
+		f := math.Float64frombits(bits)
+		for _, c := range []byte{'e', 'E', 'f', 'g', 'G', 'b'} {
+			for _, p := range []int{-1, 0, 1, 3, 10} {
+				fmt.Fprintln(&w, strconv.FormatFloat(f, c, p, 64), strconv.FormatFloat(f, c, p, 32))
+			}
+		}
+		fmt.Fprintln(&w, f)
+	}
+	for _, v := range ints {
+		for base := 2; base <= 36; base += 7 {
+			fmt.Fprintln(&w, strconv.FormatInt(v, base), strconv.FormatUint(uint64(v), base), strconv.Itoa(int(v)))
 		}
 	}
 	diffRun(t, src, w.String())

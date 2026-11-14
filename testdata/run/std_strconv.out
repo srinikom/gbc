@@ -1,0 +1,12 @@
+42 <nil>
+0 strconv.Atoi: parsing "4x2": invalid syntax true
+-31 <nil>
+127 strconv.ParseInt: parsing "300": value out of range true
+0 strconv.ParseUint: parsing "7": invalid base 1
+100.05 <nil>
++Inf strconv.ParseFloat: parsing "1e400": value out of range
+3 <nil> 6755399441055744p-51 1000000000000000000000 1.2345e-05 1.500e+00 0.1
+-1234 -ff 1111111111111111111111111111111111111111111111111111111111111111 "hi\n\xff" '☺'
+a	b☺A <nil>
+false strconv.ParseBool: parsing "maybe": invalid syntax
+strconv.X: parsing "y": value out of range
