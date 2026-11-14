@@ -1227,6 +1227,119 @@ static void gbc_quiesce(void) {
 		nanosleep(&ts, NULL);
 	}
 }
+
+/* ---- mutex[T], rwmutex[T] (docs/design/0011-sync.md) ----
+ * gbc_mutex: an uncontended lock/unlock is one compare-and-swap. A
+ * contended locker sets WAITERS, queues a sudog and parks under the
+ * scheduler lock (so deadlock detection counts it); unlock then hands the
+ * mutex directly to the first waiter (FIFO, the mutex stays locked).
+ * WAITERS is only set or cleared under the scheduler lock, so an unlock
+ * that sees it always finds a queued waiter. */
+
+#define GBC_MU_LOCKED 1u
+#define GBC_MU_WAITERS 2u
+
+typedef struct gbc_mutex {
+	uint32_t state;
+	gbc_waitq q;
+} gbc_mutex;
+
+static void gbc_mutex_lock(gbc_mutex *m) {
+	uint32_t s = 0;
+	if (__atomic_compare_exchange_n(&m->state, &s, GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	for (;;) {
+		s = __atomic_load_n(&m->state, __ATOMIC_RELAXED);
+		if (s == 0) {
+			if (__atomic_compare_exchange_n(&m->state, &s, GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+				gbc_unlock();
+				return;
+			}
+			continue;
+		}
+		if (__atomic_compare_exchange_n(&m->state, &s, s | GBC_MU_WAITERS, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) break;
+	}
+	gbc_sudog sg = {me, NULL, 0, NULL, NULL, NULL};
+	gbc_q_push(&m->q, &sg);
+	gbc_park(me); /* woken owning the mutex */
+	gbc_unlock();
+}
+
+static void gbc_mutex_unlock(gbc_mutex *m) {
+	uint32_t s = GBC_MU_LOCKED;
+	if (__atomic_compare_exchange_n(&m->state, &s, 0, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+	gbc_lock();
+	gbc_sudog *w = gbc_q_pop(&m->q);
+	__atomic_store_n(&m->state, m->q.first ? (GBC_MU_LOCKED | GBC_MU_WAITERS) : GBC_MU_LOCKED, __ATOMIC_RELEASE);
+	gbc_ready(w->g);
+	gbc_unlock();
+}
+
+/* gbc_rwmutex: all state under the scheduler lock. A waiting writer
+ * blocks new readers; unlocking a writer releases every waiting reader
+ * first, then the next writer runs once they finish (no starvation). */
+typedef struct gbc_rwmutex {
+	int64_t readers; /* active readers */
+	int64_t wwait;   /* waiting writers */
+	bool writer;     /* a writer holds the lock */
+	gbc_waitq rq, wq;
+} gbc_rwmutex;
+
+static void gbc_rw_rlock(gbc_rwmutex *m) {
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	if (!m->writer && m->wwait == 0) {
+		m->readers++;
+		gbc_unlock();
+		return;
+	}
+	gbc_sudog sg = {me, NULL, 0, NULL, NULL, NULL};
+	gbc_q_push(&m->rq, &sg);
+	gbc_park(me); /* woken counted as a reader */
+	gbc_unlock();
+}
+
+static void gbc_rw_lock(gbc_rwmutex *m) {
+	gbc_g *me = gbc_me();
+	gbc_lock();
+	if (!m->writer && m->readers == 0) {
+		m->writer = true;
+		gbc_unlock();
+		return;
+	}
+	m->wwait++;
+	gbc_sudog sg = {me, NULL, 0, NULL, NULL, NULL};
+	gbc_q_push(&m->wq, &sg);
+	gbc_park(me); /* woken as the writer */
+	gbc_unlock();
+}
+
+static void gbc_rw_wake_writer(gbc_rwmutex *m) {
+	gbc_sudog *w = gbc_q_pop(&m->wq);
+	if (!w) return;
+	m->wwait--;
+	m->writer = true;
+	gbc_ready(w->g);
+}
+
+static void gbc_rw_runlock(gbc_rwmutex *m) {
+	gbc_lock();
+	if (--m->readers == 0) gbc_rw_wake_writer(m);
+	gbc_unlock();
+}
+
+static void gbc_rw_unlock(gbc_rwmutex *m) {
+	gbc_lock();
+	m->writer = false;
+	gbc_sudog *r;
+	while ((r = gbc_q_pop(&m->rq))) {
+		m->readers++;
+		gbc_ready(r->g);
+	}
+	if (m->readers == 0) gbc_rw_wake_writer(m);
+	gbc_unlock();
+}
 #else
 static int64_t gbc_others(void) { return 0; }
 #endif

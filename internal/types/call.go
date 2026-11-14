@@ -27,6 +27,11 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 					c.argsOnly(e)
 					return invalid
 				}
+				if pk.Path == "sync/atomic" {
+					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported: use the typed atomics (atomic.Int64 and friends), which cannot also be accessed non-atomically", id.Name, sel.Sel.Name)
+					c.argsOnly(e)
+					return invalid
+				}
 				return c.fmtCall(e, sel.Sel)
 			}
 		}
@@ -42,6 +47,11 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 			c.argsOnly(e)
 			return invalid
 		}
+		if x.Type.Kind == Guard {
+			if tv, ok := c.guardCall(e, sel, x); ok {
+				return tv
+			}
+		}
 		base, _, shared := derefAll(x.Type)
 		if IsIface(base) {
 			if i := base.MethodIndex(sel.Sel.Name); i >= 0 {
@@ -52,6 +62,9 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 			if m, ok := base.Name.Methods[sel.Sel.Name]; ok {
 				return c.methodCall(e, sel, x, m, shared)
 			}
+		}
+		if isSyncKind(Under(base).Kind) {
+			return c.syncCall(e, sel, Under(base))
 		}
 		// Field selection followed by a call: only function-valued fields
 		// (owning closures) can be called.
@@ -155,7 +168,7 @@ func (c *checker) methodCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV, m *Fu
 			c.errorf(sel.Pos(), diag.Mutability, "cannot call method %s with mut receiver through a shared reference %s", m.FullName(), exprStr(sel.X))
 		}
 	case RecvValue:
-		if x.Type.Kind == Ref || x.Type.Kind == MutRef || x.Type.Kind == Box {
+		if AutoDeref(x.Type) {
 			if !IsCopy(m.Recv.Type) && x.Type.Kind != Box {
 				c.errorf(sel.Pos(), diag.Move, "cannot move out of %s to call %s (receiver of non-copyable type %s is taken by value)", exprStr(sel.X), m.FullName(), m.Recv.Type)
 			}
@@ -539,6 +552,8 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		return TV{Mode: Value, Type: t}
+	case "mutex", "rwmutex", "cell", "rc", "arc", "weak":
+		return c.wrapCtorCall(e, name, hint)
 	case "close":
 		if !c.nargs(e, name, 1, 1) {
 			return TV{Mode: NoValue, Type: TVoid}
@@ -628,7 +643,7 @@ func Printable(t *Type) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup:
+	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Rc, Arc, Weak:
 		return false
 	}
 	return true

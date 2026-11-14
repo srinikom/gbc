@@ -231,7 +231,7 @@ func (b *builder) placeOrTemp(e ast.Expr) Place {
 // (auto-dereference for selectors, indexing and receivers).
 func (b *builder) derefAll(p Place) Place {
 	t := b.fn.PlaceType(p)
-	for t.Kind == types.Box || t.Kind == types.Ref || t.Kind == types.MutRef {
+	for types.AutoDeref(t) {
 		p = p.WithProj(Proj{Kind: ProjDeref})
 		t = t.Elem
 	}
@@ -550,6 +550,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			op = b.exprRead(a) // string <-> []byte copies
 		}
 		return &Builtin{Name: "conv", Args: []Operand{op}, Type: ci.Conv}
+	case types.CallSync:
+		return b.syncCall(e, ci)
 	case types.CallFmt:
 		f := &Fmt{Name: ci.Name}
 		args := e.Args
@@ -625,7 +627,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			return &Builtin{Name: "vclone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
 		}
 		if types.IsRef(at) {
-			return &Builtin{Name: "clone", Args: []Operand{b.readDeref(e.Args[0])}, Type: t}
+			// clone(r) for r ref[T]/mut[T] clones the T (one dereference)
+			p := b.placeOrTemp(e.Args[0]).WithProj(Proj{Kind: ProjDeref})
+			k := OpRead
+			if types.IsCopy(at.Elem) {
+				k = OpCopy
+			}
+			return &Builtin{Name: "clone", Args: []Operand{{Kind: k, Place: p, Type: at.Elem}}, Type: t}
 		}
 		return &Builtin{Name: "clone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
 	case "copy":
@@ -640,6 +648,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Builtin{Name: "recover", Type: t}
 	case "close":
 		return &Builtin{Name: "close", Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TVoid}
+	case "mutex", "rwmutex", "cell", "rc", "arc", "weak":
+		return b.wrapCtor(e, ci.Name, t)
 	case "min", "max":
 		var args []Operand
 		for _, a := range e.Args {

@@ -54,7 +54,18 @@ const (
 	// WaitGroup is sync.WaitGroup: a local-only value holding the loans of
 	// the goroutines it started (docs/design/0010-concurrency.md).
 	WaitGroup
-	Tuple // multiple results; zero-length tuple is "no value"
+	// Synchronization (docs/design/0011-sync.md) and shared ownership
+	// (docs/design/0012-shared-ownership.md). Elem is the protected or
+	// shared type (the integer type of an atomic).
+	Mutex   // mutex[T]: owns T, lock yields an exclusive guard
+	RWMutex // rwmutex[T]: RLock yields shared guards, Lock an exclusive one
+	Cell    // cell[T]: owns T, run-time checked Borrow/BorrowMut guards
+	Guard   // lock or cell guard: a borrowing T* (Excl, Src); not spellable
+	Atomic  // atomic.Int32/Int64/Uint32/Uint64/Bool
+	Rc      // rc[T]: shared ownership, non-atomic counts
+	Arc     // arc[T]: shared ownership, atomic counts
+	Weak    // weak[T]: non-owning handle to an rc value
+	Tuple   // multiple results; zero-length tuple is "no value"
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -80,6 +91,10 @@ type Type struct {
 	LifeArgs []*Lifetime
 	// Dir restricts a channel type to sending or receiving.
 	Dir ChanDir
+	// Excl marks an exclusive guard; Src is the kind of value it
+	// guards (Mutex, RWMutex or Cell).
+	Excl bool
+	Src  Kind
 }
 
 // ChanDir is the direction of a channel type.
@@ -117,7 +132,7 @@ func Borrows(t *Type) bool {
 		return false
 	}
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn, WaitGroup:
+	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
@@ -155,7 +170,7 @@ func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 		if Lifetimes(t.Elem, set) {
 			elided = true
 		}
-	case Fn:
+	case Fn, Guard:
 		elided = true
 	case Named:
 		if t.Name.IsBorrowing() {
@@ -298,6 +313,45 @@ func NewChan(e *Type, d ChanDir) *Type { return &Type{Kind: Chan, Elem: e, Dir: 
 // TWaitGroup is sync.WaitGroup.
 var TWaitGroup = &Type{Kind: WaitGroup}
 
+// NewGuard returns the guard type of a mutex, rwmutex or cell of e.
+func NewGuard(e *Type, src Kind, excl bool) *Type {
+	return &Type{Kind: Guard, Elem: e, Src: src, Excl: excl}
+}
+
+// NewWrap returns mutex/rwmutex/cell/rc/arc/weak[e] (kind k).
+func NewWrap(k Kind, e *Type) *Type { return &Type{Kind: k, Elem: e} }
+
+// NewAtomic returns the atomic type over integer or boolean type e.
+func NewAtomic(e *Type) *Type { return &Type{Kind: Atomic, Elem: e} }
+
+// IsShared reports whether t is an rc or arc handle.
+func IsShared(t *Type) bool {
+	u := Under(t)
+	return u != nil && (u.Kind == Rc || u.Kind == Arc)
+}
+
+// DerefShared reports whether dereferencing a value of kind t yields
+// read-only data: shared references, rc/arc handles, shared guards.
+func DerefShared(t *Type) bool {
+	switch t.Kind {
+	case Ref, View, Rc, Arc:
+		return true
+	case Guard:
+		return !t.Excl
+	}
+	return false
+}
+
+// AutoDeref reports whether selectors, indexing and method calls
+// dereference values of t automatically.
+func AutoDeref(t *Type) bool {
+	switch t.Kind {
+	case Box, Ref, MutRef, Rc, Arc, Guard:
+		return true
+	}
+	return false
+}
+
 // IsChan reports whether t is a channel type.
 func IsChan(t *Type) bool {
 	u := Under(t)
@@ -307,7 +361,64 @@ func IsChan(t *Type) bool {
 // Send reports whether values of t may be transferred to a goroutine
 // that can outlive the current function: they hold no borrow
 // (docs/design/0010-concurrency.md).
-func Send(t *Type) bool { return !Borrows(t) }
+func Send(t *Type) bool { return !Borrows(t) && sendSync(t, true, map[*TypeName]bool{}) }
+
+// Sync reports whether ref[t] may be used by several goroutines at once
+// (docs/design/0011-sync.md): everything except cells and non-atomic
+// shared handles, unless a mutex protects them.
+func Sync(t *Type) bool { return sendSync(t, false, map[*TypeName]bool{}) }
+
+// sendSync computes Send (send) or Sync (!send) structurally, ignoring
+// borrows (Send's caller checks them).
+func sendSync(t *Type, send bool, seen map[*TypeName]bool) bool {
+	if t == nil {
+		return true
+	}
+	switch t.Kind {
+	case Named:
+		if seen[t.Name] {
+			return true
+		}
+		seen[t.Name] = true
+		return sendSync(t.Name.Underlying, send, seen)
+	case Rc, Weak:
+		return false
+	case Cell:
+		return send && sendSync(t.Elem, true, seen)
+	case Arc:
+		return sendSync(t.Elem, true, seen) && sendSync(t.Elem, false, seen)
+	case Mutex:
+		return sendSync(t.Elem, true, seen)
+	case RWMutex:
+		return sendSync(t.Elem, true, seen) && sendSync(t.Elem, false, seen)
+	case Guard:
+		// a guard is a reference to the protected value
+		if t.Excl {
+			return sendSync(t.Elem, send, seen)
+		}
+		return sendSync(t.Elem, false, seen)
+	case Ref, View:
+		// a shared reference is Send iff the referent is Sync
+		return sendSync(t.Elem, false, seen)
+	case MutRef, MutView, Array, Slice, Box, Chan:
+		return sendSync(t.Elem, send, seen)
+	case Map:
+		return sendSync(t.Key, send, seen) && sendSync(t.Elem, send, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if !sendSync(f.Type, send, seen) {
+				return false
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if !sendSync(e, send, seen) {
+				return false
+			}
+		}
+	}
+	return true
+}
 func NewFunc(params []*Type, result *Type, owned bool) *Type {
 	k := Fn
 	if owned {
@@ -363,8 +474,10 @@ func Identical(a, b *Type) bool {
 		return a.Name == b.Name
 	case Array:
 		return a.Len == b.Len && Identical(a.Elem, b.Elem)
-	case Slice, Box, Ref, MutRef, View, MutView:
+	case Slice, Box, Ref, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak:
 		return Identical(a.Elem, b.Elem)
+	case Guard:
+		return a.Excl == b.Excl && a.Src == b.Src && Identical(a.Elem, b.Elem)
 	case Map:
 		return Identical(a.Key, b.Key) && Identical(a.Elem, b.Elem)
 	case Chan:
@@ -479,6 +592,31 @@ func (t *Type) String() string {
 		return "chan " + t.Elem.String()
 	case WaitGroup:
 		return "sync.WaitGroup"
+	case Mutex, RWMutex, Cell, Rc, Arc, Weak:
+		return map[Kind]string{Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind] + "[" + t.Elem.String() + "]"
+	case Guard:
+		name := "guard"
+		switch {
+		case t.Src == Cell && t.Excl:
+			name = "cellmut"
+		case t.Src == Cell:
+			name = "cellref"
+		case !t.Excl:
+			name = "rguard"
+		}
+		return name + "[" + t.Elem.String() + "]"
+	case Atomic:
+		switch t.Elem.Kind {
+		case Bool:
+			return "atomic.Bool"
+		case Int32:
+			return "atomic.Int32"
+		case Int64:
+			return "atomic.Int64"
+		case Uint32:
+			return "atomic.Uint32"
+		}
+		return "atomic.Uint64"
 	case Box:
 		return "*" + t.Elem.String()
 	case Ref, MutRef, View, MutView:
@@ -642,11 +780,11 @@ func IsCopy(t *Type) bool {
 // method (of t or of a field/element).
 func HasUserDrop(t *Type) bool {
 	switch t.Kind {
-	case WaitGroup:
-		return true // destruction waits for the goroutines (uses their loans)
+	case WaitGroup, Guard:
+		return true // destruction waits / unlocks (uses the loans)
 	case Named:
 		return t.Name.HasDrop() || HasUserDrop(t.Name.Underlying)
-	case Array:
+	case Array, Mutex, RWMutex, Cell:
 		return HasUserDrop(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -669,9 +807,9 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup:
+	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup, Guard, Rc, Arc, Weak:
 		return true
-	case Array:
+	case Array, Mutex, RWMutex, Cell:
 		return NeedsDrop(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -695,9 +833,9 @@ func Zeroable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)
-	case Ref, MutRef, View, MutView, Fn, Tuple:
+	case Ref, MutRef, View, MutView, Fn, Tuple, Guard:
 		return false
-	case Array:
+	case Array, Mutex, RWMutex, Cell:
 		return Zeroable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -714,10 +852,10 @@ func Cloneable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && Cloneable(t.Name.Underlying)
-	case MutRef, Tuple, Fn, OwnFn, Iface, WaitGroup:
+	case MutRef, Tuple, Fn, OwnFn, Iface, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
 		return false
-	case Chan:
-		return true // another handle to the same channel
+	case Chan, Rc, Arc, Weak:
+		return true // another handle to the same channel / shared value
 	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)
 	case Map:

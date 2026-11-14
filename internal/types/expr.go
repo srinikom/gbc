@@ -107,7 +107,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 		switch x.Type.Kind {
 		case Invalid:
 			return invalid
-		case Box, Ref, MutRef:
+		case Box, Ref, MutRef, Rc, Arc, Guard:
 			return TV{Mode: Variable, Type: x.Type.Elem}
 		}
 		c.errorf(e.Pos(), diag.Type, "invalid indirect of %s (type %s)", exprStr(e.X), x.Type)
@@ -355,8 +355,8 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 // method calls. It reports whether a shared reference was crossed.
 func derefAll(t *Type) (*Type, int, bool) {
 	n, shared := 0, false
-	for t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
-		if t.Kind == Ref {
+	for AutoDeref(t) {
+		if DerefShared(t) {
 			shared = true
 		}
 		t = t.Elem
@@ -430,7 +430,7 @@ func (c *checker) intIndex(ix ast.Expr) TV {
 
 func (c *checker) index(e *ast.IndexExpr) TV {
 	if id, ok := e.X.(*ast.Ident); ok {
-		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
+		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && (isRefCtor(b.Name) || isWrapCtor(b.Name)) {
 			return TV{Mode: TypeExpr, Type: c.typ(e)}
 		}
 	}
@@ -651,7 +651,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan && u.Kind != Rc && u.Kind != Arc {
 			if IsIfaceRef(other.Type) {
 				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
 				return invalid
@@ -883,7 +883,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map
+		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Rc || u.Kind == Arc
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:

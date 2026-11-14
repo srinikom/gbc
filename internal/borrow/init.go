@@ -292,6 +292,14 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
 				return
 			}
+			if types.IsShared(t) {
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is shared by an %s handle (other handles may use it; use clone(...))", c.placeName(a.place), sharedName(t))
+				return
+			}
+			if t.Kind == types.Guard {
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a %s (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place), guardName(t))
+				return
+			}
 		case ir.ProjIndex:
 			c.errorf(a.pos, diag.Move, "cannot move out of element %s of a slice or array (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
 			return
@@ -323,6 +331,26 @@ func (c *funcChecker) checkMutable(a access) {
 			}
 			return
 		}
+		if pr.Kind == ir.ProjDeref && (types.IsShared(t) || t.Kind == types.Guard && !t.Excl) {
+			what := "shared by an " + sharedName(t) + " handle"
+			fix := "use a cell[T] or mutex[T] inside it for mutable state"
+			if t.Kind == types.Guard {
+				what, fix = "behind a "+guardName(t), "use BorrowMut / Lock for exclusive access"
+			}
+			switch {
+			case a.mapOp != "":
+				c.errorf(a.pos, diag.Mutability, "cannot %s map %s, which is %s (%s)", a.mapOp, c.placeName(a.place), what, fix)
+			case a.call:
+				c.errorf(a.pos, diag.Mutability, "cannot call %s, which is %s: calling a closure may update its captured state", c.placeName(a.place), what)
+			case a.kind == accBorrowMut:
+				c.errorf(a.pos, diag.Mutability, "cannot borrow %s as mutable, as it is %s (%s)", c.placeName(a.place), what, fix)
+			case a.kind == accTake:
+				c.errorf(a.pos, diag.Mutability, "cannot take %s, as it is %s", c.placeName(a.place), what)
+			default:
+				c.errorf(a.pos, diag.Mutability, "cannot assign to %s, which is %s (%s)", c.placeName(a.place), what, fix)
+			}
+			return
+		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.Ref {
 			if a.mapOp != "" {
 				c.errorf(a.pos, diag.Mutability, "cannot %s map %s, which is behind a shared reference", a.mapOp, c.placeName(a.place))
@@ -344,4 +372,24 @@ func (c *funcChecker) checkMutable(a access) {
 		}
 		t = ir.ProjType(t, pr)
 	}
+}
+
+func sharedName(t *types.Type) string {
+	if types.Under(t).Kind == types.Arc {
+		return "arc"
+	}
+	return "rc"
+}
+
+// guardName names a guard in diagnostics.
+func guardName(t *types.Type) string {
+	switch {
+	case t.Src == types.Cell && t.Excl:
+		return "cell guard (BorrowMut)"
+	case t.Src == types.Cell:
+		return "cell guard (Borrow)"
+	case t.Excl:
+		return "lock guard"
+	}
+	return "read-lock guard (RLock)"
 }

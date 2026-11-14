@@ -1,0 +1,202 @@
+package codegen
+
+import (
+	"fmt"
+	"strings"
+
+	"gbc/internal/ir"
+	"gbc/internal/types"
+)
+
+// Synchronization and shared ownership (docs/design/0011-sync.md,
+// docs/design/0012-shared-ownership.md).
+//
+// mutex[T]   struct { gbc_mutex mu; T v; }
+// rwmutex[T] struct { gbc_rwmutex mu; T v; }
+// cell[T]    struct { int64_t flag; T v; }   flag: readers, or -1
+// rc/arc/weak[T]  T* to v in a block { int64_t strong, weak; T v; }
+// guards     T* to the v of their mutex/rwmutex/cell (offsetof finds it)
+
+// rcBlock returns the C struct type of the heap block of rc/arc[elem].
+func (g *gen) rcBlock(elem *types.Type) string {
+	name := "gbc_rcblk_" + g.id(elem)
+	if g.have[name] {
+		return name
+	}
+	g.have[name] = true
+	c := g.ctype(elem)
+	u := elem
+	if u.Kind == types.Named && u.Name.Underlying.Kind != types.Struct {
+		u = u.Name.Underlying
+	}
+	switch u.Kind {
+	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
+		g.define(u)
+	}
+	fmt.Fprintf(&g.defs, "typedef struct %s { int64_t strong; int64_t weak; %s v; } %s;\n", name, c, name)
+	return name
+}
+
+// blk returns a C expression for the block of the shared value at q.
+func (g *gen) blk(elem *types.Type, q string) string {
+	b := g.rcBlock(elem)
+	return fmt.Sprintf("((%s *)((char *)(%s) - __builtin_offsetof(%s, v)))", b, q, b)
+}
+
+// guardOwner returns the C type of the mutex/rwmutex/cell a guard
+// points into.
+func (g *gen) guardOwner(t *types.Type) string {
+	return g.ctype(types.NewWrap(t.Src, t.Elem))
+}
+
+// syncDropFn returns the destructor of a synchronization or shared type,
+// or "" for other types.
+func (g *gen) syncDropFn(t *types.Type) string {
+	u := types.Under(t)
+	switch u.Kind {
+	case types.Rc, types.Arc, types.Weak, types.Guard, types.Mutex, types.RWMutex, types.Cell:
+	default:
+		return ""
+	}
+	name := "gbc_drop_" + g.id(t)
+	if g.have[name] {
+		return name
+	}
+	ct := g.ctype(t)
+	g.proto(fmt.Sprintf("static void %s(%s *p)", name, ct))
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s *p) {\n", name, ct)
+		switch u.Kind {
+		case types.Mutex, types.RWMutex, types.Cell:
+			if types.NeedsDrop(u.Elem) {
+				fmt.Fprintf(b, "\t%s(&p->v);\n", g.dropFn(u.Elem))
+			}
+			b.WriteString("\tmemset(p, 0, sizeof *p);\n}\n")
+			return
+		}
+		fmt.Fprintf(b, "\t%s q = *p;\n\tif (!q) return;\n\t*p = NULL;\n", ct)
+		switch u.Kind {
+		case types.Rc, types.Arc:
+			bl := g.blk(u.Elem, "q")
+			dec := "--h->strong == 0"
+			wdec := "--h->weak == 0"
+			if u.Kind == types.Arc {
+				dec = "__atomic_sub_fetch(&h->strong, 1, __ATOMIC_ACQ_REL) == 0"
+				wdec = "__atomic_sub_fetch(&h->weak, 1, __ATOMIC_ACQ_REL) == 0"
+			}
+			fmt.Fprintf(b, "\t%s *h = %s;\n\tif (%s) {\n", g.rcBlock(u.Elem), bl, dec)
+			if types.NeedsDrop(u.Elem) {
+				// the strong handles' collective weak reference keeps the
+				// block alive while the value is destroyed
+				fmt.Fprintf(b, "\t\t%s(q);\n", g.dropFn(u.Elem))
+			}
+			fmt.Fprintf(b, "\t\tif (%s) gbc_free(h);\n\t}\n", wdec)
+		case types.Weak:
+			fmt.Fprintf(b, "\t%s *h = %s;\n\tif (--h->weak == 0) gbc_free(h);\n", g.rcBlock(u.Elem), g.blk(u.Elem, "q"))
+		case types.Guard:
+			own := g.guardOwner(u)
+			fmt.Fprintf(b, "\t%s *o = (%s *)((char *)q - __builtin_offsetof(%s, v));\n", own, own, own)
+			switch {
+			case u.Src == types.Mutex:
+				b.WriteString("\tgbc_mutex_unlock(&o->mu);\n")
+			case u.Src == types.RWMutex && u.Excl:
+				b.WriteString("\tgbc_rw_unlock(&o->mu);\n")
+			case u.Src == types.RWMutex:
+				b.WriteString("\tgbc_rw_runlock(&o->mu);\n")
+			case u.Excl:
+				b.WriteString("\to->flag = 0;\n")
+			default:
+				b.WriteString("\to->flag--;\n")
+			}
+		}
+		b.WriteString("}\n")
+	})
+}
+
+// sharedCloneFn returns clone for rc/arc/weak handles (another handle),
+// or "".
+func (g *gen) sharedCloneFn(t *types.Type) string {
+	u := types.Under(t)
+	if u.Kind != types.Rc && u.Kind != types.Arc && u.Kind != types.Weak {
+		return ""
+	}
+	name := "gbc_clone_" + g.id(t)
+	if g.have[name] {
+		return name
+	}
+	ct := g.ctype(t)
+	g.proto(fmt.Sprintf("static %s %s(%s *p)", ct, name, ct))
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static %s %s(%s *p) {\n\t%s q = *p;\n\tif (q) ", ct, name, ct, ct)
+		bl := g.blk(u.Elem, "q")
+		switch u.Kind {
+		case types.Rc:
+			fmt.Fprintf(b, "%s->strong++;\n", bl)
+		case types.Arc:
+			fmt.Fprintf(b, "__atomic_add_fetch(&%s->strong, 1, __ATOMIC_RELAXED);\n", bl)
+		default:
+			fmt.Fprintf(b, "%s->weak++;\n", bl)
+		}
+		b.WriteString("\treturn q;\n}\n")
+	})
+}
+
+func (f *fgen) syncBuiltin(r *ir.Builtin) string {
+	arg := func(i int) string { return f.operand(r.Args[i]) }
+	switch r.Name {
+	case "wrap":
+		return fmt.Sprintf("((%s){ .v = %s })", f.ctype(r.Type), arg(0))
+	case "rcnew", "arcnew":
+		elem := types.Under(r.Type).Elem
+		bt := f.rcBlock(elem)
+		return fmt.Sprintf("({ %s _v = %s; %s *_b = (%s *)gbc_alloc(sizeof(%s)); _b->strong = 1; _b->weak = 1; _b->v = _v; &_b->v; })", f.ctype(elem), arg(0), bt, bt, bt)
+	case "weak":
+		elem := types.Under(r.Type).Elem
+		return fmt.Sprintf("({ %s *_q = %s; if (_q) %s->weak++; _q; })", f.ctype(elem), arg(0), f.blk(elem, "_q"))
+	case "upgrade":
+		elem := types.Under(r.Args[0].Type).Elem
+		return fmt.Sprintf("({ %s _t = {0}; %s *_q = %s; if (_q && %s->strong > 0) { %s->strong++; _t.f0 = _q; _t.f1 = true; } _t; })",
+			f.ctype(r.Type), f.ctype(elem), arg(0), f.blk(elem, "_q"), f.blk(elem, "_q"))
+	case "lock", "rlock":
+		own := types.Under(r.Args[0].Type).Elem // ref[mutex[T]]
+		fn := "gbc_mutex_lock"
+		if own.Kind == types.RWMutex {
+			fn = "gbc_rw_lock"
+			if r.Name == "rlock" {
+				fn = "gbc_rw_rlock"
+			}
+		}
+		f.threads = true
+		return fmt.Sprintf("({ %s *_o = %s; %s(&_o->mu); &_o->v; })", f.ctype(own), arg(0), fn)
+	case "cborrow":
+		own := types.Under(r.Args[0].Type).Elem
+		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(_o->flag < 0, 0)) { gbc_raise_cstr(\"cell already mutably borrowed\"); %s; } _o->flag++; &_o->v; })", f.ctype(own), arg(0), f.fail)
+	case "cborrowmut":
+		own := types.Under(r.Args[0].Type).Elem
+		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(_o->flag != 0, 0)) { gbc_raise_cstr(\"cell already borrowed\"); %s; } _o->flag = -1; &_o->v; })", f.ctype(own), arg(0), f.fail)
+	case "unguard":
+		t := r.Args[0].Type
+		return fmt.Sprintf("({ %s _g = %s; %s(&_g); })", f.ctype(t), arg(0), f.dropFn(t))
+	}
+	panic("codegen: unknown sync builtin " + r.Name)
+}
+
+func (f *fgen) atomicBuiltin(r *ir.Builtin) string {
+	addr := "&" + f.place(r.Args[0].Place)
+	arg := func(i int) string { return f.operand(r.Args[i]) }
+	const sc = "__ATOMIC_SEQ_CST"
+	switch strings.TrimPrefix(r.Name, "atomic.") {
+	case "Load":
+		return fmt.Sprintf("__atomic_load_n(%s, %s)", addr, sc)
+	case "Store":
+		return fmt.Sprintf("__atomic_store_n(%s, %s, %s)", addr, arg(1), sc)
+	case "Add":
+		return fmt.Sprintf("__atomic_add_fetch(%s, %s, %s)", addr, arg(1), sc)
+	case "Swap":
+		return fmt.Sprintf("__atomic_exchange_n(%s, %s, %s)", addr, arg(1), sc)
+	case "CompareAndSwap":
+		et := f.ctype(types.Under(r.Args[0].Type).Elem)
+		return fmt.Sprintf("({ %s _e = %s; __atomic_compare_exchange_n(%s, &_e, %s, false, %s, %s); })", et, arg(1), addr, arg(2), sc, sc)
+	}
+	panic("codegen: unknown atomic builtin " + r.Name)
+}

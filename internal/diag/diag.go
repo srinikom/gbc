@@ -24,6 +24,7 @@ const (
 	Borrow      = "borrow"
 	Lifetime    = "lifetime"
 	Mutability  = "mutability"
+	Send        = "send" // transfer or sharing between goroutines (0010, 0011)
 	Internal    = "internal"
 )
 

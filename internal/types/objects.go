@@ -172,7 +172,8 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close"} {
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close",
+		"mutex", "rwmutex", "cell", "rc", "arc", "weak"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }
@@ -209,6 +210,10 @@ const (
 	CallValue // call of a function value (closure or func variable)
 	CallIface // interface method call (dynamic dispatch)
 	CallWG    // wg.Go(func() {...}) or wg.Wait() on a sync.WaitGroup local
+	// CallSync is a method of a mutex, rwmutex, cell, atomic or weak
+	// value (Recv, Name, ElemTyp: the receiver's underlying type), or a
+	// guard's Unlock/RUnlock/Release (ElemTyp: the guard type).
+	CallSync
 )
 
 type CallInfo struct {

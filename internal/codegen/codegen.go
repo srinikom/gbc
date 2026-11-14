@@ -236,6 +236,12 @@ func key(t *types.Type) string {
 		return "map[" + key(t.Key) + "]" + key(t.Elem)
 	case types.View, types.MutView:
 		return "view:" + key(t.Elem)
+	case types.Mutex, types.RWMutex, types.Cell, types.Rc, types.Arc, types.Weak:
+		return map[types.Kind]string{types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + key(t.Elem)
+	case types.Guard:
+		return fmt.Sprintf("guard%d%v:%s", t.Src, t.Excl, key(t.Elem))
+	case types.Atomic:
+		return key(t.Elem)
 	case types.Fn, types.OwnFn:
 		return "fn"
 	case types.Box, types.Ref, types.MutRef:
@@ -277,8 +283,10 @@ func (g *gen) ctype(t *types.Type) string {
 		if t.Name.Underlying.Kind != types.Struct {
 			return g.ctype(t.Name.Underlying)
 		}
-	case types.Box, types.Ref, types.MutRef:
+	case types.Box, types.Ref, types.MutRef, types.Rc, types.Arc, types.Weak, types.Guard:
 		return g.ctype(t.Elem) + "*"
+	case types.Atomic:
+		return g.ctype(t.Elem)
 	case types.Fn, types.OwnFn:
 		return "gbc_fnval"
 	case types.Map:
@@ -289,7 +297,9 @@ func (g *gen) ctype(t *types.Type) string {
 	case types.WaitGroup:
 		g.threads = true
 		return "gbc_wg"
-	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
+	case types.Mutex, types.RWMutex:
+		g.threads = true
+	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Cell:
 	default:
 		if c, ok := basicC[t.Kind]; ok {
 			return c
@@ -336,7 +346,7 @@ func (g *gen) define(t *types.Type) {
 			u = u.Name.Underlying
 		}
 		switch u.Kind {
-		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView:
+		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
 			g.define(u)
 		}
 		return c
@@ -369,6 +379,12 @@ func (g *gen) define(t *types.Type) {
 	case types.View, types.MutView:
 		// same leading layout as a slice: ptr, len (no capacity)
 		fmt.Fprintf(&b, "\t%s *ptr;\n\tint64_t len;\n", g.ctype(t.Elem))
+	case types.Mutex:
+		fmt.Fprintf(&b, "\tgbc_mutex mu;\n\t%s v;\n", byValue(t.Elem))
+	case types.RWMutex:
+		fmt.Fprintf(&b, "\tgbc_rwmutex mu;\n\t%s v;\n", byValue(t.Elem))
+	case types.Cell:
+		fmt.Fprintf(&b, "\tint64_t flag;\n\t%s v;\n", byValue(t.Elem))
 	}
 	b.WriteString("};\n")
 	g.defs.WriteString(b.String())
@@ -875,7 +891,7 @@ func (f *fgen) place(p ir.Place) string {
 			} else if types.IsIfaceRef(t) {
 				// a borrowed interface is a copy of the {data, vt} pair:
 				// *r denotes the same interface value.
-			} else if t.Kind == types.Box {
+			} else if t.Kind == types.Box || types.IsShared(t) {
 				s = fmt.Sprintf("(*GBC_NN(%s, %s))", s, f.fail)
 			} else {
 				s = fmt.Sprintf("(*%s)", s)
@@ -912,8 +928,11 @@ func (f *fgen) zero(t *types.Type) string {
 	switch {
 	case types.IsIface(t) || types.IsIfaceRef(t):
 		return "((gbc_iface){0})"
-	case u.Kind == types.Box || u.Kind == types.Ref || u.Kind == types.MutRef || u.Kind == types.Chan:
+	case u.Kind == types.Box || u.Kind == types.Ref || u.Kind == types.MutRef || u.Kind == types.Chan,
+		u.Kind == types.Rc || u.Kind == types.Arc || u.Kind == types.Weak || u.Kind == types.Guard:
 		return fmt.Sprintf("((%s)NULL)", f.ctype(t))
+	case u.Kind == types.Atomic:
+		return fmt.Sprintf("((%s)0)", f.ctype(t))
 	case types.IsBasic(u) && u.Kind != types.String:
 		return fmt.Sprintf("((%s)0)", f.ctype(t))
 	}
@@ -1278,10 +1297,15 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return f.conv(r.Args[0], r.Type)
 	case "makechan", "chansend", "chanrecv", "chanrecv2", "close":
 		return f.chanBuiltin(r)
+	case "wrap", "rcnew", "arcnew", "weak", "lock", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade":
+		return f.syncBuiltin(r)
 	case "mapnext":
 		return fmt.Sprintf("gbc_map_next(&%s, %s, sizeof(%s))", arg(0), arg(1), f.mapEnt(r.Args[0].Type))
 	case "mapfound":
 		return fmt.Sprintf("(%s != &%s)", arg(0), f.mapZero(r.Args[0].Type.Elem))
+	}
+	if strings.HasPrefix(r.Name, "atomic.") {
+		return f.atomicBuiltin(r)
 	}
 	panic("codegen: unknown builtin " + r.Name)
 }
@@ -1344,6 +1368,9 @@ func (g *gen) dropFn(t *types.Type) string {
 		g.threads = true
 		return "gbc_wg_drop"
 	}
+	if fn := g.syncDropFn(t); fn != "" {
+		return fn
+	}
 	name := "gbc_drop_" + g.id(t)
 	if g.have[name] {
 		return name
@@ -1396,6 +1423,9 @@ func (g *gen) cloneFn(t *types.Type) string {
 	}
 	if types.Under(t).Kind == types.Chan {
 		return "gbc_chan_clonep"
+	}
+	if fn := g.sharedCloneFn(t); fn != "" {
+		return fn
 	}
 	name := "gbc_clone_" + g.id(t)
 	if g.have[name] {

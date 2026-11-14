@@ -187,6 +187,10 @@ func stripBoxes(t *Type) *Type {
 func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handled, ok bool) {
 	switch {
 	case IsIface(to):
+		if !IsIface(from) && from.Kind != Tuple && !IsRef(from) && !sendSync(stripBoxes(from), true, map[*TypeName]bool{}) {
+			c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: %s, and interface values do not record that (use arc[T])", exprStr(e), from, to, ctx, notSendWhy(stripBoxes(from)))
+			return true, false
+		}
 		switch {
 		case from.Kind == Box && !IsIface(stripBoxes(from)):
 			dyn := stripBoxes(from)

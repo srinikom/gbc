@@ -21,7 +21,7 @@ func PlaceMayPanic(fn *Func, p Place) bool {
 		case ProjIndex:
 			return true
 		case ProjDeref:
-			if t.Kind == types.Box {
+			if t.Kind == types.Box || types.IsShared(t) {
 				return true
 			}
 		}
@@ -91,7 +91,7 @@ func RvalueMayPanic(fn *Func, rv Rvalue) bool {
 		return anyOperandMayPanic(fn, r.Args)
 	case *Builtin:
 		switch r.Name {
-		case "make", "substr", "strindex", "split", "makechan", "chansend", "close":
+		case "make", "substr", "strindex", "split", "makechan", "chansend", "close", "cborrow", "cborrowmut":
 			return true
 		}
 		return anyOperandMayPanic(fn, r.Args)

@@ -115,6 +115,16 @@ func (c *checker) checkPackage(files []*ast.File) {
 					continue
 				}
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync"})
+			case "sync/atomic":
+				name := "atomic"
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				if name == "_" || name == "." {
+					c.unsupported(imp.Pos(), "blank or dot import")
+					continue
+				}
+				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync/atomic"})
 			case "unsafe":
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
@@ -122,7 +132,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 			case "reflect", "runtime":
 				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
-				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\", \"errors\" and \"sync\" are available", path)
+				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\", \"errors\", \"sync\" and \"sync/atomic\" are available", path)
 			}
 		}
 		for _, d := range f.Decls {
@@ -461,11 +471,11 @@ func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 
 func containsRef(t *Type) bool {
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn:
+	case Ref, MutRef, View, MutView, Fn, Guard:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
-	case Array, Slice, Box, Chan:
+	case Array, Slice, Box, Chan, Mutex, RWMutex, Cell, Rc, Arc, Weak:
 		return containsRef(t.Elem)
 	case Map:
 		return containsRef(t.Key) || containsRef(t.Elem)
@@ -574,6 +584,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 		if id, ok := e.X.(*ast.Ident); ok {
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				return c.refType(b.Name, e.Index, nil)
+			}
+			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isWrapCtor(b.Name) {
+				return c.wrapType(b.Name, e.Index)
 			}
 		}
 		return c.instance(e, e.X, []ast.Expr{e.Index})
@@ -950,6 +963,9 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		}
 		seen[v] = true
 		lit.Captures = append(lit.Captures, v)
+		if owned && !Borrows(v.Type) && !Send(v.Type) {
+			c.errorf(id.Pos(), diag.Send, "owning closure cannot capture %s (type %s): %s, and an owning closure may be run by another goroutine (use arc[T] for shared ownership across goroutines)", v.Name, v.Type, notSendWhy(v.Type))
+		}
 		if owned && Borrows(v.Type) {
 			c.errorf(id.Pos(), diag.Lifetime, "owning closure cannot capture %s (type %s): the closure may outlive the borrowed data", v.Name, v.Type)
 			bad = true

@@ -3,6 +3,7 @@ package types
 import (
 	"go/ast"
 	"go/token"
+	"strings"
 
 	"gbc/internal/diag"
 )
@@ -17,6 +18,10 @@ func (c *checker) chanType(e *ast.ChanType) *Type {
 	}
 	if containsRef(elem) {
 		c.noRefInside(elem, e.Value.Pos(), "a channel")
+		return TInvalid
+	}
+	if !Send(elem) {
+		c.errorf(e.Value.Pos(), diag.Send, "channel element type %s cannot be sent between goroutines: %s (use arc[T] for shared ownership across goroutines)", elem, notSendWhy(elem))
 		return TInvalid
 	}
 	dir := ChanBoth
@@ -42,8 +47,19 @@ func (c *checker) qualifiedType(e *ast.SelectorExpr) *Type {
 				}
 				return TWaitGroup
 			}
+			if pk.Path == "sync" && (e.Sel.Name == "Mutex" || e.Sel.Name == "RWMutex") {
+				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported: use %s[T], which owns the data it protects (docs/design/0011-sync.md)", e.Sel.Name, strings.ToLower(e.Sel.Name))
+				return TInvalid
+			}
 			if pk.Path == "sync" {
-				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported (package sync provides only WaitGroup; mutexes are planned)", e.Sel.Name)
+				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported (package sync provides WaitGroup; use mutex[T]/rwmutex[T] for locks)", e.Sel.Name)
+				return TInvalid
+			}
+			if pk.Path == "sync/atomic" {
+				if t := atomicTypes[e.Sel.Name]; t != nil {
+					return NewAtomic(t)
+				}
+				c.errorf(e.Pos(), diag.Unsupported, "atomic.%s is not supported (provided: Int32, Int64, Uint32, Uint64, Bool)", e.Sel.Name)
 				return TInvalid
 			}
 		}
@@ -158,6 +174,8 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 		for i, a := range call.Args {
 			if i < len(params) && Borrows(params[i]) {
 				c.errorf(a.Pos(), diag.Lifetime, "go statement: argument %s (type %s) holds a borrow; the goroutine may outlive the borrowed data (pass an owned value, or start it with a sync.WaitGroup: wg.Go(func() {...}))", exprStr(a), params[i])
+			} else if i < len(params) && !Send(params[i]) {
+				c.errorf(a.Pos(), diag.Send, "go statement: argument %s (type %s) cannot be sent to another goroutine: %s (use arc[T])", exprStr(a), params[i], notSendWhy(params[i]))
 			}
 		}
 	}
@@ -175,6 +193,8 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 		m := ci.Func
 		if m.RecvKind == RecvRef || m.RecvKind == RecvMut || Borrows(m.Recv.Type) {
 			c.errorf(call.Pos(), diag.Lifetime, "go statement: method %s borrows its receiver %s; the goroutine may outlive it (wrap the call in a function literal that owns the receiver, or use wg.Go)", m.Name, exprStr(ci.Recv))
+		} else if !Send(m.Recv.Type) {
+			c.errorf(call.Pos(), diag.Send, "go statement: receiver %s (type %s) cannot be sent to another goroutine: %s", exprStr(ci.Recv), m.Recv.Type, notSendWhy(m.Recv.Type))
 		}
 		borrowed(paramTypes(m))
 	case CallValue:
@@ -247,6 +267,16 @@ func (c *checker) wgCall(e *ast.CallExpr, sel *ast.SelectorExpr, v *Var) TV {
 		tv := c.expr(fl, nil)
 		if tv.Type.Kind == Invalid {
 			return none
+		}
+		// the literal runs on another thread while the spawning function
+		// keeps running: what it copies, moves or borrows must be Send
+		// and Sync (docs/design/0011-sync.md)
+		if lit := c.info.Lits[fl]; lit != nil {
+			for _, v := range lit.Captures {
+				if !sendSync(v.Type, true, map[*TypeName]bool{}) || !Sync(v.Type) {
+					c.errorf(fl.Pos(), diag.Send, "wg.Go: the goroutine cannot use %s (type %s): %s (use mutex[T] or arc[T] to share it between goroutines)", v.Name, v.Type, notSyncWhy(v.Type))
+				}
+			}
 		}
 		if len(tv.Type.Params) != 0 || !(tv.Type.Elem.Kind == Tuple && len(tv.Type.Elem.Elems) == 0) {
 			c.errorf(fl.Pos(), diag.Type, "wg.Go requires a function literal with no parameters and no results (type func())")
