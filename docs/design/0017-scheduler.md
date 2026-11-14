@@ -1,7 +1,8 @@
 # 0017 — User-space goroutine scheduler
 
-Status: proposed (M15). Builds on 0009 (panics), 0010 (concurrency),
-0011 (sync) and 0015 (blocking I/O, `time.Sleep`).
+Status: implemented (M15; see "Implementation" for where the code
+differs from the design below). Builds on 0009 (panics), 0010
+(concurrency), 0011 (sync) and 0015 (blocking I/O, `time.Sleep`).
 
 ## Motivation
 
@@ -266,28 +267,90 @@ scheduling were already nondeterministic); a goroutine needing more than
 the stack size crashes with a clear message where it previously had 8 MB;
 a CPU-bound goroutine can delay others on the same worker.
 
-## Decisions needed
+## Decisions made
 
-1. **Default backend.** Recommendation: `-sched=user` becomes the default
-   once M15.2 passes all fixtures; `-sched=threads` remains.
-2. **Default goroutine stack size.** Recommendation: 256 KiB reserved
-   (lazy commit), configurable with `-stack`/`GBC_STACK`. Alternatives:
-   64 KiB (more goroutines, more overflow risk) or 1 MiB (safer for deep
-   recursion, more address space).
-3. **Preemption.** Recommendation: cooperative only in M15, plus
-   `runtime.Gosched()`; decide loop back-edge yield checks separately with
-   measurements.
-4. **Scope of the first deliverable.** Recommendation: implement
-   M15.1–M15.4 in order, committing after each; stop after M15.1 for
-   review only if you want to inspect the N:1 version first.
-5. **`runtime` package surface.** Recommendation: add only `Gosched`,
-   `NumGoroutine` and `GOMAXPROCS` (read-only query); no `LockOSThread`
-   (no cgo, nothing needs it).
+All five recommendations were accepted (2026-11-14): `-sched=user` is
+the default and `-sched=threads` remains; goroutine stacks are 256 KiB
+reserved (`-stack`, `GBC_STACK`); scheduling is cooperative with
+`runtime.Gosched`; M15.1–M15.4 were implemented in order; the `runtime`
+package has `Gosched`, `NumGoroutine` and `GOMAXPROCS` (query only).
+
+## Implementation
+
+Code: `runtime/gbc_rt.h` (`GBC_USCHED` section, selected for x86-64
+Linux unless `-DGBC_SCHED_THREADS`), `runtime/gbc_std.h` (syscall
+wrappers, `time.Sleep`, `runtime` externs), `stdlib/_src/runtime`,
+`internal/driver` (`-sched`, `-stack`, C flags), `cmd/gbc`.
+
+Where it differs from the design above:
+
+* **Targets.** Only x86-64 Linux has the assembly switch. Other targets
+  build with the thread backend (no `ucontext` fallback: its
+  `sigprocmask` system call per switch would cost as much as the futex
+  handoff it replaces). aarch64 needs its own `gbc_swapctx` and
+  `gbc_gs` (thread-pointer read) — about 30 lines.
+* **Per-goroutine state is not thread-local at all.** The design saved
+  and restored thread-locals on every switch. ThreadSanitizer showed why
+  that is unsound: compilers compute a thread-local *address* once per
+  function, and a call that parks can resume the goroutine on another
+  thread, after which the cached address names the old thread's
+  variable. The panic state and allocation counters therefore live in a
+  `gbc_gstate` per goroutine; generated code reaches them through
+  `gbc_gs()`, a volatile-asm read of the worker's `gbc_curgs` pointer,
+  which the compiler cannot cache across a call. The runtime finds its
+  worker the same way (`gbc_getm()`). Cost: one extra load per panic
+  check; no measurable change on the concurrent benchmarks.
+* **Run queues.** One global FIFO plus a `runnext` slot per worker,
+  under the scheduler lock, instead of per-worker lock-free queues.
+  Idle workers spin for up to 50 µs looking at the queue length, the
+  timers and other workers' `runnext` (taken after 3 µs unrun, so a
+  goroutine readied by a busy worker cannot starve), then sleep on a
+  futex. The queue is taken first every 61st switch for fairness. Batch
+  stealing from per-worker queues is left for when the single lock is
+  the measured bottleneck (it is on `spawn` with 8 workers; see
+  PROGRESS.md).
+* **Scheduler lock.** A futex lock (spin, then sleep) rather than a
+  pthread mutex: a goroutine locks it on one stack and the goroutine it
+  switches to unlocks it, which pthread mutexes and ThreadSanitizer's
+  model of them do not allow.
+* **System calls.** `gbc_entersyscall` gives up the P immediately (and
+  queues the worker's `runnext`, waking a worker if work is queued)
+  instead of a monitor thread retaking it after 20 µs. Simpler, and
+  correct for every blocking call; it costs one lock round trip per
+  `read`/`write`/`open`. Wrapped: `os` open/read/write. `fmt` printing
+  through stdio's buffer is not wrapped (a full pipe on stdout can stall
+  a worker).
+* **Stacks.** Guard area 16 KiB (`-fstack-clash-protection` makes large
+  frames probe it). Up to 1024 exited goroutines' stacks are cached;
+  with 64 (the first version), creating 1000 goroutines per round
+  remapped 936 stacks per round and ran 50× slower. Each live goroutine
+  costs two memory mappings (stack + guard), so Linux's default
+  `vm.max_map_count` (65530) limits a program to about 32 000 live
+  goroutines; beyond that, creation fails with a fatal error naming the
+  setting.
+* **ASan.** Besides the fiber-switch annotations, goroutine stacks are
+  registered as LeakSanitizer root regions (LSan scans only the stacks
+  threads are running on, so allocations owned by a switched-out
+  goroutine — including the main goroutine — looked leaked when a
+  program exited from another goroutine).
+* **TSan.** Fibers per goroutine, synchronizing switches. TSan cannot
+  track tens of thousands of fibers (`sched_daisy` is skipped under it).
+* **CET.** Builds use `-fcf-protection=branch`: shadow stacks cannot
+  follow hand-made stack switches.
+* `time.Sleep(d)` with `d <= 0` returns immediately (as Go), it does not
+  yield. `runtime.GOMAXPROCS(n)` with `n != 0` panics: the worker count
+  is fixed at start-up (`GBC_MAXPROCS`).
 
 ## Unresolved questions
 
-* Per-channel locks vs the single scheduler lock (decided by measurement
-  in M15.4).
+* Per-channel locks and per-worker run queues vs the single scheduler
+  lock: measured in PROGRESS.md; not needed for the targets, needed for
+  spawn-heavy programs on many cores.
+* Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
+* A way past `vm.max_map_count` for programs with more than ~32 000 live
+  goroutines (grouped stacks without per-stack guards would need stack
+  checks in function prologues).
+* aarch64 and other targets.
 * Whether to expose stack-size per `go` statement (no Go equivalent).
 * Signal-based preemption interaction with unwinding-by-flag (0009) if it
   is ever added.

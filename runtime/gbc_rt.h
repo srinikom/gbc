@@ -982,7 +982,7 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
 #endif
 #define GBC_GUARD (16 * 1024)        /* inaccessible area below each stack */
 #define GBC_G0_STACK (256 * 1024)    /* scheduler context of the main thread */
-#define GBC_GFREE_MAX 64             /* cached stacks of exited goroutines */
+#define GBC_GFREE_MAX 1024           /* cached stacks of exited goroutines */
 #define GBC_SPIN_NS 50000            /* idle workers look for work this long */
 #define GBC_STEAL_NS 3000            /* before taking another worker's runnext */
 
@@ -1076,7 +1076,7 @@ static inline void gbc_futex_wake(uint32_t *a) { syscall(SYS_futex, a, FUTEX_WAK
 static inline void gbc_cpu_relax(void) { __builtin_ia32_pause(); }
 
 __attribute__((noinline)) static void gbc_lock_slow(void) {
-	for (int i = 0; i < 64; i++) {
+	for (int i = 0; i < 400; i++) {
 		uint32_t c = 0;
 		if (__atomic_compare_exchange_n(&gbc_sched_mu, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
 		gbc_cpu_relax();
@@ -1911,15 +1911,13 @@ static int gbc_select(gbc_scase *cs, int n, bool dflt, bool *ok) {
 /* ---- goroutines ---- */
 
 #ifdef GBC_USCHED
+/* A goroutine with a stack: cached, or new (mapped without the lock).
+ * Lock held on entry and exit. */
 static gbc_g *gbc_galloc(void) {
-	gbc_lock();
 	gbc_g *g = gbc_gfree;
 	if (g) {
 		gbc_gfree = g->next;
 		gbc_ngfree--;
-	}
-	gbc_unlock();
-	if (g) {
 		gbc_g keep = *g;
 		memset(g, 0, sizeof *g);
 		g->stk = keep.stk;
@@ -1935,6 +1933,7 @@ static gbc_g *gbc_galloc(void) {
 #endif
 		return g;
 	}
+	gbc_unlock();
 	g = (gbc_g *)calloc(1, sizeof(gbc_g));
 	if (!g) gbc_oom();
 	g->st = &g->own;
@@ -1942,6 +1941,7 @@ static gbc_g *gbc_galloc(void) {
 #ifdef GBC_TSAN
 	g->tsan_fiber = __tsan_create_fiber(0);
 #endif
+	gbc_lock();
 	return g;
 }
 
@@ -1996,12 +1996,12 @@ static void gbc_gstart(void) {
 /* Start a goroutine running entry(arg); with wg, wg.Wait waits for it. */
 static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	if (!gbc_sched_on) gbc_sched_init();
+	gbc_lock();
 	gbc_g *g = gbc_galloc();
 	g->entry = entry;
 	g->arg = arg;
 	g->wg = wg;
 	g->sp = gbc_ctx_init(g->stk + GBC_GUARD + g->stksz, gbc_gstart);
-	gbc_lock();
 	g->rng = (++gbc_gseq * 0x9E3779B97F4A7C15ull) ^ (uint64_t)(uintptr_t)g;
 	g->rng |= 1;
 	gbc_ngor++;

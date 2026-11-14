@@ -147,7 +147,10 @@ func run() int {
 `-panic=abort` builds exit immediately on a panic instead (no destructors,
 no deferred calls), with slightly smaller binaries.
 
-Goroutines are OS threads; everything a `go` statement transfers must be
+Goroutines run on a user-space M:N scheduler (`GBC_MAXPROCS` worker
+threads, 256 KiB stacks; `-sched=threads` for one OS thread per
+goroutine; [`0017-scheduler.md`](docs/design/0017-scheduler.md));
+everything a `go` statement transfers must be
 free of borrows. Channels are owned handles shared by an explicit
 `clone`, and `sync.WaitGroup.Go` starts goroutines that may borrow, with
 the borrows held until `wg.Wait()`
@@ -239,6 +242,9 @@ $ ./gbc check prog.go       # diagnostics only
 $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
 $ ./gbc build -tsan prog.go     # ThreadSanitizer
+$ ./gbc build -stack=1M prog.go  # larger goroutine stacks (default 256K)
+$ ./gbc build -sched=threads prog.go  # one OS thread per goroutine
+$ GBC_MAXPROCS=2 ./prog            # worker threads for goroutines
 $ ./gbc emit-c prog.go      # inspect generated C
 $ ./gbc translate prog.go   # rewrite an ordinary Go program into GBC
 $ ./gbc translate -rc -o out/ ./goprog   # opt in to rc[cell[T]] sharing

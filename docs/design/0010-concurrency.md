@@ -169,7 +169,11 @@ func sum(xs []int) int {
 
 * Each goroutine is an operating-system thread (pthreads, 8 MiB reserved
   stack, committed on use). Programs with many thousands of simultaneous
-  goroutines are much heavier than in Go.
+  goroutines are much heavier than in Go. *Superseded by M15
+  (docs/design/0017-scheduler.md): goroutines are multiplexed onto
+  `GBC_MAXPROCS` worker threads by a user-space scheduler on x86-64
+  Linux; the thread runtime remains as `-sched=threads`. The language
+  rules in this document are unchanged.*
 * Panic state is per thread. A panic that is not recovered unwinds its
   goroutine (deferred calls, destructors), then the whole program prints
   `panic: <value>` and exits with status 2, as in Go; other goroutines are
