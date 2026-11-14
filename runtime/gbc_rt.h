@@ -76,8 +76,11 @@ typedef struct gbc_string {
 	int64_t cap; /* > 0: heap-owned buffer; 0: static or empty */
 } gbc_string;
 
-/* per thread; a goroutine adds its counts to gbc_*_done when it exits */
+/* per goroutine; a goroutine adds its counts to gbc_*_done when it exits
+ * (with the user-space scheduler: fields of gbc_gstate, below) */
+#ifndef GBC_USCHED
 static GBC_TLS int64_t gbc_allocs, gbc_frees, gbc_bytes;
+#endif
 static int64_t gbc_allocs_done, gbc_frees_done, gbc_bytes_done;
 
 static void gbc_flush(void) { fflush(stdout); }
@@ -139,6 +142,36 @@ typedef struct gbc_psave {
 	bool recovered;
 } gbc_psave;
 
+#ifdef GBC_USCHED
+/* A goroutine can resume on another worker thread, and compilers may
+ * compute the address of a thread-local variable once per function, so
+ * per-goroutine state is not thread-local: it lives in the goroutine's
+ * gbc_gstate, found through the worker's gbc_curgs, which is read
+ * afresh (volatile asm) at every access (docs/design/0017-scheduler.md). */
+typedef struct gbc_gstate {
+	bool panicking;
+	gbc_iface pval;
+	char *pmsg;
+	gbc_psave *rec;
+	char *pchain;
+	int64_t allocs, frees, bytes;
+} gbc_gstate;
+static gbc_gstate gbc_gmain_state;
+static GBC_TLS gbc_gstate *gbc_curgs __attribute__((used)) = &gbc_gmain_state;
+static inline __attribute__((always_inline)) gbc_gstate *gbc_gs(void) {
+	gbc_gstate *p;
+	__asm__ volatile("movq %%fs:gbc_curgs@tpoff, %0" : "=r"(p));
+	return p;
+}
+#define gbc_panicking_ (gbc_gs()->panicking)
+#define gbc_pval (gbc_gs()->pval)
+#define gbc_pmsg (gbc_gs()->pmsg)
+#define gbc_rec (gbc_gs()->rec)
+#define gbc_pchain (gbc_gs()->pchain)
+#define gbc_allocs (gbc_gs()->allocs)
+#define gbc_frees (gbc_gs()->frees)
+#define gbc_bytes (gbc_gs()->bytes)
+#else
 static GBC_TLS bool gbc_panicking_;
 static GBC_TLS gbc_iface gbc_pval;
 static GBC_TLS char *gbc_pmsg;      /* runtime error message (malloc'd) when pval is nil */
@@ -146,6 +179,7 @@ static GBC_TLS gbc_psave *gbc_rec;  /* the panic recover() takes, or NULL */
 /* texts of the panics the current one replaced (oldest first), each
  * terminated by GBC_CHAIN_SEP; part of the panic like gbc_pval */
 static GBC_TLS char *gbc_pchain;
+#endif
 #define GBC_CHAIN_SEP '\x1e'
 
 #ifdef GBC_PANIC_ABORT
@@ -936,11 +970,12 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
  * stack is still in use. Goroutine stacks are mmap'd with a guard area
  * below them; the main goroutine keeps the process stack.
  *
- * Thread-local runtime state that belongs to the running goroutine (the
- * panic state and the allocation counters) is saved into its gbc_g when
- * it is switched out and restored on whichever thread resumes it.
+ * The state that belongs to the running goroutine (the panic state and
+ * the allocation counters) is its gbc_gstate, found through the worker's
+ * gbc_curgs pointer.
  * Runtime code reaches the current worker only through gbc_getm(), which
- * is never inlined, so no thread-local address outlives a switch. */
+ * reads the thread pointer afresh, so no thread-local address outlives a
+ * switch. */
 
 #ifndef GBC_STACK_SIZE
 #define GBC_STACK_SIZE (256 * 1024)
@@ -951,16 +986,14 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
 #define GBC_SPIN_NS 50000            /* idle workers look for work this long */
 #define GBC_STEAL_NS 3000            /* before taking another worker's runnext */
 
-#if defined(__clang__)
-#define GBC_NOIPA __attribute__((noinline))
-#else
-#define GBC_NOIPA __attribute__((noinline, noipa))
-#endif
-
 #ifdef GBC_ASAN
 void __sanitizer_start_switch_fiber(void **fake_stack_save, const void *bottom, size_t size);
 void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_old, size_t *size_old);
 void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
+/* LeakSanitizer scans thread stacks only: the stacks of goroutines that
+ * are switched out (and the main goroutine's while it is) are roots too */
+void __lsan_register_root_region(const void *p, size_t size);
+void __lsan_unregister_root_region(const void *p, size_t size);
 #endif
 #ifdef GBC_TSAN
 void *__tsan_get_current_fiber(void);
@@ -986,13 +1019,8 @@ typedef struct gbc_g {
 	int nsel;
 	uint64_t rng;
 	int64_t when;           /* time.Sleep deadline (monotonic ns) */
-	/* the goroutine's thread-local state while it is switched out */
-	bool panicking;
-	gbc_iface pval;
-	char *pmsg;
-	gbc_psave *rec;
-	char *pchain;
-	int64_t allocs, frees, bytes;
+	gbc_gstate *st;         /* panic state, allocation counters */
+	gbc_gstate own;
 #ifdef GBC_ASAN
 	void *asan_fake;
 	const void *asan_bottom;
@@ -1031,9 +1059,14 @@ static gbc_g **gbc_timers;         /* min-heap by deadline */
 static int64_t gbc_ntimers, gbc_timcap;
 static int64_t gbc_tnext = INT64_MAX; /* earliest deadline (read without the lock) */
 static uint64_t gbc_gseq;
-static GBC_TLS gbc_m *gbc_curm_;
+static GBC_TLS gbc_m *gbc_curm_ __attribute__((used));
 
-GBC_NOIPA static gbc_m *gbc_getm(void) { return gbc_curm_; }
+/* the current worker, read afresh at every call (see gbc_gs) */
+static inline __attribute__((always_inline)) gbc_m *gbc_getm(void) {
+	gbc_m *m;
+	__asm__ volatile("movq %%fs:gbc_curm_@tpoff, %0" : "=r"(m));
+	return m;
+}
 
 static inline void gbc_futex_wait(uint32_t *a, uint32_t v, const struct timespec *rel) {
 	syscall(SYS_futex, a, FUTEX_WAIT_PRIVATE, v, rel, NULL, 0);
@@ -1108,29 +1141,8 @@ static void gbc_stack_alloc(gbc_g *g, size_t size) {
 #ifdef GBC_ASAN
 	g->asan_bottom = p + GBC_GUARD;
 	g->asan_size = size;
+	__lsan_register_root_region(g->asan_bottom, size);
 #endif
-}
-
-static inline void gbc_tls_save(gbc_g *g) {
-	g->panicking = gbc_panicking_;
-	g->pval = gbc_pval;
-	g->pmsg = gbc_pmsg;
-	g->rec = gbc_rec;
-	g->pchain = gbc_pchain;
-	g->allocs = gbc_allocs;
-	g->frees = gbc_frees;
-	g->bytes = gbc_bytes;
-}
-
-static inline void gbc_tls_load(gbc_g *g) {
-	gbc_panicking_ = g->panicking;
-	gbc_pval = g->pval;
-	gbc_pmsg = g->pmsg;
-	gbc_rec = g->rec;
-	gbc_pchain = g->pchain;
-	gbc_allocs = g->allocs;
-	gbc_frees = g->frees;
-	gbc_bytes = g->bytes;
 }
 
 /* In a context just resumed: complete the sanitizers' switch. */
@@ -1144,6 +1156,7 @@ static inline void gbc_switched(gbc_g *self) {
 		/* a native stack (main goroutine, a worker's g0) */
 		f->asan_bottom = b;
 		f->asan_size = s;
+		if (f == &gbc_gmain) __lsan_register_root_region(b, s);
 	}
 #else
 	(void)self;
@@ -1154,8 +1167,7 @@ static inline void gbc_switched(gbc_g *self) {
  * The lock is held, and the code resumed in `to` releases it. Returns
  * when `from` is resumed (on any worker), with the lock held. */
 static void gbc_switch(gbc_m *m, gbc_g *from, gbc_g *to, bool dead) {
-	if (from != &m->g0) gbc_tls_save(from);
-	if (to != &m->g0) gbc_tls_load(to);
+	gbc_curgs = to->st;
 	__atomic_store_n(&m->curg, to == &m->g0 ? NULL : to, __ATOMIC_RELAXED);
 	m->from = from;
 #ifdef GBC_ASAN
@@ -1492,6 +1504,8 @@ static void gbc_sigsetup(void) {
 static void *gbc_mstart(void *p) {
 	gbc_m *m = (gbc_m *)p;
 	gbc_curm_ = m;
+	m->g0.st = &m->g0.own;
+	gbc_curgs = m->g0.st;
 #ifdef GBC_TSAN
 	m->g0.tsan_fiber = __tsan_get_current_fiber();
 #endif
@@ -1521,6 +1535,8 @@ static void gbc_sched_init(void) {
 	if (!m) gbc_oom();
 	gbc_curm_ = m;
 	m->curg = &gbc_gmain;
+	gbc_gmain.st = &gbc_gmain_state;
+	m->g0.st = &m->g0.own;
 	m->hasp = true;
 	gbc_allm = m;
 	gbc_nm = 1;
@@ -1908,6 +1924,7 @@ static gbc_g *gbc_galloc(void) {
 		memset(g, 0, sizeof *g);
 		g->stk = keep.stk;
 		g->stksz = keep.stksz;
+		g->st = &g->own;
 #ifdef GBC_ASAN
 		g->asan_bottom = keep.asan_bottom;
 		g->asan_size = keep.asan_size;
@@ -1920,6 +1937,7 @@ static gbc_g *gbc_galloc(void) {
 	}
 	g = (gbc_g *)calloc(1, sizeof(gbc_g));
 	if (!g) gbc_oom();
+	g->st = &g->own;
 	gbc_stack_alloc(g, gbc_stacksize);
 #ifdef GBC_TSAN
 	g->tsan_fiber = __tsan_create_fiber(0);
@@ -1949,6 +1967,9 @@ __attribute__((noreturn)) static void gbc_goexit(gbc_g *g) {
 		gbc_g *v = gbc_gfree;
 		gbc_gfree = v->next;
 		gbc_ngfree--;
+#ifdef GBC_ASAN
+		__lsan_unregister_root_region(v->asan_bottom, v->asan_size);
+#endif
 		munmap(v->stk, v->stksz + GBC_GUARD);
 #ifdef GBC_TSAN
 		__tsan_destroy_fiber(v->tsan_fiber);

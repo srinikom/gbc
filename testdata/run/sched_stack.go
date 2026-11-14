@@ -1,9 +1,9 @@
-// stack: 2097152
+// stack: 4194304
 package main
 
 // Goroutine stack size (docs/design/0017-scheduler.md): this recursion
 // needs about 1 MiB of stack, more than the 256 KiB default; the program
-// is built with -stack=2M.
+// is built with -stack=4M (AddressSanitizer frames are larger).
 
 import "fmt"
 

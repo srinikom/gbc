@@ -1,3 +1,4 @@
+// tsan: skip (ThreadSanitizer cannot track 10000 threads or fibers)
 package main
 
 // Many goroutines (docs/design/0017-scheduler.md): a chain of 10000

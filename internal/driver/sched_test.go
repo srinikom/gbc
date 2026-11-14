@@ -1,0 +1,129 @@
+package driver
+
+import (
+	"bufio"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Scheduler tests (docs/design/0017-scheduler.md) that need more than a
+// run fixture: several seeds and worker counts, and a pipe the test
+// controls.
+
+func buildSched(t *testing.T, name string, opts *BuildOptions) string {
+	t.Helper()
+	res := CompilePaths([]string{filepath.Join(repoRoot(t), "testdata", "sched", name)})
+	if !res.OK() {
+		t.Fatalf("compile errors:\n%s", res.Diags.String())
+	}
+	opts.LeakCheck = true
+	opts.Opt = "-O1"
+	switch os.Getenv("GBC_SANITIZE") {
+	case "1":
+		opts.Sanitize = true
+	case "thread":
+		opts.TSan = true
+	}
+	exe := filepath.Join(t.TempDir(), "prog")
+	if err := BuildBinary(res.C, exe, *opts); err != nil {
+		t.Fatal(err)
+	}
+	return exe
+}
+
+func schedCmd(exe string, opts BuildOptions, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, args...)
+	if opts.TSan {
+		if sa, err := exec.LookPath("setarch"); err == nil {
+			cmd = exec.Command(sa, append([]string{"-R", exe}, args...)...)
+		}
+	}
+	return cmd
+}
+
+// TestSchedStress runs the stress program with several seeds on both
+// runtimes and 1, 2 and 8 workers: every run must print the same line.
+func TestSchedStress(t *testing.T) {
+	for _, sched := range []string{"user", "threads"} {
+		opts := BuildOptions{Sched: sched}
+		exe := buildSched(t, "stress.go", &opts)
+		for _, seed := range []string{"1", "2", "3", "4", "5"} {
+			want := ""
+			for _, procs := range []string{"1", "2", "8"} {
+				if sched == "threads" && procs != "1" {
+					continue // GBC_MAXPROCS does not apply
+				}
+				cmd := schedCmd(exe, opts, seed)
+				cmd.Env = append(os.Environ(), "GBC_MAXPROCS="+procs)
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s seed %s procs %s: %v\n%s", sched, seed, procs, err, out)
+				}
+				got := string(out)
+				if !strings.Contains(got, "sum ok true") || !strings.Contains(got, "locks >= 2000 true") {
+					t.Fatalf("%s seed %s procs %s: %s", sched, seed, procs, got)
+				}
+				if want == "" {
+					want = got
+				} else if got != want {
+					t.Errorf("%s seed %s procs %s: output %q differs from %q", sched, seed, procs, got, want)
+				}
+			}
+		}
+	}
+}
+
+// TestSchedBlockingRead: with one worker, a goroutine blocked reading
+// stdin must not stop main and another goroutine from making progress.
+func TestSchedBlockingRead(t *testing.T) {
+	opts := BuildOptions{}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "blocking.go", &opts)
+	cmd := schedCmd(exe, opts)
+	cmd.Env = append(os.Environ(), "GBC_MAXPROCS=1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	lines := make(chan string)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	select {
+	case l := <-lines:
+		if l != "main done 1000" {
+			t.Fatalf("first line %q", l)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("main made no progress while a goroutine was blocked reading stdin")
+	}
+	io.WriteString(stdin, "a\nb\nc\n")
+	stdin.Close()
+	if l := <-lines; l != "lines: 3" {
+		t.Fatalf("got %q", l)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("%v\n%s", err, stderr.String())
+	}
+}

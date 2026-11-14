@@ -26,6 +26,7 @@ var update = flag.Bool("update", false, "update golden .out files")
 //     // stdin: "text"   standard input (a Go string literal)
 //     // stack: N        goroutine stack size in bytes (-stack)
 //     // env: K=V ...    environment variables
+//     // tsan: skip ...  not run under ThreadSanitizer (reason follows)
 //     // sched: user     run on that goroutine runtime only (concurrent
 //                       programs otherwise run on both)
 //   - run in a fresh temporary working directory (file I/O fixtures
@@ -92,6 +93,9 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 	opts := BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}
 	if m := regexp.MustCompile(`(?m)^// stack: (\d+)$`).FindSubmatch(src); m != nil {
 		opts.Stack, _ = strconv.ParseInt(string(m[1]), 10, 64)
+	}
+	if tsan && regexp.MustCompile(`(?m)^// tsan: skip`).Match(src) {
+		t.Skip("fixture not run under ThreadSanitizer")
 	}
 	if !strings.Contains(res.C, "#define GBC_THREADS") {
 		runBinary(t, res.C, opts, src, golden)

@@ -38,6 +38,9 @@ func main() {
 		ch <- i
 	}
 	close(ch)
+	for yields.Load() == 0 {
+		runtime.Gosched() // main yields too, until the spinner has run
+	}
 	stop.Store(true)
 	wg.Wait()
 	fmt.Println("yielded:", yields.Load() > 0)
