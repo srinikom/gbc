@@ -38,6 +38,17 @@ func (b *builder) globalPlace(v *types.Var, mut bool, pos token.Pos) Place {
 	return Place{Local: t}.WithProj(Proj{Kind: ProjDeref})
 }
 
+// constPlace returns *t for a fresh temporary t referring to static
+// storage holding the constant e (&"literal", docs/design/0014-stdlib.md):
+// like a global, it carries no loan.
+func (b *builder) constPlace(e ast.Expr) Place {
+	tv := b.tv(e)
+	t := b.newLocalNoScope("", types.NewRawRef(tv.Type, false), e.Pos(), LocalTemp)
+	b.fn.Locals[t].Global = "constant " + types.ExprString(e)
+	b.assign(Place{Local: t}, &ConstRef{Op: constOp(tv.Val, tv.Type)}, true, e.Pos())
+	return Place{Local: t}.WithProj(Proj{Kind: ProjDeref})
+}
+
 // buildPkgInit lowers a package's initialization function: the variable
 // initializers in initialization order, then the init functions.
 func buildPkgInit(prog *Program, info *types.Info, p *types.Package) *Func {

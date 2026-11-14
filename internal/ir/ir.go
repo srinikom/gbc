@@ -289,6 +289,10 @@ type GlobalRef struct {
 	Mut bool
 }
 
+// ConstRef yields a shared reference to static storage holding the
+// constant Op (&"literal"); like GlobalRef it carries no loan.
+type ConstRef struct{ Op Operand }
+
 // Take moves a value out of a place and leaves its zero value behind.
 type Take struct{ Place Place }
 
@@ -316,6 +320,7 @@ func (Builtin) isRvalue()     {}
 func (Aggregate) isRvalue()   {}
 func (Take) isRvalue()        {}
 func (GlobalRef) isRvalue()   {}
+func (ConstRef) isRvalue()    {}
 func (Fmt) isRvalue()         {}
 func (CallIface) isRvalue()   {}
 func (TypeTest) isRvalue()    {}
@@ -665,6 +670,8 @@ func (f *Func) RvalueString(r Rvalue) string {
 		return fmt.Sprintf("%s{%s}", r.Type, f.ops(r.Ops))
 	case *Take:
 		return "take " + f.PlaceString(r.Place)
+	case *ConstRef:
+		return "constref " + f.OperandString(r.Op)
 	case *GlobalRef:
 		if r.Mut {
 			return "globalref mut " + r.Var.QualName()

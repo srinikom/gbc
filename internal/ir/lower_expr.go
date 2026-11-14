@@ -131,6 +131,9 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 func (b *builder) refSource(e ast.Expr) Place {
 	switch x := types.Unparen(e).(type) {
 	case *ast.UnaryExpr:
+		if x.Op == token.AND && b.tv(x.X).Mode == types.Constant {
+			return b.constPlace(x.X)
+		}
 		if x.Op == token.AND {
 			switch types.Unparen(x.X).(type) {
 			case *ast.CompositeLit, *ast.FuncLit:
@@ -330,6 +333,9 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 				t := b.temp(inner, cl.Pos())
 				b.assign(Place{Local: t}, b.compositeLit(cl, inner), true, cl.Pos())
 				return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
+			}
+			if b.tv(e.X).Mode == types.Constant {
+				return &Ref{Place: b.constPlace(e.X), Pos: e.Pos()}
 			}
 			return &Ref{Place: b.place(e.X), Pos: e.Pos()}
 		case token.ADD:

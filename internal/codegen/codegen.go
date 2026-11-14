@@ -1138,6 +1138,13 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return f.builtin(r)
 	case *ir.Aggregate:
 		return f.aggregate(r)
+	case *ir.ConstRef:
+		// &"literal": static storage with a constant initializer
+		if v := r.Op.Const; v != nil && v.Kind() == constant.String {
+			str := constant.StringVal(v)
+			return fmt.Sprintf("({ static gbc_string _k = {(uint8_t *)%s, %d, 0}; &_k; })", cString(str), len(str))
+		}
+		return fmt.Sprintf("({ static %s _k = %s; &_k; })", f.ctype(r.Op.Type), f.operand(r.Op))
 	case *ir.GlobalRef:
 		return "(&" + globalName(r.Var) + ")"
 	case *ir.Take:

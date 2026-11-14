@@ -592,9 +592,25 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 			}
 			return TV{Mode: Value, Type: NewBox(t)}
 		}
-		x := c.expr(e.X, nil)
+		var elemHint *Type
+		if hint != nil && hint.Kind == Ref {
+			elemHint = hint.Elem
+		}
+		x := c.expr(e.X, elemHint)
 		if x.Type.Kind == Invalid {
 			return invalid
+		}
+		if x.Mode == Constant {
+			// &"literal": a borrow of static storage (docs/design/0014-stdlib.md)
+			t := elemHint
+			if t == nil || !IsBasic(Under(t)) || IsUntyped(t) {
+				x = c.defaultType(e.X, x)
+				t = x.Type
+			} else if !c.assign(e.X, x, t, "borrowed constant") {
+				return invalid
+			}
+			c.info.Types[e.X] = TV{Mode: Constant, Type: t, Val: x.Val}
+			return TV{Mode: Value, Type: NewRef(t)}
 		}
 		if x.Mode != Variable {
 			c.errorf(e.Pos(), diag.Type, "cannot borrow %s: it is not an addressable place (assign it to a variable first)", exprStr(e.X))
