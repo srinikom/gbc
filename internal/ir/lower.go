@@ -164,10 +164,16 @@ func (b *builder) finishLandings(pos token.Pos) {
 	for _, k := range ks {
 		b.cur = b.landings[k]
 		b.runDefers(pos, b.lowered[:k], true)
-		for id := len(b.fn.Locals) - 1; id >= 0; id-- {
-			// the result is returned after a recovery (Resume)
-			if LocalID(id) != b.fn.Ret && types.NeedsDrop(b.fn.Locals[id].Type) {
-				b.emit(&Drop{Place: Place{Local: LocalID(id)}, P: pos})
+		// Borrowing values with a destructor (borrowing structs with Drop,
+		// sync.WaitGroups) go first: their destruction reads the data they
+		// borrow, which the other locals may own.
+		for _, first := range []bool{true, false} {
+			for id := len(b.fn.Locals) - 1; id >= 0; id-- {
+				t := b.fn.Locals[id].Type
+				// the result is returned after a recovery (Resume)
+				if LocalID(id) != b.fn.Ret && types.NeedsDrop(t) && (types.Borrows(t) && types.HasUserDrop(t)) == first {
+					b.emit(&Drop{Place: Place{Local: LocalID(id)}, P: pos})
+				}
 			}
 		}
 		b.terminate(&Resume{P: pos})
@@ -479,7 +485,21 @@ func (b *builder) stmt(s ast.Stmt) {
 		b.block(s.List, s.Rbrace)
 	case *ast.EmptyStmt:
 	case *ast.ExprStmt:
-		call := types.Unparen(s.X).(*ast.CallExpr)
+		call, isCall := types.Unparen(s.X).(*ast.CallExpr)
+		if !isCall {
+			// <-ch: the received value is destroyed with the statement
+			b.withTemps(s.End(), func() {
+				u := types.Unparen(s.X).(*ast.UnaryExpr)
+				t := b.typeOf(u)
+				tmp := b.temp(t, u.Pos())
+				b.assign(Place{Local: tmp}, b.recvRvalue(u), true, u.Pos())
+			})
+			return
+		}
+		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallWG {
+			b.wgStmt(call, ci)
+			return
+		}
 		if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "delete" {
 			b.withTemps(s.End(), func() { b.deleteStmt(call) })
 			return
@@ -548,6 +568,12 @@ func (b *builder) stmt(s ast.Stmt) {
 		b.deferStmt(s)
 	case *ast.TypeSwitchStmt:
 		b.typeSwitch(s)
+	case *ast.GoStmt:
+		b.goStmt(s)
+	case *ast.SendStmt:
+		b.sendStmt(s)
+	case *ast.SelectStmt:
+		b.selectStmt(s)
 	}
 }
 
@@ -683,6 +709,9 @@ func (b *builder) tupleDefine(lhs []*ast.Ident, rhs ast.Expr, isVar bool) {
 		return
 	}
 	tt := b.typeOf(rhs)
+	if rt := b.commaRecvType(rhs); rt != nil {
+		tt = rt
+	}
 	tmp := b.temp(tt, rhs.Pos())
 	b.assign(Place{Local: tmp}, b.rvalue(rhs), true, rhs.Pos())
 	for i, n := range lhs {
@@ -753,6 +782,9 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 		}
 		if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 			tt := b.typeOf(s.Rhs[0])
+			if rt := b.commaRecvType(s.Rhs[0]); rt != nil {
+				tt = rt
+			}
 			tmp := b.temp(tt, s.Rhs[0].Pos())
 			b.assign(Place{Local: tmp}, b.rvalue(s.Rhs[0]), true, s.Rhs[0].Pos())
 			for i, l := range s.Lhs {
@@ -973,6 +1005,10 @@ func (b *builder) forStmt(s *ast.ForStmt) {
 func (b *builder) rangeStmt(s *ast.RangeStmt) {
 	if xt := b.typeOf(s.X); types.IsMap(xt) || xt.Kind == types.MutRef && types.IsMap(xt.Elem) {
 		b.rangeMap(s)
+		return
+	}
+	if xt := b.typeOf(s.X); types.IsChan(xt) || (xt.Kind == types.Ref || xt.Kind == types.MutRef) && types.IsChan(xt.Elem) {
+		b.rangeChan(s)
 		return
 	}
 	b.pushScope()

@@ -193,6 +193,10 @@ func (c *checker) ident(e *ast.Ident) TV {
 	c.info.Uses[e] = o
 	switch o := o.(type) {
 	case *Var:
+		if o.Type.Kind == WaitGroup {
+			c.errorf(e.Pos(), diag.Type, "sync.WaitGroup %s cannot be copied, moved or borrowed; use %s.Go(func() {...}) and %s.Wait() (docs/design/0010-concurrency.md)", e.Name, e.Name, e.Name)
+			return invalid
+		}
 		return TV{Mode: Variable, Type: o.Type}
 	case *Const:
 		if o.Type == TUNil {
@@ -568,8 +572,7 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 		}
 		return TV{Mode: Value, Type: NewRef(x.Type)}
 	case token.ARROW:
-		c.unsupported(e.Pos(), "channel receive")
-		return invalid
+		return c.recvExpr(e)
 	}
 	x := c.expr(e.X, nil)
 	if x.Type.Kind == Invalid {
@@ -648,7 +651,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan {
 			if IsIfaceRef(other.Type) {
 				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
 				return invalid
@@ -969,6 +972,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	}
 	if Coercible(tv.Type, t) {
 		return true
+	}
+	if tv.Type.Kind == Chan && t.Kind == Chan && tv.Type.Dir == ChanBoth && Identical(tv.Type.Elem, t.Elem) {
+		return true // chan T -> chan<- T / <-chan T (moves the handle)
 	}
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own

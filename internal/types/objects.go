@@ -172,7 +172,7 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover"} {
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }
@@ -208,6 +208,7 @@ const (
 	CallFmt   // fmt.Println and friends
 	CallValue // call of a function value (closure or func variable)
 	CallIface // interface method call (dynamic dispatch)
+	CallWG    // wg.Go(func() {...}) or wg.Wait() on a sync.WaitGroup local
 )
 
 type CallInfo struct {
@@ -221,6 +222,13 @@ type CallInfo struct {
 	Iface   *Type    // CallIface: the static interface type
 	Index   int      // CallIface: method index in Under(Iface).Methods
 	Mut     bool     // CallIface: mutating method
+	WG      *Var     // CallWG: the WaitGroup variable
+}
+
+// RecvInfo describes a channel receive <-ch (docs/design/0010-concurrency.md).
+type RecvInfo struct {
+	Chan    *Type // the channel type (underlying, references stripped)
+	CommaOk bool  // v, ok := <-ch
 }
 
 // MethodVal describes a method value x.M (docs/design/0006).
@@ -272,6 +280,7 @@ type Info struct {
 	RuntimeErrorNew *Func
 	MethodVals      map[*ast.SelectorExpr]*MethodVal
 	MapIndex        map[*ast.IndexExpr]*MapIndex
+	Recvs           map[*ast.UnaryExpr]*RecvInfo
 	Funcs           []*Func                // in source order, including methods
 	Lits            map[*ast.FuncLit]*Func // function literals
 	FuncVals        map[*ast.Ident]*Func   // named functions used as values

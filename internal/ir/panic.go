@@ -91,7 +91,7 @@ func RvalueMayPanic(fn *Func, rv Rvalue) bool {
 		return anyOperandMayPanic(fn, r.Args)
 	case *Builtin:
 		switch r.Name {
-		case "make", "substr", "strindex", "split":
+		case "make", "substr", "strindex", "split", "makechan", "chansend", "close":
 			return true
 		}
 		return anyOperandMayPanic(fn, r.Args)
@@ -123,6 +123,14 @@ func MayPanic(fn *Func, s Stmt) bool {
 		// the end of a deferred call run on a normal exit is where a
 		// panic it raised starts unwinding
 		return !s.Begin && !s.Unwinding
+	case *Go:
+		return s.Func == nil && operandMayPanic(fn, s.Callee) || anyOperandMayPanic(fn, s.Args)
+	case *Select:
+		for _, c := range s.Cases {
+			if c.Send || operandMayPanic(fn, c.Chan) {
+				return true // send on a closed channel
+			}
+		}
 	}
 	return false
 }

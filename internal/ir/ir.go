@@ -227,6 +227,12 @@ type MakeClosure struct {
 	Ops      []Operand
 	Type     *types.Type
 	Pos      token.Pos
+	// Spawn marks the literal of wg.Go (docs/design/0010-concurrency.md):
+	// its environment is heap-allocated and freed by the goroutine, and
+	// ByVal[i] captures Places[i] by value (copied, or moved for
+	// non-Copy reference types) instead of borrowing it.
+	Spawn bool
+	ByVal []bool
 }
 
 // FuncValue is a named function used as a value (no environment).
@@ -366,6 +372,53 @@ type MapDelete struct {
 	P   token.Pos
 }
 
+// Go starts a goroutine (docs/design/0010-concurrency.md). It calls Func
+// (a function or method; the receiver is Args[0]) or, when Func is nil,
+// the closure Callee (moved) with Args; every operand is moved or copied
+// into the goroutine. With WG >= 0 the goroutine is scoped: Callee is a
+// spawn closure (MakeClosure.Spawn) whose loans the sync.WaitGroup local
+// WG holds from now on.
+type Go struct {
+	Func   *types.Func
+	Callee Operand
+	Args   []Operand
+	Sig    *types.Type // callee signature
+	WG     LocalID
+	P      token.Pos
+}
+
+// WGWait waits for the goroutines of the sync.WaitGroup local WG; the
+// loans it held end.
+type WGWait struct {
+	WG LocalID
+	P  token.Pos
+}
+
+// SelectCase is one communication of a Select. Chan reads the channel;
+// a send moves Val (a temporary) into it, a receive stores into the
+// temporaries Recv (the value) and OK (-1 when not needed).
+type SelectCase struct {
+	Send bool
+	Chan Operand
+	Val  Operand
+	Recv LocalID
+	OK   LocalID
+}
+
+// Select blocks until one case can proceed (or takes the default when
+// Default is set), performs it and stores its index in Index (-1: the
+// default). Send values of the other cases stay in their temporaries,
+// which are destroyed with the statement.
+type Select struct {
+	Cases   []SelectCase
+	Default bool
+	Index   LocalID
+	P       token.Pos
+}
+
+func (s *Go) Pos() token.Pos            { return s.P }
+func (s *WGWait) Pos() token.Pos        { return s.P }
+func (s *Select) Pos() token.Pos        { return s.P }
 func (s *MapInsert) Pos() token.Pos     { return s.P }
 func (s *DeferMark) Pos() token.Pos     { return s.P }
 func (s *MapDelete) Pos() token.Pos     { return s.P }
@@ -636,6 +689,31 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    %s[%s] <- %s\n", f.PlaceString(s.Map), f.OperandString(s.Key), f.OperandString(s.Val))
 			case *MapDelete:
 				fmt.Fprintf(&b, "    delete %s[%s]\n", f.PlaceString(s.Map), f.OperandString(s.Key))
+			case *Go:
+				callee := f.OperandString(s.Callee)
+				if s.Func != nil {
+					callee = s.Func.FullName()
+				}
+				wg := ""
+				if s.WG >= 0 {
+					wg = fmt.Sprintf(" (scoped _%d)", s.WG)
+				}
+				fmt.Fprintf(&b, "    go %s(%s)%s\n", callee, f.ops(s.Args), wg)
+			case *WGWait:
+				fmt.Fprintf(&b, "    wait _%d\n", s.WG)
+			case *Select:
+				var cs []string
+				for _, c := range s.Cases {
+					if c.Send {
+						cs = append(cs, fmt.Sprintf("%s <- %s", f.OperandString(c.Chan), f.OperandString(c.Val)))
+					} else {
+						cs = append(cs, fmt.Sprintf("_%d, _%d = <-%s", c.Recv, c.OK, f.OperandString(c.Chan)))
+					}
+				}
+				if s.Default {
+					cs = append(cs, "default")
+				}
+				fmt.Fprintf(&b, "    _%d = select { %s }\n", s.Index, strings.Join(cs, "; "))
 			case *DeferMark:
 				what := "end"
 				if s.Begin {

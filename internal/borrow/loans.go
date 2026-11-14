@@ -362,6 +362,16 @@ func rvalueOperands(rv ir.Rvalue) []ir.Operand {
 // reference parameters are appended to ev when it is non-nil.
 func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 	switch s := s.(type) {
+	case *ir.Go:
+		// a scoped goroutine's loans are held by its WaitGroup until
+		// wg.Wait() or the WaitGroup's destruction
+		if s.WG >= 0 {
+			c.valueLoans(ls, s.Callee.Place, ls[s.WG])
+			c.valueLoans(ls, s.Callee.Place, c.inner(ls, s.WG))
+		}
+	case *ir.WGWait:
+		ls[s.WG] = newBitset(len(c.loans))
+		ls[len(c.fn.Locals)+int(s.WG)] = newBitset(len(c.loans))
 	case *ir.Eval:
 		if call, ok := s.Src.(*ir.Call); ok {
 			c.callStores(ls, call, s.P, ev)
@@ -596,7 +606,9 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 			d = c.errorf(l.pos, cat, "%s does not live long enough", c.placeName(ir.Place{Local: a.place.Local}))
 			c.note(d, a.pos, "%s is destroyed here, while still borrowed", c.placeName(ir.Place{Local: a.place.Local}))
 		}
-		if use := c.laterUse(holder, a.pos); use.IsValid() {
+		if wg := c.fn.Locals[holder]; wg.Type.Kind == types.WaitGroup {
+			c.note(d, l.pos, "borrowed by a goroutine started with %s.Go, which may run until %s is destroyed", wg.Name, wg.Name)
+		} else if use := c.laterUse(holder, a.pos); use.IsValid() {
 			c.note(d, use, "borrow later used here")
 		}
 		return
@@ -604,6 +616,10 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 	kind := "borrowed"
 	if l.mut {
 		kind = "mutably borrowed"
+	}
+	if wg := c.fn.Locals[holder]; wg.Type.Kind == types.WaitGroup {
+		c.note(d, l.pos, "%s is %s here by a goroutine started with %s.Go, which may run until %s.Wait() or the end of %s's scope", lname, kind, wg.Name, wg.Name, wg.Name)
+		return
 	}
 	c.note(d, l.pos, "%s is %s here", lname, kind)
 	if use := c.laterUse(holder, a.pos); use.IsValid() {

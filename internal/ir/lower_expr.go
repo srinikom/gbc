@@ -334,6 +334,8 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 			return &Ref{Place: b.place(e.X), Pos: e.Pos()}
 		case token.ADD:
 			return &Use{Op: b.expr(e.X)}
+		case token.ARROW:
+			return b.recvRvalue(e)
 		}
 		return &UnOp{Op: e.Op, X: b.expr(e.X), Type: tv.Type}
 	case *ast.CallExpr:
@@ -583,6 +585,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		}
 		return &Builtin{Name: "append", Args: args, Type: t}
 	case "make":
+		if types.IsChan(t) {
+			n := constOp(constant.MakeInt64(0), types.TInt)
+			if len(e.Args) > 1 {
+				n = b.expr(e.Args[1])
+			}
+			return &Builtin{Name: "makechan", Args: []Operand{n}, Type: t}
+		}
 		if types.IsMap(t) {
 			hint := constOp(constant.MakeInt64(0), types.TInt)
 			if len(e.Args) > 1 {
@@ -629,6 +638,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Builtin{Name: "split", Args: []Operand{v, i}, Type: t}
 	case "recover":
 		return &Builtin{Name: "recover", Type: t}
+	case "close":
+		return &Builtin{Name: "close", Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TVoid}
 	case "min", "max":
 		var args []Operand
 		for _, a := range e.Args {

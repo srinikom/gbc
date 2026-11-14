@@ -31,6 +31,15 @@ func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
 // rhsTypes evaluates right-hand sides for n destinations, supporting a single
 // multi-value call. It returns one TV per destination (or nil on mismatch).
 func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool) {
+	if u, ok := unparen(rhs[0]).(*ast.UnaryExpr); ok && u.Op == token.ARROW && len(rhs) == 1 && lhsN == 2 && !c.inReturn {
+		tv := c.expr(u, nil)
+		if tv.Type.Kind == Invalid {
+			return nil, false
+		}
+		c.info.Types[rhs[0]] = tv
+		c.info.Recvs[u].CommaOk = true
+		return []TV{{Mode: Value, Type: tv.Type}, {Mode: Value, Type: TBool}}, true
+	}
 	if ta, ok := unparen(rhs[0]).(*ast.TypeAssertExpr); ok && len(rhs) == 1 && lhsN == 2 && !c.inReturn {
 		tv := c.expr(ta, nil)
 		c.info.Types[rhs[0]] = tv
@@ -155,6 +164,10 @@ func (c *checker) stmt(s ast.Stmt) {
 	case *ast.EmptyStmt:
 	case *ast.ExprStmt:
 		call, ok := unparen(s.X).(*ast.CallExpr)
+		if !ok && isRecv(s.X) {
+			c.expr(s.X, nil) // <-ch as a statement: the value is discarded
+			return
+		}
 		if !ok {
 			c.expr(s.X, nil)
 			c.errorf(s.Pos(), diag.Type, "%s (value) is not used", exprStr(s.X))
@@ -318,6 +331,11 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.unsupported(s.Pos(), "fallthrough")
 		}
 	case *ast.DeferStmt:
+		if c.isWGCall(s.Call) {
+			sel := unparen(s.Call.Fun).(*ast.SelectorExpr)
+			c.errorf(s.Pos(), diag.Type, "defer %s.%s() is not needed: a sync.WaitGroup waits for its goroutines when it goes out of scope", exprStr(sel.X), sel.Sel.Name)
+			return
+		}
 		if c.loopDepth > 0 {
 			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
 		}
@@ -338,11 +356,11 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		}
 	case *ast.GoStmt:
-		c.errorf(s.Pos(), diag.Unsupported, "goroutines are not supported: concurrency is disabled until Send/Sync-like transfer rules are designed")
+		c.goStmt(s)
 	case *ast.SelectStmt:
-		c.unsupported(s.Pos(), "select statement (concurrency)")
+		c.selectStmt(s)
 	case *ast.SendStmt:
-		c.unsupported(s.Pos(), "channel send (concurrency)")
+		c.sendStmt(s)
 	case *ast.LabeledStmt:
 		c.unsupported(s.Pos(), "labeled statement")
 	case *ast.TypeSwitchStmt:
@@ -373,7 +391,13 @@ func (c *checker) cond(e ast.Expr) {
 func (c *checker) varSpec(vs *ast.ValueSpec) {
 	var t *Type
 	if vs.Type != nil {
+		c.wgDecl = c.fn != nil
 		t = c.typ(vs.Type)
+		c.wgDecl = false
+		if t.Kind == WaitGroup && len(vs.Values) > 0 {
+			c.errorf(vs.Values[0].Pos(), diag.Type, "a sync.WaitGroup cannot be initialized from a value: declare it with var %s sync.WaitGroup", vs.Names[0].Name)
+			return
+		}
 	}
 	if len(vs.Values) == 0 {
 		if t == nil {
@@ -581,6 +605,19 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 			} else if !IsCopy(vt) {
 				vt = NewRef(vt)
 			}
+		case IsChan(u) || (u.Kind == Ref || u.Kind == MutRef) && IsChan(u.Elem):
+			ct := Under(u)
+			if u.Kind == Ref || u.Kind == MutRef {
+				ct = Under(u.Elem)
+			}
+			kt = ct.Elem
+			if ct.Dir == ChanSend {
+				c.errorf(s.X.Pos(), diag.Type, "invalid operation: cannot range over send-only channel %s (type %s)", exprStr(s.X), x.Type)
+				kt = nil
+			}
+			if s.Value != nil {
+				c.errorf(s.Value.Pos(), diag.Type, "range over %s permits only one iteration variable", exprStr(s.X))
+			}
 		case u.Kind == Ref || u.Kind == MutRef:
 			c.errorf(s.X.Pos(), diag.Type, "cannot range over reference %s; dereference it: range *%s", exprStr(s.X), exprStr(s.X))
 		default:
@@ -656,6 +693,14 @@ func (c *checker) isTerminating(s ast.Stmt) bool {
 		return s.Else != nil && c.isTerminating(s.Body) && c.isTerminating(s.Else)
 	case *ast.ForStmt:
 		return s.Cond == nil && !hasBreak(s.Body, true)
+	case *ast.SelectStmt:
+		for _, cl := range s.Body.List {
+			cc := cl.(*ast.CommClause)
+			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
+				return false
+			}
+		}
+		return true
 	case *ast.TypeSwitchStmt:
 		hasDefault := false
 		for _, cl := range s.Body.List {

@@ -22,8 +22,16 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 				if pk.Path == "errors" {
 					return c.errorsCall(e, sel.Sel)
 				}
+				if pk.Path == "sync" {
+					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported (package sync provides only WaitGroup)", id.Name, sel.Sel.Name)
+					c.argsOnly(e)
+					return invalid
+				}
 				return c.fmtCall(e, sel.Sel)
 			}
+		}
+		if v := c.wgVar(sel.X); v != nil {
+			return c.wgCall(e, sel, v)
 		}
 		x := c.expr(sel.X, nil)
 		if x.Mode == TypeExpr {
@@ -260,7 +268,7 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if u.Kind == Array {
 			return TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(u.Len)}
 		}
-		if u.Kind == Slice || (name == "len" && (IsString(u) || u.Kind == Map)) {
+		if u.Kind == Slice || u.Kind == Chan || (name == "len" && (IsString(u) || u.Kind == Map)) {
 			if IsUntyped(x.Type) {
 				c.convert(e.Args[0], x, TString)
 			}
@@ -302,6 +310,18 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		}
 		if t.Kind == Invalid {
 			return invalid
+		}
+		if Under(t).Kind == Chan {
+			if len(e.Args) > 2 {
+				c.errorf(e.Args[2].Pos(), diag.Type, "invalid operation: make(%s, ...) expects 1 or 2 arguments; found %d", t, len(e.Args))
+				return invalid
+			}
+			if Under(t).Dir != ChanBoth {
+				c.errorf(e.Args[0].Pos(), diag.Type, "invalid operation: make(%s): make a bidirectional channel and convert it", t)
+				return invalid
+			}
+			info.ElemTyp = t
+			return TV{Mode: Value, Type: t}
 		}
 		if Under(t).Kind == Map {
 			if len(e.Args) > 2 {
@@ -519,6 +539,22 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		return TV{Mode: Value, Type: t}
+	case "close":
+		if !c.nargs(e, name, 1, 1) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		t, _, _ := derefAll(x.Type)
+		switch u := Under(t); {
+		case u.Kind != Chan:
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid operation: close of non-channel %s (type %s)", exprStr(e.Args[0]), x.Type)
+		case u.Dir == ChanRecv:
+			c.errorf(e.Args[0].Pos(), diag.Type, "invalid operation: close of receive-only channel %s (type %s)", exprStr(e.Args[0]), x.Type)
+		}
+		return TV{Mode: NoValue, Type: TVoid}
 	case "delete":
 		if !c.nargs(e, name, 2, 2) {
 			return TV{Mode: NoValue, Type: TVoid}
@@ -592,7 +628,7 @@ func Printable(t *Type) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid, Fn, OwnFn:
+	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup:
 		return false
 	}
 	return true

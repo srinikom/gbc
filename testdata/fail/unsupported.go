@@ -18,10 +18,10 @@ type Holder struct {
 func (h *Holder) M() {} // ERROR type "pointer receiver"
 
 func main() {
-	go main()              // ERROR unsupported "goroutines are not supported"
+	go println()           // ERROR unsupported "go statement with println is not supported"
 	var m map[int]ref[int] // ERROR unsupported "cannot be stored in a map"
 	f := func() {}
-	var c chan int // ERROR unsupported "channel type"
+	var c chan ref[int] // ERROR unsupported "cannot be stored in a channel"
 	for i := 0; i < 2; i++ {
 		defer println(i) // ERROR unsupported "defer inside a loop"
 	}

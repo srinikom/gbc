@@ -301,6 +301,13 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 			if r.Mut[i] {
 				k = accBorrowMut
 			}
+			if r.ByVal != nil && r.ByVal[i] {
+				// wg.Go literal: copied or moved into the goroutine
+				k = accRead
+				if !types.IsCopy(r.Fn.Locals[r.Fn.Captures[i]].Type.Elem) {
+					k = accMove
+				}
+			}
 			out = append(out, access{place: p, kind: k, pos: pos, deferred: r.Deferred})
 		}
 	case *ir.Builtin:
@@ -345,6 +352,29 @@ func stmtAccesses(s ir.Stmt) []access {
 	case *ir.MapDelete:
 		out = operandAccess(s.Key, s.P, out)
 		out = append(out, access{place: s.Map, kind: accWrite, pos: s.P, dst: true, update: true, mapOp: "delete from"})
+	case *ir.Go:
+		if s.Func == nil {
+			out = operandAccess(s.Callee, s.P, out)
+		}
+		for _, a := range s.Args {
+			out = operandAccess(a, s.P, out)
+		}
+	case *ir.Select:
+		for _, cs := range s.Cases {
+			out = operandAccess(cs.Chan, s.P, out)
+			if cs.Send {
+				out = operandAccess(cs.Val, s.P, out)
+			}
+		}
+		for _, cs := range s.Cases {
+			if !cs.Send {
+				out = append(out, access{place: ir.Place{Local: cs.Recv}, kind: accWrite, pos: s.P, dst: true, init: true})
+				if cs.OK >= 0 {
+					out = append(out, access{place: ir.Place{Local: cs.OK}, kind: accWrite, pos: s.P, dst: true, init: true})
+				}
+			}
+		}
+		out = append(out, access{place: ir.Place{Local: s.Index}, kind: accWrite, pos: s.P, dst: true, init: true})
 	}
 	return out
 }
@@ -482,7 +512,9 @@ func (c *funcChecker) collectLoans() {
 				case *ir.MakeClosure:
 					if !r.Owned {
 						for i, p := range r.Places {
-							add(p, r.Mut[i], r.Pos)
+							if r.ByVal == nil || !r.ByVal[i] {
+								add(p, r.Mut[i], r.Pos)
+							}
 						}
 					}
 				}

@@ -31,6 +31,8 @@ type checker struct {
 	implicitLifes bool                 // receiver type: undeclared lifetimes are introduced
 	borrowStruct  *TypeName            // resolving the fields of this borrowing struct
 	noNamedLifes  string               // non-empty: naming lifetimes is not allowed here (what)
+
+	wgDecl bool // resolving the type of a local variable declaration (sync.WaitGroup allowed)
 }
 
 // Check type-checks a package (all files must belong to package main).
@@ -49,6 +51,7 @@ func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
 			Switches:   map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
 			MethodVals: map[*ast.SelectorExpr]*MethodVal{},
 			MapIndex:   map[*ast.IndexExpr]*MapIndex{},
+			Recvs:      map[*ast.UnaryExpr]*RecvInfo{},
 			Lits:       map[*ast.FuncLit]*Func{},
 			FuncVals:   map[*ast.Ident]*Func{},
 		},
@@ -102,6 +105,16 @@ func (c *checker) checkPackage(files []*ast.File) {
 					continue
 				}
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "errors"})
+			case "sync":
+				name := "sync"
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				if name == "_" || name == "." {
+					c.unsupported(imp.Pos(), "blank or dot import")
+					continue
+				}
+				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync"})
 			case "unsafe":
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
@@ -109,7 +122,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 			case "reflect", "runtime":
 				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
-				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\" and \"errors\" are available", path)
+				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\", \"errors\" and \"sync\" are available", path)
 			}
 		}
 		for _, d := range f.Decls {
@@ -452,7 +465,7 @@ func containsRef(t *Type) bool {
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
-	case Array, Slice, Box:
+	case Array, Slice, Box, Chan:
 		return containsRef(t.Elem)
 	case Map:
 		return containsRef(t.Key) || containsRef(t.Elem)
@@ -607,13 +620,13 @@ func (c *checker) typ(e ast.Expr) *Type {
 		}
 		return NewMap(k, v)
 	case *ast.ChanType:
-		c.unsupported(e.Pos(), "channel type (concurrency is disabled until transfer rules are designed)")
+		return c.chanType(e)
 	case *ast.FuncType:
 		return c.funcType(e)
 	case *ast.InterfaceType:
 		return c.interfaceType(e)
 	case *ast.SelectorExpr:
-		c.unsupported(e.Pos(), "qualified type "+exprStr(e))
+		return c.qualifiedType(e)
 	case *ast.Ellipsis:
 		c.unsupported(e.Pos(), "variadic parameter")
 	case *ast.IndexListExpr:

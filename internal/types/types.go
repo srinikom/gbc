@@ -50,7 +50,11 @@ const (
 	OwnFn   // *func(P...) R: owning closure with a heap environment
 	Iface   // interface: owned (boxed dynamic value) or borrowed via ref/mut
 	Map     // map[K]V: owned hash map (Key, Elem)
-	Tuple   // multiple results; zero-length tuple is "no value"
+	Chan    // chan T, chan<- T, <-chan T: owned channel handle (Elem, Dir)
+	// WaitGroup is sync.WaitGroup: a local-only value holding the loans of
+	// the goroutines it started (docs/design/0010-concurrency.md).
+	WaitGroup
+	Tuple // multiple results; zero-length tuple is "no value"
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -74,7 +78,18 @@ type Type struct {
 	Life *Lifetime
 	// LifeArgs instantiates a borrowing struct (Named); nil when elided.
 	LifeArgs []*Lifetime
+	// Dir restricts a channel type to sending or receiving.
+	Dir ChanDir
 }
+
+// ChanDir is the direction of a channel type.
+type ChanDir int
+
+const (
+	ChanBoth ChanDir = iota
+	ChanSend         // chan<- T
+	ChanRecv         // <-chan T
+)
 
 // Lifetime is a named lifetime parameter of a function or a struct type.
 // Lifetimes are erased after borrow checking.
@@ -102,7 +117,7 @@ func Borrows(t *Type) bool {
 		return false
 	}
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn:
+	case Ref, MutRef, View, MutView, Fn, WaitGroup:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
@@ -270,14 +285,29 @@ var (
 
 func basic(k Kind) *Type { t := &Type{Kind: k}; Typ[k] = t; return t }
 
-func NewSlice(e *Type) *Type          { return &Type{Kind: Slice, Elem: e} }
-func NewArray(e *Type, n int64) *Type { return &Type{Kind: Array, Elem: e, Len: n} }
-func NewBox(e *Type) *Type            { return &Type{Kind: Box, Elem: e} }
-func NewRef(e *Type) *Type            { return &Type{Kind: Ref, Elem: e} }
-func NewMutRef(e *Type) *Type         { return &Type{Kind: MutRef, Elem: e} }
-func NewView(e *Type) *Type           { return &Type{Kind: View, Elem: e} }
-func NewMutView(e *Type) *Type        { return &Type{Kind: MutView, Elem: e} }
-func NewMap(k, v *Type) *Type         { return &Type{Kind: Map, Key: k, Elem: v} }
+func NewSlice(e *Type) *Type           { return &Type{Kind: Slice, Elem: e} }
+func NewArray(e *Type, n int64) *Type  { return &Type{Kind: Array, Elem: e, Len: n} }
+func NewBox(e *Type) *Type             { return &Type{Kind: Box, Elem: e} }
+func NewRef(e *Type) *Type             { return &Type{Kind: Ref, Elem: e} }
+func NewMutRef(e *Type) *Type          { return &Type{Kind: MutRef, Elem: e} }
+func NewView(e *Type) *Type            { return &Type{Kind: View, Elem: e} }
+func NewMutView(e *Type) *Type         { return &Type{Kind: MutView, Elem: e} }
+func NewMap(k, v *Type) *Type          { return &Type{Kind: Map, Key: k, Elem: v} }
+func NewChan(e *Type, d ChanDir) *Type { return &Type{Kind: Chan, Elem: e, Dir: d} }
+
+// TWaitGroup is sync.WaitGroup.
+var TWaitGroup = &Type{Kind: WaitGroup}
+
+// IsChan reports whether t is a channel type.
+func IsChan(t *Type) bool {
+	u := Under(t)
+	return u != nil && u.Kind == Chan
+}
+
+// Send reports whether values of t may be transferred to a goroutine
+// that can outlive the current function: they hold no borrow
+// (docs/design/0010-concurrency.md).
+func Send(t *Type) bool { return !Borrows(t) }
 func NewFunc(params []*Type, result *Type, owned bool) *Type {
 	k := Fn
 	if owned {
@@ -337,6 +367,8 @@ func Identical(a, b *Type) bool {
 		return Identical(a.Elem, b.Elem)
 	case Map:
 		return Identical(a.Key, b.Key) && Identical(a.Elem, b.Elem)
+	case Chan:
+		return a.Dir == b.Dir && Identical(a.Elem, b.Elem)
 	case Fn, OwnFn:
 		return SameSignature(a, b)
 	case Iface:
@@ -434,6 +466,19 @@ func (t *Type) String() string {
 		return "[]" + t.Elem.String()
 	case Map:
 		return "map[" + t.Key.String() + "]" + t.Elem.String()
+	case Chan:
+		switch t.Dir {
+		case ChanSend:
+			return "chan<- " + t.Elem.String()
+		case ChanRecv:
+			return "<-chan " + t.Elem.String()
+		}
+		if t.Elem.Kind == Chan && t.Elem.Dir == ChanRecv {
+			return "chan (" + t.Elem.String() + ")"
+		}
+		return "chan " + t.Elem.String()
+	case WaitGroup:
+		return "sync.WaitGroup"
 	case Box:
 		return "*" + t.Elem.String()
 	case Ref, MutRef, View, MutView:
@@ -597,6 +642,8 @@ func IsCopy(t *Type) bool {
 // method (of t or of a field/element).
 func HasUserDrop(t *Type) bool {
 	switch t.Kind {
+	case WaitGroup:
+		return true // destruction waits for the goroutines (uses their loans)
 	case Named:
 		return t.Name.HasDrop() || HasUserDrop(t.Name.Underlying)
 	case Array:
@@ -622,7 +669,7 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box, OwnFn, Iface, Map:
+	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup:
 		return true
 	case Array:
 		return NeedsDrop(t.Elem)
@@ -667,8 +714,10 @@ func Cloneable(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && Cloneable(t.Name.Underlying)
-	case MutRef, Tuple, Fn, OwnFn, Iface:
+	case MutRef, Tuple, Fn, OwnFn, Iface, WaitGroup:
 		return false
+	case Chan:
+		return true // another handle to the same channel
 	case Array, Slice, Box, View, MutView:
 		return Cloneable(t.Elem)
 	case Map:
