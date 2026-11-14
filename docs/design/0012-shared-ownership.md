@@ -1,0 +1,117 @@
+# 0012 — Shared ownership: `rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`
+
+Status: accepted (M12.2). Builds on 0001 (ownership), 0010/0011 (Send,
+Sync, mutexes).
+
+## Motivation
+
+Single ownership cannot express data with no single owner that outlives
+the others: graphs and DAGs, shared immutable configuration held by many
+long-lived objects, caches handing out entries, observers, persistent data
+structures. Go programs alias pointers freely (two structs pointing at one
+`*Node`); without shared ownership the M14 translator must prove one
+pointer is the owner or give up. AGENTS.md: shared ownership must not be
+introduced silently, and its cost, cycle behavior and thread-safety
+contract must be explicit. These types are that explicit form.
+
+## `rc[T]`: shared, single-threaded
+
+```go
+type Node struct {
+	name     string
+	children []rc[cell[Node]]
+	parent   weak[cell[Node]]
+}
+
+root := rc(cell(Node{name: "root"}))
+kid := rc(cell(Node{name: "kid", parent: weak(root)}))
+g := root.BorrowMut()           // one exclusive guard for the update
+g.children = append(g.children, clone(kid))
+```
+
+* `rc(v)` moves `v` into a heap block with two counts and returns a
+  handle. `clone(r)` returns another handle to the same value (strong
+  count + 1); it never copies the value (`clone(*r)` does, when `T` is
+  cloneable). Destroying a handle decrements the count; destroying the
+  last handle destroys the value.
+* Handles are owned values: they move like boxes (assignment and argument
+  passing move; use `clone` to share).
+* **Read-only access**: `r.f`, `r.M()` (methods with `ref` or Copy
+  by-value receivers), `*r` (reads; Copy values), `&r.f` / `&*r` (shared
+  borrows that borrow the handle `r`). Assignment, `mut(...)`, mutating
+  methods and moves out of `*r` are rejected: other handles may be
+  reading. Mutation goes through `cell[T]` (below) or `mutex[T]`.
+* The zero value is a nil handle (`var r rc[T]`, struct fields), as with
+  Go pointers; `r == nil` / `r != nil` test it; dereferencing nil panics
+  with Go's nil-dereference message.
+* **Cost**: one heap allocation per `rc(v)`, a non-atomic increment per
+  `clone`, a decrement and test per destruction.
+
+## `weak[T]`: non-owning handles and cycles
+
+* `weak(r)` (with `r` an `rc[T]`, borrowed shared) returns a `weak[T]`
+  that does not keep the value alive. `w.Upgrade()` returns
+  `(rc[T], bool)`: a new strong handle and true while some strong handle
+  exists, nil and false after the value was destroyed. `clone(w)` copies
+  a weak handle. The zero `weak[T]` upgrades to false.
+* The heap block is freed when no strong and no weak handle remains; the
+  value is destroyed earlier, with the last strong handle.
+* **Cycles leak.** A cycle of strong handles (a parent and child pointing
+  at each other with `rc`) is never destroyed. There is no cycle
+  collector — it would be a tracing collector. Back edges (parents,
+  observers) must be `weak`. The leak checker (`-leakcheck`) reports
+  leaked cycles in tests.
+
+## `cell[T]`: checked mutation of shared values
+
+* `cell(v)` (or the zero `cell[T]`) holds a `T` and a borrow flag.
+  `c.Borrow()` returns a shared guard (`cellref[T]`, used like a
+  `ref[T]`), `c.BorrowMut()` an exclusive guard (`cellmut[T]`, used like a
+  `mut[T]`); both need only a shared borrow of `c`, so they work through
+  `rc[cell[T]]`.
+* The rules of borrowing are checked **at run time**: `BorrowMut` while any
+  guard of the same cell is live panics with `cell already borrowed`;
+  `Borrow` while an exclusive guard is live panics with
+  `cell already mutably borrowed`. Guards release their borrow when
+  destroyed (scope end, early return, unwinding) or by `g.Release()`.
+  Statement temporaries are destroyed at the end of the statement, so
+  `n.BorrowMut().count++` holds the borrow only for that statement.
+* `cell[T]` moves like a struct; it is not Copy or cloneable. It is Send
+  when `T` is, never Sync (two goroutines could check the flag at once):
+  use `mutex[T]` across goroutines.
+
+## `arc[T]`: shared across goroutines
+
+* As `rc[T]` with atomic counts; Send and Sync iff `T` is Send and Sync.
+  `arc[mutex[T]]` is shared mutable state for goroutines started with
+  `go` (scoped `wg.Go` goroutines can simply borrow a `mutex[T]`).
+* No `weak` for `arc` in M12.2.
+
+## Send and Sync
+
+`rc[T]` and `weak[T]` are neither Send nor Sync: their counts are not
+atomic. Because the types `*func(...)` and interfaces do not say what
+they hold, **values that are not Send cannot be captured by owning
+closures or converted to interface values** (otherwise `go f()` could
+smuggle an `rc` to another thread). Use `arc` there.
+
+## Destruction order and representation
+
+* A handle is a `T*` to the value inside a block
+  `{ int64 strong; int64 weak; T v; }` (so dereferencing is a plain
+  pointer access, like boxes); the weak count includes one reference held
+  collectively by the strong handles, so the block cannot be freed while
+  the value is being destroyed (a value holding a weak handle to itself).
+* Destroying the last strong handle destroys the value immediately, at the
+  point where that handle is destroyed (scope end, reassignment,
+  unwinding) — deterministic, but it depends on which handle goes last.
+* `cell[T]` is `{ int64 flag; T v; }`; guards are `T*` and find the flag
+  with `offsetof`.
+
+## Unresolved questions
+
+* `weak` handles for `arc`; `arc[cell]`-like atomic cells (use `mutex`).
+* Pointer identity (`same(a, b)`) for translated `p == q` comparisons.
+* Send-marked owning closure and interface types to lift the capture
+  restriction.
+* Consuming a unique handle (`rc` → value when the count is 1).
