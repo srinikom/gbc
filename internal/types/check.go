@@ -146,7 +146,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
 				c.errorf(imp.Pos(), diag.Unsupported, "cgo is not supported")
-			case "reflect", "runtime":
+			case "reflect":
 				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
 				c.importPackage(imp, path)

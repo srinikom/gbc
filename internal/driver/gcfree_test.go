@@ -13,7 +13,7 @@ import (
 // source includes only these headers, and the linked binary has no
 // garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "run/std_bufio.go"} {
+	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "run/std_bufio.go", "run/sched_sleep.go"} {
 		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
 	}
 }
@@ -29,7 +29,10 @@ func checkGCFree(t *testing.T, prog string) {
 		"pthread.h": true, "time.h": true,
 		// os, time (docs/design/0015-stdlib-io.md): POSIX file
 		// descriptors and clocks
-		"errno.h": true, "fcntl.h": true, "unistd.h": true}
+		"errno.h": true, "fcntl.h": true, "unistd.h": true,
+		// user-space scheduler (docs/design/0017-scheduler.md): mmap'd
+		// goroutine stacks, futexes, the stack-overflow signal handler
+		"sched.h": true, "signal.h": true, "sys/mman.h": true, "sys/syscall.h": true, "linux/futex.h": true}
 	for _, m := range regexp.MustCompile(`#include <([^>]+)>`).FindAllStringSubmatch(res.C, -1) {
 		if !allowed[m[1]] {
 			t.Errorf("generated C includes non-standard header %s", m[1])
@@ -44,8 +47,9 @@ func checkGCFree(t *testing.T, prog string) {
 		t.Skipf("nm unavailable: %v", err)
 	}
 	// the C library, POSIX threads, libm (standard library:
-	// docs/design/0014-stdlib.md), POSIX I/O and clocks (0015)
-	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|__.*|_.*)$`)
+	// docs/design/0014-stdlib.md), POSIX I/O and clocks (0015), memory
+	// mappings, futexes and signals for the scheduler (0017)
+	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|__.*|_.*)$`)
 	for _, line := range strings.Split(string(nm), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {

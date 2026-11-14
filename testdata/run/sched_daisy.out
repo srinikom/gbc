@@ -1,0 +1,3 @@
+goroutines: 10001
+chain: 10000
+rounds: 2004000

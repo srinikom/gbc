@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -152,6 +153,19 @@ type BuildOptions struct {
 	// message and exits; no deferred call or destructor runs
 	// (docs/design/0009-panics.md). The default unwinds.
 	PanicAbort bool
+	// Sched selects the goroutine runtime (docs/design/0017-scheduler.md):
+	// "" or "user" for the user-space scheduler (x86-64 Linux; elsewhere
+	// it falls back to threads), "threads" for one OS thread per goroutine.
+	Sched string
+	// Stack is the default goroutine stack size in bytes (0: 256 KiB);
+	// the GBC_STACK environment variable overrides it at run time.
+	Stack int64
+}
+
+// UserSched reports whether programs built with opts use the user-space
+// scheduler.
+func (opts BuildOptions) UserSched() bool {
+	return opts.Sched != "threads" && runtime.GOARCH == "amd64" && runtime.GOOS == "linux"
 }
 
 // BuildBinary compiles C source to an executable at out.
@@ -190,6 +204,16 @@ func BuildBinary(csrc, out string, opts BuildOptions) error {
 	}
 	if strings.Contains(csrc, "#define GBC_THREADS") {
 		args = append(args, "-pthread")
+		if opts.Sched == "threads" {
+			args = append([]string{"-DGBC_SCHED_THREADS"}, args...)
+		} else if opts.UserSched() {
+			// goroutine stacks are switched by hand: no CET shadow stack;
+			// probe large frames so they cannot jump the guard area
+			args = append([]string{"-fcf-protection=branch", "-fstack-clash-protection"}, args...)
+		}
+		if opts.Stack > 0 {
+			args = append([]string{fmt.Sprintf("-DGBC_STACK_SIZE=%d", opts.Stack)}, args...)
+		}
 	}
 	switch {
 	case opts.TSan:

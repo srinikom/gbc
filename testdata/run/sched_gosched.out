@@ -1,0 +1,6 @@
+procs >= 1: true
+goroutines: 1
+goroutines: 3
+sum: 5050
+yielded: true
+goroutines: 1

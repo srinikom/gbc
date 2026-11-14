@@ -192,9 +192,11 @@ static int64_t gbc_std_os_sysOpen(const gbc_string *path, int64_t flag, uint32_t
 	char *c = gbc_std_cpath(path);
 	if (!c) return -EINVAL;
 	int fd;
+	gbc_entersyscall();
 	do fd = open(c, (int)flag | O_CLOEXEC, (mode_t)perm);
 	while (fd < 0 && errno == EINTR);
 	int e = errno;
+	gbc_exitsyscall();
 	gbc_free(c);
 	if (fd < 0) return -e;
 	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
@@ -203,23 +205,30 @@ static int64_t gbc_std_os_sysOpen(const gbc_string *path, int64_t flag, uint32_t
 static int64_t gbc_std_os_sysRead(int64_t fd, gbc_sbview p) {
 	if (fd == 0) fflush(stdout); /* prompts printed before reading stdin appear */
 	ssize_t n;
+	gbc_entersyscall();
 	do n = read((int)fd, p.ptr, (size_t)p.len);
 	while (n < 0 && errno == EINTR);
-	return n < 0 ? -errno : (int64_t)n;
+	int e = errno;
+	gbc_exitsyscall();
+	return n < 0 ? -e : (int64_t)n;
 }
 /* writes all of p[0:n]: the count, or -errno */
 static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n) {
 	if (fd == 1 || fd == 2) fflush(stdout); /* keep order with fmt.Print */
 	int64_t done = 0;
+	int e = 0;
+	gbc_entersyscall();
 	while (done < n) {
 		ssize_t w = write((int)fd, p + done, (size_t)(n - done));
 		if (w < 0) {
 			if (errno == EINTR) continue;
-			return -errno;
+			e = errno;
+			break;
 		}
 		done += w;
 	}
-	return done;
+	gbc_exitsyscall();
+	return e ? -e : done;
 }
 static int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_os_writeAll(fd, p.ptr, p.len); }
 static int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s) { return gbc_std_os_writeAll(fd, s->ptr, s->len); }
@@ -266,10 +275,28 @@ static int64_t gbc_std_clock(clockid_t id) {
 static int64_t gbc_std_time_wallNow(void) { return gbc_std_clock(CLOCK_REALTIME); }
 static int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MONOTONIC); }
 static void gbc_std_time_sleep(int64_t ns) {
+#ifdef GBC_THREADS
+	gbc_usleep(ns); /* the goroutine sleeps; others run */
+#else
 	if (ns <= 0) return;
 	struct timespec ts = { ns / 1000000000, ns % 1000000000 };
 	while (nanosleep(&ts, &ts) < 0 && errno == EINTR) {}
+#endif
 }
+
+/* ---- runtime (docs/design/0017-scheduler.md) ---- */
+#ifdef GBC_THREADS
+static void gbc_std_runtime_gosched(void) { gbc_gosched(); }
+static int64_t gbc_std_runtime_numGoroutine(void) { return gbc_numgoroutine(); }
+static int64_t gbc_std_runtime_gomaxprocs(void) { return gbc_gomaxprocs(); }
+#else
+static void gbc_std_runtime_gosched(void) {}
+static int64_t gbc_std_runtime_numGoroutine(void) { return 1; }
+static int64_t gbc_std_runtime_gomaxprocs(void) {
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	return n > 0 ? n : 1;
+}
+#endif
 
 /* ---- bufio ---- */
 static int64_t gbc_std_bufio_indexByte(gbc_sbview p, uint8_t c) {

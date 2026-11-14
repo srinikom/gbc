@@ -1,0 +1,41 @@
+main sum: 1299965
+0 gate 0 recovered: even 0
+1 gate 10 recovered: runtime error: index out of range [1] with length 1
+2 gate 20 recovered: even 2
+3 gate 30 recovered: runtime error: index out of range [3] with length 3
+4 gate 40 recovered: even 4
+5 gate 50 recovered: runtime error: index out of range [5] with length 5
+6 gate 60 recovered: even 6
+7 gate 70 recovered: runtime error: index out of range [7] with length 7
+8 gate 80 recovered: even 8
+9 gate 90 recovered: runtime error: index out of range [9] with length 9
+10 gate 100 recovered: even 10
+11 gate 110 recovered: runtime error: index out of range [11] with length 11
+12 gate 120 recovered: even 12
+13 gate 130 recovered: runtime error: index out of range [13] with length 13
+14 gate 140 recovered: even 14
+15 gate 150 recovered: runtime error: index out of range [15] with length 15
+16 gate 160 recovered: even 16
+17 gate 170 recovered: runtime error: index out of range [17] with length 17
+18 gate 180 recovered: even 18
+19 gate 190 recovered: runtime error: index out of range [19] with length 19
+20 gate 200 recovered: even 20
+21 gate 210 recovered: runtime error: index out of range [21] with length 21
+22 gate 220 recovered: even 22
+23 gate 230 recovered: runtime error: index out of range [23] with length 23
+24 gate 240 recovered: even 24
+25 gate 250 recovered: runtime error: index out of range [25] with length 25
+26 gate 260 recovered: even 26
+27 gate 270 recovered: runtime error: index out of range [27] with length 27
+28 gate 280 recovered: even 28
+29 gate 290 recovered: runtime error: index out of range [29] with length 29
+30 gate 300 recovered: even 30
+31 gate 310 recovered: runtime error: index out of range [31] with length 31
+32 gate 320 recovered: even 32
+33 gate 330 recovered: runtime error: index out of range [33] with length 33
+34 gate 340 recovered: even 34
+35 gate 350 recovered: runtime error: index out of range [35] with length 35
+36 gate 360 recovered: even 36
+37 gate 370 recovered: runtime error: index out of range [37] with length 37
+38 gate 380 recovered: even 38
+39 gate 390 recovered: runtime error: index out of range [39] with length 39

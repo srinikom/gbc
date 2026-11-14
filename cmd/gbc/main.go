@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,6 +105,11 @@ flags (build/run):
   -keep-c f    also write the generated C source to f
   -panic s     panic strategy: unwind (default; deferred calls and
                destructors run, recover works) or abort (print and exit)
+  -sched s     goroutine runtime: user (default; goroutines multiplexed
+               on GBC_MAXPROCS worker threads, x86-64 Linux) or threads
+               (one OS thread per goroutine); docs/design/0017-scheduler.md
+  -stack n     goroutine stack size, e.g. 512K or 2M (default 256K; run
+               time override: GBC_STACK)
   -time        print phase timings`)
 	os.Exit(2)
 }
@@ -127,6 +133,8 @@ func main() {
 	keep := fs.String("keep-c", "", "write C source")
 	timing := fs.Bool("time", false, "print phase timings")
 	panicMode := fs.String("panic", "unwind", "panic strategy: unwind or abort")
+	sched := fs.String("sched", "user", "goroutine runtime: user (M:N scheduler) or threads (one OS thread per goroutine)")
+	stack := fs.String("stack", "", "goroutine stack size (e.g. 256K, 1M; default 256K)")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
@@ -134,6 +142,15 @@ func main() {
 	}
 	if *panicMode != "unwind" && *panicMode != "abort" {
 		fmt.Fprintf(os.Stderr, "gbc: -panic must be unwind or abort, not %q\n", *panicMode)
+		os.Exit(2)
+	}
+	if *sched != "user" && *sched != "threads" {
+		fmt.Fprintf(os.Stderr, "gbc: -sched must be user or threads, not %q\n", *sched)
+		os.Exit(2)
+	}
+	stackSize, ok := parseSize(*stack)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "gbc: bad -stack size %q (want e.g. 512K or 2M, at least 16K)\n", *stack)
 		os.Exit(2)
 	}
 	if !strings.HasPrefix(*opt, "-") {
@@ -154,7 +171,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%-8s %v\n", p, res.Timing[p])
 		}
 	}
-	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, TSan: *tsan, KeepC: *keep, PanicAbort: *panicMode == "abort"}
+	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, TSan: *tsan, KeepC: *keep, PanicAbort: *panicMode == "abort", Sched: *sched, Stack: stackSize}
 	switch cmd {
 	case "check":
 		return
@@ -204,4 +221,27 @@ func main() {
 	if !res.OK() {
 		os.Exit(1)
 	}
+}
+
+// parseSize parses a goroutine stack size: a byte count with an optional
+// K, M or G suffix (powers of 1024); "" is the default (0).
+func parseSize(s string) (int64, bool) {
+	if s == "" {
+		return 0, true
+	}
+	mult := int64(1)
+	t := strings.TrimSuffix(strings.TrimSuffix(strings.ToUpper(s), "B"), "I")
+	switch {
+	case strings.HasSuffix(t, "K"):
+		mult, t = 1<<10, t[:len(t)-1]
+	case strings.HasSuffix(t, "M"):
+		mult, t = 1<<20, t[:len(t)-1]
+	case strings.HasSuffix(t, "G"):
+		mult, t = 1<<30, t[:len(t)-1]
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n <= 0 || n > (1<<40)/mult || n*mult < 16<<10 {
+		return 0, false
+	}
+	return n * mult, true
 }

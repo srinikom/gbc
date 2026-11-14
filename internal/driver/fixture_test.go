@@ -24,6 +24,10 @@ var update = flag.Bool("update", false, "update golden .out files")
 //     // panic: abort    build with the abort panic strategy
 //     // args: a b c     command-line arguments (space-separated)
 //     // stdin: "text"   standard input (a Go string literal)
+//     // stack: N        goroutine stack size in bytes (-stack)
+//     // env: K=V ...    environment variables
+//     // sched: user     run on that goroutine runtime only (concurrent
+//                       programs otherwise run on both)
 //   - run in a fresh temporary working directory (file I/O fixtures
 //     create their files there).
 //
@@ -84,11 +88,46 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 	if !res.OK() {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
 	}
-	exe := filepath.Join(t.TempDir(), "prog")
 	abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
-	if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}); err != nil {
+	opts := BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}
+	if m := regexp.MustCompile(`(?m)^// stack: (\d+)$`).FindSubmatch(src); m != nil {
+		opts.Stack, _ = strconv.ParseInt(string(m[1]), 10, 64)
+	}
+	if !strings.Contains(res.C, "#define GBC_THREADS") {
+		runBinary(t, res.C, opts, src, golden)
+		return
+	}
+	// concurrent programs run on both goroutine runtimes
+	// (docs/design/0017-scheduler.md); GBC_MAXPROCS from the
+	// environment applies to the user-space scheduler
+	scheds := []string{"user", "threads"}
+	if m := regexp.MustCompile(`(?m)^// sched: (\w+)$`).FindSubmatch(src); m != nil {
+		if !opts.UserSched() && string(m[1]) == "user" {
+			t.Skip("the user-space scheduler is not available on this target")
+		}
+		if sanitize || tsan {
+			// the sanitizers report faults (stack overflow) themselves
+			t.Skip("runtime-specific fault fixture")
+		}
+		scheds = []string{string(m[1])}
+	}
+	for _, sched := range scheds {
+		t.Run(sched, func(t *testing.T) {
+			o := opts
+			o.Sched = sched
+			runBinary(t, res.C, o, src, golden)
+		})
+	}
+}
+
+// runBinary builds C source with opts, runs it and checks it against the
+// directives in src and the golden file.
+func runBinary(t *testing.T, csrc string, opts BuildOptions, src []byte, golden string) {
+	exe := filepath.Join(t.TempDir(), "prog")
+	if err := BuildBinary(csrc, exe, opts); err != nil {
 		t.Fatal(err)
 	}
+	tsan := opts.TSan
 	args, stdin := fixtureInput(t, src)
 	cmd := exec.Command(exe, args...)
 	if tsan {
@@ -101,10 +140,14 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 	}
 	cmd.Dir = t.TempDir()
 	cmd.Stdin = bytes.NewReader(stdin)
+	cmd.Env = os.Environ()
+	if m := regexp.MustCompile(`(?m)^// env: (.*)$`).FindSubmatch(src); m != nil {
+		cmd.Env = append(cmd.Env, strings.Fields(string(m[1]))...)
+	}
 	if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
 		// the fixture leaks on purpose (status 3 from GBC's own
 		// leak check); LeakSanitizer would report it first
-		cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
+		cmd.Env = append(cmd.Env, "ASAN_OPTIONS=detect_leaks=0")
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
