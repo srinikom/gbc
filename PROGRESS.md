@@ -22,11 +22,12 @@ Last updated: 2026-11-13.
 | M12 | Concurrency (goroutines, channels, `select`, `sync.WaitGroup.Go`) | ✅ done |
 | M12.1 | Synchronization (`mutex[T]`, `rwmutex[T]`, typed atomics, Send/Sync) | ✅ done |
 | M12.2 | Shared ownership (`rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`) | ✅ done |
-| M13–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M13.1 | Packages (go.mod imports, exported names, package-level variables, init order) | ✅ done |
+| M13.2–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 51 programs, golden stdout, built with the leak check
+* `testdata/run/` — 52 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -38,6 +39,13 @@ Last updated: 2026-11-13.
   checker). 12 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
+* `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
+  (docs/design/0013-packages.md): 5 run programs (`basic` also compared
+  with `go run`; globals with atomics/mutexes and 'static borrows,
+  cross-package ownership and lifetimes, exit with a blocked goroutine,
+  a panicking initializer) and 6 rejected programs with 51 annotations
+  (unexported access, import cycles, unresolvable imports, global type
+  rules, writes/moves/mutable borrows of globals, initialization cycles).
 * `testdata/fail/` — 37 programs, 416 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
@@ -198,6 +206,17 @@ Benchmarks are performance evidence only, not evidence of memory safety.
 
 ## Known limitations
 
+* Packages (M13.1): no third-party modules (`require`), vendoring or
+  separate compilation (the whole program is one C file); package-level
+  variables are read-only (no plain mutable globals even in
+  single-threaded programs), cannot have function types or hold interface
+  values except at the top level (initialized from a concrete value or
+  `errors.New`/`fmt.Errorf`), and cannot use comma-ok initializers;
+  diagnostics qualify names by package name only (two packages named
+  `util` print alike); globals are not destroyed when other goroutines are
+  alive at exit (exit waits up to ~100 ms for running ones when a global
+  has a destructor).
+
 * Lifetimes (M10): one loan set per local, so the fields of a borrowing
   struct and the results of one call are not distinguished; a borrowing
   struct may not hold a reference to another borrowing value, nor `func`
@@ -269,6 +288,19 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   growth).
 
 ## Log
+
+* 2026-11-13 — M13.1 packages: loader (`go.mod`, one package per
+  directory, cycle detection), per-package checking with exported-name
+  rules, package-level variables lowered as never-destroyed 'static
+  references (writes, `mut`, `take` and moves rejected by the existing
+  checks with global-specific messages), Go initialization order,
+  `init`, reverse destruction at exit, C name prefixes per package,
+  unreachable-function elimination; the prelude became a hidden package.
+  Fixed on the way: values that cannot hold borrows (a `string` returned
+  by a borrowing closure) no longer inherit the closure's loans when
+  stored behind a `mut` parameter (false positive); a nil-type crash for
+  a second iteration variable in an integer range (found by the fuzzer,
+  predates M13).
 
 * 2026-11-13 — M0–M5: frontend, checker, IR, borrow checker, C backend,
   runtime, fixtures, fuzzing, sanitizers, benchmarks. Bugs found by the test

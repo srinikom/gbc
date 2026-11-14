@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("package A000\nimport\"000\"\nfunc A00(xs ref[int]){for 0,i:=range*xs{{i}}}")

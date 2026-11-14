@@ -1,6 +1,6 @@
 # 0013 — Packages, package-level variables and initialization
 
-Status: proposed (M13.1). Builds on 0001 (ownership), 0008 (lifetimes),
+Status: implemented (M13.1). Builds on 0001 (ownership), 0008 (lifetimes),
 0010–0012 (Send/Sync).
 
 ## Motivation
@@ -119,7 +119,10 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   imports. This happens only when no other goroutine is alive: running or
   blocked goroutines may hold 'static borrows of globals, so when any
   remain (Go would just exit) globals are not destroyed and the leak check
-  is skipped with a message. After an unrecovered panic (unwind strategy)
+  is skipped with a message. To make this deterministic for goroutines
+  that are merely finishing (after their last send), exit waits up to
+  ~100 ms while some other goroutine is still running (not blocked); this
+  wait happens only when some global has a destructor. After an unrecovered panic (unwind strategy)
   globals are destroyed the same way, before the leak check; with
   `-panic=abort` nothing is destroyed. A panic in a global's initializer
   is an unrecovered panic of the program. A panic escaping a global's
@@ -152,18 +155,63 @@ translator can rewrite simple cases). `init` functions that fill maps must
 become initializer functions (`var table = buildTable()`). Everything else
 — module layout, import paths, exported names, init order — follows Go.
 
+## Implementation
+
+* Loader (`internal/frontend/load.go`): finds `go.mod`, parses the main
+  package and, depth first, every imported package; returns them in
+  dependency order; reports import cycles. Unresolvable imports are
+  reported by the checker at each import spec.
+* Checker (`internal/types/pkg.go`, `check.go`): one checker per package
+  sharing one `Info`; package scopes; `pkg.Name` resolved in calls,
+  selectors and types with the exported-name rules (fields, methods,
+  composite literals); globals are declared before signatures and their
+  specs checked lazily on first use (in a synthetic per-package
+  initializer function), recording the globals and functions each body and
+  initializer names; Go's initialization-order algorithm runs after the
+  bodies. The prelude (errors.New, runtime errors) is a hidden package.
+* IR (`internal/ir/lower_pkg.go`): a use of a global is `*t` for a
+  temporary `t = GlobalRef(X)` of type `ref[T]` that is never destroyed;
+  such a reference carries no loan, so borrows through it are 'static and
+  the existing mutability/move checks reject writes, mutable borrows,
+  `take` and moves (with global-specific messages). Each package gets an
+  init function (initializers then `init` funcs), called in order by the
+  C `main`.
+* Codegen: C names are prefixed with the package path (`P<path>__`);
+  globals are static C variables; `gbc_drop_globals_fn` destroys them in
+  reverse order and is registered with the runtime; functions unreachable
+  from `main`, initializers, methods and thunks are not emitted.
+
 ## Verification
 
-Multi-package fixtures under `testdata/pkgs/<name>/` (each with `go.mod`;
-run fixtures also compared with `go run` where compatible): cross-package
-types, methods, interfaces, borrows and lifetime-annotated functions,
-renamed imports, global read-only access, atomics/mutex globals, init
-order across and within packages with destruction order observed by
-`Drop`, exit with live goroutines; fail fixtures: unexported access, import
-cycle, missing package, assignment/move/mut-borrow of globals, non-Sync
-global, initialization cycle, `init` misuse.
+* `testdata/pkgs/run/`: `basic` (also run with `go run`, identical
+  output: renamed imports, cross-package interfaces implemented in main,
+  init order across and within packages, an atomic global), `globals`
+  (atomics and a mutex-protected map hit from `wg.Go` goroutines,
+  'static borrows of globals in loops and borrowing structs, a goroutine
+  reading globals, destruction order main → reg), `ownership` (moves,
+  lifetime-annotated functions, borrowing structs, interfaces and
+  closures across packages; two packages named `util`), `exitlive` (a
+  blocked goroutine: globals not destroyed, leak check skipped),
+  `initpanic` (panic in an initializer: exit 2, initialized globals
+  destroyed in reverse).
+* `testdata/pkgs/fail/`: `access` (unexported fields, methods, functions,
+  types, variables, constants; struct literals; methods on foreign
+  types), `cycle`, `resolve` (missing directory, empty package,
+  third-party module, hidden prelude, importing a `main` package, two
+  package names in one directory), `globaltypes` (rc/cell/closure/borrow/
+  interface/WaitGroup/zero-value rules, `init` misuse), `globalborrow`
+  (assignment, `++`, `mut`, `take`, moves, map inserts, element writes,
+  through boxes, in `init` and inside the declaring package),
+  `initcycle` (direct, through functions, through methods, through a
+  function literal).
+* The GC-free audit includes `pkgs/run/globals`; the package fixtures
+  pass under ASan/UBSan and ThreadSanitizer.
 
 ## Unresolved questions
+
+* Globals with interface types nested in other types (`[]error`) are
+  rejected; a per-value Sync proof would allow them.
+* Globals of function type (would need shared, non-mutating closures).
 
 * Mutable globals for single-threaded programs (would need a global
   "no goroutines" proof or a `cell`-like checked wrapper that is Sync).

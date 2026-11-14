@@ -136,8 +136,8 @@ only from the arguments whose types carry the result's lifetimes):
 
 interface map keys and moving values out
 of maps (maps: 0007-maps.md), recursive closures, closures
-returning references, generics, package-level variables, imports other than
-`fmt` and `errors`,
+returning references, generics, mutable package-level variables (globals
+are read-only after initialization: 0013-packages.md), third-party modules,
 `unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are

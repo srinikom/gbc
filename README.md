@@ -185,9 +185,26 @@ parent := weak(node)               // does not keep node alive
 shared := arc(mutex(0))            // for goroutines started with go
 ```
 
+Programs can be split into packages of a module
+([`0013-packages.md`](docs/design/0013-packages.md)): imports resolve
+through `go.mod`, exported names and initialization order follow Go, and
+package-level variables are read-only after initialization (shared
+mutable state uses atomics or `mutex[T]`; `&Global` is a borrow for the
+whole program):
+
+```go
+package stats // example.com/app/stats
+
+var hits atomic.Int64
+var Names = []string{"a", "b"}   // read-only; destroyed at exit
+
+func Hit() int64 { return hits.Add(1) }
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
+$ ./gbc run ./myprog        # a main package directory (imports via go.mod)
 $ ./gbc check prog.go       # diagnostics only
 $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
@@ -215,6 +232,7 @@ internal/driver/    pipeline, C compiler invocation, fixture tests
 runtime/            C runtime (allocator counters, strings, fmt, panics)
 testdata/run/       programs that must compile and run (golden output)
 testdata/fail/      programs that must be rejected (annotated diagnostics)
+testdata/pkgs/      multi-package programs (each with a go.mod): run/ and fail/
 bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
 docs/design/        semantics and architecture
 ```

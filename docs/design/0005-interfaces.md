@@ -178,7 +178,8 @@ of the pair, not a pointer to it). A vtable holds a pointer to the dynamic
 type's descriptor (id, name, destructor, formatter) followed by one adapter
 per interface method in method-name order. Conversions to other interfaces
 and assertions to interface types index a per-target table by type id; the
-program is a single package, so all tables are generated statically.
+whole program (all packages) is compiled to one C file, so all tables are
+generated statically.
 
 ## Compatibility impact
 

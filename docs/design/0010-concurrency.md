@@ -17,7 +17,8 @@ writing, without synchronization. In GBC, memory reachable by two threads
 must be reachable through:
 
 * an owned value — impossible: ownership is unique and there is no shared
-  ownership (no reference counting, no package-level variables);
+  ownership (no reference counting, no package-level variables — M13
+  later added globals that are read-only and must be Sync, 0013);
 * a borrow — shared borrows never permit mutation (there is no interior
   mutability), and an exclusive borrow excludes every other access.
 

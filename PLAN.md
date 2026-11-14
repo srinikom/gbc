@@ -26,6 +26,9 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M12.1 | Synchronization ✅ | `mutex[T]` with lock guards, atomics; the first explicitly Sync types | proposal + fixtures |
 | M12.2 | Shared ownership ✅ | explicit `rc[T]` (non-atomic, not Send) with weak references for cycles, `arc[T]` (atomic, Send) for goroutines (`arc[mutex[T]]` for shared mutable state); cost, cycle and thread-safety contract documented; checked mutable cell type as a separate decision | proposal + fixtures, leak checker reports cycles |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
+| M13.1 | Packages ✅ | go.mod import resolution, one package per directory, exported names, cross-package types/methods/interfaces/lifetimes, package-level variables (read-only, Sync, 'static borrows), Go initialization order, `init`, reverse destruction at exit, import/initialization cycles rejected, unreachable functions not emitted — `docs/design/0013-packages.md` | proposal + multi-package fixtures (one checked against `go run`) |
+| M13.2 | Standard library I | `strings`, `strconv`, `math`, `unicode/utf8`, `unicode`, `sort`/`slices` written in GBC and embedded (compiled only when imported); generic library functions as built-ins with fixed GBC signatures | proposal; differential tests/fuzzing vs Go |
+| M13.3 | Standard library II | `os` (Args, Exit, Getenv, ReadFile, WriteFile, files closed on drop), `bufio` (Scanner, Reader, Writer), `time` (Now, Since, Duration, Sleep) | proposal; fd counters for file cleanup; GC audit |
 | M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
 
 ## Decisions needed (open)
@@ -35,6 +38,16 @@ documents' "Unresolved questions" sections.
 
 ## Decisions made
 
+* M13 (accepted recommendations): package-level variables are read-only
+  after initialization (stricter than first proposed: `init` cannot
+  assign them either) and must be Sync; mutable globals use atomics or
+  `mutex[T]`; destroyed in reverse initialization order at exit when no
+  other goroutine is alive. Generic library functions (`sort.Slice`,
+  `slices.*`) become compiler built-ins with GBC signatures; error
+  identity comparison (`err == ErrX`) plus `errors.Is`, no `errors.As`;
+  full `unicode/utf8` and table-driven `unicode`. Stdlib packages are
+  written in GBC with narrow extern declarations allowed only there.
+  Order: M13.1 → M13.2 → M13.3.
 * M12.1: `mutex[T]`/`rwmutex[T]` own their data; `Lock` needs a shared
   borrow and returns a guard used like `mut[T]` that unlocks when
   destroyed or on `g.Unlock()`; no poisoning (Go semantics), no

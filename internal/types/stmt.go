@@ -632,6 +632,9 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 	if kt == nil {
 		kt, vt = TInvalid, TInvalid
 	}
+	if vt == nil {
+		vt = TInvalid // a second variable where only one is permitted (reported)
+	}
 	switch s.Tok {
 	case token.DEFINE:
 		if s.Key != nil {
