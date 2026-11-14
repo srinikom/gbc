@@ -61,6 +61,11 @@ type gen struct {
 // recursion is allowed). Panics in Drop methods abort and do not count.
 func (g *gen) computeNoPanic() {
 	g.nopanic = map[*types.Func]bool{}
+	for _, f := range g.prog.Info.Funcs {
+		if f.Extern {
+			g.nopanic[f] = true // externs never panic
+		}
+	}
 	for _, fn := range g.prog.Funcs {
 		if fn.Src != nil {
 			g.nopanic[fn.Src] = true
@@ -164,6 +169,9 @@ func Generate(prog *ir.Program) string {
 		out.WriteString("#define GBC_THREADS 1\n")
 	}
 	out.WriteString(gbcrt.Header)
+	if g.usesStd() {
+		out.WriteString(gbcrt.Std)
+	}
 	out.WriteString(f2i)
 	out.WriteString("\n/* ---- types ---- */\n")
 	out.WriteString(g.fwd.String())
@@ -213,6 +221,8 @@ func funcName(f *types.Func) string {
 		pre = f.Pkg.Prefix
 	}
 	switch {
+	case f.Extern:
+		return "gbc_std_" + strings.ReplaceAll(sanitize(f.Pkg.Path), "_u002f", "_") + "_" + sanitize(f.Name)
 	case f.RecvBase != nil:
 		return "M_" + pre + sanitize(f.RecvBase.Name) + "_" + sanitize(f.Name)
 	case f.Lit != nil:
@@ -1877,4 +1887,15 @@ func reachable(prog *ir.Program) []*ir.Func {
 		}
 	}
 	return out
+}
+
+// usesStd reports whether the program declares extern functions (imports
+// a standard-library package that has some).
+func (g *gen) usesStd() bool {
+	for _, f := range g.prog.Info.Funcs {
+		if f.Extern {
+			return true
+		}
+	}
+	return false
 }

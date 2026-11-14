@@ -199,7 +199,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 	// 4. Function signatures and methods.
 	var bodies []*Func
 	for _, fd := range funcs {
-		if f := c.funcDecl(fd); f != nil {
+		if f := c.funcDecl(fd); f != nil && !f.Extern {
 			bodies = append(bodies, f)
 		}
 	}
@@ -690,8 +690,11 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 	c.lifes = f.Lifes
 	defer func() { c.lifes = saveLifes }()
 	if fd.Body == nil {
-		c.errorf(fd.Pos(), diag.Unsupported, "function declarations without a body (external/assembly functions) are not supported")
-		return nil
+		if !c.pkgObj.Std || fd.Recv != nil {
+			c.errorf(fd.Pos(), diag.Unsupported, "function declarations without a body (external/assembly functions) are not supported")
+			return nil
+		}
+		f.Extern = true // docs/design/0014-stdlib.md
 	}
 	if fd.Recv != nil {
 		if len(fd.Recv.List) != 1 {
@@ -786,8 +789,33 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 			}
 		}
 	}
+	if f.Extern {
+		c.checkExtern(f)
+	}
 	c.info.Funcs = append(c.info.Funcs, f)
 	return f
+}
+
+// checkExtern restricts extern signatures to types with a fixed C ABI:
+// scalars, string and ref[string] (docs/design/0014-stdlib.md).
+func (c *checker) checkExtern(f *Func) {
+	ok := func(t *Type, param bool) bool {
+		switch {
+		case t.Kind == String:
+			return true
+		case param && t.Kind == Ref && t.Elem.Kind == String:
+			return true
+		}
+		return IsBasic(t) && t.Kind != String
+	}
+	for _, p := range f.Params {
+		if !ok(p.Type, true) {
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string])", f.Name, p.Type)
+		}
+	}
+	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
+		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar or string", f.Name)
+	}
 }
 
 func (c *checker) funcBody(f *Func) {

@@ -19,6 +19,7 @@ type Package struct {
 	Name   string
 	Main   bool
 	Hidden bool   // compiler-internal (the prelude): not importable
+	Std    bool   // standard-library package (docs/design/0014-stdlib.md)
 	Prefix string // C name prefix ("" for package main)
 	Scope  *Scope
 
@@ -43,6 +44,7 @@ type PackageSrc struct {
 	Files  []*ast.File
 	Main   bool
 	Hidden bool
+	Std    bool // standard-library package (may declare externs)
 	// Missing maps unresolvable import paths to the reason.
 	Missing map[string]string
 }
@@ -123,7 +125,7 @@ func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *In
 	ids := 0
 	pkgs := map[string]*Package{}
 	for _, src := range srcs {
-		p := &Package{Path: src.Path, Main: src.Main, Hidden: src.Hidden, Scope: NewScope(universe)}
+		p := &Package{Path: src.Path, Main: src.Main, Hidden: src.Hidden, Std: src.Std || src.Hidden, Scope: NewScope(universe)}
 		if !src.Main {
 			p.Prefix = cPrefix(src.Path)
 		}

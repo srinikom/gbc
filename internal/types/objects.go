@@ -67,8 +67,9 @@ type Func struct {
 	// type parameters and those introduced by the receiver type.
 	Lifes map[string]*Lifetime
 
-	Pkg  *Package // declaring package
-	Init bool     // a package's func init() or its variable initializer
+	Pkg    *Package // declaring package
+	Init   bool     // a package's func init() or its variable initializer
+	Extern bool     // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
 
 	refs refSet // package-level variables and functions the body names
 }

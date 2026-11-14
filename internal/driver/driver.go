@@ -25,6 +25,7 @@ import (
 	"gbc/internal/ir"
 	"gbc/internal/types"
 	gbcrt "gbc/runtime"
+	"gbc/stdlib"
 )
 
 // needsPrelude reports whether a program uses errors.New, fmt.Errorf or
@@ -96,7 +97,7 @@ func CompilePaths(paths []string) *Result {
 }
 
 func newLoader(fset *token.FileSet, diags *diag.List) *frontend.Loader {
-	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage}
+	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage, Std: stdlib.Files}
 }
 
 func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string) (res *Result) {
@@ -129,7 +130,7 @@ func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[stri
 		}
 	}
 	for _, p := range pkgs {
-		srcs = append(srcs, &types.PackageSrc{Path: p.Path, Files: p.Files, Main: p.Main, Missing: missing})
+		srcs = append(srcs, &types.PackageSrc{Path: p.Path, Files: p.Files, Main: p.Main, Std: p.Std, Missing: missing})
 	}
 	var info *types.Info
 	phase("check", func() { info = types.CheckProgram(r.Fset, srcs, r.Diags) })

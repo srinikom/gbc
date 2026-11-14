@@ -25,6 +25,7 @@ type LoadedPackage struct {
 	Dir   string
 	Files []*ast.File
 	Main  bool
+	Std   bool // a standard-library package written in GBC
 }
 
 // Loader resolves and parses the packages of a program.
@@ -170,7 +171,7 @@ func (l *Loader) load(path string, pos token.Pos) {
 		return
 	}
 	var files []*ast.File
-	dir := ""
+	dir, std := "", false
 	if l.Std != nil {
 		if srcs := l.Std(path); srcs != nil {
 			names := make([]string, 0, len(srcs))
@@ -183,7 +184,7 @@ func (l *Loader) load(path string, pos token.Pos) {
 					files = append(files, f)
 				}
 			}
-			dir = "gbc-std/" + path
+			dir, std = "gbc-std/"+path, true
 		}
 	}
 	if dir == "" {
@@ -234,7 +235,7 @@ func (l *Loader) load(path string, pos token.Pos) {
 			}
 		}
 	}
-	p := &LoadedPackage{Path: path, Dir: dir, Files: files}
+	p := &LoadedPackage{Path: path, Dir: dir, Files: files, Std: std}
 	l.state[path] = 1
 	l.stack = append(l.stack, path)
 	l.imports(p)

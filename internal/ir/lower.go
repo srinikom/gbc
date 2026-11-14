@@ -52,6 +52,9 @@ type builder struct {
 func Build(info *types.Info) *Program {
 	prog := &Program{Info: info, lits: map[*types.Func]*Func{}, thunks: map[string]*Func{}}
 	for _, f := range info.Funcs {
+		if f.Extern {
+			continue // implemented in the C runtime (gbc_std.h)
+		}
 		fn := buildFunc(prog, info, f)
 		prog.Funcs = append(prog.Funcs, fn)
 		if f == info.Main {
