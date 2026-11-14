@@ -1,0 +1,95 @@
+// stdin: "the quick brown fox\njumps over the lazy dog\n\nThe dog sleeps; the fox runs.\n"
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+type WordCount struct {
+	Word  string
+	Count int
+}
+
+type Stats struct {
+	lines, words, chars int
+	freq                map[string]int
+	longest             string
+}
+
+func NewStats() *Stats {
+	return &Stats{freq: make(map[string]int)}
+}
+
+func normalize(w ref[string]) string {
+	_t1 := strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) })
+	return strings.ToLower(&_t1)
+}
+
+func (s mut[Stats]) AddLine(line ref[string]) {
+	s.lines++
+	s.chars += len(line)
+	_t2 := strings.Fields(line)
+	for _i := range _t2 {
+		w := clone(_t2[_i])
+		w = normalize(&w)
+		if w == "" {
+			continue
+		}
+		s.words++
+		s.freq[clone(w)]++
+		if len(w) > len(s.longest) {
+			s.longest = w
+		}
+	}
+}
+
+func (s ref[Stats]) Top(n int) []WordCount {
+	var out []WordCount
+	for w, c := range s.freq {
+		out = append(out, WordCount{clone(*w), c})
+	}
+	sort.Slice(mut(out[:]), func(_a, _b ref[WordCount]) bool {
+		if _a.Count != _b.Count {
+			return _a.Count > _b.Count
+		}
+		return _a.Word < _b.Word
+	})
+	if len(out) > n {
+		out = clone(out[:n])
+	}
+	return out
+}
+
+func report(s ref[Stats]) string {
+	var b strings.Builder
+	_t3 := "lines=" + strconv.Itoa(s.lines)
+	b.WriteString(&_t3)
+	_t4 := " words=" + strconv.Itoa(s.words)
+	b.WriteString(&_t4)
+	fmt.Fprintf(mut(b), " chars=%d longest=%q", s.chars, s.longest)
+	return b.String()
+}
+
+func main() {
+	st := NewStats()
+	sc := bufio.NewScanner(&os.Stdin)
+	for sc.Scan() {
+		_t5 := sc.Text()
+		st.AddLine(&_t5)
+	}
+	fmt.Println(report(&*st))
+	_t6 := st.Top(4)
+	for i := range _t6 {
+		wc := &_t6[i]
+		fmt.Printf("%d. %s %d\n", i+1, wc.Word, wc.Count)
+	}
+	w := bufio.NewWriter(&os.Stdout)
+	fmt.Fprintln(mut(w), "distinct:", len(st.freq))
+	w.Flush()
+}

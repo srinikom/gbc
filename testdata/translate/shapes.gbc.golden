@@ -1,0 +1,95 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
+
+type Shape interface {
+	Area() float64
+	Perimeter() float64
+	Name() string
+}
+
+type Circle struct{ R float64 }
+type Rect struct{ W, H float64 }
+type Polygon struct {
+	label  string
+	points [][2]float64
+}
+
+func (c Circle) Area() float64      { return math.Pi * c.R * c.R }
+func (c Circle) Perimeter() float64 { return 2 * math.Pi * c.R }
+func (c Circle) Name() string       { return "circle" }
+
+func (r Rect) Area() float64      { return r.W * r.H }
+func (r Rect) Perimeter() float64 { return 2 * (r.W + r.H) }
+func (r Rect) Name() string       { return "rect" }
+
+func (p ref[Polygon]) Area() float64 {
+	a := 0.0
+	n := len(p.points)
+	for i := range p.points {
+		j := (i + 1) % n
+		a += p.points[i][0]*p.points[j][1] - p.points[j][0]*p.points[i][1]
+	}
+	return math.Abs(a) / 2
+}
+
+func (p ref[Polygon]) Perimeter() float64 {
+	s := 0.0
+	for i := range p.points {
+		j := (i + 1) % len(p.points)
+		s += math.Hypot(p.points[j][0]-p.points[i][0], p.points[j][1]-p.points[i][1])
+	}
+	return s
+}
+
+func (p ref[Polygon]) Name() string { return clone(p.label) }
+
+func (p mut[Polygon]) Add(x, y float64) { p.points = append(p.points, [2]float64{x, y}) }
+
+func total(shapes view[Shape]) float64 {
+	t := 0.0
+	for _i := range shapes {
+		s := &shapes[_i]
+		t += s.Area()
+	}
+	return t
+}
+
+func describe(s ref[Shape]) string {
+	switch v := s.(type) {
+	case Circle:
+		return fmt.Sprintf("circle r=%.1f", v.R)
+	case *Polygon:
+		return fmt.Sprintf("polygon %s with %d points", v.label, len(v.points))
+	default:
+		return "shape " + s.Name()
+	}
+}
+
+func main() {
+	tri := &Polygon{label: "tri"}
+	tri.Add(0, 0)
+	tri.Add(4, 0)
+	tri.Add(0, 3)
+	shapes := []Shape{&Circle{R: 1}, &Rect{W: 2, H: 3}, tri}
+	var big Shape = &Rect{W: 10, H: 10}
+	shapes = append(shapes, big)
+	sort.Slice(mut(shapes[:]), func(_a, _b ref[Shape]) bool { return _a.Area() < _b.Area() })
+	for _i2 := range shapes {
+		s := &shapes[_i2]
+		fmt.Printf("%-8s %7.2f %7.2f %s\n", s.Name(), s.Area(), s.Perimeter(), describe(s))
+	}
+	fmt.Printf("total %.3f\n", total(shapes[:]))
+	names := []string{}
+	for _i3 := range shapes {
+		s := &shapes[_i3]
+		_t1 := s.Name()
+		names = append(names, strings.ToUpper(&_t1))
+	}
+	fmt.Println(strings.Join(names[:], &","))
+}

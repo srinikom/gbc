@@ -23,6 +23,14 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			}
 			e = t.findPlace(t.goPos(outs, d.notes[0].file, d.notes[0].off), name)
 		case strings.HasPrefix(d.msg, "cannot move out of"):
+			pos := t.goPos(outs, d.file, d.off)
+			e = t.outermostPlaceAt(pos)
+			if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" {
+				if e == nil || !placeMatches(t.srcOf(e), m[1]) {
+					e = t.matchPlace(pos, m[1])
+				}
+			}
+		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case viewRe.MatchString(d.msg):
 			// a sub-slice used as an owned slice: "x = x[a:b]" re-slices
@@ -48,6 +56,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		}
 		ty := t.typeOf(e)
 		if isCopy(ty) {
+			continue
+		}
+		if t.opts.RC && t.rcElem(ty) == nil && t.markRC(ty, e.Pos()) {
+			changed = true
 			continue
 		}
 		if !t.exactClone(ty) {
@@ -195,4 +207,55 @@ func (t *translator) goCapture(e ast.Expr) (*ast.GoStmt, string) {
 		}
 	}
 	return nil, ""
+}
+
+var derefRe = regexp.MustCompile(`\(\*(\w+)\)`)
+
+var moveOutRe = regexp.MustCompile(`^cannot move out of (?:element |map entry |field )?(\S+?)(?:,| of | because|;|:|$)`)
+
+// placeMatches compares a source expression with a place name from a GBC
+// diagnostic, where "_" stands for any index.
+func placeMatches(src, name string) bool {
+	src = strings.ReplaceAll(src, " ", "")
+	name = derefRe.ReplaceAllString(name, "$1") // (*x): a borrowed variable in the output
+	pat := regexp.QuoteMeta(name)
+	pat = strings.ReplaceAll(pat, `\[_\]`, `\[.+?\]`)
+	ok, _ := regexp.MatchString("^"+pat+"$", src)
+	return ok
+}
+
+// matchPlace finds a place expression matching name in the statement
+// containing pos.
+func (t *translator) matchPlace(pos token.Pos, name string) ast.Expr {
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return nil
+	}
+	var stmt ast.Node
+	ast.Inspect(t.files[fi], func(n ast.Node) bool {
+		if n == nil || !(n.Pos() <= pos && pos < n.End()) {
+			return false
+		}
+		if s, ok := n.(ast.Stmt); ok {
+			if _, blk := s.(*ast.BlockStmt); !blk {
+				stmt = s
+			}
+		}
+		return true
+	})
+	if stmt == nil {
+		return nil
+	}
+	var best ast.Expr
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		switch e := n.(type) {
+		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+			ex := e.(ast.Expr)
+			if placeMatches(t.srcOf(ex), name) && (best == nil || ex.Pos() >= pos && best.Pos() < pos) {
+				best = ex
+			}
+		}
+		return true
+	})
+	return best
 }

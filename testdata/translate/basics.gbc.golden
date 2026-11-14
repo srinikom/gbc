@@ -1,0 +1,103 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+type Stack struct {
+	items []int
+}
+
+func (s mut[Stack]) Push(v int) { s.items = append(s.items, v) }
+
+func (s mut[Stack]) Pop() int {
+	v := s.items[len(s.items)-1]
+	s.items = clone(s.items[:len(s.items)-1])
+	return v
+}
+
+func (s ref[Stack]) Len() int { return len(s.items) }
+
+type Person struct {
+	Name string
+	Age  int
+}
+
+func (p ref[Person]) String() string { return fmt.Sprintf("%s (%d)", p.Name, p.Age) }
+
+func sum(xs view[int]) int {
+	total := 0
+	for _, x := range xs {
+		total += x
+	}
+	return total
+}
+
+func scale(xs mutview[float64], k float64) {
+	for i := range xs {
+		xs[i] *= k
+	}
+}
+
+func greet(name ref[string]) string {
+	return "hi " + (*name)
+}
+
+func count(words view[string]) map[string]int {
+	m := map[string]int{}
+	for _i := range words {
+		w := &words[_i]
+		m[strings.ToLower(w)]++
+	}
+	return m
+}
+
+func oldest(ps view[Person]) string {
+	best := clone(ps[0])
+	for _i2 := range ps {
+		p := clone(ps[_i2])
+		if p.Age > best.Age {
+			best = p
+		}
+	}
+	return best.Name
+}
+
+func main() {
+	nums := []int{3, 1, 2}
+	fmt.Println(sum(nums[:]))
+	fs := []float64{1, 2.5}
+	scale(mut(fs[:]), 2)
+	fmt.Println(fs)
+	s := &Stack{}
+	s.Push(1)
+	s.Push(2)
+	fmt.Println(s.Pop(), s.Len())
+	user := "ann"
+	fmt.Println(greet(&user), greet(&"bob"), user)
+	line := "a:b"
+	i := strings.Index(&line, &":")
+	fmt.Println(line[:i], strings.ToUpper(&line))
+	c := count(strings.Fields(&"The cat the DOG")[:])
+	keys := []string{}
+	for k := range c {
+		keys = append(keys, clone(*k))
+	}
+	sort.Strings(mut(keys[:]))
+	for _i3 := range keys {
+		k := &keys[_i3]
+		fmt.Println(k, c[(*k)])
+	}
+	ps := []Person{{"bo", 30}, {"al", 41}, {"cy", 25}}
+	sort.Slice(mut(ps[:]), func(_a, _b ref[Person]) bool { return _a.Age < _b.Age })
+	for _i4 := range ps {
+		p := &ps[_i4]
+		fmt.Println(p.String())
+	}
+	fmt.Println(oldest(ps[:]))
+	a := "x"
+	b := clone(a)
+	fmt.Println(a, b)
+}

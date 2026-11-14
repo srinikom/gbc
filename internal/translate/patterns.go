@@ -127,8 +127,61 @@ func (t *translator) genPatterns(f *ast.File) {
 		}
 		return true
 	})
+	// defer w.Flush() of a *bufio.Writer: the flush moves to every exit
+	// (a deferred call would hold w borrowed until the function returns)
+	ast.Inspect(f, func(n ast.Node) bool {
+		var body *ast.BlockStmt
+		switch fn := n.(type) {
+		case *ast.FuncDecl:
+			body = fn.Body
+		case *ast.FuncLit:
+			body = fn.Body
+		}
+		if body == nil {
+			return true
+		}
+		for _, st := range body.List {
+			d, ok := st.(*ast.DeferStmt)
+			if !ok || len(d.Call.Args) != 0 {
+				continue
+			}
+			se, ok := unparen(d.Call.Fun).(*ast.SelectorExpr)
+			if !ok || se.Sel.Name != "Flush" || !isStdType(t.typeOf(se.X), "bufio", "Writer") || t.varOf(se.X) == nil {
+				continue
+			}
+			call := t.srcOf(d.Call)
+			t.replaceNode(d, "")
+			ast.Inspect(body, func(m ast.Node) bool {
+				switch r := m.(type) {
+				case *ast.FuncLit:
+					return false
+				case *ast.ReturnStmt:
+					if r.Pos() > d.Pos() {
+						t.insertAt(r.Pos(), call+"; ")
+					}
+				}
+				return true
+			})
+			if len(body.List) == 0 {
+				continue
+			}
+			if _, ok := body.List[len(body.List)-1].(*ast.ReturnStmt); !ok {
+				t.insertAt(body.Rbrace, "\t"+call+"\n")
+			}
+		}
+		return true
+	})
 	t.genInterfaces(f)
 	_ = token.NoPos
+}
+
+// isStdType reports whether ty is pkg.name or *pkg.name.
+func isStdType(ty types.Type, pkg, name string) bool {
+	if p, ok := ty.(*types.Pointer); ok {
+		ty = p.Elem()
+	}
+	n, ok := ty.(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == pkg && n.Obj().Name() == name
 }
 
 // genInterfaces marks interface methods mutating ("M(mut, ...)") when an

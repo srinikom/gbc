@@ -1,0 +1,60 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+)
+
+// Counters assigned after initialization become atomics.
+var (
+	requests atomic.Int64
+	errors64 atomic.Int64
+	ready    atomic.Bool
+)
+
+// A table filled by init becomes the result of an initializer function.
+var keywords = initKeywords()
+
+func initKeywords() map[string]int {
+	var keywords map[string]int
+	keywords = make(map[string]int)
+	_t1 := strings.Fields(&"break case chan const continue")
+	for i := range _t1 {
+		k := &_t1[i]
+		keywords[clone(*k)] = i
+	}
+	return keywords
+}
+
+const limit = 3
+
+func handle(path ref[string]) {
+	requests.Add(1)
+	if _, ok := keywords[(*path)]; !ok {
+		errors64.Add(2)
+	}
+}
+
+func main() {
+	var wg sync.WaitGroup
+	_t2 := []string{"case", "nope", "chan", "x"}
+	for _i := range _t2 {
+		p := &_t2[_i]
+		wg.Go(func() {
+			handle(p)
+		})
+	}
+	wg.Wait()
+	ready.Store(true)
+	requests.Add(-int64((1)))
+	fmt.Println(int(requests.Load()), errors64.Load(), ready.Load(), limit)
+	names := []string{}
+	for k := range keywords {
+		names = append(names, clone(*k))
+	}
+	sort.Strings(mut(names[:]))
+	fmt.Println(names, keywords["const"])
+}

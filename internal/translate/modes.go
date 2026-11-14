@@ -26,6 +26,7 @@ const (
 type rangePlan struct {
 	elem  *types.Var
 	clone bool
+	mut   bool   // the element is mutated through the variable: mut(xs[i])
 	idx   string // index variable name to use when the key is blank
 }
 
@@ -77,6 +78,8 @@ func (t *translator) infer() {
 	t.ranges = map[*ast.RangeStmt]*rangePlan{}
 	t.addrMut = map[*ast.UnaryExpr]bool{}
 	t.cmpRefs = map[*ast.FuncLit]*cmpPlan{}
+	t.localBorrows = map[*ast.AssignStmt]bool{}
+	t.inMut = map[*types.Var]bool{}
 	t.borrowed = map[*types.Var]mode{}
 	var params []*types.Var
 	for fn, fd := range t.funcs {
@@ -442,6 +445,13 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 	}
 	switch p := t.parent[n].(type) {
 	case *ast.AssignStmt:
+		if p.Tok == token.DEFINE && proj && len(p.Rhs) == 1 && p.Rhs[0] == n {
+			if id, ok := p.Lhs[0].(*ast.Ident); ok {
+				if v, _ := t.info.Defs[id].(*types.Var); v != nil && !isCopy(v.Type()) && t.mutBorrows(v) {
+					return effMut // v := mut(x.f): mutations through v mutate x
+				}
+			}
+		}
 		for i, l := range p.Lhs {
 			if l == n {
 				if proj {
@@ -479,6 +489,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		return effRead
 	case *ast.CallExpr:
 		if unparen(p.Fun) == n {
+			if proj {
+				return effMut // calling a closure stored in a field needs exclusive access
+			}
 			return effRead
 		}
 		return t.argEffect(p, n, escape, indirect)
@@ -489,6 +502,14 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		return effRead
 	case *ast.RangeStmt:
 		if p.X == n {
+			// mutating the element variable mutates the ranged slice
+			if id, ok := p.Value.(*ast.Ident); ok && p.Tok == token.DEFINE {
+				if _, isMap := t.typeOf(p.X).Underlying().(*types.Map); !isMap {
+					if v, _ := t.info.Defs[id].(*types.Var); v != nil && !isCopy(v.Type()) && t.mutBorrows(v) {
+						return effMut
+					}
+				}
+			}
 			return effRead
 		}
 		return effReassign
@@ -911,10 +932,77 @@ func (t *translator) planLocals() {
 				}
 			case *ast.CallExpr:
 				t.planComparator(n)
+			case *ast.AssignStmt:
+				t.planLocalBorrow(n)
 			}
 			return true
 		})
 	}
+}
+
+// mutBorrows reports whether a local initialized from (or ranging over)
+// an element is only used in place and mutates through it.
+func (t *translator) mutBorrows(v *types.Var) bool {
+	if t.inMut[v] {
+		return false // recursion guard
+	}
+	t.inMut[v] = true
+	defer delete(t.inMut, v)
+	e := t.effects(v)
+	return e&effMut != 0 && e&(effEscape|effReassign|effLocal) == 0
+}
+
+// planLocalBorrow: "v := xs[i]" / "v := m[k]" / "v := x.f" of a
+// non-Copy value used only in place becomes a borrow (&xs[i], or
+// mut(xs[i]) when v mutates through it). Exactly cloneable values are
+// left to the clone repair (a clone never conflicts with later uses of
+// the container).
+func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
+	if as.Tok != token.DEFINE || len(as.Rhs) != 1 || len(as.Lhs) > 2 {
+		return
+	}
+	rhs := unparen(as.Rhs[0])
+	commaOk := len(as.Lhs) == 2
+	switch x := rhs.(type) {
+	case *ast.IndexExpr:
+		switch t.typeOf(x.X).Underlying().(type) {
+		case *types.Map:
+		case *types.Slice, *types.Array, *types.Pointer:
+			if commaOk {
+				return
+			}
+		default:
+			return
+		}
+	case *ast.SelectorExpr:
+		if sel := t.info.Selections[x]; sel == nil || sel.Kind() != types.FieldVal || commaOk {
+			return
+		}
+	default:
+		return
+	}
+	id, ok := as.Lhs[0].(*ast.Ident)
+	if !ok || id.Name == "_" {
+		return
+	}
+	v, _ := t.info.Defs[id].(*types.Var)
+	if v == nil || isCopy(v.Type()) || t.exactClone(v.Type()) {
+		return
+	}
+	e := t.effects(v)
+	if e&(effEscape|effReassign|effLocal) != 0 {
+		return
+	}
+	if e&effMut != 0 {
+		if commaOk {
+			return
+		}
+		t.localBorrows[as] = true
+		t.borrowed[v] = mMut
+		return
+	}
+	t.localBorrows[as] = false
+	t.borrowed[v] = mRef
 }
 
 func (t *translator) planRange(r *ast.RangeStmt) {
@@ -965,6 +1053,9 @@ func (t *translator) planRange(r *ast.RangeStmt) {
 			t.warnf(r.Value.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
 		}
 		plan.clone = true
+	} else if e&effMut != 0 {
+		t.borrowed[v] = mMut
+		plan.mut = true
 	} else {
 		t.borrowed[v] = mRef
 	}

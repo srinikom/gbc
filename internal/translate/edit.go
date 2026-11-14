@@ -76,6 +76,12 @@ func (e *editor) hoistExpr(stmt, off, end int, name string) {
 	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: stmt, key: (end-off)*8 + lvAdapt - 1})
 }
 
+// hoistAll is hoistExpr taking every wrapping of the expression (clones
+// included) into the temporary.
+func (e *editor) hoistAll(stmt, off, end int, name string) {
+	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: stmt, key: (end-off)*8 + 7})
+}
+
 // seg maps a run of output bytes to input offsets: bytes copied from the
 // input map one to one; inserted text maps to its anchor.
 type seg struct {

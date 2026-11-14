@@ -1,0 +1,117 @@
+// flags: -rc
+package main
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+)
+
+var ErrInsufficient = errors.New("insufficient funds")
+
+type NotFoundError struct {
+	Name string
+}
+
+func (e ref[NotFoundError]) Error() string { return "no account " + strconv.Quote(&e.Name) }
+
+type Account struct {
+	Name    string
+	Balance int
+	History []int
+}
+
+type Bank struct {
+	accounts map[string]rc[cell[Account]]
+	log      []string
+}
+
+func NewBank() *Bank { return &Bank{accounts: map[string]rc[cell[Account]]{}} }
+
+func (b mut[Bank]) Open(name ref[string], initial int) {
+	b.accounts[clone(*name)] = rc(cell(Account{Name: clone(*name), Balance: initial}))
+	b.log = append(b.log, "open "+(*name))
+}
+
+func (b ref[Bank]) find(name ref[string]) (rc[cell[Account]], error) {
+	_r7, ok := &b.accounts[(*name)]
+	a := clone(*_r7)
+	if !ok {
+		return nil, &NotFoundError{Name: clone(*name)}
+	}
+	return a, nil
+}
+
+func (b mut[Bank]) Withdraw(name ref[string], amt int) error {
+	_r5, ok := &b.accounts[(*name)]
+	a := clone(*_r5)
+	if !ok {
+		return &NotFoundError{Name: clone(*name)}
+	}
+	if a.Borrow().Balance < amt {
+		return ErrInsufficient
+	}
+	_r := a.BorrowMut()
+	_r.Balance -= amt
+	_r.Release()
+	_r2 := a.BorrowMut()
+	_r2.History = append(_r2.History, -amt)
+	_r2.Release()
+	b.log = append(b.log, fmt.Sprintf("withdraw %s %d", name, amt))
+	return nil
+}
+
+func (b mut[Bank]) Deposit(name ref[string], amt int) error {
+	_r6, ok := &b.accounts[(*name)]
+	a := clone(*_r6)
+	if !ok {
+		return &NotFoundError{Name: clone(*name)}
+	}
+	_r3 := a.BorrowMut()
+	_r3.Balance += amt
+	_r3.Release()
+	_r4 := a.BorrowMut()
+	_r4.History = append(_r4.History, amt)
+	_r4.Release()
+	return nil
+}
+
+func (b ref[Bank]) Names() []string {
+	var ns []string
+	for n := range b.accounts {
+		ns = append(ns, clone(*n))
+	}
+	sort.Strings(mut(ns[:]))
+	return ns
+}
+
+func explain(err error) string {
+	if err == nil {
+		return "ok"
+	}
+	if errors.Is(&err, &ErrInsufficient) {
+		return "declined: " + err.Error()
+	}
+	if e, ok := err.(*NotFoundError); ok {
+		return "unknown account " + e.Name
+	}
+	return "error: " + err.Error()
+}
+
+func main() {
+	b := NewBank()
+	b.Open(&"alice", 100)
+	b.Open(&"bob", 20)
+	fmt.Println(explain(b.Withdraw(&"alice", 30)))
+	fmt.Println(explain(b.Withdraw(&"bob", 50)))
+	fmt.Println(explain(b.Deposit(&"carol", 5)))
+	fmt.Println(explain(b.Deposit(&"bob", 5)))
+	_t1 := b.Names()
+	for _i := range _t1 {
+		n := &_t1[_i]
+		a := clone(b.accounts[(*n)])
+		fmt.Println(n, a.Borrow().Balance, a.Borrow().History)
+	}
+	fmt.Println(len(b.log), b.log[len(b.log)-1])
+}

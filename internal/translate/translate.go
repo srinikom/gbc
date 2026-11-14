@@ -124,12 +124,14 @@ type translator struct {
 	funcs  map[*types.Func]*ast.FuncDecl
 
 	// inference results
-	modes    map[*types.Var]mode // parameters and receivers
-	borrowed map[*types.Var]mode // variables that are references in GBC
-	ifaceMut map[*types.Func]bool
-	ranges   map[*ast.RangeStmt]*rangePlan
-	addrMut  map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
-	cmpRefs  map[*ast.FuncLit]*cmpPlan
+	modes        map[*types.Var]mode // parameters and receivers
+	borrowed     map[*types.Var]mode // variables that are references in GBC
+	ifaceMut     map[*types.Func]bool
+	ranges       map[*ast.RangeStmt]*rangePlan
+	addrMut      map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
+	cmpRefs      map[*ast.FuncLit]*cmpPlan
+	localBorrows map[*ast.AssignStmt]bool // v := &x / mut(x) (true: mut)
+	inMut        map[*types.Var]bool
 
 	// mutex pattern (planned once)
 	mutexes   map[*types.Var]*mutexPlan
@@ -231,7 +233,14 @@ func (t *translator) run() *Result {
 	t.planMutexes()
 	t.planGlobals()
 	if len(t.errs) > 0 {
-		return &Result{Errors: t.errs}
+		// report the rewrites that fail too, without checking
+		pre := t.errs
+		t.infer()
+		t.errs = nil
+		t.generate()
+		errs := append(pre, t.errs...)
+		sort.SliceStable(errs, func(i, j int) bool { return lessPos(errs[i].Pos, errs[j].Pos) })
+		return &Result{Errors: errs}
 	}
 	var outs []*rendered
 	var gdiags []gbcDiag
@@ -374,9 +383,17 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		}
 	} else if strings.HasPrefix(d.msg, "cannot move out of") {
 		msg = "cannot translate: " + d.msg
-		if e := t.outermostPlaceAt(pos); e != nil {
+		e := t.outermostPlaceAt(pos)
+		if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" && (e == nil || !placeMatches(t.srcOf(e), m[1])) {
+			e = t.matchPlace(pos, m[1])
+		}
+		if e != nil {
 			msg += "; " + t.shareAdvice(t.typeOf(e))
 		}
+	} else if viewRe.MatchString(d.msg) {
+		msg += "; a sub-slice borrows its slice in GBC (use -clone to copy it, which changes behavior if either is modified afterwards)"
+	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
+		msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
 	}
 	return Diag{Pos: t.fset.Position(pos), Msg: msg}
 }
@@ -400,6 +417,12 @@ var movedRe = regexp.MustCompile(`^use of moved value: (.+)$`)
 
 func (t *translator) typeOf(e ast.Expr) types.Type {
 	if tv, ok := t.info.Types[e]; ok && tv.Type != nil {
+		if tu, ok := tv.Type.(*types.Tuple); ok && tu.Len() == 2 {
+			switch unparen(e).(type) {
+			case *ast.IndexExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+				return tu.At(0).Type() // v, ok := m[k] / x.(T) / <-ch
+			}
+		}
 		return tv.Type
 	}
 	if id, ok := e.(*ast.Ident); ok {

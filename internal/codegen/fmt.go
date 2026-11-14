@@ -98,7 +98,15 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 	// The operands are evaluated (and their runtime checks run) before
 	// the buffer is allocated: a failing check jumps away.
 	var pre, b strings.Builder
-	isStr := func(o ir.Operand) bool { return types.IsString(o.Type) }
+	// Print/Sprint separate operands with spaces when neither is a
+	// string; a reference to a string prints as a string
+	isStr := func(o ir.Operand) bool {
+		t := o.Type
+		for t != nil && (t.Kind == types.Ref || t.Kind == types.MutRef) {
+			t = t.Elem
+		}
+		return types.IsString(t)
+	}
 	vals := make([]string, len(r.Args))
 	for i, o := range r.Args {
 		vals[i] = f.newTmp()

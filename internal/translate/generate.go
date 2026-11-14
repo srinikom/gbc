@@ -26,12 +26,21 @@ func (t *translator) generate() []*rendered {
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genBoxing(f)
+		t.genRC(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				t.genCall(n)
 			case *ast.RangeStmt:
 				t.genRange(n)
+			case *ast.AssignStmt:
+				if m, ok := t.localBorrows[n]; ok {
+					if m {
+						t.wrapNode(n.Rhs[0], "mut(", ")", lvAdapt)
+					} else {
+						t.wrapNode(n.Rhs[0], "&", "", lvAdapt)
+					}
+				}
 			case *ast.FuncLit:
 				t.genComparator(n)
 			}
@@ -56,9 +65,23 @@ func (t *translator) generate() []*rendered {
 			}
 		}
 		for e := range t.clones {
-			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
-				t.wrapNode(e, "clone(", ")", lvClone)
+			if t.fileIndex(e.Pos()) != t.fileIndex(f.Pos()) {
+				continue
 			}
+			if as, ok := t.parent[e].(*ast.AssignStmt); ok && len(as.Lhs) == 2 && len(as.Rhs) == 1 && as.Rhs[0] == e {
+				// v, ok := m[k] -> _r, ok := &m[k]; v := clone(*_r)
+				st, ok2 := t.hoistPoint(e)
+				if !ok2 || ast.Node(st) != ast.Node(as) || as.Tok != token.DEFINE || isBlank(as.Lhs[0]) {
+					t.errorf(e.Pos(), "write %s, ok := %s as a statement of its own to copy the entry", t.srcOf(as.Lhs[0]), t.srcOf(e))
+					continue
+				}
+				r := t.freshName(as, "r")
+				t.replaceNode(as.Lhs[0], r)
+				t.wrapNode(e, "&", "", lvClone)
+				t.insertAt(as.End(), "; "+t.srcOf(as.Lhs[0])+" := clone(*"+r+")")
+				continue
+			}
+			t.wrapNode(e, "clone(", ")", lvClone)
 		}
 	}
 	if h := t.boxHelpers(); h != "" {
@@ -349,7 +372,15 @@ func (t *translator) genUse(id *ast.Ident) {
 				return
 			}
 			if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
-				if strings.HasPrefix(fn.Name(), "Print") || strings.HasPrefix(fn.Name(), "Fprint") {
+				i := argIndex(p, n.(ast.Expr))
+				format := -1
+				if strings.HasSuffix(fn.Name(), "f") {
+					format = 0
+					if strings.HasPrefix(fn.Name(), "F") {
+						format = 1
+					}
+				}
+				if i != format {
 					return // fmt prints what a reference refers to
 				}
 			}
@@ -510,22 +541,23 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 		if m == mMut {
 			post = ")"
 		}
-		if t.isBox(ty) {
-			if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.AND {
-				if _, lit := unparen(u.X).(*ast.CompositeLit); !lit {
-					if v := t.varOf(u.X); v != nil {
-						if _, b := t.borrowMode(v); b {
-							t.replaceNode(a, t.srcOf(u.X)) // &x of a reference: the reference
-							t.markHandled(u.X)
-							return
-						}
+		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.AND && (t.isBox(ty) || t.stdPtr(ty)) {
+			if _, lit := unparen(u.X).(*ast.CompositeLit); !lit {
+				if v := t.varOf(u.X); v != nil {
+					if _, b := t.borrowMode(v); b {
+						t.replaceNode(a, t.srcOf(u.X)) // &x of a reference: the reference
+						t.markHandled(u.X)
+						return
 					}
-					if m == mMut {
-						t.replaceNode(u, "mut("+t.srcOf(u.X)+")")
-					}
-					return
 				}
+				if m == mMut {
+					t.replaceRange(u.Pos(), u.X.Pos(), "mut(")
+					t.insertAt(u.End(), ")")
+				}
+				return
 			}
+		}
+		if t.isBox(ty) {
 			if aBorrowed {
 				switch am {
 				case mRefBox, mMutBox:
@@ -722,6 +754,9 @@ func (t *translator) genRange(r *ast.RangeStmt) {
 		xs = "(*" + xs + ")"
 	}
 	init := fmt.Sprintf(" %s := &%s[%s];", vid.Name, xs, idx)
+	if plan.mut {
+		init = fmt.Sprintf(" %s := mut(%s[%s]);", vid.Name, xs, idx)
+	}
 	if plan.clone {
 		init = fmt.Sprintf(" %s := clone(%s[%s]);", vid.Name, xs, idx)
 	}
@@ -741,10 +776,25 @@ func (t *translator) genComparator(lit *ast.FuncLit) {
 	}
 	et := t.gbcType(p.elem)
 	t.replaceRange(p.params.Opening, p.params.Closing+1, fmt.Sprintf("(%s, %s ref[%s])", p.a, p.b, et))
+	_, iface := p.elem.Underlying().(*types.Interface)
 	for v, name := range map[*types.Var]string{p.i: p.a, p.j: p.b} {
 		for _, id := range t.uses[v] {
 			ix := t.parent[id].(*ast.IndexExpr)
-			t.replaceNode(ix, "(*"+name+")")
+			text := "(*" + name + ")"
+			switch q := t.parent[ix].(type) {
+			case *ast.SelectorExpr:
+				if q.X == ast.Expr(ix) {
+					text = name
+				}
+			case *ast.IndexExpr:
+				if q.X == ast.Expr(ix) {
+					text = name
+				}
+			}
+			if iface {
+				text = name
+			}
+			t.replaceNode(ix, text)
 			t.markHandled(ix)
 		}
 	}

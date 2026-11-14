@@ -1,0 +1,236 @@
+package translate
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+)
+
+// -rc (docs/design/0016-translator.md, 0012): a pointer type *T whose
+// values GBC reports as aliased becomes rc[cell[T]]. &T{...} and new(T)
+// make rc(cell(T{...})); copies become clone(p) (an exact clone: another
+// handle to the same object); field and method accesses go through
+// p.Borrow() or, when the statement writes through p, p.BorrowMut() —
+// one guard kind per statement and handle, so that a statement reading
+// and writing the same object does not trip the run-time borrow check.
+
+// rcElem returns the named type T when ty is *T with T marked for rc.
+func (t *translator) rcElem(ty types.Type) *types.Named {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return nil
+	}
+	n, ok := p.Elem().(*types.Named)
+	if !ok || !t.rcTypes[n.Obj()] {
+		return nil
+	}
+	return n
+}
+
+// markRC marks the element type of a pointer type for rc sharing; it
+// reports whether anything changed.
+func (t *translator) markRC(ty types.Type, at token.Pos) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return false
+	}
+	n, ok := p.Elem().(*types.Named)
+	if !ok || n.Obj().Pkg() != t.pkg || t.rcTypes[n.Obj()] {
+		return false
+	}
+	t.rcTypes[n.Obj()] = true
+	t.warnf(at, "-rc: *%s values are shared through rc[cell[%s]] (one allocation with two counters per object, run-time borrow checks; cycles leak and are reported by -leakcheck; rc values cannot reach goroutines)", n.Obj().Name(), n.Obj().Name())
+	return true
+}
+
+type rcKey struct {
+	stmt ast.Node
+	root string
+}
+
+// genRC rewrites one file for the rc types.
+func (t *translator) genRC(f *ast.File) {
+	if len(t.rcTypes) == 0 {
+		return
+	}
+	// statement-level guard kinds
+	writes := map[rcKey]bool{}
+	var accesses []ast.Expr
+	ast.Inspect(f, func(n ast.Node) bool {
+		var x ast.Expr
+		switch e := n.(type) {
+		case *ast.SelectorExpr:
+			if t.rcElem(t.typeOf(e.X)) == nil {
+				return true
+			}
+			sel := t.info.Selections[e]
+			if sel == nil {
+				return true
+			}
+			x = e.X
+			w := false
+			switch sel.Kind() {
+			case types.FieldVal:
+				w = t.placeEffect(e, e.Sel)&(effMut|effLocal|effReassign) != 0
+			case types.MethodVal:
+				if fn, ok := sel.Obj().(*types.Func); ok {
+					w = t.recvMode(fn) == mMut
+				}
+			}
+			k := rcKey{t.stmtOf(e), t.srcOf(x)}
+			writes[k] = writes[k] || w
+			accesses = append(accesses, e)
+		case *ast.StarExpr:
+			if t.rcElem(t.typeOf(e.X)) == nil {
+				return true
+			}
+			if tv, ok := t.info.Types[e]; ok && tv.IsType() {
+				return true
+			}
+			k := rcKey{t.stmtOf(e), t.srcOf(e.X)}
+			writes[k] = writes[k] || t.placeEffect(e, nil)&(effMut|effLocal|effReassign) != 0
+			accesses = append(accesses, e)
+		}
+		return true
+	})
+	// a statement that writes through a handle holds one exclusive
+	// guard for all its accesses: _r := p.BorrowMut(); stmt; _r.Release()
+	guards := map[rcKey]string{}
+	for _, a := range accesses {
+		var x ast.Expr
+		switch e := a.(type) {
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.StarExpr:
+			x = e.X
+		}
+		k := rcKey{t.stmtOf(a), t.srcOf(x)}
+		if !writes[k] {
+			t.wrapNode(x, "", ".Borrow()", lvClone+1)
+			continue
+		}
+		g, ok := guards[k]
+		if !ok {
+			if st, ok2 := t.hoistPoint(a); ok2 && ast.Node(st) == k.stmt && isStable(x) {
+				g = t.freshName(st, "r")
+				t.insertAt(st.Pos(), g+" := "+k.root+".BorrowMut(); ")
+				switch st.(type) {
+				case *ast.ReturnStmt, *ast.BranchStmt:
+				default:
+					t.insertAt(st.End(), "; "+g+".Release()")
+				}
+			}
+			guards[k] = g
+		}
+		if g == "" {
+			t.wrapNode(x, "", ".BorrowMut()", lvClone+1)
+		} else {
+			t.replaceNode(x, g)
+			t.markHandled(x)
+		}
+	}
+	// p = <reads through p>: the guard would still borrow p when p is
+	// assigned; evaluate the new value first
+	ast.Inspect(f, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 || t.rcElem(t.typeOf(as.Lhs[0])) == nil {
+			return true
+		}
+		root := t.srcOf(as.Lhs[0])
+		reads := false
+		ast.Inspect(as.Rhs[0], func(m ast.Node) bool {
+			if se, ok := m.(*ast.SelectorExpr); ok && t.rcElem(t.typeOf(se.X)) != nil && t.srcOf(se.X) == root {
+				reads = true
+			}
+			return true
+		})
+		if !reads {
+			return true
+		}
+		if fs, ok := t.parent[as].(*ast.ForStmt); ok && fs.Post == ast.Stmt(as) {
+			// for p := ...; p != nil; p = p.next
+			se, ok := unparen(as.Rhs[0]).(*ast.SelectorExpr)
+			if !ok || t.srcOf(se.X) != root {
+				t.errorf(as.Pos(), "-rc: write the loop step as %s = %s.field", root, root)
+				return true
+			}
+			t.replaceNode(as.Rhs[0], t.rcStepHelper(t.typeOf(se.X), se.Sel.Name, t.typeOf(se))+"(&"+root+")")
+			return true
+		}
+		if st, ok := t.hoistPoint(as.Rhs[0]); ok {
+			t.tmp++
+			name := fmt.Sprintf("_t%d", t.tmp)
+			for t.usedName(name) {
+				t.tmp++
+				name = fmt.Sprintf("_t%d", t.tmp)
+			}
+			t.edFor(as).hoistAll(t.off(st.Pos()), t.off(as.Rhs[0].Pos()), t.off(as.Rhs[0].End()), name)
+		}
+		return true
+	})
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch e := n.(type) {
+		case *ast.StarExpr:
+			// the type *T
+			if tv, ok := t.info.Types[e]; ok && tv.IsType() && t.rcElem(tv.Type) != nil {
+				t.replaceNode(e, t.gbcType(tv.Type))
+				return false
+			}
+		case *ast.UnaryExpr:
+			if e.Op != token.AND || t.rcElem(t.typeOf(e)) == nil {
+				return true
+			}
+			if _, ok := unparen(e.X).(*ast.CompositeLit); ok {
+				t.replaceRange(e.Pos(), e.X.Pos(), "rc(cell(")
+				t.insertAt(e.End(), "))")
+			} else {
+				t.errorf(e.Pos(), "-rc: cannot share the address of %s; allocate the object with &%s{...}", t.srcOf(e.X), t.rcElem(t.typeOf(e)).Obj().Name())
+			}
+		case *ast.CallExpr:
+			if b, ok := t.builtinName(e); ok && b == "new" && t.rcElem(t.typeOf(e)) != nil {
+				t.replaceNode(e, "rc(cell("+t.srcOf(e.Args[0])+"{}))")
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// stmtOf returns the innermost statement containing n (not a block).
+func (t *translator) stmtOf(n ast.Node) ast.Node {
+	for p := t.parent[n]; p != nil; p = t.parent[p] {
+		switch p.(type) {
+		case *ast.BlockStmt:
+			continue
+		case ast.Stmt:
+			return p
+		}
+	}
+	return nil
+}
+
+// isStable reports whether evaluating e twice gives the same place (no
+// calls).
+func isStable(e ast.Expr) bool {
+	ok := true
+	ast.Inspect(e, func(n ast.Node) bool {
+		if _, c := n.(*ast.CallExpr); c {
+			ok = false
+		}
+		return ok
+	})
+	return ok
+}
+
+// rcStepHelper generates "func _rc_T_f(p ref[rc[cell[T]]]) U { return
+// clone(p.Borrow().f) }" for loop steps p = p.f.
+func (t *translator) rcStepHelper(pt types.Type, field string, ft types.Type) string {
+	elem := t.rcElem(pt).Obj().Name()
+	name := "_rc_" + elem + "_" + field
+	if t.boxes == nil {
+		t.boxes = map[string]string{}
+	}
+	t.boxes[name] = fmt.Sprintf("func %s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, t.gbcType(pt), t.gbcType(ft), field)
+	return name
+}
