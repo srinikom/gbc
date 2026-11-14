@@ -147,12 +147,31 @@ func run() int {
 `-panic=abort` builds exit immediately on a panic instead (no destructors,
 no deferred calls), with slightly smaller binaries.
 
+Goroutines are OS threads; everything a `go` statement transfers must be
+free of borrows. Channels are owned handles shared by an explicit
+`clone`, and `sync.WaitGroup.Go` starts goroutines that may borrow, with
+the borrows held until `wg.Wait()`
+([`0010-concurrency.md`](docs/design/0010-concurrency.md)):
+
+```go
+go worker(clone(jobs), clone(results)) // each goroutine owns a handle
+
+var wg sync.WaitGroup
+for w := 0; w < 4; w++ {
+	wg.Go(func() { results <- partial(xs[:], w) }) // borrows xs and results
+}
+xs[0] = 1 // error[borrow]: cannot assign to xs[_] because it is borrowed
+          //   (by a goroutine started with wg.Go, until wg.Wait())
+wg.Wait()
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
 $ ./gbc check prog.go       # diagnostics only
 $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
+$ ./gbc build -tsan prog.go     # ThreadSanitizer
 $ ./gbc emit-c prog.go      # inspect generated C
 ```
 

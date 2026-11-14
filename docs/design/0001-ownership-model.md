@@ -134,7 +134,7 @@ only from the arguments whose types carry the result's lifetimes):
 
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
-goroutines, channels, `select`, interface map keys and moving values out
+interface map keys and moving values out
 of maps (maps: 0007-maps.md), recursive closures, closures
 returning references, generics, package-level variables, imports other than
 `fmt` and `errors`,
@@ -197,5 +197,6 @@ func bad() ref[int] { x := 1; return &x } // error[lifetime]
 * Disjoint mutable views (`split`) — see 0003.
 * ~~Unwinding panics with cleanup and `recover`.~~ Done in M11 (0009).
 * Shared ownership (explicit `Rc`-like type with documented cycle behavior).
-* Concurrency (`Send`/`Sync`-like transfer permissions) — see AGENTS.md; not
-  enabled until designed.
+* ~~Concurrency (`Send`/`Sync`-like transfer permissions).~~ Done in M12
+  (0010): goroutines, owned channel handles, `select`, `sync.WaitGroup.Go`.
+  Mutexes and atomics remain (M12.1).

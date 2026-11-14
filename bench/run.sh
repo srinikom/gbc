@@ -40,7 +40,7 @@ for f in "$root"/bench/*.go; do
 	cp "$work/$name.gbc" "$work/$name.gbc.s" && strip "$work/$name.gbc.s"
 	"$work/gbc" emit-c "$f" > "$work/$name.c"
 	static="?"
-	if "$cc" -O2 -std=gnu11 -fwrapv -fno-strict-aliasing -w -static -s -o "$work/$name.gbc.static" "$work/$name.c" -lm 2>/dev/null; then
+	if "$cc" -O2 -std=gnu11 -fwrapv -fno-strict-aliasing -w -static -s -o "$work/$name.gbc.static" "$work/$name.c" -lm -pthread 2>/dev/null; then
 		static=$(size "$work/$name.gbc.static")
 	fi
 	gosrc="$f"; [ -f "$root/bench/go/$name.go" ] && gosrc="$root/bench/go/$name.go"

@@ -19,19 +19,21 @@ Last updated: 2026-11-13.
 | M9 | Maps (owned `map[K]V`, entry borrows, insertion-order iteration) | ✅ done |
 | M10 | Lifetime annotations (`[a lifetime]`, `ref[T, a]`, borrowing structs, `split`) | ✅ done |
 | M11 | Panic unwinding (`recover`, cleanup on panic, `-panic=abort`) | ✅ done |
-| M12–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M12 | Concurrency (goroutines, channels, `select`, `sync.WaitGroup.Go`) | ✅ done |
+| M12.1–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 36 programs, golden stdout, built with the leak check
+* `testdata/run/` — 43 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
   (`recover.go`, `unwind.go`), an unrecovered chained panic, a panicking
-  `Drop`, and one `// panic: abort` build). 10 are marked
+  `Drop`, one `// panic: abort` build, and 7 concurrency programs
+  `conc_*.go`: channels, scoped goroutines, panics, deadlock, abort). 11 are marked
   `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
-* `testdata/fail/` — 31 programs, 318 `// ERROR category "message"`
+* `testdata/fail/` — 33 programs, 355 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -73,7 +75,11 @@ Last updated: 2026-11-13.
   `unwind_borrow.go`: `recover` outside deferred literals or in functions
   without zero results, values moved before a later panic point that a
   deferred literal uses, borrowing values with `Drop` live at panic
-  points).
+  points), and concurrency (`concurrency.go`, `concurrency_types.go`:
+  use after moving into `go` or a send, conflicting `wg.Go` goroutines,
+  writes to data a goroutine reads, data or loop/block locals destroyed
+  before their WaitGroup, moving a borrowed channel, borrows passed to or
+  captured by `go`, borrowed channel elements, WaitGroup misuse).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -82,7 +88,8 @@ Last updated: 2026-11-13.
   `internal/driver/testdata/fuzz`), `TestMutations`
   (every single-line deletion of every fixture).
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
-  (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`).
+  (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`)
+  and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`).
 
 ## Performance (2026-11-13, x86-64 Linux, gcc 11 -O2, go1.26.2)
 
@@ -91,17 +98,25 @@ Last updated: 2026-11-13.
 
 | benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB) | go max RSS (KB) | output match |
 |---|---|---|---|---|---|---|
-| binarytrees | 0.17 | 1.98 | 3.99 | 34048 | 36336 | yes |
-| fib | 0.15 | 0.04 | 0.06 | 1280 | 1920 | yes |
+| binarytrees | 0.17 | 1.99 | 4.18 | 34048 | 35744 | yes |
+| fib | 0.16 | 0.04 | 0.05 | 1280 | 1792 | yes |
 | sieve | 0.15 | 0.12 | 0.11 | 20864 | 21888 | yes |
-| strings | 0.20 | 0.12 | 0.13 | 12256 | 14428 | yes |
-| mergesort (M6, views; Go twin uses sub-slices) | 0.19 | 0.49 | 0.54 | 32512 | 33792 | yes |
-| closures (M7, comparator quicksort + generator) | 0.19 | 0.29 | 0.32 | 16896 | 18048 | yes |
-| shapes (M8, dynamic dispatch + type switch + errors) | 0.29 | 0.11 | 0.11 | 1664 | 2176 | yes |
-| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.27 | 0.41 | 0.59 | 58472 | 31488 | yes |
-| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.20 | 0.35 | 0.48 | 34016 | 108872 | yes |
+| strings | 0.20 | 0.12 | 0.14 | 12256 | 16120 | yes |
+| mergesort (M6, views; Go twin uses sub-slices) | 0.19 | 0.49 | 0.52 | 32640 | 33920 | yes |
+| closures (M7, comparator quicksort + generator) | 0.19 | 0.29 | 0.31 | 16896 | 17920 | yes |
+| shapes (M8, dynamic dispatch + type switch + errors) | 0.30 | 0.11 | 0.11 | 1664 | 2176 | yes |
+| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.27 | 0.41 | 0.56 | 58468 | 31616 | yes |
+| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.20 | 0.36 | 0.47 | 33996 | 108956 | yes |
+| parsum (M12, 4 `wg.Go` goroutines borrowing one 5M-element slice; same source) | 0.26 | 0.09 | 0.08 | 40448 | 41472 | yes |
+| workerpool (M12, 4 workers, 200k jobs over buffered channels; Go twin without `clone`) | 0.24 | 0.26 | 0.08 | 1408 | 2176 | yes |
+| pingpong (M12, 200k round trips over unbuffered channels; Go twin without `clone`) | 0.24 | 2.40 | 0.14 | 1408 | 2048 | yes |
 
-(M11 numbers; GBC binaries use the default unwinding strategy.)
+(M12 numbers; GBC binaries use the default unwinding strategy. The
+non-concurrent programs are unchanged from M11: they compile without
+`GBC_THREADS`. Goroutines are OS threads: data-parallel work matches Go,
+while every blocking channel handoff costs a futex wake-up — about 3× Go
+for the worker pool and 12–17× for ping-pong, where Go switches
+goroutines in user space.)
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -120,6 +135,9 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | shapes | 27112 | 22744 | 881104 | 2428671 | 1613986 |
 | maps | 22064 | 18568 | 827824 | 2413839 | 1601698 |
 | tokenize | 21896 | 18568 | 827824 | 2406174 | 1597602 |
+| parsum (M12, pthreads) | 23504 | 18648 | 951832 | 2413884 | 1601698 |
+| pingpong (M12) | 23392 | 18648 | 951832 | 2405990 | 1597602 |
+| workerpool (M12) | 23576 | 18648 | 951832 | 2406302 | 1597602 |
 
 Panic strategy (M11): unwinding vs `-panic=abort`, best of 3 runs. The
 unwinding cost is the flag test after calls to functions that may panic
@@ -148,7 +166,8 @@ compilers take the same time on the same 29 fixtures (≈ 101 vs ≈ 106 ms,
 within noise). At M11 the compiler is ≈ 10–15% slower on the M10 fixture
 set (≈ 107–130 ms for M10 vs ≈ 136–146 ms, 20×3 runs): every panic point
 adds unwind edges to the analyses and landing blocks to codegen; all 36
-fixtures take ≈ 144–167 ms. On the
+fixtures take ≈ 144–167 ms. At M12 the compiler takes ≈ 161–180 ms on
+those 36 fixtures (same range, noise) and ≈ 195–210 ms on all 43. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -175,6 +194,13 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   checker treats every call as a possible panic point (a deferred literal
   cannot use a value moved into any later call, even one that never
   panics) — the no-panic analysis is used only by codegen.
+* Concurrency (M12): goroutines are OS threads (8 MiB reserved stacks);
+  one global scheduler lock; unbuffered handoffs ≈ 10× slower than Go;
+  no mutexes/atomics yet (M12.1), no timers, `context`, `runtime.Gosched`;
+  `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
+  shared only through explicit `clone` (or `ref[chan T]`); a goroutine
+  that neither blocks nor exits keeps a `-leakcheck` build from finishing;
+  the leak check is skipped when goroutines are still blocked at exit.
 * `for i, v := range s` holds a shared borrow of `s` for the whole loop.
 * Slice/array elements are treated as one place for overlap (borrowing
   `&s[0]` blocks writes to `s[1]`).
@@ -316,3 +342,23 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   line-deletion mutants of the new and defer/closure/interface fixtures
   produce valid C; sanitizer and fuzz runs clean; unwinding costs 0–8% vs
   `-panic=abort`.
+* 2026-11-13 — M12 concurrency: proposal 0010 (Send = holds no borrow;
+  all types Sync; owned channel handles with explicit `clone`; scoped
+  goroutines via Go 1.25's `sync.WaitGroup.Go`, replacing the
+  `sync.Scope(func(s ref[sync.Scope]) {...})` API first proposed because
+  it is the same code Go already accepts). Checker, IR (`Go`, `WGWait`,
+  `Select`, channel builtins, spawn closures with per-capture copy/move),
+  borrow checker (WaitGroups hold their goroutines' loans; landing blocks
+  destroy WaitGroups first), codegen and a pthread runtime (wait queues,
+  `select`, deadlock detection, per-thread panic and allocation state,
+  leak-check quiescence). Found on the way: a codegen crash on `select`
+  send cases (internal error found by the first gocompat fixture); a
+  racy fixture (a deferred send woke `main` before the goroutine
+  finished unwinding) — rewritten with `wg.Wait()`; a bounded spin before
+  parking made ping-pong 3–4× slower under the global lock and was
+  reverted. 7 run fixtures (`conc_gocompat.go` identical to `go run`),
+  2 fail fixtures (37 annotations) plus unsupported-feature updates;
+  run fixtures pass 30× repeated, under ASan/UBSan (10×) and TSan (10×,
+  new `-tsan` / `GBC_SANITIZE=thread`); `TestNoGCDependencies` links a
+  concurrent program (libc + pthreads only); 150 s fuzz run clean (3.3M
+  executions); `TestMutations` clean.

@@ -22,7 +22,8 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M9 | Maps | owned hash map with borrow rules for lookups/iteration | proposal + fixtures |
 | M10 | Lifetime annotations | `[a lifetime]` parameters, `ref[T, a]`, borrowing structs, precise returned-reference provenance, multiple reference results, `split`, reference-returning closures/function values/interface methods — `docs/design/0008-lifetimes.md` | proposal + fixtures |
 | M11 | Panic unwinding ✅ | cleanup on panic (deferred calls, destructors), `recover`, `-panic=abort` — `docs/design/0009-panics.md` | proposal + fixtures |
-| M12 | Concurrency | Send/Sync-like transfer rules, goroutines, channels | proposal, compile-fail tests for sharing, then enable |
+| M12 | Concurrency ✅ | Send (no borrows) transfer rule, goroutines as OS threads, owned channel handles with explicit `clone`, `select`, scoped goroutines via `sync.WaitGroup.Go` — `docs/design/0010-concurrency.md` | proposal, compile-fail tests for sharing, then enable |
+| M12.1 | Synchronization | `mutex[T]` with lock guards, atomics; the first explicitly Sync types | proposal + fixtures |
 | M13 | Packages & stdlib | multi-package builds, GC-free subset of `strings`, `strconv`, `os` | audit for GC dependencies |
 | M14 | Go → GBC translator | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent | proposal; translated corpus compiles and matches `go run` output |
 
@@ -32,6 +33,16 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
   leak, not Send) or leave it out.
 
 ## Decisions made
+
+* M12: a type is Send iff it holds no borrow; every type is Sync (no
+  interior mutability except internally locked channels). `go` moves its
+  operands; `go` literals capture by move. Channels are owned handles
+  (atomic handle count, `clone(ch)` explicit; buffered values destroyed
+  with the last handle). Scoped goroutines use Go 1.25's
+  `sync.WaitGroup.Go` (instead of the `sync.Scope` API first proposed):
+  the WaitGroup holds its goroutines' loans until `Wait` or destruction,
+  is local-only, and has no `Add`/`Done`. Runtime: pthreads, one global
+  scheduler lock, deadlock detection, unrecovered goroutine panic exits 2.
 
 * M11: panics unwind by default via explicit unwind edges (flag checks
   after calls, direct jumps from runtime checks), `-panic=abort` opts out;

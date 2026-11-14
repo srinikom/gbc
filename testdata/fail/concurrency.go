@@ -104,4 +104,25 @@ func splitAndTouch() {
 	wg.Wait()
 }
 
+// a channel borrowed by a scoped goroutine cannot be moved before Wait
+func moveBorrowedChan() {
+	ch := make(chan int, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() { ch <- 1 })
+	other := ch // ERROR borrow "cannot move out of ch because it is borrowed"
+	fmt.Println(len(other))
+	wg.Wait()
+}
+
+// a block-local borrowed by a goroutine dies on the early return before
+// the WaitGroup does
+func earlyReturn(b bool) {
+	var wg sync.WaitGroup
+	if b {
+		v := []int{1}
+		wg.Go(func() { fmt.Println(v[0]) }) // ERROR lifetime "v does not live long enough"
+		return
+	}
+}
+
 func main() {}

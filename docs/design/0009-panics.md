@@ -90,7 +90,10 @@ call ran and no value was destroyed. That is sound but breaks:
 * IR: each block records its unwind target (`Block.Unwind`), a landing
   block per number of `defer` statements already passed; landing blocks run
   the deferred calls (guarded by their flags), destroy all owned locals
-  except the result and end in `Resume`. `panic` is a terminator with an
+  except the result and end in `Resume`. Since M12, borrowing locals with
+  a destructor (`sync.WaitGroup`) are destroyed first, so a WaitGroup
+  waits for its goroutines before anything they borrow is destroyed
+  (0010). `panic` is a terminator with an
   unwind edge. Deferred calls are bracketed by `DeferMark`s so codegen can
   save/restore the panic state around them. `ir.MayPanic` defines the
   panic points (runtime checks, calls, `panic`, the end of a deferred call
@@ -197,6 +200,7 @@ func k(b *int, xs []int) int {
 ## Unresolved questions
 
 * Named results (needed for the full `err = recover()` idiom).
-* Panics in concurrent code (M12: per-thread panic state).
+* ~~Panics in concurrent code.~~ M12: per-thread panic state; an
+  unrecovered goroutine panic ends the program (0010).
 * Stack traces.
 * Stack overflow is still a SIGSEGV, not a recoverable or reported panic.

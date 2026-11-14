@@ -1,6 +1,6 @@
 # 0010 — Concurrency: goroutines, channels, scoped goroutines
 
-Status: accepted (M12). Builds on 0001 (ownership), 0004 (closures),
+Status: implemented (M12). Builds on 0001 (ownership), 0004 (closures),
 0008 (lifetimes), 0009 (panics).
 
 ## Motivation
@@ -186,6 +186,47 @@ func sum(xs []int) int {
   goroutine has exited or is blocked forever; if some are still alive it
   is skipped with a note on stderr (their values are legitimately live).
 * `-panic=abort` works as before; a panic in any goroutine exits.
+* Under the leak check (`-leakcheck`), a goroutine that never blocks and
+  never exits keeps `main` from finishing (the check waits for
+  quiescence).
+* `gbc build -tsan` builds with ThreadSanitizer (`GBC_SANITIZE=thread` in
+  the fixture tests). GCC's TSan rejects the high-entropy address layouts
+  of recent Linux kernels; run such binaries with `setarch -R` (the test
+  harness does).
+
+## Implementation
+
+* Checker (`internal/types/conc.go`): channel types (elements must be
+  Send), operations through references, `go` Send checks, `select`,
+  `sync.WaitGroup` declarations and `Go`/`Wait` calls.
+* IR (`internal/ir/lower_conc.go`): `Go`, `WGWait` and `Select`
+  statements; channel builtins (`makechan`, `chansend`, `chanrecv`,
+  `chanrecv2`, `close`); `wg.Go` literals become `MakeClosure{Spawn}`
+  with per-capture `ByVal`; `select` evaluates operands into scope
+  temporaries (unchosen send values are destroyed with the scope) and
+  dispatches on the chosen index.
+* Borrow checker: a `Go` statement with a WaitGroup moves its closure's
+  loans into the loan set of the WaitGroup local; `WGWait` empties it.
+* Codegen (`internal/codegen/conc.go`): one entry function and argument
+  block per `go` statement; `wg.Go` closures live in a heap block that
+  also holds the copied/moved captures and is freed when the goroutine
+  returns. Programs using concurrency compile with `GBC_THREADS` and link
+  with `-pthread`; others do not pay for thread-local state.
+* Runtime (`gbc_rt.h`, `GBC_THREADS`): Go-style wait queues (sudogs) for
+  channels and `select` under the global lock, a condition variable per
+  goroutine, deadlock detection by counting blocked goroutines.
+
+## Verification
+
+* Run fixtures `testdata/run/conc_*.go` (one also valid Go, identical
+  output under `go run`): pipelines, worker pools with `clone`, buffered
+  values destroyed with the last handle, unchosen `select` sends
+  destroyed, `split` + `wg.Go`, WaitGroup reuse, goroutine methods and
+  `*func` values, recovered channel panics, a panic unwinding through a
+  WaitGroup, goroutine panic (status 2), deadlock (status 2), abort mode.
+  All pass under the leak check, 30 repeated runs, ASan/UBSan and TSan.
+* Fail fixtures `testdata/fail/concurrency*.go`.
+* `TestNoGCDependencies` links a concurrent program: libc + pthreads only.
 
 ## Ownership interaction, precisely
 
@@ -221,6 +262,8 @@ func sum(xs []int) int {
 ## Unresolved questions
 
 * Green threads (M:N scheduling with growable stacks) for very large
-  goroutine counts.
+  goroutine counts, and for handoff latency: an unbuffered ping-pong is
+  ≈ 10× slower than Go (futex wake-ups per handoff; a bounded spin before
+  sleeping was tried and made it slower under the global lock).
 * Mutexes, atomics and condition variables (M12.1).
 * Per-channel locking if the global lock shows up in benchmarks.
