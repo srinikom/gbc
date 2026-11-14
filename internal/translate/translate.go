@@ -392,6 +392,10 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		if e != nil {
 			msg += "; " + t.shareAdvice(t.typeOf(e))
 		}
+	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
+		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; copy the view with clone(...) or reorder)", m[1])
+	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {
+		msg += "; GBC has no pointer identity comparison (compare a key field instead)"
 	} else if viewRe.MatchString(d.msg) {
 		msg += "; a sub-slice borrows its slice in GBC (use -clone to copy it, which changes behavior if either is modified afterwards)"
 	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
@@ -412,6 +416,8 @@ func (t *translator) shareAdvice(ty types.Type) string {
 	}
 	return "the value has one owner in GBC (use -clone to copy it)"
 }
+
+var borrowedRe = regexp.MustCompile(`^cannot (?:assign to|move|borrow) (\S+?) (?:as mutable )?because it is (?:also )?borrowed`)
 
 var movedRe = regexp.MustCompile(`^use of moved value: (.+)$`)
 

@@ -16,8 +16,8 @@ non-owning window into `s`'s elements that is checked by the borrow checker
 exactly like `ref`/`mut`. Owned sub-slices are obtained explicitly with
 `clone(s[a:b])`.
 
-Existing Go programs are expected to reach GBC through a source translator
-(planned), which rewrites `[]T` parameters that are only read or written in
+Existing Go programs reach GBC through the source translator
+(`gbc translate`, M14, 0016), which rewrites `[]T` parameters that are only read or written in
 place into `view[T]`/`mutview[T]`. Direct Go compatibility of view-using code
 is therefore not a goal.
 

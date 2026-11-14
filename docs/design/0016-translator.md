@@ -1,6 +1,6 @@
 # 0016 — Go → GBC translator
 
-Status: proposed (M14). Builds on every earlier proposal; the rewrites it
+Status: implemented (M14; see "Implementation" below). Builds on every earlier proposal; the rewrites it
 performs were promised by 0003 (`[:]`), 0010 (`clone` of channels,
 `wg.Go`), 0011 (`sync.Mutex` → `mutex[T]`), 0012 (shared ownership),
 0013 (mutable globals), 0014 (borrowed stdlib arguments, sort
@@ -22,6 +22,7 @@ GBC cannot express without a design decision by the programmer.
 $ gbc translate prog.go               # translated source on stdout
 $ gbc translate -o out/ ./prog        # one package directory -> out/
 $ gbc translate -clone -rc prog.go    # opt-in rewrites (below)
+$ gbc translate -partial prog.go      # print the output even with errors
 ```
 
 Input: one `package main` (one file or one directory), importing only
@@ -186,6 +187,103 @@ fmt.Println(a)    // "cannot translate: a is used after it was moved to b;
   in PROGRESS.md).
 * Unit tests of mode inference.
 
+Status (M14): 14 translated programs (`bank` and `linkedlist` with
+`-rc`, `pipeline` and `inventory` with `-clone`) match `go run`
+(`TestTranslateRun`, also under ASan/UBSan with `GBC_SANITIZE=1`); 6
+reject fixtures with 15 annotations (`TestTranslateFail`); all 17
+`// gocompat` fixtures translate and reproduce their golden output, and
+9 of the 10 benchmark twins translate (`rctree` needs `-rc` and says so;
+`tokenize` returns sub-slices and pointers into its buffer and is
+rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
+(`TestModes`); `FuzzTranslate` (150 s, ≈ 400k inputs) clean.
+
+## Implementation (M14)
+
+`internal/translate` (≈ 3.5k lines), `gbc translate` in `cmd/gbc`.
+
+* **Pipeline.** `go/types` (export data, falling back to the source
+  importer) → `unsupported` (generics, `goto`, non-standard imports) →
+  pattern planning (mutexes, globals) → repeated rounds of *infer →
+  generate → `gbc check` → repair* (at most 60). Inference and
+  generation are recomputed every round from the persistent repair
+  decisions (clones, goroutine clones, rc types), so a repair can change
+  modes elsewhere (an rc type stops being a borrowed parameter).
+* **Edits** (`edit.go`): insertions, wrappings with levels (deref <
+  adapt < clone < boxing), replacements and hoists at byte offsets of the
+  original file; a `copy` edit re-renders a source range with the edits
+  inside it (the `xs` in an inserted `x := &xs[i]`). Every output byte
+  maps back to an input offset, which is how GBC's diagnostics are
+  reported at Go positions. The output is gofmt-formatted.
+* **Modes** (`modes.go`): each use of a variable is classified by
+  climbing its place expression (field, index, deref, sub-slice) and its
+  context (assignment side, `++`, return, composite literal, send, call
+  argument by the callee's current modes, builtins, conversions, `&`,
+  `go` statements, `nil` comparisons, type switches with `case nil`).
+  Parameters start optimistic (`view`/`ref`) and are joined upward to a
+  fixed point over the package's functions; implementations of a
+  package interface method agree on parameter modes and make the method
+  `mut` if any implementation mutates; `Read(p []byte)` / `Write(p
+  []byte)` implementations get the `io` shapes. Standard-library modes
+  come from the embedded GBC stdlib sources (`stdsig.go`), so the
+  translator cannot disagree with the library it targets.
+* **Locals.** Range variables of non-Copy elements become `x := &xs[i]`
+  (read), `x := mut(xs[i])` (mutated in place — the ranged slice then
+  counts as mutated) or `x := clone(xs[i])` (escaping, exact or
+  `-clone`); a non-addressable range expression is hoisted. `v := xs[i]`
+  / `v := m[k]` / `v := x.f` of a non-Copy, not exactly cloneable value
+  used only in place becomes `&...`/`mut(...)`. Non-Copy map keys and
+  values from `range` are references (`*k` where a value is needed).
+* **Repairs** (`repair.go`): `use of moved value` (the moved place is
+  found from the note's position), `cannot move out of …`, `cannot copy
+  value … out of map entry` (comma-ok form: `_r, ok := &m[k]; v :=
+  clone(*_r)`) → `clone` when exact or `-clone`; a moved variable
+  captured by a `go func(){...}()` gets `{ v := clone(v); go ... }`;
+  `x = x[a:b]` of an owned slice → `clone(x[a:b])` (exact: the old slice
+  is replaced; it costs a copy, e.g. per queue pop); with `-rc`, a
+  diagnostic about a `*T` value marks `T` for `rc[cell[T]]`.
+* **Additional rewrites found necessary while translating the corpus**:
+  variadic parameters → slices (`f(a, b)` → `f([]T{a, b})`, `f(xs...)`
+  → `f(xs)`); embedded struct fields → named fields with explicit
+  promotion paths (`l.Price` → `l.Item.Price`); escaping function
+  literals → owning closures (`&func`, `*func` result/field/element
+  types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
+  library's value types; `defer f.Close()` of an `*os.File` is dropped
+  (files close on destruction); `defer w.Flush()` of a `bufio.Writer`
+  moves to every return and the end of the function (a deferred call
+  would keep `w` borrowed; **difference**: the flush no longer runs while
+  a panic unwinds); a value converted to an interface is boxed
+  (`&T{...}` for literals, a generated `_box_T(v)` otherwise); an early
+  `mu.Unlock()` on a path that leaves the lock region (`Unlock();
+  return`) becomes the guard's `Unlock()`; RWMutex `RLock` regions use
+  read guards; atomics initialized to non-zero values use a generated
+  `_new_atomic_T(v)`; rc loop steps `p = p.next` use a generated
+  `_rc_T_next(&p)` (a guard of `p` would still borrow `p` when it is
+  assigned) and other statements that write through a handle hold one
+  `BorrowMut()` guard released after the statement.
+* **Determinism.** All maps are iterated in source order; temporaries
+  (`_t1`, `_g2`, `_r3`, …) are named per node and stable across rounds.
+
+Measured (bench/translate.sh, 2026-11-14): translation takes 0.06–0.3 s
+per benchmark program (most of it the embedded `gbc check` rounds);
+translated benchmarks run within noise of the hand-written GBC versions
+(e.g. closures 0.28/0.28 s, mergesort 0.49/0.49 s, rctree with `-rc`
+0.30/0.29 s, textproc 0.19/0.18 s).
+
+### Still rejected (with a diagnostic at the Go position)
+
+Generics, `goto`, non-standard imports; aliasing that needs `-rc` or
+`-clone` (shared slices/maps/pointers, struct copies that share a slice);
+pointers or sub-slices into a value's storage that outlive a borrow
+(returning `&xs[i]` or `t.src[a:b]`); pointer identity comparisons
+(`p == q`, no `same(a, b)` yet, 0012); `sync.WaitGroup` passed by
+pointer or `Add`/`Done` not in the `go func(){ defer wg.Done() }()`
+shape; mutexes whose `Lock` and `Unlock` are in different functions;
+`v, ok := m[k]` of a value mutated through `v` (GBC has no comma-ok
+`mut(m[k])`); package-level variables mutated after initialization other
+than integers/bools (atomics), init-filled variables and
+mutex-guarded ones; `fmt.Sprintf` with a non-constant format; anything
+else `gbc check` rejects after translation.
+
 ## Compatibility impact
 
 None on the language; the translator is a tool. Translated programs have
@@ -194,6 +292,12 @@ where `-clone` was used (reported per site), deterministic cleanup
 (earlier destruction is unobservable in Go except through finalizers,
 which GBC rejects), and the documented library differences (0014, 0015).
 
+Deviations of a successful translation from Go's behavior: inexact
+clones (`-clone`, each reported); `defer w.Flush()` not run during a
+panic; deterministic destruction (earlier, unobservable without
+finalizers); rc cells panic on overlapping borrows that Go's pointers
+allow (`-rc`, a run-time check).
+
 ## Unresolved questions
 
 * Translating aliasing patterns into lifetimes (borrowing structs for
@@ -201,3 +305,9 @@ which GBC rejects), and the documented library differences (0014, 0015).
   nil-able references or `Option`-like types, which GBC does not have.
 * Multi-package programs and third-party modules.
 * Preserving formatting exactly: the output is gofmt-formatted.
+* Proving slice/map clones exact when neither copy is mutated afterwards
+  (would remove most `-clone` uses), and translating
+  return-a-pointer-into-storage functions to lifetime-annotated
+  references (0008) instead of rejecting them.
+* Forwarding methods for embedded fields, so a promoted method can still
+  satisfy an interface.

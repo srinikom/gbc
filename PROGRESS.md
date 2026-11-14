@@ -1,6 +1,6 @@
 # GBC progress
 
-Last updated: 2026-11-13.
+Last updated: 2026-11-14.
 
 ## Milestone status
 
@@ -25,11 +25,11 @@ Last updated: 2026-11-13.
 | M13.1 | Packages (go.mod imports, exported names, package-level variables, init order) | ✅ done |
 | M13.2 | Standard library I (`strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`, `slices`, `errors.Is`) | ✅ done |
 | M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
-| M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
 
 ## Test inventory
 
-* `testdata/run/` — 70 programs, golden stdout, built with the leak check
+* `testdata/run/` — 71 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -45,7 +45,7 @@ Last updated: 2026-11-13.
   `fmt_quote`; M13.3: `std_os` with descriptor counting across early
   returns, error paths and unwinding, `std_bufio` reading stdin given by
   a `// stdin:` header, `std_time`, `os_exit`, `file_leak`,
-  `conc_files`). Fixtures run in a fresh temporary directory and may set
+  `conc_files`; M14: `fmt_refspace`). Fixtures run in a fresh temporary directory and may set
   `// args:` and `// stdin:`. 17 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
@@ -128,6 +128,21 @@ Last updated: 2026-11-13.
   outliving or conflicting with their file, closing or moving a borrowed
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
+* Translator (M14, `internal/translate`, docs/design/0016-translator.md):
+  14 Go programs in `testdata/translate/` (shapes with value/pointer
+  receivers and type switches, word statistics from stdin, a recursive
+  descent calculator, game of life on arrays, matrices, closures and
+  owning closures, embedded structs, a struct-field `sync.Mutex`,
+  package-level mutex/atomics/`init` maps, `RWMutex` with early unlock,
+  channel pipelines (`-clone`), an `rc` linked list and a bank with
+  shared `*Account` (`-rc`)) whose golden translations
+  (`.gbc.golden`) compile, run leak-free and print exactly what the Go
+  program prints (`TestTranslateRun`; also under ASan/UBSan); 6 reject
+  programs with 15 `// CANNOT "message"` annotations at Go positions
+  (`TestTranslateFail`); the 17 `// gocompat` fixtures and the 10 Go
+  benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
+  `-rc`, `tokenize` rejected); 15 mode-inference cases (`TestModes`);
+  `FuzzTranslate`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -265,7 +280,42 @@ original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
+### Translator (M14, 2026-11-14)
+
+`bench/translate.sh` translates the Go twins in `bench/go/` and runs the
+result against the hand-written GBC version and Go (GBC binaries with
+`GBC_LEAKCHECK=1`):
+
+| benchmark | flags | translate (s) | translated run (s) | hand GBC run (s) | go run (s) | output match |
+|---|---|---|---|---|---|---|
+| closures |  | 0.07 | 0.28 | 0.28 | 0.32 | yes |
+| fileio |  | 0.31 | 0.51 | 0.51 | 0.40 | yes |
+| mergesort |  | 0.06 | 0.49 | 0.49 | 0.53 | yes |
+| mutexcount |  | 0.11 | 0.33 | 0.30 | 0.59 | yes |
+| pingpong |  | 0.07 | 1.52 | 1.81 | 0.14 | yes |
+| rctree | -rc | 0.07 | 0.30 | 0.29 | 0.28 | yes |
+| shapes |  | 0.10 | 0.11 | 0.10 | 0.11 | yes |
+| textproc |  | 0.28 | 0.19 | 0.18 | 0.11 | yes |
+| tokenize |  | — | rejected: returns sub-slices/pointers into its buffer | | | |
+| workerpool |  | 0.06 | 0.28 | 0.26 | 0.09 | yes |
+
+Translated programs run within noise of the hand-written ones (the
+translator inserts the same borrows; extra `clone`s of rc handles and
+per-statement cell guards cost little). Translation time is dominated by
+the `gbc check` rounds of the repair loop (1–4 rounds here).
+
 ## Known limitations
+
+* Translator (M14): see "Still rejected" in
+  docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
+  proof that a slice/map clone is exact when neither copy is mutated),
+  pointers or sub-slices into storage that outlive a borrow are rejected
+  (no translation to lifetime-annotated references yet), no pointer
+  identity comparison, WaitGroups only in the `go func(){ defer
+  wg.Done() }()` shape, no forwarding methods for embedded fields, single
+  `package main` with standard imports only; `defer w.Flush()` becomes
+  explicit flushes that do not run while a panic unwinds; `-rc` cells
+  panic at run time on overlapping borrows Go's pointers would allow.
 
 * Standard library (M13.2): only the functions listed in
   `docs/design/0014-stdlib.md`; calls need explicit borrows
@@ -578,3 +628,26 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   `clock_gettime` only); 150 s fuzz run clean (2.36M executions).
   `fileio` benchmark added (≈ 1.25× Go after an ASCII fast path in
   `ScanWords`).
+* 2026-11-14 — M14 Go → GBC translator: proposal 0016, implemented as
+  `gbc translate [-o dir] [-clone] [-rc] [-partial]`. Type-checks the Go
+  program with `go/types`, infers parameter/receiver/range modes by a
+  fixed point over the package, rewrites by offset-preserving source
+  edits (diagnostics map back to Go positions), and runs GBC's own
+  checker in a repair loop (exact clones of strings, string/Copy
+  aggregates, channels and rc handles; `-clone` for the rest, each
+  reported; `-rc` turns aliased `*T` into `rc[cell[T]]`). Patterns: sort
+  comparators, `wg.Add`+`go func(){defer wg.Done()}` → `wg.Go`,
+  struct/local/package `sync.Mutex`/`RWMutex` → `mutex[T]`/`rwmutex[T]`
+  with guards (early unlocks, accesses outside regions lock per
+  statement), int/bool globals → atomics, `init`-filled globals →
+  initializer functions, interface boxing, owning closures, variadics,
+  embedded fields, `defer f.Close()`/`w.Flush()`, stdlib pointer types.
+  Found on the way: `fmt.Sprint` treated a `ref[string]` operand as a
+  non-string when inserting spaces (fixed in codegen; `fmt_refspace`
+  fixture); nondeterministic temporaries from map iteration (fixed: all
+  generation in source order, checked by repeated translation). 14
+  translated programs match `go run` (also under ASan/UBSan), 6 reject
+  fixtures (15 annotations), corpus of 17 gocompat fixtures and 10
+  benchmark twins, 150 s `FuzzTranslate` clean (≈ 400k inputs).
+  Translated benchmarks run at parity with the hand-written GBC
+  versions.

@@ -41,7 +41,8 @@ type muRegion struct {
 	deferred bool
 	from, to token.Pos
 	guard    string
-	read     bool // RLock
+	read     bool       // RLock
+	early    []ast.Stmt // Unlocks in nested blocks of the region
 }
 
 func isSyncType(ty types.Type, names ...string) bool {
@@ -175,7 +176,18 @@ func (t *translator) planMutexes() {
 		// unpaired Unlock calls
 		ast.Inspect(f, func(n ast.Node) bool {
 			if s, ok := n.(ast.Stmt); ok {
-				if mu, _, name, _ := t.muCall(s); mu != nil && (name == "Unlock" || name == "RUnlock") && !paired[s] {
+				if mu, recv, name, deferred := t.muCall(s); mu != nil && (name == "Unlock" || name == "RUnlock") && !paired[s] {
+					// an early Unlock on a path that leaves the region
+					// (mu.Unlock(); return): the guard's Unlock
+					if t.mutexes[mu] == nil {
+						t.errorf(s.Pos(), "%s without a Lock earlier in the same block", name)
+						return true
+					}
+					if r := t.inRegion(t.mutexes[mu], s.Pos()); r != nil && r.recv == recv && !deferred && (name == "RUnlock") == r.read {
+						r.early = append(r.early, s)
+						t.muStmts[s] = true
+						return true
+					}
 					t.errorf(s.Pos(), "%s without a Lock earlier in the same block", name)
 				}
 			}
@@ -208,6 +220,9 @@ func (t *translator) inRegion(p *mutexPlan, pos token.Pos) *muRegion {
 }
 
 func (t *translator) planGuarded(p *mutexPlan) {
+	if len(p.regions) == 0 {
+		return // its Lock calls were reported
+	}
 	isWrite := func(id *ast.Ident) bool {
 		return t.useEffect(id)&(effMut|effLocal|effReassign|effEscape) != 0
 	}
@@ -270,7 +285,7 @@ func (t *translator) planGuarded(p *mutexPlan) {
 					return true
 				})
 			}
-			if accessed && written {
+			if accessed && (written || fv.Pos() > p.mu.Pos()) {
 				add(fv)
 			}
 		}
@@ -352,6 +367,13 @@ func (t *translator) genMutexes(f *ast.File) {
 					un = "RUnlock"
 				}
 				t.replaceNode(r.unlock, r.guard+"."+un+"()")
+			}
+			for _, s := range r.early {
+				un := "Unlock"
+				if r.read {
+					un = "RUnlock"
+				}
+				t.replaceNode(s, r.guard+"."+un+"()")
 			}
 		}
 		t.genMutexDecls(p, f)

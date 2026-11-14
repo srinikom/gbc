@@ -1,0 +1,62 @@
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+// Early Unlock on a path that returns, RWMutex readers, a guarded map.
+type Cache struct {
+	mu rwmutex[CacheGuarded]
+}
+
+type CacheGuarded struct {
+	data  map[string]int
+	hits  int
+	limit int
+}
+
+func NewCache(limit int) *Cache {
+	return &Cache{mu: rwmutex(CacheGuarded{data: map[string]int{}, limit: limit})}
+}
+
+func (c ref[Cache]) Get(k ref[string]) (int, bool) {
+	_g := c.mu.RLock()
+	v, ok := _g.data[(*k)]
+	return v, ok
+}
+
+func (c ref[Cache]) Put(k ref[string], v int) bool {
+	_g2 := c.mu.Lock()
+	if len(_g2.data) >= _g2.limit {
+		_g2.Unlock()
+		return false
+	}
+	_g2.data[clone(*k)] = v
+	_g2.hits++
+	_g2.Unlock()
+	return true
+}
+
+func main() {
+	c := NewCache(3)
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Go(func() {
+			i := i
+			_t1 := fmt.Sprint("k", i%4)
+			c.Put(&_t1, i)
+		})
+	}
+	wg.Wait()
+	n := 0
+	for i := 0; i < 4; i++ {
+		_t2 := fmt.Sprint("k", i)
+		if _, ok := c.Get(&_t2); ok {
+			n++
+		}
+	}
+	_g3 := c.mu.Lock()
+	fmt.Println(n, _g3.limit)
+	_g3.Unlock()
+}

@@ -240,7 +240,27 @@ $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
 $ ./gbc build -tsan prog.go     # ThreadSanitizer
 $ ./gbc emit-c prog.go      # inspect generated C
+$ ./gbc translate prog.go   # rewrite an ordinary Go program into GBC
+$ ./gbc translate -rc -o out/ ./goprog   # opt in to rc[cell[T]] sharing
 ```
+
+`gbc translate` (docs/design/0016-translator.md) infers how each function
+uses its parameters and inserts the borrows GBC needs:
+
+```go
+// Go                                   // gbc translate
+func sum(xs []int) int {               func sum(xs view[int]) int {
+func (s *Stack) Push(v int) {          func (s mut[Stack]) Push(v int) {
+func greet(name string) string {       func greet(name ref[string]) string {
+	return "hi " + name                	return "hi " + (*name)
+fmt.Println(sum(nums), greet(user))    fmt.Println(sum(nums[:]), greet(&user))
+var mu sync.Mutex; n := 0              n := mutex(0)
+mu.Lock(); n++; mu.Unlock()            _g := n.Lock(); (*_g)++; _g.Unlock()
+```
+
+Aliasing GBC cannot express without a decision (two owners of a slice,
+map or pointer) is reported at the Go position; `-clone` copies (each
+copy reported) and `-rc` shares pointers through `rc[cell[T]]`.
 
 Diagnostics look like:
 
@@ -259,10 +279,12 @@ internal/ir/        CFG IR and lowering (moves, borrows, drops explicit)
 internal/borrow/    init/move analysis, NLL borrow checker, return checks
 internal/codegen/   C generation
 internal/driver/    pipeline, C compiler invocation, fixture tests
+internal/translate/ Go -> GBC translator (gbc translate)
 runtime/            C runtime (allocator counters, strings, fmt, panics)
 testdata/run/       programs that must compile and run (golden output)
 testdata/fail/      programs that must be rejected (annotated diagnostics)
 testdata/pkgs/      multi-package programs (each with a go.mod): run/ and fail/
+testdata/translate/ Go programs and their golden translations; fail/: rejected
 bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
 docs/design/        semantics and architecture
 ```
@@ -274,7 +296,9 @@ $ go test ./...                                   # all tests (needs a C compile
 $ go test ./internal/driver -run TestRunFixtures -update   # refresh goldens
 $ GBC_SANITIZE=1 go test ./internal/driver -run TestRunFixtures
 $ go test ./internal/driver -fuzz FuzzCompile
+$ go test ./internal/translate -run TestTranslateRun -update   # refresh translations
 $ bench/run.sh
+$ bench/translate.sh                              # translated vs hand-written GBC vs Go
 ```
 
 Requirements: Go ≥ 1.22 to build the compiler; gcc or clang (GNU C
