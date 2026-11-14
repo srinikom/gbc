@@ -15,6 +15,7 @@ import (
 
 // Package is a package of the program.
 type Package struct {
+	Broken bool // an import that could not be resolved (already reported)
 	Path   string
 	Name   string
 	Main   bool
@@ -150,6 +151,12 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 		} else {
 			c.errorf(imp.Path.Pos(), diag.Unsupported, "cannot find package %q", path)
 		}
+		// uses of the package name report nothing more
+		name := path[strings.LastIndex(path, "/")+1:]
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		c.pkg.Insert(name, &PkgName{Name: name, Path: path, Pkg: &Package{Path: path, Name: name, Broken: true, Scope: NewScope(nil)}})
 		return
 	}
 	if p.Name == "main" {
@@ -174,6 +181,9 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 func (c *checker) pkgObject(sel *ast.SelectorExpr, id *ast.Ident, pk *PkgName) Object {
 	c.info.Uses[id] = pk
 	o := pk.Pkg.Scope.objs[sel.Sel.Name]
+	if pk.Pkg.Broken {
+		return nil
+	}
 	if o == nil {
 		c.errorf(sel.Sel.Pos(), diag.Type, "undefined: %s.%s", id.Name, sel.Sel.Name)
 		return nil
