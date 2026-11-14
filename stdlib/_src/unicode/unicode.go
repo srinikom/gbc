@@ -105,13 +105,54 @@ func IsLower(r rune) bool {
 	return in(&lowerTable, r)
 }
 
-func IsTitle(r rune) bool   { return in(&titleTable, r) }
-func IsPunct(r rune) bool   { return in(&punctTable, r) }
-func IsControl(r rune) bool { return in(&controlTable, r) }
-func IsPrint(r rune) bool   { return in(&printTable, r) }
-func IsGraphic(r rune) bool { return in(&graphicTable, r) }
-func IsSymbol(r rune) bool  { return in(&symbolTable, r) }
-func IsMark(r rune) bool    { return in(&markTable, r) }
+func IsTitle(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return asciiTable[r]&(1<<6) != 0
+	}
+	return in(&titleTable, r)
+}
+
+func IsPunct(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return asciiTable[r]&(1<<7) != 0
+	}
+	return in(&punctTable, r)
+}
+
+func IsControl(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return ascii2Table[r]&(1<<0) != 0
+	}
+	return in(&controlTable, r)
+}
+
+func IsPrint(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return ascii2Table[r]&(1<<1) != 0
+	}
+	return in(&printTable, r)
+}
+
+func IsGraphic(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return ascii2Table[r]&(1<<2) != 0
+	}
+	return in(&graphicTable, r)
+}
+
+func IsSymbol(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return ascii2Table[r]&(1<<3) != 0
+	}
+	return in(&symbolTable, r)
+}
+
+func IsMark(r rune) bool {
+	if 0 <= r && r < 0x80 {
+		return false
+	}
+	return in(&markTable, r)
+}
 
 func ToUpper(r rune) rune {
 	if r < 0x80 {

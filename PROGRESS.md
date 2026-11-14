@@ -151,6 +151,7 @@ Last updated: 2026-11-13.
 | mutexcount (M12.1, 4 goroutines × 1M increments under one `mutex[int]`; Go twin: `sync.Mutex`) | 0.19 | 0.34 | 0.41 | 1408 | 2176 | yes |
 | atomiccount (M12.1, 4 goroutines × 5M `atomic.Int64.Add`; same source) | 0.16 | 0.59 | 0.61 | 1408 | 2176 | yes |
 | rctree (M12.2, 1M-node DAG of `rc[cell[Node]]`, 10 mutating traversals; Go twin: `*Node`) | 0.19 | 0.29 | 0.29 | 118500 | 72320 | yes |
+| textproc (M13.2, 200k generated lines: `strings.Fields`/`TrimFunc`/`ToLower`, `strconv.Atoi`, word-count map, `sort.Slice`; Go twin borrows nothing) | 0.94 | 0.18 | 0.12 | 38868 | 25032 | yes |
 
 (M12 numbers; GBC binaries use the default unwinding strategy. The
 non-concurrent programs are unchanged from M11: they compile without
@@ -217,7 +218,22 @@ set (≈ 107–130 ms for M10 vs ≈ 136–146 ms, 20×3 runs): every panic poin
 adds unwind edges to the analyses and landing blocks to codegen; all 36
 fixtures take ≈ 144–167 ms. At M12 the compiler takes ≈ 161–180 ms on
 those 36 fixtures (same range, noise) and ≈ 195–210 ms on all 43; at
-M12.2 ≈ 233–250 ms on all 51 fixtures. On the
+M12.2 ≈ 233–250 ms on all 51 fixtures; at M13.2 ≈ 520–620 ms on all 64
+fixtures. The growth comes from the standard-library fixtures, each of
+which type-checks, borrow-checks and emits the imported `strings`,
+`strconv`, `unicode` packages again (no package caching yet); no single
+fixture takes more than ≈ 30 ms. The same reason makes `textproc` take
+0.94 s to compile.
+
+`textproc` (M13.2): user time is on par with Go (0.16 vs 0.14–0.18 s);
+wall time is ≈ 1.5× Go's, which overlaps GC work with the program on
+other cores. Ablation (removing one call kind at a time) found the
+largest cost in `strings.TrimFunc(w, unicode.IsPunct)`: `IsPunct` and the
+other less common predicates had no ASCII fast path and binary-searched
+their range tables for every rune. The generator now also emits two
+128-entry ASCII property tables; this cut `textproc` from 0.20 to 0.16 s
+user. `strconv.Atoi` on invalid input allocates 3 times (the `NumError`,
+its copied function name and input) vs Go's 2. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.

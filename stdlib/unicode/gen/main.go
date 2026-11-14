@@ -99,6 +99,30 @@ func main() {
 		}
 		fmt.Fprintf(&src, "// %s: %d ranges\nconst %sTable = %s\n\n", p.name, len(rs), p.name, lit(b.Bytes()))
 	}
+	// ASCII fast path: one byte of flags per code point below 0x80, bit i
+	// for preds[i] (bits beyond 7 are tested through the tables)
+	var ascii []byte
+	for r := 0; r < 0x80; r++ {
+		var f byte
+		for i, p := range preds[:8] {
+			if p.f(rune(r)) {
+				f |= 1 << i
+			}
+		}
+		ascii = append(ascii, f)
+	}
+	fmt.Fprintf(&src, "// ASCII properties: bit i is set for the i-th of letter, digit, number,\n// space, upper, lower, title, punct\nconst asciiTable = %s\n\n", lit(ascii))
+	var ascii2 []byte
+	for r := 0; r < 0x80; r++ {
+		var f byte
+		for i, p := range preds[8:] {
+			if p.f(rune(r)) {
+				f |= 1 << i
+			}
+		}
+		ascii2 = append(ascii2, f)
+	}
+	fmt.Fprintf(&src, "// bit i is set for the i-th of control, print, graphic, symbol, mark\nconst ascii2Table = %s\n\n", lit(ascii2))
 	cases := []struct {
 		name string
 		f    func(rune) rune
