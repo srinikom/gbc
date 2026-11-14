@@ -1,0 +1,717 @@
+# GBC compared with Go
+
+GBC uses Go's syntax, packages, interfaces, `defer`, goroutines and
+channels, but it doesn't share Go's memory model. Go has a tracing
+garbage collector, so any number of variables may point at the same
+memory and the runtime frees it when nothing refers to it any more. GBC
+has no garbage collector. Every value has exactly one owner, the
+compiler checks every borrow, and values are freed at a point the
+compiler decides. Almost every difference below comes from that.
+
+**GBC is not a drop-in Go compiler.** Most real Go programs need
+changes, and `gbc translate` (`0016-translator.md`) makes many of them
+mechanically. Every compiler error and output shown in this document
+comes from running the example through `gbc` at commit `ce459ef`.
+
+Related documents: `0001-ownership-model.md` (the core rules),
+`gbc_vs_rust.md` (the comparison with Rust).
+
+## At a glance
+
+| Area | Go | GBC |
+|---|---|---|
+| Memory management | tracing GC | ownership and deterministic destruction; no GC in compiled programs |
+| `b := a` for a slice, map, string, pointer or channel | copies the header; both names share the data | **moves**: `a` can't be used afterwards |
+| Copyable types | every type | scalars, `ref[T]`, and arrays/structs made only of those |
+| `*T` | shared, garbage-collected pointer | **owning** box; `&x` is a borrow written `ref[T]` |
+| Pointer receivers | `func (s *T) M()` | `func (s mut[T]) M()` or `func (s ref[T]) M()` |
+| Sub-slices `s[a:b]` | alias the backing array | **borrow** it (`view[T]`); the borrow checker stops `s` changing meanwhile |
+| Substrings `s[a:b]` | share bytes | copy |
+| Maps | reference type, random iteration order | owned value, **insertion-order** iteration, entries can be borrowed |
+| Interfaces | hold any value | an owned interface holds a heap box (`&T{}`); assertions borrow |
+| Closures | capture by reference, live as long as needed | `func` **borrows** its captures; `&func` **owns** them (`*func` type) |
+| Cleanup | finalizers, `Close()` by hand | `Drop` methods, run on every exit path |
+| `defer` | anywhere, including loops | not in loops |
+| `go f(x)` | `x` is shared with the goroutine | `x` **moves** to the goroutine and must hold no borrow |
+| Channels | copied freely | owned handles; `clone(ch)` makes another handle |
+| `sync.Mutex` | sits next to the data | `mutex[T]` **owns** the data; `Lock()` returns a guard |
+| Package-level variables | mutable | read-only after initialization (use atomics or `mutex[T]`) |
+| Data races | detected at run time (`-race`), if at all | rejected at compile time in safe code |
+| Generics, variadics, embedding, named results, labels/`goto` | yes | no (rejected with a diagnostic) |
+| `unsafe`, `reflect`, cgo, finalizers | yes | no (rejected) |
+| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `runtime`) |
+| Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
+| Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
+
+## 1. Values move
+
+In Go, assigning a slice, map, string, pointer or channel copies a small
+header, and both variables then share the same data. In GBC, assignment,
+`:=`, passing an argument, returning and storing in a composite literal
+**move** any value that isn't a Copy type. The source variable is
+uninitialized afterwards, and using it again is a compile error.
+
+```go
+a := []int{1, 2, 3}
+b := a
+b[0] = 9
+fmt.Println(a, b)
+```
+
+Go prints `[9 2 3] [9 2 3]`, since both slices share one array. GBC
+rejects the program:
+
+```
+b.go:9:2: error[move]: use of moved value: a
+	b.go:7:7: note: value moved here
+```
+
+The same applies to strings, even though Go strings are immutable:
+
+```go
+s := "hello"
+t := s
+fmt.Println(s, t) // error[move]: use of moved value: s
+```
+
+Pick one of these fixes:
+
+| You want | Write |
+|---|---|
+| two independent values | `t := clone(s)` (an explicit deep copy) |
+| to read the value somewhere else | `t := &s` (a shared borrow, type `ref[string]`) |
+| to change it somewhere else | `t := mut(s)` (an exclusive borrow, type `mut[string]`) |
+| to take it out and leave the zero value | `t := take(s)` |
+
+**Copy types** behave as in Go: booleans, integers, floats, `byte`,
+`rune`, `ref[T]`, and arrays and structs built only from them (provided
+they have no `Drop` method). Arrays are values in both languages:
+
+```go
+a := [3]int{1, 2, 3}
+b := a
+b[0] = 9
+fmt.Println(a, b) // [1 2 3] [9 2 3], same as Go
+```
+
+A struct holding a string or a slice is not Copy, so assigning it moves
+it. A small representation doesn't make a value copyable.
+
+## 2. Pointers own; `&x` borrows
+
+A Go `*T` can point anywhere: at a local, at a heap object, or into a
+struct. In GBC:
+
+* `*T` is an **owning box**: `&T{...}` and `new(T)` allocate one, and it
+  is freed with its owner. Copying it moves ownership, so two `*T` never
+  point at the same box.
+* `&x` on a variable is a **shared borrow**, type `ref[T]`, and doesn't
+  allocate. `mut(x)` is an exclusive borrow, `mut[T]`.
+
+```go
+a := &Node{v: 1}
+b := a
+fmt.Println(a.v, b.v) // error[move]: use of moved value: a
+```
+
+A borrow is checked against its owner. Go would quietly move `x` to the
+heap here (escape analysis); GBC rejects it:
+
+```go
+func bad() ref[int] { x := 1; return &x } // error[lifetime]
+```
+
+Borrows end where they are last used (non-lexical lifetimes), so this is
+fine:
+
+```go
+x := 1
+p := &x
+fmt.Println(*p)
+x = 2 // ok: p is no longer used
+```
+
+### Methods
+
+Pointer receivers are rejected, because a `*T` receiver would take
+ownership of a box:
+
+```go
+func (s *Sq) Grow() { s.S++ }
+// error[type]: pointer receiver *Sq would take ownership of a box;
+//   use mut[Sq] for a mutating method or ref[Sq] for a read-only one
+```
+
+Write `func (s mut[Sq]) Grow()` instead. Calls borrow the receiver
+automatically, as in Go: `s.Grow()` works when `s` is a `Sq`.
+
+### Linked structures
+
+A recursive structure owns its children. Go code that rewires pointers
+uses `take` (move the value out and leave `nil` behind) instead:
+
+```go
+type List struct{ head *Node }
+type Node struct {
+	v    int
+	next *Node
+}
+
+func (l mut[List]) Push(v int) { l.head = &Node{v: v, next: take(l.head)} }
+
+func main() {
+	var l List
+	for i := 0; i < 3; i++ {
+		l.Push(i)
+	}
+	for n := &l.head; *n != nil; n = &(*n).next {
+		fmt.Println((*n).v) // 2 1 0
+	}
+} // every node is freed here
+```
+
+Graphs, doubly linked lists and parent pointers can't be written with
+single owners. They need explicit shared ownership: `rc`, `weak`, `cell`
+and `arc` (`0012-shared-ownership.md`), the equivalents of Rust's `Rc`,
+`Weak`, `RefCell` and `Arc`. GBC never adds reference counting on its
+own.
+
+## 3. Aliasing is checked
+
+GBC enforces Rust's rule: any number of shared borrows, **or** one
+exclusive borrow, at any program point. Go programs break this rule in
+everyday code, and in Go that is either fine or a bug that shows up
+later.
+
+### Appending while ranging
+
+```go
+xs := []int{1, 2, 3}
+for i, v := range xs {
+	if v == 2 {
+		xs = append(xs, i)
+	}
+}
+```
+
+Go accepts this: the loop runs over the original length, and `append`
+may reallocate behind its back. GBC rejects it:
+
+```
+i.go:9:4: error[borrow]: cannot assign to xs because it is borrowed
+	i.go:7:20: note: xs is borrowed here
+	i.go:7:9: note: borrow later used here
+```
+
+`for i, v := range s` borrows `s` for the whole loop. `for i := range s`
+doesn't, so an index loop can modify `s`.
+
+### Sub-slices are borrows
+
+In Go, `s[1:3]` shares `s`'s array, and an `append` to `s` may or may not
+break the sharing. In GBC, a sub-slice is a **view** that borrows `s`
+(`0003-slice-views.md`):
+
+```go
+func sum(v view[int]) int { t := 0; for _, x := range v { t += x }; return t }
+
+s := []int{1, 2, 3, 4}
+fmt.Println(sum(s[1:3]))  // shared view: 5
+m := mut(s[2:])           // exclusive view
+m[0] = 9
+part := clone(s[:2])      // an owned copy
+v := s[1:]
+s = append(s, 5)          // error[borrow]: cannot assign to s because it is borrowed
+fmt.Println(v)
+```
+
+There is no three-index slice (`s[a:b:c]`), and `cap` of a view isn't
+supported. `split(mut(xs[:]), k)` gives two disjoint mutable halves
+(`0008-lifetimes.md`).
+
+### Substrings copy
+
+`s[:5]` on a string allocates a new string, where Go shares the bytes.
+The behavior is the same, but taking substrings in a loop costs more.
+Indexing and `len` work as in Go:
+
+```go
+s := "hello, world"
+h := s[:5]
+fmt.Println(h, s, s[0], len(s)) // hello hello, world 104 12
+```
+
+### References can't be stored freely
+
+`ref`, `mut`, views and borrowing closures can be locals, parameters and
+results. They can't be slice elements, map values or box contents:
+
+```go
+fs := []func(){}
+// error[unsupported]: reference types (ref/mut/view/mutview/func) and borrowing
+//   structs cannot be stored in a slice or array; references may only be locals,
+//   parameters, results, or fields of structs with lifetime parameters
+```
+
+Store owning closures instead (`[]*func()`). A struct can hold borrows
+only if it declares a lifetime parameter (`0008-lifetimes.md`):
+
+```go
+type Tokenizer[a lifetime] struct {
+	src view[byte, a]
+	pos int
+}
+```
+
+Go has nothing like lifetime parameters. They are GBC's only addition to
+the type syntax besides `ref`, `mut`, `view`, `mutview`, `mutex`,
+`rwmutex`, `rc`, `weak`, `cell` and `arc`.
+
+## 4. Maps
+
+`map[K]V` is an **owned** value: one owner, moved on assignment, freed
+with its entries (`0007-maps.md`).
+
+```go
+m := map[string]int{"b": 2, "a": 1, "c": 3}
+for k, v := range m {
+	fmt.Println(*k, v) // b 2, a 1, c 3: insertion order, every run
+}
+fmt.Println(m)         // map[a:1 b:2 c:3]: sorted keys, as in Go
+```
+
+* **Iteration follows insertion order.** Go randomizes it on purpose.
+  Programs that depend on Go's order were already wrong. Programs that
+  assume a particular order now get a stable one.
+* In `range`, the key is a borrow (`ref[string]`), so it is written
+  `*k`. The value is copied when it is a Copy type, and borrowed when it
+  isn't.
+* **Entries can be borrowed**, which Go forbids: `r := &m["go"]`,
+  `mut(m[k])`. The map can't change while such a borrow is live, so the
+  borrow can't dangle when the table grows.
+* `v := m[k]` is rejected when `V` isn't Copy, because it would move the
+  value out of the map. Use `&m[k]` or `clone(m[k])`.
+* Keys must be hashable values: no boxes, interfaces or pointers.
+* Nil maps act as in Go. Reads return zero values, and writes panic:
+
+```go
+var m map[string]int
+fmt.Println(m == nil, len(m)) // true 0
+m["a"] = 1                    // panic: assignment to entry in nil map
+```
+
+## 5. Interfaces
+
+Go stores any value in an interface. GBC needs to know who owns it
+(`0005-interfaces.md`):
+
+```go
+var sh Shape = Sq{2}
+// error[type]: cannot use Sq{...} (type Sq) as Shape value in variable
+//   declaration: interface values own a heap value; use &Sq{...} or a box *Sq
+```
+
+* An owned interface value holds a heap box: `var sh Shape = &Sq{2}`.
+* `var r ref[Shape] = &c` borrows an existing value without allocating.
+* Methods that mutate the receiver are marked in the interface:
+  `Scale(mut, f float64)`.
+* Type assertions **borrow**: `k, ok := x.(Circle)` gives a
+  `ref[Circle]`, and `x.(T)` means the same as `x.(*T)`.
+* Interfaces compare only with `nil`. Interface equality, type-set
+  interfaces (constraints) and interface map keys aren't supported.
+* `error`, `errors.New`, `fmt.Errorf` and `err != nil` work as in Go;
+  `errors.Is` works; `errors.As`, `Unwrap` chains and `%w` don't.
+
+## 6. Closures
+
+Go closures capture variables by reference and stay alive as long as
+anything uses them. GBC has two kinds (`0004-closures.md`):
+
+```go
+total := 0
+add := func(x int) { total += x } // borrowing closure: borrows total
+add(2)
+fmt.Println(total)                // ok: add is no longer used
+
+func counter() *func() int {      // owning closure: type *func
+	n := 0
+	return &func() int { n++; return n } // n moves into the closure
+}
+```
+
+* A plain `func` literal **borrows** what it captures, so it can't
+  outlive those variables or be stored in a slice, map or field.
+* An `&func` literal **owns** its environment. Captures are moved or
+  copied in, so the enclosing function doesn't see later updates (Go
+  would).
+* Recursive closures (`var f func(); f = func() { f() }`) and closures
+  that return references are rejected.
+
+## 7. Deterministic cleanup
+
+Go frees memory at some later point, and resources such as files are
+closed with explicit `Close()` calls, usually via `defer`. GBC destroys
+every owned value when its owner goes out of scope, on **every** exit
+path: end of block, `return`, `break`, `continue` and panics. A type can
+have a destructor:
+
+```go
+type File struct{ name string }
+
+func (f mut[File]) Drop() { fmt.Println("closing", f.name) }
+
+func work() {
+	a := File{"a"}
+	b := File{"b"}
+	if len(b.name) > 0 {
+		return // b, then a, are destroyed here
+	}
+	fmt.Println(a.name)
+}
+```
+
+```
+closing b
+closing a
+done
+```
+
+* Destruction runs in reverse declaration order. Struct fields are
+  destroyed after the struct's `Drop`.
+* `os.File` closes itself when its owner is destroyed. `-leakcheck`
+  builds report any memory or file descriptor left over at exit.
+* Calling `Drop` yourself is rejected. A type with `Drop` can't be
+  partially moved out of, and `var x T` leaves it uninitialized instead
+  of zeroed.
+
+### `defer`
+
+* Deferred calls run at function exit in LIFO order, **before** locals
+  are destroyed, as in Go. Arguments are evaluated (moved or borrowed)
+  at the `defer` statement.
+* `defer` inside a loop is rejected, because Go would need a dynamically
+  growing list of deferred calls:
+
+```
+n.go:10:3: error[unsupported]: defer inside a loop is not supported (deferred
+  calls would need dynamic storage); move the loop body into a function
+```
+
+### Panics
+
+Panics unwind as in Go: each frame runs its deferred calls and then
+destroys its locals, and `recover()` in a deferred function literal stops
+the panic (`0009-panics.md`). Runtime errors print Go's messages:
+
+```
+panic: runtime error: invalid memory address or nil pointer dereference
+```
+
+Differences from Go:
+
+* `-panic=abort` builds exit immediately with status 2. No deferred
+  calls or destructors run.
+* A panic that escapes a `Drop` method always aborts.
+* `recover` is rejected in a function whose result types have no zero
+  value.
+
+## 8. Goroutines, channels and shared state
+
+Go lets goroutines share anything and leaves data races to `go test
+-race`. GBC uses Rust's `Send`/`Sync` approach to rule them out at
+compile time (`0010-concurrency.md`, `0011-sync.md`). The compiler
+infers these properties from types; you never declare them.
+
+### `go` moves its arguments
+
+```go
+ch := make(chan int)
+go func() { ch <- 1 }()
+fmt.Println(<-ch)
+```
+
+```
+u.go:8:14: error[move]: use of moved value: ch
+	u.go:7:5: note: value moved here
+```
+
+A function literal in a `go` statement **owns** its captures, so `ch`
+moves into the goroutine. Channels are owned handles, and a second handle
+is made explicitly:
+
+```go
+ch := make(chan int)
+go func(c chan int) { c <- 1 }(clone(ch))
+fmt.Println(<-ch) // 1
+```
+
+The channel is freed when its last handle is destroyed. This explicit
+handle count is how GBC avoids hidden reference counting. Anything sent
+on a channel or passed to `go` must hold no borrows, because the
+goroutine may outlive them.
+
+### Scoped goroutines may borrow
+
+`sync.WaitGroup.Go` (Go 1.25) bounds the goroutine's life by
+`wg.Wait()`, so GBC lets its closure borrow:
+
+```go
+var wg sync.WaitGroup
+for w := 0; w < 4; w++ {
+	wg.Go(func() { results <- partial(xs[:], w) }) // borrows xs and results
+}
+xs[0] = 1 // error[borrow]: cannot assign to xs[_] because it is borrowed
+          //   (by a goroutine started with wg.Go, until wg.Wait())
+wg.Wait()
+```
+
+The Go pattern `wg.Add(1); go func() { defer wg.Done(); ... }()` isn't
+checked this way. `gbc translate` rewrites it to `wg.Go`.
+
+### Locks own their data
+
+`sync.Mutex` on its own is rejected. A `mutex[T]` holds the data, and
+`Lock()` returns a guard that unlocks when it is destroyed:
+
+```go
+hits := mutex(map[string]int{})
+g := hits.Lock()   // used like a mut[map[string]int]
+g["home"]++
+g.Unlock()         // or let g go out of scope
+```
+
+`rwmutex[T]`, the typed atomics (`atomic.Int64` and so on) and
+`arc[T]` (shared ownership across goroutines) complete the set.
+`sync.Once`, `sync.Cond`, `sync.Map`, `sync.Pool`, `TryLock` and atomic
+pointers aren't provided.
+
+### Package-level variables are read-only
+
+```go
+var counter int
+
+func main() { counter++ }
+// error[mutability]: cannot assign to counter: package-level variables are
+//   read-only after initialization; use an atomic, mutex[T] or rwmutex[T]
+//   for shared mutable state
+```
+
+Every goroutine can reach a global, so mutating one would be a data race.
+Use `var counter atomic.Int64` or `var registry mutex[map[string]int]`.
+Initialization order (dependencies first, then `init()`) follows Go.
+Globals are destroyed in reverse order after `main` returns.
+
+### Scheduling
+
+Goroutines run on GBC's own M:N scheduler over `GBC_MAXPROCS` worker
+threads (`0017-scheduler.md`). It differs from Go's scheduler in these
+ways:
+
+| | Go | GBC |
+|---|---|---|
+| Preemption | yes (asynchronous since Go 1.14) | **no**: a goroutine runs until it blocks, sleeps or calls `runtime.Gosched()` |
+| Stacks | start small, grow | fixed size: 256 KiB by default, set with `-stack` or `GBC_STACK`; overflow is a fatal error |
+| Live goroutines | millions | about 32,000 (each stack uses two memory mappings, and Linux's default `vm.max_map_count` is 65530) |
+| Platforms | everywhere | x86-64 Linux; elsewhere one OS thread per goroutine (`-sched=threads`) |
+| `runtime.GOMAXPROCS(n)` | changes the worker count | only `GOMAXPROCS(0)`; the count is fixed at start-up |
+| Deadlock detection | `fatal error: all goroutines are asleep - deadlock!` | the same message and exit status 2 |
+
+Because scheduling is cooperative, a goroutine that never blocks keeps
+its worker thread. This program prints `1` with the default worker count
+but hangs with `GBC_MAXPROCS=1`, while Go prints `1` either way:
+
+```go
+go func(c chan int) { time.Sleep(10 * time.Millisecond); c <- 1 }(clone(ch))
+go func() { for {} }()
+fmt.Println(<-ch)
+```
+
+## 9. Language features GBC doesn't accept
+
+Each of these is rejected with a diagnostic, not miscompiled:
+
+| Feature | Diagnostic (abridged) | Workaround |
+|---|---|---|
+| Generics | `type parameters are not supported; only lifetime parameters ([a lifetime]) can be declared` | concrete types; `sort` and `slices` are compiler built-ins |
+| Variadic functions | `variadic parameter is not supported by GBC` | pass a slice or view (`fmt` functions are built in) |
+| Named results | `named result is not supported by GBC` | ordinary results |
+| Struct embedding | `embedded field is not supported by GBC` | a named field and forwarding methods |
+| Labels, `goto`, labeled `break`/`continue` | `labeled statement is not supported by GBC` | flags or helper functions |
+| Local type declarations | `local type declaration (declare types at package level) is not supported` | move the type to package level |
+| `==` on structs | `operator == not defined on P{...}` | compare fields |
+| Interface `==`, interface map keys, type sets | rejected | type switches, concrete keys |
+| Method expressions `T.M` | rejected | method values (`x.M`) or literals |
+| `defer` in a loop, recursive closures | rejected | a helper function |
+| `unsafe`, `reflect`, cgo, `runtime.SetFinalizer` | rejected | none: GBC only trusts its own C runtime |
+| Third-party modules (`require` in `go.mod`), dot and blank imports | rejected | the module's own packages only |
+
+## 10. Standard library
+
+GBC ships its own GC-free standard library (`0014-stdlib.md`,
+`0015-stdlib-io.md`). It is differentially tested against Go, so outputs
+match, but it is a subset, and signatures say what is borrowed:
+
+```go
+// Go
+k, v, ok := strings.Cut(line, "=")
+n, err := strconv.Atoi(v)
+sort.Slice(people, func(i, j int) bool { return people[i].Age < people[j].Age })
+
+// GBC
+k, v, ok := strings.Cut(&line, &"=")   // strings that are only read are ref[string]
+n, err := strconv.Atoi(&v)
+sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
+```
+
+* Results are always owned copies; there are no zero-copy substrings.
+* Comparators receive borrows of elements instead of indices.
+* `bufio.NewScanner(&f)` borrows the file, so the file must outlive the
+  scanner.
+* Missing pieces include: `net`, `http`, `encoding/*`, `regexp`,
+  `os/exec`, directories and `os.Stat`, `io.Copy`, `time` formatting and
+  timers, `errors.As`, `strings.Builder` wrapped by other writers, and
+  `strconv.Append*`.
+* `fmt` follows Go's formatting, including sorted map keys and `%v`
+  floats such as `1e+21`.
+
+## 11. Porting Go code: `gbc translate`
+
+`gbc translate` works out how each function uses its parameters and
+rewrites ordinary Go into GBC (`0016-translator.md`). For this Go
+program:
+
+```go
+type Stack struct{ items []string }
+
+func (s *Stack) Push(v string) { s.items = append(s.items, v) }
+func (s *Stack) Len() int      { return len(s.items) }
+
+func shout(name string) string { return strings.ToUpper(name) + "!" }
+
+func total(xs []int) int { ... }
+
+func main() {
+	var st Stack
+	user := "ada"
+	st.Push(shout(user))
+	st.Push(user)
+	...
+	var mu sync.Mutex
+	sum := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(lo int) {
+			defer wg.Done()
+			s := total(nums[lo*2 : lo*2+2])
+			mu.Lock()
+			sum += s
+			mu.Unlock()
+		}(i)
+	}
+	wg.Wait()
+	fmt.Println(sum)
+}
+```
+
+it produces this (unchanged lines omitted). The output compiles, and it
+prints the same `2 [ADA! ada]` and `10` as Go:
+
+```go
+func (s mut[Stack]) Push(v ref[string]) { s.items = append(s.items, clone(*v)) }
+func (s ref[Stack]) Len() int           { return len(s.items) }
+
+func shout(name ref[string]) string { return strings.ToUpper(name) + "!" }
+
+func total(xs view[int]) int { ... }
+
+func main() {
+	var st Stack
+	user := "ada"
+	_t1 := shout(&user)
+	st.Push(&_t1)
+	st.Push(&user)
+	...
+	sum := mutex(0)
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Go(func() {
+			lo := i
+			s := total(nums[lo*2 : lo*2+2])
+			_g := sum.Lock()
+			(*_g) += s
+			_g.Unlock()
+		})
+	}
+	wg.Wait()
+	_g2 := sum.Lock()
+	fmt.Println((*_g2))
+	_g2.Unlock()
+}
+```
+
+When a program keeps two live owners of the same slice, map or pointer,
+the translator stops and reports it at the Go source position: GBC can't
+express that without a decision. `-clone` resolves it by copying (each
+copy is reported), and `-rc` by sharing through `rc[cell[T]]`, which
+panics at run time if the borrows overlap.
+
+## 12. Runtime, tooling and performance
+
+| | Go | GBC |
+|---|---|---|
+| Build | `go build` | `gbc build`/`gbc run`: GBC → one C file → gcc/clang, linked against a small C runtime on libc |
+| Garbage collector | yes | none; the test suite checks that binaries contain no GC symbols |
+| Memory checks | `-race`, `-asan`, `-msan` | `-leakcheck` (allocation and file-descriptor counters), `-tsan`; ASan/UBSan in the test suite |
+| Separate compilation | per package | whole program in one C file |
+| Platforms | many | Linux (user-space scheduler on x86-64 only) |
+
+Run times on 8 CPUs, from `PROGRESS.md` (lower is better; GBC binaries
+run with leak checking on):
+
+| Benchmark | GBC (s) | Go (s) | Note |
+|---|---|---|---|
+| binarytrees | 1.99 | 4.18 | no GC: each tree is freed when its owner is destroyed |
+| fib | 0.04 | 0.05 | |
+| sieve | 0.12 | 0.11 | |
+| mergesort | 0.49 | 0.52 | views instead of sub-slices |
+| maps | 0.41 | 0.56 | uses more memory than Go (58 MB vs 32 MB) |
+| tokenize | 0.36 | 0.47 | borrowing iterator; 34 MB vs 109 MB |
+| textproc | 0.18 | 0.12 | every substring is a copy |
+| pingpong (channels) | 0.03 | 0.14 | user-space scheduler |
+| workerpool | 0.14 | 0.08 | |
+| spawn (1M goroutines) | 1.2–1.45 | 0.9–1.1 | one shared scheduler lock |
+
+Benchmarks only measure performance; they don't show memory safety.
+
+## 13. Porting checklist
+
+1. Replace `*T` receivers with `mut[T]` or `ref[T]`.
+2. Give each slice, map, string and channel one owner. Where Go code
+   relies on two names sharing data, pass `&x`/`mut(x)`, use `clone(x)`,
+   or restructure.
+3. Pass sub-slices as `view[T]`/`mutview[T]` parameters, and don't grow
+   a slice while a view of it is in use.
+4. Box values stored in interfaces (`&T{...}`), and mark mutating
+   interface methods with `mut`.
+5. Pass channel handles to goroutines with `clone(ch)`. Use `wg.Go` for
+   goroutines that read shared data.
+6. Move mutex-protected data into `mutex[T]`, and turn mutable globals
+   into atomics or `mutex[T]`.
+7. Remove generics, variadics, embedding, named results, labels and
+   `defer` in loops.
+8. Put cleanup in `Drop` methods instead of explicit `Close` calls where
+   that suits the code.
+9. Check that no goroutine spins without blocking.
+10. Run `gbc translate` first. It does steps 1–6 for most code and
+    reports what it can't decide.
+
+## Summary
+
+GBC looks like Go and keeps most of Go's control flow, packages,
+interfaces, `defer`, panics, goroutines and channels. Underneath, it
+follows Rust's rules: single ownership, checked borrows, deterministic
+destruction and compile-time race freedom, all without a garbage
+collector. In return for those guarantees you write borrows (`&x`,
+`mut(x)`, `ref[T]`, `view[T]`), give up implicit sharing, and do without
+generics, embedding, `unsafe` and much of the standard library.

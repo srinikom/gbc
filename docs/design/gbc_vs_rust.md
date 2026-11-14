@@ -89,9 +89,10 @@ anywhere a lifetime allows.
 * **Compilation:** GBC compiles through generated C (gcc/clang) into a
   single C file. Rust goes through LLVM, with separate crate compilation
   and monomorphization.
-* **Goroutines:** they are OS threads. Data-parallel work matches Go, but
-  channel ping-pong is much slower than Go's user-space scheduler. Rust's
-  model is similar, but Rust has async ecosystems that GBC doesn't.
+* **Goroutines:** since M15 they run on a cooperative user-space M:N
+  scheduler (`0017-scheduler.md`), so channel ping-pong is faster than
+  Go's. Rust's threads are OS threads; GBC has no async/await, which is
+  what Rust offers instead of green threads.
 * **Leak checking:** a built-in `-leakcheck` counts heap allocations and
   open files. Rust has nothing comparable built in.
 
