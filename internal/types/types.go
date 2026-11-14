@@ -852,21 +852,30 @@ func Zeroable(t *Type) bool {
 }
 
 // Cloneable reports whether clone(x) is defined for t.
-func Cloneable(t *Type) bool {
+func Cloneable(t *Type) bool { return cloneable(t, map[*TypeName]bool{}) }
+
+// cloneable is Cloneable with a guard for types that contain themselves
+// through slices, boxes or maps (a revisited type is assumed cloneable:
+// whether it is depends only on its other components).
+func cloneable(t *Type, seen map[*TypeName]bool) bool {
 	switch t.Kind {
 	case Named:
-		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && Cloneable(t.Name.Underlying)
+		if seen[t.Name] {
+			return true
+		}
+		seen[t.Name] = true
+		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
 	case MutRef, Tuple, Fn, OwnFn, Iface, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
 		return false
 	case Chan, Rc, Arc, Weak:
 		return true // another handle to the same channel / shared value
 	case Array, Slice, Box, View, MutView:
-		return Cloneable(t.Elem)
+		return cloneable(t.Elem, seen)
 	case Map:
-		return Cloneable(t.Key) && Cloneable(t.Elem)
+		return cloneable(t.Key, seen) && cloneable(t.Elem, seen)
 	case Struct:
 		for _, f := range t.Fields {
-			if !Cloneable(f.Type) {
+			if !cloneable(f.Type, seen) {
 				return false
 			}
 		}
