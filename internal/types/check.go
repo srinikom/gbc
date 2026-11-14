@@ -964,7 +964,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		seen[v] = true
 		lit.Captures = append(lit.Captures, v)
 		if owned && !Borrows(v.Type) && !Send(v.Type) {
-			c.errorf(id.Pos(), diag.Send, "owning closure cannot capture %s (type %s): %s, and an owning closure may be run by another goroutine (use arc[T] for shared ownership across goroutines)", v.Name, v.Type, notSendWhy(v.Type))
+			c.errorf(id.Pos(), diag.Send, "owning closure cannot capture %s (type %s): an owning closure may run on another goroutine, and %s", v.Name, v.Type, notSendWhy(v.Type))
 		}
 		if owned && Borrows(v.Type) {
 			c.errorf(id.Pos(), diag.Lifetime, "owning closure cannot capture %s (type %s): the closure may outlive the borrowed data", v.Name, v.Type)

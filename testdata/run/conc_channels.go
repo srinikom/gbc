@@ -107,11 +107,14 @@ func goArgs() {
 	d := clone(done)
 	go func(t Token) {
 		fmt.Println("goroutine has", t.id)
+		finish(t) // destroyed before main is signalled (deterministic output)
 		d <- true
 	}(Token{20})
 	<-done
 	wg.Wait()
 }
+
+func finish(t Token) {}
 
 func refOps(ch ref[chan int]) int {
 	ch <- 7

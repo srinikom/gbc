@@ -1,0 +1,5 @@
+total preserved: 500 ops: 6400
+log lines: 300
+writes: 1200 torn reads: 0
+arc counter: 20000
+[a b]

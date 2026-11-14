@@ -21,7 +21,7 @@ func (c *checker) chanType(e *ast.ChanType) *Type {
 		return TInvalid
 	}
 	if !Send(elem) {
-		c.errorf(e.Value.Pos(), diag.Send, "channel element type %s cannot be sent between goroutines: %s (use arc[T] for shared ownership across goroutines)", elem, notSendWhy(elem))
+		c.errorf(e.Value.Pos(), diag.Send, "channel element type %s cannot be sent between goroutines: %s", elem, notSendWhy(elem))
 		return TInvalid
 	}
 	dir := ChanBoth
@@ -175,7 +175,7 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 			if i < len(params) && Borrows(params[i]) {
 				c.errorf(a.Pos(), diag.Lifetime, "go statement: argument %s (type %s) holds a borrow; the goroutine may outlive the borrowed data (pass an owned value, or start it with a sync.WaitGroup: wg.Go(func() {...}))", exprStr(a), params[i])
 			} else if i < len(params) && !Send(params[i]) {
-				c.errorf(a.Pos(), diag.Send, "go statement: argument %s (type %s) cannot be sent to another goroutine: %s (use arc[T])", exprStr(a), params[i], notSendWhy(params[i]))
+				c.errorf(a.Pos(), diag.Send, "go statement: argument %s (type %s) cannot be sent to another goroutine: %s", exprStr(a), params[i], notSendWhy(params[i]))
 			}
 		}
 	}
@@ -274,7 +274,7 @@ func (c *checker) wgCall(e *ast.CallExpr, sel *ast.SelectorExpr, v *Var) TV {
 		if lit := c.info.Lits[fl]; lit != nil {
 			for _, v := range lit.Captures {
 				if !sendSync(v.Type, true, map[*TypeName]bool{}) || !Sync(v.Type) {
-					c.errorf(fl.Pos(), diag.Send, "wg.Go: the goroutine cannot use %s (type %s): %s (use mutex[T] or arc[T] to share it between goroutines)", v.Name, v.Type, notSyncWhy(v.Type))
+					c.errorf(fl.Pos(), diag.Send, "wg.Go: the goroutine cannot use %s (type %s): %s", v.Name, v.Type, notSyncWhy(v.Type))
 				}
 			}
 		}

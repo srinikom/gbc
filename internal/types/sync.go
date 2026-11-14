@@ -191,19 +191,20 @@ func (c *checker) guardCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV) (TV, b
 
 // notSendWhy explains why t is not Send (for diagnostics).
 func notSendWhy(t *Type) string {
-	if k := findKind(t, map[*TypeName]bool{}, Rc, Weak); k != nil {
-		return k.String() + " handles are not thread-safe (non-atomic counts)"
-	}
-	return "it is not safe to transfer to another goroutine"
+	return notSyncWhy(t)
 }
 
-// notSyncWhy explains why t is not Send and Sync.
+// notSyncWhy explains why t is not Send or not Sync.
 func notSyncWhy(t *Type) string {
 	if k := findKind(t, map[*TypeName]bool{}, Rc, Weak); k != nil {
-		return k.String() + " handles are not thread-safe (non-atomic counts)"
+		name := "rc"
+		if k.Kind == Weak {
+			name = "weak"
+		}
+		return name + " handles are not thread-safe (their counts are not atomic); use arc[T]"
 	}
 	if k := findKind(t, map[*TypeName]bool{}, Cell); k != nil {
-		return k.String() + " checks its borrows without synchronization"
+		return "it contains a " + k.String() + ", which checks its borrows without synchronization; use mutex[T]"
 	}
 	return "it is not safe to share between goroutines"
 }

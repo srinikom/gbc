@@ -1,0 +1,7 @@
+write while reading -> cell already borrowed
+read while writing -> cell already mutably borrowed
+two readers: 10 draft
+after release: 11
+after temporary: 16
+nil handle -> runtime error: invalid memory address or nil pointer dereference
+final: draft 16

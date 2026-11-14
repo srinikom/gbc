@@ -1,0 +1,22 @@
+shared config:
+  0 prod(10) 10
+  1 prod(10) 10
+  2 prod(10) 10
+  copy: 99 shared: 10
+last handle:
+  consume r1
+  after first handle: alive true
+  consume r1
+  destroy r1
+  after last handle: alive false
+tree:
+  root/usr/bin
+  children of root: 1
+  destroy tag:bin
+  destroy tag:usr
+  destroy tag:root
+cell counters:
+  2 5 2
+  cleared: 0
+nil handle: true
+set: true dev

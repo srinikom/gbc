@@ -188,7 +188,7 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 	switch {
 	case IsIface(to):
 		if !IsIface(from) && from.Kind != Tuple && !IsRef(from) && !sendSync(stripBoxes(from), true, map[*TypeName]bool{}) {
-			c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: %s, and interface values do not record that (use arc[T])", exprStr(e), from, to, ctx, notSendWhy(stripBoxes(from)))
+			c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: an interface value may be sent to another goroutine, and %s", exprStr(e), from, to, ctx, notSendWhy(stripBoxes(from)))
 			return true, false
 		}
 		switch {
