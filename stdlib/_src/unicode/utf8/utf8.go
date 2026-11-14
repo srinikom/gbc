@@ -282,6 +282,26 @@ func FullRuneInString(s ref[string]) bool {
 	return false
 }
 
+// FullRune reports whether p begins with a full UTF-8 encoding of a
+// rune (an invalid encoding counts as full).
+func FullRune(p view[byte]) bool {
+	n := len(p)
+	if n == 0 {
+		return false
+	}
+	need, lo, hi := lead(p[0])
+	if n >= need {
+		return true
+	}
+	if n > 1 && (p[1] < lo || hi < p[1]) {
+		return true
+	}
+	if n > 2 && (p[2] < locb || hicb < p[2]) {
+		return true
+	}
+	return false
+}
+
 // ValidRune reports whether r can be legally encoded as UTF-8.
 func ValidRune(r rune) bool {
 	switch {

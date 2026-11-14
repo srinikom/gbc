@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"strings"
 
 	"gbc/internal/types"
 )
@@ -578,6 +579,23 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			msg := b.temp(types.TString, e.Pos())
 			b.assign(Place{Local: msg}, f, true, e.Pos())
 			return &Call{Func: b.info.ErrorsNew, Args: []Operand{placeOp(Place{Local: msg}, types.TString)}}
+		}
+		if strings.HasPrefix(ci.Name, "F") {
+			// fmt.Fprint*(w, ...): format into a string, then write it
+			// with one call of w's Write (docs/design/0015-stdlib-io.md)
+			w := b.argTo(args[0], ci.Func.Params[0].Type)
+			f.Name = "S" + ci.Name[1:]
+			args = args[1:]
+			if f.Name == "Sprintf" {
+				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+				args = args[1:]
+			}
+			for _, a := range args {
+				f.Args = append(f.Args, b.exprRead(a))
+			}
+			msg := b.temp(types.TString, e.Pos())
+			b.assign(Place{Local: msg}, f, true, e.Pos())
+			return &Call{Func: ci.Func, Args: []Operand{w, placeOp(Place{Local: msg}, types.TString)}}
 		}
 		if ci.Name == "Printf" || ci.Name == "Sprintf" {
 			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))

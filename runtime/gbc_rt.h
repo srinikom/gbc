@@ -56,6 +56,22 @@ static int64_t gbc_allocs_done, gbc_frees_done, gbc_bytes_done;
 
 static void gbc_flush(void) { fflush(stdout); }
 
+/* Command-line arguments (os.Args) and open file descriptors (os.File,
+ * docs/design/0015-stdlib-io.md): the leak check also reports files
+ * that were opened and never closed. */
+static int gbc_argc;
+static char **gbc_argv;
+static int64_t gbc_fds_open;
+
+/* Owned []byte and view[byte] arguments/results of externs: the same
+ * leading layout as the compiler's slice and view structs (ptr, len[,
+ * cap]). An owned []byte argument is consumed by the extern. */
+typedef struct { uint8_t *ptr; int64_t len; int64_t cap; } gbc_sbytes;
+typedef struct { uint8_t *ptr; int64_t len; } gbc_sbview;
+#define GBC_AS_BYTES(x) ({ __auto_type _ab = (x); gbc_sbytes _bb; memcpy(&_bb, &_ab, sizeof _bb); _bb; })
+#define GBC_AS_BVIEW(x) ({ __auto_type _av = (x); gbc_sbview _bv; memcpy(&_bv, &_av, sizeof _bv); _bv; })
+#define GBC_FROM_BYTES(T, x) ({ gbc_sbytes _fb = (x); T _ft; memcpy(&_ft, &_fb, sizeof _ft); _ft; })
+
 /* gbc_fatal prints msg and exits: for failures that cannot be recovered. */
 __attribute__((noreturn, cold)) static void gbc_fatal(const char *msg) {
 	gbc_flush();
@@ -608,6 +624,15 @@ static void gbc_print_float(gbc_buf *b, double v) {
  * of sentinel errors keep it. */
 static uint64_t gbc_err_ids;
 static uint64_t gbc_errID(void) { return __atomic_add_fetch(&gbc_err_ids, 1, __ATOMIC_RELAXED); }
+
+/* string -> []byte for fmt.Fprint*: adopts an owned buffer, copies a
+ * static one */
+static gbc_sbytes gbc_strBytes(gbc_string s) {
+	if (s.cap > 0 || s.len == 0) return (gbc_sbytes){ s.ptr, s.len, s.cap };
+	uint8_t *p = (uint8_t *)gbc_alloc(s.len);
+	memcpy(p, s.ptr, (size_t)s.len);
+	return (gbc_sbytes){ p, s.len, s.len };
+}
 
 /* a == b for error values: both nil, the same value, or errors.New values
  * (es: their dynamic type) with the same identity. */
@@ -1450,11 +1475,17 @@ static bool gbc_leaked(void) {
 	/* values owned by goroutines that are still running are live */
 	if (gbc_others() > 0)
 		return false;
+	bool leaked = false;
 	if (allocs != frees) {
 		fprintf(stderr, "gbc: leak detected: %lld allocations, %lld frees\n", (long long)allocs, (long long)frees);
-		return true;
+		leaked = true;
 	}
-	return false;
+	int64_t fds = __atomic_load_n(&gbc_fds_open, __ATOMIC_ACQUIRE);
+	if (fds != 0) {
+		fprintf(stderr, "gbc: leak detected: %lld file(s) not closed\n", (long long)fds);
+		leaked = true;
+	}
+	return leaked;
 }
 
 /* Package-level variables (docs/design/0013-packages.md) are destroyed
@@ -1494,6 +1525,14 @@ static void gbc_finish(void) {
 	gbc_drop_globals();
 	fflush(stdout);
 	if (gbc_leaked()) exit(3);
+}
+
+/* os.Exit: exit now without running deferred calls, destructors or the
+ * leak check (Go); buffered standard output is flushed. */
+__attribute__((noreturn)) static void gbc_exit(int64_t code) {
+	fflush(stdout);
+	fflush(stderr);
+	_Exit((int)code);
 }
 
 /* An unrecovered panic reached main (or, with GBC_PANIC_ABORT, was just

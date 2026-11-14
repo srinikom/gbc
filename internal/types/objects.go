@@ -309,14 +309,17 @@ type Info struct {
 	ErrorString *TypeName // dynamic type of errors.New values
 	// RuntimeErrorNew makes the error recovered from a runtime error.
 	RuntimeErrorNew *Func
-	MethodVals      map[*ast.SelectorExpr]*MethodVal
-	MapIndex        map[*ast.IndexExpr]*MapIndex
-	Recvs           map[*ast.UnaryExpr]*RecvInfo
-	Funcs           []*Func                // in source order, including methods
-	Lits            map[*ast.FuncLit]*Func // function literals
-	FuncVals        map[*ast.Ident]*Func   // named functions used as values
-	TypeNames       []*TypeName            // in source order
-	Main            *Func
+	// fmt.Fprint* (docs/design/0015-stdlib-io.md): write the formatted
+	// text to a ref[writer] / mut[mutWriter].
+	Fprint, FprintMut *Func
+	MethodVals        map[*ast.SelectorExpr]*MethodVal
+	MapIndex          map[*ast.IndexExpr]*MapIndex
+	Recvs             map[*ast.UnaryExpr]*RecvInfo
+	Funcs             []*Func                // in source order, including methods
+	Lits              map[*ast.FuncLit]*Func // function literals
+	FuncVals          map[*ast.Ident]*Func   // named functions used as values
+	TypeNames         []*TypeName            // in source order
+	Main              *Func
 	// Packages of the program in initialization order (main last).
 	Packages []*Package
 }

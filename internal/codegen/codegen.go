@@ -188,7 +188,7 @@ func Generate(prog *ir.Program) string {
 	out.WriteString("\n/* ---- functions ---- */\n")
 	out.WriteString(g.body.String())
 	if prog.Main != nil {
-		out.WriteString("\nint main(void) {\n\tgbc_init();\n")
+		out.WriteString("\nint main(int argc, char **argv) {\n\tgbc_argc = argc;\n\tgbc_argv = argv;\n\tgbc_init();\n")
 		if dropGlobals {
 			out.WriteString("\tgbc_globals_drop = gbc_drop_globals_fn;\n")
 		}
@@ -1147,7 +1147,7 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 				switch r.Func.Params[i].Type.Kind {
 				case types.Slice:
 					x = "GBC_AS_BYTES(" + x + ")"
-				case types.View:
+				case types.View, types.MutView:
 					x = "GBC_AS_BVIEW(" + x + ")"
 				}
 			}

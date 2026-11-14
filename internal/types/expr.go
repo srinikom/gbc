@@ -1100,6 +1100,14 @@ func Coercible(from, to *Type) bool {
 
 // IsFuncName reports whether e names a top-level function used as a value.
 func (c *checker) IsFuncName(e ast.Expr) bool {
-	id, ok := unparen(e).(*ast.Ident)
+	e = unparen(e)
+	if sel, ok := e.(*ast.SelectorExpr); ok {
+		if x, ok := sel.X.(*ast.Ident); ok {
+			if _, ok := c.info.Uses[x].(*PkgName); ok {
+				e = sel.Sel // pkg.F
+			}
+		}
+	}
+	id, ok := e.(*ast.Ident)
 	return ok && c.info.FuncVals[id] != nil
 }

@@ -22,6 +22,10 @@ var update = flag.Bool("update", false, "update golden .out files")
 //     // exit: N        expected exit status (default 0)
 //     // stderr: text   expected substring of stderr
 //     // panic: abort    build with the abort panic strategy
+//     // args: a b c     command-line arguments (space-separated)
+//     // stdin: "text"   standard input (a Go string literal)
+//   - run in a fresh temporary working directory (file I/O fixtures
+//     create their files there).
 //
 // Fail fixtures (testdata/fail/*.go): each line carrying
 //
@@ -85,15 +89,18 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 	if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(exe)
+	args, stdin := fixtureInput(t, src)
+	cmd := exec.Command(exe, args...)
 	if tsan {
 		// GCC's ThreadSanitizer rejects the high-entropy ASLR
 		// layouts of recent Linux kernels ("unexpected memory
 		// mapping"); run without address randomization
 		if sa, err := exec.LookPath("setarch"); err == nil {
-			cmd = exec.Command(sa, "-R", exe)
+			cmd = exec.Command(sa, append([]string{"-R", exe}, args...)...)
 		}
 	}
+	cmd.Dir = t.TempDir()
+	cmd.Stdin = bytes.NewReader(stdin)
 	if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
 		// the fixture leaks on purpose (status 3 from GBC's own
 		// leak check); LeakSanitizer would report it first
@@ -131,6 +138,24 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 	if !bytes.Equal(stdout.Bytes(), want) {
 		t.Errorf("stdout mismatch\n--- got ---\n%s\n--- want ---\n%s", stdout.String(), want)
 	}
+}
+
+// fixtureInput returns the command-line arguments and standard input
+// given by a fixture's "// args:" and "// stdin:" directives.
+func fixtureInput(t testing.TB, src []byte) ([]string, []byte) {
+	var args []string
+	if m := regexp.MustCompile(`(?m)^// args: (.*)$`).FindSubmatch(src); m != nil {
+		args = strings.Fields(string(m[1]))
+	}
+	var stdin []byte
+	if m := regexp.MustCompile(`(?m)^// stdin: (.*)$`).FindSubmatch(src); m != nil {
+		s, err := strconv.Unquote(string(m[1]))
+		if err != nil {
+			t.Fatalf("bad // stdin: directive %s: %v", m[1], err)
+		}
+		stdin = []byte(s)
+	}
+	return args, stdin
 }
 
 var errRe = regexp.MustCompile(`// ERROR (\w+) "((?:[^"\\]|\\.)*)"`)
@@ -249,11 +274,14 @@ func TestGoCompat(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.Command(goBin, "run", file)
+			args, stdin := fixtureInput(t, src)
+			cmd := exec.Command(goBin, append([]string{"run", file}, args...)...)
+			cmd.Dir = t.TempDir()
 			if pkg {
-				cmd = exec.Command(goBin, "run", ".")
+				cmd = exec.Command(goBin, append([]string{"run", "."}, args...)...)
 				cmd.Dir = filepath.Dir(file)
 			}
+			cmd.Stdin = bytes.NewReader(stdin)
 			var stdout bytes.Buffer
 			cmd.Stdout = &stdout
 			_ = cmd.Run() // panicking fixtures exit non-zero

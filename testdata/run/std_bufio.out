@@ -1,0 +1,28 @@
+line "alpha beta" (10 bytes)
+line "" (0 bytes)
+line "gamma" (5 bytes)
+line "no newline at end" (17 bytes)
+stdin err: <nil>
+9 words ["the" "quick" "brown" "fox" "jumps" "over" "the" "lazy" "dog"]
+"a" "é" "�" "z" "€" 
+byte sum 363
+[a][bb][][ccc]
+token short
+bufio.Scanner: token too long true <nil> false
+h <nil> bufio: invalid use of UnreadByte
+h 1 <nil>
+é 2 <nil> <nil> bufio: invalid use of UnreadRune
+"éllo\n" <nil>
+"world\n" <nil>
+"last" EOF
+true
+8 8 0
+5 3
+abcdefghijk-and-more
+ü
+12-fmt
+<nil> 0
+10 <nil>
+2 disk full true
+bufio: earlier write failed
+bufio: earlier write failed

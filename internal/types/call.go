@@ -680,19 +680,29 @@ func Printable(t *Type) bool {
 	return true
 }
 
-var fmtFuncs = map[string]bool{"Println": true, "Print": true, "Printf": true, "Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true}
+var fmtFuncs = map[string]bool{"Println": true, "Print": true, "Printf": true, "Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true,
+	"Fprint": true, "Fprintf": true, "Fprintln": true}
 
 func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	name := sel.Name
 	if !fmtFuncs[name] {
-		c.errorf(sel.Pos(), diag.Unsupported, "fmt.%s is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf, Errorf)", name)
+		c.errorf(sel.Pos(), diag.Unsupported, "fmt.%s is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf, Fprint, Fprintln, Fprintf, Errorf)", name)
 		c.argsOnly(e)
 		return invalid
 	}
-	c.info.Calls[e] = &CallInfo{Kind: CallFmt, Name: name}
+	ci := &CallInfo{Kind: CallFmt, Name: name}
+	c.info.Calls[e] = ci
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	args := e.Args
-	if name == "Printf" || name == "Sprintf" || name == "Errorf" {
+	if strings.HasPrefix(name, "F") {
+		if len(args) == 0 {
+			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
+			return invalid
+		}
+		ci.Func = c.fprintWriter(args[0], name)
+		args = args[1:]
+	}
+	if name == "Printf" || name == "Sprintf" || name == "Errorf" || name == "Fprintf" {
 		if len(args) == 0 {
 			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
 			return invalid
@@ -724,6 +734,12 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	if strings.HasPrefix(name, "S") {
 		return TV{Mode: Value, Type: TString}
 	}
+	if strings.HasPrefix(name, "F") {
+		if ci.Func == nil {
+			return invalid
+		}
+		return c.result(ci.Func)
+	}
 	if name == "Errorf" {
 		if c.info.ErrorsNew == nil {
 			c.errorf(sel.Pos(), diag.Internal, "fmt.Errorf: error prelude missing")
@@ -732,6 +748,43 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		return TV{Mode: Value, Type: universe.Lookup("error").(*TypeName).Type()}
 	}
 	return TV{Mode: NoValue, Type: TVoid}
+}
+
+// fprintWriter checks the writer argument of fmt.Fprint*: a borrow of a
+// value with a Write(view[byte]) (int, error) method — shared for a ref,
+// shared or mutating for a mut. It returns the prelude function that
+// writes the formatted text (nil after an error).
+func (c *checker) fprintWriter(a ast.Expr, name string) *Func {
+	w := c.expr(a, nil)
+	if w.Type.Kind == Invalid || !c.isValue(a, w) {
+		return nil
+	}
+	f := c.info.Fprint
+	if w.Type.Kind == MutRef {
+		f = c.info.FprintMut
+	}
+	if f == nil {
+		c.errorf(a.Pos(), diag.Internal, "fmt.%s: prelude missing", name)
+		return nil
+	}
+	pt := f.Params[0].Type
+	if w.Type.Kind != Ref && w.Type.Kind != MutRef {
+		c.errorf(a.Pos(), diag.Type, "cannot use %s (type %s) as the writer of fmt.%s: pass a borrow of a value with a Write(view[byte]) (int, error) method (&w, or mut(w) when Write is mutating)", exprStr(a), w.Type, name)
+		return nil
+	}
+	dyn := stripBoxes(w.Type.Elem)
+	if ok, why := Implements(dyn, pt.Elem); !ok {
+		if w.Type.Kind == Ref {
+			if ok, _ := Implements(dyn, c.info.FprintMut.Params[0].Type.Elem); ok {
+				c.errorf(a.Pos(), diag.Mutability, "cannot write to %s with fmt.%s: the Write method of %s is mutating; pass a mutable borrow, mut(...)", exprStr(a), name, dyn)
+				return nil
+			}
+		}
+		c.errorf(a.Pos(), diag.Type, "cannot use %s (type %s) as the writer of fmt.%s: %s has no Write(view[byte]) (int, error) method (%s)", exprStr(a), w.Type, name, dyn, why)
+		return nil
+	}
+	c.assign(a, w, pt, "fmt."+name)
+	return f
 }
 
 // errorsCall checks errors.New(s) and errors.Is(err, target): calls of

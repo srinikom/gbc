@@ -1,0 +1,18 @@
+3 [one two]
+"first line" <nil>
+open missing.txt: no such file or directory
+true true false false
+open data.txt: file exists true
+11 <nil> data.txt
+<nil>
+close data.txt: file already closed
+write data.txt: file already closed true
+"first line\nsecond line\nthird line\nline 4\n" <nil>
+0 EOF true
+drop note in readAndPanic
+recovered: boom after reading firs
+A B C
+<nil>
+remove data.txt: no such file or directory true
+"" false
+0 open no/such/dir/file: no such file or directory

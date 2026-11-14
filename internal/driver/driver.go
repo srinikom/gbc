@@ -28,8 +28,8 @@ import (
 	"gbc/stdlib"
 )
 
-// needsPrelude reports whether a program uses errors.New, fmt.Errorf or
-// recover, which are implemented in the GBC source prelude.
+// needsPrelude reports whether a program uses errors.New, fmt.Errorf,
+// fmt.Fprint* or recover, which are implemented in the GBC source prelude.
 func needsPrelude(files []*ast.File) bool {
 	found := false
 	for _, f := range files {
@@ -39,7 +39,7 @@ func needsPrelude(files []*ast.File) bool {
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Errorf" {
+			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Errorf" || strings.HasPrefix(sel.Sel.Name, "Fprint")) {
 				found = true
 			}
 			if id, ok := n.(*ast.Ident); ok && id.Name == "recover" {

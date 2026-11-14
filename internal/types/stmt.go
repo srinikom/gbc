@@ -3,6 +3,7 @@ package types
 import (
 	"go/ast"
 	"go/token"
+	"strings"
 
 	"gbc/internal/diag"
 )
@@ -345,7 +346,7 @@ func (c *checker) stmt(s ast.Stmt) {
 		c.expr(s.Call, nil)
 		c.deferLit = nil
 		ci := c.info.Calls[s.Call]
-		if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && ci.Name == "Errorf") {
+		if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && (ci.Name == "Errorf" || strings.HasPrefix(ci.Name, "F"))) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		} else if ci != nil && ci.Kind == CallValue {
 			if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); !ok {

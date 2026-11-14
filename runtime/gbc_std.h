@@ -7,14 +7,10 @@
 #ifndef GBC_STD_H
 #define GBC_STD_H
 
-/* Owned []byte and view[byte] arguments/results: the same leading layout
- * as the compiler's slice and view structs (ptr, len[, cap]). An owned
- * []byte argument is consumed by the extern. */
-typedef struct { uint8_t *ptr; int64_t len; int64_t cap; } gbc_sbytes;
-typedef struct { uint8_t *ptr; int64_t len; } gbc_sbview;
-#define GBC_AS_BYTES(x) ({ __auto_type _ab = (x); gbc_sbytes _bb; memcpy(&_bb, &_ab, sizeof _bb); _bb; })
-#define GBC_AS_BVIEW(x) ({ __auto_type _av = (x); gbc_sbview _bv; memcpy(&_bv, &_av, sizeof _bv); _bv; })
-#define GBC_FROM_BYTES(T, x) ({ gbc_sbytes _fb = (x); T _ft; memcpy(&_ft, &_fb, sizeof _ft); _ft; })
+#include <errno.h>
+#include <fcntl.h>
+#include <time.h>
+#include <unistd.h>
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -181,6 +177,112 @@ static gbc_string gbc_std_strconv_QuoteRune(int32_t r) {
 	gbc_buf b = {0};
 	gbc_fmt_quote_rune(&b, r);
 	return gbc_buf_to_string(&b);
+}
+
+/* ---- os (docs/design/0015-stdlib-io.md) ----
+ * System calls return a result >= 0 or -errno. Paths are copied into a
+ * NUL-terminated buffer; a path containing NUL fails with EINVAL (Go). */
+static char *gbc_std_cpath(const gbc_string *p) {
+	if (memchr(p->ptr, 0, (size_t)p->len)) return NULL;
+	char *c = (char *)gbc_alloc(p->len + 1);
+	if (p->len) memcpy(c, p->ptr, (size_t)p->len);
+	return c;
+}
+static int64_t gbc_std_os_sysOpen(const gbc_string *path, int64_t flag, uint32_t perm) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int fd;
+	do fd = open(c, (int)flag | O_CLOEXEC, (mode_t)perm);
+	while (fd < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	if (fd < 0) return -e;
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return fd;
+}
+static int64_t gbc_std_os_sysRead(int64_t fd, gbc_sbview p) {
+	if (fd == 0) fflush(stdout); /* prompts printed before reading stdin appear */
+	ssize_t n;
+	do n = read((int)fd, p.ptr, (size_t)p.len);
+	while (n < 0 && errno == EINTR);
+	return n < 0 ? -errno : (int64_t)n;
+}
+/* writes all of p[0:n]: the count, or -errno */
+static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n) {
+	if (fd == 1 || fd == 2) fflush(stdout); /* keep order with fmt.Print */
+	int64_t done = 0;
+	while (done < n) {
+		ssize_t w = write((int)fd, p + done, (size_t)(n - done));
+		if (w < 0) {
+			if (errno == EINTR) continue;
+			return -errno;
+		}
+		done += w;
+	}
+	return done;
+}
+static int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_os_writeAll(fd, p.ptr, p.len); }
+static int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s) { return gbc_std_os_writeAll(fd, s->ptr, s->len); }
+static int64_t gbc_std_os_sysClose(int64_t fd) {
+	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	/* the descriptor is released even when close reports an error (Linux) */
+	return close((int)fd) < 0 && errno != EINTR ? -errno : 0;
+}
+static int64_t gbc_std_os_sysUnlink(const gbc_string *path) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int r = unlink(c), e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static const char *gbc_std_os_env(const gbc_string *key) {
+	char *c = gbc_std_cpath(key);
+	if (!c) return NULL;
+	const char *v = getenv(c);
+	gbc_free(c);
+	return v;
+}
+static gbc_string gbc_std_os_sysGetenv(const gbc_string *key) {
+	const char *v = gbc_std_os_env(key);
+	gbc_buf b = {0};
+	if (v) gbc_buf_cstr(&b, v);
+	return gbc_buf_to_string(&b);
+}
+static bool gbc_std_os_sysHasenv(const gbc_string *key) { return gbc_std_os_env(key) != NULL; }
+static int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
+static gbc_string gbc_std_os_sysArg(int64_t i) {
+	gbc_buf b = {0};
+	if (i >= 0 && i < gbc_argc) gbc_buf_cstr(&b, gbc_argv[i]);
+	return gbc_buf_to_string(&b);
+}
+static void gbc_std_os_sysExit(int64_t code) { gbc_exit(code); }
+
+/* ---- time ---- */
+static int64_t gbc_std_clock(clockid_t id) {
+	struct timespec ts;
+	clock_gettime(id, &ts);
+	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+static int64_t gbc_std_time_wallNow(void) { return gbc_std_clock(CLOCK_REALTIME); }
+static int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MONOTONIC); }
+static void gbc_std_time_sleep(int64_t ns) {
+	if (ns <= 0) return;
+	struct timespec ts = { ns / 1000000000, ns % 1000000000 };
+	while (nanosleep(&ts, &ts) < 0 && errno == EINTR) {}
+}
+
+/* ---- bufio ---- */
+static int64_t gbc_std_bufio_indexByte(gbc_sbview p, uint8_t c) {
+	const uint8_t *q = p.len ? memchr(p.ptr, c, (size_t)p.len) : NULL;
+	return q ? (int64_t)(q - p.ptr) : -1;
+}
+/* copy (*s)[off:] into dst: the number of bytes copied */
+static int64_t gbc_std_bufio_copyString(gbc_sbview dst, const gbc_string *s, int64_t off) {
+	int64_t n = s->len - off;
+	if (n > dst.len) n = dst.len;
+	if (n <= 0) return 0;
+	memcpy(dst.ptr, s->ptr + off, (size_t)n);
+	return n;
 }
 
 #endif

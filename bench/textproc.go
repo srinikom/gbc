@@ -1,3 +1,5 @@
+//go:build ignore
+
 package main
 
 // M13.2 standard library: word frequencies over generated text with

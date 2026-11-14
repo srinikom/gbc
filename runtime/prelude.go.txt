@@ -1,8 +1,8 @@
 package errors
 
 // GBC source prelude: compiled into programs that use errors.New or
-// fmt.Errorf (docs/design/0005-interfaces.md) or recover
-// (docs/design/0009-panics.md).
+// fmt.Errorf (docs/design/0005-interfaces.md), recover
+// (docs/design/0009-panics.md) or fmt.Fprint* (0015-stdlib-io.md).
 
 // Every errors.New value has a unique identity; copies of a sentinel
 // error share it (docs/design/0014-stdlib.md). id must stay the first
@@ -51,3 +51,27 @@ type __gbc_runtimeError struct{ msg string }
 func (e ref[__gbc_runtimeError]) Error() string { return clone(e.msg) }
 
 func __gbc_runtimeErrorNew(s string) error { return &__gbc_runtimeError{msg: s} }
+
+// fmt.Fprint* (docs/design/0015-stdlib-io.md): the formatted text is
+// written with one Write call on the borrowed writer.
+type __gbc_writer interface {
+	Write(p view[byte]) (int, error)
+}
+
+type __gbc_mutWriter interface {
+	Write(mut, p view[byte]) (int, error)
+}
+
+// __gbc_strBytes converts a string to []byte, adopting its buffer when
+// it owns one (gbc_strBytes in the runtime).
+func __gbc_strBytes(s string) []byte
+
+func __gbc_fprint(w ref[__gbc_writer], s string) (int, error) {
+	b := __gbc_strBytes(s)
+	return w.Write(b[:])
+}
+
+func __gbc_fprintMut(w mut[__gbc_mutWriter], s string) (int, error) {
+	b := __gbc_strBytes(s)
+	return w.Write(b[:])
+}

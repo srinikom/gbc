@@ -257,6 +257,12 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
 		c.info.ErrorString = tn
 	}
+	if f, ok := c.pkg.objs["__gbc_fprint"].(*Func); ok {
+		c.info.Fprint = f
+	}
+	if f, ok := c.pkg.objs["__gbc_fprintMut"].(*Func); ok {
+		c.info.FprintMut = f
+	}
 	if f, ok := c.pkg.objs[RuntimeErrorNewName].(*Func); ok {
 		c.info.RuntimeErrorNew = f
 	}
@@ -292,6 +298,17 @@ func (c *checker) constDecl(d *ast.GenDecl) {
 		var t *Type
 		if typ != nil {
 			t = c.typ(typ)
+			// constants are declared before underlying types are
+			// resolved (array lengths may use them); a constant of a
+			// defined type (type Mode uint32; const P Mode = 7) needs
+			// its underlying type now. Type names are resolved on
+			// demand when defined by a predeclared type, whose
+			// resolution cannot depend on constants.
+			if t.Kind == Named && t.Name.Spec != nil && !t.Name.resolved {
+				if id, ok := t.Name.Spec.Type.(*ast.Ident); ok && c.pkg.Lookup(id.Name) == universe.Lookup(id.Name) {
+					c.resolveNamed(t.Name) // a predeclared underlying type
+				}
+			}
 		}
 		for i, name := range vs.Names {
 			if i >= len(values) {
@@ -826,14 +843,14 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case t.Kind == Slice && Identical(t.Elem, TUint8): // owned []byte
 			return true
-		case param && t.Kind == View && Identical(t.Elem, TUint8):
+		case param && (t.Kind == View || t.Kind == MutView) && Identical(t.Elem, TUint8):
 			return true
 		}
 		return IsBasic(t) && t.Kind != String
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], []byte, view[byte])", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], []byte, view[byte], mutview[byte])", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
