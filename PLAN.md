@@ -30,11 +30,18 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M13.2 | Standard library I ✅ | `strings`, `strconv`, `math`, `unicode/utf8`, `unicode`, `sort`/`slices` written in GBC and embedded (compiled only when imported); generic library functions as built-ins with fixed GBC signatures; `&"literal"` borrows; error identity, sentinel errors, `errors.Is`; `append(dst, src...)` — `docs/design/0014-stdlib.md` | proposal; differential tests vs Go (generated inputs); destructor-counted sort with panicking comparator; GC audit |
 | M13.3 | Standard library II ✅ | `os` (Args, Exit, Getenv, ReadFile, WriteFile, files closed on drop), `io`, `bufio` (borrowing Scanner, Reader, Writer), `time` (Now, Since, Duration, Sleep), `fmt.Fprint*` — `docs/design/0015-stdlib-io.md` | proposal; fd counters for file cleanup; differential tests vs Go; GC audit |
 | M14 | Go → GBC translator ✅ | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent; patterns for sort comparators, `wg.Add`/`Done` → `wg.Go`, `sync.Mutex` → `mutex[T]`, mutable globals → atomics / initializer functions, interface boxing; opt-in `-clone` and `-rc` (`rc[cell[T]]`) — `docs/design/0016-translator.md` | proposal; translated corpus compiles and matches `go run` output |
+| M15 | User-space scheduler | goroutines multiplexed onto `GBC_MAXPROCS` worker threads: assembly context switch, mmap'd fixed-size stacks with guard pages, per-goroutine panic/alloc state, run queues with work stealing, timers for `time.Sleep`, syscall handoff for blocking I/O, unchanged deadlock detection, ASan/TSan fiber annotations, `-sched=threads` kept — `docs/design/0017-scheduler.md` (M15.1 N:1 → M15.2 M:N → M15.3 syscalls → M15.4 sanitizers/bench) | proposal; all concurrency fixtures pass on both backends; new stress/overflow/sleep fixtures; ASan/TSan clean; pingpong ≤ 2× Go |
 
 ## Decisions needed (open)
 
-None at the moment; per-milestone questions are listed in the design
-documents' "Unresolved questions" sections.
+* M15 (docs/design/0017-scheduler.md, "Decisions needed"): default
+  backend (recommend `-sched=user` after M15.2), default goroutine stack
+  size (recommend 256 KiB reserved, lazily committed, `-stack`), preemption
+  (recommend cooperative + `runtime.Gosched` only), `runtime` surface
+  (recommend `Gosched`, `NumGoroutine`, `GOMAXPROCS` query).
+
+Other per-milestone questions are listed in the design documents'
+"Unresolved questions" sections.
 
 ## Decisions made
 

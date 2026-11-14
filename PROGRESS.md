@@ -26,6 +26,7 @@ Last updated: 2026-11-14.
 | M13.2 | Standard library I (`strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`, `slices`, `errors.Is`) | ✅ done |
 | M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
 | M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
+| M15 | User-space scheduler (M:N goroutines, `docs/design/0017-scheduler.md`) | 📝 proposed |
 
 ## Test inventory
 
@@ -651,3 +652,8 @@ the `gbc check` rounds of the repair loop (1–4 rounds here).
   benchmark twins, 150 s `FuzzTranslate` clean (≈ 400k inputs).
   Translated benchmarks run at parity with the hand-written GBC
   versions.
+* 2026-11-14 — M15 user-space scheduler proposed
+  (docs/design/0017-scheduler.md): M:N goroutines on worker threads with
+  assembly context switches, guarded mmap stacks, per-goroutine panic
+  state, work stealing, timers, syscall handoff, sanitizer fiber
+  annotations; four implementation steps; decisions listed in PLAN.md.
