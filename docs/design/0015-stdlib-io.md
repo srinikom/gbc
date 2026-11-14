@@ -1,6 +1,6 @@
 # 0015 — Standard library II: os, io, bufio, time
 
-Status: proposed (M13.3). Builds on 0014 (standard library I), 0013
+Status: implemented (M13.3). Builds on 0014 (standard library I), 0013
 (packages), 0008 (lifetimes, borrowing structs), 0005 (interfaces,
 errors), 0010 (concurrency).
 
@@ -160,6 +160,83 @@ provided (`t.Unix()` and friends are).
   newline, long tokens).
 * GC audit: `open`, `read`, `write`, `close`, `unlink`, `clock_gettime`,
   `nanosleep`, `getenv` added to the allow-list.
+
+## Implementation notes (M13.3)
+
+Decisions taken while implementing, within the approved design:
+
+* **Extras.** Also provided: `os.IsPermission`, `os.ErrInvalid`,
+  `os.Errno`, `os.ModePerm`, `os.O_SYNC`; `io.ErrShortWrite`,
+  `io.ErrNoProgress`; `bufio.NewReaderSize`, `NewWriterSize`,
+  `Reader.Read`/`UnreadRune`/`Size`/`Buffered`, `Writer.Size`;
+  `Duration.Abs`/`Round`/`Truncate`; `time.Unix(sec, nsec)`,
+  `time.UnixMilli`, `Time.UnixMicro`/`Nanosecond`/`IsZero`;
+  `utf8.FullRune`.
+* **No `uintptr`.** `File.Fd()` returns `int` and `Errno` is an `int`
+  type with Go's Linux messages ("no such file or directory"); unknown
+  numbers print as `errno N`.
+* **File state.** `File` is `struct{h int; name string; std bool}` with
+  `h` = descriptor + 1, so a zero `File` is a closed file and never
+  closes descriptor 0. `Read`/`Write`/`Close` on a closed file return a
+  `*PathError` wrapping `ErrClosed`. `Write` writes everything (retrying
+  short writes and `EINTR`); on an error it reports 0 bytes written.
+  Descriptors are opened with `O_CLOEXEC`.
+* **Ordering with `fmt`.** `fmt.Print*` writes through C stdio; writing
+  to descriptor 1 or 2, or reading descriptor 0, first flushes stdout, so
+  output stays in program order and prompts appear before reads.
+* **Descriptor leak check.** The runtime counts successful `open`s and
+  `close`s; `-leakcheck` reports `N file(s) not closed` (exit status 3)
+  next to leaked memory. The standard streams are not counted.
+* **Writer errors.** A `bufio.Writer` returns the underlying error from
+  the call that hit it; since an `error` has one owner, later calls
+  return the new sentinel `bufio.ErrWriterFailed`.
+* **Scanner details.** `Err()` moves the error out and also ends the
+  scan (later `Scan` calls return false, as in Go). `Buffer(buf, max)`
+  uses the whole capacity of `buf` (as Go does). Because tokens are
+  ranges of the input, `ScanRunes` reports an invalid encoding with the
+  exported marker `bufio.RuneErrorToken` (-2) as token start and end; the
+  scanner then yields U+FFFD (`Text()` and `Bytes()`), matching Go. Any
+  token range outside the split function's input panics.
+* **`fmt.Fprint*`** are calls of two prelude functions taking
+  `ref[__gbc_writer]` / `mut[__gbc_mutWriter]` (chosen by the borrow
+  passed); the formatted string's buffer is adopted as the `[]byte`
+  handed to `Write`. Errors name the problem in user terms ("the Write
+  method of strings.Builder is mutating; pass a mutable borrow,
+  mut(...)"). `defer fmt.Fprint*` is rejected like `defer fmt.Errorf`.
+* **Language fixes found on the way.** Typed constants of defined basic
+  types (`type Errno int; const ENOENT Errno = 2`) were rejected
+  (constants are declared before underlying types are resolved; types
+  defined by a predeclared type are now resolved on demand), and
+  package-qualified functions could not be used as owning closures
+  (`sc.Split(bufio.ScanWords)`).
+* **`time.Time`** is `{wall, mono int64; hasMono bool}`; its zero value is
+  the Unix epoch without a monotonic reading (Go's is year 1).
+
+## Verification done
+
+* Run fixtures: `std_os` (files closed on normal return, early returns,
+  error paths and unwinding — checked by the descriptor leak check;
+  `O_EXCL`/`O_APPEND`, double `Close`, use after `Close`, `errors.Is`
+  through `PathError`, `os.Args` via `// args:`, stderr), `std_bufio`
+  (stdin via `// stdin:`, `\r\n`/empty/unterminated lines, words with
+  Unicode spaces, runes with invalid UTF-8, a custom split function,
+  `ErrTooLong`, `Reader` byte/rune/unread/`ReadString`, `Writer`
+  buffering and a failing writer), `std_time` (also identical under
+  `go run`), `os_exit` (status 7, no destructors or deferred calls,
+  flushed output), `file_leak` (a file in an `rc` cycle reported as an
+  unclosed descriptor), `conc_files` (goroutines sharing a borrowed file,
+  a file sent over a channel; TSan-clean).
+* Fail fixtures `std_io.go`, `std_io_types.go`: scanners outliving or
+  conflicting with their file, moving or closing a borrowed file,
+  `Bytes()` across `Scan`, use after move, writes/mutable borrows/moves
+  of `os` globals, wrapping a `mut`-`Write` writer, `Fprint*` writer
+  errors, `defer fmt.Fprintln`.
+* `TestStdDifferentialIO`: scanner tokenization (4 split functions, 3
+  chunk sizes, small token limits) on ~80 generated inputs, and
+  `Duration` `String`/`Abs`/`Round`/`Truncate`/`Seconds`/`Minutes`/
+  `Hours` on ~100 values, compared with Go.
+* GC audit: `std_os` and `std_bufio` link only libc (`open`, `read`,
+  `write`, `close`, `unlink`, `clock_gettime`, ...).
 
 ## Compatibility impact
 

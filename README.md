@@ -216,6 +216,21 @@ sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
 i, found := slices.BinarySearch(&names, &"bob")
 ```
 
+I/O ([`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) comes from
+`os`, `io`, `bufio` and `time`. Files close when their owner is
+destroyed (the leak check also reports unclosed descriptors), and
+buffered readers and writers borrow the stream they wrap:
+
+```go
+f, err := os.Open(path)          // path ref[string]
+if err != nil { return err }          // nothing to close
+sc := bufio.NewScanner(&f)            // borrows f: f outlives sc
+for sc.Scan() {
+	fmt.Fprintln(&os.Stderr, sc.Text())
+}
+return sc.Err()                       // f is closed here
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

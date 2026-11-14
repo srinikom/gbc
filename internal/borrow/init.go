@@ -86,7 +86,7 @@ func (c *funcChecker) initBlock(b ir.BlockID, st bitset, report bool, uw bitset)
 		if pp {
 			uw.union(st)
 		}
-		for _, a := range stmtAccesses(s) {
+		for _, a := range c.accesses(s) {
 			c.initAccess(st, a, report)
 		}
 		if pp {

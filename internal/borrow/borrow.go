@@ -75,6 +75,10 @@ type funcChecker struct {
 	fn    *ir.Func
 	diags *diag.List
 
+	// accCache memoizes stmtAccesses: every dataflow pass walks the
+	// statements again (callers must not modify the slices)
+	accCache map[ir.Stmt][]access
+
 	preds [][]ir.BlockID
 	rpo   []ir.BlockID
 	// Unwinding (docs/design/0009-panics.md): unwindPreds[l] lists the
@@ -328,6 +332,19 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 	return out
 }
 
+// accesses returns the (cached) accesses of statement s.
+func (c *funcChecker) accesses(s ir.Stmt) []access {
+	if a, ok := c.accCache[s]; ok {
+		return a
+	}
+	if c.accCache == nil {
+		c.accCache = map[ir.Stmt][]access{}
+	}
+	a := stmtAccesses(s)
+	c.accCache[s] = a
+	return a
+}
+
 func stmtAccesses(s ir.Stmt) []access {
 	var out []access
 	switch s := s.(type) {
@@ -470,7 +487,7 @@ func (c *funcChecker) buildPaths() {
 	}
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Stmts {
-			for _, a := range stmtAccesses(s) {
+			for _, a := range c.accesses(s) {
 				c.movePathPrefix(a.place)
 				usedLocals(a, func(l ir.LocalID) { c.useSites[l] = append(c.useSites[l], a.pos) })
 			}

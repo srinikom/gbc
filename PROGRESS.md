@@ -24,11 +24,12 @@ Last updated: 2026-11-13.
 | M12.2 | Shared ownership (`rc[T]`, `weak[T]`, `cell[T]`, `arc[T]`) | ✅ done |
 | M13.1 | Packages (go.mod imports, exported names, package-level variables, init order) | ✅ done |
 | M13.2 | Standard library I (`strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`, `slices`, `errors.Is`) | ✅ done |
-| M13.3–M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
+| M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
+| M14 | see PLAN.md | ⏳ not started (rejected with `unsupported` diagnostics) |
 
 ## Test inventory
 
-* `testdata/run/` — 64 programs, golden stdout, built with the leak check
+* `testdata/run/` — 70 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -41,14 +42,20 @@ Last updated: 2026-11-13.
   `std_unicode` over every code point, `std_strings`, `std_strconv`,
   `std_sort`, `sort_panic` with destructor counters and a panicking
   comparator, `error_identity`, `const_borrow`, `append_spread`,
-  `fmt_quote`). 16 are marked `// gocompat` and are also run with the Go
+  `fmt_quote`; M13.3: `std_os` with descriptor counting across early
+  returns, error paths and unwinding, `std_bufio` reading stdin given by
+  a `// stdin:` header, `std_time`, `os_exit`, `file_leak`,
+  `conc_files`). Fixtures run in a fresh temporary directory and may set
+  `// args:` and `// stdin:`. 17 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` to edge cases and seeded random inputs
   (invalid UTF-8, case folding, number syntax incl. underscores and hex
   floats, float bit patterns in every format, NaN ordering, large
-  slices); ~50k result lines compared with Go's.
+  slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
+  sizes, token limits) and `time.Duration` formatting/rounding; ~52k
+  result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 6 run programs (`sentinels`: sentinel
   errors across packages, `==` and `errors.Is` by identity) (`basic` also compared
@@ -57,7 +64,7 @@ Last updated: 2026-11-13.
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 45 programs, 445 `// ERROR category "message"`
+* `testdata/fail/` — 47 programs, 459 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -117,7 +124,10 @@ Last updated: 2026-11-13.
   non-Copy spreads, read-only/owned arguments to sorts, unordered or
   incomparable element types, by-value comparator parameters, closures
   reading the slice being sorted, `slices.Max` results outliving the
-  slice).
+  slice), and I/O (`std_io.go`, `std_io_types.go`: scanners and readers
+  outliving or conflicting with their file, closing or moving a borrowed
+  file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
+  writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
@@ -152,6 +162,7 @@ Last updated: 2026-11-13.
 | atomiccount (M12.1, 4 goroutines × 5M `atomic.Int64.Add`; same source) | 0.16 | 0.59 | 0.61 | 1408 | 2176 | yes |
 | rctree (M12.2, 1M-node DAG of `rc[cell[Node]]`, 10 mutating traversals; Go twin: `*Node`) | 0.19 | 0.29 | 0.29 | 118500 | 72320 | yes |
 | textproc (M13.2, 200k generated lines: `strings.Fields`/`TrimFunc`/`ToLower`, `strconv.Atoi`, word-count map, `sort.Slice`; Go twin borrows nothing) | 0.94 | 0.18 | 0.12 | 38868 | 25032 | yes |
+| fileio (M13.3, 1M lines via `bufio.Writer` + `fmt.Fprintf` to a file, then `bufio.Scanner` lines + `strconv.Atoi` and words; Go twin passes readers by value) | 1.05 | 0.50 | 0.40 | 1920 | 7040 | yes |
 
 (M12 numbers; GBC binaries use the default unwinding strategy. The
 non-concurrent programs are unchanged from M11: they compile without
@@ -223,7 +234,15 @@ fixtures. The growth comes from the standard-library fixtures, each of
 which type-checks, borrow-checks and emits the imported `strings`,
 `strconv`, `unicode` packages again (no package caching yet); no single
 fixture takes more than ≈ 30 ms. The same reason makes `textproc` take
-0.94 s to compile.
+0.94 s to compile. At M13.3 ≈ 900–1000 ms on all 70 fixtures (the M13.2
+tree measures ≈ 590–625 ms on the same machine, and the M13.3 compiler
+≈ 605–630 ms on the old 64 fixtures, so there is no regression); the six
+new fixtures import `os`/`io`/`bufio`/`time`. This benchmark compiles
+in one long-running process and spends ≈ 40% of its time in Go's GC
+(≈ 24 MB allocated per compile of `std_bufio`, ≈ 350 KB live); the same
+fixtures take 5–50 ms each through the CLI. Caching each statement's
+access list in the borrow checker (it was rebuilt in every dataflow
+pass, the largest allocation site) saved ≈ 6%.
 
 `textproc` (M13.2): user time is on par with Go (0.16 vs 0.14–0.18 s);
 wall time is ≈ 1.5× Go's, which overlaps GC work with the program on
@@ -233,7 +252,15 @@ other less common predicates had no ASCII fast path and binary-searched
 their range tables for every rune. The generator now also emits two
 128-entry ASCII property tables; this cut `textproc` from 0.20 to 0.16 s
 user. `strconv.Atoi` on invalid input allocates 3 times (the `NumError`,
-its copied function name and input) vs Go's 2. On the
+its copied function name and input) vs Go's 2.
+
+`fileio` (M13.3): ≈ 1.25× Go's run time with a quarter of its memory.
+The first profile was dominated by `bufio.ScanWords` decoding every byte
+with `utf8.DecodeRune` (≈ 60% of samples; Go inlines the ASCII fast
+path); `ScanWords` now has an explicit ASCII fast path, which cut the
+profiled run time by ≈ 2.7×. The remaining gap is `fmt.Fprintf`
+formatting into a fresh string per call and the split function's tuple
+result (with an `error` interface) per token. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -250,6 +277,15 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   differently); `slices.Equal`/`Contains`/`Index` need basic element
   types. `unicode` tables follow the host Go's Unicode version when
   regenerated (`go run ./stdlib/unicode/gen`).
+* I/O (M13.3): only the functions listed in
+  `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
+  signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`, time
+  formatting/zones/timers. Wrappers borrow their stream (shared), so
+  writers with a `mut` `Write` (`strings.Builder`, `bufio.Writer`)
+  cannot be wrapped; `Scanner.Err()` moves the error; a failed
+  `bufio.Writer` returns `ErrWriterFailed` after the first error;
+  `File.Write` reports 0 bytes on a partial failure; Linux only (errno
+  values and `O_*` flags).
 * Compile time: the borrow checker's loan dataflow keeps one loan bitset
   per reference local per block, so its cost grows roughly
   quadratically with the size of one function (a generated 5000-line
@@ -524,3 +560,21 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   ASan/UBSan and TSan clean; GC-free audit covers mutex and
   shared-ownership programs; 150 s fuzz run clean (2.6M executions);
   `TestMutations` clean.
+* 2026-11-13 — M13.3 standard library II: proposal 0015, implemented.
+  `os` (files own their descriptors and close on destruction, `PathError`
+  with `Is` through the errno, `Args`, `Exit`, environment), `io`
+  (`Reader`/`Writer` over views, `EOF`, `ReadAll`), `bufio` (borrowing
+  `Scanner`/`Reader`/`Writer`; split functions return token ranges),
+  `time` (Go's `Duration` formatting, monotonic `Time`, `Sleep`),
+  `fmt.Fprint*` to borrowed writers. The runtime records `argv`, counts
+  descriptors for `-leakcheck` and implements `os.Exit` without cleanup.
+  Found on the way: typed constants of defined types (`const E Errno = 2`)
+  were rejected; package-qualified functions could not become owning
+  closures; `go vet` failed on the M13.2 `textproc` benchmark (missing
+  `//go:build ignore`). 6 run fixtures (`std_time` identical to
+  `go run`), 2 fail fixtures (14 annotations), differential scanner and
+  `Duration` tests; ASan/UBSan and TSan clean; GC audit covers the I/O
+  programs (libc `open`/`read`/`write`/`close`/`unlink`/
+  `clock_gettime` only); 150 s fuzz run clean (2.36M executions).
+  `fileio` benchmark added (≈ 1.25× Go after an ASCII fast path in
+  `ScanWords`).

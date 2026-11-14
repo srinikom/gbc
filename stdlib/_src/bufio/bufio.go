@@ -367,7 +367,11 @@ func ScanWords(data view[byte], atEOF bool) (int, int, int, error) {
 	start := 0
 	for width := 0; start < len(data); start += width {
 		var r rune
-		r, width = utf8.DecodeRune(data[start:])
+		if c := data[start]; c < utf8.RuneSelf {
+			r, width = rune(c), 1 // ASCII fast path
+		} else {
+			r, width = utf8.DecodeRune(data[start:])
+		}
 		if !isSpace(r) {
 			break
 		}
@@ -375,7 +379,15 @@ func ScanWords(data view[byte], atEOF bool) (int, int, int, error) {
 	// Scan until space, marking end of word.
 	for width, i := 0, start; i < len(data); i += width {
 		var r rune
-		r, width = utf8.DecodeRune(data[i:])
+		if c := data[i]; c < utf8.RuneSelf {
+			if c > ' ' {
+				width = 1 // printable ASCII: never a space
+				continue
+			}
+			r, width = rune(c), 1
+		} else {
+			r, width = utf8.DecodeRune(data[i:])
+		}
 		if isSpace(r) {
 			return i + width, start, i, nil
 		}

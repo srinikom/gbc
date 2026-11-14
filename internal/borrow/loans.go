@@ -104,7 +104,7 @@ func (c *funcChecker) dropLiveness() {
 	// paths' maybe-uninitialized state is not enough (it cannot tell
 	// "maybe" from "definitely"), so run a small forward analysis.
 	transfer := func(s ir.Stmt, st bitset) {
-		for _, a := range stmtAccesses(s) {
+		for _, a := range c.accesses(s) {
 			if !a.place.IsLocal() || !c.dropUse[a.place.Local] {
 				continue
 			}
@@ -155,7 +155,7 @@ func (c *funcChecker) dropLiveness() {
 
 // liveStmt transforms live-after into live-before for one statement.
 func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, landing bool) {
-	acc := stmtAccesses(s)
+	acc := c.accesses(s)
 	for _, a := range acc {
 		if a.dst && a.place.IsLocal() {
 			st.clear(int(a.place.Local))
@@ -546,7 +546,7 @@ func (c *funcChecker) checkBlock(b ir.BlockID, ls loanState, liveOutB bitset) {
 	outs := make([]bitset, len(blk.Stmts)+1)
 	c.liveBlock(b, liveOutB.copy(), outs)
 	for j, s := range blk.Stmts {
-		acc := stmtAccesses(s)
+		acc := c.accesses(s)
 		// Locals used by this statement hold loans that must stay valid
 		// while its operands are evaluated.
 		used := newBitset(len(c.fn.Locals))
