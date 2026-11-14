@@ -18,7 +18,15 @@ type Var struct {
 	ID    int
 	Param bool
 	Owner *Func // function (or function literal) declaring the variable
+
+	// Package-level variables (docs/design/0013-packages.md).
+	Global bool
+	Pkg    *Package
+	spec   *globalSpec
 }
+
+// QualName is the variable's name, qualified by its package outside main.
+func (v *Var) QualName() string { return qualify(v.Pkg, v.Name) }
 
 type Const struct {
 	Name string
@@ -58,6 +66,11 @@ type Func struct {
 	// Lifes are the lifetimes in scope in the signature and body: declared
 	// type parameters and those introduced by the receiver type.
 	Lifes map[string]*Lifetime
+
+	Pkg  *Package // declaring package
+	Init bool     // a package's func init() or its variable initializer
+
+	refs refSet // package-level variables and functions the body names
 }
 
 // HasNamedLifetimes reports whether a parameter or result names a
@@ -114,14 +127,17 @@ func (f *Func) Result() *Type {
 // FullName is a stable, human readable name (Type.Method or func).
 func (f *Func) FullName() string {
 	if f.RecvBase != nil {
-		return f.RecvBase.Name + "." + f.Name
+		return f.RecvBase.QualName() + "." + f.Name
 	}
-	return f.Name
+	return qualify(f.Pkg, f.Name)
 }
 
 type Builtin struct{ Name string }
 
-type PkgName struct{ Name, Path string }
+type PkgName struct {
+	Name, Path string
+	Pkg        *Package // a package of the program (nil: compiler-provided)
+}
 
 func (o *Var) objName() string      { return o.Name }
 func (o *Const) objName() string    { return o.Name }
@@ -291,6 +307,8 @@ type Info struct {
 	FuncVals        map[*ast.Ident]*Func   // named functions used as values
 	TypeNames       []*TypeName            // in source order
 	Main            *Func
+	// Packages of the program in initialization order (main last).
+	Packages []*Package
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).

@@ -16,7 +16,19 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 	}
 	fun := unparen(e.Fun)
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
-		if id, ok := sel.X.(*ast.Ident); ok {
+		if id, pk := c.userPkg(sel.X); pk != nil {
+			switch o := c.pkgObject(sel, id, pk).(type) {
+			case nil:
+				c.argsOnly(e)
+				return invalid
+			case *Func:
+				return c.funcCall(e, o)
+			case *TypeName:
+				c.info.Types[e.Fun] = TV{Mode: TypeExpr, Type: o.Type()}
+				c.info.Types[sel.Sel] = TV{Mode: TypeExpr, Type: o.Type()}
+				return c.conversion(e, o.Type())
+			}
+		} else if id, ok := sel.X.(*ast.Ident); ok {
 			if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
 				c.info.Uses[id] = pk
 				if pk.Path == "errors" {
@@ -85,10 +97,7 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 			return c.builtin(e, o.Name, hint)
 		case *Func:
 			c.info.Uses[id] = o
-			c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
-			c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: o}
-			c.args(e, o.Params, o.Name)
-			return c.result(o)
+			return c.funcCall(e, o)
 		}
 	}
 	ft := c.expr(e.Fun, nil)
@@ -107,6 +116,15 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 	}
 	c.argsOnly(e)
 	return invalid
+}
+
+// funcCall checks a call of a declared function.
+func (c *checker) funcCall(e *ast.CallExpr, o *Func) TV {
+	c.noteRef(o)
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: o}
+	c.args(e, o.Params, exprStr(e.Fun))
+	return c.result(o)
 }
 
 // callValue checks a call of a function value (closure or func variable).
@@ -158,6 +176,10 @@ func (c *checker) args(e *ast.CallExpr, params []*Var, name string) {
 
 func (c *checker) methodCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV, m *Func, shared bool) TV {
 	c.info.Uses[sel.Sel] = m
+	c.noteRef(m)
+	if c.foreign(m.Pkg, m.Name) {
+		c.errorf(sel.Sel.Pos(), diag.Type, "%s undefined (cannot refer to unexported method %s of %s)", exprStr(sel), m.Name, m.RecvBase.QualName())
+	}
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	if m.Name == "Drop" {
 		c.errorf(sel.Sel.Pos(), diag.Type, "Drop cannot be called explicitly: it runs automatically when the value is destroyed")

@@ -539,9 +539,13 @@ func (c *funcChecker) collectLoans() {
 func (c *funcChecker) placeName(p ir.Place) string {
 	l := c.fn.Locals[p.Local]
 	proj := p.Proj
-	if l.Entry != "" && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
-		// *t for a map lookup temporary t: the entry itself
+	if (l.Entry != "" || l.Global != "") && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
+		// *t for a map lookup temporary t: the entry itself; for a
+		// package-level variable reference: the variable
 		s := l.Entry
+		if l.Global != "" {
+			s = l.Global
+		}
 		t := l.Type.Elem
 		for _, pr := range proj[1:] {
 			switch pr.Kind {

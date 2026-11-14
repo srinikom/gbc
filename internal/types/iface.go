@@ -108,6 +108,9 @@ func GoName(t *Type) string {
 		if t.Name.Name == "error" && t.Name.Methods == nil {
 			return "error"
 		}
+		if t.Name.Pkg != nil && !t.Name.Pkg.Main {
+			return t.Name.Pkg.Name + "." + t.Name.Name
+		}
 		return "main." + t.Name.Name
 	case Iface:
 		if len(t.Methods) == 0 {
@@ -462,6 +465,11 @@ func (c *checker) methodValue(e *ast.SelectorExpr, x TV, mv *MethodVal, shared b
 	if mv.Func != nil {
 		m := mv.Func
 		c.info.Uses[e.Sel] = m
+		c.noteRef(m)
+		if c.foreign(m.Pkg, m.Name) {
+			c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (cannot refer to unexported method %s of %s)", exprStr(e), m.Name, m.RecvBase.QualName())
+			return invalid
+		}
 		if m.Name == "Drop" {
 			c.errorf(e.Sel.Pos(), diag.Type, "Drop cannot be used as a value: it runs automatically when the value is destroyed")
 			return invalid

@@ -37,6 +37,16 @@ func (c *checker) chanType(e *ast.ChanType) *Type {
 // qualifiedType resolves pkg.T type names: only sync.WaitGroup, and only
 // as the type of a local variable declaration.
 func (c *checker) qualifiedType(e *ast.SelectorExpr) *Type {
+	if id, pk := c.userPkg(e.X); pk != nil {
+		switch o := c.pkgObject(e, id, pk).(type) {
+		case nil:
+			return TInvalid
+		case *TypeName:
+			return o.Type()
+		}
+		c.errorf(e.Pos(), diag.Type, "%s is not a type", exprStr(e))
+		return TInvalid
+	}
 	if id, ok := e.X.(*ast.Ident); ok {
 		if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
 			c.info.Uses[id] = pk

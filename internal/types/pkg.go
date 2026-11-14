@@ -1,0 +1,470 @@
+package types
+
+import (
+	"go/ast"
+	"go/token"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"gbc/internal/diag"
+)
+
+// Packages, package-level variables and initialization order
+// (docs/design/0013-packages.md).
+
+// Package is a package of the program.
+type Package struct {
+	Path   string
+	Name   string
+	Main   bool
+	Hidden bool   // compiler-internal (the prelude): not importable
+	Prefix string // C name prefix ("" for package main)
+	Scope  *Scope
+
+	specs []*globalSpec // package-level var specs in declaration order
+	// InitOrder lists the variable initializers in initialization order.
+	InitOrder []*GlobalInit
+	// Inits are the package's func init() in source order.
+	Inits []*Func
+	// VarInit is the synthetic function that runs InitOrder and Inits.
+	VarInit *Func
+}
+
+// GlobalInit is one package-level var spec: Vars[i] is nil for _.
+type GlobalInit struct {
+	Spec *ast.ValueSpec
+	Vars []*Var
+}
+
+// PackageSrc is the input for one package: its import path and files.
+type PackageSrc struct {
+	Path   string
+	Files  []*ast.File
+	Main   bool
+	Hidden bool
+	// Missing maps unresolvable import paths to the reason.
+	Missing map[string]string
+}
+
+type globalSpec struct {
+	spec  *ast.ValueSpec
+	vars  []*Var
+	state int // 0 unresolved, 1 resolving, 2 resolved
+	refs  refSet
+	pos   token.Pos
+}
+
+// refSet records the package-level variables and functions a function
+// body or initializer names, in first-use order.
+type refSet struct {
+	list []Object
+	seen map[Object]bool
+}
+
+func (r *refSet) add(o Object) {
+	if r.seen == nil {
+		r.seen = map[Object]bool{}
+	}
+	if !r.seen[o] {
+		r.seen[o] = true
+		r.list = append(r.list, o)
+	}
+}
+
+func qualify(p *Package, name string) string {
+	if p == nil || p.Main {
+		return name
+	}
+	return p.Name + "." + name
+}
+
+// IsExported reports whether name is exported (starts with an upper-case
+// letter).
+func IsExported(name string) bool {
+	r, _ := utf8.DecodeRuneInString(name)
+	return unicode.IsUpper(r)
+}
+
+// cPrefix returns the C name prefix of a package path.
+func cPrefix(path string) string {
+	var b strings.Builder
+	b.WriteString("P")
+	for _, r := range path {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteString("_")
+		}
+	}
+	b.WriteString("__")
+	return b.String()
+}
+
+// builtinPackages are provided by the compiler itself.
+var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync": "sync", "sync/atomic": "atomic"}
+
+// IsBuiltinPackage reports whether path names a package the compiler
+// provides without source, or rejects with a specific diagnostic.
+func IsBuiltinPackage(path string) bool {
+	switch path {
+	case "unsafe", "C", "reflect", "runtime":
+		return true
+	}
+	_, ok := builtinPackages[path]
+	return ok
+}
+
+// CheckProgram type-checks the packages of a program, given in dependency
+// order (every package after the packages it imports; main last).
+func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *Info {
+	info := newInfo()
+	ids := 0
+	pkgs := map[string]*Package{}
+	for _, src := range srcs {
+		p := &Package{Path: src.Path, Main: src.Main, Hidden: src.Hidden, Scope: NewScope(universe)}
+		if !src.Main {
+			p.Prefix = cPrefix(src.Path)
+		}
+		if len(src.Files) > 0 {
+			p.Name = src.Files[0].Name.Name
+		}
+		c := &checker{fset: fset, diags: diags, info: info, pkg: p.Scope, pkgObj: p, ids: &ids, pkgs: pkgs, litCount: map[*Func]int{}, missing: src.Missing}
+		c.scope = c.pkg
+		c.checkPackage(src.Files)
+		pkgs[src.Path] = p
+		info.Packages = append(info.Packages, p)
+	}
+	return info
+}
+
+// importPackage handles one import of a file.
+func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
+	p := c.pkgs[path]
+	if p == nil || p.Hidden {
+		if why := c.missing[path]; why != "" {
+			c.errorf(imp.Path.Pos(), diag.Unsupported, "%s", why)
+		} else {
+			c.errorf(imp.Path.Pos(), diag.Unsupported, "cannot find package %q", path)
+		}
+		return
+	}
+	name := p.Name
+	if imp.Name != nil {
+		name = imp.Name.Name
+	}
+	if name == "_" || name == "." {
+		c.unsupported(imp.Pos(), "blank or dot import")
+		return
+	}
+	if prev := c.pkg.Insert(name, &PkgName{Name: name, Path: path, Pkg: p}); prev != nil {
+		if pk, ok := prev.(*PkgName); !ok || pk.Path != path {
+			c.errorf(imp.Pos(), diag.Type, "%s redeclared in this block", name)
+		}
+	}
+}
+
+// pkgObject resolves pkg.Name for a package of the program.
+func (c *checker) pkgObject(sel *ast.SelectorExpr, id *ast.Ident, pk *PkgName) Object {
+	c.info.Uses[id] = pk
+	o := pk.Pkg.Scope.objs[sel.Sel.Name]
+	if o == nil {
+		c.errorf(sel.Sel.Pos(), diag.Type, "undefined: %s.%s", id.Name, sel.Sel.Name)
+		return nil
+	}
+	if !IsExported(sel.Sel.Name) {
+		c.errorf(sel.Sel.Pos(), diag.Type, "name %s not exported by package %s", sel.Sel.Name, pk.Pkg.Name)
+		return nil
+	}
+	if _, ok := o.(*PkgName); ok {
+		c.errorf(sel.Sel.Pos(), diag.Type, "undefined: %s.%s", id.Name, sel.Sel.Name)
+		return nil
+	}
+	c.info.Uses[sel.Sel] = o
+	return o
+}
+
+// userPkg returns the package name e refers to when e is the identifier
+// of an import of a package of the program.
+func (c *checker) userPkg(e ast.Expr) (*ast.Ident, *PkgName) {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return nil, nil
+	}
+	pk, ok := c.scope.Lookup(id.Name).(*PkgName)
+	if !ok || pk.Pkg == nil {
+		return nil, nil
+	}
+	return id, pk
+}
+
+// foreign reports whether a member named name of a type declared in
+// package p is inaccessible from the package being checked.
+func (c *checker) foreign(p *Package, name string) bool {
+	return p != nil && p != c.pkgObj && !IsExported(name) && !p.Hidden
+}
+
+// noteRef records a use of a package-level variable or function for the
+// initialization order.
+func (c *checker) noteRef(o Object) {
+	switch {
+	case c.initSpec != nil:
+		c.initSpec.refs.add(o)
+	case c.fn != nil:
+		f := c.fn
+		for f.Parent != nil {
+			f = f.Parent
+		}
+		f.refs.add(o)
+	}
+}
+
+// declareGlobals declares the variables of the package's var
+// declarations (types are resolved later, see resolveSpec).
+func (c *checker) declareGlobals(decls []*ast.GenDecl) {
+	for _, d := range decls {
+		for _, s := range d.Specs {
+			vs := s.(*ast.ValueSpec)
+			gs := &globalSpec{spec: vs, pos: vs.Pos()}
+			for _, n := range vs.Names {
+				if n.Name == "_" {
+					gs.vars = append(gs.vars, nil)
+					continue
+				}
+				v := &Var{Name: n.Name, Type: TInvalid, Pos: n.Pos(), ID: c.id(), Global: true, Pkg: c.pkgObj, spec: gs}
+				gs.vars = append(gs.vars, v)
+				c.info.Defs[n] = v
+				if n.Name == "init" || n.Name == "main" && c.pkgObj.Main {
+					c.errorf(n.Pos(), diag.Type, "cannot declare %s - must be func", n.Name)
+					continue
+				}
+				if prev := c.pkg.Insert(n.Name, v); prev != nil {
+					c.errorf(n.Pos(), diag.Type, "%s redeclared in this block", n.Name)
+				}
+			}
+			c.pkgObj.specs = append(c.pkgObj.specs, gs)
+		}
+	}
+	c.pkgObj.VarInit = &Func{Name: "__gbc_init", Pos: token.NoPos, ID: c.id(), Pkg: c.pkgObj, Init: true, Lifes: map[string]*Lifetime{}}
+}
+
+// resolveSpec checks the type and initializer of a package-level var spec
+// (once, on first use or in declaration order).
+func (c *checker) resolveSpec(gs *globalSpec) {
+	if gs.state != 0 {
+		return
+	}
+	gs.state = 1
+	saved := *c
+	c.fn = c.pkgObj.VarInit
+	c.scope = c.pkg
+	c.initSpec = gs
+	c.loopDepth, c.switchDepth, c.iotaStack, c.deferLit, c.inReturn, c.blankFirst = 0, 0, nil, nil, false, false
+	c.lifes, c.implicitLifes, c.borrowStruct, c.noNamedLifes, c.wgDecl = nil, false, nil, "a package-level variable", false
+	if vs := gs.spec; len(vs.Values) == 1 && len(vs.Names) > 1 {
+		if _, ok := Unparen(vs.Values[0]).(*ast.CallExpr); !ok {
+			c.unsupported(vs.Values[0].Pos(), "a comma-ok form in a package-level variable declaration")
+			*c = saved
+			gs.state = 2
+			return
+		}
+	}
+	c.varSpecWith(gs.spec, func(i int, n *ast.Ident, t *Type) {
+		if v := gs.vars[i]; v != nil {
+			v.Type = t
+		}
+	})
+	*c = saved
+	gs.state = 2
+	c.checkGlobalSpec(gs)
+}
+
+// checkGlobalSpec applies the type rules for package-level variables.
+func (c *checker) checkGlobalSpec(gs *globalSpec) {
+	for i, v := range gs.vars {
+		if v == nil || v.Type.Kind == Invalid {
+			continue
+		}
+		t := v.Type
+		switch {
+		case findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil:
+			c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): calling a closure needs exclusive access, which package-level variables never allow", v.Name, t)
+		case Borrows(t):
+			c.errorf(v.Pos, diag.Lifetime, "package-level variable %s cannot hold a borrow (type %s): globals cannot borrow other values", v.Name, t)
+		case !Sync(t):
+			c.errorf(v.Pos, diag.Send, "package-level variable %s has type %s, which goroutines cannot share: %s", v.Name, t, notSyncWhy(t))
+		case t.Kind == WaitGroup:
+		case len(gs.spec.Values) == 0 && !Zeroable(t):
+			c.errorf(v.Pos, diag.Type, "package-level variable %s of type %s needs an initializer (the type has no zero value)", v.Name, t)
+		default:
+			c.checkGlobalIface(gs, i, v)
+		}
+	}
+}
+
+// checkGlobalIface requires the initializer of an interface-typed global
+// to show that the dynamic value is Sync.
+func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
+	t := v.Type
+	if !IsIface(t) {
+		if findKind(t, map[*TypeName]bool{}, Iface) != nil {
+			c.errorf(v.Pos, diag.Send, "package-level variable %s of type %s holds interface values, whose dynamic types might not be safe to share between goroutines", v.Name, t)
+		}
+		return
+	}
+	if len(gs.spec.Values) != len(gs.vars) {
+		if len(gs.spec.Values) == 0 {
+			return // nil
+		}
+		c.errorf(v.Pos, diag.Send, "package-level variable %s of interface type %s must be initialized from a concrete value (or errors.New/fmt.Errorf), so that it is known to be safe to share between goroutines", v.Name, t)
+		return
+	}
+	e := Unparen(gs.spec.Values[i])
+	x := c.info.Types[e]
+	switch {
+	case x.Type == TUNil:
+		return
+	case !IsIface(x.Type):
+		if !Sync(x.Type) {
+			c.errorf(e.Pos(), diag.Send, "package-level variable %s holds a %s, which goroutines cannot share: %s", v.Name, x.Type, notSyncWhy(x.Type))
+		}
+		return
+	}
+	if call, ok := e.(*ast.CallExpr); ok {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok {
+				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg == nil && (pk.Path == "errors" && sel.Sel.Name == "New" || pk.Path == "fmt" && sel.Sel.Name == "Errorf") {
+					return
+				}
+			}
+		}
+	}
+	c.errorf(e.Pos(), diag.Send, "package-level variable %s of interface type %s must be initialized from a concrete value (or errors.New/fmt.Errorf), so that it is known to be safe to share between goroutines", v.Name, t)
+}
+
+// initOrder computes the package's variable initialization order and
+// reports initialization cycles (Go's rules).
+func (c *checker) initOrder() {
+	p := c.pkgObj
+	specOf := func(o Object) *globalSpec {
+		if v, ok := o.(*Var); ok && v.Global && v.Pkg == p {
+			return v.spec
+		}
+		return nil
+	}
+	refsOf := func(o Object) []Object {
+		switch o := o.(type) {
+		case *globalSpec:
+			return o.refs.list
+		case *Var:
+			if gs := specOf(o); gs != nil {
+				return []Object{gs}
+			}
+		case *Func:
+			return o.refs.list
+		}
+		return nil
+	}
+	name := func(o Object) string {
+		switch o := o.(type) {
+		case *globalSpec:
+			for _, v := range o.vars {
+				if v != nil {
+					return v.Name
+				}
+			}
+			return "_"
+		case *Var:
+			return o.Name
+		case *Func:
+			return o.FullName()
+		}
+		return "?"
+	}
+	// deps[s]: the specs s depends on (transitively, through functions).
+	deps := map[*globalSpec]map[*globalSpec]bool{}
+	cyclic := false
+	inCycle := map[*globalSpec]bool{}
+	for _, s := range p.specs {
+		if inCycle[s] {
+			continue
+		}
+		found := false
+		set := map[*globalSpec]bool{}
+		parent := map[Object]Object{}
+		visited := map[Object]bool{s: true}
+		queue := []Object{s}
+		for len(queue) > 0 && !found {
+			o := queue[0]
+			queue = queue[1:]
+			for _, r := range refsOf(o) {
+				if r == Object(s) || specOf(r) == s {
+					// cycle: s ... o -> r(s)
+					var path []string
+					for x := o; x != nil; x = parent[x] {
+						path = append([]string{name(x)}, path...)
+						if gs := specOf(x); gs != nil {
+							inCycle[gs] = true
+						}
+						if gs, ok := x.(*globalSpec); ok {
+							inCycle[gs] = true
+						}
+						if x == Object(s) {
+							break
+						}
+					}
+					path = append(path, name(r))
+					var parts []string
+					for i := 0; i+1 < len(path); i++ {
+						if path[i] == path[i+1] {
+							continue
+						}
+						parts = append(parts, path[i]+" refers to "+path[i+1])
+					}
+					if len(parts) == 0 {
+						parts = []string{name(s) + " refers to itself"}
+					}
+					c.errorf(s.pos, diag.Type, "initialization cycle: %s", strings.Join(parts, ", "))
+					cyclic, found = true, true
+					break
+				}
+				if visited[r] {
+					continue
+				}
+				visited[r] = true
+				parent[r] = o
+				if gs := specOf(r); gs != nil {
+					set[gs] = true
+				}
+				queue = append(queue, r)
+			}
+		}
+		deps[s] = set
+	}
+	if cyclic {
+		return
+	}
+	done := map[*globalSpec]bool{}
+	for len(done) < len(p.specs) {
+		for _, s := range p.specs {
+			if done[s] {
+				continue
+			}
+			ready := true
+			for d := range deps[s] {
+				if !done[d] {
+					ready = false
+					break
+				}
+			}
+			if ready {
+				done[s] = true
+				p.InitOrder = append(p.InitOrder, &GlobalInit{Spec: s.spec, Vars: s.vars})
+				break
+			}
+		}
+	}
+}
+
+func (*globalSpec) objName() string { return "" }

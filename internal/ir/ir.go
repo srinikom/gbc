@@ -51,6 +51,9 @@ type Local struct {
 	// Entry names the map entry (source text "m[k]") a MapRef temporary
 	// points at, for diagnostics.
 	Entry string
+	// Global names the package-level variable a GlobalRef temporary
+	// points at, for diagnostics.
+	Global string
 }
 
 // Display returns a user-facing name for diagnostics.
@@ -278,6 +281,14 @@ type Aggregate struct {
 	Ops  []Operand
 }
 
+// GlobalRef yields a reference (type ref/mut[T], Raw) to a package-level
+// variable (docs/design/0013-packages.md). It carries no loan: globals
+// live for the whole program. Mut is used only by initializers.
+type GlobalRef struct {
+	Var *types.Var
+	Mut bool
+}
+
 // Take moves a value out of a place and leaves its zero value behind.
 type Take struct{ Place Place }
 
@@ -304,6 +315,7 @@ func (Call) isRvalue()        {}
 func (Builtin) isRvalue()     {}
 func (Aggregate) isRvalue()   {}
 func (Take) isRvalue()        {}
+func (GlobalRef) isRvalue()   {}
 func (Fmt) isRvalue()         {}
 func (CallIface) isRvalue()   {}
 func (TypeTest) isRvalue()    {}
@@ -517,6 +529,11 @@ func ProjType(t *types.Type, pr Proj) *types.Type {
 type Program struct {
 	Funcs []*Func // includes lifted function literals
 	Main  *Func
+	// Inits are the packages' initialization functions in order
+	// (docs/design/0013-packages.md); Globals the package-level variables
+	// in initialization order.
+	Inits   []*Func
+	Globals []*types.Var
 	Info  *types.Info
 	lits  map[*types.Func]*Func
 	// thunks: lifted functions of method values, by name
@@ -648,6 +665,11 @@ func (f *Func) RvalueString(r Rvalue) string {
 		return fmt.Sprintf("%s{%s}", r.Type, f.ops(r.Ops))
 	case *Take:
 		return "take " + f.PlaceString(r.Place)
+	case *GlobalRef:
+		if r.Mut {
+			return "globalref mut " + r.Var.QualName()
+		}
+		return "globalref " + r.Var.QualName()
 	case *Fmt:
 		return fmt.Sprintf("fmt.%s(%s)", r.Name, f.ops(r.Args))
 	}

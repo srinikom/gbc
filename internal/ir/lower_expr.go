@@ -84,7 +84,7 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	if t != nil && t.Kind == types.OwnFn && et.Kind == types.Fn {
 		// a named function as an owning closure (no environment)
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncVals[types.Unparen(e).(*ast.Ident)], Type: t}, true, e.Pos())
+		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncVals[b.unq(e).(*ast.Ident)], Type: t}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if t != nil && types.IsView(t) && !types.Identical(et, t) && types.Coercible(et, t) {
@@ -252,7 +252,7 @@ func (b *builder) placeM(e ast.Expr, m placeMode) Place {
 	if inner == pmInsert {
 		inner = pmMut
 	}
-	switch e := types.Unparen(e).(type) {
+	switch e := b.unq(e).(type) {
 	case *ast.Ident:
 		return b.varPlace(e)
 	case *ast.SelectorExpr:
@@ -305,7 +305,7 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 	if tv.Mode == types.Variable {
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	}
-	switch e := types.Unparen(e).(type) {
+	switch e := b.unq(e).(type) {
 	case *ast.Ident:
 		if f := b.info.FuncVals[e]; f != nil {
 			return &FuncValue{Func: f, Type: tv.Type}

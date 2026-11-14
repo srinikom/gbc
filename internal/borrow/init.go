@@ -268,6 +268,15 @@ func (c *funcChecker) isDescendant(x, anc int) bool {
 // checkMovable reports moves out of places that are not move paths and
 // partial moves out of types with Drop.
 func (c *funcChecker) checkMovable(a access, whole bool) {
+	if l := c.fn.Locals[a.place.Local]; l.Global != "" && len(a.place.Proj) > 0 {
+		name := c.placeName(a.place)
+		if len(a.place.Proj) == 1 {
+			c.errorf(a.pos, diag.Move, "cannot move out of package-level variable %s (borrow it with &%s, or copy it with clone(%s))", name, name, name)
+		} else {
+			c.errorf(a.pos, diag.Move, "cannot move out of %s, which is part of package-level variable %s (borrow it, or copy it with clone(...))", name, l.Global)
+		}
+		return
+	}
 	t := c.fn.Locals[a.place.Local].Type
 	for _, pr := range a.place.Proj {
 		switch pr.Kind {
@@ -316,6 +325,27 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 
 // checkMutable rejects writes/exclusive access through shared references.
 func (c *funcChecker) checkMutable(a access) {
+	if l := c.fn.Locals[a.place.Local]; l.Global != "" && l.Type.Kind == types.Ref && len(a.place.Proj) > 0 && !c.throughOther(a.place) {
+		const why = "package-level variables are read-only after initialization; use an atomic, mutex[T] or rwmutex[T] for shared mutable state"
+		name := c.placeName(a.place)
+		of := ""
+		if len(a.place.Proj) > 1 {
+			of = " (part of package-level variable " + l.Global + ")"
+		}
+		switch {
+		case a.mapOp != "":
+			c.errorf(a.pos, diag.Mutability, "cannot %s map %s%s: %s", a.mapOp, name, of, why)
+		case a.call:
+			c.errorf(a.pos, diag.Mutability, "cannot call %s%s: calling a closure may update its captured state, and %s", name, of, why)
+		case a.kind == accBorrowMut:
+			c.errorf(a.pos, diag.Mutability, "cannot borrow %s%s as mutable: %s", name, of, why)
+		case a.kind == accTake:
+			c.errorf(a.pos, diag.Mutability, "cannot take %s%s: %s", name, of, why)
+		default:
+			c.errorf(a.pos, diag.Mutability, "cannot assign to %s%s: %s", name, of, why)
+		}
+		return
+	}
 	t := c.fn.Locals[a.place.Local].Type
 	for i, pr := range a.place.Proj {
 		if pr.Kind == ir.ProjDeref && t.Kind == types.View {
@@ -392,4 +422,18 @@ func guardName(t *types.Type) string {
 		return "lock guard"
 	}
 	return "read-lock guard (RLock)"
+}
+
+// throughOther reports whether place p (rooted at a package-level variable
+// reference) passes through another reference, box or handle after the
+// variable itself, so that the access is judged by that indirection.
+func (c *funcChecker) throughOther(p ir.Place) bool {
+	t := c.fn.Locals[p.Local].Type
+	for i, pr := range p.Proj {
+		if i > 0 && pr.Kind == ir.ProjDeref {
+			return true
+		}
+		t = ir.ProjType(t, pr)
+	}
+	return false
 }

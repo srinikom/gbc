@@ -1383,12 +1383,42 @@ static bool gbc_leaked(void) {
 	return false;
 }
 
+/* Package-level variables (docs/design/0013-packages.md) are destroyed
+ * at exit, in reverse initialization order, only when no other goroutine
+ * is alive: running or blocked goroutines may hold borrows of them (the
+ * leak check is skipped in that case too). */
+static void (*gbc_globals_drop)(void);
+
+static void gbc_drop_globals(void) {
+	void (*f)(void) = gbc_globals_drop;
+	gbc_globals_drop = NULL;
+	if (!f)
+		return;
+#ifdef GBC_THREADS
+	/* Give goroutines that are still running (typically finishing after
+	 * their last send) up to ~100ms to exit; blocked ones never will. */
+	for (int i = 0; i < 100; i++) {
+		gbc_lock();
+		int64_t others = gbc_ngor - 1, running = others - gbc_nblocked;
+		gbc_unlock();
+		if (others == 0 || running <= 0)
+			break;
+		struct timespec ts = {0, 1000000};
+		nanosleep(&ts, NULL);
+	}
+#endif
+	if (gbc_others() == 0)
+		f();
+}
+
 static void gbc_finish(void) {
 	fflush(stdout);
 #ifdef GBC_THREADS
 	if (gbc_leakcheck_on())
 		gbc_quiesce();
 #endif
+	gbc_drop_globals();
+	fflush(stdout);
 	if (gbc_leaked()) exit(3);
 }
 
@@ -1416,6 +1446,8 @@ __attribute__((noreturn, cold)) static void gbc_die(void) {
 	gbc_iface_drop(&gbc_pval);
 	free(gbc_pmsg);
 	free(gbc_pchain);
+	gbc_drop_globals();
+	fflush(stdout);
 	if (gbc_leaked()) exit(3);
 #endif
 	exit(2);

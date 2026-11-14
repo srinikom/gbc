@@ -19,7 +19,7 @@ type checker struct {
 	fn          *Func
 	loopDepth   int
 	switchDepth int
-	nextID      int
+	ids         *int // shared by the packages of a program
 	iotaStack   []int64
 	litCount    map[*Func]int
 	deferLit    *ast.FuncLit // literal of the defer statement being checked
@@ -33,33 +33,35 @@ type checker struct {
 	noNamedLifes  string               // non-empty: naming lifetimes is not allowed here (what)
 
 	wgDecl bool // resolving the type of a local variable declaration (sync.WaitGroup allowed)
+
+	// packages (docs/design/0013-packages.md)
+	pkgObj   *Package
+	pkgs     map[string]*Package // checked packages by path
+	initSpec *globalSpec         // package-level var spec being checked
+	missing  map[string]string   // unresolvable imports and why
 }
 
-// Check type-checks a package (all files must belong to package main).
+// Check type-checks a single package main.
 func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
-	c := &checker{
-		fset:  fset,
-		diags: diags,
-		info: &Info{
-			Types:      map[ast.Expr]TV{},
-			Defs:       map[*ast.Ident]Object{},
-			Uses:       map[*ast.Ident]Object{},
-			Calls:      map[*ast.CallExpr]*CallInfo{},
-			Fields:     map[*ast.SelectorExpr]int{},
-			Implicit:   map[ast.Node]*Var{},
-			Asserts:    map[*ast.TypeAssertExpr]*AssertInfo{},
-			Switches:   map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
-			MethodVals: map[*ast.SelectorExpr]*MethodVal{},
-			MapIndex:   map[*ast.IndexExpr]*MapIndex{},
-			Recvs:      map[*ast.UnaryExpr]*RecvInfo{},
-			Lits:       map[*ast.FuncLit]*Func{},
-			FuncVals:   map[*ast.Ident]*Func{},
-		},
-		pkg: NewScope(universe),
+	return CheckProgram(fset, []*PackageSrc{{Path: "main", Files: files, Main: true}}, diags)
+}
+
+func newInfo() *Info {
+	return &Info{
+		Types:      map[ast.Expr]TV{},
+		Defs:       map[*ast.Ident]Object{},
+		Uses:       map[*ast.Ident]Object{},
+		Calls:      map[*ast.CallExpr]*CallInfo{},
+		Fields:     map[*ast.SelectorExpr]int{},
+		Implicit:   map[ast.Node]*Var{},
+		Asserts:    map[*ast.TypeAssertExpr]*AssertInfo{},
+		Switches:   map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
+		MethodVals: map[*ast.SelectorExpr]*MethodVal{},
+		MapIndex:   map[*ast.IndexExpr]*MapIndex{},
+		Recvs:      map[*ast.UnaryExpr]*RecvInfo{},
+		Lits:       map[*ast.FuncLit]*Func{},
+		FuncVals:   map[*ast.Ident]*Func{},
 	}
-	c.scope = c.pkg
-	c.checkPackage(files)
-	return c.info
 }
 
 func (c *checker) errorf(pos token.Pos, cat, format string, args ...any) *diag.Diagnostic {
@@ -70,15 +72,20 @@ func (c *checker) unsupported(pos token.Pos, what string) {
 	c.errorf(pos, diag.Unsupported, "%s is not supported by GBC (see docs/design/0001-ownership-model.md)", what)
 }
 
-func (c *checker) id() int { c.nextID++; return c.nextID }
+func (c *checker) id() int { *c.ids++; return *c.ids }
 
 func (c *checker) checkPackage(files []*ast.File) {
 	var typeSpecs []*ast.TypeSpec
 	var funcs []*ast.FuncDecl
-	var consts []*ast.GenDecl
+	var consts, vars []*ast.GenDecl
 	for _, f := range files {
-		if f.Name.Name != "main" {
-			c.errorf(f.Name.Pos(), diag.Unsupported, "only package main is supported (got package %s)", f.Name.Name)
+		switch {
+		case c.pkgObj.Main && f.Name.Name != "main":
+			c.errorf(f.Name.Pos(), diag.Type, "the program's package must be package main (got package %s)", f.Name.Name)
+		case !c.pkgObj.Main && f.Name.Name == "main":
+			c.errorf(f.Name.Pos(), diag.Type, "import %q is a program (package main), not an importable package", c.pkgObj.Path)
+		case f.Name.Name != c.pkgObj.Name:
+			c.errorf(f.Name.Pos(), diag.Type, "found packages %s and %s in the same directory", c.pkgObj.Name, f.Name.Name)
 		}
 		fileScope := map[string]bool{}
 		for _, imp := range f.Imports {
@@ -132,7 +139,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 			case "reflect", "runtime":
 				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
-				c.errorf(imp.Pos(), diag.Unsupported, "import %q is not supported; only \"fmt\", \"errors\", \"sync\" and \"sync/atomic\" are available", path)
+				c.importPackage(imp, path)
 			}
 		}
 		for _, d := range f.Decls {
@@ -148,7 +155,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 				case token.CONST:
 					consts = append(consts, d)
 				case token.VAR:
-					c.errorf(d.Pos(), diag.Unsupported, "package-level variables are not supported: global ownership has no deterministic cleanup point; declare them in main and pass borrows")
+					vars = append(vars, d)
 				}
 			default:
 				c.errorf(d.Pos(), diag.Syntax, "unexpected declaration")
@@ -169,7 +176,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 			c.unsupported(ts.Pos(), "type alias")
 			continue
 		}
-		tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), LifeParams: lps}
+		tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), LifeParams: lps, Pkg: c.pkgObj}
 		if ts.Name.Name == "_" {
 			continue
 		}
@@ -180,10 +187,11 @@ func (c *checker) checkPackage(files []*ast.File) {
 		c.info.Defs[ts.Name] = tn
 		c.info.TypeNames = append(c.info.TypeNames, tn)
 	}
-	// 2. Constants (may be used in array lengths).
+	// 2. Constants (may be used in array lengths), package-level variables.
 	for _, d := range consts {
 		c.constDecl(d)
 	}
+	c.declareGlobals(vars)
 	// 3. Resolve underlying types.
 	for _, tn := range c.info.TypeNames {
 		c.resolveNamed(tn)
@@ -194,6 +202,10 @@ func (c *checker) checkPackage(files []*ast.File) {
 		if f := c.funcDecl(fd); f != nil {
 			bodies = append(bodies, f)
 		}
+	}
+	// 4b. Package-level variables: types and initializers.
+	for _, gs := range c.pkgObj.specs {
+		c.resolveSpec(gs)
 	}
 	// 5. Recursive-type and Drop validation.
 	for _, tn := range c.info.TypeNames {
@@ -229,7 +241,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if f, ok := c.pkg.objs[RuntimeErrorNewName].(*Func); ok {
 		c.info.RuntimeErrorNew = f
 	}
-	if o, ok := c.pkg.objs["main"].(*Func); !ok {
+	if !c.pkgObj.Main {
+		// no main function
+	} else if o, ok := c.pkg.objs["main"].(*Func); !ok {
 		c.errorf(token.NoPos, diag.Type, "function main is undeclared in the main package")
 	} else {
 		c.info.Main = o
@@ -241,6 +255,8 @@ func (c *checker) checkPackage(files []*ast.File) {
 	for _, f := range bodies {
 		c.funcBody(f)
 	}
+	// 7. Initialization order.
+	c.initOrder()
 }
 
 func (c *checker) constDecl(d *ast.GenDecl) {
@@ -660,7 +676,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 }
 
 func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
-	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Lifes: map[string]*Lifetime{}}
+	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Lifes: map[string]*Lifetime{}, Pkg: c.pkgObj}
 	if fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
 		if fd.Recv != nil {
 			c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters; lifetimes of the receiver type are introduced by the receiver (mut[T[a]])")
@@ -698,8 +714,10 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		default:
 			f.RecvKind = RecvValue
 		}
-		if base.Kind != Named || base.Name.Methods == nil {
-			if base.Kind != Invalid {
+		if base.Kind != Named || base.Name.Methods == nil || base.Name.Pkg != c.pkgObj {
+			if base.Kind == Named && base.Name.Methods != nil {
+				c.errorf(r.Type.Pos(), diag.Type, "cannot define new methods on non-local type %s", base)
+			} else if base.Kind != Invalid {
 				c.errorf(r.Type.Pos(), diag.Type, "invalid receiver type %s (must be a type declared in this package)", rt)
 			}
 			return nil
@@ -724,10 +742,13 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		base.Name.Methods[f.Name] = f
 	} else {
 		if f.Name == "init" {
-			c.unsupported(fd.Pos(), "init function")
-			return nil
-		}
-		if f.Name != "_" {
+			f.Init = true
+			if f.Lifes != nil && len(f.Lifes) > 0 || len(fd.Type.Params.List) > 0 || fd.Type.Results != nil && len(fd.Type.Results.List) > 0 {
+				c.errorf(fd.Name.Pos(), diag.Type, "func init must have no arguments and no return values")
+				return nil
+			}
+			c.pkgObj.Inits = append(c.pkgObj.Inits, f)
+		} else if f.Name != "_" {
 			if prev := c.pkg.Insert(f.Name, f); prev != nil {
 				c.errorf(fd.Name.Pos(), diag.Type, "%s redeclared in this block", f.Name)
 				return nil
@@ -899,7 +920,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		c.litCount = map[*Func]int{}
 	}
 	c.litCount[root]++
-	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned,
+	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned, Pkg: c.pkgObj,
 		Deferred: c.deferLit == e}
 	if e.Type.TypeParams != nil && len(e.Type.TypeParams.List) > 0 {
 		c.unsupported(e.Pos(), "generic function literal")

@@ -131,11 +131,30 @@ func Generate(prog *ir.Program) string {
 	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{},
 		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}}
 	g.computeNoPanic()
-	for _, fn := range prog.Funcs {
+	funcs := reachable(prog)
+	for _, fn := range funcs {
 		g.protos.WriteString(g.funcSig(fn) + ";\n")
 	}
-	for _, fn := range prog.Funcs {
+	for _, fn := range funcs {
 		g.function(fn)
+	}
+	// package-level variables (docs/design/0013-packages.md)
+	var globals strings.Builder
+	for _, v := range prog.Globals {
+		fmt.Fprintf(&globals, "static %s %s;\n", g.ctype(v.Type), globalName(v))
+	}
+	dropGlobals := false
+	for i := len(prog.Globals) - 1; i >= 0; i-- {
+		if v := prog.Globals[i]; types.NeedsDrop(v.Type) {
+			if !dropGlobals {
+				g.body.WriteString("\nstatic void gbc_drop_globals_fn(void) {\n")
+				dropGlobals = true
+			}
+			fmt.Fprintf(&g.body, "\t%s(&%s);\n", g.dropFn(v.Type), globalName(v))
+		}
+	}
+	if dropGlobals {
+		g.body.WriteString("}\n")
 	}
 	g.finishIfaces()
 	g.drainTypes()
@@ -150,6 +169,10 @@ func Generate(prog *ir.Program) string {
 	out.WriteString(g.fwd.String())
 	out.WriteString(g.defs.String())
 	out.WriteString(g.envs.String())
+	if globals.Len() > 0 {
+		out.WriteString("\n/* ---- package-level variables ---- */\n")
+		out.WriteString(globals.String())
+	}
 	out.WriteString("\n/* ---- prototypes ---- */\n")
 	out.WriteString(g.protos.String())
 	out.WriteString("\n/* ---- helpers ---- */\n")
@@ -157,7 +180,14 @@ func Generate(prog *ir.Program) string {
 	out.WriteString("\n/* ---- functions ---- */\n")
 	out.WriteString(g.body.String())
 	if prog.Main != nil {
-		fmt.Fprintf(&out, "\nint main(void) {\n\tgbc_init();\n\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
+		out.WriteString("\nint main(void) {\n\tgbc_init();\n")
+		if dropGlobals {
+			out.WriteString("\tgbc_globals_drop = gbc_drop_globals_fn;\n")
+		}
+		for _, fn := range prog.Inits {
+			fmt.Fprintf(&out, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n", funcName(fn.Src))
+		}
+		fmt.Fprintf(&out, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
 	}
 	return out.String()
 }
@@ -178,10 +208,32 @@ func sanitize(s string) string {
 }
 
 func funcName(f *types.Func) string {
-	if f.RecvBase != nil {
-		return "M_" + sanitize(f.RecvBase.Name) + "_" + sanitize(f.Name)
+	pre := ""
+	if f.Pkg != nil {
+		pre = f.Pkg.Prefix
 	}
-	return "F_" + sanitize(f.Name)
+	switch {
+	case f.RecvBase != nil:
+		return "M_" + pre + sanitize(f.RecvBase.Name) + "_" + sanitize(f.Name)
+	case f.Lit != nil:
+		// the name is qualified by the package name already
+		return "F_" + pre + sanitize(f.Name)
+	case f.Init:
+		return "F_" + pre + "init_" + strconv.Itoa(f.ID)
+	}
+	return "F_" + pre + sanitize(f.Name)
+}
+
+// globalName is the C name of a package-level variable.
+func globalName(v *types.Var) string {
+	return "G_" + v.Pkg.Prefix + sanitize(v.Name)
+}
+
+func typeNamePrefix(tn *types.TypeName) string {
+	if tn.Pkg != nil {
+		return tn.Pkg.Prefix
+	}
+	return ""
 }
 
 func fieldName(t *types.Type, i int) string {
@@ -213,7 +265,7 @@ func key(t *types.Type) string {
 	switch t.Kind {
 	case types.Named:
 		if t.Name.Underlying.Kind == types.Struct {
-			return "N:" + t.Name.Name
+			return "N:" + typeNamePrefix(t.Name) + t.Name.Name
 		}
 		return key(t.Name.Underlying)
 	case types.Struct:
@@ -312,7 +364,7 @@ func (g *gen) ctype(t *types.Type) string {
 	}
 	var name string
 	if t.Kind == types.Named {
-		name = "T_" + sanitize(t.Name.Name)
+		name = "T_" + typeNamePrefix(t.Name) + sanitize(t.Name.Name)
 	} else {
 		name = "gbc_" + g.id(t)
 	}
@@ -1076,6 +1128,8 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return f.builtin(r)
 	case *ir.Aggregate:
 		return f.aggregate(r)
+	case *ir.GlobalRef:
+		return "(&" + globalName(r.Var) + ")"
 	case *ir.Take:
 		t := f.fn.PlaceType(r.Place)
 		if types.NeedsDrop(t) {
@@ -1759,4 +1813,68 @@ func (f *fgen) callValue(r *ir.CallValue) string {
 	}
 	return fmt.Sprintf("({ gbc_fnval _c = %s; if (__builtin_expect(!_c.fn, 0)) { gbc_raise_nil(); %s; } ((%s (*)(%s))_c.fn)(%s); })",
 		f.place(r.Callee), f.fail, ret, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(args, ", "))
+}
+
+// reachable returns the functions to emit, in program order: everything
+// reachable from main, the package initializers, methods (reachable
+// through interfaces and destructors), method-value thunks and the
+// runtime's error constructors (docs/design/0013-packages.md).
+func reachable(prog *ir.Program) []*ir.Func {
+	bySrc := map[*types.Func]*ir.Func{}
+	for _, fn := range prog.Funcs {
+		bySrc[fn.Src] = fn
+	}
+	live := map[*ir.Func]bool{}
+	var work []*ir.Func
+	mark := func(fn *ir.Func) {
+		if fn != nil && !live[fn] {
+			live[fn] = true
+			work = append(work, fn)
+		}
+	}
+	for _, fn := range prog.Funcs {
+		src := fn.Src
+		if fn == prog.Main || src.RecvBase != nil || src.Decl == nil && src.Lit == nil ||
+			src == prog.Info.ErrorsNew || src == prog.Info.RuntimeErrorNew {
+			mark(fn)
+		}
+	}
+	for _, fn := range prog.Inits {
+		mark(fn)
+	}
+	rvalue := func(rv ir.Rvalue) {
+		switch r := rv.(type) {
+		case *ir.Call:
+			mark(bySrc[r.Func])
+		case *ir.FuncValue:
+			mark(bySrc[r.Func])
+		case *ir.MakeClosure:
+			mark(r.Fn)
+		}
+	}
+	for len(work) > 0 {
+		fn := work[len(work)-1]
+		work = work[:len(work)-1]
+		for _, b := range fn.Blocks {
+			for _, s := range b.Stmts {
+				switch s := s.(type) {
+				case *ir.Assign:
+					rvalue(s.Src)
+				case *ir.Eval:
+					rvalue(s.Src)
+				case *ir.Go:
+					if s.Func != nil {
+						mark(bySrc[s.Func])
+					}
+				}
+			}
+		}
+	}
+	var out []*ir.Func
+	for _, fn := range prog.Funcs {
+		if live[fn] {
+			out = append(out, fn)
+		}
+	}
+	return out
 }

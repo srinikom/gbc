@@ -1,4 +1,4 @@
-package main
+package errors
 
 // GBC source prelude: compiled into programs that use errors.New or
 // fmt.Errorf (docs/design/0005-interfaces.md) or recover

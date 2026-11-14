@@ -191,10 +191,24 @@ func (c *checker) ident(e *ast.Ident) TV {
 		return invalid
 	}
 	c.info.Uses[e] = o
+	return c.objTV(e, e, o)
+}
+
+// objTV is the operand denoted by an identifier or qualified identifier e
+// (id is the identifier naming o).
+func (c *checker) objTV(e ast.Expr, id *ast.Ident, o Object) TV {
 	switch o := o.(type) {
 	case *Var:
+		if o.Global {
+			c.noteRef(o)
+			c.resolveSpec(o.spec)
+			if o.Type.Kind == Invalid {
+				return invalid
+			}
+			return TV{Mode: Variable, Type: o.Type}
+		}
 		if o.Type.Kind == WaitGroup {
-			c.errorf(e.Pos(), diag.Type, "sync.WaitGroup %s cannot be copied, moved or borrowed; use %s.Go(func() {...}) and %s.Wait() (docs/design/0010-concurrency.md)", e.Name, e.Name, e.Name)
+			c.errorf(e.Pos(), diag.Type, "sync.WaitGroup %s cannot be copied, moved or borrowed; use %s.Go(func() {...}) and %s.Wait() (docs/design/0010-concurrency.md)", id.Name, id.Name, id.Name)
 			return invalid
 		}
 		return TV{Mode: Variable, Type: o.Type}
@@ -208,20 +222,21 @@ func (c *checker) ident(e *ast.Ident) TV {
 	case *Func:
 		sig := o.Sig()
 		if o.HasNamedLifetimes() {
-			c.errorf(e.Pos(), diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", o.Name)
+			c.errorf(e.Pos(), diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", exprStr(e))
 			return invalid
 		}
-		c.info.FuncVals[e] = o
+		c.noteRef(o)
+		c.info.FuncVals[id] = o
 		return TV{Mode: Value, Type: sig}
 	case *Builtin:
 		// Calls of builtins never get here; any other use is reported now,
 		// because an invalid type would otherwise be taken for an error
 		// reported earlier.
-		c.errorf(e.Pos(), diag.Unsupported, "built-in %s must be called directly", e.Name)
+		c.errorf(e.Pos(), diag.Unsupported, "built-in %s must be called directly", id.Name)
 		return invalid
 	case *PkgName:
 		// pkg.F(...) is resolved before checking operands
-		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", e.Name)
+		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", id.Name)
 		return invalid
 	}
 	return invalid
@@ -276,6 +291,9 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 					c.errorf(id.Pos(), diag.Type, "unknown field %s in struct literal of type %s", id.Name, t)
 					continue
 				}
+				if t.Kind == Named && c.foreign(t.Name.Pkg, id.Name) {
+					c.errorf(id.Pos(), diag.Type, "cannot refer to unexported field %s in struct literal of type %s", id.Name, t)
+				}
 				if set[i] {
 					c.errorf(id.Pos(), diag.Type, "duplicate field name %s in struct literal", id.Name)
 				}
@@ -292,6 +310,9 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 				if i >= len(u.Fields) {
 					c.errorf(el.Pos(), diag.Type, "too many values in struct literal of type %s", t)
 					break
+				}
+				if t.Kind == Named && c.foreign(t.Name.Pkg, u.Fields[i].Name) {
+					c.errorf(el.Pos(), diag.Type, "implicit assignment to unexported field %s in struct literal of type %s", u.Fields[i].Name, t)
 				}
 				set[i] = true
 				ft := u.Fields[i].Type
@@ -366,6 +387,15 @@ func derefAll(t *Type) (*Type, int, bool) {
 }
 
 func (c *checker) selector(e *ast.SelectorExpr) TV {
+	if id, pk := c.userPkg(e.X); pk != nil {
+		o := c.pkgObject(e, id, pk)
+		if o == nil {
+			return invalid
+		}
+		tv := c.objTV(e, e.Sel, o)
+		c.info.Types[e.Sel] = tv
+		return tv
+	}
 	if id, ok := e.X.(*ast.Ident); ok {
 		if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
 			c.info.Uses[id] = pk
@@ -388,6 +418,10 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	}
 	if st := StructOf(t); st != nil {
 		if i := st.FieldIndex(e.Sel.Name); i >= 0 {
+			if t.Kind == Named && c.foreign(t.Name.Pkg, e.Sel.Name) {
+				c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (field %s of %s is not exported)", exprStr(e), e.Sel.Name, t)
+				return invalid
+			}
 			c.info.Fields[e] = i
 			if mode != Variable {
 				mode = Value

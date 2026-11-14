@@ -1,11 +1,11 @@
 package main
 
 import (
-	"os"     // ERROR unsupported "import \"os\" is not supported"
+	"net"    // ERROR unsupported "cannot find package \"net\""
 	"unsafe" // ERROR unsupported "package unsafe is not supported"
 )
 
-var global int // ERROR unsupported "package-level variables are not supported"
+var global func() // ERROR unsupported "has a function type"
 
 type I interface{ ~int } // ERROR unsupported "interface type elements other than methods"
 

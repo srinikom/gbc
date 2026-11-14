@@ -58,6 +58,12 @@ func Build(info *types.Info) *Program {
 			prog.Main = fn
 		}
 	}
+	for _, p := range info.Packages {
+		if fn := buildPkgInit(prog, info, p); fn != nil {
+			prog.Funcs = append(prog.Funcs, fn)
+			prog.Inits = append(prog.Inits, fn)
+		}
+	}
 	return prog
 }
 
@@ -458,6 +464,9 @@ func (b *builder) varPlace(id *ast.Ident) Place {
 }
 
 func (b *builder) varPlaceOf(v *types.Var) Place {
+	if v.Global {
+		return b.globalPlace(v, false, token.NoPos)
+	}
 	p := Place{Local: b.vars[v]}
 	if b.capt[v] {
 		p = p.WithProj(Proj{Kind: ProjDeref})
@@ -851,6 +860,7 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 // syntactically (used to recognise in-place append).
 func (b *builder) samePlace(x, y ast.Expr) bool {
 	x, y = types.Unparen(x), types.Unparen(y)
+	x, y = b.unq(x), b.unq(y)
 	switch x := x.(type) {
 	case *ast.Ident:
 		yi, ok := y.(*ast.Ident)
@@ -1546,6 +1556,12 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 		kind = "fmown"
 	}
 	name := mv.Name() + "-" + kind
+	switch {
+	case mv.Func != nil && mv.Func.Pkg != nil:
+		name = mv.Func.Pkg.Prefix + name
+	case mv.Iface != nil && mv.Iface.Kind == types.Named && mv.Iface.Name.Pkg != nil:
+		name = mv.Iface.Name.Pkg.Prefix + name
+	}
 	if fn, ok := b.prog.thunks[name]; ok {
 		return fn
 	}

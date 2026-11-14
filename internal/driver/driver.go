@@ -61,45 +61,54 @@ type Result struct {
 
 func (r *Result) OK() bool { return !r.Diags.HasErrors() }
 
-// CompileSource compiles a single in-memory file.
+// CompileSource compiles a single in-memory file (package main; only
+// compiler-provided packages can be imported).
 func CompileSource(name string, src []byte) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
 	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
 	start := time.Now()
 	f := frontend.ParseSource(fset, name, src, diags)
-	r.Timing["parse"] = time.Since(start)
 	if f == nil {
+		r.Timing["parse"] = time.Since(start)
 		return r
 	}
-	return compileFiles(r, []*ast.File{f})
+	l := newLoader(fset, diags)
+	pkgs := l.LoadFiles([]*ast.File{f})
+	r.Timing["parse"] = time.Since(start)
+	return compilePackages(r, pkgs, l.Missing)
 }
 
-// CompilePaths compiles files or a package directory.
+// CompilePaths compiles a main package (a directory or files of one
+// directory) and the packages it imports (docs/design/0013-packages.md).
 func CompilePaths(paths []string) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
 	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
 	start := time.Now()
-	files := frontend.ParsePaths(fset, paths, diags)
+	l := newLoader(fset, diags)
+	pkgs := l.LoadProgram(paths)
 	r.Timing["parse"] = time.Since(start)
 	if diags.HasErrors() {
 		return r
 	}
-	if len(files) == 0 {
-		diags.Add(token.Position{}, diag.Syntax, "no Go source files")
-		return r
-	}
-	return compileFiles(r, files)
+	return compilePackages(r, pkgs, l.Missing)
 }
 
-func compileFiles(r *Result, files []*ast.File) (res *Result) {
+func newLoader(fset *token.FileSet, diags *diag.List) *frontend.Loader {
+	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage}
+}
+
+func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string) (res *Result) {
 	defer func() {
 		if p := recover(); p != nil {
 			r.Diags.Add(token.Position{}, diag.Internal, fmt.Sprintf("internal compiler error: %v\n%s", p, debug.Stack()))
 			res = r
 		}
 	}()
+	if r.Diags.HasErrors() {
+		return r
+	}
 	phase := func(name string, f func()) bool {
 		if r.Diags.HasErrors() {
 			return false
@@ -109,13 +118,21 @@ func compileFiles(r *Result, files []*ast.File) (res *Result) {
 		r.Timing[name] = time.Since(start)
 		return !r.Diags.HasErrors()
 	}
-	if needsPrelude(files) {
+	var srcs []*types.PackageSrc
+	var all []*ast.File
+	for _, p := range pkgs {
+		all = append(all, p.Files...)
+	}
+	if needsPrelude(all) {
 		if f := frontend.ParseSource(r.Fset, "gbc_prelude.go", []byte(gbcrt.Prelude), r.Diags); f != nil {
-			files = append(files, f)
+			srcs = append(srcs, &types.PackageSrc{Path: "gbc/prelude", Files: []*ast.File{f}, Hidden: true})
 		}
 	}
+	for _, p := range pkgs {
+		srcs = append(srcs, &types.PackageSrc{Path: p.Path, Files: p.Files, Main: p.Main, Missing: missing})
+	}
 	var info *types.Info
-	phase("check", func() { info = types.Check(r.Fset, files, r.Diags) })
+	phase("check", func() { info = types.CheckProgram(r.Fset, srcs, r.Diags) })
 	phase("lower", func() { r.Prog = ir.Build(info) })
 	phase("borrow", func() { borrow.Check(r.Prog, r.Diags) })
 	phase("codegen", func() { r.C = codegen.Generate(r.Prog) })

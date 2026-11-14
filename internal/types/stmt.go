@@ -389,9 +389,14 @@ func (c *checker) cond(e ast.Expr) {
 }
 
 func (c *checker) varSpec(vs *ast.ValueSpec) {
+	c.varSpecWith(vs, func(_ int, n *ast.Ident, t *Type) { c.declareVar(n, t) })
+}
+
+// varSpecWith checks a var spec; declare declares its i'th name.
+func (c *checker) varSpecWith(vs *ast.ValueSpec, declare func(i int, n *ast.Ident, t *Type)) {
 	var t *Type
 	if vs.Type != nil {
-		c.wgDecl = c.fn != nil
+		c.wgDecl = c.fn != nil && c.initSpec == nil
 		t = c.typ(vs.Type)
 		c.wgDecl = false
 		if t.Kind == WaitGroup && len(vs.Values) > 0 {
@@ -404,8 +409,8 @@ func (c *checker) varSpec(vs *ast.ValueSpec) {
 			c.errorf(vs.Pos(), diag.Syntax, "missing type or init expr")
 			return
 		}
-		for _, n := range vs.Names {
-			c.declareVar(n, t)
+		for i, n := range vs.Names {
+			declare(i, n, t)
 		}
 		return
 	}
@@ -443,7 +448,7 @@ func (c *checker) varSpec(vs *ast.ValueSpec) {
 		types[i] = vt
 	}
 	for i, n := range vs.Names {
-		c.declareVar(n, types[i])
+		declare(i, n, types[i])
 	}
 }
 

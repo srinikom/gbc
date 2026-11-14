@@ -254,11 +254,15 @@ type TypeName struct {
 	ID         int
 	Spec       *ast.TypeSpec
 	LifeParams []*Lifetime // borrowing struct: declared lifetime parameters
+	Pkg        *Package    // declaring package (nil: predeclared)
 	typ        *Type
 
 	resolved bool
 	cyclic   bool // contains itself by value (invalid)
 }
+
+// QualName is the type's name, qualified by its package outside main.
+func (tn *TypeName) QualName() string { return qualify(tn.Pkg, tn.Name) }
 
 func (tn *TypeName) Type() *Type {
 	if tn.typ == nil {
@@ -570,9 +574,9 @@ func (t *Type) String() string {
 			for _, l := range t.LifeArgs {
 				as = append(as, l.Name)
 			}
-			return t.Name.Name + "[" + strings.Join(as, ", ") + "]"
+			return t.Name.QualName() + "[" + strings.Join(as, ", ") + "]"
 		}
-		return t.Name.Name
+		return t.Name.QualName()
 	case Array:
 		return fmt.Sprintf("[%d]%s", t.Len, t.Elem)
 	case Slice:
