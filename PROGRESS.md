@@ -26,11 +26,11 @@ Last updated: 2026-11-14.
 | M13.2 | Standard library I (`strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`, `slices`, `errors.Is`) | ✅ done |
 | M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
 | M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
-| M15 | User-space scheduler (M:N goroutines, `docs/design/0017-scheduler.md`) | 📝 proposed |
+| M15 | User-space scheduler (M:N goroutines, `-sched`, `-stack`, `runtime` package) | ✅ done |
 
 ## Test inventory
 
-* `testdata/run/` — 71 programs, golden stdout, built with the leak check
+* `testdata/run/` — 79 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -46,9 +46,25 @@ Last updated: 2026-11-14.
   `fmt_quote`; M13.3: `std_os` with descriptor counting across early
   returns, error paths and unwinding, `std_bufio` reading stdin given by
   a `// stdin:` header, `std_time`, `os_exit`, `file_leak`,
-  `conc_files`; M14: `fmt_refspace`). Fixtures run in a fresh temporary directory and may set
-  `// args:` and `// stdin:`. 17 are marked `// gocompat` and are also run with the Go
+  `conc_files`; M14: `fmt_refspace`; M15: 8 scheduler programs
+  `sched_*.go`: a 10000-goroutine daisy chain with 1000 rounds of
+  scoped goroutines, 40 goroutines recovering panics after parking in
+  deferred calls, sleep ordering with one worker, sleep then deadlock,
+  a non-yielding spinner on two workers, `runtime.Gosched`/
+  `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow). Fixtures run in a fresh temporary directory and may set
+  `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
+  fixture runs on both goroutine runtimes (`-sched=user` and
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 17 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
+* Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
+  stress program (`testdata/sched/stress.go`: chains of stages over
+  channels of random capacities that yield, sleep, lock and spawn at
+  random, a select-based merge, mutex hammering) for 5 seeds on both
+  runtimes and 1, 2 and 8 workers, all outputs identical; a goroutine
+  blocked reading a pipe on stdin with `GBC_MAXPROCS=1` while main runs
+  1000 channel round trips (fails if the system-call handoff is
+  removed). Fixtures and scheduler tests also pass under ASan/UBSan and
+  TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` to edge cases and seeded random inputs
@@ -305,6 +321,44 @@ translator inserts the same borrows; extra `clone`s of rc handles and
 per-statement cell guards cost little). Translation time is dominated by
 the `gbc check` rounds of the repair loop (1–4 rounds here).
 
+### User-space scheduler (M15, 2026-11-14)
+
+Best of 3 wall-clock runs, 8 CPUs; `user` = default (`GBC_MAXPROCS` = 8),
+`threads` = `-sched=threads` (the M12 runtime), Go 1.26.
+
+| benchmark | user (s) | threads (s) | go (s) | note |
+|---|---|---|---|---|
+| pingpong (200k unbuffered round trips) | 0.03 | 1.48 | 0.14 | switch in user space, no futex; 48× faster than threads |
+| workerpool (4 workers, 200k jobs) | 0.14 | 0.26 | 0.08 | |
+| daisy (20000 live goroutines, 10 passes; new) | 0.31 | 2.13 | 0.10 | RSS 88 MB (threads 183 MB, Go 58 MB) |
+| spawn (1000 × 1000 scoped goroutines; new) | 1.2–1.45 | 11.1 | 0.9–1.1 | 0.17 s with 1 worker, 0.43 s with 2 |
+| mutexcount (4 × 1M under one `mutex[int]`) | 0.34 | 0.27 | 0.45–0.60 | |
+| atomiccount | 0.51 | 0.56 | 0.62 | |
+| parsum | 0.08 | 0.08 | 0.08 | |
+
+Worker scaling (ms, best of 3):
+
+| benchmark | 1 worker | 2 workers | 8 workers |
+|---|---|---|---|
+| spawn | 171 | 433 | 1241 |
+| daisy | 193 | 221 | 221 |
+| workerpool | 134 | 100 | 139 |
+| pingpong | 23 | 29 | 29 |
+| mutexcount | 73 | 471 | 240 |
+
+All proposal targets are met (pingpong ≤ 2× Go — it is 4× faster;
+workerpool ≤ 0.15 s; spawn and daisy within 3× Go). The single
+scheduler lock is the limit for spawn-heavy programs on many workers:
+creating and finishing a goroutine takes the lock about four times,
+and with 8 workers contending, `spawn` is 7× slower than with one
+(per-worker run queues with batch stealing would fix it; recorded in
+0017). Two measured fixes went in: caching up to 1024 exited stacks
+(with 64, `spawn` remapped 936 stacks per round: 9.4 s on one worker)
+and one lock acquisition per `go` statement, plus 400 spins before the
+scheduler lock sleeps (spawn on 8 workers 1.74 → 1.24 s).
+Non-concurrent programs are unaffected: they compile without
+`GBC_THREADS`.
+
 ## Known limitations
 
 * Translator (M14): see "Still rejected" in
@@ -386,9 +440,15 @@ the `gbc check` rounds of the repair loop (1–4 rounds here).
   interface values; destroying very long handle chains can overflow the
   C stack (as for boxes); strong cycles leak (reported by the leak
   checker, never collected).
-* Concurrency (M12): goroutines are OS threads (8 MiB reserved stacks);
-  one global scheduler lock; unbuffered handoffs ≈ 10× slower than Go;
-  no mutexes/atomics yet (M12.1), no timers, `context`, `runtime.Gosched`;
+* Scheduler (M15): x86-64 Linux only (other targets use OS threads);
+  cooperative — a goroutine that never blocks, sleeps or calls
+  `runtime.Gosched` keeps its worker; at most ~32 000 live goroutines
+  with the default `vm.max_map_count` (two mappings per stack); fixed
+  stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
+  panic); one global scheduler lock (spawn-heavy programs scale badly
+  past 2 workers); stdout writes through stdio are not system-call
+  handoffs; `runtime.GOMAXPROCS` only queries.
+* Concurrency (M12): one global scheduler lock; no timers, `context`;
   `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
   shared only through explicit `clone` (or `ref[chan T]`); a goroutine
   that neither blocks nor exits keeps a `-leakcheck` build from finishing;
@@ -657,3 +717,14 @@ the `gbc check` rounds of the repair loop (1–4 rounds here).
   assembly context switches, guarded mmap stacks, per-goroutine panic
   state, work stealing, timers, syscall handoff, sanitizer fiber
   annotations; four implementation steps; decisions listed in PLAN.md.
+* 2026-11-14 — M15 user-space scheduler implemented: M:N goroutines on
+  `GBC_MAXPROCS` workers (assembly switch, guarded mmap stacks with an
+  overflow diagnostic, runnext + global queue, spinning workers, timer
+  heap for `time.Sleep`, system-call handoff for `os` I/O, unchanged
+  deadlock detection), `-sched=threads` kept, `-stack`, `runtime`
+  package (`Gosched`, `NumGoroutine`, `GOMAXPROCS`). TSan found that
+  thread-local panic state is unsound once goroutines migrate (cached
+  TLS addresses); per-goroutine state now sits behind a volatile-read
+  thread pointer. 8 new fixtures, seeded stress and blocking-read tests,
+  both runtimes in every concurrent fixture, ASan/UBSan and TSan clean.
+  pingpong 1.48 → 0.03 s (Go 0.14), workerpool 0.26 → 0.14 s.

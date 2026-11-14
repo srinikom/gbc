@@ -262,6 +262,7 @@ func TestTranslateCorpus(t *testing.T) {
 		fail string // expected diagnostic substring ("" = translates)
 	}{
 		"closures.go":   {},
+		"daisy.go":      {},
 		"fileio.go":     {},
 		"mergesort.go":  {},
 		"mutexcount.go": {},
@@ -269,6 +270,8 @@ func TestTranslateCorpus(t *testing.T) {
 		"rctree.go":     {fail: "use -rc to share them"},
 		"rctree.go -rc": {opts: Options{RC: true}},
 		"shapes.go":     {},
+		// every goroutine writes the one shared slice (GBC: split)
+		"spawn.go":      {fail: "mutably borrowed"},
 		"textproc.go":   {},
 		"tokenize.go":   {fail: "Go pointers into a value's storage cannot outlive a borrow"},
 		"workerpool.go": {},
