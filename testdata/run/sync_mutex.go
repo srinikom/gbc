@@ -2,8 +2,8 @@ package main
 
 // mutex[T] and rwmutex[T] (docs/design/0011-sync.md): the lock owns its
 // data; guards unlock when destroyed (scope end, early return, Unlock);
-// mutexes in slices and struct fields, through ref and arc; FIFO handoff
-// under contention; a write guard excludes readers.
+// mutexes in slices and struct fields, through ref and arc; heavy
+// contention; a write guard excludes readers.
 
 import (
 	"fmt"

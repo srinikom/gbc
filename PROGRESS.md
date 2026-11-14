@@ -122,13 +122,21 @@ Last updated: 2026-11-13.
 | parsum (M12, 4 `wg.Go` goroutines borrowing one 5M-element slice; same source) | 0.26 | 0.09 | 0.08 | 40448 | 41472 | yes |
 | workerpool (M12, 4 workers, 200k jobs over buffered channels; Go twin without `clone`) | 0.24 | 0.26 | 0.08 | 1408 | 2176 | yes |
 | pingpong (M12, 200k round trips over unbuffered channels; Go twin without `clone`) | 0.24 | 2.40 | 0.14 | 1408 | 2048 | yes |
+| mutexcount (M12.1, 4 goroutines × 1M increments under one `mutex[int]`; Go twin: `sync.Mutex`) | 0.19 | 0.34 | 0.41 | 1408 | 2176 | yes |
+| atomiccount (M12.1, 4 goroutines × 5M `atomic.Int64.Add`; same source) | 0.16 | 0.59 | 0.61 | 1408 | 2176 | yes |
+| rctree (M12.2, 1M-node DAG of `rc[cell[Node]]`, 10 mutating traversals; Go twin: `*Node`) | 0.19 | 0.29 | 0.29 | 118500 | 72320 | yes |
 
 (M12 numbers; GBC binaries use the default unwinding strategy. The
 non-concurrent programs are unchanged from M11: they compile without
 `GBC_THREADS`. Goroutines are OS threads: data-parallel work matches Go,
 while every blocking channel handoff costs a futex wake-up — about 3× Go
 for the worker pool and 12–17× for ping-pong, where Go switches
-goroutines in user space.)
+goroutines in user space. M12.1/M12.2 rows: the mutex was first
+implemented with strict FIFO handoff and took 35 s on `mutexcount` (a
+lock convoy: every acquisition slept and woke a thread); with barging
+and brief spinning it is faster than Go. `rctree` runs as fast as Go
+with ≈ 1.6× its memory: one block per node with two counts and a cell
+flag, plus the per-node slice.)
 
 Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
 static and include the Go runtime (scheduler, GC, type metadata). The
@@ -150,6 +158,9 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | parsum (M12, pthreads) | 23504 | 18648 | 951832 | 2413884 | 1601698 |
 | pingpong (M12) | 23392 | 18648 | 951832 | 2405990 | 1597602 |
 | workerpool (M12) | 23576 | 18648 | 951832 | 2406302 | 1597602 |
+| mutexcount (M12.1) | 22744 | 18648 | 947736 | 2413386 | 1601698 |
+| atomiccount (M12.1) | 22624 | 18648 | 943640 | 2413773 | 1601698 |
+| rctree (M12.2) | 21824 | 18568 | 827824 | 2406573 | 1597602 |
 
 Panic strategy (M11): unwinding vs `-panic=abort`, best of 3 runs. The
 unwinding cost is the flag test after calls to functions that may panic
@@ -179,7 +190,8 @@ within noise). At M11 the compiler is ≈ 10–15% slower on the M10 fixture
 set (≈ 107–130 ms for M10 vs ≈ 136–146 ms, 20×3 runs): every panic point
 adds unwind edges to the analyses and landing blocks to codegen; all 36
 fixtures take ≈ 144–167 ms. At M12 the compiler takes ≈ 161–180 ms on
-those 36 fixtures (same range, noise) and ≈ 195–210 ms on all 43. On the
+those 36 fixtures (same range, noise) and ≈ 195–210 ms on all 43; at
+M12.2 ≈ 233–250 ms on all 51 fixtures. On the
 original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
@@ -385,3 +397,24 @@ Benchmarks are performance evidence only, not evidence of memory safety.
   new `-tsan` / `GBC_SANITIZE=thread`); `TestNoGCDependencies` links a
   concurrent program (libc + pthreads only); 150 s fuzz run clean (3.3M
   executions); `TestMutations` clean.
+* 2026-11-13 — M12.1 synchronization and M12.2 shared ownership:
+  proposals 0011 and 0012, implemented with the defaults agreed with the
+  user (owning `mutex[T]` with guards and `g.Unlock()`, no poisoning,
+  Go's typed atomics, `sync.Mutex` rejected; `rc`/`weak`/`cell`/`arc`,
+  cycles leak and are reported). Send and Sync are now computed
+  structurally and checked at `go` operands, channel elements, owning
+  closure captures, interface conversions and `wg.Go` captures (new
+  `send` diagnostic category). Guards and handles are `T*` into their
+  mutex/cell/block, so the borrow checker and codegen treat them like
+  boxes (borrowing through them borrows the guard or handle). Found on
+  the way: the strict-FIFO mutex convoy (above, replaced); an M12
+  fixture race (`conc_channels`: a `go` argument destroyed after `main`
+  was signalled) that showed up once in a full run; LeakSanitizer
+  reports the deliberate cycle fixture first, so the harness disables it
+  for fixtures expecting GBC's own status 3; destroying a
+  million-handle chain overflows the C stack (known limitation, bench
+  uses log-depth sharing). 8 run fixtures (atomics identical to
+  `go run`), 4 fail fixtures (61 annotations); 30× repeated runs,
+  ASan/UBSan and TSan clean; GC-free audit covers mutex and
+  shared-ownership programs; 150 s fuzz run clean (2.6M executions);
+  `TestMutations` clean.

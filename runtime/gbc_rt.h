@@ -1229,12 +1229,15 @@ static void gbc_quiesce(void) {
 }
 
 /* ---- mutex[T], rwmutex[T] (docs/design/0011-sync.md) ----
- * gbc_mutex: an uncontended lock/unlock is one compare-and-swap. A
- * contended locker sets WAITERS, queues a sudog and parks under the
- * scheduler lock (so deadlock detection counts it); unlock then hands the
- * mutex directly to the first waiter (FIFO, the mutex stays locked).
- * WAITERS is only set or cleared under the scheduler lock, so an unlock
- * that sees it always finds a queued waiter. */
+ * gbc_mutex: an uncontended lock/unlock is one atomic operation. A
+ * locker that finds the mutex held spins briefly, then sets WAITERS,
+ * queues a sudog and parks under the scheduler lock (so deadlock
+ * detection counts it). Unlock clears LOCKED and, if WAITERS is set,
+ * wakes the first waiter, which competes for the mutex again (running
+ * threads may take it first: handing it to a sleeping thread on every
+ * unlock would serialize all lockers on context switches). WAITERS is
+ * set and cleared only under the scheduler lock, so an unlock that sees
+ * it finds the waiter queued. */
 
 #define GBC_MU_LOCKED 1u
 #define GBC_MU_WAITERS 2u
@@ -1244,35 +1247,40 @@ typedef struct gbc_mutex {
 	gbc_waitq q;
 } gbc_mutex;
 
+static inline bool gbc_mutex_try(gbc_mutex *m, uint32_t s) {
+	return !(s & GBC_MU_LOCKED) &&
+	       __atomic_compare_exchange_n(&m->state, &s, s | GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
 static void gbc_mutex_lock(gbc_mutex *m) {
-	uint32_t s = 0;
-	if (__atomic_compare_exchange_n(&m->state, &s, GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
+	if (gbc_mutex_try(m, 0)) return;
+	for (int i = 0; i < 100; i++) {
+		if (gbc_mutex_try(m, __atomic_load_n(&m->state, __ATOMIC_RELAXED))) return;
+#if defined(__x86_64__) || defined(__i386__)
+		__builtin_ia32_pause();
+#endif
+	}
 	gbc_g *me = gbc_me();
 	gbc_lock();
 	for (;;) {
-		s = __atomic_load_n(&m->state, __ATOMIC_RELAXED);
-		if (s == 0) {
-			if (__atomic_compare_exchange_n(&m->state, &s, GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-				gbc_unlock();
-				return;
-			}
-			continue;
-		}
-		if (__atomic_compare_exchange_n(&m->state, &s, s | GBC_MU_WAITERS, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) break;
+		uint32_t s = __atomic_load_n(&m->state, __ATOMIC_RELAXED);
+		if (gbc_mutex_try(m, s)) break;
+		if (!(s & GBC_MU_LOCKED)) continue;
+		if (!(s & GBC_MU_WAITERS) && !__atomic_compare_exchange_n(&m->state, &s, s | GBC_MU_WAITERS, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) continue;
+		gbc_sudog sg = {me, NULL, 0, NULL, NULL, NULL};
+		gbc_q_push(&m->q, &sg);
+		gbc_park(me); /* woken by an unlock: compete again */
 	}
-	gbc_sudog sg = {me, NULL, 0, NULL, NULL, NULL};
-	gbc_q_push(&m->q, &sg);
-	gbc_park(me); /* woken owning the mutex */
 	gbc_unlock();
 }
 
 static void gbc_mutex_unlock(gbc_mutex *m) {
-	uint32_t s = GBC_MU_LOCKED;
-	if (__atomic_compare_exchange_n(&m->state, &s, 0, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) return;
+	uint32_t old = __atomic_fetch_and(&m->state, ~GBC_MU_LOCKED, __ATOMIC_RELEASE);
+	if (!(old & GBC_MU_WAITERS)) return;
 	gbc_lock();
 	gbc_sudog *w = gbc_q_pop(&m->q);
-	__atomic_store_n(&m->state, m->q.first ? (GBC_MU_LOCKED | GBC_MU_WAITERS) : GBC_MU_LOCKED, __ATOMIC_RELEASE);
-	gbc_ready(w->g);
+	if (!m->q.first) __atomic_fetch_and(&m->state, ~GBC_MU_WAITERS, __ATOMIC_RELAXED);
+	if (w) gbc_ready(w->g);
 	gbc_unlock();
 }
 
