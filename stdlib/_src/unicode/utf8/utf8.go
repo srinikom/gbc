@@ -123,9 +123,24 @@ func DecodeRuneInString(s ref[string]) (rune, int) { return decodeString(s, 0, l
 // DecodeRune is DecodeRuneInString for a byte view.
 func DecodeRune(p view[byte]) (rune, int) { return decodeBytes(p, 0, len(p)) }
 
+// DecodeRuneInStringAt is DecodeRuneInString((*s)[i:]) without copying
+// (a GBC addition: string slicing copies). i must be in [0, len(*s)].
+func DecodeRuneInStringAt(s ref[string], i int) (rune, int) {
+	if i < 0 || i > len(*s) {
+		panic("utf8.DecodeRuneInStringAt: index out of range")
+	}
+	return decodeString(s, i, len(*s))
+}
+
 // DecodeLastRuneInString unpacks the last UTF-8 encoding in *s.
-func DecodeLastRuneInString(s ref[string]) (rune, int) {
-	end := len(*s)
+func DecodeLastRuneInString(s ref[string]) (rune, int) { return DecodeLastRuneInStringAt(s, len(*s)) }
+
+// DecodeLastRuneInStringAt is DecodeLastRuneInString((*s)[:end]) without
+// copying (a GBC addition). end must be in [0, len(*s)].
+func DecodeLastRuneInStringAt(s ref[string], end int) (rune, int) {
+	if end < 0 || end > len(*s) {
+		panic("utf8.DecodeLastRuneInStringAt: index out of range")
+	}
 	if end == 0 {
 		return RuneError, 0
 	}

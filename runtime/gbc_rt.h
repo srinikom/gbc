@@ -405,6 +405,7 @@ static void gbc_utoa(char *out, uint64_t v, int base, bool upper, int *len) {
 }
 
 static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n);
+static void gbc_fmt_quote_rune(gbc_buf *b, int32_t r);
 
 static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *f) {
 	char out[80];
@@ -416,11 +417,7 @@ static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *
 		return;
 	}
 	if (f->verb == 'q') {
-		uint8_t enc[4];
-		int m = gbc_encode_rune(enc, (int32_t)v);
-		gbc_buf_byte(b, '\'');
-		gbc_buf_write(b, enc, m);
-		gbc_buf_byte(b, '\'');
+		gbc_fmt_quote_rune(b, (int32_t)v);
 		return;
 	}
 	int base = 10;
@@ -492,25 +489,88 @@ static void gbc_fmt_bool(gbc_buf *b, bool v, const gbc_fmt *f) {
 	gbc_pad(b, s, (int64_t)strlen(s), f, false);
 }
 
+/* @GBC_UPRINT@ */
+
+/* unicode.IsPrint (Go's strconv.IsPrint) */
+static bool gbc_isprint(int32_t r) {
+	if (r < 0x7F) return r >= 0x20;
+	int64_t lo = 0, hi = (int64_t)(sizeof gbc_uprint / sizeof gbc_uprint[0]);
+	while (lo < hi) {
+		int64_t m = (lo + hi) / 2;
+		if (gbc_uprint[m][1] < (uint32_t)r) lo = m + 1; else hi = m;
+	}
+	if (lo == (int64_t)(sizeof gbc_uprint / sizeof gbc_uprint[0])) return false;
+	return gbc_uprint[lo][0] <= (uint32_t)r && ((uint32_t)r - gbc_uprint[lo][0]) % gbc_uprint[lo][2] == 0;
+}
+
+/* utf8.DecodeRune: (RuneError, 1) for an invalid encoding */
+static int32_t gbc_utf8_decode(const uint8_t *s, int64_t n, int *size) {
+	uint8_t c0 = s[0];
+	if (c0 < 0x80) { *size = 1; return c0; }
+	int sz; uint8_t lo = 0x80, hi = 0xBF;
+	if (c0 >= 0xC2 && c0 <= 0xDF) sz = 2;
+	else if (c0 == 0xE0) { sz = 3; lo = 0xA0; }
+	else if ((c0 >= 0xE1 && c0 <= 0xEC) || c0 == 0xEE || c0 == 0xEF) sz = 3;
+	else if (c0 == 0xED) { sz = 3; hi = 0x9F; }
+	else if (c0 == 0xF0) { sz = 4; lo = 0x90; }
+	else if (c0 >= 0xF1 && c0 <= 0xF3) sz = 4;
+	else if (c0 == 0xF4) { sz = 4; hi = 0x8F; }
+	else { *size = 1; return 0xFFFD; }
+	*size = 1;
+	if (n < sz || s[1] < lo || s[1] > hi) return 0xFFFD;
+	if (sz == 2) { *size = 2; return (int32_t)(c0 & 0x1F) << 6 | (s[1] & 0x3F); }
+	if (s[2] < 0x80 || s[2] > 0xBF) return 0xFFFD;
+	if (sz == 3) { *size = 3; return (int32_t)(c0 & 0x0F) << 12 | (int32_t)(s[1] & 0x3F) << 6 | (s[2] & 0x3F); }
+	if (s[3] < 0x80 || s[3] > 0xBF) return 0xFFFD;
+	*size = 4;
+	return (int32_t)(c0 & 0x07) << 18 | (int32_t)(s[1] & 0x3F) << 12 | (int32_t)(s[2] & 0x3F) << 6 | (s[3] & 0x3F);
+}
+
+/* strconv's appendEscapedRune */
+static void gbc_quote_rune_to(gbc_buf *b, int32_t r, char quote) {
+	char tmp[16];
+	if (r == quote || r == '\\') { gbc_buf_byte(b, '\\'); gbc_buf_byte(b, (char)r); return; }
+	if (gbc_isprint(r)) { uint8_t enc[4]; int m = gbc_encode_rune(enc, r); gbc_buf_write(b, enc, m); return; }
+	switch (r) {
+	case '\a': gbc_buf_cstr(b, "\\a"); return;
+	case '\b': gbc_buf_cstr(b, "\\b"); return;
+	case '\f': gbc_buf_cstr(b, "\\f"); return;
+	case '\n': gbc_buf_cstr(b, "\\n"); return;
+	case '\r': gbc_buf_cstr(b, "\\r"); return;
+	case '\t': gbc_buf_cstr(b, "\\t"); return;
+	case '\v': gbc_buf_cstr(b, "\\v"); return;
+	}
+	if (r < ' ' || r == 0x7F) snprintf(tmp, sizeof tmp, "\\x%02x", (unsigned)r);
+	else {
+		if (r < 0 || r > 0x10FFFF || (r >= 0xD800 && r <= 0xDFFF)) r = 0xFFFD;
+		if (r < 0x10000) snprintf(tmp, sizeof tmp, "\\u%04x", (unsigned)r);
+		else snprintf(tmp, sizeof tmp, "\\U%08x", (unsigned)r);
+	}
+	gbc_buf_cstr(b, tmp);
+}
+
+/* strconv.Quote */
 static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n) {
 	gbc_buf_byte(b, '"');
-	for (int64_t i = 0; i < n; i++) {
-		uint8_t c = s[i];
-		switch (c) {
-		case '"': gbc_buf_cstr(b, "\\\""); break;
-		case '\\': gbc_buf_cstr(b, "\\\\"); break;
-		case '\n': gbc_buf_cstr(b, "\\n"); break;
-		case '\t': gbc_buf_cstr(b, "\\t"); break;
-		case '\r': gbc_buf_cstr(b, "\\r"); break;
-		default:
-			if (c < 0x20 || c == 0x7F) {
-				char tmp[8];
-				snprintf(tmp, sizeof tmp, "\\x%02x", c);
-				gbc_buf_cstr(b, tmp);
-			} else gbc_buf_byte(b, (char)c);
-		}
+	for (int64_t i = 0; i < n;) {
+		int w;
+		int32_t r = gbc_utf8_decode(s + i, n - i, &w);
+		if (w == 1 && r == 0xFFFD) {
+			char tmp[8];
+			snprintf(tmp, sizeof tmp, "\\x%02x", s[i]);
+			gbc_buf_cstr(b, tmp);
+		} else gbc_quote_rune_to(b, r, '"');
+		i += w;
 	}
 	gbc_buf_byte(b, '"');
+}
+
+/* strconv.QuoteRune */
+static void gbc_fmt_quote_rune(gbc_buf *b, int32_t r) {
+	if (r < 0 || r > 0x10FFFF || (r >= 0xD800 && r <= 0xDFFF)) r = 0xFFFD;
+	gbc_buf_byte(b, '\'');
+	gbc_quote_rune_to(b, r, '\'');
+	gbc_buf_byte(b, '\'');
 }
 
 static void gbc_fmt_string(gbc_buf *b, const gbc_string *s, const gbc_fmt *f) {

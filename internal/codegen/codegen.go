@@ -1137,10 +1137,24 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return f.callValue(r)
 	case *ir.Call:
 		var args []string
-		for _, a := range r.Args {
-			args = append(args, f.operand(a))
+		for i, a := range r.Args {
+			x := f.operand(a)
+			if r.Func.Extern {
+				// []byte / view[byte] travel as gbc_sbytes / gbc_sbview
+				switch r.Func.Params[i].Type.Kind {
+				case types.Slice:
+					x = "GBC_AS_BYTES(" + x + ")"
+				case types.View:
+					x = "GBC_AS_BVIEW(" + x + ")"
+				}
+			}
+			args = append(args, x)
 		}
-		return fmt.Sprintf("%s(%s)", funcName(r.Func), strings.Join(args, ", "))
+		call := fmt.Sprintf("%s(%s)", funcName(r.Func), strings.Join(args, ", "))
+		if r.Func.Extern && len(r.Func.Results) == 1 && r.Func.Results[0].Kind == types.Slice {
+			call = fmt.Sprintf("GBC_FROM_BYTES(%s, %s)", f.ctype(r.Func.Results[0]), call)
+		}
+		return call
 	case *ir.Builtin:
 		return f.builtin(r)
 	case *ir.Aggregate:

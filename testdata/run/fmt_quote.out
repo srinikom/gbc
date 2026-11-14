@@ -1,0 +1,7 @@
+"plain \"quoted\" \\ back"
+"a\xffb\xe2\x82c\xed\xa0\x80"
+"\a\b\f\n\r\t\v\x00\x7f"
+"héllo 世界 🌍 \u00a0\u2028\u200b\U000e0001"
+'x' '\'' '"' '\n' '\u00a0' '�'
+'🌍' '\U000e0001'
+["a\x01" "\xc0\x80" "ok"]

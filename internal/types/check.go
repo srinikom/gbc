@@ -814,16 +814,20 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case param && t.Kind == Ref && t.Elem.Kind == String:
 			return true
+		case t.Kind == Slice && Identical(t.Elem, TUint8): // owned []byte
+			return true
+		case param && t.Kind == View && Identical(t.Elem, TUint8):
+			return true
 		}
 		return IsBasic(t) && t.Kind != String
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string])", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], []byte, view[byte])", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
-		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar or string", f.Name)
+		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string or []byte", f.Name)
 	}
 }
 
