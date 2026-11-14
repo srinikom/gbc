@@ -384,6 +384,11 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 		if !c.isRef[d] {
 			return
 		}
+		if !s.Dst.IsLocal() && !types.Borrows(c.fn.PlaceType(s.Dst)) {
+			// the stored value cannot hold a borrow (e.g. the string
+			// result of calling a borrowing closure)
+			return
+		}
 		nb, ni := newBitset(len(c.loans)), newBitset(len(c.loans))
 		c.rvalueLoans(ls, s, nb, ni)
 		switch {

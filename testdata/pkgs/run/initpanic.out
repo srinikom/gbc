@@ -1,0 +1,4 @@
+lib initialized
+loading C, A is lib.A
+drop main.B
+drop lib.A

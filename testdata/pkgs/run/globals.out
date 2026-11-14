@@ -1,0 +1,11 @@
+hits 4000 longest abcd
+abc reg.First 9 2 main.Boxed
+x 1
+y 2
+[z abcd abc] [ab abcd abc]
+goroutine sees 3 main.M
+main returns
+drop main.Boxed
+drop main.M
+drop reg.Last
+drop reg.First

@@ -74,6 +74,10 @@ func (c *checker) qualifiedType(e *ast.SelectorExpr) *Type {
 			}
 		}
 	}
+	if id, ok := e.X.(*ast.Ident); ok && c.scope.Lookup(id.Name) == nil {
+		c.errorf(id.Pos(), diag.Type, "undefined: %s", id.Name)
+		return TInvalid
+	}
 	c.unsupported(e.Pos(), "qualified type "+exprStr(e))
 	return TInvalid
 }

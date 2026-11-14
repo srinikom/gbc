@@ -425,13 +425,13 @@ func guardName(t *types.Type) string {
 }
 
 // throughOther reports whether place p (rooted at a package-level variable
-// reference) passes through another reference, box or handle after the
+// reference) passes through another reference, view or handle after the
 // variable itself, so that the access is judged by that indirection.
 func (c *funcChecker) throughOther(p ir.Place) bool {
 	t := c.fn.Locals[p.Local].Type
 	for i, pr := range p.Proj {
-		if i > 0 && pr.Kind == ir.ProjDeref {
-			return true
+		if i > 0 && pr.Kind == ir.ProjDeref && types.Under(t).Kind != types.Box {
+			return true // a box is part of the variable; references, views and handles are not
 		}
 		t = ir.ProjType(t, pr)
 	}

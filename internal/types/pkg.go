@@ -150,6 +150,9 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 		}
 		return
 	}
+	if p.Name == "main" {
+		return // reported at its package clause
+	}
 	name := p.Name
 	if imp.Name != nil {
 		name = imp.Name.Name

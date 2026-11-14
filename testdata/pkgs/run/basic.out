@@ -1,0 +1,13 @@
+init var config.order
+init func config 12
+init func geom 12
+init var main.b
+init func main 1 42 41
+init func main 2
+version 1.2 5 6
+(3, 4) 7
+rect:24
+square:9
+circle:12
+total 15 made 2
+42 41

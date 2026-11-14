@@ -41,72 +41,95 @@ func TestRunFixtures(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no run fixtures")
 	}
-	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
-	sanitize := os.Getenv("GBC_SANITIZE") == "1"
-	tsan := os.Getenv("GBC_SANITIZE") == "thread"
 	for _, file := range files {
 		file := file
 		name := strings.TrimSuffix(filepath.Base(file), ".go")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			src, _ := os.ReadFile(file)
-			res := CompilePaths([]string{file})
-			if !res.OK() {
-				t.Fatalf("compile errors:\n%s", res.Diags.String())
-			}
-			exe := filepath.Join(t.TempDir(), name)
-			abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
-			if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}); err != nil {
-				t.Fatal(err)
-			}
-			cmd := exec.Command(exe)
-			if tsan {
-				// GCC's ThreadSanitizer rejects the high-entropy ASLR
-				// layouts of recent Linux kernels ("unexpected memory
-				// mapping"); run without address randomization
-				if sa, err := exec.LookPath("setarch"); err == nil {
-					cmd = exec.Command(sa, "-R", exe)
-				}
-			}
-			if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
-				// the fixture leaks on purpose (status 3 from GBC's own
-				// leak check); LeakSanitizer would report it first
-				cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
-			}
-			var stdout, stderr bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &stdout, &stderr
-			err := cmd.Run()
-			code := 0
-			if ee, ok := err.(*exec.ExitError); ok {
-				code = ee.ExitCode()
-			} else if err != nil {
-				t.Fatal(err)
-			}
-			wantCode := 0
-			if m := regexp.MustCompile(`(?m)^// exit: (\d+)`).FindSubmatch(src); m != nil {
-				wantCode, _ = strconv.Atoi(string(m[1]))
-			}
-			if code != wantCode {
-				t.Errorf("exit status %d, want %d\nstderr:\n%s", code, wantCode, stderr.String())
-			}
-			for _, m := range regexp.MustCompile(`(?m)^// stderr: (.*)$`).FindAllSubmatch(src, -1) {
-				if !strings.Contains(stderr.String(), string(m[1])) {
-					t.Errorf("stderr does not contain %q:\n%s", m[1], stderr.String())
-				}
-			}
-			golden := strings.TrimSuffix(file, ".go") + ".out"
-			if *update {
-				os.WriteFile(golden, stdout.Bytes(), 0o644)
-				return
-			}
-			want, err := os.ReadFile(golden)
-			if err != nil {
-				t.Fatalf("missing golden file %s (run with -update)", golden)
-			}
-			if !bytes.Equal(stdout.Bytes(), want) {
-				t.Errorf("stdout mismatch\n--- got ---\n%s\n--- want ---\n%s", stdout.String(), want)
-			}
+			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out")
 		})
+	}
+}
+
+// TestPkgRunFixtures runs multi-package programs
+// (testdata/pkgs/run/NAME/ with a go.mod; directives in NAME/main.go;
+// golden output NAME.out) — docs/design/0013-packages.md.
+func TestPkgRunFixtures(t *testing.T) {
+	root := repoRoot(t)
+	dirs, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "run", "*", "go.mod"))
+	if len(dirs) == 0 {
+		t.Fatal("no package run fixtures")
+	}
+	for _, mod := range dirs {
+		dir := filepath.Dir(mod)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out")
+		})
+	}
+}
+
+// runFixture compiles target (a file or package directory), runs it and
+// checks it against the directives in hdr and the golden file.
+func runFixture(t *testing.T, target, hdr, golden string) {
+	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
+	sanitize := os.Getenv("GBC_SANITIZE") == "1"
+	tsan := os.Getenv("GBC_SANITIZE") == "thread"
+	src, _ := os.ReadFile(hdr)
+	res := CompilePaths([]string{target})
+	if !res.OK() {
+		t.Fatalf("compile errors:\n%s", res.Diags.String())
+	}
+	exe := filepath.Join(t.TempDir(), "prog")
+	abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
+	if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe)
+	if tsan {
+		// GCC's ThreadSanitizer rejects the high-entropy ASLR
+		// layouts of recent Linux kernels ("unexpected memory
+		// mapping"); run without address randomization
+		if sa, err := exec.LookPath("setarch"); err == nil {
+			cmd = exec.Command(sa, "-R", exe)
+		}
+	}
+	if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
+		// the fixture leaks on purpose (status 3 from GBC's own
+		// leak check); LeakSanitizer would report it first
+		cmd.Env = append(os.Environ(), "ASAN_OPTIONS=detect_leaks=0")
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	wantCode := 0
+	if m := regexp.MustCompile(`(?m)^// exit: (\d+)`).FindSubmatch(src); m != nil {
+		wantCode, _ = strconv.Atoi(string(m[1]))
+	}
+	if code != wantCode {
+		t.Errorf("exit status %d, want %d\nstderr:\n%s", code, wantCode, stderr.String())
+	}
+	for _, m := range regexp.MustCompile(`(?m)^// stderr: (.*)$`).FindAllSubmatch(src, -1) {
+		if !strings.Contains(stderr.String(), string(m[1])) {
+			t.Errorf("stderr does not contain %q:\n%s", m[1], stderr.String())
+		}
+	}
+	if *update {
+		os.WriteFile(golden, stdout.Bytes(), 0o644)
+		return
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatalf("missing golden file %s (run with -update)", golden)
+	}
+	if !bytes.Equal(stdout.Bytes(), want) {
+		t.Errorf("stdout mismatch\n--- got ---\n%s\n--- want ---\n%s", stdout.String(), want)
 	}
 }
 
@@ -122,45 +145,79 @@ func TestFailFixtures(t *testing.T) {
 		file := file
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".go"), func(t *testing.T) {
 			t.Parallel()
-			src, _ := os.ReadFile(file)
-			type want struct {
-				line     int
-				cat, msg string
-				matched  bool
-			}
-			var wants []*want
-			for i, line := range strings.Split(string(src), "\n") {
-				for _, m := range errRe.FindAllStringSubmatch(line, -1) {
-					wants = append(wants, &want{line: i + 1, cat: m[1], msg: strings.ReplaceAll(m[2], `\"`, `"`)})
-				}
-			}
-			if len(wants) == 0 {
-				t.Fatal("fixture has no // ERROR annotations")
-			}
-			res := CompilePaths([]string{file})
-			if res.OK() {
-				t.Fatal("expected compile errors, got none")
-			}
-			for _, d := range res.Diags.Sorted() {
-				ok := false
-				for _, w := range wants {
-					if w.line == d.Pos.Line && w.cat == d.Category && strings.Contains(d.Msg, w.msg) {
-						w.matched, ok = true, true
-					}
-				}
-				if !ok {
-					t.Errorf("unexpected diagnostic: %s", d)
-				}
-			}
-			for _, w := range wants {
-				if !w.matched {
-					t.Errorf("line %d: missing %s diagnostic containing %q", w.line, w.cat, w.msg)
-				}
-			}
-			if t.Failed() {
-				fmt.Fprintln(os.Stderr, res.Diags.String())
-			}
+			failFixture(t, file, []string{file})
 		})
+	}
+}
+
+// TestPkgFailFixtures checks multi-package programs that must be rejected
+// (testdata/pkgs/fail/NAME/ with a go.mod; // ERROR annotations in any of
+// its .go files, including imported packages).
+func TestPkgFailFixtures(t *testing.T) {
+	root := repoRoot(t)
+	mods, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "fail", "*", "go.mod"))
+	if len(mods) == 0 {
+		t.Fatal("no package fail fixtures")
+	}
+	for _, mod := range mods {
+		dir := filepath.Dir(mod)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			var files []string
+			filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+				if err == nil && strings.HasSuffix(p, ".go") {
+					files = append(files, p)
+				}
+				return nil
+			})
+			failFixture(t, dir, files)
+		})
+	}
+}
+
+func failFixture(t *testing.T, target string, files []string) {
+	type want struct {
+		file     string
+		line     int
+		cat, msg string
+		matched  bool
+	}
+	var wants []*want
+	for _, file := range files {
+		src, _ := os.ReadFile(file)
+		abs, _ := filepath.Abs(file)
+		for i, line := range strings.Split(string(src), "\n") {
+			for _, m := range errRe.FindAllStringSubmatch(line, -1) {
+				wants = append(wants, &want{file: abs, line: i + 1, cat: m[1], msg: strings.ReplaceAll(m[2], `\"`, `"`)})
+			}
+		}
+	}
+	if len(wants) == 0 {
+		t.Fatal("fixture has no // ERROR annotations")
+	}
+	res := CompilePaths([]string{target})
+	if res.OK() {
+		t.Fatal("expected compile errors, got none")
+	}
+	for _, d := range res.Diags.Sorted() {
+		ok := false
+		abs, _ := filepath.Abs(d.Pos.Filename)
+		for _, w := range wants {
+			if w.file == abs && w.line == d.Pos.Line && w.cat == d.Category && strings.Contains(d.Msg, w.msg) {
+				w.matched, ok = true, true
+			}
+		}
+		if !ok {
+			t.Errorf("unexpected diagnostic: %s", d)
+		}
+	}
+	for _, w := range wants {
+		if !w.matched {
+			t.Errorf("%s:%d: missing %s diagnostic containing %q", filepath.Base(w.file), w.line, w.cat, w.msg)
+		}
+	}
+	if t.Failed() {
+		fmt.Fprintln(os.Stderr, res.Diags.String())
 	}
 }
 
@@ -177,19 +234,30 @@ func TestGoCompat(t *testing.T) {
 	}
 	root := repoRoot(t)
 	files, _ := filepath.Glob(filepath.Join(root, "testdata", "run", "*.go"))
+	mains, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "run", "*", "main.go"))
+	files = append(files, mains...)
 	for _, file := range files {
 		src, _ := os.ReadFile(file)
 		if !bytes.HasPrefix(src, []byte("// gocompat")) {
 			continue
 		}
 		file := file
-		t.Run(strings.TrimSuffix(filepath.Base(file), ".go"), func(t *testing.T) {
+		name, golden := strings.TrimSuffix(filepath.Base(file), ".go"), strings.TrimSuffix(file, ".go")+".out"
+		pkg := filepath.Base(file) == "main.go" && filepath.Base(filepath.Dir(filepath.Dir(file))) == "run" && strings.Contains(file, string(filepath.Separator)+"pkgs"+string(filepath.Separator))
+		if pkg {
+			name, golden = "pkgs/"+filepath.Base(filepath.Dir(file)), filepath.Dir(file)+".out"
+		}
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			cmd := exec.Command(goBin, "run", file)
+			if pkg {
+				cmd = exec.Command(goBin, "run", ".")
+				cmd.Dir = filepath.Dir(file)
+			}
 			var stdout bytes.Buffer
 			cmd.Stdout = &stdout
 			_ = cmd.Run() // panicking fixtures exit non-zero
-			want, err := os.ReadFile(strings.TrimSuffix(file, ".go") + ".out")
+			want, err := os.ReadFile(golden)
 			if err != nil {
 				t.Fatal(err)
 			}

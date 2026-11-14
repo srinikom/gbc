@@ -31,6 +31,9 @@ func (b *builder) unq(e ast.Expr) ast.Expr {
 func (b *builder) globalPlace(v *types.Var, mut bool, pos token.Pos) Place {
 	t := b.newLocalNoScope("", types.NewRawRef(v.Type, mut), pos, LocalTemp)
 	b.fn.Locals[t].Global = v.QualName()
+	if b.fn.Src != nil && b.fn.Src.Pkg == v.Pkg {
+		b.fn.Locals[t].Global = v.Name // as written in its own package
+	}
 	b.assign(Place{Local: t}, &GlobalRef{Var: v, Mut: mut}, true, pos)
 	return Place{Local: t}.WithProj(Proj{Kind: ProjDeref})
 }

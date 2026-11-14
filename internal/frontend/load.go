@@ -199,6 +199,11 @@ func (l *Loader) load(path string, pos token.Pos) {
 			l.state[path] = 2
 			return
 		}
+		if wd, err := os.Getwd(); err == nil {
+			if rel, err := filepath.Rel(wd, dir); err == nil && !strings.HasPrefix(rel, "..") {
+				dir = rel
+			}
+		}
 		ents, err := os.ReadDir(dir)
 		if err != nil {
 			l.Missing[path] = fmt.Sprintf("cannot find package %q (no directory %s)", path, dir)
