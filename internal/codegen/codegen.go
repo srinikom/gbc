@@ -889,6 +889,11 @@ func (f *fgen) stmt(s ir.Stmt) {
 		p := f.newTmp()
 		// the destination's checks run before the elements are moved
 		b := fmt.Sprintf("\t{ %s%s *%s = &%s; ", pre, f.ctype(t), p, f.place(s.Place))
+		if s.Spread {
+			src := f.newTmp()
+			f.b.WriteString(b + fmt.Sprintf("__auto_type %s = %s; %s(%s, (const void *)%s.ptr, %s.len); }\n", src, f.operand(s.Elems[0]), f.pushNFn(t), p, src, src))
+			return
+		}
 		for _, e := range s.Elems {
 			tmp := f.newTmp()
 			tmps = append(tmps, tmp)
@@ -1303,6 +1308,10 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		}
 		b.WriteString("_ap; })")
 		return b.String()
+	case "appendn":
+		src := f.newTmp()
+		return fmt.Sprintf("({ %s _ap = %s; __auto_type %s = %s; %s(&_ap, (const void *)%s.ptr, %s.len); _ap; })",
+			f.ctype(r.Type), arg(0), src, arg(1), f.pushNFn(r.Type), src, src)
 	case "make":
 		if types.IsMap(r.Type) {
 			return fmt.Sprintf("({ int64_t _mh = (int64_t)(%s); if (__builtin_expect(_mh < 0 || _mh > GBC_MAP_MAXHINT, 0)) { gbc_raise_cstr(\"runtime error: makemap: size out of range\"); %s; } gbc_map_make(_mh, sizeof(%s)); })",
@@ -1570,6 +1579,24 @@ func (g *gen) pushFn(st *types.Type) string {
 		fmt.Fprintf(b, "\t\tif (nc <= s->cap || nc > INT64_MAX / (int64_t)sizeof(%s)) gbc_oom();\n", et)
 		fmt.Fprintf(b, "\t\ts->ptr = (%s *)gbc_grow(s->ptr, s->cap * (int64_t)sizeof(%s), nc * (int64_t)sizeof(%s));\n\t\ts->cap = nc;\n\t}\n", et, et, et)
 		b.WriteString("\ts->ptr[s->len++] = v;\n}\n")
+	})
+}
+
+// pushNFn appends n Copy elements from src, which may point into the
+// destination's own buffer (append(s, s...)).
+func (g *gen) pushNFn(st *types.Type) string {
+	name := "gbc_pushn_" + g.id(st)
+	ct, et := g.ctype(st), g.ctype(types.Under(st).Elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s *s, const void *src, int64_t n) {\n", name, ct)
+		b.WriteString("\tif (n <= 0) return;\n")
+		fmt.Fprintf(b, "\tif (s->len + n > s->cap) {\n\t\tint64_t nc = s->cap ? s->cap * 2 : 4;\n\t\twhile (nc < s->len + n) nc *= 2;\n")
+		fmt.Fprintf(b, "\t\tif (nc > INT64_MAX / (int64_t)sizeof(%s)) gbc_oom();\n", et)
+		fmt.Fprintf(b, "\t\tconst char *lo = (const char *)s->ptr, *hi = lo + s->cap * (int64_t)sizeof(%s);\n", et)
+		b.WriteString("\t\tbool self = s->ptr && (const char *)src >= lo && (const char *)src < hi;\n\t\tint64_t off = self ? (const char *)src - lo : 0;\n")
+		fmt.Fprintf(b, "\t\ts->ptr = (%s *)gbc_grow(s->ptr, s->cap * (int64_t)sizeof(%s), nc * (int64_t)sizeof(%s));\n\t\ts->cap = nc;\n", et, et, et)
+		b.WriteString("\t\tif (self) src = (const char *)s->ptr + off;\n\t}\n")
+		fmt.Fprintf(b, "\tmemmove(s->ptr + s->len, src, (size_t)n * sizeof(%s));\n\ts->len += n;\n}\n", et)
 	})
 }
 

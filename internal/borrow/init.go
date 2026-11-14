@@ -246,7 +246,9 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 			c.note(d, site, "value moved here; a panic after this point unwinds the function and runs the deferred function")
 		} else if c.deferredUse {
 			c.note(d, site, "value moved here, before the deferred function runs at function exit")
-		} else if site >= pos {
+		} else if site == pos {
+			c.note(d, site, "value moved here (earlier in the same statement, or in a previous iteration of a loop)")
+		} else if site > pos {
 			c.note(d, site, "value moved here, in a previous iteration of the loop")
 		} else {
 			c.note(d, site, "value moved here")

@@ -595,6 +595,10 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Builtin{Name: ci.Name, Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TInt}
 	case "append":
 		elemT := types.Under(t).Elem
+		if e.Ellipsis.IsValid() {
+			dst := b.expr(e.Args[0])
+			return &Builtin{Name: "appendn", Args: []Operand{dst, b.readDeref(e.Args[1])}, Type: t}
+		}
 		args := []Operand{b.expr(e.Args[0])}
 		for _, a := range e.Args[1:] {
 			args = append(args, b.exprTo(a, elemT))

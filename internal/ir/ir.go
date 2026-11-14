@@ -369,9 +369,10 @@ type DeferMark struct {
 
 // AppendInPlace implements p = append(p, elems...) as a mutation of p.
 type AppendInPlace struct {
-	Place Place
-	Elems []Operand
-	P     token.Pos
+	Place  Place
+	Elems  []Operand
+	Spread bool // append(p, src...): Elems is the one source (slice, view or string), read
+	P      token.Pos
 }
 
 // MapInsert stores Map[Key] = Val, moving both in; an existing value is

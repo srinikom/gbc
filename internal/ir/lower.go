@@ -816,6 +816,12 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 			}
 			if call, ok := types.Unparen(r).(*ast.CallExpr); ok {
 				if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && ci.Name == "append" && b.samePlace(l, call.Args[0]) {
+					if call.Ellipsis.IsValid() {
+						src := b.readDeref(call.Args[1])
+						dst := b.placeM(l, pmInsert)
+						b.emit(&AppendInPlace{Place: dst, Elems: []Operand{src}, Spread: true, P: s.Pos()})
+						return
+					}
 					dst := b.placeM(l, pmInsert)
 					elemT := types.Under(b.typeOf(l)).Elem
 					var elems []Operand

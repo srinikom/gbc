@@ -11,8 +11,10 @@ import (
 
 func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 	if e.Ellipsis.IsValid() {
-		c.unsupported(e.Ellipsis, "spreading arguments with ...")
-		return invalid
+		if id, ok := unparen(e.Fun).(*ast.Ident); !ok || id.Name != "append" || c.scope.Lookup("append") != universe.Lookup("append") {
+			c.errorf(e.Ellipsis, diag.Unsupported, "spreading arguments with ... is only supported in append(dst, src...)")
+			return invalid
+		}
 	}
 	fun := unparen(e.Fun)
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
@@ -329,6 +331,10 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if u.Kind != Slice {
 			c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) is not a slice", exprStr(e.Args[0]), s.Type)
 			return invalid
+		}
+		if e.Ellipsis.IsValid() {
+			c.appendSpread(e, u.Elem)
+			return TV{Mode: Value, Type: s.Type}
 		}
 		for _, a := range e.Args[1:] {
 			c.assign(a, c.expr(a, u.Elem), u.Elem, "argument to append")
@@ -820,3 +826,38 @@ func CountVerbs(f string) (int, string) {
 }
 
 var _ = token.NoPos
+
+// appendSpread checks append(dst, src...): src is read (not consumed) and
+// its elements are copied, so they must be Copy; src may be a slice, a
+// view or a borrow of one, or a string when dst is a []byte.
+func (c *checker) appendSpread(e *ast.CallExpr, elem *Type) {
+	if len(e.Args) != 2 {
+		c.errorf(e.Pos(), diag.Type, "can only use ... with final argument in list")
+		c.argsOnly(&ast.CallExpr{Args: e.Args[1:]})
+		return
+	}
+	a := e.Args[1]
+	x := c.expr(a, nil)
+	if x.Type.Kind == Invalid || !c.isValue(a, x) {
+		return
+	}
+	if IsUntyped(x.Type) && IsString(x.Type) {
+		x = c.convert(a, x, TString)
+	}
+	t := x.Type
+	for !t.Raw && (t.Kind == Ref || t.Kind == MutRef) {
+		t = t.Elem
+	}
+	u := Under(t)
+	switch {
+	case IsString(u) && Identical(Under(elem), TUint8):
+	case (u.Kind == Slice || IsView(u)) && Identical(u.Elem, elem):
+		if !IsCopy(elem) {
+			c.errorf(a.Pos(), diag.Move, "append(dst, %s...) copies the elements, but %s is not copyable; append them one at a time (moving or cloning each)", exprStr(a), elem)
+		}
+	case u.Kind == Array && Identical(u.Elem, elem):
+		c.errorf(a.Pos(), diag.Type, "cannot use array %s with ...: use %s[:]", exprStr(a), exprStr(a))
+	default:
+		c.errorf(a.Pos(), diag.Type, "cannot use %s (type %s) as []%s value with ... in argument to append", exprStr(a), x.Type, elem)
+	}
+}
