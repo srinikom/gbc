@@ -36,7 +36,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M18 | Named results ✅ | named result variables (zero-initialized; types without a zero value must be assigned before every return); bare `return`; deferred closures that read and modify results after `return` (results stored, deferred calls run, then handed over); `recover` setting results; remove the zero-value restriction on `recover` where named results provide the values | proposal; fixtures for bare returns, defer-modified results, `recover` returning errors, `Drop` result types; cleanup counted on every path |
 | M19 | Struct embedding ✅ | embedded `T` and `*T` (owning box) fields; promoted fields and methods borrowing only the embedded field (disjoint from sibling fields); promotion through `ref`/`mut` receivers and nil boxes (panic); interface satisfaction via promoted methods, including `mut`-marked ones; ambiguity and shadowing rules as in Go; embedded `Drop` is not the outer type's destructor; embedded interfaces in structs; translator forwards embedded methods | proposal; fixtures for disjoint borrows, promotion depth, interface satisfaction, destruction order; translator corpus entries |
 | M20 | `defer` in loops ✅ | per-frame growable deferred-call list (runtime storage, LIFO, run on return and while unwinding); deferred arguments' loans held to function exit across iterations (conflicting `mut` borrows on later iterations rejected); values moved into deferred calls destroyed exactly once after the calls; `defer` of arbitrary function values | proposal; fixtures for loop-deferred cleanup order, panics mid-loop, borrow conflicts across iterations; leak check + ASan clean; benchmark the cost of the list |
-| M21 | Generics | type parameters on functions and types with ownership-aware constraints (copyability, cloneability, `Drop`, Send/Sync, lifetime bounds or a ban on borrow type arguments); move/copy/cleanup decided per instantiation; monomorphized C with deterministic names; Go type sets (`~int \| ~float64`), `comparable`, constrained methods; generic `sort`/`slices` rewritten as library code; translator support | proposal (largest open design: constraint vocabulary, borrow type arguments, interaction with boxed interfaces); compile-pass/fail fixtures per constraint; code-size and compile-time tracking |
+| M21 | Generics ✅ | type parameters on functions and types with ownership-aware constraints (copyability, cloneability, `Drop`, Send/Sync, lifetime bounds or a ban on borrow type arguments); move/copy/cleanup decided per instantiation; monomorphized C with deterministic names; Go type sets (`~int \| ~float64`), `comparable`, constrained methods; generic `sort`/`slices` rewritten as library code; translator support | proposal (largest open design: constraint vocabulary, borrow type arguments, interaction with boxed interfaces); compile-pass/fail fixtures per constraint; code-size and compile-time tracking |
 
 ## Decisions needed (open)
 
@@ -50,14 +50,15 @@ borrows touch only the embedded field; promoted methods work as method
 values; embedded boxes move out like any field), M20
 (`0022-defer-loops.md`: one heap-grown list per call, used only by
 functions with a loop defer; per-iteration loans accepted and held until
-the list drains; function values move into the deferred call). Order: M16 → M17 → M18 → M19 → M20 → M21 (cheapest first; generics
-last). Each milestone starts with a design proposal in `docs/design/`;
-the questions it must settle:
-
-* M21: the constraint vocabulary (built-in `copy`/`clone`/`drop`/`send`
-  constraints vs inference from type sets), whether borrow types may be
-  type arguments (lifetime bounds), and monomorphization vs dictionary
-  passing.
+the list drains; function values move into the deferred call), M21
+(`0023-generics.md`: monomorphization; definition-site checking with
+archetypes, so an unconstrained `T` may own resources; constraints `any`,
+`comparable`, new `copyable`, Go type sets and methods; type arguments
+must be owned types, no lifetime parameters on generic declarations;
+`cmp` package; translator keeps type parameters). All milestones of the
+M16–M21 plan are done; open follow-ups are listed in the design docs'
+"Limitations" sections (borrowing generics, constraints referring to
+type parameters, generic function values).
 
 ## Decisions made
 

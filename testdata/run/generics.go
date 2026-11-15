@@ -98,6 +98,13 @@ func MakePair[K ~int | ~int64, V Number](k K, v V) Pair[K, V] {
 	return Pair[K, V]{k, v}
 }
 
+// An embedded instance is a field named Pair; its fields and methods are
+// promoted.
+type Labeled struct {
+	Pair[int, float64]
+	Name string
+}
+
 type Vec[T Number] struct {
 	X, Y T
 }
@@ -151,6 +158,9 @@ func main() {
 	fmt.Println(p.Double().Val, p.Key)
 	q := Pair[int, float64]{Key: 1, Val: 0.25}
 	fmt.Printf("%v %+v\n", q, q.Double())
+	l := Labeled{q, "lbl"}
+	fmt.Printf("%+v %v %v\n", l, l.Val, l.Pair.Key)
+	fmt.Println(l.Double().Val)
 	v := Vec[int]{1, 2}.Add(Vec[int]{3, 4})
 	fmt.Println(v, v.Dot(Vec[int]{1, 1}))
 	g := NewGrid[float64](2, 2)

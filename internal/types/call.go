@@ -685,17 +685,25 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 }
 
 // Printable reports whether fmt can format values of type t.
-func Printable(t *Type) bool {
+func Printable(t *Type) bool { return printable(t, map[*TypeName]bool{}) }
+
+// printable is Printable with a guard for recursive types (a revisited
+// type is assumed printable: it depends only on its other components).
+func printable(t *Type, seen map[*TypeName]bool) bool {
 	switch t.Kind {
 	case Named:
-		return Printable(t.Name.Underlying)
+		if seen[t.Name] {
+			return true
+		}
+		seen[t.Name] = true
+		return printable(t.Name.Underlying, seen)
 	case Ref, MutRef, View, MutView, Box, Array, Slice:
-		return Printable(t.Elem)
+		return printable(t.Elem, seen)
 	case Map:
-		return Printable(t.Key) && Printable(t.Elem)
+		return printable(t.Key, seen) && printable(t.Elem, seen)
 	case Struct:
 		for _, f := range t.Fields {
-			if !Printable(f.Type) {
+			if !printable(f.Type, seen) {
 				return false
 			}
 		}

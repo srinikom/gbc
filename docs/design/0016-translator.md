@@ -137,7 +137,7 @@ prog.go:14:9: cannot translate: q and p would both own the *Node from line 12
 
 ## Not translated (diagnostics)
 
-Generics, `goto`, `unsafe`, `reflect`, cgo, `sync.Once`/`Cond`/`Map`/
+`unsafe`, `reflect`, cgo, `sync.Once`/`Cond`/`Map`/
 `Pool`, `errors.As`/`%w`, non-standard imports, and anything `gbc check`
 rejects after translation (reported at the Go position with GBC's
 message). Examples of programs the translator rejects without `-rc`:
@@ -202,7 +202,7 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
 `internal/translate` (≈ 3.5k lines), `gbc translate` in `cmd/gbc`.
 
 * **Pipeline.** `go/types` (export data, falling back to the source
-  importer) → `unsupported` (generics, `goto`, non-standard imports) →
+  importer) → `unsupported` (non-standard imports) →
   pattern planning (mutexes, globals) → repeated rounds of *infer →
   generate → `gbc check` → repair* (at most 60). Inference and
   generation are recomputed every round from the persistent repair
@@ -249,7 +249,12 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   promotion paths); a deferred call in a loop whose argument must be
   borrowed from a temporary passes the temporary into a wrapping literal
   (`defer func(_t1 string) { hello(&_t1) }(_t1)`, M20/0022), since the
-  temporary dies with the iteration; escaping function
+  temporary dies with the iteration; generic declarations keep their
+  type parameters and constraints (M21/0023): parameters of type-parameter
+  type get modes like any other (`x T` read-only → `x ref[T]`), calls of
+  instances are adapted from the generic declaration (`c.Add(&k)` with
+  `K = int`), and a copy of a `T` value becomes `clone(...)` when `T`'s
+  type set is all basic types (or `comparable`); escaping function
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
   library's value types; `defer f.Close()` of an `*os.File` is dropped
@@ -276,7 +281,8 @@ translated benchmarks run within noise of the hand-written GBC versions
 
 ### Still rejected (with a diagnostic at the Go position)
 
-Generics, `goto`, non-standard imports; aliasing that needs `-rc` or
+Non-standard imports; copies of type-parameter values whose type set
+is not all basic types (0023); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
 pointers or sub-slices into a value's storage that outlive a borrow
 (returning `&xs[i]` or `t.src[a:b]`); pointer identity comparisons

@@ -234,6 +234,26 @@ for sc.Scan() {
 return sc.Err()                       // f is closed here
 ```
 
+Generics are monomorphized; a generic body is checked once for every type
+its constraint admits, so an unconstrained `T` may own resources and is
+never copied implicitly ([`0023-generics.md`](docs/design/0023-generics.md)):
+
+```go
+type Number interface{ ~int | ~float64 }
+
+func Sum[T Number](xs view[T]) T { var s T; for _, x := range xs { s += x }; return s }
+
+type Stack[T any] struct{ items []T }
+
+func (s mut[Stack[T]]) Push(x T)    { s.items = append(s.items, x) }
+func (s ref[Stack[T]]) Top() ref[T] { return &s.items[len(s.items)-1] } // borrow, don't copy a T
+
+func First[T any](xs []T) T { return xs[0] } // error[move]: cannot move out of element xs[_] ... (type parameter T may stand for a type with a destructor ...)
+
+var st Stack[os.File]    // destroyed with st: every file closed
+fmt.Println(Sum([]float64{1.5, 2}[:]), cmp.Compare(2, 3))
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

@@ -124,7 +124,8 @@ only from the arguments whose types carry the result's lifetimes):
   destroyed. Borrowed arguments therefore keep their loans live until exit.
   `defer func(){...}()` creates the closure at exit, so it borrows captured
   variables only during the call and sees their final values (see 0004).
-  `defer` inside a loop and `defer` of other function values are unsupported.
+  `defer` inside a loop and `defer` of function values are supported since
+  M20 (0022-defer-loops.md).
 * `panic` and runtime errors (index out of range, nil box dereference,
   division by zero) **unwind** (since M11, docs/design/0009-panics.md):
   each frame runs its deferred calls, then destroys its owned locals;
@@ -136,14 +137,16 @@ only from the arguments whose types carry the result's lifetimes):
 
 interface map keys and moving values out
 of maps (maps: 0007-maps.md), recursive closures, closures
-returning references, generics, mutable package-level variables (globals
+returning references, mutable package-level variables (globals
 are read-only after initialization: 0013-packages.md), third-party modules,
-`unsafe`, cgo, reflection, `goto`/labels, named results, variadic functions,
+`unsafe`, cgo, reflection,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are
 supported, 0006-method-values.md), interface
-equality and type-set interfaces (interfaces: 0005-interfaces.md),
-finalizers.
+equality (interfaces: 0005-interfaces.md), finalizers. Labels and `goto`
+(0018), variadic functions (0019), named results (0020), embedding
+(0021) and generics (0023, with the restrictions listed there) were
+unsupported in v1 and have since been added.
 
 ## 7. Divergences from Go to be aware of
 
@@ -159,6 +162,8 @@ finalizers.
 * Owned interface values are made only from boxes (`&T{...}`), never from
   plain values; type assertions borrow (`x.(T)` is a `ref[T]`), and
   `x.(T)` and `x.(*T)` mean the same. Interfaces compare only with `nil`.
+* In generic code an unconstrained type parameter may own resources:
+  its values move and have no zero value (0023-generics.md).
 
 ## Accepted examples
 

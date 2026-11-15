@@ -32,11 +32,11 @@ Last updated: 2026-11-14.
 | M18 | Named results (bare returns, deferred calls changing results) | ✅ done |
 | M19 | Struct embedding (promoted fields/methods, interface satisfaction) | ✅ done |
 | M20 | `defer` in loops and of function values | ✅ done |
-| M21 | Generics | planned |
+| M21 | Generics (type parameters, constraints, inference, `cmp`) | ✅ done |
 
 ## Test inventory
 
-* `testdata/run/` — 88 programs, golden stdout, built with the leak check
+* `testdata/run/` — 90 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -61,10 +61,11 @@ Last updated: 2026-11-14.
   `labels` (gocompat) and `labels_drop`, destructor order on every jump;
   M17: `variadic` (gocompat, including run-time `Printf` formats) and
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
-  `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`). Fixtures run in a fresh temporary directory and may set
+  `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
+  `generics` (gocompat) and `generics_own`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 21 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 22 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
@@ -84,14 +85,15 @@ Last updated: 2026-11-14.
   sizes, token limits) and `time.Duration` formatting/rounding; ~52k
   result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
-  (docs/design/0013-packages.md): 6 run programs (`sentinels`: sentinel
+  (docs/design/0013-packages.md): 7 run programs (`generics`: generic
+  functions and types used across packages, compared with `go run`; `sentinels`: sentinel
   errors across packages, `==` and `errors.Is` by identity) (`basic` also compared
   with `go run`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 47 programs, 459 `// ERROR category "message"`
+* `testdata/fail/` — 58 programs, 539 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -156,25 +158,26 @@ Last updated: 2026-11-14.
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  14 Go programs in `testdata/translate/` (shapes with value/pointer
+  18 Go programs in `testdata/translate/` (shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
   owning closures, embedded structs, a struct-field `sync.Mutex`,
   package-level mutex/atomics/`init` maps, `RWMutex` with early unlock,
   channel pipelines (`-clone`), an `rc` linked list and a bank with
-  shared `*Account` (`-rc`)) whose golden translations
+  shared `*Account` (`-rc`), a generic stack and counter with pointer
+  receivers) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`; also under ASan/UBSan); 6 reject
-  programs with 15 `// CANNOT "message"` annotations at Go positions
-  (`TestTranslateFail`); the 17 `// gocompat` fixtures and the 10 Go
+  programs with 13 `// CANNOT "message"` annotations at Go positions
+  (`TestTranslateFail`); the 22 `// gocompat` fixtures and the 10 Go
   benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
   `-rc`, `tokenize` rejected); 15 mode-inference cases (`TestModes`);
   `FuzzTranslate`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
-* Robustness: `FuzzCompile` (several runs clean after fixes; the crash it
-  found in M7 is kept as a corpus regression in
+* Robustness: `FuzzCompile` (several runs clean after fixes, last after
+  M21: 2.3M executions; the crashes it found in M7 and M21 are kept as a corpus regression in
   `internal/driver/testdata/fuzz`), `TestMutations`
   (every single-line deletion of every fixture).
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
@@ -206,6 +209,7 @@ Last updated: 2026-11-14.
 | textproc (M13.2, 200k generated lines: `strings.Fields`/`TrimFunc`/`ToLower`, `strconv.Atoi`, word-count map, `sort.Slice`; Go twin borrows nothing) | 0.94 | 0.18 | 0.12 | 38868 | 25032 | yes |
 | deferloop (M20, 1M calls × 16 loop defers + 5M calls × 3 static defers; same source) | 0.18 | 0.13 | 4.11 | 1920 | 8288 | yes |
 | fileio (M13.3, 1M lines via `bufio.Writer` + `fmt.Fprintf` to a file, then `bufio.Scanner` lines + `strconv.Atoi` and words; Go twin passes readers by value) | 1.05 | 0.50 | 0.40 | 1920 | 7040 | yes |
+| generics (M21, heapsort of 1M ints/float64s/named int64s through generic functions, map/filter/reduce with closures, 5M generic `Vec[T]` ops; same source; 2026-11-15) | 0.41 | 0.67 | 0.47 | 29312 | 34560 | yes |
 
 (M12 numbers; GBC binaries use the default unwinding strategy. The
 non-concurrent programs are unchanged from M11: they compile without
@@ -236,6 +240,7 @@ is glibc (stdio/printf, locale), not GBC's runtime.
 | shapes | 27112 | 22744 | 881104 | 2428671 | 1613986 |
 | maps | 22064 | 18568 | 827824 | 2413839 | 1601698 |
 | tokenize | 21896 | 18568 | 827824 | 2406174 | 1597602 |
+| generics (M21) | 39192 | 34952 | 893392 | 2430863 | 1613986 |
 | parsum (M12, pthreads) | 23504 | 18648 | 951832 | 2413884 | 1601698 |
 | pingpong (M12) | 23392 | 18648 | 951832 | 2405990 | 1597602 |
 | workerpool (M12) | 23576 | 18648 | 951832 | 2406302 | 1597602 |
@@ -383,13 +388,22 @@ Non-concurrent programs are unaffected: they compile without
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow.
 
+* Generics (M21): see "Limitations" in docs/design/0023-generics.md —
+  type parameters cannot be mixed with lifetime parameters and type
+  arguments must be owned (no `ref`/`view` type arguments); constraints
+  cannot refer to type parameters; no generic function values, generic
+  methods or generic aliases. Code over an unconstrained `T` (and over
+  `comparable`/`cmp.Ordered`, which include owned strings) must not copy
+  `T` values, unlike Go. The generic heapsort benchmark runs ~1.4× Go's
+  time: instance code equals hand-written code, and the gap is GBC's
+  slice bounds/move bookkeeping in the sift loop.
 * Standard library (M13.2): only the functions listed in
   `docs/design/0014-stdlib.md`; calls need explicit borrows
   (`strings.Contains(&s, &"x")`); results are copies (no zero-copy
   substrings); `strconv.FormatFloat` has no `x`/`X` formats, no
   `strconv.Append*`; no `strings.Reader`/`Replacer`, `errors.As`, `Unwrap`
-  chains or `%w`; `sort`/`slices` are built-ins (no user-written generic
-  functions) and all sorts are stable (Go's unstable sorts may order ties
+  chains or `%w`; `sort`/`slices` are built-ins (not
+  generic library code) and all sorts are stable (Go's unstable sorts may order ties
   differently); `slices.Equal`/`Contains`/`Index` need basic element
   types. `unicode` tables follow the host Go's Unicode version when
   regenerated (`go run ./stdlib/unicode/gen`).
@@ -784,3 +798,22 @@ Non-concurrent programs are unaffected: they compile without
   borrow checking fails. Fixtures: `defer_loop` (matches Go),
   `defer_loop_drop`, `fail/defer_loop`; benchmark `deferloop` (Go is
   ~30× slower here: a heap defer record per loop defer).
+* 2026-11-15 — M21 generics (proposal 0023): generic functions and
+  types (Go syntax, methods with receiver type parameters), constraints
+  `any`, `comparable`, new `copyable`, type sets with `~`, method
+  elements and combinations; type arguments must be owned types;
+  inference from arguments (untyped constants default, partial explicit
+  lists); monomorphization by cloning the declaration's syntax per
+  instance. Each generic declaration is checked once with archetypes (an
+  unconstrained `T` may have a destructor: no copies, no zero value), so
+  errors are reported at the definition and instances of a failing
+  declaration are not re-checked; errors in instances name the
+  instantiation. New stdlib `cmp` (`Ordered`, `Less`, `Compare`).
+  Cross-package generics. Translator: type parameters kept, borrows
+  inferred for generic parameters, instance calls adapted from the
+  generic declaration. Also: uninitialized values of types without a zero
+  value get a specific diagnostic; `take`/`clone` hints only when those
+  exist; `fmt` of recursive types no longer overflows the checker's stack
+  (found by `FuzzCompile`). Fixtures: `generics` (matches Go),
+  `generics_own`, `pkgs/run/generics` (matches Go), two fail files,
+  translator corpus entry `generics`; benchmark `generics`.

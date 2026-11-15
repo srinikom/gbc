@@ -31,15 +31,16 @@ Related documents: `0001-ownership-model.md` (the core rules),
 | Interfaces | hold any value | an owned interface holds a heap box (`&T{}`); assertions borrow |
 | Closures | capture by reference, live as long as needed | `func` **borrows** its captures; `&func` **owns** them (`*func` type) |
 | Cleanup | finalizers, `Close()` by hand | `Drop` methods, run on every exit path |
-| `defer` | anywhere, including loops | not in loops |
+| `defer` | anywhere, including loops | anywhere; a deferred call keeps its arguments' borrows until function exit |
 | `go f(x)` | `x` is shared with the goroutine | `x` **moves** to the goroutine and must hold no borrow |
 | Channels | copied freely | owned handles; `clone(ch)` makes another handle |
 | `sync.Mutex` | sits next to the data | `mutex[T]` **owns** the data; `Lock()` returns a guard |
 | Package-level variables | mutable | read-only after initialization (use atomics or `mutex[T]`) |
 | Data races | detected at run time (`-race`), if at all | rejected at compile time in safe code |
-| Generics, variadics, embedding, named results, labels/`goto` | yes | no (rejected with a diagnostic) |
+| Generics | type parameters, dictionaries | type parameters, monomorphized; an unconstrained `T` may own resources (no implicit copies); type arguments must be owned types (`0023-generics.md`) |
+| Variadics, embedding, named results, labels/`goto` | yes | yes (`...T` is a borrowed view; `0018`–`0021`) |
 | `unsafe`, `reflect`, cgo, finalizers | yes | no (rejected) |
-| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `runtime`) |
+| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `runtime`, `cmp`) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
 
@@ -317,10 +318,33 @@ var sh Shape = Sq{2}
   `Scale(mut, f float64)`.
 * Type assertions **borrow**: `k, ok := x.(Circle)` gives a
   `ref[Circle]`, and `x.(T)` means the same as `x.(*T)`.
-* Interfaces compare only with `nil`. Interface equality, type-set
-  interfaces (constraints) and interface map keys aren't supported.
+* Interfaces compare only with `nil`. Interface equality and interface
+  map keys aren't supported; type-set interfaces are constraints (below).
 * `error`, `errors.New`, `fmt.Errorf` and `err != nil` work as in Go;
   `errors.Is` works; `errors.As`, `Unwrap` chains and `%w` don't.
+
+### Generics
+
+Type parameters, constraints (`any`, `comparable`, `~int | ~float64`,
+method sets) and inference work as in Go (`0023-generics.md`). Each
+instance is compiled separately (no dictionaries). The difference is
+ownership: a generic body is checked once, for *every* type argument its
+constraint admits, and an unconstrained `T` may own resources — so it
+cannot be copied:
+
+```go
+func First[T any](xs []T) T {
+	return xs[0] // error[move]: cannot move out of element xs[_] of a slice or array (type parameter T may stand for a type with a destructor, ...)
+}
+
+func FirstRef[T any](xs view[T]) ref[T] { return &xs[0] } // borrow instead
+func Sum[T ~int | ~float64](xs []T) T { ... }            // numbers copy: as in Go
+func Pair2[T copyable](x T) (T, T) { return x, x }       // copyable: GBC's constraint for Copy types
+```
+
+`comparable` and `cmp.Ordered` include `string`, which GBC strings own,
+so code over them must not copy `T` either. Type arguments must be owned
+types (`Stack[ref[int]]` is rejected).
 
 ## 6. Closures
 
@@ -389,12 +413,17 @@ done
 * Deferred calls run at function exit in LIFO order, **before** locals
   are destroyed, as in Go. Arguments are evaluated (moved or borrowed)
   at the `defer` statement.
-* `defer` inside a loop is rejected, because Go would need a dynamically
-  growing list of deferred calls:
+* `defer` inside a loop records each call in a per-call list, drained in
+  LIFO order at exit (`0022-defer-loops.md`). Every recorded call keeps
+  its arguments' borrows until it runs, so a loop cannot defer a call
+  that borrows a variable declared in its body, and a deferred function
+  literal cannot use the loop's per-iteration variables (pass them as
+  arguments):
 
 ```
-n.go:10:3: error[unsupported]: defer inside a loop is not supported (deferred
-  calls would need dynamic storage); move the loop body into a function
+n.go:10:3: error[init]: deferred function literal uses i, which may be
+  uninitialized or already destroyed when the deferred call runs at function
+  exit; pass it as an argument instead: defer func(i int) { ... }(i)
 ```
 
 ### Panics
@@ -532,16 +561,14 @@ Each of these is rejected with a diagnostic, not miscompiled:
 
 | Feature | Diagnostic (abridged) | Workaround |
 |---|---|---|
-| Generics | `type parameters are not supported; only lifetime parameters ([a lifetime]) can be declared` | concrete types; `sort` and `slices` are compiler built-ins |
-| Variadic functions | `variadic parameter is not supported by GBC` | pass a slice or view (`fmt` functions are built in) |
-| Named results | `named result is not supported by GBC` | ordinary results |
-| Struct embedding | `embedded field is not supported by GBC` | a named field and forwarding methods |
-| Labels, `goto`, labeled `break`/`continue` | `labeled statement is not supported by GBC` | flags or helper functions |
+| Generics with lifetimes, `ref`/`view` type arguments | `a declaration cannot have both type parameters and lifetime parameters`, `type arguments must be owned types` | take `ref[T]`/`view[T]` parameters in generic code instead |
+| Constraints referring to type parameters, generic function values, generic methods | rejected | method constraints without `T`; a function literal wrapping the call |
+| Copying a value of an unconstrained type parameter | `cannot move out of ... (type parameter T may stand for a type with a destructor ...)` | constrain `T` (`copyable`, a numeric type set) or borrow |
 | Local type declarations | `local type declaration (declare types at package level) is not supported` | move the type to package level |
 | `==` on structs | `operator == not defined on P{...}` | compare fields |
-| Interface `==`, interface map keys, type sets | rejected | type switches, concrete keys |
+| Interface `==`, interface map keys, interfaces in type sets | rejected | type switches, concrete keys |
 | Method expressions `T.M` | rejected | method values (`x.M`) or literals |
-| `defer` in a loop, recursive closures | rejected | a helper function |
+| Recursive closures | rejected | a helper function |
 | `unsafe`, `reflect`, cgo, `runtime.SetFinalizer` | rejected | none: GBC only trusts its own C runtime |
 | Third-party modules (`require` in `go.mod`), dot and blank imports | rejected | the module's own packages only |
 
@@ -698,8 +725,9 @@ Benchmarks only measure performance; they don't show memory safety.
    goroutines that read shared data.
 6. Move mutex-protected data into `mutex[T]`, and turn mutable globals
    into atomics or `mutex[T]`.
-7. Remove generics, variadics, embedding, named results, labels and
-   `defer` in loops.
+7. In generic code, don't copy values of an unconstrained `T` (or of a
+   `comparable`/`cmp.Ordered` one, which may be an owned string):
+   borrow them, or constrain `T` to `copyable` or a numeric type set.
 8. Put cleanup in `Drop` methods instead of explicit `Close` calls where
    that suits the code.
 9. Check that no goroutine spins without blocking.
@@ -713,5 +741,6 @@ interfaces, `defer`, panics, goroutines and channels. Underneath, it
 follows Rust's rules: single ownership, checked borrows, deterministic
 destruction and compile-time race freedom, all without a garbage
 collector. In return for those guarantees you write borrows (`&x`,
-`mut(x)`, `ref[T]`, `view[T]`), give up implicit sharing, and do without
-generics, embedding, `unsafe` and much of the standard library.
+`mut(x)`, `ref[T]`, `view[T]`), give up implicit sharing (also of
+type-parameter values in generic code), and do without `unsafe`,
+reflection and much of the standard library.
