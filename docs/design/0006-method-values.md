@@ -33,7 +33,8 @@ borrows the receiver, an **owning** one moves it.
 * Owning method values of a receiver reached through a reference are
   rejected unless the receiver type is Copy (it would move out of a borrow).
 * Methods returning references cannot be method values (0004: function
-  values cannot return references). `Drop` cannot be used as a value.
+  values cannot return references; since M10 they can, but this
+  restriction remains, 0008-lifetimes.md). `Drop` cannot be used as a value.
 * Method expressions (`T.M`, `(*T).M`) remain unsupported.
 
 ## Examples

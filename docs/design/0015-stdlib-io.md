@@ -23,7 +23,7 @@ writers *borrow* the stream they wrap.
 | `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep` |
 | `fmt` | adds `Fprint`, `Fprintf`, `Fprintln` to any borrowed `io.Writer` |
 
-Not provided (rejected as "not provided"): directories, `os.Stat`,
+Not provided (rejected as undefined names): directories, `os.Stat`,
 `exec`, signals, `time.Format`/`Parse`/time zones/timers/tickers,
 `io.Copy` and the other `io` helpers, `bufio.ReadWriter`, custom
 `bufio.SplitFunc`s with Go's signature (below).
@@ -52,7 +52,7 @@ func (f mut[File]) Drop()          // closes the descriptor if still open
   closed by GBC).
 * `-leakcheck` also counts descriptors: a file still open at exit (a
   leaked box, an `rc` cycle) is reported like leaked memory
-  ("1 file not closed").
+  ("1 file(s) not closed").
 * `os.Exit(code)` exits immediately: deferred calls and destructors do
   not run (Go), stdout is flushed, and the leak check is skipped.
 
@@ -90,7 +90,7 @@ f, err := os.Open(&path)
 if err != nil { return err }
 r := bufio.NewReader(&f)               // borrows f: f outlives r
 w := bufio.NewWriter(&os.Stdout)
-fmt.Fprintf(&w, "%d lines\n", n)       // w is borrowed mutably by the call
+fmt.Fprintf(mut(w), "%d lines\n", n)   // w is borrowed mutably by the call
 w.Flush()
 ```
 
@@ -126,7 +126,8 @@ written with one `Write` call.
 format (`1h2m3.5s`, `1.5µs`, `0s`). `Time` holds a wall-clock reading
 and a monotonic reading; `Sub`/`Since`/`Until` use the monotonic clock
 when both times have one (Go). `Sleep` blocks the calling OS thread
-(goroutines are threads, 0010). `Time` printing and formatting are not
+(goroutines are threads, 0010); since M15 it parks only the calling
+goroutine under the default `-sched=user` (0017). `Time` printing and formatting are not
 provided (`t.Unix()` and friends are).
 
 ## Implementation

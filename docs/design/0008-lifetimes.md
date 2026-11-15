@@ -44,8 +44,9 @@ func (it mut[Iter[a]]) Next() (ref[int, a], bool) { ... }
   *elided* (see below).
 * `type N[a, b lifetime] struct{...}` declares a struct with lifetime
   parameters (a *borrowing struct*). It is used as `N[x, y]`, or as plain
-  `N` with elided lifetimes. Only lifetime parameters are accepted; Go
-  type parameters remain unsupported.
+  `N` with elided lifetimes. Since M21 Go type parameters are supported
+  too, but one declaration cannot mix them with lifetime parameters
+  (0023).
 * Functions declare lifetimes in their type-parameter list; methods get
   them from the receiver type (`mut[Iter[a]]`). Lifetimes are in scope in
   the signature and the body (`var r ref[int, a]`), and are erased before
@@ -81,11 +82,11 @@ Each elided lifetime in a parameter is distinct from every other lifetime.
 
 * A returned value may only borrow data behind reference parameters (as
   before) and, when its type's lifetimes are all named, only from the
-  parameters carrying them: "cannot return a value borrowing from y: the
-  result has lifetime a, which y does not carry".
+  parameters carrying them: "cannot return a value borrowing from
+  parameter y: the result type only allows lifetime a".
 * A value stored behind a `mut` parameter must come from arguments with
   the lifetimes of that position; references to locals of the callee can
-  never be stored there: "cannot store a value borrowing from local x
+  never be stored there: "cannot store a reference to local variable x
   behind parameter it: it would outlive this function".
 
 ### Caller side
@@ -135,7 +136,8 @@ the same kind; it panics unless `0 <= i <= len(v)`. With a `mutview`
 both halves can be written while both are live:
 
 ```go
-lo, hi := split(mut(s[:]), len(s)/2)
+k := len(s) / 2 // before the mutable borrow: split(mut(s[:]), len(s)/2) reads s while it is mutably borrowed
+lo, hi := split(mut(s[:]), k)
 lo[0], hi[0] = hi[0], lo[0]
 ```
 

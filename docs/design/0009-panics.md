@@ -29,7 +29,8 @@ call ran and no value was destroyed. That is sound but breaks:
   recovery the function whose deferred call recovered returns normally:
   *(changed)* like Go, it returns the results a `return` statement set
   before the panic (a deferred call panicking after `return 7` still
-  returns 7), and the **zero values** of its results otherwise; therefore
+  returns 7), and the **zero values** of its results otherwise (since
+  M18, named results return their current values, 0020); therefore
   `recover` is rejected in functions whose result types have no zero value
   (references, types with `Drop`, borrowing structs). The remaining
   deferred calls of the function still run.
@@ -89,7 +90,8 @@ call ran and no value was destroyed. That is sound but breaks:
 
 * IR: each block records its unwind target (`Block.Unwind`), a landing
   block per number of `defer` statements already passed; landing blocks run
-  the deferred calls (guarded by their flags), destroy all owned locals
+  the deferred calls (guarded by their flags; since M20 a function with a
+  `defer` in a loop drains a run-time list instead, 0022), destroy all owned locals
   except the result and end in `Resume`. Since M12, borrowing locals with
   a destructor (`sync.WaitGroup`) are destroyed first, so a WaitGroup
   waits for its goroutines before anything they borrow is destroyed
@@ -158,8 +160,8 @@ func g() { r := recover() } // error: recover must be called in a deferred funct
 
 func h(s string) {
 	defer func() { fmt.Println(s) }() // error: use of moved value: s
-	t := s // note: value moved here; a panic after this point unwinds the
-	work(t) //      function and runs the deferred function
+	t := s // note: value moved here, before the deferred function runs at
+	work(t) //      function exit
 }
 
 func k(b *int, xs []int) int {
@@ -174,9 +176,8 @@ func k(b *int, xs []int) int {
 
 * Go programs using `defer`/`recover` with unnamed results behave as in Go
   (a recovering function returns zero values). Named results — which Go
-  code uses to return an error from a recovered panic — are still
-  unsupported; the recovering function can store into a captured variable
-  instead.
+  code uses to return an error from a recovered panic — are supported
+  since M18 (0020).
 * `recover` outside a deferred literal is an error instead of returning
   `nil`.
 * Assertions on recovered values work for strings/numbers (`r.(string)` is
@@ -199,7 +200,8 @@ func k(b *int, xs []int) int {
 
 ## Unresolved questions
 
-* Named results (needed for the full `err = recover()` idiom).
+* ~~Named results (needed for the full `err = recover()` idiom).~~ M18
+  (0020).
 * ~~Panics in concurrent code.~~ M12: per-thread panic state; an
   unrecovered goroutine panic ends the program (0010).
 * Stack traces.

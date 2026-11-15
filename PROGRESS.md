@@ -446,8 +446,7 @@ Non-concurrent programs are unaffected: they compile without
   returning a reference obtained through an exclusive field (a lending
   iterator) needs an elided result. Unannotated results still borrow
   from all reference arguments.
-* Panics (M11): no named results, so the Go idiom of setting `err` from
-  a recovered panic needs a captured variable; runtime errors are plain
+* Panics (M11): runtime errors are plain
   `error` values (no `runtime.Error`); `panic` accepts strings, numbers,
   booleans and interfaces only; a panic escaping a `Drop` method always
   aborts; stack overflow is a SIGSEGV; no stack traces. The borrow
@@ -495,10 +494,11 @@ Non-concurrent programs are unaffected: they compile without
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
-* Interfaces: owned interface values need a box (`&T{...}`); only
+* Interfaces: owned interface values of non-basic types need a box
+  (`&T{...}`; booleans, numbers and strings box implicitly, M17); only
   `error` values compare (by identity, M13.2); no consuming assertions
   (moving the dynamic value out), no `errors.As`/`%w`; comma-ok assertions are shared-only and need a
-  zeroable target; methods of interfaces cannot return references; nested
+  zeroable target; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
 * Maps: the borrow checker treats a whole map as one place (two entry
   borrows conflict, even with `ref`s to different keys while one is `mut`);

@@ -22,11 +22,14 @@ programs (and the M14 translator) map onto them directly.
 | `math` | constants (`Pi`, `E`, `MaxInt64`, `MinInt64`, `MaxInt32`, ..., `MaxFloat64`, `SmallestNonzeroFloat64`), `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log2`, `Log10`, `Floor`, `Ceil`, `Trunc`, `Round`, `Mod`, `Max`, `Min`, `Inf`, `NaN`, `IsNaN`, `IsInf`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Hypot`, `Cbrt`, `Signbit`, `Copysign`, `Float64bits`, `Float64frombits` |
 | `unicode/utf8` | `RuneError`, `RuneSelf`, `UTFMax`, `MaxRune`, `RuneLen`, `ValidRune`, `DecodeRuneInString`, `DecodeLastRuneInString`, `RuneCountInString`, `ValidString`, `DecodeRune`, `RuneCount`, `Valid`, `AppendRune`, `EncodeRune` |
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go) |
-| `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings` |
+| `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s` |
 | `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min` |
 | `errors` | `New`, `Is` (0005's `errors.New`, plus `Is`) |
+| `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 
-Everything else in these packages is rejected with "not provided".
+Everything else in these packages is rejected (`undefined: strings.Title`;
+`slices.Insert is not provided by GBC's package slices` for the
+built-in `sort`/`slices`).
 
 ## Signatures: what is borrowed, consumed and returned
 
@@ -67,9 +70,9 @@ translator rewrites `less(i, j)` bodies (`x[i]` → `a`, `x[j]` → `b`).
 
 ### Generic functions are built-ins
 
-GBC has no type parameters (only lifetimes). `sort` and `slices`
-functions are compiler built-ins whose element type `T` is inferred from
-the slice argument:
+GBC had no type parameters when this was written (they arrived in M21,
+0023). `sort` and `slices` functions are still compiler built-ins whose
+element type `T` is inferred from the slice argument:
 
 * `slices.Sort`, `IsSorted`, `BinarySearch`, `Max`, `Min`, `sort.Ints`/
   `Strings`/`Float64s`/`Search*` need an ordered `T` (integers, floats,
@@ -124,7 +127,7 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
 ## Implementation strategy
 
 * **Source.** Standard-library packages are GBC source under `stdlib/`
-  (`stdlib/strings/*.go`, ...), embedded in the compiler with `go:embed`
+  (`stdlib/_src/strings/*.go`, ...), embedded in the compiler with `go:embed`
   and loaded only when imported (0013's loader asks the stdlib before the
   module). They are type- and borrow-checked like user code; diagnostics
   inside them would be compiler bugs.
@@ -187,7 +190,7 @@ Decisions taken while implementing, within the approved design:
   Copy ("append them one at a time (moving or cloning each)" otherwise).
   `p = append(p, p...)` is an in-place append and handles the source
   being the destination's own buffer. Spreading into other calls stays
-  unsupported.
+  unsupported (until M17: `f(xs...)` for variadic functions, 0019).
 * **`string(view[byte])`** converts (copying), like `string([]byte)`.
 * **utf8 additions.** Because string slicing copies, `utf8` adds
   `DecodeRuneInStringAt(s, i)` and `DecodeLastRuneInStringAt(s, end)`
@@ -257,4 +260,5 @@ Decisions taken while implementing, within the approved design:
   semantics language-wide and is left for a separate decision.
 * Zero-copy substrings (a borrowed `str` type) for `Split`/`Trim` hot
   paths.
-* Real generics (type parameters) to write `slices` in GBC.
+* Real generics (type parameters) to write `slices` in GBC. (Type
+  parameters exist since M21, 0023; `sort`/`slices` are still built-ins.)

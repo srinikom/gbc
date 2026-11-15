@@ -25,7 +25,8 @@ second covers generators, stored handlers and returned closures.
   returned, and moved; it is compared only with `nil`.
 * Function types may not return references (`ref`, `mut`, views, `func`):
   a call result's provenance would have to name captured state. Planned with
-  lifetime annotations (M10).
+  lifetime annotations (M10). Since M10 they may, with elided lifetimes
+  (0008-lifetimes.md).
 * Named (top-level) functions are values of either type; they have no
   environment.
 * `*func(...)` values coerce to `func(...)` (a borrow of the owning closure).
@@ -82,7 +83,8 @@ owning closure panics with a nil-dereference error.
   before locals are destroyed (0001 §5), so every captured variable is
   still alive.
 
-`defer` of other closure values and `defer` inside loops remain unsupported.
+`defer` of other closure values and `defer` inside loops are supported since
+M20 (0022-defer-loops.md).
 
 ## Examples
 
@@ -151,7 +153,8 @@ h := func() string { return name } // error[move]: cannot move captured variable
 * An owning closure's environment is owned by exactly one `*func` value and
   destroyed exactly once (moves zero the source, as for boxes).
 * No reference into a closure environment ever escapes a call: closures
-  cannot return references.
+  cannot return references. (Since M10 they can; the result then borrows
+  from the closure, 0008-lifetimes.md.)
 
 ## Representation
 

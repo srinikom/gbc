@@ -31,9 +31,9 @@ or the translator exits with status 1 and diagnostics at **Go source
 positions**:
 
 ```
-prog.go:14:9: cannot translate: q and p would both own the *Node from line 12
-	(Go aliases pointers; GBC boxes have one owner). Use -rc to share
-	*Node values through rc[cell[Node]], or restructure.
+prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
+	Go pointers alias, GBC boxes have one owner (use -rc to share them
+	through rc[cell[T]], or -clone to copy)
 ```
 
 ## Approach
@@ -84,7 +84,7 @@ prog.go:14:9: cannot translate: q and p would both own the *Node from line 12
    is later mutated; they are only inserted with `-clone`, and each one is
    reported as a warning. Remaining diagnostics are mapped back to Go
    positions and reported. The loop is bounded (each repair removes a
-   diagnostic; at most 50 rounds).
+   diagnostic; at most 60 rounds).
 
 ## Pattern rewrites
 
@@ -108,15 +108,17 @@ prog.go:14:9: cannot translate: q and p would both own the *Node from line 12
   `var mu sync.Mutex` guarding package-level variables declared right
   after it is handled the same way (a global `mutex` of a struct).
 * **Mutable integer globals.** A package-level `int`/`int64`/`int32`/
-  `uint64`/`uint32` variable assigned after initialization becomes the
-  corresponding `atomic.Int64`/… : `n++` → `n.Add(1)`, `n += k` →
-  `n.Add(k)`, `n = v` → `n.Store(v)`, reads → `n.Load()`. Other mutable
+  `uint`/`uint64`/`uint32` (or `bool`) variable assigned after
+  initialization becomes the corresponding `atomic.Int64`/…/`atomic.Bool`:
+  `n++` → `n.Add(1)`, `n += k` → `n.Add(k)`, `n = v` → `n.Store(v)`, reads → `n.Load()`. Other mutable
   globals → diagnostic (0013).
 * **Maps filled in `init`.** `var m map[K]V` plus `func init()` that only
   creates and fills `m` → `var m = initM()` (0013).
 * **Interface boxing.** `var s Shape = Circle{…}` / `shapes = append(shapes,
   Circle{…})` (a composite literal converted to an interface) →
   `&Circle{…}`; a non-literal value of a Copy type → a box made from it.
+  Since M17, booleans, numbers and strings are left as written (GBC
+  boxes them implicitly, 0019).
 * **Channels.** A channel variable passed to a goroutine or another
   owner and used afterwards gets `clone(ch)` (exact, see above).
 
@@ -170,8 +172,9 @@ Rejected (without opt-in flags):
 a := []int{1, 2, 3}
 b := a            // b and a share the backing array in Go
 b[0] = 9          // ... and a sees the write
-fmt.Println(a)    // "cannot translate: a is used after it was moved to b;
-                  //  slices share their elements in Go (use -clone to copy)"
+fmt.Println(a)    // "cannot translate: a is used after it was moved (at line 2);
+                  //  Go slices share their elements, GBC slices have one owner
+                  //  (use -clone to copy, which changes behavior if a copy is modified)"
 ```
 
 ## Verification

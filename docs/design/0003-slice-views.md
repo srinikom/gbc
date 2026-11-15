@@ -30,7 +30,8 @@ is therefore not a goal.
 
 Views are **reference types**: the same placement rules as `ref`/`mut` apply.
 They may be locals, parameters and single results, and may not be stored in
-struct fields, slices, arrays, boxes, or other references.
+struct fields, slices, arrays, boxes, or other references. (Since M10,
+0008-lifetimes.md: also several results and fields of borrowing structs.)
 
 Representation: `{T *ptr; int64 len}`. Views have no capacity.
 
@@ -131,7 +132,7 @@ s = append(s, 5)      // error[borrow]: cannot assign to s because it is borrowe
 fmt.Println(v)
 
 v := s[:]
-v[0] = 1              // error[mutability]: cannot assign to *v[_], which is behind a shared reference
+v[0] = 1              // error[mutability]: cannot assign to v[_]: v is a shared view
 
 a := mut(s[:2])
 b := mut(s[2:])       // error[borrow]: cannot borrow s as mutable more than once at a time
@@ -165,9 +166,10 @@ parameters where Go would take `[]T`. Programs that rely on aliasing after
 
 ## Unresolved questions
 
-* Disjoint mutable windows (`split(mut(s), i) (mutview[T], mutview[T])`) for
+* ~~Disjoint mutable windows (`split(mut(s), i) (mutview[T], mutview[T])`) for
   divide-and-conquer algorithms; requires multiple reference results and is
-  deferred to M10 (lifetime annotations).
+  deferred to M10 (lifetime annotations).~~ Done in M10: `split(v, i)`
+  (0008-lifetimes.md).
 * Whether `[]T` arguments should coerce to `view[T]` without `[:]`
   (a translator can insert `[:]`; implicit borrowing of owned values would
   hide a borrow in what looks like a move).

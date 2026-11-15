@@ -30,7 +30,8 @@ type Named interface {
   The marker is valid Go syntax, so the standard parser keeps working.
 * Embedded interfaces contribute their methods; duplicate names with
   different signatures are errors. Type-set elements (`~int`, unions) are
-  unsupported.
+  unsupported (since M21 they are allowed in constraints only,
+  0023-generics.md).
 * Predeclared: `error` (`interface { Error() string }`) and `any`
   (`interface{}`).
 * Methods cannot be declared on interface types.
@@ -53,11 +54,14 @@ implements `any`.
 
 * Created **only from a box**: `var s Shape = &Circle{R: 1}`, or from any
   `*Circle`; the box moves into the interface (no copy, no hidden
-  allocation). A plain value `Circle{1}` is rejected with a suggestion.
+  allocation). A plain value `Circle{1}` is rejected with a suggestion
+  (since M17 booleans, numbers and strings are boxed implicitly,
+  0019-variadics.md).
   A `nil` box yields a `nil` interface (Go's "typed nil" is not
   reproduced).
 * Move-only, `nil`-able, zero value `nil`; may be stored in fields, slices
-  and returned. Compared only with `nil`.
+  and returned. Compared only with `nil` (since M13.2, `error` values also
+  compare with each other, by identity).
 * Destroying an owned interface destroys the dynamic value (running `Drop`
   methods) and frees the box.
 * Calling a shared method reads the value; calling a mutating method is an
@@ -190,12 +194,14 @@ pointer receivers become `ref[T]`/`mut[T]`, methods that mutate are marked
 value (`var s Shape = Circle{1}`) need `&`. Since M17 booleans,
 numbers and strings are boxed implicitly, so `[]any{1, "a"}` works
 (`0019-variadics.md`). Comparison of
-interface values and `errors.Is/As` are unavailable.
+interface values (other than `error` values) and `errors.As` are
+unavailable; `errors.Is` exists since M13.2 (0014-stdlib.md).
 
 ## Unresolved questions
 
 * Consuming assertions (`take` the dynamic value out of an owned interface).
 * Interface equality on dynamic values.
-* Error wrapping (`%w`, `errors.Is/As`) — M13.
+* Error wrapping (`%w`, `errors.Is/As`) — M13. (M13.2 added `errors.Is`;
+  `%w` and `errors.As` remain open.)
 * Avoiding the box for small values (escape analysis may place it on the
   stack when the interface does not escape).

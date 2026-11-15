@@ -25,7 +25,7 @@ library features behave differently, as documented below.
 | `*func(P) R` | owning closure with a heap environment (`&func…`, see 0004) | no | yes (captures, environment) | `nil` |
 | `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` |
 
-Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, and arrays
+Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, `view[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.
 
@@ -136,17 +136,17 @@ only from the arguments whose types carry the result's lifetimes):
 ## 6. Unsupported in v1 (rejected with diagnostics)
 
 interface map keys and moving values out
-of maps (maps: 0007-maps.md), recursive closures, closures
-returning references, mutable package-level variables (globals
+of maps (maps: 0007-maps.md), recursive closures, mutable package-level variables (globals
 are read-only after initialization: 0013-packages.md), third-party modules,
 `unsafe`, cgo, reflection,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are
 supported, 0006-method-values.md), interface
-equality (interfaces: 0005-interfaces.md), finalizers. Labels and `goto`
+equality other than between `error` values (interfaces: 0005-interfaces.md), finalizers. Labels and `goto`
 (0018), variadic functions (0019), named results (0020), embedding
-(0021) and generics (0023, with the restrictions listed there) were
-unsupported in v1 and have since been added.
+(0021), generics (0023, with the restrictions listed there) and closures
+returning references (M10, 0008) were unsupported in v1 and have since
+been added.
 
 ## 7. Divergences from Go to be aware of
 
@@ -155,13 +155,16 @@ unsupported in v1 and have since been added.
 * `for i, v := range s` holds a shared borrow of `s` for the whole loop, so
   the loop body may not modify `s`. `for i := range s` does not borrow.
 * `println` writes to stderr (as in Go); `fmt.Println/Printf/Print` write to
-  stdout; float formatting uses C `%g` semantics for `%v`.
+  stdout; `%v` of floats follows Go's shortest representation, while `%g`
+  with an explicit precision uses C semantics.
 * Integer overflow wraps (two's complement), as in Go.
 * Owning closures (`&func`) capture by move/copy: the enclosing function does
   not see their updates. Borrowing closures (`func`) share variables as in Go.
 * Owned interface values are made only from boxes (`&T{...}`), never from
-  plain values; type assertions borrow (`x.(T)` is a `ref[T]`), and
-  `x.(T)` and `x.(*T)` mean the same. Interfaces compare only with `nil`.
+  plain values (since M17 booleans, numbers and strings are boxed
+  implicitly, 0019); type assertions borrow (`x.(T)` is a `ref[T]`), and
+  `x.(T)` and `x.(*T)` mean the same. Interfaces compare only with `nil`
+  (and `error` values with each other, by identity, since M13.2).
 * In generic code an unconstrained type parameter may own resources:
   its values move and have no zero value (0023-generics.md).
 
@@ -189,7 +192,7 @@ b := a
 fmt.Println(len(a)) // error[move]: use of moved value: a
 
 r := &xs
-xs = append(xs, 4)  // error[borrow]: cannot move out of xs because it is borrowed
+xs = append(xs, 4)  // error[borrow]: cannot assign to xs because it is borrowed
 fmt.Println(len(*r))
 
 func bad() ref[int] { x := 1; return &x } // error[lifetime]
@@ -197,9 +200,10 @@ func bad() ref[int] { x := 1; return &x } // error[lifetime]
 
 ## Unresolved questions
 
-* Lifetime annotations for functions returning references derived from a
-  subset of arguments; references stored in aggregates.
-* Disjoint mutable views (`split`) — see 0003.
+* ~~Lifetime annotations for functions returning references derived from a
+  subset of arguments; references stored in aggregates.~~ Done in M10
+  (0008; aggregates: borrowing structs only).
+* ~~Disjoint mutable views (`split`) — see 0003.~~ Done in M10 (0008).
 * ~~Unwinding panics with cleanup and `recover`.~~ Done in M11 (0009).
 * ~~Shared ownership.~~ Done in M12.2 (0012): `rc`, `weak`, `cell`, `arc`.
 * ~~Concurrency (`Send`/`Sync`-like transfer permissions).~~ Done in M12

@@ -11,7 +11,7 @@ compiler decides. Almost every difference below comes from that.
 **GBC is not a drop-in Go compiler.** Most real Go programs need
 changes, and `gbc translate` (`0016-translator.md`) makes many of them
 mechanically. Every compiler error and output shown in this document
-comes from running the example through `gbc` at commit `ce459ef`.
+comes from running the example through `gbc` at commit `388ec5d`.
 
 Related documents: `0001-ownership-model.md` (the core rules),
 `gbc_vs_rust.md` (the comparison with Rust).
@@ -40,7 +40,7 @@ Related documents: `0001-ownership-model.md` (the core rules),
 | Generics | type parameters, dictionaries | type parameters, monomorphized; an unconstrained `T` may own resources (no implicit copies); type arguments must be owned types (`0023-generics.md`) |
 | Variadics, embedding, named results, labels/`goto` | yes | yes (`...T` is a borrowed view; `0018`–`0021`) |
 | `unsafe`, `reflect`, cgo, finalizers | yes | no (rejected) |
-| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `runtime`, `cmp`) |
+| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `unicode/utf8`, `runtime`, `cmp`) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
 
@@ -318,7 +318,8 @@ var sh Shape = Sq{2}
   `Scale(mut, f float64)`.
 * Type assertions **borrow**: `k, ok := x.(Circle)` gives a
   `ref[Circle]`, and `x.(T)` means the same as `x.(*T)`.
-* Interfaces compare only with `nil`. Interface equality and interface
+* Interfaces compare only with `nil`, except that `error` values compare
+  with each other (by identity). Other interface equality and interface
   map keys aren't supported; type-set interfaces are constraints (below).
 * `error`, `errors.New`, `fmt.Errorf` and `err != nil` work as in Go;
   `errors.Is` works; `errors.As`, `Unwrap` chains and `%w` don't.
@@ -368,8 +369,9 @@ func counter() *func() int {      // owning closure: type *func
 * An `&func` literal **owns** its environment. Captures are moved or
   copied in, so the enclosing function doesn't see later updates (Go
   would).
-* Recursive closures (`var f func(); f = func() { f() }`) and closures
-  that return references are rejected.
+* Recursive closures (`var f func(); f = func() { f() }`) are rejected.
+  A closure may return a reference; the result borrows from the closure
+  and its arguments (`0008-lifetimes.md`).
 
 ## 7. Deterministic cleanup
 
@@ -494,8 +496,9 @@ xs[0] = 1 // error[borrow]: cannot assign to xs[_] because it is borrowed
 wg.Wait()
 ```
 
-The Go pattern `wg.Add(1); go func() { defer wg.Done(); ... }()` isn't
-checked this way. `gbc translate` rewrites it to `wg.Go`.
+The Go pattern `wg.Add(1); go func() { defer wg.Done(); ... }()` is
+rejected (`wg.Add is not supported`). `gbc translate` rewrites it to
+`wg.Go`.
 
 ### Locks own their data
 
@@ -680,8 +683,8 @@ func main() {
 When a program keeps two live owners of the same slice, map or pointer,
 the translator stops and reports it at the Go source position: GBC can't
 express that without a decision. `-clone` resolves it by copying (each
-copy is reported), and `-rc` by sharing through `rc[cell[T]]`, which
-panics at run time if the borrows overlap.
+copy is reported), and, for pointers, `-rc` by sharing through
+`rc[cell[T]]`, which panics at run time if the borrows overlap.
 
 ## 12. Runtime, tooling and performance
 

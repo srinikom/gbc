@@ -164,7 +164,7 @@ path parks the goroutine instead of the thread.
 
 Cooperative: a goroutine yields only at channel/select operations, mutex
 and WaitGroup waits, `time.Sleep`, blocking I/O, goroutine exit, and
-`runtime.Gosched()` (added; no-op under `-sched=threads`). A goroutine
+`runtime.Gosched()` (added; `sched_yield` under `-sched=threads`). A goroutine
 spinning in a loop occupies one worker but cannot stall the program
 unless all P workers are spinning — the same situation as Go before 1.14.
 Two options for the future: compiler-inserted yield checks on loop back
@@ -319,7 +319,8 @@ Where it differs from the design above:
   correct for every blocking call; it costs one lock round trip per
   `read`/`write`/`open`. Wrapped: `os` open/read/write. `fmt` printing
   through stdio's buffer is not wrapped (a full pipe on stdout can stall
-  a worker).
+  a worker). The thread limit is a fixed 10000; there is no
+  `GBC_MAXTHREADS` variable.
 * **Stacks.** Guard area 16 KiB (`-fstack-clash-protection` makes large
   frames probe it). Up to 1024 exited goroutines' stacks are cached;
   with 64 (the first version), creating 1000 goroutines per round
@@ -327,7 +328,8 @@ Where it differs from the design above:
   costs two memory mappings (stack + guard), so Linux's default
   `vm.max_map_count` (65530) limits a program to about 32 000 live
   goroutines; beyond that, creation fails with a fatal error naming the
-  setting.
+  setting. The compiler does not warn about large frames in functions
+  called from goroutines.
 * **ASan.** Besides the fiber-switch annotations, goroutine stacks are
   registered as LeakSanitizer root regions (LSan scans only the stacks
   threads are running on, so allocations owned by a switched-out

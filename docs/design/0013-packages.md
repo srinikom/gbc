@@ -139,11 +139,11 @@ not emitted (methods are kept: they can be reached through interfaces).
 
 ## Diagnostics
 
-* `cannot find package "M/x" (no directory .../x in module M)`
+* `cannot find package "M/x" (no directory .../x)`
 * `import cycle not allowed: M/a imports M/b imports M/a`
 * `name x not exported by package geom`; `p.x undefined (field x of geom.Point is not exported)`
-* `cannot assign to package-level variable Default: package-level variables are read-only after initialization (use an atomic, mutex[T] or rwmutex[T] for shared mutable state)`
-* `cannot move out of package-level variable Default (borrow it with &Default or copy it with clone(Default))`
+* `cannot assign to Default: package-level variables are read-only after initialization; use an atomic, mutex[T] or rwmutex[T] for shared mutable state`
+* `cannot move out of package-level variable Default (borrow it with &Default, or copy it with clone(Default))`
 * `package-level variable cache has type rc[T], which goroutines cannot share: ...`
 * `initialization cycle: a refers to f, f refers to a`
 

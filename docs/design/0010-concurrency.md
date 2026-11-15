@@ -174,7 +174,7 @@ func sum(xs []int) int {
   `GBC_MAXPROCS` worker threads by a user-space scheduler on x86-64
   Linux; the thread runtime remains as `-sched=threads`. The language
   rules in this document are unchanged.*
-* Panic state is per thread. A panic that is not recovered unwinds its
+* Panic state is per goroutine. A panic that is not recovered unwinds its
   goroutine (deferred calls, destructors), then the whole program prints
   `panic: <value>` and exits with status 2, as in Go; other goroutines are
   not unwound.
@@ -187,7 +187,7 @@ func sum(xs []int) int {
 * Channels and the scheduler state are protected by one global lock (a
   simple, verifiable design; `select` needs no lock ordering). Fairness
   and throughput under heavy contention are below Go's.
-* Allocation counters are per thread and summed when a goroutine exits.
+* Allocation counters are per goroutine and summed when it exits.
   The leak check at the end of `main` first waits until every other
   goroutine has exited or is blocked forever; if some are still alive it
   is skipped with a note on stderr (their values are legitimately live).
@@ -220,7 +220,8 @@ func sum(xs []int) int {
   with `-pthread`; others do not pay for thread-local state.
 * Runtime (`gbc_rt.h`, `GBC_THREADS`): Go-style wait queues (sudogs) for
   channels and `select` under the global lock, a condition variable per
-  goroutine, deadlock detection by counting blocked goroutines.
+  goroutine (with `-sched=threads`; the M15 scheduler switches to the
+  worker's scheduler context instead, 0017), deadlock detection by counting blocked goroutines.
 
 ## Verification
 
@@ -267,9 +268,10 @@ func sum(xs []int) int {
 
 ## Unresolved questions
 
-* Green threads (M:N scheduling with growable stacks) for very large
+* ~~Green threads (M:N scheduling with growable stacks) for very large
   goroutine counts, and for handoff latency: an unbuffered ping-pong is
   ≈ 10× slower than Go (futex wake-ups per handoff; a bounded spin before
-  sleeping was tried and made it slower under the global lock).
-* Mutexes, atomics and condition variables (M12.1).
+  sleeping was tried and made it slower under the global lock).~~ M15:
+  M:N scheduling with fixed-size stacks (0017).
+* ~~Mutexes, atomics~~ (M12.1, 0011) and condition variables.
 * Per-channel locking if the global lock shows up in benchmarks.
