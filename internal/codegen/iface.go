@@ -64,7 +64,11 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		b.WriteString("}\n")
 	})
 	g.helper(d.name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static const gbc_type %s = { %d, %s, %s, %s };\n", d.name, d.id, cString("*"+types.GoName(t)), drop, fmtf)
+		name := "*" + types.GoName(t)
+		if types.IsBoxable(t) {
+			name = types.GoName(t) // boxed implicitly: Go's dynamic type (0019)
+		}
+		fmt.Fprintf(b, "static const gbc_type %s = { %d, %s, %s, %s, %v };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)))
 	})
 	return d
 }

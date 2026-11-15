@@ -187,8 +187,9 @@ Go code using interfaces with pointer receivers translates mechanically:
 pointer receivers become `ref[T]`/`mut[T]`, methods that mutate are marked
 `mut` in the interface, `&T{...}` values stay as they are, and
 `x.(*T)` assertions keep their spelling. Values stored in interfaces by
-value (`var s Shape = Circle{1}`) need `&`; `[]any{1, "a"}` has no
-equivalent yet (boxes of basic values: `new(int)`). Comparison of
+value (`var s Shape = Circle{1}`) need `&`. Since M17 booleans,
+numbers and strings are boxed implicitly, so `[]any{1, "a"}` works
+(`0019-variadics.md`). Comparison of
 interface values and `errors.Is/As` are unavailable.
 
 ## Unresolved questions

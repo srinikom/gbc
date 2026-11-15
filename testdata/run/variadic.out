@@ -1,0 +1,17 @@
+0 1 6
+15 11 3
+3 9 6
+log: 3 items, ok, true,  3.14|7   |ff
+log: missing 1 %!d(MISSING)
+log: extra 1
+%!(EXTRA string=two, float64=3.5)log: plain
+6: a 1 2.5 b <nil> false
+1 two 3 120
+1two3 120
+1|two|3|x
+007-x
+{1 2} {2 4} {6 12}
+15
+int 42
+int 42 (switch)
+dial failed after 3 tries

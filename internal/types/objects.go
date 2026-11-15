@@ -71,6 +71,10 @@ type Func struct {
 	// type parameters and those introduced by the receiver type.
 	Lifes map[string]*Lifetime
 
+	// Variadic: the last parameter was declared ...T and has type view[T]
+	// (docs/design/0019-variadics.md).
+	Variadic bool
+
 	Pkg    *Package // declaring package
 	Init   bool     // a package's func init() or its variable initializer
 	Extern bool     // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
@@ -105,7 +109,9 @@ func (f *Func) Sig() *Type {
 	for _, p := range f.Params {
 		ps = append(ps, p.Type)
 	}
-	return NewFunc(ps, f.Result(), false)
+	t := NewFunc(ps, f.Result(), false)
+	t.Variadic = f.Variadic
+	return t
 }
 
 // encloses reports whether f is a strict ancestor of g.
@@ -250,6 +256,10 @@ type CallInfo struct {
 	Mut     bool     // CallIface: mutating method
 	WG      *Var     // CallWG: the WaitGroup variable
 	Params  []*Type  // sort/slices built-ins: the parameter types (generic.go)
+	// Spread: the call passes s... (a variadic function or fmt; 0019).
+	Spread bool
+	// DynFormat: fmt.Printf-like call whose format is not a constant.
+	DynFormat bool
 }
 
 // RecvInfo describes a channel receive <-ch (docs/design/0010-concurrency.md).

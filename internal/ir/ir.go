@@ -318,6 +318,11 @@ type Fmt struct {
 	Name   string
 	Format []types.Verb // Printf/Sprintf only
 	Args   []Operand
+	// Formatted at run time (docs/design/0019-variadics.md): FormatOp is
+	// a non-constant format (Printf/Sprintf), Spread a view or slice of
+	// interface values passed with ... (replacing Args).
+	FormatOp *Operand
+	Spread   *Operand
 }
 
 func (Use) isRvalue()         {}
@@ -338,6 +343,19 @@ func (Take) isRvalue()        {}
 func (GlobalRef) isRvalue()   {}
 func (ConstRef) isRvalue()    {}
 func (Fmt) isRvalue()         {}
+
+// AllArgs returns every operand of a fmt call: the operands, then the
+// run-time format and the spread view, if any.
+func (r *Fmt) AllArgs() []Operand {
+	ops := append([]Operand(nil), r.Args...)
+	if r.FormatOp != nil {
+		ops = append(ops, *r.FormatOp)
+	}
+	if r.Spread != nil {
+		ops = append(ops, *r.Spread)
+	}
+	return ops
+}
 func (CallIface) isRvalue()   {}
 func (TypeTest) isRvalue()    {}
 
@@ -695,7 +713,7 @@ func (f *Func) RvalueString(r Rvalue) string {
 		}
 		return "globalref " + r.Var.QualName()
 	case *Fmt:
-		return fmt.Sprintf("fmt.%s(%s)", r.Name, f.ops(r.Args))
+		return fmt.Sprintf("fmt.%s(%s)", r.Name, f.ops(r.AllArgs()))
 	}
 	return "?"
 }

@@ -607,7 +607,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.StarExpr:
 		elem := c.typ(e.X)
 		if elem.Kind == Fn {
-			return NewFunc(elem.Params, elem.Elem, true)
+			return WithOwned(elem, true)
 		}
 		if IsIface(elem) {
 			c.errorf(e.Pos(), diag.Unsupported, "pointer to interface type %s is not supported: an interface value already owns its dynamic value", elem)
@@ -697,7 +697,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.SelectorExpr:
 		return c.qualifiedType(e)
 	case *ast.Ellipsis:
-		c.unsupported(e.Pos(), "variadic parameter")
+		c.errorf(e.Pos(), diag.Type, "invalid use of ...")
 	case *ast.IndexListExpr:
 		if id, ok := e.X.(*ast.Ident); ok {
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
@@ -799,12 +799,9 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		}
 	}
 	c.info.Defs[fd.Name] = f
-	for _, p := range fd.Type.Params.List {
-		if _, ok := p.Type.(*ast.Ellipsis); ok {
-			c.unsupported(p.Pos(), "variadic parameter")
-			continue
-		}
-		pt := c.typ(p.Type)
+	for i, p := range fd.Type.Params.List {
+		pt, vd := c.paramType(p, i == len(fd.Type.Params.List)-1)
+		f.Variadic = f.Variadic || vd
 		if len(p.Names) == 0 {
 			f.Params = append(f.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true, Owner: f})
 		}
@@ -951,12 +948,10 @@ func (c *checker) funcType(e *ast.FuncType) *Type {
 	saveNo := c.noNamedLifes
 	c.noNamedLifes = "function types"
 	defer func() { c.noNamedLifes = saveNo }()
-	for _, p := range e.Params.List {
-		if _, ok := p.Type.(*ast.Ellipsis); ok {
-			c.unsupported(p.Pos(), "variadic parameter")
-			return TInvalid
-		}
-		t := c.typ(p.Type)
+	variadic := false
+	for j, p := range e.Params.List {
+		t, vd := c.paramType(p, j == len(e.Params.List)-1)
+		variadic = variadic || vd
 		for i := 0; i < max(1, len(p.Names)); i++ {
 			params = append(params, t)
 		}
@@ -974,7 +969,9 @@ func (c *checker) funcType(e *ast.FuncType) *Type {
 			return TInvalid
 		}
 	}
-	return NewFunc(params, (&Func{Results: results}).Result(), false)
+	ft := NewFunc(params, (&Func{Results: results}).Result(), false)
+	ft.Variadic = variadic
+	return ft
 }
 
 // funcLit checks a function literal: a borrowing closure, or an owning one
@@ -1000,13 +997,9 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		return invalid
 	}
 	bad := false
-	for _, p := range e.Type.Params.List {
-		if _, ok := p.Type.(*ast.Ellipsis); ok {
-			c.unsupported(p.Pos(), "variadic parameter")
-			bad = true
-			continue
-		}
-		pt := c.typ(p.Type)
+	for i, p := range e.Type.Params.List {
+		pt, vd := c.paramType(p, i == len(e.Type.Params.List)-1)
+		lit.Variadic = lit.Variadic || vd
 		if len(p.Names) == 0 {
 			lit.Params = append(lit.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true, Owner: lit})
 		}
@@ -1072,5 +1065,5 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		return invalid
 	}
 	sig := lit.Sig()
-	return TV{Mode: Value, Type: NewFunc(sig.Params, sig.Elem, owned)}
+	return TV{Mode: Value, Type: WithOwned(sig, owned)}
 }

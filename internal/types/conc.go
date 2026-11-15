@@ -184,6 +184,10 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 	if ci == nil {
 		return
 	}
+	if ci.IsVariadic() {
+		c.errorf(call.Pos(), diag.Unsupported, "go statement: %s is variadic, and its ... arguments are borrowed by the call; wrap the call in a function literal: go func() { ... }()", exprStr(call.Fun))
+		return
+	}
 	borrowed := func(params []*Type) {
 		for i, a := range call.Args {
 			if i < len(params) && Borrows(params[i]) {

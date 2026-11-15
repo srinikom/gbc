@@ -95,6 +95,9 @@ type Type struct {
 	// guards (Mutex, RWMutex or Cell).
 	Excl bool
 	Src  Kind
+	// Variadic marks a function type whose last parameter is ...T; the
+	// parameter's type is view[T] (docs/design/0019-variadics.md).
+	Variadic bool
 }
 
 // ChanDir is the direction of a channel type.
@@ -454,7 +457,7 @@ func IsFunc(t *Type) bool {
 // SameSignature reports whether two function types have identical
 // parameter and result types.
 func SameSignature(a, b *Type) bool {
-	if len(a.Params) != len(b.Params) || !Identical(a.Elem, b.Elem) {
+	if len(a.Params) != len(b.Params) || a.Variadic != b.Variadic || !Identical(a.Elem, b.Elem) {
 		return false
 	}
 	for i := range a.Params {
@@ -644,10 +647,7 @@ func (t *Type) String() string {
 		}
 		return ctor + "[" + t.Elem.String() + "]"
 	case Fn, OwnFn:
-		var ps []string
-		for _, p := range t.Params {
-			ps = append(ps, p.String())
-		}
+		ps := paramStrings(t)
 		s := "func(" + strings.Join(ps, ", ") + ")"
 		if t.Kind == OwnFn {
 			s = "*" + s
@@ -687,9 +687,7 @@ func (m *IMethod) String() string {
 	if m.Mut {
 		ps = append(ps, "mut")
 	}
-	for _, p := range m.Sig.Params {
-		ps = append(ps, p.String())
-	}
+	ps = append(ps, paramStrings(m.Sig)...)
 	s := m.Name + "(" + strings.Join(ps, ", ") + ")"
 	if r := m.Sig.Elem; r != nil && !(r.Kind == Tuple && len(r.Elems) == 0) {
 		s += " " + r.String()
@@ -948,4 +946,26 @@ func (t *Type) FieldIndex(name string) int {
 		}
 	}
 	return -1
+}
+
+// paramStrings renders the parameter types of a function type, the last
+// as ...T when it is variadic.
+func paramStrings(t *Type) []string {
+	var ps []string
+	for i, p := range t.Params {
+		if t.Variadic && i == len(t.Params)-1 && p.Elem != nil {
+			ps = append(ps, "..."+p.Elem.String())
+			continue
+		}
+		ps = append(ps, p.String())
+	}
+	return ps
+}
+
+// WithOwned returns the function type t as a borrowing (owned=false) or
+// owning closure type, keeping its variadic flag.
+func WithOwned(t *Type, owned bool) *Type {
+	f := NewFunc(t.Params, t.Elem, owned)
+	f.Variadic = t.Variadic
+	return f
 }

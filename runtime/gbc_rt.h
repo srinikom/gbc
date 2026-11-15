@@ -120,6 +120,7 @@ typedef struct gbc_type {
 	const char *name;
 	void (*drop)(void *); /* destroys the value and frees its box */
 	void (*fmt)(struct gbc_buf *, void *, const struct gbc_fmt *);
+	bool str; /* a string type: fmt.Print spacing (docs/design/0019-variadics.md) */
 } gbc_type;
 
 typedef struct gbc_vtable {
@@ -714,6 +715,103 @@ static void gbc_iface_drop(gbc_iface *p) {
 static void gbc_iface_fmt(gbc_buf *b, const gbc_iface *p, const gbc_fmt *f) {
 	if (!p->vt) { gbc_pad(b, "<nil>", 5, f, false); return; }
 	p->vt->type->fmt(b, p->data, f);
+}
+
+/* ---- run-time formatting (docs/design/0019-variadics.md) ----
+ * fmt calls with a non-constant format or a spread []any operand: the
+ * operands are n statically typed values (a) followed by m interface
+ * values (s). */
+typedef struct gbc_farg {
+	void *p;
+	void (*fmt)(gbc_buf *, void *, const gbc_fmt *); /* NULL: nil interface */
+	const char *tname;
+	bool str;
+} gbc_farg;
+
+static gbc_farg gbc_farg_at(const gbc_farg *a, int64_t n, const gbc_iface *s, int64_t i) {
+	if (i < n) return a[i];
+	const gbc_iface *v = &s[i - n];
+	if (!v->vt) return (gbc_farg){NULL, NULL, NULL, false};
+	return (gbc_farg){v->data, v->vt->type->fmt, v->vt->type->name, v->vt->type->str};
+}
+
+static void gbc_farg_fmt(gbc_buf *b, gbc_farg x, const gbc_fmt *f) {
+	if (!x.fmt) { gbc_pad(b, "<nil>", 5, f, false); return; }
+	x.fmt(b, x.p, f);
+}
+
+/* Print, Println, Sprint, Sprintln */
+static void gbc_fmt_dprint(gbc_buf *b, const gbc_farg *a, int64_t n, const gbc_iface *s, int64_t m, bool ln) {
+	for (int64_t i = 0; i < n + m; i++) {
+		gbc_farg x = gbc_farg_at(a, n, s, i);
+		if (i > 0) {
+			gbc_farg y = gbc_farg_at(a, n, s, i - 1);
+			if (ln || (!(x.fmt && x.str) && !(y.fmt && y.str))) gbc_buf_byte(b, ' ');
+		}
+		gbc_farg_fmt(b, x, &gbc_fmt_v);
+	}
+	if (ln) gbc_buf_byte(b, '\n');
+}
+
+static void gbc_farg_typed(gbc_buf *b, gbc_farg x) {
+	if (!x.fmt) { gbc_buf_cstr(b, "<nil>"); return; }
+	gbc_buf_cstr(b, x.tname);
+	gbc_buf_byte(b, '=');
+	x.fmt(b, x.p, &gbc_fmt_v);
+}
+
+/* Printf, Sprintf: Go's fmt rules for the verbs GBC supports, including
+ * %!v(MISSING), %!z(T=v) for unknown verbs and %!(EXTRA T=v, ...). */
+static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a, int64_t n, const gbc_iface *s, int64_t m) {
+	const char *p = (const char *)fs->ptr;
+	int64_t len = fs->len, i = 0, arg = 0, total = n + m;
+	while (i < len) {
+		int64_t j = i;
+		while (j < len && p[j] != '%') j++;
+		if (j > i) gbc_buf_write(b, p + i, j - i);
+		if (j >= len) break;
+		i = j + 1;
+		gbc_fmt f = {'v', false, false, false, 0, -1};
+		for (; i < len && (p[i] == '-' || p[i] == '+' || p[i] == '#' || p[i] == ' ' || p[i] == '0'); i++) {
+			if (p[i] == '-') f.minus = true;
+			else if (p[i] == '+') f.plus = true;
+			else if (p[i] == '0') f.zero = true;
+		}
+		for (; i < len && p[i] >= '0' && p[i] <= '9'; i++) f.width = f.width * 10 + (p[i] - '0');
+		if (i < len && p[i] == '.') {
+			i++;
+			f.prec = 0;
+			for (; i < len && p[i] >= '0' && p[i] <= '9'; i++) f.prec = f.prec * 10 + (p[i] - '0');
+		}
+		if (i >= len) { gbc_buf_cstr(b, "%!(NOVERB)"); break; }
+		char verb = p[i++];
+		if (verb == '%') { gbc_buf_byte(b, '%'); continue; }
+		if (arg >= total) {
+			gbc_buf_cstr(b, "%!");
+			gbc_buf_byte(b, verb);
+			gbc_buf_cstr(b, "(MISSING)");
+			continue;
+		}
+		gbc_farg x = gbc_farg_at(a, n, s, arg++);
+		if (!strchr("vdstfgexXcqbo", verb) || verb == 0) {
+			gbc_buf_cstr(b, "%!");
+			gbc_buf_byte(b, verb);
+			gbc_buf_byte(b, '(');
+			gbc_farg_typed(b, x);
+			gbc_buf_byte(b, ')');
+			continue;
+		}
+		f.verb = verb;
+		gbc_farg_fmt(b, x, &f);
+	}
+	if (arg < total) {
+		gbc_buf_cstr(b, "%!(EXTRA ");
+		for (int64_t k = arg; k < total; k++) {
+			if (k > arg) gbc_buf_cstr(b, ", ");
+			gbc_farg_typed(b, gbc_farg_at(a, n, s, k));
+		}
+		gbc_buf_byte(b, ')');
+	}
 }
 
 GBC_RAISE static void gbc_raise_assert(const gbc_iface *v, const char *iface, const char *want) {

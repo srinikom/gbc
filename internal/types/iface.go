@@ -222,6 +222,9 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s does not implement %s (%s)", exprStr(e), from, to, ctx, from, to, why)
 			return true, false
 		}
+		if IsBoxable(from) {
+			return true, true // boxed implicitly (docs/design/0019-variadics.md)
+		}
 		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: interface values own a heap value; use &%s{...} or a box *%s", exprStr(e), from, to, ctx, from, from)
 		return true, false
 	case IsIfaceRef(to):
@@ -350,7 +353,7 @@ func (c *checker) ifaceCall(e *ast.CallExpr, sel *ast.SelectorExpr, it *Type, id
 	for _, p := range m.Sig.Params {
 		params = append(params, &Var{Name: "_", Type: p})
 	}
-	c.args(e, params, fmt.Sprintf("%s.%s", it, m.Name))
+	c.args(e, params, fmt.Sprintf("%s.%s", it, m.Name), m.Sig.Variadic)
 	if m.Sig.Elem.Kind == Tuple && len(m.Sig.Elem.Elems) == 0 {
 		return TV{Mode: NoValue, Type: TVoid}
 	}
@@ -493,5 +496,5 @@ func (c *checker) methodValue(e *ast.SelectorExpr, x TV, mv *MethodVal, shared b
 		return invalid
 	}
 	c.info.MethodVals[e] = mv
-	return TV{Mode: Value, Type: NewFunc(mv.Sig.Params, mv.Sig.Elem, false)}
+	return TV{Mode: Value, Type: WithOwned(mv.Sig, false)}
 }

@@ -325,7 +325,7 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 	case *ir.Take:
 		out = append(out, access{place: r.Place, kind: accTake, pos: pos})
 	case *ir.Fmt:
-		for _, a := range r.Args {
+		for _, a := range r.AllArgs() {
 			out = operandAccess(a, pos, out)
 		}
 	}

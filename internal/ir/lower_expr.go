@@ -70,6 +70,13 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	if t != nil && types.IsIface(t) && !types.Identical(et, t) && !types.IsUntyped(et) && !b.isNil(e) {
 		// box or other interface -> owned interface (moves)
 		op := b.expr(e)
+		if types.IsBoxable(et) {
+			// a boolean, number or string is boxed first (0019)
+			bt := types.NewBox(et)
+			bx := b.temp(bt, e.Pos())
+			b.assign(Place{Local: bx}, &Builtin{Name: "newbox", Args: []Operand{op}, Type: bt}, true, e.Pos())
+			op = placeOp(Place{Local: bx}, bt)
+		}
 		tmp := b.temp(t, e.Pos())
 		b.assign(Place{Local: tmp}, &Builtin{Name: "iface", Args: []Operand{op}, Type: t}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
@@ -488,10 +495,11 @@ func (b *builder) callArgs(e *ast.CallExpr, ci *types.CallInfo) []Operand {
 	if ci.Kind == types.CallMethod {
 		finishRecv = b.recv(ci.Recv, f)
 	}
-	var args []Operand
-	for i, a := range e.Args {
-		args = append(args, b.argTo(a, f.Params[i].Type))
+	var pts []*types.Type
+	for _, p := range f.Params {
+		pts = append(pts, p.Type)
 	}
+	args := b.lowerArgs(e, pts, f.Variadic, ci.Spread)
 	if finishRecv != nil {
 		args = append([]Operand{finishRecv()}, args...)
 	}
@@ -533,10 +541,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Call{Func: ci.Func, Args: b.callArgs(e, ci)}
 	case types.CallValue:
 		callee := b.placeOrTemp(e.Fun)
-		var args []Operand
-		for i, a := range e.Args {
-			args = append(args, b.argTo(a, ci.Sig.Params[i]))
-		}
+		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
 		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallIface:
 		var recv Place
@@ -545,10 +550,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		} else {
 			recv = b.ifacePlace(ci.Recv)
 		}
-		var args []Operand
-		for i, a := range e.Args {
-			args = append(args, b.argTo(a, ci.Sig.Params[i]))
-		}
+		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
 		return &CallIface{Recv: recv, Iface: ci.Iface, Index: ci.Index, Mut: ci.Mut, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallConversion:
 		a := e.Args[0]
@@ -572,10 +574,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		args := e.Args
 		if ci.Name == "Errorf" {
 			f.Name = "Sprintf"
-			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
-			for _, a := range args[1:] {
-				f.Args = append(f.Args, b.exprRead(a))
-			}
+			b.fmtArgs(f, ci, args, true)
 			msg := b.temp(types.TString, e.Pos())
 			b.assign(Place{Local: msg}, f, true, e.Pos())
 			return &Call{Func: b.info.ErrorsNew, Args: []Operand{placeOp(Place{Local: msg}, types.TString)}}
@@ -586,24 +585,12 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			w := b.argTo(args[0], ci.Func.Params[0].Type)
 			f.Name = "S" + ci.Name[1:]
 			args = args[1:]
-			if f.Name == "Sprintf" {
-				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
-				args = args[1:]
-			}
-			for _, a := range args {
-				f.Args = append(f.Args, b.exprRead(a))
-			}
+			b.fmtArgs(f, ci, args, f.Name == "Sprintf")
 			msg := b.temp(types.TString, e.Pos())
 			b.assign(Place{Local: msg}, f, true, e.Pos())
 			return &Call{Func: ci.Func, Args: []Operand{w, placeOp(Place{Local: msg}, types.TString)}}
 		}
-		if ci.Name == "Printf" || ci.Name == "Sprintf" {
-			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
-			args = args[1:]
-		}
-		for _, a := range args {
-			f.Args = append(f.Args, b.exprRead(a))
-		}
+		b.fmtArgs(f, ci, args, ci.Name == "Printf" || ci.Name == "Sprintf")
 		return f
 	}
 	// builtins
@@ -702,4 +689,65 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Builtin{Name: ci.Name, Args: args, Type: t}
 	}
 	panic("ir: unexpected builtin " + ci.Name)
+}
+
+// lowerArgs lowers the arguments of a call with parameter types pts. For a
+// variadic callee the final parameter is a view[T]: f(s...) borrows s,
+// and f(a, b) moves the arguments into a temporary array destroyed at the
+// end of the statement (docs/design/0019-variadics.md).
+func (b *builder) lowerArgs(e *ast.CallExpr, pts []*types.Type, variadic, spread bool) []Operand {
+	if !variadic {
+		var args []Operand
+		for i, a := range e.Args {
+			args = append(args, b.argTo(a, pts[i]))
+		}
+		return args
+	}
+	nfix := len(pts) - 1
+	vt := pts[nfix]
+	var args []Operand
+	for i := 0; i < nfix; i++ {
+		args = append(args, b.argTo(e.Args[i], pts[i]))
+	}
+	if spread {
+		a := e.Args[nfix]
+		if at := b.typeOf(a); at.Kind == types.View || at.Kind == types.MutView {
+			return append(args, b.argTo(a, vt))
+		}
+		p := b.derefAll(b.placeOrTemp(a))
+		return append(args, b.viewTemp(&SliceRef{Place: p, Pos: a.Pos()}, vt, a.Pos()))
+	}
+	rest := e.Args[nfix:]
+	if len(rest) == 0 {
+		return append(args, zeroOp(vt))
+	}
+	var ops []Operand
+	for _, a := range rest {
+		ops = append(ops, b.exprTo(a, vt.Elem))
+	}
+	at := types.NewArray(vt.Elem, int64(len(ops)))
+	arr := b.temp(at, rest[0].Pos())
+	b.assign(Place{Local: arr}, &Aggregate{Type: at, Ops: ops}, true, rest[0].Pos())
+	return append(args, b.viewTemp(&SliceRef{Place: Place{Local: arr}, Pos: rest[0].Pos()}, vt, rest[0].Pos()))
+}
+
+// fmtArgs lowers the format (printf: args[0]) and operands of a fmt call.
+func (b *builder) fmtArgs(f *Fmt, ci *types.CallInfo, args []ast.Expr, printf bool) {
+	if printf {
+		if ci.DynFormat {
+			op := b.readDeref(args[0])
+			f.FormatOp = &op
+		} else {
+			f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+		}
+		args = args[1:]
+	}
+	if ci.Spread {
+		op := b.readDeref(args[0])
+		f.Spread = &op
+		return
+	}
+	for _, a := range args {
+		f.Args = append(f.Args, b.exprRead(a))
+	}
 }

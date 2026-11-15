@@ -88,7 +88,7 @@ func RvalueMayPanic(fn *Func, rv Rvalue) bool {
 		return true
 	case *Fmt:
 		// fmt catches panics of String/Error methods (as Go does)
-		return anyOperandMayPanic(fn, r.Args)
+		return anyOperandMayPanic(fn, r.AllArgs())
 	case *Builtin:
 		switch r.Name {
 		case "make", "substr", "strindex", "split", "makechan", "chansend", "close", "cborrow", "cborrowmut":

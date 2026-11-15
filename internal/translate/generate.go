@@ -261,7 +261,10 @@ func (t *translator) genFields(fl *ast.FieldList) {
 	}
 	for _, field := range fl.List {
 		if el, ok := field.Type.(*ast.Ellipsis); ok {
-			// GBC has no variadic parameters: take a slice
+			if len(field.Names) == 1 && t.nativeVariadic(t.info.Defs[field.Names[0]]) {
+				continue // ...T: a view[T] in GBC (0019)
+			}
+			// the body changes or keeps the arguments: take an owned slice
 			t.replaceNode(el, "[]"+t.gbcType(t.typeOf(el.Elt)))
 			continue
 		}
@@ -901,6 +904,9 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 	if !sig.Variadic() {
 		return
 	}
+	if t.nativeVariadic(sig.Params().At(sig.Params().Len() - 1)) {
+		return // GBC passes the arguments as written (0019)
+	}
 	if call.Ellipsis.IsValid() {
 		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
 		return
@@ -939,4 +945,17 @@ func sortedByPos[K interface {
 		return ks[i].End() > ks[j].End()
 	})
 	return ks
+}
+
+// nativeVariadic reports whether a variadic parameter becomes GBC's ...T
+// (a shared view of the arguments, docs/design/0019-variadics.md): the
+// function only reads it. Otherwise it becomes an owned []T and callers
+// pass a slice literal.
+func (t *translator) nativeVariadic(o types.Object) bool {
+	v, ok := o.(*types.Var)
+	if !ok {
+		return false
+	}
+	m, ok := t.modes[v]
+	return ok && m == mView
 }

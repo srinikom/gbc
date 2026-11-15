@@ -341,7 +341,9 @@ func (c *checker) stmt(s ast.Stmt) {
 		c.expr(s.Call, nil)
 		c.deferLit = nil
 		ci := c.info.Calls[s.Call]
-		if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && (ci.Name == "Errorf" || strings.HasPrefix(ci.Name, "F"))) {
+		if ci != nil && ci.IsVariadic() {
+			c.errorf(s.Pos(), diag.Unsupported, "defer of a call to variadic %s is not supported (its ... arguments are borrowed by the call); defer a function literal: defer func() { ... }()", exprStr(s.Call.Fun))
+		} else if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && (ci.Name == "Errorf" || strings.HasPrefix(ci.Name, "F"))) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		} else if ci != nil && ci.Kind == CallValue {
 			if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); !ok {

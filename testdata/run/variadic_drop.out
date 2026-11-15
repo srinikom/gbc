@@ -1,0 +1,14 @@
+ab <- printed before a and b are dropped
+drop a
+drop b
+next statement
+xy 2
+GO+GBC A, B 2
+recovered: too many
+drop p1
+drop p2
+drop boxed
+[1/2 k=&{boxed}]
+end
+drop x
+drop y

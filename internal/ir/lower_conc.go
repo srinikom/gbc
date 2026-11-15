@@ -177,7 +177,7 @@ func rvalueOps(rv Rvalue) []Operand {
 	case *MakeClosure:
 		return r.Ops
 	case *Fmt:
-		return r.Args
+		return r.AllArgs()
 	}
 	return nil
 }

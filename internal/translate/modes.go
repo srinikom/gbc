@@ -91,9 +91,8 @@ func (t *translator) infer() {
 			}
 		}
 		for _, fl := range fd.Type.Params.List {
-			if _, ok := fl.Type.(*ast.Ellipsis); ok {
-				continue
-			}
+			// a variadic parameter is a []T in Go; GBC's ...T is a view[T],
+			// used when the body only reads it (nativeVariadic)
 			for _, n := range fl.Names {
 				if v, ok := t.info.Defs[n].(*types.Var); ok {
 					params = append(params, v)

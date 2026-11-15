@@ -96,7 +96,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 		switch x.Mode {
 		case TypeExpr:
 			if x.Type.Kind == Fn {
-				return TV{Mode: TypeExpr, Type: NewFunc(x.Type.Params, x.Type.Elem, true)}
+				return TV{Mode: TypeExpr, Type: WithOwned(x.Type, true)}
 			}
 			return TV{Mode: TypeExpr, Type: NewBox(x.Type)}
 		}
@@ -574,7 +574,7 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 					c.errorf(e.Pos(), diag.Lifetime, "owning method value &%s cannot hold a receiver of borrowing type: the closure may outlive the borrowed data", exprStr(sel))
 					return invalid
 				}
-				return TV{Mode: Value, Type: NewFunc(mv.Sig.Params, mv.Sig.Elem, true)}
+				return TV{Mode: Value, Type: WithOwned(mv.Sig, true)}
 			}
 			if x.Type.Kind == Invalid {
 				return invalid
@@ -934,6 +934,18 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 		return tv
 	}
 	u := Under(t)
+	if u.Kind == Iface && tv.Type.Kind != UntypedNil {
+		// an untyped constant becomes a boxed value of its default type
+		d := c.defaultType(e, tv)
+		if d.Type.Kind == Invalid {
+			return invalid
+		}
+		if ok, why := Implements(d.Type, t); !ok {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (%s) as %s value: %s does not implement %s (%s)", exprStr(e), tv.Type, t, d.Type, t, why)
+			return invalid
+		}
+		return d
+	}
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:

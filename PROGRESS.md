@@ -28,7 +28,7 @@ Last updated: 2026-11-14.
 | M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
 | M15 | User-space scheduler (M:N goroutines, `-sched`, `-stack`, `runtime` package) | ✅ done |
 | M16 | Labels, `goto`, `fallthrough` | ✅ done |
-| M17 | Variadic functions | planned |
+| M17 | Variadic functions (`...T` views, run-time `fmt` formats, boxed basic values) | ✅ done |
 | M18 | Named results | planned |
 | M19 | Struct embedding | planned |
 | M20 | `defer` in loops | planned |
@@ -36,7 +36,7 @@ Last updated: 2026-11-14.
 
 ## Test inventory
 
-* `testdata/run/` — 81 programs, golden stdout, built with the leak check
+* `testdata/run/` — 83 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -58,7 +58,9 @@ Last updated: 2026-11-14.
   deferred calls, sleep ordering with one worker, sleep then deadlock,
   a non-yielding spinner on two workers, `runtime.Gosched`/
   `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow; M16:
-  `labels` (gocompat) and `labels_drop`, destructor order on every jump). Fixtures run in a fresh temporary directory and may set
+  `labels` (gocompat) and `labels_drop`, destructor order on every jump;
+  M17: `variadic` (gocompat, including run-time `Printf` formats) and
+  `variadic_drop`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
   `-sched=threads`; `// sched: user` restricts one to the scheduler). 17 are marked `// gocompat` and are also run with the Go
@@ -743,3 +745,13 @@ Non-concurrent programs are unaffected: they compile without
   until M20. Fixtures: `labels` (matches Go), `labels_drop`,
   `fail/labels_types`, `fail/labels`; the translator passes `goto`
   through.
+* 2026-11-14 — M17 variadic functions (proposal 0019): `...T` parameters
+  are shared views of the arguments (a temporary array for `f(a, b)`,
+  a borrow for `f(s...)`); variadic methods, literals and function
+  types; `go`/`defer` of variadic calls rejected. Booleans, numbers and
+  strings box implicitly into interfaces. `fmt` accepts run-time formats
+  and `args...` spreads, formatted by a runtime implementation of Go's
+  rules (MISSING/EXTRA/bad verb). The translator keeps read-only
+  variadic parameters as `...T` and stops generating `_box_T` helpers.
+  Fixtures: `variadic` (matches Go), `variadic_drop`, three fail files,
+  translator corpus entry.

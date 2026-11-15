@@ -1,0 +1,41 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Variadic functions: read-only parameters stay ...T (GBC views); a
+// parameter the body keeps becomes an owned []T.
+
+type Logger struct{ lines []string }
+
+func (l mut[Logger]) Logf(format ref[string], args ...any) {
+	l.lines = append(l.lines, fmt.Sprintf(clone(*format), args...))
+}
+
+func joinUpper(sep ref[string], parts ...string) string {
+	out := ""
+	for i := range parts {
+		p := &parts[i]
+		if i > 0 {
+			out += clone(*sep)
+		}
+		out += strings.ToUpper(p)
+	}
+	return out
+}
+
+func collect(xs []int) []int {
+	xs = append(xs, len(xs))
+	return xs
+}
+
+func main() {
+	var l Logger
+	l.Logf(&"%d+%d", 1, 2)
+	l.Logf(&"%s", "x")
+	words := []string{"a", "b"}
+	fmt.Println(joinUpper(&"-", words...), joinUpper(&",", "c", "d"))
+	fmt.Println(collect([]int{1, 2}), l.lines)
+}

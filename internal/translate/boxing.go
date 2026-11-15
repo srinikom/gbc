@@ -170,6 +170,9 @@ func (t *translator) genBoxing(f *ast.File) {
 		if b, ok := ty.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
 			ty = types.Default(ty)
 		}
+		if b, ok := ty.Underlying().(*types.Basic); ok && b.Info()&(types.IsBoolean|types.IsNumeric|types.IsString) != 0 {
+			return true // GBC boxes booleans, numbers and strings itself (0019)
+		}
 		if t.ifaceTarget(e) == nil {
 			return true
 		}

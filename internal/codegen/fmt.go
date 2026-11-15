@@ -95,6 +95,9 @@ func (g *gen) fmtFn(t *types.Type) string {
 }
 
 func (f *fgen) fmtCall(r *ir.Fmt) string {
+	if r.FormatOp != nil || r.Spread != nil {
+		return f.fmtDyn(r)
+	}
 	// The operands are evaluated (and their runtime checks run) before
 	// the buffer is allocated: a failing check jumps away.
 	var pre, b strings.Builder
@@ -156,6 +159,58 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			fmt.Fprintf(&b, "gbc_fmt %s = {'%c', %v, %v, %v, %d, %d}; ", fv, vb.Verb, vb.Minus, vb.Plus, vb.Zero, vb.Width, vb.Prec)
 			b.WriteString(f.fmtValue("&_fb", v, r.Args[i].Type, "&"+fv) + " ")
 		}
+	}
+	if strings.HasPrefix(r.Name, "S") {
+		b.WriteString("gbc_buf_to_string(&_fb); })")
+	} else {
+		b.WriteString("gbc_buf_flush(&_fb, stdout); })")
+	}
+	return "({ " + pre.String() + "gbc_buf _fb = {0}; " + b.String()
+}
+
+// fmtThunk returns a function formatting a value of type t through a
+// void pointer (run-time formatting, docs/design/0019-variadics.md).
+func (g *gen) fmtThunk(t *types.Type) string {
+	name := "gbc_ffmt_" + g.id(t)
+	if g.have[name] {
+		return name
+	}
+	g.proto(fmt.Sprintf("static void %s(gbc_buf *b, void *p, const gbc_fmt *f)", name))
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(gbc_buf *b, void *p, const gbc_fmt *f) {\n\t%s *q = (%s *)p;\n\t%s\n}\n", name, g.ctype(t), g.ctype(t), g.fmtValue("b", "(*q)", t, "f"))
+	})
+}
+
+// fmtDyn formats with a run-time format or a spread []any operand.
+func (f *fgen) fmtDyn(r *ir.Fmt) string {
+	var pre, b strings.Builder
+	n := len(r.Args)
+	fmt.Fprintf(&b, "gbc_farg _fa[%d]; ", max(n, 1))
+	for i, o := range r.Args {
+		v := f.newTmp()
+		fmt.Fprintf(&pre, "%s %s = %s; ", f.ctype(o.Type), v, f.operand(o))
+		t := o.Type
+		for t.Kind == types.Ref || t.Kind == types.MutRef {
+			t = t.Elem
+		}
+		fmt.Fprintf(&b, "_fa[%d] = (gbc_farg){(void *)&%s, %s, %s, %v}; ", i, v, f.fmtThunk(o.Type), cString(types.GoName(t)), types.IsString(types.Under(t)))
+	}
+	sp, sn := "NULL", "0"
+	if r.Spread != nil {
+		v := f.newTmp()
+		fmt.Fprintf(&pre, "__auto_type %s = %s; ", v, f.operand(*r.Spread))
+		sp, sn = "(const gbc_iface *)"+v+".ptr", v+".len"
+	}
+	switch {
+	case r.Name == "Printf" || r.Name == "Sprintf":
+		fs := f.newTmp()
+		if r.FormatOp == nil {
+			panic("codegen: run-time Printf without a format operand")
+		}
+		fmt.Fprintf(&pre, "gbc_string %s = %s; ", fs, f.operand(*r.FormatOp))
+		fmt.Fprintf(&b, "gbc_fmt_dprintf(&_fb, &%s, _fa, %d, %s, %s); ", fs, n, sp, sn)
+	default:
+		fmt.Fprintf(&b, "gbc_fmt_dprint(&_fb, _fa, %d, %s, %s, %v); ", n, sp, sn, strings.HasSuffix(r.Name, "ln"))
 	}
 	if strings.HasPrefix(r.Name, "S") {
 		b.WriteString("gbc_buf_to_string(&_fb); })")

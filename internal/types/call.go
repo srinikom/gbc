@@ -10,12 +10,25 @@ import (
 )
 
 func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
+	tv := c.call1(e, hint)
 	if e.Ellipsis.IsValid() {
-		if id, ok := unparen(e.Fun).(*ast.Ident); !ok || id.Name != "append" || c.scope.Lookup("append") != universe.Lookup("append") {
-			c.errorf(e.Ellipsis, diag.Unsupported, "spreading arguments with ... is only supported in append(dst, src...)")
+		ci := c.info.Calls[e]
+		switch {
+		case ci == nil:
+		case ci.Spread, ci.IsVariadic():
+		case ci.Kind == CallBuiltin && ci.Name == "append":
+		case ci.Kind == CallFunc || ci.Kind == CallMethod || ci.Kind == CallValue || ci.Kind == CallIface:
+			c.errorf(e.Ellipsis, diag.Type, "have (...) arguments: cannot use ... in call to non-variadic %s", exprStr(e.Fun))
+			return invalid
+		default:
+			c.errorf(e.Ellipsis, diag.Unsupported, "spreading arguments with ... is not supported in a call of %s", exprStr(e.Fun))
 			return invalid
 		}
 	}
+	return tv
+}
+
+func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 	fun := unparen(e.Fun)
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
 		if id, pk := c.userPkg(sel.X); pk != nil {
@@ -128,7 +141,7 @@ func (c *checker) funcCall(e *ast.CallExpr, o *Func) TV {
 	c.noteRef(o)
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: o}
-	c.args(e, o.Params, exprStr(e.Fun))
+	c.args(e, o.Params, exprStr(e.Fun), o.Variadic)
 	return c.result(o)
 }
 
@@ -140,7 +153,7 @@ func (c *checker) callValue(e *ast.CallExpr, ft *Type) TV {
 	for _, p := range sig.Params {
 		params = append(params, &Var{Name: "_", Type: p})
 	}
-	c.args(e, params, exprStr(e.Fun))
+	c.args(e, params, exprStr(e.Fun), sig.Variadic)
 	if sig.Elem.Kind == Tuple && len(sig.Elem.Elems) == 0 {
 		return TV{Mode: NoValue, Type: TVoid}
 	}
@@ -163,7 +176,11 @@ func (c *checker) argsOnly(e *ast.CallExpr) {
 	}
 }
 
-func (c *checker) args(e *ast.CallExpr, params []*Var, name string) {
+func (c *checker) args(e *ast.CallExpr, params []*Var, name string, variadic bool) {
+	if variadic && len(params) > 0 {
+		c.variadicArgs(e, params, name)
+		return
+	}
 	if len(e.Args) != len(params) {
 		which := "not enough"
 		if len(e.Args) > len(params) {
@@ -202,7 +219,7 @@ func (c *checker) methodCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV, m *Fu
 		}
 	}
 	c.info.Calls[e] = &CallInfo{Kind: CallMethod, Func: m, Recv: sel.X}
-	c.args(e, m.Params, m.FullName())
+	c.args(e, m.Params, m.FullName(), m.Variadic)
 	return c.result(m)
 }
 
@@ -708,9 +725,10 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 			return invalid
 		}
 		f := c.expr(args[0], nil)
-		if f.Mode != Constant || !IsString(f.Type) {
-			c.errorf(args[0].Pos(), diag.Unsupported, "fmt.%s format must be a constant string", name)
-		} else {
+		ft, _, _ := derefAll(f.Type)
+		switch {
+		case f.Type.Kind == Invalid:
+		case f.Mode == Constant && IsString(f.Type) && !e.Ellipsis.IsValid():
 			c.convert(args[0], f, TString)
 			nverbs, err := CountVerbs(constant.StringVal(f.Val))
 			if err != "" {
@@ -718,8 +736,33 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 			} else if nverbs != len(args)-1 {
 				c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs but %d arguments", name, nverbs, len(args)-1)
 			}
+		case c.isValue(args[0], f) && IsString(ft):
+			// formatted at run time (docs/design/0019-variadics.md)
+			c.defaultType(args[0], f)
+			ci.DynFormat = true
+		default:
+			c.errorf(args[0].Pos(), diag.Type, "cannot use %s (type %s) as the format of fmt.%s: want a string", exprStr(args[0]), f.Type, name)
 		}
 		args = args[1:]
+	}
+	if e.Ellipsis.IsValid() {
+		if len(args) != 1 {
+			c.errorf(e.Ellipsis, diag.Type, "can only use ... with the only operand of fmt.%s (after the format)", name)
+			c.argsOnly(e)
+			return invalid
+		}
+		x := c.expr(args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(args[0], x) {
+			return invalid
+		}
+		st, _, _ := derefAll(x.Type)
+		su := Under(st)
+		if (su.Kind != Slice && su.Kind != View && su.Kind != MutView) || !IsIface(su.Elem) {
+			c.errorf(args[0].Pos(), diag.Type, "cannot use %s (type %s) as []any value in argument to fmt.%s", exprStr(args[0]), x.Type, name)
+			return invalid
+		}
+		ci.Spread = true
+		args = nil
 	}
 	for _, a := range args {
 		x := c.expr(a, nil)
@@ -804,7 +847,7 @@ func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	}
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: f}
-	c.args(e, f.Params, "errors."+sel.Name)
+	c.args(e, f.Params, "errors."+sel.Name, false)
 	return c.result(f)
 }
 

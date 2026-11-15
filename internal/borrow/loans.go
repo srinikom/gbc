@@ -374,7 +374,7 @@ func rvalueOperands(rv ir.Rvalue) []ir.Operand {
 	case *ir.Aggregate:
 		return r.Ops
 	case *ir.Fmt:
-		return r.Args
+		return r.AllArgs()
 	case *ir.TypeTest:
 		return []ir.Operand{r.Op}
 	}
