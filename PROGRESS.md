@@ -29,14 +29,14 @@ Last updated: 2026-11-14.
 | M15 | User-space scheduler (M:N goroutines, `-sched`, `-stack`, `runtime` package) | ✅ done |
 | M16 | Labels, `goto`, `fallthrough` | ✅ done |
 | M17 | Variadic functions (`...T` views, run-time `fmt` formats, boxed basic values) | ✅ done |
-| M18 | Named results | planned |
+| M18 | Named results (bare returns, deferred calls changing results) | ✅ done |
 | M19 | Struct embedding | planned |
 | M20 | `defer` in loops | planned |
 | M21 | Generics | planned |
 
 ## Test inventory
 
-* `testdata/run/` — 83 programs, golden stdout, built with the leak check
+* `testdata/run/` — 84 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -60,7 +60,7 @@ Last updated: 2026-11-14.
   `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow; M16:
   `labels` (gocompat) and `labels_drop`, destructor order on every jump;
   M17: `variadic` (gocompat, including run-time `Printf` formats) and
-  `variadic_drop`). Fixtures run in a fresh temporary directory and may set
+  `variadic_drop`; M18: `named_results`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
   `-sched=threads`; `// sched: user` restricts one to the scheduler). 17 are marked `// gocompat` and are also run with the Go
@@ -755,3 +755,9 @@ Non-concurrent programs are unaffected: they compile without
   variadic parameters as `...T` and stops generating `_box_T` helpers.
   Fixtures: `variadic` (matches Go), `variadic_drop`, three fail files,
   translator corpus entry.
+* 2026-11-15 — M18 named results (proposal 0020): body variables,
+  zero-initialized when possible; `return x, y` assigns them, deferred
+  calls run, then they move into the result (also on recovery); bare
+  returns with Go's shadowing rule; a clear diagnostic for a named
+  result without a zero value left unassigned. Fixtures:
+  `named_results`, two fail files, translator corpus entry `named`.

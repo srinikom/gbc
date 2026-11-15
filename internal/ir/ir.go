@@ -54,6 +54,8 @@ type Local struct {
 	// Global names the package-level variable a GlobalRef temporary
 	// points at, for diagnostics.
 	Global string
+	// Named marks a named result (docs/design/0020-named-results.md).
+	Named bool
 }
 
 // Display returns a user-facing name for diagnostics.

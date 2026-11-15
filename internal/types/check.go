@@ -811,21 +811,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 			c.info.Defs[n] = v
 		}
 	}
-	if fd.Type.Results != nil {
-		for _, r := range fd.Type.Results.List {
-			if len(r.Names) > 0 {
-				c.unsupported(r.Pos(), "named result")
-			}
-			rt := c.typ(r.Type)
-			n := len(r.Names)
-			if n == 0 {
-				n = 1
-			}
-			for i := 0; i < n; i++ {
-				f.Results = append(f.Results, rt)
-			}
-		}
-	}
+	c.results(f, fd.Type.Results)
 	if f.Extern {
 		c.checkExtern(f)
 	}
@@ -866,7 +852,7 @@ func (c *checker) funcBody(f *Func) {
 	if f.Recv != nil && f.Recv.Name != "_" {
 		c.scope.Insert(f.Recv.Name, f.Recv)
 	}
-	for _, p := range f.Params {
+	for _, p := range append(append([]*Var(nil), f.Params...), f.ResultVars...) {
 		if p.Name != "_" {
 			if prev := c.scope.Insert(p.Name, p); prev != nil {
 				c.errorf(p.Pos, diag.Type, "duplicate argument %s", p.Name)
@@ -1009,22 +995,11 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 			c.info.Defs[n] = v
 		}
 	}
-	if e.Type.Results != nil {
-		for _, r := range e.Type.Results.List {
-			if len(r.Names) > 0 {
-				c.unsupported(r.Pos(), "named result")
-				bad = true
-			}
-			rt := c.typ(r.Type)
-			for i := 0; i < max(1, len(r.Names)); i++ {
-				lit.Results = append(lit.Results, rt)
-			}
-		}
-	}
+	c.results(lit, e.Type.Results)
 	// Check the body in its own function context.
 	saveFn, saveScope, saveLoop, saveSwitch := c.fn, c.scope, c.loopDepth, c.switchDepth
 	c.fn, c.scope, c.loopDepth, c.switchDepth = lit, NewScope(c.scope), 0, 0
-	for _, p := range lit.Params {
+	for _, p := range append(append([]*Var(nil), lit.Params...), lit.ResultVars...) {
 		if p.Name != "_" {
 			if prev := c.scope.Insert(p.Name, p); prev != nil {
 				c.errorf(p.Pos, diag.Type, "duplicate argument %s", p.Name)
@@ -1066,4 +1041,25 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 	}
 	sig := lit.Sig()
 	return TV{Mode: Value, Type: WithOwned(sig, owned)}
+}
+
+// results resolves a function's result list; named results become
+// variables of the body (docs/design/0020-named-results.md).
+func (c *checker) results(f *Func, fl *ast.FieldList) {
+	if fl == nil {
+		return
+	}
+	for _, r := range fl.List {
+		rt := c.typ(r.Type)
+		if len(r.Names) == 0 {
+			f.Results = append(f.Results, rt)
+			continue
+		}
+		for _, n := range r.Names {
+			f.Results = append(f.Results, rt)
+			v := &Var{Name: n.Name, Type: rt, Pos: n.Pos(), ID: c.id(), Owner: f, Result: true}
+			f.ResultVars = append(f.ResultVars, v)
+			c.info.Defs[n] = v
+		}
+	}
 }

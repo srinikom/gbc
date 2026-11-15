@@ -214,8 +214,16 @@ func (c *checker) stmt(s ast.Stmt) {
 	case *ast.ReturnStmt:
 		res := c.fn.Results
 		if len(s.Results) == 0 {
-			if len(res) > 0 {
+			if len(res) > 0 && c.fn.ResultVars == nil {
 				c.errorf(s.Pos(), diag.Type, "not enough return values (have 0, want %d)", len(res))
+			}
+			for _, v := range c.fn.ResultVars {
+				if v.Name == "_" {
+					continue
+				}
+				if o := c.scope.Lookup(v.Name); o != Object(v) {
+					c.errorf(s.Pos(), diag.Type, "result parameter %s not in scope at return", v.Name)
+				}
 			}
 			return
 		}

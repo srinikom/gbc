@@ -1,0 +1,13 @@
+3 2
+42 <nil>
+0 parse "4x2": strconv.Atoi: parsing "4x2": invalid syntax
+3 <nil>
+-1 division failed
+8
+b a
+ada lovelace
+drop first
+drop second
+got third
+[item0 item1 item2] 3
+drop third

@@ -235,6 +235,11 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		}
 	}
 	name := c.pathName(u) // the variable (or field) that is uninitialized
+	if ok && site == pos && c.fn.Locals[p.Local].Named && len(p.Proj) == 0 {
+		// the move of a named result into the result at a return
+		c.errorf(pos, diag.Init, "named result %s may be unassigned at this return (its type %s has no zero value, so assign it on every path)", name, c.fn.Locals[p.Local].Type)
+		return
+	}
 	if ok {
 		var d *diag.Diagnostic
 		if u != mp && !c.isDescendant(mp, u) {

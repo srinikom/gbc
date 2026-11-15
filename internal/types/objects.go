@@ -12,12 +12,13 @@ type Object interface{ objName() string }
 
 // Var is a local variable, parameter or receiver.
 type Var struct {
-	Name  string
-	Type  *Type
-	Pos   token.Pos
-	ID    int
-	Param bool
-	Owner *Func // function (or function literal) declaring the variable
+	Name   string
+	Type   *Type
+	Pos    token.Pos
+	ID     int
+	Param  bool
+	Result bool  // a named result (docs/design/0020-named-results.md)
+	Owner  *Func // function (or function literal) declaring the variable
 
 	// Package-level variables (docs/design/0013-packages.md).
 	Global bool
@@ -70,6 +71,10 @@ type Func struct {
 	// Lifes are the lifetimes in scope in the signature and body: declared
 	// type parameters and those introduced by the receiver type.
 	Lifes map[string]*Lifetime
+
+	// ResultVars are the named results (docs/design/0020-named-results.md),
+	// nil when the results are unnamed.
+	ResultVars []*Var
 
 	// Variadic: the last parameter was declared ...T and has type view[T]
 	// (docs/design/0019-variadics.md).

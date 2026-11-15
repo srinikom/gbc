@@ -74,6 +74,8 @@ type builder struct {
 
 	labelOf map[ast.Stmt]string // labeled loops, switches and selects
 	labels  map[string]*labelInfo
+
+	named []LocalID // named results (docs/design/0020-named-results.md)
 }
 
 // Build lowers every checked function to IR. It must only be called when
@@ -131,6 +133,17 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 		id := b.newLocal(p.Name, p.Type, p.Pos, LocalParam)
 		b.vars[p] = id
 		fn.Params = append(fn.Params, id)
+	}
+	for _, v := range f.ResultVars {
+		// named results: locals of the body, zeroed when the type has a
+		// zero value, moved into the result after the deferred calls ran
+		id := b.newLocal(v.Name, v.Type, v.Pos, LocalUser)
+		b.fn.Locals[id].Named = true
+		b.vars[v] = id
+		b.named = append(b.named, id)
+		if types.Zeroable(v.Type) {
+			b.assign(Place{Local: id}, &Use{Op: zeroOp(v.Type)}, true, v.Pos)
+		}
 	}
 	if len(f.Results) > 0 {
 		fn.Ret = b.newLocalNoScope("", fn.RetType, f.Pos, LocalReturn)
@@ -203,6 +216,7 @@ func (b *builder) finishLandings(pos token.Pos) {
 	for _, k := range ks {
 		b.cur = b.landings[k]
 		b.runDefers(pos, b.lowered[:k], true)
+		b.storeNamed(pos) // returned if a deferred call recovered
 		// Borrowing values with a destructor (borrowing structs with Drop,
 		// sync.WaitGroups) go first: their destruction reads the data they
 		// borrow, which the other locals may own.
@@ -470,6 +484,7 @@ func (b *builder) cleanupTemps(pos token.Pos) {
 func (b *builder) exit(pos token.Pos) {
 	b.cleanupTemps(pos)
 	b.runDefers(pos, b.lowered, false)
+	b.storeNamed(pos)
 	for i := len(b.scopes) - 1; i >= 0; i-- {
 		b.cleanup(b.scopes[i], pos)
 	}
@@ -961,10 +976,26 @@ func (b *builder) sameValue(x, y ast.Expr) bool {
 
 func (b *builder) returnStmt(s *ast.ReturnStmt) {
 	b.withTemps(s.Pos(), func() {
-		if b.fn.Ret < 0 {
+		if b.fn.Ret < 0 || len(s.Results) == 0 {
 			return
 		}
 		ret := Place{Local: b.fn.Ret}
+		if b.named != nil {
+			// return x, y: evaluate the results, then assign the named
+			// results (destroying their old values); the deferred calls
+			// may still read and change them
+			ret = Place{Local: b.temp(b.fn.RetType, s.Pos())}
+			defer func() {
+				if len(b.named) == 1 {
+					b.assign(Place{Local: b.named[0]}, &Use{Op: placeOp(ret, b.fn.RetType)}, false, s.Pos())
+					return
+				}
+				for i, id := range b.named {
+					t := b.fn.Locals[id].Type
+					b.assign(Place{Local: id}, &Use{Op: placeOp(ret.WithProj(Proj{Kind: ProjField, Field: i}), t)}, false, s.Pos())
+				}
+			}()
+		}
 		res := b.fn.Src.Results
 		switch {
 		case len(res) == 1:
@@ -1698,4 +1729,23 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 	nb.finishLandings(pos)
 	b.prog.Funcs = append(b.prog.Funcs, fn)
 	return fn
+}
+
+// storeNamed moves the named results into the result local (at exit,
+// after the deferred calls ran).
+func (b *builder) storeNamed(pos token.Pos) {
+	if b.named == nil {
+		return
+	}
+	ret := Place{Local: b.fn.Ret}
+	if len(b.named) == 1 {
+		t := b.fn.Locals[b.named[0]].Type
+		b.assign(ret, &Use{Op: placeOp(Place{Local: b.named[0]}, t)}, true, pos)
+		return
+	}
+	var ops []Operand
+	for _, id := range b.named {
+		ops = append(ops, placeOp(Place{Local: id}, b.fn.Locals[id].Type))
+	}
+	b.assign(ret, &Aggregate{Type: b.fn.RetType, Ops: ops}, true, pos)
 }
