@@ -1,0 +1,40 @@
+body c0 0 b0
+drop c0 0
+drop c0 1
+drop b0
+drop c1 0
+drop b1
+after a
+drop a
+drop y0
+drop x0
+drop y1
+drop x1
+leaving y2
+drop y2
+end x2
+drop x2
+skipping with fb
+drop fb
+out fa
+drop fa
+not skipped
+out fa
+drop fa
+in case0
+drop case0
+in case1
+drop case1
+in case1
+drop case1
+drop m1
+kept 2
+drop m3
+drop m0
+drop m2
+iter p0
+drop p0
+iter p1
+drop p1
+recovered stop
+drop p2

@@ -314,8 +314,7 @@ func (c *checker) stmt(s ast.Stmt) {
 		c.closeScope()
 	case *ast.BranchStmt:
 		if s.Label != nil {
-			c.unsupported(s.Pos(), "labeled break/continue")
-			return
+			return // checked by checkLabels
 		}
 		switch s.Tok {
 		case token.BREAK:
@@ -326,10 +325,6 @@ func (c *checker) stmt(s ast.Stmt) {
 			if c.loopDepth == 0 {
 				c.errorf(s.Pos(), diag.Type, "continue is not in a loop")
 			}
-		case token.GOTO:
-			c.unsupported(s.Pos(), "goto")
-		case token.FALLTHROUGH:
-			c.unsupported(s.Pos(), "fallthrough")
 		}
 	case *ast.DeferStmt:
 		if c.isWGCall(s.Call) {
@@ -337,7 +332,7 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.errorf(s.Pos(), diag.Type, "defer %s.%s() is not needed: a sync.WaitGroup waits for its goroutines when it goes out of scope", exprStr(sel.X), sel.Sel.Name)
 			return
 		}
-		if c.loopDepth > 0 {
+		if c.loopDepth > 0 || c.loopDefers[s] {
 			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
 		}
 		if fl, ok := unparen(s.Call.Fun).(*ast.FuncLit); ok {
@@ -363,7 +358,7 @@ func (c *checker) stmt(s ast.Stmt) {
 	case *ast.SendStmt:
 		c.sendStmt(s)
 	case *ast.LabeledStmt:
-		c.unsupported(s.Pos(), "labeled statement")
+		c.stmt(s.Stmt) // labels are checked by checkLabels
 	case *ast.TypeSwitchStmt:
 		c.typeSwitch(s)
 	default:
@@ -680,16 +675,30 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 
 // isTerminatingList implements Go's terminating statement rules.
 func (c *checker) isTerminatingList(list []ast.Stmt) bool {
+	// trailing empty statements (from "L:" at the end of a block) do not count
+	for len(list) > 0 {
+		if _, ok := list[len(list)-1].(*ast.EmptyStmt); !ok {
+			break
+		}
+		list = list[:len(list)-1]
+	}
 	if len(list) == 0 {
 		return false
 	}
-	return c.isTerminating(list[len(list)-1])
+	return c.isTerminating(list[len(list)-1], "")
 }
 
-func (c *checker) isTerminating(s ast.Stmt) bool {
+// isTerminating follows the Go specification's terminating statements;
+// label is the label of s, if any (a "break label" inside s makes it
+// non-terminating).
+func (c *checker) isTerminating(s ast.Stmt, label string) bool {
 	switch s := s.(type) {
 	case *ast.ReturnStmt:
 		return true
+	case *ast.BranchStmt:
+		return s.Tok == token.GOTO || s.Tok == token.FALLTHROUGH
+	case *ast.LabeledStmt:
+		return c.isTerminating(s.Stmt, s.Label.Name)
 	case *ast.ExprStmt:
 		if call, ok := unparen(s.X).(*ast.CallExpr); ok {
 			if ci := c.info.Calls[call]; ci != nil && ci.Kind == CallBuiltin && ci.Name == "panic" {
@@ -699,37 +708,31 @@ func (c *checker) isTerminating(s ast.Stmt) bool {
 	case *ast.BlockStmt:
 		return c.isTerminatingList(s.List)
 	case *ast.IfStmt:
-		return s.Else != nil && c.isTerminating(s.Body) && c.isTerminating(s.Else)
+		return s.Else != nil && c.isTerminating(s.Body, "") && c.isTerminating(s.Else, "")
 	case *ast.ForStmt:
-		return s.Cond == nil && !hasBreak(s.Body, true)
+		return s.Cond == nil && !hasBreak(s.Body, label)
 	case *ast.SelectStmt:
 		for _, cl := range s.Body.List {
 			cc := cl.(*ast.CommClause)
-			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
+			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body, label) {
 				return false
 			}
 		}
 		return true
-	case *ast.TypeSwitchStmt:
-		hasDefault := false
-		for _, cl := range s.Body.List {
-			cc := cl.(*ast.CaseClause)
-			if cc.List == nil {
-				hasDefault = true
-			}
-			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
-				return false
-			}
+	case *ast.TypeSwitchStmt, *ast.SwitchStmt:
+		var body *ast.BlockStmt
+		if ts, ok := s.(*ast.TypeSwitchStmt); ok {
+			body = ts.Body
+		} else {
+			body = s.(*ast.SwitchStmt).Body
 		}
-		return hasDefault
-	case *ast.SwitchStmt:
 		hasDefault := false
-		for _, cl := range s.Body.List {
+		for _, cl := range body.List {
 			cc := cl.(*ast.CaseClause)
 			if cc.List == nil {
 				hasDefault = true
 			}
-			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body) {
+			if !c.isTerminatingList(cc.Body) || hasBreakList(cc.Body, label) {
 				return false
 			}
 		}
@@ -738,34 +741,37 @@ func (c *checker) isTerminating(s ast.Stmt) bool {
 	return false
 }
 
-func hasBreakList(list []ast.Stmt) bool {
-	for _, s := range list {
-		if hasBreak(s, false) {
-			return true
-		}
-	}
-	return false
+func hasBreakList(list []ast.Stmt, label string) bool {
+	return hasBreak(&ast.BlockStmt{List: list}, label)
 }
 
-// hasBreak reports whether s contains an unlabeled break that targets the
-// enclosing statement.
-func hasBreak(s ast.Node, top bool) bool {
+// hasBreak reports whether s contains a break that targets the statement
+// whose body s is: an unlabeled break not nested in another breakable
+// statement, or "break label".
+func hasBreak(s ast.Node, label string) bool {
 	found := false
-	ast.Inspect(s, func(n ast.Node) bool {
-		if found {
-			return false
-		}
-		switch n := n.(type) {
-		case *ast.BranchStmt:
-			if n.Tok == token.BREAK && n.Label == nil {
-				found = true
+	var walk func(n ast.Node, nested bool)
+	walk = func(n ast.Node, nested bool) {
+		ast.Inspect(n, func(m ast.Node) bool {
+			if found {
+				return false
 			}
-		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
-			return n == s && top
-		case *ast.FuncLit:
-			return false
-		}
-		return true
-	})
+			switch m := m.(type) {
+			case *ast.BranchStmt:
+				if m.Tok == token.BREAK && (m.Label == nil && !nested || m.Label != nil && label != "" && m.Label.Name == label) {
+					found = true
+				}
+			case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+				if m != n {
+					walk(m, true)
+					return false
+				}
+			case *ast.FuncLit:
+				return false
+			}
+			return true
+		})
+	}
+	walk(s, false)
 	return found
 }

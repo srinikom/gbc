@@ -28,9 +28,5 @@ func main() {
 	xs := []int{1, 2, 3}
 	ys := xs[1:2:3]     // ERROR unsupported "3-index slices are not supported"
 	var refs []ref[int] // ERROR unsupported "cannot be stored in a slice or array"
-L: // ERROR unsupported "labeled statement"
-	for {
-		break L
-	}
 	_, _, _, _, _ = m, f, c, ys, refs
 }

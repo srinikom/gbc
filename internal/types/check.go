@@ -39,6 +39,10 @@ type checker struct {
 	pkgs     map[string]*Package // checked packages by path
 	initSpec *globalSpec         // package-level var spec being checked
 	missing  map[string]string   // unresolvable imports and why
+
+	// labels (docs/design/0018-labels.md)
+	fallOK     map[*ast.BranchStmt]bool // fallthrough statements checked by checkLabels
+	loopDefers map[*ast.DeferStmt]bool  // defer statements in loops formed by goto
 }
 
 // Check type-checks a single package main.
@@ -873,6 +877,7 @@ func (c *checker) funcBody(f *Func) {
 		}
 	}
 	c.loopDepth = 0
+	c.checkLabels(f.Body())
 	c.blockStmts(f.Body().List)
 	if len(f.Results) > 0 && !c.isTerminatingList(f.Body().List) {
 		c.errorf(f.Body().Rbrace, diag.Type, "missing return")
@@ -1033,6 +1038,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 			}
 		}
 	}
+	c.checkLabels(e.Body)
 	c.blockStmts(e.Body.List)
 	if len(lit.Results) > 0 && !c.isTerminatingList(e.Body.List) {
 		c.errorf(e.Body.Rbrace, diag.Type, "missing return")

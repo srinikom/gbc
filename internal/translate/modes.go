@@ -54,10 +54,6 @@ func (t *translator) unsupported() {
 				if n.TypeParams != nil && len(n.TypeParams.List) > 0 {
 					t.errorf(n.Pos(), "generic types are not supported by GBC")
 				}
-			case *ast.BranchStmt:
-				if n.Tok == token.GOTO {
-					t.errorf(n.Pos(), "goto is not supported by GBC")
-				}
 			}
 			return true
 		})

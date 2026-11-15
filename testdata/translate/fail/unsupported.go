@@ -27,7 +27,7 @@ func main() {
 loop:
 	if i < 3 {
 		i++
-		goto loop // CANNOT "goto is not supported"
+		goto loop // ok since M16
 	}
 	remember("x")
 	fmt.Println(Map([]int{1}, func(v int) int { return v + 1 }), i)

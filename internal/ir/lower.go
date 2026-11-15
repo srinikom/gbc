@@ -14,6 +14,32 @@ type scope struct{ locals []LocalID }
 type loopCtx struct {
 	brk, cont BlockID // cont == -1 for switch
 	depth     int     // len(scopes) when the construct was entered
+	label     string  // label of the statement ("" if none)
+	fall      BlockID // switch: the next clause body (fallthrough)
+}
+
+// scopeMark is a scope and how many locals it held at some point.
+type scopeMark struct {
+	sc *scope
+	n  int
+}
+
+// labelInfo is a label of the function being lowered (M16,
+// docs/design/0018-labels.md).
+type labelInfo struct {
+	block   *Block
+	defined bool
+	chain   []scopeMark // scopes at the label
+	pending []pendingGoto
+}
+
+// pendingGoto is a forward goto whose cleanup is emitted into tramp once
+// the label's scopes are known.
+type pendingGoto struct {
+	tramp   *Block
+	chain   []scopeMark
+	lowered int
+	pos     token.Pos
 }
 
 type deferRec struct {
@@ -45,6 +71,9 @@ type builder struct {
 	// enclosing scope (init statements of if/switch: they live until the
 	// end of the whole statement, like Rust's if-let scrutinee).
 	extend bool
+
+	labelOf map[ast.Stmt]string // labeled loops, switches and selects
+	labels  map[string]*labelInfo
 }
 
 // Build lowers every checked function to IR. It must only be called when
@@ -124,7 +153,8 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 
 func newBuilder(prog *Program, info *types.Info) *builder {
 	return &builder{prog: prog, info: info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{},
-		deferM: map[*ast.DeferStmt]*deferRec{}, landings: map[int]*Block{}}
+		deferM: map[*ast.DeferStmt]*deferRec{}, landings: map[int]*Block{},
+		labelOf: map[ast.Stmt]string{}, labels: map[string]*labelInfo{}}
 }
 
 // landing returns the landing block for panics raised after k deferred
@@ -399,9 +429,12 @@ func (b *builder) popScope(pos token.Pos) {
 	b.scopes = b.scopes[:len(b.scopes)-1]
 }
 
-func (b *builder) cleanup(sc *scope, pos token.Pos) {
-	for i := len(sc.locals) - 1; i >= 0; i-- {
-		id := sc.locals[i]
+func (b *builder) cleanup(sc *scope, pos token.Pos) { b.cleanupLocals(sc.locals, pos) }
+
+// cleanupLocals destroys locals in reverse order.
+func (b *builder) cleanupLocals(locals []LocalID, pos token.Pos) {
+	for i := len(locals) - 1; i >= 0; i-- {
+		id := locals[i]
 		if types.NeedsDrop(b.fn.Locals[id].Type) {
 			b.emit(&Drop{Place: Place{Local: id}, P: pos})
 		}
@@ -576,6 +609,8 @@ func (b *builder) stmt(s ast.Stmt) {
 		b.switchStmt(s)
 	case *ast.BranchStmt:
 		b.branch(s)
+	case *ast.LabeledStmt:
+		b.labeledStmt(s)
 	case *ast.DeferStmt:
 		b.deferStmt(s)
 	case *ast.TypeSwitchStmt:
@@ -1008,7 +1043,7 @@ func (b *builder) forStmt(s *ast.ForStmt) {
 		b.gotoBlock(body)
 	}
 	b.cur = body
-	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes)})
+	b.pushLoop(s, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes)})
 	b.stmt(s.Body)
 	b.loops = b.loops[:len(b.loops)-1]
 	b.gotoBlock(post)
@@ -1152,7 +1187,7 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 			return &Use{Op: Operand{Kind: OpCopy, Place: coll.WithProj(Proj{Kind: ProjIndex, Index: idx}), Type: elemT}}
 		})
 	}
-	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes) - 1})
+	b.pushLoop(s, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes) - 1})
 	b.stmt(s.Body)
 	b.loops = b.loops[:len(b.loops)-1]
 	b.popScope(s.Body.Rbrace)
@@ -1237,10 +1272,14 @@ func (b *builder) switchStmt(s *ast.SwitchStmt) {
 	} else {
 		b.gotoBlock(end)
 	}
-	b.loops = append(b.loops, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
+	b.pushLoop(s, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
+	sw := b.loops[len(b.loops)-1]
 	for i, cl := range clauses {
 		cc := cl.(*ast.CaseClause)
 		b.cur = bodies[i]
+		if i+1 < len(clauses) {
+			sw.fall = bodies[i+1].ID
+		}
 		b.block(cc.Body, cc.End())
 		b.gotoBlock(end)
 	}
@@ -1249,11 +1288,27 @@ func (b *builder) switchStmt(s *ast.SwitchStmt) {
 	b.popScope(s.End())
 }
 
+func (b *builder) pushLoop(s ast.Stmt, l *loopCtx) {
+	l.label = b.labelOf[s]
+	b.loops = append(b.loops, l)
+}
+
 func (b *builder) branch(s *ast.BranchStmt) {
+	if s.Tok == token.GOTO {
+		b.gotoStmt(s)
+		return
+	}
 	var target *loopCtx
 	var dest BlockID
 	for i := len(b.loops) - 1; i >= 0; i-- {
 		l := b.loops[i]
+		if s.Label != nil && l.label != s.Label.Name {
+			continue
+		}
+		if s.Tok == token.FALLTHROUGH {
+			target, dest = l, l.fall
+			break
+		}
 		if s.Tok == token.BREAK {
 			target, dest = l, l.brk
 			break
@@ -1512,7 +1567,7 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 	} else {
 		b.gotoBlock(end)
 	}
-	b.loops = append(b.loops, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
+	b.pushLoop(s, &loopCtx{brk: end.ID, cont: -1, depth: len(b.scopes)})
 	for i, cl := range clauses {
 		cc := cl.(*ast.CaseClause)
 		b.cur = bodies[i]

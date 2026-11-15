@@ -133,7 +133,8 @@ func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *In
 		if len(src.Files) > 0 {
 			p.Name = src.Files[0].Name.Name
 		}
-		c := &checker{fset: fset, diags: diags, info: info, pkg: p.Scope, pkgObj: p, ids: &ids, pkgs: pkgs, litCount: map[*Func]int{}, missing: src.Missing}
+		c := &checker{fset: fset, diags: diags, info: info, pkg: p.Scope, pkgObj: p, ids: &ids, pkgs: pkgs, litCount: map[*Func]int{}, missing: src.Missing,
+			fallOK: map[*ast.BranchStmt]bool{}, loopDefers: map[*ast.DeferStmt]bool{}}
 		c.scope = c.pkg
 		c.checkPackage(src.Files)
 		pkgs[src.Path] = p

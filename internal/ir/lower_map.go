@@ -265,7 +265,7 @@ func (b *builder) rangeMap(s *ast.RangeStmt) {
 	}
 	bind(s.Key, true)
 	bind(s.Value, false)
-	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes) - 1})
+	b.pushLoop(s, &loopCtx{brk: exit.ID, cont: post.ID, depth: len(b.scopes) - 1})
 	b.stmt(s.Body)
 	b.loops = b.loops[:len(b.loops)-1]
 	b.popScope(s.Body.Rbrace)

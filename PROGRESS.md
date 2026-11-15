@@ -27,7 +27,7 @@ Last updated: 2026-11-14.
 | M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
 | M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
 | M15 | User-space scheduler (M:N goroutines, `-sched`, `-stack`, `runtime` package) | ✅ done |
-| M16 | Labels and `goto` | planned |
+| M16 | Labels, `goto`, `fallthrough` | ✅ done |
 | M17 | Variadic functions | planned |
 | M18 | Named results | planned |
 | M19 | Struct embedding | planned |
@@ -36,7 +36,7 @@ Last updated: 2026-11-14.
 
 ## Test inventory
 
-* `testdata/run/` — 79 programs, golden stdout, built with the leak check
+* `testdata/run/` — 81 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -57,7 +57,8 @@ Last updated: 2026-11-14.
   scoped goroutines, 40 goroutines recovering panics after parking in
   deferred calls, sleep ordering with one worker, sleep then deadlock,
   a non-yielding spinner on two workers, `runtime.Gosched`/
-  `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow). Fixtures run in a fresh temporary directory and may set
+  `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow; M16:
+  `labels` (gocompat) and `labels_drop`, destructor order on every jump). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
   `-sched=threads`; `// sched: user` restricts one to the scheduler). 17 are marked `// gocompat` and are also run with the Go
@@ -734,3 +735,11 @@ Non-concurrent programs are unaffected: they compile without
   thread pointer. 8 new fixtures, seeded stress and blocking-read tests,
   both runtimes in every concurrent fixture, ASan/UBSan and TSan clean.
   pingpong 1.48 → 0.03 s (Go 0.14), workerpool 0.26 → 0.14 s.
+* 2026-11-14 — M16 labels (proposal 0018): labeled `break`/`continue`,
+  `goto` and `fallthrough` with Go's static rules (label pass per
+  function body; label-aware terminating statements); jumps destroy the
+  locals of the scopes they leave (scope chains recorded at labels and
+  gotos, trampolines for forward gotos); defers in `goto` loops rejected
+  until M20. Fixtures: `labels` (matches Go), `labels_drop`,
+  `fail/labels_types`, `fail/labels`; the translator passes `goto`
+  through.

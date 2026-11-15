@@ -226,7 +226,7 @@ func (b *builder) rangeChan(s *ast.RangeStmt) {
 			}
 		}
 	}
-	b.loops = append(b.loops, &loopCtx{brk: exit.ID, cont: head.ID, depth: len(b.scopes) - 1})
+	b.pushLoop(s, &loopCtx{brk: exit.ID, cont: head.ID, depth: len(b.scopes) - 1})
 	b.stmt(s.Body)
 	b.loops = b.loops[:len(b.loops)-1]
 	b.popScope(s.Body.Rbrace)
@@ -283,7 +283,7 @@ func (b *builder) selectStmt(s *ast.SelectStmt) {
 	}
 	b.emit(sel)
 	join := b.newBlock()
-	b.loops = append(b.loops, &loopCtx{brk: join.ID, cont: -1, depth: len(b.scopes)})
+	b.pushLoop(s, &loopCtx{brk: join.ID, cont: -1, depth: len(b.scopes)})
 	idxOp := Operand{Kind: OpCopy, Place: Place{Local: idx}, Type: types.TInt}
 	for _, a := range arms {
 		body, next := b.newBlock(), b.newBlock()
