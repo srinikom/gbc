@@ -341,7 +341,7 @@ func (c *checker) stmt(s ast.Stmt) {
 			return
 		}
 		if c.loopDepth > 0 || c.loopDefers[s] {
-			c.errorf(s.Pos(), diag.Unsupported, "defer inside a loop is not supported (deferred calls would need dynamic storage); move the loop body into a function")
+			c.info.LoopDefers[s] = true // docs/design/0022-defer-loops.md
 		}
 		if fl, ok := unparen(s.Call.Fun).(*ast.FuncLit); ok {
 			c.deferLit = fl
@@ -353,11 +353,7 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of a call to variadic %s is not supported (its ... arguments are borrowed by the call); defer a function literal: defer func() { ... }()", exprStr(s.Call.Fun))
 		} else if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && (ci.Name == "Errorf" || strings.HasPrefix(ci.Name, "F"))) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
-		} else if ci != nil && ci.Kind == CallValue {
-			if _, ok := unparen(s.Call.Fun).(*ast.FuncLit); !ok {
-				c.errorf(s.Pos(), diag.Unsupported, "defer of a function value is not supported; defer a function literal or a direct call")
-			}
-		} else if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt &&
+		} else if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt && ci.Kind != CallValue &&
 			!(ci.Kind == CallBuiltin && (ci.Name == "print" || ci.Name == "println")) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		}

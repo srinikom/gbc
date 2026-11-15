@@ -57,7 +57,7 @@ a: // ERROR type "label a already defined"
 func deferLoop() {
 	i := 0
 again:
-	defer println(i) // ERROR unsupported "defer inside a loop is not supported"
+	defer println(i) // a defer in a goto loop: supported since M20 (0022)
 	i++
 	if i < 3 {
 		goto again

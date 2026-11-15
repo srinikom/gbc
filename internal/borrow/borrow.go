@@ -281,6 +281,8 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 		}
 	case *ir.TypeTest:
 		out = operandAccess(r.Op, pos, out)
+	case *ir.DeferTop:
+		out = append(out, access{place: ir.Place{Local: r.List}, kind: accRead, pos: pos})
 	case *ir.MapRef:
 		out = operandAccess(r.Key, pos, out)
 		a := access{place: r.Map, kind: accBorrowShared, pos: r.Pos}
@@ -392,6 +394,18 @@ func stmtAccesses(s ir.Stmt) []access {
 			}
 		}
 		out = append(out, access{place: ir.Place{Local: s.Index}, kind: accWrite, pos: s.P, dst: true, init: true})
+	case *ir.DeferPush:
+		// The list is read, not overwritten: it keeps the records (and
+		// loans) pushed before (docs/design/0022-defer-loops.md).
+		for _, a := range s.Args {
+			out = operandAccess(a, s.P, out)
+		}
+		out = append(out, access{place: ir.Place{Local: s.List}, kind: accRead, pos: s.P})
+	case *ir.DeferPop:
+		out = append(out, access{place: ir.Place{Local: s.List}, kind: accRead, pos: s.P})
+		for _, d := range s.Dsts {
+			out = append(out, access{place: ir.Place{Local: d}, kind: accWrite, pos: s.P, dst: true, init: true})
+		}
 	}
 	return out
 }

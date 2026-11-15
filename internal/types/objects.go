@@ -332,9 +332,13 @@ type Info struct {
 	Recvs             map[*ast.UnaryExpr]*RecvInfo
 	Funcs             []*Func                // in source order, including methods
 	Lits              map[*ast.FuncLit]*Func // function literals
-	FuncVals          map[*ast.Ident]*Func   // named functions used as values
-	TypeNames         []*TypeName            // in source order
-	Main              *Func
+	// LoopDefers holds the defer statements that may run more than once
+	// per call (in a for/range loop or a loop formed by goto); their
+	// functions keep a run-time deferred-call list (0022).
+	LoopDefers map[*ast.DeferStmt]bool
+	FuncVals   map[*ast.Ident]*Func // named functions used as values
+	TypeNames  []*TypeName          // in source order
+	Main       *Func
 	// Packages of the program in initialization order (main last).
 	Packages []*Package
 }

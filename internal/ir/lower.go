@@ -43,10 +43,12 @@ type pendingGoto struct {
 }
 
 type deferRec struct {
-	flag LocalID
+	flag LocalID // static mode: set once the defer statement ran
 	call *ast.CallExpr
 	ci   *types.CallInfo
 	args []LocalID // -1 for constant arguments (fmt only)
+	fn   LocalID   // the deferred function value (-1: a literal or a direct call)
+	tag  int       // dynamic mode: the record tag (1-based)
 	pos  token.Pos
 }
 
@@ -61,6 +63,11 @@ type builder struct {
 	loops  []*loopCtx
 	defers []*deferRec
 	deferM map[*ast.DeferStmt]*deferRec
+	// dlist >= 0: the function has a defer that may run more than once and
+	// keeps every deferred call in this run-time list (0022); drains
+	// records the drain loops for pruneDrains.
+	dlist  LocalID
+	drains []*drain
 	// lowered: deferred calls whose defer statement has been lowered, in
 	// order; a statement lowered after k of them unwinds to landings[k].
 	lowered   []*deferRec
@@ -158,6 +165,7 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 		}
 	}
 	b.finishLandings(body.Rbrace)
+	b.pruneDrains()
 	if f.Lit != nil && !f.Owned {
 		inferCaptureModes(fn)
 	}
@@ -166,7 +174,7 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 
 func newBuilder(prog *Program, info *types.Info) *builder {
 	return &builder{prog: prog, info: info, vars: map[*types.Var]LocalID{}, capt: map[*types.Var]bool{},
-		deferM: map[*ast.DeferStmt]*deferRec{}, landings: map[int]*Block{},
+		deferM: map[*ast.DeferStmt]*deferRec{}, landings: map[int]*Block{}, dlist: -1,
 		labelOf: map[ast.Stmt]string{}, labels: map[string]*labelInfo{}}
 }
 
@@ -1366,12 +1374,29 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 		case *ast.FuncLit:
 			return false
 		case *ast.DeferStmt:
+			if b.info.LoopDefers[n] && b.dlist < 0 {
+				b.dlist = b.newLocal("", types.TDeferList, n.Pos(), LocalDefer)
+				b.assign(Place{Local: b.dlist}, &Use{Op: zeroOp(types.TDeferList)}, true, n.Pos())
+			}
+		}
+		return true
+	})
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
 			ci := b.info.Calls[n.Call]
-			rec := &deferRec{call: n.Call, ci: ci, pos: n.Pos()}
-			rec.flag = b.newLocal("", types.TBool, n.Pos(), LocalDefer)
-			b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, true, n.Pos())
+			rec := &deferRec{call: n.Call, ci: ci, pos: n.Pos(), flag: -1, fn: -1, tag: len(b.defers) + 1}
+			if b.dlist < 0 {
+				rec.flag = b.newLocal("", types.TBool, n.Pos(), LocalDefer)
+				b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, true, n.Pos())
+			}
 			add := func(t *types.Type) {
 				rec.args = append(rec.args, b.newLocal("", t, n.Pos(), LocalDefer))
+			}
+			if _, lit := types.Unparen(n.Call.Fun).(*ast.FuncLit); ci.Kind == types.CallValue && !lit {
+				rec.fn = b.newLocal("", b.typeOf(n.Call.Fun), n.Pos(), LocalDefer)
 			}
 			switch ci.Kind {
 			case types.CallValue:
@@ -1414,6 +1439,10 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 func (b *builder) deferStmt(s *ast.DeferStmt) {
 	rec := b.deferM[s]
 	b.withTemps(s.End(), func() {
+		if rec.fn >= 0 {
+			// a function value is evaluated (moved) at the defer statement
+			b.assign(Place{Local: rec.fn}, &Use{Op: b.expr(s.Call.Fun)}, false, s.Pos())
+		}
 		switch rec.ci.Kind {
 		case types.CallValue:
 			for i, a := range s.Call.Args {
@@ -1444,8 +1473,32 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 			}
 		}
 	})
-	b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(true), types.TBool)}, false, s.Pos())
+	if b.dlist >= 0 {
+		// move the values into a new record of the run-time list
+		var ops []Operand
+		for _, id := range rec.slots() {
+			ops = append(ops, placeOp(Place{Local: id}, b.fn.Locals[id].Type))
+		}
+		b.emit(&DeferPush{List: b.dlist, Tag: rec.tag, Args: ops, P: s.Pos()})
+	} else {
+		b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(true), types.TBool)}, false, s.Pos())
+	}
 	b.lowered = append(b.lowered, rec)
+}
+
+// slots returns the locals holding a deferred call's values: the function
+// value, if any, then the non-constant arguments.
+func (rec *deferRec) slots() []LocalID {
+	var ids []LocalID
+	if rec.fn >= 0 {
+		ids = append(ids, rec.fn)
+	}
+	for _, id := range rec.args {
+		if id >= 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // runDefers runs the registered deferred calls recs in reverse order, each
@@ -1453,12 +1506,25 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 // already lowered can have run, so only those are considered (a deferred
 // literal's captures may not exist before its defer statement).
 func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
+	if b.dlist >= 0 {
+		b.drainDefers(pos, unwinding)
+		return
+	}
 	for i := len(recs) - 1; i >= 0; i-- {
 		rec := recs[i]
 		then, join := b.newBlock(), b.newBlock()
 		b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: rec.flag}, Type: types.TBool}, Then: then.ID, Else: join.ID})
 		b.cur = then
 		b.assign(Place{Local: rec.flag}, &Use{Op: constOp(constant.MakeBool(false), types.TBool)}, false, pos)
+		b.deferCall(rec, pos, unwinding)
+		b.gotoBlock(join)
+		b.cur = join
+	}
+}
+
+// deferCall emits the execution of one deferred call from its slots.
+func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
+	{
 		b.emit(&DeferMark{Begin: true, Unwinding: unwinding, P: rec.pos})
 		switch rec.ci.Kind {
 		case types.CallFunc, types.CallMethod, types.CallValue:
@@ -1468,7 +1534,13 @@ func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
 			}
 			var call Rvalue
 			var rt *types.Type
-			if rec.ci.Kind == types.CallValue {
+			// temporaries of the call end with it (a drain loop runs the
+			// same code again: their loans must not reach the next round)
+			var dead []LocalID
+			if rec.fn >= 0 {
+				call = &CallValue{Callee: Place{Local: rec.fn}, Args: ops, Sig: rec.ci.Sig, Pos: rec.pos}
+				rt = rec.ci.Sig.Elem
+			} else if rec.ci.Kind == types.CallValue {
 				// The deferred literal is created now, at exit, so it
 				// borrows its captures only for the duration of the call.
 				fl := types.Unparen(rec.call.Fun).(*ast.FuncLit)
@@ -1479,6 +1551,7 @@ func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
 				b.assign(Place{Local: c}, mc, true, rec.pos)
 				call = &CallValue{Callee: Place{Local: c}, Args: ops, Sig: rec.ci.Sig, Pos: rec.pos}
 				rt = rec.ci.Sig.Elem
+				dead = append(dead, c)
 			} else {
 				call = &Call{Func: rec.ci.Func, Args: ops}
 				rt = rec.ci.Func.Result()
@@ -1491,6 +1564,10 @@ func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
 				if types.NeedsDrop(rt) {
 					b.emit(&Drop{Place: Place{Local: t}, P: rec.pos})
 				}
+				dead = append(dead, t)
+			}
+			for _, d := range dead {
+				b.emit(&StorageDead{Local: d, P: rec.pos})
 			}
 		default:
 			args := rec.call.Args
@@ -1515,9 +1592,12 @@ func (b *builder) runDefers(pos token.Pos, recs []*deferRec, unwinding bool) {
 			}
 			b.emit(&Eval{Src: f, P: rec.pos})
 		}
+		if rec.fn >= 0 && b.dlist >= 0 {
+			// destroy the function value now: the next record of this
+			// defer statement is popped into the same slot
+			b.assign(Place{Local: rec.fn}, &Use{Op: zeroOp(b.fn.Locals[rec.fn].Type)}, false, rec.pos)
+		}
 		b.emit(&DeferMark{Unwinding: unwinding, P: rec.pos})
-		b.gotoBlock(join)
-		b.cur = join
 	}
 }
 

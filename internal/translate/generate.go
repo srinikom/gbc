@@ -66,6 +66,16 @@ func (t *translator) generate() []*rendered {
 				t.wrapNode(g, pre+" ", " }", lvClone+1)
 			}
 		}
+		for _, d := range sortedByPos(t.deferWraps) {
+			if t.fileIndex(d.Pos()) != t.fileIndex(f.Pos()) {
+				continue
+			}
+			var names []string
+			for _, p := range t.deferWraps[d] {
+				names = append(names, strings.Fields(p)[0])
+			}
+			t.wrapNode(d.Call, "func("+strings.Join(t.deferWraps[d], ", ")+") { ", " }("+strings.Join(names, ", ")+")", lvClone+1)
+		}
 		for _, e := range sortedByPos(t.clones) {
 			if t.fileIndex(e.Pos()) != t.fileIndex(f.Pos()) {
 				continue
@@ -679,7 +689,26 @@ func (t *translator) hoist(e ast.Expr) string {
 		name = fmt.Sprintf("_t%d", t.tmp)
 	}
 	t.edFor(e).hoistExpr(t.off(stmt.Pos()), t.off(e.Pos()), t.off(e.End()), name)
+	if d, ok := stmt.(*ast.DeferStmt); ok && t.inLoop(d) {
+		// the temporary dies with the iteration, but the deferred call
+		// runs at function exit: pass it into a wrapping literal instead
+		t.deferWraps[d] = append(t.deferWraps[d], name+" "+t.gbcType(t.typeOf(e)))
+	}
 	return name
+}
+
+// inLoop reports whether statement s is inside a for or range loop of its
+// function.
+func (t *translator) inLoop(s ast.Stmt) bool {
+	for n := t.parent[s]; n != nil; n = t.parent[n] {
+		switch n.(type) {
+		case *ast.FuncLit, *ast.FuncDecl:
+			return false
+		case *ast.ForStmt, *ast.RangeStmt:
+			return true
+		}
+	}
+	return false
 }
 
 // hoistPoint finds the statement (in a statement list) before which a

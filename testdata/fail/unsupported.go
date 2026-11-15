@@ -23,7 +23,7 @@ func main() {
 	f := func() {}
 	var c chan ref[int] // ERROR unsupported "cannot be stored in a channel"
 	for i := 0; i < 2; i++ {
-		defer println(i) // ERROR unsupported "defer inside a loop"
+		defer println(i) // supported since M20 (0022)
 	}
 	xs := []int{1, 2, 3}
 	ys := xs[1:2:3]     // ERROR unsupported "3-index slices are not supported"

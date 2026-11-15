@@ -86,9 +86,9 @@ top:
 ### `defer` in a `goto` loop
 
 A `defer` between a label and a backward `goto` to it runs once per pass,
-which needs the dynamic deferred-call list of M20. Until then it is
-rejected with the existing "defer inside a loop" diagnostic; M20 lifts
-the restriction for both kinds of loop.
+which needs the dynamic deferred-call list of M20. It was rejected with
+the "defer inside a loop" diagnostic until M20 lifted the restriction for
+both kinds of loop (0022-defer-loops.md).
 
 ## Implementation
 

@@ -66,6 +66,10 @@ const (
 	Arc     // arc[T]: shared ownership, atomic counts
 	Weak    // weak[T]: non-owning handle to an rc value
 	Tuple   // multiple results; zero-length tuple is "no value"
+	// DeferList is the run-time deferred-call list of a function with a
+	// defer in a loop (docs/design/0022-defer-loops.md): compiler-internal,
+	// it holds the loans of the recorded calls' arguments.
+	DeferList
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -135,7 +139,7 @@ func Borrows(t *Type) bool {
 		return false
 	}
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard:
+	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard, DeferList:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
@@ -295,26 +299,28 @@ func (tn *TypeName) HasDrop() bool { _, ok := tn.Methods["Drop"]; return ok }
 var (
 	Typ = map[Kind]*Type{}
 
-	TBool    = basic(Bool)
-	TInt     = basic(Int)
-	TInt8    = basic(Int8)
-	TInt16   = basic(Int16)
-	TInt32   = basic(Int32)
-	TInt64   = basic(Int64)
-	TUint    = basic(Uint)
-	TUint8   = basic(Uint8)
-	TUint16  = basic(Uint16)
-	TUint32  = basic(Uint32)
-	TUint64  = basic(Uint64)
-	TFloat64 = basic(Float64)
-	TString  = basic(String)
-	TUInt    = basic(UntypedInt)
-	TUFloat  = basic(UntypedFloat)
-	TURune   = basic(UntypedRune)
-	TUString = basic(UntypedString)
-	TUBool   = basic(UntypedBool)
-	TUNil    = basic(UntypedNil)
-	TInvalid = basic(Invalid)
+	TBool = basic(Bool)
+	// TDeferList is the type of a function's deferred-call list (0022).
+	TDeferList = &Type{Kind: DeferList}
+	TInt       = basic(Int)
+	TInt8      = basic(Int8)
+	TInt16     = basic(Int16)
+	TInt32     = basic(Int32)
+	TInt64     = basic(Int64)
+	TUint      = basic(Uint)
+	TUint8     = basic(Uint8)
+	TUint16    = basic(Uint16)
+	TUint32    = basic(Uint32)
+	TUint64    = basic(Uint64)
+	TFloat64   = basic(Float64)
+	TString    = basic(String)
+	TUInt      = basic(UntypedInt)
+	TUFloat    = basic(UntypedFloat)
+	TURune     = basic(UntypedRune)
+	TUString   = basic(UntypedString)
+	TUBool     = basic(UntypedBool)
+	TUNil      = basic(UntypedNil)
+	TInvalid   = basic(Invalid)
 	// TAny is the empty interface any (the type of recover()).
 	TAny  = &Type{Kind: Iface}
 	TVoid = &Type{Kind: Tuple}
@@ -614,6 +620,8 @@ func (t *Type) String() string {
 		return "chan " + t.Elem.String()
 	case WaitGroup:
 		return "sync.WaitGroup"
+	case DeferList:
+		return "deferred calls"
 	case Mutex, RWMutex, Cell, Rc, Arc, Weak:
 		return map[Kind]string{Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind] + "[" + t.Elem.String() + "]"
 	case Guard:

@@ -1,0 +1,43 @@
+basic body
+after the loop, runs first
+loop 2 4
+loop 1 1
+loop 0 0
+registered first, runs last
+---
+early 2
+early 1
+early 0
+20
+---
+pair 2 2
+pair 2 1
+pair 2 0
+pair 1 1
+pair 1 0
+pair 0 0
+even 2
+even 0
+---
+gotoLoop body
+goto 2
+goto 1
+goto 0
+---
+result: 2:9 1:8 0:7 
+---
+12 recovered: runtime error: index out of range [3] with length 3
+---
+hello h1
+greet v1
+hello h0
+greet v0
+---
+first deferred error from attempt 2
+<nil>
+in a literal 1
+in a literal 0
+deferred 2
+deferred 1
+deferred 0
+recovered: boom in deferred 1

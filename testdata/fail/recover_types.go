@@ -23,7 +23,7 @@ func nestedLiteral() {
 
 func plainLiteral() {
 	f := func() { recover() } // ERROR unsupported "recover must be called directly"
-	defer f()                 // ERROR unsupported "defer of a function value is not supported"
+	defer f()                 // a function value may be deferred (0022)
 }
 
 func helper() { recover() } // ERROR unsupported "recover must be called directly"

@@ -315,6 +315,16 @@ func (c *funcChecker) computePts() {
 	}
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Stmts {
+			switch s := s.(type) {
+			case *ir.DeferPush:
+				viaOps(s.List, s.Args)
+			case *ir.DeferPop:
+				for _, d := range s.Dsts {
+					if c.isRef[d] {
+						add(d, ptsTarget{local: s.List, through: true})
+					}
+				}
+			}
 			as, ok := s.(*ir.Assign)
 			if !ok || !as.Dst.IsLocal() || !c.isRef[as.Dst.Local] {
 				continue

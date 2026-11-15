@@ -64,6 +64,7 @@ func newInfo() *Info {
 		MapIndex:   map[*ast.IndexExpr]*MapIndex{},
 		Recvs:      map[*ast.UnaryExpr]*RecvInfo{},
 		Lits:       map[*ast.FuncLit]*Func{},
+		LoopDefers: map[*ast.DeferStmt]bool{},
 		FuncVals:   map[*ast.Ident]*Func{},
 	}
 }

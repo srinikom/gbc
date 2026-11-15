@@ -360,6 +360,12 @@ func (r *Fmt) AllArgs() []Operand {
 }
 func (CallIface) isRvalue() {}
 func (TypeTest) isRvalue()  {}
+func (DeferTop) isRvalue()  {}
+
+// DeferTop is the tag of the most recent record of the deferred-call list
+// List (an int; 0 when the list is empty, whose storage is then freed).
+// docs/design/0022-defer-loops.md.
+type DeferTop struct{ List LocalID }
 
 // ---- statements ----
 
@@ -401,6 +407,25 @@ type DeferMark struct {
 	Begin     bool
 	Unwinding bool
 	P         token.Pos
+}
+
+// DeferPush records a deferred call in the function's run-time list List
+// (docs/design/0022-defer-loops.md): a record tagged Tag holding Args,
+// each moved or copied in. List holds the arguments' loans from now on.
+type DeferPush struct {
+	List LocalID
+	Tag  int
+	Args []Operand
+	P    token.Pos
+}
+
+// DeferPop removes the most recent record of List (whose tag the drain
+// loop just read with DeferTop) and moves its values into Dsts, which it
+// initializes.
+type DeferPop struct {
+	List LocalID
+	Dsts []LocalID
+	P    token.Pos
 }
 
 // AppendInPlace implements p = append(p, elems...) as a mutation of p.
@@ -475,6 +500,8 @@ func (s *WGWait) Pos() token.Pos        { return s.P }
 func (s *Select) Pos() token.Pos        { return s.P }
 func (s *MapInsert) Pos() token.Pos     { return s.P }
 func (s *DeferMark) Pos() token.Pos     { return s.P }
+func (s *DeferPush) Pos() token.Pos     { return s.P }
+func (s *DeferPop) Pos() token.Pos      { return s.P }
 func (s *MapDelete) Pos() token.Pos     { return s.P }
 func (s *Assign) Pos() token.Pos        { return s.P }
 func (s *Eval) Pos() token.Pos          { return s.P }
@@ -656,6 +683,8 @@ func (f *Func) RvalueString(r Rvalue) string {
 		return fmt.Sprintf("icall %s.%s(%s)", f.PlaceString(r.Recv), types.Under(r.Iface).Methods[r.Index].Name, f.ops(r.Args))
 	case *TypeTest:
 		return fmt.Sprintf("typetest %s is %s", f.OperandString(r.Op), r.Target)
+	case *DeferTop:
+		return fmt.Sprintf("defer top _%d", r.List)
 	case *SliceRef:
 		bound := func(o *Operand) string {
 			if o == nil {
@@ -767,6 +796,10 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    go %s(%s)%s\n", callee, f.ops(s.Args), wg)
 			case *WGWait:
 				fmt.Fprintf(&b, "    wait _%d\n", s.WG)
+			case *DeferPush:
+				fmt.Fprintf(&b, "    defer push _%d tag %d (%s)\n", s.List, s.Tag, f.ops(s.Args))
+			case *DeferPop:
+				fmt.Fprintf(&b, "    defer pop _%d -> %v\n", s.List, s.Dsts)
 			case *Select:
 				var cs []string
 				for _, c := range s.Cases {

@@ -395,6 +395,20 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 	case *ir.WGWait:
 		ls[s.WG] = newBitset(len(c.loans))
 		ls[len(c.fn.Locals)+int(s.WG)] = newBitset(len(c.loans))
+	case *ir.DeferPush:
+		// the deferred-call list holds the loans of every recorded
+		// argument until it is drained at the function's exit
+		for _, a := range s.Args {
+			c.operandLoans(ls, a, ls[s.List])
+			c.operandInner(ls, a, c.inner(ls, s.List))
+		}
+	case *ir.DeferPop:
+		for _, d := range s.Dsts {
+			if c.isRef[d] {
+				ls[d] = ls[s.List].copy()
+				ls[len(c.fn.Locals)+int(d)] = c.inner(ls, s.List).copy()
+			}
+		}
 	case *ir.Eval:
 		if call, ok := s.Src.(*ir.Call); ok {
 			c.callStores(ls, call, s.P, ev)
@@ -638,6 +652,8 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 		}
 		if wg := c.fn.Locals[holder]; wg.Type.Kind == types.WaitGroup {
 			c.note(d, l.pos, "borrowed by a goroutine started with %s.Go, which may run until %s is destroyed", wg.Name, wg.Name)
+		} else if c.fn.Locals[holder].Kind == ir.LocalDefer {
+			c.note(d, l.pos, "borrowed by a deferred call, which keeps the borrow until it runs at function exit")
 		} else if use := c.laterUse(holder, a.pos); use.IsValid() {
 			c.note(d, use, "borrow later used here")
 		}
@@ -649,6 +665,10 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 	}
 	if wg := c.fn.Locals[holder]; wg.Type.Kind == types.WaitGroup {
 		c.note(d, l.pos, "%s is %s here by a goroutine started with %s.Go, which may run until %s.Wait() or the end of %s's scope", lname, kind, wg.Name, wg.Name, wg.Name)
+		return
+	}
+	if c.fn.Locals[holder].Kind == ir.LocalDefer {
+		c.note(d, l.pos, "%s is %s here by a deferred call, which keeps the borrow until it runs at function exit", lname, kind)
 		return
 	}
 	c.note(d, l.pos, "%s is %s here", lname, kind)

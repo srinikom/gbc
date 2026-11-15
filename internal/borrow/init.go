@@ -260,6 +260,12 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		}
 		return
 	}
+	if c.deferredUse {
+		// a deferred literal is created when its call runs, at function
+		// exit: its captures must still be alive then (0004, 0022)
+		c.errorf(pos, diag.Init, "deferred function literal uses %s, which may be uninitialized or already destroyed when the deferred call runs at function exit; pass it as an argument instead: defer func(%s %s) { ... }(%s)", name, name, c.fn.Locals[p.Local].Type, name)
+		return
+	}
 	c.errorf(pos, diag.Init, "use of possibly uninitialized %s", name)
 }
 

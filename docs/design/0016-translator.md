@@ -246,7 +246,10 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   (`f(a, b)` → `f([]T{a, b})`, `f(xs...)` → `f(xs)`; read-only ones
   stay `...T` since M17); embedded struct fields are kept as written
   since M19 (0021; before, they became named fields with explicit
-  promotion paths); escaping function
+  promotion paths); a deferred call in a loop whose argument must be
+  borrowed from a temporary passes the temporary into a wrapping literal
+  (`defer func(_t1 string) { hello(&_t1) }(_t1)`, M20/0022), since the
+  temporary dies with the iteration; escaping function
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
   library's value types; `defer f.Close()` of an `*os.File` is dropped

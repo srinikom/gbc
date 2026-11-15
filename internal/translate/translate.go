@@ -149,7 +149,10 @@ type translator struct {
 	// repair decisions (persist across rounds)
 	clones   map[ast.Expr]bool
 	goClones map[*ast.GoStmt][]string // variables a goroutine literal captures as clones
-	rcTypes  map[*types.TypeName]bool
+	// deferWraps: temporaries a defer in a loop passes to a wrapping
+	// literal ("name T"), so the deferred call owns them (0022)
+	deferWraps map[*ast.DeferStmt][]string
+	rcTypes    map[*types.TypeName]bool
 
 	// per generation round
 	ed        []*editor
@@ -227,6 +230,7 @@ const maxRounds = 60
 func (t *translator) run() *Result {
 	t.clones = map[ast.Expr]bool{}
 	t.goClones = map[*ast.GoStmt][]string{}
+	t.deferWraps = map[*ast.DeferStmt][]string{}
 	t.rcTypes = map[*types.TypeName]bool{}
 	t.warnSeen = map[string]bool{}
 	t.freshNames = map[freshKey]string{}

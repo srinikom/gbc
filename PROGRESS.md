@@ -31,12 +31,12 @@ Last updated: 2026-11-14.
 | M17 | Variadic functions (`...T` views, run-time `fmt` formats, boxed basic values) | ✅ done |
 | M18 | Named results (bare returns, deferred calls changing results) | ✅ done |
 | M19 | Struct embedding (promoted fields/methods, interface satisfaction) | ✅ done |
-| M20 | `defer` in loops | planned |
+| M20 | `defer` in loops and of function values | ✅ done |
 | M21 | Generics | planned |
 
 ## Test inventory
 
-* `testdata/run/` — 86 programs, golden stdout, built with the leak check
+* `testdata/run/` — 88 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -61,10 +61,10 @@ Last updated: 2026-11-14.
   `labels` (gocompat) and `labels_drop`, destructor order on every jump;
   M17: `variadic` (gocompat, including run-time `Printf` formats) and
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
-  `embed_own`). Fixtures run in a fresh temporary directory and may set
+  `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 20 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 21 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
@@ -204,6 +204,7 @@ Last updated: 2026-11-14.
 | atomiccount (M12.1, 4 goroutines × 5M `atomic.Int64.Add`; same source) | 0.16 | 0.59 | 0.61 | 1408 | 2176 | yes |
 | rctree (M12.2, 1M-node DAG of `rc[cell[Node]]`, 10 mutating traversals; Go twin: `*Node`) | 0.19 | 0.29 | 0.29 | 118500 | 72320 | yes |
 | textproc (M13.2, 200k generated lines: `strings.Fields`/`TrimFunc`/`ToLower`, `strconv.Atoi`, word-count map, `sort.Slice`; Go twin borrows nothing) | 0.94 | 0.18 | 0.12 | 38868 | 25032 | yes |
+| deferloop (M20, 1M calls × 16 loop defers + 5M calls × 3 static defers; same source) | 0.18 | 0.13 | 4.11 | 1920 | 8288 | yes |
 | fileio (M13.3, 1M lines via `bufio.Writer` + `fmt.Fprintf` to a file, then `bufio.Scanner` lines + `strconv.Atoi` and words; Go twin passes readers by value) | 1.05 | 0.50 | 0.40 | 1920 | 7040 | yes |
 
 (M12 numbers; GBC binaries use the default unwinding strategy. The
@@ -771,3 +772,15 @@ Non-concurrent programs are unaffected: they compile without
   never promoted. The translator keeps embedding as written. Fixtures:
   `embed` (matches Go), `embed_own`, two fail files, translator corpus
   entry `embed`.
+* 2026-11-15 — M20 deferred calls in loops (proposal 0022): functions
+  with a defer in a `for`/`range` or `goto` loop keep all their deferred
+  calls in one run-time list (byte stack of tagged records), drained in
+  LIFO order at every exit and while unwinding; other functions keep the
+  static flags. Drain branches are pruned by reachability from the
+  pushes. The list local holds the recorded arguments' loans, so
+  repeated exclusive borrows, borrows of body variables and moves in a
+  loop are rejected; diagnostics name the deferred call. Function values
+  can be deferred (moved in). `gbc ir` now prints the IR even when
+  borrow checking fails. Fixtures: `defer_loop` (matches Go),
+  `defer_loop_drop`, `fail/defer_loop`; benchmark `deferloop` (Go is
+  ~30× slower here: a heap defer record per loop defer).

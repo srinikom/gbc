@@ -270,6 +270,51 @@ static inline void *gbc_grow(void *old, int64_t oldsize, int64_t newsize) {
 	return p;
 }
 
+/* Deferred-call list of a function with a defer in a loop
+ * (docs/design/0022-defer-loops.md): a byte stack of records, each the
+ * values of one deferred call (padded to 16 bytes) followed by a 16-byte
+ * header {tag, size}. Drained (and freed) at every exit of the function. */
+typedef struct { unsigned char *p; int64_t len, cap; } gbc_dlist;
+typedef struct { int64_t tag, size; } gbc_dhdr;
+
+static void *gbc_dl_push(gbc_dlist *l, int64_t tag, int64_t size) {
+	int64_t r = (size + 15) & ~(int64_t)15;
+	int64_t need = l->len + r + (int64_t)sizeof(gbc_dhdr);
+	if (need > l->cap) {
+		int64_t nc = l->cap ? 2 * l->cap : 256;
+		while (nc < need) nc *= 2;
+		l->p = (unsigned char *)gbc_grow(l->p, l->len, nc);
+		l->cap = nc;
+	}
+	void *data = l->p + l->len;
+	gbc_dhdr h = { tag, r };
+	memcpy(l->p + l->len + r, &h, sizeof h);
+	l->len = need;
+	return data;
+}
+
+/* The tag of the most recent record; 0 (and the storage freed) if none. */
+static inline int64_t gbc_dl_top(gbc_dlist *l) {
+	if (l->len == 0) {
+		gbc_free(l->p);
+		l->p = NULL;
+		l->cap = 0;
+		return 0;
+	}
+	gbc_dhdr h;
+	memcpy(&h, l->p + l->len - (int64_t)sizeof h, sizeof h);
+	return h.tag;
+}
+
+/* Remove the most recent record; its values stay readable until the next
+ * push. */
+static inline void *gbc_dl_pop(gbc_dlist *l) {
+	gbc_dhdr h;
+	memcpy(&h, l->p + l->len - (int64_t)sizeof h, sizeof h);
+	l->len -= h.size + (int64_t)sizeof h;
+	return l->p + l->len;
+}
+
 /* Runtime checks: on failure raise the panic, then run F (a jump to the
  * landing block, possibly after destroying values computed so far). */
 #define GBC_IDX(i, n, F) ({ int64_t _ix = (i), _nx = (n); if (__builtin_expect((uint64_t)_ix >= (uint64_t)_nx, 0)) { gbc_raise_index(_ix, _nx); F; } _ix; })

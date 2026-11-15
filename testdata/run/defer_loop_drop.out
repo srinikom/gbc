@@ -1,0 +1,14 @@
+pending: 5000
+after many: 0
+[0 -3 -2 -1 -100] 0
+recovered: stop at 3 live: 0
+panicMid: 4 live: 0
+owned body, live: 3
+owned closure 2
+owned closure 1
+owned closure 0
+after owned: 0
+total 3
+name c 2
+name b 1
+name a 0

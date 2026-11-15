@@ -361,6 +361,8 @@ func (g *gen) ctype(t *types.Type) string {
 	case types.WaitGroup:
 		g.threads = true
 		return "gbc_wg"
+	case types.DeferList:
+		return "gbc_dlist"
 	case types.Mutex, types.RWMutex:
 		g.threads = true
 	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Cell:
@@ -878,6 +880,10 @@ func (f *fgen) stmt(s ir.Stmt) {
 		f.goStmt(s, pre)
 	case *ir.WGWait:
 		fmt.Fprintf(f.b, "\tgbc_wg_wait(&%s);\n", localName(f.fn, s.WG))
+	case *ir.DeferPush:
+		f.deferPush(s)
+	case *ir.DeferPop:
+		f.deferPop(s)
 	case *ir.Select:
 		f.selectStmt(s)
 	case *ir.MapInsert:
@@ -1183,6 +1189,8 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		return f.callIface(r)
 	case *ir.TypeTest:
 		return f.typeTest(r)
+	case *ir.DeferTop:
+		return fmt.Sprintf("gbc_dl_top(&%s)", localName(f.fn, r.List))
 	case *ir.MapRef:
 		return f.mapRef(r)
 	case *ir.MapEntry:

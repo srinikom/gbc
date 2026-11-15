@@ -162,6 +162,12 @@ func main() {
 		usage()
 	}
 	res := driver.CompilePaths(fs.Args())
+	if cmd == "ir" && !res.OK() && res.Prog != nil {
+		// show the IR the borrow checker rejected, for debugging
+		for _, f := range res.Prog.Funcs {
+			fmt.Println(f.String())
+		}
+	}
 	if !res.OK() {
 		fmt.Fprintln(os.Stderr, res.Diags.String())
 		os.Exit(1)
