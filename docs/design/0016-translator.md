@@ -292,8 +292,8 @@ shape; mutexes whose `Lock` and `Unlock` are in different functions;
 `v, ok := m[k]` of a value mutated through `v` (GBC has no comma-ok
 `mut(m[k])`); package-level variables mutated after initialization other
 than integers/bools (atomics), init-filled variables and
-mutex-guarded ones; `fmt.Sprintf` with a non-constant format; anything
-else `gbc check` rejects after translation.
+mutex-guarded ones; anything else `gbc check` rejects after translation.
+(`fmt` calls with a non-constant format translate since M17.)
 
 ## Compatibility impact
 
