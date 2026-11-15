@@ -83,7 +83,14 @@ type Type struct {
 	Elems   []*Type    // Tuple
 	Params  []*Type    // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
 	Methods []*IMethod // Iface, sorted by name
-	Name    *TypeName
+	// Constraint interfaces (docs/design/0023-generics.md): a type set
+	// (HasTerms: only these types), comparable, copyable. Such interfaces
+	// may only be used as type parameter constraints.
+	Terms          []*Term
+	HasTerms       bool
+	NeedComparable bool
+	NeedCopyable   bool
+	Name           *TypeName
 	// Raw marks a ref/mut of an interface represented as a plain pointer
 	// to the interface variable (IR closure-capture parameters) instead of
 	// a copy of the {data, vt} pair.
@@ -279,6 +286,19 @@ type TypeName struct {
 	Pkg        *Package    // declaring package (nil: predeclared)
 	typ        *Type
 
+	// Generics (docs/design/0023-generics.md): Alias binds a type
+	// parameter name to its type argument in an instance's scope; Generic
+	// is set on a generic type (instances have Origin, TArgs, TScope);
+	// Archetype marks a type standing for a type parameter in a
+	// definition check, Bound its constraint.
+	Alias     *Type
+	Generic   *GenericType
+	Origin    *TypeName
+	TArgs     []*Type
+	TScope    *Scope
+	Archetype bool
+	Bound     *Constraint
+
 	resolved bool
 	cyclic   bool // contains itself by value (invalid)
 }
@@ -287,6 +307,9 @@ type TypeName struct {
 func (tn *TypeName) QualName() string { return qualify(tn.Pkg, tn.Name) }
 
 func (tn *TypeName) Type() *Type {
+	if tn.Alias != nil {
+		return tn.Alias
+	}
 	if tn.typ == nil {
 		tn.typ = &Type{Kind: Named, Name: tn}
 	}

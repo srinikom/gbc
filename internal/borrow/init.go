@@ -188,10 +188,13 @@ func (c *funcChecker) initAccess(st bitset, a access, report bool) {
 		if report {
 			c.checkMovable(a, whole)
 		}
+		wasInit := c.firstUninit(st, mp, whole) < 0
 		c.checkInit(st, a.place, a.pos, true, report)
 		if whole {
 			c.setTree(st, mp, true)
-			if _, ok := c.moveSite[mp]; !ok {
+			// only a move of an initialized value is a move site (moving
+			// an uninitialized one is reported as such)
+			if _, ok := c.moveSite[mp]; !ok && (wasInit || c.fn.Locals[a.place.Local].Named) {
 				c.moveSite[mp] = a.pos
 			}
 		}
@@ -264,6 +267,14 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		// a deferred literal is created when its call runs, at function
 		// exit: its captures must still be alive then (0004, 0022)
 		c.errorf(pos, diag.Init, "deferred function literal uses %s, which may be uninitialized or already destroyed when the deferred call runs at function exit; pass it as an argument instead: defer func(%s %s) { ... }(%s)", name, name, c.fn.Locals[p.Local].Type, name)
+		return
+	}
+	if t := c.fn.Locals[p.Local].Type; u == mp && len(p.Proj) == 0 && c.paths[u].parent < 0 && !types.Zeroable(t) && c.fn.Locals[p.Local].Kind != ir.LocalTemp {
+		if t.Kind == types.Named && t.Name.Archetype {
+			c.errorf(pos, diag.Init, "use of possibly uninitialized %s (type parameter %s may stand for a type with a destructor, which has no zero value, so var %s %s does not initialize it; constrain %s with copyable or a type set, or take the value as a parameter)", name, t, name, t, t)
+			return
+		}
+		c.errorf(pos, diag.Init, "use of possibly uninitialized %s (type %s has no zero value, so var %s %s does not initialize it; assign a value on every path first)", name, t, name, t)
 		return
 	}
 	c.errorf(pos, diag.Init, "use of possibly uninitialized %s", name)

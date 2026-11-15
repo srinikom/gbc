@@ -84,6 +84,18 @@ type Func struct {
 	Init   bool     // a package's func init() or its variable initializer
 	Extern bool     // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
 
+	// Generics (docs/design/0023-generics.md). Generic is set on a generic
+	// function (never lowered: only its instances are); an instance has
+	// Origin, TArgs and TScope (the scope binding the type parameters).
+	// Archetype instances (type arguments standing for "any type
+	// satisfying the constraint") are checked but never compiled.
+	Generic   *GenericFunc
+	Origin    *Func
+	TArgs     []*Type
+	TScope    *Scope
+	Archetype bool
+	InstPos   token.Pos // where the instance was first requested
+
 	refs refSet // package-level variables and functions the body names
 }
 
@@ -200,6 +212,10 @@ func init() {
 	errIface := &Type{Kind: Iface, Methods: []*IMethod{{Name: "Error", Sig: NewFunc(nil, TString, false)}}}
 	universe.Insert("error", &TypeName{Name: "error", Underlying: errIface, resolved: true})
 	universe.Insert("any", &TypeName{Name: "any", Underlying: TAny, typ: TAny, resolved: true})
+	cmpIface := &Type{Kind: Iface, NeedComparable: true}
+	universe.Insert("comparable", &TypeName{Name: "comparable", Underlying: cmpIface, typ: cmpIface, resolved: true})
+	copyIface := &Type{Kind: Iface, NeedCopyable: true}
+	universe.Insert("copyable", &TypeName{Name: "copyable", Underlying: copyIface, typ: copyIface, resolved: true})
 	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})

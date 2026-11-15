@@ -30,6 +30,9 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 
 func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 	fun := unparen(e.Fun)
+	if g, targs := c.genericFuncExpr(fun); g != nil {
+		return c.genericFuncCall(e, g, targs)
+	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
 		if id, pk := c.userPkg(sel.X); pk != nil {
 			switch o := c.pkgObject(sel, id, pk).(type) {

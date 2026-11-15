@@ -42,6 +42,14 @@ func (c *checker) qualifiedType(e *ast.SelectorExpr) *Type {
 		case nil:
 			return TInvalid
 		case *TypeName:
+			if o.Generic != nil {
+				c.errorf(e.Pos(), diag.Type, "cannot use generic type %s without instantiation", exprStr(e))
+				return TInvalid
+			}
+			if !c.inConstraint && c.constraintName(o) {
+				c.errorf(e.Pos(), diag.Type, "cannot use %s as a type: it is a constraint (it has a type set, comparable or copyable), usable only in type parameter lists", exprStr(e))
+				return TInvalid
+			}
 			return o.Type()
 		}
 		c.errorf(e.Pos(), diag.Type, "%s is not a type", exprStr(e))

@@ -7,9 +7,7 @@ import (
 
 var global func() // ERROR unsupported "has a function type"
 
-type I interface{ ~int } // ERROR unsupported "interface type elements other than methods"
 
-type G[T any] struct{ v T } // ERROR unsupported "only lifetime parameters"
 
 type Holder struct {
 	r ref[int] // ERROR unsupported "cannot be stored in a struct field"

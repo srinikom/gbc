@@ -128,6 +128,13 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 		c.errorf(e.Pos(), diag.Type, "unexpected key:value expression")
 		return invalid
 	case *ast.IndexListExpr:
+		if c.isGenericTypeExpr(e.X) {
+			return TV{Mode: TypeExpr, Type: c.typ(e)}
+		}
+		if g, _ := c.genericFuncExpr(e); g != nil {
+			c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", g.Name)
+			return invalid
+		}
 		c.unsupported(e.Pos(), "generic instantiation")
 		return invalid
 	case *ast.Ellipsis:
@@ -218,8 +225,16 @@ func (c *checker) objTV(e ast.Expr, id *ast.Ident, o Object) TV {
 		}
 		return TV{Mode: Constant, Type: o.Type, Val: o.Val}
 	case *TypeName:
+		if o.Generic != nil {
+			c.errorf(e.Pos(), diag.Type, "cannot use generic type %s without instantiation", o.Name)
+			return invalid
+		}
 		return TV{Mode: TypeExpr, Type: o.Type()}
 	case *Func:
+		if o.Generic != nil {
+			c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", o.Name)
+			return invalid
+		}
 		sig := o.Sig()
 		if o.HasNamedLifetimes() {
 			c.errorf(e.Pos(), diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", exprStr(e))
@@ -472,6 +487,13 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 		if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && (isRefCtor(b.Name) || isWrapCtor(b.Name)) {
 			return TV{Mode: TypeExpr, Type: c.typ(e)}
 		}
+	}
+	if c.isGenericTypeExpr(e.X) {
+		return TV{Mode: TypeExpr, Type: c.typ(e)}
+	}
+	if g, _ := c.genericFuncExpr(e); g != nil {
+		c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", g.Name)
+		return invalid
 	}
 	x := c.expr(e.X, nil)
 	if x.Mode == TypeExpr || x.Mode == FuncMode {

@@ -1913,7 +1913,9 @@ func reachable(prog *ir.Program) []*ir.Func {
 	live := map[*ir.Func]bool{}
 	var work []*ir.Func
 	mark := func(fn *ir.Func) {
-		if fn != nil && !live[fn] {
+		// archetype instances of generics are checked, never compiled
+		// (docs/design/0023-generics.md)
+		if fn != nil && !live[fn] && !fn.Src.Archetype {
 			live[fn] = true
 			work = append(work, fn)
 		}

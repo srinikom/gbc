@@ -39,7 +39,6 @@ type Destroy interface {
 	Drop() // ERROR type "interfaces cannot declare Drop"
 }
 
-type Elems interface{ int | string } // ERROR unsupported "interface type elements other than methods"
 
 func (s ref[Shape]) Extra() {} // ERROR type "methods cannot be declared on interface types"
 

@@ -43,6 +43,19 @@ type checker struct {
 	// labels (docs/design/0018-labels.md)
 	fallOK     map[*ast.BranchStmt]bool // fallthrough statements checked by checkLabels
 	loopDefers map[*ast.DeferStmt]bool  // defer statements in loops formed by goto
+
+	// generics (docs/design/0023-generics.md)
+	genericFuncs []*Func                 // generic functions of the package
+	genericTypes []*TypeName             // generic types of the package
+	pending      []*Func                 // instances whose bodies are not checked yet
+	instDepth    int                     // nesting of instantiations
+	inConstraint bool                    // resolving a constraint
+	instName     string                  // name of the function instance being declared
+	instMethod   bool                    // declaring a method of a type instance
+	inTypeDecl   bool                    // unused (kept for state symmetry)
+	typesDone    bool                    // step 5 (cycle and Drop validation) has run
+	instSrc      map[*Func]*ast.FuncDecl // instance -> generic declaration
+	defErr       map[*ast.FuncDecl]bool  // generic declarations with errors
 }
 
 // Check type-checks a single package main.
@@ -181,6 +194,10 @@ func (c *checker) checkPackage(files []*ast.File) {
 	// 1. Declare type names.
 	for _, ts := range typeSpecs {
 		var lps []*Lifetime
+		if hasTypeParams(ts.TypeParams) {
+			c.genericTypeDecl(ts)
+			continue
+		}
 		if ts.TypeParams != nil && len(ts.TypeParams.List) > 0 {
 			var ok bool
 			if lps, ok = c.lifetimeParams(ts.TypeParams, nil); !ok {
@@ -202,11 +219,33 @@ func (c *checker) checkPackage(files []*ast.File) {
 		c.info.Defs[ts.Name] = tn
 		c.info.TypeNames = append(c.info.TypeNames, tn)
 	}
+	// 1b. Generic functions; methods of generic types.
+	var plain []*ast.FuncDecl
+	for _, fd := range funcs {
+		if fd.Recv == nil && hasTypeParams(fd.Type.TypeParams) {
+			c.genericFuncDecl(fd)
+			continue
+		}
+		if tn, names := c.genericRecv(fd); tn != nil {
+			if names != nil {
+				if fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
+					c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters")
+				} else {
+					tn.Generic.Methods = append(tn.Generic.Methods, &genMethod{decl: fd, names: names})
+				}
+			}
+			continue
+		}
+		plain = append(plain, fd)
+	}
+	funcs = plain
 	// 2. Constants (may be used in array lengths), package-level variables.
 	for _, d := range consts {
 		c.constDecl(d)
 	}
 	c.declareGlobals(vars)
+	// 2b. Constraints of generic declarations.
+	c.resolveAllBounds()
 	// 3. Resolve underlying types.
 	for _, tn := range c.info.TypeNames {
 		c.resolveNamed(tn)
@@ -223,33 +262,8 @@ func (c *checker) checkPackage(files []*ast.File) {
 		c.resolveSpec(gs)
 	}
 	// 5. Recursive-type and Drop validation.
-	for _, tn := range c.info.TypeNames {
-		c.checkCycle(tn, nil)
-	}
-	for _, tn := range c.info.TypeNames {
-		if tn.cyclic {
-			// Recursive predicates (IsCopy, NeedsDrop, ...) must never see
-			// a type that contains itself by value.
-			tn.Underlying = TInvalid
-		}
-	}
-	for _, tn := range c.info.TypeNames {
-		if d, ok := tn.Methods["Drop"]; ok {
-			if tn.Underlying.Kind != Struct {
-				c.errorf(d.Pos, diag.Unsupported, "Drop methods are only supported on struct types")
-			}
-			if d.RecvKind != RecvMut || len(d.Params) != 0 || len(d.Results) != 0 {
-				c.errorf(d.Pos, diag.Type, "Drop method must have the signature func (x mut[%s]) Drop()", tn.Name)
-			}
-		}
-	}
-	for _, tn := range c.info.TypeNames {
-		if IsIface(tn.Underlying) && len(tn.Methods) > 0 {
-			for _, m := range tn.Methods {
-				c.errorf(m.Pos, diag.Type, "invalid receiver type %s (methods cannot be declared on interface types)", tn.Name)
-			}
-		}
-	}
+	c.validateTypes(c.info.TypeNames)
+	c.typesDone = true
 	if f, ok := c.pkg.objs[ErrorsNewName].(*Func); ok {
 		c.info.ErrorsNew = f
 	}
@@ -285,8 +299,47 @@ func (c *checker) checkPackage(files []*ast.File) {
 	for _, f := range bodies {
 		c.funcBody(f)
 	}
+	// 6b. Generic definitions (with archetypes) and instance bodies.
+	c.archetypeChecks()
+	c.drainPending()
 	// 7. Initialization order.
 	c.initOrder()
+}
+
+// validateTypes rejects recursive types and invalid Drop methods and
+// receivers.
+func (c *checker) validateTypes(tns []*TypeName) {
+	for _, tn := range tns {
+		c.checkCycle(tn, nil)
+	}
+	for _, tn := range tns {
+		if tn.cyclic {
+			// Recursive predicates (IsCopy, NeedsDrop, ...) must never see
+			// a type that contains itself by value.
+			tn.Underlying = TInvalid
+		}
+	}
+	for _, tn := range tns {
+		if d, ok := tn.Methods["Drop"]; ok {
+			name := tn.Name
+			if tn.Origin != nil {
+				name = tn.Origin.Name
+			}
+			if tn.Underlying.Kind != Struct {
+				c.errorf(d.Pos, diag.Unsupported, "Drop methods are only supported on struct types")
+			}
+			if d.RecvKind != RecvMut || len(d.Params) != 0 || len(d.Results) != 0 {
+				c.errorf(d.Pos, diag.Type, "Drop method must have the signature func (x mut[%s]) Drop()", name)
+			}
+		}
+	}
+	for _, tn := range tns {
+		if IsIface(tn.Underlying) && len(tn.Methods) > 0 {
+			for _, m := range tn.Methods {
+				c.errorf(m.Pos, diag.Type, "invalid receiver type %s (methods cannot be declared on interface types)", tn.Name)
+			}
+		}
+	}
 }
 
 func (c *checker) constDecl(d *ast.GenDecl) {
@@ -350,6 +403,17 @@ func (c *checker) resolveNamed(tn *TypeName) {
 	if tn.resolved {
 		return
 	}
+	if tn.Pkg != nil && tn.Pkg != c.pkgObj && tn.Pkg.Scope != nil {
+		c.inPackage(tn.Pkg, func() { c.resolveNamed(tn) })
+		return
+	}
+	saveScope := c.scope
+	if tn.TScope != nil {
+		c.scope = tn.TScope
+	} else {
+		c.scope = c.pkg
+	}
+	defer func() { c.scope = saveScope }()
 	tn.resolved = true
 	tn.Underlying = TInvalid
 	saveLifes, saveBS, saveNo := c.lifes, c.borrowStruct, c.noNamedLifes
@@ -457,12 +521,23 @@ func (c *checker) refType(ctor string, elemX, lifeX ast.Expr) *Type {
 
 // instance resolves N[a, ...] for a borrowing struct N.
 func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
+	if sel, ok := x.(*ast.SelectorExpr); ok {
+		if id, pk := c.userPkg(sel.X); pk != nil {
+			if tn, ok := c.pkgObject(sel, id, pk).(*TypeName); ok && tn.Generic != nil {
+				return c.genericTypeInstance(e, tn, args)
+			}
+		}
+	}
 	id, ok := x.(*ast.Ident)
 	if !ok {
 		c.unsupported(e.Pos(), "generic type instantiation")
 		return TInvalid
 	}
 	tn, ok := c.scope.Lookup(id.Name).(*TypeName)
+	if ok && tn.Generic != nil {
+		c.info.Uses[id] = tn
+		return c.genericTypeInstance(e, tn, args)
+	}
 	if !ok || !tn.IsBorrowing() {
 		if ok {
 			c.errorf(e.Pos(), diag.Type, "%s has no lifetime parameters", id.Name)
@@ -602,6 +677,14 @@ func (c *checker) typ(e ast.Expr) *Type {
 			return TInvalid
 		}
 		c.info.Uses[e] = tn
+		if tn.Generic != nil {
+			c.errorf(e.Pos(), diag.Type, "cannot use generic type %s without instantiation", tn.Name)
+			return TInvalid
+		}
+		if !c.inConstraint && c.constraintName(tn) {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s as a type: it is a constraint (it has a type set, comparable or copyable), usable only in type parameter lists", tn.Name)
+			return TInvalid
+		}
 		return tn.Type() // a borrowing struct without arguments: elided lifetimes
 	case *ast.ParenExpr:
 		return c.typ(e.X)
@@ -729,6 +812,11 @@ func (c *checker) typ(e ast.Expr) *Type {
 
 func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Lifes: map[string]*Lifetime{}, Pkg: c.pkgObj}
+	instName := c.instName
+	c.instName = ""
+	if instName != "" {
+		f.Name = instName
+	}
 	if fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
 		if fd.Recv != nil {
 			c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters; lifetimes of the receiver type are introduced by the receiver (mut[T[a]])")
@@ -795,7 +883,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 			c.errorf(fd.Name.Pos(), diag.Type, "field and method with the same name %s", f.Name)
 		}
 		base.Name.Methods[f.Name] = f
-	} else {
+	} else if instName == "" {
 		if f.Name == "init" {
 			f.Init = true
 			if f.Lifes != nil && len(f.Lifes) > 0 || len(fd.Type.Params.List) > 0 || fd.Type.Results != nil && len(fd.Type.Results.List) > 0 {
@@ -860,7 +948,11 @@ func (c *checker) checkExtern(f *Func) {
 func (c *checker) funcBody(f *Func) {
 	c.fn = f
 	c.lifes = f.Lifes
-	c.scope = NewScope(c.pkg)
+	if f.TScope != nil {
+		c.scope = NewScope(f.TScope)
+	} else {
+		c.scope = NewScope(c.pkg)
+	}
 	if f.Recv != nil && f.Recv.Name != "_" {
 		c.scope.Insert(f.Recv.Name, f.Recv)
 	}
@@ -989,7 +1081,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 	}
 	c.litCount[root]++
 	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned, Pkg: c.pkgObj,
-		Deferred: c.deferLit == e}
+		Deferred: c.deferLit == e, Archetype: root.Archetype}
 	if e.Type.TypeParams != nil && len(e.Type.TypeParams.List) > 0 {
 		c.unsupported(e.Pos(), "generic function literal")
 		return invalid

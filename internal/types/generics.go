@@ -1,0 +1,1330 @@
+package types
+
+// Generics (M21, docs/design/0023-generics.md). Generic functions and types
+// are monomorphized: every instantiation is a clone of the declaration's
+// syntax, checked with the type parameters bound to the type arguments
+// (TypeName.Alias in the instance's scope), and is then lowered, borrow
+// checked and compiled like ordinary code. Each generic declaration is also
+// checked once (or once per type-set class) with archetypes: opaque types
+// that stand for "any type argument satisfying the constraint" (not
+// copyable and with a destructor unless the constraint says otherwise, the
+// constraint's methods, no zero value), so errors are reported at the
+// definition, as in Go. Archetype instances are lowered and borrow checked
+// but never compiled.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"reflect"
+	"strings"
+
+	"gbc/internal/diag"
+)
+
+// Term is one element of a type set: T, or ~T (every type whose
+// underlying type is T).
+type Term struct {
+	Tilde bool
+	Type  *Type
+}
+
+// Constraint is a resolved type parameter constraint.
+type Constraint struct {
+	HasTerms   bool    // only the types of Terms
+	Terms      []*Term //
+	Comparable bool    // == and != (GBC: basic types)
+	Copyable   bool    // implicitly copyable
+	Methods    []*IMethod
+}
+
+// TParam is a declared type parameter.
+type TParam struct {
+	Name  string
+	Pos   token.Pos
+	Expr  ast.Expr // the constraint expression
+	Bound *Constraint
+}
+
+// GenericFunc describes a generic function.
+type GenericFunc struct {
+	Params    []*TParam
+	Instances map[string]*Func
+	Pkg       *Package
+	bad       bool // the constraints did not resolve
+}
+
+// GenericType describes a generic (struct, ...) type.
+type GenericType struct {
+	Params    []*TParam
+	Instances map[string]*TypeName
+	Methods   []*genMethod
+	Pkg       *Package
+	bad       bool
+}
+
+type genMethod struct {
+	decl  *ast.FuncDecl
+	names []string // the receiver's type parameter names
+}
+
+// ---- declarations ----
+
+// hasTypeParams reports whether a [...] list declares type parameters
+// (rather than only lifetimes).
+func hasTypeParams(fl *ast.FieldList) bool {
+	if fl == nil {
+		return false
+	}
+	for _, f := range fl.List {
+		if id, ok := f.Type.(*ast.Ident); !ok || id.Name != "lifetime" {
+			return true
+		}
+	}
+	return false
+}
+
+// typeParams collects the declared type parameters (constraints are
+// resolved later by resolveBounds).
+func (c *checker) typeParams(fl *ast.FieldList) ([]*TParam, bool) {
+	var out []*TParam
+	seen := map[string]bool{}
+	for _, f := range fl.List {
+		if id, ok := f.Type.(*ast.Ident); ok && id.Name == "lifetime" {
+			c.errorf(f.Type.Pos(), diag.Unsupported, "a declaration cannot have both type parameters and lifetime parameters")
+			return nil, false
+		}
+		for _, n := range f.Names {
+			if seen[n.Name] {
+				c.errorf(n.Pos(), diag.Type, "%s redeclared", n.Name)
+				return nil, false
+			}
+			seen[n.Name] = true
+			out = append(out, &TParam{Name: n.Name, Pos: n.Pos(), Expr: f.Type})
+		}
+	}
+	return out, true
+}
+
+// resolveBounds resolves the constraints of ps in the current package.
+func (c *checker) resolveBounds(ps []*TParam) bool {
+	names := map[string]bool{}
+	for _, p := range ps {
+		names[p.Name] = true
+	}
+	ok := true
+	for _, p := range ps {
+		mentions := false
+		ast.Inspect(p.Expr, func(n ast.Node) bool {
+			if id, isID := n.(*ast.Ident); isID && names[id.Name] {
+				mentions = true
+			}
+			return true
+		})
+		if mentions {
+			c.errorf(p.Expr.Pos(), diag.Unsupported, "constraints that refer to type parameters are not supported")
+			ok = false
+			continue
+		}
+		if p.Bound = c.constraint(p.Expr); p.Bound == nil {
+			ok = false
+		}
+	}
+	return ok
+}
+
+// genericFuncDecl declares a generic function (its signature and body are
+// checked per instantiation).
+func (c *checker) genericFuncDecl(fd *ast.FuncDecl) {
+	if fd.Recv != nil {
+		c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters")
+		return
+	}
+	ps, ok := c.typeParams(fd.Type.TypeParams)
+	if !ok {
+		return
+	}
+	if fd.Body == nil {
+		c.errorf(fd.Pos(), diag.Unsupported, "generic functions must have a body")
+		return
+	}
+	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Pkg: c.pkgObj,
+		Generic: &GenericFunc{Params: ps, Instances: map[string]*Func{}, Pkg: c.pkgObj}}
+	if fd.Name.Name == "init" || fd.Name.Name == "main" {
+		c.errorf(fd.Name.Pos(), diag.Type, "func %s must have no type parameters", fd.Name.Name)
+		return
+	}
+	if prev := c.pkg.Insert(f.Name, f); prev != nil {
+		c.errorf(fd.Name.Pos(), diag.Type, "%s redeclared in this block", f.Name)
+		return
+	}
+	c.info.Defs[fd.Name] = f
+	c.genericFuncs = append(c.genericFuncs, f)
+}
+
+// genericTypeDecl declares a generic type.
+func (c *checker) genericTypeDecl(ts *ast.TypeSpec) {
+	ps, ok := c.typeParams(ts.TypeParams)
+	if !ok {
+		return
+	}
+	if ts.Assign.IsValid() {
+		c.unsupported(ts.Pos(), "generic type alias")
+		return
+	}
+	tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
+		resolved: true, Underlying: TInvalid,
+		Generic: &GenericType{Params: ps, Instances: map[string]*TypeName{}, Pkg: c.pkgObj}}
+	if ts.Name.Name == "_" {
+		return
+	}
+	if prev := c.pkg.Insert(tn.Name, tn); prev != nil {
+		c.errorf(ts.Name.Pos(), diag.Type, "%s redeclared in this block", tn.Name)
+		return
+	}
+	c.info.Defs[ts.Name] = tn
+	c.genericTypes = append(c.genericTypes, tn)
+}
+
+// genericRecv recognizes the receiver type of a method of a generic type:
+// G[T], ref[G[T]] or mut[G[T]]. It returns the type and the receiver's type
+// parameter names.
+func (c *checker) genericRecv(fd *ast.FuncDecl) (*TypeName, []string) {
+	if fd.Recv == nil || len(fd.Recv.List) != 1 {
+		return nil, nil
+	}
+	e := fd.Recv.List[0].Type
+	if ix, ok := e.(*ast.IndexExpr); ok {
+		if id, ok := ix.X.(*ast.Ident); ok && (id.Name == "ref" || id.Name == "mut") {
+			e = ix.Index
+		}
+	}
+	var base ast.Expr
+	var args []ast.Expr
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		base, args = x.X, []ast.Expr{x.Index}
+	case *ast.IndexListExpr:
+		base, args = x.X, x.Indices
+	default:
+		return nil, nil
+	}
+	id, ok := base.(*ast.Ident)
+	if !ok {
+		return nil, nil
+	}
+	tn, ok := c.pkg.Lookup(id.Name).(*TypeName)
+	if !ok || tn.Generic == nil {
+		return nil, nil
+	}
+	var names []string
+	for _, a := range args {
+		n, ok := a.(*ast.Ident)
+		if !ok {
+			c.errorf(a.Pos(), diag.Type, "receiver type parameter %s must be an identifier", exprStr(a))
+			return tn, nil
+		}
+		names = append(names, n.Name)
+	}
+	if len(names) != len(tn.Generic.Params) {
+		c.errorf(e.Pos(), diag.Type, "receiver has %d type parameter(s), %s has %d", len(names), tn.Name, len(tn.Generic.Params))
+		return tn, nil
+	}
+	return tn, names
+}
+
+// ---- constraints ----
+
+func isTermExpr(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.BinaryExpr:
+		return x.Op == token.OR
+	case *ast.UnaryExpr:
+		return x.Op == token.TILDE
+	case *ast.ParenExpr:
+		return isTermExpr(x.X)
+	}
+	return false
+}
+
+// terms resolves a union of type terms (A | ~B | ...).
+func (c *checker) terms(e ast.Expr) ([]*Term, bool) {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return c.terms(x.X)
+	case *ast.BinaryExpr:
+		if x.Op == token.OR {
+			a, ok1 := c.terms(x.X)
+			b, ok2 := c.terms(x.Y)
+			return append(a, b...), ok1 && ok2
+		}
+	case *ast.UnaryExpr:
+		if x.Op == token.TILDE {
+			t := c.typ(x.X)
+			if t.Kind == Invalid {
+				return nil, false
+			}
+			if Under(t) != t {
+				c.errorf(x.Pos(), diag.Type, "invalid use of ~ (underlying type of %s is %s)", t, Under(t))
+				return nil, false
+			}
+			return []*Term{{Tilde: true, Type: t}}, true
+		}
+	}
+	t := c.typ(e)
+	if t.Kind == Invalid {
+		return nil, false
+	}
+	if IsIface(t) {
+		c.errorf(e.Pos(), diag.Unsupported, "interfaces in type unions are not supported")
+		return nil, false
+	}
+	return []*Term{{Type: t}}, true
+}
+
+// constraint resolves a constraint expression.
+func (c *checker) constraint(e ast.Expr) *Constraint {
+	save := c.inConstraint
+	c.inConstraint = true
+	defer func() { c.inConstraint = save }()
+	if isTermExpr(e) {
+		ts, ok := c.terms(e)
+		if !ok {
+			return nil
+		}
+		return &Constraint{HasTerms: true, Terms: ts}
+	}
+	t := c.typ(e)
+	if t.Kind == Invalid {
+		return nil
+	}
+	if t.Kind == Named && !t.Name.resolved {
+		c.resolveNamed(t.Name)
+	}
+	u := Under(t)
+	if u.Kind == Iface {
+		return &Constraint{HasTerms: u.HasTerms, Terms: u.Terms, Comparable: u.NeedComparable, Copyable: u.NeedCopyable, Methods: u.Methods}
+	}
+	return &Constraint{HasTerms: true, Terms: []*Term{{Type: t}}}
+}
+
+// IsConstraintIface reports whether t is an interface that may only be used
+// as a constraint (it has a type set, comparable or copyable).
+func IsConstraintIface(t *Type) bool {
+	u := Under(t)
+	return u != nil && u.Kind == Iface && (u.HasTerms || u.NeedComparable || u.NeedCopyable)
+}
+
+// addTypeElem merges a type-set element of an interface literal (a union
+// or a non-interface type) into t, intersecting with earlier ones.
+func (c *checker) addTypeElem(t *Type, e ast.Expr) {
+	ts, ok := c.terms(e)
+	if !ok {
+		return
+	}
+	c.intersectTerms(t, ts, true)
+}
+
+func (c *checker) intersectTerms(t *Type, ts []*Term, has bool) {
+	if !has {
+		return
+	}
+	if !t.HasTerms {
+		t.HasTerms, t.Terms = true, ts
+		return
+	}
+	var out []*Term
+	for _, a := range t.Terms {
+		for _, b := range ts {
+			switch {
+			case Identical(a.Type, b.Type):
+				out = append(out, &Term{Tilde: a.Tilde && b.Tilde, Type: a.Type})
+			case a.Tilde && Identical(Under(b.Type), a.Type):
+				out = append(out, b)
+			case b.Tilde && Identical(Under(a.Type), b.Type):
+				out = append(out, a)
+			}
+		}
+	}
+	t.Terms = out
+}
+
+// inTerms reports whether t is in the type set of terms.
+func inTerms(t *Type, terms []*Term) bool {
+	for _, tm := range terms {
+		if Identical(t, tm.Type) || tm.Tilde && Identical(Under(t), tm.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- type arguments ----
+
+// typeArgOK reports why t cannot be a type argument ("" if it can).
+func typeArgOK(t *Type) string {
+	switch t.Kind {
+	case Invalid:
+		return "invalid"
+	case Tuple, WaitGroup, Guard, DeferList:
+		return fmt.Sprintf("%s cannot be a type argument", t)
+	}
+	if IsUntyped(t) {
+		return "untyped"
+	}
+	if IsConstraintIface(t) {
+		return fmt.Sprintf("%s is a constraint, not a type", t)
+	}
+	if containsRef(t) {
+		return fmt.Sprintf("type arguments must be owned types; %s holds a reference (references, views, borrowing closures and borrowing structs cannot be type arguments)", t)
+	}
+	return ""
+}
+
+// satisfies checks that targ satisfies the constraint of tp.
+func (c *checker) satisfies(targ *Type, tp *TParam, pos token.Pos, of string) bool {
+	if why := typeArgOK(targ); why != "" {
+		if why != "invalid" {
+			c.errorf(pos, diag.Type, "cannot use %s as type argument for %s of %s: %s", targ, tp.Name, of, why)
+		}
+		return false
+	}
+	b := tp.Bound
+	if b == nil {
+		return false
+	}
+	fail := func(why string) bool {
+		c.errorf(pos, diag.Type, "%s does not satisfy %s (type argument for %s of %s): %s", targ, exprStr(tp.Expr), tp.Name, of, why)
+		return false
+	}
+	if targ.Kind == Named && targ.Name.Archetype && targ.Name.Bound != nil {
+		return c.implies(targ.Name.Bound, b, fail)
+	}
+	if b.HasTerms && !inTerms(targ, b.Terms) {
+		return fail(fmt.Sprintf("%s is not in the type set", targ))
+	}
+	if b.Comparable && !Comparable(targ) {
+		return fail("only booleans, numbers and strings are comparable")
+	}
+	if b.Copyable && !IsCopy(targ) {
+		return fail(fmt.Sprintf("%s is not implicitly copyable", targ))
+	}
+	if len(b.Methods) > 0 {
+		if ok, why := Implements(targ, &Type{Kind: Iface, Methods: b.Methods}); !ok {
+			return fail(why)
+		}
+	}
+	return true
+}
+
+// implies checks that every type satisfying a (an archetype's constraint)
+// satisfies b.
+func (c *checker) implies(a, b *Constraint, fail func(string) bool) bool {
+	if b.HasTerms {
+		if !a.HasTerms {
+			return fail("its type set is not restricted to the required types")
+		}
+		for _, t := range a.Terms {
+			ok := false
+			for _, u := range b.Terms {
+				if Identical(t.Type, u.Type) && (u.Tilde || !t.Tilde) {
+					ok = true
+				}
+			}
+			if !ok {
+				return fail(fmt.Sprintf("%s is not in the type set", termString(t)))
+			}
+		}
+	}
+	all := func(p func(*Type) bool) bool {
+		if !a.HasTerms {
+			return false
+		}
+		for _, t := range a.Terms {
+			if !p(t.Type) {
+				return false
+			}
+		}
+		return true
+	}
+	if b.Comparable && !a.Comparable && !all(Comparable) {
+		return fail("it is not constrained to be comparable")
+	}
+	if b.Copyable && !a.Copyable && !all(IsCopy) {
+		return fail("it is not constrained to be copyable")
+	}
+	for _, m := range b.Methods {
+		var have *IMethod
+		for _, n := range a.Methods {
+			if n.Name == m.Name {
+				have = n
+			}
+		}
+		if have == nil {
+			return fail("missing method " + m.Name)
+		}
+		if !SameSignature(have.Sig, m.Sig) || have.Mut && !m.Mut {
+			return fail("method " + m.Name + " has a different signature or receiver")
+		}
+	}
+	return true
+}
+
+func termString(t *Term) string {
+	if t.Tilde {
+		return "~" + t.Type.String()
+	}
+	return t.Type.String()
+}
+
+func typeListString(ts []*Type) string {
+	var parts []string
+	for _, t := range ts {
+		parts = append(parts, t.String())
+	}
+	return strings.Join(parts, ",")
+}
+
+// typeKey identifies a type argument list (named types by identity).
+func typeKey(ts []*Type) string {
+	var b strings.Builder
+	var walk func(t *Type)
+	walk = func(t *Type) {
+		if t == nil {
+			b.WriteString("nil")
+			return
+		}
+		if t.Kind == Named {
+			fmt.Fprintf(&b, "N%d", t.Name.ID)
+			for _, l := range t.LifeArgs {
+				fmt.Fprintf(&b, "'%p", l)
+			}
+			return
+		}
+		b.WriteString(t.String())
+	}
+	for _, t := range ts {
+		walk(t)
+		b.WriteString(";")
+	}
+	return b.String()
+}
+
+// hasArchetype reports whether t mentions an archetype.
+func hasArchetype(t *Type) bool {
+	if t == nil {
+		return false
+	}
+	switch t.Kind {
+	case Named:
+		return t.Name.Archetype
+	case Struct:
+		for _, f := range t.Fields {
+			if hasArchetype(f.Type) {
+				return true
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if hasArchetype(e) {
+				return true
+			}
+		}
+	case Fn, OwnFn:
+		for _, p := range t.Params {
+			if hasArchetype(p) {
+				return true
+			}
+		}
+	}
+	return hasArchetype(t.Elem) || hasArchetype(t.Key)
+}
+
+// ---- instantiation ----
+
+// ctxState is the checker state saved around an instantiation, which may
+// happen in the middle of checking another declaration.
+type ctxState struct {
+	pkg                    *Scope
+	pkgObj                 *Package
+	scope                  *Scope
+	fn                     *Func
+	loopDepth, switchDepth int
+	iotaStack              []int64
+	deferLit               *ast.FuncLit
+	inReturn, blankFirst   bool
+	lifes                  map[string]*Lifetime
+	implicitLifes          bool
+	borrowStruct           *TypeName
+	noNamedLifes           string
+	wgDecl, inConstraint   bool
+	initSpec               *globalSpec
+	instName               string
+	instMethod, inTypeDecl bool
+}
+
+func (c *checker) save() ctxState {
+	return ctxState{c.pkg, c.pkgObj, c.scope, c.fn, c.loopDepth, c.switchDepth, c.iotaStack, c.deferLit,
+		c.inReturn, c.blankFirst, c.lifes, c.implicitLifes, c.borrowStruct, c.noNamedLifes, c.wgDecl,
+		c.inConstraint, c.initSpec, c.instName, c.instMethod, c.inTypeDecl}
+}
+
+func (c *checker) restore(s ctxState) {
+	c.pkg, c.pkgObj, c.scope, c.fn, c.loopDepth, c.switchDepth, c.iotaStack, c.deferLit = s.pkg, s.pkgObj, s.scope, s.fn, s.loopDepth, s.switchDepth, s.iotaStack, s.deferLit
+	c.inReturn, c.blankFirst, c.lifes, c.implicitLifes, c.borrowStruct, c.noNamedLifes, c.wgDecl = s.inReturn, s.blankFirst, s.lifes, s.implicitLifes, s.borrowStruct, s.noNamedLifes, s.wgDecl
+	c.inConstraint, c.initSpec, c.instName, c.instMethod, c.inTypeDecl = s.inConstraint, s.initSpec, s.instName, s.instMethod, s.inTypeDecl
+}
+
+// inPackage runs f in a fresh declaration context of package p.
+func (c *checker) inPackage(p *Package, f func()) {
+	s := c.save()
+	c.pkg, c.pkgObj, c.scope, c.fn = p.Scope, p, p.Scope, nil
+	c.loopDepth, c.switchDepth, c.iotaStack, c.deferLit = 0, 0, nil, nil
+	c.inReturn, c.blankFirst, c.lifes, c.implicitLifes, c.borrowStruct, c.noNamedLifes, c.wgDecl = false, false, nil, false, nil, "", false
+	c.inConstraint, c.initSpec, c.instName, c.instMethod, c.inTypeDecl = false, nil, "", false, false
+	f()
+	c.restore(s)
+}
+
+// bindScope returns a scope of p binding names to targs.
+func bindScope(p *Package, names []string, targs []*Type) *Scope {
+	s := NewScope(p.Scope)
+	for i, n := range names {
+		if n != "_" {
+			s.Insert(n, &TypeName{Name: n, Alias: targs[i], resolved: true, Pkg: p})
+		}
+	}
+	return s
+}
+
+func paramNames(ps []*TParam) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
+// instantiateFunc returns the instance of generic function g for targs
+// (already validated), creating and queueing it on first use.
+func (c *checker) instantiateFunc(g *Func, targs []*Type, pos token.Pos) *Func {
+	gf := g.Generic
+	key := typeKey(targs)
+	if f, ok := gf.Instances[key]; ok {
+		return f
+	}
+	if c.instDepth > 32 {
+		c.errorf(g.Pos, diag.Type, "instantiation cycle: %s is instantiated with ever larger type arguments", g.Name)
+		gf.Instances[key] = nil
+		return nil
+	}
+	fd := cloneAST(g.Decl)
+	fd.Type.TypeParams = nil
+	scope := bindScope(gf.Pkg, paramNames(gf.Params), targs)
+	arch := false
+	for _, t := range targs {
+		arch = arch || hasArchetype(t)
+	}
+	var f *Func
+	c.inPackage(gf.Pkg, func() {
+		c.scope = scope
+		c.instName = g.Name + "[" + typeListString(targs) + "]"
+		f = c.funcDecl(fd)
+	})
+	gf.Instances[key] = f
+	if f == nil {
+		return nil
+	}
+	f.Origin, f.TArgs, f.TScope, f.Archetype, f.InstPos = g, targs, scope, arch, pos
+	c.instSrc[f] = g.Decl
+	c.pending = append(c.pending, f)
+	return f
+}
+
+// instantiateType returns the instance of generic type tn for targs.
+func (c *checker) instantiateType(tn *TypeName, targs []*Type, pos token.Pos) *TypeName {
+	gt := tn.Generic
+	key := typeKey(targs)
+	if inst, ok := gt.Instances[key]; ok {
+		return inst
+	}
+	spec := cloneAST(tn.Spec)
+	spec.TypeParams = nil
+	arch := false
+	for _, t := range targs {
+		arch = arch || hasArchetype(t)
+	}
+	scope := bindScope(gt.Pkg, paramNames(gt.Params), targs)
+	inst := &TypeName{Name: tn.Name + "[" + typeListString(targs) + "]", Pos: tn.Pos, Spec: spec, Methods: map[string]*Func{},
+		ID: c.id(), Pkg: gt.Pkg, Origin: tn, TArgs: targs, TScope: scope, Archetype: arch}
+	gt.Instances[key] = inst
+	c.instDepth++
+	c.inPackage(gt.Pkg, func() {
+		c.scope = scope
+		c.resolveNamed(inst)
+		for _, m := range gt.Methods {
+			fd := cloneAST(m.decl)
+			ms := bindScope(gt.Pkg, m.names, targs)
+			c.scope, c.instMethod = ms, true
+			f := c.funcDecl(fd)
+			c.instMethod = false
+			if f != nil {
+				f.TScope, f.Archetype, f.TArgs, f.InstPos = ms, arch, targs, pos
+				c.instSrc[f] = m.decl
+				c.pending = append(c.pending, f)
+			}
+		}
+	})
+	c.instDepth--
+	c.info.TypeNames = append(c.info.TypeNames, inst)
+	if c.typesDone {
+		c.validateTypes([]*TypeName{inst})
+	}
+	return inst
+}
+
+// typeArgs resolves explicit type arguments and checks them against ps.
+func (c *checker) typeArgs(args []ast.Expr, ps []*TParam, of string, pos token.Pos, partial bool) ([]*Type, bool) {
+	if len(args) > len(ps) || !partial && len(args) < len(ps) {
+		c.errorf(pos, diag.Type, "got %d type arguments but %s has %d type parameters", len(args), of, len(ps))
+		return nil, false
+	}
+	var out []*Type
+	ok := true
+	for _, a := range args {
+		t := c.typ(a)
+		if t.Kind == Invalid {
+			ok = false
+		}
+		out = append(out, t)
+	}
+	return out, ok
+}
+
+// checkTypeArgs validates complete type arguments against ps.
+func (c *checker) checkTypeArgs(targs []*Type, ps []*TParam, of string, pos token.Pos) bool {
+	ok := true
+	for i, t := range targs {
+		if !c.satisfies(t, ps[i], pos, of) {
+			ok = false
+		}
+	}
+	return ok
+}
+
+// genericTypeInstance resolves G[args] for a generic type G.
+func (c *checker) genericTypeInstance(e ast.Expr, tn *TypeName, args []ast.Expr) *Type {
+	if tn.Generic.bad {
+		return TInvalid
+	}
+	targs, ok := c.typeArgs(args, tn.Generic.Params, tn.Name, e.Pos(), false)
+	if !ok || !c.checkTypeArgs(targs, tn.Generic.Params, tn.Name, e.Pos()) {
+		return TInvalid
+	}
+	inst := c.instantiateType(tn, targs, e.Pos())
+	return inst.Type()
+}
+
+// ---- calls and inference ----
+
+// isGenericTypeExpr reports whether e names a generic type.
+func (c *checker) isGenericTypeExpr(e ast.Expr) bool {
+	switch x := unparen(e).(type) {
+	case *ast.Ident:
+		tn, ok := c.scope.Lookup(x.Name).(*TypeName)
+		return ok && tn.Generic != nil
+	case *ast.SelectorExpr:
+		if _, pk := c.userPkg(x.X); pk != nil && pk.Pkg.Scope != nil {
+			tn, ok := pk.Pkg.Scope.objs[x.Sel.Name].(*TypeName)
+			return ok && tn.Generic != nil
+		}
+	}
+	return false
+}
+
+// genericFuncExpr recognizes F, pkg.F, F[T...] and pkg.F[T...] for a
+// generic function F, returning F and the explicit type arguments.
+func (c *checker) genericFuncExpr(fun ast.Expr) (*Func, []ast.Expr) {
+	var targs []ast.Expr
+	base := fun
+	switch x := fun.(type) {
+	case *ast.IndexExpr:
+		base, targs = unparen(x.X), []ast.Expr{x.Index}
+	case *ast.IndexListExpr:
+		base, targs = unparen(x.X), x.Indices
+	}
+	var f *Func
+	switch x := base.(type) {
+	case *ast.Ident:
+		g, ok := c.scope.Lookup(x.Name).(*Func)
+		if !ok || g.Generic == nil {
+			return nil, nil
+		}
+		c.info.Uses[x] = g
+		f = g
+	case *ast.SelectorExpr:
+		id, pk := c.userPkg(x.X)
+		if pk == nil || pk.Pkg.Scope == nil {
+			return nil, nil
+		}
+		if g, ok := pk.Pkg.Scope.objs[x.Sel.Name].(*Func); !ok || g.Generic == nil {
+			return nil, nil
+		}
+		g, ok := c.pkgObject(x, id, pk).(*Func)
+		if !ok {
+			return nil, nil
+		}
+		f = g
+	}
+	return f, targs
+}
+
+// genericFuncCall checks a call of generic function g with explicit type
+// arguments explicit (possibly fewer than its parameters; the rest are
+// inferred from the arguments).
+func (c *checker) genericFuncCall(e *ast.CallExpr, g *Func, explicit []ast.Expr) TV {
+	gf := g.Generic
+	c.noteRef(g)
+	if gf.bad {
+		c.argsOnly(e)
+		return invalid
+	}
+	targs, ok := c.typeArgs(explicit, gf.Params, g.Name, e.Fun.Pos(), true)
+	if !ok {
+		c.argsOnly(e)
+		return invalid
+	}
+	if len(targs) < len(gf.Params) {
+		targs, ok = c.infer(e, g, targs)
+		if !ok {
+			c.argsOnly(e)
+			return invalid
+		}
+	}
+	if !c.checkTypeArgs(targs, gf.Params, g.Name, e.Fun.Pos()) {
+		c.argsOnly(e)
+		return invalid
+	}
+	inst := c.instantiateFunc(g, targs, e.Fun.Pos())
+	if inst == nil {
+		c.argsOnly(e)
+		return invalid
+	}
+	c.noteRef(inst)
+	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: inst}
+	c.args(e, inst.Params, exprStr(e.Fun), inst.Variadic)
+	return c.result(inst)
+}
+
+// infer infers the missing type arguments of a call of g from the types of
+// its arguments (Go's function argument type inference, without core
+// types): typed arguments first, then untyped constants take their default
+// type.
+func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool) {
+	gf := g.Generic
+	tps := map[string]bool{}
+	bind := map[string]*Type{}
+	for i, p := range gf.Params {
+		tps[p.Name] = true
+		if i < len(known) {
+			bind[p.Name] = known[i]
+		}
+	}
+	var pexprs []ast.Expr
+	for _, f := range g.Decl.Type.Params.List {
+		n := len(f.Names)
+		if n == 0 {
+			n = 1
+		}
+		for i := 0; i < n; i++ {
+			pexprs = append(pexprs, f.Type)
+		}
+	}
+	mentions := func(x ast.Expr) bool {
+		found := false
+		ast.Inspect(x, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && tps[id.Name] {
+				found = true
+			}
+			return !found
+		})
+		return found
+	}
+	type untyped struct {
+		param string
+		t     *Type
+	}
+	var consts []untyped
+	ok := true
+	for i, a := range e.Args {
+		var pe ast.Expr
+		switch {
+		case i < len(pexprs):
+			pe = pexprs[i]
+		case len(pexprs) > 0:
+			pe = pexprs[len(pexprs)-1]
+		default:
+			continue
+		}
+		if ell, isEll := pe.(*ast.Ellipsis); isEll {
+			if e.Ellipsis.IsValid() {
+				pe = &ast.ArrayType{Elt: ell.Elt}
+			} else {
+				pe = ell.Elt
+			}
+		} else if i >= len(pexprs) {
+			continue
+		}
+		if !mentions(pe) {
+			continue
+		}
+		var at *Type
+		if fl, isLit := unparen(a).(*ast.FuncLit); isLit {
+			at = c.funcType(fl.Type)
+		} else if containsFuncLit(a) {
+			continue
+		} else {
+			tv := c.expr(a, nil)
+			if tv.Type.Kind == Invalid {
+				ok = false
+				continue
+			}
+			if tv.Mode == Constant && IsUntyped(tv.Type) {
+				if id, isID := unparen(pe).(*ast.Ident); isID && tps[id.Name] {
+					consts = append(consts, untyped{id.Name, tv.Type})
+				}
+				continue
+			}
+			if tv.Type.Kind == UntypedNil {
+				continue
+			}
+			at = tv.Type
+		}
+		if at.Kind == Invalid {
+			ok = false
+			continue
+		}
+		if !c.unify(pe, at, tps, bind) {
+			c.errorf(a.Pos(), diag.Type, "in call to %s, type %s of %s does not match inferred type", g.Name, at, exprStr(a))
+			ok = false
+		}
+	}
+	// untyped constants: the default type of the "largest" kind
+	rank := func(t *Type) int {
+		switch t.Kind {
+		case UntypedBool:
+			return 0
+		case UntypedInt:
+			return 1
+		case UntypedRune:
+			return 2
+		case UntypedFloat:
+			return 3
+		}
+		return 4
+	}
+	best := map[string]*Type{}
+	for _, u := range consts {
+		if bind[u.param] != nil {
+			continue
+		}
+		if b := best[u.param]; b == nil || rank(u.t) > rank(b) {
+			best[u.param] = u.t
+		}
+	}
+	for n, t := range best {
+		bind[n] = Default(t)
+	}
+	var out []*Type
+	for _, p := range gf.Params {
+		t := bind[p.Name]
+		if t == nil {
+			if ok {
+				c.errorf(e.Rparen, diag.Type, "in call to %s, cannot infer %s", g.Name, p.Name)
+			}
+			return nil, false
+		}
+		out = append(out, t)
+	}
+	return out, ok
+}
+
+func containsFuncLit(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// unify matches the parameter type expression pe against the argument
+// type at, binding type parameters; it reports false on a conflicting
+// binding (structural mismatches are left to the assignment check).
+func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[string]*Type) bool {
+	switch x := pe.(type) {
+	case *ast.ParenExpr:
+		return c.unify(x.X, at, tps, bind)
+	case *ast.Ident:
+		if !tps[x.Name] {
+			return true
+		}
+		if prev := bind[x.Name]; prev != nil {
+			return Identical(prev, at)
+		}
+		bind[x.Name] = at
+		return true
+	case *ast.StarExpr:
+		switch at.Kind {
+		case Box:
+			return c.unify(x.X, at.Elem, tps, bind)
+		case OwnFn:
+			return c.unify(x.X, WithOwned(at, false), tps, bind)
+		}
+	case *ast.ArrayType:
+		u := Under(at)
+		if x.Len == nil && u.Kind == Slice || x.Len != nil && u.Kind == Array {
+			return c.unify(x.Elt, u.Elem, tps, bind)
+		}
+	case *ast.MapType:
+		if u := Under(at); u.Kind == Map {
+			return c.unify(x.Key, u.Key, tps, bind) && c.unify(x.Value, u.Elem, tps, bind)
+		}
+	case *ast.ChanType:
+		if u := Under(at); u.Kind == Chan {
+			return c.unify(x.Value, u.Elem, tps, bind)
+		}
+	case *ast.FuncType:
+		u := Under(at)
+		if u.Kind != Fn && u.Kind != OwnFn {
+			return true
+		}
+		var ps []ast.Expr
+		for _, f := range x.Params.List {
+			n := len(f.Names)
+			if n == 0 {
+				n = 1
+			}
+			for i := 0; i < n; i++ {
+				ps = append(ps, f.Type)
+			}
+		}
+		for i := 0; i < len(ps) && i < len(u.Params); i++ {
+			if !c.unify(ps[i], u.Params[i], tps, bind) {
+				return false
+			}
+		}
+		var rs []ast.Expr
+		if x.Results != nil {
+			for _, f := range x.Results.List {
+				n := len(f.Names)
+				if n == 0 {
+					n = 1
+				}
+				for i := 0; i < n; i++ {
+					rs = append(rs, f.Type)
+				}
+			}
+		}
+		switch {
+		case len(rs) == 1:
+			return c.unify(rs[0], u.Elem, tps, bind)
+		case len(rs) > 1 && u.Elem.Kind == Tuple:
+			for i := 0; i < len(rs) && i < len(u.Elem.Elems); i++ {
+				if !c.unify(rs[i], u.Elem.Elems[i], tps, bind) {
+					return false
+				}
+			}
+		}
+	case *ast.IndexExpr, *ast.IndexListExpr:
+		var base ast.Expr
+		var args []ast.Expr
+		if ix, ok := x.(*ast.IndexExpr); ok {
+			base, args = ix.X, []ast.Expr{ix.Index}
+		} else {
+			il := x.(*ast.IndexListExpr)
+			base, args = il.X, il.Indices
+		}
+		id, ok := base.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		switch o := c.scope.Lookup(id.Name).(type) {
+		case *Builtin:
+			elem := func() *Type {
+				switch at.Kind {
+				case Ref, MutRef, View, MutView, Box:
+					return at.Elem
+				}
+				if u := Under(at); u.Kind == Slice || u.Kind == Array {
+					return u.Elem
+				}
+				return nil
+			}()
+			if (o.Name == "view" || o.Name == "mutview") && (at.Kind == Ref || at.Kind == MutRef) {
+				if u := Under(at.Elem); u.Kind == Slice || u.Kind == Array {
+					elem = u.Elem
+				}
+			}
+			if elem != nil && len(args) > 0 {
+				return c.unify(args[0], elem, tps, bind)
+			}
+		case *TypeName:
+			if o.Generic != nil && at.Kind == Named && at.Name.Origin == o {
+				for i := 0; i < len(args) && i < len(at.Name.TArgs); i++ {
+					if !c.unify(args[i], at.Name.TArgs[i], tps, bind) {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+// ---- definition checks ----
+
+// archetype makes the type standing for any type argument of p with
+// underlying type under (nil: an opaque struct).
+func (c *checker) archetype(p *TParam, under *Type) *Type {
+	b := p.Bound
+	tn := &TypeName{Name: p.Name, Pos: p.Pos, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
+		resolved: true, Archetype: true, Bound: b}
+	if under == nil {
+		under = &Type{Kind: Struct}
+	}
+	tn.Underlying = under
+	t := tn.Type()
+	add := func(name string, kind RecvKind, sig *Type) {
+		f := &Func{Name: name, RecvKind: kind, RecvBase: tn, Pos: p.Pos, ID: c.id(), Pkg: c.pkgObj, Archetype: true}
+		rt := NewRef(t)
+		if kind == RecvMut {
+			rt = NewMutRef(t)
+		}
+		f.Recv = &Var{Name: "_", Type: rt, Pos: p.Pos, ID: c.id(), Param: true, Owner: f}
+		if sig != nil {
+			for _, pt := range sig.Params {
+				f.Params = append(f.Params, &Var{Name: "_", Type: pt, Pos: p.Pos, ID: c.id(), Param: true, Owner: f})
+			}
+			switch {
+			case sig.Elem.Kind == Tuple:
+				f.Results = append(f.Results, sig.Elem.Elems...)
+			default:
+				f.Results = []*Type{sig.Elem}
+			}
+			f.Variadic = sig.Variadic
+		}
+		tn.Methods[name] = f
+	}
+	for _, m := range b.Methods {
+		kind := RecvRef
+		if m.Mut {
+			kind = RecvMut
+		}
+		add(m.Name, kind, m.Sig)
+	}
+	if !b.HasTerms && !b.Copyable {
+		add("Drop", RecvMut, nil) // may have a destructor; no zero value
+	}
+	return t
+}
+
+// archetypeSets returns the type argument lists a definition is checked
+// with: for a type set, one representative per class of underlying type
+// (boolean, signed, unsigned, float, string, other); comparable stands for
+// booleans and strings. The lists are combined diagonally.
+func (c *checker) archetypeSets(ps []*TParam) [][]*Type {
+	var per [][]*Type
+	n := 1
+	for _, p := range ps {
+		var reps []*Type
+		switch {
+		case p.Bound.HasTerms:
+			seen := map[string]bool{}
+			for _, tm := range p.Bound.Terms {
+				u := Under(tm.Type)
+				cl := typeClass(u)
+				if seen[cl] {
+					continue
+				}
+				seen[cl] = true
+				if tm.Tilde || tm.Type.Kind != Named {
+					reps = append(reps, c.archetype(p, u))
+				} else {
+					reps = append(reps, tm.Type) // an exact named type
+				}
+			}
+		case p.Bound.Comparable:
+			reps = []*Type{c.archetype(p, TBool), c.archetype(p, TString)}
+		default:
+			reps = []*Type{c.archetype(p, nil)}
+		}
+		if len(reps) == 0 {
+			reps = []*Type{c.archetype(p, nil)} // empty type set: nothing to instantiate
+		}
+		per = append(per, reps)
+		if len(reps) > n {
+			n = len(reps)
+		}
+	}
+	var out [][]*Type
+	for i := 0; i < n; i++ {
+		var set []*Type
+		for _, reps := range per {
+			j := i
+			if j >= len(reps) {
+				j = len(reps) - 1
+			}
+			set = append(set, reps[j])
+		}
+		out = append(out, set)
+	}
+	return out
+}
+
+func typeClass(u *Type) string {
+	switch {
+	case IsBoolean(u):
+		return "bool"
+	case IsUnsigned(u):
+		return "uint"
+	case IsInteger(u):
+		return "int"
+	case IsFloat(u):
+		return "float"
+	case IsString(u):
+		return "string"
+	}
+	return u.String()
+}
+
+// resolveAllBounds resolves the constraints of the package's generic
+// declarations (before any instantiation).
+func (c *checker) resolveAllBounds() {
+	for _, g := range c.genericFuncs {
+		if !c.resolveBounds(g.Generic.Params) {
+			g.Generic.bad = true
+		}
+	}
+	for _, tn := range c.genericTypes {
+		if !c.resolveBounds(tn.Generic.Params) {
+			tn.Generic.bad = true
+		}
+	}
+}
+
+// archetypeChecks instantiates every generic declaration of the package
+// with archetypes.
+func (c *checker) archetypeChecks() {
+	for _, g := range c.genericFuncs {
+		if g.Generic.bad {
+			continue
+		}
+		for _, set := range c.archetypeSets(g.Generic.Params) {
+			c.instantiateFunc(g, set, token.NoPos)
+		}
+	}
+	for _, tn := range c.genericTypes {
+		if tn.Generic.bad {
+			continue
+		}
+		for _, set := range c.archetypeSets(tn.Generic.Params) {
+			c.instantiateType(tn, set, token.NoPos)
+		}
+	}
+}
+
+// drainPending checks the bodies of queued instances, archetype
+// instances first (so errors in a generic declaration are reported once,
+// without an instantiation note). Errors in other instances get a note
+// naming the instance and where it was requested.
+func (c *checker) drainPending() {
+	for len(c.pending) > 0 {
+		i := 0
+		for j, f := range c.pending {
+			if f.Archetype {
+				i = j
+				break
+			}
+		}
+		f := c.pending[i]
+		c.pending = append(c.pending[:i:i], c.pending[i+1:]...)
+		src := c.instSrc[f]
+		if !f.Archetype && c.defErr[src] {
+			continue // the generic declaration has errors (already reported)
+		}
+		n := len(c.diags.Items)
+		c.instDepth++
+		c.inPackage(f.Pkg, func() { c.funcBody(f) })
+		c.instDepth--
+		if f.Archetype && len(c.diags.Items) > n {
+			c.defErr[src] = true
+		}
+		if !f.Archetype && f.InstPos.IsValid() {
+			for k := n; k < len(c.diags.Items); k++ {
+				d := &c.diags.Items[k]
+				d.Notes = append(d.Notes, diag.Note{Pos: c.fset.Position(f.InstPos), Msg: "in " + f.FullName() + " (instantiated here)"})
+			}
+		}
+	}
+}
+
+// ---- syntax cloning ----
+
+var (
+	objPtr   = reflect.TypeOf((*ast.Object)(nil))
+	scopePtr = reflect.TypeOf((*ast.Scope)(nil))
+	cmtPtr   = reflect.TypeOf((*ast.CommentGroup)(nil))
+)
+
+// cloneAST deep-copies a syntax tree (positions are kept, so diagnostics
+// in an instance point at the generic declaration).
+func cloneAST[T ast.Node](n T) T {
+	return cloneValue(reflect.ValueOf(n)).Interface().(T)
+}
+
+func cloneValue(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			return v
+		}
+		switch v.Type() {
+		case objPtr, scopePtr:
+			return reflect.Zero(v.Type())
+		case cmtPtr:
+			return v
+		}
+		n := reflect.New(v.Elem().Type())
+		n.Elem().Set(cloneValue(v.Elem()))
+		return n
+	case reflect.Struct:
+		n := reflect.New(v.Type()).Elem()
+		for i := 0; i < v.NumField(); i++ {
+			if n.Field(i).CanSet() {
+				n.Field(i).Set(cloneValue(v.Field(i)))
+			}
+		}
+		return n
+	case reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
+		n := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		for i := 0; i < v.Len(); i++ {
+			n.Index(i).Set(cloneValue(v.Index(i)))
+		}
+		return n
+	case reflect.Interface:
+		if v.IsNil() {
+			return v
+		}
+		n := reflect.New(v.Type()).Elem()
+		n.Set(cloneValue(v.Elem()))
+		return n
+	}
+	return v
+}

@@ -35,11 +35,17 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 	}
 	for _, f := range e.Methods.List {
 		if len(f.Names) == 0 {
-			if _, ok := f.Type.(*ast.Ident); !ok {
-				c.errorf(f.Type.Pos(), diag.Unsupported, "interface type elements other than methods and embedded interfaces (%s) are not supported", exprStr(f.Type))
+			if isTermExpr(f.Type) {
+				save := c.inConstraint
+				c.inConstraint = true
+				c.addTypeElem(t, f.Type)
+				c.inConstraint = save
 				continue
 			}
+			save := c.inConstraint
+			c.inConstraint = true
 			et := c.typ(f.Type)
+			c.inConstraint = save
 			if et.Kind == Named && !et.Name.resolved {
 				c.resolveNamed(et.Name)
 			}
@@ -47,12 +53,20 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 				continue
 			}
 			if !IsIface(et) {
-				c.errorf(f.Type.Pos(), diag.Unsupported, "interface type elements other than methods and embedded interfaces (%s) are not supported", exprStr(f.Type))
+				// a type element with a single term
+				if IsConstraintIface(et) {
+					continue
+				}
+				c.intersectTerms(t, []*Term{{Type: et}}, true)
 				continue
 			}
-			for _, m := range Under(et).Methods {
+			u := Under(et)
+			for _, m := range u.Methods {
 				add(m)
 			}
+			c.intersectTerms(t, u.Terms, u.HasTerms)
+			t.NeedComparable = t.NeedComparable || u.NeedComparable
+			t.NeedCopyable = t.NeedCopyable || u.NeedCopyable
 			continue
 		}
 		ft, ok := f.Type.(*ast.FuncType)
@@ -75,6 +89,22 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 	}
 	sort.Slice(t.Methods, func(i, j int) bool { return t.Methods[i].Name < t.Methods[j].Name })
 	return t
+}
+
+// constraintName reports whether tn names a constraint-only interface
+// (resolving it on demand).
+func (c *checker) constraintName(tn *TypeName) bool {
+	if tn.Spec != nil && !tn.resolved {
+		if _, ok := tn.Spec.Type.(*ast.InterfaceType); !ok {
+			return false
+		}
+		if tn.Pkg != nil {
+			c.inPackage(tn.Pkg, func() { c.resolveNamed(tn) })
+		} else {
+			c.resolveNamed(tn)
+		}
+	}
+	return tn.Underlying != nil && IsConstraintIface(tn.Type())
 }
 
 // splitMutMarker recognizes the mutating-method marker written as the first
