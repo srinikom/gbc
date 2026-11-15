@@ -151,6 +151,18 @@ lifetime parameters cannot be used as function values (the elided type
 would lose stores through `mut` parameters); methods returning references
 still cannot be method values.
 
+Calling a closure is an exclusive use of it, and the result keeps that
+use: two results of the same closure cannot be held at once. Calling a
+borrowing closure *parameter* (`func`, not `*func`) borrows the closure's
+captures, which live in the caller, so the result can be returned, like a
+reborrow through a `mut[T]` parameter; at the call site the result keeps
+the closure argument exclusively borrowed:
+
+```go
+func call(f func(ref[int]) ref[int], p ref[int]) ref[int] { return f(p) } // ok
+func owned(f *func() ref[int]) ref[int] { return f() } // error[lifetime]: f's environment is owned here
+```
+
 ## Analysis model (implementation)
 
 * Every local whose type carries references (references, borrowing

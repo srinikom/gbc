@@ -694,6 +694,13 @@ func (c *funcChecker) checkReturn(held bitset, ret *ir.Return) {
 			return
 		}
 		loc := c.fn.Locals[l.place.Local]
+		if l.callee && loc.Kind == ir.LocalParam && l.place.IsLocal() && types.Under(loc.Type).Kind == types.Fn {
+			// calling (or reborrowing) a borrowing closure parameter: the
+			// result borrows the closure's captures, which live in the
+			// caller (like a reborrow through a mut[T] parameter); the
+			// parameter's own origin was inherited and is checked
+			return
+		}
 		var d *diag.Diagnostic
 		switch loc.Kind {
 		case ir.LocalParam:

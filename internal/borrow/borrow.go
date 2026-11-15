@@ -104,6 +104,10 @@ type loan struct {
 	// borrows from the caller (index into funcChecker.origins); it never
 	// conflicts with accesses (place.Local is -1).
 	origin int
+	// callee marks the exclusive use of a closure value by calling or
+	// reborrowing it: what it protects are the closure's captures, not
+	// the closure variable's own storage.
+	callee bool
 }
 
 type funcChecker struct {
@@ -570,6 +574,7 @@ func (c *funcChecker) collectLoans() {
 					// a reference result borrows the callee (its captures)
 					if types.Borrows(c.fn.PlaceType(as.Dst)) {
 						add(r.Callee, true, r.Pos)
+						c.loans[len(c.loans)-1].callee = true
 					}
 				case *ir.CallIface:
 					if types.Borrows(c.fn.PlaceType(as.Dst)) {
@@ -583,6 +588,7 @@ func (c *funcChecker) collectLoans() {
 					add(r.Map, r.Mut, r.Pos)
 				case *ir.FnBorrow:
 					add(r.Place, true, r.Pos)
+					c.loans[len(c.loans)-1].callee = true
 				case *ir.MakeClosure:
 					if !r.Owned {
 						for i, p := range r.Places {
