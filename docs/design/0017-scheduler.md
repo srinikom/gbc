@@ -328,8 +328,12 @@ Where it differs from the design above:
   costs two memory mappings (stack + guard), so Linux's default
   `vm.max_map_count` (65530) limits a program to about 32 000 live
   goroutines; beyond that, creation fails with a fatal error naming the
-  setting. The compiler does not warn about large frames in functions
-  called from goroutines.
+  setting. `gbc build`/`run` warn when a function reachable from a `go`
+  statement or `wg.Go` literal (through direct calls, function values and
+  closures; not through interface calls or function-value parameters) has
+  an estimated frame (the sum of its locals' sizes) over ¼ of the
+  `-stack` size (`codegen.LargeGoroutineFrames`). The estimate cannot see
+  a larger `GBC_STACK` set at run time.
 * **ASan.** Besides the fiber-switch annotations, goroutine stacks are
   registered as LeakSanitizer root regions (LSan scans only the stacks
   threads are running on, so allocations owned by a switched-out

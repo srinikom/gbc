@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"gbc/internal/codegen"
 	"gbc/internal/driver"
 	"gbc/internal/translate"
 )
@@ -178,6 +179,16 @@ func main() {
 		}
 	}
 	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, TSan: *tsan, KeepC: *keep, PanicAbort: *panicMode == "abort", Sched: *sched, Stack: stackSize}
+	if (cmd == "build" || cmd == "run") && bopts.UserSched() {
+		// large frames on goroutine stacks (docs/design/0017-scheduler.md)
+		st := int64(stackSize)
+		if st == 0 {
+			st = 256 * 1024
+		}
+		for _, w := range codegen.LargeGoroutineFrames(res.Prog, st) {
+			fmt.Fprintln(os.Stderr, codegen.FormatFrameWarning(res.Fset, w, st))
+		}
+	}
 	switch cmd {
 	case "check":
 		return
