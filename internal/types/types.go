@@ -256,10 +256,11 @@ func (t *Type) MethodIndex(name string) int {
 }
 
 type Field struct {
-	Name  string
-	Type  *Type
-	Pos   token.Pos
-	Index int
+	Name     string
+	Type     *Type
+	Pos      token.Pos
+	Index    int
+	Embedded bool // an embedded field (docs/design/0021-embedding.md)
 }
 
 // TypeName is a declared (named) type.

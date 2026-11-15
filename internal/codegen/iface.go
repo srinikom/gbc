@@ -58,6 +58,8 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		}
 		if m, _ := types.FmtMethod(types.NewBox(t)); m != nil {
 			fmt.Fprintf(b, "\t%s\n", methodFmt("b", "q", m, "f", plain))
+		} else if name, _ := types.FmtPromoted(types.NewBox(t)); name != "" {
+			fmt.Fprintf(b, "\t%s\n", g.promotedFmt("b", "q", t, name, "f", plain))
 		} else {
 			fmt.Fprintf(b, "\t%s\n", plain)
 		}
@@ -80,10 +82,21 @@ func methodFmt(buf, ptr string, m *types.Func, fmtp, fallback string) string {
 	if m.RecvKind == types.RecvValue {
 		call = fmt.Sprintf("%s(*%s)", funcName(m), ptr)
 	}
+	return methodFmtCall(buf, call, m.Name, fmtp, fallback)
+}
+
+// promotedFmt formats the named value *ptr of type t through its promoted
+// Error/String method name, called via the method-table trampoline.
+func (g *gen) promotedFmt(buf, ptr string, t *types.Type, name, fmtp, fallback string) string {
+	call := fmt.Sprintf("%s((void *)%s)", g.methodTramp(g.dynType(t), name), ptr)
+	return methodFmtCall(buf, call, name, fmtp, fallback)
+}
+
+func methodFmtCall(buf, call, name, fmtp, fallback string) string {
 	// like Go's fmt, a panic in the method is caught and reported in the
 	// output: %!v(PANIC=String method: msg)
 	return fmt.Sprintf("if ((%s)->verb == 'v' || (%s)->verb == 's' || (%s)->verb == 'q') { gbc_string _ms = %s; if (GBC_PANICKING) gbc_fmt_panic(%s, %s, %s); else gbc_fmt_string(%s, &_ms, %s); gbc_str_drop(&_ms); } else { %s }",
-		fmtp, fmtp, fmtp, call, buf, fmtp, cString(m.Name), buf, fmtp, fallback)
+		fmtp, fmtp, fmtp, call, buf, fmtp, cString(name), buf, fmtp, fallback)
 }
 
 func (g *gen) ifaceOf(t *types.Type) *ifaceInfo {
@@ -119,28 +132,69 @@ func (g *gen) vtable(t, it *types.Type) string {
 }
 
 // methodTramp adapts method name of dynamic type d to the interface calling
-// convention (data pointer first).
+// convention (data pointer first). A method promoted from an embedded
+// field (docs/design/0021-embedding.md) first moves the receiver pointer
+// along the embedding path, through boxes (nil-checked) and into an
+// embedded interface, whose method it then calls.
 func (g *gen) methodTramp(d *dynInfo, name string) string {
 	m := d.t.Name.Methods[name]
+	var pm *types.Promoted
+	var sig *types.Type
+	if m != nil {
+		sig = m.Sig()
+	} else {
+		pm = types.PromotedMethod(d.t, name)
+		if pm.Func != nil {
+			m = pm.Func
+			sig = m.Sig()
+		} else {
+			sig = types.Under(pm.Iface).Methods[pm.Index].Sig
+		}
+	}
 	tn := fmt.Sprintf("gbc_mt_%s_%s", d.tag, sanitize(name))
 	return g.helper(tn, func(b *strings.Builder) {
-		ret, ps := g.sigC(m.Sig())
-		ct := g.ctype(d.t)
+		ret, ps := g.sigC(sig)
 		params := []string{"void *self"}
-		recv := fmt.Sprintf("(%s *)self", ct)
-		if m.RecvKind == types.RecvValue {
-			recv = fmt.Sprintf("*(%s *)self", ct)
-		}
-		args := []string{recv}
+		var args []string
 		for i, p := range ps {
 			params = append(params, fmt.Sprintf("%s a%d", p, i))
 			args = append(args, fmt.Sprintf("a%d", i))
 		}
-		r := ""
+		r, fail := "", "return;"
 		if ret != "void" {
 			r = "return "
+			fail = fmt.Sprintf("return (%s){0};", ret)
 		}
-		fmt.Fprintf(b, "static %s %s(%s) {\n\t%s%s(%s);\n}\n", ret, tn, strings.Join(params, ", "), r, funcName(m), strings.Join(args, ", "))
+		fmt.Fprintf(b, "static %s %s(%s) {\n", ret, tn, strings.Join(params, ", "))
+		rt, ptr := d.t, "self"
+		if pm != nil {
+			fmt.Fprintf(b, "\t%s *p0 = (%s *)self;\n", g.ctype(d.t), g.ctype(d.t))
+			ptr = "p0"
+			for k, i := range pm.Path {
+				f := types.StructOf(rt).Fields[i]
+				fld := fieldName(rt, i)
+				next := fmt.Sprintf("p%d", k+1)
+				if f.Type.Kind == types.Box {
+					rt = f.Type.Elem
+					fmt.Fprintf(b, "\t%s *%s = %s->%s;\n\tif (__builtin_expect(!%s, 0)) { gbc_raise_nil(); %s }\n", g.ctype(rt), next, ptr, fld, next, fail)
+				} else {
+					rt = f.Type
+					fmt.Fprintf(b, "\t%s *%s = &%s->%s;\n", g.ctype(rt), next, ptr, fld)
+				}
+				ptr = next
+			}
+			if pm.Iface != nil {
+				cargs := append([]string{"_i.data"}, args...)
+				fmt.Fprintf(b, "\tgbc_iface _i = *%s;\n\tif (__builtin_expect(!_i.vt, 0)) { gbc_raise_nil(); %s }\n\t%s((%s (*)(%s))_i.vt->m[%d])(%s);\n}\n",
+					ptr, fail, r, ret, strings.Join(append([]string{"void *"}, ps...), ", "), pm.Index, strings.Join(cargs, ", "))
+				return
+			}
+		}
+		recv := fmt.Sprintf("(%s *)%s", g.ctype(rt), ptr)
+		if m.RecvKind == types.RecvValue {
+			recv = "*" + recv
+		}
+		fmt.Fprintf(b, "\t%s%s(%s);\n}\n", r, funcName(m), strings.Join(append([]string{recv}, args...), ", "))
 	})
 }
 

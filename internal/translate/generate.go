@@ -24,7 +24,6 @@ func (t *translator) generate() []*rendered {
 		t.genSignatures(f)
 		t.genTypes(f)
 		t.genPatterns(f)
-		t.genEmbedded(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genBoxing(f)

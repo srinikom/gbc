@@ -1,0 +1,63 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Embedding: promoted fields and methods, a pointer-receiver method
+// promoted to satisfy an interface, an embedded interface, and an
+// embedded pointer.
+
+type Logger struct {
+	prefix string
+	lines  []string
+}
+
+func (l mut[Logger]) Log(msg ref[string]) { l.lines = append(l.lines, l.prefix+(*msg)) }
+func (l ref[Logger]) Dump() string        { return strings.Join(l.lines[:], &"; ") }
+
+type Counter struct{ n int }
+
+func (c mut[Counter]) Inc() int { c.n++; return c.n }
+
+type Service struct {
+	Logger
+	*Counter
+	name string
+}
+
+func (s mut[Service]) Run(job ref[string]) {
+	n := s.Inc()
+	_t1 := fmt.Sprintf("%s #%d", job, n)
+	s.Log(&_t1)
+}
+
+type Sink interface {
+	Log(mut, msg ref[string])
+}
+
+type Tagged struct {
+	Sink
+	tag string
+}
+
+func emit(s mut[Sink], msgs view[string]) {
+	for _i := range msgs {
+		m := &msgs[_i]
+		s.Log(m)
+	}
+}
+
+func main() {
+	s := &Service{Logger: Logger{prefix: "svc: "}, Counter: &Counter{}, name: "api"}
+	s.Run(&"build")
+	s.Run(&"test")
+	emit(mut(*s), []string{"direct"}[:])
+	fmt.Println(s.name, s.n, s.Dump())
+
+	t := &Tagged{Sink: &Logger{prefix: "t: "}, tag: "x"}
+	t.Log(&"one")
+	emit(mut(*t), []string{"two", "three"}[:])
+	fmt.Println(t.tag, t.Sink.(*Logger).Dump())
+}

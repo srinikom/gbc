@@ -19,11 +19,11 @@ type Item struct {
 }
 
 type Line struct {
-	Item Item
-	Qty  int
+	Item
+	Qty int
 }
 
-func (l ref[Line]) Total() Money { return l.Item.Price * Money(l.Qty) }
+func (l ref[Line]) Total() Money { return l.Price * Money(l.Qty) }
 
 type Order struct {
 	ID    int
@@ -33,7 +33,7 @@ type Order struct {
 
 func (o mut[Order]) Add(it Item, qty int) {
 	for i := range o.Lines {
-		if o.Lines[i].Item.SKU == it.SKU {
+		if o.Lines[i].SKU == it.SKU {
 			o.Lines[i].Qty += qty
 			return
 		}
@@ -54,10 +54,10 @@ func (o ref[Order]) Tagged(tag ref[string]) []string {
 	var out []string
 	for _i2 := range o.Lines {
 		l := &o.Lines[_i2]
-		for _i3 := range l.Item.Tags {
-			t := &l.Item.Tags[_i3]
+		for _i3 := range l.Tags {
+			t := &l.Tags[_i3]
 			if (*t) == (*tag) {
-				out = append(out, clone(l.Item.Name))
+				out = append(out, clone(l.Name))
 				break
 			}
 		}
@@ -77,7 +77,7 @@ func summary(o ref[Order]) string {
 	parts := []string{}
 	for _i4 := range o.Lines {
 		l := &o.Lines[_i4]
-		parts = append(parts, fmt.Sprintf("%dx%s", l.Qty, l.Item.Name))
+		parts = append(parts, fmt.Sprintf("%dx%s", l.Qty, l.Name))
 	}
 	sort.Strings(mut(parts[:]))
 	return fmt.Sprintf("order %d: %s = %v", o.ID, strings.Join(parts[:], &", "), o.Total())
@@ -101,5 +101,5 @@ func main() {
 			best = i + 1
 		}
 	}
-	fmt.Println("biggest:", o.Lines[best].Item.Name, o.Lines[best].Total())
+	fmt.Println("biggest:", o.Lines[best].Name, o.Lines[best].Total())
 }

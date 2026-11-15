@@ -30,13 +30,13 @@ Last updated: 2026-11-14.
 | M16 | Labels, `goto`, `fallthrough` | ✅ done |
 | M17 | Variadic functions (`...T` views, run-time `fmt` formats, boxed basic values) | ✅ done |
 | M18 | Named results (bare returns, deferred calls changing results) | ✅ done |
-| M19 | Struct embedding | planned |
+| M19 | Struct embedding (promoted fields/methods, interface satisfaction) | ✅ done |
 | M20 | `defer` in loops | planned |
 | M21 | Generics | planned |
 
 ## Test inventory
 
-* `testdata/run/` — 84 programs, golden stdout, built with the leak check
+* `testdata/run/` — 86 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -60,10 +60,11 @@ Last updated: 2026-11-14.
   `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow; M16:
   `labels` (gocompat) and `labels_drop`, destructor order on every jump;
   M17: `variadic` (gocompat, including run-time `Printf` formats) and
-  `variadic_drop`; M18: `named_results`). Fixtures run in a fresh temporary directory and may set
+  `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
+  `embed_own`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 17 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 20 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
@@ -376,7 +377,7 @@ Non-concurrent programs are unaffected: they compile without
   pointers or sub-slices into storage that outlive a borrow are rejected
   (no translation to lifetime-annotated references yet), no pointer
   identity comparison, WaitGroups only in the `go func(){ defer
-  wg.Done() }()` shape, no forwarding methods for embedded fields, single
+  wg.Done() }()` shape, single
   `package main` with standard imports only; `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow.
@@ -761,3 +762,12 @@ Non-concurrent programs are unaffected: they compile without
   returns with Go's shadowing rule; a clear diagnostic for a named
   result without a zero value left unassigned. Fixtures:
   `named_results`, two fail files, translator corpus entry `named`.
+* 2026-11-15 — M19 struct embedding (proposal 0021): embedded `T`, `*T`
+  (box) and interface fields; Go's depth and ambiguity rules; promoted
+  selectors rewritten to explicit field paths, so borrows and moves are
+  checked on the embedded field only; interface satisfaction, method
+  values and `fmt` `Error`/`String` through promoted methods (method
+  table trampolines follow the path, nil boxes panic as in Go); `Drop`
+  never promoted. The translator keeps embedding as written. Fixtures:
+  `embed` (matches Go), `embed_own`, two fail files, translator corpus
+  entry `embed`.

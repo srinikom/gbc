@@ -34,7 +34,7 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M16 | Labels and `goto` ✅ | labeled `break`/`continue` (loops, `switch`, `select`), labeled statements, `goto` with Go's restrictions (no jump over declarations or into blocks); backward jumps destroy the locals they leave; drop elaboration and NLL liveness over the new edges; translator passes them through | proposal; run fixtures checking destructor order on every jump; fail fixtures for borrows live across a back-jump; leak check + ASan clean |
 | M17 | Variadic functions ✅ | `func f(xs ...T)` and `f(s...)`; decide owned `[]T` (arguments move in, freed on return) vs borrowed `view[T]` over a temporary array; non-Copy arguments moved into the temporary and cleaned up on panic; `...` with views and `mut` views; user-written `Printf`-style wrappers over `any` | proposal with the owned-vs-borrowed decision; fixtures for moves, borrows and cleanup; translator maps Go variadics |
 | M18 | Named results ✅ | named result variables (zero-initialized; types without a zero value must be assigned before every return); bare `return`; deferred closures that read and modify results after `return` (results stored, deferred calls run, then handed over); `recover` setting results; remove the zero-value restriction on `recover` where named results provide the values | proposal; fixtures for bare returns, defer-modified results, `recover` returning errors, `Drop` result types; cleanup counted on every path |
-| M19 | Struct embedding | embedded `T` and `*T` (owning box) fields; promoted fields and methods borrowing only the embedded field (disjoint from sibling fields); promotion through `ref`/`mut` receivers and nil boxes (panic); interface satisfaction via promoted methods, including `mut`-marked ones; ambiguity and shadowing rules as in Go; embedded `Drop` is not the outer type's destructor; embedded interfaces in structs; translator forwards embedded methods | proposal; fixtures for disjoint borrows, promotion depth, interface satisfaction, destruction order; translator corpus entries |
+| M19 | Struct embedding ✅ | embedded `T` and `*T` (owning box) fields; promoted fields and methods borrowing only the embedded field (disjoint from sibling fields); promotion through `ref`/`mut` receivers and nil boxes (panic); interface satisfaction via promoted methods, including `mut`-marked ones; ambiguity and shadowing rules as in Go; embedded `Drop` is not the outer type's destructor; embedded interfaces in structs; translator forwards embedded methods | proposal; fixtures for disjoint borrows, promotion depth, interface satisfaction, destruction order; translator corpus entries |
 | M20 | `defer` in loops | per-frame growable deferred-call list (runtime storage, LIFO, run on return and while unwinding); deferred arguments' loans held to function exit across iterations (conflicting `mut` borrows on later iterations rejected); values moved into deferred calls destroyed exactly once after the calls; `defer` of arbitrary function values | proposal; fixtures for loop-deferred cleanup order, panics mid-loop, borrow conflicts across iterations; leak check + ASan clean; benchmark the cost of the list |
 | M21 | Generics | type parameters on functions and types with ownership-aware constraints (copyability, cloneability, `Drop`, Send/Sync, lifetime bounds or a ban on borrow type arguments); move/copy/cleanup decided per instantiation; monomorphized C with deterministic names; Go type sets (`~int \| ~float64`), `comparable`, constrained methods; generic `sort`/`slices` rewritten as library code; translator support | proposal (largest open design: constraint vocabulary, borrow type arguments, interaction with boxed interfaces); compile-pass/fail fixtures per constraint; code-size and compile-time tracking |
 
@@ -44,12 +44,13 @@ Done: M16 (`docs/design/0018-labels.md`; also `fallthrough`), M17
 (`0019-variadics.md`: `...T` is a borrowed view, `f(s...)` borrows `s`;
 basic values box implicitly into interfaces; run-time `fmt` formats),
 M18 (`0020-named-results.md`: assign, run deferred calls, then move into
-the result; results without a zero value start uninitialized). Order: M16 → M17 → M18 → M19 → M20 → M21 (cheapest first; generics
+the result; results without a zero value start uninitialized), M19
+(`0021-embedding.md`: promoted selectors become explicit field paths, so
+borrows touch only the embedded field; promoted methods work as method
+values; embedded boxes move out like any field). Order: M16 → M17 → M18 → M19 → M20 → M21 (cheapest first; generics
 last). Each milestone starts with a design proposal in `docs/design/`;
 the questions it must settle:
 
-* M19: whether promoted methods may be borrowed as method values, and
-  how embedded `*T` boxes behave in composite literals and moves.
 * M20: storage for the deferred list (heap vs stack segments) and
   whether the per-iteration loans are accepted or the feature is limited
   to Copy/moved arguments.

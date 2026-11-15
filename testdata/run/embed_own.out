@@ -1,0 +1,33 @@
+7 boxed h
+71 1 boxed! h!
+name:h!
+80
+71
+drop base dyn
+drop res 80
+drop base boxed!
+drop res 71
+--- move
+5
+moved 0
+6 5
+drop base moved
+drop res 5
+drop base new
+drop res 6
+--- borrowing
+5 hello 3
+--- order
+drop res 1
+drop base replaced
+drop res 2
+3
+drop base outer
+drop res 3
+--- errors
+disk full 28
+disk full
+wrapped: 5
+--- nil
+%!v(PANIC=String method: runtime error: invalid memory address or nil pointer dereference)
+recovered: runtime error: invalid memory address or nil pointer dereference

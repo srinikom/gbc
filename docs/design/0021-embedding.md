@@ -1,0 +1,127 @@
+# 0021 — Struct embedding
+
+Status: implemented (M19). Builds on 0001 (moves, partial moves), 0002
+(borrows of places), 0005 (interfaces), 0006 (method values), 0014
+(`fmt`).
+
+## Motivation
+
+Embedding is how Go composes types: a struct gains another type's fields
+and methods (`type Service struct { Logger; *Counter }`) and, through
+them, satisfies interfaces. GBC rejected embedded fields, and the
+translator flattened them into named fields and spelled out every
+promoted selector, which broke programs that satisfy an interface
+through a promoted method.
+
+## Semantics
+
+* An embedded field is an ordinary field whose name is its type's name:
+  `T` (an owned value), `*T` (an owning box of a named non-interface
+  type) or `I` (an owned interface value). `pkg.T` is named `T`.
+  Embedding a basic type (`int`), a pointer to an interface, or an
+  unnamed type is rejected.
+* **Promotion.** `x.f` where `x`'s type declares no field or method `f`
+  looks for `f` in embedded fields, breadth-first. The shallowest depth
+  wins; two candidates at that depth are an error (`ambiguous selector
+  x.f`), as in Go. A field or method declared at a shallower depth hides
+  deeper ones (`Rect.Sum` hides `Point.Sum`, which remains reachable as
+  `r.Point.Sum()`).
+* **A promoted selector is an explicit path.** The checker rewrites
+  `x.f` to `x.T.f` (through as many embedded fields as needed). Moves,
+  borrows and initialization are therefore checked on the real place:
+  `q.Bump()` mutably borrows `q.P` only, so it conflicts with a borrow
+  of `q.Y` (a field of `q.P`) but not with one of the sibling `q.Z`.
+  Diagnostics name the explicit path (`q.P.Y is borrowed here`).
+* Through an embedded box the path dereferences the box: a nil box
+  panics with Go's nil-dereference message, which `recover` can catch.
+* **Method sets.** A struct satisfies an interface through promoted
+  methods with the same rules as for its own methods: a `mut[T]` method
+  needs a `mut`-marked interface method; a by-value method needs `T` to
+  be copyable. An embedded interface's methods are promoted with their
+  `mut` marking. The method table's entry is a trampoline that follows
+  the path (checking boxes and embedded interfaces for nil) and calls
+  the embedded method.
+* `fmt` uses a promoted `Error` or `String` method as Go does, including
+  Go's `%!v(PANIC=String method: …)` when the path hits a nil box.
+* Promoted methods can be used as method values (`f := s.Area`); the
+  method value borrows the embedded field.
+* **Destruction.** `Drop` is never promoted: the outer type has a
+  destructor only if it declares one, and `x.Drop()` stays an error. An
+  embedded field is destroyed like any other field, in declaration order,
+  after the outer type's own `Drop` (if any).
+* **Moves.** An embedded field can be moved out (`b := h.Base`), leaving
+  the outer value partially moved until it is reassigned, like any field.
+* Composite literals name an embedded field by its type name
+  (`Shape{Point: Point{1, 2}}`) or use positional elements.
+
+```go
+type Point struct{ X, Y int }
+func (p mut[Point]) Move(dx int) { p.X += dx }
+
+type Named struct{ s string }
+func (n ref[Named]) String() string { return "name:" + n.s }
+
+type Shape struct {
+	Point
+	*Named
+	Kind string
+}
+
+s := Shape{Point{1, 2}, &Named{"a"}, "sq"}
+s.Move(5)        // s.Point.Move(5): borrows s.Point only
+k := mut(s.Kind) // fine at the same time as a borrow of s.X
+fmt.Println(s)   // name:a, through the promoted String
+```
+
+## Rejected examples
+
+```go
+type Both struct{ A; B }    // both declare X and M
+_ = b.X                     // error[type]: ambiguous selector b.X
+type BadBox struct{ *I }    // error[unsupported]: pointer to interface type I is not supported
+type Dup struct{ A; A int } // error[type]: duplicate field A
+
+y := &q.Y
+q.Bump()                    // error[borrow]: cannot borrow q.P as mutable because it is also borrowed as shared
+
+r := o.R
+_ = o.ID()                  // error[move]: use of moved value: o.R
+```
+
+## Implementation
+
+* Types (`internal/types/embed.go`): `Field.Embedded`; `embedPath`
+  (breadth-first by depth, ambiguity, cycle guard); `PromotedMethod`
+  (path plus either a `*Func` or an embedded interface and method
+  index); `promote` rewrites the selector's `X` into the explicit
+  `ast.SelectorExpr` chain, recording field indices and types, and is
+  called from field selection and method calls. `Implements` and
+  `FmtPromoted` consult promoted methods.
+* IR and the borrow checker are unchanged: they see ordinary field
+  projections.
+* Codegen: `methodTramp` builds the receiver pointer along the path for
+  promoted methods (boxes nil-checked, embedded interfaces called through
+  their method table); `fmt` calls promoted `Error`/`String` through the
+  same trampoline.
+* Translator: embedded fields and promoted selectors are kept as
+  written (the flattening pass was removed).
+
+## Tests
+
+* `testdata/run/embed.go` (`// gocompat`): promoted fields and methods,
+  shadowing by depth, embedded interfaces, interface satisfaction,
+  `%v`/`%+v` and promoted `String`, method values.
+* `testdata/run/embed_own.go`: boxed embedded fields, promoted `mut`
+  methods, disjoint borrows, destruction order, moving an embedded box
+  out, embedded `error`, nil boxes in `fmt` and interface calls.
+* `testdata/fail/embed_types.go`, `testdata/fail/embed.go`.
+* `testdata/translate/embed.go`: an interface satisfied through a
+  promoted pointer-receiver method and an embedded interface.
+
+## Unresolved questions
+
+* Embedding basic types (`struct{ int }`) is not supported. (Borrowing
+  structs embed normally, `Labeled[a] struct{ Span[a]; n int }`, and
+  their lifetimes are checked as for named fields.)
+* Interfaces embedded in interfaces were already supported (0005); this
+  milestone does not change them.

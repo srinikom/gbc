@@ -659,12 +659,23 @@ func (c *checker) typ(e ast.Expr) *Type {
 			} else if containsRef(ft) {
 				c.errorf(f.Type.Pos(), diag.Unsupported, "reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a struct field unless the struct declares lifetime parameters (type S[a lifetime] struct{ f ref[T, a] })")
 			}
-			if len(f.Names) == 0 {
-				c.unsupported(f.Pos(), "embedded field")
-				continue
-			}
 			if f.Tag != nil {
 				c.unsupported(f.Tag.Pos(), "struct tag")
+			}
+			if len(f.Names) == 0 {
+				name := embeddedName(f.Type)
+				if name == "" || !c.checkEmbedded(f, ft) {
+					if name == "" {
+						c.errorf(f.Type.Pos(), diag.Type, "invalid embedded field type %s", exprStr(f.Type))
+					}
+					continue
+				}
+				if seen[name] {
+					c.errorf(f.Type.Pos(), diag.Type, "duplicate field %s", name)
+				}
+				seen[name] = true
+				st.Fields = append(st.Fields, &Field{Name: name, Type: ft, Pos: f.Type.Pos(), Index: len(st.Fields), Embedded: true})
+				continue
 			}
 			for _, n := range f.Names {
 				if seen[n.Name] && n.Name != "_" {

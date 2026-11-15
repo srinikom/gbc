@@ -411,6 +411,11 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	if x.Type.Kind == Invalid {
 		return invalid
 	}
+	if px, ok := c.promote(e, x); ok {
+		x = px // e.X is now the explicit path through embedded fields
+	} else if px.Type.Kind == Invalid {
+		return invalid // reported
+	}
 	t, n, shared := derefAll(x.Type)
 	mode := x.Mode
 	if n > 0 {

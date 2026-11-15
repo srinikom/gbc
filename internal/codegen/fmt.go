@@ -23,6 +23,17 @@ func (g *gen) fmtValue(buf, v string, t *types.Type, fmtp string) string {
 		}
 		return methodFmt(buf, v, m, fmtp, plain)
 	}
+	if name, ptr := types.FmtPromoted(t); name != "" {
+		plain := g.fmtPlain(buf, v, t, fmtp)
+		if !ptr {
+			return g.promotedFmt(buf, "(&"+v+")", t, name, fmtp, plain)
+		}
+		call := g.promotedFmt(buf, v, t.Elem, name, fmtp, plain)
+		if t.Kind == types.Box {
+			return fmt.Sprintf("if (!%s) gbc_buf_cstr(%s, \"<nil>\"); else { %s }", v, buf, call)
+		}
+		return call
+	}
 	return g.fmtPlain(buf, v, t, fmtp)
 }
 

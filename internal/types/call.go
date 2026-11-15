@@ -82,6 +82,12 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 				return tv
 			}
 		}
+		if px, ok := c.promote(sel, x); ok {
+			x = px // promoted method: sel.X is now the embedded field
+		} else if px.Type.Kind == Invalid {
+			c.argsOnly(e)
+			return invalid
+		}
 		base, _, shared := derefAll(x.Type)
 		if IsIface(base) {
 			if i := base.MethodIndex(sel.Sel.Name); i >= 0 {

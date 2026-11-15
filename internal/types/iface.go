@@ -144,13 +144,33 @@ func Implements(t, it *Type) (bool, string) {
 	if len(iu.Methods) == 0 {
 		return true, ""
 	}
-	if t.Kind != Named || t.Name.Methods == nil {
+	if t.Kind != Named {
 		return false, fmt.Sprintf("missing method %s", iu.Methods[0].Name)
 	}
 	for _, m := range iu.Methods {
-		f, ok := t.Name.Methods[m.Name]
-		if !ok {
-			return false, fmt.Sprintf("missing method %s", m.Name)
+		var f *Func
+		recvT := t
+		if t.Name.Methods != nil {
+			f = t.Name.Methods[m.Name]
+		}
+		if f == nil {
+			// a method promoted from an embedded field (0021)
+			pm := PromotedMethod(t, m.Name)
+			if pm == nil {
+				return false, fmt.Sprintf("missing method %s", m.Name)
+			}
+			if pm.Iface != nil {
+				n := Under(pm.Iface).Methods[pm.Index]
+				if !SameSignature(n.Sig, m.Sig) {
+					return false, fmt.Sprintf("method %s has signature %s, want %s", m.Name, n.Sig, m.Sig)
+				}
+				if n.Mut && !m.Mut {
+					return false, fmt.Sprintf("method %s is mutating in %s but shared in %s", m.Name, pm.Iface, it)
+				}
+				continue
+			}
+			f = pm.Func
+			recvT = pm.Recv
 		}
 		if !SameSignature(f.Sig(), m.Sig) {
 			return false, fmt.Sprintf("method %s has signature %s, want %s", m.Name, f.Sig(), m.Sig)
@@ -165,11 +185,11 @@ func Implements(t, it *Type) (bool, string) {
 		switch f.RecvKind {
 		case RecvMut:
 			if !m.Mut {
-				return false, fmt.Sprintf("method %s has receiver mut[%s] but %s declares it shared; mark it mutating in the interface: %s(mut, ...)", m.Name, t, it, m.Name)
+				return false, fmt.Sprintf("method %s has receiver mut[%s] but %s declares it shared; mark it mutating in the interface: %s(mut, ...)", m.Name, recvT, it, m.Name)
 			}
 		case RecvValue:
-			if !IsCopy(t) {
-				return false, fmt.Sprintf("method %s takes its receiver of non-copyable type %s by value; use a ref[%s] or mut[%s] receiver", m.Name, t, t, t)
+			if !IsCopy(recvT) {
+				return false, fmt.Sprintf("method %s takes its receiver of non-copyable type %s by value; use a ref[%s] or mut[%s] receiver", m.Name, recvT, recvT, recvT)
 			}
 		}
 	}
@@ -460,6 +480,58 @@ func FmtMethod(t *Type) (*Func, bool) {
 		}
 	}
 	return nil, false
+}
+
+// FmtPromoted is FmtMethod for an Error or String method promoted from an
+// embedded field (docs/design/0021-embedding.md); it returns the method
+// name ("" if none). Codegen calls it through the type's method-table
+// trampoline, which follows the embedding path.
+func FmtPromoted(t *Type) (string, bool) {
+	ptr := false
+	if t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
+		t, ptr = t.Elem, true
+	}
+	if t.Kind != Named || StructOf(t) == nil {
+		return "", false
+	}
+	for _, name := range []string{"Error", "String"} {
+		if f, ok := t.Name.Methods[name]; ok && f != nil {
+			return "", false // an own method of that name (unusable or not) hides promotion
+		}
+		pm := PromotedMethod(t, name)
+		if pm == nil {
+			continue
+		}
+		if pm.Iface != nil {
+			m := Under(pm.Iface).Methods[pm.Index]
+			if len(m.Sig.Params) == 0 && Under(m.Sig.Elem).Kind == String && !m.Mut {
+				return name, ptr
+			}
+			continue
+		}
+		f := pm.Func
+		if len(f.Params) != 0 || len(f.Results) != 1 || Under(f.Results[0]).Kind != String {
+			continue
+		}
+		boxed := false
+		cur := t
+		for _, i := range pm.Path {
+			ft := StructOf(cur).Fields[i].Type
+			boxed = boxed || ft.Kind == Box
+			cur = embedTarget(ft)
+		}
+		switch f.RecvKind {
+		case RecvValue:
+			if IsCopy(pm.Recv) {
+				return name, ptr
+			}
+		case RecvRef:
+			if ptr || boxed {
+				return name, ptr
+			}
+		}
+	}
+	return "", false
 }
 
 // methodValue checks x.M used as a value (docs/design/0006-method-values.md).

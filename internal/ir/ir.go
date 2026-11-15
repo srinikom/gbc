@@ -358,8 +358,8 @@ func (r *Fmt) AllArgs() []Operand {
 	}
 	return ops
 }
-func (CallIface) isRvalue()   {}
-func (TypeTest) isRvalue()    {}
+func (CallIface) isRvalue() {}
+func (TypeTest) isRvalue()  {}
 
 // ---- statements ----
 
