@@ -94,7 +94,8 @@ type Func struct {
 	TArgs     []*Type
 	TScope    *Scope
 	Archetype bool
-	InstPos   token.Pos // where the instance was first requested
+	InstPos   token.Pos     // where the instance was first requested
+	Source    *ast.FuncDecl // an instance's generic declaration
 
 	refs refSet // package-level variables and functions the body names
 }

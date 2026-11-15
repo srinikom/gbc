@@ -123,7 +123,7 @@ func (t *translator) ifaceTarget(e ast.Expr) types.Type {
 	if target == nil {
 		return nil
 	}
-	if _, ok := target.Underlying().(*types.Interface); !ok {
+	if !isIfaceType(target) {
 		return nil
 	}
 	return target
@@ -161,7 +161,7 @@ func (t *translator) genBoxing(f *ast.File) {
 			return true
 		}
 		ty := tv.Type
-		if _, isIface := ty.Underlying().(*types.Interface); isIface {
+		if isIfaceType(ty) {
 			return true
 		}
 		if _, isPtr := ty.(*types.Pointer); isPtr {

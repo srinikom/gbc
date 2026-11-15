@@ -44,19 +44,6 @@ type cmpPlan struct {
 // unsupported reports Go features the translator does not handle.
 func (t *translator) unsupported() {
 	for _, f := range t.files {
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncDecl:
-				if n.Type.TypeParams != nil && len(n.Type.TypeParams.List) > 0 {
-					t.errorf(n.Pos(), "generic functions are not supported by GBC")
-				}
-			case *ast.TypeSpec:
-				if n.TypeParams != nil && len(n.TypeParams.List) > 0 {
-					t.errorf(n.Pos(), "generic types are not supported by GBC")
-				}
-			}
-			return true
-		})
 		for _, imp := range f.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
 			if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
@@ -386,7 +373,7 @@ func (t *translator) methodEffect(se *ast.SelectorExpr, sel *types.Selection, in
 		return effRead
 	}
 	if t.recvMode(fn) == mMut {
-		if _, ok := t.typeOf(se.X).Underlying().(*types.Interface); ok {
+		if isIfaceType(t.typeOf(se.X)) {
 			return effMut
 		}
 		return write(indirect)

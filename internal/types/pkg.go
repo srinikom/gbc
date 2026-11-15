@@ -125,7 +125,7 @@ func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *In
 	info := newInfo()
 	ids := 0
 	pkgs := map[string]*Package{}
-	instSrc, defErr := map[*Func]*ast.FuncDecl{}, map[*ast.FuncDecl]bool{}
+	defErr := map[*ast.FuncDecl]bool{}
 	for _, src := range srcs {
 		p := &Package{Path: src.Path, Main: src.Main, Hidden: src.Hidden, Std: src.Std || src.Hidden, Scope: NewScope(universe)}
 		if !src.Main {
@@ -136,7 +136,7 @@ func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *In
 		}
 		c := &checker{fset: fset, diags: diags, info: info, pkg: p.Scope, pkgObj: p, ids: &ids, pkgs: pkgs, litCount: map[*Func]int{}, missing: src.Missing,
 			fallOK: map[*ast.BranchStmt]bool{}, loopDefers: map[*ast.DeferStmt]bool{},
-			instSrc: instSrc, defErr: defErr}
+			defErr: defErr}
 		c.scope = c.pkg
 		c.checkPackage(src.Files)
 		pkgs[src.Path] = p

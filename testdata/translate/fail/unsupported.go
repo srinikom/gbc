@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-func Map[T any](xs []T, f func(T) T) []T { // CANNOT "generic functions are not supported"
+func Map[T any](xs []T, f func(T) T) []T { // ok since M21 (generics)
 	for i := range xs {
 		xs[i] = f(xs[i])
 	}

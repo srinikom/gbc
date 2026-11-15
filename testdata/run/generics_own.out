@@ -1,0 +1,20 @@
+[res3 res2 res1] 3
+popped 3
+drop 3
+end of block
+drop 2
+drop 1
+after block
+true
+false 10
+2 1
+3
+drained 32
+drop 32
+drained 31
+drop 31
+stack empty 0
+2
+guard g
+drop 20
+drop 10

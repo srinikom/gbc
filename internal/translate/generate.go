@@ -348,7 +348,7 @@ func (t *translator) genUse(id *ast.Ident) {
 	if t.isBox(v.Type()) {
 		return // ref[T]/mut[T] for a Go *T: Go code dereferences explicitly
 	}
-	if _, ok := v.Type().Underlying().(*types.Interface); ok {
+	if isIfaceType(v.Type()) {
 		return // an interface reference designates the dynamic value
 	}
 	var n ast.Node = id
@@ -505,9 +505,27 @@ func (t *translator) genCall(call *ast.CallExpr) {
 			continue
 		}
 		if ms[i] != mOwned {
+			t.tparamArg = t.typeParamParam(call, i)
 			t.adaptArg(a, ms[i])
+			t.tparamArg = false
 		}
 	}
+}
+
+// typeParamParam reports whether parameter i of the called function is
+// declared with a type parameter type: it is borrowed even when the
+// type argument is Copy (docs/design/0023-generics.md).
+func (t *translator) typeParamParam(call *ast.CallExpr, i int) bool {
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || i >= sig.Params().Len() {
+		return false
+	}
+	_, tp := sig.Params().At(i).Type().(*types.TypeParam)
+	return tp
 }
 
 // adaptArg makes argument a fit a parameter of mode m.
@@ -592,7 +610,7 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 		if aBorrowed {
 			return
 		}
-		if isCopy(ty) && !t.stdPtr(ty) {
+		if isCopy(ty) && !t.stdPtr(ty) && !t.tparamArg {
 			if _, ok := x.(*ast.BasicLit); !ok {
 				if tv, ok := t.info.Types[x]; !ok || tv.Value == nil {
 					return
@@ -815,7 +833,7 @@ func (t *translator) genComparator(lit *ast.FuncLit) {
 	}
 	et := t.gbcType(p.elem)
 	t.replaceRange(p.params.Opening, p.params.Closing+1, fmt.Sprintf("(%s, %s ref[%s])", p.a, p.b, et))
-	_, iface := p.elem.Underlying().(*types.Interface)
+	iface := isIfaceType(p.elem)
 	for v, name := range map[*types.Var]string{p.i: p.a, p.j: p.b} {
 		for _, id := range t.uses[v] {
 			ix := t.parent[id].(*ast.IndexExpr)

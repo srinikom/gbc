@@ -19,6 +19,7 @@
 package borrow
 
 import (
+	"go/ast"
 	"go/token"
 	"sort"
 
@@ -29,9 +30,40 @@ import (
 
 // Check runs all ownership analyses on every function of prog.
 func Check(prog *ir.Program, diags *diag.List) {
+	// Generics (docs/design/0023-generics.md): archetype instances are
+	// checked first; when one has errors, the other instances of the same
+	// generic declaration are not checked (they would repeat the errors
+	// with concrete types). Errors in other instances get a note naming
+	// the instance.
+	root := func(f *types.Func) *types.Func {
+		for f.Parent != nil {
+			f = f.Parent
+		}
+		return f
+	}
+	bad := map[*ast.FuncDecl]bool{}
 	for _, fn := range prog.Funcs {
-		c := newFuncChecker(fn, diags)
-		c.run()
+		if r := root(fn.Src); r.Archetype {
+			n := len(diags.Items)
+			newFuncChecker(fn, diags).run()
+			if len(diags.Items) > n {
+				bad[r.Source] = true
+			}
+		}
+	}
+	for _, fn := range prog.Funcs {
+		r := root(fn.Src)
+		if r.Archetype || r.Source != nil && bad[r.Source] {
+			continue
+		}
+		n := len(diags.Items)
+		newFuncChecker(fn, diags).run()
+		if r.Source != nil && r.InstPos.IsValid() {
+			for k := n; k < len(diags.Items); k++ {
+				d := &diags.Items[k]
+				d.Notes = append(d.Notes, diag.Note{Pos: diags.Fset.Position(r.InstPos), Msg: "in " + r.FullName() + " (instantiated here)"})
+			}
+		}
 	}
 }
 

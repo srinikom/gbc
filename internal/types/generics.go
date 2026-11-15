@@ -485,6 +485,44 @@ func typeListString(ts []*Type) string {
 	return strings.Join(parts, ",")
 }
 
+// maxTypeDepth bounds the nesting of type arguments, which stops
+// polymorphic recursion (F[T] instantiating F[[]T]).
+const maxTypeDepth = 16
+
+func typeDepth(ts []*Type) int {
+	d := 0
+	var walk func(t *Type, n int)
+	walk = func(t *Type, n int) {
+		if t == nil || n > maxTypeDepth+1 {
+			return
+		}
+		if n > d {
+			d = n
+		}
+		switch t.Kind {
+		case Named:
+			for _, a := range t.Name.TArgs {
+				walk(a, n+1)
+			}
+			return
+		case Struct:
+			for _, f := range t.Fields {
+				walk(f.Type, n+1)
+			}
+		case Fn, OwnFn:
+			for _, p := range t.Params {
+				walk(p, n+1)
+			}
+		}
+		walk(t.Elem, n+1)
+		walk(t.Key, n+1)
+	}
+	for _, t := range ts {
+		walk(t, 1)
+	}
+	return d
+}
+
 // typeKey identifies a type argument list (named types by identity).
 func typeKey(ts []*Type) string {
 	var b strings.Builder
@@ -613,8 +651,8 @@ func (c *checker) instantiateFunc(g *Func, targs []*Type, pos token.Pos) *Func {
 	if f, ok := gf.Instances[key]; ok {
 		return f
 	}
-	if c.instDepth > 32 {
-		c.errorf(g.Pos, diag.Type, "instantiation cycle: %s is instantiated with ever larger type arguments", g.Name)
+	if typeDepth(targs) > maxTypeDepth {
+		c.errorf(pos, diag.Type, "instantiation cycle: %s is instantiated with ever larger type arguments (%s)", g.Name, typeListString(targs))
 		gf.Instances[key] = nil
 		return nil
 	}
@@ -636,7 +674,7 @@ func (c *checker) instantiateFunc(g *Func, targs []*Type, pos token.Pos) *Func {
 		return nil
 	}
 	f.Origin, f.TArgs, f.TScope, f.Archetype, f.InstPos = g, targs, scope, arch, pos
-	c.instSrc[f] = g.Decl
+	f.Source = g.Decl
 	c.pending = append(c.pending, f)
 	return f
 }
@@ -647,6 +685,10 @@ func (c *checker) instantiateType(tn *TypeName, targs []*Type, pos token.Pos) *T
 	key := typeKey(targs)
 	if inst, ok := gt.Instances[key]; ok {
 		return inst
+	}
+	if typeDepth(targs) > maxTypeDepth {
+		c.errorf(pos, diag.Type, "instantiation cycle: %s is instantiated with ever larger type arguments", tn.Name)
+		return nil
 	}
 	spec := cloneAST(tn.Spec)
 	spec.TypeParams = nil
@@ -670,7 +712,7 @@ func (c *checker) instantiateType(tn *TypeName, targs []*Type, pos token.Pos) *T
 			c.instMethod = false
 			if f != nil {
 				f.TScope, f.Archetype, f.TArgs, f.InstPos = ms, arch, targs, pos
-				c.instSrc[f] = m.decl
+				f.Source = m.decl
 				c.pending = append(c.pending, f)
 			}
 		}
@@ -722,6 +764,9 @@ func (c *checker) genericTypeInstance(e ast.Expr, tn *TypeName, args []ast.Expr)
 		return TInvalid
 	}
 	inst := c.instantiateType(tn, targs, e.Pos())
+	if inst == nil {
+		return TInvalid
+	}
 	return inst.Type()
 }
 
@@ -1093,7 +1138,8 @@ func (c *checker) archetype(p *TParam, under *Type) *Type {
 	b := p.Bound
 	tn := &TypeName{Name: p.Name, Pos: p.Pos, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
 		resolved: true, Archetype: true, Bound: b}
-	if under == nil {
+	opaque := under == nil
+	if opaque {
 		under = &Type{Kind: Struct}
 	}
 	tn.Underlying = under
@@ -1126,7 +1172,7 @@ func (c *checker) archetype(p *TParam, under *Type) *Type {
 		}
 		add(m.Name, kind, m.Sig)
 	}
-	if !b.HasTerms && !b.Copyable {
+	if opaque && !b.Copyable {
 		add("Drop", RecvMut, nil) // may have a destructor; no zero value
 	}
 	return t
@@ -1252,7 +1298,7 @@ func (c *checker) drainPending() {
 		}
 		f := c.pending[i]
 		c.pending = append(c.pending[:i:i], c.pending[i+1:]...)
-		src := c.instSrc[f]
+		src := f.Source
 		if !f.Archetype && c.defErr[src] {
 			continue // the generic declaration has errors (already reported)
 		}

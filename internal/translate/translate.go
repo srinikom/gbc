@@ -111,13 +111,14 @@ func TranslateSources(names []string, srcs map[string][]byte, opts Options) (*Re
 }
 
 type translator struct {
-	opts  Options
-	fset  *token.FileSet
-	files []*ast.File
-	srcs  [][]byte
-	names []string
-	pkg   *types.Package
-	info  *types.Info
+	tparamArg bool // adapting an argument for a parameter of type parameter type
+	opts      Options
+	fset      *token.FileSet
+	files     []*ast.File
+	srcs      [][]byte
+	names     []string
+	pkg       *types.Package
+	info      *types.Info
 
 	parent   map[ast.Node]ast.Node
 	uses     map[*types.Var][]*ast.Ident
@@ -491,6 +492,12 @@ func (t *translator) typeString(ty types.Type) string { return types.TypeString(
 // isCopy reports whether values of the Go type are Copy in GBC (basic
 // non-string types, and arrays/structs of them).
 func isCopy(ty types.Type) bool {
+	if tp, ok := ty.(*types.TypeParam); ok {
+		// GBC checks generic code with the most restrictive type
+		// argument: a type parameter is Copy only when every type of its
+		// type set is (docs/design/0023-generics.md)
+		return typeSetAll(tp.Constraint(), isCopy)
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return u.Info()&types.IsString == 0 && u.Kind() != types.UntypedNil
@@ -507,10 +514,70 @@ func isCopy(ty types.Type) bool {
 	return false
 }
 
+// isIfaceType reports whether ty is an interface type (a type parameter,
+// whose underlying type is its constraint, is not).
+func isIfaceType(ty types.Type) bool {
+	if _, ok := ty.(*types.TypeParam); ok {
+		return false
+	}
+	_, ok := ty.Underlying().(*types.Interface)
+	return ok
+}
+
+// typeSetAll reports whether the constraint restricts its type set to
+// types satisfying p (false for constraints without type terms).
+func typeSetAll(c types.Type, p func(types.Type) bool) bool {
+	iface, ok := c.Underlying().(*types.Interface)
+	if !ok {
+		return p(c)
+	}
+	has := false
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		switch e := iface.EmbeddedType(i).(type) {
+		case *types.Union:
+			for j := 0; j < e.Len(); j++ {
+				if !p(e.Term(j).Type()) {
+					return false
+				}
+			}
+			has = true
+		case *types.Interface, *types.Named:
+			if _, isIface := e.Underlying().(*types.Interface); isIface {
+				if typeSetAll(e, p) {
+					has = true
+				}
+				continue
+			}
+			if !p(e) {
+				return false
+			}
+			has = true
+		default:
+			if !p(e) {
+				return false
+			}
+			has = true
+		}
+	}
+	return has
+}
+
 // exactClone reports whether clone(x) is indistinguishable from Go's
 // copy of x: immutable values (strings and aggregates of strings and
 // Copy values) and channel handles (docs/design/0016-translator.md).
 func (t *translator) exactClone(ty types.Type) bool {
+	if tp, ok := ty.(*types.TypeParam); ok {
+		basic := func(u types.Type) bool {
+			_, b := u.Underlying().(*types.Basic)
+			return b
+		}
+		if typeSetAll(tp.Constraint(), basic) {
+			return true
+		}
+		// GBC's comparable admits only booleans, numbers and strings
+		iface, ok := tp.Constraint().Underlying().(*types.Interface)
+		return ok && iface.IsComparable() && iface.NumMethods() == 0
+	}
 	if p, ok := ty.(*types.Pointer); ok {
 		if n, ok := p.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
 			return true // another rc handle to the same object
@@ -555,7 +622,15 @@ func (t *translator) varOf(e ast.Expr) *types.Var {
 
 // calleeFunc returns the statically called function or method.
 func (t *translator) calleeFunc(call *ast.CallExpr) *types.Func {
-	switch f := unparen(call.Fun).(type) {
+	fn := t.funcOf(call.Fun)
+	if fn != nil {
+		fn = fn.Origin() // a generic function or method, as declared
+	}
+	return fn
+}
+
+func (t *translator) funcOf(e ast.Expr) *types.Func {
+	switch f := unparen(e).(type) {
 	case *ast.Ident:
 		fn, _ := t.info.Uses[f].(*types.Func)
 		return fn
@@ -566,6 +641,10 @@ func (t *translator) calleeFunc(call *ast.CallExpr) *types.Func {
 		}
 		fn, _ := t.info.Uses[f.Sel].(*types.Func)
 		return fn
+	case *ast.IndexExpr: // explicit instantiation F[T](...)
+		return t.funcOf(f.X)
+	case *ast.IndexListExpr:
+		return t.funcOf(f.X)
 	}
 	return nil
 }

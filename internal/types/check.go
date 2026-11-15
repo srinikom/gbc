@@ -45,17 +45,16 @@ type checker struct {
 	loopDefers map[*ast.DeferStmt]bool  // defer statements in loops formed by goto
 
 	// generics (docs/design/0023-generics.md)
-	genericFuncs []*Func                 // generic functions of the package
-	genericTypes []*TypeName             // generic types of the package
-	pending      []*Func                 // instances whose bodies are not checked yet
-	instDepth    int                     // nesting of instantiations
-	inConstraint bool                    // resolving a constraint
-	instName     string                  // name of the function instance being declared
-	instMethod   bool                    // declaring a method of a type instance
-	inTypeDecl   bool                    // unused (kept for state symmetry)
-	typesDone    bool                    // step 5 (cycle and Drop validation) has run
-	instSrc      map[*Func]*ast.FuncDecl // instance -> generic declaration
-	defErr       map[*ast.FuncDecl]bool  // generic declarations with errors
+	genericFuncs []*Func                // generic functions of the package
+	genericTypes []*TypeName            // generic types of the package
+	pending      []*Func                // instances whose bodies are not checked yet
+	instDepth    int                    // nesting of instantiations
+	inConstraint bool                   // resolving a constraint
+	instName     string                 // name of the function instance being declared
+	instMethod   bool                   // declaring a method of a type instance
+	inTypeDecl   bool                   // unused (kept for state symmetry)
+	typesDone    bool                   // step 5 (cycle and Drop validation) has run
+	defErr       map[*ast.FuncDecl]bool // generic declarations with errors
 }
 
 // Check type-checks a single package main.

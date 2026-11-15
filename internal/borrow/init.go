@@ -1,7 +1,9 @@
 package borrow
 
 import (
+	"fmt"
 	"go/token"
+	"strings"
 
 	"gbc/internal/diag"
 	"gbc/internal/ir"
@@ -280,6 +282,23 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 	c.errorf(pos, diag.Init, "use of possibly uninitialized %s", name)
 }
 
+// moveHint suggests the alternatives to a move out of a borrowed place
+// that exist for type t (take needs a zero value, clone a cloneable type).
+func moveHint(t *types.Type) string {
+	z, cl := types.Zeroable(t), types.Cloneable(t)
+	switch {
+	case z && cl:
+		return "use take(...) to leave a zero value, or clone(...)"
+	case z:
+		return "use take(...) to leave a zero value"
+	case cl:
+		return "use clone(...)"
+	case t.Kind == types.Named && t.Name.Archetype:
+		return fmt.Sprintf("type parameter %s may stand for a type with a destructor, which can be neither taken nor cloned; borrow it instead", t)
+	}
+	return fmt.Sprintf("%s has no zero value and cannot be cloned; borrow it instead", t)
+}
+
 func (c *funcChecker) isDescendant(x, anc int) bool {
 	for p := x; p >= 0; p = c.paths[p].parent {
 		if p == anc {
@@ -302,6 +321,11 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 		return
 	}
 	t := c.fn.Locals[a.place.Local].Type
+	mt := t // the type of the moved value
+	for _, pr := range a.place.Proj {
+		mt = ir.ProjType(mt, pr)
+	}
+	hint := moveHint(mt)
 	for _, pr := range a.place.Proj {
 		switch pr.Kind {
 		case ir.ProjDeref:
@@ -314,7 +338,7 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 				return
 			}
 			if types.IsView(t) {
-				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a view (use take(...) on a mutview to leave a zero value, or clone(...))", c.placeName(a.place))
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a view (%s)", c.placeName(a.place), strings.Replace(hint, "take(...)", "take(...) on a mutview", 1))
 				return
 			}
 			if l := c.fn.Locals[a.place.Local]; l.Entry != "" {
@@ -322,7 +346,7 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 				return
 			}
 			if types.IsRef(t) {
-				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a reference (%s)", c.placeName(a.place), hint)
 				return
 			}
 			if types.IsShared(t) {
@@ -330,11 +354,11 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 				return
 			}
 			if t.Kind == types.Guard {
-				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a %s (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place), guardName(t))
+				c.errorf(a.pos, diag.Move, "cannot move out of %s, which is behind a %s (%s)", c.placeName(a.place), guardName(t), hint)
 				return
 			}
 		case ir.ProjIndex:
-			c.errorf(a.pos, diag.Move, "cannot move out of element %s of a slice or array (use take(...) to leave a zero value, or clone(...))", c.placeName(a.place))
+			c.errorf(a.pos, diag.Move, "cannot move out of element %s of a slice or array (%s)", c.placeName(a.place), hint)
 			return
 		case ir.ProjField:
 			if t.Kind == types.Named && t.Name.HasDrop() {
