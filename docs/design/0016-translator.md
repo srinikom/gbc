@@ -242,9 +242,11 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   is replaced; it costs a copy, e.g. per queue pop); with `-rc`, a
   diagnostic about a `*T` value marks `T` for `rc[cell[T]]`.
 * **Additional rewrites found necessary while translating the corpus**:
-  variadic parameters → slices (`f(a, b)` → `f([]T{a, b})`, `f(xs...)`
-  → `f(xs)`); embedded struct fields → named fields with explicit
-  promotion paths (`l.Price` → `l.Item.Price`); escaping function
+  variadic parameters that the callee changes or keeps → slices
+  (`f(a, b)` → `f([]T{a, b})`, `f(xs...)` → `f(xs)`; read-only ones
+  stay `...T` since M17); embedded struct fields are kept as written
+  since M19 (0021; before, they became named fields with explicit
+  promotion paths); escaping function
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
   library's value types; `defer f.Close()` of an `*os.File` is dropped
@@ -309,5 +311,3 @@ allow (`-rc`, a run-time check).
   (would remove most `-clone` uses), and translating
   return-a-pointer-into-storage functions to lifetime-annotated
   references (0008) instead of rejecting them.
-* Forwarding methods for embedded fields, so a promoted method can still
-  satisfy an interface.
