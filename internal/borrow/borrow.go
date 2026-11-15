@@ -87,6 +87,9 @@ type access struct {
 	init     bool // destination of an initializing assignment
 	call     bool // exclusive use of a function value by calling it
 	deferred bool // capture by a deferred function literal (runs at exit)
+	// result: a named result moved into the function's result at a
+	// return (the last use of it on that path, so never a move site)
+	result bool
 	// update: an in-place modification of an initialized value (append,
 	// map insert/delete); unlike an assignment it does not (re)initialize.
 	update bool
@@ -151,6 +154,7 @@ type funcChecker struct {
 	sigs         map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture
+	resultUse   bool // checkInit is reporting a named result's return
 	unwinding   bool // checking a landing block
 
 	initIn  []bitset // maybe-uninitialized move paths at block entry
@@ -375,6 +379,13 @@ func (c *funcChecker) accesses(s ir.Stmt) []access {
 		c.accCache = map[ir.Stmt][]access{}
 	}
 	a := stmtAccesses(s)
+	if as, ok := s.(*ir.Assign); ok && c.fn.Ret >= 0 && as.Dst.Local == c.fn.Ret && len(as.Dst.Proj) == 0 {
+		for i := range a {
+			if a[i].kind == accMove && len(a[i].place.Proj) == 0 && c.fn.Locals[a[i].place.Local].Named {
+				a[i].result = true
+			}
+		}
+	}
 	c.accCache[s] = a
 	return a
 }

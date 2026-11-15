@@ -191,12 +191,16 @@ func (c *funcChecker) initAccess(st bitset, a access, report bool) {
 			c.checkMovable(a, whole)
 		}
 		wasInit := c.firstUninit(st, mp, whole) < 0
+		c.resultUse = a.result
 		c.checkInit(st, a.place, a.pos, true, report)
+		c.resultUse = false
 		if whole {
 			c.setTree(st, mp, true)
 			// only a move of an initialized value is a move site (moving
-			// an uninitialized one is reported as such)
-			if _, ok := c.moveSite[mp]; !ok && (wasInit || c.fn.Locals[a.place.Local].Named) {
+			// an uninitialized one is reported as such); a named result's
+			// move at a return ends the function, so it never explains a
+			// later use
+			if _, ok := c.moveSite[mp]; !ok && wasInit && !a.result {
 				c.moveSite[mp] = a.pos
 			}
 		}
@@ -210,9 +214,9 @@ func (c *funcChecker) initAccess(st bitset, a access, report bool) {
 }
 
 func (c *funcChecker) checkInitAcc(st bitset, a access, report bool) {
-	c.deferredUse = a.deferred
+	c.deferredUse, c.resultUse = a.deferred, a.result
 	c.checkInit(st, a.place, a.pos, true, report)
-	c.deferredUse = false
+	c.deferredUse, c.resultUse = false, false
 }
 
 func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool, report bool) {
@@ -222,6 +226,12 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 	mp, whole := c.movePathPrefix(p)
 	u := c.firstUninit(st, mp, deep && whole)
 	if u < 0 || !report {
+		return
+	}
+	if c.resultUse && c.unwinding {
+		// named results stored while unwinding are returned only if a
+		// deferred call recovers, which needs results with zero values;
+		// moved-out storage is zeroed (0009, 0020)
 		return
 	}
 	// Find a recorded move of u or a related path for the note.
@@ -240,8 +250,9 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 		}
 	}
 	name := c.pathName(u) // the variable (or field) that is uninitialized
-	if ok && site == pos && c.fn.Locals[p.Local].Named && len(p.Proj) == 0 {
-		// the move of a named result into the result at a return
+	if !ok && c.resultUse && u == mp {
+		// the move of a named result into the result at a return, and
+		// no move explains it: it was never assigned on some path
 		c.errorf(pos, diag.Init, "named result %s may be unassigned at this return (its type %s has no zero value, so assign it on every path)", name, c.fn.Locals[p.Local].Type)
 		return
 	}
