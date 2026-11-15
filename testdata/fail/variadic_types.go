@@ -2,6 +2,8 @@ package main
 
 // Variadic declarations and calls (M17, docs/design/0019-variadics.md).
 
+import "fmt"
+
 func bad2(xs ...ref[int]) {} // ERROR unsupported "cannot be stored in a variadic parameter"
 
 func sum(xs ...int) int { return len(xs) }
@@ -28,5 +30,7 @@ func main() {
 	defer sum(1)                 // ERROR unsupported "defer of a call to variadic sum is not supported"
 	var f func(...int) int = sum // ok: function values keep the ... signature
 	var g func([]int) int = sum  // ERROR type "cannot use sum"
+	ns := []any{1}
+	fmt.Println("x", ns...) // ERROR type "can only use ... with the only operand of fmt.Println (after the format)"
 	_, _ = f, g
 }

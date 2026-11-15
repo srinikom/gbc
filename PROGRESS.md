@@ -36,7 +36,7 @@ Last updated: 2026-11-14.
 
 ## Test inventory
 
-* `testdata/run/` — 90 programs, golden stdout, built with the leak check
+* `testdata/run/` — 91 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -93,7 +93,7 @@ Last updated: 2026-11-14.
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 58 programs, 539 `// ERROR category "message"`
+* `testdata/fail/` — 59 programs, 543 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -817,3 +817,15 @@ Non-concurrent programs are unaffected: they compile without
   (found by `FuzzCompile`). Fixtures: `generics` (matches Go),
   `generics_own`, `pkgs/run/generics` (matches Go), two fail files,
   translator corpus entry `generics`; benchmark `generics`.
+* 2026-11-15 — Design-doc audit: all of docs/design checked against the
+  compiler (examples compiled, quoted diagnostics compared); stale
+  limitations, messages and names fixed. Compiler fixes it found: an
+  early bare return of an unassigned named result now says so (it
+  reported a move "in a previous iteration of the loop"); the result of
+  calling a borrowing closure parameter can be returned (it borrows the
+  closure's captures, which live in the caller; the call stays an
+  exclusive use); `gbc build`/`run` warn about functions with frames over
+  ¼ of the goroutine stack that run on goroutines (promised by 0017);
+  `fmt.Println(x, xs...)` reports one error instead of two. Fixtures:
+  `closure_param_refs` (run and fail), additions to `fail/named_results`
+  and `fail/variadic_types`; unit test `TestLargeGoroutineFrames`.

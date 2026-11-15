@@ -314,5 +314,7 @@ func (t Time) Nanosecond() int {
 	return int(n)
 }
 
-// Sleep pauses the calling goroutine (an OS thread) for at least d.
+// Sleep pauses the calling goroutine for at least d. With the default
+// user-space scheduler it parks only that goroutine; with -sched=threads
+// it blocks its OS thread (docs/design/0017-scheduler.md).
 func Sleep(d Duration) { sleep(int64(d)) }

@@ -10,8 +10,9 @@ import (
 )
 
 func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
+	n := len(c.diags.Items)
 	tv := c.call1(e, hint)
-	if e.Ellipsis.IsValid() {
+	if e.Ellipsis.IsValid() && len(c.diags.Items) == n { // not when the call already reported its ... use
 		ci := c.info.Calls[e]
 		switch {
 		case ci == nil:
