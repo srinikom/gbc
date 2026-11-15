@@ -31,11 +31,34 @@ collector. Semantics: `docs/design/0001-ownership-model.md`. Architecture:
 | M13.3 | Standard library II ✅ | `os` (Args, Exit, Getenv, ReadFile, WriteFile, files closed on drop), `io`, `bufio` (borrowing Scanner, Reader, Writer), `time` (Now, Since, Duration, Sleep), `fmt.Fprint*` — `docs/design/0015-stdlib-io.md` | proposal; fd counters for file cleanup; differential tests vs Go; GC audit |
 | M14 | Go → GBC translator ✅ | source-to-source tool that rewrites ordinary Go into GBC: infer `view`/`mutview` for `[]T` parameters that are only read or written in place, insert `[:]`, `&`/`mut(...)` borrows and `clone` where needed, and report constructs with no GBC equivalent; patterns for sort comparators, `wg.Add`/`Done` → `wg.Go`, `sync.Mutex` → `mutex[T]`, mutable globals → atomics / initializer functions, interface boxing; opt-in `-clone` and `-rc` (`rc[cell[T]]`) — `docs/design/0016-translator.md` | proposal; translated corpus compiles and matches `go run` output |
 | M15 | User-space scheduler ✅ | goroutines multiplexed onto `GBC_MAXPROCS` worker threads: assembly context switch, mmap'd fixed-size stacks with guard pages, per-goroutine panic/alloc state, global run queue + per-worker runnext with spinning workers, timers for `time.Sleep`, syscall handoff for blocking I/O, unchanged deadlock detection, ASan/TSan fiber annotations, `runtime` package, `-sched=threads` and `-stack` — `docs/design/0017-scheduler.md` | proposal; all concurrency fixtures pass on both backends; new stress/overflow/sleep fixtures; ASan/TSan clean; pingpong ≤ 2× Go |
+| M16 | Labels and `goto` | labeled `break`/`continue` (loops, `switch`, `select`), labeled statements, `goto` with Go's restrictions (no jump over declarations or into blocks); backward jumps destroy the locals they leave; drop elaboration and NLL liveness over the new edges; translator passes them through | proposal; run fixtures checking destructor order on every jump; fail fixtures for borrows live across a back-jump; leak check + ASan clean |
+| M17 | Variadic functions | `func f(xs ...T)` and `f(s...)`; decide owned `[]T` (arguments move in, freed on return) vs borrowed `view[T]` over a temporary array; non-Copy arguments moved into the temporary and cleaned up on panic; `...` with views and `mut` views; user-written `Printf`-style wrappers over `any` | proposal with the owned-vs-borrowed decision; fixtures for moves, borrows and cleanup; translator maps Go variadics |
+| M18 | Named results | named result variables (zero-initialized; types without a zero value must be assigned before every return); bare `return`; deferred closures that read and modify results after `return` (results stored, deferred calls run, then handed over); `recover` setting results; remove the zero-value restriction on `recover` where named results provide the values | proposal; fixtures for bare returns, defer-modified results, `recover` returning errors, `Drop` result types; cleanup counted on every path |
+| M19 | Struct embedding | embedded `T` and `*T` (owning box) fields; promoted fields and methods borrowing only the embedded field (disjoint from sibling fields); promotion through `ref`/`mut` receivers and nil boxes (panic); interface satisfaction via promoted methods, including `mut`-marked ones; ambiguity and shadowing rules as in Go; embedded `Drop` is not the outer type's destructor; embedded interfaces in structs; translator forwards embedded methods | proposal; fixtures for disjoint borrows, promotion depth, interface satisfaction, destruction order; translator corpus entries |
+| M20 | `defer` in loops | per-frame growable deferred-call list (runtime storage, LIFO, run on return and while unwinding); deferred arguments' loans held to function exit across iterations (conflicting `mut` borrows on later iterations rejected); values moved into deferred calls destroyed exactly once after the calls; `defer` of arbitrary function values | proposal; fixtures for loop-deferred cleanup order, panics mid-loop, borrow conflicts across iterations; leak check + ASan clean; benchmark the cost of the list |
+| M21 | Generics | type parameters on functions and types with ownership-aware constraints (copyability, cloneability, `Drop`, Send/Sync, lifetime bounds or a ban on borrow type arguments); move/copy/cleanup decided per instantiation; monomorphized C with deterministic names; Go type sets (`~int \| ~float64`), `comparable`, constrained methods; generic `sort`/`slices` rewritten as library code; translator support | proposal (largest open design: constraint vocabulary, borrow type arguments, interaction with boxed interfaces); compile-pass/fail fixtures per constraint; code-size and compile-time tracking |
 
 ## Decisions needed (open)
 
-None at the moment; per-milestone questions are listed in the design documents'
-"Unresolved questions" sections.
+Order: M16 → M17 → M18 → M19 → M20 → M21 (cheapest first; generics
+last). Each milestone starts with a design proposal in `docs/design/`;
+the questions it must settle:
+
+* M16: none expected beyond Go's own `goto` restrictions.
+* M17: is a variadic parameter an owned `[]T` or a borrowed `view[T]`?
+  Does `f(s...)` move `s` or borrow it?
+* M18: how a deferred closure's borrow of a result interacts with
+  `return` moving it (two-phase handover order), and what a type with
+  `Drop` as a named result starts as.
+* M19: whether promoted methods may be borrowed as method values, and
+  how embedded `*T` boxes behave in composite literals and moves.
+* M20: storage for the deferred list (heap vs stack segments) and
+  whether the per-iteration loans are accepted or the feature is limited
+  to Copy/moved arguments.
+* M21: the constraint vocabulary (built-in `copy`/`clone`/`drop`/`send`
+  constraints vs inference from type sets), whether borrow types may be
+  type arguments (lifetime bounds), and monomorphization vs dictionary
+  passing.
 
 ## Decisions made
 

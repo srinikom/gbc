@@ -27,6 +27,12 @@ Last updated: 2026-11-14.
 | M13.3 | Standard library II (`os`, `io`, `bufio`, `time`, `fmt.Fprint*`) | ✅ done |
 | M14 | Go → GBC translator (`gbc translate`, `-clone`, `-rc`) | ✅ done |
 | M15 | User-space scheduler (M:N goroutines, `-sched`, `-stack`, `runtime` package) | ✅ done |
+| M16 | Labels and `goto` | planned |
+| M17 | Variadic functions | planned |
+| M18 | Named results | planned |
+| M19 | Struct embedding | planned |
+| M20 | `defer` in loops | planned |
+| M21 | Generics | planned |
 
 ## Test inventory
 
