@@ -33,8 +33,17 @@ come from that trade.
 
 ### Type system (the biggest gap)
 
-* **No user generics.** `sort` and `slices` are compiler built-ins.
-  Rust's generics and traits are central to it.
+* **Generics without traits.** Since M21, GBC has Go's type parameters
+  (`0023-generics.md`), monomorphized like Rust's. Bounds are Go
+  constraints (`any`, `comparable`, a new `copyable` close to Rust's
+  `Copy` bound, type sets, method sets) rather than traits. As in Rust, a
+  generic body is checked once at its definition, and an unbounded `T`
+  is treated as possibly owning resources (no copies, no zero value).
+  Unlike Rust, a declaration can't have both type and lifetime
+  parameters, type arguments must be owned types (no `Vec<&'a T>`
+  equivalent), and there are no associated types, generic methods or
+  trait objects built from bounds. `sort` and `slices` remain compiler
+  built-ins.
 * **No traits.** Go interfaces with dynamic dispatch only, like Rust's
   `dyn Trait` but never static dispatch. An owned interface value has to
   hold a heap box. A method that mutates is marked in the interface
@@ -87,8 +96,8 @@ anywhere a lifetime allows.
 ### Implementation and runtime
 
 * **Compilation:** GBC compiles through generated C (gcc/clang) into a
-  single C file. Rust goes through LLVM, with separate crate compilation
-  and monomorphization.
+  single C file. Rust goes through LLVM, with separate crate compilation.
+  Both monomorphize generics.
 * **Goroutines:** since M15 they run on a cooperative user-space M:N
   scheduler (`0017-scheduler.md`), so channel ping-pong is faster than
   Go's. Rust's threads are OS threads; GBC has no async/await, which is
@@ -106,7 +115,9 @@ anywhere a lifetime allows.
 ## In short
 
 GBC is close to Rust's ownership semantics but closer to Go's language
-surface. It gives up generics, traits, algebraic types and `unsafe` in
-exchange for Go syntax and mechanical porting of Go code. Things Rust
-handles with the type system (nullable values, error variants,
-zero-cost abstraction through generics) are where GBC is weaker.
+surface. It has Go-style generics, but gives up traits, borrowing
+generics (references as type arguments, lifetimes on generic
+declarations), algebraic types and `unsafe` in exchange for Go syntax and
+mechanical porting of Go code. Things Rust handles with the type system
+(nullable values, error variants, generic code over borrowed data) are
+where GBC is weaker.
