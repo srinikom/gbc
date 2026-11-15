@@ -719,20 +719,30 @@ Benchmarks only measure performance; they don't show memory safety.
    or restructure.
 3. Pass sub-slices as `view[T]`/`mutview[T]` parameters, and don't grow
    a slice while a view of it is in use.
-4. Box values stored in interfaces (`&T{...}`), and mark mutating
-   interface methods with `mut`.
-5. Pass channel handles to goroutines with `clone(ch)`. Use `wg.Go` for
+4. Box structs and other non-basic values stored in interfaces
+   (`&T{...}`); booleans, numbers and strings box implicitly. Mark
+   mutating interface methods with `mut`.
+5. A variadic parameter `...T` is a borrowed view: a function that keeps
+   or changes its arguments must `clone` them or take a `[]T` instead.
+6. Pass channel handles to goroutines with `clone(ch)`. Use `wg.Go` for
    goroutines that read shared data.
-6. Move mutex-protected data into `mutex[T]`, and turn mutable globals
+7. Move mutex-protected data into `mutex[T]`, and turn mutable globals
    into atomics or `mutex[T]`.
-7. In generic code, don't copy values of an unconstrained `T` (or of a
+8. In generic code, don't copy values of an unconstrained `T` (or of a
    `comparable`/`cmp.Ordered` one, which may be an owned string):
    borrow them, or constrain `T` to `copyable` or a numeric type set.
-8. Put cleanup in `Drop` methods instead of explicit `Close` calls where
-   that suits the code.
-9. Check that no goroutine spins without blocking.
-10. Run `gbc translate` first. It does steps 1–6 for most code and
-    reports what it can't decide.
+9. A deferred call keeps its arguments' borrows until the function
+   returns. In a loop, pass per-iteration values to deferred literals as
+   arguments (`defer func(i int) { ... }(i)`) rather than capturing them,
+   and don't defer a `mut` borrow of the same variable on every
+   iteration.
+10. Put cleanup in `Drop` methods instead of explicit `Close` calls where
+    that suits the code.
+11. Check that no goroutine spins without blocking.
+12. Run `gbc translate` first. It does steps 1–7 for most code, keeps
+    type parameters and borrows `T` values where it can (step 8), moves
+    loop temporaries into deferred calls (step 9), and reports what it
+    can't decide.
 
 ## Summary
 
