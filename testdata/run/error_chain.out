@@ -1,0 +1,20 @@
+e1: load: not found
+  1: not found
+  depth 1
+true false
+e2: users: open db: open /nonexistent/db: no such file or directory
+  1: open db: open /nonexistent/db: no such file or directory
+  2: open /nonexistent/db: no such file or directory
+  3: no such file or directory
+  depth 3
+true false false
+e3: parse: strconv.Atoi: parsing "12x": invalid syntax
+  1: strconv.Atoi: parsing "12x": invalid syntax
+  2: invalid syntax
+  depth 2
+true false
+true false
+false true false
+plain: not found
+  depth 0
+true false

@@ -280,6 +280,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if f, ok := c.pkg.objs["__gbc_errorsIs"].(*Func); ok {
 		c.info.ErrorsIs = f
 	}
+	if f, ok := c.pkg.objs["__gbc_errorsUnwrap"].(*Func); ok {
+		c.info.ErrorsUnwrap = f
+	}
 	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
 		c.info.ErrorString = tn
 	}
@@ -341,6 +344,20 @@ func (c *checker) validateTypes(tns []*TypeName) {
 			if d.RecvKind != RecvMut || len(d.Params) != 0 || len(d.Results) != 0 {
 				c.errorf(d.Pos, diag.Type, "Drop method must have the signature func (x mut[%s]) Drop()", name)
 			}
+		}
+	}
+	for _, tn := range tns {
+		// the Unwrap protocol of error types (docs/design/0028-error-wrapping.md)
+		u, ok := tn.Methods["Unwrap"]
+		if _, isErr := tn.Methods["Error"]; !ok || !isErr || tn.Pkg != nil && tn.Pkg.Hidden {
+			continue
+		}
+		if u.RecvKind != RecvRef || len(u.Params) != 0 || len(u.Results) != 1 || u.Results[0].Kind != Ref || !IsErrorType(u.Results[0].Elem) {
+			name := tn.Name
+			if tn.Origin != nil {
+				name = tn.Origin.Name
+			}
+			c.errorf(u.Pos, diag.Type, "Unwrap method of error type %s must have the signature func (e ref[%s]) Unwrap() ref[error] (errors.Is and errors.Unwrap use it)", name, name)
 		}
 	}
 	for _, tn := range tns {

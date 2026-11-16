@@ -60,9 +60,10 @@ func (f mut[File]) Drop()          // closes the descriptor if still open
 
 `*os.PathError{Op, Path string; Err error}` prints like Go
 (`open /x: no such file or directory`); `Err` is an `Errno` with Go's
-Linux message texts. `PathError` has an `Is` method so that
+Linux message texts. `PathError` unwraps to the errno (`Unwrap()
+ref[error]`, 0028; an `Is` method until M27), whose `Is` method makes
 `errors.Is(&err, &os.ErrNotExist)` (and `ErrExist`, `ErrPermission`)
-works through the errno, like Go's `Unwrap` chain does. `io.EOF` is a
+work, as in Go. `io.EOF` is a
 sentinel error (0014): `if err == io.EOF` works.
 
 ## Readers and writers: borrowing wrappers

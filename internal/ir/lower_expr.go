@@ -434,7 +434,13 @@ func (b *builder) binary(e *ast.BinaryExpr, t *types.Type) Rvalue {
 		if b.isNil(e.X) {
 			other = e.Y
 		}
-		var rv Rvalue = &Builtin{Name: "isnil", Args: []Operand{b.exprRead(other)}, Type: types.TBool}
+		var op Operand
+		if s, ok := types.Unparen(other).(*ast.StarExpr); ok && types.IsIfaceRef(b.typeOf(s.X)) {
+			op = b.exprRead(s.X) // *r == nil: the interface r designates (0028)
+		} else {
+			op = b.exprRead(other)
+		}
+		var rv Rvalue = &Builtin{Name: "isnil", Args: []Operand{op}, Type: types.TBool}
 		if e.Op == token.NEQ {
 			t := b.temp(types.TBool, e.Pos())
 			b.assign(Place{Local: t}, rv, true, e.Pos())

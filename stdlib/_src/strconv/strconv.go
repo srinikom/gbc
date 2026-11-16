@@ -30,8 +30,9 @@ func (e ref[NumError]) Error() string {
 	return "strconv." + e.Func + ": parsing " + Quote(&e.Num) + ": " + e.Err.Error()
 }
 
-// Is reports whether the NumError's reason is target (errors.Is).
-func (e ref[NumError]) Is(target ref[error]) bool { return e.Err == target }
+// Unwrap returns the reason (ErrRange, ErrSyntax): errors.Is reaches it
+// through the chain (docs/design/0028-error-wrapping.md).
+func (e ref[NumError]) Unwrap() ref[error] { return &e.Err }
 
 func numError(fn ref[string], s ref[string], code int, arg int) error {
 	var err error

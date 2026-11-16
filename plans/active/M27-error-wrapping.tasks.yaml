@@ -22,7 +22,9 @@ tasks:
       - "run fixture error_chain.go (// gocompat): user error types with Unwrap returning a field, errors.Is against sentinels and os.ErrNotExist through two and three levels, errors.Unwrap down to nil; output identical to go run"
       - "fail fixture: Unwrap results outliving the error, assigning to an error while an Unwrap result is live"
       - "stdlib differential test (stdlib_diff_test.go) gains wrapped-error cases"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T3
     description: "errors.As[T](err ref[error]) (ref[T], bool) walking the chain, static zero T on failure (0028 decision 5)"

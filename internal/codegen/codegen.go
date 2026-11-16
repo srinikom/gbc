@@ -1405,7 +1405,7 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 	case "iface":
 		return f.boxToIface(r.Args[0], r.Type)
 	case "isnil":
-		if types.IsIface(r.Args[0].Type) {
+		if types.IsIface(r.Args[0].Type) || types.IsIfaceRef(r.Args[0].Type) {
 			return fmt.Sprintf("((%s).vt == NULL)", arg(0))
 		}
 		if types.Under(r.Args[0].Type).Kind == types.Slice {

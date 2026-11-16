@@ -988,6 +988,8 @@ func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		f = c.info.ErrorsNew
 	case "Is":
 		f = c.info.ErrorsIs
+	case "Unwrap":
+		f = c.info.ErrorsUnwrap
 	}
 	if f == nil {
 		if sel.Name == "Join" {
@@ -995,7 +997,7 @@ func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
 			c.argsOnly(e)
 			return invalid
 		}
-		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is)", sel.Name)
+		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is, Unwrap)", sel.Name)
 		c.argsOnly(e)
 		return invalid
 	}

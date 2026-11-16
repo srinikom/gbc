@@ -718,6 +718,9 @@ func untypedRank(t *Type) int {
 }
 
 func (c *checker) binary(e *ast.BinaryExpr) TV {
+	if tv, ok := c.ifaceRefNil(e); ok {
+		return tv
+	}
 	x := c.expr(e.X, nil)
 	y := c.expr(e.Y, nil)
 	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
@@ -1060,6 +1063,41 @@ func (c *checker) defaultType(e ast.Expr, tv TV) TV {
 		return c.convert(e, tv, Default(tv.Type))
 	}
 	return tv
+}
+
+// ifaceRefNil checks *r == nil and *r != nil for an interface reference
+// r: whether the interface r designates is nil (errors.Unwrap's "nothing
+// wrapped", docs/design/0028-error-wrapping.md). Nothing is moved or
+// copied out of *r, so only this comparison may dereference it.
+func (c *checker) ifaceRefNil(e *ast.BinaryExpr) (TV, bool) {
+	if e.Op != token.EQL && e.Op != token.NEQ {
+		return TV{}, false
+	}
+	star, nilE := e.X, e.Y
+	if isNilIdent(c, star) {
+		star, nilE = nilE, star
+	}
+	s, ok := Unparen(star).(*ast.StarExpr)
+	if !ok || !isNilIdent(c, nilE) {
+		return TV{}, false
+	}
+	x := c.expr(s.X, nil)
+	if !IsIfaceRef(x.Type) || x.Mode == TypeExpr {
+		if x.Type.Kind == Invalid {
+			return invalid, true
+		}
+		return TV{}, false // re-checked as an ordinary comparison
+	}
+	c.expr(nilE, nil) // records the use of nil
+	c.info.Types[s] = TV{Mode: Value, Type: x.Type.Elem}
+	c.info.Types[nilE] = TV{Mode: Value, Type: x.Type.Elem}
+	return TV{Mode: Value, Type: TBool}, true
+}
+
+// isNilIdent reports whether e is the predeclared nil.
+func isNilIdent(c *checker, e ast.Expr) bool {
+	id, ok := Unparen(e).(*ast.Ident)
+	return ok && id.Name == "nil" && c.scope.Lookup(id.Name) == universe.Lookup("nil")
 }
 
 // assign checks that tv (from expression e) can be stored in a location of

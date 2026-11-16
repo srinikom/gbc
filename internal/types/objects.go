@@ -366,10 +366,11 @@ type Info struct {
 	ErrorsNew *Func // prelude constructor behind errors.New / fmt.Errorf
 	ErrorWrap *Func // prelude constructor behind fmt.Errorf with %w (0028)
 	// Prelude support for error identity (docs/design/0014-stdlib.md).
-	ErrorCopy   *Func     // copy of a sentinel error
-	ErrorsIs    *Func     // errors.Is
-	ErrorString *TypeName // dynamic type of errors.New values
-	WrapError   *TypeName // dynamic type of fmt.Errorf values with %w (0028)
+	ErrorCopy    *Func     // copy of a sentinel error
+	ErrorsIs     *Func     // errors.Is
+	ErrorsUnwrap *Func     // errors.Unwrap (0028)
+	ErrorString  *TypeName // dynamic type of errors.New values
+	WrapError    *TypeName // dynamic type of fmt.Errorf values with %w (0028)
 	// RuntimeErrorNew makes the error recovered from a runtime error.
 	RuntimeErrorNew *Func
 	// fmt.Fprint* (docs/design/0015-stdlib-io.md): write the formatted

@@ -3,6 +3,7 @@ package driver
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -735,3 +736,126 @@ func main() {
 `
 	diffRun(t, src, want.String())
 }
+
+// TestStdDifferentialErrors: strconv and os errors wrapped with %w and by
+// a user type, inspected with errors.Is and errors.Unwrap
+// (docs/design/0028-error-wrapping.md).
+func TestStdDifferentialErrors(t *testing.T) {
+	nums := []string{"", "1", "-7", "x", "12x", "9223372036854775808", "-9223372036854775809", "1e400", "1.5", "nan", "true", "maybe"}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "file"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{filepath.Join(dir, "missing"), filepath.Join(dir, "file"), filepath.Join(dir, "file", "sub"), dir}
+	sentinels := []error{strconv.ErrSyntax, strconv.ErrRange, os.ErrNotExist, os.ErrExist, os.ErrPermission}
+	var want strings.Builder
+	report := func(err error) {
+		w := fmt.Errorf("level 2: %w", &diffWrap{"level 1", err})
+		fmt.Fprintln(&want, w)
+		for _, s := range sentinels {
+			fmt.Fprint(&want, errors.Is(w, s), " ")
+		}
+		fmt.Fprintln(&want)
+		depth := 0
+		for r := errors.Unwrap(w); r != nil; r = errors.Unwrap(r) {
+			depth++
+			fmt.Fprintf(&want, " %d %v\n", depth, r)
+		}
+	}
+	for _, n := range nums {
+		_, err := strconv.Atoi(n)
+		report(err)
+		_, err = strconv.ParseFloat(n, 64)
+		report(err)
+		_, err = strconv.ParseBool(n)
+		report(err)
+	}
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err == nil {
+			f.Close()
+		}
+		report(err)
+		f, err = os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			f.Close()
+			os.Remove(p)
+		}
+		report(err)
+	}
+	src := `package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+)
+
+type wrap struct {
+	msg string
+	err error
+}
+
+func (w ref[wrap]) Error() string {
+	if w.err == nil {
+		return w.msg + ": <nil>"
+	}
+	return w.msg + ": " + w.err.Error()
+}
+func (w ref[wrap]) Unwrap() ref[error] { return &w.err }
+
+func report(err error) {
+	w := fmt.Errorf("level 2: %w", &wrap{"level 1", err})
+	fmt.Println(w)
+	fmt.Println(errors.Is(&w, &strconv.ErrSyntax), errors.Is(&w, &strconv.ErrRange), errors.Is(&w, &os.ErrNotExist), errors.Is(&w, &os.ErrExist), errors.Is(&w, &os.ErrPermission), "")
+	depth := 0
+	for r := errors.Unwrap(&w); !(*r == nil); r = errors.Unwrap(r) {
+		depth++
+		fmt.Printf(" %d %v\n", depth, r)
+	}
+}
+
+func main() {
+	nums := []string{
+` + goList(nums) + `	}
+	paths := []string{
+` + goList(paths) + `	}
+	for i := range nums {
+		_, err := strconv.Atoi(&nums[i])
+		report(err)
+		_, err = strconv.ParseFloat(&nums[i], 64)
+		report(err)
+		_, err = strconv.ParseBool(&nums[i])
+		report(err)
+	}
+	for i := range paths {
+		f, err := os.Open(&paths[i])
+		if err == nil {
+			f.Close()
+		}
+		report(err)
+		g, err2 := os.OpenFile(&paths[i], os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err2 == nil {
+			g.Close()
+			os.Remove(&paths[i])
+		}
+		report(err2)
+	}
+}
+`
+	diffRun(t, src, want.String())
+}
+
+type diffWrap struct {
+	msg string
+	err error
+}
+
+func (w *diffWrap) Error() string {
+	if w.err == nil {
+		return w.msg + ": <nil>"
+	}
+	return w.msg + ": " + w.err.Error()
+}
+func (w *diffWrap) Unwrap() error { return w.err }

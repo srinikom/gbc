@@ -106,7 +106,8 @@ printing `strconv.Atoi: parsing "x": invalid syntax`, with `Err` one of the
 sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
 
 * **Sentinel errors.** A package-level variable of type `error`
-  initialized with `errors.New(...)` (or `fmt.Errorf` without `%w`) is a
+  initialized with `errors.New(...)` or `fmt.Errorf` (whose `%w` operand
+  must then be such a value or another package-level error, 0028) is a
   *sentinel*. Unlike other globals it may be used by value
   (`return ErrNotFound`, `err := io.EOF`, a struct field): each use makes
   a fresh owned copy (one small allocation) carrying the sentinel's
@@ -120,9 +121,10 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   interface types remain incomparable (0005).
 * **`errors.Is(err, target ref[error]) bool`**: true if `*err == *target`,
   or if the dynamic value of `err` has a method
-  `Is(target ref[error]) bool` that returns true (Go's protocol; GBC has no
-  `Unwrap` chains yet because interface methods cannot return borrows —
-  `NumError.Is` checks its `Err`). No `errors.As`.
+  `Is(target ref[error]) bool` that returns true (Go's protocol), checked
+  along the `Unwrap` chain since M27 (0028: `Unwrap() ref[error]`,
+  `errors.Unwrap`; `NumError` and `PathError` unwrap to their `Err`). No
+  `errors.As`.
 
 ## Implementation strategy
 
@@ -178,7 +180,7 @@ copies; `sort.Slice` takes element comparators; `errors.Is` takes borrows.
 `strings.Builder.String()` copies. Unsupported: `strings.Reader`,
 `Replacer`, `Title`, `strconv.Append*`, `math/big`, `math/rand`
 (separate decision), `sort.Sort` with `sort.Interface`, `slices.Insert`/
-`Delete`/`Compact`, `errors.As`, `Unwrap` chains.
+`Delete`/`Compact`, `errors.As` (`Unwrap` chains: M27, 0028).
 
 ## Implementation notes (M13.2)
 
@@ -214,8 +216,9 @@ Decisions taken while implementing, within the approved design:
   (shortest via round-trip digit search, as `fmt` does); `x`/`X` panic
   ("not supported by GBC"). `ParseFloat` validates Go's syntax in GBC
   (underscores, hexadecimal mantissas with mandatory `p` exponent,
-  `inf`/`infinity`/`nan`), then calls `strtod`/`strtof`. `NumError` has
-  `Is(target ref[error]) bool` instead of `Unwrap`.
+  `inf`/`infinity`/`nan`), then calls `strtod`/`strtof`. `NumError` had
+  `Is(target ref[error]) bool` instead of `Unwrap` until M27, which gave
+  it Go's `Unwrap` (0028).
 * **`%q`** now matches `strconv.Quote`/`QuoteRune` (invalid bytes as
   `\xNN`, non-printable runes as `\u`/`\U` escapes); the runtime embeds
   the `IsPrint` table generated with the `unicode` tables

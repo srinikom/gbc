@@ -54,15 +54,46 @@ type __gbc_isError interface {
 	Is(target ref[error]) bool
 }
 
-// __gbc_errorsIs is errors.Is: identity, then the Is method protocol.
+// The Unwrap protocol (docs/design/0028-error-wrapping.md).
+type __gbc_unwrapError interface {
+	Unwrap() ref[error]
+}
+
+// __gbc_nilError is the static nil error errors.Unwrap refers to when
+// nothing is wrapped.
+var __gbc_nilError error
+
+// __gbc_errorsUnwrap is errors.Unwrap: the error err wraps, or a nil
+// error. The result borrows err.
+func __gbc_errorsUnwrap(err ref[error]) ref[error] {
+	if u, ok := err.(__gbc_unwrapError); ok {
+		return u.Unwrap()
+	}
+	return &__gbc_nilError
+}
+
+// __gbc_errorsIs is errors.Is: along the chain, identity, then the Is
+// method protocol (Go's order).
 func __gbc_errorsIs(err ref[error], target ref[error]) bool {
-	if err == target {
-		return true
+	if *err == nil || *target == nil {
+		return err == target
 	}
-	if x, ok := err.(__gbc_isError); ok {
-		return x.Is(target)
+	for {
+		if err == target {
+			return true
+		}
+		if x, ok := err.(__gbc_isError); ok && x.Is(target) {
+			return true
+		}
+		u, ok := err.(__gbc_unwrapError)
+		if !ok {
+			return false
+		}
+		err = u.Unwrap()
+		if *err == nil {
+			return false
+		}
 	}
-	return false
 }
 
 // __gbc_runtimeError is the value recover returns for a runtime error

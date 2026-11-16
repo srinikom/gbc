@@ -322,9 +322,11 @@ var sh Shape = Sq{2}
   with each other (by identity). Other interface equality and interface
   map keys aren't supported; type-set interfaces are constraints (below).
 * `error`, `errors.New`, `fmt.Errorf` and `err != nil` work as in Go;
-  `errors.Is` works; `fmt.Errorf` wraps one error with `%w` (the
-  operand moves in; M27); `errors.As`, `Unwrap` chains, multiple `%w`
-  and `errors.Join` don't.
+  `errors.Is` works through `Unwrap` chains; `fmt.Errorf` wraps one
+  error with `%w` (the operand moves in; M27); `Unwrap` is
+  `Unwrap() ref[error]` and `errors.Unwrap` returns a borrow (`*r ==
+  nil` tests it); `errors.As`, multiple `%w` and `errors.Join` don't
+  work.
 
 ### Generics
 

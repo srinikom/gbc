@@ -160,17 +160,9 @@ type PathError struct {
 
 func (e ref[PathError]) Error() string { return e.Op + " " + e.Path + ": " + e.Err.Error() }
 
-// Is reports whether the underlying error is target, or an errno that
-// corresponds to it (Go's Unwrap chain).
-func (e ref[PathError]) Is(target ref[error]) bool {
-	if e.Err == target {
-		return true
-	}
-	if en, ok := e.Err.(Errno); ok {
-		return en.Is(target)
-	}
-	return false
-}
+// Unwrap returns the underlying error (docs/design/0028-error-wrapping.md):
+// errors.Is reaches the errno and its Is method through it.
+func (e ref[PathError]) Unwrap() ref[error] { return &e.Err }
 
 func pathErr(op string, path ref[string], errno int) error {
 	e := new(Errno) // an owned interface holds a box
