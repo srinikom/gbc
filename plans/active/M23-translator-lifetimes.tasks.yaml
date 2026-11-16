@@ -22,10 +22,13 @@ tasks:
     acceptance:
       - "testdata/translate/server.go (Server{cfg: &cfg} read-only, and a Counter struct holding *Stats it writes through) translates; matches go run under make sanitize"
       - "a struct with a pointer field written through becomes move-only; Go code that copies such a struct value is rejected with a CANNOT diagnostic"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/translate/server.go -> server.gbc.golden: Server[a] with cfg ref[Config, a] (s := Server{cfg: &cfg}), Counter[a] with stats mut[Stats, a] (stats: mut(st)); golden reviewed; TestTranslateRun/server PASS (matches go run), also with GBC_SANITIZE=1; gbc run -leakcheck exit 0"
+      - "testdata/translate/fail/mutfield_copy.go: b := a for a Counter with a mut[Stats, a] field -> CANNOT \"Counter holds a mutable reference (field stats) and cannot be copied\"; TestTranslateFail PASS"
+      - "make check green; commit fba5d34"
   - id: T3
     description: "Rejections for struct types that cannot borrow (0025 decision 5)"
     deps: [T1, T2]
