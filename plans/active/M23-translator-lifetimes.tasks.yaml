@@ -22,7 +22,9 @@ tasks:
     acceptance:
       - "testdata/translate/server.go (Server{cfg: &cfg} read-only, and a Counter struct holding *Stats it writes through) translates; matches go run under make sanitize"
       - "a struct with a pointer field written through becomes move-only; Go code that copies such a struct value is rejected with a CANNOT diagnostic"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T3
     description: "Rejections for struct types that cannot borrow (0025 decision 5)"

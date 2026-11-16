@@ -52,8 +52,14 @@ func (t *translator) planBorrowStructs() {
 				}
 				bs := &borrowStruct{obj: obj, spec: ts, fields: map[int]mode{}}
 				for i := 0; i < st.NumFields(); i++ {
-					if _, ok := st.Field(i).Type().Underlying().(*types.Slice); ok && !st.Field(i).Embedded() {
+					fty := st.Field(i).Type()
+					if st.Field(i).Embedded() {
+						continue
+					}
+					if _, ok := fty.Underlying().(*types.Slice); ok {
 						bs.fields[i] = mView
+					} else if _, isPtr := fty.(*types.Pointer); isPtr && t.isBox(fty) {
+						bs.fields[i] = mRef // a pointer to a value owned elsewhere
 					}
 				}
 				if len(bs.fields) > 0 {
@@ -73,6 +79,99 @@ func (t *translator) planBorrowStructs() {
 	t.planFieldWrites()
 	t.planLifeResults()
 	t.planLifeParams()
+	t.checkMutCopies()
+}
+
+// checkMutCopies rejects copies of a value of a struct holding a mutable
+// reference: Go's copies share the pointee, GBC's exclusive reference
+// cannot be duplicated (0025 decision 1).
+func (t *translator) checkMutCopies() {
+	mutField := func(ty types.Type) (*borrowStruct, string) {
+		n, ok := ty.(*types.Named)
+		if !ok {
+			return nil, ""
+		}
+		bs := t.borrowStructs[n.Obj()]
+		if bs == nil {
+			return nil, ""
+		}
+		st := n.Underlying().(*types.Struct)
+		for i := 0; i < st.NumFields(); i++ {
+			if bs.fields[i] == mMut {
+				return bs, st.Field(i).Name()
+			}
+		}
+		return nil, ""
+	}
+	check := func(e ast.Expr) {
+		switch unparen(e).(type) {
+		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+		default:
+			return
+		}
+		if bs, f := mutField(t.typeOf(e)); bs != nil {
+			t.errorf(e.Pos(), "%s holds a mutable reference (field %s) and cannot be copied; Go's copies share *%s.%s", bs.obj.Name(), f, bs.obj.Name(), f)
+		}
+	}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				if len(n.Lhs) == len(n.Rhs) {
+					for _, r := range n.Rhs {
+						check(r)
+					}
+				}
+			case *ast.ValueSpec:
+				for _, v := range n.Values {
+					check(v)
+				}
+			case *ast.ReturnStmt:
+				for _, r := range n.Results {
+					check(r)
+				}
+			case *ast.CompositeLit:
+				for _, el := range n.Elts {
+					if kv, ok := el.(*ast.KeyValueExpr); ok {
+						el = kv.Value
+					}
+					check(el)
+				}
+			case *ast.SendStmt:
+				check(n.Value)
+			}
+			return true
+		})
+	}
+}
+
+// upgradeMutCalls marks a pointer field mutable when a method whose
+// receiver is inferred mutable is called through it (x.f.M()). It runs
+// after mode inference.
+func (t *translator) upgradeMutCalls() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := unparen(call.Fun).(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			bs, fi := t.borrowField(sel.X)
+			if bs == nil || bs.fields[fi] != mRef {
+				return true
+			}
+			fn := t.calleeFunc(call)
+			if fd := t.funcs[fn]; fd != nil && fd.Recv != nil && len(fd.Recv.List[0].Names) == 1 {
+				if v, _ := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var); v != nil && t.modes[v] == mMut {
+					bs.fields[fi] = mMut
+				}
+			}
+			return true
+		})
+	}
 }
 
 // planLifeParams finds slice parameters of methods of borrowing structs
@@ -189,7 +288,7 @@ func (t *translator) qualifiesBorrowing(bs *borrowStruct) bool {
 				}
 				for i := range bs.fields {
 					v, has := set[i]
-					if !has || !t.borrowingValue(v) {
+					if !has || !t.borrowingValue(v, bs.fields[i]) {
 						ok = false
 					}
 					stores++
@@ -197,7 +296,7 @@ func (t *translator) qualifiesBorrowing(bs *borrowStruct) bool {
 			case *ast.AssignStmt:
 				for i, l := range n.Lhs {
 					if fi := t.borrowFieldOf(l, bs); fi >= 0 {
-						if len(n.Lhs) != len(n.Rhs) || !t.borrowingValue(n.Rhs[i]) {
+						if len(n.Lhs) != len(n.Rhs) || !t.borrowingValue(n.Rhs[i], bs.fields[fi]) {
 							ok = false
 						}
 						stores++
@@ -271,10 +370,22 @@ func (t *translator) borrowField(e ast.Expr) (*borrowStruct, int) {
 	return bs, s.Index()[0]
 }
 
-// borrowingValue reports whether storing e into a slice field borrows
-// storage owned elsewhere: a sub-slice of a slice or array, a local slice
-// variable (stored as x[:]) or a parameter.
-func (t *translator) borrowingValue(e ast.Expr) bool {
+// borrowingValue reports whether storing e into a field of kind m (mView:
+// a slice field, mRef: a pointer field) borrows storage owned elsewhere:
+// a sub-slice of a slice or array, a local slice variable (stored as
+// x[:]) or a parameter; for a pointer field, &place.
+func (t *translator) borrowingValue(e ast.Expr, m mode) bool {
+	if m == mRef || m == mMut {
+		u, ok := unparen(e).(*ast.UnaryExpr)
+		if !ok || u.Op != token.AND {
+			return false
+		}
+		switch unparen(u.X).(type) {
+		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+			return true // &x, &x.f, &x[i] (not &T{...}: that owns)
+		}
+		return false
+	}
 	switch x := unparen(e).(type) {
 	case *ast.SliceExpr:
 		switch t.typeOf(x.X).Underlying().(type) {
@@ -296,12 +407,33 @@ func (t *translator) borrowingValue(e ast.Expr) bool {
 // x.f[i]++) as mutable views.
 func (t *translator) planFieldWrites() {
 	mark := func(lhs ast.Expr) {
-		ix, ok := unparen(lhs).(*ast.IndexExpr)
-		if !ok {
-			return
-		}
-		if bs, fi := t.borrowField(ix.X); bs != nil {
-			bs.fields[fi] = mMutView
+		// walk x.f[i].g / x.f.g.h / *x.f down to a borrowing field
+		e := unparen(lhs)
+		for depth := 0; depth < 8; depth++ {
+			var next ast.Expr
+			switch x := e.(type) {
+			case *ast.IndexExpr:
+				next = x.X
+			case *ast.SelectorExpr:
+				next = x.X
+			case *ast.StarExpr:
+				next = x.X
+			default:
+				return
+			}
+			next = unparen(next)
+			if bs, fi := t.borrowField(next); bs != nil {
+				switch bs.fields[fi] {
+				case mView:
+					if _, isIx := e.(*ast.IndexExpr); isIx {
+						bs.fields[fi] = mMutView
+					}
+				case mRef:
+					bs.fields[fi] = mMut
+				}
+				return
+			}
+			e = next
 		}
 	}
 	for _, f := range t.files {
@@ -525,6 +657,7 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 	if len(t.borrowStructs) == 0 {
 		return
 	}
+	t.upgradeMutCalls()
 	for _, d := range f.Decls {
 		gd, ok := d.(*ast.GenDecl)
 		if !ok || gd.Tok != token.TYPE {
@@ -547,17 +680,25 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				}
 				m, isB := bs.fields[k]
 				for j := 1; j < n; j++ {
-					if bs.fields[k+j] == mMutView {
-						m = mMutView
+					if bs.fields[k+j] == mMutView || bs.fields[k+j] == mMut {
+						m = bs.fields[k+j]
 					}
 				}
 				if isB {
-					sl := t.typeOf(fl.Type).Underlying().(*types.Slice)
-					w := "view["
-					if m == mMutView {
-						w = "mutview["
+					var w string
+					switch u := t.typeOf(fl.Type).Underlying().(type) {
+					case *types.Slice:
+						w = "view[" + t.gbcType(u.Elem()) + ", a]"
+						if m == mMutView {
+							w = "mut" + w
+						}
+					case *types.Pointer:
+						w = "ref[" + t.gbcType(u.Elem()) + ", a]"
+						if m == mMut {
+							w = "mut[" + t.gbcType(u.Elem()) + ", a]"
+						}
 					}
-					t.replaceNode(fl.Type, w+t.gbcType(sl.Elem())+", a]")
+					t.replaceNode(fl.Type, w)
 				}
 				k += n
 			}
@@ -600,6 +741,13 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 // adaptStore makes a value stored into a borrowing field a view of the
 // right mutability.
 func (t *translator) adaptStore(v ast.Expr, m mode) {
+	if m == mRef || m == mMut {
+		if u, ok := unparen(v).(*ast.UnaryExpr); ok && u.Op == token.AND && m == mMut {
+			t.replaceRange(u.Pos(), u.X.Pos(), "mut(")
+			t.insertAt(u.End(), ")")
+		}
+		return
+	}
 	if id, ok := unparen(v).(*ast.Ident); ok {
 		if bm, b := t.borrowMode(t.varOf(id)); b && (bm == mView || bm == mMutView) {
 			return // already a view
