@@ -343,6 +343,17 @@ func Sum[T ~int | ~float64](xs []T) T { ... }            // numbers copy: as in 
 func Pair2[T copyable](x T) (T, T) { return x, x }       // copyable: GBC's constraint for Copy types
 ```
 
+Constraints may refer to type parameters as in Go (`[S ~[]E, E
+cmp.Ordered]`, `[T Lesser[T]]`, with core-type inference), and generic
+code can borrow by declaring lifetimes after its type parameters
+(`0026-borrowing-generics.md`):
+
+```go
+type Iter[T any, a lifetime] struct{ s view[T, a]; i int }
+func (it mut[Iter[T, a]]) Next() (ref[T, a], bool) { … }
+func Max[S ~[]E, E cmp.Ordered](s ref[S]) E { … }  // Max(&xs) infers S = []int, E = int
+```
+
 `comparable` and `cmp.Ordered` include `string`, which GBC strings own,
 so code over them must not copy `T` either. Type arguments must be owned
 types (`Stack[ref[int]]` is rejected).
@@ -564,8 +575,8 @@ Each of these is rejected with a diagnostic, not miscompiled:
 
 | Feature | Diagnostic (abridged) | Workaround |
 |---|---|---|
-| Generics with lifetimes, `ref`/`view` type arguments | `a declaration cannot have both type parameters and lifetime parameters`, `type arguments must be owned types` | take `ref[T]`/`view[T]` parameters in generic code instead |
-| Constraints referring to type parameters, generic function values, generic methods | rejected | method constraints without `T`; a function literal wrapping the call |
+| `ref`/`view` type arguments | `type arguments must be owned types` | take `ref[T]`/`view[T]` parameters, or declare lifetimes after the type parameters (`Iter[T any, a lifetime]`, 0026) |
+| Generic function values, generic methods | rejected | a function literal wrapping the call |
 | Copying a value of an unconstrained type parameter | `cannot move out of ... (type parameter T may stand for a type with a destructor ...)` | constrain `T` (`copyable`, a numeric type set) or borrow |
 | Local type declarations | `local type declaration (declare types at package level) is not supported` | move the type to package level |
 | `==` on structs | `operator == not defined on P{...}` | compare fields |

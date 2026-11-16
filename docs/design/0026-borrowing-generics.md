@@ -1,6 +1,6 @@
 # 0026 — Borrowing generics
 
-Status: accepted (M24, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs) and
+Status: implemented (M24, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs) and
 0023 (generics).
 
 ## Motivation
@@ -101,6 +101,35 @@ hand-written code.
 
 Purely additive. Generic Go code in the `[S ~[]E, E any]` style and
 generic structs over borrowed data now compile or translate.
+
+## Implementation notes
+
+* Instances keep the lifetime fields of the declaration's parameter list,
+  so an instance is an ordinary lifetime-parameterized struct or function
+  (0008's checks apply unchanged); `Iter[int, a]` passes the trailing
+  arguments as lifetime arguments and spells instances `Iter[int, a]`.
+* A constraint that refers to type parameters is resolved per list of
+  type arguments with the parameters bound; archetypes of such parameters
+  are created as placeholders and filled from the substituted constraint.
+* `&S{...}` of a (plain or generic) borrowing struct is rejected like the
+  type `*S` (a pre-existing gap found while writing the tests).
+* `gbc translate` turns generic Go structs that borrow into borrowing
+  generic structs (0025).
+
+## Tests
+
+* `testdata/run/generics_borrow.go`: a generic iterator advanced while
+  earlier elements are in use, `Larger[T, a]`, a generic borrowing struct
+  with `Drop`.
+* `testdata/run/generics_constraints.go` (`// gocompat`) and
+  `generics_constraints_gbc.go`: `~[]E`, `~map[K]V`, `cmp.Ordered`,
+  `Lesser[T]`, core-type inference, generic callers by implication.
+* `testdata/fail/generics_lifetimes_types.go`, `generics_borrow.go`,
+  `generics_borrow_types.go`, `generics_constraints.go`,
+  `borrow_box_lit.go`.
+* `testdata/translate/generic_iter.go`.
+* No regression in `bench/generics.go` or `BenchmarkCompile`
+  (docs/performance.md).
 
 ## Unresolved questions
 

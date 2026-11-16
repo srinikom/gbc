@@ -21,11 +21,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow.
 
-* Generics (M21): see "Limitations" in docs/design/0023-generics.md —
-  type parameters cannot be mixed with lifetime parameters and type
-  arguments must be owned (no `ref`/`view` type arguments); constraints
-  cannot refer to type parameters; no generic function values, generic
-  methods or generic aliases. Code over an unconstrained `T` (and over
+* Generics (M21, M24): see "Limitations" in docs/design/0023-generics.md
+  and "Unresolved questions" in 0026-borrowing-generics.md — type
+  arguments must be owned (no `ref`/`view` type arguments; borrowing is
+  written in generic code with lifetimes after the type parameters,
+  `Iter[T any, a lifetime]`); lifetimes are never inferred from type
+  arguments; no generic function values, generic methods or generic
+  aliases. Code over an unconstrained `T` (and over
   `comparable`/`cmp.Ordered`, which include owned strings) must not copy
   `T` values, unlike Go. The generic heapsort benchmark runs ~1.4× Go's
   time: instance code equals hand-written code, and the gap is GBC's

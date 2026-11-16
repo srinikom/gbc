@@ -113,6 +113,14 @@ fixtures take 5–50 ms each through the CLI. Caching each statement's
 access list in the borrow checker (it was rebuilt in every dataflow
 pass, the largest allocation site) saved ≈ 6%.
 
+M24 (borrowing generics, 2026-11-16), compared with the M23 compiler
+(3e94c75) on the same machine: `bench/generics.go` compiles to identical
+C, the binary is the same size (39432 bytes) and runs in 0.64–0.67 s with
+both (5 runs each); `gbc emit-c` over the 100 M23 run fixtures takes
+≈ 0.70 s with both (3 runs each); `BenchmarkCompile` takes 1.28–1.32 s/op
+on M23's 100 fixtures and 1.24–1.36 s/op on M24's 103 (10×3 runs). No
+regression.
+
 `textproc` (M13.2): user time is on par with Go (0.16 vs 0.14–0.18 s);
 wall time is ≈ 1.5× Go's, which overlaps GC work with the program on
 other cores. Ablation (removing one call kind at a time) found the

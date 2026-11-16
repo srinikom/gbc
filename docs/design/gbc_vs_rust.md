@@ -39,9 +39,11 @@ come from that trade.
   `Copy` bound, type sets, method sets) rather than traits. As in Rust, a
   generic body is checked once at its definition, and an unbounded `T`
   is treated as possibly owning resources (no copies, no zero value).
-  Unlike Rust, a declaration can't have both type and lifetime
-  parameters, type arguments must be owned types (no `Vec<&'a T>`
-  equivalent), and there are no associated types, generic methods or
+  Since M24 a declaration may have both (lifetimes after the type
+  parameters, `Iter[T any, a lifetime]`, like Rust's `Iter<'a, T>`), and
+  constraints may refer to type parameters (`[T Lesser[T]]`, like
+  `T: Lesser<T>`). Unlike Rust, type arguments must be owned types (no
+  `Vec<&'a T>` equivalent), and there are no associated types, generic methods or
   trait objects built from bounds. `sort` and `slices` remain compiler
   built-ins.
 * **No traits.** Go interfaces with dynamic dispatch only, like Rust's
@@ -115,9 +117,9 @@ anywhere a lifetime allows.
 ## In short
 
 GBC is close to Rust's ownership semantics but closer to Go's language
-surface. It has Go-style generics, but gives up traits, borrowing
-generics (references as type arguments, lifetimes on generic
-declarations), algebraic types and `unsafe` in exchange for Go syntax and
+surface. It has Go-style generics (with lifetimes on generic
+declarations since M24), but gives up traits, references as type
+arguments, algebraic types and `unsafe` in exchange for Go syntax and
 mechanical porting of Go code. Things Rust handles with the type system
 (nullable values, error variants, generic code over borrowed data) are
 where GBC is weaker.
