@@ -1,8 +1,8 @@
 # Progress: M23-translator-lifetimes
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (45a2faf), T2 (fba5d34), T3 (5d847e0) and T4 (33d9862) done. Borrowing structs: `internal/translate/lifetimes.go`; reference results and narrowing: `internal/translate/refresults.go`.
-- **Next action:** T5 (index rewrite for nil-able element-pointer results).
+- **Session:** 2026-11-16, implementation: T1 (45a2faf), T2 (fba5d34), T3 (5d847e0), T4 (33d9862) and T5 (ce2f548) done. Borrowing structs: `internal/translate/lifetimes.go`; reference results: `refresults.go`; index rewrite: `indexres.go`.
+- **Next action:** T6 (corpus, bench/translate.sh row for tokenize, imprecision count, docs, fuzzing).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): one lifetime parameter per translated struct (0025 decision 1).
@@ -23,6 +23,10 @@
 
 - 2026-11-16 (T4): reference results apply to functions only (methods are covered by T1's borrowing structs), need at least one sub-slice or address among the returns (a function returning only its parameter keeps passing ownership), and skip functions whose source parameters are stored elsewhere. Uses of a source parameter inside the returns count as reads for mode inference; the required mode (view/ref, or mutview/mut when a caller writes through the result) covers them.
 - 2026-11-16 (T4): the narrowed lifetime is the first of `a`..`z` that is not a parameter name (GBC accepts a lifetime named like a parameter, but it reads badly).
+
+- 2026-11-16 (T5): `fail/pointers.go` (M14) held only the `find` case that now translates; it was replaced by `fail/search.go` with the forms decision 4 rejects.
+- 2026-11-16 (T5): rewritten names are `i`/`ok`, then `i2`/`ok2`, …, unique per function (names used anywhere in the function or at package level are skipped), so two `:=` rewrites in one block never collide.
+- 2026-11-16 (T5): a pointer-receiver method call through the result (`p.bump(n)`) counts as a write, so a caller's parameter passed as the slice becomes a `mutview`.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -57,3 +61,7 @@
 - `planRefFuncs` finds functions whose slice/pointer results derive from parameters; `genRefFuncs` rewrites results and returns; `narrowFor` in the repair loop narrows on "borrowed here" notes at arguments of non-source parameters.
 - Fixed while testing: the required mode started at the zero value (`mOwned`), and `&p.x` in a return made `p` mutable; both covered by `TestNarrow`.
 - New fixture `testdata/translate/refs.go`, unit test `TestNarrow`. `make check` green.
+
+### Session 6: 2026-11-16, implementation (T5)
+- `planIdxFuncs` finds `&p[i]`/`nil` functions and checks every call site (errors reported at planning); `genIdxFuncs` rewrites results, returns, the `r :=` assignment and every use of `r`.
+- New fixtures `testdata/translate/search.go` and `testdata/translate/fail/search.go`. `make check` green.

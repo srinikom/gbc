@@ -62,10 +62,13 @@ tasks:
     acceptance:
       - "testdata/translate/search.go: find/indexOf-style functions returning &xs[i] or nil, used with p != nil and p == nil checks, reads and writes through p; matches go run"
       - "fail fixture: results stored, passed on, compared with another pointer, or used after the slice argument is reassigned are rejected with CANNOT diagnostics"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/translate/search.go -> search.gbc.golden: find (Item) and firstNeg (int) return (int, bool); call sites with if r := f(...); r != nil / else, r := f(...); if r == nil { return / break }, reads (p.name), writes (it.qty += 10, p.qty--, *n = -*n * 10) and a pointer-receiver call (p.bump in restock, whose items parameter becomes mutview); TestTranslateRun/search PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
+      - "testdata/translate/fail/search.go (replaces fail/pointers.go, whose find case now translates): 8 CANNOT annotations: stored, passed on, compared with another pointer, items = append(...) while the result is used, result in a struct literal, sub-slice argument, captured by a closure, function value; TestTranslateFail/search PASS"
+      - "make check green; commit ce2f548"
   - id: T6
     description: "Corpus, precision measurement, docs, fuzzing"
     deps: [T1, T2, T3, T4, T5]
