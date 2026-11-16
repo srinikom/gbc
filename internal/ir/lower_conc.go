@@ -61,7 +61,7 @@ func (b *builder) goStmt(s *ast.GoStmt) {
 			} else {
 				g.Callee = b.expr(call.Fun)
 			}
-			for i, a := range call.Args {
+			for i, a := range b.operands(call) {
 				g.Args = append(g.Args, b.argTo(a, ci.Sig.Params[i]))
 			}
 			g.Sig = ci.Sig

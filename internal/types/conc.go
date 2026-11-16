@@ -197,7 +197,7 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 		return
 	}
 	borrowed := func(params []*Type) {
-		for i, a := range call.Args {
+		for i, a := range c.info.CallArgs(call) {
 			if i < len(params) && Borrows(params[i]) {
 				c.errorf(a.Pos(), diag.Lifetime, "go statement: argument %s (type %s) holds a borrow; the goroutine may outlive the borrowed data (pass an owned value, or start it with a sync.WaitGroup: wg.Go(func() {...}))", exprStr(a), params[i])
 			} else if i < len(params) && !Send(params[i]) {

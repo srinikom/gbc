@@ -12,7 +12,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   pointers or sub-slices into storage that outlive a borrow are rejected
   (no translation to lifetime-annotated references yet), no pointer
   identity comparison, WaitGroups only in the `go func(){ defer
-  wg.Done() }()` shape, single
+  wg.Done() }()` shape, `f(g())` when `f`'s variadic parameter must
+  become an owned slice, single
   `package main` with standard imports only; `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow.

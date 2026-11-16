@@ -8,8 +8,15 @@ tasks:
       - "run fixture multi_value_args_drop.go: owned results move into parameters, unconsumed results are destroyed at the end of the statement, also when the callee panics; destructor counters in the golden; make sanitize clean"
       - "fail fixture: count mismatches, builtins (clone(pair())), go of a variadic callee, reported with the 0024 messages"
       - "gbc translate passes f(g()) through (corpus entry matches go run)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "run/multi_value_args.go (gocompat: functions, methods, func values, interface methods, variadic and generic callees, go, defer, fmt.Println/Print/Sprint/Sprintln(g()), fmt.Printf/Sprintf(g())): TestRunFixtures/multi_value_args and TestGoCompat/multi_value_args pass; .out diffed equal to go run output"
+      - "run/multi_value_args_drop.go: results moved into parameters, dropped at end of statement when only read (fmt) or held in the ... array, during unwinding when the callee panics (recovered, counters in golden), and owned by deferred calls until they run; GBC_SANITIZE=1 go test ./internal/driver -run TestRunFixtures (make sanitize) ok"
+      - "fail/multi_value_args.go (9 annotations: too many/not enough arguments (have 2, want N), result type mismatch, clone/len(pair()) and f(g(), x) 'multiple-value pair(...) in single-value context', go/defer of variadic sum, mut parameter) and fail/multi_value_args_move.go (use of moved value, reference result keeps its loan): TestFailFixtures pass"
+      - "translate: TestTranslateCorpus/run/multi_value_args passes (output equals the go run golden); translate/multivalue.go golden (parameters of f in f(g()) stay owned); translate/fail/unsupported.go CANNOT for a non-native variadic callee"
+      - "make check green (driver 122.9 s, translate 12.5 s)"
   - id: T2
     description: "fmt %T (GBC spelling), * widths and precisions, space flag, and # for x, X, o, q, U in both formatters (0024 decisions 2 and 3)"
     deps: []

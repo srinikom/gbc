@@ -55,6 +55,10 @@ type checker struct {
 	inTypeDecl   bool                   // unused (kept for state symmetry)
 	typesDone    bool                   // step 5 (cycle and Drop validation) has run
 	defErr       map[*ast.FuncDecl]bool // generic declarations with errors
+
+	// f(g()) (docs/design/0024-go-compat-gaps.md)
+	synth map[*ast.Ident]*Var // operands standing for the results of g()
+	pre   map[ast.Expr]TV     // an argument already checked by expandArgs
 }
 
 // Check type-checks a single package main.
@@ -68,6 +72,7 @@ func newInfo() *Info {
 		Defs:       map[*ast.Ident]Object{},
 		Uses:       map[*ast.Ident]Object{},
 		Calls:      map[*ast.CallExpr]*CallInfo{},
+		MultiArgs:  map[*ast.CallExpr]*MultiArg{},
 		Fields:     map[*ast.SelectorExpr]int{},
 		Implicit:   map[ast.Node]*Var{},
 		Asserts:    map[*ast.TypeAssertExpr]*AssertInfo{},

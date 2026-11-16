@@ -949,6 +949,12 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
 		return
 	}
+	if len(call.Args) == 1 {
+		if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); multi {
+			t.errorf(call.Args[0].Pos(), "%s(%s): the variadic parameter of %s becomes an owned slice (the function keeps or changes it), which the results of a call cannot fill; assign the results to variables first", fn.Name(), types.ExprString(call.Args[0]), fn.Name())
+			return
+		}
+	}
 	n := sig.Params().Len() - 1
 	st := t.gbcType(sig.Params().At(n).Type())
 	if len(call.Args) <= n {

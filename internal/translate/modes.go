@@ -92,6 +92,7 @@ func (t *translator) infer() {
 			t.modes[v] = m
 		}
 	}
+	t.multiArgCallees()
 	for iter := 0; iter < 100; iter++ {
 		changed := false
 		for _, v := range params {
@@ -1135,4 +1136,37 @@ func (t *translator) planComparator(call *ast.CallExpr) {
 		}
 	}
 	t.cmpRefs[lit] = p
+}
+
+// multiArgCallees makes the parameters of a function called as f(g()),
+// with g returning several results, owned: the results are temporaries of
+// the call, so the call site cannot borrow them
+// (docs/design/0024-go-compat-gaps.md).
+func (t *translator) multiArgCallees() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); !multi {
+				return true
+			}
+			fn := t.calleeFunc(call)
+			if fn == nil {
+				return true
+			}
+			sig := fn.Type().(*types.Signature)
+			ps := sig.Params()
+			for i := 0; i < ps.Len(); i++ {
+				if sig.Variadic() && i == ps.Len()-1 {
+					break // a native ...T takes the results itself (0019)
+				}
+				if _, ok := t.modes[ps.At(i)]; ok {
+					t.modes[ps.At(i)] = mOwned
+				}
+			}
+			return true
+		})
+	}
 }

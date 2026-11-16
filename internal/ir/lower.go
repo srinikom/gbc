@@ -1413,16 +1413,19 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 					add(p.Type)
 				}
 			default: // fmt / print; a run-time format gets a slot like an operand
-				args := n.Call.Args
+				args := b.info.CallArgs(n.Call)
 				if ci.Name == "Printf" && !ci.DynFormat {
 					args = args[1:]
 				}
+				// the results of g in defer fmt.Println(g()) are owned by
+				// the record; other operands are borrowed
+				owned := b.info.MultiArgs[n.Call] != nil
 				for _, a := range args {
 					tv := b.tv(a)
 					switch {
 					case tv.Mode == types.Constant:
 						rec.args = append(rec.args, -1)
-					case types.IsCopy(tv.Type):
+					case types.IsCopy(tv.Type) || owned:
 						add(tv.Type)
 					default:
 						add(types.NewRef(tv.Type))
@@ -1445,7 +1448,7 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 		}
 		switch rec.ci.Kind {
 		case types.CallValue:
-			for i, a := range s.Call.Args {
+			for i, a := range b.operands(s.Call) {
 				b.assign(Place{Local: rec.args[i]}, &Use{Op: b.argTo(a, rec.ci.Sig.Params[i])}, false, s.Pos())
 			}
 		case types.CallFunc, types.CallMethod:
@@ -1454,7 +1457,7 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 				b.assign(Place{Local: rec.args[i]}, &Use{Op: op}, false, s.Pos())
 			}
 		default:
-			args := s.Call.Args
+			args := b.operands(s.Call)
 			if rec.ci.Name == "Printf" && !rec.ci.DynFormat {
 				args = args[1:]
 			}
@@ -1570,9 +1573,10 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 				b.emit(&StorageDead{Local: d, P: rec.pos})
 			}
 		default:
-			args := rec.call.Args
+			args := b.info.CallArgs(rec.call)
 			f := &Fmt{Name: rec.ci.Name}
 			dyn := rec.ci.Name == "Printf" && rec.ci.DynFormat
+			var owned []LocalID // operands the record owns (defer fmt.Println(g()))
 			if rec.ci.Name == "Printf" && !dyn {
 				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
 				args = args[1:]
@@ -1585,6 +1589,9 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 					continue
 				}
 				lt := b.fn.Locals[id].Type
+				if lt.Kind != types.Ref && !types.IsCopy(lt) {
+					owned = append(owned, id)
+				}
 				switch {
 				case dyn && i == 0:
 					// the run-time format: a string (borrowed) or ref[string] slot
@@ -1595,11 +1602,18 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 					f.FormatOp = &Operand{Kind: OpRead, Place: p, Type: types.TString}
 				case lt.Kind == types.Ref && !types.IsCopy(b.typeOf(a)):
 					f.Args = append(f.Args, Operand{Kind: OpRead, Place: Place{Local: id}.WithProj(Proj{Kind: ProjDeref}), Type: lt.Elem})
+				case !types.IsCopy(lt):
+					f.Args = append(f.Args, Operand{Kind: OpRead, Place: Place{Local: id}, Type: lt})
 				default:
 					f.Args = append(f.Args, Operand{Kind: OpCopy, Place: Place{Local: id}, Type: lt})
 				}
 			}
 			b.emit(&Eval{Src: f, P: rec.pos})
+			for i := len(owned) - 1; i >= 0; i-- { // like temporaries: last first
+				if id := owned[i]; types.NeedsDrop(b.fn.Locals[id].Type) {
+					b.emit(&Drop{Place: Place{Local: id}, P: rec.pos})
+				}
+			}
 		}
 		if rec.fn >= 0 && b.dlist >= 0 {
 			// destroy the function value now: the next record of this

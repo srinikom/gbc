@@ -902,7 +902,9 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 	}
 	var consts []untyped
 	ok := true
-	for i, a := range e.Args {
+	args := c.expandArgs(e, nil) // f(g()) infers from g's results (0024)
+	defer c.endArgs(e)
+	for i, a := range args {
 		var pe ast.Expr
 		switch {
 		case i < len(pexprs):

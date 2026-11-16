@@ -33,7 +33,7 @@ func (c *checker) paramType(p *ast.Field, last bool) (*Type, bool) {
 // variadicArgs checks the arguments of a call of a variadic function:
 // fixed parameters as usual, then either one spread argument (s..., a
 // slice or view of T) or any number of arguments assignable to T.
-func (c *checker) variadicArgs(e *ast.CallExpr, params []*Var, name string) {
+func (c *checker) variadicArgs(e *ast.CallExpr, list []ast.Expr, params []*Var, name string) {
 	nfix := len(params) - 1
 	vt := params[nfix].Type
 	elem := vt.Elem
@@ -67,12 +67,12 @@ func (c *checker) variadicArgs(e *ast.CallExpr, params []*Var, name string) {
 		}
 		return
 	}
-	if len(e.Args) < nfix {
-		c.errorf(e.Rparen, diag.Type, "not enough arguments in call to %s (have %d, want at least %d)", name, len(e.Args), nfix)
-		c.argsOnly(e)
+	if len(list) < nfix {
+		c.errorf(e.Rparen, diag.Type, "not enough arguments in call to %s (have %d, want at least %d)", name, len(list), nfix)
+		c.exprs(list)
 		return
 	}
-	for i, a := range e.Args {
+	for i, a := range list {
 		pt := elem
 		if i < nfix {
 			pt = params[i].Type

@@ -36,3 +36,9 @@ loop:
 func work(wg *sync.WaitGroup) {
 	defer wg.Done() // CANNOT "GBC WaitGroups only run goroutines with wg.Go"
 }
+
+func pairOfInts() (int, int) { return 1, 2 }
+
+func keep(xs ...int) []int { return xs }
+
+var kept = keep(pairOfInts()) // CANNOT "the variadic parameter of keep becomes an owned slice"

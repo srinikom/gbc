@@ -284,6 +284,29 @@ type CallInfo struct {
 	DynFormat bool
 }
 
+// MultiArg describes the argument of f(g()) when g has several results:
+// the operands of f are the identifiers Args, each denoting the variable
+// in Vars that holds one result of Call until the end of the statement.
+type MultiArg struct {
+	Call ast.Expr // g(...), as written (possibly parenthesized)
+	Type *Type    // its result tuple
+	Args []*ast.Ident
+	Vars []*Var
+}
+
+// CallArgs returns the operands of call e: its arguments, or the results
+// of its only argument f(g()) (MultiArgs).
+func (info *Info) CallArgs(e *ast.CallExpr) []ast.Expr {
+	if m := info.MultiArgs[e]; m != nil {
+		args := make([]ast.Expr, len(m.Args))
+		for i, a := range m.Args {
+			args[i] = a
+		}
+		return args
+	}
+	return e.Args
+}
+
 // RecvInfo describes a channel receive <-ch (docs/design/0010-concurrency.md).
 type RecvInfo struct {
 	Chan    *Type // the channel type (underlying, references stripped)
@@ -326,10 +349,13 @@ type TypeSwitchInfo struct {
 
 // Info is the output of type checking.
 type Info struct {
-	Types     map[ast.Expr]TV
-	Defs      map[*ast.Ident]Object
-	Uses      map[*ast.Ident]Object
-	Calls     map[*ast.CallExpr]*CallInfo
+	Types map[ast.Expr]TV
+	Defs  map[*ast.Ident]Object
+	Uses  map[*ast.Ident]Object
+	Calls map[*ast.CallExpr]*CallInfo
+	// MultiArgs: calls f(g()) whose only argument has several results
+	// (docs/design/0024-go-compat-gaps.md).
+	MultiArgs map[*ast.CallExpr]*MultiArg
 	Fields    map[*ast.SelectorExpr]int // field index for field selections
 	Implicit  map[ast.Node]*Var         // vars declared without an identifier (unused today)
 	Asserts   map[*ast.TypeAssertExpr]*AssertInfo

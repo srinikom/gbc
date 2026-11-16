@@ -1,0 +1,35 @@
+consume a1 a2
+drop a2
+drop a1
+after consume, drops: 2
+{p1} {p2}
+drop p2
+drop p1
+after print, drops: 4
+keep 7
+kept k drops: 4
+count 2
+drop v1
+drop v2
+after count, drops: 6
+h1+h2
+after halves, drops: 6
+-- callee panics
+drop b2
+drop b1
+recovered: boom b1b2 drops: 8
+-- variadic callee panics
+drop w1
+drop w2
+recovered: count boom 2 drops: 10
+body of deferred, drops: 10
+consume c1 c2
+drop c2
+drop c1
+{d1} {d2}
+drop d2
+drop d1
+after deferred, drops: 14
+drop h1
+drop h2
+drop k

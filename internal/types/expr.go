@@ -27,6 +27,10 @@ func Unparen(e ast.Expr) ast.Expr { return unparen(e) }
 // expr checks e and records its TV. hint is only used to elide composite
 // literal types (e.g. elements of []Point{{1, 2}}).
 func (c *checker) expr(e ast.Expr, hint *Type) TV {
+	if tv, ok := c.pre[e]; ok { // checked by expandArgs
+		delete(c.pre, e)
+		return tv
+	}
 	tv := c.expr0(e, hint)
 	if tv.Type == nil {
 		tv.Type = TInvalid
@@ -191,6 +195,10 @@ func (c *checker) ident(e *ast.Ident) TV {
 	}
 	if e.Name == "iota" && len(c.iotaStack) > 0 && c.scope.Lookup("iota") == nil {
 		return TV{Mode: Constant, Type: TUInt, Val: constant.MakeInt64(c.iotaStack[len(c.iotaStack)-1])}
+	}
+	if v := c.synth[e]; v != nil { // a result of g() in f(g())
+		c.info.Uses[e] = v
+		return TV{Mode: Variable, Type: v.Type}
 	}
 	o := c.scope.Lookup(e.Name)
 	if o == nil {

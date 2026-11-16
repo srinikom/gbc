@@ -29,7 +29,12 @@ in the unresolved questions of an earlier proposal:
    callees stay rejected there, 0019), and to every `fmt` printing
    function: `fmt.Println(g())` prints the results as operands, and
    `fmt.Printf(g())` uses the first result as a run-time format (0019).
-   Builtins (`append`, `clone`, `len`, …) do not accept it.
+   A generic callee infers its type arguments from the results, as in Go.
+   A deferred `fmt` call owns the results until it runs (its other
+   operands are borrowed, 0022). Builtins (`append`, `clone`, `len`, …)
+   do not accept it. The translator keeps the parameters of a function
+   called as `f(g())` owned (they cannot borrow the results), and rejects
+   the call when `f`'s variadic parameter must become an owned slice.
 2. **`%T` prints GBC's spelling** of the operand's type. Types Go also has
    print as Go prints them (`int`, `main.P`, `*main.P` for a box, `[]int`,
    `map[string]int`, `main.Pair[int,string]`); GBC-only types print as

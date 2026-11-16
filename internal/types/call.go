@@ -181,26 +181,87 @@ func (c *checker) result(f *Func) TV {
 }
 
 func (c *checker) argsOnly(e *ast.CallExpr) {
-	for _, a := range e.Args {
+	c.exprs(c.info.CallArgs(e))
+}
+
+func (c *checker) exprs(list []ast.Expr) {
+	for _, a := range list {
 		c.expr(a, nil)
 	}
 }
 
+// expandArgs returns the operands of call e. When the only argument is a
+// call g(...) with several results, they are the identifiers standing for
+// its results (f(g()), docs/design/0024-go-compat-gaps.md); otherwise the
+// arguments as written. A call argument is checked here, with hint, and
+// the result is kept for the caller's own check of it.
+func (c *checker) expandArgs(e *ast.CallExpr, hint *Type) []ast.Expr {
+	delete(c.info.MultiArgs, e)
+	if len(e.Args) != 1 || e.Ellipsis.IsValid() {
+		return e.Args
+	}
+	a := e.Args[0]
+	g, ok := unparen(a).(*ast.CallExpr)
+	if !ok {
+		return e.Args
+	}
+	tv := c.expr(a, hint)
+	if tv.Mode != Value || tv.Type.Kind != Tuple || len(tv.Type.Elems) < 2 {
+		if c.pre == nil {
+			c.pre = map[ast.Expr]TV{}
+		}
+		c.pre[a] = tv
+		return e.Args
+	}
+	if c.synth == nil {
+		c.synth = map[*ast.Ident]*Var{}
+	}
+	m := &MultiArg{Call: a, Type: tv.Type}
+	name := exprStr(g)
+	for _, t := range tv.Type.Elems {
+		id := &ast.Ident{NamePos: g.Pos(), Name: name}
+		v := &Var{Name: name, Type: t, Pos: g.Pos(), ID: c.id(), Owner: c.fn}
+		c.synth[id] = v
+		c.info.Uses[id] = v
+		c.info.Types[id] = TV{Mode: Variable, Type: t}
+		m.Args = append(m.Args, id)
+		m.Vars = append(m.Vars, v)
+	}
+	c.info.MultiArgs[e] = m
+	return c.info.CallArgs(e)
+}
+
+// endArgs forgets an argument expandArgs checked that no one used.
+func (c *checker) endArgs(e *ast.CallExpr) {
+	if len(e.Args) == 1 {
+		delete(c.pre, e.Args[0])
+	}
+}
+
 func (c *checker) args(e *ast.CallExpr, params []*Var, name string, variadic bool) {
+	var hint *Type
+	if len(params) > 0 {
+		hint = params[0].Type
+		if variadic && len(params) == 1 {
+			hint = hint.Elem
+		}
+	}
+	list := c.expandArgs(e, hint)
+	defer c.endArgs(e)
 	if variadic && len(params) > 0 {
-		c.variadicArgs(e, params, name)
+		c.variadicArgs(e, list, params, name)
 		return
 	}
-	if len(e.Args) != len(params) {
+	if len(list) != len(params) {
 		which := "not enough"
-		if len(e.Args) > len(params) {
+		if len(list) > len(params) {
 			which = "too many"
 		}
-		c.errorf(e.Rparen, diag.Type, "%s arguments in call to %s (have %d, want %d)", which, name, len(e.Args), len(params))
-		c.argsOnly(e)
+		c.errorf(e.Rparen, diag.Type, "%s arguments in call to %s (have %d, want %d)", which, name, len(list), len(params))
+		c.exprs(list)
 		return
 	}
-	for i, a := range e.Args {
+	for i, a := range list {
 		pt := params[i].Type
 		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
 	}
@@ -728,7 +789,8 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	ci := &CallInfo{Kind: CallFmt, Name: name}
 	c.info.Calls[e] = ci
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
-	args := e.Args
+	args := c.expandArgs(e, nil) // fmt.Println(g()) prints g's results (0024)
+	defer c.endArgs(e)
 	if strings.HasPrefix(name, "F") {
 		if len(args) == 0 {
 			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)

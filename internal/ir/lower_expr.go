@@ -571,7 +571,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return b.syncCall(e, ci)
 	case types.CallFmt:
 		f := &Fmt{Name: ci.Name}
-		args := e.Args
+		args := b.operands(e)
 		if ci.Name == "Errorf" {
 			f.Name = "Sprintf"
 			b.fmtArgs(f, ci, args, true)
@@ -691,14 +691,36 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	panic("ir: unexpected builtin " + ci.Name)
 }
 
+// operands evaluates the results of g in a call f(g()) into temporaries,
+// destroyed at the end of the statement unless f consumes them, and
+// returns the identifiers standing for them; otherwise it returns e's
+// arguments (docs/design/0024-go-compat-gaps.md). Call it once per call.
+func (b *builder) operands(e *ast.CallExpr) []ast.Expr {
+	m := b.info.MultiArgs[e]
+	if m == nil {
+		return e.Args
+	}
+	pos := m.Call.Pos()
+	tup := b.temp(m.Type, pos)
+	b.assign(Place{Local: tup}, b.rvalue(m.Call), true, pos)
+	for i, v := range m.Vars {
+		t := b.temp(v.Type, pos)
+		src := Place{Local: tup}.WithProj(Proj{Kind: ProjField, Field: i})
+		b.assign(Place{Local: t}, &Use{Op: placeOp(src, v.Type)}, true, pos)
+		b.vars[v] = t
+	}
+	return b.info.CallArgs(e)
+}
+
 // lowerArgs lowers the arguments of a call with parameter types pts. For a
 // variadic callee the final parameter is a view[T]: f(s...) borrows s,
 // and f(a, b) moves the arguments into a temporary array destroyed at the
 // end of the statement (docs/design/0019-variadics.md).
 func (b *builder) lowerArgs(e *ast.CallExpr, pts []*types.Type, variadic, spread bool) []Operand {
+	list := b.operands(e)
 	if !variadic {
 		var args []Operand
-		for i, a := range e.Args {
+		for i, a := range list {
 			args = append(args, b.argTo(a, pts[i]))
 		}
 		return args
@@ -707,17 +729,17 @@ func (b *builder) lowerArgs(e *ast.CallExpr, pts []*types.Type, variadic, spread
 	vt := pts[nfix]
 	var args []Operand
 	for i := 0; i < nfix; i++ {
-		args = append(args, b.argTo(e.Args[i], pts[i]))
+		args = append(args, b.argTo(list[i], pts[i]))
 	}
 	if spread {
-		a := e.Args[nfix]
+		a := list[nfix]
 		if at := b.typeOf(a); at.Kind == types.View || at.Kind == types.MutView {
 			return append(args, b.argTo(a, vt))
 		}
 		p := b.derefAll(b.placeOrTemp(a))
 		return append(args, b.viewTemp(&SliceRef{Place: p, Pos: a.Pos()}, vt, a.Pos()))
 	}
-	rest := e.Args[nfix:]
+	rest := list[nfix:]
 	if len(rest) == 0 {
 		return append(args, zeroOp(vt))
 	}
