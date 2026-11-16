@@ -1,8 +1,8 @@
 # Progress: M24-borrowing-generics
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (d5124c1), T2 (3b59990) and T3 (911d52e) done.
-- **Next action:** T4 (translator: generic structs that borrow; M23 T1 is done).
+- **Session:** 2026-11-16, implementation: T1 (d5124c1), T2 (3b59990), T3 (911d52e) and T4 (b08aa8e) done.
+- **Next action:** T5 (performance tracking, docs, fuzzing).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -16,6 +16,8 @@
 
 - 2026-11-16 (T3, human to confirm): T3's run fixture is split. `run/generics_constraints.go` (gocompat) uses Go-compatible bodies; the 0026 forms that GBC's ownership makes non-Go (`Max[S ~[]E, E cmp.Ordered](s ref[S]) E` cloning a string result, `Min[T Lesser[T]]` with `ref` parameters) are in `run/generics_constraints_gbc.go`, checked against a hand-written Go twin.
 - 2026-11-16 (T3): a dependent constraint is resolved per type-argument list in a scope binding the declaration's parameters (`depBound`); satisfaction errors say "the constraint is not valid for these type arguments" when that resolution fails. Archetypes of dependent parameters are placeholders filled after all are created; a single `~X` term (or a type literal) gives the archetype underlying `X`.
+
+- 2026-11-16 (T4): the fixture's iterator returns `&it.s[0], false` at the end (bench/go/tokenize.go's shape); a `nil` result there is a nil-able pointer, which 0025 does not translate.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -44,3 +46,7 @@
 ### Session 3: 2026-11-16, implementation (T3)
 - `resolveBounds` marks dependent constraints; `depBound`/`boundFor` substitute; `fillDepArchetypes`; `coreInfer` (Go's core-type inference).
 - Fixtures `run/generics_constraints.go` (gocompat), `run/generics_constraints_gbc.go`, `fail/generics_constraints.go`. `make check` green.
+
+### Session 4: 2026-11-16, implementation (T4)
+- Translator: generic structs no longer rejected; `, a lifetime` appended to the type-parameter list; instance spelling `Iter[T, a]` in receivers.
+- Fixture `testdata/translate/generic_iter.go`; fail case removed. `make check` green.

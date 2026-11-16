@@ -52,10 +52,14 @@ tasks:
       - "requires M23 T1 done (cross-plan dependency); otherwise mark blocked"
       - "testdata/translate/generic_iter.go (a generic slice iterator struct and a [S ~[]E, E cmp.Ordered] helper) translates without flags and matches go run"
       - "the generic-struct case is removed from testdata/translate/fail/borrowing.go"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "cross-plan dependency met: M23 T1 done (45a2faf)"
+      - "testdata/translate/generic_iter.go -> generic_iter.gbc.golden: type Iter[T any, a lifetime] struct{ s view[T, a] }, func (it mut[Iter[T, a]]) Next() (ref[T, a], bool), Rest() view[T, a]; IsSorted[S ~[]E, E cmp.Ordered](s ref[S]) keeps its constraints; translates without flags; TestTranslateRun/generic_iter PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
+      - "the Gen[T] case removed from testdata/translate/fail/borrowing.go (12 annotations remain); TestTranslateFail PASS"
+      - "make check green; commit b08aa8e"
   - id: T5
     description: "Performance tracking, docs, fuzzing"
     deps: [T1, T2, T3, T4]
