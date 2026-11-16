@@ -56,6 +56,11 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 // fmtFn returns a generated %v formatter for composite types.
 func (g *gen) fmtFn(t *types.Type) string {
 	name := "gbc_fmtv_" + g.id(t)
+	if k := types.Under(t).Kind; k == types.Ref || k == types.MutRef {
+		// a reference has the C type of a box of the same element but
+		// prints without '&' and is never nil
+		name = "gbc_fmtr_" + g.id(t)
+	}
 	if g.have[name] {
 		return name
 	}

@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 96 programs, golden stdout, built with the leak check
+* `testdata/run/` — 97 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -32,7 +32,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
   `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
   `generics` (gocompat) and `generics_own`; M22: `multi_value_args` (gocompat)
-  and `multi_value_args_drop`, `fmt_verbs` (gocompat) and `fmt_types_gbc`; `defer_fmt_dyn` (gocompat)). Fixtures run in a fresh temporary directory and may set
+  and `multi_value_args_drop`, `fmt_verbs` (gocompat) and `fmt_types_gbc`; `defer_fmt_dyn` (gocompat), `fmt_ref_box`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
   `-sched=threads`; `// sched: user` restricts one to the scheduler). 25 are marked `// gocompat` and are also run with the Go
