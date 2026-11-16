@@ -53,7 +53,9 @@ tasks:
     acceptance:
       - "bench/fanin.go and bench/go/fanin.go added (outputs match); results for 1, 2 and 8 workers recorded in docs/performance.md"
       - "progress records whether the global lock is still the top contention point for channel paths; if it is, a Plan change request proposing per-channel locks with the numbers is filed (not implemented here)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T5
     description: "Milestone performance bar, docs"

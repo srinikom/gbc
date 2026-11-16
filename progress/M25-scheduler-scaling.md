@@ -24,7 +24,7 @@
 - (none open)
 
 ## Plan change requests
-- (none open)
+- 2026-11-16 (T4, open): **per-channel locks**. The scheduler lock (gbc_sched_mu) is still the top contention point on channel paths after T1-T3: every send/receive takes it once; fanin on 8 workers 3.2M acquisitions, 2.0M contended (0.516 s vs Go 0.309 s); workerpool 800k acquisitions, 715k contended (0.133 s vs Go 0.083 s); the run-queue lock is negligible (11k / 36 contended). Proposal: a lock word per channel (select locks its channels in address order, as Go does); WaitGroup waiters keep gbc_sched_mu (rare since T2). Expected effect: programs using several channels (workerpool: jobs and results) split their contention; a single hot channel (fanin) would not improve from this alone (its lock is the same lock in Go), so fanin's gap would need a separate look at the contended lock path (spin then futex). Cost: select with N channels takes N locks; deadlock detection already uses atomic counters. Not implemented (plan: measure-gated).
 
 ## Blockers
 - (none)

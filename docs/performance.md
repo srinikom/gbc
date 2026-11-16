@@ -206,3 +206,33 @@ and one lock acquisition per `go` statement, plus 400 spins before the
 scheduler lock sleeps (spawn on 8 workers 1.74 → 1.24 s).
 Non-concurrent programs are unaffected: they compile without
 `GBC_THREADS`.
+
+### Channel contention (M25 T4, 2026-11-16)
+
+`bench/fanin.go` (new; 16 producers × 100k values into one channel of
+capacity 128, one consumer; Go twin `bench/go/fanin.go`, same output).
+Best of 3, seconds; `GBC_MAXPROCS` / `GOMAXPROCS` = workers. Lock
+counts from a `-DGBC_LOCKSTATS` build (`gbc build -cc` with a wrapper
+adding the flag): acquisitions of the scheduler lock (`gbc_sched_mu`,
+channels and WaitGroup waiters) and of the run-queue lock (`gbc_qmu`).
+
+| benchmark | workers | gbc | go | sched lock (contended) | run-queue lock (contended) |
+|---|---|---|---|---|---|
+| fanin | 1 | 0.090 | 0.092 | 3 200 000 (0) | 0 |
+| fanin | 2 | 0.364 | 0.278 | 3 200 000 (3 172 917) | 1 (0) |
+| fanin | 8 | 0.516 | 0.309 | 3 200 000 (1 999 111) | 214 789 (11 138) |
+| workerpool | 1 | 0.136 | 0.158 | 800 002 (0) | 0 |
+| workerpool | 2 | 0.100 | 0.093 | 800 005 (171 099) | 1 (0) |
+| workerpool | 8 | 0.133 | 0.083 | 800 005 (715 124) | 7 587 (36) |
+| pingpong | 1 | 0.033 | 0.094 | 800 001 (0) | 0 |
+| pingpong | 2 | 0.052 | 0.113 | 800 002 (0) | 2 896 (0) |
+| pingpong | 8 | 0.052 | 0.123 | 800 003 (1) | 2 661 (0) |
+
+Every channel operation takes the scheduler lock once; with more than
+one worker it is the most contended lock in channel-heavy programs
+(62–99% of acquisitions in `fanin`, 89% in `workerpool` on 8 workers;
+the run-queue lock is negligible). `fanin` uses one channel, so a lock
+per channel would not reduce its contention (Go's per-channel lock is
+just as contended there); `workerpool`'s two channels would split it.
+`pingpong` stays on one worker (handoff through `runnext`) and is
+uncontended.
