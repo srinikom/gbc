@@ -7,7 +7,9 @@ tasks:
       - "bench/go/tokenize.go translates without flags; the output compiles, runs leak-free and prints what go run prints"
       - "testdata/translate/lexer.go (a cursor/lexer over []byte with a peek method and a slice iterator, written to the field) translates to a borrowing struct; golden reviewed; matches go run"
       - "translating twice gives identical output (determinism check in TestTranslateRun)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T2
     description: "Pointer fields to values owned elsewhere: ref[T, a] / mut[T, a] fields (0025 decision 1)"

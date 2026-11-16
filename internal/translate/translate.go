@@ -155,6 +155,11 @@ type translator struct {
 	deferWraps map[*ast.DeferStmt][]string
 	rcTypes    map[*types.TypeName]bool
 
+	// lifetime inference (0025), planned once
+	borrowStructs map[*types.TypeName]*borrowStruct
+	lifeResults   map[*types.Func]map[int]*lifeResult
+	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
+
 	// per generation round
 	ed        []*editor
 	handled   map[*ast.Ident]bool
@@ -239,6 +244,7 @@ func (t *translator) run() *Result {
 	t.unsupported()
 	t.planMutexes()
 	t.planGlobals()
+	t.planBorrowStructs()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

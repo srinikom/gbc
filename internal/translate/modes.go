@@ -113,6 +113,9 @@ func (t *translator) infer() {
 			break
 		}
 	}
+	for v, m := range t.lifeParams {
+		t.modes[v] = m // stored into a borrowing field (0025)
+	}
 	for v, m := range t.modes {
 		if m != mOwned {
 			t.borrowed[v] = m

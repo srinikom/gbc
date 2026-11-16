@@ -23,6 +23,7 @@ func (t *translator) generate() []*rendered {
 	for _, f := range t.files {
 		t.genSignatures(f)
 		t.genTypes(f)
+		t.genBorrowStructs(f)
 		t.genPatterns(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
@@ -206,6 +207,10 @@ func (t *translator) gbcType(ty types.Type) string {
 			return "<-chan " + t.gbcType(u.Elem())
 		}
 		return "chan " + t.gbcType(u.Elem())
+	case *types.Named:
+		if s, ok := t.borrowStructName(u); ok {
+			return s // S[a]: in receivers (0025)
+		}
 	}
 	return t.typeString(ty)
 }
@@ -293,7 +298,11 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			} else {
 				m = mOwned
 			}
-			parts = append(parts, n.Name+" "+t.paramType(m, ty))
+			pt := t.paramType(m, ty)
+			if _, life := t.lifeParams[v]; life && strings.HasSuffix(pt, "]") {
+				pt = strings.TrimSuffix(pt, "]") + ", a]" // the receiver's lifetime (0025)
+			}
+			parts = append(parts, n.Name+" "+pt)
 		}
 		if any {
 			t.replaceNode(field, strings.Join(parts, ", "))

@@ -32,6 +32,12 @@ func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
    from a borrowing field gets the named lifetime (`view[byte, a]`,
    `ref[int, a]`), so it borrows the data, not the struct, and the struct
    can be advanced while the result is in use (0008).
+   As implemented (M23 T1): a result a caller writes through
+   (`*c.at(i) += 1`) is `mut[T]` / `mutview[T]` with the receiver's
+   elided lifetime instead: `mut[T, a]` from a `mut[S[a]]` receiver would
+   let two calls hold exclusive references to one element, and GBC
+   rejects it. A slice parameter stored into a borrowing field
+   (`l.src = src`) takes the struct's lifetime (`src view[byte, a]`).
 3. **Functions returning pointers or sub-slices into reference
    parameters** get elided signatures (`func f(xs view[int]) ref[int]`):
    the result borrows every reference argument, which is always sound.

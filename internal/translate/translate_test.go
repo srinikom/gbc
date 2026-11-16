@@ -131,6 +131,10 @@ func TestTranslateRun(t *testing.T) {
 				t.Fatalf("translation failed:\n%s", diagList(res.Errors))
 			}
 			out := res.Files[filepath.Base(file)]
+			// translating again gives identical output (internal/translate/AGENTS.md)
+			if again, err := Translate([]string{file}, fixtureOptions(src)); err != nil || !bytes.Equal(again.Files[filepath.Base(file)], out) {
+				t.Errorf("a second translation differs (err %v)", err)
+			}
 			golden := strings.TrimSuffix(file, ".go") + ".gbc.golden"
 			if *update {
 				os.WriteFile(golden, out, 0o644)
@@ -273,7 +277,7 @@ func TestTranslateCorpus(t *testing.T) {
 		// every goroutine writes the one shared slice (GBC: split)
 		"spawn.go":      {fail: "mutably borrowed"},
 		"textproc.go":   {},
-		"tokenize.go":   {fail: "Go pointers into a value's storage cannot outlive a borrow"},
+		"tokenize.go":   {}, // borrowing structs (M23, 0025)
 		"workerpool.go": {},
 	}
 	names, _ := filepath.Glob(filepath.Join(root, "bench", "go", "*.go"))
