@@ -1,10 +1,11 @@
 # Progress: M22-go-compat-gaps
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation session 5: T4 done (`79e7b59`).
-- **Done:** T1 (multi-value call arguments), T2 (`%T`, `*`, space and `#` flags), T3 (`%#v`), T4 (embedded basic types).
-- **Next action:** T5 (translator: element-writing variadics to `mutview[T]`).
-- **Note:** `make sanitize` once reported a 96-byte LeakSanitizer leak in `conc_abort/user` (allocated in C `main`; `-panic=abort` runs no destructors); it passed 6/6 alone and on the rerun. Intermittent and unrelated to M22; worth a maintenance look.
+- **Session:** 2026-11-16, implementation session 7: T6 done; all M22 tasks done.
+- **Done:** T1–T6.
+- **Next action:** close-out (planning session): retrospective, move the plan to plans/done/. Then the next active plan (M23).
+- **Note:** `make sanitize` once reported an intermittent 96-byte LeakSanitizer leak in `conc_abort/user` (`-panic=abort` runs no destructors); unrelated to M22, worth a maintenance look.
+- **For review:** the Decisions marked "Human to confirm in review" (T1, T2, T3).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): no `...mut T` syntax; the translator maps element-writing Go variadics to a `mutview[T]` parameter (0024 decision 6).
@@ -54,3 +55,10 @@
 ### Session 5: 2026-11-16, implementation (T4)
 - `make check` green at `f9def74` before starting.
 - T4: `checkEmbedded` accepts predeclared basic types and boxes of them (the field name already came from the identifier). The `BadBasic` case of fail/embed_types was removed; the replacement message is unreachable from source (GBC has no type aliases and Go's parser accepts only type names there). Fixtures run/embed_basic (gocompat, identical to go run, translated by the corpus), fail/embed_basic, fail/embed_basic_move. `make check` green; committed `79e7b59`.
+
+### Session 6: 2026-11-16, implementation (T5)
+- `make check` green at `ee61651` before starting.
+- T5: mode inference already gave element-writing variadics `mMutView`; generation now emits `mutview[T]` (`genFields`) and `genMutVariadicCall` passes `mut(s[:])`, `mut([N]T{...}[:])` or `mut([0]T{}[:])`. `genCall` no longer adapts variadic arguments as if they were the slice parameter. New translate/mutvariadic (identical to go run, also sanitized); no existing golden changed; FuzzTranslate 60 s clean. `make check` green; committed `476d0d6`.
+
+### Session 7: 2026-11-16, implementation (T6)
+- Docs: 0019, 0020, 0021, 0023 no longer list the gaps; 0024 implemented with Tests; gbc_vs_go.md fmt section and checklist; README example (checked against go run). `make fuzz FUZZTIME=120s` clean; `make check` green.

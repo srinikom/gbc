@@ -601,8 +601,11 @@ sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
   `os/exec`, directories and `os.Stat`, `io.Copy`, `time` formatting and
   timers, `errors.As`, `strings.Builder` wrapped by other writers, and
   `strconv.Append*`.
-* `fmt` follows Go's formatting, including sorted map keys and `%v`
-  floats such as `1e+21`.
+* `fmt` follows Go's formatting, including sorted map keys, `%v` floats
+  such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
+  (`0024-go-compat-gaps.md`). `%T` of GBC-only types prints their GBC
+  spelling (`ref[main.P]`, `view[int]`); `%#v` prints nested boxes as
+  `&main.P{...}` where Go prints an address. `%p` is not supported.
 
 ## 11. Porting Go code: `gbc translate`
 
@@ -726,7 +729,10 @@ Benchmarks only measure performance; they don't show memory safety.
    (`&T{...}`); booleans, numbers and strings box implicitly. Mark
    mutating interface methods with `mut`.
 5. A variadic parameter `...T` is a borrowed view: a function that keeps
-   or changes its arguments must `clone` them or take a `[]T` instead.
+   its arguments must `clone` them or take a `[]T` instead, and one that
+   changes them takes a `mutview[T]` (`f(mut(s[:]))`). `f(g())`,
+   embedded basic types (`struct{ int }`) and Go's `fmt` verbs work as
+   in Go.
 6. Pass channel handles to goroutines with `clone(ch)`. Use `wg.Go` for
    goroutines that read shared data.
 7. Move mutex-protected data into `mutex[T]`, and turn mutable globals

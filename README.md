@@ -254,6 +254,22 @@ var st Stack[os.File]    // destroyed with st: every file closed
 fmt.Println(Sum([]float64{1.5, 2}[:]), cmp.Compare(2, 3))
 ```
 
+Ordinary Go needs no rewriting for multi-value arguments, embedded basic
+types or `fmt`'s `%T`, `%#v`, flags and `*` widths
+([`0024-go-compat-gaps.md`](docs/design/0024-go-compat-gaps.md)):
+
+```go
+func divmod(a, b int) (int, int) { return a / b, a % b }
+
+type Tagged struct {
+	int
+	name string
+}
+
+fmt.Println(divmod(7, 2))                          // 3 1
+fmt.Printf("%T %#v %*d\n", Tagged{}, Tagged{1, "a"}, 4, 7) // main.Tagged main.Tagged{int:1, name:"a"}    7
+```
+
 ```console
 $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go

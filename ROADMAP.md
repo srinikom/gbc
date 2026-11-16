@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M22-go-compat-gaps](plans/active/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(5/6 tasks done; approved 2026-11-16)_
+- [M22-go-compat-gaps](plans/active/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(6/6 tasks done; approved 2026-11-16)_
 - [M23-translator-lifetimes](plans/active/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(0/6 tasks done; approved 2026-11-16)_
 - [M24-borrowing-generics](plans/active/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(0/5 tasks done; approved 2026-11-16)_
 - [M25-scheduler-scaling](plans/active/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(0/5 tasks done; approved 2026-11-16)_

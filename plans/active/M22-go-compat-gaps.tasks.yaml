@@ -84,5 +84,10 @@ tasks:
     acceptance:
       - "0019, 0020, 0021 and 0023 no longer list the lifted gaps; 0024 marked implemented (M22) with its Tests section; docs/limitations.md, gbc_vs_go.md (incl. porting checklist) and README updated; docs/testing.md counts updated"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "0019 (unresolved questions: %T/*/flags arrived, ...mut T answered by mutview[T], f(g()) works), 0020 (multi-value calls supported), 0021 (embedding basic types allowed), 0023 (%T prints instance names) no longer list the lifted gaps; 0024 Status: implemented (M22) with a Tests section; docs/limitations.md updated in each task's commit (fmt bullet, translator variadic note); gbc_vs_go.md fmt section and porting checklist item 5; README example (verified identical in gbc run and go run); docs/testing.md counts updated per task (100 run programs, 27 gocompat, 64 fail programs / 569 annotations, 20 translate programs)"
+      - "make fuzz FUZZTIME=120s: PASS (FuzzCompile, nothing found)"
+      - "make check green"

@@ -200,7 +200,8 @@ generic vector type; same source for both compilers) — see PROGRESS.
   not supported. (Embedding an instance works as in Go: `struct{
   Pair[int, float64] }` has a field named `Pair`.)
 * Type sets cannot contain interfaces; `float32` does not exist in GBC.
-* `fmt` `%T` (unsupported for all types) would print instance names.
+* `fmt` `%T` prints instance names as Go does (`main.Pair[int,string]`,
+  since M22, docs/design/0024-go-compat-gaps.md).
 
 ## Tests
 

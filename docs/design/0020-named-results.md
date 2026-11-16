@@ -90,5 +90,5 @@ func borrowed() (n int) {
 ## Unresolved questions
 
 None. (Passing a multi-value call directly as the arguments of another
-call, `fmt.Println(f())`, remains unsupported; it is independent of
-named results.)
+call, `fmt.Println(f())`, is independent of named results; it is
+supported since M22, docs/design/0024-go-compat-gaps.md.)

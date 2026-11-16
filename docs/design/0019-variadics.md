@@ -117,4 +117,8 @@ go sum(1, 2)          // error[unsupported]: go statement: sum is variadic ...
 * `%p` is not supported by either formatter (`%T`, `*` widths and
   precisions and the `#`/space flags arrived with M22,
   docs/design/0024-go-compat-gaps.md).
-* Mutable variadic parameters (`...mut T`) are not provided.
+* Mutable variadic parameters (`...mut T`) are not provided: a callee that
+  writes its variadic elements takes a `mutview[T]` parameter, and `gbc
+  translate` maps such Go variadics to one (M22,
+  docs/design/0024-go-compat-gaps.md decision 6). `f(g())` with a
+  multi-value `g` works since M22 as well.

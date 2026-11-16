@@ -1,6 +1,6 @@
 # 0024 â€” Go compatibility gaps
 
-Status: accepted (M22, 2026-11-16). Builds on 0014 (`fmt`), 0019 (variadics), 0020
+Status: implemented (M22, 2026-11-16). Builds on 0014 (`fmt`), 0019 (variadics), 0020
 (named results), 0021 (embedding), 0016 (translator).
 
 ## Motivation
@@ -141,6 +141,31 @@ go sum(two())             // error[unsupported]: go statement: sum is variadic â
 Purely additive: no program accepted today changes meaning. More gocompat
 programs and translated programs compile. `%T` of GBC-only types and
 `%#v` of nested boxes differ from Go by design.
+
+## Tests
+
+* `testdata/run/multi_value_args.go` (`// gocompat`): `f(g())` for
+  functions, methods, function values, interface methods, variadic and
+  generic callees, `go`, `defer` and every `fmt` function.
+* `testdata/run/multi_value_args_drop.go`: results moved into
+  parameters or destroyed at the end of the statement, also when the
+  callee panics; deferred calls owning the results.
+* `testdata/fail/multi_value_args.go`, `testdata/fail/multi_value_args_move.go`.
+* `testdata/run/fmt_verbs.go` (`// gocompat`): `%T`, `*` widths and
+  precisions, the space and `#` flags, `%U`, with constant and run-time
+  formats; `testdata/run/fmt_types_gbc.go`: `%T` of GBC-only types;
+  `testdata/fail/fmt_verbs.go`: non-integer `*` operands.
+* `testdata/run/fmt_gosyntax.go` (`// gocompat`) and
+  `testdata/run/fmt_gosyntax_gbc.go`: `%#v`.
+* `TestStdDifferentialFmt`: every flag, width and precision combination
+  (including `%#v` and `*` operands) for integers, floats and strings,
+  ~80k lines compared with Go.
+* `testdata/run/embed_basic.go` (`// gocompat`),
+  `testdata/fail/embed_basic.go`, `testdata/fail/embed_basic_move.go`:
+  embedded basic types.
+* `testdata/translate/multivalue.go` and `testdata/translate/mutvariadic.go`
+  (translations compared with `go run`); the gocompat fixtures above are
+  translated by `TestTranslateCorpus`.
 
 ## Unresolved questions
 
