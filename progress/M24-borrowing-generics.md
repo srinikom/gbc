@@ -12,7 +12,7 @@
 - 2026-11-16 (T1): an instance keeps the lifetime fields of its declaration's parameter list; `Iter[int]` (TypeName) has `LifeParams`, and `Iter[T, a]` passes the trailing arguments as lifetime arguments. Generic functions take no explicit lifetime arguments (lifetimes are never inferred from or into type arguments).
 - 2026-11-16 (T1): duplicate names across type and lifetime parameters report "T redeclared".
 
-- 2026-11-16 (T2): no borrow-checker change was needed: archetype and concrete instances keep their lifetime parameters (T1), the archetype instance is borrow checked with parameter origins, and errors at a generic definition are reported once (instances share the source positions and diagnostics are deduplicated). Verified by fixtures with two instances per generic.
+- 2026-11-16 (T2): no borrow-checker change was needed: archetype and concrete instances keep their lifetime parameters (T1), the archetype instance is borrow checked with parameter origins, and errors at a generic definition are reported once: `gbc check fail/generics_borrow.go` prints the `Reset` and `Pick` errors once each although both generics have two instances.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)

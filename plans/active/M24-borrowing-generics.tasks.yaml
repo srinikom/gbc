@@ -25,7 +25,7 @@ tasks:
     since: 2026-11-16
     evidence:
       - "testdata/run/generics_borrow.go: Iter[int] yields first/second/third still in use after advancing; Iter[Word] over Drop elements; Larger(&n, &m) then m = 20 accepted (result borrows only x); Tally[K comparable, a lifetime] with Drop writing through mut[Log, a], one block per tally; golden records the Drop lines; TestRunFixtures/generics_borrow PASS, also with GBC_SANITIZE=1 -count=1"
-      - "testdata/fail/generics_borrow.go: Reset storing an elided view into a[T, a] field and Pick returning y each reported once at the definition although Iter and Pick have two instances (int and string); the fixture test rejects unexpected diagnostics, so a per-instance duplicate would fail it; xs does not live long enough; ys reassigned while borrowed"
+      - "testdata/fail/generics_borrow.go: Reset storing an elided view into a[T, a] field and Pick returning y each reported once at the definition although Iter and Pick have two instances (int and string); gbc check prints each of the two errors exactly once (lines 15 and 20); xs does not live long enough; ys reassigned while borrowed"
       - "testdata/fail/generics_borrow_types.go: borrowing generic structs in a slice, map, box (&Iter[string]{...}) and channel; ref[Iter[T, a], a] field (one level of borrowing)"
       - "found and fixed separately: &S{...} of a borrowing struct was accepted (use-after-free under ASan): commit 00afdbd, fail/borrow_box_lit.go, progress/maintenance.md"
       - "make check green; commit 3b59990"
