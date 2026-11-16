@@ -7,7 +7,9 @@ tasks:
       - "run fixture error_wrap.go (// gocompat): wrapping owned errors and sentinels, nested wraps, printing; output identical to go run"
       - "run fixture error_wrap_drop.go: a chain of errors with Drop counters destroyed innermost last on return and while unwinding; make sanitize clean"
       - "fail fixture: second %w, errors.Join, %w of ref[error], use after moving into %w, with the 0028 messages"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T2
     description: "Unwrap protocol for user types and the stdlib (os.PathError, strconv.NumError); errors.Unwrap with the static nil error; errors.Is through chains (0028 decisions 2-4)"

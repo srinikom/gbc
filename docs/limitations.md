@@ -36,8 +36,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `docs/design/0014-stdlib.md`; calls need explicit borrows
   (`strings.Contains(&s, &"x")`); results are copies (no zero-copy
   substrings); `strconv.FormatFloat` has no `x`/`X` formats, no
-  `strconv.Append*`; no `strings.Reader`/`Replacer`, `errors.As`, `Unwrap`
-  chains or `%w`; `sort`/`slices` are built-ins (not
+  `strconv.Append*`; no `strings.Reader`/`Replacer`, `errors.As` or `Unwrap`
+  chains (M27 in progress); `fmt.Errorf` wraps one error with `%w` (moved
+  in), no `errors.Join`, and a package-level error may wrap only
+  `errors.New`/`fmt.Errorf` values or package-level errors; with a
+  non-constant format, `%w` prints like `%v` (also for operands that are
+  not errors, where Go prints `%!w(...)`) and nothing is wrapped; `sort`/`slices` are built-ins (not
   generic library code) and all sorts are stable (Go's unstable sorts may order ties
   differently); `slices.Equal`/`Contains`/`Index` need basic element
   types. `unicode` tables follow the host Go's Unicode version when
@@ -148,7 +152,7 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Interfaces: owned interface values of non-basic types need a box
   (`&T{...}`; booleans, numbers and strings box implicitly, M17); only
   `error` values compare (by identity, M13.2); no consuming assertions
-  (moving the dynamic value out), no `errors.As`/`%w`; comma-ok assertions are shared-only and need a
+  (moving the dynamic value out), no `errors.As`; comma-ok assertions are shared-only and need a
   zeroable target; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
 * Maps: the borrow checker treats a whole map as one place (two entry

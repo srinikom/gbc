@@ -1204,15 +1204,18 @@ func (f *fgen) binop(r *ir.BinOp) string {
 	x, y := f.operand(r.X), f.operand(r.Y)
 	if types.IsErrorish(xt) {
 		// identity comparison (docs/design/0014-stdlib.md)
-		es := "NULL"
+		es, ws := "NULL", "NULL"
 		if tn := f.prog.Info.ErrorString; tn != nil {
 			es = "&" + f.dynType(tn.Type()).name
+		}
+		if tn := f.prog.Info.WrapError; tn != nil {
+			ws = "&" + f.dynType(tn.Type()).name
 		}
 		neg := ""
 		if r.Op == token.NEQ {
 			neg = "!"
 		}
-		return fmt.Sprintf("(%sgbc_err_eq(%s, %s, %s))", neg, x, y, es)
+		return fmt.Sprintf("(%sgbc_err_eq(%s, %s, %s, %s))", neg, x, y, es, ws)
 	}
 	if types.IsString(xt) {
 		switch r.Op {

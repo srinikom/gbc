@@ -574,6 +574,26 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		args := b.operands(e)
 		if ci.Name == "Errorf" {
 			f.Name = "Sprintf"
+			if ci.Wrap >= 0 {
+				// %w (docs/design/0028-error-wrapping.md): the operand
+				// becomes an owned error first, is formatted like %v,
+				// then moves into the new error
+				errT := b.info.ErrorWrap.Params[1].Type
+				wrapped := b.temp(errT, e.Pos())
+				fargs := args[1:]
+				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
+				for i, a := range fargs {
+					if i == ci.Wrap {
+						b.assign(Place{Local: wrapped}, &Use{Op: b.exprTo(a, errT)}, true, a.Pos())
+						f.Args = append(f.Args, Operand{Kind: OpRead, Place: Place{Local: wrapped}, Type: errT})
+						continue
+					}
+					f.Args = append(f.Args, b.exprRead(a))
+				}
+				msg := b.temp(types.TString, e.Pos())
+				b.assign(Place{Local: msg}, f, true, e.Pos())
+				return &Call{Func: b.info.ErrorWrap, Args: []Operand{placeOp(Place{Local: msg}, types.TString), placeOp(Place{Local: wrapped}, errT)}}
+			}
 			b.fmtArgs(f, ci, args, true)
 			msg := b.temp(types.TString, e.Pos())
 			b.assign(Place{Local: msg}, f, true, e.Pos())

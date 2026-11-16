@@ -14,16 +14,38 @@ type __gbc_errorString struct {
 
 func (e ref[__gbc_errorString]) Error() string { return clone(e.s) }
 
+// __gbc_wrapError is made by fmt.Errorf with %w (Go's *fmt.wrapError): it
+// owns the wrapped error (docs/design/0028-error-wrapping.md). Its
+// identity works like errorString's: id first.
+type __gbc_wrapError struct {
+	id  uint64
+	msg string
+	err error
+}
+
+func (e ref[__gbc_wrapError]) Error() string { return clone(e.msg) }
+
+func (e ref[__gbc_wrapError]) Unwrap() ref[error] { return &e.err }
+
 // __gbc_errID returns a fresh identity (an atomic counter in the runtime).
 func __gbc_errID() uint64
 
 func __gbc_errorsNew(s string) error { return &__gbc_errorString{id: __gbc_errID(), s: s} }
 
+// __gbc_errorWrap is fmt.Errorf with %w: s is the formatted text.
+func __gbc_errorWrap(s string, err error) error {
+	return &__gbc_wrapError{id: __gbc_errID(), msg: s, err: err}
+}
+
 // __gbc_errorCopy copies a sentinel error (a package-level error
-// initialized by errors.New or fmt.Errorf) keeping its identity.
+// initialized by errors.New or fmt.Errorf, which wraps only such errors)
+// keeping the identities of the whole chain.
 func __gbc_errorCopy(e ref[error]) error {
 	if s, ok := e.(__gbc_errorString); ok {
 		return &__gbc_errorString{id: s.id, s: clone(s.s)}
+	}
+	if w, ok := e.(__gbc_wrapError); ok {
+		return &__gbc_wrapError{id: w.id, msg: clone(w.msg), err: __gbc_errorCopy(&w.err)}
 	}
 	return nil
 }

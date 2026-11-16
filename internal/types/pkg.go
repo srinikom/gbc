@@ -354,12 +354,42 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 			if id, ok := sel.X.(*ast.Ident); ok {
 				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg == nil && (pk.Path == "errors" && sel.Sel.Name == "New" || pk.Path == "fmt" && sel.Sel.Name == "Errorf") {
 					v.Sentinel = IsErrorType(t)
+					if ci := c.info.Calls[call]; ci != nil && ci.Kind == CallFmt && ci.Wrap >= 0 && !c.sentinelOperand(call.Args[ci.Wrap+1]) {
+						c.errorf(call.Args[ci.Wrap+1].Pos(), diag.Send, "package-level variable %s can wrap with %%w only errors.New/fmt.Errorf values or package-level errors, so that it is known to be safe to share between goroutines", v.Name)
+					}
 					return
 				}
 			}
 		}
 	}
 	c.errorf(e.Pos(), diag.Send, "package-level variable %s of interface type %s must be initialized from a concrete value (or errors.New/fmt.Errorf), so that it is known to be safe to share between goroutines", v.Name, t)
+}
+
+// sentinelOperand reports whether e, the %w operand of a package-level
+// fmt.Errorf, is an errors.New/fmt.Errorf call or a package-level
+// variable: values whose copies keep their identity and that goroutines
+// may share (docs/design/0028-error-wrapping.md).
+func (c *checker) sentinelOperand(e ast.Expr) bool {
+	e = Unparen(e)
+	switch e := e.(type) {
+	case *ast.Ident:
+		v, ok := c.info.Uses[e].(*Var)
+		return ok && v.Global
+	case *ast.SelectorExpr:
+		if v, ok := c.info.Uses[e.Sel].(*Var); ok {
+			return v.Global
+		}
+	case *ast.CallExpr:
+		if sel, ok := e.Fun.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok {
+				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg == nil && (pk.Path == "errors" && sel.Sel.Name == "New" || pk.Path == "fmt" && sel.Sel.Name == "Errorf") {
+					ci := c.info.Calls[e]
+					return ci == nil || ci.Kind != CallFmt || ci.Wrap < 0 || c.sentinelOperand(e.Args[ci.Wrap+1])
+				}
+			}
+		}
+	}
+	return false
 }
 
 // initOrder computes the package's variable initialization order and

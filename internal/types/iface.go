@@ -147,6 +147,9 @@ func GoName(t *Type) string {
 			return "error"
 		}
 		name := strings.TrimPrefix(tn.Name, "__gbc_") // prelude types: errors.errorString
+		if tn.Name == "__gbc_wrapError" && tn.Pkg != nil && tn.Pkg.Hidden {
+			return "fmt.wrapError" // Go's name for fmt.Errorf with %w
+		}
 		if tn.Origin != nil {
 			name = tn.Origin.Name + "[" + goNames(tn.TArgs, ",") + "]"
 		}

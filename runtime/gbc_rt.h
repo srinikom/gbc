@@ -944,11 +944,13 @@ static gbc_sbytes gbc_strBytes(gbc_string s) {
 }
 
 /* a == b for error values: both nil, the same value, or errors.New values
- * (es: their dynamic type) with the same identity. */
-static bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es) {
+ * (es: their dynamic type) or fmt.Errorf %w values (ws) with the same
+ * identity (their first field). */
+static bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, const gbc_type *ws) {
 	if (!a.vt || !b.vt) return a.vt == b.vt;
 	if (a.data == b.data) return true;
-	return es && a.vt->type == es && b.vt->type == es && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
+	const gbc_type *t = a.vt->type;
+	return t && (t == es || t == ws) && b.vt->type == t && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
 }
 
 static void gbc_iface_drop(gbc_iface *p) {
@@ -961,6 +963,15 @@ static void gbc_iface_drop(gbc_iface *p) {
 }
 
 static void gbc_iface_fmt(gbc_buf *b, const gbc_iface *p, const gbc_fmt *f) {
+	if (f->verb == 'w') {
+		/* fmt.Errorf's %w (docs/design/0028-error-wrapping.md): %v, and
+		 * Go's %!w(<nil>) for a nil error */
+		if (!p->vt) { gbc_buf_cstr(b, "%!w(<nil>)"); return; }
+		gbc_fmt v = *f;
+		v.verb = 'v';
+		p->vt->type->fmt(b, p->data, &v);
+		return;
+	}
 	if (!p->vt) { gbc_pad(b, "<nil>", 5, f, false); return; }
 	p->vt->type->fmt(b, p->data, f);
 }
@@ -1094,6 +1105,12 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			const char *t = x.fmt ? x.T : "<nil>";
 			gbc_pad(b, t, (int64_t)strlen(t), &f, false);
 			continue;
+		}
+		if (verb == 'w') {
+			/* fmt.Errorf with a non-constant format: %w prints as %v
+			 * (nothing is wrapped; docs/design/0028-error-wrapping.md) */
+			if (!x.fmt) { gbc_buf_cstr(b, "%!w(<nil>)"); continue; }
+			verb = 'v';
 		}
 		if (!strchr("vdstfgexXcqboU", verb) || verb == 0) {
 			gbc_buf_cstr(b, "%!");

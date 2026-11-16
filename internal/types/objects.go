@@ -282,6 +282,9 @@ type CallInfo struct {
 	Spread bool
 	// DynFormat: fmt.Printf-like call whose format is not a constant.
 	DynFormat bool
+	// Wrap: for fmt.Errorf, the index of the %w operand after the format
+	// (-1: none; docs/design/0028-error-wrapping.md).
+	Wrap int
 }
 
 // MultiArg describes the argument of f(g()) when g has several results:
@@ -361,10 +364,12 @@ type Info struct {
 	Asserts   map[*ast.TypeAssertExpr]*AssertInfo
 	Switches  map[*ast.TypeSwitchStmt]*TypeSwitchInfo
 	ErrorsNew *Func // prelude constructor behind errors.New / fmt.Errorf
+	ErrorWrap *Func // prelude constructor behind fmt.Errorf with %w (0028)
 	// Prelude support for error identity (docs/design/0014-stdlib.md).
 	ErrorCopy   *Func     // copy of a sentinel error
 	ErrorsIs    *Func     // errors.Is
 	ErrorString *TypeName // dynamic type of errors.New values
+	WrapError   *TypeName // dynamic type of fmt.Errorf values with %w (0028)
 	// RuntimeErrorNew makes the error recovered from a runtime error.
 	RuntimeErrorNew *Func
 	// fmt.Fprint* (docs/design/0015-stdlib-io.md): write the formatted

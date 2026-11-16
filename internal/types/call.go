@@ -787,7 +787,7 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		c.argsOnly(e)
 		return invalid
 	}
-	ci := &CallInfo{Kind: CallFmt, Name: name}
+	ci := &CallInfo{Kind: CallFmt, Name: name, Wrap: -1}
 	c.info.Calls[e] = ci
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	args := c.expandArgs(e, nil) // fmt.Println(g()) prints g's results (0024)
@@ -817,8 +817,18 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 			for _, v := range vs {
 				nverbs += v.Operands()
 			}
+			nwrap := 0
+			for _, v := range vs {
+				if v.Verb == 'w' {
+					nwrap++
+				}
+			}
 			if err != "" {
 				c.errorf(args[0].Pos(), diag.Type, "fmt.%s format %s", name, err)
+			} else if nwrap > 0 && name != "Errorf" {
+				c.errorf(args[0].Pos(), diag.Type, "fmt.%s format has verb %%w: only fmt.Errorf wraps errors (docs/design/0028-error-wrapping.md)", name)
+			} else if nwrap > 1 {
+				c.errorf(args[0].Pos(), diag.Unsupported, "fmt.Errorf with more than one %%w (multi-error wrapping is not supported)")
 			} else if nverbs != len(args)-1 {
 				if stars := nverbs - (len(vs) - 1); stars > 0 {
 					c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs and %d * operands but %d arguments", name, len(vs)-1, stars, len(args)-1)
@@ -861,12 +871,23 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		if x.Type.Kind == Invalid || !c.isValue(a, x) {
 			continue
 		}
-		x = c.defaultType(a, x)
 		var role byte
 		if i < len(roles) {
 			role = roles[i]
 		}
+		if role != 'E' {
+			x = c.defaultType(a, x)
+		}
 		switch role {
+		case 'E':
+			// %w: an owned error, moved into the new error (0028)
+			ci.Wrap = i
+			if IsRef(x.Type) {
+				c.errorf(a.Pos(), diag.Type, "%%w needs an owned error (move it, or wrap clone(...)), have %s", x.Type)
+			} else {
+				c.assign(a, x, universe.Lookup("error").(*TypeName).Type(), "%w operand of fmt.Errorf")
+			}
+			continue
 		case 'w', 'p':
 			if !IsInteger(x.Type) {
 				what := map[byte]string{'w': "width", 'p': "precision"}[role]
@@ -947,7 +968,11 @@ func operandRoles(vs []Verb) []byte {
 		if v.StarP {
 			rs = append(rs, 'p')
 		}
-		if v.Verb != 0 {
+		switch v.Verb {
+		case 0:
+		case 'w':
+			rs = append(rs, 'E') // the wrapped error ('w' is a * width)
+		default:
 			rs = append(rs, v.Verb)
 		}
 	}
@@ -965,6 +990,11 @@ func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		f = c.info.ErrorsIs
 	}
 	if f == nil {
+		if sel.Name == "Join" {
+			c.errorf(sel.Pos(), diag.Unsupported, "errors.Join is not supported (one error wraps at most one error, docs/design/0028-error-wrapping.md)")
+			c.argsOnly(e)
+			return invalid
+		}
 		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is)", sel.Name)
 		c.argsOnly(e)
 		return invalid
@@ -1007,7 +1037,7 @@ func (v Verb) Operands() int {
 }
 
 // ParseFormat splits a constant format string into verbs. Supported verbs:
-// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %%; flags - + 0 space #
+// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %w %%; flags - + 0 space #
 // (%#v: Go syntax);
 // width and .precision, either may be * (docs/design/0024-go-compat-gaps.md).
 func ParseFormat(f string) ([]Verb, string) {
@@ -1064,7 +1094,7 @@ func ParseFormat(f string) ([]Verb, string) {
 		if i >= len(f) {
 			return nil, "ends in the middle of a verb"
 		}
-		if strings.IndexByte("vdstfgexXcqboUT", f[i]) < 0 {
+		if strings.IndexByte("vdstfgexXcqboUTw", f[i]) < 0 {
 			if f[i] < ' ' || f[i] >= 0x7f {
 				return nil, "has unsupported verb %" + strconv.QuoteRune(rune(f[i]))
 			}

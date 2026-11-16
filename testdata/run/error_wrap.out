@@ -1,0 +1,13 @@
+load "": not found
+load a.txt: line 4: code 7
+true
+outer [3]: load c.txt: line 2: code 7
+outer [3]: load c.txt: line 2: code 7|outer [3]: load c.txt: line 2: code 7|"outer [3]: load c.txt: line 2: code 7"
+[x not found                   ]
+level 3: level 2: level 1: root
+lookup failed: not found
+wrap nil: %!w(<nil>)
+line 1: code 2
+dynamic format: formatted like %v
+*fmt.wrapError *fmt.wrapError *errors.errorString
+true true false

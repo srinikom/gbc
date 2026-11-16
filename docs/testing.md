@@ -162,7 +162,7 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 34 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 28 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 29 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference

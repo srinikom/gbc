@@ -271,6 +271,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if f, ok := c.pkg.objs[ErrorsNewName].(*Func); ok {
 		c.info.ErrorsNew = f
 	}
+	if f, ok := c.pkg.objs["__gbc_errorWrap"].(*Func); ok {
+		c.info.ErrorWrap = f
+	}
 	if f, ok := c.pkg.objs["__gbc_errorCopy"].(*Func); ok {
 		c.info.ErrorCopy = f
 	}
@@ -279,6 +282,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	}
 	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
 		c.info.ErrorString = tn
+	}
+	if tn, ok := c.pkg.objs["__gbc_wrapError"].(*TypeName); ok {
+		c.info.WrapError = tn
 	}
 	if f, ok := c.pkg.objs["__gbc_fprint"].(*Func); ok {
 		c.info.Fprint = f

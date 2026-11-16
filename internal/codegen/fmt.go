@@ -84,7 +84,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 				// main.P{X:1, S:"a"}
 				fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) {\n\t\tgbc_buf_cstr(b, %s);\n\t\tgbc_buf_byte(b, '{');\n", tname)
 				first := 0
-				if t.Kind == types.Named && t.Name == g.prog.Info.ErrorString {
+				if t.Kind == types.Named && (t.Name == g.prog.Info.ErrorString || t.Name == g.prog.Info.WrapError) {
 					first = 1 // errors.New identity: internal (docs/design/0014-stdlib.md)
 				}
 				for i := first; i < n; i++ {

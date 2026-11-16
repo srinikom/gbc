@@ -1,0 +1,17 @@
+ret.outer: ret middle: res ret.inner
+return
+drop ret.outer
+drop ret.inner
+reassign.outer: reassign middle: res reassign.inner
+drop reassign.outer
+drop reassign.inner
+reassigned
+panic.outer: panic middle: res panic.inner
+recovered: boom
+drop panic.outer
+drop panic.inner
+unwind.outer: unwind middle: res unwind.inner
+drop unwind.outer
+drop unwind.inner
+recovered: boom2
+end

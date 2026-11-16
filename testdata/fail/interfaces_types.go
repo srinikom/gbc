@@ -74,7 +74,7 @@ func main() {
 	_, ok = s.(Destroy)
 	f := Shape.Area                     // ERROR unsupported "method expression"
 	defer s.Area()                      // ERROR unsupported "defer of s.Area is not supported"
-	var e error = fmt.Errorf("x %w", c) // ERROR type "unsupported verb %w"
+	var e error = fmt.Errorf("x %w", c) // ERROR type "Circle does not implement error"
 	_, _, _, _, _, _, _, _, _ = b, ro, w, miss, mr, own, r2, n, ok
 	_, _ = f, e
 }
