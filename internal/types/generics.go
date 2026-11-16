@@ -44,6 +44,12 @@ type TParam struct {
 	Pos   token.Pos
 	Expr  ast.Expr // the constraint expression
 	Bound *Constraint
+	// Dep: the constraint refers to the declaration's type parameters
+	// (0026 decision 5); it is resolved per list of type arguments, with
+	// the parameters of group bound in a scope of pkg.
+	Dep   bool
+	group []*TParam
+	pkg   *Package
 }
 
 // GenericFunc describes a generic function.
@@ -146,6 +152,8 @@ func (c *checker) typeParams(fl *ast.FieldList) ([]*TParam, []string, bool) {
 }
 
 // resolveBounds resolves the constraints of ps in the current package.
+// A constraint that refers to the declaration's type parameters is
+// resolved per list of type arguments (depBound).
 func (c *checker) resolveBounds(ps []*TParam) bool {
 	names := map[string]bool{}
 	for _, p := range ps {
@@ -153,6 +161,7 @@ func (c *checker) resolveBounds(ps []*TParam) bool {
 	}
 	ok := true
 	for _, p := range ps {
+		p.group, p.pkg = ps, c.pkgObj
 		mentions := false
 		ast.Inspect(p.Expr, func(n ast.Node) bool {
 			if id, isID := n.(*ast.Ident); isID && names[id.Name] {
@@ -161,8 +170,7 @@ func (c *checker) resolveBounds(ps []*TParam) bool {
 			return true
 		})
 		if mentions {
-			c.errorf(p.Expr.Pos(), diag.Unsupported, "constraints that refer to type parameters are not supported")
-			ok = false
+			p.Dep = true
 			continue
 		}
 		if p.Bound = c.constraint(p.Expr); p.Bound == nil {
@@ -170,6 +178,31 @@ func (c *checker) resolveBounds(ps []*TParam) bool {
 		}
 	}
 	return ok
+}
+
+// depBound resolves the constraint of p with its declaration's type
+// parameters bound to targs (0026 decision 5: satisfaction substitutes the
+// type arguments first). Quietly, errors are dropped and nil returned.
+func (c *checker) depBound(p *TParam, targs []*Type, quiet bool) *Constraint {
+	n := len(c.diags.Items)
+	var b *Constraint
+	c.inPackage(p.pkg, func() {
+		c.scope = bindScope(p.pkg, paramNames(p.group), targs)
+		b = c.constraint(p.Expr)
+	})
+	if quiet && len(c.diags.Items) > n {
+		c.diags.Items = c.diags.Items[:n]
+		return nil
+	}
+	return b
+}
+
+// boundFor is p's constraint for the type arguments targs.
+func (c *checker) boundFor(p *TParam, targs []*Type) *Constraint {
+	if !p.Dep {
+		return p.Bound
+	}
+	return c.depBound(p, targs, true)
 }
 
 // genericFuncDecl declares a generic function (its signature and body are
@@ -422,19 +455,22 @@ func typeArgOK(t *Type) string {
 }
 
 // satisfies checks that targ satisfies the constraint of tp.
-func (c *checker) satisfies(targ *Type, tp *TParam, pos token.Pos, of string) bool {
+func (c *checker) satisfies(targ *Type, tp *TParam, b *Constraint, pos token.Pos, of string) bool {
 	if why := typeArgOK(targ); why != "" {
 		if why != "invalid" {
 			c.errorf(pos, diag.Type, "cannot use %s as type argument for %s of %s: %s", targ, tp.Name, of, why)
 		}
 		return false
 	}
-	b := tp.Bound
+	cons := exprStr(tp.Expr)
 	if b == nil {
+		if tp.Dep {
+			c.errorf(pos, diag.Type, "%s does not satisfy %s (type argument for %s of %s): the constraint is not valid for these type arguments", targ, cons, tp.Name, of)
+		}
 		return false
 	}
 	fail := func(why string) bool {
-		c.errorf(pos, diag.Type, "%s does not satisfy %s (type argument for %s of %s): %s", targ, exprStr(tp.Expr), tp.Name, of, why)
+		c.errorf(pos, diag.Type, "%s does not satisfy %s (type argument for %s of %s): %s", targ, cons, tp.Name, of, why)
 		return false
 	}
 	if targ.Kind == Named && targ.Name.Archetype && targ.Name.Bound != nil {
@@ -790,7 +826,7 @@ func (c *checker) typeArgs(args []ast.Expr, ps []*TParam, of string, pos token.P
 func (c *checker) checkTypeArgs(targs []*Type, ps []*TParam, of string, pos token.Pos) bool {
 	ok := true
 	for i, t := range targs {
-		if !c.satisfies(t, ps[i], pos, of) {
+		if !c.satisfies(t, ps[i], c.boundFor(ps[i], targs), pos, of) {
 			ok = false
 		}
 	}
@@ -1046,6 +1082,9 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 	for n, t := range best {
 		bind[n] = Default(t)
 	}
+	if ok {
+		c.coreInfer(gf.Params, tps, bind)
+	}
 	var out []*Type
 	for _, p := range gf.Params {
 		t := bind[p.Name]
@@ -1058,6 +1097,71 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 		out = append(out, t)
 	}
 	return out, ok
+}
+
+// coreTerm returns X for a constraint expression ~X or X that is a single
+// type literal mentioning type parameters (S ~[]E, M ~map[K]V).
+func coreTerm(e ast.Expr) ast.Expr {
+	switch x := unparen(e).(type) {
+	case *ast.UnaryExpr:
+		if x.Op == token.TILDE {
+			return unparen(x.X)
+		}
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType:
+		return x
+	}
+	return nil
+}
+
+// coreInfer is Go's core-type inference (0026 decision 6): a parameter
+// whose constraint is a single term ~X (or X) mentioning other type
+// parameters is unified with X: S = []int gives E = int, and an unbound
+// S whose X is fully known becomes X.
+func (c *checker) coreInfer(ps []*TParam, tps map[string]bool, bind map[string]*Type) {
+	for round := 0; round < len(ps); round++ {
+		changed := false
+		for _, p := range ps {
+			if !p.Dep {
+				continue
+			}
+			x := coreTerm(p.Expr)
+			if x == nil {
+				continue
+			}
+			if t := bind[p.Name]; t != nil {
+				before := len(bind)
+				c.unify(x, Under(t), tps, bind)
+				changed = changed || len(bind) > before
+				continue
+			}
+			known := true
+			ast.Inspect(x, func(n ast.Node) bool {
+				if id, isID := n.(*ast.Ident); isID && tps[id.Name] && bind[id.Name] == nil {
+					known = false
+				}
+				return known
+			})
+			if !known {
+				continue
+			}
+			var targs []*Type
+			for _, q := range ps {
+				targs = append(targs, bind[q.Name])
+			}
+			var t *Type
+			c.inPackage(p.pkg, func() {
+				c.scope = bindScope(p.pkg, paramNames(p.group), targs)
+				t = c.typ(x)
+			})
+			if t != nil && t.Kind != Invalid {
+				bind[p.Name] = t
+				changed = true
+			}
+		}
+		if !changed {
+			return
+		}
+	}
 }
 
 func containsFuncLit(e ast.Expr) bool {
@@ -1200,7 +1304,10 @@ func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[str
 // archetype makes the type standing for any type argument of p with
 // underlying type under (nil: an opaque struct).
 func (c *checker) archetype(p *TParam, under *Type) *Type {
-	b := p.Bound
+	return c.archetypeB(p, p.Bound, under)
+}
+
+func (c *checker) archetypeB(p *TParam, b *Constraint, under *Type) *Type {
 	tn := &TypeName{Name: p.Name, Pos: p.Pos, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
 		resolved: true, Archetype: true, Bound: b}
 	opaque := under == nil
@@ -1209,6 +1316,15 @@ func (c *checker) archetype(p *TParam, under *Type) *Type {
 	}
 	tn.Underlying = under
 	t := tn.Type()
+	c.archetypeMethods(tn, b, opaque)
+	return t
+}
+
+// archetypeMethods gives archetype tn the methods of its constraint b
+// (and a destructor when opaque and not copyable).
+func (c *checker) archetypeMethods(tn *TypeName, b *Constraint, opaque bool) {
+	t := tn.Type()
+	p := tn
 	add := func(name string, kind RecvKind, sig *Type) {
 		f := &Func{Name: name, RecvKind: kind, RecvBase: tn, Pos: p.Pos, ID: c.id(), Pkg: c.pkgObj, Archetype: true}
 		rt := NewRef(t)
@@ -1240,7 +1356,6 @@ func (c *checker) archetype(p *TParam, under *Type) *Type {
 	if opaque && !b.Copyable {
 		add("Drop", RecvMut, nil) // may have a destructor; no zero value
 	}
-	return t
 }
 
 // archetypeSets returns the type argument lists a definition is checked
@@ -1253,6 +1368,8 @@ func (c *checker) archetypeSets(ps []*TParam) [][]*Type {
 	for _, p := range ps {
 		var reps []*Type
 		switch {
+		case p.Dep:
+			reps = []*Type{nil} // filled per set below
 		case p.Bound.HasTerms:
 			seen := map[string]bool{}
 			for _, tm := range p.Bound.Terms {
@@ -1293,7 +1410,50 @@ func (c *checker) archetypeSets(ps []*TParam) [][]*Type {
 		}
 		out = append(out, set)
 	}
+	for k, set := range out {
+		if !c.fillDepArchetypes(ps, set, k > 0) {
+			return nil
+		}
+	}
 	return out
+}
+
+// fillDepArchetypes creates the archetypes of the parameters whose
+// constraints refer to type parameters (0026 decision 5): placeholders
+// first, so constraints may refer to any parameter (T Lesser[T]); then
+// each constraint is resolved with set bound, and the archetype gets its
+// methods and, for a single ~X term, the underlying type X (S ~[]E: S's
+// underlying type is []E for the archetype of E).
+func (c *checker) fillDepArchetypes(ps []*TParam, set []*Type, quiet bool) bool {
+	holders := map[int]*TypeName{}
+	for i, p := range ps {
+		if !p.Dep {
+			continue
+		}
+		tn := &TypeName{Name: p.Name, Pos: p.Pos, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
+			resolved: true, Archetype: true, Underlying: &Type{Kind: Struct}}
+		holders[i] = tn
+		set[i] = tn.Type()
+	}
+	for i, p := range ps {
+		tn := holders[i]
+		if tn == nil {
+			continue
+		}
+		b := c.depBound(p, set, quiet)
+		if b == nil {
+			return false
+		}
+		tn.Bound = b
+		opaque := true
+		if b.HasTerms && len(b.Terms) == 1 {
+			if tm := b.Terms[0]; tm.Tilde || tm.Type.Kind != Named {
+				tn.Underlying, opaque = Under(tm.Type), false
+			}
+		}
+		c.archetypeMethods(tn, b, opaque)
+	}
+	return true
 }
 
 func typeClass(u *Type) string {
@@ -1334,7 +1494,11 @@ func (c *checker) archetypeChecks() {
 		if g.Generic.bad {
 			continue
 		}
-		for _, set := range c.archetypeSets(g.Generic.Params) {
+		sets := c.archetypeSets(g.Generic.Params)
+		if sets == nil {
+			g.Generic.bad = true
+		}
+		for _, set := range sets {
 			c.instantiateFunc(g, set, token.NoPos)
 		}
 	}
@@ -1342,7 +1506,11 @@ func (c *checker) archetypeChecks() {
 		if tn.Generic.bad {
 			continue
 		}
-		for _, set := range c.archetypeSets(tn.Generic.Params) {
+		sets := c.archetypeSets(tn.Generic.Params)
+		if sets == nil {
+			tn.Generic.bad = true
+		}
+		for _, set := range sets {
 			c.instantiateType(tn, set, token.NoPos)
 		}
 	}

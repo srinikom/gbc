@@ -196,8 +196,9 @@ generic vector type; same source for both compilers) — see PROGRESS.
   lifetime parameters after its type parameters
   (`type Iter[T any, a lifetime]`); `ref`-typed type arguments remain
   rejected.
-* Constraints cannot refer to type parameters (`interface{ Less(T) bool
-  }`), and there is no core-type inference from constraints.
+* Since M24 (0026), constraints may refer to type parameters
+  (`[S ~[]E, E cmp.Ordered]`, `[T Lesser[T]]`) and core types are
+  inferred from them, as in Go.
 * Generic function values, generic methods and generic type aliases are
   not supported. (Embedding an instance works as in Go: `struct{
   Pair[int, float64] }` has a field named `Pair`.)

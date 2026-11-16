@@ -36,7 +36,9 @@ tasks:
       - "run fixture generics_constraints.go (// gocompat where Go-compatible) with Max[S ~[]E, E cmp.Ordered], Min[T Lesser[T]], a ~map[K]V helper, inferred from arguments; output identical to go run"
       - "fail fixture: unsatisfied substituted constraints, inference failures, a body using an operation the substituted constraint does not allow"
       - "generic code calling generic code with these constraints is checked by implication (archetype arguments)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T4
     description: "Translator: generic Go structs that borrow become borrowing generic structs (lifts 0025's generic-struct rejection); constraints using type parameters pass through"

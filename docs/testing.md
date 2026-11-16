@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 101 programs, golden stdout, built with the leak check
+* `testdata/run/` — 103 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -32,10 +32,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
   `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
   `generics` (gocompat) and `generics_own`; M22: `multi_value_args` (gocompat)
-  and `multi_value_args_drop`, `fmt_verbs` (gocompat), `fmt_types_gbc`, `fmt_gosyntax` (gocompat) and `fmt_gosyntax_gbc`, `embed_basic` (gocompat); `defer_fmt_dyn` (gocompat), `fmt_ref_box`; M24: `generics_borrow`). Fixtures run in a fresh temporary directory and may set
+  and `multi_value_args_drop`, `fmt_verbs` (gocompat), `fmt_types_gbc`, `fmt_gosyntax` (gocompat) and `fmt_gosyntax_gbc`, `embed_basic` (gocompat); `defer_fmt_dyn` (gocompat), `fmt_ref_box`; M24: `generics_borrow`, `generics_constraints` (gocompat) and
+  `generics_constraints_gbc`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 27 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 28 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
@@ -65,7 +66,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 68 programs, 586 `// ERROR category "message"`
+* `testdata/fail/` — 69 programs, 593 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -77,7 +78,10 @@ README.md §Testing and `make help`. Fixture conventions:
   type arguments; `generics_borrow.go`, `generics_borrow_types.go`:
   wrong-lifetime stores and results reported once per generic
   definition, borrowing generic structs outliving their data or stored
-  in slices, maps, boxes and channels), and an adversarial soundness regression set
+  in slices, maps, boxes and channels; `generics_constraints.go`:
+  unsatisfied substituted constraints, failed core-type inference,
+  operations a `~[]E` archetype does not allow, generic callers checked
+  by implication), and an adversarial soundness regression set
   (`adversarial.go`: 16 would-be use-after-free / aliasing programs), and
   slice views (`views.go`, `views_types.go`: growth invalidation, writes
   through shared views, overlapping mutviews, returned views of locals,
@@ -154,7 +158,7 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 35 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 27 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 28 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference
