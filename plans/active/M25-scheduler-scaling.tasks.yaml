@@ -53,10 +53,14 @@ tasks:
     acceptance:
       - "bench/fanin.go and bench/go/fanin.go added (outputs match); results for 1, 2 and 8 workers recorded in docs/performance.md"
       - "progress records whether the global lock is still the top contention point for channel paths; if it is, a Plan change request proposing per-channel locks with the numbers is filed (not implemented here)"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "bench/fanin.go and bench/go/fanin.go added; both print 1279999200000 (GBC with GBC_LEAKCHECK=1)"
+      - "docs/performance.md 'Channel contention (M25 T4)': fanin, workerpool and pingpong on 1, 2 and 8 workers, best of 3 vs Go, with lock acquisition counts from a -DGBC_LOCKSTATS build"
+      - "progress: the scheduler lock is still the top contention point on channel paths (fanin 8 workers: 3.2M acquisitions, 2.0M contended; workerpool: 800k, 715k contended; run-queue lock 11k/36 contended); Plan change request 'per-channel locks' filed with the numbers, noting a single hot channel (fanin) would not benefit from it alone; not implemented"
+      - "make check green; commit c3114de"
   - id: T5
     description: "Milestone performance bar, docs"
     deps: [T1, T2, T3, T4]

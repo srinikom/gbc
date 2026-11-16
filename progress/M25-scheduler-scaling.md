@@ -1,8 +1,8 @@
 # Progress: M25-scheduler-scaling
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (a7e6044), T2 (4d7dff3) and T3 (567f84f) done.
-- **Next action:** T4 (fanin benchmark with a Go twin; profile channel contention on 1/2/8 workers; plan change request only if the global lock is still the top contention point).
+- **Session:** 2026-11-16, implementation: T1 (a7e6044), T2 (4d7dff3), T3 (567f84f), T4 (c3114de) done. Plan change request (per-channel locks) open for a planning session.
+- **Next action:** T5 (bar on 8 workers: spawn <= 0.5 s is borderline, 0.48-0.57 s; daisy <= 0.2 s is not met, 0.21 s; docs: 0017, limitations, gbc_vs_go).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): per-channel locks are measure-gated: only via a plan change request backed by T4's profiles.
@@ -76,3 +76,6 @@ After T1 (a7e6044):
 - Per-mutex wait-queue locks (`gbc_park_on`, `m->postmu`); one spinner.
 - Experiments: readying mutex waiters onto the stealable ring instead of runnext: 0.81-0.98 s (worse, reverted); one spinner: 0.09-0.20 s.
 - Bench after T3 (8 workers, best of 3): spawn 0.570, daisy 0.211, pingpong 0.052, workerpool 0.135, mutexcount 0.114, atomiccount 0.518, parsum 0.083.
+
+### Session 5: 2026-11-16, implementation (T4)
+- fanin benchmark + Go twin; lock profiles of fanin/workerpool/pingpong recorded in docs/performance.md; plan change request for per-channel locks filed.
