@@ -1,9 +1,9 @@
 # Progress: M22-go-compat-gaps
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation session 4: T3 done (`085d60c`).
-- **Done:** T1 (multi-value call arguments), T2 (`%T`, `*`, space and `#` flags), T3 (`%#v`).
-- **Next action:** T4 (embedded basic types); T5 is also ready.
+- **Session:** 2026-11-16, implementation session 5: T4 done (`79e7b59`).
+- **Done:** T1 (multi-value call arguments), T2 (`%T`, `*`, space and `#` flags), T3 (`%#v`), T4 (embedded basic types).
+- **Next action:** T5 (translator: element-writing variadics to `mutview[T]`).
 - **Note:** `make sanitize` once reported a 96-byte LeakSanitizer leak in `conc_abort/user` (allocated in C `main`; `-panic=abort` runs no destructors); it passed 6/6 alone and on the rerun. Intermittent and unrelated to M22; worth a maintenance look.
 
 ## Decisions  (append-only, one line each)
@@ -50,3 +50,7 @@
 - `make check` green at `c875a9c` (end of session 3) before starting.
 - Found while writing the fixture: `ref[P]` and `*P` shared a generated formatter (same C type), so a nil `*P` printed after a `ref[P]` segfaulted; fixed separately as maintenance (`2505a24`, progress/maintenance.md).
 - T3: `gbc_fmt.nested` marks elements; `fmtFn` and `mapFmtBody` gain Go-syntax branches; `fmtElem` prints nested nil interfaces as `error(nil)`; method formatting is bypassed under `GBC_SHARPV`. Fixtures run/fmt_gosyntax (gocompat, identical to go run) and run/fmt_gosyntax_gbc; TestStdDifferentialFmt covers `%#v`. `make check` and `make sanitize` green; committed `085d60c`.
+
+### Session 5: 2026-11-16, implementation (T4)
+- `make check` green at `f9def74` before starting.
+- T4: `checkEmbedded` accepts predeclared basic types and boxes of them (the field name already came from the identifier). The `BadBasic` case of fail/embed_types was removed; the replacement message is unreachable from source (GBC has no type aliases and Go's parser accepts only type names there). Fixtures run/embed_basic (gocompat, identical to go run, translated by the corpus), fail/embed_basic, fail/embed_basic_move. `make check` green; committed `79e7b59`.
