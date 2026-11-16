@@ -1,0 +1,56 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type QueryError struct {
+	Query string
+	Err   error
+}
+
+func (e ref[QueryError]) Error() string      { return e.Query + ": " + e.Err.Error() }
+func (e ref[QueryError]) Unwrap() ref[error] { return &e.Err }
+
+func lookup(key ref[string]) error {
+	if (*key) == "" {
+		return fmt.Errorf("lookup %q: %w", key, ErrNotFound)
+	}
+	_t1 := "/nonexistent/" + (*key)
+	_, err := os.Open(&_t1)
+	if err != nil {
+		return &QueryError{Query: clone(*key), Err: fmt.Errorf("open: %w", err)}
+	}
+	return nil
+}
+
+func main() {
+	_t2 := []string{"", "db"}
+	for _i := range _t2 {
+		k := &_t2[_i]
+		err := lookup(k)
+		fmt.Println(err)
+		fmt.Println(errors.Is(&err, &ErrNotFound), errors.Is(&err, &os.ErrNotExist))
+		if pe, _ok := errors.As[*os.PathError](&err); _ok {
+			fmt.Println("path:", pe.Path)
+		}
+		if qe, _ok2 := errors.As[*QueryError](&err); _ok2 {
+			fmt.Println("query:", qe.Query)
+		}
+		if inner := errors.Unwrap(&err); (*inner) != nil {
+			fmt.Println("inner:", inner)
+		}
+		depth := 0
+		for r := errors.Unwrap(&err); (*r) != nil; r = errors.Unwrap(r) {
+			depth++
+		}
+		fmt.Println("depth:", depth, (*errors.Unwrap(&err)) == nil)
+	}
+	err := lookup(&"x")
+	qe, ok := errors.As[*QueryError](&err)
+	fmt.Println(ok, qe.Query)
+}

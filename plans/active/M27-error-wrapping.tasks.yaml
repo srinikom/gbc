@@ -49,7 +49,9 @@ tasks:
     acceptance:
       - "testdata/translate/errwrap.go (wrapping, Is, As with a *PathError target, a custom Unwrap) translates without flags and matches go run"
       - "testdata/translate/fail: errors.As shapes the rewrite does not cover are rejected with CANNOT diagnostics"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T5
     description: "Docs and fuzzing"

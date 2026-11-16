@@ -27,6 +27,7 @@ func (t *translator) generate() []*rendered {
 		t.genRefFuncs(f)
 		t.genIdxFuncs(f)
 		t.genPatterns(f)
+		t.genErrWrap(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genBoxing(f)
@@ -365,7 +366,12 @@ func (t *translator) genUse(id *ast.Ident) {
 		return // ref[T]/mut[T] for a Go *T: Go code dereferences explicitly
 	}
 	if isIfaceType(v.Type()) {
-		return // an interface reference designates the dynamic value
+		// an interface reference designates the dynamic value; only a
+		// comparison with nil tests the interface itself (0028)
+		if p, ok := t.parent[id].(*ast.BinaryExpr); ok && (p.Op == token.EQL || p.Op == token.NEQ) && (isNilExpr(t, p.X) || isNilExpr(t, p.Y)) {
+			t.wrapNode(id, "(*", ")", lvDeref)
+		}
+		return
 	}
 	var n ast.Node = id
 	for {

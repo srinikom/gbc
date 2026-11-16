@@ -161,6 +161,10 @@ func builtinSig(name string, nargs int, elemCopy bool) []mode {
 		return []mode{mView, mView}
 	case "errors.Is":
 		return []mode{mRef, mRef}
+	case "errors.Unwrap":
+		return []mode{mRef}
+	case "errors.As":
+		return []mode{mRef, mOwned} // rewritten to errors.As[T](&err) (errwrap.go)
 	}
 	return nil
 }

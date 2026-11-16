@@ -121,6 +121,19 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   boxes them implicitly, 0019).
 * **Channels.** A channel variable passed to a goroutine or another
   owner and used afterwards gets `clone(ch)` (exact, see above).
+* **Error wrapping (M27, 0028 decision 6).** `fmt.Errorf` with `%w`
+  passes through (the operand moves in). `func (e *T) Unwrap() error {
+  return e.F }` on an error type → `func (e ref[T]) Unwrap() ref[error]
+  { return &e.F }` (other bodies: diagnostic). `errors.Unwrap(err)` →
+  `errors.Unwrap(&err)`; a variable holding its result is a borrow
+  (`r != nil` → `(*r) != nil`, `r = errors.Unwrap(r)` reborrows), and
+  assigning it any other error → diagnostic. `var target T` directly
+  followed by `if errors.As(err, &target) {` (the whole condition, no
+  init; `target` used only in the body) or `ok := errors.As(err,
+  &target)` → `if target, _ok := errors.As[T](&err); _ok {` /
+  `target, ok := errors.As[T](&err)`; other shapes → diagnostic.
+  Comparisons of any borrowed interface variable with nil become
+  `(*x) == nil`.
 
 ## Opt-in rewrites
 
@@ -140,7 +153,7 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
 ## Not translated (diagnostics)
 
 `unsafe`, `reflect`, cgo, `sync.Once`/`Cond`/`Map`/
-`Pool`, `errors.As`/`%w`, non-standard imports, and anything `gbc check`
+`Pool`, `errors.As` outside the shapes above, non-standard imports, and anything `gbc check`
 rejects after translation (reported at the Go position with GBC's
 message). Examples of programs the translator rejects without `-rc`:
 two live pointers to one heap object, a linked-list traversal pointer
@@ -308,7 +321,10 @@ shape; mutexes whose `Lock` and `Unlock` are in different functions;
 `mut(m[k])`); package-level variables mutated after initialization other
 than integers/bools (atomics), init-filled variables and
 mutex-guarded ones; `f(g())` where `f`'s variadic parameter becomes an
-owned slice or a mutable view (0024); anything else `gbc check` rejects after translation.
+owned slice or a mutable view (0024); `errors.As` outside the two
+shapes of "Error wrapping" above, `Unwrap` methods not returning a
+receiver field, variables mixing `errors.Unwrap` results and owned
+errors (0028); anything else `gbc check` rejects after translation.
 (`fmt` calls with a non-constant format translate since M17.)
 
 ## Compatibility impact
