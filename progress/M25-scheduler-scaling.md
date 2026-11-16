@@ -1,13 +1,18 @@
 # Progress: M25-scheduler-scaling
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, planning session: plan approved; no task started.
-- **Next action:** T1 (per-worker run queues). Record the current spawn/daisy numbers on this machine first as the baseline.
+- **Session:** 2026-11-16, implementation: T1 done (a7e6044).
+- **Next action:** T2 (WaitGroup and timer wakeups off the global lock; spawn still takes gbc_sched_mu twice per goroutine for wg.Go/exit).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): per-channel locks are measure-gated: only via a plan change request backed by T4's profiles.
 - 2026-11-16 (planning, human): bar on 8 workers: spawn ≤ 0.5 s (beat Go), daisy ≤ 0.2 s, pingpong ≤ Go, others no slower than M15.
 - 2026-11-16 (planning): no new design doc: the run-queue design is 0017's accepted one (step M15.2); 0017 is updated at T5.
+
+- 2026-11-16 (T1): the scheduler lock is no longer handed from goroutine to goroutine across a switch. Work that must wait until the switched-out stack is saved is a post-switch action run by the resumed context (`GBC_POST_UNLOCK`, `_PUT`, `_FREE`); `gbc_park` now releases the lock on return (both runtimes).
+- 2026-11-16 (T1): run queues follow Go (256-entry ring, runnext, steal half, runnext stolen only after GBC_STEAL_NS while its worker runs); a global queue, the idle list and the goroutine cache share `gbc_qmu` (lock order: gbc_sched_mu, then gbc_qmu). At most half the active workers spin; a worker dropping its P rechecks the queues and wakes a spinner.
+- 2026-11-16 (T1): `gbc_nblocked` changes only under gbc_sched_mu (park: locked add; ready: plain store); park and exit read the other counter after a locked instruction (x86-64 total store order), so deadlock detection sees consistent pairs without a global lock at exit.
+- 2026-11-16 (T1): due timers are not run in `gbc_schedule` before the switch (a short sleep could ready the goroutine still on the stack: crash under 8 workers) but after it, in the post-switch action.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -23,3 +28,36 @@
 ### Session 1: 2026-11-16, planning
 - Read 0017: the shipped scheduler uses one global FIFO plus runnext under one futex lock (also guarding channels, timers and contended mutexes); per-worker queues were deferred until measured, and spawn on 8 workers is the measured bottleneck.
 - Wrote the plan and five tasks; approved.
+
+### Session 2: 2026-11-16, implementation (T1)
+Baseline before T1 (this machine, 8 CPUs, best of 3, seconds):
+
+| bench | 1 worker | 2 workers | 8 workers |
+|---|---|---|---|
+| spawn | 0.174 | 0.453 | 1.272 |
+| daisy | 0.186 | 0.200 | 0.214 |
+| pingpong | 0.024 | 0.030 | 0.029 |
+| workerpool | 0.136 | 0.099 | 0.151 |
+| mutexcount | 0.076 | 0.469 | 0.164 |
+| atomiccount | 0.116 | 0.290 | 0.524 |
+| parsum | 0.189 | 0.126 | 0.082 |
+
+Go: spawn 0.771, daisy 0.100, pingpong 0.122.
+
+After T1 (a7e6044):
+
+| bench | 1 worker | 2 workers | 8 workers |
+|---|---|---|---|
+| spawn | 0.244 | 0.589 | 0.623 |
+| daisy | 0.192 | 0.207 | 0.208 |
+| pingpong | 0.031 | 0.047 | 0.047 |
+| workerpool | 0.136 | 0.101 | 0.155 |
+| mutexcount | 0.076 | 0.358 | 0.415 |
+| atomiccount | 0.117 | 0.314 | 0.609 |
+| parsum | 0.189 | 0.125 | 0.083 |
+
+- spawn on 8 workers halves; the rest of its cost is the WaitGroup under gbc_sched_mu at every start and exit (T2).
+- pingpong is ~10 ms slower (1 worker too): the runnext exchange/CAS and the counters are locked instructions where the old code used plain stores under the lock; still 2.5x faster than Go.
+- mutexcount and atomiccount are noisy on both versions (5 runs each, old: mutexcount 0.14-0.28 s on 8 workers, new 0.19-0.52 s; atomiccount 0.50-0.63 vs 0.51-0.62). mutexcount's contended path is T3.
+- First version crashed with 8 workers (timers readied the sleeping goroutine before its switch); a spinner that found work woke the next only when its own queue had more, which serialized parsum (0.12 s); both fixed before the commit.
+- Fixed the pre-existing intermittent LSan report in conc_abort/conc_goroutine_panic (main's stack registered as a root at scheduler start).

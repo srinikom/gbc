@@ -8,10 +8,17 @@ tasks:
       - "make tsan and make sanitize green on conc_*, sched_*, sync_* and shared* fixtures"
       - "the deadlock and sleep-then-deadlock fixtures still report deadlock; a new fixture with goroutines repeatedly migrating between workers while parking passes 100 repetitions"
       - "spawn on 8 workers measured and recorded in progress (target <= 0.5 s is checked in T5)"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "all concurrency run fixtures pass on both runtimes (TestRunFixtures/(conc_|sched_|sync_|shared) user and threads subtests); make check green"
+      - "go test ./internal/driver -count=20 -run 'TestSchedStress|TestSchedBlockingRead': ok (47 s; the stress test covers procs 1, 2, 8 on the user runtime and the threads runtime); additionally the stress binary run directly with GBC_MAXPROCS 1, 2, 3, 4 and 8, 5 seeds x 20 runs each: 0 failures in 500 runs per worker count (output identical to GBC_MAXPROCS=1)"
+      - "GBC_SANITIZE=thread setarch -R go test -count=2 and GBC_SANITIZE=1 go test -count=3 on conc_*, sched_*, sync_*, shared* and TestSched*: ok; full GBC_SANITIZE=1 go test ./internal/driver (all fixtures): ok"
+      - "the intermittent 96-byte LeakSanitizer report in conc_abort/conc_goroutine_panic (pre-existing; the main goroutine's channel, its stack was not yet an LSan root when another thread ended the program mid-switch) fixed: reproduced at run 3 under 8 busy loops before, 0 reports in 600 runs after"
+      - "conc_deadlock, sync_deadlock and sched_sleep_deadlock still report the deadlock (fixtures pass); new testdata/run/sched_migrate.go (24-goroutine token ring with Gosched/sleep/mutex/scoped helpers between handoffs, 4 CPU-bound goroutines): 100/100 correct runs with GBC_MAXPROCS 1, 2 and 8 each"
+      - "spawn, best of 3 on this machine (8 CPUs): before 0.174 s (1 worker) / 0.453 s (2) / 1.272 s (8); after 0.244 / 0.589 / 0.623 s. Go 0.77 s. Remaining global-lock work per goroutine: WaitGroup add/done under gbc_sched_mu (T2). Full table in progress/M25-scheduler-scaling.md"
+      - "commit a7e6044"
   - id: T2
     description: "Timers, system-call returns and WaitGroup/channel wakeups ready goroutines through the new queues without taking a global lock on the fast path"
     deps: [T1]
