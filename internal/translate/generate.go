@@ -24,6 +24,7 @@ func (t *translator) generate() []*rendered {
 		t.genSignatures(f)
 		t.genTypes(f)
 		t.genBorrowStructs(f)
+		t.genRefFuncs(f)
 		t.genPatterns(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
@@ -299,8 +300,8 @@ func (t *translator) genFields(fl *ast.FieldList) {
 				m = mOwned
 			}
 			pt := t.paramType(m, ty)
-			if _, life := t.lifeParams[v]; life && strings.HasSuffix(pt, "]") {
-				pt = strings.TrimSuffix(pt, "]") + ", a]" // the receiver's lifetime (0025)
+			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
+				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
 			}
 			parts = append(parts, n.Name+" "+pt)
 		}

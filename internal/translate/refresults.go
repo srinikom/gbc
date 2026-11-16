@@ -1,0 +1,522 @@
+package translate
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"regexp"
+)
+
+var borrowedHereRe = regexp.MustCompile(`borrowed here`)
+
+// Functions returning pointers or sub-slices into their reference
+// parameters (docs/design/0025-translator-lifetimes.md decision 3): the
+// parameters become views or references and the results reference types
+// with elided lifetimes (the result borrows every reference argument).
+// When a call site fails to check because of that, the repair loop
+// narrows the signature: a named lifetime on exactly the parameters the
+// returned values come from.
+
+// refFunc is a function whose slice/pointer results borrow parameters.
+type refFunc struct {
+	fn       *types.Func
+	decl     *ast.FuncDecl
+	results  map[int]bool        // result index -> written through by a caller
+	sources  map[*types.Var]bool // parameters the returned values come from
+	required map[*types.Var]mode // minimum mode of each source parameter
+	narrowed bool                // repair decision: named lifetime on sources
+	life     string              // the lifetime name when narrowed
+}
+
+// planRefFuncs finds functions (not methods) every return of whose slice
+// or pointer result derives from a slice or pointer parameter, at least
+// one of them through a sub-slice or an address.
+func (t *translator) planRefFuncs() {
+	t.refFuncs = map[*types.Func]*refFunc{}
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
+		if fd.Recv != nil || fd.Type.Results == nil || fd.Type.TypeParams != nil || fd.Body == nil {
+			continue
+		}
+		sig := fn.Type().(*types.Signature)
+		rf := &refFunc{fn: fn, decl: fd, results: map[int]bool{}, sources: map[*types.Var]bool{}, required: map[*types.Var]mode{}}
+		for i := 0; i < sig.Results().Len(); i++ {
+			rty := sig.Results().At(i).Type()
+			switch rty.Underlying().(type) {
+			case *types.Slice:
+			case *types.Pointer:
+				if !t.isBox(rty) {
+					continue
+				}
+			default:
+				continue
+			}
+			srcs, ok := t.resultSources(fd, i)
+			if !ok {
+				continue
+			}
+			rf.results[i] = t.resultWritten(fn, i)
+			for v := range srcs {
+				rf.sources[v] = true
+				m := mView
+				if _, isPtr := v.Type().(*types.Pointer); isPtr {
+					m = mRef
+				}
+				if rf.results[i] {
+					m = mutOf(m)
+				}
+				if prev, ok := rf.required[v]; ok {
+					m = joinMode(prev, m)
+				}
+				rf.required[v] = m
+			}
+		}
+		if len(rf.results) == 0 {
+			continue
+		}
+		for v := range rf.sources {
+			if t.escapesOtherwise(fd, v) {
+				rf = nil
+				break
+			}
+		}
+		if rf != nil {
+			t.refFuncs[fn] = rf
+		}
+	}
+}
+
+func mutOf(m mode) mode {
+	switch m {
+	case mView:
+		return mMutView
+	case mRef:
+		return mMut
+	}
+	return m
+}
+
+// resultSources returns the parameters result i is derived from in every
+// return statement of fd, requiring at least one sub-slice or address
+// (a function returning only its parameter keeps passing ownership).
+func (t *translator) resultSources(fd *ast.FuncDecl, i int) (map[*types.Var]bool, bool) {
+	srcs := map[*types.Var]bool{}
+	ok, any, interior := true, false, false
+	nres := fd.Type.Results.NumFields()
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			if len(n.Results) != nres {
+				ok = false // bare returns of named results, f(g()) returns
+				return false
+			}
+			any = true
+			vs, in, good := t.paramDerived(fd, n.Results[i], 0)
+			if !good {
+				ok = false
+			}
+			interior = interior || in
+			for _, v := range vs {
+				srcs[v] = true
+			}
+		}
+		return true
+	})
+	return srcs, ok && any && interior && len(srcs) > 0
+}
+
+// paramDerived reports whether e is data of slice or pointer parameters
+// of fd (p, p[a:b], &p[i], &p[i].f, &p.f, or a local assigned only such
+// values), which parameters, and whether it is an interior part (a
+// sub-slice or an address) rather than the parameter itself.
+func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*types.Var, bool, bool) {
+	if depth > 6 {
+		return nil, false, false
+	}
+	switch x := unparen(e).(type) {
+	case *ast.Ident:
+		v, _ := t.info.Uses[x].(*types.Var)
+		if v == nil {
+			return nil, false, false
+		}
+		if t.isParamOf(v, fd) {
+			switch v.Type().Underlying().(type) {
+			case *types.Slice:
+				return []*types.Var{v}, false, true
+			case *types.Pointer:
+				if t.isBox(v.Type()) {
+					return []*types.Var{v}, false, true
+				}
+			}
+			return nil, false, false
+		}
+		if v.Parent() == t.pkg.Scope() {
+			return nil, false, false
+		}
+		// a local assigned only derived values
+		var out []*types.Var
+		ok, n, interior := true, 0, false
+		ast.Inspect(fd.Body, func(nd ast.Node) bool {
+			switch as := nd.(type) {
+			case *ast.AssignStmt:
+				for k, l := range as.Lhs {
+					id, isID := l.(*ast.Ident)
+					if !isID || (t.info.Defs[id] != v && t.info.Uses[id] != v) {
+						continue
+					}
+					if len(as.Lhs) != len(as.Rhs) {
+						ok = false
+						continue
+					}
+					vs, in, good := t.paramDerived(fd, as.Rhs[k], depth+1)
+					ok = ok && good
+					interior = interior || in
+					out = append(out, vs...)
+					n++
+				}
+			case *ast.ValueSpec:
+				for k, nm := range as.Names {
+					if t.info.Defs[nm] == v {
+						if k >= len(as.Values) {
+							ok = false
+							continue
+						}
+						vs, in, good := t.paramDerived(fd, as.Values[k], depth+1)
+						ok = ok && good
+						interior = interior || in
+						out = append(out, vs...)
+						n++
+					}
+				}
+			}
+			return true
+		})
+		return out, interior, ok && n > 0
+	case *ast.SliceExpr:
+		if _, isStr := t.typeOf(x.X).Underlying().(*types.Basic); isStr {
+			return nil, false, false
+		}
+		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
+		return vs, true, ok
+	case *ast.UnaryExpr:
+		if x.Op != token.AND {
+			return nil, false, false
+		}
+		vs, ok := t.placeOfParam(fd, x.X, depth+1)
+		return vs, true, ok
+	}
+	return nil, false, false
+}
+
+// placeOfParam: a place inside a slice or pointer parameter (p[i], p[i].f,
+// p.f, (*p).f).
+func (t *translator) placeOfParam(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*types.Var, bool) {
+	if depth > 8 {
+		return nil, false
+	}
+	switch x := unparen(e).(type) {
+	case *ast.IndexExpr:
+		if _, isMap := t.typeOf(x.X).Underlying().(*types.Map); isMap {
+			return nil, false
+		}
+		if _, isArr := t.typeOf(x.X).Underlying().(*types.Array); isArr {
+			return t.placeOfParam(fd, x.X, depth+1)
+		}
+		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
+		return vs, ok
+	case *ast.SelectorExpr:
+		if s := t.info.Selections[x]; s == nil || s.Kind() != types.FieldVal {
+			return nil, false
+		}
+		if _, isPtr := t.typeOf(x.X).Underlying().(*types.Pointer); isPtr {
+			vs, _, ok := t.paramDerived(fd, x.X, depth+1)
+			return vs, ok
+		}
+		return t.placeOfParam(fd, x.X, depth+1)
+	case *ast.StarExpr:
+		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
+		return vs, ok
+	}
+	return nil, false
+}
+
+// escapesOtherwise reports whether parameter v is stored, appended or
+// assigned outside the return statements of fd: then it stays owned.
+func (t *translator) escapesOtherwise(fd *ast.FuncDecl, v *types.Var) bool {
+	for _, u := range t.uses[v] {
+		if u.Pos() < fd.Pos() || u.End() > fd.End() {
+			continue
+		}
+		inReturn := false
+		for n := t.parent[u]; n != nil; n = t.parent[n] {
+			if _, ok := n.(*ast.ReturnStmt); ok {
+				inReturn = true
+				break
+			}
+			if _, ok := n.(ast.Stmt); ok {
+				break
+			}
+		}
+		if inReturn {
+			continue
+		}
+		switch p := t.parent[u].(type) {
+		case *ast.AssignStmt:
+			for _, r := range p.Rhs {
+				if r == ast.Expr(u) {
+					// x := p as a derived local is fine; x = p into
+					// anything else (a field, a global) escapes
+					if len(p.Lhs) == len(p.Rhs) {
+						if id, ok := p.Lhs[0].(*ast.Ident); ok && (p.Tok == token.DEFINE || t.info.Uses[id] != nil) {
+							if lv, _ := t.info.ObjectOf(id).(*types.Var); lv != nil && lv.Parent() != t.pkg.Scope() {
+								continue
+							}
+						}
+					}
+					return true
+				}
+			}
+			for _, l := range p.Lhs {
+				if l == ast.Expr(u) {
+					return true // the parameter is reassigned
+				}
+			}
+		case *ast.CompositeLit, *ast.KeyValueExpr, *ast.SendStmt:
+			return true
+		case *ast.CallExpr:
+			if b, ok := t.builtinName(p); ok && b == "append" {
+				return true
+			}
+			if _, isGo := t.parent[p].(*ast.GoStmt); isGo {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// forcedMode is the minimum mode of a parameter a reference result comes
+// from; its escape through the returns does not make it owned.
+func (t *translator) forcedMode(v *types.Var) (mode, bool) {
+	for _, fn := range t.funcList {
+		if rf := t.refFuncs[fn]; rf != nil {
+			if m, ok := rf.required[v]; ok {
+				return m, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// refParamEffects: the effects of a source parameter's uses outside the
+// return statements; what the returns do to it is its required mode.
+func (t *translator) refParamEffects(v *types.Var) effect {
+	var e effect
+	for _, id := range t.uses[v] {
+		inReturn := false
+		for n := t.parent[id]; n != nil; n = t.parent[n] {
+			if _, ok := n.(*ast.ReturnStmt); ok {
+				inReturn = true
+				break
+			}
+			if _, ok := n.(ast.Stmt); ok {
+				break
+			}
+		}
+		if inReturn {
+			e |= effRead
+			continue
+		}
+		e |= t.useEffect(id)
+	}
+	return e &^ effEscape
+}
+
+// sortedRefFuncs lists the planned functions in source order.
+func (t *translator) sortedRefFuncs() []*refFunc {
+	var out []*refFunc
+	for _, fn := range t.funcList {
+		if rf := t.refFuncs[fn]; rf != nil {
+			out = append(out, rf)
+		}
+	}
+	return out
+}
+
+// genRefFuncs rewrites the result types and returns of planned functions,
+// and their lifetime when narrowed.
+func (t *translator) genRefFuncs(f *ast.File) {
+	for _, rf := range t.sortedRefFuncs() {
+		fd := rf.decl
+		if t.fileIndex(fd.Pos()) != t.fileIndex(f.Pos()) {
+			continue
+		}
+		life := ""
+		if rf.narrowed {
+			life = rf.life
+			t.insertAt(fd.Name.End(), "["+life+" lifetime]")
+		}
+		k := 0
+		for _, fl := range fd.Type.Results.List {
+			n := len(fl.Names)
+			if n == 0 {
+				n = 1
+			}
+			mut, isRef := rf.results[k]
+			if isRef && n == 1 {
+				t.replaceNode(fl.Type, t.refResultType(t.typeOf(fl.Type), mut, life))
+				if mut {
+					t.mutRefReturns(fd, k)
+				}
+			}
+			k += n
+		}
+	}
+}
+
+func (t *translator) refResultType(ty types.Type, mut bool, life string) string {
+	suffix := "]"
+	if life != "" {
+		suffix = ", " + life + "]"
+	}
+	switch u := ty.Underlying().(type) {
+	case *types.Slice:
+		if mut {
+			return "mutview[" + t.gbcType(u.Elem()) + suffix
+		}
+		return "view[" + t.gbcType(u.Elem()) + suffix
+	case *types.Pointer:
+		if mut {
+			return "mut[" + t.gbcType(u.Elem()) + suffix
+		}
+		return "ref[" + t.gbcType(u.Elem()) + suffix
+	}
+	return t.gbcType(ty)
+}
+
+// mutRefReturns writes the returns of a mutable result i as mut(...):
+// &x becomes mut(x), a sub-slice mut(x[a:b]).
+func (t *translator) mutRefReturns(fd *ast.FuncDecl, i int) {
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			if i >= len(n.Results) {
+				return true
+			}
+			switch r := unparen(n.Results[i]).(type) {
+			case *ast.UnaryExpr:
+				if r.Op == token.AND {
+					t.replaceRange(r.Pos(), r.X.Pos(), "mut(")
+					t.insertAt(r.End(), ")")
+				}
+			case *ast.SliceExpr:
+				t.wrapNode(r, "mut(", ")", lvAdapt)
+			}
+		}
+		return true
+	})
+}
+
+// paramLifetime is the lifetime a parameter's type names, if any: the
+// receiver's struct lifetime (0025 decision 1) or a narrowed function's.
+func (t *translator) paramLifetime(v *types.Var) string {
+	if _, ok := t.lifeParams[v]; ok {
+		return "a"
+	}
+	for _, rf := range t.sortedRefFuncs() {
+		if rf.narrowed && rf.sources[v] {
+			return rf.life
+		}
+	}
+	return ""
+}
+
+// narrowFor is the repair step: a GBC diagnostic whose note says a value
+// "is borrowed here" at an argument of a planned function, for a
+// parameter its results do not come from, narrows that function.
+func (t *translator) narrowFor(outs []*rendered, d gbcDiag) bool {
+	changed := false
+	for _, note := range d.notes {
+		if !borrowedHereRe.MatchString(note.msg) {
+			continue
+		}
+		pos := t.goPos(outs, note.file, note.off)
+		if !pos.IsValid() {
+			continue
+		}
+		call, idx := t.callArgAt(pos)
+		if call == nil {
+			continue
+		}
+		rf := t.refFuncs[t.calleeFunc(call)]
+		if rf == nil || rf.narrowed {
+			continue
+		}
+		sig := rf.fn.Type().(*types.Signature)
+		if idx >= sig.Params().Len() || rf.sources[sig.Params().At(idx)] {
+			continue // the result does borrow this argument
+		}
+		t.narrow(rf)
+		changed = true
+	}
+	return changed
+}
+
+// narrow names a lifetime on the source parameters of rf: the first of
+// a, b, c, ... that is not the name of a parameter.
+func (t *translator) narrow(rf *refFunc) {
+	taken := map[string]bool{}
+	sig := rf.fn.Type().(*types.Signature)
+	for i := 0; i < sig.Params().Len(); i++ {
+		taken[sig.Params().At(i).Name()] = true
+	}
+	for c := 'a'; c <= 'z'; c++ {
+		if !taken[string(c)] {
+			rf.life = string(c)
+			break
+		}
+	}
+	rf.narrowed = true
+}
+
+// narrowedParams lists, in parameter order, the parameters a narrowed
+// function names its lifetime on (for tests).
+func (rf *refFunc) narrowedParams() []string {
+	var out []string
+	sig := rf.fn.Type().(*types.Signature)
+	for i := 0; i < sig.Params().Len(); i++ {
+		if rf.sources[sig.Params().At(i)] {
+			out = append(out, sig.Params().At(i).Name())
+		}
+	}
+	return out
+}
+
+// callArgAt finds the call one of whose arguments contains pos, and the
+// argument's index.
+func (t *translator) callArgAt(pos token.Pos) (*ast.CallExpr, int) {
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return nil, -1
+	}
+	var best *ast.CallExpr
+	idx := -1
+	ast.Inspect(t.files[fi], func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || pos >= n.End() {
+			return false
+		}
+		if c, ok := n.(*ast.CallExpr); ok {
+			for i, a := range c.Args {
+				if pos >= a.Pos() && pos < a.End() {
+					best, idx = c, i
+				}
+			}
+		}
+		return true
+	})
+	return best, idx
+}

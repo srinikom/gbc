@@ -14,6 +14,10 @@ import (
 func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 	changed := false
 	for _, d := range ds {
+		if t.narrowFor(outs, d) {
+			changed = true // a named lifetime on fewer parameters (0025)
+			continue
+		}
 		var e ast.Expr
 		switch {
 		case movedRe.MatchString(d.msg):

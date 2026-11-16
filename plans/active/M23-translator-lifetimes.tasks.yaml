@@ -49,7 +49,9 @@ tasks:
     acceptance:
       - "testdata/translate/refs.go: last(xs) returning &xs[len-1] written through, tail(xs) returning xs[1:], and pick(a, b []int, first bool) []int whose elided signature fails at a call site that then mutates the other argument and is narrowed to a named lifetime; matches go run"
       - "a unit test shows narrowing names exactly the parameters the returned values come from"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T5
     description: "Index rewrite for nil-able element-pointer results (0025 decision 4)"

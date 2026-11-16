@@ -130,7 +130,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  22 Go programs in `testdata/translate/` (shapes with value/pointer
+  23 Go programs in `testdata/translate/` (shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
   owning closures, embedded structs, a struct-field `sync.Mutex`,
@@ -140,7 +140,8 @@ README.md §Testing and `make help`. Fixture conventions:
   receivers, `f(g())` calls whose parameters stay owned, variadics whose
   elements the callee writes as `mutview[T]`, a lexer and cursor that
   become borrowing structs, a server and counter holding `ref[T, a]` /
-  `mut[T, a]` fields) whose golden translations
+  `mut[T, a]` fields, functions returning pointers and sub-slices into
+  their parameters, one narrowed to a named lifetime) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
   identical; also under ASan/UBSan); 8 reject
@@ -148,7 +149,8 @@ README.md §Testing and `make help`. Fixture conventions:
   including every reason a struct cannot become a borrowing struct
   (`TestTranslateFail`); the 27 `// gocompat` fixtures and the 10 Go
   benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
-  `-rc`; `tokenize` translates since M23); 15 mode-inference cases (`TestModes`);
+  `-rc`; `tokenize` translates since M23); 15 mode-inference cases (`TestModes`); 3 lifetime-narrowing cases
+  (`TestNarrow`);
   `FuzzTranslate`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic

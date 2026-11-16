@@ -44,6 +44,15 @@ func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
    When that makes a call site fail to check, the repair loop narrows the
    signature by naming a lifetime on exactly the parameters the returned
    values come from.
+   As implemented (M23 T4): this applies to functions (not methods) every
+   return of whose slice or pointer result derives from slice or pointer
+   parameters, at least one through a sub-slice or an address (a function
+   returning only its parameter keeps passing ownership), and whose
+   source parameters are not otherwise stored. The repair loop narrows a
+   function when a borrow diagnostic's "borrowed here" note falls on an
+   argument for a parameter the results do not come from. The lifetime is
+   the first of `a`, `b`, … that is not a parameter name
+   (`func pick[c lifetime](a view[int, c], b view[int], …) view[int, c]`).
 4. **Nil-able results: index rewrite.** A function whose pointer result
    is either `&p[i]` for one slice parameter `p` or `nil` returns
    `(int, bool)` instead: `return &p[i]` becomes `return i, true`,

@@ -101,6 +101,11 @@ func (t *translator) infer() {
 				continue
 			}
 			m := t.modeFor(v, t.effects(v))
+			if f, forced := t.forcedMode(v); forced {
+				// returned as a reference result (0025 decision 3): the
+				// escape through the returns does not make it owned
+				m = joinMode(t.modeFor(v, t.refParamEffects(v)), f)
+			}
 			if j := joinMode(cur, m); j != cur {
 				t.modes[v] = j
 				changed = true
