@@ -67,7 +67,12 @@ tasks:
       - "bench/generics.go run time, binary size and BenchmarkCompile recorded in docs/performance.md; no regression beyond noise"
       - "0023, 0026 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md, gbc_vs_rust.md updated"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "against the M23 compiler (3e94c75, temporary worktree): bench/generics.go emit-c output identical; binary 39432 bytes both; run 0.64-0.67 s both (5 runs each); emit-c over the 100 M23 fixtures ~0.70 s both; BenchmarkCompile 1.28-1.32 s/op (M23, 100 fixtures) vs 1.24-1.36 s/op (M24, 103 fixtures), 10x3 runs; recorded in docs/performance.md"
+      - "0023 (example and limitations), 0026 (Status: implemented, implementation notes, Tests), docs/limitations.md, gbc_vs_go.md (Generics section and porting table), gbc_vs_rust.md updated"
+      - "make fuzz FUZZTIME=120s: PASS (1714423 execs)"
+      - "make sanitize: new fixtures pass; 2 failures, both the known intermittent 96-byte LeakSanitizer report in conc_abort/user and conc_goroutine_panic/user (pre-existing, seen in M22; no generics involved); those two plus generics* re-run alone 6/6 PASS with GBC_SANITIZE=1"
+      - "make check green; commit 8471f8f"

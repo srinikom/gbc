@@ -1,8 +1,8 @@
 # Progress: M24-borrowing-generics
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (d5124c1), T2 (3b59990), T3 (911d52e) and T4 (b08aa8e) done.
-- **Next action:** T5 (performance tracking, docs, fuzzing).
+- **Session:** 2026-11-16, implementation: all five tasks done (T1 d5124c1, T2 3b59990, T3 911d52e, T4 b08aa8e, T5 8471f8f); maintenance fix 00afdbd.
+- **Next action:** close-out in a planning session. Open: the intermittent LeakSanitizer report in `conc_*/user` under the full `make sanitize` run (see Blockers).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -26,7 +26,7 @@
 - (none open)
 
 ## Blockers
-- (none)
+- (not M24's) `make sanitize` intermittently reports a 96-byte leak in `conc_abort/user` and `conc_goroutine_panic/user` when the whole suite runs in parallel; each passes 6/6 alone. Pre-existing (seen during M22). Candidate maintenance item: find the allocation (C main, user scheduler) that is unreachable only under load.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -50,3 +50,6 @@
 ### Session 4: 2026-11-16, implementation (T4)
 - Translator: generic structs no longer rejected; `, a lifetime` appended to the type-parameter list; instance spelling `Iter[T, a]` in receivers.
 - Fixture `testdata/translate/generic_iter.go`; fail case removed. `make check` green.
+
+### Session 5: 2026-11-16, implementation (T5)
+- Performance compared with the M23 compiler: no regression (docs/performance.md). Docs updated; `make fuzz FUZZTIME=120s` clean; `make sanitize` new fixtures clean, two known flaky conc leaks (Blockers).
