@@ -18,8 +18,10 @@ through a promoted method.
 * An embedded field is an ordinary field whose name is its type's name:
   `T` (an owned value), `*T` (an owning box of a named non-interface
   type) or `I` (an owned interface value). `pkg.T` is named `T`.
-  Embedding a basic type (`int`), a pointer to an interface, or an
-  unnamed type is rejected.
+  A predeclared basic type or a box of one (`int`, `*string`) may be
+  embedded too and promotes nothing (M22, docs/design/0024-go-compat-gaps.md
+  decision 5). Embedding a pointer to an interface or an unnamed type is
+  rejected.
 * **Promotion.** `x.f` where `x`'s type declares no field or method `f`
   looks for `f` in embedded fields, breadth-first. The shallowest depth
   wins; two candidates at that depth are an error (`ambiguous selector
@@ -120,8 +122,8 @@ _ = o.ID()                  // error[move]: use of moved value: o.R
 
 ## Unresolved questions
 
-* Embedding basic types (`struct{ int }`) is not supported. (Borrowing
-  structs embed normally, `Labeled[a] struct{ Span[a]; n int }`, and
-  their lifetimes are checked as for named fields.)
+* Embedding basic types (`struct{ int }`) arrived with M22 (0024).
+  (Borrowing structs embed normally, `Labeled[a] struct{ Span[a]; n int }`,
+  and their lifetimes are checked as for named fields.)
 * Interfaces embedded in interfaces were already supported (0005); this
   milestone does not change them.

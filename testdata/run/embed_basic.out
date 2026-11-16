@@ -1,0 +1,10 @@
+4 s! x
+{4 s! x} {int:4 string:s! name:x} main.T{int:4, string:"s!", name:"x"}
+8 s! 2
+s! 2
+6 true 1.5 97 233
+{36.6 14} {Celsius:36.6 uint8:14}
+41 in 2
+1 false
+2 true
+5 five

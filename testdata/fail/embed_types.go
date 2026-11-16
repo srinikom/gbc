@@ -19,10 +19,6 @@ type BadBox struct {
 	*I // ERROR unsupported "pointer to interface type I is not supported"
 }
 
-type BadBasic struct {
-	int // ERROR type "embedded field type int must be a type name T"
-}
-
 type Dup struct {
 	A
 	A int // ERROR type "duplicate field A"

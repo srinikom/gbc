@@ -42,14 +42,20 @@ func embedTarget(ft *Type) *Type {
 	return ft
 }
 
-// checkEmbedded validates the type of an embedded field.
+// checkEmbedded validates the type of an embedded field: a type name, a
+// box of a named non-interface type, or a predeclared basic type or a box
+// of one (int, *string; docs/design/0024-go-compat-gaps.md decision 5),
+// which promotes nothing.
 func (c *checker) checkEmbedded(f *ast.Field, ft *Type) bool {
 	if ft.Kind == Invalid {
 		return false
 	}
 	t := embedTarget(ft)
+	if IsBasic(t) && t.Kind != Named {
+		return true
+	}
 	if t.Kind != Named || (ft.Kind == Box && IsIface(t)) {
-		c.errorf(f.Type.Pos(), diag.Type, "embedded field type %s must be a type name T, a box *T of a named non-interface type, or an interface name", ft)
+		c.errorf(f.Type.Pos(), diag.Type, "embedded field type %s must be a type name T, a box *T of a named non-interface type, a basic type, or an interface name", ft)
 		return false
 	}
 	return true

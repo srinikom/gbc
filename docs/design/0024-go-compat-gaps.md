@@ -76,6 +76,9 @@ in the unresolved questions of an earlier proposal:
    is named after the type (`t.int`, `T{int: 3}`). It promotes nothing
    (basic types have no fields or methods), so the only change is the
    field's name. Ownership is that of an ordinary field.
+   As implemented (M22 T4): `byte` and `rune` fields are named `byte` and
+   `rune`, as in Go; two embedded fields of the same basic type are a
+   duplicate field; `gbc translate` keeps them as written.
 6. **No `...mut T`.** A callee that writes its variadic elements is
    expressed with a `mutview[T]` parameter, which GBC already has:
    `scale(2, mut(s[:]))`. The translator maps Go variadics whose body

@@ -55,8 +55,14 @@ tasks:
       - "run fixture embed_basic.go (// gocompat) reads, writes, borrows and moves the field (int, string, *int), uses it in literals, and prints the struct; output identical to go run"
       - "fail fixture: ambiguity with a same-named field at the same depth, use of a moved embedded string"
       - "gbc translate keeps embedded basic types as written (corpus entry matches go run)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "testdata/run/embed_basic.go (// gocompat): embedded int, string, *int, bool, float64, byte, rune, uint8 and a named basic type; reads, writes (++, +=, <<=), shared borrows (&t.int, &t.string), moves (s := t.string, v := u), keyed and positional literals, promotion through an embedded struct (o.int), %v %+v %#v; TestRunFixtures/embed_basic and TestGoCompat/embed_basic pass, output identical to go run; also under GBC_SANITIZE=1"
+      - "testdata/fail/embed_basic.go: ambiguous selector ab.int (same-named fields at the same depth), duplicate field int/string, a.int.x undefined, unknown field; testdata/fail/embed_basic_move.go: use of moved value t.string, assignment to a borrowed embedded string; TestFailFixtures/embed_basic and embed_basic_move pass"
+      - "TestTranslateCorpus/run/embed_basic passes: gbc translate keeps the embedded basic fields as written and the translation prints what go run prints"
+      - "make check green"
   - id: T5
     description: "Translator maps Go variadics whose body writes (and does not keep) the elements to a mutview[T] parameter (0024 decision 6)"
     deps: []
