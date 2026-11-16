@@ -7,10 +7,14 @@ tasks:
       - "run fixture error_wrap.go (// gocompat): wrapping owned errors and sentinels, nested wraps, printing; output identical to go run"
       - "run fixture error_wrap_drop.go: a chain of errors with Drop counters destroyed innermost last on return and while unwinding; make sanitize clean"
       - "fail fixture: second %w, errors.Join, %w of ref[error], use after moving into %w, with the 0028 messages"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/run/error_wrap.go (// gocompat): owned errors (*ParseError) and sentinels wrapped, a 3-level loop of wraps, %v/%s/%q/width, %w of nil (%!w(<nil>)), non-constant format, %T (*fmt.wrapError), package-level ErrLookup wrapping ErrNotFound and its copy comparing equal; TestGoCompat/error_wrap PASS (identical to go run), TestRunFixtures/error_wrap PASS"
+      - "testdata/run/error_wrap_drop.go: Outer(Drop) -> fmt.Errorf error -> Res(Drop); golden shows drop outer then drop inner on return, on reassignment (err = nil), after a recovered panic in the owner and when the owner's frame is unwound; leak check clean; GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|fmt|std_os|std_strconv|recover)' PASS (19 fixtures)"
+      - "testdata/fail/error_wrap.go: second %w (unsupported 'fmt.Errorf with more than one %w'), errors.Join (unsupported 'errors.Join is not supported'), %w of &c ('%w needs an owned error'), %w in Printf, non-error operand, package-level wrap of a function result (send); testdata/fail/error_wrap_move.go: use after moving into %w, and in a loop ('use of moved value'); TestFailFixtures PASS"
+      - "make check green; commit 298aa49"
   - id: T2
     description: "Unwrap protocol for user types and the stdlib (os.PathError, strconv.NumError); errors.Unwrap with the static nil error; errors.Is through chains (0028 decisions 2-4)"
     deps: [T1]
