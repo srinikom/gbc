@@ -99,8 +99,9 @@ func (g *gen) promotedFmt(buf, ptr string, t *types.Type, name, fmtp, fallback s
 func methodFmtCall(buf, call, name, fmtp, fallback string) string {
 	// like Go's fmt, a panic in the method is caught and reported in the
 	// output: %!v(PANIC=String method: msg)
-	return fmt.Sprintf("if ((%s)->verb == 'v' || (%s)->verb == 's' || (%s)->verb == 'q') { gbc_string _ms = %s; if (GBC_PANICKING) gbc_fmt_panic(%s, %s, %s); else gbc_fmt_string(%s, &_ms, %s); gbc_str_drop(&_ms); } else { %s }",
-		fmtp, fmtp, fmtp, call, buf, fmtp, cString(name), buf, fmtp, fallback)
+	// %#v does not use them (Go uses only GoString there)
+	return fmt.Sprintf("if (((%s)->verb == 'v' || (%s)->verb == 's' || (%s)->verb == 'q') && !GBC_SHARPV(%s)) { gbc_string _ms = %s; if (GBC_PANICKING) gbc_fmt_panic(%s, %s, %s); else gbc_fmt_string(%s, &_ms, %s); gbc_str_drop(&_ms); } else { %s }",
+		fmtp, fmtp, fmtp, fmtp, call, buf, fmtp, cString(name), buf, fmtp, fallback)
 }
 
 func (g *gen) ifaceOf(t *types.Type) *ifaceInfo {

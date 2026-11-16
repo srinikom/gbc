@@ -1,0 +1,21 @@
+42 -7 "hi\n" true 2.5
+0x1f 0xff 120 36.6
+main.P{X:1, S:"a"}
+&main.P{X:2, S:"b"}
+(*main.P)(nil)
+main.Outer{Name:"o", In:main.Inner{N:[]int{1, 2}}, Tags:map[string]int{"a":1, "b":2}, Arr:[2]bool{true, false}, Err:error(nil), Any:interface {}(nil), Bytes:[]uint8{0x68, 0x69}, U:0xc8, F:1e+21}
+main.Outer{Name:"", In:main.Inner{N:[]int(nil)}, Tags:map[string]int(nil), Arr:[2]bool{false, false}, Err:error(nil), Any:5, Bytes:[]uint8(nil), U:0x0, F:0}
+&errors.errorString{s:"boom"}
+[]int{1, 2, 3} [3]string{"a", "b", "c"} map[int]bool{1:false, 3:true}
+[]int(nil) map[string]int(nil)
+[]byte{0x6f, 0x6b} [2]uint8{0x1, 0x2}
+main.Pair[int,string]{First:1, Second:"one"}
+main.Pair[main.P,[]string]{First:main.P{X:3, S:"c"}, Second:[]string{"x"}}
+main.Emb{Base:main.Base{ID:7}, Note:"n"}
+&main.Sq{N:3} "str" 3.5 <nil>
+main.Named{V:1} named! named!
+[struct { A int; B int }{A:1, B:2}][main.P{X:4, S:"d"}]
+[]interface {}{1, "a", interface {}(nil), 0x9}
+map[string][]int{"j":[]int(nil), "k":[]int{1}}
+main.P{X:1, S:"a"}|[]int{9}|map[string]main.P{"z":main.P{X:6, S:"f"}}
+main.Inner{N:[]int(nil)} 24

@@ -530,7 +530,8 @@ func goScan(data string, mode, max int) string {
 }
 
 // TestStdDifferentialFmt compares fmt's flags, widths and precisions,
-// including * operands (docs/design/0024-go-compat-gaps.md decision 3),
+// including * operands and %#v (docs/design/0024-go-compat-gaps.md
+// decisions 3 and 4),
 // for integers, floats and strings, with run-time formats (every
 // combination) and constant formats (a seeded sample).
 func TestStdDifferentialFmt(t *testing.T) {
@@ -549,22 +550,15 @@ func TestStdDifferentialFmt(t *testing.T) {
 	for _, fl := range flags {
 		for _, w := range widths {
 			for _, p := range precs {
-				pre := "%" + fl + w + p
-				sharp := strings.Contains(fl, "#")
+				pre := "%" + fl + w + p // with # and v: %#v, Go syntax (0024 decision 4)
 				for _, v := range "dxXobcqUv" {
-					if !(v == 'v' && sharp) {
-						intF = append(intF, pre+string(v))
-					}
+					intF = append(intF, pre+string(v))
 				}
 				for _, v := range "fegv" {
-					if !(v == 'v' && sharp) {
-						floatF = append(floatF, pre+string(v))
-					}
+					floatF = append(floatF, pre+string(v))
 				}
 				for _, v := range "sqxXv" {
-					if !(v == 'v' && sharp) {
-						strF = append(strF, pre+string(v))
-					}
+					strF = append(strF, pre+string(v))
 				}
 			}
 		}

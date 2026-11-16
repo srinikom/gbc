@@ -493,14 +493,20 @@ static gbc_string gbc_buf_to_string(gbc_buf *b) {
 }
 
 /* Formatting directive. verb 'v' is the default. Go's fmt flags; prec -1
- * means none, width 0 none (docs/design/0024-go-compat-gaps.md). */
+ * means none, width 0 none; nested: an element, field, key or value of the
+ * operand (%#v spells some values differently there)
+ * (docs/design/0024-go-compat-gaps.md). */
 typedef struct gbc_fmt {
 	char verb;
 	bool minus, plus, zero, space, sharp;
 	int width, prec;
+	bool nested;
 } gbc_fmt;
 
-static const gbc_fmt gbc_fmt_v = {'v', false, false, false, false, false, 0, -1};
+static const gbc_fmt gbc_fmt_v = {'v', false, false, false, false, false, 0, -1, false};
+
+/* %#v: Go syntax */
+#define GBC_SHARPV(f) ((f)->sharp && (f)->verb == 'v')
 
 static void gbc_padding(gbc_buf *b, int64_t n, char c) {
 	for (int64_t i = 0; i < n; i++) gbc_buf_byte(b, c);
@@ -623,6 +629,7 @@ static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *
 	}
 	bool plus = f->plus && f->verb != 'v'; /* %+v: field names, not signs */
 	bool sharp = f->sharp && f->verb != 'v';
+	if (GBC_SHARPV(f) && is_unsigned) { base = 16; sharp = true; } /* %#v: 0x1f */
 	bool neg = !is_unsigned && v < 0;
 	if (neg) u = (uint64_t)0 - u;
 	int64_t prec = 0;
@@ -869,13 +876,13 @@ static int64_t gbc_fmt_trunc(const uint8_t *s, int64_t n, int prec) {
 
 static void gbc_fmt_string(gbc_buf *b, const gbc_string *s, const gbc_fmt *f) {
 	int64_t n = gbc_fmt_trunc(s->ptr, s->len, f->prec);
-	if (f->verb == 'q') {
+	if (f->verb == 'q' || GBC_SHARPV(f)) {
 		gbc_buf t = {0};
-		if (f->sharp && gbc_can_backquote(s->ptr, n)) {
+		if (f->verb == 'q' && f->sharp && gbc_can_backquote(s->ptr, n)) {
 			gbc_buf_byte(&t, '`');
 			gbc_buf_write(&t, s->ptr, n);
 			gbc_buf_byte(&t, '`');
-		} else gbc_quote_to(&t, s->ptr, n, f->plus);
+		} else gbc_quote_to(&t, s->ptr, n, f->plus && f->verb == 'q');
 		gbc_pad(b, t.p, t.len, f, false);
 		gbc_buf_free(&t);
 		return;
@@ -1088,7 +1095,7 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			gbc_pad(b, t, (int64_t)strlen(t), &f, false);
 			continue;
 		}
-		if (!strchr("vdstfgexXcqboU", verb) || verb == 0 || (verb == 'v' && f.sharp)) {
+		if (!strchr("vdstfgexXcqboU", verb) || verb == 0) {
 			gbc_buf_cstr(b, "%!");
 			gbc_buf_byte(b, verb);
 			gbc_buf_byte(b, '(');

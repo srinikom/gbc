@@ -1,0 +1,7 @@
+&main.Node{V:1, Next:&main.Node{V:2, Next:(*main.Node)(nil)}}
+main.Holder{Err:&errors.errorString{s:"bad"}, Box:&main.P{X:3}}
+[]*main.P{&main.P{X:4}, (*main.P)(nil)}
+map[string]*main.P{"k":&main.P{X:5}}
+[]interface {}{&main.P{X:6}}
+view[int]{1, 2} mutview[string]{"a", "b"} main.P{X:7}
+view[int]{2}|main.P{X:7}

@@ -121,7 +121,7 @@ func TestParseFormat(t *testing.T) {
 	if n, _ := CountVerbs("%*d %.*f %d"); n != 5 {
 		t.Errorf("CountVerbs: %d operands, want 5", n)
 	}
-	if _, err := ParseFormat("%#v"); err != "has unsupported verb %#v" {
-		t.Errorf("%%#v: %q", err)
+	if vs, err := ParseFormat("%#v"); err != "" || !vs[0].Sharp || vs[0].Verb != 'v' {
+		t.Errorf("%%#v: %+v %q", vs, err)
 	}
 }

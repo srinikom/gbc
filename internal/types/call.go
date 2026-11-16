@@ -1007,7 +1007,8 @@ func (v Verb) Operands() int {
 }
 
 // ParseFormat splits a constant format string into verbs. Supported verbs:
-// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %%; flags - + 0 space #;
+// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %%; flags - + 0 space #
+// (%#v: Go syntax);
 // width and .precision, either may be * (docs/design/0024-go-compat-gaps.md).
 func ParseFormat(f string) ([]Verb, string) {
 	var out []Verb
@@ -1068,9 +1069,6 @@ func ParseFormat(f string) ([]Verb, string) {
 				return nil, "has unsupported verb %" + strconv.QuoteRune(rune(f[i]))
 			}
 			return nil, "has unsupported verb %" + string(f[i])
-		}
-		if v.Sharp && f[i] == 'v' {
-			return nil, "has unsupported verb %#v"
 		}
 		v.Verb = f[i]
 		v.Lit = lit.String()

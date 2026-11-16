@@ -61,6 +61,16 @@ in the unresolved questions of an earlier proposal:
    with one divergence: boxes nested inside values print as `&main.P{…}`
    where Go prints `(*main.P)(0xc000…)`, the same divergence `%v` already
    has. GBC-only types print in GBC spelling (`view[int]{1, 2}`).
+   As implemented (M22 T3): unsigned integers print as `0x1f` and nil
+   slices, maps, boxes and interfaces as `[]int(nil)`, `map[K]V(nil)`,
+   `(*main.P)(nil)` and `error(nil)` (a top-level nil interface prints
+   `<nil>`), all as in Go; a top-level `[]byte` is spelled `[]byte`,
+   nested `[]uint8`. `String`/`Error` methods are not used (`GoString`
+   is not supported). References (`ref[P]`, `mut[P]`) print the value
+   they refer to, as `%v` does. Because an empty slice is nil in GBC,
+   `[]int{}` prints `[]int(nil)`. A box of a non-composite value prints
+   `&5` (Go prints an address). An `errors.New` value prints
+   `&errors.errorString{s:"boom"}`, without its identity field.
 5. **Embedded basic types.** A predeclared basic type (`int`, `string`,
    `bool`, `float64`, …) or a box of one (`*int`) may be embedded; the field
    is named after the type (`t.int`, `T{int: 3}`). It promotes nothing

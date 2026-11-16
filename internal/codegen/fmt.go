@@ -19,7 +19,7 @@ func (g *gen) fmtValue(buf, v string, t *types.Type, fmtp string) string {
 			return methodFmt(buf, "(&"+v+")", m, fmtp, plain)
 		}
 		if t.Kind == types.Box {
-			return fmt.Sprintf("if (!%s) gbc_buf_cstr(%s, \"<nil>\"); else { %s }", v, buf, methodFmt(buf, v, m, fmtp, plain))
+			return fmt.Sprintf("if (!%s && !GBC_SHARPV(%s)) gbc_buf_cstr(%s, \"<nil>\"); else if (!%s) { %s } else { %s }", v, fmtp, buf, v, plain, methodFmt(buf, v, m, fmtp, plain))
 		}
 		return methodFmt(buf, v, m, fmtp, plain)
 	}
@@ -30,7 +30,7 @@ func (g *gen) fmtValue(buf, v string, t *types.Type, fmtp string) string {
 		}
 		call := g.promotedFmt(buf, v, t.Elem, name, fmtp, plain)
 		if t.Kind == types.Box {
-			return fmt.Sprintf("if (!%s) gbc_buf_cstr(%s, \"<nil>\"); else { %s }", v, buf, call)
+			return fmt.Sprintf("if (!%s && !GBC_SHARPV(%s)) gbc_buf_cstr(%s, \"<nil>\"); else if (!%s) { %s } else { %s }", v, fmtp, buf, v, plain, call)
 		}
 		return call
 	}
@@ -53,7 +53,10 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 	return fmt.Sprintf("%s(%s, &%s, %s);", g.fmtFn(t), buf, v, fmtp)
 }
 
-// fmtFn returns a generated %v formatter for composite types.
+// fmtFn returns a generated %v formatter for composite types. Its
+// elements, fields, keys and values are formatted with fe, a copy of f
+// marked nested; %#v (GBC_SHARPV) prints Go syntax
+// (docs/design/0024-go-compat-gaps.md decision 4).
 func (g *gen) fmtFn(t *types.Type) string {
 	name := "gbc_fmtv_" + g.id(t)
 	if k := types.Under(t).Kind; k == types.Ref || k == types.MutRef {
@@ -68,14 +71,32 @@ func (g *gen) fmtFn(t *types.Type) string {
 	g.proto(fmt.Sprintf("static void %s(gbc_buf *b, %s *p, const gbc_fmt *f)", name, ct))
 	return g.helper(name, func(b *strings.Builder) {
 		fmt.Fprintf(b, "static void %s(gbc_buf *b, %s *p, const gbc_fmt *f) {\n", name, ct)
+		b.WriteString("\tgbc_fmt _fe = *f;\n\t_fe.nested = true;\n\tconst gbc_fmt *fe = &_fe;\n\t(void)fe;\n")
 		u := types.Under(t)
+		tname := cString(types.GoName(t))
 		switch {
 		case u.Kind == types.Struct || t.Kind == types.Tuple:
-			b.WriteString("\tgbc_buf_byte(b, '{');\n")
 			n := len(t.Elems)
 			if u.Kind == types.Struct {
 				n = len(u.Fields)
 			}
+			if u.Kind == types.Struct {
+				// main.P{X:1, S:"a"}
+				fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) {\n\t\tgbc_buf_cstr(b, %s);\n\t\tgbc_buf_byte(b, '{');\n", tname)
+				first := 0
+				if t.Kind == types.Named && t.Name == g.prog.Info.ErrorString {
+					first = 1 // errors.New identity: internal (docs/design/0014-stdlib.md)
+				}
+				for i := first; i < n; i++ {
+					if i > first {
+						b.WriteString("\t\tgbc_buf_cstr(b, \", \");\n")
+					}
+					fmt.Fprintf(b, "\t\tgbc_buf_cstr(b, %s);\n", cString(u.Fields[i].Name+":"))
+					b.WriteString("\t\t" + g.fmtElem("b", "p->"+fieldName(t, i), u.Fields[i].Type, "fe") + "\n")
+				}
+				b.WriteString("\t\tgbc_buf_byte(b, '}');\n\t\treturn;\n\t}\n")
+			}
+			b.WriteString("\tgbc_buf_byte(b, '{');\n")
 			for i := 0; i < n; i++ {
 				if i > 0 {
 					b.WriteString("\tgbc_buf_byte(b, ' ');\n")
@@ -87,7 +108,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 				} else {
 					ft = t.Elems[i]
 				}
-				b.WriteString("\t" + g.fmtValue("b", "p->"+fieldName(t, i), ft, "f") + "\n")
+				b.WriteString("\t" + g.fmtValue("b", "p->"+fieldName(t, i), ft, "fe") + "\n")
 			}
 			b.WriteString("\tgbc_buf_byte(b, '}');\n")
 		case u.Kind == types.Slice || u.Kind == types.Array || types.IsView(u):
@@ -101,17 +122,43 @@ func (g *gen) fmtFn(t *types.Type) string {
 				// Go formats byte slices and arrays as strings for %s %q %x %X
 				fmt.Fprintf(b, "\tif (f->verb == 's' || f->verb == 'q' || f->verb == 'x' || f->verb == 'X') { gbc_string _s = {(uint8_t *)%s, %s, 0}; gbc_fmt_string(b, &_s, f); return; }\n", elems, n)
 			}
+			// []int{1, 2}, [2]int{1, 2}, []int(nil); a top-level []byte is
+			// spelled []byte, as Go's fmt does
+			sharpName := tname
+			if t.Kind == types.Slice && types.Under(t.Elem).Kind == types.Uint8 && t.Elem.Kind != types.Named {
+				sharpName = "f->nested ? \"[]uint8\" : \"[]byte\""
+			}
+			fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) {\n\t\tgbc_buf_cstr(b, %s);\n", sharpName)
+			if u.Kind == types.Slice {
+				b.WriteString("\t\tif (!p->ptr) { gbc_buf_cstr(b, \"(nil)\"); return; }\n")
+			}
+			fmt.Fprintf(b, "\t\tgbc_buf_byte(b, '{');\n\t\tfor (int64_t i = 0; i < %s; i++) {\n\t\t\tif (i) gbc_buf_cstr(b, \", \");\n\t\t\t%s\n\t\t}\n\t\tgbc_buf_byte(b, '}');\n\t\treturn;\n\t}\n",
+				n, g.fmtElem("b", elems+"[i]", u.Elem, "fe"))
 			fmt.Fprintf(b, "\tgbc_buf_byte(b, '[');\n\tfor (int64_t i = 0; i < %s; i++) {\n\t\tif (i) gbc_buf_byte(b, ' ');\n\t\t%s\n\t}\n\tgbc_buf_byte(b, ']');\n",
-				n, g.fmtValue("b", elems+"[i]", u.Elem, "f"))
+				n, g.fmtValue("b", elems+"[i]", u.Elem, "fe"))
 		case u.Kind == types.Map:
 			g.mapFmtBody(b, t)
 		case u.Kind == types.Box:
-			fmt.Fprintf(b, "\tif (!*p) { gbc_buf_cstr(b, \"<nil>\"); return; }\n\tgbc_buf_byte(b, '&');\n\t%s\n", g.fmtValue("b", "(**p)", u.Elem, "f"))
+			fmt.Fprintf(b, "\tif (!*p) { if (GBC_SHARPV(f)) gbc_buf_cstr(b, %s); else gbc_buf_cstr(b, \"<nil>\"); return; }\n\tgbc_buf_byte(b, '&');\n\t%s\n",
+				cString("("+types.GoName(t)+")(nil)"), g.fmtValue("b", "(**p)", u.Elem, "fe"))
 		case u.Kind == types.Ref || u.Kind == types.MutRef:
 			fmt.Fprintf(b, "\t%s\n", g.fmtValue("b", "(**p)", u.Elem, "f"))
 		}
 		b.WriteString("}\n")
 	})
+}
+
+// fmtElem formats an element, field, key or value v of type t: like
+// fmtValue, but a nil interface prints as error(nil) under %#v, as in Go.
+func (g *gen) fmtElem(buf, v string, t *types.Type, fmtp string) string {
+	if types.IsIface(t) || types.IsIfaceRef(t) {
+		it := t
+		if types.IsIfaceRef(t) {
+			it = t.Elem
+		}
+		return fmt.Sprintf("if (GBC_SHARPV(%s) && !(%s).vt) gbc_buf_cstr(%s, %s); else { %s }", fmtp, v, buf, cString(types.GoName(it)+"(nil)"), g.fmtValue(buf, v, t, fmtp))
+	}
+	return g.fmtValue(buf, v, t, fmtp)
 }
 
 func (f *fgen) fmtCall(r *ir.Fmt) string {

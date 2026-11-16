@@ -40,8 +40,14 @@ tasks:
       - "run fixture fmt_gosyntax.go (// gocompat) covers basic values, strings, structs, nested structs, slices, arrays, maps (sorted keys), top-level boxes, interfaces and generic instances; output identical to go run"
       - "run fixture fmt_gosyntax_gbc.go: nested boxes print as &main.P{...} and GBC-only types in GBC spelling, as 0024 states"
       - "stdlib differential test extended with %#v cases"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "testdata/run/fmt_gosyntax.go (// gocompat): basic values (unsigned as 0x..), strings, structs, nested structs, embedded fields, slices, arrays, maps with sorted keys, nil slices/maps/interfaces, top-level boxes (&main.P{...}), interfaces, generic instances, []byte, String methods bypassed, %+#v, run-time format; TestRunFixtures/fmt_gosyntax and TestGoCompat/fmt_gosyntax pass, .out identical to go run"
+      - "testdata/run/fmt_gosyntax_gbc.go: nested boxes as &main.P{...}, (*main.Node)(nil), errors.New value as &errors.errorString{s:\"bad\"}, view[int]{1, 2}, mutview[string]{\"a\", \"b\"}, refs print their value; TestRunFixtures/fmt_gosyntax_gbc passes"
+      - "TestStdDifferentialFmt now includes %#v with every flag/width/precision for ints, uints, floats and strings (~80k lines identical to Go)"
+      - "make check green; make sanitize green (one earlier run hit an intermittent 96-byte LeakSanitizer report in conc_abort/user, unrelated: passes 6/6 alone and on the rerun)"
   - id: T4
     description: "Embedded basic types and boxes of basic types (0024 decision 5)"
     deps: []

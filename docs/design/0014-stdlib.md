@@ -250,9 +250,10 @@ Decisions taken while implementing, within the approved design:
   (`internal/driver/stdlib_diff_test.go`): ~50k result lines over edge
   cases and seeded random inputs (invalid UTF-8, case folding, number
   syntax, float bit patterns, NaN ordering) compared with Go.
-  `TestStdDifferentialFmt` (M22): ~75k lines of `fmt.Sprintf` over every
-  flag, width and precision combination with run-time formats, a seeded
-  sample of constant formats, and `*` operands (docs/design/0024-go-compat-gaps.md).
+  `TestStdDifferentialFmt` (M22): ~80k lines of `fmt.Sprintf` over every
+  flag, width and precision combination (including `%#v`) with run-time
+  formats, a seeded sample of constant formats, and `*` operands
+  (docs/design/0024-go-compat-gaps.md).
 * GC audit covers the stdlib fixtures (libm, `strtod`/`strtof`,
   `memchr`, `memmove` allowed).
 
