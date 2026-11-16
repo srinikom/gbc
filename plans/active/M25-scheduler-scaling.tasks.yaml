@@ -25,10 +25,14 @@ tasks:
     acceptance:
       - "sched_sleep fixtures, std_os blocking reads and conc_files pass on 1, 2 and 8 workers, repeated 20 times"
       - "a lock-contention profile (perf lock or mutrace-equivalent counters in a debug build) of spawn shows no global-lock acquisition per goroutine start/exit; recorded in progress"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "sched_sleep, sched_sleep_deadlock, conc_files, std_os (args and stdin from the fixture header) and std_bufio (stdin) built with -leakcheck and run 20 times each with GBC_MAXPROCS 1, 2 and 8: 0 mismatches in output or exit status (300 runs); go test -count=20 -run 'TestSchedStress|TestSchedBlockingRead': ok"
+      - "lock profile (cc -DGBC_LOCKSTATS, bench/spawn.go, 1M goroutines in 1000 rounds): gbc_sched_mu 3000 acquisitions on 1, 2 and 8 workers (3 per round: Wait parks once, the last Done readies it; none per goroutine start or exit; before T2: two per goroutine); gbc_qmu 85500 / 62166 / 192931 on 1 / 2 / 8 workers (batch transfers of cached goroutines and queue overflow, 0.09-0.19 per goroutine; a 4x larger per-worker cache cut this to 138077 but ran slower, 0.64-0.75 s vs 0.53-0.61 s); timer lock 0"
+      - "spawn on 8 workers: 0.623 s after T1 -> 0.538 s (best of 3); spawn under ASan with 2 and 8 workers 3x each clean (WaitGroup on the waiter's stack)"
+      - "TSan (-count=2) and ASan (-count=3) on conc_*, sched_*, sync_*, shared*, std_os, std_bufio and TestSched*: ok; make check green; commit 4d7dff3"
   - id: T3
     description: "mutex[T]/rwmutex[T] contended paths on per-mutex wait queues (barging and spinning kept, 0011)"
     deps: [T1]

@@ -1,8 +1,8 @@
 # Progress: M25-scheduler-scaling
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 done (a7e6044).
-- **Next action:** T2 (WaitGroup and timer wakeups off the global lock; spawn still takes gbc_sched_mu twice per goroutine for wg.Go/exit).
+- **Session:** 2026-11-16, implementation: T1 (a7e6044) and T2 (4d7dff3) done.
+- **Next action:** T3 (mutex[T]/rwmutex[T] contended paths on per-mutex wait queues; mutexcount on 8 workers is 0.19-0.52 s, noisy, bar 0.374 s).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): per-channel locks are measure-gated: only via a plan change request backed by T4's profiles.
@@ -13,6 +13,9 @@
 - 2026-11-16 (T1): run queues follow Go (256-entry ring, runnext, steal half, runnext stolen only after GBC_STEAL_NS while its worker runs); a global queue, the idle list and the goroutine cache share `gbc_qmu` (lock order: gbc_sched_mu, then gbc_qmu). At most half the active workers spin; a worker dropping its P rechecks the queues and wakes a spinner.
 - 2026-11-16 (T1): `gbc_nblocked` changes only under gbc_sched_mu (park: locked add; ready: plain store); park and exit read the other counter after a locked instruction (x86-64 total store order), so deadlock detection sees consistent pairs without a global lock at exit.
 - 2026-11-16 (T1): due timers are not run in `gbc_schedule` before the switch (a short sleep could ready the goroutine still on the stack: crash under 8 workers) but after it, in the post-switch action.
+
+- 2026-11-16 (T2): WaitGroup state packs the count and a waiter bit in one word (Go's layout) because the WaitGroup lives on the waiter's stack: a first version with separate count and waiter fields let the last Done read the waiter field after Wait had returned on its fast path (use after scope); found in review before it ran.
+- 2026-11-16 (T2): timers have their own lock (gbc_tmu); lock order is gbc_sched_mu or gbc_tmu, then gbc_qmu, never sched and tmu together.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -61,3 +64,7 @@ After T1 (a7e6044):
 - mutexcount and atomiccount are noisy on both versions (5 runs each, old: mutexcount 0.14-0.28 s on 8 workers, new 0.19-0.52 s; atomiccount 0.50-0.63 vs 0.51-0.62). mutexcount's contended path is T3.
 - First version crashed with 8 workers (timers readied the sleeping goroutine before its switch); a spinner that found work woke the next only when its own queue had more, which serialized parsum (0.12 s); both fixed before the commit.
 - Fixed the pre-existing intermittent LSan report in conc_abort/conc_goroutine_panic (main's stack registered as a root at scheduler start).
+
+### Session 3: 2026-11-16, implementation (T2)
+- WaitGroup atomic (count << 1 | waiter), timers on gbc_tmu, P count by CAS (lock-free exitsyscall), -DGBC_LOCKSTATS debug counters.
+- spawn (8 workers) 0.538 s; gbc_sched_mu acquisitions on spawn: 3 per round of 1000 goroutines (was 2 per goroutine). Remaining gbc_qmu traffic is batched (0.09-0.19 per goroutine).
