@@ -1,0 +1,45 @@
+plan: M26-compile-time
+tasks:
+  - id: T1
+    description: "Baseline and doc correction: build-time breakdown (gbc vs gcc) for every benchmark and the generated large-function programs; correct the stale borrow-checker numbers"
+    deps: []
+    acceptance:
+      - "docs/performance.md gains a compile-time table (gbc time, C size, gcc -O2 time per benchmark, plus the 5000-line single-function cases with short-lived and 1250 long-lived references), with date and commit"
+      - "docs/limitations.md 'Compile time' entry and gbc_vs_rust.md updated to the measured numbers"
+      - "go test ./internal/driver wall time recorded in progress as the baseline"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Split the runtime into a static-inline hot-path header and an out-of-line rt unit; emit one C unit per stdlib and user package with a shared per-program header of static types and helpers (0027 decision 1)"
+    deps: [T1]
+    acceptance:
+      - "all run, pkgs and translate fixtures pass, including gocompat comparisons, make sanitize and make tsan"
+      - "gbc emit-c still prints one concatenated C file; TestNoGCDependencies green"
+      - "every benchmark's run time within 5% and binary size within 10% of T1's numbers (with -ffunction-sections and --gc-sections)"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Parallel compilation of units (GBC_JOBS, default number of CPUs) and splitting of oversized package units (0027 decision 2)"
+    deps: [T2]
+    acceptance:
+      - "cold build of textproc <= 0.6 s with 8 jobs; GBC_JOBS=1 and GBC_JOBS=8 builds of every fixture produce identical output"
+      - "a C compiler error in one unit is reported once with the unit's file name; no orphaned temporary files after failures (checked by a test)"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Object cache for the rt and stdlib units: content+compiler+flags key, atomic writes, GBC_CACHE (off), gbc clean -cache, -x (0027 decision 3); hermetic cache in tests (decision 4)"
+    deps: [T2]
+    acceptance:
+      - "unit tests: key changes with C source, compiler version output and each code-affecting flag; corrupt entries are misses; two concurrent builds sharing a cache both succeed (go test -race)"
+      - "warm build of textproc <= 0.35 s and fib <= 0.08 s; -x shows hits"
+      - "driver tests use a per-run temporary cache; go test ./internal/driver wall time recorded and compared with T1's baseline"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Docs and final measurements"
+    deps: [T3, T4]
+    acceptance:
+      - "docs/performance.md compile-time table updated (cold, warm, GBC_JOBS=1 and 8); 0027 implemented with Tests section; 0002 architecture updated; README flags and environment variables documented"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

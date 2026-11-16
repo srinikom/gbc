@@ -1,0 +1,73 @@
+# 0027 — Build cache and parallel C compilation
+
+Status: accepted (M26, 2026-11-16). Builds on 0002 (architecture), 0013 (packages),
+0014 (stdlib).
+
+## Motivation
+
+Build time is the C compiler's (measured 2026-11-16, x86-64, gcc 11):
+
+| program | gbc (parse → C) | gcc `-O2` |
+|---|---|---|
+| `bench/textproc.go` (260 KB of C) | 0.04 s | 0.89 s |
+| `bench/fib.go` | — | 0.16 s whole build |
+| generated 5000-line `main` (1.1 MB of C) | 0.18–0.50 s | 10 s |
+
+Every program is one C file that textually includes the 108 KB runtime
+(`gbc_rt.h`, `gbc_std.h`, `gbc_uprint.h`) and the C of every imported
+standard-library package, so each build recompiles all of it, and the test
+suite (a few hundred builds) spends most of its time there.
+
+## Decisions
+
+1. **Translation units.** A program compiles to several C files:
+   * `rt`: the runtime's out-of-line code (formatting, maps' slow paths,
+     scheduler, channels, panics, unicode printing tables); the hot paths
+     generated code calls stay `static inline` in a runtime header;
+   * one unit per standard-library package, holding the package's own
+     functions, methods and types;
+   * one unit per user package; a package whose C exceeds a size threshold
+     (initially 256 KB) is split into several units by function.
+   Types, vtables and per-type helpers (drop, clone, equality, generic
+   instances) a unit needs are emitted into it as `static` definitions
+   from a shared per-program header, so units never depend on each
+   other's helpers. Cross-unit calls use the existing package-prefixed C
+   names. Small hot stdlib functions may be marked for emission as
+   `static inline` in every unit that calls them (decided by benchmark).
+2. **Parallel compilation.** Units compile concurrently, up to the number
+   of CPUs (`GBC_JOBS` overrides), then link with
+   `-ffunction-sections -Wl,--gc-sections` so unused stdlib functions do
+   not grow binaries.
+3. **Cache.** The object of the `rt` unit and of every stdlib unit is
+   cached, keyed by a SHA-256 of: the unit's C source, the C compiler's
+   path and `--version` output, and every flag that changes code (`-O`,
+   `-sanitize`, `-tsan`, scheduler and thread mode, panic strategy,
+   leak check). User units are not cached (they change on every edit).
+   * Location: `$GBC_CACHE`, default `os.UserCacheDir()/gbc`.
+     `GBC_CACHE=off` disables it.
+   * Writes are atomic (temporary file + rename), so concurrent builds
+     share the cache safely; a corrupt or unreadable entry is a miss.
+   * `gbc clean -cache` empties it. Entries are not expired automatically
+     (the set is small: one object per stdlib package per flag set).
+   * `gbc build -x` prints the C compiler commands and cache hits/misses.
+4. **Tests are hermetic:** the driver tests use a fresh cache directory per
+   `go test` run (shared by its fixtures), never the user's cache.
+
+## Ownership and safety impact
+
+None on the language. Generated programs are the same code split
+differently; cleanup, panics and the leak check are unchanged.
+`TestNoGCDependencies` checks the linked result as before.
+
+## Compatibility impact
+
+Command-line additions only (`GBC_CACHE`, `GBC_JOBS`, `gbc clean -cache`,
+`-x`). `gbc emit-c` keeps printing a single concatenated C file for
+inspection.
+
+## Unresolved questions
+
+* Caching user packages (needs per-package interface hashing).
+* Link-time optimization for cross-unit inlining, if a benchmark needs it.
+* Splitting a single huge function (the 5000-line `main` still compiles
+  serially).
