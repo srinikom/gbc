@@ -1,0 +1,44 @@
+plan: M27-error-wrapping
+tasks:
+  - id: T1
+    description: "fmt.Errorf with one %w: the wrapped error moves into the new error, prints as %v, implements Unwrap() ref[error] (0028 decisions 1 and 2)"
+    deps: []
+    acceptance:
+      - "run fixture error_wrap.go (// gocompat): wrapping owned errors and sentinels, nested wraps, printing; output identical to go run"
+      - "run fixture error_wrap_drop.go: a chain of errors with Drop counters destroyed innermost last on return and while unwinding; make sanitize clean"
+      - "fail fixture: second %w, errors.Join, %w of ref[error], use after moving into %w, with the 0028 messages"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Unwrap protocol for user types and the stdlib (os.PathError, strconv.NumError); errors.Unwrap with the static nil error; errors.Is through chains (0028 decisions 2-4)"
+    deps: [T1]
+    acceptance:
+      - "run fixture error_chain.go (// gocompat): user error types with Unwrap returning a field, errors.Is against sentinels and os.ErrNotExist through two and three levels, errors.Unwrap down to nil; output identical to go run"
+      - "fail fixture: Unwrap results outliving the error, assigning to an error while an Unwrap result is live"
+      - "stdlib differential test (stdlib_diff_test.go) gains wrapped-error cases"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "errors.As[T](err ref[error]) (ref[T], bool) walking the chain, static zero T on failure (0028 decision 5)"
+    deps: [T2]
+    acceptance:
+      - "run fixture error_as.go: As to concrete box types, struct types and interface types at several depths, misses returning the zero value; output matches the equivalent go run program (recorded side by side in the fixture comment)"
+      - "fail fixture: T without a zero value, the result outliving or conflicting with err"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Translator: %w and errors.Unwrap pass through; errors.As(err, &target) rewritten to the comma-ok form (0028 decision 6)"
+    deps: [T3]
+    acceptance:
+      - "testdata/translate/errwrap.go (wrapping, Is, As with a *PathError target, a custom Unwrap) translates without flags and matches go run"
+      - "testdata/translate/fail: errors.As shapes the rewrite does not cover are rejected with CANNOT diagnostics"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Docs and fuzzing"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "0014, 0015, 0028 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md (incl. porting checklist) and README updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

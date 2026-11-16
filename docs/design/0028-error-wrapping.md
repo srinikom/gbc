@@ -1,0 +1,105 @@
+# 0028 — Error wrapping
+
+Status: accepted (M27, 2026-11-16). Builds on 0005 (interfaces, borrowing assertions),
+0008 (reference results of interface methods), 0014 (error identity,
+`errors.Is`), 0015 (`os.PathError`).
+
+## Motivation
+
+Go code wraps errors with `fmt.Errorf("load %s: %w", name, err)` and
+inspects chains with `errors.Is`, `errors.As` and `errors.Unwrap`. GBC has
+error identity and `errors.Is` (0014) but no `%w`, no `Unwrap` and no
+`errors.As`: 0014 noted that interface methods could not return borrows,
+which M10 (0008) has since allowed.
+
+## Decisions
+
+1. **`%w` moves the wrapped error in.** `fmt.Errorf` accepts one `%w`
+   verb whose operand is an owned `error`; the new error owns it, prints
+   it as `%v` would, and has its own identity. The operand is moved (as
+   any owned argument); a `ref[error]` operand is rejected (wrap a clone
+   or move the error). A second `%w`, and `errors.Join`, are rejected:
+   one error wraps at most one error.
+2. **The `Unwrap` protocol** is a method `Unwrap() ref[error]` (shared
+   receiver; the result borrows the receiver, 0008's elided rule). A type
+   with nothing wrapped returns a reference to a nil error (its own nil
+   field, or the static nil error the runtime provides). The error made by
+   `fmt.Errorf` with `%w` implements it; `os.PathError` and
+   `strconv.NumError` gain it (Go has both).
+3. **`errors.Unwrap(err ref[error]) ref[error]`** calls the method, or
+   returns a reference to the static nil error when the dynamic type has
+   none. Never nil itself: test the result with `*r == nil`.
+4. **`errors.Is` walks the chain**: at each error it checks identity
+   (0014) and the `Is(target ref[error]) bool` method, then unwraps,
+   stopping at nil. A cycle is impossible (each error owns the next).
+5. **`errors.As[T](err ref[error]) (ref[T], bool)`** walks the chain like
+   `Is` and returns a borrow of the first error whose dynamic type is `T`
+   (a concrete type or an interface), with the rules of a borrowing
+   comma-ok assertion (0005): on failure the reference points to a static
+   zero `T`, so `T` must have a zero value. The result borrows `err`.
+   There is no `As(any) bool` method protocol.
+6. **Translator.** `errors.As(err, &target)` with `target` declared as
+   `var target T` just before and used only afterwards is rewritten to
+   `target, ok := errors.As[T](&err)` with the condition using `ok`;
+   other shapes are rejected. `%w` and `errors.Unwrap` pass through
+   (with the borrows above).
+
+## Accepted examples
+
+```go
+var ErrNotFound = errors.New("not found")
+
+func load(name ref[string]) error {
+	if _, err := os.ReadFile(name); err != nil {
+		return fmt.Errorf("load %s: %w", *name, err) // err moves into the new error
+	}
+	return fmt.Errorf("lookup %s: %w", *name, ErrNotFound) // sentinel copy keeps its identity (0014)
+}
+
+err := load(&"x")
+fmt.Println(err)                                  // load x: open x: no such file or directory
+fmt.Println(errors.Is(&err, &os.ErrNotExist))     // true, through the chain
+if pe, ok := errors.As[*os.PathError](&err); ok { // pe: ref[*os.PathError], borrows err
+	fmt.Println(pe.Path)
+}
+inner := errors.Unwrap(&err)                      // ref[error]
+fmt.Println(*inner == nil)                        // false
+
+type QueryError struct {
+	Query string
+	Err   error
+}
+func (e ref[QueryError]) Error() string        { return e.Query + ": " + e.Err.Error() }
+func (e ref[QueryError]) Unwrap() ref[error]   { return &e.Err }
+```
+
+## Rejected examples
+
+```go
+fmt.Errorf("%w and %w", a, b)       // error[unsupported]: fmt.Errorf with more than one %w (multi-error wrapping is not supported)
+errors.Join(a, b)                   // error[unsupported]: errors.Join is not supported
+fmt.Errorf("x: %w", &err)           // error[type]: %w needs an owned error (move it, or wrap clone(...))
+use(err); fmt.Errorf("x: %w", err); use(err) // error[move]: use of moved value: err
+pe, ok := errors.As[Res](&err)      // error[type]: errors.As: Res has no zero value
+pe, _ := errors.As[*os.PathError](&err); err = nil; use(pe) // error[borrow]: cannot assign to err because it is borrowed
+```
+
+## Ownership invariants
+
+* Every error in a chain has exactly one owner: the error wrapping it, or
+  the variable holding the outermost error. Destroying the outermost
+  error destroys the chain, innermost last (fields after the destructor,
+  0001).
+* `Unwrap`, `errors.Unwrap`, `errors.Is` and `errors.As` only borrow.
+
+## Compatibility impact
+
+Additive. Go code using single `%w`, `Is`, `Unwrap` and the common
+`errors.As` shape compiles or translates. Differences from Go:
+`errors.As`'s signature (translated), `errors.Unwrap` never returning nil
+itself, no multi-error wrapping, no `As` method protocol.
+
+## Unresolved questions
+
+* Multiple `%w` and `errors.Join` (`Unwrap() view[error]`).
+* `As(any) bool` methods.
