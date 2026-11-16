@@ -30,3 +30,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-11-16: ref[P] and *P shared a formatter
 - A `ref[P]` and a box `*P` have the same C type, so their generated `%v` formatters had the same name: whichever was generated first served both. A nil `*P` printed after a `ref[P]` segfaulted (found while writing M22 T3's `%#v` fixture), and a box could print without `&`. References now get their own formatter (`gbc_fmtr_*`); `run/fmt_ref_box`.
+
+### 2026-11-16: &S{...} boxed a borrowing struct
+- `b := &It{s: zs[:]}` for a borrowing struct `It[a lifetime]` was accepted although the type `*It` is rejected: the box held borrowed data whose loans the borrow checker did not track, so `zs = append(zs, …)` freed the buffer `b.s` still used (heap use-after-free under ASan). Found while writing M24 T2's storage fixture. `&S{...}` now reports "cannot be stored in a box" like the type does (0008); regression fixture `fail/borrow_box_lit.go` (plain and generic borrowing structs).

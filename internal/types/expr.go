@@ -625,6 +625,12 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 			if t.Kind == Invalid {
 				return invalid
 			}
+			if containsRef(t) {
+				// &S{...} of a borrowing struct boxes borrowed data, which the
+				// borrow checker does not track through a box (0008)
+				c.noRefInside(t, e.Pos(), "a box")
+				return invalid
+			}
 			return TV{Mode: Value, Type: NewBox(t)}
 		}
 		var elemHint *Type

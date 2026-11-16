@@ -65,7 +65,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 65 programs, 575 `// ERROR category "message"`
+* `testdata/fail/` — 66 programs, 577 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -104,7 +104,7 @@ README.md §Testing and `make help`. Fixture conventions:
   structs outliving their data, stores made by calls, `split` overlap,
   Drop of borrowing structs as a use, reference results of closures and
   interface methods, invalid lifetime declarations, borrowing structs in
-  slices/maps/boxes/owning closures, lifetime-naming methods as values or
+  slices/maps/boxes (including `&S{...}`, `borrow_box_lit.go`)/owning closures, lifetime-naming methods as values or
   interface implementations), and panics (`recover_types.go`,
   `unwind_borrow.go`: `recover` outside deferred literals or in functions
   without zero results, values moved before a later panic point that a
