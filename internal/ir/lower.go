@@ -1412,9 +1412,9 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 				for _, p := range ci.Func.Params {
 					add(p.Type)
 				}
-			default: // fmt / print
+			default: // fmt / print; a run-time format gets a slot like an operand
 				args := n.Call.Args
-				if ci.Name == "Printf" {
+				if ci.Name == "Printf" && !ci.DynFormat {
 					args = args[1:]
 				}
 				for _, a := range args {
@@ -1455,7 +1455,7 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 			}
 		default:
 			args := s.Call.Args
-			if rec.ci.Name == "Printf" {
+			if rec.ci.Name == "Printf" && !rec.ci.DynFormat {
 				args = args[1:]
 			}
 			for i, a := range args {
@@ -1572,7 +1572,8 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 		default:
 			args := rec.call.Args
 			f := &Fmt{Name: rec.ci.Name}
-			if rec.ci.Name == "Printf" {
+			dyn := rec.ci.Name == "Printf" && rec.ci.DynFormat
+			if rec.ci.Name == "Printf" && !dyn {
 				f.Format, _ = types.ParseFormat(constant.StringVal(b.tv(args[0]).Val))
 				args = args[1:]
 			}
@@ -1584,9 +1585,17 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 					continue
 				}
 				lt := b.fn.Locals[id].Type
-				if lt.Kind == types.Ref && !types.IsCopy(b.typeOf(a)) {
+				switch {
+				case dyn && i == 0:
+					// the run-time format: a string (borrowed) or ref[string] slot
+					p := Place{Local: id}
+					for t := lt; t.Kind == types.Ref || t.Kind == types.MutRef; t = t.Elem {
+						p = p.WithProj(Proj{Kind: ProjDeref})
+					}
+					f.FormatOp = &Operand{Kind: OpRead, Place: p, Type: types.TString}
+				case lt.Kind == types.Ref && !types.IsCopy(b.typeOf(a)):
 					f.Args = append(f.Args, Operand{Kind: OpRead, Place: Place{Local: id}.WithProj(Proj{Kind: ProjDeref}), Type: lt.Elem})
-				} else {
+				default:
 					f.Args = append(f.Args, Operand{Kind: OpCopy, Place: Place{Local: id}, Type: lt})
 				}
 			}

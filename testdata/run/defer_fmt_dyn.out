@@ -1,0 +1,8 @@
+loop 2
+loop 1
+loop 0
+before 7
+from show 7
+main body
+two: x 2
+deferred 3

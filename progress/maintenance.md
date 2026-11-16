@@ -23,3 +23,6 @@ retrospective (moved there from the old PROGRESS.md log).
 - PROGRESS.md sections moved to `docs/testing.md`, `docs/performance.md`, `docs/limitations.md`; the old AGENTS.md requirements to `docs/requirements.md`; AGENTS.md rewritten as the working protocol with planning, implementation and maintenance sessions; module AGENTS.md files; Makefile.
 - `genroadmap -check` (run by `go test ./...`) validates plans and tasks and requires `approved: <date>` on active plans.
 - No plan is active: M22 awaits a planning session.
+
+### 2026-11-16: deferred Printf with a run-time format
+- `defer fmt.Printf(f, ...)` with a non-constant format crashed the compiler ("<nil> not a String"): the defer record now saves the format in a slot like an operand and passes it as the run-time format; `run/defer_fmt_dyn` (gocompat, includes a loop defer).
