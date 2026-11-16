@@ -77,7 +77,12 @@ tasks:
       - "bench/translate.sh row for tokenize recorded in docs/performance.md (translated within 10% of hand-written)"
       - "count, over the corpus and new fixtures, rejections caused by one-loan-set-per-local imprecision (0008); record the number and examples in progress for M24/M26 planning"
       - "0016, 0025 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md updated; go test ./internal/translate -fuzz FuzzTranslate -fuzztime 120s clean"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "TestTranslateCorpus: tokenize.go expects a translation since T1 (PASS); still rejected: spawn (every goroutine writes one shared slice, a real conflict) and rctree without -rc (translates with -rc); recorded in progress"
+      - "bench/translate.sh: | tokenize |  | 0.07 | 0.35 | 0.35 | 0.48 | yes | (translated 0.35 s vs hand-written 0.35 s, within 10%); row recorded in docs/performance.md"
+      - "imprecision count (one loan set per local, 0008) over the corpus and the M23 fixtures: 1 rejection (server.go's fmt.Println(a.label, st.total, st.max) while a holds mut(st)); 0 in the corpus; recorded with the example in progress"
+      - "0016 (Not translated, Still rejected, Unresolved questions), 0025 (Status: implemented, Tests section, unresolved questions), docs/limitations.md, gbc_vs_go.md section 11, docs/testing.md updated; go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS (295288 execs)"
+      - "make check green; commit ca0fbff"
