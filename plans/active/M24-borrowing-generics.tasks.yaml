@@ -36,10 +36,15 @@ tasks:
       - "run fixture generics_constraints.go (// gocompat where Go-compatible) with Max[S ~[]E, E cmp.Ordered], Min[T Lesser[T]], a ~map[K]V helper, inferred from arguments; output identical to go run"
       - "fail fixture: unsatisfied substituted constraints, inference failures, a body using an operation the substituted constraint does not allow"
       - "generic code calling generic code with these constraints is checked by implication (archetype arguments)"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/run/generics_constraints.go (// gocompat): Sum/MaxNum[S ~[]E, E Number], IsSorted[S ~[]E, E cmp.Ordered], Count[S ~[]E, E comparable], Total[M ~map[K]V, K comparable, V Number], named Ints/Scores/Celsius, all inferred from arguments; TestGoCompat/generics_constraints PASS (output identical to go run), TestTranslateCorpus PASS"
+      - "testdata/run/generics_constraints_gbc.go (not Go-compatible: GBC strings are not Copy, so Go's Max returning s[0] and Min(a, b T) moving a cannot be written as in Go): Max[S ~[]E, E cmp.Ordered](s ref[S]) E with clone, Min[T Lesser[T]](a, b ref[T]) ref[T], Largest[S ~[]E, E cmp.Ordered, a lifetime]; output identical to a hand-written Go twin (scratch twin.go, diff empty)"
+      - "testdata/fail/generics_constraints.go: 8 annotations: []int does not satisfy ~[]E (explicit Sum[[]int, float64]), string does not satisfy Number, cannot infer E (Sum(5)), P does not satisfy Lesser[T], cannot infer S, operator + not defined on E, s.Len undefined on S, Wrap calling Sum with E any: E does not satisfy Number (implication)"
+      - "SumBoth[S ~[]E, E Number] calling Sum with archetype arguments checks by implication (run fixture)"
+      - "generics_types.go's 'constraints that refer to type parameters' annotation removed (SelfRef now compiles); make check green; commit 911d52e"
   - id: T4
     description: "Translator: generic Go structs that borrow become borrowing generic structs (lifts 0025's generic-struct rejection); constraints using type parameters pass through"
     deps: [T2, T3]

@@ -1,8 +1,8 @@
 # Progress: M24-borrowing-generics
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (d5124c1) and T2 (3b59990) done; maintenance fix 00afdbd (`&S{...}` of a borrowing struct).
-- **Next action:** T3 (constraints that refer to type parameters, core-type inference).
+- **Session:** 2026-11-16, implementation: T1 (d5124c1), T2 (3b59990) and T3 (911d52e) done.
+- **Next action:** T4 (translator: generic structs that borrow; M23 T1 is done).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -13,6 +13,9 @@
 - 2026-11-16 (T1): duplicate names across type and lifetime parameters report "T redeclared".
 
 - 2026-11-16 (T2): no borrow-checker change was needed: archetype and concrete instances keep their lifetime parameters (T1), the archetype instance is borrow checked with parameter origins, and errors at a generic definition are reported once: `gbc check fail/generics_borrow.go` prints the `Reset` and `Pick` errors once each although both generics have two instances.
+
+- 2026-11-16 (T3, human to confirm): T3's run fixture is split. `run/generics_constraints.go` (gocompat) uses Go-compatible bodies; the 0026 forms that GBC's ownership makes non-Go (`Max[S ~[]E, E cmp.Ordered](s ref[S]) E` cloning a string result, `Min[T Lesser[T]]` with `ref` parameters) are in `run/generics_constraints_gbc.go`, checked against a hand-written Go twin.
+- 2026-11-16 (T3): a dependent constraint is resolved per type-argument list in a scope binding the declaration's parameters (`depBound`); satisfaction errors say "the constraint is not valid for these type arguments" when that resolution fails. Archetypes of dependent parameters are placeholders filled after all are created; a single `~X` term (or a type literal) gives the archetype underlying `X`.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -37,3 +40,7 @@
 - Fixtures `run/generics_borrow.go`, `fail/generics_borrow.go`, `fail/generics_borrow_types.go`; instance spelling `Iter[T, a]`.
 - While writing the storage cases found that `&S{...}` of a (plain or generic) borrowing struct was accepted and could use freed memory; fixed as maintenance 00afdbd.
 - `make check` green.
+
+### Session 3: 2026-11-16, implementation (T3)
+- `resolveBounds` marks dependent constraints; `depBound`/`boundFor` substitute; `fillDepArchetypes`; `coreInfer` (Go's core-type inference).
+- Fixtures `run/generics_constraints.go` (gocompat), `run/generics_constraints_gbc.go`, `fail/generics_constraints.go`. `make check` green.
