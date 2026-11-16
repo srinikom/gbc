@@ -150,13 +150,16 @@ result against the hand-written GBC version and Go (GBC binaries with
 | rctree | -rc | 0.07 | 0.30 | 0.29 | 0.28 | yes |
 | shapes |  | 0.10 | 0.11 | 0.10 | 0.11 | yes |
 | textproc |  | 0.28 | 0.19 | 0.18 | 0.11 | yes |
-| tokenize |  | — | rejected: returns sub-slices/pointers into its buffer | | | |
+| tokenize |  | 0.07 | 0.35 | 0.35 | 0.48 | yes |
 | workerpool |  | 0.06 | 0.28 | 0.26 | 0.09 | yes |
 
 Translated programs run within noise of the hand-written ones (the
 translator inserts the same borrows; extra `clone`s of rc handles and
 per-statement cell guards cost little). Translation time is dominated by
-the `gbc check` rounds of the repair loop (1–4 rounds here).
+the `gbc check` rounds of the repair loop (1–4 rounds here). The `tokenize` row was
+measured on 2026-11-16 (M23, 0025): it translates since M23 to the same
+program as the hand-written `bench/tokenize.go` and runs as fast (0.35 s
+both; target: within 10%); the other rows are from M14.
 
 ## User-space scheduler (M15, 2026-11-14)
 

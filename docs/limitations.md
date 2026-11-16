@@ -9,8 +9,11 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),
-  pointers or sub-slices into storage that outlive a borrow are rejected
-  (no translation to lifetime-annotated references yet), no pointer
+  pointers or sub-slices into storage translate only in the shapes of
+  0025 (borrowing structs with one lifetime, not passed to functions or
+  stored in containers; reference results; `&xs[i]`-or-`nil` results
+  used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
+  results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `go func(){ defer
   wg.Done() }()` shape, `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, single

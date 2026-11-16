@@ -77,5 +77,7 @@ tasks:
       - "bench/translate.sh row for tokenize recorded in docs/performance.md (translated within 10% of hand-written)"
       - "count, over the corpus and new fixtures, rejections caused by one-loan-set-per-local imprecision (0008); record the number and examples in progress for M24/M26 planning"
       - "0016, 0025 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md updated; go test ./internal/translate -fuzz FuzzTranslate -fuzztime 120s clean"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []

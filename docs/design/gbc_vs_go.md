@@ -689,6 +689,16 @@ express that without a decision. `-clone` resolves it by copying (each
 copy is reported), and, for pointers, `-rc` by sharing through
 `rc[cell[T]]`, which panics at run time if the borrows overlap.
 
+Pointers and sub-slices into storage owned elsewhere become borrows
+(0025): a struct whose slice or pointer fields only hold `x[a:b]` or
+`&x` becomes a borrowing struct (`type Tokenizer[a lifetime] struct{ src
+view[byte, a] }`), a function returning `&xs[i]` or `xs[1:]` returns
+`mut[int]` / `view[int]`, and a search function returning `&xs[i]` or
+`nil` returns `(int, bool)`, its callers indexing the slice
+(`if i, ok := find(xs[:], v); ok { xs[i] = 0 }`). Shapes GBC cannot
+express (a borrowing struct compared with nil or stored in a slice, a
+nil-able pointer field) are reported with their reason.
+
 ## 12. Runtime, tooling and performance
 
 | | Go | GBC |

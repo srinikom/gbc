@@ -1,6 +1,6 @@
 # 0025 — Translator lifetime inference
 
-Status: accepted (M23, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs), 0016
+Status: implemented (M23, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs), 0016
 (translator), 0003 (views).
 
 ## Motivation
@@ -132,9 +132,31 @@ func head(l *List) *int { if l.n == nil { return nil }; return &l.n.v } // CANNO
 None on the language. More Go programs translate; translated programs
 behave as Go's do (no clones are introduced by these rules).
 
+## Tests
+
+* `testdata/translate/lexer.go`: a lexer over a `[]byte` (peek, sub-slice
+  results, a `reset` storing a parameter) and a cursor writing through
+  its slice field and handing out element pointers (decisions 1, 2).
+* `testdata/translate/server.go`: `ref[Config, a]` and `mut[Stats, a]`
+  pointer fields (decision 1).
+* `testdata/translate/refs.go` and `TestNarrow`: elided reference
+  results, narrowing to exactly the source parameters (decision 3).
+* `testdata/translate/search.go`: index results (decision 4).
+* `testdata/translate/fail/borrowing.go`, `fail/mutfield_copy.go`,
+  `fail/search.go`: every rejection of decisions 1, 4 and 5.
+* `TestTranslateCorpus`: `bench/go/tokenize.go` translates to the
+  hand-written `bench/tokenize.go` and runs as fast
+  (docs/performance.md). Every translated fixture is translated twice and
+  compared (`TestTranslateRun`).
+
 ## Unresolved questions
 
 * Nil-able pointer fields and nil-able results not into a slice need an
   option type (not planned).
-* Per-field lifetimes, if 0008 ever tracks fields separately.
+* Per-field lifetimes, if 0008 ever tracks fields separately. With one
+  loan set per local, any use of a borrowing struct (even of a plain
+  field) keeps its loans alive: `fmt.Println(a.label, st.total)` is
+  rejected while `a` holds `mut(st)` (the only such case met in M23).
+* Functions taking or returning borrowing structs (rejected; they would
+  need a named lifetime on the function).
 * Borrowing generic structs (M24).

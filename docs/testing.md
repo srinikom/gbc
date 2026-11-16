@@ -149,11 +149,12 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 35 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 27 `// gocompat` fixtures and the 10 Go
-  benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
-  `-rc`; `tokenize` translates since M23); 15 mode-inference cases (`TestModes`); 3 lifetime-narrowing cases
-  (`TestNarrow`);
-  `FuzzTranslate`.
+  (`TestTranslateFail`); the 27 `// gocompat` fixtures and the 12 Go
+  benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
+  including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
+  because every goroutine writes one shared slice); 15 mode-inference
+  cases (`TestModes`); 3 lifetime-narrowing cases (`TestNarrow`);
+  `FuzzTranslate` (last run M23: 120 s, ≈ 295k inputs, clean).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

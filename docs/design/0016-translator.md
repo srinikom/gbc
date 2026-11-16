@@ -145,7 +145,10 @@ rejects after translation (reported at the Go position with GBC's
 message). Examples of programs the translator rejects without `-rc`:
 two live pointers to one heap object, a linked-list traversal pointer
 (`for p := head; p != nil; p = p.next`; the box cannot be both owned by
-the list and by `p`), returning a pointer into a slice element.
+the list and by `p`). Since M23, pointers and sub-slices into storage
+owned elsewhere translate to borrowing structs, reference results and
+index results (0025); the shapes 0025 cannot express are rejected with
+their reason.
 
 ## Examples
 
@@ -289,8 +292,15 @@ translated benchmarks run within noise of the hand-written GBC versions
 Non-standard imports; copies of type-parameter values whose type set
 is not all basic types (0023); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
-pointers or sub-slices into a value's storage that outlive a borrow
-(returning `&xs[i]` or `t.src[a:b]`); pointer identity comparisons
+pointers or sub-slices into a value's storage that 0025 cannot express:
+struct types that both own and borrow, compare a borrowing field with
+nil, leave one unset or have a zero value, are stored in slices, maps,
+boxes, interfaces, owning closures, channels or goroutines, are passed to
+or returned from functions, are generic, or point to another borrowing
+struct; copies of a struct holding a `mut[T, a]`; nil-able pointer
+results not into a slice parameter, and element-pointer results stored,
+passed on, compared with another pointer or used after the slice is
+reassigned (0025 decision 4); pointer identity comparisons
 (`p == q`, no `same(a, b)` yet, 0012); `sync.WaitGroup` passed by
 pointer or `Add`/`Done` not in the `go func(){ defer wg.Done() }()`
 shape; mutexes whose `Lock` and `Unlock` are in different functions;
@@ -317,12 +327,11 @@ allow (`-rc`, a run-time check).
 
 ## Unresolved questions
 
-* Translating aliasing patterns into lifetimes (borrowing structs for
-  non-owning struct pointers, `ref` locals for traversals) needs
-  nil-able references or `Option`-like types, which GBC does not have.
+* Nil-able pointer fields, nil-able results not into a slice parameter
+  and `ref` locals for traversals need nil-able references or
+  `Option`-like types, which GBC does not have (0025). Borrowing structs,
+  reference results and index results translate since M23.
 * Multi-package programs and third-party modules.
 * Preserving formatting exactly: the output is gofmt-formatted.
 * Proving slice/map clones exact when neither copy is mutated afterwards
-  (would remove most `-clone` uses), and translating
-  return-a-pointer-into-storage functions to lifetime-annotated
-  references (0008) instead of rejecting them.
+  (would remove most `-clone` uses).
