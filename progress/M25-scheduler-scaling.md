@@ -21,7 +21,7 @@
 - 2026-11-16 (T3): mutex/rwmutex wait queues use a per-mutex lock word with the user-space scheduler only; -sched=threads keeps the global pthread mutex (plan: threads unchanged).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none open)
+- bench/AGENTS.md or testing.md: "a new bench/go/<name>.go twin needs an expected outcome in TestTranslateCorpus" (the test already enforces it; a note would save a red make check).
 
 ## Plan change requests
 - 2026-11-16 (T4, open): **per-channel locks**. The scheduler lock (gbc_sched_mu) is still the top contention point on channel paths after T1-T3: every send/receive takes it once; fanin on 8 workers 3.2M acquisitions, 2.0M contended (0.516 s vs Go 0.309 s); workerpool 800k acquisitions, 715k contended (0.133 s vs Go 0.083 s); the run-queue lock is negligible (11k / 36 contended). Proposal: a lock word per channel (select locks its channels in address order, as Go does); WaitGroup waiters keep gbc_sched_mu (rare since T2). Expected effect: programs using several channels (workerpool: jobs and results) split their contention; a single hot channel (fanin) would not improve from this alone (its lock is the same lock in Go), so fanin's gap would need a separate look at the contended lock path (spin then futex). Cost: select with N channels takes N locks; deadlock detection already uses atomic counters. Not implemented (plan: measure-gated).
@@ -79,3 +79,4 @@ After T1 (a7e6044):
 
 ### Session 5: 2026-11-16, implementation (T4)
 - fanin benchmark + Go twin; lock profiles of fanin/workerpool/pingpong recorded in docs/performance.md; plan change request for per-channel locks filed.
+- Mistake: committed c3114de and its evidence while make check was red (a new bench/go twin needs an entry in TestTranslateCorpus); the shell chain did not stop on the failed check. Fixed in b93c16b; evidence corrected. Commits are now gated on make check's exit status.
