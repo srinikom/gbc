@@ -72,6 +72,23 @@ func __gbc_errorsUnwrap(err ref[error]) ref[error] {
 	return &__gbc_nilError
 }
 
+// __gbc_errorsAsWalk is the walk of errors.As[T] (the checker rewrites
+// the call, internal/types/errors_as.go): the first error in the chain
+// for which match (a type switch on T) holds, or the static nil error.
+func __gbc_errorsAsWalk(err ref[error], match func(ref[error]) bool) ref[error] {
+	for !(*err == nil) {
+		if match(err) {
+			return err
+		}
+		u, ok := err.(__gbc_unwrapError)
+		if !ok {
+			break
+		}
+		err = u.Unwrap()
+	}
+	return &__gbc_nilError
+}
+
 // __gbc_errorsIs is errors.Is: along the chain, identity, then the Is
 // method protocol (Go's order).
 func __gbc_errorsIs(err ref[error], target ref[error]) bool {

@@ -36,8 +36,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   `docs/design/0014-stdlib.md`; calls need explicit borrows
   (`strings.Contains(&s, &"x")`); results are copies (no zero-copy
   substrings); `strconv.FormatFloat` has no `x`/`X` formats, no
-  `strconv.Append*`; no `strings.Reader`/`Replacer` or `errors.As` (M27 in
-  progress); `Unwrap` methods must be `Unwrap() ref[error]` and
+  `strconv.Append*`; no `strings.Reader`/`Replacer`; `errors.As[T](&err)`
+  returns `(ref[T], bool)` (T needs a zero value; only in a two-value
+  assignment; no `As` method protocol); `Unwrap` methods must be `Unwrap() ref[error]` and
   `errors.Unwrap` returns a borrow (test it with `*r == nil`); `fmt.Errorf` wraps one error with `%w` (moved
   in), no `errors.Join`, and a package-level error may wrap only
   `errors.New`/`fmt.Errorf` values or package-level errors; with a
@@ -153,7 +154,7 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Interfaces: owned interface values of non-basic types need a box
   (`&T{...}`; booleans, numbers and strings box implicitly, M17); only
   `error` values compare (by identity, M13.2); no consuming assertions
-  (moving the dynamic value out), no `errors.As`; comma-ok assertions are shared-only and need a
+  (moving the dynamic value out); comma-ok assertions are shared-only and need a
   zeroable target; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
 * Maps: the borrow checker treats a whole map as one place (two entry

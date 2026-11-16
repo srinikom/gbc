@@ -133,7 +133,8 @@ README.md §Testing and `make help`. Fixture conventions:
   owning closures, interfaces and `wg.Go`), and the standard library
   (`const_borrow*`, `errors*`, `append_spread*`, `sort_types.go`,
   `sort_borrow.go`: writes through `&"literal"`, non-sentinel error
-  globals by value, comparisons of non-error interfaces, `errors.As`,
+  globals by value, comparisons of non-error interfaces, `errors.As`
+  without a type argument,
   non-Copy spreads, read-only/owned arguments to sorts, unordered or
   incomparable element types, by-value comparator parameters, closures
   reading the slice being sorted, `slices.Max` results outliving the

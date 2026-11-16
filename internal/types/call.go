@@ -32,6 +32,11 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 
 func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 	fun := unparen(e.Fun)
+	if _, _, ok := c.errorsAsCall(e); ok {
+		c.errorf(e.Pos(), diag.Type, "errors.As[T] returns (ref[T], bool): use it in a two-value assignment (v, ok := errors.As[T](&err))")
+		c.argsOnly(e)
+		return invalid
+	}
 	if g, targs := c.genericFuncExpr(fun); g != nil {
 		return c.genericFuncCall(e, g, targs)
 	}
@@ -990,14 +995,21 @@ func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		f = c.info.ErrorsIs
 	case "Unwrap":
 		f = c.info.ErrorsUnwrap
+	case "__gbc_asWalk": // errors.As[T], rewritten (errors_as.go)
+		f = c.info.ErrorsAsWalk
 	}
 	if f == nil {
+		if sel.Name == "As" {
+			c.errorf(sel.Pos(), diag.Type, "errors.As takes the target type as a type argument: v, ok := errors.As[T](&err) (docs/design/0028-error-wrapping.md)")
+			c.argsOnly(e)
+			return invalid
+		}
 		if sel.Name == "Join" {
 			c.errorf(sel.Pos(), diag.Unsupported, "errors.Join is not supported (one error wraps at most one error, docs/design/0028-error-wrapping.md)")
 			c.argsOnly(e)
 			return invalid
 		}
-		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is, Unwrap)", sel.Name)
+		c.errorf(sel.Pos(), diag.Unsupported, "errors.%s is not supported (available: New, Is, Unwrap, As)", sel.Name)
 		c.argsOnly(e)
 		return invalid
 	}

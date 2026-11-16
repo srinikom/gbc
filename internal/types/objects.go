@@ -369,6 +369,7 @@ type Info struct {
 	ErrorCopy    *Func     // copy of a sentinel error
 	ErrorsIs     *Func     // errors.Is
 	ErrorsUnwrap *Func     // errors.Unwrap (0028)
+	ErrorsAsWalk *Func     // the chain walk of errors.As[T] (0028)
 	ErrorString  *TypeName // dynamic type of errors.New values
 	WrapError    *TypeName // dynamic type of fmt.Errorf values with %w (0028)
 	// RuntimeErrorNew makes the error recovered from a runtime error.

@@ -14,6 +14,6 @@ func main() {
 	_ = s1 == s2 // ERROR unsupported "only error values compare with each other"
 	var a any
 	_ = a == ErrA              // ERROR type "mismatched types any and error"
-	_ = errors.As(ErrA, nil)   // ERROR unsupported "errors.As is not supported (available: New, Is, Unwrap)"
+	_ = errors.As(ErrA, nil)   // ERROR type "errors.As takes the target type as a type argument"
 	_ = errors.Is(ErrA, &ErrA) // ERROR type "cannot use ErrA (type error) as ref[error] value in argument to errors.Is"
 }

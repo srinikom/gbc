@@ -123,8 +123,8 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   or if the dynamic value of `err` has a method
   `Is(target ref[error]) bool` that returns true (Go's protocol), checked
   along the `Unwrap` chain since M27 (0028: `Unwrap() ref[error]`,
-  `errors.Unwrap`; `NumError` and `PathError` unwrap to their `Err`). No
-  `errors.As`.
+  `errors.Unwrap`; `NumError` and `PathError` unwrap to their `Err`).
+  `errors.As[T](&err) (ref[T], bool)` since M27 (0028).
 
 ## Implementation strategy
 
@@ -180,7 +180,7 @@ copies; `sort.Slice` takes element comparators; `errors.Is` takes borrows.
 `strings.Builder.String()` copies. Unsupported: `strings.Reader`,
 `Replacer`, `Title`, `strconv.Append*`, `math/big`, `math/rand`
 (separate decision), `sort.Sort` with `sort.Interface`, `slices.Insert`/
-`Delete`/`Compact`, `errors.As` (`Unwrap` chains: M27, 0028).
+`Delete`/`Compact` (`Unwrap` chains and `errors.As[T]`: M27, 0028).
 
 ## Implementation notes (M13.2)
 

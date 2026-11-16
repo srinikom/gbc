@@ -325,7 +325,8 @@ var sh Shape = Sq{2}
   `errors.Is` works through `Unwrap` chains; `fmt.Errorf` wraps one
   error with `%w` (the operand moves in; M27); `Unwrap` is
   `Unwrap() ref[error]` and `errors.Unwrap` returns a borrow (`*r ==
-  nil` tests it); `errors.As`, multiple `%w` and `errors.Join` don't
+  nil` tests it); `errors.As[T](&err)` returns `(ref[T], bool)`
+  instead of filling a target; multiple `%w` and `errors.Join` don't
   work.
 
 ### Generics
@@ -614,7 +615,7 @@ sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
   scanner.
 * Missing pieces include: `net`, `http`, `encoding/*`, `regexp`,
   `os/exec`, directories and `os.Stat`, `io.Copy`, `time` formatting and
-  timers, `errors.As`, `strings.Builder` wrapped by other writers, and
+  timers, `strings.Builder` wrapped by other writers, and
   `strconv.Append*`.
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`

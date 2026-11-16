@@ -32,6 +32,11 @@ func (c *checker) declareVar(id *ast.Ident, t *Type) *Var {
 // rhsTypes evaluates right-hand sides for n destinations, supporting a single
 // multi-value call. It returns one TV per destination (or nil on mismatch).
 func (c *checker) rhsTypes(lhsN int, rhs []ast.Expr, hints []*Type) ([]TV, bool) {
+	if _, _, ok := c.errorsAsCall(rhs[0]); ok && len(rhs) == 1 && lhsN == 2 && !c.inReturn {
+		if !c.rewriteErrorsAs(&rhs[0]) {
+			return nil, false
+		}
+	}
 	if u, ok := unparen(rhs[0]).(*ast.UnaryExpr); ok && u.Op == token.ARROW && len(rhs) == 1 && lhsN == 2 && !c.inReturn {
 		tv := c.expr(u, nil)
 		if tv.Type.Kind == Invalid {

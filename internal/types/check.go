@@ -283,6 +283,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if f, ok := c.pkg.objs["__gbc_errorsUnwrap"].(*Func); ok {
 		c.info.ErrorsUnwrap = f
 	}
+	if f, ok := c.pkg.objs["__gbc_errorsAsWalk"].(*Func); ok {
+		c.info.ErrorsAsWalk = f
+	}
 	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
 		c.info.ErrorString = tn
 	}

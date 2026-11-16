@@ -1,0 +1,43 @@
+depth 0: open /nonexistent/a: no such file or directory
+  PathError open /nonexistent/a
+  Errno true 2
+  no QueryError (zero "")
+  NumError false "" ""
+  not retryable
+depth 1: load: open /nonexistent/b: no such file or directory
+  PathError open /nonexistent/b
+  Errno true 2
+  no QueryError (zero "")
+  NumError false "" ""
+  not retryable
+depth 2: users: open db: open /nonexistent/c: no such file or directory
+  PathError open /nonexistent/c
+  Errno true 2
+  QueryError users
+  NumError false "" ""
+  not retryable
+numbers: parse: field: strconv.Atoi: parsing "99999999999999999999": value out of range
+  no PathError (zero "" "")
+  Errno false 0
+  QueryError parse
+  NumError true "Atoi" "99999999999999999999"
+  not retryable
+timeout: call: slow: read: timeout
+  no PathError (zero "" "")
+  Errno false 0
+  QueryError slow
+  NumError false "" ""
+  retryable true
+sentinel: plain: busy
+  no PathError (zero "" "")
+  Errno false 0
+  no QueryError (zero "")
+  NumError false "" ""
+  not retryable
+nil: <nil>
+  no PathError (zero "" "")
+  Errno false 0
+  no QueryError (zero "")
+  NumError false "" ""
+  not retryable
+slow true

@@ -36,7 +36,9 @@ tasks:
     acceptance:
       - "run fixture error_as.go: As to concrete box types, struct types and interface types at several depths, misses returning the zero value; output matches the equivalent go run program (recorded side by side in the fixture comment)"
       - "fail fixture: T without a zero value, the result outliving or conflicting with err"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T4
     description: "Translator: %w and errors.Unwrap pass through; errors.As(err, &target) rewritten to the comma-ok form (0028 decision 6)"
