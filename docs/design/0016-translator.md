@@ -187,7 +187,7 @@ fmt.Println(a)    // "cannot translate: a is used after it was moved (at line 2)
 * Corpus: every `// gocompat` run fixture and every Go benchmark twin in
   `bench/go/` is translated; those that translate must match `go run`,
   and the remaining ones must fail with an expected diagnostic (recorded
-  in PROGRESS.md).
+  in docs/performance.md).
 * Unit tests of mode inference.
 
 Status (M14): 14 translated programs (`bank` and `linkedlist` with

@@ -1,0 +1,39 @@
+# Common commands; see README.md §Testing for the underlying go commands.
+GO       ?= go
+FUZZTIME ?= 60s
+RUN      ?= TestRunFixtures
+
+.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench
+
+help: ## list targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
+
+check: fmt-check vet roadmap-check test ## gofmt, go vet, roadmap check, go test ./... (must be green)
+
+fmt-check: ## fail if any Go file outside testdata/ needs gofmt (fixtures are GBC inputs, kept as written)
+	@out=$$(gofmt -l $$(git ls-files -co --exclude-standard '*.go' ':(exclude)testdata')); \
+	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+vet: ## go vet ./...
+	$(GO) vet ./...
+
+test: ## go test ./... (needs a C compiler; about 2 minutes)
+	$(GO) test ./...
+
+roadmap: ## regenerate ROADMAP.md from plans/
+	$(GO) run ./scripts/genroadmap
+
+roadmap-check: ## fail if ROADMAP.md is stale or a plan/tasks file is malformed
+	$(GO) run ./scripts/genroadmap -check
+
+sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
+	GBC_SANITIZE=1 $(GO) test ./internal/driver -run '$(RUN)'
+
+tsan: ## run fixtures under ThreadSanitizer (ASLR disabled)
+	GBC_SANITIZE=thread setarch -R $(GO) test ./internal/driver -run '$(RUN)'
+
+fuzz: ## fuzz the compiler for FUZZTIME (default 60s)
+	$(GO) test ./internal/driver -run '^$$' -fuzz FuzzCompile -fuzztime $(FUZZTIME)
+
+bench: ## benchmarks vs Go; record results in docs/performance.md
+	bench/run.sh

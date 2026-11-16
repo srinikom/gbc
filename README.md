@@ -312,8 +312,30 @@ testdata/fail/      programs that must be rejected (annotated diagnostics)
 testdata/pkgs/      multi-package programs (each with a go.mod): run/ and fail/
 testdata/translate/ Go programs and their golden translations; fail/: rejected
 bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
-docs/design/        semantics and architecture
+stdlib/             embedded standard library written in GBC
+docs/design/        semantics, design proposals and decisions (one per feature)
+docs/               requirements, known limitations, test inventory, performance
+plans/, progress/   roadmap and agent working state (see AGENTS.md)
+scripts/genroadmap/ generates ROADMAP.md and validates plans/
 ```
+
+## Development
+
+| Command | What it does |
+|---------|--------------|
+| `make check` | gofmt, `go vet`, roadmap check, `go test ./...` (must be green) |
+| `make sanitize` / `make tsan` | run fixtures under ASan/UBSan / ThreadSanitizer |
+| `make fuzz` | fuzz the compiler (`FUZZTIME=60s`) |
+| `make bench` | benchmarks vs Go; results go in [docs/performance.md](docs/performance.md) |
+| `make roadmap` | regenerate [ROADMAP.md](ROADMAP.md) from `plans/` |
+
+What the test suites cover: [docs/testing.md](docs/testing.md). Known
+limitations: [docs/limitations.md](docs/limitations.md). How to work on the
+repo (agents and humans): [AGENTS.md](AGENTS.md).
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md).
 
 ## Testing
 

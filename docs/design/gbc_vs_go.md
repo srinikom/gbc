@@ -696,7 +696,7 @@ copy is reported), and, for pointers, `-rc` by sharing through
 | Separate compilation | per package | whole program in one C file |
 | Platforms | many | Linux (user-space scheduler on x86-64 only) |
 
-Run times on 8 CPUs, from `PROGRESS.md` (lower is better; GBC binaries
+Run times on 8 CPUs, from `docs/performance.md` (lower is better; GBC binaries
 run with leak checking on):
 
 | Benchmark | GBC (s) | Go (s) | Note |

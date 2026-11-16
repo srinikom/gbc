@@ -109,7 +109,7 @@ anywhere a lifetime allows.
 
 * GBC is experimental: a subset of Go's standard library, Linux only, no
   third-party modules, and borrow-checking time that grows quadratically
-  with the size of one function (see PROGRESS.md, "Known limitations").
+  with the size of one function (see docs/limitations.md, "Compile time").
 * Rust has a mature compiler, crates.io and a full standard library.
 
 ## In short

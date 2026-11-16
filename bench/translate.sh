@@ -2,7 +2,7 @@
 # M14: translates the Go twins in bench/go/ with `gbc translate`, then
 # compares the translated programs with the hand-written GBC versions in
 # bench/ and with Go. Usage: bench/translate.sh (from the repository root).
-# Prints a markdown table; record results in PROGRESS.md.
+# Prints a markdown table; record results in docs/performance.md.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)

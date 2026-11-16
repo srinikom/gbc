@@ -1,0 +1,140 @@
+# Known limitations
+
+Cross-cutting list of what GBC does not support or does differently (moved
+from PROGRESS.md on 2026-11-16). Each design doc in `docs/design/` keeps the
+authoritative "Unresolved questions"/"Limitations" section for its feature;
+when a milestone lifts a limitation, update both. Planned work on these
+items: [ROADMAP.md](../ROADMAP.md).
+
+* Translator (M14): see "Still rejected" in
+  docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
+  proof that a slice/map clone is exact when neither copy is mutated),
+  pointers or sub-slices into storage that outlive a borrow are rejected
+  (no translation to lifetime-annotated references yet), no pointer
+  identity comparison, WaitGroups only in the `go func(){ defer
+  wg.Done() }()` shape, single
+  `package main` with standard imports only; `defer w.Flush()` becomes
+  explicit flushes that do not run while a panic unwinds; `-rc` cells
+  panic at run time on overlapping borrows Go's pointers would allow.
+
+* Generics (M21): see "Limitations" in docs/design/0023-generics.md —
+  type parameters cannot be mixed with lifetime parameters and type
+  arguments must be owned (no `ref`/`view` type arguments); constraints
+  cannot refer to type parameters; no generic function values, generic
+  methods or generic aliases. Code over an unconstrained `T` (and over
+  `comparable`/`cmp.Ordered`, which include owned strings) must not copy
+  `T` values, unlike Go. The generic heapsort benchmark runs ~1.4× Go's
+  time: instance code equals hand-written code, and the gap is GBC's
+  slice bounds/move bookkeeping in the sift loop.
+* Standard library (M13.2): only the functions listed in
+  `docs/design/0014-stdlib.md`; calls need explicit borrows
+  (`strings.Contains(&s, &"x")`); results are copies (no zero-copy
+  substrings); `strconv.FormatFloat` has no `x`/`X` formats, no
+  `strconv.Append*`; no `strings.Reader`/`Replacer`, `errors.As`, `Unwrap`
+  chains or `%w`; `sort`/`slices` are built-ins (not
+  generic library code) and all sorts are stable (Go's unstable sorts may order ties
+  differently); `slices.Equal`/`Contains`/`Index` need basic element
+  types. `unicode` tables follow the host Go's Unicode version when
+  regenerated (`go run ./stdlib/unicode/gen`).
+* I/O (M13.3): only the functions listed in
+  `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
+  signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`, time
+  formatting/zones/timers. Wrappers borrow their stream (shared), so
+  writers with a `mut` `Write` (`strings.Builder`, `bufio.Writer`)
+  cannot be wrapped; `Scanner.Err()` moves the error; a failed
+  `bufio.Writer` returns `ErrWriterFailed` after the first error;
+  `File.Write` reports 0 bytes on a partial failure; Linux only (errno
+  values and `O_*` flags).
+* Compile time: the borrow checker's loan dataflow keeps one loan bitset
+  per reference local per block, so its cost grows roughly
+  quadratically with the size of one function (a generated 5000-line
+  `main` took 4.5 s to check; the same code split into 60 functions,
+  65 ms). Very large literal-heavy functions also produce large C files
+  (1.5 MB, ~7–11 s with gcc -O1).
+
+* Packages (M13.1): no third-party modules (`require`), vendoring or
+  separate compilation (the whole program is one C file); package-level
+  variables are read-only (no plain mutable globals even in
+  single-threaded programs), cannot have function types or hold interface
+  values except at the top level (initialized from a concrete value or
+  `errors.New`/`fmt.Errorf`), and cannot use comma-ok initializers;
+  diagnostics qualify names by package name only (two packages named
+  `util` print alike); globals are not destroyed when other goroutines are
+  alive at exit (exit waits up to ~100 ms for running ones when a global
+  has a destructor).
+
+* Lifetimes (M10): one loan set per local, so the fields of a borrowing
+  struct and the results of one call are not distinguished; a borrowing
+  struct may not hold a reference to another borrowing value, nor `func`
+  fields or arrays of references; references cannot be stored in slices,
+  maps, boxes or owned interfaces; no outlives constraints (`b: a`);
+  function types, closures and interface methods always elide lifetimes
+  (results borrow from all reference arguments, a closure cannot store
+  one captured variable's data into another); methods whose parameters
+  name lifetimes cannot be method values or implement interface methods;
+  returning a reference obtained through an exclusive field (a lending
+  iterator) needs an elided result. Unannotated results still borrow
+  from all reference arguments.
+* Panics (M11): runtime errors are plain
+  `error` values (no `runtime.Error`); `panic` accepts strings, numbers,
+  booleans and interfaces only; a panic escaping a `Drop` method always
+  aborts; stack overflow is a SIGSEGV; no stack traces. The borrow
+  checker treats every call as a possible panic point (a deferred literal
+  cannot use a value moved into any later call, even one that never
+  panics) — the no-panic analysis is used only by codegen.
+* Synchronization (M12.1): no `TryLock`, `sync.Once`, `sync.Cond`,
+  `sync.Map`, atomic pointers; guard types cannot be written (no guard
+  parameters); `rwmutex` and contended `mutex` paths use the global
+  scheduler lock; `wg.Go` captures must be Send and Sync even when only
+  exclusively borrowed (conservative).
+* Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
+  comparison, no unwrapping a unique handle; values that are not Send
+  (`rc`, `weak`) cannot be captured by owning closures or stored in
+  interface values; destroying very long handle chains can overflow the
+  C stack (as for boxes); strong cycles leak (reported by the leak
+  checker, never collected).
+* Scheduler (M15): x86-64 Linux only (other targets use OS threads);
+  cooperative — a goroutine that never blocks, sleeps or calls
+  `runtime.Gosched` keeps its worker; at most ~32 000 live goroutines
+  with the default `vm.max_map_count` (two mappings per stack); fixed
+  stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
+  panic); one global scheduler lock (spawn-heavy programs scale badly
+  past 2 workers); stdout writes through stdio are not system-call
+  handoffs; `runtime.GOMAXPROCS` only queries.
+* Concurrency (M12): one global scheduler lock; no timers, `context`;
+  `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
+  shared only through explicit `clone` (or `ref[chan T]`); a goroutine
+  that neither blocks nor exits keeps a `-leakcheck` build from finishing;
+  the leak check is skipped when goroutines are still blocked at exit.
+* `for i, v := range s` holds a shared borrow of `s` for the whole loop.
+* Slice/array elements are treated as one place for overlap (borrowing
+  `&s[0]` blocks writes to `s[1]`).
+* Destroying very long box chains (e.g. a 10⁶-node linked list) recurses in
+  the generated destructor and can overflow the C stack.
+* Float `%v` formatting follows Go's shortest-representation rules via
+  C's `%e`/`%f`; `%g` with explicit precision uses C semantics.
+* Printing a box prints `&value`; Go prints an address for nested pointers.
+* Diagnostics for conflicts inside a single statement point at the statement
+  start rather than the specific operand.
+* Views borrow the whole source slice: two `mutview`s of disjoint halves
+  must come from `split`, and `copy(s, s[1:])` is rejected.
+* Every `func` value is exclusive (no freely copyable read-only callables);
+  recursive closures are rejected.
+* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
+* Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
+  "goroutine stack exceeds limit" fatal error.
+* Interfaces: owned interface values of non-basic types need a box
+  (`&T{...}`; booleans, numbers and strings box implicitly, M17); only
+  `error` values compare (by identity, M13.2); no consuming assertions
+  (moving the dynamic value out), no `errors.As`/`%w`; comma-ok assertions are shared-only and need a
+  zeroable target; nested
+  values inside interfaces print as `&{...}` where Go prints addresses.
+* Maps: the borrow checker treats a whole map as one place (two entry
+  borrows conflict, even with `ref`s to different keys while one is `mut`);
+  no interface keys; no moving a value out of a map; no `delete` during
+  `range`; `m[k][i] = x` on a missing key panics with GBC's "mutable borrow
+  of missing map key" where Go reports an index error; the in-place
+  `m[k] = append(m[k], ...)` form is not recognized for call-expression
+  keys; no hash seed (no hash-flooding protection); the `maps` benchmark's
+  peak RSS is ~1.8× Go's (dense entry array plus index table, doubled on
+  growth).

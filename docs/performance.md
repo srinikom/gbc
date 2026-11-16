@@ -1,0 +1,197 @@
+# Performance
+
+Benchmark results (moved from PROGRESS.md on 2026-11-16). `make bench` runs
+`bench/run.sh`; record new results here with the date, the commit and the
+machine, and keep earlier rows when they show a trend. Benchmarks are
+performance evidence only, not evidence of memory safety.
+
+## Benchmarks vs Go (2026-11-13, x86-64 Linux, gcc 11 -O2, go1.26.2)
+
+`bench/run.sh` — same source compiled by GBC and by Go; GBC binaries run with
+`GBC_LEAKCHECK=1` (any leak would fail the run).
+
+| benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB) | go max RSS (KB) | output match |
+|---|---|---|---|---|---|---|
+| binarytrees | 0.17 | 1.99 | 4.18 | 34048 | 35744 | yes |
+| fib | 0.16 | 0.04 | 0.05 | 1280 | 1792 | yes |
+| sieve | 0.15 | 0.12 | 0.11 | 20864 | 21888 | yes |
+| strings | 0.20 | 0.12 | 0.14 | 12256 | 16120 | yes |
+| mergesort (M6, views; Go twin uses sub-slices) | 0.19 | 0.49 | 0.52 | 32640 | 33920 | yes |
+| closures (M7, comparator quicksort + generator) | 0.19 | 0.29 | 0.31 | 16896 | 17920 | yes |
+| shapes (M8, dynamic dispatch + type switch + errors) | 0.30 | 0.11 | 0.11 | 1664 | 2176 | yes |
+| maps (M9, string/int/struct keys, insert/lookup/delete; same source for both) | 0.27 | 0.41 | 0.56 | 58468 | 31616 | yes |
+| tokenize (M10, borrowing tokenizer/iterator over a 30 MB buffer; Go twin uses slices/pointers) | 0.20 | 0.36 | 0.47 | 33996 | 108956 | yes |
+| parsum (M12, 4 `wg.Go` goroutines borrowing one 5M-element slice; same source) | 0.26 | 0.09 | 0.08 | 40448 | 41472 | yes |
+| workerpool (M12, 4 workers, 200k jobs over buffered channels; Go twin without `clone`) | 0.24 | 0.26 | 0.08 | 1408 | 2176 | yes |
+| pingpong (M12, 200k round trips over unbuffered channels; Go twin without `clone`) | 0.24 | 2.40 | 0.14 | 1408 | 2048 | yes |
+| mutexcount (M12.1, 4 goroutines × 1M increments under one `mutex[int]`; Go twin: `sync.Mutex`) | 0.19 | 0.34 | 0.41 | 1408 | 2176 | yes |
+| atomiccount (M12.1, 4 goroutines × 5M `atomic.Int64.Add`; same source) | 0.16 | 0.59 | 0.61 | 1408 | 2176 | yes |
+| rctree (M12.2, 1M-node DAG of `rc[cell[Node]]`, 10 mutating traversals; Go twin: `*Node`) | 0.19 | 0.29 | 0.29 | 118500 | 72320 | yes |
+| textproc (M13.2, 200k generated lines: `strings.Fields`/`TrimFunc`/`ToLower`, `strconv.Atoi`, word-count map, `sort.Slice`; Go twin borrows nothing) | 0.94 | 0.18 | 0.12 | 38868 | 25032 | yes |
+| deferloop (M20, 1M calls × 16 loop defers + 5M calls × 3 static defers; same source) | 0.18 | 0.13 | 4.11 | 1920 | 8288 | yes |
+| fileio (M13.3, 1M lines via `bufio.Writer` + `fmt.Fprintf` to a file, then `bufio.Scanner` lines + `strconv.Atoi` and words; Go twin passes readers by value) | 1.05 | 0.50 | 0.40 | 1920 | 7040 | yes |
+| generics (M21, heapsort of 1M ints/float64s/named int64s through generic functions, map/filter/reduce with closures, 5M generic `Vec[T]` ops; same source; 2026-11-15) | 0.41 | 0.67 | 0.47 | 29312 | 34560 | yes |
+
+(M12 numbers; GBC binaries use the default unwinding strategy. The
+non-concurrent programs are unchanged from M11: they compile without
+`GBC_THREADS`. Goroutines are OS threads: data-parallel work matches Go,
+while every blocking channel handoff costs a futex wake-up — about 3× Go
+for the worker pool and 12–17× for ping-pong, where Go switches
+goroutines in user space. M12.1/M12.2 rows: the mutex was first
+implemented with strict FIFO handoff and took 35 s on `mutexcount` (a
+lock convoy: every acquisition slept and woke a thread); with barging
+and brief spinning it is faster than Go. `rctree` runs as fast as Go
+with ≈ 1.6× its memory: one block per node with two counts and a cell
+flag, plus the per-node slice.)
+
+Binary sizes (bytes). GBC links libc dynamically by default; Go binaries are
+static and include the Go runtime (scheduler, GC, type metadata). The
+"static stripped" column links glibc statically for a like-for-like
+comparison with Go's self-contained executables — almost all of its ~800 KB
+is glibc (stdio/printf, locale), not GBC's runtime.
+
+| benchmark | gbc | gbc stripped | gbc static stripped | go | go -s -w |
+|---|---|---|---|---|---|
+| binarytrees | 21640 | 18568 | 827824 | 2418497 | 1605794 |
+| fib | 16864 | 14472 | 823728 | 2405543 | 1597602 |
+| sieve | 17392 | 14472 | 823728 | 2405470 | 1597602 |
+| strings | 21712 | 18568 | 827824 | 2419481 | 1605794 |
+| mergesort | 21744 | 18568 | 827824 | 2405957 | 1597602 |
+| closures | 21960 | 18568 | 827824 | 2406413 | 1597602 |
+| shapes | 27112 | 22744 | 881104 | 2428671 | 1613986 |
+| maps | 22064 | 18568 | 827824 | 2413839 | 1601698 |
+| tokenize | 21896 | 18568 | 827824 | 2406174 | 1597602 |
+| generics (M21) | 39192 | 34952 | 893392 | 2430863 | 1613986 |
+| parsum (M12, pthreads) | 23504 | 18648 | 951832 | 2413884 | 1601698 |
+| pingpong (M12) | 23392 | 18648 | 951832 | 2405990 | 1597602 |
+| workerpool (M12) | 23576 | 18648 | 951832 | 2406302 | 1597602 |
+| mutexcount (M12.1) | 22744 | 18648 | 947736 | 2413386 | 1601698 |
+| atomiccount (M12.1) | 22624 | 18648 | 943640 | 2413773 | 1601698 |
+| rctree (M12.2) | 21824 | 18568 | 827824 | 2406573 | 1597602 |
+
+Panic strategy (M11): unwinding vs `-panic=abort`, best of 3 runs. The
+unwinding cost is the flag test after calls to functions that may panic
+and the landing blocks; calls to functions that can never panic are not
+tested (`fib` compiles to identical code). Run-time differences are within
+0–8%; binaries grow by up to ~4.4 KB.
+
+| benchmark | unwind run (s) | abort run (s) | unwind size | abort size |
+|---|---|---|---|---|
+| binarytrees | 1.98 | 1.97 | 21640 | 17288 |
+| closures | 0.28 | 0.26 | 21960 | 17600 |
+| fib | 0.03 | 0.03 | 16864 | 16608 |
+| maps | 0.41 | 0.40 | 22064 | 21832 |
+| mergesort | 0.48 | 0.48 | 21744 | 17504 |
+| shapes | 0.11 | 0.10 | 27112 | 22648 |
+| sieve | 0.11 | 0.11 | 17392 | 17152 |
+| strings | 0.11 | 0.11 | 21712 | 21400 |
+| tokenize | 0.35 | 0.36 | 21896 | 21616 |
+
+Compile pipeline (to C, all run fixtures): `BenchmarkCompile` ≈ 37 ms/op
+at M5 (19 fixtures), ≈ 59 ms/op at M7 (22 fixtures, larger), ≈ 63 ms/op at
+M8 (24 fixtures); at M9 (29 fixtures) the same machine, noisier that day,
+measured ≈ 85 ms for the M8 tree and ≈ 104 ms for M9 — proportional to the
+added fixtures; at M10 (32 fixtures) ≈ 125 ms, while the M9 and M10
+compilers take the same time on the same 29 fixtures (≈ 101 vs ≈ 106 ms,
+within noise). At M11 the compiler is ≈ 10–15% slower on the M10 fixture
+set (≈ 107–130 ms for M10 vs ≈ 136–146 ms, 20×3 runs): every panic point
+adds unwind edges to the analyses and landing blocks to codegen; all 36
+fixtures take ≈ 144–167 ms. At M12 the compiler takes ≈ 161–180 ms on
+those 36 fixtures (same range, noise) and ≈ 195–210 ms on all 43; at
+M12.2 ≈ 233–250 ms on all 51 fixtures; at M13.2 ≈ 520–620 ms on all 64
+fixtures. The growth comes from the standard-library fixtures, each of
+which type-checks, borrow-checks and emits the imported `strings`,
+`strconv`, `unicode` packages again (no package caching yet); no single
+fixture takes more than ≈ 30 ms. The same reason makes `textproc` take
+0.94 s to compile. At M13.3 ≈ 900–1000 ms on all 70 fixtures (the M13.2
+tree measures ≈ 590–625 ms on the same machine, and the M13.3 compiler
+≈ 605–630 ms on the old 64 fixtures, so there is no regression); the six
+new fixtures import `os`/`io`/`bufio`/`time`. This benchmark compiles
+in one long-running process and spends ≈ 40% of its time in Go's GC
+(≈ 24 MB allocated per compile of `std_bufio`, ≈ 350 KB live); the same
+fixtures take 5–50 ms each through the CLI. Caching each statement's
+access list in the borrow checker (it was rebuilt in every dataflow
+pass, the largest allocation site) saved ≈ 6%.
+
+`textproc` (M13.2): user time is on par with Go (0.16 vs 0.14–0.18 s);
+wall time is ≈ 1.5× Go's, which overlaps GC work with the program on
+other cores. Ablation (removing one call kind at a time) found the
+largest cost in `strings.TrimFunc(w, unicode.IsPunct)`: `IsPunct` and the
+other less common predicates had no ASCII fast path and binary-searched
+their range tables for every rune. The generator now also emits two
+128-entry ASCII property tables; this cut `textproc` from 0.20 to 0.16 s
+user. `strconv.Atoi` on invalid input allocates 3 times (the `NumError`,
+its copied function name and input) vs Go's 2.
+
+`fileio` (M13.3): ≈ 1.25× Go's run time with a quarter of its memory.
+The first profile was dominated by `bufio.ScanWords` decoding every byte
+with `utf8.DecodeRune` (≈ 60% of samples; Go inlines the ASCII fast
+path); `ScanWords` now has an explicit ASCII fast path, which cut the
+profiled run time by ≈ 2.7×. The remaining gap is `fmt.Fprintf`
+formatting into a fresh string per call and the split function's tuple
+result (with an `error` interface) per token. On the
+original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
+`emit-c` pass including process start), so the increase is the new fixtures.
+Benchmarks are performance evidence only, not evidence of memory safety.
+
+## Translator (M14, 2026-11-14)
+
+`bench/translate.sh` translates the Go twins in `bench/go/` and runs the
+result against the hand-written GBC version and Go (GBC binaries with
+`GBC_LEAKCHECK=1`):
+
+| benchmark | flags | translate (s) | translated run (s) | hand GBC run (s) | go run (s) | output match |
+|---|---|---|---|---|---|---|
+| closures |  | 0.07 | 0.28 | 0.28 | 0.32 | yes |
+| fileio |  | 0.31 | 0.51 | 0.51 | 0.40 | yes |
+| mergesort |  | 0.06 | 0.49 | 0.49 | 0.53 | yes |
+| mutexcount |  | 0.11 | 0.33 | 0.30 | 0.59 | yes |
+| pingpong |  | 0.07 | 1.52 | 1.81 | 0.14 | yes |
+| rctree | -rc | 0.07 | 0.30 | 0.29 | 0.28 | yes |
+| shapes |  | 0.10 | 0.11 | 0.10 | 0.11 | yes |
+| textproc |  | 0.28 | 0.19 | 0.18 | 0.11 | yes |
+| tokenize |  | — | rejected: returns sub-slices/pointers into its buffer | | | |
+| workerpool |  | 0.06 | 0.28 | 0.26 | 0.09 | yes |
+
+Translated programs run within noise of the hand-written ones (the
+translator inserts the same borrows; extra `clone`s of rc handles and
+per-statement cell guards cost little). Translation time is dominated by
+the `gbc check` rounds of the repair loop (1–4 rounds here).
+
+## User-space scheduler (M15, 2026-11-14)
+
+Best of 3 wall-clock runs, 8 CPUs; `user` = default (`GBC_MAXPROCS` = 8),
+`threads` = `-sched=threads` (the M12 runtime), Go 1.26.
+
+| benchmark | user (s) | threads (s) | go (s) | note |
+|---|---|---|---|---|
+| pingpong (200k unbuffered round trips) | 0.03 | 1.48 | 0.14 | switch in user space, no futex; 48× faster than threads |
+| workerpool (4 workers, 200k jobs) | 0.14 | 0.26 | 0.08 | |
+| daisy (20000 live goroutines, 10 passes; new) | 0.31 | 2.13 | 0.10 | RSS 88 MB (threads 183 MB, Go 58 MB) |
+| spawn (1000 × 1000 scoped goroutines; new) | 1.2–1.45 | 11.1 | 0.9–1.1 | 0.17 s with 1 worker, 0.43 s with 2 |
+| mutexcount (4 × 1M under one `mutex[int]`) | 0.34 | 0.27 | 0.45–0.60 | |
+| atomiccount | 0.51 | 0.56 | 0.62 | |
+| parsum | 0.08 | 0.08 | 0.08 | |
+
+Worker scaling (ms, best of 3):
+
+| benchmark | 1 worker | 2 workers | 8 workers |
+|---|---|---|---|
+| spawn | 171 | 433 | 1241 |
+| daisy | 193 | 221 | 221 |
+| workerpool | 134 | 100 | 139 |
+| pingpong | 23 | 29 | 29 |
+| mutexcount | 73 | 471 | 240 |
+
+All proposal targets are met (pingpong ≤ 2× Go — it is 4× faster;
+workerpool ≤ 0.15 s; spawn and daisy within 3× Go). The single
+scheduler lock is the limit for spawn-heavy programs on many workers:
+creating and finishing a goroutine takes the lock about four times,
+and with 8 workers contending, `spawn` is 7× slower than with one
+(per-worker run queues with batch stealing would fix it; recorded in
+0017). Two measured fixes went in: caching up to 1024 exited stacks
+(with 64, `spawn` remapped 936 stacks per round: 9.4 s on one worker)
+and one lock acquisition per `go` statement, plus 400 spins before the
+scheduler lock sleeps (spawn on 8 workers 1.74 → 1.24 s).
+Non-concurrent programs are unaffected: they compile without
+`GBC_THREADS`.

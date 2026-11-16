@@ -12,7 +12,7 @@ under one global scheduler lock (`gbc_sched_mu`). That is simple and
 sound, but every channel handoff costs two futex system calls and a
 kernel context switch, and every `go` statement costs a `pthread_create`:
 
-| benchmark (PROGRESS.md) | GBC (threads) | Go | ratio |
+| benchmark (docs/performance.md) | GBC (threads) | Go | ratio |
 |---|---|---|---|
 | pingpong, 200k round trips, unbuffered | 2.40 s (hand), 1.52 s (translated) | 0.14 s | 11–17× |
 | workerpool, 4 workers, 200k jobs | 0.26 s | 0.08 s | 3× |
@@ -76,7 +76,7 @@ Non-goals (this milestone)
   and restores only callee-saved registers, the stack pointer and (x86)
   the MXCSR/x87 control words — ~10 ns, no `sigprocmask` system call
   (which `swapcontext(3)` makes on every switch).
-* Other targets: `ucontext` fallback, with a `PROGRESS.md` note on its cost.
+* Other targets: `ucontext` fallback, with a `docs/performance.md` note on its cost.
 * A goroutine never switches directly to another goroutine's stack while
   holding the scheduler state of the old one: park = "record wake-up
   condition, switch to the worker's scheduler context, which releases the
@@ -308,7 +308,7 @@ Where it differs from the design above:
   futex. The queue is taken first every 61st switch for fairness. Batch
   stealing from per-worker queues is left for when the single lock is
   the measured bottleneck (it is on `spawn` with 8 workers; see
-  PROGRESS.md).
+  docs/performance.md).
 * **Scheduler lock.** A futex lock (spin, then sleep) rather than a
   pthread mutex: a goroutine locks it on one stack and the goroutine it
   switches to unlocks it, which pthread mutexes and ThreadSanitizer's
@@ -350,7 +350,7 @@ Where it differs from the design above:
 ## Unresolved questions
 
 * Per-channel locks and per-worker run queues vs the single scheduler
-  lock: measured in PROGRESS.md; not needed for the targets, needed for
+  lock: measured in docs/performance.md; not needed for the targets, needed for
   spawn-heavy programs on many cores.
 * Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
 * A way past `vm.max_map_count` for programs with more than ~32 000 live

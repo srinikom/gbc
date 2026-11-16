@@ -1,0 +1,56 @@
+plan: M22-go-compat-gaps
+tasks:
+  - id: T1
+    description: "Multi-value call as the whole argument list: f(g()), fmt.Println(g())"
+    deps: []
+    acceptance:
+      - "run fixture (// gocompat) calls user functions, methods, variadic functions and fmt.Print* with a multi-result call; output identical to go run"
+      - "results that own resources move into the parameters exactly once, also when the callee panics (leak check and GBC_SANITIZE=1 clean)"
+      - "fail fixture: count and type mismatches report error[type] at the inner call"
+      - "0020 'Unresolved questions' no longer lists fmt.Println(f())"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "fmt: %T (including generic instance names), * widths and precisions, # and space flags, in both the compile-time and run-time formatters"
+    deps: []
+    acceptance:
+      - "run fixture (// gocompat) covers each verb and flag with constant and run-time formats; output identical to go run"
+      - "fail fixture: a non-int * argument in a constant format is reported at compile time"
+      - "0019 and 0023 no longer list these verbs and flags as unsupported"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Proposal docs/design/0024-variadic-mut.md for ...mut T parameters"
+    deps: []
+    acceptance:
+      - "proposal states accepted and rejected examples, ownership invariants (exclusive borrows of every argument, disjointness), compatibility impact and unresolved questions"
+      - "a human changes its status from proposed to accepted (recorded under Decisions in progress/M22-go-compat-gaps.md)"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Implement ...mut T as accepted in 0024"
+    deps: [T3]
+    acceptance:
+      - "run fixture with mutation through every element and a panic mid-call; leak check and GBC_SANITIZE=1 clean"
+      - "fail fixture: overlapping arguments (f(mut(a), mut(a))), use of an argument while the call's view is live, mut spreads of shared slices"
+      - "translator maps a Go variadic that writes its elements to ...mut T (corpus entry matches go run)"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Embedded basic types (struct{ int }) and their promoted field"
+    deps: []
+    acceptance:
+      - "run fixture (// gocompat) reads, writes and borrows the promoted field, and prints the struct as Go does"
+      - "fail fixture: ambiguity with a field of the same name at the same depth"
+      - "0021 'Unresolved questions' no longer lists basic types"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Close the milestone: docs, limitations, translator corpus, fuzz"
+    deps: [T1, T2, T4, T5]
+    acceptance:
+      - "docs/limitations.md, gbc_vs_go.md porting checklist and README updated"
+      - "go test ./internal/driver -fuzz FuzzCompile -fuzztime 120s finds nothing"
+      - "retrospective written into this plan by a human; plan moved to plans/done/"
+    status: todo
+    evidence: []

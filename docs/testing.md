@@ -1,0 +1,154 @@
+# Test inventory
+
+What each test suite covers. Moved from PROGRESS.md on 2026-11-16; counts
+are as of M21 plus the 2026-11-15 fixes. How to run the suites:
+README.md §Testing and `make help`. Fixture conventions:
+[testdata/AGENTS.md](../testdata/AGENTS.md).
+
+* `testdata/run/` — 91 programs, golden stdout, built with the leak check
+  (including destructor-order and cleanup-path stress tests, slice views,
+  closures, method values, interfaces, errors, maps, lifetimes and borrowing
+  structs, 8 runtime panic cases that now unwind, unwinding/recover
+  (`recover.go`, `unwind.go`), an unrecovered chained panic, a panicking
+  `Drop`, one `// panic: abort` build, and 7 concurrency programs
+  `conc_*.go`: channels, scoped goroutines, panics, deadlock, abort),
+  4 synchronization programs `sync_*.go` and 4 shared-ownership programs
+  `shared*.go` (including a deliberate cycle reported by the leak
+  checker), and the standard library (M13.2: `std_math`, `std_utf8`,
+  `std_unicode` over every code point, `std_strings`, `std_strconv`,
+  `std_sort`, `sort_panic` with destructor counters and a panicking
+  comparator, `error_identity`, `const_borrow`, `append_spread`,
+  `fmt_quote`; M13.3: `std_os` with descriptor counting across early
+  returns, error paths and unwinding, `std_bufio` reading stdin given by
+  a `// stdin:` header, `std_time`, `os_exit`, `file_leak`,
+  `conc_files`; M14: `fmt_refspace`; M15: 8 scheduler programs
+  `sched_*.go`: a 10000-goroutine daisy chain with 1000 rounds of
+  scoped goroutines, 40 goroutines recovering panics after parking in
+  deferred calls, sleep ordering with one worker, sleep then deadlock,
+  a non-yielding spinner on two workers, `runtime.Gosched`/
+  `NumGoroutine`/`GOMAXPROCS`, `-stack`, and stack overflow; M16:
+  `labels` (gocompat) and `labels_drop`, destructor order on every jump;
+  M17: `variadic` (gocompat, including run-time `Printf` formats) and
+  `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
+  `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
+  `generics` (gocompat) and `generics_own`). Fixtures run in a fresh temporary directory and may set
+  `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
+  fixture runs on both goroutine runtimes (`-sched=user` and
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 22 are marked `// gocompat` and are also run with the Go
+  toolchain to check that GBC's output is identical (`TestGoCompat`).
+* Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
+  stress program (`testdata/sched/stress.go`: chains of stages over
+  channels of random capacities that yield, sleep, lock and spawn at
+  random, a select-based merge, mutex hammering) for 5 seeds on both
+  runtimes and 1, 2 and 8 workers, all outputs identical; a goroutine
+  blocked reading a pipe on stdin with `GBC_MAXPROCS=1` while main runs
+  1000 channel round trips (fails if the system-call handoff is
+  removed). Fixtures and scheduler tests also pass under ASan/UBSan and
+  TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
+* Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
+  one generated GBC program per package group applies `strings`/`utf8`,
+  `strconv` and `sort`/`slices` to edge cases and seeded random inputs
+  (invalid UTF-8, case folding, number syntax incl. underscores and hex
+  floats, float bit patterns in every format, NaN ordering, large
+  slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
+  sizes, token limits) and `time.Duration` formatting/rounding; ~52k
+  result lines compared with Go's.
+* `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
+  (docs/design/0013-packages.md): 7 run programs (`generics`: generic
+  functions and types used across packages, compared with `go run`; `sentinels`: sentinel
+  errors across packages, `==` and `errors.Is` by identity) (`basic` also compared
+  with `go run`; globals with atomics/mutexes and 'static borrows,
+  cross-package ownership and lifetimes, exit with a blocked goroutine,
+  a panicking initializer) and 6 rejected programs with 51 annotations
+  (unexported access, import cycles, unresolvable imports, global type
+  rules, writes/moves/mutable borrows of globals, initialization cycles).
+* `testdata/fail/` — 59 programs, 543 `// ERROR category "message"`
+  annotations covering: use after move (straight-line, branches, loops,
+  partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
+  conflicts, slice invalidation (element borrows, range loops), returning
+  references to locals/owned params/boxes, dangling scopes, temporaries,
+  mutability through shared refs, moves out of borrows/indices/Drop types,
+  uninitialized refs and Drop types, deferred borrows, unsupported features,
+  type errors, recursive types, and an adversarial soundness regression set
+  (`adversarial.go`: 16 would-be use-after-free / aliasing programs), and
+  slice views (`views.go`, `views_types.go`: growth invalidation, writes
+  through shared views, overlapping mutviews, returned views of locals,
+  views through boxes/calls/defer, temporaries, type errors), and closures
+  (`closures.go`, `closures_types.go`: captured variables used while
+  captured, captures outliving their scope, moves out of captures, use after
+  moving into an owning closure, recursive closures, calls through shared
+  references, returned borrowing closures, type errors), and interfaces
+  (`interfaces.go`, `interfaces_types.go`: borrowed interfaces outliving or
+  conflicting with their referent, assertions held across reassignment,
+  moves into interfaces, mutating calls through shared refs/views/type
+  switches, missing methods, wrong receiver kinds, by-value non-Copy
+  receivers, plain values without `&`, comparisons, `%w`), and method
+  values (`method_values.go`, `method_values_types.go`: receivers used
+  while borrowed by a method value, method values outliving the receiver,
+  use after moving into `&x.M`, mutating methods through shared refs,
+  non-Copy by-value receivers, `Drop`, reference-returning methods,
+  method expressions), and maps (`maps.go`, `maps_types.go`: writes,
+  deletes and inserts while an entry or range borrow is live, mutable entry
+  borrows vs. reads, writes through `ref[map]`, moving values out of
+  entries, entry references outliving the map, keys used after being moved
+  in, borrowed keys inserted, invalid key types, comma-ok rules, literal
+  duplicate keys, `make` arity), and lifetime annotations
+  (`lifetime_annots.go`, `lifetime_annots_types.go`: results returning or
+  structs storing data of the wrong lifetime, references to callee
+  locals stored behind `mut` parameters, lending iterators, borrowing
+  structs outliving their data, stores made by calls, `split` overlap,
+  Drop of borrowing structs as a use, reference results of closures and
+  interface methods, invalid lifetime declarations, borrowing structs in
+  slices/maps/boxes/owning closures, lifetime-naming methods as values or
+  interface implementations), and panics (`recover_types.go`,
+  `unwind_borrow.go`: `recover` outside deferred literals or in functions
+  without zero results, values moved before a later panic point that a
+  deferred literal uses, borrowing values with `Drop` live at panic
+  points), and concurrency (`concurrency.go`, `concurrency_types.go`:
+  use after moving into `go` or a send, conflicting `wg.Go` goroutines,
+  writes to data a goroutine reads, data or loop/block locals destroyed
+  before their WaitGroup, moving a borrowed channel, borrows passed to or
+  captured by `go`, borrowed channel elements, WaitGroup misuse), and
+  synchronization/shared ownership (`sync.go`, `sync_types.go`,
+  `shared.go`, `shared_types.go`: guards escaping or outliving their
+  mutex, moving locked mutexes, use after `Unlock`, writes through read
+  guards and `rc`/`arc`, moves out of guarded or shared data, borrows of
+  shared data outliving the handle, `sync.Mutex`/function atomics,
+  wrong guard methods, non-Send/non-Sync values in `go`, channels,
+  owning closures, interfaces and `wg.Go`), and the standard library
+  (`const_borrow*`, `errors*`, `append_spread*`, `sort_types.go`,
+  `sort_borrow.go`: writes through `&"literal"`, non-sentinel error
+  globals by value, comparisons of non-error interfaces, `errors.As`,
+  non-Copy spreads, read-only/owned arguments to sorts, unordered or
+  incomparable element types, by-value comparator parameters, closures
+  reading the slice being sorted, `slices.Max` results outliving the
+  slice), and I/O (`std_io.go`, `std_io_types.go`: scanners and readers
+  outliving or conflicting with their file, closing or moving a borrowed
+  file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
+  writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
+* Translator (M14, `internal/translate`, docs/design/0016-translator.md):
+  18 Go programs in `testdata/translate/` (shapes with value/pointer
+  receivers and type switches, word statistics from stdin, a recursive
+  descent calculator, game of life on arrays, matrices, closures and
+  owning closures, embedded structs, a struct-field `sync.Mutex`,
+  package-level mutex/atomics/`init` maps, `RWMutex` with early unlock,
+  channel pipelines (`-clone`), an `rc` linked list and a bank with
+  shared `*Account` (`-rc`), a generic stack and counter with pointer
+  receivers) whose golden translations
+  (`.gbc.golden`) compile, run leak-free and print exactly what the Go
+  program prints (`TestTranslateRun`; also under ASan/UBSan); 6 reject
+  programs with 13 `// CANNOT "message"` annotations at Go positions
+  (`TestTranslateFail`); the 22 `// gocompat` fixtures and the 10 Go
+  benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
+  `-rc`, `tokenize` rejected); 15 mode-inference cases (`TestModes`);
+  `FuzzTranslate`.
+* Unit tests: ownership predicates, constants, format parsing (types);
+  place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
+  format (borrow); GC-free binary dependencies (driver).
+* Robustness: `FuzzCompile` (several runs clean after fixes, last after
+  M21: 2.3M executions; the crashes it found in M7 and M21 are kept as a corpus regression in
+  `internal/driver/testdata/fuzz`), `TestMutations`
+  (every single-line deletion of every fixture).
+* Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
+  (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`)
+  and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`).

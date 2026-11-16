@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compares GBC-compiled programs against the Go toolchain on the same source.
 # Usage: bench/run.sh   (from the repository root)
-# Prints a markdown table; record results in PROGRESS.md.
+# Prints a markdown table; record results in docs/performance.md.
 # Programs using GBC-only syntax (e.g. views) have a Go twin in bench/go/.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
