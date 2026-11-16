@@ -1,0 +1,45 @@
+plan: M24-borrowing-generics
+tasks:
+  - id: T1
+    description: "Type checker: lifetime parameters after type parameters on generic functions and types, instantiation with optional lifetimes, methods taking both from the receiver (0026 decisions 1-3)"
+    deps: []
+    acceptance:
+      - "fail fixture generics_lifetimes_types.go: lifetimes before type parameters, borrowed type arguments, wrong number of lifetime arguments, with the 0026 messages"
+      - "0023's 'cannot have both type parameters and lifetime parameters' diagnostic removed; existing generics fixtures unchanged"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Borrow checking of generic borrowing code: archetype instances with lifetime origins, borrowing generic structs under 0008's rules (0026 decision 4)"
+    deps: [T1]
+    acceptance:
+      - "run fixture generics_borrow.go: a generic Iter[T, a] over view[T, a] advanced while earlier elements are in use, a generic Larger[T, a] result, a generic borrowing struct with Drop; destructor counters in the golden; make sanitize clean"
+      - "fail fixture generics_borrow.go: wrong-lifetime results and stores, borrowing generic structs outliving their data or stored in slices/maps/boxes; each error reported once at the generic definition (no duplicate per instance)"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Constraints that refer to type parameters: type-set terms (~[]E, ~map[K]V), methods mentioning them, instantiated generic interfaces, core-type inference (0026 decisions 5 and 6)"
+    deps: []
+    acceptance:
+      - "run fixture generics_constraints.go (// gocompat where Go-compatible) with Max[S ~[]E, E cmp.Ordered], Min[T Lesser[T]], a ~map[K]V helper, inferred from arguments; output identical to go run"
+      - "fail fixture: unsatisfied substituted constraints, inference failures, a body using an operation the substituted constraint does not allow"
+      - "generic code calling generic code with these constraints is checked by implication (archetype arguments)"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Translator: generic Go structs that borrow become borrowing generic structs (lifts 0025's generic-struct rejection); constraints using type parameters pass through"
+    deps: [T2, T3]
+    acceptance:
+      - "requires M23 T1 done (cross-plan dependency); otherwise mark blocked"
+      - "testdata/translate/generic_iter.go (a generic slice iterator struct and a [S ~[]E, E cmp.Ordered] helper) translates without flags and matches go run"
+      - "the generic-struct case is removed from testdata/translate/fail/borrowing.go"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Performance tracking, docs, fuzzing"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "bench/generics.go run time, binary size and BenchmarkCompile recorded in docs/performance.md; no regression beyond noise"
+      - "0023, 0026 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md, gbc_vs_rust.md updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

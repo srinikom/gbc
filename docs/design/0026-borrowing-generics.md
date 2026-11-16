@@ -1,0 +1,111 @@
+# 0026 — Borrowing generics
+
+Status: accepted (M24, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs) and
+0023 (generics).
+
+## Motivation
+
+0023 left two restrictions that block ordinary generic code:
+
+```go
+type Iter[T any, a lifetime] struct{ s view[T, a]; i int }
+// error[unsupported]: a declaration cannot have both type parameters and lifetime parameters
+
+func Max[S ~[]E, E cmp.Ordered](s ref[S]) E
+func Min[T Lesser[T]](a, b ref[T]) ref[T]
+// error[unsupported]: constraints that refer to type parameters are not supported
+```
+
+The first rules out generic iterators, cursors and views over generic
+data, and blocks the translator (0025) on generic Go structs that borrow.
+The second rules out the `[S ~[]E, E any]` and `interface{ Less(T) bool }`
+shapes that Go's `slices`-style code is written in.
+
+## Decisions
+
+1. **Lifetime parameters on generic declarations.** A type-parameter list
+   may declare lifetimes after its type parameters:
+   `func F[T C, a lifetime](…)`, `type G[K comparable, V any, a lifetime]
+   struct{…}`. Lifetimes before a type parameter are rejected. Methods take
+   both from the receiver type (`func (it mut[Iter[T, a]]) Next() (ref[T,
+   a], bool)`).
+2. **Type arguments stay owned** (0023): a type parameter never stands
+   for a reference, view, borrowing closure or borrowing struct. Borrowing
+   is written in the generic code (`ref[T, a]`, `view[T, a]`), so the
+   archetype rules of 0023 are unchanged and 0008's rules for borrowing
+   structs apply as written (reference fields name the struct's
+   lifetimes; one level of borrowing; no storage in slices, maps, boxes,
+   owned interfaces or owning closures).
+3. **Instantiation.** Explicit instantiation lists the type arguments,
+   optionally followed by lifetimes where named lifetimes are in scope
+   (`Iter[int]`, `Iter[int, a]`); omitted lifetimes are elided as for
+   non-generic borrowing structs. Type inference is unchanged: lifetimes
+   are never inferred from or into type arguments.
+4. **Definition-site checking** extends to lifetimes: the archetype
+   instance of a generic declaration is borrow checked with parameter
+   origins (0008), so a lifetime error is reported once, at the generic
+   code; instances are checked again like any code.
+5. **Constraints may refer to the declaration's type parameters**:
+   type-set terms (`S ~[]E`, `M ~map[K]V`), methods mentioning them
+   (`interface{ Less(o ref[T]) bool }`), and instantiated generic
+   interfaces (`[T Lesser[T]]`). Satisfaction substitutes the type
+   arguments into the constraint first. Archetypes see the substituted
+   constraint (`S`'s underlying type is `[]E` for the archetype of `E`).
+6. **Core-type inference** (Go's rule): an untyped parameter whose
+   constraint has a core type is inferred from it, so `Max(&xs)` with
+   `xs []int` infers `S = []int`, `E = int`.
+
+## Accepted examples
+
+```go
+type Iter[T any, a lifetime] struct {
+	s view[T, a]
+	i int
+}
+
+func (it mut[Iter[T, a]]) Next() (ref[T, a], bool) {
+	if it.i >= len(it.s) {
+		return &it.s[0], false // (as in bench/tokenize.go; panics when empty)
+	}
+	it.i++
+	return &it.s[it.i-1], true
+}
+
+func Larger[T cmp.Ordered, a lifetime](x ref[T, a], y ref[T]) ref[T, a] { … } // returns only x-derived
+
+type Lesser[T any] interface{ Less(o ref[T]) bool }
+func Min[T Lesser[T]](a, b ref[T]) ref[T] { if b.Less(a) { return b }; return a }
+
+func Max[S ~[]E, E cmp.Ordered](s ref[S]) E { … }
+m := Max(&[]int{3, 9, 2}) // S = []int, E = int
+```
+
+## Rejected examples
+
+```go
+type Bad[a lifetime, T any] struct{ … }  // error[type]: lifetime parameters must follow type parameters
+var it Iter[ref[int]]                      // error[type]: … type arguments must be owned types (0023)
+type Keep[T any, a lifetime] struct{ r ref[Iter[T, a], a] } // error[lifetime]: one level of borrowing (0008)
+func Pick[T any, a lifetime](x ref[T, a], y ref[T]) ref[T, a] { return y } // error[lifetime]: result has lifetime a, y does not carry it
+Max(&[]Point{})                            // error[type]: Point does not satisfy cmp.Ordered
+```
+
+## Ownership invariants
+
+Unchanged from 0008 and 0023: a type parameter is an owned type; every
+reference in generic code carries a lifetime checked at the definition
+and in every instance; monomorphized instances are checked like
+hand-written code.
+
+## Compatibility impact
+
+Purely additive. Generic Go code in the `[S ~[]E, E any]` style and
+generic structs over borrowed data now compile or translate.
+
+## Unresolved questions
+
+* Borrowed type arguments (`Stack[ref[int]]`): would need a second kind of
+  type parameter that cannot be stored in containers; not planned.
+* Generic function values (queued as M28) and generic `sort`/`slices`
+  library code (queued as M29).
+* Generic methods (Go has none) and generic type aliases (rare in Go).
