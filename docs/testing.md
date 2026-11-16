@@ -130,14 +130,15 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  19 Go programs in `testdata/translate/` (shapes with value/pointer
+  20 Go programs in `testdata/translate/` (shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
   owning closures, embedded structs, a struct-field `sync.Mutex`,
   package-level mutex/atomics/`init` maps, `RWMutex` with early unlock,
   channel pipelines (`-clone`), an `rc` linked list and a bank with
   shared `*Account` (`-rc`), a generic stack and counter with pointer
-  receivers, `f(g())` calls whose parameters stay owned) whose golden translations
+  receivers, `f(g())` calls whose parameters stay owned, variadics whose
+  elements the callee writes as `mutview[T]`) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`; also under ASan/UBSan); 6 reject
   programs with 14 `// CANNOT "message"` annotations at Go positions

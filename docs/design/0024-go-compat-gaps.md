@@ -86,6 +86,9 @@ in the unresolved questions of an earlier proposal:
    `f(s...)` becomes `f(mut(s[:]))`, and `f(a, b)` a mutable view of a
    temporary array, whose writes are discarded as Go's are. A variadic the
    body keeps still becomes an owned `[]T` (0019).
+   As implemented (M22 T5): `f()` passes `mut([0]T{}[:])`; a variadic
+   forwarded with `g(xs...)` passes the view itself; `f(g())` is
+   rejected for a `mutview[T]` variadic as for an owned one.
 
 ## Accepted examples
 

@@ -273,6 +273,11 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			if len(field.Names) == 1 && t.nativeVariadic(t.info.Defs[field.Names[0]]) {
 				continue // ...T: a view[T] in GBC (0019)
 			}
+			if len(field.Names) == 1 && t.mutVariadic(t.info.Defs[field.Names[0]]) {
+				// the body writes the elements and keeps none (0024 decision 6)
+				t.replaceNode(el, "mutview["+t.gbcType(t.typeOf(el.Elt))+"]")
+				continue
+			}
 			// the body changes or keeps the arguments: take an owned slice
 			t.replaceNode(el, "[]"+t.gbcType(t.typeOf(el.Elt)))
 			continue
@@ -486,9 +491,10 @@ func (t *translator) genCall(call *ast.CallExpr) {
 	if ms == nil {
 		return
 	}
+	vs := t.variadicStart(call)
 	for i, a := range call.Args {
-		if i >= len(ms) {
-			break
+		if i >= len(ms) || (vs >= 0 && i >= vs) {
+			break // variadic arguments: genVariadicCall
 		}
 		if call.Ellipsis.IsValid() && i == len(call.Args)-1 {
 			if b, ok := t.builtinName(call); ok && b == "append" {
@@ -945,6 +951,10 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 	if t.nativeVariadic(sig.Params().At(sig.Params().Len() - 1)) {
 		return // GBC passes the arguments as written (0019)
 	}
+	if t.mutVariadic(sig.Params().At(sig.Params().Len() - 1)) {
+		t.genMutVariadicCall(call, fn, sig)
+		return
+	}
 	if call.Ellipsis.IsValid() {
 		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
 		return
@@ -966,6 +976,51 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		return
 	}
 	t.wrapRange(call.Args[n].Pos(), call.Args[len(call.Args)-1].End(), st+"{", "}")
+}
+
+// genMutVariadicCall passes the variadic arguments of a call of a
+// function whose variadic parameter became a mutview[T] (0024 decision
+// 6): f(k, s...) -> f(k, mut(s[:])), f(k, a, b) -> f(k, mut([2]T{a, b}[:]))
+// (writes to the temporary array are discarded, as Go's are), f(k) ->
+// f(k, mut([0]T{}[:])).
+func (t *translator) genMutVariadicCall(call *ast.CallExpr, fn *types.Func, sig *types.Signature) {
+	n := sig.Params().Len() - 1
+	if call.Ellipsis.IsValid() {
+		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
+		t.adaptArg(call.Args[n], mMutView)
+		return
+	}
+	if len(call.Args) == 1 {
+		if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); multi {
+			t.errorf(call.Args[0].Pos(), "%s(%s): the variadic parameter of %s becomes a mutable view (the function changes the elements), which the results of a call cannot fill; assign the results to variables first", fn.Name(), types.ExprString(call.Args[0]), fn.Name())
+			return
+		}
+	}
+	elem := t.gbcType(sig.Params().At(n).Type().(*types.Slice).Elem())
+	if len(call.Args) <= n {
+		sep := ""
+		if n > 0 {
+			sep = ", "
+		}
+		t.insertAt(call.Rparen, sep+"mut([0]"+elem+"{}[:])")
+		return
+	}
+	k := len(call.Args) - n
+	t.wrapRange(call.Args[n].Pos(), call.Args[len(call.Args)-1].End(), fmt.Sprintf("mut([%d]%s{", k, elem), "}[:])")
+}
+
+// variadicStart is the index of the first variadic argument of a call of
+// a package function, or -1.
+func (t *translator) variadicStart(call *ast.CallExpr) int {
+	fn := t.calleeFunc(call)
+	if fn == nil || t.funcs[fn] == nil {
+		return -1
+	}
+	sig := fn.Type().(*types.Signature)
+	if !sig.Variadic() {
+		return -1
+	}
+	return sig.Params().Len() - 1
 }
 
 func (t *translator) wrapRange(from, to token.Pos, pre, post string) {
@@ -1002,4 +1057,15 @@ func (t *translator) nativeVariadic(o types.Object) bool {
 	}
 	m, ok := t.modes[v]
 	return ok && m == mView
+}
+
+// mutVariadic reports whether a variadic parameter becomes a mutview[T]:
+// the function writes its elements and keeps none (0024 decision 6).
+func (t *translator) mutVariadic(o types.Object) bool {
+	v, ok := o.(*types.Var)
+	if !ok {
+		return false
+	}
+	m, ok := t.modes[v]
+	return ok && m == mMutView
 }

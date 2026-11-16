@@ -1,0 +1,73 @@
+package main
+
+// Variadic parameters whose elements the body writes (and keeps none of)
+// become mutview[T] parameters (M22, docs/design/0024-go-compat-gaps.md
+// decision 6): f(k, s...) passes mut(s[:]), f(k, a, b) a mutable view of
+// a temporary array whose writes are discarded, as Go's are.
+
+import (
+	"fmt"
+	"strings"
+)
+
+func scale(k float64, xs mutview[float64]) {
+	for i := range xs {
+		xs[i] *= k
+	}
+}
+
+func scaleTwice(k float64, xs mutview[float64]) {
+	scale(k, xs)
+	scale(k, xs)
+}
+
+func upper(words mutview[string]) int {
+	n := 0
+	for i := range words {
+		words[i] = strings.ToUpper(&words[i])
+		n += len(words[i])
+	}
+	return n
+}
+
+func sum(xs ...float64) float64 {
+	t := 0.0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
+
+type Log struct{ lines []string }
+
+func (l mut[Log]) add(prefix ref[string], parts mutview[string]) {
+	for i := range parts {
+		parts[i] = (*prefix) + parts[i]
+	}
+	l.lines = append(l.lines, strings.Join(parts, &","))
+}
+
+func keep(xs []int) []int { return xs }
+
+func main() {
+	s := []float64{1, 2, 3}
+	scale(2, mut(s[:]))
+	fmt.Println(s)
+	scale(3, mut([2]float64{4, 5}[:])) // a temporary: the writes are discarded
+	scale(1, mut([0]float64{}[:]))
+	scaleTwice(10, mut(s[:]))
+	fmt.Println(s, sum(s...))
+
+	ws := []string{"go", "gbc"}
+	fmt.Println(upper(mut(ws[:])), ws)
+	fmt.Println(upper(mut([2]string{"a", "bc"}[:])))
+
+	var l Log
+	l.add(&"x-", mut([2]string{"a", "b"}[:]))
+	names := []string{"p", "q"}
+	l.add(&"y-", mut(names[:]))
+	fmt.Println(l.lines, names)
+
+	k := keep([]int{1, 2, 3})
+	fmt.Println(k, len(k))
+}

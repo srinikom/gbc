@@ -70,8 +70,14 @@ tasks:
       - "testdata/translate program with scale(k, xs ...float64) called as scale(2, s...) and scale(3, 4, 5) translates without -clone, compiles, runs leak-free and prints what go run prints"
       - "a variadic the body keeps still becomes an owned []T (existing translate fixtures unchanged)"
       - "TestTranslateCorpus and FuzzTranslate (60 s) clean"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "testdata/translate/mutvariadic.go: scale(k, xs ...float64) called as scale(2, s...), scale(3, 4, 5), scale(1), forwarded through scaleTwice(k, xs...); string elements (upper), a variadic method; translates without -clone to mutview[T] parameters (mut(s[:]), mut([2]float64{4, 5}[:]), mut([0]float64{}[:])), compiles, runs leak-free (also GBC_SANITIZE=1) and prints what go run prints; TestTranslateRun/mutvariadic passes"
+      - "a kept variadic still becomes an owned []T (keep in mutvariadic.go: func keep(xs []int)); read-only ones stay ...T (sum); go test ./internal/translate -run TestTranslateRun -update changed no existing golden"
+      - "TestTranslateCorpus and TestTranslateFail pass; go test ./internal/translate -fuzz FuzzTranslate -fuzztime 60s: PASS (257741 execs)"
+      - "make check green"
   - id: T6
     description: "Docs and limitations for the lifted gaps; fuzzing"
     deps: [T1, T2, T3, T4, T5]

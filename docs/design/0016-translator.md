@@ -245,9 +245,11 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   is replaced; it costs a copy, e.g. per queue pop); with `-rc`, a
   diagnostic about a `*T` value marks `T` for `rc[cell[T]]`.
 * **Additional rewrites found necessary while translating the corpus**:
-  variadic parameters that the callee changes or keeps → slices
+  variadic parameters that the callee keeps (or reassigns) → slices
   (`f(a, b)` → `f([]T{a, b})`, `f(xs...)` → `f(xs)`; read-only ones
-  stay `...T` since M17); embedded struct fields are kept as written
+  stay `...T` since M17; ones whose elements the callee writes become
+  `mutview[T]` since M22, `f(xs...)` → `f(mut(xs[:]))`, `f(a, b)` →
+  `f(mut([2]T{a, b}[:]))`, `f()` → `f(mut([0]T{}[:]))`, 0024 decision 6); embedded struct fields are kept as written
   since M19 (0021; before, they became named fields with explicit
   promotion paths); a deferred call in a loop whose argument must be
   borrowed from a temporary passes the temporary into a wrapping literal
@@ -296,7 +298,7 @@ shape; mutexes whose `Lock` and `Unlock` are in different functions;
 `mut(m[k])`); package-level variables mutated after initialization other
 than integers/bools (atomics), init-filled variables and
 mutex-guarded ones; `f(g())` where `f`'s variadic parameter becomes an
-owned slice (0024); anything else `gbc check` rejects after translation.
+owned slice or a mutable view (0024); anything else `gbc check` rejects after translation.
 (`fmt` calls with a non-constant format translate since M17.)
 
 ## Compatibility impact
