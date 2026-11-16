@@ -206,7 +206,7 @@ func Hit() int64 { return hits.Add(1) }
 
 A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md))
 provides `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`,
-`slices` and `errors.Is`, with Go's behavior (differentially tested
+`slices` and `errors` (`Is`, `Unwrap`, `As`, with `%w` wrapping, [`0028`](docs/design/0028-error-wrapping.md)), with Go's behavior (differentially tested
 against Go) and signatures that say what is borrowed: strings that are
 only read are `ref[string]` (`&s`, or `&"literal"`, a borrow of static
 storage), results are owned, and comparators receive element borrows:
@@ -215,6 +215,8 @@ storage), results are owned, and comparators receive element borrows:
 k, v, ok := strings.Cut(&line, &"=")
 n, err := strconv.Atoi(&v)
 if errors.Is(&err, &strconv.ErrSyntax) { ... }
+wrapped := fmt.Errorf("parse %s: %w", v, err) // err moves into the new error
+if ne, ok := errors.As[*strconv.NumError](&wrapped); ok { fmt.Println(ne.Num) }
 sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
 i, found := slices.BinarySearch(&names, &"bob")
 ```

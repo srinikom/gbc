@@ -1,6 +1,6 @@
 # 0028 — Error wrapping
 
-Status: accepted (M27, 2026-11-16). Builds on 0005 (interfaces, borrowing assertions),
+Status: implemented (M27, 2026-11-16). Builds on 0005 (interfaces, borrowing assertions),
 0008 (reference results of interface methods), 0014 (error identity,
 `errors.Is`), 0015 (`os.PathError`).
 
@@ -98,6 +98,50 @@ Additive. Go code using single `%w`, `Is`, `Unwrap` and the common
 `errors.As` shape compiles or translates. Differences from Go:
 `errors.As`'s signature (translated), `errors.Unwrap` never returning nil
 itself, no multi-error wrapping, no `As` method protocol.
+
+## Implementation notes
+
+* `fmt.Errorf` with `%w` formats the text (verb `w` prints like `v`; a
+  nil operand prints `%!w(<nil>)`, as in Go), then calls the prelude
+  constructor `__gbc_errorWrap(msg, err)`, which moves the operand into a
+  `__gbc_wrapError{id, msg, err}` (printed by `%T` as `*fmt.wrapError`).
+  Its identity is compared like `errors.New` values; a package-level
+  `fmt.Errorf` with `%w` is a sentinel only when its operand is one, and
+  copies of it copy the whole chain with its identities.
+* `errors.Unwrap` and `errors.Is` are GBC code in the prelude
+  (`runtime/prelude.go.txt`). `*r == nil` / `*r != nil` is the one
+  dereference of an interface reference the checker accepts (the
+  comparison reads only the interface, nothing moves).
+* A type with an `Error` method whose `Unwrap` has another signature is
+  rejected, so Go's `Unwrap() error` cannot silently drop out of chains.
+  `os.PathError` and `strconv.NumError` replaced their `Is` methods with
+  `Unwrap`.
+* `v, ok := errors.As[T](x)` is rewritten by the checker
+  (`internal/types/errors_as.go`) into `errors.__gbc_asWalk(x, matcher).(T)`:
+  a prelude walk to the first error for which a type-switch matcher on
+  `T` holds (or the static nil error), then a borrowing comma-ok
+  assertion, which gives the zero-value rule and the borrow of `x`.
+  `errors.As[T]` is accepted only as the value of a two-value assignment.
+* `gbc translate` (0016 "Error wrapping"): `Unwrap() error` methods
+  returning a receiver field, `errors.Unwrap` results as borrows, the
+  two `errors.As` shapes; borrowed interface variables compared with nil
+  become `(*x) == nil`.
+
+## Tests
+
+* `testdata/run/error_wrap.go` (`// gocompat`): `%w` text, `%T`, dynamic
+  formats, sentinels wrapped at package level.
+* `testdata/run/error_wrap_drop.go`: chains destroyed outermost first,
+  innermost last, on return, reassignment, a recovered panic and an
+  unwound frame.
+* `testdata/run/error_chain.go` and `error_as.go`: Unwrap chains up to
+  three levels, `errors.Is`/`errors.Unwrap`/`errors.As` against the
+  equivalent Go programs recorded in the fixtures (identical output).
+* `testdata/fail/error_wrap.go`, `error_wrap_move.go`, `error_chain.go`,
+  `error_chain_types.go`, `error_as.go`, `error_as_borrow.go`.
+* `TestStdDifferentialErrors`: strconv and os errors wrapped by a user
+  type and `%w`, compared with Go.
+* `testdata/translate/errwrap.go` and `testdata/translate/fail/errwrap.go`.
 
 ## Unresolved questions
 

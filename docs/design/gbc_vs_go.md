@@ -774,8 +774,12 @@ Benchmarks only measure performance; they don't show memory safety.
    iteration.
 10. Put cleanup in `Drop` methods instead of explicit `Close` calls where
     that suits the code.
-11. Check that no goroutine spins without blocking.
-12. Run `gbc translate` first. It does steps 1–7 for most code, keeps
+11. Write `Unwrap` methods as `func (e ref[T]) Unwrap() ref[error] {
+    return &e.Err }`, test `errors.Unwrap` results with `*r == nil`, and
+    replace `var t T; if errors.As(err, &t)` with
+    `if t, ok := errors.As[T](&err); ok` (0028).
+12. Check that no goroutine spins without blocking.
+13. Run `gbc translate` first. It does steps 1–7 and 11 for most code, keeps
     type parameters and borrows `T` values where it can (step 8), moves
     loop temporaries into deferred calls (step 9), and reports what it
     can't decide.
