@@ -143,8 +143,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `mut[T, a]` fields) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 7 reject
-  programs with 15 `// CANNOT "message"` annotations at Go positions
+  identical; also under ASan/UBSan); 8 reject
+  programs with 28 `// CANNOT "message"` annotations at Go positions,
+  including every reason a struct cannot become a borrowing struct
   (`TestTranslateFail`); the 27 `// gocompat` fixtures and the 10 Go
   benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
   `-rc`; `tokenize` translates since M23); 15 mode-inference cases (`TestModes`);

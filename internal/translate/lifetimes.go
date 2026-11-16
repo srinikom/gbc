@@ -1,9 +1,11 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -39,7 +41,7 @@ func (t *translator) planBorrowStructs() {
 			}
 			for _, sp := range gd.Specs {
 				ts := sp.(*ast.TypeSpec)
-				if ts.TypeParams != nil || ts.Assign.IsValid() {
+				if ts.Assign.IsValid() {
 					continue
 				}
 				obj, _ := t.info.Defs[ts.Name].(*types.TypeName)
@@ -68,9 +70,55 @@ func (t *translator) planBorrowStructs() {
 			}
 		}
 	}
+	var rejected []*borrowAnalysis
 	for _, bs := range cands {
-		if t.qualifiesBorrowing(bs) {
+		a := t.analyzeBorrowing(bs)
+		switch {
+		case len(a.borrows) == 0:
+			// an ordinary struct: its fields own their data
+		case len(a.problems) == 0:
 			t.borrowStructs[bs.obj] = bs
+		default:
+			rejected = append(rejected, a)
+		}
+	}
+	// a borrowing field to a type that itself borrows (0008: one level)
+	for _, bs := range cands {
+		if t.borrowStructs[bs.obj] == nil {
+			continue
+		}
+		st := bs.obj.Type().Underlying().(*types.Struct)
+		for _, i := range sortedFields(bs) {
+			ty := st.Field(i).Type()
+			if p, ok := ty.(*types.Pointer); ok {
+				ty = p.Elem()
+			} else if sl, ok := ty.Underlying().(*types.Slice); ok {
+				ty = sl.Elem()
+			}
+			if n, ok := ty.(*types.Named); ok && t.borrowStructs[n.Obj()] != nil {
+				delete(t.borrowStructs, bs.obj)
+				rejected = append(rejected, &borrowAnalysis{bs: bs, problems: []borrowProblem{{
+					pos: st.Field(i).Pos(), slice: false,
+					msg: fmt.Sprintf("%s.%s refers to %s, which borrows; a borrowing struct cannot refer to another borrowing struct", bs.obj.Name(), st.Field(i).Name(), n.Obj().Name()),
+				}}})
+				break
+			}
+		}
+	}
+	for _, a := range rejected {
+		onlySlices := true
+		for _, p := range a.problems {
+			onlySlices = onlySlices && p.slice
+		}
+		if t.opts.Clone && onlySlices {
+			continue // -clone copies the stored slices: an ordinary struct
+		}
+		for _, p := range a.problems {
+			msg := p.msg
+			if p.slice {
+				msg += " (use -clone to copy the stored slices, which changes behavior if either is modified afterwards)"
+			}
+			t.errorf(p.pos, "%s", msg)
 		}
 	}
 	if len(t.borrowStructs) == 0 {
@@ -234,47 +282,151 @@ func isStructOf(ty types.Type, obj *types.TypeName) bool {
 	return ok && n.Obj() == obj
 }
 
-// qualifiesBorrowing: every store into a slice field of bs borrows, no
-// literal leaves one unset, there is no zero value, and the type is named
-// only in its literals and in receivers.
-func (t *translator) qualifiesBorrowing(bs *borrowStruct) bool {
-	ok, stores := true, 0
+// borrowProblem is a reason a struct that borrows cannot be translated
+// to a borrowing struct (0025 decision 5).
+type borrowProblem struct {
+	pos token.Pos
+	msg string
+	// slice: the problem concerns slice fields only and -clone translates
+	// it (checked for each case of testdata/translate/fail/borrowing.go;
+	// not for interfaces, where an owned struct still cannot be passed)
+	slice bool
+}
+
+type borrowAnalysis struct {
+	bs       *borrowStruct
+	borrows  []ast.Expr // stored values that borrow
+	problems []borrowProblem
+}
+
+func sortedFields(bs *borrowStruct) []int {
+	var out []int
+	for i := range bs.fields {
+		out = append(out, i)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// analyzeBorrowing finds the stores into the slice and pointer fields of
+// bs and, if any of them borrows, every reason bs cannot be a borrowing
+// struct: owning stores too, nil comparisons, unset fields, zero values,
+// storage in slices, maps, boxes, channels, interfaces, owning closures
+// and goroutines, parameters and results, and type parameters.
+func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
+	a := &borrowAnalysis{bs: bs}
+	name := bs.obj.Name()
+	st := bs.obj.Type().Underlying().(*types.Struct)
+	allSlices := true
+	for i := range bs.fields {
+		if bs.fields[i] != mView {
+			allSlices = false
+		}
+	}
+	fieldDesc := func(i int) string {
+		if bs.fields[i] == mView {
+			return "slice"
+		}
+		return "pointer"
+	}
+	type owning struct {
+		e  ast.Expr
+		fi int
+	}
+	var owns []owning
+	var unset []borrowProblem
+	var problems []borrowProblem
+	add := func(pos token.Pos, slice bool, format string, args ...any) {
+		problems = append(problems, borrowProblem{pos: pos, slice: slice, msg: fmt.Sprintf(format, args...)})
+	}
+	store := func(v ast.Expr, fi int) {
+		switch t.storeKind(v, bs.fields[fi]) {
+		case storeBorrows:
+			a.borrows = append(a.borrows, v)
+		case storeOwns:
+			owns = append(owns, owning{v, fi})
+		}
+	}
 	recvTypes := map[ast.Expr]bool{}
 	for _, fn := range t.funcList {
 		if fd := t.funcs[fn]; fd.Recv != nil && len(fd.Recv.List) == 1 {
 			rt := fd.Recv.List[0].Type
+			if ix, ok := rt.(*ast.IndexExpr); ok {
+				rt = ix.X
+			}
 			recvTypes[rt] = true
 			if s, isStar := rt.(*ast.StarExpr); isStar {
-				recvTypes[s.X] = true
+				x := s.X
+				if ix, ok := x.(*ast.IndexExpr); ok {
+					x = ix.X
+				}
+				recvTypes[x] = true
 			}
 		}
 	}
+	isS := func(ty types.Type) bool { return ty != nil && isStructOf(ty, bs.obj) }
+	isValS := func(ty types.Type) bool {
+		if ty == nil {
+			return false
+		}
+		n, ok := ty.(*types.Named)
+		return ok && n.Obj() == bs.obj
+	}
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
-			if !ok {
-				return false
-			}
 			switch n := n.(type) {
 			case *ast.Ident:
-				if t.info.Uses[n] == bs.obj {
-					switch p := t.parent[n].(type) {
-					case *ast.CompositeLit:
-						if p.Type != n {
-							ok = false
-						}
-					default:
-						if !recvTypes[n] {
-							ok = false // a parameter, field, element, conversion, ...
-						}
-					}
-				}
-			case *ast.CompositeLit:
-				if !isStructOf(t.typeOf(n), bs.obj) {
+				if t.info.Uses[n] != bs.obj {
 					return true
 				}
-				if _, boxed := t.parent[n].(*ast.UnaryExpr); boxed {
-					ok = false
-					return false
+				var at ast.Node = n
+				if ix, ok := t.parent[at].(*ast.IndexExpr); ok && ix.X == n {
+					at = ix // S[int]
+				}
+				switch p := t.parent[at].(type) {
+				case *ast.CompositeLit:
+					if p.Type == at {
+						return true
+					}
+				case *ast.ArrayType:
+					add(n.Pos(), allSlices, "%s borrows and cannot be stored in a slice or array", name)
+					return true
+				case *ast.MapType:
+					add(n.Pos(), allSlices, "%s borrows and cannot be stored in a map", name)
+					return true
+				case *ast.ChanType:
+					add(n.Pos(), allSlices, "%s borrows and cannot be sent over a channel", name)
+					return true
+				case *ast.StarExpr:
+					if recvTypes[p] || recvTypes[at.(ast.Expr)] {
+						return true
+					}
+				}
+				if recvTypes[at.(ast.Expr)] {
+					return true
+				}
+				if _, ok := t.parent[at].(*ast.ValueSpec); ok {
+					return true // var s S: reported as a zero value
+				}
+				if fl, ok := t.fieldListOf(at); ok {
+					switch fl {
+					case "field":
+						if t.indirectField(at) {
+							return true // *S / []S field: the one-level check reports it
+						}
+						add(n.Pos(), allSlices, "%s borrows and cannot be a field of another struct", name)
+					case "param", "result":
+						add(n.Pos(), allSlices, "%s borrows and cannot be passed to or returned from a function", name)
+					}
+					return true
+				}
+				add(n.Pos(), allSlices, "%s borrows and cannot be used as a type here", name)
+			case *ast.CompositeLit:
+				if !isValS(t.typeOf(n)) {
+					return true
+				}
+				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
+					add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
 				}
 				set := map[int]ast.Expr{}
 				for i, el := range n.Elts {
@@ -286,33 +438,201 @@ func (t *translator) qualifiesBorrowing(bs *borrowStruct) bool {
 						set[i] = el
 					}
 				}
-				for i := range bs.fields {
-					v, has := set[i]
-					if !has || !t.borrowingValue(v, bs.fields[i]) {
-						ok = false
+				for _, i := range sortedFields(bs) {
+					if v, has := set[i]; has {
+						store(v, i)
+					} else {
+						unset = append(unset, borrowProblem{pos: n.Pos(), slice: bs.fields[i] == mView,
+							msg: fmt.Sprintf("%s literal leaves %s unset; a borrowing field must refer to something", name, st.Field(i).Name())})
 					}
-					stores++
 				}
 			case *ast.AssignStmt:
 				for i, l := range n.Lhs {
 					if fi := t.borrowFieldOf(l, bs); fi >= 0 {
-						if len(n.Lhs) != len(n.Rhs) || !t.borrowingValue(n.Rhs[i], bs.fields[fi]) {
-							ok = false
+						if len(n.Lhs) != len(n.Rhs) {
+							owns = append(owns, owning{l, fi})
+							continue
 						}
-						stores++
+						store(n.Rhs[i], fi)
 					}
 				}
 			case *ast.ValueSpec:
 				for _, nm := range n.Names {
-					if v, isVar := t.info.Defs[nm].(*types.Var); isVar && isStructOf(v.Type(), bs.obj) && len(n.Values) == 0 {
-						ok = false // a zero value has no data to borrow
+					if v, isVar := t.info.Defs[nm].(*types.Var); isVar && isValS(v.Type()) && len(n.Values) == 0 {
+						add(nm.Pos(), allSlices, "%s has a zero value here (var %s); a borrowing struct must be built with its fields set", name, nm.Name)
+					}
+				}
+			case *ast.BinaryExpr:
+				if n.Op != token.EQL && n.Op != token.NEQ {
+					return true
+				}
+				for _, side := range []ast.Expr{n.X, n.Y} {
+					if fi := t.borrowFieldOf(side, bs); fi >= 0 && (isNilExpr(t, n.X) || isNilExpr(t, n.Y)) {
+						add(n.Pos(), bs.fields[fi] == mView, "%s.%s is compared with nil; GBC references are never nil", name, st.Field(fi).Name())
+					}
+				}
+			case *ast.GoStmt:
+				if t.mentionsS(n.Call, isS) {
+					add(n.Pos(), allSlices, "%s borrows and cannot be used by a goroutine", name)
+				}
+			case *ast.FuncLit:
+				if t.escapingLit(n) && t.mentionsS(n.Body, isS) {
+					add(n.Pos(), allSlices, "%s borrows and cannot be captured by an owning closure", name)
+				}
+			case *ast.CallExpr:
+				// a value of S passed where an interface is expected (not fmt)
+				if fn := t.calleeFunc(n); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
+					return true
+				}
+				sig, ok := t.typeOf(n.Fun).(*types.Signature)
+				if !ok {
+					return true
+				}
+				for k, arg := range n.Args {
+					var pt types.Type
+					if k < sig.Params().Len() {
+						pt = sig.Params().At(k).Type()
+					} else if sig.Variadic() {
+						pt = sig.Params().At(sig.Params().Len() - 1).Type()
+					}
+					if sig.Variadic() && k >= sig.Params().Len()-1 {
+						if sl, ok := sig.Params().At(sig.Params().Len() - 1).Type().(*types.Slice); ok {
+							pt = sl.Elem()
+						}
+					}
+					if pt != nil && isIfaceType(pt) && isS(t.typeOf(arg)) {
+						add(arg.Pos(), false, "%s borrows and cannot be stored in an interface", name)
+					}
+				}
+			}
+			return true
+		})
+		// assignments and declarations into interface-typed variables
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				if len(n.Lhs) == len(n.Rhs) && n.Tok == token.ASSIGN {
+					for i, r := range n.Rhs {
+						if isS(t.typeOf(r)) && isIfaceType(t.typeOf(n.Lhs[i])) {
+							add(r.Pos(), false, "%s borrows and cannot be stored in an interface", name)
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				if n.Type != nil && isIfaceType(t.typeOf(n.Type)) {
+					for _, v := range n.Values {
+						if isS(t.typeOf(v)) {
+							add(v.Pos(), false, "%s borrows and cannot be stored in an interface", name)
+						}
 					}
 				}
 			}
 			return true
 		})
 	}
-	return ok && stores > 0
+	if len(a.borrows) == 0 {
+		return a
+	}
+	if bs.spec.TypeParams != nil {
+		a.problems = append(a.problems, borrowProblem{pos: bs.spec.Name.Pos(), slice: allSlices,
+			msg: fmt.Sprintf("generic struct %s cannot borrow: GBC generic types have no lifetime parameters yet", name)})
+	}
+	if len(owns) > 0 {
+		for _, b := range a.borrows {
+			fi := t.storeField(b, bs)
+			if fi < 0 {
+				continue
+			}
+			for _, o := range owns {
+				if o.fi == fi {
+					a.problems = append(a.problems, borrowProblem{pos: b.Pos(), slice: bs.fields[fi] == mView,
+						msg: fmt.Sprintf("%s.%s both owns and borrows its %s", name, st.Field(fi).Name(), fieldDesc(fi))})
+					break
+				}
+			}
+		}
+	}
+	a.problems = append(a.problems, unset...)
+	a.problems = append(a.problems, problems...)
+	sort.SliceStable(a.problems, func(i, j int) bool { return a.problems[i].pos < a.problems[j].pos })
+	return a
+}
+
+// storeField returns the field of bs a stored value v goes into.
+func (t *translator) storeField(v ast.Expr, bs *borrowStruct) int {
+	switch p := t.parent[v].(type) {
+	case *ast.KeyValueExpr:
+		if id, ok := p.Key.(*ast.Ident); ok {
+			return t.fieldIndex(bs.obj, id.Name)
+		}
+	case *ast.CompositeLit:
+		for i, el := range p.Elts {
+			if el == v {
+				return i
+			}
+		}
+	case *ast.AssignStmt:
+		for i, r := range p.Rhs {
+			if r == v && i < len(p.Lhs) {
+				return t.borrowFieldOf(p.Lhs[i], bs)
+			}
+		}
+	}
+	return -1
+}
+
+// fieldListOf reports whether type expression n is the type of a struct
+// field, a parameter or a result.
+func (t *translator) fieldListOf(n ast.Node) (string, bool) {
+	for depth := 0; depth < 6; depth++ {
+		p := t.parent[n]
+		switch p := p.(type) {
+		case *ast.StarExpr, *ast.ParenExpr:
+			n = p
+			continue
+		case *ast.Field:
+			fl, _ := t.parent[p].(*ast.FieldList)
+			switch t.parent[fl].(type) {
+			case *ast.StructType:
+				return "field", true
+			case *ast.FuncType:
+				ft := t.parent[fl].(*ast.FuncType)
+				if ft.Results == fl {
+					return "result", true
+				}
+				return "param", true
+			}
+			return "", false
+		}
+		return "", false
+	}
+	return "", false
+}
+
+// indirectField reports whether the type expression n of a struct field
+// is *S or []S.
+func (t *translator) indirectField(n ast.Node) bool {
+	switch t.parent[n].(type) {
+	case *ast.StarExpr:
+		return true
+	case *ast.ArrayType:
+		return t.parent[n].(*ast.ArrayType).Len == nil
+	}
+	return false
+}
+
+// mentionsS reports whether n uses a variable whose type is (a pointer to) S.
+func (t *translator) mentionsS(n ast.Node, isS func(types.Type) bool) bool {
+	found := false
+	ast.Inspect(n, func(x ast.Node) bool {
+		if id, ok := x.(*ast.Ident); ok {
+			if v, ok := t.info.Uses[id].(*types.Var); ok && isS(v.Type()) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func (t *translator) fieldIndex(obj *types.TypeName, name string) int {
@@ -370,35 +690,89 @@ func (t *translator) borrowField(e ast.Expr) (*borrowStruct, int) {
 	return bs, s.Index()[0]
 }
 
-// borrowingValue reports whether storing e into a field of kind m (mView:
-// a slice field, mRef: a pointer field) borrows storage owned elsewhere:
-// a sub-slice of a slice or array, a local slice variable (stored as
-// x[:]) or a parameter; for a pointer field, &place.
-func (t *translator) borrowingValue(e ast.Expr, m mode) bool {
+type storeKindT int
+
+const (
+	storeOwns    storeKindT = iota
+	storeBorrows            // storage owned elsewhere: the struct must borrow
+	storeNeutral            // either way: follows what the struct becomes
+)
+
+// storeKind classifies a value stored into a field of kind m (mView: a
+// slice field, mRef: a pointer field). A pointer field borrows &place and
+// owns anything else. A slice field borrows a sub-slice of a slice or
+// array, and a local slice variable used again after the store (the
+// store cannot move it); a re-slice of the field itself (x.f = x.f[1:]),
+// a slice parameter, and a local used for the last time are neutral.
+func (t *translator) storeKind(e ast.Expr, m mode) storeKindT {
 	if m == mRef || m == mMut {
 		u, ok := unparen(e).(*ast.UnaryExpr)
 		if !ok || u.Op != token.AND {
-			return false
+			return storeOwns
 		}
 		switch unparen(u.X).(type) {
 		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
-			return true // &x, &x.f, &x[i] (not &T{...}: that owns)
+			return storeBorrows // &x, &x.f, &x[i] (not &T{...}: that owns)
 		}
-		return false
+		return storeOwns
 	}
 	switch x := unparen(e).(type) {
 	case *ast.SliceExpr:
+		if as, ok := t.parent[e].(*ast.AssignStmt); ok {
+			for i, r := range as.Rhs {
+				if r == e && i < len(as.Lhs) && t.srcOf(as.Lhs[i]) == t.srcOf(x.X) {
+					return storeNeutral // x.f = x.f[a:b]
+				}
+			}
+		}
 		switch t.typeOf(x.X).Underlying().(type) {
 		case *types.Slice, *types.Array, *types.Pointer:
-			return true
+			return storeBorrows
 		}
 	case *ast.Ident:
 		v, _ := t.info.Uses[x].(*types.Var)
 		if v == nil || v.Parent() == t.pkg.Scope() {
+			return storeOwns
+		}
+		if _, isSlice := v.Type().Underlying().(*types.Slice); !isSlice {
+			return storeOwns
+		}
+		if t.isParam(v) || !t.usedAfter(x, v) {
+			return storeNeutral
+		}
+		return storeBorrows
+	}
+	return storeOwns
+}
+
+// isParam reports whether v is a parameter of a declared function.
+func (t *translator) isParam(v *types.Var) bool {
+	for _, fn := range t.funcList {
+		if t.isParamOf(v, t.funcs[fn]) {
+			return true
+		}
+	}
+	return false
+}
+
+// usedAfter reports whether variable v is used after the use id: later in
+// the source, or again in a later iteration of a loop around id that v
+// was declared outside of.
+func (t *translator) usedAfter(id *ast.Ident, v *types.Var) bool {
+	for _, u := range t.uses[v] {
+		if u != id && u.Pos() > id.End() {
+			return true
+		}
+	}
+	for n := t.parent[id]; n != nil; n = t.parent[n] {
+		switch n.(type) {
+		case *ast.ForStmt, *ast.RangeStmt:
+			if v.Pos() < n.Pos() {
+				return true
+			}
+		case *ast.FuncDecl, *ast.FuncLit:
 			return false
 		}
-		_, isSlice := v.Type().Underlying().(*types.Slice)
-		return isSlice
 	}
 	return false
 }

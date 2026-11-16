@@ -35,7 +35,9 @@ tasks:
     acceptance:
       - "testdata/translate/fail/borrowing.go has a CANNOT annotation for each case: mixed owning/borrowing stores, nil comparison, unset field in a literal, zero value, storage in a slice/map/box/interface/owning closure/channel/goroutine, generic struct, field to a borrowing type"
       - "each diagnostic names the reason and mentions -rc or -clone only where that flag would translate the program"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T4
     description: "Functions returning pointers or sub-slices into reference parameters: elided signatures, repair-loop narrowing to named lifetimes (0025 decision 3)"
