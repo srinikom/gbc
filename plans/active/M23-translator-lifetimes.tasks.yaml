@@ -49,10 +49,13 @@ tasks:
     acceptance:
       - "testdata/translate/refs.go: last(xs) returning &xs[len-1] written through, tail(xs) returning xs[1:], and pick(a, b []int, first bool) []int whose elided signature fails at a call site that then mutates the other argument and is narrowed to a named lifetime; matches go run"
       - "a unit test shows narrowing names exactly the parameters the returned values come from"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/translate/refs.go -> refs.gbc.golden: last(xs mutview[int]) mut[int] written through (*last(...) = 40, *p += 5); tail(xs view[int]) view[int]; pick narrowed to func pick[c lifetime](a view[int, c], b view[int], first bool) view[int, c] after b[0] = 99 failed the elided signature; TestTranslateRun/refs PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
+      - "TestNarrow (internal/translate/refresults_test.go): elided tail stays elided; pick(a, b, c) returning parts of a and c narrows to exactly a and c; pt(n, p) returning &p.x/&p.y narrows to exactly p with p ref[P, a]: PASS"
+      - "make check green; commit 33d9862"
   - id: T5
     description: "Index rewrite for nil-able element-pointer results (0025 decision 4)"
     deps: [T4]

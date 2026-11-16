@@ -1,8 +1,8 @@
 # Progress: M23-translator-lifetimes
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (45a2faf), T2 (fba5d34) and T3 (5d847e0) done. Borrowing structs live in `internal/translate/lifetimes.go`.
-- **Next action:** T4 (functions returning pointers or sub-slices into reference parameters).
+- **Session:** 2026-11-16, implementation: T1 (45a2faf), T2 (fba5d34), T3 (5d847e0) and T4 (33d9862) done. Borrowing structs: `internal/translate/lifetimes.go`; reference results and narrowing: `internal/translate/refresults.go`.
+- **Next action:** T5 (index rewrite for nil-able element-pointer results).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): one lifetime parameter per translated struct (0025 decision 1).
@@ -20,6 +20,9 @@
 - 2026-11-16 (T3): stores are owning, borrowing or neutral. Neutral stores (a field re-sliced from itself, a slice parameter, a local slice used for the last time) follow what the struct becomes; a local slice used again later borrows. Without this, owning structs like `basics` Stack (`s.items = s.items[:n]`) and calc's `&Parser{toks: toks}` were misread as borrowing.
 - 2026-11-16 (T3, beyond 0025's list): a borrowing struct used as a parameter or result type of a function, or as a value field of another struct, is rejected too ("cannot be passed to or returned from a function"); receivers are allowed. Functions taking `*S` could get a named lifetime later.
 - 2026-11-16 (T3): with `-clone`, a struct whose only problems concern slice fields falls back to today's cloning translation.
+
+- 2026-11-16 (T4): reference results apply to functions only (methods are covered by T1's borrowing structs), need at least one sub-slice or address among the returns (a function returning only its parameter keeps passing ownership), and skip functions whose source parameters are stored elsewhere. Uses of a source parameter inside the returns count as reads for mode inference; the required mode (view/ref, or mutview/mut when a caller writes through the result) covers them.
+- 2026-11-16 (T4): the narrowed lifetime is the first of `a`..`z` that is not a parameter name (GBC accepts a lifetime named like a parameter, but it reads badly).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -49,3 +52,8 @@
 ### Session 4: 2026-11-16, implementation (T3)
 - `analyzeBorrowing` replaces the yes/no qualification: it collects borrowing stores and the reasons a borrowing struct is impossible, reported at their Go positions during planning (so the GBC check does not run and older store diagnostics do not appear).
 - New fail fixture `testdata/translate/fail/borrowing.go` (13 cases). `-clone` hints verified by translating the slice cases with `-clone`. `make check` green.
+
+### Session 5: 2026-11-16, implementation (T4)
+- `planRefFuncs` finds functions whose slice/pointer results derive from parameters; `genRefFuncs` rewrites results and returns; `narrowFor` in the repair loop narrows on "borrowed here" notes at arguments of non-source parameters.
+- Fixed while testing: the required mode started at the zero value (`mOwned`), and `&p.x` in a return made `p` mutable; both covered by `TestNarrow`.
+- New fixture `testdata/translate/refs.go`, unit test `TestNarrow`. `make check` green.
