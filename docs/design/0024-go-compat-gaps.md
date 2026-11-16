@@ -48,6 +48,14 @@ in the unresolved questions of an earlier proposal:
    compile time for constant formats and printed as Go does
    (`%!(BADWIDTH)`, `%!(BADPREC)`) for run-time formats. The space flag
    (`% d`, `% x`) and `#` (`%#x`, `%#o`, `%#q`, `%#U`) follow Go.
+   As implemented (M22 T2): `%U` and `%#b` are supported too; integer
+   precisions (`%.3d`), zero padding of every operand kind and widths
+   counted in runes follow Go; `[]byte` and `[N]byte` operands format as
+   strings for `%s %q %x %X`, as in Go. `%T` accepts any operand in a
+   constant format (only its type is printed, so `*func()` and function
+   values qualify); run-time formats still need printable operands.
+   A constant format that miscounts reports both counts ("format has 2
+   verbs and 1 * operands but 2 arguments").
 4. **`%#v` prints Go syntax** (`main.P{X:1}`, `[]int{1, 2}`,
    `map[string]int{"a":1}`, `"s"`, `&main.P{X:1}` for a top-level box),
    with one divergence: boxes nested inside values print as `&main.P{…}`
@@ -99,6 +107,7 @@ func one(f os.File) {}
 one(files())              // error[type]: too many arguments in call to one (have 2, want 1)
 x := clone(pair())        // error[type]: multiple-value pair(...) in single-value context
 fmt.Printf("%*d", "5", 1) // error[type]: fmt.Printf width * needs an int operand, have string
+fmt.Printf("%*d %T", 3, 1) // error[type]: fmt.Printf format has 2 verbs and 1 * operands but 2 arguments
 go sum(two())             // error[unsupported]: go statement: sum is variadic … (0019)
 ```
 

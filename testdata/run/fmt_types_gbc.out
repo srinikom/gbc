@@ -1,0 +1,6 @@
+view[int] mutview[int] ref[main.P] mut[main.P]
+view[int]|mutview[int]|ref[main.P]|mut[main.P]
+ref[main.P] 5
+mutex[int] ref[mutex[int]] rc[main.Node] rc[cell[main.Node]] arc[mutex[[]string]]
+*func() int|func(int, ...string) (int, error)
+*errors.errorString *main.Holder[mutex[int]] main.Holder[*main.P]

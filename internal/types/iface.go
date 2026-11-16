@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/token"
 	"sort"
+	"strings"
 
 	"gbc/internal/diag"
 )
@@ -131,23 +132,111 @@ func splitMutMarker(fl *ast.FieldList) (bool, *ast.FieldList) {
 	return true, rest
 }
 
-// GoName renders a type the way Go's runtime names it in messages.
+// GoName spells t as Go's %T and run-time panics do: named types are
+// qualified by their package (main.P, main.Pair[int,main.P]), a box is
+// *T; GBC-only types keep their GBC spelling (ref[main.P], view[int],
+// mutex[int], *func() int) without lifetimes (docs/design/0024-go-compat-gaps.md).
 func GoName(t *Type) string {
+	if t == nil {
+		return "<nil>"
+	}
 	switch t.Kind {
 	case Named:
-		if t.Name.Name == "error" && t.Name.Methods == nil {
+		tn := t.Name
+		if tn.Name == "error" && tn.Methods == nil {
 			return "error"
 		}
-		if t.Name.Pkg != nil && !t.Name.Pkg.Main {
-			return t.Name.Pkg.Name + "." + t.Name.Name
+		name := strings.TrimPrefix(tn.Name, "__gbc_") // prelude types: errors.errorString
+		if tn.Origin != nil {
+			name = tn.Origin.Name + "[" + goNames(tn.TArgs, ",") + "]"
 		}
-		return "main." + t.Name.Name
+		if tn.Pkg != nil && !tn.Pkg.Main {
+			return tn.Pkg.Name + "." + name
+		}
+		return "main." + name
 	case Iface:
 		if len(t.Methods) == 0 {
 			return "interface {}"
 		}
+		var ms []string
+		for _, m := range t.Methods {
+			ms = append(ms, m.Name+goSig(m.Sig))
+		}
+		return "interface { " + strings.Join(ms, "; ") + " }"
+	case Array:
+		return fmt.Sprintf("[%d]%s", t.Len, GoName(t.Elem))
+	case Slice:
+		return "[]" + GoName(t.Elem)
+	case Map:
+		return "map[" + GoName(t.Key) + "]" + GoName(t.Elem)
+	case Chan:
+		switch t.Dir {
+		case ChanSend:
+			return "chan<- " + GoName(t.Elem)
+		case ChanRecv:
+			return "<-chan " + GoName(t.Elem)
+		}
+		if t.Elem.Kind == Chan && t.Elem.Dir == ChanRecv {
+			return "chan (" + GoName(t.Elem) + ")"
+		}
+		return "chan " + GoName(t.Elem)
+	case Box:
+		return "*" + GoName(t.Elem)
+	case Ref, MutRef, View, MutView, Mutex, RWMutex, Cell, Rc, Arc, Weak:
+		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind]
+		return ctor + "[" + GoName(t.Elem) + "]"
+	case Fn, OwnFn:
+		s := "func" + goSig(t)
+		if t.Kind == OwnFn {
+			s = "*" + s
+		}
+		return s
+	case Struct:
+		if len(t.Fields) == 0 {
+			return "struct {}"
+		}
+		var fs []string
+		for _, f := range t.Fields {
+			if f.Embedded {
+				fs = append(fs, GoName(f.Type))
+			} else {
+				fs = append(fs, f.Name+" "+GoName(f.Type))
+			}
+		}
+		return "struct { " + strings.Join(fs, "; ") + " }"
+	case Tuple:
+		return "(" + goNames(t.Elems, ", ") + ")"
 	}
 	return t.String()
+}
+
+func goNames(ts []*Type, sep string) string {
+	var ss []string
+	for _, t := range ts {
+		ss = append(ss, GoName(t))
+	}
+	return strings.Join(ss, sep)
+}
+
+// goSig spells a function signature: (int, ...string) (int, error).
+func goSig(t *Type) string {
+	var ps []string
+	for i, p := range t.Params {
+		if t.Variadic && i == len(t.Params)-1 && p.Elem != nil {
+			ps = append(ps, "..."+GoName(p.Elem))
+			continue
+		}
+		ps = append(ps, GoName(p))
+	}
+	s := "(" + strings.Join(ps, ", ") + ")"
+	switch r := t.Elem; {
+	case r == nil || (r.Kind == Tuple && len(r.Elems) == 0):
+	case r.Kind == Tuple:
+		s += " (" + goNames(r.Elems, ", ") + ")"
+	default:
+		s += " " + GoName(r)
+	}
+	return s
 }
 
 // Implements reports whether a value of concrete or interface type t can

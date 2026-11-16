@@ -70,7 +70,11 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		if types.IsBoxable(t) {
 			name = types.GoName(t) // boxed implicitly: Go's dynamic type (0019)
 		}
-		fmt.Fprintf(b, "static const gbc_type %s = { %d, %s, %s, %s, %v };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)))
+		ik := 0
+		if types.IsBoxable(t) {
+			ik = intKind(t) // the data is the integer itself
+		}
+		fmt.Fprintf(b, "static const gbc_type %s = { %d, %s, %s, %s, %v, %d };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik)
 	})
 	return d
 }

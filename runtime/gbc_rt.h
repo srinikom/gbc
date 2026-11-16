@@ -121,6 +121,7 @@ typedef struct gbc_type {
 	void (*drop)(void *); /* destroys the value and frees its box */
 	void (*fmt)(struct gbc_buf *, void *, const struct gbc_fmt *);
 	bool str; /* a string type: fmt.Print spacing (docs/design/0019-variadics.md) */
+	int8_t ik; /* integer type: byte size, negative if unsigned (fmt's * operands); 0 otherwise */
 } gbc_type;
 
 typedef struct gbc_vtable {
@@ -491,30 +492,53 @@ static gbc_string gbc_buf_to_string(gbc_buf *b) {
 	return s;
 }
 
-/* Formatting directive. verb 'v' is the default. */
+/* Formatting directive. verb 'v' is the default. Go's fmt flags; prec -1
+ * means none, width 0 none (docs/design/0024-go-compat-gaps.md). */
 typedef struct gbc_fmt {
 	char verb;
-	bool minus, plus, zero;
-	int width, prec; /* prec -1: none */
+	bool minus, plus, zero, space, sharp;
+	int width, prec;
 } gbc_fmt;
 
-static const gbc_fmt gbc_fmt_v = {'v', false, false, false, 0, -1};
+static const gbc_fmt gbc_fmt_v = {'v', false, false, false, false, false, 0, -1};
 
+static void gbc_padding(gbc_buf *b, int64_t n, char c) {
+	for (int64_t i = 0; i < n; i++) gbc_buf_byte(b, c);
+}
+
+static int64_t gbc_rune_count(const char *s, int64_t n) {
+	int64_t k = 0;
+	for (int64_t i = 0; i < n; i++)
+		if (((uint8_t)s[i] & 0xC0) != 0x80) k++;
+	return k;
+}
+
+/* Go's fmt.pad: width counts runes; '0' pads on the left only. numeric:
+ * the zeros go after a leading sign. */
 static void gbc_pad(gbc_buf *b, const char *s, int64_t n, const gbc_fmt *f, bool numeric) {
-	int64_t pad = f->width > n ? f->width - n : 0;
-	if (!f->minus && pad) {
-		if (f->zero && numeric) {
-			int64_t sign = (n > 0 && (s[0] == '-' || s[0] == '+')) ? 1 : 0;
-			gbc_buf_write(b, s, sign);
-			for (int64_t i = 0; i < pad; i++) gbc_buf_byte(b, '0');
-			gbc_buf_write(b, s + sign, n - sign);
-			return;
-		}
-		for (int64_t i = 0; i < pad; i++) gbc_buf_byte(b, ' ');
+	int64_t pad = f->width > 0 ? f->width - gbc_rune_count(s, n) : 0;
+	if (pad <= 0) { gbc_buf_write(b, s, n); return; }
+	if (f->minus) {
+		gbc_buf_write(b, s, n);
+		gbc_padding(b, pad, ' ');
+		return;
 	}
+	if (f->zero) {
+		int64_t sign = (numeric && n > 0 && (s[0] == '-' || s[0] == '+' || s[0] == ' ')) ? 1 : 0;
+		gbc_buf_write(b, s, sign);
+		gbc_padding(b, pad, '0');
+		gbc_buf_write(b, s + sign, n - sign);
+		return;
+	}
+	gbc_padding(b, pad, ' ');
 	gbc_buf_write(b, s, n);
-	if (f->minus)
-		for (int64_t i = 0; i < pad; i++) gbc_buf_byte(b, ' ');
+}
+
+/* gbc_pad without zero padding */
+static void gbc_pad_sp(gbc_buf *b, const char *s, int64_t n, const gbc_fmt *f) {
+	gbc_fmt g = *f;
+	g.zero = false;
+	gbc_pad(b, s, n, &g, false);
 }
 
 static void gbc_utoa(char *out, uint64_t v, int base, bool upper, int *len) {
@@ -528,18 +552,65 @@ static void gbc_utoa(char *out, uint64_t v, int base, bool upper, int *len) {
 
 static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n);
 static void gbc_fmt_quote_rune(gbc_buf *b, int32_t r);
+static void gbc_quote_to(gbc_buf *b, const uint8_t *s, int64_t n, bool ascii);
+static void gbc_quote_rune_ascii(gbc_buf *b, int32_t r, bool ascii);
+static bool gbc_isprint(int32_t r);
 
-static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *f) {
-	char out[80];
-	int n = 0, k;
-	if (f->verb == 'c') {
+/* * width or precision operand (Go's intFromArg): ok false or a magnitude
+ * over 1e6 prints %!(BADWIDTH) or %!(BADPREC); a negative width means '-'. */
+static void gbc_fmt_star(gbc_buf *b, gbc_fmt *f, bool prec, bool ok, int64_t v) {
+	if (!ok || v > 1000000 || v < -1000000) { ok = false; v = 0; }
+	if (!prec) {
+		if (!ok) gbc_buf_cstr(b, "%!(BADWIDTH)");
+		if (v < 0) { v = -v; f->minus = true; f->zero = false; }
+		f->width = (int)v;
+		return;
+	}
+	if (v < 0) ok = false;
+	if (!ok) { gbc_buf_cstr(b, "%!(BADPREC)"); f->prec = -1; return; }
+	f->prec = (int)v;
+}
+
+/* Go's fmt.fmtUnicode: U+0078, with '#' U+0078 'x' */
+static void gbc_fmt_unicode(gbc_buf *b, uint64_t u, const gbc_fmt *f) {
+	int prec = f->prec > 4 ? f->prec : 4;
+	gbc_buf t = {0};
+	char dig[24];
+	int k;
+	gbc_utoa(dig, u, 16, true, &k);
+	gbc_buf_cstr(&t, "U+");
+	gbc_padding(&t, prec - k, '0');
+	gbc_buf_write(&t, dig, k);
+	if (f->sharp && u <= 0x10FFFF && gbc_isprint((int32_t)u)) {
 		uint8_t enc[4];
-		int m = gbc_encode_rune(enc, (int32_t)v);
+		int m = gbc_encode_rune(enc, (int32_t)u);
+		gbc_buf_cstr(&t, " '");
+		gbc_buf_write(&t, enc, m);
+		gbc_buf_byte(&t, '\'');
+	}
+	gbc_pad_sp(b, t.p, t.len, f);
+	gbc_buf_free(&t);
+}
+
+/* Go's fmt.fmtInteger and the verbs pp.fmtInteger dispatches */
+static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *f) {
+	uint64_t u = (uint64_t)v;
+	switch (f->verb) {
+	case 'c': {
+		uint8_t enc[4];
+		int m = gbc_encode_rune(enc, u > 0x10FFFF ? 0xFFFD : (int32_t)u);
 		gbc_pad(b, (const char *)enc, m, f, false);
 		return;
 	}
-	if (f->verb == 'q') {
-		gbc_fmt_quote_rune(b, (int32_t)v);
+	case 'q': {
+		gbc_buf t = {0};
+		gbc_quote_rune_ascii(&t, u > 0x10FFFF ? 0xFFFD : (int32_t)u, f->plus);
+		gbc_pad(b, t.p, t.len, f, false);
+		gbc_buf_free(&t);
+		return;
+	}
+	case 'U':
+		gbc_fmt_unicode(b, u, f);
 		return;
 	}
 	int base = 10;
@@ -550,40 +621,51 @@ static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *
 	case 'o': base = 8; break;
 	case 'b': base = 2; break;
 	}
-	uint64_t mag;
-	bool neg = false;
-	if (!is_unsigned && v < 0) { neg = true; mag = (uint64_t)0 - (uint64_t)v; }
-	else mag = (uint64_t)v;
-	if (neg) out[n++] = '-';
-	else if (f->plus && f->verb != 'v') out[n++] = '+';
-	gbc_utoa(out + n, mag, base, upper, &k);
-	n += k;
-	gbc_pad(b, out, n, f, true);
+	bool plus = f->plus && f->verb != 'v'; /* %+v: field names, not signs */
+	bool sharp = f->sharp && f->verb != 'v';
+	bool neg = !is_unsigned && v < 0;
+	if (neg) u = (uint64_t)0 - u;
+	int64_t prec = 0;
+	if (f->prec >= 0) {
+		prec = f->prec;
+		if (prec == 0 && u == 0) { gbc_pad_sp(b, "", 0, f); return; }
+	} else if (f->zero && !f->minus && f->width > 0) {
+		prec = f->width;
+		if (neg || plus || f->space) prec--;
+	}
+	char dig[72];
+	int k;
+	gbc_utoa(dig, u, base, upper, &k);
+	int64_t zeros = prec > k ? prec - k : 0;
+	char pre[4];
+	int np = 0;
+	if (neg) pre[np++] = '-';
+	else if (plus) pre[np++] = '+';
+	else if (f->space) pre[np++] = ' ';
+	if (sharp) {
+		if (base == 2) { pre[np++] = '0'; pre[np++] = 'b'; }
+		else if (base == 16) { pre[np++] = '0'; pre[np++] = upper ? 'X' : 'x'; }
+		else if (base == 8 && zeros == 0 && dig[0] != '0') pre[np++] = '0';
+	}
+	int64_t n = np + zeros + k;
+	int64_t pad = f->width > n ? f->width - n : 0;
+	if (!f->minus) gbc_padding(b, pad, ' ');
+	gbc_buf_write(b, pre, np);
+	gbc_padding(b, zeros, '0');
+	gbc_buf_write(b, dig, k);
+	if (f->minus) gbc_padding(b, pad, ' ');
 }
 
-/* Shortest representation that round-trips, Go-style %v formatting. */
-static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
-	char out[512];
-	int n;
-	if (isnan(v)) { gbc_pad(b, "NaN", 3, f, false); return; }
-	if (isinf(v)) { const char *s = v > 0 ? (f->plus ? "+Inf" : "+Inf") : "-Inf"; gbc_pad(b, s, (int64_t)strlen(s), f, false); return; }
-	char verb = f->verb;
-	if (verb == 'f' || verb == 'e' || (verb == 'g' && f->prec >= 0)) {
-		char spec[16];
-		int prec = f->prec >= 0 ? f->prec : 6;
-		snprintf(spec, sizeof spec, "%%%s.%d%c", f->plus ? "+" : "", prec, verb);
-		n = snprintf(out, sizeof out, spec, v);
-		gbc_pad(b, out, n, f, true);
-		return;
-	}
-	/* %v / %g: shortest round-trip digits */
+/* Shortest digits that round-trip, as strconv's 'g' with precision -1,
+ * for a >= 0 */
+static int gbc_float_shortest(char *out, size_t size, double a) {
 	int prec;
 	char digits[64];
 	for (prec = 1; prec <= 17; prec++) {
-		snprintf(digits, sizeof digits, "%.*e", prec - 1, v);
-		if (strtod(digits, NULL) == v) break;
+		snprintf(digits, sizeof digits, "%.*e", prec - 1, a);
+		if (strtod(digits, NULL) == a) break;
 	}
-	/* digits like "-1.2345e+05" */
+	/* digits like "1.2345e+05" */
 	char *e = strchr(digits, 'e');
 	int exp = atoi(e + 1);
 	/* strconv 'g' with shortest precision: eprec = 6, or nd when the
@@ -593,17 +675,75 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 	if (exp < -4 || exp >= eprec) {
 		/* mantissa then e+XX with at least two exponent digits */
 		int ml = (int)(e - digits);
-		n = 0;
-		if (f->plus && f->verb != 'v' && v >= 0) out[n++] = '+';
-		memcpy(out + n, digits, (size_t)ml);
-		n += ml;
-		n += snprintf(out + n, sizeof out - (size_t)n, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
-	} else {
-		int dec = prec - 1 - exp;
-		if (dec < 0) dec = 0;
-		n = snprintf(out, sizeof out, (f->plus && f->verb != 'v') ? "%+.*f" : "%.*f", dec, v);
+		memcpy(out, digits, (size_t)ml);
+		return ml + snprintf(out + ml, size - (size_t)ml, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
 	}
-	gbc_pad(b, out, n, f, true);
+	int dec = prec - 1 - exp;
+	if (dec < 0) dec = 0;
+	return snprintf(out, size, "%.*f", dec, a);
+}
+
+/* Go's fmt.fmtFloat for %v %g %f %e */
+static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
+	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : 'g';
+	int prec = verb == 'g' ? -1 : 6;
+	if (f->prec >= 0) prec = f->prec > 1000 ? 1000 : f->prec;
+	bool plus = f->plus && f->verb != 'v';
+	bool sharp = f->sharp && f->verb != 'v';
+	char num[1200]; /* num[0]: sign */
+	int n;
+	num[0] = signbit(v) && !isnan(v) ? '-' : '+';
+	if (isnan(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "NaN");
+	else if (isinf(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "Inf");
+	else if (prec < 0) n = 1 + gbc_float_shortest(num + 1, sizeof num - 1, fabs(v));
+	else {
+		char spec[8];
+		snprintf(spec, sizeof spec, "%%.*%c", verb);
+		n = 1 + snprintf(num + 1, sizeof num - 1, spec, prec, fabs(v));
+	}
+	if (f->space && num[0] == '+' && !plus) num[0] = ' ';
+	if (num[1] == 'I' || num[1] == 'N') {
+		const char *s = num;
+		int64_t m = n;
+		if (num[1] == 'N' && !f->space && !plus) { s++; m--; }
+		gbc_pad_sp(b, s, m, f);
+		return;
+	}
+	if (sharp) {
+		int digits = verb == 'g' ? (prec < 0 ? 6 : prec) : 0;
+		char tail[16];
+		int nt = 0;
+		bool dot = false, nonzero = false;
+		for (int i = 1; i < n; i++) {
+			if (num[i] == '.') { dot = true; continue; }
+			if (num[i] == 'e') {
+				nt = n - i;
+				memcpy(tail, num + i, (size_t)nt);
+				n = i;
+				break;
+			}
+			if (num[i] != '0') nonzero = true;
+			if (nonzero) digits--;
+		}
+		if (!dot) {
+			if (n == 2 && num[1] == '0') digits--;
+			num[n++] = '.';
+		}
+		for (; digits > 0 && n < (int)sizeof num - 20; digits--) num[n++] = '0';
+		memcpy(num + n, tail, (size_t)nt);
+		n += nt;
+	}
+	if (plus || num[0] != '+') {
+		if (f->zero && !f->minus && f->width > n) {
+			gbc_buf_byte(b, num[0]);
+			gbc_padding(b, f->width - n, '0');
+			gbc_buf_write(b, num + 1, n - 1);
+			return;
+		}
+		gbc_pad(b, num, n, f, true);
+		return;
+	}
+	gbc_pad(b, num + 1, n - 1, f, true);
 }
 
 static void gbc_fmt_bool(gbc_buf *b, bool v, const gbc_fmt *f) {
@@ -648,11 +788,11 @@ static int32_t gbc_utf8_decode(const uint8_t *s, int64_t n, int *size) {
 	return (int32_t)(c0 & 0x07) << 18 | (int32_t)(s[1] & 0x3F) << 12 | (int32_t)(s[2] & 0x3F) << 6 | (s[3] & 0x3F);
 }
 
-/* strconv's appendEscapedRune */
-static void gbc_quote_rune_to(gbc_buf *b, int32_t r, char quote) {
+/* strconv's appendEscapedRune; ascii: QuoteToASCII */
+static void gbc_quote_rune_to(gbc_buf *b, int32_t r, char quote, bool ascii) {
 	char tmp[16];
 	if (r == quote || r == '\\') { gbc_buf_byte(b, '\\'); gbc_buf_byte(b, (char)r); return; }
-	if (gbc_isprint(r)) { uint8_t enc[4]; int m = gbc_encode_rune(enc, r); gbc_buf_write(b, enc, m); return; }
+	if (ascii ? (r < 0x80 && gbc_isprint(r)) : gbc_isprint(r)) { uint8_t enc[4]; int m = gbc_encode_rune(enc, r); gbc_buf_write(b, enc, m); return; }
 	switch (r) {
 	case '\a': gbc_buf_cstr(b, "\\a"); return;
 	case '\b': gbc_buf_cstr(b, "\\b"); return;
@@ -671,8 +811,8 @@ static void gbc_quote_rune_to(gbc_buf *b, int32_t r, char quote) {
 	gbc_buf_cstr(b, tmp);
 }
 
-/* strconv.Quote */
-static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n) {
+/* strconv.Quote (ascii: QuoteToASCII) */
+static void gbc_quote_to(gbc_buf *b, const uint8_t *s, int64_t n, bool ascii) {
 	gbc_buf_byte(b, '"');
 	for (int64_t i = 0; i < n;) {
 		int w;
@@ -681,32 +821,88 @@ static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n) {
 			char tmp[8];
 			snprintf(tmp, sizeof tmp, "\\x%02x", s[i]);
 			gbc_buf_cstr(b, tmp);
-		} else gbc_quote_rune_to(b, r, '"');
+		} else gbc_quote_rune_to(b, r, '"', ascii);
 		i += w;
 	}
 	gbc_buf_byte(b, '"');
 }
 
-/* strconv.QuoteRune */
-static void gbc_fmt_quote_rune(gbc_buf *b, int32_t r) {
+static void gbc_fmt_quote(gbc_buf *b, const uint8_t *s, int64_t n) { gbc_quote_to(b, s, n, false); }
+
+/* strconv.QuoteRune (ascii: QuoteRuneToASCII) */
+static void gbc_quote_rune_ascii(gbc_buf *b, int32_t r, bool ascii) {
 	if (r < 0 || r > 0x10FFFF || (r >= 0xD800 && r <= 0xDFFF)) r = 0xFFFD;
 	gbc_buf_byte(b, '\'');
-	gbc_quote_rune_to(b, r, '\'');
+	gbc_quote_rune_to(b, r, '\'', ascii);
 	gbc_buf_byte(b, '\'');
 }
 
-static void gbc_fmt_string(gbc_buf *b, const gbc_string *s, const gbc_fmt *f) {
-	if (f->verb == 'q') { gbc_fmt_quote(b, s->ptr, s->len); return; }
-	if (f->verb == 'x' || f->verb == 'X') {
-		for (int64_t i = 0; i < s->len; i++) {
-			char tmp[4];
-			snprintf(tmp, sizeof tmp, f->verb == 'x' ? "%02x" : "%02X", s->ptr[i]);
-			gbc_buf_cstr(b, tmp);
+static void gbc_fmt_quote_rune(gbc_buf *b, int32_t r) { gbc_quote_rune_ascii(b, r, false); }
+
+/* strconv.CanBackquote */
+static bool gbc_can_backquote(const uint8_t *s, int64_t n) {
+	for (int64_t i = 0; i < n;) {
+		int w;
+		int32_t r = gbc_utf8_decode(s + i, n - i, &w);
+		i += w;
+		if (w > 1) {
+			if (r == 0xFEFF) return false;
+			continue;
 		}
+		if (r == 0xFFFD) return false;
+		if ((r < ' ' && r != '\t') || r == '`' || r == 0x7F) return false;
+	}
+	return true;
+}
+
+/* the first prec runes of s (Go's truncateString) */
+static int64_t gbc_fmt_trunc(const uint8_t *s, int64_t n, int prec) {
+	if (prec < 0) return n;
+	int64_t i = 0;
+	for (int k = 0; k < prec && i < n; k++) {
+		int w;
+		gbc_utf8_decode(s + i, n - i, &w);
+		i += w;
+	}
+	return i;
+}
+
+static void gbc_fmt_string(gbc_buf *b, const gbc_string *s, const gbc_fmt *f) {
+	int64_t n = gbc_fmt_trunc(s->ptr, s->len, f->prec);
+	if (f->verb == 'q') {
+		gbc_buf t = {0};
+		if (f->sharp && gbc_can_backquote(s->ptr, n)) {
+			gbc_buf_byte(&t, '`');
+			gbc_buf_write(&t, s->ptr, n);
+			gbc_buf_byte(&t, '`');
+		} else gbc_quote_to(&t, s->ptr, n, f->plus);
+		gbc_pad(b, t.p, t.len, f, false);
+		gbc_buf_free(&t);
 		return;
 	}
-	int64_t n = s->len;
-	if (f->prec >= 0 && f->prec < n) n = f->prec;
+	if (f->verb == 'x' || f->verb == 'X') {
+		/* Go's fmtSbx: the precision counts bytes */
+		const char *dig = f->verb == 'x' ? "0123456789abcdefx" : "0123456789ABCDEFX";
+		int64_t len = s->len;
+		if (f->prec >= 0 && f->prec < len) len = f->prec;
+		if (len == 0) { if (f->width > 0) gbc_padding(b, f->width, f->zero && !f->minus ? '0' : ' '); return; }
+		int64_t width = 2 * len;
+		if (f->space) width = (f->sharp ? 2 * width : width) + len - 1;
+		else if (f->sharp) width += 2;
+		char pc = f->zero && !f->minus ? '0' : ' ';
+		if (f->width > width && !f->minus) gbc_padding(b, f->width - width, pc);
+		if (f->sharp) { gbc_buf_byte(b, '0'); gbc_buf_byte(b, dig[16]); }
+		for (int64_t i = 0; i < len; i++) {
+			if (f->space && i > 0) {
+				gbc_buf_byte(b, ' ');
+				if (f->sharp) { gbc_buf_byte(b, '0'); gbc_buf_byte(b, dig[16]); }
+			}
+			gbc_buf_byte(b, dig[s->ptr[i] >> 4]);
+			gbc_buf_byte(b, dig[s->ptr[i] & 0xF]);
+		}
+		if (f->width > width && f->minus) gbc_padding(b, f->width - width, ' ');
+		return;
+	}
 	gbc_pad(b, (const char *)s->ptr, n, f, false);
 }
 
@@ -769,20 +965,48 @@ static void gbc_iface_fmt(gbc_buf *b, const gbc_iface *p, const gbc_fmt *f) {
 typedef struct gbc_farg {
 	void *p;
 	void (*fmt)(gbc_buf *, void *, const gbc_fmt *); /* NULL: nil interface */
-	const char *tname;
+	const char *tname; /* %!d(T=v) */
 	bool str;
+	const char *T; /* %T */
+	int8_t ik;     /* as gbc_type.ik */
 } gbc_farg;
+
+/* an interface operand: its dynamic value */
+static gbc_farg gbc_farg_iface(const gbc_iface *v) {
+	if (!v->vt) return (gbc_farg){NULL, NULL, NULL, false, NULL, 0};
+	const gbc_type *t = v->vt->type;
+	return (gbc_farg){v->data, t->fmt, t->name, t->str, t->name, t->ik};
+}
 
 static gbc_farg gbc_farg_at(const gbc_farg *a, int64_t n, const gbc_iface *s, int64_t i) {
 	if (i < n) return a[i];
-	const gbc_iface *v = &s[i - n];
-	if (!v->vt) return (gbc_farg){NULL, NULL, NULL, false};
-	return (gbc_farg){v->data, v->vt->type->fmt, v->vt->type->name, v->vt->type->str};
+	return gbc_farg_iface(&s[i - n]);
 }
 
 static void gbc_farg_fmt(gbc_buf *b, gbc_farg x, const gbc_fmt *f) {
 	if (!x.fmt) { gbc_pad(b, "<nil>", 5, f, false); return; }
 	x.fmt(b, x.p, f);
+}
+
+/* Go's intFromArg: an integer operand that fits an int */
+static bool gbc_farg_int(gbc_farg x, int64_t *v) {
+	if (!x.fmt) return false;
+	switch (x.ik) {
+	case 1: *v = *(const int8_t *)x.p; return true;
+	case 2: *v = *(const int16_t *)x.p; return true;
+	case 4: *v = *(const int32_t *)x.p; return true;
+	case 8: *v = *(const int64_t *)x.p; return true;
+	case -1: *v = *(const uint8_t *)x.p; return true;
+	case -2: *v = *(const uint16_t *)x.p; return true;
+	case -4: *v = *(const uint32_t *)x.p; return true;
+	case -8: {
+		uint64_t u = *(const uint64_t *)x.p;
+		if (u > (uint64_t)INT64_MAX) return false;
+		*v = (int64_t)u;
+		return true;
+	}
+	}
+	return false;
 }
 
 /* Print, Println, Sprint, Sprintln */
@@ -806,7 +1030,8 @@ static void gbc_farg_typed(gbc_buf *b, gbc_farg x) {
 }
 
 /* Printf, Sprintf: Go's fmt rules for the verbs GBC supports, including
- * %!v(MISSING), %!z(T=v) for unknown verbs and %!(EXTRA T=v, ...). */
+ * * widths and precisions (%!(BADWIDTH), %!(BADPREC)), %!v(MISSING),
+ * %!z(T=v) for unknown verbs and %!(EXTRA T=v, ...). */
 static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a, int64_t n, const gbc_iface *s, int64_t m) {
 	const char *p = (const char *)fs->ptr;
 	int64_t len = fs->len, i = 0, arg = 0, total = n + m;
@@ -816,17 +1041,37 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 		if (j > i) gbc_buf_write(b, p + i, j - i);
 		if (j >= len) break;
 		i = j + 1;
-		gbc_fmt f = {'v', false, false, false, 0, -1};
+		gbc_fmt f = gbc_fmt_v;
 		for (; i < len && (p[i] == '-' || p[i] == '+' || p[i] == '#' || p[i] == ' ' || p[i] == '0'); i++) {
 			if (p[i] == '-') f.minus = true;
 			else if (p[i] == '+') f.plus = true;
 			else if (p[i] == '0') f.zero = true;
+			else if (p[i] == ' ') f.space = true;
+			else f.sharp = true;
 		}
-		for (; i < len && p[i] >= '0' && p[i] <= '9'; i++) f.width = f.width * 10 + (p[i] - '0');
-		if (i < len && p[i] == '.') {
+		if (i < len && p[i] == '*') {
 			i++;
-			f.prec = 0;
-			for (; i < len && p[i] >= '0' && p[i] <= '9'; i++) f.prec = f.prec * 10 + (p[i] - '0');
+			int64_t v = 0;
+			bool ok = arg < total && gbc_farg_int(gbc_farg_at(a, n, s, arg), &v);
+			if (arg < total) arg++;
+			gbc_fmt_star(b, &f, false, ok, v);
+		} else {
+			for (; i < len && p[i] >= '0' && p[i] <= '9'; i++)
+				if (f.width < 1000000) f.width = f.width * 10 + (p[i] - '0');
+		}
+		if (i + 1 < len && p[i] == '.') {
+			i++;
+			if (p[i] == '*') {
+				i++;
+				int64_t v = 0;
+				bool ok = arg < total && gbc_farg_int(gbc_farg_at(a, n, s, arg), &v);
+				if (arg < total) arg++;
+				gbc_fmt_star(b, &f, true, ok, v);
+			} else {
+				f.prec = 0;
+				for (; i < len && p[i] >= '0' && p[i] <= '9'; i++)
+					if (f.prec < 1000000) f.prec = f.prec * 10 + (p[i] - '0');
+			}
 		}
 		if (i >= len) { gbc_buf_cstr(b, "%!(NOVERB)"); break; }
 		char verb = p[i++];
@@ -838,7 +1083,12 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			continue;
 		}
 		gbc_farg x = gbc_farg_at(a, n, s, arg++);
-		if (!strchr("vdstfgexXcqbo", verb) || verb == 0) {
+		if (verb == 'T') {
+			const char *t = x.fmt ? x.T : "<nil>";
+			gbc_pad(b, t, (int64_t)strlen(t), &f, false);
+			continue;
+		}
+		if (!strchr("vdstfgexXcqboU", verb) || verb == 0 || (verb == 'v' && f.sharp)) {
 			gbc_buf_cstr(b, "%!");
 			gbc_buf_byte(b, verb);
 			gbc_buf_byte(b, '(');

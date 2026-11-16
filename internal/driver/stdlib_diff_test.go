@@ -528,3 +528,216 @@ func goScan(data string, mode, max int) string {
 	fmt.Fprintln(&out, n, sc.Err())
 	return out.String()
 }
+
+// TestStdDifferentialFmt compares fmt's flags, widths and precisions,
+// including * operands (docs/design/0024-go-compat-gaps.md decision 3),
+// for integers, floats and strings, with run-time formats (every
+// combination) and constant formats (a seeded sample).
+func TestStdDifferentialFmt(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	ints := []int64{0, 1, -1, 7, 42, -42, 255, 1 << 40, math.MaxInt64, math.MinInt64, 'x', 'é', 0x1F600, 0x110000, 0xD800}
+	uints := []uint64{0, 1, 200, math.MaxUint64, 1 << 63}
+	var fbits []uint64
+	for _, f := range []float64{0, 1, 1.5, 0.1, 2.25, 1e6, 1e21, 1e20, 1e-5, 123456789, 3.14159, 100, 0.000123, 5e-324, math.Inf(1), math.NaN()} {
+		fbits = append(fbits, math.Float64bits(f), math.Float64bits(-f))
+	}
+	strs := []string{"", "a", "abc", "héllo", "tab\t`q`", "日本語", "\xff", "a\"b", "\x01"}
+	flags := []string{"", "-", "+", " ", "0", "#", "+0", " 0", "-#", "# ", "#0", "+ ", "-0", "0-"}
+	widths := []string{"", "1", "7"}
+	precs := []string{"", ".", ".0", ".2", ".5"}
+	var intF, floatF, strF []string
+	for _, fl := range flags {
+		for _, w := range widths {
+			for _, p := range precs {
+				pre := "%" + fl + w + p
+				sharp := strings.Contains(fl, "#")
+				for _, v := range "dxXobcqUv" {
+					if !(v == 'v' && sharp) {
+						intF = append(intF, pre+string(v))
+					}
+				}
+				for _, v := range "fegv" {
+					if !(v == 'v' && sharp) {
+						floatF = append(floatF, pre+string(v))
+					}
+				}
+				for _, v := range "sqxXv" {
+					if !(v == 'v' && sharp) {
+						strF = append(strF, pre+string(v))
+					}
+				}
+			}
+		}
+	}
+	starF := []string{"%*d", "%-*d", "%.*d", "%0*d", "%*.*f", "%*s", "%.*s", "%-*.*q", "%*x", "% *d"}
+	starW := []int{-9, -1, 0, 3, 12, 1000001}
+	sample := func(fs []string, n int) []string {
+		var out []string
+		for i := 0; i < n; i++ {
+			out = append(out, fs[r.Intn(len(fs))])
+		}
+		return out
+	}
+	ilist := func(xs []int64) string {
+		var b strings.Builder
+		for _, x := range xs {
+			fmt.Fprintf(&b, "\t\t%d,\n", x)
+		}
+		return b.String()
+	}
+	ulist := func(xs []uint64) string {
+		var b strings.Builder
+		for _, x := range xs {
+			fmt.Fprintf(&b, "\t\t%d,\n", x)
+		}
+		return b.String()
+	}
+	var konst strings.Builder
+	var want strings.Builder
+	line := func(f string, s string) { want.WriteString(strconv.Quote(f) + " " + s + "\n") }
+
+	// expected output, in the order the program prints
+	for _, f := range intF {
+		for _, v := range ints {
+			line(f, fmt.Sprintf(f, v))
+		}
+	}
+	for _, f := range intF {
+		for _, v := range uints {
+			line(f, fmt.Sprintf(f, v))
+		}
+	}
+	for _, f := range floatF {
+		for _, b := range fbits {
+			line(f, fmt.Sprintf(f, math.Float64frombits(b)))
+		}
+	}
+	for _, f := range strF {
+		for _, v := range strs {
+			line(f, fmt.Sprintf(f, v))
+		}
+	}
+	// run-time formats with * operands: each verb gets an operand of its
+	// kind (mismatched verbs are not compared here)
+	var stars strings.Builder
+	for _, f := range starF {
+		val, gval := "42", any(42)
+		switch f[len(f)-1] {
+		case 'f':
+			val, gval = "2.5", 2.5
+		case 's', 'q':
+			val, gval = `"héllo"`, "héllo"
+		}
+		fmt.Fprintf(&stars, "\tf = %s\n", strconv.Quote(f))
+		for _, w := range starW {
+			for _, p := range []int{-2, 0, 3} {
+				var args []string
+				var gargs []any
+				switch strings.Count(f, "*") {
+				case 1:
+					args, gargs = []string{fmt.Sprint(w), val}, []any{w, gval}
+					if strings.Contains(f, ".*") {
+						args[0], gargs[0] = fmt.Sprint(p), p
+					}
+				default:
+					args, gargs = []string{fmt.Sprint(w), fmt.Sprint(p), val}, []any{w, p, gval}
+				}
+				fmt.Fprintf(&stars, "\tfmt.Println(%s, fmt.Sprintf(f, %s))\n", strconv.Quote(strconv.Quote(f)), strings.Join(args, ", "))
+				line(f, fmt.Sprintf(f, gargs...))
+			}
+		}
+		// operands that are not ints: %!(BADWIDTH), %!(BADPREC)
+		bad, gbad := []string{`"w"`, val}, []any{"w", gval}
+		if strings.Count(f, "*") == 2 {
+			bad, gbad = []string{"uint8(3)", "1.5", val}, []any{uint8(3), 1.5, gval}
+		}
+		fmt.Fprintf(&stars, "\tfmt.Println(%s, fmt.Sprintf(f, %s))\n", strconv.Quote(strconv.Quote(f)), strings.Join(bad, ", "))
+		line(f, fmt.Sprintf(f, gbad...))
+	}
+	for _, kind := range []string{"int", "float", "str"} {
+		var fs []string
+		var loop string
+		switch kind {
+		case "int":
+			fs, loop = sample(intF, 120), "for _, v := range ints {"
+		case "float":
+			fs, loop = sample(floatF, 80), "for _, b := range fbits {\n\t\tv := math.Float64frombits(b)"
+		case "str":
+			fs, loop = sample(strF, 60), "for i := range strs {\n\t\tv := &strs[i]"
+		}
+		for _, f := range fs {
+			fmt.Fprintf(&konst, "\t%s\n\t\tfmt.Println(%s, fmt.Sprintf(%s, v))\n\t}\n", loop, strconv.Quote(strconv.Quote(f)), strconv.Quote(f))
+			switch kind {
+			case "int":
+				for _, v := range ints {
+					line(f, fmt.Sprintf(f, v))
+				}
+			case "float":
+				for _, b := range fbits {
+					line(f, fmt.Sprintf(f, math.Float64frombits(b)))
+				}
+			case "str":
+				for _, v := range strs {
+					line(f, fmt.Sprintf(f, v))
+				}
+			}
+		}
+	}
+	// constant formats with * operands
+	for _, w := range starW {
+		fmt.Fprintf(&konst, "\tfmt.Println(%s, fmt.Sprintf(\"%%*d|%%-*.*f|%%.*s\", %d, 42, %d, 2, 3.14159, 2, \"héllo\"))\n", strconv.Quote(strconv.Quote("%*d|%-*.*f|%.*s")), w, w)
+		line("%*d|%-*.*f|%.*s", fmt.Sprintf("%*d|%-*.*f|%.*s", w, 42, w, 2, 3.14159, 2, "héllo"))
+	}
+
+	src := `package main
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+)
+
+func main() {
+	ints := []int64{
+` + ilist(ints) + `	}
+	uints := []uint64{
+` + ulist(uints) + `	}
+	fbits := []uint64{
+` + ulist(fbits) + `	}
+	strs := []string{
+` + goList(strs) + `	}
+	intF := []string{
+` + goList(intF) + `	}
+	floatF := []string{
+` + goList(floatF) + `	}
+	strF := []string{
+` + goList(strF) + `	}
+	for i := range intF {
+		f := &intF[i]
+		for _, v := range ints {
+			fmt.Println(strconv.Quote(f), fmt.Sprintf(*f, v))
+		}
+	}
+	for i := range intF {
+		f := &intF[i]
+		for _, v := range uints {
+			fmt.Println(strconv.Quote(f), fmt.Sprintf(*f, v))
+		}
+	}
+	for i := range floatF {
+		f := &floatF[i]
+		for _, b := range fbits {
+			fmt.Println(strconv.Quote(f), fmt.Sprintf(*f, math.Float64frombits(b)))
+		}
+	}
+	for i := range strF {
+		f := &strF[i]
+		for j := range strs {
+			fmt.Println(strconv.Quote(f), fmt.Sprintf(*f, &strs[j]))
+		}
+	}
+	f := ""
+` + stars.String() + `` + konst.String() + `}
+`
+	diffRun(t, src, want.String())
+}

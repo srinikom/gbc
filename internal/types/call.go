@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"strconv"
 	"strings"
 
 	"gbc/internal/diag"
@@ -791,6 +792,7 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	args := c.expandArgs(e, nil) // fmt.Println(g()) prints g's results (0024)
 	defer c.endArgs(e)
+	var roles []byte // a constant format's operands: 'w', 'p' (* width, precision) or the verb
 	if strings.HasPrefix(name, "F") {
 		if len(args) == 0 {
 			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
@@ -810,11 +812,21 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		case f.Type.Kind == Invalid:
 		case f.Mode == Constant && IsString(f.Type) && !e.Ellipsis.IsValid():
 			c.convert(args[0], f, TString)
-			nverbs, err := CountVerbs(constant.StringVal(f.Val))
+			vs, err := ParseFormat(constant.StringVal(f.Val))
+			nverbs := 0
+			for _, v := range vs {
+				nverbs += v.Operands()
+			}
 			if err != "" {
 				c.errorf(args[0].Pos(), diag.Type, "fmt.%s format %s", name, err)
 			} else if nverbs != len(args)-1 {
-				c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs but %d arguments", name, nverbs, len(args)-1)
+				if stars := nverbs - (len(vs) - 1); stars > 0 {
+					c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs and %d * operands but %d arguments", name, len(vs)-1, stars, len(args)-1)
+				} else {
+					c.errorf(e.Pos(), diag.Type, "fmt.%s format has %d verbs but %d arguments", name, nverbs, len(args)-1)
+				}
+			} else {
+				roles = operandRoles(vs)
 			}
 		case c.isValue(args[0], f) && IsString(ft):
 			// formatted at run time (docs/design/0019-variadics.md)
@@ -844,12 +856,26 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		ci.Spread = true
 		args = nil
 	}
-	for _, a := range args {
+	for i, a := range args {
 		x := c.expr(a, nil)
 		if x.Type.Kind == Invalid || !c.isValue(a, x) {
 			continue
 		}
 		x = c.defaultType(a, x)
+		var role byte
+		if i < len(roles) {
+			role = roles[i]
+		}
+		switch role {
+		case 'w', 'p':
+			if !IsInteger(x.Type) {
+				what := map[byte]string{'w': "width", 'p': "precision"}[role]
+				c.errorf(a.Pos(), diag.Type, "fmt.%s %s * needs an int operand, have %s", name, what, x.Type)
+			}
+			continue
+		case 'T':
+			continue // %T formats only the type
+		}
 		if x.Type.Kind != Invalid && !Printable(x.Type) {
 			c.errorf(a.Pos(), diag.Type, "cannot format %s (type %s)", exprStr(a), x.Type)
 		}
@@ -910,6 +936,24 @@ func (c *checker) fprintWriter(a ast.Expr, name string) *Func {
 	return f
 }
 
+// operandRoles lists what a constant format does with each operand: 'w'
+// or 'p' for a * width or precision, otherwise the verb.
+func operandRoles(vs []Verb) []byte {
+	var rs []byte
+	for _, v := range vs {
+		if v.StarW {
+			rs = append(rs, 'w')
+		}
+		if v.StarP {
+			rs = append(rs, 'p')
+		}
+		if v.Verb != 0 {
+			rs = append(rs, v.Verb)
+		}
+	}
+	return rs
+}
+
 // errorsCall checks errors.New(s) and errors.Is(err, target): calls of
 // prelude functions.
 func (c *checker) errorsCall(e *ast.CallExpr, sel *ast.Ident) TV {
@@ -938,12 +982,33 @@ type Verb struct {
 	Minus bool
 	Plus  bool
 	Zero  bool
+	Space bool // ' ' flag
+	Sharp bool // '#' flag
 	Width int
-	Prec  int // -1 if absent
+	Prec  int  // -1 if absent
+	StarW bool // width is the next operand (%*d)
+	StarP bool // precision is the next operand (%.*f)
+}
+
+// Operands is the number of operands the verb consumes: one for each *
+// and one for the verb.
+func (v Verb) Operands() int {
+	if v.Verb == 0 {
+		return 0
+	}
+	n := 1
+	if v.StarW {
+		n++
+	}
+	if v.StarP {
+		n++
+	}
+	return n
 }
 
 // ParseFormat splits a constant format string into verbs. Supported verbs:
-// %v %d %s %t %f %g %e %x %X %c %q %b %o %%; flags - + 0; width; .precision.
+// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %%; flags - + 0 space #;
+// width and .precision, either may be * (docs/design/0024-go-compat-gaps.md).
 func ParseFormat(f string) ([]Verb, string) {
 	var out []Verb
 	var lit strings.Builder
@@ -969,23 +1034,43 @@ func ParseFormat(f string) ([]Verb, string) {
 				v.Plus = true
 			case '0':
 				v.Zero = true
+			case ' ':
+				v.Space = true
+			case '#':
+				v.Sharp = true
 			}
 		}
-		for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
-			v.Width = v.Width*10 + int(f[i]-'0')
+		if i < len(f) && f[i] == '*' {
+			v.StarW = true
+			i++
+		} else {
+			for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
+				v.Width = v.Width*10 + int(f[i]-'0')
+			}
 		}
 		if i < len(f) && f[i] == '.' {
 			i++
 			v.Prec = 0
-			for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
-				v.Prec = v.Prec*10 + int(f[i]-'0')
+			if i < len(f) && f[i] == '*' {
+				v.StarP = true
+				i++
+			} else {
+				for ; i < len(f) && f[i] >= '0' && f[i] <= '9'; i++ {
+					v.Prec = v.Prec*10 + int(f[i]-'0')
+				}
 			}
 		}
 		if i >= len(f) {
 			return nil, "ends in the middle of a verb"
 		}
-		if strings.IndexByte("vdstfgexXcqbo", f[i]) < 0 {
+		if strings.IndexByte("vdstfgexXcqboUT", f[i]) < 0 {
+			if f[i] < ' ' || f[i] >= 0x7f {
+				return nil, "has unsupported verb %" + strconv.QuoteRune(rune(f[i]))
+			}
 			return nil, "has unsupported verb %" + string(f[i])
+		}
+		if v.Sharp && f[i] == 'v' {
+			return nil, "has unsupported verb %#v"
 		}
 		v.Verb = f[i]
 		v.Lit = lit.String()
@@ -996,12 +1081,17 @@ func ParseFormat(f string) ([]Verb, string) {
 	return out, ""
 }
 
+// CountVerbs returns the number of operands a constant format consumes.
 func CountVerbs(f string) (int, string) {
 	vs, err := ParseFormat(f)
 	if err != "" {
 		return 0, err
 	}
-	return len(vs) - 1, ""
+	n := 0
+	for _, v := range vs {
+		n += v.Operands()
+	}
+	return n, ""
 }
 
 var _ = token.NoPos

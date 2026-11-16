@@ -105,4 +105,23 @@ func TestParseFormat(t *testing.T) {
 	if _, err := ParseFormat("%z"); err == "" {
 		t.Error("expected error for unsupported verb")
 	}
+	vs, err = ParseFormat("%# -*.*x|%+0T|% .*U")
+	if err != "" || len(vs) != 4 {
+		t.Fatalf("got %v %q", vs, err)
+	}
+	if v := vs[0]; !v.Sharp || !v.Space || !v.Minus || !v.StarW || !v.StarP || v.Verb != 'x' || v.Operands() != 3 {
+		t.Errorf("verb 0: %+v", v)
+	}
+	if v := vs[1]; !v.Plus || !v.Zero || v.Verb != 'T' || v.Operands() != 1 {
+		t.Errorf("verb 1: %+v", v)
+	}
+	if v := vs[2]; !v.Space || v.StarW || !v.StarP || v.Verb != 'U' || v.Operands() != 2 {
+		t.Errorf("verb 2: %+v", v)
+	}
+	if n, _ := CountVerbs("%*d %.*f %d"); n != 5 {
+		t.Errorf("CountVerbs: %d operands, want 5", n)
+	}
+	if _, err := ParseFormat("%#v"); err != "has unsupported verb %#v" {
+		t.Errorf("%%#v: %q", err)
+	}
 }

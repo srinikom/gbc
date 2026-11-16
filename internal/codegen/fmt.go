@@ -92,6 +92,10 @@ func (g *gen) fmtFn(t *types.Type) string {
 				n = fmt.Sprint(u.Len)
 				elems = "p->a"
 			}
+			if eu := types.Under(u.Elem); eu.Kind == types.Uint8 {
+				// Go formats byte slices and arrays as strings for %s %q %x %X
+				fmt.Fprintf(b, "\tif (f->verb == 's' || f->verb == 'q' || f->verb == 'x' || f->verb == 'X') { gbc_string _s = {(uint8_t *)%s, %s, 0}; gbc_fmt_string(b, &_s, f); return; }\n", elems, n)
+			}
 			fmt.Fprintf(b, "\tgbc_buf_byte(b, '[');\n\tfor (int64_t i = 0; i < %s; i++) {\n\t\tif (i) gbc_buf_byte(b, ' ');\n\t\t%s\n\t}\n\tgbc_buf_byte(b, ']');\n",
 				n, g.fmtValue("b", elems+"[i]", u.Elem, "f"))
 		case u.Kind == types.Map:
@@ -158,17 +162,31 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			b.WriteString("gbc_buf_byte(&_fb, '\\n'); ")
 		}
 	case "Printf", "Sprintf":
-		for i, vb := range r.Format {
+		k := 0 // the next operand
+		for _, vb := range r.Format {
 			if vb.Lit != "" {
 				fmt.Fprintf(&b, "gbc_buf_write(&_fb, %s, %d); ", cString(vb.Lit), len(vb.Lit))
 			}
 			if vb.Verb == 0 {
 				continue
 			}
-			v := val(i)
 			fv := f.newTmp()
-			fmt.Fprintf(&b, "gbc_fmt %s = {'%c', %v, %v, %v, %d, %d}; ", fv, vb.Verb, vb.Minus, vb.Plus, vb.Zero, vb.Width, vb.Prec)
-			b.WriteString(f.fmtValue("&_fb", v, r.Args[i].Type, "&"+fv) + " ")
+			fmt.Fprintf(&b, "gbc_fmt %s = {'%c', %v, %v, %v, %v, %v, %d, %d}; ", fv, vb.Verb, vb.Minus, vb.Plus, vb.Zero, vb.Space, vb.Sharp, vb.Width, vb.Prec)
+			if vb.StarW {
+				b.WriteString(starArg("&_fb", fv, false, val(k), r.Args[k].Type) + " ")
+				k++
+			}
+			if vb.StarP {
+				b.WriteString(starArg("&_fb", fv, true, val(k), r.Args[k].Type) + " ")
+				k++
+			}
+			t := r.Args[k].Type
+			if vb.Verb == 'T' {
+				b.WriteString(typeFmt("&_fb", val(k), t, "&"+fv) + " ")
+			} else {
+				b.WriteString(f.fmtValue("&_fb", val(k), t, "&"+fv) + " ")
+			}
+			k++
 		}
 	}
 	if strings.HasPrefix(r.Name, "S") {
@@ -177,6 +195,40 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 		b.WriteString("gbc_buf_flush(&_fb, stdout); })")
 	}
 	return "({ " + pre.String() + "gbc_buf _fb = {0}; " + b.String()
+}
+
+// starArg sets the width or precision of the directive fv from the *
+// operand v of integer type t (docs/design/0024-go-compat-gaps.md).
+func starArg(buf, fv string, prec bool, v string, t *types.Type) string {
+	if types.IsUnsigned(t) {
+		return fmt.Sprintf("gbc_fmt_star(%s, &%s, %v, (uint64_t)%s <= (uint64_t)INT64_MAX, (int64_t)%s);", buf, fv, prec, v, v)
+	}
+	return fmt.Sprintf("gbc_fmt_star(%s, &%s, %v, true, (int64_t)%s);", buf, fv, prec, v)
+}
+
+// typeFmt formats %T of the value v of static type t: an interface prints
+// its dynamic type (docs/design/0024-go-compat-gaps.md).
+func typeFmt(buf, v string, t *types.Type, fmtp string) string {
+	if types.IsIface(t) || types.IsIfaceRef(t) {
+		return fmt.Sprintf("{ const char *_tn = %s.vt ? %s.vt->type->name : \"<nil>\"; gbc_pad(%s, _tn, (int64_t)strlen(_tn), %s, false); }", v, v, buf, fmtp)
+	}
+	name := types.GoName(t)
+	return fmt.Sprintf("gbc_pad(%s, %s, %d, %s, false);", buf, cString(name), len(name), fmtp)
+}
+
+// intKind is gbc_type.ik: the byte size of an integer type, negative if
+// unsigned; 0 for other types.
+func intKind(t *types.Type) int {
+	u := types.Under(t)
+	if u == nil || u.Kind < types.Int || u.Kind > types.Uint64 {
+		return 0
+	}
+	size := map[types.Kind]int{types.Int: 8, types.Int8: 1, types.Int16: 2, types.Int32: 4, types.Int64: 8,
+		types.Uint: 8, types.Uint8: 1, types.Uint16: 2, types.Uint32: 4, types.Uint64: 8}[u.Kind]
+	if types.IsUnsigned(u) {
+		return -size
+	}
+	return size
 }
 
 // fmtThunk returns a function formatting a value of type t through a
@@ -200,11 +252,15 @@ func (f *fgen) fmtDyn(r *ir.Fmt) string {
 	for i, o := range r.Args {
 		v := f.newTmp()
 		fmt.Fprintf(&pre, "%s %s = %s; ", f.ctype(o.Type), v, f.operand(o))
+		if types.IsIface(o.Type) || types.IsIfaceRef(o.Type) {
+			fmt.Fprintf(&b, "_fa[%d] = gbc_farg_iface(&%s); ", i, v) // its dynamic value
+			continue
+		}
 		t := o.Type
 		for t.Kind == types.Ref || t.Kind == types.MutRef {
 			t = t.Elem
 		}
-		fmt.Fprintf(&b, "_fa[%d] = (gbc_farg){(void *)&%s, %s, %s, %v}; ", i, v, f.fmtThunk(o.Type), cString(types.GoName(t)), types.IsString(types.Under(t)))
+		fmt.Fprintf(&b, "_fa[%d] = (gbc_farg){(void *)&%s, %s, %s, %v, %s, %d}; ", i, v, f.fmtThunk(o.Type), cString(types.GoName(t)), types.IsString(types.Under(t)), cString(types.GoName(o.Type)), intKind(o.Type))
 	}
 	sp, sn := "NULL", "0"
 	if r.Spread != nil {

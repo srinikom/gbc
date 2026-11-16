@@ -1,0 +1,22 @@
+int|string|float64|bool|int32|uint8
+main.P|*main.P|[]int|[2]bool|map[string]int
+main.Pair[int,string]|main.Pair[main.P,[]int]|main.Celsius|main.ID
+*main.Sq|int|bool
+[       int][string]
+[   42][42   ][3.14][   2.718][ab    ]
+[-00042][   7]
+[ 5][-5][+5][    5][ 0005][68 69][6F 6B]
+[ 1.500000][-1.50][ 2][ 3][ 1.000000e+06]
+[0xff][0XFF][010][0][0b101][0x000000ff][0x6869][0x68 0x69][0X68 0X69]
+[`back`]["tab\there`"]["ä"]["\u00e4"][U+0078 'x'][U+1F600][U+263A '☺'][    U+0079 'y']
+[1.000000][2.][1.50000][1.23456789e+08][1.00][3.000000e+00]
+[007][    -007][0ff     ][][     ][     005]
+[000ab][3    ][00"a"][0000x][006869][ true][hé]["日"]
+[é]['é'][-ff][FF][-10][101]
+[+1.23e+04][-003.142][2.50    ][+3][4]
+main.P    9|2.2|0xff| 3|`q`|U+007A 'z'
+[%!(BADWIDTH)1][%!(BADPREC)2][%!(BADWIDTH)3][%!(BADPREC)1.500000]
+[  1][%!(BADPREC)2][3  ][10.0]
+int *main.Sq []int %!d(MISSING) %!d(MISSING)
+main.Pair[int,string] 9   |2|0x10|-3|"a`b"|U+1F600 '😀'
+

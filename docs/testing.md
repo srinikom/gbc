@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 94 programs, golden stdout, built with the leak check
+* `testdata/run/` — 96 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -32,10 +32,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
   `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
   `generics` (gocompat) and `generics_own`; M22: `multi_value_args` (gocompat)
-  and `multi_value_args_drop`; `defer_fmt_dyn` (gocompat)). Fixtures run in a fresh temporary directory and may set
+  and `multi_value_args_drop`, `fmt_verbs` (gocompat) and `fmt_types_gbc`; `defer_fmt_dyn` (gocompat)). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 24 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 25 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
@@ -52,8 +52,10 @@ README.md §Testing and `make help`. Fixture conventions:
   (invalid UTF-8, case folding, number syntax incl. underscores and hex
   floats, float bit patterns in every format, NaN ordering, large
   slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
-  sizes, token limits) and `time.Duration` formatting/rounding; ~52k
-  result lines compared with Go's.
+  sizes, token limits), `time.Duration` formatting/rounding and `fmt`
+  flags, widths, precisions and `*` operands for integers, floats and
+  strings (run-time and constant formats); ~128k result lines compared
+  with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 7 run programs (`generics`: generic
   functions and types used across packages, compared with `go run`; `sentinels`: sentinel
@@ -63,7 +65,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 61 programs, 557 `// ERROR category "message"`
+* `testdata/fail/` — 62 programs, 563 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -139,7 +141,7 @@ README.md §Testing and `make help`. Fixture conventions:
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`; also under ASan/UBSan); 6 reject
   programs with 14 `// CANNOT "message"` annotations at Go positions
-  (`TestTranslateFail`); the 24 `// gocompat` fixtures and the 10 Go
+  (`TestTranslateFail`); the 25 `// gocompat` fixtures and the 10 Go
   benchmark twins (`TestTranslateCorpus`: 9 translate, `rctree` with
   `-rc`, `tokenize` rejected); 15 mode-inference cases (`TestModes`);
   `FuzzTranslate`.

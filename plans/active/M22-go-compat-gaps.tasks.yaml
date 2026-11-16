@@ -24,8 +24,15 @@ tasks:
       - "run fixture fmt_verbs.go (// gocompat) covers %T of basic, struct, box, slice, map, generic instance and interface operands, *, space and # flags, with constant and run-time formats; output identical to go run"
       - "run fixture fmt_types_gbc.go: %T of view, mutview, ref, mut, mutex, rc and *func values prints GBC spelling"
       - "fail fixture: a non-int * operand in a constant format is error[type]; run-time formats print %!(BADWIDTH) and %!(BADPREC) as Go does"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "testdata/run/fmt_verbs.go (// gocompat): %T of basic, struct, box, slice, array, map, generic instances (main.Pair[main.P,[]int]), named and interface operands; * widths/precisions incl. negative and unsigned; space and # flags for x X o b q U f g; constant and run-time formats incl. %!(BADWIDTH)/%!(BADPREC); TestRunFixtures/fmt_verbs and TestGoCompat/fmt_verbs pass, .out identical to go run (diff of go run output: no differences)"
+      - "testdata/run/fmt_types_gbc.go: view[int] mutview[int] ref[main.P] mut[main.P] mutex[int] rc[main.Node] rc[cell[main.Node]] arc[mutex[[]string]] *func() int, *errors.errorString; TestRunFixtures/fmt_types_gbc passes"
+      - "testdata/fail/fmt_verbs.go: 6 error[type] annotations (width/precision * operand of string, float64, bool, ref[int]; operand count with *; unsupported verb); TestFailFixtures/fmt_verbs passes"
+      - "TestStdDifferentialFmt (internal/driver/stdlib_diff_test.go): ~75k Sprintf lines over every flag/width/precision combination for ints, uints, float bit patterns and strings, run-time and constant formats, * operands incl. BADWIDTH/BADPREC; identical to Go"
+      - "make check green; make sanitize (GBC_SANITIZE=1 TestRunFixtures) green"
   - id: T3
     description: "fmt %#v with Go syntax output (0024 decision 4)"
     deps: [T2]
