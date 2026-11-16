@@ -1,0 +1,53 @@
+plan: M23-translator-lifetimes
+tasks:
+  - id: T1
+    description: "Borrowing structs for slice fields and their methods (0025 decisions 1 and 2): view/mutview fields with one lifetime, results derived from fields get the named lifetime"
+    deps: []
+    acceptance:
+      - "bench/go/tokenize.go translates without flags; the output compiles, runs leak-free and prints what go run prints"
+      - "testdata/translate/lexer.go (a cursor/lexer over []byte with a peek method and a slice iterator, written to the field) translates to a borrowing struct; golden reviewed; matches go run"
+      - "translating twice gives identical output (determinism check in TestTranslateRun)"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Pointer fields to values owned elsewhere: ref[T, a] / mut[T, a] fields (0025 decision 1)"
+    deps: [T1]
+    acceptance:
+      - "testdata/translate/server.go (Server{cfg: &cfg} read-only, and a Counter struct holding *Stats it writes through) translates; matches go run under make sanitize"
+      - "a struct with a pointer field written through becomes move-only; Go code that copies such a struct value is rejected with a CANNOT diagnostic"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Rejections for struct types that cannot borrow (0025 decision 5)"
+    deps: [T1, T2]
+    acceptance:
+      - "testdata/translate/fail/borrowing.go has a CANNOT annotation for each case: mixed owning/borrowing stores, nil comparison, unset field in a literal, zero value, storage in a slice/map/box/interface/owning closure/channel/goroutine, generic struct, field to a borrowing type"
+      - "each diagnostic names the reason and mentions -rc or -clone only where that flag would translate the program"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Functions returning pointers or sub-slices into reference parameters: elided signatures, repair-loop narrowing to named lifetimes (0025 decision 3)"
+    deps: []
+    acceptance:
+      - "testdata/translate/refs.go: last(xs) returning &xs[len-1] written through, tail(xs) returning xs[1:], and pick(a, b []int, first bool) []int whose elided signature fails at a call site that then mutates the other argument and is narrowed to a named lifetime; matches go run"
+      - "a unit test shows narrowing names exactly the parameters the returned values come from"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Index rewrite for nil-able element-pointer results (0025 decision 4)"
+    deps: [T4]
+    acceptance:
+      - "testdata/translate/search.go: find/indexOf-style functions returning &xs[i] or nil, used with p != nil and p == nil checks, reads and writes through p; matches go run"
+      - "fail fixture: results stored, passed on, compared with another pointer, or used after the slice argument is reassigned are rejected with CANNOT diagnostics"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Corpus, precision measurement, docs, fuzzing"
+    deps: [T1, T2, T3, T4, T5]
+    acceptance:
+      - "TestTranslateCorpus updated: tokenize now translates; record any corpus program still rejected and why in progress"
+      - "bench/translate.sh row for tokenize recorded in docs/performance.md (translated within 10% of hand-written)"
+      - "count, over the corpus and new fixtures, rejections caused by one-loan-set-per-local imprecision (0008); record the number and examples in progress for M24/M26 planning"
+      - "0016, 0025 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md updated; go test ./internal/translate -fuzz FuzzTranslate -fuzztime 120s clean"
+    status: todo
+    evidence: []

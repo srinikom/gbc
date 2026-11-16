@@ -1,0 +1,116 @@
+# 0025 — Translator lifetime inference
+
+Status: accepted (M23, 2026-11-16). Builds on 0008 (lifetimes, borrowing structs), 0016
+(translator), 0003 (views).
+
+## Motivation
+
+`gbc translate` rejects Go code whose pointers or sub-slices into storage
+outlive a borrow, although GBC can express most of it with lifetime
+annotations (0008). The `tokenize` benchmark twin is rejected five times,
+and so is this everyday shape:
+
+```go
+type Server struct{ cfg *Config; hits int }
+s := Server{cfg: &cfg}        // cannot translate: … pointers into a value's storage cannot outlive a borrow
+
+func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
+```
+
+## Decisions
+
+1. **Borrowing structs.** A Go struct type `S` with slice or pointer
+   fields becomes `S[a lifetime]` when every value stored into those
+   fields borrows storage owned outside `S`: `x[i:j]`, `x[:]`, `&x`,
+   `&x[i]`, `&x.f`, or a parameter, field or result that already borrows.
+   All borrowing fields share the **one lifetime** `a`. A field becomes
+   `view[T, a]` / `ref[T, a]`, or `mutview[T, a]` / `mut[T, a]` when the
+   program writes through it. Fields that own their data (`make`,
+   `append`, literals, `&T{…}`, `new`) keep today's translation.
+2. **Methods of borrowing structs** keep the receiver modes the
+   translator infers today (`mut[S[a]]`, `ref[S[a]]`). A result derived
+   from a borrowing field gets the named lifetime (`view[byte, a]`,
+   `ref[int, a]`), so it borrows the data, not the struct, and the struct
+   can be advanced while the result is in use (0008).
+3. **Functions returning pointers or sub-slices into reference
+   parameters** get elided signatures (`func f(xs view[int]) ref[int]`):
+   the result borrows every reference argument, which is always sound.
+   When that makes a call site fail to check, the repair loop narrows the
+   signature by naming a lifetime on exactly the parameters the returned
+   values come from.
+4. **Nil-able results: index rewrite.** A function whose pointer result
+   is either `&p[i]` for one slice parameter `p` or `nil` returns
+   `(int, bool)` instead: `return &p[i]` becomes `return i, true`,
+   `return nil` becomes `return 0, false`. A call site of the forms
+   `if r := f(xs, …); r != nil { … }`, `r := f(xs, …); if r == nil { … }`
+   becomes `i, ok := f(xs[:], …)` with `*r` / `r.f` rewritten to
+   `xs[i]` / `xs[i].f` (borrowed mutably where written). The argument
+   `xs` must be a place that is not reassigned while the result is used.
+   Any other use of the result (stored, passed on, compared with another
+   pointer) is rejected.
+5. **Reject, don't approximate.** The translator rejects, with a
+   `CANNOT` diagnostic at the Go position, a struct type that:
+   is stored both owning and borrowing data in one field; has a pointer
+   or slice field compared with `nil`, left unset in a literal, or used
+   through a zero value (`var s S`); is stored in slices, maps, boxes,
+   interfaces, owning closures, channels or goroutines (0008, 0010);
+   is generic (0023 has no lifetimes on generic types, until M24); or
+   has a borrowing field pointing to a type that itself borrows (0008's
+   one level). Diagnostics name the reason and mention `-rc` or `-clone`
+   where those apply. No `rc` is introduced without `-rc`.
+
+## Accepted examples
+
+```go
+// Go                                     // gbc translate
+type Tokenizer struct {                   type Tokenizer[a lifetime] struct {
+	src []byte                            	src view[byte, a]
+	pos int                               	pos int
+}                                         }
+func (t *Tokenizer) Next() ([]byte, bool) func (t mut[Tokenizer[a]]) Next() (view[byte, a], bool)
+t := Tokenizer{src: buf}                  t := Tokenizer{src: buf[:]}
+
+type Server struct{ cfg *Config }         type Server[a lifetime] struct{ cfg ref[Config, a] }
+s := Server{cfg: &cfg}                    s := Server{cfg: &cfg}
+
+func last(xs []int) *int {                func last(xs mutview[int]) mut[int] {
+	return &xs[len(xs)-1] }               	return mut(xs[len(xs)-1]) }
+
+func find(xs []int, v int) *int           func find(xs view[int], v int) (int, bool)
+if p := find(xs, 2); p != nil { *p = 20 } if i, ok := find(xs[:], 2); ok { xs[i] = 20 }
+```
+
+## Rejected examples
+
+```go
+type Buf struct{ data []byte }
+a := Buf{data: make([]byte, 10)} // owning here …
+b := Buf{data: src[2:]}          // CANNOT: Buf.data both owns and borrows its slice (use -clone to copy src[2:])
+
+type Node struct{ cfg *Config }
+if n.cfg == nil { … }            // CANNOT: Node.cfg is compared with nil; GBC references are never nil
+
+items := []Server{s}             // CANNOT: Server borrows (cfg) and cannot be stored in a slice
+func head(l *List) *int { if l.n == nil { return nil }; return &l.n.v } // CANNOT: nil-able pointer not into a slice parameter
+```
+
+## Ownership invariants
+
+* Translation only adds borrows GBC checks; every translated program goes
+  through `gbc check` (the repair loop) and is rejected if it does not
+  check. Lifetime inference can make the translator reject less, never
+  make GBC accept something unsound.
+* The index rewrite preserves Go's aliasing: writes through the pointer
+  become writes to `xs[i]`, the same element.
+
+## Compatibility impact
+
+None on the language. More Go programs translate; translated programs
+behave as Go's do (no clones are introduced by these rules).
+
+## Unresolved questions
+
+* Nil-able pointer fields and nil-able results not into a slice need an
+  option type (not planned).
+* Per-field lifetimes, if 0008 ever tracks fields separately.
+* Borrowing generic structs (M24).

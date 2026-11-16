@@ -7,10 +7,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M22-go-compat-gaps](plans/active/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(0/6 tasks done; approved 2026-11-16)_
+- [M23-translator-lifetimes](plans/active/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(0/6 tasks done; approved 2026-11-16)_
 
 ## Queued
 
-- [M23-translator-lifetimes](plans/queued/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into lifetime-annotated references
 - [M24-borrowing-generics](plans/queued/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations, borrow type arguments, self-referential constraints
 - [M25-scheduler-scaling](plans/queued/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing; mutex and rwmutex slow paths off the global lock
 - [M26-compile-time](plans/queued/M26-compile-time.md): Compile time. Check imported packages once; bound the borrow checker's cost on large functions
