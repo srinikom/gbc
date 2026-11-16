@@ -1,0 +1,44 @@
+plan: M25-scheduler-scaling
+tasks:
+  - id: T1
+    description: "Per-worker lock-free run queues with runnext, steal-half work stealing, a separately locked global queue, spinning/parking limits, deadlock detection from atomic counters"
+    deps: []
+    acceptance:
+      - "all concurrency run fixtures pass on both runtimes; TestSchedStress (5 seeds) and TestSchedBlockingRead pass with GBC_MAXPROCS 1, 2, 3, 4, 8, each repeated 20 times"
+      - "make tsan and make sanitize green on conc_*, sched_*, sync_* and shared* fixtures"
+      - "the deadlock and sleep-then-deadlock fixtures still report deadlock; a new fixture with goroutines repeatedly migrating between workers while parking passes 100 repetitions"
+      - "spawn on 8 workers measured and recorded in progress (target <= 0.5 s is checked in T5)"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Timers, system-call returns and WaitGroup/channel wakeups ready goroutines through the new queues without taking a global lock on the fast path"
+    deps: [T1]
+    acceptance:
+      - "sched_sleep fixtures, std_os blocking reads and conc_files pass on 1, 2 and 8 workers, repeated 20 times"
+      - "a lock-contention profile (perf lock or mutrace-equivalent counters in a debug build) of spawn shows no global-lock acquisition per goroutine start/exit; recorded in progress"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "mutex[T]/rwmutex[T] contended paths on per-mutex wait queues (barging and spinning kept, 0011)"
+    deps: [T1]
+    acceptance:
+      - "sync_* fixtures and the M12.1 lock-convoy regression (mutexcount) pass under tsan; mutexcount on 8 workers no slower than 0.34 s (+10%)"
+      - "new stress fixture: readers and writers on one rwmutex with Unlock from guard destruction during unwinding; no lost wakeups over 100 repetitions"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Measure channel contention: new fanin benchmark (16 producers into one channel) with a Go twin, profile workerpool, pingpong and fanin on 1/2/8 workers"
+    deps: [T1, T2]
+    acceptance:
+      - "bench/fanin.go and bench/go/fanin.go added (outputs match); results for 1, 2 and 8 workers recorded in docs/performance.md"
+      - "progress records whether the global lock is still the top contention point for channel paths; if it is, a Plan change request proposing per-channel locks with the numbers is filed (not implemented here)"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Milestone performance bar, docs"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "bench numbers (8 workers, best of 3) meet the plan's acceptance; table in docs/performance.md with date and commit; worker-scaling table refreshed"
+      - "0017 (run queues, scheduler lock, unresolved questions), docs/limitations.md and gbc_vs_go.md updated; TestNoGCDependencies green"
+    status: todo
+    evidence: []

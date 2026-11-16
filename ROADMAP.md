@@ -9,10 +9,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M22-go-compat-gaps](plans/active/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(0/6 tasks done; approved 2026-11-16)_
 - [M23-translator-lifetimes](plans/active/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(0/6 tasks done; approved 2026-11-16)_
 - [M24-borrowing-generics](plans/active/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(0/5 tasks done; approved 2026-11-16)_
+- [M25-scheduler-scaling](plans/active/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(0/5 tasks done; approved 2026-11-16)_
 
 ## Queued
 
-- [M25-scheduler-scaling](plans/queued/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing; mutex and rwmutex slow paths off the global lock
 - [M26-compile-time](plans/queued/M26-compile-time.md): Compile time. Check imported packages once; bound the borrow checker's cost on large functions
 - [M27-error-wrapping](plans/queued/M27-error-wrapping.md): Error wrapping. %w, Unwrap chains, errors.As
 - [M28-generic-function-values](plans/queued/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string])
