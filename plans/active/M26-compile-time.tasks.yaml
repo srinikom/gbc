@@ -7,10 +7,14 @@ tasks:
       - "docs/performance.md gains a compile-time table (gbc time, C size, gcc -O2 time per benchmark, plus the 5000-line single-function cases with short-lived and 1250 long-lived references), with date and commit"
       - "docs/limitations.md 'Compile time' entry and gbc_vs_rust.md updated to the measured numbers"
       - "go test ./internal/driver wall time recorded in progress as the baseline"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "docs/performance.md 'Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)': gbc emit-c time, C size, gcc -O2 time (driver flags) and gbc build time, best of 3, for all 22 benchmarks and two generated 5000-line single-function programs (bench/bigfunc_gen.py short: 0.07 s gbc / 585 KB / 0.43 s gcc; long, 1250 references live to the end: 0.26 s / 573 KB / 0.26 s); textproc 0.05 s gbc, 0.99 s gcc; fib 0.17 s total"
+      - "docs/limitations.md 'Compile time' rewritten (gcc 95-100% of builds; borrow checker 0.07-0.26 s on the generated functions; the stale 4.5 s claim removed); gbc_vs_rust.md 'Maturity' bullet updated"
+      - "baseline: go test ./internal/driver -count=1: 143.5 s and 143.9 s wall (254 s user) on 9e336c8, recorded in progress"
+      - "make check green; commit 9ea8f9e"
   - id: T2
     description: "Split the runtime into a static-inline hot-path header and an out-of-line rt unit; emit one C unit per stdlib and user package with a shared per-program header of static types and helpers (0027 decision 1)"
     deps: [T1]
