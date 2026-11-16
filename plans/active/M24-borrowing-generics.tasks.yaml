@@ -6,10 +6,14 @@ tasks:
     acceptance:
       - "fail fixture generics_lifetimes_types.go: lifetimes before type parameters, borrowed type arguments, wrong number of lifetime arguments, with the 0026 messages"
       - "0023's 'cannot have both type parameters and lifetime parameters' diagnostic removed; existing generics fixtures unchanged"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/fail/generics_lifetimes_types.go: 8 annotations: lifetimes before type parameters (type and func) -> 'lifetime parameters must follow type parameters'; Iter[int, a, a] -> 'Iter has 1 lifetime parameter(s), got 2'; Iter[ref[int]] and Iter[view[int]] -> 'type arguments must be owned types'; duplicate names, undefined lifetime, receiver arity; TestFailFixtures/generics_lifetimes_types PASS"
+      - "'cannot have both type parameters and lifetime parameters' removed from internal/types/generics.go; its annotations in fail/generics_types.go and fail/lifetime_annots_types.go removed (those declarations now compile); run/gocompat generics fixtures and their goldens unchanged (TestRunFixtures/generics*, TestGoCompat/generics PASS)"
+      - "probe: Iter[T any, a lifetime] with Next() (ref[T, a], bool) and Larger[T cmp.Ordered, a lifetime] compile and run (fixtures in T2)"
+      - "make check green; commit d5124c1"
   - id: T2
     description: "Borrow checking of generic borrowing code: archetype instances with lifetime origins, borrowing generic structs under 0008's rules (0026 decision 4)"
     deps: [T1]
