@@ -62,7 +62,9 @@ tasks:
     acceptance:
       - "testdata/translate/search.go: find/indexOf-style functions returning &xs[i] or nil, used with p != nil and p == nil checks, reads and writes through p; matches go run"
       - "fail fixture: results stored, passed on, compared with another pointer, or used after the slice argument is reassigned are rejected with CANNOT diagnostics"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T6
     description: "Corpus, precision measurement, docs, fuzzing"

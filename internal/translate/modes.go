@@ -100,7 +100,11 @@ func (t *translator) infer() {
 			if !ok {
 				continue
 			}
-			m := t.modeFor(v, t.effects(v))
+			eff := t.effects(v)
+			if t.idxWrites[v] {
+				eff |= effMut // written through an index result (0025)
+			}
+			m := t.modeFor(v, eff)
 			if f, forced := t.forcedMode(v); forced {
 				// returned as a reference result (0025 decision 3): the
 				// escape through the returns does not make it owned

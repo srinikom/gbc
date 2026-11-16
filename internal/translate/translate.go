@@ -160,6 +160,8 @@ type translator struct {
 	lifeResults   map[*types.Func]map[int]*lifeResult
 	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
 	refFuncs      map[*types.Func]*refFunc
+	idxFuncs      map[*types.Func]*idxFunc
+	idxWrites     map[*types.Var]bool // slices written through an index result
 
 	// per generation round
 	ed        []*editor
@@ -247,6 +249,7 @@ func (t *translator) run() *Result {
 	t.planGlobals()
 	t.planBorrowStructs()
 	t.planRefFuncs()
+	t.planIdxFuncs()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

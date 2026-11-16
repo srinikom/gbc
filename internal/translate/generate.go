@@ -25,6 +25,7 @@ func (t *translator) generate() []*rendered {
 		t.genTypes(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
+		t.genIdxFuncs(f)
 		t.genPatterns(f)
 		t.genMutexes(f)
 		t.genGlobals(f)

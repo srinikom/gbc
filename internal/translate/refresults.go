@@ -301,6 +301,9 @@ func (t *translator) escapesOtherwise(fd *ast.FuncDecl, v *types.Var) bool {
 // from; its escape through the returns does not make it owned.
 func (t *translator) forcedMode(v *types.Var) (mode, bool) {
 	for _, fn := range t.funcList {
+		if x := t.idxFuncs[fn]; x != nil && x.param == v {
+			return mView, true // returns an index into v (decision 4)
+		}
 		if rf := t.refFuncs[fn]; rf != nil {
 			if m, ok := rf.required[v]; ok {
 				return m, true

@@ -63,6 +63,15 @@ func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
    `xs` must be a place that is not reassigned while the result is used.
    Any other use of the result (stored, passed on, compared with another
    pointer) is rejected.
+   As implemented (M23 T5): the function must have one unnamed result and
+   must not reassign `p`; the call must be `r := f(…)` with the slice
+   argument a variable or field (`f(xs[1:])` is rejected: the index would
+   be relative to the sub-slice); uses of `r` are `r == nil`, `r != nil`,
+   `*r` and `r.f` / `r.M()` only (not in closures); assigning the
+   argument or any prefix of it between the call and the last use of `r`
+   is rejected. The index and flag are named `i`, `ok` (`i2`, `ok2`, … when
+   taken in the function). A caller's parameter written through `r`
+   becomes a `mutview`.
 5. **Reject, don't approximate.** The translator rejects, with a
    `CANNOT` diagnostic at the Go position, a struct type that:
    is stored both owning and borrowing data in one field; has a pointer

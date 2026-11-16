@@ -1,0 +1,71 @@
+package main
+
+// Search functions returning a pointer to an element or nil (M23,
+// docs/design/0025-translator-lifetimes.md decision 4): they return an
+// index and a found flag, and their callers index the slice they passed.
+
+import "fmt"
+
+type Item struct {
+	name string
+	qty  int
+}
+
+func find(items view[Item], name ref[string]) (int, bool) {
+	for i := range items {
+		if items[i].name == (*name) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func firstNeg(xs view[int]) (int, bool) {
+	for i, x := range xs {
+		if x < 0 {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func (it mut[Item]) bump(n int) { it.qty += n }
+
+func restock(items mutview[Item], name ref[string], n int) bool {
+	i, ok := find(items, name)
+	if !ok {
+		return false
+	}
+	items[i].bump(n)
+	return true
+}
+
+func main() {
+	items := []Item{{"apple", 3}, {"pear", 0}, {"plum", 7}}
+	if i, ok := find(items[:], &"pear"); ok {
+		items[i].qty += 10
+	}
+	if i2, ok2 := find(items[:], &"kiwi"); ok2 {
+		fmt.Println("unexpected", items[i2].name)
+	} else {
+		fmt.Println("no kiwi")
+	}
+	i3, ok3 := find(items[:], &"plum")
+	if !ok3 {
+		return
+	}
+	fmt.Println(items[i3].name, items[i3].qty)
+	items[i3].qty--
+	fmt.Println(restock(mut(items[:]), &"apple", 2), restock(mut(items[:]), &"fig", 1))
+	fmt.Println(items)
+
+	xs := []int{4, 8, -3, 5, -1}
+	for {
+		i4, ok4 := firstNeg(xs[:])
+		if !ok4 {
+			break
+		}
+		xs[i4] = -xs[i4] * 10
+	}
+	fmt.Println(xs)
+}
