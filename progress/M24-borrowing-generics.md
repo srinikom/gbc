@@ -1,8 +1,8 @@
 # Progress: M24-borrowing-generics
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 done (d5124c1). Instances of generic declarations keep their lifetime fields (`lifeOnly`), so they reuse 0008's borrowing-struct and lifetime machinery.
-- **Next action:** T2 (borrow checking of generic borrowing code); T3 is also ready.
+- **Session:** 2026-11-16, implementation: T1 (d5124c1) and T2 (3b59990) done; maintenance fix 00afdbd (`&S{...}` of a borrowing struct).
+- **Next action:** T3 (constraints that refer to type parameters, core-type inference).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -11,6 +11,8 @@
 
 - 2026-11-16 (T1): an instance keeps the lifetime fields of its declaration's parameter list; `Iter[int]` (TypeName) has `LifeParams`, and `Iter[T, a]` passes the trailing arguments as lifetime arguments. Generic functions take no explicit lifetime arguments (lifetimes are never inferred from or into type arguments).
 - 2026-11-16 (T1): duplicate names across type and lifetime parameters report "T redeclared".
+
+- 2026-11-16 (T2): no borrow-checker change was needed: archetype and concrete instances keep their lifetime parameters (T1), the archetype instance is borrow checked with parameter origins, and errors at a generic definition are reported once (instances share the source positions and diagnostics are deduplicated). Verified by fixtures with two instances per generic.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -30,3 +32,8 @@
 ### Session 1: 2026-11-16, implementation (T1)
 - `typeParams` returns lifetimes declared after the type parameters; `instantiateFunc`/`instantiateType` keep them; `genericTypeInstance` splits lifetime arguments; `genericRecv` accepts `G[T, a]` receivers.
 - New fail fixture `generics_lifetimes_types.go`; 0023 example and limitation updated. `make check` green.
+
+### Session 2: 2026-11-16, implementation (T2)
+- Fixtures `run/generics_borrow.go`, `fail/generics_borrow.go`, `fail/generics_borrow_types.go`; instance spelling `Iter[T, a]`.
+- While writing the storage cases found that `&S{...}` of a (plain or generic) borrowing struct was accepted and could use freed memory; fixed as maintenance 00afdbd.
+- `make check` green.
