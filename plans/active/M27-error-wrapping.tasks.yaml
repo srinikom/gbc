@@ -36,10 +36,13 @@ tasks:
     acceptance:
       - "run fixture error_as.go: As to concrete box types, struct types and interface types at several depths, misses returning the zero value; output matches the equivalent go run program (recorded side by side in the fixture comment)"
       - "fail fixture: T without a zero value, the result outliving or conflicting with err"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/run/error_as.go: errors.As to box types (*os.PathError, *QueryError, *strconv.NumError), a value type (os.Errno), an interface (retryable) at depths 0-3 and through sentinels and a nil error; misses print the static zero fields; the equivalent Go program (syscall.Errno for os.Errno, pointer targets) is recorded at the end of the fixture and go run prints output identical to the golden (diff empty, 2026-11-16)"
+      - "testdata/fail/error_as.go: 'errors.As: Res has no zero value', single-value use, errors.As without a type argument; testdata/fail/error_as_borrow.go: result returned past err ('cannot return a reference to local variable err'), assigning to err and moving err while the result is live"
+      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': PASS; make check green; commit cccf488"
   - id: T4
     description: "Translator: %w and errors.Unwrap pass through; errors.As(err, &target) rewritten to the comma-ok form (0028 decision 6)"
     deps: [T3]

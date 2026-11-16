@@ -1,8 +1,8 @@
 # Progress: M27-error-wrapping
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (298aa49) and T2 (ed8308c) done.
-- **Next action:** T3 (`errors.As[T](err ref[error]) (ref[T], bool)`).
+- **Session:** 2026-11-16, implementation: T1 (298aa49), T2 (ed8308c), T3 (cccf488) done.
+- **Next action:** T4 (translator: `errors.As(err, &target)` rewrite, `%w`/`errors.Unwrap` pass-through).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): `errors.As[T](&err)` returns `(ref[T], bool)` like a borrowing comma-ok assertion; the translator rewrites Go's `errors.As(err, &target)` (0028 decisions 5-6).
@@ -17,6 +17,8 @@
 - 2026-11-16 (T2): an error type (has `Error`) whose `Unwrap` has another signature is rejected, so Go-style `Unwrap() error` cannot silently drop out of chains; `Unwrap` on non-error types is unrestricted.
 - 2026-11-16 (T2): `os.PathError.Is` and `strconv.NumError.Is` removed in favor of Go's `Unwrap` (same `errors.Is` results; TestStdDifferentialErrors).
 - 2026-11-16 (T2, deviation): acceptance asked for a `// gocompat` error_chain.go, impossible with 0028's syntax; the fixture records its Go twin instead (as T3's acceptance does). Plan change request below to reword it.
+
+- 2026-11-16 (T3): `errors.As[T]` is a checker rewrite (in a two-value assignment) into `errors.__gbc_asWalk(err, <type-switch matcher>).(T)`: the walk is ordinary prelude code and the borrowing comma-ok assertion supplies the zero-value rule and the borrow of err. A generic prelude function was not possible: archetype checking rejects assertions to a type parameter and comma-ok to a type without a zero value.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -40,3 +42,6 @@
 ### Session 3: 2026-11-16, implementation (T2)
 - Unwrap protocol, errors.Unwrap, errors.Is through chains; PathError/NumError unwrap; `*r == nil` on interface references; Unwrap signature check.
 - Fixtures run/error_chain (Go twin), fail/error_chain, fail/error_chain_types; TestStdDifferentialErrors.
+
+### Session 4: 2026-11-16, implementation (T3)
+- errors.As[T] via checker rewrite + prelude walk; run/error_as (Go twin), fail/error_as, fail/error_as_borrow.
