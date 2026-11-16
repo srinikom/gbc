@@ -1,8 +1,8 @@
 # Progress: M27-error-wrapping
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (298aa49), T2 (ed8308c), T3 (cccf488), T4 (6614ac1) done.
-- **Next action:** T5 (docs: 0028 implemented + Tests section, README, porting checklist; make fuzz FUZZTIME=120s).
+- **Session:** 2026-11-16, implementation: all tasks done: T1 (298aa49), T2 (ed8308c), T3 (cccf488), T4 (6614ac1), T5 (12dcca6).
+- **Next action:** planning session: close-out of M27 (retrospective, move to plans/done/), and the open plan change request (T2 acceptance wording).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): `errors.As[T](&err)` returns `(ref[T], bool)` like a borrowing comma-ok assertion; the translator rewrites Go's `errors.As(err, &target)` (0028 decisions 5-6).
@@ -50,3 +50,6 @@
 
 ### Session 5: 2026-11-16, implementation (T4)
 - Translator patterns for Unwrap methods, errors.Unwrap borrows and errors.As; translate/errwrap.go + fail/errwrap.go.
+
+### Session 6: 2026-11-16, implementation (T5)
+- 0028 implemented + Tests, porting checklist, README; make fuzz 120s clean. Milestone ready for close-out.

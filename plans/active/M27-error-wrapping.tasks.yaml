@@ -62,7 +62,9 @@ tasks:
     acceptance:
       - "0014, 0015, 0028 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md (incl. porting checklist) and README updated"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "docs/design/0028-error-wrapping.md: Status implemented, Implementation notes, Tests section (12dcca6); 0014 and 0015 (Is methods replaced by Unwrap, errors.As[T]) in ed8308c/cccf488; 0016 translator patterns, docs/limitations.md, docs/testing.md in ed8308c/cccf488/6614ac1; gbc_vs_go.md (error bullet, porting checklist step 11) and README errors example (12dcca6; README snippet compiled and run: prints syntax / 12x)"
+      - "make fuzz FUZZTIME=120s: PASS, 2,123,158 execs in 2m1s, no failures (2026-11-16)"
