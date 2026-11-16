@@ -267,6 +267,7 @@ func TestTranslateCorpus(t *testing.T) {
 	}{
 		"closures.go":   {},
 		"daisy.go":      {},
+		"fanin.go":      {},
 		"fileio.go":     {},
 		"mergesort.go":  {},
 		"mutexcount.go": {},
