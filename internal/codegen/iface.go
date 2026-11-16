@@ -74,7 +74,10 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		if types.IsBoxable(t) {
 			ik = intKind(t) // the data is the integer itself
 		}
-		fmt.Fprintf(b, "static const gbc_type %s = { %d, %s, %s, %s, %v, %d };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik)
+		// one definition per program: interface type tests compare
+		// descriptor addresses (docs/design/0027-build-cache.md)
+		g.proto("extern const gbc_type " + d.name)
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, %s, %s, %v, %d };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik)
 	})
 	return d
 }
@@ -132,7 +135,8 @@ func (g *gen) vtable(t, it *types.Type) string {
 		ms = []string{"0"}
 	}
 	return g.helper(name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static const gbc_vtable %s = { &%s, { %s } };\n", name, d.name, strings.Join(ms, ", "))
+		g.proto("extern const gbc_vtable " + name)
+		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, d.name, strings.Join(ms, ", "))
 	})
 }
 

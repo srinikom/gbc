@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gbc/internal/codegen"
 )
 
 var update = flag.Bool("update", false, "update golden .out files")
@@ -98,7 +100,7 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 		t.Skip("fixture not run under ThreadSanitizer")
 	}
 	if !strings.Contains(res.C, "#define GBC_THREADS") {
-		runBinary(t, res.C, opts, src, golden)
+		runBinary(t, res.Out, opts, src, golden)
 		return
 	}
 	// concurrent programs run on both goroutine runtimes
@@ -119,16 +121,16 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 		t.Run(sched, func(t *testing.T) {
 			o := opts
 			o.Sched = sched
-			runBinary(t, res.C, o, src, golden)
+			runBinary(t, res.Out, o, src, golden)
 		})
 	}
 }
 
 // runBinary builds C source with opts, runs it and checks it against the
 // directives in src and the golden file.
-func runBinary(t *testing.T, csrc string, opts BuildOptions, src []byte, golden string) {
+func runBinary(t *testing.T, c *codegen.Output, opts BuildOptions, src []byte, golden string) {
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(csrc, exe, opts); err != nil {
+	if err := BuildBinary(c, exe, opts); err != nil {
 		t.Fatal(err)
 	}
 	tsan := opts.TSan

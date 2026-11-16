@@ -64,27 +64,27 @@ static gbc_string gbc_std_strings_fromBytes(gbc_sbytes b) {
 }
 
 /* ---- math (libm) ---- */
-static double gbc_std_math_Sqrt(double x) { return sqrt(x); }
-static double gbc_std_math_Pow(double x, double y) { return pow(x, y); }
-static double gbc_std_math_Exp(double x) { return exp(x); }
-static double gbc_std_math_Log(double x) { return log(x); }
-static double gbc_std_math_Log2(double x) { return log2(x); }
-static double gbc_std_math_Log10(double x) { return log10(x); }
-static double gbc_std_math_Floor(double x) { return floor(x); }
-static double gbc_std_math_Ceil(double x) { return ceil(x); }
-static double gbc_std_math_Trunc(double x) { return trunc(x); }
-static double gbc_std_math_Mod(double x, double y) { return fmod(x, y); }
-static double gbc_std_math_Sin(double x) { return sin(x); }
-static double gbc_std_math_Cos(double x) { return cos(x); }
-static double gbc_std_math_Tan(double x) { return tan(x); }
-static double gbc_std_math_Asin(double x) { return asin(x); }
-static double gbc_std_math_Acos(double x) { return acos(x); }
-static double gbc_std_math_Atan(double x) { return atan(x); }
-static double gbc_std_math_Atan2(double y, double x) { return atan2(y, x); }
-static double gbc_std_math_Hypot(double p, double q) { return hypot(p, q); }
-static double gbc_std_math_Cbrt(double x) { return cbrt(x); }
-static uint64_t gbc_std_math_Float64bits(double f) { uint64_t b; memcpy(&b, &f, 8); return b; }
-static double gbc_std_math_Float64frombits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
+static inline double gbc_std_math_Sqrt(double x) { return sqrt(x); }
+static inline double gbc_std_math_Pow(double x, double y) { return pow(x, y); }
+static inline double gbc_std_math_Exp(double x) { return exp(x); }
+static inline double gbc_std_math_Log(double x) { return log(x); }
+static inline double gbc_std_math_Log2(double x) { return log2(x); }
+static inline double gbc_std_math_Log10(double x) { return log10(x); }
+static inline double gbc_std_math_Floor(double x) { return floor(x); }
+static inline double gbc_std_math_Ceil(double x) { return ceil(x); }
+static inline double gbc_std_math_Trunc(double x) { return trunc(x); }
+static inline double gbc_std_math_Mod(double x, double y) { return fmod(x, y); }
+static inline double gbc_std_math_Sin(double x) { return sin(x); }
+static inline double gbc_std_math_Cos(double x) { return cos(x); }
+static inline double gbc_std_math_Tan(double x) { return tan(x); }
+static inline double gbc_std_math_Asin(double x) { return asin(x); }
+static inline double gbc_std_math_Acos(double x) { return acos(x); }
+static inline double gbc_std_math_Atan(double x) { return atan(x); }
+static inline double gbc_std_math_Atan2(double y, double x) { return atan2(y, x); }
+static inline double gbc_std_math_Hypot(double p, double q) { return hypot(p, q); }
+static inline double gbc_std_math_Cbrt(double x) { return cbrt(x); }
+static inline uint64_t gbc_std_math_Float64bits(double f) { uint64_t b; memcpy(&b, &f, 8); return b; }
+static inline double gbc_std_math_Float64frombits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
 
 /* ---- strconv ---- */
 
@@ -165,7 +165,7 @@ static double gbc_std_strconv_parseFloat(const gbc_string *s, int64_t bits) {
 	return v;
 }
 
-static uint32_t gbc_std_strconv_float32bits(double f) { float x = (float)f; uint32_t b; memcpy(&b, &x, 4); return b; }
+static inline uint32_t gbc_std_strconv_float32bits(double f) { float x = (float)f; uint32_t b; memcpy(&b, &x, 4); return b; }
 
 static gbc_string gbc_std_strconv_Quote(const gbc_string *s) {
 	gbc_buf b = {0};
@@ -230,8 +230,8 @@ static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n) {
 	gbc_exitsyscall();
 	return e ? -e : done;
 }
-static int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_os_writeAll(fd, p.ptr, p.len); }
-static int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s) { return gbc_std_os_writeAll(fd, s->ptr, s->len); }
+static inline int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_os_writeAll(fd, p.ptr, p.len); }
+static inline int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s) { return gbc_std_os_writeAll(fd, s->ptr, s->len); }
 static int64_t gbc_std_os_sysClose(int64_t fd) {
 	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
 	/* the descriptor is released even when close reports an error (Linux) */
@@ -257,14 +257,14 @@ static gbc_string gbc_std_os_sysGetenv(const gbc_string *key) {
 	if (v) gbc_buf_cstr(&b, v);
 	return gbc_buf_to_string(&b);
 }
-static bool gbc_std_os_sysHasenv(const gbc_string *key) { return gbc_std_os_env(key) != NULL; }
-static int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
+static inline bool gbc_std_os_sysHasenv(const gbc_string *key) { return gbc_std_os_env(key) != NULL; }
+static inline int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
 static gbc_string gbc_std_os_sysArg(int64_t i) {
 	gbc_buf b = {0};
 	if (i >= 0 && i < gbc_argc) gbc_buf_cstr(&b, gbc_argv[i]);
 	return gbc_buf_to_string(&b);
 }
-static void gbc_std_os_sysExit(int64_t code) { gbc_exit(code); }
+static inline void gbc_std_os_sysExit(int64_t code) { gbc_exit(code); }
 
 /* ---- time ---- */
 static int64_t gbc_std_clock(clockid_t id) {
@@ -272,8 +272,8 @@ static int64_t gbc_std_clock(clockid_t id) {
 	clock_gettime(id, &ts);
 	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
-static int64_t gbc_std_time_wallNow(void) { return gbc_std_clock(CLOCK_REALTIME); }
-static int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MONOTONIC); }
+static inline int64_t gbc_std_time_wallNow(void) { return gbc_std_clock(CLOCK_REALTIME); }
+static inline int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MONOTONIC); }
 static void gbc_std_time_sleep(int64_t ns) {
 #ifdef GBC_THREADS
 	gbc_usleep(ns); /* the goroutine sleeps; others run */
@@ -286,12 +286,12 @@ static void gbc_std_time_sleep(int64_t ns) {
 
 /* ---- runtime (docs/design/0017-scheduler.md) ---- */
 #ifdef GBC_THREADS
-static void gbc_std_runtime_gosched(void) { gbc_gosched(); }
-static int64_t gbc_std_runtime_numGoroutine(void) { return gbc_numgoroutine(); }
-static int64_t gbc_std_runtime_gomaxprocs(void) { return gbc_gomaxprocs(); }
+static inline void gbc_std_runtime_gosched(void) { gbc_gosched(); }
+static inline int64_t gbc_std_runtime_numGoroutine(void) { return gbc_numgoroutine(); }
+static inline int64_t gbc_std_runtime_gomaxprocs(void) { return gbc_gomaxprocs(); }
 #else
-static void gbc_std_runtime_gosched(void) {}
-static int64_t gbc_std_runtime_numGoroutine(void) { return 1; }
+static inline void gbc_std_runtime_gosched(void) {}
+static inline int64_t gbc_std_runtime_numGoroutine(void) { return 1; }
 static int64_t gbc_std_runtime_gomaxprocs(void) {
 	long n = sysconf(_SC_NPROCESSORS_ONLN);
 	return n > 0 ? n : 1;

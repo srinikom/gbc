@@ -72,7 +72,7 @@ func runGBC(t *testing.T, files map[string][]byte, args []string, stdin []byte) 
 		t.Fatalf("translated program does not compile:\n%s", res.Diags.String())
 	}
 	exe := filepath.Join(dir, "prog")
-	if err := driver.BuildBinary(res.C, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: os.Getenv("GBC_SANITIZE") == "1"}); err != nil {
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: os.Getenv("GBC_SANITIZE") == "1"}); err != nil {
 		t.Fatal(err)
 	}
 	return run(t, exec.Command(exe, args...), stdin)

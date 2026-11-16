@@ -22,7 +22,9 @@ tasks:
       - "all run, pkgs and translate fixtures pass, including gocompat comparisons, make sanitize and make tsan"
       - "gbc emit-c still prints one concatenated C file; TestNoGCDependencies green"
       - "default (unit) builds: every benchmark's run time within 20% and binary size within 25% of T1's numbers (with -ffunction-sections and --gc-sections); revised by the plan change of 2026-11-16"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence:
       - "NOT DONE (status todo, see progress Blockers and Plan change requests). Work in progress on branch m26-t2-units (10a7d41, make check green there): runtime.Split + unit test, codegen units (rt, std, one per package, shared header), separate compilation and --gc-sections link; all go test ./... pass, emit-c single file still compiles"
       - "acceptance 3 not met on 10a7d41 vs 9c2edcd (best of 5): run time deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy), 13 other benchmarks within 5%; binary size +10-21% (fixed ~5 KB: runtime formatting code no longer specialized per call site)"

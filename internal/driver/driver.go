@@ -57,7 +57,8 @@ type Result struct {
 	Fset   *token.FileSet
 	Diags  *diag.List
 	Prog   *ir.Program
-	C      string
+	C      string          // the program as one C file (gbc emit-c)
+	Out    *codegen.Output // its translation units (gbc build)
 	Timing map[string]time.Duration
 }
 
@@ -137,7 +138,10 @@ func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[stri
 	phase("check", func() { info = types.CheckProgram(r.Fset, srcs, r.Diags) })
 	phase("lower", func() { r.Prog = ir.Build(info) })
 	phase("borrow", func() { borrow.Check(r.Prog, r.Diags) })
-	phase("codegen", func() { r.C = codegen.Generate(r.Prog) })
+	phase("codegen", func() {
+		r.Out = codegen.Generate(r.Prog)
+		r.C = r.Out.C
+	})
 	return r
 }
 
@@ -168,8 +172,9 @@ func (opts BuildOptions) UserSched() bool {
 	return opts.Sched != "threads" && runtime.GOARCH == "amd64" && runtime.GOOS == "linux"
 }
 
-// BuildBinary compiles C source to an executable at out.
-func BuildBinary(csrc, out string, opts BuildOptions) error {
+// BuildBinary compiles a program's C units and links them into an
+// executable at out (docs/design/0027-build-cache.md).
+func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	cc := opts.CC
 	if cc == "" {
 		cc = os.Getenv("CC")
@@ -186,45 +191,68 @@ func BuildBinary(csrc, out string, opts BuildOptions) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	cfile := filepath.Join(dir, "main.c")
-	if err := os.WriteFile(cfile, []byte(csrc), 0o644); err != nil {
-		return err
-	}
 	if opts.KeepC != "" {
-		if err := os.WriteFile(opts.KeepC, []byte(csrc), 0o644); err != nil {
+		if err := os.WriteFile(opts.KeepC, []byte(c.C), 0o644); err != nil {
 			return err
 		}
 	}
-	args := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w", "-o", out, cfile, "-lm"}
+	flags := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w"}
 	if opts.LeakCheck {
-		args = append([]string{"-DGBC_LEAKCHECK"}, args...)
+		flags = append([]string{"-DGBC_LEAKCHECK"}, flags...)
 	}
 	if opts.PanicAbort {
-		args = append([]string{"-DGBC_PANIC_ABORT"}, args...)
+		flags = append([]string{"-DGBC_PANIC_ABORT"}, flags...)
 	}
-	if strings.Contains(csrc, "#define GBC_THREADS") {
-		args = append(args, "-pthread")
+	if strings.Contains(c.C, "#define GBC_THREADS") {
+		flags = append(flags, "-pthread")
 		if opts.Sched == "threads" {
-			args = append([]string{"-DGBC_SCHED_THREADS"}, args...)
+			flags = append([]string{"-DGBC_SCHED_THREADS"}, flags...)
 		} else if opts.UserSched() {
 			// goroutine stacks are switched by hand: no CET shadow stack;
 			// probe large frames so they cannot jump the guard area
-			args = append([]string{"-fcf-protection=branch", "-fstack-clash-protection"}, args...)
+			flags = append([]string{"-fcf-protection=branch", "-fstack-clash-protection"}, flags...)
 		}
 		if opts.Stack > 0 {
-			args = append([]string{fmt.Sprintf("-DGBC_STACK_SIZE=%d", opts.Stack)}, args...)
+			flags = append([]string{fmt.Sprintf("-DGBC_STACK_SIZE=%d", opts.Stack)}, flags...)
 		}
 	}
 	switch {
 	case opts.TSan:
-		args = append([]string{"-fsanitize=thread", "-fno-omit-frame-pointer"}, args...)
+		flags = append([]string{"-fsanitize=thread", "-fno-omit-frame-pointer"}, flags...)
 	case opts.Sanitize:
-		args = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, args...)
+		flags = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, flags...)
 	}
-	cmd := exec.Command(cc, args...)
-	outb, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("C compiler failed: %v\n%s", err, outb)
+	var objs []string
+	for i, u := range c.Units {
+		base := fmt.Sprintf("%02d_%s", i, unitFileName(u.Name))
+		cfile := filepath.Join(dir, base+".c")
+		if err := os.WriteFile(cfile, []byte(u.Src), 0o644); err != nil {
+			return err
+		}
+		obj := filepath.Join(dir, base+".o")
+		args := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections", "-c", "-o", obj, cfile)
+		if outb, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("C compiler failed on unit %s: %v\n%s", u.Name, err, outb)
+		}
+		objs = append(objs, obj)
+	}
+	args := append(append(append([]string{}, flags...), "-Wl,--gc-sections", "-o", out), objs...)
+	args = append(args, "-lm")
+	if outb, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("C compiler failed (link): %v\n%s", err, outb)
 	}
 	return nil
+}
+
+// unitFileName turns a unit name (a package path) into a file name.
+func unitFileName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }

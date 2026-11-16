@@ -278,15 +278,17 @@ static inline void *gbc_grow(void *old, int64_t oldsize, int64_t newsize) {
 typedef struct { unsigned char *p; int64_t len, cap; } gbc_dlist;
 typedef struct { int64_t tag, size; } gbc_dhdr;
 
-static void *gbc_dl_push(gbc_dlist *l, int64_t tag, int64_t size) {
+static void gbc_dl_grow(gbc_dlist *l, int64_t need) {
+	int64_t nc = l->cap ? 2 * l->cap : 256;
+	while (nc < need) nc *= 2;
+	l->p = (unsigned char *)gbc_grow(l->p, l->len, nc);
+	l->cap = nc;
+}
+
+static inline void *gbc_dl_push(gbc_dlist *l, int64_t tag, int64_t size) {
 	int64_t r = (size + 15) & ~(int64_t)15;
 	int64_t need = l->len + r + (int64_t)sizeof(gbc_dhdr);
-	if (need > l->cap) {
-		int64_t nc = l->cap ? 2 * l->cap : 256;
-		while (nc < need) nc *= 2;
-		l->p = (unsigned char *)gbc_grow(l->p, l->len, nc);
-		l->cap = nc;
-	}
+	if (__builtin_expect(need > l->cap, 0)) gbc_dl_grow(l, need);
 	void *data = l->p + l->len;
 	gbc_dhdr h = { tag, r };
 	memcpy(l->p + l->len + r, &h, sizeof h);
@@ -367,7 +369,7 @@ static inline void gbc_str_drop(gbc_string *s) {
 	s->cap = 0;
 }
 
-static gbc_string gbc_str_from_bytes(const uint8_t *p, int64_t n) {
+static inline gbc_string gbc_str_from_bytes(const uint8_t *p, int64_t n) {
 	gbc_string r = {NULL, n, 0};
 	if (n > 0) {
 		r.ptr = (uint8_t *)gbc_alloc(n);
@@ -382,7 +384,7 @@ static inline gbc_string gbc_str_clone(const gbc_string *s) {
 	return gbc_str_from_bytes(s->ptr, s->len);
 }
 
-static gbc_string gbc_str_concat(gbc_string a, gbc_string b) {
+static inline gbc_string gbc_str_concat(gbc_string a, gbc_string b) {
 	int64_t n = a.len + b.len;
 	gbc_string r = {NULL, n, 0};
 	if (n > 0) {
@@ -406,7 +408,7 @@ static inline bool gbc_str_eq(gbc_string a, gbc_string b) {
 }
 
 /* s[lo:hi] (hi < 0: len(s)); the caller checked the bounds */
-static gbc_string gbc_str_sub(gbc_string s, int64_t lo, int64_t hi) {
+static inline gbc_string gbc_str_sub(gbc_string s, int64_t lo, int64_t hi) {
 	if (hi < 0) hi = s.len;
 	return gbc_str_from_bytes(s.ptr + lo, hi - lo);
 }
@@ -469,7 +471,7 @@ static void gbc_buf_reserve(gbc_buf *b, int64_t extra) {
 	b->cap = nc;
 }
 
-static void gbc_buf_write(gbc_buf *b, const void *s, int64_t n) {
+static inline void gbc_buf_write(gbc_buf *b, const void *s, int64_t n) {
 	if (n <= 0) return; /* s may be NULL for empty strings */
 	gbc_buf_reserve(b, n);
 	memcpy(b->p + b->len, s, (size_t)n);
@@ -596,6 +598,24 @@ static void gbc_fmt_unicode(gbc_buf *b, uint64_t u, const gbc_fmt *f) {
 	}
 	gbc_pad_sp(b, t.p, t.len, f);
 	gbc_buf_free(&t);
+}
+
+/* %v of an integer with no flags, width or precision (Println, Print,
+ * Sprint): decimal only, so a program that prints only plain integers
+ * does not link gbc_fmt_int's other verbs (M26: units no longer let gcc
+ * specialize gbc_fmt_int for a constant gbc_fmt_v). */
+static void gbc_fmt_int_v(gbc_buf *b, int64_t v, bool is_unsigned) {
+	char dig[24];
+	int k = sizeof dig;
+	uint64_t u = (uint64_t)v;
+	bool neg = !is_unsigned && v < 0;
+	if (neg) u = (uint64_t)0 - u;
+	do {
+		dig[--k] = (char)('0' + u % 10);
+		u /= 10;
+	} while (u);
+	if (neg) dig[--k] = '-';
+	gbc_buf_write(b, dig + k, (int64_t)(sizeof dig - k));
 }
 
 /* Go's fmt.fmtInteger and the verbs pp.fmtInteger dispatches */
@@ -932,7 +952,7 @@ static void gbc_print_float(gbc_buf *b, double v) {
  * a fresh id (the first field of the prelude's __gbc_errorString); copies
  * of sentinel errors keep it. */
 static uint64_t gbc_err_ids;
-static uint64_t gbc_errID(void) { return __atomic_add_fetch(&gbc_err_ids, 1, __ATOMIC_RELAXED); }
+static inline uint64_t gbc_errID(void) { return __atomic_add_fetch(&gbc_err_ids, 1, __ATOMIC_RELAXED); }
 
 /* string -> []byte for fmt.Fprint*: adopts an owned buffer, copies a
  * static one */
@@ -946,14 +966,14 @@ static gbc_sbytes gbc_strBytes(gbc_string s) {
 /* a == b for error values: both nil, the same value, or errors.New values
  * (es: their dynamic type) or fmt.Errorf %w values (ws) with the same
  * identity (their first field). */
-static bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, const gbc_type *ws) {
+static inline bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, const gbc_type *ws) {
 	if (!a.vt || !b.vt) return a.vt == b.vt;
 	if (a.data == b.data) return true;
 	const gbc_type *t = a.vt->type;
 	return t && (t == es || t == ws) && b.vt->type == t && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
 }
 
-static void gbc_iface_drop(gbc_iface *p) {
+static inline void gbc_iface_drop(gbc_iface *p) {
 	if (!p->vt) return;
 	const gbc_type *t = p->vt->type;
 	void *d = p->data;
@@ -1308,8 +1328,7 @@ static void gbc_fmt_panic(gbc_buf *b, const gbc_fmt *f, const char *method) {
 /* After a deferred call run by a landing block: a panic it raised (and
  * did not recover itself) replaces the panic in s, which is destroyed and
  * only kept as text for the final message (Go prints the chain). */
-static void gbc_defer_end(gbc_psave *s) {
-	if (!gbc_panicking_) return;
+static void gbc_defer_end_panic(gbc_psave *s) {
 	if (!s->recovered) {
 		gbc_buf b = {0};
 		if (s->chain) gbc_buf_cstr(&b, s->chain);
@@ -1334,6 +1353,10 @@ static void gbc_defer_end(gbc_psave *s) {
 	gbc_pmsg = NULL;
 	gbc_pchain = NULL;
 	gbc_panicking_ = false;
+}
+
+static inline void gbc_defer_end(gbc_psave *s) {
+	if (__builtin_expect(gbc_panicking_, 0)) gbc_defer_end_panic(s);
 }
 
 /* recover(): take the panic of the landing block running this deferred
@@ -2462,7 +2485,7 @@ static int64_t gbc_chan_len(gbc_chan *c) {
 	return n;
 }
 
-static int64_t gbc_chan_cap(gbc_chan *c) { return c ? c->cap : 0; }
+static inline int64_t gbc_chan_cap(gbc_chan *c) { return c ? c->cap : 0; }
 
 /* The send half: deliver v (moved: zeroed afterwards) to a waiting
  * receiver or the buffer. Lock held; returns false if it must wait. */
@@ -2998,8 +3021,7 @@ static inline bool gbc_mutex_try(gbc_mutex *m, uint32_t s) {
 	       __atomic_compare_exchange_n(&m->state, &s, s | GBC_MU_LOCKED, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
 }
 
-static void gbc_mutex_lock(gbc_mutex *m) {
-	if (gbc_mutex_try(m, 0)) return;
+static void gbc_mutex_lock_slow(gbc_mutex *m) {
 	for (int i = 0; i < 100; i++) {
 		if (gbc_mutex_try(m, __atomic_load_n(&m->state, __ATOMIC_RELAXED))) return;
 #if defined(__x86_64__) || defined(__i386__)
@@ -3021,14 +3043,21 @@ static void gbc_mutex_lock(gbc_mutex *m) {
 	GBC_WQ_UNLOCK(&m->lk);
 }
 
-static void gbc_mutex_unlock(gbc_mutex *m) {
-	uint32_t old = __atomic_fetch_and(&m->state, ~GBC_MU_LOCKED, __ATOMIC_RELEASE);
-	if (!(old & GBC_MU_WAITERS)) return;
+static void gbc_mutex_lock(gbc_mutex *m) {
+	if (__builtin_expect(!gbc_mutex_try(m, 0), 0)) gbc_mutex_lock_slow(m);
+}
+
+static void gbc_mutex_wake(gbc_mutex *m) {
 	GBC_WQ_LOCK(&m->lk);
 	gbc_sudog *w = gbc_q_pop(&m->q);
 	if (!m->q.first) __atomic_fetch_and(&m->state, ~GBC_MU_WAITERS, __ATOMIC_RELAXED);
 	if (w) gbc_ready(w->g);
 	GBC_WQ_UNLOCK(&m->lk);
+}
+
+static void gbc_mutex_unlock(gbc_mutex *m) {
+	uint32_t old = __atomic_fetch_and(&m->state, ~GBC_MU_LOCKED, __ATOMIC_RELEASE);
+	if (__builtin_expect(old & GBC_MU_WAITERS, 0)) gbc_mutex_wake(m);
 }
 
 /* gbc_rwmutex: all state under its wait-queue lock. A waiting writer

@@ -39,7 +39,7 @@ func checkGCFree(t *testing.T, prog string) {
 		}
 	}
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(res.C, exe, BuildOptions{}); err != nil {
+	if err := BuildBinary(res.Out, exe, BuildOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	nm, err := exec.Command("nm", "-D", "--undefined-only", exe).Output()

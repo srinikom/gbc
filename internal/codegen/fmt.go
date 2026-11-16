@@ -44,6 +44,9 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 	case u.Kind == types.Bool || u.Kind == types.UntypedBool:
 		return fmt.Sprintf("gbc_fmt_bool(%s, %s, %s);", buf, v, fmtp)
 	case types.IsInteger(u):
+		if fmtp == "&gbc_fmt_v" {
+			return fmt.Sprintf("gbc_fmt_int_v(%s, (int64_t)%s, %v);", buf, v, types.IsUnsigned(u))
+		}
 		return fmt.Sprintf("gbc_fmt_int(%s, (int64_t)%s, %v, %s);", buf, v, types.IsUnsigned(u), fmtp)
 	case types.IsFloat(u):
 		return fmt.Sprintf("gbc_fmt_float(%s, %s, %s);", buf, v, fmtp)

@@ -37,7 +37,7 @@ func diffRun(t *testing.T, src, want string) {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
 	}
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(res.C, exe, BuildOptions{LeakCheck: true, Opt: "-O1"}); err != nil {
+	if err := BuildBinary(res.Out, exe, BuildOptions{LeakCheck: true, Opt: "-O1"}); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer

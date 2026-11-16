@@ -205,7 +205,7 @@ func main() {
 			name = strings.TrimSuffix(base, ".go")
 		}
 		start := time.Now()
-		if err := driver.BuildBinary(res.C, name, bopts); err != nil {
+		if err := driver.BuildBinary(res.Out, name, bopts); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -219,7 +219,7 @@ func main() {
 			os.Exit(1)
 		}
 		exe := filepath.Join(dir, "prog")
-		if err := driver.BuildBinary(res.C, exe, bopts); err != nil {
+		if err := driver.BuildBinary(res.Out, exe, bopts); err != nil {
 			os.RemoveAll(dir)
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

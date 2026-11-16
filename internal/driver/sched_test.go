@@ -30,7 +30,7 @@ func buildSched(t *testing.T, name string, opts *BuildOptions) string {
 		opts.TSan = true
 	}
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(res.C, exe, *opts); err != nil {
+	if err := BuildBinary(res.Out, exe, *opts); err != nil {
 		t.Fatal(err)
 	}
 	return exe
