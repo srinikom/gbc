@@ -1,8 +1,8 @@
 # Progress: M25-scheduler-scaling
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (a7e6044) and T2 (4d7dff3) done.
-- **Next action:** T3 (mutex[T]/rwmutex[T] contended paths on per-mutex wait queues; mutexcount on 8 workers is 0.19-0.52 s, noisy, bar 0.374 s).
+- **Session:** 2026-11-16, implementation: T1 (a7e6044), T2 (4d7dff3) and T3 (567f84f) done.
+- **Next action:** T4 (fanin benchmark with a Go twin; profile channel contention on 1/2/8 workers; plan change request only if the global lock is still the top contention point).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): per-channel locks are measure-gated: only via a plan change request backed by T4's profiles.
@@ -16,6 +16,9 @@
 
 - 2026-11-16 (T2): WaitGroup state packs the count and a waiter bit in one word (Go's layout) because the WaitGroup lives on the waiter's stack: a first version with separate count and waiter fields let the last Done read the waiter field after Wait had returned on its fast path (use after scope); found in review before it ran.
 - 2026-11-16 (T2): timers have their own lock (gbc_tmu); lock order is gbc_sched_mu or gbc_tmu, then gbc_qmu, never sched and tmu together.
+
+- 2026-11-16 (T3, human to confirm): one spinning worker at a time instead of the plan's "at most P/2" (within that bound for P >= 2). Measured: P/2 spinners made mutexcount 3x slower (woken waiters migrated at once and contended); one spinner: mutexcount 0.11 s, spawn 0.48-0.57 s, workerpool 0.135 s on 8 workers.
+- 2026-11-16 (T3): mutex/rwmutex wait queues use a per-mutex lock word with the user-space scheduler only; -sched=threads keeps the global pthread mutex (plan: threads unchanged).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -68,3 +71,8 @@ After T1 (a7e6044):
 ### Session 3: 2026-11-16, implementation (T2)
 - WaitGroup atomic (count << 1 | waiter), timers on gbc_tmu, P count by CAS (lock-free exitsyscall), -DGBC_LOCKSTATS debug counters.
 - spawn (8 workers) 0.538 s; gbc_sched_mu acquisitions on spawn: 3 per round of 1000 goroutines (was 2 per goroutine). Remaining gbc_qmu traffic is batched (0.09-0.19 per goroutine).
+
+### Session 4: 2026-11-16, implementation (T3)
+- Per-mutex wait-queue locks (`gbc_park_on`, `m->postmu`); one spinner.
+- Experiments: readying mutex waiters onto the stealable ring instead of runnext: 0.81-0.98 s (worse, reverted); one spinner: 0.09-0.20 s.
+- Bench after T3 (8 workers, best of 3): spawn 0.570, daisy 0.211, pingpong 0.052, workerpool 0.135, mutexcount 0.114, atomiccount 0.518, parsum 0.083.

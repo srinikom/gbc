@@ -39,8 +39,14 @@ tasks:
     acceptance:
       - "sync_* fixtures and the M12.1 lock-convoy regression (mutexcount) pass under tsan; mutexcount on 8 workers no slower than 0.34 s (+10%)"
       - "new stress fixture: readers and writers on one rwmutex with Unlock from guard destruction during unwinding; no lost wakeups over 100 repetitions"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "TSan: GBC_SANITIZE=thread setarch -R go test -count=2 on conc_*, sched_*, sync_*, shared*, std_os, std_bufio, TestSched*: ok; bench/mutexcount.go built with -tsan, run with GBC_MAXPROCS 2 and 8: output 4000000, 0 ThreadSanitizer warnings; ASan -count=3 on the same set: ok"
+      - "mutexcount on 8 workers, best of 3: 0.114 s (bar 0.374 s); 5-run spreads 0.09-0.20 s with one spinner vs 0.42-0.56 s after T1/T2 and 0.16-0.28 s before M25"
+      - "new testdata/run/sync_rwstress.go: 3 writers and 6 readers on one rwmutex[[2]int] plus a mutex[int], critical sections panic (recovered) so guards unlock during unwinding; 100/100 identical outputs (writes 6000 6000, torn reads 0, count 12000, recovered 372) with GBC_MAXPROCS 1, 2 and 8 each, no hang (30 s timeout)"
+      - "spinning policy change re-verified: sched_migrate 100/100 on 1, 2, 8 workers; stress binary 5 seeds x 20 on 1, 2, 3, 4, 8 workers 0 failures; go test -count=20 TestSchedStress|TestSchedBlockingRead ok; make check green; commit 567f84f"
   - id: T4
     description: "Measure channel contention: new fanin benchmark (16 producers into one channel) with a Go twin, profile workerpool, pingpong and fanin on 1/2/8 workers"
     deps: [T1, T2]
