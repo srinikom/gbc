@@ -90,8 +90,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   panics) — the no-panic analysis is used only by codegen.
 * Synchronization (M12.1): no `TryLock`, `sync.Once`, `sync.Cond`,
   `sync.Map`, atomic pointers; guard types cannot be written (no guard
-  parameters); `rwmutex` and contended `mutex` paths use the global
-  scheduler lock; `wg.Go` captures must be Send and Sync even when only
+  parameters); `rwmutex` and contended `mutex` paths park on a per-mutex
+  wait-queue lock with the user-space scheduler (M25), on the global
+  lock with `-sched=threads`; `wg.Go` captures must be Send and Sync even when only
   exclusively borrowed (conservative).
 * Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
   comparison, no unwrapping a unique handle; values that are not Send
@@ -104,10 +105,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   `runtime.Gosched` keeps its worker; at most ~32 000 live goroutines
   with the default `vm.max_map_count` (two mappings per stack); fixed
   stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
-  panic); one global scheduler lock (spawn-heavy programs scale badly
-  past 2 workers); stdout writes through stdio are not system-call
+  panic); per-worker run queues with work stealing since M25, but every
+  channel operation still takes one global lock (channel-heavy programs
+  on many workers contend on it: `fanin` 0.48 s vs Go 0.31 s on 8
+  workers); each goroutine stack costs two system calls (`daisy`, 20 000
+  live goroutines, 0.20 s vs Go 0.10 s); one worker spins at a time;
+  stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.
-* Concurrency (M12): one global scheduler lock; no timers, `context`;
+* Concurrency (M12): channels share one lock (see Scheduler); no `context`;
   `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
   shared only through explicit `clone` (or `ref[chan T]`); a goroutine
   that neither blocks nor exits keeps a `-leakcheck` build from finishing;

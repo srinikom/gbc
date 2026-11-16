@@ -732,9 +732,10 @@ run with leak checking on):
 | maps | 0.41 | 0.56 | uses more memory than Go (58 MB vs 32 MB) |
 | tokenize | 0.36 | 0.47 | borrowing iterator; 34 MB vs 109 MB |
 | textproc | 0.18 | 0.12 | every substring is a copy |
-| pingpong (channels) | 0.03 | 0.14 | user-space scheduler |
+| pingpong (channels) | 0.05 | 0.14 | user-space scheduler |
 | workerpool | 0.14 | 0.08 | |
-| spawn (1M goroutines) | 1.2–1.45 | 0.9–1.1 | one shared scheduler lock |
+| spawn (1M goroutines) | 0.50–0.60 | 0.77–1.0 | per-worker run queues (M25; 1.2–1.45 s before) |
+| fanin (16 senders, one channel) | 0.48 | 0.31 | every channel operation takes one global lock |
 
 Benchmarks only measure performance; they don't show memory safety.
 

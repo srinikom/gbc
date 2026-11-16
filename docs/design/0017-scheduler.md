@@ -300,24 +300,43 @@ Where it differs from the design above:
   which the compiler cannot cache across a call. The runtime finds its
   worker the same way (`gbc_getm()`). Cost: one extra load per panic
   check; no measurable change on the concurrent benchmarks.
-* **Run queues.** One global FIFO plus a `runnext` slot per worker,
-  under the scheduler lock, instead of per-worker lock-free queues.
-  Idle workers spin for up to 50 µs looking at the queue length, the
-  timers and other workers' `runnext` (taken after 3 µs unrun, so a
-  goroutine readied by a busy worker cannot starve), then sleep on a
-  futex. The queue is taken first every 61st switch for fairness. Batch
-  stealing from per-worker queues is left for when the single lock is
-  the measured bottleneck (it is on `spawn` with 8 workers; see
-  docs/performance.md).
-* **Scheduler lock.** A futex lock (spin, then sleep) rather than a
-  pthread mutex: a goroutine locks it on one stack and the goroutine it
+* **Run queues (M25; M15 had one global FIFO under the scheduler lock).**
+  As designed: per-worker 256-entry rings, lock-free for the owner, CAS
+  for thieves, plus `runnext`; an idle worker steals half of a random
+  victim's queue, and another worker's `runnext` only after it has stayed
+  unrun for 3 µs while that worker runs. A global queue (overflow,
+  goroutines readied by a worker without a P, yields) has its own lock
+  (`gbc_qmu`, which also guards the idle-worker list and the shared
+  goroutine cache); it is taken first every 61st switch for fairness.
+  **One** worker spins at a time (up to 50 µs), not up to P/2 as in Go:
+  with P/2 spinners, woken mutex waiters migrated to other cores at once
+  and `mutexcount` ran 3× slower; a spinner that finds work wakes the
+  next if more is queued. A worker that gives up its P rechecks the
+  queues and wakes a spinner, so no work is left behind a busy worker.
+* **Post-switch actions (M25).** The scheduler lock is no longer handed
+  from goroutine to goroutine across a switch. What must wait until the
+  switched-out stack is saved — releasing the lock a goroutine parked
+  under, queueing a goroutine after `Gosched` or a system call without a
+  P, caching an exited goroutine — is done by the context switched to,
+  so no worker can resume a goroutine whose stack is still in use.
+* **Locks (M25).** Futex locks (spin, then sleep) rather than pthread
+  mutexes: a goroutine locks one on its stack and the context it
   switches to unlocks it, which pthread mutexes and ThreadSanitizer's
-  model of them do not allow.
-* **System calls.** `gbc_entersyscall` gives up the P immediately (and
-  queues the worker's `runnext`, waking a worker if work is queued)
-  instead of a monitor thread retaking it after 20 µs. Simpler, and
-  correct for every blocking call; it costs one lock round trip per
-  `read`/`write`/`open`. Wrapped: `os` open/read/write. `fmt` printing
+  model of them do not allow. `gbc_sched_mu` guards channels and
+  WaitGroup waiters; `gbc_tmu` the timers; each `mutex[T]`/`rwmutex[T]`
+  has its own wait-queue word; `gbc_qmu` the global queue. Order: one of
+  the first three, then `gbc_qmu`. With `-sched=threads` everything
+  stays under one pthread mutex.
+* **WaitGroup (M25).** One atomic word (count and a waiter bit, as Go):
+  `wg.Go` and a goroutine's exit are one atomic operation; the scheduler
+  lock is taken only to wake a parked `Wait`.
+* **Deadlock detection (M25).** `gbc_ngor` and `gbc_nblocked` are
+  updated with atomic read-modify-writes, so park, ready and exit check
+  them without a global lock.
+* **System calls.** `gbc_entersyscall` gives up the P immediately (its
+  local queue goes to the global queue, waking a worker) instead of a
+  monitor thread retaking it after 20 µs. Simpler, and correct for every
+  blocking call; `gbc_exitsyscall` takes a free P with one CAS. Wrapped: `os` open/read/write. `fmt` printing
   through stdio's buffer is not wrapped (a full pipe on stdout can stall
   a worker). The thread limit is a fixed 10000; there is no
   `GBC_MAXTHREADS` variable.
@@ -349,9 +368,16 @@ Where it differs from the design above:
 
 ## Unresolved questions
 
-* Per-channel locks and per-worker run queues vs the single scheduler
-  lock: measured in docs/performance.md; not needed for the targets, needed for
-  spawn-heavy programs on many cores.
+* Per-channel locks: the scheduler lock is the most contended lock in
+  channel-heavy programs on several workers (M25 T4, docs/performance.md
+  "Channel contention"); a plan change request is open. A single hot
+  channel (`fanin`) would not benefit from per-channel locks alone.
+* Stack mapping cost: each goroutine's stack is an `mmap` plus an
+  `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
+  its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping
+  stacks in 8 MiB chunks halved the system calls (`daisy` 0.21 → 0.19 s)
+  but made `mutexcount` 2× slower for a reason not found (not cache-set
+  aliasing, not structure layout), so it was not kept.
 * Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
 * A way past `vm.max_map_count` for programs with more than ~32 000 live
   goroutines (grouped stacks without per-stack guards would need stack

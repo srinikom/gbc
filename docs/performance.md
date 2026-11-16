@@ -207,6 +207,42 @@ scheduler lock sleeps (spawn on 8 workers 1.74 → 1.24 s).
 Non-concurrent programs are unaffected: they compile without
 `GBC_THREADS`.
 
+### Scheduler scaling (M25, 2026-11-16)
+
+Per-worker run queues with work stealing, WaitGroup and timers off the
+scheduler lock, per-mutex wait queues (0017 "Implementation"). Best of
+3, 8 workers, seconds, on f276c6c; three best-of-3 sets show the
+spread. Go 1.26 with `GOMAXPROCS=8`.
+
+| benchmark | M15 | M25 (three sets) | go | M25 bar |
+|---|---|---|---|---|
+| spawn | 1.2–1.45 (1.27 today) | 0.507 / 0.496 / 0.598 | 1.005 | ≤ 0.5: not reliably met |
+| daisy | 0.31 (0.21 today) | 0.204 / 0.207 / 0.208 | 0.104 | ≤ 0.2: not met |
+| pingpong | 0.03 | 0.052 / 0.050 / 0.051 | 0.136 | ≤ Go: met |
+| workerpool | 0.14 | 0.136 / 0.134 / 0.135 | 0.083 | ≤ 0.154: met |
+| mutexcount | 0.34 | 0.126 / 0.139 / 0.131 | 0.516 | ≤ 0.374: met |
+| atomiccount | 0.51 | 0.578 / 0.505 / 0.590 | 0.603 | ≤ 0.561: noise (0.50–0.63 before M25 too) |
+| parsum | 0.08 | 0.082 / 0.083 / 0.083 | 0.079 | ≤ 0.088: met |
+| fanin (new) | — | 0.507 / 0.482 / 0.480 | 0.314 | — |
+
+Worker scaling (ms, best of 3, after T3):
+
+| benchmark | 1 worker | 2 workers | 8 workers |
+|---|---|---|---|
+| spawn | 237 | 495 | 570 |
+| daisy | 197 | 205 | 211 |
+| workerpool | 136 | 101 | 135 |
+| pingpong | 34 | 52 | 52 |
+| mutexcount | 76 | 410 | 114 |
+
+`spawn` on 8 workers fell from 1.27 to ~0.5 s and now beats Go; on one
+worker it is slower than at M15 (0.24 vs 0.17 s) and `pingpong` costs
+~10 ms more: queue operations are locked instructions where the M15
+code used plain stores under the single lock. `daisy` is bound by the
+kernel (an `mmap` and an `mprotect` per stack, ~22 000 page faults:
+0.11 s system time). `atomiccount` has no scheduling in its loop; its
+spread comes from core placement.
+
 ### Channel contention (M25 T4, 2026-11-16)
 
 `bench/fanin.go` (new; 16 producers × 100k values into one channel of
