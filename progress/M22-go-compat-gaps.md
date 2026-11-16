@@ -1,10 +1,10 @@
 # Progress: M22-go-compat-gaps
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation session 3: T2 done (`1b8fcc8`).
-- **Done:** T1 (multi-value call arguments), T2 (`%T`, `*`, space and `#` flags).
-- **Next action:** T3 (`%#v`, now unblocked); T4 and T5 are also ready.
-- **Note for T3:** deferred `fmt` calls build their `Fmt` from defer slots in `deferCall` (internal/ir/lower.go), separately from `fmtArgs`; new operand kinds must be handled in both. `ParseFormat` rejects `%#v` ("has unsupported verb %#v") and the run-time formatter prints `%!v(T=…)` for it until T3. `TestStdDifferentialFmt` excludes `#` with `v`; T3 can lift that.
+- **Session:** 2026-11-16, implementation session 4: T3 done (`085d60c`).
+- **Done:** T1 (multi-value call arguments), T2 (`%T`, `*`, space and `#` flags), T3 (`%#v`).
+- **Next action:** T4 (embedded basic types); T5 is also ready.
+- **Note:** `make sanitize` once reported a 96-byte LeakSanitizer leak in `conc_abort/user` (allocated in C `main`; `-panic=abort` runs no destructors); it passed 6/6 alone and on the rerun. Intermittent and unrelated to M22; worth a maintenance look.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): no `...mut T` syntax; the translator maps element-writing Go variadics to a `mutview[T]` parameter (0024 decision 6).
@@ -17,6 +17,8 @@
 
 - 2026-11-16 (T2): beyond 0024's list, `%U`, `%#b`, integer precision, rune-counted widths, zero padding of every operand kind and byte slices as strings for `%s %q %x %X` follow Go (they share the ported code); `%T` accepts non-printable operands (`*func`) in constant formats only. Recorded in 0024 decision 3. Human to confirm in review.
 - 2026-11-16 (T2): `GoName` (Go-style type spelling) is now recursive, so run-time panics and `%!d(T=…)` also print `[]main.P` and `main.Pair[int,main.P]`; prelude types drop the `__gbc_` prefix (`*errors.errorString`).
+
+- 2026-11-16 (T3): under `%#v` references print the value they refer to (as `%v` does), an empty slice prints `[]int(nil)` (empty slices are nil in GBC), a box of a basic value prints `&5`, and the `errors.New` identity field is hidden (`&errors.errorString{s:"boom"}`). Recorded in 0024 decision 4 and limitations. Human to confirm in review.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -43,3 +45,8 @@
 - `make check` green at `5676b7d` before starting.
 - Checker: `Verb` gains Space/Sharp/StarW/StarP; `operandRoles` marks * operands (integer types) and `%T` operands (any type). Codegen: `%T` from `types.GoName` (interfaces: the dynamic `gbc_type.name`), `gbc_fmt_star` for * operands. Runtime: Go's fmtInteger/fmtFloat/fmtSbx/fmtQ/fmtUnicode ported; `gbc_farg` carries the %T name and integer kind, interface operands use their dynamic value; `gbc_type.ik` for spread `[]any` * operands.
 - Fixtures run/fmt_verbs (gocompat, identical to go run), run/fmt_types_gbc, fail/fmt_verbs; new TestStdDifferentialFmt (~75k lines, identical to Go). `make check` and `make sanitize` green; committed `1b8fcc8`.
+
+### Session 4: 2026-11-16, implementation (T3)
+- `make check` green at `c875a9c` (end of session 3) before starting.
+- Found while writing the fixture: `ref[P]` and `*P` shared a generated formatter (same C type), so a nil `*P` printed after a `ref[P]` segfaulted; fixed separately as maintenance (`2505a24`, progress/maintenance.md).
+- T3: `gbc_fmt.nested` marks elements; `fmtFn` and `mapFmtBody` gain Go-syntax branches; `fmtElem` prints nested nil interfaces as `error(nil)`; method formatting is bypassed under `GBC_SHARPV`. Fixtures run/fmt_gosyntax (gocompat, identical to go run) and run/fmt_gosyntax_gbc; TestStdDifferentialFmt covers `%#v`. `make check` and `make sanitize` green; committed `085d60c`.
