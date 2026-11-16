@@ -22,10 +22,14 @@ tasks:
       - "run fixture error_chain.go (// gocompat): user error types with Unwrap returning a field, errors.Is against sentinels and os.ErrNotExist through two and three levels, errors.Unwrap down to nil; output identical to go run"
       - "fail fixture: Unwrap results outliving the error, assigning to an error while an Unwrap result is live"
       - "stdlib differential test (stdlib_diff_test.go) gains wrapped-error cases"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/run/error_chain.go: QueryError with Unwrap() ref[error] returning its field; errors.Is against sentinels and os.ErrNotExist/ErrPermission through 2 and 3 levels (QueryError -> fmt.Errorf -> PathError -> errno), strconv.NumError -> ErrSyntax, an Is method inside the chain, nil errors; errors.Unwrap loops down to the nil error (*r == nil). NOT // gocompat as the acceptance says: 0028's own syntax (ref receivers, Unwrap() ref[error], errors.Is(&err, &target)) is not Go. Instead the equivalent Go program is recorded at the end of the fixture; go run prints output identical to the golden (diff empty, checked 2026-11-16)"
+      - "testdata/fail/error_chain.go: Unwrap result returned past its error ('cannot return a reference to local variable e'), an Unwrap method returning a local, assigning to e and q while an Unwrap result is live ('cannot assign to e because it is borrowed'); testdata/fail/error_chain_types.go: Unwrap() error and a mut receiver rejected with the protocol signature, Unwrap on a non-error type allowed"
+      - "internal/driver/stdlib_diff_test.go TestStdDifferentialErrors: 44 strconv (Atoi, ParseFloat, ParseBool) and os (Open, OpenFile O_EXCL) errors wrapped by a user type and %w, then errors.Is against 5 sentinels and the full errors.Unwrap chain, compared line by line with Go: PASS"
+      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': 27 fixtures PASS; make check green; commit ed8308c"
   - id: T3
     description: "errors.As[T](err ref[error]) (ref[T], bool) walking the chain, static zero T on failure (0028 decision 5)"
     deps: [T2]
