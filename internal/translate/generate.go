@@ -387,17 +387,9 @@ func (t *translator) genUse(id *ast.Ident) {
 				return
 			}
 			if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
-				i := argIndex(p, n.(ast.Expr))
-				format := -1
-				if strings.HasSuffix(fn.Name(), "f") {
-					format = 0
-					if strings.HasPrefix(fn.Name(), "F") {
-						format = 1
-					}
-				}
-				if i != format {
-					return // fmt prints what a reference refers to
-				}
+				// fmt prints what a reference refers to, and a run-time
+				// format may be a ref[string] (0019)
+				return
 			}
 			if ms := t.argModes(p); ms != nil {
 				if i := argIndex(p, n.(ast.Expr)); i >= 0 && i < len(ms) && ms[i] != mOwned {

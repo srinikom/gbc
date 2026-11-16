@@ -26,3 +26,4 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-11-16: deferred Printf with a run-time format
 - `defer fmt.Printf(f, ...)` with a non-constant format crashed the compiler ("<nil> not a String"): the defer record now saves the format in a slot like an operand and passes it as the run-time format; `run/defer_fmt_dyn` (gocompat, includes a loop defer).
+- Follow-up: the fixture's translation failed (`TestTranslateCorpus`) because the translator cloned a borrowed run-time format (`clone(*f)`), and a deferred call cannot borrow that temporary. fmt accepts a `ref[string]` format (0019), so the translator now passes it like any other fmt operand; `translate/variadic.gbc.golden` loses a needless clone.

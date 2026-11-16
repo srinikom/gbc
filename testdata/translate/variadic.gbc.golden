@@ -11,7 +11,7 @@ import (
 type Logger struct{ lines []string }
 
 func (l mut[Logger]) Logf(format ref[string], args ...any) {
-	l.lines = append(l.lines, fmt.Sprintf(clone(*format), args...))
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
 }
 
 func joinUpper(sep ref[string], parts ...string) string {
