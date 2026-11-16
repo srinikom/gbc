@@ -1,8 +1,8 @@
 # Progress: M25-scheduler-scaling
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (a7e6044), T2 (4d7dff3), T3 (567f84f), T4 (c3114de) done. Plan change request (per-channel locks) open for a planning session.
-- **Next action:** T5 (bar on 8 workers: spawn <= 0.5 s is borderline, 0.48-0.57 s; daisy <= 0.2 s is not met, 0.21 s; docs: 0017, limitations, gbc_vs_go).
+- **Session:** 2026-11-16, implementation: T1-T4 done; T5 **blocked** (docs done in 6cb4dba; the performance bar is not fully met).
+- **Next action:** a planning session decides the T5 plan change request below (and the per-channel locks request from T4). Until then M25 has no ready task.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): per-channel locks are measure-gated: only via a plan change request backed by T4's profiles.
@@ -24,10 +24,11 @@
 - bench/AGENTS.md or testing.md: "a new bench/go/<name>.go twin needs an expected outcome in TestTranslateCorpus" (the test already enforces it; a note would save a red make check).
 
 ## Plan change requests
+- 2026-11-16 (T5, open): **M25 performance bar**. Options for the planning session: (a) accept the measured numbers (spawn ~0.5 s beats Go's 0.77-1.0 s; daisy 0.21 s is kernel-bound, two system calls and a page fault per goroutine stack; atomiccount does not schedule in its loop and was as noisy before M25) and close M25 with them recorded; (b) keep T5 open for a stack-allocation task (chunked mapping reaches daisy 0.19 s, but its mutexcount regression must be understood first, ideally with perf, which needs kernel.perf_event_paranoid <= 2 on this machine); (c) change the bar to a median of 5 instead of best of 3 for the noisy benchmarks.
 - 2026-11-16 (T4, open): **per-channel locks**. The scheduler lock (gbc_sched_mu) is still the top contention point on channel paths after T1-T3: every send/receive takes it once; fanin on 8 workers 3.2M acquisitions, 2.0M contended (0.516 s vs Go 0.309 s); workerpool 800k acquisitions, 715k contended (0.133 s vs Go 0.083 s); the run-queue lock is negligible (11k / 36 contended). Proposal: a lock word per channel (select locks its channels in address order, as Go does); WaitGroup waiters keep gbc_sched_mu (rare since T2). Expected effect: programs using several channels (workerpool: jobs and results) split their contention; a single hot channel (fanin) would not improve from this alone (its lock is the same lock in Go), so fanin's gap would need a separate look at the contended lock path (spin then futex). Cost: select with N channels takes N locks; deadlock detection already uses atomic counters. Not implemented (plan: measure-gated).
 
 ## Blockers
-- (none)
+- T5 bar (8 workers, best of 3): spawn 0.496-0.598 s (bar 0.5, met in 1 of 3 sets), daisy 0.204-0.208 s (bar 0.2), atomiccount 0.505-0.590 s (bar 0.561; same spread before M25). Tried in T5: (1) a cheaper full barrier (locked add instead of mfence): no change; (2) a separate lock for the goroutine cache: contention 22k -> 4k, no change in time; (3) spin 10/50/200 us and runnext steal delay 3/20 us: spawn 0.46-0.52, no setting meets every bar; (4) mapping stacks in 8 MiB chunks (one mmap per chunk, one mprotect per guard): daisy 0.19 s (meets), but mutexcount 0.24-0.43 s instead of 0.09-0.19 s; two attempts to explain it (structure layout, stack colouring) changed nothing, so it was reverted (AGENTS.md: stop after 2 attempts).
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -80,3 +81,7 @@ After T1 (a7e6044):
 ### Session 5: 2026-11-16, implementation (T4)
 - fanin benchmark + Go twin; lock profiles of fanin/workerpool/pingpong recorded in docs/performance.md; plan change request for per-channel locks filed.
 - Mistake: committed c3114de and its evidence while make check was red (a new bench/go twin needs an entry in TestTranslateCorpus); the shell chain did not stop on the failed check. Fixed in b93c16b; evidence corrected. Commits are now gated on make check's exit status.
+
+### Session 6: 2026-11-16, implementation (T5)
+- Docs updated (0017, limitations, gbc_vs_go, performance) in 6cb4dba.
+- Bar not fully met; four tuning experiments recorded under Blockers; the chunked-stack change was reverted after two failed attempts to explain its mutexcount regression. T5 set to blocked; plan change request filed.
