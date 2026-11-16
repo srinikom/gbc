@@ -35,10 +35,14 @@ tasks:
     acceptance:
       - "testdata/translate/fail/borrowing.go has a CANNOT annotation for each case: mixed owning/borrowing stores, nil comparison, unset field in a literal, zero value, storage in a slice/map/box/interface/owning closure/channel/goroutine, generic struct, field to a borrowing type"
       - "each diagnostic names the reason and mentions -rc or -clone only where that flag would translate the program"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/translate/fail/borrowing.go: 13 CANNOT annotations, one per case (mixed stores Buf.data, nil comparison Node.cfg, unset field Pair.b, zero value var c Cur, slice, map, box, interface, owning closure, channel, goroutine, generic Gen[T], Parser.lx to borrowing Lexer); TestTranslateFail/borrowing PASS"
+      - "-clone hints checked: the fixture without the Node, Parser and interface cases translates with -clone, runs with -leakcheck and matches go run; the interface case still fails with -clone (owned struct to an any parameter), so its diagnostic has no hint; the pointer cases have none (-rc does not translate &local stores, probed)"
+      - "existing fixtures unaffected (basics Stack self re-slice and calc &Parser{toks: toks} are owning): go test ./internal/translate PASS"
+      - "make check green; commit 5d847e0"
   - id: T4
     description: "Functions returning pointers or sub-slices into reference parameters: elided signatures, repair-loop narrowing to named lifetimes (0025 decision 3)"
     deps: []

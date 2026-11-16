@@ -1,8 +1,8 @@
 # Progress: M23-translator-lifetimes
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (45a2faf) and T2 (fba5d34) done. Borrowing structs live in `internal/translate/lifetimes.go`.
-- **Next action:** T3 (rejection diagnostics for structs that cannot borrow); T4 is also ready.
+- **Session:** 2026-11-16, implementation: T1 (45a2faf), T2 (fba5d34) and T3 (5d847e0) done. Borrowing structs live in `internal/translate/lifetimes.go`.
+- **Next action:** T4 (functions returning pointers or sub-slices into reference parameters).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): one lifetime parameter per translated struct (0025 decision 1).
@@ -16,6 +16,10 @@
 
 - 2026-11-16 (T2): a pointer field is mutable (`mut[T, a]`) when written through by assignment/`++` or by calling a method whose receiver is inferred `mut` through it; the latter is decided after mode inference (`upgradeMutCalls`).
 - 2026-11-16 (T2): with one lifetime per struct, any use of a struct with a `mut[T, a]` field keeps its loan alive, so `fmt.Println(a.label, st.total)` is rejected; the fixture reads them in separate statements. Counted for T6's imprecision measurement.
+
+- 2026-11-16 (T3): stores are owning, borrowing or neutral. Neutral stores (a field re-sliced from itself, a slice parameter, a local slice used for the last time) follow what the struct becomes; a local slice used again later borrows. Without this, owning structs like `basics` Stack (`s.items = s.items[:n]`) and calc's `&Parser{toks: toks}` were misread as borrowing.
+- 2026-11-16 (T3, beyond 0025's list): a borrowing struct used as a parameter or result type of a function, or as a value field of another struct, is rejected too ("cannot be passed to or returned from a function"); receivers are allowed. Functions taking `*S` could get a named lifetime later.
+- 2026-11-16 (T3): with `-clone`, a struct whose only problems concern slice fields falls back to today's cloning translation.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -41,3 +45,7 @@
 - Pointer fields (`*T` to a type of this package) are borrowing candidates; stores must be `&place`. Field declarations become `ref[T, a]` / `mut[T, a]`; `&x` stores into a `mut` field become `mut(x)`.
 - `checkMutCopies` rejects copies (assignments, returns, literals, sends) of structs with a `mut` field.
 - New fixtures `testdata/translate/server.go`, `testdata/translate/fail/mutfield_copy.go`. `make check` green.
+
+### Session 4: 2026-11-16, implementation (T3)
+- `analyzeBorrowing` replaces the yes/no qualification: it collects borrowing stores and the reasons a borrowing struct is impossible, reported at their Go positions during planning (so the GBC check does not run and older store diagnostics do not appear).
+- New fail fixture `testdata/translate/fail/borrowing.go` (13 cases). `-clone` hints verified by translating the slice cases with `-clone`. `make check` green.
