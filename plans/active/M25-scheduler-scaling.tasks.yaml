@@ -25,7 +25,9 @@ tasks:
     acceptance:
       - "sched_sleep fixtures, std_os blocking reads and conc_files pass on 1, 2 and 8 workers, repeated 20 times"
       - "a lock-contention profile (perf lock or mutrace-equivalent counters in a debug build) of spawn shows no global-lock acquisition per goroutine start/exit; recorded in progress"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T3
     description: "mutex[T]/rwmutex[T] contended paths on per-mutex wait queues (barging and spinning kept, 0011)"

@@ -1444,7 +1444,7 @@ typedef struct gbc_g {
 /* GBC_POST_*: what the context resumed by a switch does for the context
  * switched away from, once that context's registers and stack are saved
  * (docs/design/0017-scheduler.md "Run queues"). */
-enum { GBC_POST_NONE, GBC_POST_UNLOCK, GBC_POST_PUT, GBC_POST_FREE };
+enum { GBC_POST_NONE, GBC_POST_UNLOCK, GBC_POST_TUNLOCK, GBC_POST_PUT, GBC_POST_FREE };
 
 typedef struct gbc_m {
 	gbc_g g0;               /* scheduler context */
@@ -1468,9 +1468,10 @@ typedef struct gbc_m {
 } gbc_m;
 
 /* Locks (futex words, 0 free, 1 locked, 2 locked with waiters). Order:
- * gbc_sched_mu before gbc_qmu. */
-static uint32_t gbc_sched_mu;      /* channels, WaitGroups, timers, mutex wait queues */
-static uint32_t gbc_qmu;           /* global run queue, idle workers, Ps, free goroutines */
+ * gbc_sched_mu or gbc_tmu, then gbc_qmu (never sched and tmu together). */
+static uint32_t gbc_sched_mu;      /* channels, WaitGroup waiters, mutex wait queues */
+static uint32_t gbc_qmu;           /* global run queue, idle workers, free goroutines */
+static uint32_t gbc_tmu;           /* timers */
 static int64_t gbc_ngor = 1;       /* live goroutines, main included (atomic) */
 static int64_t gbc_nblocked;       /* parked goroutines, not sleeping ones (atomic) */
 static bool gbc_sched_on;
@@ -1480,11 +1481,12 @@ static gbc_g *gbc_runq, *gbc_runqt; /* global run queue (gbc_qmu) */
 static int64_t gbc_runqn;           /* its length (written under gbc_qmu, read atomically) */
 static gbc_g *gbc_gfree;           /* exited goroutines beyond the workers' caches (gbc_qmu) */
 static int gbc_ngfree;
-/* gbc_nm, gbc_nactive: written under gbc_qmu, read atomically;
- * gbc_nspinning: atomic */
+/* gbc_nm: written under gbc_qmu, read atomically; gbc_nactive (Ps held)
+ * and gbc_nspinning: atomic read-modify-write only (gbc_exitsyscall takes
+ * a free P without a lock) */
 static int gbc_nm, gbc_nactive, gbc_nspinning, gbc_maxprocs = 1, gbc_maxthreads = 10000;
 static size_t gbc_stacksize = GBC_STACK_SIZE;
-static gbc_g **gbc_timers;         /* min-heap by deadline (gbc_sched_mu) */
+static gbc_g **gbc_timers;         /* min-heap by deadline (gbc_tmu) */
 static int64_t gbc_ntimers, gbc_timcap;
 static int64_t gbc_tnext = INT64_MAX; /* earliest deadline (read without the lock) */
 static uint64_t gbc_gseq;
@@ -1504,7 +1506,24 @@ static inline void gbc_futex_wake(uint32_t *a) { syscall(SYS_futex, a, FUTEX_WAK
 
 static inline void gbc_cpu_relax(void) { __builtin_ia32_pause(); }
 
+#ifdef GBC_LOCKSTATS
+/* debug builds (cc -DGBC_LOCKSTATS): lock acquisitions, printed at exit */
+static int64_t gbc_lockstat[3][2]; /* sched, qmu, tmu; all, contended */
+static inline void gbc_lockstat_add(uint32_t *mu, int contended) {
+	int i = mu == &gbc_sched_mu ? 0 : mu == &gbc_qmu ? 1 : 2;
+	__atomic_add_fetch(&gbc_lockstat[i][contended], 1, __ATOMIC_RELAXED);
+}
+static void gbc_lockstat_print(void) {
+	fprintf(stderr, "gbc: lock acquisitions: sched %lld (%lld contended), runq %lld (%lld), timers %lld (%lld)\n",
+	        (long long)gbc_lockstat[0][0], (long long)gbc_lockstat[0][1], (long long)gbc_lockstat[1][0],
+	        (long long)gbc_lockstat[1][1], (long long)gbc_lockstat[2][0], (long long)gbc_lockstat[2][1]);
+}
+#else
+#define gbc_lockstat_add(mu, c) ((void)0)
+#endif
+
 __attribute__((noinline)) static void gbc_mu_slow(uint32_t *mu) {
+	gbc_lockstat_add(mu, 1);
 	for (int i = 0; i < 400; i++) {
 		uint32_t c = 0;
 		if (__atomic_compare_exchange_n(mu, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
@@ -1513,6 +1532,7 @@ __attribute__((noinline)) static void gbc_mu_slow(uint32_t *mu) {
 	while (__atomic_exchange_n(mu, 2, __ATOMIC_ACQUIRE) != 0) gbc_futex_wait(mu, 2, NULL);
 }
 static inline void gbc_mu_lock(uint32_t *mu) {
+	gbc_lockstat_add(mu, 0);
 	uint32_t c = 0;
 	if (!__atomic_compare_exchange_n(mu, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) gbc_mu_slow(mu);
 }
@@ -1783,6 +1803,15 @@ static bool gbc_anywork(void) {
 
 static void *gbc_mstart(void *p);
 
+/* Reserve a P: false if all gbc_maxprocs are held. */
+static bool gbc_takep(void) {
+	int n = __atomic_load_n(&gbc_nactive, __ATOMIC_RELAXED);
+	while (n < gbc_maxprocs)
+		if (__atomic_compare_exchange_n(&gbc_nactive, &n, n + 1, false, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED))
+			return true;
+	return false;
+}
+
 /* Start a spinning worker (an idle one, or a new thread) if a P is free
  * and no worker is already looking for work. The caller's queue store is
  * ordered before this check by a locked instruction (the runnext
@@ -1794,11 +1823,16 @@ static void gbc_wakep(void) {
 	if (__atomic_load_n(&gbc_nactive, __ATOMIC_RELAXED) >= gbc_maxprocs) return;
 	int z = 0;
 	if (!__atomic_compare_exchange_n(&gbc_nspinning, &z, 1, false, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) return;
+	if (!gbc_takep()) {
+		__atomic_sub_fetch(&gbc_nspinning, 1, __ATOMIC_SEQ_CST);
+		return;
+	}
 	gbc_mu_lock(&gbc_qmu);
 	gbc_m *m = gbc_midle;
 	bool fresh = !m;
-	if (gbc_nactive >= gbc_maxprocs || (fresh && gbc_nm >= gbc_maxthreads)) {
+	if (fresh && gbc_nm >= gbc_maxthreads) {
 		gbc_mu_unlock(&gbc_qmu);
+		__atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
 		__atomic_sub_fetch(&gbc_nspinning, 1, __ATOMIC_SEQ_CST);
 		return;
 	}
@@ -1813,7 +1847,6 @@ static void gbc_wakep(void) {
 		__atomic_store_n(&gbc_allm, m, __ATOMIC_RELEASE);
 		__atomic_store_n(&gbc_nm, gbc_nm + 1, __ATOMIC_RELAXED);
 	}
-	__atomic_store_n(&gbc_nactive, gbc_nactive + 1, __ATOMIC_RELAXED);
 	/* an idle m may read hasp meanwhile (gbc_runq_put from its timers) */
 	__atomic_store_n(&m->hasp, true, __ATOMIC_RELAXED);
 	m->spinning = true;
@@ -1882,7 +1915,7 @@ static gbc_g *gbc_timer_pop(void) {
 	return top;
 }
 
-/* Ready the sleepers whose deadline has passed. gbc_sched_mu held. */
+/* Ready the sleepers whose deadline has passed. gbc_tmu held. */
 static void gbc_timers_run(void) {
 	if (!gbc_ntimers) return;
 	int64_t now = gbc_nanotime();
@@ -1893,14 +1926,15 @@ static void gbc_timers_run(void) {
 static void gbc_timers_poll(void) {
 	int64_t next = __atomic_load_n(&gbc_tnext, __ATOMIC_RELAXED);
 	if (next == INT64_MAX || next > gbc_nanotime()) return;
-	gbc_lock();
+	gbc_mu_lock(&gbc_tmu);
 	gbc_timers_run();
-	gbc_unlock();
+	gbc_mu_unlock(&gbc_tmu);
 }
 
 /* The current goroutine cur stops running (it parked, sleeps, yields or
  * exited): switch to the next local goroutine, or to g0, which looks
- * further. With GBC_POST_UNLOCK the scheduler lock is held. */
+ * further. With GBC_POST_UNLOCK (GBC_POST_TUNLOCK) the scheduler (timer)
+ * lock is held. */
 static void gbc_schedule(gbc_g *cur, int post, bool dead) {
 	gbc_m *m = gbc_getm();
 	gbc_g *next = NULL;
@@ -1932,7 +1966,7 @@ static void gbc_ready(gbc_g *g) {
 }
 
 /* Wake the timer worker (or an idle one) to recompute its timeout.
- * gbc_sched_mu held. */
+ * gbc_tmu held. */
 static void gbc_timer_kick(void) {
 	gbc_m *m = gbc_timerm;
 	if (!m) {
@@ -1955,7 +1989,7 @@ static void gbc_idle(gbc_m *m) {
 		if (w == 1) break;
 		struct timespec ts, *tp = NULL;
 		if (__atomic_load_n(&gbc_tnext, __ATOMIC_RELAXED) != INT64_MAX) {
-			gbc_lock();
+			gbc_mu_lock(&gbc_tmu);
 			gbc_timers_run(); /* a due timer's goroutine may get this worker a P */
 			if (gbc_ntimers && (!gbc_timerm || gbc_timerm == m)) {
 				__atomic_store_n(&gbc_timerm, m, __ATOMIC_RELAXED);
@@ -1965,21 +1999,21 @@ static void gbc_idle(gbc_m *m) {
 				ts.tv_nsec = d % 1000000000;
 				tp = &ts;
 			}
-			gbc_unlock();
+			gbc_mu_unlock(&gbc_tmu);
 		}
 		if (w == 2 && !__atomic_compare_exchange_n(&m->wake, &w, 0, false, __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE))
 			continue; /* handed a P meanwhile */
 		gbc_futex_wait(&m->wake, 0, tp);
 		if (__atomic_load_n(&gbc_timerm, __ATOMIC_RELAXED) == m) {
-			gbc_lock();
+			gbc_mu_lock(&gbc_tmu);
 			if (gbc_timerm == m) __atomic_store_n(&gbc_timerm, NULL, __ATOMIC_RELAXED);
-			gbc_unlock();
+			gbc_mu_unlock(&gbc_tmu);
 		}
 	}
 	if (__atomic_load_n(&gbc_timerm, __ATOMIC_RELAXED) == m) {
-		gbc_lock();
+		gbc_mu_lock(&gbc_tmu);
 		if (gbc_timerm == m) __atomic_store_n(&gbc_timerm, NULL, __ATOMIC_RELAXED);
-		gbc_unlock();
+		gbc_mu_unlock(&gbc_tmu);
 	}
 }
 
@@ -1987,7 +2021,7 @@ static void gbc_idle(gbc_m *m) {
 static void gbc_stopm_locked(gbc_m *m) {
 	if (m->hasp) {
 		m->hasp = false;
-		__atomic_store_n(&gbc_nactive, gbc_nactive - 1, __ATOMIC_RELAXED);
+		__atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
 	}
 	m->idle = true;
 	m->idlenext = gbc_midle;
@@ -2207,6 +2241,9 @@ static void gbc_sched_init(void) {
 		pthread_attr_destroy(&sa);
 	}
 #endif
+#ifdef GBC_LOCKSTATS
+	atexit(gbc_lockstat_print);
+#endif
 	gbc_sigsetup();
 	gbc_sched_on = true;
 }
@@ -2291,8 +2328,8 @@ typedef struct gbc_chan {
 } gbc_chan;
 
 typedef struct gbc_wg {
-	int64_t n;      /* running goroutines started by Go */
-	gbc_g *waiter;
+	uint64_t state; /* running goroutines started by Go << 1 | a waiter is registered (atomic) */
+	gbc_g *waiter;  /* the goroutine parked in Wait (under the lock) */
 } gbc_wg;
 
 __attribute__((noreturn, cold)) static void gbc_deadlock(void) {
@@ -2300,6 +2337,24 @@ __attribute__((noreturn, cold)) static void gbc_deadlock(void) {
 	fprintf(stderr, "fatal error: all goroutines are asleep - deadlock!\n");
 	fflush(stderr);
 	_Exit(2);
+}
+
+/* WaitGroup (M25): starting and finishing a goroutine is one atomic
+ * operation on state; the scheduler lock is taken only when the count
+ * reaches zero while Wait has registered itself (bit 0), as in Go. The
+ * WaitGroup lives on the waiter's stack: a Done that finds no waiter
+ * never touches it again, and one that finds a waiter readies it under
+ * the lock, before which Wait cannot return. */
+static inline void gbc_wg_add(gbc_wg *wg) { __atomic_add_fetch(&wg->state, 2, __ATOMIC_SEQ_CST); }
+
+static void gbc_wg_done(gbc_wg *wg) {
+	uint64_t s = __atomic_sub_fetch(&wg->state, 2, __ATOMIC_SEQ_CST);
+	if (s != 1) return; /* goroutines left, or nobody waiting */
+	gbc_lock();
+	gbc_g *w = wg->waiter;
+	wg->waiter = NULL;
+	gbc_ready(w);
+	gbc_unlock();
 }
 
 /* Block forever (operations on nil channels, empty select). */
@@ -2652,7 +2707,8 @@ static void gbc_postswitch(gbc_m *m) {
 	m->post = GBC_POST_NONE;
 	switch (post) {
 	case GBC_POST_UNLOCK:
-		gbc_unlock();
+	case GBC_POST_TUNLOCK:
+		gbc_mu_unlock(post == GBC_POST_UNLOCK ? &gbc_sched_mu : &gbc_tmu);
 		/* a worker switching between goroutines directly never reaches
 		 * g0: run due timers here (not before the switch, where a short
 		 * sleep could ready the goroutine still running on this stack) */
@@ -2677,16 +2733,7 @@ __attribute__((noreturn)) static void gbc_goexit(gbc_g *g) {
 	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
 	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
 	gbc_allocs = gbc_frees = gbc_bytes = 0;
-	gbc_wg *wg = g->wg;
-	if (wg) {
-		gbc_lock();
-		if (--wg->n == 0 && wg->waiter) {
-			gbc_g *w = wg->waiter;
-			wg->waiter = NULL;
-			gbc_ready(w);
-		}
-		gbc_unlock();
-	}
+	if (g->wg) gbc_wg_done(g->wg);
 	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
 	if (n > 0 && __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n) gbc_deadlock();
 	gbc_schedule(g, GBC_POST_FREE, true);
@@ -2713,11 +2760,7 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	g->rng = (__atomic_add_fetch(&gbc_gseq, 1, __ATOMIC_RELAXED) * 0x9E3779B97F4A7C15ull) ^ (uint64_t)(uintptr_t)g;
 	g->rng |= 1;
 	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
-	if (wg) {
-		gbc_lock();
-		wg->n++;
-		gbc_unlock();
-	}
+	if (wg) gbc_wg_add(wg);
 	gbc_runq_put(g);
 }
 
@@ -2726,12 +2769,12 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 static void gbc_usleep(int64_t ns) {
 	if (ns <= 0) return;
 	gbc_g *g = gbc_me();
-	gbc_lock();
+	gbc_mu_lock(&gbc_tmu);
 	int64_t now = gbc_nanotime();
 	g->when = ns > INT64_MAX - now ? INT64_MAX : now + ns;
 	gbc_timer_push(g);
 	if (gbc_timers[0] == g) gbc_timer_kick();
-	gbc_schedule(g, GBC_POST_UNLOCK, false);
+	gbc_schedule(g, GBC_POST_TUNLOCK, false);
 }
 
 /* runtime.Gosched: let other goroutines run (the caller goes to the
@@ -2762,25 +2805,23 @@ static void gbc_entersyscall(void) {
 		last = g;
 		n++;
 	}
-	gbc_mu_lock(&gbc_qmu);
-	if (n) gbc_glob_push(first, last, n);
+	if (n) {
+		gbc_mu_lock(&gbc_qmu);
+		gbc_glob_push(first, last, n);
+		gbc_mu_unlock(&gbc_qmu);
+	}
 	m->hasp = false;
-	__atomic_store_n(&gbc_nactive, gbc_nactive - 1, __ATOMIC_RELAXED);
-	gbc_mu_unlock(&gbc_qmu);
+	__atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&gbc_runqn, __ATOMIC_RELAXED) > 0) gbc_wakep();
 }
 
 static void gbc_exitsyscall(void) {
 	if (!gbc_sched_on) return;
 	gbc_m *m = gbc_getm();
-	gbc_mu_lock(&gbc_qmu);
-	if (gbc_nactive < gbc_maxprocs) {
-		__atomic_store_n(&gbc_nactive, gbc_nactive + 1, __ATOMIC_RELAXED);
+	if (gbc_takep()) {
 		m->hasp = true;
-		gbc_mu_unlock(&gbc_qmu);
 		return;
 	}
-	gbc_mu_unlock(&gbc_qmu);
 	/* no P: to g0, which queues this goroutine and goes idle */
 	gbc_switch(m, m->curg, &m->g0, GBC_POST_PUT, false);
 }
@@ -2802,12 +2843,8 @@ static void gbc_goexit(gbc_wg *wg) {
 	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
 	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
 	gbc_allocs = gbc_frees = gbc_bytes = 0;
+	if (wg) gbc_wg_done(wg);
 	gbc_lock();
-	if (wg && --wg->n == 0 && wg->waiter) {
-		gbc_g *w = wg->waiter;
-		wg->waiter = NULL;
-		gbc_ready(w);
-	}
 	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
 	if (n > 0 && __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n) gbc_deadlock();
 	gbc_unlock();
@@ -2828,10 +2865,8 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	gbc_gostart *st = (gbc_gostart *)malloc(sizeof(gbc_gostart));
 	if (!st) gbc_oom();
 	*st = (gbc_gostart){entry, arg, wg};
-	gbc_lock();
 	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
-	if (wg) wg->n++;
-	gbc_unlock();
+	if (wg) gbc_wg_add(wg);
 	pthread_attr_t a;
 	pthread_attr_init(&a);
 	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
@@ -2857,13 +2892,24 @@ static int64_t gbc_gomaxprocs(void) {
 #endif
 
 static void gbc_wg_wait(gbc_wg *wg) {
+	uint64_t s = __atomic_load_n(&wg->state, __ATOMIC_SEQ_CST);
+	if (s == 0) return;
 	gbc_g *me = gbc_me();
 	gbc_lock();
-	while (wg->n > 0) {
-		wg->waiter = me;
-		gbc_park(me);
-		gbc_lock();
+	wg->waiter = me;
+	for (;;) {
+		if (s >> 1 == 0) {
+			/* all done (a Done that saw the waiter bit readied us) */
+			__atomic_store_n(&wg->state, 0, __ATOMIC_SEQ_CST);
+			break;
+		}
+		if (__atomic_compare_exchange_n(&wg->state, &s, s | 1, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+			gbc_park(me); /* readied by the last gbc_wg_done */
+			s = __atomic_load_n(&wg->state, __ATOMIC_SEQ_CST);
+			gbc_lock();
+		}
 	}
+	wg->waiter = NULL;
 	gbc_unlock();
 }
 

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - **Session:** 2026-11-16, implementation: all five tasks done (T1 d5124c1, T2 3b59990, T3 911d52e, T4 b08aa8e, T5 8471f8f); maintenance fix 00afdbd.
-- **Next action:** close-out in a planning session. Open: the intermittent LeakSanitizer report in `conc_*/user` under the full `make sanitize` run (see Blockers).
+- **Next action:** close-out in a planning session. The LeakSanitizer flake noted under Blockers was fixed in M25 T1.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -26,7 +26,7 @@
 - (none open)
 
 ## Blockers
-- (not M24's) `make sanitize` intermittently reports a 96-byte leak in `conc_abort/user` and `conc_goroutine_panic/user` when the whole suite runs in parallel; each passes 6/6 alone. Pre-existing (seen during M22). Candidate maintenance item: find the allocation (C main, user scheduler) that is unreachable only under load.
+- (resolved) the intermittent 96-byte LeakSanitizer report in `conc_abort/user` and `conc_goroutine_panic/user` under the full `make sanitize` run: fixed in M25 T1 (a7e6044), the main goroutine's stack was not yet an LSan root when another thread ended the program mid-switch.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
