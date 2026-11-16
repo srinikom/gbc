@@ -1,0 +1,119 @@
+# 0024 — Go compatibility gaps
+
+Status: accepted (M22, 2026-11-16). Builds on 0014 (`fmt`), 0019 (variadics), 0020
+(named results), 0021 (embedding), 0016 (translator).
+
+## Motivation
+
+Four kinds of ordinary Go are rejected for no ownership reason; each shows up
+in the unresolved questions of an earlier proposal:
+
+| Go code | GBC today |
+|---------|-----------|
+| `fmt.Println(pair())`, `take(pair())` | `error[type]: multiple-value pair(...) in single-value context` (0020) |
+| `fmt.Printf("%T %*d %#v", …)` | `error[type]: fmt.Printf format has unsupported verb %T` (0019, 0023) |
+| `type T struct{ int; name string }` | `error[type]: embedded field type int must be a type name …` (0021) |
+| `func scale(k float64, xs ...float64)` that writes `xs[i]`, called as `scale(2, s...)` | `gbc translate`: "s is used after it was moved" (0019's `...mut T`) |
+
+## Decisions
+
+1. **Multi-value call arguments.** `f(g())`, where `g` returns exactly what
+   `f`'s parameters take (the trailing results fill a variadic parameter, as
+   in Go), means `t1, …, tn := g(); f(t1, …, tn)` with the temporaries
+   living until the end of the statement. Owned results move into the
+   parameters (Copy results are copied); results `f` does not consume are
+   destroyed at the end of the statement, also while unwinding. Reference
+   results keep their loans, as for the results of one call (0008). This
+   applies to functions, methods, function values, `go` and `defer`
+   (whose operands are evaluated at the statement, as in Go; variadic
+   callees stay rejected there, 0019), and to every `fmt` printing
+   function: `fmt.Println(g())` prints the results as operands, and
+   `fmt.Printf(g())` uses the first result as a run-time format (0019).
+   Builtins (`append`, `clone`, `len`, …) do not accept it.
+2. **`%T` prints GBC's spelling** of the operand's type. Types Go also has
+   print as Go prints them (`int`, `main.P`, `*main.P` for a box, `[]int`,
+   `map[string]int`, `main.Pair[int,string]`); GBC-only types print as
+   written in GBC (`view[int]`, `ref[main.P]`, `mutex[int]`, `rc[main.Node]`,
+   `*func() int`). An interface operand prints its dynamic type; a boxed
+   basic value prints its value's type (`int`, 0019). A translated program
+   can therefore differ from Go where a `[]int` parameter became
+   `view[int]`.
+3. **Widths, precisions and flags.** `*` widths and precisions (`%*d`,
+   `%.*f`, `%-*s`) take `int` operands; a non-`int` operand is reported at
+   compile time for constant formats and printed as Go does
+   (`%!(BADWIDTH)`, `%!(BADPREC)`) for run-time formats. The space flag
+   (`% d`, `% x`) and `#` (`%#x`, `%#o`, `%#q`, `%#U`) follow Go.
+4. **`%#v` prints Go syntax** (`main.P{X:1}`, `[]int{1, 2}`,
+   `map[string]int{"a":1}`, `"s"`, `&main.P{X:1}` for a top-level box),
+   with one divergence: boxes nested inside values print as `&main.P{…}`
+   where Go prints `(*main.P)(0xc000…)`, the same divergence `%v` already
+   has. GBC-only types print in GBC spelling (`view[int]{1, 2}`).
+5. **Embedded basic types.** A predeclared basic type (`int`, `string`,
+   `bool`, `float64`, …) or a box of one (`*int`) may be embedded; the field
+   is named after the type (`t.int`, `T{int: 3}`). It promotes nothing
+   (basic types have no fields or methods), so the only change is the
+   field's name. Ownership is that of an ordinary field.
+6. **No `...mut T`.** A callee that writes its variadic elements is
+   expressed with a `mutview[T]` parameter, which GBC already has:
+   `scale(2, mut(s[:]))`. The translator maps Go variadics whose body
+   writes elements (and does not keep them) to a `mutview[T]` parameter:
+   `f(s...)` becomes `f(mut(s[:]))`, and `f(a, b)` a mutable view of a
+   temporary array, whose writes are discarded as Go's are. A variadic the
+   body keeps still becomes an owned `[]T` (0019).
+
+## Accepted examples
+
+```go
+func pair() (int, string) { return 1, "a" }
+func take(n int, s string) {}
+func sum(xs ...int) int { … }
+func two() (int, int) { return 1, 2 }
+
+fmt.Println(pair())             // 1 a
+take(pair())
+sum(two())                      // xs is a view of [1 2]
+defer take(pair())              // pair() runs now, take at exit
+
+fmt.Printf("%T %T\n", p, &p)    // main.P ref[main.P]
+fmt.Printf("%*d|%.*f\n", 5, 42, 2, 3.14159) //    42|3.14
+fmt.Printf("%#v %#x\n", p, 255) // main.P{X:1} 0xff
+
+type T struct {
+	int
+	name string
+}
+t := T{int: 3, name: "x"}
+t.int++
+```
+
+## Rejected examples
+
+```go
+func files() (os.File, os.File) { … }
+func one(f os.File) {}
+one(files())              // error[type]: too many arguments in call to one (have 2, want 1)
+x := clone(pair())        // error[type]: multiple-value pair(...) in single-value context
+fmt.Printf("%*d", "5", 1) // error[type]: fmt.Printf width * needs an int operand, have string
+go sum(two())             // error[unsupported]: go statement: sum is variadic … (0019)
+```
+
+## Ownership invariants
+
+* Each result of `g` is consumed exactly once: moved into a parameter, or
+  destroyed at the end of the statement (normal completion or unwinding).
+* `%T`, widths and flags only read operands; formatting never moves.
+* The translator's `mutview[T]` mapping inserts the same exclusive borrow
+  a hand-written `mut(s[:])` does, so conflicting uses of `s` during the
+  call are rejected as usual.
+
+## Compatibility impact
+
+Purely additive: no program accepted today changes meaning. More gocompat
+programs and translated programs compile. `%T` of GBC-only types and
+`%#v` of nested boxes differ from Go by design.
+
+## Unresolved questions
+
+* `%p` (addresses are not comparable with Go's output) stays unsupported.
+* `...mut[T]` lists of exclusive references are not provided; no use case
+  so far needs them.

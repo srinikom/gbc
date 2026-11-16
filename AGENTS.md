@@ -25,13 +25,13 @@ Every session is an **implementation** session unless the human says it is a
 
 ## Milestone lifecycle
 1. **Idea** → `plans/queued/<plan-id>.md` with a goal and open questions. Tasks are optional drafts until approval.
-2. **Planning session** → open questions answered, design proposal accepted, plan approved, tasks written; plan moves to `plans/active/`. Anything still undecided becomes its own task.
+2. **Planning session** → open questions answered, design proposal accepted, plan approved, tasks written; plan moves to `plans/active/`. Anything still undecided becomes its own task. Several plans may be active at once; their `priority` orders them.
 3. **Implementation sessions** → one task each (protocol below).
 4. **Plan changes** → the implementer files a request in Progress; a planning session approves it, adds a row to the plan's "Plan changes" table and edits the tasks file.
 5. **Close-out (planning session)** → retrospective written into the plan; lessons promoted to tests, AGENTS.md or design docs; `docs/limitations.md`, `docs/performance.md`, `docs/testing.md` updated; `status: done` and `shipped:` set; plan moved to `plans/done/`; Progress compacted.
 
 ## Session protocol (implementation, every session, in order)
-1. Find the active plan in `ROADMAP.md` → open `progress/<plan-id>.md`, read **Current State**. No active plan: stop and report.
+1. Choose the plan: the one the human names; otherwise, among the plans under Active in `ROADMAP.md`, the lowest priority number with a ready task (`todo`, deps `done`) and no task `in_progress`. Open `progress/<plan-id>.md`, read **Current State**. No such plan: stop and report.
 2. Read the plan: `plans/active/<plan-id>.md` and its `<plan-id>.tasks.yaml`.
 3. Run `make check` (it fails if the active plan is not approved). If it's red before you've changed anything, stop: record it in Progress and report.
 4. Pick **one** task (lowest ID with `status: todo` whose deps are `done`). Set it to `in_progress` with `owner` and `since`.
