@@ -1,8 +1,8 @@
 # Progress: M27-error-wrapping
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (298aa49), T2 (ed8308c), T3 (cccf488) done.
-- **Next action:** T4 (translator: `errors.As(err, &target)` rewrite, `%w`/`errors.Unwrap` pass-through).
+- **Session:** 2026-11-16, implementation: T1 (298aa49), T2 (ed8308c), T3 (cccf488), T4 (6614ac1) done.
+- **Next action:** T5 (docs: 0028 implemented + Tests section, README, porting checklist; make fuzz FUZZTIME=120s).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): `errors.As[T](&err)` returns `(ref[T], bool)` like a borrowing comma-ok assertion; the translator rewrites Go's `errors.As(err, &target)` (0028 decisions 5-6).
@@ -19,6 +19,8 @@
 - 2026-11-16 (T2, deviation): acceptance asked for a `// gocompat` error_chain.go, impossible with 0028's syntax; the fixture records its Go twin instead (as T3's acceptance does). Plan change request below to reword it.
 
 - 2026-11-16 (T3): `errors.As[T]` is a checker rewrite (in a two-value assignment) into `errors.__gbc_asWalk(err, <type-switch matcher>).(T)`: the walk is ordinary prelude code and the borrowing comma-ok assertion supplies the zero-value rule and the borrow of err. A generic prelude function was not possible: archetype checking rejects assertions to a type parameter and comma-ok to a type without a zero value.
+
+- 2026-11-16 (T4): the translator now writes `(*x) == nil` for every borrowed interface variable compared with nil (previously such comparisons were rejected by GBC as "never nil"); corpus output unchanged.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -45,3 +47,6 @@
 
 ### Session 4: 2026-11-16, implementation (T3)
 - errors.As[T] via checker rewrite + prelude walk; run/error_as (Go twin), fail/error_as, fail/error_as_borrow.
+
+### Session 5: 2026-11-16, implementation (T4)
+- Translator patterns for Unwrap methods, errors.Unwrap borrows and errors.As; translate/errwrap.go + fail/errwrap.go.

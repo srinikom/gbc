@@ -49,10 +49,13 @@ tasks:
     acceptance:
       - "testdata/translate/errwrap.go (wrapping, Is, As with a *PathError target, a custom Unwrap) translates without flags and matches go run"
       - "testdata/translate/fail: errors.As shapes the rewrite does not cover are rejected with CANNOT diagnostics"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "testdata/translate/errwrap.go: fmt.Errorf %w (sentinel and os errors), a custom (e *QueryError) Unwrap() error, errors.Is, errors.As with *os.PathError and *QueryError targets (if form and ok := form), errors.Unwrap in an if and a chain loop; translates without flags (errwrap.gbc.golden) and TestTranslateRun/errwrap prints exactly what go run prints: PASS (also with GBC_SANITIZE=1)"
+      - "testdata/translate/fail/errwrap.go: CANNOT for an Unwrap not returning a receiver field, errors.As whose target is not declared just before, inside a larger condition, target used after the if, target not &variable: TestTranslateFail/errwrap PASS"
+      - "make check green (TestTranslateCorpus unchanged); commit 6614ac1"
   - id: T5
     description: "Docs and fuzzing"
     deps: [T1, T2, T3, T4]
