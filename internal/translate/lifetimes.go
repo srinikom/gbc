@@ -533,10 +533,6 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 	if len(a.borrows) == 0 {
 		return a
 	}
-	if bs.spec.TypeParams != nil {
-		a.problems = append(a.problems, borrowProblem{pos: bs.spec.Name.Pos(), slice: allSlices,
-			msg: fmt.Sprintf("generic struct %s cannot borrow: GBC generic types have no lifetime parameters yet", name)})
-	}
 	if len(owns) > 0 {
 		for _, b := range a.borrows {
 			fi := t.storeField(b, bs)
@@ -1044,7 +1040,12 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 			if bs == nil {
 				continue
 			}
-			t.insertAt(ts.Name.End(), "[a lifetime]")
+			if ts.TypeParams != nil {
+				// a generic struct: lifetimes follow the type parameters (0026)
+				t.insertAt(ts.TypeParams.Closing, ", a lifetime")
+			} else {
+				t.insertAt(ts.Name.End(), "[a lifetime]")
+			}
 			st := ts.Type.(*ast.StructType)
 			k := 0
 			for _, fl := range st.Fields.List {
@@ -1202,5 +1203,9 @@ func (t *translator) borrowStructName(n *types.Named) (string, bool) {
 	if t.borrowStructs[n.Obj()] == nil {
 		return "", false
 	}
-	return strings.TrimSpace(t.typeString(n)) + "[a]", true
+	s := strings.TrimSpace(t.typeString(n))
+	if strings.HasSuffix(s, "]") {
+		return strings.TrimSuffix(s, "]") + ", a]", true // Iter[T, a] (0026)
+	}
+	return s + "[a]", true
 }

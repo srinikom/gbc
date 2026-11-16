@@ -33,9 +33,6 @@ type InClosure struct{ s []int }
 type InChan struct{ s []int }
 type InGo struct{ s []int }
 
-// A generic struct.
-type Gen[T any] struct{ s []T } // CANNOT "generic struct Gen cannot borrow"
-
 // A field pointing to a type that itself borrows.
 type Lexer struct{ src []byte }
 type Parser struct {
@@ -92,9 +89,6 @@ func main() {
 	done := make(chan bool)
 	go func() { fmt.Println(len(ig.s)); done <- true }() // CANNOT "InGo borrows and cannot be used by a goroutine"
 	<-done
-
-	g := Gen[int]{s: nums[:]}
-	fmt.Println(len(g.s))
 
 	lx := Lexer{src: src[:]}
 	ps := Parser{lx: &lx}

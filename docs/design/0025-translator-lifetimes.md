@@ -78,7 +78,8 @@ func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
    or slice field compared with `nil`, left unset in a literal, or used
    through a zero value (`var s S`); is stored in slices, maps, boxes,
    interfaces, owning closures, channels or goroutines (0008, 0010);
-   is generic (0023 has no lifetimes on generic types, until M24); or
+   is generic (0023 has no lifetimes on generic types, until M24: since
+   M24 a generic struct borrows like any other, `Iter[T any, a lifetime]`); or
    has a borrowing field pointing to a type that itself borrows (0008's
    one level). Diagnostics name the reason and mention `-rc` or `-clone`
    where those apply. No `rc` is introduced without `-rc`.
@@ -159,4 +160,5 @@ behave as Go's do (no clones are introduced by these rules).
   rejected while `a` holds `mut(st)` (the only such case met in M23).
 * Functions taking or returning borrowing structs (rejected; they would
   need a named lifetime on the function).
-* Borrowing generic structs (M24).
+* Borrowing generic structs: translated since M24 (0026), as
+  `type Iter[T any, a lifetime]`.

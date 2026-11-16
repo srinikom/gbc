@@ -52,7 +52,9 @@ tasks:
       - "requires M23 T1 done (cross-plan dependency); otherwise mark blocked"
       - "testdata/translate/generic_iter.go (a generic slice iterator struct and a [S ~[]E, E cmp.Ordered] helper) translates without flags and matches go run"
       - "the generic-struct case is removed from testdata/translate/fail/borrowing.go"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T5
     description: "Performance tracking, docs, fuzzing"

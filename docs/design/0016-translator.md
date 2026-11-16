@@ -296,7 +296,7 @@ pointers or sub-slices into a value's storage that 0025 cannot express:
 struct types that both own and borrow, compare a borrowing field with
 nil, leave one unset or have a zero value, are stored in slices, maps,
 boxes, interfaces, owning closures, channels or goroutines, are passed to
-or returned from functions, are generic, or point to another borrowing
+or returned from functions, or point to another borrowing
 struct; copies of a struct holding a `mut[T, a]`; nil-able pointer
 results not into a slice parameter, and element-pointer results stored,
 passed on, compared with another pointer or used after the slice is
