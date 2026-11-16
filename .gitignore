@@ -1,3 +1,5 @@
 /gbc
 *.out.bin
 /bench/results/*.tmp
+
+tmp/*
