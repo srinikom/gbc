@@ -7,7 +7,9 @@ tasks:
       - "docs/performance.md gains a compile-time table (gbc time, C size, gcc -O2 time per benchmark, plus the 5000-line single-function cases with short-lived and 1250 long-lived references), with date and commit"
       - "docs/limitations.md 'Compile time' entry and gbc_vs_rust.md updated to the measured numbers"
       - "go test ./internal/driver wall time recorded in progress as the baseline"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T2
     description: "Split the runtime into a static-inline hot-path header and an out-of-line rt unit; emit one C unit per stdlib and user package with a shared per-program header of static types and helpers (0027 decision 1)"

@@ -142,6 +142,52 @@ original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
+## Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)
+
+Where `gbc build` spends its time, best of 3, gcc 11.4 on 8 CPUs.
+`gbc` = `gbc emit-c` (parse, type and borrow check, C generation,
+process start); `gcc -O2` = the C compiler alone on that file with the
+driver's flags; `gbc build` = both. The two generated programs
+(`python3 bench/bigfunc_gen.py short|long`) are one 5000-line function
+with 1250 references, short-lived or all live to the end.
+
+| program | gbc (s) | C (KB) | gcc -O2 (s) | gbc build (s) |
+|---|---|---|---|---|
+| atomiccount | 0.00 | 123 | 0.42 | 0.42 |
+| binarytrees | 0.00 | 126 | 0.19 | 0.19 |
+| closures | 0.01 | 132 | 0.21 | 0.21 |
+| daisy | 0.00 | 125 | 0.48 | 0.48 |
+| deferloop | 0.01 | 134 | 0.21 | 0.21 |
+| fanin | 0.00 | 124 | 0.47 | 0.47 |
+| fib | 0.00 | 121 | 0.17 | 0.17 |
+| fileio | 0.06 | 357 | 1.09 | 1.17 |
+| generics | 0.01 | 165 | 0.43 | 0.44 |
+| maps | 0.01 | 136 | 0.29 | 0.29 |
+| mergesort | 0.01 | 131 | 0.20 | 0.21 |
+| mutexcount | 0.00 | 124 | 0.44 | 0.45 |
+| parsum | 0.00 | 127 | 0.51 | 0.50 |
+| pingpong | 0.00 | 124 | 0.47 | 0.49 |
+| rctree | 0.01 | 128 | 0.21 | 0.22 |
+| shapes | 0.01 | 143 | 0.41 | 0.42 |
+| sieve | 0.00 | 123 | 0.16 | 0.17 |
+| spawn | 0.00 | 126 | 0.45 | 0.45 |
+| strings | 0.00 | 125 | 0.24 | 0.25 |
+| textproc | 0.05 | 279 | 0.99 | 1.03 |
+| tokenize | 0.01 | 133 | 0.21 | 0.22 |
+| workerpool | 0.00 | 127 | 0.49 | 0.49 |
+| bigfunc short (generated) | 0.07 | 585 | 0.43 | 0.51 |
+| bigfunc long (generated) | 0.26 | 573 | 0.26 | 0.52 |
+
+gcc takes 95–100% of every build. The runtime headers alone are ~120 KB
+of C compiled into every program (`fib`'s whole file is 121 KB); the
+programs with threads (`pingpong`, `spawn`, …) take 0.45–0.5 s because
+the scheduler and synchronization runtime come in, and those importing
+`os`/`bufio`/`strings` (`fileio`, `textproc`) about 1 s. The borrow
+checker is cheap even on one huge function: 0.07 s with short-lived
+references, 0.26 s when all 1250 are live to the end (the earlier
+"4.5 s for a generated 5000-line main" in docs/limitations.md was
+measured before M11–M13's checker changes and is stale).
+
 ## Translator (M14, 2026-11-14)
 
 `bench/translate.sh` translates the Go twins in `bench/go/` and runs the

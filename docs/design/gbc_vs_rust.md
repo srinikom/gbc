@@ -110,8 +110,10 @@ anywhere a lifetime allows.
 ### Maturity and ecosystem
 
 * GBC is experimental: a subset of Go's standard library, Linux only, no
-  third-party modules, and borrow-checking time that grows quadratically
-  with the size of one function (see docs/limitations.md, "Compile time").
+  third-party modules, and builds dominated by recompiling the runtime
+  and standard library as C every time (0.2–1 s per program; see
+  docs/limitations.md, "Compile time"). Borrow checking itself is fast
+  (0.07–0.26 s for a 5000-line function).
 * Rust has a mature compiler, crates.io and a full standard library.
 
 ## In short

@@ -51,12 +51,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   `bufio.Writer` returns `ErrWriterFailed` after the first error;
   `File.Write` reports 0 bytes on a partial failure; Linux only (errno
   values and `O_*` flags).
-* Compile time: the borrow checker's loan dataflow keeps one loan bitset
-  per reference local per block, so its cost grows roughly
-  quadratically with the size of one function (a generated 5000-line
-  `main` took 4.5 s to check; the same code split into 60 functions,
-  65 ms). Very large literal-heavy functions also produce large C files
-  (1.5 MB, ~7–11 s with gcc -O1).
+* Compile time: the C compiler takes 95–100% of a build, because every
+  program recompiles the runtime (~120 KB of C) and the standard-library
+  packages it imports: 0.17 s for `fib`, ~0.45 s with goroutines, ~1 s
+  for programs using `os`/`bufio`/`strings` (docs/performance.md
+  "Compile time"; M26 caches and parallelizes this). The borrow
+  checker's loan dataflow grows with the number of references live at
+  once in one function: a generated 5000-line function checks in 0.07 s
+  with short-lived references and 0.26 s with 1250 live to the end.
+  Very large statement-heavy functions produce large C files: a
+  generated 5000-line function measured in the M26 planning session
+  emitted 1.1 MB of C that gcc -O2 compiled in 10 s.
 
 * Packages (M13.1): no third-party modules (`require`), vendoring or
   separate compilation (the whole program is one C file); package-level
