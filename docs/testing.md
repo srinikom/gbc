@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 100 programs, golden stdout, built with the leak check
+* `testdata/run/` — 101 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -32,7 +32,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `variadic_drop`; M18: `named_results`; M19: `embed` (gocompat) and
   `embed_own`; M20: `defer_loop` (gocompat) and `defer_loop_drop`; M21:
   `generics` (gocompat) and `generics_own`; M22: `multi_value_args` (gocompat)
-  and `multi_value_args_drop`, `fmt_verbs` (gocompat), `fmt_types_gbc`, `fmt_gosyntax` (gocompat) and `fmt_gosyntax_gbc`, `embed_basic` (gocompat); `defer_fmt_dyn` (gocompat), `fmt_ref_box`). Fixtures run in a fresh temporary directory and may set
+  and `multi_value_args_drop`, `fmt_verbs` (gocompat), `fmt_types_gbc`, `fmt_gosyntax` (gocompat) and `fmt_gosyntax_gbc`, `embed_basic` (gocompat); `defer_fmt_dyn` (gocompat), `fmt_ref_box`; M24: `generics_borrow`). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
   `-sched=threads`; `// sched: user` restricts one to the scheduler). 27 are marked `// gocompat` and are also run with the Go
@@ -65,7 +65,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 66 programs, 577 `// ERROR category "message"`
+* `testdata/fail/` — 68 programs, 586 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -74,7 +74,10 @@ README.md §Testing and `make help`. Fixture conventions:
   uninitialized refs and Drop types, deferred borrows, unsupported features,
   type errors, recursive types, lifetime parameters on generic
   declarations (`generics_lifetimes_types.go`: order, counts, borrowed
-  type arguments), and an adversarial soundness regression set
+  type arguments; `generics_borrow.go`, `generics_borrow_types.go`:
+  wrong-lifetime stores and results reported once per generic
+  definition, borrowing generic structs outliving their data or stored
+  in slices, maps, boxes and channels), and an adversarial soundness regression set
   (`adversarial.go`: 16 would-be use-after-free / aliasing programs), and
   slice views (`views.go`, `views_types.go`: growth invalidation, writes
   through shared views, overlapping mutviews, returned views of locals,

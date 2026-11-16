@@ -20,7 +20,9 @@ tasks:
     acceptance:
       - "run fixture generics_borrow.go: a generic Iter[T, a] over view[T, a] advanced while earlier elements are in use, a generic Larger[T, a] result, a generic borrowing struct with Drop; destructor counters in the golden; make sanitize clean"
       - "fail fixture generics_borrow.go: wrong-lifetime results and stores, borrowing generic structs outliving their data or stored in slices/maps/boxes; each error reported once at the generic definition (no duplicate per instance)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T3
     description: "Constraints that refer to type parameters: type-set terms (~[]E, ~map[K]V), methods mentioning them, instantiated generic interfaces, core-type inference (0026 decisions 5 and 6)"

@@ -621,7 +621,12 @@ func (t *Type) String() string {
 			for _, l := range t.LifeArgs {
 				as = append(as, l.Name)
 			}
-			return t.Name.QualName() + "[" + strings.Join(as, ", ") + "]"
+			q := t.Name.QualName()
+			if t.Name.Origin != nil && strings.HasSuffix(q, "]") {
+				// a generic instance: Iter[int, a] (0026)
+				return strings.TrimSuffix(q, "]") + ", " + strings.Join(as, ", ") + "]"
+			}
+			return q + "[" + strings.Join(as, ", ") + "]"
 		}
 		return t.Name.QualName()
 	case Array:
