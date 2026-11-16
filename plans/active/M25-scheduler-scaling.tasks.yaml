@@ -8,7 +8,9 @@ tasks:
       - "make tsan and make sanitize green on conc_*, sched_*, sync_* and shared* fixtures"
       - "the deadlock and sleep-then-deadlock fixtures still report deadlock; a new fixture with goroutines repeatedly migrating between workers while parking passes 100 repetitions"
       - "spawn on 8 workers measured and recorded in progress (target <= 0.5 s is checked in T5)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T2
     description: "Timers, system-call returns and WaitGroup/channel wakeups ready goroutines through the new queues without taking a global lock on the fast path"
