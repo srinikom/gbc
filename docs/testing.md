@@ -65,14 +65,16 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 64 programs, 569 `// ERROR category "message"`
+* `testdata/fail/` — 65 programs, 575 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
   references to locals/owned params/boxes, dangling scopes, temporaries,
   mutability through shared refs, moves out of borrows/indices/Drop types,
   uninitialized refs and Drop types, deferred borrows, unsupported features,
-  type errors, recursive types, and an adversarial soundness regression set
+  type errors, recursive types, lifetime parameters on generic
+  declarations (`generics_lifetimes_types.go`: order, counts, borrowed
+  type arguments), and an adversarial soundness regression set
   (`adversarial.go`: 16 would-be use-after-free / aliasing programs), and
   slice views (`views.go`, `views_types.go`: growth invalidation, writes
   through shared views, overlapping mutviews, returned views of locals,

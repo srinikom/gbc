@@ -38,8 +38,6 @@ func notBorrowing(p Plain[a]) {} // ERROR type "Plain has no lifetime parameters
 
 func dup[a lifetime, a lifetime](x ref[int, a]) {} // ERROR type "lifetime a redeclared"
 
-func mixed[T any, a lifetime](x ref[T, a]) {} // ERROR unsupported "both type parameters and lifetime parameters"
-
 func tooMany[a lifetime](x ref[int, a, a]) {} // ERROR type "ref takes a type and an optional lifetime"
 
 func named[a lifetime](x ref[int, a]) ref[int, a] { return x }

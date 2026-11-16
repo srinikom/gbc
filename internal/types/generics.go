@@ -49,6 +49,7 @@ type TParam struct {
 // GenericFunc describes a generic function.
 type GenericFunc struct {
 	Params    []*TParam
+	Lifes     []string // lifetime parameters declared after the type parameters (0026)
 	Instances map[string]*Func
 	Pkg       *Package
 	bad       bool // the constraints did not resolve
@@ -57,6 +58,7 @@ type GenericFunc struct {
 // GenericType describes a generic (struct, ...) type.
 type GenericType struct {
 	Params    []*TParam
+	Lifes     []string // lifetime parameters declared after the type parameters (0026)
 	Instances map[string]*TypeName
 	Methods   []*genMethod
 	Pkg       *Package
@@ -84,26 +86,63 @@ func hasTypeParams(fl *ast.FieldList) bool {
 	return false
 }
 
+func isLifetimeField(f *ast.Field) bool {
+	id, ok := f.Type.(*ast.Ident)
+	return ok && id.Name == "lifetime"
+}
+
+// lifeOnly returns the lifetime fields of a (cloned) parameter list, or
+// nil: an instance of a generic declaration keeps its lifetime
+// parameters (0026 decision 1).
+func lifeOnly(fl *ast.FieldList) *ast.FieldList {
+	if fl == nil {
+		return nil
+	}
+	out := &ast.FieldList{Opening: fl.Opening, Closing: fl.Closing}
+	for _, f := range fl.List {
+		if isLifetimeField(f) {
+			out.List = append(out.List, f)
+		}
+	}
+	if len(out.List) == 0 {
+		return nil
+	}
+	return out
+}
+
 // typeParams collects the declared type parameters (constraints are
-// resolved later by resolveBounds).
-func (c *checker) typeParams(fl *ast.FieldList) ([]*TParam, bool) {
+// resolved later by resolveBounds) and the lifetime parameters that
+// follow them (0026 decision 1).
+func (c *checker) typeParams(fl *ast.FieldList) ([]*TParam, []string, bool) {
 	var out []*TParam
+	var lifes []string
 	seen := map[string]bool{}
 	for _, f := range fl.List {
-		if id, ok := f.Type.(*ast.Ident); ok && id.Name == "lifetime" {
-			c.errorf(f.Type.Pos(), diag.Unsupported, "a declaration cannot have both type parameters and lifetime parameters")
-			return nil, false
+		if isLifetimeField(f) {
+			for _, n := range f.Names {
+				if seen[n.Name] {
+					c.errorf(n.Pos(), diag.Type, "%s redeclared", n.Name)
+					return nil, nil, false
+				}
+				seen[n.Name] = true
+				lifes = append(lifes, n.Name)
+			}
+			continue
+		}
+		if len(lifes) > 0 {
+			c.errorf(f.Pos(), diag.Type, "lifetime parameters must follow type parameters")
+			return nil, nil, false
 		}
 		for _, n := range f.Names {
 			if seen[n.Name] {
 				c.errorf(n.Pos(), diag.Type, "%s redeclared", n.Name)
-				return nil, false
+				return nil, nil, false
 			}
 			seen[n.Name] = true
 			out = append(out, &TParam{Name: n.Name, Pos: n.Pos(), Expr: f.Type})
 		}
 	}
-	return out, true
+	return out, lifes, true
 }
 
 // resolveBounds resolves the constraints of ps in the current package.
@@ -140,7 +179,7 @@ func (c *checker) genericFuncDecl(fd *ast.FuncDecl) {
 		c.errorf(fd.Type.TypeParams.Pos(), diag.Type, "methods cannot have type parameters")
 		return
 	}
-	ps, ok := c.typeParams(fd.Type.TypeParams)
+	ps, lifes, ok := c.typeParams(fd.Type.TypeParams)
 	if !ok {
 		return
 	}
@@ -149,7 +188,7 @@ func (c *checker) genericFuncDecl(fd *ast.FuncDecl) {
 		return
 	}
 	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Pkg: c.pkgObj,
-		Generic: &GenericFunc{Params: ps, Instances: map[string]*Func{}, Pkg: c.pkgObj}}
+		Generic: &GenericFunc{Params: ps, Lifes: lifes, Instances: map[string]*Func{}, Pkg: c.pkgObj}}
 	if fd.Name.Name == "init" || fd.Name.Name == "main" {
 		c.errorf(fd.Name.Pos(), diag.Type, "func %s must have no type parameters", fd.Name.Name)
 		return
@@ -164,7 +203,7 @@ func (c *checker) genericFuncDecl(fd *ast.FuncDecl) {
 
 // genericTypeDecl declares a generic type.
 func (c *checker) genericTypeDecl(ts *ast.TypeSpec) {
-	ps, ok := c.typeParams(ts.TypeParams)
+	ps, lifes, ok := c.typeParams(ts.TypeParams)
 	if !ok {
 		return
 	}
@@ -174,7 +213,7 @@ func (c *checker) genericTypeDecl(ts *ast.TypeSpec) {
 	}
 	tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj,
 		resolved: true, Underlying: TInvalid,
-		Generic: &GenericType{Params: ps, Instances: map[string]*TypeName{}, Pkg: c.pkgObj}}
+		Generic: &GenericType{Params: ps, Lifes: lifes, Instances: map[string]*TypeName{}, Pkg: c.pkgObj}}
 	if ts.Name.Name == "_" {
 		return
 	}
@@ -226,11 +265,12 @@ func (c *checker) genericRecv(fd *ast.FuncDecl) (*TypeName, []string) {
 		}
 		names = append(names, n.Name)
 	}
-	if len(names) != len(tn.Generic.Params) {
-		c.errorf(e.Pos(), diag.Type, "receiver has %d type parameter(s), %s has %d", len(names), tn.Name, len(tn.Generic.Params))
+	np := len(tn.Generic.Params)
+	if len(names) != np && len(names) != np+len(tn.Generic.Lifes) {
+		c.errorf(e.Pos(), diag.Type, "receiver has %d type parameter(s), %s has %d", len(names), tn.Name, np)
 		return tn, nil
 	}
-	return tn, names
+	return tn, names[:np] // the lifetimes are introduced by the receiver type
 }
 
 // ---- constraints ----
@@ -657,7 +697,7 @@ func (c *checker) instantiateFunc(g *Func, targs []*Type, pos token.Pos) *Func {
 		return nil
 	}
 	fd := cloneAST(g.Decl)
-	fd.Type.TypeParams = nil
+	fd.Type.TypeParams = lifeOnly(fd.Type.TypeParams)
 	scope := bindScope(gf.Pkg, paramNames(gf.Params), targs)
 	arch := false
 	for _, t := range targs {
@@ -691,7 +731,7 @@ func (c *checker) instantiateType(tn *TypeName, targs []*Type, pos token.Pos) *T
 		return nil
 	}
 	spec := cloneAST(tn.Spec)
-	spec.TypeParams = nil
+	spec.TypeParams = lifeOnly(spec.TypeParams)
 	arch := false
 	for _, t := range targs {
 		arch = arch || hasArchetype(t)
@@ -699,6 +739,9 @@ func (c *checker) instantiateType(tn *TypeName, targs []*Type, pos token.Pos) *T
 	scope := bindScope(gt.Pkg, paramNames(gt.Params), targs)
 	inst := &TypeName{Name: tn.Name + "[" + typeListString(targs) + "]", Pos: tn.Pos, Spec: spec, Methods: map[string]*Func{},
 		ID: c.id(), Pkg: gt.Pkg, Origin: tn, TArgs: targs, TScope: scope, Archetype: arch}
+	if spec.TypeParams != nil {
+		inst.LifeParams, _ = c.lifetimeParams(spec.TypeParams, nil) // a borrowing struct (0026)
+	}
 	gt.Instances[key] = inst
 	c.instDepth++
 	c.inPackage(gt.Pkg, func() {
@@ -759,15 +802,35 @@ func (c *checker) genericTypeInstance(e ast.Expr, tn *TypeName, args []ast.Expr)
 	if tn.Generic.bad {
 		return TInvalid
 	}
-	targs, ok := c.typeArgs(args, tn.Generic.Params, tn.Name, e.Pos(), false)
-	if !ok || !c.checkTypeArgs(targs, tn.Generic.Params, tn.Name, e.Pos()) {
+	gt := tn.Generic
+	var lifeArgs []ast.Expr
+	if n := len(gt.Params); len(gt.Lifes) > 0 && len(args) > n {
+		args, lifeArgs = args[:n], args[n:] // G[T, a]: lifetimes follow (0026 decision 3)
+		if len(lifeArgs) != len(gt.Lifes) {
+			c.errorf(e.Pos(), diag.Type, "%s has %d lifetime parameter(s), got %d", tn.Name, len(gt.Lifes), len(lifeArgs))
+			return TInvalid
+		}
+	}
+	targs, ok := c.typeArgs(args, gt.Params, tn.Name, e.Pos(), false)
+	if !ok || !c.checkTypeArgs(targs, gt.Params, tn.Name, e.Pos()) {
 		return TInvalid
 	}
 	inst := c.instantiateType(tn, targs, e.Pos())
 	if inst == nil {
 		return TInvalid
 	}
-	return inst.Type()
+	if lifeArgs == nil {
+		return inst.Type() // elided lifetimes
+	}
+	var ls []*Lifetime
+	for _, a := range lifeArgs {
+		l := c.lifetime(a)
+		if l == nil {
+			return TInvalid
+		}
+		ls = append(ls, l)
+	}
+	return inst.Instance(ls)
 }
 
 // ---- calls and inference ----

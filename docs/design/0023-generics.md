@@ -139,7 +139,7 @@ _ = Zero()                    // error[type]: in call to Zero, cannot infer T
 f := Id[int]                  // error[unsupported]: generic function Id can only be called ...
 var b Box                     // error[type]: cannot use generic type Box without instantiation
 func Fwd[T any](x T) T { return NeedsNum(x) } // error[type]: T does not satisfy Number (...)
-func Both[T any, a lifetime](x ref[T, a]) {}   // error[unsupported]: a declaration cannot have both type parameters and lifetime parameters
+func Both[a lifetime, T any](x ref[T, a]) {}   // error[type]: lifetime parameters must follow type parameters (0026; before M24 every mix was rejected)
 ```
 
 ## Compatibility impact
@@ -192,8 +192,10 @@ generic vector type; same source for both compilers) — see PROGRESS.
 
 ## Limitations / unresolved questions
 
-* Borrowing generics (type parameters together with lifetime
-  parameters; `ref`-typed type arguments) are not supported.
+* Borrowing generics: since M24 (0026) a generic declaration may declare
+  lifetime parameters after its type parameters
+  (`type Iter[T any, a lifetime]`); `ref`-typed type arguments remain
+  rejected.
 * Constraints cannot refer to type parameters (`interface{ Less(T) bool
   }`), and there is no core-type inference from constraints.
 * Generic function values, generic methods and generic type aliases are

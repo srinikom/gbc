@@ -56,8 +56,6 @@ func NeedsNum[T Number](x T) T { return x }
 
 func Fwd[T any](x T) T { return NeedsNum(x) } // ERROR type "T does not satisfy Number"
 
-func Both[T any, a lifetime](x ref[T, a]) {} // ERROR unsupported "both type parameters and lifetime parameters"
-
 func SelfRef[T interface{ Get() T }](x T) {} // ERROR unsupported "constraints that refer to type parameters"
 
 type Box[T any] struct{ v T }
