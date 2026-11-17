@@ -1,0 +1,25 @@
+plan: M31-goroutine-stacks
+tasks:
+  - id: T1
+    description: "Diagnose M25's chunked-stack mutexcount regression with perf (cycles, cache misses, page faults, scheduler functions); record the cause"
+    deps: []
+    acceptance:
+      - "perf profiles of mutexcount and daisy with today's stacks and with chunked stacks (8 workers) recorded in progress with the command lines; the cause of the regression stated with the evidence, or the candidates ruled out listed if no cause is found (then stop: plan change request)"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Stack allocation that meets the bar: the chosen design (chunked mapping without the regression, per-worker reuse of freed stacks, or both)"
+    deps: [T1]
+    acceptance:
+      - "daisy <= 0.15 s and no M25-table benchmark more than 5% slower (8 workers, best of 3, -release); numbers in progress with commit"
+      - "a stack-overflow fixture still reports the overflow via the guard page; all concurrency fixtures pass on both runtimes, under make sanitize and make tsan; TestSchedStress (5 seeds) with GBC_MAXPROCS 1, 2, 3, 4, 8, repeated 20 times"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Docs and final measurements"
+    deps: [T1, T2]
+    acceptance:
+      - "0017 stack allocation and unresolved questions, docs/limitations.md, docs/performance.md (M25 table refreshed) updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

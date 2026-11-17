@@ -1,0 +1,35 @@
+plan: M28-generic-function-values
+tasks:
+  - id: T1
+    description: "Explicit instances G[A...] as function values: checker, lowering, codegen; inside generic code with enclosing type parameters (0029 decisions 1 and 3)"
+    deps: []
+    acceptance:
+      - "run fixture generic_func_values.go (// gocompat): instances assigned to variables, passed as arguments, stored in struct fields and slices, called through; an instance used both as a value and in direct calls; a generic function passing G[T] on; output identical to go run"
+      - "fail fixture: lifetime-parameterized generic used as a value (0029 decision 5), wrong number of type arguments, a type argument violating the constraint"
+      - "the generated C contains one function per instance whether it is called, used as a value, or both (a test checks the count)"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Type-argument inference from the target function type: typed variables and fields, assignments, arguments, returns, composite literal elements (0029 decision 2)"
+    deps: [T1]
+    acceptance:
+      - "run fixture generic_func_infer.go (// gocompat) covering every target kind and inference after other arguments fix T (Map(xs, Show)); output identical to go run"
+      - "fail fixture: no target type (f := Show), target not determining every type parameter, signature mismatch (func(int) string vs ref[T]), each with the 0029 message"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Method values of generic types' instances; translator pass-through and corpus (0029 decisions 4 and 6)"
+    deps: [T1, T2]
+    acceptance:
+      - "run fixture: method values of Stack[int] and of a borrowing generic struct instance (0026), owning and borrowing receivers, matching the semantics of non-generic method values (0006)"
+      - "testdata/translate/generic_values.go translates without flags and prints what go run prints"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Docs and fuzzing"
+    deps: [T1, T2, T3]
+    acceptance:
+      - "0023, 0029 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md and docs/testing.md updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

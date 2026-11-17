@@ -1,0 +1,43 @@
+plan: M29-generic-stdlib
+tasks:
+  - id: T1
+    description: "The swap idiom: p, q = q, p on two places of one type is an in-place exchange for any type (0030 decision 1): checker, borrow checker, lowering, codegen"
+    deps: []
+    acceptance:
+      - "run fixture swap_idiom.go: exchanges of owned strings, slices, boxes and structs with Drop (destructor counters: nothing dropped or duplicated), fields of mut references, elements of slices, arrays and mutviews (i == j included), inside generic code with an unconstrained T; Copy-type cases also in a // gocompat fixture identical to go run"
+      - "fail fixture: view and ref places, different types, not-exactly-swapped operands for non-Copy types, a place borrowed across the statement"
+      - "make sanitize clean on the new fixtures"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "slices as a generic GBC package in stdlib/_src/slices with 0014's signatures; built-ins removed where the performance rule holds"
+    deps: [T1]
+    acceptance:
+      - "every slices function of 0014 implemented in GBC; existing fixtures (slices.go and the gocompat ones) unchanged; differential tests against Go pass"
+      - "performance per 0030 decision 5 recorded in docs/performance.md; functions missing the 10% bar keep their built-in and are listed"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "sort as a generic GBC package: Go's pdqsort and insertion/symMerge ported; Ints, Strings, Float64s, Slice, SliceStable, SliceIsSorted, Search*, plus sort.Interface with Sort, Stable, IsSorted (0030 decisions 3 and 4)"
+    deps: [T1, T2]
+    acceptance:
+      - "TestStdDifferentialSort extended with many equal keys and comparator ties: whole outputs identical to Go for every sort function"
+      - "run fixture sort_interface.go (sort.Sort/Stable/IsSorted on a user type with a mut Swap) matching its Go twin; sorting a slice of Drop types leaves destructor counts unchanged"
+      - "performance per 0030 decision 5 recorded; misses keep their built-in"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Remove the compiler's sort/slices tables and C helpers for every function now in the library; translator corpus check"
+    deps: [T2, T3]
+    acceptance:
+      - "internal/types/generic.go and internal/codegen/generic.go no longer contain the replaced functions (only documented exceptions remain); go test ./... green; TestTranslateCorpus outcomes unchanged"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Docs and fuzzing"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "0014 (sort stability change, sort.Interface), 0030 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md, docs/testing.md and docs/performance.md updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []

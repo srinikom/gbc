@@ -1,0 +1,87 @@
+# 0029 — Generic function values
+
+Status: accepted (M28, 2026-11-16). Builds on 0023 (generics), 0006
+(closures and function values), 0026 (borrowing generics).
+
+## Motivation
+
+Generic functions can only be called (0023). Go code that passes an
+instance as a value (`apply(xs, Show[int])`, `f := Max[float64]`, or a
+plain `Show` where a `func` type is expected) is rejected with "generic
+function values are not supported; wrap the call in a function literal".
+M24 split this out (queued as M28).
+
+## Decisions
+
+1. **Explicit instances are function values.** `G[A1, ..., An]` in a
+   value position (not called) denotes the instance `G[A1, ..., An]` as
+   an ordinary function value of its instantiated signature, exactly like
+   the name of a non-generic top-level function (0006: no captured state,
+   freely copyable). The instance is the one calls use: one compiled
+   function per type-argument list (0023's monomorphization), created at
+   the first use, call or value.
+2. **Inference from the target type**, as in Go: a generic function used
+   as a value without (all of) its type arguments, where the context has
+   a function type (a typed variable or field, an assignment to one, an
+   argument for a `func`-typed parameter, a return value, a composite
+   literal element), gets the missing type arguments by unifying its
+   signature with that function type (Go's rule, reusing 0023's
+   unification). No target type, or a target that does not determine
+   every type parameter, is an error.
+3. **Inside generic code** `G[T]` with the enclosing type parameter `T`
+   is an instance per instance of the enclosing declaration; the
+   archetype check (0023) checks it once with `T`'s archetype.
+4. **Method values of generic types' instances** (`s.Push` for
+   `s Stack[int]`) are method values as in 0006; generic methods do not
+   exist (Go has none).
+5. **Lifetime parameters.** A generic function that declares lifetime
+   parameters (0026) cannot be used as a value: function types carry no
+   lifetime parameters (0008), so the result's lifetime would be lost.
+   Elided signatures (`func(ref[T]) string`) are fine.
+6. **Translator:** passes these forms through (Go syntax is unchanged).
+
+## Accepted examples
+
+```go
+func Show[T any](x ref[T]) string { return fmt.Sprint(*x) }
+func Map[T, U any](xs view[T], f func(ref[T]) U) []U { ... }
+
+f := Show[int]                              // func(ref[int]) string
+fmt.Println(f(&3))                          // 3
+names := Map(ids[:], Show[int])             // explicit instance as an argument
+var g func(ref[string]) string = Show       // inferred: Show[string]
+labels := Map(words[:], Show)               // inferred from Map's parameter after T is known
+type Stack[T any] struct{ items []T }
+push := s.Push                              // method value of Stack[int]
+```
+
+## Rejected examples
+
+```go
+f := Show                                   // error[type]: cannot use generic function Show without instantiation
+var h func(int) string = Show               // error[type]: cannot use generic function Show as func(int) string value (Show's parameter is ref[T])
+func First[T any, a lifetime](xs view[T, a]) ref[T, a]
+p := First[int]                             // error[unsupported]: generic function First has lifetime parameters and cannot be used as a value
+```
+
+## Ownership invariants
+
+* An instance used as a value is a plain function value: it captures
+  nothing, owns nothing and is Copy; calls through it follow the
+  instance's parameter modes exactly as direct calls do.
+* Instances are the same code calls use, so their borrow checking is
+  0023's (the archetype check plus per-instance checking).
+
+## Compatibility impact
+
+Additive: programs that were rejected now compile. Go code using
+explicit instances and target-type inference compiles unchanged where its
+signatures are already GBC signatures (borrowed parameters).
+
+## Unresolved questions
+
+* Function types with lifetime parameters (would allow decision 5's
+  case).
+* Inference from later arguments in one call (`Map(xs, Show)` with `T`
+  known only from `xs`): included where Go's inference order gives it,
+  otherwise a written type argument is needed.

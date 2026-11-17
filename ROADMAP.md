@@ -7,13 +7,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(1/6 tasks done; approved 2026-11-16)_
-
-## Queued
-
-- [M28-generic-function-values](plans/queued/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string])
-- [M29-generic-stdlib](plans/queued/M29-generic-stdlib.md): Generic sort and slices library. Rewrite the sort/slices compiler built-ins as generic GBC library code
-- [M30-channel-locks](plans/queued/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock
-- [M31-goroutine-stacks](plans/queued/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs
+- [M28-generic-function-values](plans/active/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string]), with type arguments inferred from the target type _(0/4 tasks done; approved 2026-11-16)_
+- [M29-generic-stdlib](plans/active/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(0/5 tasks done; approved 2026-11-16)_
+- [M30-channel-locks](plans/active/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock _(0/4 tasks done; approved 2026-11-16)_
+- [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(0/3 tasks done; approved 2026-11-16)_
 
 ## Done
 

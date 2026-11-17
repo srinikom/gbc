@@ -1,0 +1,33 @@
+plan: M30-channel-locks
+tasks:
+  - id: T1
+    description: "Per-channel lock word for send, receive, close and len/cap; parking and wakeups through the run queues; lock order documented (channel lock, then gbc_qmu; never the scheduler lock while holding a channel lock unless the order says so)"
+    deps: []
+    acceptance:
+      - "all conc_*, sched_*, sync_* and shared* fixtures pass on both runtimes; TestSchedStress (5 seeds) and TestSchedBlockingRead pass with GBC_MAXPROCS 1, 2, 3, 4, 8, each repeated 20 times"
+      - "make tsan and make sanitize green on those fixtures; a lock profile (-DGBC_LOCKSTATS) of fanin and workerpool shows no scheduler-lock acquisition per send or receive"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "select locks its channels in address order (duplicates once) and parks on all of them; deadlock detection unchanged"
+    deps: [T1]
+    acceptance:
+      - "new stress fixture: goroutines selecting over overlapping channel sets in different orders, with close and default cases; 100 identical runs on 1, 2 and 8 workers, no hang (timeout)"
+      - "conc_deadlock, sync_deadlock and sched_sleep_deadlock still report the deadlock; TSan clean"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Contended lock path: brief spin, then futex sleep; tune on fanin and workerpool"
+    deps: [T1, T2]
+    acceptance:
+      - "fanin <= 0.40 s and workerpool <= 0.108 s (8 workers, best of 3, -release); no other M25-table benchmark more than 5% slower; numbers in progress with commit"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Milestone measurements and docs"
+    deps: [T1, T2, T3]
+    acceptance:
+      - "docs/performance.md table (date, commit, 1/2/8 workers) for fanin, workerpool, pingpong and the M25 table; 0017 channel locking and unresolved questions; docs/limitations.md and gbc_vs_go.md benchmark rows updated"
+      - "make fuzz FUZZTIME=120s finds nothing"
+    status: todo
+    evidence: []
