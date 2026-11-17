@@ -10,7 +10,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M28-generic-function-values](plans/active/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string]), with type arguments inferred from the target type _(4/4 tasks done; approved 2026-11-16)_
 - [M29-generic-stdlib](plans/active/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(1/5 tasks done; approved 2026-11-16)_
 - [M30-channel-locks](plans/active/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock _(4/4 tasks done; approved 2026-11-16)_
-- [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(0/3 tasks done; approved 2026-11-16)_
+- [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(1/3 tasks done; approved 2026-11-16)_
 
 ## Done
 

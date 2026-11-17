@@ -5,8 +5,14 @@ tasks:
     deps: []
     acceptance:
       - "perf profiles of mutexcount and daisy with today's stacks and with chunked stacks (8 workers) recorded in progress with the command lines; the cause of the regression stated with the evidence, or the candidates ruled out listed if no cause is found (then stop: plan change request)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "M25's chunked-stack mutexcount regression does not reproduce, neither on the M25 runtime (7d8b6a2: medians of 8 best-of-3 sets 179 vs 178 ms; perf stat -r 30: 0.213/0.191 s current vs 0.205/0.191 s chunked) nor on M30's (chunked within noise). Chunked and current mutexcount have the same perf stat counters (0.27 IPC, ~3k cache misses, 79 page faults). M25 measured best of 3 on a benchmark whose run-to-run spread is 125-260 ms, so its 0.24-0.43 s was most likely spread, not a cause; command lines and outputs in progress/M31 (T1 log)"
+      - "found instead: a real 10-20% mutexcount regression from the maintenance fix 78ca491 (a counter written at every park on gbc_tnext's cache line); fixed in 0a31e8b with TestSchedCounterAlone"
+      - "daisy profile (8 workers, perf record -g, user only at paranoid 2): idle workers' gbc_findrunnable/gbc_stealwork ~30% of samples; time split 1 worker 0.06 user / 0.13 sys. strace -c -f (1 worker): current 20 009 mmap + 20 005 mprotect (~4 us each); chunked 675 mmap + 20 005 mprotect (~7 us each, splitting one large mapping); ~22 300 page faults in both"
+      - "the bound: perf stat -r 10 daisy, 1/8 workers: current 0.202/0.223 s, chunked 0.186/0.203 s, chunked without the guard mprotect 0.089/0.106 s (Go 0.103 s). The per-stack guard costs ~0.1 s; the 0.15 s bar needs cheaper guards (plan change request)"
   - id: T2
     description: "Stack allocation that meets the bar: the chosen design (chunked mapping without the regression, per-worker reuse of freed stacks, or both)"
     deps: [T1]
