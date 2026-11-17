@@ -1393,9 +1393,9 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
  * stack) into a channel's queue and parks (gbc_park releases the lock);
  * the goroutine that completes the operation copies the value, unlinks
  * the sudog (and, for a select, its siblings) and readies it.
- * gbc_nblocked counts parked goroutines (changed under the lock, read
- * atomically): when it reaches the number of live goroutines (gbc_ngor,
- * atomic), nothing can ever wake them (deadlock). */
+ * gbc_gcount counts live and parked goroutines in one atomic word: when
+ * every live goroutine (main included) is parked, nothing can ever wake
+ * them (deadlock). */
 
 #ifdef GBC_USCHED
 /* ---- user-space scheduler (docs/design/0017-scheduler.md) ----
@@ -1514,9 +1514,17 @@ typedef struct gbc_m {
 static uint32_t gbc_sched_mu;      /* channels, WaitGroup waiters */
 static uint32_t gbc_qmu;           /* global run queue, idle workers, free goroutines */
 static uint32_t gbc_tmu;           /* timers */
-static int64_t gbc_ngor = 1;       /* live goroutines, main included (atomic) */
+/* Live goroutines (main included) << 32 | parked goroutines (not
+ * sleeping ones), in one atomic word: park, ready, start and exit each
+ * change it with one read-modify-write, whose result is a consistent pair
+ * for the deadlock check (two separate counters let an exiting goroutine
+ * compare a stale live count with a newer parked count). */
+static uint64_t gbc_gcount = 1ull << 32;
+#define GBC_G1 (1ull << 32)
+static inline int64_t gbc_ngor_of(uint64_t v) { return (int64_t)(v >> 32); }
+static inline int64_t gbc_nblk_of(uint64_t v) { return (int64_t)(v & 0xffffffffu); }
+static inline bool gbc_blocked_all(uint64_t v) { return gbc_ngor_of(v) > 0 && gbc_nblk_of(v) >= gbc_ngor_of(v); }
 static int64_t gbc_nlive = 1;      /* runtime.NumGoroutine: leaves before Done (atomic) */
-static int64_t gbc_nblocked;       /* parked goroutines, not sleeping ones (atomic) */
 static bool gbc_sched_on;
 static gbc_g gbc_gmain;
 static gbc_m *gbc_allm, *gbc_midle, *gbc_timerm;
@@ -1995,7 +2003,7 @@ __attribute__((noreturn, cold)) static void gbc_deadlock(void);
  * scheduler lock or a mutex's wait-queue lock) is held on entry and
  * released on return. */
 static void gbc_park_on(gbc_g *g, uint32_t *mu) {
-	if (__atomic_add_fetch(&gbc_nblocked, 1, __ATOMIC_SEQ_CST) >= __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST))
+	if (gbc_blocked_all(__atomic_add_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST)))
 		gbc_deadlock();
 	gbc_getm()->postmu = mu;
 	gbc_schedule(g, GBC_POST_UNLOCK, false);
@@ -2007,7 +2015,7 @@ static void gbc_park(gbc_g *g) { gbc_park_on(g, &gbc_sched_mu); }
  * counters with locked read-modify-writes, so each check sees a
  * consistent pair. */
 static void gbc_ready(gbc_g *g) {
-	__atomic_sub_fetch(&gbc_nblocked, 1, __ATOMIC_SEQ_CST);
+	__atomic_sub_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST);
 	gbc_runq_put(g);
 }
 
@@ -2302,9 +2310,17 @@ static gbc_g *gbc_me(void) {
 }
 #else
 static pthread_mutex_t gbc_sched_mu = PTHREAD_MUTEX_INITIALIZER;
-static int64_t gbc_ngor = 1;  /* live goroutines, main included */
+/* Live goroutines (main included) << 32 | parked goroutines (not
+ * sleeping ones), in one atomic word: park, ready, start and exit each
+ * change it with one read-modify-write, whose result is a consistent pair
+ * for the deadlock check (two separate counters let an exiting goroutine
+ * compare a stale live count with a newer parked count). */
+static uint64_t gbc_gcount = 1ull << 32;
+#define GBC_G1 (1ull << 32)
+static inline int64_t gbc_ngor_of(uint64_t v) { return (int64_t)(v >> 32); }
+static inline int64_t gbc_nblk_of(uint64_t v) { return (int64_t)(v & 0xffffffffu); }
+static inline bool gbc_blocked_all(uint64_t v) { return gbc_ngor_of(v) > 0 && gbc_nblk_of(v) >= gbc_ngor_of(v); }
 static int64_t gbc_nlive = 1; /* runtime.NumGoroutine: leaves before Done (atomic) */
-static int64_t gbc_nblocked;  /* parked goroutines */
 
 struct gbc_sudog;
 
@@ -2340,7 +2356,7 @@ __attribute__((noreturn, cold)) static void gbc_deadlock(void);
 /* Park the current goroutine until gbc_ready. The lock is held on entry
  * and released on return. */
 static void gbc_park(gbc_g *g) {
-	if (__atomic_add_fetch(&gbc_nblocked, 1, __ATOMIC_SEQ_CST) >= __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST))
+	if (gbc_blocked_all(__atomic_add_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST)))
 		gbc_deadlock();
 	while (!g->woken) pthread_cond_wait(&g->cv, &gbc_sched_mu);
 	g->woken = false;
@@ -2349,7 +2365,7 @@ static void gbc_park(gbc_g *g) {
 
 static void gbc_ready(gbc_g *g) {
 	g->woken = true;
-	__atomic_sub_fetch(&gbc_nblocked, 1, __ATOMIC_SEQ_CST);
+	__atomic_sub_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST);
 	pthread_cond_signal(&g->cv);
 }
 #endif
@@ -2782,11 +2798,10 @@ __attribute__((noreturn)) static void gbc_goexit(gbc_g *g) {
 	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
 	gbc_allocs = gbc_frees = gbc_bytes = 0;
 	/* leave NumGoroutine's count before Done can let Wait return; the
-	 * deadlock count (gbc_ngor) drops after Done readies the waiter */
+	 * deadlock count (gbc_gcount) drops after Done readies the waiter */
 	__atomic_sub_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (g->wg) gbc_wg_done(g->wg);
-	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
-	if (n > 0 && __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n) gbc_deadlock();
+	if (gbc_blocked_all(__atomic_sub_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST))) gbc_deadlock();
 	gbc_schedule(g, GBC_POST_FREE, true);
 	__builtin_unreachable();
 }
@@ -2810,7 +2825,7 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	g->sp = gbc_ctx_init(g->stk + GBC_GUARD + g->stksz, gbc_gstart);
 	g->rng = (__atomic_add_fetch(&gbc_gseq, 1, __ATOMIC_RELAXED) * 0x9E3779B97F4A7C15ull) ^ (uint64_t)(uintptr_t)g;
 	g->rng |= 1;
-	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST);
 	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (wg) gbc_wg_add(wg);
 	gbc_runq_put(g);
@@ -2899,8 +2914,7 @@ static void gbc_goexit(gbc_wg *wg) {
 	__atomic_sub_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST); /* see the user-space gbc_goexit */
 	if (wg) gbc_wg_done(wg);
 	gbc_lock();
-	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
-	if (n > 0 && __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n) gbc_deadlock();
+	if (gbc_blocked_all(__atomic_sub_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST))) gbc_deadlock();
 	gbc_unlock();
 	if (gbc_curg.cv_init) pthread_cond_destroy(&gbc_curg.cv);
 }
@@ -2919,7 +2933,7 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	gbc_gostart *st = (gbc_gostart *)malloc(sizeof(gbc_gostart));
 	if (!st) gbc_oom();
 	*st = (gbc_gostart){entry, arg, wg};
-	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST);
 	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (wg) gbc_wg_add(wg);
 	pthread_attr_t a;
@@ -2975,15 +2989,16 @@ static void gbc_free_env(void *p) { gbc_free(p); }
 
 /* Goroutines other than the current one that are still alive. */
 static int64_t gbc_others(void) {
-	return __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST) - 1;
+	return gbc_ngor_of(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST)) - 1;
 }
 
 /* Before the leak check at the end of main: wait until every other
  * goroutine has exited or is blocked forever. */
 static void gbc_quiesce(void) {
 	for (;;) {
-		int64_t n = __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST) - 1;
-		bool q = __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n;
+		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
+		int64_t n = gbc_ngor_of(v) - 1;
+		bool q = gbc_nblk_of(v) >= n;
 		if (q) {
 			if (n > 0) fprintf(stderr, "gbc: leak check skipped: %lld goroutine(s) still blocked\n", (long long)n);
 			return;
@@ -3189,8 +3204,9 @@ static void gbc_drop_globals(void) {
 	/* Give goroutines that are still running (typically finishing after
 	 * their last send) up to ~100ms to exit; blocked ones never will. */
 	for (int i = 0; i < 100; i++) {
-		int64_t others = __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST) - 1;
-		int64_t running = others - __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST);
+		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
+		int64_t others = gbc_ngor_of(v) - 1;
+		int64_t running = others - gbc_nblk_of(v);
 		if (others == 0 || running <= 0)
 			break;
 		gbc_usleep(1000000);

@@ -127,3 +127,28 @@ func TestSchedBlockingRead(t *testing.T) {
 		t.Fatalf("%v\n%s", err, stderr.String())
 	}
 }
+
+// TestSchedExitPark: goroutines exiting while main parks again must not
+// trip the deadlock check (a stale live count against a newer parked
+// count failed about one run in a hundred on 3-4 workers before the
+// counters shared one atomic word). Statistical: 150 runs per count.
+func TestSchedExitPark(t *testing.T) {
+	opts := BuildOptions{}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	if testing.Short() {
+		t.Skip("repeated runs")
+	}
+	exe := buildSched(t, "exitpark.go", &opts)
+	for _, procs := range []string{"3", "4"} {
+		for i := 0; i < 150; i++ {
+			cmd := schedCmd(exe, opts)
+			cmd.Env = append(os.Environ(), "GBC_MAXPROCS="+procs)
+			out, err := cmd.CombinedOutput()
+			if err != nil || string(out) != "ok\n" {
+				t.Fatalf("procs %s run %d: %v\n%s", procs, i, err, out)
+			}
+		}
+	}
+}

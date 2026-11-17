@@ -43,3 +43,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-11-16: run/sched_sleep sleepers 50 ms apart
 - `run/sched_sleep` failed under the sanitizers (ThreadSanitizer 1 of 6 runs, then `make sanitize` with the M26 T3 parallel unit builds adding load): on the threads runtime its sleepers are OS threads woken by the OS, and the 80 ms and 100 ms sleepers printed in swapped order. The sleepers are now 50 ms apart (50–250 ms); what the fixture checks is unchanged.
 
+
+### 2026-11-16: false deadlock report when a goroutine exits as main parks
+- Found by the M30 T1 repeated stress runs: `run/sched_numgoroutine` and `run/sched_daisy` occasionally died with "all goroutines are asleep - deadlock!" on 3–4 workers. It was already there before M30 (the HEAD build failed 2 of 1500 runs of `sched_numgoroutine` on 4 workers). An exiting goroutine decremented the live count (`gbc_ngor`), then read the parked count (`gbc_nblocked`) separately. In between, main could be readied by another goroutine, start the next round and park again, so the stale live count (1) was compared with the newer parked count (1). Both counts now share one atomic word (`gbc_gcount`: live << 32 | parked), and park, ready, start and exit check the value their own read-modify-write returns, on both runtimes. After the fix, 0 of 3000 runs failed.
+- Regression test `TestSchedExitPark` (`testdata/sched/exitpark.go`, 20 000 WaitGroup rounds, 150 runs each on 3 and 4 workers; statistical: the old runtime failed about 1 run in 100). It is skipped with `-short`.
