@@ -1526,7 +1526,14 @@ static uint32_t gbc_tmu;           /* timers */
  * change it with one read-modify-write, whose result is a consistent pair
  * for the deadlock check (two separate counters let an exiting goroutine
  * compare a stale live count with a newer parked count). */
-static uint64_t gbc_gcount = 1ull << 32;
+typedef struct gbc_gcount_line {
+	uint64_t v;
+	char pad[120];
+} gbc_gcount_line;
+/* alone on its cache lines: park and ready write it, and it shared one
+ * with gbc_tnext, which every switch reads (mutexcount +10-20%) */
+static gbc_gcount_line gbc_gcount_l __attribute__((aligned(128))) = {1ull << 32, {0}};
+#define gbc_gcount (gbc_gcount_l.v)
 #define GBC_G1 (1ull << 32)
 static inline int64_t gbc_ngor_of(uint64_t v) { return (int64_t)(v >> 32); }
 static inline int64_t gbc_nblk_of(uint64_t v) { return (int64_t)(v & 0xffffffffu); }
@@ -2346,7 +2353,12 @@ static pthread_mutex_t gbc_sched_mu = PTHREAD_MUTEX_INITIALIZER;
  * change it with one read-modify-write, whose result is a consistent pair
  * for the deadlock check (two separate counters let an exiting goroutine
  * compare a stale live count with a newer parked count). */
-static uint64_t gbc_gcount = 1ull << 32;
+typedef struct gbc_gcount_line {
+	uint64_t v;
+	char pad[120];
+} gbc_gcount_line;
+static gbc_gcount_line gbc_gcount_l __attribute__((aligned(128))) = {1ull << 32, {0}};
+#define gbc_gcount (gbc_gcount_l.v)
 #define GBC_G1 (1ull << 32)
 static inline int64_t gbc_ngor_of(uint64_t v) { return (int64_t)(v >> 32); }
 static inline int64_t gbc_nblk_of(uint64_t v) { return (int64_t)(v & 0xffffffffu); }

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"bufio"
+	"debug/elf"
 	"io"
 	"os"
 	"os/exec"
@@ -149,6 +150,45 @@ func TestSchedExitPark(t *testing.T) {
 			if err != nil || string(out) != "ok\n" {
 				t.Fatalf("procs %s run %d: %v\n%s", procs, i, err, out)
 			}
+		}
+	}
+}
+
+// TestSchedCounterAlone: the goroutine counter word, written by every
+// park and ready, must not share a cache line pair with other data (it
+// shared one with gbc_tnext, read at every switch: mutexcount on 8
+// workers ran 10-20% slower).
+func TestSchedCounterAlone(t *testing.T) {
+	opts := BuildOptions{}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "exitpark.go", &opts)
+	f, err := elf.Open(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	syms, err := f.Symbols()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at uint64
+	for _, s := range syms {
+		if s.Name == "gbc_gcount_l" {
+			at = s.Value
+		}
+	}
+	if at == 0 {
+		t.Fatal("no gbc_gcount_l symbol")
+	}
+	if at%128 != 0 {
+		t.Errorf("gbc_gcount_l at %#x, not 128-byte aligned", at)
+	}
+	for _, s := range syms {
+		if s.Name != "gbc_gcount_l" && s.Size > 0 && elf.ST_TYPE(s.Info) == elf.STT_OBJECT &&
+			s.Value < at+128 && s.Value+s.Size > at {
+			t.Errorf("%s (%#x, %d bytes) shares gbc_gcount_l's 128 bytes at %#x", s.Name, s.Value, s.Size, at)
 		}
 	}
 }
