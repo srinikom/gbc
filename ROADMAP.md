@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(3/6 tasks done; approved 2026-11-16)_
+- [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(4/6 tasks done; approved 2026-11-16)_
 - [M29-generic-stdlib](plans/active/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(1/5 tasks done; approved 2026-11-16)_
 - [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(1/3 tasks done; approved 2026-11-16)_
 
