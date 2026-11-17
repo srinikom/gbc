@@ -1515,6 +1515,7 @@ static uint32_t gbc_sched_mu;      /* channels, WaitGroup waiters */
 static uint32_t gbc_qmu;           /* global run queue, idle workers, free goroutines */
 static uint32_t gbc_tmu;           /* timers */
 static int64_t gbc_ngor = 1;       /* live goroutines, main included (atomic) */
+static int64_t gbc_nlive = 1;      /* runtime.NumGoroutine: leaves before Done (atomic) */
 static int64_t gbc_nblocked;       /* parked goroutines, not sleeping ones (atomic) */
 static bool gbc_sched_on;
 static gbc_g gbc_gmain;
@@ -2302,6 +2303,7 @@ static gbc_g *gbc_me(void) {
 #else
 static pthread_mutex_t gbc_sched_mu = PTHREAD_MUTEX_INITIALIZER;
 static int64_t gbc_ngor = 1;  /* live goroutines, main included */
+static int64_t gbc_nlive = 1; /* runtime.NumGoroutine: leaves before Done (atomic) */
 static int64_t gbc_nblocked;  /* parked goroutines */
 
 struct gbc_sudog;
@@ -2779,6 +2781,9 @@ __attribute__((noreturn)) static void gbc_goexit(gbc_g *g) {
 	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
 	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
 	gbc_allocs = gbc_frees = gbc_bytes = 0;
+	/* leave NumGoroutine's count before Done can let Wait return; the
+	 * deadlock count (gbc_ngor) drops after Done readies the waiter */
+	__atomic_sub_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (g->wg) gbc_wg_done(g->wg);
 	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
 	if (n > 0 && __atomic_load_n(&gbc_nblocked, __ATOMIC_SEQ_CST) >= n) gbc_deadlock();
@@ -2806,6 +2811,7 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	g->rng = (__atomic_add_fetch(&gbc_gseq, 1, __ATOMIC_RELAXED) * 0x9E3779B97F4A7C15ull) ^ (uint64_t)(uintptr_t)g;
 	g->rng |= 1;
 	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (wg) gbc_wg_add(wg);
 	gbc_runq_put(g);
 }
@@ -2873,7 +2879,7 @@ static void gbc_exitsyscall(void) {
 	gbc_switch(m, m->curg, &m->g0, GBC_POST_PUT, false);
 }
 
-static int64_t gbc_numgoroutine(void) { return __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST); }
+static int64_t gbc_numgoroutine(void) { return __atomic_load_n(&gbc_nlive, __ATOMIC_SEQ_CST); }
 static int64_t gbc_gomaxprocs(void) {
 	if (!gbc_sched_on) gbc_sched_init();
 	return gbc_maxprocs;
@@ -2890,6 +2896,7 @@ static void gbc_goexit(gbc_wg *wg) {
 	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
 	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
 	gbc_allocs = gbc_frees = gbc_bytes = 0;
+	__atomic_sub_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST); /* see the user-space gbc_goexit */
 	if (wg) gbc_wg_done(wg);
 	gbc_lock();
 	int64_t n = __atomic_sub_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
@@ -2913,6 +2920,7 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	if (!st) gbc_oom();
 	*st = (gbc_gostart){entry, arg, wg};
 	__atomic_add_fetch(&gbc_ngor, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
 	if (wg) gbc_wg_add(wg);
 	pthread_attr_t a;
 	pthread_attr_init(&a);
@@ -2931,7 +2939,7 @@ static void gbc_usleep(int64_t ns) {
 static void gbc_gosched(void) { sched_yield(); }
 static inline void gbc_entersyscall(void) {}
 static inline void gbc_exitsyscall(void) {}
-static int64_t gbc_numgoroutine(void) { return __atomic_load_n(&gbc_ngor, __ATOMIC_SEQ_CST); }
+static int64_t gbc_numgoroutine(void) { return __atomic_load_n(&gbc_nlive, __ATOMIC_SEQ_CST); }
 static int64_t gbc_gomaxprocs(void) {
 	long n = sysconf(_SC_NPROCESSORS_ONLN);
 	return n > 0 ? n : 1;
