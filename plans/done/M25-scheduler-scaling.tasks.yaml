@@ -66,10 +66,10 @@ tasks:
     description: "Milestone performance bar, docs"
     deps: [T1, T2, T3, T4]
     acceptance:
-      - "bench numbers (8 workers, best of 3) meet the plan's acceptance; table in docs/performance.md with date and commit; worker-scaling table refreshed"
+      - "bench numbers (8 workers, best of 3) meet the plan's acceptance as revised by the plan change of 2026-11-16 (measured numbers accepted); table in docs/performance.md with date and commit; worker-scaling table refreshed"
       - "0017 (run queues, scheduler lock, unresolved questions), docs/limitations.md and gbc_vs_go.md updated; TestNoGCDependencies green"
-    status: blocked
+    status: done
     evidence:
-      - "NOT MET (blocked, see progress Blockers and Plan change requests): 8 workers, best of 3, three sets on f276c6c: spawn 0.507/0.496/0.598 s (bar <= 0.5), daisy 0.204/0.207/0.208 s (bar <= 0.2), atomiccount 0.578/0.505/0.590 s (bar <= 0.561; its spread was 0.50-0.63 before M25 too)"
+      - "Bar revised at close-out (plan change 2026-11-16, measured numbers accepted). Measured: 8 workers, best of 3, three sets on f276c6c: spawn 0.507/0.496/0.598 s (bar <= 0.5), daisy 0.204/0.207/0.208 s (bar <= 0.2), atomiccount 0.578/0.505/0.590 s (bar <= 0.561; its spread was 0.50-0.63 before M25 too)"
       - "met: pingpong 0.050-0.052 s (Go 0.136), workerpool 0.134-0.136 (<= 0.154), mutexcount 0.126-0.139 (<= 0.374), parsum 0.082-0.083 (<= 0.088); table with date and commit and the worker-scaling table in docs/performance.md 'Scheduler scaling (M25)'"
       - "docs done (6cb4dba): 0017 Implementation (run queues, post-switch actions, locks, WaitGroup, deadlock detection, system calls) and Unresolved questions, docs/limitations.md scheduler and synchronization entries, gbc_vs_go.md benchmark rows; TestNoGCDependencies green (make check)"

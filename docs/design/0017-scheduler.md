@@ -370,14 +370,15 @@ Where it differs from the design above:
 
 * Per-channel locks: the scheduler lock is the most contended lock in
   channel-heavy programs on several workers (M25 T4, docs/performance.md
-  "Channel contention"); a plan change request is open. A single hot
+  "Channel contention"); queued as M30 (`plans/queued/M30-channel-locks.md`). A single hot
   channel (`fanin`) would not benefit from per-channel locks alone.
 * Stack mapping cost: each goroutine's stack is an `mmap` plus an
   `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
   its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping
   stacks in 8 MiB chunks halved the system calls (`daisy` 0.21 → 0.19 s)
   but made `mutexcount` 2× slower for a reason not found (not cache-set
-  aliasing, not structure layout), so it was not kept.
+  aliasing, not structure layout), so it was not kept. Queued as M31
+  (`plans/queued/M31-goroutine-stacks.md`).
 * Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
 * A way past `vm.max_map_count` for programs with more than ~32 000 live
   goroutines (grouped stacks without per-stack guards would need stack

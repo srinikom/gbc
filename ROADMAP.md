@@ -6,13 +6,14 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M25-scheduler-scaling](plans/active/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(4/5 tasks done; approved 2026-11-16)_
 - [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(1/5 tasks done; approved 2026-11-16)_
 
 ## Queued
 
 - [M28-generic-function-values](plans/queued/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string])
 - [M29-generic-stdlib](plans/queued/M29-generic-stdlib.md): Generic sort and slices library. Rewrite the sort/slices compiler built-ins as generic GBC library code
+- [M30-channel-locks](plans/queued/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock
+- [M31-goroutine-stacks](plans/queued/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs
 
 ## Done
 
@@ -46,4 +47,5 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M22-go-compat-gaps](plans/done/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(6/6 tasks done; shipped 2026-11-16)_
 - [M23-translator-lifetimes](plans/done/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(6/6 tasks done; shipped 2026-11-16)_
 - [M24-borrowing-generics](plans/done/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(5/5 tasks done; shipped 2026-11-16)_
+- [M25-scheduler-scaling](plans/done/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(5/5 tasks done; shipped 2026-11-16)_
 - [M27-error-wrapping](plans/done/M27-error-wrapping.md): Error wrapping. Single %w, Unwrap chains, errors.Is through chains, errors.As as a borrowing comma-ok _(5/5 tasks done; shipped 2026-11-16)_

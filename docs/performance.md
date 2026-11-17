@@ -271,6 +271,11 @@ spread. Go 1.26 with `GOMAXPROCS=8`.
 | parsum | 0.08 | 0.082 / 0.083 / 0.083 | 0.079 | ≤ 0.088: met |
 | fanin (new) | — | 0.507 / 0.482 / 0.480 | 0.314 | — |
 
+At close-out (2026-11-16) these numbers were accepted as M25's result:
+spawn beats Go, daisy's remaining cost is stack setup in the kernel
+(queued as M31), and atomiccount does not schedule in its loop. Channel
+paths still take the scheduler lock (queued as M30).
+
 Worker scaling (ms, best of 3, after T3):
 
 | benchmark | 1 worker | 2 workers | 8 workers |
