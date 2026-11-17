@@ -284,6 +284,7 @@ $ ./gbc build -stack=1M prog.go  # larger goroutine stacks (default 256K)
 $ ./gbc build -sched=threads prog.go  # one OS thread per goroutine
 $ GBC_MAXPROCS=2 ./prog            # worker threads for goroutines
 $ ./gbc emit-c prog.go      # inspect generated C
+$ ./gbc build -release prog.go  # one C file: slower build, fastest program
 $ ./gbc build -x prog.go    # show C compiler commands and cache hits
 $ GBC_JOBS=4 ./gbc build prog.go     # C units compiled at once (default: CPUs)
 $ GBC_CACHE=off ./gbc build prog.go  # no object cache
@@ -297,7 +298,10 @@ runtime, each standard-library package and each of your packages
 (docs/design/0027-build-cache.md). The runtime's and standard library's
 objects are cached in `$GBC_CACHE` (default: the user cache directory's
 `gbc` subdirectory), keyed by their C source, the C compiler and its
-flags, so a rebuild compiles only your packages.
+flags, so a rebuild compiles only your packages. Splitting costs some
+run time (gcc cannot inline the runtime into your code across units);
+`-release` compiles the whole program as one C file, without the cache,
+for the fastest program.
 
 `gbc translate` (docs/design/0016-translator.md) infers how each function
 uses its parameters and inserts the borrows GBC needs:

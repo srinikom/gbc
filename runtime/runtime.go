@@ -18,6 +18,17 @@ var uprint string
 // table of gbc_uprint.h spliced in).
 var Header = strings.Replace(header, "/* @GBC_UPRINT@ */\n", uprint, 1)
 
+// OneFile returns runtime source (Header or Std) for the one-file build
+// (-release, emit-c): a definition marked `/* @unit-inline */` is
+// `static inline` only so unit builds can inline it, and becomes plain
+// `static` (docs/design/0027-build-cache.md decision 5).
+func OneFile(src string) string {
+	return strings.ReplaceAll(src, UnitInline+"\nstatic inline ", UnitInline+"\nstatic ")
+}
+
+// UnitInline marks a runtime function that is inline in unit builds only.
+const UnitInline = "/* @unit-inline */"
+
 // Std holds the C implementations of standard-library externs
 // (docs/design/0014-stdlib.md), emitted only for programs that use them.
 //

@@ -85,6 +85,13 @@ suite (a few hundred builds) spends most of its time there.
      translation unit, no cache, no jobs) for full run-time speed;
      `bench/run.sh` and the performance tables use it, and a subset of
      the fixtures also runs in release mode.
+   Implemented in M26 T5: `BuildOptions.Release` writes `emit-c`'s file
+   and compiles and links it with one compiler command and the same
+   code flags as a unit build (no `-ffunction-sections`: there is
+   nothing to garbage-collect across units). `TestReleaseFixtures` runs
+   the gocompat, `conc_*` and `sync_*` fixtures in this mode (also under
+   `make sanitize` and `make tsan`); `TestReleaseOneFile` checks the
+   single command.
 
 ## Ownership and safety impact
 

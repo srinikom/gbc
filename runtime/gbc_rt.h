@@ -25,6 +25,13 @@
  * state and the allocation counters are per thread; channels, select and
  * WaitGroups share one scheduler lock, which also counts blocked
  * goroutines to detect deadlocks.
+ *
+ * Builds (docs/design/0027-build-cache.md): a unit build compiles the
+ * runtime's definitions separately (runtime/split.go), so fast paths the
+ * program calls are `static inline` to stay inlinable. A function marked
+ * `@unit-inline` is inline only for that reason: the one-file build
+ * (-release, emit-c) drops its `inline`, leaving gcc's own inlining
+ * choice, which keeps release binaries as small as before the split.
  */
 #ifndef GBC_RT_H
 #define GBC_RT_H
@@ -285,6 +292,7 @@ static void gbc_dl_grow(gbc_dlist *l, int64_t need) {
 	l->cap = nc;
 }
 
+/* @unit-inline */
 static inline void *gbc_dl_push(gbc_dlist *l, int64_t tag, int64_t size) {
 	int64_t r = (size + 15) & ~(int64_t)15;
 	int64_t need = l->len + r + (int64_t)sizeof(gbc_dhdr);
@@ -369,6 +377,7 @@ static inline void gbc_str_drop(gbc_string *s) {
 	s->cap = 0;
 }
 
+/* @unit-inline */
 static inline gbc_string gbc_str_from_bytes(const uint8_t *p, int64_t n) {
 	gbc_string r = {NULL, n, 0};
 	if (n > 0) {
@@ -384,6 +393,7 @@ static inline gbc_string gbc_str_clone(const gbc_string *s) {
 	return gbc_str_from_bytes(s->ptr, s->len);
 }
 
+/* @unit-inline */
 static inline gbc_string gbc_str_concat(gbc_string a, gbc_string b) {
 	int64_t n = a.len + b.len;
 	gbc_string r = {NULL, n, 0};
@@ -408,6 +418,7 @@ static inline bool gbc_str_eq(gbc_string a, gbc_string b) {
 }
 
 /* s[lo:hi] (hi < 0: len(s)); the caller checked the bounds */
+/* @unit-inline */
 static inline gbc_string gbc_str_sub(gbc_string s, int64_t lo, int64_t hi) {
 	if (hi < 0) hi = s.len;
 	return gbc_str_from_bytes(s.ptr + lo, hi - lo);
@@ -471,6 +482,7 @@ static void gbc_buf_reserve(gbc_buf *b, int64_t extra) {
 	b->cap = nc;
 }
 
+/* @unit-inline */
 static inline void gbc_buf_write(gbc_buf *b, const void *s, int64_t n) {
 	if (n <= 0) return; /* s may be NULL for empty strings */
 	gbc_buf_reserve(b, n);
@@ -952,6 +964,7 @@ static void gbc_print_float(gbc_buf *b, double v) {
  * a fresh id (the first field of the prelude's __gbc_errorString); copies
  * of sentinel errors keep it. */
 static uint64_t gbc_err_ids;
+/* @unit-inline */
 static inline uint64_t gbc_errID(void) { return __atomic_add_fetch(&gbc_err_ids, 1, __ATOMIC_RELAXED); }
 
 /* string -> []byte for fmt.Fprint*: adopts an owned buffer, copies a
@@ -966,6 +979,7 @@ static gbc_sbytes gbc_strBytes(gbc_string s) {
 /* a == b for error values: both nil, the same value, or errors.New values
  * (es: their dynamic type) or fmt.Errorf %w values (ws) with the same
  * identity (their first field). */
+/* @unit-inline */
 static inline bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, const gbc_type *ws) {
 	if (!a.vt || !b.vt) return a.vt == b.vt;
 	if (a.data == b.data) return true;
@@ -973,6 +987,7 @@ static inline bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, cons
 	return t && (t == es || t == ws) && b.vt->type == t && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
 }
 
+/* @unit-inline */
 static inline void gbc_iface_drop(gbc_iface *p) {
 	if (!p->vt) return;
 	const gbc_type *t = p->vt->type;
@@ -1355,6 +1370,7 @@ static void gbc_defer_end_panic(gbc_psave *s) {
 	gbc_panicking_ = false;
 }
 
+/* @unit-inline */
 static inline void gbc_defer_end(gbc_psave *s) {
 	if (__builtin_expect(gbc_panicking_, 0)) gbc_defer_end_panic(s);
 }
@@ -2616,6 +2632,7 @@ static int64_t gbc_chan_len(gbc_chan *c) {
 	return n;
 }
 
+/* @unit-inline */
 static inline int64_t gbc_chan_cap(gbc_chan *c) { return c ? c->cap : 0; }
 
 /* The send half: deliver v (moved: zeroed afterwards) to a waiting
@@ -3249,7 +3266,9 @@ static void gbc_mutex_lock_slow(gbc_mutex *m) {
 	GBC_WQ_UNLOCK(&m->lk);
 }
 
-static void gbc_mutex_lock(gbc_mutex *m) {
+/* Out of line even in the one-file build: inlined into a contended loop,
+ * mutexcount ran 21-60% slower (M26 T2, T5). */
+__attribute__((noinline)) static void gbc_mutex_lock(gbc_mutex *m) {
 	if (__builtin_expect(!gbc_mutex_try(m, 0), 0)) gbc_mutex_lock_slow(m);
 }
 
@@ -3261,7 +3280,7 @@ static void gbc_mutex_wake(gbc_mutex *m) {
 	GBC_WQ_UNLOCK(&m->lk);
 }
 
-static void gbc_mutex_unlock(gbc_mutex *m) {
+__attribute__((noinline)) static void gbc_mutex_unlock(gbc_mutex *m) {
 	uint32_t old = __atomic_fetch_and(&m->state, ~GBC_MU_LOCKED, __ATOMIC_RELEASE);
 	if (__builtin_expect(old & GBC_MU_WAITERS, 0)) gbc_mutex_wake(m);
 }

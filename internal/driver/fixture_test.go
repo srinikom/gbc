@@ -57,7 +57,31 @@ func TestRunFixtures(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(file), ".go")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out")
+			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", false)
+		})
+	}
+}
+
+// TestReleaseFixtures runs the gocompat, conc_* and sync_* run fixtures
+// built with -release, the whole program as one C file
+// (docs/design/0027-build-cache.md decision 5): it is the mode the
+// benchmarks use, and gcc inlines the runtime into the program there.
+func TestReleaseFixtures(t *testing.T) {
+	root := repoRoot(t)
+	var files []string
+	for _, pat := range []string{"gocompat*.go", "conc_*.go", "sync_*.go"} {
+		m, _ := filepath.Glob(filepath.Join(root, "testdata", "run", pat))
+		files = append(files, m...)
+	}
+	if len(files) < 10 {
+		t.Fatalf("only %d release fixtures", len(files))
+	}
+	for _, file := range files {
+		file := file
+		name := strings.TrimSuffix(filepath.Base(file), ".go")
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", true)
 		})
 	}
 }
@@ -75,14 +99,15 @@ func TestPkgRunFixtures(t *testing.T) {
 		dir := filepath.Dir(mod)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out")
+			runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out", false)
 		})
 	}
 }
 
 // runFixture compiles target (a file or package directory), runs it and
-// checks it against the directives in hdr and the golden file.
-func runFixture(t *testing.T, target, hdr, golden string) {
+// checks it against the directives in hdr and the golden file; release
+// builds it as one C file (-release).
+func runFixture(t *testing.T, target, hdr, golden string, release bool) {
 	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
 	sanitize := os.Getenv("GBC_SANITIZE") == "1"
 	tsan := os.Getenv("GBC_SANITIZE") == "thread"
@@ -92,7 +117,7 @@ func runFixture(t *testing.T, target, hdr, golden string) {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
 	}
 	abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
-	opts := BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort}
+	opts := BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort, Release: release}
 	if m := regexp.MustCompile(`(?m)^// stack: (\d+)$`).FindSubmatch(src); m != nil {
 		opts.Stack, _ = strconv.ParseInt(string(m[1]), 10, 64)
 	}

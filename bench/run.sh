@@ -3,6 +3,8 @@
 # Usage: bench/run.sh   (from the repository root)
 # Prints a markdown table; record results in docs/performance.md.
 # Programs using GBC-only syntax (e.g. views) have a Go twin in bench/go/.
+# GBC programs are built with -release (the whole program as one C file,
+# docs/design/0027-build-cache.md); the compile column is that build.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -13,7 +15,7 @@ echo "| benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB
 echo "|---|---|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
-	t0=$(now); "$work/gbc" build -o "$work/$name.gbc" "$f"; t1=$(now)
+	t0=$(now); "$work/gbc" build -release -o "$work/$name.gbc" "$f"; t1=$(now)
 	gosrc="$f"; [ -f "$root/bench/go/$name.go" ] && gosrc="$root/bench/go/$name.go"
 	go build -o "$work/$name.go" "$gosrc"
 	rss() { /usr/bin/time -f "%M" "$@" 2>&1 >/dev/null | tail -1; }
@@ -58,7 +60,7 @@ echo "| benchmark | unwind run (s) | abort run (s) | unwind size | abort size |"
 echo "|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
-	"$work/gbc" build -panic=abort -o "$work/$name.abort" "$f"
+	"$work/gbc" build -release -panic=abort -o "$work/$name.abort" "$f"
 	best() { # best of 3 wall-clock runs
 		local b=999
 		for _ in 1 2 3; do

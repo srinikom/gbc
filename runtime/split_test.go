@@ -120,3 +120,27 @@ static int v = 4;
 		}
 	}
 }
+
+// TestOneFile: every @unit-inline marker precedes a static inline
+// definition, which the one-file source turns into a plain static one
+// while unit builds keep it inline (declaration part).
+func TestOneFile(t *testing.T) {
+	n := strings.Count(Header, UnitInline)
+	if n == 0 {
+		t.Fatal("no @unit-inline functions")
+	}
+	if got := strings.Count(Header, UnitInline+"\nstatic inline "); got != n {
+		t.Errorf("%d of %d @unit-inline markers precede a static inline definition", got, n)
+	}
+	one := OneFile(Header)
+	if strings.Count(one, UnitInline+"\nstatic inline ") != 0 || strings.Count(one, UnitInline+"\nstatic ") != n {
+		t.Errorf("OneFile left inline definitions")
+	}
+	decl, _, err := Split(Header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(decl, "static inline void gbc_buf_write(") {
+		t.Errorf("unit declarations lost the inline gbc_buf_write")
+	}
+}

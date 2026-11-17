@@ -143,3 +143,25 @@ func TestUnitSplit(t *testing.T) {
 		}
 	}
 }
+
+// TestReleaseOneFile: -release compiles and links the whole program with
+// one C compiler command on one file, and uses no cache
+// (docs/design/0027-build-cache.md decision 5).
+func TestReleaseOneFile(t *testing.T) {
+	res := CompilePaths([]string{filepath.Join(repoRoot(t), "bench", "textproc.go")})
+	if !res.OK() {
+		t.Fatalf("compile errors:\n%s", res.Diags.String())
+	}
+	var trace strings.Builder
+	exe := filepath.Join(t.TempDir(), "prog")
+	if err := BuildBinary(res.Out, exe, BuildOptions{Opt: "-O0", Release: true, Trace: &trace}); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(trace.String()), "\n")
+	if len(lines) != 1 || !strings.HasSuffix(lines[0], " main.c -lm") || strings.Contains(lines[0], " -c ") {
+		t.Errorf("want one compile-and-link command of main.c, got:\n%s", trace.String())
+	}
+	if out, err := exec.Command(exe).Output(); err != nil || len(out) == 0 {
+		t.Errorf("release build does not run: %v", err)
+	}
+}

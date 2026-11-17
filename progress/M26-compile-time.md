@@ -1,8 +1,8 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: T3 and T4 done (T4 under the fib bar revised to <= 0.12 s); T5 (`-release`) in progress.
-- **Next action:** T5, then T6 (docs and final measurements).
+- **Session:** 2026-11-17, implementation: T3, T4 done; T5 (`-release`) implemented and committed, in progress pending a decision on two near misses (mutexcount +6% time, generics file +21% from page rounding).
+- **Next action:** the human decides the T5 near misses; then T6 (docs and final measurements).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -21,6 +21,7 @@
 - 2026-11-17 (planning, human): T3 cold-build bar bounded at <= 0.65 s with 8 jobs (option a of the T3 request).
 
 - 2026-11-17 (T4): the cache key covers the unit file name; stdlib units are named `std_<pkg>.c` instead of by position, so a cached object is byte-identical to a fresh compile in any program.
+- 2026-11-17 (T5): the one-file program (emit-c, -release) is built from the unsplit runtime (static definitions); `/* @unit-inline */` marks runtime functions that are `static inline` only for unit builds, and OneFile drops that `inline`. gbc_mutex_lock/unlock are noinline.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -29,6 +30,7 @@
 - 2026-11-16 (T2, decided in planning: build modes, a variant of (a)+(c)): **separate compilation costs run time and size.** Measured on 10a7d41 vs 9c2edcd, best of 5: deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy benchmark); the other 19 benchmarks within 5%; binaries +10-21% (+2% for parsum/fanin). Causes found: (1) runtime globals and functions are no longer `static`, so gcc cannot constant-fold them (deferloop: it proved the panic flag was never set and removed every panic check) or specialize the formatting code per call site (the fixed ~5 KB: gbc_fmt_int and friends now exist once in full generality); (2) no inlining across packages. Options: (a) accept the regressions and change acceptance 3 to "within 20% run time, +6 KB size" (compile time is the milestone's goal); (b) allow `-flto` for the final link only when `-O2` and the build is cached (out of scope today; costs link time, likely most of the gain for warm builds); (c) keep one-file builds as the default and use units only for `-O0`/tests (simplest; gives the test-suite speedup, not the user-build one). Note for T4: textproc's main unit alone takes 0.36 s at -O2 (0.04 s parsing), so the warm-build bar (<= 0.35 s) is not reachable with units as they are; a decision on (a)-(c) should revisit that bar too.
 - (decided 2026-11-17: option a, bar <= 0.65 s) 2026-11-16, T3 acceptance 1 (cold textproc build <= 0.6 s with 8 jobs, not met; see Blockers): either (a) bound the cold textproc build at <= 0.65 s with 8 jobs on this 4-core/8-thread machine (measured best 0.60, median 0.64; 1.05 s before M26), or (b) keep 0.6 s and add a task for what would meet it (cross-unit work on the program's own unit: splitting `main`'s package unit below the 256 KB threshold, which trades run time, or a faster codegen for large functions). Recommendation: (a); the warm-build bar of T4 (<= 0.5 s) is the one users feel on every edit.
 - (decided 2026-11-17: option a, bar <= 0.12 s) 2026-11-17 (T4 acceptance 2, warm fib build <= 0.08 s, not met; see Blockers): measured best 0.114 s, median 0.117 s (T1 whole build 0.16-0.17 s); textproc's warm bar is met (0.467 s). Options: (a) bound the warm fib build at <= 0.12 s, recording that a small program's warm build is the user unit (~0.075 s: shared header ~0.03 s + its code) plus the link (0.03 s); (b) keep 0.08 s and add a task: precompile the runtime part of the shared header (a cached `.gch`, -0.015 s measured), use lld or gold when installed (-0.01 s), and shrink the declarations the header carries (it is 74 KB for a 1 KB program). Recommendation: (a), with (b) queued as a separate idea if small-program build latency matters.
+- 2026-11-17 (T5 acceptance 1, run time within 5% and size within 10% of T1): met for 20 of 22 benchmarks. mutexcount +6% by median (within its run-to-run spread; the same lock code built by hand measured -1%); generics file +21.3% while its code grows 4.1% (.text crosses a 4 KB page boundary). Options: (a) accept both, measuring size as `size` text+data rather than file bytes and noisy benchmarks by median of interleaved rounds; (b) keep the bars and chase layout effects. Recommendation: (a).
 
 ## Blockers
 - (resolved by the 2026-11-16 plan change: bounds revised, `-release` added as T5) T2 acceptance 3 (run time within 5%, size within 10%). Tried: (1) inline fast paths for the runtime functions gcc had inlined into generated code (mutex lock/unlock, defer list push, defer end, string/buffer/error helpers, std one-liners): deferloop +38% -> +17%, mutexcount 2x -> ~1.2x; (2) generated functions used only in their own unit stay `static`: closures +19% -> 0%, maps +12% -> 0%; (3) small functions called from another package's unit emitted `static inline` in the shared header: no change for textproc, reverted. Stopped after the third attempt (AGENTS.md).
@@ -70,4 +72,7 @@
 
 ### Session: 2026-11-17, implementation (T4)
 - Object cache for the rt and stdlib units (`internal/driver/cache.go`), `-x`, `gbc clean -cache`, `GBC_CACHE`, hermetic `TestMain`; stdlib units named after their package so cached objects match fresh ones. Warm textproc 0.467 s (met); warm fib 0.114 s (not met; plan change request); driver tests 262.5 -> 211 s. T4 back to todo pending the decision; the human accepted the times (bar <= 0.12 s), T4 done.
+
+### Session: 2026-11-17, implementation (T5)
+- `-release`: one C file, one compiler command. First measurement showed the one-file C had kept T2's non-static runtime (binaries +45-110%, deferloop +15%, mutexcount +46%); fixed by building it from the unsplit runtime with every generated function static, dropping `inline` on the 10 unit-only fast paths, and noinline mutex lock/unlock. Now within bounds except mutexcount (+6%, noise-level) and generics' file size (+21%, page rounding): decision requested.
 

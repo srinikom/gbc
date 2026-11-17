@@ -329,8 +329,8 @@ uncontended.
 A lock per channel; `select` locks its channels in address order; the
 channel lock word is padded to its own cache lines and its contended path
 spins with exponential backoff (0017 "Channel locks", "Contended channel
-locks"). `-release` (M26 T5) does not exist yet: the one-file build
-(`gbc emit-c` + `gcc -O2`) stands in for it, for GBC before (7d8b6a2,
+locks"). The one-file build (`gbc emit-c` + `gcc -O2`; `-release` came
+with M26 T5) is used for GBC before (7d8b6a2,
 "M25") and after. Best of 3, milliseconds, GBC / Go 1.26
 (`GBC_MAXPROCS` = `GOMAXPROCS` = workers).
 
@@ -383,6 +383,50 @@ What mattered on `fanin` (8 workers): per-channel locks alone made it
 slower (1.67 s) until the lock word moved off the data's cache lines
 (0.50 s); the spin count (25 to 6400 pauses) did not matter; exponential
 backoff between attempts did (0.22 s).
+
+### Release builds (M26 T5, 2026-11-17)
+
+`gbc build -release` compiles the whole program as one C file
+(docs/design/0027-build-cache.md decision 5). Against the one-file build of
+T1 (`T1`, main@ebc64d7), `perf stat -r 15` means, this machine (8 CPUs,
+default `GBC_MAXPROCS`). The one-file C declares every runtime and
+generated function `static` and drops the `inline` the unit build needs on
+ten runtime fast paths (`@unit-inline`); `gbc_mutex_lock`/`unlock` are
+`noinline` (inlined into mutexcount's loop they cost 21%).
+
+```
+bench             T1 (s)  release    dt%    sizeT1  release     ds%
+atomiccount       0.583    0.583    0%*     45640    37552  -17.7%
+binarytrees       1.998    1.997   -0.0%    30200    30200   +0.0%
+closures          0.275    0.278   +1.3%    30576    22176  -27.5%
+daisy             0.220    0.218   -0.8%    50224    42096  -16.2%
+deferloop         0.130    0.130   +0.2%    30192    21800  -27.8%
+fanin             0.527    0.179  -66.0%    54200    46128  -14.9%
+fib               0.030    0.031   +4.1%    25408    17016  -33.0%
+fileio            0.526    0.525   -0.2%    86504    90992   +5.2%
+generics          0.628    0.635   +1.1%    39432    47816  +21.3%
+maps              0.432    0.425   -1.5%    34744    22216  -36.1%
+mergesort         0.482    0.482   +0.2%    30328    21840  -28.0%
+mutexcount        0.167    0.177   +6%*     45808    37672  -17.8%
+parsum            0.082    0.083   +0.1%    54616    46544  -14.8%
+pingpong          0.051    0.052   +1%*     50336    42208  -16.1%
+rctree            0.277    0.277   +0.0%    30288    21848  -27.9%
+shapes            0.102    0.100   -2.1%    44424    44712   +0.6%
+sieve             0.110    0.111   +0.7%    25976    17488  -32.7%
+spawn             0.643    0.646   +0%*     45912    37768  -17.7%
+strings           0.113    0.076  -32.9%    30328    21888  -27.8%
+textproc          0.184    0.182   -1.4%    71456    75896   +6.2%
+tokenize          0.344    0.346   +0.6%    30480    22040  -27.7%
+workerpool        0.135    0.071  -47.5%    50464    42336  -16.1%
+```
+
+`*`: medians of 6–10 interleaved rounds of `perf stat -r 20` (single runs of
+these vary by 15–25%). mutexcount's +6% is within its spread
+(0.169–0.198 s vs 0.159–0.201 s); a hand build with the same lock code
+measured −1%. generics' code (`size` text) grows 4% (29373 → 30567 bytes);
+the file grows 21% because `.text` crosses a 4 KB page. fanin, workerpool
+and strings are faster from M30 and later runtime changes, not from the
+build mode.
 
 ### Unit builds (M26 T2, 2026-11-16, 88c71f7)
 

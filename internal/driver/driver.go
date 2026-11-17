@@ -177,6 +177,11 @@ type BuildOptions struct {
 	// Trace, if set, receives the C compiler commands and cache hits and
 	// misses (gbc build -x).
 	Trace io.Writer
+	// Release compiles the whole program as one C translation unit, with
+	// no cache and no parallel jobs: slower to build, but gcc can inline
+	// the runtime into the program (docs/design/0027-build-cache.md
+	// decision 5).
+	Release bool
 }
 
 // jobs is the effective number of parallel C compilations.
@@ -246,6 +251,31 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	case opts.Sanitize:
 		flags = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, flags...)
 	}
+	var traceMu sync.Mutex
+	trace := func(format string, args ...any) {
+		if opts.Trace != nil {
+			traceMu.Lock()
+			fmt.Fprintf(opts.Trace, format, args...)
+			traceMu.Unlock()
+		}
+	}
+	if opts.Release {
+		absOut, err := filepath.Abs(out)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "main.c"), []byte(c.C), 0o644); err != nil {
+			return err
+		}
+		args := append(append([]string{}, flags...), "-o", absOut, "main.c", "-lm")
+		trace("cd %s && %s %s\n", dir, cc, strings.Join(args, " "))
+		cmd := exec.Command(cc, args...)
+		cmd.Dir = dir
+		if outb, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("C compiler failed: %v\n%s", err, outb)
+		}
+		return nil
+	}
 	// compile the units concurrently (docs/design/0027-build-cache.md
 	// decision 2); a failure is reported for the first failing unit in
 	// unit order, so the message does not depend on scheduling
@@ -256,14 +286,6 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	var ccPath, ccVersion string
 	if cache != nil {
 		ccPath, ccVersion = ccIdentity(cc)
-	}
-	var traceMu sync.Mutex
-	trace := func(format string, args ...any) {
-		if opts.Trace != nil {
-			traceMu.Lock()
-			fmt.Fprintf(opts.Trace, format, args...)
-			traceMu.Unlock()
-		}
 	}
 	sem := make(chan struct{}, jobs)
 	var wg sync.WaitGroup

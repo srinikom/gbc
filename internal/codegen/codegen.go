@@ -153,8 +153,9 @@ type Unit struct {
 
 // Output is the generated C of a program.
 type Output struct {
-	// C is the whole program as one C file (gbc emit-c): the runtime, the
-	// shared declarations and every package's functions.
+	// C is the whole program as one C file (gbc emit-c, -release): the
+	// runtime with its static definitions, the shared declarations and
+	// every package's functions.
 	C string
 	// Units are the translation units gbc build compiles separately: the
 	// runtime ("rt"), the standard-library runtime ("std") if used, then
@@ -234,10 +235,17 @@ func Generate(prog *ir.Program) *Output {
 		prog_.WriteString(globals.String())
 	}
 	prog_.WriteString("\n/* ---- prototypes ---- */\n")
-	prog_.WriteString(g.funcProtos(funcs, mainPkg))
-	prog_.WriteString(g.protos.String())
-	prog_.WriteString("\n/* ---- helpers ---- */\n")
-	prog_.WriteString(g.helpers.String())
+	// the one-file program declares every function static (gcc may
+	// inline it anywhere and drop it when unused); units only those no
+	// other unit calls
+	progOne := prog_.String() + g.funcProtos(funcs, mainPkg, true)
+	prog_.WriteString(g.funcProtos(funcs, mainPkg, false))
+	var progTail strings.Builder
+	progTail.WriteString(g.protos.String())
+	progTail.WriteString("\n/* ---- helpers ---- */\n")
+	progTail.WriteString(g.helpers.String())
+	progOne += progTail.String()
+	prog_.WriteString(progTail.String())
 
 	// a package's first part also holds its variables and, for the main
 	// package, the program data and main()
@@ -263,13 +271,17 @@ func Generate(prog *ir.Program) *Output {
 	}
 
 	out := &Output{}
+	// the one-file program (gbc emit-c, -release) includes the runtime as
+	// written, its definitions static, so gcc can inline and constant-fold
+	// them into the program and drop what it does not use
+	// (docs/design/0027-build-cache.md decision 5)
 	var all strings.Builder
 	all.WriteString(defines)
-	all.WriteString(rtImpl)
+	all.WriteString(rtOneFile)
 	if std {
-		all.WriteString(stdImpl)
+		all.WriteString(stdOneFile)
 	}
-	all.WriteString(prog_.String())
+	all.WriteString(progOne)
 	for i, part := range rtParts {
 		name := "rt"
 		if i > 0 {
@@ -316,6 +328,8 @@ var rtDecl, rtImpl, stdDecl, stdImpl = func() (string, string, string, string) {
 	}
 	return rd, ri, sd, si
 }()
+
+var rtOneFile, stdOneFile = gbcrt.OneFile(gbcrt.Header), gbcrt.OneFile(gbcrt.Std)
 
 var rtParts = func() []string {
 	_, parts, err := gbcrt.SplitParts(gbcrt.Header, 3)
@@ -712,7 +726,7 @@ func (g *gen) placeFuncs(funcs []*ir.Func) {
 // specialize it as it did when a program was one file; one referenced
 // from another part or from a shared helper (which any unit may
 // instantiate) is external.
-func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package) string {
+func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool) string {
 	shared := idents(g.helpers.String())
 	used := map[*strings.Builder]map[string]bool{}
 	for _, pkg := range g.unitOrder {
@@ -734,7 +748,7 @@ func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package) string {
 				external = true
 			}
 		}
-		if !external {
+		if !external || oneFile {
 			b.WriteString("static ")
 		}
 		b.WriteString(g.funcSig(fn) + ";\n")

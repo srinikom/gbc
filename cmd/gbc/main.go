@@ -123,6 +123,9 @@ flags (build/run):
   -sanitize    build with AddressSanitizer and UBSan
   -tsan        build with ThreadSanitizer
   -x           print the C compiler commands and object cache hits
+  -release     compile the whole program as one C file: no cache, no
+               parallel jobs, a slower build and up to ~20% faster code
+               (docs/design/0027-build-cache.md)
   -keep-c f    also write the generated C source to f
   -panic s     panic strategy: unwind (default; deferred calls and
                destructors run, recover works) or abort (print and exit)
@@ -167,6 +170,7 @@ func main() {
 	sched := fs.String("sched", "user", "goroutine runtime: user (M:N scheduler) or threads (one OS thread per goroutine)")
 	stack := fs.String("stack", "", "goroutine stack size (e.g. 256K, 1M; default 256K)")
 	trace := fs.Bool("x", false, "print C compiler commands and object cache hits")
+	release := fs.Bool("release", false, "compile the program as one C file (slower build, faster program)")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
@@ -213,6 +217,7 @@ func main() {
 	if *trace {
 		bopts.Trace = os.Stderr
 	}
+	bopts.Release = *release
 	if (cmd == "build" || cmd == "run") && bopts.UserSched() {
 		// large frames on goroutine stacks (docs/design/0017-scheduler.md)
 		st := int64(stackSize)
