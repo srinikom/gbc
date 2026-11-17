@@ -1,8 +1,8 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, planning: the T3 plan change request was decided (cold-build bar <= 0.65 s).
-- **Next action:** an implementation session re-measures the cold build against the revised bar, records it in T3's evidence and marks T3 done; then T4 (object cache), T5 (`-release`, which M29 and M31 measurements wait for), T6.
+- **Session:** 2026-11-17, implementation: T3 done under the revised bar (best 0.605 s, median 0.636 s); T4 (object cache) in progress.
+- **Next action:** finish T4 (warm-build timings, driver test wall time), then T5 (`-release`), T6.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -60,3 +60,7 @@
 
 ### Session: 2026-11-17, planning
 - Decided the T3 plan change request: bar <= 0.65 s (plan Plan changes row; T3 acceptance text revised).
+
+### Session: 2026-11-17, implementation (T3)
+- Re-measured the cold textproc build against the revised bar on 51a2c79 (15 builds, GBC_JOBS=8): best 0.605 s, median 0.636 s. T3 done.
+

@@ -36,10 +36,11 @@ tasks:
     acceptance:
       - "cold build of textproc <= 0.65 s with 8 jobs (revised 2026-11-17, plan change); GBC_JOBS=1 and GBC_JOBS=8 builds of every fixture produce identical output"
       - "a C compiler error in one unit is reported once with the unit's file name; no orphaned temporary files after failures (checked by a test)"
-    status: todo
+    status: done
     owner: agent
-    since: 2026-11-16
+    since: 2026-11-17
     evidence:
+      - "MET under the revised bar (<= 0.65 s, plan change 2026-11-17): cold textproc build, GBC_JOBS=8, gbc built from 51a2c79, idle 4-core/8-thread i7-4770HQ, 15 builds: best 0.605 s, median 0.636 s, worst 0.651 s (earlier run while the load average decayed: best 0.589, median 0.623)"
       - "NOT MET (blocker in progress/M26-compile-time.md): cold textproc build with GBC_JOBS=8 on this 4-core/8-thread i7-4770HQ: best 0.600-0.614 s, median 0.633-0.650 s over 10-15 builds on an idle machine (one-file build of main@ebc64d7: 1.05 s). The program's own unit is the critical path: 0.39 s alone, ~0.51 s while the other 9 units compile"
       - "MET: GBC_JOBS=1 and GBC_JOBS=8 builds of every run and package-run fixture are byte-identical binaries: TestBuildJobsIdentical (internal/driver/build_test.go), ok in make check"
       - "MET: TestBuildUnitError: a compiler failure injected into one unit, then into every unit, is reported once naming the first failing unit and its file (unit rt (00_rt.c)); TMPDIR is empty afterwards"
@@ -52,7 +53,9 @@ tasks:
       - "unit tests: key changes with C source, compiler version output and each code-affecting flag; corrupt entries are misses; two concurrent builds sharing a cache both succeed (go test -race)"
       - "warm build of textproc <= 0.5 s and fib <= 0.08 s; -x shows hits (textproc bar revised from 0.35 s by the plan change of 2026-11-16)"
       - "driver tests use a per-run temporary cache; go test ./internal/driver wall time recorded and compared with T1's baseline"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-17
     evidence: []
   - id: T5
     description: "-release build mode: one C translation unit for the whole program, no cache or jobs (0027 decision 5; added by the plan change of 2026-11-16)"
