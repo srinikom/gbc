@@ -52,6 +52,16 @@ suite (a few hundred builds) spends most of its time there.
    * `gbc build -x` prints the C compiler commands and cache hits/misses.
 4. **Tests are hermetic:** the driver tests use a fresh cache directory per
    `go test` run (shared by its fixtures), never the user's cache.
+5. **Build modes (decided 2026-11-16, M26 plan change).** Units cost run
+   time: gcc can no longer inline the runtime into generated code or
+   constant-fold its globals (M26 T2: deferloop +15–18%, textproc +11%,
+   mutexcount ~+20%, binaries +10–21%). So:
+   * the default for `gbc build`, `gbc run` and the tests is units, the
+     cache and parallel jobs (fast builds, like Go's toolchain);
+   * `-release` builds today's single C file (whole program in one
+     translation unit, no cache, no jobs) for full run-time speed;
+     `bench/run.sh` and the performance tables use it, and a subset of
+     the fixtures also runs in release mode.
 
 ## Ownership and safety impact
 
@@ -62,7 +72,8 @@ differently; cleanup, panics and the leak check are unchanged.
 ## Compatibility impact
 
 Command-line additions only (`GBC_CACHE`, `GBC_JOBS`, `gbc clean -cache`,
-`-x`). `gbc emit-c` keeps printing a single concatenated C file for
+`-x`, `-release`). Default builds may run up to 20% slower than before
+M26 on runtime-heavy code; `-release` keeps the old speed. `gbc emit-c` keeps printing a single concatenated C file for
 inspection.
 
 ## Unresolved questions

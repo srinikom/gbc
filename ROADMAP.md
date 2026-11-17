@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(1/5 tasks done; approved 2026-11-16)_
+- [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(1/6 tasks done; approved 2026-11-16)_
 
 ## Queued
 
