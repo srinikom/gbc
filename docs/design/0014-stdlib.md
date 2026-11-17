@@ -71,18 +71,22 @@ translator rewrites `less(i, j)` bodies (`x[i]` → `a`, `x[j]` → `b`).
 ### Generic functions are built-ins
 
 GBC had no type parameters when this was written (they arrived in M21,
-0023). Since M29 (0030) `slices` is a GBC package
-(`stdlib/_src/slices`): `Sort`, `SortFunc`, `IsSorted`, `IsSortedFunc`,
-`Equal` and `Reverse` are generic library code (Go's pdqsort, so ties
-order as in Go). Compiler built-ins remain for `sort` (until M29 T3) and
-these `slices` functions, whose element type `T` is inferred from the
+0023). Since M29 (0030) `slices` and `sort` are GBC packages
+(`stdlib/_src/slices`, `stdlib/_src/sort`): `slices.Sort`, `SortFunc`,
+`IsSorted`, `IsSortedFunc`, `Equal`, `Reverse` and every `sort` function
+but `SliceStable` are generic library code (Go's pdqsort and, for
+`sort.Stable`, insertion sort and symMerge, so ties order as in Go), and
+`sort.Sort`/`Stable`/`IsSorted` take a `sort.Interface` whose `Swap` is
+mutating (`Swap(mut, i, j int)`; 0030 decision 4). Compiler built-ins
+remain for these functions, whose element type `T` is inferred from the
 slice argument:
 
 * `slices.Contains`, `Index`, `BinarySearch`, `Max`, `Min`: their
   signatures depend on whether `T` is Copy (below; 0030 decision 6);
-* `slices.SortStableFunc`, `IndexFunc`, `ContainsFunc`: the library
-  versions missed the performance rule (0030 decision 5;
-  docs/performance.md "Generic slices (M29 T2)").
+* `slices.SortStableFunc`, `IndexFunc`, `ContainsFunc` and
+  `sort.SliceStable`: the library versions missed the performance rule
+  (0030 decision 5; docs/performance.md "Generic slices (M29 T2)",
+  "Generic sort (M29 T3)").
 
 The built-ins' rules:
 
@@ -101,8 +105,8 @@ The built-ins' rules:
   exactly once, so cleanup stays correct) and the panic propagates.
   `Sort`/`SortFunc` are not stable unless documented (`SortStableFunc`,
   `SliceStable` are); the built-ins use a stable merge sort, the library
-  `slices.Sort`/`SortFunc` Go's pdqsort (since M29: ties may order
-  differently than before, as in Go).
+  sorts Go's pdqsort (since M29 `sort.Slice`, `slices.Sort` and
+  `SortFunc` are no longer stable: ties order as in Go).
 
 ## Borrowing constants: `&"literal"`
 
@@ -155,7 +159,7 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   cannot declare externs ("function declarations without a body ... are
   not supported"). Used for `memmem`-style search, float formatting and
   parsing (shared with `fmt`'s Go-compatible float printing), and libm.
-* **Built-ins.** `sort` and the `slices` functions listed above have no
+* **Built-ins.** The `slices` and `sort` functions listed above have no
   source: the checker
   type-checks each call, the IR lowers it to a `Builtin` and codegen emits
   a per-element-type C helper (merge sort with a temporary buffer,
@@ -194,8 +198,9 @@ Calls need explicit borrows (`strings.Contains(&s, &"x")` for Go's
 copies; `sort.Slice` takes element comparators; `errors.Is` takes borrows.
 `strings.Builder.String()` copies. Unsupported: `strings.Reader`,
 `Replacer`, `Title`, `strconv.Append*`, `math/big`, `math/rand`
-(separate decision), `sort.Sort` with `sort.Interface`, `slices.Insert`/
-`Delete`/`Compact` (`Unwrap` chains and `errors.As[T]`: M27, 0028).
+(separate decision), `slices.Insert`/
+`Delete`/`Compact` (`Unwrap` chains and `errors.As[T]`: M27, 0028;
+`sort.Sort` with `sort.Interface`: M29, 0030).
 
 ## Implementation notes (M13.2)
 

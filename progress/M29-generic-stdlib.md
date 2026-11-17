@@ -1,8 +1,8 @@
 # Progress: M29-generic-stdlib
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: T2 done (slices as library code; SortStableFunc, IndexFunc, ContainsFunc kept as built-ins under the performance rule).
-- **Next action:** T3 (sort as library code). A port of Go's stable sort (insertionSort on blocks of 20, symMerge, rotate, swapRange from go/src/slices/zsortanyfunc.go) was written and dropped from slices: it ran 73% slower than the built-in merge sort, so sort.Stable/SliceStable need the same measurement in T3.
+- **Session:** 2026-11-17, implementation: T2 and T3 done (slices and sort are GBC packages; built-in exceptions in types.builtinStd).
+- **Next action:** T4: remove the compiler's tables and C helpers for every function now in the library (keep the nine built-ins of builtinStd), translator corpus check.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): Go's swap idiom is an in-place exchange for any type; Go's sort algorithms ported (ties match Go, stability change); generic code within 10% of the built-ins or the built-in stays (0030, accepted).
@@ -13,6 +13,9 @@
 - 2026-11-17 (T2): slices is a real stdlib package; the checker routes the built-in exceptions by name before generic resolution (types.builtinSlices), so `slices.X` for those names never reaches the package scope.
 - 2026-11-17 (T2): the swap idiom recognizes computed indices (sameValue on unary/binary expressions of side-effect-free operands), within 0030 decision 1 ("index expressions"); the T1 recognizer only compared constants and places.
 - 2026-11-17 (T2): a missing exported member of a stdlib package reports `X.Y is not provided by GBC's package X` (unsupported), and passing `mut(arr)`/`&arr` for a mutview/view adds the `[:]` hint, for every function, not only the built-ins.
+
+- 2026-11-17 (T3): sort.Ints/Float64s/Strings and *AreSorted call slices.Sort/IsSorted (Go 1.22+ does the same); sort.Slice ports zsortfunc.go's pdqsort over a less function rather than wrapping SortFunc (no extra closure per comparison). The built-in exception table is keyed "pkg.Name" (types.builtinStd).
+- 2026-11-17 (T3): passing a slice or a shared borrow of one where a mutview is expected is a mutability error suggesting mut(x), for every callee.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -39,4 +42,7 @@
 
 ### Session: 2026-11-17, implementation (T2)
 - slices in GBC: pdqsort port for Sort/SortFunc, IsSorted(Func), Equal, Reverse. Ties checked against Go with a length comparator (fixed a breakPatterns index slip). Measured with new bench/sorting.go: SortStableFunc (+73%, Go's symMerge vs buffered merge), IndexFunc+ContainsFunc (+16% together) keep built-ins; the rest are faster or within 3%.
+
+### Session: 2026-11-17, implementation (T3)
+- sort in GBC (pdqsort over less and over Interface, symMerge Stable, Search*). Differential ties tests and sort_interface.go (Drop elements, mut Swap) match Go. SliceStable keeps its built-in (+74%); the rest within 4% or faster.
 

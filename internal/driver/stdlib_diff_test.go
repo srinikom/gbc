@@ -274,6 +274,14 @@ func main() {
 	diffRun(t, src, w.String())
 }
 
+// byLen sorts strings by length (the Go side of the sort.Interface
+// differential case in TestStdDifferentialSort).
+type byLen []string
+
+func (s byLen) Len() int           { return len(s) }
+func (s byLen) Less(i, j int) bool { return len(s[i]) < len(s[j]) }
+func (s byLen) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+
 func TestStdDifferentialSort(t *testing.T) {
 	r := rand.New(rand.NewSource(3))
 	var ints [][]int
@@ -303,6 +311,14 @@ func TestStdDifferentialSort(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString("package main\n\nimport (\n\t\"fmt\"\n\t\"math\"\n\t\"slices\"\n\t\"sort\"\n)\n\nvar _ = math.Pi\n\n")
+	// sort.Interface over strings by length: many visible ties
+	src.WriteString(`type byLen []string
+
+func (s ref[byLen]) Len() int           { return len(*s) }
+func (s ref[byLen]) Less(i, j int) bool { return len((*s)[i]) < len((*s)[j]) }
+func (s mut[byLen]) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
+
+`)
 	var w strings.Builder
 	for i := range ints {
 		fmt.Fprintf(&src, "func case%d() {\n\t{\n\t\ta := %#v\n\t\ts := []string{\n%s\t\t}\n\t\tf := []float64{", i, ints[i], goList(strs[i]))
@@ -330,6 +346,8 @@ func TestStdDifferentialSort(t *testing.T) {
 		slices.Reverse(mut(b))
 		fmt.Println(slices.Equal(&a, &b), b)
 		u, v := clone(s), clone(s)
+		c, d := clone(a), clone(a)
+		bl, bs := byLen(clone(s)), byLen(clone(s))
 		sort.Ints(mut(a))
 		slices.Sort(mut(s))
 		sort.Float64s(mut(f))
@@ -351,6 +369,17 @@ func TestStdDifferentialSort(t *testing.T) {
 		fmt.Printf("%q\n%q\n", u, v)
 		fmt.Println(slices.IsSortedFunc(&u, byLen), slices.IsSortedFunc(&s, byLen), slices.IsSortedFunc(&a, func(x, y ref[int]) int { return *y - *x }))
 		fmt.Println(slices.IndexFunc(&v, func(x ref[string]) bool { return len(*x) > 1 }), slices.ContainsFunc(&a, func(x ref[int]) bool { return *x > 20 }), slices.IndexFunc(&f, func(x ref[float64]) bool { return *x != *x }))
+		mod3 := func(x, y ref[int]) bool { return *x%3 < *y%3 }
+		fmt.Println(sort.SliceIsSorted(&c, mod3))
+		sort.Slice(mut(c), mod3)
+		sort.SliceStable(mut(d), mod3)
+		fmt.Println(c)
+		fmt.Println(d, sort.SliceIsSorted(&c, mod3), sort.SliceIsSorted(&d, mod3))
+		fmt.Println(sort.IsSorted(&bl))
+		sort.Sort(mut(bl))
+		sort.Stable(mut(bs))
+		fmt.Printf("%q\n%q\n", bl, bs)
+		fmt.Println(sort.IsSorted(&bl), sort.IsSorted(&bs), sort.Search(len(c), func(i int) bool { return c[i]%3 >= 1 }))
 	}
 }
 
@@ -364,6 +393,8 @@ func TestStdDifferentialSort(t *testing.T) {
 		slices.Reverse(b)
 		fmt.Fprintln(&w, slices.Equal(a, b), b)
 		u, v := slices.Clone(s), slices.Clone(s)
+		c, d := slices.Clone(a), slices.Clone(a)
+		bl, bs := byLen(slices.Clone(s)), byLen(slices.Clone(s))
 		sort.Ints(a)
 		slices.Sort(s)
 		sort.Float64s(f)
@@ -385,6 +416,16 @@ func TestStdDifferentialSort(t *testing.T) {
 		fmt.Fprintf(&w, "%q\n%q\n", u, v)
 		fmt.Fprintln(&w, slices.IsSortedFunc(u, byLen), slices.IsSortedFunc(s, byLen), slices.IsSortedFunc(a, func(x, y int) int { return y - x }))
 		fmt.Fprintln(&w, slices.IndexFunc(v, func(x string) bool { return len(x) > 1 }), slices.ContainsFunc(a, func(x int) bool { return x > 20 }), slices.IndexFunc(f, func(x float64) bool { return x != x }))
+		fmt.Fprintln(&w, sort.SliceIsSorted(c, func(i, j int) bool { return c[i]%3 < c[j]%3 }))
+		sort.Slice(c, func(i, j int) bool { return c[i]%3 < c[j]%3 })
+		sort.SliceStable(d, func(i, j int) bool { return d[i]%3 < d[j]%3 })
+		fmt.Fprintln(&w, c)
+		fmt.Fprintln(&w, d, sort.SliceIsSorted(c, func(i, j int) bool { return c[i]%3 < c[j]%3 }), sort.SliceIsSorted(d, func(i, j int) bool { return d[i]%3 < d[j]%3 }))
+		fmt.Fprintln(&w, sort.IsSorted(bl))
+		sort.Sort(bl)
+		sort.Stable(bs)
+		fmt.Fprintf(&w, "%q\n%q\n", bl, bs)
+		fmt.Fprintln(&w, sort.IsSorted(bl), sort.IsSorted(bs), sort.Search(len(c), func(i int) bool { return c[i]%3 >= 1 }))
 	}
 	src.WriteString("func main() {\n")
 	for i := range ints {

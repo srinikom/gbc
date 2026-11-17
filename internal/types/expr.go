@@ -1144,6 +1144,17 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s; write &func(...) {...} for an owning closure", exprStr(e), tv.Type, t, ctx)
 		return false
 	}
+	if t.Kind == MutView && !tv.Type.Raw {
+		// a slice, or a shared borrow of one, where elements may change
+		src := tv.Type
+		if src.Kind == Ref {
+			src = src.Elem
+		}
+		if u := Under(src); (tv.Type.Kind == Ref || tv.Type.Kind == Slice) && u.Kind == Slice && Identical(u.Elem, t.Elem) {
+			c.errorf(e.Pos(), diag.Mutability, "cannot use %s (type %s) as type %s in %s: the elements may be changed, pass mut(%s)", exprStr(e), tv.Type, t, ctx, baseStr(e))
+			return false
+		}
+	}
 	if (t.Kind == View || t.Kind == MutView) && (tv.Type.Kind == Ref || tv.Type.Kind == MutRef) && !tv.Type.Raw {
 		if a := Under(tv.Type.Elem); a.Kind == Array && Identical(a.Elem, t.Elem) {
 			hint := "&" + baseStr(e) + "[:]"

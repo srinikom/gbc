@@ -38,8 +38,15 @@ tasks:
       - "TestStdDifferentialSort extended with many equal keys and comparator ties: whole outputs identical to Go for every sort function"
       - "run fixture sort_interface.go (sort.Sort/Stable/IsSorted on a user type with a mut Swap) matching its Go twin; sorting a slice of Drop types leaves destructor counts unchanged"
       - "performance per 0030 decision 5 recorded; misses keep their built-in"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-17
+    evidence:
+      - "sort is a GBC package (stdlib/_src/sort): Ints/Float64s/Strings and *AreSorted via slices (as Go 1.22+), Search, SearchInts/Float64s/Strings, Slice (pdqsort over a less function, sort/zsortfunc.go), SliceIsSorted, Interface {Len; Less; Swap(mut, i, j)}, Sort (pdqsort, zsortinterface.go), Stable (insertion sort + symMerge), IsSorted"
+      - "TestStdDifferentialSort extended: sort.Slice and SliceStable with a mod-3 comparator over ints (many equal keys), sort.Sort and sort.Stable through a sort.Interface type ordering strings by length, SliceIsSorted, IsSorted, Search; with T2's SortFunc/SortStableFunc length ties: whole outputs identical to Go (60 inputs, up to 500 elements)"
+      - "run fixture sort_interface.go: sort.Sort/Stable/IsSorted on byAge with Swap(mut), Person with Drop: 0 drops while sorting, 60 and 85 at scope ends; sort.Slice/SliceStable on the same elements; matches its Go twin; leak check clean; make sanitize on slices*/std_sort/sort*/swap*/gocompat* and TestStdDifferentialSort green"
+      - "performance (docs/performance.md 'Generic sort (M29 T3)', bench/sorting.go sort phases with Go twin): Ints/Float64s/Strings -9.5%, Slice -22%, Search* +3.7%, IntsAreSorted/SliceIsSorted +2.4%, textproc +1.6%, generics -0.8%; SliceStable +74% keeps its built-in (types.builtinStd), listed in 0014 and limitations. sort.Sort/Stable have no built-in (iface phase 0.117 s)"
+      - "fail/sort_types.go: 'pass mut(xs)' kept by a general hint (a slice or shared borrow of one passed for a mutview: mutability error suggesting mut(x)); two expectations updated to the generic messages ('as type mutview[string] in argument to sort.Strings', 'not enough arguments in call to sort.Search'); make check green"
   - id: T4
     description: "Remove the compiler's sort/slices tables and C helpers for every function now in the library; translator corpus check"
     deps: [T2, T3]

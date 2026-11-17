@@ -434,6 +434,28 @@ slower (1.67 s) until the lock word moved off the data's cache lines
 (0.50 s); the spin count (25 to 6400 pauses) did not matter; exponential
 backoff between attempts did (0.22 s).
 
+### Generic sort (M29 T3, 2026-11-17)
+
+`sort` written in GBC (`stdlib/_src/sort`) against the built-ins, as in
+T2 (`bench/sorting.go` phases, best of 3 `perf stat` means, seconds;
+`search` and `aresorted` repeated in a scratch copy so generating the
+data is negligible).
+
+| benchmark / phase | functions | built-in | library | change |
+|---|---|---|---|---|
+| sorting `sortints` | `Ints`, `Float64s`, `Strings` | 0.214 | 0.194 | −9.5% |
+| sorting `slice` | `Slice` (300k structs) | 0.088 | 0.069 | −22% |
+| sorting `slicestable` | `SliceStable` (200k) | 0.057 | 0.099 | **+74%** |
+| sorting `search` ×3 | `SearchInts`, `SearchStrings`, `SearchFloat64s` | 2.151 | 2.231 | +3.7% |
+| sorting `aresorted` ×10 | `IntsAreSorted`, `SliceIsSorted` | 1.454 | 1.489 | +2.4% |
+| textproc | `Slice`, `slices.Sort` | 0.168 | 0.171 | +1.6% |
+| generics | (none) | 0.660 | 0.655 | −0.8% |
+
+`SliceStable` keeps its built-in (same cause as `slices.SortStableFunc`).
+`sort.Sort` and `sort.Stable` are new (no built-in): the `iface` phase
+(`Sort` on 300k structs, `Stable` on 100k, through `sort.Interface`)
+takes 0.117 s.
+
 ### Generic slices (M29 T2, 2026-11-17)
 
 The `slices` functions written in GBC (`stdlib/_src/slices`) against the

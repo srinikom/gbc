@@ -47,13 +47,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   in), no `errors.Join`, and a package-level error may wrap only
   `errors.New`/`fmt.Errorf` values or package-level errors; with a
   non-constant format, `%w` prints like `%v` (also for operands that are
-  not errors, where Go prints `%!w(...)`) and nothing is wrapped; `sort` and some `slices`
-  functions are built-ins (not generic library code: `slices.Contains`,
-  `Index`, `BinarySearch`, `Max`, `Min`, `SortStableFunc`, `IndexFunc`,
-  `ContainsFunc`; 0030); `sort`'s unstable sorts are still stable merge
-  sorts (Go's may order ties differently; `slices.Sort`/`SortFunc` port
-  Go's pdqsort since M29); `slices.Equal`/`Contains`/`Index` need basic
-  element types. `unicode` tables follow the host Go's Unicode version when
+  not errors, where Go prints `%!w(...)`) and nothing is wrapped; some `slices` and `sort`
+  functions are compiler built-ins rather than generic library code
+  (`slices.Contains`, `Index`, `BinarySearch`, `Max`, `Min`,
+  `SortStableFunc`, `IndexFunc`, `ContainsFunc`, `sort.SliceStable`;
+  0030); `slices.Equal`/
+  `Contains`/`Index` need basic element types. `unicode` tables follow the host Go's Unicode version when
   regenerated (`go run ./stdlib/unicode/gen`).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,

@@ -145,16 +145,6 @@ func (c *checker) checkPackage(files []*ast.File) {
 					continue
 				}
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync"})
-			case "sort":
-				name := path
-				if imp.Name != nil {
-					name = imp.Name.Name
-				}
-				if name == "_" || name == "." {
-					c.unsupported(imp.Pos(), "blank or dot import")
-					continue
-				}
-				c.pkg.Insert(name, &PkgName{Name: name, Path: path})
 			case "sync/atomic":
 				name := "atomic"
 				if imp.Name != nil {

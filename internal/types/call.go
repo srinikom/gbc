@@ -37,10 +37,10 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 		c.argsOnly(e)
 		return invalid
 	}
-	if sel, ok := fun.(*ast.SelectorExpr); ok && builtinSlices[sel.Sel.Name] {
-		if id, pk := c.userPkg(sel.X); pk != nil && pk.Path == "slices" && pk.Pkg != nil && pk.Pkg.Std {
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && builtinStd[pk.Path+"."+sel.Sel.Name] {
 			c.info.Uses[id] = pk
-			return c.genericCall(e, "slices", sel.Sel)
+			return c.genericCall(e, pk.Path, sel.Sel)
 		}
 	}
 	if g, targs := c.genericFuncExpr(fun); g != nil {
@@ -64,9 +64,6 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 				c.info.Uses[id] = pk
 				if pk.Path == "errors" {
 					return c.errorsCall(e, sel.Sel)
-				}
-				if pk.Path == "sort" {
-					return c.genericCall(e, pk.Path, sel.Sel)
 				}
 				if pk.Path == "sync" {
 					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported (package sync provides only WaitGroup)", id.Name, sel.Sel.Name)

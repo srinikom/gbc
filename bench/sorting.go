@@ -5,12 +5,14 @@ package main
 // M29 sort and slices functions on large inputs (0030 decision 5: the
 // library code must stay within 10% of the built-ins). An optional
 // argument runs one phase: sort, sortstr, sortfunc, stable, issorted,
-// scan, equal, reverse. Go twin: bench/go/sorting.go.
+// scan, equal, reverse (slices); sortints, slice, slicestable, search,
+// aresorted, iface (sort). Go twin: bench/go/sorting.go.
 
 import (
 	"fmt"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 )
 
@@ -49,6 +51,22 @@ func recs(n int, seed uint64) []rec {
 }
 
 func byKey(a, b ref[rec]) int { return a.key - b.key }
+
+func lessKey(a, b ref[rec]) bool { return a.key < b.key }
+
+type recsByKey []rec
+
+func (s ref[recsByKey]) Len() int           { return len(*s) }
+func (s ref[recsByKey]) Less(i, j int) bool { return (*s)[i].key < (*s)[j].key }
+func (s mut[recsByKey]) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
+
+func floats(n int, seed uint64) []float64 {
+	xs := make([]float64, n)
+	for i := 0; i < n; i++ {
+		xs[i] = float64(next(mut(seed))%1000000) / 7
+	}
+	return xs
+}
 
 func main() {
 	phase := ""
@@ -132,5 +150,69 @@ func main() {
 			slices.Reverse(mut(ss))
 		}
 		fmt.Println("reverse", xs[0], ss[0])
+	}
+	if run(&"sortints") {
+		total := 0
+		for r := 0; r < 3; r++ {
+			xs := ints(300000, uint64(r+43))
+			sort.Ints(mut(xs))
+			total += xs[len(xs)/2]
+		}
+		fs := floats(300000, 47)
+		sort.Float64s(mut(fs))
+		ss := strs(200000, 53)
+		sort.Strings(mut(ss))
+		fmt.Println("sortints", total, fs[len(fs)/2], ss[len(ss)/2])
+	}
+	if run(&"slice") {
+		xs := recs(300000, 59)
+		sort.Slice(mut(xs), lessKey)
+		fmt.Println("slice", xs[0].key, xs[len(xs)/2].key, xs[len(xs)-1].key)
+	}
+	if run(&"slicestable") {
+		xs := recs(200000, 61)
+		sort.SliceStable(mut(xs), lessKey)
+		fmt.Println("slicestable", xs[0].name, xs[len(xs)/2].name, xs[len(xs)-1].name)
+	}
+	if run(&"search") {
+		xs := ints(1000000, 67)
+		sort.Ints(mut(xs))
+		ss := strs(200000, 71)
+		sort.Strings(mut(ss))
+		fs := floats(200000, 73)
+		sort.Float64s(mut(fs))
+		hits := 0
+		for k := 0; k < 2000000; k++ {
+			hits += sort.SearchInts(&xs, k*7%1000000) % 3
+			key := "k" + strconv.Itoa(k%100000)
+			if k%5 == 0 {
+				hits += sort.SearchStrings(&ss, &key) % 3
+			}
+			hits += sort.SearchFloat64s(&fs, float64(k%100000)) % 3
+		}
+		fmt.Println("search", hits)
+	}
+	if run(&"aresorted") {
+		xs := ints(1000000, 79)
+		sort.Ints(mut(xs))
+		rs := recs(1000000, 83)
+		sort.Slice(mut(rs), lessKey)
+		ok := 0
+		for r := 0; r < 40; r++ {
+			if sort.IntsAreSorted(&xs) {
+				ok++
+			}
+			if sort.SliceIsSorted(&rs, lessKey) {
+				ok++
+			}
+		}
+		fmt.Println("aresorted", ok)
+	}
+	if run(&"iface") {
+		xs := recsByKey(recs(300000, 89))
+		sort.Sort(mut(xs))
+		ys := recsByKey(recs(100000, 97))
+		sort.Stable(mut(ys))
+		fmt.Println("iface", xs[len(xs)/2].key, ys[0].name, ys[len(ys)/2].name, sort.IsSorted(&xs), sort.IsSorted(&ys))
 	}
 }
