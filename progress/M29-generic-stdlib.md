@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - **Session:** 2026-11-17, implementation: T2 done (slices as library code; SortStableFunc, IndexFunc, ContainsFunc kept as built-ins under the performance rule).
-- **Next action:** T3 (sort as library code). The stable-sort port (stableCmpFunc, symMerge, rotate, swapRange) removed from slices is in git history of this session's work only as text in progress below; sort.Stable/SliceStable must be measured against the built-in merge sort, which SortStableFunc's port lost by 73%.
+- **Next action:** T3 (sort as library code). A port of Go's stable sort (insertionSort on blocks of 20, symMerge, rotate, swapRange from go/src/slices/zsortanyfunc.go) was written and dropped from slices: it ran 73% slower than the built-in merge sort, so sort.Stable/SliceStable need the same measurement in T3.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): Go's swap idiom is an in-place exchange for any type; Go's sort algorithms ported (ties match Go, stability change); generic code within 10% of the built-ins or the built-in stays (0030, accepted).
