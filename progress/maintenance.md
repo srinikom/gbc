@@ -39,4 +39,7 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-11-16: NumGoroutine counted goroutines after Wait
 - `make check` failed once in `run/sched_gosched` (threads runtime): `runtime.NumGoroutine()` after `wg.Wait()` printed 2. A finished goroutine called Done before it left the live count (`gbc_ngor`), so Wait could return in between; the build before M26 T3 showed it too (1 of 300 runs under CPU load). NumGoroutine now reads its own counter (`gbc_nlive`), which a goroutine leaves before Done, on both runtimes; `gbc_ngor` keeps its order for the deadlock check. Regression fixture `run/sched_numgoroutine` (2000 rounds; under 8 CPU-bound processes the old threads runtime got 4–35 rounds wrong per run, the fixed one 0 in 10 runs). `docs/testing.md`'s run-fixture count was stale (105 → 110).
-- Seen while verifying: `run/sched_sleep` under ThreadSanitizer printed sleepers 80 ms and 100 ms in swapped order (1 of 6 sanitizer runs); the fixture's 20 ms spacing is not enough under TSan's slowdown. Not fixed here (it needs a decision on how much timing the fixture should assert).
+
+### 2026-11-16: run/sched_sleep sleepers 50 ms apart
+- `run/sched_sleep` failed under the sanitizers (ThreadSanitizer 1 of 6 runs, then `make sanitize` with the M26 T3 parallel unit builds adding load): on the threads runtime its sleepers are OS threads woken by the OS, and the 80 ms and 100 ms sleepers printed in swapped order. The sleepers are now 50 ms apart (50–250 ms); what the fixture checks is unchanged.
+

@@ -4,7 +4,9 @@ package main
 // time.Sleep parks only the sleeping goroutine (docs/design/0017-scheduler.md):
 // with one worker thread, sleepers wake in deadline order while the others
 // keep running, and a program whose other goroutines are all blocked is
-// not deadlocked while one of them sleeps.
+// not deadlocked while one of them sleeps. The deadlines are 50 ms apart:
+// on the threads runtime the order is the OS's, and 20 ms was too close
+// under the sanitizers.
 
 import (
 	"fmt"
@@ -26,7 +28,7 @@ func counter(n int, out chan<- int) {
 
 func main() {
 	out := make(chan int)
-	for _, ms := range []int{100, 20, 60, 40, 80} {
+	for _, ms := range []int{250, 50, 150, 100, 200} {
 		go sleeper(ms, clone(out))
 	}
 	busy := make(chan int)
