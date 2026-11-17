@@ -1598,6 +1598,29 @@ static inline void gbc_mu_lock(uint32_t *mu) {
 static inline void gbc_mu_unlock(uint32_t *mu) {
 	if (__atomic_exchange_n(mu, 0, __ATOMIC_RELEASE) == 2) gbc_futex_wake(mu);
 }
+/* Channel locks' contended path (M30): spin with exponential backoff
+ * (1, 2, 4, ... up to 256 pauses between attempts, 20 attempts), trying
+ * the CAS only when the word looks free, then sleep on the futex. Backoff
+ * keeps the spinners off the lock's cache line so the holder makes
+ * progress (fanin on 8 workers 0.48 -> 0.22 s). The other locks keep
+ * gbc_mu_slow: backoff made mutexcount slower. */
+__attribute__((noinline)) static void gbc_mu_slow_backoff(uint32_t *mu) {
+	gbc_lockstat_add(mu, 1);
+	for (int i = 0, w = 1; i < 20; i++) {
+		uint32_t c = 0;
+		if (__atomic_load_n(mu, __ATOMIC_RELAXED) == 0 &&
+		    __atomic_compare_exchange_n(mu, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+			return;
+		for (int k = 0; k < w; k++) gbc_cpu_relax();
+		if (w < 256) w *= 2;
+	}
+	while (__atomic_exchange_n(mu, 2, __ATOMIC_ACQUIRE) != 0) gbc_futex_wait(mu, 2, NULL);
+}
+static inline void gbc_mu_lock_backoff(uint32_t *mu) {
+	gbc_lockstat_add(mu, 0);
+	uint32_t c = 0;
+	if (!__atomic_compare_exchange_n(mu, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) gbc_mu_slow_backoff(mu);
+}
 static inline void gbc_lock(void) { gbc_mu_lock(&gbc_sched_mu); }
 static inline void gbc_unlock(void) { gbc_mu_unlock(&gbc_sched_mu); }
 
@@ -2394,6 +2417,7 @@ typedef struct gbc_sudog {
 
 typedef struct gbc_chan {
 	uint32_t mu;  /* the channel lock (user-space scheduler): everything below but refs, cap, esize, edrop */
+	char pad[124]; /* keeps the lock word off the data's cache lines (and their prefetched pairs): spinners slowed the holder's accesses (M30: fanin 1.67 -> 0.50 s on 8 workers) */
 	int64_t refs; /* handles (atomic) */
 	int64_t cap, len, head;
 	int64_t esize;
@@ -2483,7 +2507,7 @@ static gbc_sudog *gbc_q_pop(gbc_waitq *q) {
  * (M30), the scheduler lock under -sched=threads, which keeps its
  * condition-variable parking. */
 #ifdef GBC_USCHED
-static inline void gbc_chan_lock(gbc_chan *c) { gbc_mu_lock(&c->mu); }
+static inline void gbc_chan_lock(gbc_chan *c) { gbc_mu_lock_backoff(&c->mu); }
 static inline void gbc_chan_unlock(gbc_chan *c) { gbc_mu_unlock(&c->mu); }
 static inline void gbc_chan_park(gbc_g *g, gbc_chan *c) { gbc_park_on(g, &c->mu); }
 #else
@@ -2675,7 +2699,7 @@ static int gbc_sel_chans(gbc_scase *cs, int n, gbc_chan **ls) {
 
 #ifdef GBC_USCHED
 static void gbc_sel_lock(gbc_chan **ls, int k) {
-	for (int i = 0; i < k; i++) gbc_mu_lock(&ls[i]->mu);
+	for (int i = 0; i < k; i++) gbc_mu_lock_backoff(&ls[i]->mu);
 }
 static void gbc_sel_unlock(gbc_chan **ls, int k) {
 	for (int i = k - 1; i >= 0; i--) gbc_mu_unlock(&ls[i]->mu);
@@ -2853,21 +2877,26 @@ static void gbc_gcache(gbc_m *m, gbc_g *g) {
 	}
 }
 
+/* Release a parked select's channel locks. Copy them first: the parked
+ * goroutine (whose stack holds the list) may be readied and resumed by
+ * another worker as soon as one of them is released. */
+__attribute__((noinline)) static void gbc_unlock_sel(gbc_m *m) {
+	int k = m->npostmore;
+	uint32_t *more[k];
+	for (int i = 0; i < k; i++) more[i] = m->postmore[i];
+	m->npostmore = 0;
+	gbc_mu_unlock(m->postmu);
+	for (int i = 0; i < k; i++) gbc_mu_unlock(more[i]);
+}
+
 static void gbc_postswitch(gbc_m *m) {
 	int post = m->post;
 	if (post == GBC_POST_NONE) return;
 	m->post = GBC_POST_NONE;
 	switch (post) {
 	case GBC_POST_UNLOCK: {
-		/* a select's locks: copy them first, since the parked goroutine
-		 * (whose stack holds the list) may be readied and resumed by
-		 * another worker as soon as one of them is released */
-		int k = m->npostmore;
-		uint32_t *more[k > 0 ? k : 1];
-		for (int i = 0; i < k; i++) more[i] = m->postmore[i];
-		m->npostmore = 0;
-		gbc_mu_unlock(m->postmu);
-		for (int i = 0; i < k; i++) gbc_mu_unlock(more[i]);
+		if (__builtin_expect(m->npostmore > 0, 0)) gbc_unlock_sel(m);
+		else gbc_mu_unlock(m->postmu);
 		/* a worker switching between goroutines directly never reaches
 		 * g0: run due timers here (not before the switch, where a short
 		 * sleep could ready the goroutine still running on this stack) */

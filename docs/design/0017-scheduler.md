@@ -345,6 +345,18 @@ Where it differs from the design above:
   channels and unlinks its remaining sudogs. With `-DGBC_LOCKSTATS`,
   `fanin` and `workerpool` take the scheduler lock 0 times (M25: once
   per send and receive).
+* **Contended channel locks (M30 T3).** The lock word sits alone on its
+  cache lines (`gbc_chan.pad`): next to the buffer indices and queues,
+  spinners slowed the holder (`fanin`, 8 workers, 1.67 s; padded, 0.50
+  s, M25's figure). Channel locks then spin with exponential backoff (1,
+  2, 4 ... 256 pauses between 20 attempts, a CAS only when the word
+  reads free) before sleeping on the futex (`gbc_mu_slow_backoff`):
+  `fanin` 0.50 → 0.22 s, `workerpool` 0.13 → 0.07 s. The spin count
+  alone (25 to 6400 pauses, M25's CAS-per-pause loop) changed nothing.
+  The other locks keep M25's loop: backoff there looked slower on
+  `mutexcount`, whose run-to-run spread (125–260 ms) hides 5% effects.
+  A select's post-switch unlock is out of line (`gbc_unlock_sel`): the
+  inline copy cost `pingpong` 7% on 8 workers.
 * **WaitGroup (M25).** One atomic word (count and a waiter bit, as Go):
   `wg.Go` and a goroutine's exit are one atomic operation; the scheduler
   lock is taken only to wake a parked `Wait`.
