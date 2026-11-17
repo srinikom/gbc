@@ -324,6 +324,52 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
+### Channel locks (M30, 2026-11-16, f7b70e5)
+
+A lock per channel; `select` locks its channels in address order; the
+channel lock word is padded to its own cache lines and its contended path
+spins with exponential backoff (0017 "Channel locks", "Contended channel
+locks"). `-release` (M26 T5) does not exist yet: the one-file build
+(`gbc emit-c` + `gcc -O2`) stands in for it, for GBC before (7d8b6a2,
+"M25") and after. Best of 3, milliseconds, GBC / Go 1.26
+(`GBC_MAXPROCS` = `GOMAXPROCS` = workers).
+
+| benchmark | 1 worker | 2 workers | 8 workers | 8 workers, M25 build | bar |
+|---|---|---|---|---|---|
+| fanin | 111 / 92 | 130 / 272 | 219 / 226 | 489–513 | ≤ 400: met |
+| workerpool | 136 / 156 | 83 / 92 | 72 / 87 | 132–136 | ≤ 108: met |
+| pingpong | 32 / 93 | 56 / 99 | 58 / 118 | 53–56 | |
+| spawn | 247 / 411 | 509 / 394 | 496 / 795 | 482–613 | |
+| daisy | 201 / 114 | 219 / 97 | 225 / 99 | 213–233 | |
+| mutexcount | 64 / 58 | 365 / 300 | 246 / 427 | 125–242 | |
+| atomiccount | 117 | 430 | 502 | 494–583 | |
+| parsum | 190 | 126 | 78 | 79–82 | |
+
+Against the M25 build, interleaved runs (medians of 6–20 best-of-3
+sets): on 8 workers `spawn` −2%, `daisy` +2%, `pingpong` ±1%, `parsum`
+and `atomiccount` unchanged; on 1 worker every benchmark is within +3%
+(`fanin` 108 → 111); on 2 workers `fanin` 376 → 130 and `workerpool`
+98 → 82. `mutexcount` takes no channel lock; its medians against the M25
+build came out +26%, +3%, +17% and −2% in four comparisons, with
+125–260 ms in both builds, so a 5% change cannot be resolved there.
+
+Lock acquisitions (`-DGBC_LOCKSTATS`; contended in parentheses). The
+scheduler lock is no longer taken on these paths (M25: once per channel
+operation, `fanin` 3.2M with 2.0M contended on 8 workers):
+
+| benchmark | workers | channel locks | run-queue lock |
+|---|---|---|---|
+| fanin | 2 | 3 200 000 (31 356) | 1 (0) |
+| fanin | 8 | 3 200 000 (464 071) | 118 879 (2 578) |
+| workerpool | 2 | 800 005 (5 818) | 1 (0) |
+| workerpool | 8 | 800 005 (185 198) | 267 (4) |
+| pingpong | 8 | 800 003 (0) | 2 505 (0) |
+
+What mattered on `fanin` (8 workers): per-channel locks alone made it
+slower (1.67 s) until the lock word moved off the data's cache lines
+(0.50 s); the spin count (25 to 6400 pauses) did not matter; exponential
+backoff between attempts did (0.22 s).
+
 ### Unit builds (M26 T2, 2026-11-16, 88c71f7)
 
 Default builds compile one C unit per package plus the runtime

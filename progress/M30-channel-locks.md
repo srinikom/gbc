@@ -1,8 +1,8 @@
 # Progress: M30-channel-locks
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (3539fa8) and T2 done.
-- **Next action:** T3 (tune the contended path on fanin and workerpool). `-release` (M26 T5) does not exist yet: measure with the equivalent one-file build (`gbc emit-c` + `cc -O2`) and say so.
+- **Session:** 2026-11-16, implementation: T1-T4 done; the milestone is ready for close-out (planning session).
+- **Next action:** close-out. Acceptance was measured with the one-file build, since `-release` (M26 T5) does not exist; the bars hold with margin (fanin 0.22 s vs 0.40, workerpool 0.07 s vs 0.108). mutexcount's spread leaves the "within 5%" item unresolvable for it (performance.md).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): a lock word per channel, select locks in address order, spin then futex on contention; bar fanin <= 0.40 s, workerpool <= 0.108 s, others within 5%.
@@ -10,6 +10,8 @@
 - 2026-11-16 (T1): select's address-order locking landed in T1, not T2: once channels have their own locks a select must hold all of its channels' locks, so T1 could not keep the old select. T2 added the stress fixture and its verification.
 - 2026-11-16 (T1): a parked select is claimed by a CAS on g.seldone (Go's selectDone) instead of the waker unlinking the sibling sudogs (those sit in queues under other channels' locks); the woken select relocks its channels and unlinks the rest.
 - 2026-11-16 (T1): the contended lock path already spins (400 pauses) and then sleeps on a futex (M25's gbc_mu_slow); channel locks reuse it. T3 tunes it.
+- 2026-11-16 (T3): channel locks get backoff (`gbc_mu_slow_backoff`); the other futex locks keep M25's loop, because backoff looked slower on mutexcount and that benchmark cannot resolve the difference.
+- 2026-11-16 (T3): the lock word is padded to 128 bytes (its own cache line and the adjacent-line prefetch pair); 128 extra bytes per channel.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -30,4 +32,8 @@
 - Per-channel lock, select over sorted locks with multi-lock post-switch release, seldone claim; LOCKSTATS split into a channel/mutex category. Docs: 0017 Implementation, runtime comments, limitations.
 - Repeated stress exposed a pre-existing false deadlock report (separate live/parked counters), fixed in 78ca491 (`fix:`; progress/maintenance.md).
 - T2: run/sched_select_stress (gocompat); it caught a use-after-return in the lock release (fixed before commit).
+
+### Session: 2026-11-16, implementation (T3, T4)
+- T3: per-channel locks alone made fanin slower (1.67 s, false sharing with the buffer indices); padding restored 0.50 s; the spin count did not matter; exponential backoff gave 0.22 s. pingpong +7% came from the inline select-unlock copy, moved out of line. f7b70e5.
+- T4: performance.md table at 1/2/8 workers vs Go, lock counts; docs; fuzz 120 s clean.
 

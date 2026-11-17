@@ -122,7 +122,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
   panic); per-worker run queues with work stealing since M25 and a lock
   per channel since M30, but no lock-free channel fast path (many
-  goroutines on one hot channel contend on its lock: `fanin`); each goroutine stack costs two system calls (`daisy`, 20 000
+  goroutines on one hot channel contend on its lock: `fanin` matches Go
+  on 8 workers but loses to it on 1, 0.11 vs 0.09 s); each goroutine stack costs two system calls (`daisy`, 20 000
   live goroutines, 0.20 s vs Go 0.10 s); one worker spins at a time;
   stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.

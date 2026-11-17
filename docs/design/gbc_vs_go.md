@@ -748,9 +748,9 @@ run with leak checking on):
 | tokenize | 0.36 | 0.47 | borrowing iterator; 34 MB vs 109 MB |
 | textproc | 0.18 | 0.12 | every substring is a copy |
 | pingpong (channels) | 0.05 | 0.14 | user-space scheduler |
-| workerpool | 0.14 | 0.08 | |
+| workerpool | 0.07 | 0.09 | a lock per channel (M30; 0.14 s before) |
 | spawn (1M goroutines) | 0.50–0.60 | 0.77–1.0 | per-worker run queues (M25; 1.2–1.45 s before) |
-| fanin (16 senders, one channel) | 0.48 | 0.31 | every channel operation takes one global lock |
+| fanin (16 senders, one channel) | 0.22 | 0.23 | per-channel lock with backoff (M30; 0.48 s before) |
 
 Benchmarks only measure performance; they don't show memory safety.
 

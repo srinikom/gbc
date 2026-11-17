@@ -402,6 +402,9 @@ Where it differs from the design above:
   but a single hot channel (`fanin`) is still one contended lock;
   lock-free fast paths (Go's for buffered channels) are out of M30's
   scope.
+* Backoff for the other futex locks (mutex wait queues, run queue,
+  timers): not adopted in M30 because `mutexcount`'s spread hides the
+  effect; it needs a steadier benchmark.
 * Stack mapping cost: each goroutine's stack is an `mmap` plus an
   `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
   its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping
