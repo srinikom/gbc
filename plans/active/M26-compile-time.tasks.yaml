@@ -22,12 +22,14 @@ tasks:
       - "all run, pkgs and translate fixtures pass, including gocompat comparisons, make sanitize and make tsan"
       - "gbc emit-c still prints one concatenated C file; TestNoGCDependencies green"
       - "default (unit) builds: every benchmark's run time within 20% and binary size within 25% of T1's numbers (with -ffunction-sections and --gc-sections); revised by the plan change of 2026-11-16"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
     evidence:
-      - "NOT DONE (status todo, see progress Blockers and Plan change requests). Work in progress on branch m26-t2-units (10a7d41, make check green there): runtime.Split + unit test, codegen units (rt, std, one per package, shared header), separate compilation and --gc-sections link; all go test ./... pass, emit-c single file still compiles"
-      - "acceptance 3 not met on 10a7d41 vs 9c2edcd (best of 5): run time deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy), 13 other benchmarks within 5%; binary size +10-21% (fixed ~5 KB: runtime formatting code no longer specialized per call site)"
+      - "branch work (10a7d41) cherry-picked onto main (one conflict: gbc_err_eq gained M27's %w descriptor), commit 88c71f7; make check green; make sanitize (all run fixtures), GBC_SANITIZE=1 TestPkg* and TestTranslateRun, make tsan on conc_*/sched_*/sync_*/shared*: ok"
+      - "gbc emit-c bench/textproc.go prints one C file (20 #includes) that gcc -O2 compiles; its output is identical to the unit build's (md5); TestNoGCDependencies green (make check)"
+      - "default (unit) builds vs the one-file build of main@ebc64d7 (T1's build mode), best of 5, 22 benchmarks: run time max +10.4% (pingpong), +10.0% textproc, +9.7% deferloop, others within +5%; size max +21.4% (generics), 10 binaries smaller (fib -14.7%). Bounds 20% / 25% (plan change 2026-11-16): met"
+      - "two fixes beyond the branch: gbc_mutex_lock/unlock out of line again (inlined, mutexcount was +60%: 15 alternating runs, median 0.243 vs 0.151 s; out of line 0.173 vs 0.166 s), and gbc_fmt_int_v for plain %v integers (fib binary 34376 -> 21664 bytes)"
   - id: T3
     description: "Parallel compilation of units (GBC_JOBS, default number of CPUs) and splitting of oversized package units (0027 decision 2)"
     deps: [T2]

@@ -323,3 +323,37 @@ per channel would not reduce its contention (Go's per-channel lock is
 just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
+
+### Unit builds (M26 T2, 2026-11-16, 88c71f7)
+
+Default builds compile one C unit per package plus the runtime
+(docs/design/0027-build-cache.md); run time and size against the one-file
+build (`A`, main@ebc64d7), best of 5, this machine (8 CPUs). `-release`
+(M26 T5) restores the one-file build.
+
+```
+bench               A        B     dt%    sizeA    sizeB     ds%
+atomiccount     0.572    0.587   +2.6%    45640    38000  -16.7%
+binarytrees     2.006    1.979   -1.4%    30200    34808  +15.3%
+closures        0.275    0.273   -0.5%    30576    22456  -26.6%
+daisy           0.213    0.224   +5.0%    50224    42752  -14.9%
+deferloop       0.130    0.143   +9.7%    30192    30464   +0.9%
+fanin           0.498    0.472   -5.4%    54200    42632  -21.3%
+fib             0.030    0.031   +2.0%    25408    21664  -14.7%
+fileio          0.587    0.609   +3.8%    86504   101072  +16.8%
+generics        0.646    0.651   +0.7%    39432    47872  +21.4%
+maps            0.413    0.414   +0.2%    34744    26776  -22.9%
+mergesort       0.482    0.482   -0.1%    30328    22184  -26.9%
+mutexcount      0.138    0.103  -25.5%    45808    38200  -16.6%
+parsum          0.083    0.083   +0.1%    54616    42928  -21.4%
+pingpong        0.051    0.056  +10.4%    50336    42752  -15.1%
+rctree          0.278    0.270   -2.8%    30288    22200  -26.7%
+shapes          0.103    0.099   -3.4%    44424    49192  +10.7%
+sieve           0.111    0.111   +0.1%    25976    17616  -32.2%
+spawn           0.485    0.491   +1.3%    45912    38256  -16.7%
+strings         0.115    0.089  -22.1%    30328    34576  +14.0%
+textproc        0.183    0.201  +10.0%    71456    81656  +14.3%
+tokenize        0.345    0.350   +1.3%    30480    22328  -26.7%
+workerpool      0.135    0.136   +0.9%    50464    42976  -14.8%
+```
+

@@ -1,8 +1,8 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, planning: the T2 plan change request was decided (build modes, 0027 decision 5; `-release` added as T5, docs renumbered T6; T4's warm bar 0.5 s). T1 done; T2 is ready again under its revised acceptance (branch `m26-t2-units`, 10a7d41, measured within 20% / 21%).
-- **Next action:** implementation session for T2: rebase or merge `m26-t2-units` onto main, re-measure against the revised bounds, record evidence; then T3, T4, T5 (`-release`; any order the deps allow), T6 (docs).
+- **Session:** 2026-11-16, implementation: T1 (9ea8f9e) and T2 (88c71f7) done; branch `m26-t2-units` superseded by 88c71f7 (kept, not merged).
+- **Next action:** T3 (parallel compilation of units, GBC_JOBS).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -14,6 +14,8 @@
 - 2026-11-16 (T2, branch only): runtime split is mechanical (runtime.Split classifies each top-level `static` declaration; anything it cannot classify fails TestSplitRuntime), so the runtime source keeps its one-file layout; hot paths are marked `static inline` in the source.
 - 2026-11-16 (planning, human): build modes: units, cache and jobs by default; `-release` builds one C file for full speed and is used by bench/run.sh (0027 decision 5). Default builds may be up to 20% slower in run time and 25% larger.
 - 2026-11-16 (planning, human): textproc warm-build bar 0.5 s instead of 0.35 s.
+- 2026-11-16 (T2): gbc_mutex_lock/unlock stay out-of-line functions in the rt unit: inlined into a tight lock/unlock loop, the holder re-takes the lock before spinning waiters see it free, they park, and mutexcount ran 60% slower than the one-file build (where gcc kept the calls).
+- 2026-11-16 (T2): codegen calls gbc_fmt_int_v for an integer formatted with the constant gbc_fmt_v (Print*/Sprint*); without it every program printing an integer linked gbc_fmt_int's %c/%q/%U paths (+5 KB), which the one-file build had specialized away.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -42,4 +44,7 @@
 
 ### Session: 2026-11-16, planning (T2 plan change)
 - Decided build modes (units default, `-release` single file), revised T2's run-time/size bounds and T4's warm bar, added T5 (`-release`) and renumbered docs to T6; 0027 decision 5 written.
+
+### Session: 2026-11-16, implementation (T2)
+- Cherry-picked the branch onto main; found and fixed the mutexcount regression (inlined lock) and the fixed size cost (fmt_int); all fixtures, sanitizers and benchmark bounds met.
 
