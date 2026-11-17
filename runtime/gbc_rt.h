@@ -1518,43 +1518,89 @@ typedef struct gbc_m {
  * locks (M30: a channel's own lock; a select takes the locks of its
  * channels in address order), then gbc_qmu. No other lock is held while
  * a channel lock is taken. */
-static uint32_t gbc_sched_mu;      /* WaitGroup waiters, nil-channel parks */
-static uint32_t gbc_qmu;           /* global run queue, idle workers, free goroutines */
-static uint32_t gbc_tmu;           /* timers */
-/* Live goroutines (main included) << 32 | parked goroutines (not
- * sleeping ones), in one atomic word: park, ready, start and exit each
- * change it with one read-modify-write, whose result is a consistent pair
- * for the deadlock check (two separate counters let an exiting goroutine
- * compare a stale live count with a newer parked count). */
-typedef struct gbc_gcount_line {
-	uint64_t v;
-	char pad[120];
-} gbc_gcount_line;
-/* alone on its cache lines: park and ready write it, and it shared one
- * with gbc_tnext, which every switch reads (mutexcount +10-20%) */
-static gbc_gcount_line gbc_gcount_l __attribute__((aligned(128))) = {1ull << 32, {0}};
-#define gbc_gcount (gbc_gcount_l.v)
+/* The scheduler's globals, in one structure laid out by who writes them:
+ * each group starts on its own 128 bytes (a cache line and its
+ * adjacent-line prefetch pair), so a variable written by one worker never
+ * shares a line with one another worker reads on every switch. Left to
+ * the linker, the layout shifted with unrelated changes: the goroutine
+ * counter next to gbc_tnext cost mutexcount 10-20%, and padding it alone
+ * moved other globals and cost pingpong 12% (TestSchedGlobalsLayout). */
+#define GBC_LINE __attribute__((aligned(128)))
+typedef struct gbc_sched_globals {
+	/* read on hot paths, written at start-up or rarely */
+	bool sched_on;
+	int maxprocs, maxthreads;
+	size_t stacksize;
+	int64_t tnext;      /* earliest timer deadline (read without the lock) */
+	gbc_m *allm, *timerm;
+	/* the global run queue, idle workers, free goroutines (qmu) */
+	uint32_t qmu GBC_LINE;
+	gbc_g *runq, *runqt;
+	int64_t runqn;      /* the queue's length (written under qmu, read atomically) */
+	gbc_m *midle;
+	gbc_g *gfree;       /* exited goroutines beyond the workers' caches */
+	int ngfree;
+	int nm;             /* workers: written under qmu, read atomically */
+	/* Ps held and spinning workers: atomic read-modify-write only
+	 * (gbc_exitsyscall takes a free P without a lock) */
+	int nactive GBC_LINE;
+	int nspinning;
+	/* timers (tmu) */
+	uint32_t tmu GBC_LINE;
+	gbc_g **timers;     /* min-heap by deadline */
+	int64_t ntimers, timcap;
+	/* goroutine start and exit */
+	int64_t nlive GBC_LINE; /* runtime.NumGoroutine: leaves before Done (atomic) */
+	uint64_t gseq;
+	/* WaitGroup waiters, nil-channel parks */
+	uint32_t sched_mu GBC_LINE;
+	/* Live goroutines (main included) << 32 | parked goroutines (not
+	 * sleeping ones), in one atomic word: park, ready, start and exit
+	 * each change it with one read-modify-write, whose result is a
+	 * consistent pair for the deadlock check (two separate counters let
+	 * an exiting goroutine compare a stale live count with a newer
+	 * parked count). Written at every park and ready. */
+	uint64_t gcount GBC_LINE;
+	char end GBC_LINE;
+} gbc_sched_globals;
+static gbc_sched_globals gbc_S GBC_LINE = {
+	.maxprocs = 1,
+	.maxthreads = 10000,
+	.stacksize = GBC_STACK_SIZE,
+	.tnext = INT64_MAX,
+	.nlive = 1,
+	.gcount = 1ull << 32,
+};
+#define gbc_sched_on (gbc_S.sched_on)
+#define gbc_maxprocs (gbc_S.maxprocs)
+#define gbc_maxthreads (gbc_S.maxthreads)
+#define gbc_stacksize (gbc_S.stacksize)
+#define gbc_tnext (gbc_S.tnext)
+#define gbc_allm (gbc_S.allm)
+#define gbc_timerm (gbc_S.timerm)
+#define gbc_qmu (gbc_S.qmu)
+#define gbc_runq (gbc_S.runq)
+#define gbc_runqt (gbc_S.runqt)
+#define gbc_runqn (gbc_S.runqn)
+#define gbc_midle (gbc_S.midle)
+#define gbc_gfree (gbc_S.gfree)
+#define gbc_ngfree (gbc_S.ngfree)
+#define gbc_nm (gbc_S.nm)
+#define gbc_nactive (gbc_S.nactive)
+#define gbc_nspinning (gbc_S.nspinning)
+#define gbc_tmu (gbc_S.tmu)
+#define gbc_timers (gbc_S.timers)
+#define gbc_ntimers (gbc_S.ntimers)
+#define gbc_timcap (gbc_S.timcap)
+#define gbc_nlive (gbc_S.nlive)
+#define gbc_gseq (gbc_S.gseq)
+#define gbc_sched_mu (gbc_S.sched_mu)
+#define gbc_gcount (gbc_S.gcount)
 #define GBC_G1 (1ull << 32)
 static inline int64_t gbc_ngor_of(uint64_t v) { return (int64_t)(v >> 32); }
 static inline int64_t gbc_nblk_of(uint64_t v) { return (int64_t)(v & 0xffffffffu); }
 static inline bool gbc_blocked_all(uint64_t v) { return gbc_ngor_of(v) > 0 && gbc_nblk_of(v) >= gbc_ngor_of(v); }
-static int64_t gbc_nlive = 1;      /* runtime.NumGoroutine: leaves before Done (atomic) */
-static bool gbc_sched_on;
 static gbc_g gbc_gmain;
-static gbc_m *gbc_allm, *gbc_midle, *gbc_timerm;
-static gbc_g *gbc_runq, *gbc_runqt; /* global run queue (gbc_qmu) */
-static int64_t gbc_runqn;           /* its length (written under gbc_qmu, read atomically) */
-static gbc_g *gbc_gfree;           /* exited goroutines beyond the workers' caches (gbc_qmu) */
-static int gbc_ngfree;
-/* gbc_nm: written under gbc_qmu, read atomically; gbc_nactive (Ps held)
- * and gbc_nspinning: atomic read-modify-write only (gbc_exitsyscall takes
- * a free P without a lock) */
-static int gbc_nm, gbc_nactive, gbc_nspinning, gbc_maxprocs = 1, gbc_maxthreads = 10000;
-static size_t gbc_stacksize = GBC_STACK_SIZE;
-static gbc_g **gbc_timers;         /* min-heap by deadline (gbc_tmu) */
-static int64_t gbc_ntimers, gbc_timcap;
-static int64_t gbc_tnext = INT64_MAX; /* earliest deadline (read without the lock) */
-static uint64_t gbc_gseq;
 static GBC_TLS gbc_m *gbc_curm_ __attribute__((used));
 
 /* the current worker, read afresh at every call (see gbc_gs) */

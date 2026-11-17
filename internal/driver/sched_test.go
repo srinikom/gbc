@@ -154,11 +154,13 @@ func TestSchedExitPark(t *testing.T) {
 	}
 }
 
-// TestSchedCounterAlone: the goroutine counter word, written by every
-// park and ready, must not share a cache line pair with other data (it
-// shared one with gbc_tnext, read at every switch: mutexcount on 8
-// workers ran 10-20% slower).
-func TestSchedCounterAlone(t *testing.T) {
+// TestSchedGlobalsLayout: the scheduler's globals live in one structure
+// whose groups start on their own 128 bytes (runtime/gbc_rt.h,
+// gbc_sched_globals), and no other object shares its address range. Left
+// to the linker, a written counter shared a cache line with a variable
+// read at every switch (mutexcount +10-20%), and padding that counter
+// alone moved the others (pingpong +12% on 8 workers).
+func TestSchedGlobalsLayout(t *testing.T) {
 	opts := BuildOptions{}
 	if !opts.UserSched() {
 		t.Skip("the user-space scheduler is not available on this target")
@@ -173,22 +175,23 @@ func TestSchedCounterAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var at uint64
+	var g elf.Symbol
 	for _, s := range syms {
-		if s.Name == "gbc_gcount_l" {
-			at = s.Value
+		if s.Name == "gbc_S" {
+			g = s
 		}
 	}
-	if at == 0 {
-		t.Fatal("no gbc_gcount_l symbol")
+	if g.Name == "" {
+		t.Fatal("no gbc_S symbol")
 	}
-	if at%128 != 0 {
-		t.Errorf("gbc_gcount_l at %#x, not 128-byte aligned", at)
+	// 7 groups of 128 bytes plus the end marker's line
+	if g.Value%128 != 0 || g.Size < 8*128 {
+		t.Errorf("gbc_S at %#x, %d bytes: want 128-byte aligned, at least %d bytes", g.Value, g.Size, 8*128)
 	}
 	for _, s := range syms {
-		if s.Name != "gbc_gcount_l" && s.Size > 0 && elf.ST_TYPE(s.Info) == elf.STT_OBJECT &&
-			s.Value < at+128 && s.Value+s.Size > at {
-			t.Errorf("%s (%#x, %d bytes) shares gbc_gcount_l's 128 bytes at %#x", s.Name, s.Value, s.Size, at)
+		if s.Name != "gbc_S" && s.Size > 0 && elf.ST_TYPE(s.Info) == elf.STT_OBJECT &&
+			s.Value < g.Value+g.Size && s.Value+s.Size > g.Value {
+			t.Errorf("%s (%#x, %d bytes) overlaps gbc_S (%#x, %d bytes)", s.Name, s.Value, s.Size, g.Value, g.Size)
 		}
 	}
 }

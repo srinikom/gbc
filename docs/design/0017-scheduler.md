@@ -359,7 +359,15 @@ Where it differs from the design above:
   0a31e8b).
 * **Goroutine counts.** Live and parked goroutines share one atomic word
   (`gbc_gcount`; the deadlock check uses the value its own
-  read-modify-write returns), on its own cache lines.
+  read-modify-write returns).
+* **Global layout.** The scheduler's globals are one structure
+  (`gbc_sched_globals`) grouped by writer, each group on its own 128
+  bytes: read-mostly settings (including `gbc_tnext`, read at every
+  switch), the global queue under `gbc_qmu`, the spinner counters, the
+  timers, start/exit counters, the scheduler lock, the goroutine count.
+  Left to the linker the layout moved with unrelated changes: the count
+  beside `gbc_tnext` cost `mutexcount` 10–20%, and padding the count
+  alone cost `pingpong` 12% on 8 workers (`TestSchedGlobalsLayout`).
   A select's post-switch unlock is out of line (`gbc_unlock_sel`): the
   inline copy cost `pingpong` 7% on 8 workers.
 * **WaitGroup (M25).** One atomic word (count and a waiter bit, as Go):
