@@ -1,8 +1,7 @@
 # Progress: M28-generic-function-values
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: all tasks done (T1 fcfce33, T2 59d0413, T3 37375d1, T4 docs and fuzzing).
-- **Next action:** close-out in a planning session (retrospective, move to plans/done/).
+- **Closed 2026-11-17** (planning session, close-out): acceptance re-verified on 7306450 (`make check`, `make sanitize`, `make tsan` green); retrospective in the plan; plan moved to `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): explicit instances and target-type inference, as in Go; translator passes through (0029, accepted).
@@ -41,4 +40,7 @@
 
 ### Session: 2026-11-16, implementation (T4)
 - Docs brought to the implemented state; fuzzing 120 s clean. M28 ready for close-out.
+
+### Session: 2026-11-17, planning (close-out)
+- Verified acceptance on HEAD, wrote the retrospective, moved the plan to plans/done/.
 

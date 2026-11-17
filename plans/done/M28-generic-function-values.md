@@ -1,13 +1,22 @@
 ---
 id: M28-generic-function-values
 title: Generic function values
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-16
 priority: 28
 summary: Instances of generic functions as function values (f := Map[int, string]), with type arguments inferred from the target type
 ---
 
 # M28: Generic function values
+
+## Retrospective
+- **Shipped:** explicit instances (`f := Show[int]`, `pkg.F[A]`) as plain function values, one compiled function per instance whether called or used as a value (T1); target-type inference in every Go position, plus composite literal elements and `append` (a superset of Go), and Go's inference order in generic calls (generic function arguments last: `Map(xs, Show)`) (T2); the translator keeps Go's owned parameter modes for functions and methods used as values, and method values of generic instances are covered (T3); docs and fuzzing (T4).
+- **Results:** acceptance met: `make check`, `make sanitize` (whole run corpus) and `make tsan` green at close-out (2026-11-17, 7306450); 0023, 0029 (`implemented`), limitations and gbc_vs_go updated; fuzzing 120 s clean.
+- **Surprises:** the translator change in T3 also fixed a pre-M28 failure: a non-generic `apply(xs, show)` with `show(s string)` did not translate (the parameter became `ref[string]` and no longer matched the func type). GBC fixtures could not store borrowed funcs in containers, so owning variants with Go twins were needed next to each gocompat fixture; Go twins of the inference fixture use explicit instances where GBC infers but Go does not.
+- **Follow-ups:** none queued. 0029's unresolved question (function types with lifetime parameters) stays open.
+- **Lessons promoted:** `TestGenericValueInstances` (one C function per instance) replaces the plan's prose constraint; no AGENTS.md change.
+- Commits: `fcfce33` (T1), `59d0413` (T2), `37375d1` (T3), `4650d46` (T4).
 
 Split out of M24 in the 2026-11-16 planning session.
 
