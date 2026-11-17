@@ -1,6 +1,6 @@
 # 0029 — Generic function values
 
-Status: accepted (M28, 2026-11-16). Builds on 0023 (generics), 0006
+Status: implemented (M28, 2026-11-16). Builds on 0023 (generics), 0006
 (closures and function values), 0026 (borrowing generics).
 
 ## Motivation
@@ -27,7 +27,13 @@ M24 split this out (queued as M28).
    literal element), gets the missing type arguments by unifying its
    signature with that function type (Go's rule, reusing 0023's
    unification). No target type, or a target that does not determine
-   every type parameter, is an error.
+   every type parameter, is an error. Go itself does not infer in
+   composite literal elements or `append`'s arguments; GBC does (a
+   superset: Go code never relies on it). In a generic call, a generic
+   function argument is inferred last, as in Go: the parameter types the
+   other arguments fixed instantiate it, and its signature binds the
+   remaining type parameters (`Map(xs, Show)` gets `U` from
+   `Show[T]`'s result).
 3. **Inside generic code** `G[T]` with the enclosing type parameter `T`
    is an instance per instance of the enclosing declaration; the
    archetype check (0023) checks it once with `T`'s archetype.
@@ -60,8 +66,10 @@ push := s.Push                              // method value of Stack[int]
 ```go
 f := Show                                   // error[type]: cannot use generic function Show without instantiation
 var h func(int) string = Show               // error[type]: cannot use generic function Show as func(int) string value (Show's parameter is ref[T])
+func Tag[T, U any](x ref[T]) string
+var t func(ref[int]) string = Tag           // error[type]: cannot use generic function Tag as func(ref[int]) string value: cannot infer U
 func First[T any, a lifetime](xs view[T, a]) ref[T, a]
-p := First[int]                             // error[unsupported]: generic function First has lifetime parameters and cannot be used as a value
+p := First[int]                             // error[unsupported]: generic function First has lifetime parameters and cannot be used as a value (function types carry no lifetime parameters)
 ```
 
 ## Ownership invariants
@@ -82,6 +90,34 @@ signatures are already GBC signatures (borrowed parameters).
 
 * Function types with lifetime parameters (would allow decision 5's
   case).
-* Inference from later arguments in one call (`Map(xs, Show)` with `T`
-  known only from `xs`): included where Go's inference order gives it,
-  otherwise a written type argument is needed.
+* (Resolved in M28 T2) inference from later arguments in one call:
+  Go's order, generic function arguments last (decision 2).
+
+## Implementation (M28)
+
+* Checker (`internal/types/generics.go`): `genericFuncValue` handles
+  `F`, `pkg.F`, `F[A...]` and `pkg.F[A...]` in value positions;
+  `inferFromTarget` unifies the declared signature with the target
+  (`checker.valueHint`, set by `expr0` for identifiers, selectors and
+  index expressions) and names the parameter or result that differs;
+  `inferFromGenericArg` is the generic-call step. The instance is
+  recorded in `Info.FuncVals` under the base identifier;
+  `Info.FuncValue(e)` resolves all forms for lowering, which emits the
+  same `FuncValue` as for a non-generic function.
+* Translator: functions and methods used as values keep Go's owned
+  parameter modes (0016).
+
+## Tests
+
+* `testdata/run/generic_func_values.go` and `generic_func_infer.go`
+  (`// gocompat`, also in `TestTranslateCorpus`): explicit and inferred
+  instances in every Go target position, generic code passing `G[T]` on.
+* `testdata/run/generic_func_values_own.go`, `generic_func_infer_own.go`
+  and `generic_method_values.go`: owning storage (struct fields,
+  slices, composite literal elements, `append`), method values of
+  `Stack[int]`, `Pair` and a borrowing `Window[T, a]`; Go twins recorded.
+* `testdata/fail/generic_func_values.go`, `generic_func_infer.go`,
+  `generic_method_values.go`; `fail/generics_types.go`.
+* `TestGenericValueInstances`: one C function per instance whether it
+  is called, used as a value, or both.
+* `testdata/translate/generic_values.go`.

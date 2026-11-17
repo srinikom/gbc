@@ -1,8 +1,8 @@
 # Progress: M28-generic-function-values
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (fcfce33), T2 (59d0413) and T3 done.
-- **Next action:** T4 (docs: 0029 implemented with Tests section; fuzzing 120 s).
+- **Session:** 2026-11-16, implementation: all tasks done (T1 fcfce33, T2 59d0413, T3 37375d1, T4 docs and fuzzing).
+- **Next action:** close-out in a planning session (retrospective, move to plans/done/).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): explicit instances and target-type inference, as in Go; translator passes through (0029, accepted).
@@ -38,4 +38,7 @@
 
 ### Session: 2026-11-16, implementation (T3)
 - Translator: valueFuncs / calledName; testdata/translate/generic_values.go. Fixtures run/generic_method_values (Go twin), fail/generic_method_values, by-value receiver case in fail/generic_func_values. Docs 0016, testing counts.
+
+### Session: 2026-11-16, implementation (T4)
+- Docs brought to the implemented state; fuzzing 120 s clean. M28 ready for close-out.
 

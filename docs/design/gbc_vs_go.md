@@ -359,6 +359,14 @@ func (it mut[Iter[T, a]]) Next() (ref[T, a], bool) { … }
 func Max[S ~[]E, E cmp.Ordered](s ref[S]) E { … }  // Max(&xs) infers S = []int, E = int
 ```
 
+Generic functions are function values as in Go
+(`0029-generic-function-values.md`): `f := Show[int]`, and `Show` alone
+where a function type fixes the type arguments (`apply(xs, Show)`,
+`Map(xs, Show)`). The instance's signature is GBC's: an instance of
+`func Show[T any](x ref[T]) string` is a `func(ref[int]) string`, not a
+`func(int) string`. A generic function with lifetime parameters cannot be
+a value.
+
 `comparable` and `cmp.Ordered` include `string`, which GBC strings own,
 so code over them must not copy `T` either. Type arguments must be owned
 types (`Stack[ref[int]]` is rejected).

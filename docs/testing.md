@@ -39,8 +39,10 @@ README.md §Testing and `make help`. Fixture conventions:
   2 and 8 workers when the scheduler or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 28 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 31 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
+  `TestGenericValueInstances` (M28) checks that a generic instance is one
+  C function whether it is called, used as a function value, or both.
 * Scheduler tests (`internal/driver/sched_test.go`, M15): a seeded
   stress program (`testdata/sched/stress.go`: chains of stages over
   channels of random capacities that yield, sleep, lock and spawn at
@@ -164,7 +166,7 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 34 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 29 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 31 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference

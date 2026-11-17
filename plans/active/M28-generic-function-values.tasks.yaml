@@ -50,5 +50,9 @@ tasks:
     acceptance:
       - "0023, 0029 (implemented, Tests section), docs/limitations.md, gbc_vs_go.md and docs/testing.md updated"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "docs: 0029 Status implemented (decision 2 notes the composite-literal superset of Go and generic-call order, rejected examples with the real messages, Implementation and Tests sections); 0023 (generic functions are values since M28), docs/limitations.md, gbc_vs_go.md (generics section and porting table row), 0016 (translator keeps Go signatures of functions used as values), docs/testing.md (fixture counts, 31 gocompat, TestGenericValueInstances)"
+      - "make fuzz FUZZTIME=120s: PASS, 1,648,110 executions in 2m1s, nothing found"
