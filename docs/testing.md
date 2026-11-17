@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 115 programs, golden stdout, built with the leak check
+* `testdata/run/` — 117 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -39,7 +39,7 @@ README.md §Testing and `make help`. Fixture conventions:
   2 and 8 workers when the scheduler or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 31 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 32 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
   `TestGenericValueInstances` (M28) checks that a generic instance is one
   C function whether it is called, used as a function value, or both.
@@ -71,7 +71,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 78 programs, 630 `// ERROR category "message"`
+* `testdata/fail/` — 80 programs, 639 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
@@ -166,7 +166,7 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 34 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 31 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 32 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference

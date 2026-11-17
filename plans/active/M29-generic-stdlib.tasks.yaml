@@ -7,8 +7,14 @@ tasks:
       - "run fixture swap_idiom.go: exchanges of owned strings, slices, boxes and structs with Drop (destructor counters: nothing dropped or duplicated), fields of mut references, elements of slices, arrays and mutviews (i == j included), inside generic code with an unconstrained T; Copy-type cases also in a // gocompat fixture identical to go run"
       - "fail fixture: view and ref places, different types, not-exactly-swapped operands for non-Copy types, a place borrowed across the statement"
       - "make sanitize clean on the new fixtures"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "run/swap_idiom.go (Go twin at the end, identical output): owned strings and slices in variables, boxes and the values behind them, box fields, structs with Drop (atomic destructor counter stays 0 through every swap), fields through a mut reference, slice and array elements with i == j, a generic reverse over mutview[T] with unconstrained T (Res and string), a generic exchange through mut[T]; leak check clean"
+      - "run/swap_idiom_copy.go (// gocompat): ints, floats, structs, fields, slice and array elements, i == i, generic reverse over Copy types; TestGoCompat and TestTranslateCorpus ok"
+      - "fail/swap_idiom.go: view place, ref places, not exactly swapped (xs[0], xs[1] = xs[1], xs[2]), an element and a variable borrowed across the statement, map entries (not places: today's move errors); fail/swap_idiom_types.go: different types"
+      - "implementation: ir.Swap (lowering recognizes p, q = q, p of identical types, map entries excluded), borrow checker: an update write of each place, codegen: a bitwise exchange through a temporary; make check, make sanitize (all run fixtures) green; GBC_SANITIZE=1 TestRunFixtures/swap_idiom* ok"
   - id: T2
     description: "slices as a generic GBC package in stdlib/_src/slices with 0014's signatures; built-ins removed where the performance rule holds"
     deps: [T1]

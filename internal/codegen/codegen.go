@@ -974,6 +974,9 @@ func cloneStmt(s ir.Stmt) ir.Stmt {
 		c := *s
 		c.Elems = append([]ir.Operand(nil), s.Elems...)
 		return &c
+	case *ir.Swap:
+		c := *s
+		return &c
 	case *ir.Go:
 		c := *s
 		c.Args = append([]ir.Operand(nil), s.Args...)
@@ -1101,6 +1104,12 @@ func (f *fgen) stmt(s ir.Stmt) {
 		f.mapInsert(s, pre)
 	case *ir.MapDelete:
 		f.mapDelete(s)
+	case *ir.Swap:
+		// a bitwise exchange: both places' checks run first, then the
+		// values trade storage (equal places: a no-op)
+		t := f.ctype(f.fn.PlaceType(s.A))
+		a, b := f.newTmp(), f.newTmp()
+		fmt.Fprintf(f.b, "\t{ %s *%s = &%s; %s *%s = &%s; %s _t = *%s; *%s = *%s; *%s = _t; }\n", t, a, f.place(s.A), t, b, f.place(s.B), t, a, a, b, b)
 	case *ir.AppendInPlace:
 		t := f.fn.PlaceType(s.Place)
 		elemT := types.Under(t).Elem

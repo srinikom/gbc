@@ -149,6 +149,10 @@ func assignsCapture(fn *Func, id LocalID) bool {
 				if self(s.Place) {
 					found = true
 				}
+			case *Swap:
+				if self(s.A) || self(s.B) {
+					found = true
+				}
 			}
 		}
 	}

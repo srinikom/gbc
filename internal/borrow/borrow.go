@@ -411,6 +411,11 @@ func stmtAccesses(s ir.Stmt) []access {
 			out = operandAccess(e, s.P, out)
 		}
 		out = append(out, access{place: s.Place, kind: accWrite, pos: s.P, dst: true, update: true})
+	case *ir.Swap:
+		// an in-place update of both places: initialized, writable, no
+		// conflicting loans; nothing moves (0030 decision 1)
+		out = append(out, access{place: s.A, kind: accWrite, pos: s.P, dst: true, update: true})
+		out = append(out, access{place: s.B, kind: accWrite, pos: s.P, dst: true, update: true})
 	case *ir.MapInsert:
 		out = operandAccess(s.Key, s.P, out)
 		out = operandAccess(s.Val, s.P, out)

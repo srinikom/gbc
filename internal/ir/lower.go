@@ -267,6 +267,9 @@ func inferCaptureModes(fn *Func) {
 				for _, e := range s.Elems {
 					op(e)
 				}
+			case *Swap:
+				mark(s.A)
+				mark(s.B)
 			case *MapInsert:
 				mark(s.Map)
 				op(s.Key)
@@ -898,6 +901,14 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 			b.assignExpr(dst, r, b.typeOf(l), false)
 			return
 		}
+		if b.isSwap(s) {
+			// p, q = q, p: an in-place exchange for any type (0030
+			// decision 1); the places are evaluated left to right
+			pa := b.mutPlace(s.Lhs[0])
+			pb := b.mutPlace(s.Lhs[1])
+			b.emit(&Swap{A: pa, B: pb, P: s.Pos()})
+			return
+		}
 		ops := b.multiRHS(s.Rhs, func(i int) *types.Type { return b.typeOf(s.Lhs[i]) })
 		for i, l := range s.Lhs {
 			if id, ok := l.(*ast.Ident); ok && id.Name == "_" {
@@ -921,6 +932,24 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 		}
 		b.assign(dst, &BinOp{Op: op, X: x, Y: y, Type: t}, false, s.Pos())
 	}
+}
+
+// isSwap recognizes the swap idiom p, q = q, p: two places of one type,
+// exactly the right-hand operands swapped; map entries are not places.
+func (b *builder) isSwap(s *ast.AssignStmt) bool {
+	if s.Tok != token.ASSIGN || len(s.Lhs) != 2 || len(s.Rhs) != 2 {
+		return false
+	}
+	for _, l := range s.Lhs {
+		if id, ok := types.Unparen(l).(*ast.Ident); ok && id.Name == "_" {
+			return false
+		}
+		if _, mi := b.mapIndex(l); mi != nil {
+			return false
+		}
+	}
+	return types.Identical(b.typeOf(s.Lhs[0]), b.typeOf(s.Lhs[1])) &&
+		b.samePlace(s.Lhs[0], s.Rhs[1]) && b.samePlace(s.Lhs[1], s.Rhs[0])
 }
 
 // samePlace reports whether two expressions denote the same place

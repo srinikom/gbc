@@ -83,6 +83,7 @@ Pick one of these fixes:
 | to read the value somewhere else | `t := &s` (a shared borrow, type `ref[string]`) |
 | to change it somewhere else | `t := mut(s)` (an exclusive borrow, type `mut[string]`) |
 | to take it out and leave the zero value | `t := take(s)` |
+| to exchange two places | `a, b = b, a` or `xs[i], xs[j] = xs[j], xs[i]`: the swap idiom works for every type, nothing moves out (M29, `0030-generic-stdlib.md`) |
 
 **Copy types** behave as in Go: booleans, integers, floats, `byte`,
 `rune`, `ref[T]`, and arrays and structs built only from them (provided

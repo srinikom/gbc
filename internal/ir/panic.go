@@ -118,6 +118,8 @@ func MayPanic(fn *Func, s Stmt) bool {
 		return RvalueMayPanic(fn, s.Src)
 	case *AppendInPlace:
 		return PlaceMayPanic(fn, s.Place) || anyOperandMayPanic(fn, s.Elems)
+	case *Swap:
+		return PlaceMayPanic(fn, s.A) || PlaceMayPanic(fn, s.B)
 	case *MapInsert:
 		return true // nil map
 	case *MapDelete:

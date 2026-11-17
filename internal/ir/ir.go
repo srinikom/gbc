@@ -436,6 +436,15 @@ type AppendInPlace struct {
 	P      token.Pos
 }
 
+// Swap exchanges the values in places A and B (p, q = q, p for two
+// places of one type, docs/design/0030-generic-stdlib.md decision 1): an
+// in-place update of both, for any type; nothing moves out and nothing is
+// destroyed. A and B may denote the same place (s[i], s[j] with i == j).
+type Swap struct {
+	A, B Place
+	P    token.Pos
+}
+
 // MapInsert stores Map[Key] = Val, moving both in; an existing value is
 // destroyed and the new key dropped. An exclusive update of Map.
 type MapInsert struct {
@@ -508,6 +517,7 @@ func (s *Eval) Pos() token.Pos          { return s.P }
 func (s *Drop) Pos() token.Pos          { return s.P }
 func (s *StorageDead) Pos() token.Pos   { return s.P }
 func (s *AppendInPlace) Pos() token.Pos { return s.P }
+func (s *Swap) Pos() token.Pos          { return s.P }
 
 // ---- terminators ----
 
@@ -780,6 +790,8 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    dead _%d\n", s.Local)
 			case *AppendInPlace:
 				fmt.Fprintf(&b, "    append %s <- %s\n", f.PlaceString(s.Place), f.ops(s.Elems))
+			case *Swap:
+				fmt.Fprintf(&b, "    swap %s, %s\n", f.PlaceString(s.A), f.PlaceString(s.B))
 			case *MapInsert:
 				fmt.Fprintf(&b, "    %s[%s] <- %s\n", f.PlaceString(s.Map), f.OperandString(s.Key), f.OperandString(s.Val))
 			case *MapDelete:
