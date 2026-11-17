@@ -369,6 +369,16 @@ operation, `fanin` 3.2M with 2.0M contended on 8 workers):
 | workerpool | 8 | 800 005 (185 198) | 267 (4) |
 | pingpong | 8 | 800 003 (0) | 2 505 (0) |
 
+At close-out (2026-11-17, 7306450, `perf stat -r 30`, 8 workers, mean
+± error, M25 build → HEAD): fanin 0.493 → 0.222 s, workerpool 0.135 →
+0.073 s, mutexcount 0.211 → 0.195 s, daisy 0.234 → 0.227 s, spawn
+0.543 → 0.576 s (±3%; medians 588 → 566 ms), atomiccount 0.574 → 0.571
+s, parsum 0.082 → 0.083 s, **pingpong 55.5 → 62.7 ms**. pingpong was
+level at T3 (f7b70e5: 56.7 ms); the maintenance fix 0a31e8b, which
+padded the goroutine counter, moved the runtime's other hot globals
+onto different cache lines and cost it 12% on 8 workers (1 worker
+level). A layout fix for those globals follows (maintenance).
+
 What mattered on `fanin` (8 workers): per-channel locks alone made it
 slower (1.67 s) until the lock word moved off the data's cache lines
 (0.50 s); the spin count (25 to 6400 pauses) did not matter; exponential

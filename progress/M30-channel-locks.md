@@ -1,8 +1,7 @@
 # Progress: M30-channel-locks
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1-T4 done; the milestone is ready for close-out (planning session).
-- **Next action:** close-out. Acceptance was measured with the one-file build, since `-release` (M26 T5) does not exist; the bars hold with margin (fanin 0.22 s vs 0.40, workerpool 0.07 s vs 0.108). mutexcount's spread leaves the "within 5%" item unresolvable for it (performance.md).
+- **Closed 2026-11-17** (planning session, close-out): one-file-build measurements accepted; closed with pingpong +12% at HEAD (caused by 0a31e8b), maintenance fix for the hot-globals layout to follow; retrospective in the plan; plan moved to `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): a lock word per channel, select locks in address order, spin then futex on contention; bar fanin <= 0.40 s, workerpool <= 0.108 s, others within 5%.
@@ -13,6 +12,7 @@
 - 2026-11-16 (T3): channel locks get backoff (`gbc_mu_slow_backoff`); the other futex locks keep M25's loop, because backoff looked slower on mutexcount and that benchmark cannot resolve the difference.
 - 2026-11-16 (T3): the lock word is padded to 128 bytes (its own cache line and the adjacent-line prefetch pair); 128 extra bytes per channel.
 - 2026-11-16 (after T4): T3's mutexcount "noise" was a real regression from the maintenance fix 78ca491 (a counter on gbc_tnext's cache line), found in M31 T1 with perf stat -r 30 and fixed in 0a31e8b; performance.md and 0017 corrected. The T3 evidence's mutexcount line predates that finding.
+- 2026-11-17 (close-out, human): accept the one-file build in place of `-release`; close with pingpong +12% at HEAD and a maintenance fix for the global-variable layout to follow.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -37,4 +37,7 @@
 ### Session: 2026-11-16, implementation (T3, T4)
 - T3: per-channel locks alone made fanin slower (1.67 s, false sharing with the buffer indices); padding restored 0.50 s; the spin count did not matter; exponential backoff gave 0.22 s. pingpong +7% came from the inline select-unlock copy, moved out of line. f7b70e5.
 - T4: performance.md table at 1/2/8 workers vs Go, lock counts; docs; fuzz 120 s clean.
+
+### Session: 2026-11-17, planning (close-out)
+- Re-verified on 7306450: make check, make sanitize, make tsan green; perf stat -r 30 (8 workers) against the M25 build: fanin 0.493 -> 0.222 s, workerpool 0.135 -> 0.073 s, mutexcount 0.211 -> 0.195 s, daisy 0.234 -> 0.227 s, spawn 0.543 -> 0.576 s (+-3%, within noise by distribution), atomiccount and parsum equal, pingpong 55.5 -> 62.7 ms. Bisected pingpong: base 55.6, 3539fa8 60.0, f7b70e5 56.7, 0a31e8b 62.7, HEAD 62.7 ms (medians of 30) -> 0a31e8b's layout shift.
 
