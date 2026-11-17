@@ -199,8 +199,10 @@ generic vector type; same source for both compilers) — see PROGRESS.
 * Since M24 (0026), constraints may refer to type parameters
   (`[S ~[]E, E cmp.Ordered]`, `[T Lesser[T]]`) and core types are
   inferred from them, as in Go.
-* Generic function values, generic methods and generic type aliases are
-  not supported. (Embedding an instance works as in Go: `struct{
+* Since M28 (0029), explicit instances are function values
+  (`f := Show[int]`, `apply(xs, Max[float64])`), the same compiled
+  function calls use; a generic function with lifetime parameters cannot
+  be one. Generic methods and generic type aliases are not supported. (Embedding an instance works as in Go: `struct{
   Pair[int, float64] }` has a field named `Pair`.)
 * Type sets cannot contain interfaces; `float32` does not exist in GBC.
 * `fmt` `%T` prints instance names as Go does (`main.Pair[int,string]`,

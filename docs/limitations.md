@@ -28,8 +28,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   arguments must be owned (no `ref`/`view` type arguments; borrowing is
   written in generic code with lifetimes after the type parameters,
   `Iter[T any, a lifetime]`); lifetimes are never inferred from type
-  arguments; no generic function values, generic methods or generic
-  aliases. Code over an unconstrained `T` (and over
+  arguments; no generic methods or generic aliases. Generic function
+  values must name their type arguments (`Show[int]`; inference from the
+  target type is M28 T2), and a generic function with lifetime
+  parameters cannot be a value (0029). Code over an unconstrained `T` (and over
   `comparable`/`cmp.Ordered`, which include owned strings) must not copy
   `T` values, unlike Go. The generic heapsort benchmark runs ~1.4× Go's
   time: instance code equals hand-written code, and the gap is GBC's

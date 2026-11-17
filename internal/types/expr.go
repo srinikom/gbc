@@ -135,9 +135,8 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 		if c.isGenericTypeExpr(e.X) {
 			return TV{Mode: TypeExpr, Type: c.typ(e)}
 		}
-		if g, _ := c.genericFuncExpr(e); g != nil {
-			c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", g.Name)
-			return invalid
+		if g, targs := c.genericFuncExpr(e); g != nil {
+			return c.genericFuncValue(e, g, targs)
 		}
 		c.unsupported(e.Pos(), "generic instantiation")
 		return invalid
@@ -240,8 +239,7 @@ func (c *checker) objTV(e ast.Expr, id *ast.Ident, o Object) TV {
 		return TV{Mode: TypeExpr, Type: o.Type()}
 	case *Func:
 		if o.Generic != nil {
-			c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", o.Name)
-			return invalid
+			return c.genericFuncValue(e, o, nil)
 		}
 		sig := o.Sig()
 		if o.HasNamedLifetimes() {
@@ -499,9 +497,8 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 	if c.isGenericTypeExpr(e.X) {
 		return TV{Mode: TypeExpr, Type: c.typ(e)}
 	}
-	if g, _ := c.genericFuncExpr(e); g != nil {
-		c.errorf(e.Pos(), diag.Unsupported, "generic function %s can only be called (generic function values are not supported; wrap the call in a function literal)", g.Name)
-		return invalid
+	if g, targs := c.genericFuncExpr(e); g != nil {
+		return c.genericFuncValue(e, g, targs)
 	}
 	x := c.expr(e.X, nil)
 	if x.Mode == TypeExpr || x.Mode == FuncMode {
@@ -1189,16 +1186,33 @@ func Coercible(from, to *Type) bool {
 	return false
 }
 
-// IsFuncName reports whether e names a top-level function used as a value.
+// IsFuncName reports whether e names a top-level function (or an
+// instance of a generic one) used as a value.
 func (c *checker) IsFuncName(e ast.Expr) bool {
+	return c.info.FuncValue(e) != nil
+}
+
+// FuncValue returns the function a named function used as a value
+// denotes: F, pkg.F, and the instances F[A...] and pkg.F[A...] (0029),
+// all recorded under the identifier F; nil for any other expression.
+func (in *Info) FuncValue(e ast.Expr) *Func {
 	e = unparen(e)
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		e = unparen(x.X)
+	case *ast.IndexListExpr:
+		e = unparen(x.X)
+	}
 	if sel, ok := e.(*ast.SelectorExpr); ok {
 		if x, ok := sel.X.(*ast.Ident); ok {
-			if _, ok := c.info.Uses[x].(*PkgName); ok {
+			if _, ok := in.Uses[x].(*PkgName); ok {
 				e = sel.Sel // pkg.F
 			}
 		}
 	}
 	id, ok := e.(*ast.Ident)
-	return ok && c.info.FuncVals[id] != nil
+	if !ok {
+		return nil
+	}
+	return in.FuncVals[id]
 }

@@ -91,8 +91,8 @@ func main() {
 	x := 1
 	_ = Id(&x)     // ERROR type "type arguments must be owned types"
 	_ = Zero()     // ERROR type "cannot infer T"
-	f := Id[int]   // ERROR unsupported "generic function Id can only be called"
-	g := Id        // ERROR unsupported "generic function Id can only be called"
+	f := Id[int]   // a function value (0029)
+	g := Id        // ERROR type "cannot use generic function Id without instantiation"
 	var b Box      // ERROR type "cannot use generic type Box without instantiation"
 	_ = Id[int, int](1) // ERROR type "got 2 type arguments but Id has 1 type parameters"
 	_ = Id[string](1)   // ERROR type "cannot use 1"

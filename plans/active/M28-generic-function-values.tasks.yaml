@@ -7,8 +7,15 @@ tasks:
       - "run fixture generic_func_values.go (// gocompat): instances assigned to variables, passed as arguments, stored in struct fields and slices, called through; an instance used both as a value and in direct calls; a generic function passing G[T] on; output identical to go run"
       - "fail fixture: lifetime-parameterized generic used as a value (0029 decision 5), wrong number of type arguments, a type argument violating the constraint"
       - "the generated C contains one function per instance whether it is called, used as a value, or both (a test checks the count)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "run/generic_func_values.go (// gocompat): instances in variables, reassigned, passed as arguments, returned from generic code (Twice[T] returns Double[T]), passed on with the enclosing T (ShowAll passes Show[T] to Map[T, string]), Double[float64] called directly and through a value; TestGoCompat/generic_func_values ok (output identical to go run); TestTranslateCorpus/run/generic_func_values ok"
+      - "run/generic_func_values_own.go (GBC owning func types, Go twin at the end, output equal to its go run): instances stored in struct fields and slices next to closures, appended, moved, and a generic function returning []*func(T) T{Double[T], ...}"
+      - "fail/generic_func_values.go: lifetime-parameterized generic (Larger[int]) 'has lifetime parameters and cannot be used as a value', wrong number of type arguments (too many, too few), constraint violations (string, uint), signature mismatch; fail/generics_types.go: Id[int] now accepted, bare Id 'cannot use generic function Id without instantiation'"
+      - "TestGenericValueInstances (internal/driver/generic_values_test.go): Double[int] (value and calls), Double[float64] (value only), Double[int64] (call only) each defined once in the C"
+      - "make check green; GBC_SANITIZE=1 TestRunFixtures/generic_func_values* and TestGenericValueInstances ok"
   - id: T2
     description: "Type-argument inference from the target function type: typed variables and fields, assignments, arguments, returns, composite literal elements (0029 decision 2)"
     deps: [T1]

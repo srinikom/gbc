@@ -581,7 +581,8 @@ Each of these is rejected with a diagnostic, not miscompiled:
 | Feature | Diagnostic (abridged) | Workaround |
 |---|---|---|
 | `ref`/`view` type arguments | `type arguments must be owned types` | take `ref[T]`/`view[T]` parameters, or declare lifetimes after the type parameters (`Iter[T any, a lifetime]`, 0026) |
-| Generic function values, generic methods | rejected | a function literal wrapping the call |
+| Generic function values without type arguments (`var f func(int) int = Double`) | `cannot use generic function Double without instantiation` | write the instance, `Double[int]` (inference from the target type: M28 T2) |
+| Generic methods; generic functions with lifetime parameters as values | rejected | a function literal wrapping the call |
 | Copying a value of an unconstrained type parameter | `cannot move out of ... (type parameter T may stand for a type with a destructor ...)` | constrain `T` (`copyable`, a numeric type set) or borrow |
 | Local type declarations | `local type declaration (declare types at package level) is not supported` | move the type to package level |
 | `==` on structs | `operator == not defined on P{...}` | compare fields |

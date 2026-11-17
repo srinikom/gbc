@@ -97,7 +97,7 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	if t != nil && t.Kind == types.OwnFn && et.Kind == types.Fn {
 		// a named function as an owning closure (no environment)
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncVals[b.unq(e).(*ast.Ident)], Type: t}, true, e.Pos())
+		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncValue(e), Type: t}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if t != nil && types.IsView(t) && !types.Identical(et, t) && types.Coercible(et, t) {
@@ -324,11 +324,10 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 		}
 		return &Use{Op: placeOp(b.place(e), tv.Type)}
 	}
+	if f := b.info.FuncValue(e); f != nil {
+		return &FuncValue{Func: f, Type: tv.Type} // F, pkg.F, F[A...] (0029)
+	}
 	switch e := b.unq(e).(type) {
-	case *ast.Ident:
-		if f := b.info.FuncVals[e]; f != nil {
-			return &FuncValue{Func: f, Type: tv.Type}
-		}
 	case *ast.FuncLit:
 		return b.makeClosure(e, false, tv.Type)
 	case *ast.BinaryExpr:

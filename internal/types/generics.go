@@ -923,6 +923,61 @@ func (c *checker) genericFuncExpr(fun ast.Expr) (*Func, []ast.Expr) {
 	return f, targs
 }
 
+// genericFuncValue checks generic function g used as a value with the
+// explicit type arguments targs (0029): the instance is an ordinary
+// function value of its instantiated signature, the same compiled
+// function calls use.
+func (c *checker) genericFuncValue(e ast.Expr, g *Func, explicit []ast.Expr) TV {
+	gf := g.Generic
+	c.noteRef(g)
+	if gf.bad {
+		return invalid
+	}
+	if fl := g.Decl.Type.TypeParams; fl != nil {
+		for _, f := range fl.List {
+			if isLifetimeField(f) {
+				c.errorf(e.Pos(), diag.Unsupported, "generic function %s has lifetime parameters and cannot be used as a value (function types carry no lifetime parameters)", g.Name)
+				return invalid
+			}
+		}
+	}
+	if len(explicit) == 0 {
+		c.errorf(e.Pos(), diag.Type, "cannot use generic function %s without instantiation", g.Name)
+		return invalid
+	}
+	pos := e.Pos()
+	targs, ok := c.typeArgs(explicit, gf.Params, g.Name, pos, false)
+	if !ok || !c.checkTypeArgs(targs, gf.Params, g.Name, pos) {
+		return invalid
+	}
+	inst := c.instantiateFunc(g, targs, pos)
+	if inst == nil {
+		return invalid
+	}
+	if inst.HasNamedLifetimes() {
+		c.errorf(pos, diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", exprStr(e))
+		return invalid
+	}
+	c.noteRef(inst)
+	c.info.FuncVals[funcValIdent(e)] = inst
+	return TV{Mode: Value, Type: inst.Sig()}
+}
+
+// funcValIdent returns F for F, pkg.F, F[...] and pkg.F[...].
+func funcValIdent(e ast.Expr) *ast.Ident {
+	e = unparen(e)
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		e = unparen(x.X)
+	case *ast.IndexListExpr:
+		e = unparen(x.X)
+	}
+	if sel, ok := e.(*ast.SelectorExpr); ok {
+		return sel.Sel
+	}
+	return e.(*ast.Ident)
+}
+
 // genericFuncCall checks a call of generic function g with explicit type
 // arguments explicit (possibly fewer than its parameters; the rest are
 // inferred from the arguments).
