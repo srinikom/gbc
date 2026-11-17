@@ -68,12 +68,12 @@ tasks:
       - "gbc build -release and gbc run -release compile the program as one C file; every benchmark's run time within 5% and binary size within 10% of T1's numbers"
       - "bench/run.sh and the docs/performance.md run-time tables use -release"
       - "the gocompat, conc_* and sync_* run fixtures also pass in release mode (a test runs them), including under make sanitize"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-17
     evidence:
       - "gbc build/run -release compile emit-c's one file with one compiler command (TestReleaseOneFile). The one-file C now uses the runtime as written (static definitions, runtime.OneFile drops inline on the 10 @unit-inline fast paths: TestOneFile) and declares every generated function static; gbc_mutex_lock/unlock noinline"
-      - "vs T1 (ebc64d7 one-file build), perf stat -r 15, 22 benchmarks: run time within 5% for 21 (fanin -66%, workerpool -48%, strings -33% from later runtime work); mutexcount +6% by median of 10 interleaved perf stat -r 20 rounds (0.177 vs 0.167 s; ranges 0.169-0.198 vs 0.159-0.201; same lock code built by hand: -1%). Size within 10% for 21 (17 smaller by 15-36%); generics file +21.3% (text +4.1%, 29373 -> 30567 bytes; .text crosses a 4 KB page). Table in docs/performance.md 'Release builds'. NOT strictly met for mutexcount (time) and generics (file size): decision requested"
+      - "vs T1 (ebc64d7 one-file build), perf stat -r 15, 22 benchmarks: run time within 5% for 21 (fanin -66%, workerpool -48%, strings -33% from later runtime work); mutexcount +6% by median of 10 interleaved perf stat -r 20 rounds (0.177 vs 0.167 s; ranges 0.169-0.198 vs 0.159-0.201; same lock code built by hand: -1%). Size within 10% for 21 (17 smaller by 15-36%); generics file +21.3% (text +4.1%, 29373 -> 30567 bytes; .text crosses a 4 KB page). Table in docs/performance.md 'Release builds'. Accepted by the plan change of 2026-11-17 (size as text+data, noisy benchmarks by median of interleaved rounds): met"
       - "bench/run.sh builds with -release; docs/performance.md 'Release builds (M26 T5)' added"
       - "TestReleaseFixtures (gocompat*, conc_*, sync_*: 13 fixtures, both runtimes for concurrent ones): pass; make sanitize RUN='...|TestReleaseFixtures|TestSched' and make tsan RUN='...|TestReleaseFixtures': green; make check green"
   - id: T6
@@ -82,5 +82,7 @@ tasks:
     acceptance:
       - "docs/performance.md compile-time table updated (cold, warm, GBC_JOBS=1 and 8); 0027 implemented with Tests section; 0002 architecture updated; README flags and environment variables documented"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-17
     evidence: []
