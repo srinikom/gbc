@@ -1,8 +1,7 @@
 # Progress: M23-translator-lifetimes
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: all six tasks done (T1 45a2faf, T2 fba5d34, T3 5d847e0, T4 33d9862, T5 ce2f548, T6 ca0fbff).
-- **Next action:** close-out in a planning session (retrospective, move the plan to `plans/done/`). The decisions marked "human to confirm" below need review.
+- **Closed 2026-11-16** (planning session, close-out): plan moved to `plans/done/`, retrospective in the plan; all decisions marked "human to confirm" were confirmed.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): one lifetime parameter per translated struct (0025 decision 1).
@@ -30,6 +29,7 @@
 
 - 2026-11-16 (T6): corpus programs still rejected: `spawn` (every goroutine writes one shared slice; real aliasing, GBC's `split` would be needed) and `rctree` without `-rc` (translates with `-rc`).
 - 2026-11-16 (T6, for M24/M26 planning): rejections caused by one-loan-set-per-local imprecision (0008) over the corpus and the M23 fixtures: **1**. `server.go` first read `fmt.Println(a.label, st.total, st.max)` while `a := Counter{stats: mut(st)}`; the use of the plain field `a.label` keeps `a`'s loan on `st` alive, so the read of `st` is rejected. The fixture now prints in two statements. No corpus program hit it (they translate, or fail for other reasons).
+- 2026-11-16 (close-out, human): every decision above marked "human to confirm" is confirmed.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -40,35 +40,5 @@
 ## Blockers
 - (none)
 
-## Log  (append-only; compact entries older than ~10 sessions into a summary)
-
-### Session 1: 2026-11-16, planning
-- Probed `gbc translate` on `bench/go/tokenize.go` (5 rejections: sub-slice/pointer results and struct literals holding `buf[:]`/`lens[:]`) and on a scratch program (`find` returning `&xs[i]`/`nil`, `Server{cfg: &cfg}`): both rejected with "pointers into a value's storage cannot outlive a borrow".
-- Wrote 0025, the plan and six tasks; approved.
-
-### Session 2: 2026-11-16, implementation (T1)
-- Added `internal/translate/lifetimes.go`: candidate structs (slice fields), qualification (every store borrows), field mutability (writes through `x.f[i]`, written results), method results derived from fields, lifetime parameters for stored slices.
-- `bench/go/tokenize.go` translates to the hand-written `bench/tokenize.go`; new fixture `testdata/translate/lexer.go`; determinism check added to `TestTranslateRun`; corpus expectation updated.
-- `make check` green.
-
-### Session 3: 2026-11-16, implementation (T2)
-- Pointer fields (`*T` to a type of this package) are borrowing candidates; stores must be `&place`. Field declarations become `ref[T, a]` / `mut[T, a]`; `&x` stores into a `mut` field become `mut(x)`.
-- `checkMutCopies` rejects copies (assignments, returns, literals, sends) of structs with a `mut` field.
-- New fixtures `testdata/translate/server.go`, `testdata/translate/fail/mutfield_copy.go`. `make check` green.
-
-### Session 4: 2026-11-16, implementation (T3)
-- `analyzeBorrowing` replaces the yes/no qualification: it collects borrowing stores and the reasons a borrowing struct is impossible, reported at their Go positions during planning (so the GBC check does not run and older store diagnostics do not appear).
-- New fail fixture `testdata/translate/fail/borrowing.go` (13 cases). `-clone` hints verified by translating the slice cases with `-clone`. `make check` green.
-
-### Session 5: 2026-11-16, implementation (T4)
-- `planRefFuncs` finds functions whose slice/pointer results derive from parameters; `genRefFuncs` rewrites results and returns; `narrowFor` in the repair loop narrows on "borrowed here" notes at arguments of non-source parameters.
-- Fixed while testing: the required mode started at the zero value (`mOwned`), and `&p.x` in a return made `p` mutable; both covered by `TestNarrow`.
-- New fixture `testdata/translate/refs.go`, unit test `TestNarrow`. `make check` green.
-
-### Session 6: 2026-11-16, implementation (T5)
-- `planIdxFuncs` finds `&p[i]`/`nil` functions and checks every call site (errors reported at planning); `genIdxFuncs` rewrites results, returns, the `r :=` assignment and every use of `r`.
-- New fixtures `testdata/translate/search.go` and `testdata/translate/fail/search.go`. `make check` green.
-
-### Session 7: 2026-11-16, implementation (T6)
-- `bench/translate.sh`: tokenize 0.35 s translated vs 0.35 s hand-written; docs updated (0016, 0025 implemented with Tests, limitations, gbc_vs_go, performance, testing); `FuzzTranslate` 120 s clean.
-- Imprecision count: 1 (see Decisions). M23 implementation complete; close-out pending.
+## Log  (compacted at close-out, 2026-11-16)
+- 7 sessions on 2026-11-16: one planning session (design and plan approved), one implementation session per task, close-out. Per-task details: the evidence in `plans/done/M23-translator-lifetimes.tasks.yaml` and the commits listed in the plan's retrospective.

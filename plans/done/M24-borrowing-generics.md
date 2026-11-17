@@ -1,8 +1,9 @@
 ---
 id: M24-borrowing-generics
 title: Borrowing generics
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-16
 priority: 24
 summary: Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference
 ---
@@ -44,3 +45,11 @@ In `M24-borrowing-generics.tasks.yaml`. After approval, implementation sessions 
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+
+---
+## Retrospective
+- **Shipped:** lifetime parameters after type parameters on generic functions and types (`Iter[T, a]`), borrow checking of generic borrowing code through archetype instances, constraints that refer to type parameters (`~[]E`, `~map[K]V`, `Lesser[T]`, `cmp.Ordered` with core-type inference), and translation of generic Go structs that borrow.
+- **Surprises:** a memory-safety hole predating M24: `&S{...}` of a borrowing struct was accepted and could use freed memory; fixed as maintenance (`00afdbd`) with fail fixture `borrow_box_lit.go`. An intermittent LeakSanitizer report in two concurrency fixtures was traced to the scheduler and fixed in M25 T1 (`a7e6044`). Some 0026 forms are not Go syntax, so the T3 run fixture was split.
+- **Evidence:** `run/generics_borrow`, `run/generics_constraints` (gocompat), `run/generics_constraints_gbc` (checked against a Go twin), five fail fixtures, `translate/generic_iter`; no regression in `bench/generics.go` or `BenchmarkCompile`; `make fuzz FUZZTIME=120s` clean.
+- **Decision confirmed at close-out (2026-11-16):** the split of T3's run fixture into a gocompat file and a GBC-only file checked against a hand-written Go program.
+- Commits: `d5124c1`, `3b59990`, `911d52e`, `b08aa8e`, `8471f8f`.

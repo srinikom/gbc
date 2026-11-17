@@ -1,8 +1,9 @@
 ---
 id: M22-go-compat-gaps
 title: Go compatibility gaps
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-16
 priority: 22
 summary: Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics
 ---
@@ -41,3 +42,11 @@ In `M22-go-compat-gaps.tasks.yaml`. After approval, implementation sessions edit
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+
+---
+## Retrospective
+- **Shipped:** multi-value call arguments `f(g())` (functions, methods, function values, `go`, `defer`, every `fmt` printer, with type-argument inference); `fmt` `%T` (GBC spelling), `*` widths/precisions, space and `#` flags in both formatters; `%#v` in Go syntax; embedded basic types and boxes of them; the translator maps element-writing variadics to `mutview[T]` parameters.
+- **Surprises:** two compiler bugs found while reading neighbouring code, fixed as maintenance with regression fixtures: `defer fmt.Printf` with a run-time format crashed the compiler (`1f33b1b`, `b40aceb`); `ref[P]` and `*P` shared a generated formatter, so a nil `*P` segfaulted (`2505a24`). Porting Go's integer/float/quote formatting code made `%U`, `%#b`, integer precision and rune-counted widths follow Go beyond the planned list. The old "embedded basic type" rejection became unreachable from source.
+- **Evidence:** gocompat fixtures `multi_value_args`, `fmt_verbs`, `fmt_gosyntax`, `embed_basic` identical to `go run`; `TestStdDifferentialFmt` (~75k lines identical to Go); translate fixtures `multivalue`, `mutvariadic`; `make sanitize` and `make fuzz FUZZTIME=120s` clean.
+- **Decisions confirmed at close-out (2026-11-16):** inference from `g`'s results; `defer fmt.Println(g())` owns the results until the call; the extra Go-compatible verbs/flags; `%#v` spellings for references, empty slices, boxed basics and `errors.New` values.
+- Commits: `a3d15c4`, `1b8fcc8`, `085d60c`, `79e7b59`, `476d0d6`, `1f960dd`.

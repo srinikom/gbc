@@ -19,7 +19,7 @@ tasks:
     description: "Unwrap protocol for user types and the stdlib (os.PathError, strconv.NumError); errors.Unwrap with the static nil error; errors.Is through chains (0028 decisions 2-4)"
     deps: [T1]
     acceptance:
-      - "run fixture error_chain.go (// gocompat): user error types with Unwrap returning a field, errors.Is against sentinels and os.ErrNotExist through two and three levels, errors.Unwrap down to nil; output identical to go run"
+      - "run fixture error_chain.go: user error types with Unwrap returning a field, errors.Is against sentinels and os.ErrNotExist through two and three levels, errors.Unwrap down to nil; output identical to the equivalent Go program recorded in the fixture (plan change 2026-11-16)"
       - "fail fixture: Unwrap results outliving the error, assigning to an error while an Unwrap result is live"
       - "stdlib differential test (stdlib_diff_test.go) gains wrapped-error cases"
     status: done

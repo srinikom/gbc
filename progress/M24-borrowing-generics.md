@@ -1,8 +1,7 @@
 # Progress: M24-borrowing-generics
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: all five tasks done (T1 d5124c1, T2 3b59990, T3 911d52e, T4 b08aa8e, T5 8471f8f); maintenance fix 00afdbd.
-- **Next action:** close-out in a planning session. The LeakSanitizer flake noted under Blockers was fixed in M25 T1.
+- **Closed 2026-11-16** (planning session, close-out): plan moved to `plans/done/`, retrospective in the plan; all decisions marked "human to confirm" were confirmed.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): lifetime parameters on generic declarations; type arguments stay owned; borrowed type arguments not planned (0026 decisions 1-2).
@@ -18,6 +17,7 @@
 - 2026-11-16 (T3): a dependent constraint is resolved per type-argument list in a scope binding the declaration's parameters (`depBound`); satisfaction errors say "the constraint is not valid for these type arguments" when that resolution fails. Archetypes of dependent parameters are placeholders filled after all are created; a single `~X` term (or a type literal) gives the archetype underlying `X`.
 
 - 2026-11-16 (T4): the fixture's iterator returns `&it.s[0], false` at the end (bench/go/tokenize.go's shape); a `nil` result there is a nil-able pointer, which 0025 does not translate.
+- 2026-11-16 (close-out, human): every decision above marked "human to confirm" is confirmed.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -28,28 +28,5 @@
 ## Blockers
 - (resolved) the intermittent 96-byte LeakSanitizer report in `conc_abort/user` and `conc_goroutine_panic/user` under the full `make sanitize` run: fixed in M25 T1 (a7e6044), the main goroutine's stack was not yet an LSan root when another thread ended the program mid-switch.
 
-## Log  (append-only; compact entries older than ~10 sessions into a summary)
-
-### Session 1: 2026-11-16, planning
-- Probed `gbc check` on a scratch program: generic interface `Lesser[T]` declares fine; `[T Lesser[T]]` and `[S ~[]E, E cmp.Ordered]` give "constraints that refer to type parameters are not supported"; `[T any, a lifetime]` gives "a declaration cannot have both type parameters and lifetime parameters".
-- Wrote 0026, the plan and five tasks, and the M28/M29 drafts; approved.
-
-### Session 1: 2026-11-16, implementation (T1)
-- `typeParams` returns lifetimes declared after the type parameters; `instantiateFunc`/`instantiateType` keep them; `genericTypeInstance` splits lifetime arguments; `genericRecv` accepts `G[T, a]` receivers.
-- New fail fixture `generics_lifetimes_types.go`; 0023 example and limitation updated. `make check` green.
-
-### Session 2: 2026-11-16, implementation (T2)
-- Fixtures `run/generics_borrow.go`, `fail/generics_borrow.go`, `fail/generics_borrow_types.go`; instance spelling `Iter[T, a]`.
-- While writing the storage cases found that `&S{...}` of a (plain or generic) borrowing struct was accepted and could use freed memory; fixed as maintenance 00afdbd.
-- `make check` green.
-
-### Session 3: 2026-11-16, implementation (T3)
-- `resolveBounds` marks dependent constraints; `depBound`/`boundFor` substitute; `fillDepArchetypes`; `coreInfer` (Go's core-type inference).
-- Fixtures `run/generics_constraints.go` (gocompat), `run/generics_constraints_gbc.go`, `fail/generics_constraints.go`. `make check` green.
-
-### Session 4: 2026-11-16, implementation (T4)
-- Translator: generic structs no longer rejected; `, a lifetime` appended to the type-parameter list; instance spelling `Iter[T, a]` in receivers.
-- Fixture `testdata/translate/generic_iter.go`; fail case removed. `make check` green.
-
-### Session 5: 2026-11-16, implementation (T5)
-- Performance compared with the M23 compiler: no regression (docs/performance.md). Docs updated; `make fuzz FUZZTIME=120s` clean; `make sanitize` new fixtures clean, two known flaky conc leaks (Blockers).
+## Log  (compacted at close-out, 2026-11-16)
+- 6 sessions on 2026-11-16: one planning session (design and plan approved), one implementation session per task, close-out. Per-task details: the evidence in `plans/done/M24-borrowing-generics.tasks.yaml` and the commits listed in the plan's retrospective.

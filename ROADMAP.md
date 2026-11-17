@@ -6,12 +6,8 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M22-go-compat-gaps](plans/active/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(6/6 tasks done; approved 2026-11-16)_
-- [M23-translator-lifetimes](plans/active/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(6/6 tasks done; approved 2026-11-16)_
-- [M24-borrowing-generics](plans/active/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(5/5 tasks done; approved 2026-11-16)_
 - [M25-scheduler-scaling](plans/active/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(4/5 tasks done; approved 2026-11-16)_
 - [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(1/5 tasks done; approved 2026-11-16)_
-- [M27-error-wrapping](plans/active/M27-error-wrapping.md): Error wrapping. Single %w, Unwrap chains, errors.Is through chains, errors.As as a borrowing comma-ok _(5/5 tasks done; approved 2026-11-16)_
 
 ## Queued
 
@@ -47,3 +43,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M19-embedding](plans/done/M19-embedding.md): Struct embedding. Embedded T, *T and interface fields; promoted fields and methods borrow only the embedded field _(shipped 2026-11-15)_
 - [M20-defer-loops](plans/done/M20-defer-loops.md): defer in loops. Per-frame deferred-call list for loop defers; defer of function values _(shipped 2026-11-15)_
 - [M21-generics](plans/done/M21-generics.md): Generics. Monomorphized type parameters with ownership-aware constraints, cmp package _(shipped 2026-11-15)_
+- [M22-go-compat-gaps](plans/done/M22-go-compat-gaps.md): Go compatibility gaps. Multi-value call arguments, %T/%#v and fmt flags, embedded basic types, translator mutable variadics _(6/6 tasks done; shipped 2026-11-16)_
+- [M23-translator-lifetimes](plans/done/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(6/6 tasks done; shipped 2026-11-16)_
+- [M24-borrowing-generics](plans/done/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(5/5 tasks done; shipped 2026-11-16)_
+- [M27-error-wrapping](plans/done/M27-error-wrapping.md): Error wrapping. Single %w, Unwrap chains, errors.Is through chains, errors.As as a borrowing comma-ok _(5/5 tasks done; shipped 2026-11-16)_
