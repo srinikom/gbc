@@ -146,6 +146,9 @@ type Unit struct {
 	// Runtime marks the runtime's own units, whose source depends only on
 	// the runtime and the build flags.
 	Runtime bool
+	// Std marks a standard-library package's unit (cached like the
+	// runtime's, docs/design/0027-build-cache.md decision 3).
+	Std bool
 }
 
 // Output is the generated C of a program.
@@ -291,7 +294,7 @@ func Generate(prog *ir.Program) *Output {
 			if part > 0 {
 				name = fmt.Sprintf("%s#%d", name, part+1)
 			}
-			out.Units = append(out.Units, Unit{Name: name, Src: header + body})
+			out.Units = append(out.Units, Unit{Name: name, Src: header + body, Std: pkg != nil && pkg.Std})
 		}
 	}
 	out.C = all.String()

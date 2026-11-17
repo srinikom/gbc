@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,6 +170,13 @@ type BuildOptions struct {
 	// Jobs is the number of C units compiled at once (0: $GBC_JOBS, or
 	// the number of CPUs).
 	Jobs int
+	// Cache selects the object cache for the runtime and standard-library
+	// units: a directory, "off", or "" for $GBC_CACHE, then the user cache
+	// directory (docs/design/0027-build-cache.md decision 3).
+	Cache string
+	// Trace, if set, receives the C compiler commands and cache hits and
+	// misses (gbc build -x).
+	Trace io.Writer
 }
 
 // jobs is the effective number of parallel C compilations.
@@ -244,6 +252,19 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	objs := make([]string, len(c.Units))
 	errs := make([]error, len(c.Units))
 	jobs := opts.jobs()
+	cache := openCache(opts.Cache)
+	var ccPath, ccVersion string
+	if cache != nil {
+		ccPath, ccVersion = ccIdentity(cc)
+	}
+	var traceMu sync.Mutex
+	trace := func(format string, args ...any) {
+		if opts.Trace != nil {
+			traceMu.Lock()
+			fmt.Fprintf(opts.Trace, format, args...)
+			traceMu.Unlock()
+		}
+	}
 	sem := make(chan struct{}, jobs)
 	var wg sync.WaitGroup
 	// start the last units first: units are listed dependencies first, so
@@ -252,6 +273,12 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	for i := len(c.Units) - 1; i >= 0; i-- {
 		u := c.Units[i]
 		base := fmt.Sprintf("%02d_%s", i, unitFileName(u.Name))
+		if u.Std {
+			// a stdlib package's index varies between programs; its file
+			// name (recorded in the object) must not, or a cached object
+			// would differ from a freshly compiled one
+			base = "std_" + unitFileName(u.Name)
+		}
 		cfile := filepath.Join(dir, base+".c")
 		if err := os.WriteFile(cfile, []byte(u.Src), 0o644); err != nil {
 			wg.Wait()
@@ -260,18 +287,33 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		// gcc runs in dir with relative names, so no temporary path ends
 		// up in the objects and builds are reproducible
 		objs[i] = base + ".o"
-		args := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections", "-c", "-o", base+".o", base+".c")
+		codeArgs := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections")
+		args := append(append([]string{}, codeArgs...), "-c", "-o", base+".o", base+".c")
+		key := ""
+		if cache != nil && (u.Runtime || u.Std) {
+			key = cacheKey(u.Src, ccPath, ccVersion, append(codeArgs, base+".c"))
+			if cache.get(key, filepath.Join(dir, base+".o")) {
+				trace("cache hit  %s (%s)\n", u.Name, key[:16])
+				continue
+			}
+			trace("cache miss %s (%s)\n", u.Name, key[:16])
+		}
+		trace("cd %s && %s %s\n", dir, cc, strings.Join(args, " "))
 		sem <- struct{}{}
 		wg.Add(1)
-		go func(i int, name string) {
+		go func(i int, name, key string) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			cmd := exec.Command(cc, args...)
 			cmd.Dir = dir
 			if outb, err := cmd.CombinedOutput(); err != nil {
 				errs[i] = fmt.Errorf("C compiler failed on unit %s (%s.c): %v\n%s", name, base, err, outb)
+				return
 			}
-		}(i, u.Name)
+			if key != "" {
+				cache.put(key, filepath.Join(dir, base+".o"))
+			}
+		}(i, u.Name, key)
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -285,6 +327,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	}
 	args := append(append(append([]string{}, flags...), "-Wl,--gc-sections", "-o", absOut), objs...)
 	args = append(args, "-lm")
+	trace("cd %s && %s %s\n", dir, cc, strings.Join(args, " "))
 	link := exec.Command(cc, args...)
 	link.Dir = dir
 	if outb, err := link.CombinedOutput(); err != nil {

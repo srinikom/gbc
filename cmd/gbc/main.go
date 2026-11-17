@@ -7,6 +7,7 @@
 //	gbc build [flags] <file.go|dir>...   compile to an executable
 //	gbc run   [flags] <file.go|dir>...   compile and run
 //	gbc emit-c <file.go|dir>...          print generated C
+//	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
 //	gbc translate [-o dir] [-clone] [-rc] <file.go|dir>...
 //	                                     translate a Go program to GBC
@@ -81,6 +82,22 @@ func translateCmd(args []string) {
 	}
 }
 
+// cleanCmd: gbc clean -cache empties the object cache
+// (docs/design/0027-build-cache.md decision 3).
+func cleanCmd(args []string) {
+	fs := flag.NewFlagSet("clean", flag.ExitOnError)
+	cache := fs.Bool("cache", false, "empty the object cache")
+	fs.Usage = usage
+	_ = fs.Parse(args)
+	if !*cache || fs.NArg() > 0 {
+		usage()
+	}
+	if err := driver.CleanCache(""); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage: gbc <command> [flags] <file.go|dir>...
 
@@ -90,6 +107,8 @@ commands:
   run      compile and run
   emit-c   print generated C
   ir       print the intermediate representation
+  clean    -cache: empty the object cache ($GBC_CACHE, default the user
+           cache directory's gbc subdirectory)
   translate  translate a Go program (package main) to GBC
              (-o dir: write files there; -clone: allow clones that
              differ from Go's sharing; -rc: share aliased pointers
@@ -103,6 +122,7 @@ flags (build/run):
   -leakcheck   exit with status 3 if heap allocations leak (also: GBC_LEAKCHECK=1)
   -sanitize    build with AddressSanitizer and UBSan
   -tsan        build with ThreadSanitizer
+  -x           print the C compiler commands and object cache hits
   -keep-c f    also write the generated C source to f
   -panic s     panic strategy: unwind (default; deferred calls and
                destructors run, recover works) or abort (print and exit)
@@ -111,7 +131,13 @@ flags (build/run):
                (one OS thread per goroutine); docs/design/0017-scheduler.md
   -stack n     goroutine stack size, e.g. 512K or 2M (default 256K; run
                time override: GBC_STACK)
-  -time        print phase timings`)
+  -time        print phase timings
+
+environment (build/run):
+  GBC_JOBS     C units compiled at once (default: the number of CPUs)
+  GBC_CACHE    object cache directory for the runtime and standard
+               library, or off (default: the user cache directory's
+               gbc subdirectory)`)
 	os.Exit(2)
 }
 
@@ -122,6 +148,10 @@ func main() {
 	cmd := os.Args[1]
 	if cmd == "translate" {
 		translateCmd(os.Args[2:])
+		return
+	}
+	if cmd == "clean" {
+		cleanCmd(os.Args[2:])
 		return
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
@@ -136,6 +166,7 @@ func main() {
 	panicMode := fs.String("panic", "unwind", "panic strategy: unwind or abort")
 	sched := fs.String("sched", "user", "goroutine runtime: user (M:N scheduler) or threads (one OS thread per goroutine)")
 	stack := fs.String("stack", "", "goroutine stack size (e.g. 256K, 1M; default 256K)")
+	trace := fs.Bool("x", false, "print C compiler commands and object cache hits")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
@@ -179,6 +210,9 @@ func main() {
 		}
 	}
 	bopts := driver.BuildOptions{CC: *cc, Opt: *opt, LeakCheck: *leak, Sanitize: *san, TSan: *tsan, KeepC: *keep, PanicAbort: *panicMode == "abort", Sched: *sched, Stack: stackSize}
+	if *trace {
+		bopts.Trace = os.Stderr
+	}
 	if (cmd == "build" || cmd == "run") && bopts.UserSched() {
 		// large frames on goroutine stacks (docs/design/0017-scheduler.md)
 		st := int64(stackSize)

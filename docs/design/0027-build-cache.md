@@ -62,6 +62,17 @@ suite (a few hundred builds) spends most of its time there.
    * `gbc clean -cache` empties it. Entries are not expired automatically
      (the set is small: one object per stdlib package per flag set).
    * `gbc build -x` prints the C compiler commands and cache hits/misses.
+   Implemented in M26 T4 (`internal/driver/cache.go`): the key also
+   covers the unit's file name, which the object records; a
+   standard-library unit is named after its package (`std_strings.c`)
+   rather than its position, which varies between programs, so cached
+   and fresh objects are identical and so are the binaries. An entry is
+   the object followed by its SHA-256; a mismatch is a miss. The
+   compiler's identity is its resolved path and `--version` output, taken
+   once per process. A standard-library unit includes the program's
+   shared header (types, prototypes, helpers), so it hits when that
+   header is unchanged: rebuilding after edits inside function bodies,
+   not after adding a type the header must declare.
 4. **Tests are hermetic:** the driver tests use a fresh cache directory per
    `go test` run (shared by its fixtures), never the user's cache.
 5. **Build modes (decided 2026-11-16, M26 plan change).** Units cost run
