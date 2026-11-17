@@ -12,6 +12,7 @@
 - 2026-11-16 (T1): the contended lock path already spins (400 pauses) and then sleeps on a futex (M25's gbc_mu_slow); channel locks reuse it. T3 tunes it.
 - 2026-11-16 (T3): channel locks get backoff (`gbc_mu_slow_backoff`); the other futex locks keep M25's loop, because backoff looked slower on mutexcount and that benchmark cannot resolve the difference.
 - 2026-11-16 (T3): the lock word is padded to 128 bytes (its own cache line and the adjacent-line prefetch pair); 128 extra bytes per channel.
+- 2026-11-16 (after T4): T3's mutexcount "noise" was a real regression from the maintenance fix 78ca491 (a counter on gbc_tnext's cache line), found in M31 T1 with perf stat -r 30 and fixed in 0a31e8b; performance.md and 0017 corrected. The T3 evidence's mutexcount line predates that finding.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)

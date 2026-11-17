@@ -354,7 +354,12 @@ Where it differs from the design above:
   `fanin` 0.50 → 0.22 s, `workerpool` 0.13 → 0.07 s. The spin count
   alone (25 to 6400 pauses, M25's CAS-per-pause loop) changed nothing.
   The other locks keep M25's loop: backoff there looked slower on
-  `mutexcount`, whose run-to-run spread (125–260 ms) hides 5% effects.
+  `mutexcount`, but that comparison was confounded by an unrelated
+  regression found later (a counter sharing `gbc_tnext`'s cache line,
+  0a31e8b).
+* **Goroutine counts.** Live and parked goroutines share one atomic word
+  (`gbc_gcount`; the deadlock check uses the value its own
+  read-modify-write returns), on its own cache lines.
   A select's post-switch unlock is out of line (`gbc_unlock_sel`): the
   inline copy cost `pingpong` 7% on 8 workers.
 * **WaitGroup (M25).** One atomic word (count and a waiter bit, as Go):
@@ -403,8 +408,8 @@ Where it differs from the design above:
   lock-free fast paths (Go's for buffered channels) are out of M30's
   scope.
 * Backoff for the other futex locks (mutex wait queues, run queue,
-  timers): not adopted in M30 because `mutexcount`'s spread hides the
-  effect; it needs a steadier benchmark.
+  timers): not adopted in M30; worth re-measuring with `perf stat -r 30`
+  now that the counter regression is fixed.
 * Stack mapping cost: each goroutine's stack is an `mmap` plus an
   `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
   its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping

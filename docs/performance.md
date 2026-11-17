@@ -350,8 +350,12 @@ sets): on 8 workers `spawn` −2%, `daisy` +2%, `pingpong` ±1%, `parsum`
 and `atomiccount` unchanged; on 1 worker every benchmark is within +3%
 (`fanin` 108 → 111); on 2 workers `fanin` 376 → 130 and `workerpool`
 98 → 82. `mutexcount` takes no channel lock; its medians against the M25
-build came out +26%, +3%, +17% and −2% in four comparisons, with
-125–260 ms in both builds, so a 5% change cannot be resolved there.
+build came out +26%, +3%, +17% and −2% in four comparisons. Recorded
+first as noise, it was a real 10–20% regression, found with `perf stat
+-r 30` in M31: the deadlock-count fix 78ca491 put a counter written at
+every park on `gbc_tnext`'s cache line. Fixed in 0a31e8b (the counter
+has its own cache lines): `mutexcount` 0.203–0.226 s against the M25
+build's 0.208–0.223 s.
 
 Lock acquisitions (`-DGBC_LOCKSTATS`; contended in parentheses). The
 scheduler lock is no longer taken on these paths (M25: once per channel
