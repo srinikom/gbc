@@ -67,7 +67,6 @@ func (t *translator) infer() {
 	var params []*types.Var
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
-		_ = fn
 		if fd.Recv != nil {
 			for _, fl := range fd.Recv.List {
 				for _, n := range fl.Names {
@@ -78,6 +77,12 @@ func (t *translator) infer() {
 			}
 		}
 		for _, fl := range fd.Type.Params.List {
+			if _, variadic := fl.Type.(*ast.Ellipsis); t.valueFuncs[fn] && !variadic {
+				// used as a function value: the parameter keeps Go's
+				// mode, so the signature matches the func type (0029);
+				// a variadic one still becomes GBC's ...T
+				continue
+			}
 			// a variadic parameter is a []T in Go; GBC's ...T is a view[T],
 			// used when the body only reads it (nativeVariadic)
 			for _, n := range fl.Names {

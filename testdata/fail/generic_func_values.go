@@ -23,6 +23,10 @@ func Larger[T cmp.Ordered, a lifetime](x ref[T, a], y ref[T]) ref[T, a] {
 
 func Get[T any](x ref[T]) ref[T] { return x }
 
+type Box[T any] struct{ v T }
+
+func (b Box[T]) Value() T { return b.v }
+
 func main() {
 	l := Larger[int]         // ERROR unsupported "generic function Larger has lifetime parameters and cannot be used as a value"
 	n := Neg[int, int]       // ERROR type "got 2 type arguments but Neg has 1 type parameters"
@@ -31,5 +35,9 @@ func main() {
 	u := Neg[uint]           // ERROR type "uint does not satisfy Number"
 	g := Get[int]            // an elided signature is fine
 	var f func(int) string = Neg[int] // ERROR type "cannot use Neg[int]"
-	_, _, _, _, _, _, _ = l, n, p, s, u, g, f
+	bs := Box[string]{"x"}
+	bv := bs.Value // ERROR type "cannot use method Box[string].Value as a value: its receiver of non-copyable type Box[string] is taken by value"
+	bi := Box[int]{1}
+	iv := bi.Value // a Copy instance's by-value receiver is fine
+	_, _, _, _, _, _, _, _, _ = l, n, p, s, u, g, f, bv, iv
 }

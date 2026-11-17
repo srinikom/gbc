@@ -36,8 +36,14 @@ tasks:
     acceptance:
       - "run fixture: method values of Stack[int] and of a borrowing generic struct instance (0026), owning and borrowing receivers, matching the semantics of non-generic method values (0006)"
       - "testdata/translate/generic_values.go translates without flags and prints what go run prints"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "run/generic_method_values.go (Go twin at the end, output equal to its go run): borrowing method values of Stack[int] (mut and ref receivers, passed and stored), owning method values of a Copy Pair[int, float64] (copied: later changes not seen) and of a non-Copy Pair[string, int] (moved into a struct field), method values of the borrowing generic struct Window[string] (0026) with ref and mut receivers; already supported by the checker, no change needed"
+      - "fail/generic_method_values.go (assign while borrowed by a method value, mut method value while shared, use after an owning method value moved the receiver) and fail/generic_func_values.go (by-value receiver of non-Copy Box[string] rejected, Box[int] accepted): 0006's rules"
+      - "testdata/translate/generic_values.go translates without flags and prints what go run prints (TestTranslateRun/generic_values, golden generic_values.gbc.golden): explicit and inferred instances, a non-generic Upper(s string) and Show[string] used as func(string) string values, s.Push and s.Len method values. Translator change: functions and methods used as values keep Go's owned parameter modes (only a read-only variadic one becomes ...T), documented in 0016; corpus unchanged otherwise (TestTranslateCorpus, TestTranslateRun green)"
+      - "make check green; GBC_SANITIZE=1 TestRunFixtures/generic_method_values and TestTranslateRun/generic_values ok"
   - id: T4
     description: "Docs and fuzzing"
     deps: [T1, T2, T3]

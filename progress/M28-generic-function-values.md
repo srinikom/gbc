@@ -1,8 +1,8 @@
 # Progress: M28-generic-function-values
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (fcfce33) and T2 done.
-- **Next action:** T3 (method values of generic instances; translator keeps owned parameters for functions used as values).
+- **Session:** 2026-11-16, implementation: T1 (fcfce33), T2 (59d0413) and T3 done.
+- **Next action:** T4 (docs: 0029 implemented with Tests section; fuzzing 120 s).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): explicit instances and target-type inference, as in Go; translator passes through (0029, accepted).
@@ -12,6 +12,8 @@
 - 2026-11-16 (T2): the target type reaches a generic function value through checker.valueHint, set by expr0 for identifiers, selectors and index expressions (the hint argument of the other expression forms is untouched).
 - 2026-11-16 (T2): generic calls infer from generic-function arguments last, as Go does: the parameter types already known instantiate the argument, and its instance signature binds the rest (Map(xs, Show) gets U from Show[T]'s result).
 - 2026-11-16 (T2): composite literal elements and append's arguments are targets, as 0029 lists them, although Go rejects inference there; Go code never depends on it.
+- 2026-11-16 (T3): the translator leaves the parameters of functions and methods used as values (any non-call use of their name) at Go's owned modes; this also fixes non-generic `apply(xs, show)` for `show(s string)`, which failed to translate before M28. A read-only variadic parameter still becomes GBC's ...T (the variadic fixture's `apply(sum)` needs it).
+- 2026-11-16 (T3): method values of generic instances needed no checker change (0006 applies to instances as to any type); T3 added the fixtures.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -33,4 +35,7 @@
 
 ### Session: 2026-11-16, implementation (T2)
 - inferFromTarget (unifies the declared signature with the target, explains mismatches by position), inferFromGenericArg (reverse inference in generic calls); argsOnly no longer reports a second error for such arguments. Fixtures run/generic_func_infer (gocompat), run/generic_func_infer_own (Go twin), fail/generic_func_infer.
+
+### Session: 2026-11-16, implementation (T3)
+- Translator: valueFuncs / calledName; testdata/translate/generic_values.go. Fixtures run/generic_method_values (Go twin), fail/generic_method_values, by-value receiver case in fail/generic_func_values. Docs 0016, testing counts.
 

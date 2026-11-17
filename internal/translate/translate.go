@@ -124,6 +124,10 @@ type translator struct {
 	uses     map[*types.Var][]*ast.Ident
 	funcs    map[*types.Func]*ast.FuncDecl
 	funcList []*types.Func // the keys of funcs in source order
+	// valueFuncs are the functions and methods used as function values
+	// (F, F[T], x.M not called): their parameters keep Go's owned modes,
+	// so the GBC signature still matches the func type (0029)
+	valueFuncs map[*types.Func]bool
 
 	// inference results
 	modes        map[*types.Var]mode // parameters and receivers
@@ -229,7 +233,47 @@ func (t *translator) typecheck() error {
 			return true
 		})
 	}
+	t.valueFuncs = map[*types.Func]bool{}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if fn, ok := t.info.Uses[id].(*types.Func); ok && !t.calledName(id) {
+					t.valueFuncs[fn.Origin()] = true
+				}
+			}
+			return true
+		})
+	}
 	return nil
+}
+
+// calledName reports whether identifier id names the function of a call:
+// F(...), pkg.F(...), x.M(...), F[T](...), possibly parenthesized.
+func (t *translator) calledName(id *ast.Ident) bool {
+	var n ast.Node = id
+	for {
+		p := t.parent[n]
+		switch x := p.(type) {
+		case *ast.SelectorExpr:
+			if x.Sel != n {
+				return false
+			}
+		case *ast.IndexExpr:
+			if x.X != n {
+				return false
+			}
+		case *ast.IndexListExpr:
+			if x.X != n {
+				return false
+			}
+		case *ast.ParenExpr:
+		case *ast.CallExpr:
+			return x.Fun == n
+		default:
+			return false
+		}
+		n = p
+	}
 }
 
 const maxRounds = 60

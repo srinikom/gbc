@@ -244,7 +244,11 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   `mut` if any implementation mutates; `Read(p []byte)` / `Write(p
   []byte)` implementations get the `io` shapes. Standard-library modes
   come from the embedded GBC stdlib sources (`stdsig.go`), so the
-  translator cannot disagree with the library it targets.
+  translator cannot disagree with the library it targets. A function or
+  method used as a function value anywhere (`apply(xs, Upper)`,
+  `Show[string]`, `s.Push` not called; M28, 0029) keeps Go's owned
+  parameter modes, so its GBC signature still matches the `func` type
+  it is used as; only a read-only variadic parameter still becomes `...T`.
 * **Locals.** Range variables of non-Copy elements become `x := &xs[i]`
   (read), `x := mut(xs[i])` (mutated in place — the ranged slice then
   counts as mutated) or `x := clone(xs[i])` (escaping, exact or

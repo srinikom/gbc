@@ -23,9 +23,8 @@ func Max[T Number](a, b T) T {
 	return b
 }
 
-// Copy type arguments only: the translator test (TestTranslateCorpus)
-// borrows non-Copy parameters, which function values of Go signatures do
-// not allow yet (M28 T3).
+// Copy type arguments only: the generic code here ranges over []T, which
+// copies T values (GBC rejects that for non-Copy T; docs/limitations.md).
 func Show[T Number](x T) string { return fmt.Sprint("<", x, ">") }
 
 func Pair[K, V Number](k K, v V) string { return fmt.Sprint(k, "=", v) }
