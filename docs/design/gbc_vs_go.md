@@ -621,6 +621,9 @@ sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
 
 * Results are always owned copies; there are no zero-copy substrings.
 * Comparators receive borrows of elements instead of indices.
+* `sort.Interface`'s `Swap` changes the collection, so it is a `mut`
+  method: `func (s mut[byAge]) Swap(i, j int)`, called as
+  `sort.Sort(mut(people))`; `Len` and `Less` take `ref` receivers.
 * `bufio.NewScanner(&f)` borrows the file, so the file must outlive the
   scanner.
 * Missing pieces include: `net`, `http`, `encoding/*`, `regexp`,

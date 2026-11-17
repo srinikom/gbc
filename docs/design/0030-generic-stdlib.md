@@ -1,6 +1,6 @@
 # 0030 — Generic sort and slices library; the swap idiom
 
-Status: accepted (M29, 2026-11-16). Builds on 0014 (stdlib), 0023 and
+Status: implemented (M29, accepted 2026-11-16, implemented 2026-11-17). Builds on 0014 (stdlib), 0023 and
 0026 (generics), 0029 (generic function values), 0003 (views).
 
 ## Motivation
@@ -102,6 +102,46 @@ r := &a; a, b = b, a; use(r)                     // error[borrow]: cannot assign
   `sort.Ints`/`Strings`/`Float64s` order equal elements like Go
   (unstable), no longer stably. Programs that relied on GBC's stability
   must use the `Stable` variants, as in Go.
+
+## Implementation notes
+
+* The swap idiom is recognized in IR lowering (`sameValue` in
+  `internal/ir/lower.go` compares the two places, including computed
+  indices such as `s[j-1]`) and lowered to a bytewise exchange after both
+  bounds checks; the borrow checker sees two writes.
+* `stdlib/_src/slices` and `stdlib/_src/sort` port Go's
+  `zsortordered.go`, `zsortanyfunc.go`, `zsortfunc.go` and
+  `zsortinterface.go`. `sort.Ints`/`Strings`/`Float64s` and the
+  `*AreSorted` functions call `slices.Sort`/`IsSorted`, as Go 1.22+ does.
+* Built-ins kept under decision 5 (docs/performance.md "Generic slices
+  (M29 T2)", "Generic sort (M29 T3)"): `slices.SortStableFunc` and
+  `sort.SliceStable` (the in-place symMerge port ran 73–74% slower than
+  the buffered merge sort; both are stable, so results are Go's either
+  way) and `slices.IndexFunc`/`ContainsFunc` (+16%). With decision 6's
+  five, `types.genericFns` lists the nine compiler-provided functions;
+  everything else of the two packages is library code.
+* The translator reads `slices`/`sort` signatures from the library
+  source, like the other standard packages.
+
+## Tests
+
+* Run fixtures: `swap_idiom.go` (strings, slices, fields, arrays,
+  generic `mut[T]` places, a bubble sort with computed indices,
+  destructor counter), `slices_library.go` and `sort_interface.go`
+  (elements with `Drop`: sorting drops nothing; `sort.Sort`/`Stable`
+  with a `mut` `Swap`), each with a Go twin; `swap_idiom_copy.go`
+  (gocompat: compiled by Go too); `slices.go`, `std_sort.go`,
+  `sort_panic.go` (a
+  panicking comparator leaves every element in place exactly once).
+* Fail fixtures: `swap_idiom.go` (view places, non-matching operands,
+  borrowed places), `swap_idiom_types.go`, `sort_types.go`,
+  `sort_borrow.go`.
+* `TestStdDifferentialSort`: seeded inputs with many ties (mod-3 and
+  string-length comparators) through every sort, `SortFunc`/
+  `SortStableFunc`, `sort.Sort`/`Stable` via `sort.Interface`, `Search`,
+  the `IsSorted` variants, `Equal`, `Reverse`: output identical to Go's.
+* Benchmarks: `bench/sorting.go` (one phase per function group, Go twin
+  `bench/go/sorting.go`), `bench/textproc.go`, `bench/generics.go`.
 
 ## Unresolved questions
 

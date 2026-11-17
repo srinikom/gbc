@@ -57,7 +57,9 @@ README.md §Testing and `make help`. Fixture conventions:
   TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
-  `strconv` and `sort`/`slices` to edge cases and seeded random inputs
+  `strconv` and `sort`/`slices` (every sort, including `sort.Interface`
+  types, on inputs with many ties, so unstable orders must equal Go's)
+  to edge cases and seeded random inputs
   (invalid UTF-8, case folding, number syntax incl. underscores and hex
   floats, float bit patterns in every format, NaN ordering, large
   slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk

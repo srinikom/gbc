@@ -22,14 +22,14 @@ programs (and the M14 translator) map onto them directly.
 | `math` | constants (`Pi`, `E`, `MaxInt64`, `MinInt64`, `MaxInt32`, ..., `MaxFloat64`, `SmallestNonzeroFloat64`), `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log2`, `Log10`, `Floor`, `Ceil`, `Trunc`, `Round`, `Mod`, `Max`, `Min`, `Inf`, `NaN`, `IsNaN`, `IsInf`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Hypot`, `Cbrt`, `Signbit`, `Copysign`, `Float64bits`, `Float64frombits` |
 | `unicode/utf8` | `RuneError`, `RuneSelf`, `UTFMax`, `MaxRune`, `RuneLen`, `ValidRune`, `DecodeRuneInString`, `DecodeLastRuneInString`, `RuneCountInString`, `ValidString`, `DecodeRune`, `RuneCount`, `Valid`, `AppendRune`, `EncodeRune` |
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go) |
-| `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s` |
+| `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s`, `Interface`, `Sort`, `Stable`, `IsSorted` (since M29) |
 | `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min` |
 | `errors` | `New`, `Is` (0005's `errors.New`, plus `Is`) |
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
-`slices.Insert is not provided by GBC's package slices` for the
-built-in `sort`/`slices`).
+`slices.Insert is not provided by GBC's package slices` for a package
+written in GBC).
 
 ## Signatures: what is borrowed, consumed and returned
 
@@ -251,7 +251,9 @@ Decisions taken while implementing, within the approved design:
 * **sort/slices** helpers are generated per element type
   (`internal/codegen/generic.go`). All sorts are stable merge sorts;
   Go's unstable sorts may order equal elements differently (observable
-  only with ties in `SortFunc`/`sort.Slice` or `-0`/`+0`). Also
+  only with ties in `SortFunc`/`sort.Slice` or `-0`/`+0`; since M29 the
+  unstable sorts are library ports of Go's and order ties as Go does,
+  see "Generic functions are built-ins"). Also
   provided: `sort.Search(n, f func(int) bool)`; `slices.Max`/`Min` follow
   Go's builtin `max`/`min` for floats (NaN wins, `max(-0, 0) == 0`).
   Results of `slices.Max`/`Min` on non-Copy elements borrow the slice.
