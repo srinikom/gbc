@@ -1,14 +1,18 @@
 # Progress: M29-generic-stdlib
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, planning: the T2 plan change request was decided (five Copy-dependent functions stay built-ins).
-- **Next action:** T2 (the nine other slices functions as library code). 0030 decision 5 measures with `-release` (M26 T5); if it does not exist yet, use the one-file build (`gbc emit-c` + `gcc -O2`) and say so.
+- **Session:** 2026-11-17, implementation: T2 done (slices as library code; SortStableFunc, IndexFunc, ContainsFunc kept as built-ins under the performance rule).
+- **Next action:** T3 (sort as library code). The stable-sort port (stableCmpFunc, symMerge, rotate, swapRange) removed from slices is in git history of this session's work only as text in progress below; sort.Stable/SliceStable must be measured against the built-in merge sort, which SortStableFunc's port lost by 73%.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): Go's swap idiom is an in-place exchange for any type; Go's sort algorithms ported (ties match Go, stability change); generic code within 10% of the built-ins or the built-in stays (0030, accepted).
 - 2026-11-16 (planning, human): implementation order by priority: M26, M28, M29, M30, M31.
 - 2026-11-16 (T1): the swap idiom is a new IR statement, Swap{A, B}, rather than a pair of moves: the borrow checker sees an in-place update of each place (initialized, writable, no conflicting loans), so element places need no move-out exception. Copy types use it too (same result as Go).
 - 2026-11-17 (planning, human): option (b) of the T2 request: Contains, Index, BinarySearch, Max, Min stay built-ins (0030 decision 6); implicit borrows of Copy arguments queued as M32.
+
+- 2026-11-17 (T2): slices is a real stdlib package; the checker routes the built-in exceptions by name before generic resolution (types.builtinSlices), so `slices.X` for those names never reaches the package scope.
+- 2026-11-17 (T2): the swap idiom recognizes computed indices (sameValue on unary/binary expressions of side-effect-free operands), within 0030 decision 1 ("index expressions"); the T1 recognizer only compared constants and places.
+- 2026-11-17 (T2): a missing exported member of a stdlib package reports `X.Y is not provided by GBC's package X` (unsupported), and passing `mut(arr)`/`&arr` for a mutview/view adds the `[:]` hint, for every function, not only the built-ins.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -32,3 +36,7 @@
 
 ### Session: 2026-11-17, planning
 - Decided the T2 request (plan Plan changes row, T2 acceptance text, 0030 decision 6); queued M32 (implicit borrows of Copy arguments).
+
+### Session: 2026-11-17, implementation (T2)
+- slices in GBC: pdqsort port for Sort/SortFunc, IsSorted(Func), Equal, Reverse. Ties checked against Go with a length comparator (fixed a breakPatterns index slip). Measured with new bench/sorting.go: SortStableFunc (+73%, Go's symMerge vs buffered merge), IndexFunc+ContainsFunc (+16% together) keep built-ins; the rest are faster or within 3%.
+

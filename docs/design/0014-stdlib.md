@@ -71,8 +71,20 @@ translator rewrites `less(i, j)` bodies (`x[i]` → `a`, `x[j]` → `b`).
 ### Generic functions are built-ins
 
 GBC had no type parameters when this was written (they arrived in M21,
-0023). `sort` and `slices` functions are still compiler built-ins whose
-element type `T` is inferred from the slice argument:
+0023). Since M29 (0030) `slices` is a GBC package
+(`stdlib/_src/slices`): `Sort`, `SortFunc`, `IsSorted`, `IsSortedFunc`,
+`Equal` and `Reverse` are generic library code (Go's pdqsort, so ties
+order as in Go). Compiler built-ins remain for `sort` (until M29 T3) and
+these `slices` functions, whose element type `T` is inferred from the
+slice argument:
+
+* `slices.Contains`, `Index`, `BinarySearch`, `Max`, `Min`: their
+  signatures depend on whether `T` is Copy (below; 0030 decision 6);
+* `slices.SortStableFunc`, `IndexFunc`, `ContainsFunc`: the library
+  versions missed the performance rule (0030 decision 5;
+  docs/performance.md "Generic slices (M29 T2)").
+
+The built-ins' rules:
 
 * `slices.Sort`, `IsSorted`, `BinarySearch`, `Max`, `Min`, `sort.Ints`/
   `Strings`/`Float64s`/`Search*` need an ordered `T` (integers, floats,
@@ -88,7 +100,9 @@ element type `T` is inferred from the slice argument:
   rearranging without comparisons (every element stays in the slice
   exactly once, so cleanup stays correct) and the panic propagates.
   `Sort`/`SortFunc` are not stable unless documented (`SortStableFunc`,
-  `SliceStable` are); GBC uses a stable merge sort for all of them.
+  `SliceStable` are); the built-ins use a stable merge sort, the library
+  `slices.Sort`/`SortFunc` Go's pdqsort (since M29: ties may order
+  differently than before, as in Go).
 
 ## Borrowing constants: `&"literal"`
 
@@ -141,7 +155,8 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   cannot declare externs ("function declarations without a body ... are
   not supported"). Used for `memmem`-style search, float formatting and
   parsing (shared with `fmt`'s Go-compatible float printing), and libm.
-* **Built-ins.** `sort` and `slices` have no source: the checker
+* **Built-ins.** `sort` and the `slices` functions listed above have no
+  source: the checker
   type-checks each call, the IR lowers it to a `Builtin` and codegen emits
   a per-element-type C helper (merge sort with a temporary buffer,
   binary search, linear search) that calls the comparison closure through

@@ -978,7 +978,8 @@ func (b *builder) samePlace(x, y ast.Expr) bool {
 }
 
 // sameValue reports whether two side-effect-free expressions syntactically
-// denote the same value (constants, places, and composite literals of them).
+// denote the same value (constants, places, composite literals of them and
+// arithmetic on them: s[j], s[j-1] = s[j-1], s[j] is the swap idiom).
 func (b *builder) sameValue(x, y ast.Expr) bool {
 	x, y = types.Unparen(x), types.Unparen(y)
 	xt, yt := b.tv(x), b.tv(y)
@@ -997,6 +998,16 @@ func (b *builder) sameValue(x, y ast.Expr) bool {
 			}
 		}
 		return true
+	case *ast.BinaryExpr:
+		yb, ok := y.(*ast.BinaryExpr)
+		return ok && x.Op == yb.Op && b.sameValue(x.X, yb.X) && b.sameValue(x.Y, yb.Y)
+	case *ast.UnaryExpr:
+		yu, ok := y.(*ast.UnaryExpr)
+		switch x.Op {
+		case token.SUB, token.ADD, token.XOR, token.NOT:
+			return ok && x.Op == yu.Op && b.sameValue(x.X, yu.X)
+		}
+		return false
 	case *ast.KeyValueExpr:
 		ykv, ok := y.(*ast.KeyValueExpr)
 		if !ok {

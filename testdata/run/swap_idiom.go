@@ -95,6 +95,11 @@ func main() {
 	words := []string{"g", "b", "c"}
 	reverse(mut(words[1:]))
 	fmt.Println(words)
+	// computed indices: one bubble pass
+	for k := 0; k+1 < len(rs); k++ {
+		rs[k], rs[k+1] = rs[k+1], rs[k]
+	}
+	fmt.Println(names(rs[:]), "drops:", drops.Load())
 
 	// generic code over an unconstrained T, through mut references
 	exchange(mut(r1), mut(r2))
@@ -188,6 +193,10 @@ func main() {
 //		words := []string{"g", "b", "c"}
 //		reverse(words[1:])
 //		fmt.Println(words)
+//		for k := 0; k+1 < len(rs); k++ {
+//			rs[k], rs[k+1] = rs[k+1], rs[k]
+//		}
+//		fmt.Println(names(rs), "drops:", drops.Load())
 //		exchange(&r1, &r2)
 //		w0, w1 := "first", "second"
 //		exchange(&w0, &w1)

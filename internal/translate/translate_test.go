@@ -276,7 +276,10 @@ func TestTranslateCorpus(t *testing.T) {
 		"rctree.go -rc": {opts: Options{RC: true}},
 		"shapes.go":     {},
 		// every goroutine writes the one shared slice (GBC: split)
-		"spawn.go":      {fail: "mutably borrowed"},
+		"spawn.go": {fail: "mutably borrowed"},
+		// a named comparison function: the translator rewrites element
+		// parameters to borrows only in function literals (as before M29)
+		"sorting.go":    {fail: "cannot use byKey (type func(rec, rec) int) as type func(ref[rec], ref[rec]) int"},
 		"textproc.go":   {},
 		"tokenize.go":   {}, // borrowing structs (M23, 0025)
 		"workerpool.go": {},

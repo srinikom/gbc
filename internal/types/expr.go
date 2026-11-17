@@ -1144,6 +1144,16 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s; write &func(...) {...} for an owning closure", exprStr(e), tv.Type, t, ctx)
 		return false
 	}
+	if (t.Kind == View || t.Kind == MutView) && (tv.Type.Kind == Ref || tv.Type.Kind == MutRef) && !tv.Type.Raw {
+		if a := Under(tv.Type.Elem); a.Kind == Array && Identical(a.Elem, t.Elem) {
+			hint := "&" + baseStr(e) + "[:]"
+			if t.Kind == MutView {
+				hint = "mut(" + baseStr(e) + "[:])"
+			}
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s: pass %s for an array", exprStr(e), tv.Type, t, ctx, hint)
+			return false
+		}
+	}
 	c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s", exprStr(e), tv.Type, t, ctx)
 	return false
 }

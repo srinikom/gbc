@@ -434,6 +434,34 @@ slower (1.67 s) until the lock word moved off the data's cache lines
 (0.50 s); the spin count (25 to 6400 pauses) did not matter; exponential
 backoff between attempts did (0.22 s).
 
+### Generic slices (M29 T2, 2026-11-17)
+
+The `slices` functions written in GBC (`stdlib/_src/slices`) against the
+compiler built-ins they replace (0030 decision 5: within 10%, `-release`,
+best of 3 `perf stat` means, seconds). `bench/sorting.go` runs one phase
+per argument; the scan-type phases repeated 10× (scratch copy) so that
+generating the data is negligible.
+
+| benchmark / phase | functions | built-in | library | change |
+|---|---|---|---|---|
+| sorting `sort` | `Sort` (ints, 4 × 300k) | 0.108 | 0.095 | −12% |
+| sorting `sortstr` | `Sort` (strings, 200k) | 0.094 | 0.083 | −12% |
+| sorting `sortfunc` | `SortFunc` (300k structs) | 0.082 | 0.064 | −22% |
+| sorting `stable` | `SortStableFunc` (200k) | 0.054 | 0.092 | **+73%** |
+| sorting `issorted` ×10 | `IsSorted`, `IsSortedFunc` | 1.311 | 1.314 | +0.3% |
+| sorting `scan` ×10 | `IndexFunc` + `ContainsFunc` | 1.407 | 1.634 | **+16%** |
+| sorting `equal` ×10 | `Equal` (ints, strings) | 0.795 | 0.810 | +1.9% |
+| sorting `reverse` ×10 | `Reverse` (ints, strings) | 0.328 | 0.336 | +2.6% |
+| textproc | `Sort` | 0.182 | 0.168 | −7.3% |
+| generics | (none) | 0.659 | 0.661 | +0.3% |
+
+Kept as built-ins: `SortStableFunc` (Go's in-place insertion sort and
+symMerge, O(n log² n), against the built-in's merge sort with a buffer;
+both are stable, so results are the same) and `IndexFunc`/`ContainsFunc`
+(each alone is within 2%: 0.758 vs 0.744 s and 0.743 vs 0.744 s; used
+together in one function, gcc stops inlining `IndexFunc`, so the
+predicate is called indirectly through its closure trampoline).
+
 ### Release builds (M26 T5, 2026-11-17)
 
 `gbc build -release` compiles the whole program as one C file

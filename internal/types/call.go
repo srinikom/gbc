@@ -37,6 +37,12 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 		c.argsOnly(e)
 		return invalid
 	}
+	if sel, ok := fun.(*ast.SelectorExpr); ok && builtinSlices[sel.Sel.Name] {
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Path == "slices" && pk.Pkg != nil && pk.Pkg.Std {
+			c.info.Uses[id] = pk
+			return c.genericCall(e, "slices", sel.Sel)
+		}
+	}
 	if g, targs := c.genericFuncExpr(fun); g != nil {
 		return c.genericFuncCall(e, g, targs)
 	}
@@ -59,7 +65,7 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 				if pk.Path == "errors" {
 					return c.errorsCall(e, sel.Sel)
 				}
-				if pk.Path == "sort" || pk.Path == "slices" {
+				if pk.Path == "sort" {
 					return c.genericCall(e, pk.Path, sel.Sel)
 				}
 				if pk.Path == "sync" {

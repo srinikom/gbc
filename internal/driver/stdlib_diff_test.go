@@ -329,6 +329,7 @@ func TestStdDifferentialSort(t *testing.T) {
 		b := clone(a)
 		slices.Reverse(mut(b))
 		fmt.Println(slices.Equal(&a, &b), b)
+		u, v := clone(s), clone(s)
 		sort.Ints(mut(a))
 		slices.Sort(mut(s))
 		sort.Float64s(mut(f))
@@ -344,6 +345,12 @@ func TestStdDifferentialSort(t *testing.T) {
 		fmt.Println(i, ok, j, ok2)
 		slices.SortFunc(mut(a), func(x, y ref[int]) int { return *y - *x })
 		fmt.Println(a)
+		byLen := func(x, y ref[string]) int { return len(*x) - len(*y) }
+		slices.SortFunc(mut(u), byLen)
+		slices.SortStableFunc(mut(v), byLen)
+		fmt.Printf("%q\n%q\n", u, v)
+		fmt.Println(slices.IsSortedFunc(&u, byLen), slices.IsSortedFunc(&s, byLen), slices.IsSortedFunc(&a, func(x, y ref[int]) int { return *y - *x }))
+		fmt.Println(slices.IndexFunc(&v, func(x ref[string]) bool { return len(*x) > 1 }), slices.ContainsFunc(&a, func(x ref[int]) bool { return *x > 20 }), slices.IndexFunc(&f, func(x ref[float64]) bool { return *x != *x }))
 	}
 }
 
@@ -356,6 +363,7 @@ func TestStdDifferentialSort(t *testing.T) {
 		b := slices.Clone(a)
 		slices.Reverse(b)
 		fmt.Fprintln(&w, slices.Equal(a, b), b)
+		u, v := slices.Clone(s), slices.Clone(s)
 		sort.Ints(a)
 		slices.Sort(s)
 		sort.Float64s(f)
@@ -371,6 +379,12 @@ func TestStdDifferentialSort(t *testing.T) {
 		fmt.Fprintln(&w, i, ok, j, ok2)
 		slices.SortFunc(a, func(x, y int) int { return y - x })
 		fmt.Fprintln(&w, a)
+		byLen := func(x, y string) int { return len(x) - len(y) }
+		slices.SortFunc(u, byLen)
+		slices.SortStableFunc(v, byLen)
+		fmt.Fprintf(&w, "%q\n%q\n", u, v)
+		fmt.Fprintln(&w, slices.IsSortedFunc(u, byLen), slices.IsSortedFunc(s, byLen), slices.IsSortedFunc(a, func(x, y int) int { return y - x }))
+		fmt.Fprintln(&w, slices.IndexFunc(v, func(x string) bool { return len(x) > 1 }), slices.ContainsFunc(a, func(x int) bool { return x > 20 }), slices.IndexFunc(f, func(x float64) bool { return x != x }))
 	}
 	src.WriteString("func main() {\n")
 	for i := range ints {

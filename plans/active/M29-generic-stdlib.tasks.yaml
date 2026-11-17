@@ -21,8 +21,16 @@ tasks:
     acceptance:
       - "every slices function of 0014 implemented in GBC except Contains, Index, BinarySearch, Max and Min, which stay built-ins (plan change 2026-11-17); existing fixtures (slices.go and the gocompat ones) unchanged; differential tests against Go pass"
       - "performance per 0030 decision 5 recorded in docs/performance.md; functions missing the 10% bar keep their built-in and are listed"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-17
+    evidence:
+      - "slices is a GBC package (stdlib/_src/slices): Sort and SortFunc (Go's pdqsort ported: pdqsortOrdered/pdqsortCmpFunc with insertion, heap, partition, partitionEqual, partialInsertionSort, breakPatterns, choosePivot as in go/src/slices), IsSorted, IsSortedFunc, Equal, Reverse. The checker routes the remaining built-ins by name (types.builtinSlices)"
+      - "existing fixtures unchanged: slices.go, std_sort.go, sort_panic.go, gocompat fixtures pass with unchanged .out; fail/sort_types.go: two messages kept by general improvements (missing std member: 'X.Y is not provided by GBC's package X' for every std package; mut(arr) to a mutview: 'pass mut(arr[:]) for an array'), one expectation updated to the generic constraint message ('P does not satisfy cmp.Ordered (type argument for T of Sort)')"
+      - "differential: TestStdDifferentialSort extended with SortFunc and SortStableFunc by string length (many visible ties, 60 inputs up to 500 elements), IsSortedFunc, IndexFunc, ContainsFunc: identical to Go (found and fixed a breakPatterns index slip in the port this way). New run fixture slices_library.go (SortFunc/Reverse/IsSortedFunc on a Drop type: 0 drops while sorting, 40 at scope end; Sort/Equal/IsSorted on strings and floats) matches its Go twin; make sanitize on slices*/std_sort/sort*/swap*/gocompat* and TestStdDifferentialSort: green"
+      - "swap idiom: computed indices are recognized (s[k], s[k+1] = s[k+1], s[k]: sameValue compares unary/binary expressions); run/swap_idiom.go bubble-pass case with Drop counter and Go twin, fail/swap_idiom.go cases xs[k], xs[k+1] = xs[k+2], xs[k] and xs[k+1], xs[-k]"
+      - "performance (docs/performance.md 'Generic slices (M29 T2)', new bench/sorting.go with Go twin): library faster or within 3% for Sort (-12%), SortFunc (-22%), IsSorted/IsSortedFunc (+0.3%), Equal (+1.9%), Reverse (+2.6%), textproc -7.3%, generics +0.3%. Misses keep their built-in, listed in 0014, limitations and performance.md: SortStableFunc (+73%), IndexFunc and ContainsFunc (+16% together; each alone within 2%)"
+      - "make check green; TestTranslateCorpus: existing outcomes unchanged, bench/go/sorting.go recorded (named comparator: same failure with the built-in compiler)"
   - id: T3
     description: "sort as a generic GBC package: Go's pdqsort and insertion/symMerge ported; Ints, Strings, Float64s, Slice, SliceStable, SliceIsSorted, Search*, plus sort.Interface with Sort, Stable, IsSorted (0030 decisions 3 and 4)"
     deps: [T1, T2]

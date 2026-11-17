@@ -17,6 +17,9 @@ func refSwap(p, q ref[string]) {
 func main() {
 	xs := []string{"a", "b", "c"}
 	xs[0], xs[1] = xs[1], xs[2] // ERROR move "cannot move out of element xs[_] of a slice or array"
+	k := 0
+	xs[k], xs[k+1] = xs[k+2], xs[k] // ERROR move "cannot move out of element xs[_] of a slice or array"
+	xs[k], xs[k+1] = xs[k+1], xs[-k] // ERROR move "cannot move out of element xs[_] of a slice or array"
 	ys := []string{"a", "b"}
 	r := &ys[0]
 	ys[0], ys[1] = ys[1], ys[0] // ERROR borrow "cannot assign to ys[_] because it is borrowed"

@@ -6,5 +6,6 @@ r3 q2 p1  drops: 0
 [v u w]
 p1 q2 r3  drops: 0
 [g c b]
+q2 r3 p1  drops: 0
 a b second first drops: 0
 2 1

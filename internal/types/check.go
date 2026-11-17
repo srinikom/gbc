@@ -145,7 +145,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 					continue
 				}
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync"})
-			case "sort", "slices":
+			case "sort":
 				name := path
 				if imp.Name != nil {
 					name = imp.Name.Name
