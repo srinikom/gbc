@@ -70,3 +70,53 @@ __asm__(".text\n"
 		t.Error("a non-static top-level definition was accepted")
 	}
 }
+
+// TestSplitParts: the parts together hold every definition once, each
+// part starts with the declarations, include guards are not repeated and
+// conditional definitions keep their conditionals.
+func TestSplitParts(t *testing.T) {
+	src := `#ifndef G_H
+#define G_H
+#define X 1
+static int a(void) { return X; }
+#if defined(T)
+static int b(void) { return 2; }
+#else
+static int c(void) { return 3; }
+#endif
+static int v = 4;
+#endif
+`
+	decl, parts, err := SplitParts(src, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parts) < 2 {
+		t.Fatalf("want several parts, have %d", len(parts))
+	}
+	all := ""
+	for _, p := range parts {
+		if !strings.HasPrefix(p, decl) {
+			t.Errorf("part does not start with the declarations:\n%s", p)
+		}
+		all += strings.TrimPrefix(p, decl)
+	}
+	for _, want := range []string{"int a(void) { return X; }", "#if defined(T)\nint b(void) { return 2; }\n#endif", "#if defined(T)\n#else\nint c(void) { return 3; }\n#endif", "int v = 4;"} {
+		if strings.Count(all, want) != 1 {
+			t.Errorf("definitions should contain %q once:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "#ifndef G_H") {
+		t.Errorf("include guard repeated around definitions:\n%s", all)
+	}
+	for name, src := range map[string]string{"gbc_rt.h": Header, "gbc_std.h": Std} {
+		_, impl, _ := Split(src)
+		_, ps, err := SplitParts(src, 3)
+		if err != nil || len(ps) != 3 {
+			t.Fatalf("%s: %d parts, %v", name, len(ps), err)
+		}
+		if strings.Count(strings.Join(ps, ""), "gbc_") < strings.Count(impl, "gbc_") {
+			t.Errorf("%s: parts lost code", name)
+		}
+	}
+}

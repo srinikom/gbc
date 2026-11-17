@@ -27,6 +27,8 @@ import (
 	"gbc/internal/types"
 	gbcrt "gbc/runtime"
 	"gbc/stdlib"
+	"strconv"
+	"sync"
 )
 
 // needsPrelude reports whether a program uses errors.New, fmt.Errorf,
@@ -164,6 +166,20 @@ type BuildOptions struct {
 	// Stack is the default goroutine stack size in bytes (0: 256 KiB);
 	// the GBC_STACK environment variable overrides it at run time.
 	Stack int64
+	// Jobs is the number of C units compiled at once (0: $GBC_JOBS, or
+	// the number of CPUs).
+	Jobs int
+}
+
+// jobs is the effective number of parallel C compilations.
+func (o BuildOptions) jobs() int {
+	if o.Jobs > 0 {
+		return o.Jobs
+	}
+	if n, err := strconv.Atoi(os.Getenv("GBC_JOBS")); err == nil && n > 0 {
+		return n
+	}
+	return runtime.NumCPU()
 }
 
 // UserSched reports whether programs built with opts use the user-space
@@ -222,23 +238,56 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	case opts.Sanitize:
 		flags = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, flags...)
 	}
-	var objs []string
-	for i, u := range c.Units {
+	// compile the units concurrently (docs/design/0027-build-cache.md
+	// decision 2); a failure is reported for the first failing unit in
+	// unit order, so the message does not depend on scheduling
+	objs := make([]string, len(c.Units))
+	errs := make([]error, len(c.Units))
+	jobs := opts.jobs()
+	sem := make(chan struct{}, jobs)
+	var wg sync.WaitGroup
+	// start the last units first: units are listed dependencies first, so
+	// the program's own packages (the longest compilations, M26 T3) come
+	// last and would otherwise wait for a free job
+	for i := len(c.Units) - 1; i >= 0; i-- {
+		u := c.Units[i]
 		base := fmt.Sprintf("%02d_%s", i, unitFileName(u.Name))
 		cfile := filepath.Join(dir, base+".c")
 		if err := os.WriteFile(cfile, []byte(u.Src), 0o644); err != nil {
+			wg.Wait()
 			return err
 		}
-		obj := filepath.Join(dir, base+".o")
-		args := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections", "-c", "-o", obj, cfile)
-		if outb, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
-			return fmt.Errorf("C compiler failed on unit %s: %v\n%s", u.Name, err, outb)
-		}
-		objs = append(objs, obj)
+		// gcc runs in dir with relative names, so no temporary path ends
+		// up in the objects and builds are reproducible
+		objs[i] = base + ".o"
+		args := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections", "-c", "-o", base+".o", base+".c")
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(i int, name string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			cmd := exec.Command(cc, args...)
+			cmd.Dir = dir
+			if outb, err := cmd.CombinedOutput(); err != nil {
+				errs[i] = fmt.Errorf("C compiler failed on unit %s (%s.c): %v\n%s", name, base, err, outb)
+			}
+		}(i, u.Name)
 	}
-	args := append(append(append([]string{}, flags...), "-Wl,--gc-sections", "-o", out), objs...)
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	absOut, err := filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	args := append(append(append([]string{}, flags...), "-Wl,--gc-sections", "-o", absOut), objs...)
 	args = append(args, "-lm")
-	if outb, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+	link := exec.Command(cc, args...)
+	link.Dir = dir
+	if outb, err := link.CombinedOutput(); err != nil {
 		return fmt.Errorf("C compiler failed (link): %v\n%s", err, outb)
 	}
 	return nil

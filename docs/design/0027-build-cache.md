@@ -38,6 +38,18 @@ suite (a few hundred builds) spends most of its time there.
    of CPUs (`GBC_JOBS` overrides), then link with
    `-ffunction-sections -Wl,--gc-sections` so unused stdlib functions do
    not grow binaries.
+   Implemented in M26 T3: the `rt` unit compiles as three parts
+   (`runtime.SplitParts`): the unconditional definitions are spread over
+   them by size, and the conditional ones (scheduler, channels, locks)
+   stay together in the last part so calls among them remain inlinable
+   (spread over the parts, mutexcount ran 25% slower). Units start in
+   reverse order, the program's own packages first, as they are the
+   longest compilations. gcc runs in the build directory with relative
+   file names, so `GBC_JOBS=1` and `GBC_JOBS=8` builds are byte-identical;
+   a compiler error is reported once, for the first failing unit in unit
+   order, with its file name (`NN_name.c`). A package unit above
+   `codegen.UnitSplitBytes` (256 KB of C) is split by function into
+   parts named `path#2`, `path#3`, ….
 3. **Cache.** The object of the `rt` unit and of every stdlib unit is
    cached, keyed by a SHA-256 of: the unit's C source, the C compiler's
    path and `--version` output, and every flag that changes code (`-O`,

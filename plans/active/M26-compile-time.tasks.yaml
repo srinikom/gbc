@@ -37,7 +37,14 @@ tasks:
       - "cold build of textproc <= 0.6 s with 8 jobs; GBC_JOBS=1 and GBC_JOBS=8 builds of every fixture produce identical output"
       - "a C compiler error in one unit is reported once with the unit's file name; no orphaned temporary files after failures (checked by a test)"
     status: todo
-    evidence: []
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "NOT MET (blocker in progress/M26-compile-time.md): cold textproc build with GBC_JOBS=8 on this 4-core/8-thread i7-4770HQ: best 0.600-0.614 s, median 0.633-0.650 s over 10-15 builds on an idle machine (one-file build of main@ebc64d7: 1.05 s). The program's own unit is the critical path: 0.39 s alone, ~0.51 s while the other 9 units compile"
+      - "MET: GBC_JOBS=1 and GBC_JOBS=8 builds of every run and package-run fixture are byte-identical binaries: TestBuildJobsIdentical (internal/driver/build_test.go), ok in make check"
+      - "MET: TestBuildUnitError: a compiler failure injected into one unit, then into every unit, is reported once naming the first failing unit and its file (unit rt (00_rt.c)); TMPDIR is empty afterwards"
+      - "oversized package units split by function: TestUnitSplit (UnitSplitBytes lowered to 4 KB: closures, generics, maps compile as several main-package units and match their goldens)"
+      - "make check, make sanitize, make tsan green with the T3 changes (2026-11-16); default builds vs main@ebc64d7 one-file, best of 5: run time max +18.1% pingpong (T2 build +12%, medians 0.060 vs 0.057 s), size max +21.9% generics: within the 20% / 25% bounds"
   - id: T4
     description: "Object cache for the rt and stdlib units: content+compiler+flags key, atomic writes, GBC_CACHE (off), gbc clean -cache, -x (0027 decision 3); hermetic cache in tests (decision 4)"
     deps: [T2]

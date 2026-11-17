@@ -25,8 +25,95 @@ import (
 // new runtime construct the splitter does not understand fails the tests
 // instead of being split wrongly.
 func Split(src string) (decl, impl string, err error) {
+	s, err := split(src)
+	return s.decl, s.impl, err
+}
+
+// SplitParts is Split with the implementation divided into n parts of
+// similar size that compile separately (M26 T3: the runtime unit was the
+// longest compilation of a parallel build). Each part is the declaration
+// part followed by some of the definitions, each inside the preprocessor
+// conditionals that enclosed it; top-level __asm__ goes to the first part.
+// The unconditional definitions are spread over the parts by size; the
+// conditional ones (the scheduler, channels and locks, compiled only by
+// concurrent programs) all go to the last part, so the calls among them
+// stay inlinable as in one unit (spread over the parts, mutexcount ran
+// 25% slower).
+func SplitParts(src string, n int) (decl string, parts []string, err error) {
+	s, err := split(src)
+	if err != nil {
+		return "", nil, err
+	}
+	if n < 1 {
+		n = 1
+	}
+	bufs := make([]strings.Builder, n)
+	for i := range bufs {
+		bufs[i].WriteString(s.decl)
+	}
+	bufs[0].WriteString(s.asm)
+	var defs []string
+	total := 0
+	for i, d := range s.defs {
+		if !s.cond[i] {
+			defs = append(defs, d)
+			total += len(d)
+		}
+	}
+	// contiguous runs: a definition goes to the part its midpoint falls in
+	size := 0
+	for _, d := range defs {
+		p := (size + len(d)/2) * n / max(total, 1)
+		bufs[min(p, n-1)].WriteString(d)
+		size += len(d)
+	}
+	for i, d := range s.defs {
+		if s.cond[i] {
+			bufs[n-1].WriteString(d)
+		}
+	}
+	for i := range bufs {
+		parts = append(parts, bufs[i].String())
+	}
+	return s.decl, parts, nil
+}
+
+type splitResult struct {
+	decl, impl string
+	defs       []string // definitions, each wrapped in its conditionals
+	cond       []bool   // defs[i] is inside a conditional (not an include guard)
+	asm        string
+}
+
+func split(src string) (splitResult, error) {
 	lines := strings.SplitAfter(src, "\n")
-	var d, m strings.Builder
+	var d, m, asm strings.Builder
+	var defs []string
+	var cond []bool
+	// open #if frames: the #if line, then any #elif/#else lines; an
+	// include guard (#ifndef X followed by #define X) is an empty frame,
+	// not repeated around definitions (the declaration part defines X)
+	var conds [][]string
+	wrap := func(def string) string {
+		var b strings.Builder
+		open := 0
+		for _, f := range conds {
+			for _, l := range f {
+				b.WriteString(l)
+			}
+			if len(f) > 0 {
+				open++
+			}
+		}
+		b.WriteString(def)
+		for ; open > 0; open-- {
+			b.WriteString("#endif\n")
+		}
+		return b.String()
+	}
+	fail := func(format string, args ...any) (splitResult, error) {
+		return splitResult{}, fmt.Errorf(format, args...)
+	}
 	sc := &cscan{}
 	for i := 0; i < len(lines); {
 		l := lines[i]
@@ -45,27 +132,56 @@ func Split(src string) (decl, impl string, err error) {
 				}
 			}
 			if j == len(lines) {
-				return "", "", fmt.Errorf("runtime split: unterminated declaration at line %d", i+1)
+				return fail("runtime split: unterminated declaration at line %d", i+1)
 			}
 			cd, cm, cerr := splitDecl(chunk.String())
 			if cerr != nil {
-				return "", "", fmt.Errorf("runtime split: line %d: %v", i+1, cerr)
+				return fail("runtime split: line %d: %v", i+1, cerr)
 			}
 			d.WriteString(cd)
 			m.WriteString(cm)
+			if cd != cm {
+				defs = append(defs, wrap(cm))
+				c := false
+				for _, f := range conds {
+					c = c || len(f) > 0
+				}
+				cond = append(cond, c)
+			}
 			i = j + 1
 		case top && (strings.HasPrefix(l, "__asm__") || strings.HasPrefix(l, "asm")):
 			j := i
+			var a strings.Builder
 			for ; j < len(lines); j++ {
-				m.WriteString(lines[j])
+				a.WriteString(lines[j])
 				if _, last := sc.scan(lines[j]); sc.depth == 0 && last == ';' {
 					break
 				}
 			}
+			m.WriteString(a.String())
+			asm.WriteString(wrap(a.String()))
 			i = j + 1
 		default:
 			if top && strings.HasPrefix(l, "extern ") || top && !strings.HasPrefix(l, "#") && isFuncStart(l) {
-				return "", "", fmt.Errorf("runtime split: line %d: top-level definitions must be static: %q", i+1, strings.TrimSpace(l))
+				return fail("runtime split: line %d: top-level definitions must be static: %q", i+1, strings.TrimSpace(l))
+			}
+			if top {
+				switch t := strings.TrimSpace(l); {
+				case strings.HasPrefix(t, "#ifndef ") && i+1 < len(lines) && strings.TrimSpace(lines[i+1]) == "#define "+strings.TrimSpace(t[len("#ifndef "):]):
+					conds = append(conds, nil) // include guard
+				case strings.HasPrefix(t, "#if"):
+					conds = append(conds, []string{l})
+				case strings.HasPrefix(t, "#elif"), strings.HasPrefix(t, "#else"):
+					if len(conds) == 0 {
+						return fail("runtime split: line %d: %s without #if", i+1, t)
+					}
+					conds[len(conds)-1] = append(conds[len(conds)-1], l)
+				case strings.HasPrefix(t, "#endif"):
+					if len(conds) == 0 {
+						return fail("runtime split: line %d: #endif without #if", i+1)
+					}
+					conds = conds[:len(conds)-1]
+				}
 			}
 			d.WriteString(l)
 			m.WriteString(l)
@@ -73,7 +189,7 @@ func Split(src string) (decl, impl string, err error) {
 			i++
 		}
 	}
-	return d.String(), m.String(), nil
+	return splitResult{decl: d.String(), impl: m.String(), defs: defs, cond: cond, asm: asm.String()}, nil
 }
 
 // isFuncStart reports a non-static function definition at the top level

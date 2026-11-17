@@ -45,9 +45,10 @@ type gen struct {
 
 	// units: generated functions by package, in order of first appearance
 	// (docs/design/0027-build-cache.md, decision 1)
-	units     map[*types.Package]*strings.Builder
+	units     map[*types.Package][]*strings.Builder // a package's unit, split in parts above UnitSplitBytes
 	unitOrder []*types.Package
-	fnText    map[*ir.Func]string // generated function definitions
+	fnPart    map[string]*strings.Builder // C function name -> the part defining it
+	fnText    map[*ir.Func]string         // generated function definitions
 
 	dyn       map[string]*dynInfo // dynamic types of interfaces
 	dynList   []*dynInfo
@@ -161,7 +162,7 @@ type Output struct {
 // Generate returns the C source for prog.
 func Generate(prog *ir.Program) *Output {
 	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{},
-		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[*types.Package]*strings.Builder{}, fnText: map[*ir.Func]string{}}
+		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[*types.Package][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
 	g.computeNoPanic()
 	funcs := reachable(prog)
 	for _, fn := range funcs {
@@ -235,18 +236,23 @@ func Generate(prog *ir.Program) *Output {
 	prog_.WriteString("\n/* ---- helpers ---- */\n")
 	prog_.WriteString(g.helpers.String())
 
-	unitBody := func(pkg *types.Package) string {
+	// a package's first part also holds its variables and, for the main
+	// package, the program data and main()
+	unitBody := func(pkg *types.Package, part int) string {
 		var b strings.Builder
 		name := "main"
 		if pkg != nil {
 			name = pkg.Path
 		}
+		if part > 0 {
+			name = fmt.Sprintf("%s (part %d)", name, part+1)
+		}
 		fmt.Fprintf(&b, "\n/* ---- package %s ---- */\n", name)
-		if d := gdefs[pkg]; d != nil {
+		if d := gdefs[pkg]; d != nil && part == 0 {
 			b.WriteString(d.String())
 		}
-		b.WriteString(g.units[pkg].String())
-		if pkg == mainPkg {
+		b.WriteString(g.units[pkg][part].String())
+		if pkg == mainPkg && part == 0 {
 			b.WriteString(g.data.String())
 			b.WriteString(g.body.String())
 		}
@@ -261,7 +267,13 @@ func Generate(prog *ir.Program) *Output {
 		all.WriteString(stdImpl)
 	}
 	all.WriteString(prog_.String())
-	out.Units = append(out.Units, Unit{Name: "rt", Src: defines + rtImpl, Runtime: true})
+	for i, part := range rtParts {
+		name := "rt"
+		if i > 0 {
+			name = fmt.Sprintf("rt#%d", i+1)
+		}
+		out.Units = append(out.Units, Unit{Name: name, Src: defines + part, Runtime: true})
+	}
 	header := defines + rtDecl
 	if std {
 		out.Units = append(out.Units, Unit{Name: "std", Src: defines + rtDecl + stdImpl, Runtime: true})
@@ -269,20 +281,27 @@ func Generate(prog *ir.Program) *Output {
 	}
 	header += prog_.String()
 	for _, pkg := range g.unitOrder {
-		body := unitBody(pkg)
-		all.WriteString(body)
-		name := "main"
-		if pkg != nil {
-			name = pkg.Path
+		for part := range g.units[pkg] {
+			body := unitBody(pkg, part)
+			all.WriteString(body)
+			name := "main"
+			if pkg != nil {
+				name = pkg.Path
+			}
+			if part > 0 {
+				name = fmt.Sprintf("%s#%d", name, part+1)
+			}
+			out.Units = append(out.Units, Unit{Name: name, Src: header + body})
 		}
-		out.Units = append(out.Units, Unit{Name: name, Src: header + body})
 	}
 	out.C = all.String()
 	return out
 }
 
 // The runtime split into the declarations every unit includes and the
-// definitions compiled once (docs/design/0027-build-cache.md).
+// definitions compiled once (docs/design/0027-build-cache.md); the
+// runtime's definitions are compiled as rtParts units in parallel (the
+// single rt unit was the longest compilation of a build, M26 T3).
 var rtDecl, rtImpl, stdDecl, stdImpl = func() (string, string, string, string) {
 	rd, ri, err := gbcrt.Split(gbcrt.Header)
 	if err != nil {
@@ -293,6 +312,14 @@ var rtDecl, rtImpl, stdDecl, stdImpl = func() (string, string, string, string) {
 		panic(err)
 	}
 	return rd, ri, sd, si
+}()
+
+var rtParts = func() []string {
+	_, parts, err := gbcrt.SplitParts(gbcrt.Header, 3)
+	if err != nil {
+		panic(err)
+	}
+	return parts
 }()
 
 // ---- names ----
@@ -657,33 +684,50 @@ func (g *gen) function(fn *ir.Func) {
 	g.fnText[orig] = fmt.Sprintf("%s {\n%s%s}\n\n", g.funcSig(fn), f.decl.String(), body.String())
 }
 
-// placeFuncs puts each generated function in its package's unit.
+// UnitSplitBytes is the C size above which a package's unit is split
+// into parts compiled separately (docs/design/0027-build-cache.md
+// decision 1); a variable so tests can lower it.
+var UnitSplitBytes = 256 << 10
+
+// placeFuncs puts each generated function in its package's unit, starting
+// a new part of the unit when the current one would exceed UnitSplitBytes.
 func (g *gen) placeFuncs(funcs []*ir.Func) {
 	for _, fn := range funcs {
-		g.unit(fn.Src.Pkg).WriteString(g.fnText[fn])
+		text := g.fnText[fn]
+		b := g.unit(fn.Src.Pkg)
+		if b.Len() > 0 && b.Len()+len(text) > UnitSplitBytes {
+			b = &strings.Builder{}
+			g.units[fn.Src.Pkg] = append(g.units[fn.Src.Pkg], b)
+		}
+		b.WriteString(text)
+		g.fnPart[funcName(fn.Src)] = b
 	}
 }
 
 // funcProtos declares the program's functions. A function used only in
-// its own package's unit stays static, so gcc may inline and specialize it
-// as it did when a program was one file; one referenced from another unit
-// or from a shared helper (which any unit may instantiate) is external.
+// the unit part defining it stays static, so gcc may inline and
+// specialize it as it did when a program was one file; one referenced
+// from another part or from a shared helper (which any unit may
+// instantiate) is external.
 func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package) string {
 	shared := idents(g.helpers.String())
-	used := map[*types.Package]map[string]bool{}
-	for pkg, b := range g.units {
-		used[pkg] = idents(b.String())
+	used := map[*strings.Builder]map[string]bool{}
+	for _, pkg := range g.unitOrder {
+		for _, b := range g.units[pkg] {
+			used[b] = idents(b.String())
+		}
 	}
-	main := used[mainPkg]
+	main := used[g.units[mainPkg][0]]
 	for id := range idents(g.data.String() + g.body.String()) {
 		main[id] = true
 	}
 	var b strings.Builder
 	for _, fn := range funcs {
-		name, home := funcName(fn.Src), fn.Src.Pkg
+		name := funcName(fn.Src)
+		home := g.fnPart[name]
 		external := shared[name]
-		for pkg, ids := range used {
-			if pkg != home && ids[name] {
+		for part, ids := range used {
+			if part != home && ids[name] {
 				external = true
 			}
 		}
@@ -718,11 +762,11 @@ func idents(src string) map[string]bool {
 
 // unit returns the buffer of package pkg's C unit.
 func (g *gen) unit(pkg *types.Package) *strings.Builder {
-	if b, ok := g.units[pkg]; ok {
-		return b
+	if ps, ok := g.units[pkg]; ok {
+		return ps[len(ps)-1]
 	}
 	b := &strings.Builder{}
-	g.units[pkg] = b
+	g.units[pkg] = []*strings.Builder{b}
 	g.unitOrder = append(g.unitOrder, pkg)
 	return b
 }
