@@ -50,6 +50,15 @@ rejected for a type parameter.
    and a sort benchmark (best of 3, `-release`); a function that misses
    keeps its built-in, recorded in 0014 and docs/performance.md.
 
+6. **Copy-dependent signatures stay built-in** (added 2026-11-17, M29
+   plan change). `slices.Contains`, `Index` and `BinarySearch` take
+   their value by value for Copy `T` and as `ref[T]` otherwise, and
+   `Max`/`Min` return `T` or `ref[T]` the same way (0014). A generic
+   signature fixes one mode for every instance, so these five remain
+   compiler built-ins, listed as exceptions in 0014. Moving them needs
+   implicit borrows of Copy arguments for `ref[T]` parameters, a
+   language-wide question queued as M32.
+
 ## Accepted examples
 
 ```go

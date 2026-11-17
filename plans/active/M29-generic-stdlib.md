@@ -28,7 +28,7 @@ stable-sort algorithms are ported so results equal Go's; generic code must
 be within 10% of the built-ins or that function keeps its built-in.
 
 ## Constraints
-- 0014's signatures unchanged (views, mutviews, element-borrowing comparators); the translator corpus unchanged.
+- 0014's signatures unchanged (views, mutviews, element-borrowing comparators); the translator corpus unchanged. `slices.Contains`, `Index`, `BinarySearch`, `Max` and `Min`, whose signatures depend on whether `T` is Copy, stay compiler built-ins (Plan changes; 0030 decision 6).
 - Performance rule of 0030 decision 5 (best of 3, `-release`).
 - Sorting never copies, clones or drops elements (destructor counters).
 
@@ -47,3 +47,4 @@ In `M29-generic-stdlib.tasks.yaml`. After approval, implementation sessions edit
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-11-17 | `slices.Contains`, `Index`, `BinarySearch`, `Max`, `Min` stay compiler built-ins: 0014 passes their value (and returns `Max`/`Min`) by value for Copy `T` and by `ref[T]` otherwise, which one generic signature cannot express. T2 moves the other nine `slices` functions; T4 keeps those five as documented exceptions. Implicit borrows of Copy arguments queued separately (M32). | human (planning session) |

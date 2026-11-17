@@ -38,7 +38,7 @@ them.
 Growable or segmented stacks (need prologue checks); more than ~32 000 live goroutines.
 
 ## Acceptance (milestone)
-- 8 workers, best of 3, `-release`: `daisy` ≤ 0.15 s; no M25-table benchmark more than 5% slower. Results with date and commit.
+- 8 workers, best of 3, `-release`: `daisy` ≤ 0.21 s (revised from 0.15 s, see Plan changes); no M25-table benchmark more than 5% slower. Results with date and commit.
 - `make check`, `make sanitize`, `make tsan` green; `TestSchedStress` green on 1, 2 and 8 workers.
 - 0017 (stack allocation, unresolved questions), docs/limitations.md and docs/performance.md updated.
 
@@ -48,3 +48,4 @@ In `M31-goroutine-stacks.tasks.yaml`. After approval, implementation sessions ed
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-11-17 | Design: chunked stack mapping (one `mmap` per 8 MiB, an `mprotect` per guard) plus per-worker reuse of freed stacks. `daisy` bar ≤ 0.15 s → ≤ 0.21 s: on Linux 6.8 each guard page costs an `mprotect` (~0.1 s for 20 000 stacks; without guards daisy runs 0.106 s), and cheap guard regions (`MADV_GUARD_INSTALL`) need Linux 6.13 (queued as M33). | human (planning session) |

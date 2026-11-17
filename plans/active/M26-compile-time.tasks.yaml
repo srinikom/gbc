@@ -34,7 +34,7 @@ tasks:
     description: "Parallel compilation of units (GBC_JOBS, default number of CPUs) and splitting of oversized package units (0027 decision 2)"
     deps: [T2]
     acceptance:
-      - "cold build of textproc <= 0.6 s with 8 jobs; GBC_JOBS=1 and GBC_JOBS=8 builds of every fixture produce identical output"
+      - "cold build of textproc <= 0.65 s with 8 jobs (revised 2026-11-17, plan change); GBC_JOBS=1 and GBC_JOBS=8 builds of every fixture produce identical output"
       - "a C compiler error in one unit is reported once with the unit's file name; no orphaned temporary files after failures (checked by a test)"
     status: todo
     owner: agent

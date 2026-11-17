@@ -10,6 +10,11 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M29-generic-stdlib](plans/active/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(1/5 tasks done; approved 2026-11-16)_
 - [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(1/3 tasks done; approved 2026-11-16)_
 
+## Queued
+
+- [M32-implicit-copy-borrows](plans/queued/M32-implicit-copy-borrows.md): Implicit borrows of Copy arguments. A ref[T] parameter accepts a Copy value directly (an implicit borrow of a temporary), so library code can serve Copy and non-Copy callers with one signature
+- [M33-guard-regions](plans/queued/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
+
 ## Done
 
 - [M0-skeleton](plans/done/M0-skeleton.md): Project skeleton. Go module, phase packages, CLI, design docs _(shipped 2026-11-13)_

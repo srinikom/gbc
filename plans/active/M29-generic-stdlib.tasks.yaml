@@ -19,7 +19,7 @@ tasks:
     description: "slices as a generic GBC package in stdlib/_src/slices with 0014's signatures; built-ins removed where the performance rule holds"
     deps: [T1]
     acceptance:
-      - "every slices function of 0014 implemented in GBC; existing fixtures (slices.go and the gocompat ones) unchanged; differential tests against Go pass"
+      - "every slices function of 0014 implemented in GBC except Contains, Index, BinarySearch, Max and Min, which stay built-ins (plan change 2026-11-17); existing fixtures (slices.go and the gocompat ones) unchanged; differential tests against Go pass"
       - "performance per 0030 decision 5 recorded in docs/performance.md; functions missing the 10% bar keep their built-in and are listed"
     status: todo
     evidence: []

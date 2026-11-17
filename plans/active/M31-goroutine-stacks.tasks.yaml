@@ -17,7 +17,7 @@ tasks:
     description: "Stack allocation that meets the bar: the chosen design (chunked mapping without the regression, per-worker reuse of freed stacks, or both)"
     deps: [T1]
     acceptance:
-      - "daisy <= 0.15 s and no M25-table benchmark more than 5% slower (8 workers, best of 3, -release); numbers in progress with commit"
+      - "chunked stack mapping plus per-worker reuse of freed stacks (plan change 2026-11-17); daisy <= 0.21 s and no M25-table benchmark more than 5% slower (8 workers, best of 3, -release); numbers in progress with commit"
       - "a stack-overflow fixture still reports the overflow via the guard page; all concurrency fixtures pass on both runtimes, under make sanitize and make tsan; TestSchedStress (5 seeds) with GBC_MAXPROCS 1, 2, 3, 4, 8, repeated 20 times"
     status: todo
     evidence: []

@@ -1,8 +1,8 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 (9ea8f9e) and T2 (88c71f7) done. T3 implemented and committed (parallel units, runtime in three parts, oversized-unit splitting) but **blocked** on its cold-build bar: textproc builds in 0.60–0.61 s best, ~0.64 s median, against <= 0.6 s. T3 is back to `todo`; T4–T6 depend on it.
-- **Next action:** a planning session decides the plan change request below; then mark T3 done (or continue it) and go on to T4.
+- **Session:** 2026-11-17, planning: the T3 plan change request was decided (cold-build bar <= 0.65 s).
+- **Next action:** an implementation session re-measures the cold build against the revised bar, records it in T3's evidence and marks T3 done; then T4 (object cache), T5 (`-release`, which M29 and M31 measurements wait for), T6.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -18,13 +18,14 @@
 - 2026-11-16 (T2): codegen calls gbc_fmt_int_v for an integer formatted with the constant gbc_fmt_v (Print*/Sprint*); without it every program printing an integer linked gbc_fmt_int's %c/%q/%U paths (+5 KB), which the one-file build had specialized away.
 - 2026-11-16 (T3): the conditional runtime definitions (scheduler, channels, locks) stay in one part: spread over the three parts, mutexcount's median went 0.208 -> 0.262 s; together, 0.176 s (one-file build: 0.169 s).
 - 2026-11-16 (T3): gcc runs in the temporary build directory with relative file names, so objects carry no temporary path and builds are reproducible (TestBuildJobsIdentical compares binaries, not just output).
+- 2026-11-17 (planning, human): T3 cold-build bar bounded at <= 0.65 s with 8 jobs (option a of the T3 request).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
 
 ## Plan change requests
 - 2026-11-16 (T2, decided in planning: build modes, a variant of (a)+(c)): **separate compilation costs run time and size.** Measured on 10a7d41 vs 9c2edcd, best of 5: deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy benchmark); the other 19 benchmarks within 5%; binaries +10-21% (+2% for parsum/fanin). Causes found: (1) runtime globals and functions are no longer `static`, so gcc cannot constant-fold them (deferloop: it proved the panic flag was never set and removed every panic check) or specialize the formatting code per call site (the fixed ~5 KB: gbc_fmt_int and friends now exist once in full generality); (2) no inlining across packages. Options: (a) accept the regressions and change acceptance 3 to "within 20% run time, +6 KB size" (compile time is the milestone's goal); (b) allow `-flto` for the final link only when `-O2` and the build is cached (out of scope today; costs link time, likely most of the gain for warm builds); (c) keep one-file builds as the default and use units only for `-O0`/tests (simplest; gives the test-suite speedup, not the user-build one). Note for T4: textproc's main unit alone takes 0.36 s at -O2 (0.04 s parsing), so the warm-build bar (<= 0.35 s) is not reachable with units as they are; a decision on (a)-(c) should revisit that bar too.
-- 2026-11-16, T3 acceptance 1 (cold textproc build <= 0.6 s with 8 jobs, not met; see Blockers): either (a) bound the cold textproc build at <= 0.65 s with 8 jobs on this 4-core/8-thread machine (measured best 0.60, median 0.64; 1.05 s before M26), or (b) keep 0.6 s and add a task for what would meet it (cross-unit work on the program's own unit: splitting `main`'s package unit below the 256 KB threshold, which trades run time, or a faster codegen for large functions). Recommendation: (a); the warm-build bar of T4 (<= 0.5 s) is the one users feel on every edit.
+- (decided 2026-11-17: option a, bar <= 0.65 s) 2026-11-16, T3 acceptance 1 (cold textproc build <= 0.6 s with 8 jobs, not met; see Blockers): either (a) bound the cold textproc build at <= 0.65 s with 8 jobs on this 4-core/8-thread machine (measured best 0.60, median 0.64; 1.05 s before M26), or (b) keep 0.6 s and add a task for what would meet it (cross-unit work on the program's own unit: splitting `main`'s package unit below the 256 KB threshold, which trades run time, or a faster codegen for large functions). Recommendation: (a); the warm-build bar of T4 (<= 0.5 s) is the one users feel on every edit.
 
 ## Blockers
 - (resolved by the 2026-11-16 plan change: bounds revised, `-release` added as T5) T2 acceptance 3 (run time within 5%, size within 10%). Tried: (1) inline fast paths for the runtime functions gcc had inlined into generated code (mutex lock/unlock, defer list push, defer end, string/buffer/error helpers, std one-liners): deferloop +38% -> +17%, mutexcount 2x -> ~1.2x; (2) generated functions used only in their own unit stay `static`: closures +19% -> 0%, maps +12% -> 0%; (3) small functions called from another package's unit emitted `static inline` in the shared header: no change for textproc, reverted. Stopped after the third attempt (AGENTS.md).
@@ -56,3 +57,6 @@
 - Parallel unit compilation (GBC_JOBS / BuildOptions.Jobs, default NumCPU), the runtime unit in three parts, splitting of package units above 256 KB, deterministic compile errors; three new driver tests. make check, sanitize and tsan green.
 - Two maintenance fixes found on the way (progress/maintenance.md): NumGoroutine after Wait (2c341af) and run/sched_sleep's spacing (e76ecb1).
 - Blocked on the cold-build bar (Blockers); plan change request filed.
+
+### Session: 2026-11-17, planning
+- Decided the T3 plan change request: bar <= 0.65 s (plan Plan changes row; T3 acceptance text revised).
