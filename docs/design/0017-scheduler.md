@@ -135,10 +135,9 @@ changes (switch to the scheduler instead of `pthread_cond_wait`;
 `gbc_ready` pushes the g on the readier's `runnext`). Sudogs stay on the
 parked goroutine's stack (still valid: the stack does not move).
 
-Phase 1 keeps the single scheduler lock for channel state (it is not the
-bottleneck once the futex round trips are gone). Per-channel locks, as in
-Go, are a follow-up measured against pingpong/workerpool; they need lock
-ordering for `select` (lock channels in address order).
+Phase 1 kept the single scheduler lock for channel state. Since M30 each
+channel has its own lock and `select` locks its channels in address
+order (Implementation, "Channel locks").
 
 `mutex[T]` keeps its fast path (one CAS) and bounded spinning; the slow
 path parks the goroutine instead of the thread.
@@ -322,11 +321,30 @@ Where it differs from the design above:
 * **Locks (M25).** Futex locks (spin, then sleep) rather than pthread
   mutexes: a goroutine locks one on its stack and the context it
   switches to unlocks it, which pthread mutexes and ThreadSanitizer's
-  model of them do not allow. `gbc_sched_mu` guards channels and
-  WaitGroup waiters; `gbc_tmu` the timers; each `mutex[T]`/`rwmutex[T]`
-  has its own wait-queue word; `gbc_qmu` the global queue. Order: one of
-  the first three, then `gbc_qmu`. With `-sched=threads` everything
-  stays under one pthread mutex.
+  model of them do not allow. `gbc_sched_mu` guards WaitGroup waiters
+  (and parks on nil channels); `gbc_tmu` the timers; each
+  `mutex[T]`/`rwmutex[T]` has its own wait-queue word, and each channel
+  its own lock (M30); `gbc_qmu` the global queue. Order: one of the
+  others (a select: all of its channels' locks, in address order), then
+  `gbc_qmu`. With `-sched=threads` everything stays under one pthread
+  mutex.
+* **Channel locks (M30).** A channel's lock word (`gbc_chan.mu`)
+  protects its buffer, its wait queues and `closed`; send, receive,
+  close and `len` take only that lock, and a goroutine parks under it
+  (released after the switch, as above). Wakeups go through the run
+  queues (`gbc_ready` takes `gbc_qmu` while the channel lock is held,
+  which the order allows). `select` locks the distinct non-nil channels
+  of its cases in address order, tries the cases from a random start,
+  else links a sudog into every case's queue and parks; the context it
+  switches to releases all of those locks, after copying their list off
+  the parked stack (the goroutine can be resumed elsewhere as soon as
+  the first is released). Each sudog of a parked select is marked; a
+  waker that pops one claims the select with a CAS on `g.seldone` (Go's
+  `selectDone`): the winner completes that case, a loser unlinks the
+  stale sudog and takes the next waiter. The woken select relocks its
+  channels and unlinks its remaining sudogs. With `-DGBC_LOCKSTATS`,
+  `fanin` and `workerpool` take the scheduler lock 0 times (M25: once
+  per send and receive).
 * **WaitGroup (M25).** One atomic word (count and a waiter bit, as Go):
   `wg.Go` and a goroutine's exit are one atomic operation; the scheduler
   lock is taken only to wake a parked `Wait`.
@@ -368,10 +386,10 @@ Where it differs from the design above:
 
 ## Unresolved questions
 
-* Per-channel locks: the scheduler lock is the most contended lock in
-  channel-heavy programs on several workers (M25 T4, docs/performance.md
-  "Channel contention"); queued as M30 (`plans/queued/M30-channel-locks.md`). A single hot
-  channel (`fanin`) would not benefit from per-channel locks alone.
+* Per-channel locks (M30) remove the scheduler lock from channel paths,
+  but a single hot channel (`fanin`) is still one contended lock;
+  lock-free fast paths (Go's for buffered channels) are out of M30's
+  scope.
 * Stack mapping cost: each goroutine's stack is an `mmap` plus an
   `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
   its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping

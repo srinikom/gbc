@@ -120,14 +120,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   `runtime.Gosched` keeps its worker; at most ~32 000 live goroutines
   with the default `vm.max_map_count` (two mappings per stack); fixed
   stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
-  panic); per-worker run queues with work stealing since M25, but every
-  channel operation still takes one global lock (channel-heavy programs
-  on many workers contend on it: `fanin` 0.48 s vs Go 0.31 s on 8
-  workers); each goroutine stack costs two system calls (`daisy`, 20 000
+  panic); per-worker run queues with work stealing since M25 and a lock
+  per channel since M30, but no lock-free channel fast path (many
+  goroutines on one hot channel contend on its lock: `fanin`); each goroutine stack costs two system calls (`daisy`, 20 000
   live goroutines, 0.20 s vs Go 0.10 s); one worker spins at a time;
   stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.
-* Concurrency (M12): channels share one lock (see Scheduler); no `context`;
+* Concurrency (M12): with `-sched=threads` channels share one lock; no `context`;
   `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
   shared only through explicit `clone` (or `ref[chan T]`); a goroutine
   that neither blocks nor exits keeps a `-leakcheck` build from finishing;

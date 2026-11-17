@@ -1388,11 +1388,13 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
 
 #ifdef GBC_THREADS
 /* ---- goroutines, channels, select, WaitGroup ----
- * One scheduler lock (gbc_sched_mu) protects every channel and every
- * WaitGroup. A goroutine that must wait links a gbc_sudog (on its own
- * stack) into a channel's queue and parks (gbc_park releases the lock);
- * the goroutine that completes the operation copies the value, unlinks
- * the sudog (and, for a select, its siblings) and readies it.
+ * Each channel has its own lock under the user-space scheduler (M30);
+ * -sched=threads keeps one scheduler lock (gbc_sched_mu) for every
+ * channel and WaitGroup. A goroutine that must wait links a gbc_sudog
+ * (on its own stack) into a channel's queue and parks (releasing the
+ * lock); the goroutine that completes the operation copies the value,
+ * unlinks the sudog and readies it (a parked select is claimed with a
+ * CAS first, see gbc_q_pop).
  * gbc_gcount counts live and parked goroutines in one atomic word: when
  * every live goroutine (main included) is parked, nothing can ever wake
  * them (deadlock). */
@@ -1404,8 +1406,8 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
  * local run queue (a lock-free ring plus runnext, as in Go); idle workers
  * steal half of another's queue. A global queue, the idle-worker list and
  * the free goroutines have their own lock (gbc_qmu). The scheduler lock
- * (gbc_sched_mu, a futex lock) protects the timers and every channel,
- * WaitGroup and mutex wait queue.
+ * (gbc_sched_mu, a futex lock) protects WaitGroup waiters; the timers
+ * (gbc_tmu), each mutex's wait queue and each channel have their own.
  *
  * A goroutine that parks, sleeps, yields or exits switches straight to
  * the next goroutine of its worker's queue, or to the worker's scheduler
@@ -1464,6 +1466,7 @@ typedef struct gbc_g {
 	bool closed;            /* send: woken by close */
 	struct gbc_sudog *sel;  /* sudogs of a parked select */
 	int nsel;
+	uint32_t seldone;       /* a parked select was chosen by a waker (atomic CAS) */
 	uint64_t rng;
 	int64_t when;           /* time.Sleep deadline (monotonic ns) */
 	gbc_gstate *st;         /* panic state, allocation counters */
@@ -1498,6 +1501,8 @@ typedef struct gbc_m {
 	gbc_g *from __attribute__((aligned(64))); /* context being switched away from */
 	int post;               /* GBC_POST_* for from */
 	uint32_t *postmu;       /* the lock GBC_POST_UNLOCK releases */
+	uint32_t **postmore;    /* and these (a select's further channel locks) */
+	int npostmore;
 	gbc_g *gfree;           /* exited goroutines cached by this worker */
 	int ngfree;
 	struct gbc_m *idlenext; /* idle list (gbc_qmu) */
@@ -1509,9 +1514,11 @@ typedef struct gbc_m {
 } gbc_m;
 
 /* Locks (futex words, 0 free, 1 locked, 2 locked with waiters). Order:
- * gbc_sched_mu, gbc_tmu or a mutex's wait-queue lock (one of them), then
- * gbc_qmu. */
-static uint32_t gbc_sched_mu;      /* channels, WaitGroup waiters */
+ * one of gbc_sched_mu, gbc_tmu, a mutex's wait-queue lock or channel
+ * locks (M30: a channel's own lock; a select takes the locks of its
+ * channels in address order), then gbc_qmu. No other lock is held while
+ * a channel lock is taken. */
+static uint32_t gbc_sched_mu;      /* WaitGroup waiters, nil-channel parks */
 static uint32_t gbc_qmu;           /* global run queue, idle workers, free goroutines */
 static uint32_t gbc_tmu;           /* timers */
 /* Live goroutines (main included) << 32 | parked goroutines (not
@@ -1559,15 +1566,16 @@ static inline void gbc_cpu_relax(void) { __builtin_ia32_pause(); }
 
 #ifdef GBC_LOCKSTATS
 /* debug builds (cc -DGBC_LOCKSTATS): lock acquisitions, printed at exit */
-static int64_t gbc_lockstat[3][2]; /* sched, qmu, tmu; all, contended */
+static int64_t gbc_lockstat[4][2]; /* sched, qmu, tmu, other (channels, mutexes); all, contended */
 static inline void gbc_lockstat_add(uint32_t *mu, int contended) {
-	int i = mu == &gbc_sched_mu ? 0 : mu == &gbc_qmu ? 1 : 2;
+	int i = mu == &gbc_sched_mu ? 0 : mu == &gbc_qmu ? 1 : mu == &gbc_tmu ? 2 : 3;
 	__atomic_add_fetch(&gbc_lockstat[i][contended], 1, __ATOMIC_RELAXED);
 }
 static void gbc_lockstat_print(void) {
-	fprintf(stderr, "gbc: lock acquisitions: sched %lld (%lld contended), runq %lld (%lld), timers %lld (%lld)\n",
+	fprintf(stderr, "gbc: lock acquisitions: sched %lld (%lld contended), runq %lld (%lld), timers %lld (%lld), channels/mutexes %lld (%lld)\n",
 	        (long long)gbc_lockstat[0][0], (long long)gbc_lockstat[0][1], (long long)gbc_lockstat[1][0],
-	        (long long)gbc_lockstat[1][1], (long long)gbc_lockstat[2][0], (long long)gbc_lockstat[2][1]);
+	        (long long)gbc_lockstat[1][1], (long long)gbc_lockstat[2][0], (long long)gbc_lockstat[2][1],
+	        (long long)gbc_lockstat[3][0], (long long)gbc_lockstat[3][1]);
 }
 #else
 #define gbc_lockstat_add(mu, c) ((void)0)
@@ -2333,6 +2341,7 @@ typedef struct gbc_g {
 	bool closed;      /* send: woken by close */
 	struct gbc_sudog *sel; /* sudogs of a parked select */
 	int nsel;
+	uint32_t seldone; /* a parked select was chosen by a waker (atomic CAS) */
 	uint64_t rng;
 } gbc_g;
 
@@ -2380,9 +2389,11 @@ typedef struct gbc_sudog {
 	int idx;
 	gbc_waitq *q; /* queue it is linked in, or NULL */
 	struct gbc_sudog *next, *prev;
+	bool issel;   /* one of a parked select's sudogs */
 } gbc_sudog;
 
 typedef struct gbc_chan {
+	uint32_t mu;  /* the channel lock (user-space scheduler): everything below but refs, cap, esize, edrop */
 	int64_t refs; /* handles (atomic) */
 	int64_t cap, len, head;
 	int64_t esize;
@@ -2447,19 +2458,39 @@ static void gbc_q_del(gbc_sudog *s) {
 	s->q = NULL;
 }
 
-/* Take the first waiter; a select's other sudogs leave their queues. */
+/* Take the first waiter. A parked select's sudogs sit in several
+ * channels' queues, each under its own channel's lock: the waker that wins
+ * the select's seldone flag completes it, a later one just unlinks the
+ * stale sudog and tries the next waiter (Go's selectDone). The select
+ * unlinks its other sudogs itself after it wakes. */
 static gbc_sudog *gbc_q_pop(gbc_waitq *q) {
-	gbc_sudog *s = q->first;
-	if (!s) return NULL;
-	gbc_q_del(s);
-	gbc_g *g = s->g;
-	if (g->sel) {
-		for (int i = 0; i < g->nsel; i++) gbc_q_del(&g->sel[i]);
-		g->sel = NULL;
+	for (;;) {
+		gbc_sudog *s = q->first;
+		if (!s) return NULL;
+		gbc_q_del(s);
+		gbc_g *g = s->g;
+		if (s->issel) {
+			uint32_t z = 0;
+			if (!__atomic_compare_exchange_n(&g->seldone, &z, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+				continue;
+		}
+		g->fired = s->idx;
+		return s;
 	}
-	g->fired = s->idx;
-	return s;
 }
+
+/* Channel locks: each channel's own lock under the user-space scheduler
+ * (M30), the scheduler lock under -sched=threads, which keeps its
+ * condition-variable parking. */
+#ifdef GBC_USCHED
+static inline void gbc_chan_lock(gbc_chan *c) { gbc_mu_lock(&c->mu); }
+static inline void gbc_chan_unlock(gbc_chan *c) { gbc_mu_unlock(&c->mu); }
+static inline void gbc_chan_park(gbc_g *g, gbc_chan *c) { gbc_park_on(g, &c->mu); }
+#else
+static inline void gbc_chan_lock(gbc_chan *c) { (void)c; gbc_lock(); }
+static inline void gbc_chan_unlock(gbc_chan *c) { (void)c; gbc_unlock(); }
+static inline void gbc_chan_park(gbc_g *g, gbc_chan *c) { (void)c; gbc_park(g); }
+#endif
 
 static inline char *gbc_chan_slot(gbc_chan *c, int64_t i) {
 	return c->buf + ((c->head + i) % c->cap) * c->esize;
@@ -2497,9 +2528,9 @@ static void gbc_chan_drop(gbc_chan **p) {
 
 static int64_t gbc_chan_len(gbc_chan *c) {
 	if (!c) return 0;
-	gbc_lock();
+	gbc_chan_lock(c);
 	int64_t n = c->len;
-	gbc_unlock();
+	gbc_chan_unlock(c);
 	return n;
 }
 
@@ -2561,19 +2592,19 @@ static bool gbc_chan_tryrecv(gbc_chan *c, void *dst, bool *ok) {
 static bool gbc_chan_send(gbc_chan *c, void *v) {
 	if (!c) gbc_block_forever();
 	gbc_g *me = gbc_me();
-	gbc_lock();
+	gbc_chan_lock(c);
 	if (c->closed) {
-		gbc_unlock();
+		gbc_chan_unlock(c);
 		return false;
 	}
 	if (!gbc_chan_trysend(c, v)) {
-		gbc_sudog s = {me, v, 0, NULL, NULL, NULL};
+		gbc_sudog s = {me, v, 0, NULL, NULL, NULL, false};
 		gbc_q_push(&c->sendq, &s);
 		me->closed = false;
-		gbc_park(me);
+		gbc_chan_park(me, c);
 		if (me->closed) return false;
 	} else {
-		gbc_unlock();
+		gbc_chan_unlock(c);
 	}
 	memset(v, 0, (size_t)c->esize);
 	return true;
@@ -2584,24 +2615,24 @@ static bool gbc_chan_recv(gbc_chan *c, void *dst) {
 	if (!c) gbc_block_forever();
 	gbc_g *me = gbc_me();
 	bool ok;
-	gbc_lock();
+	gbc_chan_lock(c);
 	if (!gbc_chan_tryrecv(c, dst, &ok)) {
-		gbc_sudog s = {me, dst, 0, NULL, NULL, NULL};
+		gbc_sudog s = {me, dst, 0, NULL, NULL, NULL, false};
 		gbc_q_push(&c->recvq, &s);
 		me->ok = false;
-		gbc_park(me);
+		gbc_chan_park(me, c);
 		return me->ok;
 	}
-	gbc_unlock();
+	gbc_chan_unlock(c);
 	return ok;
 }
 
 /* 0, or 1: nil channel, 2: already closed. */
 static int gbc_chan_close(gbc_chan *c) {
 	if (!c) return 1;
-	gbc_lock();
+	gbc_chan_lock(c);
 	if (c->closed) {
-		gbc_unlock();
+		gbc_chan_unlock(c);
 		return 2;
 	}
 	c->closed = true;
@@ -2615,7 +2646,7 @@ static int gbc_chan_close(gbc_chan *c) {
 		s->g->closed = true;
 		gbc_ready(s->g);
 	}
-	gbc_unlock();
+	gbc_chan_unlock(c);
 	return 0;
 }
 
@@ -2625,55 +2656,111 @@ typedef struct gbc_scase {
 	bool send;
 } gbc_scase;
 
+/* The distinct non-nil channels of a select, in address order (the
+ * lock order); returns their number. */
+static int gbc_sel_chans(gbc_scase *cs, int n, gbc_chan **ls) {
+	int k = 0;
+	for (int i = 0; i < n; i++) {
+		gbc_chan *c = cs[i].c;
+		if (!c) continue;
+		int j = k;
+		while (j > 0 && (uintptr_t)ls[j - 1] > (uintptr_t)c) j--;
+		if (j > 0 && ls[j - 1] == c) continue;
+		memmove(ls + j + 1, ls + j, (size_t)(k - j) * sizeof *ls);
+		ls[j] = c;
+		k++;
+	}
+	return k;
+}
+
+#ifdef GBC_USCHED
+static void gbc_sel_lock(gbc_chan **ls, int k) {
+	for (int i = 0; i < k; i++) gbc_mu_lock(&ls[i]->mu);
+}
+static void gbc_sel_unlock(gbc_chan **ls, int k) {
+	for (int i = k - 1; i >= 0; i--) gbc_mu_unlock(&ls[i]->mu);
+}
+/* Park with every lock in ls held; they are released once the stack is
+ * saved. */
+static void gbc_sel_park(gbc_g *g, gbc_chan **ls, int k) {
+	uint32_t *more[k > 1 ? k - 1 : 1];
+	for (int i = 1; i < k; i++) more[i - 1] = &ls[i]->mu;
+	gbc_m *m = gbc_getm();
+	m->postmore = more;
+	m->npostmore = k - 1;
+	gbc_park_on(g, &ls[0]->mu);
+}
+#else
+static void gbc_sel_lock(gbc_chan **ls, int k) { (void)ls; (void)k; gbc_lock(); }
+static void gbc_sel_unlock(gbc_chan **ls, int k) { (void)ls; (void)k; gbc_unlock(); }
+static void gbc_sel_park(gbc_g *g, gbc_chan **ls, int k) { (void)ls; (void)k; gbc_park(g); }
+#endif
+
 /* select: returns the index of the case that ran, -1 for the default, or
- * -2-i when send case i found its channel closed. *ok: receive result. */
+ * -2-i when send case i found its channel closed. *ok: receive result.
+ * It locks its channels in address order (each once), tries the cases
+ * from a random start, else links a sudog into every case's queue and
+ * parks; the first waker to claim it (gbc_q_pop) completes one case. */
 static int gbc_select(gbc_scase *cs, int n, bool dflt, bool *ok) {
 	gbc_g *me = gbc_me();
-	gbc_lock();
 	me->rng ^= me->rng << 13;
 	me->rng ^= me->rng >> 7;
 	me->rng ^= me->rng << 17;
 	int start = n > 0 ? (int)(me->rng % (uint64_t)n) : 0;
-	for (int k = 0; k < n; k++) {
-		int i = (start + k) % n;
+	gbc_chan *ls[n > 0 ? n : 1];
+	int k = gbc_sel_chans(cs, n, ls);
+	if (k == 0) {
+		if (dflt) return -1;
+		gbc_block_forever();
+	}
+	gbc_sel_lock(ls, k);
+	for (int j = 0; j < n; j++) {
+		int i = (start + j) % n;
 		gbc_chan *c = cs[i].c;
 		if (!c) continue;
 		if (cs[i].send) {
 			if (c->closed) {
-				gbc_unlock();
+				gbc_sel_unlock(ls, k);
 				return -2 - i;
 			}
 			if (gbc_chan_trysend(c, cs[i].elem)) {
-				gbc_unlock();
+				gbc_sel_unlock(ls, k);
 				memset(cs[i].elem, 0, (size_t)c->esize);
 				return i;
 			}
 		} else if (gbc_chan_tryrecv(c, cs[i].elem, ok)) {
-			gbc_unlock();
+			gbc_sel_unlock(ls, k);
 			return i;
 		}
 	}
 	if (dflt) {
-		gbc_unlock();
+		gbc_sel_unlock(ls, k);
 		return -1;
 	}
-	gbc_sudog ss[n > 0 ? n : 1];
+	gbc_sudog ss[n];
 	for (int i = 0; i < n; i++) {
-		ss[i] = (gbc_sudog){me, cs[i].elem, i, NULL, NULL, NULL};
+		ss[i] = (gbc_sudog){me, cs[i].elem, i, NULL, NULL, NULL, true};
 		if (cs[i].c) gbc_q_push(cs[i].send ? &cs[i].c->sendq : &cs[i].c->recvq, &ss[i]);
 	}
 	me->sel = ss;
 	me->nsel = n;
 	me->ok = false;
 	me->closed = false;
-	gbc_park(me); /* forever if every channel is nil */
+	__atomic_store_n(&me->seldone, 0, __ATOMIC_RELAXED);
+	gbc_sel_park(me, ls, k);
+	/* woken: unlink the sudogs no waker took */
+	gbc_sel_lock(ls, k);
+	for (int i = 0; i < n; i++) gbc_q_del(&ss[i]);
+	me->sel = NULL;
 	int i = me->fired;
+	bool rok = me->ok, rclosed = me->closed;
+	gbc_sel_unlock(ls, k);
 	if (cs[i].send) {
-		if (me->closed) return -2 - i;
+		if (rclosed) return -2 - i;
 		memset(cs[i].elem, 0, (size_t)cs[i].c->esize);
 		return i;
 	}
-	*ok = me->ok;
+	*ok = rok;
 	return i;
 }
 
@@ -2771,8 +2858,16 @@ static void gbc_postswitch(gbc_m *m) {
 	if (post == GBC_POST_NONE) return;
 	m->post = GBC_POST_NONE;
 	switch (post) {
-	case GBC_POST_UNLOCK:
+	case GBC_POST_UNLOCK: {
+		/* a select's locks: copy them first, since the parked goroutine
+		 * (whose stack holds the list) may be readied and resumed by
+		 * another worker as soon as one of them is released */
+		int k = m->npostmore;
+		uint32_t *more[k > 0 ? k : 1];
+		for (int i = 0; i < k; i++) more[i] = m->postmore[i];
+		m->npostmore = 0;
 		gbc_mu_unlock(m->postmu);
+		for (int i = 0; i < k; i++) gbc_mu_unlock(more[i]);
 		/* a worker switching between goroutines directly never reaches
 		 * g0: run due timers here (not before the switch, where a short
 		 * sleep could ready the goroutine still running on this stack) */
@@ -2780,6 +2875,7 @@ static void gbc_postswitch(gbc_m *m) {
 		    !__atomic_load_n(&gbc_timerm, __ATOMIC_RELAXED))
 			gbc_timers_poll();
 		break;
+	}
 	case GBC_POST_PUT:
 		gbc_globput(m->from);
 		gbc_wakep();

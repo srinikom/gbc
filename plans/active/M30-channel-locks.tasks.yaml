@@ -6,15 +6,23 @@ tasks:
     acceptance:
       - "all conc_*, sched_*, sync_* and shared* fixtures pass on both runtimes; TestSchedStress (5 seeds) and TestSchedBlockingRead pass with GBC_MAXPROCS 1, 2, 3, 4, 8, each repeated 20 times"
       - "make tsan and make sanitize green on those fixtures; a lock profile (-DGBC_LOCKSTATS) of fanin and workerpool shows no scheduler-lock acquisition per send or receive"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "conc_*, sched_*, sync_*, shared* fixtures (both runtimes), TestSchedStress (5 seeds) and TestSchedBlockingRead with GBC_MAXPROCS 1, 2, 3, 4 and 8, each -count=20: all PASS (2026-11-16; the first attempt exposed a pre-existing false deadlock report at 3-4 workers, fixed separately in 78ca491)"
+      - "make tsan RUN='TestRunFixtures/(conc|sched|sync|shared|chan|select)' ok; make sanitize on the same plus TestSchedStress ok; make check green"
+      - "-DGBC_LOCKSTATS, 8 workers: fanin sched lock 0 (M25: 3 200 000), channel locks 3 200 000 (2 034 782 contended); workerpool sched lock 0 (M25: 800 005), channel locks 800 005 (351 552 contended)"
+      - "lock order documented in runtime/gbc_rt.h and 0017 Implementation (Channel locks, Locks)"
   - id: T2
     description: "select locks its channels in address order (duplicates once) and parks on all of them; deadlock detection unchanged"
     deps: [T1]
     acceptance:
       - "new stress fixture: goroutines selecting over overlapping channel sets in different orders, with close and default cases; 100 identical runs on 1, 2 and 8 workers, no hang (timeout)"
       - "conc_deadlock, sync_deadlock and sched_sleep_deadlock still report the deadlock; TSan clean"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-16
     evidence: []
   - id: T3
     description: "Contended lock path: brief spin, then futex sleep; tune on fanin and workerpool"
