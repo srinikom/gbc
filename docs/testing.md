@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 117 programs, golden stdout, built with the leak check
+* `testdata/run/` — 118 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -35,11 +35,14 @@ README.md §Testing and `make help`. Fixture conventions:
   and `multi_value_args_drop`, `fmt_verbs` (gocompat), `fmt_types_gbc`, `fmt_gosyntax` (gocompat) and `fmt_gosyntax_gbc`, `embed_basic` (gocompat); `defer_fmt_dyn` (gocompat), `fmt_ref_box`; M24: `generics_borrow`, `generics_constraints` (gocompat) and
   `generics_constraints_gbc`; M25: `sched_migrate`, goroutines parking
   while they migrate between workers, and `sync_rwstress`, readers and
-  writers whose guards unlock during unwinding; both run 100 times on 1,
-  2 and 8 workers when the scheduler or the wait queues change). Fixtures run in a fresh temporary directory and may set
+  writers whose guards unlock during unwinding; M30: `sched_select_stress`
+  (gocompat), selects over overlapping channel sets in different orders,
+  a two-send-case producer, `close` waking every parked select, default
+  drains; all three run 100 times on 1, 2 and 8 workers when the
+  scheduler, the channels or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 32 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 33 are marked `// gocompat` and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
   `TestGenericValueInstances` (M28) checks that a generic instance is one
   C function whether it is called, used as a function value, or both.
@@ -166,7 +169,7 @@ README.md §Testing and `make help`. Fixture conventions:
   programs with 34 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 32 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 33 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference

@@ -20,10 +20,13 @@ tasks:
     acceptance:
       - "new stress fixture: goroutines selecting over overlapping channel sets in different orders, with close and default cases; 100 identical runs on 1, 2 and 8 workers, no hang (timeout)"
       - "conc_deadlock, sync_deadlock and sched_sleep_deadlock still report the deadlock; TSan clean"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-16
-    evidence: []
+    evidence:
+      - "run/sched_select_stress.go (gocompat; overlapping channel sets in different orders, a duplicate case, a producer selecting between two send cases, close(quit) waking every parked select, default-case drains; 3 rounds, totals checked): 100 identical runs each on 1, 2 and 8 workers and on -sched=threads, no hang (60 s timeout), 0 bad; also in the -count=20 runs of T1 at 1/2/3/4/8 workers"
+      - "it caught a use-after-return in the first version (the post-switch unlock read the parked select's lock list after releasing the first lock); fixed before commit: the list is copied first"
+      - "conc_deadlock, sync_deadlock* and sched_sleep_deadlock report the deadlock (TestRunFixtures, both runtimes); TSan over conc|sched|sync|shared ok, GBC_SANITIZE=thread GBC_MAXPROCS=8 sched_select_stress -count=5 three times ok"
   - id: T3
     description: "Contended lock path: brief spin, then futex sleep; tune on fanin and workerpool"
     deps: [T1, T2]
