@@ -4,12 +4,6 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
-## Active
-
-- [M26-compile-time](plans/active/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(6/6 tasks done; approved 2026-11-16)_
-- [M29-generic-stdlib](plans/active/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(5/5 tasks done; approved 2026-11-16)_
-- [M31-goroutine-stacks](plans/active/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(3/3 tasks done; approved 2026-11-16)_
-
 ## Queued
 
 - [M32-implicit-copy-borrows](plans/queued/M32-implicit-copy-borrows.md): Implicit borrows of Copy arguments. A ref[T] parameter accepts a Copy value directly (an implicit borrow of a temporary), so library code can serve Copy and non-Copy callers with one signature
@@ -48,6 +42,9 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M23-translator-lifetimes](plans/done/M23-translator-lifetimes.md): Translator lifetime inference. Translate Go pointers and sub-slices that outlive a borrow into borrowing structs, lifetime-annotated results and index rewrites _(6/6 tasks done; shipped 2026-11-16)_
 - [M24-borrowing-generics](plans/done/M24-borrowing-generics.md): Borrowing generics. Lifetime parameters on generic declarations; constraints that refer to type parameters, core-type inference _(5/5 tasks done; shipped 2026-11-16)_
 - [M25-scheduler-scaling](plans/done/M25-scheduler-scaling.md): Scheduler scaling. Per-worker run queues with work stealing, mutex wait queues off the global lock; spawn on 8 workers faster than Go _(5/5 tasks done; shipped 2026-11-16)_
+- [M26-compile-time](plans/done/M26-compile-time.md): Compile time. Split generated C into units compiled in parallel; cache runtime and stdlib objects _(6/6 tasks done; shipped 2026-11-17)_
 - [M27-error-wrapping](plans/done/M27-error-wrapping.md): Error wrapping. Single %w, Unwrap chains, errors.Is through chains, errors.As as a borrowing comma-ok _(5/5 tasks done; shipped 2026-11-16)_
 - [M28-generic-function-values](plans/done/M28-generic-function-values.md): Generic function values. Instances of generic functions as function values (f := Map[int, string]), with type arguments inferred from the target type _(4/4 tasks done; shipped 2026-11-16)_
+- [M29-generic-stdlib](plans/done/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(5/5 tasks done; shipped 2026-11-17)_
 - [M30-channel-locks](plans/done/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock _(4/4 tasks done; shipped 2026-11-16)_
+- [M31-goroutine-stacks](plans/done/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(3/3 tasks done; shipped 2026-11-17)_

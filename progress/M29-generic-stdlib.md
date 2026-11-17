@@ -1,8 +1,7 @@
 # Progress: M29-generic-stdlib
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: all tasks T1–T5 done.
-- **Next action:** close-out in a planning session (retrospective, move to plans/done/).
+- **Closed 2026-11-17** (planning session, close-out): all tasks done, milestone acceptance met (with the recorded plan changes); retrospective in the plan; plan moved to `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): Go's swap idiom is an in-place exchange for any type; Go's sort algorithms ported (ties match Go, stability change); generic code within 10% of the built-ins or the built-in stays (0030, accepted).
@@ -18,6 +17,7 @@
 - 2026-11-17 (T3): passing a slice or a shared borrow of one where a mutview is expected is a mutability error suggesting mut(x), for every callee.
 
 - 2026-11-17 (T4): the translator reads slices/sort signatures from the library source like the other std packages, so the two cannot disagree.
+- 2026-11-17 (close-out): closed per the human's 2026-11-17 instruction to proceed through the close-outs.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -54,3 +54,5 @@
 ### Session: 2026-11-17, implementation (T5)
 - Docs updated (0014, 0030 implemented, gbc_vs_go, testing). make fuzz FUZZTIME=120s clean (1.88M execs).
 
+### Session: 2026-11-17, planning (close-out)
+- Retrospective written into the plan; status done, shipped 2026-11-17; plan and tasks moved to plans/done/.

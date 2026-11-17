@@ -1,8 +1,7 @@
 # Progress: M31-goroutine-stacks
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: all tasks T1–T3 done.
-- **Next action:** close-out in a planning session.
+- **Closed 2026-11-17** (planning session, close-out): all tasks done, milestone acceptance met (with the recorded plan changes); retrospective in the plan; plan moved to `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): profile the chunked-stack regression with perf first (human enables kernel.perf_event_paranoid <= 2), then chunked mapping and/or per-worker reuse; bar daisy <= 0.15 s, others within 5%.
@@ -12,6 +11,7 @@
 - 2026-11-17 (planning, human): option (a) of the T2 request: chunked mapping plus per-worker reuse of freed stacks, daisy bar <= 0.21 s; MADV_GUARD_INSTALL queued as M33.
 
 - 2026-11-17 (T2): chunk = 8 MiB rounded down to whole stacks (no tail waste); stacks needing more than a quarter chunk get their own mapping; stacks are never returned to a chunk, only munmapped (partial unmap) when the global cache overflows.
+- 2026-11-17 (close-out): closed per the human's 2026-11-17 instruction to proceed through the close-outs.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open). Note for a maintenance fix: `make tsan` over the TestSched* tests exceeds go test's default 10-minute timeout (TestSchedExitPark ~12 min under TSan); the Makefile's tsan target could pass `-timeout 90m`.
@@ -43,3 +43,5 @@
 ### Session: 2026-11-17, implementation (T3)
 - limitations.md and performance.md (M25 table refreshed with Go). make fuzz FUZZTIME=120s clean (1.49M execs).
 
+### Session: 2026-11-17, planning (close-out)
+- Retrospective written into the plan; status done, shipped 2026-11-17; plan and tasks moved to plans/done/.

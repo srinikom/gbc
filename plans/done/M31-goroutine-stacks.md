@@ -1,13 +1,22 @@
 ---
 id: M31-goroutine-stacks
 title: Goroutine stack allocation
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-17
 priority: 31
 summary: Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs
 ---
 
 # M31: Goroutine stack allocation
+
+## Retrospective
+- **Shipped:** diagnosis (T1): M25's chunked-stack mutexcount regression did not reproduce (best of 3 on a benchmark spreading 125–260 ms); the real remaining cost is the guard `mprotect` per stack; a real mutexcount regression from 78ca491 found on the way and fixed (0a31e8b). Goroutine stacks carved from worker-local 8 MiB chunks, one `mmap` per chunk, mapping count unchanged (T2); docs and the M25 table refreshed against Go (T3). Per-worker reuse of freed stacks already existed (M25).
+- **Results (8 workers, `-release`, `perf stat -r 30` ×3 interleaved, d416aaf):** daisy 0.214–0.218 → 0.197–0.202 s, best of 3 0.18–0.19 s (bar ≤ 0.21, revised from 0.15; Go 0.10 s); every other M25-table benchmark within noise or faster (pingpong −20%, attributed to the worker structure's layout). Stress 500 runs (5 seeds × 1, 2, 3, 4, 8 workers × 20), `make sanitize`, `make tsan`, `make check` green; fuzz clean.
+- **Surprises:** the milestone's premise (a chunking regression) was measurement noise; `make tsan` over the scheduler tests needs more than `go test`'s default 10-minute timeout (TestSchedExitPark ~12 min under TSan).
+- **Follow-ups:** M33 (guard regions with `MADV_GUARD_INSTALL`, Linux ≥ 6.13) for the remaining ~0.1 s; a maintenance fix giving the Makefile's tsan target a longer `-timeout`.
+- **Lessons promoted:** `TestSchedCounterAlone` → `TestSchedGlobalsLayout` (maintenance); proposed for AGENTS.md (open, for the human): measure noisy benchmarks with `perf stat -r 30` rather than best of 3.
+- Commits: `7306450` (T1), `d416aaf` (T2), `e58f227` (T3); maintenance `0a31e8b`, `51a2c79`.
 
 Split out of M25 (T5's performance bar) in the 2026-11-16 close-out.
 

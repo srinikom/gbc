@@ -1,13 +1,22 @@
 ---
 id: M29-generic-stdlib
 title: Generic sort and slices library
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-17
 priority: 29
 summary: The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface
 ---
 
 # M29: Generic sort and slices library
+
+## Retrospective
+- **Shipped:** the swap idiom `p, q = q, p` exchanges two places of any type, including computed indices (T1); `slices` (T2) and `sort` (T3) as generic GBC packages porting Go's pdqsort, insertion sort and symMerge, with `sort.Interface` (`Swap(mut, i, j int)`), `sort.Sort`, `Stable` and `IsSorted` new; the replaced checker table entries and C helpers removed and the translator reading the library's signatures (T4); docs and fuzzing (T5). Design 0030 implemented.
+- **Results:** library code at least as fast as the built-ins it replaced: `slices.Sort` −12%, `SortFunc` −22%, `sort.Ints`/`Float64s`/`Strings` −9.5%, `sort.Slice` −22%, the rest within +4%; textproc −7.3% (T2) and +1.6% (T3), generics within 1%. Nine functions remain compiler built-ins, all documented (0014, 0030, limitations): five by the 2026-11-17 plan change (Copy-dependent signatures: `Contains`, `Index`, `BinarySearch`, `Max`, `Min`) and four under the performance rule (`SortStableFunc` and `sort.SliceStable` +73–74%, `IndexFunc`/`ContainsFunc` +16%). `TestStdDifferentialSort` compares whole outputs with Go, ties included; `make check`, `make sanitize` green; fuzz clean (1.88M execs).
+- **Surprises:** a direct port of the sorts exposed the swap idiom's gap for computed indices (`s[j-1]`); a one-character index slip in `breakPatterns` showed up only as tie orders differing from Go, which the tie-heavy differential test caught; the in-place stable sort cannot compete with a buffered merge sort that moves elements bitwise.
+- **Follow-ups:** M32 (implicit borrows of Copy arguments) would let the five Copy-dependent built-ins move; a buffered stable sort in library code needs uninitialized buffers of `T`; `slices.Insert`/`Delete`/`Compact` (0030 Unresolved questions).
+- **Lessons promoted:** differential tests with tie-heavy comparators; a general "pass mut(x)" hint for every mutview parameter (no longer special to sort). The performance rule (decision 5) worked as written: measure each function, keep the built-in when it misses.
+- Commits: `f51dcfa` (T1), `7d8b6a2`, `3e3b9f8`, `d8c90c0` (T2), `9a4e531` (T3), `fb28ffd` (T4), `7a7dd61` (T5).
 
 Split out of M24 in the 2026-11-16 planning session. Depends on M24 T3
 (constraints that refer to type parameters) and M28 (generic function

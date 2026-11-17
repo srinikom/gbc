@@ -1,8 +1,7 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: all tasks T1-T6 done. M26 is ready for close-out (planning session: retrospective, plans/done, Progress compaction).
-- **Next action:** close-out in a planning session.
+- **Closed 2026-11-17** (planning session, close-out): all tasks done, milestone acceptance met (with the recorded plan changes); retrospective in the plan; plan moved to `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -22,6 +21,7 @@
 
 - 2026-11-17 (T4): the cache key covers the unit file name; stdlib units are named `std_<pkg>.c` instead of by position, so a cached object is byte-identical to a fresh compile in any program.
 - 2026-11-17 (T5): the one-file program (emit-c, -release) is built from the unsplit runtime (static definitions); `/* @unit-inline */` marks runtime functions that are `static inline` only for unit builds, and OneFile drops that `inline`. gbc_mutex_lock/unlock are noinline.
+- 2026-11-17 (close-out): closed per the human's 2026-11-17 instruction to proceed through the close-outs.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -79,3 +79,5 @@
 ### Session: 2026-11-17, implementation (T6)
 - Compile-time table (cold/warm, 1 and 8 jobs, -release) in docs/performance.md; 0027 implemented with Tests; 0002, limitations, testing updated; make fuzz FUZZTIME=120s clean (1.79M executions). All M26 tasks done.
 
+### Session: 2026-11-17, planning (close-out)
+- Retrospective written into the plan; status done, shipped 2026-11-17; plan and tasks moved to plans/done/.

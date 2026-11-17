@@ -1,13 +1,22 @@
 ---
 id: M26-compile-time
 title: Compile time
-status: active
+status: done
 approved: 2026-11-16
+shipped: 2026-11-17
 priority: 26
 summary: Split generated C into units compiled in parallel; cache runtime and stdlib objects
 ---
 
 # M26: Compile time
+
+## Retrospective
+- **Shipped:** C units per package with a shared header, the runtime split into parts (T2); parallel unit compilation, `GBC_JOBS` (T3); an object cache for runtime and stdlib units keyed by SHA-256 of source, compiler identity, flags and unit name, `GBC_CACHE`, `gbc clean -cache`, `-x` (T4); `-release`, one C file from the unsplit static runtime, used by `bench/run.sh` (T5); docs and final measurements (T6). Design 0027 implemented.
+- **Results (best of 3, fa50d0d, 4-core/8-thread machine):** textproc cold 1.90 s (one job) → 0.62 s (8 jobs; bar ≤ 0.65), warm 0.48 s (bar ≤ 0.5); fib warm 0.12 s (bar ≤ 0.12). `-release` within 5% run time of the one-file build except mutexcount +6% by median (within its spread) and generics text +4.1%, both accepted. Default (unit) builds may run up to 20% slower and are up to 25% larger: the documented price of the build mode. `go test ./internal/driver`: 143.5 s at T1, 262.5 s before the cache (more tests since), 211 s after: recorded, but the expected substantial drop below the T1 baseline did not happen, because the suite grew by more than the cache saved.
+- **Surprises:** separate compilation cost run time through lost `static` (constant folding of the panic flag, per-call-site formatting specialization), not through lost cross-unit inlining; inlining `gbc_mutex_lock` made mutexcount slower (the holder re-takes the lock before spinning waiters see it free), so it is `noinline`; the textproc bars were set before measuring that its main unit alone compiles in 0.36 s.
+- **Follow-ups:** caching user packages and LTO (0027 Unresolved questions); splitting a single huge function.
+- **Lessons promoted:** TestBuildJobsIdentical, TestCacheKey/Corrupt/Builds, TestReleaseOneFile/TestReleaseFixtures, runtime.TestSplitRuntime/TestOneFile; the `@unit-inline` convention documented in `runtime/gbc_rt.h`. Lesson for future plans: measure the floor (one unit's compile time) before setting a time bar.
+- Commits: `9ea8f9e`, `9c2edcd` (T1), `88c71f7`, `804dbb9` (T2), `67d2c77`, `520b70b` (T3), `b7a43cd`, `1bd1147` (T4), `e5811a2`, `fa50d0d` (T5), `eb20001` (T6).
 
 ## Goal
 Builds stop recompiling the runtime and the standard library every time,
