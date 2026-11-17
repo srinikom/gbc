@@ -1,8 +1,9 @@
 package codegen
 
-// sort and slices built-ins (docs/design/0014-stdlib.md): one C helper per
-// operation and element type. Sorting is a stable merge sort (insertion
-// sort for short runs) that moves elements bitwise; comparison callbacks
+// Generic built-ins (docs/design/0014-stdlib.md, 0030; the rest of slices
+// and sort is library code): one C helper per operation and element type.
+// The stable sorts are a merge sort (insertion sort for short runs) that
+// moves elements bitwise; comparison callbacks
 // receive pointers to elements (shared borrows). If a callback panics, the
 // helper stops calling it and finishes the merge passes without comparing,
 // so every element stays in the slice exactly once; the caller then sees
@@ -56,33 +57,18 @@ func (f *fgen) generic(r *ir.Builtin) string {
 	arg := func(i int) string { return f.operand(r.Args[i]) }
 	t := r.Elem
 	name := r.Name
-	if name == "sort.Search" {
-		h := f.helper("gbc_g_search", func(b *strings.Builder) {
-			call := f.fnCall(types.NewFunc([]*types.Type{types.TInt}, types.TBool, false), "fv", "h")
-			fmt.Fprintf(b, "static int64_t gbc_g_search(int64_t n, gbc_fnval fv) {\n\tint64_t i = 0, j = n;\n\twhile (i < j) {\n\t\tint64_t h = (int64_t)((uint64_t)(i + j) >> 1);\n\t\tbool ok = %s;\n\t\tif (GBC_PANICKING) return i;\n\t\tif (!ok) i = h + 1; else j = h;\n\t}\n\treturn i;\n}\n", call)
-		})
-		return fmt.Sprintf("%s(%s, %s)", h, arg(0), arg(1))
-	}
 	et := f.ctype(t)
 	tag := f.id(t)
 	view := fmt.Sprintf("__auto_type _gv = %s; ", arg(0))
 	r1 := types.NewRef(t)
-	// less(a, b) for sorting: natural, a less function or a comparison
-	sortLess := func() (string, string) {
-		switch r.Args[len(r.Args)-1].Type.Kind {
-		case types.Fn:
-			sig := r.Args[1].Type
-			c := f.fnCall(sig, "fv", elemRef(t, "(A)"), elemRef(t, "(B)"))
-			if types.Identical(sig.Elem, types.TInt) {
-				return "cmp", "(" + c + " < 0)"
-			}
-			return "less", c
-		}
-		return "nat", natLess(t, "(A)", "(B)")
-	}
 	switch name {
-	case "sort.Ints", "sort.Strings", "sort.Float64s", "slices.Sort", "sort.Slice", "sort.SliceStable", "slices.SortFunc", "slices.SortStableFunc":
-		kind, less := sortLess()
+	case "sort.SliceStable", "slices.SortStableFunc":
+		// less(a, b): a less function or a comparison
+		sig := r.Args[1].Type
+		kind, less := "less", f.fnCall(sig, "fv", elemRef(t, "(A)"), elemRef(t, "(B)"))
+		if types.Identical(sig.Elem, types.TInt) {
+			kind, less = "cmp", "("+less+" < 0)"
+		}
 		h := f.helper("gbc_g_sort_"+kind+"_"+tag, func(b *strings.Builder) {
 			fmt.Fprintf(b, "static void gbc_g_sort_%s_%s(%s *p, int64_t n, gbc_fnval fv) {\n", kind, tag, et)
 			fmt.Fprintf(b, "#define LESS(A, B) %s\n", less)
@@ -99,25 +85,7 @@ func (f *fgen) generic(r *ir.Builtin) string {
 			b.WriteString("\t\t\twhile (i < mid) tmp[k++] = p[i++];\n\t\t\twhile (j < hi) tmp[k++] = p[j++];\n")
 			fmt.Fprintf(b, "\t\t\tmemcpy(p + lo, tmp + lo, (size_t)(hi - lo) * sizeof(%s));\n\t\t}\n\t}\n\tgbc_free(tmp);\n#undef LESS\n}\n", et)
 		})
-		fv := "(gbc_fnval){0}"
-		if len(r.Args) > 1 {
-			fv = arg(1)
-		}
-		return fmt.Sprintf("({ %s%s(_gv.ptr, _gv.len, %s); })", view, h, fv)
-	case "sort.IntsAreSorted", "sort.StringsAreSorted", "sort.Float64sAreSorted", "slices.IsSorted", "sort.SliceIsSorted", "slices.IsSortedFunc":
-		kind, less := sortLess()
-		h := f.helper("gbc_g_issorted_"+kind+"_"+tag, func(b *strings.Builder) {
-			fmt.Fprintf(b, "static bool gbc_g_issorted_%s_%s(%s *p, int64_t n, gbc_fnval fv) {\n", kind, tag, et)
-			fmt.Fprintf(b, "#define LESS(A, B) %s\n", less)
-			b.WriteString("\t(void)fv;\n\tfor (int64_t i = n - 1; i > 0; i--) {\n\t\tbool l = LESS(p[i], p[i - 1]);\n\t\tif (GBC_PANICKING || l) return false;\n\t}\n\treturn true;\n#undef LESS\n}\n")
-		})
-		fv := "(gbc_fnval){0}"
-		if len(r.Args) > 1 {
-			fv = arg(1)
-		}
-		return fmt.Sprintf("({ %s%s(_gv.ptr, _gv.len, %s); })", view, h, fv)
-	case "slices.Reverse":
-		return fmt.Sprintf("({ %sfor (int64_t _i = 0, _j = _gv.len - 1; _i < _j; _i++, _j--) { %s _t = _gv.ptr[_i]; _gv.ptr[_i] = _gv.ptr[_j]; _gv.ptr[_j] = _t; } })", view, et)
+		return fmt.Sprintf("({ %s%s(_gv.ptr, _gv.len, %s); })", view, h, arg(1))
 	case "slices.Contains", "slices.Index":
 		h := f.helper("gbc_g_index_"+tag, func(b *strings.Builder) {
 			fmt.Fprintf(b, "static int64_t gbc_g_index_%s(%s *p, int64_t n, %s v) {\n\tfor (int64_t i = 0; i < n; i++)\n\t\tif (%s) return i;\n\treturn -1;\n}\n", tag, et, et, natEq(t, "p[i]", "v"))
@@ -141,27 +109,15 @@ func (f *fgen) generic(r *ir.Builtin) string {
 			return "(" + call + " >= 0)"
 		}
 		return call
-	case "slices.Equal":
-		h := f.helper("gbc_g_equal_"+tag, func(b *strings.Builder) {
-			fmt.Fprintf(b, "static bool gbc_g_equal_%s(%s *p, int64_t n, %s *q, int64_t m) {\n\tif (n != m) return false;\n\tfor (int64_t i = 0; i < n; i++)\n\t\tif (!%s) return false;\n\treturn true;\n}\n", tag, et, et, natEq(t, "p[i]", "q[i]"))
-		})
-		return fmt.Sprintf("({ %s__auto_type _gw = %s; %s(_gv.ptr, _gv.len, _gw.ptr, _gw.len); })", view, arg(1), h)
-	case "sort.SearchInts", "sort.SearchStrings", "sort.SearchFloat64s", "slices.BinarySearch":
-		// the first index i with !(p[i] < v): Go's Search*/BinarySearch
-		// (cmp.Less ordering: NaNs first)
+	case "slices.BinarySearch":
+		// the first index i with !(p[i] < v) (cmp.Less ordering: NaNs first)
 		lt := natLess(t, "p[h]", "v")
-		if name == "sort.SearchFloat64s" {
-			lt = "!(p[h] >= v)" // Search(n, func(i) bool { return a[i] >= x })
-		}
-		h := f.helper("gbc_g_lower_"+sanitize(name)+"_"+tag, func(b *strings.Builder) {
-			fmt.Fprintf(b, "static int64_t gbc_g_lower_%s_%s(%s *p, int64_t n, %s v) {\n\tint64_t i = 0, j = n;\n\twhile (i < j) {\n\t\tint64_t h = (int64_t)((uint64_t)(i + j) >> 1);\n\t\tif (%s) i = h + 1; else j = h;\n\t}\n\treturn i;\n}\n", sanitize(name), tag, et, et, lt)
+		h := f.helper("gbc_g_lower_"+tag, func(b *strings.Builder) {
+			fmt.Fprintf(b, "static int64_t gbc_g_lower_%s(%s *p, int64_t n, %s v) {\n\tint64_t i = 0, j = n;\n\twhile (i < j) {\n\t\tint64_t h = (int64_t)((uint64_t)(i + j) >> 1);\n\t\tif (%s) i = h + 1; else j = h;\n\t}\n\treturn i;\n}\n", tag, et, et, lt)
 		})
 		v := arg(1)
 		if r.Args[1].Type.Kind == types.Ref {
 			v = "*" + v
-		}
-		if name != "slices.BinarySearch" {
-			return fmt.Sprintf("({ %s%s(_gv.ptr, _gv.len, %s); })", view, h, v)
 		}
 		eq := natEq(t, "_gv.ptr[_gi]", "_gx")
 		if types.IsFloat(types.Under(t)) {

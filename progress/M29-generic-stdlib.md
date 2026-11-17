@@ -1,8 +1,8 @@
 # Progress: M29-generic-stdlib
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: T2 and T3 done (slices and sort are GBC packages; built-in exceptions in types.builtinStd).
-- **Next action:** T4: remove the compiler's tables and C helpers for every function now in the library (keep the nine built-ins of builtinStd), translator corpus check.
+- **Session:** 2026-11-17, implementation: T2, T3 and T4 done (the compiler keeps only the nine built-ins of types.genericFns).
+- **Next action:** T5: docs (0014, 0030 implemented with Tests section, limitations, gbc_vs_go.md, testing.md, performance.md) and make fuzz FUZZTIME=120s.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): Go's swap idiom is an in-place exchange for any type; Go's sort algorithms ported (ties match Go, stability change); generic code within 10% of the built-ins or the built-in stays (0030, accepted).
@@ -16,6 +16,8 @@
 
 - 2026-11-17 (T3): sort.Ints/Float64s/Strings and *AreSorted call slices.Sort/IsSorted (Go 1.22+ does the same); sort.Slice ports zsortfunc.go's pdqsort over a less function rather than wrapping SortFunc (no extra closure per comparison). The built-in exception table is keyed "pkg.Name" (types.builtinStd).
 - 2026-11-17 (T3): passing a slice or a shared borrow of one where a mutview is expected is a mutability error suggesting mut(x), for every callee.
+
+- 2026-11-17 (T4): the translator reads slices/sort signatures from the library source like the other std packages, so the two cannot disagree.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -45,4 +47,7 @@
 
 ### Session: 2026-11-17, implementation (T3)
 - sort in GBC (pdqsort over less and over Interface, symMerge Stable, Search*). Differential ties tests and sort_interface.go (Drop elements, mut Swap) match Go. SliceStable keeps its built-in (+74%); the rest within 4% or faster.
+
+### Session: 2026-11-17, implementation (T4)
+- Removed the replaced checker table entries, sort.Search special case and C helpers; genericFns is the one exception list. Translator reads sort/slices from the library. Tests, corpus, sanitize green.
 

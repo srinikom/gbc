@@ -38,7 +38,7 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 		return invalid
 	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
-		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && builtinStd[pk.Path+"."+sel.Sel.Name] {
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && isGenericBuiltin(pk.Path+"."+sel.Sel.Name) {
 			c.info.Uses[id] = pk
 			return c.genericCall(e, pk.Path, sel.Sel)
 		}

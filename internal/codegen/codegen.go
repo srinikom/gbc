@@ -1553,7 +1553,7 @@ func (f *fgen) aggregate(r *ir.Aggregate) string {
 
 func (f *fgen) builtin(r *ir.Builtin) string {
 	arg := func(i int) string { return f.operand(r.Args[i]) }
-	if r.Elem != nil || r.Name == "sort.Search" {
+	if r.Elem != nil {
 		return f.generic(r)
 	}
 	switch r.Name {

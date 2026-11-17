@@ -108,16 +108,6 @@ func cPrefix(path string) string {
 // builtinPackages are provided by the compiler itself.
 var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync": "sync", "sync/atomic": "atomic"}
 
-// builtinStd are the functions of the library packages slices and sort
-// the compiler still provides (docs/design/0030-generic-stdlib.md): their
-// signatures depend on whether the element type is Copy (decision 6), or
-// the library code missed the performance rule (decision 5).
-var builtinStd = map[string]bool{
-	"slices.Contains": true, "slices.Index": true, "slices.BinarySearch": true, "slices.Max": true, "slices.Min": true,
-	"slices.SortStableFunc": true, "slices.IndexFunc": true, "slices.ContainsFunc": true,
-	"sort.SliceStable": true,
-}
-
 // IsBuiltinPackage reports whether path names a package the compiler
 // provides without source, or rejects with a specific diagnostic.
 func IsBuiltinPackage(path string) bool {

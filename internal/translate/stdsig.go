@@ -36,7 +36,7 @@ type stdSig struct {
 var (
 	stdOnce sync.Once
 	stdSigs map[string]*stdSig // "strings.Index", "bufio.Scanner.Text"
-	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time"}
+	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "slices", "sort"}
 )
 
 // loadStdSigs reads the GBC signatures of the embedded standard library
@@ -140,7 +140,8 @@ func baseTypeName(t ast.Expr) string {
 }
 
 // builtinSig gives the GBC argument modes of the compiler-provided
-// packages (sort, slices, errors) for a call with nargs arguments;
+// functions (the generic built-ins of slices and sort, errors) for a call
+// with nargs arguments;
 // elemCopy reports whether the slice element type is Copy (a value
 // argument is then passed by value, otherwise borrowed).
 func builtinSig(name string, nargs int, elemCopy bool) []mode {
@@ -149,16 +150,12 @@ func builtinSig(name string, nargs int, elemCopy bool) []mode {
 		val = mRef
 	}
 	switch name {
-	case "sort.Ints", "sort.Strings", "sort.Float64s", "sort.Slice", "sort.SliceStable",
-		"slices.Sort", "slices.SortFunc", "slices.SortStableFunc", "slices.Reverse":
+	case "sort.SliceStable", "slices.SortStableFunc":
 		return pad([]mode{mMutView}, nargs)
-	case "sort.IntsAreSorted", "sort.StringsAreSorted", "sort.Float64sAreSorted", "sort.SliceIsSorted",
-		"slices.IsSorted", "slices.IsSortedFunc", "slices.ContainsFunc", "slices.IndexFunc", "slices.Max", "slices.Min":
+	case "slices.ContainsFunc", "slices.IndexFunc", "slices.Max", "slices.Min":
 		return pad([]mode{mView}, nargs)
-	case "sort.SearchInts", "sort.SearchStrings", "sort.SearchFloat64s", "slices.BinarySearch", "slices.Contains", "slices.Index":
+	case "slices.BinarySearch", "slices.Contains", "slices.Index":
 		return []mode{mView, val}
-	case "slices.Equal":
-		return []mode{mView, mView}
 	case "errors.Is":
 		return []mode{mRef, mRef}
 	case "errors.Unwrap":

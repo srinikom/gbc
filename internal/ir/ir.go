@@ -274,15 +274,14 @@ type Builtin struct {
 	Name string
 	Args []Operand
 	Type *types.Type // result type
-	Elem *types.Type // sort/slices built-ins: the element type
+	Elem *types.Type // generic built-ins (slices.Index...): the element type
 }
 
 // GenericCalls reports whether a sort/slices built-in calls a function
 // argument (which may panic), and GenericMayPanic whether it may panic.
 func GenericCalls(name string) bool {
 	switch name {
-	case "sort.Slice", "sort.SliceStable", "sort.SliceIsSorted", "sort.Search", "slices.SortFunc", "slices.SortStableFunc",
-		"slices.IsSortedFunc", "slices.ContainsFunc", "slices.IndexFunc":
+	case "sort.SliceStable", "slices.SortStableFunc", "slices.ContainsFunc", "slices.IndexFunc":
 		return true
 	}
 	return false

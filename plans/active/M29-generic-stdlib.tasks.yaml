@@ -52,8 +52,14 @@ tasks:
     deps: [T2, T3]
     acceptance:
       - "internal/types/generic.go and internal/codegen/generic.go no longer contain the replaced functions (only documented exceptions remain); go test ./... green; TestTranslateCorpus outcomes unchanged"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-17
+    evidence:
+      - "internal/types/generic.go: genericFns holds only the nine documented exceptions (slices.Contains, Index, BinarySearch, Max, Min, SortStableFunc, IndexFunc, ContainsFunc; sort.SliceStable) and is the single routing table (isGenericBuiltin; pkg.go builtinStd removed); sort.Search checker, exact-type and view parameters removed"
+      - "internal/codegen/generic.go: sort.Search, unstable sort, IsSorted, Reverse, Equal and sort.Search* helpers removed (left: the stable merge sort, Contains/Index, IndexFunc/ContainsFunc, BinarySearch, Max/Min); ir.GenericCalls lists only the remaining callback built-ins"
+      - "translator: sort and slices signatures read from the library source (stdPkgs), builtinSig keeps the built-ins only; go test ./... green including TestTranslateCorpus (per-file expected outcomes unchanged)"
+      - "make sanitize on slices_library/sort_panic/sort_interface/std_sort/swap*/gocompat*/generic* and TestStdDifferentialSort green; make check green"
   - id: T5
     description: "Docs and fuzzing"
     deps: [T1, T2, T3, T4]
