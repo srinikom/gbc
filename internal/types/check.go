@@ -51,6 +51,7 @@ type checker struct {
 	instDepth    int                    // nesting of instantiations
 	inConstraint bool                   // resolving a constraint
 	instName     string                 // name of the function instance being declared
+	valueHint    *Type                  // the target type of the identifier/selector/index being checked (0029 inference)
 	instMethod   bool                   // declaring a method of a type instance
 	inTypeDecl   bool                   // unused (kept for state symmetry)
 	typesDone    bool                   // step 5 (cycle and Drop validation) has run

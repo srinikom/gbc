@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 112 programs, golden stdout, built with the leak check
+* `testdata/run/` — 114 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -69,7 +69,7 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
-* `testdata/fail/` — 76 programs, 618 `// ERROR category "message"`
+* `testdata/fail/` — 77 programs, 626 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning

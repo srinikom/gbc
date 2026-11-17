@@ -1,14 +1,17 @@
 # Progress: M28-generic-function-values
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-16, implementation: T1 done (explicit instances as function values).
-- **Next action:** T2 (inference from the target function type).
+- **Session:** 2026-11-16, implementation: T1 (fcfce33) and T2 done.
+- **Next action:** T3 (method values of generic instances; translator keeps owned parameters for functions used as values).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): explicit instances and target-type inference, as in Go; translator passes through (0029, accepted).
 - 2026-11-16 (planning, human): implementation order by priority: M26, M28, M29, M30, M31.
 - 2026-11-16 (T1): an instance used as a value is recorded in Info.FuncVals under its base identifier (F of F[A], pkg.F[A]); Info.FuncValue(e) resolves every named-function value form for lowering and the checker.
 - 2026-11-16 (T1): the gocompat fixture uses Copy type arguments: the translator borrows non-Copy parameters (string -> ref[string]) and then a function used as a Go func value no longer matches its type. This was already so for non-generic functions (`apply(xs, show)` with `show(s string)` fails to translate); fixing it (keeping owned parameters for functions used as values) is translator work for T3.
+- 2026-11-16 (T2): the target type reaches a generic function value through checker.valueHint, set by expr0 for identifiers, selectors and index expressions (the hint argument of the other expression forms is untouched).
+- 2026-11-16 (T2): generic calls infer from generic-function arguments last, as Go does: the parameter types already known instantiate the argument, and its instance signature binds the rest (Map(xs, Show) gets U from Show[T]'s result).
+- 2026-11-16 (T2): composite literal elements and append's arguments are targets, as 0029 lists them, although Go rejects inference there; Go code never depends on it.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none open)
@@ -27,4 +30,7 @@
 
 ### Session: 2026-11-16, implementation (T1)
 - Checker: genericFuncValue replaces the three "can only be called" rejections; lowering resolves instances through Info.FuncValue. New fixtures run/generic_func_values (gocompat), run/generic_func_values_own (owning storage, Go twin), fail/generic_func_values; TestGenericValueInstances. Docs 0023, limitations, gbc_vs_go adjusted (inference noted as T2).
+
+### Session: 2026-11-16, implementation (T2)
+- inferFromTarget (unifies the declared signature with the target, explains mismatches by position), inferFromGenericArg (reverse inference in generic calls); argsOnly no longer reports a second error for such arguments. Fixtures run/generic_func_infer (gocompat), run/generic_func_infer_own (Go twin), fail/generic_func_infer.
 

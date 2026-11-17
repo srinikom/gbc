@@ -22,8 +22,14 @@ tasks:
     acceptance:
       - "run fixture generic_func_infer.go (// gocompat) covering every target kind and inference after other arguments fix T (Map(xs, Show)); output identical to go run"
       - "fail fixture: no target type (f := Show), target not determining every type parameter, signature mismatch (func(int) string vs ref[T]), each with the 0029 message"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-16
+    evidence:
+      - "run/generic_func_infer.go (// gocompat): typed variables (one and two type arguments from the target, a partial explicit Convert[int], a variadic Sum), assignments, arguments of non-generic functions, results (non-generic and generic), and generic calls whose other arguments fix T first: Map(xs, Show), Map(xs, Double), Reduce(xs, 0, Max), Map[int, float64](xs, Convert); TestGoCompat and TestTranslateCorpus ok, output identical to go run"
+      - "run/generic_func_infer_own.go (owning func types, Go twin): struct literal fields (positional and keyed), field and slice-element assignments, slice literal elements, append; Go itself rejects inference in composite literal elements and append (0029 lists them as targets), so its twin writes those instances"
+      - "fail/generic_func_infer.go: f := Show 'cannot use generic function Show without instantiation'; func(int) string = Show 'cannot use generic function Show as func(int) string value (Show's parameter is ref[T])'; target not fixing U ': cannot infer U'; parameter and result count and result type mismatches; Map(xs, Tag) and Keep(Two) report the call's 'cannot infer' once"
+      - "make check green; GBC_SANITIZE=1 TestRunFixtures/generic_func* ok"
   - id: T3
     description: "Method values of generic types' instances; translator pass-through and corpus (0029 decisions 4 and 6)"
     deps: [T1, T2]

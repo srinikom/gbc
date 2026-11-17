@@ -40,6 +40,14 @@ func (c *checker) expr(e ast.Expr, hint *Type) TV {
 }
 
 func (c *checker) expr0(e ast.Expr, hint *Type) TV {
+	switch e.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
+		// a generic function used as a value infers its type arguments
+		// from the target type (0029 decision 2)
+		old := c.valueHint
+		c.valueHint = hint
+		defer func() { c.valueHint = old }()
+	}
 	switch e := e.(type) {
 	case *ast.BadExpr:
 		return invalid

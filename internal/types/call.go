@@ -187,7 +187,12 @@ func (c *checker) result(f *Func) TV {
 }
 
 func (c *checker) argsOnly(e *ast.CallExpr) {
-	c.exprs(c.info.CallArgs(e))
+	for _, a := range c.info.CallArgs(e) {
+		if g, ta := c.genericFuncExpr(unparen(a)); g != nil && len(ta) < len(g.Generic.Params) {
+			continue // no target type: the call's error covers it (0029)
+		}
+		c.expr(a, nil)
+	}
 }
 
 func (c *checker) exprs(list []ast.Expr) {

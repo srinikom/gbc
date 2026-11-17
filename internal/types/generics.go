@@ -941,18 +941,41 @@ func (c *checker) genericFuncValue(e ast.Expr, g *Func, explicit []ast.Expr) TV 
 			}
 		}
 	}
-	if len(explicit) == 0 {
-		c.errorf(e.Pos(), diag.Type, "cannot use generic function %s without instantiation", g.Name)
+	pos := e.Pos()
+	hint := c.valueHint
+	c.valueHint = nil
+	if hint != nil && hint.Kind != Fn && hint.Kind != OwnFn {
+		hint = nil
+	}
+	if hint == nil && len(explicit) == 0 {
+		c.errorf(pos, diag.Type, "cannot use generic function %s without instantiation", g.Name)
 		return invalid
 	}
-	pos := e.Pos()
-	targs, ok := c.typeArgs(explicit, gf.Params, g.Name, pos, false)
-	if !ok || !c.checkTypeArgs(targs, gf.Params, g.Name, pos) {
+	targs, ok := c.typeArgs(explicit, gf.Params, g.Name, pos, hint != nil)
+	if !ok {
+		return invalid
+	}
+	if len(targs) < len(gf.Params) {
+		if hint == nil {
+			c.errorf(pos, diag.Type, "cannot use generic function %s without instantiation", g.Name)
+			return invalid
+		}
+		if targs, ok = c.inferFromTarget(e, g, targs, hint); !ok {
+			return invalid
+		}
+	}
+	if !c.checkTypeArgs(targs, gf.Params, g.Name, pos) {
 		return invalid
 	}
 	inst := c.instantiateFunc(g, targs, pos)
 	if inst == nil {
 		return invalid
+	}
+	if hint != nil && len(explicit) < len(gf.Params) {
+		if why := sigMismatch(g, inst.Sig(), hint); why != "" {
+			c.errorf(pos, diag.Type, "cannot use generic function %s as %s value (%s)", g.Name, WithOwned(hint, false), why)
+			return invalid
+		}
 	}
 	if inst.HasNamedLifetimes() {
 		c.errorf(pos, diag.Unsupported, "function %s names lifetimes in its signature and cannot be used as a function value (function types elide lifetimes)", exprStr(e))
@@ -961,6 +984,233 @@ func (c *checker) genericFuncValue(e ast.Expr, g *Func, explicit []ast.Expr) TV 
 	c.noteRef(inst)
 	c.info.FuncVals[funcValIdent(e)] = inst
 	return TV{Mode: Value, Type: inst.Sig()}
+}
+
+// inferFromGenericArg binds type parameters of the called generic g
+// (tps, bind) from an argument that is generic function ga used as a
+// value for a parameter of type pe: ga's type arguments are inferred from
+// the parts of pe already known, and its instance's signature is unified
+// with pe. Failures are left to the argument's own check.
+func (c *checker) inferFromGenericArg(g *Func, tps map[string]bool, bind map[string]*Type, ga *Func, explicit []ast.Expr, pe ast.Expr) {
+	ft, isFunc := unparen(pe).(*ast.FuncType)
+	if !isFunc || ga.Generic.bad {
+		return
+	}
+	known := func(x ast.Expr) bool {
+		ok := true
+		ast.Inspect(x, func(n ast.Node) bool {
+			if id, isID := n.(*ast.Ident); isID && tps[id.Name] && bind[id.Name] == nil {
+				ok = false
+			}
+			return ok
+		})
+		return ok
+	}
+	resolve := func(x ast.Expr) *Type {
+		var names []string
+		var targs []*Type
+		for _, p := range g.Generic.Params {
+			if t := bind[p.Name]; t != nil {
+				names, targs = append(names, p.Name), append(targs, t)
+			}
+		}
+		var t *Type
+		c.inPackage(g.Generic.Pkg, func() {
+			c.scope = bindScope(g.Generic.Pkg, names, targs)
+			t = c.typ(cloneAST(x))
+		})
+		return t
+	}
+	itps := map[string]bool{}
+	ibind := map[string]*Type{}
+	targs, ok := c.typeArgs(explicit, ga.Generic.Params, ga.Name, pe.Pos(), true)
+	if !ok {
+		return
+	}
+	for i, p := range ga.Generic.Params {
+		itps[p.Name] = true
+		if i < len(targs) {
+			ibind[p.Name] = targs[i]
+		}
+	}
+	ops, ors := declExprs(ft)
+	ips, irs := declExprs(ga.Decl.Type)
+	if len(ops) != len(ips) || len(ors) != len(irs) {
+		return
+	}
+	for i := range ops {
+		if known(ops[i]) {
+			if t := resolve(ops[i]); t.Kind != Invalid && !c.unify(ips[i], t, itps, ibind) {
+				return
+			}
+		}
+	}
+	for i := range ors {
+		if known(ors[i]) {
+			if t := resolve(ors[i]); t.Kind != Invalid && !c.unify(irs[i], t, itps, ibind) {
+				return
+			}
+		}
+	}
+	var all []*Type
+	for _, p := range ga.Generic.Params {
+		if ibind[p.Name] == nil {
+			return
+		}
+		all = append(all, ibind[p.Name])
+	}
+	if !c.checkTypeArgs(all, ga.Generic.Params, ga.Name, pe.Pos()) {
+		return
+	}
+	inst := c.instantiateFunc(ga, all, pe.Pos())
+	if inst == nil {
+		return
+	}
+	c.unify(ft, inst.Sig(), tps, bind)
+}
+
+// declExprs returns the parameter and result type expressions of a
+// function declaration, one per parameter or result.
+func declExprs(ft *ast.FuncType) (params, results []ast.Expr) {
+	list := func(fl *ast.FieldList) []ast.Expr {
+		var out []ast.Expr
+		if fl == nil {
+			return nil
+		}
+		for _, f := range fl.List {
+			n := max(len(f.Names), 1)
+			for i := 0; i < n; i++ {
+				out = append(out, f.Type)
+			}
+		}
+		return out
+	}
+	return list(ft.Params), list(ft.Results)
+}
+
+// resultTypes returns the result types of function type t.
+func resultTypes(t *Type) []*Type {
+	switch {
+	case t.Elem == nil:
+		return nil
+	case t.Elem.Kind == Tuple: // TVoid is the empty tuple
+		return t.Elem.Elems
+	}
+	return []*Type{t.Elem}
+}
+
+// inferFromTarget infers the type arguments of generic function g used as
+// a value of function type target (0029 decision 2): its declared
+// signature is unified with target, as Go does.
+func (c *checker) inferFromTarget(e ast.Expr, g *Func, known []*Type, target *Type) ([]*Type, bool) {
+	gf := g.Generic
+	tps := map[string]bool{}
+	bind := map[string]*Type{}
+	for i, p := range gf.Params {
+		tps[p.Name] = true
+		if i < len(known) {
+			bind[p.Name] = known[i]
+		}
+	}
+	tstr := WithOwned(target, false)
+	ps, rs := declExprs(g.Decl.Type)
+	trs := resultTypes(target)
+	variadic := len(ps) > 0 && isEllipsis(ps[len(ps)-1])
+	switch {
+	case len(ps) != len(target.Params) || variadic != target.Variadic:
+		c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value (%s has %d parameters)", g.Name, tstr, g.Name, len(ps))
+		return nil, false
+	case len(rs) != len(trs):
+		c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value (%s has %d results)", g.Name, tstr, g.Name, len(rs))
+		return nil, false
+	}
+	for i, pe := range ps {
+		if ell, ok := pe.(*ast.Ellipsis); ok {
+			pe = &ast.ArrayType{Elt: ell.Elt}
+		}
+		if !c.unify(pe, target.Params[i], tps, bind) {
+			c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value (%s)", g.Name, tstr, position(g.Name, "parameter", i, len(ps), ps[i]))
+			return nil, false
+		}
+	}
+	for i, re := range rs {
+		if !c.unify(re, trs[i], tps, bind) {
+			c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value (%s)", g.Name, tstr, position(g.Name, "result", i, len(rs), rs[i]))
+			return nil, false
+		}
+	}
+	c.coreInfer(gf.Params, tps, bind)
+	var out []*Type
+	for _, p := range gf.Params {
+		t := bind[p.Name]
+		if t == nil {
+			// a parameter or result mentioning p whose target type did not
+			// bind it does not match (ref[T] against int); otherwise the
+			// target says nothing about p
+			why := ""
+			for i, x := range append(append([]ast.Expr{}, ps...), rs...) {
+				if why == "" && mentionsName(x, p.Name) {
+					if i < len(ps) {
+						why = position(g.Name, "parameter", i, len(ps), x)
+					} else {
+						why = position(g.Name, "result", i-len(ps), len(rs), x)
+					}
+				}
+			}
+			if why != "" {
+				c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value (%s)", g.Name, tstr, why)
+			} else {
+				c.errorf(e.Pos(), diag.Type, "cannot use generic function %s as %s value: cannot infer %s", g.Name, tstr, p.Name)
+			}
+			return nil, false
+		}
+		out = append(out, t)
+	}
+	return out, true
+}
+
+// mentionsName reports whether type expression x uses the identifier name.
+func mentionsName(x ast.Expr, name string) bool {
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+func isEllipsis(e ast.Expr) bool {
+	_, ok := e.(*ast.Ellipsis)
+	return ok
+}
+
+// position describes the i-th parameter or result of g: "Show's
+// parameter is ref[T]", "Pair's parameter 2 is V".
+func position(g, what string, i, n int, x ast.Expr) string {
+	if n == 1 {
+		return fmt.Sprintf("%s's %s is %s", g, what, exprStr(x))
+	}
+	return fmt.Sprintf("%s's %s %d is %s", g, what, i+1, exprStr(x))
+}
+
+// sigMismatch explains how the instance signature sig of g differs from
+// the target function type, or returns "".
+func sigMismatch(g *Func, sig, target *Type) string {
+	ps, rs := declExprs(g.Decl.Type)
+	for i := range sig.Params {
+		if i < len(target.Params) && !Identical(sig.Params[i], target.Params[i]) {
+			return position(g.Name, "parameter", i, len(ps), ps[i])
+		}
+	}
+	srs, trs := resultTypes(sig), resultTypes(target)
+	for i := range srs {
+		if i < len(trs) && !Identical(srs[i], trs[i]) {
+			return position(g.Name, "result", i, len(rs), rs[i])
+		}
+	}
+	return ""
 }
 
 // funcValIdent returns F for F, pkg.F, F[...] and pkg.F[...].
@@ -1055,6 +1305,12 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 		t     *Type
 	}
 	var consts []untyped
+	type genericArg struct {
+		g        *Func
+		explicit []ast.Expr
+		pe       ast.Expr
+	}
+	var deferred []genericArg
 	ok := true
 	args := c.expandArgs(e, nil) // f(g()) infers from g's results (0024)
 	defer c.endArgs(e)
@@ -1084,6 +1340,11 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 		if fl, isLit := unparen(a).(*ast.FuncLit); isLit {
 			at = c.funcType(fl.Type)
 		} else if containsFuncLit(a) {
+			continue
+		} else if ga, ta := c.genericFuncExpr(unparen(a)); ga != nil && len(ta) < len(ga.Generic.Params) {
+			// a generic function value: its type arguments come from this
+			// parameter's type once the call's are known (0029 decision 2)
+			deferred = append(deferred, genericArg{ga, ta, pe})
 			continue
 		} else {
 			tv := c.expr(a, nil)
@@ -1136,6 +1397,14 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 	}
 	for n, t := range best {
 		bind[n] = Default(t)
+	}
+	// generic function arguments last, as Go does: instantiated from the
+	// parameter types known so far, their signatures bind the rest
+	// (Map(xs, Show) infers U from Show[T]'s result)
+	for _, d := range deferred {
+		if ok {
+			c.inferFromGenericArg(g, tps, bind, d.g, d.explicit, d.pe)
+		}
 	}
 	if ok {
 		c.coreInfer(gf.Params, tps, bind)
