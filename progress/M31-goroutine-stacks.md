@@ -1,8 +1,8 @@
 # Progress: M31-goroutine-stacks
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: T2 done (chunked stacks; daisy 0.197-0.202 s).
-- **Next action:** T3: limitations.md, performance.md (M25 table refreshed), make fuzz FUZZTIME=120s.
+- **Session:** 2026-11-17, implementation: all tasks T1–T3 done.
+- **Next action:** close-out in a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): profile the chunked-stack regression with perf first (human enables kernel.perf_event_paranoid <= 2), then chunked mapping and/or per-worker reuse; bar daisy <= 0.15 s, others within 5%.
@@ -39,4 +39,7 @@
 
 ### Session: 2026-11-17, implementation (T2)
 - gbc_stack_carve (worker-local chunks). Measured old/new interleaved (perf stat -r 30 x3): daisy -8%, others within noise or faster. Stress 500 runs, sanitize, tsan (with -timeout 90m), make check green.
+
+### Session: 2026-11-17, implementation (T3)
+- limitations.md and performance.md (M25 table refreshed with Go). make fuzz FUZZTIME=120s clean (1.49M execs).
 

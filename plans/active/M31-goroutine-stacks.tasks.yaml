@@ -32,5 +32,9 @@ tasks:
     acceptance:
       - "0017 stack allocation and unresolved questions, docs/limitations.md, docs/performance.md (M25 table refreshed) updated"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-17
+    evidence:
+      - "0017 Stacks (chunked carving, mapping count unchanged) and Unresolved questions (guard mprotect cost, M33, M25's mutexcount report not reproduced) updated in d416aaf; docs/limitations.md (goroutine stack cost); docs/performance.md 'Goroutine stacks (M31)': the M25 table refreshed (before/after/Go, 8 workers, -release, perf stat means)"
+      - "make fuzz FUZZTIME=120s: PASS, 1,489,406 execs, no failing input"

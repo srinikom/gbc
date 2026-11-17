@@ -374,6 +374,33 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
+### Goroutine stacks (M31, 2026-11-17, d416aaf)
+
+Stacks carved from worker-local 8 MiB chunks (one `mmap` per chunk, an
+`mprotect` per guard; 0017 "Stacks"). The M25 table refreshed: 8
+workers, `-release`, `perf stat` means in seconds (GBC before/after: 3
+interleaved rounds of `-r 30`, the range shown; after and Go: one more
+`-r 20` run). Go 1.26 with `GOMAXPROCS=8`.
+
+| benchmark | before (7a7dd61) | after | after, `-r 20` | go |
+|---|---|---|---|---|
+| spawn | 0.555–0.585 | 0.546–0.570 | 0.539 | 0.915 |
+| daisy | 0.214–0.218 | 0.197–0.202 | 0.201 | 0.101 |
+| pingpong | 0.052 | 0.040–0.042 | 0.042 | 0.148 |
+| workerpool | 0.071 | 0.071 | 0.071 | 0.088 |
+| mutexcount | 0.161–0.180 | 0.140–0.169 | 0.156 | 0.547 |
+| atomiccount | 0.557–0.593 | 0.573–0.587 | 0.579 | 0.596 |
+| parsum | 0.082 | 0.083 | 0.083 | 0.080 |
+| fanin | 0.173–0.175 | 0.172–0.174 | 0.175 | 0.328 |
+
+`daisy` best of 3 (three sets): 0.21/0.21/0.21 → 0.18/0.19/0.19 s (bar
+≤ 0.21). On one worker `strace -c` counts 676 `mmap` (was 20 009) and
+20 005 `mprotect`; without the guards `daisy` would take 0.106 s (M31
+T1), so the guard `mprotect` (a mapping split, ~7 µs) is the remaining
+gap to Go. `pingpong` got faster without touching its path (two fields
+added to the worker structure move its later fields); treat it as
+layout, not as a stack effect.
+
 ### Channel locks (M30, 2026-11-16, f7b70e5)
 
 A lock per channel; `select` locks its channels in address order; the
