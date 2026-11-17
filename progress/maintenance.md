@@ -33,3 +33,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-11-16: &S{...} boxed a borrowing struct
 - `b := &It{s: zs[:]}` for a borrowing struct `It[a lifetime]` was accepted although the type `*It` is rejected: the box held borrowed data whose loans the borrow checker did not track, so `zs = append(zs, …)` freed the buffer `b.s` still used (heap use-after-free under ASan). Found while writing M24 T2's storage fixture. `&S{...}` now reports "cannot be stored in a box" like the type does (0008); regression fixture `fail/borrow_box_lit.go` (plain and generic borrowing structs).
+
+### 2026-11-16: TestTranslateCorpus names the missing bench entry
+- A new `bench/go/<name>.go` twin without an expected outcome in `TestTranslateCorpus` made `make check` red in M25 T4. Instead of the prose rule proposed there (declined at M25 close-out: the test already enforces it), the failure now says exactly which map entry to add and where. Checked by adding a scratch `bench/go/zz_probe.go` (message printed, file removed).

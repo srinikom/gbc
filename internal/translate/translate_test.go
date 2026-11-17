@@ -284,7 +284,7 @@ func TestTranslateCorpus(t *testing.T) {
 	names, _ := filepath.Glob(filepath.Join(root, "bench", "go", "*.go"))
 	for _, n := range names {
 		if _, ok := bench[filepath.Base(n)]; !ok {
-			t.Errorf("bench/go/%s has no expected translation outcome in TestTranslateCorpus", filepath.Base(n))
+			t.Errorf("bench/go/%[1]s has no expected translation outcome: add `%[2]q: {},` (translates without flags) or `%[2]q: {fail: \"<diagnostic substring>\"},` to the bench map in TestTranslateCorpus (internal/translate/translate_test.go)", filepath.Base(n), filepath.Base(n))
 		}
 	}
 	for key, want := range bench {
