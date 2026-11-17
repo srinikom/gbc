@@ -82,7 +82,9 @@ tasks:
     acceptance:
       - "docs/performance.md compile-time table updated (cold, warm, GBC_JOBS=1 and 8); 0027 implemented with Tests section; 0002 architecture updated; README flags and environment variables documented"
       - "make fuzz FUZZTIME=120s finds nothing"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-17
-    evidence: []
+    evidence:
+      - "docs/performance.md 'Compile time (M26, 2026-11-17, fa50d0d)': cold and warm, GBC_JOBS=1 and 8, and -release for 22 benchmarks and both generated big functions, best of 3 (textproc 1.90/0.62/0.48/0.47/1.09 s; fib 0.71/0.26/0.12/0.12/0.15 s); driver test wall time 143.5 -> 262.5 (pre-cache) -> 211 s. 0027 Status: implemented with a Tests section; 0002 Codegen/Build rows describe units, cache and -release; README documents -x, -release, GBC_JOBS, GBC_CACHE and gbc clean -cache (also gbc's usage text); docs/limitations.md and docs/testing.md updated"
+      - "make fuzz FUZZTIME=120s: FuzzCompile 1,790,184 executions, 1135 corpus entries, no failure (ok gbc/internal/driver 121.1 s)"

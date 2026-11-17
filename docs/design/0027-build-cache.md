@@ -1,6 +1,6 @@
 # 0027 — Build cache and parallel C compilation
 
-Status: accepted (M26, 2026-11-16). Builds on 0002 (architecture), 0013 (packages),
+Status: implemented (M26, 2026-11-17). Builds on 0002 (architecture), 0013 (packages),
 0014 (stdlib).
 
 ## Motivation
@@ -105,6 +105,28 @@ Command-line additions only (`GBC_CACHE`, `GBC_JOBS`, `gbc clean -cache`,
 `-x`, `-release`). Default builds may run up to 20% slower than before
 M26 on runtime-heavy code; `-release` keeps the old speed. `gbc emit-c` keeps printing a single concatenated C file for
 inspection.
+
+## Tests
+
+* `TestBuildJobsIdentical`: `GBC_JOBS=1` and `GBC_JOBS=8` builds of every
+  run fixture are byte-identical.
+* `TestUnitSplit`, `runtime.TestSplitRuntime`, `TestSplitConstructs`,
+  `TestSplitParts`: the runtime and an oversized package split into units
+  that compile and run.
+* Compiler errors: the first failing unit in unit order is reported, with
+  its file name (`TestBuildUnitError`).
+* `TestCacheKey`, `TestCacheCorrupt`, `TestCacheBuilds` (also under
+  `go test -race`): the key covers source, compiler and flags; corrupt
+  entries are misses; concurrent builds share a cache; cold, warm and
+  uncached builds are identical; a warm build hits for every runtime and
+  stdlib unit.
+* `TestMain` (`internal/driver`): one fresh cache per `go test` run.
+* `TestReleaseOneFile`, `TestReleaseFixtures` (also under `make sanitize`
+  and `make tsan`), `runtime.TestOneFile`: `-release` is one compiler
+  command on one file; the gocompat, `conc_*` and `sync_*` fixtures pass
+  in that mode.
+* Measurements: docs/performance.md "Compile time (M26, …)" and "Release
+  builds (M26 T5)".
 
 ## Unresolved questions
 

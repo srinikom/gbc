@@ -142,6 +142,56 @@ original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
+## Compile time (M26, 2026-11-17, fa50d0d)
+
+`gbc build` after M26 (docs/design/0027-build-cache.md), best of 3
+seconds, gcc 11.4, 4-core/8-thread i7-4770HQ. Cold: empty object cache;
+warm: the runtime and stdlib objects cached (a rebuild after editing the
+program); `-release`: the whole program as one C file (no cache, no
+jobs), which equals the T1 build below.
+
+| program | cold, 1 job | cold, 8 jobs | warm, 1 job | warm, 8 jobs | -release |
+|---|---|---|---|---|---|
+| atomiccount | 1.22 | 0.73 | 0.11 | 0.11 | 0.40 |
+| binarytrees | 0.72 | 0.26 | 0.12 | 0.12 | 0.20 |
+| closures | 0.74 | 0.26 | 0.14 | 0.14 | 0.19 |
+| daisy | 1.22 | 0.73 | 0.12 | 0.12 | 0.48 |
+| deferloop | 0.71 | 0.26 | 0.11 | 0.11 | 0.20 |
+| fanin | 1.23 | 0.73 | 0.11 | 0.11 | 0.46 |
+| fib | 0.71 | 0.26 | 0.12 | 0.12 | 0.15 |
+| fileio | 2.24 | 0.63 | 0.46 | 0.45 | 1.22 |
+| generics | 0.90 | 0.32 | 0.30 | 0.30 | 0.48 |
+| maps | 0.78 | 0.26 | 0.19 | 0.19 | 0.26 |
+| mergesort | 0.73 | 0.26 | 0.13 | 0.13 | 0.18 |
+| mutexcount | 1.23 | 0.72 | 0.11 | 0.11 | 0.43 |
+| parsum | 1.24 | 0.73 | 0.13 | 0.14 | 0.50 |
+| pingpong | 1.22 | 0.72 | 0.12 | 0.12 | 0.46 |
+| rctree | 0.74 | 0.26 | 0.14 | 0.14 | 0.18 |
+| shapes | 0.89 | 0.29 | 0.23 | 0.23 | 0.45 |
+| sieve | 0.68 | 0.26 | 0.09 | 0.09 | 0.14 |
+| spawn | 1.23 | 0.72 | 0.12 | 0.12 | 0.44 |
+| strings | 0.72 | 0.26 | 0.13 | 0.12 | 0.20 |
+| textproc | 1.90 | 0.62 | 0.48 | 0.47 | 1.09 |
+| tokenize | 0.74 | 0.26 | 0.14 | 0.14 | 0.19 |
+| workerpool | 1.24 | 0.73 | 0.13 | 0.13 | 0.48 |
+| bigfunc short (generated) | 1.11 | 0.50 | 0.51 | 0.47 | 0.51 |
+| bigfunc long (generated) | 1.13 | 0.56 | 0.52 | 0.48 | 0.51 |
+
+Bars (M26 plan, revised by its plan changes): textproc warm ≤ 0.5 s
+(0.47 s) and cold with 8 jobs ≤ 0.65 s (0.62 s; median of 15 builds
+0.636 s); fib warm ≤ 0.12 s (0.12 s; best of 15, 0.114 s).
+A warm build is the program's own units plus the link: ~0.1 s for a
+small program (fib: its unit 0.075 s, of which the 74 KB shared header
+parses in 0.03 s; link 0.03 s). Cold builds of concurrent programs take
+0.73 s with 8 jobs: the scheduler and channel code stay together in
+the last runtime part (`rt#3`) so calls among them remain inlinable,
+and that part is the critical path. The generated big functions are
+dominated by their single package unit, which compiles serially.
+
+`go test ./internal/driver -count=1`: 143.5 s at T1 (9e336c8); 262.5 s
+just before the cache (520b70b, more tests and fixtures since T1); 211 s
+with the per-run cache (b7a43cd, 434 s user).
+
 ## Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)
 
 Where `gbc build` spends its time, best of 3, gcc 11.4 on 8 CPUs.

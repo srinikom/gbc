@@ -185,3 +185,12 @@ README.md §Testing and `make help`. Fixture conventions:
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
   (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`)
   and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`).
+* Builds (M26, docs/design/0027-build-cache.md): `TestBuildJobsIdentical`
+  (1 and 8 jobs give byte-identical binaries for every run fixture),
+  `TestBuildUnitError`, `TestUnitSplit`, the runtime split tests
+  (`runtime/split_test.go`, including `TestOneFile`), the object cache
+  (`TestCacheKey`, `TestCacheCorrupt`, `TestCacheBuilds`, also with
+  `-race`), and release mode (`TestReleaseOneFile`; `TestReleaseFixtures`
+  runs the gocompat, `conc_*` and `sync_*` fixtures as one C file, also
+  under both sanitizers). The driver tests use one fresh cache per
+  `go test` run (`TestMain` sets `GBC_CACHE`), never the user's.

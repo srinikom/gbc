@@ -61,11 +61,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   `bufio.Writer` returns `ErrWriterFailed` after the first error;
   `File.Write` reports 0 bytes on a partial failure; Linux only (errno
   values and `O_*` flags).
-* Compile time: the C compiler takes 95–100% of a build, because every
-  program recompiles the runtime (~120 KB of C) and the standard-library
-  packages it imports: 0.17 s for `fib`, ~0.45 s with goroutines, ~1 s
-  for programs using `os`/`bufio`/`strings` (docs/performance.md
-  "Compile time"; M26 caches and parallelizes this). The borrow
+* Compile time (M26): builds compile C units in parallel and cache the
+  runtime's and standard library's objects (docs/design/0027-build-cache.md).
+  A rebuild still compiles all of the program's own packages (user
+  packages are not cached) and parses the ~74 KB shared header in each
+  unit: ~0.1 s for a small program, ~0.5 s for `textproc`. A cold build
+  of a concurrent program takes ~0.7 s with 8 jobs (the scheduler part
+  of the runtime is the critical path). Unit builds run up to ~20%
+  slower than one-file builds on runtime-heavy code (no inlining across
+  units); `-release` builds one file, without the cache, for full speed.
+  A single huge function still compiles serially. The borrow
   checker's loan dataflow grows with the number of references live at
   once in one function: a generated 5000-line function checks in 0.07 s
   with short-lived references and 0.26 s with 1250 live to the end.
@@ -74,7 +79,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   emitted 1.1 MB of C that gcc -O2 compiled in 10 s.
 
 * Packages (M13.1): no third-party modules (`require`), vendoring or
-  separate compilation (the whole program is one C file); package-level
+  separate compilation of user packages (each package is its own C unit,
+  but every build recompiles all of them; M26 caches only the runtime and
+  standard library); package-level
   variables are read-only (no plain mutable globals even in
   single-threaded programs), cannot have function types or hold interface
   values except at the top level (initialized from a concrete value or

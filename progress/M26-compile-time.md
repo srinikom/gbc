@@ -1,8 +1,8 @@
 # Progress: M26-compile-time
 
 ## Current State  (rewritten each session)
-- **Session:** 2026-11-17, implementation: T3, T4, T5 done (T5 under the plan change of 2026-11-17); T6 (docs and final measurements) in progress.
-- **Next action:** T6.
+- **Session:** 2026-11-17, implementation: all tasks T1-T6 done. M26 is ready for close-out (planning session: retrospective, plans/done, Progress compaction).
+- **Next action:** close-out in a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-16 (planning, human): cache runtime/stdlib objects and compile units in parallel; shrinking emitted C is not in M26.
@@ -75,4 +75,7 @@
 
 ### Session: 2026-11-17, implementation (T5)
 - `-release`: one C file, one compiler command. First measurement showed the one-file C had kept T2's non-static runtime (binaries +45-110%, deferloop +15%, mutexcount +46%); fixed by building it from the unsplit runtime with every generated function static, dropping `inline` on the 10 unit-only fast paths, and noinline mutex lock/unlock. Now within bounds except mutexcount (+6%, noise-level) and generics' file size (+21%, page rounding): decision requested; the human accepted both, T5 done.
+
+### Session: 2026-11-17, implementation (T6)
+- Compile-time table (cold/warm, 1 and 8 jobs, -release) in docs/performance.md; 0027 implemented with Tests; 0002, limitations, testing updated; make fuzz FUZZTIME=120s clean (1.79M executions). All M26 tasks done.
 
