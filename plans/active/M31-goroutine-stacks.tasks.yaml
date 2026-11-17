@@ -19,8 +19,13 @@ tasks:
     acceptance:
       - "chunked stack mapping plus per-worker reuse of freed stacks (plan change 2026-11-17); daisy <= 0.21 s and no M25-table benchmark more than 5% slower (8 workers, best of 3, -release); numbers in progress with commit"
       - "a stack-overflow fixture still reports the overflow via the guard page; all concurrency fixtures pass on both runtimes, under make sanitize and make tsan; TestSchedStress (5 seeds) with GBC_MAXPROCS 1, 2, 3, 4, 8, repeated 20 times"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-17
+    evidence:
+      - "runtime/gbc_rt.h: gbc_stack_carve carves goroutine stacks from worker-local chunks (8 MiB rounded down to whole stacks, one mmap each, MAP_NORESERVE), one mprotect per guard; stacks over 2 MiB and g0 stacks keep their own mapping; per-worker reuse of freed g+stack pairs (gbc_galloc/gbc_gcache, M25) unchanged; release is munmap of the stack's own range. strace -c (1 worker, daisy): 676 mmap (was 20 009) + 20 005 mprotect"
+      - "8 workers, -release, HEAD 7a7dd61 vs new, interleaved perf stat -r 30 x3 rounds (means, s): spawn 0.555-0.585 -> 0.546-0.570; daisy 0.214-0.218 -> 0.197-0.202; pingpong 0.052 -> 0.040-0.042; workerpool 0.071 = 0.071; mutexcount 0.161-0.180 -> 0.140-0.169; atomiccount 0.557-0.593 -> 0.573-0.587 (median +1.2%); parsum 0.082 -> 0.083 (+0.9%); fanin 0.173-0.175 -> 0.172-0.174. daisy best of 3 (three sets): 0.21/0.21/0.21 -> 0.18/0.19/0.19. Bar daisy <= 0.21 met; nothing more than 5% slower (pingpong's -20% is likely gbc_m layout, not stacks)"
+      - "sched_overflow fixture (guard page overflow report) passes; make sanitize RUN='TestRunFixtures/(sched|conc|sync|shared|gocompat)|TestSched|TestReleaseFixtures' green; TSan same selection without gocompat green (go test -timeout 90m, 762 s: TestSchedExitPark alone needs ~12 min under TSan, over go test's default 10 min, with and without this change: 300 TSan runs each of exitpark old/new, 0 hangs, same 2.4 s/run); stress.go seeds 1-5 x GBC_MAXPROCS 1,2,3,4,8 x 20 = 500 runs, all identical output; make check green"
   - id: T3
     description: "Docs and final measurements"
     deps: [T1, T2]

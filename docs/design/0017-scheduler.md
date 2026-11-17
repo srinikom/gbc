@@ -86,9 +86,17 @@ Non-goals (this milestone)
 
 ### Stacks
 
-* Each goroutine stack is an `mmap` reservation (`MAP_NORESERVE`), default
-  **256 KiB**, with a `PROT_NONE` guard page below it. Physical memory is
-  committed only for touched pages (typically 8–16 KiB).
+* Each goroutine stack is a reservation (`MAP_NORESERVE`), default
+  **256 KiB**, with a 16 KiB `PROT_NONE` guard below it. Physical memory
+  is committed only for touched pages (typically 8–16 KiB).
+* Since M31 stacks are carved from worker-local chunks of up to 8 MiB
+  (one `mmap` per chunk, `gbc_stack_carve`) instead of one `mmap` per
+  stack; each stack still gets its own guard (one `mprotect`). The guard
+  splits the chunk's mapping exactly as separate mappings would, so the
+  number of mappings per live goroutine (two) and the `vm.max_map_count`
+  limit are unchanged. A stack larger than 2 MiB, and each worker's
+  scheduler stack, get a mapping of their own. Released stacks are
+  `munmap`ped individually (a partial unmap of their chunk).
 * Size is set by `gbc build -stack=SIZE` (and the `GBC_STACK` environment
   variable at run time). Large stack-allocated arrays in goroutines need a
   larger value; the compiler's existing frame-size information lets it warn
@@ -418,13 +426,12 @@ Where it differs from the design above:
 * Backoff for the other futex locks (mutex wait queues, run queue,
   timers): not adopted in M30; worth re-measuring with `perf stat -r 30`
   now that the counter regression is fixed.
-* Stack mapping cost: each goroutine's stack is an `mmap` plus an
-  `mprotect` (guard), so `daisy` (20 000 live goroutines) spends most of
-  its time in the kernel (0.11 s of 0.20 s; Go: 0.10 s in all). Mapping
-  stacks in 8 MiB chunks halved the system calls (`daisy` 0.21 → 0.19 s)
-  but made `mutexcount` 2× slower for a reason not found (not cache-set
-  aliasing, not structure layout), so it was not kept. Queued as M31
-  (`plans/queued/M31-goroutine-stacks.md`).
+* Stack guard cost: with chunked mapping (M31) each new stack still
+  costs one `mprotect` for its guard (a mapping split, ~7 µs on Linux
+  6.8), ~0.1 s of `daisy`'s 0.20 s (20 000 live goroutines; Go 0.10 s).
+  `MADV_GUARD_INSTALL` (Linux 6.13) installs guards without splitting
+  mappings; queued as M33. M25's report that chunked stacks slowed
+  `mutexcount` did not reproduce (M31 T1).
 * Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
 * A way past `vm.max_map_count` for programs with more than ~32 000 live
   goroutines (grouped stacks without per-stack guards would need stack

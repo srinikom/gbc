@@ -1521,6 +1521,8 @@ typedef struct gbc_m {
 	int npostmore;
 	gbc_g *gfree;           /* exited goroutines cached by this worker */
 	int ngfree;
+	char *stknext;          /* unused part of this worker's stack chunk */
+	size_t stkleft;
 	struct gbc_m *idlenext; /* idle list (gbc_qmu) */
 	struct gbc_m *allnext;  /* all workers (append-only) */
 	uint32_t wake;          /* futex word: 0 asleep, 1 handed a P, 2 recheck timers */
@@ -1733,11 +1735,18 @@ static void *gbc_ctx_init(char *top, void (*fn)(void)) {
 	return sp;
 }
 
-static void gbc_stack_alloc(gbc_g *g, size_t size) {
-	char *p = (char *)mmap(NULL, size + GBC_GUARD, PROT_READ | PROT_WRITE,
+#define GBC_STACK_NOMEM "runtime: cannot allocate a goroutine stack (out of memory, or too many memory mappings: see vm.max_map_count)"
+
+static char *gbc_stack_map(size_t n) {
+	char *p = (char *)mmap(NULL, n, PROT_READ | PROT_WRITE,
 	                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
-	if (p == MAP_FAILED || mprotect(p, GBC_GUARD, PROT_NONE) != 0)
-		gbc_fatal("runtime: cannot allocate a goroutine stack (out of memory, or too many memory mappings: see vm.max_map_count)");
+	if (p == MAP_FAILED) gbc_fatal(GBC_STACK_NOMEM);
+	return p;
+}
+
+/* Make p (GBC_GUARD bytes, then size bytes) g's stack. */
+static void gbc_stack_set(gbc_g *g, char *p, size_t size) {
+	if (mprotect(p, GBC_GUARD, PROT_NONE) != 0) gbc_fatal(GBC_STACK_NOMEM);
 	g->stk = p;
 	g->stksz = size;
 #ifdef GBC_ASAN
@@ -1745,6 +1754,34 @@ static void gbc_stack_alloc(gbc_g *g, size_t size) {
 	g->asan_size = size;
 	__lsan_register_root_region(g->asan_bottom, size);
 #endif
+}
+
+/* A stack in a mapping of its own (worker g0s, large stacks). */
+static void gbc_stack_alloc(gbc_g *g, size_t size) {
+	gbc_stack_set(g, gbc_stack_map(size + GBC_GUARD), size);
+}
+
+/* Goroutine stacks are carved from worker-local chunks of about
+ * GBC_STACK_CHUNK bytes, one mmap per chunk instead of one per stack;
+ * each keeps its own guard (one mprotect, which splits the mapping as a
+ * separate mmap would: the number of mappings is unchanged). A stack is
+ * released with munmap of its own range. */
+#define GBC_STACK_CHUNK ((size_t)8 << 20)
+
+static void gbc_stack_carve(gbc_m *m, gbc_g *g, size_t size) {
+	size_t need = size + GBC_GUARD;
+	if (need > GBC_STACK_CHUNK / 4) {
+		gbc_stack_alloc(g, size);
+		return;
+	}
+	if (m->stkleft < need) {
+		m->stkleft = GBC_STACK_CHUNK / need * need;
+		m->stknext = gbc_stack_map(m->stkleft);
+	}
+	char *p = m->stknext;
+	m->stknext += need;
+	m->stkleft -= need;
+	gbc_stack_set(g, p, size);
 }
 
 static void gbc_postswitch(gbc_m *m);
@@ -2915,7 +2952,7 @@ static gbc_g *gbc_galloc(void) {
 	g = (gbc_g *)calloc(1, sizeof(gbc_g));
 	if (!g) gbc_oom();
 	g->st = &g->own;
-	gbc_stack_alloc(g, gbc_stacksize);
+	gbc_stack_carve(m, g, gbc_stacksize);
 #ifdef GBC_TSAN
 	g->tsan_fiber = __tsan_create_fiber(0);
 #endif
