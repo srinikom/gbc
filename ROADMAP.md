@@ -9,6 +9,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M32-implicit-copy-borrows](plans/queued/M32-implicit-copy-borrows.md): Implicit borrows of Copy arguments. A ref[T] parameter accepts a Copy value directly (an implicit borrow of a temporary), so library code can serve Copy and non-Copy callers with one signature
 - [M33-guard-regions](plans/queued/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
+- [M35-translate-modules](plans/queued/M35-translate-modules.md): Translate multi-package modules. gbc translate accepts a Go module with several local packages (and library packages on their own), translating them in dependency order with whole-module mode inference
 
 ## Done
 
