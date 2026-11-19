@@ -380,7 +380,10 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				var at ast.Node = n
-				if ix, ok := t.parent[at].(*ast.IndexExpr); ok && ix.X == n {
+				if se, ok := t.parent[at].(*ast.SelectorExpr); ok && se.Sel == n {
+					at = se // pkg.S, a borrowing struct of another package (0031)
+				}
+				if ix, ok := t.parent[at].(*ast.IndexExpr); ok && ix.X == at {
 					at = ix // S[int]
 				}
 				switch p := t.parent[at].(type) {

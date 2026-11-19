@@ -182,6 +182,23 @@ README.md §Testing and `make help`. Fixture conventions:
   because every goroutine writes one shared slice); 15 mode-inference
   cases (`TestModes`); 3 lifetime-narrowing cases (`TestNarrow`);
   `FuzzTranslate` (last run M23: 120 s, ≈ 295k inputs, clean).
+  Modules (M35, docs/design/0031-translate-modules.md,
+  `TestTranslateModules`): `testdata/translate/mod/NAME/` Go modules with
+  golden trees `NAME.gbc.golden/`, translated twice (identical), built
+  with gbc, run leak-free and compared with `go run`; the harness also
+  checks that no exported name is added to any package: 7 modules
+  (`notes`: a chain main → notes → notes/format with borrowed parameters,
+  mutating methods and functions called across packages; one per
+  cross-package coupling: `rcshare` (`-rc` type rewritten in its
+  declaring package), `ifacemut` (interface method made `mut` by an
+  implementation in main; renamed import), `funcvals` (functions of
+  another package used as values keep owned parameters), `generic`,
+  `borrowstruct` (a borrowing struct of another package built with a
+  qualified composite literal), `globals` (atomic and mutex-guarded
+  package state used from goroutines in main)); rejected modules in
+  `mod/fail/` with `// CANNOT` annotations in any package
+  (`TestTranslateModulesFail`): 2 (`thirdparty`; `crosspkg`: a move
+  error in main and an aliasing error in the library).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

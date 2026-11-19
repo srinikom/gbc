@@ -1,0 +1,31 @@
+// Package shapes declares an interface whose mutating method is
+// implemented in another package (main): the method becomes mut in
+// shapes (0031 decision 1).
+package shapes
+
+import "fmt"
+
+type Scaler interface {
+	Scale(k int)
+	Area() int
+	Name() string
+}
+
+// Grow scales every shape and reports the areas.
+func Grow(xs []Scaler, k int) []string {
+	var out []string
+	for _, s := range xs {
+		s.Scale(k)
+		out = append(out, fmt.Sprintf("%s=%d", s.Name(), s.Area()))
+	}
+	return out
+}
+
+// Total sums the areas without changing the shapes.
+func Total(xs []Scaler) int {
+	t := 0
+	for _, s := range xs {
+		t += s.Area()
+	}
+	return t
+}
