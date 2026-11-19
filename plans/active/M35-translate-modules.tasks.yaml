@@ -8,8 +8,16 @@ tasks:
       - "a borrow error inside a library is reported by gbc check DIR at the library position; testdata/pkgs/fail fixture"
       - "gbc build and gbc run on a library directory still fail with the package-main error"
       - "0013 documents gbc check on libraries"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-19
+    evidence:
+      - "driver.CheckPaths (Loader.Library: a non-main root is loaded with Main false; check, lower, borrow, no codegen); gbc check uses it; commit b3ab243"
+      - "testdata/pkgs/lib/shapes (library with a local import units, generics, mut/ref methods, no func main): gbc check exit 0; TestPkgLibFixtures/shapes PASS (CheckPaths OK, no C generated)"
+      - "testdata/pkgs/libfail/borrow: 2 annotations (use of moved value in the library and in its sub-package store), reported at the library positions; TestPkgLibFixtures/fail/borrow PASS"
+      - "TestPkgLibFixtures/shapes: CompilePaths (gbc build/run) on the library still fails with \"the program's package must be package main\"; manual gbc build -o /dev/null testdata/pkgs/lib/shapes: exit 1, same error"
+      - "0013 'Module layout and import resolution' documents gbc check on libraries; README and docs/testing.md updated"
+      - "make check green (driver 368 s, translate 19.8 s)"
   - id: T2
     description: "Module loading in the translator (0031 decisions 1, 4, 5, 7, 8): go.mod discovery, local package graph, whole-module go/types check, per-file import names, std signatures by import path, -o output tree with go.mod, -o required for several packages, module-aware check; TestTranslateModules harness"
     deps: [T1]
