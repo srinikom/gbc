@@ -26,8 +26,17 @@ tasks:
       - "first fixture: main plus one library package with read-only and mutating methods, a struct type and a function called across packages"
       - "a third-party import is rejected with \"not a standard or local package\"; a root reaching several packages without -o is rejected with \"translating several packages needs -o DIR\""
       - "every existing single-package translate golden is unchanged (TestTranslateRun, TestTranslateCorpus)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-19
+    evidence:
+      - "internal/translate/module.go (go.mod discovery, local package graph in dependency order, modImporter), translate.go (whole-module go/types check, module-aware gbcCheck through driver.CheckPaths, per-file qualifier), stdsig.go/qualifiedName keyed by import path, helpers per file (boxing.go addHelper); cmd/gbc writes the module tree; commit cdb6811"
+      - "TestTranslateModules harness (testdata/translate/mod/NAME/ + NAME.gbc.golden/ tree; translated twice, identical; built with gbc, leak check, compared with go run): TestTranslateModules/notes PASS"
+      - "testdata/translate/mod/notes: main -> notes -> notes/format; Book with mut methods (Add) and ref methods (Len, Find, Tagged), Note struct, Render/Bullet/Indent called across packages with borrowed arguments; golden reviewed; output equals go run"
+      - "testdata/translate/mod/fail/thirdparty: import \"github.com/google/uuid\" in package util -> CANNOT \"import ... not a standard or local package\"; TestTranslateModulesFail/thirdparty PASS"
+      - "gbc translate . on a three-package module without -o: exit 1, \"gbc translate: translating several packages needs -o DIR\" (manual, scratch module); with -o the tree and go.mod are written and gbc run on it prints what go run prints"
+      - "existing goldens unchanged: TestTranslateRun (27 fixtures), TestTranslateCorpus, TestTranslateFail PASS without -update"
+      - "make check green (driver 391.9 s, translate 22.3 s) on the tree containing T2, T3 and fix 2acf051"
   - id: T3
     description: "Cross-package couplings (0031 decisions 1, 6, 7): -rc across packages, interface mut methods implemented in another package, function values, generics and borrowing structs across packages, library package-level state, renamed imports; generated helpers in the using package; cross-package CANNOT fixtures"
     deps: [T2]
@@ -35,7 +44,9 @@ tasks:
       - "one testdata/translate/mod fixture per coupling (rc, interface mut, function value, generic function, borrowing struct, package-level state, renamed import); each matches go run, leak-free"
       - "testdata/translate/mod/fail fixtures: cross-package rejections reported at the Go position in the package where they occur (TestTranslateModulesFail)"
       - "no exported name is added to any package (checked in the harness: exported identifiers of each output package equal those of its Go input)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-19
     evidence: []
   - id: T4
     description: "Library roots (0031 decision 2): gbc translate -o out ./lib translates a non-main package and its local imports, verified with T1's library check"
