@@ -1038,6 +1038,8 @@ func (c *checker) inferFromGenericArg(g *Func, tps map[string]bool, bind map[str
 	if len(ops) != len(ips) || len(ors) != len(irs) {
 		return
 	}
+	restore := c.declScope(ga.Generic.Pkg)
+	defer func() { restore() }()
 	for i := range ops {
 		if known(ops[i]) {
 			if t := resolve(ops[i]); t.Kind != Invalid && !c.unify(ips[i], t, itps, ibind) {
@@ -1062,6 +1064,8 @@ func (c *checker) inferFromGenericArg(g *Func, tps map[string]bool, bind map[str
 	if !c.checkTypeArgs(all, ga.Generic.Params, ga.Name, pe.Pos()) {
 		return
 	}
+	restore()
+	restore = c.declScope(g.Generic.Pkg)
 	inst := c.instantiateFunc(ga, all, pe.Pos())
 	if inst == nil {
 		return
@@ -1104,6 +1108,7 @@ func resultTypes(t *Type) []*Type {
 // signature is unified with target, as Go does.
 func (c *checker) inferFromTarget(e ast.Expr, g *Func, known []*Type, target *Type) ([]*Type, bool) {
 	gf := g.Generic
+	defer c.declScope(gf.Pkg)()
 	tps := map[string]bool{}
 	bind := map[string]*Type{}
 	for i, p := range gf.Params {
@@ -1272,6 +1277,7 @@ func (c *checker) genericFuncCall(e *ast.CallExpr, g *Func, explicit []ast.Expr)
 // type.
 func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool) {
 	gf := g.Generic
+	defer c.declScope(gf.Pkg)()
 	tps := map[string]bool{}
 	bind := map[string]*Type{}
 	for i, p := range gf.Params {
@@ -1502,6 +1508,16 @@ func containsFuncLit(e ast.Expr) bool {
 // unify matches the parameter type expression pe against the argument
 // type at, binding type parameters; it reports false on a conflicting
 // binding (structural mismatches are left to the assignment check).
+// declScope makes unify resolve the names of a generic declaration in
+// pkg's scope until the returned function restores the previous one.
+func (c *checker) declScope(pkg *Package) func() {
+	saved := c.uscope
+	if pkg != nil && pkg.Scope != nil {
+		c.uscope = pkg.Scope
+	}
+	return func() { c.uscope = saved }
+}
+
 func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[string]*Type) bool {
 	switch x := pe.(type) {
 	case *ast.ParenExpr:
@@ -1590,7 +1606,13 @@ func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[str
 		if !ok {
 			return true
 		}
-		switch o := c.scope.Lookup(id.Name).(type) {
+		scope := c.scope
+		if c.uscope != nil {
+			// the generic's declaration is resolved in its own package
+			// (a generic of another package names its types unqualified)
+			scope = c.uscope
+		}
+		switch o := scope.Lookup(id.Name).(type) {
 		case *Builtin:
 			elem := func() *Type {
 				switch at.Kind {

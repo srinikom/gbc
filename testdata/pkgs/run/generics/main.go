@@ -22,4 +22,6 @@ func main() {
 	fmt.Printf("%+v\n", q.Swap())
 	g := coll.NewGrid[int](2, 2).With(1, 1, 7)
 	fmt.Println(g.At(1, 1), g.At(0, 0), g.W)
+	ps := []coll.Pair[int, Meters]{{First: 1, Second: 2}, {First: 5, Second: 6}}
+	fmt.Println(coll.Firsts(ps), coll.Total(g))
 }

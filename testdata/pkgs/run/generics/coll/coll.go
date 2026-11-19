@@ -53,3 +53,22 @@ func (g Grid[T]) With(x, y int, v T) Grid[T] {
 	g.cells[y*g.W+x] = v
 	return g
 }
+
+// Firsts and Total infer their type parameters from a generic type of
+// this package named unqualified in their signatures; the inference must
+// resolve Pair here even when the call is in another package.
+func Firsts[A, B Number](ps []Pair[A, B]) []A {
+	var out []A
+	for _, p := range ps {
+		out = append(out, p.First)
+	}
+	return out
+}
+
+func Total[T Number](g Grid[T]) T {
+	var s T
+	for _, c := range g.cells {
+		s += c
+	}
+	return s
+}

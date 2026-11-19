@@ -11,6 +11,10 @@ import (
 )
 
 type checker struct {
+	// uscope, when set, resolves names in unify (the scope of the
+	// generic declaration being unified, which may be another package)
+	uscope *Scope
+
 	fset        *token.FileSet
 	diags       *diag.List
 	info        *Info
