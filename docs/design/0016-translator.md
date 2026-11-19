@@ -21,12 +21,18 @@ GBC cannot express without a design decision by the programmer.
 ```console
 $ gbc translate prog.go               # translated source on stdout
 $ gbc translate -o out/ ./prog        # one package directory -> out/
+$ gbc translate -o out/ ./mymodule    # a module: main and its local packages (M35)
+$ gbc translate -o out/ ./mymodule/lib  # a library package and its local imports
 $ gbc translate -clone -rc prog.go    # opt-in rewrites (below)
 $ gbc translate -partial prog.go      # print the output even with errors
 ```
 
-Input: one `package main` (one file or one directory), importing only
-standard packages. The output is a GBC program that `gbc check` accepts,
+Input: one package (one file or one directory). Since M35
+(0031-translate-modules.md) it may import the local packages of its
+`go.mod` module, which are translated with it by one analysis, and it may
+be a library package; several packages need `-o`, which writes the
+module tree and `go.mod`. Other imports must be standard packages. The
+output is a GBC program (or library) that `gbc check` accepts,
 or the translator exits with status 1 and diagnostics at **Go source
 positions**:
 
@@ -351,7 +357,7 @@ allow (`-rc`, a run-time check).
   and `ref` locals for traversals need nil-able references or
   `Option`-like types, which GBC does not have (0025). Borrowing structs,
   reference results and index results translate since M23.
-* Multi-package programs and third-party modules.
+* Third-party modules (multi-package modules translate since M35, 0031).
 * Preserving formatting exactly: the output is gofmt-formatted.
 * Proving slice/map clones exact when neither copy is mutated afterwards
   (would remove most `-clone` uses).

@@ -728,6 +728,17 @@ view[byte, a] }`), a function returning `&xs[i]` or `xs[1:]` returns
 express (a borrowing struct compared with nil or stored in a slice, a
 nil-able pointer field) are reported with their reason.
 
+A program split into packages translates as a whole: `gbc translate -o
+out/ .` on a `go.mod` module translates `main` and every local package
+it imports, and writes the module tree (0031). The packages are analysed
+together, so a rewrite caused in one package lands where the type or
+method is declared: if `main` keeps two pointers to one `*shop.Item`,
+`-rc` turns `Item` into `rc[cell[Item]]` inside `shop`, and an interface
+method of `shop` becomes `mut` when `main` implements it with a mutating
+method. A library package can also be translated on its own
+(`gbc translate -o out/ ./shop`; `gbc check` checks a library without a
+`main`). Third-party modules are not supported.
+
 ## 12. Runtime, tooling and performance
 
 | | Go | GBC |

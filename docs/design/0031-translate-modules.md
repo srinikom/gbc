@@ -1,6 +1,6 @@
 # 0031 — Translating multi-package modules
 
-Status: accepted (M35, 2026-11-19). Builds on 0013 (packages), 0016 (translator),
+Status: implemented (M35, 2026-11-19). Builds on 0013 (packages), 0016 (translator),
 0025 (translator lifetimes).
 
 ## Motivation
@@ -179,6 +179,30 @@ imports (new wording).
   packages each; their module translations print what `go run` prints
   and what the single-package translations print, leak-free and under
   `make sanitize`.
+
+## Implementation notes (M35)
+
+* `internal/translate/module.go`: `go.mod` discovery, the local import
+  graph in dependency order (root last; import cycles reported), and an
+  importer serving the module's packages to `go/types`, which checks them
+  in that order into one `types.Info`. A root that reaches no local
+  package is translated exactly as before (package path `main`, base-name
+  output), so single-package output is byte-identical.
+* The translator's single-package assumptions became module-wide:
+  package-level variables of any translated package (`global`), generated
+  names avoiding every package's scope (`declared`), interfaces of every
+  package in `unifyMethods`, standard-library signatures keyed by import
+  path, helpers recorded per file (`addHelper`) and the type qualifier
+  using the file being generated (`curFile`, renamed imports).
+* The GBC check of each repair round writes the output tree with
+  `go.mod` and checks the root with `driver.CheckPaths` (decision 3), so
+  library roots are verified without a `main`.
+* Found on the way: the translator's borrowing-struct planner rejected a
+  qualified composite literal (`lex.Lexer{Src: buf}`); and the GBC
+  checker could not infer the type parameters of a generic declared in
+  another package (`coll.Top(&s)`), fixed as maintenance (2acf051).
+* Third-party imports are rejected before type checking, so the message
+  does not depend on whether the module is in the Go module cache.
 
 ## Unresolved questions
 

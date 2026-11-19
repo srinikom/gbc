@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,6 +160,23 @@ func TestTranslateModules(t *testing.T) {
 			want, wcode := runGoModule(t, dir, args, stdin)
 			if got != want || code != wcode {
 				t.Errorf("output differs (gbc exit %d, go exit %d)\n--- gbc ---\n%s\n--- go ---\n%s", code, wcode, got, want)
+			}
+			// "// single: FILE": the same program as one package; its
+			// translation must print what the module's translation prints
+			if m := regexp.MustCompile(`(?m)^// single: (.*)$`).FindSubmatch(src); m != nil {
+				file := filepath.Join(dir, string(m[1]))
+				ssrc, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sres, err := Translate([]string{file}, fixtureOptions(ssrc))
+				if err != nil || !sres.OK() {
+					t.Fatalf("single-package translation of %s failed: %v", file, err)
+				}
+				sgot, scode := runGBC(t, sres.Files, args, stdin)
+				if sgot != got || scode != code {
+					t.Errorf("module and single-package translations differ (exit %d, %d)\n--- module ---\n%s\n--- single ---\n%s", code, scode, got, sgot)
+				}
 			}
 		})
 	}

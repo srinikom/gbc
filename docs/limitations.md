@@ -18,8 +18,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   wg.Done() }()` shape, `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, `errors.As` only right
   after `var target T` as a whole `if` condition or `ok := ...` value
-  and `Unwrap` methods only returning a receiver field (0028), single
-  `package main` with standard imports only; `defer w.Flush()` becomes
+  and `Unwrap` methods only returning a receiver field (0028);
+  modules with local packages translate (M35, 0031) but third-party
+  imports are rejected, and a package's translation can depend on its
+  importers (whole-module analysis); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow.
 
