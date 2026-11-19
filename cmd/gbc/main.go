@@ -102,7 +102,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage: gbc <command> [flags] <file.go|dir>...
 
 commands:
-  check    type, move and borrow check only
+  check    type, move and borrow check only (a library package too)
   build    compile to an executable (-o name)
   run      compile and run
   emit-c   print generated C
@@ -197,7 +197,12 @@ func main() {
 	default:
 		usage()
 	}
-	res := driver.CompilePaths(fs.Args())
+	var res *driver.Result
+	if cmd == "check" {
+		res = driver.CheckPaths(fs.Args()) // a library package too (0031)
+	} else {
+		res = driver.CompilePaths(fs.Args())
+	}
 	if cmd == "ir" && !res.OK() && res.Prog != nil {
 		// show the IR the borrow checker rejected, for debugging
 		for _, f := range res.Prog.Funcs {

@@ -277,6 +277,7 @@ $ go build -o gbc ./cmd/gbc
 $ ./gbc run examples.go
 $ ./gbc run ./myprog        # a main package directory (imports via go.mod)
 $ ./gbc check prog.go       # diagnostics only
+$ ./gbc check ./mylib       # check a library package (no main needed)
 $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
 $ ./gbc build -tsan prog.go     # ThreadSanitizer

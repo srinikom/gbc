@@ -38,6 +38,11 @@ type Loader struct {
 	// written in GBC (nil: not a standard-library package).
 	Std func(path string) map[string][]byte
 
+	// Library allows a root package that is not package main (gbc check
+	// on a library, docs/design/0031-translate-modules.md decision 3):
+	// it is loaded with Main false.
+	Library bool
+
 	// Missing maps import paths that could not be resolved to the reason
 	// (reported by the type checker at each import).
 	Missing map[string]string
@@ -50,7 +55,8 @@ type Loader struct {
 }
 
 // LoadProgram parses the main package (a directory or files of one
-// directory) and every package it imports.
+// directory) and every package it imports. With l.Library, the root may
+// be a library package.
 func (l *Loader) LoadProgram(paths []string) []*LoadedPackage {
 	l.state = map[string]int{}
 	l.byPath = map[string]*LoadedPackage{}
@@ -80,6 +86,9 @@ func (l *Loader) LoadProgram(paths []string) []*LoadedPackage {
 		}
 	}
 	main := &LoadedPackage{Path: mainPath, Dir: dir, Files: files, Main: true}
+	if l.Library && files[0].Name.Name != "main" {
+		main.Main = false
+	}
 	l.state[mainPath] = 1
 	l.stack = []string{mainPath}
 	l.imports(main)

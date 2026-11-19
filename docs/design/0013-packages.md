@@ -30,6 +30,11 @@ myprog/
   ("cannot find package"); there are no third-party dependencies (`go.mod`
   `require` lines are ignored, and a module that needs them is rejected at
   the import).
+* `gbc check DIR` also accepts a **library** package (any package other
+  than `main`, M35, 0031 decision 3): it type-checks and borrow-checks the
+  package and its imports exactly as when they are imported by a program,
+  without requiring `func main` and without generating code. `gbc build`
+  and `gbc run` still require `package main`.
 * One package per directory: every non-test `.go` file of the directory,
   all with the same `package` clause. An imported directory must not be
   `package main`. The package name need not equal the last path element;

@@ -76,6 +76,11 @@ README.md §Testing and `make help`. Fixture conventions:
   a panicking initializer) and 6 rejected programs with 51 annotations
   (unexported access, import cycles, unresolvable imports, global type
   rules, writes/moves/mutable borrows of globals, initialization cycles).
+  Library packages checked with `gbc check` (0031 decision 3,
+  `TestPkgLibFixtures`): `pkgs/lib/` — 1 library module (local import,
+  generics, borrowed results) that checks without `func main` and that
+  `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
+  annotations (borrow errors in the library and its sub-package).
 * `testdata/fail/` — 80 programs, 639 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument

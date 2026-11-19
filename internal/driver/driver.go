@@ -101,11 +101,39 @@ func CompilePaths(paths []string) *Result {
 	return compilePackages(r, pkgs, l.Missing)
 }
 
+// CheckPaths type-checks and borrow-checks a package (a directory or
+// files of one directory) and the packages it imports, like CompilePaths,
+// but the package may also be a library: then it needs no func main and
+// no code is generated (gbc check, docs/design/0031-translate-modules.md
+// decision 3).
+func CheckPaths(paths []string) *Result {
+	fset := token.NewFileSet()
+	diags := diag.NewList(fset)
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
+	start := time.Now()
+	l := newLoader(fset, diags)
+	l.Library = true
+	pkgs := l.LoadProgram(paths)
+	r.Timing["parse"] = time.Since(start)
+	if diags.HasErrors() {
+		return r
+	}
+	if !pkgs[len(pkgs)-1].Main {
+		return checkPackages(r, pkgs, l.Missing, false)
+	}
+	return compilePackages(r, pkgs, l.Missing)
+}
+
 func newLoader(fset *token.FileSet, diags *diag.List) *frontend.Loader {
 	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage, Std: stdlib.Files}
 }
 
-func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string) (res *Result) {
+func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string) *Result {
+	return checkPackages(r, pkgs, missing, true)
+}
+
+// checkPackages checks the packages and, with gen, generates C.
+func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string, gen bool) (res *Result) {
 	defer func() {
 		if p := recover(); p != nil {
 			r.Diags.Add(token.Position{}, diag.Internal, fmt.Sprintf("internal compiler error: %v\n%s", p, debug.Stack()))
@@ -141,6 +169,9 @@ func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[stri
 	phase("check", func() { info = types.CheckProgram(r.Fset, srcs, r.Diags) })
 	phase("lower", func() { r.Prog = ir.Build(info) })
 	phase("borrow", func() { borrow.Check(r.Prog, r.Diags) })
+	if !gen {
+		return r
+	}
 	phase("codegen", func() {
 		r.Out = codegen.Generate(r.Prog)
 		r.C = r.Out.C

@@ -244,7 +244,7 @@ func TestFailFixtures(t *testing.T) {
 		file := file
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".go"), func(t *testing.T) {
 			t.Parallel()
-			failFixture(t, file, []string{file})
+			failFixture(t, file, []string{file}, CompilePaths)
 		})
 	}
 }
@@ -269,12 +269,67 @@ func TestPkgFailFixtures(t *testing.T) {
 				}
 				return nil
 			})
-			failFixture(t, dir, files)
+			failFixture(t, dir, files, CompilePaths)
 		})
 	}
 }
 
-func failFixture(t *testing.T, target string, files []string) {
+// goFiles lists the .go files below dir.
+func goFiles(dir string) []string {
+	var files []string
+	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if err == nil && strings.HasSuffix(p, ".go") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	return files
+}
+
+// TestPkgLibFixtures checks library packages with gbc check
+// (docs/design/0031-translate-modules.md decision 3): each
+// testdata/pkgs/lib/NAME/ is a module whose root package is not package
+// main; CheckPaths must accept it (and its local imports) without a func
+// main, while CompilePaths (gbc build/run) still requires package main.
+// testdata/pkgs/libfail/NAME/ libraries carry // ERROR annotations in any
+// of their files.
+func TestPkgLibFixtures(t *testing.T) {
+	root := repoRoot(t)
+	mods, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "lib", "*", "go.mod"))
+	if len(mods) == 0 {
+		t.Fatal("no library fixtures")
+	}
+	for _, mod := range mods {
+		dir := filepath.Dir(mod)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			res := CheckPaths([]string{dir})
+			if !res.OK() {
+				t.Fatalf("gbc check on the library failed:\n%s", res.Diags.String())
+			}
+			if res.C != "" || res.Out != nil {
+				t.Errorf("gbc check on a library generated code")
+			}
+			res = CompilePaths([]string{dir})
+			if res.OK() || !strings.Contains(res.Diags.String(), "the program's package must be package main") {
+				t.Errorf("gbc build on a library: want the package-main error, got:\n%s", res.Diags.String())
+			}
+		})
+	}
+	fails, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "libfail", "*", "go.mod"))
+	if len(fails) == 0 {
+		t.Fatal("no library fail fixtures")
+	}
+	for _, mod := range fails {
+		dir := filepath.Dir(mod)
+		t.Run("fail/"+filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			failFixture(t, dir, goFiles(dir), CheckPaths)
+		})
+	}
+}
+
+func failFixture(t *testing.T, target string, files []string, compile func([]string) *Result) {
 	type want struct {
 		file     string
 		line     int
@@ -294,7 +349,7 @@ func failFixture(t *testing.T, target string, files []string) {
 	if len(wants) == 0 {
 		t.Fatal("fixture has no // ERROR annotations")
 	}
-	res := CompilePaths([]string{target})
+	res := compile([]string{target})
 	if res.OK() {
 		t.Fatal("expected compile errors, got none")
 	}
