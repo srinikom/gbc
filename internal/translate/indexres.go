@@ -322,7 +322,7 @@ func (t *translator) localFresh(fd *ast.FuncDecl, taken map[string]bool, base st
 		if i > 1 {
 			name = fmt.Sprintf("%s%d", base, i)
 		}
-		if !used[name] && !taken[name] && t.pkg.Scope().Lookup(name) == nil {
+		if !used[name] && !taken[name] && !t.declared(name) {
 			taken[name] = true
 			return name
 		}

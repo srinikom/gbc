@@ -131,7 +131,7 @@ func (t *translator) planMutexes() {
 					switch {
 					case mu.IsField():
 						p.kind = muField
-					case mu.Parent() == t.pkg.Scope():
+					case t.global(mu):
 						p.kind = muGlobal
 					default:
 						p.kind = muLocal
@@ -300,10 +300,10 @@ func (t *translator) planGuarded(p *mutexPlan) {
 				if v == nil || v == p.mu || v.IsField() || (r.from <= v.Pos() && v.Pos() < r.to) {
 					return true
 				}
-				if p.kind == muGlobal && v.Parent() != t.pkg.Scope() {
+				if p.kind == muGlobal && !t.global(v) {
 					return true
 				}
-				if p.kind == muLocal && v.Parent() == t.pkg.Scope() {
+				if p.kind == muLocal && t.global(v) {
 					return true
 				}
 				if isWrite(id) {
@@ -335,7 +335,7 @@ func (t *translator) planGuarded(p *mutexPlan) {
 
 func (t *translator) freshTypeName(base string) string {
 	name := base
-	for i := 2; t.pkg.Scope().Lookup(name) != nil || t.usedName(name); i++ {
+	for i := 2; t.declared(name) || t.usedName(name); i++ {
 		name = fmt.Sprintf("%s%d", base, i)
 	}
 	return name

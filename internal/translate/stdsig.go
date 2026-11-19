@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"sort"
-	"strings"
 	"sync"
 
 	"gbc/stdlib"
@@ -53,7 +52,7 @@ func loadStdSigs() map[string]*stdSig {
 				names = append(names, n)
 			}
 			sort.Strings(names)
-			pkg := path[strings.LastIndex(path, "/")+1:]
+			pkg := path // keys by import path (0031 decision 7)
 			for _, n := range names {
 				f, err := parser.ParseFile(fset, n, files[n], 0)
 				if err != nil {

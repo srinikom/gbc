@@ -50,15 +50,20 @@ func (d Diag) String() string {
 
 // Result is the outcome of a translation.
 type Result struct {
-	Files    map[string][]byte // base name -> GBC source (gofmt-formatted)
-	Errors   []Diag            // translation failed if non-empty
-	Warnings []Diag            // inexact clones (-clone) and rc rewrites (-rc)
+	// Files maps output names to GBC sources (gofmt-formatted): base
+	// names for one package; paths relative to the module root, plus
+	// go.mod, when several packages are translated (0031 decision 4).
+	Files    map[string][]byte
+	Packages int    // number of translated packages
+	Errors   []Diag // translation failed if non-empty
+	Warnings []Diag // inexact clones (-clone) and rc rewrites (-rc)
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
 
-// Translate translates one package main given as files of one directory
-// or as a directory.
+// Translate translates a package given as files of one directory or as a
+// directory, together with every package of its module that it imports
+// (docs/design/0031-translate-modules.md).
 func Translate(paths []string, opts Options) (*Result, error) {
 	var files []string
 	for _, p := range paths {
@@ -67,12 +72,7 @@ func Translate(paths []string, opts Options) (*Result, error) {
 			return nil, err
 		}
 		if st.IsDir() {
-			ms, _ := filepath.Glob(filepath.Join(p, "*.go"))
-			for _, m := range ms {
-				if !strings.HasSuffix(m, "_test.go") {
-					files = append(files, m)
-				}
-			}
+			files = append(files, goFilesIn(p)...)
 		} else {
 			files = append(files, p)
 		}
@@ -81,6 +81,12 @@ func Translate(paths []string, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("no Go files in %v", paths)
 	}
 	sort.Strings(files)
+	dir := filepath.Dir(files[0])
+	for _, f := range files {
+		if filepath.Dir(f) != dir {
+			return nil, fmt.Errorf("one package per translation (got files of %s and %s)", dir, filepath.Dir(f))
+		}
+	}
 	srcs := map[string][]byte{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
@@ -89,20 +95,41 @@ func Translate(paths []string, opts Options) (*Result, error) {
 		}
 		srcs[f] = b
 	}
-	return TranslateSources(files, srcs, opts)
+	mod, err := findModule(dir)
+	if err != nil {
+		return nil, err
+	}
+	pkgs, err := loadModule(mod, dir, files, srcs)
+	if err != nil {
+		return nil, err
+	}
+	return translatePkgs(mod, pkgs, srcs, opts)
 }
 
-// TranslateSources translates in-memory files (names in order).
+// TranslateSources translates in-memory files (names in order) of one
+// package.
 func TranslateSources(names []string, srcs map[string][]byte, opts Options) (*Result, error) {
-	t := &translator{opts: opts, fset: token.NewFileSet()}
-	for _, n := range names {
-		f, err := parser.ParseFile(t.fset, n, srcs[n], parser.ParseComments)
-		if err != nil {
-			return nil, err
+	return translatePkgs(module{}, []srcPkg{{path: "main", files: names}}, srcs, opts)
+}
+
+func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (*Result, error) {
+	t := &translator{opts: opts, fset: token.NewFileSet(), mod: mod, srcPkgs: pkgs}
+	for pi, p := range pkgs {
+		for _, n := range p.files {
+			f, err := parser.ParseFile(t.fset, n, srcs[n], parser.ParseComments)
+			if err != nil {
+				return nil, err
+			}
+			t.files = append(t.files, f)
+			t.srcs = append(t.srcs, srcs[n])
+			t.names = append(t.names, n)
+			t.pkgOfFile = append(t.pkgOfFile, pi)
 		}
-		t.files = append(t.files, f)
-		t.srcs = append(t.srcs, srcs[n])
-		t.names = append(t.names, n)
+	}
+	t.curFile = -1
+	t.unsupported()
+	if len(t.errs) > 0 {
+		return &Result{Errors: t.errs, Packages: len(pkgs)}, nil
 	}
 	if err := t.typecheck(); err != nil {
 		return nil, err
@@ -117,8 +144,17 @@ type translator struct {
 	files     []*ast.File
 	srcs      [][]byte
 	names     []string
-	pkg       *types.Package
+	pkg       *types.Package // the root package
 	info      *types.Info
+
+	// modules (0031): the translated packages in dependency order (root
+	// last), the package of each file, and the file being generated
+	mod       module
+	srcPkgs   []srcPkg
+	pkgs      []*types.Package
+	localPkgs map[*types.Package]bool
+	pkgOfFile []int
+	curFile   int
 
 	parent   map[ast.Node]ast.Node
 	uses     map[*types.Var][]*ast.Ident
@@ -171,7 +207,7 @@ type translator struct {
 	ed        []*editor
 	handled   map[*ast.Ident]bool
 	tmp       int
-	boxes     map[string]string // generated box helpers
+	boxes     map[int]map[string]string // generated helpers per file
 	outGuards map[outKey]string
 	errs      []Diag
 	warns     []Diag
@@ -188,23 +224,38 @@ func (t *translator) typecheck() error {
 		Scopes:     map[ast.Node]*types.Scope{},
 	}
 	var errs []string
-	conf := types.Config{Importer: importer.Default(), Error: func(err error) { errs = append(errs, err.Error()) }}
-	pkg, _ := conf.Check("main", t.fset, t.files, t.info)
+	check := func(std types.Importer) {
+		imp := &modImporter{local: map[string]*types.Package{}, std: std}
+		t.pkgs, t.localPkgs = nil, map[*types.Package]bool{}
+		start := 0
+		for _, sp := range t.srcPkgs {
+			conf := types.Config{Importer: imp, Error: func(err error) { errs = append(errs, err.Error()) }}
+			files := t.files[start : start+len(sp.files)]
+			start += len(sp.files)
+			pkg, _ := conf.Check(sp.path, t.fset, files, t.info)
+			imp.local[sp.path] = pkg
+			t.pkgs = append(t.pkgs, pkg)
+			t.localPkgs[pkg] = true
+		}
+	}
+	check(importer.Default())
 	if len(errs) > 0 {
 		// retry with the source importer (no export data available)
 		errs = nil
 		t.info.Types, t.info.Defs, t.info.Uses = map[ast.Expr]types.TypeAndValue{}, map[*ast.Ident]types.Object{}, map[*ast.Ident]types.Object{}
 		t.info.Selections, t.info.Implicits, t.info.Scopes = map[*ast.SelectorExpr]*types.Selection{}, map[ast.Node]types.Object{}, map[ast.Node]*types.Scope{}
-		conf.Importer = importer.ForCompiler(t.fset, "source", nil)
-		pkg, _ = conf.Check("main", t.fset, t.files, t.info)
+		check(importer.ForCompiler(t.fset, "source", nil))
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("the input is not a valid Go program:\n\t%s", strings.Join(errs, "\n\t"))
 	}
-	if pkg.Name() != "main" {
-		return fmt.Errorf("gbc translate expects package main, got package %s", pkg.Name())
+	for i, p := range t.pkgs[:len(t.pkgs)-1] {
+		if p.Name() == "main" {
+			return fmt.Errorf("import %q is a program (package main), not an importable package", t.srcPkgs[i].path)
+		}
 	}
-	t.pkg = pkg
+	// the root may be a library package (0031 decision 2)
+	t.pkg = t.pkgs[len(t.pkgs)-1]
 	t.parent = map[ast.Node]ast.Node{}
 	t.uses = map[*types.Var][]*ast.Ident{}
 	t.funcs = map[*types.Func]*ast.FuncDecl{}
@@ -288,7 +339,6 @@ func (t *translator) run() *Result {
 	t.warnSeen = map[string]bool{}
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
-	t.unsupported()
 	t.planMutexes()
 	t.planGlobals()
 	t.planBorrowStructs()
@@ -302,7 +352,7 @@ func (t *translator) run() *Result {
 		t.generate()
 		errs := append(pre, t.errs...)
 		sort.SliceStable(errs, func(i, j int) bool { return lessPos(errs[i].Pos, errs[j].Pos) })
-		return &Result{Errors: errs}
+		return &Result{Errors: errs, Packages: len(t.srcPkgs)}
 	}
 	var outs []*rendered
 	var gdiags []gbcDiag
@@ -311,7 +361,7 @@ func (t *translator) run() *Result {
 		t.errs = nil
 		outs = t.generate()
 		if len(t.errs) > 0 {
-			return &Result{Errors: t.errs}
+			return &Result{Errors: t.errs, Packages: len(t.srcPkgs)}
 		}
 		gdiags = t.gbcCheck(outs)
 		if len(gdiags) == 0 {
@@ -321,7 +371,7 @@ func (t *translator) run() *Result {
 			break
 		}
 	}
-	res := &Result{Files: map[string][]byte{}, Warnings: t.warns}
+	res := &Result{Files: map[string][]byte{}, Warnings: t.warns, Packages: len(t.srcPkgs)}
 	for _, d := range gdiags {
 		res.Errors = append(res.Errors, t.explain(outs, d))
 	}
@@ -330,7 +380,10 @@ func (t *translator) run() *Result {
 		if f, err := format.Source(text); err == nil {
 			text = f
 		}
-		res.Files[filepath.Base(t.names[i])] = text
+		res.Files[t.outName(i)] = text
+	}
+	if len(t.srcPkgs) > 1 {
+		res.Files["go.mod"] = t.mod.gomod
 	}
 	sort.Slice(res.Errors, func(i, j int) bool { return lessPos(res.Errors[i].Pos, res.Errors[j].Pos) })
 	return res
@@ -373,12 +426,21 @@ func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
 	var paths []string
 	byPath := map[string]int{}
 	for i, r := range outs {
-		p := filepath.Join(dir, filepath.Base(t.names[i]))
+		p := filepath.Join(dir, filepath.FromSlash(t.outName(i)))
+		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, []byte(r.text.String()), 0o644)
-		paths = append(paths, p)
+		if t.pkgOfFile[i] == len(t.srcPkgs)-1 {
+			paths = append(paths, p)
+		}
 		byPath[p] = i
 	}
-	res := driver.CompilePaths(paths)
+	if len(t.srcPkgs) > 1 {
+		// a module: check the root package (main or library) with its
+		// local imports resolved against the copied go.mod (0031)
+		os.WriteFile(filepath.Join(dir, "go.mod"), t.mod.gomod, 0o644)
+		paths = []string{filepath.Dir(paths[0])}
+	}
+	res := driver.CheckPaths(paths)
 	if res.OK() {
 		return nil
 	}
@@ -535,8 +597,20 @@ func (t *translator) warnf(pos token.Pos, format string, args ...any) {
 	}
 }
 
+// qualifier names a package in the file being generated: its own
+// package unqualified, others by the file's import name (renamed imports
+// keep their name, 0031 decision 7).
 func (t *translator) qualifier(p *types.Package) string {
-	if p == t.pkg {
+	own := t.pkg
+	if t.curFile >= 0 {
+		own = t.pkgs[t.pkgOfFile[t.curFile]]
+		for _, is := range t.files[t.curFile].Imports {
+			if path, _ := strconv.Unquote(is.Path.Value); path == p.Path() && is.Name != nil && is.Name.Name != "_" && is.Name.Name != "." {
+				return is.Name.Name
+			}
+		}
+	}
+	if p == own {
 		return ""
 	}
 	return p.Name()
@@ -704,8 +778,9 @@ func (t *translator) funcOf(e ast.Expr) *types.Func {
 	return nil
 }
 
-// qualifiedName is "pkg.F" for package functions and "pkg.T.M" for
-// methods of named types of other packages.
+// qualifiedName is "path.F" for package functions and "path.T.M" for
+// methods of named types of other packages, by import path (a local
+// package named like a standard one is not confused with it, 0031).
 func qualifiedName(fn *types.Func) string {
 	if fn.Pkg() == nil {
 		return fn.Name()
@@ -717,11 +792,11 @@ func qualifiedName(fn *types.Func) string {
 			rt = p.Elem()
 		}
 		if n, ok := rt.(*types.Named); ok {
-			return fn.Pkg().Name() + "." + n.Obj().Name() + "." + fn.Name()
+			return fn.Pkg().Path() + "." + n.Obj().Name() + "." + fn.Name()
 		}
 		return ""
 	}
-	return fn.Pkg().Name() + "." + fn.Name()
+	return fn.Pkg().Path() + "." + fn.Name()
 }
 
 func isBlank(e ast.Expr) bool {

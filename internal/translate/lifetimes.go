@@ -727,7 +727,7 @@ func (t *translator) storeKind(e ast.Expr, m mode) storeKindT {
 		}
 	case *ast.Ident:
 		v, _ := t.info.Uses[x].(*types.Var)
-		if v == nil || v.Parent() == t.pkg.Scope() {
+		if v == nil || t.global(v) {
 			return storeOwns
 		}
 		if _, isSlice := v.Type().Underlying().(*types.Slice); !isSlice {
@@ -918,7 +918,7 @@ func (t *translator) derivedFrom(e ast.Expr, recv *types.Var, body *ast.BlockStm
 		}
 	case *ast.Ident:
 		v, _ := t.info.Uses[x].(*types.Var)
-		if v == nil || v == recv || v.Parent() == t.pkg.Scope() {
+		if v == nil || v == recv || t.global(v) {
 			return nil, false
 		}
 		var fs []fieldRef

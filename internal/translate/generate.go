@@ -20,7 +20,8 @@ func (t *translator) generate() []*rendered {
 	t.tmp = 0
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
-	for _, f := range t.files {
+	for fi, f := range t.files {
+		t.curFile = fi
 		t.genSignatures(f)
 		t.genTypes(f)
 		t.genBorrowStructs(f)
@@ -100,8 +101,11 @@ func (t *translator) generate() []*rendered {
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}
 	}
-	if h := t.boxHelpers(); h != "" {
-		t.ed[0].insertStmt(len(t.ed[0].src), h)
+	t.curFile = -1
+	for i := range t.files {
+		if h := t.boxHelpers(i); h != "" {
+			t.ed[i].insertStmt(len(t.ed[i].src), h)
+		}
 	}
 	outs := make([]*rendered, len(t.ed))
 	for i, e := range t.ed {
@@ -170,7 +174,7 @@ func (t *translator) stdPtr(ty types.Type) bool {
 		return false
 	}
 	n, ok := p.Elem().(*types.Named)
-	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg() != t.pkg
+	return ok && n.Obj().Pkg() != nil && !t.local(n.Obj().Pkg())
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.
@@ -939,7 +943,7 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 				if v == nil {
 					return false
 				}
-				if v.Parent() == t.pkg.Scope() {
+				if t.global(v) {
 					return true
 				}
 				return t.effects(v)&effEscape != 0
@@ -948,7 +952,7 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 		}
 	case *ast.ValueSpec:
 		if v := t.definedBy(e); v != nil {
-			return v.Parent() == t.pkg.Scope() || t.effects(v)&effEscape != 0
+			return t.global(v) || t.effects(v)&effEscape != 0
 		}
 	}
 	return false

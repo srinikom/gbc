@@ -49,7 +49,7 @@ func (t *translator) isWGGo(call *ast.CallExpr) bool {
 		return false
 	}
 	v, _ := t.info.Uses[id].(*types.Var)
-	return v != nil && v.Parent() != t.pkg.Scope() && !isPointer(v.Type())
+	return v != nil && !t.global(v) && !isPointer(v.Type())
 }
 
 // genPatterns applies the pattern rewrites of 0016 to one file.
@@ -120,7 +120,7 @@ func (t *translator) genPatterns(f *ast.File) {
 		}
 		if p, ok := t.typeOf(se.X).(*types.Pointer); ok {
 			if nt, ok := p.Elem().(*types.Named); ok && nt.Obj().Pkg() != nil && nt.Obj().Pkg().Path() == "os" && nt.Obj().Name() == "File" {
-				if v := t.varOf(se.X); v != nil && v.Parent() != t.pkg.Scope() {
+				if v := t.varOf(se.X); v != nil && !t.global(v) {
 					t.replaceNode(d, "")
 				}
 			}

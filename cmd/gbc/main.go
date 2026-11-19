@@ -10,7 +10,8 @@
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
 //	gbc translate [-o dir] [-clone] [-rc] <file.go|dir>...
-//	                                     translate a Go program to GBC
+//	                                     translate a Go package (and the
+//	                                     local packages it imports) to GBC
 package main
 
 import (
@@ -55,6 +56,11 @@ func translateCmd(args []string) {
 	if !res.OK() && !*partial {
 		os.Exit(1)
 	}
+	if res.Packages > 1 && *out == "" {
+		// a module's packages need a directory tree (0031 decision 4)
+		fmt.Fprintln(os.Stderr, "gbc translate: translating several packages needs -o DIR")
+		os.Exit(1)
+	}
 	names := make([]string, 0, len(res.Files))
 	for n := range res.Files {
 		names = append(names, n)
@@ -68,11 +74,12 @@ func translateCmd(args []string) {
 			os.Stdout.Write(res.Files[n])
 			continue
 		}
-		if err := os.MkdirAll(*out, 0o755); err != nil {
+		dst := filepath.Join(*out, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		if err := os.WriteFile(filepath.Join(*out, n), res.Files[n], 0o644); err != nil {
+		if err := os.WriteFile(dst, res.Files[n], 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -109,7 +116,7 @@ commands:
   ir       print the intermediate representation
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)
-  translate  translate a Go program (package main) to GBC
+  translate  translate a Go package and its module's imports to GBC
              (-o dir: write files there; -clone: allow clones that
              differ from Go's sharing; -rc: share aliased pointers
              through rc[cell[T]]; -partial: write the output even

@@ -152,7 +152,7 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 			}
 			return nil, false, false
 		}
-		if v.Parent() == t.pkg.Scope() {
+		if t.global(v) {
 			return nil, false, false
 		}
 		// a local assigned only derived values
@@ -270,7 +270,7 @@ func (t *translator) escapesOtherwise(fd *ast.FuncDecl, v *types.Var) bool {
 					// anything else (a field, a global) escapes
 					if len(p.Lhs) == len(p.Rhs) {
 						if id, ok := p.Lhs[0].(*ast.Ident); ok && (p.Tok == token.DEFINE || t.info.Uses[id] != nil) {
-							if lv, _ := t.info.ObjectOf(id).(*types.Var); lv != nil && lv.Parent() != t.pkg.Scope() {
+							if lv, _ := t.info.ObjectOf(id).(*types.Var); lv != nil && !t.global(lv) {
 								continue
 							}
 						}

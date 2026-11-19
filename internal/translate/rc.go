@@ -36,7 +36,7 @@ func (t *translator) markRC(ty types.Type, at token.Pos) bool {
 		return false
 	}
 	n, ok := p.Elem().(*types.Named)
-	if !ok || n.Obj().Pkg() != t.pkg || t.rcTypes[n.Obj()] {
+	if !ok || !t.local(n.Obj().Pkg()) || t.rcTypes[n.Obj()] {
 		return false
 	}
 	t.rcTypes[n.Obj()] = true
@@ -228,9 +228,6 @@ func isStable(e ast.Expr) bool {
 func (t *translator) rcStepHelper(pt types.Type, field string, ft types.Type) string {
 	elem := t.rcElem(pt).Obj().Name()
 	name := "_rc_" + elem + "_" + field
-	if t.boxes == nil {
-		t.boxes = map[string]string{}
-	}
-	t.boxes[name] = fmt.Sprintf("func %s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, t.gbcType(pt), t.gbcType(ft), field)
+	t.addHelper(name, fmt.Sprintf("func %s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, t.gbcType(pt), t.gbcType(ft), field))
 	return name
 }

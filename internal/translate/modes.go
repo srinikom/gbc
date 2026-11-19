@@ -46,8 +46,11 @@ func (t *translator) unsupported() {
 	for _, f := range t.files {
 		for _, imp := range f.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
+			if t.mod.isLocalPath(p) {
+				continue // translated with the root (0031)
+			}
 			if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
-				t.errorf(imp.Pos(), "import %q: only standard packages can be translated", p)
+				t.errorf(imp.Pos(), "import %q: not a standard or local package", p)
 			}
 		}
 	}
@@ -806,9 +809,18 @@ func (t *translator) unifyMethods() bool {
 	}
 	byIface := map[*types.Func][]impl{}
 	var ifaces []*types.Func
-	scope := t.pkg.Scope()
-	for _, name := range scope.Names() {
-		tn, ok := scope.Lookup(name).(*types.TypeName)
+	type named struct {
+		scope *types.Scope
+		name  string
+	}
+	var tnames []named
+	for _, p := range t.pkgs {
+		for _, name := range p.Scope().Names() {
+			tnames = append(tnames, named{p.Scope(), name})
+		}
+	}
+	for _, nm := range tnames {
+		tn, ok := nm.scope.Lookup(nm.name).(*types.TypeName)
 		if !ok {
 			continue
 		}
@@ -1083,7 +1095,7 @@ func (t *translator) freshName(n ast.Node, base string) string {
 		if i > 1 {
 			name = fmt.Sprintf("_%s%d", base, i)
 		}
-		if t.pkg.Scope().Lookup(name) == nil && !t.usedName(name) && !t.freshTaken[name] {
+		if !t.declared(name) && !t.usedName(name) && !t.freshTaken[name] {
 			t.freshTaken[name] = true
 			t.freshNames[key] = name
 			return name

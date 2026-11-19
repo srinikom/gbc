@@ -37,7 +37,7 @@ func (t *translator) planGlobals() {
 	writes := map[*types.Var][]*ast.Ident{}
 	var order []*types.Var
 	for v, ids := range t.uses {
-		if v.Parent() != t.pkg.Scope() || t.guardedBy[v] != nil || v == nil {
+		if v == nil || !t.global(v) || t.guardedBy[v] != nil {
 			continue
 		}
 		if _, ok := t.mutexes[v]; ok {
@@ -294,11 +294,8 @@ func (t *translator) genAtomicUse(ap *atomicPlan, id *ast.Ident) {
 // atomicHelper generates a function returning an atomic holding v.
 func (t *translator) atomicHelper(ap *atomicPlan) string {
 	name := "_new_" + strings.ReplaceAll(ap.typ, ".", "_")
-	if t.boxes == nil {
-		t.boxes = map[string]string{}
-	}
 	vt := strings.ToLower(strings.TrimPrefix(ap.typ, "atomic."))
-	t.boxes[name] = fmt.Sprintf("func %s(v %s) %s {\n\tvar a %s\n\ta.Store(v)\n\treturn a\n}\n", name, vt, ap.typ, ap.typ)
+	t.addHelper(name, fmt.Sprintf("func %s(v %s) %s {\n\tvar a %s\n\ta.Store(v)\n\treturn a\n}\n", name, vt, ap.typ, ap.typ))
 	return name
 }
 
