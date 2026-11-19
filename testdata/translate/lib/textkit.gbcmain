@@ -1,0 +1,23 @@
+// A hand-written GBC program using the translated library (0031
+// decision 2); its Go twin is textkit.gomain.
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"example.com/textkit"
+)
+
+func main() {
+	c := textkit.NewCounter()
+	c.Add(&"The cat saw the dog. The dog ran!")
+	c.Add(&"a cat, a hat")
+	fmt.Println(c.Count(&"the"), c.Count(&"DOG"), c.Count(&"cow"))
+	top := c.Top(3)
+	fmt.Println(strings.Join(top[:], &" "))
+	lines := textkit.Wrap(&"ownership makes cleanup deterministic and borrowing keeps it cheap", 20)
+	for i := range lines {
+		fmt.Printf("[%s]\n", lines[i])
+	}
+}

@@ -299,3 +299,80 @@ func exportedNames(t *testing.T, name string, src []byte, names map[string]map[s
 		}
 	}
 }
+
+// TestTranslateLibrary: library roots (0031 decision 2). Each
+// testdata/translate/lib/NAME/ is a Go module whose root package is a
+// library (with local imports). Its translation must equal the golden
+// tree NAME.gbc.golden/, be identical when translated again and pass gbc
+// check without a main; the hand-written GBC program NAME.gbcmain, placed
+// in cmd/demo of the translated module, must build, run leak-free and
+// print what its Go twin NAME.gomain prints against the original library.
+func TestTranslateLibrary(t *testing.T) {
+	dirs := modFixtures(t, "lib")
+	if len(dirs) == 0 {
+		t.Fatal("no library fixtures")
+	}
+	for _, dir := range dirs {
+		dir := dir
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			res, err := Translate([]string{dir}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.OK() {
+				t.Fatalf("translation failed:\n%s", diagList(res.Errors))
+			}
+			again, err := Translate([]string{dir}, Options{})
+			if err != nil || !sameTree(again.Files, res.Files) {
+				t.Errorf("a second translation differs (err %v)", err)
+			}
+			golden := dir + ".gbc.golden"
+			if *update {
+				os.RemoveAll(golden)
+				writeTree(t, golden, res.Files)
+			} else if want := readTree(golden); len(want) == 0 {
+				t.Fatalf("missing %s (run with -update)", golden)
+			} else if !sameTree(res.Files, want) {
+				t.Errorf("translation differs from %s", filepath.Base(golden))
+			}
+			out := t.TempDir()
+			writeTree(t, out, res.Files)
+			if _, ok := res.Files["go.mod"]; !ok {
+				gomod, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+				writeTree(t, out, map[string][]byte{"go.mod": gomod})
+			}
+			if r := driver.CheckPaths([]string{out}); !r.OK() {
+				t.Fatalf("gbc check on the translated library:\n%s", r.Diags.String())
+			}
+			if testing.Short() {
+				return
+			}
+			gbcMain, err := os.ReadFile(dir + ".gbcmain")
+			if err != nil {
+				t.Fatal(err)
+			}
+			goMain, err := os.ReadFile(dir + ".gomain")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeTree(t, out, map[string][]byte{"cmd/demo/main.go": gbcMain})
+			res2 := driver.CompilePaths([]string{filepath.Join(out, "cmd", "demo")})
+			if !res2.OK() {
+				t.Fatalf("GBC main does not compile against the translated library:\n%s", res2.Diags.String())
+			}
+			exe := filepath.Join(t.TempDir(), "prog")
+			if err := driver.BuildBinary(res2.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: os.Getenv("GBC_SANITIZE") == "1"}); err != nil {
+				t.Fatal(err)
+			}
+			got, code := run(t, exec.Command(exe), nil)
+			goDir := t.TempDir()
+			writeTree(t, goDir, readTree(dir))
+			writeTree(t, goDir, map[string][]byte{"cmd/demo/main.go": goMain})
+			want, wcode := runGoModule(t, filepath.Join(goDir, "cmd", "demo"), nil, nil)
+			if got != want || code != wcode {
+				t.Errorf("output differs (gbc exit %d, go exit %d)\n--- gbc ---\n%s\n--- go ---\n%s", code, wcode, got, want)
+			}
+		})
+	}
+}

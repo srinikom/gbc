@@ -198,7 +198,13 @@ README.md §Testing and `make help`. Fixture conventions:
   package state used from goroutines in main)); rejected modules in
   `mod/fail/` with `// CANNOT` annotations in any package
   (`TestTranslateModulesFail`): 2 (`thirdparty`; `crosspkg`: a move
-  error in main and an aliasing error in the library).
+  error in main and an aliasing error in the library). Library roots
+  (`TestTranslateLibrary`, `testdata/translate/lib/NAME/`): the library
+  module translated on its own must match its golden tree, pass
+  `gbc check` without a main, and a hand-written GBC program
+  (`NAME.gbcmain`) using it must print what its Go twin (`NAME.gomain`)
+  prints with the original library: 1 (`textkit`, with a local
+  sub-package).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
