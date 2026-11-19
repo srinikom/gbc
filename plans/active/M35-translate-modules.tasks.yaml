@@ -75,7 +75,12 @@ tasks:
       - "TestTranslateModules passes under make sanitize (GBC_SANITIZE=1)"
       - "make fuzz FUZZTIME=120s (FuzzTranslate) clean"
       - "0031 Status implemented (M35); 0016 Command and Unresolved questions, gbc_vs_go.md section 11, docs/limitations.md and docs/testing.md updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-19
-    evidence: []
+    evidence:
+      - "testdata/translate/mod/bank (-rc; packages bank, report, main) and mod/inventory (-clone; shop, catalog, main): go run output equals the original single-file programs; TestTranslateModules/bank and /inventory PASS: module translation built with gbc, leak check, equals go run, and equals the single-package translation of testdata/translate/bank.go / inventory.go (// single: directive); -rc rewrites Account in package bank, -clone warnings at main's cat[...] sites; commit 97de9c7"
+      - "GBC_SANITIZE=1 go test ./internal/translate -run 'TestTranslateModules|TestTranslateLibrary|TestTranslateRun': PASS (all 9 modules, textkit, 27 fixtures). Run with PATH=/usr/bin:/bin:/home/linuxbrew/.linuxbrew/bin: with this shell's default PATH Homebrew's ld comes first and every sanitized link fails (also for existing driver fixtures, e.g. TestPkgRunFixtures/basic), an environment issue recorded in progress"
+      - "go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS, 130952 execs; make fuzz FUZZTIME=120s (FuzzCompile, after the inference fix 2acf051): PASS, 2342860 execs"
+      - "0031 Status implemented (M35) with implementation notes; 0016 Command and Unresolved questions, gbc_vs_go.md section 11, docs/limitations.md and docs/testing.md updated"
+      - "make check green (driver 386.7 s, translate 30.6 s)"

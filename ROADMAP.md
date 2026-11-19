@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M35-translate-modules](plans/active/M35-translate-modules.md): Translate multi-package modules. gbc translate accepts a Go module with several local packages (and library packages on their own), translated by one whole-module analysis; gbc check accepts library packages _(4/5 tasks done; approved 2026-11-19)_
+- [M35-translate-modules](plans/active/M35-translate-modules.md): Translate multi-package modules. gbc translate accepts a Go module with several local packages (and library packages on their own), translated by one whole-module analysis; gbc check accepts library packages _(5/5 tasks done; approved 2026-11-19)_
 
 ## Queued
 
