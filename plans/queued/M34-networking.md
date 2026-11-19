@@ -136,7 +136,7 @@ shared handler state), which shape the Go original too.
   sanitize/tsan for the poller; a fuzz target for the HTTP request
   parser; a benchmark (requests/s and memory per idle connection vs Go)
   with a bar to agree on.
-- **Design doc.** Needs a new proposal (`docs/design/0031-networking.md`)
+- **Design doc.** Needs a new proposal (`docs/design/00NN-networking.md`; 0031 is taken by M35)
   accepted before tasks are written.
 
 Tasks are written when this plan is activated, not before.

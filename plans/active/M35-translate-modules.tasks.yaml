@@ -1,0 +1,49 @@
+plan: M35-translate-modules
+tasks:
+  - id: T1
+    description: "gbc check DIR on a non-main package (0031 decision 3): driver entry point and cmd/gbc; build and run still require package main; 0013 updated"
+    deps: []
+    acceptance:
+      - "gbc check on a library directory of a module (no func main) type- and borrow-checks it and its imports and exits 0; testdata/pkgs fixture"
+      - "a borrow error inside a library is reported by gbc check DIR at the library position; testdata/pkgs/fail fixture"
+      - "gbc build and gbc run on a library directory still fail with the package-main error"
+      - "0013 documents gbc check on libraries"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Module loading in the translator (0031 decisions 1, 4, 5, 7, 8): go.mod discovery, local package graph, whole-module go/types check, per-file import names, std signatures by import path, -o output tree with go.mod, -o required for several packages, module-aware check; TestTranslateModules harness"
+    deps: [T1]
+    acceptance:
+      - "testdata/translate/mod/NAME/ modules with golden trees NAME.gbc.golden/; TestTranslateModules translates each (twice, identical), builds with gbc build, runs leak-free and matches go run"
+      - "first fixture: main plus one library package with read-only and mutating methods, a struct type and a function called across packages"
+      - "a third-party import is rejected with \"not a standard or local package\"; a root reaching several packages without -o is rejected with \"translating several packages needs -o DIR\""
+      - "every existing single-package translate golden is unchanged (TestTranslateRun, TestTranslateCorpus)"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Cross-package couplings (0031 decisions 1, 6, 7): -rc across packages, interface mut methods implemented in another package, function values, generics and borrowing structs across packages, library package-level state, renamed imports; generated helpers in the using package; cross-package CANNOT fixtures"
+    deps: [T2]
+    acceptance:
+      - "one testdata/translate/mod fixture per coupling (rc, interface mut, function value, generic function, borrowing struct, package-level state, renamed import); each matches go run, leak-free"
+      - "testdata/translate/mod/fail fixtures: cross-package rejections reported at the Go position in the package where they occur (TestTranslateModulesFail)"
+      - "no exported name is added to any package (checked in the harness: exported identifiers of each output package equal those of its Go input)"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Library roots (0031 decision 2): gbc translate -o out ./lib translates a non-main package and its local imports, verified with T1's library check"
+    deps: [T2]
+    acceptance:
+      - "a fixture translated with its library directory as the root; the output passes gbc check (T1) and a hand-written GBC main using it builds, runs and prints the expected output"
+      - "translating the library root twice gives identical output"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Proof point and docs: bank (-rc) and inventory (-clone) split into modules; sanitize, fuzz; 0016, 0013, 0031, gbc_vs_go section 11, limitations, testing updated"
+    deps: [T3, T4]
+    acceptance:
+      - "testdata/translate/mod/bank (-rc) and mod/inventory (-clone), each the single-package fixture split into 2-3 packages, translate, build, run leak-free and print what go run and the single-package translations print"
+      - "TestTranslateModules passes under make sanitize (GBC_SANITIZE=1)"
+      - "make fuzz FUZZTIME=120s (FuzzTranslate) clean"
+      - "0031 Status implemented (M35); 0016 Command and Unresolved questions, gbc_vs_go.md section 11, docs/limitations.md and docs/testing.md updated"
+    status: todo
+    evidence: []
