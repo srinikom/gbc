@@ -1,0 +1,139 @@
+# 0036 — Files, paths, environment, embed, processes and signals
+
+Status: proposed (M40). Builds on 0014/0015 (stdlib, I/O), 0017
+(scheduler), 0027 (build cache).
+
+## Motivation
+
+Go by Example's file and process programs (defer, panic, reading-files,
+writing-files, file-paths, directories, temporary-files-and-directories,
+environment-variables, embed-directive, spawning-processes,
+execing-processes, signals) need `os` functions GBC lacks (`TempDir`,
+`Mkdir`, `RemoveAll`, `CreateTemp`, `MkdirTemp`, `ReadDir`, `Setenv`,
+`Environ`, `File.Seek`, `File.Sync`, …), `path/filepath`, `io/fs`,
+`//go:embed`, `os/exec`, `syscall.Exec` and `os/signal`.
+
+## Decisions
+
+Taken in the 2026-11-21 planning session (one milestone, ordered tasks;
+embed in all three forms).
+
+1. **`os` and `io` additions** with Go's signatures under 0015's
+   borrowing conventions (paths `ref[string]`, buffers views):
+   `TempDir`, `UserHomeDir`, `Getwd`, `Chdir`, `Mkdir`, `MkdirAll`,
+   `Remove`, `RemoveAll`, `Rename`, `Stat`, `Lstat` (`FileInfo`),
+   `ReadDir` (`[]DirEntry`), `CreateTemp`, `MkdirTemp`, `Setenv`,
+   `Unsetenv`, `Environ`, `Getpid`, `Hostname`, `Executable`;
+   `File.Seek`, `Sync`, `Stat`, `ReadAt`, `WriteAt`, `Truncate`,
+   `ReadDir`; `io.SeekStart/Current/End`, `io.ReadAll`, `io.Copy`.
+   `Setenv` is not thread-safe in libc: it takes the runtime's env lock,
+   and `Getenv` too.
+2. **`path/filepath` and `path`**: ported from Go (pure string code;
+   `Join`, `Split`, `Dir`, `Base`, `Ext`, `Clean`, `Abs`, `Rel`, `IsAbs`,
+   `Match`, `Glob`, `WalkDir`). **`io/fs`**: `FileMode`, `FileInfo`,
+   `DirEntry`, `WalkDirFunc`, `SkipDir`/`SkipAll`, `FS`/`ReadFileFS`/
+   `ReadDirFS` interfaces (for `embed.FS`). The `WalkDir` callback is a
+   borrowing `func` called during the walk (0004).
+3. **`//go:embed`** on package-level `string`, `[]byte` and `embed.FS`
+   variables, with Go's pattern rules (relative to the source file, no
+   `..`, hidden files only with `all:`). The compiler reads the files at
+   build time; their contents and names are part of the build cache key
+   (0027). `string`/`[]byte` variables are initialized at program start
+   (the `[]byte` is owned, mutable as in Go); `embed.FS` is read-only
+   static data implementing `fs.FS`, `ReadFile` (returns an owned copy)
+   and `ReadDir`.
+4. **Blocking system calls in the runtime.** Before a call that can block
+   indefinitely (`waitpid`, reads of pipes and terminals, `open` of
+   FIFOs, `flock`), a worker hands its P to another worker (Go's
+   entersyscall/exitsyscall), so blocking calls no longer stall
+   goroutines on that P. Regular-file I/O keeps the direct path.
+5. **`os/exec`**: `Command` (`*Cmd` with `Path`, `Args`, `Env`, `Dir`,
+   `Stdin`/`Stdout`/`Stderr` as owned `io.Reader`/`io.Writer` boxes),
+   `Run`, `Start`, `Wait`, `Output`, `CombinedOutput`, `StdinPipe`/
+   `StdoutPipe`/`StderrPipe` (owned pipe ends, closed on `Drop`),
+   `LookPath`, `ExitError` (via 0028 `errors.As`). Spawning uses
+   `posix_spawn` (no fork in a threaded process). A `*Cmd` dropped after
+   `Start` without `Wait` waits for the child (no zombies), with a
+   leak-checker warning.
+6. **`syscall.Exec`, `syscall.Getpid`, signal numbers** (`SIGINT`,
+   `SIGTERM`, `SIGHUP`, …): a minimal `syscall` package, not Go's.
+7. **`os/signal`**: `Notify(c chan<- os.Signal, sigs ...os.Signal)`
+   takes a cloned channel handle; signals are received by a dedicated
+   runtime thread (`sigwaitinfo` with the signals blocked in every
+   other thread) and sent non-blockingly, as in Go; `Stop`, `Reset`,
+   `Ignore`, `NotifyContext` (with M39's context).
+
+## Accepted examples
+
+```go
+f, err := os.CreateTemp("", "sample")
+check(err)
+defer os.Remove(f.Name())
+dir, _ := os.MkdirTemp("", "d")
+p := filepath.Join(dir, "a", "b.txt")
+_ = filepath.WalkDir(dir, func(path ref[string], d fs.DirEntry, err error) error {
+	fmt.Println(*path, d.IsDir())
+	return nil
+})
+
+//go:embed folder/single_file.txt
+var fileString string
+//go:embed folder/*.hash
+var folder embed.FS
+
+out, err := exec.Command("date").Output()
+cmd := exec.Command("grep", "hello")
+in, _ := cmd.StdinPipe()
+outp, _ := cmd.StdoutPipe()
+
+sigs := make(chan os.Signal, 1)
+signal.Notify(clone(sigs), syscall.SIGINT, syscall.SIGTERM)
+sig := <-sigs
+```
+
+## Rejected examples
+
+```go
+func f() {
+	//go:embed x.txt            // error: go:embed only applies to package-level variables (Go's rule)
+	var s string
+}
+var b []byte = load()
+//go:embed ../secret          // error: invalid pattern (Go's rule)
+
+cmd := exec.Command("ls")
+w := cmd.Stdout               // error[move]: cannot move out of cmd.Stdout (borrow it)
+```
+
+## Ownership invariants
+
+* Every fd (files, pipes, temp files) has one owner and is closed on
+  `Drop`; `exec` pipe ends are owned by the caller after `StdoutPipe`.
+* A child process is always reaped (Wait, or Drop of the `*Cmd`).
+* Signal delivery only sends into cloned channel handles registered with
+  `Notify`; `Stop` releases them.
+* Embedded data is immutable static memory except `[]byte` variables,
+  which own a copy.
+
+## Compatibility impact
+
+Adds API only. The blocking-call handoff changes scheduling (more
+workers may run concurrently with a blocked one); `TestSchedStress` and
+`make tsan` must stay green.
+
+## Tests
+
+Differential tests for `filepath` functions; run fixtures for every `os`
+addition (temp dirs, `RemoveAll` of trees, `Seek`, `ReadDir` order),
+embed (string, bytes, FS, patterns, build-cache invalidation when an
+embedded file changes), exec (Output, pipes, exit codes, environment,
+a dropped running `Cmd`), signals (self-`kill`, `NotifyContext`),
+blocking handoff (a goroutine blocked on a pipe while others run on a
+single worker). `make sanitize`, `make tsan`. Go by Example: the 12
+examples above.
+
+## Unresolved questions
+
+* Windows/macOS: Linux only, as the rest of the runtime.
+* `os.File` as `io.Reader` across goroutines (Sync?) — unchanged from
+  0015.

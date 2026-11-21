@@ -1,0 +1,66 @@
+plan: M37-gobyexample-translator
+tasks:
+  - id: T1
+    description: "Corpus: testdata/gobyexample checked in with LICENSE and attribution README; TestGoByExample with a per-example manifest; make gobyexample; quick subset in make check"
+    deps: []
+    acceptance:
+      - "testdata/gobyexample holds the 85 examples, Go by Example's LICENSE (CC BY 3.0) and a README with source URL, commit and license"
+      - "TestGoByExample translates (default flags, or the manifest's flags), builds and runs each example and checks the manifest status (ok, ok-unordered, ok-args, ok-exit, shape, rejected: plan-id, go-fails); manifest records the 2026-11-21 results"
+      - "make gobyexample runs every example; make check runs the entries marked quick; a newly passing rejected example is reported as a manifest update"
+      - "docs/testing.md documents the corpus, the statuses and the targets"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Translator bugs found by the corpus: -rc BorrowMut/Release splice inside a composite literal (generics); printing a time.Time rejected with a diagnostic until M39 (epoch)"
+    deps: [T1]
+    acceptance:
+      - "generics translated with -rc parses, builds and matches go run; a testdata/translate regression fixture covers an rc field assignment whose value is a composite literal"
+      - "printing a time.Time (fmt Print family, %v/%s) is rejected by the translator with a diagnostic naming M39; epoch manifest status rejected: M39-time-and-timers; fail fixture"
+      - "existing translate goldens unchanged"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Translator gaps without language change: go f(lit) with owned parameters; struct value passed to an interface parameter; stored function literal adapted to a stdlib callback signature; return &local as a box"
+    deps: [T1]
+    acceptance:
+      - "goroutines, interfaces and structs examples match go run (manifest ok)"
+      - "the function-literal adaptation passes its fixture (stored comparator passed to slices.SortFunc); sorting-by-functions stays rejected only for its local type (M38)"
+      - "a testdata/translate run fixture per gap; existing goldens unchanged or reviewed changes listed in the commit"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0032 decisions 1-2: shared-callable closures inferred per closure; shared capture by closures and wg.Go with a Sync check"
+    deps: []
+    acceptance:
+      - "run fixtures: a shared-callable closure captured by two closures and called from three wg.Go goroutines (also under make tsan)"
+      - "fail fixtures: an exclusively capturing closure shared by two goroutines; a shared-callable closure capturing a non-Sync map shared between goroutines; a func parameter passed to two wg.Go"
+      - "0004 and 0010 updated"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0032 decision 3: recursive closures (var f func...; f = func(...) { f(...) }), borrowing and owning, self-call loan rule"
+    deps: []
+    acceptance:
+      - "run fixtures: recursive fib (borrowing), a recursive walk with a mutable capture, a recursive owning closure"
+      - "fail fixtures: f assigned twice; a loan of a mutable capture live across a self-call"
+      - "0004 updated"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "0032 decisions 4-6: fmt function values with borrowed ...ref[any] arguments, dynamic formatting behind values"
+    deps: []
+    acceptance:
+      - "run fixtures: p := fmt.Println and var p = fmt.Println called with constants, variables and temporaries; Printf passed as a parameter; Fprintf to a file; Sprintf value"
+      - "TestStdDifferentialFmt value-call variant passes; direct calls' C output unchanged"
+      - "fail fixture: a non-fmt built-in used as a value keeps its diagnostic; 0014 updated"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Translator support for 0032 (decision 7), manifest flips, docs, sanitize/tsan/fuzz, milestone acceptance"
+    deps: [T2, T3, T4, T5, T6]
+    acceptance:
+      - "make gobyexample green with mutexes, recursion, string-functions, goroutines, interfaces, structs and generics (-rc) ok"
+      - "make check, make sanitize, make tsan green; FuzzTranslate and FuzzCompile 120 s clean"
+      - "0032 Status implemented (M37); 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
+    status: todo
+    evidence: []

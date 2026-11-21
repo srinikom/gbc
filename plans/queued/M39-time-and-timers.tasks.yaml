@@ -1,0 +1,53 @@
+plan: M39-time-and-timers
+tasks:
+  - id: T1
+    description: "Locations (0035 decision 2): TZif reader, UTC/Local/FixedZone/LoadLocation; decide Time Copy vs interned locations"
+    deps: []
+    acceptance:
+      - "TZif v1-v3 reader with POSIX footer; LoadLocation for a list of zones matches Go's offsets and abbreviations over a range of instants (differential test, TZ pinned)"
+      - "the Copy decision is recorded in 0035 with measurements"
+      - "fail and error cases: unknown zone returns Go's error text"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Calendar time (decision 1): fields, arithmetic, Time.String, Month/Weekday strings"
+    deps: [T1]
+    acceptance:
+      - "differential test vs Go for Date, fields, Add/AddDate/Sub/Truncate/Round, In, Unix* over a generated set of instants and zones"
+      - "fmt.Println of a Time prints Go's format, including the monotonic suffix"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Format and Parse (decision 3)"
+    deps: [T2]
+    acceptance:
+      - "differential test vs Go over layouts (all predefined constants and custom ones) x instants; Parse errors match Go's messages"
+      - "fuzz target for Parse against Go 120 s clean"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Channel timers in the scheduler (decisions 4-5): After, Tick, Timer, Ticker, AfterFunc, collection with the channel, deadlock detection"
+    deps: []
+    acceptance:
+      - "run fixtures: timers, tickers with Stop/Reset, After in select, Tick freed with its channel under -leakcheck, AfterFunc"
+      - "a goroutine waiting on a timer channel is not reported as deadlocked; one waiting on a stopped timer is"
+      - "TestSchedStress, make sanitize and make tsan green; 0017 updated"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "context (decision 6)"
+    deps: [T4]
+    acceptance:
+      - "run fixtures: cancellation trees, WithTimeout firing, WithValue lookup, AfterFunc, cancel causes, contexts passed to goroutines with clone"
+      - "fail fixture: use of a moved context; make tsan green"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Translator mappings (time API, clone of contexts and locations), manifest flips, docs, milestone acceptance"
+    deps: [T3, T5]
+    acceptance:
+      - "make gobyexample: time, switch, time-formatting-parsing ok; epoch, timers, tickers, timeouts, rate-limiting ok or shape"
+      - "make check, make sanitize, make tsan green; FuzzTranslate 120 s clean"
+      - "0035 Status implemented (M39); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md updated"
+    status: todo
+    evidence: []

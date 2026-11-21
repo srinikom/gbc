@@ -1,43 +1,62 @@
 ---
 id: M40-files-and-processes
-title: Files, paths, environment and processes
+title: Files, paths, embed, processes and signals
 status: queued
 priority: 40
-summary: The os, path/filepath, io/fs, embed, os/exec, os/signal and syscall functions the Go by Example file and process programs use
+summary: os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036)
 ---
 
-# M40: Files, paths, environment and processes (draft)
+# M40: Files, paths, embed, processes and signals
 
-Queued 2026-11-21 from the Go by Example run (M37 has the table).
+Queued 2026-11-21 from the Go by Example run (M37 has the table);
+planned in the 2026-11-21 planning session.
 
 ## Goal
-Make these examples build, translate and match `go run`: defer, panic,
-reading-files, writing-files, file-paths, directories,
-temporary-files-and-directories, environment-variables, embed-directive,
-spawning-processes, execing-processes, signals.
+Go by Example's defer, panic, reading-files, writing-files, file-paths,
+directories, temporary-files-and-directories, environment-variables,
+embed-directive, spawning-processes, execing-processes and signals build,
+translate and match `go run` (temp names and dates by shape).
 
-Missing today:
-- `os`: `TempDir`, `Mkdir`, `MkdirAll`, `RemoveAll`, `CreateTemp`,
-  `MkdirTemp`, `ReadDir`, `Chdir`, `Setenv`, `Environ`, `File.Seek`,
-  `File.Sync`; `io.SeekStart` etc.
-- `path/filepath`: `Join`, `Dir`, `Base`, `Ext`, `IsAbs`, `Rel`,
-  `WalkDir`; `io/fs` (`DirEntry`, `WalkDirFunc`).
-- `embed` (`//go:embed` of files and directories into `string`,
-  `[]byte`, `embed.FS`).
-- `os/exec` (`Command`, `Output`, `StdinPipe`/`StdoutPipe`, `LookPath`),
-  `syscall.Exec`, `os/signal.Notify` with `syscall.SIGINT`/`SIGTERM`.
+## Design
+[0036-files-processes](../../docs/design/0036-files-processes.md)
+(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+- **One milestone, ordered**: files and paths → embed → blocking-syscall
+  handoff → os/exec → os/signal.
+- **embed in all three forms** (string, []byte, embed.FS), package-level
+  only, embedded files in the build cache key.
 
-## Open questions (resolve before activating)
-- **Scope order:** os/filepath/io/fs first (pure libc, small); exec and
-  signals later (need scheduler cooperation: `waitpid` without blocking
-  a worker, signal delivery into a channel)?
-- **`defer f.Close()` with an error result:** files already close on
-  `Drop`; what does the translator do with the explicit `Close` error?
-- **`WalkDir` callbacks:** a borrowed closure called during the walk:
-  fits existing closure rules?
-- **embed:** a compiler feature (directive, files read at compile time)
-  rather than a library; is it in scope?
-- **Pipes from exec:** owned reader/writer ends, closed on `Drop`;
-  `Wait` after the pipes are read.
+## Constraints
+- Every fd has one owner; children are always reaped.
+- Runtime changes keep `TestSchedStress`, `make sanitize`, `make tsan`
+  green.
+- Linux only, like the runtime. Depends on M37 (corpus) and, for
+  `signal.NotifyContext`, M39.
 
-Tasks are written when this plan is activated, not before.
+## Out of scope
+Windows/macOS, `os/user`, file locking APIs, `syscall` beyond 0036
+decision 6, process groups/ptrace.
+
+## Acceptance (milestone)
+- `make gobyexample`: the 12 examples above `ok` or `shape`
+  (spawning-processes needs M38's `errors.AsType`).
+- Run fixtures per 0036 test list; `make check`, `make sanitize`,
+  `make tsan` green; FuzzTranslate 120 s clean.
+- 0036 `Status: implemented (M40)`; 0014, 0015, 0017, 0027, 0016,
+  gbc_vs_go, `docs/limitations.md`, `docs/testing.md` updated.
+
+## Tasks
+[M40-files-and-processes.tasks.yaml](M40-files-and-processes.tasks.yaml).
+
+| ID | Task | Deps |
+|------|--------|-------------|
+| T1 | `os` and `io` additions (0036 decision 1) incl. env lock; fixtures | — |
+| T2 | `path/filepath`, `path`, `io/fs`, `WalkDir` (decision 2); differential tests | T1 |
+| T3 | `//go:embed` (decision 3): string, []byte, embed.FS, patterns, build-cache key; fixtures | T2 |
+| T4 | Blocking-syscall handoff in the runtime (decision 4); scheduler tests, tsan | — |
+| T5 | `os/exec` and minimal `syscall` (decisions 5–6) with posix_spawn, pipes, reaping; fixtures | T1, T4 |
+| T6 | `os/signal` (decision 7): signal thread, Notify/Stop/Ignore, NotifyContext (if M39 done, else recorded); fixtures | T4 |
+| T7 | Translator mappings, manifest flips, docs, sanitize/tsan/fuzz, milestone acceptance | T3, T5, T6 |
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

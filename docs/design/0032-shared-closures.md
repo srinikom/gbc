@@ -1,0 +1,215 @@
+# 0032 — Shared-callable closures, recursive closures, fmt function values
+
+Status: proposed (M37). Builds on 0004 (closures), 0010 (scoped
+goroutines), 0019 (variadics), 0014 (fmt).
+
+## Motivation
+
+Running Go by Example through `gbc translate` (M37) found three ordinary
+Go shapes that GBC itself rejects, so no translation can fix them:
+
+```go
+k := 2
+f := func(x int) int { return x * k }
+var wg sync.WaitGroup
+wg.Go(func() { fmt.Println(f(1)) })
+wg.Go(func() { fmt.Println(f(2)) }) // error[move]: use of moved value: f
+```
+
+```go
+var fib func(n int) int
+fib = func(n int) int { // error[init]: use of possibly uninitialized fib
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2) // error[borrow]: cannot borrow fib as mutable more than once
+}
+```
+
+```go
+p := fmt.Println // error[unsupported]: fmt.Println can only be called directly
+p("a", 1)
+```
+
+0004 makes every call of a closure an exclusive use ("calls may update
+captured state"), so a closure cannot be called from two places at
+once even when it only reads what it captured; a closure cannot refer
+to itself; and the `fmt` printing functions are compiler built-ins with
+no function value.
+
+## Decisions
+
+Taken in the 2026-11-21 planning session.
+
+1. **Shared-callable closures (inferred, no new syntax).** A borrowing
+   closure literal is *shared-callable* when its body
+   * captures every variable **shared** (0004's rule: it never assigns,
+     `mut`-borrows, `take`s from or exclusively calls it), and
+   * calls only shared-callable closures, named functions and owning
+     closures it does not capture.
+
+   Calling a shared-callable closure is a **shared use** of the closure
+   value: it can be called while other shared borrows of it exist,
+   captured by several closures (each capture is a shared reborrow, not
+   a move), and called from its own body (decision 2). The property
+   belongs to the *value* the checker can see: it holds for a local
+   variable initialized with such a literal (and not reassigned with a
+   non-shared-callable value), not for `func` parameters, fields or
+   results, which stay exclusive to call (0004). This is Rust's `Fn`
+   versus `FnMut`, inferred.
+2. **Scoped goroutines may share one.** A `wg.Go` literal that calls a
+   captured shared-callable closure captures it by shared reborrow
+   instead of moving it (0010's "moves each reference-typed variable"
+   rule is narrowed), provided every variable the closure captures has a
+   **Sync** type (0010). So the first example is accepted, and three
+   goroutines may call one `doIncrement` that locks a mutex.
+3. **Recursive closures.** In
+   ```go
+   var f func(P) R      // or *func(P) R
+   f = func(p P) R { ... f(...) ... }   // or &func
+   ```
+   uses of `f` inside the literal assigned to `f` refer to **the closure
+   itself**, not to a captured variable, when the assignment is the
+   first assignment of `f` and `f` is never assigned again (otherwise
+   Go would call whatever `f` holds at the time, and the program is
+   rejected as today). The self-reference is not a capture: `f` is not
+   read before it is initialized, and the closure does not borrow
+   itself. A self-call is checked like a call to any function that
+   takes the closure's captures with their capture modes: no loan of a
+   mutably captured variable may be live across it ("cannot call f
+   while total is borrowed"). An owning closure's self-call passes its
+   own environment. Only the `var` form is covered: in
+   `f := func...` Go does not bring `f` into scope inside the literal.
+4. **`fmt` function values.** `fmt.Print`, `Println`, `Printf`,
+   `Sprint`, `Sprintln`, `Sprintf`, `Errorf`, `Fprint`, `Fprintln`,
+   `Fprintf` may be used as values (`p := fmt.Println`,
+   `var p = fmt.Println`, passed as an argument, stored in an owning
+   closure's environment). Their GBC types keep Go's shape with borrowed
+   arguments: `func(a ...ref[any]) (int, error)`,
+   `func(format ref[string], a ...ref[any]) (int, error)`,
+   `func(a ...ref[any]) string`, …, `func(w mut[io.Writer], a
+   ...ref[any]) (int, error)`. Named functions have no environment, so
+   these values are Copy-free plain `func` values that are
+   shared-callable and Sync.
+5. **Borrowed `any` arguments.** A variadic `...ref[any]` parameter
+   accepts any argument expression as a direct `fmt` call does: a
+   variable or field is borrowed (`&x`), a constant or temporary is
+   materialized for the duration of the call. This is the same rule
+   0014 applies to direct `fmt` calls, extended to values of these
+   types; it is not M32's general implicit borrow.
+6. **Formatting behind a value.** Calls through a value format with the
+   dynamic `any` printer (the code path `%v` of an interface value
+   already uses, 0005); direct calls keep the static per-type fast
+   path. Output must be identical; `TestStdDifferentialFmt` gains a
+   value-call variant.
+7. **Translator.** `gbc translate` maps Go's `fmt` function values to
+   these values (adding `&` where its argument model needs it), turns a
+   shared closure called from several goroutines into a shared-callable
+   one when its captures allow (else keeps the diagnostic), and keeps
+   recursive closures as they are.
+
+## Accepted examples
+
+```go
+k := 2
+f := func(x int) int { return x * k }        // shared-callable
+g := func() int { return f(1) }
+h := func() int { return f(2) }
+fmt.Println(g(), h())                         // both hold shared borrows of f
+
+c := Container{mu: mutex(Guarded{m: map[string]int{}})}
+inc := func(name ref[string], n int) {       // captures c shared; Container is Sync
+	for range n {
+		c.inc(name)
+	}
+}
+var wg sync.WaitGroup
+wg.Go(func() { inc(&"a", 10000) })
+wg.Go(func() { inc(&"b", 10000) })
+wg.Wait()
+
+var fib func(n int) int
+fib = func(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+fmt.Println(fib(7))
+
+p := fmt.Println
+p("total:", 3, &name)
+logf := fmt.Printf
+run(logf)                                     // func run(log func(format ref[string], a ...ref[any]) (int, error))
+```
+
+## Rejected examples
+
+```go
+total := 0
+add := func(x int) { total += x }             // captures total exclusively: not shared-callable
+wg.Go(func() { add(1) })
+wg.Go(func() { add(2) })                      // error[borrow]: cannot borrow add as mutable more than once
+
+counts := map[string]int{}
+read := func(k string) int { return counts[k] } // shared-callable, but map is not Sync
+wg.Go(func() { read("a") })                   // error[sync]: read captures counts (map[string]int is not Sync) and is shared between goroutines
+
+var f func() int
+f = func() int { return f() + 1 }
+f = other                                     // error: f is assigned again; recursive closures must be assigned once
+
+total := 0
+var walk func(n int)
+walk = func(n int) {
+	r := mut(total)
+	walk(n - 1)                               // error[borrow]: cannot call walk while total is borrowed
+	*r++
+}
+
+func apply(f func()) {
+	wg.Go(f)                                  // unchanged: a func parameter is exclusive to call (0004)
+}
+```
+
+## Ownership invariants
+
+* A shared-callable closure never writes its captured variables, so
+  concurrent or re-entrant calls only read; captures shared with other
+  goroutines are Sync, so those reads are data-race free (the same
+  argument as for shared `ref[T]` captures in 0010).
+* The closure's loans are unchanged: shared borrows of its captures for
+  its lifetime; every holder of a reborrow of it is bounded by them.
+* A recursive closure's self-reference is resolved statically to the
+  closure's own code and environment; no cycle of ownership is created
+  (an owning closure does not own itself).
+* `fmt` values are named functions: no environment, nothing to destroy.
+
+## Compatibility impact
+
+Only accepts programs rejected today. Existing diagnostics change in
+three places: the `use of moved value` for a `func` captured by two
+`wg.Go` literals becomes accepted or a Sync error; `possibly
+uninitialized` for self-referencing closures; `can only be called
+directly` for `fmt` values (kept for other built-ins). Fail fixtures
+covering these are updated in the same commits.
+
+## Tests
+
+* Run fixtures: shared-callable closure captured by two closures and by
+  three `wg.Go` goroutines (also under `make tsan`); recursive borrowing
+  and owning closures (fib, a tree walk with a mutable capture);
+  `fmt` values stored, passed, called with constants, variables and
+  temporaries, `Fprintf` to a file.
+* Fail fixtures: each rejected example above.
+* `TestStdDifferentialFmt` value-call variant.
+* Go by Example: `mutexes`, `recursion`, `string-functions` (and the
+  `p := fmt.Println` aliases in `time`, `time-formatting-parsing`).
+
+## Unresolved questions
+
+* Naming shared-callable function types (`ref[func(...)]`) so a
+  parameter can be called from several goroutines: deferred (the human
+  chose inference only).
+* Function values of other built-ins (`len`, `append`, generic stdlib
+  built-ins): not covered.

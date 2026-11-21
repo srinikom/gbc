@@ -1,18 +1,20 @@
 ---
 id: M37-gobyexample-translator
-title: Go by Example corpus and translator gaps
+title: Go by Example corpus, shared closures and translator gaps
 status: queued
 priority: 37
-summary: Check in Go by Example as a translate-and-run corpus with a per-example status manifest, and fix the translator bugs and gaps it found in core-language examples
+summary: Go by Example checked in as a translate-and-run corpus with a status manifest; shared-callable and recursive closures and fmt function values in GBC (0032); the translator bugs and gaps the corpus found
 ---
 
-# M37: Go by Example corpus and translator gaps (draft)
+# M37: Go by Example corpus, shared closures and translator gaps
 
-Queued 2026-11-21 after running every example in
-`testdata/gobyexample/examples` (Go by Example, Go 1.26.2) through
-`gbc translate` (then `-clone -rc` when that failed), `gbc build` and a
-comparison with `go run`. Results for the 84 programs (85 examples; `testing-and-benchmarking`
-has no `main`):
+Queued 2026-11-21 after running Go by Example (Go 1.26.2) through
+`gbc translate` (then `-clone -rc`), `gbc build` and a comparison with
+`go run`. Planned in the 2026-11-21 planning session.
+
+## Goal
+Results for the 84 programs (85 examples; `testing-and-benchmarking` has
+no `main`):
 
 | Result | Count | Examples |
 |---|---|---|
@@ -24,58 +26,70 @@ has no `main`):
 | Standard library gaps | 35 | → M39 (time), M40 (files, processes), M41 (utility packages), M42 (reflection-based encoding), M34 (network) |
 | Not runnable with plain `go run` | 1 | json (`encoding/json/v2` needs `GOEXPERIMENT=jsonv2`) |
 
-## Goal
-1. **Corpus.** Check the examples in as a test (`TestGoByExample`) with a
-   manifest giving each example's expected status (`ok`, `ok-unordered`,
-   `ok-args: ...`, or `rejected: <plan-id>`), so passing examples stay
-   passing and each later milestone flips its entries.
-2. **Bugs** (wrong or malformed output; maintenance-fix candidates):
-   - **epoch:** printing a `time.Time` silently differs from Go. Either
-     `time.Time` gets Go's `String` (M39) or the translator rejects
-     printing it until then; a translation must never run with different
-     output.
-   - **generics with `-rc`:** the `BorrowMut`/`Release` rewrite of
-     `lst.tail.next = &element[T]{val: v}` puts `; _r.Release()` inside
-     the composite literal's parentheses
-     (`rc(cell(element[T]{val: v}; _r.Release()))`), so the output does
-     not parse.
-3. **Translator gaps** in core-language code:
-   - **goroutines:** `go f("goroutine")` where `f(from string)` became
-     `f(from ref[string])`: a function started with `go` needs owned
-     parameters (or the literal argument copied).
-   - **interfaces:** `measure(r)` with `r` a struct value and
-     `measure(g geometry)`: the translator boxes `r` (`_box_rect(...)`)
-     but passes the box where `ref[geometry]` is expected.
-   - **sorting-by-functions:** a function literal stored in a variable
-     and passed to `slices.SortFunc` keeps `func(a, b string)`
-     parameters, so it doesn't match `func(ref[string], ref[string]) int`.
-   - **structs:** `p := person{...}; return &p` (a constructor returning
-     a pointer to a local): should become an owned box.
-   - **mutexes:** one closure (`doIncrement`) called from several
-     goroutines: moved at the first use; needs sharing (a plain `func`
-     that captures nothing owned, or `arc`).
-   - **recursion:** `var fib func(int) int; fib = func(...) { ... fib(...) }`:
-     "use of possibly uninitialized fib" and "cannot borrow fib as
-     mutable more than once": a self-recursive closure could become a
-     local named function when it captures nothing else.
-   - **string-functions:** `var p = fmt.Println` ("fmt.Println can only
-     be called directly"). This is the only problem in that example
-     (checked: after inlining `p`, the output equals `go run`).
-     `time` and `time-formatting-parsing` use the same alias.
+After M37: the corpus is a test with a per-example status manifest
+(`make gobyexample`), and `mutexes`, `recursion`, `string-functions`,
+`goroutines`, `interfaces` and `structs` match `go run`; `generics`
+translates with `-rc` and matches; `epoch` no longer runs with wrong
+output (rejected until M39 provides `Time.String`).
 
-## Open questions (resolve before activating)
-- **Licensing.** Go by Example is CC BY 3.0: keep its LICENSE and
-  attribution next to the corpus; is checking it in acceptable, or
-  should the test fetch it at a pinned commit?
-- **Corpus cost.** 86 translations plus builds ≈ several minutes; part
-  of `make check` or a separate `make gobyexample` target?
-- **Nondeterministic examples.** Compare sorted lines (waitgroups,
-  worker-pools), skip time-dependent ones (epoch, tickers), feed
-  arguments (command-line-arguments)? Exit status of `go run` vs the
-  binary.
-- **Which gaps need design:** function values of variadic `fmt`
-  functions, sharing one closure between goroutines, and self-recursive
-  closures may need GBC language decisions (0001); the rest are
-  translator work.
+## Design
+[0032-shared-closures](../../docs/design/0032-shared-closures.md)
+(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+- **Sequencing**: M37–M42 one at a time, in priority order.
+- **Corpus**: checked in under `testdata/gobyexample` with Go by
+  Example's LICENSE (CC BY 3.0) and an attribution README (source,
+  commit, license, local changes: none).
+- **Cost**: `make gobyexample` runs all examples against the manifest;
+  `make check` runs a fast subset (manifest entries marked `quick`);
+  every later milestone's acceptance requires the full target.
+- **Language changes in M37** (0032): shared-callable closures inferred
+  per closure (no new syntax), recursive closures, `fmt` functions as
+  real function values over borrowed `any` arguments.
 
-Tasks are written when this plan is activated, not before.
+## Constraints
+- Never weaken a borrow-checker rejection: each 0032 rule comes with
+  fail fixtures; shared closures across goroutines need Sync captures.
+- Direct `fmt` calls keep their output and fast path
+  (`TestStdDifferentialFmt` unchanged).
+- Existing translate goldens change only where a fix changes the output
+  shape (reviewed, listed in the commit).
+- Manifest statuses: `ok`, `ok-unordered` (compare sorted lines),
+  `ok-args: ...`, `ok-exit: N` (binary exit status; `go run` reports 1),
+  `shape` (time/random dependent: run, compare line count and exit),
+  `rejected: <plan-id>` (expected translation failure), `go-fails`
+  (`go run` itself fails, e.g. json without GOEXPERIMENT).
+
+## Out of scope
+Language gaps (M38), stdlib gaps (M39–M42, M34), naming shared-callable
+function types (`ref[func]`), function values of other built-ins.
+
+## Acceptance (milestone)
+- `make gobyexample` green: every `ok*`/`shape` example translates,
+  builds and matches; every `rejected` example still fails (a newly
+  passing one is a manifest update, not a failure, reported by the
+  target).
+- `mutexes`, `recursion`, `string-functions`, `goroutines`,
+  `interfaces`, `structs`, `generics` (with `-rc`) are `ok`; `epoch` is
+  `rejected: M39-time-and-timers` with a diagnostic, never wrong output.
+- 0032 implemented with run and fail fixtures; `make check`,
+  `make sanitize`, `make tsan` (shared closures) green; FuzzTranslate
+  and FuzzCompile 120 s clean.
+- 0032 `Status: implemented (M37)`; 0004, 0010, 0014, 0016, gbc_vs_go,
+  `docs/limitations.md`, `docs/testing.md` updated.
+
+## Tasks
+[M37-gobyexample-translator.tasks.yaml](M37-gobyexample-translator.tasks.yaml).
+
+| ID | Task | Deps |
+|------|--------|-------------|
+| T1 | Corpus: check in `testdata/gobyexample` (LICENSE, attribution README), `TestGoByExample` + manifest recording today's results, `make gobyexample`, `quick` subset in `make check`, `docs/testing.md` | — |
+| T2 | Translator bugs: `-rc` `BorrowMut`/`Release` splice inside a composite literal (generics); printing a `time.Time` rejected with a diagnostic (epoch); regression fixtures | T1 |
+| T3 | Translator gaps without language change: `go f(lit)` with owned parameters (goroutines), a struct value passed to an interface parameter (interfaces), a stored function literal adapted to a stdlib callback signature (sorting-by-functions, its local type waits for M38), `return &local` as a box (structs) | T1 |
+| T4 | 0032 decisions 1–2: shared-callable closures, shared capture by closures and `wg.Go`, Sync check; run/fail fixtures; tsan | — |
+| T5 | 0032 decision 3: recursive closures (borrowing and owning), self-call loan rule; run/fail fixtures | — |
+| T6 | 0032 decisions 4–6: `fmt` function values, `...ref[any]` argument rule, dynamic formatting behind values; `TestStdDifferentialFmt` value-call variant | — |
+| T7 | Translator for 0032 (decision 7), manifest flips (mutexes, recursion, string-functions), docs, sanitize/tsan/fuzz, milestone acceptance | T2, T3, T4, T5, T6 |
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

@@ -1,0 +1,145 @@
+# 0035 — Calendar time, timers and context
+
+Status: proposed (M39). Builds on 0010 (channels), 0014 (stdlib),
+0017 (scheduler).
+
+## Motivation
+
+GBC's `time` has `Now`, `Since`, `Sleep`, `Duration` and a `Time` that
+holds wall and monotonic nanoseconds (`stdlib/_src/time`). Go by Example
+needs the rest: calendar fields and zones (time, switch,
+time-formatting-parsing), printing a `Time` (epoch: GBC currently
+prints the struct fields, the only *wrong output* the corpus found),
+channel timers (timers, tickers, timeouts, rate-limiting) and `context`
+(context; also needed by M34's HTTP server).
+
+## Decisions
+
+Taken in the 2026-11-21 planning session.
+
+1. **Calendar time as in Go.** `Time` gains a location; `Date`, `Unix`,
+   `UnixMilli/Micro/Nano`, `Year … Nanosecond`, `Weekday`, `YearDay`,
+   `ISOWeek`, `Clock`, `Date()`, `Add`, `AddDate`, `Sub`, `Before`,
+   `After`, `Equal`, `Compare`, `Truncate`, `Round`, `In`, `UTC`,
+   `Local`, `Location`, `Zone`, `IsZero`, `Month`/`Weekday` `String`,
+   and `Time.String` printing exactly Go's format (including the
+   `m=+0.000030169` monotonic suffix). Written in GBC, ported from Go's
+   algorithms (days-since-epoch arithmetic), tested differentially.
+2. **Zones like Go: TZif.** `UTC`, `Local` (from `$TZ`, else
+   `/etc/localtime`), `FixedZone`, `LoadLocation` reading
+   `/usr/share/zoneinfo` (and `$ZONEINFO`), parsed by a TZif reader in
+   GBC (v1–v3, including the POSIX TZ footer rule). A `*Location` is an
+   immutable, shared value: `Local` and `UTC` are package-level
+   read-only globals; `LoadLocation` returns an owned handle with an
+   atomic count (same model as channels: assignment moves, `clone`
+   adds a handle), so a `Time` can carry its location and be copied.
+   `Time` is therefore not Copy when it holds a loaded location; it is
+   Copy-like via `clone`, and the translator inserts clones (as for
+   channels). *Decision to confirm in T1:* whether to make `Time` Copy by
+   interning loaded locations in a never-freed table instead (Go's
+   `Location`s are effectively immortal); recommended if T1 shows the
+   clone churn is heavy.
+3. **Format and Parse** with Go's layout language and constants
+   (`RFC3339`, `Kitchen`, …), ported from Go.
+4. **Timers in the scheduler.** The runtime's timer heap (used today by
+   `time.Sleep`) gains channel timers: a timer entry either wakes a
+   goroutine or sends the current time on a channel (non-blocking, buffer
+   1, as Go 1.23+). API: `time.After(d) <-chan Time`, `time.Tick(d)
+   <-chan Time`, `NewTimer(d) *Timer` (`C`, `Stop`, `Reset`),
+   `NewTicker(d) *Ticker` (`C`, `Stop`, `Reset`), `AfterFunc(d, f
+   *func())` (f runs on its own goroutine, must be Send).
+5. **Timer ownership.** A `*Timer`/`*Ticker` is an owned box whose
+   `Drop` stops it. `C` is a channel handle field: receiving through
+   `t.C` borrows the timer. For `After`/`Tick` the runtime keeps the
+   timer and holds a channel handle; when the last user handle of the
+   channel is destroyed the runtime's timer is stopped and freed (Go
+   1.23's "unreferenced timers are collected"), so `time.Tick` does not
+   leak. Deadlock detection: a goroutine blocked on a channel that a
+   live timer will send to is not deadlocked.
+6. **context: owned handle, like chan.** `context.Context` is an
+   interface as in Go, whose implementations are Send+Sync handles with
+   an atomic count: assignment moves, `clone(ctx)` adds a handle, the
+   translator inserts `clone` where Go copies a context. Provided:
+   `Background`, `TODO`, `WithCancel`, `WithCancelCause`, `WithTimeout`,
+   `WithDeadline`, `WithValue` (keys compared by `==` on comparable
+   values), `Cause`, `AfterFunc`, `WithoutCancel`, and the methods
+   `Done() <-chan struct{}` (a cloned receive handle), `Err`,
+   `Deadline`, `Value`. `CancelFunc` is an owning closure `*func()`;
+   destroying it does not cancel (as in Go, `defer cancel()` is the
+   idiom). A child holds a handle to its parent; the parent holds weak
+   entries for its children, removed on cancel or destruction, so no
+   cycle keeps a tree alive.
+7. **Ordering with M34.** M39 lands `context` first; M34's server uses it.
+
+## Accepted examples
+
+```go
+t := time.Date(2009, time.November, 10, 23, 0, 0, 0, time.UTC)
+fmt.Println(t)                          // 2009-11-10 23:00:00 +0000 UTC
+fmt.Println(t.Format(time.RFC3339), t.Weekday())
+loc, err := time.LoadLocation("America/New_York")
+
+timer := time.NewTimer(2 * time.Second)
+<-timer.C
+select {
+case res := <-c1:
+	fmt.Println(res)
+case <-time.After(1 * time.Second):
+	fmt.Println("timeout 1")
+}
+ticker := time.NewTicker(500 * time.Millisecond)
+defer ticker.Stop()
+
+ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+defer cancel()
+go worker(clone(ctx))
+select {
+case <-ctx.Done():
+	fmt.Println(ctx.Err())
+}
+```
+
+## Rejected examples
+
+```go
+ctx := context.Background()
+go worker(ctx)
+use(ctx)                     // error[move]: use of moved value: ctx (clone it: clone(ctx))
+
+t := time.NewTimer(time.Second)
+c := t.C
+t.Stop()                     // fine; but:
+go func() { <-t.C }()        // error: t.C borrows t; a goroutine may outlive it (move t or use clone(t.C))
+```
+
+## Ownership invariants
+
+* Timer entries in the runtime never outlive their channel's last user
+  handle (stopped on that handle's destruction) or their owning
+  `*Timer`/`*Ticker`.
+* Context trees have no strong cycles: children own parent handles;
+  parents reference children weakly.
+* Locations are immutable after creation; sharing them is data-race
+  free.
+
+## Compatibility impact
+
+`fmt.Println(t)` of a `Time` changes from the struct form to Go's
+format (a bug fix). `Time`'s Copy-ness may change (decision 2). Other
+changes only add API.
+
+## Tests
+
+Differential tests against Go for calendar arithmetic, `Format`/`Parse`
+over a layout × time matrix, and zone conversions for a set of zones
+(with `TZ` pinned); timer fixtures (order, Stop/Reset, After in select,
+Tick collection under `-leakcheck`), `make tsan`; context cancellation
+trees, timeouts, values. Go by Example: time, epoch, switch,
+time-formatting-parsing, timers, tickers, timeouts, rate-limiting,
+context (with M34). Time-dependent corpus output is compared by shape.
+
+## Unresolved questions
+
+* `Time` Copy versus interned locations (decision 2, settled in T1).
+* Monotonic clock suffix in `String` when the program runs under a
+  frozen clock in tests.

@@ -1,0 +1,59 @@
+plan: M40-files-and-processes
+tasks:
+  - id: T1
+    description: "os and io additions (0036 decision 1) with the env lock"
+    deps: []
+    acceptance:
+      - "run fixtures for each added function (temp dirs, RemoveAll of a tree, Seek, Sync, Stat, ReadDir order, Setenv/Environ)"
+      - "0015 updated"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "path/filepath, path, io/fs, WalkDir (decision 2)"
+    deps: [T1]
+    acceptance:
+      - "differential test vs Go for the filepath and path functions; WalkDir fixture with SkipDir"
+      - "0014 updated"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "//go:embed (decision 3): string, []byte, embed.FS"
+    deps: [T2]
+    acceptance:
+      - "run fixtures for the three forms and patterns; fail fixtures for Go's rejected placements and patterns"
+      - "changing an embedded file invalidates the build cache (test); 0027 updated"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Blocking-syscall handoff in the runtime (decision 4)"
+    deps: []
+    acceptance:
+      - "a goroutine blocked reading a pipe does not stop other goroutines on GBC_MAXPROCS=1 (test)"
+      - "TestSchedStress, make sanitize and make tsan green; 0017 updated"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "os/exec and minimal syscall (decisions 5-6)"
+    deps: [T1, T4]
+    acceptance:
+      - "run fixtures: Output, CombinedOutput, pipes, exit codes via ExitError, Env/Dir, a dropped started Cmd reaped"
+      - "syscall.Exec fixture (exec of /bin/echo)"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "os/signal (decision 7)"
+    deps: [T4]
+    acceptance:
+      - "run fixtures: Notify with self-kill of SIGINT/SIGTERM, Stop, Ignore; NotifyContext if M39 is done, else recorded in Progress"
+      - "make tsan green"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Translator mappings, manifest flips, docs, milestone acceptance"
+    deps: [T3, T5, T6]
+    acceptance:
+      - "make gobyexample: the 12 file and process examples ok or shape"
+      - "make check, make sanitize, make tsan green; FuzzTranslate 120 s clean"
+      - "0036 Status implemented (M40); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
+    status: todo
+    evidence: []

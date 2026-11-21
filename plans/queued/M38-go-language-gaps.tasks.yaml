@@ -1,0 +1,55 @@
+plan: M38-go-language-gaps
+tasks:
+  - id: T1
+    description: "Local type declarations (0033 decision 1): block scope, hoisting with type parameters, %T names, diagnostics"
+    deps: []
+    acceptance:
+      - "run fixtures (gocompat): local struct type in main, shadowing a package-level type, generic function with a local type using its type parameter, %T printing main.Name"
+      - "fail fixtures: use outside its block; method declaration on a local type"
+      - "0001 and 0023 updated"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Keyed array and slice literals (decision 2)"
+    deps: []
+    acceptance:
+      - "run fixtures (gocompat): [...]int{100, 3: 400, 500}, []string{2: \"c\"}, keyed literals of owned elements with gaps under -leakcheck"
+      - "fail fixtures: duplicate index, non-constant index, gaps with an element type without zero value"
+      - "0001 updated"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "new(expr), errors.AsType and clear (decisions 3-5)"
+    deps: []
+    acceptance:
+      - "run fixtures: new(42), new of a struct value (moved), errors.AsType in if and ok forms, clear on maps and slices of owned values under -leakcheck"
+      - "fail fixtures: clear on a slice of func, clear on a map being ranged over"
+      - "0014 and 0028 updated"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Range-over-func iterators (0034 decisions 1, 3-5): iter package, Seq/Seq2/Seq0, body lowering for every exit, protocol panic, defer in the body"
+    deps: []
+    acceptance:
+      - "run fixtures (gocompat): break, continue, return with owned results, labeled break/continue, goto, panic through an iterator, defer in the body, nested iterators, owning iterators"
+      - "fail fixtures: mutating the iterated collection in the body, storing yield, returning an iterator over a local"
+      - "run-time panic fixture for yield after false; make sanitize green for the fixtures; 0004 and 0018 updated"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Library iterators (0034 decision 6)"
+    deps: [T4]
+    acceptance:
+      - "slices.All/Values/Backward/Collect/Sorted, maps.Keys/Values/All/Collect, strings.SplitSeq/FieldsSeq/Lines with run fixtures matching Go"
+      - "0014 updated"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Translator mappings for 0033/0034, manifest flips, docs, fuzz, milestone acceptance"
+    deps: [T1, T2, T3, T5]
+    acceptance:
+      - "make gobyexample: arrays, pointers, custom-errors, maps, struct-embedding, range-over-iterators, sorting-by-functions ok"
+      - "make check and make sanitize green; FuzzCompile and FuzzTranslate 120 s clean"
+      - "0033 and 0034 Status implemented (M38); 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
+    status: todo
+    evidence: []

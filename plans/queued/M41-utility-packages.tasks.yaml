@@ -1,0 +1,69 @@
+plan: M41-utility-packages
+tasks:
+  - id: T1
+    description: "Hybrid infrastructure (0037 decisions 1-2) and bytes"
+    deps: []
+    acceptance:
+      - "stdlib/_go/<pkg> inputs with Go's license header; make stdlib-translate retranslates and reports drift; differential harness"
+      - "bytes translated (or hand-written with the reason recorded) and passing a differential test vs Go"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "encoding/base64, encoding/hex, crypto/sha256 and hash"
+    deps: [T1]
+    acceptance:
+      - "differential tests vs Go; base64 round-trip fuzz 120 s clean; sha256 test vectors"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "math/rand and math/rand/v2"
+    deps: [T1]
+    acceptance:
+      - "seeded generators match Go's sequences (PCG, ChaCha8, Go 1 source); global functions goroutine-safe under make tsan"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "maps (with M38 iterators)"
+    deps: [T1]
+    acceptance:
+      - "run fixtures matching Go for every maps function in 0037 decision 3"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "flag with handles and FlagSet; translator rewrites (decision 4)"
+    deps: [T1]
+    acceptance:
+      - "run fixtures for String/Int/Bool/Duration handles, FlagSet subcommands, usage output matching Go"
+      - "translator rewrites *p and StringVar(&v, ...) (translate fixtures); unsupported shapes rejected with a diagnostic"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "log and log/slog"
+    deps: [T1]
+    acceptance:
+      - "differential tests vs Go for log flags and prefixes and for slog text and JSON handlers (fixed time)"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "regexp and regexp/syntax"
+    deps: [T1]
+    acceptance:
+      - "differential tests vs Go over a pattern x input corpus; regexp fuzz against Go 120 s clean; performance noted in docs/performance.md"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "fmt %E and %p (decision 5)"
+    deps: []
+    acceptance:
+      - "%E in TestStdDifferentialFmt; %p run fixture (shape) and fail fixture for a non-reference operand"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Manifest flips, docs, milestone acceptance"
+    deps: [T2, T3, T4, T5, T6, T7, T8]
+    acceptance:
+      - "make gobyexample: the 10 utility examples ok or shape"
+      - "make check and make sanitize green; make stdlib-translate clean"
+      - "0037 Status implemented (M41); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/testing.md, docs/performance.md updated"
+    status: todo
+    evidence: []
