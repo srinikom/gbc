@@ -39,8 +39,13 @@ tasks:
       - "goroutines, interfaces and structs examples match go run (manifest ok)"
       - "the function-literal adaptation passes its fixture (stored comparator passed to slices.SortFunc); sorting-by-functions stays rejected only for its local type (M38)"
       - "a testdata/translate run fixture per gap; existing goldens unchanged or reviewed changes listed in the commit"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "goroutines, interfaces, structs: manifest ok; GBC_GOBYEXAMPLE=all go test ./internal/translate -run 'TestGoByExample/(goroutines|interfaces|structs|sorting-by-functions)$' PASS; make gobyexample PASS (34 ok, 46 rejected). interfaces needed, beyond borrowing the struct argument, a _show_I helper: GBC prints a struct inside an interface as &{...} (0005), Go prints {...} for a value; the helper is restricted to Println/%v and types never also stored as *T, other prints rejected (testdata/translate/fail/printiface.go). structs also needed sp := &s with writes through sp -> mut(s) (addrMut was planned but never generated). Commit 40b23fa"
+      - "function-literal adaptation: testdata/translate/callback.go (stored lenCmp passed to slices.SortFunc and called directly, inline person comparators) PASS TestTranslateRun; sorting-by-functions now fails only with 'local type declaration' (manifest rejected: M38-go-language-gaps)"
+      - "run fixtures per gap: gospawn.go (go f(x) owned params), ifaceparam.go (interface parameter borrow + _show printing), callback.go, heaplocal.go (return &p, var q T; return &q, sp := mut(s)) PASS TestTranslateRun, also with GBC_SANITIZE=1 (ASan/UBSan) together with rcgeneric and copyable; fail fixture printiface.go (5 CANNOT) PASS; existing goldens unchanged (go test ./internal/translate before regenerating: no golden diff); make check green (driver 369.2 s, translate 37.7 s)"
   - id: T4
     description: "0032 decisions 1-2: shared-callable closures inferred per closure; shared capture by closures and wg.Go with a Sync check"
     deps: []
