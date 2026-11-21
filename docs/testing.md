@@ -209,6 +209,22 @@ README.md §Testing and `make help`. Fixture conventions:
   (`NAME.gbcmain`) using it must print what its Go twin (`NAME.gomain`)
   prints with the original library: 1 (`textkit`, with a local
   sub-package).
+* Go by Example corpus (`TestGoByExample`, M37): the 85 examples of
+  [Go by Example](https://gobyexample.com) in `testdata/gobyexample`
+  (unmodified upstream copy, CC BY 3.0, source and commit in its
+  `LICENSE.md`). `manifest.txt` gives each example's expected status:
+  `ok` (translation builds, runs leak-free, stdout and exit status equal
+  the Go binary's, both run with argv[0] `./NAME` in an empty directory,
+  with the manifest's `args=`, `stdin=` and translator `flags=`),
+  `unordered` (sorted lines: goroutine scheduling, Go map order),
+  `shape` (line count and exit status: time, random or scheduling
+  dependent), `wrong:PLAN` (a known wrong output), `rejected:PLAN`
+  (translation fails until PLAN; translating is reported as a manifest
+  update), `go-fails`, `no-main`. Every example directory must have an
+  entry. `make gobyexample` runs all entries (about 10 s); `make check`
+  runs the 14 marked `quick`. Status on 2026-11-21: 30 `ok`, 2
+  `unordered`, 1 `shape`, 1 `wrong` (epoch), 49 `rejected` (M34, M37-M42),
+  1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

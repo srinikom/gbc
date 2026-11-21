@@ -3,7 +3,7 @@ GO       ?= go
 FUZZTIME ?= 60s
 RUN      ?= TestRunFixtures
 
-.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench
+.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench gobyexample
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -31,6 +31,9 @@ sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
 
 tsan: ## run fixtures under ThreadSanitizer (ASLR disabled)
 	GBC_SANITIZE=thread setarch -R $(GO) test ./internal/driver -run '$(RUN)'
+
+gobyexample: ## translate, build and run every Go by Example program against testdata/gobyexample/manifest.txt
+	GBC_GOBYEXAMPLE=all $(GO) test ./internal/translate -run TestGoByExample -count=1 -timeout 60m
 
 fuzz: ## fuzz the compiler for FUZZTIME (default 60s)
 	$(GO) test ./internal/driver -run '^$$' -fuzz FuzzCompile -fuzztime $(FUZZTIME)

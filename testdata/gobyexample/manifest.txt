@@ -1,0 +1,99 @@
+# Expected status of each Go by Example program under gbc translate.
+# Checked by TestGoByExample (internal/translate/gobyexample_test.go);
+# `make gobyexample` runs every entry, `make check` the ones marked quick.
+#
+# NAME STATUS [quick] [flags=F,F] [args=A,B] [stdin=TEXT with \n]
+#
+# ok            translates, builds, runs leak-free; stdout and exit status equal Go's
+# unordered     as ok, comparing sorted lines (goroutine scheduling order, Go map order)
+# shape         as ok, comparing line count and exit status (time, random or
+#               scheduling-dependent output)
+# wrong:PLAN    translates and runs but prints something else (a known bug)
+# rejected:PLAN translation fails until PLAN; translating is an error (update this file)
+# go-fails      go build itself fails (json: encoding/json/v2 needs GOEXPERIMENT=jsonv2)
+# no-main       no program to run (testing-and-benchmarking)
+arrays rejected:M38-go-language-gaps
+atomic-counters ok
+base64-encoding rejected:M41-utility-packages
+channel-buffering ok quick
+channel-directions ok quick
+channel-synchronization ok
+channels ok quick
+closing-channels ok
+closures ok quick
+command-line-arguments ok flags=-clone args=a,b,c,d
+command-line-flags rejected:M41-utility-packages
+command-line-subcommands rejected:M41-utility-packages
+constants ok quick
+context rejected:M34-networking
+custom-errors rejected:M38-go-language-gaps
+defer rejected:M40-files-and-processes
+directories rejected:M40-files-and-processes
+embed-directive rejected:M40-files-and-processes
+enums ok quick
+environment-variables rejected:M40-files-and-processes
+epoch wrong:M37-gobyexample-translator
+errors ok quick
+execing-processes rejected:M40-files-and-processes
+exit ok
+file-paths rejected:M40-files-and-processes
+for ok
+functions ok
+generics rejected:M37-gobyexample-translator flags=-rc
+goroutines rejected:M37-gobyexample-translator
+hello-world ok quick
+http-client rejected:M34-networking
+http-server rejected:M34-networking
+if-else ok
+interfaces rejected:M37-gobyexample-translator
+json go-fails
+line-filters ok stdin=hello\ngo by example\n
+logging rejected:M41-utility-packages
+maps rejected:M38-go-language-gaps
+methods ok
+multiple-return-values ok
+mutexes rejected:M37-gobyexample-translator
+non-blocking-channel-operations ok
+number-parsing ok quick
+panic rejected:M40-files-and-processes
+pointers rejected:M38-go-language-gaps
+random-numbers rejected:M41-utility-packages
+range-over-built-in-types unordered
+range-over-channels ok
+range-over-iterators rejected:M38-go-language-gaps
+rate-limiting rejected:M39-time-and-timers
+reading-files rejected:M40-files-and-processes
+recover ok quick
+recursion rejected:M37-gobyexample-translator
+regular-expressions rejected:M41-utility-packages
+select ok
+sha256-hashes rejected:M41-utility-packages
+signals rejected:M40-files-and-processes
+slices ok
+sorting ok quick
+sorting-by-functions rejected:M37-gobyexample-translator
+spawning-processes rejected:M40-files-and-processes
+stateful-goroutines rejected:M41-utility-packages
+string-formatting rejected:M41-utility-packages
+string-functions rejected:M37-gobyexample-translator
+strings-and-runes ok quick
+struct-embedding rejected:M38-go-language-gaps
+structs rejected:M37-gobyexample-translator
+switch rejected:M39-time-and-timers
+tcp-server rejected:M34-networking
+temporary-files-and-directories rejected:M40-files-and-processes
+testing-and-benchmarking no-main
+text-templates rejected:M42-reflection-encoding
+tickers rejected:M39-time-and-timers
+time rejected:M39-time-and-timers
+time-formatting-parsing rejected:M39-time-and-timers
+timeouts rejected:M39-time-and-timers
+timers rejected:M39-time-and-timers
+url-parsing rejected:M34-networking
+values ok quick
+variables ok
+variadic-functions ok
+waitgroups unordered
+worker-pools shape
+writing-files rejected:M40-files-and-processes
+xml rejected:M42-reflection-encoding
