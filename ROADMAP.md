@@ -4,10 +4,6 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
-## Active
-
-- [M35-translate-modules](plans/active/M35-translate-modules.md): Translate multi-package modules. gbc translate accepts a Go module with several local packages (and library packages on their own), translated by one whole-module analysis; gbc check accepts library packages _(5/5 tasks done; approved 2026-11-19)_
-
 ## Queued
 
 - [M32-implicit-copy-borrows](plans/queued/M32-implicit-copy-borrows.md): Implicit borrows of Copy arguments. A ref[T] parameter accepts a Copy value directly (an implicit borrow of a temporary), so library code can serve Copy and non-Copy callers with one signature
@@ -54,3 +50,4 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M29-generic-stdlib](plans/done/M29-generic-stdlib.md): Generic sort and slices library. The swap idiom for any type; sort and slices as generic GBC library code with Go's algorithms and sort.Interface _(5/5 tasks done; shipped 2026-11-17)_
 - [M30-channel-locks](plans/done/M30-channel-locks.md): Channel locks. Per-channel locks so channel operations stop contending on the scheduler lock _(4/4 tasks done; shipped 2026-11-16)_
 - [M31-goroutine-stacks](plans/done/M31-goroutine-stacks.md): Goroutine stack allocation. Cheaper goroutine stack setup (daisy is 2x Go) without slowing other programs _(3/3 tasks done; shipped 2026-11-17)_
+- [M35-translate-modules](plans/done/M35-translate-modules.md): Translate multi-package modules. gbc translate accepts a Go module with several local packages (and library packages on their own), translated by one whole-module analysis; gbc check accepts library packages _(5/5 tasks done; shipped 2026-11-20)_

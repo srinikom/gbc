@@ -312,7 +312,7 @@ translated benchmarks run within noise of the hand-written GBC versions
 
 ### Still rejected (with a diagnostic at the Go position)
 
-Non-standard imports; copies of type-parameter values whose type set
+Imports other than standard packages and the module's own packages (M35); copies of type-parameter values whose type set
 is not all basic types (0023); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
 pointers or sub-slices into a value's storage that 0025 cannot express:

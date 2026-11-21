@@ -1,13 +1,22 @@
 ---
 id: M35-translate-modules
 title: Translate multi-package modules
-status: active
+status: done
 approved: 2026-11-19
+shipped: 2026-11-20
 priority: 35
 summary: gbc translate accepts a Go module with several local packages (and library packages on their own), translated by one whole-module analysis; gbc check accepts library packages
 ---
 
 # M35: Translate multi-package modules
+
+## Retrospective
+- **Shipped:** `gbc check` on library packages (T1); `gbc translate` on a `go.mod` module: local import graph in dependency order, one `go/types` check, one whole-module analysis and repair loop, output tree with `go.mod` (`-o` required for several packages), third-party imports rejected (T2); cross-package couplings (`-rc` type rewrite, interface `mut`, function values, generics, borrowing structs, package state, renamed imports) and diagnostics in non-root packages (T3); library roots (T4); `bank` and `inventory` split into modules (T5). Single-package translations byte-identical (no golden regenerated).
+- **Results:** 9 module fixtures equal to `go run` and leak-free, also under ASan/UBSan; `bank`/`inventory` modules also equal to the single-package translations (`// single:`); 2 rejected modules; one library root checked against a Go twin; no exported name added (harness check). FuzzTranslate 120 s (~131k inputs) and FuzzCompile 120 s (~2.3M) clean; `make check` green at every commit.
+- **Surprises:** the GBC checker could not infer type parameters of a generic declared in another package (`coll.Top(&s)`, looked up in the caller's scope), a compiler bug fixed as maintenance (2acf051); the translator's borrowing-struct planner missed qualified composite literals (`lex.Lexer{...}`). Several first fixture drafts hit existing single-package limits (copies of `T any` values, functions called from a map, constructors returning borrowing structs, methods on an `-rc`-rewritten type), so fixtures were shaped to the supported subset. Sanitized links fail on this machine when Homebrew's `ld` is first in `PATH` (environment, also for older driver fixtures).
+- **Follow-ups:** a maintenance fix pinning the system toolchain for `make sanitize`/`make tsan` (or documenting it); 0031's unresolved questions (importer-independent library API, several roots / incremental retranslation, third-party modules); M36 (erase to Go) can build on the module tree output.
+- **Lessons promoted:** cross-package generic inference → `testdata/pkgs/run/generics` (maintenance); module translations cross-checked against single-package translations (`// single:` in TestTranslateModules); exported-name preservation is a harness check; 0016's "Still rejected" now says standard or local imports. Proposed for AGENTS.md (open, for the human): sanitizer runs need the system linker first in `PATH`.
+- Commits: `b3ab243` (T1), `cdb6811` (T2), `13d49e2` (T3), `2f9dfc3` (T4), `97de9c7` (T5); maintenance `2acf051`.
 
 Queued 2026-11-17; planned and approved in the 2026-11-19 planning session.
 
