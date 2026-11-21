@@ -148,12 +148,12 @@ run(logf)                                     // func run(log func(format ref[st
 ```go
 total := 0
 add := func(x int) { total += x }             // captures total exclusively: not shared-callable
-wg.Go(func() { add(1) })
-wg.Go(func() { add(2) })                      // error[borrow]: cannot borrow add as mutable more than once
+wg.Go(func() { add(1) })                      // add is moved into the goroutine
+wg.Go(func() { add(2) })                      // error[move]: use of moved value: add
 
-counts := map[string]int{}
-read := func(k string) int { return counts[k] } // shared-callable, but map is not Sync
-wg.Go(func() { read("a") })                   // error[sync]: read captures counts (map[string]int is not Sync) and is shared between goroutines
+counts := map[string]rc[int]{}
+read := func(k string) int { return len(counts) + len(k) } // shared-callable, but rc is not Sync
+wg.Go(func() { read("a") })                   // error[send]: wg.Go: the goroutine cannot call read, which captures counts (type map[string]rc[int]): rc handles are not thread-safe ...
 
 var f func() int
 f = func() int { return f() + 1 }

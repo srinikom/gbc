@@ -56,6 +56,28 @@ captured state), so a closure cannot be called through a shared reference
 or view, and cannot be passed as an argument to its own call. Passing a
 `func` value as an argument reborrows it implicitly, so the caller keeps it.
 
+**Shared-callable closures (M37, 0032).** A local variable bound to a
+borrowing closure literal, and never assigned again, whose literal
+captures every variable shared (it never assigns, `mut`-borrows, `take`s
+or exclusively calls a captured variable) is *shared-callable*: calling
+it is a shared use (a read) of the variable, like Rust's `Fn`. Closures
+that call it capture it shared, so several closures (and `wg.Go`
+goroutines, 0010) may hold it at once:
+
+```go
+k := 2
+f := func(x int) int { return x * k }   // shared-callable
+g := func() int { return f(1) }         // captures f shared
+h := func() int { return f(2) + g() }
+fmt.Println(g(), h(), f(3))
+```
+
+The property is inferred per variable; `func` parameters, fields and
+results stay exclusive to call (there is no type for shared-callable
+values). A closure that calls a captured closure that is not
+shared-callable captures it exclusively and is not shared-callable
+itself. A reference result of a shared call borrows the closure shared.
+
 ## Owning closures (`&func(...) {...}`)
 
 Captured variables are **moved** into a heap environment when the closure is
@@ -176,7 +198,7 @@ closures over the receiver; see 0006-method-values.md.
 
 ## Unresolved questions
 
-* Read-only callables that can be copied freely (Rust's `Fn`); today every
-  `func` value is exclusive.
+* Read-only callables as a type (`ref[func(...)]`) so parameters can be
+  shared-callable; since M37 only local variables are (0032).
 * Owning closures that capture by reference within a scope (useful with
   scoped goroutines, M12).

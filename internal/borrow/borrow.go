@@ -257,6 +257,53 @@ func (c *funcChecker) run() {
 	c.dropLiveness()
 	live := c.liveness()
 	c.borrowAnalysis(live)
+	c.checkSpawnEnvs()
+}
+
+// checkSpawnEnvs checks the closures that wg.Go literals capture (moved,
+// or borrowed when shared-callable, 0032 decision 2): the goroutine uses
+// what they capture while the spawning function may too, so each of
+// their captured variables must be thread-safe, as the literal's own
+// captures are (0011). Only closures bound to a local of this function
+// are known; others are func values whose captures were checked where
+// they were made.
+func (c *funcChecker) checkSpawnEnvs() {
+	for _, b := range c.fn.Blocks {
+		for _, s := range b.Stmts {
+			as, ok := s.(*ir.Assign)
+			if !ok {
+				continue
+			}
+			mc, ok := as.Src.(*ir.MakeClosure)
+			if !ok || !mc.Spawn {
+				continue
+			}
+			seen := map[*ir.MakeClosure]bool{}
+			var walk func(name string, env *ir.MakeClosure)
+			walk = func(name string, env *ir.MakeClosure) {
+				if seen[env] {
+					return
+				}
+				seen[env] = true
+				for _, q := range env.Places {
+					l := c.fn.Locals[q.Local]
+					t := c.fn.PlaceType(q)
+					if !types.ThreadSafe(t) {
+						c.errorf(mc.Pos, diag.Send, "wg.Go: the goroutine cannot call %s, which captures %s (type %s): %s", name, c.placeName(q), t, types.NotSyncWhy(t))
+						continue
+					}
+					if len(q.Proj) == 0 && l.Closure != nil {
+						walk(name, l.Closure)
+					}
+				}
+			}
+			for _, p := range mc.Places {
+				if l := c.fn.Locals[p.Local]; len(p.Proj) == 0 && l.Closure != nil {
+					walk(l.Name, l.Closure)
+				}
+			}
+		}
+	}
 }
 
 // ---- access extraction ----
@@ -303,7 +350,12 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 			out = operandAccess(a, pos, out)
 		}
 	case *ir.CallValue:
-		out = append(out, access{place: r.Callee, kind: accBorrowMut, pos: pos, call: true})
+		if r.Shared {
+			// a shared-callable closure (0032): calls only read it
+			out = append(out, access{place: r.Callee, kind: accRead, pos: pos})
+		} else {
+			out = append(out, access{place: r.Callee, kind: accBorrowMut, pos: pos, call: true})
+		}
 		for _, a := range r.Args {
 			out = operandAccess(a, pos, out)
 		}
@@ -579,7 +631,7 @@ func (c *funcChecker) collectLoans() {
 				case *ir.CallValue:
 					// a reference result borrows the callee (its captures)
 					if types.Borrows(c.fn.PlaceType(as.Dst)) {
-						add(r.Callee, true, r.Pos)
+						add(r.Callee, !r.Shared, r.Pos)
 						c.loans[len(c.loans)-1].callee = true
 					}
 				case *ir.CallIface:

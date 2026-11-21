@@ -52,7 +52,7 @@ logging rejected:M41-utility-packages
 maps rejected:M38-go-language-gaps
 methods ok
 multiple-return-values ok
-mutexes rejected:M37-gobyexample-translator
+mutexes ok
 non-blocking-channel-operations ok
 number-parsing ok quick
 panic rejected:M40-files-and-processes

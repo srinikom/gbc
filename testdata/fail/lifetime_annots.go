@@ -209,7 +209,10 @@ func closureResult() {
 
 func closureResultTwice() {
 	c := 1
-	h := func() ref[int] { return &c }
+	h := func() ref[int] { // captures c exclusively: calls are exclusive (0032)
+		c++
+		return &c
+	}
 	r := h()
 	r2 := h() // ERROR borrow "cannot borrow h as mutable more than once at a time"
 	fmt.Println(*r, *r2)

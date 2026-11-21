@@ -1,0 +1,120 @@
+package ir
+
+import (
+	"go/ast"
+	"go/token"
+
+	"gbc/internal/types"
+)
+
+// Shared-callable closures (docs/design/0032-shared-closures.md decision
+// 1). A local variable bound once to a borrowing function literal whose
+// captures are all shared (the lifted function never assigns, mutably
+// borrows, takes or exclusively calls them) can be called through a
+// shared borrow: CallValue.Shared. Calling it is then a read of the
+// variable, so closures that call it capture it shared, and wg.Go
+// literals borrow it instead of moving it (decision 2; the borrow checker
+// checks that its captures are Sync).
+
+// bindClosure records that the local dst is bound to the borrowing
+// closure mc when dst's variable is never assigned again.
+func (b *builder) bindClosure(dst Place, mc *MakeClosure) {
+	if mc.Owned || mc.Spawn || len(dst.Proj) != 0 {
+		return
+	}
+	l := b.fn.Locals[dst.Local]
+	if l.Kind != LocalUser {
+		return
+	}
+	for v, id := range b.vars {
+		if id == dst.Local && !b.prog.reassigned(v) {
+			l.Closure = mc
+			b.prog.closureOf[v] = mc
+			return
+		}
+	}
+}
+
+// sharedCall reports whether calling e (a function value expression) is a
+// shared use: e names a variable bound once to a borrowing closure whose
+// captures are all shared.
+func (b *builder) sharedCall(e ast.Expr) bool {
+	id, ok := types.Unparen(e).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := b.info.Uses[id].(*types.Var)
+	if !ok {
+		return false
+	}
+	return b.prog.sharedCallable(v)
+}
+
+// sharedCallable reports whether v is bound once to a borrowing closure
+// whose captures are all shared.
+func (p *Program) sharedCallable(v *types.Var) bool {
+	mc := p.closureOf[v]
+	if mc == nil {
+		return false
+	}
+	for _, m := range mc.Mut {
+		if m {
+			return false
+		}
+	}
+	return true
+}
+
+// reassigned reports whether v is assigned, mutably borrowed or taken
+// anywhere after its declaration (in the function declaring it and the
+// literals nested in it).
+func (p *Program) reassigned(v *types.Var) bool {
+	if v.Owner == nil || v.Global || v.Param {
+		return true
+	}
+	if _, ok := p.scanned[v.Owner]; !ok {
+		p.scanned[v.Owner] = true
+		p.scanAssigns(v.Owner.Body())
+	}
+	return p.assigned[v]
+}
+
+func (p *Program) scanAssigns(body *ast.BlockStmt) {
+	if body == nil {
+		return
+	}
+	mark := func(e ast.Expr) {
+		if id, ok := types.Unparen(e).(*ast.Ident); ok {
+			if v, ok := p.Info.Uses[id].(*types.Var); ok {
+				p.assigned[v] = true
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			// with :=, only redeclared variables are uses
+			for _, l := range n.Lhs {
+				mark(l)
+			}
+		case *ast.IncDecStmt:
+			mark(n.X)
+		case *ast.RangeStmt:
+			if n.Tok == token.ASSIGN {
+				if n.Key != nil {
+					mark(n.Key)
+				}
+				if n.Value != nil {
+					mark(n.Value)
+				}
+			}
+		case *ast.CallExpr:
+			if fn, ok := types.Unparen(n.Fun).(*ast.Ident); ok && (fn.Name == "mut" || fn.Name == "take") && len(n.Args) == 1 {
+				if _, isVar := p.Info.Uses[fn].(*types.Var); !isVar {
+					mark(n.Args[0])
+				}
+			}
+		}
+		return true
+	})
+}

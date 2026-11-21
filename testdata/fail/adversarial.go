@@ -3,6 +3,8 @@ package main
 // Soundness regression cases: each would cause a use-after-free or aliasing
 // violation if accepted.
 
+import "sync"
+
 type N struct {
 	V    int
 	Next *N
@@ -148,6 +150,25 @@ func swapSame(a mut[int], b mut[int]) {}
 func aliasedMutArgs() {
 	x := 1
 	swapSame(mut(x), mut(x)) // ERROR borrow "cannot borrow x as mutable more than once at a time"
+}
+
+// a closure that shares a cell, moved into a goroutine, while the
+// spawning function borrows the cell: unsynchronized borrow flags (0032
+// T4; accepted before M37)
+func closureCellToGoroutine() {
+	c := cell(0)
+	f := func() int {
+		g := c.Borrow()
+		v := *g
+		g.Release()
+		return v
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f, which captures c (type cell[int])"
+	g := c.BorrowMut()
+	*g = 5
+	g.Release()
+	wg.Wait()
 }
 
 func main() {}

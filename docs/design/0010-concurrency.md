@@ -138,7 +138,15 @@ func sum(xs []int) int {
 * **Captures.** The literal copies each variable of a Copy type that it
   does not modify, and moves each reference-typed variable (`mut[T]`,
   `mutview[T]`, `func`) that it does not assign, when `wg.Go` is called;
-  it borrows every other variable (shared if it only reads it). So the
+  it borrows every other variable (shared if it only reads it). A
+  shared-callable closure (0004, 0032) that the literal only calls is
+  borrowed shared rather than moved, so several goroutines may call it.
+  The variables captured by a closure the literal captures (moved or
+  borrowed), when that closure is a local bound to a literal, must be
+  Send and Sync like the literal's own captures ("wg.Go: the goroutine
+  cannot call read, which captures counts (type map[string]rc[int]): rc
+  handles are not thread-safe ..."); before M37 a moved closure's
+  captures were not checked. So the
   per-iteration `w` above is copied, and `xs`/`results` are shared borrows.
   A goroutine can get exclusive access to part of a slice by capturing a
   `mutview` produced by `split`:

@@ -547,7 +547,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	case types.CallValue:
 		callee := b.placeOrTemp(e.Fun)
 		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
-		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos()}
+		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos(), Shared: b.sharedCall(e.Fun)}
 	case types.CallIface:
 		var recv Place
 		if ci.Mut {

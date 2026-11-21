@@ -1,0 +1,8 @@
+2 6 6 label=8
+2020 1000
+3 -1
+tmplabel=0 tmplabel=0
+4
+end
+drop tmp
+drop label

@@ -88,7 +88,8 @@ type builder struct {
 // Build lowers every checked function to IR. It must only be called when
 // type checking reported no errors.
 func Build(info *types.Info) *Program {
-	prog := &Program{Info: info, lits: map[*types.Func]*Func{}, thunks: map[string]*Func{}}
+	prog := &Program{Info: info, lits: map[*types.Func]*Func{}, thunks: map[string]*Func{},
+		closureOf: map[*types.Var]*MakeClosure{}, scanned: map[*types.Func]bool{}, assigned: map[*types.Var]bool{}}
 	for _, f := range info.Funcs {
 		if f.Extern {
 			continue // implemented in the C runtime (gbc_std.h)
@@ -300,7 +301,9 @@ func inferCaptureModes(fn *Func) {
 			case *FnBorrow:
 				mark(r.Place)
 			case *CallValue:
-				mark(r.Callee)
+				if !r.Shared {
+					mark(r.Callee) // calling a closure may update its captures
+				}
 				for _, a := range r.Args {
 					op(a)
 				}
@@ -440,6 +443,9 @@ func (b *builder) gotoBlock(target *Block) {
 }
 
 func (b *builder) assign(dst Place, rv Rvalue, init bool, pos token.Pos) {
+	if mc, ok := rv.(*MakeClosure); ok && init {
+		b.bindClosure(dst, mc)
+	}
 	b.emit(&Assign{Dst: dst, Src: rv, Init: init, P: pos})
 }
 

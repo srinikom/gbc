@@ -56,6 +56,9 @@ type Local struct {
 	Global string
 	// Named marks a named result (docs/design/0020-named-results.md).
 	Named bool
+	// Closure is the borrowing closure a user variable is bound to when
+	// the variable is never assigned again (shared.go, 0032).
+	Closure *MakeClosure
 }
 
 // Display returns a user-facing name for diagnostics.
@@ -247,8 +250,12 @@ type FuncValue struct {
 }
 
 // CallValue calls a function value stored in Callee. The call is an
-// exclusive use of the callee (it may update captured state).
+// exclusive use of the callee (it may update captured state), unless
+// Shared.
 type CallValue struct {
+	// Shared: the callee is a shared-callable closure (0032): the call
+	// reads it instead of using it exclusively.
+	Shared bool
 	Callee Place
 	Args   []Operand
 	Sig    *types.Type
@@ -614,6 +621,10 @@ type Program struct {
 	Globals []*types.Var
 	Info    *types.Info
 	lits    map[*types.Func]*Func
+	// shared-callable closures (shared.go)
+	closureOf map[*types.Var]*MakeClosure
+	scanned   map[*types.Func]bool
+	assigned  map[*types.Var]bool
 	// thunks: lifted functions of method values, by name
 	thunks map[string]*Func
 }

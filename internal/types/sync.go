@@ -195,6 +195,15 @@ func notSendWhy(t *Type) string {
 }
 
 // notSyncWhy explains why t is not Send or not Sync.
+// ThreadSafe reports whether a goroutine may use a variable of type t
+// that the spawning function also uses (wg.Go captures, 0011).
+func ThreadSafe(t *Type) bool {
+	return sendSync(t, true, map[*TypeName]bool{}) && Sync(t)
+}
+
+// NotSyncWhy explains why a type is not ThreadSafe.
+func NotSyncWhy(t *Type) string { return notSyncWhy(t) }
+
 func notSyncWhy(t *Type) string {
 	if k := findKind(t, map[*TypeName]bool{}, Rc, Weak); k != nil {
 		name := "rc"

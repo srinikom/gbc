@@ -82,7 +82,7 @@ func (b *builder) wgStmt(call *ast.CallExpr, ci *types.CallInfo) {
 		t := b.typeOf(fl)
 		mc := b.makeClosure(fl, false, t)
 		mc.Spawn = true
-		mc.ByVal = spawnByVal(mc, b.info.Lits[fl])
+		mc.ByVal = spawnByVal(mc, b.info.Lits[fl], b.prog.sharedCallable)
 		tmp := b.temp(t, fl.Pos())
 		b.assign(Place{Local: tmp}, mc, true, fl.Pos())
 		b.emit(&Go{Callee: Operand{Kind: OpMove, Place: Place{Local: tmp}, Type: t}, Sig: t, WG: wg, P: call.Pos()})
@@ -91,8 +91,10 @@ func (b *builder) wgStmt(call *ast.CallExpr, ci *types.CallInfo) {
 
 // spawnByVal decides how the literal of wg.Go captures each variable: a
 // Copy value it does not modify is copied, a reference (mut, mutview,
-// func) it does not assign is moved, everything else is borrowed.
-func spawnByVal(mc *MakeClosure, lit *types.Func) []bool {
+// func) it does not assign is moved, except a shared-callable closure it
+// only calls, which is borrowed (0032 decision 2), and everything else is
+// borrowed.
+func spawnByVal(mc *MakeClosure, lit *types.Func, shared func(*types.Var) bool) []bool {
 	fn := mc.Fn
 	out := make([]bool, len(mc.Places))
 	for i, id := range fn.Captures {
@@ -101,6 +103,9 @@ func spawnByVal(mc *MakeClosure, lit *types.Func) []bool {
 		switch {
 		case types.IsCopy(vt):
 			out[i] = !mutCap
+		case vt.Kind == types.Fn && !mutCap && shared(lit.Captures[i]):
+			// called through a shared borrow: several goroutines may
+			// borrow it
 		case vt.Kind == types.MutRef || vt.Kind == types.MutView || vt.Kind == types.Fn:
 			out[i] = !assignsCapture(fn, id)
 		}

@@ -1,0 +1,74 @@
+package main
+
+// Shared-callable closures (docs/design/0032-shared-closures.md decisions
+// 1-2): the unsafe neighbours stay rejected.
+
+import (
+	"fmt"
+	"sync"
+)
+
+// an exclusively capturing closure is not shared-callable: the first
+// goroutine takes it
+func excl() {
+	total := 0
+	add := func(x int) { total += x }
+	var wg sync.WaitGroup
+	wg.Go(func() { add(1) })
+	wg.Go(func() { add(2) }) // ERROR move "use of moved value: add"
+	wg.Wait()
+}
+
+// shared-callable, but it captures a value that is not Sync
+func notSync() {
+	counts := map[string]rc[int]{}
+	read := func(k string) int { return len(counts) + len(k) }
+	var wg sync.WaitGroup
+	wg.Go(func() { read("a") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[int])"
+	wg.Go(func() { read("b") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[int])"
+	wg.Wait()
+}
+
+// a func parameter is exclusive to call (0004): moved into the first
+// goroutine
+func param(f func()) {
+	var wg sync.WaitGroup
+	wg.Go(func() { f() })
+	wg.Go(func() { f() }) // ERROR move "use of moved value: f"
+	wg.Wait()
+}
+
+// goroutines borrowing f keep its captures borrowed until Wait
+func writeWhileShared() {
+	k := 1
+	f := func() int { return k }
+	var wg sync.WaitGroup
+	wg.Go(func() { fmt.Println(f()) })
+	k = 2 // ERROR borrow "cannot assign to k because it is borrowed"
+	wg.Wait()
+}
+
+// a live closure keeps its shared captures borrowed
+func borrowWhileCalled() {
+	k := 1
+	f := func() int { return k }
+	r := mut(k) // ERROR borrow "cannot borrow k as mutable because it is also borrowed as shared"
+	fmt.Println(f())
+	*r = 3
+}
+
+// reassigned: f is not shared-callable, so g captures it exclusively and
+// is not shared-callable either
+func reassigned() {
+	k := 1
+	f := func() int { return k }
+	g := func() int { return f() }
+	var wg sync.WaitGroup
+	wg.Go(func() { fmt.Println(g()) })
+	wg.Go(func() { fmt.Println(g()) }) // ERROR move "use of moved value: g"
+	wg.Wait()
+	f = func() int { return 0 }
+	fmt.Println(f())
+}
+
+func main() {}

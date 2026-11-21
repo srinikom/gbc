@@ -5,8 +5,9 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 121 programs, golden stdout, built with the leak check
-  (including destructor-order and cleanup-path stress tests, slice views,
+* `testdata/run/` — 122 programs, golden stdout, built with the leak check
+  (including shared-callable closures called from several goroutines (M37),
+  destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
   (`recover.go`, `unwind.go`), an unrecovered chained panic, a panicking
@@ -81,8 +82,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 81 programs, 639 `// ERROR category "message"`
-  annotations covering: use after move (straight-line, branches, loops,
+* `testdata/fail/` — 82 programs, 647 `// ERROR category "message"`
+  annotations covering: shared-callable closures' unsafe neighbours and
+  closures moved into goroutines with non-Sync captures (M37), use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
   references to locals/owned params/boxes, dangling scopes, temporaries,
@@ -226,8 +228,8 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M37 T3): 34 `ok`, 2 `unordered`,
-  1 `shape`, 46 `rejected` (M34, M37-M42), 1 `go-fails` (json),
+  runs the 14 marked `quick`. Status (M37 T4): 35 `ok`, 2 `unordered`,
+  1 `shape`, 45 `rejected` (M34, M37-M42), 1 `go-fails` (json),
   1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
