@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 118 programs, golden stdout, built with the leak check
+* `testdata/run/` — 121 programs, golden stdout, built with the leak check
   (including destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -81,7 +81,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 80 programs, 639 `// ERROR category "message"`
+* `testdata/fail/` — 81 programs, 639 `// ERROR category "message"`
   annotations covering: use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning

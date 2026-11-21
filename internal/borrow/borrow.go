@@ -155,6 +155,7 @@ type funcChecker struct {
 	retLifes     string                // the result's lifetimes, for messages
 	pts          [][]ptsTarget         // what each reference local may point into
 	dropUse      []bool                // destroying the local runs a user Drop that reads its references
+	dropReads    [][]bool              // per statement: a Drop of a dropUse local that may still hold a value
 	sigs         map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture

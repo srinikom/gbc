@@ -66,7 +66,7 @@ func (c *funcChecker) liveBlock(b ir.BlockID, st bitset, outs []bitset) {
 		if outs != nil {
 			outs[j] = st.copy()
 		}
-		c.liveStmt(blk.Stmts[j], st, blk.Landing)
+		c.liveStmt(blk.Stmts[j], st, blk.Landing || !c.dropMayRead(b, j))
 		landing(j)
 	}
 }
@@ -117,6 +117,7 @@ func (c *funcChecker) dropLiveness() {
 		}
 	}
 	c.dropLive = make([][]bitset, len(c.fn.Blocks))
+	c.dropReads = make([][]bool, len(c.fn.Blocks))
 	changed := true
 	for changed {
 		changed = false
@@ -132,19 +133,35 @@ func (c *funcChecker) dropLiveness() {
 			}
 			in[b] = st.copy()
 			pts := make([]bitset, len(blk.Stmts)+1)
+			reads := make([]bool, len(blk.Stmts))
 			for j, s := range blk.Stmts {
 				if c.panics[b][j] {
 					pts[j] = st.copy()
 				}
+				if d, ok := s.(*ir.Drop); ok && d.Place.IsLocal() && c.dropUse[d.Place.Local] {
+					reads[j] = st.has(int(d.Place.Local))
+				}
+				before := st.copy()
 				transfer(s, st)
 				if c.panics[b][j] {
-					pts[j].union(st)
+					// a statement that panics has not stored into the
+					// local it initializes (the store is its last
+					// effect), so that local is not destroyed by the
+					// landing block unless it held a value before
+					after := st.copy()
+					for _, a := range c.accesses(s) {
+						if a.dst && a.init && a.place.IsLocal() && !before.has(int(a.place.Local)) {
+							after.clear(int(a.place.Local))
+						}
+					}
+					pts[j].union(after)
 				}
 			}
 			if c.panics[b][len(blk.Stmts)] {
 				pts[len(blk.Stmts)] = st.copy()
 			}
 			c.dropLive[b] = pts
+			c.dropReads[b] = reads
 			if !st.equal(out[b]) {
 				out[b] = st
 				changed = true
@@ -153,8 +170,24 @@ func (c *funcChecker) dropLiveness() {
 	}
 }
 
+// dropMayRead reports whether statement j of block b, if it destroys a
+// borrowing value with a user Drop, may find the value still there: after
+// g.Release() / g.Unlock() moved a guard out, its scope-end Drop is a
+// no-op and does not keep the guard's loans alive.
+func (c *funcChecker) dropMayRead(b ir.BlockID, j int) bool {
+	if c.dropReads == nil || c.dropReads[b] == nil {
+		return true
+	}
+	if _, ok := c.fn.Blocks[b].Stmts[j].(*ir.Drop); !ok {
+		return true
+	}
+	return c.dropReads[b][j]
+}
+
 // liveStmt transforms live-after into live-before for one statement.
-func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, landing bool) {
+// noDropUse: a Drop statement does not read the dropped value (landing
+// blocks; values already moved out).
+func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, noDropUse bool) {
 	acc := c.accesses(s)
 	for _, a := range acc {
 		if a.dst && a.place.IsLocal() {
@@ -165,7 +198,7 @@ func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, landing bool) {
 		usedLocals(a, func(l ir.LocalID) { st.set(int(l)) })
 	}
 	// Destroying a borrowing value with a user Drop uses its references.
-	if d, ok := s.(*ir.Drop); ok && !landing && d.Place.IsLocal() && c.dropUse[d.Place.Local] {
+	if d, ok := s.(*ir.Drop); ok && !noDropUse && d.Place.IsLocal() && c.dropUse[d.Place.Local] {
 		st.set(int(d.Place.Local))
 	}
 }
