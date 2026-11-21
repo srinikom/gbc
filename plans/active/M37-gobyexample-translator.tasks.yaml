@@ -24,8 +24,14 @@ tasks:
       - "generics translated with -rc parses, builds and matches go run; a testdata/translate regression fixture covers an rc field assignment whose value is a composite literal"
       - "printing a time.Time (fmt Print family, %v/%s) is rejected by the translator with a diagnostic naming M39; epoch manifest status rejected: M39-time-and-timers; fail fixture"
       - "existing translate goldens unchanged"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "generics with -rc: translates, builds, runs leak-free and matches go run (TestGoByExample/generics, manifest 'generics ok flags=-rc'). Three causes beyond the splice: the rc(cell(...)) closing was a statement insertion that tied with the guard's Release (now a suffix of the literal, rc.go); the loop-step helper of a generic type named T without declaring it (now [T any] and called as _rc_element_next[T]); copying T values needed T copyable (new constraints.go: any -> copyable on the declaration when GBC reports a copy, take, move-out or zero value of T, incl. receiver type parameters and one name of [K, V any]). A GBC checker bug was also found and fixed as maintenance 49cc994 (variable still borrowed after g.Release()). Commit 72464da"
+      - "regression fixtures: testdata/translate/rcgeneric.go (-rc generic list: rc field assignment whose value is a composite literal, generic step helper, copyable) and testdata/translate/copyable.go (Dup, Zero, Pair[K, V] with V only, Last) PASS TestTranslateRun with reviewed goldens"
+      - "printing a time.Time (fmt Print/Sprint/Fprint families and Printf/Errorf operands, also inside structs/slices/maps without their own String) is rejected: 'printing a time.Time is not supported yet (GBC's time.Time has no String method until M39)'; testdata/translate/fail/timeprint.go PASS TestTranslateFail; epoch manifest status rejected: M39-time-and-timers"
+      - "existing translate goldens unchanged (git status: no .gbc.golden modified; TestTranslateRun green); make gobyexample green; make check green (driver 383.4 s, translate 36.3 s)"
   - id: T3
     description: "Translator gaps without language change: go f(lit) with owned parameters; struct value passed to an interface parameter; stored function literal adapted to a stdlib callback signature; return &local as a box"
     deps: [T1]
