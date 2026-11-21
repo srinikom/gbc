@@ -138,14 +138,15 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 }
 
 type translator struct {
-	tparamArg bool // adapting an argument for a parameter of type parameter type
-	opts      Options
-	fset      *token.FileSet
-	files     []*ast.File
-	srcs      [][]byte
-	names     []string
-	pkg       *types.Package // the root package
-	info      *types.Info
+	tparamArg  bool                     // adapting an argument for a parameter of type parameter type
+	copyableTP map[*types.TypeName]bool // type parameters constrained with copyable (constraints.go)
+	opts       Options
+	fset       *token.FileSet
+	files      []*ast.File
+	srcs       [][]byte
+	names      []string
+	pkg        *types.Package // the root package
+	info       *types.Info
 
 	// modules (0031): the translated packages in dependency order (root
 	// last), the package of each file, and the file being generated
@@ -339,6 +340,7 @@ func (t *translator) run() *Result {
 	t.warnSeen = map[string]bool{}
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
+	t.unprintable()
 	t.planMutexes()
 	t.planGlobals()
 	t.planBorrowStructs()

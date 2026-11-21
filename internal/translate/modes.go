@@ -1199,3 +1199,80 @@ func (t *translator) multiArgCallees() {
 		})
 	}
 }
+
+// unprintable rejects printing values that GBC formats differently from
+// Go because its library type lacks Go's String method: a translation
+// must never run with different output. time.Time has no String until
+// M39 (docs/design/0035-time-timers-context.md).
+func (t *translator) unprintable() {
+	var hasTime func(ty types.Type, seen map[types.Type]bool) bool
+	hasTime = func(ty types.Type, seen map[types.Type]bool) bool {
+		if seen[ty] {
+			return false
+		}
+		seen[ty] = true
+		if n, ok := ty.(*types.Named); ok {
+			if o := n.Obj(); o.Pkg() != nil && o.Pkg().Path() == "time" && o.Name() == "Time" {
+				return true
+			}
+			if _, ok := n.Underlying().(*types.Interface); ok {
+				return false
+			}
+			if m, _, _ := types.LookupFieldOrMethod(n, true, n.Obj().Pkg(), "String"); m != nil {
+				if _, ok := m.(*types.Func); ok {
+					return false // the program's own String decides
+				}
+			}
+			return hasTime(n.Underlying(), seen)
+		}
+		switch ty := ty.(type) {
+		case *types.Pointer:
+			return hasTime(ty.Elem(), seen)
+		case *types.Slice:
+			return hasTime(ty.Elem(), seen)
+		case *types.Array:
+			return hasTime(ty.Elem(), seen)
+		case *types.Map:
+			return hasTime(ty.Key(), seen) || hasTime(ty.Elem(), seen)
+		case *types.Struct:
+			for i := 0; i < ty.NumFields(); i++ {
+				if hasTime(ty.Field(i).Type(), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			fn, ok := t.info.Uses[sel.Sel].(*types.Func)
+			if !ok || fn.Pkg() == nil || fn.Pkg().Path() != "fmt" {
+				return true
+			}
+			args := call.Args
+			switch fn.Name() {
+			case "Print", "Println", "Sprint", "Sprintln":
+			case "Printf", "Sprintf", "Errorf", "Fprint", "Fprintln":
+				args = args[min(1, len(args)):]
+			case "Fprintf":
+				args = args[min(2, len(args)):]
+			default:
+				return true
+			}
+			for _, a := range args {
+				if ty := t.typeOf(a); ty != nil && hasTime(ty, map[types.Type]bool{}) {
+					t.errorf(a.Pos(), "printing a time.Time is not supported yet (GBC's time.Time has no String method until M39)")
+				}
+			}
+			return true
+		})
+	}
+}

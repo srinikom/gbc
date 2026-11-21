@@ -18,6 +18,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // a named lifetime on fewer parameters (0025)
 			continue
 		}
+		if t.copyableRepair(t.goPos(outs, d.file, d.off), d.msg) {
+			changed = true // any -> copyable (constraints.go)
+			continue
+		}
 		var e ast.Expr
 		switch {
 		case movedRe.MatchString(d.msg):
@@ -59,6 +63,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			continue
 		}
 		ty := t.typeOf(e)
+		if tp, ok := ty.(*types.TypeParam); ok && t.markCopyable(tp) {
+			changed = true // a moved or moved-out value of type T: any -> copyable
+			continue
+		}
 		if isCopy(ty) {
 			continue
 		}

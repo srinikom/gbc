@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 )
 
 // -rc (docs/design/0016-translator.md, 0012): a pointer type *T whose
@@ -183,7 +184,9 @@ func (t *translator) genRC(f *ast.File) {
 			}
 			if _, ok := unparen(e.X).(*ast.CompositeLit); ok {
 				t.replaceRange(e.Pos(), e.X.Pos(), "rc(cell(")
-				t.insertAt(e.End(), "))")
+				// a closing suffix of e (not a statement insertion), so
+				// text inserted after the statement stays outside it
+				t.wrapNode(e, "", "))", lvAdapt-1)
 			} else {
 				t.errorf(e.Pos(), "-rc: cannot share the address of %s; allocate the object with &%s{...}", t.srcOf(e.X), t.rcElem(t.typeOf(e)).Obj().Name())
 			}
@@ -228,6 +231,56 @@ func isStable(e ast.Expr) bool {
 func (t *translator) rcStepHelper(pt types.Type, field string, ft types.Type) string {
 	elem := t.rcElem(pt).Obj().Name()
 	name := "_rc_" + elem + "_" + field
-	t.addHelper(name, fmt.Sprintf("func %s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, t.gbcType(pt), t.gbcType(ft), field))
-	return name
+	decl, args := t.tparamList(pt, ft)
+	t.addHelper(name, fmt.Sprintf("func %s%s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, decl, t.gbcType(pt), t.gbcType(ft), field))
+	return name + args
+}
+
+// tparamList returns the declaration "[T any, ...]" and the explicit
+// instantiation "[T, ...]" for the type parameters occurring in tys (in
+// order of first occurrence), or "", "" if there are none: a helper
+// generated inside a generic function declares the parameters its types
+// use, and its calls pass them (GBC cannot infer them through
+// rc[cell[...]]).
+func (t *translator) tparamList(tys ...types.Type) (string, string) {
+	var tps []*types.TypeParam
+	seen := map[*types.TypeParam]bool{}
+	var walk func(ty types.Type)
+	walk = func(ty types.Type) {
+		switch ty := ty.(type) {
+		case *types.TypeParam:
+			if !seen[ty] {
+				seen[ty] = true
+				tps = append(tps, ty)
+			}
+		case *types.Named:
+			for i := 0; i < ty.TypeArgs().Len(); i++ {
+				walk(ty.TypeArgs().At(i))
+			}
+		case *types.Pointer:
+			walk(ty.Elem())
+		case *types.Slice:
+			walk(ty.Elem())
+		case *types.Array:
+			walk(ty.Elem())
+		case *types.Map:
+			walk(ty.Key())
+			walk(ty.Elem())
+		case *types.Chan:
+			walk(ty.Elem())
+		}
+	}
+	for _, ty := range tys {
+		walk(ty)
+	}
+	if len(tps) == 0 {
+		return "", ""
+	}
+	decl := make([]string, len(tps))
+	args := make([]string, len(tps))
+	for i, tp := range tps {
+		args[i] = tp.Obj().Name()
+		decl[i] = args[i] + " " + t.gbcType(tp.Constraint())
+	}
+	return "[" + strings.Join(decl, ", ") + "]", "[" + strings.Join(args, ", ") + "]"
 }

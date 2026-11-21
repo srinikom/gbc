@@ -285,7 +285,11 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   type get modes like any other (`x T` read-only → `x ref[T]`), calls of
   instances are adapted from the generic declaration (`c.Add(&k)` with
   `K = int`), and a copy of a `T` value becomes `clone(...)` when `T`'s
-  type set is all basic types (or `comparable`); escaping function
+  type set is all basic types (or `comparable`); a type parameter
+  constrained by `any` whose values the program copies, takes or
+  zero-initializes is constrained with `copyable` instead (on its
+  declaration; for a method, the receiver type's), which GBC checks
+  against every instantiation (M37); escaping function
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
   library's value types; `defer f.Close()` of an `*os.File` is dropped
@@ -312,8 +316,10 @@ translated benchmarks run within noise of the hand-written GBC versions
 
 ### Still rejected (with a diagnostic at the Go position)
 
-Imports other than standard packages and the module's own packages (M35); copies of type-parameter values whose type set
-is not all basic types (0023); aliasing that needs `-rc` or
+Imports other than standard packages and the module's own packages (M35); copies of type-parameter values whose
+constraint is neither `any` (strengthened to `copyable`) nor a type set
+of basic types (0023); printing a `time.Time` (GBC's has no `String`
+until M39); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
 pointers or sub-slices into a value's storage that 0025 cannot express:
 struct types that both own and borrow, compare a borrowing field with

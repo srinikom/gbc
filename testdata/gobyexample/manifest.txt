@@ -32,14 +32,14 @@ directories rejected:M40-files-and-processes
 embed-directive rejected:M40-files-and-processes
 enums ok quick
 environment-variables rejected:M40-files-and-processes
-epoch wrong:M37-gobyexample-translator
+epoch rejected:M39-time-and-timers
 errors ok quick
 execing-processes rejected:M40-files-and-processes
 exit ok
 file-paths rejected:M40-files-and-processes
 for ok
 functions ok
-generics rejected:M37-gobyexample-translator flags=-rc
+generics ok flags=-rc
 goroutines rejected:M37-gobyexample-translator
 hello-world ok quick
 http-client rejected:M34-networking

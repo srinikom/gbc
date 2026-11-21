@@ -24,6 +24,7 @@ func (t *translator) generate() []*rendered {
 		t.curFile = fi
 		t.genSignatures(f)
 		t.genTypes(f)
+		t.genConstraints(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
 		t.genIdxFuncs(f)
