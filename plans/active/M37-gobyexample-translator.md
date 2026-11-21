@@ -1,7 +1,8 @@
 ---
 id: M37-gobyexample-translator
 title: Go by Example corpus, shared closures and translator gaps
-status: queued
+status: active
+approved: 2026-11-21
 priority: 37
 summary: Go by Example checked in as a translate-and-run corpus with a status manifest; shared-callable and recursive closures and fmt function values in GBC (0032); the translator bugs and gaps the corpus found
 ---
@@ -34,7 +35,7 @@ output (rejected until M39 provides `Time.String`).
 
 ## Design
 [0032-shared-closures](../../docs/design/0032-shared-closures.md)
-(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+(`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **Sequencing**: M37–M42 one at a time, in priority order.
 - **Corpus**: checked in under `testdata/gobyexample` with Go by
   Example's LICENSE (CC BY 3.0) and an attribution README (source,

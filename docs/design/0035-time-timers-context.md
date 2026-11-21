@@ -1,6 +1,6 @@
 # 0035 — Calendar time, timers and context
 
-Status: proposed (M39). Builds on 0010 (channels), 0014 (stdlib),
+Status: accepted (M39, 2026-11-21). Builds on 0010 (channels), 0014 (stdlib),
 0017 (scheduler).
 
 ## Motivation

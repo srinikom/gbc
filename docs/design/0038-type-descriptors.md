@@ -1,6 +1,6 @@
 # 0038 — Struct tags, type descriptors, encoding and templates
 
-Status: proposed (M42). Builds on 0001, 0005 (interfaces and `any`),
+Status: accepted (M42, 2026-11-21). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
 ## Motivation

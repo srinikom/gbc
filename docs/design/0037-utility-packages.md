@@ -1,6 +1,6 @@
 # 0037 — Utility packages: translated from Go
 
-Status: proposed (M41). Builds on 0014 (stdlib), 0016/0031 (translator),
+Status: accepted (M41, 2026-11-21). Builds on 0014 (stdlib), 0016/0031 (translator),
 0034 (iterators), M34's hybrid direction.
 
 ## Motivation

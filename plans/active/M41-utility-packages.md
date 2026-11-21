@@ -1,7 +1,8 @@
 ---
 id: M41-utility-packages
 title: Utility packages translated from Go
-status: queued
+status: active
+approved: 2026-11-21
 priority: 41
 summary: bytes, encoding/base64 and hex, crypto/sha256, math/rand and rand/v2, maps, flag (handles), log and log/slog, regexp, and the %E/%p fmt verbs, translated from Go and hand-polished with Go as the oracle (0037)
 ---
@@ -20,7 +21,7 @@ a repeatable Go → GBC route.
 
 ## Design
 [0037-utility-packages](../../docs/design/0037-utility-packages.md)
-(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+(`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **Translate first, hand-polish**: Go input under `stdlib/_go/<pkg>`,
   GBC output under `stdlib/_src/<pkg>`, `make stdlib-translate` drift
   check, Go as the differential oracle; hand-write where translation

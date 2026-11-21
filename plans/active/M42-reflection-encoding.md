@@ -1,7 +1,8 @@
 ---
 id: M42-reflection-encoding
 title: Struct tags, type descriptors, encoding and templates
-status: queued
+status: active
+approved: 2026-11-21
 priority: 42
 summary: Struct tags and compiler-emitted type descriptors with an internal reflect-lite API, serving encoding/json (v1 and v2 core calls), encoding/xml and text/template (0038)
 ---
@@ -17,7 +18,7 @@ and text-templates build, translate and match `go run`.
 
 ## Design
 [0038-type-descriptors](../../docs/design/0038-type-descriptors.md)
-(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+(`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **Compiler type descriptors** with thunks for every ownership
   operation, consumed through an internal reflect-lite API; no public
   `reflect`.

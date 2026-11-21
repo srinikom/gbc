@@ -1,7 +1,8 @@
 ---
 id: M38-go-language-gaps
 title: Go language gaps and range-over-func iterators
-status: queued
+status: active
+approved: 2026-11-21
 priority: 38
 summary: Local type declarations, keyed array/slice literals, new(expr), errors.AsType and clear (0033), and range-over-func iterators with the iter package and library iterators (0034)
 ---
@@ -19,7 +20,7 @@ use, and the translator maps them, so those examples match `go run`.
 ## Design
 [0033-go-language-gaps](../../docs/design/0033-go-language-gaps.md) and
 [0034-iterators](../../docs/design/0034-iterators.md) (both
-`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **Local types in the compiler** (block scope, no methods, may use the
   enclosing type parameters; lowered by hoisting).
 - **Iterators in M38**, with their own design doc; `iter.Seq[V]` is a

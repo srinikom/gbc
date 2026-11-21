@@ -1,7 +1,8 @@
 ---
 id: M39-time-and-timers
 title: Calendar time, timers and context
-status: queued
+status: active
+approved: 2026-11-21
 priority: 39
 summary: Calendar time with Go's TZif zones, Format/Parse and Time.String; channel timers (After, Tick, Timer, Ticker, AfterFunc) in the scheduler; context as an owned, counted handle (0035)
 ---
@@ -19,7 +20,7 @@ tickers, timeouts and rate-limiting build, translate and match `go run`
 
 ## Design
 [0035-time-timers-context](../../docs/design/0035-time-timers-context.md)
-(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+(`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **Zones like Go**: UTC, Local, FixedZone, LoadLocation from the
   system zoneinfo through a TZif reader written in GBC.
 - **context is an owned handle like chan**: Send+Sync, atomic count,

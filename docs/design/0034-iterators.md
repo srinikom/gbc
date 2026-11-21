@@ -1,6 +1,6 @@
 # 0034 — Range-over-func iterators
 
-Status: proposed (M38). Builds on 0004 (closures), 0008 (lifetimes),
+Status: accepted (M38, 2026-11-21). Builds on 0004 (closures), 0008 (lifetimes),
 0018 (labels), 0022 (defer), 0023 (generics).
 
 ## Motivation

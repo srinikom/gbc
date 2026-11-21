@@ -1,6 +1,6 @@
 # 0036 — Files, paths, environment, embed, processes and signals
 
-Status: proposed (M40). Builds on 0014/0015 (stdlib, I/O), 0017
+Status: accepted (M40, 2026-11-21). Builds on 0014/0015 (stdlib, I/O), 0017
 (scheduler), 0027 (build cache).
 
 ## Motivation

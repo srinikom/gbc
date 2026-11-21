@@ -1,6 +1,6 @@
 # 0032 — Shared-callable closures, recursive closures, fmt function values
 
-Status: proposed (M37). Builds on 0004 (closures), 0010 (scoped
+Status: accepted (M37, 2026-11-21). Builds on 0004 (closures), 0010 (scoped
 goroutines), 0019 (variadics), 0014 (fmt).
 
 ## Motivation

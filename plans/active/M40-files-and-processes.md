@@ -1,7 +1,8 @@
 ---
 id: M40-files-and-processes
 title: Files, paths, embed, processes and signals
-status: queued
+status: active
+approved: 2026-11-21
 priority: 40
 summary: os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036)
 ---
@@ -19,7 +20,7 @@ translate and match `go run` (temp names and dates by shape).
 
 ## Design
 [0036-files-processes](../../docs/design/0036-files-processes.md)
-(`Status: proposed`). Decisions taken in the 2026-11-21 planning session:
+(`Status: accepted`). Decisions taken in the 2026-11-21 planning session:
 - **One milestone, ordered**: files and paths → embed → blocking-syscall
   handoff → os/exec → os/signal.
 - **embed in all three forms** (string, []byte, embed.FS), package-level
