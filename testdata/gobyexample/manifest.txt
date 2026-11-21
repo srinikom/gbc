@@ -40,12 +40,12 @@ file-paths rejected:M40-files-and-processes
 for ok
 functions ok
 generics ok flags=-rc
-goroutines rejected:M37-gobyexample-translator
+goroutines ok
 hello-world ok quick
 http-client rejected:M34-networking
 http-server rejected:M34-networking
 if-else ok
-interfaces rejected:M37-gobyexample-translator
+interfaces ok
 json go-fails
 line-filters ok stdin=hello\ngo by example\n
 logging rejected:M41-utility-packages
@@ -71,14 +71,14 @@ sha256-hashes rejected:M41-utility-packages
 signals rejected:M40-files-and-processes
 slices ok
 sorting ok quick
-sorting-by-functions rejected:M37-gobyexample-translator
+sorting-by-functions rejected:M38-go-language-gaps
 spawning-processes rejected:M40-files-and-processes
 stateful-goroutines rejected:M41-utility-packages
 string-formatting rejected:M41-utility-packages
 string-functions rejected:M37-gobyexample-translator
 strings-and-runes ok quick
 struct-embedding rejected:M38-go-language-gaps
-structs rejected:M37-gobyexample-translator
+structs ok
 switch rejected:M39-time-and-timers
 tcp-server rejected:M34-networking
 temporary-files-and-directories rejected:M40-files-and-processes

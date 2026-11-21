@@ -133,6 +133,9 @@ func (t *translator) infer() {
 	for v, m := range t.lifeParams {
 		t.modes[v] = m // stored into a borrowing field (0025)
 	}
+	for v, m := range t.litModes {
+		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
+	}
 	for v, m := range t.modes {
 		if m != mOwned {
 			t.borrowed[v] = m
@@ -722,7 +725,7 @@ func (t *translator) writerIsMut(ty types.Type) bool {
 func (t *translator) argModes(call *ast.CallExpr) []mode {
 	fn := t.calleeFunc(call)
 	if fn == nil {
-		return nil
+		return t.litArgModes(call)
 	}
 	if fd := t.funcs[fn]; fd != nil {
 		var ms []mode
@@ -1170,16 +1173,27 @@ func (t *translator) planComparator(call *ast.CallExpr) {
 // multiArgCallees makes the parameters of a function called as f(g()),
 // with g returning several results, owned: the results are temporaries of
 // the call, so the call site cannot borrow them
-// (docs/design/0024-go-compat-gaps.md).
+// (docs/design/0024-go-compat-gaps.md); and of a function started with
+// go f(...) (not wg.Go): the goroutine owns its arguments.
 func (t *translator) multiArgCallees() {
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 1 {
+			if !ok {
 				return true
 			}
-			if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); !multi {
-				return true
+			// go f(x): the goroutine owns its arguments, so f's
+			// parameters stay owned (a borrow could not outlive the
+			// spawning function)
+			_, spawned := t.parent[call].(*ast.GoStmt)
+			spawned = spawned && !t.isWGGo(call)
+			if !spawned {
+				if len(call.Args) != 1 {
+					return true
+				}
+				if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); !multi {
+					return true
+				}
 			}
 			fn := t.calleeFunc(call)
 			if fn == nil {
@@ -1188,7 +1202,7 @@ func (t *translator) multiArgCallees() {
 			sig := fn.Type().(*types.Signature)
 			ps := sig.Params()
 			for i := 0; i < ps.Len(); i++ {
-				if sig.Variadic() && i == ps.Len()-1 {
+				if !spawned && sig.Variadic() && i == ps.Len()-1 {
 					break // a native ...T takes the results itself (0019)
 				}
 				if _, ok := t.modes[ps.At(i)]; ok {

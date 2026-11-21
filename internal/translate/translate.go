@@ -138,8 +138,11 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 }
 
 type translator struct {
-	tparamArg  bool                     // adapting an argument for a parameter of type parameter type
+	tparamArg  bool                     // adapting an argument borrowed even when Copy (type parameter or interface parameter)
 	copyableTP map[*types.TypeName]bool // type parameters constrained with copyable (constraints.go)
+	heapLocals map[*types.Var]bool      // locals whose address is returned: boxes (heaplocals.go)
+	litModes   map[*types.Var]mode      // parameters of literals passed as library callbacks (callbacks.go)
+	showArgs   map[ast.Expr]*showArg    // printed interface arguments (printiface.go)
 	opts       Options
 	fset       *token.FileSet
 	files      []*ast.File
@@ -341,6 +344,8 @@ func (t *translator) run() *Result {
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
 	t.unprintable()
+	t.planIfacePrint()
+	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()
 	t.planBorrowStructs()

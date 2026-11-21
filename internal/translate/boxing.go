@@ -176,6 +176,9 @@ func (t *translator) genBoxing(f *ast.File) {
 		if t.ifaceTarget(e) == nil {
 			return true
 		}
+		if t.borrowedIfaceArg(e) {
+			return true // the argument is borrowed as ref[I] / mut[I] (0005), not boxed
+		}
 		if cl, ok := unparen(e).(*ast.CompositeLit); ok && cl.Type != nil {
 			t.wrapNode(e, "&", "", lvClone+1)
 			return true
@@ -239,4 +242,39 @@ func (t *translator) boxHelpers(file int) string {
 		b.WriteString("\n" + hs[n])
 	}
 	return b.String()
+}
+
+// borrowedIfaceArg reports whether e, an addressable value converted to an
+// interface, is an argument for a parameter of a translated function that
+// borrows it (mode ref or mut): GBC converts &x / mut(x) to ref[I] /
+// mut[I] (0005), so the call adapts it like any borrowed argument.
+func (t *translator) borrowedIfaceArg(e ast.Expr) bool {
+	var n ast.Node = e
+	for {
+		if p, ok := t.parent[n].(*ast.ParenExpr); ok {
+			n = p
+			continue
+		}
+		break
+	}
+	call, ok := t.parent[n].(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	switch unparen(e).(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+	default:
+		return false // a temporary: boxed
+	}
+	fn := t.calleeFunc(call)
+	if fn == nil || !t.local(fn.Pkg()) {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	i := argIndex(call, n.(ast.Expr))
+	if i < 0 || i >= sig.Params().Len() || (sig.Variadic() && i >= sig.Params().Len()-1) {
+		return false
+	}
+	m, ok := t.modes[sig.Params().At(i)]
+	return ok && m != mOwned
 }

@@ -23,7 +23,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   imports are rejected, and a package's translation can depend on its
   importers (whole-module analysis); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
-  panic at run time on overlapping borrows Go's pointers would allow.
+  panic at run time on overlapping borrows Go's pointers would allow;
+  printing an interface value that holds a struct stored by value
+  translates only through `Println`-family calls or a plain `%v`, and not
+  when the program also stores that type as `*T` (GBC's interfaces always
+  hold a box, 0005).
 
 * Generics (M21, M24): see "Limitations" in docs/design/0023-generics.md
   and "Unresolved questions" in 0026-borrowing-generics.md — type

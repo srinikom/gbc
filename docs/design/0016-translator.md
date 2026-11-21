@@ -124,7 +124,29 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   Circle{…})` (a composite literal converted to an interface) →
   `&Circle{…}`; a non-literal value of a Copy type → a box made from it.
   Since M17, booleans, numbers and strings are left as written (GBC
-  boxes them implicitly, 0019).
+  boxes them implicitly, 0019). Since M37, an addressable struct value passed to a
+  translated function's interface parameter that is only read is
+  borrowed instead (`measure(&r)` for `func measure(g ref[geometry])`),
+  and printing an interface value that may hold a struct the program
+  stores by value goes through a generated `_show_I(x ref[I]) string`
+  that asserts each such type (a `ref[T]` prints `{...}` like Go's
+  value, where the box would print `&{...}`, 0005). The helper is used
+  only where a string prints the same (the `Println` family, a plain
+  `%v`) and only for types never also stored as `*T`, without a
+  pointer-receiver `String`/`Error`; other prints of such values are
+  rejected.
+* **Heap locals (M37).** `p := T{...}` / `var p T` whose address is
+  returned (`return &p`) and otherwise only used through fields and
+  methods → an owned box (`p := &T{...}`, `var p = new(T)`, `return
+  p`). `sp := &s` where `sp` writes through it → `sp := mut(s)`.
+* **Goroutine arguments (M37).** The parameters of a function started
+  with `go f(...)` stay owned (the goroutine owns its arguments).
+* **Library callbacks (M37).** A function literal passed to a library
+  function whose callback borrows its arguments (`slices.SortFunc`'s
+  `func(a, b ref[T]) int`), directly or through a local defined by the
+  literal and never reassigned, takes the parameter modes from GBC's
+  diagnostic (`func(a ref[string], b ref[string]) int`); direct calls of
+  the local borrow their arguments.
 * **Channels.** A channel variable passed to a goroutine or another
   owner and used afterwards gets `clone(ch)` (exact, see above).
 * **Error wrapping (M27, 0028 decision 6).** `fmt.Errorf` with `%w`
@@ -319,7 +341,9 @@ translated benchmarks run within noise of the hand-written GBC versions
 Imports other than standard packages and the module's own packages (M35); copies of type-parameter values whose
 constraint is neither `any` (strengthened to `copyable`) nor a type set
 of basic types (0023); printing a `time.Time` (GBC's has no `String`
-until M39); aliasing that needs `-rc` or
+until M39); printing interface values holding structs stored by value
+other than through `Println`/`%v`, nested in a printed composite, or of
+a type also stored as `*T` (M37); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
 pointers or sub-slices into a value's storage that 0025 cannot express:
 struct types that both own and borrow, compare a borrowing field with

@@ -25,6 +25,8 @@ func (t *translator) generate() []*rendered {
 		t.genSignatures(f)
 		t.genTypes(f)
 		t.genConstraints(f)
+		t.genHeapLocals(f)
+		t.genIfacePrint(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
 		t.genIdxFuncs(f)
@@ -50,6 +52,12 @@ func (t *translator) generate() []*rendered {
 				}
 			case *ast.FuncLit:
 				t.genComparator(n)
+			case *ast.UnaryExpr:
+				if t.addrMut[n] {
+					// p := &x where p mutates through it: p := mut(x)
+					t.replaceRange(n.Pos(), n.X.Pos(), "mut(")
+					t.insertAt(n.End(), ")")
+				}
 			}
 			return true
 		})
@@ -274,7 +282,9 @@ func (t *translator) genSignatures(f *ast.File) {
 		}
 		t.genFields(fd.Type.Params)
 	}
-	// function literals: parameters keep Go types (owned)
+	// function literals: parameters keep Go types (owned), except
+	// library callbacks (callbacks.go)
+	t.genLitSignatures(f)
 }
 
 func (t *translator) genFields(fl *ast.FieldList) {
@@ -525,7 +535,7 @@ func (t *translator) genCall(call *ast.CallExpr) {
 			continue
 		}
 		if ms[i] != mOwned {
-			t.tparamArg = t.typeParamParam(call, i)
+			t.tparamArg = t.typeParamParam(call, i) || t.ifaceParam(call, i)
 			t.adaptArg(a, ms[i])
 			t.tparamArg = false
 		}
@@ -546,6 +556,25 @@ func (t *translator) typeParamParam(call *ast.CallExpr, i int) bool {
 	}
 	_, tp := sig.Params().At(i).Type().(*types.TypeParam)
 	return tp
+}
+
+// ifaceParam reports whether parameter i of the called function has an
+// interface type and argument i does not: a borrowed interface parameter
+// takes &x even when x is Copy (ref[I] from &x, 0005).
+func (t *translator) ifaceParam(call *ast.CallExpr, i int) bool {
+	fn := t.calleeFunc(call)
+	if fn == nil || i >= len(call.Args) {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || i >= sig.Params().Len() {
+		return false
+	}
+	pt := sig.Params().At(i).Type()
+	if _, tp := pt.(*types.TypeParam); tp || !isIfaceType(pt) {
+		return false
+	}
+	return !isIfaceType(t.typeOf(call.Args[i]))
 }
 
 // adaptArg makes argument a fit a parameter of mode m.

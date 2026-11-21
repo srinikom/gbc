@@ -18,6 +18,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // a named lifetime on fewer parameters (0025)
 			continue
 		}
+		if t.callbackRepair(t.goPos(outs, d.file, d.off), d.msg) {
+			changed = true
+			continue
+		}
 		if t.copyableRepair(t.goPos(outs, d.file, d.off), d.msg) {
 			changed = true // any -> copyable (constraints.go)
 			continue
