@@ -53,8 +53,13 @@ tasks:
       - "run fixtures: a shared-callable closure captured by two closures and called from three wg.Go goroutines (also under make tsan)"
       - "fail fixtures: an exclusively capturing closure shared by two goroutines; a shared-callable closure capturing a non-Sync map shared between goroutines; a func parameter passed to two wg.Go"
       - "0004 and 0010 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixture testdata/run/shared_closures.go: f (shared-callable) captured by g, h and show, borrowed by three wg.Go goroutines that also call inc (captures a mutex[Counts] shared), early return through a shared call, two reference results of shared calls; golden equals the equivalent Go program's go run output; TestRunFixtures/shared_closures PASS on both runtimes; make tsan RUN='TestRunFixtures/shared_closures$' ok; make sanitize RUN=... ok. Commit 1f75936"
+      - "fail fixture testdata/fail/shared_closures.go (7 ERROR): exclusively capturing add shared by two goroutines (use of moved value: add); read capturing map[string]rc[int] shared between goroutines (error[send] 'the goroutine cannot call read, which captures counts'); func parameter in two wg.Go (use of moved value: f); write to a capture while goroutines borrow f; mut borrow of a capture while f is live; reassigned f makes g exclusive. The design's map[string]int example is Sync under 0011, so the fixture and 0032's example use map[string]rc[int]. Soundness: fail/adversarial.go closureCellToGoroutine (moved closure sharing a cell, accepted before) now rejected. TestFailFixtures PASS"
+      - "docs: 0004 (shared-callable closures section, unresolved question narrowed), 0010 (wg.Go borrows shared-callable closures; captured closures' environments checked), 0032 rejected examples aligned with the real diagnostics; fail/lifetime_annots.go closureResultTwice updated (two shared calls are now accepted, as 0032's compatibility impact says). make check green (driver 374.5 s); make gobyexample green with mutexes flipped to ok"
   - id: T5
     description: "0032 decision 3: recursive closures (var f func...; f = func(...) { f(...) }), borrowing and owning, self-call loan rule"
     deps: []
