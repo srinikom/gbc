@@ -10,6 +10,12 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M33-guard-regions](plans/queued/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 - [M36-erase-to-go](plans/queued/M36-erase-to-go.md): Erase GBC to Go. A gbc command that strips ownership annotations from a checked GBC program and emits an equivalent Go program, so GBC code can be the source of truth and still build, test and race-check with Go tooling
+- [M37-gobyexample-translator](plans/queued/M37-gobyexample-translator.md): Go by Example corpus and translator gaps. Check in Go by Example as a translate-and-run corpus with a per-example status manifest, and fix the translator bugs and gaps it found in core-language examples
+- [M38-go-language-gaps](plans/queued/M38-go-language-gaps.md): Go language gaps found by Go by Example. Local type declarations, keyed array/slice literals, new(expr), errors.AsType, clear, and range-over-func iterators, so the Go by Example programs that use them build and translate
+- [M39-time-and-timers](plans/queued/M39-time-and-timers.md): Time, timers and context. Calendar time (Date, UTC/Local, Format/Parse, Weekday, Hour…, String), channel timers (After, Tick, NewTimer, NewTicker) in the scheduler, and a minimal context package
+- [M40-files-and-processes](plans/queued/M40-files-and-processes.md): Files, paths, environment and processes. The os, path/filepath, io/fs, embed, os/exec, os/signal and syscall functions the Go by Example file and process programs use
+- [M41-utility-packages](plans/queued/M41-utility-packages.md): Utility standard packages. bytes, flag, log and log/slog, encoding/base64, crypto/sha256, math/rand (v1 and v2), maps, regexp, and the remaining fmt verbs (%E, %p) used by Go by Example
+- [M42-reflection-encoding](plans/queued/M42-reflection-encoding.md): Struct tags and reflection-based encoding. Struct tags and a compile-time alternative to reflect, so encoding/json, encoding/xml and text/template programs build and translate
 
 ## Done
 
