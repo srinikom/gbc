@@ -8,8 +8,15 @@ tasks:
       - "TestGoByExample translates (default flags, or the manifest's flags), builds and runs each example and checks the manifest status (ok, ok-unordered, ok-args, ok-exit, shape, rejected: plan-id, go-fails); manifest records the 2026-11-21 results"
       - "make gobyexample runs every example; make check runs the entries marked quick; a newly passing rejected example is reported as a manifest update"
       - "docs/testing.md documents the corpus, the statuses and the targets"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "testdata/gobyexample: 85 examples, examples.txt and README identical to upstream commit 294e50850147669c55a2beea9d98885ade54648b (diff -r against a fresh clone: no differences); upstream has no LICENSE file, so LICENSE.md quotes the README's CC BY 3.0 notice with source URL and commit; commit dd95cce"
+      - "TestGoByExample (internal/translate/gobyexample_test.go) builds the Go program with go build and the translation with gbc, runs both with argv[0] ./NAME in an empty directory and compares stdout and exit status. Statuses as implemented: ok, unordered, shape, wrong:PLAN, rejected:PLAN, go-fails, no-main; ok-args became the args=/stdin=/flags= options, and ok-exit is unnecessary because both binaries run directly (exit 3 compared exactly). Manifest records the 2026-11-21 results: 30 ok, 2 unordered, 1 shape, 1 wrong (epoch), 49 rejected, 1 go-fails (json), 1 no-main; every example directory must have an entry"
+      - "make gobyexample: PASS 6 consecutive runs (6-8 s each); a rejected example that translates fails with 'translates now ... update manifest.txt', a wrong one that matches with 'output now matches Go'. Found while writing it: range-over-built-in-types ranges over a map (Go's order is random) and worker-pools assigns jobs nondeterministically, so they are unordered and shape; command-line-arguments needs -clone (os.Args copied)"
+      - "make check runs the 14 quick entries (TestGoByExample without GBC_GOBYEXAMPLE); make check green (driver 367.0 s, translate 39.7 s)"
+      - "docs/testing.md documents the corpus, statuses, options and targets"
   - id: T2
     description: "Translator bugs found by the corpus: -rc BorrowMut/Release splice inside a composite literal (generics); printing a time.Time rejected with a diagnostic until M39 (epoch)"
     deps: [T1]
