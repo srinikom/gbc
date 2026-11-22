@@ -24,8 +24,8 @@ func sysSeek(fd int, off int64, whence int) int64
 func sysFsync(fd int) int
 func sysFtruncate(fd int, size int64) int
 func sysTruncate(path ref[string], size int64) int
-func sysPread(fd int, p mutview[byte], off int64) int
-func sysPwrite(fd int, p view[byte], off int64) int
+func sysPread(fd int, p mutview[byte], off int64, direct bool) int
+func sysPwrite(fd int, p view[byte], off int64, direct bool) int
 func sysSetenv(key, val ref[string]) int
 func sysUnsetenv(key ref[string]) int
 func sysEnviron() []byte // "k=v" NUL-terminated
@@ -618,7 +618,7 @@ func (f ref[File]) ReadAt(b mutview[byte], off int64) (int, error) {
 	}
 	n := 0
 	for n < len(b) {
-		m := sysPread(f.h-1, mut(b[n:]), off+int64(n))
+		m := sysPread(f.h-1, mut(b[n:]), off+int64(n), f.direct)
 		if m < 0 {
 			return n, pathErr("read", &f.name, -m)
 		}
@@ -643,7 +643,7 @@ func (f ref[File]) WriteAt(b view[byte], off int64) (int, error) {
 	if off < 0 {
 		return 0, &PathError{Op: "writeat", Path: clone(f.name), Err: errNegativeOffset}
 	}
-	n := sysPwrite(f.h-1, b, off)
+	n := sysPwrite(f.h-1, b, off, f.direct)
 	if n < 0 {
 		return 0, pathErr("write", &f.name, -n)
 	}

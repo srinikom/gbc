@@ -15,9 +15,10 @@ import (
 // Externs (runtime/gbc_std.h): results >= 0, or -errno.
 
 func sysOpen(path ref[string], flag int, perm uint32) int
-func sysRead(fd int, p mutview[byte]) int
-func sysWrite(fd int, p view[byte]) int
-func sysWriteString(fd int, s ref[string]) int
+func sysRead(fd int, p mutview[byte], direct bool) int // direct: no P handoff (regular files)
+func sysWrite(fd int, p view[byte], direct bool) int
+func sysWriteString(fd int, s ref[string], direct bool) int
+func sysRegular(fd int) bool
 func sysClose(fd int) int
 func sysUnlink(path ref[string]) int
 func sysGetenv(key ref[string]) string
@@ -174,7 +175,10 @@ type File struct {
 	name       string
 	std        bool // Stdin, Stdout, Stderr: never closed by GBC
 	appendMode bool // opened with O_APPEND (WriteAt is refused)
-	dirpos     int  // directory entries ReadDir has returned
+	// direct: a regular file, whose I/O cannot block indefinitely and so
+	// skips the scheduler's system-call handoff (0036 decision 4)
+	direct bool
+	dirpos int // directory entries ReadDir has returned
 }
 
 // Standard input, output and error (read-only package-level variables).
@@ -210,7 +214,7 @@ func (f ref[File]) Read(p mutview[byte]) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	n := sysRead(f.h-1, p)
+	n := sysRead(f.h-1, p, f.direct)
 	if n < 0 {
 		return 0, pathErr("read", &f.name, -n)
 	}
@@ -225,7 +229,7 @@ func (f ref[File]) Write(p view[byte]) (int, error) {
 	if f.h == 0 {
 		return 0, &PathError{Op: "write", Path: clone(f.name), Err: ErrClosed}
 	}
-	n := sysWrite(f.h-1, p)
+	n := sysWrite(f.h-1, p, f.direct)
 	if n < 0 {
 		return 0, pathErr("write", &f.name, -n)
 	}
@@ -237,7 +241,7 @@ func (f ref[File]) WriteString(s ref[string]) (int, error) {
 	if f.h == 0 {
 		return 0, &PathError{Op: "write", Path: clone(f.name), Err: ErrClosed}
 	}
-	n := sysWriteString(f.h-1, s)
+	n := sysWriteString(f.h-1, s, f.direct)
 	if n < 0 {
 		return 0, pathErr("write", &f.name, -n)
 	}
@@ -277,7 +281,7 @@ func OpenFile(name ref[string], flag int, perm FileMode) (*File, error) {
 	if fd < 0 {
 		return nil, pathErr("open", name, -fd)
 	}
-	return &File{h: fd + 1, name: clone(*name), appendMode: flag&O_APPEND != 0}, nil
+	return &File{h: fd + 1, name: clone(*name), appendMode: flag&O_APPEND != 0, direct: sysRegular(fd)}, nil
 }
 
 // Open opens the named file for reading.

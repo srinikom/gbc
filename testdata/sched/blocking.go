@@ -9,9 +9,11 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"runtime"
 )
 
-func reader(out chan<- int) {
+func reader(ready chan<- bool, out chan<- int) {
+	ready <- true
 	sc := bufio.NewScanner(&os.Stdin)
 	n := 0
 	for sc.Scan() {
@@ -28,7 +30,12 @@ func ponger(in <-chan int, out chan<- int) {
 
 func main() {
 	lines := make(chan int)
-	go reader(clone(lines))
+	ready := make(chan bool)
+	go reader(clone(ready), clone(lines))
+	// wait until the reader runs, so that it blocks in read while main
+	// works (otherwise one processor may finish main's loop first)
+	<-ready
+	runtime.Gosched()
 	in := make(chan int)
 	out := make(chan int)
 	go ponger(clone(in), clone(out))

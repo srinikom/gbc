@@ -79,9 +79,12 @@ README.md §Testing and `make help`. Fixture conventions:
   channels of random capacities that yield, sleep, lock and spawn at
   random, a select-based merge, mutex hammering) for 5 seeds on both
   runtimes and 1, 2 and 8 workers, all outputs identical; a goroutine
-  blocked reading a pipe on stdin with `GBC_MAXPROCS=1` while main runs
-  1000 channel round trips (fails if the system-call handoff is
-  removed). Fixtures and scheduler tests also pass under ASan/UBSan and
+  blocked reading a pipe on stdin, and one blocked opening and reading a
+  named pipe (M40 `TestSchedBlockingFIFO`), with `GBC_MAXPROCS=1` while
+  main runs 1000 channel round trips (both fail if the system-call
+  handoff is removed: checked in M40, after making the blocked goroutine
+  signal that it runs before main's loop; before that the stdin test
+  passed without the handoff). Fixtures and scheduler tests also pass under ASan/UBSan and
   TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,

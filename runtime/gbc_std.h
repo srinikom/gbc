@@ -204,22 +204,32 @@ static int64_t gbc_std_os_sysOpen(const gbc_string *path, int64_t flag, uint32_t
 	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
 	return fd;
 }
-static int64_t gbc_std_os_sysRead(int64_t fd, gbc_sbview p) {
+/* Calls that may block indefinitely (pipes, terminals, FIFOs, sockets)
+ * hand the worker's P over (gbc_entersyscall); with direct (a regular
+ * file, docs/design/0036-files-processes.md decision 4) they do not. */
+#define GBC_SYSCALL_ENTER(direct) do { if (!(direct)) gbc_entersyscall(); } while (0)
+#define GBC_SYSCALL_EXIT(direct) do { if (!(direct)) gbc_exitsyscall(); } while (0)
+/* whether fd is a regular file (its I/O takes the direct path) */
+static bool gbc_std_os_sysRegular(int64_t fd) {
+	struct stat st;
+	return fstat((int)fd, &st) == 0 && S_ISREG(st.st_mode);
+}
+static int64_t gbc_std_os_sysRead(int64_t fd, gbc_sbview p, bool direct) {
 	if (fd == 0) fflush(stdout); /* prompts printed before reading stdin appear */
 	ssize_t n;
-	gbc_entersyscall();
+	GBC_SYSCALL_ENTER(direct);
 	do n = read((int)fd, p.ptr, (size_t)p.len);
 	while (n < 0 && errno == EINTR);
 	int e = errno;
-	gbc_exitsyscall();
+	GBC_SYSCALL_EXIT(direct);
 	return n < 0 ? -e : (int64_t)n;
 }
 /* writes all of p[0:n]: the count, or -errno */
-static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n) {
+static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n, bool direct) {
 	if (fd == 1 || fd == 2) fflush(stdout); /* keep order with fmt.Print */
 	int64_t done = 0;
 	int e = 0;
-	gbc_entersyscall();
+	GBC_SYSCALL_ENTER(direct);
 	while (done < n) {
 		ssize_t w = write((int)fd, p + done, (size_t)(n - done));
 		if (w < 0) {
@@ -229,11 +239,11 @@ static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n) {
 		}
 		done += w;
 	}
-	gbc_exitsyscall();
+	GBC_SYSCALL_EXIT(direct);
 	return e ? -e : done;
 }
-static inline int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_os_writeAll(fd, p.ptr, p.len); }
-static inline int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s) { return gbc_std_os_writeAll(fd, s->ptr, s->len); }
+static inline int64_t gbc_std_os_sysWrite(int64_t fd, gbc_sbview p, bool direct) { return gbc_std_os_writeAll(fd, p.ptr, p.len, direct); }
+static inline int64_t gbc_std_os_sysWriteString(int64_t fd, const gbc_string *s, bool direct) { return gbc_std_os_writeAll(fd, s->ptr, s->len, direct); }
 static int64_t gbc_std_os_sysClose(int64_t fd) {
 	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
 	/* the descriptor is released even when close reports an error (Linux) */
@@ -452,19 +462,19 @@ static int64_t gbc_std_os_sysTruncate(const gbc_string *path, int64_t size) {
 	gbc_free(c);
 	return r < 0 ? -e : 0;
 }
-static int64_t gbc_std_os_sysPread(int64_t fd, gbc_sbview p, int64_t off) {
+static int64_t gbc_std_os_sysPread(int64_t fd, gbc_sbview p, int64_t off, bool direct) {
 	ssize_t n;
-	gbc_entersyscall();
+	GBC_SYSCALL_ENTER(direct);
 	do n = pread((int)fd, p.ptr, (size_t)p.len, (off_t)off);
 	while (n < 0 && errno == EINTR);
 	int e = errno;
-	gbc_exitsyscall();
+	GBC_SYSCALL_EXIT(direct);
 	return n < 0 ? -e : (int64_t)n;
 }
-static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off) {
+static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off, bool direct) {
 	int64_t done = 0;
 	int e = 0;
-	gbc_entersyscall();
+	GBC_SYSCALL_ENTER(direct);
 	while (done < p.len) {
 		ssize_t w = pwrite((int)fd, p.ptr + done, (size_t)(p.len - done), (off_t)(off + done));
 		if (w < 0) {
@@ -474,7 +484,7 @@ static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off) {
 		}
 		done += w;
 	}
-	gbc_exitsyscall();
+	GBC_SYSCALL_EXIT(direct);
 	return e ? -e : done;
 }
 static inline int64_t gbc_std_os_sysGetpid(void) { return (int64_t)getpid(); }
@@ -523,7 +533,7 @@ static inline int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MO
 /* zoneinfo file access (stdlib/_src/time/zoneinfo.go): the os functions;
  * results >= 0 or -errno; zoneGetenv returns an owned string */
 static inline int64_t gbc_std_time_zoneOpen(const gbc_string *path) { return gbc_std_os_sysOpen(path, O_RDONLY, 0); }
-static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return gbc_std_os_sysRead(fd, p); }
+static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return gbc_std_os_sysRead(fd, p, true); /* a regular file */ }
 static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sysClose(fd); }
 static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }

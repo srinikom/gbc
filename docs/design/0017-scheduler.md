@@ -413,7 +413,18 @@ Where it differs from the design above:
 * **System calls.** `gbc_entersyscall` gives up the P immediately (its
   local queue goes to the global queue, waking a worker) instead of a
   monitor thread retaking it after 20 µs. Simpler, and correct for every
-  blocking call; `gbc_exitsyscall` takes a free P with one CAS. Wrapped: `os` open/read/write. `fmt` printing
+  blocking call; `gbc_exitsyscall` takes a free P with one CAS. Wrapped: `os` open/read/write. Since M40
+  (0036 decision 4) reads and writes of a regular file take the direct
+  path (no handoff: they cannot block indefinitely, and the handoff moves
+  the worker's whole run queue to the global queue): `os.OpenFile`
+  records whether the descriptor is a regular file (`fstat`), and the
+  read/write/pread/pwrite externs take a `direct` flag. `open` (a FIFO
+  blocks until its other end opens), `fsync`, and the standard streams,
+  pipes, terminals and sockets keep the handoff. `TestSchedBlockingRead`
+  (stdin pipe) and `TestSchedBlockingFIFO` (open and read of a named
+  pipe) run with one processor and fail if the handoff is removed: the
+  blocked goroutine first signals that it runs, since with one processor
+  main's loop could otherwise finish before it is scheduled. `fmt` printing
   through stdio's buffer is not wrapped (a full pipe on stdout can stall
   a worker). The thread limit is a fixed 10000; there is no
   `GBC_MAXTHREADS` variable.

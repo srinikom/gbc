@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -122,6 +123,62 @@ func TestSchedBlockingRead(t *testing.T) {
 	io.WriteString(stdin, "a\nb\nc\n")
 	stdin.Close()
 	if l := <-lines; l != "lines: 3" {
+		t.Fatalf("got %q", l)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("%v\n%s", err, stderr.String())
+	}
+}
+
+// TestSchedBlockingFIFO: a goroutine blocked in open and then read of a
+// named pipe does not stop the others on GBC_MAXPROCS=1, while main's
+// reads of a regular file take the direct path (docs/design/0036-files-
+// processes.md decision 4).
+func TestSchedBlockingFIFO(t *testing.T) {
+	opts := BuildOptions{}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "fifo.go", &opts)
+	fifo := filepath.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	cmd := schedCmd(exe, opts, fifo)
+	cmd.Env = append(os.Environ(), "GBC_MAXPROCS=1")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	lines := make(chan string)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	select {
+	case l := <-lines:
+		if l != "main done 1000 true" {
+			t.Fatalf("first line %q\n%s", l, stderr.String())
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("main made no progress while a goroutine was blocked opening a FIFO")
+	}
+	w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.WriteString(w, "hello")
+	w.Close()
+	if l := <-lines; l != "fifo: 5" {
 		t.Fatalf("got %q", l)
 	}
 	if err := cmd.Wait(); err != nil {
