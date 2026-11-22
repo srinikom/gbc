@@ -10,6 +10,7 @@ package diag
 import (
 	"fmt"
 	"go/token"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -72,8 +73,14 @@ func (l *List) Errorf(pos token.Pos, cat, format string, args ...any) *Diagnosti
 	return l.Add(l.Fset.Position(pos), cat, fmt.Sprintf(format, args...))
 }
 
+// localSuffix is the suffix that makes a local type's name unique in its
+// package ("Person·2", docs/design/0033-go-language-gaps.md decision 1).
+// '·' cannot occur in a Go identifier; diagnostics show the source name.
+var localSuffix = regexp.MustCompile(`·[0-9]+`)
+
 // Add records a diagnostic at an already-resolved position.
 func (l *List) Add(pos token.Position, cat, msg string) *Diagnostic {
+	msg = localSuffix.ReplaceAllString(msg, "")
 	key := fmt.Sprintf("%v|%s|%s", pos, cat, msg)
 	if l.seen == nil {
 		l.seen = map[string]bool{}

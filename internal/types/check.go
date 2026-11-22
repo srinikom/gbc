@@ -21,7 +21,9 @@ type checker struct {
 	selfLits map[*ast.FuncLit]*Var
 	// arguments borrowed for a ...ref[I] parameter (0032 decision 5)
 	borrowAny map[ast.Expr]bool
-	selfCheck []selfAssign
+	// local type declarations per source name (0033 decision 1)
+	localTypes map[string]int
+	selfCheck  []selfAssign
 
 	fset        *token.FileSet
 	diags       *diag.List
@@ -1313,4 +1315,44 @@ func (c *checker) checkSelfAssigns(body *ast.BlockStmt) {
 			return true
 		})
 	}
+}
+
+// localType declares a type in a function body (docs/design/0033-go-
+// language-gaps.md decision 1). Its scope is Go's: from the name to the
+// end of the block, so it may refer to itself and to earlier local types
+// and the enclosing function's type parameters. It is an ordinary named
+// type with a package-unique internal name; as in Go it has no methods.
+func (c *checker) localType(ts *ast.TypeSpec) {
+	if ts.TypeParams != nil && len(ts.TypeParams.List) > 0 {
+		c.errorf(ts.TypeParams.Pos(), diag.Type, "generic type cannot be declared inside a function (declare it at package level)")
+		return
+	}
+	if ts.Assign.IsValid() {
+		c.unsupported(ts.Pos(), "type alias")
+		return
+	}
+	if ts.Name.Name == "_" {
+		return
+	}
+	if c.localTypes == nil {
+		c.localTypes = map[string]int{}
+	}
+	src := ts.Name.Name
+	name := src
+	if n := c.localTypes[src]; n > 0 || c.pkg.Lookup(src) != nil {
+		name = fmt.Sprintf("%s·%d", src, n+2)
+	}
+	c.localTypes[src]++
+	tn := &TypeName{Name: name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), Pkg: c.pkgObj, TScope: c.scope, Local: true}
+	if c.fn != nil {
+		tn.LocalTArgs = c.fn.TArgs
+	}
+	if prev := c.scope.Insert(src, tn); prev != nil {
+		c.errorf(ts.Name.Pos(), diag.Type, "%s redeclared in this block", src)
+		return
+	}
+	c.info.Defs[ts.Name] = tn
+	c.info.TypeNames = append(c.info.TypeNames, tn)
+	c.resolveNamed(tn)
+	c.validateTypes([]*TypeName{tn})
 }

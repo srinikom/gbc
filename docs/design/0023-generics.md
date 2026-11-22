@@ -205,6 +205,11 @@ generic vector type; same source for both compilers) — see PROGRESS.
   is the compiled function calls use. A generic function with lifetime
   parameters cannot be one. Generic methods and generic type aliases are not supported. (Embedding an instance works as in Go: `struct{
   Pair[int, float64] }` has a field named `Pair`.)
+* Since M38 (0033), a generic function or method may declare local types
+  that use its type parameters (`type pair struct{ a, b T }`); each
+  instance has its own type, printed by `%T` with the instance's type
+  arguments (`main.pair[int]`), as in Go. Local types cannot declare
+  type parameters themselves (Go's rule).
 * Type sets cannot contain interfaces; `float32` does not exist in GBC.
 * `fmt` `%T` prints instance names as Go does (`main.Pair[int,string]`,
   since M22, docs/design/0024-go-compat-gaps.md).

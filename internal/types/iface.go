@@ -147,6 +147,12 @@ func GoName(t *Type) string {
 			return "error"
 		}
 		name := strings.TrimPrefix(tn.Name, "__gbc_") // prelude types: errors.errorString
+		if i := strings.Index(name, "·"); i >= 0 && tn.Local {
+			name = name[:i] // a local type's source name (0033)
+		}
+		if len(tn.LocalTArgs) > 0 {
+			name += "[" + goNames(tn.LocalTArgs, ",") + "]"
+		}
 		if tn.Name == "__gbc_wrapError" && tn.Pkg != nil && tn.Pkg.Hidden {
 			return "fmt.wrapError" // Go's name for fmt.Errorf with %w
 		}

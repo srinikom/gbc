@@ -124,6 +124,22 @@ local one, keyed literals of owned elements (strings, boxes) with gaps,
 fixtures for the rejected examples. Go by Example: arrays,
 sorting-by-functions, struct-embedding, pointers, custom-errors, maps.
 
+## Implementation notes
+
+* Decision 1 (M38 T1): `checker.localType` declares a `TypeName` in the
+  block scope when the declaration is reached (so the type may refer to
+  itself, and later declarations are not visible: Go's scope), with
+  `TScope` = the block scope for resolving its underlying type, and
+  registers it in `Info.TypeNames` like a package-level type: nothing
+  after the checker distinguishes local types. Its internal name is
+  unique in the package (`Person·2` when `Person` is taken; `·` cannot
+  occur in a Go identifier); `GoName` (`%T`) prints the source name plus
+  the enclosing instance's type arguments (`main.pair[int]`), and
+  diagnostics drop the suffix (`diag.List.Add`). A generic function's
+  body is checked per instance, so each instance has its own local
+  type. Local types in generic methods using the receiver's type
+  parameters work (the first unresolved question below).
+
 ## Unresolved questions
 
 * Local types inside generic *methods* referencing the receiver's type

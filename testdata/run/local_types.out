@@ -1,0 +1,7 @@
+main.Person
+[{Jax 37} {TJ 25} {Alex 72}] Alex
+main.Person {name:Jax age:37} [{TJ 25} {Alex 72}]
+1 2
+main.Person 5
+main.Person {inner} main.tagged[string] 1:a main.tagged[float64] 2:2.5
+2 [2]

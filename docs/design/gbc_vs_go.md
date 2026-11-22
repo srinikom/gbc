@@ -603,11 +603,9 @@ Each of these is rejected with a diagnostic, not miscompiled:
 | A generic function value whose parameters GBC borrows (`func Show[T any](x ref[T])` as a `func(int) string`) | `cannot use generic function Show as func(int) string value (Show's parameter is ref[T])` | give the target the instance's signature (`func(ref[int]) string`), or wrap the call in a function literal |
 | Generic methods; generic functions with lifetime parameters as values | rejected | a function literal wrapping the call |
 | Copying a value of an unconstrained type parameter | `cannot move out of ... (type parameter T may stand for a type with a destructor ...)` | constrain `T` (`copyable`, a numeric type set) or borrow |
-| Local type declarations | `local type declaration (declare types at package level) is not supported` | move the type to package level |
 | `==` on structs | `operator == not defined on P{...}` | compare fields |
 | Interface `==`, interface map keys, interfaces in type sets | rejected | type switches, concrete keys |
 | Method expressions `T.M` | rejected | method values (`x.M`) or literals |
-| Recursive closures | rejected | a helper function |
 | `unsafe`, `reflect`, cgo, `runtime.SetFinalizer` | rejected | none: GBC only trusts its own C runtime |
 | Third-party modules (`require` in `go.mod`), dot and blank imports | rejected | the module's own packages only |
 

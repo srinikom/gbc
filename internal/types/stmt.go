@@ -200,7 +200,9 @@ func (c *checker) stmt(s ast.Stmt) {
 		case token.CONST:
 			c.constDecl(gd)
 		case token.TYPE:
-			c.unsupported(gd.Pos(), "local type declaration (declare types at package level)")
+			for _, sp := range gd.Specs {
+				c.localType(sp.(*ast.TypeSpec))
+			}
 		default:
 			c.errorf(gd.Pos(), diag.Syntax, "unexpected declaration")
 		}

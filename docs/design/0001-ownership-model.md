@@ -25,6 +25,11 @@ library features behave differently, as documented below.
 | `*func(P) R` | owning closure with a heap environment (`&func…`, see 0004) | no | yes (captures, environment) | `nil` |
 | `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` |
 
+Types may be declared at package level or, since M38, in any block
+(docs/design/0033-go-language-gaps.md decision 1): a local type is an
+ordinary named type with Go's block scope and no methods, and its
+Copy/Drop/Send/Sync properties are computed like any other.
+
 Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, `view[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.

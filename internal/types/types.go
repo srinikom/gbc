@@ -299,6 +299,14 @@ type TypeName struct {
 	Archetype bool
 	Bound     *Constraint
 
+	// Local: declared in a function body (docs/design/0033 decision 1).
+	// Name is unique in the package ("Person·2" when the source name is
+	// taken); GoName prints the source name, as Go does.
+	Local bool
+	// LocalTArgs: the type arguments of the generic function instance
+	// declaring a local type; %T prints them (main.both[int]), as Go does.
+	LocalTArgs []*Type
+
 	resolved bool
 	cyclic   bool // contains itself by value (invalid)
 }
