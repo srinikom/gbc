@@ -1,8 +1,8 @@
 # Progress: M38-go-language-gaps
 
 ## Current State  (rewritten each session)
-- T1 done (local types, 037654d), T2 done (5bbbd6a, keyed literals), T3 done (f77cb99, new(expr)/AsType/clear), T4 done (13d7514, range-over-func), T5 done (library iterators). Next: T6 (translator, manifest flips, fuzz, milestone acceptance).
-- Known for T6 (translator): helpers the translator hoists to package level (_box_T) cannot name a local type; translating Go by Example sorting-by-functions needs that handled. Go `slices.All(s)` / `maps.Keys(m)` must translate to `slices.All(&s)` / `maps.Keys(&m)`, and loop variables bound to lent elements need `*w` where used as values.
+- All tasks done: T1 (037654d), T2 (5bbbd6a), T3 (f77cb99), T4 (13d7514), T5 (ef06943), T6 (translator, Go by Example, docs). Milestone acceptance evidence is in T6. Next: close-out (planning session).
+- Known after T6: ranging over a map whose key is a type parameter and using the key as a value does not translate (pre-existing; GBC binds the key as ref for non-Copy instantiations, as a value under the Copy archetype); recorded in docs/limitations.md.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -13,6 +13,9 @@
 - 2026-11-21 (T4): the translator keeps literals returned as iter.Seq/Seq2 borrowing so the gocompat iterator fixtures translate; T6 handles owning iterators and captured owned values.
 - 2026-11-21 T5: library iterators lend non-Copy elements as ref[T]; the checker picks unexported xCopy (copyable type args) / xRef (iterator yields a reference: clone) variants of a std function, like 0030 decision 6. Map keys are yielded as copies (always basic types), a narrowing of 0034 decision 2 recorded in 0034's notes.
 - 2026-11-21 T5: strings.SplitSeq/FieldsSeq split eagerly when the loop starts (same results as Go's lazy versions).
+- 2026-11-21 T6: Go `iter.Seq[T]` is kept, not mapped to `iter.Seq[ref[T]]` as the task description suggests: Go iterators yield copies, which exact clones preserve, and lending would change the signature for the iterator's other callers. No acceptance item needs the mapping; a planning session may revisit.
+- 2026-11-21 T6: Go by Example pointers is `shape`, not `ok`: it prints `&i`, a random address in Go (GBC prints the value), so no run can match exactly. range-over-iterators is `ok flags=-rc` (its list's head and tail alias).
+- 2026-11-21 T6: maps.Equal added to the library (Go by Example maps uses it), ahead of M41's maps package.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -40,3 +43,4 @@
 ### Session: 2026-11-21, implementation (T4)
 - iter package, returned iterators (heap env), range-over-func rewrite with all exits, protocol panic, defer in body; fixtures; docs. make check, sanitize, tsan green.
 - 2026-11-21 T5 (agent): slices/maps/strings iterators, variant selection, iter.Seq inference; differential test + iter_library fixture match Go; make check green, sanitize green on affected fixtures.
+- 2026-11-21 T6 (agent): translator maps clear, errors.AsType, library-iterator borrows, lent loop variables (in place or clone), captured rc reads in closures; maps.Equal; translate fixture iterators + fail/iterators; 7 Go by Example programs flipped; 0033/0034 implemented, 0016, gbc_vs_go, limitations, testing updated; make check, make gobyexample, FuzzCompile/FuzzTranslate 120 s green.

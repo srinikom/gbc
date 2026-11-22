@@ -79,7 +79,13 @@ tasks:
       - "make gobyexample: arrays, pointers, custom-errors, maps, struct-embedding, range-over-iterators, sorting-by-functions ok"
       - "make check and make sanitize green; FuzzCompile and FuzzTranslate 120 s clean"
       - "0033 and 0034 Status implemented (M38); 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "make gobyexample: rc=0; arrays, custom-errors, maps, struct-embedding, sorting-by-functions ok; range-over-iterators ok flags=-rc (head/tail alias); pointers shape (prints &i, a random address in Go; see progress Decisions)"
+      - "make check: rc=0; make sanitize (PATH=/usr/bin:/bin:<go>, the linuxbrew ld fails to link against system glibc): ok, 0 failures"
+      - "FuzzCompile 120 s: PASS (ok gbc/internal/driver 121.2s); FuzzTranslate 120 s: PASS (ok gbc/internal/translate 122.1s)"
+      - "testdata/translate/iterators.go (golden, output equals go run) and translate/fail/iterators.go; TestStdDifferentialIterators covers maps.Equal"
+      - "0033 and 0034 Status: implemented (M38); 0016 (Go 1.21-1.26 additions, AsType), gbc_vs_go (Iterators section, stdlib row), limitations.md, testing.md (translate 35/12, Go by Example 43 ok) updated"
+      - "commits 238bcee, ab1b320"
