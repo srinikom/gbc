@@ -20,8 +20,15 @@ tasks:
     acceptance:
       - "differential test vs Go for the filepath and path functions; WalkDir fixture with SkipDir"
       - "0014 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "TestStdDifferentialPath (internal/driver/stdlib_diff_test.go): path Clean/Base/Dir/Ext/Split/Join/IsAbs, filepath SplitList/Abs/Rel on 180 edge-case and random paths, Match of 112 patterns x 17 names (malformed included), fs.FileMode String/IsDir/IsRegular/Perm/Type on 50 modes: ok"
+      - "testdata/run/filepath_walk.go (+.out): WalkDir order, SkipDir on a directory and on a file, SkipAll, missing root; Glob incl. bad pattern; os/fs type and error identity; golden identical to the Go-equivalent program's go run output"
+      - "make sanitize RUN='TestRunFixtures/(filepath_walk|os_files|std_)': ok"
+      - "docs/design/0014-stdlib.md: path, path/filepath, io/fs rows and the stdlib re-export rule; limitations.md, testing.md updated"
+      - "make check: green; commit c1476c6"
   - id: T3
     description: "//go:embed (decision 3): string, []byte, embed.FS"
     deps: [T2]

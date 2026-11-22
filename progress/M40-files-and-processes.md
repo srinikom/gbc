@@ -1,8 +1,7 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- T1 done (os/io additions, env lock). Next: T2 (path/filepath, path, io/fs, WalkDir).
-- T2 plan: Go makes `os.FileMode`/`FileInfo`/`DirEntry`/`PathError` aliases of the `io/fs` types, but GBC has no type aliases (rejected as unsupported). T1 defines them in `os`; T2 must either move them to `io/fs` and allow aliases in the standard library only, or keep two sets of types. Decide this at the start of T2 (it is an implementation detail of the stdlib with no user-visible semantics if done as stdlib-only aliases; otherwise record "decision needed").
+- T1 and T2 done. Next: T3 (//go:embed; embed.FS implements io/fs's FS, ReadFileFS, ReadDirFS; test fs.WalkDir over it).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -11,12 +10,17 @@
 - 2026-11-22 (T1): stat and directory results cross the extern ABI as encoded `[]byte` (little-endian int64 fields; entries as type byte + NUL-terminated name), decoded in GBC; avoids new extern struct ABI.
 - 2026-11-22 (T1): `File.ReadDir(n)` re-reads the directory per call and skips the entries already returned (recorded in limitations); `os.ReadDir` sorts by name as Go does.
 - 2026-11-22 (T1): the environment lock is a pthread mutex under GBC_THREADS (no-op in the single-threaded runtime); Getenv/LookupEnv copy the value under it, so concurrent Setenv cannot free a string being read.
+- 2026-11-22 (T2): standard-library-only re-exports (0014 updated): a stdlib package may alias an exported non-generic type of an imported package (`type FileMode = fs.FileMode`), and an error global initialized from another package's sentinel is a sentinel with the same identity, so os's types and errors are io/fs's as in Go. User code is unchanged (type aliases still unsupported).
+- 2026-11-22 (T2): `fs.WalkDirFunc` is not declared (GBC has no named function types); the callback type is spelled out. WalkDir's second call (reporting a ReadDir error) gets a fresh DirEntry for the directory, since the first call owned the original.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
 - (none)
+
+## Proposals for a planning session
+- Allow user error globals initialized from another package-level sentinel (`var ErrX = io.EOF`), as T2 allows in the standard library: same identity, Go's semantics. Needs a 0014/0028 amendment.
 
 ## Blockers
 - (none)
@@ -29,4 +33,7 @@
 ### Session: 2026-11-22, implementation (T1)
 - os: TempDir, UserHomeDir, Getwd, Chdir, Mkdir, MkdirAll, Remove (files and empty directories), RemoveAll, Rename (LinkError), Stat, Lstat, ReadDir, CreateTemp, MkdirTemp, Truncate, Setenv, Unsetenv, Environ, Getpid, Hostname, Executable, SyscallError, FileMode bits/String; File.Seek/Sync/Stat/ReadAt/WriteAt/Truncate/ReadDir. io: Seek constants, Copy.
 - Fixture run/os_files.go, golden equal to the Go-equivalent program's `go run` output; ASan, tsan and both runtimes green; make check green.
+
+### Session: 2026-11-22, implementation (T2)
+- path, path/filepath, io/fs; os aliases io/fs types and errors; differential test and run/filepath_walk.go (golden = Go's output); sanitize and make check green.
 
