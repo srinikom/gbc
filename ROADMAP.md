@@ -19,6 +19,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M33-guard-regions](plans/queued/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 - [M36-erase-to-go](plans/queued/M36-erase-to-go.md): Erase GBC to Go. A gbc command that strips ownership annotations from a checked GBC program and emits an equivalent Go program, so GBC code can be the source of truth and still build, test and race-check with Go tooling
+- [M43-thread-safe-func-types](plans/queued/M43-thread-safe-func-types.md): Thread-safe func types. A func type that only accepts closures whose captures are safe to share between goroutines (Rust's F: Fn + Sync), so func parameters can be called from wg.Go
 
 ## Done
 
