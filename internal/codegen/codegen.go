@@ -1618,6 +1618,8 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return acc
 	case "vclone":
 		return fmt.Sprintf("%s(%s)", f.viewCloneFn(r.Type), arg(0))
+	case "clear":
+		return fmt.Sprintf("%s(%s)", f.clearFn(r.Args[0].Type), arg(0))
 	case "copy":
 		return fmt.Sprintf("%s(%s, %s)", f.viewCopyFn(r.Args[0].Type), arg(0), arg(1))
 	case "split":
@@ -2216,4 +2218,41 @@ func (g *gen) usesStd() bool {
 		}
 	}
 	return false
+}
+
+// clearFn returns the helper for clear (docs/design/0033-go-language-gaps.md
+// decision 5) on t, a mut[map] (destroys every entry; the map stays
+// non-nil and empty, a nil map stays nil) or a mutview (destroys each
+// element and stores the zero value, all zero bytes).
+func (g *gen) clearFn(t *types.Type) string {
+	if t.Kind == types.MutRef && types.IsMap(types.Under(t.Elem)) {
+		u := types.Under(t.Elem)
+		name := "gbc_mclear_" + g.id(u)
+		ent := g.mapEnt(u)
+		return g.helper(name, func(b *strings.Builder) {
+			fmt.Fprintf(b, "static void %s(gbc_map *p) {\n\tif (!p->idx) return;\n", name)
+			if types.NeedsDrop(u.Key) || types.NeedsDrop(u.Elem) {
+				fmt.Fprintf(b, "\tfor (int64_t i = 0; i < p->n; i++) {\n\t\t%s *e = &((%s *)p->ents)[i];\n\t\tif (!e->h) continue;\n", ent, ent)
+				if types.NeedsDrop(u.Key) {
+					fmt.Fprintf(b, "\t\t%s(&e->k);\n", g.dropFn(u.Key))
+				}
+				if types.NeedsDrop(u.Elem) {
+					fmt.Fprintf(b, "\t\t%s(&e->v);\n", g.dropFn(u.Elem))
+				}
+				b.WriteString("\t}\n")
+			}
+			fmt.Fprintf(b, "\tgbc_map_free(p);\n\t*p = gbc_map_make(0, sizeof(%s));\n}\n", ent)
+		})
+	}
+	elem := t.Elem
+	vt := types.NewMutView(elem)
+	name := "gbc_vclear_" + g.id(vt)
+	vct, et := g.ctype(vt), g.ctype(elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s v) {\n", name, vct)
+		if types.NeedsDrop(elem) {
+			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < v.len; i++) %s(&v.ptr[i]);\n", g.dropFn(elem))
+		}
+		fmt.Fprintf(b, "\tif (v.len) memset(v.ptr, 0, (size_t)v.len * sizeof(%s));\n}\n", et)
+	})
 }

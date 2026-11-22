@@ -148,6 +148,14 @@ sorting-by-functions, struct-embedding, pointers, custom-errors, maps.
   views cannot be array elements in GBC at all, so the element types
   without a zero value that reach the gap rule are structs with `Drop`
   and type parameters.
+* Decisions 3-5 (M38 T3): `new` checks its operand with `c.expr`; a
+  value operand (not `TypeExpr`) gives `newbox` of the moved value.
+  `errors.AsType` is accepted by `errorsAsCall1` next to `As` (same
+  rewrite). `clear` is a built-in whose argument must be `mut[map]`,
+  `mut[[]T]` or `mutview[T]` (`clear(m)` without `mut` is a mutability
+  error that suggests `clear(mut(m))`); codegen emits `gbc_mclear_*`
+  (drop live entries, free, re-make an empty map) and `gbc_vclear_*`
+  (drop elements, zero the bytes).
 
 ## Unresolved questions
 

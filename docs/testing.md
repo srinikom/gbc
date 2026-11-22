@@ -5,8 +5,9 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 129 programs, golden stdout, built with the leak check
-  (including keyed array and slice literals (M38, `keyed_literals`
+* `testdata/run/` — 131 programs, golden stdout, built with the leak check
+  (including `new(expr)` (M38, `new_expr` gocompat), `errors.AsType` and
+  `clear` on maps and slices of owned values (`astype_clear`), keyed array and slice literals (M38, `keyed_literals`
   gocompat, `keyed_literals_owned` with boxes and a panic mid-literal), local types: block scope, shadowing, generic, `%T` (M38,
   `local_types` gocompat, `local_types_gbc`), shared-callable closures and named function values called from
   several goroutines and recursive closures (M37),
@@ -85,8 +86,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 90 programs, 692 `// ERROR category "message"`
-  annotations covering: keyed literals' index rules and gaps without zero
+* `testdata/fail/` — 92 programs, 701 `// ERROR category "message"`
+  annotations covering: `clear` without `mut`, on elements without zero
+  values, while ranged over or borrowed, `new` of a reference (M38), keyed literals' index rules and gaps without zero
   values, local types' scope, generic and method cases
   (M38), shared-callable closures' unsafe neighbours,
   closures moved into goroutines with non-Sync captures, and `func` values

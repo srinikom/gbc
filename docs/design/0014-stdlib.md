@@ -24,7 +24,7 @@ programs (and the M14 translator) map onto them directly.
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go) |
 | `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s`, `Interface`, `Sort`, `Stable`, `IsSorted` (since M29) |
 | `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min` |
-| `errors` | `New`, `Is` (0005's `errors.New`, plus `Is`) |
+| `errors` | `New`, `Is`, `Unwrap`, `As`, `AsType` (0005, 0028; `AsType` since M38, 0033) |
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
@@ -116,6 +116,16 @@ shared borrow of read-only static storage holding the constant's value
 whole program, like a borrow of a package-level variable, so it never
 conflicts and may be returned. Previously rejected ("not an addressable
 place"). This makes `ref[string]` parameters usable with literals.
+
+## Built-ins `clear` and `new(expr)` (M38)
+
+`clear(mut(m))` destroys every entry of a map; the map stays non-nil and
+empty (a nil map stays nil). `clear(mut(s))` / `clear(mut(s[a:b]))`
+destroys each element of the slice or view and stores the zero value, so
+the element type must have one. The argument is an exclusive borrow, so
+`clear` is rejected while the map or slice is ranged over or borrowed.
+`new(v)` allocates a box holding `v` (moved in; `new(42)` is a `*int`),
+as in Go 1.26; `new(T)` is unchanged. See 0033 decisions 3 and 5.
 
 ## `fmt` functions as values
 

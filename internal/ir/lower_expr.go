@@ -707,6 +707,10 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		}
 		return &Builtin{Name: "make", Args: args, Type: t}
 	case "new":
+		if b.tv(e.Args[0]).Mode != types.TypeExpr {
+			// new(v) (0033 decision 3): v moves into the box
+			return &Builtin{Name: "newbox", Args: []Operand{b.exprTo(e.Args[0], t.Elem)}, Type: t}
+		}
 		return &Builtin{Name: "newbox", Args: []Operand{zeroOp(t.Elem)}, Type: t}
 	case "print", "println":
 		f := &Fmt{Name: ci.Name}
@@ -736,6 +740,12 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			return &Builtin{Name: "clone", Args: []Operand{{Kind: k, Place: p, Type: at.Elem}}, Type: t}
 		}
 		return &Builtin{Name: "clone", Args: []Operand{b.exprRead(e.Args[0])}, Type: t}
+	case "clear":
+		// 0033 decision 5: ElemTyp is the map type or the mutview type
+		if types.IsMap(ci.ElemTyp) {
+			return &Builtin{Name: "clear", Args: []Operand{b.argTo(e.Args[0], b.typeOf(e.Args[0]))}, Type: types.TVoid}
+		}
+		return &Builtin{Name: "clear", Args: []Operand{b.viewOf(e.Args[0], true)}, Type: types.TVoid}
 	case "copy":
 		dst := b.viewOf(e.Args[0], true)
 		src := b.viewOf(e.Args[1], false)

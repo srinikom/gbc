@@ -503,11 +503,33 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		if !c.nargs(e, name, 1, 1) {
 			return invalid
 		}
-		t := c.typ(e.Args[0])
-		c.info.Types[e.Args[0]] = TV{Mode: TypeExpr, Type: t}
-		if t.Kind == Invalid {
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid {
 			return invalid
 		}
+		if x.Mode != TypeExpr {
+			// new(v): a box initialized with v, moved in (0033 decision
+			// 3); an untyped constant takes its default type
+			if !c.isValue(e.Args[0], x) {
+				return invalid
+			}
+			t := x.Type
+			if IsUntyped(t) {
+				t = c.defaultType(e.Args[0], x).Type
+			}
+			if t.Kind == Invalid {
+				return invalid
+			}
+			if containsRef(t) {
+				c.noRefInside(t, e.Args[0].Pos(), "a box")
+				return invalid
+			}
+			c.assign(e.Args[0], x, t, "argument to new")
+			info.ElemTyp = t
+			return TV{Mode: Value, Type: NewBox(t)}
+		}
+		t := x.Type
+		c.info.Types[e.Args[0]] = TV{Mode: TypeExpr, Type: t}
 		if !Zeroable(t) {
 			c.errorf(e.Args[0].Pos(), diag.Type, "new(%s): type has no zero value; use &%s{...}", t, t)
 			return invalid
@@ -708,6 +730,44 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		case u.Dir == ChanRecv:
 			c.errorf(e.Args[0].Pos(), diag.Type, "invalid operation: close of receive-only channel %s (type %s)", exprStr(e.Args[0]), x.Type)
 		}
+		return TV{Mode: NoValue, Type: TVoid}
+	case "clear":
+		// clear(mut(m)) / clear(mut(s[:])) (0033 decision 5): an
+		// exclusive borrow of the map or of the slice's elements
+		if !c.nargs(e, name, 1, 1) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		x := c.expr(e.Args[0], nil)
+		if x.Type.Kind == Invalid || !c.isValue(e.Args[0], x) {
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		t := x.Type
+		var elem *Type
+		switch {
+		case t.Kind == MutRef && IsMap(Under(t.Elem)):
+			info.ElemTyp = Under(t.Elem)
+			return TV{Mode: NoValue, Type: TVoid}
+		case t.Kind == MutView:
+			elem = t.Elem
+		case t.Kind == MutRef && Under(t.Elem).Kind == Slice:
+			elem = Under(t.Elem).Elem
+		default:
+			d, _, _ := derefAll(t)
+			if u := Under(d); IsMap(u) || u.Kind == Slice || u.Kind == View || u.Kind == Array {
+				arg := e.Args[0]
+				if u, ok := unparen(arg).(*ast.UnaryExpr); ok && u.Op == token.AND {
+					arg = u.X
+				}
+				c.errorf(e.Args[0].Pos(), diag.Mutability, "clear needs a mutable borrow of the map or slice: clear(mut(%s))", exprStr(arg))
+			} else {
+				c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: %s (type %s) must be a map or slice", exprStr(e.Args[0]), t)
+			}
+			return TV{Mode: NoValue, Type: TVoid}
+		}
+		if !Zeroable(elem) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot clear the elements: element type %s has no zero value", elem)
+		}
+		info.ElemTyp = NewMutView(elem)
 		return TV{Mode: NoValue, Type: TVoid}
 	case "delete":
 		if !c.nargs(e, name, 2, 2) {

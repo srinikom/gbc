@@ -45,7 +45,7 @@ func (c *checker) errorsAsCall1(e ast.Expr) (*ast.CallExpr, ast.Expr, *ast.Ident
 		return nil, nil, nil, false
 	}
 	sel, ok := ix.X.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "As" {
+	if !ok || sel.Sel.Name != "As" && sel.Sel.Name != "AsType" { // AsType: Go 1.26's name (0033 decision 4)
 		return nil, nil, nil, false
 	}
 	id, ok := sel.X.(*ast.Ident)

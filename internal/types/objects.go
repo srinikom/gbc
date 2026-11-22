@@ -227,7 +227,7 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close",
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close", "clear",
 		"mutex", "rwmutex", "cell", "rc", "arc", "weak"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}

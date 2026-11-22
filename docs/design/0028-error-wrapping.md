@@ -37,7 +37,10 @@ which M10 (0008) has since allowed.
    (a concrete type or an interface), with the rules of a borrowing
    comma-ok assertion (0005): on failure the reference points to a static
    zero `T`, so `T` must have a zero value. The result borrows `err`.
-   There is no `As(any) bool` method protocol.
+   There is no `As(any) bool` method protocol. Since M38,
+   `errors.AsType[T](err ref[error]) (ref[T], bool)` is the same function
+   under Go 1.26's name (0033 decision 4); the translator maps Go's
+   `errors.AsType[*T](err)` to `errors.AsType[T](&err)`.
 6. **Translator.** `errors.As(err, &target)` with `target` declared as
    `var target T` just before and used only afterwards is rewritten to
    `target, ok := errors.As[T](&err)` with the condition using `ok`;
