@@ -20,6 +20,8 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 - [M36-erase-to-go](plans/queued/M36-erase-to-go.md): Erase GBC to Go. A gbc command that strips ownership annotations from a checked GBC program and emits an equivalent Go program, so GBC code can be the source of truth and still build, test and race-check with Go tooling
 - [M43-thread-safe-func-types](plans/queued/M43-thread-safe-func-types.md): Thread-safe func types. A func type that only accepts closures whose captures are safe to share between goroutines (Rust's F: Fn + Sync), so func parameters can be called from wg.Go
+- [M44-borrowed-interface-send](plans/queued/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. A borrowed interface made from a value that is not Sync (or not Send) is itself not Send, as Rust's &dyn Tr is Send only for dyn Tr + Sync, so non-thread-safe values can still be lent as interfaces within one goroutine
+- [M45-sentinel-reexport](plans/queued/M45-sentinel-reexport.md): Error globals from other sentinels. User packages may initialize an error global from another package-level sentinel (var ErrX = io.EOF), keeping its identity, as the standard library does since M40
 
 ## Done
 

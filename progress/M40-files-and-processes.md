@@ -27,7 +27,7 @@
 - (none)
 
 ## Proposals for a planning session
-- Allow user error globals initialized from another package-level sentinel (`var ErrX = io.EOF`), as T2 allows in the standard library: same identity, Go's semantics. Needs a 0014/0028 amendment.
+- (queued 2026-11-22 by the human as plans/queued/M45-sentinel-reexport.md) Allow user error globals initialized from another package-level sentinel (`var ErrX = io.EOF`), as T2 allows in the standard library: same identity, Go's semantics. Needs a 0014/0028 amendment.
 
 ## Blockers
 
