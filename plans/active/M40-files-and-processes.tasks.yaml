@@ -35,8 +35,16 @@ tasks:
     acceptance:
       - "run fixtures for the three forms and patterns; fail fixtures for Go's rejected placements and patterns"
       - "changing an embedded file invalidates the build cache (test); 0027 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "testdata/run/embed_files.go (+.out, data in testdata/run/embed_data/): string, []byte and embed.FS; glob, directory (hidden/_ skipped), all:, several and quoted patterns, empty FS; ReadFile/ReadDir/Open/Read/Stat, fs.WalkDir and fs.ReadFile over embed.FS; golden identical to the Go-equivalent program's go run output; make sanitize RUN='TestRunFixtures/(embed_files|filepath_walk)': ok"
+      - "testdata/fail/embed_rejected.go (16 annotations: initializer, multiple vars, wrong type, .., rooted, . element, bad glob, no match, hidden-only directory, multiple files for string and []byte, bad quote, no pattern, misplaced on func and const, var inside func) and fail/embed_noimport.go (missing import): ok"
+      - "TestEmbedCacheInvalidation (internal/driver/cache_test.go): rebuilding after changing an embedded file prints the new contents while the rt and embed units hit the cache: ok"
+      - "docs/design/0027-build-cache.md decision 3 (embedded files reach the key through the C source); 0036 implementation notes; limitations.md, testing.md updated"
+      - "deviation: the //go:embed []byte variable is read-only (GBC globals are read-only after initialization), not mutable as 0036 decision 3 says; recorded in 0036 notes and Progress for the human"
+      - "make check: green; commit 46782ac"
   - id: T4
     description: "Blocking-syscall handoff in the runtime (decision 4)"
     deps: []
