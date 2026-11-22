@@ -20,11 +20,11 @@ writers *borrow* the stream they wrap.
 | `os` | `Args`, `Exit`, `Getenv`, `LookupEnv`, `ReadFile`, `WriteFile`, `Remove`, `Open`, `Create`, `OpenFile` (`O_RDONLY`, `O_WRONLY`, `O_RDWR`, `O_APPEND`, `O_CREATE`, `O_EXCL`, `O_TRUNC`), `File` (`Read`, `Write`, `WriteString`, `Close`, `Name`, `Fd`), `Stdin`, `Stdout`, `Stderr`, `FileMode`, `PathError`, `ErrNotExist`, `ErrExist`, `ErrPermission`, `ErrClosed`, `IsNotExist`, `IsExist` |
 | `io` | `Reader`, `Writer`, `EOF`, `ErrUnexpectedEOF`, `ReadAll` |
 | `bufio` | `Scanner` (`NewScanner`, `Scan`, `Text`, `Bytes`, `Err`, `Split`, `Buffer`, `ScanLines`, `ScanWords`, `ScanRunes`, `ScanBytes`, `MaxScanTokenSize`, `ErrTooLong`), `Reader` (`NewReader`, `ReadString`, `ReadByte`, `ReadRune`, `UnreadByte`), `Writer` (`NewWriter`, `Write`, `WriteString`, `WriteByte`, `WriteRune`, `Flush`, `Buffered`, `Available`) |
-| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep` |
+| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep`; since M39 (0035): `Location`, `UTC`, `Local`, `FixedZone`, `LoadLocation`, `LoadLocationFromTZData`, `Time.In`/`UTC`/`Local`/`Location`/`Zone`/`ZoneBounds`/`IsDST`, `Date`, calendar fields, `Month`, `Weekday` |
 | `fmt` | adds `Fprint`, `Fprintf`, `Fprintln` to any borrowed `io.Writer` |
 
 Not provided (rejected as undefined names): directories, `os.Stat`,
-`exec`, signals, `time.Format`/`Parse`/time zones/timers/tickers,
+`exec`, signals, `time.Format`/`Parse`/timers/tickers (zones since M39),
 `io.Copy` and the other `io` helpers, `bufio.ReadWriter`, custom
 `bufio.SplitFunc`s with Go's signature (below).
 
@@ -211,8 +211,8 @@ Decisions taken while implementing, within the approved design:
   defined by a predeclared type are now resolved on demand), and
   package-qualified functions could not be used as owning closures
   (`sc.Split(bufio.ScanWords)`).
-* **`time.Time`** is `{wall, mono int64; hasMono bool}`; its zero value is
-  the Unix epoch without a monotonic reading (Go's is year 1).
+* **`time.Time`** was `{wall, mono int64; hasMono bool}`, with the Unix
+  epoch as zero value; since M39 it is Go's representation (0035).
 
 ## Verification done
 

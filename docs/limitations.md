@@ -89,7 +89,12 @@ items: [ROADMAP.md](../ROADMAP.md).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`, time
-  formatting/zones/timers. Wrappers borrow their stream (shared), so
+  formatting/timers. Time zones (M39, 0035): `*time.Location` is
+  spelled `time.Location` (a Copy handle to an interned zone; zones are
+  never freed, each name loaded once); `LoadLocation` reads only the
+  system zoneinfo directories and `$ZONEINFO` as a directory (no zip
+  files, no embedded tzdata); a zone lookup takes a read lock (about
+  5x Go's cost for a loaded zone, docs/performance.md). Wrappers borrow their stream (shared), so
   writers with a `mut` `Write` (`strings.Builder`, `bufio.Writer`)
   cannot be wrapped; `Scanner.Err()` moves the error; a failed
   `bufio.Writer` returns `ErrWriterFailed` after the first error;

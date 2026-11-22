@@ -1,6 +1,6 @@
 # 0035 — Calendar time, timers and context
 
-Status: accepted (M39, 2026-11-21). Builds on 0010 (channels), 0014 (stdlib),
+Status: accepted (M39, 2026-11-21); decision 2 implemented (M39 T1). Builds on 0010 (channels), 0014 (stdlib),
 0017 (scheduler).
 
 ## Motivation
@@ -71,6 +71,51 @@ Taken in the 2026-11-21 planning session.
    cycle keeps a tree alive.
 7. **Ordering with M34.** M39 lands `context` first; M34's server uses it.
 
+## Implementation notes
+
+* **Decision 2 settled (T1): `Time` is Copy, locations are interned.**
+  `Location` is a Copy handle (`struct{ id int32 }`) into a process-wide
+  table of immutable zones (`rwmutex[zoneTable]`, never shrunk); index 0
+  is UTC (the zero `Location`, Go's nil `*Location`), index 1 `Local`
+  (loaded on first use). `LoadLocation` and `FixedZone` return the entry
+  loaded before for the same name (and offset), so the table holds each
+  zone once and a loop calling them does not grow it. `Time` is Go's
+  `{wall uint64; ext int64; loc}` and Copy. GBC spells Go's
+  `*time.Location` as `time.Location`: `time.UTC`, `time.Local`,
+  `LoadLocation` (returns `(Location, error)`; UTC on error),
+  `t.In(loc)`; the translator maps the type (T6). Measurements (one
+  `Hour()` call after an `Add`, 20M iterations, -O2, this machine):
+
+  | | GBC | Go |
+  |---|---|---|
+  | UTC | 18-19 ns | 13 ns |
+  | loaded zone, near load time (one-zone cache) | 76 ns | 13 ns |
+  | loaded zone, over 231 days (binary search) | 82 ns | 29 ns |
+  | `arc` clone + drop (a counted handle's cost per `Time` copy) | 13.5 ns | — |
+
+  A zone lookup pays a read lock (about 32 ns uncontended) and call
+  overhead; the counted-handle design (decision 2's original wording)
+  would instead charge 13.5 ns to every `Time` copy and make `Time`
+  non-Copy (every Go `t2 := t` a `clone`). Lookups are a small part of
+  `Format`, so interning was chosen; a lock-free read path for
+  published zones is a possible later optimization
+  (`docs/performance.md`).
+* **Zone files**: `LoadLocation` reads `$ZONEINFO/<name>` (a directory;
+  Go also accepts a zip file), then `/usr/share/zoneinfo/`,
+  `/usr/share/lib/zoneinfo/`, `/usr/lib/locale/TZ/`, `/etc/zoneinfo`,
+  through narrow externs (`zoneOpen`/`zoneRead`/`zoneClose`/
+  `zoneGetenv`/`zoneHasenv`, the `os` implementations). Go's embedded
+  `time/tzdata` and `$GOROOT/lib/time/zoneinfo.zip` fallbacks are not
+  provided. Errors match Go's text (`unknown time zone X`, `time:
+  invalid location name`, `is a directory`, `not a directory`,
+  `malformed time zone information`). `Local` follows Go's `initLocal`
+  (`$TZ` unset: `/etc/localtime` named `Local`; `""`: UTC; `:name`,
+  `/path`; an unknown name: UTC).
+* Differential test: `TestStdDifferentialZones` (zones of both
+  hemispheres and odd rules, transition edges, `Date` across gaps and
+  overlaps, `ZoneBounds`, error texts, `Local` under six `TZ` values,
+  truncated TZif data).
+
 ## Accepted examples
 
 ```go
@@ -140,6 +185,5 @@ context (with M34). Time-dependent corpus output is compared by shape.
 
 ## Unresolved questions
 
-* `Time` Copy versus interned locations (decision 2, settled in T1).
 * Monotonic clock suffix in `String` when the program runs under a
   frozen clock in tests.

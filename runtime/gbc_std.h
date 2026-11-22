@@ -274,6 +274,13 @@ static int64_t gbc_std_clock(clockid_t id) {
 }
 static inline int64_t gbc_std_time_wallNow(void) { return gbc_std_clock(CLOCK_REALTIME); }
 static inline int64_t gbc_std_time_monoNow(void) { return gbc_std_clock(CLOCK_MONOTONIC); }
+/* zoneinfo file access (stdlib/_src/time/zoneinfo.go): the os functions;
+ * results >= 0 or -errno; zoneGetenv returns an owned string */
+static inline int64_t gbc_std_time_zoneOpen(const gbc_string *path) { return gbc_std_os_sysOpen(path, O_RDONLY, 0); }
+static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return gbc_std_os_sysRead(fd, p); }
+static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sysClose(fd); }
+static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
+static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }
 static void gbc_std_time_sleep(int64_t ns) {
 #ifdef GBC_THREADS
 	gbc_usleep(ns); /* the goroutine sleeps; others run */

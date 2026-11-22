@@ -30,6 +30,19 @@ import (
 // compares its output with want line by line.
 func diffRun(t *testing.T, src, want string) {
 	t.Helper()
+	diffRunEnv(t, src, []diffCase{{want: want}})
+}
+
+// A diffCase is one run of a differential program: its environment
+// additions and the expected output.
+type diffCase struct {
+	env  []string
+	want string
+}
+
+// diffRunEnv compiles a GBC program once and runs it for each case.
+func diffRunEnv(t *testing.T, src string, cases []diffCase) {
+	t.Helper()
 	if d := os.Getenv("GBC_DIFF_DUMP"); d != "" {
 		os.WriteFile(filepath.Join(d, t.Name()+".go"), []byte(src), 0o644)
 	}
@@ -41,8 +54,19 @@ func diffRun(t *testing.T, src, want string) {
 	if err := BuildBinary(res.Out, exe, BuildOptions{LeakCheck: true, Opt: "-O1"}); err != nil {
 		t.Fatal(err)
 	}
+	for _, c := range cases {
+		diffExec(t, exe, c)
+	}
+}
+
+func diffExec(t *testing.T, exe string, c diffCase) {
+	t.Helper()
+	want := c.want
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command(exe)
+	if c.env != nil {
+		cmd.Env = append(os.Environ(), c.env...)
+	}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("%v\nstderr:\n%s", err, stderr.String())
@@ -58,7 +82,7 @@ func diffRun(t *testing.T, src, want string) {
 			w = exp[i]
 		}
 		if g != w {
-			t.Errorf("line %d:\n  gbc: %s\n  go:  %s", i+1, g, w)
+			t.Errorf("line %d (env %q):\n  gbc: %s\n  go:  %s", i+1, c.env, g, w)
 			if bad++; bad > 10 {
 				t.Fatal("too many differences")
 			}
@@ -323,6 +347,211 @@ func main() {
 		fmt.Fprintln(&w, maps.Equal(m, c), maps.Equal(m, d), maps.Equal(m, e), maps.Equal(e, e))
 	}
 	diffRun(t, src, w.String())
+}
+
+// TestStdDifferentialZones: time zones (docs/design/0035 decision 2) —
+// LoadLocation over zones of both hemispheres and odd rules, instants at
+// and around every zone transition plus seeded random ones, Date across
+// DST gaps and overlaps, error texts, Local under several TZ settings,
+// and truncated TZif data.
+func TestStdDifferentialZones(t *testing.T) {
+	cands := []string{"America/New_York", "America/Los_Angeles", "America/Sao_Paulo", "America/Santiago",
+		"America/St_Johns", "America/Caracas", "America/Havana", "America/Godthab", "Europe/London", "Europe/Dublin",
+		"Europe/Berlin", "Europe/Moscow", "Europe/Lisbon", "Africa/Casablanca", "Africa/Cairo", "Asia/Tehran",
+		"Asia/Kolkata", "Asia/Kathmandu", "Asia/Tokyo", "Asia/Shanghai", "Australia/Sydney", "Australia/Lord_Howe",
+		"Australia/Adelaide", "Pacific/Chatham", "Pacific/Apia", "Pacific/Kiritimati", "Antarctica/Troll",
+		"Etc/GMT-14", "Etc/GMT+12", "EST5EDT", "CET", "Factory", "UTC", "",
+		"Nowhere/City", "../etc/passwd", "/etc/localtime", "America", "America/New_York/x"}
+	var zones []string
+	for _, z := range cands {
+		if z != "" && z != "Local" && !strings.Contains(z, "..") && !strings.HasPrefix(z, "/") && z != "Nowhere/City" && z != "America/New_York/x" {
+			if _, err := os.Stat("/usr/share/zoneinfo/" + z); err != nil {
+				continue // not installed: Go would use its embedded copy
+			}
+		}
+		zones = append(zones, z)
+	}
+	r := rand.New(rand.NewSource(11))
+	var secs []int64
+	for i := 0; i < 40; i++ {
+		secs = append(secs, r.Int63n(8e9)-3e9)
+	}
+	secs = append(secs, -1e11, 1e11, 0, -1)
+	// transition edges, from Go
+	edges := map[string][]int64{}
+	for _, z := range zones {
+		loc, err := time.LoadLocation(z)
+		if err != nil || z == "Local" {
+			continue
+		}
+		var es []int64
+		at := time.Unix(-3e9, 0).In(loc)
+		for k := 0; k < 300 && at.Unix() < 5e9; k++ {
+			_, end := at.ZoneBounds()
+			if end.IsZero() {
+				break
+			}
+			if k%7 == 0 || end.Year() > 2030 && end.Year() < 2040 {
+				es = append(es, end.Unix()-1, end.Unix())
+			}
+			at = end
+		}
+		edges[z] = es
+	}
+	var zl, el strings.Builder
+	for _, z := range zones {
+		fmt.Fprintf(&zl, "\t\t%q,\n", z)
+		el.WriteString("\t\t{")
+		for i, e := range edges[z] {
+			if i > 0 {
+				el.WriteString(", ")
+			}
+			fmt.Fprint(&el, e)
+		}
+		el.WriteString("},\n")
+	}
+	var sl strings.Builder
+	for i, x := range secs {
+		if i > 0 {
+			sl.WriteString(", ")
+		}
+		fmt.Fprint(&sl, x)
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+func show(t time.Time) {
+	n, off := t.Zone()
+	y, m, d := t.Date()
+	h, mi, s := t.Clock()
+	yy, wk := t.ISOWeek()
+	st, en := t.ZoneBounds()
+	fmt.Println(t.Unix(), n, off, t.IsDST(), y, m, d, h, mi, s, t.Weekday(), t.YearDay(), yy, wk, st.IsZero(), st.Unix(), en.IsZero(), en.Unix())
+}
+
+func main() {
+	zones := []string{
+` + zl.String() + `	}
+	edges := [][]int64{
+` + el.String() + `	}
+	secs := []int64{` + sl.String() + `}
+	for i := range zones {
+		loc, err := time.LoadLocation(&zones[i])
+		if err != nil {
+			fmt.Println(zones[i], "err:", err)
+			continue
+		}
+		fmt.Println(zones[i], loc)
+		for _, x := range secs {
+			show(time.Unix(x, 0).In(loc))
+		}
+		for _, x := range edges[i] {
+			t := time.Unix(x, 0).In(loc)
+			show(t)
+			y, m, d := t.Date()
+			h, mi, _ := t.Clock()
+			// the same wall clock, and the hour after it, through Date
+			fmt.Println(time.Date(y, m, d, h, mi, 30, 7, loc).Unix(), time.Date(y, m, d, h+1, mi-61, 0, 0, loc).Unix(), time.Date(y, m+13, d-40, h, mi, 0, 0, loc).Unix())
+		}
+	}
+	f := time.FixedZone(&"F", -12345)
+	fmt.Println(f, time.Unix(1e9, 0).In(f).Hour(), time.FixedZone(&"F", -12345), time.FixedZone(&"", 7200))
+	data, err := os.ReadFile(&"/usr/share/zoneinfo/Europe/Berlin")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	for n := 0; n <= len(data); n += 1 + n/3 {
+		l, err := time.LoadLocationFromTZData(&"Berlin", data[:n])
+		if err != nil {
+			fmt.Println(n, err)
+		} else {
+			fmt.Println(n, l, time.Unix(1e9, 0).In(l).Hour())
+		}
+	}
+	zn, zoff := time.Unix(1e9, 0).Zone()
+	fmt.Println(time.Local, time.Unix(1e9, 0).Local().Hour(), zn, zoff)
+}
+`
+	var w strings.Builder
+	show := func(t time.Time) {
+		n, off := t.Zone()
+		y, m, d := t.Date()
+		h, mi, s := t.Clock()
+		yy, wk := t.ISOWeek()
+		st, en := t.ZoneBounds()
+		fmt.Fprintln(&w, t.Unix(), n, off, t.IsDST(), y, m, d, h, mi, s, t.Weekday(), t.YearDay(), yy, wk, st.IsZero(), st.Unix(), en.IsZero(), en.Unix())
+	}
+	for _, z := range zones {
+		loc, err := time.LoadLocation(z)
+		if err != nil {
+			fmt.Fprintln(&w, z, "err:", err)
+			continue
+		}
+		fmt.Fprintln(&w, z, loc)
+		for _, x := range secs {
+			show(time.Unix(x, 0).In(loc))
+		}
+		for _, x := range edges[z] {
+			t := time.Unix(x, 0).In(loc)
+			show(t)
+			y, m, d := t.Date()
+			h, mi, _ := t.Clock()
+			fmt.Fprintln(&w, time.Date(y, m, d, h, mi, 30, 7, loc).Unix(), time.Date(y, m, d, h+1, mi-61, 0, 0, loc).Unix(), time.Date(y, m+13, d-40, h, mi, 0, 0, loc).Unix())
+		}
+	}
+	f := time.FixedZone("F", -12345)
+	fmt.Fprintln(&w, f, time.Unix(1e9, 0).In(f).Hour(), time.FixedZone("F", -12345), time.FixedZone("", 7200))
+	data, err := os.ReadFile("/usr/share/zoneinfo/Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	for n := 0; n <= len(data); n += 1 + n/3 {
+		l, err := time.LoadLocationFromTZData("Berlin", data[:n])
+		if err != nil {
+			fmt.Fprintln(&w, n, err)
+		} else {
+			fmt.Fprintln(&w, n, l, time.Unix(1e9, 0).In(l).Hour())
+		}
+	}
+	common := w.String()
+	// Local under TZ settings, with Go's equivalent location
+	var cases []diffCase
+	for _, c := range []struct{ tz, name string }{
+		{"Australia/Sydney", "Australia/Sydney"}, {":America/New_York", "America/New_York"}, {"", "UTC"},
+		{"UTC", "UTC"}, {"/usr/share/zoneinfo/Asia/Tokyo", "/usr/share/zoneinfo/Asia/Tokyo"}, {"Bogus/Zone", "UTC"},
+	} {
+		var loc *time.Location
+		switch {
+		case c.name == "UTC":
+			loc = time.FixedZone("UTC", 0)
+		case strings.HasPrefix(c.name, "/"):
+			b, err := os.ReadFile(c.name)
+			if err != nil {
+				t.Skip(err)
+			}
+			loc, _ = time.LoadLocationFromTZData(c.name, b)
+		default:
+			loc, _ = time.LoadLocation(c.name)
+		}
+		u := time.Unix(1e9, 0).In(loc)
+		n, off := u.Zone()
+		if c.name == "UTC" {
+			n = "UTC"
+		}
+		cases = append(cases, diffCase{env: []string{"TZ=" + c.tz}, want: common + fmt.Sprintln(c.name, u.Hour(), n, off)})
+	}
+	if _, set := os.LookupEnv("TZ"); !set {
+		// no TZ: /etc/localtime, named Local (Go's own Local here)
+		n, off := time.Unix(1e9, 0).Zone()
+		cases = append(cases, diffCase{want: common + fmt.Sprintln(time.Local, time.Unix(1e9, 0).Hour(), n, off)})
+	}
+	diffRunEnv(t, src, cases)
 }
 
 func TestStdDifferentialStrconv(t *testing.T) {

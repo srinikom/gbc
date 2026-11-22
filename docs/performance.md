@@ -303,6 +303,24 @@ scheduler lock sleeps (spawn on 8 workers 1.74 → 1.24 s).
 Non-concurrent programs are unaffected: they compile without
 `GBC_THREADS`.
 
+### Time zones (M39 T1, 2026-11-21)
+
+One `t.Add(d).Hour()` per iteration, 20M iterations, -O2 (the same
+program in Go; 0035 implementation notes):
+
+| | GBC | Go |
+|---|---|---|
+| UTC | 18-19 ns | 13 ns |
+| loaded zone, instants near load time | 76 ns | 13 ns |
+| loaded zone, instants over 231 days | 82 ns | 29 ns |
+
+A loaded zone's lookup takes the zone table's read lock (`rwmutex`,
+about 32 ns uncontended: two round trips through its internal spinlock)
+plus the lookup; UTC needs no lookup. The alternative, a counted
+handle in every `Time`, costs 13.5 ns per `Time` copy (`arc` clone and
+drop) and makes `Time` non-Copy. Possible improvement: a lock-free read
+path for published zones (the table only grows; entries never change).
+
 ### Scheduler scaling (M25, 2026-11-16)
 
 Per-worker run queues with work stealing, WaitGroup and timers off the

@@ -79,13 +79,13 @@ string-functions ok
 strings-and-runes ok quick
 struct-embedding ok
 structs ok
-switch rejected:M39-time-and-timers
+switch ok
 tcp-server rejected:M34-networking
 temporary-files-and-directories rejected:M40-files-and-processes
 testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding
 tickers rejected:M39-time-and-timers
-time rejected:M39-time-and-timers
+time wrong:M39-time-and-timers
 time-formatting-parsing rejected:M39-time-and-timers
 timeouts rejected:M39-time-and-timers
 timers rejected:M39-time-and-timers
