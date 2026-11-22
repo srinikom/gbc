@@ -99,7 +99,12 @@ tasks:
       - "make gobyexample: time, switch, time-formatting-parsing ok; epoch, timers, tickers, timeouts, rate-limiting ok or shape"
       - "make check, make sanitize, make tsan green; FuzzTranslate 120 s clean"
       - "0035 Status implemented (M39); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-22
-    evidence: []
+    evidence:
+      - "make gobyexample ok (2026-11-22): switch, timers, timeouts ok; epoch, tickers, rate-limiting shape; time and time-formatting-parsing shape, not ok: both print time.Now(), so their output can only be compared by shape (deviation from the acceptance wording, recorded in Progress)"
+      - "make check ok; make sanitize ok (driver 80.6s); make tsan ok (driver 36.6s); go test ./internal/translate -fuzz FuzzTranslate -fuzztime 120s: PASS, 55,946 execs"
+      - "testdata/translate/context.go: translation equals the golden and its run equals go run (contexts cloned, Cause/AfterFunc borrows, AfterFunc owning closures, ctx.Value(k).(string) copied, *time.Location, timer channel given to a goroutine)"
+      - "0035 Status implemented; 0014 (Extern ABI: ref[any], *func(), chan results), 0016 (time and context mappings), gbc_vs_go, limitations (timers, context, interface Sync), performance (timers and context), testing updated"
+      - "commit d41bad8"

@@ -1,7 +1,7 @@
 # Progress: M39-time-and-timers
 
 ## Current State  (rewritten each session)
-- T1-T5 and T7 done (e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392, 178bdcd). Next: T6 (translator mappings, manifest, FuzzTranslate).
+- **All tasks done** (T1-T7: e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392, 178bdcd, d41bad8). Ready for close-out (planning session). Deviation: T6 asked for time and time-formatting-parsing `ok`; both print the clock, so they are `shape`.
 - Found while doing T5, not fixed (maintenance candidates): (1) `_, ok := &m[k]` inside a closure whose key `k` is a captured variable is a type error ("assignment mismatch: 2 variables but &g.m[id] returns 1 value"; repro: a `&func() bool` capturing an `arc[mutex[struct{m map[int64]int}]]` and an `int64` id); (2) a named owning-closure type (`context.CancelFunc`) is not assignable to its underlying `*func()` (Go allows it: identical underlying types, one unnamed). (3) Borrowed-interface Sync gap: progress/maintenance.md 2026-11-22 (decision needed).
 
 ## Decisions  (append-only, one line each)
@@ -42,3 +42,4 @@
 - Planning (human, 2026-11-21): T5 blocker resolved by option A, cloneable interfaces; 0039 accepted; T7 added (plan change row).
 - T7: cloneable interfaces (0039): marker, Implements/constraint checks, clone through the method table; clone_iface run and fail fixtures (1951392).
 - T5: context package (0035 decision 6) on cloneable interfaces; context_tree, context_moved (178bdcd). Also fixed: owned interface values require Sync (bd23145).
+- T6: translator mappings for time and context, Go by Example timers/tickers, docs; checks and FuzzTranslate 120 s (d41bad8).
