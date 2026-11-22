@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - T1 done (dd95cce), T2 done (72464da; maintenance fix 49cc994), T3 done (40b23fa), T4 done (1f75936). Next: T5 (recursive closures).
-- Decision needed (soundness, outside T4's scope): a func value whose literal is not visible (a func parameter, field or result) moved into a wg.Go goroutine has its captures unchecked: apply(f, &c) with f sharing a cell c can let the goroutine and apply's thread use c concurrently. Closing it needs func types to carry Send/Sync (e.g. func values non-Send unless proven, or marked types). Recorded for a planning session; T4 closed the case where the closure is a visible local literal.
+- Resolved 2026-11-21 with the human: wg.Go calling a func value of unknown environment is now rejected (maintenance fix, option A, see progress/maintenance.md); a thread-safe func type (option B) is queued as M43.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.

@@ -146,7 +146,15 @@ func sum(xs []int) int {
   Send and Sync like the literal's own captures ("wg.Go: the goroutine
   cannot call read, which captures counts (type map[string]rc[int]): rc
   handles are not thread-safe ..."); before M37 a moved closure's
-  captures were not checked. So the
+  captures were not checked. A `func` value whose environment is not
+  known at the `wg.Go` literal (a `func` parameter, or a variable assigned
+  more than once) may hold any closure, so a literal that captures it,
+  directly or through a known closure, is rejected ("the goroutine cannot
+  call f (type func() int): its captures are not known here"), like
+  Rust's `dyn Fn`, which is not `Send`/`Sync`. Locals bound once to a
+  named function have no environment and are shared-callable. (Since
+  2026-11-21; a type for thread-safe `func` values, like Rust's `+ Sync`
+  bounds, is queued as M43.) So the
   per-iteration `w` above is copied, and `xs`/`results` are shared borrows.
   A goroutine can get exclusive access to part of a slice by capturing a
   `mutview` produced by `split`:

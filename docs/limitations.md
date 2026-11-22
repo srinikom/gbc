@@ -6,6 +6,11 @@ authoritative "Unresolved questions"/"Limitations" section for its feature;
 when a milestone lifts a limitation, update both. Planned work on these
 items: [ROADMAP.md](../ROADMAP.md).
 
+* A `wg.Go` literal can call a `func` value only when it is a local bound
+  once to a function literal (its captures are checked) or a named
+  function: a `func` parameter cannot be called from a goroutine, since
+  there is no type for thread-safe `func` values yet (Rust's `F: Fn +
+  Sync`; queued as M43).
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),

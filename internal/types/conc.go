@@ -302,6 +302,9 @@ func (c *checker) wgCall(e *ast.CallExpr, sel *ast.SelectorExpr, v *Var) TV {
 				if !sendSync(v.Type, true, map[*TypeName]bool{}) || !Sync(v.Type) {
 					c.errorf(fl.Pos(), diag.Send, "wg.Go: the goroutine cannot use %s (type %s): %s", v.Name, v.Type, notSyncWhy(v.Type))
 				}
+				// func variables: checked by the borrow checker, which knows
+				// the closure each is bound to (func values cannot be nested
+				// in other values)
 			}
 		}
 		if len(tv.Type.Params) != 0 || !(tv.Type.Elem.Kind == Tuple && len(tv.Type.Elem.Elems) == 0) {

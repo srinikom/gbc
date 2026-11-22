@@ -59,6 +59,9 @@ type Local struct {
 	// Closure is the borrowing closure a user variable is bound to when
 	// the variable is never assigned again (shared.go, 0032).
 	Closure *MakeClosure
+	// NoEnv: a user variable bound once to a named function (no
+	// captures; safe to share between goroutines).
+	NoEnv bool
 }
 
 // Display returns a user-facing name for diagnostics.
@@ -623,6 +626,7 @@ type Program struct {
 	lits    map[*types.Func]*Func
 	// shared-callable closures (shared.go)
 	closureOf map[*types.Var]*MakeClosure
+	noEnv     map[*types.Var]bool
 	scanned   map[*types.Func]bool
 	assigned  map[*types.Var]bool
 	// thunks: lifted functions of method values, by name

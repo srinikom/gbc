@@ -89,7 +89,7 @@ type builder struct {
 // type checking reported no errors.
 func Build(info *types.Info) *Program {
 	prog := &Program{Info: info, lits: map[*types.Func]*Func{}, thunks: map[string]*Func{},
-		closureOf: map[*types.Var]*MakeClosure{}, scanned: map[*types.Func]bool{}, assigned: map[*types.Var]bool{}}
+		closureOf: map[*types.Var]*MakeClosure{}, noEnv: map[*types.Var]bool{}, scanned: map[*types.Func]bool{}, assigned: map[*types.Var]bool{}}
 	for _, f := range info.Funcs {
 		if f.Extern {
 			continue // implemented in the C runtime (gbc_std.h)
@@ -443,8 +443,8 @@ func (b *builder) gotoBlock(target *Block) {
 }
 
 func (b *builder) assign(dst Place, rv Rvalue, init bool, pos token.Pos) {
-	if mc, ok := rv.(*MakeClosure); ok && init {
-		b.bindClosure(dst, mc)
+	if init {
+		b.bindFunc(dst, rv)
 	}
 	b.emit(&Assign{Dst: dst, Src: rv, Init: init, P: pos})
 }

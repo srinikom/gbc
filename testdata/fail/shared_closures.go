@@ -33,8 +33,8 @@ func notSync() {
 // goroutine
 func param(f func()) {
 	var wg sync.WaitGroup
-	wg.Go(func() { f() })
-	wg.Go(func() { f() }) // ERROR move "use of moved value: f"
+	wg.Go(func() { f() }) // ERROR send "the goroutine cannot call f (type func()): its captures are not known here"
+	wg.Go(func() { f() }) // ERROR move "use of moved value: f" // ERROR send "the goroutine cannot call f (type func())"
 	wg.Wait()
 }
 
@@ -64,8 +64,8 @@ func reassigned() {
 	f := func() int { return k }
 	g := func() int { return f() }
 	var wg sync.WaitGroup
-	wg.Go(func() { fmt.Println(g()) })
-	wg.Go(func() { fmt.Println(g()) }) // ERROR move "use of moved value: g"
+	wg.Go(func() { fmt.Println(g()) }) // ERROR send "the goroutine cannot call g, which captures f (type func() int)"
+	wg.Go(func() { fmt.Println(g()) }) // ERROR move "use of moved value: g" // ERROR send "the goroutine cannot call g, which captures f"
 	wg.Wait()
 	f = func() int { return 0 }
 	fmt.Println(f())

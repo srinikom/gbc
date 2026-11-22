@@ -171,4 +171,16 @@ func closureCellToGoroutine() {
 	wg.Wait()
 }
 
+// an opaque func value moved into a goroutine while the cell it shares
+// is borrowed by the spawning thread: unsynchronized borrow flags
+// (accepted before the wg.Go func-value fix)
+func funcParamCellToGoroutine(f func() int, c ref[cell[int]]) {
+	var wg sync.WaitGroup
+	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f (type func() int): its captures are not known here"
+	g := c.BorrowMut()
+	*g = 1
+	g.Release()
+	wg.Wait()
+}
+
 func main() {}

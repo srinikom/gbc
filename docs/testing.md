@@ -5,8 +5,9 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 122 programs, golden stdout, built with the leak check
-  (including shared-callable closures called from several goroutines (M37),
+* `testdata/run/` — 123 programs, golden stdout, built with the leak check
+  (including shared-callable closures and named function values called from
+  several goroutines (M37),
   destructor-order and cleanup-path stress tests, slice views,
   closures, method values, interfaces, errors, maps, lifetimes and borrowing
   structs, 8 runtime panic cases that now unwind, unwinding/recover
@@ -82,9 +83,10 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 82 programs, 647 `// ERROR category "message"`
-  annotations covering: shared-callable closures' unsafe neighbours and
-  closures moved into goroutines with non-Sync captures (M37), use after move (straight-line, branches, loops,
+* `testdata/fail/` — 83 programs, 653 `// ERROR category "message"`
+  annotations covering: shared-callable closures' unsafe neighbours,
+  closures moved into goroutines with non-Sync captures, and `func` values
+  of unknown environment called from goroutines (M37), use after move (straight-line, branches, loops,
   partial moves, `_ =`), shared/exclusive conflicts, two-phase argument
   conflicts, slice invalidation (element borrows, range loops), returning
   references to locals/owned params/boxes, dangling scopes, temporaries,

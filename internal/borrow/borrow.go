@@ -260,13 +260,17 @@ func (c *funcChecker) run() {
 	c.checkSpawnEnvs()
 }
 
-// checkSpawnEnvs checks the closures that wg.Go literals capture (moved,
-// or borrowed when shared-callable, 0032 decision 2): the goroutine uses
-// what they capture while the spawning function may too, so each of
-// their captured variables must be thread-safe, as the literal's own
-// captures are (0011). Only closures bound to a local of this function
-// are known; others are func values whose captures were checked where
-// they were made.
+// checkSpawnEnvs checks the func values that wg.Go literals capture
+// (moved, or borrowed when shared-callable, 0032 decision 2): the
+// goroutine uses what they capture while the spawning function may too,
+// so each of their captured variables must be thread-safe, as the
+// literal's own captures are (0011). A func value is accepted only when
+// its environment is known: a local bound once to a closure literal of
+// this function (checked recursively) or to a named function (no
+// environment). A func parameter, or a variable assigned more than once,
+// may hold any closure, so it is rejected (like Rust's dyn Fn, which is
+// not Send or Sync); the type checker rejects func values nested in other
+// captured values.
 func (c *funcChecker) checkSpawnEnvs() {
 	for _, b := range c.fn.Blocks {
 		for _, s := range b.Stmts {
@@ -280,26 +284,42 @@ func (c *funcChecker) checkSpawnEnvs() {
 			}
 			seen := map[*ir.MakeClosure]bool{}
 			var walk func(name string, env *ir.MakeClosure)
+			// fnPlace checks a captured func value q reached through name
+			fnPlace := func(name string, q ir.Place) {
+				l := c.fn.Locals[q.Local]
+				switch {
+				case len(q.Proj) == 0 && l.Closure != nil:
+					walk(name, l.Closure)
+				case len(q.Proj) == 0 && l.NoEnv:
+				case name == l.Name:
+					c.errorf(mc.Pos, diag.Send, "wg.Go: the goroutine cannot call %s (type %s): its captures are not known here, so they may not be safe to share between goroutines (only a local bound once to a function literal or a named function can be used)", c.placeName(q), c.fn.PlaceType(q))
+				default:
+					c.errorf(mc.Pos, diag.Send, "wg.Go: the goroutine cannot call %s, which captures %s (type %s): its captures are not known here, so they may not be safe to share between goroutines", name, c.placeName(q), c.fn.PlaceType(q))
+				}
+			}
+			isFn := func(t *types.Type) bool {
+				ut := types.Under(t)
+				return ut != nil && ut.Kind == types.Fn
+			}
 			walk = func(name string, env *ir.MakeClosure) {
 				if seen[env] {
 					return
 				}
 				seen[env] = true
 				for _, q := range env.Places {
-					l := c.fn.Locals[q.Local]
 					t := c.fn.PlaceType(q)
 					if !types.ThreadSafe(t) {
 						c.errorf(mc.Pos, diag.Send, "wg.Go: the goroutine cannot call %s, which captures %s (type %s): %s", name, c.placeName(q), t, types.NotSyncWhy(t))
 						continue
 					}
-					if len(q.Proj) == 0 && l.Closure != nil {
-						walk(name, l.Closure)
+					if isFn(t) {
+						fnPlace(name, q)
 					}
 				}
 			}
 			for _, p := range mc.Places {
-				if l := c.fn.Locals[p.Local]; len(p.Proj) == 0 && l.Closure != nil {
-					walk(l.Name, l.Closure)
+				if isFn(c.fn.PlaceType(p)) {
+					fnPlace(c.fn.Locals[p.Local].Name, p)
 				}
 			}
 		}

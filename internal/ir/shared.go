@@ -16,10 +16,12 @@ import (
 // literals borrow it instead of moving it (decision 2; the borrow checker
 // checks that its captures are Sync).
 
-// bindClosure records that the local dst is bound to the borrowing
-// closure mc when dst's variable is never assigned again.
-func (b *builder) bindClosure(dst Place, mc *MakeClosure) {
-	if mc.Owned || mc.Spawn || len(dst.Proj) != 0 {
+// bindFunc records that the local dst is bound to the borrowing closure
+// or named function rv when dst's variable is never assigned again.
+func (b *builder) bindFunc(dst Place, rv Rvalue) {
+	mc, isClosure := rv.(*MakeClosure)
+	_, isFunc := rv.(*FuncValue)
+	if !isClosure && !isFunc || isClosure && (mc.Owned || mc.Spawn) || len(dst.Proj) != 0 {
 		return
 	}
 	l := b.fn.Locals[dst.Local]
@@ -28,6 +30,11 @@ func (b *builder) bindClosure(dst Place, mc *MakeClosure) {
 	}
 	for v, id := range b.vars {
 		if id == dst.Local && !b.prog.reassigned(v) {
+			if isFunc {
+				l.NoEnv = true
+				b.prog.noEnv[v] = true
+				return
+			}
 			l.Closure = mc
 			b.prog.closureOf[v] = mc
 			return
@@ -50,9 +57,12 @@ func (b *builder) sharedCall(e ast.Expr) bool {
 	return b.prog.sharedCallable(v)
 }
 
-// sharedCallable reports whether v is bound once to a borrowing closure
-// whose captures are all shared.
+// sharedCallable reports whether v is bound once to a named function or
+// to a borrowing closure whose captures are all shared.
 func (p *Program) sharedCallable(v *types.Var) bool {
+	if p.noEnv[v] {
+		return true // a named function: no captures (0032 decision 4)
+	}
 	mc := p.closureOf[v]
 	if mc == nil {
 		return false

@@ -168,8 +168,8 @@ walk = func(n int) {
 }
 
 func apply(f func()) {
-	wg.Go(f)                                  // unchanged: a func parameter is exclusive to call (0004)
-}
+	wg.Go(func() { f() })                     // error[send]: the goroutine cannot call f (type func()): its captures are not known here
+}                                             // (a func parameter may hold any closure; see 0010, M43)
 ```
 
 ## Ownership invariants
