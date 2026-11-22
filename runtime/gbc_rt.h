@@ -1537,6 +1537,16 @@ static void gbc_timers_fire(struct gbc_timer *list);
  * goroutine in gbc_gcount (a goroutine waiting for it is not
  * deadlocked); gbc_quiesce subtracts them. */
 static int64_t gbc_tlive;
+/* Runtime-service goroutines that wait in a system call for as long as
+ * the program runs (os/signal's dispatcher): alive and not blocked, so a
+ * goroutine waiting for them is not deadlocked, but the exit path does
+ * not wait for them nor count them as holding values (gbc_others). */
+static int64_t gbc_sysg;
+/* Set by the exit path before package-level variables are destroyed: a
+ * service goroutine that wakes up afterwards (it leaves gbc_sysg, then
+ * checks this; the exit path sets this, then reads gbc_sysg) never
+ * touches them again. */
+static int gbc_exiting;
 
 #ifdef GBC_USCHED
 /* ---- user-space scheduler (docs/design/0017-scheduler.md) ----
@@ -3343,7 +3353,7 @@ static inline void gbc_wg_drop(gbc_wg *wg) { gbc_wg_wait(wg); }
 
 /* Goroutines other than the current one that are still alive. */
 static int64_t gbc_others(void) {
-	return gbc_ngor_of(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST)) - 1;
+	return gbc_ngor_of(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST)) - 1 - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
 }
 
 /* Before the leak check at the end of main: wait until every other
@@ -3351,7 +3361,7 @@ static int64_t gbc_others(void) {
 static void gbc_quiesce(void) {
 	for (;;) {
 		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
-		int64_t n = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_tlive, __ATOMIC_SEQ_CST);
+		int64_t n = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_tlive, __ATOMIC_SEQ_CST) - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
 		bool q = gbc_nblk_of(v) >= n;
 		if (q) {
 			if (n > 0) fprintf(stderr, "gbc: leak check skipped: %lld goroutine(s) still blocked\n", (long long)n);
@@ -3943,11 +3953,12 @@ static void gbc_drop_globals(void) {
 	if (!f)
 		return;
 #ifdef GBC_THREADS
+	__atomic_store_n(&gbc_exiting, 1, __ATOMIC_SEQ_CST);
 	/* Give goroutines that are still running (typically finishing after
 	 * their last send) up to ~100ms to exit; blocked ones never will. */
 	for (int i = 0; i < 100; i++) {
 		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
-		int64_t others = gbc_ngor_of(v) - 1;
+		int64_t others = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
 		int64_t running = others - gbc_nblk_of(v);
 		if (others == 0 || running <= 0)
 			break;

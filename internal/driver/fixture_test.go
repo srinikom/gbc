@@ -29,6 +29,8 @@ var update = flag.Bool("update", false, "update golden .out files")
 //     // stack: N        goroutine stack size in bytes (-stack)
 //     // env: K=V ...    environment variables
 //     // tsan: skip ...  not run under ThreadSanitizer (reason follows)
+//     // tsan: threads ...  under ThreadSanitizer, run on the threads
+//                       runtime only (reason follows)
 //     // sched: user     run on that goroutine runtime only (concurrent
 //                       programs otherwise run on both)
 //   - run in a fresh temporary working directory (file I/O fixtures
@@ -124,6 +126,7 @@ func runFixture(t *testing.T, target, hdr, golden string, release bool) {
 	if tsan && regexp.MustCompile(`(?m)^// tsan: skip`).Match(src) {
 		t.Skip("fixture not run under ThreadSanitizer")
 	}
+	tsanThreads := tsan && regexp.MustCompile(`(?m)^// tsan: threads`).Match(src)
 	if !strings.Contains(res.C, "#define GBC_THREADS") {
 		runBinary(t, res.Out, opts, src, golden)
 		return
@@ -144,6 +147,9 @@ func runFixture(t *testing.T, target, hdr, golden string, release bool) {
 	}
 	for _, sched := range scheds {
 		t.Run(sched, func(t *testing.T) {
+			if tsanThreads && sched != "threads" {
+				t.Skip("fixture runs under ThreadSanitizer on the threads runtime only")
+			}
 			o := opts
 			o.Sched = sched
 			runBinary(t, res.Out, o, src, golden)

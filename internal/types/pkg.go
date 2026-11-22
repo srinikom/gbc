@@ -335,7 +335,11 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 	t := v.Type
 	if !IsIface(t) {
-		if findKind(t, map[*TypeName]bool{}, Iface) != nil {
+		// the standard library may keep interface values inside a global
+		// (os/signal's registry of chan<- os.Signal): since M39 every owned
+		// interface value's dynamic value is Send and Sync (0039), checked
+		// where it is created
+		if findKind(t, map[*TypeName]bool{}, Iface) != nil && !c.pkgObj.Std {
 			c.errorf(v.Pos, diag.Send, "package-level variable %s of type %s holds interface values, whose dynamic types might not be safe to share between goroutines", v.Name, t)
 		}
 		return

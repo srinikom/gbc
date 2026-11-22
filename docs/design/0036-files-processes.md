@@ -39,7 +39,8 @@ embed in all three forms).
    `..`, hidden files only with `all:`). The compiler reads the files at
    build time; their contents and names are part of the build cache key
    (0027). `string`/`[]byte` variables are initialized at program start
-   (the `[]byte` is owned, mutable as in Go); `embed.FS` is read-only
+   (the `[]byte` is read-only like every package-level variable, unlike
+   Go: `clone` it to modify; amended 2026-11-22); `embed.FS` is read-only
    static data implementing `fs.FS`, `ReadFile` (returns an owned copy)
    and `ReadDir`.
 4. **Blocking system calls in the runtime.** Before a call that can block
@@ -175,4 +176,28 @@ examples above.
   them (the caller owns them; Go closes them). `Drop` of a started,
   unwaited `Cmd` waits for the process and, under the leak check, prints
   `gbc: warning: exec.Cmd ... destroyed after Start without Wait`.
+* **Decision 7 (T6): a self-pipe instead of a `sigwaitinfo` thread.**
+  Blocking the signals in every thread needs the mask set before the
+  first thread starts, which a library call (`Notify`) cannot guarantee.
+  As Go does, a notified signal's handler (`SA_RESTART`) writes the
+  signal number to a non-blocking self-pipe (async-signal-safe; a full
+  pipe drops the signal), and a dispatcher goroutine started by the first
+  `Notify` reads it and sends to every registered channel without
+  blocking. The behaviour decision 7 asks for is unchanged: synchronous
+  signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL) and SIGKILL/SIGSTOP are never
+  relayed, and a full channel misses the signal. The dispatcher is a
+  runtime-service goroutine (`gbc_sysg`): alive and not blocked, so
+  `<-sigs` in main is not a deadlock, but the exit path neither waits for
+  it nor skips the leak check; it accounts its allocations each time it
+  waits, and if it wakes once package-level variables are being destroyed
+  (`gbc_exiting`) it never runs again. A goroutine's argument record is
+  now freed before its function is called, so a goroutine that never
+  returns leaks nothing. Channel identity for `Stop` is the address of
+  the channel's shared state (extern parameter `ref[chan T]`, stdlib
+  only in practice). The registry is a package-level `mutex` holding
+  `chan<- os.Signal` values: standard-library globals may hold interface
+  values (every owned interface value is Send and Sync since 0039).
+  `Ignored` reports the signal's current disposition; Go's quirk where
+  `Reset` after `Ignore` leaves the signal ignored is not reproduced
+  (GBC restores the default action).
 

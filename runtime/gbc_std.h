@@ -639,6 +639,78 @@ static int64_t gbc_std_syscall_sysKill(int64_t pid, int64_t sig) {
 }
 static inline int64_t gbc_std_syscall_sysGetpid(void) { return (int64_t)getpid(); }
 
+/* ---- os/signal (docs/design/0036-files-processes.md decision 7) ----
+ * A notified signal's handler writes its number to a self-pipe (async-
+ * signal-safe); a dispatcher goroutine (stdlib/_src/os/signal) reads it
+ * and sends to the registered channels. */
+static int gbc_sig_pipe[2] = {-1, -1};
+static void gbc_sig_handler(int sig) {
+	int e = errno;
+	unsigned char b = (unsigned char)sig;
+	ssize_t r = write(gbc_sig_pipe[1], &b, 1); /* a full pipe drops it, as Go does */
+	(void)r;
+	errno = e;
+}
+/* the read end of the self-pipe, created on first use (callers hold the
+ * os/signal package's lock) */
+static int64_t gbc_std_os_signal_sysPipe(void) {
+	if (gbc_sig_pipe[0] < 0) {
+		if (pipe2(gbc_sig_pipe, O_CLOEXEC | O_NONBLOCK) < 0) return -errno;
+		/* the read end blocks (the dispatcher waits on it) */
+		int fl = fcntl(gbc_sig_pipe[0], F_GETFL);
+		fcntl(gbc_sig_pipe[0], F_SETFL, fl & ~O_NONBLOCK);
+	}
+	return gbc_sig_pipe[0];
+}
+static int64_t gbc_std_os_signal_sysSetHandler(int64_t sig, int64_t how) {
+	struct sigaction sa;
+	memset(&sa, 0, sizeof sa);
+	sigemptyset(&sa.sa_mask);
+	switch (how) {
+	case 0: sa.sa_handler = SIG_DFL; break;
+	case 1: sa.sa_handler = SIG_IGN; break;
+	default: sa.sa_handler = gbc_sig_handler; sa.sa_flags = SA_RESTART | SA_ONSTACK; break;
+	}
+	return sigaction((int)sig, &sa, NULL) < 0 ? -errno : 0;
+}
+static bool gbc_std_os_signal_sysIgnored(int64_t sig) {
+	struct sigaction sa;
+	return sigaction((int)sig, NULL, &sa) == 0 && sa.sa_handler == SIG_IGN;
+}
+/* the next notified signal (blocks: the worker hands its processor
+ * over). The dispatcher counts in gbc_sysg while it waits, so the exit
+ * path neither waits for it nor skips the leak check; if the exit path
+ * has started destroying package-level variables when it wakes, it
+ * never returns. */
+static int64_t gbc_std_os_signal_sysWaitSignal(int64_t fd) {
+	unsigned char b;
+	ssize_t n;
+	/* the dispatcher never exits: account its allocations (the signal
+	 * values it sent) now, as an exiting goroutine does */
+	__atomic_add_fetch(&gbc_allocs_done, gbc_allocs, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
+	gbc_allocs = gbc_frees = gbc_bytes = 0;
+#ifdef GBC_THREADS
+	__atomic_add_fetch(&gbc_sysg, 1, __ATOMIC_SEQ_CST);
+#endif
+	gbc_entersyscall();
+	do n = read((int)fd, &b, 1);
+	while (n < 0 && errno == EINTR);
+#ifdef GBC_THREADS
+	__atomic_sub_fetch(&gbc_sysg, 1, __ATOMIC_SEQ_CST);
+	if (__atomic_load_n(&gbc_exiting, __ATOMIC_SEQ_CST)) {
+		__atomic_add_fetch(&gbc_sysg, 1, __ATOMIC_SEQ_CST);
+		for (;;) pause();
+	}
+#endif
+	gbc_exitsyscall();
+	return n == 1 ? (int64_t)b : -1;
+}
+/* a channel's identity (the address of its shared state); c points to a
+ * channel handle (gbc_chan *, not declared in single-threaded builds) */
+static int64_t gbc_std_os_signal_sysChanID(const void *c) { return (int64_t)(intptr_t)*(void *const *)c; }
+
 static gbc_string gbc_std_os_sysHostname(void) {
 	char buf[256];
 	gbc_buf b = {0};

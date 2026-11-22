@@ -23,11 +23,43 @@ type Process struct {
 	Pid int
 }
 
+// A Signal is an operating-system signal (syscall.Signal implements it).
+// It is cloneable (0039), so a package-level signal such as Interrupt can
+// be copied: clone(os.Interrupt).
+type Signal interface {
+	cloneable
+	String() string
+	Signal() // to distinguish from other Stringers
+}
+
+// The signals every system has.
+var (
+	Interrupt Signal = new(syscall.SIGINT)
+	Kill      Signal = new(syscall.SIGKILL)
+)
+
+// signum returns sig's number, or -1 if it is not a syscall.Signal.
+func signum(sig ref[Signal]) int {
+	switch s := sig.(type) {
+	case syscall.Signal:
+		return int(*s)
+	}
+	return -1
+}
+
 // Kill sends SIGKILL to the process.
-func (p ref[Process]) Kill() error { return p.Signal(syscall.SIGKILL) }
+func (p ref[Process]) Kill() error { return p.signal(syscall.SIGKILL) }
 
 // Signal sends sig to the process.
-func (p ref[Process]) Signal(sig syscall.Signal) error {
+func (p ref[Process]) Signal(sig Signal) error {
+	n := signum(&sig)
+	if n < 0 {
+		return errors.New("os: unsupported signal type")
+	}
+	return p.signal(syscall.Signal(n))
+}
+
+func (p ref[Process]) signal(sig syscall.Signal) error {
 	if err := syscall.Kill(p.Pid, sig); err != nil {
 		if errno, ok := errors.As[syscall.Errno](&err); ok && *errno == syscall.ESRCH {
 			return errProcessDone

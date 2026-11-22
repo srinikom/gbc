@@ -5,8 +5,10 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 147 programs, golden stdout, built with the leak check
-  (including os/exec and syscall (M40 `exec_commands`: Output,
+* `testdata/run/` — 148 programs, golden stdout, built with the leak check
+  (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
+  to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
+  the dispatcher running; Go-equivalent output), os/exec and syscall (M40 `exec_commands`: Output,
   CombinedOutput, ExitError codes and signals, pipes, Env/Dir, files and
   copied readers/writers as stdio, misuse errors, a dropped started Cmd
   reaped; `syscall_exec`: exec of echo; Go-equivalent output), //go:embed (M40 `embed_files`: string, []byte and embed.FS
@@ -304,7 +306,10 @@ README.md §Testing and `make help`. Fixture conventions:
   checks its seeds (every layout).
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
   (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`)
-  and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`).
+  and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`),
+  except fixtures marked `// tsan: skip`, and `// tsan: threads` ones
+  (`signal_notify`: ThreadSanitizer defers signal handlers per fiber),
+  which run under ThreadSanitizer on the threads runtime only.
 * Builds (M26, docs/design/0027-build-cache.md): `TestBuildJobsIdentical`
   (1 and 8 jobs give byte-identical binaries for every run fixture),
   `TestBuildUnitError`, `TestUnitSplit`, the runtime split tests

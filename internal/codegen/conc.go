@@ -46,7 +46,9 @@ func (f *fgen) chanBuiltin(r *ir.Builtin) string {
 
 // goStmt starts a goroutine: the operands are evaluated (pre: operands
 // materialized by f.materialize), moved into a heap block, and an entry
-// function generated for this statement calls the callee with them.
+// function generated for this statement moves them out of the block,
+// frees it and calls the callee with them (freed first, so a goroutine
+// that never returns, such as os/signal's dispatcher, leaks nothing).
 func (f *fgen) goStmt(s *ir.Go, pre string) {
 	f.threads = true
 	f.nGo++
@@ -75,7 +77,7 @@ func (f *fgen) goStmt(s *ir.Go, pre string) {
 	var args []string
 	for i, p := range params {
 		fmt.Fprintf(&b, "\t%s a%d;\n", f.ctype(p), i)
-		args = append(args, fmt.Sprintf("s->a%d", i))
+		args = append(args, fmt.Sprintf("l.a%d", i))
 	}
 	fmt.Fprintf(&b, "} %s;\n", sname)
 	var call string
@@ -83,9 +85,9 @@ func (f *fgen) goStmt(s *ir.Go, pre string) {
 		call = fmt.Sprintf("%s(%s)", funcName(s.Func), strings.Join(args, ", "))
 	} else {
 		rc, ps := f.sigC(s.Sig)
-		call = fmt.Sprintf("((%s (*)(%s))s->f.fn)(%s)", rc, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(append([]string{"s->f.env"}, args...), ", "))
+		call = fmt.Sprintf("((%s (*)(%s))l.f.fn)(%s)", rc, strings.Join(append([]string{"void *"}, ps...), ", "), strings.Join(append([]string{"l.f.env"}, args...), ", "))
 	}
-	fmt.Fprintf(&b, "static void %s(void *p) {\n\t%s *s = (%s *)p;\n", entry, sname, sname)
+	fmt.Fprintf(&b, "static void %s(void *p) {\n\t%s l = *(%s *)p;\n\tgbc_free(p);\n", entry, sname, sname)
 	void := ret.Kind == types.Tuple && len(ret.Elems) == 0
 	if void {
 		fmt.Fprintf(&b, "\t%s;\n", call)
@@ -98,9 +100,9 @@ func (f *fgen) goStmt(s *ir.Go, pre string) {
 		fmt.Fprintf(&b, "\t%s(&_r);\n", f.dropFn(ret))
 	}
 	if s.Func == nil {
-		b.WriteString("\tgbc_fnval_drop(&s->f);\n")
+		b.WriteString("\tgbc_fnval_drop(&l.f);\n")
 	}
-	b.WriteString("\tgbc_free(s);\n}\n")
+	b.WriteString("}\n")
 	f.helpers.WriteString(b.String())
 
 	wg := "NULL"

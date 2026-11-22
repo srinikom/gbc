@@ -61,3 +61,5 @@ decision 6, process groups/ptrace.
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-11-22 | T6 "make tsan green": the os/signal fixture runs under ThreadSanitizer on the threads scheduler only (new `// tsan: threads` fixture directive). ThreadSanitizer defers asynchronous signal handlers per fiber, and on the user-space scheduler (goroutines on tsan fibers, threads parked in raw futex calls) a deferred handler may never run; the self-pipe design (instead of decision 7's sigwaitinfo thread) stands. | human |
+| 2026-11-22 | Decision 3 amended: a `//go:embed` `[]byte` is read-only like every package-level variable (programs clone it to modify it), as implemented in T3. | human |

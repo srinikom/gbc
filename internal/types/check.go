@@ -1024,6 +1024,8 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case param && t.Kind == Ref && IsIface(t.Elem) && len(Under(t.Elem).Methods) == 0: // ref[any]: a gbc_iface
 			return true
+		case param && t.Kind == Ref && t.Elem.Kind == Chan: // a pointer to the handle (os/signal: identity)
+			return true
 		case t.Kind == Slice && Identical(t.Elem, TUint8): // owned []byte
 			return true
 		case param && (t.Kind == View || t.Kind == MutView) && Identical(t.Elem, TUint8):
@@ -1033,7 +1035,7 @@ func (c *checker) checkExtern(f *Func) {
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], ref[any], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], ref[any], ref[chan T], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {

@@ -92,7 +92,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). os/exec and syscall (M40 T5, 0036 decisions 5-6): `cmd.Stdout =
+  a clone of `C` is still received from). os/signal (M40 T6): `Notify` takes a cloned channel handle
+  (`signal.Notify(clone(c), ...)`) and `Stop(clone(c))` finds it by
+  identity; package-level signals are passed as `clone(os.Interrupt)`;
+  only signals 1-64 of type `syscall.Signal`; `Reset` after `Ignore`
+  restores the default action (Go keeps ignoring). os/exec and syscall (M40 T5, 0036 decisions 5-6): `cmd.Stdout =
   os.Stdout` is not expressible (package-level variables cannot be moved;
   use `Output`, a pipe, or a file); `Wait` does not close the
   `StdoutPipe`/`StdinPipe` ends (the caller owns them); no

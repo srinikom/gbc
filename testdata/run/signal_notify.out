@@ -1,0 +1,12 @@
+received terminated
+received interrupt
+other received interrupt
+stopped channel received nothing
+ignored: true false
+notified: false
+received user defined signal 1
+after reset: false
+context: context canceled
+before stop: <nil>
+after stop: context canceled
+done
