@@ -67,8 +67,13 @@ tasks:
       - "run fixtures: recursive fib (borrowing), a recursive walk with a mutable capture, a recursive owning closure"
       - "fail fixtures: f assigned twice; a loan of a mutable capture live across a self-call"
       - "0004 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixture testdata/run/recursive_closures.go: borrowing fib reading a capture, a tree walk updating mutable captures (total, visited) between self-calls, an early-return search, an owning recursive closure (&func) whose environment (a Res and a counter) is used in place by self-calls and dropped at the end, and a panic three levels deep that drops each level's Res and is recovered; golden equals the equivalent Go program's go run output; TestRunFixtures/recursive_closures PASS; make sanitize RUN='TestRunFixtures/recursive_closures$' ok. Commit dea1d59"
+      - "fail fixtures: testdata/fail/recursive_closures_types.go (f assigned twice: 'f is assigned again: a recursive closure must be assigned once'; f as a value; f in a nested literal; go and defer of a self-call; self-call returning a reference; := form undefined as in Go) and testdata/fail/recursive_closures.go (mutable capture loaned across a self-call: 'cannot call walk while total is borrowed (walk captures it mutably)'; shared capture mut-borrowed while the closure is live; capture moved in the body). fail/closures.go recursive updated (accepted now; keeps call-before-assignment). TestFailFixtures PASS"
+      - "0004 updated (Recursive closures section). make check green (driver 355.9 s); make gobyexample: recursion flipped to ok"
   - id: T6
     description: "0032 decisions 4-6: fmt function values with borrowed ...ref[any] arguments, dynamic formatting behind values"
     deps: []
