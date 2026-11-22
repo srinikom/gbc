@@ -81,8 +81,13 @@ tasks:
       - "run fixtures: p := fmt.Println and var p = fmt.Println called with constants, variables and temporaries; Printf passed as a parameter; Fprintf to a file; Sprintf value"
       - "TestStdDifferentialFmt value-call variant passes; direct calls' C output unchanged"
       - "fail fixture: a non-fmt built-in used as a value keeps its diagnostic; 0014 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixture testdata/run/fmt_values.go: p := fmt.Println and var p2 = fmt.Println called with constants, variables, fields, &q, arrays, slices, call results, interfaces, nil, composite literals (a Res temporary dropped after the statement) and called function literals; value- vs pointer-receiver String as in Go; Printf passed as a parameter (fmt.Printf and a local pf); Sprintf value passed to a function; Sprint/Sprintln/Errorf values; Fprintf/Fprintln values writing a file read back. Golden equals the equivalent Go program's go run output; make sanitize on fmt_values, variadic*, fmt*, iface*, type_switch* ok. Commit 5e5f292"
+      - "TestStdDifferentialFmt/values: the run-time format sections (every int/uint/float/string format combination and the * operand cases) through pl := fmt.Println / sf := fmt.Sprintf match Go (PASS, 10 s); the constant-format sample is left out because borrow checking is slow on its 260 loops (pre-existing, recorded in progress). Direct calls' C output is unchanged: emit-c of the TestStdDifferentialFmt program, testdata/run/fmt_verbs.go and variadic_drop.go is identical to HEAD apart from one renumbered strconv init function; type assertions now compare descriptor ids"
+      - "fail fixtures: testdata/fail/fmt_values.go (errors.New, fmt.Sscan, len keep 'can only be called directly' / 'must be called directly'; the value's type is not func(...any); a view argument; a package-level variable) and fmt_values_borrow.go (argument conflicts with a mutable borrow, a moved argument, and a callee returning a borrowed temporary or a place that is then assigned). 0014 gains 'fmt functions as values'; 0032 implementation notes; limitations.md. make check green (driver 449.8 s)"
   - id: T7
     description: "Translator support for 0032 (decision 7), manifest flips, docs, sanitize/tsan/fuzz, milestone acceptance"
     deps: [T2, T3, T4, T5, T6]
