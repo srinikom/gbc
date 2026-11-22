@@ -69,9 +69,14 @@ tasks:
       - "run fixtures: clone of a cloneable interface holding a struct, a slice, a channel handle and an arc; nil; ref[I]; assertions and type switches from any (success and failure); the clone is freed separately (leak check)"
       - "fail fixtures: a non-cloneable type assigned to a cloneable interface; clone of a non-cloneable interface; cloneable outside an interface's embedded list"
       - "make sanitize green; 0039 implementation notes and limitations updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
+    evidence:
+      - "testdata/run/clone_iface.go (user and threads runtimes; golden equals its Go equivalent's go run output): clone of a cloneable interface holding a struct, a slice, a channel handle and an arc[Res]; nil; clone(ref[I]); a struct and a slice of interfaces cloned; Res's destructor runs once, when the last handle goes, after an early return and during a panic; any/Plain to Shape assertions and type switches succeed for Sq and fail for File (not cloneable)"
+      - "testdata/fail/clone_iface.go: 9 errors: non-cloneable types (Drop through *os.File, an owning func) as Shape and ref[Shape], Plain to Shape, clone of error and of Plain, var of type cloneable, [T cloneable], a non-cloneable type argument for [T Shape]"
+      - "make sanitize RUN='TestRunFixtures/(clone_|iface|interface|shared_|err)' ok; make check ok (2026-11-22); 0039 implementation notes, 0005 owned interfaces, testing.md counts updated"
+      - "commit 1951392"
   - id: T5
     description: "context (decision 6)"
     deps: [T4, T7]

@@ -1,7 +1,7 @@
 # Progress: M39-time-and-timers
 
 ## Current State  (rewritten each session)
-- T1-T4 done (e7cb443, 6cb7427, 3030ec9, c5971a0). 0039 (cloneable interfaces) accepted 2026-11-21 and added as T7 (plan change); T5 depends on T7, T6 on T5. Next: T7.
+- T1-T4 and T7 done (e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392). Next: T5 (context, uses cloneable interfaces), then T6.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -14,6 +14,7 @@
 - 2026-11-21 T4: one-shot firing protocol: a firing pins the channel under gbc_tmu, sends under the channel lock only if the timer's sequence number is unchanged and marks itself done there; Stop reports an in-flight firing only if it has not sent yet (Go: Stop after the value was received returns false). Found by make check under load: Stop right after <-t.C returned true.
 - 2026-11-21 T4: frees made by the timer thread or a worker's scheduler context are added to the global counters after each firing batch (those contexts never exit, so their counts were lost: a 2-allocation "leak" under ASan in threads mode).
 - 2026-11-21 T4: externs may take an owning *func() (moved into the runtime) and return a channel handle: the smallest widening that lets the runtime own AfterFunc closures and timer channels (0014 "Extern ABI").
+- 2026-11-22 T7: the clone function of a cloneable interface is an extra method-table slot, not a gbc_type field (0039 implementation notes): only types that meet a cloneable interface get one.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -36,3 +37,4 @@
 - T4: runtime timer heap entries for timers/tickers/After/Tick/AfterFunc, timer thread under -sched=threads, deadlock accounting, collection with the channel; time_timers, time_timer_deadlock, time_after_deadlock; Go by Example timeouts ok, rate-limiting shape (c5971a0).
 - T5: stopped before starting: decision needed (Blockers): interface values cannot be cloned, which 0035 decision 6 assumes.
 - Planning (human, 2026-11-21): T5 blocker resolved by option A, cloneable interfaces; 0039 accepted; T7 added (plan change row).
+- T7: cloneable interfaces (0039): marker, Implements/constraint checks, clone through the method table; clone_iface run and fail fixtures (1951392).
