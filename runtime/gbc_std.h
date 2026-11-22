@@ -11,6 +11,8 @@
 #include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -244,20 +246,264 @@ static int64_t gbc_std_os_sysUnlink(const gbc_string *path) {
 	gbc_free(c);
 	return r < 0 ? -e : 0;
 }
-static const char *gbc_std_os_env(const gbc_string *key) {
+/* The environment: setenv/unsetenv may free the strings getenv returned,
+ * so every access holds the env lock and copies (0036 decision 1). */
+#ifdef GBC_THREADS
+static pthread_mutex_t gbc_env_mu = PTHREAD_MUTEX_INITIALIZER;
+#define GBC_ENV_LOCK() pthread_mutex_lock(&gbc_env_mu)
+#define GBC_ENV_UNLOCK() pthread_mutex_unlock(&gbc_env_mu)
+#else
+#define GBC_ENV_LOCK() ((void)0)
+#define GBC_ENV_UNLOCK() ((void)0)
+#endif
+/* the value of key copied into b; false if unset */
+static bool gbc_std_os_env(const gbc_string *key, gbc_buf *b) {
 	char *c = gbc_std_cpath(key);
-	if (!c) return NULL;
+	if (!c) return false;
+	GBC_ENV_LOCK();
 	const char *v = getenv(c);
+	if (v && b) gbc_buf_cstr(b, v);
+	GBC_ENV_UNLOCK();
 	gbc_free(c);
-	return v;
+	return v != NULL;
 }
 static gbc_string gbc_std_os_sysGetenv(const gbc_string *key) {
-	const char *v = gbc_std_os_env(key);
 	gbc_buf b = {0};
-	if (v) gbc_buf_cstr(&b, v);
+	gbc_std_os_env(key, &b);
 	return gbc_buf_to_string(&b);
 }
-static inline bool gbc_std_os_sysHasenv(const gbc_string *key) { return gbc_std_os_env(key) != NULL; }
+static inline bool gbc_std_os_sysHasenv(const gbc_string *key) { return gbc_std_os_env(key, NULL); }
+static int64_t gbc_std_os_sysSetenv(const gbc_string *key, const gbc_string *val) {
+	char *k = gbc_std_cpath(key), *v = gbc_std_cpath(val);
+	int r = -EINVAL;
+	if (k && v && key->len > 0 && !memchr(key->ptr, '=', (size_t)key->len)) {
+		GBC_ENV_LOCK();
+		r = setenv(k, v, 1) < 0 ? -errno : 0;
+		GBC_ENV_UNLOCK();
+	}
+	if (k) gbc_free(k);
+	if (v) gbc_free(v);
+	return r;
+}
+static int64_t gbc_std_os_sysUnsetenv(const gbc_string *key) {
+	char *k = gbc_std_cpath(key);
+	int r = -EINVAL;
+	if (k && key->len > 0 && !memchr(key->ptr, '=', (size_t)key->len)) {
+		GBC_ENV_LOCK();
+		r = unsetenv(k) < 0 ? -errno : 0;
+		GBC_ENV_UNLOCK();
+	}
+	if (k) gbc_free(k);
+	return r;
+}
+/* a counted []byte holding b's bytes; frees b */
+static gbc_sbytes gbc_std_bytes_from_buf(gbc_buf *b) {
+	gbc_sbytes r = {0};
+	if (b->len) {
+		r.ptr = (uint8_t *)gbc_alloc(b->len);
+		memcpy(r.ptr, b->p, (size_t)b->len);
+		r.len = r.cap = b->len;
+	}
+	gbc_buf_free(b);
+	return r;
+}
+/* "k=v\0k=v\0..." */
+static gbc_sbytes gbc_std_os_sysEnviron(void) {
+	extern char **environ;
+	gbc_buf b = {0};
+	GBC_ENV_LOCK();
+	for (char **e = environ; e && *e; e++) {
+		gbc_buf_cstr(&b, *e);
+		gbc_buf_byte(&b, 0);
+	}
+	GBC_ENV_UNLOCK();
+	return gbc_std_bytes_from_buf(&b);
+}
+static void gbc_std_put64(gbc_buf *b, int64_t v) {
+	uint8_t x[8];
+	for (int i = 0; i < 8; i++) x[i] = (uint8_t)((uint64_t)v >> (8 * i));
+	gbc_buf_write(b, x, 8);
+}
+/* stat/lstat/fstat: [errno, st_mode, size, mtime s, mtime ns] as
+ * little-endian int64s (errno 0 on success) */
+static gbc_sbytes gbc_std_os_statbuf(int r, int e, const struct stat *st) {
+	gbc_buf b = {0};
+	gbc_std_put64(&b, r < 0 ? e : 0);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_mode);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_size);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_mtim.tv_sec);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_mtim.tv_nsec);
+	return gbc_std_bytes_from_buf(&b);
+}
+static gbc_sbytes gbc_std_os_sysStat(const gbc_string *path, bool follow) {
+	struct stat st;
+	char *c = gbc_std_cpath(path);
+	if (!c) return gbc_std_os_statbuf(-1, EINVAL, &st);
+	int r = follow ? stat(c, &st) : lstat(c, &st), e = errno;
+	gbc_free(c);
+	return gbc_std_os_statbuf(r, e, &st);
+}
+static gbc_sbytes gbc_std_os_sysFstat(int64_t fd) {
+	struct stat st;
+	int r = fstat((int)fd, &st), e = errno;
+	return gbc_std_os_statbuf(r, e, &st);
+}
+/* directory entries: [errno int64] then per entry a type byte ('d', 'l',
+ * 'f' regular, 'o' other) and the NUL-terminated name, in directory order;
+ * by path (fd < 0) or of an open directory (a duplicate of fd, from the
+ * start) */
+static gbc_sbytes gbc_std_os_readdir(const gbc_string *path, int64_t fd) {
+	gbc_buf b = {0};
+	DIR *d = NULL;
+	int e = 0;
+	if (fd >= 0) {
+		int nfd = dup((int)fd);
+		if (nfd < 0) e = errno;
+		else if (!(d = fdopendir(nfd))) { e = errno; close(nfd); }
+		else rewinddir(d);
+	} else {
+		char *c = gbc_std_cpath(path);
+		if (!c) e = EINVAL;
+		else {
+			if (!(d = opendir(c))) e = errno;
+			gbc_free(c);
+		}
+	}
+	gbc_std_put64(&b, e);
+	if (!d) return gbc_std_bytes_from_buf(&b);
+	struct dirent *de;
+	for (;;) {
+		errno = 0;
+		if (!(de = readdir(d))) break;
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+		char t = 'o';
+		unsigned dt = de->d_type;
+		if (dt == DT_UNKNOWN) {
+			struct stat st;
+			if (fstatat(dirfd(d), de->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+				dt = S_ISDIR(st.st_mode) ? DT_DIR : S_ISLNK(st.st_mode) ? DT_LNK : S_ISREG(st.st_mode) ? DT_REG : DT_UNKNOWN;
+			}
+		}
+		if (dt == DT_DIR) t = 'd';
+		else if (dt == DT_LNK) t = 'l';
+		else if (dt == DT_REG) t = 'f';
+		gbc_buf_byte(&b, t);
+		gbc_buf_cstr(&b, de->d_name);
+		gbc_buf_byte(&b, 0);
+	}
+	closedir(d);
+	return gbc_std_bytes_from_buf(&b);
+}
+static inline gbc_sbytes gbc_std_os_sysReadDir(const gbc_string *path) { return gbc_std_os_readdir(path, -1); }
+static inline gbc_sbytes gbc_std_os_sysFReadDir(int64_t fd) { return gbc_std_os_readdir(NULL, fd); }
+#define GBC_STD_PATH1(name, call) \
+	static int64_t gbc_std_os_##name(const gbc_string *path) { \
+		char *c = gbc_std_cpath(path); \
+		if (!c) return -EINVAL; \
+		int r = (call), e = errno; \
+		gbc_free(c); \
+		return r < 0 ? -e : 0; \
+	}
+GBC_STD_PATH1(sysRmdir, rmdir(c))
+GBC_STD_PATH1(sysChdir, chdir(c))
+static int64_t gbc_std_os_sysMkdir(const gbc_string *path, uint32_t perm) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int r = mkdir(c, (mode_t)perm), e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysRename(const gbc_string *from, const gbc_string *to) {
+	char *a = gbc_std_cpath(from), *b = gbc_std_cpath(to);
+	int r = -EINVAL;
+	if (a && b) r = rename(a, b) < 0 ? -errno : 0;
+	if (a) gbc_free(a);
+	if (b) gbc_free(b);
+	return r;
+}
+static gbc_string gbc_std_os_sysGetwd(void) {
+	char buf[4096];
+	gbc_buf b = {0};
+	if (getcwd(buf, sizeof buf)) gbc_buf_cstr(&b, buf);
+	return gbc_buf_to_string(&b);
+}
+static int64_t gbc_std_os_sysSeek(int64_t fd, int64_t off, int64_t whence) {
+	off_t r = lseek((int)fd, (off_t)off, (int)whence);
+	return r < 0 ? -errno : (int64_t)r;
+}
+static int64_t gbc_std_os_sysFsync(int64_t fd) {
+	int r;
+	gbc_entersyscall();
+	r = fsync((int)fd);
+	int e = errno;
+	gbc_exitsyscall();
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysFtruncate(int64_t fd, int64_t size) {
+	int r;
+	do r = ftruncate((int)fd, (off_t)size);
+	while (r < 0 && errno == EINTR);
+	return r < 0 ? -errno : 0;
+}
+static int64_t gbc_std_os_sysTruncate(const gbc_string *path, int64_t size) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int r = truncate(c, (off_t)size), e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysPread(int64_t fd, gbc_sbview p, int64_t off) {
+	ssize_t n;
+	gbc_entersyscall();
+	do n = pread((int)fd, p.ptr, (size_t)p.len, (off_t)off);
+	while (n < 0 && errno == EINTR);
+	int e = errno;
+	gbc_exitsyscall();
+	return n < 0 ? -e : (int64_t)n;
+}
+static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off) {
+	int64_t done = 0;
+	int e = 0;
+	gbc_entersyscall();
+	while (done < p.len) {
+		ssize_t w = pwrite((int)fd, p.ptr + done, (size_t)(p.len - done), (off_t)(off + done));
+		if (w < 0) {
+			if (errno == EINTR) continue;
+			e = errno;
+			break;
+		}
+		done += w;
+	}
+	gbc_exitsyscall();
+	return e ? -e : done;
+}
+static inline int64_t gbc_std_os_sysGetpid(void) { return (int64_t)getpid(); }
+static gbc_string gbc_std_os_sysHostname(void) {
+	char buf[256];
+	gbc_buf b = {0};
+	if (gethostname(buf, sizeof buf - 1) == 0) {
+		buf[sizeof buf - 1] = 0;
+		gbc_buf_cstr(&b, buf);
+	}
+	return gbc_buf_to_string(&b);
+}
+static gbc_string gbc_std_os_sysExecutable(void) {
+	char buf[4096];
+	gbc_buf b = {0};
+	ssize_t n = readlink("/proc/self/exe", buf, sizeof buf);
+	if (n > 0 && (size_t)n < sizeof buf) gbc_buf_write(&b, buf, (int64_t)n);
+	return gbc_buf_to_string(&b);
+}
+/* a random 32-bit number for temporary names (CreateTemp, MkdirTemp) */
+static int64_t gbc_std_os_sysRandom(void) {
+	static uint64_t ctr;
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	uint64_t x = (uint64_t)ts.tv_nsec ^ ((uint64_t)ts.tv_sec << 30) ^ ((uint64_t)getpid() << 16) ^
+	             (__atomic_add_fetch(&ctr, 0x9E3779B97F4A7C15ull, __ATOMIC_RELAXED));
+	x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33;
+	return (int64_t)(uint32_t)x;
+}
 static inline int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
 static gbc_string gbc_std_os_sysArg(int64_t i) {
 	gbc_buf b = {0};

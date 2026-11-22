@@ -1,0 +1,86 @@
+tree:
+  ok
+  ok
+  ok
+  ok
+  ok
+  ok
+  ok
+  ok
+  ok
+  entry a true d---------
+  entry b true d---------
+  entry c true d---------
+  entry m.txt false ----------
+  entry z.txt false ----------
+  ok
+  ok
+  ok
+  File.ReadDir found 3
+  error: mkdir $TMP/m.txt: not a directory
+  error: open $TMP/missing: no such file or directory
+stat:
+  ok
+  m.txt 5 -rw-r--r-- false true false
+  ok
+  a drwxr-xr-x true -rwxr-xr-x
+  error: stat $TMP/nope: no such file or directory
+  IsNotExist: true
+  drwxr-xr-x Lrwxrwxrwx ----------
+files:
+  ok
+  ok
+  seek start: 2 <nil>
+  read: 3 234 <nil>
+  seek end: 9
+  seek current: 9
+  writeat: 2 <nil>
+  readat: 4 3AB6 <nil>
+  readat past end: 2 89 EOF
+  ok
+  ok
+  after truncate: 5 data.bin
+  ok
+  error: seek $TMP/data.bin: file already closed
+  contents: 0123A
+  error: os: invalid use of WriteAt on file opened with O_APPEND
+  ok
+  truncated by name: 01
+  copied: 2 <nil>
+  copy: 01
+rename and remove:
+  ok
+  error: rename $TMP/copy.txt $TMP/c/moved.txt: no such file or directory
+  ok
+  ok
+  error: remove $TMP/a: directory not empty
+  ok
+  ok
+  [append.txt b data.bin m.txt z.txt]
+temporary names:
+  ok
+  true true true
+  -rw-------
+  ok
+  true
+  drwx------
+  error: createtemp a/b*: pattern contains path separator
+environment:
+  <nil> one
+  one true
+  in Environ: true
+  <nil>
+  after Unsetenv: false
+  setenv: invalid argument
+  setenv: invalid argument
+  concurrent Setenv/Getenv done
+process:
+  true <nil>
+  true <nil>
+  true
+  true <nil>
+  true <nil>
+  ok
+chdir: $TMP
+  ok
+removed: true

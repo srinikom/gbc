@@ -5,8 +5,12 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 142 programs, golden stdout, built with the leak check
-  (including context (M39 `context_tree`: cancellation trees,
+* `testdata/run/` — 143 programs, golden stdout, built with the leak check
+  (including os files and processes (M40 `os_files`: temporary
+  directories and files, MkdirAll/RemoveAll trees, sorted ReadDir and
+  batched File.ReadDir, Stat/Lstat/FileMode, Seek/ReadAt/WriteAt/
+  Truncate/Sync, Rename/Remove errors, io.Copy, Setenv/Unsetenv/Environ
+  with concurrent Setenv/Getenv, Go-equivalent output), context (M39 `context_tree`: cancellation trees,
   timeouts and deadlines, values, AfterFunc, causes, WithoutCancel,
   workers given `clone(ctx)`; both runtimes, Go-equivalent output),
   cloneable interfaces (M39 `clone_iface`: clone of

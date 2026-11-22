@@ -59,3 +59,43 @@ func ReadAll(r ref[Reader]) ([]byte, error) {
 		}
 	}
 }
+
+// Seek whence values.
+const (
+	SeekStart   = 0 // relative to the origin of the file
+	SeekCurrent = 1 // relative to the current offset
+	SeekEnd     = 2 // relative to the end
+)
+
+var errInvalidWrite = errors.New("invalid write result")
+
+// Copy copies from src to dst until EOF or an error, and returns the
+// number of bytes copied; reaching EOF is not an error.
+func Copy(dst ref[Writer], src ref[Reader]) (written int64, err error) {
+	var buf [32 * 1024]byte
+	for {
+		nr, er := src.Read(mut(buf[:]))
+		if nr > 0 {
+			nw, ew := dst.Write(buf[0:nr])
+			if nw < 0 || nr < nw {
+				nw = 0
+				if ew == nil {
+					ew = errInvalidWrite
+				}
+			}
+			written += int64(nw)
+			if ew != nil {
+				return written, ew
+			}
+			if nr != nw {
+				return written, ErrShortWrite
+			}
+		}
+		if er != nil {
+			if er != EOF {
+				return written, er
+			}
+			return written, nil
+		}
+	}
+}

@@ -181,9 +181,11 @@ func IsPermission(err ref[error]) bool { return errors.Is(err, &ErrPermission) }
 
 // File is an open file descriptor.
 type File struct {
-	h    int // descriptor + 1; 0 once closed (and in a zero File)
-	name string
-	std  bool // Stdin, Stdout, Stderr: never closed by GBC
+	h          int // descriptor + 1; 0 once closed (and in a zero File)
+	name       string
+	std        bool // Stdin, Stdout, Stderr: never closed by GBC
+	appendMode bool // opened with O_APPEND (WriteAt is refused)
+	dirpos     int  // directory entries ReadDir has returned
 }
 
 // Standard input, output and error (read-only package-level variables).
@@ -286,7 +288,7 @@ func OpenFile(name ref[string], flag int, perm FileMode) (*File, error) {
 	if fd < 0 {
 		return nil, pathErr("open", name, -fd)
 	}
-	return &File{h: fd + 1, name: clone(*name)}, nil
+	return &File{h: fd + 1, name: clone(*name), appendMode: flag&O_APPEND != 0}, nil
 }
 
 // Open opens the named file for reading.
@@ -333,10 +335,10 @@ func WriteFile(name ref[string], data view[byte], perm FileMode) error {
 	return f.Close()
 }
 
-// Remove removes the named file.
+// Remove removes the named file or (empty) directory.
 func Remove(name ref[string]) error {
-	if r := sysUnlink(name); r < 0 {
-		return pathErr("remove", name, -r)
+	if e := removeErr(name); e != 0 {
+		return pathErr("remove", name, e)
 	}
 	return nil
 }

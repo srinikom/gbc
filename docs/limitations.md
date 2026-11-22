@@ -92,7 +92,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). context (M39, 0035 decision 6): `Value` returns a borrow
+  a clone of `C` is still received from). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
+  `File.ReadDir` re-reads the directory on each call (entries returned
+  before are skipped by count, so a directory changed between calls can
+  repeat or miss entries); `Getwd` does not consult `$PWD`; `RemoveAll`
+  is the portable recursive version (Go uses `*at` calls on Linux);
+  `io.Copy` does not use `WriterTo`/`ReaderFrom`; temporary names come
+  from a time/pid hash, not Go's random source. context (M39, 0035 decision 6): `Value` returns a borrow
   (`ref[any]`); keys must be basic types or empty structs; `Cause`
   returns a program's cause wrapped (`errors.Is` works, `==` does not);
   a `CancelFunc` cannot be passed where a `*func()` is expected (named
