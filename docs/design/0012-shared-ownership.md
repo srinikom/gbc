@@ -93,7 +93,9 @@ g.children = append(g.children, clone(kid))
 atomic. Because the types `*func(...)` and interfaces do not say what
 they hold, **values that are not Send cannot be captured by owning
 closures or converted to interface values** (otherwise `go f()` could
-smuggle an `rc` to another thread). Use `arc` there.
+smuggle an `rc` to another thread). Use `arc` there. Interface values
+are Sync too, so their dynamic values must also be Sync (no `cell`;
+2026-11-22).
 
 ## Destruction order and representation
 

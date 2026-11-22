@@ -346,8 +346,11 @@ func stripBoxes(t *Type) *Type {
 func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handled, ok bool) {
 	switch {
 	case IsIface(to):
-		if !IsIface(from) && from.Kind != Tuple && !IsRef(from) && !sendSync(stripBoxes(from), true, map[*TypeName]bool{}) {
-			c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: an interface value may be sent to another goroutine, and %s", exprStr(e), from, to, ctx, notSendWhy(stripBoxes(from)))
+		// an owned interface value is Send and Sync (sendSync), so its
+		// dynamic value must be both: it may be moved to another goroutine
+		// or shared by reference (arc[I], a package-level error)
+		if dyn := stripBoxes(from); !IsIface(from) && from.Kind != Tuple && !IsRef(from) && !(sendSync(dyn, true, map[*TypeName]bool{}) && sendSync(dyn, false, map[*TypeName]bool{})) {
+			c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: an interface value may be sent to or shared between goroutines, and %s", exprStr(e), from, to, ctx, notSendWhy(dyn))
 			return true, false
 		}
 		switch {

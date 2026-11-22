@@ -32,7 +32,10 @@ internally synchronized. The two Rust-like properties become:
   `ref`, `mut`, `view`, `mutview`, a borrowing `func`, a borrowing struct,
   or an aggregate containing one (`types.Borrows`). It is computed, never
   declared. Owning closures (`*func`) and owned interface values are Send:
-  they cannot capture or hold borrows (0004, 0005).
+  they cannot capture or hold borrows (0004, 0005). Owned interface
+  values are also Sync: since 2026-11-22 a value converts to an owned
+  interface only if it is both Send and Sync (so `arc[I]` and
+  package-level `error` values cannot share a `cell`).
 * **Sync** (`ref[T]` may be used from several goroutines at once): every
   GBC type in M12. Nothing could be mutated through a shared borrow,
   except channels, whose operations lock. Since M12.1/M12.2 both Send and

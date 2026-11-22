@@ -105,7 +105,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 95 programs, 722 `// ERROR category "message"`
+* `testdata/fail/` — 95 programs, 723 `// ERROR category "message"`
   annotations covering: cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,

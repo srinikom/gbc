@@ -59,8 +59,37 @@ type Holder struct {
 func (h ref[Holder]) Area() int { return h.shared.Area() }
 
 func ifaces() {
-	var s Shape = &Holder{rc(Sq{3})} // ERROR send "cannot use &Holder{...} (type *Holder) as Shape value in variable declaration: an interface value may be sent to another goroutine, and rc handles are not thread-safe"
+	var s Shape = &Holder{rc(Sq{3})} // ERROR send "cannot use &Holder{...} (type *Holder) as Shape value in variable declaration: an interface value may be sent to or shared between goroutines, and rc handles are not thread-safe"
 	_ = s
 }
 
 func main() {}
+
+// a cell behind an owned interface shared through arc by two goroutines:
+// interfaces are Sync, so their dynamic values must be (accepted before
+// the 2026-11-22 fix)
+type cellGetter struct{ c cell[int] }
+
+func (x ref[cellGetter]) Get() int {
+	m := x.c.BorrowMut()
+	*m++
+	return *m
+}
+
+type getter interface{ Get() int }
+
+func cellBehindIfaceShared() {
+	var g getter = &cellGetter{cell(1)} // ERROR send "an interface value may be sent to or shared between goroutines, and it contains a cell[int]"
+	a := arc(g)
+	done := make(chan int)
+	for i := 0; i < 2; i++ {
+		go useGetter(clone(a), clone(done))
+	}
+	<-done
+	<-done
+}
+
+func useGetter(b arc[getter], done chan int) {
+	_ = b.Get()
+	done <- 1
+}

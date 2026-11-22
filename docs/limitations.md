@@ -168,7 +168,11 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
   comparison, no unwrapping a unique handle; values that are not Send
   (`rc`, `weak`) cannot be captured by owning closures or stored in
-  interface values; destroying very long handle chains can overflow the
+  interface values, nor can values that are not Sync (`cell`); **known
+  soundness gap (decision needed, progress/maintenance.md 2026-11-22):**
+  a borrowed interface `ref[I]` made from a value that is not Sync (a
+  `cell` inside) is still treated as Sync, so a `wg.Go` goroutine can
+  call it while the spawner does; destroying very long handle chains can overflow the
   C stack (as for boxes); strong cycles leak (reported by the leak
   checker, never collected).
 * Scheduler (M15): x86-64 Linux only (other targets use OS threads);
