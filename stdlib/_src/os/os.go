@@ -9,6 +9,7 @@ package os
 import (
 	"errors"
 	"io"
+	"io/fs"
 )
 
 // Externs (runtime/gbc_std.h): results >= 0, or -errno.
@@ -37,18 +38,16 @@ const (
 	O_TRUNC  int = 0x200
 )
 
-// A FileMode holds permission bits.
-type FileMode uint32
+// A FileMode is a file's mode and permission bits (io/fs's type).
+type FileMode = fs.FileMode
 
-const ModePerm FileMode = 0o777
-
-// Portable errors (Go's io/fs messages).
+// Portable errors: io/fs's values, as in Go.
 var (
-	ErrInvalid    = errors.New("invalid argument")
-	ErrPermission = errors.New("permission denied")
-	ErrExist      = errors.New("file already exists")
-	ErrNotExist   = errors.New("file does not exist")
-	ErrClosed     = errors.New("file already closed")
+	ErrInvalid    = fs.ErrInvalid
+	ErrPermission = fs.ErrPermission
+	ErrExist      = fs.ErrExist
+	ErrNotExist   = fs.ErrNotExist
+	ErrClosed     = fs.ErrClosed
 )
 
 // An Errno is an operating-system error number (Go's syscall.Errno, an int in GBC: there is no uintptr).
@@ -151,18 +150,8 @@ func itoa(n int) string {
 }
 
 // PathError records an error and the operation and file path that
-// caused it.
-type PathError struct {
-	Op   string
-	Path string
-	Err  error
-}
-
-func (e ref[PathError]) Error() string { return e.Op + " " + e.Path + ": " + e.Err.Error() }
-
-// Unwrap returns the underlying error (docs/design/0028-error-wrapping.md):
-// errors.Is reaches the errno and its Is method through it.
-func (e ref[PathError]) Unwrap() ref[error] { return &e.Err }
+// caused it (io/fs's type).
+type PathError = fs.PathError
 
 func pathErr(op string, path ref[string], errno int) error {
 	e := new(Errno) // an owned interface holds a box

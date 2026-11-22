@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"math"
 	"math/rand"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -1628,3 +1630,112 @@ func (w *diffWrap) Error() string {
 	return w.msg + ": " + w.err.Error()
 }
 func (w *diffWrap) Unwrap() error { return w.err }
+
+// TestStdDifferentialPath compares path and path/filepath (docs/design/
+// 0036-files-processes.md decision 2) and io/fs.FileMode's String with Go
+// on edge cases and seeded random paths, patterns and modes.
+func TestStdDifferentialPath(t *testing.T) {
+	r := rand.New(rand.NewSource(36))
+	paths := []string{"", ".", "..", "/", "//", "///", "a", "/a", "a/", "a/b", "/a/b/", "a//b", "a/./b", "a/../b", "../a", "/../a", "a/b/../../..",
+		"./", "x.go", ".hidden", "a.b.c", "a/b.", "/.", "abc/def/../../..", "é/ü.txt", "a/b/c/./../../g", "//a//b//", "a:b", ":a::b:"}
+	pieces := []string{"a", "b", "..", ".", "/", "//", "x.go", ".h", "é", "c.d", ":", "ab"}
+	for i := 0; i < 150; i++ {
+		var b strings.Builder
+		for k := r.Intn(8); k > 0; k-- {
+			b.WriteString(pieces[r.Intn(len(pieces))])
+		}
+		paths = append(paths, b.String())
+	}
+	pats := []string{"", "*", "a*", "*b", "a?c", "?", "[a-c]", "[^a]", "[!a]", "\\*", "[", "]", "a[", "[]", "[]a]", "[a-]", "[-a]", "[\\]]", "[é-ü]x", "*.go",
+		"a/*", "*/b", "a\\", "[a", "*[", "a*b*c", "**", "a/?/c", "[\\", "[x-\\", "\xff", "[\xff]"}
+	patPieces := []string{"*", "?", "[a-c]", "[^b]", "\\*", "a", "b", "/", ".go", "é", "["}
+	for i := 0; i < 80; i++ {
+		var b strings.Builder
+		for k := r.Intn(5) + 1; k > 0; k-- {
+			b.WriteString(patPieces[r.Intn(len(patPieces))])
+		}
+		pats = append(pats, b.String())
+	}
+	names := []string{"", "a", "abc", "a/b", "x.go", "a/c", "b", "*", "]", "é", "aXbYc", "a/b/c", "ab/c.go", "\xff", "-", "\\", "abc.go"}
+	modes := []uint32{0, 0o644, 0o755, 0o777, 1 << 31, 1<<31 | 0o755, 1<<27 | 0o777, 1<<26 | 1<<21 | 0o600, 0xffffffff, 1 << 19}
+	for i := 0; i < 40; i++ {
+		modes = append(modes, r.Uint32())
+	}
+	var w strings.Builder
+	for _, p := range paths {
+		dir, file := path.Split(p)
+		fmt.Fprintf(&w, "%q %q %q %q %q %q %v %q\n", path.Clean(p), path.Base(p), path.Dir(p), path.Ext(p), dir, file, path.IsAbs(p), filepath.SplitList(p))
+		a, err := filepath.Abs(p)
+		cwd, _ := os.Getwd()
+		rel, _ := filepath.Rel(cwd, a)
+		fmt.Fprintf(&w, "%q %v %q\n", path.Join(p, "x", p), err, rel)
+	}
+	for i := 0; i+1 < len(paths); i += 2 {
+		rel, err := filepath.Rel(paths[i], paths[i+1])
+		fmt.Fprintf(&w, "%q %v\n", rel, err)
+		rel, err = filepath.Rel("/"+paths[i], "/"+paths[i+1])
+		fmt.Fprintf(&w, "%q %v\n", rel, err)
+	}
+	for _, p := range pats {
+		for _, n := range names {
+			m, err := path.Match(p, n)
+			fmt.Fprintf(&w, "%v %v ", m, err)
+		}
+		fmt.Fprintln(&w)
+	}
+	for _, m := range modes {
+		fmt.Fprintln(&w, fs.FileMode(m).String(), fs.FileMode(m).IsDir(), fs.FileMode(m).IsRegular(), uint32(fs.FileMode(m).Perm()), uint32(fs.FileMode(m).Type()))
+	}
+	var modeList strings.Builder
+	for _, m := range modes {
+		fmt.Fprintf(&modeList, "\t\t%d,\n", m)
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+)
+
+func main() {
+	paths := []string{
+` + goList(paths) + `	}
+	pats := []string{
+` + goList(pats) + `	}
+	names := []string{
+` + goList(names) + `	}
+	modes := []uint32{
+` + modeList.String() + `	}
+	for i := range paths {
+		p := &paths[i]
+		dir, file := path.Split(p)
+		fmt.Printf("%q %q %q %q %q %q %v %q\n", path.Clean(p), path.Base(p), path.Dir(p), path.Ext(p), dir, file, path.IsAbs(p), filepath.SplitList(p))
+		a, err := filepath.Abs(p)
+		cwd, _ := os.Getwd()
+		rel, _ := filepath.Rel(&cwd, &a)
+		fmt.Printf("%q %v %q\n", path.Join(clone(*p), "x", clone(*p)), err, rel)
+	}
+	for i := 0; i+1 < len(paths); i += 2 {
+		rel, err := filepath.Rel(&paths[i], &paths[i+1])
+		fmt.Printf("%q %v\n", rel, err)
+		a, b := "/"+paths[i], "/"+paths[i+1]
+		rel, err = filepath.Rel(&a, &b)
+		fmt.Printf("%q %v\n", rel, err)
+	}
+	for i := range pats {
+		for j := range names {
+			m, err := path.Match(&pats[i], &names[j])
+			fmt.Printf("%v %v ", m, err)
+		}
+		fmt.Println()
+	}
+	for _, m := range modes {
+		fmt.Println(fs.FileMode(m).String(), fs.FileMode(m).IsDir(), fs.FileMode(m).IsRegular(), uint32(fs.FileMode(m).Perm()), uint32(fs.FileMode(m).Type()))
+	}
+}
+`
+	diffRun(t, src, w.String())
+}

@@ -92,7 +92,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
+  a clone of `C` is still received from). path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;
+  no `filepath.Walk`/`WalkFunc`, `EvalSymlinks`, `Localize`, `IsLocal`,
+  `os.DirFS`, `fs.Sub`, `fs.Glob`; `fs.WalkDirFunc` is not declared (no
+  named function types: spell out the callback type); `fs.ReadDir` needs
+  a `ReadDirFS`; when `WalkDir` reports a `ReadDir` error by a second
+  call, the callback gets a fresh entry for the directory (the first call
+  owned it). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
   `File.ReadDir` re-reads the directory on each call (entries returned
   before are skipped by count, so a directory changed between calls can
   repeat or miss entries); `Getwd` does not consult `$PWD`; `RemoveAll`

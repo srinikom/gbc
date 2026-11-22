@@ -243,7 +243,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 			}
 		}
 		if ts.Assign.IsValid() {
-			c.unsupported(ts.Pos(), "type alias")
+			if !c.pkgObj.Std || !c.stdAlias(ts) {
+				c.unsupported(ts.Pos(), "type alias")
+			}
 			continue
 		}
 		tn := &TypeName{Name: ts.Name.Name, Pos: ts.Name.Pos(), Spec: ts, Methods: map[string]*Func{}, ID: c.id(), LifeParams: lps, Pkg: c.pkgObj}
@@ -1412,4 +1414,29 @@ func (c *checker) localType(ts *ast.TypeSpec) {
 	c.info.TypeNames = append(c.info.TypeNames, tn)
 	c.resolveNamed(tn)
 	c.validateTypes([]*TypeName{tn})
+}
+
+// stdAlias declares a standard-library type alias (docs/design/0014-
+// stdlib.md): `type FileMode = fs.FileMode` in os names the same type as
+// in Go. Only an exported, non-generic type of an imported package may be
+// aliased; user code has no type aliases.
+func (c *checker) stdAlias(ts *ast.TypeSpec) bool {
+	sel, ok := ts.Type.(*ast.SelectorExpr)
+	if !ok || ts.TypeParams != nil {
+		return false
+	}
+	_, pk := c.userPkg(sel.X)
+	if pk == nil || pk.Pkg.Scope == nil || !IsExported(sel.Sel.Name) {
+		return false
+	}
+	tn, ok := pk.Pkg.Scope.Lookup(sel.Sel.Name).(*TypeName)
+	if !ok || tn.Generic != nil {
+		return false
+	}
+	if prev := c.pkg.Insert(ts.Name.Name, tn); prev != nil {
+		c.errorf(ts.Name.Pos(), diag.Type, "%s redeclared in this block", ts.Name.Name)
+		return true
+	}
+	c.info.Defs[ts.Name] = tn
+	return true
 }

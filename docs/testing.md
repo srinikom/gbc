@@ -5,8 +5,10 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 143 programs, golden stdout, built with the leak check
-  (including os files and processes (M40 `os_files`: temporary
+* `testdata/run/` — 144 programs, golden stdout, built with the leak check
+  (including path/filepath and io/fs (M40 `filepath_walk`: WalkDir order
+  with SkipDir/SkipAll, Glob, os/fs type and error identity,
+  Go-equivalent output), os files and processes (M40 `os_files`: temporary
   directories and files, MkdirAll/RemoveAll trees, sorted ReadDir and
   batched File.ReadDir, Stat/Lstat/FileMode, Seek/ReadAt/WriteAt/
   Truncate/Sync, Rename/Remove errors, io.Copy, Setenv/Unsetenv/Environ
@@ -86,7 +88,10 @@ README.md §Testing and `make help`. Fixture conventions:
   to edge cases and seeded random inputs
   (invalid UTF-8, case folding, number syntax incl. underscores and hex
   floats, float bit patterns in every format, NaN ordering, large
-  slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
+  slices), `path`/`path/filepath` (`Clean`, `Base`, `Dir`, `Ext`,
+  `Split`, `Join`, `IsAbs`, `SplitList`, `Abs`, `Rel` on random paths,
+  `Match` of random and malformed patterns) and `fs.FileMode` methods on
+  random modes (M40), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
   sizes, token limits), `time.Duration` formatting/rounding and `fmt`
   flags, widths, precisions, `*` operands and `%#v` for integers, floats
   and strings (run-time and constant formats), and the library

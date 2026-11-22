@@ -1,0 +1,47 @@
+walk:
+  . root true
+  a d a/
+  a/1.txt - 1.txt
+  a/b d b/
+  a/b/2.txt - 2.txt
+  a/c d c/
+  a/c/deep d deep/
+  a/c/deep/4.txt - 4.txt
+  skip d skip/
+  top.go - top.go
+  z d z/
+  z/7.go - 7.go
+  z/8.txt - 8.txt
+  walk returned false
+walk until z:
+  . root true
+  a d a/
+  a/1.txt - 1.txt
+  a/b d b/
+  a/b/2.txt - 2.txt
+  a/c d c/
+  a/c/deep d deep/
+  a/c/deep/4.txt - 4.txt
+  skip d skip/
+  top.go - top.go
+  z d z/
+  walk returned false
+missing root:
+  error: true
+  walk returned true
+glob:
+  *.go [top.go] <nil>
+  */*.txt [a/1.txt skip/5.txt z/8.txt] <nil>
+  a/[bc]/* [a/b/2.txt a/b/3.go a/c/deep] <nil>
+  */*/*.go [a/b/3.go] <nil>
+  [ [] syntax error in pattern
+  nothing* [] <nil>
+types:
+  drwxr-x--- true true
+  a true
+  a true -rwxr-xr-x
+  true open true true
+paths:
+ true true false false false false false
+  true y <nil>
+  Rel: can't make b relative to /a

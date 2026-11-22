@@ -7,6 +7,7 @@ package os
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"time"
 )
 
@@ -33,72 +34,30 @@ func sysHostname() string
 func sysExecutable() string
 func sysRandom() int64
 
-// File mode bits (Go's io/fs values).
+// File mode bits (io/fs's values).
 const (
-	ModeDir        FileMode = 1 << 31
-	ModeAppend     FileMode = 1 << 30
-	ModeExclusive  FileMode = 1 << 29
-	ModeTemporary  FileMode = 1 << 28
-	ModeSymlink    FileMode = 1 << 27
-	ModeDevice     FileMode = 1 << 26
-	ModeNamedPipe  FileMode = 1 << 25
-	ModeSocket     FileMode = 1 << 24
-	ModeSetuid     FileMode = 1 << 23
-	ModeSetgid     FileMode = 1 << 22
-	ModeCharDevice FileMode = 1 << 21
-	ModeSticky     FileMode = 1 << 20
-	ModeIrregular  FileMode = 1 << 19
-
-	ModeType = ModeDir | ModeSymlink | ModeNamedPipe | ModeSocket | ModeDevice | ModeCharDevice | ModeIrregular
+	ModeDir        = fs.ModeDir
+	ModeAppend     = fs.ModeAppend
+	ModeExclusive  = fs.ModeExclusive
+	ModeTemporary  = fs.ModeTemporary
+	ModeSymlink    = fs.ModeSymlink
+	ModeDevice     = fs.ModeDevice
+	ModeNamedPipe  = fs.ModeNamedPipe
+	ModeSocket     = fs.ModeSocket
+	ModeSetuid     = fs.ModeSetuid
+	ModeSetgid     = fs.ModeSetgid
+	ModeCharDevice = fs.ModeCharDevice
+	ModeSticky     = fs.ModeSticky
+	ModeIrregular  = fs.ModeIrregular
+	ModeType       = fs.ModeType
+	ModePerm       = fs.ModePerm
 )
 
-// String returns Go's ls-like form ("drwxr-xr-x", "-rw-r--r--").
-func (m FileMode) String() string {
-	const str = "dalTLDpSugct?"
-	var buf [32]byte
-	w := 0
-	for i := 0; i < len(str); i++ {
-		if m&(FileMode(1)<<uint(31-i)) != 0 {
-			buf[w] = str[i]
-			w++
-		}
-	}
-	if w == 0 {
-		buf[w] = '-'
-		w++
-	}
-	const rwx = "rwxrwxrwx"
-	for i := 0; i < len(rwx); i++ {
-		if m&(FileMode(1)<<uint(8-i)) != 0 {
-			buf[w] = rwx[i]
-		} else {
-			buf[w] = '-'
-		}
-		w++
-	}
-	return string(buf[:w])
-}
+// A FileInfo describes a file (io/fs's type).
+type FileInfo = fs.FileInfo
 
-// IsDir reports whether m describes a directory.
-func (m FileMode) IsDir() bool { return m&ModeDir != 0 }
-
-// IsRegular reports whether m describes a regular file.
-func (m FileMode) IsRegular() bool { return m&ModeType == 0 }
-
-// Perm returns the Unix permission bits.
-func (m FileMode) Perm() FileMode { return m & ModePerm }
-
-// Type returns the type bits.
-func (m FileMode) Type() FileMode { return m & ModeType }
-
-// A FileInfo describes a file (Go's fs.FileInfo without Sys).
-type FileInfo interface {
-	Name() string
-	Size() int64
-	Mode() FileMode
-	ModTime() time.Time
-	IsDir() bool
-}
+// A DirEntry is an entry read from a directory (io/fs's type).
+type DirEntry = fs.DirEntry
 
 type fileStat struct {
 	name    string
@@ -112,14 +71,6 @@ func (fs ref[fileStat]) Size() int64        { return fs.size }
 func (fs ref[fileStat]) Mode() FileMode     { return fs.mode }
 func (fs ref[fileStat]) ModTime() time.Time { return fs.modTime }
 func (fs ref[fileStat]) IsDir() bool        { return fs.mode.IsDir() }
-
-// A DirEntry is an entry read from a directory (Go's fs.DirEntry).
-type DirEntry interface {
-	Name() string
-	IsDir() bool
-	Type() FileMode
-	Info() (FileInfo, error)
-}
 
 type dirEntry struct {
 	dir  string

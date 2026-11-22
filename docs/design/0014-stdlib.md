@@ -27,6 +27,9 @@ programs (and the M14 translator) map onto them directly.
 | `maps` | `Keys`, `Values`, `All`, `Collect`, `Equal` (M38; the rest of the package is M41) |
 | `errors` | `New`, `Is`, `Unwrap`, `As`, `AsType` (0005, 0028; `AsType` since M38, 0033) |
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
+| `path` | `Clean`, `Split`, `Join`, `Ext`, `Base`, `IsAbs`, `Dir`, `Match`, `ErrBadPattern` (M40, 0036 decision 2) |
+| `path/filepath` | `Separator`, `ListSeparator`, `Clean`, `Split`, `Join`, `Ext`, `Base`, `Dir`, `IsAbs`, `Match`, `ToSlash`, `FromSlash`, `VolumeName`, `SplitList`, `Abs`, `Rel`, `Glob`, `WalkDir`, `SkipDir`, `SkipAll`, `ErrBadPattern` (M40; Linux paths) |
+| `io/fs` | `FileMode` (bits, `String`, `IsDir`, `IsRegular`, `Perm`, `Type`), `FileInfo`, `DirEntry`, `PathError`, `File`, `FS`, `ReadFileFS`, `ReadDirFS`, `ErrInvalid`/`ErrPermission`/`ErrExist`/`ErrNotExist`/`ErrClosed`, `SkipDir`, `SkipAll`, `ValidPath`, `ReadFile`, `ReadDir`, `Stat`, `WalkDir`, `FileInfoToDirEntry`, `FormatDirEntry`, `FormatFileInfo` (M40). `WalkDirFunc` is not declared (GBC has no named function types): the callback type is `func(path ref[string], d fs.DirEntry, err error) error` (0004: a borrowing callback) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
 `slices.Insert is not provided by GBC's package slices` for a package
@@ -232,6 +235,15 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   cannot declare externs ("function declarations without a body ... are
   not supported"). Used for `memmem`-style search, float formatting and
   parsing (shared with `fmt`'s Go-compatible float printing), and libm.
+* **Re-exports (M40, 0036).** As in Go, `os.FileMode`, `os.FileInfo`,
+  `os.DirEntry` and `os.PathError` are `io/fs`'s types and `os.ErrNotExist`
+  (and the other portable errors) are `io/fs`'s values. A stdlib package
+  may declare a type alias of an exported, non-generic type of an imported
+  package (`type FileMode = fs.FileMode`), and a package-level error
+  initialized from another package's sentinel (`ErrNotExist =
+  fs.ErrNotExist`) is a sentinel with the same identity. User packages
+  still reject type aliases ("type alias is not supported") and need
+  `errors.New`/`fmt.Errorf` or a concrete value for an error global.
 * **Built-ins.** The `slices` and `sort` functions listed above have no
   source: the checker
   type-checks each call, the IR lowers it to a `Builtin` and codegen emits

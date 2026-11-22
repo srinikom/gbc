@@ -353,6 +353,21 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 		}
 		return
 	}
+	if c.pkgObj.Std && IsErrorType(t) {
+		// the standard library re-exports another package's sentinel
+		// (os.ErrNotExist = fs.ErrNotExist): a copy with its identity
+		var id *ast.Ident
+		switch x := e.(type) {
+		case *ast.Ident:
+			id = x
+		case *ast.SelectorExpr:
+			id = x.Sel
+		}
+		if sv, ok := c.info.Uses[id].(*Var); ok && id != nil && sv.Sentinel {
+			v.Sentinel = true
+			return
+		}
+	}
 	if call, ok := e.(*ast.CallExpr); ok {
 		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 			if id, ok := sel.X.(*ast.Ident); ok {
