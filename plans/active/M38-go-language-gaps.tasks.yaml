@@ -62,10 +62,16 @@ tasks:
     acceptance:
       - "slices.All/Values/Backward/Collect/Sorted, maps.Keys/Values/All/Collect, strings.SplitSeq/FieldsSeq/Lines with run fixtures matching Go"
       - "0014 updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "stdlib/_src/slices (All, Values, Backward, Collect, Sorted + allCopy/valuesCopy/backwardCopy/collectRef/sortedRef), new stdlib/_src/maps (Keys, Values, All, Collect + copy/ref variants), stdlib/_src/strings (SplitSeq, FieldsSeq, Lines); checker variant selection in internal/types/generics.go (copyVariant/refVariant), iter.Seq unification"
+      - "testdata/run/iter_library.go: golden equals go run of its Equivalent Go program (diff empty)"
+      - "go test ./internal/driver -run TestStdDifferentialIterators: ok (all 9 new functions vs Go, strings corpus + seeded random slices/maps, early exits)"
+      - "docs/design/0014-stdlib.md: slices/strings rows, new maps row, section 'Library iterators (M38)'; 0034 implementation notes; limitations.md, testing.md updated"
+      - "make check: rc=0 (driver 555.6s, translate 52.9s); GBC_SANITIZE=1 iter_library, slices*, std_sort, strings*, TestStdDifferentialIterators: ok"
+      - "commit ef06943"
   - id: T6
     description: "Translator mappings for 0033/0034, manifest flips, docs, fuzz, milestone acceptance"
     deps: [T1, T2, T3, T5]
