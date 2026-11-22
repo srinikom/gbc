@@ -1243,6 +1243,9 @@ func (c *checker) genericFuncCall(e *ast.CallExpr, g *Func, explicit []ast.Expr)
 		c.argsOnly(e)
 		return invalid
 	}
+	if v := c.refVariant(e, g, explicit); v != nil {
+		g, gf = v, v.Generic
+	}
 	targs, ok := c.typeArgs(explicit, gf.Params, g.Name, e.Fun.Pos(), true)
 	if !ok {
 		c.argsOnly(e)
@@ -1258,6 +1261,9 @@ func (c *checker) genericFuncCall(e *ast.CallExpr, g *Func, explicit []ast.Expr)
 	if !c.checkTypeArgs(targs, gf.Params, g.Name, e.Fun.Pos()) {
 		c.argsOnly(e)
 		return invalid
+	}
+	if v := c.copyVariant(g, targs); v != nil {
+		g = v
 	}
 	inst := c.instantiateFunc(g, targs, e.Fun.Pos())
 	if inst == nil {
@@ -1601,6 +1607,22 @@ func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[str
 		} else {
 			il := x.(*ast.IndexListExpr)
 			base, args = il.X, il.Indices
+		}
+		if sel, ok := base.(*ast.SelectorExpr); ok {
+			// iter.Seq[T] / iter.Seq2[K, V]: the yield function's
+			// parameters (0034 decision 1)
+			if pid, ok := sel.X.(*ast.Ident); ok {
+				if pk, ok := c.lookupForUnify(pid.Name).(*PkgName); ok && pk.Path == "iter" {
+					if y := iterYield(at); y != nil && len(y.Params) == len(args) {
+						for i, ix := range args {
+							if !c.unify(ix, y.Params[i], tps, bind) {
+								return false
+							}
+						}
+					}
+				}
+			}
+			return true
 		}
 		id, ok := base.(*ast.Ident)
 		if !ok {
@@ -1952,4 +1974,79 @@ func cloneValue(v reflect.Value) reflect.Value {
 		return n
 	}
 	return v
+}
+
+// Library iterators (docs/design/0034-iterators.md decisions 2 and 6): a
+// standard-library function F may have unexported variants, written in
+// the same package, that the checker picks by the element types:
+//
+//   - fCopy (lower-case first letter): used when the inferred type
+//     arguments satisfy its constraints (copyable element types), so
+//     slices.All(s) yields values for Copy elements and borrows (ref[T])
+//     otherwise, like 0030 decision 6's Copy-dependent built-ins;
+//   - fRef: used when the first argument is an iterator yielding a
+//     reference (slices.Collect(maps.Keys(&m)) with string keys clones
+//     each key).
+func (c *checker) libVariant(g *Func, suffix string) *Func {
+	gf := g.Generic
+	if gf == nil || gf.Pkg == nil || !gf.Pkg.Std || g.Name == "" {
+		return nil
+	}
+	name := strings.ToLower(g.Name[:1]) + g.Name[1:] + suffix
+	v, _ := gf.Pkg.Scope.Lookup(name).(*Func)
+	if v == nil || v.Generic == nil || len(v.Generic.Params) != len(gf.Params) {
+		return nil
+	}
+	return v
+}
+
+func (c *checker) copyVariant(g *Func, targs []*Type) *Func {
+	v := c.libVariant(g, "Copy")
+	if v == nil {
+		return nil
+	}
+	save := c.diags
+	c.diags = diag.NewList(save.Fset)
+	ok := c.checkTypeArgs(targs, v.Generic.Params, v.Name, token.NoPos)
+	c.diags = save
+	if !ok {
+		return nil
+	}
+	return v
+}
+
+func (c *checker) refVariant(e *ast.CallExpr, g *Func, explicit []ast.Expr) *Func {
+	if len(explicit) > 0 || len(e.Args) == 0 {
+		return nil
+	}
+	v := c.libVariant(g, "Ref")
+	if v == nil {
+		return nil
+	}
+	save := c.diags
+	c.diags = diag.NewList(save.Fset)
+	t := c.exprProbe(e.Args[0])
+	c.diags = save
+	if t == nil {
+		return nil
+	}
+	y := iterYield(t)
+	if y == nil || len(y.Params) == 0 {
+		return nil
+	}
+	for _, p := range y.Params {
+		if p.Kind == Ref {
+			return v
+		}
+	}
+	return nil
+}
+
+// lookupForUnify resolves a name in the scope of the declaration being
+// unified (c.uscope) or the current scope.
+func (c *checker) lookupForUnify(name string) Object {
+	if c.uscope != nil {
+		return c.uscope.Lookup(name)
+	}
+	return c.scope.Lookup(name)
 }

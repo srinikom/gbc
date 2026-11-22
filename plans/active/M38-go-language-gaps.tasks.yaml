@@ -62,7 +62,9 @@ tasks:
     acceptance:
       - "slices.All/Values/Backward/Collect/Sorted, maps.Keys/Values/All/Collect, strings.SplitSeq/FieldsSeq/Lines with run fixtures matching Go"
       - "0014 updated"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
     evidence: []
   - id: T6
     description: "Translator mappings for 0033/0034, manifest flips, docs, fuzz, milestone acceptance"

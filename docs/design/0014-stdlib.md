@@ -17,13 +17,14 @@ programs (and the M14 translator) map onto them directly.
 
 | Package | Contents |
 |---|---|
-| `strings` | `Contains`, `ContainsRune`, `ContainsAny`, `Index`, `IndexByte`, `IndexRune`, `IndexAny`, `LastIndex`, `LastIndexByte`, `HasPrefix`, `HasSuffix`, `Count`, `Compare`, `EqualFold`, `Split`, `SplitN`, `SplitAfter`, `Fields`, `FieldsFunc`, `Join`, `Repeat`, `Replace`, `ReplaceAll`, `ToUpper`, `ToLower`, `TrimSpace`, `Trim`, `TrimLeft`, `TrimRight`, `TrimPrefix`, `TrimSuffix`, `TrimFunc`, `Cut`, `Map`, `Builder` (`WriteString`, `WriteByte`, `WriteRune`, `String`, `Len`, `Reset`, `Grow`) |
+| `strings` | `Contains`, `ContainsRune`, `ContainsAny`, `Index`, `IndexByte`, `IndexRune`, `IndexAny`, `LastIndex`, `LastIndexByte`, `HasPrefix`, `HasSuffix`, `Count`, `Compare`, `EqualFold`, `Split`, `SplitN`, `SplitAfter`, `Fields`, `FieldsFunc`, `Join`, `Repeat`, `Replace`, `ReplaceAll`, `ToUpper`, `ToLower`, `TrimSpace`, `Trim`, `TrimLeft`, `TrimRight`, `TrimPrefix`, `TrimSuffix`, `TrimFunc`, `Cut`, `Map`, `Builder` (`WriteString`, `WriteByte`, `WriteRune`, `String`, `Len`, `Reset`, `Grow`); iterators `SplitSeq`, `FieldsSeq`, `Lines` (M38) |
 | `strconv` | `Itoa`, `Atoi`, `ParseInt`, `ParseUint`, `ParseFloat`, `ParseBool`, `FormatInt`, `FormatUint`, `FormatFloat`, `FormatBool`, `Quote`, `QuoteRune`, `Unquote`, `NumError`, `ErrSyntax`, `ErrRange` |
 | `math` | constants (`Pi`, `E`, `MaxInt64`, `MinInt64`, `MaxInt32`, ..., `MaxFloat64`, `SmallestNonzeroFloat64`), `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log2`, `Log10`, `Floor`, `Ceil`, `Trunc`, `Round`, `Mod`, `Max`, `Min`, `Inf`, `NaN`, `IsNaN`, `IsInf`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Hypot`, `Cbrt`, `Signbit`, `Copysign`, `Float64bits`, `Float64frombits` |
 | `unicode/utf8` | `RuneError`, `RuneSelf`, `UTFMax`, `MaxRune`, `RuneLen`, `ValidRune`, `DecodeRuneInString`, `DecodeLastRuneInString`, `RuneCountInString`, `ValidString`, `DecodeRune`, `RuneCount`, `Valid`, `AppendRune`, `EncodeRune` |
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go) |
 | `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s`, `Interface`, `Sort`, `Stable`, `IsSorted` (since M29) |
-| `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min` |
+| `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min`; iterators `All`, `Values`, `Backward`, `Collect`, `Sorted` (M38) |
+| `maps` | `Keys`, `Values`, `All`, `Collect` (M38; the rest of the package is M41) |
 | `errors` | `New`, `Is`, `Unwrap`, `As`, `AsType` (0005, 0028; `AsType` since M38, 0033) |
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 
@@ -116,6 +117,33 @@ shared borrow of read-only static storage holding the constant's value
 whole program, like a borrow of a package-level variable, so it never
 conflicts and may be returned. Previously rejected ("not an addressable
 place"). This makes `ref[string]` parameters usable with literals.
+
+## Library iterators (M38)
+
+The iterators of `slices`, `maps` and `strings` (0034 decisions 2 and 6)
+are library code returning `iter.Seq`/`iter.Seq2`. Element passing:
+
+* `slices.All(&s)`, `Values`, `Backward` lend the elements (`ref[T]`); for
+  a copyable element type the checker picks the package's unexported
+  `allCopy`/`valuesCopy`/`backwardCopy`, which yield values as Go does.
+* `maps.Keys(&m)` yields copies of the keys (GBC map keys are basic
+  types, so they are always cloneable); `maps.Values` and `maps.All` lend
+  values that are not Copy and yield copyable ones (`valuesCopy`,
+  `allCopy`).
+* `slices.Collect`, `slices.Sorted` and `maps.Collect` take ownership of
+  yielded values; given an iterator that yields a reference they use the
+  `collectRef`/`sortedRef` variant, which clones (the element type must
+  then be a basic type): `slices.Sorted(maps.Keys(&m))`,
+  `slices.Collect(slices.Values(&words))`.
+* `strings.SplitSeq(&s, &sep)`, `FieldsSeq`, `Lines` yield fresh strings,
+  the same as `Split`/`Fields` (computed when the loop starts) and Go's
+  `Lines`.
+
+The variant rule (a standard-library function `F` with an unexported
+`fCopy` or `fRef` of the same type parameters) is applied by
+`genericFuncCall`; like 0030 decision 6's Copy-dependent built-ins, it
+is invisible at the call site. Differential test:
+`TestStdDifferentialIterators`.
 
 ## Built-ins `clear` and `new(expr)` (M38)
 

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"os"
@@ -136,6 +137,178 @@ func main() {
 			before, after, found := strings.Cut(a, b)
 			fmt.Fprintf(&w, "%q|%q|%v|%q|%q\n", before, after, found, strings.TrimPrefix(a, b), strings.TrimSuffix(a, b))
 		}
+	}
+	diffRun(t, src, w.String())
+}
+
+// TestStdDifferentialIterators: the library iterators (docs/design/0034-
+// iterators.md decision 6) over the strings corpus and random slices and
+// maps; every loop breaks early once to exercise the iterators' exits.
+func TestStdDifferentialIterators(t *testing.T) {
+	ins := append(diffStrings(120, 7), "one\ntwo\n\nthree", "\n", "x\n", "\n\nend")
+	seps := []string{"", "a", ",", " ", "é", "\xff", "ab"}
+	r := rand.New(rand.NewSource(5))
+	var ints [][]int
+	var strs [][]string
+	for i := 0; i < 30; i++ {
+		var a []int
+		var b []string
+		for k := r.Intn(12); k > 0; k-- {
+			a = append(a, r.Intn(20)-10)
+			b = append(b, diffStrings(0, 0)[r.Intn(28)])
+		}
+		ints = append(ints, a)
+		strs = append(strs, b)
+	}
+	intList := func(a []int) string {
+		var w strings.Builder
+		w.WriteString("{")
+		for i, x := range a {
+			if i > 0 {
+				w.WriteString(", ")
+			}
+			fmt.Fprint(&w, x)
+		}
+		w.WriteString("}")
+		return w.String()
+	}
+	var ilist, slist strings.Builder
+	for i := range ints {
+		fmt.Fprintf(&ilist, "\t\t%s,\n", intList(ints[i]))
+		fmt.Fprintf(&slist, "\t\t{\n%s\t\t},\n", goList(strs[i]))
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+func main() {
+	in := []string{
+` + goList(ins) + `	}
+	seps := []string{
+` + goList(seps) + `	}
+	for i := range in {
+		a := &in[i]
+		for f := range strings.FieldsSeq(a) {
+			fmt.Printf("%q ", f)
+		}
+		fmt.Println()
+		n := 0
+		for l := range strings.Lines(a) {
+			fmt.Printf("%q ", l)
+			n++
+			if n == 2 {
+				break
+			}
+		}
+		fmt.Println()
+		for j := range seps {
+			for p := range strings.SplitSeq(a, &seps[j]) {
+				fmt.Printf("%q ", p)
+			}
+			fmt.Println()
+		}
+	}
+	ints := [][]int{
+` + ilist.String() + `	}
+	strs := [][]string{
+` + slist.String() + `	}
+	for i := range ints {
+		xs := &ints[i]
+		for k, v := range slices.All(xs) {
+			fmt.Print(k, ":", v, " ")
+		}
+		for k, v := range slices.Backward(xs) {
+			if k < len(*xs)-3 {
+				break
+			}
+			fmt.Print(k, ":", v, " ")
+		}
+		fmt.Println(slices.Collect(slices.Values(xs)), slices.Sorted(slices.Values(xs)))
+		ws := &strs[i]
+		for k, w := range slices.All(ws) {
+			fmt.Printf("%d:%q ", k, *w)
+		}
+		for k, w := range slices.Backward(ws) {
+			fmt.Printf("%d:%q ", k, *w)
+		}
+		fmt.Printf("%q %q\n", slices.Collect(slices.Values(ws)), slices.Sorted(slices.Values(ws)))
+		m := map[string]int{}
+		for k, w := range slices.All(ws) {
+			m[clone(*w)] = k
+		}
+		sum := 0
+		for _, v := range maps.All(&m) {
+			sum += v
+		}
+		vsum := 0
+		for v := range maps.Values(&m) {
+			vsum += v
+		}
+		c := maps.Collect(maps.All(&m))
+		fmt.Printf("%q %v %d %d %d\n", slices.Sorted(maps.Keys(&m)), slices.Sorted(maps.Values(&m)), sum, vsum, len(c))
+	}
+}
+`
+	var w strings.Builder
+	for _, a := range ins {
+		for f := range strings.FieldsSeq(a) {
+			fmt.Fprintf(&w, "%q ", f)
+		}
+		fmt.Fprintln(&w)
+		n := 0
+		for l := range strings.Lines(a) {
+			fmt.Fprintf(&w, "%q ", l)
+			n++
+			if n == 2 {
+				break
+			}
+		}
+		fmt.Fprintln(&w)
+		for _, sep := range seps {
+			for p := range strings.SplitSeq(a, sep) {
+				fmt.Fprintf(&w, "%q ", p)
+			}
+			fmt.Fprintln(&w)
+		}
+	}
+	for i := range ints {
+		xs := ints[i]
+		for k, v := range slices.All(xs) {
+			fmt.Fprint(&w, k, ":", v, " ")
+		}
+		for k, v := range slices.Backward(xs) {
+			if k < len(xs)-3 {
+				break
+			}
+			fmt.Fprint(&w, k, ":", v, " ")
+		}
+		fmt.Fprintln(&w, slices.Collect(slices.Values(xs)), slices.Sorted(slices.Values(xs)))
+		ws := strs[i]
+		for k, s := range slices.All(ws) {
+			fmt.Fprintf(&w, "%d:%q ", k, s)
+		}
+		for k, s := range slices.Backward(ws) {
+			fmt.Fprintf(&w, "%d:%q ", k, s)
+		}
+		fmt.Fprintf(&w, "%q %q\n", slices.Collect(slices.Values(ws)), slices.Sorted(slices.Values(ws)))
+		m := map[string]int{}
+		for k, s := range slices.All(ws) {
+			m[s] = k
+		}
+		sum, vsum := 0, 0
+		for _, v := range maps.All(m) {
+			sum += v
+		}
+		for v := range maps.Values(m) {
+			vsum += v
+		}
+		c := maps.Collect(maps.All(m))
+		fmt.Fprintf(&w, "%q %v %d %d %d\n", slices.Sorted(maps.Keys(m)), slices.Sorted(maps.Values(m)), sum, vsum, len(c))
 	}
 	diffRun(t, src, w.String())
 }

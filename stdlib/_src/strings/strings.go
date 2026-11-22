@@ -7,6 +7,7 @@
 package strings
 
 import (
+	"iter"
 	"unicode"
 	"unicode/utf8"
 )
@@ -576,4 +577,54 @@ func (b mut[Builder]) WriteRune(r rune) (int, error) {
 	n := len(b.buf)
 	b.buf = utf8.AppendRune(take(b.buf), r)
 	return len(b.buf) - n, nil
+}
+
+// Iterators (docs/design/0034-iterators.md decision 6): they borrow *s
+// (and *sep) and yield fresh copies, the same strings as Split, Fields
+// and Go's Lines.
+
+// SplitSeq returns an iterator over the substrings of *s separated by
+// *sep.
+func SplitSeq(s, sep ref[string]) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		parts := Split(s, sep)
+		for i := range parts {
+			if !yield(take(parts[i])) {
+				return
+			}
+		}
+	}
+}
+
+// FieldsSeq returns an iterator over the substrings of *s around runs of
+// white space.
+func FieldsSeq(s ref[string]) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		parts := Fields(s)
+		for i := range parts {
+			if !yield(take(parts[i])) {
+				return
+			}
+		}
+	}
+}
+
+// Lines returns an iterator over the newline-terminated lines of *s,
+// newlines included; a final line without a newline is yielded too.
+func Lines(s ref[string]) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		start := 0
+		for start < len(*s) {
+			end := indexByteAt(s, '\n', start)
+			if end < 0 {
+				end = len(*s)
+			} else {
+				end++
+			}
+			if !yield((*s)[start:end]) {
+				return
+			}
+			start = end
+		}
+	}
 }

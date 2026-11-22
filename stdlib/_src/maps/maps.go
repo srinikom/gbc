@@ -1,0 +1,85 @@
+// Package maps: GBC standard library (docs/design/0014-stdlib.md,
+// docs/design/0034-iterators.md decision 6). The iterators borrow the map
+// (a ref[map[K]V] argument); keys (basic types) are yielded as copies and
+// values are lent as references, except that for copyable values the
+// checker picks the unexported xCopy variant, which yields them as values
+// as Go does.
+// Iteration order is GBC's map order (Go's is random). Collect takes
+// ownership of the yielded pairs (its xRef variant clones borrowed values).
+package maps
+
+import "iter"
+
+// Keys returns an iterator over the keys of *m. Map keys are basic types
+// (scalars and strings), so the keys are yielded as copies, as in Go.
+func Keys[K comparable, V any](m ref[map[K]V]) iter.Seq[K] {
+	return func(yield func(K) bool) {
+		for k := range *m {
+			if !yield(clone(k)) {
+				return
+			}
+		}
+	}
+}
+
+// Values returns an iterator over the values of *m.
+func Values[K comparable, V any](m ref[map[K]V]) iter.Seq[ref[V]] {
+	return func(yield func(ref[V]) bool) {
+		for _, v := range *m {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func valuesCopy[K comparable, V copyable](m ref[map[K]V]) iter.Seq[V] {
+	return func(yield func(V) bool) {
+		for _, v := range *m {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+// All returns an iterator over the key-value pairs of *m: copies of the
+// keys and borrows of the values.
+func All[K comparable, V any](m ref[map[K]V]) iter.Seq2[K, ref[V]] {
+	return func(yield func(K, ref[V]) bool) {
+		for k, v := range *m {
+			if !yield(clone(k), v) {
+				return
+			}
+		}
+	}
+}
+
+func allCopy[K comparable, V copyable](m ref[map[K]V]) iter.Seq2[K, V] {
+	return func(yield func(K, V) bool) {
+		for k, v := range *m {
+			if !yield(clone(k), v) {
+				return
+			}
+		}
+	}
+}
+
+// Collect collects the key-value pairs of seq into a new map.
+func Collect[K comparable, V any](seq iter.Seq2[K, V]) map[K]V {
+	m := map[K]V{}
+	for k, v := range seq {
+		m[k] = v
+	}
+	return m
+}
+
+// collectRef collects pairs whose values are borrowed (maps.All of a map
+// with non-Copy values), cloning each value.
+func collectRef[K comparable, V comparable](seq iter.Seq2[K, ref[V]]) map[K]V {
+	m := map[K]V{}
+	for k, v := range seq {
+		m[k] = clone(*v)
+	}
+	return m
+}

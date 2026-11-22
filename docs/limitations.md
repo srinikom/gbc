@@ -45,7 +45,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   the latest execution's wrapper runs; a returned iterator must be a
   literal in the return statement capturing only Copy values and
   references; `%T` of an iterator prints its function type; no
-  `iter.Pull`.
+  `iter.Pull`. Library iterators: `slices.All`/`Values`/`Backward`
+  take a view (`&s`) and lend non-Copy elements as references;
+  `slices.Collect`/`Sorted` of borrowed elements clone them and need a
+  basic element type; `strings.SplitSeq`/`FieldsSeq` split eagerly.
 * Generics (M21, M24): see "Limitations" in docs/design/0023-generics.md
   and "Unresolved questions" in 0026-borrowing-generics.md — type
   arguments must be owned (no `ref`/`view` type arguments; borrowing is

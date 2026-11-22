@@ -1,6 +1,6 @@
 # 0034 — Range-over-func iterators
 
-Status: accepted (M38, 2026-11-21); decisions 1 and 3-5 implemented (M38 T4). Builds on 0004 (closures), 0008 (lifetimes),
+Status: accepted (M38, 2026-11-21); decisions 1-6 implemented (M38 T4, T5). Builds on 0004 (closures), 0008 (lifetimes),
 0018 (labels), 0022 (defer), 0023 (generics).
 
 ## Motivation
@@ -204,6 +204,15 @@ fixture). Go by Example range-over-iterators. `make sanitize`.
   If the loop is itself inside a loop, the calls recorded by several
   executions run when the latest wrapper runs (Go would interleave them
   with deferred calls registered between the executions).
+* **Library iterators** (T5, decision 6): see 0014 "Library iterators".
+  Decision 2 holds for slice elements and map values; map keys, which are
+  always basic types in GBC, are yielded as copies, so
+  `slices.Sorted(maps.Keys(&m))` needs no clone. Copy-element and
+  reference-collecting variants are picked by the checker (unexported
+  `xCopy`/`xRef` functions of the package). Generic inference unifies
+  `iter.Seq[T]` parameters with the yield function's parameters.
+  `strings.SplitSeq`/`FieldsSeq` split the whole string when the loop
+  starts (the results equal Go's lazy iterators).
 * **Translator** (until T6): a literal returned as an `iter.Seq` /
   `iter.Seq2` stays a borrowing closure instead of becoming `&func`, so
   Go iterators capturing only Copy values translate unchanged.

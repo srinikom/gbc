@@ -5,8 +5,9 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 134 programs, golden stdout, built with the leak check
-  (including range over functions (M38: `rangefunc` gocompat with every
+* `testdata/run/` — 135 programs, golden stdout, built with the leak check
+  (including library iterators (M38, `iter_library`: slices, maps,
+  strings; Go-equivalent checked), range over functions (M38: `rangefunc` gocompat with every
   body exit, defer in the body and a panic through an iterator,
   `rangefunc_owned` with lending and owning iterators and destructors,
   `rangefunc_protocol` gocompat for yield after false), `new(expr)` (M38, `new_expr` gocompat), `errors.AsType` and
@@ -73,8 +74,10 @@ README.md §Testing and `make help`. Fixture conventions:
   slices), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
   sizes, token limits), `time.Duration` formatting/rounding and `fmt`
   flags, widths, precisions, `*` operands and `%#v` for integers, floats
-  and strings (run-time and constant formats); ~133k result lines
-  compared with Go's.
+  and strings (run-time and constant formats), and the library
+  iterators (`strings.SplitSeq`/`FieldsSeq`/`Lines`, `slices` and `maps`
+  iterators with early exits, M38); ~133k result lines compared with
+  Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 7 run programs (`generics`: generic
   functions and types used across packages, compared with `go run`; `sentinels`: sentinel
