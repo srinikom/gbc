@@ -38,10 +38,14 @@ tasks:
     acceptance:
       - "differential test vs Go over layouts (all predefined constants and custom ones) x instants; Parse errors match Go's messages"
       - "fuzz target for Parse against Go 120 s clean"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "TestStdDifferentialFormat: ok; 3423 lines vs Go: Format of 34 layouts (all 19 predefined constants plus custom ones covering every element) x 30 instants in UTC, a fixed zone, New York and Kolkata; each result parsed back with Parse (TZ=UTC) and ParseInLocation(New York); ~340 mutated values; 450 error lines (cannot parse, out of range, extra text, day out of range) equal Go's messages; 24 ParseDuration cases incl. overflow and unknown units"
+      - "FuzzTimeParse: go test ./internal/driver -run '^$' -fuzz FuzzTimeParse -fuzztime 120s: PASS, 3,140,430 executions, no mismatch (results and errors of Parse and ParseInLocation vs Go)"
+      - "Go by Example time-formatting-parsing: shape (only the current-time lines differ); make check ok (driver 648s); make sanitize ok"
+      - "commit 3030ec9"
   - id: T4
     description: "Channel timers in the scheduler (decisions 4-5): After, Tick, Timer, Ticker, AfterFunc, collection with the channel, deadlock detection"
     deps: []
