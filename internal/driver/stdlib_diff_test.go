@@ -1177,15 +1177,19 @@ import (
 	"time"
 )
 
+// chunky's position is behind a mutex: a value lent as ref[io.Reader]
+// must be Sync.
 type chunky struct {
 	data string
-	pos  cell[int]
+	pos  mutex[int]
 	step int
 }
 
 func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
-	pos := *c.pos.Borrow()
+	g := c.pos.Lock()
+	pos := *g
 	if pos >= len(c.data) {
+		g.Unlock()
 		return 0, io.EOF
 	}
 	n := 0
@@ -1193,7 +1197,8 @@ func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
 		p[n] = c.data[pos+n]
 		n++
 	}
-	*c.pos.BorrowMut() = pos + n
+	*g = pos + n
+	g.Unlock()
 	return n, nil
 }
 

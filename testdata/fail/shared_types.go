@@ -93,3 +93,25 @@ func useGetter(b arc[getter], done chan int) {
 	_ = b.Get()
 	done <- 1
 }
+
+// a cell lent as a borrowed interface: ref[getter] counts as Send, so a
+// goroutine and its spawner could both use the cell (accepted before the
+// 2026-11-22 maintenance fix, and raced)
+func cellBehindIfaceRef() {
+	v := cellGetter{cell(1)}
+	var r ref[getter] = &v // ERROR send "a borrowed interface may be shared between goroutines, and"
+	_ = r.Get()
+}
+
+type rcGrower struct{ r rc[int] }
+
+func (x mut[rcGrower]) Grow() {}
+
+type grower interface{ Grow(mut) }
+
+// an rc handle lent mutably as an interface could move to another goroutine
+func rcBehindIfaceMut() {
+	v := rcGrower{rc(1)}
+	var m mut[grower] = mut(v) // ERROR send "a borrowed interface may be sent to another goroutine, and rc handles are not thread-safe"
+	m.Grow()
+}
