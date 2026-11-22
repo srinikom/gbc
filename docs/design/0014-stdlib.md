@@ -24,7 +24,7 @@ programs (and the M14 translator) map onto them directly.
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go) |
 | `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s`, `Interface`, `Sort`, `Stable`, `IsSorted` (since M29) |
 | `slices` | `Sort`, `SortFunc`, `SortStableFunc`, `IsSorted`, `IsSortedFunc`, `BinarySearch`, `Contains`, `ContainsFunc`, `Index`, `IndexFunc`, `Equal`, `Reverse`, `Max`, `Min`; iterators `All`, `Values`, `Backward`, `Collect`, `Sorted` (M38) |
-| `maps` | `Keys`, `Values`, `All`, `Collect` (M38; the rest of the package is M41) |
+| `maps` | `Keys`, `Values`, `All`, `Collect`, `Equal` (M38; the rest of the package is M41) |
 | `errors` | `New`, `Is`, `Unwrap`, `As`, `AsType` (0005, 0028; `AsType` since M38, 0033) |
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 

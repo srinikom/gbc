@@ -251,6 +251,12 @@ func main() {
 		}
 		c := maps.Collect(maps.All(&m))
 		fmt.Printf("%q %v %d %d %d\n", slices.Sorted(maps.Keys(&m)), slices.Sorted(maps.Values(&m)), sum, vsum, len(c))
+		d := maps.Collect(maps.All(&m))
+		if len(*ws) > 0 && len((*ws)[0])%2 == 1 {
+			d[clone((*ws)[0])] = d[clone((*ws)[0])] + 1
+		}
+		e := map[string]int{}
+		fmt.Println(maps.Equal(&m, &c), maps.Equal(&m, &d), maps.Equal(&m, &e), maps.Equal(&e, &e))
 	}
 }
 `
@@ -309,6 +315,12 @@ func main() {
 		}
 		c := maps.Collect(maps.All(m))
 		fmt.Fprintf(&w, "%q %v %d %d %d\n", slices.Sorted(maps.Keys(m)), slices.Sorted(maps.Values(m)), sum, vsum, len(c))
+		d := maps.Clone(m)
+		if len(ws) > 0 && len(ws[0])%2 == 1 {
+			d[ws[0]] = d[ws[0]] + 1
+		}
+		e := map[string]int{}
+		fmt.Fprintln(&w, maps.Equal(m, c), maps.Equal(m, d), maps.Equal(m, e), maps.Equal(e, e))
 	}
 	diffRun(t, src, w.String())
 }
