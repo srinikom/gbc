@@ -49,8 +49,13 @@ tasks:
       - "run fixtures (gocompat): break, continue, return with owned results, labeled break/continue, goto, panic through an iterator, defer in the body, nested iterators, owning iterators"
       - "fail fixtures: mutating the iterated collection in the body, storing yield, returning an iterator over a local"
       - "run-time panic fixture for yield after false; make sanitize green for the fixtures; 0004 and 0018 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixtures: testdata/run/rangefunc.go (gocompat; output equals go run): break, continue, return with owned results (strings, a slice moved out via return of an outer variable, named results with bare return), labeled break/continue of an outer loop and of the loop's own label, goto out of the body, panic through an iterator recovered by the caller (iterator's defer runs), defer in the body interleaved with defers before/after the loop, nested iterators with a return from the inner body, Seq0 (yield without values), Seq2, assignment form. testdata/run/rangefunc_owned.go (Go equivalent verified SAME): lending List[T].All() iter.Seq[ref[T]] and Each() iter.Seq2[int, mut[T]], elements with Drop, body writing enclosing variables, an iterator over an iterator, an owning iterator (*func) stored and ranged twice, a panic in the body with destructors. Leak check clean. Commit 13d7514"
+      - "fail fixtures: testdata/fail/rangefunc_borrow.go (mutating the iterated collection in the body: 'cannot borrow lst as mutable because it is also borrowed as shared'; storing yield: 'cannot store a value borrowing from parameter yield'; returning an iterator over a local: 'cannot return a reference to xs' and 'to local variable s'; moving an outer variable in the body) and testdata/fail/rangefunc.go (iteration-variable counts, defer using a body variable, defer with xs..., computed result without zero value, iter.Pull). TestFailFixtures PASS"
+      - "run-time panic fixture testdata/run/rangefunc_protocol.go (gocompat, exit 2, stderr 'range function continued iteration after function for loop body returned false', also recovered). make sanitize on rangefunc*, closure*, defer*, generic_func*, recursive/shared closures, wg_func_values, fmt_values ok; make tsan on conc_*, wg_func_values, shared_closures ok. 0004, 0018, 0034 (implementation notes, rejected example messages), limitations, testing updated. make check green"
   - id: T5
     description: "Library iterators (0034 decision 6)"
     deps: [T4]
