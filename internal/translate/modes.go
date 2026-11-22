@@ -1224,42 +1224,49 @@ func (t *translator) multiArgCallees() {
 }
 
 // unprintable rejects printing values that GBC formats differently from
-// Go because its library type lacks Go's String method: a translation
-// must never run with different output. time.Time has no String until
-// M39 (docs/design/0035-time-timers-context.md).
+// Go: a translation must never run with different output. Go's fmt does
+// not call methods on values reached through unexported struct fields
+// and prints a time.Time there as its internal fields (with a pointer),
+// where GBC calls its String method (since M39,
+// docs/design/0035-time-timers-context.md).
 func (t *translator) unprintable() {
-	var hasTime func(ty types.Type, seen map[types.Type]bool) bool
-	hasTime = func(ty types.Type, seen map[types.Type]bool) bool {
+	// hasTime reports whether ty holds a time.Time inside an unexported
+	// field (hidden: the path so far went through one).
+	var hasTime func(ty types.Type, hidden bool, seen map[types.Type]bool) bool
+	hasTime = func(ty types.Type, hidden bool, seen map[types.Type]bool) bool {
 		if seen[ty] {
 			return false
 		}
 		seen[ty] = true
+		defer delete(seen, ty)
 		if n, ok := ty.(*types.Named); ok {
 			if o := n.Obj(); o.Pkg() != nil && o.Pkg().Path() == "time" && o.Name() == "Time" {
-				return true
+				return hidden
 			}
 			if _, ok := n.Underlying().(*types.Interface); ok {
 				return false
 			}
-			if m, _, _ := types.LookupFieldOrMethod(n, true, n.Obj().Pkg(), "String"); m != nil {
-				if _, ok := m.(*types.Func); ok {
-					return false // the program's own String decides
+			if !hidden {
+				if m, _, _ := types.LookupFieldOrMethod(n, true, n.Obj().Pkg(), "String"); m != nil {
+					if _, ok := m.(*types.Func); ok {
+						return false // the program's own String decides
+					}
 				}
 			}
-			return hasTime(n.Underlying(), seen)
+			return hasTime(n.Underlying(), hidden, seen)
 		}
 		switch ty := ty.(type) {
 		case *types.Pointer:
-			return hasTime(ty.Elem(), seen)
+			return hasTime(ty.Elem(), hidden, seen)
 		case *types.Slice:
-			return hasTime(ty.Elem(), seen)
+			return hasTime(ty.Elem(), hidden, seen)
 		case *types.Array:
-			return hasTime(ty.Elem(), seen)
+			return hasTime(ty.Elem(), hidden, seen)
 		case *types.Map:
-			return hasTime(ty.Key(), seen) || hasTime(ty.Elem(), seen)
+			return hasTime(ty.Key(), hidden, seen) || hasTime(ty.Elem(), hidden, seen)
 		case *types.Struct:
 			for i := 0; i < ty.NumFields(); i++ {
-				if hasTime(ty.Field(i).Type(), seen) {
+				if hasTime(ty.Field(i).Type(), hidden || !ty.Field(i).Exported(), seen) {
 					return true
 				}
 			}
@@ -1291,8 +1298,8 @@ func (t *translator) unprintable() {
 				return true
 			}
 			for _, a := range args {
-				if ty := t.typeOf(a); ty != nil && hasTime(ty, map[types.Type]bool{}) {
-					t.errorf(a.Pos(), "printing a time.Time is not supported yet (GBC's time.Time has no String method until M39)")
+				if ty := t.typeOf(a); ty != nil && hasTime(ty, false, map[types.Type]bool{}) {
+					t.errorf(a.Pos(), "printing a time.Time in an unexported struct field: Go prints its internal fields there, GBC its String form")
 				}
 			}
 			return true

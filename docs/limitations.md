@@ -94,7 +94,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   never freed, each name loaded once); `LoadLocation` reads only the
   system zoneinfo directories and `$ZONEINFO` as a directory (no zip
   files, no embedded tzdata); a zone lookup takes a read lock (about
-  5x Go's cost for a loaded zone, docs/performance.md). Wrappers borrow their stream (shared), so
+  5x Go's cost for a loaded zone, docs/performance.md). fmt calls
+  `String`/`Error`/`GoString` methods on values in unexported struct
+  fields, where Go's fmt prints their fields (the translator rejects
+  printing a `time.Time` there). Wrappers borrow their stream (shared), so
   writers with a `mut` `Write` (`strings.Builder`, `bufio.Writer`)
   cannot be wrapped; `Scanner.Err()` moves the error; a failed
   `bufio.Writer` returns `ErrWriterFailed` after the first error;

@@ -610,6 +610,26 @@ func FmtMethod(t *Type) (*Func, bool) {
 	return nil, false
 }
 
+// FmtGoString returns the GoString method fmt's %#v uses for values of t
+// (Go's GoStringer), under FmtMethod's method-set rule.
+func FmtGoString(t *Type) (*Func, bool) {
+	ptr := false
+	if t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
+		t, ptr = t.Elem, true
+	}
+	if t.Kind != Named || t.Name.Methods == nil {
+		return nil, false
+	}
+	f, ok := t.Name.Methods["GoString"]
+	if !ok || f == nil || len(f.Params) != 0 || len(f.Results) != 1 || Under(f.Results[0]).Kind != String {
+		return nil, false
+	}
+	if f.RecvKind == RecvValue && IsCopy(t) || f.RecvKind == RecvRef && ptr {
+		return f, ptr
+	}
+	return nil, false
+}
+
 // FmtPromoted is FmtMethod for an Error or String method promoted from an
 // embedded field (docs/design/0021-embedding.md); it returns the method
 // name ("" if none). Codegen calls it through the type's method-table

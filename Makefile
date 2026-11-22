@@ -17,8 +17,8 @@ fmt-check: ## fail if any Go file outside testdata/ needs gofmt (fixtures are GB
 vet: ## go vet ./...
 	$(GO) vet ./...
 
-test: ## go test ./... (needs a C compiler; about 2 minutes)
-	$(GO) test ./...
+test: ## go test ./... (needs a C compiler; about 10 minutes)
+	$(GO) test -timeout 30m ./...
 
 roadmap: ## regenerate ROADMAP.md from plans/
 	$(GO) run ./scripts/genroadmap
@@ -27,7 +27,7 @@ roadmap-check: ## fail if ROADMAP.md is stale or a plan/tasks file is malformed
 	$(GO) run ./scripts/genroadmap -check
 
 sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
-	GBC_SANITIZE=1 $(GO) test ./internal/driver -run '$(RUN)'
+	GBC_SANITIZE=1 $(GO) test -timeout 30m ./internal/driver -run '$(RUN)'
 
 tsan: ## run fixtures under ThreadSanitizer (ASLR disabled)
 	GBC_SANITIZE=thread setarch -R $(GO) test ./internal/driver -run '$(RUN)'

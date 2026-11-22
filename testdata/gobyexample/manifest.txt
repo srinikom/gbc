@@ -32,7 +32,7 @@ directories rejected:M40-files-and-processes
 embed-directive rejected:M40-files-and-processes
 enums ok quick
 environment-variables rejected:M40-files-and-processes
-epoch rejected:M39-time-and-timers
+epoch shape
 errors ok quick
 execing-processes rejected:M40-files-and-processes
 exit ok
@@ -85,7 +85,7 @@ temporary-files-and-directories rejected:M40-files-and-processes
 testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding
 tickers rejected:M39-time-and-timers
-time wrong:M39-time-and-timers
+time shape
 time-formatting-parsing rejected:M39-time-and-timers
 timeouts rejected:M39-time-and-timers
 timers rejected:M39-time-and-timers

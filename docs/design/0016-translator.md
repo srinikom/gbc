@@ -363,8 +363,9 @@ translated benchmarks run within noise of the hand-written GBC versions
 
 Imports other than standard packages and the module's own packages (M35); copies of type-parameter values whose
 constraint is neither `any` (strengthened to `copyable`) nor a type set
-of basic types (0023); printing a `time.Time` (GBC's has no `String`
-until M39); printing interface values holding structs stored by value
+of basic types (0023); printing a `time.Time` inside an unexported
+struct field (Go prints its internal fields there, GBC its `String`
+form; M39); printing interface values holding structs stored by value
 other than through `Println`/`%v`, nested in a printed composite, or of
 a type also stored as `*T` (M37); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);

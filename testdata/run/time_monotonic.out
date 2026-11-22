@@ -1,0 +1,6 @@
+ m=+9.999999999  m=+9.999999999  m=-9999.999999999
+no reading no reading no reading no reading no reading no reading
+1.5s 1h0m0s true true
+true true true
+2009-11-10 23:00:00 +0000 UTC no reading
+2009-11-10 23:00:00 +0000 UTC|2009-11-10 23:00:00 +0000 UTC|2009|time.Date(2009, time.November, 10, 23, 0, 0, 5, time.UTC)

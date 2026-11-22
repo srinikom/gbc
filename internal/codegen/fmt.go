@@ -13,6 +13,27 @@ func (g *gen) fmtValue(buf, v string, t *types.Type, fmtp string) string {
 	if types.IsIface(t) || types.IsIfaceRef(t) {
 		return fmt.Sprintf("gbc_iface_fmt(%s, &%s, %s);", buf, v, fmtp)
 	}
+	if m, ptr := types.FmtGoString(t); m != nil && t.Kind != types.Box {
+		p := v
+		if !ptr {
+			p = "(&" + v + ")"
+		}
+		return fmt.Sprintf("if (GBC_SHARPV(%s)) { %s } else { %s }", fmtp, goStringCall(buf, p, m), g.fmtValueNoGo(buf, v, t, fmtp))
+	}
+	return g.fmtValueNoGo(buf, v, t, fmtp)
+}
+
+// goStringCall writes the result of the GoString method m of *ptr.
+func goStringCall(buf, ptr string, m *types.Func) string {
+	call := fmt.Sprintf("%s(%s)", funcName(m), ptr)
+	if m.RecvKind == types.RecvValue {
+		call = fmt.Sprintf("%s(*%s)", funcName(m), ptr)
+	}
+	return fmt.Sprintf("gbc_string _gs = %s; gbc_buf_write(%s, _gs.ptr, _gs.len); gbc_str_drop(&_gs);", call, buf)
+}
+
+// fmtValueNoGo is fmtValue without GoString.
+func (g *gen) fmtValueNoGo(buf, v string, t *types.Type, fmtp string) string {
 	if m, ptr := types.FmtMethod(t); m != nil {
 		plain := g.fmtPlain(buf, v, t, fmtp)
 		if !ptr {

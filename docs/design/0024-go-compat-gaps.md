@@ -61,6 +61,9 @@ in the unresolved questions of an earlier proposal:
    with one divergence: boxes nested inside values print as `&main.P{…}`
    where Go prints `(*main.P)(0xc000…)`, the same divergence `%v` already
    has. GBC-only types print in GBC spelling (`view[int]{1, 2}`).
+   Since M39, a type's `GoString() string` method (Go's `GoStringer`,
+   under the same method-set rule as `String`) replaces `%#v` output
+   (`time.Date(2009, time.November, …, time.UTC)`).
    As implemented (M22 T3): unsigned integers print as `0x1f` and nil
    slices, maps, boxes and interfaces as `[]int(nil)`, `map[K]V(nil)`,
    `(*main.P)(nil)` and `error(nil)` (a top-level nil interface prints

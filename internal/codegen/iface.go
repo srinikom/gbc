@@ -56,6 +56,9 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		default:
 			plain = g.fmtValue("b", "(*q)", t, "f")
 		}
+		if m, _ := types.FmtGoString(types.NewBox(t)); m != nil {
+			fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) { %s return; }\n", goStringCall("b", "q", m))
+		}
 		if m, _ := types.FmtMethod(types.NewBox(t)); m != nil {
 			fmt.Fprintf(b, "\t%s\n", methodFmt("b", "q", m, "f", plain))
 		} else if name, _ := types.FmtPromoted(types.NewBox(t)); name != "" {

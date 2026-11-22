@@ -23,7 +23,9 @@ tasks:
     acceptance:
       - "differential test vs Go for Date, fields, Add/AddDate/Sub/Truncate/Round, In, Unix* over a generated set of instants and zones"
       - "fmt.Println of a Time prints Go's format, including the monotonic suffix"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
     evidence: []
   - id: T3
     description: "Format and Parse (decision 3)"

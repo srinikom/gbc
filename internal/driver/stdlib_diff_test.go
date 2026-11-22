@@ -554,6 +554,125 @@ func main() {
 	diffRunEnv(t, src, cases)
 }
 
+// TestStdDifferentialCalendar compares calendar time (M39 T2, 0035
+// decision 1) with Go: Time.String, fields, Add/AddDate/Sub/Truncate/
+// Round, In, Unix*, comparisons and Date normalization over generated
+// instants in several zones.
+func TestStdDifferentialCalendar(t *testing.T) {
+	var zones []string
+	for _, z := range []string{"America/New_York", "Europe/London", "Asia/Kolkata", "Australia/Lord_Howe", "Pacific/Chatham", "America/Santiago"} {
+		if _, err := os.Stat("/usr/share/zoneinfo/" + z); err == nil {
+			zones = append(zones, z)
+		}
+	}
+	r := rand.New(rand.NewSource(17))
+	type inst struct{ sec, nsec int64 }
+	var ins []inst
+	for i := 0; i < 60; i++ {
+		ins = append(ins, inst{r.Int63n(1e10) - 4e9, r.Int63n(2e9) - 5e8})
+	}
+	ins = append(ins, inst{0, 0}, inst{-62135596800, 0}, inst{-62135596801, 999999999}, inst{253402300799, 999999999},
+		inst{1e12, 1}, inst{-1e12, -1}, inst{951782400, 0}, inst{4107542400, 0}, inst{-2208988800, 500000000})
+	durs := []time.Duration{0, 1, -1, time.Second, 7*time.Minute + 13, time.Hour, -time.Hour, 24 * time.Hour,
+		1500 * time.Millisecond, 1<<63 - 1, -1 << 63, 1000 * 24 * time.Hour, 3 * time.Nanosecond, 90 * time.Minute}
+	type ymd struct{ y, m, d int }
+	var adds []ymd
+	for i := 0; i < 6; i++ {
+		adds = append(adds, ymd{r.Intn(41) - 20, r.Intn(41) - 20, r.Intn(801) - 400})
+	}
+	adds = append(adds, ymd{0, 1, 0}, ymd{1, 0, 0}, ymd{0, 0, 1}, ymd{-1, -1, -1}, ymd{0, 13, -31})
+	var il, dl, al, zl strings.Builder
+	for _, x := range ins {
+		fmt.Fprintf(&il, "{%d, %d}, ", x.sec, x.nsec)
+	}
+	for _, d := range durs {
+		fmt.Fprintf(&dl, "%d, ", int64(d))
+	}
+	for _, a := range adds {
+		fmt.Fprintf(&al, "{%d, %d, %d}, ", a.y, a.m, a.d)
+	}
+	for _, z := range zones {
+		fmt.Fprintf(&zl, "%q, ", z)
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"time"
+)
+
+type inst struct{ sec, nsec int64 }
+
+type ymd struct{ y, m, d int }
+
+func show(t time.Time) {
+	fmt.Println(t, t.Unix(), t.UnixMilli(), t.UnixMicro(), t.UnixNano(), t.Nanosecond(), t.Month(), t.Weekday(), t.YearDay(), t.IsZero())
+}
+
+func main() {
+	ins := []inst{` + il.String() + `}
+	durs := []time.Duration{` + dl.String() + `}
+	adds := []ymd{` + al.String() + `}
+	names := []string{` + zl.String() + `}
+	locs := []time.Location{time.UTC, time.FixedZone(&"X", -34567)}
+	for i := range names {
+		l, _ := time.LoadLocation(&names[i])
+		locs = append(locs, l)
+	}
+	prev := time.Unix(0, 0)
+	for _, x := range ins {
+		for _, loc := range locs {
+			t := time.Unix(x.sec, x.nsec).In(loc)
+			show(t)
+			fmt.Println(t.Sub(prev), prev.Sub(t), t.Equal(prev), t.Before(prev), t.After(prev), t.Compare(prev), t.UTC().Equal(t))
+			for _, d := range durs {
+				fmt.Println(d, t.Add(d), t.Truncate(d), t.Round(d))
+			}
+			for _, a := range adds {
+				u := t.AddDate(a.y, a.m, a.d)
+				fmt.Println(u, u.Sub(t))
+			}
+			y, m, d := t.Date()
+			h, mi, s := t.Clock()
+			fmt.Println(time.Date(y, m, d, h, mi, s, t.Nanosecond(), loc).Equal(t), time.Date(y+1, m-14, d+45, h-30, mi+100, s-70, t.Nanosecond()+2e9, loc))
+			prev = t
+		}
+	}
+	fmt.Println(time.Time{}, time.Time{}.Unix(), time.Time{}.IsZero(), time.UnixMilli(-1), time.UnixMicro(1e15).UTC())
+}
+`
+	var w strings.Builder
+	show := func(t time.Time) {
+		fmt.Fprintln(&w, t, t.Unix(), t.UnixMilli(), t.UnixMicro(), t.UnixNano(), t.Nanosecond(), t.Month(), t.Weekday(), t.YearDay(), t.IsZero())
+	}
+	locs := []*time.Location{time.UTC, time.FixedZone("X", -34567)}
+	for _, z := range zones {
+		l, _ := time.LoadLocation(z)
+		locs = append(locs, l)
+	}
+	prev := time.Unix(0, 0)
+	for _, x := range ins {
+		for _, loc := range locs {
+			t := time.Unix(x.sec, x.nsec).In(loc)
+			show(t)
+			fmt.Fprintln(&w, t.Sub(prev), prev.Sub(t), t.Equal(prev), t.Before(prev), t.After(prev), t.Compare(prev), t.UTC().Equal(t))
+			for _, d := range durs {
+				fmt.Fprintln(&w, d, t.Add(d), t.Truncate(d), t.Round(d))
+			}
+			for _, a := range adds {
+				u := t.AddDate(a.y, a.m, a.d)
+				fmt.Fprintln(&w, u, u.Sub(t))
+			}
+			y, m, d := t.Date()
+			h, mi, s := t.Clock()
+			fmt.Fprintln(&w, time.Date(y, m, d, h, mi, s, t.Nanosecond(), loc).Equal(t), time.Date(y+1, m-14, d+45, h-30, mi+100, s-70, t.Nanosecond()+2e9, loc))
+			prev = t
+		}
+	}
+	fmt.Fprintln(&w, time.Time{}, time.Time{}.Unix(), time.Time{}.IsZero(), time.UnixMilli(-1).UTC(), time.UnixMicro(1e15).UTC())
+	diffRunEnv(t, src, []diffCase{{env: []string{"TZ=UTC"}, want: w.String()}})
+}
+
 func TestStdDifferentialStrconv(t *testing.T) {
 	r := rand.New(rand.NewSource(2))
 	nums := []string{"", "0", "-0", "+0", "1", "-1", "+", "-", "42", "4x2", "007", "0x1F", "0X1f", "0b101", "0o17", "0_1", "1_000", "1__0", "_1", "1_",

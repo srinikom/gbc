@@ -20,7 +20,7 @@ writers *borrow* the stream they wrap.
 | `os` | `Args`, `Exit`, `Getenv`, `LookupEnv`, `ReadFile`, `WriteFile`, `Remove`, `Open`, `Create`, `OpenFile` (`O_RDONLY`, `O_WRONLY`, `O_RDWR`, `O_APPEND`, `O_CREATE`, `O_EXCL`, `O_TRUNC`), `File` (`Read`, `Write`, `WriteString`, `Close`, `Name`, `Fd`), `Stdin`, `Stdout`, `Stderr`, `FileMode`, `PathError`, `ErrNotExist`, `ErrExist`, `ErrPermission`, `ErrClosed`, `IsNotExist`, `IsExist` |
 | `io` | `Reader`, `Writer`, `EOF`, `ErrUnexpectedEOF`, `ReadAll` |
 | `bufio` | `Scanner` (`NewScanner`, `Scan`, `Text`, `Bytes`, `Err`, `Split`, `Buffer`, `ScanLines`, `ScanWords`, `ScanRunes`, `ScanBytes`, `MaxScanTokenSize`, `ErrTooLong`), `Reader` (`NewReader`, `ReadString`, `ReadByte`, `ReadRune`, `UnreadByte`), `Writer` (`NewWriter`, `Write`, `WriteString`, `WriteByte`, `WriteRune`, `Flush`, `Buffered`, `Available`) |
-| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep`; since M39 (0035): `Location`, `UTC`, `Local`, `FixedZone`, `LoadLocation`, `LoadLocationFromTZData`, `Time.In`/`UTC`/`Local`/`Location`/`Zone`/`ZoneBounds`/`IsDST`, `Date`, calendar fields, `Month`, `Weekday` |
+| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep`; since M39 (0035): `Location`, `UTC`, `Local`, `FixedZone`, `LoadLocation`, `LoadLocationFromTZData`, `Time.In`/`UTC`/`Local`/`Location`/`Zone`/`ZoneBounds`/`IsDST`, `Date`, calendar fields, `Month`, `Weekday`, `AddDate`, `Truncate`, `Round`, `String`, `GoString`, `Format`, `AppendFormat`, layout constants |
 | `fmt` | adds `Fprint`, `Fprintf`, `Fprintln` to any borrowed `io.Writer` |
 
 Not provided (rejected as undefined names): directories, `os.Stat`,
@@ -128,8 +128,12 @@ format (`1h2m3.5s`, `1.5µs`, `0s`). `Time` holds a wall-clock reading
 and a monotonic reading; `Sub`/`Since`/`Until` use the monotonic clock
 when both times have one (Go). `Sleep` blocks the calling OS thread
 (goroutines are threads, 0010); since M15 it parks only the calling
-goroutine under the default `-sched=user` (0017). `Time` printing and formatting are not
-provided (`t.Unix()` and friends are).
+goroutine under the default `-sched=user` (0017). Since M39 (0035)
+`Time` is Go's representation and API: zones (`Location`, T1), calendar
+fields and arithmetic (`Date`, `AddDate`, `Truncate`, `Round`, `In`,
+`Unix*`), `String` with Go's ` m=±s` monotonic suffix, `GoString`
+(fmt's `%#v`), `Format`/`AppendFormat` with Go's layouts and the
+predefined layout constants.
 
 ## Implementation
 

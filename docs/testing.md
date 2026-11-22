@@ -5,8 +5,9 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 136 programs, golden stdout, built with the leak check
-  (including time zones (M39, `time_zones`: DST gaps and overlaps, Copy
+* `testdata/run/` — 137 programs, golden stdout, built with the leak check
+  (including time (M39: `time_monotonic` prints the shape of `String`'s
+  monotonic suffix; `time_zones`: DST gaps and overlaps, Copy
   `Time` values, errors; Go-equivalent checked), library iterators (M38, `iter_library`: slices, maps,
   strings; Go-equivalent checked), range over functions (M38: `rangefunc` gocompat with every
   body exit, defer in the body and a panic through an iterator,
@@ -77,9 +78,11 @@ README.md §Testing and `make help`. Fixture conventions:
   flags, widths, precisions, `*` operands and `%#v` for integers, floats
   and strings (run-time and constant formats), and the library
   iterators (`strings.SplitSeq`/`FieldsSeq`/`Lines`, `slices` and `maps`
-  iterators with early exits, M38), and time zones (M39: zones of both
+  iterators with early exits, M38), calendar time (M39 T2: `String`,
+  fields, `Add`/`AddDate`/`Sub`/`Truncate`/`Round`, `In`, `Unix*` over 69
+  instants x 8 zones), and time zones (M39: zones of both
   hemispheres, transition edges, `Date` across DST gaps, error texts,
-  `Local` under several `TZ` values, truncated TZif data); ~180k result
+  `Local` under several `TZ` values, truncated TZif data); ~200k result
   lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 7 run programs (`generics`: generic
@@ -251,9 +254,9 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M39 T1): 44 `ok`, 2 `unordered`,
-  2 `shape` (pointers prints an address), 1 `wrong` (time, until M39
-  T2), 34 `rejected` (M34, M39-M42), 1 `go-fails` (json), 1 `no-main`.
+  runs the 14 marked `quick`. Status (M39 T2): 44 `ok`, 2 `unordered`,
+  4 `shape` (pointers prints an address; time and epoch print the
+  clock), 33 `rejected` (M34, M39-M42), 1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
