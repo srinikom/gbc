@@ -7,10 +7,16 @@ tasks:
       - "TZif v1-v3 reader with POSIX footer; LoadLocation for a list of zones matches Go's offsets and abbreviations over a range of instants (differential test, TZ pinned)"
       - "the Copy decision is recorded in 0035 with measurements"
       - "fail and error cases: unknown zone returns Go's error text"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "stdlib/_src/time/zoneinfo.go: TZif v1-v3 reader with the POSIX footer (tzset), LoadLocation, LoadLocationFromTZData, FixedZone, UTC, Local (Go's initLocal); time.go ports Go's Time representation and calendar arithmetic"
+      - "TestStdDifferentialZones: ok; ~6000 lines per run x 7 runs (TZ=Australia/Sydney, :America/New_York, empty, UTC, /usr/share/zoneinfo/Asia/Tokyo, Bogus/Zone, unset) over 39 zones/names, transition edges, random instants, Date across DST, ZoneBounds"
+      - "Copy decision recorded in 0035 Implementation notes with measurements (Hour(): UTC 18 vs Go 13 ns; loaded zone 76-82 vs 13-29 ns; arc clone+drop 13.5 ns per copy): Time Copy, locations interned"
+      - "error cases: unknown time zone X, time: invalid location name, is a directory, not a directory, malformed time zone information (truncated TZif data) match Go in the differential test and testdata/run/time_zones.go (golden equals its Go equivalent)"
+      - "make check: all packages ok except a fixture picked up mid-edit, then go test ./internal/driver ok (572s); GBC_SANITIZE=1 time fixtures (std_time, time_zones, lifetimes*) ok"
+      - "commit e7cb443"
   - id: T2
     description: "Calendar time (decision 1): fields, arithmetic, Time.String, Month/Weekday strings"
     deps: [T1]
