@@ -10,8 +10,7 @@ import (
 func main() {
 	words := []string{"Go", "Gbc"}
 	fmt.Println(strings.Join(text.Apply(words[:], text.Shout)[:], &" "))
-	f := text.Whisper
-	fmt.Println(f("QUIET"))
+	fmt.Println(text.Whisper("QUIET"))
 	fmt.Println(text.Twice(&"ab"))
 	g := text.Shout
 	if len(words) > 1 {

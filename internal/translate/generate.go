@@ -26,6 +26,7 @@ func (t *translator) generate() []*rendered {
 		t.genTypes(f)
 		t.genConstraints(f)
 		t.genHeapLocals(f)
+		t.genFuncAliases(f)
 		t.genIfacePrint(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)

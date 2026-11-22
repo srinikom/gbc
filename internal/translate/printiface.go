@@ -123,15 +123,18 @@ func (t *translator) planIfacePrint() {
 			if !ok {
 				return true
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
+			fn := t.calleeFunc(call) // fmt.F, or an alias of it (funcaliases.go)
+			if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "fmt" {
 				return true
 			}
-			fn, ok := t.info.Uses[sel.Sel].(*types.Func)
-			if !ok || fn.Pkg() == nil || fn.Pkg().Path() != "fmt" {
-				return true
+			var pkgID *ast.Ident
+			fun := call.Fun
+			if val := t.aliasOf(fun); val != nil {
+				fun = val
 			}
-			pkgID, _ := sel.X.(*ast.Ident)
+			if sel, ok := unparen(fun).(*ast.SelectorExpr); ok {
+				pkgID, _ = sel.X.(*ast.Ident)
+			}
 			first, format := 0, -1
 			switch fn.Name() {
 			case "Println", "Sprintln":

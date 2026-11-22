@@ -171,7 +171,10 @@ items: [ROADMAP.md](../ROADMAP.md).
 * `fmt` function values (`p := fmt.Println`, 0014): `%w` through the
   `fmt.Errorf` value wraps nothing; the `Fprint*` values take a shared
   borrow of the writer (`&*f`), and their writer type is shown as
-  `__gbc_writer`; package-level variables cannot hold them.
+  `__gbc_writer`; package-level variables cannot hold them. The
+  translator inlines Go aliases of them (`var p = fmt.Println`) but does
+  not translate a Go `fmt` value passed as an argument (`run(fmt.Printf)`
+  with a `func(string, ...any)` parameter).
 * Diagnostics for conflicts inside a single statement point at the statement
   start rather than the specific operand.
 * Views borrow the whole source slice: two `mutview`s of disjoint halves

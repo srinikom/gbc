@@ -1,0 +1,26 @@
+// Function aliases (M37, docs/design/0032-shared-closures.md decision 7):
+// a variable bound to a named function and never assigned again is
+// another name for it. The translator removes it and calls the function
+// directly, so fmt's arguments are formatted as in a direct call.
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+type point struct{ x, y int }
+
+func double(n int) int { return n * 2 }
+
+func main() {
+	fmt.Println("package alias", 1, strings.Repeat(&"ab", 2))
+	pt := point{1, 2}
+	fmt.Printf("%v %d\n", pt, pt.x)
+	fmt.Println(fmt.Sprint("a", 1, pt), double(21))
+	fmt.Println(strings.ToUpper(&"loud"))
+	// reassigned: stays a value
+	f := double
+	f = func(n int) int { return n + 1 }
+	fmt.Println(f(1))
+}

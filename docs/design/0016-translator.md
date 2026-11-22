@@ -147,6 +147,13 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   literal and never reassigned, takes the parameter modes from GBC's
   diagnostic (`func(a ref[string], b ref[string]) int`); direct calls of
   the local borrow their arguments.
+* **Function aliases (M37, 0032 decision 7).** A variable bound to a
+  named function and never assigned or addressed (`var p = fmt.Println`
+  at package level, `p := fmt.Println`, `twice := double`) is removed and
+  its uses call the function directly (`fmt.Println(...)`), so fmt's
+  arguments are handled as in a direct call. Shared-callable closures
+  (0032 decisions 1-2) and recursive closures (decision 3) need no
+  rewriting: GBC infers them from the Go shape.
 * **Channels.** A channel variable passed to a goroutine or another
   owner and used afterwards gets `clone(ch)` (exact, see above).
 * **Error wrapping (M27, 0028 decision 6).** `fmt.Errorf` with `%w`

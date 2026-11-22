@@ -1,6 +1,6 @@
 # 0032 — Shared-callable closures, recursive closures, fmt function values
 
-Status: accepted (M37, 2026-11-21). Builds on 0004 (closures), 0010 (scoped
+Status: implemented (M37, 2026-11-21). Builds on 0004 (closures), 0010 (scoped
 goroutines), 0019 (variadics), 0014 (fmt).
 
 ## Motivation
@@ -223,6 +223,11 @@ covering these are updated in the same commits.
   formatter, Go's value type name), so it prints like the value;
   concrete type assertions and type switches compare descriptor ids
   instead of addresses so both descriptors match. 0014 lists the types.
+* Decision 7 (M37 T7): `internal/translate/funcaliases.go` inlines
+  aliases of named functions; shared-callable and recursive closures
+  translate unchanged. A Go `fmt` value passed as an argument
+  (`run(fmt.Printf)` with a `func(string, ...any)` parameter) is not
+  translated: the parameter type would need borrowed arguments.
 
 ## Unresolved questions
 

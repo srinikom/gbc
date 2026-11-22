@@ -394,9 +394,19 @@ func counter() *func() int {      // owning closure: type *func
 * An `&func` literal **owns** its environment. Captures are moved or
   copied in, so the enclosing function doesn't see later updates (Go
   would).
-* Recursive closures (`var f func(); f = func() { f() }`) are rejected.
-  A closure may return a reference; the result borrows from the closure
+* A closure that only reads its captures can be called while other
+  closures hold it, and `wg.Go` goroutines can share it when its captures
+  are thread-safe (`0032-shared-closures.md`). A closure that writes a
+  capture is exclusive: one holder at a time.
+* Recursive closures work as in Go when the variable is declared first
+  and assigned once (`var fib func(int) int; fib = func(n int) int { ...
+  fib(n-1) ... }`). The variable can't be reassigned, and the closure
+  can't pass itself on as a value.
+* A closure may return a reference; the result borrows from the closure
   and its arguments (`0008-lifetimes.md`).
+* `fmt`'s print functions are values too (`p := fmt.Println`). Calls
+  through them borrow the arguments, and the output is the same as a
+  direct call's.
 
 ## 7. Deterministic cleanup
 

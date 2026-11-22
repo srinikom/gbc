@@ -138,18 +138,19 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 }
 
 type translator struct {
-	tparamArg  bool                     // adapting an argument borrowed even when Copy (type parameter or interface parameter)
-	copyableTP map[*types.TypeName]bool // type parameters constrained with copyable (constraints.go)
-	heapLocals map[*types.Var]bool      // locals whose address is returned: boxes (heaplocals.go)
-	litModes   map[*types.Var]mode      // parameters of literals passed as library callbacks (callbacks.go)
-	showArgs   map[ast.Expr]*showArg    // printed interface arguments (printiface.go)
-	opts       Options
-	fset       *token.FileSet
-	files      []*ast.File
-	srcs       [][]byte
-	names      []string
-	pkg        *types.Package // the root package
-	info       *types.Info
+	tparamArg   bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
+	copyableTP  map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
+	funcAliases map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
+	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
+	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
+	showArgs    map[ast.Expr]*showArg     // printed interface arguments (printiface.go)
+	opts        Options
+	fset        *token.FileSet
+	files       []*ast.File
+	srcs        [][]byte
+	names       []string
+	pkg         *types.Package // the root package
+	info        *types.Info
 
 	// modules (0031): the translated packages in dependency order (root
 	// last), the package of each file, and the file being generated
@@ -344,6 +345,7 @@ func (t *translator) run() *Result {
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
 	t.unprintable()
+	t.planFuncAliases()
 	t.planIfacePrint()
 	t.planHeapLocals()
 	t.planMutexes()
@@ -768,6 +770,9 @@ func (t *translator) calleeFunc(call *ast.CallExpr) *types.Func {
 func (t *translator) funcOf(e ast.Expr) *types.Func {
 	switch f := unparen(e).(type) {
 	case *ast.Ident:
+		if val := t.aliasOf(f); val != nil {
+			return t.funcOf(val) // an inlined alias (funcaliases.go)
+		}
 		fn, _ := t.info.Uses[f].(*types.Func)
 		return fn
 	case *ast.SelectorExpr:

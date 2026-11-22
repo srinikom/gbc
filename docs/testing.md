@@ -83,7 +83,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 87 programs, 673 `// ERROR category "message"`
+* `testdata/fail/` — 87 programs, 675 `// ERROR category "message"`
   annotations covering: shared-callable closures' unsafe neighbours,
   closures moved into goroutines with non-Sync captures, and `func` values
   of unknown environment called from goroutines, recursive closures'
@@ -160,7 +160,8 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  33 Go programs in `testdata/translate/` (shapes with value/pointer
+  34 Go programs in `testdata/translate/` (function aliases
+  `var p = fmt.Println` inlined (M37), shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
   owning closures, embedded structs, a struct-field `sync.Mutex`,
@@ -231,8 +232,8 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M37 T5): 36 `ok`, 2 `unordered`,
-  1 `shape`, 44 `rejected` (M34, M37-M42), 1 `go-fails` (json),
+  runs the 14 marked `quick`. Status (M37 T7): 37 `ok`, 2 `unordered`,
+  1 `shape`, 43 `rejected` (M34, M37-M42), 1 `go-fails` (json),
   1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic

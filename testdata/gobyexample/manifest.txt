@@ -75,7 +75,7 @@ sorting-by-functions rejected:M38-go-language-gaps
 spawning-processes rejected:M40-files-and-processes
 stateful-goroutines rejected:M41-utility-packages
 string-formatting rejected:M41-utility-packages
-string-functions rejected:M37-gobyexample-translator
+string-functions ok
 strings-and-runes ok quick
 struct-embedding rejected:M38-go-language-gaps
 structs ok
