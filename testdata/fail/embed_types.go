@@ -44,6 +44,21 @@ type Mutating interface{ Get(mut) int }
 
 type WrapM struct{ Mutating }
 
+// a method declared on a named interface type is an error, and is not
+// promoted through an embedding (FuzzCompile crash, 2026-11-21)
+type Named interface{ Named() }
+
+type NI Named
+
+func (n mut[NI]) Inc() {} // ERROR type "invalid receiver type NI (methods cannot be declared on interface types)"
+
+type WrapNI struct{ NI }
+
+func promotedFromIface() {
+	var x Incer = WrapNI{} // ERROR type "WrapNI does not implement Incer (missing method Inc)"
+	_ = x
+}
+
 func main() {
 	var b Both
 	_ = b.X   // ERROR type "ambiguous selector b.X"

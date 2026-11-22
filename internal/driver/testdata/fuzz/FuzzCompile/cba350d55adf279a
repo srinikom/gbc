@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("package A\ntype S A\ntype WrapS struct{C}\ntype Shower interface{g}\ntype C A\nfunc(mut[C])Inc(){}\ntype WrapC struct{C}\ntype Incer interface{Inc()}\ntype A interface{A()}\nfunc B(){var A0000000=A0000{}\nvar A Incer=WrapC{}}")

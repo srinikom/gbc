@@ -151,7 +151,13 @@ func PromotedMethod(t *Type, name string) *Promoted {
 		cur = embedTarget(StructOf(cur).Fields[i].Type)
 	}
 	if IsIface(cur) {
-		return &Promoted{Path: path, Iface: cur, Index: cur.MethodIndex(name), Recv: cur}
+		i := cur.MethodIndex(name)
+		if i < 0 {
+			// found as a method declared on the named interface type,
+			// which is an error reported at the declaration
+			return nil
+		}
+		return &Promoted{Path: path, Iface: cur, Index: i, Recv: cur}
 	}
 	if cur.Kind == Named && cur.Name.Methods != nil {
 		if f, ok := cur.Name.Methods[name]; ok {
