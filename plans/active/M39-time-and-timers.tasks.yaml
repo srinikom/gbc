@@ -23,10 +23,15 @@ tasks:
     acceptance:
       - "differential test vs Go for Date, fields, Add/AddDate/Sub/Truncate/Round, In, Unix* over a generated set of instants and zones"
       - "fmt.Println of a Time prints Go's format, including the monotonic suffix"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "TestStdDifferentialCalendar: ok; ~16k lines vs Go for Time.String, Unix/UnixMilli/UnixMicro/UnixNano, fields, Sub/Equal/Before/After/Compare, Add/Truncate/Round over 14 durations (incl. 0, negative, min/max), AddDate over 11 offsets, Date round-trip and normalization, over 69 instants (random, year 1, year 9999, leap days) x 8 locations (UTC, FixedZone, 6 loaded zones)"
+      - "testdata/run/time_monotonic.go: Println/%v/%s/%#v of Time equal Go's, including the shape of the ' m=+s' monotonic suffix (kept by Add; dropped by Round(0), UTC, In, Local, AddDate, Truncate); golden equals the Go program's output"
+      - "Go by Example time and epoch: shape (GBC_GOBYEXAMPLE=all go test ./internal/translate -run 'TestGoByExample/(time|epoch)$': ok); TestTranslateFail/timeprint ok (rejection narrowed to unexported fields)"
+      - "make check: go test ./internal/driver ok (619s with -timeout 30m; the default 10m timed out); other packages ok; make sanitize ok"
+      - "commit 6cb7427"
   - id: T3
     description: "Format and Parse (decision 3)"
     deps: [T2]
