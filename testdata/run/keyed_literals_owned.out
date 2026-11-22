@@ -1,0 +1,14 @@
+0 nil
+1 a
+2 c
+3 nil
+4 e
+["" "b1" "" "d"]
+[[9] [] [1 2]]
+recovered boom
+drop x0
+drop x3
+end
+drop a
+drop c
+drop e

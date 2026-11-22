@@ -30,6 +30,15 @@ Types may be declared at package level or, since M38, in any block
 ordinary named type with Go's block scope and no methods, and its
 Copy/Drop/Send/Sync properties are computed like any other.
 
+A zero value matters wherever Go fills in values the program did not
+give: struct literals with missing fields, array literals with fewer
+elements and, since M38, keyed array and slice literals with gaps
+(`[]string{2: "c"}`, 0033 decision 2). Each element or field that is not
+given must have a zero value (the last column above): a struct with a
+`Drop` method, or a type parameter that may stand for one, has none, so
+such a literal must give every index ("element type Res has no zero
+value; give every index").
+
 Implicitly copyable ("Copy") types are exactly: scalars, `ref[T]`, `view[T]`, and arrays
 /structs built only from Copy types that do not declare a `Drop` method. Owning
 types are never copied implicitly, regardless of representation size.

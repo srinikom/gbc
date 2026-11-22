@@ -280,6 +280,7 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 				elem := c.typ(at.Elt)
 				c.noRefInside(elem, at.Elt.Pos(), "a slice or array")
 				t = NewArray(elem, int64(len(e.Elts)))
+				t.Len = -1 // [...]: the highest index + 1, set below
 				break
 			}
 		}
@@ -357,20 +358,7 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 			}
 		}
 	case Slice, Array:
-		for _, el := range e.Elts {
-			if kv, ok := el.(*ast.KeyValueExpr); ok {
-				c.unsupported(kv.Pos(), "indexed elements in slice/array literals")
-				continue
-			}
-			c.assign(el, c.expr(el, u.Elem), u.Elem, "slice literal")
-		}
-		if u.Kind == Array {
-			if int64(len(e.Elts)) > u.Len {
-				c.errorf(e.Pos(), diag.Type, "array index %d out of bounds [0:%d]", u.Len, u.Len)
-			} else if int64(len(e.Elts)) < u.Len && !Zeroable(u.Elem) {
-				c.errorf(e.Pos(), diag.Type, "missing array elements: element type %s has no zero value", u.Elem)
-			}
-		}
+		c.listLit(e, u)
 	case Map:
 		seen := map[string]bool{}
 		for _, el := range e.Elts {
@@ -1275,4 +1263,70 @@ func (in *Info) FuncValue(e ast.Expr) *Func {
 		return nil
 	}
 	return in.FuncVals[id]
+}
+
+// listLit checks the elements of a slice or array literal, with Go's
+// index rules for keyed elements (docs/design/0033-go-language-gaps.md
+// decision 2): an index is a non-negative integer constant, an unkeyed
+// element follows the previous index, no index appears twice, and an
+// array's indexes are in bounds. A [...] array's length (Len -1 until
+// now) and a slice's are the highest index + 1. Positions not given are
+// zero values, so the element type must have one.
+func (c *checker) listLit(e *ast.CompositeLit, u *Type) {
+	ellipsis := u.Kind == Array && u.Len < 0
+	keyed := false
+	seen := map[int64]bool{}
+	var idxs []int64
+	idx, length := int64(0), int64(0)
+	for _, el := range e.Elts {
+		val := el
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			keyed = true
+			val = kv.Value
+			k := c.expr(kv.Key, nil)
+			if k.Type.Kind == Invalid {
+				c.expr(val, u.Elem)
+				continue
+			}
+			n, ok := int64(-1), false
+			if k.Mode == Constant && k.Val != nil {
+				if iv := constant.ToInt(k.Val); iv.Kind() == constant.Int {
+					n, ok = constant.Int64Val(iv)
+				}
+			}
+			if !ok || n < 0 || !IsUntyped(k.Type) && !IsInteger(Under(k.Type)) {
+				c.errorf(kv.Key.Pos(), diag.Type, "index %s must be a non-negative integer constant", exprStr(kv.Key))
+				c.expr(val, u.Elem)
+				continue
+			}
+			c.info.Types[kv.Key] = TV{Mode: Constant, Type: TInt, Val: constant.MakeInt64(n)}
+			idx = n
+		}
+		if u.Kind == Array && !ellipsis && idx >= u.Len {
+			c.errorf(val.Pos(), diag.Type, "array index %d out of bounds [0:%d]", idx, u.Len)
+		} else if seen[idx] {
+			c.errorf(el.Pos(), diag.Type, "duplicate index %d in array or slice literal", idx)
+		}
+		seen[idx] = true
+		idxs = append(idxs, idx)
+		c.assign(val, c.expr(val, u.Elem), u.Elem, "slice literal")
+		idx++
+		length = max(length, idx)
+	}
+	if ellipsis {
+		u.Len = length
+	}
+	if u.Kind == Array {
+		length = u.Len
+	}
+	if keyed {
+		c.info.LitIndex[e] = idxs
+	}
+	if int64(len(seen)) < length && !Zeroable(u.Elem) {
+		if keyed {
+			c.errorf(e.Pos(), diag.Type, "element type %s has no zero value; give every index", u.Elem)
+		} else {
+			c.errorf(e.Pos(), diag.Type, "missing array elements: element type %s has no zero value", u.Elem)
+		}
+	}
 }

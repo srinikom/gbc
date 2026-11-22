@@ -488,6 +488,32 @@ func (b *builder) compositeLit(e *ast.CompositeLit, t *types.Type) Rvalue {
 		return &Aggregate{Type: t, Ops: ops}
 	default: // slice or array
 		var ops []Operand
+		if idxs := b.info.LitIndex[e]; idxs != nil {
+			// keyed elements (0033 decision 2): evaluated in source
+			// order, placed at their indexes; the gaps are zero values
+			n := int64(0)
+			for _, i := range idxs {
+				n = max(n, i+1)
+			}
+			if u.Kind == types.Array {
+				n = u.Len
+			}
+			ops = make([]Operand, n)
+			set := make([]bool, n)
+			for k, el := range e.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok {
+					el = kv.Value
+				}
+				ops[idxs[k]] = b.exprTo(el, u.Elem)
+				set[idxs[k]] = true
+			}
+			for i := range ops {
+				if !set[i] {
+					ops[i] = zeroOp(u.Elem)
+				}
+			}
+			return &Aggregate{Type: t, Ops: ops}
+		}
 		for _, el := range e.Elts {
 			ops = append(ops, b.exprTo(el, u.Elem))
 		}

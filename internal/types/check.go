@@ -88,6 +88,7 @@ func newInfo() *Info {
 		Uses:         map[*ast.Ident]Object{},
 		Calls:        map[*ast.CallExpr]*CallInfo{},
 		BorrowTemps:  map[*ast.UnaryExpr]*Type{},
+		LitIndex:     map[*ast.CompositeLit][]int64{},
 		ValueBorrows: map[*ast.UnaryExpr]bool{},
 		MultiArgs:    map[*ast.CallExpr]*MultiArg{},
 		Fields:       map[*ast.SelectorExpr]int{},

@@ -399,6 +399,9 @@ type Info struct {
 	// temporary of this type for the statement and borrows that (0032
 	// decision 5).
 	BorrowTemps map[*ast.UnaryExpr]*Type
+	// LitIndex: the index of each element of a slice or array literal
+	// with keyed elements (0033 decision 2), in source order.
+	LitIndex map[*ast.CompositeLit][]int64
 	// ValueBorrows: every &e inserted for a ...ref[I] argument.
 	ValueBorrows map[*ast.UnaryExpr]bool
 	// LoopDefers holds the defer statements that may run more than once

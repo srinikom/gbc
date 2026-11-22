@@ -92,11 +92,11 @@ func main() {
 	func (t T) M() {}                // syntax error, as in Go: no methods on local types
 }
 
-fs := [3]func(){1: f}              // error: element type func() has no zero value; give every index
+rs := [3]Res{1: {"b"}}             // Res has Drop: error: element type Res has no zero value; give every index
 a := [2]int{0: 1, 0: 2}            // error: duplicate index 0 in array literal (Go's message)
 
-var cbs []func()
-clear(mut(cbs[:]))                 // error: element type func() has no zero value
+var rs []Res
+clear(mut(rs[:]))                  // error: element type Res has no zero value
 ```
 
 ## Ownership invariants
@@ -139,6 +139,15 @@ sorting-by-functions, struct-embedding, pointers, custom-errors, maps.
   body is checked per instance, so each instance has its own local
   type. Local types in generic methods using the receiver's type
   parameters work (the first unresolved question below).
+* Decision 2 (M38 T2): `checker.listLit` computes each element's index
+  (`Info.LitIndex`, only for literals with keys) and a `[...]` array's
+  length; the IR evaluates the elements in source order into an
+  `Aggregate` whose operands are in index order, zero values in the
+  gaps. A panic while the literal is built destroys the elements built
+  so far (they are temporaries of the statement). `func` values and
+  views cannot be array elements in GBC at all, so the element types
+  without a zero value that reach the gap rule are structs with `Drop`
+  and type parameters.
 
 ## Unresolved questions
 
