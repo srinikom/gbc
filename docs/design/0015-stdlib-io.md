@@ -20,11 +20,11 @@ writers *borrow* the stream they wrap.
 | `os` | `Args`, `Exit`, `Getenv`, `LookupEnv`, `ReadFile`, `WriteFile`, `Remove`, `Open`, `Create`, `OpenFile` (`O_RDONLY`, `O_WRONLY`, `O_RDWR`, `O_APPEND`, `O_CREATE`, `O_EXCL`, `O_TRUNC`), `File` (`Read`, `Write`, `WriteString`, `Close`, `Name`, `Fd`), `Stdin`, `Stdout`, `Stderr`, `FileMode`, `PathError`, `ErrNotExist`, `ErrExist`, `ErrPermission`, `ErrClosed`, `IsNotExist`, `IsExist` |
 | `io` | `Reader`, `Writer`, `EOF`, `ErrUnexpectedEOF`, `ReadAll` |
 | `bufio` | `Scanner` (`NewScanner`, `Scan`, `Text`, `Bytes`, `Err`, `Split`, `Buffer`, `ScanLines`, `ScanWords`, `ScanRunes`, `ScanBytes`, `MaxScanTokenSize`, `ErrTooLong`), `Reader` (`NewReader`, `ReadString`, `ReadByte`, `ReadRune`, `UnreadByte`), `Writer` (`NewWriter`, `Write`, `WriteString`, `WriteByte`, `WriteRune`, `Flush`, `Buffered`, `Available`) |
-| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep`; since M39 (0035): `Location`, `UTC`, `Local`, `FixedZone`, `LoadLocation`, `LoadLocationFromTZData`, `Time.In`/`UTC`/`Local`/`Location`/`Zone`/`ZoneBounds`/`IsDST`, `Date`, calendar fields, `Month`, `Weekday`, `AddDate`, `Truncate`, `Round`, `String`, `GoString`, `Format`, `AppendFormat`, layout constants |
+| `time` | `Duration` and its constants (`Nanosecond` … `Hour`), `Duration.String`/`Seconds`/`Milliseconds`/`Microseconds`/`Nanoseconds`/`Minutes`/`Hours`, `Time` (`Now`, `Since`, `Until`, `Sub`, `Add`, `Before`, `After`, `Equal`, `Unix`, `UnixMilli`, `UnixNano`), `Sleep`; since M39 (0035): `Location`, `UTC`, `Local`, `FixedZone`, `LoadLocation`, `LoadLocationFromTZData`, `Time.In`/`UTC`/`Local`/`Location`/`Zone`/`ZoneBounds`/`IsDST`, `Date`, calendar fields, `Month`, `Weekday`, `AddDate`, `Truncate`, `Round`, `String`, `GoString`, `Format`, `AppendFormat`, layout constants, `Parse`, `ParseInLocation`, `ParseError`, `ParseDuration` |
 | `fmt` | adds `Fprint`, `Fprintf`, `Fprintln` to any borrowed `io.Writer` |
 
 Not provided (rejected as undefined names): directories, `os.Stat`,
-`exec`, signals, `time.Format`/`Parse`/timers/tickers (zones since M39),
+`exec`, signals, timers/tickers (zones, `Format`, `Parse` since M39),
 `io.Copy` and the other `io` helpers, `bufio.ReadWriter`, custom
 `bufio.SplitFunc`s with Go's signature (below).
 
@@ -132,8 +132,9 @@ goroutine under the default `-sched=user` (0017). Since M39 (0035)
 `Time` is Go's representation and API: zones (`Location`, T1), calendar
 fields and arithmetic (`Date`, `AddDate`, `Truncate`, `Round`, `In`,
 `Unix*`), `String` with Go's ` m=±s` monotonic suffix, `GoString`
-(fmt's `%#v`), `Format`/`AppendFormat` with Go's layouts and the
-predefined layout constants.
+(fmt's `%#v`), `Format`/`AppendFormat`/`Parse`/`ParseInLocation`
+with Go's layouts, the predefined layout constants and Go's error
+messages (`*ParseError`; T3), `ParseDuration`.
 
 ## Implementation
 

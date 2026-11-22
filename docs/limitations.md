@@ -89,12 +89,16 @@ items: [ROADMAP.md](../ROADMAP.md).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`, time
-  formatting/timers. Time zones (M39, 0035): `*time.Location` is
+  timers. Time zones (M39, 0035): `*time.Location` is
   spelled `time.Location` (a Copy handle to an interned zone; zones are
   never freed, each name loaded once); `LoadLocation` reads only the
   system zoneinfo directories and `$ZONEINFO` as a directory (no zip
   files, no embedded tzdata); a zone lookup takes a read lock (about
-  5x Go's cost for a loaded zone, docs/performance.md). fmt calls
+  5x Go's cost for a loaded zone, docs/performance.md); `Parse` of a
+  value with an offset or abbreviation that is not the location's adds
+  that zone to the table, as `FixedZone` does: the table grows with
+  each distinct (abbreviation, offset) pair, so a program parsing
+  untrusted times can grow it (Go's fixed zones are collected). fmt calls
   `String`/`Error`/`GoString` methods on values in unexported struct
   fields, where Go's fmt prints their fields (the translator rejects
   printing a `time.Time` there). Wrappers borrow their stream (shared), so

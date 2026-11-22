@@ -86,7 +86,7 @@ testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding
 tickers rejected:M39-time-and-timers
 time shape
-time-formatting-parsing rejected:M39-time-and-timers
+time-formatting-parsing shape
 timeouts rejected:M39-time-and-timers
 timers rejected:M39-time-and-timers
 url-parsing rejected:M34-networking

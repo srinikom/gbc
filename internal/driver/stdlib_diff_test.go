@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"math/rand"
@@ -670,6 +671,157 @@ func main() {
 		}
 	}
 	fmt.Fprintln(&w, time.Time{}, time.Time{}.Unix(), time.Time{}.IsZero(), time.UnixMilli(-1).UTC(), time.UnixMicro(1e15).UTC())
+	diffRunEnv(t, src, []diffCase{{env: []string{"TZ=UTC"}, want: w.String()}})
+}
+
+// timeLayouts are the layouts of the Format/Parse differential tests: all
+// of Go's predefined layouts and custom ones covering every element.
+var timeLayouts = []string{time.Layout, time.ANSIC, time.UnixDate, time.RubyDate, time.RFC822, time.RFC822Z,
+	time.RFC850, time.RFC1123, time.RFC1123Z, time.RFC3339, time.RFC3339Nano, time.Kitchen, time.Stamp,
+	time.StampMilli, time.StampMicro, time.StampNano, time.DateTime, time.DateOnly, time.TimeOnly,
+	"Monday, January 2, 2006 at 3:04pm (MST)", "Mon Jan _2 2006 __2 002 15h04m05s", "2006-01-02T15:04:05.000000Z07:00:00",
+	"06/1/2 3:4:5 PM -07", "20060102150405.999999999 Z0700", "Jan 2006 2 15:04:05,000 -07:00:00", "2006 Jan _2 Z070000",
+	"2006-01-02 15:04:05.9 -070000 MST", "Janx Mondayy 2006", "_2006 _2 __2", ".00 ,99 .9 2006", "15:04 03 3 pm PM", "",
+	"literal text only", "2006-01-02 15:04:05.000000000 -0700 MST"}
+
+func timeResult(w io.Writer, t time.Time, err error) {
+	if err != nil {
+		fmt.Fprintln(w, "err:", err)
+		return
+	}
+	fmt.Fprintln(w, t, t.Unix(), t.Nanosecond())
+}
+
+// TestStdDifferentialFormat compares Format, Parse, ParseInLocation and
+// their errors with Go (M39 T3, 0035 decision 3): every layout x
+// instants in several zones, the formatted strings parsed back, and
+// mutations of them (bytes dropped, changed, inserted) for the errors.
+// The program runs with TZ=UTC; Go's side uses ParseInLocation(UTC) for
+// Parse, which then behaves the same.
+func TestStdDifferentialFormat(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip(err)
+	}
+	kol, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Skip(err)
+	}
+	locs := []*time.Location{time.UTC, time.FixedZone("", -34567), ny, kol}
+	r := rand.New(rand.NewSource(23))
+	type inst struct {
+		sec, nsec int64
+		loc       int
+	}
+	var ins []inst
+	for i := 0; i < 24; i++ {
+		ins = append(ins, inst{r.Int63n(5e9) - 2e9, r.Int63n(1e9), i % len(locs)})
+	}
+	ins = append(ins, inst{0, 0, 0}, inst{-62135596800, 0, 0}, inst{253402300799, 999999999, 2}, inst{1710054000, 1000, 2},
+		inst{-62198755200, 5, 1}, inst{1e5, 120000000, 3})
+	var bad []string
+	mutate := func(s string) string {
+		if s == "" {
+			return "x"
+		}
+		b := []byte(s)
+		k := r.Intn(len(b))
+		switch r.Intn(4) {
+		case 0:
+			b = append(b[:k], b[k+1:]...)
+		case 1:
+			b[k] = "0123456789 :.,-+ZAPMSTJanFebMon"[r.Intn(31)]
+		case 2:
+			b = append(b[:k], append([]byte{"9 :.Z+"[r.Intn(6)]}, b[k:]...)...)
+		default:
+			b = append(b, " x"[r.Intn(2)])
+		}
+		return string(b)
+	}
+	var w strings.Builder
+	for li, l := range timeLayouts {
+		for _, x := range ins {
+			tm := time.Unix(x.sec, x.nsec).In(locs[x.loc])
+			s := tm.Format(l)
+			fmt.Fprintf(&w, "%q\n", s)
+			pt, err := time.ParseInLocation(l, s, time.UTC)
+			timeResult(&w, pt, err)
+			pt, err = time.ParseInLocation(l, s, ny)
+			timeResult(&w, pt, err)
+			if (li+int(x.sec))%3 == 0 {
+				m := mutate(s)
+				bad = append(bad, m)
+				pt, err = time.ParseInLocation(l, m, time.UTC)
+				timeResult(&w, pt, err)
+			}
+		}
+	}
+	for _, d := range []string{"1h2m3.5s", "-1.5h", "+300ms", ".5us", "1µs", "2μs", "0", "-0", "", "+", "1", "1x", ".s", "1.s",
+		"9223372036854775807ns", "9223372036854775808ns", "-9223372036854775808ns", "2562047h47m16.854775807s",
+		"2562047h47m16.854775808s", "1.0000000000000000000001h", "3h-1m", "1h 2m", "0.000000001s", "1e3s"} {
+		v, err := time.ParseDuration(d)
+		fmt.Fprintln(&w, v, err)
+	}
+	var ll, il, bl strings.Builder
+	for _, l := range timeLayouts {
+		fmt.Fprintf(&ll, "%q, ", l)
+	}
+	for _, x := range ins {
+		fmt.Fprintf(&il, "{%d, %d, %d}, ", x.sec, x.nsec, x.loc)
+	}
+	for _, b := range bad {
+		fmt.Fprintf(&bl, "%q, ", b)
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"time"
+)
+
+type inst struct {
+	sec, nsec int64
+	loc       int
+}
+
+func result(t time.Time, err error) {
+	if err != nil {
+		fmt.Println("err:", err)
+		return
+	}
+	fmt.Println(t, t.Unix(), t.Nanosecond())
+}
+
+func main() {
+	ny, _ := time.LoadLocation(&"America/New_York")
+	kol, _ := time.LoadLocation(&"Asia/Kolkata")
+	locs := []time.Location{time.UTC, time.FixedZone(&"", -34567), ny, kol}
+	layouts := []string{` + ll.String() + `}
+	ins := []inst{` + il.String() + `}
+	bad := []string{` + bl.String() + `}
+	nb := 0
+	for li := range layouts {
+		l := &layouts[li]
+		for _, x := range ins {
+			s := time.Unix(x.sec, x.nsec).In(locs[x.loc]).Format(l)
+			fmt.Printf("%q\n", s)
+			result(time.Parse(l, &s))
+			result(time.ParseInLocation(l, &s, ny))
+			if (li+int(x.sec))%3 == 0 {
+				result(time.Parse(l, &bad[nb]))
+				nb++
+			}
+		}
+	}
+	durs := []string{"1h2m3.5s", "-1.5h", "+300ms", ".5us", "1µs", "2μs", "0", "-0", "", "+", "1", "1x", ".s", "1.s",
+		"9223372036854775807ns", "9223372036854775808ns", "-9223372036854775808ns", "2562047h47m16.854775807s",
+		"2562047h47m16.854775808s", "1.0000000000000000000001h", "3h-1m", "1h 2m", "0.000000001s", "1e3s"}
+	for i := range durs {
+		v, err := time.ParseDuration(&durs[i])
+		fmt.Println(v, err)
+	}
+}
+`
 	diffRunEnv(t, src, []diffCase{{env: []string{"TZ=UTC"}, want: w.String()}})
 }
 

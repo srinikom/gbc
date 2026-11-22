@@ -38,7 +38,9 @@ tasks:
     acceptance:
       - "differential test vs Go over layouts (all predefined constants and custom ones) x instants; Parse errors match Go's messages"
       - "fuzz target for Parse against Go 120 s clean"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
     evidence: []
   - id: T4
     description: "Channel timers in the scheduler (decisions 4-5): After, Tick, Timer, Ticker, AfterFunc, collection with the channel, deadlock detection"

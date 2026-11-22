@@ -78,7 +78,8 @@ README.md §Testing and `make help`. Fixture conventions:
   flags, widths, precisions, `*` operands and `%#v` for integers, floats
   and strings (run-time and constant formats), and the library
   iterators (`strings.SplitSeq`/`FieldsSeq`/`Lines`, `slices` and `maps`
-  iterators with early exits, M38), calendar time (M39 T2: `String`,
+  iterators with early exits, M38), `Format`/`Parse`/`ParseDuration` (M39 T3: 34 layouts x 30 instants,
+  parsed back and mutated; ~450 Go error messages), calendar time (M39 T2: `String`,
   fields, `Add`/`AddDate`/`Sub`/`Truncate`/`Round`, `In`, `Unix*` over 69
   instants x 8 zones), and time zones (M39: zones of both
   hemispheres, transition edges, `Date` across DST gaps, error texts,
@@ -254,16 +255,22 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M39 T2): 44 `ok`, 2 `unordered`,
-  4 `shape` (pointers prints an address; time and epoch print the
-  clock), 33 `rejected` (M34, M39-M42), 1 `go-fails` (json), 1 `no-main`.
+  runs the 14 marked `quick`. Status (M39 T3): 44 `ok`, 2 `unordered`,
+  5 `shape` (pointers prints an address; time, epoch and
+  time-formatting-parsing print the clock), 32 `rejected` (M34,
+  M39-M42), 1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
 * Robustness: `FuzzCompile` (several runs clean after fixes, last after
   M21: 2.3M executions; the crashes it found in M7 and M21 are kept as a corpus regression in
   `internal/driver/testdata/fuzz`), `TestMutations`
-  (every single-line deletion of every fixture).
+  (every single-line deletion of every fixture). `FuzzTimeParse` (M39
+  T3) compares `time.Parse`/`ParseInLocation` results and errors with
+  Go's for arbitrary layouts and values through one long-running GBC
+  program per worker (`go test ./internal/driver -run '^$' -fuzz
+  FuzzTimeParse`; 120 s, 3.1M executions, clean); without `-fuzz` it
+  checks its seeds (every layout).
 * Sanitizers: all run fixtures pass under `-fsanitize=address,undefined`
   (`GBC_SANITIZE=1 CC=/usr/bin/gcc go test ./internal/driver -run TestRunFixtures`)
   and ThreadSanitizer (`GBC_SANITIZE=thread`, run under `setarch -R`).
