@@ -1,8 +1,8 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- T1-T5 done. T6 (os/signal) is BLOCKED (see Blockers) and back to todo: the implementation is complete in the working tree (uncommitted) and correct in plain and ASan builds, but its fixture hangs under ThreadSanitizer with the user-space scheduler, so the acceptance item "make tsan green" fails. Stopped per AGENTS.md "When stuck"; T7 depends on T6.
-- For the human: 0036 decision 3 says a //go:embed []byte is "owned, mutable as in Go"; GBC globals are read-only after initialization, so T3 kept it read-only (safe direction). Confirm, or plan a change.
+- T1-T6 done. Next: T7 (translator stdPkgs, gobyexample manifest, docs).
+- 0036 decision 3 amended 2026-11-22 (human): an embedded []byte stays read-only.
 - Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
 
 ## Decisions  (append-only, one line each)
@@ -18,6 +18,7 @@
 - 2026-11-22 (T3): the embedded []byte stays read-only (all globals are); deviation from 0036's wording, flagged in Current State.
 - 2026-11-22 (T4): regular-file I/O skips the handoff (decision 4's direct path) using a per-File flag from fstat at open; open itself keeps the handoff (a FIFO open blocks). Scheduler blocking tests must make the blocked goroutine signal that it runs before main's loop, or with one processor they pass without the handoff.
 - 2026-11-22 (T5): exec copies non-file stdio in Wait with poll in the calling goroutine (no helper goroutines), so the Cmd keeps owning its streams; *os.File stdio is passed to the child directly. io.Closer's Close is a mutating method (Close(mut) error), which *os.File implements.
+- 2026-11-22 (T6): os/signal uses a self-pipe and a dispatcher goroutine (runtime-service goroutine, gbc_sysg) instead of decision 7's sigwaitinfo thread; under tsan its fixture runs on the threads runtime only (plan change, human).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -30,7 +31,7 @@
 
 ## Blockers
 
-- 2026-11-22, M40/T6, tsan hang (open). Uncommitted T6 work in the tree: stdlib/_src/os/signal/signal.go; os.Signal/Interrupt/Kill (os/proc.go); runtime/gbc_std.h (self-pipe handler, sysSetHandler/sysIgnored/sysWaitSignal/sysChanID); runtime/gbc_rt.h (gbc_sysg runtime-service goroutine count, gbc_exiting); internal/codegen/conc.go (a goroutine's argument record is freed before its function runs, so a never-returning goroutine leaks nothing); internal/types/check.go (extern ref[chan T] parameter); internal/types/pkg.go (std globals may hold interface values); gcfree allowlist (pause); testdata/run/signal_notify.go(+.out, equal to the Go program's output); docs 0014/0015/0036/limitations/testing.
+- (resolved 2026-11-22 by plan change: `// tsan: threads`) 2026-11-22, M40/T6, tsan hang. Uncommitted T6 work in the tree: stdlib/_src/os/signal/signal.go; os.Signal/Interrupt/Kill (os/proc.go); runtime/gbc_std.h (self-pipe handler, sysSetHandler/sysIgnored/sysWaitSignal/sysChanID); runtime/gbc_rt.h (gbc_sysg runtime-service goroutine count, gbc_exiting); internal/codegen/conc.go (a goroutine's argument record is freed before its function runs, so a never-returning goroutine leaks nothing); internal/types/check.go (extern ref[chan T] parameter); internal/types/pkg.go (std globals may hold interface values); gcfree allowlist (pause); testdata/run/signal_notify.go(+.out, equal to the Go program's output); docs 0014/0015/0036/limitations/testing.
   - Works: plain and ASan builds, user and threads schedulers: 256/256 parallel runs pass with golden output and a balanced leak check; tsan with the threads scheduler: 24/24.
   - Fails: tsan + user-space scheduler: 15-50% of runs hang at `self(SIGINT); <-sigs` (the second self-signal). Instrumented: the C handler never runs for that signal (no pipe write; dispatcher blocked in read; workers idle). Cause: tsan defers an async signal that lands outside an intercepted call and runs it only when the same tsan *fiber* next leaves an interceptor; the user scheduler runs goroutines on tsan fibers and parks threads in raw futex calls.
   - Tried (all reverted): (1) under GBC_TSAN, cap futex waits at 10ms and call usleep(0) afterwards: hangs fell from ~50% to ~10%; (2) plus strlen() on every fiber switch: no further gain (7/48); (3) usleep(0) when leaving g0 (theory: main thread's g0 takes the signal, then runs the dispatcher, which blocks the thread in read): still 9/64.
@@ -58,4 +59,7 @@
 
 ### Session: 2026-11-22, implementation (T6, blocked)
 - os/signal implemented (self-pipe and dispatcher goroutine); fixture equals Go's output in plain/ASan builds; tsan + user scheduler hangs (Blockers). Three fix attempts reverted; T6 back to todo; stopped.
+
+### Session: 2026-11-22, decisions review with the human, then T6
+- Human chose: tsan threads-only directive for signal_notify (plan change), keep embedded []byte read-only (0036 amended), borrowed-interface fix A now with B queued, plus housekeeping (tsan timeout, M39 bugs, queue ErrX = pkg.Sentinel, close out M37-M39). T6 committed (98cf872); full tsan and ASan over run and release fixtures green.
 

@@ -81,8 +81,14 @@ tasks:
     acceptance:
       - "run fixtures: Notify with self-kill of SIGINT/SIGTERM, Stop, Ignore; NotifyContext if M39 is done, else recorded in Progress"
       - "make tsan green"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "testdata/run/signal_notify.go (+.out): Notify with SIGTERM and SIGINT sent to self (a goroutine and main receiving), a channel registered twice, Stop (another channel still receives, the stopped one gets nothing), Ignore/Ignored (SIGHUP survived), Notify undoing Ignore, Reset, NotifyContext canceled by SIGUSR2 and by stop; golden identical to the Go program's output; leak check balanced"
+      - "stress: plain and ASan builds, user and threads runtimes: 256/256 parallel runs pass"
+      - "GBC_SANITIZE=thread go test -run 'TestRunFixtures|TestReleaseFixtures': ok (65.8 s; signal_notify on the threads runtime per the 2026-11-22 plan change); GBC_SANITIZE=1 same set: ok (185.7 s)"
+      - "make check: green; commit 98cf872"
   - id: T7
     description: "Translator mappings, manifest flips, docs, milestone acceptance"
     deps: [T3, T5, T6]
