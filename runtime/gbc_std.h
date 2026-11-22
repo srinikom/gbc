@@ -13,6 +13,10 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <spawn.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -488,6 +492,153 @@ static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off, bool 
 	return e ? -e : done;
 }
 static inline int64_t gbc_std_os_sysGetpid(void) { return (int64_t)getpid(); }
+/* ---- os/exec and syscall (docs/design/0036-files-processes.md
+ * decisions 5 and 6) ---- */
+
+/* a NUL-separated list (b) as a NULL-terminated argv/envp array; NULL on
+ * allocation failure; free with gbc_free */
+static char **gbc_std_cstrv(gbc_sbview b) {
+	int64_t n = 0;
+	for (int64_t i = 0; i < b.len; i++)
+		if (b.ptr[i] == 0) n++;
+	char **v = (char **)gbc_alloc((n + 1) * (int64_t)sizeof(char *));
+	int64_t k = 0, start = 0;
+	for (int64_t i = 0; i < b.len; i++)
+		if (b.ptr[i] == 0) {
+			v[k++] = (char *)b.ptr + start;
+			start = i + 1;
+		}
+	v[k] = NULL;
+	return v;
+}
+/* pipe: read end | write end << 32, both close-on-exec; or -errno */
+static int64_t gbc_std_os_exec_sysPipe(void) {
+	int fds[2];
+	if (pipe2(fds, O_CLOEXEC) < 0) return -errno;
+	__atomic_add_fetch(&gbc_fds_open, 2, __ATOMIC_RELAXED);
+	return (int64_t)fds[0] | ((int64_t)fds[1] << 32);
+}
+static int64_t gbc_std_os_exec_sysClose(int64_t fd) {
+	int r = close((int)fd);
+	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return r < 0 ? -errno : 0;
+}
+/* posix_spawn of path (no fork: the process may be threaded) with argv
+ * and, if hasEnv, envp (NUL-separated, each terminated); the child's
+ * stdin/stdout/stderr are fd0..fd2 (-1: /dev/null); dir, if not empty,
+ * is its working directory. The pid, or -errno. */
+static int64_t gbc_std_os_exec_sysSpawn(const gbc_string *path, gbc_sbview argv, gbc_sbview env, bool hasEnv, const gbc_string *dir, int64_t fd0, int64_t fd1, int64_t fd2) {
+	char *cpath = gbc_std_cpath(path);
+	if (!cpath) return -EINVAL;
+	char *cdir = dir->len ? gbc_std_cpath(dir) : NULL;
+	char **av = gbc_std_cstrv(argv);
+	char **ev = NULL;
+	extern char **environ;
+	posix_spawn_file_actions_t fa;
+	posix_spawn_file_actions_init(&fa);
+	int64_t fds[3] = {fd0, fd1, fd2};
+	for (int i = 0; i < 3; i++) {
+		if (fds[i] < 0) posix_spawn_file_actions_addopen(&fa, i, "/dev/null", i == 0 ? O_RDONLY : O_WRONLY, 0);
+		else if (fds[i] != i) posix_spawn_file_actions_adddup2(&fa, (int)fds[i], i);
+	}
+	if (cdir) posix_spawn_file_actions_addchdir_np(&fa, cdir);
+	posix_spawnattr_t at;
+	posix_spawnattr_init(&at);
+	/* the child starts with default signal handling and no blocked signals */
+	sigset_t none, all;
+	sigemptyset(&none);
+	sigfillset(&all);
+	posix_spawnattr_setsigmask(&at, &none);
+	posix_spawnattr_setsigdefault(&at, &all);
+	posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+	pid_t pid;
+	int r;
+	if (fd0 == 0 || fd1 == 1 || fd2 == 2) fflush(stdout); /* keep order with fmt.Print */
+	if (hasEnv) ev = gbc_std_cstrv(env);
+	GBC_ENV_LOCK();
+	r = posix_spawn(&pid, cpath, &fa, &at, av, hasEnv ? ev : environ);
+	GBC_ENV_UNLOCK();
+	posix_spawnattr_destroy(&at);
+	posix_spawn_file_actions_destroy(&fa);
+	gbc_free(av);
+	if (ev) gbc_free(ev);
+	if (cdir) gbc_free(cdir);
+	gbc_free(cpath);
+	return r ? -r : (int64_t)pid;
+}
+/* waitpid: the raw wait status, or -errno (a blocking call: the worker
+ * hands its processor over) */
+static int64_t gbc_std_os_exec_sysWait(int64_t pid) {
+	int st = 0, r;
+	gbc_entersyscall();
+	do r = waitpid((pid_t)pid, &st, 0);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_exitsyscall();
+	return r < 0 ? -e : (int64_t)st;
+}
+/* poll of up to three descriptors (fd < 0: none): their revents in
+ * bytes 0, 1, 2 of the result, or -errno */
+static int64_t gbc_std_os_exec_sysPoll(int64_t fd0, int64_t ev0, int64_t fd1, int64_t ev1, int64_t fd2, int64_t ev2) {
+	struct pollfd p[3] = {{(int)fd0, (short)ev0, 0}, {(int)fd1, (short)ev1, 0}, {(int)fd2, (short)ev2, 0}};
+	int r;
+	gbc_entersyscall();
+	do r = poll(p, 3, -1);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_exitsyscall();
+	if (r < 0) return -e;
+	return (int64_t)(p[0].revents & 0xff) | ((int64_t)(p[1].revents & 0xff) << 8) | ((int64_t)(p[2].revents & 0xff) << 16);
+}
+static int64_t gbc_std_os_exec_sysRead(int64_t fd, gbc_sbview p) {
+	ssize_t n;
+	do n = read((int)fd, p.ptr, (size_t)p.len);
+	while (n < 0 && errno == EINTR);
+	return n < 0 ? -errno : (int64_t)n;
+}
+static int64_t gbc_std_os_exec_sysWrite(int64_t fd, gbc_sbview p) {
+	ssize_t n;
+	do n = write((int)fd, p.ptr, (size_t)p.len);
+	while (n < 0 && errno == EINTR);
+	return n < 0 ? -errno : (int64_t)n;
+}
+static int64_t gbc_std_os_exec_sysNonblock(int64_t fd) {
+	int fl = fcntl((int)fd, F_GETFL);
+	if (fl < 0 || fcntl((int)fd, F_SETFL, fl | O_NONBLOCK) < 0) return -errno;
+	return 0;
+}
+static bool gbc_std_os_exec_sysExecutable(const gbc_string *path) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return false;
+	struct stat st;
+	bool ok = stat(c, &st) == 0 && S_ISREG(st.st_mode) && access(c, X_OK) == 0;
+	gbc_free(c);
+	return ok;
+}
+static void gbc_std_os_exec_sysWarn(const gbc_string *msg) {
+	if (!gbc_leakcheck_on()) return;
+	fflush(stdout);
+	fprintf(stderr, "gbc: warning: %.*s\n", (int)msg->len, (const char *)msg->ptr);
+}
+/* syscall.Exec: replaces the process image; returns -errno on failure */
+static int64_t gbc_std_syscall_sysExec(const gbc_string *path, gbc_sbview argv, gbc_sbview env) {
+	char *cpath = gbc_std_cpath(path);
+	if (!cpath) return -EINVAL;
+	char **av = gbc_std_cstrv(argv), **ev = gbc_std_cstrv(env);
+	fflush(stdout);
+	fflush(stderr);
+	execve(cpath, av, ev);
+	int e = errno;
+	gbc_free(av);
+	gbc_free(ev);
+	gbc_free(cpath);
+	return -e;
+}
+static int64_t gbc_std_syscall_sysKill(int64_t pid, int64_t sig) {
+	return kill((pid_t)pid, (int)sig) < 0 ? -errno : 0;
+}
+static inline int64_t gbc_std_syscall_sysGetpid(void) { return (int64_t)getpid(); }
+
 static gbc_string gbc_std_os_sysHostname(void) {
 	char buf[256];
 	gbc_buf b = {0};

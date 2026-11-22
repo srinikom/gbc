@@ -1,0 +1,26 @@
+echo: "hello world\n" <nil>
+combined: "out\nerr\n" exit status 3
+  exit code 3, exited true, stderr ""
+output: "partial\n" exit status 2
+  exit code 2, exited true, stderr "oops\n"
+killed: signal: killed
+  exit code -1, exited false, stderr ""
+exec: "nonexistent-command-xyz": executable file not found in $PATH
+true
+fork/exec /nonexistent/bin: no such file or directory
+true <nil>
+start: <nil>
+grep: "hello grep\nhello again\n" <nil>
+env and dir: "bar\n/\n" <nil>
+chdir /nonexistent-dir: no such file or directory
+to file: <nil>
+  "into a file\n"
+from file: "INTO A FILE\n" <nil>
+copied: <nil>
+  lines: 20000
+exec: not started
+<nil> 0 true exit status 0
+exec: Wait was already called
+exec: already started
+<nil>
+reaped: no such process

@@ -92,7 +92,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). embed (M40 T3, 0036 decision 3): a `//go:embed` `[]byte` variable is
+  a clone of `C` is still received from). os/exec and syscall (M40 T5, 0036 decisions 5-6): `cmd.Stdout =
+  os.Stdout` is not expressible (package-level variables cannot be moved;
+  use `Output`, a pipe, or a file); `Wait` does not close the
+  `StdoutPipe`/`StdinPipe` ends (the caller owns them); no
+  `CommandContext`, `Cancel`, `WaitDelay`, `ExtraFiles`, `SysProcAttr`,
+  `Cmd.Environ`, `LookPath`'s `ErrDot`; `syscall` has only signals,
+  `Exec`, `Kill`, `Getpid` and a few errno texts. embed (M40 T3, 0036 decision 3): a `//go:embed` `[]byte` variable is
   read-only (all GBC globals are: mutate a clone); `embed.FS` lookups are
   linear and opening a file copies it; directive errors point at the
   variable, not the directive; standard-library packages cannot embed. path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;

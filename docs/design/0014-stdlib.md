@@ -29,6 +29,8 @@ programs (and the M14 translator) map onto them directly.
 | `cmp` | `Ordered`, `Less`, `Compare` (since M21; GBC source using type parameters, 0023) |
 | `path` | `Clean`, `Split`, `Join`, `Ext`, `Base`, `IsAbs`, `Dir`, `Match`, `ErrBadPattern` (M40, 0036 decision 2) |
 | `path/filepath` | `Separator`, `ListSeparator`, `Clean`, `Split`, `Join`, `Ext`, `Base`, `Dir`, `IsAbs`, `Match`, `ToSlash`, `FromSlash`, `VolumeName`, `SplitList`, `Abs`, `Rel`, `Glob`, `WalkDir`, `SkipDir`, `SkipAll`, `ErrBadPattern` (M40; Linux paths) |
+| `os/exec` | `Command(name string, arg ...string) *Cmd`; `Cmd` (`Path`, `Args`, `Env`, `Dir`, `Stdin`/`Stdout`/`Stderr` owned interface values, `Process`, `ProcessState`, `Err`, `Run`, `Start`, `Wait`, `Output`, `CombinedOutput`, `StdinPipe`, `StdoutPipe`, `StderrPipe`, `String`), `LookPath`, `Error`, `ExitError` (embeds `*os.ProcessState`; `Stderr`), `ErrNotFound` (M40, 0036 decision 5) |
+| `syscall` | `Signal` (`SIGHUP` … `SIGSYS`, Go's names), `Exec`, `Kill`, `Getpid`, `Errno`, `ESRCH` — a minimal package, not Go's (M40, 0036 decision 6) |
 | `io/fs` | `FileMode` (bits, `String`, `IsDir`, `IsRegular`, `Perm`, `Type`), `FileInfo`, `DirEntry`, `PathError`, `File`, `FS`, `ReadFileFS`, `ReadDirFS`, `ErrInvalid`/`ErrPermission`/`ErrExist`/`ErrNotExist`/`ErrClosed`, `SkipDir`, `SkipAll`, `ValidPath`, `ReadFile`, `ReadDir`, `Stat`, `WalkDir`, `FileInfoToDirEntry`, `FormatDirEntry`, `FormatFileInfo` (M40). `WalkDirFunc` is not declared (GBC has no named function types): the callback type is `func(path ref[string], d fs.DirEntry, err error) error` (0004: a borrowing callback) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;

@@ -13,7 +13,7 @@ import (
 // source includes only these headers, and the linked binary has no
 // garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go"} {
+	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go", "run/exec_commands.go"} {
 		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
 	}
 }
@@ -33,6 +33,9 @@ func checkGCFree(t *testing.T, prog string) {
 		// os files and directories (docs/design/0036-files-processes.md
 		// decision 1): stat and directory reading
 		"dirent.h": true, "sys/stat.h": true,
+		// os/exec and syscall (0036 decisions 5 and 6): posix_spawn,
+		// waitpid, poll
+		"spawn.h": true, "poll.h": true, "sys/wait.h": true,
 		// user-space scheduler (docs/design/0017-scheduler.md): mmap'd
 		// goroutine stacks, futexes, the stack-overflow signal handler
 		"sched.h": true, "signal.h": true, "sys/mman.h": true, "sys/syscall.h": true, "linux/futex.h": true}
@@ -53,7 +56,7 @@ func checkGCFree(t *testing.T, prog string) {
 	// docs/design/0014-stdlib.md), POSIX I/O and clocks (0015), memory
 	// mappings, futexes and signals for the scheduler (0017), POSIX files,
 	// directories, the environment and process information (0036)
-	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|__.*|_.*)$`)
+	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|pipe2|fcntl|fcntl64|access|posix_spawn|posix_spawn_file_actions_[a-z0-9_]+|posix_spawnattr_[a-z_]+|sigfillset|waitpid|poll|execve|kill|__.*|_.*)$`)
 	for _, line := range strings.Split(string(nm), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {

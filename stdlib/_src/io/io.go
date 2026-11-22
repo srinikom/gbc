@@ -18,6 +18,24 @@ type Writer interface {
 	Write(p view[byte]) (int, error)
 }
 
+// Closer closes a stream; the method is mutating (0005), as closing
+// changes the stream (*os.File implements it).
+type Closer interface {
+	Close(mut) error
+}
+
+// ReadCloser groups Read and Close (exec's StdoutPipe and StderrPipe).
+type ReadCloser interface {
+	Reader
+	Closer
+}
+
+// WriteCloser groups Write and Close (exec's StdinPipe).
+type WriteCloser interface {
+	Writer
+	Closer
+}
+
 // EOF is returned by Read when no more input is available.
 var EOF = errors.New("EOF")
 

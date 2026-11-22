@@ -163,4 +163,16 @@ examples above.
   level variables are read-only"); mutate a `clone`. Opening an
   `embed.FS` file copies its contents. `import _ "embed"` is accepted
   (the only blank import GBC allows).
+* **Decisions 5 and 6 (T5).** `posix_spawn` with file actions (stdio,
+  `Dir` via `addchdir_np`), default signal dispositions and an empty
+  signal mask in the child; `waitpid` and `poll` hand the processor over.
+  A `Stdin`/`Stdout`/`Stderr` whose dynamic value is an `*os.File` is
+  given to the child as is; any other reader or writer (and `Output`'s
+  buffers) is copied by `Wait` through a pipe with `poll`, in the calling
+  goroutine, so the `Cmd` keeps owning its streams and no helper
+  goroutine is needed. Pipe ends from `StdinPipe`/`StdoutPipe` are owned
+  `*os.File`s (`io.WriteCloser`/`io.ReadCloser`); `Wait` does not close
+  them (the caller owns them; Go closes them). `Drop` of a started,
+  unwaited `Cmd` waits for the process and, under the leak check, prints
+  `gbc: warning: exec.Cmd ... destroyed after Start without Wait`.
 

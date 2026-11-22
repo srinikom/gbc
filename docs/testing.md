@@ -5,8 +5,11 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 145 programs, golden stdout, built with the leak check
-  (including //go:embed (M40 `embed_files`: string, []byte and embed.FS
+* `testdata/run/` — 147 programs, golden stdout, built with the leak check
+  (including os/exec and syscall (M40 `exec_commands`: Output,
+  CombinedOutput, ExitError codes and signals, pipes, Env/Dir, files and
+  copied readers/writers as stdio, misuse errors, a dropped started Cmd
+  reaped; `syscall_exec`: exec of echo; Go-equivalent output), //go:embed (M40 `embed_files`: string, []byte and embed.FS
   with globs, directories, all:, several and quoted patterns, data in
   `run/embed_data/`, Go-equivalent output), path/filepath and io/fs (M40 `filepath_walk`: WalkDir order
   with SkipDir/SkipAll, Glob, os/fs type and error identity,

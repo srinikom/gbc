@@ -1,0 +1,4 @@
+before exec, pid known: true
+interrupt terminated signal 99
+failed exec: no such file or directory
+from echo
