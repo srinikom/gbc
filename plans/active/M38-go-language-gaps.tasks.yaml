@@ -21,8 +21,13 @@ tasks:
       - "run fixtures (gocompat): [...]int{100, 3: 400, 500}, []string{2: \"c\"}, keyed literals of owned elements with gaps under -leakcheck"
       - "fail fixtures: duplicate index, non-constant index, gaps with an element type without zero value"
       - "0001 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixture testdata/run/keyed_literals.go (gocompat): [...]int{100, 3: 400, 500} (len 5), []string{2: \"c\"}, an array with keys out of order, element calls evaluated in source order, a constant-named index, rune indexes; TestGoCompat and TestRunFixtures PASS. testdata/run/keyed_literals_owned.go: boxes of a Res with Drop and strings with gaps (nil / \"\"), nested slices, a panic while a keyed literal is built destroying the elements built so far; leak check clean; golden equals the equivalent Go program. make sanitize RUN='TestRunFixtures/keyed_literals.*$' ok. Commit 5bbbd6a"
+      - "fail fixtures testdata/fail/keyed_literals.go (duplicate index, also via an unkeyed successor; non-constant, negative, string and fractional indexes; array index out of bounds; gaps with element types without zero value: a struct with Drop in an array and a slice, a type parameter; every index given accepted) and keyed_literals_move.go (element moved in). TestFailFixtures PASS"
+      - "0001 (zero values in keyed literals), 0033 implementation notes and examples, testing.md updated. make check green"
   - id: T3
     description: "new(expr), errors.AsType and clear (decisions 3-5)"
     deps: []

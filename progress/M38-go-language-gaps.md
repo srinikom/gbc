@@ -1,7 +1,7 @@
 # Progress: M38-go-language-gaps
 
 ## Current State  (rewritten each session)
-- T1 done (local types, 037654d). Next: T2 (keyed array and slice literals).
+- T1 done (local types, 037654d), T2 done (5bbbd6a, keyed literals). Next: T3 (new(expr), errors.AsType, clear).
 - Known for T6 (translator): helpers the translator hoists to package level (_box_T) cannot name a local type; translating Go by Example sorting-by-functions needs that handled.
 
 ## Decisions  (append-only, one line each)
@@ -24,3 +24,6 @@
 
 ### Session: 2026-11-21, implementation (T1)
 - Local type declarations; run (gocompat + GBC) and fail fixtures; docs. make check green.
+
+### Session: 2026-11-21, implementation (T2)
+- Keyed array/slice literals; run (gocompat + owned/panic) and fail fixtures; docs. make check green.
