@@ -282,6 +282,14 @@ static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sys
 static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }
 static inline int64_t gbc_std_time_monoStart(void) { return gbc_time_startnano(); }
+/* context keys (stdlib/_src/context): borrowed any values, compared like
+ * Go's == for the dynamic types GBC compares (basic types, empty structs) */
+static inline bool gbc_std_context_keyComparable(gbc_iface a) { return a.vt && a.vt->type->eq; }
+static inline bool gbc_std_context_keyEqual(gbc_iface a, gbc_iface b) {
+	if (!a.vt || !b.vt) return !a.vt && !b.vt;
+	if (a.vt->type->id != b.vt->type->id || !a.vt->type->eq) return false;
+	return a.vt->type->eq(a.data, b.data);
+}
 /* timers (stdlib/_src/time/timers.go): a handle is the gbc_timer pointer */
 #ifdef GBC_THREADS
 static inline int64_t gbc_std_time_timerNew(int64_t d, int64_t period) { return (int64_t)(intptr_t)gbc_timer_new(d, period, NULL); }

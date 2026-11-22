@@ -1,6 +1,6 @@
 # 0035 — Calendar time, timers and context
 
-Status: accepted (M39, 2026-11-21); decision 2 implemented (M39 T1); decision 6's clone(ctx) relies on 0039 (cloneable interfaces). Builds on 0010 (channels), 0014 (stdlib),
+Status: accepted (M39, 2026-11-21); decisions 2-6 implemented (M39 T1-T5); decision 6's clone(ctx) relies on 0039 (cloneable interfaces). Builds on 0010 (channels), 0014 (stdlib),
 0017 (scheduler).
 
 ## Motivation
@@ -115,6 +115,44 @@ Taken in the 2026-11-21 planning session.
   hemispheres and odd rules, transition edges, `Date` across gaps and
   overlaps, `ZoneBounds`, error texts, `Local` under six `TZ` values,
   truncated TZif data).
+* **Decision 6 (T5): `context`** (`stdlib/_src/context`). `Context` is a
+  cloneable interface (0039) whose implementations hold `arc` handles to
+  immutable nodes; a cancelable context's state is a separate
+  `arc[mutex[cstate]]` (code, cause, Done channel, children's states,
+  AfterFunc functions, deadline timer). A parent's state holds its live
+  children's states and a child's node its parent's handle; states never
+  point up, so trees are freed when their handles go. Canceling closes
+  Done, stops the deadline timer (a `time.AfterFunc`), starts the
+  AfterFunc functions (one goroutine each) and cancels the children
+  after releasing the lock; a cancel function also removes its context
+  from the parent's state. A parent implemented outside the package is
+  watched by a goroutine, as in Go. Signatures where GBC differs from
+  Go:
+  * `Value(key any) ref[any]`: the value stays in the context; the
+    result borrows the context (a nil interface if absent). Keys are
+    compared by dynamic type and `==` (descriptor `gbc_type.eq`, set for
+    basic types and empty structs); `WithValue` panics with Go's "key
+    is not comparable" for other keys. Empty-struct keys are written
+    boxed (`&ctxKey{}`), as any struct converted to an interface.
+  * `Cause(c ref[Context])` and `AfterFunc(c ref[Context], f *func()) (stop *func() bool)`
+    borrow the context; `With*` take the parent (the child keeps it:
+    `WithCancel(clone(ctx))` to keep using `ctx`).
+  * A cause given to a `CancelCauseFunc` (or `With*Cause`) is kept in
+    an `arc[error]`; `Cause` returns `Canceled`/`DeadlineExceeded` as
+    themselves and a program's cause wrapped (printing and `errors.Is`
+    see the original; `==` with the original does not hold, since
+    errors cannot be copied).
+  * `CancelFunc` is `*func()` and `CancelCauseFunc` `*func(cause error)`
+    (named types; converting a func literal needs the explicit
+    conversion inside the package, and a `CancelFunc` is not assignable
+    to a `*func()` parameter: limitation).
+  * `String` of Background/TODO/WithCancel/WithDeadline/WithoutCancel
+    contexts matches Go's except that `WithDeadline` prints like
+    `WithCancel`'s name (Go adds the deadline and remaining time) and
+    `WithValue` prints a non-string key or value as `<not Stringer>`
+    (Go prints the type name).
+  * Externs `keyEqual`/`keyComparable` take `ref[any]` (0014 Extern
+    ABI).
 
 ## Accepted examples
 

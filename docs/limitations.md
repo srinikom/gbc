@@ -92,7 +92,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). Time zones (M39, 0035): `*time.Location` is
+  a clone of `C` is still received from). context (M39, 0035 decision 6): `Value` returns a borrow
+  (`ref[any]`); keys must be basic types or empty structs; `Cause`
+  returns a program's cause wrapped (`errors.Is` works, `==` does not);
+  a `CancelFunc` cannot be passed where a `*func()` is expected (named
+  owning-closure types are not assignable to their underlying type);
+  `WithDeadline`/`WithValue` contexts print less than Go's. Time zones (M39, 0035): `*time.Location` is
   spelled `time.Location` (a Copy handle to an interned zone; zones are
   never freed, each name loaded once); `LoadLocation` reads only the
   system zoneinfo directories and `$ZONEINFO` as a directory (no zip

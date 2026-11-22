@@ -80,9 +80,31 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		// one definition per program: interface type tests compare
 		// descriptor addresses (docs/design/0027-build-cache.md)
 		g.proto("extern const gbc_type " + d.name)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, %s, %s, %v, %d };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik)
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, %s, %s, %v, %d, %s };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik, g.typeEqFn(d))
 	})
 	return d
+}
+
+// typeEqFn returns the descriptor's == function for dynamic type d
+// (gbc_teq_dN), or NULL when values of d are not comparable: basic
+// types compare by value, empty structs are always equal.
+func (g *gen) typeEqFn(d *dynInfo) string {
+	u := types.Under(d.t)
+	var body string
+	switch {
+	case u.Kind == types.Struct && len(u.Fields) == 0:
+		body = "(void)a; (void)b; return true;"
+	case types.IsString(u):
+		body = "return gbc_str_eq(*(const gbc_string *)a, *(const gbc_string *)b);"
+	case types.IsBasic(u) && types.Comparable(u):
+		ct := g.ctype(d.t)
+		body = fmt.Sprintf("return *(const %s *)a == *(const %s *)b;", ct, ct)
+	default:
+		return "NULL"
+	}
+	return g.helper("gbc_teq_"+d.tag, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static bool gbc_teq_%s(const void *a, const void *b) { %s }\n", d.tag, body)
+	})
 }
 
 // methodFmt formats through an Error/String method for the verbs Go uses
@@ -387,7 +409,7 @@ func (g *gen) valueVtable(t, it *types.Type) string {
 	desc := "gbc_typev_" + d.tag
 	g.helper(desc, func(b *strings.Builder) {
 		g.proto("extern const gbc_type " + desc)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0 };\n", desc, d.id, cString(types.GoName(t)), g.fmtThunk(t), types.IsString(types.Under(t)))
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s };\n", desc, d.id, cString(types.GoName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
 	})
 	name := fmt.Sprintf("gbc_vtv_%s_%s", d.tag, in.tag)
 	if g.have[name] {

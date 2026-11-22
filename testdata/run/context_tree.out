@@ -1,0 +1,49 @@
+tree:
+  root: <nil>
+  a: <nil>
+  b: <nil>
+  c: <nil>
+  sibling: <nil>
+ after cancelC: context canceled <nil>
+ after cancelA:
+  root: <nil>
+  a: context canceled
+  b: context canceled
+  c: context canceled
+  sibling: <nil>
+ c still has its value: v
+ after cancelRoot:
+  root: context canceled
+  a: context canceled
+  b: context canceled
+  c: context canceled
+  sibling: context canceled
+ names: context.Background.WithCancel context.Background.WithCancel.WithCancel
+goroutines:
+  true true true
+deadlines:
+  timeout fired: context deadline exceeded context deadline exceeded
+  past deadline: context deadline exceeded
+  child keeps the parent's earlier deadline: true true
+  Background has a deadline: false
+  child canceled, parent: context canceled <nil>
+  timeout cause: context deadline exceeded quota exceeded
+values:
+  bob admin <nil>
+  other key type: <nil> <nil>
+  empty struct key: 42
+  through a cancel context: admin
+  WithoutCancel: <nil> bob true
+AfterFunc:
+  stop before cancel: true
+  ran: first
+  stop after it ran: false
+  ran: already canceled false
+  Background stop: true
+  nothing else ran
+causes:
+  context canceled quota exceeded true
+  child: context canceled quota exceeded
+  first cause stays: quota exceeded
+  nil cause: context canceled
+  Background cause: <nil>

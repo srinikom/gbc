@@ -301,8 +301,9 @@ Decisions taken while implementing, within the approved design:
   `[]byte` and adopt the buffer as the string without copying. The
   hidden prelude may declare externs too (`__gbc_errID`). Since M39
   (0035) an extern may also take an owning `*func()` (a `gbc_fnval`
-  moved into the runtime: `time.AfterFunc`) and return a channel (an
-  owned `gbc_chan` handle: a timer's channel).
+  moved into the runtime: `time.AfterFunc`), a `ref[any]` (a
+  `gbc_iface` borrowed for the call: context keys) and return a channel
+  (an owned `gbc_chan` handle: a timer's channel).
 * **Error identity** is a per-`errors.New` id (an atomic counter) stored
   in the prelude's error value; `==` on errors is the C helper
   `gbc_err_eq` (both nil, the same value, or `errors.New` values with

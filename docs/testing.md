@@ -5,8 +5,11 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 141 programs, golden stdout, built with the leak check
-  (including cloneable interfaces (M39 `clone_iface`: clone of
+* `testdata/run/` — 142 programs, golden stdout, built with the leak check
+  (including context (M39 `context_tree`: cancellation trees,
+  timeouts and deadlines, values, AfterFunc, causes, WithoutCancel,
+  workers given `clone(ctx)`; both runtimes, Go-equivalent output),
+  cloneable interfaces (M39 `clone_iface`: clone of
   structs, slices, channels and `arc` behind an interface, nil, `ref[I]`,
   destruction of the shared value on return, early return and panic,
   run-time assertion checks), time (M39: `time_timers` (Stop/Reset, After in select,
@@ -105,8 +108,8 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 95 programs, 723 `// ERROR category "message"`
-  annotations covering: cloneable interfaces (non-cloneable
+* `testdata/fail/` — 96 programs, 726 `// ERROR category "message"`
+  annotations covering: moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,
   defer and return limits, mutating what the iterator borrows, storing

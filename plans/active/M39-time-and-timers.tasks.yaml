@@ -83,7 +83,9 @@ tasks:
     acceptance:
       - "run fixtures: cancellation trees, WithTimeout firing, WithValue lookup, AfterFunc, cancel causes, contexts passed to goroutines with clone"
       - "fail fixture: use of a moved context; make tsan green"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-22
     evidence: []
   - id: T6
     description: "Translator mappings (time API, clone of contexts and locations), manifest flips, docs, milestone acceptance"

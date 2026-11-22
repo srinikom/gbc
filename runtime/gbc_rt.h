@@ -129,6 +129,9 @@ typedef struct gbc_type {
 	void (*fmt)(struct gbc_buf *, void *, const struct gbc_fmt *);
 	bool str; /* a string type: fmt.Print spacing (docs/design/0019-variadics.md) */
 	int8_t ik; /* integer type: byte size, negative if unsigned (fmt's * operands); 0 otherwise */
+	/* == on two values of this type (comparable types and empty structs;
+	 * NULL otherwise): context keys (docs/design/0035-time-timers-context.md) */
+	bool (*eq)(const void *, const void *);
 } gbc_type;
 
 typedef struct gbc_vtable {
