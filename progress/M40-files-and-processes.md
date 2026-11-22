@@ -1,8 +1,9 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- T1, T2, T3 done. Next: T4 (blocking-syscall handoff). The handoff itself exists since M15 (gbc_entersyscall gives up the P; TestSchedBlockingRead); T4 adds the regular-file direct path and a FIFO open/read test (testdata/sched/fifo.go, written, uncommitted).
+- T1-T4 done. Next: T5 (os/exec and a minimal syscall package).
 - For the human: 0036 decision 3 says a //go:embed []byte is "owned, mutable as in Go"; GBC globals are read-only after initialization, so T3 kept it read-only (safe direction). Confirm, or plan a change.
+- Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -15,6 +16,7 @@
 - 2026-11-22 (T2): `fs.WalkDirFunc` is not declared (GBC has no named function types); the callback type is spelled out. WalkDir's second call (reporting a ReadDir error) gets a fresh DirEntry for the directory, since the first call owned the original.
 - 2026-11-22 (T3): //go:embed is resolved in the frontend into ordinary initializers; the embed package's unexported newFS is reachable only through a compiler-synthesized (position-less) selector. Directive errors point at the variable's name so fail fixtures can annotate them. `import _ "embed"` is the one blank import accepted.
 - 2026-11-22 (T3): the embedded []byte stays read-only (all globals are); deviation from 0036's wording, flagged in Current State.
+- 2026-11-22 (T4): regular-file I/O skips the handoff (decision 4's direct path) using a per-File flag from fstat at open; open itself keeps the handoff (a FIFO open blocks). Scheduler blocking tests must make the blocked goroutine signal that it runs before main's loop, or with one processor they pass without the handoff.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -42,4 +44,7 @@
 
 ### Session: 2026-11-22, implementation (T3)
 - //go:embed (frontend pass), embed package, run fixture equal to Go's output, 2 fail fixtures (17 annotations), cache-invalidation test; make check green.
+
+### Session: 2026-11-22, implementation (T4)
+- Direct path for regular files; TestSchedBlockingFIFO; fixed the vacuous TestSchedBlockingRead; tsan/sanitize on affected tests and make check green.
 

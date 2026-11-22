@@ -51,8 +51,15 @@ tasks:
     acceptance:
       - "a goroutine blocked reading a pipe does not stop other goroutines on GBC_MAXPROCS=1 (test)"
       - "TestSchedStress, make sanitize and make tsan green; 0017 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "TestSchedBlockingRead (stdin pipe) and new TestSchedBlockingFIFO (open + read of a named pipe), GBC_MAXPROCS=1: ok (go test -count=3); with the handoff removed from read (resp. open) both fail with 'main made no progress' (checked; TestSchedBlockingRead passed without the handoff before its reader signalled that it runs)"
+      - "make tsan RUN='TestSched(Stress|Blocking)|TestRunFixtures/(os_files|filepath_walk|embed_files|std_os|std_bufio)': ok; make sanitize RUN='TestSched|TestRunFixtures/(os_files|filepath_walk|embed_files|std_)': ok (includes TestSchedStress)"
+      - "a full make tsan exceeds go test's 10-minute timeout in TestSchedExitPark (6.1 s per run under tsan x 300 runs; the program does no I/O): pre-existing, recorded in Progress"
+      - "docs/design/0017-scheduler.md System calls: regular-file direct path, what keeps the handoff, the tests; testing.md updated"
+      - "make check: green; commit df27dee"
   - id: T5
     description: "os/exec and minimal syscall (decisions 5-6)"
     deps: [T1, T4]
