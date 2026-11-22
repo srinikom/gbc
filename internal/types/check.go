@@ -15,6 +15,12 @@ type checker struct {
 	// generic declaration being unified, which may be another package)
 	uscope *Scope
 
+	// recursive closures (0032 decision 3): literals assigned to a var
+	// declared without a value, and the assignments still to check for
+	// a second assignment when the enclosing body is done
+	selfLits  map[*ast.FuncLit]*Var
+	selfCheck []selfAssign
+
 	fset        *token.FileSet
 	diags       *diag.List
 	info        *Info
@@ -994,6 +1000,7 @@ func (c *checker) funcBody(f *Func) {
 	if len(f.Results) > 0 && !c.isTerminatingList(f.Body().List) {
 		c.errorf(f.Body().Rbrace, diag.Type, "missing return")
 	}
+	c.checkSelfAssigns(f.Body())
 	c.scope = c.pkg
 	c.fn = nil
 	c.lifes = nil
@@ -1106,7 +1113,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 	}
 	c.litCount[root]++
 	lit := &Func{Name: fmt.Sprintf("%s.func%d", root.FullName(), c.litCount[root]), Lit: e, Parent: parent, Pos: e.Pos(), ID: c.id(), Owned: owned, Pkg: c.pkgObj,
-		Deferred: c.deferLit == e, Archetype: root.Archetype}
+		Deferred: c.deferLit == e, Archetype: root.Archetype, Self: c.selfLits[e]}
 	if e.Type.TypeParams != nil && len(e.Type.TypeParams.List) > 0 {
 		c.unsupported(e.Pos(), "generic function literal")
 		return invalid
@@ -1142,7 +1149,10 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 	}
 	c.fn, c.scope, c.loopDepth, c.switchDepth = saveFn, saveScope, saveLoop, saveSwitch
 	// Captures: variables of enclosing functions used in the body
-	// (including through nested literals), in order of first use.
+	// (including through nested literals), in order of first use. A
+	// recursive closure's own variable is not a capture: it may only be
+	// called, directly in the body.
+	selfCalls := c.selfCallees(lit, e.Body)
 	seen := map[*Var]bool{}
 	ast.Inspect(e.Body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
@@ -1150,6 +1160,13 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 			return true
 		}
 		v, ok := c.info.Uses[id].(*Var)
+		if ok && v == lit.Self {
+			if !selfCalls[id] {
+				c.errorf(id.Pos(), diag.Unsupported, "a recursive closure can only call itself directly in its body (%s is used here as a value or in a nested function literal)", v.Name)
+				bad = true
+			}
+			return true
+		}
 		if !ok || seen[v] || v.Owner == nil || !v.Owner.encloses(lit) {
 			return true
 		}
@@ -1190,5 +1207,98 @@ func (c *checker) results(f *Func, fl *ast.FieldList) {
 			f.ResultVars = append(f.ResultVars, v)
 			c.info.Defs[n] = v
 		}
+	}
+}
+
+// selfAssign is the assignment of a recursive closure to its variable.
+type selfAssign struct {
+	v  *Var
+	as *ast.AssignStmt
+}
+
+// noteSelfAssign marks lit as the recursive closure of v for
+// v = func...{...} / v = &func...{...} when v is a local of the current
+// function declared with var and no value (0032 decision 3).
+func (c *checker) noteSelfAssign(s *ast.AssignStmt) {
+	if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		return
+	}
+	id, ok := unparen(s.Lhs[0]).(*ast.Ident)
+	if !ok {
+		return
+	}
+	v, ok := c.info.Uses[id].(*Var)
+	if !ok || !v.NoValue || v.Owner != c.fn || !IsFunc(v.Type) {
+		return
+	}
+	r := unparen(s.Rhs[0])
+	if u, ok := r.(*ast.UnaryExpr); ok && u.Op == token.AND {
+		r = unparen(u.X)
+	}
+	lit, ok := r.(*ast.FuncLit)
+	if !ok {
+		return
+	}
+	if c.selfLits == nil {
+		c.selfLits = map[*ast.FuncLit]*Var{}
+	}
+	c.selfLits[lit] = v
+	c.selfCheck = append(c.selfCheck, selfAssign{v: v, as: s})
+}
+
+// selfCallees returns the identifiers of lit's self-calls directly in its
+// body (not in nested literals).
+func (c *checker) selfCallees(lit *Func, body *ast.BlockStmt) map[*ast.Ident]bool {
+	out := map[*ast.Ident]bool{}
+	if lit.Self == nil {
+		return out
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if ci := c.info.Calls[n]; ci != nil && ci.Kind == CallSelf {
+				if id, ok := unparen(n.Fun).(*ast.Ident); ok {
+					out[id] = true
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// checkSelfAssigns rejects a second assignment to a recursive closure's
+// variable: Go would call whatever the variable holds at the time.
+func (c *checker) checkSelfAssigns(body *ast.BlockStmt) {
+	if len(c.selfCheck) == 0 {
+		return
+	}
+	pending := c.selfCheck
+	c.selfCheck = nil
+	for _, sa := range pending {
+		ast.Inspect(body, func(n ast.Node) bool {
+			var lhs []ast.Expr
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				if n == sa.as {
+					return true
+				}
+				lhs = n.Lhs
+			case *ast.IncDecStmt:
+				lhs = []ast.Expr{n.X}
+			case *ast.RangeStmt:
+				if n.Tok == token.ASSIGN {
+					lhs = []ast.Expr{n.Key, n.Value}
+				}
+			}
+			for _, l := range lhs {
+				if id, ok := l.(*ast.Ident); ok && c.info.Uses[id] == sa.v {
+					c.errorf(id.Pos(), diag.Type, "%s is assigned again: a recursive closure must be assigned once (Go would call whatever %s holds at the time)", sa.v.Name, sa.v.Name)
+				}
+			}
+			return true
+		})
 	}
 }

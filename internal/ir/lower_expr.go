@@ -544,6 +544,16 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 	switch ci.Kind {
 	case types.CallFunc, types.CallMethod:
 		return &Call{Func: ci.Func, Args: b.callArgs(e, ci)}
+	case types.CallSelf:
+		// the recursive closure's own lifted function, called directly
+		// with its capture parameters (an owning closure's point into
+		// its environment)
+		var ops []Operand
+		for _, id := range b.fn.Captures {
+			ops = append(ops, Operand{Kind: OpCopy, Place: Place{Local: id}, Type: b.fn.Locals[id].Type})
+		}
+		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
+		return &Call{Func: ci.Func, Args: append(ops, args...), Self: len(ops)}
 	case types.CallValue:
 		callee := b.placeOrTemp(e.Fun)
 		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)

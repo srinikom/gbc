@@ -83,10 +83,11 @@ type access struct {
 	place    ir.Place
 	kind     accKind
 	pos      token.Pos
-	dst      bool // destination write (happens after operand evaluation)
-	init     bool // destination of an initializing assignment
-	call     bool // exclusive use of a function value by calling it
-	deferred bool // capture by a deferred function literal (runs at exit)
+	dst      bool   // destination write (happens after operand evaluation)
+	init     bool   // destination of an initializing assignment
+	call     bool   // exclusive use of a function value by calling it
+	selfCall string // a recursive closure's self-call (the closure's name)
+	deferred bool   // capture by a deferred function literal (runs at exit)
 	// result: a named result moved into the function's result at a
 	// return (the last use of it on that path, so never a move site)
 	result bool
@@ -366,7 +367,18 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 		}
 		out = append(out, access{place: r.Place, kind: k, pos: pos})
 	case *ir.Call:
-		for _, a := range r.Args {
+		for i, a := range r.Args {
+			if i < r.Self {
+				// a recursive closure's self-call uses each captured
+				// variable as the closure does: exclusively if it is
+				// captured mutably (0032 decision 3)
+				k := accRead
+				if a.Type.Kind == types.MutRef {
+					k = accBorrowMut
+				}
+				out = append(out, access{place: ir.Place{Local: a.Place.Local, Proj: []ir.Proj{{Kind: ir.ProjDeref}}}, kind: k, pos: pos, selfCall: r.Func.Self.Name})
+				continue
+			}
 			out = operandAccess(a, pos, out)
 		}
 	case *ir.CallValue:
@@ -697,12 +709,16 @@ func (c *funcChecker) collectLoans() {
 func (c *funcChecker) placeName(p ir.Place) string {
 	l := c.fn.Locals[p.Local]
 	proj := p.Proj
-	if (l.Entry != "" || l.Global != "") && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
+	if (l.Entry != "" || l.Global != "" || l.Capture) && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
 		// *t for a map lookup temporary t: the entry itself; for a
-		// package-level variable reference: the variable
+		// package-level variable reference: the variable; for a closure's
+		// capture parameter: the captured variable
 		s := l.Entry
 		if l.Global != "" {
 			s = l.Global
+		}
+		if l.Capture {
+			s = l.Name
 		}
 		t := l.Type.Elem
 		for _, pr := range proj[1:] {

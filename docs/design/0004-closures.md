@@ -78,6 +78,41 @@ values). A closure that calls a captured closure that is not
 shared-callable captures it exclusively and is not shared-callable
 itself. A reference result of a shared call borrows the closure shared.
 
+**Recursive closures (M37, 0032 decision 3).** In
+
+```go
+var fib func(n int) int
+fib = func(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+```
+
+(or `var f *func(...)` with `f = &func...`), calls of `fib` directly in the
+literal's body call the closure itself: they are not a capture of `fib`, so
+`fib` is not read before it is initialized and the closure does not borrow
+itself. This applies when `fib` is declared with `var` and no value and is
+assigned once ("f is assigned again: a recursive closure must be assigned
+once", since Go would call whatever `f` holds at the time). A self-call
+uses the closure's captured variables as the closure does, exclusively if
+it captures them mutably, so no conflicting loan may be live across it:
+
+```go
+walk = func(n int) {
+	r := mut(total)
+	walk(n - 1)        // error[borrow]: cannot call walk while total is borrowed (walk captures it mutably)
+	*r++
+}
+```
+
+An owning closure's self-call works on its own environment in place. Not
+supported yet: using `f` as a value or from a nested literal inside its
+own body, `go`/`defer` of a self-call, and self-calls of closures that
+return references. As in Go, `f := func...` does not bring `f` into
+scope inside the literal.
+
 ## Owning closures (`&func(...) {...}`)
 
 Captured variables are **moved** into a heap environment when the closure is

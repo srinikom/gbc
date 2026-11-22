@@ -276,6 +276,11 @@ type FnBorrow struct {
 type Call struct {
 	Func *types.Func
 	Args []Operand
+	// Self: a recursive closure's call of itself (0032 decision 3): the
+	// first Self arguments are the closure's own capture parameters,
+	// passed through (an exclusive or shared use of each captured
+	// variable for the duration of the call).
+	Self int
 }
 
 // Builtin is a builtin operation. Names: len, cap, append, make, clone,

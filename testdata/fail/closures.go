@@ -84,10 +84,12 @@ func dropTypeMovedIn() {
 	fmt.Println(r.Name) // ERROR move "use of moved value: r"
 }
 
+// recursive closures are accepted since M37 (0032 decision 3), but not
+// called before they are assigned
 func recursive() {
 	var f func()
-	f = func() { f() } // ERROR init "use of possibly uninitialized f"
-	f()                // ERROR borrow "cannot borrow f as mutable more than once"
+	f() // ERROR init "use of possibly uninitialized f"
+	f = func() { f() }
 }
 
 func callThroughShared(r ref[*func()]) {

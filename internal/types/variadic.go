@@ -99,7 +99,7 @@ func (ci *CallInfo) IsVariadic() bool {
 	switch ci.Kind {
 	case CallFunc, CallMethod:
 		return ci.Func != nil && ci.Func.Variadic
-	case CallValue, CallIface:
+	case CallValue, CallIface, CallSelf:
 		return ci.Sig != nil && ci.Sig.Variadic
 	}
 	return false

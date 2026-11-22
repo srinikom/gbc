@@ -351,6 +351,23 @@ func inferCaptureModes(fn *Func) {
 			l.Type = types.NewRawRef(l.Type.Elem, false)
 		}
 	}
+	// self-calls pass the capture parameters with their final types
+	for _, bl := range fn.Blocks {
+		for _, s := range bl.Stmts {
+			var rv Rvalue
+			switch s := s.(type) {
+			case *Assign:
+				rv = s.Src
+			case *Eval:
+				rv = s.Src
+			}
+			if c, ok := rv.(*Call); ok {
+				for i := 0; i < c.Self; i++ {
+					c.Args[i].Type = fn.Locals[c.Args[i].Place.Local].Type
+				}
+			}
+		}
+	}
 }
 
 // liftLit lowers a function literal to its own IR function (once).

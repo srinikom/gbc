@@ -651,7 +651,17 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 	lname := c.placeName(l.place)
 	var d *diag.Diagnostic
 	cat := diag.Borrow
-	switch a.kind {
+	switch {
+	case a.selfCall != "" && a.kind == accBorrowMut:
+		d = c.errorf(a.pos, cat, "cannot call %s while %s is borrowed (%s captures it mutably)", a.selfCall, name, a.selfCall)
+	case a.selfCall != "":
+		d = c.errorf(a.pos, cat, "cannot call %s while %s is mutably borrowed (%s reads it)", a.selfCall, name, a.selfCall)
+	}
+	ak := a.kind
+	if d != nil {
+		ak = -1 // reported above
+	}
+	switch ak {
 	case accRead:
 		d = c.errorf(a.pos, cat, "cannot use %s because it is mutably borrowed", name)
 	case accWrite:

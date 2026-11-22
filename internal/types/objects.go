@@ -24,6 +24,8 @@ type Var struct {
 	Global bool
 	Pkg    *Package
 	spec   *globalSpec
+	// NoValue: a local declared with var and no value (var f T).
+	NoValue bool
 	// Sentinel: a global of type error initialized by errors.New or
 	// fmt.Errorf; using it by value makes a copy with the same identity
 	// (docs/design/0014-stdlib.md).
@@ -67,6 +69,10 @@ type Func struct {
 	Captures []*Var // captured variables of enclosing functions, in first-use order
 	Owned    bool   // &func literal: captures are moved into a heap environment
 	Deferred bool   // literal called directly by a defer statement (may call recover)
+	// Self: the variable a recursive closure is assigned to (var f T;
+	// f = func...{ f(...) }); calls of it in the body are CallSelf, and it
+	// is not a capture (docs/design/0032-shared-closures.md decision 3).
+	Self *Var
 
 	// Lifes are the lifetimes in scope in the signature and body: declared
 	// type parameters and those introduced by the receiver type.
@@ -263,6 +269,9 @@ const (
 	// value (Recv, Name, ElemTyp: the receiver's underlying type), or a
 	// guard's Unlock/RUnlock/Release (ElemTyp: the guard type).
 	CallSync
+	// CallSelf is a recursive closure's call of itself (Func: the
+	// literal, Sig: its type; 0032 decision 3).
+	CallSelf
 )
 
 type CallInfo struct {

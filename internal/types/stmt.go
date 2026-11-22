@@ -396,7 +396,10 @@ func (c *checker) cond(e ast.Expr) {
 }
 
 func (c *checker) varSpec(vs *ast.ValueSpec) {
-	c.varSpecWith(vs, func(_ int, n *ast.Ident, t *Type) { c.declareVar(n, t) })
+	c.varSpecWith(vs, func(_ int, n *ast.Ident, t *Type) {
+		v := c.declareVar(n, t)
+		v.NoValue = len(vs.Values) == 0
+	})
 }
 
 // varSpecWith checks a var spec; declare declares its i'th name.
@@ -526,6 +529,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 			}
 			lts = append(lts, x.Type)
 		}
+		c.noteSelfAssign(s)
 		c.blankFirst = isBlank(s.Lhs[0])
 		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, lts)
 		c.blankFirst = false

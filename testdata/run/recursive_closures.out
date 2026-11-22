@@ -1,0 +1,10 @@
+55
+28 [1 2 3 4 5 6 7]
+true false
+env4...
+drop level2
+drop level1
+drop level0
+recovered: bottom
+end
+drop env

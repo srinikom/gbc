@@ -19,7 +19,7 @@ func (c *checker) call(e *ast.CallExpr, hint *Type) TV {
 		case ci == nil:
 		case ci.Spread, ci.IsVariadic():
 		case ci.Kind == CallBuiltin && ci.Name == "append":
-		case ci.Kind == CallFunc || ci.Kind == CallMethod || ci.Kind == CallValue || ci.Kind == CallIface:
+		case ci.Kind == CallFunc || ci.Kind == CallMethod || ci.Kind == CallValue || ci.Kind == CallIface || ci.Kind == CallSelf:
 			c.errorf(e.Ellipsis, diag.Type, "have (...) arguments: cannot use ... in call to non-variadic %s", exprStr(e.Fun))
 			return invalid
 		default:
@@ -168,6 +168,12 @@ func (c *checker) funcCall(e *ast.CallExpr, o *Func) TV {
 func (c *checker) callValue(e *ast.CallExpr, ft *Type) TV {
 	sig := Under(ft)
 	c.info.Calls[e] = &CallInfo{Kind: CallValue, Sig: sig}
+	if id, ok := unparen(e.Fun).(*ast.Ident); ok && c.fn != nil && c.fn.Self != nil && c.info.Uses[id] == c.fn.Self {
+		c.info.Calls[e] = &CallInfo{Kind: CallSelf, Func: c.fn, Sig: sig}
+		if Borrows(sig.Elem) {
+			c.errorf(e.Pos(), diag.Unsupported, "a recursive closure returning a reference cannot call itself (not supported yet)")
+		}
+	}
 	var params []*Var
 	for _, p := range sig.Params {
 		params = append(params, &Var{Name: "_", Type: p})

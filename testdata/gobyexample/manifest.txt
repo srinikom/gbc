@@ -64,7 +64,7 @@ range-over-iterators rejected:M38-go-language-gaps
 rate-limiting rejected:M39-time-and-timers
 reading-files rejected:M40-files-and-processes
 recover ok quick
-recursion rejected:M37-gobyexample-translator
+recursion ok
 regular-expressions rejected:M41-utility-packages
 select ok
 sha256-hashes rejected:M41-utility-packages

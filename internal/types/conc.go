@@ -228,6 +228,8 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 			c.errorf(call.Fun.Pos(), diag.Lifetime, "go statement: %s is a borrowing func value; the goroutine may outlive what it borrows (use an owning *func closure, or wg.Go)", exprStr(call.Fun))
 		}
 		borrowed(ci.Sig.Params)
+	case CallSelf:
+		c.errorf(call.Pos(), diag.Unsupported, "go statement calling a recursive closure from its own body is not supported; use wg.Go or a channel")
 	case CallFmt:
 		c.errorf(call.Pos(), diag.Unsupported, "go statement with fmt.%s is not supported; wrap the call in a function literal: go func() { ... }()", ci.Name)
 	case CallBuiltin:
