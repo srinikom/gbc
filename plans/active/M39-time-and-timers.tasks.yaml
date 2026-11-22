@@ -53,10 +53,15 @@ tasks:
       - "run fixtures: timers, tickers with Stop/Reset, After in select, Tick freed with its channel under -leakcheck, AfterFunc"
       - "a goroutine waiting on a timer channel is not reported as deadlocked; one waiting on a stopped timer is"
       - "TestSchedStress, make sanitize and make tsan green; 0017 updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-21
-    evidence: []
+    evidence:
+      - "testdata/run/time_timers.go (both goroutine runtimes, golden equals its Go equivalent's output): NewTimer, Stop/Reset results as Go 1.23 (incl. discarding an unreceived value, len/cap 0), After in select (result vs timeout), Ticker with Stop and Reset, AfterFunc run/Stop/Reset and one pending at exit, 1000 dropped After and Tick channels collected under -leakcheck; 48 runs per runtime under load: no failure"
+      - "a goroutine waiting on a timer channel is not deadlocked (time_timers: main alone in <-t.C); time_timer_deadlock (exit 2): main waiting on a timer stopped by an exited goroutine is reported; time_after_deadlock (exit 2): a fired After no longer keeps the program alive"
+      - "go test ./internal/driver -run 'TestSched|TestRunFixtures|TestNoGC' ok; make check ok (driver 726s); make sanitize ok; make tsan RUN='TestRunFixtures/(time_|conc_|sched_|sync_)' ok; 0017 'Blocking system calls and timers' and 'Deadlock detection and exit' updated"
+      - "channel benchmarks unchanged (pingpong, fanin, spawn, daisy, workerpool: 5 runs each, base vs new within noise)"
+      - "commit c5971a0"
   - id: T5
     description: "context (decision 6)"
     deps: [T4]
