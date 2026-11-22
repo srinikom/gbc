@@ -66,8 +66,15 @@ tasks:
     acceptance:
       - "run fixtures: Output, CombinedOutput, pipes, exit codes via ExitError, Env/Dir, a dropped started Cmd reaped"
       - "syscall.Exec fixture (exec of /bin/echo)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "testdata/run/exec_commands.go (+.out): Output, CombinedOutput, ExitError exit codes and a SIGKILLed child (errors.As), Output's captured Stderr, not-found and fork/exec errors, StdinPipe/StdoutPipe with grep, Env and Dir (and a missing Dir), *os.File as Stdout and Stdin, a non-file reader and writer copied by Wait (20000 lines), Start/Wait misuse, a started Cmd destroyed without Wait reaped (syscall.Kill(pid, 0) = no such process) with the leak-check warning on stderr; golden identical to the Go-equivalent program's output"
+      - "testdata/run/syscall_exec.go (+.out): failed Exec returns the errno; exec of echo (found by LookPath) replaces the process after flushing output; golden identical to the Go program's output"
+      - "make sanitize RUN='TestRunFixtures/(exec_commands|syscall_exec|os_files|std_os|std_bufio)$': ok; make tsan RUN='TestRunFixtures/(exec_commands|syscall_exec|os_files)|TestSchedBlocking': ok; TestNoGCDependencies (exec_commands added; posix_spawn/waitpid/poll allowlisted): ok"
+      - "docs: 0014 os/exec and syscall rows, 0015 os/io additions, 0036 implementation notes, limitations.md, testing.md"
+      - "make check: green; commit af69f94"
   - id: T6
     description: "os/signal (decision 7)"
     deps: [T4]

@@ -1,7 +1,7 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- T1-T4 done. Next: T5 (os/exec and a minimal syscall package).
+- T1-T5 done. Next: T6 (os/signal). Plan: a handler writing to a self-pipe and a dispatcher goroutine (Go's technique) instead of decision 7's sigwaitinfo thread, which needs every thread's mask set before any thread starts; same observable behaviour.
 - For the human: 0036 decision 3 says a //go:embed []byte is "owned, mutable as in Go"; GBC globals are read-only after initialization, so T3 kept it read-only (safe direction). Confirm, or plan a change.
 - Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
 
@@ -17,6 +17,7 @@
 - 2026-11-22 (T3): //go:embed is resolved in the frontend into ordinary initializers; the embed package's unexported newFS is reachable only through a compiler-synthesized (position-less) selector. Directive errors point at the variable's name so fail fixtures can annotate them. `import _ "embed"` is the one blank import accepted.
 - 2026-11-22 (T3): the embedded []byte stays read-only (all globals are); deviation from 0036's wording, flagged in Current State.
 - 2026-11-22 (T4): regular-file I/O skips the handoff (decision 4's direct path) using a per-File flag from fstat at open; open itself keeps the handoff (a FIFO open blocks). Scheduler blocking tests must make the blocked goroutine signal that it runs before main's loop, or with one processor they pass without the handoff.
+- 2026-11-22 (T5): exec copies non-file stdio in Wait with poll in the calling goroutine (no helper goroutines), so the Cmd keeps owning its streams; *os.File stdio is passed to the child directly. io.Closer's Close is a mutating method (Close(mut) error), which *os.File implements.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -47,4 +48,7 @@
 
 ### Session: 2026-11-22, implementation (T4)
 - Direct path for regular files; TestSchedBlockingFIFO; fixed the vacuous TestSchedBlockingRead; tsan/sanitize on affected tests and make check green.
+
+### Session: 2026-11-22, implementation (T5)
+- os/exec, syscall, os.Process/ProcessState/NewFile, io closers; two run fixtures equal to Go's output; sanitize, tsan, make check green.
 
