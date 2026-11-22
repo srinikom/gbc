@@ -1,0 +1,55 @@
+"hello, embed\n" 13
+[65 0 66 255 67]
+"Z\x00B\xffC" "A\x00B\xffC"
+hashes:
+  . true 0 dr-xr-xr-x
+  embed_data true 0 dr-xr-xr-x
+  embed_data/sub true 0 dr-xr-xr-x
+  embed_data/sub/a.hash false 7 -r--r--r--
+  embed_data/sub/b.hash false 7 -r--r--r--
+  err: <nil>
+sub:
+  . true 0 dr-xr-xr-x
+  embed_data true 0 dr-xr-xr-x
+  embed_data/sub true 0 dr-xr-xr-x
+  embed_data/sub/a.hash false 7 -r--r--r--
+  embed_data/sub/b.hash false 7 -r--r--r--
+  embed_data/sub/c.txt false 7 -r--r--r--
+  embed_data/sub/deep true 0 dr-xr-xr-x
+  embed_data/sub/deep/d.txt false 7 -r--r--r--
+  err: <nil>
+subAll:
+  . true 0 dr-xr-xr-x
+  embed_data true 0 dr-xr-xr-x
+  embed_data/sub true 0 dr-xr-xr-x
+  embed_data/sub/.hidden false 7 -r--r--r--
+  embed_data/sub/_under.txt false 6 -r--r--r--
+  embed_data/sub/a.hash false 7 -r--r--r--
+  embed_data/sub/b.hash false 7 -r--r--r--
+  embed_data/sub/c.txt false 7 -r--r--r--
+  embed_data/sub/deep true 0 dr-xr-xr-x
+  embed_data/sub/deep/d.txt false 7 -r--r--r--
+  err: <nil>
+several:
+  . true 0 dr-xr-xr-x
+  embed_data true 0 dr-xr-xr-x
+  embed_data/bytes.bin false 5 -r--r--r--
+  embed_data/hello.txt false 13 -r--r--r--
+  embed_data/quoted name.txt false 13 -r--r--r--
+  err: <nil>
+empty:
+  . true 0 dr-xr-xr-x
+  err: <nil>
+"hash-a\n" <nil>
+open embed_data/sub/c.txt: file does not exist
+read embed_data/sub: is a directory
+open /embed_data/sub/a.hash: file does not exist
+  - a.hash
+  - b.hash
+  - c.txt
+  d deep/
+read embed_data/sub/c.txt: not a directory
+"with" " a s" "pace" "\n" "" EOF
+quoted name.txt 13 false true
+"hello, embed\n" <nil>
+read embed_data/: is a directory

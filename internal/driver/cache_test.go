@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -136,5 +137,66 @@ func TestCacheBuilds(t *testing.T) {
 		if b, _ := os.ReadFile(filepath.Join(dir, n)); !bytes.Equal(a, b) {
 			t.Errorf("build %s differs from build a", n)
 		}
+	}
+}
+
+// TestEmbedCacheInvalidation: //go:embed contents are part of the
+// package's C source (docs/design/0036-files-processes.md decision 3), so
+// changing an embedded file changes the build, while the runtime and
+// standard-library units still come from the cache
+// (docs/design/0027-build-cache.md).
+func TestEmbedCacheInvalidation(t *testing.T) {
+	src := t.TempDir()
+	main := filepath.Join(src, "main.go")
+	data := filepath.Join(src, "data", "msg.txt")
+	os.MkdirAll(filepath.Dir(data), 0o755)
+	os.WriteFile(main, []byte(`package main
+
+import (
+	"embed"
+	"fmt"
+)
+
+//go:embed data/msg.txt
+var msg string
+
+//go:embed data
+var dir embed.FS
+
+func main() {
+	b, err := dir.ReadFile(&"data/msg.txt")
+	fmt.Print(msg, string(b), err, "\n")
+}
+`), 0o644)
+	cache, out := t.TempDir(), t.TempDir()
+	build := func(content, exe string) (string, string) {
+		t.Helper()
+		if err := os.WriteFile(data, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res := CompilePaths([]string{main})
+		if !res.OK() {
+			t.Fatalf("compile errors:\n%s", res.Diags.String())
+		}
+		var trace strings.Builder
+		if err := BuildBinary(res.Out, filepath.Join(out, exe), BuildOptions{Opt: "-O0", Cache: cache, Trace: &trace}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := exec.Command(filepath.Join(out, exe)).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got), trace.String()
+	}
+	got, _ := build("one\n", "a")
+	if got != "one\none\n<nil>\n" {
+		t.Fatalf("first build printed %q", got)
+	}
+	got, trace := build("two!\n", "b")
+	if got != "two!\ntwo!\n<nil>\n" {
+		t.Errorf("after changing the embedded file the build printed %q", got)
+	}
+	if !strings.Contains(trace, "cache hit  rt") || !strings.Contains(trace, "cache hit  embed ") {
+		t.Errorf("second build did not reuse the cached runtime and embed units:\n%s", trace)
 	}
 }

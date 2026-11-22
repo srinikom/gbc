@@ -137,3 +137,30 @@ examples above.
 * Windows/macOS: Linux only, as the rest of the runtime.
 * `os.File` as `io.Reader` across goroutines (Sync?) — unchanged from
   0015.
+
+## Implementation notes (M40)
+
+* **Decision 1 (T1).** stat and directory results cross the extern ABI
+  as encoded `[]byte`s decoded in GBC; `os.ReadDir` sorts by name;
+  `File.ReadDir(n)` re-reads the directory per call. The environment
+  lock is a pthread mutex in the threaded runtime; `Getenv` copies under
+  it.
+* **Decision 2 (T2).** `os.FileMode`/`FileInfo`/`DirEntry`/`PathError`
+  are `io/fs`'s types and `os.ErrNotExist` etc. its values, through
+  standard-library-only re-exports (0014 "Re-exports"). `fs.WalkDirFunc`
+  is not declared (GBC has no named function types); the callback type is
+  written out. When `WalkDir` reports a `ReadDir` error by a second call,
+  the callback receives a fresh entry for the directory (the first call
+  owned the original).
+* **Decision 3 (T3).** `internal/frontend/embed.go` resolves directives
+  before type checking and gives each variable an initializer: a string
+  literal, `[]byte("...")`, or a call of the unexported `embed.newFS`
+  (a compiler-synthesized selector has no position, which is what lets it
+  name an unexported function). Placement and pattern errors use Go's
+  messages but point at the variable's name, not the directive. **Not as
+  decided:** the `[]byte` variable is read-only like every GBC
+  package-level variable (mutating it is "cannot assign to ... package-
+  level variables are read-only"); mutate a `clone`. Opening an
+  `embed.FS` file copies its contents. `import _ "embed"` is accepted
+  (the only blank import GBC allows).
+

@@ -166,6 +166,9 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 	var all []*ast.File
 	for _, p := range pkgs {
 		all = append(all, p.Files...)
+		if !p.Std {
+			frontend.ResolveEmbeds(r.Fset, p, r.Diags) // docs/design/0036 decision 3
+		}
 	}
 	if needsPrelude(all) {
 		if f := frontend.ParseSource(r.Fset, "gbc_prelude.go", []byte(gbcrt.Prelude), r.Diags); f != nil {

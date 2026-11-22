@@ -73,6 +73,12 @@ suite (a few hundred builds) spends most of its time there.
    shared header (types, prototypes, helpers), so it hits when that
    header is unchanged: rebuilding after edits inside function bodies,
    not after adding a type the header must declare.
+   Embedded files (`//go:embed`, 0036 decision 3, M40) are part of the
+   key through the C source: the frontend turns their contents into the
+   variable's initializer, so they live in the embedding package's unit
+   (user units are never cached; a stdlib unit's key is its source), and
+   changing an embedded file always rebuilds it
+   (`TestEmbedCacheInvalidation`).
 4. **Tests are hermetic:** the driver tests use a fresh cache directory per
    `go test` run (shared by its fixtures), never the user's cache.
 5. **Build modes (decided 2026-11-16, M26 plan change).** Units cost run

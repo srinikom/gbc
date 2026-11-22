@@ -169,6 +169,9 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 	if imp.Name != nil {
 		name = imp.Name.Name
 	}
+	if name == "_" && path == "embed" {
+		return // Go's form for //go:embed into string and []byte (0036)
+	}
 	if name == "_" || name == "." {
 		c.unsupported(imp.Pos(), "blank or dot import")
 		return
@@ -195,7 +198,9 @@ func (c *checker) pkgObject(sel *ast.SelectorExpr, id *ast.Ident, pk *PkgName) O
 		c.errorf(sel.Sel.Pos(), diag.Type, "undefined: %s.%s", id.Name, sel.Sel.Name)
 		return nil
 	}
-	if !IsExported(sel.Sel.Name) {
+	// a selector without a position was synthesized by the compiler
+	// (//go:embed calls embed.newFS: internal/frontend/embed.go)
+	if !IsExported(sel.Sel.Name) && sel.Sel.Pos().IsValid() {
 		c.errorf(sel.Sel.Pos(), diag.Type, "name %s not exported by package %s", sel.Sel.Name, pk.Pkg.Name)
 		return nil
 	}

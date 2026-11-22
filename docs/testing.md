@@ -5,8 +5,10 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 144 programs, golden stdout, built with the leak check
-  (including path/filepath and io/fs (M40 `filepath_walk`: WalkDir order
+* `testdata/run/` — 145 programs, golden stdout, built with the leak check
+  (including //go:embed (M40 `embed_files`: string, []byte and embed.FS
+  with globs, directories, all:, several and quoted patterns, data in
+  `run/embed_data/`, Go-equivalent output), path/filepath and io/fs (M40 `filepath_walk`: WalkDir order
   with SkipDir/SkipAll, Glob, os/fs type and error identity,
   Go-equivalent output), os files and processes (M40 `os_files`: temporary
   directories and files, MkdirAll/RemoveAll trees, sorted ReadDir and
@@ -117,8 +119,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 96 programs, 726 `// ERROR category "message"`
-  annotations covering: moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
+* `testdata/fail/` — 98 programs, 743 `// ERROR category "message"`
+  annotations covering: //go:embed placements and patterns (M40
+  `embed_rejected`, `embed_noimport`), moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,
   defer and return limits, mutating what the iterator borrows, storing
@@ -301,7 +304,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestBuildUnitError`, `TestUnitSplit`, the runtime split tests
   (`runtime/split_test.go`, including `TestOneFile`), the object cache
   (`TestCacheKey`, `TestCacheCorrupt`, `TestCacheBuilds`, also with
-  `-race`), and release mode (`TestReleaseOneFile`; `TestReleaseFixtures`
+  `-race`; `TestEmbedCacheInvalidation`: changing a `//go:embed`ded file
+  changes the build while the runtime and stdlib units hit), and release mode (`TestReleaseOneFile`; `TestReleaseFixtures`
   runs the gocompat, `conc_*` and `sync_*` fixtures as one C file, also
   under both sanitizers). The driver tests use one fresh cache per
   `go test` run (`TestMain` sets `GBC_CACHE`), never the user's.

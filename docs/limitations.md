@@ -92,7 +92,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
   overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
   (Go lets an unreferenced timer be collected, which is the same unless
-  a clone of `C` is still received from). path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;
+  a clone of `C` is still received from). embed (M40 T3, 0036 decision 3): a `//go:embed` `[]byte` variable is
+  read-only (all GBC globals are: mutate a clone); `embed.FS` lookups are
+  linear and opening a file copies it; directive errors point at the
+  variable, not the directive; standard-library packages cannot embed. path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;
   no `filepath.Walk`/`WalkFunc`, `EvalSymlinks`, `Localize`, `IsLocal`,
   `os.DirFS`, `fs.Sub`, `fs.Glob`; `fs.WalkDirFunc` is not declared (no
   named function types: spell out the callback type); `fs.ReadDir` needs
