@@ -1,7 +1,7 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- T1-T5 done. Next: T6 (os/signal). Plan: a handler writing to a self-pipe and a dispatcher goroutine (Go's technique) instead of decision 7's sigwaitinfo thread, which needs every thread's mask set before any thread starts; same observable behaviour.
+- T1-T5 done. T6 (os/signal) is BLOCKED (see Blockers) and back to todo: the implementation is complete in the working tree (uncommitted) and correct in plain and ASan builds, but its fixture hangs under ThreadSanitizer with the user-space scheduler, so the acceptance item "make tsan green" fails. Stopped per AGENTS.md "When stuck"; T7 depends on T6.
 - For the human: 0036 decision 3 says a //go:embed []byte is "owned, mutable as in Go"; GBC globals are read-only after initialization, so T3 kept it read-only (safe direction). Confirm, or plan a change.
 - Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
 
@@ -29,8 +29,12 @@
 - Allow user error globals initialized from another package-level sentinel (`var ErrX = io.EOF`), as T2 allows in the standard library: same identity, Go's semantics. Needs a 0014/0028 amendment.
 
 ## Blockers
-- (none)
 
+- 2026-11-22, M40/T6, tsan hang (open). Uncommitted T6 work in the tree: stdlib/_src/os/signal/signal.go; os.Signal/Interrupt/Kill (os/proc.go); runtime/gbc_std.h (self-pipe handler, sysSetHandler/sysIgnored/sysWaitSignal/sysChanID); runtime/gbc_rt.h (gbc_sysg runtime-service goroutine count, gbc_exiting); internal/codegen/conc.go (a goroutine's argument record is freed before its function runs, so a never-returning goroutine leaks nothing); internal/types/check.go (extern ref[chan T] parameter); internal/types/pkg.go (std globals may hold interface values); gcfree allowlist (pause); testdata/run/signal_notify.go(+.out, equal to the Go program's output); docs 0014/0015/0036/limitations/testing.
+  - Works: plain and ASan builds, user and threads schedulers: 256/256 parallel runs pass with golden output and a balanced leak check; tsan with the threads scheduler: 24/24.
+  - Fails: tsan + user-space scheduler: 15-50% of runs hang at `self(SIGINT); <-sigs` (the second self-signal). Instrumented: the C handler never runs for that signal (no pipe write; dispatcher blocked in read; workers idle). Cause: tsan defers an async signal that lands outside an intercepted call and runs it only when the same tsan *fiber* next leaves an interceptor; the user scheduler runs goroutines on tsan fibers and parks threads in raw futex calls.
+  - Tried (all reverted): (1) under GBC_TSAN, cap futex waits at 10ms and call usleep(0) afterwards: hangs fell from ~50% to ~10%; (2) plus strlen() on every fiber switch: no further gain (7/48); (3) usleep(0) when leaving g0 (theory: main thread's g0 takes the signal, then runs the dispatcher, which blocks the thread in read): still 9/64.
+  - Options for the human: (a) a `// tsan: threads` fixture directive (run under tsan with the threads scheduler only), documenting that signals under tsan need it; (b) `// tsan: skip` on signal_notify; (c) a dedicated signal thread (decision 7 as written), which needs the signals blocked in every thread from startup: a runtime design change (mask set in main before any thread, unblocked only in the signal thread), heavier but would also remove the fiber issue; (d) more tsan investigation (GCC libtsan's pending-signal handling with fibers).
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session: 2026-11-21, planning
@@ -51,4 +55,7 @@
 
 ### Session: 2026-11-22, implementation (T5)
 - os/exec, syscall, os.Process/ProcessState/NewFile, io closers; two run fixtures equal to Go's output; sanitize, tsan, make check green.
+
+### Session: 2026-11-22, implementation (T6, blocked)
+- os/signal implemented (self-pipe and dispatcher goroutine); fixture equals Go's output in plain/ASan builds; tsan + user scheduler hangs (Blockers). Three fix attempts reverted; T6 back to todo; stopped.
 
