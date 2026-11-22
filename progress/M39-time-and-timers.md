@@ -1,7 +1,8 @@
 # Progress: M39-time-and-timers
 
 ## Current State  (rewritten each session)
-- T1-T4 and T7 done (e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392). Next: T5 (context, uses cloneable interfaces), then T6.
+- T1-T5 and T7 done (e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392, 178bdcd). Next: T6 (translator mappings, manifest, FuzzTranslate).
+- Found while doing T5, not fixed (maintenance candidates): (1) `_, ok := &m[k]` inside a closure whose key `k` is a captured variable is a type error ("assignment mismatch: 2 variables but &g.m[id] returns 1 value"; repro: a `&func() bool` capturing an `arc[mutex[struct{m map[int64]int}]]` and an `int64` id); (2) a named owning-closure type (`context.CancelFunc`) is not assignable to its underlying `*func()` (Go allows it: identical underlying types, one unnamed). (3) Borrowed-interface Sync gap: progress/maintenance.md 2026-11-22 (decision needed).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -15,6 +16,8 @@
 - 2026-11-21 T4: frees made by the timer thread or a worker's scheduler context are added to the global counters after each firing batch (those contexts never exit, so their counts were lost: a 2-allocation "leak" under ASan in threads mode).
 - 2026-11-21 T4: externs may take an owning *func() (moved into the runtime) and return a channel handle: the smallest widening that lets the runtime own AfterFunc closures and timer channels (0014 "Extern ABI").
 - 2026-11-22 T7: the clone function of a cloneable interface is an extra method-table slot, not a gbc_type field (0039 implementation notes): only types that meet a cloneable interface get one.
+- 2026-11-22 T5: Value returns ref[any] (values stay in the shared node); Cause/AfterFunc borrow the context, With* take the parent; program-given causes are shared as arc[error] and returned wrapped (errors cannot be copied); keys compare through gbc_type.eq (basic types, empty structs). Recorded in 0035 implementation notes.
+- 2026-11-22: owned interfaces now require Sync dynamic values (fix bd23145), which context values rely on.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -38,3 +41,4 @@
 - T5: stopped before starting: decision needed (Blockers): interface values cannot be cloned, which 0035 decision 6 assumes.
 - Planning (human, 2026-11-21): T5 blocker resolved by option A, cloneable interfaces; 0039 accepted; T7 added (plan change row).
 - T7: cloneable interfaces (0039): marker, Implements/constraint checks, clone through the method table; clone_iface run and fail fixtures (1951392).
+- T5: context package (0035 decision 6) on cloneable interfaces; context_tree, context_moved (178bdcd). Also fixed: owned interface values require Sync (bd23145).

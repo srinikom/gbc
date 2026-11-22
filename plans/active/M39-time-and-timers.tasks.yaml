@@ -83,10 +83,15 @@ tasks:
     acceptance:
       - "run fixtures: cancellation trees, WithTimeout firing, WithValue lookup, AfterFunc, cancel causes, contexts passed to goroutines with clone"
       - "fail fixture: use of a moved context; make tsan green"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-11-22
-    evidence: []
+
+    evidence:
+      - "testdata/run/context_tree.go (user and threads runtimes; golden equals its Go equivalent's go run output): cancellation tree (leaf, middle and root cancels; siblings; repeated cancel), WithTimeout firing, past WithDeadline, a parent's earlier deadline, WithValue lookups (shadowing, distinct key types, empty struct key), AfterFunc (run, stop before and after, already canceled, Background), causes (WithCancelCause, nil cause, child inherits, WithTimeoutCause), WithoutCancel, three workers given clone(ctx); 48 parallel runs per runtime: no failure"
+      - "testdata/fail/context_moved.go: use of a moved context (into a goroutine, into a child, by assignment)"
+      - "make tsan RUN='TestRunFixtures/(context_|clone_iface|time_timers)' ok; make sanitize RUN='TestRunFixtures/(context_|clone_iface|time_)' ok; make check ok"
+      - "commit 178bdcd"
   - id: T6
     description: "Translator mappings (time API, clone of contexts and locations), manifest flips, docs, milestone acceptance"
     deps: [T3, T5]
