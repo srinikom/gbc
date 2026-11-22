@@ -35,8 +35,13 @@ tasks:
       - "run fixtures: new(42), new of a struct value (moved), errors.AsType in if and ok forms, clear on maps and slices of owned values under -leakcheck"
       - "fail fixtures: clear on a slice of func, clear on a map being ranged over"
       - "0014 and 0028 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixtures: testdata/run/new_expr.go (gocompat; Go 1.26 go run): new(42) incremented, new(pt{1, 2}) moved in and modified, new(1.5) is *float64, new of a call result, new(x) copies a Copy value, new(int) unchanged. testdata/run/astype_clear.go: errors.AsType[argError](&err) in an if statement, in a comma-ok assignment through fmt.Errorf %w, and not matching; clear(mut(m)) on a map of boxes with Drop (entries destroyed, map non-nil and reusable), clear on a nil map, clear(mut(s[1:])) on boxes, clear(mut(words)) on strings, clear on a map of slices; leak check clean; golden equals the equivalent Go program. make sanitize on new_expr, astype_clear, maps*, errors* ok. Commit f77cb99"
+      - "fail fixtures: testdata/fail/clear_new.go (clear of a slice whose element type has no zero value — GBC cannot store func values in slices, so the element type is a struct with Drop; clear(m) and clear(&m) without mut; clear of an int; arity; new of a reference) and testdata/fail/clear_borrow.go (clear(mut(m)) inside range m: 'cannot borrow m as mutable because it is also borrowed as shared'; clear while an element is borrowed; new(s) moves s). TestFailFixtures PASS"
+      - "0014 (built-ins clear and new(expr); errors row), 0028 (AsType), 0033 implementation notes, testing.md updated. make check green"
   - id: T4
     description: "Range-over-func iterators (0034 decisions 1, 3-5): iter package, Seq/Seq2/Seq0, body lowering for every exit, protocol panic, defer in the body"
     deps: []
