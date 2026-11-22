@@ -85,7 +85,9 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		// ref/mut of T or of another interface -> borrowed interface
 		p := b.refSource(e)
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvIface, Type: t.Elem}}, true, e.Pos())
+		u, _ := types.Unparen(e).(*ast.UnaryExpr)
+		value := u != nil && b.info.ValueBorrows[u]
+		b.assign(Place{Local: tmp}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvIface, Type: t.Elem, Value: value}}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if t != nil && t.Kind == types.Fn && et.Kind == types.OwnFn {
@@ -144,6 +146,9 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 func (b *builder) refSource(e ast.Expr) Place {
 	switch x := types.Unparen(e).(type) {
 	case *ast.UnaryExpr:
+		if t := b.info.BorrowTemps[x]; t != nil {
+			return b.borrowTemp(x, t)
+		}
 		if x.Op == token.AND && b.tv(x.X).Mode == types.Constant {
 			return b.constPlace(x.X)
 		}
@@ -335,6 +340,9 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 	case *ast.UnaryExpr:
 		switch e.Op {
 		case token.AND:
+			if t := b.info.BorrowTemps[e]; t != nil {
+				return &Ref{Place: b.borrowTemp(e, t), Pos: e.Pos()}
+			}
 			if fl, ok := types.Unparen(e.X).(*ast.FuncLit); ok {
 				return b.makeClosure(fl, true, tv.Type)
 			}
@@ -807,4 +815,13 @@ func (b *builder) fmtArgs(f *Fmt, ci *types.CallInfo, args []ast.Expr, printf bo
 	for _, a := range args {
 		f.Args = append(f.Args, b.exprRead(a))
 	}
+}
+
+// borrowTemp materializes the operand of an implicit borrow for a
+// ...ref[I] argument (a constant or a temporary) in a temporary of type t
+// that lives until the end of the statement (0032 decision 5).
+func (b *builder) borrowTemp(e *ast.UnaryExpr, t *types.Type) Place {
+	tmp := b.temp(t, e.Pos())
+	b.assign(Place{Local: tmp}, &Use{Op: b.argTo(e.X, t)}, true, e.Pos())
+	return Place{Local: tmp}
 }

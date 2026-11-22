@@ -5,7 +5,7 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 124 programs, golden stdout, built with the leak check
+* `testdata/run/` — 125 programs, golden stdout, built with the leak check
   (including shared-callable closures and named function values called from
   several goroutines and recursive closures (M37),
   destructor-order and cleanup-path stress tests, slice views,
@@ -83,7 +83,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 85 programs, 662 `// ERROR category "message"`
+* `testdata/fail/` — 87 programs, 673 `// ERROR category "message"`
   annotations covering: shared-callable closures' unsafe neighbours,
   closures moved into goroutines with non-Sync captures, and `func` values
   of unknown environment called from goroutines, recursive closures'

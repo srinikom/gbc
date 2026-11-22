@@ -878,7 +878,9 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		}
 		st, _, _ := derefAll(x.Type)
 		su := Under(st)
-		if (su.Kind != Slice && su.Kind != View && su.Kind != MutView) || !IsIface(su.Elem) {
+		// elements: interface values, or shared borrows of them (a
+		// ...ref[any] parameter, 0032; the same C representation)
+		if (su.Kind != Slice && su.Kind != View && su.Kind != MutView) || !IsIface(su.Elem) && !(su.Elem.Kind == Ref && IsIface(su.Elem.Elem)) {
 			c.errorf(args[0].Pos(), diag.Type, "cannot use %s (type %s) as []any value in argument to fmt.%s", exprStr(args[0]), x.Type, name)
 			return invalid
 		}

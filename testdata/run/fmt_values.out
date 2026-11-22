@@ -1,0 +1,17 @@
+vals: 3 5 hi {1 2} 2 &{1 2} [3 4] [a b] temp &{1 2} <nil> 1.5 true
+67 <nil>
+var form 6 2
+res: {r} {t} Res(r) 21.5C
+drop t
+after
+{lit} 10 {7 0}
+drop lit
+report 1:  2.50|ab  |ff
+report 2:  2.50|ab  |ff
+[0:000][1:007][2:014]
+a1 2b{1 2} 4
+code 42
+read: line 0 {1 2}
+read: line 1 {1 2}
+read: last [3 4]
+drop r

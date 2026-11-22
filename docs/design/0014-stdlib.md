@@ -117,6 +117,41 @@ whole program, like a borrow of a package-level variable, so it never
 conflicts and may be returned. Previously rejected ("not an addressable
 place"). This makes `ref[string]` parameters usable with literals.
 
+## `fmt` functions as values
+
+`fmt.Print`, `Println`, `Printf`, `Sprint`, `Sprintln`, `Sprintf`,
+`Errorf`, `Fprint`, `Fprintln` and `Fprintf` may be used as values
+(`p := fmt.Println`, `var p = fmt.Println`, `run(fmt.Printf)`; M37,
+docs/design/0032-shared-closures.md decisions 4-6). Their types borrow
+the arguments:
+
+| Value | Type |
+|---|---|
+| `fmt.Print`, `fmt.Println` | `func(a ...ref[any]) (int, error)` |
+| `fmt.Printf` | `func(format ref[string], a ...ref[any]) (int, error)` |
+| `fmt.Sprint`, `fmt.Sprintln` | `func(a ...ref[any]) string` |
+| `fmt.Sprintf` | `func(format ref[string], a ...ref[any]) string` |
+| `fmt.Errorf` | `func(format ref[string], a ...ref[any]) error` |
+| `fmt.Fprint`, `fmt.Fprintln` | `func(w ref[io.Writer], a ...ref[any]) (int, error)` |
+| `fmt.Fprintf` | `func(w ref[io.Writer], format ref[string], a ...ref[any]) (int, error)` |
+
+A call through such a value (or any function with a `...ref[I]`
+parameter, `I` an interface) borrows each argument that is not already a
+reference, as a direct `fmt` call does: a variable or field is borrowed
+in place, a constant or a temporary (`label()`, `x+1`, `nil`) is stored in
+a temporary for the statement and borrowed. The format is a `ref[string]`
+(`&"..."` for a literal) and is parsed at run time, and the arguments are
+printed by the dynamic printer, which prints exactly what a direct call
+prints (`TestStdDifferentialFmt/values`): an implicitly borrowed struct,
+array, slice or map prints as `{1 2}`, like a direct operand, not like an
+interface value (`&{1 2}`, 0005). The values are prelude functions (named
+functions: no environment, shared-callable). Limits: `%w` through the
+`Errorf` value wraps nothing and prints like `%v` (as for any run-time
+format, 0028); the `Fprint*` writer is a shared borrow (`&*f` for a
+`*os.File`), shown in diagnostics as the prelude's `__gbc_writer`; other
+built-ins keep `X.Y can only be called directly`; a package-level
+variable cannot hold one (no `func` value can, 0004).
+
 ## Errors: sentinels, identity and `errors.Is`
 
 `strconv` reports errors like Go: `*NumError{Func, Num string; Err error}`

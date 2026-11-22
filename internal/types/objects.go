@@ -386,11 +386,21 @@ type Info struct {
 	// fmt.Fprint* (docs/design/0015-stdlib-io.md): write the formatted
 	// text to a ref[writer] / mut[mutWriter].
 	Fprint, FprintMut *Func
-	MethodVals        map[*ast.SelectorExpr]*MethodVal
-	MapIndex          map[*ast.IndexExpr]*MapIndex
-	Recvs             map[*ast.UnaryExpr]*RecvInfo
-	Funcs             []*Func                // in source order, including methods
-	Lits              map[*ast.FuncLit]*Func // function literals
+	// FmtValues: the prelude functions fmt.Name stands for as a value
+	// (0032 decision 4)
+	FmtValues  map[string]*Func
+	MethodVals map[*ast.SelectorExpr]*MethodVal
+	MapIndex   map[*ast.IndexExpr]*MapIndex
+	Recvs      map[*ast.UnaryExpr]*RecvInfo
+	Funcs      []*Func                // in source order, including methods
+	Lits       map[*ast.FuncLit]*Func // function literals
+	// BorrowTemps: &e inserted for a ...ref[I] argument whose operand is
+	// a temporary (a call result, nil): the IR materializes it in a
+	// temporary of this type for the statement and borrows that (0032
+	// decision 5).
+	BorrowTemps map[*ast.UnaryExpr]*Type
+	// ValueBorrows: every &e inserted for a ...ref[I] argument.
+	ValueBorrows map[*ast.UnaryExpr]bool
 	// LoopDefers holds the defer statements that may run more than once
 	// per call (in a for/range loop or a loop formed by goto); their
 	// functions keep a run-time deferred-call list (0022).

@@ -168,6 +168,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   `&main.P{…}` and boxes of basic values as `&5` where Go prints
   addresses, and an empty slice as `[]int(nil)` (empty slices are nil).
 * Printing a box prints `&value`; Go prints an address for nested pointers.
+* `fmt` function values (`p := fmt.Println`, 0014): `%w` through the
+  `fmt.Errorf` value wraps nothing; the `Fprint*` values take a shared
+  borrow of the writer (`&*f`), and their writer type is shown as
+  `__gbc_writer`; package-level variables cannot hold them.
 * Diagnostics for conflicts inside a single statement point at the statement
   start rather than the specific operand.
 * Views borrow the whole source slice: two `mutview`s of disjoint halves

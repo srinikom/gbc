@@ -18,7 +18,9 @@ type checker struct {
 	// recursive closures (0032 decision 3): literals assigned to a var
 	// declared without a value, and the assignments still to check for
 	// a second assignment when the enclosing body is done
-	selfLits  map[*ast.FuncLit]*Var
+	selfLits map[*ast.FuncLit]*Var
+	// arguments borrowed for a ...ref[I] parameter (0032 decision 5)
+	borrowAny map[ast.Expr]bool
 	selfCheck []selfAssign
 
 	fset        *token.FileSet
@@ -79,21 +81,23 @@ func Check(fset *token.FileSet, files []*ast.File, diags *diag.List) *Info {
 
 func newInfo() *Info {
 	return &Info{
-		Types:      map[ast.Expr]TV{},
-		Defs:       map[*ast.Ident]Object{},
-		Uses:       map[*ast.Ident]Object{},
-		Calls:      map[*ast.CallExpr]*CallInfo{},
-		MultiArgs:  map[*ast.CallExpr]*MultiArg{},
-		Fields:     map[*ast.SelectorExpr]int{},
-		Implicit:   map[ast.Node]*Var{},
-		Asserts:    map[*ast.TypeAssertExpr]*AssertInfo{},
-		Switches:   map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
-		MethodVals: map[*ast.SelectorExpr]*MethodVal{},
-		MapIndex:   map[*ast.IndexExpr]*MapIndex{},
-		Recvs:      map[*ast.UnaryExpr]*RecvInfo{},
-		Lits:       map[*ast.FuncLit]*Func{},
-		LoopDefers: map[*ast.DeferStmt]bool{},
-		FuncVals:   map[*ast.Ident]*Func{},
+		Types:        map[ast.Expr]TV{},
+		Defs:         map[*ast.Ident]Object{},
+		Uses:         map[*ast.Ident]Object{},
+		Calls:        map[*ast.CallExpr]*CallInfo{},
+		BorrowTemps:  map[*ast.UnaryExpr]*Type{},
+		ValueBorrows: map[*ast.UnaryExpr]bool{},
+		MultiArgs:    map[*ast.CallExpr]*MultiArg{},
+		Fields:       map[*ast.SelectorExpr]int{},
+		Implicit:     map[ast.Node]*Var{},
+		Asserts:      map[*ast.TypeAssertExpr]*AssertInfo{},
+		Switches:     map[*ast.TypeSwitchStmt]*TypeSwitchInfo{},
+		MethodVals:   map[*ast.SelectorExpr]*MethodVal{},
+		MapIndex:     map[*ast.IndexExpr]*MapIndex{},
+		Recvs:        map[*ast.UnaryExpr]*RecvInfo{},
+		Lits:         map[*ast.FuncLit]*Func{},
+		LoopDefers:   map[*ast.DeferStmt]bool{},
+		FuncVals:     map[*ast.Ident]*Func{},
 	}
 }
 
@@ -295,6 +299,14 @@ func (c *checker) checkPackage(files []*ast.File) {
 	}
 	if f, ok := c.pkg.objs["__gbc_fprint"].(*Func); ok {
 		c.info.Fprint = f
+	}
+	for name := range fmtFuncs {
+		if f, ok := c.pkg.objs["__gbc_fmtV_"+name].(*Func); ok {
+			if c.info.FmtValues == nil {
+				c.info.FmtValues = map[string]*Func{}
+			}
+			c.info.FmtValues[name] = f
+		}
 	}
 	if f, ok := c.pkg.objs["__gbc_fprintMut"].(*Func); ok {
 		c.info.FprintMut = f

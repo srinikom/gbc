@@ -704,6 +704,7 @@ func TestStdDifferentialFmt(t *testing.T) {
 		fmt.Fprintf(&stars, "\tfmt.Println(%s, fmt.Sprintf(f, %s))\n", strconv.Quote(strconv.Quote(f)), strings.Join(bad, ", "))
 		line(f, fmt.Sprintf(f, gbad...))
 	}
+	wantRT := want.String() // the run-time format sections
 	for _, kind := range []string{"int", "float", "str"} {
 		var fs []string
 		var loop string
@@ -739,7 +740,7 @@ func TestStdDifferentialFmt(t *testing.T) {
 		line("%*d|%-*.*f|%.*s", fmt.Sprintf("%*d|%-*.*f|%.*s", w, 42, w, 2, 3.14159, 2, "héllo"))
 	}
 
-	src := `package main
+	head := `package main
 
 import (
 	"fmt"
@@ -787,9 +788,37 @@ func main() {
 		}
 	}
 	f := ""
-` + stars.String() + `` + konst.String() + `}
-`
+` + stars.String()
+	src := head + konst.String() + "}\n"
 	diffRun(t, src, want.String())
+	// the run-time format sections again, calling through fmt function
+	// values (0032 decision 6: the dynamic printer must match the direct
+	// calls; every format of these sections reaches it at run time). The
+	// constant-format sample is left out: through a value its formats are
+	// run-time formats too, and its 260 loops make borrow checking slow
+	// (super-quadratic in loops with borrows per function; see
+	// progress/M37-gobyexample-translator.md).
+	t.Run("values", func(t *testing.T) {
+		diffRun(t, fmtValueCalls(t, head+"}\n"), wantRT)
+	})
+}
+
+// fmtValueCalls rewrites the direct fmt.Println and fmt.Sprintf calls of
+// the TestStdDifferentialFmt program into calls of fmt function values
+// (pl := fmt.Println; sf := fmt.Sprintf), whose arguments are borrowed.
+func fmtValueCalls(t *testing.T, src string) string {
+	r := strings.NewReplacer(
+		"fmt.Println(", "pl(",
+		"fmt.Sprintf(*f, ", "sf(f, ",
+		"fmt.Sprintf(f, ", "sf(&f, ",
+		"fmt.Sprintf(\"", "sf(&\"",
+	)
+	out := r.Replace(src)
+	out = strings.Replace(out, "func main() {\n", "func main() {\n\tpl := fmt.Println\n\tsf := fmt.Sprintf\n", 1)
+	if strings.Contains(out, "fmt.Println(") || strings.Contains(out, "fmt.Sprintf(") {
+		t.Fatal("fmtValueCalls: a direct call is left")
+	}
+	return out
 }
 
 // TestStdDifferentialErrors: strconv and os errors wrapped with %w and by

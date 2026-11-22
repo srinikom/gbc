@@ -35,8 +35,8 @@ const UnitInline = "/* @unit-inline */"
 //go:embed gbc_std.h
 var Std string
 
-// Prelude is GBC source compiled into programs that use errors.New or
-// fmt.Errorf.
+// Prelude is GBC source compiled into programs that use errors.New,
+// fmt.Errorf, fmt.Fprint*, recover or fmt functions as values.
 //
 //go:embed prelude.go.txt
 var Prelude string

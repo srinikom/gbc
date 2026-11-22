@@ -269,6 +269,9 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		if types.IsIface(pt) {
 			return f.ifaceConv(src, pt, c.Type)
 		}
+		if c.Value && valuePrinted(pt) {
+			return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.valueVtable(pt, c.Type))
+		}
 		return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.vtable(pt, c.Type))
 	}
 	want := cString(types.GoName(c.Type))
@@ -290,9 +293,9 @@ func (f *fgen) refConv(r *ir.Ref) string {
 	ct := f.ctype(c.Type)
 	switch c.Mode {
 	case ir.AssertPanic:
-		return fmt.Sprintf("({ gbc_iface _j = %s; if (__builtin_expect(!_j.vt || _j.vt->type != &%s, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (%s *)_j.data; })", src, d.name, have, want, f.fail, ct)
+		return fmt.Sprintf("({ gbc_iface _j = %s; if (__builtin_expect(!_j.vt || _j.vt->type->id != %d, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (%s *)_j.data; })", src, d.id, have, want, f.fail, ct)
 	case ir.AssertZero:
-		return fmt.Sprintf("({ gbc_iface _j = %s; (_j.vt && _j.vt->type == &%s) ? (%s *)_j.data : &%s; })", src, d.name, ct, f.zeroObj(c.Type))
+		return fmt.Sprintf("({ gbc_iface _j = %s; (_j.vt && _j.vt->type->id == %d) ? (%s *)_j.data : &%s; })", src, d.id, ct, f.zeroObj(c.Type))
 	}
 	return fmt.Sprintf("((%s *)(%s).data)", ct, src)
 }
@@ -305,7 +308,7 @@ func (f *fgen) typeTest(r *ir.TypeTest) string {
 		}
 		return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && %s(_j.vt->type->id) != NULL; })", x, f.convFn(r.Target))
 	}
-	return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && _j.vt->type == &%s; })", x, f.dynType(r.Target).name)
+	return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && _j.vt->type->id == %d; })", x, f.dynType(r.Target).id)
 }
 
 func (f *fgen) callIface(r *ir.CallIface) string {
@@ -316,4 +319,44 @@ func (f *fgen) callIface(r *ir.CallIface) string {
 	}
 	return fmt.Sprintf("({ gbc_iface _i = %s; if (__builtin_expect(!_i.vt, 0)) { gbc_raise_nil(); %s; } ((%s (*)(%s))_i.vt->m[%d])(%s); })",
 		f.place(r.Recv), f.fail, ret, strings.Join(append([]string{"void *"}, ps...), ", "), r.Index, strings.Join(args, ", "))
+}
+
+// valuePrinted reports whether fmt prints a value of type t inside an
+// interface differently from the value itself (&{...} for the box, 0005).
+func valuePrinted(t *types.Type) bool {
+	switch types.Under(t).Kind {
+	case types.Struct, types.Array, types.Slice, types.Map:
+		return true
+	}
+	return false
+}
+
+// valueVtable returns the method table of t for interface it used by an
+// argument borrowed implicitly for a ...ref[any] parameter (fmt function
+// values, docs/design/0032-shared-closures.md decision 6): its descriptor
+// has t's id (type assertions compare ids), but formats like a direct fmt
+// operand of type t ({1 2}, not &{1 2}) and is named t, not *t.
+func (g *gen) valueVtable(t, it *types.Type) string {
+	d := g.dynType(t)
+	in := g.ifaceOf(it)
+	desc := "gbc_typev_" + d.tag
+	g.helper(desc, func(b *strings.Builder) {
+		g.proto("extern const gbc_type " + desc)
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0 };\n", desc, d.id, cString(types.GoName(t)), g.fmtThunk(t), types.IsString(types.Under(t)))
+	})
+	name := fmt.Sprintf("gbc_vtv_%s_%s", d.tag, in.tag)
+	if g.have[name] {
+		return name
+	}
+	var ms []string
+	for _, m := range in.t.Methods {
+		ms = append(ms, "(void (*)(void))"+g.methodTramp(d, m.Name))
+	}
+	if len(ms) == 0 {
+		ms = []string{"0"}
+	}
+	return g.helper(name, func(b *strings.Builder) {
+		g.proto("extern const gbc_vtable " + name)
+		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, desc, strings.Join(ms, ", "))
+	})
 }

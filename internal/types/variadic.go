@@ -2,6 +2,7 @@ package types
 
 import (
 	"go/ast"
+	"go/token"
 
 	"gbc/internal/diag"
 )
@@ -25,6 +26,12 @@ func (c *checker) paramType(p *ast.Field, last bool) (*Type, bool) {
 	elem := c.typ(ell.Elt)
 	if elem.Kind == Invalid {
 		return TInvalid, false
+	}
+	if IsIfaceRef(elem) && elem.Kind == Ref {
+		// ...ref[I], I an interface: shared borrows of the arguments for the call
+		// (fmt function values, docs/design/0032-shared-closures.md
+		// decision 4)
+		return NewView(elem), true
 	}
 	c.noRefInside(elem, ell.Elt.Pos(), "a variadic parameter")
 	return NewView(elem), true
@@ -77,8 +84,53 @@ func (c *checker) variadicArgs(e *ast.CallExpr, list []ast.Expr, params []*Var, 
 		if i < nfix {
 			pt = params[i].Type
 		}
+		if i >= nfix && IsIfaceRef(elem) && elem.Kind == Ref {
+			a = c.borrowAnyArg(e, a)
+		}
 		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
 	}
+}
+
+// borrowAnyArg implements 0032 decision 5: an argument for a ...ref[I]
+// parameter (I an interface) that is not already a reference is borrowed
+// for the call, like an operand of a direct fmt call: a variable or field
+// becomes &x, a constant or temporary is materialized and borrowed. It
+// returns the (possibly rewritten) argument.
+func (c *checker) borrowAnyArg(e *ast.CallExpr, a ast.Expr) ast.Expr {
+	idx := -1
+	for j, x := range e.Args {
+		if x == a {
+			idx = j
+		}
+	}
+	if idx < 0 {
+		return a // f(g()) results: checked as they are
+	}
+	switch unparen(a).(type) {
+	case *ast.FuncLit:
+		return a
+	case *ast.UnaryExpr:
+		if u := unparen(a).(*ast.UnaryExpr); u.Op == token.AND {
+			return a // &x already
+		}
+	}
+	if c.borrowAny == nil {
+		c.borrowAny = map[ast.Expr]bool{}
+	}
+	if c.borrowAny[a] {
+		return a
+	}
+	// the argument's type decides: references pass as they are
+	probe := c.exprProbe(a)
+	if probe == nil || containsRef(probe) {
+		return a // a reference passes as it is; other borrowing values are rejected by the assignment
+	}
+	u := &ast.UnaryExpr{OpPos: a.Pos(), Op: token.AND, X: a}
+	c.borrowAny[u] = true
+	c.borrowAny[a] = true
+	c.info.ValueBorrows[u] = true
+	e.Args[idx] = u
+	return u
 }
 
 // IsBoxable reports whether a value of type t converts implicitly to an
@@ -103,4 +155,13 @@ func (ci *CallInfo) IsVariadic() bool {
 		return ci.Sig != nil && ci.Sig.Variadic
 	}
 	return false
+}
+
+// exprProbe type-checks e to learn its type (nil when invalid).
+func (c *checker) exprProbe(e ast.Expr) *Type {
+	x := c.expr(e, nil)
+	if x.Type == nil || x.Type.Kind == Invalid {
+		return nil
+	}
+	return x.Type
 }

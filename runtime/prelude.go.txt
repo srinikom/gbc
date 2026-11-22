@@ -1,5 +1,7 @@
 package errors
 
+import "fmt"
+
 // GBC source prelude: compiled into programs that use errors.New or
 // fmt.Errorf (docs/design/0005-interfaces.md), recover
 // (docs/design/0009-panics.md) or fmt.Fprint* (0015-stdlib-io.md).
@@ -144,4 +146,52 @@ func __gbc_fprint(w ref[__gbc_writer], s string) (int, error) {
 func __gbc_fprintMut(w mut[__gbc_mutWriter], s string) (int, error) {
 	b := __gbc_strBytes(s)
 	return w.Write(b[:])
+}
+
+// fmt function values (docs/design/0032-shared-closures.md decision 4):
+// p := fmt.Println is __gbc_fmtV_Println. The arguments are borrowed
+// (...ref[any]) and formatted by the dynamic printer.
+func __gbc_fmtV_Print(a ...ref[any]) (int, error) {
+	s := fmt.Sprint(a...)
+	n := len(s)
+	fmt.Print(s)
+	return n, nil
+}
+
+func __gbc_fmtV_Println(a ...ref[any]) (int, error) {
+	s := fmt.Sprintln(a...)
+	n := len(s)
+	fmt.Print(s)
+	return n, nil
+}
+
+func __gbc_fmtV_Printf(format ref[string], a ...ref[any]) (int, error) {
+	s := fmt.Sprintf(*format, a...)
+	n := len(s)
+	fmt.Print(s)
+	return n, nil
+}
+
+func __gbc_fmtV_Sprint(a ...ref[any]) string { return fmt.Sprint(a...) }
+
+func __gbc_fmtV_Sprintln(a ...ref[any]) string { return fmt.Sprintln(a...) }
+
+func __gbc_fmtV_Sprintf(format ref[string], a ...ref[any]) string {
+	return fmt.Sprintf(*format, a...)
+}
+
+func __gbc_fmtV_Errorf(format ref[string], a ...ref[any]) error {
+	return __gbc_errorsNew(fmt.Sprintf(*format, a...))
+}
+
+func __gbc_fmtV_Fprint(w ref[__gbc_writer], a ...ref[any]) (int, error) {
+	return __gbc_fprint(w, fmt.Sprint(a...))
+}
+
+func __gbc_fmtV_Fprintln(w ref[__gbc_writer], a ...ref[any]) (int, error) {
+	return __gbc_fprint(w, fmt.Sprintln(a...))
+}
+
+func __gbc_fmtV_Fprintf(w ref[__gbc_writer], format ref[string], a ...ref[any]) (int, error) {
+	return __gbc_fprint(w, fmt.Sprintf(*format, a...))
 }

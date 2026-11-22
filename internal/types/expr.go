@@ -428,6 +428,13 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	if id, ok := e.X.(*ast.Ident); ok {
 		if pk, ok := c.scope.Lookup(id.Name).(*PkgName); ok {
 			c.info.Uses[id] = pk
+			if f := c.info.FmtValues[e.Sel.Name]; f != nil && pk.Path == "fmt" {
+				// a fmt function as a value (0032 decision 4)
+				tv := c.objTV(e, e.Sel, f)
+				c.info.Uses[e.Sel] = f
+				c.info.Types[e.Sel] = tv
+				return tv
+			}
 			c.errorf(e.Pos(), diag.Unsupported, "%s.%s can only be called directly", id.Name, e.Sel.Name)
 			return invalid
 		}
@@ -620,7 +627,7 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 				return invalid
 			}
 		}
-		if cl, ok := unparen(e.X).(*ast.CompositeLit); ok {
+		if cl, ok := unparen(e.X).(*ast.CompositeLit); ok && !c.borrowAny[e] {
 			var h *Type
 			if hint != nil && hint.Kind == Box {
 				h = hint.Elem
@@ -656,6 +663,30 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 				return invalid
 			}
 			c.info.Types[e.X] = TV{Mode: Constant, Type: t, Val: x.Val}
+			if c.borrowAny[e] {
+				// an implicit borrow for a ...ref[I] argument: a
+				// temporary for the statement, like other temporaries
+				c.info.BorrowTemps[e] = t
+			}
+			return TV{Mode: Value, Type: NewRef(t)}
+		}
+		if x.Mode != Variable && c.borrowAny[e] {
+			// a temporary argument of a ...ref[I] parameter (0032
+			// decision 5): materialized for the statement and borrowed
+			t := x.Type
+			if t == TUNil && elemHint != nil {
+				t = elemHint
+				if !c.assign(e.X, x, t, "argument") {
+					return invalid
+				}
+			} else if IsUntyped(t) {
+				t = c.defaultType(e.X, x).Type
+			}
+			if containsRef(t) {
+				c.errorf(e.Pos(), diag.Type, "cannot borrow %s: it is a temporary reference value", exprStr(e.X))
+				return invalid
+			}
+			c.info.BorrowTemps[e] = t
 			return TV{Mode: Value, Type: NewRef(t)}
 		}
 		if x.Mode != Variable {

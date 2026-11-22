@@ -33,7 +33,8 @@ import (
 )
 
 // needsPrelude reports whether a program uses errors.New, fmt.Errorf,
-// fmt.Fprint* or recover, which are implemented in the GBC source prelude.
+// fmt.Fprint*, recover or fmt functions as values (0032), which are
+// implemented in the GBC source prelude.
 func needsPrelude(files []*ast.File) bool {
 	found := false
 	for _, f := range files {
@@ -42,9 +43,18 @@ func needsPrelude(files []*ast.File) bool {
 				return true
 			}
 		}
+		called := map[ast.Expr]bool{}
 		ast.Inspect(f, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				called[c.Fun] = true
+			}
 			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Errorf" || strings.HasPrefix(sel.Sel.Name, "Fprint")) {
 				found = true
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok && !called[sel] {
+				if x, ok := sel.X.(*ast.Ident); ok && x.Name == "fmt" {
+					found = true // a fmt function value (0032)
+				}
 			}
 			if id, ok := n.(*ast.Ident); ok && id.Name == "recover" {
 				found = true

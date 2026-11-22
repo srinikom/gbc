@@ -206,6 +206,24 @@ covering these are updated in the same commits.
 * Go by Example: `mutexes`, `recursion`, `string-functions` (and the
   `p := fmt.Println` aliases in `time`, `time-formatting-parsing`).
 
+## Implementation notes
+
+* Decisions 1-2 (M37 T4): `internal/ir/shared.go`, `CallValue.Shared`,
+  the borrow checker's `checkSpawnEnvs`; see 0004 and 0010.
+* Decision 3 (M37 T5): `types.CallSelf`, `ir.Call.Self`; see 0004.
+* Decisions 4-6 (M37 T6): the values are prelude functions
+  (`__gbc_fmtV_Println`, ...) that call `fmt` with a run-time format and
+  a spread `view[ref[any]]` (accepted by `fmt` like `[]any`: same C
+  representation). `...ref[I]` variadic parameters (`I` an interface)
+  are allowed; other reference elements stay rejected (0019). The checker inserts `&` before each
+  argument that is not a reference (`Info.ValueBorrows`), and constants
+  and temporaries are materialized in statement temporaries
+  (`Info.BorrowTemps`). The borrowed interface of such an argument uses
+  a second descriptor for its type (`gbc_typev_dN`: same id, the direct
+  formatter, Go's value type name), so it prints like the value;
+  concrete type assertions and type switches compare descriptor ids
+  instead of addresses so both descriptors match. 0014 lists the types.
+
 ## Unresolved questions
 
 * Naming shared-callable function types (`ref[func(...)]`) so a
