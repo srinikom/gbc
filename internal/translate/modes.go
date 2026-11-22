@@ -26,8 +26,9 @@ const (
 type rangePlan struct {
 	elem  *types.Var
 	clone bool
-	mut   bool   // the element is mutated through the variable: mut(xs[i])
-	idx   string // index variable name to use when the key is blank
+	iter  *ast.Ident // range over a library iterator lending elements: clone this variable in the body
+	mut   bool       // the element is mutated through the variable: mut(xs[i])
+	idx   string     // index variable name to use when the key is blank
 }
 
 // cmpPlan: a sort.Slice comparator func(i, j int) bool rewritten to
@@ -723,6 +724,11 @@ func (t *translator) writerIsMut(ty types.Type) bool {
 // argModes returns the GBC modes of the arguments of a call, or nil when
 // unknown (calls of function values).
 func (t *translator) argModes(call *ast.CallExpr) []mode {
+	if id, ok := unparen(call.Fun).(*ast.Ident); ok {
+		if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "clear" {
+			return []mode{mMut} // clear(mut(m)) (0033 decision 5)
+		}
+	}
 	fn := t.calleeFunc(call)
 	if fn == nil {
 		return t.litArgModes(call)
@@ -1029,6 +1035,9 @@ func (t *translator) planRange(r *ast.RangeStmt) {
 	if r.Tok != token.DEFINE {
 		return
 	}
+	if t.planIterRange(r) {
+		return
+	}
 	if _, isMap := t.typeOf(r.X).Underlying().(*types.Map); isMap {
 		// GBC binds non-Copy map keys (and values) as ref[...]
 		if kid, ok := r.Key.(*ast.Ident); ok && !isBlank(kid) {
@@ -1289,4 +1298,56 @@ func (t *translator) unprintable() {
 			return true
 		})
 	}
+}
+
+// lentIterElem: for a range over a library iterator that lends its
+// elements in GBC (slices.All/Values/Backward, maps.Values/All;
+// docs/design/0014-stdlib.md "Library iterators"), the loop variable
+// bound to the element.
+func (t *translator) lentIterElem(r *ast.RangeStmt) ast.Expr {
+	call, ok := unparen(r.X).(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	fn := t.calleeFunc(call)
+	if fn == nil || fn.Pkg() == nil {
+		return nil
+	}
+	switch qualifiedName(fn) {
+	case "slices.Values", "maps.Values":
+		return r.Key
+	case "slices.All", "slices.Backward", "maps.All":
+		return r.Value
+	}
+	return nil
+}
+
+// planIterRange: the element variable of a lending iterator is a ref[T]
+// when T is not Copy; a body that keeps, moves or mutates it gets an
+// exact clone (Go's variable is a copy).
+func (t *translator) planIterRange(r *ast.RangeStmt) bool {
+	x := t.lentIterElem(r)
+	if x == nil {
+		return false
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok || isBlank(id) {
+		return true
+	}
+	v, _ := t.info.Defs[id].(*types.Var)
+	if v == nil || isCopy(v.Type()) {
+		return true
+	}
+	if e := t.effects(v); e&(effEscape|effReassign|effLocal|effMut) != 0 {
+		if !t.exactClone(v.Type()) {
+			if !t.opts.Clone {
+				return true // left as is: GBC reports the move
+			}
+			t.warnf(id.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
+		}
+		t.ranges[r] = &rangePlan{elem: v, iter: id}
+		return true
+	}
+	t.borrowed[v] = mRef
+	return true
 }

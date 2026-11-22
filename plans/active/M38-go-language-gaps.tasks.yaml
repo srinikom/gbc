@@ -79,5 +79,7 @@ tasks:
       - "make gobyexample: arrays, pointers, custom-errors, maps, struct-embedding, range-over-iterators, sorting-by-functions ok"
       - "make check and make sanitize green; FuzzCompile and FuzzTranslate 120 s clean"
       - "0033 and 0034 Status implemented (M38); 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
     evidence: []

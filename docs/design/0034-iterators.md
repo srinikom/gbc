@@ -1,6 +1,6 @@
 # 0034 — Range-over-func iterators
 
-Status: accepted (M38, 2026-11-21); decisions 1-6 implemented (M38 T4, T5). Builds on 0004 (closures), 0008 (lifetimes),
+Status: implemented (M38, 2026-11-21). Builds on 0004 (closures), 0008 (lifetimes),
 0018 (labels), 0022 (defer), 0023 (generics).
 
 ## Motivation
@@ -213,9 +213,17 @@ fixture). Go by Example range-over-iterators. `make sanitize`.
   `iter.Seq[T]` parameters with the yield function's parameters.
   `strings.SplitSeq`/`FieldsSeq` split the whole string when the loop
   starts (the results equal Go's lazy iterators).
-* **Translator** (until T6): a literal returned as an `iter.Seq` /
+* **Translator** (T4, T6): a literal returned as an `iter.Seq` /
   `iter.Seq2` stays a borrowing closure instead of becoming `&func`, so
-  Go iterators capturing only Copy values translate unchanged.
+  Go iterators translate unchanged; their owned yields are exact clones
+  (`yield(i, clone(b.items[i]))`). Loop variables bound to elements a
+  library iterator lends are references, cloned at the top of the body
+  when Go's copy is kept or changed (0016 "Go 1.21-1.26 additions"). A
+  Go `iter.Seq[T]` is kept as is rather than mapped to
+  `iter.Seq[ref[T]]`: Go's iterators yield copies, which exact clones
+  preserve; lending would change the iterator's signature for its other
+  callers. Go by Example's range-over-iterators translates with `-rc`
+  (its list's `head` and `tail` alias).
 * **Diagnostics in the body** keep their positions, but a conflict
   between the body's captures and the iterator's borrows is reported at
   the range statement, where the body's closure is created. Moving a

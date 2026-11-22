@@ -108,6 +108,16 @@ func (t *translator) genErrWrap(f *ast.File) {
 			if t.isErrorsFunc(n, "As") {
 				t.genErrorsAs(n)
 			}
+			if t.isErrorsFunc(n, "AsType") {
+				// Go's type argument is the pointer type, GBC's the boxed
+				// type (0033 decision 4); the argument is borrowed
+				// (argModes)
+				if ix, ok := unparen(n.Fun).(*ast.IndexExpr); ok {
+					if st, ok := unparen(ix.Index).(*ast.StarExpr); ok {
+						t.replaceNode(ix.Index, t.srcOf(st.X))
+					}
+				}
+			}
 		}
 		return true
 	})

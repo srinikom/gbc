@@ -40,7 +40,7 @@ Related documents: `0001-ownership-model.md` (the core rules),
 | Generics | type parameters, dictionaries | type parameters, monomorphized; an unconstrained `T` may own resources (no implicit copies); type arguments must be owned types (`0023-generics.md`) |
 | Variadics, embedding, named results, labels/`goto` | yes | yes (`...T` is a borrowed view; `0018`–`0021`) |
 | `unsafe`, `reflect`, cgo, finalizers | yes | no (rejected) |
-| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `unicode/utf8`, `runtime`, `cmp`) |
+| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `maps`, `iter`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `unicode/utf8`, `runtime`, `cmp`) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
 
@@ -407,6 +407,24 @@ func counter() *func() int {      // owning closure: type *func
 * `fmt`'s print functions are values too (`p := fmt.Println`). Calls
   through them borrow the arguments, and the output is the same as a
   direct call's.
+
+### Iterators
+
+Range over functions works as in Go (`0034-iterators.md`): `iter.Seq[V]`
+and `iter.Seq2[K, V]` are the same function types, every exit from the
+loop body (`break`, `continue`, `return`, labels, `goto`, `panic`,
+`defer`) behaves as in Go, and calling `yield` after it returned false
+panics with Go's message. Differences:
+
+* An iterator over a collection's elements may lend them: `iter.Seq[ref[T]]`
+  is allowed. The library's `slices.All(&s)`/`Values`/`Backward` and
+  `maps.Values(&m)`/`All` lend elements that aren't Copy and yield the
+  others as values; map keys are copied. `slices.Collect` and `Sorted`
+  of lent strings clone them.
+* While the loop runs, the iterator borrows its collection, so the body
+  can't change it (Go's behavior there is up to the iterator).
+* A function returning an iterator literal copies the literal's Copy
+  and reference captures into a heap environment the iterator frees.
 
 ## 7. Deterministic cleanup
 

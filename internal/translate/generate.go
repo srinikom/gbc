@@ -832,6 +832,10 @@ func (t *translator) genRange(r *ast.RangeStmt) {
 		}
 		return
 	}
+	if plan.iter != nil {
+		t.insertAt(r.Body.Lbrace+1, fmt.Sprintf(" %s := clone(*%s);", plan.iter.Name, plan.iter.Name))
+		return
+	}
 	vid := r.Value.(*ast.Ident)
 	if _, isMap := t.typeOf(r.X).Underlying().(*types.Map); isMap {
 		t.insertAt(r.Body.Lbrace+1, fmt.Sprintf(" %s := clone(*%s);", vid.Name, vid.Name))

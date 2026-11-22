@@ -32,7 +32,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   printing an interface value that holds a struct stored by value
   translates only through `Println`-family calls or a plain `%v`, and not
   when the program also stores that type as `*T` (GBC's interfaces always
-  hold a box, 0005).
+  hold a box, 0005); a loop variable bound to an element that a library
+  iterator lends (`for _, p := range slices.All(ptrs)`) is cloned when
+  Go's copy is kept, so pointers and other inexactly cloneable elements
+  are rejected there (M38); ranging over a map whose key type is a type
+  parameter and using the key as a value is rejected (GBC binds the key
+  as a reference for non-Copy instantiations and as a value under the
+  generic body's Copy archetype).
 
 * Range over functions (M38, 0034): a conflict between the loop body
   and what the iterator borrows is reported at the range statement; the

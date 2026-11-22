@@ -174,7 +174,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  34 Go programs in `testdata/translate/` (function aliases
+  35 Go programs in `testdata/translate/` (function aliases
   `var p = fmt.Println` inlined (M37), shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
@@ -193,11 +193,13 @@ README.md §Testing and `make help`. Fixture conventions:
   `-rc`, `any` parameters strengthened to `copyable`, `go f(x)` with
   owned parameters, struct values borrowed by interface parameters and
   printed like Go, `slices.SortFunc` callbacks inline and stored, a
-  returned `&local` as a box) whose golden translations
+  returned `&local` as a box, iterators: range over functions, library
+  iterators with lent elements cloned where kept, `clear`, `new(expr)`,
+  keyed arrays, `errors.AsType`, a local type (M38)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 11 reject
-  programs with 46 `// CANNOT "message"` annotations at Go positions,
+  identical; also under ASan/UBSan); 12 reject
+  programs with 47 `// CANNOT "message"` annotations at Go positions,
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
   (`TestTranslateFail`); the 33 `// gocompat` fixtures and the 12 Go
@@ -246,9 +248,9 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M37 T7): 37 `ok`, 2 `unordered`,
-  1 `shape`, 43 `rejected` (M34, M37-M42), 1 `go-fails` (json),
-  1 `no-main`.
+  runs the 14 marked `quick`. Status (M38 T6): 43 `ok`, 2 `unordered`,
+  2 `shape` (pointers prints an address), 36 `rejected` (M34, M39-M42),
+  1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

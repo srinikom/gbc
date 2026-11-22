@@ -12,7 +12,7 @@
 # rejected:PLAN translation fails until PLAN; translating is an error (update this file)
 # go-fails      go build itself fails (json: encoding/json/v2 needs GOEXPERIMENT=jsonv2)
 # no-main       no program to run (testing-and-benchmarking)
-arrays rejected:M38-go-language-gaps
+arrays ok
 atomic-counters ok
 base64-encoding rejected:M41-utility-packages
 channel-buffering ok quick
@@ -26,7 +26,7 @@ command-line-flags rejected:M41-utility-packages
 command-line-subcommands rejected:M41-utility-packages
 constants ok quick
 context rejected:M34-networking
-custom-errors rejected:M38-go-language-gaps
+custom-errors ok
 defer rejected:M40-files-and-processes
 directories rejected:M40-files-and-processes
 embed-directive rejected:M40-files-and-processes
@@ -49,18 +49,18 @@ interfaces ok
 json go-fails
 line-filters ok stdin=hello\ngo by example\n
 logging rejected:M41-utility-packages
-maps rejected:M38-go-language-gaps
+maps ok
 methods ok
 multiple-return-values ok
 mutexes ok
 non-blocking-channel-operations ok
 number-parsing ok quick
 panic rejected:M40-files-and-processes
-pointers rejected:M38-go-language-gaps
+pointers shape
 random-numbers rejected:M41-utility-packages
 range-over-built-in-types unordered
 range-over-channels ok
-range-over-iterators rejected:M38-go-language-gaps
+range-over-iterators ok flags=-rc
 rate-limiting rejected:M39-time-and-timers
 reading-files rejected:M40-files-and-processes
 recover ok quick
@@ -71,13 +71,13 @@ sha256-hashes rejected:M41-utility-packages
 signals rejected:M40-files-and-processes
 slices ok
 sorting ok quick
-sorting-by-functions rejected:M38-go-language-gaps
+sorting-by-functions ok
 spawning-processes rejected:M40-files-and-processes
 stateful-goroutines rejected:M41-utility-packages
 string-formatting rejected:M41-utility-packages
 string-functions ok
 strings-and-runes ok quick
-struct-embedding rejected:M38-go-language-gaps
+struct-embedding ok
 structs ok
 switch rejected:M39-time-and-timers
 tcp-server rejected:M34-networking

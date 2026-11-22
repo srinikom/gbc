@@ -83,3 +83,18 @@ func collectRef[K comparable, V comparable](seq iter.Seq2[K, ref[V]]) map[K]V {
 	}
 	return m
 }
+
+// Equal reports whether *m1 and *m2 have the same keys with equal values.
+func Equal[K, V comparable](m1, m2 ref[map[K]V]) bool {
+	if len(*m1) != len(*m2) {
+		return false
+	}
+	for k := range *m1 {
+		v1, _ := &(*m1)[k]
+		v2, ok := &(*m2)[k]
+		if !ok || *v1 != *v2 {
+			return false
+		}
+	}
+	return true
+}

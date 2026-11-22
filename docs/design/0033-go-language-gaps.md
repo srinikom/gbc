@@ -1,6 +1,6 @@
 # 0033 — Local types, keyed literals, new(expr), errors.AsType, clear
 
-Status: accepted (M38, 2026-11-21). Builds on 0001 (ownership), 0023 (generics),
+Status: implemented (M38, 2026-11-21). Builds on 0001 (ownership), 0023 (generics),
 0028 (error wrapping). Iterators are 0034.
 
 ## Motivation

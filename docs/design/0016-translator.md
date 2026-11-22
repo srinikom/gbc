@@ -168,7 +168,23 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   &target)` → `if target, _ok := errors.As[T](&err); _ok {` /
   `target, ok := errors.As[T](&err)`; other shapes → diagnostic.
   Comparisons of any borrowed interface variable with nil become
-  `(*x) == nil`.
+  `(*x) == nil`. `errors.AsType[*T](err)` (Go 1.26) →
+  `errors.AsType[T](&err)` (0033 decision 4).
+* **Go 1.21-1.26 additions (M38, 0033/0034).** Local type
+  declarations, keyed array/slice literals, `[...]T{...}` and
+  `new(expr)` pass through; `clear(m)` → `clear(mut(m))`. Range over
+  functions and iterator-returning functions (`iter.Seq`/`Seq2`) pass
+  through; an iterator over owned elements yields exact clones as other
+  copies do. Library iterators get the argument borrows of their GBC
+  signatures (`slices.All(xs[:])`, `maps.Keys(&m)`,
+  `strings.SplitSeq(&s, &sep)`); the loop variable bound to an element
+  that `slices.All`/`Values`/`Backward` or `maps.Values`/`All` lends
+  (non-Copy element types) is a reference, used in place like a range
+  variable over a slice, and becomes `w := clone(*w)` at the top of the
+  body when the body keeps, moves or changes it (exact clones only;
+  others are rejected, `-clone` reports inexact ones). A value read out
+  of a captured variable inside a closure (`for e := lst.head` in an
+  iterator literal, with `-rc`) gets the same exact clone as outside one.
 
 ## Opt-in rewrites
 

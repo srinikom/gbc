@@ -42,6 +42,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 					e = t.matchPlace(pos, m[1])
 				}
 			}
+		case strings.HasPrefix(d.msg, "cannot move captured variable"):
+			// a value read out of a captured variable in a borrowing
+			// closure (an rc field: for e := lst.head): the same exact
+			// clone as outside a closure
+			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case viewRe.MatchString(d.msg):
