@@ -85,3 +85,7 @@ retrospective (moved there from the old PROGRESS.md log).
 - Affected: `run/std_bufio.go` and `TestStdDifferentialIO`'s `chunky` reader (counters in a `cell`; now `mutex[int]`); no other run fixture, stdlib package or translate test. `make check` otherwise green; `TestMutations` green.
 - Regression tests: `testdata/fail/shared_types.go` `cellBehindIfaceRef`, `rcBehindIfaceMut`.
 
+### 2026-11-22: comma-ok forms rejected inside a closure in a return statement
+- Found in M39 T5 (progress/M39-time-and-timers.md): `return &func() bool { _, ok := &g.m[id]; ... }` reported "assignment mismatch: 2 variables but &g.m[id] returns 1 value". The checker's `inReturn` flag (set while checking a return statement's results, where comma-ok forms do not apply) leaked into the function literal's body; `blankFirst` likewise (it could only make an enclosing statement stricter). Fix: `funcLit` saves and clears both while checking the body.
+- Regression test: `testdata/run/maps_own.go` `remover` (comma-ok `&m[k]` and `m[k]` in a returned owning closure).
+

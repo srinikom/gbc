@@ -20,3 +20,4 @@ map[hello:3]
 map[hello:3]
 map[5:[hello]]
 map[5:[HELLO]]
+true false

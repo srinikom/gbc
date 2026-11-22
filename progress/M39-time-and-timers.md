@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - **All tasks done** (T1-T7: e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392, 178bdcd, d41bad8). Ready for close-out (planning session). Deviation: T6 asked for time and time-formatting-parsing `ok`; both print the clock, so they are `shape`.
-- Found while doing T5, not fixed (maintenance candidates): (1) `_, ok := &m[k]` inside a closure whose key `k` is a captured variable is a type error ("assignment mismatch: 2 variables but &g.m[id] returns 1 value"; repro: a `&func() bool` capturing an `arc[mutex[struct{m map[int64]int}]]` and an `int64` id); (2) a named owning-closure type (`context.CancelFunc`) is not assignable to its underlying `*func()` (Go allows it: identical underlying types, one unnamed). (3) Borrowed-interface Sync gap: progress/maintenance.md 2026-11-22 (decision needed).
+- Found while doing T5, not fixed (maintenance candidates): (1) [fixed 2026-11-22, maintenance: the closure was inside a return statement] `_, ok := &m[k]` inside a closure whose key `k` is a captured variable is a type error ("assignment mismatch: 2 variables but &g.m[id] returns 1 value"; repro: a `&func() bool` capturing an `arc[mutex[struct{m map[int64]int}]]` and an `int64` id); (2) a named owning-closure type (`context.CancelFunc`) is not assignable to its underlying `*func()` (Go allows it: identical underlying types, one unnamed). (3) Borrowed-interface Sync gap: fixed 2026-11-22 (option A), option B queued as M44.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.

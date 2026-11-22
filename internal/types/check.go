@@ -1203,6 +1203,11 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 	// Check the body in its own function context.
 	saveFn, saveScope, saveLoop, saveSwitch := c.fn, c.scope, c.loopDepth, c.switchDepth
 	c.fn, c.scope, c.loopDepth, c.switchDepth = lit, NewScope(c.scope), 0, 0
+	// the statement around the literal (return ..., _, ok := ...) says
+	// nothing about the statements in its body
+	saveRet, saveBlank := c.inReturn, c.blankFirst
+	c.inReturn, c.blankFirst = false, false
+	defer func() { c.inReturn, c.blankFirst = saveRet, saveBlank }()
 	for _, p := range append(append([]*Var(nil), lit.Params...), lit.ResultVars...) {
 		if p.Name != "_" {
 			if prev := c.scope.Insert(p.Name, p); prev != nil {

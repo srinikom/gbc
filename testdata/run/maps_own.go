@@ -43,6 +43,25 @@ func fill(m mut[map[int]string], n int) {
 	}
 }
 
+// comma-ok lookups inside a closure returned directly (the return
+// statement around the literal disabled them in its body before the
+// 2026-11-22 fix: "assignment mismatch: 2 variables but &g.m[id] returns
+// 1 value")
+type registry struct{ m map[int64]int }
+
+func remover(a arc[mutex[registry]], id int64) *func() bool {
+	return &func() bool {
+		g := a.Lock()
+		_, ok := &g.m[id]
+		v, ok2 := g.m[id]
+		if ok && ok2 && v > 0 {
+			delete(g.m, id)
+		}
+		g.Unlock()
+		return ok
+	}
+}
+
 func main() {
 	{
 		rs := map[string]Res{"a": Res{1}, "b": Res{2}}
@@ -111,4 +130,6 @@ func main() {
 	fmt.Println(byLen)
 	byLen[5][0] = "HELLO"
 	fmt.Println(byLen)
+	rm := remover(arc(mutex(registry{map[int64]int{7: 1}})), 7)
+	fmt.Println(rm(), rm())
 }
