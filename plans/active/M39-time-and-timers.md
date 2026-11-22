@@ -65,3 +65,4 @@ tickers, timeouts and rate-limiting build, translate and match `go run`
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-11-21 | Add T7: cloneable interfaces (0039), a dependency of T5. Context.Context is an interface that programs clone (decision 6), and GBC could not clone interface values. | human (2026-11-21) |

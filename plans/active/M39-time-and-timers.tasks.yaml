@@ -62,9 +62,17 @@ tasks:
       - "go test ./internal/driver -run 'TestSched|TestRunFixtures|TestNoGC' ok; make check ok (driver 726s); make sanitize ok; make tsan RUN='TestRunFixtures/(time_|conc_|sched_|sync_)' ok; 0017 'Blocking system calls and timers' and 'Deadlock detection and exit' updated"
       - "channel benchmarks unchanged (pingpong, fanin, spawn, daisy, workerpool: 5 runs each, base vs new within noise)"
       - "commit c5971a0"
+  - id: T7
+    description: "Cloneable interfaces (0039): the cloneable marker, assignability check, clone(i) through a per-type clone function, run-time check in assertions and type switches"
+    deps: []
+    acceptance:
+      - "run fixtures: clone of a cloneable interface holding a struct, a slice, a channel handle and an arc; nil; ref[I]; assertions and type switches from any (success and failure); the clone is freed separately (leak check)"
+      - "fail fixtures: a non-cloneable type assigned to a cloneable interface; clone of a non-cloneable interface; cloneable outside an interface's embedded list"
+      - "make sanitize green; 0039 implementation notes and limitations updated"
+    status: todo
   - id: T5
     description: "context (decision 6)"
-    deps: [T4]
+    deps: [T4, T7]
     acceptance:
       - "run fixtures: cancellation trees, WithTimeout firing, WithValue lookup, AfterFunc, cancel causes, contexts passed to goroutines with clone"
       - "fail fixture: use of a moved context; make tsan green"

@@ -1,13 +1,7 @@
 # Progress: M39-time-and-timers
 
 ## Current State  (rewritten each session)
-- T1-T4 done (e7cb443, 6cb7427, 3030ec9, c5971a0). **T5 blocked: decision needed** (below, Blockers). T6 depends on T5.
-
-## Blockers
-- **T5 decision needed (context, 0035 decision 6).** The accepted design makes `context.Context` an interface and has programs pass contexts with `clone(ctx)`. GBC cannot clone interface values (`types.Cloneable` is false for `Iface`: the dynamic type is unknown statically), so `clone(ctx)` does not compile. Options:
-  - **A. Cloneable interfaces** (new semantics, needs a proposal): a vtable clone entry; `clone(x)` on an interface type allowed when the interface embeds a marker (e.g. a `Clone()` method, or a `cloneable` constraint) that every implementation must provide; the translator's clone insertion works unchanged. Keeps user-defined Context implementations.
-  - **B. Context as a concrete handle type** (`type Context struct{ n arc[node] }` with the four methods): `clone(ctx)` works today (arc); user code that implements its own Context type (rare) is rejected by the translator. Smaller; changes decision 6's wording only.
-  - Recommendation: B for M39 (programs only consume contexts; the corpus has no custom Context), with A queued as a general feature if other interfaces need cloning.
+- T1-T4 done (e7cb443, 6cb7427, 3030ec9, c5971a0). 0039 (cloneable interfaces) accepted 2026-11-21 and added as T7 (plan change); T5 depends on T7, T6 on T5. Next: T7.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -41,3 +35,4 @@
 - T3: parse.go (Parse, ParseInLocation, ParseError, ParseDuration); TestStdDifferentialFormat; FuzzTimeParse 120 s clean; Go by Example time-formatting-parsing shape (3030ec9).
 - T4: runtime timer heap entries for timers/tickers/After/Tick/AfterFunc, timer thread under -sched=threads, deadlock accounting, collection with the channel; time_timers, time_timer_deadlock, time_after_deadlock; Go by Example timeouts ok, rate-limiting shape (c5971a0).
 - T5: stopped before starting: decision needed (Blockers): interface values cannot be cloned, which 0035 decision 6 assumes.
+- Planning (human, 2026-11-21): T5 blocker resolved by option A, cloneable interfaces; 0039 accepted; T7 added (plan change row).
