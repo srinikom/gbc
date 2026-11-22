@@ -7,8 +7,13 @@ tasks:
       - "run fixtures (gocompat): local struct type in main, shadowing a package-level type, generic function with a local type using its type parameter, %T printing main.Name"
       - "fail fixtures: use outside its block; method declaration on a local type"
       - "0001 and 0023 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "run fixture testdata/run/local_types.go (gocompat): local struct Person in main shadowing the package-level Person (%T main.Person for both), a block-local type Person int, a local Person in another function, a generic function's local type using T (%T main.tagged[string] / main.tagged[float64], as Go prints), a recursive local type, a local map type; TestGoCompat/local_types and TestRunFixtures/local_types PASS. testdata/run/local_types_gbc.go: slices.SortFunc with ref[Person] callbacks, local types owning a Res with Drop (dropped on early return and at the end of main), type switch on a boxed local type, a local type in a generic method (0033's open question) — golden equals the equivalent Go program. make sanitize RUN='TestRunFixtures/local_types.*$' ok. Commit 037654d"
+      - "fail fixture testdata/fail/local_types.go: use outside its block ('undefined type: inner'), a method on a local type declared at package level ('undefined type: point'; inside the function it is a syntax error, as in Go), generic local type, redeclaration, forward reference, invalid recursive type. TestFailFixtures PASS"
+      - "0001 (types may be local), 0023 (local types in generic code), 0033 implementation notes, gbc_vs_go, testing.md updated. make check green"
   - id: T2
     description: "Keyed array and slice literals (decision 2)"
     deps: []
