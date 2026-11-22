@@ -6,8 +6,14 @@ tasks:
     acceptance:
       - "run fixtures for each added function (temp dirs, RemoveAll of a tree, Seek, Sync, Stat, ReadDir order, Setenv/Environ)"
       - "0015 updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-22
+    evidence:
+      - "testdata/run/os_files.go (+.out): temp dirs/files, MkdirAll and RemoveAll of a tree, sorted ReadDir and batched File.ReadDir, Stat/Lstat/FileMode, Seek, ReadAt/WriteAt, Sync, Truncate, Rename/Remove errors, io.Copy, Setenv/Unsetenv/Environ with concurrent Setenv/Getenv, process info; golden identical to the Go-equivalent program's go run output"
+      - "go test ./internal/driver -run 'TestRunFixtures/(os_files|std_io|std_os|std_bufio)' (both runtimes): ok; make sanitize RUN='TestRunFixtures/(os_files|std_)': ok; make tsan RUN='TestRunFixtures/os_files': ok; TestNoGCDependencies (with os_files): ok"
+      - "docs/design/0015-stdlib-io.md os/io tables list the M40 additions; limitations.md and testing.md updated"
+      - "make check: green; commit 60ab9d9"
   - id: T2
     description: "path/filepath, path, io/fs, WalkDir (decision 2)"
     deps: [T1]
