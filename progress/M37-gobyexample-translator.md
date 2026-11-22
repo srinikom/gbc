@@ -1,7 +1,7 @@
 # Progress: M37-gobyexample-translator
 
 ## Current State  (rewritten each session)
-- T1 done (dd95cce), T2 done (72464da; maintenance fix 49cc994), T3 done (40b23fa), T4 done (1f75936), T5 done (dea1d59), T6 done (5e5f292). Next: T7 (translator, manifest flips, docs).
+- T1 done (dd95cce), T2 done (72464da; maintenance fix 49cc994), T3 done (40b23fa), T4 done (1f75936), T5 done (dea1d59), T6 done (5e5f292), T7 done (eca80c3). All tasks done; milestone acceptance met (see T7 evidence). Next: close-out in a planning session.
 - Resolved 2026-11-21 with the human: wg.Go calling a func value of unknown environment is now rejected (maintenance fix, option A, see progress/maintenance.md); a thread-safe func type (option B) is queued as M43.
 
 ## Decisions  (append-only, one line each)
@@ -48,3 +48,6 @@
 
 ### Session: 2026-11-21, implementation (T6)
 - fmt function values (prelude wrappers; ...ref[I] variadics with implicit borrows; value-printing descriptor; id-based assertions). Run + 2 fail fixtures; TestStdDifferentialFmt/values. make check green.
+
+### Session: 2026-11-21, implementation (T7)
+- Translator function aliases (package-level and local, named functions only); string-functions ok; docs. FuzzCompile found a pre-existing crash (promoted method on a named interface type), fixed separately as bf3c97d. make check, sanitize, tsan, both fuzzers green.

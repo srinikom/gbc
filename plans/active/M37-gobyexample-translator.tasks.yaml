@@ -95,5 +95,10 @@ tasks:
       - "make gobyexample green with mutexes, recursion, string-functions, goroutines, interfaces, structs and generics (-rc) ok"
       - "make check, make sanitize, make tsan green; FuzzTranslate and FuzzCompile 120 s clean"
       - "0032 Status implemented (M37); 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-11-21
+    evidence:
+      - "make gobyexample (GBC_GOBYEXAMPLE=all go test ./internal/translate -run TestGoByExample): PASS (8.3 s); mutexes, recursion, string-functions, goroutines, interfaces, structs ok and generics ok with -rc; manifest totals 37 ok, 2 unordered, 1 shape, 43 rejected, 1 go-fails, 1 no-main; epoch stays rejected:M39 with the time.Time printing diagnostic. string-functions flipped by translator function-alias inlining (internal/translate/funcaliases.go, testdata/translate/funcalias.go golden, TestTranslateRun PASS). Commit eca80c3"
+      - "make check green (driver 440 s, after the alias work and fix bf3c97d); make sanitize green (driver 39.5 s); make tsan green (driver 26.4 s); make fuzz FUZZTIME=120s: FuzzCompile 1,797,410 execs, no failure (the first run found a crash predating M37 T5, fixed as maintenance fix bf3c97d with a regression fixture); FuzzTranslate 120 s: 23,002 execs, no failure"
+      - "0032 Status: implemented (M37) with implementation notes for decisions 1-7; 0004 (T4/T5), 0010 (T4), 0014 (T6), 0016 (function aliases), gbc_vs_go (closures section), docs/limitations.md (fmt values, translator), docs/testing.md (fixture counts, corpus status M37 T7) updated"
