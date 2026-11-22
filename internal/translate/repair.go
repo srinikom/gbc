@@ -49,6 +49,19 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
+		case refAsValue(d.msg):
+			// a borrowed result used where Go copies the value (the
+			// T of x.(T) on context.Context.Value's ref[any]): copy it
+			// when the copy is exact
+			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
+			if e == nil || t.clones[e] {
+				continue
+			}
+			if ty := t.typeOf(e); isCopy(ty) || t.exactClone(ty) {
+				t.clones[e] = true
+				changed = true
+			}
+			continue
 		case viewRe.MatchString(d.msg):
 			// a sub-slice used as an owned slice: "x = x[a:b]" re-slices
 			// a slice it replaces, so a copy is exact
@@ -81,6 +94,20 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		}
 		if t.opts.RC && t.rcElem(ty) == nil && t.markRC(ty, e.Pos()) {
 			changed = true
+			continue
+		}
+		if g, name := t.goCapture(e); g != nil && timerChanOnly(t, g, name, ty) && t.timePkgName(g.Pos()) != "" {
+			// a goroutine that only receives from a *time.Timer's or
+			// *time.Ticker's C gets its own handle of the channel (0035)
+			decl := name + " := struct{ C <-chan " + t.timePkgName(g.Pos()) + ".Time }{clone(" + name + ".C)}"
+			dup := false
+			for _, n := range t.goClones[g] {
+				dup = dup || n == decl
+			}
+			if !dup {
+				t.goClones[g] = append(t.goClones[g], decl)
+				changed = true
+			}
 			continue
 		}
 		if !t.exactClone(ty) {
@@ -201,6 +228,61 @@ func (t *translator) selfReslice(se *ast.SliceExpr) bool {
 		return false
 	}
 	return t.srcOf(as.Lhs[0]) == t.srcOf(se.X)
+}
+
+// timerChanOnly reports whether ty is *time.Timer or *time.Ticker and
+// goroutine literal g uses the captured variable name only as name.C.
+func timerChanOnly(t *translator, g *ast.GoStmt, name string, ty types.Type) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return false
+	}
+	n, ok := p.Elem().(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != "time" || (n.Obj().Name() != "Timer" && n.Obj().Name() != "Ticker") {
+		return false
+	}
+	only := true
+	ast.Inspect(g.Call.Fun, func(x ast.Node) bool {
+		id, ok := x.(*ast.Ident)
+		if !ok || id.Name != name {
+			return true
+		}
+		if se, ok := t.parent[ast.Node(id)].(*ast.SelectorExpr); !ok || se.X != ast.Expr(id) || se.Sel.Name != "C" {
+			only = false
+		}
+		return true
+	})
+	return only
+}
+
+// timePkgName is the name the file containing pos imports "time" as
+// ("" if it does not import it).
+func (t *translator) timePkgName(pos token.Pos) string {
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return ""
+	}
+	for _, im := range t.files[fi].Imports {
+		if im.Path.Value != `"time"` {
+			continue
+		}
+		if im.Name != nil {
+			if im.Name.Name == "_" || im.Name.Name == "." {
+				return ""
+			}
+			return im.Name.Name
+		}
+		return "time"
+	}
+	return ""
+}
+
+var refAsValueRe = regexp.MustCompile(`^cannot use \S+ \(type ref\[(.+)\]\) as type (.+?) in `)
+
+// refAsValue reports "cannot use x (type ref[T]) as type T in ...".
+func refAsValue(msg string) bool {
+	m := refAsValueRe.FindStringSubmatch(msg)
+	return m != nil && m[1] == m[2]
 }
 
 // goCapture reports whether e is a variable captured by a goroutine

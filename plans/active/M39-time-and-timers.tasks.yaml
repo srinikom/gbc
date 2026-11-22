@@ -99,5 +99,7 @@ tasks:
       - "make gobyexample: time, switch, time-formatting-parsing ok; epoch, timers, tickers, timeouts, rate-limiting ok or shape"
       - "make check, make sanitize, make tsan green; FuzzTranslate 120 s clean"
       - "0035 Status implemented (M39); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md updated"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-22
     evidence: []

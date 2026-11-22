@@ -84,11 +84,11 @@ tcp-server rejected:M34-networking
 temporary-files-and-directories rejected:M40-files-and-processes
 testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding
-tickers rejected:M39-time-and-timers
+tickers shape
 time shape
 time-formatting-parsing shape
 timeouts ok
-timers rejected:M39-time-and-timers
+timers ok
 url-parsing rejected:M34-networking
 values ok quick
 variables ok

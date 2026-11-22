@@ -192,7 +192,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  35 Go programs in `testdata/translate/` (function aliases
+  36 Go programs in `testdata/translate/` (context and timers: clones of
+  contexts, `AfterFunc` closures, timer channels given to goroutines,
+  `ctx.Value` assertions (M39); function aliases
   `var p = fmt.Println` inlined (M37), shapes with value/pointer
   receivers and type switches, word statistics from stdin, a recursive
   descent calculator, game of life on arrays, matrices, closures and
@@ -266,10 +268,10 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M39 T4): 45 `ok`, 2 `unordered`,
-  6 `shape` (pointers prints an address; time, epoch,
-  time-formatting-parsing and rate-limiting print the clock), 30
-  `rejected` (M34, M39-M42), 1 `go-fails` (json), 1 `no-main`.
+  runs the 14 marked `quick`. Status (M39 T6): 46 `ok`, 2 `unordered`,
+  7 `shape` (pointers prints an address; time, epoch,
+  time-formatting-parsing, rate-limiting and tickers print the clock),
+  28 `rejected` (M34, M40-M42), 1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

@@ -185,6 +185,18 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   others are rejected, `-clone` reports inexact ones). A value read out
   of a captured variable inside a closure (`for e := lst.head` in an
   iterator literal, with `-rc`) gets the same exact clone as outside one.
+* Time and context (M39, 0035): `*time.Location` is `time.Location`;
+  a `context.Context` used after it is passed or assigned is cloned
+  (another handle to the same context, an exact clone; 0039); `context`
+  functions get the borrows of their GBC signatures (`Cause(&ctx)`,
+  `AfterFunc(&ctx, ...)`); a func literal passed to a standard-library
+  parameter of type `*func(...)` (`time.AfterFunc`,
+  `context.AfterFunc`) becomes an owning closure; a borrowed result
+  used where Go copies the value (`v, ok := ctx.Value(k).(string)`,
+  then `return v`) is cloned when the clone is exact; a goroutine
+  literal that only receives from a `*time.Timer`'s or `*time.Ticker`'s
+  `C` gets `{ t := struct{ C <-chan time.Time }{clone(t.C)}; go ... }`,
+  so the timer stays with the spawner (`t.Stop()`).
 
 ## Opt-in rewrites
 

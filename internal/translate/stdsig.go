@@ -30,12 +30,13 @@ func (m mode) borrowed() bool { return m != mOwned }
 type stdSig struct {
 	params []mode
 	recv   mode
+	ownFn  []bool // the parameter is an owning closure *func(...) (0004)
 }
 
 var (
 	stdOnce sync.Once
 	stdSigs map[string]*stdSig // "strings.Index", "bufio.Scanner.Text"
-	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "slices", "sort", "maps"}
+	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "context", "slices", "sort", "maps"}
 )
 
 // loadStdSigs reads the GBC signatures of the embedded standard library
@@ -66,8 +67,13 @@ func loadStdSigs() map[string]*stdSig {
 					s := &stdSig{}
 					for _, fl := range fd.Type.Params.List {
 						m := typeMode(fl.Type)
+						se, own := fl.Type.(*ast.StarExpr)
+						if own {
+							_, own = se.X.(*ast.FuncType)
+						}
 						for range max(1, len(fl.Names)) {
 							s.params = append(s.params, m)
+							s.ownFn = append(s.ownFn, own)
 						}
 					}
 					key := pkg + "." + fd.Name.Name

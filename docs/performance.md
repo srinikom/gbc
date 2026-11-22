@@ -321,6 +321,18 @@ handle in every `Time`, costs 13.5 ns per `Time` copy (`arc` clone and
 drop) and makes `Time` non-Copy. Possible improvement: a lock-free read
 path for published zones (the table only grows; entries never change).
 
+
+### Timers and context (M39 T4-T5, 2026-11-22)
+
+Timers are entries of the scheduler's existing timer heap (no goroutine
+per timer); the only cost added to programs without timers is one
+pointer test when a channel handle is dropped (`c->timer`). Channel
+benchmarks before and after T4, 5 runs each (`-release`): pingpong,
+fanin, spawn, daisy and workerpool within run-to-run noise (fanin
+medians 0.183 vs 0.189 s). Interface type descriptors gained an `eq`
+function for comparable dynamic types (context keys): one small helper
+per such type that becomes an interface value.
+
 ### Scheduler scaling (M25, 2026-11-16)
 
 Per-worker run queues with work stealing, WaitGroup and timers off the

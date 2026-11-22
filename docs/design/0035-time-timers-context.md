@@ -1,6 +1,6 @@
 # 0035 — Calendar time, timers and context
 
-Status: accepted (M39, 2026-11-21); decisions 2-6 implemented (M39 T1-T5); decision 6's clone(ctx) relies on 0039 (cloneable interfaces). Builds on 0010 (channels), 0014 (stdlib),
+Status: implemented (M39, 2026-11-22); decision 6's clone(ctx) relies on 0039 (cloneable interfaces). Builds on 0010 (channels), 0014 (stdlib),
 0017 (scheduler).
 
 ## Motivation

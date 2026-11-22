@@ -34,13 +34,14 @@ Related documents: `0001-ownership-model.md` (the core rules),
 | `defer` | anywhere, including loops | anywhere; a deferred call keeps its arguments' borrows until function exit |
 | `go f(x)` | `x` is shared with the goroutine | `x` **moves** to the goroutine and must hold no borrow |
 | Channels | copied freely | owned handles; `clone(ch)` makes another handle |
+| `context.Context`, timers | copied freely; a stopped or unreferenced timer is collected | a context is a cloneable interface of handles: assignment moves, `clone(ctx)` adds a handle; `*time.Timer`/`*time.Ticker` are owned and stop when destroyed; `ctx.Value` returns a borrow |
 | `sync.Mutex` | sits next to the data | `mutex[T]` **owns** the data; `Lock()` returns a guard |
 | Package-level variables | mutable | read-only after initialization (use atomics or `mutex[T]`) |
 | Data races | detected at run time (`-race`), if at all | rejected at compile time in safe code |
 | Generics | type parameters, dictionaries | type parameters, monomorphized; an unconstrained `T` may own resources (no implicit copies); type arguments must be owned types (`0023-generics.md`) |
 | Variadics, embedding, named results, labels/`goto` | yes | yes (`...T` is a borrowed view; `0018`–`0021`) |
 | `unsafe`, `reflect`, cgo, finalizers | yes | no (rejected) |
-| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `maps`, `iter`, `errors`, `os`, `io`, `bufio`, `time`, `sync`, `sync/atomic`, `math`, `unicode`, `unicode/utf8`, `runtime`, `cmp`) |
+| Standard library | complete | a subset (`fmt`, `strings`, `strconv`, `sort`, `slices`, `maps`, `iter`, `errors`, `os`, `io`, `bufio`, `time`, `context`, `sync`, `sync/atomic`, `math`, `unicode`, `unicode/utf8`, `runtime`, `cmp`) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
 

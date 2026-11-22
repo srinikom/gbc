@@ -76,6 +76,10 @@ func (t *translator) generate() []*rendered {
 			if t.fileIndex(g.Pos()) == t.fileIndex(f.Pos()) {
 				pre := "{"
 				for _, n := range names {
+					if strings.Contains(n, ":=") {
+						pre += " " + n + ";" // a full declaration (timer channels)
+						continue
+					}
 					pre += " " + n + " := clone(" + n + ");"
 				}
 				t.wrapNode(g, pre+" ", " }", lvClone+1)
@@ -967,6 +971,15 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 	case *ast.CallExpr:
 		if b, ok := t.builtinName(p); ok && b == "append" {
 			return argIndex(p, e) > 0
+		}
+		// a standard-library parameter of type *func(...) owns its
+		// closure (time.AfterFunc, context.AfterFunc)
+		if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil {
+			if s := loadStdSigs()[qualifiedName(fn)]; s != nil {
+				if i := argIndex(p, e); i >= 0 && i < len(s.ownFn) && s.ownFn[i] {
+					return true
+				}
+			}
 		}
 	case *ast.AssignStmt:
 		for i, r := range p.Rhs {

@@ -721,6 +721,9 @@ func (t *translator) exactClone(ty types.Type) bool {
 			return true // another rc handle to the same object
 		}
 	}
+	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "context" && n.Obj().Name() == "Context" {
+		return true // a cloneable interface of handles: the same context (0035, 0039)
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return true
