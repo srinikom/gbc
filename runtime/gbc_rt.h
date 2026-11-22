@@ -43,9 +43,9 @@
 #include <string.h>
 #include <math.h>
 #include <stdarg.h>
+#include <time.h> /* the time values of timer channels; clocks */
 #ifdef GBC_THREADS
 #include <pthread.h>
-#include <time.h>
 #define GBC_TLS _Thread_local
 #include <unistd.h>
 #include <sched.h>
@@ -1406,6 +1406,51 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
 	exit(2);
 }
 
+/* ---- time.Time values built by the runtime (timer channels) ----
+ * The layout of the standard library's time.Time {wall uint64; ext int64;
+ * loc Location{id int32}}; gbc_time_now matches time.Now (Go's
+ * representation, docs/design/0035-time-timers-context.md). */
+typedef struct gbc_timeval {
+	uint64_t wall;
+	int64_t ext;
+	int32_t loc;
+} gbc_timeval;
+
+static int64_t gbc_mono_ns(void) {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+/* time's startNano: the monotonic reading at the first use, minus 1 */
+static int64_t gbc_time_start;
+static int64_t gbc_time_startnano(void) {
+	int64_t s = __atomic_load_n(&gbc_time_start, __ATOMIC_ACQUIRE);
+	if (s) return s;
+	int64_t z = 0, v = gbc_mono_ns() - 1;
+	if (!__atomic_compare_exchange_n(&gbc_time_start, &z, v, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return z;
+	return v;
+}
+
+static void gbc_time_now(gbc_timeval *t) {
+	const int64_t secondsPerDay = 86400;
+	const int64_t unixToInternal = (1969 * 365 + 1969 / 4 - 1969 / 100 + 1969 / 400) * secondsPerDay;
+	const int64_t wallToInternal = (1884 * 365 + 1884 / 4 - 1884 / 100 + 1884 / 400) * secondsPerDay;
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	int64_t sec = (int64_t)ts.tv_sec, nsec = ts.tv_nsec;
+	int64_t mono = gbc_mono_ns() - gbc_time_startnano();
+	sec += unixToInternal - wallToInternal;
+	t->loc = 1; /* Local */
+	if ((uint64_t)sec >> 33 != 0) {
+		t->wall = (uint64_t)nsec;
+		t->ext = sec + wallToInternal;
+		return;
+	}
+	t->wall = (1ull << 63) | (uint64_t)sec << 30 | (uint64_t)nsec;
+	t->ext = mono;
+}
+
 #ifdef GBC_THREADS
 /* ---- goroutines, channels, select, WaitGroup ----
  * Each channel has its own lock under the user-space scheduler (M30);
@@ -1418,6 +1463,77 @@ __attribute__((noreturn, cold)) static void gbc_drop_panicked(void) {
  * gbc_gcount counts live and parked goroutines in one atomic word: when
  * every live goroutine (main included) is parked, nothing can ever wake
  * them (deadlock). */
+
+/* Timer heap entries (docs/design/0035-time-timers-context.md decision
+ * 4): a sleeping goroutine (GBC_TN_SLEEP, user-space scheduler) or a
+ * channel or AfterFunc timer (GBC_TN_TIMER, gbc_timer). The min-heap by
+ * deadline keeps each entry's index, so Stop removes it in O(log n). */
+enum { GBC_TN_SLEEP, GBC_TN_TIMER };
+typedef struct gbc_tnode {
+	int64_t when; /* deadline (monotonic ns) */
+	int64_t idx;  /* index in the heap; -1 outside it */
+	int kind;
+} gbc_tnode;
+
+typedef struct gbc_theap {
+	gbc_tnode **a;
+	int64_t n, cap;
+} gbc_theap;
+
+static void gbc_theap_set(gbc_theap *h, int64_t i, gbc_tnode *x) {
+	h->a[i] = x;
+	x->idx = i;
+}
+
+static void gbc_theap_up(gbc_theap *h, int64_t i, gbc_tnode *x) {
+	while (i > 0) {
+		int64_t p = (i - 1) / 2;
+		if (h->a[p]->when <= x->when) break;
+		gbc_theap_set(h, i, h->a[p]);
+		i = p;
+	}
+	gbc_theap_set(h, i, x);
+}
+
+static void gbc_theap_down(gbc_theap *h, int64_t i, gbc_tnode *x) {
+	for (;;) {
+		int64_t c = 2 * i + 1;
+		if (c >= h->n) break;
+		if (c + 1 < h->n && h->a[c + 1]->when < h->a[c]->when) c++;
+		if (x->when <= h->a[c]->when) break;
+		gbc_theap_set(h, i, h->a[c]);
+		i = c;
+	}
+	gbc_theap_set(h, i, x);
+}
+
+static void gbc_theap_push(gbc_theap *h, gbc_tnode *x) {
+	if (h->n == h->cap) {
+		h->cap = h->cap ? 2 * h->cap : 16;
+		h->a = (gbc_tnode **)realloc(h->a, (size_t)h->cap * sizeof(gbc_tnode *));
+		if (!h->a) gbc_oom();
+	}
+	gbc_theap_up(h, h->n++, x);
+}
+
+/* Remove the entry at index i. */
+static void gbc_theap_del(gbc_theap *h, int64_t i) {
+	h->a[i]->idx = -1;
+	gbc_tnode *last = h->a[--h->n];
+	if (i == h->n) return;
+	if (i > 0 && last->when < h->a[(i - 1) / 2]->when) gbc_theap_up(h, i, last);
+	else gbc_theap_down(h, i, last);
+}
+
+struct gbc_timer;
+/* A due timer entry, gbc_tmu held: re-arm or disarm it and queue it on
+ * *list for gbc_timers_fire, which runs without the lock. */
+static void gbc_timer_due(struct gbc_timer *t, int64_t now, struct gbc_timer **list);
+static void gbc_timers_fire(struct gbc_timer *list);
+/* Armed timers and firings in flight: each also counts as a live
+ * goroutine in gbc_gcount (a goroutine waiting for it is not
+ * deadlocked); gbc_quiesce subtracts them. */
+static int64_t gbc_tlive;
 
 #ifdef GBC_USCHED
 /* ---- user-space scheduler (docs/design/0017-scheduler.md) ----
@@ -1488,7 +1604,7 @@ typedef struct gbc_g {
 	int nsel;
 	uint32_t seldone;       /* a parked select was chosen by a waker (atomic CAS) */
 	uint64_t rng;
-	int64_t when;           /* time.Sleep deadline (monotonic ns) */
+	gbc_tnode tn;           /* time.Sleep deadline (heap entry) */
 	gbc_gstate *st;         /* panic state, allocation counters */
 	gbc_gstate own;
 #ifdef GBC_ASAN
@@ -1569,8 +1685,7 @@ typedef struct gbc_sched_globals {
 	int nspinning;
 	/* timers (tmu) */
 	uint32_t tmu GBC_LINE;
-	gbc_g **timers;     /* min-heap by deadline */
-	int64_t ntimers, timcap;
+	gbc_theap theap;    /* sleepers and timers by deadline */
 	/* goroutine start and exit */
 	int64_t nlive GBC_LINE; /* runtime.NumGoroutine: leaves before Done (atomic) */
 	uint64_t gseq;
@@ -1611,9 +1726,8 @@ static gbc_sched_globals gbc_S GBC_LINE = {
 #define gbc_nactive (gbc_S.nactive)
 #define gbc_nspinning (gbc_S.nspinning)
 #define gbc_tmu (gbc_S.tmu)
-#define gbc_timers (gbc_S.timers)
-#define gbc_ntimers (gbc_S.ntimers)
-#define gbc_timcap (gbc_S.timcap)
+#define gbc_timers (gbc_S.theap.a)
+#define gbc_ntimers (gbc_S.theap.n)
 #define gbc_nlive (gbc_S.nlive)
 #define gbc_gseq (gbc_S.gseq)
 #define gbc_sched_mu (gbc_S.sched_mu)
@@ -2074,44 +2188,29 @@ static void gbc_runq_put(gbc_g *g) {
 	gbc_wakep();
 }
 
-static void gbc_timer_push(gbc_g *g) {
-	if (gbc_ntimers == gbc_timcap) {
-		gbc_timcap = gbc_timcap ? 2 * gbc_timcap : 16;
-		gbc_timers = (gbc_g **)realloc(gbc_timers, (size_t)gbc_timcap * sizeof(gbc_g *));
-		if (!gbc_timers) gbc_oom();
-	}
-	int64_t i = gbc_ntimers++;
-	while (i > 0) {
-		int64_t p = (i - 1) / 2;
-		if (gbc_timers[p]->when <= g->when) break;
-		gbc_timers[i] = gbc_timers[p];
-		i = p;
-	}
-	gbc_timers[i] = g;
+static void gbc_timer_push(gbc_tnode *x) {
+	gbc_theap_push(&gbc_S.theap, x);
 	__atomic_store_n(&gbc_tnext, gbc_timers[0]->when, __ATOMIC_RELAXED);
 }
 
-static gbc_g *gbc_timer_pop(void) {
-	gbc_g *top = gbc_timers[0], *last = gbc_timers[--gbc_ntimers];
-	int64_t i = 0, n = gbc_ntimers;
-	for (;;) {
-		int64_t c = 2 * i + 1;
-		if (c >= n) break;
-		if (c + 1 < n && gbc_timers[c + 1]->when < gbc_timers[c]->when) c++;
-		if (last->when <= gbc_timers[c]->when) break;
-		gbc_timers[i] = gbc_timers[c];
-		i = c;
-	}
-	if (n > 0) gbc_timers[i] = last;
-	__atomic_store_n(&gbc_tnext, n > 0 ? gbc_timers[0]->when : INT64_MAX, __ATOMIC_RELAXED);
-	return top;
+static void gbc_timer_del(gbc_tnode *x) {
+	gbc_theap_del(&gbc_S.theap, x->idx);
+	__atomic_store_n(&gbc_tnext, gbc_ntimers > 0 ? gbc_timers[0]->when : INT64_MAX, __ATOMIC_RELAXED);
 }
 
-/* Ready the sleepers whose deadline has passed. gbc_tmu held. */
-static void gbc_timers_run(void) {
-	if (!gbc_ntimers) return;
+/* Ready the sleepers whose deadline has passed and collect the due
+ * timers (fired by the caller after it releases gbc_tmu). gbc_tmu held. */
+static struct gbc_timer *gbc_timers_run(void) {
+	if (!gbc_ntimers) return NULL;
 	int64_t now = gbc_nanotime();
-	while (gbc_ntimers && gbc_timers[0]->when <= now) gbc_runq_put(gbc_timer_pop());
+	struct gbc_timer *list = NULL;
+	while (gbc_ntimers && gbc_timers[0]->when <= now) {
+		gbc_tnode *x = gbc_timers[0];
+		gbc_timer_del(x);
+		if (x->kind == GBC_TN_SLEEP) gbc_runq_put((gbc_g *)((char *)x - __builtin_offsetof(gbc_g, tn)));
+		else gbc_timer_due((struct gbc_timer *)x, now, &list);
+	}
+	return list;
 }
 
 /* Without the lock: run the timers if one is due. */
@@ -2119,8 +2218,9 @@ static void gbc_timers_poll(void) {
 	int64_t next = __atomic_load_n(&gbc_tnext, __ATOMIC_RELAXED);
 	if (next == INT64_MAX || next > gbc_nanotime()) return;
 	gbc_mu_lock(&gbc_tmu);
-	gbc_timers_run();
+	struct gbc_timer *list = gbc_timers_run();
 	gbc_mu_unlock(&gbc_tmu);
+	if (list) gbc_timers_fire(list);
 }
 
 /* The current goroutine cur stops running (it parked, sleeps, yields or
@@ -2185,7 +2285,12 @@ static void gbc_idle(gbc_m *m) {
 		struct timespec ts, *tp = NULL;
 		if (__atomic_load_n(&gbc_tnext, __ATOMIC_RELAXED) != INT64_MAX) {
 			gbc_mu_lock(&gbc_tmu);
-			gbc_timers_run(); /* a due timer's goroutine may get this worker a P */
+			struct gbc_timer *list = gbc_timers_run(); /* a due timer's goroutine may get this worker a P */
+			if (list) {
+				gbc_mu_unlock(&gbc_tmu);
+				gbc_timers_fire(list);
+				continue;
+			}
 			if (gbc_ntimers && (!gbc_timerm || gbc_timerm == m)) {
 				__atomic_store_n(&gbc_timerm, m, __ATOMIC_RELAXED);
 				int64_t d = gbc_timers[0]->when - gbc_nanotime();
@@ -2537,6 +2642,7 @@ typedef struct gbc_chan {
 	int64_t cap, len, head;
 	int64_t esize;
 	void (*edrop)(void *);
+	struct gbc_timer *timer; /* a timer channel's timer (set at creation; next to refs: read by every drop) */
 	bool closed;
 	char *buf;
 	gbc_waitq recvq, sendq;
@@ -2655,10 +2761,15 @@ static inline gbc_chan *gbc_chan_clonep(gbc_chan **p) { return gbc_chan_clone(*p
 /* Destroy a handle; the last one frees the channel and the values still
  * buffered in it. No goroutine can be blocked on it then: a blocked
  * operation uses a live handle. */
+static bool gbc_timer_chandrop(gbc_chan *c);
 static void gbc_chan_drop(gbc_chan **p) {
 	gbc_chan *c = *p;
 	*p = NULL;
-	if (!c || __atomic_sub_fetch(&c->refs, 1, __ATOMIC_ACQ_REL) != 0) return;
+	if (!c) return;
+	if (__builtin_expect(c->timer != NULL, 0)) {
+		if (!gbc_timer_chandrop(c)) return;
+	} else if (__atomic_sub_fetch(&c->refs, 1, __ATOMIC_ACQ_REL) != 0)
+		return;
 	if (c->edrop)
 		for (int64_t i = 0; i < c->len; i++) c->edrop(gbc_chan_slot(c, i));
 	gbc_free(c->buf);
@@ -2666,7 +2777,7 @@ static void gbc_chan_drop(gbc_chan **p) {
 }
 
 static int64_t gbc_chan_len(gbc_chan *c) {
-	if (!c) return 0;
+	if (!c || c->timer) return 0; /* timer channels report 0, as in Go 1.23 */
 	gbc_chan_lock(c);
 	int64_t n = c->len;
 	gbc_chan_unlock(c);
@@ -2674,7 +2785,7 @@ static int64_t gbc_chan_len(gbc_chan *c) {
 }
 
 /* @unit-inline */
-static inline int64_t gbc_chan_cap(gbc_chan *c) { return c ? c->cap : 0; }
+static inline int64_t gbc_chan_cap(gbc_chan *c) { return c && !c->timer ? c->cap : 0; }
 
 /* The send half: deliver v (moved: zeroed afterwards) to a waiting
  * receiver or the buffer. Lock held; returns false if it must wait. */
@@ -3079,9 +3190,10 @@ static void gbc_usleep(int64_t ns) {
 	gbc_g *g = gbc_me();
 	gbc_mu_lock(&gbc_tmu);
 	int64_t now = gbc_nanotime();
-	g->when = ns > INT64_MAX - now ? INT64_MAX : now + ns;
-	gbc_timer_push(g);
-	if (gbc_timers[0] == g) gbc_timer_kick();
+	g->tn.when = ns > INT64_MAX - now ? INT64_MAX : now + ns;
+	g->tn.kind = GBC_TN_SLEEP;
+	gbc_timer_push(&g->tn);
+	if (gbc_timers[0] == &g->tn) gbc_timer_kick();
 	gbc_getm()->postmu = &gbc_tmu;
 	gbc_schedule(g, GBC_POST_UNLOCK, false);
 }
@@ -3236,7 +3348,7 @@ static int64_t gbc_others(void) {
 static void gbc_quiesce(void) {
 	for (;;) {
 		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
-		int64_t n = gbc_ngor_of(v) - 1;
+		int64_t n = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_tlive, __ATOMIC_SEQ_CST);
 		bool q = gbc_nblk_of(v) >= n;
 		if (q) {
 			if (n > 0) fprintf(stderr, "gbc: leak check skipped: %lld goroutine(s) still blocked\n", (long long)n);
@@ -3387,6 +3499,392 @@ static void gbc_rw_unlock(gbc_rwmutex *m) {
 	if (m->readers == 0) gbc_rw_wake_writer(m);
 	GBC_WQ_UNLOCK(&m->lk);
 }
+
+/* ---- timers (docs/design/0035-time-timers-context.md decisions 4, 5) ----
+ * A gbc_timer is an entry of the timer heap that, when due, sends the
+ * current time on its channel without blocking (capacity 1, reported as
+ * 0) or starts a goroutine running its AfterFunc closure. The heap is the
+ * user-space scheduler's (fired by its workers) or, under -sched=threads,
+ * one timer thread's. refs counts the owner handle (a *Timer or
+ * *Ticker), the channel link, being armed and a firing in flight; the
+ * last one frees the timer. A channel timer is linked to its channel: the
+ * channel's last handle stops it (time.After and time.Tick are collected
+ * when the program drops their channel), so a firing pins the channel
+ * under gbc_tmu. Stop and Reset bump seq and drain the channel; a firing
+ * that started before sends only if seq is unchanged (checked under the
+ * channel lock), so no stale value is received after they return (Go
+ * 1.23). A timer has at most one firing in flight: a ticker re-enters the
+ * heap when its firing completes. */
+typedef struct gbc_timer {
+	gbc_tnode tn;
+	int64_t period;          /* > 0: a ticker */
+	int64_t refs;            /* gbc_tmu */
+	bool armed;              /* counts in gbc_tlive while set (gbc_tmu) */
+	bool inflight;           /* a firing between gbc_timer_due and gbc_timer_done */
+	bool inlive;             /* that firing holds a one-shot timer's gbc_tlive unit */
+	bool rewhen;             /* Reset during a firing: tn.when is the new deadline */
+	uint32_t seq;            /* bumped by Stop and Reset (atomic) */
+	gbc_chan *ch;            /* channel timers: the channel (NULL once freed) */
+	gbc_fnval f;             /* AfterFunc */
+	gbc_mutex fmu;           /* AfterFunc runs one at a time (f may mutate its captures) */
+	struct gbc_timer *fnext; /* firing list */
+	gbc_chan *fch;           /* the firing's pinned channel */
+	uint32_t fseq;
+	bool fdone;              /* the firing has sent, skipped or started f (under the
+	                          * channel lock, or gbc_tmu for AfterFunc) */
+} gbc_timer;
+
+#ifdef GBC_USCHED
+static inline void gbc_tlock(void) { gbc_mu_lock(&gbc_tmu); }
+static inline void gbc_tunlock(void) { gbc_mu_unlock(&gbc_tmu); }
+static inline void gbc_tpush(gbc_timer *t) {
+	gbc_timer_push(&t->tn);
+	if (gbc_timers[0] == &t->tn) gbc_timer_kick();
+}
+static inline void gbc_tdel(gbc_timer *t) { gbc_timer_del(&t->tn); }
+static inline int64_t gbc_tnow(void) { return gbc_nanotime(); }
+#else
+/* -sched=threads: one timer thread sleeps until the earliest deadline */
+static pthread_mutex_t gbc_tmu_t = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gbc_tcv;
+static pthread_once_t gbc_tonce = PTHREAD_ONCE_INIT;
+static gbc_theap gbc_theap_t;
+static void *gbc_timer_thread(void *arg);
+static void gbc_tinit(void) {
+	pthread_condattr_t ca;
+	pthread_condattr_init(&ca);
+	pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
+	pthread_cond_init(&gbc_tcv, &ca);
+	pthread_condattr_destroy(&ca);
+	pthread_attr_t a;
+	pthread_attr_init(&a);
+	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+	pthread_t th;
+	if (pthread_create(&th, &a, gbc_timer_thread, NULL) != 0) gbc_fatal("runtime: failed to create the timer thread");
+	pthread_attr_destroy(&a);
+}
+static inline void gbc_tlock(void) { pthread_mutex_lock(&gbc_tmu_t); }
+static inline void gbc_tunlock(void) { pthread_mutex_unlock(&gbc_tmu_t); }
+static inline void gbc_tpush(gbc_timer *t) {
+	pthread_once(&gbc_tonce, gbc_tinit);
+	gbc_theap_push(&gbc_theap_t, &t->tn);
+	if (gbc_theap_t.a[0] == &t->tn) pthread_cond_signal(&gbc_tcv);
+}
+static inline void gbc_tdel(gbc_timer *t) { gbc_theap_del(&gbc_theap_t, t->tn.idx); }
+static inline int64_t gbc_tnow(void) { return gbc_mono_ns(); }
+
+static void *gbc_timer_thread(void *arg) {
+	(void)arg;
+	gbc_tlock();
+	for (;;) {
+		int64_t now = gbc_mono_ns();
+		gbc_timer *list = NULL;
+		while (gbc_theap_t.n && gbc_theap_t.a[0]->when <= now) {
+			gbc_tnode *x = gbc_theap_t.a[0];
+			gbc_theap_del(&gbc_theap_t, 0);
+			gbc_timer_due((gbc_timer *)x, now, &list);
+		}
+		if (list) {
+			gbc_tunlock();
+			gbc_timers_fire(list);
+			gbc_tlock();
+			continue;
+		}
+		if (!gbc_theap_t.n) {
+			pthread_cond_wait(&gbc_tcv, &gbc_tmu_t);
+		} else {
+			int64_t w = gbc_theap_t.a[0]->when;
+			struct timespec ts = { w / 1000000000, w % 1000000000 };
+			pthread_cond_timedwait(&gbc_tcv, &gbc_tmu_t, &ts);
+		}
+	}
+	return NULL;
+}
+#endif
+
+/* gbc_tmu held: one more armed timer or firing counts as live. */
+static inline void gbc_tlive_add(void) {
+	__atomic_add_fetch(&gbc_tlive, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST);
+}
+/* One fewer; true if every goroutine is now parked (a deadlock, to be
+ * reported once the caller releases its locks). */
+static inline bool gbc_tlive_sub(void) {
+	__atomic_sub_fetch(&gbc_tlive, 1, __ATOMIC_SEQ_CST);
+	return gbc_blocked_all(__atomic_sub_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST));
+}
+
+static void gbc_timer_free(gbc_timer *t) {
+	if (t->f.fn) gbc_fnval_drop(&t->f);
+	gbc_free(t);
+}
+
+/* gbc_tmu held: arm t to fire at when. */
+static void gbc_timer_arm(gbc_timer *t, int64_t when) {
+	t->tn.when = when;
+	if (!t->armed) {
+		t->armed = true;
+		t->refs++;
+		gbc_tlive_add();
+	}
+	if (t->inflight) t->rewhen = true; /* gbc_timer_done re-enters it */
+	else if (t->tn.idx < 0) gbc_tpush(t);
+	else {
+		gbc_tdel(t);
+		gbc_tpush(t);
+	}
+}
+
+/* gbc_tmu held: disarm t (the caller holds another reference). True if
+ * that leaves every goroutine parked: never for a running goroutine;
+ * the firing that drops a channel's last handle reports it. */
+static bool gbc_timer_disarm(gbc_timer *t) {
+	if (!t->armed) return false;
+	t->armed = false;
+	t->rewhen = false;
+	if (t->tn.idx >= 0) gbc_tdel(t);
+	t->refs--;
+	return gbc_tlive_sub();
+}
+
+static int64_t gbc_deadline(int64_t d) {
+	int64_t now = gbc_tnow();
+	if (d < 0) d = 0;
+	return d > INT64_MAX - now ? INT64_MAX : now + d;
+}
+
+static void gbc_timer_due(gbc_timer *t, int64_t now, gbc_timer **list) {
+	(void)now;
+	t->inflight = true;
+	t->refs++; /* the firing's */
+	if (t->period <= 0) {
+		/* a one-shot timer: the firing takes over its armed reference
+		 * and live unit, released by gbc_timer_done after the send */
+		t->armed = false;
+		t->inlive = true;
+	}
+	t->fch = NULL;
+	t->fdone = false;
+	t->fseq = __atomic_load_n(&t->seq, __ATOMIC_ACQUIRE);
+	if (t->ch) t->fch = gbc_chan_clone(t->ch);
+	t->fnext = *list;
+	*list = t;
+}
+
+static void gbc_timer_runf(void *p);
+
+/* A firing completed (no lock held). */
+static void gbc_timer_done(gbc_timer *t) {
+	gbc_chan *c = t->fch;
+	t->fch = NULL;
+	if (c) gbc_chan_drop(&c);
+	gbc_tlock();
+	t->inflight = false;
+	bool dead = false;
+	if (t->inlive) {
+		t->inlive = false;
+		t->refs--; /* a one-shot timer's armed reference, held by the firing */
+		dead = gbc_tlive_sub();
+	}
+	if (t->armed && t->tn.idx < 0) {
+		if (!t->rewhen) {
+			/* the next tick after now (ticks missed meanwhile are dropped) */
+			int64_t now = gbc_tnow(), w = t->tn.when;
+			if (now >= w) {
+				int64_t k = 1 + (now - w) / t->period;
+				w = k > (INT64_MAX - w) / t->period ? INT64_MAX : w + k * t->period;
+			}
+			t->tn.when = w;
+		}
+		t->rewhen = false;
+		gbc_tpush(t);
+	} else if (t->rewhen) {
+		t->rewhen = false;
+	}
+	bool fr = --t->refs == 0;
+	gbc_tunlock();
+	if (fr) gbc_timer_free(t);
+	if (dead) gbc_deadlock();
+}
+
+static void gbc_timers_fire(gbc_timer *list) {
+	/* fire in deadline order: the list was built in reverse */
+	gbc_timer *r = NULL;
+	while (list) {
+		gbc_timer *n = list->fnext;
+		list->fnext = r;
+		r = list;
+		list = n;
+	}
+	while (r) {
+		gbc_timer *t = r;
+		r = r->fnext;
+		if (t->fch) {
+			gbc_timeval v;
+			gbc_time_now(&v);
+			gbc_chan *c = t->fch;
+			gbc_chan_lock(c);
+			if (__atomic_load_n(&t->seq, __ATOMIC_ACQUIRE) == t->fseq && !c->closed)
+				(void)gbc_chan_trysend(c, &v); /* full: the tick is dropped */
+			t->fdone = true;
+			gbc_chan_unlock(c);
+		} else if (t->f.fn) {
+			gbc_tlock();
+			bool run = __atomic_load_n(&t->seq, __ATOMIC_ACQUIRE) == t->fseq;
+			if (run) t->refs++; /* the goroutine's */
+			t->fdone = true;
+			gbc_tunlock();
+			if (run) gbc_go(gbc_timer_runf, t, NULL);
+		}
+		gbc_timer_done(t);
+	}
+	/* the timer thread and a worker's scheduler context never exit:
+	 * account the frees made here (timers, channels) now, as an exiting
+	 * goroutine does (moving a goroutine's counts early is harmless) */
+	__atomic_add_fetch(&gbc_allocs_done, gbc_allocs, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_frees_done, gbc_frees, __ATOMIC_RELEASE);
+	__atomic_add_fetch(&gbc_bytes_done, gbc_bytes, __ATOMIC_RELEASE);
+	gbc_allocs = gbc_frees = gbc_bytes = 0;
+}
+
+static void gbc_timer_runf(void *p) {
+	gbc_timer *t = (gbc_timer *)p;
+	gbc_mutex_lock(&t->fmu);
+	((void (*)(void *))t->f.fn)(t->f.env);
+	gbc_mutex_unlock(&t->fmu);
+	if (GBC_PANICKING) return; /* the program ends */
+	gbc_tlock();
+	bool fr = --t->refs == 0;
+	gbc_tunlock();
+	if (fr) gbc_timer_free(t);
+}
+
+/* The channel's last handle is being dropped (or another one): true if
+ * the caller must free the channel. The timer is stopped and unlinked. */
+static bool gbc_timer_chandrop(gbc_chan *c) {
+	gbc_tlock();
+	if (__atomic_sub_fetch(&c->refs, 1, __ATOMIC_ACQ_REL) != 0) {
+		gbc_tunlock();
+		return false;
+	}
+	gbc_timer *t = c->timer;
+	t->ch = NULL;
+	bool dead = gbc_timer_disarm(t);
+	bool fr = --t->refs == 0;
+	gbc_tunlock();
+	if (fr) gbc_timer_free(t);
+	if (dead) gbc_deadlock();
+	return true;
+}
+
+/* time.NewTimer/NewTicker/After/Tick (f NULL) and AfterFunc: a new timer
+ * firing after d (then every period if period > 0); returns the owner's
+ * reference. */
+static gbc_timer *gbc_timer_new(int64_t d, int64_t period, gbc_fnval *f) {
+	gbc_timer *t = (gbc_timer *)gbc_alloc(sizeof(gbc_timer));
+	t->tn.kind = GBC_TN_TIMER;
+	t->tn.idx = -1;
+	t->period = period;
+	t->refs = 1;
+	if (f) {
+		t->f = *f;
+		memset(f, 0, sizeof *f);
+	} else {
+		gbc_chan *c = gbc_chan_make(1, (int64_t)sizeof(gbc_timeval), NULL);
+		c->refs = 0; /* the link is not a handle: gbc_timer_chan makes them */
+		c->timer = t;
+		t->ch = c;
+		t->refs++; /* the channel link */
+	}
+	gbc_tlock();
+	gbc_timer_arm(t, gbc_deadline(d));
+	gbc_tunlock();
+	return t;
+}
+
+/* A new handle of a channel timer's channel. */
+static gbc_chan *gbc_timer_chan(gbc_timer *t) {
+	gbc_tlock();
+	gbc_chan *c = gbc_chan_clone(t->ch);
+	gbc_tunlock();
+	return c;
+}
+
+/* Stop (and the first half of Reset): true if t was armed, firing or had
+ * an unreceived value, which is discarded. */
+static bool gbc_timer_stop(gbc_timer *t) {
+	gbc_tlock();
+	bool was = t->armed;
+	bool fly = t->inflight; /* a firing that has not sent yet will skip: stopped */
+	__atomic_add_fetch(&t->seq, 1, __ATOMIC_ACQ_REL);
+	gbc_timer_disarm(t);
+	if (fly && !t->ch && !t->fdone) was = true; /* AfterFunc: f will not start */
+	gbc_chan *c = gbc_chan_clone(t->ch);
+	gbc_tunlock();
+	if (c) {
+		gbc_chan_lock(c);
+		if (fly && !t->fdone) was = true;
+		if (c->len > 0) {
+			memset(c->buf, 0, (size_t)(c->cap * c->esize));
+			c->len = 0;
+			c->head = 0;
+			was = true;
+		}
+		gbc_chan_unlock(c);
+		gbc_chan_drop(&c);
+	}
+	return was;
+}
+
+/* Reset: stop, then fire after d (every period if period > 0). */
+static bool gbc_timer_reset(gbc_timer *t, int64_t d, int64_t period) {
+	bool was = gbc_timer_stop(t);
+	gbc_tlock();
+	if (period > 0) t->period = period;
+	gbc_timer_arm(t, gbc_deadline(d));
+	gbc_tunlock();
+	return was;
+}
+
+/* The owner's handle is destroyed; with stop (a *Timer or *Ticker), a
+ * channel timer stops (decision 5); an AfterFunc timer still fires (Go).
+ * After and Tick release without stop: their channel keeps the timer. */
+static void gbc_timer_release(gbc_timer *t, bool stop) {
+	if (!t) return;
+	gbc_tlock();
+	if (stop && !t->f.fn) gbc_timer_disarm(t);
+	bool fr = --t->refs == 0;
+	gbc_tunlock();
+	if (fr) gbc_timer_free(t);
+}
+
+/* At exit (main returned): pending timers never fire, as in Go; their
+ * closures are destroyed before the leak check. */
+static void gbc_timers_shutdown(void) {
+	for (;;) {
+		gbc_tlock();
+#ifdef GBC_USCHED
+		gbc_theap *h = &gbc_S.theap;
+#else
+		gbc_theap *h = &gbc_theap_t;
+#endif
+		gbc_timer *t = NULL;
+		for (int64_t i = 0; i < h->n; i++)
+			if (h->a[i]->kind == GBC_TN_TIMER) {
+				t = (gbc_timer *)h->a[i];
+				break;
+			}
+		if (!t) {
+			gbc_tunlock();
+			return;
+		}
+		t->refs++;
+		gbc_timer_disarm(t);
+		bool fr = --t->refs == 0;
+		gbc_tunlock();
+		if (fr) gbc_timer_free(t);
+	}
+}
 #else
 static int64_t gbc_others(void) { return 0; }
 static inline void gbc_entersyscall(void) {}
@@ -3460,6 +3958,7 @@ static void gbc_drop_globals(void) {
 static void gbc_finish(void) {
 	fflush(stdout);
 #ifdef GBC_THREADS
+	gbc_timers_shutdown();
 	if (gbc_leakcheck_on())
 		gbc_quiesce();
 #endif

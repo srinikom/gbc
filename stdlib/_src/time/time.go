@@ -788,7 +788,7 @@ func daysIn(m Month, year int) int {
 
 // startNano is the monotonic reading at process start (minus 1, so a
 // monotonic reading taken at once is not 0).
-var startNano = monoNow() - 1
+var startNano = monoStart()
 
 // Now returns the current local time.
 func Now() Time {

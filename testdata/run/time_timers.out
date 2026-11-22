@@ -1,0 +1,15 @@
+timer fired: true Local
+stop after receive: false reset: false
+len, cap: 0 0 stop: true
+no stale value
+stop pending: true again: false reset: false
+result
+timeout
+ticks: 5 none after Stop
+ticks after Reset
+afterfunc ran
+stop afterfunc: true
+reset afterfunc: true
+after reset
+nil tick: true
+elapsed under a second: true

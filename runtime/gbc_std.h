@@ -281,6 +281,16 @@ static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return g
 static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sysClose(fd); }
 static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }
+static inline int64_t gbc_std_time_monoStart(void) { return gbc_time_startnano(); }
+/* timers (stdlib/_src/time/timers.go): a handle is the gbc_timer pointer */
+#ifdef GBC_THREADS
+static inline int64_t gbc_std_time_timerNew(int64_t d, int64_t period) { return (int64_t)(intptr_t)gbc_timer_new(d, period, NULL); }
+static inline int64_t gbc_std_time_timerNewFunc(int64_t d, gbc_fnval f) { return (int64_t)(intptr_t)gbc_timer_new(d, 0, &f); }
+static inline gbc_chan *gbc_std_time_timerChan(int64_t r) { return gbc_timer_chan((gbc_timer *)(intptr_t)r); }
+static inline bool gbc_std_time_timerStop(int64_t r) { return gbc_timer_stop((gbc_timer *)(intptr_t)r); }
+static inline bool gbc_std_time_timerReset(int64_t r, int64_t d, int64_t period) { return gbc_timer_reset((gbc_timer *)(intptr_t)r, d, period); }
+static inline void gbc_std_time_timerRelease(int64_t r, bool stop) { gbc_timer_release((gbc_timer *)(intptr_t)r, stop); }
+#endif
 static void gbc_std_time_sleep(int64_t ns) {
 #ifdef GBC_THREADS
 	gbc_usleep(ns); /* the goroutine sleeps; others run */

@@ -1000,11 +1000,18 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 }
 
 // checkExtern restricts extern signatures to types with a fixed C ABI:
-// scalars, string and ref[string] (docs/design/0014-stdlib.md).
+// scalars, string and ref[string] (docs/design/0014-stdlib.md); for the
+// runtime's timers (docs/design/0035-time-timers-context.md) also an
+// owning *func() parameter (a gbc_fnval moved into the runtime) and a
+// channel result (an owned gbc_chan handle).
 func (c *checker) checkExtern(f *Func) {
 	ok := func(t *Type, param bool) bool {
 		switch {
 		case t.Kind == String:
+			return true
+		case param && t.Kind == OwnFn && len(t.Params) == 0 && (t.Elem == nil || t.Elem == TVoid):
+			return true
+		case !param && t.Kind == Chan:
 			return true
 		case param && t.Kind == Ref && t.Elem.Kind == String:
 			return true
@@ -1017,11 +1024,11 @@ func (c *checker) checkExtern(f *Func) {
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], []byte, view[byte], mutview[byte])", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
-		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string or []byte", f.Name)
+		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string, []byte or channel", f.Name)
 	}
 }
 

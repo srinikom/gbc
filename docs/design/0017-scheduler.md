@@ -155,6 +155,25 @@ path parks the goroutine instead of the thread.
 * `time.Sleep(d)`: a per-runtime timer heap (min-heap by deadline, under
   the scheduler lock). The goroutine parks; an idle worker's park uses the
   nearest deadline as its timeout. `Sleep(0)` / negative yields.
+* Channel timers and `AfterFunc` (M39, docs/design/0035-time-timers-
+  context.md decisions 4-5): the heap (`gbc_tmu`) holds `gbc_tnode`
+  entries, a sleeping goroutine or a `gbc_timer`, each with its heap
+  index so `Stop` removes it. A worker that finds timers due
+  (`gbc_timers_run`, from `gbc_timers_poll` or the idle timer worker)
+  readies the sleepers and collects the timers under `gbc_tmu`, then
+  fires them without it: a channel timer sends the current time without
+  blocking (capacity 1, reported as 0) on its channel, pinned under
+  `gbc_tmu`; an `AfterFunc` timer starts a goroutine running its closure
+  (runs of one timer are serialized by a runtime mutex, since the closure
+  may mutate its captures). A ticker re-enters the heap when its firing
+  completes, so one timer never has two firings in flight; ticks missed
+  meanwhile are dropped, as in Go. `Stop`/`Reset` bump the timer's
+  sequence number and drain its channel; a firing sends only if the
+  number is unchanged, checked under the channel lock (no stale value
+  after they return, Go 1.23). A channel's timer is stopped and freed
+  with the channel's last handle (`time.After`/`time.Tick` collected).
+  Under `-sched=threads` one timer thread (`pthread_cond_timedwait` on
+  `CLOCK_MONOTONIC`) owns a separate heap and fires the same way.
 * Blocking calls in the runtime (`read`, `write`, `open`, `close`,
   `fsync`, `nanosleep` outside the timer path, stdin `bufio.Scanner`
   reads): wrapped in `gbc_entersyscall()` / `gbc_exitsyscall()`. Enter
@@ -182,7 +201,14 @@ M15; recorded in "Decisions needed".
 
 * "All goroutines are asleep" = every live goroutine is parked **and** no
   timers are pending **and** no goroutine is in a system call. The
-  message and exit status stay the same.
+  message and exit status stay the same. Since M39 an armed channel or
+  `AfterFunc` timer (and a one-shot timer's firing until its send is
+  done) counts as one live goroutine in `gbc_gcount` (`gbc_tlive`): a
+  goroutine waiting on a pending timer is not deadlocked, one waiting on
+  a stopped or fired-and-drained timer is. The firing that removes the
+  last live unit checks for the deadlock itself. At exit (`gbc_finish`)
+  pending timers are discarded before the leak check (Go never runs
+  them); `gbc_quiesce` does not wait for timers.
 * `gbc_quiesce` (leak check at the end of `main`) and the ~100 ms grace
   period in `gbc_drop_globals` wait on a scheduler condition instead of
   polling with `nanosleep`.

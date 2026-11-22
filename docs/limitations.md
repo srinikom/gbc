@@ -88,8 +88,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   regenerated (`go run ./stdlib/unicode/gen`).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
-  signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`, time
-  timers. Time zones (M39, 0035): `*time.Location` is
+  signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers
+  (M39): runs of one `AfterFunc` timer's closure are serialized (Go may
+  overlap them after a `Reset`); destroying a `*Timer`/`*Ticker` stops it
+  (Go lets an unreferenced timer be collected, which is the same unless
+  a clone of `C` is still received from). Time zones (M39, 0035): `*time.Location` is
   spelled `time.Location` (a Copy handle to an interned zone; zones are
   never freed, each name loaded once); `LoadLocation` reads only the
   system zoneinfo directories and `$ZONEINFO` as a directory (no zip

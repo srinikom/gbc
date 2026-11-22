@@ -5,8 +5,11 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 137 programs, golden stdout, built with the leak check
-  (including time (M39: `time_monotonic` prints the shape of `String`'s
+* `testdata/run/` — 140 programs, golden stdout, built with the leak check
+  (including time (M39: `time_timers` (Stop/Reset, After in select,
+  tickers, AfterFunc, 1000 dropped After/Tick channels under the leak
+  check, both goroutine runtimes), `time_timer_deadlock` and
+  `time_after_deadlock` (exit 2); `time_monotonic` prints the shape of `String`'s
   monotonic suffix; `time_zones`: DST gaps and overlaps, Copy
   `Time` values, errors; Go-equivalent checked), library iterators (M38, `iter_library`: slices, maps,
   strings; Go-equivalent checked), range over functions (M38: `rangefunc` gocompat with every
@@ -255,10 +258,10 @@ README.md §Testing and `make help`. Fixture conventions:
   (translation fails until PLAN; translating is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
   entry. `make gobyexample` runs all entries (about 10 s); `make check`
-  runs the 14 marked `quick`. Status (M39 T3): 44 `ok`, 2 `unordered`,
-  5 `shape` (pointers prints an address; time, epoch and
-  time-formatting-parsing print the clock), 32 `rejected` (M34,
-  M39-M42), 1 `go-fails` (json), 1 `no-main`.
+  runs the 14 marked `quick`. Status (M39 T4): 45 `ok`, 2 `unordered`,
+  6 `shape` (pointers prints an address; time, epoch,
+  time-formatting-parsing and rate-limiting print the clock), 30
+  `rejected` (M34, M39-M42), 1 `go-fails` (json), 1 `no-main`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

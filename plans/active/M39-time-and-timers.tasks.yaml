@@ -53,7 +53,9 @@ tasks:
       - "run fixtures: timers, tickers with Stop/Reset, After in select, Tick freed with its channel under -leakcheck, AfterFunc"
       - "a goroutine waiting on a timer channel is not reported as deadlocked; one waiting on a stopped timer is"
       - "TestSchedStress, make sanitize and make tsan green; 0017 updated"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
     evidence: []
   - id: T5
     description: "context (decision 6)"

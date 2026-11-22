@@ -61,7 +61,7 @@ random-numbers rejected:M41-utility-packages
 range-over-built-in-types unordered
 range-over-channels ok
 range-over-iterators ok flags=-rc
-rate-limiting rejected:M39-time-and-timers
+rate-limiting shape
 reading-files rejected:M40-files-and-processes
 recover ok quick
 recursion ok
@@ -87,7 +87,7 @@ text-templates rejected:M42-reflection-encoding
 tickers rejected:M39-time-and-timers
 time shape
 time-formatting-parsing shape
-timeouts rejected:M39-time-and-timers
+timeouts ok
 timers rejected:M39-time-and-timers
 url-parsing rejected:M34-networking
 values ok quick
