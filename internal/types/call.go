@@ -713,6 +713,10 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		} else if IsView(t) {
 			t = NewSlice(t.Elem) // clone(view) produces an owned slice
 		}
+		if IsIface(t) && !Cloneable(t) {
+			c.errorf(e.Args[0].Pos(), diag.Type, "cannot clone value of interface type %s: its dynamic types may not be cloneable (an interface that embeds cloneable can be cloned)", t)
+			return invalid
+		}
 		if !Cloneable(t) {
 			c.errorf(e.Args[0].Pos(), diag.Type, "cannot clone value of type %s (types with Drop or exclusive references are not cloneable)", t)
 			return invalid

@@ -79,6 +79,7 @@ type checker struct {
 	pending      []*Func                // instances whose bodies are not checked yet
 	instDepth    int                    // nesting of instantiations
 	inConstraint bool                   // resolving a constraint
+	inIfaceEmbed bool                   // resolving an interface's embedded element
 	instName     string                 // name of the function instance being declared
 	valueHint    *Type                  // the target type of the identifier/selector/index being checked (0029 inference)
 	instMethod   bool                   // declaring a method of a type instance
@@ -753,6 +754,10 @@ func (c *checker) typ(e ast.Expr) *Type {
 		c.info.Uses[e] = tn
 		if tn.Generic != nil {
 			c.errorf(e.Pos(), diag.Type, "cannot use generic type %s without instantiation", tn.Name)
+			return TInvalid
+		}
+		if tn == universeCloneable() && !c.inIfaceEmbed {
+			c.errorf(e.Pos(), diag.Type, "cannot use cloneable here: it can only be embedded in an interface type (interface{ cloneable; ... })")
 			return TInvalid
 		}
 		if !c.inConstraint && c.constraintName(tn) {

@@ -43,10 +43,10 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 				c.inConstraint = save
 				continue
 			}
-			save := c.inConstraint
-			c.inConstraint = true
+			save, saveE := c.inConstraint, c.inIfaceEmbed
+			c.inConstraint, c.inIfaceEmbed = true, true
 			et := c.typ(f.Type)
-			c.inConstraint = save
+			c.inConstraint, c.inIfaceEmbed = save, saveE
 			if et.Kind == Named && !et.Name.resolved {
 				c.resolveNamed(et.Name)
 			}
@@ -68,6 +68,7 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 			c.intersectTerms(t, u.Terms, u.HasTerms)
 			t.NeedComparable = t.NeedComparable || u.NeedComparable
 			t.NeedCopyable = t.NeedCopyable || u.NeedCopyable
+			t.NeedCloneable = t.NeedCloneable || u.NeedCloneable
 			continue
 		}
 		ft, ok := f.Type.(*ast.FuncType)
@@ -252,6 +253,13 @@ func goSig(t *Type) string {
 // be used as interface type it, and if not, why.
 func Implements(t, it *Type) (bool, string) {
 	iu := Under(it)
+	if iu.NeedCloneable && !Cloneable(t) {
+		// 0039 decision 2
+		if IsIface(t) {
+			return false, fmt.Sprintf("%s is not cloneable", t)
+		}
+		return false, fmt.Sprintf("%s is not cloneable: %s", t, NotCloneableWhy(t))
+	}
 	if IsIface(t) {
 		tu := Under(t)
 		for _, m := range iu.Methods {

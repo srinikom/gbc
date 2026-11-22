@@ -223,6 +223,8 @@ func init() {
 	universe.Insert("comparable", &TypeName{Name: "comparable", Underlying: cmpIface, typ: cmpIface, resolved: true})
 	copyIface := &Type{Kind: Iface, NeedCopyable: true}
 	universe.Insert("copyable", &TypeName{Name: "copyable", Underlying: copyIface, typ: copyIface, resolved: true})
+	cloneIface := &Type{Kind: Iface, NeedCloneable: true}
+	universe.Insert("cloneable", &TypeName{Name: "cloneable", Underlying: cloneIface, typ: cloneIface, resolved: true})
 	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
@@ -439,4 +441,10 @@ func (in *Info) ObjectOf(id *ast.Ident) Object {
 		return o
 	}
 	return in.Uses[id]
+}
+
+// universeCloneable is the predeclared cloneable marker (0039).
+func universeCloneable() *TypeName {
+	tn, _ := universe.Lookup("cloneable").(*TypeName)
+	return tn
 }

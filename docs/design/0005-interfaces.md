@@ -70,6 +70,10 @@ implements `any`.
   is in `I` with the same signature, and every method that is mutating in
   `I` is also mutating in `J` (otherwise a shared `J` call could reach a
   `mut` receiver).
+* Owned interface values are not cloneable, except those of an interface
+  that embeds the predeclared `cloneable` marker: only cloneable types
+  implement it, and `clone(i)` boxes a clone of the dynamic value
+  (0039, M39).
 
 ## Borrowed interfaces (`ref[I]`, `mut[I]`)
 

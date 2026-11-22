@@ -90,7 +90,11 @@ type Type struct {
 	HasTerms       bool
 	NeedComparable bool
 	NeedCopyable   bool
-	Name           *TypeName
+	// NeedCloneable marks an interface that embeds cloneable: its dynamic
+	// types are cloneable and clone(i) is defined (0039). Unlike the
+	// constraint markers it is an ordinary interface type.
+	NeedCloneable bool
+	Name          *TypeName
 	// Raw marks a ref/mut of an interface represented as a plain pointer
 	// to the interface variable (IR closure-capture parameters) instead of
 	// a copy of the {data, vt} pair.
@@ -544,7 +548,7 @@ func Identical(a, b *Type) bool {
 	case Fn, OwnFn:
 		return SameSignature(a, b)
 	case Iface:
-		if len(a.Methods) != len(b.Methods) {
+		if len(a.Methods) != len(b.Methods) || a.NeedCloneable != b.NeedCloneable {
 			return false
 		}
 		for i, m := range a.Methods {
@@ -708,10 +712,13 @@ func (t *Type) String() string {
 		}
 		return "struct{" + strings.Join(parts, "; ") + "}"
 	case Iface:
-		if len(t.Methods) == 0 {
+		if len(t.Methods) == 0 && !t.NeedCloneable {
 			return "any"
 		}
 		var parts []string
+		if t.NeedCloneable {
+			parts = append(parts, "cloneable")
+		}
 		for _, m := range t.Methods {
 			parts = append(parts, m.String())
 		}
@@ -909,6 +916,52 @@ func Zeroable(t *Type) bool {
 }
 
 // Cloneable reports whether clone(x) is defined for t.
+// NotCloneableWhy explains why Cloneable(t) is false, for diagnostics.
+func NotCloneableWhy(t *Type) string {
+	return notCloneableWhy(t, map[*TypeName]bool{})
+}
+
+func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
+	switch t.Kind {
+	case Named:
+		if seen[t.Name] {
+			return ""
+		}
+		seen[t.Name] = true
+		if t.Name.HasDrop() {
+			return t.String() + " has a Drop method"
+		}
+		if t.Name.IsBorrowing() {
+			return t.String() + " holds references"
+		}
+		return notCloneableWhy(t.Name.Underlying, seen)
+	case MutRef:
+		return "it holds an exclusive reference"
+	case Iface:
+		if !t.NeedCloneable {
+			return "interface " + t.String() + " is not cloneable"
+		}
+	case Fn, OwnFn:
+		return "it holds a func value"
+	case Tuple, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
+		return "it holds a " + t.String()
+	case Array, Slice, Box, View, MutView:
+		return notCloneableWhy(t.Elem, seen)
+	case Map:
+		if w := notCloneableWhy(t.Key, seen); w != "" {
+			return w
+		}
+		return notCloneableWhy(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if w := notCloneableWhy(f.Type, seen); w != "" {
+				return w
+			}
+		}
+	}
+	return ""
+}
+
 func Cloneable(t *Type) bool { return cloneable(t, map[*TypeName]bool{}) }
 
 // cloneable is Cloneable with a guard for types that contain themselves
@@ -922,7 +975,9 @@ func cloneable(t *Type, seen map[*TypeName]bool) bool {
 		}
 		seen[t.Name] = true
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
-	case MutRef, Tuple, Fn, OwnFn, Iface, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
+	case Iface:
+		return t.NeedCloneable // 0039: a cloneable interface's dynamic types are
+	case MutRef, Tuple, Fn, OwnFn, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
 		return false
 	case Chan, Rc, Arc, Weak:
 		return true // another handle to the same channel / shared value

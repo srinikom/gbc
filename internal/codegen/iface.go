@@ -130,16 +130,58 @@ func (g *gen) vtable(t, it *types.Type) string {
 	if g.have[name] {
 		return name
 	}
+	ms := g.vtableEntries(d, in)
+	return g.helper(name, func(b *strings.Builder) {
+		g.proto("extern const gbc_vtable " + name)
+		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, d.name, strings.Join(ms, ", "))
+	})
+}
+
+// vtableEntries lists the method table entries of dynamic type d for
+// interface in: the methods in order, then, for a cloneable interface
+// (0039), the box clone function (slot len(Methods)).
+func (g *gen) vtableEntries(d *dynInfo, in *ifaceInfo) []string {
 	var ms []string
 	for _, m := range in.t.Methods {
 		ms = append(ms, "(void (*)(void))"+g.methodTramp(d, m.Name))
 	}
+	if in.t.NeedCloneable {
+		ms = append(ms, "(void (*)(void))"+g.boxCloneFn(d))
+	}
 	if len(ms) == 0 {
 		ms = []string{"0"}
 	}
+	return ms
+}
+
+// boxCloneFn returns gbc_tclone_dN: a new box holding a clone of the
+// boxed value of dynamic type d (the clone slot of cloneable interfaces).
+func (g *gen) boxCloneFn(d *dynInfo) string {
+	name := "gbc_tclone_" + d.tag
 	return g.helper(name, func(b *strings.Builder) {
-		g.proto("extern const gbc_vtable " + name)
-		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, d.name, strings.Join(ms, ", "))
+		ct := g.ctype(d.t)
+		fmt.Fprintf(b, "static void *%s(void *p) {\n\t%s *q = (%s *)gbc_alloc(sizeof(%s));\n", name, ct, ct, ct)
+		if types.NeedsDrop(d.t) {
+			fmt.Fprintf(b, "\t*q = %s((%s *)p);\n", g.cloneFn(d.t), ct)
+		} else {
+			fmt.Fprintf(b, "\t*q = *(%s *)p;\n", ct)
+		}
+		b.WriteString("\treturn q;\n}\n")
+	})
+}
+
+// ifaceCloneFn returns the clone function of owned cloneable interface
+// type t: a new box through the clone slot; nil stays nil (0039).
+func (g *gen) ifaceCloneFn(t *types.Type) string {
+	in := g.ifaceOf(t)
+	name := "gbc_iclone_" + in.tag
+	if g.have[name] {
+		return name
+	}
+	g.proto(fmt.Sprintf("static gbc_iface %s(gbc_iface *p)", name))
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static gbc_iface %s(gbc_iface *p) {\n\tgbc_iface r = *p;\n", name)
+		fmt.Fprintf(b, "\tif (r.vt) r.data = ((void *(*)(void *))r.vt->m[%d])(r.data);\n\treturn r;\n}\n", len(in.t.Methods))
 	})
 }
 
@@ -351,13 +393,7 @@ func (g *gen) valueVtable(t, it *types.Type) string {
 	if g.have[name] {
 		return name
 	}
-	var ms []string
-	for _, m := range in.t.Methods {
-		ms = append(ms, "(void (*)(void))"+g.methodTramp(d, m.Name))
-	}
-	if len(ms) == 0 {
-		ms = []string{"0"}
-	}
+	ms := g.vtableEntries(d, in)
 	return g.helper(name, func(b *strings.Builder) {
 		g.proto("extern const gbc_vtable " + name)
 		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, desc, strings.Join(ms, ", "))

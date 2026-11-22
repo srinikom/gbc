@@ -1,6 +1,6 @@
 # 0039 — Cloneable interfaces
 
-Status: accepted (2026-11-21; M39 T7). Builds on 0004 (interfaces), 0001
+Status: accepted (2026-11-21); implemented (M39 T7). Builds on 0004 (interfaces), 0001
 (ownership: `clone`), 0023 (constraint interfaces: `comparable`,
 `copyable`). Needed by 0035 decision 6 (`context.Context`).
 
@@ -97,12 +97,12 @@ s, ok := x.(Shape)     // ok: Sq is cloneable
 ```go
 type F struct{ f *os.File }          // has Drop through *os.File
 func (F) Area() float64 { return 0 }
-var s Shape = F{}   // error[type]: cannot use F{} (type F) as Shape value: F is not cloneable (it has a Drop method)
+var s Shape = &F{}  // error[type]: cannot use &F{...} (type *F) as Shape value in variable declaration: F does not implement Shape (F is not cloneable: os.File has a Drop method)
 
 var e error = errors.New("x")
-e2 := clone(e)      // error[type]: cannot clone value of type error (types with Drop or exclusive references are not cloneable)
+e2 := clone(e)      // error[type]: cannot clone value of interface type error: its dynamic types may not be cloneable (an interface that embeds cloneable can be cloned)
 
-var x any = F{}
+var x any = &F{}
 _, ok := x.(Shape)  // ok == false at run time: F has no clone function
 ```
 
@@ -131,6 +131,25 @@ counters (the clone is freed separately). Fail fixtures: a non-cloneable
 type assigned to a cloneable interface, `clone` of a non-cloneable
 interface, `cloneable` in a position other than an interface's embedded
 list. `make sanitize`. Then M39 T5 (context) uses it.
+
+## Implementation notes (M39 T7)
+
+* The clone function lives in the method table, not in `gbc_type`
+  (decision 4 as first written): a cloneable interface's tables have one
+  more entry after the methods, `gbc_tclone_dN` (allocate a box, clone
+  the value into it), and `clone(i)` calls `i.vt->m[len(methods)]`. Only
+  types that actually meet a cloneable interface get a clone function,
+  and `gbc_type` is unchanged.
+* Decision 5 needs no extra check: assertions and type switches to an
+  interface look the dynamic type up in that interface's conversion table
+  (`gbc_conv_iN`), which lists only the types that implement it, and
+  `Implements` requires `Cloneable` for a cloneable interface.
+* A cloneable interface is a different type from the same methods
+  without the marker (`Identical`, printed `interface{cloneable; ...}`).
+* A type parameter constrained by an interface that embeds cloneable
+  requires a cloneable type argument; `[T cloneable]` alone is rejected
+  (the second unresolved question).
+* Fixtures: `run/clone_iface.go` (Go-equivalent output), `fail/clone_iface.go`.
 
 ## Unresolved questions
 

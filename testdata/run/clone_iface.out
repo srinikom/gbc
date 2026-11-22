@@ -1,0 +1,18 @@
+4 4 sq
+6 6 tri
+nil clone is nil: true
+clone of ref: tri
+h 9
+2 5
+same channel: 2 2
+early one
+drop one
+late one
+end of block
+drop two
+recovered: boom with two
+any to Shape: true 1
+switch: shape sq
+File as Shape: false
+switch: not a shape
+File as Plain: true

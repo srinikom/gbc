@@ -1800,6 +1800,9 @@ func (g *gen) cloneFn(t *types.Type) string {
 	if fn := g.sharedCloneFn(t); fn != "" {
 		return fn
 	}
+	if types.IsIface(t) {
+		return g.ifaceCloneFn(t)
+	}
 	name := "gbc_clone_" + g.id(t)
 	if g.have[name] {
 		return name

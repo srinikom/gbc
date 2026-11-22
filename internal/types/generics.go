@@ -35,6 +35,7 @@ type Constraint struct {
 	Terms      []*Term //
 	Comparable bool    // == and != (GBC: basic types)
 	Copyable   bool    // implicitly copyable
+	Cloneable  bool    // an interface constraint that embeds cloneable (0039)
 	Methods    []*IMethod
 }
 
@@ -376,7 +377,7 @@ func (c *checker) constraint(e ast.Expr) *Constraint {
 	}
 	u := Under(t)
 	if u.Kind == Iface {
-		return &Constraint{HasTerms: u.HasTerms, Terms: u.Terms, Comparable: u.NeedComparable, Copyable: u.NeedCopyable, Methods: u.Methods}
+		return &Constraint{HasTerms: u.HasTerms, Terms: u.Terms, Comparable: u.NeedComparable, Copyable: u.NeedCopyable, Cloneable: u.NeedCloneable, Methods: u.Methods}
 	}
 	return &Constraint{HasTerms: true, Terms: []*Term{{Type: t}}}
 }
@@ -485,8 +486,8 @@ func (c *checker) satisfies(targ *Type, tp *TParam, b *Constraint, pos token.Pos
 	if b.Copyable && !IsCopy(targ) {
 		return fail(fmt.Sprintf("%s is not implicitly copyable", targ))
 	}
-	if len(b.Methods) > 0 {
-		if ok, why := Implements(targ, &Type{Kind: Iface, Methods: b.Methods}); !ok {
+	if len(b.Methods) > 0 || b.Cloneable {
+		if ok, why := Implements(targ, &Type{Kind: Iface, Methods: b.Methods, NeedCloneable: b.Cloneable}); !ok {
 			return fail(why)
 		}
 	}

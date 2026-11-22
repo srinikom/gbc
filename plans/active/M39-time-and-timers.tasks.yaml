@@ -69,7 +69,9 @@ tasks:
       - "run fixtures: clone of a cloneable interface holding a struct, a slice, a channel handle and an arc; nil; ref[I]; assertions and type switches from any (success and failure); the clone is freed separately (leak check)"
       - "fail fixtures: a non-cloneable type assigned to a cloneable interface; clone of a non-cloneable interface; cloneable outside an interface's embedded list"
       - "make sanitize green; 0039 implementation notes and limitations updated"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-11-21
   - id: T5
     description: "context (decision 6)"
     deps: [T4, T7]

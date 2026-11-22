@@ -5,8 +5,11 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 140 programs, golden stdout, built with the leak check
-  (including time (M39: `time_timers` (Stop/Reset, After in select,
+* `testdata/run/` — 141 programs, golden stdout, built with the leak check
+  (including cloneable interfaces (M39 `clone_iface`: clone of
+  structs, slices, channels and `arc` behind an interface, nil, `ref[I]`,
+  destruction of the shared value on return, early return and panic,
+  run-time assertion checks), time (M39: `time_timers` (Stop/Reset, After in select,
   tickers, AfterFunc, 1000 dropped After/Tick channels under the leak
   check, both goroutine runtimes), `time_timer_deadlock` and
   `time_after_deadlock` (exit 2); `time_monotonic` prints the shape of `String`'s
@@ -102,8 +105,10 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 94 programs, 713 `// ERROR category "message"`
-  annotations covering: range-over-func loops (iteration variables,
+* `testdata/fail/` — 95 programs, 722 `// ERROR category "message"`
+  annotations covering: cloneable interfaces (non-cloneable
+  implementations, interface to cloneable interface, `clone` of a plain
+  interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,
   defer and return limits, mutating what the iterator borrows, storing
   yield, returning an iterator over a local), `clear` without `mut`, on elements without zero
   values, while ranged over or borrowed, `new` of a reference (M38), keyed literals' index rules and gaps without zero
