@@ -402,6 +402,10 @@ type Info struct {
 	// LitIndex: the index of each element of a slice or array literal
 	// with keyed elements (0033 decision 2), in source order.
 	LitIndex map[*ast.CompositeLit][]int64
+	// FuncPrologue: declarations generated for a function (the records of
+	// deferred calls in range-over-func loop bodies, rangefunc.go),
+	// lowered at the start of its body
+	FuncPrologue map[*Func][]ast.Stmt
 	// ValueBorrows: every &e inserted for a ...ref[I] argument.
 	ValueBorrows map[*ast.UnaryExpr]bool
 	// LoopDefers holds the defer statements that may run more than once

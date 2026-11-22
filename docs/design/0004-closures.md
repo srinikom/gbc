@@ -218,15 +218,22 @@ h := func() string { return name } // error[move]: cannot move captured variable
 `{fn, env, drop}`: a code pointer to a trampoline taking the environment as
 its first argument, the environment pointer (stack for borrowing closures,
 heap for owning ones, `NULL` for named functions), and the environment
-destructor (owning closures only). Closure bodies are lowered to ordinary
+destructor (owning closures only). Since M38, a borrowing literal returned
+by its function (an iterator, 0034 decision 1) has a heap environment
+holding copies of its Copy captures (references included); the func value
+owns it (`drop` set) and is released where its storage ends, while
+reborrows carry no destructor. Closure bodies are lowered to ordinary
 functions taking each captured variable as a `ref`/`mut` parameter, so the
 borrow checker checks them like any other function.
 
 ## Compatibility impact
 
 Callback-style Go code works unchanged when the callback parameter is
-written `func(...)`. Returned or stored closures must be written `&func`
-with `*func(...)` types, and see copies of captured values. Recursive
+written `func(...)`. Stored closures must be written `&func` with
+`*func(...)` types, and see copies of captured values. A borrowing
+closure may be returned directly (`return func(...) {...}`, M38, 0034)
+when it captures only Copy values and references: it borrows what its
+function borrows. Recursive
 closures (`var f func(); f = func() { f() }`) are rejected (the closure would
 borrow itself); use a named function. Method values (`x.M`, `&x.M`) are
 closures over the receiver; see 0006-method-values.md.

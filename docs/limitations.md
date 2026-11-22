@@ -34,6 +34,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   when the program also stores that type as `*T` (GBC's interfaces always
   hold a box, 0005).
 
+* Range over functions (M38, 0034): a conflict between the loop body
+  and what the iterator borrows is reported at the range statement; the
+  body cannot move variables of the enclosing function (it is a
+  borrowing closure), but `return v` of such a variable works; a result
+  computed in the body needs a zero value; `defer` in the body records
+  arguments of owned types with zero values (fmt operands are copied),
+  evaluates the deferred function at exit (it cannot use the body's
+  variables), and in a loop nested in another loop runs its calls when
+  the latest execution's wrapper runs; a returned iterator must be a
+  literal in the return statement capturing only Copy values and
+  references; `%T` of an iterator prints its function type; no
+  `iter.Pull`.
 * Generics (M21, M24): see "Limitations" in docs/design/0023-generics.md
   and "Unresolved questions" in 0026-borrowing-generics.md — type
   arguments must be owned (no `ref`/`view` type arguments; borrowing is

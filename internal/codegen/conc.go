@@ -164,7 +164,25 @@ func (f *fgen) selectStmt(s *ir.Select) {
 // goroutine frees the block when the literal returns.
 func (f *fgen) spawnClosure(r *ir.MakeClosure, env, tramp string) string {
 	f.threads = true
-	sname := "gbc_spawn_" + sanitize(r.Fn.Name)
+	return f.heapClosure(r, env, tramp, "gbc_spawn_")
+}
+
+// heapClosure creates a closure whose environment is a heap block: the
+// literal of wg.Go (freed by the goroutine) or a returned borrowing
+// literal (r.Escape, docs/design/0034-iterators.md decision 1; freed by
+// the holder of the func value). A func value captured by value is moved
+// into the block (its source is cleared) and released with it.
+func (f *fgen) heapClosure(r *ir.MakeClosure, env, tramp, prefix string) string {
+	sname := prefix + sanitize(r.Fn.Name)
+	isFn := func(i int) bool {
+		return r.ByVal[i] && types.Under(r.Fn.Locals[r.Fn.Captures[i]].Type.Elem).Kind == types.Fn
+	}
+	drop := "gbc_free_env"
+	for i := range r.Places {
+		if isFn(i) {
+			drop = sname + "_drop"
+		}
+	}
 	if !f.have[sname] {
 		f.have[sname] = true
 		var b strings.Builder
@@ -175,18 +193,31 @@ func (f *fgen) spawnClosure(r *ir.MakeClosure, env, tramp string) string {
 			}
 		}
 		fmt.Fprintf(&b, "} %s;\n", sname)
+		if drop != "gbc_free_env" {
+			fmt.Fprintf(&b, "static void %s(void *p) {\n\t%s *s = (%s *)p;\n", drop, sname, sname)
+			for i := range r.Places {
+				if isFn(i) {
+					fmt.Fprintf(&b, "\tgbc_fnval_drop(&s->v%d);\n", i)
+				}
+			}
+			b.WriteString("\tgbc_free(p);\n}\n")
+		}
 		f.gen.envs.WriteString(b.String())
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "({ %s *_s = (%s *)gbc_alloc(sizeof(%s)); ", sname, sname, sname)
 	for i, p := range r.Places {
-		if r.ByVal[i] {
+		switch {
+		case isFn(i):
+			// a func value moves in with its environment
+			fmt.Fprintf(&b, "_s->v%d = GBC_MOVE(gbc_fnval, %s); _s->e.c%d = &_s->v%d; ", i, f.place(p), i, i)
+		case r.ByVal[i]:
 			// Copy values and references (no destructor): a bitwise copy
 			fmt.Fprintf(&b, "_s->v%d = %s; _s->e.c%d = &_s->v%d; ", i, f.place(p), i, i)
-		} else {
+		default:
 			fmt.Fprintf(&b, "_s->e.c%d = &%s; ", i, f.place(p))
 		}
 	}
-	fmt.Fprintf(&b, "(gbc_fnval){ (void (*)(void))%s, &_s->e, gbc_free_env }; })", tramp)
+	fmt.Fprintf(&b, "(gbc_fnval){ (void (*)(void))%s, &_s->e, %s }; })", tramp, drop)
 	return b.String()
 }

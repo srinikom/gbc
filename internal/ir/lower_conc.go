@@ -113,6 +113,28 @@ func spawnByVal(mc *MakeClosure, lit *types.Func, shared func(*types.Var) bool) 
 	return out
 }
 
+// escapeByVal decides how a returned borrowing literal captures each
+// variable (0034 decision 1): the function's frame is gone when the
+// literal runs, so Copy values (references and views included) are
+// copied into its environment, even those it modifies (nothing else can
+// observe the variable afterwards), and references it does not assign
+// (mut, mutview, func) are moved. Other variables stay borrowed, which
+// the borrow checker rejects as a reference to a local escaping.
+func escapeByVal(mc *MakeClosure, lit *types.Func) []bool {
+	fn := mc.Fn
+	out := make([]bool, len(mc.Places))
+	for i, id := range fn.Captures {
+		vt := lit.Captures[i].Type
+		switch {
+		case types.IsCopy(vt):
+			out[i] = true
+		case vt.Kind == types.MutRef || vt.Kind == types.MutView || vt.Kind == types.Fn:
+			out[i] = !assignsCapture(fn, id)
+		}
+	}
+	return out
+}
+
 // assignsCapture reports whether the body of fn assigns, takes, moves or
 // mutably borrows the captured variable itself (*id), as opposed to data
 // reached through it.

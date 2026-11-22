@@ -11,6 +11,21 @@ import (
 )
 
 type checker struct {
+	// range over functions (rangefunc.go): the slot of the statement
+	// being checked and the label of a labeled range statement, the
+	// defer context of the enclosing function's outermost
+	// range-over-func loop, the function's top scope, synthetic type
+	// identifiers of generated code, defer statements to check, and the
+	// generated loop-body literals
+	slot       *ast.Stmt
+	rangeLabel string
+	rfCount    int
+	rfCtx      *rfDefers
+	fnScope    *Scope
+	synthTypes map[*ast.Ident]*Type
+	rfMarks    map[*ast.BlockStmt]*rfMark
+	rfBodies   map[*ast.FuncLit]bool
+
 	// uscope, when set, resolves names in unify (the scope of the
 	// generic declaration being unified, which may be another package)
 	uscope *Scope
@@ -172,6 +187,16 @@ func (c *checker) checkPackage(files []*ast.File) {
 					continue
 				}
 				c.pkg.Insert(name, &PkgName{Name: name, Path: "sync/atomic"})
+			case "iter":
+				name := "iter"
+				if imp.Name != nil {
+					name = imp.Name.Name
+				}
+				if name == "_" || name == "." {
+					c.unsupported(imp.Pos(), "blank or dot import")
+					continue
+				}
+				c.pkg.Insert(name, &PkgName{Name: name, Path: "iter"})
 			case "unsafe":
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
@@ -712,6 +737,9 @@ func (c *checker) checkCycle(tn *TypeName, path []*TypeName) {
 func (c *checker) typ(e ast.Expr) *Type {
 	switch e := e.(type) {
 	case *ast.Ident:
+		if t, ok := c.synthTypes[e]; ok {
+			return t // generated code (rangefunc.go)
+		}
 		o := c.scope.Lookup(e.Name)
 		if o == nil {
 			c.errorf(e.Pos(), diag.Type, "undefined type: %s", e.Name)
@@ -767,6 +795,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 		}
 		return NewArray(elem, n)
 	case *ast.IndexExpr:
+		if t, ok := c.iterType(e, e.X, []ast.Expr{e.Index}); ok {
+			return t
+		}
 		if id, ok := e.X.(*ast.Ident); ok {
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				return c.refType(b.Name, e.Index, nil)
@@ -840,6 +871,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.Ellipsis:
 		c.errorf(e.Pos(), diag.Type, "invalid use of ...")
 	case *ast.IndexListExpr:
+		if t, ok := c.iterType(e, e.X, e.Indices); ok {
+			return t
+		}
 		if id, ok := e.X.(*ast.Ident); ok {
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				if len(e.Indices) != 2 {
@@ -1010,6 +1044,7 @@ func (c *checker) funcBody(f *Func) {
 		}
 	}
 	c.loopDepth = 0
+	c.fnScope, c.rfCtx = c.scope, nil
 	c.checkLabels(f.Body())
 	c.blockStmts(f.Body().List)
 	if len(f.Results) > 0 && !c.isTerminatingList(f.Body().List) {
@@ -1157,8 +1192,15 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 			}
 		}
 	}
+	saveFnScope, saveRf := c.fnScope, c.rfCtx
+	if !c.rfBodies[e] {
+		// a range-over-func loop body stays part of its function
+		// (deferred calls, 0034 decision 5)
+		c.fnScope, c.rfCtx = c.scope, nil
+	}
 	c.checkLabels(e.Body)
 	c.blockStmts(e.Body.List)
+	c.fnScope, c.rfCtx = saveFnScope, saveRf
 	if len(lit.Results) > 0 && !c.isTerminatingList(e.Body.List) {
 		c.errorf(e.Body.Rbrace, diag.Type, "missing return")
 	}

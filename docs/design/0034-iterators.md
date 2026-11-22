@@ -1,6 +1,6 @@
 # 0034 — Range-over-func iterators
 
-Status: accepted (M38, 2026-11-21). Builds on 0004 (closures), 0008 (lifetimes),
+Status: accepted (M38, 2026-11-21); decisions 1 and 3-5 implemented (M38 T4). Builds on 0004 (closures), 0008 (lifetimes),
 0018 (labels), 0022 (defer), 0023 (generics).
 
 ## Motivation
@@ -121,15 +121,15 @@ keys := slices.Sorted(maps.Keys(&m))
 ## Rejected examples
 
 ```go
-for v := range lst.All() {
-	lst.Push(*v)               // error[borrow]: cannot borrow lst as mutable because it is borrowed (by the iterator)
+for v := range lst.All() {     // error[borrow]: cannot borrow lst as mutable because it is also borrowed as shared
+	lst.Push(*v)               // (reported at the range statement, where the body's closure is created)
 }
 
-var saved func(int) bool
-seq := func(yield func(int) bool) { saved = yield } // error[lifetime]: yield does not live long enough
+saved := func(int) bool { return true }
+seq := func(yield func(int) bool) { saved = yield } // error[lifetime]: cannot store a value borrowing from parameter yield behind captured variable saved
 
 func leak(xs []int) iter.Seq[int] {
-	return func(yield func(int) bool) { ... xs ... } // error[lifetime]: xs is destroyed at the end of leak (return an owning iterator: *func)
+	return func(yield func(int) bool) { ... xs ... } // error[lifetime]: cannot return a reference to xs: parameter xs is owned by this function and destroyed when it returns
 }
 ```
 
@@ -156,6 +156,62 @@ goto, panic through an iterator, defer in the body), Seq/Seq2/Seq0,
 owning iterators, nested range-over-func, the library iterators; fail
 fixtures: rejected examples, yield after false (run-time panic
 fixture). Go by Example range-over-iterators. `make sanitize`.
+
+## Implementation notes (M38 T4)
+
+* **`iter`** is a built-in package (`internal/types/iter.go`): `Seq[V]`
+  and `Seq2[K, V]` are generic *aliases* of the borrowing function types,
+  so `ref[T]` type arguments are allowed (they only reach parameter
+  position) and a literal is an iterator without conversion. `%T` of an
+  iterator prints the function type, not `iter.Seq[...]`. `iter.Pull`
+  is rejected.
+* **Returned iterators.** A borrowing literal returned directly by its
+  function (`return func(yield ...) {...}`) gets a heap environment
+  (`MakeClosure.Escape`, the wg.Go path of 0010): Copy captures
+  (references, views, numbers; also ones the literal modifies, which
+  nothing else can observe after the function returns) are copied in,
+  `mut`/`func` captures it does not assign are moved in, and any other
+  capture stays a borrow, so the borrow checker rejects returning it.
+  The func value owns the block (`gbc_fnval.drop`): moves clear their
+  source, a reborrow (`FnBorrow`) carries no destructor, and a func local
+  releases it where its storage ends (`StorageDead`, `FnRelease` in
+  landing blocks). The release frees memory only, so it is not a use for
+  the borrow checker. A literal returned through a variable
+  (`it := func...; return it`) is still rejected.
+* **The loop** is rewritten by the checker (`internal/types/rangefunc.go`)
+  into a call of the iterator with the body as a borrowing closure,
+  followed by the exits the body recorded, as Go's compiler does: a state
+  variable (0 ready, 2 the body returned false, 3 the loop exited) checked
+  at the start of the body gives decision 4's panics; `break`, `return`,
+  labeled `break`/`continue` and `goto` out of the body set an exit code
+  and return false. Generated declarations use synthetic type
+  identifiers resolved by the checker. A nested range-over-func loop is
+  rewritten when the outer body is checked, so the outer loop's exits
+  seen from the inner body are plain returns there.
+* **Results of a return in the body** that are variables of the
+  enclosing function are read after the loop exits (so `return out`
+  moves `out`); other results are evaluated in the body into temporaries,
+  which need a zero value (a computed `Res` with `Drop` is rejected).
+* **defer in the body** (decision 5) records each argument value in a
+  slice declared at the function's top level (`Info.FuncPrologue`) and
+  the statement's tag in a tag list; a deferred literal registered where
+  the outermost such loop starts replays the calls in reverse order at
+  function exit, so they interleave with the function's other deferred
+  calls as in Go. Operands of `fmt` calls are cloned (fmt only borrows
+  them); arguments must be owned types with zero values. The deferred
+  function itself (a literal, or a method's receiver) is evaluated when
+  it runs and cannot use the body's variables; `f(xs...)` is rejected.
+  If the loop is itself inside a loop, the calls recorded by several
+  executions run when the latest wrapper runs (Go would interleave them
+  with deferred calls registered between the executions).
+* **Translator** (until T6): a literal returned as an `iter.Seq` /
+  `iter.Seq2` stays a borrowing closure instead of becoming `&func`, so
+  Go iterators capturing only Copy values translate unchanged.
+* **Diagnostics in the body** keep their positions, but a conflict
+  between the body's captures and the iterator's borrows is reported at
+  the range statement, where the body's closure is created. Moving a
+  variable of the enclosing function inside the body is rejected like in
+  any borrowing closure ("cannot move captured variable").
 
 ## Unresolved questions
 

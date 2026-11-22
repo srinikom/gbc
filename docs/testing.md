@@ -5,8 +5,11 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
-* `testdata/run/` — 131 programs, golden stdout, built with the leak check
-  (including `new(expr)` (M38, `new_expr` gocompat), `errors.AsType` and
+* `testdata/run/` — 134 programs, golden stdout, built with the leak check
+  (including range over functions (M38: `rangefunc` gocompat with every
+  body exit, defer in the body and a panic through an iterator,
+  `rangefunc_owned` with lending and owning iterators and destructors,
+  `rangefunc_protocol` gocompat for yield after false), `new(expr)` (M38, `new_expr` gocompat), `errors.AsType` and
   `clear` on maps and slices of owned values (`astype_clear`), keyed array and slice literals (M38, `keyed_literals`
   gocompat, `keyed_literals_owned` with boxes and a panic mid-literal), local types: block scope, shadowing, generic, `%T` (M38,
   `local_types` gocompat, `local_types_gbc`), shared-callable closures and named function values called from
@@ -86,8 +89,10 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 92 programs, 701 `// ERROR category "message"`
-  annotations covering: `clear` without `mut`, on elements without zero
+* `testdata/fail/` — 94 programs, 713 `// ERROR category "message"`
+  annotations covering: range-over-func loops (iteration variables,
+  defer and return limits, mutating what the iterator borrows, storing
+  yield, returning an iterator over a local), `clear` without `mut`, on elements without zero
   values, while ranged over or borrowed, `new` of a reference (M38), keyed literals' index rules and gaps without zero
   values, local types' scope, generic and method cases
   (M38), shared-callable closures' unsafe neighbours,

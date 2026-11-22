@@ -1075,6 +1075,8 @@ func (f *fgen) stmt(s ir.Stmt) {
 				drop = fmt.Sprintf("%s(%s); ", f.dropFn(t), p)
 			}
 			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %s%s *%s = &%s; %s*%s = %s; }\n", pre, ct, tmp, val, check, ct, p, f.place(s.Dst), drop, p, tmp)
+		} else if !s.Init && ownsEnv(t) {
+			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %sgbc_fnval_drop(&%s); %s = %s; }\n", pre, ct, tmp, val, check, f.place(s.Dst), f.place(s.Dst), tmp)
 		} else if !s.Init && types.NeedsDrop(t) {
 			fmt.Fprintf(f.b, "\t{ %s%s %s = %s; %s%s(&%s); %s = %s; }\n", pre, ct, tmp, val, check, f.dropFn(t), f.place(s.Dst), f.place(s.Dst), tmp)
 		} else {
@@ -1106,7 +1108,14 @@ func (f *fgen) stmt(s ir.Stmt) {
 		if types.NeedsDrop(t) {
 			fmt.Fprintf(f.b, "\t%s(&%s);\n", f.dropFn(t), f.place(s.Place))
 		}
+	case *ir.FnRelease:
+		fmt.Fprintf(f.b, "\tgbc_fnval_drop(&%s);\n", localName(f.fn, s.Local))
 	case *ir.StorageDead:
+		if l := f.fn.Locals[s.Local]; ownsEnv(l.Type) {
+			// a func value may own the heap environment of a returned
+			// literal (0034 decision 1); moved-out values are cleared
+			fmt.Fprintf(f.b, "\tgbc_fnval_drop(&%s);\n", localName(f.fn, s.Local))
+		}
 	case *ir.Go:
 		f.goStmt(s, pre)
 	case *ir.WGWait:
@@ -1230,7 +1239,7 @@ func (f *fgen) operand(o ir.Operand) string {
 	case ir.OpCopy, ir.OpRead:
 		return f.place(o.Place)
 	case ir.OpMove:
-		if types.NeedsDrop(o.Type) {
+		if types.NeedsDrop(o.Type) || ownsEnv(o.Type) {
 			return fmt.Sprintf("GBC_MOVE(%s, %s)", f.ctype(o.Type), f.place(o.Place))
 		}
 		return f.place(o.Place)
@@ -2107,6 +2116,9 @@ func (f *fgen) makeClosure(r *ir.MakeClosure) string {
 	if r.Spawn {
 		return f.spawnClosure(r, env, tramp)
 	}
+	if r.Escape {
+		return f.heapClosure(r, env, tramp, "gbc_esc_")
+	}
 	if r.Owned {
 		fmt.Fprintf(&b, "({ %s *_e = (%s *)gbc_alloc(sizeof(%s)); ", env, env, env)
 		for i, o := range r.Ops {
@@ -2255,4 +2267,12 @@ func (g *gen) clearFn(t *types.Type) string {
 		}
 		fmt.Fprintf(b, "\tif (v.len) memset(v.ptr, 0, (size_t)v.len * sizeof(%s));\n}\n", et)
 	})
+}
+
+// ownsEnv reports whether values of t (a borrowing func type) may own a
+// heap environment: the closure of a returned literal (MakeClosure.Escape).
+// Such values are moved with GBC_MOVE and released where their storage
+// ends; the release frees memory only, so the borrow checker ignores it.
+func ownsEnv(t *types.Type) bool {
+	return t != nil && types.Under(t) != nil && types.Under(t).Kind == types.Fn
 }

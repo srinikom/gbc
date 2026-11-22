@@ -1,0 +1,24 @@
+total 11 longest borrow
+0:own
+1:borrow
+2:go
+res a
+visit iteration a body-local
+drop iteration a
+drop iteration b
+recovered: stop at b
+drop body-local
+even 0
+even 2
+even 4
+even 6
+tick 3
+tick 2
+tick 1
+countdown 3 finished
+again 3
+countdown 3 finished
+end
+drop c
+drop b
+drop a

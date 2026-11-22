@@ -104,6 +104,11 @@ both kinds of loop (0022-defer-loops.md).
   is reached. Loop contexts carry their label, and switch contexts the
   next clause body for `fallthrough`.
 * The translator (M14) passes labels and `goto` through.
+* Range-over-func loops (M38, 0034): a labeled `break`/`continue` or a
+  `goto` leaving the loop body records an exit code; the body returns
+  false and the branch runs after the iterator returns. `break L` and
+  `continue L` naming the range-over-func loop itself become the body's
+  `return false` / `return true`.
 
 ## Tests
 

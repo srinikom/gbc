@@ -952,7 +952,11 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 	}
 	e := n.(ast.Expr)
 	switch p := t.parent[n].(type) {
-	case *ast.ReturnStmt, *ast.CompositeLit, *ast.SendStmt:
+	case *ast.ReturnStmt:
+		// an iterator stays a borrowing closure: GBC copies its Copy
+		// captures into a heap environment (0034 decision 1)
+		return !t.returnsIterSeq(p, e)
+	case *ast.CompositeLit, *ast.SendStmt:
 		return true
 	case *ast.KeyValueExpr:
 		return p.Value == e
@@ -1120,4 +1124,46 @@ func (t *translator) mutVariadic(o types.Object) bool {
 	}
 	m, ok := t.modes[v]
 	return ok && m == mMutView
+}
+
+// returnsIterSeq reports whether e, a result of the return statement r,
+// is returned as an iter.Seq or iter.Seq2.
+func (t *translator) returnsIterSeq(r *ast.ReturnStmt, e ast.Expr) bool {
+	i := -1
+	for j, x := range r.Results {
+		if x == e {
+			i = j
+		}
+	}
+	var n ast.Node = r
+	for n != nil {
+		var sig *types.Signature
+		switch f := n.(type) {
+		case *ast.FuncLit:
+			sig, _ = t.info.TypeOf(f).(*types.Signature)
+		case *ast.FuncDecl:
+			if fn, ok := t.info.Defs[f.Name].(*types.Func); ok {
+				sig, _ = fn.Type().(*types.Signature)
+			}
+		}
+		if sig != nil {
+			if i < 0 || i >= sig.Results().Len() {
+				return false
+			}
+			return isIterSeq(sig.Results().At(i).Type())
+		}
+		n = t.parent[n]
+	}
+	return false
+}
+
+func isIterSeq(tp types.Type) bool {
+	var obj *types.TypeName
+	switch x := tp.(type) {
+	case *types.Named:
+		obj = x.Obj()
+	case *types.Alias:
+		obj = x.Obj()
+	}
+	return obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "iter" && (obj.Name() == "Seq" || obj.Name() == "Seq2")
 }

@@ -75,6 +75,11 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 					c.argsOnly(e)
 					return invalid
 				}
+				if pk.Path == "iter" {
+					c.errorf(sel.Pos(), diag.Unsupported, "iter.%s is not supported (package iter provides the types Seq and Seq2; iter.Pull needs coroutines, docs/design/0034-iterators.md)", sel.Sel.Name)
+					c.argsOnly(e)
+					return invalid
+				}
 				return c.fmtCall(e, sel.Sel)
 			}
 		}

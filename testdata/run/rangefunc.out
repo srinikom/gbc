@@ -1,0 +1,42 @@
+0
+2
+count done 5
+40 s4!
+-1 none
+[s0x s1x s2x]
+count done 10
+6 over
+ij 0 0
+count done 5
+ij 1 0
+count done 5
+count done 5
+after outer
+own 0
+own 2
+count done 5
+count done 100
+15
+count done 3
+end of deferred
+registered after the loop
+str s2 2
+deferred 2
+str s1 2
+deferred 1
+str s0 2
+deferred 0
+registered before the loop
+count done 3
+count done 3
+count done 3
+found 1 2
+before panic 0
+before panic 1
+count done 5
+recovered: boom at 2
+count done 2
+k 1
+ticks 4
+sum 9
+[s0 s1]

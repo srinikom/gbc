@@ -341,6 +341,10 @@ typedef struct gbc_fnval {
 	void (*drop)(void *);
 } gbc_fnval;
 
+/* the destructor of a heap environment without destructors inside: a
+ * wg.Go literal's, or a returned borrowing literal's (an iterator) */
+static void gbc_free_env(void *p) { gbc_free(p); }
+
 static inline void gbc_fnval_drop(gbc_fnval *p) {
 	if (p->drop) p->drop(p->env);
 	memset(p, 0, sizeof *p);
@@ -3221,8 +3225,6 @@ static void gbc_wg_wait(gbc_wg *wg) {
 
 /* Destroying a WaitGroup waits for its goroutines. */
 static inline void gbc_wg_drop(gbc_wg *wg) { gbc_wg_wait(wg); }
-
-static void gbc_free_env(void *p) { gbc_free(p); }
 
 /* Goroutines other than the current one that are still alive. */
 static int64_t gbc_others(void) {

@@ -247,6 +247,12 @@ type MakeClosure struct {
 	// non-Copy reference types) instead of borrowing it.
 	Spawn bool
 	ByVal []bool
+	// Escape marks a borrowing literal returned by its function (an
+	// iterator, docs/design/0034-iterators.md decision 1): like Spawn, its
+	// environment is heap-allocated with ByVal captures; the func value
+	// owns the block (gbc_fnval.drop), and whoever holds the value
+	// releases it (a func local at the end of its storage).
+	Escape bool
 }
 
 // FuncValue is a named function used as a value (no environment).
@@ -409,6 +415,14 @@ type Drop struct {
 	P     token.Pos
 }
 
+// FnRelease frees the heap environment a func local may own (the closure
+// of a returned literal, MakeClosure.Escape) in a landing block; it
+// touches no loans. On normal paths StorageDead does the same.
+type FnRelease struct {
+	Local LocalID
+	P     token.Pos
+}
+
 // StorageDead ends the storage of a local: no borrow of it may be live.
 type StorageDead struct {
 	Local LocalID
@@ -533,6 +547,7 @@ func (s *Assign) Pos() token.Pos        { return s.P }
 func (s *Eval) Pos() token.Pos          { return s.P }
 func (s *Drop) Pos() token.Pos          { return s.P }
 func (s *StorageDead) Pos() token.Pos   { return s.P }
+func (s *FnRelease) Pos() token.Pos     { return s.P }
 func (s *AppendInPlace) Pos() token.Pos { return s.P }
 func (s *Swap) Pos() token.Pos          { return s.P }
 
@@ -810,6 +825,8 @@ func (f *Func) String() string {
 				fmt.Fprintf(&b, "    drop %s\n", f.PlaceString(s.Place))
 			case *StorageDead:
 				fmt.Fprintf(&b, "    dead _%d\n", s.Local)
+			case *FnRelease:
+				fmt.Fprintf(&b, "    release _%d\n", s.Local)
 			case *AppendInPlace:
 				fmt.Fprintf(&b, "    append %s <- %s\n", f.PlaceString(s.Place), f.ops(s.Elems))
 			case *Swap:

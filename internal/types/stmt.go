@@ -12,8 +12,9 @@ func (c *checker) openScope()  { c.scope = NewScope(c.scope) }
 func (c *checker) closeScope() { c.scope = c.scope.parent }
 
 func (c *checker) blockStmts(list []ast.Stmt) {
-	for _, s := range list {
-		c.stmt(s)
+	for i := range list {
+		c.slot, c.rangeLabel = &list[i], ""
+		c.stmt(list[i])
 	}
 }
 
@@ -164,6 +165,10 @@ func describeCount(t *Type) string {
 func (c *checker) stmt(s ast.Stmt) {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
+		if m := c.rfMarks[s]; m != nil {
+			c.rangeDefer(s, m) // a defer in a range-over-func loop body
+			return
+		}
 		c.openScope()
 		c.blockStmts(s.List)
 		c.closeScope()
@@ -371,6 +376,9 @@ func (c *checker) stmt(s ast.Stmt) {
 	case *ast.SendStmt:
 		c.sendStmt(s)
 	case *ast.LabeledStmt:
+		if _, ok := s.Stmt.(*ast.RangeStmt); ok {
+			c.slot, c.rangeLabel = &s.Stmt, s.Label.Name
+		}
 		c.stmt(s.Stmt) // labels are checked by checkLabels
 	case *ast.TypeSwitchStmt:
 		c.typeSwitch(s)
@@ -586,9 +594,17 @@ var opAssign = map[token.Token]token.Token{
 func OpAssign(t token.Token) token.Token { return opAssign[t] }
 
 func (c *checker) rangeStmt(s *ast.RangeStmt) {
+	slot, label := c.slot, c.rangeLabel
 	c.openScope()
 	defer c.closeScope()
 	x := c.expr(s.X, nil)
+	if x.Type != nil && x.Type.Kind != Invalid && c.isValue(s.X, x) {
+		if y := iterYield(x.Type); y != nil {
+			c.slot, c.rangeLabel = slot, label
+			c.rangeFunc(s, x, y) // docs/design/0034-iterators.md
+			return
+		}
+	}
 	var kt, vt *Type
 	if x.Type.Kind != Invalid && c.isValue(s.X, x) {
 		u := Under(x.Type)

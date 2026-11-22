@@ -156,6 +156,9 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 	if len(f.Results) > 0 {
 		fn.Ret = b.newLocalNoScope("", fn.RetType, f.Pos, LocalReturn)
 	}
+	// declarations generated for the function (range-over-func defer
+	// records, types/rangefunc.go)
+	b.stmtList(b.info.FuncPrologue[f])
 	b.collectDefers(body)
 	b.stmtList(body.List)
 	if b.cur != nil {
@@ -235,6 +238,9 @@ func (b *builder) finishLandings(pos token.Pos) {
 				// the result is returned after a recovery (Resume)
 				if LocalID(id) != b.fn.Ret && types.NeedsDrop(t) && (types.Borrows(t) && types.HasUserDrop(t)) == first {
 					b.emit(&Drop{Place: Place{Local: LocalID(id)}, P: pos})
+				}
+				if !first && LocalID(id) != b.fn.Ret && types.Under(t).Kind == types.Fn {
+					b.emit(&FnRelease{Local: LocalID(id), P: pos})
 				}
 			}
 		}
@@ -1070,6 +1076,15 @@ func (b *builder) returnStmt(s *ast.ReturnStmt) {
 		res := b.fn.Src.Results
 		switch {
 		case len(res) == 1:
+			if fl, ok := types.Unparen(s.Results[0]).(*ast.FuncLit); ok && types.Under(res[0]).Kind == types.Fn {
+				// a returned borrowing literal (an iterator): its
+				// environment escapes the frame (0034 decision 1)
+				mc := b.makeClosure(fl, false, res[0])
+				mc.Escape = true
+				mc.ByVal = escapeByVal(mc, b.info.Lits[fl])
+				b.assign(ret, mc, true, s.Pos())
+				break
+			}
 			b.assignExpr(ret, s.Results[0], res[0], true)
 		case len(s.Results) == 1:
 			b.assign(ret, b.rvalue(s.Results[0]), true, s.Pos())

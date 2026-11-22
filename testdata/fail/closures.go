@@ -96,8 +96,10 @@ func callThroughShared(r ref[*func()]) {
 	(*r)() // ERROR mutability "cannot call *r through a shared reference"
 }
 
+// a returned literal copies Copy captures (0034 decision 1); an owned
+// local stays borrowed
 func returnBorrowing() func() {
-	x := 1
+	x := "local"
 	return func() { fmt.Println(x) } // ERROR lifetime "cannot return a reference to local variable x"
 }
 
