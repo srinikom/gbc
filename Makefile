@@ -29,8 +29,8 @@ roadmap-check: ## fail if ROADMAP.md is stale or a plan/tasks file is malformed
 sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
 	GBC_SANITIZE=1 $(GO) test -timeout 30m ./internal/driver -run '$(RUN)'
 
-tsan: ## run fixtures under ThreadSanitizer (ASLR disabled)
-	GBC_SANITIZE=thread setarch -R $(GO) test ./internal/driver -run '$(RUN)'
+tsan: ## run fixtures under ThreadSanitizer (ASLR disabled; TestSchedExitPark alone takes ~30 min)
+	GBC_SANITIZE=thread setarch -R $(GO) test -timeout 90m ./internal/driver -run '$(RUN)'
 
 gobyexample: ## translate, build and run every Go by Example program against testdata/gobyexample/manifest.txt
 	GBC_GOBYEXAMPLE=all $(GO) test ./internal/translate -run TestGoByExample -count=1 -timeout 60m

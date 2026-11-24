@@ -89,3 +89,7 @@ retrospective (moved there from the old PROGRESS.md log).
 - Found in M39 T5 (progress/M39-time-and-timers.md): `return &func() bool { _, ok := &g.m[id]; ... }` reported "assignment mismatch: 2 variables but &g.m[id] returns 1 value". The checker's `inReturn` flag (set while checking a return statement's results, where comma-ok forms do not apply) leaked into the function literal's body; `blankFirst` likewise (it could only make an enclosing statement stricter). Fix: `funcLit` saves and clears both while checking the body.
 - Regression test: `testdata/run/maps_own.go` `remover` (comma-ok `&m[k]` and `m[k]` in a returned owning closure).
 
+### 2026-11-22: `make tsan` over the scheduler tests exceeded go test's 10-minute timeout
+- `TestSchedExitPark` alone runs ~12 min under ThreadSanitizer (300 runs), so `make tsan RUN=...` covering it failed with "test timed out" (noted in M31 and M40 progress). Fix: the tsan target passes `-timeout 90m`, as `sanitize` passes `-timeout 30m`.
+- Evidence: `make tsan RUN=TestSchedExitPark`: ok (726.8 s); `make tsan` (default `TestRunFixtures`): ok (68.1 s).
+
