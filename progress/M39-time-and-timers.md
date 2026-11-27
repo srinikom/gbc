@@ -1,8 +1,8 @@
 # Progress: M39-time-and-timers
 
 ## Current State  (rewritten each session)
-- **All tasks done** (T1-T7: e7cb443, 6cb7427, 3030ec9, c5971a0, 1951392, 178bdcd, d41bad8). Ready for close-out (planning session). Deviation: T6 asked for time and time-formatting-parsing `ok`; both print the clock, so they are `shape`.
-- Found while doing T5, not fixed (maintenance candidates): (1) [fixed 2026-11-22, maintenance: the closure was inside a return statement] `_, ok := &m[k]` inside a closure whose key `k` is a captured variable is a type error ("assignment mismatch: 2 variables but &g.m[id] returns 1 value"; repro: a `&func() bool` capturing an `arc[mutex[struct{m map[int64]int}]]` and an `int64` id); (2) a named owning-closure type (`context.CancelFunc`) is not assignable to its underlying `*func()` (Go allows it: identical underlying types, one unnamed). (3) Borrowed-interface Sync gap: fixed 2026-11-22 (option A), option B queued as M44.
+- **Closed 2026-11-22** (planning session, close-out): all tasks done (T1-T7); milestone acceptance met except the recorded deviation (Go by Example time and time-formatting-parsing are `shape`, not `ok`: both print the clock; a plan change row is proposed below for the human); retrospective in the plan; plan moved to `plans/done/`.
+- T5 findings: (1) comma-ok `&m[k]` in a closure in a return statement fixed as maintenance (bee9864); (3) borrowed-interface Sync gap fixed as maintenance (92ec7bc, option A; option B queued as M44); (2) not fixed: a named type is not assignable to an unnamed type with the same underlying type (Go's general assignability rule, e.g. `context.CancelFunc` to `*func()`); needs a planning decision.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -18,12 +18,13 @@
 - 2026-11-22 T7: the clone function of a cloneable interface is an extra method-table slot, not a gbc_type field (0039 implementation notes): only types that meet a cloneable interface get one.
 - 2026-11-22 T5: Value returns ref[any] (values stay in the shared node); Cause/AfterFunc borrow the context, With* take the parent; program-given causes are shared as arc[error] and returned wrapped (errors cannot be copied); keys compare through gbc_type.eq (basic types, empty structs). Recorded in 0035 implementation notes.
 - 2026-11-22: owned interfaces now require Sync dynamic values (fix bd23145), which context values rely on.
+- 2026-11-22 (close-out): closed at the human's request (approved 2026-11-22).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none)
+- Plan acceptance for Go by Example entries that print `time.Now()` (or other clock/random output) should ask for `shape`, not `ok`; check an example's output for clock values when writing acceptance.
 
 ## Plan change requests
-- (none)
+- 2026-11-22 (close-out, for the human): add a "Plan changes" row accepting Go by Example time and time-formatting-parsing as `shape` instead of `ok` (milestone acceptance and T6): both print `time.Now()`. Not yet approved.
 
 ## Blockers
 - (none)
@@ -33,13 +34,9 @@
 ### Session: 2026-11-21, planning
 - Planned from the Go by Example run; design doc(s), plan and tasks written; approved by the human.
 
-### Session: 2026-11-21, implementation (agent)
-- T1: TZif reader, zones, Go's Time representation; TestStdDifferentialZones and time_zones fixture match Go; Go by Example switch flipped to ok, time to wrong (T2).
-- T2: format.go (Format, layout constants), String with the monotonic suffix, GoString, %#v GoStringer in codegen; TestStdDifferentialCalendar; time_monotonic fixture; Go by Example time/epoch shape; Makefile test timeout 30m.
-- T3: parse.go (Parse, ParseInLocation, ParseError, ParseDuration); TestStdDifferentialFormat; FuzzTimeParse 120 s clean; Go by Example time-formatting-parsing shape (3030ec9).
-- T4: runtime timer heap entries for timers/tickers/After/Tick/AfterFunc, timer thread under -sched=threads, deadlock accounting, collection with the channel; time_timers, time_timer_deadlock, time_after_deadlock; Go by Example timeouts ok, rate-limiting shape (c5971a0).
-- T5: stopped before starting: decision needed (Blockers): interface values cannot be cloned, which 0035 decision 6 assumes.
-- Planning (human, 2026-11-21): T5 blocker resolved by option A, cloneable interfaces; 0039 accepted; T7 added (plan change row).
-- T7: cloneable interfaces (0039): marker, Implements/constraint checks, clone through the method table; clone_iface run and fail fixtures (1951392).
-- T5: context package (0035 decision 6) on cloneable interfaces; context_tree, context_moved (178bdcd). Also fixed: owned interface values require Sync (bd23145).
-- T6: translator mappings for time and context, Go by Example timers/tickers, docs; checks and FuzzTranslate 120 s (d41bad8).
+### Sessions: 2026-11-21 to 2026-11-22, implementation (compacted)
+- T1 zones (e7cb443), T2 calendar/String/Format (6cb7427), T3 Parse (3030ec9), T4 timers in the scheduler (c5971a0). T5 stopped on a decision (interface values cannot be cloned); planning (human) chose cloneable interfaces, T7 added (b1257e8). T7 cloneable interfaces (1951392); T5 context (178bdcd), with maintenance fix bd23145; T6 translator mappings, Go by Example, docs, checks and FuzzTranslate 120 s (d41bad8).
+- Maintenance from T5 findings: 92ec7bc (borrowed interfaces, option A), bee9864 (comma-ok in a returned closure).
+
+### Session: 2026-11-22, planning (close-out)
+- Retrospective written into the plan; status done, shipped 2026-11-22; plan and tasks moved to plans/done/. Deviation (time, time-formatting-parsing `shape`) recorded; plan change row proposed for the human. Follow-up needing planning: Go assignability between named and unnamed types with identical underlying types.
