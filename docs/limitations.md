@@ -248,8 +248,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   start rather than the specific operand.
 * Views borrow the whole source slice: two `mutview`s of disjoint halves
   must come from `split`, and `copy(s, s[1:])` is rejected.
-* Every `func` value is exclusive (no freely copyable read-only callables);
-  recursive closures are rejected.
+* Shared-callable closures are inferred (0032, M37): only a local bound
+  once to a borrowing function literal whose captures are all shared can
+  be called from several closures or goroutines; there is no type for
+  shared-callable `func` values (M43), so a `func` parameter stays
+  exclusive. Recursive closures (`var f func(...); f = func(...) {...
+  f(...)}`) must be assigned once; self-calls cannot return references,
+  be deferred or spawned, and `f` cannot be used as a value inside its
+  own body.
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.

@@ -192,6 +192,14 @@ dominated by their single package unit, which compiles serially.
 just before the cache (520b70b, more tests and fixtures since T1); 211 s
 with the per-run cache (b7a43cd, 434 s user).
 
+### Borrow checking scale (M37 T6 finding, 2026-11-21)
+
+Borrow checking is super-quadratic in the number of loops containing
+borrows in one function: 400 loops of `g(&v, &v)` take 2.7 s; the
+`TestStdDifferentialFmt` program called through function values takes
+16 s and 11 GB, so `TestStdDifferentialFmt/values` omits the 260-loop
+constant-format sample. Not yet planned.
+
 ## Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)
 
 Where `gbc build` spends its time, best of 3, gcc 11.4 on 8 CPUs.

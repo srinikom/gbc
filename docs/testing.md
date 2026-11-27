@@ -104,7 +104,9 @@ README.md §Testing and `make help`. Fixture conventions:
   random modes (M40), plus `bufio.Scanner` tokenization (4 split functions, 3 chunk
   sizes, token limits), `time.Duration` formatting/rounding and `fmt`
   flags, widths, precisions, `*` operands and `%#v` for integers, floats
-  and strings (run-time and constant formats), and the library
+  and strings (run-time and constant formats; the run-time sections also
+  through function values `pl := fmt.Println`, `TestStdDifferentialFmt/values`,
+  M37), and the library
   iterators (`strings.SplitSeq`/`FieldsSeq`/`Lines`, `slices` and `maps`
   iterators with early exits, M38), `Format`/`Parse`/`ParseDuration` (M39 T3: 34 layouts x 30 instants,
   parsed back and mutated; ~450 Go error messages), calendar time (M39 T2: `String`,
@@ -247,7 +249,7 @@ README.md §Testing and `make help`. Fixture conventions:
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice); 15 mode-inference
   cases (`TestModes`); 3 lifetime-narrowing cases (`TestNarrow`);
-  `FuzzTranslate` (last run M35: 120 s, ≈ 131k inputs, clean).
+  `FuzzTranslate` (last run M37 T7: 120 s, ≈ 23k inputs, clean).
   Modules (M35, docs/design/0031-translate-modules.md,
   `TestTranslateModules`): `testdata/translate/mod/NAME/` Go modules with
   golden trees `NAME.gbc.golden/`, translated twice (identical), built
@@ -296,7 +298,8 @@ README.md §Testing and `make help`. Fixture conventions:
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
 * Robustness: `FuzzCompile` (several runs clean after fixes, last after
-  M21: 2.3M executions; the crashes it found in M7 and M21 are kept as a corpus regression in
+  M37 T7: 1.8M executions; the crashes it found in M7, M21 and M37 (a
+  promoted method on a named interface type, bf3c97d) are kept as a corpus regression in
   `internal/driver/testdata/fuzz`), `TestMutations`
   (every single-line deletion of every fixture). `FuzzTimeParse` (M39
   T3) compares `time.Parse`/`ParseInLocation` results and errors with

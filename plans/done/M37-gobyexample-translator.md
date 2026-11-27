@@ -1,13 +1,22 @@
 ---
 id: M37-gobyexample-translator
 title: Go by Example corpus, shared closures and translator gaps
-status: active
+status: done
 approved: 2026-11-21
+shipped: 2026-11-22
 priority: 37
 summary: Go by Example checked in as a translate-and-run corpus with a status manifest; shared-callable and recursive closures and fmt function values in GBC (0032); the translator bugs and gaps the corpus found
 ---
 
 # M37: Go by Example corpus, shared closures and translator gaps
+
+## Retrospective
+- **Shipped:** Go by Example (85 examples, upstream commit 294e508, CC BY 3.0 notice in `LICENSE.md`) checked in as `testdata/gobyexample` with `TestGoByExample`, a per-example `manifest.txt`, `make gobyexample` and a 14-entry `quick` subset in `make check` (T1); translator fixes for `-rc` generics (literal-suffix `rc(cell(...))`, generic loop-step helper, `any` -> `copyable` repair) and a diagnostic for printing a `time.Time` (T2); `go f(x)` with owned parameters, struct values passed to interface parameters (with a `_show_I` printing helper), stored literals adapted to stdlib callbacks, `return &local` as a box (T3); 0032: shared-callable closures inferred per closure with Sync-checked capture by closures and `wg.Go` (T4), recursive closures with the self-call loan rule (T5), `fmt` functions as values over `...ref[any]` (T6); translator inlining of function aliases, 0032 `Status: implemented (M37)` and docs (T7).
+- **Results:** manifest at T7: 37 `ok` (mutexes, recursion, string-functions, goroutines, interfaces, structs; generics with `-rc`), 2 `unordered`, 1 `shape`, 43 `rejected`, 1 `go-fails`, 1 `no-main` (from 30 `ok`, 1 `wrong`, 49 `rejected` at T1); epoch `rejected: M39-time-and-timers` with a diagnostic instead of wrong output. New run fixtures `shared_closures`, `recursive_closures`, `fmt_values`; fail fixtures for each 0032 decision; 7 translate run fixtures and 2 translate fail fixtures; `TestStdDifferentialFmt/values`. `make check`, `make sanitize`, `make tsan` green; FuzzCompile 120 s (1.8M execs) and FuzzTranslate 120 s (23k execs) clean. Existing translate goldens unchanged; direct `fmt` calls' C output unchanged.
+- **Surprises:** two GBC checker bugs found through the corpus/fuzzing and fixed as maintenance: a guarded variable stayed borrowed after `Release`/`Unlock` (49cc994, found by `generics -rc`) and a crash promoting a method declared on a named interface type (bf3c97d, FuzzCompile, predates M37). Reviewing T4 with the human found a data race: `wg.Go` could call a `func` parameter of unknown environment (`func` types are structurally Send/Sync); fixed as maintenance with option A (6fdfb56: only locals bound once to a literal or named function), option B queued as M43 (2ecf089). T4 also rejected a previously accepted race (`adversarial.go` `closureCellToGoroutine`). 0032's `map[string]int` example is Sync under 0011, so fixtures use `map[string]rc[int]`. `interfaces` needed Go's by-value struct printing (`{...}`, not GBC's `&{...}`). Borrow checking is super-quadratic in the number of loops with borrows in one function (T6: the full fmt differential program through values took 16 s, 11 GB), so `TestStdDifferentialFmt/values` omits the 260-loop constant-format sample. Manifest statuses differ from the plan's: `ok-args`/`ok-exit` became `args=`/`stdin=`/`flags=` options (both binaries run directly), plus `wrong:PLAN` and `no-main`; a newly passing `rejected` (or matching `wrong`) example fails the test with "update manifest.txt" rather than passing with a report.
+- **Follow-ups:** M43 (thread-safe `func` types, 0032's deferred `ref[func]` question); borrow-check scaling with many loops per function (no plan yet); translating a Go `fmt` value passed as an argument (`run(fmt.Printf)`); function values of other built-ins; the 43 rejected examples are assigned to M34, M38-M42.
+- **Lessons promoted:** the corpus itself (`make gobyexample` in every later milestone's acceptance, `quick` subset in `make check`); regression fixtures for both maintenance bugs (`run/`/`fail/guard_release_reassign.go`, `fail/embed_types.go` `promotedFromIface` plus the fuzz corpus input) and the race (`fail/wg_func_values.go`, `run/wg_func_values.go`, `fail/adversarial.go` `funcParamCellToGoroutine`).
+- Commits: `dd95cce` (T1), `72464da` (T2), `40b23fa` (T3), `1f75936` (T4), `dea1d59` (T5), `5e5f292` (T6), `eca80c3` (T7); maintenance `49cc994`, `6fdfb56`, `bf3c97d`.
 
 Queued 2026-11-21 after running Go by Example (Go 1.26.2) through
 `gbc translate` (then `-clone -rc`), `gbc build` and a comparison with
