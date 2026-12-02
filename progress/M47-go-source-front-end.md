@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- T1 done (aa0b6ae): DetectLang. Next: T2 (build constraints). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. Next: T3 (in-memory translation API with position map). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -24,3 +24,4 @@
 
 ### Session: 2026-12-02, implementation (agent)
 - Baseline make check green. T1: syntactic language detection with fixtures (aa0b6ae). Scan of existing fixtures: 47/148 run and 21/98 fail fixtures are Go syntax, so the harness must force -lang=gbc (T4).
+- T2: gofiles.List with the gbc tag for gbc, without for the translator (a9ffced). Found: translating a package with gbc/!gbc twins fails (the lowered !gbc twin keeps its constraint and GBC excludes it); it failed before T2 too (duplicate declarations). T5 handles it.

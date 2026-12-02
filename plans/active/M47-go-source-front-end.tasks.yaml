@@ -19,8 +19,13 @@ tasks:
     acceptance:
       - "fixtures: a !gbc file excluded, a gbc file included, a _linux.go file honoured"
       - "GBC-syntax inputs unchanged (make check green)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "internal/gofiles.List (go/build MatchFile) used by frontend.ParsePaths, frontend.Loader and translate.goFilesIn (a9ffced)"
+      - "testdata/gosrc/constraints: TestList (gofiles) checks the gbc/!gbc pair, os_linux/os_windows, ignore, _test and _ files; TestBuildConstraints (driver) runs it as 'gbc linux gbc' incl. a local import with twins; go run . prints 'go linux go' (a9ffced)"
+      - "make check green on 2026-12-02 (driver 1461 s, translate 57 s): GBC-syntax inputs unchanged"
   - id: T3
     description: "In-memory translation API returning lowered GBC source per file plus a GBC-to-Go position map; gbc translate uses it"
     deps: []
