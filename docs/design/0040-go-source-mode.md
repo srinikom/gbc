@@ -1,0 +1,323 @@
+# 0040 — Go source mode: Go code as the source of truth, `//gbc:` directives
+
+Status: proposed (2026-12-02, planning branch `go-compatible-directives`).
+Builds on 0016 (translator), 0025 (translator lifetimes), 0031 (modules),
+0013 (packages), 0014 (stdlib). Related: M36 (erase GBC to Go: the
+opposite direction, which this proposal would mostly replace), 0041 (C
+package tree).
+
+## Motivation
+
+Today a Go program reaches GBC in two steps: `gbc translate` writes GBC
+source (`ref[T]`, `mut(x)`, `&func`, `mutex[T]` …), and from then on the
+program lives in GBC. That source is no longer Go: `go build`, `go vet`,
+`go test -race`, gopls and every Go tool reject it, and M36 found that no
+shim package can make it Go again (methods cannot be declared on generic
+aliases, `ref`/`mut`/`clone` cannot be exported, `&"lit"` and `&func` are
+not Go).
+
+Go's greatest asset is its ecosystem: its modules, its tools and the
+people who know them. A user who must fork their code into a new language
+to try GBC, and cannot go back, will not try it.
+
+The theory to test: **keep the Go code as the only source.** GBC compiles
+Go directly. Everything the translator can infer stays implicit; the few
+decisions it cannot make (share or copy? who owns this pointer? which
+method is the destructor?) are written as `//gbc:` comment directives,
+which Go ignores. The same files then:
+
+1. build, vet, test and race-check with the Go toolchain, unchanged;
+2. compile with GBC to a GC-free, borrow-checked binary that behaves like
+   the Go one;
+3. can use other Go modules, translated the same way, with hints kept
+   outside the module when its source cannot be edited.
+
+GBC syntax is retired as a user language (review, 2026-12-02): Go plus
+directives is the only way to write programs. GBC syntax survives only in
+`gbc`-tagged escape-hatch files (decision 5) and in the standard library
+until a later milestone converts it (M53).
+
+## Facts checked (Go 1.26.2, 2026-12-02)
+
+* A file with `//go:build gbc` may contain GBC syntax (`view[int]`
+  parameters, `mut[T]` receivers, `&func`, `&"lit"`, `mut(s)`):
+  `go build`, `go vet` and `go run` skip it, and `gofmt` parses it.
+* `//gbc:...` comments are ignored by `go build` and `go vet`. So are
+  unknown `//go:xxx` comments today, but the `//go:` prefix is reserved
+  for the Go toolchain.
+* `gbc` reads every non-test `.go` file and ignores `//go:build` lines
+  (`internal/frontend/load.go`); third-party imports are rejected at load
+  time.
+* The translator type-checks Go with `go/types` and `importer.Default()`
+  (`internal/translate/translate.go`), so it already needs a host Go
+  toolchain.
+
+## Review outcome (human, 2026-12-02)
+
+The proposal stays `proposed`; these answers are folded into the
+decisions below and the plans (M47-M53).
+
+| Question | Answer |
+|---|---|
+| Q1 directive prefix | `//gbc:` |
+| Q2 role of Go-source mode | **Go only**: GBC syntax retired as an input language; kept only in `gbc`-tagged escape-hatch files and in the standard library until M53 converts it |
+| Q3 `//gbc:closer` | auto-close at end of scope if the program did not call `Close`; GBC tracks a closed flag, so `Close` is idempotent |
+| Q4 flag for class 2 differences | no flag: the directive is the acknowledgement; `gbc build -explain` lists every divergent site |
+| Q5 interface mutability across packages | interface methods are read-only unless marked `//gbc:mut` in the interface's package (or a hint); a mutating implementation elsewhere is an error suggesting it |
+| Q6 hints | one `gbc.hints` per main module, keyed by module@version; a shared registry later, not in M50 |
+| Q7 reachability | compile only code reachable from `main` |
+| Q9 tests | `gbc test` as its own queued milestone (M52) |
+| Q10 unsafe/reflect/cgo | reachable use rejected with the call chain; `//gbc:unsupported` (in source or hints) or a `gbc`-tagged twin replaces the function |
+| M36 (erase GBC to Go) | dropped: superseded by this proposal |
+
+## Decisions (proposed; each is open until the human accepts it)
+
+### 1. Pipeline
+
+`gbc build|run|check` accept a Go package or module as they accept GBC
+today. For Go input:
+
+1. **Load.** Read `go.mod`; select files with Go's build constraints for
+   the target GOOS/GOARCH plus the `gbc` tag (decision 5); resolve
+   imports (local packages, standard library, and since M50 module
+   dependencies).
+2. **Type-check** with `go/types`, as the translator does.
+3. **Parse directives** (decision 3) and attach them to declarations,
+   fields and statements. Unknown or misplaced directives are errors.
+4. **Infer** modes, borrows, clones, mutex grouping and lifetimes with the
+   translator's analysis (0016, 0025), directives acting as fixed points
+   the inference must respect.
+5. **Lower** to GBC in memory and check with GBC's type and borrow
+   checker; repair as the translator does today.
+6. **Report** every diagnostic at its Go source position, with the
+   directive that would resolve it when there is one
+   (`add //gbc:clone to copy here`).
+7. **Generate** C (0041) with `#line` directives pointing at the Go
+   files, so debuggers and panics show Go positions.
+
+The first version may lower through GBC source text held in memory
+(today's translator output) with a position map; a direct AST lowering is
+a later optimisation, not a semantic change.
+
+### 2. The compatibility invariant
+
+A Go package that GBC accepts:
+
+* **is unchanged**: GBC never rewrites the user's files (only `gbc
+  translate -w` edits them, and only to add or remove `//gbc:` lines);
+* **still builds with Go**: directives are comments; `gbc`-tagged files
+  always have a `!gbc` twin (decision 5);
+* **behaves as the Go build does**, except where the source says
+  otherwise. Behaviour differences fall in three classes:
+  1. *within Go's own freedom*: map iteration order (Go randomises; GBC's
+     insertion order is one valid Go order), goroutine scheduling,
+     `%p`-style addresses. Not differences: no directive needed.
+  2. *acknowledged*: a directive makes the choice (`//gbc:clone` copies
+     where Go would share). Allowed only where the user wrote it; no
+     build flag is needed (review Q4), and `gbc build -explain` lists
+     every such site.
+  3. *limits*: fixed goroutine stacks, the goroutine count, no
+     preemption (gbc_vs_go.md). Documented, not per-site.
+  Anything else is rejected with a diagnostic, never compiled with a
+  silently different meaning. This is the translator's existing rule
+  ("exact clones only") promoted to a guarantee.
+
+### 3. Directive syntax
+
+* Form: `//gbc:NAME args`, no space after `//`, like `//go:` directives.
+  Placed on the line(s) directly above a declaration, field, interface
+  method or statement, or at the end of the same line.
+* Prefix `//gbc:` (not `//go:gbc...`): the `//go:` namespace belongs to
+  the Go toolchain, and gofmt, linters and `go vet` treat other `//x:`
+  prefixes as ordinary comments.
+* Every directive is validated: unknown name, wrong placement, a name
+  that refers to no parameter, or a directive the inference no longer
+  needs (stale) are errors (stale: a warning, `-strict` makes it an
+  error).
+* The same directives may live in a **hints file** outside the source
+  (decision 6), addressed by qualified name.
+
+### 4. Directive catalog (initial)
+
+Each entry is one implementation task (M48). "Inferred" means the
+translator already decides it; the directive only pins or overrides it.
+
+| Directive | Placement | Meaning | Today's translator |
+|---|---|---|---|
+| `//gbc:param x=MODE ...` | func/method | pin a parameter's mode: `own`, `ref`, `mut`, `view`, `mutview` | inferred (0016 table) |
+| `//gbc:recv ref\|mut` | method | pin the receiver mode | inferred |
+| `//gbc:result borrows(x)` | func/method | the result borrows from parameter `x` (`ref`/`view` result) | inferred in simple cases (0025) |
+| `//gbc:mut` | interface method | the method mutates its receiver | inferred within one package only |
+| `//gbc:clone` | statement | copying is acceptable here where Go shares (the `-clone` flag, per site) | `-clone` (whole program) |
+| `//gbc:shared` | type | `*T` values are shared: `rc[cell[T]]` | `-rc` (whole program) |
+| `//gbc:shared sync` | type | shared across goroutines: `arc[mutex[T]]` | not available |
+| `//gbc:weak` | field | a back pointer (parent, prev): `weak[...]` | not available |
+| `//gbc:borrows` | struct type | pointer/slice fields borrow (lifetime struct, 0025) | inferred |
+| `//gbc:guards f1 f2` | `sync.Mutex` field | the fields this mutex protects: they move into `mutex[struct{...}]` | inferred from lock regions |
+| `//gbc:closer` | `Close` method | the type's destructor: called at end of scope unless the program already called `Close` (a hidden closed flag makes `Close` idempotent) | not available |
+| `//gbc:take` | statement | move out and leave the zero value | inferred in patterns |
+| `//gbc:unsupported "why"` | func | GBC does not compile this function; a call to it is a compile error naming the reason | not available |
+
+Directives are deliberately coarse and few. A directive that is needed in
+many places is a sign the inference should learn the pattern instead.
+
+### 5. Build constraints and escape hatches
+
+* GBC selects files exactly as `go build` does (`go/build/constraint`,
+  `_GOOS`/`_GOARCH` suffixes), with the extra tag `gbc` set. `_test.go`
+  files stay excluded until a test runner exists (open question 9).
+* A file tagged `//go:build gbc` may be written in **GBC syntax**: the
+  escape hatch for code the inference cannot express, and the only place
+  user code may use GBC syntax. Go never compiles it, so it must have a
+  `//go:build !gbc` twin. A GBC-syntax file without the `gbc` tag is an
+  error once M53 retires GBC input.
+* `gbc vet` checks the pair: the two files declare the same exported API
+  (names and, after mapping modes away, Go-identical signatures).
+
+### 6. Hints files for code you cannot edit
+
+Third-party modules live read-only in the module cache. Their directives
+go in a hints file in the main module:
+
+```
+# gbc.hints — directives for packages outside this module
+example.com/lib@v1.4.0
+  func (*Tree).Insert    //gbc:param n=own
+  type Node              //gbc:shared
+  field Node.parent      //gbc:weak
+```
+
+* Addressed by package path and version (a version change makes stale
+  hints visible).
+* Same validation as in-source directives.
+* `gbc translate -hints` writes suggested entries for a dependency.
+* One `gbc.hints` per main module (review Q6). A shared, community hints
+  registry is a later idea, not part of M50.
+
+### 7. `gbc translate` changes meaning
+
+`gbc translate` no longer needs to emit GBC. Its new default:
+
+* `gbc translate ./...`: report what GBC would decide, and every place a
+  directive is needed, with the directive text;
+* `gbc translate -w ./...`: insert those directives into the Go files
+  (the only command that edits user code; gofmt-stable; nothing else
+  changes);
+* `gbc translate -pin`: also write inferred `//gbc:param`/`//gbc:recv`
+  for exported API, so a later change in a body cannot silently change a
+  package's GBC signature;
+* `gbc translate -emit-gbc -o dir`: today's behaviour, for inspection.
+
+### 8. Standard library calls
+
+Go code calls Go's standard library. The translator already maps those
+calls onto GBC's library signatures (`stdsig.go`). Coverage of GBC's
+library is therefore the limit on what Go code compiles, and M50's
+corpus measures it per package and function.
+
+## Accepted examples
+
+```go
+// Plain Go: everything is inferred. go build and gbc build both accept it.
+type Stack struct{ items []string }
+
+func (s *Stack) Push(v string) { s.items = append(s.items, v) }
+func (s *Stack) Len() int      { return len(s.items) }
+```
+
+```go
+// Go shares cfg between two services. GBC needs to know that is meant.
+//gbc:shared
+type Config struct{ Verbose bool }
+
+func main() {
+	cfg := &Config{}
+	api := Service{"api", cfg}
+	db := Service{"db", cfg}
+	cfg.Verbose = true
+	...
+}
+```
+
+```go
+type Node struct {
+	children []*Node
+	//gbc:weak
+	parent *Node // Go: a plain pointer; GBC: weak[...], no cycle leak
+}
+```
+
+```go
+a := []int{1, 2, 3}
+//gbc:clone
+b := a // GBC copies; this program never writes through both names
+```
+
+## Rejected examples
+
+```go
+a := []int{1, 2, 3}
+b := a
+b[0] = 9
+fmt.Println(a, b)
+// gbc: main.go:7:7: a is shared with b and changed through b (line 8);
+//   GBC values have one owner. Add //gbc:clone to copy (changes this
+//   program's output), or share it: make it a *[]int with //gbc:shared
+```
+
+```go
+//gbc:clone
+b := a
+b[0] = 9
+fmt.Println(a, b)
+// accepted; behaves differently from Go, and the source says so
+```
+
+```go
+//gbc:parm x=ref   // error: unknown directive gbc:parm (did you mean gbc:param?)
+```
+
+## Ownership invariants
+
+Unchanged: every program is checked by GBC's own type and borrow checker
+after lowering, exactly as today's translator output is. Directives can
+only choose among forms the checker then verifies (a wrong `//gbc:param
+x=ref` produces a borrow or mutability error, not unsafety). `//gbc:shared`
+and `//gbc:weak` introduce run-time checks (`cell` borrow panics) that Go
+does not have: a class 2 difference, reported when a check fails.
+
+## Compatibility impact
+
+* New input language for `gbc build/run/check`: Go modules. GBC syntax
+  input keeps working until M53, then only in `gbc`-tagged files and the
+  standard library.
+* `gbc translate`'s default output changes (decision 7); `-emit-gbc`
+  keeps the old one, for inspection only.
+* The run and fail fixtures (several hundred GBC-syntax programs) test the
+  checker itself; M53 decides whether they are converted, tagged, or kept
+  as an internal test input.
+* M36 (erase GBC to Go) is dropped: superseded.
+
+## Tests
+
+* Every `testdata/translate/*.go` input becomes a Go-source-mode run
+  fixture: `go build` + `go vet` clean, `gbc run` output equal to
+  `go run`'s.
+* Go by Example runs through Go-source mode (manifest unchanged).
+* Directive fixtures: one run and one fail fixture per directive;
+  misplaced, unknown and stale directives.
+* `TestGoSourceUnchanged`: building never modifies a source file.
+* `TestGoStillBuilds`: every Go-source fixture, with its directives and
+  `gbc`-tagged files, passes `go vet` and `go build`.
+* Ecosystem corpus (M50).
+
+## Unresolved questions
+
+Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
+top). Still open:
+
+8. Module dependencies need packages' inferred signatures before their
+   importers: per-package mode summaries, cached (M49). Can every current
+   whole-program inference be expressed per package?
+11. Hints file syntax details (M50 T5).
+12. The checker's own GBC-syntax fixtures after retirement (M53).

@@ -1,12 +1,17 @@
 ---
 id: M36-erase-to-go
 title: Erase GBC to Go
-status: queued
+status: dropped
 priority: 36
 summary: A gbc command that strips ownership annotations from a checked GBC program and emits an equivalent Go program, so GBC code can be the source of truth and still build, test and race-check with Go tooling
 ---
 
-# M36: Erase GBC to Go (draft)
+# M36: Erase GBC to Go (dropped)
+
+Dropped 2026-12-02 (human, 0040 review): superseded by
+[0040](../../docs/design/0040-go-source-mode.md), where Go source is the
+source of truth and GBC syntax is retired (M53). The mapping table below
+may still help M53 convert the standard library.
 
 Queued in the 2026-11-18 planning session.
 
