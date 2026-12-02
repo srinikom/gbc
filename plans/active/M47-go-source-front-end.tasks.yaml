@@ -45,8 +45,15 @@ tasks:
     acceptance:
       - "gbc run testdata/translate/basics.go prints go run's output"
       - "no file is written outside the build directory"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "internal/gosrc.Compile + frontend.Overlay + driver.CompilePathsOverlay/CheckPathsOverlay; CLI -lang (auto default), -clone/-rc for Go input (d632d4b)"
+      - "TestCompileGoInput: gbc on testdata/translate/basics.go prints go run's output; manual: closures.go, bank.go (-rc) identical too (d632d4b)"
+      - "TestCompileWritesNothing: TMPDIR empty and source directory unchanged after compiling Go input; the translator's check no longer writes a temporary copy (d632d4b)"
+      - "TestCompileLang, TestCompileTranslateErrors, TestCompileFallback (d632d4b)"
+      - "make check green on 2026-12-02 (driver 1465 s, translate 96 s under load; alone 37.4 s vs 37.7 s before T4)"
   - id: T5
     description: "Mixed packages: gbc-tagged GBC-syntax files checked together with lowered Go files"
     deps: [T2, T4]
