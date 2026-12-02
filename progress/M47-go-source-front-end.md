@@ -1,13 +1,15 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. Next: T5 (mixed packages fixture). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. Next: T6 (diagnostics at Go positions; gosrc fail fixtures). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
 - 2026-12-02 T4: CLI -clone/-rc accepted for Go input until M48 directives (needed for translate fixtures with // flags:); error[translate] is a new diagnostic category.
 - 2026-12-02 T1: detection is syntactic (no go/types); Go-detected packages whose Go type check fails fall back to GBC until M53; -lang=go|gbc|auto overrides, the harness uses gbc for existing fixtures.
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
+
+- 2026-12-02 T5: a gbc twin must declare the modes the translator infers from its !gbc twin; Go call sites are lowered against those. Mismatches are rejected (safe). Decision needed (planning, not blocking T5): should the translator read the gbc file's GBC signatures for call sites instead (more freedom for hand-written GBC, needs a GBC→go/types signature bridge), or should gbc vet / the translator report the mismatch as "gbc twin declares Add(s string), inferred Add(s ref[string])"? Today's message carries misleading pointer advice.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -28,3 +30,4 @@
 - T2: gofiles.List with the gbc tag for gbc, without for the translator (a9ffced). Found: translating a package with gbc/!gbc twins fails (the lowered !gbc twin keeps its constraint and GBC excludes it); it failed before T2 too (duplicate declarations). T5 handles it.
 - T3: Result.Lowered + GoOffset/GoPosition (09894c3).
 - T4: gosrc + overlay; translator check moved onto the overlay (no temp dir); in-memory sources checked under a nonexistent root so the repo's go.mod does not apply; bench scripts pinned to -lang=gbc (d632d4b). The constraints module now translates and runs through the Go path (most of T5).
+- T5: testdata/gosrc/mixed; gbc-file diagnostics keep their position; mode mismatch between twins rejected, decision needed on reading GBC twin signatures (Decisions) (3c5e418). Lesson: scratch Go files under tmp/ break go build ./... (make check failed once); keep scratch in the scratchpad.
