@@ -6,8 +6,13 @@ tasks:
     acceptance:
       - "rule recorded in 0040 implementation notes"
       - "fixtures for a Go package, a GBC package and a mixed package"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "rule: translate.DetectLang; recorded in docs/design/0040-go-source-mode.md 'Implementation notes (M47)' (aa0b6ae)"
+      - "fixtures testdata/gosrc/detect/{go,gbc,mixed}; TestDetectLang (16 cases) and TestDetectLangFixtures pass, incl. all 36 testdata/translate inputs detected as Go (aa0b6ae)"
+      - "make check green on 2026-12-02 (driver 1398 s, translate 56 s) with this change"
   - id: T2
     description: "Build constraints: one shared file-selection function (go/build/constraint, GOOS/GOARCH suffixes, the gbc tag) used by frontend/load.go, translate/module.go and the translator loader"
     deps: []
