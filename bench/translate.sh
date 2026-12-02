@@ -21,8 +21,8 @@ for f in "$root"/bench/go/*.go; do
 		continue
 	fi
 	t1=$(now)
-	"$work/gbc" build -o "$work/$name.t" "$work/$name.t.go"
-	"$work/gbc" build -o "$work/$name.h" "$root/bench/$name.go"
+	"$work/gbc" build -lang=gbc -o "$work/$name.t" "$work/$name.t.go"
+	"$work/gbc" build -lang=gbc -o "$work/$name.h" "$root/bench/$name.go"
 	go build -o "$work/$name.go" "$f"
 	(cd "$work" && t2=$(now) && GBC_LEAKCHECK=1 "./$name.t" > "$name.t.out" && t3=$(now) &&
 		t4=$(now) && GBC_LEAKCHECK=1 "./$name.h" > /dev/null && t5=$(now) &&

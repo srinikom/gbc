@@ -97,12 +97,18 @@ func CompileSource(name string, src []byte) *Result {
 
 // CompilePaths compiles a main package (a directory or files of one
 // directory) and the packages it imports (docs/design/0013-packages.md).
-func CompilePaths(paths []string) *Result {
+func CompilePaths(paths []string) *Result { return CompilePathsOverlay(paths, nil) }
+
+// CompilePathsOverlay is CompilePaths reading source files through an
+// overlay (Go-source mode, docs/design/0040-go-source-mode.md: the
+// lowered GBC text of Go files).
+func CompilePathsOverlay(paths []string, ov frontend.Overlay) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
 	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
 	start := time.Now()
 	l := newLoader(fset, diags)
+	l.Overlay = ov
 	pkgs := l.LoadProgram(paths)
 	r.Timing["parse"] = time.Since(start)
 	if diags.HasErrors() {
@@ -116,12 +122,17 @@ func CompilePaths(paths []string) *Result {
 // but the package may also be a library: then it needs no func main and
 // no code is generated (gbc check, docs/design/0031-translate-modules.md
 // decision 3).
-func CheckPaths(paths []string) *Result {
+func CheckPaths(paths []string) *Result { return CheckPathsOverlay(paths, nil) }
+
+// CheckPathsOverlay is CheckPaths reading source files through an
+// overlay (see CompilePathsOverlay).
+func CheckPathsOverlay(paths []string, ov frontend.Overlay) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
 	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
 	start := time.Now()
 	l := newLoader(fset, diags)
+	l.Overlay = ov
 	l.Library = true
 	pkgs := l.LoadProgram(paths)
 	r.Timing["parse"] = time.Since(start)

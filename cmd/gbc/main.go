@@ -27,6 +27,7 @@ import (
 
 	"gbc/internal/codegen"
 	"gbc/internal/driver"
+	"gbc/internal/gosrc"
 	"gbc/internal/translate"
 )
 
@@ -122,6 +123,12 @@ commands:
              through rc[cell[T]]; -partial: write the output even
              when errors remain; docs/design/0016-translator.md)
 
+input (check/build/run/emit-c/ir):
+  -lang l      auto (default): Go source is lowered to GBC in memory, GBC
+               syntax is compiled as is; go or gbc force one. Go input
+               is never modified (docs/design/0040-go-source-mode.md)
+  -clone, -rc  Go input: as gbc translate -clone / -rc
+
 flags (build/run):
   -o file      output executable (build; default: base name of input)
   -cc cmd      C compiler (default $CC or cc)
@@ -178,6 +185,9 @@ func main() {
 	stack := fs.String("stack", "", "goroutine stack size (e.g. 256K, 1M; default 256K)")
 	trace := fs.Bool("x", false, "print C compiler commands and object cache hits")
 	release := fs.Bool("release", false, "compile the program as one C file (slower build, faster program)")
+	lang := fs.String("lang", "auto", "input language: auto (detect), go (lowered to GBC in memory) or gbc")
+	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
+	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
@@ -204,12 +214,10 @@ func main() {
 	default:
 		usage()
 	}
-	var res *driver.Result
-	if cmd == "check" {
-		res = driver.CheckPaths(fs.Args()) // a library package too (0031)
-	} else {
-		res = driver.CompilePaths(fs.Args())
-	}
+	// Go or GBC input (docs/design/0040-go-source-mode.md); check
+	// accepts a library package too (0031)
+	gres := gosrc.Compile(fs.Args(), gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}})
+	res := gres.Result
 	if cmd == "ir" && !res.OK() && res.Prog != nil {
 		// show the IR the borrow checker rejected, for debugging
 		for _, f := range res.Prog.Funcs {

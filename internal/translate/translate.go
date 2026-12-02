@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"gbc/internal/driver"
+	"gbc/internal/frontend"
 )
 
 // Options select the opt-in rewrites.
@@ -109,17 +110,29 @@ func Translate(paths []string, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return translatePkgs(mod, pkgs, srcs, opts)
+	return translatePkgs(mod, pkgs, srcs, opts, paths)
 }
 
 // TranslateSources translates in-memory files (names in order) of one
 // package.
 func TranslateSources(names []string, srcs map[string][]byte, opts Options) (*Result, error) {
-	return translatePkgs(module{}, []srcPkg{{path: "main", files: names}}, srcs, opts)
+	var roots []string
+	for _, n := range names {
+		roots = append(roots, filepath.Join(virtualRoot, n))
+	}
+	return translatePkgs(module{}, []srcPkg{{path: "main", files: names}}, srcs, opts, roots)
 }
 
-func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (*Result, error) {
-	t := &translator{opts: opts, fset: token.NewFileSet(), mod: mod, srcPkgs: pkgs}
+// virtualRoot is the directory in-memory sources (TranslateSources) are
+// checked under: it does not exist, so no go.mod above the working
+// directory applies to them.
+const virtualRoot = "/gbc-translate-sources"
+
+// translatePkgs translates pkgs (dependency order, root last); roots are
+// the paths the root package was given as (files or its directory),
+// which the GBC check of the output loads again through an overlay.
+func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, roots []string) (*Result, error) {
+	t := &translator{opts: opts, fset: token.NewFileSet(), mod: mod, srcPkgs: pkgs, roots: roots}
 	for pi, p := range pkgs {
 		for _, n := range p.files {
 			f, err := parser.ParseFile(t.fset, n, srcs[n], parser.ParseComments)
@@ -151,6 +164,7 @@ type translator struct {
 	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
 	showArgs    map[ast.Expr]*showArg     // printed interface arguments (printiface.go)
 	opts        Options
+	roots       []string // the root package's paths as given (gbcCheck)
 	fset        *token.FileSet
 	files       []*ast.File
 	srcs        [][]byte
@@ -432,31 +446,20 @@ type gbcNote struct {
 
 // gbcCheck writes the translated files to a temporary directory and
 // compiles them with the GBC front end and borrow checker.
+// gbcCheck checks the output with GBC's checker. Nothing is written to
+// disk: the output replaces each Go file through an overlay, and the
+// root package is loaded from the paths it was given (0040, M47 T4), so
+// local imports resolve against the module's own go.mod, and files that
+// only GBC selects (//go:build gbc) are read from disk beside them.
 func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
-	dir, err := os.MkdirTemp("", "gbc-translate-")
-	if err != nil {
-		t.errs = append(t.errs, Diag{Msg: err.Error()})
-		return nil
-	}
-	defer os.RemoveAll(dir)
-	var paths []string
+	ov := frontend.Overlay{}
 	byPath := map[string]int{}
 	for i, r := range outs {
-		p := filepath.Join(dir, filepath.FromSlash(t.outName(i)))
-		os.MkdirAll(filepath.Dir(p), 0o755)
-		os.WriteFile(p, []byte(r.text.String()), 0o644)
-		if t.pkgOfFile[i] == len(t.srcPkgs)-1 {
-			paths = append(paths, p)
-		}
-		byPath[p] = i
+		key := t.fileKey(i)
+		ov[key] = []byte(r.text.String())
+		byPath[key] = i
 	}
-	if len(t.srcPkgs) > 1 {
-		// a module: check the root package (main or library) with its
-		// local imports resolved against the copied go.mod (0031)
-		os.WriteFile(filepath.Join(dir, "go.mod"), t.mod.gomod, 0o644)
-		paths = []string{filepath.Dir(paths[0])}
-	}
-	res := driver.CheckPaths(paths)
+	res := driver.CheckPathsOverlay(t.roots, ov)
 	if res.OK() {
 		return nil
 	}
@@ -465,7 +468,11 @@ func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
 		lineStarts[i] = lineOffsets(r.text.String())
 	}
 	offOf := func(p token.Position) (int, int) {
-		i, ok := byPath[p.Filename]
+		abs, _ := filepath.Abs(p.Filename)
+		i, ok := byPath[abs]
+		if !ok {
+			i, ok = byPath[p.Filename]
+		}
 		if !ok || p.Line < 1 || p.Line > len(lineStarts[i]) {
 			return -1, 0
 		}
@@ -482,6 +489,19 @@ func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
 		out = append(out, g)
 	}
 	return out
+}
+
+// fileKey is the absolute path file i is checked under: its own path, or
+// a path below virtualRoot for in-memory sources.
+func (t *translator) fileKey(i int) string {
+	if len(t.roots) > 0 && strings.HasPrefix(t.roots[0], virtualRoot) {
+		return filepath.Join(virtualRoot, t.names[i])
+	}
+	abs, err := filepath.Abs(t.names[i])
+	if err != nil {
+		return t.names[i]
+	}
+	return abs
 }
 
 func lineOffsets(s string) []int {

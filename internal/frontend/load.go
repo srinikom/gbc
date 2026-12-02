@@ -44,6 +44,9 @@ type Loader struct {
 	// it is loaded with Main false.
 	Library bool
 
+	// Overlay replaces files on disk (Go-source mode, 0040).
+	Overlay Overlay
+
 	// Missing maps import paths that could not be resolved to the reason
 	// (reported by the type checker at each import).
 	Missing map[string]string
@@ -62,7 +65,7 @@ func (l *Loader) LoadProgram(paths []string) []*LoadedPackage {
 	l.state = map[string]int{}
 	l.byPath = map[string]*LoadedPackage{}
 	l.Missing = map[string]string{}
-	files := ParsePaths(l.Fset, paths, l.Diags)
+	files := ParsePathsOverlay(l.Fset, paths, l.Overlay, l.Diags)
 	if l.Diags.HasErrors() {
 		return nil
 	}
@@ -232,7 +235,7 @@ func (l *Loader) load(path string, pos token.Pos) {
 			return
 		}
 		for _, n := range names {
-			src, err := os.ReadFile(n)
+			src, err := l.Overlay.ReadFile(n)
 			if err != nil {
 				l.Diags.Add(token.Position{Filename: n}, diag.Syntax, err.Error())
 				continue

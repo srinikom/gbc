@@ -15,7 +15,7 @@ echo "| benchmark | gbc compile (s) | gbc run (s) | go run (s) | gbc max RSS (KB
 echo "|---|---|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
-	t0=$(now); "$work/gbc" build -release -o "$work/$name.gbc" "$f"; t1=$(now)
+	t0=$(now); "$work/gbc" build -lang=gbc -release -o "$work/$name.gbc" "$f"; t1=$(now)
 	gosrc="$f"; [ -f "$root/bench/go/$name.go" ] && gosrc="$root/bench/go/$name.go"
 	go build -o "$work/$name.go" "$gosrc"
 	rss() { /usr/bin/time -f "%M" "$@" 2>&1 >/dev/null | tail -1; }
@@ -40,7 +40,7 @@ echo "|---|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
 	cp "$work/$name.gbc" "$work/$name.gbc.s" && strip "$work/$name.gbc.s"
-	"$work/gbc" emit-c "$f" > "$work/$name.c"
+	"$work/gbc" emit-c -lang=gbc "$f" > "$work/$name.c"
 	static="?"
 	if "$cc" -O2 -std=gnu11 -fwrapv -fno-strict-aliasing -w -static -s -o "$work/$name.gbc.static" "$work/$name.c" -lm -pthread 2>/dev/null; then
 		static=$(size "$work/$name.gbc.static")
@@ -60,7 +60,7 @@ echo "| benchmark | unwind run (s) | abort run (s) | unwind size | abort size |"
 echo "|---|---|---|---|---|"
 for f in "$root"/bench/*.go; do
 	name=$(basename "$f" .go)
-	"$work/gbc" build -release -panic=abort -o "$work/$name.abort" "$f"
+	"$work/gbc" build -lang=gbc -release -panic=abort -o "$work/$name.abort" "$f"
 	best() { # best of 3 wall-clock runs
 		local b=999
 		for _ in 1 2 3; do

@@ -15,6 +15,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"os"
+	"path/filepath"
 	"sort"
 
 	"gbc/internal/diag"
@@ -47,8 +48,42 @@ func reportParseError(err error, diags *diag.List) {
 // skipped; internal/gofiles). Explicitly named files are always used, as
 // with `go run file.go`.
 func ParsePaths(fset *token.FileSet, paths []string, diags *diag.List) []*ast.File {
+	return ParsePathsOverlay(fset, paths, nil, diags)
+}
+
+// Overlay maps absolute file paths to contents that replace the file on
+// disk (Go-source mode: a Go file's lowered GBC text, 0040 decision 1).
+// A path in the overlay need not exist on disk.
+type Overlay map[string][]byte
+
+func (o Overlay) lookup(name string) ([]byte, bool) {
+	if o == nil {
+		return nil, false
+	}
+	abs, err := filepath.Abs(name)
+	if err != nil {
+		return nil, false
+	}
+	b, ok := o[abs]
+	return b, ok
+}
+
+// ReadFile returns the overlay's contents for name, or the file on disk.
+func (o Overlay) ReadFile(name string) ([]byte, error) {
+	if b, ok := o.lookup(name); ok {
+		return b, nil
+	}
+	return os.ReadFile(name)
+}
+
+// ParsePathsOverlay is ParsePaths reading files through an overlay.
+func ParsePathsOverlay(fset *token.FileSet, paths []string, ov Overlay, diags *diag.List) []*ast.File {
 	var files []string
 	for _, p := range paths {
+		if _, ok := ov.lookup(p); ok {
+			files = append(files, p)
+			continue
+		}
 		st, err := os.Stat(p)
 		if err != nil {
 			diags.Add(token.Position{Filename: p}, diag.Syntax, err.Error())
@@ -68,7 +103,7 @@ func ParsePaths(fset *token.FileSet, paths []string, diags *diag.List) []*ast.Fi
 	sort.Strings(files)
 	var out []*ast.File
 	for _, name := range files {
-		src, err := os.ReadFile(name)
+		src, err := ov.ReadFile(name)
 		if err != nil {
 			diags.Add(token.Position{Filename: name}, diag.Syntax, err.Error())
 			continue

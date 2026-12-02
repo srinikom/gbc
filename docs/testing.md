@@ -310,6 +310,11 @@ README.md §Testing and `make help`. Fixture conventions:
   flags and check that each lowered byte maps to the Go byte it was
   copied from (inserted text to its insertion point) and that `func main`
   lines map to the Go line declaring it.
+  `internal/gosrc` tests (M47 T4): a Go program compiled through the Go
+  path prints what `go run` prints; compiling writes nothing (empty
+  `TMPDIR`, unchanged source directory); `-lang` auto/go/gbc and errors;
+  untranslatable Go reported as `error[translate]` at Go positions; the
+  GBC-signature fallback (`strconv.Atoi(&s)` in Go syntax).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

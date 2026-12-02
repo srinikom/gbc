@@ -357,6 +357,27 @@ Go byte, inserted text to the offset it was inserted at, flagged
 what `gbc translate` writes) is unchanged; Go-source builds compile the
 unformatted text so the map stays exact.
 
+**Driver wiring (T4).** `internal/gosrc.Compile` sits above the
+translator and the driver (the translator already calls the driver to
+check its output, so the driver cannot call the translator). With
+`-lang=auto` (the CLI default) it detects the root package's language
+(T1) on the files `go build` would select; GBC input goes to the driver
+as before; Go input is translated, and each lowered file replaces its Go
+file through a `frontend.Overlay` (absolute path → contents) in the
+driver's loader. The translator's own check (`gbcCheck`) uses the same
+overlay instead of a temporary copy of the program, so Go-source builds
+write no file (`TestCompileWritesNothing`): it loads the root package
+from the paths it was given, so local imports resolve against the
+module's own `go.mod` and `gbc`-tagged files beside the Go files are read
+from disk (which makes `testdata/gosrc/constraints` translate and run;
+T5 adds its fixture). In-memory sources (`TranslateSources`) are checked
+under a nonexistent root so that no `go.mod` above the working directory
+applies. Translation failures are `error[translate]` diagnostics at Go
+positions. `-clone` and `-rc` pass through to the translator for Go
+input until directives replace them (M48). `bench/run.sh` and
+`bench/translate.sh` pass `-lang=gbc`: their programs are hand-written
+GBC, some in plain Go syntax.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

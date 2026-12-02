@@ -27,6 +27,7 @@ const (
 	Mutability  = "mutability"
 	Send        = "send" // transfer or sharing between goroutines (0010, 0011)
 	Internal    = "internal"
+	Translate   = "translate" // Go source that cannot be lowered to GBC (0040)
 )
 
 // Note is a secondary location attached to a diagnostic.
