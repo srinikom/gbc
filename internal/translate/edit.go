@@ -256,17 +256,6 @@ func (e *editor) renderRange(lo, hi int, es []edit) *rendered {
 
 // inOffset maps an output offset to the input offset it came from.
 func (r *rendered) inOffset(out int) int {
-	i := sort.Search(len(r.segs), func(i int) bool { return r.segs[i].out+r.segs[i].n > out })
-	if i == len(r.segs) {
-		if len(r.segs) == 0 {
-			return 0
-		}
-		s := r.segs[len(r.segs)-1]
-		return s.in + s.n
-	}
-	s := r.segs[i]
-	if s.inserted || out < s.out {
-		return s.in
-	}
-	return s.in + (out - s.out)
+	off, _ := (&Lowered{r: r}).GoOffset(out)
+	return off
 }

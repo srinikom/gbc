@@ -348,6 +348,15 @@ build. A package with a `gbc`/`!gbc` pair now builds with `gbc` (the
 lowers the twin away and passes the `gbc` file through (before T2 it
 failed on the twins' duplicate declarations).
 
+**Lowered files (T3).** `translate.Result.Lowered` lists every output
+file before formatting, in input order, with its Go file, output name and
+package path. The translator builds output by source edits, so the
+lowered text maps back byte by byte: `GoOffset` (copied text to the same
+Go byte, inserted text to the offset it was inserted at, flagged
+`inserted`) and `GoPosition` (line and column). `Result.Files` (gofmt'd,
+what `gbc translate` writes) is unchanged; Go-source builds compile the
+unformatted text so the map stays exact.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

@@ -57,6 +57,12 @@ type Result struct {
 	Packages int    // number of translated packages
 	Errors   []Diag // translation failed if non-empty
 	Warnings []Diag // inexact clones (-clone) and rc rewrites (-rc)
+	// Lowered holds every output file before formatting, in input order,
+	// with a byte-exact map back to its Go input (0040 decision 1, M47
+	// T3): Go-source builds compile these in memory and report GBC
+	// diagnostics at Go positions. Set whenever the translator produced
+	// output, also when Errors is non-empty after checking.
+	Lowered []*Lowered
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
@@ -386,6 +392,7 @@ func (t *translator) run() *Result {
 	}
 	for i, r := range outs {
 		text := []byte(r.text.String())
+		res.Lowered = append(res.Lowered, &Lowered{GoFile: t.names[i], Name: t.outName(i), Src: text, Pkg: t.srcPkgs[t.pkgOfFile[i]].path, r: r, goSrc: t.srcs[i]})
 		if f, err := format.Source(text); err == nil {
 			text = f
 		}

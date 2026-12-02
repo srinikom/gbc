@@ -305,6 +305,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `ignore`, test and `_` files: `TestList` (gofiles) checks the file
   lists with and without the tag, `TestBuildConstraints` (driver) that
   gbc runs it as `gbc linux gbc` (`go run .` prints `go linux go`).
+  `TestLoweredPositionMap` and `TestLoweredMultiPackage` (translate)
+  translate every `testdata/translate` input and module fixture with its
+  flags and check that each lowered byte maps to the Go byte it was
+  copied from (inserted text to its insertion point) and that `func main`
+  lines map to the Go line declaring it.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
