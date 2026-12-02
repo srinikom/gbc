@@ -294,6 +294,12 @@ README.md §Testing and `make help`. Fixture conventions:
   7 `shape` (pointers prints an address; time, epoch,
   time-formatting-parsing, rate-limiting and tickers print the clock),
   28 `rejected` (M34, M40-M42), 1 `go-fails` (json), 1 `no-main`.
+* Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
+  `detect/` has a Go package, a GBC package and a mixed one (a
+  `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);
+  `TestDetectLang`/`TestDetectLangFixtures` (translate) check the
+  language rule on them, on edge cases, and that all 36 translator
+  inputs detect as Go.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

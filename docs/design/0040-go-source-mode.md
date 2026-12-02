@@ -313,6 +313,28 @@ does not have: a class 2 difference, reported when a check fails.
   `gbc`-tagged files, passes `go vet` and `go build`.
 * Ecosystem corpus (M50).
 
+## Implementation notes (M47)
+
+**Input language (T1).** `translate.DetectLang` decides from syntax
+alone. A package is GBC if any file uses a name that GBC predeclares and
+Go does not (`ref`, `mut`, `view`, `mutview`, `take`, `clone`, `split`,
+`mutex`, `rwmutex`, `cell`, `rc`, `arc`, `weak`, `copyable`,
+`cloneable`, `lifetime`) as a free identifier the package does not
+declare and no import is named, or takes `&` of a function literal or a
+basic literal. Otherwise it is Go. Free identifiers come from the
+parser's object resolution (`ast.File.Unresolved`), so Go fields,
+composite-literal keys, locals, parameters and labels named `view` or
+`mut` do not count. The driver (T4) adds a fallback: a package detected
+as Go whose Go type check fails is compiled as GBC, for GBC programs that
+use only Go syntax with GBC library signatures (`strconv.Atoi(&s)`); the
+fallback ends with M53. `-lang=go|gbc|auto` (default `auto`) overrides
+detection; the test harness passes `gbc` for the existing GBC fixtures
+(the 40 `// gocompat` run fixtures stay on the GBC path until M53, as
+decided). Measured on 2026-12-02: all 36 `testdata/translate` inputs
+detect as Go; of 148 run fixtures, 47 detect as Go (40 gocompat, 7
+panic/scheduler programs in Go syntax); of 98 fail fixtures, 21 do (Go
+programs GBC rejects, such as use after move).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
