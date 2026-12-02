@@ -1,0 +1,192 @@
+plan: M48-gbc-directives
+tasks:
+  - id: T1
+    description: "Directive parser. Collect `//gbc:` comments from the Go AST (doc comments and same-line comments), parse name and arguments, attach to the nearest declaration, field, interface method or statement. Needs first: M47."
+    deps: []
+    acceptance:
+      - "unit tests: each placement"
+      - "comments inside expressions rejected"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Validation. Unknown names (with a did-you-mean), wrong placement, references to missing parameters or fields, duplicate or conflicting directives."
+    deps: [T1]
+    acceptance:
+      - "fail fixtures `directives_bad.go`"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Stale directives. After inference, a directive that changed nothing is a warning (`-strict`: error). Needs first: any directive."
+    deps: [T1]
+    acceptance:
+      - "fixture: removing the need makes the warning appear"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Hint suggestions in diagnostics. Every translator diagnostic that a directive resolves carries the directive text and the line to put it on."
+    deps: [T1]
+    acceptance:
+      - "each \"cannot translate\" diagnostic class has a fixture showing its suggestion"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "`//gbc:param x=MODE` and `//gbc:recv` (pin modes; a wrong pin gives a borrow/mutability error at the Go line)"
+    deps: [T1, T2]
+    acceptance:
+      - "run: pinned exported API keeps its modes when the body changes"
+      - "fail: `ref` pin on a mutated parameter"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "`//gbc:clone` on a statement (the `-clone` rewrite, per site)"
+    deps: [T1]
+    acceptance:
+      - "post1 aliasing example compiles with it"
+      - "output difference documented in the fixture"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "`//gbc:take` on a statement"
+    deps: [T1]
+    acceptance:
+      - "run fixture: moved-out field is zero afterwards in both Go and GBC"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "`//gbc:shared` on a type: `*T` → `rc[cell[T]]` (the `-rc` rewrite, per type)"
+    deps: [T1]
+    acceptance:
+      - "shared-config example"
+      - "a conflicting borrow panics with a message at the Go line"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "`//gbc:shared sync`: `*T` → `arc[mutex[T]]` for values reaching goroutines"
+    deps: [T8]
+    acceptance:
+      - "run under both schedulers and tsan"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
+    deps: [T8]
+    acceptance:
+      - "tree with parent pointers and doubly linked list: no leak under `-leakcheck`"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "`//gbc:guards f...` on a `sync.Mutex` field: which fields move into `mutex[struct{...}]`"
+    deps: [T1]
+    acceptance:
+      - "struct with two mutexes guarding different fields"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "`//gbc:mut` on an interface method. Rule (review Q5): interface methods are read-only unless marked; a mutating implementation in another package is an error suggesting the directive (or a hint)"
+    deps: [T1]
+    acceptance:
+      - "interface in one package, mutating implementation in another: error without the directive, accepted with it"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "`//gbc:result borrows(x)` (a result that borrows a parameter: 0025)"
+    deps: [T1]
+    acceptance:
+      - "accessor returning a pointer into a receiver's slice"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "`//gbc:borrows` on a struct (lifetime struct, 0025)"
+    deps: [T1]
+    acceptance:
+      - "tokenizer holding a sub-slice of its input"
+    status: todo
+    evidence: []
+  - id: T15
+    description: "`//gbc:closer` on a `Close` method. Rule (review Q3): called at end of scope unless the program already called it; a hidden closed flag makes `Close` idempotent"
+    deps: [T1]
+    acceptance:
+      - "fixtures: called explicitly, via `defer`, not called (auto-closed, same output as correct Go), called twice"
+      - "panic and early-return paths"
+    status: todo
+    evidence: []
+  - id: T16
+    description: "`//gbc:unsupported \"why\"` on a function: not compiled; any reachable call is a compile error with the reason and call chain (review Q10)"
+    deps: [T1]
+    acceptance:
+      - "dependency-shaped fixture: unused unsupported function does not block the build"
+    status: todo
+    evidence: []
+  - id: T17
+    description: "`gbc`-tagged GBC-syntax files checked together with lowered Go files (builds on M47 T5); pairs documented. Needs first: M47."
+    deps: []
+    acceptance:
+      - "fixture with a hand-written GBC implementation and a Go twin"
+    status: todo
+    evidence: []
+  - id: T18
+    description: "`gbc vet` API parity. For each `gbc`/`!gbc` pair, the exported API matches (modes erased)"
+    deps: [T17]
+    acceptance:
+      - "fail fixture: missing function in the gbc twin"
+    status: todo
+    evidence: []
+  - id: T19
+    description: "`gbc translate` reports directives needed (new default output, 0040 decision 7)"
+    deps: [T4]
+    acceptance:
+      - "translate goldens replaced by directive reports"
+    status: todo
+    evidence: []
+  - id: T20
+    description: "`gbc translate -w` inserts directives into Go files; gofmt-stable; idempotent; touches nothing but `//gbc:` lines"
+    deps: [T19]
+    acceptance:
+      - "`TestTranslateWriteIdempotent`"
+      - "`go build` passes after `-w`"
+    status: todo
+    evidence: []
+  - id: T21
+    description: "`gbc translate -pin` writes `//gbc:param`/`//gbc:recv` for exported API"
+    deps: [T5, T20]
+    acceptance:
+      - "fixture"
+    status: todo
+    evidence: []
+  - id: T22
+    description: "`gbc translate -emit-gbc` keeps today's behaviour"
+    deps: [T19]
+    acceptance:
+      - "old translate goldens pass through this flag"
+    status: todo
+    evidence: []
+  - id: T23
+    description: "Go-builds check for all directive fixtures (`TestGoStillBuilds` extended)"
+    deps: [T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]
+    acceptance:
+      - "all pass `go vet`/`go build`"
+    status: todo
+    evidence: []
+  - id: T24
+    description: "Corpus re-run. Go by Example `rejected:`/`wrong:` entries that a directive fixes get the directive added to the checked-in copy (review 2026-12-02: directives in the copies, not a hints file); each edited example still matches `go run`."
+    deps: [T19]
+    acceptance:
+      - "manifest updated"
+      - "edited copies listed"
+    status: todo
+    evidence: []
+  - id: T25
+    description: "`gbc build -explain` lists every site where a directive makes GBC's behaviour differ from Go's (class 2, review Q4), with file, line and directive"
+    deps: [T6, T8, T9]
+    acceptance:
+      - "fixture output"
+      - "empty for a program without such directives"
+    status: todo
+    evidence: []
+  - id: T26
+    description: "Docs. Directive reference (one page), 0040 implementation notes, gbc_vs_go.md, limitations."
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T25]
+    acceptance:
+      - "docs"
+    status: todo
+    evidence: []

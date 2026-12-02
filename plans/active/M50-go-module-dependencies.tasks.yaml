@@ -1,0 +1,112 @@
+plan: M50-go-module-dependencies
+tasks:
+  - id: T1
+    description: "Module resolution. Resolve `require`/`replace`/`exclude` the way the go command does, by running the host `go list -m -json all` / `go list -deps -json` (no new Go dependency for the compiler; the host toolchain is already required by the translator). Offline mode with `GOFLAGS=-mod=mod`/`GOPROXY=off`. Needs first: M47."
+    deps: []
+    acceptance:
+      - "fixture module with a local `replace` dependency"
+      - "same package set as `go list -deps`"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Vendor directories (`-mod=vendor`)."
+    deps: [T1]
+    acceptance:
+      - "fixture"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Read-only dependencies. Dependency sources are never written; the lowering cache (M47 T12) holds their results keyed by module@version."
+    deps: [T1]
+    acceptance:
+      - "`TestGoSourceUnchanged` covers the module cache"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Dependency diagnostics. Errors in dependencies are reported at their module path and line, grouped per package, with the hint (T6) that would fix them."
+    deps: [T1]
+    acceptance:
+      - "fixture"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Hints file format. One `gbc.hints` per main module, keyed by module@version (review Q6); syntax details recorded in 0040; parser and validator sharing M48's directive code. Needs first: M48."
+    deps: []
+    acceptance:
+      - "design recorded"
+      - "fail fixtures for bad hints"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Apply hints to dependency packages as if they were in-source directives; stale hints after a version bump are reported."
+    deps: [T5]
+    acceptance:
+      - "fixture: a dependency needs `//gbc:shared`, provided by a hint"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "`gbc translate -hints` writes suggested hints for dependencies. Needs first: M48 T19."
+    deps: [T5]
+    acceptance:
+      - "fixture"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "Reachability pruning (review Q7). Compile only functions reachable from `main` (call graph plus method sets of types converted to interfaces, like Go's linker); unreachable functions are not translated, so their `reflect`/`unsafe` use does not block. Needs first: M49."
+    deps: []
+    acceptance:
+      - "fixture: a dependency with an unused `reflect` function builds"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Unsupported code (review Q10). A reachable use of `unsafe`, `reflect`, cgo or a missing stdlib function is one diagnostic naming the call chain from `main`; a `//gbc:unsupported` hint or a `gbc`-tagged twin replaces the function."
+    deps: [T8]
+    acceptance:
+      - "fixtures: rejected"
+      - "replaced by a hint"
+      - "replaced by a twin"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "Corpus selection (delegated, review 2026-12-02). 20-30 modules picked by fixed criteria: pure Go, no cgo or `unsafe` in the module itself, permissive licence (MIT, BSD, Apache-2.0), widely imported, small (under ~20k lines); list and reasons recorded in this plan's Plan changes table; the human may change it later. Downloaded at pinned versions by `make ecosystem` through the go command, not vendored, not part of `make check` (review)."
+    deps: []
+    acceptance:
+      - "list and criteria recorded"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "Corpus harness (`make ecosystem`): for each module, build each package and its tests' non-test code in Go-source mode; record per package `ok` / `needs-hints` / `blocked:<reason>` in a manifest like Go by Example's."
+    deps: [T1, T8, T9, T10]
+    acceptance:
+      - "manifest checked in"
+      - "the harness fails when a status changes"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "Blocker report. Aggregate blockers across the corpus: missing stdlib functions by frequency, unsupported features, inference failures. Output feeds stdlib priorities."
+    deps: [T11]
+    acceptance:
+      - "report in docs/performance.md or a new docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "Hints for the corpus. Write hints for corpus packages that need them; count hints per KLOC as the theory's cost metric."
+    deps: [T6, T11]
+    acceptance:
+      - "numbers recorded"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "Differential runs. For corpus modules with runnable examples or small programs, `go run` vs `gbc run` output equality."
+    deps: [T11]
+    acceptance:
+      - "manifest status `ok` means equal output"
+    status: todo
+    evidence: []
+  - id: T15
+    description: "Docs. README (using dependencies), 0040 implementation notes, limitations, testing.md."
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]
+    acceptance:
+      - "docs"
+    status: todo
+    evidence: []

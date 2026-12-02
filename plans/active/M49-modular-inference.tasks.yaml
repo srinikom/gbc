@@ -1,0 +1,74 @@
+plan: M49-modular-inference
+tasks:
+  - id: T1
+    description: "Inventory. List every fact the current module analysis passes across packages (modes, interface mutability, borrowing structs, result borrows, mutex grouping, globals). Written into 0040 as \"summary contents\"."
+    deps: []
+    acceptance:
+      - "list reviewed by the human"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Summary format. Serializable, versioned, deterministic (sorted), with a content hash."
+    deps: [T1]
+    acceptance:
+      - "round-trip tests"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Bottom-up driver. Analyse packages in topological import order; each reads its imports' summaries."
+    deps: [T2]
+    acceptance:
+      - "all module fixtures (0031) translate identically to the whole-program analysis"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Cross-package interface mutability. An interface in A, a mutating implementation in B: B's analysis would change A's summary. Rule from 0040 Q5 (require `//gbc:mut` / infer at link time / error). Needs first: decision."
+    deps: [T3]
+    acceptance:
+      - "fixtures for each case"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Exported API stability. A body change that changes an exported mode changes the summary; downstream packages re-analyse. Report it (`-x`)."
+    deps: [T3]
+    acceptance:
+      - "test: body-only change → no downstream re-analysis"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Summary cache. Key: package Go sources, directive set, imports' summary hashes, tool version, flags."
+    deps: [T2, T3]
+    acceptance:
+      - "cold/warm identical"
+      - "warm skips analysis"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Standard library summaries. Generate summaries for GBC's stdlib from its GBC sources (today `stdsig.go` reads them ad hoc)."
+    deps: [T2]
+    acceptance:
+      - "`stdsig.go` replaced or backed by summaries"
+      - "translate goldens unchanged"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "Parallel analysis. Independent packages analyse concurrently; deterministic output."
+    deps: [T3]
+    acceptance:
+      - "`-jobs 1` and `-jobs 8` identical"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Scale benchmark. A generated module of 200 packages: cold and warm times recorded in docs/performance.md."
+    deps: [T6, T8]
+    acceptance:
+      - "numbers recorded"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "Docs. 0040 implementation notes, 0031 update, testing.md."
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9]
+    acceptance:
+      - "docs"
+    status: todo
+    evidence: []

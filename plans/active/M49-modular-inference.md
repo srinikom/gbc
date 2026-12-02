@@ -1,12 +1,13 @@
 ---
 id: M49-modular-inference
 title: Per-package inference summaries
-status: queued
+status: active
+approved: 2026-12-02
 priority: 49
 summary: The translator's whole-program fixed point becomes per-package, in import order, with each package's inferred GBC signatures saved as a summary and cached, so large module graphs (dependencies included) translate incrementally and deterministically (0040 Q8)
 ---
 
-# M49: Per-package inference summaries (draft)
+# M49: Per-package inference summaries
 
 Queued 2026-12-02 on the `go-compatible-directives` branch. Prerequisite
 for M50: a program that imports a few hundred dependency packages cannot
@@ -24,8 +25,10 @@ Today (0031) a module is analysed as a whole: one fixed point over all
 call graphs. Go forbids import cycles, so a bottom-up order always
 exists; the open problems are what crosses package boundaries.
 
-## Draft tasks
-| ID | Task | Deps | Acceptance (draft) |
+## Tasks
+The tasks file `M49-modular-inference.tasks.yaml` is authoritative; the table is the plan
+as approved. Deps on other milestones are listed in task descriptions.
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T1 | **Inventory.** List every fact the current module analysis passes across packages (modes, interface mutability, borrowing structs, result borrows, mutex grouping, globals). Written into 0040 as "summary contents". | — | list reviewed by the human |
 | T2 | **Summary format.** Serializable, versioned, deterministic (sorted), with a content hash. | T1 | round-trip tests |
@@ -43,3 +46,11 @@ exists; the open problems are what crosses package boundaries.
   do some results get weaker (more conservative modes)? T1 answers it;
   any weakening is a plan change for the human.
 - Summaries for generic functions (instantiated in the importer).
+
+## Approval
+Approved 2026-12-02 by the human (planning session, review of the Go
+source mode track). Design: 0040 decision 1 (inference step) and open question 8. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

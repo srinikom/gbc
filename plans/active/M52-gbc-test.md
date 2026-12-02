@@ -1,12 +1,13 @@
 ---
 id: M52-gbc-test
 title: gbc test for Go test files
-status: queued
+status: active
+approved: 2026-12-02
 priority: 52
 summary: gbc test runs a Go package's _test.go files (Test, Example and Benchmark functions) under GBC, with a testing package in the standard library, so a project's own tests are the compatibility evidence (0040 Q9)
 ---
 
-# M52: `gbc test` for Go test files (draft)
+# M52: `gbc test` for Go test files
 
 Queued 2026-12-02 from the 0040 review (Q9: its own milestone). Needs M47
 and M48; M50 for packages with dependencies.
@@ -16,8 +17,10 @@ and M48; M50 for packages with dependencies.
 reports the same pass/fail results. A project whose tests pass under both
 toolchains has strong evidence that GBC preserved its behaviour.
 
-## Draft tasks
-| ID | Task | Deps | Acceptance (draft) |
+## Tasks
+The tasks file `M52-gbc-test.tasks.yaml` is authoritative; the table is the plan
+as approved. Deps on other milestones are listed in task descriptions.
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T1 | **Scope.** Decided in review (2026-12-02): `T` (Error/Fatal/Log/Run/Helper/Cleanup/TempDir/Setenv), `Example` output checks, `TestMain`, `-run`, `-v`, plus benchmarks, `t.Parallel`, fuzz targets run over their seed corpus only (no fuzzing engine), and `testing/fstest` and `testing/iotest`. Record the API list in 0040. | — | list recorded |
 | T2 | **File selection.** `_test.go` files of the package (internal tests) and `package x_test` (external tests) with build constraints. | M47 T2 | fixtures for both kinds |
@@ -26,15 +29,23 @@ toolchains has strong evidence that GBC preserved its behaviour.
 | T5 | **Example functions**: capture stdout and compare with `// Output:` / `// Unordered output:`. | T4 | fixtures pass and fail like `go test` |
 | T6 | **Parallel tests** (`t.Parallel`) on GBC's scheduler; Send/Sync rules for captured state. | T3 | run under tsan |
 | T7 | **Benchmarks** (`b.N`, `b.Loop`, `-bench`, `-benchmem` mapped to GBC's allocation counters). | T3 | fixture; output format matches Go's |
-| T7a | **Fuzz targets as seed tests**: `Fuzz` functions run over `f.Add` seeds and `testdata/fuzz` entries, as `go test` without `-fuzz`. | T3 | fixture passes and fails like `go test` |
-| T7b | **`testing/fstest` and `testing/iotest`** in the standard library. | T3 | differential tests vs Go |
-| T8 | **Leak check per test** (optional `-leakcheck`): a test that leaks fails. | T4 | fixture |
-| T9 | **`go test` vs `gbc test` harness**: same pass/fail per test over the Go-source fixtures and (with M50) the ecosystem corpus's packages. | T4, M50 T11 | manifest column added |
-| T10 | **Docs.** README, 0040 implementation notes, limitations, testing.md. | all | docs |
+| T8 | **Fuzz targets as seed tests**: `Fuzz` functions run over `f.Add` seeds and `testdata/fuzz` entries, as `go test` without `-fuzz`. | T3 | fixture passes and fails like `go test` |
+| T9 | **`testing/fstest` and `testing/iotest`** in the standard library. | T3 | differential tests vs Go |
+| T10 | **Leak check per test** (optional `-leakcheck`): a test that leaks fails. | T4 | fixture |
+| T11 | **`go test` vs `gbc test` harness**: same pass/fail per test over the Go-source fixtures and (with M50) the ecosystem corpus's packages. | T4, M50 T11 | manifest column added |
+| T12 | **Docs.** README, 0040 implementation notes, limitations, testing.md. | all | docs |
 
 ## Decided in review (2026-12-02)
 In scope: benchmarks, `t.Parallel`, fuzz targets as seed tests,
-`testing/fstest` and `testing/iotest` (T1).
+`testing/fstest` and `testing/iotest` (T1, T8, T9).
 
 ## Open questions
 - `httptest` (with M34).
+
+## Approval
+Approved 2026-12-02 by the human (planning session, review of the Go
+source mode track). Design: 0040 (review Q9). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

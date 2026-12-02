@@ -1,8 +1,8 @@
 # 0040 — Go source mode: Go code as the source of truth, `//gbc:` directives
 
-Status: accepted in part (2026-12-02, human): decisions 1, 2 and 5, for
-M47. Decisions 3, 4 and 6-8 stay proposed (planning branch
-`go-compatible-directives`).
+Status: accepted (2026-12-02, human; planning branch
+`go-compatible-directives`): decisions 1, 2 and 5 with M47, the rest with
+M48-M53.
 Builds on 0016 (translator), 0025 (translator lifetimes), 0031 (modules),
 0013 (packages), 0014 (stdlib). Related: M36 (erase GBC to Go: the
 opposite direction, which this proposal would mostly replace), 0041 (C
@@ -56,8 +56,8 @@ until a later milestone converts it (M53).
 
 ## Review outcome (human, 2026-12-02)
 
-The proposal stays `proposed`; these answers are folded into the
-decisions below and the plans (M47-M53).
+These answers are folded into the decisions below and the plans
+(M47-M53).
 
 | Question | Answer |
 |---|---|
@@ -72,7 +72,7 @@ decisions below and the plans (M47-M53).
 | Q10 unsafe/reflect/cgo | reachable use rejected with the call chain; `//gbc:unsupported` (in source or hints) or a `gbc`-tagged twin replaces the function |
 | M36 (erase GBC to Go) | dropped: superseded by this proposal |
 
-## Decisions (proposed; each is open until the human accepts it)
+## Decisions (accepted 2026-12-02)
 
 ### 1. Pipeline
 

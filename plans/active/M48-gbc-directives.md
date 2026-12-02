@@ -1,12 +1,13 @@
 ---
 id: M48-gbc-directives
 title: gbc directives in Go source
-status: queued
+status: active
+approved: 2026-12-02
 priority: 48
 summary: //gbc: comment directives resolve what the translator cannot infer (share or copy, shared and weak pointers, destructors, pinned parameter modes); gbc translate -w inserts them into Go files, which still build with Go; gbc-tagged files with GBC syntax as an escape hatch with an API parity check (0040 decisions 3-7)
 ---
 
-# M48: `//gbc:` directives in Go source (draft)
+# M48: `//gbc:` directives in Go source
 
 Queued 2026-12-02 on the `go-compatible-directives` branch. Design:
 [0040](../../docs/design/0040-go-source-mode.md) decisions 3-7.
@@ -16,10 +17,12 @@ Programs that `gbc translate` refuses today ("a is used after it was
 moved", "Go pointers alias") compile in Go-source mode once the user (or
 `gbc translate -w`) adds a directive, and the files still build with Go.
 
-## Draft tasks
+## Tasks
+The tasks file `M48-gbc-directives.tasks.yaml` is authoritative; the table is the plan
+as approved. Deps on other milestones are listed in task descriptions.
 Infrastructure:
 
-| ID | Task | Deps | Acceptance (draft) |
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T1 | **Directive parser.** Collect `//gbc:` comments from the Go AST (doc comments and same-line comments), parse name and arguments, attach to the nearest declaration, field, interface method or statement. | M47 | unit tests: each placement; comments inside expressions rejected |
 | T2 | **Validation.** Unknown names (with a did-you-mean), wrong placement, references to missing parameters or fields, duplicate or conflicting directives. | T1 | fail fixtures `directives_bad.go` |
@@ -28,7 +31,7 @@ Infrastructure:
 
 Directives (one task each, each with run + fail fixtures and a Go-builds check):
 
-| ID | Directive | Deps | Acceptance (draft) |
+| ID | Directive | Deps | Acceptance |
 |---|---|---|---|
 | T5 | `//gbc:param x=MODE` and `//gbc:recv` (pin modes; a wrong pin gives a borrow/mutability error at the Go line) | T1, T2 | run: pinned exported API keeps its modes when the body changes; fail: `ref` pin on a mutated parameter |
 | T6 | `//gbc:clone` on a statement (the `-clone` rewrite, per site) | T1 | post1 aliasing example compiles with it; output difference documented in the fixture |
@@ -45,7 +48,7 @@ Directives (one task each, each with run + fail fixtures and a Go-builds check):
 
 Escape hatch and tooling:
 
-| ID | Task | Deps | Acceptance (draft) |
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T17 | **`gbc`-tagged GBC-syntax files** checked together with lowered Go files (builds on M47 T5); pairs documented | M47 | fixture with a hand-written GBC implementation and a Go twin |
 | T18 | **`gbc vet` API parity.** For each `gbc`/`!gbc` pair, the exported API matches (modes erased) | T17 | fail fixture: missing function in the gbc twin |
@@ -68,3 +71,11 @@ Corpus: directives go into the checked-in Go by Example copies (T24).
 
 ## Open questions
 - (none yet)
+
+## Approval
+Approved 2026-12-02 by the human (planning session, review of the Go
+source mode track). Design: 0040 decisions 3, 4 and 7. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

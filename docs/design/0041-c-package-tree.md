@@ -1,6 +1,7 @@
 # 0041 — C output as a package tree
 
-Status: proposed (2026-12-02, planning branch `go-compatible-directives`).
+Status: accepted (2026-12-02, human; planning branch
+`go-compatible-directives`), with M51.
 Builds on 0027 (build cache and units), 0002 (architecture), 0013
 (packages). Related: 0040 (Go source mode).
 
@@ -32,8 +33,7 @@ package → file), each package with its own header, so that
 
 ## Review outcome (human, 2026-12-02)
 
-The proposal stays `proposed`; answers are folded into the decisions
-below and M51.
+Answers are folded into the decisions below and M51.
 
 | Question | Answer |
 |---|---|
@@ -42,7 +42,7 @@ below and M51.
 | Q3 instances | one file per instance under `gbc/instances/`, external linkage, each defined once |
 | Q5 stability | an inspectable artifact: documented and deterministic, but no ABI promise between gbc versions |
 
-## Decisions (proposed)
+## Decisions (accepted 2026-12-02)
 
 ### 1. Layout
 

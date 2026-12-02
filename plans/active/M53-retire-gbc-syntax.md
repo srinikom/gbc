@@ -1,12 +1,13 @@
 ---
 id: M53-retire-gbc-syntax
 title: Retire GBC syntax as an input language
-status: queued
+status: active
+approved: 2026-12-02
 priority: 53
 summary: Go plus //gbc: directives becomes the only user language; the standard library is converted to Go with directives where the directive set allows, GBC syntax remains only in gbc-tagged escape-hatch files, and the checker's own fixtures get a decided home (0040 review Q2)
 ---
 
-# M53: Retire GBC syntax as an input language (draft)
+# M53: Retire GBC syntax as an input language
 
 Queued 2026-12-02 from the 0040 review: Go only, GBC syntax retired; the
 standard library converted last, as its own milestone. Needs M47, M48 and
@@ -17,8 +18,10 @@ After this milestone, `gbc` accepts Go source. A file in GBC syntax is
 accepted only with `//go:build gbc` (and a Go twin), or as part of the
 GBC standard library where conversion was not possible.
 
-## Draft tasks
-| ID | Task | Deps | Acceptance (draft) |
+## Tasks
+The tasks file `M53-retire-gbc-syntax.tasks.yaml` is authoritative; the table is the plan
+as approved. Deps on other milestones are listed in task descriptions.
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T1 | **Readiness check.** List what M48 directives cannot yet express, from the stdlib and from the fixtures (148 run, 98 fail with 745 expected errors, ~30 sched/pkgs as of 2026-12-02). Each inexpressible construct becomes a proposed new directive (review: add directives until every fixture is expressible), planned before conversion. | M48 | report in Progress; directive proposals for the human |
 | T2 | **New directives from T1** (decided: fixtures are converted to Go + directives, and anything inexpressible gets a directive rather than an escape hatch). One sub-task per approved directive, as in M48. | T1, human approval | each new directive has run and fail fixtures |
@@ -38,3 +41,11 @@ directives (T1, T2). Untagged GBC syntax: warning first, error later (T7).
 - Does M36's idea (GBC syntax → Go) help T3/T4 as a conversion tool?
   M36 is dropped, but its mapping table (plans/dropped/M36) is a
   starting point.
+
+## Approval
+Approved 2026-12-02 by the human (planning session, review of the Go
+source mode track). Design: 0040 (review Q2). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

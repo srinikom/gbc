@@ -1,0 +1,103 @@
+plan: M51-c-package-tree
+tasks:
+  - id: T1
+    description: "Inventory the shared header. Classify everything in today's per-program header: per-package types, per-type helpers, generic instances, vtables, runtime declarations. Record in 0041."
+    deps: []
+    acceptance:
+      - "table in 0041"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Deterministic mangling. Document the package-path → C identifier scheme (no ABI promise across gbc versions, review Q5); test that names are stable across builds and unique across packages (`a/b_c` vs `a_b/c`)."
+    deps: []
+    acceptance:
+      - "`TestMangleStable`, `TestMangleCollisions`"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Per-package public header (`pkg.h`): exported types with layouts, unexported types they contain, prototypes, method tables, extern globals, include guards, includes of imported packages' headers."
+    deps: [T1, T2]
+    acceptance:
+      - "each run fixture compiles with per-package headers"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Private header (`pkg_impl.h`) for the package's own files."
+    deps: [T3]
+    acceptance:
+      - "as T3"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Helpers of named types move to their package (external linkage) instead of `static` copies per unit."
+    deps: [T3]
+    acceptance:
+      - "binary size before/after recorded"
+      - "leak check and sanitizers green"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Composite helpers and generic instances emitted once, one file per instance under `gbc/instances/`, external linkage (review Q3)."
+    deps: [T5]
+    acceptance:
+      - "`TestInstancesOnce`: each instance defined once in the link"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "One C file per Go file (review Q1), with the size split kept or dropped (Q4, decided here from measurements)."
+    deps: [T3, T4]
+    acceptance:
+      - "`TestCTreeLayout`"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "Tree on disk. `gbc build -work DIR` and `gbc emit-c -tree DIR` write the layout; `emit-c` (stdout) unchanged."
+    deps: [T7]
+    acceptance:
+      - "layout test"
+      - "`TestCTreeDeterministic` (runs, `GBC_JOBS`)"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "`#line` directives to the GBC (or, with M47, Go) source in every C file."
+    deps: [T8]
+    acceptance:
+      - "`TestLineDirectives` (gdb/addr2line on a panic)"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "User-package cache. Key: the package's C files, `pkg_impl.h`, and transitive hashes of included `pkg.h` files, compiler identity and flags."
+    deps: [T8]
+    acceptance:
+      - "`TestIncrementalBody`, `TestIncrementalAPI`"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "Release as a unity build over the tree (`release.c` includes every `.c`)."
+    deps: [T8]
+    acceptance:
+      - "`TestReleaseUnity`"
+      - "bench/run.sh numbers within noise of the single-file build"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "Standalone build file: `build.ninja` and `compile_commands.json` (review Q2)."
+    deps: [T8]
+    acceptance:
+      - "`TestCTreeStandalone`: building with ninja alone gives an identical binary (skipped when ninja is not installed)"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "Compile-time measurements: cold, warm and one-line-edit builds for bench programs and a 50-package module; docs/performance.md."
+    deps: [T10, T11]
+    acceptance:
+      - "numbers recorded"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "Docs. 0041 implementation notes, 0027 update (resolves its user-package question), README, testing.md."
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13]
+    acceptance:
+      - "docs"
+    status: todo
+    evidence: []

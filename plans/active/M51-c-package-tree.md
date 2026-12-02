@@ -1,12 +1,13 @@
 ---
 id: M51-c-package-tree
 title: C output as a package tree
-status: queued
-priority: 51
+status: active
+approved: 2026-12-02
+priority: 47.5
 summary: Generated C mirrors the Go module (one directory per package, one .c per Go file, a public header per package), user packages are cached and rebuilt incrementally, release builds become a unity build over the tree, and the tree carries #line positions and a standalone build file (0041)
 ---
 
-# M51: C output as a package tree (draft)
+# M51: C output as a package tree
 
 Queued 2026-12-02 on the `go-compatible-directives` branch. Design:
 [0041](../../docs/design/0041-c-package-tree.md). Independent of
@@ -17,8 +18,10 @@ No build produces one massive C file. The C tree has the Go program's
 shape, each package compiles separately against its imports' headers,
 and an edit recompiles only what it affects.
 
-## Draft tasks
-| ID | Task | Deps | Acceptance (draft) |
+## Tasks
+The tasks file `M51-c-package-tree.tasks.yaml` is authoritative; the table is the plan
+as approved. Deps on other milestones are listed in task descriptions.
+| ID | Task | Deps | Acceptance |
 |---|---|---|---|
 | T1 | **Inventory the shared header.** Classify everything in today's per-program header: per-package types, per-type helpers, generic instances, vtables, runtime declarations. Record in 0041. | — | table in 0041 |
 | T2 | **Deterministic mangling.** Document the package-path → C identifier scheme (no ABI promise across gbc versions, review Q5); test that names are stable across builds and unique across packages (`a/b_c` vs `a_b/c`). | — | `TestMangleStable`, `TestMangleCollisions` |
@@ -42,3 +45,11 @@ ABI promise (Q5).
 
 ## Open questions
 0041 Q4 (size split) and Q6 (instance-file count at scale).
+
+## Approval
+Approved 2026-12-02 by the human (planning session, review of the Go
+source mode track). Design: 0041. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|
