@@ -432,8 +432,9 @@ func lessPos(a, b token.Position) bool {
 // ---- checking with GBC ----
 
 type gbcDiag struct {
-	file      int // index into t.files (-1: unknown)
-	off       int // output offset
+	file      int            // index into t.files (-1: not a translated file)
+	off       int            // output offset
+	pos       token.Position // GBC's position (kept for files not translated: gbc-tagged GBC files)
 	cat, msg  string
 	notes     []gbcNote
 	formatted string
@@ -444,8 +445,6 @@ type gbcNote struct {
 	msg       string
 }
 
-// gbcCheck writes the translated files to a temporary directory and
-// compiles them with the GBC front end and borrow checker.
 // gbcCheck checks the output with GBC's checker. Nothing is written to
 // disk: the output replaces each Go file through an overlay, and the
 // root package is loaded from the paths it was given (0040, M47 T4), so
@@ -481,7 +480,7 @@ func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
 	var out []gbcDiag
 	for _, d := range res.Diags.Items {
 		f, off := offOf(d.Pos)
-		g := gbcDiag{file: f, off: off, cat: d.Category, msg: d.Msg, formatted: d.String()}
+		g := gbcDiag{file: f, off: off, pos: d.Pos, cat: d.Category, msg: d.Msg, formatted: d.String()}
 		for _, n := range d.Notes {
 			nf, noff := offOf(n.Pos)
 			g.notes = append(g.notes, gbcNote{file: nf, off: noff, msg: n.Msg})
@@ -530,6 +529,11 @@ func (t *translator) goPos(outs []*rendered, file, off int) token.Pos {
 // explain turns a remaining GBC diagnostic into a translator error at
 // the Go position, with advice for the common aliasing cases.
 func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
+	if d.file < 0 {
+		// a file the translator did not write (a gbc-tagged GBC file,
+		// 0040 decision 5): GBC's own diagnostic at its own position
+		return Diag{Pos: d.pos, Msg: d.cat + ": " + d.msg}
+	}
 	pos := t.goPos(outs, d.file, d.off)
 	msg := "cannot translate: " + d.msg
 	if m := movedRe.FindStringSubmatch(d.msg); m != nil {

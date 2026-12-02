@@ -142,3 +142,88 @@ func TestCompileFallback(t *testing.T) {
 		t.Error("-lang=go accepted a program Go rejects")
 	}
 }
+
+// goRunDir returns what go run . prints in a module directory.
+func goRunDir(t *testing.T, dir string) []byte {
+	t.Helper()
+	cmd := exec.Command("go", "run", ".")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go run . in %s: %v", dir, err)
+	}
+	return out
+}
+
+// TestMixedPackages (M47 T5): packages with a gbc/!gbc pair are Go input;
+// the Go files are lowered, the gbc-tagged GBC files are checked with
+// them, and the program prints what go run prints (the !gbc twin).
+func TestMixedPackages(t *testing.T) {
+	for _, dir := range []string{"../../testdata/gosrc/mixed", "../../testdata/gosrc/constraints", "../../testdata/gosrc/detect/mixed"} {
+		t.Run(strings.TrimPrefix(dir, "../../testdata/gosrc/"), func(t *testing.T) {
+			res := Compile([]string{dir}, Options{})
+			if res.Lang != translate.LangGo {
+				t.Fatalf("lang %v (fallback %q), want go", res.Lang, res.Fallback)
+			}
+			got := buildRun(t, res)
+			want := goRunDir(t, dir)
+			if filepath.Base(dir) == "constraints" {
+				// the tagged files say which compiler selected them
+				want = bytes.ReplaceAll(want, []byte("go"), []byte("gbc"))
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("gbc printed %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestMixedErrors: an error in a gbc-tagged GBC file is reported at its
+// own position; a GBC twin whose modes differ from those inferred from
+// the !gbc twin is rejected at the Go call sites (not accepted).
+func TestMixedErrors(t *testing.T) {
+	copyFixture := func(t *testing.T) string {
+		dir := t.TempDir()
+		ents, err := os.ReadDir("../../testdata/gosrc/mixed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range ents {
+			b, err := os.ReadFile(filepath.Join("../../testdata/gosrc/mixed", e.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, e.Name()), b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	edit := func(t *testing.T, file, old, new string) {
+		b, err := os.ReadFile(file)
+		if err != nil || !bytes.Contains(b, []byte(old)) {
+			t.Fatalf("%s: %q not found (%v)", file, old, err)
+		}
+		if err := os.WriteFile(file, bytes.Replace(b, []byte(old), []byte(new), 1), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("gbc file", func(t *testing.T) {
+		dir := copyFixture(t)
+		edit(t, filepath.Join(dir, "counter_gbc.go"), "c.names[:]", "c.names")
+		s := Compile([]string{dir}, Options{}).Diags.String()
+		if !strings.Contains(s, "counter_gbc.go:17:24: error[translate]: type: cannot use c.names (type []string) as type view[string]") {
+			t.Errorf("diagnostics:\n%s", s)
+		}
+	})
+	t.Run("mode mismatch", func(t *testing.T) {
+		dir := copyFixture(t)
+		file := filepath.Join(dir, "counter_gbc.go")
+		edit(t, file, "Add(s ref[string])", "Add(s string)")
+		edit(t, file, "clone(*s))", "s)")
+		res := Compile([]string{dir}, Options{})
+		if s := res.Diags.String(); res.OK() || !strings.Contains(s, "main.go:16:8: error[translate]") {
+			t.Errorf("diagnostics:\n%s", s)
+		}
+	})
+}

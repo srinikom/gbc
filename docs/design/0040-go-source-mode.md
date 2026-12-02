@@ -343,10 +343,8 @@ environment, as `go/build` reads them. The frontend (root directory and
 local imports) selects with the `gbc` tag; the translator, which reads
 the package as Go, without it. Explicitly named files are always used,
 as with `go run file.go`, so `bench/*.go` (`//go:build ignore`) still
-build. A package with a `gbc`/`!gbc` pair now builds with `gbc` (the
-`gbc` file) and with `go` (its twin); translating it still fails until T5
-lowers the twin away and passes the `gbc` file through (before T2 it
-failed on the twins' duplicate declarations).
+build. A package with a `gbc`/`!gbc` pair builds with `gbc` (the `gbc`
+file) and with `go` (its twin).
 
 **Lowered files (T3).** `translate.Result.Lowered` lists every output
 file before formatting, in input order, with its Go file, output name and
@@ -377,6 +375,19 @@ positions. `-clone` and `-rc` pass through to the translator for Go
 input until directives replace them (M48). `bench/run.sh` and
 `bench/translate.sh` pass `-lang=gbc`: their programs are hand-written
 GBC, some in plain Go syntax.
+
+**Mixed packages (T5).** A package with a `gbc`/`!gbc` pair is Go
+input: the translator reads it without the tag (the `!gbc` twin), the
+overlay replaces the Go files, and the loader, selecting with the tag,
+reads the `gbc` file from disk beside them, so GBC checks the lowered Go
+files together with the hand-written GBC file. Call sites in Go files
+are lowered against the modes inferred from the `!gbc` twin: a `gbc`
+twin must declare the same modes (`testdata/gosrc/mixed`: `Add(s
+ref[string])` because the twin only reads `s`). A twin with other
+modes is rejected at the Go call sites (`TestMixedErrors`); reading the
+modes from the `gbc` file instead is open (Progress, decision needed).
+Errors inside a `gbc` file are reported at its own position as
+`error[translate]: <category>: <message>`.
 
 ## Unresolved questions
 

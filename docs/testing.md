@@ -315,6 +315,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `TMPDIR`, unchanged source directory); `-lang` auto/go/gbc and errors;
   untranslatable Go reported as `error[translate]` at Go positions; the
   GBC-signature fallback (`strconv.Atoi(&s)` in Go syntax).
+  `TestMixedPackages` (M47 T5) runs `testdata/gosrc/mixed` (a Go type with
+  its methods in a `gbc`-syntax file and a Go twin), `constraints` and
+  `detect/mixed` through the Go path and compares with `go run .`;
+  `TestMixedErrors` pins errors inside the `gbc` file and the rejection of
+  a twin whose modes differ from the inferred ones.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
