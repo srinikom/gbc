@@ -335,6 +335,19 @@ detect as Go; of 148 run fixtures, 47 detect as Go (40 gocompat, 7
 panic/scheduler programs in Go syntax); of 98 fail fixtures, 21 do (Go
 programs GBC rejects, such as use after move).
 
+**Build constraints (T2).** `internal/gofiles.List(dir, withTag)` selects
+a directory's files with `go/build`'s `Context.MatchFile`: `//go:build`
+lines, `_GOOS`/`_GOARCH` suffixes, `_`/`.` files skipped, cgo files
+excluded (cgo is off), `_test.go` skipped; the host GOOS/GOARCH from the
+environment, as `go/build` reads them. The frontend (root directory and
+local imports) selects with the `gbc` tag; the translator, which reads
+the package as Go, without it. Explicitly named files are always used,
+as with `go run file.go`, so `bench/*.go` (`//go:build ignore`) still
+build. A package with a `gbc`/`!gbc` pair now builds with `gbc` (the
+`gbc` file) and with `go` (its twin); translating it still fails until T5
+lowers the twin away and passes the `gbc` file through (before T2 it
+failed on the twins' duplicate declarations).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

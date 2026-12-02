@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gbc/internal/diag"
+	"gbc/internal/gofiles"
 )
 
 // Package loading (docs/design/0013-packages.md): the main package's
@@ -214,20 +215,17 @@ func (l *Loader) load(path string, pos token.Pos) {
 				dir = rel
 			}
 		}
-		ents, err := os.ReadDir(dir)
-		if err != nil {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			l.Missing[path] = fmt.Sprintf("cannot find package %q (no directory %s)", path, dir)
 			l.state[path] = 2
 			return
 		}
-		var names []string
-		for _, e := range ents {
-			n := e.Name()
-			if !e.IsDir() && strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
-				names = append(names, filepath.Join(dir, n))
-			}
+		names, err := gofiles.List(dir, true) // build constraints, gbc tag (0040 decision 5)
+		if err != nil {
+			l.Missing[path] = fmt.Sprintf("cannot load package %q: %v", path, err)
+			l.state[path] = 2
+			return
 		}
-		sort.Strings(names)
 		if len(names) == 0 {
 			l.Missing[path] = fmt.Sprintf("cannot find package %q (no Go files in %s)", path, dir)
 			l.state[path] = 2

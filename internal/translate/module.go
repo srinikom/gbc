@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"gbc/internal/gofiles"
 )
 
 // Multi-package modules (docs/design/0031-translate-modules.md): the root
@@ -61,20 +63,11 @@ func (m module) isLocalPath(path string) bool {
 	return m.path != "" && (path == m.path || strings.HasPrefix(path, m.path+"/"))
 }
 
-// goFilesIn lists the non-test .go files of a directory, sorted.
+// goFilesIn lists the files of a directory that go build would compile
+// (build constraints without the gbc tag: the translator reads the
+// package as Go; internal/gofiles), sorted.
 func goFilesIn(dir string) []string {
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, e := range ents {
-		n := e.Name()
-		if !e.IsDir() && strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
-			names = append(names, filepath.Join(dir, n))
-		}
-	}
-	sort.Strings(names)
+	names, _ := gofiles.List(dir, false)
 	return names
 }
 

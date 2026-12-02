@@ -300,6 +300,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestDetectLang`/`TestDetectLangFixtures` (translate) check the
   language rule on them, on edge cases, and that all 36 translator
   inputs detect as Go.
+  `constraints/` is a module whose root and local package each have a
+  `//go:build gbc` file and its `!gbc` twin, plus `_linux`/`_windows`,
+  `ignore`, test and `_` files: `TestList` (gofiles) checks the file
+  lists with and without the tag, `TestBuildConstraints` (driver) that
+  gbc runs it as `gbc linux gbc` (`go run .` prints `go linux go`).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

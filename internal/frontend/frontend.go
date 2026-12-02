@@ -15,11 +15,10 @@ import (
 	"go/scanner"
 	"go/token"
 	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 
 	"gbc/internal/diag"
+	"gbc/internal/gofiles"
 )
 
 // ParseSource parses a single in-memory file.
@@ -42,8 +41,11 @@ func reportParseError(err error, diags *diag.List) {
 	diags.Add(token.Position{}, diag.Syntax, err.Error())
 }
 
-// ParsePaths parses the given .go files, or every .go file (excluding
-// _test.go) in a directory if a single directory is given.
+// ParsePaths parses the given .go files, or the files of a directory
+// that the go command would compile with the gbc build tag (build
+// constraints and _GOOS/_GOARCH suffixes apply, _test.go files are
+// skipped; internal/gofiles). Explicitly named files are always used, as
+// with `go run file.go`.
 func ParsePaths(fset *token.FileSet, paths []string, diags *diag.List) []*ast.File {
 	var files []string
 	for _, p := range paths {
@@ -53,13 +55,12 @@ func ParsePaths(fset *token.FileSet, paths []string, diags *diag.List) []*ast.Fi
 			continue
 		}
 		if st.IsDir() {
-			ents, _ := os.ReadDir(p)
-			for _, e := range ents {
-				n := e.Name()
-				if strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
-					files = append(files, filepath.Join(p, n))
-				}
+			names, err := gofiles.List(p, true)
+			if err != nil {
+				diags.Add(token.Position{Filename: p}, diag.Syntax, err.Error())
+				continue
 			}
+			files = append(files, names...)
 		} else {
 			files = append(files, p)
 		}
