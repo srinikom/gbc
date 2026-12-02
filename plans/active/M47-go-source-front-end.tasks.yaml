@@ -32,8 +32,13 @@ tasks:
     acceptance:
       - "translate goldens unchanged"
       - "position map unit tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "translate.Result.Lowered (internal/translate/lowered.go): unformatted output, Go file, output name, package path, GoOffset/GoPosition; Translate fills it, Result.Files unchanged (09894c3)"
+      - "TestLoweredPositionMap (36 translate inputs, with their flags) and TestLoweredMultiPackage (all mod fixtures): every copied byte maps to the same Go byte, inserted text to its anchor, func main lines to the Go declaration line (09894c3)"
+      - "translate goldens unchanged: make check green on 2026-12-02 (translate 36 s)"
   - id: T4
     description: "Driver wiring: gbc check/build/run on Go input type-check, translate in memory and pass the lowered files to the frontend through an overlay"
     deps: [T1, T3]
