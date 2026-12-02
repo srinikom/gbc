@@ -1,6 +1,8 @@
 # 0040 — Go source mode: Go code as the source of truth, `//gbc:` directives
 
-Status: proposed (2026-12-02, planning branch `go-compatible-directives`).
+Status: accepted in part (2026-12-02, human): decisions 1, 2 and 5, for
+M47. Decisions 3, 4 and 6-8 stay proposed (planning branch
+`go-compatible-directives`).
 Builds on 0016 (translator), 0025 (translator lifetimes), 0031 (modules),
 0013 (packages), 0014 (stdlib). Related: M36 (erase GBC to Go: the
 opposite direction, which this proposal would mostly replace), 0041 (C
@@ -320,4 +322,11 @@ top). Still open:
    importers: per-package mode summaries, cached (M49). Can every current
    whole-program inference be expressed per package?
 11. Hints file syntax details (M50 T5).
-12. The checker's own GBC-syntax fixtures after retirement (M53).
+
+Answered in the second review (2026-12-02): the checker's own fixtures are
+converted to Go + directives, with new directives for anything not yet
+expressible (M53); untagged GBC syntax warns first, then errors; the 39
+`// gocompat` fixtures stay on the GBC path until M53; lowering errors
+show the inferred GBC form only with `-explain`; Go by Example copies get
+directives in place; `gbc test` covers benchmarks, `t.Parallel`, fuzz
+seeds, `fstest` and `iotest` (M52).

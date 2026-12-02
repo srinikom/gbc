@@ -20,17 +20,21 @@ GBC standard library where conversion was not possible.
 ## Draft tasks
 | ID | Task | Deps | Acceptance (draft) |
 |---|---|---|---|
-| T1 | **Readiness check.** List what M48 directives cannot yet express, from the stdlib and from the run fixtures (a scan: lower every fixture's Go-equivalent comment, see where directives would not suffice). Human decides whether to add directives first. | M48 | report in Progress; decision recorded |
-| T2 | **Fixture policy.** The several hundred `testdata/run` and `testdata/fail` GBC-syntax programs test the checker itself. Options: convert to Go + directives where possible; keep as internal test input behind a test-only flag; tag them `gbc`. Human decides. | T1 | decision in 0040 |
+| T1 | **Readiness check.** List what M48 directives cannot yet express, from the stdlib and from the fixtures (148 run, 98 fail with 745 expected errors, ~30 sched/pkgs as of 2026-12-02). Each inexpressible construct becomes a proposed new directive (review: add directives until every fixture is expressible), planned before conversion. | M48 | report in Progress; directive proposals for the human |
+| T2 | **New directives from T1** (decided: fixtures are converted to Go + directives, and anything inexpressible gets a directive rather than an escape hatch). One sub-task per approved directive, as in M48. | T1, human approval | each new directive has run and fail fixtures |
 | T3 | **Standard library conversion, wave 1**: packages whose GBC source maps cleanly to Go + directives (proposal: `strings`, `strconv`, `unicode`, `cmp`, `slices`, `maps`, `sort`). Each converted package passes its differential tests and builds with Go. | T1 | per-package evidence; `go vet` on the converted sources |
 | T4 | **Standard library conversion, wave 2**: `bufio`, `io`, `os`, `path`, `time`, `context`, `embed`, `syscall`. Functions that need GBC syntax move to `gbc`-tagged files with Go twins. | T3 | as T3 |
 | T5 | **Runtime-facing packages** (`runtime`, `sync`, channels, externs): decide per package (likely stay GBC syntax as `gbc`-tagged internal files). | T4 | decision and inventory |
-| T6 | **Apply the fixture policy** (T2). | T2 | `make check` green |
-| T7 | **Reject untagged GBC syntax** in user packages, with a diagnostic pointing to `//go:build gbc` or the directive that replaces the construct. A deprecation period (`-gbc-syntax` flag) first? Human decides. | T3-T6 | fail fixture; release note |
+| T6 | **Convert the fixtures** to Go + directives: run, fail (every `// ERROR` line re-anchored to the Go line and directive), sched, pkgs. The 39 `// gocompat` fixtures switch from the GBC path to the Go path here (until now read as GBC, M47 review). | T2 | `make check` green; fixture counts unchanged; each fail fixture still produces the same diagnostics |
+| T7 | **Deprecate, then reject untagged GBC syntax** (review: warning first). Step 1: a warning pointing to `//go:build gbc` or the replacing directive, silenced by `-gbc-syntax`. Step 2 (a later task or milestone, human's call): the warning becomes an error. | T3-T6 | fixtures for warning, silenced warning, and (step 2) error |
 | T8 | **Docs rewrite.** README, gbc_vs_go.md, gbc_vs_rust.md, 0001 and the design docs' examples shown as Go + directives; GBC syntax documented only as the escape-hatch dialect. | T7 | docs |
 
+## Decided in review (2026-12-02)
+Fixtures are converted to Go + directives; inexpressible cases get new
+directives (T1, T2). Untagged GBC syntax: warning first, error later (T7).
+
 ## Open questions
-- T2 fixture policy; T7 deprecation period.
+- When step 2 of T7 (error) happens.
 - Does M36's idea (GBC syntax → Go) help T3/T4 as a conversion tool?
   M36 is dropped, but its mapping table (plans/dropped/M36) is a
   starting point.

@@ -1,14 +1,15 @@
 ---
 id: M47-go-source-front-end
 title: Go source front end
-status: queued
+status: active
+approved: 2026-12-02
 priority: 47
 summary: gbc build, run and check accept a Go module directly; the translator runs in memory, files are selected with Go's build constraints plus the gbc tag, diagnostics and panics point at Go source, and the user's files are never changed (0040 decisions 1, 2, 5)
 ---
 
-# M47: Go source front end (draft)
+# M47: Go source front end
 
-Queued 2026-12-02 on the `go-compatible-directives` branch, to test the
+Queued and approved 2026-12-02 (human; planning session, review of 0040) on the `go-compatible-directives` branch, to test the
 theory in [0040](../../docs/design/0040-go-source-mode.md): Go code stays
 the only source, and still builds with Go.
 
@@ -23,7 +24,10 @@ translate.
 Directives; module dependencies; per-package inference summaries (M49);
 C layout (M51); `gbc test`.
 
-## Draft tasks
+## Tasks
+The tasks file `M47-go-source-front-end.tasks.yaml` is authoritative; the
+table is the plan as approved.
+
 | ID | Task | Deps | Acceptance (draft) |
 |---|---|---|---|
 | T1 | **Input detection.** Go is the input language (review 2026-12-02). Until M53, a package without Go-typed files is still read as GBC; GBC syntax in a Go package is allowed only in `gbc`-tagged files. Record the rule in 0040. | — | rule written; fixtures for a Go package, a GBC package and a mixed one |
@@ -38,6 +42,7 @@ C layout (M51); `gbc test`.
 | T10 | **Port translate fixtures.** Every `testdata/translate/*.go` (and `mod/`, `lib/`) also runs as a Go-source fixture; output equals `go run`. | T4, T9 | all pass, or each failure listed with a reason in Progress |
 | T11 | **Go by Example through Go-source mode.** `make gobyexample` builds each example directly instead of translate-then-build; manifest statuses unchanged. | T4 | manifest unchanged; CI time recorded |
 | T12 | **Build cache for lowering.** Cache lowered packages keyed by Go file hashes, flags and tool version, so a rebuild skips translation. | T4 | warm build skips translation (`-x` shows a hit); cold/warm identical |
+| T14 | **`-explain`.** Lowering and check errors stay Go-only by default; `-explain` adds the inferred GBC form (signature, borrow, clone) of the code involved (review 2026-12-02). | T6 | fixture: same error with and without `-explain` |
 | T13 | **Docs.** README quick start for Go input; 0040 implementation notes; gbc_vs_go.md section; limitations; testing.md counts. | all | docs updated |
 
 ## Decided in review (2026-12-02)
@@ -45,7 +50,17 @@ C layout (M51); `gbc test`.
   (0040 Q2). M53 removes GBC-syntax input outside `gbc`-tagged files and
   the standard library.
 
+- The 39 `// gocompat` fixtures stay on the GBC path until M53 (T1).
+- Lowering errors show the inferred GBC form only with `-explain` (T14).
+
+## Design
+[0040](../../docs/design/0040-go-source-mode.md) decisions 1, 2 and 5
+(accepted 2026-12-02 for this milestone; the rest of 0040 stays proposed).
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|
+| 2026-12-02 | T14 (`-explain`) added in the approval review | human |
+
 ## Open questions
-- `// gocompat` fixtures are GBC-syntax files that also type-check as Go:
-  translate them (Go path) or read them as GBC until M53? (T1)
-- Error output when lowering fails: show the GBC form too (`-explain`)?
+- (none)

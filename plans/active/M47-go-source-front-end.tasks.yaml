@@ -1,0 +1,108 @@
+plan: M47-go-source-front-end
+tasks:
+  - id: T1
+    description: "Input detection: Go is the input language; until M53 a package without Go-typed files is read as GBC, GBC syntax in a Go package only in gbc-tagged files; the 39 gocompat fixtures stay on the GBC path"
+    deps: []
+    acceptance:
+      - "rule recorded in 0040 implementation notes"
+      - "fixtures for a Go package, a GBC package and a mixed package"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Build constraints: one shared file-selection function (go/build/constraint, GOOS/GOARCH suffixes, the gbc tag) used by frontend/load.go, translate/module.go and the translator loader"
+    deps: []
+    acceptance:
+      - "fixtures: a !gbc file excluded, a gbc file included, a _linux.go file honoured"
+      - "GBC-syntax inputs unchanged (make check green)"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "In-memory translation API returning lowered GBC source per file plus a GBC-to-Go position map; gbc translate uses it"
+    deps: []
+    acceptance:
+      - "translate goldens unchanged"
+      - "position map unit tests"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Driver wiring: gbc check/build/run on Go input type-check, translate in memory and pass the lowered files to the frontend through an overlay"
+    deps: [T1, T3]
+    acceptance:
+      - "gbc run testdata/translate/basics.go prints go run's output"
+      - "no file is written outside the build directory"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Mixed packages: gbc-tagged GBC-syntax files checked together with lowered Go files"
+    deps: [T2, T4]
+    acceptance:
+      - "run fixture with a _gbc.go / _go.go pair that builds with both go and gbc"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Diagnostics at Go positions: every checker and borrow error of lowered code maps back to its Go position; errors in lowering-only code map to the statement that produced it"
+    deps: [T3, T4]
+    acceptance:
+      - "fail fixtures written in Go whose messages name Go lines"
+      - "TestGoSourceDiagPositions"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Never modify sources: Go-source builds open user files read-only"
+    deps: [T4]
+    acceptance:
+      - "TestGoSourceUnchanged: file hashes and mtimes identical before and after check, build and run"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "#line directives pointing at the Go files for Go input"
+    deps: [T3, T4]
+    acceptance:
+      - "a panic's position via addr2line names the Go line"
+      - "an ASan report names the Go line"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Go-still-builds harness for every Go-source fixture"
+    deps: [T4]
+    acceptance:
+      - "TestGoStillBuilds: go vet and go build succeed for each Go-source fixture (gbc-tagged files excluded by Go)"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "Port the translate fixtures: every testdata/translate input (files, mod/, lib/) also runs as a Go-source fixture"
+    deps: [T4, T9]
+    acceptance:
+      - "each matches go run's output, or each failure is listed with its reason in Progress"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "Go by Example through Go-source mode: make gobyexample builds each example directly"
+    deps: [T4]
+    acceptance:
+      - "manifest statuses unchanged"
+      - "run time before and after recorded in docs/testing.md"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "Cache for lowered packages keyed by Go file hashes, flags and tool version"
+    deps: [T4]
+    acceptance:
+      - "a warm build skips translation (gbc build -x shows a hit)"
+      - "cold and warm builds produce identical binaries"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "Docs: README quick start for Go input, 0040 implementation notes, gbc_vs_go.md, limitations.md, testing.md"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]
+    acceptance:
+      - "docs updated in step with the code"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "-explain: errors stay Go-only by default; -explain adds the inferred GBC form of the code involved"
+    deps: [T6]
+    acceptance:
+      - "fixture: the same error with and without -explain"
+    status: todo
+    evidence: []

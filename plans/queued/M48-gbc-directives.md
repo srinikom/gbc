@@ -54,7 +54,7 @@ Escape hatch and tooling:
 | T21 | **`gbc translate -pin`** writes `//gbc:param`/`//gbc:recv` for exported API | T5, T20 | fixture |
 | T22 | **`gbc translate -emit-gbc`** keeps today's behaviour | T19 | old translate goldens pass through this flag |
 | T23 | **Go-builds check for all directive fixtures** (`TestGoStillBuilds` extended) | T5-T16 | all pass `go vet`/`go build` |
-| T24 | **Corpus re-run.** Go by Example `rejected:`/`wrong:` entries that a directive fixes: either add directives to the checked-in copies or keep the corpus pristine and use a hints file (M50 T6); the human decides, then apply. | T19, decision | manifest updated |
+| T24 | **Corpus re-run.** Go by Example `rejected:`/`wrong:` entries that a directive fixes get the directive added to the checked-in copy (review 2026-12-02: directives in the copies, not a hints file); each edited example still matches `go run`. | T19 | manifest updated; edited copies listed |
 | T25 | **`gbc build -explain`** lists every site where a directive makes GBC's behaviour differ from Go's (class 2, review Q4), with file, line and directive | T6, T8, T9 | fixture output; empty for a program without such directives |
 | T26 | **Docs.** Directive reference (one page), 0040 implementation notes, gbc_vs_go.md, limitations. | all | docs |
 
@@ -64,5 +64,7 @@ flag for class 2 differences, `-explain` lists them (Q4); interface
 mutability needs `//gbc:mut` in the interface's package (Q5);
 `unsupported` for reachable unsupported code (Q10).
 
+Corpus: directives go into the checked-in Go by Example copies (T24).
+
 ## Open questions
-- T24 corpus policy (directives in the copies or a hints file).
+- (none yet)
