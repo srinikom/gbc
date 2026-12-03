@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T9 in progress (//gbc:shared sync). T3 and T4 wait for the directives they concern (Decisions).
-- T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time unless the proposal below is accepted.
+- T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 3, 4 and 7.
@@ -12,9 +12,10 @@
 - 2026-12-03 (T8): pointer-receiver methods of rc types get inferred ref/mut receivers and are called through Borrow()/BorrowMut(); this also fixes them under -rc (previously rejected as "invalid receiver type rc[cell[T]]").
 - 2026-12-03 (T12): same-package inference of interface method mutability kept (equivalent to an implicit mark in the interface's package); cross-package needs //gbc:mut. translate/mod/ifacemut gained the directive.
 - 2026-12-03 (T16): reachability roots are main, init and package initializers (library builds: the root package's exported API); converting a value with an unsupported method to any interface counts as reaching it.
+- 2026-12-03 (review, human): tasks of one plan run one at a time (parallel proposal declined); T12's rule accepted as implemented (same-package inference kept, cross-package needs //gbc:mut); T3/T4 stay after the directive tasks; translator warnings missing from Go-input builds to be fixed as maintenance.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- 2026-12-03: allow parallel implementation of independent tasks of one plan (one in_progress task per owner, each owner in its own worktree, one make check on the merged result before the evidence commits); today genroadmap's check allows one in_progress task per plan.
+- (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
 
 ## Plan change requests
 - (none)
