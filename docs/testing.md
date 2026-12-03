@@ -277,23 +277,32 @@ README.md §Testing and `make help`. Fixture conventions:
   (`NAME.gbcmain`) using it must print what its Go twin (`NAME.gomain`)
   prints with the original library: 1 (`textkit`, with a local
   sub-package).
-* Go by Example corpus (`TestGoByExample`, M37): the 85 examples of
+* Go by Example corpus (`TestGoByExample` in `internal/gosrc`, M37; Go
+  source mode since M47 T11: each example is compiled directly, lowered
+  in memory, and must be read as Go): the 85 examples of
   [Go by Example](https://gobyexample.com) in `testdata/gobyexample`
   (unmodified upstream copy, CC BY 3.0, source and commit in its
   `LICENSE.md`). `manifest.txt` gives each example's expected status:
-  `ok` (translation builds, runs leak-free, stdout and exit status equal
+  `ok` (compiles, builds, runs leak-free, stdout and exit status equal
   the Go binary's, both run with argv[0] `./NAME` in an empty directory,
   with the manifest's `args=`, `stdin=` and translator `flags=`),
   `unordered` (sorted lines: goroutine scheduling, Go map order),
   `shape` (line count and exit status: time, random or scheduling
   dependent), `wrong:PLAN` (a known wrong output), `rejected:PLAN`
-  (translation fails until PLAN; translating is reported as a manifest
+  (gbc cannot compile it until PLAN; compiling is reported as a manifest
   update), `go-fails`, `no-main`. Every example directory must have an
-  entry. `make gobyexample` runs all entries (about 10 s); `make check`
+  entry. `make gobyexample` runs all entries (11-17 s through `gbc
+  translate` plus a recompile, 11.6-12.2 s as Go source, 3 runs each on
+  2026-12-02: the same work, minus writing and re-reading files);
+  `make check`
   runs the 14 marked `quick`. Status (M39 T6): 46 `ok`, 2 `unordered`,
   7 `shape` (pointers prints an address; time, epoch,
   time-formatting-parsing, rate-limiting and tickers print the clock),
   28 `rejected` (M34, M40-M42), 1 `go-fails` (json), 1 `no-main`.
+  Five `rejected:M40` entries compile since M40 T5/T6 (panic,
+  writing-files, temporary-files-and-directories, signals,
+  environment-variables), so `make gobyexample` reports them as manifest
+  updates; M40 owns those entries.
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);

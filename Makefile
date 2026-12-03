@@ -32,8 +32,8 @@ sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
 tsan: ## run fixtures under ThreadSanitizer (ASLR disabled; TestSchedExitPark alone takes ~30 min)
 	GBC_SANITIZE=thread setarch -R $(GO) test -timeout 90m ./internal/driver -run '$(RUN)'
 
-gobyexample: ## translate, build and run every Go by Example program against testdata/gobyexample/manifest.txt
-	GBC_GOBYEXAMPLE=all $(GO) test ./internal/translate -run TestGoByExample -count=1 -timeout 60m
+gobyexample: ## compile (as Go source), build and run every Go by Example program against testdata/gobyexample/manifest.txt
+	GBC_GOBYEXAMPLE=all $(GO) test ./internal/gosrc -run TestGoByExample -count=1 -timeout 60m
 
 fuzz: ## fuzz the compiler for FUZZTIME (default 60s)
 	$(GO) test ./internal/driver -run '^$$' -fuzz FuzzCompile -fuzztime $(FUZZTIME)

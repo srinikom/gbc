@@ -1,4 +1,4 @@
-package translate
+package gosrc
 
 import (
 	"bufio"
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gbc/internal/driver"
+	"gbc/internal/translate"
 )
 
 // gbeEntry is one line of testdata/gobyexample/manifest.txt.
@@ -78,8 +79,9 @@ func readGBEManifest(t *testing.T, path string) []gbeEntry {
 	return es
 }
 
-// TestGoByExample translates, builds and runs the Go by Example programs
-// (testdata/gobyexample, an unmodified upstream copy) and checks each
+// TestGoByExample compiles the Go by Example programs (testdata/gobyexample,
+// an unmodified upstream copy) directly as Go source (M47 T11: lowered in
+// memory, no translated files), builds and runs them, and checks each
 // one's status in manifest.txt. GBC_GOBYEXAMPLE=all runs every entry
 // (make gobyexample); otherwise only the entries marked quick run.
 func TestGoByExample(t *testing.T) {
@@ -89,7 +91,10 @@ func TestGoByExample(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go toolchain not found")
 	}
-	root := filepath.Join(repoRoot(t), "testdata", "gobyexample")
+	root, err := filepath.Abs(filepath.Join("..", "..", "testdata", "gobyexample"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	entries := readGBEManifest(t, filepath.Join(root, "manifest.txt"))
 	dirs, _ := os.ReadDir(filepath.Join(root, "examples"))
 	listed := map[string]bool{}
@@ -122,7 +127,7 @@ func runGBE(t *testing.T, dir string, e gbeEntry) {
 	if len(files) != 1 {
 		t.Fatalf("want one .go file, have %d", len(files))
 	}
-	var opts Options
+	var opts translate.Options
 	for _, f := range e.flags {
 		switch f {
 		case "-rc":
@@ -133,33 +138,20 @@ func runGBE(t *testing.T, dir string, e gbeEntry) {
 			t.Fatalf("unknown flag %q", f)
 		}
 	}
-	res, err := Translate(files, opts)
-	translated := err == nil && res.OK()
+	cres := Compile(files, Options{Translate: opts})
 	if e.status == "rejected" {
-		if translated {
-			t.Errorf("translates now (expected rejected until %s): update manifest.txt", e.plan)
+		if cres.OK() {
+			t.Errorf("compiles now (expected rejected until %s): update manifest.txt", e.plan)
 		}
 		return
 	}
-	if !translated {
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Fatalf("translation failed:\n%s", diagList(res.Errors))
+	if !cres.OK() {
+		t.Fatalf("does not compile:\n%s", cres.Diags.String())
+	}
+	if cres.Lang != translate.LangGo || cres.Fallback != "" {
+		t.Fatalf("read as %v (fallback %q), want Go", cres.Lang, cres.Fallback)
 	}
 	work := t.TempDir()
-	var paths []string
-	for n, b := range res.Files {
-		p := filepath.Join(work, n)
-		if err := os.WriteFile(p, b, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	cres := driver.CompilePaths(paths)
-	if !cres.OK() {
-		t.Fatalf("translated program does not compile:\n%s", cres.Diags.String())
-	}
 	gbcExe := filepath.Join(work, "gbcbin", e.name)
 	goExe := filepath.Join(work, "gobin", e.name)
 	os.MkdirAll(filepath.Dir(gbcExe), 0o755)
@@ -175,7 +167,7 @@ func runGBE(t *testing.T, dir string, e gbeEntry) {
 	want, wcode, _ := runGBEBinary(t, goExe, e)
 	got, gcode, stderr := runGBEBinary(t, gbcExe, e)
 	if gcode == 3 && strings.Contains(stderr, "leak") {
-		t.Errorf("translated program leaks:\n%s", stderr)
+		t.Errorf("program leaks:\n%s", stderr)
 	}
 	same := false
 	switch e.status {

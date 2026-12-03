@@ -425,6 +425,11 @@ gdb, addr2line and sanitizer reports name Go lines: a panic in
 input is unchanged (no `Lines`, no directives, no `-g`). The standard
 library, which has no file on disk, keeps C lines.
 
+**Go by Example (T11).** `TestGoByExample` moved to `internal/gosrc`
+(the translator's tests cannot import it) and compiles each example as
+Go source; statuses are unchanged, and the run takes about as long
+(translation and checking dominate either way).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

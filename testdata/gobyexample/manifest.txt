@@ -1,15 +1,16 @@
-# Expected status of each Go by Example program under gbc translate.
-# Checked by TestGoByExample (internal/translate/gobyexample_test.go);
+# Expected status of each Go by Example program compiled by gbc as Go
+# source (lowered in memory, M47 T11). Checked by TestGoByExample
+# (internal/gosrc/gobyexample_test.go);
 # `make gobyexample` runs every entry, `make check` the ones marked quick.
 #
 # NAME STATUS [quick] [flags=F,F] [args=A,B] [stdin=TEXT with \n]
 #
-# ok            translates, builds, runs leak-free; stdout and exit status equal Go's
+# ok            compiles, builds, runs leak-free; stdout and exit status equal Go's
 # unordered     as ok, comparing sorted lines (goroutine scheduling order, Go map order)
 # shape         as ok, comparing line count and exit status (time, random or
 #               scheduling-dependent output)
-# wrong:PLAN    translates and runs but prints something else (a known bug)
-# rejected:PLAN translation fails until PLAN; translating is an error (update this file)
+# wrong:PLAN    compiles and runs but prints something else (a known bug)
+# rejected:PLAN gbc cannot compile it until PLAN; compiling is an error (update this file)
 # go-fails      go build itself fails (json: encoding/json/v2 needs GOEXPERIMENT=jsonv2)
 # no-main       no program to run (testing-and-benchmarking)
 arrays ok
