@@ -389,6 +389,18 @@ modes from the `gbc` file instead is open (Progress, decision needed).
 Errors inside a `gbc` file are reported at its own position as
 `error[translate]: <category>: <message>`.
 
+**Diagnostics at Go positions (T6).** Errors reach the user at Go
+positions by two routes. The translator checks its output and reports
+what remains as `error[translate]` at Go positions (`explain`, with the
+cause's line in the message: "v is used after it was moved (at line
+12)"). Anything the compilation of the lowered files reports afterwards
+is moved by `gosrc.toGoPositions`: a position in copied text goes to
+the same Go text, and one in inserted text (a borrow `&`, a `clone(...)`,
+a temporary) goes to the Go position it was inserted at, which is inside
+the statement that produced it. Positions in `gbc` files and the
+standard library are left alone. Errors in imported packages of the
+module name their own Go file (`testdata/gosrc/fail/pkgerr`).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

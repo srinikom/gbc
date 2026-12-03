@@ -320,6 +320,13 @@ README.md §Testing and `make help`. Fixture conventions:
   `detect/mixed` through the Go path and compares with `go run .`;
   `TestMixedErrors` pins errors inside the `gbc` file and the rejection of
   a twin whose modes differ from the inferred ones.
+  `TestGoSourceDiagPositions` (M47 T6) compiles the 14 `translate/fail`
+  programs and the `testdata/gosrc/fail` modules (`pkgerr`: an error in
+  an imported package; `twinmodes`: twins with different modes) through
+  the Go path; every `// CANNOT "substring"` line, in any file of the
+  module, must get a matching diagnostic and no other line may.
+  `TestToGoPositions` checks the remap of compile diagnostics (inserted
+  text maps to its insertion point; other files are untouched).
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

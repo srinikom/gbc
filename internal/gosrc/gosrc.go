@@ -91,7 +91,42 @@ func Compile(paths []string, opts Options) *Result {
 	}
 	res := compileGBC(paths, ov, opts)
 	res.Timing["lower-go"] = lowerTime
+	toGoPositions(res.Diags, tr.Lowered)
 	return &Result{Result: res, Lang: translate.LangGo, Lowered: tr.Lowered}
+}
+
+// toGoPositions moves diagnostics and notes reported in lowered text to
+// the Go positions they came from (M47 T6): copied text to the same Go
+// text, text the translator inserted to the Go position it was inserted
+// at, inside the statement that produced it. Positions in other files
+// (gbc-tagged GBC files, the standard library) are left as they are.
+func toGoPositions(ds *diag.List, lowered []*translate.Lowered) {
+	byFile := map[string]*translate.Lowered{}
+	for _, l := range lowered {
+		if abs, err := filepath.Abs(l.GoFile); err == nil {
+			byFile[abs] = l
+		}
+	}
+	move := func(p *token.Position) {
+		if !p.IsValid() {
+			return
+		}
+		abs, err := filepath.Abs(p.Filename)
+		if err != nil {
+			return
+		}
+		if l := byFile[abs]; l != nil {
+			p.Line, p.Column, _ = l.GoPosition(p.Line, p.Column)
+			p.Offset, _ = l.GoOffset(p.Offset)
+		}
+	}
+	for i := range ds.Items {
+		d := &ds.Items[i]
+		move(&d.Pos)
+		for j := range d.Notes {
+			move(&d.Notes[j].Pos)
+		}
+	}
 }
 
 func compileGBC(paths []string, ov frontend.Overlay, opts Options) *driver.Result {
