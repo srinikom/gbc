@@ -127,17 +127,25 @@ tasks:
     deps: [T8]
     acceptance:
       - "`TestIncrementalBody`, `TestIncrementalAPI`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "every unit cached; key = unit source + transitive tree includes (path, length, contents) + compiler identity + flags (99be467); 0041 'Incremental builds (T10)', 0027 decision 3 updated"
+      - "TestIncrementalBody: unchanged rebuild 0 misses; body edit in a/twice.go misses only example.com/inc/a/twice.c; output 2 9 b c: PASS"
+      - "TestIncrementalAPI: field added to a.Point misses a/point.c, b/b.c (C text unchanged) and main.c, no runtime/std unit; output correct; with a source-only key it fails (stale b.c, prints 3 not 2): PASS"
+      - "600-function file: cold 4.9 s, body edit 1.4 s (was ~4.0 s), unchanged 1.0 s (docs/performance.md)"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (195.6 s); make tsan: ok (85.0 s)"
+      - "make check green on 2026-12-03 (driver 1527.8 s)"
   - id: T11
     description: "Release as a unity build over the tree (`release.c` includes every `.c`)."
     deps: [T8]
     acceptance:
       - "`TestReleaseUnity`"
       - "bench/run.sh numbers within noise of the single-file build"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T12
     description: "Standalone build file: `build.ninja` and `compile_commands.json` (review Q2)."
