@@ -103,7 +103,8 @@ func TestBuildUnitError(t *testing.T) {
 }
 
 // TestUnitSplit: a package whose C exceeds codegen.UnitSplitBytes is
-// compiled as several units and behaves the same.
+// compiled as several units and behaves the same; so are the instance
+// helpers (gbc/instances/all.c, all#2.c, ...).
 func TestUnitSplit(t *testing.T) {
 	old := codegen.UnitSplitBytes
 	codegen.UnitSplitBytes = 4 << 10
@@ -130,6 +131,16 @@ func TestUnitSplit(t *testing.T) {
 		}
 		if parts < 2 {
 			t.Fatalf("%s: main package in %d unit, want a split", name, parts)
+		}
+		// instance helpers are batched by the same size (M51 T13)
+		inst := 0
+		for _, u := range units {
+			if strings.HasPrefix(u.Name, "gbc/instances/all") {
+				inst++
+			}
+		}
+		if name == "generics" && inst < 2 {
+			t.Errorf("%s: instances in %d unit, want a split", name, inst)
 		}
 		exe := filepath.Join(t.TempDir(), "prog")
 		if err := BuildBinary(res.Out, exe, BuildOptions{Opt: "-O1", LeakCheck: true}); err != nil {

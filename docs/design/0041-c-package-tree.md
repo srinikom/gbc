@@ -312,9 +312,8 @@ comma-ok compares) is defined once, with external linkage, in
 C name; prototypes (and `extern` zero values) are in the program header,
 after forward typedefs of the structs that helpers define (map entries,
 goroutine starts, defer frames). The instance files are compiled as one
-unit (`gbc/instances`, which includes each file): unresolved question 6
-(one compilation per instance or batches) is left to T13's measurements,
-and batching keeps the number of compilations as before plus one. The
+unit (`gbc/instances`, which includes each file); since T13 they are
+batched by size (question 6, "Measurements (T13)"). The
 type definitions stay in the headers, guarded (`GBC_DEF_`), since they
 are not link symbols. Generic function instances stay in their generic's
 package's unit, where they were already defined once. Still `static` per
@@ -469,6 +468,41 @@ the tree and compares the executables byte for byte, builds and runs
 `ninja release`, and checks the compilation database. It is skipped
 when ninja is not installed.
 
+### Measurements (T13, 2026-12-03)
+
+`bench/buildtime.sh` times cold (empty cache), warm (unchanged) and
+one-line-edit builds; `bench/module_gen.py` generates the 50-package
+module (150 Go files, 4,301 lines, Go input), `bench/instances_gen.py`
+a program with 3,002 instances. Against gbc just before M51 (c2ed868),
+8 cores, medians of 3 (full tables: docs/performance.md, "C package
+tree builds"):
+
+| build | before M51 | after M51 |
+|---|---|---|
+| 50 packages, cold | 5.54 s | 6.76 s |
+| 50 packages, warm | 4.83 s | 1.58 s |
+| 50 packages, body edit | 5.61 s | 2.40 s |
+| 50 packages, exported type edit | 5.47 s | 6.30 s |
+| bench programs, warm | 0.11–1.40 s | 0.05–0.62 s |
+| bench programs, cold | 0.27–2.26 s | 0.31–2.48 s |
+| 3,002 instances, cold | 33.5 s | 42.6 s |
+
+Warm and body-edit builds are 2–3× faster. Cold builds and exported-type
+edits are slower (+22% and +15% on the module): three units per package
+instead of one, each including every package header through
+`gbc/program.h`, and helpers that used to be `static` per unit and
+dropped when unused are now compiled once each, out of line, whether
+used or not (docs/limitations.md). Splitting `program.h` (the T10 plan
+change request) addresses the exported-type case.
+
+Question 6, on the instance program: one unit for all 3,002 instance
+files 91.5 s (the longest compilation of the build, run alone on one
+core); one unit per instance 203 s (a unit's fixed cost 3,002 times);
+batches of 64 instances 42.8 s, of 400 41.4 s; batches split at
+`UnitSplitBytes` (256 KB, as a Go file's unit: `gbc/instances/all.c`,
+`all#2.c`, …) 42.6 s, chosen so one rule splits all generated C.
+`TestUnitSplit` checks that instances split at a lowered size.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the
@@ -476,5 +510,6 @@ top). Still open:
 
 4. Do we keep the 256 KB split once units follow files? (Answered in T7: kept, per file; see "One C file per Go file".)
 6. Does one-file-per-instance compile fast enough for programs with
-   thousands of instances, or are instances batched per package? (M51
-   T13 measures it.)
+   thousands of instances, or are instances batched per package?
+   (Answered in T13: neither; instance files are compiled in batches of
+   up to 256 KB of C, see "Measurements (T13)".)

@@ -28,7 +28,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   standard library in the C tree; a clash of two file paths is reported
   as an error. Every unit still includes `gbc/program.h`, which includes
   every package header, so changing an exported type recompiles every
-  user unit, not only importers (a body edit recompiles one unit). The
+  user unit, not only importers (a body edit recompiles one unit), and
+  cold builds are slower than before M51 (50-package module +22%, a
+  program with 3,002 generic and composite instances 33.5 → 42.6 s:
+  helpers formerly static per unit, compiled only where used, are now
+  compiled once each whether used or not; docs/performance.md). The
   object cache is never trimmed automatically: user units add entries on
   every edit (`gbc clean -cache`).
 * Translator (M14): see "Still rejected" in
