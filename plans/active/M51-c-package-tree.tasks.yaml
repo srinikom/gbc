@@ -58,16 +58,23 @@ tasks:
     acceptance:
       - "binary size before/after recorded"
       - "leak check and sanitizers green"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "named types' helpers defined once with external linkage in their package (f41b23c); 0041 'Helpers of named types (T5)'"
+      - "binary size before/after (gbc build, 23 bench programs, 8 module fixtures, run/std_strings, generics, maps_own, context_tree): file 2,087,528 -> 2,087,096 bytes (-0.02%), .text 937,479 -> 939,445 (+0.21%), per program -288..+816 bytes of .text (table in 0041)"
+      - "leak check: TestRunFixtures and TestPkgRunFixtures (every fixture built with the leak check): ok"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (175.2 s); make tsan (TestRunFixtures): ok (69.7 s)"
+      - "make check green on 2026-12-03 (driver 1355.8 s), including TestReleaseOneFile and TestReleaseFixtures after keeping the one-file program's helpers static"
   - id: T6
     description: "Composite helpers and generic instances emitted once, one file per instance under `gbc/instances/`, external linkage (review Q3)."
     deps: [T5]
     acceptance:
       - "`TestInstancesOnce`: each instance defined once in the link"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T7
     description: "One C file per Go file (review Q1), with the size split kept or dropped (Q4, decided here from measurements)."

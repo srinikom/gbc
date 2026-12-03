@@ -1,7 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1) done. T5 in progress (helpers of named types into their package, external linkage).
+- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c) done. T6 in progress (composite helpers and generic instances once, under gbc/instances/).
 - Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
 - Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
@@ -27,3 +27,4 @@
 - 2026-12-02 T2: mangling (2392fe1). Old prefixes merged a/b_c and a_b/c (link failure); instance names merged util.T from two packages (C type conflict). Both fixed and covered by testdata/pkgs/run/samename. Corrected T1's table: the program-wide counters are T4-T6's, not T2's.
 - 2026-12-03 T3: per-package headers (90c1494). Shared composite and instance definitions are emitted guarded (GBC_DEF_) in every header that holds them by value, until T6 gives them their own files.
 - 2026-12-03 T4: private headers (571f5e1). With helpers still shared, a function or type a helper uses counts as public, so private headers mostly hold unexported variables until T5.
+- 2026-12-03 T5: named-type helpers in their package (f41b23c); size neutral. First make check failed the release tests: the one-file program got both the static and the external copy of each moved helper; unit bodies now take a oneFile flag.
