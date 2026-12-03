@@ -196,7 +196,7 @@ func main() {
 	if got != "two!\ntwo!\n<nil>\n" {
 		t.Errorf("after changing the embedded file the build printed %q", got)
 	}
-	if !strings.Contains(trace, "cache hit  rt") || !strings.Contains(trace, "cache hit  std/embed/embed.c ") {
+	if !strings.Contains(trace, "cache hit  gbc/runtime/rt_1.c ") || !strings.Contains(trace, "cache hit  std/embed/embed.c ") {
 		t.Errorf("second build did not reuse the cached runtime and embed units:\n%s", trace)
 	}
 }

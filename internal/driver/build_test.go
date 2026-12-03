@@ -2,7 +2,6 @@ package driver
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,10 +81,10 @@ func TestBuildUnitError(t *testing.T) {
 		t.Fatalf("want the rt unit and a package unit, have %d units", len(units))
 	}
 	last := len(units) - 1
-	lastFile := fmt.Sprintf("%02d_%s.c", last, unitFileName(units[last].Name))
+	lastFile := units[last].Name
 	for _, c := range []struct{ pattern, unit string }{
-		{"*" + lastFile + "*", fmt.Sprintf("unit %s (%s)", units[last].Name, lastFile)}, // one unit fails
-		{"*.c*", "unit rt (00_rt.c)"}, // every unit fails: the first is reported
+		{"*" + lastFile + "*", "unit " + lastFile + ":"}, // one unit fails
+		{"*.c*", "unit gbc/runtime/rt_1.c:"},             // every unit fails: the first is reported
 	} {
 		tmp := t.TempDir()
 		t.Setenv("TMPDIR", tmp)
@@ -125,7 +124,7 @@ func TestUnitSplit(t *testing.T) {
 		}
 		parts := 0
 		for _, u := range units {
-			if u.Name == pkg || strings.HasPrefix(u.Name, pkg+"#") {
+			if u.Name == pkg || strings.HasPrefix(u.Name, strings.TrimSuffix(pkg, ".c")+"#") {
 				parts++
 			}
 		}

@@ -23,6 +23,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
   cold; `-explain` shows the GBC lines made from the error's Go line and
   the enclosing function's inferred signature, not a full GBC listing.
+* C package tree (M51, 0041): user packages whose import path starts
+  with `gbc/` or `std/` share directories with the generated runtime and
+  standard library in the C tree; a clash of two file paths is reported
+  as an error. Every unit still includes `gbc/program.h`, which depends
+  on the whole program (closure environments, shared helpers).
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),

@@ -6,7 +6,9 @@
 //	gbc check [flags] <file.go|dir>...   type, move and borrow check only
 //	gbc build [flags] <file.go|dir>...   compile to an executable
 //	gbc run   [flags] <file.go|dir>...   compile and run
-//	gbc emit-c <file.go|dir>...          print generated C
+//	gbc emit-c [-tree dir] <file.go|dir>...
+//	                                     print generated C (as one file;
+//	                                     -tree: write the C tree instead)
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
 //	gbc translate [-o dir] [-clone] [-rc] <file.go|dir>...
@@ -113,7 +115,9 @@ commands:
   check    type, move and borrow check only (a library package too)
   build    compile to an executable (-o name)
   run      compile and run
-  emit-c   print generated C
+  emit-c   print generated C as one file (-tree dir: write the C tree,
+           one file per Go file and a header per package, into dir;
+           docs/design/0041-c-package-tree.md)
   ir       print the intermediate representation
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)
@@ -146,6 +150,9 @@ flags (build/run):
                parallel jobs, a slower build and up to ~20% faster code
                (docs/design/0027-build-cache.md)
   -keep-c f    also write the generated C source to f
+  -work dir    build in dir and keep it: the C tree and the objects (dir
+               must be missing, empty or an earlier -work directory,
+               which is emptied first)
   -panic s     panic strategy: unwind (default; deferred calls and
                destructors run, recover works) or abort (print and exit)
   -sched s     goroutine runtime: user (default; goroutines multiplexed
@@ -194,6 +201,8 @@ func main() {
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
 	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
+	work := fs.String("work", "", "build/run: keep the build directory (the C tree and objects) here")
+	tree := fs.String("tree", "", "emit-c: write the C tree (one file per Go file, headers per package) into this directory")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
 	if fs.NArg() == 0 {
@@ -248,6 +257,7 @@ func main() {
 		bopts.Trace = os.Stderr
 	}
 	bopts.Release = *release
+	bopts.Work = *work
 	// Go input: debug information, so that #line directives let
 	// debuggers, addr2line and sanitizer reports name Go lines (M47 T8)
 	bopts.Debug = gres.Lang == translate.LangGo
@@ -269,6 +279,13 @@ func main() {
 			fmt.Println(f.String())
 		}
 	case "emit-c":
+		if *tree != "" {
+			if err := driver.WriteTree(res.Out, *tree); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		}
 		fmt.Print(res.C)
 	case "build":
 		name := *out

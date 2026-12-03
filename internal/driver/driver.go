@@ -236,6 +236,10 @@ type BuildOptions struct {
 	Sanitize  bool   // AddressSanitizer + UBSan
 	TSan      bool   // ThreadSanitizer (exclusive with Sanitize)
 	KeepC     string // if non-empty, also write the C source here
+	// Work, if set, is the build directory, kept after the build: the C
+	// tree (docs/design/0041-c-package-tree.md decision 1) and the
+	// objects. It must be missing, empty or an earlier work directory.
+	Work string
 	// PanicAbort selects the abort panic strategy: a panic prints its
 	// message and exits; no deferred call or destructor runs
 	// (docs/design/0009-panics.md). The default unwinds.
@@ -303,11 +307,17 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if opt == "" {
 		opt = "-O2"
 	}
-	dir, err := os.MkdirTemp("", "gbc-build-")
-	if err != nil {
+	dir := opts.Work
+	if dir == "" {
+		tmp, err := os.MkdirTemp("", "gbc-build-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		dir = tmp
+	} else if err := prepareWork(dir); err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
 	if opts.KeepC != "" {
 		if err := os.WriteFile(opts.KeepC, []byte(c.C), 0o644); err != nil {
 			return err
@@ -381,17 +391,13 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if cache != nil {
 		ccPath, ccVersion = ccIdentity(cc)
 	}
-	// the per-package headers the units include (docs/design/0041); a
-	// stdlib unit's cache key covers them, as its source includes them
+	// the C tree (docs/design/0041); a stdlib unit's cache key covers
+	// the headers and files, as its source includes them
+	if err := writeTree(c, dir); err != nil {
+		return err
+	}
 	var headers strings.Builder
 	for _, h := range append(append([]codegen.Header{}, c.Headers...), c.Files...) {
-		p := filepath.Join(dir, filepath.FromSlash(h.Path))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(p, []byte(h.Src), 0o644); err != nil {
-			return err
-		}
 		fmt.Fprintf(&headers, "%s\n%d\n%s", h.Path, len(h.Src), h.Src)
 	}
 	sem := make(chan struct{}, jobs)
@@ -401,18 +407,9 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	// last and would otherwise wait for a free job
 	for i := len(c.Units) - 1; i >= 0; i-- {
 		u := c.Units[i]
-		base := fmt.Sprintf("%02d_%s", i, unitFileName(u.Name))
-		if u.Std {
-			// a stdlib package's index varies between programs; its file
-			// name (recorded in the object) must not, or a cached object
-			// would differ from a freshly compiled one
-			base = "std_" + unitFileName(u.Name)
-		}
-		cfile := filepath.Join(dir, base+".c")
-		if err := os.WriteFile(cfile, []byte(u.Src), 0o644); err != nil {
-			wg.Wait()
-			return err
-		}
+		// the unit's path in the tree, recorded in the object: the same
+		// in every program, so a cached object equals a fresh one
+		base := strings.TrimSuffix(u.Name, ".c")
 		// gcc runs in dir with relative names, so no temporary path ends
 		// up in the objects and builds are reproducible
 		objs[i] = base + ".o"
@@ -446,7 +443,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 			cmd := exec.Command(cc, args...)
 			cmd.Dir = dir
 			if outb, err := cmd.CombinedOutput(); err != nil {
-				errs[i] = fmt.Errorf("C compiler failed on unit %s (%s.c): %v\n%s", name, base, err, outb)
+				errs[i] = fmt.Errorf("C compiler failed on unit %s: %v\n%s", name, err, outb)
 				return
 			}
 			if key != "" {
@@ -475,15 +472,67 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	return nil
 }
 
-// unitFileName turns a unit name (a package path) into a file name.
-func unitFileName(name string) string {
-	var b strings.Builder
-	for _, r := range name {
-		if r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('_')
+// workMarker marks a directory gbc wrote as a work directory: a later
+// build may empty it.
+const workMarker = ".gbc-work"
+
+// prepareWork makes dir an empty work directory: it must be missing,
+// empty, or a work directory gbc wrote (then its contents are removed).
+func prepareWork(dir string) error {
+	ents, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else if len(ents) > 0 {
+		if _, err := os.Stat(filepath.Join(dir, workMarker)); err != nil {
+			return fmt.Errorf("work directory %s is not empty and was not written by gbc", dir)
+		}
+		for _, e := range ents {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
 		}
 	}
-	return b.String()
+	return os.WriteFile(filepath.Join(dir, workMarker), []byte("written by gbc; emptied by the next build into this directory\n"), 0o644)
+}
+
+// WriteTree writes the C tree of a program into dir (gbc emit-c -tree,
+// docs/design/0041-c-package-tree.md decision 1): dir must be missing,
+// empty or an earlier work directory.
+func WriteTree(c *codegen.Output, dir string) error {
+	if err := prepareWork(dir); err != nil {
+		return err
+	}
+	return writeTree(c, dir)
+}
+
+// writeTree writes the headers, files and units at their tree paths.
+func writeTree(c *codegen.Output, dir string) error {
+	seen := map[string]bool{}
+	write := func(path, src string) error {
+		if seen[path] {
+			// a user package under gbc/ or std/ can take a generated path
+			return fmt.Errorf("two generated C files at %s", path)
+		}
+		seen[path] = true
+		p := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(p, []byte(src), 0o644)
+	}
+	for _, h := range append(append([]codegen.Header{}, c.Headers...), c.Files...) {
+		if err := write(h.Path, h.Src); err != nil {
+			return err
+		}
+	}
+	for _, u := range c.Units {
+		if err := write(u.Name, u.Src); err != nil {
+			return err
+		}
+	}
+	return nil
 }

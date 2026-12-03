@@ -336,12 +336,45 @@ Code with no source file (a package's variable initializer) goes to
 `<package directory>/_package.c` (Go ignores files named `_*`, so no Go
 file can take the name), method value thunks to `gbc/program.c`.
 
-Question 4 (keep the 256 KB split?): kept, per file (`parse.c#2`). A
+Question 4 (keep the 256 KB split?): kept, per file (`parse#2.c`). A
 generated one-file program of 600 functions (13,211 lines, 3.3 MB of C)
 builds in 4.0 s with the split (13 units) and 14.8 s without (2 units),
 three runs each, 8 cores, `gbc build` defaults: one large file would
 again be the longest compilation and leave the other jobs idle.
 `TestCTreeLayout` checks the placement and the part naming.
+
+### Tree on disk (T8, 2026-12-03)
+
+`gbc build -work DIR` builds in `DIR` and keeps it (the C tree and the
+objects next to their sources); `gbc emit-c -tree DIR` writes the tree
+without compiling; `gbc emit-c` still prints the one-file program. Beyond
+the layout of decision 1:
+
+* every unit starts with `#include "gbc/runtime/gbc_rt.h"` (the build
+  switches and the runtime and stdlib declarations, `Output.Prelude`)
+  and `#include "gbc/program.h"` (what has no package header yet:
+  closure environments, shared helpers, instance prototypes); the
+  runtime's own units `gbc/runtime/rt_N.c` and `gbc/runtime/std.c` stay
+  self-contained, so their cache keys do not depend on the program;
+* the instance files are compiled through `gbc/instances/all.c`; an
+  instance whose name is over 120 bytes (nested type arguments) is in
+  `h<16 hex>.c`, a hash of the name, as file names are limited to 255
+  bytes;
+* unit names are the tree paths, so `-x` and compiler errors name
+  `example.com/app/util/parse.c` and objects record a path that does
+  not depend on the program (stdlib objects stay cacheable);
+* `DIR` must be missing, empty or an earlier work directory (marked by
+  `.gbc-work`), which is emptied first: a stale file from another
+  program never stays in the tree. A directory gbc did not write is
+  refused, not emptied;
+* two generated files at one path (a user package whose import path
+  starts with `gbc/` or `std/` and a file named like a generated one)
+  are an error, not an overwrite.
+
+`TestCTreeDeterministic` builds three programs with `GBC_JOBS=1` and `8`
+and checks that the two trees (sources and objects) are byte-identical,
+the programs run, `emit-c -tree` writes the same sources, a rewritten
+tree loses stale files and a foreign directory is refused.
 
 ## Unresolved questions
 

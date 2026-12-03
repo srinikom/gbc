@@ -29,6 +29,9 @@ func TestInstancesOnce(t *testing.T) {
 			}
 			files := 0
 			for _, f := range r.Out.Files {
+				if f.Path == "gbc/runtime/gbc_rt.h" || f.Path == "gbc/program.h" {
+					continue // the headers every unit includes (T8)
+				}
 				if !strings.HasPrefix(f.Path, "gbc/instances/") || !strings.HasSuffix(f.Path, ".c") {
 					t.Errorf("unexpected file %s", f.Path)
 				}
