@@ -238,6 +238,36 @@ names; `TestMangleStable` (internal/driver) checks that two compiles give
 identical C and that a package gets the same names alone and inside a
 larger program. Fixture: `testdata/pkgs/run/samename`.
 
+### Per-package headers (T3, 2026-12-03)
+
+`codegen.Output.Headers` holds one header per package of the program
+(and per package it imports), at `<import path>/<last element>.h`
+(`std/<path>/…` for the standard library, `gbc/prelude/prelude.h` for the
+prelude), in dependency order. `gbc build` writes them into its build
+directory and compiles the units with `-I.`. A header has:
+
+* an include guard `GBC_H_<prefix>` and `#include`s of the headers of
+  the packages it imports (`types.Package.Imports`, in import order),
+  plus any other package owning a type its layouts hold by value (the
+  prelude);
+* forward typedefs of every generated type it names;
+* the layouts of the package's named types, after the definitions of the
+  composite types and generic instances they hold by value; those are
+  shared (they have no single owning package until T6), so each is
+  wrapped in `#ifndef GBC_DEF_<name>` and may appear in several headers;
+* `extern` declarations of the package's variables and prototypes of its
+  functions that another unit calls (others stay `static` in their unit).
+
+For now every header holds all of its package's types (exported or not)
+and variables; T4 moves the private ones to `pkg_impl.h`. The units still
+include one program header after the package headers, for what T4–T6 have
+not moved yet: composite types and instances (guarded as above), closure
+environments, the prototypes of unit-local functions, helpers and type
+descriptors; that header includes every package header, so a user unit's
+input still depends on the whole program. A stdlib unit's cache key
+covers the headers. `gbc emit-c` and `-release` (one C file) are
+unchanged. `TestPkgHeaders` compiles each header on its own.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

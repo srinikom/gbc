@@ -29,11 +29,15 @@ func (g *gen) rcBlock(elem *types.Type) string {
 	if u.Kind == types.Named && u.Name.Underlying.Kind != types.Struct {
 		u = u.Name.Underlying
 	}
+	var deps []string
 	switch u.Kind {
 	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
 		g.define(u)
+		deps = append(deps, c)
 	}
-	fmt.Fprintf(&g.defs, "typedef struct %s { int64_t strong; int64_t weak; %s v; } %s;\n", name, c, name)
+	text := fmt.Sprintf("typedef struct %s { int64_t strong; int64_t weak; %s v; } %s;\n", name, c, name)
+	g.defs.WriteString(text)
+	g.cdefs = append(g.cdefs, &cdef{name: name, text: text, deps: deps})
 	return name
 }
 

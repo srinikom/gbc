@@ -3,6 +3,7 @@ package types
 import (
 	"go/ast"
 	"go/token"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,6 +24,10 @@ type Package struct {
 	Std    bool   // standard-library package (docs/design/0014-stdlib.md)
 	Prefix string // C name prefix ("" for package main)
 	Scope  *Scope
+	// Imports are the program packages it imports, in the order of their
+	// first import declaration (the compiler-provided packages, which
+	// have no source, are not listed).
+	Imports []*Package
 
 	specs []*globalSpec // package-level var specs in declaration order
 	// InitOrder lists the variable initializers in initialization order.
@@ -159,6 +164,9 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 	if name == "_" || name == "." {
 		c.unsupported(imp.Pos(), "blank or dot import")
 		return
+	}
+	if !slices.Contains(c.pkgObj.Imports, p) {
+		c.pkgObj.Imports = append(c.pkgObj.Imports, p)
 	}
 	if prev := c.pkg.Insert(name, &PkgName{Name: name, Path: path, Pkg: p}); prev != nil {
 		if pk, ok := prev.(*PkgName); !ok || pk.Path != path {

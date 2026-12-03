@@ -35,6 +35,8 @@ type gen struct {
 	defs    strings.Builder // type definitions
 	defined map[string]bool
 	queue   []*types.Type
+	cdefs   []*cdef           // the struct definitions, in dependency order (per-package headers)
+	fwdLine map[string]string // C type name -> its forward typedef
 
 	protos  strings.Builder
 	helpers strings.Builder
@@ -161,11 +163,17 @@ type Output struct {
 	// runtime ("rt"), the standard-library runtime ("std") if used, then
 	// one per package, each including the shared program header.
 	Units []Unit
+	// Headers are the per-package headers the units include
+	// (docs/design/0041-c-package-tree.md decision 2), in dependency order.
+	Headers []Header
+	// Prelude is what every unit has before the headers: the build
+	// switches and the runtime (and stdlib) declarations.
+	Prelude string
 }
 
 // Generate returns the C source for prog.
 func Generate(prog *ir.Program) *Output {
-	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{},
+	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{}, fwdLine: map[string]string{},
 		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[*types.Package][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
 	g.computeNoPanic()
 	funcs := reachable(prog)
@@ -177,8 +185,13 @@ func Generate(prog *ir.Program) *Output {
 	// the shared header, defined in their package's unit
 	var globals strings.Builder
 	gdefs := map[*types.Package]*strings.Builder{}
+	externs := map[*types.Package]*strings.Builder{} // per-package headers
 	for _, v := range prog.Globals {
 		fmt.Fprintf(&globals, "extern %s %s;\n", g.ctype(v.Type), globalName(v))
+		if externs[v.Pkg] == nil {
+			externs[v.Pkg] = &strings.Builder{}
+		}
+		fmt.Fprintf(externs[v.Pkg], "extern %s %s;\n", g.ctype(v.Type), globalName(v))
 		if gdefs[v.Pkg] == nil {
 			gdefs[v.Pkg] = &strings.Builder{}
 			g.unit(v.Pkg)
@@ -224,22 +237,53 @@ func Generate(prog *ir.Program) *Output {
 		defines += "#define GBC_THREADS 1\n"
 	}
 	std := g.usesStd()
-	var prog_ strings.Builder // program declarations shared by every unit
-	prog_.WriteString(f2i)
-	prog_.WriteString("\n/* ---- types ---- */\n")
-	prog_.WriteString(g.fwd.String())
-	prog_.WriteString(g.defs.String())
-	prog_.WriteString(g.envs.String())
+	var one strings.Builder // program declarations of the one-file program
+	one.WriteString(f2i)
+	one.WriteString("\n/* ---- types ---- */\n")
+	one.WriteString(g.fwd.String())
+	one.WriteString(g.defs.String())
+	one.WriteString(g.envs.String())
 	if globals.Len() > 0 {
-		prog_.WriteString("\n/* ---- package-level variables ---- */\n")
-		prog_.WriteString(globals.String())
+		one.WriteString("\n/* ---- package-level variables ---- */\n")
+		one.WriteString(globals.String())
 	}
-	prog_.WriteString("\n/* ---- prototypes ---- */\n")
+	one.WriteString("\n/* ---- prototypes ---- */\n")
 	// the one-file program declares every function static (gcc may
 	// inline it anywhere and drop it when unused); units only those no
-	// other unit calls
-	progOne := prog_.String() + g.funcProtos(funcs, mainPkg, true)
-	prog_.WriteString(g.funcProtos(funcs, mainPkg, false))
+	// other unit calls, the others in their package's header
+	progOne := one.String() + g.funcProtos(funcs, mainPkg, true, nil)
+	pkgProtos := map[*types.Package]*strings.Builder{}
+	unitProtos := g.funcProtos(funcs, mainPkg, false, pkgProtos)
+	var hpkgs []*types.Package
+	for _, p := range g.unitOrder {
+		if p != nil {
+			hpkgs = append(hpkgs, p)
+		}
+	}
+	for _, v := range prog.Globals {
+		hpkgs = append(hpkgs, v.Pkg)
+	}
+	headers := g.pkgHeaders(hpkgs, pkgProtos, externs)
+	// the program declarations every unit includes after the package
+	// headers (until M51 T4-T6 move them): composite types, closure
+	// environments, the prototypes of functions only their own unit calls,
+	// helpers and type descriptors
+	var prog_ strings.Builder
+	prog_.WriteString(f2i)
+	prog_.WriteString("\n/* ---- package headers ---- */\n")
+	for _, h := range headers {
+		fmt.Fprintf(&prog_, "#include \"%s\"\n", h.Path)
+	}
+	prog_.WriteString("\n/* ---- types ---- */\n")
+	prog_.WriteString(g.fwd.String())
+	for _, d := range g.cdefs {
+		if d.owner == nil {
+			fmt.Fprintf(&prog_, "#ifndef GBC_DEF_%s\n#define GBC_DEF_%s\n%s#endif\n", d.name, d.name, d.text)
+		}
+	}
+	prog_.WriteString(g.envs.String())
+	prog_.WriteString("\n/* ---- prototypes ---- */\n")
+	prog_.WriteString(unitProtos)
 	var progTail strings.Builder
 	progTail.WriteString(g.protos.String())
 	progTail.WriteString("\n/* ---- helpers ---- */\n")
@@ -270,7 +314,7 @@ func Generate(prog *ir.Program) *Output {
 		return b.String()
 	}
 
-	out := &Output{}
+	out := &Output{Headers: headers}
 	// the one-file program (gbc emit-c, -release) includes the runtime as
 	// written, its definitions static, so gcc can inline and constant-fold
 	// them into the program and drop what it does not use
@@ -294,6 +338,7 @@ func Generate(prog *ir.Program) *Output {
 		out.Units = append(out.Units, Unit{Name: "std", Src: defines + rtDecl + stdImpl, Runtime: true})
 		header += stdDecl
 	}
+	out.Prelude = header
 	header += prog_.String()
 	for _, pkg := range g.unitOrder {
 		for part := range g.units[pkg] {
@@ -520,7 +565,8 @@ func (g *gen) ctype(t *types.Type) string {
 		name = "gbc_" + g.id(t)
 	}
 	g.keys[k] = name
-	fmt.Fprintf(&g.fwd, "typedef struct %s %s;\n", name, name)
+	g.fwdLine[name] = fmt.Sprintf("typedef struct %s %s;\n", name, name)
+	g.fwd.WriteString(g.fwdLine[name])
 	g.queue = append(g.queue, t)
 	return name
 }
@@ -542,6 +588,7 @@ func (g *gen) define(t *types.Type) {
 	g.defined[k] = true
 	name := g.ctype(t)
 	var b strings.Builder
+	var deps []string
 	byValue := func(m *types.Type) string {
 		c := g.ctype(m)
 		u := m
@@ -551,6 +598,7 @@ func (g *gen) define(t *types.Type) {
 		switch u.Kind {
 		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
 			g.define(u)
+			deps = append(deps, c)
 		}
 		return c
 	}
@@ -591,6 +639,7 @@ func (g *gen) define(t *types.Type) {
 	}
 	b.WriteString("};\n")
 	g.defs.WriteString(b.String())
+	g.cdefs = append(g.cdefs, &cdef{name: name, text: b.String(), owner: defOwner(t), deps: deps})
 }
 
 // ---- functions ----
@@ -799,7 +848,7 @@ func (g *gen) placeFuncs(funcs []*ir.Func) {
 // specialize it as it did when a program was one file; one referenced
 // from another part or from a shared helper (which any unit may
 // instantiate) is external.
-func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool) string {
+func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool, perPkg map[*types.Package]*strings.Builder) string {
 	shared := idents(g.helpers.String())
 	used := map[*strings.Builder]map[string]bool{}
 	for _, pkg := range g.unitOrder {
@@ -823,6 +872,11 @@ func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool)
 		}
 		if !external || oneFile {
 			b.WriteString("static ")
+		} else if pkg := fn.Src.Pkg; perPkg != nil && pkg != nil {
+			if perPkg[pkg] == nil {
+				perPkg[pkg] = &strings.Builder{}
+			}
+			perPkg[pkg].WriteString(g.funcSig(fn) + ";\n")
 		}
 		b.WriteString(g.funcSig(fn) + ";\n")
 	}

@@ -377,6 +377,19 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if cache != nil {
 		ccPath, ccVersion = ccIdentity(cc)
 	}
+	// the per-package headers the units include (docs/design/0041); a
+	// stdlib unit's cache key covers them, as its source includes them
+	var headers strings.Builder
+	for _, h := range c.Headers {
+		p := filepath.Join(dir, filepath.FromSlash(h.Path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, []byte(h.Src), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(&headers, "%s\n%d\n%s", h.Path, len(h.Src), h.Src)
+	}
 	sem := make(chan struct{}, jobs)
 	var wg sync.WaitGroup
 	// start the last units first: units are listed dependencies first, so
@@ -400,7 +413,8 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		// up in the objects and builds are reproducible
 		objs[i] = base + ".o"
 		codeArgs := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections")
-		args := append(append([]string{}, codeArgs...), "-c", "-o", base+".o", base+".c")
+		// -I.: headers include each other by their paths in the tree
+		args := append(append([]string{}, codeArgs...), "-I.", "-c", "-o", base+".o", base+".c")
 		if opts.Debug {
 			// outside the cache key: it makes the object independent of
 			// the temporary directory, as the key assumes
@@ -408,7 +422,11 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		}
 		key := ""
 		if cache != nil && (u.Runtime || u.Std) {
-			key = cacheKey(u.Src, ccPath, ccVersion, append(codeArgs, base+".c"))
+			src := u.Src
+			if u.Std {
+				src += headers.String()
+			}
+			key = cacheKey(src, ccPath, ccVersion, append(codeArgs, base+".c"))
 			if cache.get(key, filepath.Join(dir, base+".o")) {
 				trace("cache hit  %s (%s)\n", u.Name, key[:16])
 				continue

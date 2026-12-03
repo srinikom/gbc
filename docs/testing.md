@@ -367,6 +367,19 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestExplain` (M47 T14): `testdata/gosrc/explain` gives the same error
   with and without `-explain`; only `-explain` adds the `in GBC:` and
   `inferred:` notes. `TestWithoutComment` covers comment stripping.
+* C package tree (M51, docs/design/0041-c-package-tree.md):
+  `TestMangleCollisions` (T2, internal/types) decodes package prefixes
+  and identifiers back over 20,000 random inputs and checks that whole
+  names split uniquely on adversarial ones; `TestMangleStable` (T2) gets
+  identical C from two compiles and the same names for a package alone
+  and inside a larger program; `TestPkgHeaders` (T3) compiles every
+  package header of the module fixtures and two run fixtures on its own
+  (twice, for the include guards) and checks that, outside the shared
+  definitions, it defines only its own package's types. Fixture
+  `testdata/pkgs/run/samename`: packages with the same name (`util`) or
+  formerly colliding paths (`a/b_c`, `a_b/c`) declaring the same names,
+  closures, `wg.Go`, and generic instances over each `util.T` and
+  `[]util.T`.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
