@@ -157,16 +157,23 @@ tasks:
     deps: [T8]
     acceptance:
       - "`TestCTreeStandalone`: building with ninja alone gives an identical binary (skipped when ninja is not installed)"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "build.ninja (units, link, release target) and compile_commands.json written into every tree from gbc's own flags (5362301); 0041 'Standalone build files (T12)'"
+      - "TestCTreeStandalone (ninja 1.13.2 installed, ran): pkgs/run/samename (defaults), run/std_strconv.go (-g -leakcheck), run/maps.go (-O1 -panic=abort -sched=threads): ninja's executable byte-identical to gbc's; ninja release builds a program printing the .out; one database entry per unit with the tree's directory: PASS"
+      - "manual: gbc emit-c -tree e testdata/run/maps.go; cd e && ninja: builds and runs maps"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestReleaseFixtures': ok (207.2 s); make tsan: ok (86.8 s)"
+      - "make check green on 2026-12-03 (driver 1533.5 s)"
   - id: T13
     description: "Compile-time measurements: cold, warm and one-line-edit builds for bench programs and a 50-package module; docs/performance.md."
     deps: [T10, T11]
     acceptance:
       - "numbers recorded"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T14
     description: "Docs. 0041 implementation notes, 0027 update (resolves its user-package question), README, testing.md."
