@@ -19,10 +19,14 @@ tasks:
     deps: [T1]
     acceptance:
       - "fail fixtures `directives_bad.go`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "directive.Validate + translator wiring (c3d1735); 0040 'Validation (T2)'"
+      - "fail fixture testdata/translate/fail/directives_bad.go: 25 annotated errors (unknown with and without suggestion, placement, malformed args, missing parameter/receiver/field, non-pointer weak, non-struct borrows, non-mutex guards, self-guard, closer on non-Close, recv on a function, duplicates, param pinned twice, shared/shared sync and clone/take conflicts, inside an expression, misplaced); valid directives alongside give no error; go vet passes: TestTranslateFail/directives_bad PASS"
+      - "gbc build on the fixture reports each error at its Go line and column"
+      - "make check green on 2026-12-03 (driver 1609.8 s; TestCorpus exempts directives_bad*.go after the first run failed on it)"
   - id: T3
     description: "Stale directives. After inference, a directive that changed nothing is a warning (`-strict`: error). Needs first: any directive."
     deps: [T1]
@@ -43,7 +47,9 @@ tasks:
     acceptance:
       - "run: pinned exported API keeps its modes when the body changes"
       - "fail: `ref` pin on a mutated parameter"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T6
     description: "`//gbc:clone` on a statement (the `-clone` rewrite, per site)"
