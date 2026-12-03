@@ -359,15 +359,21 @@ $ ./gbc translate prog.go   # rewrite an ordinary Go program into GBC
 $ ./gbc translate -rc -o out/ ./goprog   # opt in to rc[cell[T]] sharing
 ```
 
-Builds compile the generated C as several units in parallel: the
-runtime, each standard-library package and each of your packages
-(docs/design/0027-build-cache.md). The runtime's and standard library's
-objects are cached in `$GBC_CACHE` (default: the user cache directory's
-`gbc` subdirectory), keyed by their C source, the C compiler and its
-flags, so a rebuild compiles only your packages. Splitting costs some
-run time (gcc cannot inline the runtime into your code across units);
-`-release` compiles the whole program as one C file, without the cache,
-for the fastest program.
+The generated C is a tree (docs/design/0041-c-package-tree.md): one C
+file per Go source file at its import path
+(`example.com/app/util/parse.c`), a public and a private header per
+package, the runtime under `gbc/runtime/` and the helpers of generic and
+composite types under `gbc/instances/`, with `#line` directives back to
+your source. `gbc build` compiles the files in parallel and caches every
+object in `$GBC_CACHE` (default: the user cache directory's `gbc`
+subdirectory), keyed by the file, the headers it includes, the C
+compiler and its flags (docs/design/0027-build-cache.md): a rebuild
+after editing a function body compiles one file. `-work dir` keeps the
+tree with a `build.ninja` and a `compile_commands.json`, so ninja alone
+rebuilds the same binary and clangd can read the C. Separate files cost
+some run time (gcc cannot inline across them); `-release` compiles the
+tree as one translation unit (`release.c`), without the cache, for the
+fastest program.
 
 `gbc translate` (docs/design/0016-translator.md) infers how each function
 uses its parameters and inserts the borrows GBC needs:

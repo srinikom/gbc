@@ -157,6 +157,21 @@ Release-mode speed must stay within noise of today's single file
 
 ## Implementation notes (M51)
 
+Summary (2026-12-03, T1–T13). A build writes the tree of decision 1:
+`<package dir>/<file>.c` per Go file (split at 256 KB as `<file>#2.c`;
+code without a file in `_package.c`), `<pkg>.h` and `<pkg>_impl.h` per
+package, `gbc/runtime/` (`gbc_rt.h`, `rt_N.c`, `std.c`),
+`gbc/instances/` (one file per instance, compiled in 256 KB batches
+`all.c`, `all#2.c`), `gbc/program.h` (what has no package header yet),
+`release.c`, `build.ninja` and `compile_commands.json`. Names are a
+collision-free mangling of import paths (T2). Every helper of a named
+type or instance is defined once with external linkage (T5, T6). Every
+unit is cached by its source and transitive includes (T10). What is
+still open: `gbc/program.h` includes every package header, so an
+exported-type change recompiles every unit and cold builds are slower
+than before M51 (T13; plan change request in progress/M51); the status
+line above is changed at close-out.
+
 ### Inventory of the per-program header (T1, 2026-12-02)
 
 Every user unit today is `defines + runtime declarations + [stdlib
