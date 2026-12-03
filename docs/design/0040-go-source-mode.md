@@ -401,6 +401,11 @@ the statement that produced it. Positions in `gbc` files and the
 standard library are left alone. Errors in imported packages of the
 module name their own Go file (`testdata/gosrc/fail/pkgerr`).
 
+**Sources stay untouched (T7).** Go-source builds only read user files
+(`os.ReadFile` through the overlay); lowered text, objects and caches
+live in memory, `$GBC_CACHE` and the output path. `TestGoSourceUnchanged`
+runs the CLI on a read-only package and compares hashes and mtimes.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

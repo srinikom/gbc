@@ -327,6 +327,10 @@ README.md §Testing and `make help`. Fixture conventions:
   module, must get a matching diagnostic and no other line may.
   `TestToGoPositions` checks the remap of compile diagnostics (inserted
   text maps to its insertion point; other files are untouched).
+  `TestGoSourceUnchanged` (M47 T7) builds the `gbc` command and runs
+  `check`, `build` (with and without `-o`) and `run` on a read-only copy
+  of `testdata/gosrc/mixed`; every file's hash, size, mode and mtime and
+  the directory listing must be identical afterwards.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
