@@ -430,6 +430,19 @@ library, which has no file on disk, keeps C lines.
 Go source; statuses are unchanged, and the run takes about as long
 (translation and checking dominate either way).
 
+**Lowering cache (T12).** Successful lowerings are stored in the cache
+directory's `lowered/` (the object cache's directory: `$GBC_CACHE`,
+`off`, `gbc clean -cache` empties both). An entry is looked up by the gbc
+executable's hash, the translator flags and the absolute root paths; it
+records every file the translation read (Go files, `gbc` files beside
+them, `go.mod`) with its SHA-256, and each package directory's Go files
+with and without the `gbc` tag. A hit requires all of them unchanged
+(mtimes are not used), restores the lowered text and its position maps,
+and skips translation; `gbc build -x` prints `lowering cache hit` or
+`miss`. Failed translations are not cached. Debug builds use
+`-fdebug-prefix-map` for the temporary directory (outside the object
+cache key), so cold and warm builds produce identical binaries.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

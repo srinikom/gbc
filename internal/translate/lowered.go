@@ -1,6 +1,11 @@
 package translate
 
-import "sort"
+import (
+	"bytes"
+	"encoding/gob"
+	"fmt"
+	"sort"
+)
 
 // Lowered is one translated file before formatting (0040 decision 1, M47
 // T3). Its GBC text is built by source edits of the Go input
@@ -79,4 +84,60 @@ func lineCol(src []byte, off int) (int, int) {
 		}
 	}
 	return line, off - start + 1
+}
+
+// loweredWire is the stored form of a Lowered (EncodeLowered).
+type loweredWire struct {
+	GoFile, Name, Pkg string
+	Src               []byte
+	Segs              [][4]int // out, in, n, inserted (0/1)
+}
+
+// EncodeLowered serializes lowered files with their position maps (the
+// lowering cache, M47 T12).
+func EncodeLowered(ls []*Lowered) ([]byte, error) {
+	ws := make([]loweredWire, len(ls))
+	for i, l := range ls {
+		w := loweredWire{GoFile: l.GoFile, Name: l.Name, Pkg: l.Pkg, Src: l.Src}
+		for _, s := range l.r.segs {
+			ins := 0
+			if s.inserted {
+				ins = 1
+			}
+			w.Segs = append(w.Segs, [4]int{s.out, s.in, s.n, ins})
+		}
+		ws[i] = w
+	}
+	var b bytes.Buffer
+	if err := gob.NewEncoder(&b).Encode(ws); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// DecodeLowered restores EncodeLowered's files; goSrc returns the
+// current contents of a Go file (the caller has checked they are the
+// ones the files were lowered from).
+func DecodeLowered(data []byte, goSrc func(name string) ([]byte, error)) ([]*Lowered, error) {
+	var ws []loweredWire
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&ws); err != nil {
+		return nil, err
+	}
+	out := make([]*Lowered, len(ws))
+	for i, w := range ws {
+		src, err := goSrc(w.GoFile)
+		if err != nil {
+			return nil, err
+		}
+		r := &rendered{}
+		r.text.Write(w.Src)
+		for _, s := range w.Segs {
+			if s[0] < 0 || s[2] < 0 || s[0]+s[2] > len(w.Src) || s[1] < 0 || (s[3] == 0 && s[1]+s[2] > len(src)) {
+				return nil, fmt.Errorf("lowered %s: segment out of range", w.Name)
+			}
+			r.segs = append(r.segs, seg{out: s[0], in: s[1], n: s[2], inserted: s[3] == 1})
+		}
+		out[i] = &Lowered{GoFile: w.GoFile, Name: w.Name, Pkg: w.Pkg, Src: w.Src, r: r, goSrc: src}
+	}
+	return out, nil
 }

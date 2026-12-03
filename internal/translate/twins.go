@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gbc/internal/gofiles"
@@ -192,4 +193,35 @@ func funcSig(fd *ast.FuncDecl) string {
 		}
 	}
 	return s
+}
+
+// inputs lists the files and directories the translation depends on
+// (Result.Inputs, Result.Dirs).
+func (t *translator) inputs() (files, dirs []string) {
+	if len(t.roots) > 0 && strings.HasPrefix(t.roots[0], virtualRoot) {
+		return nil, nil
+	}
+	seenF, seenD := map[string]bool{}, map[string]bool{}
+	addF := func(p string) {
+		if abs, err := filepath.Abs(p); err == nil && !seenF[abs] {
+			seenF[abs] = true
+			files = append(files, abs)
+		}
+	}
+	for _, n := range t.names {
+		addF(n)
+		if abs, err := filepath.Abs(filepath.Dir(n)); err == nil && !seenD[abs] {
+			seenD[abs] = true
+			dirs = append(dirs, abs)
+			for _, g := range gbcOnlyFiles(abs) {
+				addF(g)
+			}
+		}
+	}
+	if t.mod.root != "" {
+		addF(filepath.Join(t.mod.root, "go.mod"))
+	}
+	sort.Strings(files)
+	sort.Strings(dirs)
+	return files, dirs
 }

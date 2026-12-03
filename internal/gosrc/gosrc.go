@@ -13,6 +13,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,12 @@ type Options struct {
 	// Check compiles like gbc check: the root package may be a library
 	// and no code is generated for it (driver.CheckPaths).
 	Check bool
+	// Cache selects the cache directory as driver.BuildOptions.Cache
+	// does ("" for $GBC_CACHE or the user cache directory, "off"); Go
+	// input's lowered files are kept there (M47 T12).
+	Cache string
+	// Trace, if set, receives lowering cache hits and misses (gbc -x).
+	Trace io.Writer
 }
 
 // Result is a compilation and how its input was read.
@@ -64,6 +71,11 @@ func Compile(paths []string, opts Options) *Result {
 		return &Result{Result: compileGBC(paths, nil, opts), Lang: lang}
 	}
 	start := time.Now()
+	key := lowerCacheKey(paths, opts.Translate)
+	if lowered, ok := cacheGet(opts.Cache, key); ok {
+		trace(opts.Trace, "lowering cache hit  %s (%s)\n", strings.Join(paths, " "), key[:16])
+		return compileLowered(paths, lowered, opts, time.Since(start))
+	}
 	tr, err := translate.Translate(paths, opts.Translate)
 	lowerTime := time.Since(start)
 	if err != nil {
@@ -82,8 +94,23 @@ func Compile(paths []string, opts Options) *Result {
 		r.Lang, r.Lowered = translate.LangGo, tr.Lowered
 		return r
 	}
+	if key != "" && len(tr.Inputs) > 0 {
+		trace(opts.Trace, "lowering cache miss %s (%s)\n", strings.Join(paths, " "), key[:16])
+		cachePut(opts.Cache, key, tr)
+	}
+	return compileLowered(paths, tr.Lowered, opts, lowerTime)
+}
+
+func trace(w io.Writer, format string, args ...any) {
+	if w != nil {
+		fmt.Fprintf(w, format, args...)
+	}
+}
+
+// compileLowered compiles Go input from its lowered files.
+func compileLowered(paths []string, lowered []*translate.Lowered, opts Options, lowerTime time.Duration) *Result {
 	ov := frontend.Overlay{}
-	for _, l := range tr.Lowered {
+	for _, l := range lowered {
 		abs, err := filepath.Abs(l.GoFile)
 		if err != nil {
 			return failed(err.Error())
@@ -94,11 +121,11 @@ func Compile(paths []string, opts Options) *Result {
 	if opts.Check {
 		res = driver.CheckPathsOverlay(paths, ov)
 	} else {
-		res = driver.Compile(paths, driver.CompileOptions{Overlay: ov, Lines: goLines(tr.Lowered)})
+		res = driver.Compile(paths, driver.CompileOptions{Overlay: ov, Lines: goLines(lowered)})
 	}
 	res.Timing["lower-go"] = lowerTime
-	toGoPositions(res.Diags, tr.Lowered)
-	return &Result{Result: res, Lang: translate.LangGo, Lowered: tr.Lowered}
+	toGoPositions(res.Diags, lowered)
+	return &Result{Result: res, Lang: translate.LangGo, Lowered: lowered}
 }
 
 // goLines maps positions in lowered files to their Go file (absolute,

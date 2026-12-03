@@ -218,7 +218,11 @@ func main() {
 	}
 	// Go or GBC input (docs/design/0040-go-source-mode.md); check
 	// accepts a library package too (0031)
-	gres := gosrc.Compile(fs.Args(), gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}})
+	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}}
+	if *trace {
+		gopts.Trace = os.Stderr // lowering cache hits and misses (M47 T12)
+	}
+	gres := gosrc.Compile(fs.Args(), gopts)
 	res := gres.Result
 	if cmd == "ir" && !res.OK() && res.Prog != nil {
 		// show the IR the borrow checker rejected, for debugging

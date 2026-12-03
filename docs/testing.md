@@ -359,6 +359,11 @@ README.md §Testing and `make help`. Fixture conventions:
   and `lib/textkit` through its Go client `textkit.gomain` plus `gbc
   check` on the library): each is read as Go, without the GBC fallback,
   and prints what `go run` prints.
+  `TestLoweringCache` (M47 T12): miss then hit; a hit gives the same C,
+  position maps and a byte-identical binary; rewriting a file with the
+  same content still hits; an edited Go file, edited `gbc` twin, new or
+  removed file, other flags or edited `go.mod` misses once, then hits;
+  `gbc build -x` prints the miss and the hit.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

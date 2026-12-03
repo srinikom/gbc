@@ -263,6 +263,11 @@ type BuildOptions struct {
 	Debug bool
 }
 
+// debugPrefixMap keeps the temporary build directory out of debug
+// information (DW_AT_comp_dir), so debug builds are reproducible (M47
+// T12: cold and warm builds produce identical binaries).
+func debugPrefixMap(dir string) string { return "-fdebug-prefix-map=" + dir + "=." }
+
 // jobs is the effective number of parallel C compilations.
 func (o BuildOptions) jobs() int {
 	if o.Jobs > 0 {
@@ -350,6 +355,9 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 			return err
 		}
 		args := append(append([]string{}, flags...), "-o", absOut, "main.c", "-lm")
+		if opts.Debug {
+			args = append(args, debugPrefixMap(dir))
+		}
 		trace("cd %s && %s %s\n", dir, cc, strings.Join(args, " "))
 		cmd := exec.Command(cc, args...)
 		cmd.Dir = dir
@@ -393,6 +401,11 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		objs[i] = base + ".o"
 		codeArgs := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections")
 		args := append(append([]string{}, codeArgs...), "-c", "-o", base+".o", base+".c")
+		if opts.Debug {
+			// outside the cache key: it makes the object independent of
+			// the temporary directory, as the key assumes
+			args = append(args, debugPrefixMap(dir))
+		}
 		key := ""
 		if cache != nil && (u.Runtime || u.Std) {
 			key = cacheKey(u.Src, ccPath, ccVersion, append(codeArgs, base+".c"))

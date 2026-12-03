@@ -341,6 +341,24 @@ medians 0.183 vs 0.189 s). Interface type descriptors gained an `eq`
 function for comparable dynamic types (context keys): one small helper
 per such type that becomes an interface value.
 
+### Lowering cache (M47 T12, 2026-12-02)
+
+`gbc check` of Go input, cold (empty `lowered/` cache) and warm (the
+lowered files reused), x86-64 Linux, wall time of the command:
+
+| input | cold (s) | warm (s) |
+|---|---|---|
+| testdata/translate/mod/inventory (-clone, 2 packages) | 1.22 | 0.33-0.37 |
+| testdata/translate/life.go | 0.23 | 0.08 |
+| testdata/translate/server.go | 0.13 | 0.06 |
+| testdata/translate/lexer.go | 0.13 | 0.06 |
+
+A hit skips translation, including the translator's own GBC check of
+its output; the compilation proper still runs. Debug builds (Go input,
+`-g`) now map the temporary build directory away
+(`-fdebug-prefix-map`), so cold, warm and cache-off builds are
+byte-identical.
+
 ### Scheduler scaling (M25, 2026-11-16)
 
 Per-worker run queues with work stealing, WaitGroup and timers off the

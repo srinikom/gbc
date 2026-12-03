@@ -64,6 +64,11 @@ type Result struct {
 	// diagnostics at Go positions. Set whenever the translator produced
 	// output, also when Errors is non-empty after checking.
 	Lowered []*Lowered
+	// Inputs are the files the translation read (Go files, gbc-tagged
+	// files beside them, go.mod) and Dirs the package directories, as
+	// absolute paths, sorted: what a cached lowering depends on (M47
+	// T12). Empty for in-memory sources.
+	Inputs, Dirs []string
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
@@ -407,6 +412,7 @@ func (t *translator) run() *Result {
 	for _, d := range gdiags {
 		res.Errors = append(res.Errors, t.explain(outs, d))
 	}
+	res.Inputs, res.Dirs = t.inputs()
 	for i, r := range outs {
 		text := []byte(r.text.String())
 		res.Lowered = append(res.Lowered, &Lowered{GoFile: t.names[i], Name: t.outName(i), Src: text, Pkg: t.srcPkgs[t.pkgOfFile[i]].path, r: r, goSrc: t.srcs[i]})
