@@ -171,14 +171,21 @@ tasks:
     deps: [T10, T11]
     acceptance:
       - "numbers recorded"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "numbers recorded: docs/performance.md 'C package tree builds (M51 T13)' (bench/buildtime.sh, gbc c2ed868 vs M51, 8 cores, medians of 3) and 0041 'Measurements (T13)' (2654c45)"
+      - "50-package module (bench/module_gen.py, Go input): cold 5.54 -> 6.76 s, warm 4.83 -> 1.58 s, body edit 5.61 -> 2.40 s, exported-type edit 5.47 -> 6.30 s; 23 bench programs: warm 0.11-1.40 -> 0.05-0.62 s, cold 0.27-2.26 -> 0.31-2.48 s"
+      - "Q6 (bench/instances_gen.py, 3,002 instances, cold): before M51 33.5 s; one unit 91.5 s; one per instance 203.3 s; batches of 64 42.8 s, of 400 41.4 s; 256 KB batches (implemented) 42.6 s; TestUnitSplit checks the instance split: PASS"
+      - "regressions recorded in docs/limitations.md (cold +22% on the module, instance-heavy +27%)"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestReleaseFixtures': ok (199.6 s); make tsan: ok (81.4 s); make check green on 2026-12-03 (driver 1666.4 s)"
   - id: T14
     description: "Docs. 0041 implementation notes, 0027 update (resolves its user-package question), README, testing.md."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13]
     acceptance:
       - "docs"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
