@@ -1,8 +1,9 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 done (f66b69d), T2 done (2392fe1): injective, program-independent C names. T3 in progress (per-package public header).
-- Found on the way (maintenance fixes, progress/maintenance.md): closures in same-named packages shared an environment struct (7c6c648); context.go fixture raced (2e1cb78). Still open: the checker's instance key (typeKey) renders composite type arguments by package name, so Wrap[[]xu.T] and Wrap[[]yu.T] are merged and the program is rejected; maintenance fix next.
+- T1 (f66b69d), T2 (2392fe1), T3 (90c1494) done. T4 in progress (pkg_impl.h: private types, variables and prototypes leave pkg.h).
+- Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
+- Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
@@ -24,3 +25,4 @@
 - Planned in the Go source mode review; approved by the human.
 - 2026-12-02 T1: inventory table in 0041 (f66b69d). Finding: gbc_tN, environment and descriptor names come from program-wide counters; T2 must replace them for per-package stability.
 - 2026-12-02 T2: mangling (2392fe1). Old prefixes merged a/b_c and a_b/c (link failure); instance names merged util.T from two packages (C type conflict). Both fixed and covered by testdata/pkgs/run/samename. Corrected T1's table: the program-wide counters are T4-T6's, not T2's.
+- 2026-12-03 T3: per-package headers (90c1494). Shared composite and instance definitions are emitted guarded (GBC_DEF_) in every header that holds them by value, until T6 gives them their own files.

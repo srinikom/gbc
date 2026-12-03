@@ -30,16 +30,23 @@ tasks:
     deps: [T1, T2]
     acceptance:
       - "each run fixture compiles with per-package headers"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-02
-    evidence: []
+    evidence:
+      - "per-package headers (codegen.Output.Headers, written by gbc build, included by every unit) (90c1494); design notes in 0041 'Per-package headers (T3)'"
+      - "go test ./internal/driver -run 'TestRunFixtures|TestPkgRunFixtures': ok (every run fixture and module fixture compiles and runs with the headers)"
+      - "TestPkgHeaders: each header of the 8 module fixtures, run/generics.go and run/std_strings.go compiles alone (twice) and defines only its package's types: PASS"
+      - "make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/std_|TestRunFixtures/generic': ok"
+      - "make check green on 2026-12-03 (driver 1467.9 s)"
   - id: T4
     description: "Private header (`pkg_impl.h`) for the package's own files."
     deps: [T3]
     acceptance:
       - "as T3"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T5
     description: "Helpers of named types move to their package (external linkage) instead of `static` copies per unit."
