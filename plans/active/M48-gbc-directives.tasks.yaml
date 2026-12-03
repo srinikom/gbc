@@ -102,16 +102,16 @@ tasks:
     deps: [T8]
     acceptance:
       - "run under both schedulers and tsan"
-    status: in_progress
-    owner: agent
-    since: 2026-12-03
+    status: blocked
     evidence: []
   - id: T10
     description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
     deps: [T8]
     acceptance:
       - "tree with parent pointers and doubly linked list: no leak under `-leakcheck`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T11
     description: "`//gbc:guards f...` on a `sync.Mutex` field: which fields move into `mutex[struct{...}]`"
