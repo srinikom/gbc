@@ -457,6 +457,35 @@ function, unless the error is on the declaration itself
 class-2 divergent site (decision 2) needs the directives of M48 and is
 left to it.
 
+## Implementation notes (M48)
+
+### Directive parser (T1, 2026-12-03)
+
+`internal/directive.Collect` returns a Go file's `//gbc:` directives in
+source order, each with its name, arguments (split at spaces; a quoted
+argument, as in `//gbc:unsupported "why"`, is unquoted) and target:
+
+* a directive on the lines directly above (in the comment group's last
+  run of consecutive lines, as `//go:` directives and doc comments) or
+  at the end of the first line of a target attaches to the outermost
+  target starting on that line;
+* targets: a function or method (`*ast.FuncDecl`), a type or var/const
+  spec (a lone `type T ...` attaches to its spec; in a `type ( ... )`
+  group, to each spec), a struct field, an interface method, and a
+  statement in a block or case clause (including function literals'
+  bodies);
+* a directive inside an expression (a multi-line composite literal or
+  call, also at the end of an expression's line) is an error; so is one
+  attached to nothing (an import, a parameter, a closing brace, a blank
+  line before the target) and a malformed one (upper-case or empty
+  name, unterminated string). `// gbc:x`, with a space, is an ordinary
+  comment, as with `//go:`.
+
+What each directive means, where it is allowed and whether its name
+exists is the consumers' business (validation, did-you-mean: T2).
+`internal/directive` tests: every placement, the rejected ones, and
+`Collect` over the 500 Go files under `testdata/` with no error.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

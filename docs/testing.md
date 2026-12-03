@@ -303,6 +303,12 @@ README.md §Testing and `make help`. Fixture conventions:
   writing-files, temporary-files-and-directories, signals,
   environment-variables), so `make gobyexample` reports them as manifest
   updates; M40 owns those entries.
+* `//gbc:` directives (0040, M48): `internal/directive` tests
+  `TestPlacements` (each placement: declaration, type and value specs,
+  struct field, interface method, statement, trailing and above),
+  `TestMisplaced` (inside an expression, attached to nothing,
+  malformed) and `TestCorpus` (`Collect` over every Go file under
+  `testdata/`).
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);
