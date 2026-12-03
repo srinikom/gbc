@@ -27,7 +27,7 @@ func (g *gen) drecType(ts []*types.Type) string {
 	h.Write([]byte(body))
 	name := fmt.Sprintf("gbc_drec_%08x", h.Sum32())
 	return g.helper(name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "typedef struct { %s } %s;\n", body, name)
+		fmt.Fprintf(b, "typedef struct %s { %s } %s;\n", name, body, name)
 	})
 }
 

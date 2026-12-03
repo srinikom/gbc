@@ -375,7 +375,10 @@ README.md §Testing and `make help`. Fixture conventions:
   and inside a larger program; `TestPkgHeaders` (T3) compiles every
   package header of the module fixtures and two run fixtures on its own
   (twice, for the include guards) and checks that, outside the shared
-  definitions, it defines only its own package's types. Fixture
+  definitions, it defines only its own package's types (a private
+  header, no exported one: T4). `TestInstancesOnce` (T6) builds four
+  programs at `-O0` and checks with `nm` that every helper of a composite
+  type or generic instance is one global definition. Fixture
   `testdata/pkgs/run/samename`: packages with the same name (`util`) or
   formerly colliding paths (`a/b_c`, `a_b/c`) declaring the same names,
   closures, `wg.Go`, and generic instances over each `util.T` and

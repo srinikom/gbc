@@ -29,7 +29,7 @@ func (g *gen) mapEnt(mt *types.Type) string {
 	name := "gbc_ment_" + g.id(u)
 	kt, vt := g.ctype(u.Key), g.ctype(u.Elem)
 	return g.helper(name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "typedef struct { uint64_t h; %s k; %s v; } %s;\n", kt, vt, name)
+		fmt.Fprintf(b, "typedef struct %s { uint64_t h; %s k; %s v; } %s;\n", name, kt, vt, name)
 	})
 }
 

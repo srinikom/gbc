@@ -57,7 +57,7 @@ func HeaderPath(p *types.Package) string {
 	return dir + "/" + dir[strings.LastIndex(dir, "/")+1:] + ".h"
 }
 
-var typeNameRe = regexp.MustCompile(`\b(?:T_[A-Za-z0-9_]+|gbc_t[0-9]+)\b`)
+var typeNameRe = regexp.MustCompile(`\b(?:T_[A-Za-z0-9_]+|gbc_x[0-9a-f]{16})\b`)
 
 // pkgHeaders builds the public and private headers of every package in
 // pkgs (and of the packages they import): the public ones in dependency

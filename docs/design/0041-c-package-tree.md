@@ -299,6 +299,30 @@ of these helpers, but an external helper is not dropped or inlined the
 way an unused or small `static` one was. No benchmark has shown a need
 for `static inline` copies yet (decision 4).
 
+### Instances (T6, 2026-12-03)
+
+Composite types (slices, arrays, maps, tuples, unnamed structs, …) are
+named by a hash of their type, written with import paths:
+`gbc_x<16 hex digits>` (the first 8 bytes of SHA-256), replacing the
+program-wide counter `gbc_tN`, so these names no longer depend on the
+program either. Every helper of a composite type or of a generic type
+instance (and the zero value a map lookup returns, whose address
+comma-ok compares) is defined once, with external linkage, in
+`gbc/instances/<id>.c`, where `<id>` is the type's hash or the instance's
+C name; prototypes (and `extern` zero values) are in the program header,
+after forward typedefs of the structs that helpers define (map entries,
+goroutine starts, defer frames). The instance files are compiled as one
+unit (`gbc/instances`, which includes each file): unresolved question 6
+(one compilation per instance or batches) is left to T13's measurements,
+and batching keeps the number of compilations as before plus one. The
+type definitions stay in the headers, guarded (`GBC_DEF_`), since they
+are not link symbols. Generic function instances stay in their generic's
+package's unit, where they were already defined once. Still `static` per
+unit: helpers keyed by type descriptors (`tdrop`, `tfmt`, `teq`,
+`tclone`, interface conversions), goroutine entries and closure
+trampolines. `TestInstancesOnce` checks with `nm` that each instance
+symbol is one global definition.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

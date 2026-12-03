@@ -380,7 +380,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	// the per-package headers the units include (docs/design/0041); a
 	// stdlib unit's cache key covers them, as its source includes them
 	var headers strings.Builder
-	for _, h := range c.Headers {
+	for _, h := range append(append([]codegen.Header{}, c.Headers...), c.Files...) {
 		p := filepath.Join(dir, filepath.FromSlash(h.Path))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return err
