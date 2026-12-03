@@ -8,6 +8,7 @@
 package driver
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -316,7 +317,9 @@ func (opts BuildOptions) UserSched() bool {
 
 // BuildBinary compiles a program's C units and links them into an
 // executable at out (docs/design/0027-build-cache.md).
-func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
+// compileFlags returns the C compiler and the code flags of a build
+// with opts: what every compile and the link use.
+func compileFlags(c *codegen.Output, opts BuildOptions) (string, []string) {
 	cc := opts.CC
 	if cc == "" {
 		cc = os.Getenv("CC")
@@ -327,22 +330,6 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	opt := opts.Opt
 	if opt == "" {
 		opt = "-O2"
-	}
-	dir := opts.Work
-	if dir == "" {
-		tmp, err := os.MkdirTemp("", "gbc-build-")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(tmp)
-		dir = tmp
-	} else if err := prepareWork(dir); err != nil {
-		return err
-	}
-	if opts.KeepC != "" {
-		if err := os.WriteFile(opts.KeepC, []byte(c.C), 0o644); err != nil {
-			return err
-		}
 	}
 	flags := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w"}
 	if opts.Debug {
@@ -373,6 +360,35 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	case opts.Sanitize:
 		flags = append([]string{"-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-fno-sanitize-recover=undefined"}, flags...)
 	}
+	return cc, flags
+}
+
+func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
+	cc, flags := compileFlags(c, opts)
+	dir := opts.Work
+	if dir == "" {
+		tmp, err := os.MkdirTemp("", "gbc-build-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		dir = tmp
+	} else if err := prepareWork(dir); err != nil {
+		return err
+	}
+	if opts.KeepC != "" {
+		if err := os.WriteFile(opts.KeepC, []byte(c.C), 0o644); err != nil {
+			return err
+		}
+	}
+	// the C tree (docs/design/0041) and the files that build it without
+	// gbc (decision 7)
+	if err := writeTree(c, dir); err != nil {
+		return err
+	}
+	if err := writeBuildFiles(c, dir, cc, flags, opts.Debug, filepath.Base(out)); err != nil {
+		return err
+	}
 	var traceMu sync.Mutex
 	trace := func(format string, args ...any) {
 		if opts.Trace != nil {
@@ -390,10 +406,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := writeTree(c, dir); err != nil {
-			return err
-		}
-		args := append(append([]string{}, flags...), "-fwhole-program", "-I.", "-o", absOut, "release.c", "-lm")
+		args := append(releaseArgs(flags), "-o", absOut, "release.c", "-lm")
 		if opts.Debug {
 			args = append(args, debugPrefixMap(dir))
 		}
@@ -416,10 +429,6 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if cache != nil {
 		ccPath, ccVersion = ccIdentity(cc)
 	}
-	// the C tree (docs/design/0041)
-	if err := writeTree(c, dir); err != nil {
-		return err
-	}
 	inc := includes(c)
 	sem := make(chan struct{}, jobs)
 	var wg sync.WaitGroup
@@ -434,8 +443,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		// gcc runs in dir with relative names, so no temporary path ends
 		// up in the objects and builds are reproducible
 		objs[i] = base + ".o"
-		codeArgs := append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections")
-		// -I.: headers include each other by their paths in the tree
+		codeArgs := unitArgs(flags)
 		args := append(append([]string{}, codeArgs...), "-I.", "-c", "-o", base+".o", base+".c")
 		if opts.Debug {
 			// outside the cache key: it makes the object independent of
@@ -482,7 +490,7 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if err != nil {
 		return err
 	}
-	args := append(append(append([]string{}, flags...), "-Wl,--gc-sections", "-o", absOut), objs...)
+	args := append(append(linkArgs(flags), "-o", absOut), objs...)
 	args = append(args, "-lm")
 	trace("cd %s && %s %s\n", dir, cc, strings.Join(args, " "))
 	link := exec.Command(cc, args...)
@@ -548,6 +556,93 @@ func includes(c *codegen.Output) func(src string) string {
 	}
 }
 
+// unitArgs are the flags compiling a unit (before -I. -c -o); the
+// sections let the link drop what no unit uses.
+func unitArgs(flags []string) []string {
+	return append(append([]string{}, flags...), "-ffunction-sections", "-fdata-sections")
+}
+
+// linkArgs are the flags linking the units' objects (before -o).
+func linkArgs(flags []string) []string {
+	return append(append([]string{}, flags...), "-Wl,--gc-sections")
+}
+
+// releaseArgs are the flags compiling and linking release.c (before -o).
+func releaseArgs(flags []string) []string {
+	return append(append([]string{}, flags...), "-fwhole-program", "-I.")
+}
+
+// writeBuildFiles writes build.ninja and compile_commands.json into the
+// tree in dir (docs/design/0041-c-package-tree.md decision 7): the
+// commands gbc build runs, so ninja alone rebuilds the same binary
+// (exe, in dir; "ninja release" builds exe.release from release.c), and
+// tools that read a compilation database (clangd) see every unit.
+func writeBuildFiles(c *codegen.Output, dir, cc string, flags []string, debug bool, exe string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	esc := strings.NewReplacer("$", "$$", " ", "$ ", ":", "$:", "\n", "$\n").Replace // a path
+	val := strings.NewReplacer("$", "$$", "\n", "$\n").Replace                       // a variable's value
+	quote := func(args []string) string {
+		q := make([]string, len(args))
+		for i, a := range args {
+			q[i] = shellQuote(a)
+		}
+		return strings.Join(q, " ")
+	}
+	prefixMap := ""
+	if debug {
+		// gbc maps its build directory to "."; ninja maps its own
+		prefixMap = " '-fdebug-prefix-map='\"$$PWD\"'=.'"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# generated by gbc; do not edit (docs/design/0041-c-package-tree.md)\n")
+	fmt.Fprintf(&b, "# ninja: build %s; ninja release: build %s.release\n\n", exe, exe)
+	fmt.Fprintf(&b, "cc = %s\n", val(shellQuote(cc)))
+	fmt.Fprintf(&b, "cflags = %s\n", val(quote(unitArgs(flags))))
+	fmt.Fprintf(&b, "ldflags = %s\n", val(quote(linkArgs(flags))))
+	fmt.Fprintf(&b, "relflags = %s\n\n", val(quote(releaseArgs(flags))))
+	fmt.Fprintf(&b, "rule cc\n  command = $cc $cflags -I. -MD -MF $out.d -c -o $out $in%s\n  depfile = $out.d\n  deps = gcc\n  description = CC $in\n\n", prefixMap)
+	fmt.Fprintf(&b, "rule link\n  command = $cc $ldflags -o $out $in -lm\n  description = LINK $out\n\n")
+	fmt.Fprintf(&b, "rule release\n  command = $cc $relflags -MD -MF $out.d -o $out $in -lm%s\n  depfile = $out.d\n  deps = gcc\n  description = CC $out\n\n", prefixMap)
+	type entry struct {
+		Directory string   `json:"directory"`
+		File      string   `json:"file"`
+		Arguments []string `json:"arguments"`
+		Output    string   `json:"output"`
+	}
+	var db []entry
+	var objs []string
+	for _, u := range c.Units {
+		obj := strings.TrimSuffix(u.Name, ".c") + ".o"
+		objs = append(objs, esc(obj))
+		fmt.Fprintf(&b, "build %s: cc %s\n", esc(obj), esc(u.Name))
+		args := append(append([]string{cc}, unitArgs(flags)...), "-I.", "-c", "-o", obj, u.Name)
+		db = append(db, entry{Directory: abs, File: u.Name, Arguments: args, Output: obj})
+	}
+	fmt.Fprintf(&b, "\nbuild %s: link %s\n", esc(exe), strings.Join(objs, " "))
+	fmt.Fprintf(&b, "build %s.release: release release.c\n", esc(exe))
+	fmt.Fprintf(&b, "build release: phony %s.release\n", esc(exe))
+	fmt.Fprintf(&b, "default %s\n", esc(exe))
+	if err := os.WriteFile(filepath.Join(dir, "build.ninja"), []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	j, err := json.MarshalIndent(db, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "compile_commands.json"), append(j, '\n'), 0o644)
+}
+
+// shellQuote quotes s for sh when it has characters sh would interpret.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_=.,/+%@") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // workMarker marks a directory gbc wrote as a work directory: a later
 // build may empty it.
 const workMarker = ".gbc-work"
@@ -576,13 +671,18 @@ func prepareWork(dir string) error {
 }
 
 // WriteTree writes the C tree of a program into dir (gbc emit-c -tree,
-// docs/design/0041-c-package-tree.md decision 1): dir must be missing,
-// empty or an earlier work directory.
-func WriteTree(c *codegen.Output, dir string) error {
+// docs/design/0041-c-package-tree.md decision 1), with build.ninja and
+// compile_commands.json for a build with opts of the executable exe:
+// dir must be missing, empty or an earlier work directory.
+func WriteTree(c *codegen.Output, dir string, opts BuildOptions, exe string) error {
 	if err := prepareWork(dir); err != nil {
 		return err
 	}
-	return writeTree(c, dir)
+	if err := writeTree(c, dir); err != nil {
+		return err
+	}
+	cc, flags := compileFlags(c, opts)
+	return writeBuildFiles(c, dir, cc, flags, opts.Debug, exe)
 }
 
 // writeTree writes the headers, files and units at their tree paths.

@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -136,7 +137,7 @@ func TestCTreeDeterministic(t *testing.T) {
 		want       []string // paths the tree must have
 	}{
 		{"pkgs/run/samename", "pkgs/run/samename.out", []string{
-			"gbc/runtime/gbc_rt.h", "gbc/runtime/rt_1.c", "gbc/program.h", "gbc/instances/all.c",
+			"build.ninja", "release.c", "gbc/runtime/gbc_rt.h", "gbc/runtime/rt_1.c", "gbc/program.h", "gbc/instances/all.c",
 			"example.com/samename/main.c", "example.com/samename/samename.h",
 			"example.com/samename/x/util/util.c", "example.com/samename/x/util/util.h",
 			"example.com/samename/a/b_c/p.c", "example.com/samename/a_b/c/p.c"}},
@@ -162,6 +163,10 @@ func TestCTreeDeterministic(t *testing.T) {
 				}
 				trees = append(trees, readTree(t, work))
 			}
+			// compile_commands.json names the tree's absolute directory
+			for _, tr := range trees {
+				delete(tr, "compile_commands.json")
+			}
 			if d := diffTrees(trees[0], trees[1]); d != "" {
 				t.Errorf("GBC_JOBS=1 and 8 trees differ: %s", d)
 			}
@@ -176,15 +181,17 @@ func TestCTreeDeterministic(t *testing.T) {
 				}
 			}
 			emit := filepath.Join(t.TempDir(), "tree")
-			if err := WriteTree(r.Out, emit); err != nil {
+			if err := WriteTree(r.Out, emit, BuildOptions{Opt: "-O0"}, "prog"); err != nil {
 				t.Fatal(err)
 			}
-			if d := diffTrees(trees[0], readTree(t, emit)); d != "" {
+			emitted := readTree(t, emit)
+			delete(emitted, "compile_commands.json")
+			if d := diffTrees(trees[0], emitted); d != "" {
 				t.Errorf("emit-c -tree differs from the build's sources: %s", d)
 			}
 			// rewriting an earlier tree empties it first
 			os.WriteFile(filepath.Join(emit, "stale.c"), []byte("x"), 0o644)
-			if err := WriteTree(r.Out, emit); err != nil {
+			if err := WriteTree(r.Out, emit, BuildOptions{Opt: "-O0"}, "prog"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(emit, "stale.c")); err == nil {
@@ -198,7 +205,7 @@ func TestCTreeDeterministic(t *testing.T) {
 	if !r.OK() {
 		t.Fatal(r.Diags.String())
 	}
-	err := WriteTree(r.Out, foreign)
+	err := WriteTree(r.Out, foreign, BuildOptions{}, "prog")
 	if err == nil || !strings.Contains(err.Error(), "not written by gbc") {
 		t.Errorf("a directory gbc did not write: %v", err)
 	}
@@ -304,6 +311,11 @@ func TestReleaseUnity(t *testing.T) {
 			if _, ok := rel["release.c"]; !ok {
 				t.Fatal("no release.c in the -release tree")
 			}
+			// the build files hold the directory and the flags (-O2, -O0)
+			for _, tr := range []map[string]string{rel, unit} {
+				delete(tr, "compile_commands.json")
+				delete(tr, "build.ninja")
+			}
 			if d := diffTrees(rel, unit); d != "" {
 				t.Errorf("-release and unit build trees differ: %s", d)
 			}
@@ -313,6 +325,76 @@ func TestReleaseUnity(t *testing.T) {
 			}
 			if m := regexp.MustCompile(`(?m) [TD] ((F_|M_|gbc_drop_)\w+)$`).FindSubmatch(nm); m != nil {
 				t.Errorf("%s has external linkage in the release binary", m[1])
+			}
+		})
+	}
+}
+
+// TestCTreeStandalone (M51 T12, docs/design/0041 decision 7): the tree
+// gbc build -work leaves has a build.ninja from which ninja alone builds
+// a byte-identical executable (with -g too: both map the build
+// directory to "."), and "ninja release" the -release one; and a
+// compile_commands.json with one entry per unit. Skipped without ninja.
+func TestCTreeStandalone(t *testing.T) {
+	ninja, err := exec.LookPath("ninja")
+	if err != nil {
+		t.Skip("ninja not installed")
+	}
+	root := repoRoot(t)
+	for _, c := range []struct {
+		input, out string
+		opts       BuildOptions
+	}{
+		{"pkgs/run/samename", "pkgs/run/samename.out", BuildOptions{}},
+		{"run/std_strconv.go", "run/std_strconv.out", BuildOptions{Debug: true, LeakCheck: true}},
+		{"run/maps.go", "run/maps.out", BuildOptions{Opt: "-O1", PanicAbort: true, Sched: "threads"}},
+	} {
+		t.Run(c.input, func(t *testing.T) {
+			r := CompilePaths([]string{filepath.Join(root, "testdata", c.input)})
+			if !r.OK() {
+				t.Fatal(r.Diags.String())
+			}
+			work, exe := filepath.Join(t.TempDir(), "w"), filepath.Join(t.TempDir(), "prog")
+			c.opts.Work, c.opts.Cache = work, t.TempDir()
+			if err := BuildBinary(r.Out, exe, c.opts); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(ninja)
+			cmd.Dir = work
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("ninja: %v\n%s", err, out)
+			}
+			a, _ := os.ReadFile(exe)
+			b, err := os.ReadFile(filepath.Join(work, "prog"))
+			if err != nil || len(a) == 0 || string(a) != string(b) {
+				t.Errorf("ninja's executable differs from gbc's (%d vs %d bytes, %v)", len(b), len(a), err)
+			}
+			cmd = exec.Command(ninja, "release")
+			cmd.Dir = work
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("ninja release: %v\n%s", err, out)
+			}
+			got, err := exec.Command(filepath.Join(work, "prog.release")).Output()
+			want, _ := os.ReadFile(filepath.Join(root, "testdata", c.out))
+			if err != nil || string(got) != string(want) {
+				t.Errorf("prog.release: %v, output:\n%s", err, got)
+			}
+			var db []struct {
+				Directory, File, Output string
+				Arguments               []string
+			}
+			j, _ := os.ReadFile(filepath.Join(work, "compile_commands.json"))
+			if err := json.Unmarshal(j, &db); err != nil {
+				t.Fatalf("compile_commands.json: %v", err)
+			}
+			if len(db) != len(r.Out.Units) {
+				t.Errorf("compile_commands.json has %d entries for %d units", len(db), len(r.Out.Units))
+			}
+			for i, e := range db {
+				if i < len(r.Out.Units) && e.File != r.Out.Units[i].Name || e.Directory != work ||
+					len(e.Arguments) == 0 || e.Arguments[len(e.Arguments)-1] != e.File {
+					t.Errorf("compile_commands.json entry %d: %+v", i, e)
+				}
 			}
 		})
 	}

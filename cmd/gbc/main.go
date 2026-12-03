@@ -116,8 +116,9 @@ commands:
   build    compile to an executable (-o name)
   run      compile and run
   emit-c   print generated C as one file (-tree dir: write the C tree,
-           one file per Go file and a header per package, into dir;
-           docs/design/0041-c-package-tree.md)
+           one file per Go file and a header per package, with
+           build.ninja and compile_commands.json for the build flags
+           given, into dir; docs/design/0041-c-package-tree.md)
   ir       print the intermediate representation
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)
@@ -280,7 +281,12 @@ func main() {
 		}
 	case "emit-c":
 		if *tree != "" {
-			if err := driver.WriteTree(res.Out, *tree); err != nil {
+			// build.ninja builds the executable gbc build would name
+			name := *out
+			if name == "" {
+				name = strings.TrimSuffix(filepath.Base(fs.Arg(0)), ".go")
+			}
+			if err := driver.WriteTree(res.Out, *tree, bopts, filepath.Base(name)); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}

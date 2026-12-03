@@ -446,6 +446,29 @@ checks that `release.c` includes exactly the program units, that the
 that no program function (`F_`, `M_`, `gbc_drop_`) has external linkage
 in the binary.
 
+### Standalone build files (T12, 2026-12-03)
+
+Every tree gbc writes (`build -work`, `emit-c -tree`) has a
+`build.ninja` and a `compile_commands.json` at its root, made from the
+same flags gbc compiles with (`compileFlags`; `emit-c -tree` takes the
+build flags of the command line, `-O`, `-sanitize`, …):
+
+* `ninja` in the tree compiles each unit to the object next to it and
+  links the executable gbc would (`gbc build`'s `-o` base name, or the
+  input's); `ninja release` builds `<exe>.release` from `release.c`
+  (T11). The commands add `-MD` so ninja tracks headers, which changes no
+  object; with `-g`, both gbc and ninja map their build directory to
+  `.`, so the binaries are identical;
+* `compile_commands.json` lists one entry per unit (directory, file,
+  arguments, output) for clangd and other tools; its directory is the
+  tree's absolute path, so a moved tree needs it regenerated.
+
+`TestCTreeStandalone` builds three programs with gbc (`-work`; default
+flags, `-g -leakcheck`, `-O1 -panic=abort -sched=threads`), runs ninja in
+the tree and compares the executables byte for byte, builds and runs
+`ninja release`, and checks the compilation database. It is skipped
+when ninja is not installed.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

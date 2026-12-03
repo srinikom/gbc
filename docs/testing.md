@@ -391,7 +391,9 @@ README.md §Testing and `make help`. Fixture conventions:
   from the cache misses of `-x`. `TestReleaseUnity` (T11) checks that
   `release.c` includes every program unit, that the `-release` tree
   equals the unit build's, and that program functions are internal in
-  the binary. Fixture
+  the binary. `TestCTreeStandalone` (T12) builds the tree with
+  ninja alone and compares the executable with gbc's (skipped without
+  ninja). Fixture
   `testdata/pkgs/run/samename`: packages with the same name (`util`) or
   formerly colliding paths (`a/b_c`, `a_b/c`) declaring the same names,
   closures, `wg.Go`, and generic instances over each `util.T` and

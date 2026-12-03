@@ -349,6 +349,7 @@ $ GBC_MAXPROCS=2 ./prog            # worker threads for goroutines
 $ ./gbc emit-c prog.go      # inspect generated C
 $ ./gbc emit-c -tree out prog.go  # the C tree: a file per Go file, a header per package
 $ ./gbc build -work out prog.go   # build in out/ and keep the C tree and objects
+$ (cd out && ninja)                # rebuild from the tree alone (build.ninja; compile_commands.json for clangd)
 $ ./gbc build -release prog.go  # one C file: slower build, fastest program
 $ ./gbc build -x prog.go    # show C compiler commands and cache hits
 $ GBC_JOBS=4 ./gbc build prog.go     # C units compiled at once (default: CPUs)
