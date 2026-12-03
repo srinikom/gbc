@@ -143,16 +143,23 @@ tasks:
     acceptance:
       - "`TestReleaseUnity`"
       - "bench/run.sh numbers within noise of the single-file build"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "release.c includes every program unit after the static runtime; -release compiles it with -fwhole-program (4852a33); 0041 'Release builds (T11)', 0027 decision 5 note"
+      - "TestReleaseUnity: samename, generics, std_strconv, maps: release.c includes exactly the program units, -release tree == unit tree, programs print their .out, no external F_/M_/gbc_drop_ symbol; TestReleaseOneFile (one command on release.c): PASS"
+      - "bench (23 programs, one-file vs unity, same flags, median of 5 alternating runs): ratios 0.94-1.06; outliers spawn/mutexcount/pingpong have identical per-function machine code (only addresses differ) and vary +-15% between rounds of one binary; spawn re-run in swapped order 0.520 vs 0.529 s; .text sorting 184,753 -> 104,418, fileio 146,568 -> 71,724 (docs/performance.md 'Unity release builds')"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestReleaseFixtures': ok (206.8 s); make tsan: ok (84.4 s); make tsan RUN=TestReleaseFixtures: ok (6.6 s)"
+      - "make check green on 2026-12-03 (driver 1534.1 s)"
   - id: T12
     description: "Standalone build file: `build.ninja` and `compile_commands.json` (review Q2)."
     deps: [T8]
     acceptance:
       - "`TestCTreeStandalone`: building with ninja alone gives an identical binary (skipped when ninja is not installed)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T13
     description: "Compile-time measurements: cold, warm and one-line-edit builds for bench programs and a 50-package module; docs/performance.md."
