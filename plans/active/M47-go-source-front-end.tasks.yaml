@@ -147,14 +147,22 @@ tasks:
     acceptance:
       - "a warm build skips translation (gbc build -x shows a hit)"
       - "cold and warm builds produce identical binaries"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "a warm build skips translation: TestLoweringCache/cli, gbc build -x prints 'lowering cache miss <dir>' then 'lowering cache hit  <dir>'; manual: testdata/gosrc/mixed miss then hit (779702a)"
+      - "cold and warm builds produce identical binaries: TestLoweringCache compares the bytes (Debug builds); manual: cold, warm and GBC_CACHE=off builds of testdata/gosrc/mixed identical after -fdebug-prefix-map (779702a)"
+      - "invalidation: same-content rewrite hits; edited Go file, edited gbc twin, new/removed file, other flags, edited go.mod each miss once then hit (TestLoweringCache) (779702a)"
+      - "docs/performance.md: warm gbc check 0.33-0.37 s vs 1.22 s cold (mod/inventory); make check green on 2026-12-02 (driver 1473 s)"
   - id: T13
     description: "Docs: README quick start for Go input, 0040 implementation notes, gbc_vs_go.md, limitations.md, testing.md"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]
     acceptance:
       - "docs updated in step with the code"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-02
     evidence: []
   - id: T14
     description: "-explain: errors stay Go-only by default; -explain adds the inferred GBC form of the code involved"
