@@ -278,6 +278,27 @@ input still depends on the whole program. A stdlib unit's cache key
 covers the headers. `gbc emit-c` and `-release` (one C file) are
 unchanged. `TestPkgHeaders` compiles each header on its own.
 
+### Helpers of named types (T5, 2026-12-03)
+
+A struct-backed named type that is not a generic instance now has the
+helper id of its C name (`gbc_drop_T_Pexample_1com_m__Doc` instead of
+`gbc_drop_t7`, so these names no longer depend on the program), and its
+helpers (`drop`, `clone`, `fmtv`, `fmtr`, `ffmt`, `meq`, `mhash`, `mcmp`)
+are defined once, with external linkage, in the first unit of its
+package; their prototypes go to the package's public header. Helpers of
+other types, the zero values of map keys (`gbc_mzero_`, a variable), the
+descriptor-keyed helpers (`tdrop`, `tfmt`, `teq`, `tclone`, conversions)
+and goroutine entries stay `static` in the program header. The one-file
+program (`emit-c`, `-release`) keeps every helper `static`.
+
+Size over 23 bench programs, the 8 module fixtures and 4 run fixtures
+(`gbc build`, default flags): file size 2,087,528 → 2,087,096 bytes
+(−0.02%), `.text` 937,479 → 939,445 bytes (+0.21%); per program between
+−288 and +816 bytes of `.text`. The units no longer each compile a copy
+of these helpers, but an external helper is not dropped or inlined the
+way an unused or small `static` one was. No benchmark has shown a need
+for `static inline` copies yet (decision 4).
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

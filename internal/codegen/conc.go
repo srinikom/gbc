@@ -103,7 +103,7 @@ func (f *fgen) goStmt(s *ir.Go, pre string) {
 		b.WriteString("\tgbc_fnval_drop(&l.f);\n")
 	}
 	b.WriteString("}\n")
-	f.helpers.WriteString(b.String())
+	f.rawHelper(b.String())
 
 	wg := "NULL"
 	if s.WG >= 0 {

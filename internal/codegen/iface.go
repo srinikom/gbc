@@ -296,7 +296,7 @@ func (g *gen) finishIfaces() {
 				fmt.Fprintf(&cases, "\tcase %d: return &%s;\n", d.id, g.vtable(d.t, in.t))
 			}
 		}
-		fmt.Fprintf(&g.helpers, "static const gbc_vtable *gbc_conv_%s(int32_t id) {\n\tswitch (id) {\n%s\tdefault: return NULL;\n\t}\n}\n", in.tag, cases.String())
+		g.rawHelper(fmt.Sprintf("static const gbc_vtable *gbc_conv_%s(int32_t id) {\n\tswitch (id) {\n%s\tdefault: return NULL;\n\t}\n}\n", in.tag, cases.String()))
 	}
 }
 
