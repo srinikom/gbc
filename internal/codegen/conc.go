@@ -175,7 +175,7 @@ func (f *fgen) spawnClosure(r *ir.MakeClosure, env, tramp string) string {
 // the holder of the func value). A func value captured by value is moved
 // into the block (its source is cleared) and released with it.
 func (f *fgen) heapClosure(r *ir.MakeClosure, env, tramp, prefix string) string {
-	sname := prefix + sanitize(r.Fn.Name)
+	sname := prefix + litKey(r.Fn)
 	isFn := func(i int) bool {
 		return r.ByVal[i] && types.Under(r.Fn.Locals[r.Fn.Captures[i]].Type.Elem).Kind == types.Fn
 	}

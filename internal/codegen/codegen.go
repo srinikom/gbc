@@ -2080,11 +2080,22 @@ func (g *gen) sigC(sig *types.Type) (string, []string) {
 	return ret, ps
 }
 
+// litKey names the helpers of a lifted function (environment struct,
+// trampolines) after its C name, which is qualified by the package's
+// path. fn.Name is qualified by the package's name only, so two packages
+// both named util would share an environment struct of the wrong layout.
+func litKey(fn *ir.Func) string {
+	if fn.Src != nil {
+		return funcName(fn.Src)
+	}
+	return sanitize(fn.Name)
+}
+
 // envName returns the C environment struct for a lifted literal, defining
 // it on first use: pointers to the captured variables (borrowing) or the
 // captured values themselves (owning).
 func (g *gen) envName(fn *ir.Func) string {
-	name := "gbc_env_" + sanitize(fn.Name)
+	name := "gbc_env_" + litKey(fn)
 	if g.have[name] {
 		return name
 	}
@@ -2108,7 +2119,7 @@ func (g *gen) envName(fn *ir.Func) string {
 // litTramp returns the trampoline calling a lifted literal with its
 // captures unpacked from the environment.
 func (g *gen) litTramp(fn *ir.Func) string {
-	name := "gbc_tramp_" + sanitize(fn.Name)
+	name := "gbc_tramp_" + litKey(fn)
 	if g.have[name] {
 		return name
 	}
@@ -2151,7 +2162,7 @@ func (g *gen) litTramp(fn *ir.Func) string {
 
 // funcTramp returns the trampoline for a named function used as a value.
 func (g *gen) funcTramp(fn *types.Func) string {
-	name := "gbc_ftramp_" + sanitize(fn.Name)
+	name := "gbc_ftramp_" + funcName(fn)
 	return g.helper(name, func(b *strings.Builder) {
 		ret, ps := g.sigC(fn.Sig())
 		params := []string{"void *env"}
@@ -2170,7 +2181,7 @@ func (g *gen) funcTramp(fn *types.Func) string {
 
 // envDropFn returns the destructor of an owning closure's environment.
 func (g *gen) envDropFn(fn *ir.Func) string {
-	name := "gbc_envdrop_" + sanitize(fn.Name)
+	name := "gbc_envdrop_" + litKey(fn)
 	env := g.envName(fn)
 	return g.helper(name, func(b *strings.Builder) {
 		fmt.Fprintf(b, "static void %s(void *p) {\n\t%s *e = (%s *)p;\n", name, env, env)

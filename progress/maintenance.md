@@ -93,3 +93,7 @@ retrospective (moved there from the old PROGRESS.md log).
 - `TestSchedExitPark` alone runs ~12 min under ThreadSanitizer (300 runs), so `make tsan RUN=...` covering it failed with "test timed out" (noted in M31 and M40 progress). Fix: the tsan target passes `-timeout 90m`, as `sanitize` passes `-timeout 30m`.
 - Evidence: `make tsan RUN=TestSchedExitPark`: ok (726.8 s); `make tsan` (default `TestRunFixtures`): ok (68.1 s).
 
+
+### 2026-12-02: closures in two packages with the same name shared one environment struct
+- Found in M51 T2 (progress/M51-c-package-tree.md). A lifted literal's name is qualified by the package's *name* (`util.Run.func1`), and the closure environment struct, its trampolines, its drop function and its `wg.Go` spawn block were named from it. Two packages both named `util` with a closure at the same place therefore shared one C struct: the second package's closure used the first's layout (C error "has no member named 'c2'", or a silent miscompile when the layouts happened to fit). Fix: `litKey` names these helpers after the literal's C function name, which is qualified by the package path; `funcTramp` likewise uses `funcName`.
+- Regression fixture: `testdata/pkgs/run/samename` (closures, a `wg.Go` spawn, func values and returned owning closures in `x/util` and `y/util`); fails to compile before the fix. `TestPkgRunFixtures` green, also under `make sanitize` and `make tsan`.
