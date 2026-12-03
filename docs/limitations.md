@@ -11,6 +11,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   function: a `func` parameter cannot be called from a goroutine, since
   there is no type for thread-safe `func` values yet (Rust's `F: Fn +
   Sync`; queued as M43).
+* Go source mode (M47, 0040): Go input compiles only where the
+  translator can lower it (the translator limits below apply); `-clone`
+  and `-rc` are whole-program switches until the `//gbc:` directives of
+  M48; a `gbc`-tagged GBC twin must declare exactly the modes inferred
+  for its `!gbc` Go twin (a mismatch is an error, not adopted), and no
+  `gbc vet` checks the pair's API yet; Go-syntax packages that fail Go's
+  type check are compiled as GBC (until M53); `_test.go` files are
+  ignored (`gbc test` is M52); the standard library's frames keep C
+  file names in debuggers (it has no files on disk); the lowering cache
+  is keyed by the gbc executable's hash, so every rebuild of gbc starts
+  cold; `-explain` (the GBC form of an error) is not yet implemented
+  (M47 T14).
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),

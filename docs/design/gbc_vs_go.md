@@ -766,6 +766,21 @@ method. A library package can also be translated on its own
 (`gbc translate -o out/ ./shop`; `gbc check` checks a library without a
 `main`). Third-party modules are not supported.
 
+### Compiling Go source directly (M47)
+
+`gbc check`, `build` and `run` also take Go packages as they are
+(`0040-go-source-mode.md`). gbc detects the language, runs the
+translator in memory and compiles its output, so the Go files stay
+untouched and keep building with `go`. Errors name Go lines
+(`error[translate]: cannot translate: a is used after it was moved (at
+line 5)`), and so do debuggers and sanitizers (`#line`, `-g`). Code
+the inference cannot express goes in a `//go:build gbc` file written in
+GBC, with a `//go:build !gbc` Go twin that declares the same modes;
+until the `//gbc:` directives of M48, `-clone` and `-rc` choose copies
+or shared cells as they do for `gbc translate`. A package in Go syntax
+that Go's type checker rejects is still read as GBC (GBC's library
+signatures such as `strconv.Atoi(&s)`), until M53 retires GBC input.
+
 ## 12. Runtime, tooling and performance
 
 | | Go | GBC |

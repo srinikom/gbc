@@ -443,6 +443,10 @@ and skips translation; `gbc build -x` prints `lowering cache hit` or
 `-fdebug-prefix-map` for the temporary directory (outside the object
 cache key), so cold and warm builds produce identical binaries.
 
+**Docs (T13).** README "Compiling Go source" (a quick start whose
+commands and output were run on 2026-12-02), `gbc_vs_go.md` "Compiling
+Go source directly", `docs/limitations.md` "Go source mode".
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

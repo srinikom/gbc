@@ -10,6 +10,60 @@ small runtime on top of libc — no garbage collector.
 [`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
 for the exact semantics and divergences.
 
+### Compiling Go source
+
+`gbc` also compiles plain Go
+([`0040-go-source-mode.md`](docs/design/0040-go-source-mode.md), M47). It
+infers ownership, lowers the package to GBC in memory and compiles that;
+your files are never rewritten and still build with `go`:
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+type Stack struct{ items []string }
+
+func (s *Stack) Push(v string) { s.items = append(s.items, v) }
+func (s *Stack) Len() int      { return len(s.items) }
+
+func main() {
+	var s Stack
+	for _, w := range strings.Fields("ownership without a collector") {
+		s.Push(strings.ToUpper(w))
+	}
+	fmt.Println(s.Len(), s.items)
+}
+```
+
+```
+$ go run .
+4 [OWNERSHIP WITHOUT A COLLECTOR]
+$ gbc run .
+4 [OWNERSHIP WITHOUT A COLLECTOR]
+```
+
+Go code that relies on sharing GBC cannot express is reported at the Go
+line, with the reason:
+
+```
+$ gbc check .
+alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (at line 5); Go slices share their elements, GBC slices have one owner (use -clone to copy, which changes behavior if a copy is modified)
+```
+
+* The language is detected per package; `-lang=go` or `-lang=gbc`
+  forces it. `-clone` and `-rc` (as for `gbc translate`) allow copies
+  and shared `rc` cells until `//gbc:` directives replace them (M48).
+* A file tagged `//go:build gbc` may hold hand-written GBC beside its
+  `//go:build !gbc` Go twin; the twins must declare the same modes.
+* Builds of Go input carry `#line` directives and `-g`: debuggers,
+  addr2line and sanitizer reports name Go lines.
+* Lowered packages are cached with the object cache; `gbc build -x`
+  prints `lowering cache hit` when translation is skipped.
+
 ```go
 package main
 
@@ -339,12 +393,16 @@ internal/ir/        CFG IR and lowering (moves, borrows, drops explicit)
 internal/borrow/    init/move analysis, NLL borrow checker, return checks
 internal/codegen/   C generation
 internal/driver/    pipeline, C compiler invocation, fixture tests
-internal/translate/ Go -> GBC translator (gbc translate)
+internal/translate/ Go -> GBC translator (gbc translate; Go input's lowering)
+internal/gosrc/     Go source mode: detect, lower in memory, compile (0040)
+internal/gofiles/   Go build-constraint file selection (the gbc tag)
 runtime/            C runtime (allocator counters, strings, fmt, panics)
 testdata/run/       programs that must compile and run (golden output)
 testdata/fail/      programs that must be rejected (annotated diagnostics)
 testdata/pkgs/      multi-package programs (each with a go.mod): run/ and fail/
 testdata/translate/ Go programs and their golden translations; fail/: rejected
+testdata/gosrc/     Go-source inputs: detection, build tags, twins, fail/, #line
+testdata/gobyexample/ Go by Example (upstream copy) and its status manifest
 bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
 stdlib/             embedded standard library written in GBC
 docs/design/        semantics, design proposals and decisions (one per feature)
