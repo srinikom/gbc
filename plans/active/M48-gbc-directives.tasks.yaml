@@ -102,10 +102,16 @@ tasks:
     deps: [T8]
     acceptance:
       - "run under both schedulers and tsan"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "a31e8a9: shared.go/rc.go (arc[mutex[T]], one LockChecked guard per statement and handle), mutex[T].LockChecked (types, IR, codegen, runtime owner check; 0012), shared sync + sync.Mutex and weak-to-arc errors; 0040 '//gbc:shared sync (T9)'; decision: review 2026-12-03 option B"
+      - "run under both schedulers and tsan: testdata/gosrc/shared_sync.go, TestSharedSync user, threads, user/tsan, threads/tsan: go run's output, leak check clean, no ThreadSanitizer report: PASS"
+      - "re-lock panics instead of deadlocking: testdata/gosrc/lines/sharedsync, TestSharedSyncRelock: exit 2 'mutex already locked by this goroutine', gdb frame at main.go:20: PASS"
+      - "GBC fixtures: run/mutex_lockchecked.go (user, threads), fail/lockchecked.go, fail/lockchecked_borrow.go; translate/fail/shared_sync_mutex.go, shared_bad.go: PASS"
+      - "mutexcount (contended mutex) median of 7: 0.23 s after vs 0.27 s before (noise)"
+      - "make check, make sanitize, make tsan RUN=TestRunFixtures green 2026-12-03 on a31e8a9"
   - id: T10
     description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
     deps: [T8]
@@ -124,7 +130,9 @@ tasks:
     deps: [T1]
     acceptance:
       - "struct with two mutexes guarding different fields"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T12
     description: "`//gbc:mut` on an interface method. Rule (review Q5): interface methods are read-only unless marked; a mutating implementation in another package is an error suggesting the directive (or a hint)"

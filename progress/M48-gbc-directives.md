@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a) done. T9 in progress (//gbc:shared sync with a checked mutex, option B). T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9) done. T11 in progress (//gbc:guards). T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -34,3 +34,4 @@
 - 2026-12-03 T5: mode pins (8547086); a contradicted pin is reported by GBC's checker at the Go line (no new message); pins on Copy types, wrong slice/non-slice modes and function values are directive errors.
 - 2026-12-03 T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108, agent), T16 (0f286d5, agent): make check green on 0f286d5. First attempt failed roadmap-check (three tasks in_progress).
 - 2026-12-03 T10: weak back pointers (cf9800a); methods keeping their receiver became functions; make check green. T9 unblocked (human: option B).
+- 2026-12-03 T9: shared sync with LockChecked (a31e8a9); check, sanitize, tsan green.
