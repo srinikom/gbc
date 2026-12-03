@@ -72,14 +72,22 @@ tasks:
     acceptance:
       - "fail fixtures written in Go whose messages name Go lines"
       - "TestGoSourceDiagPositions"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "fail fixtures written in Go: testdata/gosrc/fail/pkgerr (store/store.go:13 'v is used after it was moved (at line 12)') and twinmodes (main.go:14, 15), plus the 14 translate/fail programs, all through gosrc.Compile (270349f)"
+      - "TestGoSourceDiagPositions: every // CANNOT line in any file of the program gets a matching diagnostic, no other line does; verified to fail on a removed and an extra annotation (270349f)"
+      - "TestToGoPositions: compile diagnostics in lowered text remapped (inserted & to the Go offset of its argument; other files untouched) (270349f)"
+      - "make check green on 2026-12-02 (driver 1334 s); the run before failed once in TestRunFixtures/time_timers/threads (leak 6056/6053), unrelated to gosrc and not reproduced in 35 reruns (Progress, Blockers)"
   - id: T7
     description: "Never modify sources: Go-source builds open user files read-only"
     deps: [T4]
     acceptance:
       - "TestGoSourceUnchanged: file hashes and mtimes identical before and after check, build and run"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-02
     evidence: []
   - id: T8
     description: "#line directives pointing at the Go files for Go input"

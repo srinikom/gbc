@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. Next: T6 (diagnostics at Go positions; gosrc fail fixtures). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. T6 done (270349f): diagnostics at Go positions. T7 in progress (TestGoSourceUnchanged written, passing). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -18,7 +18,7 @@
 - (none)
 
 ## Blockers
-- (none)
+- 2026-12-02 (not blocking; pre-existing, M39): TestRunFixtures/time_timers/threads failed once under make check with "leak detected: 6056 allocations, 6053 frees"; 0 failures in 35 reruns (20 under full CPU load). Likely an exit-time race with the pending AfterFunc (time_timers.go:92) in the threads runtime. Needs a maintenance fix with a reproducer.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -31,3 +31,4 @@
 - T3: Result.Lowered + GoOffset/GoPosition (09894c3).
 - T4: gosrc + overlay; translator check moved onto the overlay (no temp dir); in-memory sources checked under a nonexistent root so the repo's go.mod does not apply; bench scripts pinned to -lang=gbc (d632d4b). The constraints module now translates and runs through the Go path (most of T5).
 - T5: testdata/gosrc/mixed; gbc-file diagnostics keep their position; mode mismatch between twins rejected, decision needed on reading GBC twin signatures (Decisions) (3c5e418). Lesson: scratch Go files under tmp/ break go build ./... (make check failed once); keep scratch in the scratchpad.
+- T6: gosrc.toGoPositions; TestGoSourceDiagPositions over translate/fail + gosrc/fail (270349f).
