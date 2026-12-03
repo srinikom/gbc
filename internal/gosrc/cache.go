@@ -38,6 +38,8 @@ type cacheEntry struct {
 	Inputs  []fileSum
 	Dirs    []dirFiles
 	Lowered []byte // translate.EncodeLowered
+	// Warnings are the translator's warnings, reported again on a hit
+	Warnings []translate.Diag
 }
 
 var toolID = sync.OnceValue(func() string {
@@ -101,35 +103,35 @@ func listDir(dir string) dirFiles {
 }
 
 // cacheGet returns the cached lowering for key if it is still valid.
-func cacheGet(setting, key string) ([]*translate.Lowered, bool) {
+func cacheGet(setting, key string) ([]*translate.Lowered, []translate.Diag, bool) {
 	p := lowerCachePath(setting, key)
 	if p == "" {
-		return nil, false
+		return nil, nil, false
 	}
 	data, err := os.ReadFile(p)
 	if err != nil || len(data) < sha256.Size {
-		return nil, false
+		return nil, nil, false
 	}
 	body, sum := data[:len(data)-sha256.Size], data[len(data)-sha256.Size:]
 	if s := sha256.Sum256(body); !bytes.Equal(s[:], sum) {
-		return nil, false
+		return nil, nil, false
 	}
 	var e cacheEntry
 	if gob.NewDecoder(bytes.NewReader(body)).Decode(&e) != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	current := map[string][]byte{}
 	for _, in := range e.Inputs {
 		b, err := os.ReadFile(in.Path)
 		if err != nil || sha256.Sum256(b) != in.Sum {
-			return nil, false
+			return nil, nil, false
 		}
 		current[in.Path] = b
 	}
 	for _, d := range e.Dirs {
 		now := listDir(d.Path)
 		if !slices.Equal(now.WithTag, d.WithTag) || !slices.Equal(now.NoTag, d.NoTag) {
-			return nil, false
+			return nil, nil, false
 		}
 	}
 	ls, err := translate.DecodeLowered(e.Lowered, func(name string) ([]byte, error) {
@@ -143,9 +145,9 @@ func cacheGet(setting, key string) ([]*translate.Lowered, bool) {
 		return nil, os.ErrNotExist // not an input: the entry is inconsistent
 	})
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
-	return ls, true
+	return ls, e.Warnings, true
 }
 
 // cachePut stores a successful translation (errors only lose the entry).
@@ -169,6 +171,7 @@ func cachePut(setting, key string, tr *translate.Result) {
 	if e.Lowered, err = translate.EncodeLowered(tr.Lowered); err != nil {
 		return
 	}
+	e.Warnings = tr.Warnings
 	var b bytes.Buffer
 	if gob.NewEncoder(&b).Encode(e) != nil {
 		return

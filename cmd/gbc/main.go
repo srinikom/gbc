@@ -238,6 +238,9 @@ func main() {
 	}
 	gres := gosrc.Compile(fs.Args(), gopts)
 	res := gres.Result
+	for _, w := range gres.Warnings {
+		fmt.Fprintln(os.Stderr, gosrc.FormatWarning(w))
+	}
 	if cmd == "ir" && !res.OK() && res.Prog != nil {
 		// show the IR the borrow checker rejected, for debugging
 		for _, f := range res.Prog.Funcs {

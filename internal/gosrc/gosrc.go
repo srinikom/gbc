@@ -52,6 +52,10 @@ type Result struct {
 	Lang translate.Lang
 	// Lowered holds the lowered files of Go input (nil for GBC).
 	Lowered []*translate.Lowered
+	// Warnings are the translator's warnings for Go input (copies made
+	// by -clone, types shared by -rc), at Go positions; FormatWarning
+	// renders one. Kept by the lowering cache.
+	Warnings []translate.Diag
 	// Fallback is set when auto-detection read the package as Go, the
 	// Go type check failed, and the package was compiled as GBC (until
 	// M53 retires untagged GBC syntax); it holds the Go error.
@@ -76,9 +80,11 @@ func Compile(paths []string, opts Options) *Result {
 	}
 	start := time.Now()
 	key := lowerCacheKey(paths, opts.Translate)
-	if lowered, ok := cacheGet(opts.Cache, key); ok {
+	if lowered, warns, ok := cacheGet(opts.Cache, key); ok {
 		trace(opts.Trace, "lowering cache hit  %s (%s)\n", strings.Join(paths, " "), key[:16])
-		return compileLowered(paths, lowered, opts, time.Since(start))
+		r := compileLowered(paths, lowered, opts, time.Since(start))
+		r.Warnings = warns
+		return r
 	}
 	tr, err := translate.Translate(paths, opts.Translate)
 	lowerTime := time.Since(start)
@@ -95,7 +101,7 @@ func Compile(paths []string, opts Options) *Result {
 		for _, d := range tr.Errors {
 			r.Diags.Add(d.Pos, diag.Translate, d.Msg)
 		}
-		r.Lang, r.Lowered = translate.LangGo, tr.Lowered
+		r.Lang, r.Lowered, r.Warnings = translate.LangGo, tr.Lowered, tr.Warnings
 		if opts.Explain {
 			explain(r.Diags, tr.Lowered)
 		}
@@ -105,7 +111,19 @@ func Compile(paths []string, opts Options) *Result {
 		trace(opts.Trace, "lowering cache miss %s (%s)\n", strings.Join(paths, " "), key[:16])
 		cachePut(opts.Cache, key, tr)
 	}
-	return compileLowered(paths, tr.Lowered, opts, lowerTime)
+	r := compileLowered(paths, tr.Lowered, opts, lowerTime)
+	r.Warnings = tr.Warnings
+	return r
+}
+
+// FormatWarning renders a translator warning like a diagnostic:
+// "file.go:12:5: warning[translate]: msg".
+func FormatWarning(w translate.Diag) string {
+	pos := "<unknown>"
+	if w.Pos.IsValid() {
+		pos = fmt.Sprintf("%s:%d:%d", w.Pos.Filename, w.Pos.Line, w.Pos.Column)
+	}
+	return pos + ": warning[" + diag.Translate + "]: " + w.Msg
 }
 
 func trace(w io.Writer, format string, args ...any) {
