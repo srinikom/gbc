@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- T1 (161b9fc), T2 (c3d1735) done 2026-12-03. T5 in progress (//gbc:param, //gbc:recv). T3 and T4 are ready by deps but wait for implemented directives (see Decisions).
+- T1 (161b9fc), T2 (c3d1735), T5 (8547086) done 2026-12-03. T6 in progress. T3 and T4 are ready by deps but wait for implemented directives (see Decisions).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 3, 4 and 7.
@@ -24,3 +24,4 @@
 - Planned in the Go source mode review; approved by the human.
 - 2026-12-03 T1: internal/directive.Collect (161b9fc); not yet called by the build.
 - 2026-12-03 T2: validation (c3d1735); first make check failed in TestCorpus (it saw directives_bad.go's intended errors), fixed by exempting directives_bad*.go.
+- 2026-12-03 T5: mode pins (8547086); a contradicted pin is reported by GBC's checker at the Go line (no new message); pins on Copy types, wrong slice/non-slice modes and function values are directive errors.
