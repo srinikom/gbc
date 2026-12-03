@@ -5,14 +5,20 @@ tasks:
     deps: []
     acceptance:
       - "table in 0041"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "table in 0041 'Inventory of the per-program header (T1)': 14 kinds of content with builder, C names, destination and task; measured with gbc emit-c over 148 run + 16 module fixtures (67,078 header lines vs 424,940 package lines; helper kinds counted) (f66b69d)"
+      - "make check green on 2026-12-02 (docs only)"
   - id: T2
     description: "Deterministic mangling. Document the package-path → C identifier scheme (no ABI promise across gbc versions, review Q5); test that names are stable across builds and unique across packages (`a/b_c` vs `a_b/c`)."
     deps: []
     acceptance:
       - "`TestMangleStable`, `TestMangleCollisions`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-02
     evidence: []
   - id: T3
     description: "Per-package public header (`pkg.h`): exported types with layouts, unexported types they contain, prototypes, method tables, extern globals, include guards, includes of imported packages' headers."
