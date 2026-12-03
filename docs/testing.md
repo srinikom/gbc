@@ -339,6 +339,12 @@ README.md §Testing and `make help`. Fixture conventions:
   for an `rc` cycle names the Go lines of both allocations. The first
   skips without gdb/addr2line or ptrace; the second only when the C
   compiler cannot link an ASan program.
+  `TestGoStillBuilds` (M47 T9) runs `go vet` and `go build` on every
+  Go-source fixture: the 5 modules under `testdata/gosrc` (`./...`, the
+  `gbc`-tagged files left out by Go) and 51 single-file programs
+  (`testdata/gosrc`, `translate/*.go`, `translate/fail/*.go`);
+  `detect/gbc` (GBC syntax) is the one exclusion. Fixtures added under
+  `testdata/gosrc` are covered automatically.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
