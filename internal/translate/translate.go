@@ -182,6 +182,7 @@ type translator struct {
 	roots       []string // the root package's paths as given (gbcCheck)
 	fset        *token.FileSet
 	directives  []directive.Directive // the files' //gbc: directives, in file and source order
+	pins        map[*types.Var]mode   // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	files       []*ast.File
 	srcs        [][]byte
 	names       []string
@@ -389,6 +390,7 @@ func (t *translator) run() *Result {
 	t.planBorrowStructs()
 	t.planRefFuncs()
 	t.planIdxFuncs()
+	t.planPins()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

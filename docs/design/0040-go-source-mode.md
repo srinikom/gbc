@@ -509,6 +509,42 @@ takes effect in its own task (T5-T16). Fixture:
 `testdata/translate/fail/directives_bad.go` (25 errors, valid
 directives alongside; builds with Go).
 
+### Mode pins: //gbc:param and //gbc:recv (T5, 2026-12-03)
+
+A pinned parameter or receiver starts mode inference at its pin and
+never moves: neither its uses nor interface-method unification widen
+it, and the pin is applied again after the fixed point. So a body edit
+cannot change an exported signature that importers compiled against.
+Modes: `own`, `ref`, `mut` for maps, pointers, strings, interfaces and
+structs; `view`, `mutview` (or `own`) for slices; `recv ref|mut` for a
+pointer receiver.
+
+```go
+// Total only reads xs today; the pin keeps room to write later.
+//
+//gbc:param xs=mutview
+func Total(xs []int) int   // lowers to func Total(xs mutview[int]) int
+```
+
+A pin the body contradicts is kept, and GBC's checker reports the use
+at its Go line (`testdata/translate/fail/pins_mutated.go`):
+
+```go
+//gbc:param m=ref
+func Set(m map[string]int, k string) {
+	m[k] = 1 // cannot insert into map *m, which is behind a shared reference
+}
+```
+
+Pins the parameter cannot take are errors at the directive
+(`testdata/translate/fail/pins_bad.go`): a Copy type passed by value
+(`n (int) is passed by value in GBC; only own applies`), `ref`/`mut` on
+a slice, `view`/`mutview` on a non-slice, and any pin on a function
+used as a function value (its parameters keep Go's modes, 0029).
+Run fixture: `testdata/gosrc/pins` (a pinned package API;
+`TestPinnedAPI` checks that its lowered signatures survive body edits
+that change the unpinned mode).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

@@ -100,13 +100,16 @@ func (t *translator) infer() {
 		if m, ok := t.initialMode(v); ok {
 			t.modes[v] = m
 		}
+		if m, ok := t.pins[v]; ok {
+			t.modes[v] = m // pinned (pins.go)
+		}
 	}
 	t.multiArgCallees()
 	for iter := 0; iter < 100; iter++ {
 		changed := false
 		for _, v := range params {
 			cur, ok := t.modes[v]
-			if !ok {
+			if _, pinned := t.pins[v]; !ok || pinned {
 				continue
 			}
 			eff := t.effects(v)
@@ -136,6 +139,9 @@ func (t *translator) infer() {
 	}
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
+	}
+	for v, m := range t.pins {
+		t.modes[v] = m // pinned, whatever unification or the uses ask (pins.go)
 	}
 	for v, m := range t.modes {
 		if m != mOwned {
