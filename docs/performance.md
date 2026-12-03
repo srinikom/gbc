@@ -341,6 +341,15 @@ medians 0.183 vs 0.189 s). Interface type descriptors gained an `eq`
 function for comparable dynamic types (context keys): one small helper
 per such type that becomes an interface value.
 
+### Incremental builds (M51 T10, 2026-12-03)
+
+A generated one-file program of 600 functions (13,211 lines, 3.3 MB of
+C, `gbc build`, 8 cores, 3 runs each): cold cache 4.9 s; after editing
+one function body 1.4 s; unchanged 1.0 s (front end and link). Before
+user units were cached, every rebuild compiled all user units (about
+4.0 s with the runtime cached). Changing an exported type still
+recompiles every user unit (docs/limitations.md, "C package tree").
+
 ### Lowering cache (M47 T12, 2026-12-02)
 
 `gbc check` of Go input, cold (empty `lowered/` cache) and warm (the

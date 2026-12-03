@@ -26,8 +26,11 @@ items: [ROADMAP.md](../ROADMAP.md).
 * C package tree (M51, 0041): user packages whose import path starts
   with `gbc/` or `std/` share directories with the generated runtime and
   standard library in the C tree; a clash of two file paths is reported
-  as an error. Every unit still includes `gbc/program.h`, which depends
-  on the whole program (closure environments, shared helpers).
+  as an error. Every unit still includes `gbc/program.h`, which includes
+  every package header, so changing an exported type recompiles every
+  user unit, not only importers (a body edit recompiles one unit). The
+  object cache is never trimmed automatically: user units add entries on
+  every edit (`gbc clean -cache`).
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),
@@ -175,9 +178,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   emitted 1.1 MB of C that gcc -O2 compiled in 10 s.
 
 * Packages (M13.1): no third-party modules (`require`), vendoring or
-  separate compilation of user packages (each package is its own C unit,
-  but every build recompiles all of them; M26 caches only the runtime and
-  standard library); package-level
+  separate compilation of user packages beyond the object cache (M51
+  T10 caches each Go file's unit; see "C package tree"); package-level
   variables are read-only (no plain mutable globals even in
   single-threaded programs), cannot have function types or hold interface
   values except at the top level (initialized from a concrete value or

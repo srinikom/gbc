@@ -15,8 +15,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
+	"sort"
 	"strings"
 	"time"
 
@@ -409,15 +411,11 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 	if cache != nil {
 		ccPath, ccVersion = ccIdentity(cc)
 	}
-	// the C tree (docs/design/0041); a stdlib unit's cache key covers
-	// the headers and files, as its source includes them
+	// the C tree (docs/design/0041)
 	if err := writeTree(c, dir); err != nil {
 		return err
 	}
-	var headers strings.Builder
-	for _, h := range append(append([]codegen.Header{}, c.Headers...), c.Files...) {
-		fmt.Fprintf(&headers, "%s\n%d\n%s", h.Path, len(h.Src), h.Src)
-	}
+	inc := includes(c)
 	sem := make(chan struct{}, jobs)
 	var wg sync.WaitGroup
 	// start the last units first: units are listed dependencies first, so
@@ -440,12 +438,12 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 			args = append(args, debugPrefixMap(dir))
 		}
 		key := ""
-		if cache != nil && (u.Runtime || u.Std) {
-			src := u.Src
-			if u.Std {
-				src += headers.String()
-			}
-			key = cacheKey(src, ccPath, ccVersion, append(codeArgs, base+".c"))
+		if cache != nil {
+			// every unit is cached (docs/design/0041 decision 5), keyed by
+			// its source and what it includes from the tree, transitively:
+			// a body edit misses only its own unit, a header change the
+			// units including it
+			key = cacheKey(u.Src+inc(u.Src), ccPath, ccVersion, append(codeArgs, base+".c"))
 			if cache.get(key, filepath.Join(dir, base+".o")) {
 				trace("cache hit  %s (%s)\n", u.Name, key[:16])
 				continue
@@ -488,6 +486,61 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		return fmt.Errorf("C compiler failed (link): %v\n%s", err, outb)
 	}
 	return nil
+}
+
+// includeRe matches an include of a file of the C tree.
+var includeRe = regexp.MustCompile(`(?m)^#include "([^"]+)"`)
+
+// includes returns a function giving, for a unit's source, the files of
+// the tree it includes, transitively, in path order, each as path,
+// length and contents: the part of a unit's cache key beyond its own
+// source. Each header's direct includes are memoized.
+func includes(c *codegen.Output) func(src string) string {
+	files := map[string]string{}
+	for _, h := range append(append([]codegen.Header{}, c.Headers...), c.Files...) {
+		files[h.Path] = h.Src
+	}
+	direct := func(src string) []string {
+		var out []string
+		for _, m := range includeRe.FindAllStringSubmatch(src, -1) {
+			if _, ok := files[m[1]]; ok {
+				out = append(out, m[1])
+			}
+		}
+		return out
+	}
+	memo := map[string][]string{} // a header's direct includes
+	var reach func(path string, seen map[string]bool)
+	reach = func(path string, seen map[string]bool) {
+		if seen[path] {
+			return
+		}
+		seen[path] = true
+		d, ok := memo[path]
+		if !ok {
+			d = direct(files[path])
+			memo[path] = d
+		}
+		for _, p := range d {
+			reach(p, seen)
+		}
+	}
+	return func(src string) string {
+		seen := map[string]bool{}
+		for _, p := range direct(src) {
+			reach(p, seen)
+		}
+		paths := make([]string, 0, len(seen))
+		for p := range seen {
+			paths = append(paths, p)
+		}
+		sort.Strings(paths)
+		var b strings.Builder
+		for _, p := range paths {
+			fmt.Fprintf(&b, "\n%s\n%d\n%s", p, len(files[p]), files[p])
+		}
+		return b.String()
+	}
 }
 
 // workMarker marks a directory gbc wrote as a work directory: a later

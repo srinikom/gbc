@@ -76,9 +76,12 @@ suite (a few hundred builds) spends most of its time there.
    Embedded files (`//go:embed`, 0036 decision 3, M40) are part of the
    key through the C source: the frontend turns their contents into the
    variable's initializer, so they live in the embedding package's unit
-   (user units are never cached; a stdlib unit's key is its source), and
-   changing an embedded file always rebuilds it
-   (`TestEmbedCacheInvalidation`).
+   (the unit's key covers its source), and changing an embedded file
+   always rebuilds it (`TestEmbedCacheInvalidation`).
+   Since M51 T10 (0041 decision 5) every unit is cached, user packages
+   too, and a key covers the unit's source and the files of the C tree it
+   includes, transitively, instead of every header; unit and object
+   names are tree paths (`std/strings/strings.c`).
 4. **Tests are hermetic:** the driver tests use a fresh cache directory per
    `go test` run (shared by its fixtures), never the user's cache.
 5. **Build modes (decided 2026-11-16, M26 plan change).** Units cost run
@@ -136,7 +139,8 @@ inspection.
 
 ## Unresolved questions
 
-* Caching user packages (needs per-package interface hashing).
+* ~~Caching user packages~~: done in M51 T10 (0041 decision 5), keyed
+  by the headers a unit includes rather than interface hashes.
 * Link-time optimization for cross-unit inlining, if a benchmark needs it.
 * Splitting a single huge function (the 5000-line `main` still compiles
   serially).

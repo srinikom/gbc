@@ -390,6 +390,35 @@ default, 0040); `BuildOptions.Debug` turns it on.
 that each unit names its own GBC file and that gdb and addr2line put the
 panicking index of `pick` at `pick.go:9`.
 
+### Incremental builds (T10, 2026-12-03)
+
+Every unit is now cached, user packages too. A unit's key is its source
+plus, in path order, each file of the tree it includes, transitively
+(path, length, contents), with the compiler's identity and flags as
+before (0027 decision 3). The key needs no separate interface hash: a
+package's API is its header's text. So:
+
+* an unchanged rebuild compiles nothing;
+* a function body edit recompiles only the unit of its Go file (its
+  `#line` numbers and code change; no header does);
+* a change to an exported type changes its package's header and
+  recompiles every unit that includes it: its own files and its
+  importers, also those whose C text does not change (`b.c` passing an
+  `a.Point` through);
+* but every unit still includes `gbc/program.h`, which includes every
+  package header, so the last case also recompiles packages that do not
+  import the changed one. Moving the rest of `program.h` (closure
+  environments, shared helpers, instance prototypes) into package
+  headers would fix it; filed as a plan change request in Progress.
+
+`TestIncrementalBody` and `TestIncrementalAPI` build a four-package
+module with a fresh cache and read the misses from `-x`;
+`TestIncrementalAPI` fails with a key of the unit's source alone (the
+stale `b.c` prints 3, not 2). Measured on the generated 600-function
+file of T7 (8 cores): a cold build 4.9 s, a rebuild after one body edit
+1.4 s (before T10: about 4.0 s, every user unit recompiled), an
+unchanged rebuild 1.0 s (front end and link).
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the
