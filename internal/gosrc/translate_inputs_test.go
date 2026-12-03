@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,6 +53,11 @@ func TestTranslateInputsAsGo(t *testing.T) {
 	}
 	inputs = append(inputs, input{name: "lib/textkit", path: filepath.Join(lib, "cmd"), goDir: filepath.Join(lib, "cmd")})
 
+	// inputs whose lines Go prints in no fixed order: compared as sorted
+	// lines (the golden files of testdata/translate fix gbc's own order)
+	unordered := map[string]string{
+		"context.go": "context.AfterFunc runs its callback on its own goroutine, so \"after\" races with main's prints",
+	}
 	for _, in := range inputs {
 		t.Run(in.name, func(t *testing.T) {
 			t.Parallel()
@@ -65,6 +71,12 @@ func TestTranslateInputsAsGo(t *testing.T) {
 				want = goRunDir(t, in.goDir)
 			} else {
 				want = goRun(t, in.path)
+			}
+			if _, ok := unordered[in.name]; ok {
+				if !slices.Equal(sortedLines(string(got)), sortedLines(string(want))) {
+					t.Errorf("gbc printed\n%s\ngo run printed (as sorted lines: %s)\n%s", got, unordered[in.name], want)
+				}
+				return
 			}
 			if !bytes.Equal(got, want) {
 				t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
