@@ -23,6 +23,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
   cold; `-explain` shows the GBC lines made from the error's Go line and
   the enclosing function's inferred signature, not a full GBC listing.
+* `//gbc:shared` (M48 T8, 0040): a shared type's handles cannot be
+  compared with `==`, and inside its methods the receiver is a borrow,
+  not a handle (it cannot be stored or passed where a `*T` is kept);
+  `//gbc:shared sync` waits for M48 T9.
 * C package tree (M51, 0041): user packages whose import path starts
   with `gbc/` or `std/` share directories with the generated runtime and
   standard library in the C tree; a clash of two file paths is reported

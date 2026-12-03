@@ -257,7 +257,9 @@ func (t *translator) paramType(m mode, ty types.Type) string {
 		if m == mMut {
 			w = "mut["
 		}
-		if t.isBox(ty) {
+		if t.isBox(ty) || t.rcElem(ty) != nil {
+			// a box, or the receiver of an rc type's method: a borrow of
+			// the value (rc.go)
 			return w + t.gbcType(ty.(*types.Pointer).Elem()) + "]"
 		}
 		return w + t.gbcType(ty) + "]"

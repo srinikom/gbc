@@ -45,6 +45,22 @@ func (t *translator) markRC(ty types.Type, at token.Pos) bool {
 	return true
 }
 
+// rcRecv: x names the receiver of a method of an rc type, which is a
+// borrow of the value (ref[T] or mut[T]), not a handle: its accesses
+// need no guard.
+func (t *translator) rcRecv(x ast.Expr) bool {
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	if v == nil {
+		return false
+	}
+	_, borrowed := t.modes[v]
+	return borrowed && t.isReceiver(v)
+}
+
 type rcKey struct {
 	stmt ast.Node
 	root string
@@ -62,7 +78,7 @@ func (t *translator) genRC(f *ast.File) {
 		var x ast.Expr
 		switch e := n.(type) {
 		case *ast.SelectorExpr:
-			if t.rcElem(t.typeOf(e.X)) == nil {
+			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) {
 				return true
 			}
 			sel := t.info.Selections[e]
@@ -83,7 +99,7 @@ func (t *translator) genRC(f *ast.File) {
 			writes[k] = writes[k] || w
 			accesses = append(accesses, e)
 		case *ast.StarExpr:
-			if t.rcElem(t.typeOf(e.X)) == nil {
+			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) {
 				return true
 			}
 			if tv, ok := t.info.Types[e]; ok && tv.IsType() {

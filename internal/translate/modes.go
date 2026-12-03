@@ -165,7 +165,10 @@ func (t *translator) initialMode(v *types.Var) (mode, bool) {
 	case *types.Slice:
 		return mView, true
 	case *types.Pointer:
-		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] && !t.isReceiver(v) {
+			// an rc handle parameter is passed as a handle; a method's
+			// receiver is a borrow of the cell's value, taken by the
+			// caller through Borrow()/BorrowMut() (rc.go)
 			return 0, false
 		}
 		return mRef, true

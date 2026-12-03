@@ -597,6 +597,35 @@ Fixture: `testdata/gosrc/take_sites.go` (a slice field, a map field and
 slice elements; `TestTakeSites` compares with `go run` and checks the
 three moves are rejected without the directive).
 
+### //gbc:shared (T8, 2026-12-03)
+
+`//gbc:shared` on a type makes every `*T` an `rc[cell[T]]` handle, as
+the `-rc` flag does, but for the marked type only, from the start, and
+without the `-rc` warning. `&T{...}` and `new(T)` make a handle, copies
+clone it, and each statement borrows the value at run time:
+`p.Borrow()` to read, `p.BorrowMut()` to write (rc.go). A method with a
+`*T` receiver gets an inferred `ref[T]` or `mut[T]` receiver like any
+other pointer receiver, and is called through the matching guard
+(`cfg.BorrowMut().Hit()`); this also fixes methods under `-rc`, which
+were rejected before ("invalid receiver type rc[cell[T]]").
+
+Behaviour difference (class 2): a statement that holds an exclusive
+borrow while code it calls reads the same value through another handle
+panics with `cell already mutably borrowed`, where Go just reads. Go
+input is built with `-g` and `#line`, so the panic's first program
+frame is the Go line of the conflicting access.
+
+Not supported (errors): `//gbc:shared sync` (T9), `//gbc:shared` on an
+interface, comparing handles with `==` (GBC has no pointer identity),
+and using a method's receiver as a handle inside the method (storing or
+passing `c` where a `*T` is kept): the receiver is a borrow.
+
+Fixtures: `testdata/gosrc/shared_config.go` (0040's example with a
+mutating and a reading method; `TestSharedConfig`: same output as `go
+run`, rejected without the directive), `testdata/gosrc/lines/shared`
+(`TestSharedBorrowPanic`: the panic and its Go line in gdb),
+`testdata/translate/fail/shared_bad.go`.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
