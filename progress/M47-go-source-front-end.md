@@ -33,3 +33,4 @@
 - T5: testdata/gosrc/mixed; gbc-file diagnostics keep their position; mode mismatch between twins rejected, decision needed on reading GBC twin signatures (Decisions) (3c5e418). Lesson: scratch Go files under tmp/ break go build ./... (make check failed once); keep scratch in the scratchpad.
 - T6: gosrc.toGoPositions; TestGoSourceDiagPositions over translate/fail + gosrc/fail (270349f).
 - T7: TestGoSourceUnchanged (a86353a).
+- Review (human): twin mismatch → report it (done, 85f4c62); timer flake → log and move on.

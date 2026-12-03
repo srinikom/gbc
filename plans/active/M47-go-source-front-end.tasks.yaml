@@ -66,6 +66,7 @@ tasks:
       - "testdata/gosrc/mixed (counter_gbc.go GBC syntax + counter_go.go twin): go run . and gbc run (auto and -lang=go) both print '9 alpha'; TestMixedPackages also runs constraints and detect/mixed through the Go path against go run (3c5e418)"
       - "TestMixedErrors: an error in the gbc file at counter_gbc.go:17:24 (was <unknown>); a twin with different modes rejected at main.go:16:8 (3c5e418)"
       - "make check green on 2026-12-02 (driver 1457 s, gosrc 12.6 s)"
+      - "twin mode mismatch reported once at the Go declaration with both signatures (human decision 2026-12-02): twinmodes fixture counter_go.go:5, TestMixedErrors, TestTwinSignatures; make check green (85f4c62)"
   - id: T6
     description: "Diagnostics at Go positions: every checker and borrow error of lowered code maps back to its Go position; errors in lowering-only code map to the statement that produced it"
     deps: [T3, T4]
