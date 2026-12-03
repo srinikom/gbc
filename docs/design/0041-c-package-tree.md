@@ -155,6 +155,44 @@ Release-mode speed must stay within noise of today's single file
 * `TestLineDirectives`: a panic's C-level position (via `addr2line`)
   maps to the Go line.
 
+## Implementation notes (M51)
+
+### Inventory of the per-program header (T1, 2026-12-02)
+
+Every user unit today is `defines + runtime declarations + [stdlib
+declarations] + the program header + the package's functions`
+(`codegen.Generate`). The program header is built from the `gen`
+builders below. Measured over the 148 run fixtures and the 16 module
+fixtures (`gbc emit-c`, the part from `/* ---- types ---- */` to the first
+package): 67,078 lines of program header against 424,940 lines of
+package code, and the header is compiled once per user unit.
+
+| Item | Builder (today) | Names (today) | Where it goes (M51) | Task |
+|---|---|---|---|---|
+| `#define GBC_THREADS` and other build switches | `defines` | — | every unit, unchanged (a build-wide switch) | T8 |
+| Runtime and stdlib declarations | `rtDecl`, `stdDecl` (split from `gbc_rt.h`, `gbc_std.h`) | `gbc_*` | `gbc/runtime/gbc_rt.h`, `std/...`, unchanged | — |
+| Float→int conversions | `f2i` (fixed `static inline`) | `gbc_f2i_T` | runtime header (program-independent) | T3 |
+| Named types: typedef + struct layout | `fwd`, `defs` | `T_<pkg>__Name`, fields `f_X` | the declaring package: `pkg.h` if exported or contained in an exported layout, else `pkg_impl.h` | T3, T4 |
+| Instances of generic named types | `fwd`, `defs` | `T_<pkg>__Pair_u005bint_u002c…_u005d` | `gbc/instances/`, one file each | T6 |
+| Unnamed composite types (slices, arrays, maps, channels, func values, tuples) | `fwd`, `defs` | `gbc_tN`, **numbered by first use across the program** | `gbc/instances/`, named by a hash of the type (T2), not by a program-wide counter | T2, T6 |
+| Closure environments, goroutine starts, `wg.Go` spawns, rc blocks, escaping locals | `envs` | `gbc_envN`, `gbc_gostartN`, `gbc_spawnN`, `gbc_rcblkN`, `gbc_escN` (program-wide counters) | the creating package's `pkg_impl.h`, with per-package names | T2, T4 |
+| Package-level variables (`extern`) | `globals` | `G_<pkg>__name` | `pkg.h` for exported variables (importers read them), `pkg_impl.h` for the rest; definitions in the package (initialised by its init, which `main` calls) | T3 |
+| Function and method prototypes | `funcProtos` (all `static` in the one-file program; in units, `static` only when no other unit calls it) | `F_<pkg>__f`, `M_<pkg>__T_m`, lifted literals | `pkg.h` for what other packages call, `pkg_impl.h` for the rest | T3, T4 |
+| Per-type helpers: drop (`drop`, `tdrop`), printing (`fmtv`, `tfmt`, `ffmt`, `fmtr`), construction (`make`, `slfrom`, `push`, `pushn`), copies (`clone`, `tclone`, `iclone`, `vclone`, `vcopy`), equality and hashing (`teq`, `meq`, `mhash`, `mcmp`), map operations (`mget`, `mput`, `mins`, `mfind`, `mdel`, `mslot`, `mmut`, `ment`, `mclear`, `msort`), views (`vsplit`, `vclear`) | `protos`, `helpers`, all `static`, compiled into every unit (unused copies dropped by the C compiler) | `gbc_<kind>_tN` | a named type's helpers: its package (external linkage, T5); unnamed composites and instances: `gbc/instances/` (T6) | T5, T6 |
+| Interface conversions | `helpers` | `gbc_conv_N` | the package of the conversion site, or instances when shared | T5, T6 |
+| Goroutine entry thunks | `helpers` | `gbc_goentry_N` | the package of the `go` statement (`pkg_impl.h`) | T4 |
+| Type descriptors and method tables | `data` (defined once, in the main unit; `extern` in the header) | `gbc_type_dN`, `gbc_vt_dN_iM` (program-wide numbers) | the dynamic type's package (named types) or `gbc/instances/`; stable names (T2) | T2, T5, T6 |
+| `main`, `gbc_drop_globals_fn`, init calls | `body` | — | `main.c` of the main package | T7 |
+
+Helper kinds seen across the fixtures (definitions and prototypes):
+`drop` 3690, `fmtv` 1110, `tfmt`/`tdrop` 429 each, `make` 251, `push` 181,
+`slfrom` 163, `conv` 150, `teq` 129, `clone` 98, map operations 45 each,
+`goentry` 77, the rest under 45. What must change most: the three
+program-wide counters (`gbc_tN`, environment numbers, descriptor numbers)
+make every name depend on the whole program, so no package's C can be
+stable on its own until T2 replaces them with names derived from the
+type or the package.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the
