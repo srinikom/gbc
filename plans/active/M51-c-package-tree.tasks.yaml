@@ -114,16 +114,22 @@ tasks:
     deps: [T8]
     acceptance:
       - "`TestLineDirectives` (gdb/addr2line on a panic)"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "GBC input maps positions to its own files with #line (driver sourceLines); Go input keeps M47's Go mapping; stdlib/prelude none (7a99b0c); 0041 'Source positions (T9)'"
+      - "TestLineDirectives: each unit of testdata/lines/panic names its own .go file, runtime/std/gbc units none; -g -panic=abort build: addr2line on the panicking call (gdb at _exit) = pick.go:9, gdb backtrace names pick.go:9 (ran, not skipped); fails with the mapping disabled: PASS"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (194.4 s); make tsan: ok (83.8 s)"
+      - "make check green on 2026-12-03 (driver 1526.8 s)"
   - id: T10
     description: "User-package cache. Key: the package's C files, `pkg_impl.h`, and transitive hashes of included `pkg.h` files, compiler identity and flags."
     deps: [T8]
     acceptance:
       - "`TestIncrementalBody`, `TestIncrementalAPI`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T11
     description: "Release as a unity build over the tree (`release.c` includes every `.c`)."

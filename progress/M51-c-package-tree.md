@@ -1,7 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1), T7 (bb115d8), T8 (e6bd230) done. T9 in progress (#line directives in the tree).
+- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1), T7 (bb115d8), T8 (e6bd230), T9 (7a99b0c) done. T10 in progress (user-package object cache).
 - Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
 - Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
@@ -34,3 +34,4 @@
 - 2026-12-03 T6: instances (0a9ffc1). Bug found on the way: gbc_mzero_ (zero value of map lookups, compared by address for comma-ok) must be defined once too, or a lookup in an instance file returned another unit's copy (maps.go printed nothing for a missing key). Decision: instance files compiled as one batch unit until T13 measures Q6.
 - 2026-12-03 T7: one unit per Go file (bb115d8). Q4 answered: split kept (4.0 s vs 14.8 s). Source-less code (variable initializers) first collided with a file named after the package (std strconv link failure); now _package.c.
 - 2026-12-03 T8: tree on disk (e6bd230). Units renamed to tree paths (visible in -x and compiler errors; one-time cache miss); the shared prelude and program header became files every unit includes; -work refuses a non-empty directory without the .gbc-work marker; long instance file names hashed (a latent 255-byte limit since T6).
+- 2026-12-03 T9: #line for GBC input (7a99b0c). gbc build still compiles GBC input without -g (Go input has it, 0040); not changed here, noted in 0041.
