@@ -27,7 +27,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   compared with `==`, and inside its methods the receiver is a borrow,
   not a handle (it cannot be stored or passed where a `*T` is kept);
   `//gbc:shared sync` waits for M48 T9.
-  An interface method implemented with a mutating receiver in another
+* `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another
   package whose methods merely match an unmarked interface is reported
