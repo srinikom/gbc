@@ -1,7 +1,8 @@
 # 0041 — C output as a package tree
 
-Status: accepted (2026-12-02, human; planning branch
-`go-compatible-directives`), with M51.
+Status: implemented (M51, closed 2026-12-03). Accepted 2026-12-02
+(human; planning branch `go-compatible-directives`). Follow-up: M54
+(per-package headers only).
 Builds on 0027 (build cache and units), 0002 (architecture), 0013
 (packages). Related: 0040 (Go source mode).
 

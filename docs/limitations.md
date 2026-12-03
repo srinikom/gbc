@@ -34,7 +34,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   helpers formerly static per unit, compiled only where used, are now
   compiled once each whether used or not; docs/performance.md). The
   object cache is never trimmed automatically: user units add entries on
-  every edit (`gbc clean -cache`).
+  every edit (`gbc clean -cache`). Splitting `gbc/program.h` and recovering the
+  cold-build time is queued as M54. `gbc build` compiles GBC-syntax
+  input without `-g` (Go input has it): kept, since M53 retires GBC
+  syntax for users.
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),

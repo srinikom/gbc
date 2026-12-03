@@ -1,8 +1,9 @@
 ---
 id: M47-go-source-front-end
 title: Go source front end
-status: active
+status: done
 approved: 2026-12-02
+shipped: 2026-12-03
 priority: 47
 summary: gbc build, run and check accept a Go module directly; the translator runs in memory, files are selected with Go's build constraints plus the gbc tag, diagnostics and panics point at Go source, and the user's files are never changed (0040 decisions 1, 2, 5)
 ---
@@ -12,6 +13,14 @@ summary: gbc build, run and check accept a Go module directly; the translator ru
 Queued and approved 2026-12-02 (human; planning session, review of 0040) on the `go-compatible-directives` branch, to test the
 theory in [0040](../../docs/design/0040-go-source-mode.md): Go code stays
 the only source, and still builds with Go.
+
+## Retrospective
+- **Shipped:** `gbc check/build/run` take a Go package or module directly (T4): syntactic Go/GBC detection with `-lang` (T1), file selection by Go's build constraints plus the `gbc` tag shared by the front end and translator (T2), in-memory lowering with a byte-exact Go position map (T3) and an overlay instead of temp files, mixed packages with `gbc`-tagged GBC twins and a mode-mismatch error at the Go declaration (T5), diagnostics at Go positions (T6), `#line` to Go lines and `-g` for Go input (T8), a lowering cache (T12), `-explain` for the inferred GBC form (T14), docs (T13).
+- **Results:** user sources are never written (`TestGoSourceUnchanged`, T7); every Go-source fixture still passes `go vet`/`go build` (`TestGoStillBuilds`, T9); all 47 translate inputs run as Go-source programs with `go run`'s output, none listed (T10); Go by Example compiles directly as Go source with manifest statuses unchanged (T11); panics, addr2line and sanitizer reports name Go lines (T8). `make check`, `make sanitize`, `make tsan` green at T14.
+- **Surprises:** detection found 47/148 run and 21/98 fail fixtures already in Go syntax, so the harness pins `-lang=gbc` until M53. Packages with gbc/!gbc twins could never be translated (duplicate declarations, then a lowered `!gbc` file excluded by its own constraint). One `#line` numbers only the next line: the first version drifted past the end of files on multi-line C. In-memory sources had to be checked under a nonexistent root so the repo's go.mod did not apply. Scratch Go files under `tmp/` broke `go build ./...`. `make gobyexample` was already red from five stale `rejected:M40` entries (M40 owns them). `TestRunFixtures/time_timers/threads` leaked once (6056 allocations, 6053 frees) and passed 35 reruns: logged at the human's word, fix as maintenance when it reproduces.
+- **Follow-ups:** directives replace whole-program `-clone`/`-rc` (M48); `-explain` divergence listing (M48); per-package inference summaries (M49); module dependencies (M50); `gbc test` (M52); retiring GBC syntax and the `-lang=gbc` harness pin (M53); the time_timers flake (maintenance, M39 code); the stale `rejected:M40` Go by Example entries (M40).
+- **Lessons promoted:** `TestGoSourceUnchanged`, `TestGoStillBuilds` (also covers `translate/` and `translate/fail/` inputs), `TestTranslateInputsAsGo`, `TestGoSourceDiagPositions`; twin mismatch fixture in `TestMixedErrors`; scratch files belong outside the repo (recorded in Progress).
+- Commits: `aa0b6ae` (T1), `a9ffced` (T2), `09894c3` (T3), `d632d4b` (T4), `3c5e418`, `85f4c62` (T5), `270349f` (T6), `a86353a` (T7), `9eb04e5` (T8), `24414e2` (T9), `2bda7e4` (T10), `c3e998f` (T11), `779702a` (T12), `09d7308` (T13), `2313813` (T14); maintenance `2e1cb78`, `18cbcdc`.
 
 ## Goal
 `gbc run ./prog` on an ordinary Go package (one that `gbc translate`

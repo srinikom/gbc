@@ -1,8 +1,9 @@
 ---
 id: M51-c-package-tree
 title: C output as a package tree
-status: active
+status: done
 approved: 2026-12-02
+shipped: 2026-12-03
 priority: 47.5
 summary: Generated C mirrors the Go module (one directory per package, one .c per Go file, a public header per package), user packages are cached and rebuilt incrementally, release builds become a unity build over the tree, and the tree carries #line positions and a standalone build file (0041)
 ---
@@ -12,6 +13,14 @@ summary: Generated C mirrors the Go module (one directory per package, one .c pe
 Queued 2026-12-02 on the `go-compatible-directives` branch. Design:
 [0041](../../docs/design/0041-c-package-tree.md). Independent of
 M47-M50: it can be scheduled first.
+
+## Retrospective
+- **Shipped:** generated C is a tree shaped like the program (0041): injective, program-independent mangling (T2); a public `pkg.h` and private `pkg_impl.h` per package (T3, T4); named-type helpers in their package (T5); composite helpers and generic instances defined once under `gbc/instances/`, compiled in 256 KB batches (T6, T13); one unit per Go file with the 256 KB split kept (T7); the tree on disk with `gbc build -work` and `gbc emit-c -tree` (T8); `#line` for GBC input (T9); every unit cached, keyed by its transitive includes (T10); `-release` as a unity build with `-fwhole-program` (T11); `build.ninja` and `compile_commands.json` (T12); measurements (T13); docs (T14).
+- **Results (T13, docs/performance.md):** 50-package module: warm 4.83 → 1.58 s, body edit 5.61 → 2.40 s, but cold 5.54 → 6.76 s (+22%) and API edit 5.47 → 6.30 s; a program with 3,002 instances: cold 33.5 → 42.6 s (one instance unit: 91.5 s, one per instance: 203 s). Release binaries within noise of the single-file build (spawn and mutexcount outliers checked by machine-code comparison: identical apart from addresses). Ninja alone builds an identical binary. `make check`, `make sanitize`, `make tsan` green at T14.
+- **Surprises:** program-wide counters (`gbc_tN`, environments, descriptors) made names depend on the whole program (T1); old mangling merged `a/b_c` with `a_b/c` and instances of two `util.T` (fixed in T2, maintenance `cb75c76`, `7c6c648`). The zero value of map lookups (`gbc_mzero_`) is compared by address, so a copy per unit broke comma-ok on a missing key (T6). Source-less code collided with a file named after its package (now `_package.c`). The release one-file build first got both the static and the external copy of each moved helper (T5). Instance file names hit a 255-byte limit (hashed, T8). An API change still recompiles every user unit: `gbc/program.h` includes every package header (T10); queued as M54 at close-out instead of a T15. GBC-syntax input is still compiled without `-g` (Go input has it): left as is at close-out (human) since M53 retires GBC syntax for users; docs/limitations.md.
+- **Follow-ups:** M54 (split `gbc/program.h` so an API change recompiles importers only, and recover the cold-build regressions); object cache trimming; user packages under `gbc/` or `std/` sharing directories with generated code.
+- **Lessons promoted:** `TestMangleStable`, `TestMangleCollisions`, `TestInstancesOnce`, `TestCTreeLayout`, `TestCTreeDeterministic`, `TestLineDirectives`, `TestIncrementalBody`, `TestIncrementalAPI`, `TestReleaseUnity`, `TestCTreeStandalone`; `testdata/pkgs/run/samename`; `bench/buildtime.sh`, `bench/module_gen.py`, `bench/instances_gen.py` for later build-time work.
+- Commits: `f66b69d` (T1), `2392fe1` (T2), `90c1494` (T3), `571f5e1` (T4), `f41b23c` (T5), `0a9ffc1` (T6), `bb115d8` (T7), `e6bd230` (T8), `7a99b0c` (T9), `99be467` (T10), `4852a33` (T11), `5362301` (T12), `2654c45` (T13), `d5366e7` (T14); maintenance `cb75c76`, `7c6c648`.
 
 ## Goal
 No build produces one massive C file. The C tree has the Go program's
@@ -53,3 +62,4 @@ source mode track). Design: 0041. Work order on this branch (human, 2026-12-02):
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-03 | Plan change request (T10: split `gbc/program.h`) not added as a task; queued as M54 at close-out | human |

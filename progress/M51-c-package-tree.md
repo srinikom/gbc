@@ -1,8 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- All tasks T1-T14 done (2026-12-03; last: T14 d5366e7). Waiting for close-out in a planning session (retrospective, 0041 status line, plan to plans/done/).
-- Open for the human: the plan change request below (program.h split; an exported-type change recompiles every unit, cold builds +22% on a 50-package module); whether GBC-syntax input should get -g by default like Go input (T9 note in 0041).
+- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 f66b69d ... T14 d5366e7); retrospective in the plan; plan and tasks in `plans/done/`. The program.h split is queued as M54; GBC input without -g is documented, not changed.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0041.
@@ -12,12 +11,13 @@
 - 2026-12-03 (T8): a work directory is emptied only if gbc wrote it (.gbc-work marker); otherwise refused. Two generated files at one path are an error (user packages under gbc/ or std/; docs/limitations.md).
 - 2026-12-03 (T7): 0041 question 4 answered from measurements: the 256 KB split is kept, per Go file.
 - 2026-12-03 (T6): instance helper files are compiled together in one unit (gbc/instances) that includes each; per-file compilation is decided by T13's measurements (0041 unresolved question 6). Type definitions stay guarded in headers; generic function instances stay in their generic's package unit.
+- 2026-12-03 (close-out, human): the T10 plan change request (split gbc/program.h) is queued as M54 rather than added as T15; GBC-syntax input keeps building without -g (retired for users in M53), documented in docs/limitations.md.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- 2026-12-03 (T10, decision needed): move what is left in gbc/program.h (closure environments and spawn records, shared helpers, instance prototypes, forward typedefs of composite types) into the package headers or per-instance headers, so a unit includes only its package's headers and their imports. Today an exported-type change recompiles every user unit, not only importers (0041 decision 5 says "recompiles its importers"). Suggested as a new task after T10, before T13's measurements; not in any current task.
+- 2026-12-03 (T10, decision needed; resolved at close-out: queued as M54): move what is left in gbc/program.h (closure environments and spawn records, shared helpers, instance prototypes, forward typedefs of composite types) into the package headers or per-instance headers, so a unit includes only its package's headers and their imports. Today an exported-type change recompiles every user unit, not only importers (0041 decision 5 says "recompiles its importers"). Suggested as a new task after T10, before T13's measurements; not in any current task.
 
 ## Blockers
 - (none)

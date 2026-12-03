@@ -1,8 +1,8 @@
 # 0040 — Go source mode: Go code as the source of truth, `//gbc:` directives
 
 Status: accepted (2026-12-02, human; planning branch
-`go-compatible-directives`): decisions 1, 2 and 5 with M47, the rest with
-M48-M53.
+`go-compatible-directives`): decisions 1, 2 and 5 with M47 (implemented, closed 2026-12-03), the
+rest with M48-M53.
 Builds on 0016 (translator), 0025 (translator lifetimes), 0031 (modules),
 0013 (packages), 0014 (stdlib). Related: M36 (erase GBC to Go: the
 opposite direction, which this proposal would mostly replace), 0041 (C

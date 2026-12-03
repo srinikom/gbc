@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- All tasks T1-T14 done (last: T14 2313813, -explain). M47 is ready for close-out in a planning session (retrospective, docs at close-out, status done, move to plans/done/). Open items for close-out: the time_timers threads flake (Blockers, human: log and move on); five stale rejected:M40 Go by Example entries (M40 owns them); class-2 divergence listing in -explain deferred to M48. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main. Next: M51.
+- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 aa0b6ae ... T14 2313813); retrospective in the plan; plan and tasks in `plans/done/`. Carried: time_timers flake (maintenance), stale rejected:M40 Go by Example entries (M40).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -10,6 +10,7 @@
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
 
 - 2026-12-02 (human): gbc/!gbc twins whose modes differ are reported once at the Go declaration with both signatures ("the gbc twin F:L declares X, but this function lowers to Y"); the translator does not read GBC signatures for call sites. Implemented in internal/translate/twins.go.
+- 2026-12-03 (close-out, human): closed; no open plan change requests.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
