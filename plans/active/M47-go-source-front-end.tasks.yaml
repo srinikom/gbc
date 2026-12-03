@@ -98,8 +98,14 @@ tasks:
     acceptance:
       - "a panic's position via addr2line names the Go line"
       - "an ASan report names the Go line"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "TestLinePanic: testdata/gosrc/lines/panic built with -panic=abort and -g; the panicking call's address (gdb at _exit, minus the load base) given to addr2line names testdata/gosrc/lines/panic/main.go:9; gdb's backtrace shows F_pick main.go:9, F_main main.go:15 (9eb04e5)"
+      - "TestLineASan: testdata/gosrc/lines/cycle (-rc cycle) under -sanitize; LeakSanitizer names F_main main.go:15 and main.go:16, the two allocations (9eb04e5)"
+      - "GBC input unchanged: emit-c -lang=gbc byte-identical before/after on 11 programs (run, bench, pkgs fixtures)"
+      - "make check green on 2026-12-02 (driver 1464 s, gosrc 23 s)"
   - id: T9
     description: "Go-still-builds harness for every Go-source fixture"
     deps: [T4]

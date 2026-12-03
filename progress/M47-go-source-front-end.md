@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. T6 done (270349f): diagnostics at Go positions. T7 done (a86353a): sources untouched. Next: T8 (#line directives). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. T6 done (270349f): diagnostics at Go positions. T7 done (a86353a): sources untouched. T8 done (9eb04e5): #line + -g for Go input. Next: T9 (TestGoStillBuilds). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -34,3 +34,4 @@
 - T6: gosrc.toGoPositions; TestGoSourceDiagPositions over translate/fail + gosrc/fail (270349f).
 - T7: TestGoSourceUnchanged (a86353a).
 - Review (human): twin mismatch → report it (done, 85f4c62); timer flake → log and move on.
+- T8: #line per statement, held across multi-line C (one #line numbers only the next line: a first version drifted to lines past the end of the file), reset after functions; -g for Go input (9eb04e5). Note: under this shell's PATH, cc from linuxbrew fails to link -fsanitize builds (glibc symbol mismatch); use PATH=/usr/bin:/bin as make does.
