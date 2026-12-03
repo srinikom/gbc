@@ -38,6 +38,8 @@ func (t *translator) generate() []*rendered {
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genBoxing(f)
+		t.genWeak(f)
+		t.genHandleMethods(f)
 		t.genRC(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {

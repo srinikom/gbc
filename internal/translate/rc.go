@@ -45,6 +45,26 @@ func (t *translator) markRC(ty types.Type, at token.Pos) bool {
 	return true
 }
 
+// rcFieldMove: se reads a non-Copy field through a handle in a context
+// that takes ownership, and copying it is exact.
+func (t *translator) rcFieldMove(se *ast.SelectorExpr) bool {
+	sel := t.info.Selections[se]
+	if sel == nil || sel.Kind() != types.FieldVal {
+		return false
+	}
+	ty := t.typeOf(se)
+	if isCopy(ty) || !t.exactClone(ty) || t.weakField(se) != nil || t.weakStep(se) {
+		return false
+	}
+	if c, ok := t.parent[se].(*ast.CallExpr); ok {
+		// only append keeps an argument; other calls (fmt.Println's
+		// ...any) borrow it, and the repair handles owned parameters
+		b, isBuiltin := t.builtinName(c)
+		return isBuiltin && b == "append" && c.Args[0] != ast.Expr(se)
+	}
+	return t.ownedContext(se)
+}
+
 // rcRecv: x names the receiver of a method of an rc type, which is a
 // borrow of the value (ref[T] or mut[T]), not a handle: its accesses
 // need no guard.
@@ -84,6 +104,11 @@ func (t *translator) genRC(f *ast.File) {
 			sel := t.info.Selections[e]
 			if sel == nil {
 				return true
+			}
+			if sel.Kind() == types.MethodVal {
+				if fn, _ := sel.Obj().(*types.Func); fn != nil && t.handleMethod(fn) != "" {
+					return true // called with the handle (handlemethods.go)
+				}
 			}
 			x = e.X
 			w := false
@@ -125,6 +150,12 @@ func (t *translator) genRC(f *ast.File) {
 		k := rcKey{t.stmtOf(a), t.srcOf(x)}
 		if !writes[k] {
 			t.wrapNode(x, "", ".Borrow()", lvClone+1)
+			if se, ok := a.(*ast.SelectorExpr); ok && !t.clones[a] && t.rcFieldMove(se) {
+				// a field moved out through the shared guard: an exact
+				// clone (GBC reports the move at the statement, where
+				// the repair cannot find the field)
+				t.wrapNode(a, "clone(", ")", lvClone)
+			}
 			continue
 		}
 		g, ok := guards[k]
@@ -190,7 +221,7 @@ func (t *translator) genRC(f *ast.File) {
 		switch e := n.(type) {
 		case *ast.StarExpr:
 			// the type *T
-			if tv, ok := t.info.Types[e]; ok && tv.IsType() && t.rcElem(tv.Type) != nil {
+			if tv, ok := t.info.Types[e]; ok && tv.IsType() && t.rcElem(tv.Type) != nil && !t.weakTypes[e] {
 				t.replaceNode(e, t.gbcType(tv.Type))
 				return false
 			}
@@ -248,6 +279,15 @@ func (t *translator) rcStepHelper(pt types.Type, field string, ft types.Type) st
 	elem := t.rcElem(pt).Obj().Name()
 	name := "_rc_" + elem + "_" + field
 	decl, args := t.tparamList(pt, ft)
+	if st, ok := t.rcElem(pt).Underlying().(*types.Struct); ok {
+		for i := 0; i < st.NumFields(); i++ {
+			if st.Field(i).Name() == field && t.weakFields[st.Field(i)] != nil {
+				// a weak back pointer: upgrade it (weak.go)
+				t.addHelper(name, fmt.Sprintf("func %s%s(p ref[%s]) %s {\n\tq, _ := p.Borrow().%s.Upgrade()\n\treturn q\n}\n", name, decl, t.gbcType(pt), t.gbcType(ft), field))
+				return name + args
+			}
+		}
+	}
 	t.addHelper(name, fmt.Sprintf("func %s%s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, decl, t.gbcType(pt), t.gbcType(ft), field))
 	return name + args
 }

@@ -182,12 +182,14 @@ type translator struct {
 	opts        Options
 	roots       []string // the root package's paths as given (gbcCheck)
 	fset        *token.FileSet
-	directives  []directive.Directive // the files' //gbc: directives, in file and source order
-	pins        map[*types.Var]mode   // modes fixed by //gbc:param and //gbc:recv (pins.go)
-	cloneSites  []cloneSite           // statements marked //gbc:clone (clonesites.go)
-	takeSites   []takeSite            // statements marked //gbc:take (takesites.go)
-	takes       map[ast.Expr]bool     // places moved with take() at //gbc:take sites
-	dirUsed     map[int]bool          // directives (by index into directives) that took effect
+	directives  []directive.Directive       // the files' //gbc: directives, in file and source order
+	pins        map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
+	cloneSites  []cloneSite                 // statements marked //gbc:clone (clonesites.go)
+	takeSites   []takeSite                  // statements marked //gbc:take (takesites.go)
+	weakFields  map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
+	weakTypes   map[ast.Expr]bool           // their type expressions
+	takes       map[ast.Expr]bool           // places moved with take() at //gbc:take sites
+	dirUsed     map[int]bool                // directives (by index into directives) that took effect
 	// functions marked //gbc:unsupported (bodies dropped) and the imports
 	// only their bodies used (unsupported.go)
 	unsupportedFns map[*types.Func]*unsupportedFn
@@ -406,6 +408,7 @@ func (t *translator) run() *Result {
 	t.planCloneSites()
 	t.planTakeSites()
 	t.planShared()
+	t.planWeak()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

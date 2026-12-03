@@ -616,15 +616,54 @@ input is built with `-g` and `#line`, so the panic's first program
 frame is the Go line of the conflicting access.
 
 Not supported (errors): `//gbc:shared sync` (T9), `//gbc:shared` on an
-interface, comparing handles with `==` (GBC has no pointer identity),
-and using a method's receiver as a handle inside the method (storing or
-passing `c` where a `*T` is kept): the receiver is a borrow.
+interface, and comparing handles with `==` (GBC has no pointer
+identity). A method that keeps its receiver as a handle became possible
+with T10 (below).
 
 Fixtures: `testdata/gosrc/shared_config.go` (0040's example with a
 mutating and a reading method; `TestSharedConfig`: same output as `go
 run`, rejected without the directive), `testdata/gosrc/lines/shared`
 (`TestSharedBorrowPanic`: the panic and its Go line in gdb),
 `testdata/translate/fail/shared_bad.go`.
+### //gbc:weak and methods that keep their receiver (T10, 2026-12-03)
+
+`//gbc:weak` on a field of type `*T` makes it `weak[cell[T]]`, and makes
+`T` shared (`rc[cell[T]]`, as `//gbc:shared` does) if it is not marked
+already: a weak pointer needs strong `rc` owners. A read upgrades the
+field (`_weak_T(&n.parent)`: a new strong handle, or nil once no strong
+handle is left); a write stores `weak(p)`, and `nil` stores the zero
+weak handle; a loop step `p = p.parent` upgrades too. Its address cannot
+be taken.
+
+```go
+type Node struct {
+	name     string
+	children []*Node // rc[cell[Node]]: the strong edges
+	//gbc:weak
+	parent *Node // weak[cell[Node]]: no cycle, nothing leaks
+}
+```
+
+Behaviour difference (class 2): an object referenced only through weak
+fields is destroyed, and reading the field then gives nil where Go's
+pointer kept the object alive. Back pointers of trees and lists always
+have a strong owner elsewhere, so the usual programs print the same.
+
+Building such structures needs methods that store their receiver
+(`kid.parent = n` in `func (n *Node) Add`). A method of a shared type
+whose receiver is used as a handle (stored, returned, passed as `*T`,
+compared with nil) becomes a function taking the handle, `Node_Add(n
+rc[cell[Node]], ...)`, and its calls `x.Add(...)` become `Node_Add(x,
+...)`; other methods keep the borrowed `ref[T]`/`mut[T]` receiver (T8).
+Such a method cannot be a method value or satisfy an interface. Also
+for shared types: a non-Copy field read through `Borrow()` and moved
+(appended, assigned, returned) is cloned exactly at the read.
+
+Fixtures: `testdata/gosrc/weak_links.go` (a tree with parent pointers
+and a doubly linked list; `TestWeakLinks`: same output as `go run` with
+`-leakcheck`, and the strong-pointer version leaks),
+`testdata/translate/fail/weak_bad.go`.
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every

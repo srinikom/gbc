@@ -23,10 +23,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
   cold; `-explain` shows the GBC lines made from the error's Go line and
   the enclosing function's inferred signature, not a full GBC listing.
-* `//gbc:shared` (M48 T8, 0040): a shared type's handles cannot be
-  compared with `==`, and inside its methods the receiver is a borrow,
-  not a handle (it cannot be stored or passed where a `*T` is kept);
-  `//gbc:shared sync` waits for M48 T9.
+* `//gbc:shared` and `//gbc:weak` (M48 T8, T10, 0040): a shared type's
+  handles cannot be compared with `==`; a method that keeps its
+  receiver as a handle becomes a function, so it cannot be a method
+  value or satisfy an interface; an object referenced only through
+  `//gbc:weak` fields is destroyed (Go keeps it alive);
+  `//gbc:shared sync` is blocked on a decision (M48 T9).
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another
