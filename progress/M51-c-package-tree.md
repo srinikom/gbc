@@ -1,10 +1,8 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1), T7 (bb115d8), T8 (e6bd230), T9 (7a99b0c), T10 (99be467), T11 (4852a33), T12 (5362301), T13 (2654c45) done. T14 in progress (docs).
-- Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
-- Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
-- Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- All tasks T1-T14 done (2026-12-03; last: T14 d5366e7). Waiting for close-out in a planning session (retrospective, 0041 status line, plan to plans/done/).
+- Open for the human: the plan change request below (program.h split; an exported-type change recompiles every unit, cold builds +22% on a 50-package module); whether GBC-syntax input should get -g by default like Go input (T9 note in 0041).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0041.
@@ -41,3 +39,4 @@
 - 2026-12-03 T11: unity release (4852a33). perf is unavailable (perf_event_paranoid 4): noise judged by machine-code comparison and repeated medians.
 - 2026-12-03 T12: build.ninja and compile_commands.json (5362301); emit-c -tree now takes the build flags of the command line.
 - 2026-12-03 T13: measurements (2654c45). Warm/body-edit builds 2-3x faster; cold +22% (module) and instance-heavy +27% are regressions, recorded. Q6: 256 KB instance batches.
+- 2026-12-03 T14: docs (d5366e7). Milestone tasks complete; close-out pending (planning session).
