@@ -85,10 +85,12 @@ tasks:
     deps: [T4]
     acceptance:
       - "TestGoSourceUnchanged: file hashes and mtimes identical before and after check, build and run"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-02
-    evidence: []
+    evidence:
+      - "TestGoSourceUnchanged: the gbc CLI runs check, build -o, build (default output) and run on a read-only (0444/0555) copy of testdata/gosrc/mixed; hashes, sizes, modes, mtimes and listing identical after each (a86353a)"
+      - "make check green on 2026-12-02 (gosrc 8.8 s)"
   - id: T8
     description: "#line directives pointing at the Go files for Go input"
     deps: [T3, T4]
