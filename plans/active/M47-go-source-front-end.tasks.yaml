@@ -134,10 +134,13 @@ tasks:
     acceptance:
       - "manifest statuses unchanged"
       - "run time before and after recorded in docs/testing.md"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-02
-    evidence: []
+    evidence:
+      - "manifest statuses unchanged: make gobyexample before (translate path) and after (Go-source path) report the same five failures, all 'compiles now (expected rejected until M40-files-and-processes)': panic, writing-files, temporary-files-and-directories, signals, environment-variables (stale since M40 T5/T6, before this branch; M40 owns them); every other entry matches (c3e998f)"
+      - "run time recorded in docs/testing.md: before 17.2/13.5/11.0 s, after 11.6/11.6/12.2 s (go test's time, 2026-12-02) (c3e998f)"
+      - "make check green on 2026-12-02 (driver 1474 s, gosrc 64 s, translate 104 s)"
   - id: T12
     description: "Cache for lowered packages keyed by Go file hashes, flags and tool version"
     deps: [T4]
