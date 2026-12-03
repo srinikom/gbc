@@ -306,10 +306,10 @@ func Generate(prog *ir.Program) *Output {
 			if part > 0 {
 				name = fmt.Sprintf("%s#%d", name, part+1)
 			}
-			out.Units = append(out.Units, Unit{Name: name, Src: header + body, Std: pkg != nil && pkg.Std})
+			out.Units = append(out.Units, Unit{Name: name, Src: resetLines(header+body, name+".c"), Std: pkg != nil && pkg.Std})
 		}
 	}
-	out.C = all.String()
+	out.C = resetLines(all.String(), "main.c") // the name -release compiles it under
 	return out
 }
 
@@ -614,11 +614,14 @@ func (g *gen) funcSig(fn *ir.Func) string {
 
 type fgen struct {
 	*gen
-	fn   *ir.Func
-	b    *strings.Builder
-	tmp  int
-	envs map[string]bool // closure environments declared in this frame
-	decl strings.Builder
+	fn *ir.Func
+	// the #line in effect (Program.Lines)
+	lineFile string
+	lineNo   int
+	b        *strings.Builder
+	tmp      int
+	envs     map[string]bool // closure environments declared in this frame
+	decl     strings.Builder
 
 	// Panics (docs/design/0009-panics.md). fail is the C statement run
 	// after a runtime check raised a panic: a jump to the current block's
@@ -693,12 +696,84 @@ func (g *gen) function(fn *ir.Func) {
 			f.b.WriteString("\tgbc_land_begin(&_ps);\n")
 		}
 		for _, s := range bl.Stmts {
+			f.line(s.Pos())
 			f.stmt(s)
+		}
+		switch t := bl.Term.(type) {
+		case *ir.Return:
+			f.line(t.P)
+		case *ir.Panic:
+			f.line(t.P)
+		case *ir.Resume:
+			f.line(t.P)
 		}
 		f.term(bl.Term)
 	}
 	g.unit(fn.Src.Pkg)
-	g.fnText[orig] = fmt.Sprintf("%s {\n%s%s}\n\n", g.funcSig(fn), f.decl.String(), body.String())
+	text, reset := body.String(), ""
+	if f.lineFile != "" {
+		text, reset = holdLines(text), lineReset+"\n"
+	}
+	g.fnText[orig] = fmt.Sprintf("%s {\n%s%s}\n%s\n", g.funcSig(fn), f.decl.String(), text, reset)
+}
+
+// holdLines repeats each #line directive before every further line of
+// code up to the next directive: a #line numbers only the line after it,
+// and one statement's C may take several lines, which must all report
+// the statement's line (not the lines after it).
+func holdLines(body string) string {
+	lines := strings.Split(body, "\n")
+	var b strings.Builder
+	cur, afterDirective := "", false
+	for i, l := range lines {
+		isDirective := strings.HasPrefix(l, "#line ")
+		if !isDirective && l != "" && cur != "" && !afterDirective {
+			b.WriteString(cur + "\n")
+		}
+		if isDirective {
+			cur = l
+		}
+		afterDirective = isDirective
+		b.WriteString(l)
+		if i < len(lines)-1 {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// lineReset marks the end of #line-directed code; resetLines replaces it
+// with a #line naming the C file's own next line.
+const lineReset = "/* gbc: #line reset */"
+
+// line writes a #line directive before the code of a statement at pos
+// when the program maps positions (Program.Lines) and the file or line
+// changed.
+func (f *fgen) line(pos token.Pos) {
+	if f.prog.Lines == nil || !pos.IsValid() {
+		return
+	}
+	file, line := f.prog.Lines(pos)
+	if file == "" || line <= 0 || (file == f.lineFile && line == f.lineNo) {
+		return
+	}
+	f.lineFile, f.lineNo = file, line
+	fmt.Fprintf(f.b, "#line %d %s\n", line, strconv.Quote(file))
+}
+
+// resetLines replaces each lineReset marker of src with a #line that
+// returns the following lines to their place in the C file name.
+func resetLines(src, name string) string {
+	if !strings.Contains(src, lineReset) {
+		return src
+	}
+	lines := strings.Split(src, "\n")
+	for i, l := range lines {
+		if l == lineReset {
+			lines[i] = fmt.Sprintf("#line %d %s", i+2, strconv.Quote(name))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // UnitSplitBytes is the C size above which a package's unit is split

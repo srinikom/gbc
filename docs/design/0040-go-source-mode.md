@@ -411,6 +411,20 @@ module name their own Go file (`testdata/gosrc/fail/pkgerr`).
 live in memory, `$GBC_CACHE` and the output path. `TestGoSourceUnchanged`
 runs the CLI on a read-only package and compares hashes and mtimes.
 
+**`#line` directives (T8).** For Go input `gosrc` passes
+`driver.CompileOptions.Lines` (lowered position → absolute Go file and
+line), and codegen writes `#line N "file.go"` before each IR statement
+and terminator whose line changes. A `#line` numbers only the next
+line, so it is repeated before every C line of the statement; after
+each function a `#line` returns the following code to its place in the
+C file. The CLI compiles Go input with `-g` (`BuildOptions.Debug`), so
+gdb, addr2line and sanitizer reports name Go lines: a panic in
+`testdata/gosrc/lines/panic` traces to `main.go:9` (the index) and
+`main.go:15` (the call); ASan's leak report for the `rc` cycle in
+`lines/cycle` names the allocations at `main.go:15` and `:16`. GBC
+input is unchanged (no `Lines`, no directives, no `-g`). The standard
+library, which has no file on disk, keeps C lines.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

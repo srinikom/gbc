@@ -333,6 +333,12 @@ README.md §Testing and `make help`. Fixture conventions:
   `check`, `build` (with and without `-o`) and `run` on a read-only copy
   of `testdata/gosrc/mixed`; every file's hash, size, mode and mtime and
   the directory listing must be identical afterwards.
+  `TestLinePanic` and `TestLineASan` (M47 T8) build `testdata/gosrc/lines`
+  programs with `#line` and `-g`: addr2line on the panicking call's
+  address (taken from gdb at exit) names the Go line; ASan's leak report
+  for an `rc` cycle names the Go lines of both allocations. The first
+  skips without gdb/addr2line or ptrace; the second only when the C
+  compiler cannot link an ASan program.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

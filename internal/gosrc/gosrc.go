@@ -15,6 +15,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gbc/internal/diag"
@@ -89,10 +90,41 @@ func Compile(paths []string, opts Options) *Result {
 		}
 		ov[abs] = l.Src
 	}
-	res := compileGBC(paths, ov, opts)
+	var res *driver.Result
+	if opts.Check {
+		res = driver.CheckPathsOverlay(paths, ov)
+	} else {
+		res = driver.Compile(paths, driver.CompileOptions{Overlay: ov, Lines: goLines(tr.Lowered)})
+	}
 	res.Timing["lower-go"] = lowerTime
 	toGoPositions(res.Diags, tr.Lowered)
 	return &Result{Result: res, Lang: translate.LangGo, Lowered: tr.Lowered}
+}
+
+// goLines maps positions in lowered files to their Go file (absolute,
+// so debuggers find it from any directory) and line, for #line
+// directives (M47 T8); other files keep their own.
+func goLines(lowered []*translate.Lowered) func(token.Position) (string, int) {
+	byFile := map[string]*translate.Lowered{}
+	for _, l := range lowered {
+		if abs, err := filepath.Abs(l.GoFile); err == nil {
+			byFile[abs] = l
+		}
+	}
+	return func(p token.Position) (string, int) {
+		abs, err := filepath.Abs(p.Filename)
+		if err != nil {
+			return p.Filename, p.Line
+		}
+		if l := byFile[abs]; l != nil {
+			line, _, _ := l.GoPosition(p.Line, p.Column)
+			return abs, line
+		}
+		if strings.HasPrefix(p.Filename, "gbc-std/") || p.Filename == "gbc_prelude.go" {
+			return "", 0 // the standard library has no file on disk
+		}
+		return abs, p.Line
+	}
 }
 
 // toGoPositions moves diagnostics and notes reported in lowered text to

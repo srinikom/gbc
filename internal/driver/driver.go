@@ -73,6 +73,8 @@ type Result struct {
 	C      string          // the program as one C file (gbc emit-c)
 	Out    *codegen.Output // its translation units (gbc build)
 	Timing map[string]time.Duration
+
+	lines func(token.Position) (string, int) // CompileOptions.Lines
 }
 
 func (r *Result) OK() bool { return !r.Diags.HasErrors() }
@@ -103,12 +105,27 @@ func CompilePaths(paths []string) *Result { return CompilePathsOverlay(paths, ni
 // overlay (Go-source mode, docs/design/0040-go-source-mode.md: the
 // lowered GBC text of Go files).
 func CompilePathsOverlay(paths []string, ov frontend.Overlay) *Result {
+	return Compile(paths, CompileOptions{Overlay: ov})
+}
+
+// CompileOptions are the inputs of a compilation besides its paths.
+type CompileOptions struct {
+	// Overlay replaces source files (see CompilePathsOverlay).
+	Overlay frontend.Overlay
+	// Lines maps a source position to the file and line the generated C
+	// attributes it to with #line directives (Go input: the Go file and
+	// line, docs/design/0040-go-source-mode.md, M47 T8); nil: none.
+	Lines func(token.Position) (file string, line int)
+}
+
+// Compile is CompilePaths with options.
+func Compile(paths []string, o CompileOptions) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
-	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}, lines: o.Lines}
 	start := time.Now()
 	l := newLoader(fset, diags)
-	l.Overlay = ov
+	l.Overlay = o.Overlay
 	pkgs := l.LoadProgram(paths)
 	r.Timing["parse"] = time.Since(start)
 	if diags.HasErrors() {
@@ -197,6 +214,10 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 		return r
 	}
 	phase("codegen", func() {
+		if r.lines != nil {
+			fset, lines := r.Fset, r.lines
+			r.Prog.Lines = func(p token.Pos) (string, int) { return lines(fset.Position(p)) }
+		}
 		r.Out = codegen.Generate(r.Prog)
 		r.C = r.Out.C
 	})
@@ -237,6 +258,9 @@ type BuildOptions struct {
 	// the runtime into the program (docs/design/0027-build-cache.md
 	// decision 5).
 	Release bool
+	// Debug compiles with debug information (-g): with #line directives
+	// (Go input), debuggers, addr2line and sanitizers name Go lines.
+	Debug bool
 }
 
 // jobs is the effective number of parallel C compilations.
@@ -281,6 +305,9 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		}
 	}
 	flags := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w"}
+	if opts.Debug {
+		flags = append(flags, "-g")
+	}
 	if opts.LeakCheck {
 		flags = append([]string{"-DGBC_LEAKCHECK"}, flags...)
 	}

@@ -126,7 +126,9 @@ commands:
 input (check/build/run/emit-c/ir):
   -lang l      auto (default): Go source is lowered to GBC in memory, GBC
                syntax is compiled as is; go or gbc force one. Go input
-               is never modified (docs/design/0040-go-source-mode.md)
+               is never modified and is built with -g and #line
+               directives, so debuggers and sanitizers name Go lines
+               (docs/design/0040-go-source-mode.md)
   -clone, -rc  Go input: as gbc translate -clone / -rc
 
 flags (build/run):
@@ -238,6 +240,9 @@ func main() {
 		bopts.Trace = os.Stderr
 	}
 	bopts.Release = *release
+	// Go input: debug information, so that #line directives let
+	// debuggers, addr2line and sanitizer reports name Go lines (M47 T8)
+	bopts.Debug = gres.Lang == translate.LangGo
 	if (cmd == "build" || cmd == "run") && bopts.UserSched() {
 		// large frames on goroutine stacks (docs/design/0017-scheduler.md)
 		st := int64(stackSize)

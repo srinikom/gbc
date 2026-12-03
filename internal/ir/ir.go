@@ -639,6 +639,10 @@ func ProjType(t *types.Type, pr Proj) *types.Type {
 
 type Program struct {
 	Funcs []*Func // includes lifted function literals
+	// Lines, if set, gives the source file and line a position is
+	// reported at in the generated C (#line directives: Go input, M47 T8,
+	// docs/design/0040-go-source-mode.md). Nil: no #line directives.
+	Lines func(token.Pos) (file string, line int)
 	Main  *Func
 	// Inits are the packages' initialization functions in order
 	// (docs/design/0013-packages.md); Globals the package-level variables
