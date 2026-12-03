@@ -376,6 +376,20 @@ and checks that the two trees (sources and objects) are byte-identical,
 the programs run, `emit-c -tree` writes the same sources, a rewritten
 tree loses stale files and a foreign directory is refused.
 
+### Source positions (T9, 2026-12-03)
+
+GBC input now gets `#line` directives too (before, only Go input did,
+0040): with no mapping from the Go path, the driver maps a position to
+its own file, made absolute, and line (`sourceLines`). The standard
+library and the prelude have no file on disk and get none; after a
+function a `#line` directive returns to the C file's own name, so
+gcc's messages about generated code still name the tree path.
+`gbc build` keeps compiling GBC input without `-g` (Go input has it by
+default, 0040); `BuildOptions.Debug` turns it on.
+`TestLineDirectives` (fixture `testdata/lines/panic`, two files) checks
+that each unit names its own GBC file and that gdb and addr2line put the
+panicking index of `pick` at `pick.go:9`.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

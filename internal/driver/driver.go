@@ -114,7 +114,8 @@ type CompileOptions struct {
 	Overlay frontend.Overlay
 	// Lines maps a source position to the file and line the generated C
 	// attributes it to with #line directives (Go input: the Go file and
-	// line, docs/design/0040-go-source-mode.md, M47 T8); nil: none.
+	// line, docs/design/0040-go-source-mode.md, M47 T8); nil: the GBC
+	// file and line (sourceLines).
 	Lines func(token.Position) (file string, line int)
 }
 
@@ -218,10 +219,12 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 		return r
 	}
 	phase("codegen", func() {
-		if r.lines != nil {
-			fset, lines := r.Fset, r.lines
-			r.Prog.Lines = func(p token.Pos) (string, int) { return lines(fset.Position(p)) }
+		lines := r.lines
+		if lines == nil {
+			lines = sourceLines
 		}
+		fset := r.Fset
+		r.Prog.Lines = func(p token.Pos) (string, int) { return lines(fset.Position(p)) }
 		r.Out = codegen.Generate(r.Prog)
 		r.C = r.Out.C
 	})
@@ -266,9 +269,24 @@ type BuildOptions struct {
 	// the runtime into the program (docs/design/0027-build-cache.md
 	// decision 5).
 	Release bool
-	// Debug compiles with debug information (-g): with #line directives
-	// (Go input), debuggers, addr2line and sanitizers name Go lines.
+	// Debug compiles with debug information (-g): with the #line
+	// directives, debuggers, addr2line and sanitizers name the source
+	// lines (Go lines for Go input).
 	Debug bool
+}
+
+// sourceLines is the #line mapping of GBC input (docs/design/0041
+// decision 8): a position's own file, made absolute, and line. The
+// standard library and the prelude have no file on disk: no #line.
+func sourceLines(p token.Position) (string, int) {
+	if strings.HasPrefix(p.Filename, "gbc-std/") || p.Filename == "gbc_prelude.go" || p.Filename == "" {
+		return "", 0
+	}
+	abs, err := filepath.Abs(p.Filename)
+	if err != nil {
+		return p.Filename, p.Line
+	}
+	return abs, p.Line
 }
 
 // debugPrefixMap keeps the temporary build directory out of debug

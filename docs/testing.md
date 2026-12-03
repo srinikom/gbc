@@ -384,7 +384,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `main.c`, and that a split file continues in `b#2.c`. `TestCTreeDeterministic`
   (T8) builds with `-work` at `GBC_JOBS=1` and `8` and compares the
   trees byte for byte (sources and objects), and checks `emit-c -tree`
-  against the build's sources. Fixture
+  against the build's sources. `TestLineDirectives` (T9) checks the `#line`
+  directives of GBC input against `testdata/lines/panic` with gdb and
+  addr2line. Fixture
   `testdata/pkgs/run/samename`: packages with the same name (`util`) or
   formerly colliding paths (`a/b_c`, `a_b/c`) declaring the same names,
   closures, `wg.Go`, and generic instances over each `util.T` and
