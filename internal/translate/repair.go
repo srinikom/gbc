@@ -84,7 +84,12 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		default:
 			continue
 		}
-		if e == nil || t.clones[e] {
+		if e == nil || t.clones[e] || t.takes[e] {
+			continue
+		}
+		if takeable(e) && t.takeSite(e.Pos()) {
+			t.takes[e] = true // //gbc:take (takesites.go)
+			changed = true
 			continue
 		}
 		ty := t.typeOf(e)

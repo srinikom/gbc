@@ -114,6 +114,11 @@ func (t *translator) generate() []*rendered {
 			}
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}
+		for _, e := range sortedByPos(t.takes) {
+			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
+				t.wrapNode(e, "take(", ")", lvClone)
+			}
+		}
 	}
 	t.curFile = -1
 	for i := range t.files {

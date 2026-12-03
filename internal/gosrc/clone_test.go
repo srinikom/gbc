@@ -61,3 +61,26 @@ func TestCloneSites(t *testing.T) {
 		t.Error("compiled without the directives")
 	}
 }
+
+// TestTakeSites (M48 T7): testdata/gosrc/take_sites.go moves fields and
+// elements out with //gbc:take and clears them in Go: the moved-out
+// places are zero in both builds, so gbc prints what go run prints.
+// Without the directives the moves are rejected.
+func TestTakeSites(t *testing.T) {
+	const file = "../../testdata/gosrc/take_sites.go"
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := buildRun(t, Compile([]string{file}, Options{})), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
+	}
+	plain := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(plain, bytes.ReplaceAll(src, []byte("//gbc:take\n"), nil), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := Compile([]string{plain}, Options{})
+	if s := res.Diags.String(); res.OK() || strings.Count(s, "cannot move out of") != 3 {
+		t.Errorf("without the directives:\n%s", s)
+	}
+}

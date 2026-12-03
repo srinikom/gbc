@@ -303,6 +303,14 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 		// to the caller
 	}
 	for {
+		if ex, ok := n.(ast.Expr); ok && t.takes[ex] {
+			// take(place) at a //gbc:take site writes the place
+			// (takesites.go)
+			if ex == ast.Expr(id) {
+				return effLocal
+			}
+			return effMut
+		}
 		p := t.parent[n]
 		switch p := p.(type) {
 		case *ast.ParenExpr:

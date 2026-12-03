@@ -184,6 +184,8 @@ type translator struct {
 	directives  []directive.Directive // the files' //gbc: directives, in file and source order
 	pins        map[*types.Var]mode   // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	cloneSites  []cloneSite           // statements marked //gbc:clone (clonesites.go)
+	takeSites   []takeSite            // statements marked //gbc:take (takesites.go)
+	takes       map[ast.Expr]bool     // places moved with take() at //gbc:take sites
 	dirUsed     map[int]bool          // directives (by index into directives) that took effect
 	files       []*ast.File
 	srcs        [][]byte
@@ -394,6 +396,7 @@ func (t *translator) run() *Result {
 	t.planIdxFuncs()
 	t.planPins()
 	t.planCloneSites()
+	t.planTakeSites()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

@@ -572,6 +572,31 @@ without the directives) and `testdata/translate/fail/clone_scope.go`
 (a loop body is not covered). The diagnostic without the directive still
 suggests `-clone`; suggesting the directive is T4.
 
+### //gbc:take (T7, 2026-12-03)
+
+`//gbc:take` on a statement turns a move GBC rejects (out of a field or
+element behind a reference, or of a variable used again) into
+`take(place)` for that statement only (a compound statement's header):
+the value moves and the place is left zero. Inference counts the take
+as a write, so a pointer receiver becomes `mut`. No warning is printed.
+
+```go
+func (b *Buf) Flush() []string {
+	//gbc:take
+	out := b.items // lowers to out := take(b.items); b is mut[Buf]
+	b.items = nil
+	return out
+}
+```
+
+Go keeps the old value in the place, so the output is Go's only if the
+program writes the place before reading it again, as `Flush` does;
+otherwise (`out := b.items; return out` alone) the field reads empty in
+GBC and not in Go: a class 2 difference the directive acknowledges.
+Fixture: `testdata/gosrc/take_sites.go` (a slice field, a map field and
+slice elements; `TestTakeSites` compares with `go run` and checks the
+three moves are rejected without the directive).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
