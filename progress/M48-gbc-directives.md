@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T9 blocked (decision needed: re-entrant locking, Blockers). T10 in progress (//gbc:weak). T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a) done. T9 in progress (//gbc:shared sync with a checked mutex, option B). T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -14,6 +14,7 @@
 - 2026-12-03 (T16): reachability roots are main, init and package initializers (library builds: the root package's exported API); converting a value with an unsupported method to any interface counts as reaching it.
 - 2026-12-03 (review, human): tasks of one plan run one at a time (parallel proposal declined); T12's rule accepted as implemented (same-package inference kept, cross-package needs //gbc:mut); T3/T4 stay after the directive tasks; translator warnings missing from Go-input builds to be fixed as maintenance.
 - 2026-12-03 (T10): //gbc:weak on a field of type *T makes T shared (rc[cell[T]]) when it is not marked //gbc:shared already (a weak pointer needs rc owners); 0040's Node example has only the weak mark. Either reading is memory-safe; the implied one compiles the doc's example as written.
+- 2026-12-03 (review, human): T9 takes option B: values of //gbc:shared sync types use a checked mutex that records its owning goroutine and panics on re-lock (with the Go line, like cell borrows); the plain mutex[T] is unchanged. T9 unblocked. T10's rules kept: methods that keep their receiver as a handle become functions; //gbc:weak implies //gbc:shared on the element type.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
@@ -22,7 +23,7 @@
 - (none)
 
 ## Blockers
-- 2026-12-03 T9 (decision needed): //gbc:shared sync lowers *T to arc[mutex[T]] and locks per statement where Go has no lock. A re-entrant access on one goroutine (a statement holding the lock calls code that reaches the same object through another handle) deadlocks: GBC's mutex has no owner check, so it hangs, and is reported only when every goroutine is blocked. With //gbc:shared (cell) the same pattern panics with "cell already mutably borrowed" at the Go line (T8). 0040 does not say which behaviour is wanted. Options: (A) accept the hang, documented as a class 2 difference; (B) a checked mutex for shared-sync values, recording the owning goroutine and panicking on re-lock with the Go line, like cells (small runtime change, the plain mutex[T] unchanged); (C) reject at compile time any code that can lock a T while a T guard is held (call graph; conservative for interface and function-value calls). Recommendation: B. Also open: reads take the mutex too (rwmutex[T] for read-only statements would allow concurrent readers but read-then-write upgrades deadlock the same way).
+- 2026-12-03 T9 (resolved 2026-12-03, human: option B): //gbc:shared sync lowers *T to arc[mutex[T]] and locks per statement where Go has no lock. A re-entrant access on one goroutine (a statement holding the lock calls code that reaches the same object through another handle) deadlocks: GBC's mutex has no owner check, so it hangs, and is reported only when every goroutine is blocked. With //gbc:shared (cell) the same pattern panics with "cell already mutably borrowed" at the Go line (T8). 0040 does not say which behaviour is wanted. Options: (A) accept the hang, documented as a class 2 difference; (B) a checked mutex for shared-sync values, recording the owning goroutine and panicking on re-lock with the Go line, like cells (small runtime change, the plain mutex[T] unchanged); (C) reject at compile time any code that can lock a T while a T guard is held (call graph; conservative for interface and function-value calls). Recommendation: B. Also open: reads take the mutex too (rwmutex[T] for read-only statements would allow concurrent readers but read-then-write upgrades deadlock the same way).
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -32,3 +33,4 @@
 - 2026-12-03 T2: validation (c3d1735); first make check failed in TestCorpus (it saw directives_bad.go's intended errors), fixed by exempting directives_bad*.go.
 - 2026-12-03 T5: mode pins (8547086); a contradicted pin is reported by GBC's checker at the Go line (no new message); pins on Copy types, wrong slice/non-slice modes and function values are directive errors.
 - 2026-12-03 T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108, agent), T16 (0f286d5, agent): make check green on 0f286d5. First attempt failed roadmap-check (three tasks in_progress).
+- 2026-12-03 T10: weak back pointers (cf9800a); methods keeping their receiver became functions; make check green. T9 unblocked (human: option B).

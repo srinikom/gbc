@@ -102,17 +102,23 @@ tasks:
     deps: [T8]
     acceptance:
       - "run under both schedulers and tsan"
-    status: blocked
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T10
     description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
     deps: [T8]
     acceptance:
       - "tree with parent pointers and doubly linked list: no leak under `-leakcheck`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "cf9800a: weak.go (field type weak[cell[T]], reads upgrade, writes weak(p)/zero), handlemethods.go (methods keeping their receiver become functions), rc.go (weak loop steps, clone of fields moved out through Borrow); 0040 '//gbc:weak and methods that keep their receiver (T10)'"
+      - "tree with parent pointers and doubly linked list: testdata/gosrc/weak_links.go; TestWeakLinks: same output as go run with -leakcheck (no leak); control with strong back pointers exits 3 'leak detected': PASS"
+      - "fail: translate/fail/weak_bad.go (weak to a non-struct, address of a weak field) PASS; existing -rc goldens unchanged"
+      - "make check green 2026-12-03 on cf9800a (driver 1541.8 s)"
   - id: T11
     description: "`//gbc:guards f...` on a `sync.Mutex` field: which fields move into `mutex[struct{...}]`"
     deps: [T1]
