@@ -196,6 +196,11 @@ type Output struct {
 	// Prelude is what every unit has before the headers: the build
 	// switches and the runtime (and stdlib) declarations.
 	Prelude string
+	// Release is release.c, the root of the tree for -release
+	// (docs/design/0041-c-package-tree.md decision 6): a unity build of
+	// the runtime with its definitions static, as in C, then every
+	// program unit of the tree included, compiled with -fwhole-program.
+	Release string
 }
 
 // Generate returns the C source for prog.
@@ -431,7 +436,25 @@ func Generate(prog *ir.Program) *Output {
 		}
 		out.Units = append(out.Units, Unit{Name: "gbc/instances/all.c", Src: header + inc.String()})
 	}
-	out.C = resetLines(all.String(), "main.c") // the name -release compiles it under
+	// release.c: the runtime as in the one-file program (static, so gcc
+	// inlines it and drops what is unused), gbc_rt.h's guard defined so
+	// the units' includes of it are empty (a prototype after a static
+	// definition keeps internal linkage), then the units
+	var rel strings.Builder
+	rel.WriteString(defines)
+	rel.WriteString("/* release build (docs/design/0041 decision 6): one translation unit */\n")
+	rel.WriteString(rtOneFile)
+	if std {
+		rel.WriteString(stdOneFile)
+	}
+	rel.WriteString("#define GBC_H_runtime 1\n")
+	for _, u := range out.Units {
+		if !u.Runtime {
+			fmt.Fprintf(&rel, "#include \"%s\"\n", u.Name)
+		}
+	}
+	out.Release = rel.String()
+	out.C = resetLines(all.String(), "main.c") // gbc emit-c
 	return out
 }
 

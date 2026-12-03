@@ -101,6 +101,10 @@ suite (a few hundred builds) spends most of its time there.
    the gocompat, `conc_*` and `sync_*` fixtures in this mode (also under
    `make sanitize` and `make tsan`); `TestReleaseOneFile` checks the
    single command.
+   Since M51 T11 (0041 decision 6) the one file is `release.c`, a unity
+   build over the same C tree: the runtime as before (static), then an
+   `#include` of every program unit, compiled with `-fwhole-program`;
+   `gbc emit-c` still prints the one-file program.
 
 ## Ownership and safety impact
 

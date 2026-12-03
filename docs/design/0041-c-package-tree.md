@@ -419,6 +419,33 @@ file of T7 (8 cores): a cold build 4.9 s, a rebuild after one body edit
 1.4 s (before T10: about 4.0 s, every user unit recompiled), an
 unchanged rebuild 1.0 s (front end and link).
 
+### Release builds (T11, 2026-12-03)
+
+`-release` compiles `release.c` at the root of the tree, which every
+tree has (a unit build writes it too, so the tree is the same in both
+modes). It holds the build switches and the runtime and stdlib runtime
+as the one-file program has them (definitions `static`, so gcc inlines
+them and drops what is unused), defines `GBC_H_runtime` so each unit's
+`#include "gbc/runtime/gbc_rt.h"` is empty, and includes every program
+unit in unit order. Two C rules make this work: a function or variable
+declared `static` keeps internal linkage when a later declaration
+(a unit's prototype) omits `static`; and with `-fwhole-program` gcc
+gives the program's own functions (external in the tree, for the unit
+build) internal linkage again, as the one-file program had. clang
+ignores the flag (with a warning, silenced by `-w`).
+
+Measured against the one-file program built with the same flags (all 23
+`bench/` programs, 5 alternating runs, medians): run times within noise
+(ratios 0.94 to 1.06; the outliers are concurrent programs whose
+machine code is identical function for function, only addresses differ,
+and whose medians vary by ±15% between rounds). Smaller binaries where
+the one-file program kept unused code (`.text`: sorting 185 KB → 104
+KB, fileio 147 → 72 KB, generics 17.4 → 14.2 KB). `TestReleaseUnity`
+checks that `release.c` includes exactly the program units, that the
+`-release` and unit trees are identical, that four programs run, and
+that no program function (`F_`, `M_`, `gbc_drop_`) has external linkage
+in the binary.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

@@ -388,7 +388,10 @@ README.md §Testing and `make help`. Fixture conventions:
   directives of GBC input against `testdata/lines/panic` with gdb and
   addr2line. `TestIncrementalBody` and `TestIncrementalAPI` (T10)
   check which units a body edit and an exported-type change recompile,
-  from the cache misses of `-x`. Fixture
+  from the cache misses of `-x`. `TestReleaseUnity` (T11) checks that
+  `release.c` includes every program unit, that the `-release` tree
+  equals the unit build's, and that program functions are internal in
+  the binary. Fixture
   `testdata/pkgs/run/samename`: packages with the same name (`util`) or
   formerly colliding paths (`a/b_c`, `a_b/c`) declaring the same names,
   closures, `wg.Go`, and generic instances over each `util.T` and

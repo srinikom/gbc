@@ -250,3 +250,70 @@ func diffTrees(a, b map[string]string) string {
 	}
 	return ""
 }
+
+// TestReleaseUnity (M51 T11, docs/design/0041 decision 6): -release
+// compiles release.c, which includes every program unit of the same tree
+// a unit build writes (the tree is the same in both modes, plus
+// release.c); the programs run; -fwhole-program leaves no program
+// function with external linkage.
+func TestReleaseUnity(t *testing.T) {
+	root := repoRoot(t)
+	for _, c := range []struct{ input, out string }{
+		{"pkgs/run/samename", "pkgs/run/samename.out"},
+		{"pkgs/run/generics", "pkgs/run/generics.out"},
+		{"run/std_strconv.go", "run/std_strconv.out"},
+		{"run/maps.go", "run/maps.out"},
+	} {
+		t.Run(c.input, func(t *testing.T) {
+			r := CompilePaths([]string{filepath.Join(root, "testdata", c.input)})
+			if !r.OK() {
+				t.Fatal(r.Diags.String())
+			}
+			var included []string
+			for _, m := range regexp.MustCompile(`(?m)^#include "([^"]+)"$`).FindAllStringSubmatch(r.Out.Release, -1) {
+				included = append(included, m[1])
+			}
+			var units []string
+			for _, u := range r.Out.Units {
+				if !u.Runtime {
+					units = append(units, u.Name)
+				}
+			}
+			if strings.Join(included, " ") != strings.Join(units, " ") {
+				t.Errorf("release.c includes %v, want the program units %v", included, units)
+			}
+			work, unitWork := filepath.Join(t.TempDir(), "w"), filepath.Join(t.TempDir(), "w")
+			exe := filepath.Join(t.TempDir(), "prog")
+			if err := BuildBinary(r.Out, exe, BuildOptions{Release: true, Work: work}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := exec.Command(exe).Output()
+			want, _ := os.ReadFile(filepath.Join(root, "testdata", c.out))
+			if err != nil || string(got) != string(want) {
+				t.Errorf("release build: %v, output:\n%s", err, got)
+			}
+			if err := BuildBinary(r.Out, filepath.Join(t.TempDir(), "p"), BuildOptions{Opt: "-O0", Cache: "off", Work: unitWork}); err != nil {
+				t.Fatal(err)
+			}
+			rel, unit := readTree(t, work), readTree(t, unitWork)
+			for p := range unit {
+				if strings.HasSuffix(p, ".o") {
+					delete(unit, p)
+				}
+			}
+			if _, ok := rel["release.c"]; !ok {
+				t.Fatal("no release.c in the -release tree")
+			}
+			if d := diffTrees(rel, unit); d != "" {
+				t.Errorf("-release and unit build trees differ: %s", d)
+			}
+			nm, err := exec.Command("nm", "--defined-only", "--extern-only", exe).Output()
+			if err != nil {
+				t.Skipf("nm: %v", err)
+			}
+			if m := regexp.MustCompile(`(?m) [TD] ((F_|M_|gbc_drop_)\w+)$`).FindSubmatch(nm); m != nil {
+				t.Errorf("%s has external linkage in the release binary", m[1])
+			}
+		})
+	}
+}

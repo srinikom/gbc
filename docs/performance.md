@@ -576,6 +576,19 @@ both are stable, so results are the same) and `IndexFunc`/`ContainsFunc`
 together in one function, gcc stops inlining `IndexFunc`, so the
 predicate is called indirectly through its closure trampoline).
 
+### Unity release builds (M51 T11, 2026-12-03)
+
+`-release` now compiles `release.c`, which includes the C tree's units,
+with `-fwhole-program` (docs/design/0041 "Release builds (T11)"). Against
+the previous one-file program, same flags, 23 `bench/` programs, median
+of 5 alternating runs: run time ratios 0.94–1.06, all within noise (the
+extremes are concurrent programs with identical machine code). `.text`
+shrinks where unused code was kept: sorting 184,753 → 104,418 bytes,
+fileio 146,568 → 71,724, generics 17,448 → 14,152, shapes 15,297 →
+14,422; the others are within 20 bytes. Compile: sorting 4.65 s (cc
+alone) → 3.53 s (all of `gbc build -release`), textproc 1.48 → 1.77 s,
+fib 0.16 → 0.18 s.
+
 ### Release builds (M26 T5, 2026-11-17)
 
 `gbc build -release` compiles the whole program as one C file

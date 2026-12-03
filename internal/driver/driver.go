@@ -266,10 +266,11 @@ type BuildOptions struct {
 	// Trace, if set, receives the C compiler commands and cache hits and
 	// misses (gbc build -x).
 	Trace io.Writer
-	// Release compiles the whole program as one C translation unit, with
-	// no cache and no parallel jobs: slower to build, but gcc can inline
-	// the runtime into the program (docs/design/0027-build-cache.md
-	// decision 5).
+	// Release compiles the whole program as one C translation unit
+	// (release.c, a unity build over the C tree, docs/design/0041
+	// decision 6), with no cache and no parallel jobs: slower to build,
+	// but gcc can inline the runtime into the program
+	// (docs/design/0027-build-cache.md decision 5).
 	Release bool
 	// Debug compiles with debug information (-g): with the #line
 	// directives, debuggers, addr2line and sanitizers name the source
@@ -381,14 +382,18 @@ func BuildBinary(c *codegen.Output, out string, opts BuildOptions) error {
 		}
 	}
 	if opts.Release {
+		// a unity build over the tree (docs/design/0041 decision 6):
+		// release.c includes every unit; -fwhole-program gives the
+		// program's functions internal linkage, as the one-file program
+		// had, so gcc inlines and drops them as freely
 		absOut, err := filepath.Abs(out)
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "main.c"), []byte(c.C), 0o644); err != nil {
+		if err := writeTree(c, dir); err != nil {
 			return err
 		}
-		args := append(append([]string{}, flags...), "-o", absOut, "main.c", "-lm")
+		args := append(append([]string{}, flags...), "-fwhole-program", "-I.", "-o", absOut, "release.c", "-lm")
 		if opts.Debug {
 			args = append(args, debugPrefixMap(dir))
 		}
@@ -604,6 +609,9 @@ func writeTree(c *codegen.Output, dir string) error {
 		if err := write(u.Name, u.Src); err != nil {
 			return err
 		}
+	}
+	if c.Release != "" {
+		return write("release.c", c.Release)
 	}
 	return nil
 }
