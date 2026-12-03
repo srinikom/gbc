@@ -61,31 +61,50 @@ tasks:
     acceptance:
       - "post1 aliasing example compiles with it"
       - "output difference documented in the fixture"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "8e66eb5: clonesites.go (cloneOK at the -clone sites); 0040 '//gbc:clone (T6)'"
+      - "post1 aliasing example (0040 rejected example b := a; b[0] = 9) compiles with //gbc:clone: testdata/gosrc/clone_sites.go, TestCloneSites PASS (also checks rejection without the directives and no warnings)"
+      - "output difference documented in the fixture: 'go run prints' and 'gbc prints' sections, both checked by TestCloneSites; clone_sites.out"
+      - "fail: translate/fail/clone_scope.go (a loop body is not covered) PASS"
+      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T7
     description: "`//gbc:take` on a statement"
     deps: [T1]
     acceptance:
       - "run fixture: moved-out field is zero afterwards in both Go and GBC"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-03
+    evidence:
+      - "9fcacc3: takesites.go (repair: take(place) at //gbc:take sites; take counts as a write in inference); 0040 '//gbc:take (T7)'"
+      - "run fixture testdata/gosrc/take_sites.go: slice field, map field and slice elements moved out with take and cleared in Go; zero afterwards in both; TestTakeSites: same output as go run, three moves rejected without the directive: PASS"
+      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T8
     description: "`//gbc:shared` on a type: `*T` → `rc[cell[T]]` (the `-rc` rewrite, per type)"
     deps: [T1]
     acceptance:
       - "shared-config example"
       - "a conflicting borrow panics with a message at the Go line"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-03
+    evidence:
+      - "82e5877: shared.go (rcTypes from //gbc:shared), rc receivers get ref/mut modes (fixes pointer-receiver methods under -rc too); 0040 '//gbc:shared (T8)'"
+      - "shared-config example: testdata/gosrc/shared_config.go with a mutating and a reading method; TestSharedConfig: same output as go run, rejected without the directive: PASS"
+      - "conflicting borrow: testdata/gosrc/lines/shared; TestSharedBorrowPanic: exit 2 with 'panic: cell already mutably borrowed', gdb first program frame at main.go:20 (the conflicting read): PASS"
+      - "fail: translate/fail/shared_bad.go (shared sync before T9, shared on an interface) PASS"
+      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T9
     description: "`//gbc:shared sync`: `*T` → `arc[mutex[T]]` for values reaching goroutines"
     deps: [T8]
     acceptance:
       - "run under both schedulers and tsan"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T10
     description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
@@ -106,8 +125,14 @@ tasks:
     deps: [T1]
     acceptance:
       - "interface in one package, mutating implementation in another: error without the directive, accepted with it"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-03
+    evidence:
+      - "67f9108 (parallel agent, cherry-picked), 8de5146: ifacemut.go; an interface method is mut when marked or mutated in the interface's package; a cross-package mutating implementation is an error suggesting //gbc:mut; 0040 '//gbc:mut on interface methods (T12)'"
+      - "testdata/gosrc/ifacemut (interface in store, mutating implementation in counter): TestIfaceMutDirective: accepted with the directive (same output as go run), without it the error '(*Counter).Add mutates its receiver, but Store.Add (store/store.go:7) is read-only; add //gbc:mut above it' at counter/counter.go:11: PASS"
+      - "testdata/translate/mod/ifacemut relied on cross-package inference (0031 decision 1, now superseded): //gbc:mut added; lowered output unchanged"
+      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T13
     description: "`//gbc:result borrows(x)` (a result that borrows a parameter: 0025)"
     deps: [T1]
@@ -135,8 +160,14 @@ tasks:
     deps: [T1]
     acceptance:
       - "dependency-shaped fixture: unused unsupported function does not block the build"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-03
+    evidence:
+      - "0f286d5 (parallel agent, cherry-picked): unsupported.go; bodies dropped, stub panics with the reason, reachability from main/init/initializers (library: exported API); 0040 '//gbc:unsupported (T16)'"
+      - "dependency-shaped fixture testdata/gosrc/unsupported (config package with unused reflect-based function and method): TestUnsupportedUnused: builds and prints go run's output; rejected without the directives; a call from main gets the chain diagnostic: PASS"
+      - "fail: translate/fail/unsupported_reachable.go (call chain, function value, interface conversion, directive on init) PASS"
+      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T17
     description: "`gbc`-tagged GBC-syntax files checked together with lowered Go files (builds on M47 T5); pairs documented. Needs first: M47."
     deps: []
