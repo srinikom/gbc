@@ -9,6 +9,7 @@
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0041.
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
+- 2026-12-03 (T6): instance helper files are compiled together in one unit (gbc/instances) that includes each; per-file compilation is decided by T13's measurements (0041 unresolved question 6). Type definitions stay guarded in headers; generic function instances stay in their generic's package unit.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
