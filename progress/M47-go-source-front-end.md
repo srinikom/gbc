@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. T6 done (270349f): diagnostics at Go positions. T7 done (a86353a): sources untouched. T8 done (9eb04e5): #line + -g for Go input. T9 done (24414e2): TestGoStillBuilds. T10 done (2bda7e4): all translate inputs run as Go. T11 done (c3e998f): Go by Example as Go source. T12 done (779702a): lowering cache. T13 in progress (docs). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (aa0b6ae): DetectLang. T2 done (a9ffced): build constraints with the gbc tag. T3 done (09894c3): Result.Lowered with a byte-exact Go position map. T4 done (d632d4b): gbc compiles Go input through internal/gosrc and an overlay. T5 done (3c5e418): mixed packages. T6 done (270349f): diagnostics at Go positions. T7 done (a86353a): sources untouched. T8 done (9eb04e5): #line + -g for Go input. T9 done (24414e2): TestGoStillBuilds. T10 done (2bda7e4): all translate inputs run as Go. T11 done (c3e998f): Go by Example as Go source. T12 done (779702a): lowering cache. T13 done (09d7308): docs. T14 in progress (-explain). Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -39,3 +39,4 @@
 - T10: TestTranslateInputsAsGo, 47/47 match go run, none needed listing (2bda7e4).
 - T11: TestGoByExample in internal/gosrc on the Go path (c3e998f). make gobyexample was already red before this task: five rejected:M40 entries compile since M40 T5/T6 (manifest not updated there); left for M40 (statuses must stay unchanged here).
 - T12: lowering cache keyed by exe hash + flags + roots, validated by input SHA-256s and directory listings; -fdebug-prefix-map makes -g builds reproducible (779702a).
+- T13: README quick start, gbc_vs_go, limitations (09d7308).
