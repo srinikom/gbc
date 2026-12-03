@@ -122,15 +122,21 @@ tasks:
     deps: [T4, T9]
     acceptance:
       - "each matches go run's output, or each failure is listed with its reason in Progress"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-02
+    evidence:
+      - "TestTranslateInputsAsGo: 36 testdata/translate files, 9 mod/ modules and lib/textkit (Go client textkit.gomain + gbc check on the library), 47 subtests; each read as Go with no GBC fallback and identical to go run's output; no failures to list (2bda7e4)"
+      - "make check green on 2026-12-02 (gosrc 23 s)"
   - id: T11
     description: "Go by Example through Go-source mode: make gobyexample builds each example directly"
     deps: [T4]
     acceptance:
       - "manifest statuses unchanged"
       - "run time before and after recorded in docs/testing.md"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-02
     evidence: []
   - id: T12
     description: "Cache for lowered packages keyed by Go file hashes, flags and tool version"
