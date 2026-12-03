@@ -659,6 +659,66 @@ never converted to it (docs/limitations.md). The 0031 module fixture
 `testdata/translate/mod/ifacemut` now carries the mark (its lowered
 output is unchanged). Run fixture: `testdata/gosrc/ifacemut`
 (`TestIfaceMutDirective` also removes the mark and checks the error).
+### //gbc:unsupported (T16, 2026-12-03)
+
+`//gbc:unsupported "why"` on a function or method: GBC does not compile
+its body. After Go's type check the body is dropped, so no translator
+pass sees it and it produces no translator or checker error; the
+lowered function keeps its signature with the body
+`panic("F is //gbc:unsupported: why")`, and imports only that body used
+are dropped from the lowered file (`reflect`). An unused unsupported
+function does not block the build.
+
+```go
+// Dump prints any value's fields.
+//
+//gbc:unsupported "uses reflect"
+func Dump(v any) string { ... reflect.ValueOf(v) ... }
+// lowers to func Dump(v ref[any]) string { panic("config.Dump is //gbc:unsupported: uses reflect") }
+```
+
+Every **use in reachable code** is an error at the use's Go position,
+naming the reason and the call chain:
+
+* reachable: from `main`, every `init` function and every package-level
+  variable initializer (all packages); for a library build (no package
+  `main`), the root package's exported functions and exported methods of
+  exported types take `main`'s place. A function is reached by a call or
+  any other reference to it (function value, method value, method
+  expression); converting a value to an interface reaches every method
+  of its method set (Go's linker does the same). An unsupported
+  function's own body reaches nothing;
+* a use is a call, a function or method value, or the conversion to an
+  interface of a value whose method set contains an unsupported method.
+  Any interface counts, not only those naming the method: a type
+  assertion, or `fmt` calling `String`, can reach any method of the
+  dynamic type. This is the safe rule; a narrower one would need the
+  program's dynamic calls.
+
+| use | message |
+|---|---|
+| call | `call of config.Dump, which is //gbc:unsupported: "uses reflect" (main → load → config.Dump)` |
+| value | `kind is used as a function value, but it is //gbc:unsupported: "uses reflect" (main → kind)` |
+| conversion | `*Doc is converted to an interface, but its method Dump is //gbc:unsupported: "uses reflect" (main)` |
+| on `main` or `init` | `//gbc:unsupported "why": init always runs, so it cannot be unsupported` (at the directive) |
+
+The chain starts at the root (`main`, `init`, `var k`, or the exported
+library function) and follows the first path found breadth-first;
+functions outside the root package are qualified with their package
+name, methods as `T.M`. Each reachable use is reported once. Uses are
+found where the translator already finds interface conversions
+(assignments, declarations, returns, sends, composite literals,
+arguments, explicit conversions); a conversion in another context is
+not reported and calls the stub, which panics with the reason.
+
+Fixtures: `testdata/gosrc/unsupported` (a dependency-shaped package
+whose `reflect` and pointer-identity functions and a `reflect` method
+are unsupported and unreached, plus an unreachable caller of them;
+`TestUnsupportedUnused` checks it prints what `go run .` prints, that
+the module is rejected without the directives, and the error for a call
+from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
+call through a chain, from a variable initializer, a function value, an
+interface conversion, the directive on `init`).
 
 ## Unresolved questions
 

@@ -310,7 +310,12 @@ README.md §Testing and `make help`. Fixture conventions:
   malformed) and `TestCorpus` (`Collect` over every Go file under
   `testdata/`). `testdata/translate/fail/directives_bad.go` (T2) has
   one invalid directive per validation rule, annotated with
-  `// CANNOT`.
+  `// CANNOT`. `TestUnsupportedUnused` (T16, internal/gosrc) builds
+  `testdata/gosrc/unsupported` (unused `//gbc:unsupported` functions in
+  a library package) against `go run .`, and checks that it is rejected
+  without the directives and that a call from `main` names the chain;
+  `translate/fail/unsupported_reachable.go` covers reachable calls,
+  function values and interface conversions.
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);

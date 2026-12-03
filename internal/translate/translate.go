@@ -168,6 +168,7 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 	if err := t.typecheck(); err != nil {
 		return nil, err
 	}
+	t.checkUnsupported()
 	return t.run(), nil
 }
 
@@ -187,11 +188,15 @@ type translator struct {
 	takeSites   []takeSite            // statements marked //gbc:take (takesites.go)
 	takes       map[ast.Expr]bool     // places moved with take() at //gbc:take sites
 	dirUsed     map[int]bool          // directives (by index into directives) that took effect
-	files       []*ast.File
-	srcs        [][]byte
-	names       []string
-	pkg         *types.Package // the root package
-	info        *types.Info
+	// functions marked //gbc:unsupported (bodies dropped) and the imports
+	// only their bodies used (unsupported.go)
+	unsupportedFns map[*types.Func]*unsupportedFn
+	droppedImports map[*ast.ImportSpec]bool
+	files          []*ast.File
+	srcs           [][]byte
+	names          []string
+	pkg            *types.Package // the root package
+	info           *types.Info
 
 	// modules (0031): the translated packages in dependency order (root
 	// last), the package of each file, and the file being generated
@@ -303,6 +308,8 @@ func (t *translator) typecheck() error {
 	}
 	// the root may be a library package (0031 decision 2)
 	t.pkg = t.pkgs[len(t.pkgs)-1]
+	// //gbc:unsupported bodies are dropped before anything walks them
+	t.stripUnsupported()
 	t.parent = map[ast.Node]ast.Node{}
 	t.uses = map[*types.Var][]*ast.Ident{}
 	t.funcs = map[*types.Func]*ast.FuncDecl{}

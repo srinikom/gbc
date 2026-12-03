@@ -32,6 +32,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   implementations are matched structurally, so a type of another
   package whose methods merely match an unmarked interface is reported
   even if it is never converted to it.
+* `//gbc:unsupported` (M48 T16, 0040) drops a function's body but still
+  lowers its signature, so a parameter or result type GBC cannot
+  express still fails (pruning unreachable code is M50 T8); converting
+  a value whose type has an unsupported method to any interface is an
+  error, even if the method is never called through it; a conversion in
+  a context the translator does not track for boxing is not reported
+  and reaches the stub, which panics with the reason.
 * C package tree (M51, 0041): user packages whose import path starts
   with `gbc/` or `std/` share directories with the generated runtime and
   standard library in the C tree; a clash of two file paths is reported

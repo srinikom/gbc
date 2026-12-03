@@ -24,6 +24,7 @@ func (t *translator) generate() []*rendered {
 	for fi, f := range t.files {
 		t.curFile = fi
 		t.genSignatures(f)
+		t.genUnsupported(f)
 		t.genTypes(f)
 		t.genConstraints(f)
 		t.genHeapLocals(f)
