@@ -545,6 +545,33 @@ Run fixture: `testdata/gosrc/pins` (a pinned package API;
 `TestPinnedAPI` checks that its lowered signatures survive body edits
 that change the unpinned mode).
 
+### //gbc:clone (T6, 2026-12-03)
+
+`//gbc:clone` on a statement turns on the translator's `-clone` rewrite
+(copy where Go shares: a slice, map or struct holding them assigned,
+passed to an owning parameter, stored, or taken as a range element) for
+that statement only. For a compound statement (`for`, `range`, `if`,
+`switch`, `select`, a block) the site is the header, not the body. The
+copy is acknowledged in the source, so it prints no warning (the
+`-clone` flag still warns at each site it rewrites). The program's
+output may differ from Go's where a copy is written afterwards: a class
+2 difference.
+
+```go
+a := []int{1, 2, 3}
+//gbc:clone
+b := a
+b[0] = 9
+fmt.Println(a, b) // gbc: [1 2 3] [9 2 3]; go run: [9 2 3] [9 2 3]
+```
+
+Fixtures: `testdata/gosrc/clone_sites.go` (assignment, call argument,
+append, range header; both outputs documented in the file and checked
+by `TestCloneSites`, which also checks that the program is rejected
+without the directives) and `testdata/translate/fail/clone_scope.go`
+(a loop body is not covered). The diagnostic without the directive still
+suggests `-clone`; suggesting the directive is T4.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

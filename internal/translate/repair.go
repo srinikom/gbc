@@ -70,10 +70,13 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				continue
 			}
 			if !t.selfReslice(se) {
-				if !t.opts.Clone {
+				ok, warn := t.cloneOK(se.Pos())
+				if !ok {
 					continue
 				}
-				t.warnf(se.Pos(), "-clone: %s is copied here (Go shares the elements; the copies differ if either is modified afterwards)", t.srcOf(se))
+				if warn {
+					t.warnf(se.Pos(), "-clone: %s is copied here (Go shares the elements; the copies differ if either is modified afterwards)", t.srcOf(se))
+				}
 			}
 			t.clones[se] = true
 			changed = true
@@ -111,10 +114,13 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			continue
 		}
 		if !t.exactClone(ty) {
-			if !t.opts.Clone {
+			ok, warn := t.cloneOK(e.Pos())
+			if !ok {
 				continue
 			}
-			t.warnf(e.Pos(), "-clone: %s is copied here (Go shares it; the copies differ if either is modified afterwards)", t.srcOf(e))
+			if warn {
+				t.warnf(e.Pos(), "-clone: %s is copied here (Go shares it; the copies differ if either is modified afterwards)", t.srcOf(e))
+			}
 		}
 		if g, name := t.goCapture(e); g != nil {
 			dup := false

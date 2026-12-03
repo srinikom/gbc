@@ -1068,7 +1068,7 @@ func (t *translator) planRange(r *ast.RangeStmt) {
 	case *types.Map:
 		t.borrowed[v] = mRef
 		if e&(effEscape|effReassign|effLocal|effMut) != 0 {
-			if t.exactClone(v.Type()) || t.opts.Clone {
+			if ok, _ := t.cloneOK(r.Pos()); t.exactClone(v.Type()) || ok {
 				t.ranges[r] = &rangePlan{elem: v, clone: true}
 				delete(t.borrowed, v)
 			}
@@ -1081,10 +1081,11 @@ func (t *translator) planRange(r *ast.RangeStmt) {
 	}
 	plan := &rangePlan{elem: v}
 	if e&(effEscape|effReassign|effLocal) != 0 {
-		if !t.exactClone(v.Type()) && !t.opts.Clone {
+		ok, warn := t.cloneOK(r.Pos())
+		if !t.exactClone(v.Type()) && !ok {
 			return // left as is: GBC reports the copy
 		}
-		if !t.exactClone(v.Type()) {
+		if !t.exactClone(v.Type()) && warn {
 			t.warnf(r.Value.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
 		}
 		plan.clone = true
@@ -1353,10 +1354,13 @@ func (t *translator) planIterRange(r *ast.RangeStmt) bool {
 	}
 	if e := t.effects(v); e&(effEscape|effReassign|effLocal|effMut) != 0 {
 		if !t.exactClone(v.Type()) {
-			if !t.opts.Clone {
+			ok, warn := t.cloneOK(id.Pos())
+			if !ok {
 				return true // left as is: GBC reports the move
 			}
-			t.warnf(id.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
+			if warn {
+				t.warnf(id.Pos(), "-clone: %s is a copy of the element (Go copies the element; mutations of the copy's shared parts differ)", v.Name())
+			}
 		}
 		t.ranges[r] = &rangePlan{elem: v, iter: id}
 		return true

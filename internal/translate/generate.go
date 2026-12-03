@@ -457,10 +457,13 @@ func (t *translator) cloneBorrowed(id *ast.Ident, v *types.Var, e ast.Expr) bool
 		return false
 	}
 	if !t.exactClone(v.Type()) {
-		if !t.opts.Clone {
+		ok, warn := t.cloneOK(id.Pos())
+		if !ok {
 			return false
 		}
-		t.warnf(id.Pos(), "-clone: %s is copied here (Go shares it; the copies differ if either is modified afterwards)", id.Name)
+		if warn {
+			t.warnf(id.Pos(), "-clone: %s is copied here (Go shares it; the copies differ if either is modified afterwards)", id.Name)
+		}
 	}
 	t.wrapNode(id, "clone(*", ")", lvDeref)
 	return true

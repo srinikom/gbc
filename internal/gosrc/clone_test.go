@@ -1,0 +1,63 @@
+package gosrc
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gbc/internal/translate"
+)
+
+// TestCloneSites (M48 T6): testdata/gosrc/clone_sites.go marks four
+// statements //gbc:clone. gbc compiles it and prints clone_sites.out;
+// go run prints what the fixture's comment says, which differs where a
+// copy is written (a class 2 difference the directive acknowledges).
+// Without the directives the program is rejected.
+func TestCloneSites(t *testing.T) {
+	const file = "../../testdata/gosrc/clone_sites.go"
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := func(head string) []byte {
+		var b bytes.Buffer
+		in := false
+		for _, l := range strings.Split(string(src), "\n") {
+			switch {
+			case l == "// "+head:
+				in = true
+			case in && l == "//" && b.Len() == 0:
+			case in && strings.HasPrefix(l, "//\t"):
+				b.WriteString(strings.TrimPrefix(l, "//\t") + "\n")
+			case in:
+				return b.Bytes()
+			}
+		}
+		return b.Bytes()
+	}
+	res := Compile([]string{file}, Options{})
+	got := buildRun(t, res)
+	want, _ := os.ReadFile(strings.TrimSuffix(file, ".go") + ".out")
+	if !bytes.Equal(got, want) || !bytes.Equal(got, section("gbc prints (clone_sites.out):")) {
+		t.Errorf("gbc printed\n%s\nwant\n%s", got, want)
+	}
+	if g, w := goRun(t, file), section("go run prints:"); !bytes.Equal(g, w) {
+		t.Errorf("go run printed\n%s\nthe fixture documents\n%s", g, w)
+	}
+	// acknowledged in the source: no -clone warning (the flag warns)
+	tr, err := translate.Translate([]string{file}, translate.Options{})
+	if err != nil || !tr.OK() || len(tr.Warnings) > 0 {
+		t.Errorf("translate: err %v, errors %v, warnings %v", err, tr.Errors, tr.Warnings)
+	}
+
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(plain, bytes.ReplaceAll(src, []byte("\t//gbc:clone\n"), nil), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := Compile([]string{plain}, Options{}); res.OK() {
+		t.Error("compiled without the directives")
+	}
+}
