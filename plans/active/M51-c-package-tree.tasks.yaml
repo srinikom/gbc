@@ -44,17 +44,23 @@ tasks:
     deps: [T3]
     acceptance:
       - "as T3"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "private headers <path>/<name>_impl.h (571f5e1); rules in 0041 'Per-package headers (T3)' (T4 paragraph)"
+      - "as T3: make check green on 2026-12-03 (driver 1419.5 s: every run and module fixture compiles and runs with public and private headers)"
+      - "TestPkgHeaders: public and private headers compile alone (twice); no private header defines an exported type: PASS"
+      - "make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/std_|TestRunFixtures/generic': ok"
   - id: T5
     description: "Helpers of named types move to their package (external linkage) instead of `static` copies per unit."
     deps: [T3]
     acceptance:
       - "binary size before/after recorded"
       - "leak check and sanitizers green"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T6
     description: "Composite helpers and generic instances emitted once, one file per instance under `gbc/instances/`, external linkage (review Q3)."
