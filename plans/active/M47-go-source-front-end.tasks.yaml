@@ -172,7 +172,10 @@ tasks:
     deps: [T6]
     acceptance:
       - "fixture: the same error with and without -explain"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-02
-    evidence: []
+    evidence:
+      - "fixture testdata/gosrc/explain: TestExplain compiles it with and without -explain; the same error (main.go:13:9, 'a is used after it was moved (at line 11)'); only -explain adds 'in GBC: return a' and 'inferred: func twoNames(s ref[string]) []int' (2313813)"
+      - "TestWithoutComment; manual: -explain on twinmodes, pkgerr, translate/bank.go (2313813)"
+      - "make check green on 2026-12-02 (driver 1482 s, gosrc 68 s, translate 115 s)"
