@@ -85,17 +85,24 @@ tasks:
     deps: [T3, T4]
     acceptance:
       - "`TestCTreeLayout`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "one unit per Go file, named <package dir>/<file>.c (bb115d8); 0041 'One C file per Go file (T7)'"
+      - "TestCTreeLayout: functions, literals, variables and type helpers of a two-file package in their files' units, main() in main.c, b.c#2 with a 1-byte split; fails when an expectation names the wrong unit: PASS"
+      - "Q4 decided from measurements: split kept per file; generated 600-function file (13,211 lines, 3.3 MB C): 4.0 s with the split (13 units) vs 14.8 s without (2 units), 3 runs each, 8 cores"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (192.6 s); make tsan: ok (80.3 s)"
+      - "make check green on 2026-12-03 (driver 1401.0 s) after renaming the expected stdlib unit in TestEmbedCacheInvalidation (embed -> std/embed/embed.c)"
   - id: T8
     description: "Tree on disk. `gbc build -work DIR` and `gbc emit-c -tree DIR` write the layout; `emit-c` (stdout) unchanged."
     deps: [T7]
     acceptance:
       - "layout test"
       - "`TestCTreeDeterministic` (runs, `GBC_JOBS`)"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T9
     description: "`#line` directives to the GBC (or, with M47, Go) source in every C file."

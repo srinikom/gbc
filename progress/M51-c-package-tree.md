@@ -1,7 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1) done. T7 in progress (one C file per Go file; decide the size split, Q4).
+- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1), T7 (bb115d8) done. T8 in progress (tree on disk: gbc build -work DIR, gbc emit-c -tree DIR).
 - Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
 - Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
@@ -9,6 +9,7 @@
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0041.
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
+- 2026-12-03 (T7): 0041 question 4 answered from measurements: the 256 KB split is kept, per Go file.
 - 2026-12-03 (T6): instance helper files are compiled together in one unit (gbc/instances) that includes each; per-file compilation is decided by T13's measurements (0041 unresolved question 6). Type definitions stay guarded in headers; generic function instances stay in their generic's package unit.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -30,3 +31,4 @@
 - 2026-12-03 T4: private headers (571f5e1). With helpers still shared, a function or type a helper uses counts as public, so private headers mostly hold unexported variables until T5.
 - 2026-12-03 T5: named-type helpers in their package (f41b23c); size neutral. First make check failed the release tests: the one-file program got both the static and the external copy of each moved helper; unit bodies now take a oneFile flag.
 - 2026-12-03 T6: instances (0a9ffc1). Bug found on the way: gbc_mzero_ (zero value of map lookups, compared by address for comma-ok) must be defined once too, or a lookup in an instance file returned another unit's copy (maps.go printed nothing for a missing key). Decision: instance files compiled as one batch unit until T13 measures Q6.
+- 2026-12-03 T7: one unit per Go file (bb115d8). Q4 answered: split kept (4.0 s vs 14.8 s). Source-less code (variable initializers) first collided with a file named after the package (std strconv link failure); now _package.c.
