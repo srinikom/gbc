@@ -106,6 +106,10 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 	switch {
 	case u.Kind == Mutex && name == "Lock", u.Kind == RWMutex && name == "Lock":
 		result = NewGuard(u.Elem, u.Kind, true)
+	case u.Kind == Mutex && name == "LockChecked":
+		// Lock that panics when this goroutine already holds the mutex
+		// through LockChecked (0012; M48 T9, //gbc:shared sync)
+		result = NewGuard(u.Elem, u.Kind, true)
 	case u.Kind == RWMutex && name == "RLock":
 		result = NewGuard(u.Elem, u.Kind, false)
 	case u.Kind == Cell && name == "Borrow":
@@ -126,7 +130,7 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 		params, result = []*Type{u.Elem}, u.Elem
 	default:
 		hint := map[Kind]string{
-			Mutex:   "Lock (unlock by destroying the guard, or with g.Unlock())",
+			Mutex:   "Lock and LockChecked (unlock by destroying the guard, or with g.Unlock())",
 			RWMutex: "Lock and RLock (unlock by destroying the guard, or with g.Unlock() / g.RUnlock())",
 			Cell:    "Borrow and BorrowMut",
 			Weak:    "Upgrade",

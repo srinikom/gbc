@@ -44,6 +44,10 @@ func (t *translator) planWeak() {
 			t.dirErrorf(d, "declare %s on a line of its own", f.Names[0].Name)
 			continue
 		}
+		if t.syncTypes[n.Obj()] {
+			t.dirErrorf(d, "%s is //gbc:shared sync: GBC has no weak handles for arc", n.Obj().Name())
+			continue
+		}
 		t.rcTypes[n.Obj()] = true
 		t.weakFields[v] = n
 		t.weakTypes[f.Type] = true

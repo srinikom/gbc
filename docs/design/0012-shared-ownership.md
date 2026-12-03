@@ -86,6 +86,13 @@ g.children = append(g.children, clone(kid))
   `arc[mutex[T]]` is shared mutable state for goroutines started with
   `go` (scoped `wg.Go` goroutines can simply borrow a `mutex[T]`).
 * No `weak` for `arc` in M12.2.
+* `m.LockChecked()` (M48 T9) locks a `mutex[T]` like `m.Lock()` and
+  returns the same guard, but panics with `mutex already locked by this
+  goroutine` when the calling goroutine already holds `m` through
+  `LockChecked`, where `Lock` would deadlock. The mutex records the
+  owner only for `LockChecked` (one relaxed store per lock, and per
+  unlock for every mutex). The translator uses it for `//gbc:shared
+  sync` types (0040).
 
 ## Send and Sync
 

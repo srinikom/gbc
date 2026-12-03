@@ -187,6 +187,7 @@ type translator struct {
 	cloneSites  []cloneSite                 // statements marked //gbc:clone (clonesites.go)
 	takeSites   []takeSite                  // statements marked //gbc:take (takesites.go)
 	weakFields  map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
+	syncTypes   map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
 	weakTypes   map[ast.Expr]bool           // their type expressions
 	takes       map[ast.Expr]bool           // places moved with take() at //gbc:take sites
 	dirUsed     map[int]bool                // directives (by index into directives) that took effect
@@ -395,6 +396,10 @@ func (t *translator) run() *Result {
 	t.warnSeen = map[string]bool{}
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
+	t.dirUsed = map[int]bool{}
+	// shared types first: the mutex plan must know them
+	t.planShared()
+	t.planWeak()
 	t.unprintable()
 	t.planFuncAliases()
 	t.planIfacePrint()
@@ -407,8 +412,6 @@ func (t *translator) run() *Result {
 	t.planPins()
 	t.planCloneSites()
 	t.planTakeSites()
-	t.planShared()
-	t.planWeak()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

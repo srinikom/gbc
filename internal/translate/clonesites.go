@@ -19,7 +19,6 @@ type cloneSite struct {
 
 func (t *translator) planCloneSites() {
 	t.cloneSites = nil
-	t.dirUsed = map[int]bool{}
 	for i, d := range t.directives {
 		if d.Name != "clone" {
 			continue

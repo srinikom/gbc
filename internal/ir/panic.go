@@ -91,7 +91,7 @@ func RvalueMayPanic(fn *Func, rv Rvalue) bool {
 		return anyOperandMayPanic(fn, r.AllArgs())
 	case *Builtin:
 		switch r.Name {
-		case "make", "substr", "strindex", "split", "makechan", "chansend", "close", "cborrow", "cborrowmut":
+		case "make", "substr", "strindex", "split", "makechan", "chansend", "close", "cborrow", "cborrowmut", "lockchecked":
 			return true
 		}
 		if GenericMayPanic(r.Name) {

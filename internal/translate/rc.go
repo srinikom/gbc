@@ -45,6 +45,21 @@ func (t *translator) markRC(ty types.Type, at token.Pos) bool {
 	return true
 }
 
+// syncElem: ty is *T with T marked //gbc:shared sync (arc[mutex[T]]).
+func (t *translator) syncElem(ty types.Type) bool {
+	n := t.rcElem(ty)
+	return n != nil && t.syncTypes[n.Obj()]
+}
+
+// rcCtor is the constructor prefix of a shared *T: rc(cell( or, for
+// //gbc:shared sync, arc(mutex(.
+func (t *translator) rcCtor(ty types.Type) string {
+	if t.syncElem(ty) {
+		return "arc(mutex("
+	}
+	return "rc(cell("
+}
+
 // rcFieldMove: se reads a non-Copy field through a handle in a context
 // that takes ownership, and copying it is exact.
 func (t *translator) rcFieldMove(se *ast.SelectorExpr) bool {
@@ -139,6 +154,17 @@ func (t *translator) genRC(f *ast.File) {
 	// a statement that writes through a handle holds one exclusive
 	// guard for all its accesses: _r := p.BorrowMut(); stmt; _r.Release()
 	guards := map[rcKey]string{}
+	lockCount := map[rcKey]int{}
+	for _, a := range accesses {
+		var x ast.Expr
+		switch e := a.(type) {
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.StarExpr:
+			x = e.X
+		}
+		lockCount[rcKey{t.stmtOf(a), t.srcOf(x)}]++
+	}
 	for _, a := range accesses {
 		var x ast.Expr
 		switch e := a.(type) {
@@ -148,7 +174,8 @@ func (t *translator) genRC(f *ast.File) {
 			x = e.X
 		}
 		k := rcKey{t.stmtOf(a), t.srcOf(x)}
-		if !writes[k] {
+		sync := t.syncElem(t.typeOf(x))
+		if !writes[k] && !sync {
 			t.wrapNode(x, "", ".Borrow()", lvClone+1)
 			if se, ok := a.(*ast.SelectorExpr); ok && !t.clones[a] && t.rcFieldMove(se) {
 				// a field moved out through the shared guard: an exact
@@ -158,21 +185,33 @@ func (t *translator) genRC(f *ast.File) {
 			}
 			continue
 		}
+		// //gbc:shared sync (shared.go): every access locks, one guard
+		// per statement and handle (a second LockChecked would panic)
+		lock, release := ".BorrowMut()", ".Release()"
+		if sync {
+			lock, release = ".LockChecked()", ".Unlock()"
+			if se, ok := a.(*ast.SelectorExpr); ok && !t.clones[a] && t.rcFieldMove(se) {
+				t.wrapNode(a, "clone(", ")", lvClone)
+			}
+		}
 		g, ok := guards[k]
 		if !ok {
 			if st, ok2 := t.hoistPoint(a); ok2 && ast.Node(st) == k.stmt && isStable(x) {
 				g = t.freshName(st, "r")
-				t.insertAt(st.Pos(), g+" := "+k.root+".BorrowMut(); ")
+				t.insertAt(st.Pos(), g+" := "+k.root+lock+"; ")
 				switch st.(type) {
 				case *ast.ReturnStmt, *ast.BranchStmt:
 				default:
-					t.insertAt(st.End(), "; "+g+".Release()")
+					t.insertAt(st.End(), "; "+g+release)
 				}
 			}
 			guards[k] = g
 		}
 		if g == "" {
-			t.wrapNode(x, "", ".BorrowMut()", lvClone+1)
+			if sync && lockCount[k] > 1 {
+				t.errorf(a.Pos(), "%s is //gbc:shared sync: write this statement's accesses to %s as separate statements (each takes the lock)", t.srcOf(x), t.srcOf(x))
+			}
+			t.wrapNode(x, "", lock, lvClone+1)
 		} else {
 			t.replaceNode(x, g)
 			t.markHandled(x)
@@ -230,7 +269,7 @@ func (t *translator) genRC(f *ast.File) {
 				return true
 			}
 			if _, ok := unparen(e.X).(*ast.CompositeLit); ok {
-				t.replaceRange(e.Pos(), e.X.Pos(), "rc(cell(")
+				t.replaceRange(e.Pos(), e.X.Pos(), t.rcCtor(t.typeOf(e)))
 				// a closing suffix of e (not a statement insertion), so
 				// text inserted after the statement stays outside it
 				t.wrapNode(e, "", "))", lvAdapt-1)
@@ -239,7 +278,7 @@ func (t *translator) genRC(f *ast.File) {
 			}
 		case *ast.CallExpr:
 			if b, ok := t.builtinName(e); ok && b == "new" && t.rcElem(t.typeOf(e)) != nil {
-				t.replaceNode(e, "rc(cell("+t.srcOf(e.Args[0])+"{}))")
+				t.replaceNode(e, t.rcCtor(t.typeOf(e))+t.srcOf(e.Args[0])+"{}))")
 				return false
 			}
 		}
@@ -288,7 +327,11 @@ func (t *translator) rcStepHelper(pt types.Type, field string, ft types.Type) st
 			}
 		}
 	}
-	t.addHelper(name, fmt.Sprintf("func %s%s(p ref[%s]) %s {\n\treturn clone(p.Borrow().%s)\n}\n", name, decl, t.gbcType(pt), t.gbcType(ft), field))
+	read := ".Borrow()"
+	if t.syncElem(pt) {
+		read = ".LockChecked()"
+	}
+	t.addHelper(name, fmt.Sprintf("func %s%s(p ref[%s]) %s {\n\treturn clone(p%s.%s)\n}\n", name, decl, t.gbcType(pt), t.gbcType(ft), read, field))
 	return name + args
 }
 

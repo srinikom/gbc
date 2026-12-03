@@ -50,8 +50,8 @@ func (b *builder) syncCall(e *ast.CallExpr, ci *types.CallInfo) Rvalue {
 	}
 	recv := b.derefAll(b.placeOrTemp(ci.Recv))
 	switch ci.Name {
-	case "Lock", "RLock", "Borrow", "BorrowMut":
-		name := map[string]string{"Lock": "lock", "RLock": "rlock", "Borrow": "cborrow", "BorrowMut": "cborrowmut"}[ci.Name]
+	case "Lock", "LockChecked", "RLock", "Borrow", "BorrowMut":
+		name := map[string]string{"Lock": "lock", "LockChecked": "lockchecked", "RLock": "rlock", "Borrow": "cborrow", "BorrowMut": "cborrowmut"}[ci.Name]
 		rt := types.NewRef(u)
 		tmp := b.temp(rt, e.Pos())
 		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())

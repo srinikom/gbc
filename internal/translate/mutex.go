@@ -316,6 +316,9 @@ func (t *translator) planGuarded(p *mutexPlan) {
 	sort.Slice(cands, func(i, j int) bool { return cands[i].Pos() < cands[j].Pos() })
 	p.guarded = cands
 	for _, v := range cands {
+		if t.syncElem(v.Type()) {
+			t.errorf(v.Pos(), "%s is //gbc:shared sync, which locks it already; do not guard it with %s too", v.Name(), p.mu.Name())
+		}
 		p.gset[v] = true
 		t.guardedBy[v] = p
 	}

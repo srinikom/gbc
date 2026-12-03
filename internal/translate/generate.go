@@ -220,6 +220,9 @@ func (t *translator) gbcType(ty types.Type) string {
 			return t.gbcType(u.Elem())
 		}
 		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+			if t.syncTypes[n.Obj()] {
+				return "arc[mutex[" + t.gbcType(n) + "]]"
+			}
 			return "rc[cell[" + t.gbcType(n) + "]]"
 		}
 		return "*" + t.gbcType(u.Elem())

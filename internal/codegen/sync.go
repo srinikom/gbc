@@ -172,6 +172,10 @@ func (f *fgen) syncBuiltin(r *ir.Builtin) string {
 		}
 		f.threads = true
 		return fmt.Sprintf("({ %s *_o = %s; %s(&_o->mu); &_o->v; })", f.ctype(own), arg(0), fn)
+	case "lockchecked":
+		own := types.Under(r.Args[0].Type).Elem // ref[mutex[T]]
+		f.threads = true
+		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(!gbc_mutex_lock_checked(&_o->mu), 0)) { gbc_raise_cstr(\"mutex already locked by this goroutine\"); %s; } &_o->v; })", f.ctype(own), arg(0), f.fail)
 	case "cborrow":
 		own := types.Under(r.Args[0].Type).Elem
 		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(_o->flag < 0, 0)) { gbc_raise_cstr(\"cell already mutably borrowed\"); %s; } _o->flag++; &_o->v; })", f.ctype(own), arg(0), f.fail)

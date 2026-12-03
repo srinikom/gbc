@@ -615,8 +615,7 @@ panics with `cell already mutably borrowed`, where Go just reads. Go
 input is built with `-g` and `#line`, so the panic's first program
 frame is the Go line of the conflicting access.
 
-Not supported (errors): `//gbc:shared sync` (T9), `//gbc:shared` on an
-interface, and comparing handles with `==` (GBC has no pointer
+Not supported (errors): `//gbc:shared` on an interface, and comparing handles with `==` (GBC has no pointer
 identity). A method that keeps its receiver as a handle became possible
 with T10 (below).
 
@@ -663,6 +662,43 @@ Fixtures: `testdata/gosrc/weak_links.go` (a tree with parent pointers
 and a doubly linked list; `TestWeakLinks`: same output as `go run` with
 `-leakcheck`, and the strong-pointer version leaks),
 `testdata/translate/fail/weak_bad.go`.
+
+### //gbc:shared sync (T9, 2026-12-03)
+
+`//gbc:shared sync` on a type makes `*T` an `arc[mutex[T]]` handle (atomic
+counts; Send and Sync when `T` is Send), for values that reach
+goroutines. Every statement that accesses the value takes one guard per
+handle for the whole statement, `_r := p.LockChecked(); stmt;
+_r.Unlock()` (or inline `p.LockChecked().f` where it cannot be
+hoisted; a statement with two inline accesses to one handle is an error
+asking to split it). Methods are called through the guard
+(`cfg.LockChecked().Run()`), and the T10 rule for methods that keep
+their receiver applies too.
+
+Decided in the 2026-12-03 review (option B): a re-entrant access, a
+statement holding the lock that reaches the same value again on the
+same goroutine (a callback reading it through another handle), panics
+with `mutex already locked by this goroutine` at the Go line, as
+`//gbc:shared` panics with `cell already mutably borrowed`, instead of
+deadlocking. `LockChecked` is a GBC `mutex[T]` method (0012); the plain
+`Lock` is unchanged apart from clearing the owner on unlock (mutexcount
+benchmark: no measurable change, 0.23 s vs 0.27 s median of seven).
+
+Go programs this fits share a value without their own lock: they read
+it from goroutines and write it before they start or after they finish
+(race-free in Go); GBC additionally makes each statement's access
+atomic. A value that is both `//gbc:shared sync` and guarded by a
+`sync.Mutex` is an error (it would be locked twice). No weak handles
+(GBC has no `weak` for `arc`). Reads take the mutex too (no `rwmutex`:
+a read-then-write upgrade would deadlock the same way).
+
+Fixtures: `testdata/gosrc/shared_sync.go` (`TestSharedSync`: `go run`'s
+output on both goroutine runtimes, with the leak check and under
+ThreadSanitizer), `testdata/gosrc/lines/sharedsync`
+(`TestSharedSyncRelock`: the panic and its Go line in gdb),
+`testdata/run/mutex_lockchecked.go`, `testdata/fail/lockchecked.go`,
+`testdata/fail/lockchecked_borrow.go`,
+`testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 

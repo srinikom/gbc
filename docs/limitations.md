@@ -27,8 +27,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   handles cannot be compared with `==`; a method that keeps its
   receiver as a handle becomes a function, so it cannot be a method
   value or satisfy an interface; an object referenced only through
-  `//gbc:weak` fields is destroyed (Go keeps it alive);
-  `//gbc:shared sync` is blocked on a decision (M48 T9).
+  `//gbc:weak` fields is destroyed (Go keeps it alive); a
+  `//gbc:shared sync` value is locked for each statement that touches it
+  (reads too: no concurrent readers), cannot also be guarded by a
+  `sync.Mutex`, and has no weak handles.
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another

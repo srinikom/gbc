@@ -11,19 +11,19 @@ import (
 // an alias, and without the -rc warning (the source asks for it).
 // Accesses take run-time borrows (rc.go), so a conflicting borrow is a
 // panic at the Go line instead of a compile error: a class 2 difference.
-// //gbc:shared sync (arc[mutex[T]], for values reaching goroutines) is
-// T9.
+// //gbc:shared sync (T9) makes *T an arc[mutex[T]] instead, for values
+// reaching goroutines: every statement that accesses the value takes
+// one LockChecked guard per handle (rc.go), so a re-entrant access on
+// one goroutine panics ("mutex already locked by this goroutine")
+// instead of deadlocking.
 func (t *translator) planShared() {
+	t.syncTypes = map[*types.TypeName]bool{}
 	for i, d := range t.directives {
 		if d.Name != "shared" {
 			continue
 		}
 		ts, ok := d.Node.(*ast.TypeSpec)
 		if !ok {
-			continue
-		}
-		if len(d.Args) > 0 {
-			t.dirErrorf(d, "not implemented yet (M48 T9); use //gbc:shared without sync for values that stay on one goroutine")
 			continue
 		}
 		tn, _ := t.info.Defs[ts.Name].(*types.TypeName)
@@ -35,6 +35,9 @@ func (t *translator) planShared() {
 			continue
 		}
 		t.rcTypes[tn] = true
+		if len(d.Args) > 0 { // sync
+			t.syncTypes[tn] = true
+		}
 		t.dirUsed[i] = true
 	}
 }

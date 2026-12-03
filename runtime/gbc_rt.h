@@ -3389,6 +3389,10 @@ typedef struct gbc_mutex {
 	uint32_t state;
 	uint32_t lk; /* wait-queue lock (user-space scheduler) */
 	gbc_waitq q;
+	/* the goroutine holding a LockChecked lock (NULL otherwise); read and
+	 * written with relaxed atomics: only its own goroutine can find
+	 * itself here (M48 T9, //gbc:shared sync) */
+	void *owner;
 } gbc_mutex;
 
 /* The lock guarding a mutex's wait queue: its own word with the
@@ -3444,7 +3448,19 @@ static void gbc_mutex_wake(gbc_mutex *m) {
 	GBC_WQ_UNLOCK(&m->lk);
 }
 
+/* LockChecked (M48 T9): lock m unless the calling goroutine already
+ * holds it through LockChecked, in which case return false (the caller
+ * panics: a re-entrant lock would deadlock). */
+__attribute__((noinline)) static bool gbc_mutex_lock_checked(gbc_mutex *m) {
+	void *me = gbc_me();
+	if (__builtin_expect(__atomic_load_n(&m->owner, __ATOMIC_RELAXED) == me, 0)) return false;
+	gbc_mutex_lock(m);
+	__atomic_store_n(&m->owner, me, __ATOMIC_RELAXED);
+	return true;
+}
+
 __attribute__((noinline)) static void gbc_mutex_unlock(gbc_mutex *m) {
+	__atomic_store_n(&m->owner, NULL, __ATOMIC_RELAXED);
 	uint32_t old = __atomic_fetch_and(&m->state, ~GBC_MU_LOCKED, __ATOMIC_RELEASE);
 	if (__builtin_expect(old & GBC_MU_WAITERS, 0)) gbc_mutex_wake(m);
 }
