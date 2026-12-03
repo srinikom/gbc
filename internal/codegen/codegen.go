@@ -18,6 +18,8 @@ import (
 	"go/constant"
 	"go/token"
 	"math"
+	"path"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -50,8 +52,9 @@ type gen struct {
 	sharedProtos strings.Builder
 	sharedHelp   strings.Builder
 	ownProtos    map[*types.Package]*strings.Builder
-	ownHelp      map[*types.Package]*strings.Builder
-	pendingProto map[string]string // prototypes of possibly owned helpers not yet generated
+	ownHelp      map[unitKey]*strings.Builder // in the unit of the file declaring the type
+	idFile       map[string]string            // type id -> the file declaring it
+	pendingProto map[string]string            // prototypes of possibly owned helpers not yet generated
 	// instances (M51 T6): composite types and generic type instances,
 	// whose helpers are defined once in gbc/instances/<id>.c
 	instIDs    map[string]bool
@@ -65,8 +68,8 @@ type gen struct {
 
 	// units: generated functions by package, in order of first appearance
 	// (docs/design/0027-build-cache.md, decision 1)
-	units     map[*types.Package][]*strings.Builder // a package's unit, split in parts above UnitSplitBytes
-	unitOrder []*types.Package
+	units     map[unitKey][]*strings.Builder // a Go file's unit, split in parts above UnitSplitBytes
+	unitOrder []unitKey
 	fnPart    map[string]*strings.Builder // C function name -> the part defining it
 	fnText    map[*ir.Func]string         // generated function definitions
 
@@ -195,9 +198,9 @@ type Output struct {
 // Generate returns the C source for prog.
 func Generate(prog *ir.Program) *Output {
 	g := &gen{prog: prog, keys: map[string]string{}, ids: map[string]string{}, defined: map[string]bool{}, have: map[string]bool{}, fwdLine: map[string]string{}, idOwner: map[string]*types.Package{},
-		ownProtos: map[*types.Package]*strings.Builder{}, ownHelp: map[*types.Package]*strings.Builder{}, pendingProto: map[string]string{},
+		ownProtos: map[*types.Package]*strings.Builder{}, ownHelp: map[unitKey]*strings.Builder{}, idFile: map[string]string{}, pendingProto: map[string]string{},
 		instIDs: map[string]bool{}, instHelp: map[string]*strings.Builder{}, instProtos: map[string]*strings.Builder{},
-		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[*types.Package][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
+		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[unitKey][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
 	g.computeNoPanic()
 	funcs := reachable(prog)
 	for _, fn := range funcs {
@@ -207,7 +210,7 @@ func Generate(prog *ir.Program) *Output {
 	// package-level variables (docs/design/0013-packages.md): declared in
 	// the shared header, defined in their package's unit
 	var globals strings.Builder
-	gdefs := map[*types.Package]*strings.Builder{}
+	gdefs := map[unitKey]*strings.Builder{} // in the unit of the declaring file
 	// per-package headers: exported variables in the public one
 	pubDecls, privDecls := map[*types.Package]*strings.Builder{}, map[*types.Package]*strings.Builder{}
 	for _, v := range prog.Globals {
@@ -220,11 +223,12 @@ func Generate(prog *ir.Program) *Output {
 			m[v.Pkg] = &strings.Builder{}
 		}
 		fmt.Fprintf(m[v.Pkg], "extern %s %s;\n", g.ctype(v.Type), globalName(v))
-		if gdefs[v.Pkg] == nil {
-			gdefs[v.Pkg] = &strings.Builder{}
-			g.unit(v.Pkg)
+		vk := unitKey{v.Pkg, g.fileOf(v.Pos)}
+		if gdefs[vk] == nil {
+			gdefs[vk] = &strings.Builder{}
+			g.unit(vk)
 		}
-		fmt.Fprintf(gdefs[v.Pkg], "%s %s;\n", g.ctype(v.Type), globalName(v))
+		fmt.Fprintf(gdefs[vk], "%s %s;\n", g.ctype(v.Type), globalName(v))
 	}
 	dropGlobals := false
 	for i := len(prog.Globals) - 1; i >= 0; i-- {
@@ -251,22 +255,28 @@ func Generate(prog *ir.Program) *Output {
 		}
 		fmt.Fprintf(&g.body, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
 	}
-	// the program-level code goes with the main package (or the first unit)
-	var mainPkg *types.Package
+	// the program-level code goes with the file of func main (or the
+	// first unit)
+	var mainUnit unitKey
 	if prog.Main != nil {
-		mainPkg = prog.Main.Src.Pkg
+		mainUnit = unitKey{prog.Main.Src.Pkg, g.fileOf(prog.Main.Src.Pos)}
 	} else if len(g.unitOrder) > 0 {
-		mainPkg = g.unitOrder[0]
+		mainUnit = g.unitOrder[0]
 	}
-	g.unit(mainPkg)
-	// packages defining helpers of their types need a unit (in path order)
-	var owners []*types.Package
-	for p := range g.ownHelp {
-		owners = append(owners, p)
+	g.unit(mainUnit)
+	// files defining helpers of their types need a unit (in path order)
+	var helpUnits []unitKey
+	owners := map[*types.Package]bool{}
+	for k := range g.ownHelp {
+		helpUnits = append(helpUnits, k)
+		owners[k.pkg] = true
 	}
-	sort.Slice(owners, func(i, j int) bool { return owners[i].Path < owners[j].Path })
-	for _, p := range owners {
-		g.unit(p)
+	sort.Slice(helpUnits, func(i, j int) bool {
+		a, b := helpUnits[i], helpUnits[j]
+		return a.pkg.Path < b.pkg.Path || a.pkg.Path == b.pkg.Path && a.file < b.file
+	})
+	for _, k := range helpUnits {
+		g.unit(k)
 	}
 
 	defines := "/* generated by gbc; do not edit */\n"
@@ -288,16 +298,19 @@ func Generate(prog *ir.Program) *Output {
 	// the one-file program declares every function static (gcc may
 	// inline it anywhere and drop it when unused); units only those no
 	// other unit calls, the others in their package's header
-	progOne := one.String() + g.funcProtos(funcs, mainPkg, true, nil, nil)
-	unitProtos := g.funcProtos(funcs, mainPkg, false, pubDecls, privDecls)
-	for _, p := range owners {
+	progOne := one.String() + g.funcProtos(funcs, mainUnit, true, nil, nil)
+	unitProtos := g.funcProtos(funcs, mainUnit, false, pubDecls, privDecls)
+	for _, p := range g.unitPkgs() {
+		if !owners[p] {
+			continue
+		}
 		if pubDecls[p] == nil {
 			pubDecls[p] = &strings.Builder{}
 		}
 		pubDecls[p].WriteString(g.ownProtos[p].String())
 	}
 	var hpkgs []*types.Package
-	for _, p := range g.unitOrder {
+	for _, p := range g.unitPkgs() {
 		if p != nil {
 			hpkgs = append(hpkgs, p)
 		}
@@ -345,25 +358,18 @@ func Generate(prog *ir.Program) *Output {
 
 	// a package's first part also holds its variables and, for the main
 	// package, the program data and main()
-	unitBody := func(pkg *types.Package, part int, oneFile bool) string {
+	unitBody := func(k unitKey, part int, oneFile bool) string {
 		var b strings.Builder
-		name := "main"
-		if pkg != nil {
-			name = pkg.Path
-		}
-		if part > 0 {
-			name = fmt.Sprintf("%s (part %d)", name, part+1)
-		}
-		fmt.Fprintf(&b, "\n/* ---- package %s ---- */\n", name)
-		if d := gdefs[pkg]; d != nil && part == 0 {
+		fmt.Fprintf(&b, "\n/* ---- %s ---- */\n", unitName(k, part))
+		if d := gdefs[k]; d != nil && part == 0 {
 			b.WriteString(d.String())
 		}
-		if h := g.ownHelp[pkg]; h != nil && part == 0 && !oneFile { // the one-file program has them static
-			b.WriteString("\n/* helpers of the package's types */\n")
+		if h := g.ownHelp[k]; h != nil && part == 0 && !oneFile { // the one-file program has them static
+			b.WriteString("\n/* helpers of the file's types */\n")
 			b.WriteString(h.String())
 		}
-		b.WriteString(g.units[pkg][part].String())
-		if pkg == mainPkg && part == 0 {
+		b.WriteString(g.units[k][part].String())
+		if k == mainUnit && part == 0 {
 			b.WriteString(g.data.String())
 			b.WriteString(g.body.String())
 		}
@@ -396,18 +402,12 @@ func Generate(prog *ir.Program) *Output {
 	}
 	out.Prelude = header
 	header += prog_.String()
-	for _, pkg := range g.unitOrder {
-		for part := range g.units[pkg] {
-			body := unitBody(pkg, part, false)
-			all.WriteString(unitBody(pkg, part, true))
-			name := "main"
-			if pkg != nil {
-				name = pkg.Path
-			}
-			if part > 0 {
-				name = fmt.Sprintf("%s#%d", name, part+1)
-			}
-			out.Units = append(out.Units, Unit{Name: name, Src: resetLines(header+body, name+".c"), Std: pkg != nil && pkg.Std})
+	for _, k := range g.unitOrder {
+		for part := range g.units[k] {
+			body := unitBody(k, part, false)
+			all.WriteString(unitBody(k, part, true))
+			name := unitName(k, part)
+			out.Units = append(out.Units, Unit{Name: name, Src: resetLines(header+body, name), Std: k.pkg != nil && k.pkg.Std})
 		}
 	}
 	// the helpers of composite types and generic type instances, one
@@ -582,6 +582,7 @@ func (g *gen) id(t *types.Type) string {
 		id = g.ctype(t)
 		if p := defOwner(t); p != nil {
 			g.idOwner[id] = p
+			g.idFile[id] = g.fileOf(t.Name.Pos)
 		}
 	} else {
 		// a composite type: named by a hash of its key (types by import
@@ -842,7 +843,7 @@ func (g *gen) function(fn *ir.Func) {
 		}
 		f.term(bl.Term)
 	}
-	g.unit(fn.Src.Pkg)
+	g.unit(g.funcUnit(fn))
 	text, reset := body.String(), ""
 	if f.lineFile != "" {
 		text, reset = holdLines(text), lineReset+"\n"
@@ -919,10 +920,11 @@ var UnitSplitBytes = 256 << 10
 func (g *gen) placeFuncs(funcs []*ir.Func) {
 	for _, fn := range funcs {
 		text := g.fnText[fn]
-		b := g.unit(fn.Src.Pkg)
+		k := g.funcUnit(fn)
+		b := g.unit(k)
 		if b.Len() > 0 && b.Len()+len(text) > UnitSplitBytes {
 			b = &strings.Builder{}
-			g.units[fn.Src.Pkg] = append(g.units[fn.Src.Pkg], b)
+			g.units[k] = append(g.units[k], b)
 		}
 		b.WriteString(text)
 		g.fnPart[funcName(fn.Src)] = b
@@ -934,7 +936,7 @@ func (g *gen) placeFuncs(funcs []*ir.Func) {
 // specialize it as it did when a program was one file; one referenced
 // from another part or from a shared helper (which any unit may
 // instantiate) is external.
-func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool, pub, priv map[*types.Package]*strings.Builder) string {
+func (g *gen) funcProtos(funcs []*ir.Func, mainUnit unitKey, oneFile bool, pub, priv map[*types.Package]*strings.Builder) string {
 	shared := idents(g.helpers.String())
 	if !oneFile {
 		var b strings.Builder
@@ -946,17 +948,17 @@ func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool,
 	}
 	used := map[*strings.Builder]map[string]bool{}
 	partPkg := map[*strings.Builder]*types.Package{}
-	for _, pkg := range g.unitOrder {
-		for i, b := range g.units[pkg] {
+	for _, k := range g.unitOrder {
+		for i, b := range g.units[k] {
 			text := b.String()
-			if h := g.ownHelp[pkg]; h != nil && i == 0 && !oneFile {
-				text += h.String() // the package's helpers go in its first part
+			if h := g.ownHelp[k]; h != nil && i == 0 && !oneFile {
+				text += h.String() // the file's type helpers go in its first part
 			}
 			used[b] = idents(text)
-			partPkg[b] = pkg
+			partPkg[b] = k.pkg
 		}
 	}
-	main := used[g.units[mainPkg][0]]
+	main := used[g.units[mainUnit][0]]
 	for id := range idents(g.data.String() + g.body.String()) {
 		main[id] = true
 	}
@@ -1013,14 +1015,71 @@ func idents(src string) map[string]bool {
 }
 
 // unit returns the buffer of package pkg's C unit.
-func (g *gen) unit(pkg *types.Package) *strings.Builder {
-	if ps, ok := g.units[pkg]; ok {
+func (g *gen) unit(k unitKey) *strings.Builder {
+	if ps, ok := g.units[k]; ok {
 		return ps[len(ps)-1]
 	}
 	b := &strings.Builder{}
-	g.units[pkg] = []*strings.Builder{b}
-	g.unitOrder = append(g.unitOrder, pkg)
+	g.units[k] = []*strings.Builder{b}
+	g.unitOrder = append(g.unitOrder, k)
 	return b
+}
+
+// unitKey identifies a unit: a Go source file of a package (file is the
+// base name without .go; "" without source positions).
+type unitKey struct {
+	pkg  *types.Package
+	file string
+}
+
+// fileOf is the base name, without .go, of the Go file pos is in.
+func (g *gen) fileOf(pos token.Pos) string {
+	if g.prog.Files == nil || !pos.IsValid() {
+		return ""
+	}
+	return strings.TrimSuffix(filepath.Base(g.prog.Files(pos)), ".go")
+}
+
+// funcUnit is the unit of fn: the file declaring it (a function
+// literal's, its own position; a generic instance's, the generic's).
+func (g *gen) funcUnit(fn *ir.Func) unitKey {
+	return unitKey{fn.Src.Pkg, g.fileOf(fn.Src.Pos)}
+}
+
+// unitPkgs lists the packages of the units in order of first appearance.
+func (g *gen) unitPkgs() []*types.Package {
+	var out []*types.Package
+	seen := map[*types.Package]bool{}
+	for _, k := range g.unitOrder {
+		if !seen[k.pkg] {
+			seen[k.pkg] = true
+			out = append(out, k.pkg)
+		}
+	}
+	return out
+}
+
+// unitName is the path of a unit's C file in the tree
+// (docs/design/0041 decision 1): the package's directory and the Go
+// file's name, example.com/app/util/parse.c, a part after the first
+// parse.c#2; code of the package with no source file in _package.c;
+// functions of no package (method value thunks) in gbc/program.c.
+func unitName(k unitKey, part int) string {
+	name := "gbc/program.c"
+	if k.pkg != nil {
+		dir := path.Dir(HeaderPath(k.pkg))
+		file := k.file
+		if file == "" {
+			// code with no source file (a package's variable initializer):
+			// Go ignores files named _*, so no Go file has this name
+			file = "_package"
+		}
+		name = dir + "/" + file + ".c"
+	}
+	if part > 0 {
+		name += fmt.Sprintf("#%d", part+1)
+	}
+	return name
 }
 
 func (f *fgen) newTmp() string { f.tmp++; return fmt.Sprintf("_g%d", f.tmp) }
@@ -1972,10 +2031,15 @@ func (g *gen) helper(name string, gen func(b *strings.Builder)) string {
 			hm, pm := g.instHelp, g.instProtos
 			key := inst
 			if p != nil {
-				if g.ownHelp[p] == nil {
-					g.ownHelp[p], g.ownProtos[p] = &strings.Builder{}, &strings.Builder{}
+				id := ownedHelperRe.FindStringSubmatch(name + "(")[2]
+				k := unitKey{p, g.idFile[id]}
+				if g.ownHelp[k] == nil {
+					g.ownHelp[k] = &strings.Builder{}
 				}
-				g.ownHelp[p].WriteString(def)
+				if g.ownProtos[p] == nil {
+					g.ownProtos[p] = &strings.Builder{}
+				}
+				g.ownHelp[k].WriteString(def)
 				g.ownProtos[p].WriteString(sig[1] + ";\n")
 				return name
 			}

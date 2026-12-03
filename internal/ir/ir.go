@@ -643,6 +643,10 @@ type Program struct {
 	// reported at in the generated C (#line directives: Go input, M47 T8,
 	// docs/design/0040-go-source-mode.md). Nil: no #line directives.
 	Lines func(token.Pos) (file string, line int)
+	// Files, if set, gives the source file a position is in: the
+	// generated C has one file per Go file (docs/design/0041 decision 1).
+	// Nil: one C file per package.
+	Files func(token.Pos) string
 	Main  *Func
 	// Inits are the packages' initialization functions in order
 	// (docs/design/0013-packages.md); Globals the package-level variables

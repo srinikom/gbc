@@ -323,12 +323,32 @@ unit: helpers keyed by type descriptors (`tdrop`, `tfmt`, `teq`,
 trampolines. `TestInstancesOnce` checks with `nm` that each instance
 symbol is one global definition.
 
+### One C file per Go file (T7, 2026-12-03)
+
+A unit is now a Go source file (`ir.Program.Files` gives the file of a
+position): `<package directory>/<file>.c`, for example
+`example.com/app/util/parse.c` (`std/strconv/…` for the standard library).
+A function goes to the file declaring it (a function literal to its own
+file, a generic function instance to the generic's), a package-level
+variable to its file, the helpers of a named type to the file declaring
+the type, and `main()` with the program data to the file of `func main`.
+Code with no source file (a package's variable initializer) goes to
+`<package directory>/_package.c` (Go ignores files named `_*`, so no Go
+file can take the name), method value thunks to `gbc/program.c`.
+
+Question 4 (keep the 256 KB split?): kept, per file (`parse.c#2`). A
+generated one-file program of 600 functions (13,211 lines, 3.3 MB of C)
+builds in 4.0 s with the split (13 units) and 14.8 s without (2 units),
+three runs each, 8 cores, `gbc build` defaults: one large file would
+again be the longest compilation and leave the other jobs idle.
+`TestCTreeLayout` checks the placement and the part naming.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the
 top). Still open:
 
-4. Do we keep the 256 KB split once units follow files?
+4. Do we keep the 256 KB split once units follow files? (Answered in T7: kept, per file; see "One C file per Go file".)
 6. Does one-file-per-instance compile fast enough for programs with
    thousands of instances, or are instances batched per package? (M51
    T13 measures it.)

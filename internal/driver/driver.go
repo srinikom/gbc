@@ -209,6 +209,10 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 	var info *types.Info
 	phase("check", func() { info = types.CheckProgram(r.Fset, srcs, r.Diags) })
 	phase("lower", func() { r.Prog = ir.Build(info) })
+	if r.Prog != nil {
+		fset := r.Fset
+		r.Prog.Files = func(p token.Pos) string { return fset.Position(p).Filename }
+	}
 	phase("borrow", func() { borrow.Check(r.Prog, r.Diags) })
 	if !gen {
 		return r
