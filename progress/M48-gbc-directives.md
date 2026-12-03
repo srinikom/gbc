@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Approved 2026-12-02 on branch `go-compatible-directives`; no task started. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 (directive parser, 161b9fc) done 2026-12-03. T2 in progress (validation: unknown names with did-you-mean, placement, missing parameters/fields, duplicates; wires Collect into Go-source compiles).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 3, 4 and 7.
@@ -20,3 +20,4 @@
 
 ### Session: 2026-12-02, planning
 - Planned in the Go source mode review; approved by the human.
+- 2026-12-03 T1: internal/directive.Collect (161b9fc); not yet called by the build.

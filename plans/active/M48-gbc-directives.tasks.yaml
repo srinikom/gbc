@@ -6,14 +6,22 @@ tasks:
     acceptance:
       - "unit tests: each placement"
       - "comments inside expressions rejected"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-03
+    evidence:
+      - "internal/directive.Collect (161b9fc); 0040 'Implementation notes (M48): Directive parser (T1)'"
+      - "unit tests, each placement: TestPlacements (19 directives: type above with doc, struct field above and trailing, grouped type specs, interface methods above and trailing, func with two directives, trailing on a method, quoted argument, grouped and lone var, statements above and trailing, in if/case/func literal bodies, trailing on for): PASS"
+      - "comments inside expressions rejected: TestMisplaced (inside a multi-line composite literal, at the end of a call's first line, on an import, a parameter, a closing brace, separated by a blank line, malformed names and strings): PASS; TestCorpus: 500 testdata files, 0 errors"
+      - "make check green on 2026-12-03"
   - id: T2
     description: "Validation. Unknown names (with a did-you-mean), wrong placement, references to missing parameters or fields, duplicate or conflicting directives."
     deps: [T1]
     acceptance:
       - "fail fixtures `directives_bad.go`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T3
     description: "Stale directives. After inference, a directive that changed nothing is a warning (`-strict`: error). Needs first: any directive."
