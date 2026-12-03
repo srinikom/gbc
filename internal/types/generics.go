@@ -600,7 +600,9 @@ func typeDepth(ts []*Type) int {
 	return d
 }
 
-// typeKey identifies a type argument list (named types by identity).
+// typeKey identifies a type argument list (named types by identity, at
+// any depth: []x/util.T and []y/util.T are different arguments although
+// both print as []util.T).
 func typeKey(ts []*Type) string {
 	var b strings.Builder
 	var walk func(t *Type)
@@ -616,7 +618,7 @@ func typeKey(ts []*Type) string {
 			}
 			return
 		}
-		b.WriteString(t.String())
+		b.WriteString(t.str(func(tn *TypeName) string { return fmt.Sprintf("N%d", tn.ID) }))
 	}
 	for _, t := range ts {
 		walk(t)

@@ -28,4 +28,8 @@ func main() {
 	fmt.Println(p1.New(2).Get(), p2.New(2).Get(), p1.Count+p2.Count)
 	bx, by := coll.Wrap(xu.T{N: 7}), coll.Wrap(yu.T{A: "p", B: "q", C: "r"})
 	fmt.Println(bx.V.N, by.V.A+by.V.B+by.V.C)
+	// composite type arguments: []x/util.T and []y/util.T both print as
+	// []util.T, and the checker used to merge their instances
+	sx, sy := coll.Wrap([]xu.T{{N: 8}}), coll.Wrap([]yu.T{{A: "s", B: "t", C: "u"}})
+	fmt.Println(sx.V[0].N, sy.V[0].A+sy.V[0].B+sy.V[0].C)
 }
