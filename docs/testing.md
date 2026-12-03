@@ -258,8 +258,8 @@ README.md §Testing and `make help`. Fixture conventions:
   (`notes`: a chain main → notes → notes/format with borrowed parameters,
   mutating methods and functions called across packages; one per
   cross-package coupling: `rcshare` (`-rc` type rewritten in its
-  declaring package), `ifacemut` (interface method made `mut` by an
-  implementation in main; renamed import), `funcvals` (functions of
+  declaring package), `ifacemut` (interface method marked `//gbc:mut`,
+  implemented in main; renamed import), `funcvals` (functions of
   another package used as values keep owned parameters), `generic`,
   `borrowstruct` (a borrowing struct of another package built with a
   qualified composite literal), `globals` (atomic and mutex-guarded

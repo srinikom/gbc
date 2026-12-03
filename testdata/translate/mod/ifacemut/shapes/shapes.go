@@ -1,11 +1,13 @@
 // Package shapes declares an interface whose mutating method is
-// implemented in another package (main): the method becomes mut in
-// shapes (0031 decision 1).
+// implemented in another package (main): //gbc:mut makes the method mut
+// in shapes (0040 review Q5; without it, main's mutating Scale methods
+// are errors).
 package shapes
 
 import "fmt"
 
 type Scaler interface {
+	//gbc:mut
 	Scale(k int)
 	Area() int
 	Name() string

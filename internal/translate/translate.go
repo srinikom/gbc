@@ -215,6 +215,7 @@ type translator struct {
 	modes        map[*types.Var]mode // parameters and receivers
 	borrowed     map[*types.Var]mode // variables that are references in GBC
 	ifaceMut     map[*types.Func]bool
+	foreignMuts  []foreignMut // mutating implementations of another package's unmarked interface methods (ifacemut.go)
 	ranges       map[*ast.RangeStmt]*rangePlan
 	addrMut      map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
 	cmpRefs      map[*ast.FuncLit]*cmpPlan

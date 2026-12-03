@@ -61,7 +61,7 @@ func (t *translator) unsupported() {
 // graph), interface method mutability, range plans and comparator plans.
 func (t *translator) infer() {
 	t.modes = map[*types.Var]mode{}
-	t.ifaceMut = map[*types.Func]bool{}
+	t.ifaceMut = t.ifaceMutMarks() // //gbc:mut (ifacemut.go)
 	t.ranges = map[*ast.RangeStmt]*rangePlan{}
 	t.addrMut = map[*ast.UnaryExpr]bool{}
 	t.cmpRefs = map[*ast.FuncLit]*cmpPlan{}
@@ -826,7 +826,9 @@ func (t *translator) ifaceParamModes(m *types.Func) []mode {
 
 // unifyMethods makes the implementations of each interface method agree
 // on parameter modes, marks interface methods mutating when an
-// implementation mutates, and forces io.Reader/io.Writer shapes.
+// implementation in the interface's package mutates (another package's
+// is reported instead unless the method is marked //gbc:mut,
+// ifacemut.go), and forces io.Reader/io.Writer shapes.
 func (t *translator) unifyMethods() bool {
 	changed := false
 	type impl struct {
@@ -835,6 +837,7 @@ func (t *translator) unifyMethods() bool {
 	}
 	byIface := map[*types.Func][]impl{}
 	var ifaces []*types.Func
+	declIface := map[*types.Func]string{} // the interface declaring each method
 	type named struct {
 		scope *types.Scope
 		name  string
@@ -853,6 +856,9 @@ func (t *translator) unifyMethods() bool {
 		it, ok := tn.Type().Underlying().(*types.Interface)
 		if !ok {
 			continue
+		}
+		for i := 0; i < it.NumExplicitMethods(); i++ {
+			declIface[it.ExplicitMethod(i)] = tn.Name()
 		}
 		for i := 0; i < it.NumMethods(); i++ {
 			m := it.Method(i)
@@ -874,12 +880,25 @@ func (t *translator) unifyMethods() bool {
 			}
 		}
 	}
+	t.foreignMuts = nil
+	seen := map[*types.Func]bool{}
 	for _, m := range ifaces {
 		impls := byIface[m]
+		if seen[m] {
+			continue // reached again through an embedding interface
+		}
+		seen[m] = true
 		mut := false
 		for _, im := range impls {
-			if t.recvMode(im.fn) == mMut {
+			if t.recvMode(im.fn) != mMut {
+				continue
+			}
+			if im.fn.Pkg() == m.Pkg() || t.ifaceMut[m] || !t.localPkgs[m.Pkg()] {
+				// inferred in the interface's package, or marked; a
+				// library interface embedded here keeps the inference
 				mut = true
+			} else {
+				t.foreignMuts = append(t.foreignMuts, foreignMut{fn: im.fn, m: m, iface: declIface[m]})
 			}
 		}
 		if mut && !t.ifaceMut[m] {

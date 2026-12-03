@@ -40,7 +40,10 @@ Taken in the 2026-11-19 planning session.
    * `-rc`: an aliased `*shop.Item` anywhere in the module makes `Item`
      `rc[cell[Item]]` in `shop`, its declaring package;
    * a method of an interface declared in one package is `mut` when an
-     implementation in any package of the module has a `mut` receiver;
+     implementation in any package of the module has a `mut` receiver
+     (superseded by 0040 review Q5, M48 T12: only implementations in
+     the interface's package make it `mut`; one in another package
+     needs `//gbc:mut` on the method);
    * a function used as a function value in any package keeps Go's owned
      parameter modes (0029);
    * borrowing structs and lifetime-annotated results (0025) keep their

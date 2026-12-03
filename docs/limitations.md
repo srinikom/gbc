@@ -27,6 +27,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   compared with `==`, and inside its methods the receiver is a borrow,
   not a handle (it cannot be stored or passed where a `*T` is kept);
   `//gbc:shared sync` waits for M48 T9.
+  An interface method implemented with a mutating receiver in another
+  package needs `//gbc:mut` in the interface's package (M48 T12);
+  implementations are matched structurally, so a type of another
+  package whose methods merely match an unmarked interface is reported
+  even if it is never converted to it.
 * C package tree (M51, 0041): user packages whose import path starts
   with `gbc/` or `std/` share directories with the generated runtime and
   standard library in the C tree; a clash of two file paths is reported

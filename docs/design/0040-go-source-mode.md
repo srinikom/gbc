@@ -625,6 +625,40 @@ mutating and a reading method; `TestSharedConfig`: same output as `go
 run`, rejected without the directive), `testdata/gosrc/lines/shared`
 (`TestSharedBorrowPanic`: the panic and its Go line in gdb),
 `testdata/translate/fail/shared_bad.go`.
+### //gbc:mut on interface methods (T12, 2026-12-03)
+
+An interface method is mutating (`Add(mut, ...)` in GBC, so every
+implementation may take `mut[T]`) when it is marked `//gbc:mut`, or
+when an implementation in the interface's own package mutates its
+receiver: inside one package the inference stays, since that package
+is where the mark would go. An implementation in another package
+cannot make it mutating; a mutating one is an error at the
+implementation's Go line naming the interface method, so a package's
+interfaces never change with its importers:
+
+```go
+// store/store.go
+type Store interface {
+	//gbc:mut
+	Add(name string, n int)   // lowers to Add(mut, name ref[string], n int)
+	Total() int
+}
+
+// counter/counter.go: without the mark,
+func (c *Counter) Add(name string, n int) { c.total += n }
+// (*Counter).Add mutates its receiver, but Store.Add (store/store.go:7)
+// is read-only; add //gbc:mut above it
+```
+
+The interface position is relative to the module root. Methods
+declared outside the program's packages (an embedded `io.Writer`) keep
+the previous inference. Implementations are matched structurally, as
+in the unification of parameter modes: a type of another package
+whose methods match an unmarked interface is reported even if it is
+never converted to it (docs/limitations.md). The 0031 module fixture
+`testdata/translate/mod/ifacemut` now carries the mark (its lowered
+output is unchanged). Run fixture: `testdata/gosrc/ifacemut`
+(`TestIfaceMutDirective` also removes the mark and checks the error).
 
 ## Unresolved questions
 
