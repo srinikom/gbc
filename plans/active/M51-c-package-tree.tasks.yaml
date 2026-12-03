@@ -72,16 +72,22 @@ tasks:
     deps: [T5]
     acceptance:
       - "`TestInstancesOnce`: each instance defined once in the link"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "instance helpers in gbc/instances/<id>.c, external linkage, hash-named composite types (0a9ffc1); 0041 'Instances (T6)'"
+      - "TestInstancesOnce: pkgs/run/samename (6 files, 16 symbols), pkgs/run/generics (18, 81), run/maps.go (10, 24), run/generics.go (5, 9): every instance symbol one global definition (nm, -O0): PASS"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (177.4 s); make tsan: ok (70.2 s)"
+      - "make check green on 2026-12-03 (driver 1436.1 s)"
   - id: T7
     description: "One C file per Go file (review Q1), with the size split kept or dropped (Q4, decided here from measurements)."
     deps: [T3, T4]
     acceptance:
       - "`TestCTreeLayout`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T8
     description: "Tree on disk. `gbc build -work DIR` and `gbc emit-c -tree DIR` write the layout; `emit-c` (stdout) unchanged."

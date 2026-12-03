@@ -1,7 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c) done. T6 in progress (composite helpers and generic instances once, under gbc/instances/).
+- T1 (f66b69d), T2 (2392fe1), T3 (90c1494), T4 (571f5e1), T5 (f41b23c), T6 (0a9ffc1) done. T7 in progress (one C file per Go file; decide the size split, Q4).
 - Units include the package headers and then a program header for what T4-T6 move (composites and instances, closure environments, unit-local prototypes, helpers, descriptors).
 - Maintenance fixes on the way (progress/maintenance.md): 7c6c648 (closure environments in same-named packages), 2e1cb78 (context.go race), cb75c76 (checker merged instances over []x/util.T and []y/util.T).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
@@ -28,3 +28,4 @@
 - 2026-12-03 T3: per-package headers (90c1494). Shared composite and instance definitions are emitted guarded (GBC_DEF_) in every header that holds them by value, until T6 gives them their own files.
 - 2026-12-03 T4: private headers (571f5e1). With helpers still shared, a function or type a helper uses counts as public, so private headers mostly hold unexported variables until T5.
 - 2026-12-03 T5: named-type helpers in their package (f41b23c); size neutral. First make check failed the release tests: the one-file program got both the static and the external copy of each moved helper; unit bodies now take a oneFile flag.
+- 2026-12-03 T6: instances (0a9ffc1). Bug found on the way: gbc_mzero_ (zero value of map lookups, compared by address for comma-ok) must be defined once too, or a lookup in an instance file returned another unit's copy (maps.go printed nothing for a missing key). Decision: instance files compiled as one batch unit until T13 measures Q6.
