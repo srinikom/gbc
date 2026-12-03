@@ -383,9 +383,14 @@ reads the `gbc` file from disk beside them, so GBC checks the lowered Go
 files together with the hand-written GBC file. Call sites in Go files
 are lowered against the modes inferred from the `!gbc` twin: a `gbc`
 twin must declare the same modes (`testdata/gosrc/mixed`: `Add(s
-ref[string])` because the twin only reads `s`). A twin with other
-modes is rejected at the Go call sites (`TestMixedErrors`); reading the
-modes from the `gbc` file instead is open (Progress, decision needed).
+ref[string])` because the twin only reads `s`). Before checking, the
+translator compares each function of a `gbc` file with the lowered
+declaration of the same receiver type and name, and reports a function
+whose types differ once, at its Go declaration, with both signatures:
+`the gbc twin counter_gbc.go:9 declares (c mut[Counter]) Add(s string),
+but this function lowers to (c mut[Counter]) Add(s ref[string])`
+(decision 2026-12-02: report the mismatch; the translator does not read
+GBC signatures; `TestMixedErrors`, `testdata/gosrc/fail/twinmodes`).
 Errors inside a `gbc` file are reported at its own position as
 `error[translate]: <category>: <message>`.
 

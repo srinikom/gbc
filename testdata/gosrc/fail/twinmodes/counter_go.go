@@ -2,7 +2,7 @@
 
 package main
 
-func (c *Counter) Add(s string) {
+func (c *Counter) Add(s string) { // CANNOT "the gbc twin counter_gbc.go:9 declares (c mut[Counter]) Add(s string), but this function lowers to (c mut[Counter]) Add(s ref[string])"
 	c.n += len(s)
 	c.names = append(c.names, s)
 }

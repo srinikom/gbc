@@ -392,6 +392,9 @@ func (t *translator) run() *Result {
 		if len(t.errs) > 0 {
 			return &Result{Errors: t.errs, Packages: len(t.srcPkgs)}
 		}
+		if gdiags = t.twinMismatches(outs); len(gdiags) > 0 {
+			break // the call sites would only repeat it (twins.go)
+		}
 		gdiags = t.gbcCheck(outs)
 		if len(gdiags) == 0 {
 			break

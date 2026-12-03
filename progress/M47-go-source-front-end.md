@@ -9,7 +9,7 @@
 - 2026-12-02 T1: detection is syntactic (no go/types); Go-detected packages whose Go type check fails fall back to GBC until M53; -lang=go|gbc|auto overrides, the harness uses gbc for existing fixtures.
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
 
-- 2026-12-02 T5: a gbc twin must declare the modes the translator infers from its !gbc twin; Go call sites are lowered against those. Mismatches are rejected (safe). Decision needed (planning, not blocking T5): should the translator read the gbc file's GBC signatures for call sites instead (more freedom for hand-written GBC, needs a GBC→go/types signature bridge), or should gbc vet / the translator report the mismatch as "gbc twin declares Add(s string), inferred Add(s ref[string])"? Today's message carries misleading pointer advice.
+- 2026-12-02 (human): gbc/!gbc twins whose modes differ are reported once at the Go declaration with both signatures ("the gbc twin F:L declares X, but this function lowers to Y"); the translator does not read GBC signatures for call sites. Implemented in internal/translate/twins.go.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -18,7 +18,7 @@
 - (none)
 
 ## Blockers
-- 2026-12-02 (not blocking; pre-existing, M39): TestRunFixtures/time_timers/threads failed once under make check with "leak detected: 6056 allocations, 6053 frees"; 0 failures in 35 reruns (20 under full CPU load). Likely an exit-time race with the pending AfterFunc (time_timers.go:92) in the threads runtime. Needs a maintenance fix with a reproducer.
+- 2026-12-02 (not blocking; pre-existing, M39): TestRunFixtures/time_timers/threads failed once under make check with "leak detected: 6056 allocations, 6053 frees"; 0 failures in 35 reruns (20 under full CPU load). Likely an exit-time race with the pending AfterFunc (time_timers.go:92) in the threads runtime. Human (2026-12-02): log and move on; fix as maintenance on main when it reproduces or M39 code is next touched.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 

@@ -319,7 +319,9 @@ README.md §Testing and `make help`. Fixture conventions:
   its methods in a `gbc`-syntax file and a Go twin), `constraints` and
   `detect/mixed` through the Go path and compares with `go run .`;
   `TestMixedErrors` pins errors inside the `gbc` file and the rejection of
-  a twin whose modes differ from the inferred ones.
+  a twin whose modes differ from the inferred ones (one error, at the Go
+  declaration, with both signatures; `TestTwinSignatures` covers the
+  comparison).
   `TestGoSourceDiagPositions` (M47 T6) compiles the 14 `translate/fail`
   programs and the `testdata/gosrc/fail` modules (`pkgerr`: an error in
   an imported package; `twinmodes`: twins with different modes) through

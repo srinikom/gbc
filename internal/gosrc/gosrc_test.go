@@ -180,7 +180,8 @@ func TestMixedPackages(t *testing.T) {
 
 // TestMixedErrors: an error in a gbc-tagged GBC file is reported at its
 // own position; a GBC twin whose modes differ from those inferred from
-// the !gbc twin is rejected at the Go call sites (not accepted).
+// the !gbc twin is reported once at the Go declaration, with both
+// signatures, and not at the call sites.
 func TestMixedErrors(t *testing.T) {
 	copyFixture := func(t *testing.T) string {
 		dir := t.TempDir()
@@ -222,7 +223,7 @@ func TestMixedErrors(t *testing.T) {
 		edit(t, file, "Add(s ref[string])", "Add(s string)")
 		edit(t, file, "clone(*s))", "s)")
 		res := Compile([]string{dir}, Options{})
-		if s := res.Diags.String(); res.OK() || !strings.Contains(s, "main.go:16:8: error[translate]") {
+		if s := res.Diags.String(); res.OK() || !strings.Contains(s, "counter_go.go:5:19: error[translate]: cannot translate: the gbc twin counter_gbc.go:9 declares (c mut[Counter]) Add(s string), but this function lowers to (c mut[Counter]) Add(s ref[string])") || strings.Contains(s, "main.go") {
 			t.Errorf("diagnostics:\n%s", s)
 		}
 	})

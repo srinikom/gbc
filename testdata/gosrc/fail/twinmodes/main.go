@@ -1,5 +1,6 @@
 // testdata/gosrc/mixed with a gbc twin whose modes differ from the
-// ones inferred from its !gbc twin: rejected at the Go call sites.
+// ones inferred from its !gbc twin: reported once, at the Go
+// declaration, with both signatures (counter_go.go).
 package main
 
 import "fmt"
@@ -11,7 +12,7 @@ type Counter struct {
 
 func main() {
 	c := Counter{}
-	c.Add("alpha") // CANNOT "cannot use &\"alpha\" (type ref[string]) as type string in argument to Counter.Add"
-	c.Add("beta")  // CANNOT "cannot use &\"beta\""
+	c.Add("alpha")
+	c.Add("beta")
 	fmt.Println(c.Total(), c.Longest())
 }
