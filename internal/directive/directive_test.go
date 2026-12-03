@@ -212,8 +212,9 @@ var w = 1
 	}
 }
 
-// TestCorpus: Collect runs over every Go file under testdata without
-// errors (none of them has a directive yet) and in source order.
+// TestCorpus: Collect runs over every Go file under testdata, and
+// reports no error outside the fixtures written to have them
+// (directives_bad*.go).
 func TestCorpus(t *testing.T) {
 	files, n := 0, 0
 	err := filepath.WalkDir("../../testdata", func(p string, d os.DirEntry, err error) error {
@@ -232,6 +233,9 @@ func TestCorpus(t *testing.T) {
 		files++
 		dirs, errs := Collect(fset, f)
 		n += len(dirs)
+		if strings.HasPrefix(filepath.Base(p), "directives_bad") {
+			return nil
+		}
 		for _, e := range errs {
 			t.Errorf("%s: %s", fset.Position(e.Pos), e.Msg)
 		}

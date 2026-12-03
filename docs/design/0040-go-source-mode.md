@@ -486,6 +486,29 @@ exists is the consumers' business (validation, did-you-mean: T2).
 `internal/directive` tests: every placement, the rejected ones, and
 `Collect` over the 500 Go files under `testdata/` with no error.
 
+### Validation (T2, 2026-12-03)
+
+The translator collects each Go file's directives as it parses it and
+checks them with `directive.Validate`; every problem is an error at the
+directive's Go line (category `translate`), and translation stops there:
+
+| problem | message |
+|---|---|
+| unknown name | `unknown directive //gbc:parm (did you mean //gbc:param?)` (edit distance ≤ 2) |
+| wrong placement | `//gbc:clone applies to a statement, not a function` |
+| malformed arguments | `//gbc:param: name=MODE expected, not "a"`, `//gbc:recv: ref or mut expected`, `//gbc:shared: no argument or sync expected`, `//gbc:unsupported: one "reason" expected`, `//gbc:mut: takes no arguments` |
+| missing parameter or field | `//gbc:param: C has no parameter c`, `//gbc:result: E has no parameter or receiver x`, `//gbc:guards: the struct has no field Missing` |
+| wrong target type | `//gbc:weak: the field is not a pointer`, `//gbc:borrows: the type is not a struct`, `//gbc:guards: the field is not a sync.Mutex or sync.RWMutex`, `//gbc:closer: applies to a Close method`, `//gbc:recv: E is not a method` |
+| duplicate | `duplicate //gbc:clone`, `//gbc:param: parameter a pinned twice` |
+| conflict | `conflicting //gbc:shared and //gbc:shared sync on one type`, `conflicting //gbc:clone and //gbc:take on one statement` |
+
+A `// comment` after a directive's arguments is ignored (the fixtures
+annotate directive lines that way). Valid directives are recorded on
+the translator (`translator.directives`) and change nothing yet: each
+takes effect in its own task (T5-T16). Fixture:
+`testdata/translate/fail/directives_bad.go` (25 errors, valid
+directives alongside; builds with Go).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

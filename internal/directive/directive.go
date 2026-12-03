@@ -1,9 +1,9 @@
 // Package directive collects //gbc: directives from Go source
 // (docs/design/0040-go-source-mode.md decision 3): comments of the form
 // //gbc:NAME args placed on the lines directly above a declaration,
-// field, interface method or statement, or at the end of its first line.
-// Collect parses and attaches them; what each directive means and where
-// it is allowed is checked by its consumers (validation: M48 T2).
+// field, interface method or statement, or at the end of its first line;
+// a "// comment" after the arguments is ignored. Collect parses and
+// attaches them; Validate checks them against the catalog (decision 4).
 package directive
 
 import (
@@ -57,6 +57,8 @@ type Directive struct {
 	// Node is the declaration, spec, field or statement: *ast.FuncDecl,
 	// *ast.TypeSpec, *ast.ValueSpec, *ast.Field or an ast.Stmt.
 	Node ast.Node
+	// siblings are the names of the fields of a Field target's struct
+	siblings []string
 }
 
 func (d Directive) String() string {
@@ -80,10 +82,11 @@ func (e Error) Error() string { return e.Msg }
 
 // target is a node a directive can attach to, with its first line.
 type target struct {
-	node ast.Node
-	kind Kind
-	line int // of its start
-	end  token.Pos
+	node     ast.Node
+	kind     Kind
+	line     int // of its start
+	end      token.Pos
+	siblings []string // a field's struct's field names
 }
 
 // Collect returns the directives of f in source order, and an error for
@@ -93,7 +96,7 @@ type target struct {
 func Collect(fset *token.FileSet, f *ast.File) ([]Directive, []Error) {
 	var targets []target
 	add := func(n ast.Node, k Kind) {
-		targets = append(targets, target{n, k, fset.Position(n.Pos()).Line, n.End()})
+		targets = append(targets, target{node: n, kind: k, line: fset.Position(n.Pos()).Line, end: n.End()})
 	}
 	// exprs are the spans of expressions outside function bodies' and
 	// composite types' own statements and fields: a directive there is
@@ -134,9 +137,14 @@ func Collect(fset *token.FileSet, f *ast.File) ([]Directive, []Error) {
 			}
 		case *ast.Field:
 			if _, ok := parent.(*ast.FieldList); ok && len(stack) >= 3 {
-				switch stack[len(stack)-3].(type) {
+				switch st := stack[len(stack)-3].(type) {
 				case *ast.StructType:
 					add(n, Field)
+					for _, sf := range st.Fields.List {
+						for _, nm := range sf.Names {
+							targets[len(targets)-1].siblings = append(targets[len(targets)-1].siblings, nm.Name)
+						}
+					}
 				case *ast.InterfaceType:
 					if _, isFunc := n.Type.(*ast.FuncType); isFunc && len(n.Names) > 0 {
 						add(n, Method)
@@ -248,7 +256,7 @@ func Collect(fset *token.FileSet, f *ast.File) ([]Directive, []Error) {
 				errs = append(errs, Error{c.Pos(), msg})
 				continue
 			}
-			dirs = append(dirs, Directive{Name: name, Args: args, Pos: c.Pos(), Kind: t.kind, Node: t.node})
+			dirs = append(dirs, Directive{Name: name, Args: args, Pos: c.Pos(), Kind: t.kind, Node: t.node, siblings: t.siblings})
 		}
 	}
 	sort.SliceStable(dirs, func(i, j int) bool { return dirs[i].Pos < dirs[j].Pos })
@@ -259,7 +267,7 @@ func Collect(fset *token.FileSet, f *ast.File) ([]Directive, []Error) {
 // specAt is the target of the only spec of an unparenthesized GenDecl:
 // the declaration's line (where "type" or "var" is).
 func specAt(fset *token.FileSet, d *ast.GenDecl, s ast.Node, k Kind) target {
-	return target{s, k, fset.Position(d.Pos()).Line, d.End()}
+	return target{node: s, kind: k, line: fset.Position(d.Pos()).Line, end: d.End()}
 }
 
 // isStmtListParent reports whether n holds a statement list.
@@ -341,6 +349,9 @@ func parse(text string) (string, []string, string) {
 	}
 	var args []string
 	for rest = strings.TrimSpace(rest); rest != ""; rest = strings.TrimSpace(rest) {
+		if strings.HasPrefix(rest, "//") {
+			break // a comment after the directive
+		}
 		if rest[0] == '"' || rest[0] == '`' {
 			q, err := strconv.QuotedPrefix(rest)
 			if err != nil {

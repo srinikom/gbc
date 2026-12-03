@@ -10,6 +10,7 @@ package translate
 import (
 	"bytes"
 	"fmt"
+	"gbc/internal/directive"
 	"go/ast"
 	"go/format"
 	"go/importer"
@@ -144,6 +145,15 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 			if err != nil {
 				return nil, err
 			}
+			// //gbc: directives (0040 decisions 3-4, M48): collected and
+			// validated here; an invalid one is an error at its Go line
+			dirs, derrs := directive.Collect(t.fset, f)
+			derrs = append(derrs, directive.Validate(dirs)...)
+			sort.SliceStable(derrs, func(i, j int) bool { return derrs[i].Pos < derrs[j].Pos })
+			for _, e := range derrs {
+				t.errs = append(t.errs, Diag{Pos: t.fset.Position(e.Pos), Msg: e.Msg})
+			}
+			t.directives = append(t.directives, dirs...)
 			t.files = append(t.files, f)
 			t.srcs = append(t.srcs, srcs[n])
 			t.names = append(t.names, n)
@@ -171,6 +181,7 @@ type translator struct {
 	opts        Options
 	roots       []string // the root package's paths as given (gbcCheck)
 	fset        *token.FileSet
+	directives  []directive.Directive // the files' //gbc: directives, in file and source order
 	files       []*ast.File
 	srcs        [][]byte
 	names       []string

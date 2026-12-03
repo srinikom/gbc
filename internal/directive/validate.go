@@ -1,0 +1,308 @@
+package directive
+
+import (
+	"fmt"
+	"go/ast"
+	"sort"
+	"strings"
+)
+
+// spec describes a directive of the catalog (0040 decision 4).
+type spec struct {
+	kinds []Kind
+	// args checks the arguments against the target; "" if they are fine
+	args func(d Directive) string
+}
+
+// Modes are the parameter modes //gbc:param pins (0016).
+var Modes = []string{"own", "ref", "mut", "view", "mutview"}
+
+var catalog = map[string]spec{
+	"param":       {[]Kind{Func}, paramArgs},
+	"recv":        {[]Kind{Func}, recvArgs},
+	"result":      {[]Kind{Func}, resultArgs},
+	"mut":         {[]Kind{Method}, noArgs},
+	"clone":       {[]Kind{Stmt}, noArgs},
+	"take":        {[]Kind{Stmt}, noArgs},
+	"shared":      {[]Kind{TypeSpec}, sharedArgs},
+	"weak":        {[]Kind{Field}, weakArgs},
+	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
+	"guards":      {[]Kind{Field}, guardsArgs},
+	"closer":      {[]Kind{Func}, closerArgs},
+	"unsupported": {[]Kind{Func}, unsupportedArgs},
+}
+
+// Names lists the catalog's directive names, sorted.
+func Names() []string {
+	var ns []string
+	for n := range catalog {
+		ns = append(ns, n)
+	}
+	sort.Strings(ns)
+	return ns
+}
+
+// Validate checks directives (from Collect) against the catalog: the
+// name exists (else a did-you-mean), the target is of an allowed kind,
+// the arguments are well formed and name existing parameters and fields,
+// and no target has the same directive twice or two that conflict.
+func Validate(dirs []Directive) []Error {
+	var errs []Error
+	bad := func(d Directive, format string, args ...any) {
+		errs = append(errs, Error{d.Pos, fmt.Sprintf(format, args...)})
+	}
+	type key struct {
+		node ast.Node
+		name string
+	}
+	seen := map[key]Directive{}
+	pinned := map[ast.Node]map[string]bool{} // //gbc:param names per function
+	stmtDir := map[ast.Node]Directive{}      // clone or take per statement
+	for _, d := range dirs {
+		sp, ok := catalog[d.Name]
+		if !ok {
+			msg := fmt.Sprintf("unknown directive %s%s", Prefix, d.Name)
+			if s := suggest(d.Name); s != "" {
+				msg += fmt.Sprintf(" (did you mean %s%s?)", Prefix, s)
+			}
+			bad(d, "%s", msg)
+			continue
+		}
+		if !hasKind(sp.kinds, d.Kind) {
+			var ks []string
+			for _, k := range sp.kinds {
+				ks = append(ks, article(k.String()))
+			}
+			bad(d, "%s%s applies to %s, not %s", Prefix, d.Name, strings.Join(ks, " or "), article(d.Kind.String()))
+			continue
+		}
+		if msg := sp.args(d); msg != "" {
+			bad(d, "%s%s: %s", Prefix, d.Name, msg)
+			continue
+		}
+		k := key{d.Node, d.Name}
+		if prev, dup := seen[k]; dup && d.Name != "param" {
+			if d.Name == "shared" && strings.Join(prev.Args, " ") != strings.Join(d.Args, " ") {
+				bad(d, "conflicting %s and %s on one type", prev, d)
+			} else {
+				bad(d, "duplicate %s%s", Prefix, d.Name)
+			}
+			continue
+		}
+		seen[k] = d
+		switch d.Name {
+		case "param":
+			if pinned[d.Node] == nil {
+				pinned[d.Node] = map[string]bool{}
+			}
+			for _, a := range d.Args {
+				name := a[:strings.Index(a, "=")]
+				if pinned[d.Node][name] {
+					bad(d, "%sparam: parameter %s pinned twice", Prefix, name)
+				}
+				pinned[d.Node][name] = true
+			}
+		case "clone", "take":
+			if prev, ok := stmtDir[d.Node]; ok {
+				bad(d, "conflicting %s and %s on one statement", prev, d)
+			}
+			stmtDir[d.Node] = d
+		}
+	}
+	return errs
+}
+
+func hasKind(ks []Kind, k Kind) bool {
+	for _, x := range ks {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+func article(s string) string {
+	if strings.IndexByte("aeiou", s[0]) >= 0 {
+		return "an " + s
+	}
+	return "a " + s
+}
+
+// suggest is the catalog name closest to name (edit distance at most 2),
+// or "".
+func suggest(name string) string {
+	best, dist := "", 3
+	for _, n := range Names() {
+		if d := editDistance(name, n); d < dist {
+			best, dist = n, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			c := 1
+			if a[i-1] == b[j-1] {
+				c = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+c)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}
+
+func noArgs(d Directive) string {
+	if len(d.Args) > 0 {
+		return "takes no arguments"
+	}
+	return ""
+}
+
+// params lists a function's parameter names; recv its receiver's.
+func params(fd *ast.FuncDecl) (names []string, recv string) {
+	for _, f := range fd.Type.Params.List {
+		for _, n := range f.Names {
+			names = append(names, n.Name)
+		}
+	}
+	if fd.Recv != nil && len(fd.Recv.List) == 1 && len(fd.Recv.List[0].Names) == 1 {
+		recv = fd.Recv.List[0].Names[0].Name
+	}
+	return
+}
+
+func paramArgs(d Directive) string {
+	fd := d.Node.(*ast.FuncDecl)
+	if len(d.Args) == 0 {
+		return "name=MODE expected"
+	}
+	names, _ := params(fd)
+	for _, a := range d.Args {
+		name, mode, ok := strings.Cut(a, "=")
+		if !ok || name == "" {
+			return fmt.Sprintf("name=MODE expected, not %q", a)
+		}
+		if !contains(names, name) {
+			return fmt.Sprintf("%s has no parameter %s", fd.Name.Name, name)
+		}
+		if !contains(Modes, mode) {
+			return fmt.Sprintf("mode %q: want %s", mode, strings.Join(Modes, ", "))
+		}
+	}
+	return ""
+}
+
+func recvArgs(d Directive) string {
+	fd := d.Node.(*ast.FuncDecl)
+	if fd.Recv == nil {
+		return fmt.Sprintf("%s is not a method", fd.Name.Name)
+	}
+	if len(d.Args) != 1 || d.Args[0] != "ref" && d.Args[0] != "mut" {
+		return "ref or mut expected"
+	}
+	return ""
+}
+
+func resultArgs(d Directive) string {
+	fd := d.Node.(*ast.FuncDecl)
+	if len(d.Args) != 1 || !strings.HasPrefix(d.Args[0], "borrows(") || !strings.HasSuffix(d.Args[0], ")") {
+		return "borrows(name) expected"
+	}
+	name := strings.TrimSuffix(strings.TrimPrefix(d.Args[0], "borrows("), ")")
+	names, recv := params(fd)
+	if !contains(names, name) && name != recv {
+		return fmt.Sprintf("%s has no parameter or receiver %s", fd.Name.Name, name)
+	}
+	if fd.Type.Results == nil {
+		return fmt.Sprintf("%s has no result", fd.Name.Name)
+	}
+	return ""
+}
+
+func sharedArgs(d Directive) string {
+	if len(d.Args) > 1 || len(d.Args) == 1 && d.Args[0] != "sync" {
+		return "no argument or sync expected"
+	}
+	return ""
+}
+
+func weakArgs(d Directive) string {
+	if msg := noArgs(d); msg != "" {
+		return msg
+	}
+	if _, ok := d.Node.(*ast.Field).Type.(*ast.StarExpr); !ok {
+		return "the field is not a pointer"
+	}
+	return ""
+}
+
+func borrowsArgs(d Directive) string {
+	if msg := noArgs(d); msg != "" {
+		return msg
+	}
+	if _, ok := d.Node.(*ast.TypeSpec).Type.(*ast.StructType); !ok {
+		return "the type is not a struct"
+	}
+	return ""
+}
+
+// guardsArgs: a sync.Mutex or sync.RWMutex field naming other fields
+// of its struct. The struct is found from the field's position.
+func guardsArgs(d Directive) string {
+	f := d.Node.(*ast.Field)
+	if len(d.Args) == 0 {
+		return "the guarded fields expected"
+	}
+	sel, ok := f.Type.(*ast.SelectorExpr)
+	if !ok || (sel.Sel.Name != "Mutex" && sel.Sel.Name != "RWMutex") {
+		return "the field is not a sync.Mutex or sync.RWMutex"
+	}
+	if d.siblings == nil {
+		return ""
+	}
+	for _, a := range d.Args {
+		if !contains(d.siblings, a) {
+			return fmt.Sprintf("the struct has no field %s", a)
+		}
+		if len(f.Names) > 0 && a == f.Names[0].Name {
+			return fmt.Sprintf("%s cannot guard itself", a)
+		}
+	}
+	return ""
+}
+
+func closerArgs(d Directive) string {
+	if msg := noArgs(d); msg != "" {
+		return msg
+	}
+	fd := d.Node.(*ast.FuncDecl)
+	if fd.Recv == nil || fd.Name.Name != "Close" {
+		return "applies to a Close method"
+	}
+	return ""
+}
+
+func unsupportedArgs(d Directive) string {
+	if len(d.Args) != 1 || d.Args[0] == "" {
+		return `one "reason" expected`
+	}
+	return ""
+}
+
+func contains(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

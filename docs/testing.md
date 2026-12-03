@@ -308,7 +308,9 @@ README.md §Testing and `make help`. Fixture conventions:
   struct field, interface method, statement, trailing and above),
   `TestMisplaced` (inside an expression, attached to nothing,
   malformed) and `TestCorpus` (`Collect` over every Go file under
-  `testdata/`).
+  `testdata/`). `testdata/translate/fail/directives_bad.go` (T2) has
+  one invalid directive per validation rule, annotated with
+  `// CANNOT`.
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);
