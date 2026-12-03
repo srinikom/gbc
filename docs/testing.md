@@ -345,6 +345,11 @@ README.md §Testing and `make help`. Fixture conventions:
   (`testdata/gosrc`, `translate/*.go`, `translate/fail/*.go`);
   `detect/gbc` (GBC syntax) is the one exclusion. Fixtures added under
   `testdata/gosrc` are covered automatically.
+  `TestTranslateInputsAsGo` (M47 T10) runs every translator input as a
+  Go-source program (36 files, 9 `mod/` modules with their `// flags`,
+  and `lib/textkit` through its Go client `textkit.gomain` plus `gbc
+  check` on the library): each is read as Go, without the GBC fallback,
+  and prints what `go run` prints.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).
