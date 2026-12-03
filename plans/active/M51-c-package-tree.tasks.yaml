@@ -16,16 +16,23 @@ tasks:
     deps: []
     acceptance:
       - "`TestMangleStable`, `TestMangleCollisions`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-02
-    evidence: []
+    evidence:
+      - "scheme documented in 0041 'Names (T2)': injective path prefix (a/b_c -> Pa_b_0c__, a_b/c -> Pa_0b_c__), identifiers with '_' escaped, methods M_<prefix><recv>__<name>, instance type arguments qualified by import path; no ABI promise (2392fe1)"
+      - "TestMangleCollisions (internal/types): fixed collision groups, decoders over 20,000 random paths/identifiers, full-name splitting over adversarial and random entities: PASS"
+      - "TestMangleStable (internal/driver): two compiles of testdata/pkgs/run/samename give identical C and units; x/util gets the same C names alone and inside the fixture: PASS"
+      - "testdata/pkgs/run/samename (a/b_c vs a_b/c, coll.Wrap over two util.T) matches go run; fails to link/compile at the previous commit; make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/generic': ok"
+      - "make check green on 2026-12-02 (driver 1447.6 s, gosrc 82.1 s, translate 129.1 s)"
   - id: T3
     description: "Per-package public header (`pkg.h`): exported types with layouts, unexported types they contain, prototypes, method tables, extern globals, include guards, includes of imported packages' headers."
     deps: [T1, T2]
     acceptance:
       - "each run fixture compiles with per-package headers"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-02
     evidence: []
   - id: T4
     description: "Private header (`pkg_impl.h`) for the package's own files."
