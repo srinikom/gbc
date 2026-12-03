@@ -101,3 +101,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-02: TestTranslateInputsAsGo/context.go failed when Go printed "after" early
 - `testdata/translate/context.go` prints from a `context.AfterFunc` callback, which Go runs on its own goroutine: `go run` printed "after" before or after main's later lines (seen once in `make check`: "ann, after, true false, ..." vs gbc's "ann, true false, stop true, stopped: true, after"). The test (M47 T10) compared the outputs byte for byte. Fix: inputs whose line order Go leaves unspecified are listed, with the reason, in `unordered` and compared as sorted lines; gbc's own order stays fixed by the golden file.
 - Evidence: `go test -count=3 ./internal/gosrc -run TestTranslateInputsAsGo/context.go`: ok.
+
+### 2026-12-02: context.go made deterministic (supersedes the sorted-lines comparison above)
+- The previous entry was wrong to say gbc's order is fixed by the golden file: the golden file fixes the translation, not the output, and `make check` then failed `TestTranslateRun/context` with gbc printing "after" early. Fix: `testdata/translate/context.go`'s AfterFunc callback signals a package-level channel (a captured one would be moved into the owning closure) and main waits for it, so "after" always follows "ann"; golden translation regenerated; the `unordered` comparison in `TestTranslateInputsAsGo` removed.
+- Evidence: `go test -count=10 ./internal/translate -run 'TestTranslateRun/context$'`: ok; `go test -count=10 ./internal/gosrc -run TestTranslateInputsAsGo/context.go`: ok.

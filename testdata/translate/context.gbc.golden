@@ -17,6 +17,9 @@ type key string
 
 var errStop = errors.New("stop")
 
+// afterRan orders the AfterFunc callback's output before main's next line.
+var afterRan = make(chan bool)
+
 func worker(ctx context.Context, id int, out chan<- string) {
 	select {
 	case <-ctx.Done():
@@ -49,8 +52,12 @@ func main() {
 		go worker(clone(ctx), i, clone(out))
 	}
 	fmt.Println(user(&ctx))
-	stop := context.AfterFunc(&ctx, &func() { fmt.Println("after") })
+	stop := context.AfterFunc(&ctx, &func() {
+		fmt.Println("after")
+		afterRan <- true
+	})
 	cancel()
+	<-afterRan // AfterFunc's goroutine prints before main goes on
 	a, b := <-out, <-out
 	fmt.Println(len(a)+len(b) > 0, stop())
 	c2, cancel2 := context.WithCancelCause(context.Background())
