@@ -582,7 +582,10 @@ func Identical(a, b *Type) bool {
 	return true // basic kinds
 }
 
-func (t *Type) String() string {
+func (t *Type) String() string { return t.str((*TypeName).QualName) }
+
+// str renders t with named types written by q.
+func (t *Type) str(q func(*TypeName) string) string {
 	if t == nil {
 		return "<nil>"
 	}
@@ -633,37 +636,37 @@ func (t *Type) String() string {
 			for _, l := range t.LifeArgs {
 				as = append(as, l.Name)
 			}
-			q := t.Name.QualName()
-			if t.Name.Origin != nil && strings.HasSuffix(q, "]") {
+			qn := q(t.Name)
+			if t.Name.Origin != nil && strings.HasSuffix(qn, "]") {
 				// a generic instance: Iter[int, a] (0026)
-				return strings.TrimSuffix(q, "]") + ", " + strings.Join(as, ", ") + "]"
+				return strings.TrimSuffix(qn, "]") + ", " + strings.Join(as, ", ") + "]"
 			}
-			return q + "[" + strings.Join(as, ", ") + "]"
+			return qn + "[" + strings.Join(as, ", ") + "]"
 		}
-		return t.Name.QualName()
+		return q(t.Name)
 	case Array:
 		return fmt.Sprintf("[%d]%s", t.Len, t.Elem)
 	case Slice:
-		return "[]" + t.Elem.String()
+		return "[]" + t.Elem.str(q)
 	case Map:
-		return "map[" + t.Key.String() + "]" + t.Elem.String()
+		return "map[" + t.Key.str(q) + "]" + t.Elem.str(q)
 	case Chan:
 		switch t.Dir {
 		case ChanSend:
-			return "chan<- " + t.Elem.String()
+			return "chan<- " + t.Elem.str(q)
 		case ChanRecv:
-			return "<-chan " + t.Elem.String()
+			return "<-chan " + t.Elem.str(q)
 		}
 		if t.Elem.Kind == Chan && t.Elem.Dir == ChanRecv {
-			return "chan (" + t.Elem.String() + ")"
+			return "chan (" + t.Elem.str(q) + ")"
 		}
-		return "chan " + t.Elem.String()
+		return "chan " + t.Elem.str(q)
 	case WaitGroup:
 		return "sync.WaitGroup"
 	case DeferList:
 		return "deferred calls"
 	case Mutex, RWMutex, Cell, Rc, Arc, Weak:
-		return map[Kind]string{Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind] + "[" + t.Elem.String() + "]"
+		return map[Kind]string{Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind] + "[" + t.Elem.str(q) + "]"
 	case Guard:
 		name := "guard"
 		switch {
@@ -674,7 +677,7 @@ func (t *Type) String() string {
 		case !t.Excl:
 			name = "rguard"
 		}
-		return name + "[" + t.Elem.String() + "]"
+		return name + "[" + t.Elem.str(q) + "]"
 	case Atomic:
 		switch t.Elem.Kind {
 		case Bool:
@@ -688,27 +691,27 @@ func (t *Type) String() string {
 		}
 		return "atomic.Uint64"
 	case Box:
-		return "*" + t.Elem.String()
+		return "*" + t.Elem.str(q)
 	case Ref, MutRef, View, MutView:
 		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview"}[t.Kind]
 		if t.Life != nil {
-			return ctor + "[" + t.Elem.String() + ", " + t.Life.Name + "]"
+			return ctor + "[" + t.Elem.str(q) + ", " + t.Life.Name + "]"
 		}
-		return ctor + "[" + t.Elem.String() + "]"
+		return ctor + "[" + t.Elem.str(q) + "]"
 	case Fn, OwnFn:
-		ps := paramStrings(t)
+		ps := paramStrings(t, q)
 		s := "func(" + strings.Join(ps, ", ") + ")"
 		if t.Kind == OwnFn {
 			s = "*" + s
 		}
 		if t.Elem != nil && !(t.Elem.Kind == Tuple && len(t.Elem.Elems) == 0) {
-			s += " " + t.Elem.String()
+			s += " " + t.Elem.str(q)
 		}
 		return s
 	case Struct:
 		var parts []string
 		for _, f := range t.Fields {
-			parts = append(parts, f.Name+" "+f.Type.String())
+			parts = append(parts, f.Name+" "+f.Type.str(q))
 		}
 		return "struct{" + strings.Join(parts, "; ") + "}"
 	case Iface:
@@ -720,13 +723,13 @@ func (t *Type) String() string {
 			parts = append(parts, "cloneable")
 		}
 		for _, m := range t.Methods {
-			parts = append(parts, m.String())
+			parts = append(parts, m.str(q))
 		}
 		return "interface{" + strings.Join(parts, "; ") + "}"
 	case Tuple:
 		var parts []string
 		for _, e := range t.Elems {
-			parts = append(parts, e.String())
+			parts = append(parts, e.str(q))
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	}
@@ -734,15 +737,17 @@ func (t *Type) String() string {
 }
 
 // String renders a method as written in an interface.
-func (m *IMethod) String() string {
+func (m *IMethod) String() string { return m.str((*TypeName).QualName) }
+
+func (m *IMethod) str(q func(*TypeName) string) string {
 	var ps []string
 	if m.Mut {
 		ps = append(ps, "mut")
 	}
-	ps = append(ps, paramStrings(m.Sig)...)
+	ps = append(ps, paramStrings(m.Sig, q)...)
 	s := m.Name + "(" + strings.Join(ps, ", ") + ")"
 	if r := m.Sig.Elem; r != nil && !(r.Kind == Tuple && len(r.Elems) == 0) {
-		s += " " + r.String()
+		s += " " + r.str(q)
 	}
 	return s
 }
@@ -1050,14 +1055,14 @@ func (t *Type) FieldIndex(name string) int {
 
 // paramStrings renders the parameter types of a function type, the last
 // as ...T when it is variadic.
-func paramStrings(t *Type) []string {
+func paramStrings(t *Type, q func(*TypeName) string) []string {
 	var ps []string
 	for i, p := range t.Params {
 		if t.Variadic && i == len(t.Params)-1 && p.Elem != nil {
-			ps = append(ps, "..."+p.Elem.String())
+			ps = append(ps, "..."+p.Elem.str(q))
 			continue
 		}
-		ps = append(ps, p.String())
+		ps = append(ps, p.str(q))
 	}
 	return ps
 }

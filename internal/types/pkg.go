@@ -89,22 +89,6 @@ func IsExported(name string) bool {
 	return unicode.IsUpper(r)
 }
 
-// cPrefix returns the C name prefix of a package path.
-func cPrefix(path string) string {
-	var b strings.Builder
-	b.WriteString("P")
-	for _, r := range path {
-		switch {
-		case r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteString("_")
-		}
-	}
-	b.WriteString("__")
-	return b.String()
-}
-
 // builtinPackages are provided by the compiler itself.
 var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync": "sync", "sync/atomic": "atomic", "iter": "iter"}
 
@@ -129,7 +113,7 @@ func CheckProgram(fset *token.FileSet, srcs []*PackageSrc, diags *diag.List) *In
 	for _, src := range srcs {
 		p := &Package{Path: src.Path, Main: src.Main, Hidden: src.Hidden, Std: src.Std || src.Hidden, Scope: NewScope(universe)}
 		if !src.Main {
-			p.Prefix = cPrefix(src.Path)
+			p.Prefix = PkgPrefix(src.Path)
 		}
 		if len(src.Files) > 0 {
 			p.Name = src.Files[0].Name.Name

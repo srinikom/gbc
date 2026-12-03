@@ -174,14 +174,14 @@ package code, and the header is compiled once per user unit.
 | Float→int conversions | `f2i` (fixed `static inline`) | `gbc_f2i_T` | runtime header (program-independent) | T3 |
 | Named types: typedef + struct layout | `fwd`, `defs` | `T_<pkg>__Name`, fields `f_X` | the declaring package: `pkg.h` if exported or contained in an exported layout, else `pkg_impl.h` | T3, T4 |
 | Instances of generic named types | `fwd`, `defs` | `T_<pkg>__Pair_u005bint_u002c…_u005d` | `gbc/instances/`, one file each | T6 |
-| Unnamed composite types (slices, arrays, maps, channels, func values, tuples) | `fwd`, `defs` | `gbc_tN`, **numbered by first use across the program** | `gbc/instances/`, named by a hash of the type (T2), not by a program-wide counter | T2, T6 |
-| Closure environments, goroutine starts, `wg.Go` spawns, rc blocks, escaping locals | `envs` | `gbc_envN`, `gbc_gostartN`, `gbc_spawnN`, `gbc_rcblkN`, `gbc_escN` (program-wide counters) | the creating package's `pkg_impl.h`, with per-package names | T2, T4 |
+| Unnamed composite types (slices, arrays, maps, channels, func values, tuples) | `fwd`, `defs` | `gbc_tN`, **numbered by first use across the program** | `gbc/instances/`, named by a hash of the type, not by a program-wide counter | T6 |
+| Closure environments, goroutine starts, `wg.Go` spawns, rc blocks, escaping locals | `envs` | `gbc_envN`, `gbc_gostartN`, `gbc_spawnN`, `gbc_rcblkN`, `gbc_escN` (program-wide counters) | the creating package's `pkg_impl.h`, with per-package names | T4 |
 | Package-level variables (`extern`) | `globals` | `G_<pkg>__name` | `pkg.h` for exported variables (importers read them), `pkg_impl.h` for the rest; definitions in the package (initialised by its init, which `main` calls) | T3 |
 | Function and method prototypes | `funcProtos` (all `static` in the one-file program; in units, `static` only when no other unit calls it) | `F_<pkg>__f`, `M_<pkg>__T_m`, lifted literals | `pkg.h` for what other packages call, `pkg_impl.h` for the rest | T3, T4 |
 | Per-type helpers: drop (`drop`, `tdrop`), printing (`fmtv`, `tfmt`, `ffmt`, `fmtr`), construction (`make`, `slfrom`, `push`, `pushn`), copies (`clone`, `tclone`, `iclone`, `vclone`, `vcopy`), equality and hashing (`teq`, `meq`, `mhash`, `mcmp`), map operations (`mget`, `mput`, `mins`, `mfind`, `mdel`, `mslot`, `mmut`, `ment`, `mclear`, `msort`), views (`vsplit`, `vclear`) | `protos`, `helpers`, all `static`, compiled into every unit (unused copies dropped by the C compiler) | `gbc_<kind>_tN` | a named type's helpers: its package (external linkage, T5); unnamed composites and instances: `gbc/instances/` (T6) | T5, T6 |
 | Interface conversions | `helpers` | `gbc_conv_N` | the package of the conversion site, or instances when shared | T5, T6 |
 | Goroutine entry thunks | `helpers` | `gbc_goentry_N` | the package of the `go` statement (`pkg_impl.h`) | T4 |
-| Type descriptors and method tables | `data` (defined once, in the main unit; `extern` in the header) | `gbc_type_dN`, `gbc_vt_dN_iM` (program-wide numbers) | the dynamic type's package (named types) or `gbc/instances/`; stable names (T2) | T2, T5, T6 |
+| Type descriptors and method tables | `data` (defined once, in the main unit; `extern` in the header) | `gbc_type_dN`, `gbc_vt_dN_iM` (program-wide numbers) | the dynamic type's package (named types) or `gbc/instances/`; names not taken from a program-wide counter | T5, T6 |
 | `main`, `gbc_drop_globals_fn`, init calls | `body` | — | `main.c` of the main package | T7 |
 
 Helper kinds seen across the fixtures (definitions and prototypes):
@@ -190,8 +190,53 @@ Helper kinds seen across the fixtures (definitions and prototypes):
 `goentry` 77, the rest under 45. What must change most: the three
 program-wide counters (`gbc_tN`, environment numbers, descriptor numbers)
 make every name depend on the whole program, so no package's C can be
-stable on its own until T2 replaces them with names derived from the
-type or the package.
+stable on its own until T4–T6 derive those names from the type or the
+package. T2 makes the names of functions, methods, types and variables
+stable and unique (below).
+
+### Names (T2, 2026-12-02)
+
+Generated C names of Go entities (`types.PkgPrefix`, `types.MangleIdent`,
+`codegen.funcName`):
+
+| Entity | C name |
+|---|---|
+| function, function literal, function instance | `F_<prefix><ident>` |
+| method | `M_<prefix><receiver>__<ident>` |
+| named type (and type instance) | `T_<prefix><ident>` |
+| package-level variable | `G_<prefix><ident>` |
+| package `init` (and variable initialisers) | `F_<prefix>init_<N>` |
+
+* `<prefix>` is empty for the main package and `P<path>__` for every
+  other package. In `<path>` letters and digits stand for themselves, a
+  `/` followed by a letter is `_`, and every other character is `_` plus
+  a digit: `_0` for `_`, `_1` `.`, `_2` `-`, `_3` `~`, `_5` a `/` not
+  followed by a letter, `_4hh` any other byte. So
+  `example.com/app/internal/util` is `Pexample_1com_app_internal_util__`;
+  `a/b_c` is `Pa_b_0c__` and `a_b/c` is `Pa_0b_c__` (the old scheme turned
+  both into `Pa_b_c__`, and such a program failed to link).
+* `<ident>` keeps letters and digits; `_` is `_0`, any other rune
+  `_uXXXX` or `_UXXXXXXXX`.
+* Type arguments in instance names are qualified by import path, not
+  package name: `Box[example.com/m/x/util.T]`, so instances over two
+  types `util.T` from different packages no longer share a C name (they
+  failed to compile). A function literal is named after its enclosing
+  function (`Run.func1`), its package being in the prefix.
+* Both encodings are injective and never produce `__`, so a name splits
+  uniquely at its first `__` (end of the prefix) and, for a method, at its
+  last (receiver and method): no two entities share a C name, and a
+  main-package name cannot imitate a package prefix.
+* A name depends only on the entity's package path, its own name and
+  (instances) its type arguments, never on the rest of the program.
+* Not mangled this way: C names of stdlib functions implemented in the
+  runtime (`gbc_std_<pkg>_<name>`, written by hand in `gbc_std.h`), and
+  locals and fields (`v<N>_<name>`, `f_<name>`), which are scoped.
+
+`TestMangleCollisions` (internal/types) decodes the encodings back over
+random paths and identifiers and checks the splitting rules on adversarial
+names; `TestMangleStable` (internal/driver) checks that two compiles give
+identical C and that a package gets the same names alone and inside a
+larger program. Fixture: `testdata/pkgs/run/samename`.
 
 ## Unresolved questions
 

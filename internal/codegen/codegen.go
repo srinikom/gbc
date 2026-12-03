@@ -365,19 +365,17 @@ func funcName(f *types.Func) string {
 	case f.Extern:
 		return "gbc_std_" + strings.ReplaceAll(sanitize(f.Pkg.Path), "_u002f", "_") + "_" + sanitize(f.Name)
 	case f.RecvBase != nil:
-		return "M_" + pre + sanitize(f.RecvBase.Name) + "_" + sanitize(f.Name)
-	case f.Lit != nil:
-		// the name is qualified by the package name already
-		return "F_" + pre + sanitize(f.Name)
+		return "M_" + pre + types.MangleIdent(f.RecvBase.PathName()) + "__" + types.MangleIdent(f.Name)
 	case f.Init:
+		// "init_N": MangleIdent never writes "_" before a digit other than 0
 		return "F_" + pre + "init_" + strconv.Itoa(f.ID)
 	}
-	return "F_" + pre + sanitize(f.Name)
+	return "F_" + pre + types.MangleIdent(f.PathName())
 }
 
 // globalName is the C name of a package-level variable.
 func globalName(v *types.Var) string {
-	return "G_" + v.Pkg.Prefix + sanitize(v.Name)
+	return "G_" + v.Pkg.Prefix + types.MangleIdent(v.Name)
 }
 
 func typeNamePrefix(tn *types.TypeName) string {
@@ -416,7 +414,7 @@ func key(t *types.Type) string {
 	switch t.Kind {
 	case types.Named:
 		if t.Name.Underlying.Kind == types.Struct {
-			return "N:" + typeNamePrefix(t.Name) + t.Name.Name
+			return "N:" + typeNamePrefix(t.Name) + t.Name.PathName()
 		}
 		return key(t.Name.Underlying)
 	case types.Struct:
@@ -517,7 +515,7 @@ func (g *gen) ctype(t *types.Type) string {
 	}
 	var name string
 	if t.Kind == types.Named {
-		name = "T_" + typeNamePrefix(t.Name) + sanitize(t.Name.Name)
+		name = "T_" + typeNamePrefix(t.Name) + types.MangleIdent(t.Name.PathName())
 	} else {
 		name = "gbc_" + g.id(t)
 	}

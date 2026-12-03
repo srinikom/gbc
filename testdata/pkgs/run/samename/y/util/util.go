@@ -32,3 +32,6 @@ func Counter() func() int {
 		return n
 	}
 }
+
+// T is a type of the same name in both util packages.
+type T struct{ A, B, C string }
