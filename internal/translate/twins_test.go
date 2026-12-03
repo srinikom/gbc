@@ -34,3 +34,17 @@ func (p Pair[K, V]) Key() K { var k K; return k }
 		}
 	}
 }
+
+// TestWithoutComment: -explain lines drop comments, not "//" in strings.
+func TestWithoutComment(t *testing.T) {
+	for in, want := range map[string]string{
+		`	s.last = v // CANNOT "x"`:    `s.last = v`,
+		`u := "http://x" // a comment`: `u := "http://x"`,
+		`f(a /* inline */, b)`:         `f(a , b)`,
+		"\treturn `//raw` + \"//\"\t":  "return `//raw` + \"//\"",
+	} {
+		if got := withoutComment([]byte(in)); got != want {
+			t.Errorf("withoutComment(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

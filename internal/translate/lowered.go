@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"encoding/gob"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/scanner"
+	"go/token"
 	"sort"
+	"strings"
 )
 
 // Lowered is one translated file before formatting (0040 decision 1, M47
@@ -140,4 +145,82 @@ func DecodeLowered(data []byte, goSrc func(name string) ([]byte, error)) ([]*Low
 		out[i] = &Lowered{GoFile: w.GoFile, Name: w.Name, Pkg: w.Pkg, Src: w.Src, r: r, goSrc: src}
 	}
 	return out, nil
+}
+
+// Explain returns the GBC form of a Go line (M47 T14, -explain): the
+// lowered lines holding text of goLine or text inserted for it, and the
+// lowered signature of the function they are in ("" outside a function,
+// or when goLine is the function's own first line).
+func (l *Lowered) Explain(goLine int) (decl string, lines []string) {
+	goStarts := []int{0}
+	for i, c := range l.goSrc {
+		if c == '\n' {
+			goStarts = append(goStarts, i+1)
+		}
+	}
+	lineOf := func(off int) int { return sort.SearchInts(goStarts, off+1) } // 1-based
+	first := -1
+	start := 0
+	for start <= len(l.Src) {
+		end := bytes.IndexByte(l.Src[start:], '\n')
+		if end < 0 {
+			end = len(l.Src)
+		} else {
+			end += start
+		}
+		for off := start; off < end; off++ {
+			if c := l.Src[off]; c == ' ' || c == '\t' {
+				continue
+			}
+			if g, _ := l.GoOffset(off); lineOf(g) == goLine {
+				lines = append(lines, withoutComment(l.Src[start:end]))
+				if first < 0 {
+					first = off
+				}
+				break
+			}
+		}
+		start = end + 1
+	}
+	if first < 0 {
+		return "", nil
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), "", l.Src, parser.SkipObjectResolution)
+	if err != nil {
+		return "", lines
+	}
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || int(fd.Pos())-1 > first || first >= int(fd.End())-1 {
+			continue
+		}
+		if g, _ := l.GoOffset(int(fd.Pos()) - 1); lineOf(g) == goLine {
+			return "", lines // the error is on the declaration itself
+		}
+		return "func " + funcSig(fd), lines
+	}
+	return "", lines
+}
+
+// withoutComment returns a line of Go syntax without its comments,
+// trimmed (scanned, so "//" inside a string literal stays).
+func withoutComment(line []byte) string {
+	var sc scanner.Scanner
+	fs := token.NewFileSet()
+	sc.Init(fs.AddFile("", -1, len(line)), line, nil, scanner.ScanComments)
+	var b strings.Builder
+	last := 0
+	for {
+		pos, tok, lit := sc.Scan()
+		if tok == token.EOF {
+			break
+		}
+		off := int(pos) - 1
+		if tok == token.COMMENT {
+			b.Write(line[last:off])
+			last = off + len(lit)
+		}
+	}
+	b.Write(line[last:])
+	return strings.TrimSpace(b.String())
 }

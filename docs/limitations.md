@@ -21,8 +21,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   ignored (`gbc test` is M52); the standard library's frames keep C
   file names in debuggers (it has no files on disk); the lowering cache
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
-  cold; `-explain` (the GBC form of an error) is not yet implemented
-  (M47 T14).
+  cold; `-explain` shows the GBC lines made from the error's Go line and
+  the enclosing function's inferred signature, not a full GBC listing.
 * Translator (M14): see "Still rejected" in
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),

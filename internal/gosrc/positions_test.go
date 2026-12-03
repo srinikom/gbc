@@ -150,3 +150,36 @@ func position(file string, src []byte, off int) gotoken.Position {
 	col := off - strings.LastIndex(string(src[:off]), "\n")
 	return gotoken.Position{Filename: file, Offset: off, Line: line, Column: col}
 }
+
+// TestExplain (M47 T14): the same error with and without -explain. The
+// error line is identical; only -explain adds notes, with the GBC form
+// of the Go line and the inferred signature of the enclosing function.
+func TestExplain(t *testing.T) {
+	in := "../../testdata/gosrc/explain/main.go"
+	plain := Compile([]string{in}, Options{Check: true})
+	explained := Compile([]string{in}, Options{Check: true, Explain: true})
+	if plain.OK() || explained.OK() || len(plain.Diags.Items) != 1 || len(explained.Diags.Items) != 1 {
+		t.Fatalf("want one error each:\n%s\n---\n%s", plain.Diags.String(), explained.Diags.String())
+	}
+	p, e := plain.Diags.Items[0], explained.Diags.Items[0]
+	if p.Pos != e.Pos || p.Msg != e.Msg || p.Category != e.Category {
+		t.Errorf("errors differ:\n%s\n%s", p.String(), e.String())
+	}
+	if p.Pos.Line != 13 || !strings.Contains(p.Msg, "a is used after it was moved (at line 11)") {
+		t.Errorf("error: %s", p.String())
+	}
+	if len(p.Notes) != 0 {
+		t.Errorf("notes without -explain: %v", p.Notes)
+	}
+	var notes []string
+	for _, n := range e.Notes {
+		if n.Pos != e.Pos {
+			t.Errorf("note at %v, want the error's position", n.Pos)
+		}
+		notes = append(notes, n.Msg)
+	}
+	want := []string{"in GBC: return a", "inferred: func twoNames(s ref[string]) []int"}
+	if strings.Join(notes, "\n") != strings.Join(want, "\n") {
+		t.Errorf("notes:\n%s\nwant:\n%s", strings.Join(notes, "\n"), strings.Join(want, "\n"))
+	}
+}

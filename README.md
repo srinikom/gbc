@@ -63,6 +63,14 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
   addr2line and sanitizer reports name Go lines.
 * Lowered packages are cached with the object cache; `gbc build -x`
   prints `lowering cache hit` when translation is skipped.
+* Errors show Go only; `-explain` adds the GBC that gbc inferred:
+
+  ```
+  $ gbc check -explain .
+  alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (at line 5); ...
+  	alias.go:7:9: note: in GBC: return a
+  	alias.go:7:9: note: inferred: func twoNames() []int
+  ```
 
 ```go
 package main

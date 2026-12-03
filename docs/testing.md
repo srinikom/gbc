@@ -364,6 +364,9 @@ README.md §Testing and `make help`. Fixture conventions:
   same content still hits; an edited Go file, edited `gbc` twin, new or
   removed file, other flags or edited `go.mod` misses once, then hits;
   `gbc build -x` prints the miss and the hit.
+  `TestExplain` (M47 T14): `testdata/gosrc/explain` gives the same error
+  with and without `-explain`; only `-explain` adds the `in GBC:` and
+  `inferred:` notes. `TestWithoutComment` covers comment stripping.
 * Unit tests: ownership predicates, constants, format parsing (types);
   place overlap, NLL acceptance/rejection, branch/loop liveness, diagnostic
   format (borrow); GC-free binary dependencies (driver).

@@ -130,6 +130,9 @@ input (check/build/run/emit-c/ir):
                directives, so debuggers and sanitizers name Go lines
                (docs/design/0040-go-source-mode.md)
   -clone, -rc  Go input: as gbc translate -clone / -rc
+  -explain     Go input: add to each error the GBC form gbc inferred for
+               its line and the enclosing function (errors show Go only
+               without it)
 
 flags (build/run):
   -o file      output executable (build; default: base name of input)
@@ -189,6 +192,7 @@ func main() {
 	release := fs.Bool("release", false, "compile the program as one C file (slower build, faster program)")
 	lang := fs.String("lang", "auto", "input language: auto (detect), go (lowered to GBC in memory) or gbc")
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
+	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	fs.Usage = usage
 	_ = fs.Parse(os.Args[2:])
@@ -218,7 +222,7 @@ func main() {
 	}
 	// Go or GBC input (docs/design/0040-go-source-mode.md); check
 	// accepts a library package too (0031)
-	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}}
+	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}, Explain: *explainFlag}
 	if *trace {
 		gopts.Trace = os.Stderr // lowering cache hits and misses (M47 T12)
 	}

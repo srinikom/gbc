@@ -447,6 +447,16 @@ cache key), so cold and warm builds produce identical binaries.
 commands and output were run on 2026-12-02), `gbc_vs_go.md` "Compiling
 Go source directly", `docs/limitations.md` "Go source mode".
 
+**`-explain` (T14).** Errors in Go files show Go only. With
+`-explain` (`gosrc.Options.Explain`), each gets notes at its position:
+`in GBC: ...` for every lowered line made from the error's Go line
+(text copied from it or inserted for it, comments dropped, at most 4),
+and `inferred: func ...` with the lowered signature of the enclosing
+function, unless the error is on the declaration itself
+(`translate.Lowered.Explain`; `testdata/gosrc/explain`). Listing every
+class-2 divergent site (decision 2) needs the directives of M48 and is
+left to it.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

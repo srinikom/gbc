@@ -40,6 +40,10 @@ type Options struct {
 	Cache string
 	// Trace, if set, receives lowering cache hits and misses (gbc -x).
 	Trace io.Writer
+	// Explain adds to each error in a Go file the GBC form of its line
+	// and of the enclosing function's signature (gbc -explain, M47 T14).
+	// Without it, errors show Go only.
+	Explain bool
 }
 
 // Result is a compilation and how its input was read.
@@ -92,6 +96,9 @@ func Compile(paths []string, opts Options) *Result {
 			r.Diags.Add(d.Pos, diag.Translate, d.Msg)
 		}
 		r.Lang, r.Lowered = translate.LangGo, tr.Lowered
+		if opts.Explain {
+			explain(r.Diags, tr.Lowered)
+		}
 		return r
 	}
 	if key != "" && len(tr.Inputs) > 0 {
@@ -125,6 +132,9 @@ func compileLowered(paths []string, lowered []*translate.Lowered, opts Options, 
 	}
 	res.Timing["lower-go"] = lowerTime
 	toGoPositions(res.Diags, lowered)
+	if opts.Explain {
+		explain(res.Diags, lowered)
+	}
 	return &Result{Result: res, Lang: translate.LangGo, Lowered: lowered}
 }
 
@@ -153,6 +163,37 @@ func goLines(lowered []*translate.Lowered) func(token.Position) (string, int) {
 		return abs, p.Line
 	}
 }
+
+// explain adds the GBC form of each error's Go line as notes: the
+// lowered lines made from it and the inferred signature of the function
+// around it (at most maxExplainLines lines).
+func explain(ds *diag.List, lowered []*translate.Lowered) {
+	byFile := map[string]*translate.Lowered{}
+	for _, l := range lowered {
+		if abs, err := filepath.Abs(l.GoFile); err == nil {
+			byFile[abs] = l
+		}
+	}
+	for i := range ds.Items {
+		d := &ds.Items[i]
+		abs, err := filepath.Abs(d.Pos.Filename)
+		if err != nil || byFile[abs] == nil {
+			continue
+		}
+		decl, lines := byFile[abs].Explain(d.Pos.Line)
+		if len(lines) > maxExplainLines {
+			lines = append(lines[:maxExplainLines], "...")
+		}
+		for _, l := range lines {
+			d.Notes = append(d.Notes, diag.Note{Pos: d.Pos, Msg: "in GBC: " + l})
+		}
+		if decl != "" {
+			d.Notes = append(d.Notes, diag.Note{Pos: d.Pos, Msg: "inferred: " + decl})
+		}
+	}
+}
+
+const maxExplainLines = 4
 
 // toGoPositions moves diagnostics and notes reported in lowered text to
 // the Go positions they came from (M47 T6): copied text to the same Go
