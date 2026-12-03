@@ -185,13 +185,18 @@ func Generate(prog *ir.Program) *Output {
 	// the shared header, defined in their package's unit
 	var globals strings.Builder
 	gdefs := map[*types.Package]*strings.Builder{}
-	externs := map[*types.Package]*strings.Builder{} // per-package headers
+	// per-package headers: exported variables in the public one
+	pubDecls, privDecls := map[*types.Package]*strings.Builder{}, map[*types.Package]*strings.Builder{}
 	for _, v := range prog.Globals {
 		fmt.Fprintf(&globals, "extern %s %s;\n", g.ctype(v.Type), globalName(v))
-		if externs[v.Pkg] == nil {
-			externs[v.Pkg] = &strings.Builder{}
+		m := privDecls
+		if types.IsExported(v.Name) {
+			m = pubDecls
 		}
-		fmt.Fprintf(externs[v.Pkg], "extern %s %s;\n", g.ctype(v.Type), globalName(v))
+		if m[v.Pkg] == nil {
+			m[v.Pkg] = &strings.Builder{}
+		}
+		fmt.Fprintf(m[v.Pkg], "extern %s %s;\n", g.ctype(v.Type), globalName(v))
 		if gdefs[v.Pkg] == nil {
 			gdefs[v.Pkg] = &strings.Builder{}
 			g.unit(v.Pkg)
@@ -251,9 +256,8 @@ func Generate(prog *ir.Program) *Output {
 	// the one-file program declares every function static (gcc may
 	// inline it anywhere and drop it when unused); units only those no
 	// other unit calls, the others in their package's header
-	progOne := one.String() + g.funcProtos(funcs, mainPkg, true, nil)
-	pkgProtos := map[*types.Package]*strings.Builder{}
-	unitProtos := g.funcProtos(funcs, mainPkg, false, pkgProtos)
+	progOne := one.String() + g.funcProtos(funcs, mainPkg, true, nil, nil)
+	unitProtos := g.funcProtos(funcs, mainPkg, false, pubDecls, privDecls)
 	var hpkgs []*types.Package
 	for _, p := range g.unitOrder {
 		if p != nil {
@@ -263,7 +267,7 @@ func Generate(prog *ir.Program) *Output {
 	for _, v := range prog.Globals {
 		hpkgs = append(hpkgs, v.Pkg)
 	}
-	headers := g.pkgHeaders(hpkgs, pkgProtos, externs)
+	headers := g.pkgHeaders(hpkgs, pubDecls, privDecls)
 	// the program declarations every unit includes after the package
 	// headers (until M51 T4-T6 move them): composite types, closure
 	// environments, the prototypes of functions only their own unit calls,
@@ -639,7 +643,8 @@ func (g *gen) define(t *types.Type) {
 	}
 	b.WriteString("};\n")
 	g.defs.WriteString(b.String())
-	g.cdefs = append(g.cdefs, &cdef{name: name, text: b.String(), owner: defOwner(t), deps: deps})
+	g.cdefs = append(g.cdefs, &cdef{name: name, text: b.String(), owner: defOwner(t), deps: deps,
+		exported: t.Kind == types.Named && types.IsExported(t.Name.Name)})
 }
 
 // ---- functions ----
@@ -848,12 +853,14 @@ func (g *gen) placeFuncs(funcs []*ir.Func) {
 // specialize it as it did when a program was one file; one referenced
 // from another part or from a shared helper (which any unit may
 // instantiate) is external.
-func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool, perPkg map[*types.Package]*strings.Builder) string {
+func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool, pub, priv map[*types.Package]*strings.Builder) string {
 	shared := idents(g.helpers.String())
 	used := map[*strings.Builder]map[string]bool{}
+	partPkg := map[*strings.Builder]*types.Package{}
 	for _, pkg := range g.unitOrder {
 		for _, b := range g.units[pkg] {
 			used[b] = idents(b.String())
+			partPkg[b] = pkg
 		}
 	}
 	main := used[g.units[mainPkg][0]]
@@ -865,18 +872,26 @@ func (g *gen) funcProtos(funcs []*ir.Func, mainPkg *types.Package, oneFile bool,
 		name := funcName(fn.Src)
 		home := g.fnPart[name]
 		external := shared[name]
+		public := shared[name] // used outside its package: its public header
 		for part, ids := range used {
 			if part != home && ids[name] {
 				external = true
+				if partPkg[part] != fn.Src.Pkg {
+					public = true
+				}
 			}
 		}
 		if !external || oneFile {
 			b.WriteString("static ")
-		} else if pkg := fn.Src.Pkg; perPkg != nil && pkg != nil {
-			if perPkg[pkg] == nil {
-				perPkg[pkg] = &strings.Builder{}
+		} else if pkg := fn.Src.Pkg; pub != nil && pkg != nil {
+			m := priv
+			if public {
+				m = pub
 			}
-			perPkg[pkg].WriteString(g.funcSig(fn) + ";\n")
+			if m[pkg] == nil {
+				m[pkg] = &strings.Builder{}
+			}
+			m[pkg].WriteString(g.funcSig(fn) + ";\n")
 		}
 		b.WriteString(g.funcSig(fn) + ";\n")
 	}

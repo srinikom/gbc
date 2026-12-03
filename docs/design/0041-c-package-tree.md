@@ -258,10 +258,20 @@ directory and compiles the units with `-I.`. A header has:
 * `extern` declarations of the package's variables and prototypes of its
   functions that another unit calls (others stay `static` in their unit).
 
-For now every header holds all of its package's types (exported or not)
-and variables; T4 moves the private ones to `pkg_impl.h`. The units still
-include one program header after the package headers, for what T4–T6 have
-not moved yet: composite types and instances (guarded as above), closure
+Private headers (T4): `<import path>/<last element>_impl.h` includes the
+public header and holds the rest of the package's declarations. The
+public header keeps the exported types, every type of the package that
+its prototypes and variables name (an exported function returning an
+unexported struct makes that layout public) and the package's types those
+hold by value; the prototypes of functions used outside the package (by
+another package's unit, or by the shared helpers, data or `main`); and the
+exported variables. Everything else of the package goes to the private
+header, which is written only when non-empty. While the helpers are
+shared (until T5), any function or type a helper uses (a `Drop` method,
+say) counts as used outside, so most private headers hold only
+unexported variables for now. The units still include one program
+header after the package headers (public, then private), for what T5–T6
+have not moved yet: composite types and instances (guarded as above), closure
 environments, the prototypes of unit-local functions, helpers and type
 descriptors; that header includes every package header, so a user unit's
 input still depends on the whole program. A stdlib unit's cache key

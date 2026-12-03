@@ -21,10 +21,11 @@ import (
 
 // cdef is one C struct definition.
 type cdef struct {
-	name  string
-	text  string
-	owner *types.Package // the package declaring the named type; nil: shared
-	deps  []string       // the C types it holds by value
+	name     string
+	text     string
+	owner    *types.Package // the package declaring the named type; nil: shared
+	exported bool           // an exported named type (public header)
+	deps     []string       // the C types it holds by value
 }
 
 // Header is a generated C header, written into the build directory at
@@ -58,9 +59,11 @@ func HeaderPath(p *types.Package) string {
 
 var typeNameRe = regexp.MustCompile(`\b(?:T_[A-Za-z0-9_]+|gbc_t[0-9]+)\b`)
 
-// pkgHeaders builds the header of every package in pkgs (and of the
-// packages they import), returned in dependency order.
-func (g *gen) pkgHeaders(pkgs []*types.Package, protos map[*types.Package]*strings.Builder, externs map[*types.Package]*strings.Builder) []Header {
+// pkgHeaders builds the public and private headers of every package in
+// pkgs (and of the packages they import): the public ones in dependency
+// order, then the private ones. pub and priv hold each package's
+// prototypes and extern declarations for its public and private header.
+func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*strings.Builder) []Header {
 	byName := map[string]*cdef{}
 	for _, d := range g.cdefs {
 		byName[d.name] = d
@@ -86,80 +89,147 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, protos map[*types.Package]*strin
 	for _, d := range g.cdefs {
 		add(d.owner)
 	}
+	text := func(m map[*types.Package]*strings.Builder, p *types.Package) string {
+		if b := m[p]; b != nil {
+			return b.String()
+		}
+		return ""
+	}
 
 	type hdr struct {
-		includes []*types.Package
-		text     string
+		pkg, path string
+		includes  []string
+		text      string
 	}
-	hs := map[*types.Package]*hdr{}
+	var pubs, privs []*hdr
+	pubOf := map[*types.Package]*hdr{}
+	deps := map[*hdr][]*types.Package{} // public headers a header includes
 	for _, p := range all {
-		// the package's own definitions and the shared ones they hold by
-		// value; packages owning other types they hold are included
-		emit := map[*cdef]bool{}
-		incl := map[*types.Package]bool{}
-		var visit func(d *cdef)
-		visit = func(d *cdef) {
-			if emit[d] {
+		// the public types: exported ones and those the public
+		// declarations name, with the package's types they hold by value
+		public := map[*cdef]bool{}
+		var mark func(d *cdef)
+		mark = func(d *cdef) {
+			if d == nil || d.owner != p || public[d] {
 				return
 			}
-			emit[d] = true
+			public[d] = true
 			for _, n := range d.deps {
-				dd := byName[n]
-				switch {
-				case dd == nil:
-				case dd.owner == nil || dd.owner == p:
-					visit(dd)
-				default:
-					incl[dd.owner] = true
+				mark(byName[n])
+			}
+		}
+		for _, d := range g.cdefs {
+			if d.owner == p && d.exported {
+				mark(d)
+			}
+		}
+		for _, n := range typeNameRe.FindAllString(text(pub, p), -1) {
+			mark(byName[n])
+		}
+		// body: the given roots and the shared definitions they hold by
+		// value (guarded); other packages' types (and, in the private
+		// header, the package's public ones) come from included headers
+		body := func(roots func(*cdef) bool, here func(*cdef) bool) (string, map[*types.Package]bool) {
+			emit := map[*cdef]bool{}
+			incl := map[*types.Package]bool{}
+			var visit func(d *cdef)
+			visit = func(d *cdef) {
+				if emit[d] {
+					return
+				}
+				emit[d] = true
+				for _, n := range d.deps {
+					dd := byName[n]
+					switch {
+					case dd == nil:
+					case dd.owner == nil || here(dd):
+						visit(dd)
+					case dd.owner != p:
+						incl[dd.owner] = true
+					}
 				}
 			}
-		}
-		for _, d := range g.cdefs {
-			if d.owner == p {
-				visit(d)
+			for _, d := range g.cdefs {
+				if roots(d) {
+					visit(d)
+				}
 			}
-		}
-		var body strings.Builder
-		for _, d := range g.cdefs {
-			if !emit[d] {
-				continue
+			var b strings.Builder
+			for _, d := range g.cdefs {
+				switch {
+				case !emit[d]:
+				case d.owner == nil:
+					fmt.Fprintf(&b, "#ifndef GBC_DEF_%s\n#define GBC_DEF_%s\n%s#endif\n", d.name, d.name, d.text)
+				default:
+					b.WriteString(d.text)
+				}
 			}
-			if d.owner == nil {
-				fmt.Fprintf(&body, "#ifndef GBC_DEF_%s\n#define GBC_DEF_%s\n%s#endif\n", d.name, d.name, d.text)
-			} else {
-				body.WriteString(d.text)
+			return b.String(), incl
+		}
+		typedefs := func(s string) string {
+			var b strings.Builder
+			done := map[string]bool{}
+			for _, n := range typeNameRe.FindAllString(s, -1) {
+				if l, ok := g.fwdLine[n]; ok && !done[n] {
+					done[n] = true
+					b.WriteString(l)
+				}
 			}
+			return b.String()
 		}
-		if b := externs[p]; b != nil {
-			body.WriteString(b.String())
-		}
-		if b := protos[p]; b != nil {
-			body.WriteString(b.String())
-		}
-		var tds strings.Builder
-		done := map[string]bool{}
-		for _, n := range typeNameRe.FindAllString(body.String(), -1) {
-			if l, ok := g.fwdLine[n]; ok && !done[n] {
-				done[n] = true
-				tds.WriteString(l)
+		includes := func(incl map[*types.Package]bool, first []*types.Package) []*types.Package {
+			var out []*types.Package
+			for _, q := range first {
+				out = append(out, q)
+				delete(incl, q)
 			}
-		}
-		var includes []*types.Package
-		for _, q := range p.Imports {
-			includes = append(includes, q)
-			delete(incl, q)
-		}
-		for _, q := range all { // owners outside the imports (the prelude), in a fixed order
-			if incl[q] {
-				includes = append(includes, q)
+			for _, q := range all { // owners outside the imports (the prelude), in a fixed order
+				if incl[q] {
+					out = append(out, q)
+				}
 			}
+			return out
 		}
-		hs[p] = &hdr{includes: includes, text: tds.String() + body.String()}
+
+		isPub := func(d *cdef) bool { return public[d] }
+		pb, pincl := body(isPub, isPub)
+		pb += text(pub, p)
+		ph := &hdr{pkg: p.Path, path: HeaderPath(p), text: typedefs(pb) + pb}
+		deps[ph] = includes(pincl, p.Imports)
+		for _, q := range deps[ph] {
+			ph.includes = append(ph.includes, HeaderPath(q))
+		}
+		pubs = append(pubs, ph)
+		pubOf[p] = ph
+
+		isPriv := func(d *cdef) bool { return d.owner == p && !public[d] }
+		vb, vincl := body(isPriv, isPriv)
+		vb += text(priv, p)
+		if vb == "" {
+			continue
+		}
+		vh := &hdr{pkg: p.Path, path: ImplHeaderPath(p), text: typedefs(vb) + vb}
+		vh.includes = []string{ph.path}
+		for _, q := range includes(vincl, nil) {
+			vh.includes = append(vh.includes, HeaderPath(q))
+		}
+		privs = append(privs, vh)
 	}
 
-	// dependency order (a header after the headers it includes); a cycle
-	// cannot come from Go imports, only from an owner include, and is a
-	// compiler bug
+	render := func(h *hdr, what string) Header {
+		guard := "GBC_H_" + types.MangleIdent(h.path)
+		var b strings.Builder
+		fmt.Fprintf(&b, "/* package %s%s: generated by gbc; do not edit */\n#ifndef %s\n#define %s\n", h.pkg, what, guard, guard)
+		for _, inc := range h.includes {
+			fmt.Fprintf(&b, "#include \"%s\"\n", inc)
+		}
+		b.WriteString(h.text)
+		b.WriteString("#endif\n")
+		return Header{Path: h.path, Src: b.String()}
+	}
+	// public headers in dependency order (a header after those it
+	// includes); a cycle cannot come from Go imports, only from an owner
+	// include, and is a compiler bug
 	var out []Header
 	state := map[*types.Package]int{}
 	var place func(p *types.Package)
@@ -171,23 +241,24 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, protos map[*types.Package]*strin
 			return
 		}
 		state[p] = 1
-		h := hs[p]
-		for _, q := range h.includes {
+		h := pubOf[p]
+		for _, q := range deps[h] {
 			place(q)
 		}
 		state[p] = 2
-		guard := "GBC_H_" + types.PkgPrefix(p.Path)
-		var b strings.Builder
-		fmt.Fprintf(&b, "/* package %s: generated by gbc; do not edit */\n#ifndef %s\n#define %s\n", p.Path, guard, guard)
-		for _, q := range h.includes {
-			fmt.Fprintf(&b, "#include \"%s\"\n", HeaderPath(q))
-		}
-		b.WriteString(h.text)
-		b.WriteString("#endif\n")
-		out = append(out, Header{Path: HeaderPath(p), Src: b.String()})
+		out = append(out, render(h, ""))
 	}
 	for _, p := range all {
 		place(p)
 	}
+	for _, h := range privs {
+		out = append(out, render(h, " (private)"))
+	}
 	return out
+}
+
+// ImplHeaderPath is the private header of package p, beside its public
+// one (example.com/app/util/util_impl.h).
+func ImplHeaderPath(p *types.Package) string {
+	return strings.TrimSuffix(HeaderPath(p), ".h") + "_impl.h"
 }

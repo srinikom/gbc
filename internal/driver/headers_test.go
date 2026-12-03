@@ -11,11 +11,11 @@ import (
 	"gbc/internal/types"
 )
 
-// TestPkgHeaders (M51 T3, docs/design/0041-c-package-tree.md decision
-// 2): every package header compiles on its own after the runtime
-// declarations (it includes what it needs), defines its package's named
-// types and no other package's, and includes the headers of the packages
-// it imports.
+// TestPkgHeaders (M51 T3, T4, docs/design/0041-c-package-tree.md
+// decision 2): every package header, public (pkg.h) and private
+// (pkg_impl.h), compiles on its own after the runtime declarations (it
+// includes what it needs) and defines its package's named types and no
+// other package's; a private header defines no exported type.
 func TestPkgHeaders(t *testing.T) {
 	root := repoRoot(t)
 	mods, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "run", "*", "go.mod"))
@@ -48,6 +48,12 @@ func TestPkgHeaders(t *testing.T) {
 			structRe := regexp.MustCompile(`^struct (T_[A-Za-z0-9_]+) \{`)
 			for _, h := range r.Out.Headers {
 				path := strings.TrimPrefix(strings.SplitN(h.Src, ":", 2)[0], "/* package ")
+				private := strings.HasSuffix(path, " (private)")
+				path = strings.TrimSuffix(path, " (private)")
+				pre := "T_" + types.PkgPrefix(path)
+				if path == mainPath {
+					pre = "T_"
+				}
 				// outside the shared (GBC_DEF_) definitions, only the
 				// package's own named types
 				shared := 0
@@ -68,6 +74,10 @@ func TestPkgHeaders(t *testing.T) {
 					}
 					if !own {
 						t.Errorf("%s defines %s, a type of another package", h.Path, m[1])
+					}
+					// exported types are public (T4)
+					if rest := strings.TrimPrefix(m[1], pre); private && own && rest != "" && rest[0] >= 'A' && rest[0] <= 'Z' {
+						t.Errorf("%s (private header) defines the exported type %s", h.Path, m[1])
 					}
 				}
 			}
