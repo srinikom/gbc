@@ -62,12 +62,16 @@ tasks:
     deps: [T3]
     acceptance:
       - "run under tsan"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
     evidence:
-      - "decision needed (progress/M52 Blockers, 2026-12-04): parallel subtests resume after the parent test function returns, but t.Run's closure borrows the parent's frame"
-      - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
+      - "ddb8ae6 (worktree agent, from d7204e8): T.Parallel and RunOwned(name string, f *func(mut[T])) in the testing package (Go's tRunner protocol: PAUSE/CONT, parent's report and cleanups after its parallel subtests, -parallel N slots, Go's panics for a second Parallel and Setenv); translator internal/translate/parallel.go lowers a t.Run literal calling Parallel to RunOwned with an owning Send closure (captures moved, or cloned when unobservable)"
+      - "rejections with user-facing diagnostics: testdata/translate/fail/parallel.go (capture used after t.Run or by the next iteration, changed after or inside, sharing table element, parent t, rc capture, parallel function as a variable)"
+      - "TestGbcTestParallel: testdata/gotest/parallel equal to go test plain, -parallel 1, -v, -run; TestGoTestParity includes the module"
+      - "fix on the way: 6dffde5 (range body redeclaring its value variable), progress/maintenance.md"
+      - "run under tsan: GBC_SANITIZE=thread setarch -R go test ./internal/gotest -run TestGbcTestParallel -count=1 at 934c1f2: ok"
+      - "make check at 934c1f2: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(testing|sched)' at 934c1f2: ok"
   - id: T7
     description: "Benchmarks (`b.N`, `b.Loop`, `-bench`, `-benchmem` mapped to GBC's allocation counters)."
     deps: [T3]
@@ -152,5 +156,7 @@ tasks:
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13]
     acceptance:
       - "docs"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence: []
