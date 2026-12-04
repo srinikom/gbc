@@ -162,3 +162,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: box helper only in a !gbc twin (932bda3)
 - Found by M52 T8 (the fuzz fixture): when a `//go:build !gbc` twin was the first file needing a `_box_T` helper, the package's GBC files did not get their own copy and the build failed ("undefined: _box___int").
 - Regression: testdata/gosrc/mixed (`TestMixedPackages`; `TestGoSourceUnchanged`'s expected output updated). `go test ./internal/translate ./internal/gosrc` ok; make check with the M52 T8 run.
+
+### 2026-12-04: range body redeclaring its value variable (6dffde5)
+- Found by M52 T6: Go's `tc := tc` inside a range loop failed to translate ("no new variables on left side of :="); the loop body now lowers as a block of its own.
+- Regression: testdata/translate/rangeshadow.go (goldens). `go test ./internal/translate` ok; make check with the M52 T6 run.
