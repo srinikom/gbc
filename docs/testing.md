@@ -378,6 +378,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGoSourceUnchangedModCache` (M50 T3) builds a program whose
   dependency is in a fresh module cache (filled from a file proxy) and
   checks the cache's files are unchanged.
+  `TestDepDiagnostics` (M50 T4): a dependency's errors at module
+  path and version, together per package, with the hint (or why no
+  hint applies).
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

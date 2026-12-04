@@ -29,7 +29,8 @@ func TestHintsApplied(t *testing.T) {
 		name, hints string
 		want        []string // in the diagnostics or warnings
 	}{
-		{"none", "", []string{"c is used after it was moved", "//gbc:shared above type Counter"}},
+		// M50 T4: at the module path, with the hint that fixes it
+		{"none", "", []string{`example.com/counter@v0.1.0/counter.go:16:2: error[translate]: cannot translate: c is used after it was moved (at line 16); Go pointers alias, GBC boxes have one owner (add "type Counter //gbc:shared" to gbc.hints under example.com/counter@v0.1.0 (gbc translate -hints) to share them through rc[cell[Counter]])`}},
 		{"stale", "example.com/counter@v0.0.9\n\ttype Counter //gbc:shared\n", []string{
 			"gbc.hints:1:1: warning[translate]: stale hints for example.com/counter@v0.0.9: the build uses v0.1.0",
 			"c is used after it was moved"}},

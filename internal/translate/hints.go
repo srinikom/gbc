@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"path/filepath"
+	"regexp"
+	"strings"
 
 	"gbc/internal/directive"
 	"gbc/internal/gomod"
@@ -171,35 +174,86 @@ func recvTypeName(e ast.Expr) (string, bool) {
 	return "", ptr
 }
 
-// hintFixes gives each suggested fix in a package of a required module
-// its hint form (Fix.Section, Fix.Hint): gbc translate -w never edits
-// those files, and gbc translate -hints writes the hint (M50 T7).
+// hintFixes handles diagnostics in packages of required modules
+// (M50 T4, T7): their files are read-only, so a suggested fix gets its
+// hint form (Fix.Section, Fix.Hint; gbc translate -w never inserts it,
+// gbc translate -hints writes it) and the message's "add //gbc:X above
+// ..." becomes the gbc.hints entry to add; and each diagnostic is
+// reported at its module path and version, "example.com/m@v1.2.0/
+// pkg/file.go:12:3", so a dependency's errors sort together per package.
 func (t *translator) hintFixes(res *Result) {
 	for i := range res.Errors {
-		f := &res.Errors[i].Fix
-		if f.Directive == "" {
-			continue
-		}
-		for k, n := range t.names {
-			if n != f.File {
-				continue
+		d := &res.Errors[i]
+		if f := &d.Fix; f.Directive != "" {
+			if k := t.fileByName(f.File); k >= 0 && t.srcPkgs[t.pkgOfFile[k]].dep != "" {
+				sp := t.srcPkgs[t.pkgOfFile[k]]
+				dp, _ := t.mod.deps.Dep(sp.path)
+				f.Section = sp.path + "@" + moduleVersion(dp)
+				name, _, _ := strings.Cut(strings.TrimPrefix(f.Directive, directive.Prefix), " ")
+				if hint, kind := t.hintTarget(t.files[k], f.Line); directive.Applies(name, kind) {
+					f.Hint = hint
+				}
+				re := regexp.MustCompile(`add ` + regexp.QuoteMeta(f.Directive) + ` above (type \w+ \(line \d+\)|line \d+|\S+:\d+)( to [^,)]*)?`)
+				if f.Hint != "" {
+					d.Msg = re.ReplaceAllString(d.Msg, fmt.Sprintf("add %q to gbc.hints under %s (gbc translate -hints)$2", f.Hint+" "+f.Directive, f.Section))
+				} else {
+					all := regexp.MustCompile(`add ` + regexp.QuoteMeta(f.Directive) + ` above (line \d+|\S+:\d+)[^)]*`)
+					d.Msg = all.ReplaceAllString(d.Msg, fmt.Sprintf("%s at $1 would fix it, but gbc.hints cannot address a statement: replace the function with a gbc-tagged twin in a fork of the module", f.Directive))
+				}
+				// a statement directive cannot be a hint: not offered
+				d.Msg = stmtAltRe.ReplaceAllLiteralString(d.Msg, "")
 			}
-			sp := t.srcPkgs[t.pkgOfFile[k]]
-			if sp.dep == "" {
-				break
-			}
-			dp, _ := t.mod.deps.Dep(sp.path)
-			f.Section = sp.path + "@" + moduleVersion(dp)
-			f.Hint = t.hintTarget(t.files[k], f.Line)
-			break
 		}
+		d.Pos.Filename = t.depFileName(d.Pos.Filename)
+	}
+	for i := range res.Warnings {
+		res.Warnings[i].Pos.Filename = t.depFileName(res.Warnings[i].Pos.Filename)
 	}
 }
 
+var stmtAltRe = regexp.MustCompile(`, or //gbc:(clone|take) above (line \d+|\S+:\d+) to [a-z]+`)
+
+// fileByName is the index of the input file named name, or -1.
+func (t *translator) fileByName(name string) int {
+	for k, n := range t.names {
+		if n == name {
+			return k
+		}
+	}
+	return -1
+}
+
+// depFileName names a file of a required module's package by module
+// path, version and path in the module ("example.com/m@v1.2.0/x.go");
+// other names are returned as they are.
+func (t *translator) depFileName(name string) string {
+	k := t.fileByName(name)
+	if k < 0 || t.srcPkgs[t.pkgOfFile[k]].dep == "" {
+		return name
+	}
+	dp, _ := t.mod.deps.Dep(t.srcPkgs[t.pkgOfFile[k]].path)
+	if dp == nil || dp.Module == nil {
+		return name
+	}
+	dir := dp.Module.Dir
+	if dp.Module.Replace != nil && dp.Module.Replace.Dir != "" {
+		dir = dp.Module.Replace.Dir
+	}
+	abs, err := filepath.Abs(name)
+	if err != nil || dir == "" {
+		return name
+	}
+	rel, err := filepath.Rel(dir, abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return name
+	}
+	return dp.Module.Path + "@" + dp.Module.Version + "/" + filepath.ToSlash(rel)
+}
+
 // hintTarget names the declaration on line n of f as a hints target
-// ("func (*T).M", "type T", "field T.f", "method I.M"), or "" when the
-// line holds none (a statement).
-func (t *translator) hintTarget(f *ast.File, n int) string {
+// ("func (*T).M", "type T", "field T.f", "method I.M") with its kind,
+// or "" when the line holds none (a statement).
+func (t *translator) hintTarget(f *ast.File, n int) (string, directive.Kind) {
 	line := func(p token.Pos) int { return t.fset.Position(p).Line }
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
@@ -208,13 +262,13 @@ func (t *translator) hintTarget(f *ast.File, n int) string {
 				continue
 			}
 			if d.Recv == nil || len(d.Recv.List) != 1 {
-				return "func " + d.Name.Name
+				return "func " + d.Name.Name, directive.Func
 			}
 			name, ptr := recvTypeName(d.Recv.List[0].Type)
 			if ptr {
 				name = "*" + name
 			}
-			return "func (" + name + ")." + d.Name.Name
+			return "func (" + name + ")." + d.Name.Name, directive.Func
 		case *ast.GenDecl:
 			if d.Tok != token.TYPE {
 				continue
@@ -222,26 +276,26 @@ func (t *translator) hintTarget(f *ast.File, n int) string {
 			for _, s := range d.Specs {
 				ts := s.(*ast.TypeSpec)
 				if line(ts.Pos()) == n || len(d.Specs) == 1 && line(d.Pos()) == n {
-					return "type " + ts.Name.Name
+					return "type " + ts.Name.Name, directive.TypeSpec
 				}
 				var list *ast.FieldList
-				kind := "field "
+				kind, k := "field ", directive.Field
 				switch x := ts.Type.(type) {
 				case *ast.StructType:
 					list = x.Fields
 				case *ast.InterfaceType:
-					list, kind = x.Methods, "method "
+					list, kind, k = x.Methods, "method ", directive.Method
 				}
 				if list == nil {
 					continue
 				}
 				for _, fl := range list.List {
 					if line(fl.Pos()) == n && len(fl.Names) > 0 {
-						return kind + ts.Name.Name + "." + fl.Names[0].Name
+						return kind + ts.Name.Name + "." + fl.Names[0].Name, k
 					}
 				}
 			}
 		}
 	}
-	return ""
+	return "", 0
 }

@@ -30,8 +30,7 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Module dependencies (M50 T1, 0040): resolved offline (`go mod
   download` first, or vendor them); `gbc translate -o` writes dependency packages under `_deps/`, where
   the GBC output tree cannot resolve them, so build Go input with
-  `gbc build`; a dependency's errors are reported at its files in the
-  module cache (grouping per module is M50 T4). `gbc.hints` (M50 T6)
+  `gbc build`. `gbc.hints` (M50 T6)
   applies only to packages of other modules (a main-module package
   uses comments), a hint is never reported as unneeded (only a version
   change marks a section stale), and a dependency's error that only a

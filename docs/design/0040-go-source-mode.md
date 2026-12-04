@@ -1209,6 +1209,28 @@ with `go run` and checks that the two lowered dependency files come
 from `vendor/`). `TestGoStillBuilds` builds a module with a vendor
 directory with `-mod=vendor`.
 
+### Dependency diagnostics (T4, 2026-12-04)
+
+A diagnostic in a package of a required module is reported at the
+module's path, version and the file's path in the module
+(`example.com/lib@v0.2.0/pair/pair.go:10:2`), not at the module cache
+or `replace` directory. Diagnostics are sorted by file name, so a
+dependency's are together, per package. Its suggestion is rewritten,
+because the file is read-only:
+
+* a fix a hint can give names the entry: `add "type Counter
+  //gbc:shared" to gbc.hints under example.com/lib/pair@v0.2.0 (gbc
+  translate -hints)`. The target's kind must match the directive's
+  catalog placement, so a fix on a one-line function's statement is not
+  mistaken for the function;
+* a fix on a statement says so: `//gbc:clone at line 6 would fix it,
+  but gbc.hints cannot address a statement: replace the function with a
+  gbc-tagged twin in a fork of the module`. A statement alternative
+  offered next to a hint (`or //gbc:clone above line N`) is dropped.
+
+Fixture: `testdata/gosrc/depdiag` (errors in two packages of
+`example.com/lib` and in `main`; `TestDepDiagnostics`).
+
 ### Hints file format (T5, 2026-12-04)
 
 Decision 6 made concrete. `gbc.hints` sits next to the main module's

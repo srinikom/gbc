@@ -32,6 +32,13 @@ var catalog = map[string]spec{
 	"unsupported": {[]Kind{Func}, unsupportedArgs},
 }
 
+// Applies reports whether directive name may be placed on a target of
+// kind k (the catalog's placement).
+func Applies(name string, k Kind) bool {
+	sp, ok := catalog[name]
+	return ok && hasKind(sp.kinds, k)
+}
+
 // Names lists the catalog's directive names, sorted.
 func Names() []string {
 	var ns []string
