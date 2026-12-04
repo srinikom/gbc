@@ -26,6 +26,7 @@
 - 2026-12-03 review (human): keep the twin rule (the GBC twin declares the signature its Go twin lowers to; directives on the Go twin set it).
 - 2026-12-03 review (human): 0042 accepted as written; Lock records no owner; no checked rwmutex for now.
 - 2026-12-03 (human): make check may be batched for changes outside codegen/runtime/stdlib/driver (AGENTS.md definition of done amended at the human's request): affected packages' tests per task, a full make check at least every 4 tasks and before close-out, cited in each covered task's evidence.
+- 2026-12-03 (human): the batched full make check is per milestone (before close-out), not every 4 tasks (AGENTS.md amended).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)

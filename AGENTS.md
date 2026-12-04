@@ -56,9 +56,9 @@ Every session is an **implementation** session unless the human says it is a
 - `make check` is green (gofmt, `go vet ./...`, `go test ./...`, roadmap check).
   Changes to codegen, `runtime/`, the stdlib or the driver need it per task.
   Other changes (e.g. translator-only) may batch it: per task, gofmt,
-  `go vet ./...` and the tests of the affected packages; a full `make check`
-  at least every 4 tasks and before a milestone closes, cited in the evidence
-  of every task it covers.
+  `go vet ./...`, the roadmap check and the tests of the affected packages;
+  a full `make check` once per milestone, before it closes, cited in the
+  evidence of every task it covers.
 - Changes to codegen, `runtime/` or the stdlib: `make sanitize` is green for the affected fixtures (`make tsan` for concurrency).
 - Ownership features come with compile-pass **and** compile-fail fixtures (testdata/AGENTS.md).
 - No new `TODO` without a linked plan/task ID.
