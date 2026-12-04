@@ -32,8 +32,11 @@ tasks:
     deps: [T1]
     acceptance:
       - "fixture: removing the need makes the warning appear"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "52d48dc: internal/translate/stale.go (re-translate with each directive blanked; same files/errors/warnings, //gbc: comments ignored => 'stale directive //gbc:X: the translation is the same without it (remove it)', warning or -strict error); exported param/recv/result pins exempt (API contracts, T5/T21); -strict on translate/build/run/check; lowering cache key includes Strict"
+      - "fixture: testdata/gosrc/stale_clone.go: TestStaleDirectives: the needed //gbc:clone gives no warning; with the later use of a removed, ':12:2: stale directive //gbc:clone' appears (error with Strict; gbc build still compiles and reports it); stale_pins.go: two unexported pins reported, the exported pin not: PASS"
+      - "existing fixtures scanned: one stale directive found and removed (result_borrows.go nth; inference gives the same signature); go test ./internal/translate ./internal/gosrc ./internal/directive ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out (AGENTS.md)"
   - id: T4
     description: "Hint suggestions in diagnostics. Every translator diagnostic that a directive resolves carries the directive text and the line to put it on."
     deps: [T1]

@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). Next: T19. T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). T3 (52d48dc) done. Next: T4. T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -27,6 +27,8 @@
 - 2026-12-03 review (human): 0042 accepted as written; Lock records no owner; no checked rwmutex for now.
 - 2026-12-03 (human): make check may be batched for changes outside codegen/runtime/stdlib/driver (AGENTS.md definition of done amended at the human's request): affected packages' tests per task, a full make check at least every 4 tasks and before close-out, cited in each covered task's evidence.
 - 2026-12-03 (human): the batched full make check is per milestone (before close-out), not every 4 tasks (AGENTS.md amended).
+- 2026-12-03 (T3): //gbc:param, //gbc:recv and //gbc:result on exported functions/methods are never stale: they pin the signature against later body changes (T5's stated purpose; T21 writes them), so matching today's inference is their point. Unexported pins are checked.
+- 2026-12-03 (T3): "changed nothing" = re-translation with the directive blanked gives the same files (ignoring //gbc: comments and blank lines), errors and warnings.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
@@ -57,3 +59,4 @@
 - 2026-12-03 T17: twin pairs in library packages, documented (fd887cd); make check green.
 - 2026-12-03 T18: gbc vet (abb2feb); make check green.
 - 2026-12-03 maintenance: stdout idle flush (a4c0b7a); make check, sanitize, tsan green.
+- 2026-12-03 T3: stale directives (52d48dc); affected packages' tests green; full make check batched to close-out.
