@@ -1,8 +1,8 @@
 # Progress: M52-gbc-test
 
 ## Current State  (rewritten each session)
-- Done: T1, T2, T3 (7099e54), T4 (ac6540d), T5 (87716ed), T7 (c5fd1d9), T9 (c55c4ba), T10 (1ca4fec). Each has make check evidence.
-- T11 in progress (worktree agent). Ready: T6 (decided: owning Send closures for parallel subtests), T8 (decided: translator adapter for f.Fuzz), T13 (new: boxed clones for reporting arguments). T12 (docs) last.
+- All tasks T1-T13 done (2026-12-04); make check green at 934c1f2 (covers every code change), sanitize and tsan runs recorded per task.
+- Next: close-out in a planning session (retrospective; lessons to tests/AGENTS.md; limitations/performance/testing docs; move the plan to plans/done/). Open item for it: gbc test cannot resolve a module required only by tests (go list -deps without -test; 6 corpus packages) — decision needed if pursued. The testing packages stay GBC (M53 T5); revisit converting them to Go at close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q9).
@@ -46,3 +46,4 @@
 - T11 (worktree agent; ecfe9dd + fixes 9042cd7, f38b81a): TestGoTestParity over the Go-source fixtures (14/16 packages equal, 2 listed differences), ecosystem manifest tests column (no corpus package's tests comparable yet: 40 blocked, 15 none, 2 go-build-failed). Open: gbc test cannot use a module required only by tests (dependency graph from go list -deps without -test); fixing changes resolution for every build: decision needed if pursued.
 - T13 (728bf81): reporting arguments formatted at the call site (see Decisions).
 - T8 (worktree agent; 7f1b890 + fix 932bda3): fuzz targets as seed tests; TestGbcTestFuzz equal to go test plain, -v and -run; discover's fuzz target removed from the parity test's known differences.
+- T6 (worktree agent; ddb8ae6 + fix 6dffde5): parallel tests, RunOwned with an owning Send closure; tsan ok. T12 (fa12cc5): README Tests section, 0040 notes completed (T9 added, T13 moved). Milestone implementation complete.
