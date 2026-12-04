@@ -117,6 +117,7 @@ func TestBottomUpReadsSummaries(t *testing.T) {
 					t.Fatalf("Twice modes %v", f.Modes)
 				}
 				s.Funcs[i].Modes = []string{"s=own"}
+				s.Funcs[i].Params = []string{"own"}
 				s.Funcs[i].Sig = "Twice(s string) string"
 			}
 		}

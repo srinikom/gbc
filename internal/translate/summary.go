@@ -26,7 +26,7 @@ import (
 
 // SummaryVersion changes whenever the summary's content or encoding
 // changes; a summary of another version is not read.
-const SummaryVersion = 2
+const SummaryVersion = 3
 
 // Summary is one package's summary.
 type Summary struct {
@@ -59,6 +59,12 @@ type FuncSummary struct {
 	// //gbc:param, for those passed by reference in GBC (M49 T3: an
 	// importer's analysis pins them).
 	Modes []string `json:"modes,omitempty"`
+	// Params is every parameter's mode in order (own, ref, mut, view,
+	// mutview; ownfunc for an owning closure *func(...), 0004), and
+	// Recv the receiver's ("" for a function) (M49 T7: what callers
+	// lower their arguments by).
+	Params []string `json:"params,omitempty"`
+	Recv   string   `json:"recv,omitempty"`
 }
 
 // TypeSummary is an exported type.
@@ -150,6 +156,7 @@ func (t *translator) summaries(res *Result) []*Summary {
 						key = d.Name.Name
 					}
 					fs := FuncSummary{Key: key, Sig: funcSig(d)}
+					fs.Params, fs.Recv = declModes(d)
 					if fn := t.lookupFunc(pkg, key); fn != nil {
 						fs.Modes = t.summaryModes(fn)
 						fs.Value = t.valueFuncs[fn]

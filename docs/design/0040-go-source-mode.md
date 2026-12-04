@@ -1738,6 +1738,29 @@ Tests:
 * `TestBottomUp` now also covers the `testdata/gosrc` fixtures: twins,
   gbc-tagged files, pruning and unsupported code.
 
+### Standard library summaries (T7, 2026-12-04)
+
+GBC's standard library is written in GBC, so its summaries are read
+from its sources, not inferred. `translate.StdSummaries`
+(`stdsummary.go`) builds one per package the translator lowers calls
+into:
+* `Funcs`: every exported function and method, including methods of
+  unexported types, whose values functions return. Each has its GBC
+  signature and its positional modes.
+* `Types`: the exported types.
+
+`FuncSummary` gained `Params` and `Recv` (summary version 3).
+`Params` holds every parameter's mode in order, with `ownfunc` for an
+owning closure `*func(...)`; `Recv` holds the receiver's. A module's
+summaries carry them too.
+
+`stdsig.go`'s call-mode table is built from these summaries; the ad hoc
+reader is gone. `TestStdSummaries` checks three things:
+* the summaries are deterministic and round-trip;
+* the table equals, entry for entry, what the previous reader gave (kept
+  in the test as the oracle);
+* the translate goldens are unchanged.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

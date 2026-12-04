@@ -319,7 +319,7 @@ func summaryDiff(a, b *Summary) string {
 		fa[f.Key] = f
 	}
 	for _, f := range b.Funcs {
-		if g, ok := fa[f.Key]; !ok || g.Sig != f.Sig || g.Value != f.Value || strings.Join(g.Modes, " ") != strings.Join(f.Modes, " ") {
+		if g, ok := fa[f.Key]; !ok || g.Sig != f.Sig || g.Value != f.Value || g.Recv != f.Recv || strings.Join(g.Modes, " ") != strings.Join(f.Modes, " ") || strings.Join(g.Params, " ") != strings.Join(f.Params, " ") {
 			return fmt.Sprintf("%s: %s, was %s", f.Key, f.Sig, g.Sig)
 		}
 	}

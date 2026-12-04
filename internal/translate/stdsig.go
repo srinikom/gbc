@@ -2,12 +2,7 @@ package translate
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"sort"
 	"sync"
-
-	"gbc/stdlib"
 )
 
 // mode is how a parameter (or receiver) receives its argument in GBC.
@@ -39,51 +34,29 @@ var (
 	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "context", "slices", "sort", "maps"}
 )
 
-// loadStdSigs reads the GBC signatures of the embedded standard library
+// loadStdSigs gives the GBC signatures of the embedded standard library
 // (docs/design/0014-stdlib.md, 0015), so the translator always agrees
-// with the library it targets.
+// with the library it targets; they are read from the packages'
+// summaries (stdsummary.go, M49 T7).
 func loadStdSigs() map[string]*stdSig {
 	stdOnce.Do(func() {
 		stdSigs = map[string]*stdSig{}
-		fset := token.NewFileSet()
+		sums := StdSummaries()
 		for _, path := range stdPkgs {
-			files := stdlib.Files(path)
-			names := make([]string, 0, len(files))
-			for n := range files {
-				names = append(names, n)
-			}
-			sort.Strings(names)
-			pkg := path // keys by import path (0031 decision 7)
-			for _, n := range names {
-				f, err := parser.ParseFile(fset, n, files[n], 0)
-				if err != nil {
-					continue
+			for _, fs := range sums[path].Funcs {
+				s := &stdSig{}
+				for _, m := range fs.Params {
+					own := m == "ownfunc"
+					if own {
+						m = "own"
+					}
+					s.params = append(s.params, pinModes[m])
+					s.ownFn = append(s.ownFn, own)
 				}
-				for _, d := range f.Decls {
-					fd, ok := d.(*ast.FuncDecl)
-					if !ok || !fd.Name.IsExported() {
-						continue
-					}
-					s := &stdSig{}
-					for _, fl := range fd.Type.Params.List {
-						m := typeMode(fl.Type)
-						se, own := fl.Type.(*ast.StarExpr)
-						if own {
-							_, own = se.X.(*ast.FuncType)
-						}
-						for range max(1, len(fl.Names)) {
-							s.params = append(s.params, m)
-							s.ownFn = append(s.ownFn, own)
-						}
-					}
-					key := pkg + "." + fd.Name.Name
-					if fd.Recv != nil && len(fd.Recv.List) == 1 {
-						rt := fd.Recv.List[0].Type
-						s.recv = typeMode(rt)
-						key = pkg + "." + baseTypeName(rt) + "." + fd.Name.Name
-					}
-					stdSigs[key] = s
+				if fs.Recv != "" {
+					s.recv = pinModes[fs.Recv]
 				}
+				stdSigs[path+"."+fs.Key] = s // keys by import path (0031 decision 7)
 			}
 		}
 	})
