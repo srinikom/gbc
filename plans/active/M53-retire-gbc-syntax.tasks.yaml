@@ -35,9 +35,12 @@ tasks:
     acceptance:
       - "per-package evidence"
       - "`go vet` on the converted sources"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence:
       - "decision needed (progress/M53 Blockers): how a converted (Go-syntax) standard-library package is compiled"
+      - "decided by the human 2026-12-04: pre-lowered (progress/M53 Decisions)"
   - id: T4
     description: "Standard library conversion, wave 2: `bufio`, `io`, `os`, `path`, `time`, `context`, `embed`, `syscall`. Functions that need GBC syntax move to `gbc`-tagged files with Go twins."
     deps: [T3]

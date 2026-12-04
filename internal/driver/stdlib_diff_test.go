@@ -3,6 +3,7 @@ package driver
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -163,6 +164,64 @@ func main() {
 			fmt.Fprintf(&w, "%q|%q|%q|%q|%q|%q|%q\n", strings.Split(a, b), strings.SplitAfterN(a, b, 2), strings.Trim(a, b), strings.TrimLeft(a, b), strings.TrimRight(a, b), strings.Replace(a, b, "<>", -1), strings.Replace(a, b, "", 2))
 			before, after, found := strings.Cut(a, b)
 			fmt.Fprintf(&w, "%q|%q|%v|%q|%q\n", before, after, found, strings.TrimPrefix(a, b), strings.TrimSuffix(a, b))
+		}
+	}
+	diffRun(t, src, w.String())
+}
+
+// TestStdDifferentialCmp: cmp.Less and cmp.Compare (written in Go and
+// lowered, M53 T3) on integers, floats with NaNs and signed zeros, and
+// the strings corpus.
+func TestStdDifferentialCmp(t *testing.T) {
+	ins := diffStrings(40, 3)
+	ints := []int{-3, -1, 0, 1, 2, 7, -9223372036854775808, 9223372036854775807}
+	src := `package main
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+)
+
+func main() {
+	ints := []int{-3, -1, 0, 1, 2, 7, -9223372036854775808, 9223372036854775807}
+	nan := math.NaN()
+	fl := []float64{nan, math.Inf(-1), -1.5, math.Copysign(0, -1), 0, 2.25, math.Inf(1)}
+	in := []string{
+` + goList(ins) + `	}
+	for _, x := range ints {
+		for _, y := range ints {
+			fmt.Println(cmp.Less(x, y), cmp.Compare(x, y))
+		}
+	}
+	for _, x := range fl {
+		for _, y := range fl {
+			fmt.Println(cmp.Less(x, y), cmp.Compare(x, y))
+		}
+	}
+	for i := range in {
+		for j := range in {
+			fmt.Println(cmp.Less(clone(in[i]), clone(in[j])), cmp.Compare(clone(in[i]), clone(in[j])))
+		}
+	}
+}
+`
+	var w strings.Builder
+	nan := math.NaN()
+	fl := []float64{nan, math.Inf(-1), -1.5, math.Copysign(0, -1), 0, 2.25, math.Inf(1)}
+	for _, x := range ints {
+		for _, y := range ints {
+			fmt.Fprintln(&w, cmp.Less(x, y), cmp.Compare(x, y))
+		}
+	}
+	for _, x := range fl {
+		for _, y := range fl {
+			fmt.Fprintln(&w, cmp.Less(x, y), cmp.Compare(x, y))
+		}
+	}
+	for _, x := range ins {
+		for _, y := range ins {
+			fmt.Fprintln(&w, cmp.Less(x, y), cmp.Compare(x, y))
 		}
 	}
 	diffRun(t, src, w.String())

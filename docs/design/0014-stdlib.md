@@ -258,6 +258,22 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   the host Go's `unicode` package (range tables `[lo, hi, stride]` and
   case ranges), checked in, and searched with binary search.
 * **Dead code**: unused stdlib functions are not emitted (0013).
+* **Packages written in Go (M53 T3, decided 2026-12-04: pre-lowered).**
+  A converted package's source of truth is Go with `//gbc:` directives
+  in `stdlib/gosrc/<import path>/`, which `go vet ./...` checks like any
+  Go package. `go run ./stdlib/lower` translates it (0040) and writes
+  the result to `stdlib/_src/<import path>/`, which the compiler embeds
+  as before. Each generated file starts with "Code generated ... DO NOT
+  EDIT". A file in GBC syntax (`//go:build gbc`, for externs and other
+  constructs Go cannot spell) passes through unchanged. Its `!gbc` Go
+  twin is what `go vet` sees. The exported signatures must stay as they
+  were in GBC, since user code and the translator's call-site lowering
+  depend on them, so `//gbc:param` and `//gbc:recv` pin any mode that
+  inference would pick differently (`cmp.Less` pins `x=own y=own`: a
+  generic `T` would otherwise be borrowed). `TestLoweredCurrent`
+  (`stdlib/lower`) fails when a checked-in lowering is out of date or a
+  converted package's directory holds a file that was not generated.
+  Converted so far: `cmp`.
 
 ## Verification
 
