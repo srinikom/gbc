@@ -15,11 +15,20 @@ tasks:
     deps: [T1]
     acceptance:
       - "each new directive has run and fail fixtures"
-    status: in_progress
+    status: blocked
     owner: agent
     since: 2026-12-04
     evidence:
       - "decision needed: human approval of proposals P1-P8 (progress/M53 Readiness report)"
+      - "P1-P8 approved by the human 2026-12-04 (progress/M53 Decisions)"
+      - "P1 //gbc:move: commit da0b5d8; run: testdata/gosrc/move_sites.go (TestMoveSites); fail: testdata/translate/fail/move_sites.go, directives_bad.go (TestTranslateFail)"
+      - "P2 split inference: commit 5a4ed87; run: testdata/gosrc/split_sites.go (TestSplitInference, output = go run); fail: testdata/translate/fail/split_bad.go"
+      - "P3 //gbc:drop: commit 5a4ed87; run: testdata/gosrc/drop_sites.go + drop_sites.out (TestDropSites; go run prints the same without the drop lines); fail: testdata/translate/fail/drop_bad.go, closer_bad.go, directives_bad.go; -explain: TestExplainDivergences"
+      - "P4 //gbc:result borrows(x, y): commit 5a4ed87; run: testdata/gosrc/result_borrows_multi.go (TestResultBorrowsMulti: signatures, output = go run, rejected without the directives); fail: result_borrows_bad.go, directives_bad.go"
+      - "P5 //gbc:shared on a variable: commit 76b3304; run: testdata/gosrc/shared_vars.go (TestSharedVars, output = go run); fail: testdata/translate/fail/shared_vars_bad.go, directives_bad.go; -explain: TestExplainDivergences"
+      - "P6 rwmutex: no directive (human, 0042: no rwmutex for now); rwmutex fixtures stay gbc-tagged"
+      - "tests: go test ./internal/gosrc ./internal/translate ./internal/directive -count=1: ok (before 5a4ed87 and before 76b3304); gofmt -l empty; go vet ./... clean"
+      - "decision needed (progress/M53 Blockers): P4 named lifetimes (//gbc:borrows k v) cannot give independent lifetimes: the borrow checker tracks a struct's lifetimes together (0008 unresolved question 'per-field precision'); translator side drafted, not committed"
   - id: T3
     description: "Standard library conversion, wave 1: packages whose GBC source maps cleanly to Go + directives (proposal: `strings`, `strconv`, `unicode`, `cmp`, `slices`, `maps`, `sort`). Each converted package passes its differential tests and builds with Go."
     deps: [T1]

@@ -1,7 +1,9 @@
 # Progress: M53-retire-gbc-syntax
 
 ## Current State  (rewritten each session)
-- T1 done (2026-12-04): readiness report below ("Readiness report (T1)"), with eight directive proposals and three decisions for the human. T2 (new directives) waits for the human's approval of the proposals; T3 (stdlib wave 1) is blocked: how converted stdlib packages are compiled is undecided (Blockers), and it also depends on P2/P3.
+- T1 done (2026-12-04). P1-P8 approved by the human; T3 decided (pre-lowered stdlib).
+- T2 blocked (2026-12-04). Done, with run and fail fixtures: P1 `//gbc:move` (da0b5d8); P2 split inference, P3 `//gbc:drop` and P4 `//gbc:result borrows(x, y)` (5a4ed87); P5 `//gbc:shared` on a local map or slice (76b3304). P6: no directive (0042, no rwmutex). The second half of P4 (named lifetimes) waits on a decision (Blockers).
+- Next: T3 (stdlib wave 1, pre-lowered).
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Readiness report (T1, 2026-12-04)
@@ -72,7 +74,8 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 - 2026-12-04 (approved by the human, to be recorded in the plan's table by a planning session): T2 gets one sub-task per approved proposal (P1-P6; P7 and P8 change how T6 converts fixtures); T6 acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8).
 
 ## Blockers
-- (none; T2 and T3 decided by the human 2026-12-04, see Decisions)
+- (T2 and T3 decided by the human 2026-12-04, see Decisions)
+- 2026-12-04, T2 P4 named lifetimes: **decision needed**. `//gbc:borrows k v` with `//gbc:lifetime k` on each borrowing field lowers correctly: `type Pair[k, v lifetime] struct { key view[byte, k]; val view[byte, v] }`, a constructor `NewPair[k, v lifetime]`, and method results `view[byte, k]`. But the GBC borrow checker tracks a struct's lifetimes together (0008, unresolved question "per-field precision"; limitations "one loan set per local"). So `func (p ref[Pair[a, b]]) K() view[byte, a] { return p.k }` is rejected with "cannot return a value borrowing from lifetime b", even in GBC syntax. The directive therefore cannot give two independent lifetimes. Options: (a) extend the borrow checker with per-field lifetime precision (a 0008 design change, its own plan), then land the translator side; (b) drop named lifetimes from P4 and keep the lifetime fixtures that need them gbc-tagged (as P7); (c) accept the directive now with the checker's together-tracking, which gives no gain over one lifetime. Recommendation: (b) for M53, with (a) queued as an idea. The translator draft (validation, `//gbc:lifetime` on fields, per-field lifetimes in struct, constructor and method result types, deterministic diagnostics) is in the session scratchpad as p4b-named-lifetimes.patch (not committed).
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -81,3 +84,4 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 
 ### Session: 2026-12-04, implementation
 - T1: readiness report and proposals P1-P8 (above). Census script: scratchpad census.py (regex census over run/fail/sched/pkgs/stdlib); probe: the 21 GBC-syntax-free fail fixtures under `gbc check -lang go`, 47 of 90 expected errors reproduced verbatim.
+- T2: P1 (da0b5d8), P2+P3+P4 multi-source (5a4ed87), P5 (76b3304), each with run and fail fixtures; affected package tests green before each commit. P4 named lifetimes blocked on the checker's together-tracking of struct lifetimes (Blockers); P6 settled by 0042. A Go method named Drop without `//gbc:drop` is now an error (none in testdata or stdlib needed one). The hints check now accepts a directive that also has a statement placement (`//gbc:shared`).
