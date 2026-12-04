@@ -159,6 +159,16 @@ func TestGbcTestReportArgs(t *testing.T) {
 	})
 }
 
+// TestGbcTestUnnamedParam: a method with an unnamed []byte parameter
+// and two results (testdata/gotest/unnamed, from
+// golang.org/x/mod/sumdb/note's tests) compiles and tests as under go
+// test; the translator's io.Reader/io.Writer check crashed on it.
+func TestGbcTestUnnamedParam(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/unnamed", []goTestCase{
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+	})
+}
+
 // benchMeasures matches a benchmark result's measurements; benchCount
 // its iteration count (the field after the name).
 var (

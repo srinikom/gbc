@@ -1014,7 +1014,8 @@ func (t *translator) unifyMethods() bool {
 		}
 		ps := t.paramVars(fd)
 		sig := fn.Type().(*types.Signature)
-		if len(ps) == 1 && sig.Results().Len() == 2 && types.Identical(ps[0].Type(), types.NewSlice(types.Typ[types.Byte])) {
+		// (an unnamed parameter has no variable, and so no mode)
+		if len(ps) == 1 && ps[0] != nil && sig.Results().Len() == 2 && types.Identical(ps[0].Type(), types.NewSlice(types.Typ[types.Byte])) {
 			want := mOwned
 			switch fn.Name() {
 			case "Read":
