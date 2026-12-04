@@ -84,3 +84,99 @@ func (t *translator) pin(d directive.Directive, fn *types.Func, v *types.Var, m 
 func (t *translator) dirErrorf(d directive.Directive, format string, args ...any) {
 	t.errs = append(t.errs, Diag{Pos: t.fset.Position(d.Pos), Msg: fmt.Sprintf("%s: %s", d.String(), fmt.Sprintf(format, args...))})
 }
+
+// apiPins returns pins of the inferred modes of every exported function
+// and method (of an exported type) outside package main, for parameters
+// and receivers that are not pinned yet and whose type takes a pin
+// (gbc translate -pin, docs/design/0040-go-source-mode.md decision 7,
+// M48 T21): //gbc:recv MODE and one //gbc:param a=M b=M line per
+// function, above its declaration, in source order.
+func (t *translator) apiPins() []Fix {
+	names := map[mode]string{}
+	for n, m := range pinModes {
+		names[m] = n
+	}
+	var out []Fix
+	for _, f := range t.files {
+		if f.Name.Name == "main" {
+			continue
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || !fd.Name.IsExported() || fd.Body == nil {
+				continue
+			}
+			fn, _ := t.info.Defs[fd.Name].(*types.Func)
+			if fn == nil {
+				continue
+			}
+			at := t.fset.Position(fd.Pos())
+			pinnable := func(v *types.Var) (string, bool) {
+				if _, pinned := t.pins[v]; v == nil || pinned {
+					return "", false
+				}
+				if _, ok := t.initialMode(v); !ok {
+					return "", false
+				}
+				m, ok := t.modes[v]
+				name := names[m]
+				if !ok || name == "" {
+					return "", false
+				}
+				_, slice := v.Type().Underlying().(*types.Slice)
+				if slice != (m == mView || m == mMutView) && m != mOwned {
+					return "", false
+				}
+				return name, true
+			}
+			if fd.Recv != nil {
+				if !exportedRecvExpr(fd.Recv.List[0].Type) {
+					continue
+				}
+				if len(fd.Recv.List[0].Names) == 1 {
+					v, _ := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var)
+					if _, ptr := fd.Recv.List[0].Type.(*ast.StarExpr); ptr {
+						if m, ok := pinnable(v); ok && (m == "ref" || m == "mut") {
+							out = append(out, Fix{at.Filename, at.Line, "//gbc:recv " + m})
+						}
+					}
+				}
+			}
+			if t.valueFuncs[fn] {
+				continue // its parameters keep Go's modes (0029)
+			}
+			var args []string
+			for _, fl := range fd.Type.Params.List {
+				for _, n := range fl.Names {
+					v, _ := t.info.Defs[n].(*types.Var)
+					if m, ok := pinnable(v); ok {
+						args = append(args, n.Name+"="+m)
+					}
+				}
+			}
+			if len(args) > 0 {
+				out = append(out, Fix{at.Filename, at.Line, "//gbc:param " + strings.Join(args, " ")})
+			}
+		}
+	}
+	return out
+}
+
+// exportedRecvExpr reports whether a receiver type expression names an
+// exported type (T, *T, T[P], *T[P]).
+func exportedRecvExpr(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.IndexListExpr:
+			e = x.X
+		case *ast.Ident:
+			return x.IsExported()
+		default:
+			return false
+		}
+	}
+}

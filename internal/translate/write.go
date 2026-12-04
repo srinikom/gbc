@@ -13,7 +13,8 @@ import (
 // M48 T20). It translates, puts each suggested directive (Diag.Fix)
 // above its line, and translates again with the edited files, until no
 // new directive is suggested; a fix with a placeholder (//gbc:guards
-// FIELD...) is left to the programmer. It returns the edited files'
+// FIELD...) is left to the programmer. With opts.Pin, the pins of
+// exported API's inferred modes (Result.Pins) are inserted too. It returns the edited files'
 // new contents (unchanged files are absent) and the last translation.
 // Only //gbc: lines are added, plus the "//" line gofmt puts between a
 // doc comment and a directive, so a gofmt-formatted file stays
@@ -26,8 +27,11 @@ func WriteDirectives(paths []string, opts Options) (map[string][]byte, *Result, 
 			return nil, nil, err
 		}
 		byFile := map[string]map[int][]string{}
+		fixes := res.Pins // with Options.Pin (gbc translate -pin, T21)
 		for _, d := range res.Errors {
-			f := d.Fix
+			fixes = append(fixes, d.Fix)
+		}
+		for _, f := range fixes {
 			if f.Directive == "" || strings.Contains(f.Directive, "FIELD...") {
 				continue
 			}

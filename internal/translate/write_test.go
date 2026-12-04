@@ -108,3 +108,64 @@ func onlyDirectivesAdded(before, after []byte) string {
 	}
 	return ""
 }
+
+// TestTranslatePin (M48 T21): gbc translate -pin on a copy of
+// testdata/translate/write/pinlib writes the inferred modes of the stack
+// package's exported functions and methods as //gbc:recv and
+// //gbc:param, nothing for unexported functions or by-value parameters;
+// the result is gofmt-stable, translates without stale directives, and a
+// second run changes nothing.
+func TestTranslatePin(t *testing.T) {
+	src := filepath.Join(repoRoot(t), "testdata", "translate", "write", "pinlib")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "stack", "stack.go")
+	before, _ := os.ReadFile(file)
+	edited, res, err := WriteDirectives([]string{dir}, Options{Pin: true})
+	if err != nil || !res.OK() {
+		t.Fatalf("err %v, errors %v", err, res.Errors)
+	}
+	if len(edited) != 1 || edited[file] == nil {
+		t.Fatalf("edited %v, want only stack/stack.go", keysOf(edited))
+	}
+	after := edited[file]
+	if e := onlyDirectivesAdded(before, after); e != "" {
+		t.Fatal(e)
+	}
+	if fb, err := format.Source(after); err != nil || !bytes.Equal(fb, after) {
+		t.Errorf("not gofmt-stable:\n%s", after)
+	}
+	var got []string
+	for _, l := range strings.Split(string(after), "\n") {
+		if strings.HasPrefix(l, "//gbc:") || strings.HasPrefix(l, "func ") {
+			got = append(got, l)
+		}
+	}
+	want := []string{
+		"//gbc:recv mut", "//gbc:param s=ref", "func (st *Stack) Push(s string) { st.items = append(st.items, s) }",
+		"//gbc:recv ref", "func (st *Stack) Len() int { return len(st.items) }",
+		"//gbc:param xs=view", "func Total(xs []int) int {",
+		"//gbc:param m=ref", "func Keys(m map[string]int) int { return len(m) }",
+		"//gbc:param xs=mutview", "func Scale(xs []int, n int) {",
+		"func helper(xs []int) int { return len(xs) }",
+		"//gbc:param xs=view", "func Count(xs []int) int { return helper(xs) }",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("pins:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	os.WriteFile(file, after, 0o644)
+	again, res, err := WriteDirectives([]string{dir}, Options{Pin: true})
+	if err != nil || !res.OK() || len(again) > 0 || len(res.Warnings) > 0 {
+		t.Errorf("second -pin: err %v, edited %v, errors %v, warnings %v", err, keysOf(again), res.Errors, res.Warnings)
+	}
+}
+
+func keysOf(m map[string][]byte) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

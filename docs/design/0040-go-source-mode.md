@@ -950,6 +950,31 @@ from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
 
+### gbc translate -pin (T21, 2026-12-04)
+
+`gbc translate -pin PATH` does what `-w` does, and also pins the
+inferred modes of exported API: every exported function, and every
+exported method of an exported type, outside package `main`. Receivers
+get `//gbc:recv ref|mut` (pointer receivers). Parameters whose type
+takes a pin (T5's rules: not passed by value, `view`/`mutview`/`own` for
+slices, `own`/`ref`/`mut` otherwise) get one `//gbc:param a=M b=M` line
+per function. Parameters and receivers already pinned are left alone. A
+function used as a function value gets no parameter pins, since its
+parameters keep Go's modes. Pins of exported API are never stale (T3).
+
+```go
+// Push takes ownership of s.
+//
+//gbc:recv mut
+//gbc:param s=ref
+func (st *Stack) Push(s string) { st.items = append(st.items, s) }
+```
+
+Fixture: `testdata/translate/write/pinlib` (`TestTranslatePin`). Six
+exported declarations are pinned; the unexported `helper` and the
+by-value `n` are not. The result is gofmt-stable and translates with no
+stale warning, and a second run changes nothing.
+
 ### gbc translate -w (T20, 2026-12-04)
 
 `gbc translate -w PATH` inserts the directives the report lists into the

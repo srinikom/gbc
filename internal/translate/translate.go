@@ -38,6 +38,9 @@ type Options struct {
 	// Strict makes a stale //gbc: directive (one that changes nothing)
 	// an error instead of a warning (0040 decision 3, M48 T3).
 	Strict bool
+	// Pin lists, in Result.Pins, //gbc:param and //gbc:recv pins of the
+	// inferred modes of exported API (gbc translate -pin, M48 T21)
+	Pin bool
 	// noStale skips the stale-directive check (its own re-translations)
 	noStale bool
 }
@@ -85,6 +88,9 @@ type Result struct {
 	// absolute paths, sorted: what a cached lowering depends on (M47
 	// T12). Empty for in-memory sources.
 	Inputs, Dirs []string
+	// Pins are the pins of exported API's inferred modes, with
+	// Options.Pin and no errors (gbc translate -pin writes them).
+	Pins []Fix
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
@@ -508,6 +514,9 @@ func (t *translator) run() *Result {
 		res.Files["go.mod"] = t.mod.gomod
 	}
 	sort.Slice(res.Errors, func(i, j int) bool { return lessPos(res.Errors[i].Pos, res.Errors[j].Pos) })
+	if t.opts.Pin && len(res.Errors) == 0 {
+		res.Pins = t.apiPins()
+	}
 	return res
 }
 

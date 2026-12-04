@@ -11,7 +11,7 @@
 //	                                     -tree: write the C tree instead)
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
-//	gbc translate [-w] [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
+//	gbc translate [-w] [-pin] [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
 //	                                     report what GBC decides for a Go
 //	                                     package and the //gbc: directives
 //	                                     it needs (-emit-gbc, -o: write
@@ -46,12 +46,16 @@ func translateCmd(args []string) {
 	partial := fs.Bool("partial", false, "write the translation even if it has errors")
 	emitGBC := fs.Bool("emit-gbc", false, "write the GBC translation (to stdout or -o DIR) instead of the report")
 	write := fs.Bool("w", false, "insert the //gbc: directives the translation needs into the Go files")
+	pin := fs.Bool("pin", false, "with -w: also pin the inferred modes of exported functions and methods (//gbc:param, //gbc:recv)")
 	fs.Usage = usage
 	_ = fs.Parse(args)
 	if fs.NArg() == 0 {
 		usage()
 	}
-	topts := translate.Options{Clone: *clone, RC: *rc, Strict: *strict}
+	topts := translate.Options{Clone: *clone, RC: *rc, Strict: *strict, Pin: *pin}
+	if *pin {
+		*write = true // -pin writes (0040 decision 7)
+	}
 	var res *translate.Result
 	var err error
 	if *write {
@@ -180,7 +184,8 @@ commands:
              directives, errors, and the inferred GBC form of each
              function and type (docs/design/0040-go-source-mode.md
              decision 7). -w: insert the directives needed into the Go
-             files (only //gbc: lines change), then report;
+             files (only //gbc: lines change), then report; -pin:
+             also pin the inferred modes of exported API;
              -emit-gbc: print the GBC translation instead;
              -o dir: write it there; -strict: stale directives are
              errors; -clone: allow clones that differ from Go's
