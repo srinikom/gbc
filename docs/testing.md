@@ -375,6 +375,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `gbc.hints`, `-w` never edits a dependency, merging keeps the file.
   `TestVendoredDeps` (M50 T2) builds `testdata/gosrc/vendored/app`,
   whose dependency exists only under `vendor/`.
+  `TestGoSourceUnchangedModCache` (M50 T3) builds a program whose
+  dependency is in a fresh module cache (filled from a file proxy) and
+  checks the cache's files are unchanged.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

@@ -1181,6 +1181,21 @@ it against `go run`, and checks that the translated package set equals
 `go list -deps` without the standard packages. `internal/gomod` tests
 the graph, the offline error and the requires check.
 
+### Read-only dependencies (T3, 2026-12-04)
+
+gbc never writes a dependency's files: lowering is in memory (the
+overlay of M47), and no command edits them, including `gbc translate
+-w`, which leaves fixes in dependencies to `gbc.hints` (T7). The
+lowering cache (M47 T12) entry of a program lists every input file with
+its hash, the dependency files included, so a different module version
+(other files, other contents) misses the entry: an entry is in effect
+keyed by the module@version of each dependency, whose files the module
+cache never changes. Test: `TestGoSourceUnchangedModCache` serves
+`example.com/greet v1.2.0` from a file proxy, fills a fresh
+`GOMODCACHE` with `go mod tidy`, and checks that `gbc check`, `build`
+and `run` leave the cached module's files as they were (mode, size,
+mtime, hash) and print `go run`'s output.
+
 ### Vendor directories (T2, 2026-12-04)
 
 A module with `vendor/modules.txt` is resolved as the go command
