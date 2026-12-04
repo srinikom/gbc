@@ -109,7 +109,6 @@ func runConcurrentGo(t *testing.T, file, want string) {
 	}
 }
 
-
 // TestGuards (M48 T11): testdata/gosrc/guards.go, a struct with two
 // //gbc:guards mutexes guarding different fields, prints go run's output
 // on both runtimes and under ThreadSanitizer.
