@@ -1,0 +1,5 @@
+GBC decisions:
+  rangeshadow.go:10: type item struct { name string; n int }
+  rangeshadow.go:15: func main()
+
+ok: translates with no directives needed

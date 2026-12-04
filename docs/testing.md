@@ -228,7 +228,8 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  36 Go programs in `testdata/translate/` (context and timers: clones of
+  37 Go programs in `testdata/translate/` (range bodies redeclaring
+  their variable, `v := v`; context and timers: clones of
   contexts, `AfterFunc` closures, timer channels given to goroutines,
   `ctx.Value` assertions (M39); function aliases
   `var p = fmt.Println` inlined (M37), shapes with value/pointer

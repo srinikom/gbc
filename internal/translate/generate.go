@@ -870,11 +870,13 @@ func (t *translator) genRange(r *ast.RangeStmt) {
 	}
 	if plan.iter != nil {
 		t.insertAt(r.Body.Lbrace+1, fmt.Sprintf(" %s := clone(*%s);", plan.iter.Name, plan.iter.Name))
+		t.scopeRangeBody(r, plan.iter.Name)
 		return
 	}
 	vid := r.Value.(*ast.Ident)
 	if _, isMap := t.typeOf(r.X).Underlying().(*types.Map); isMap {
 		t.insertAt(r.Body.Lbrace+1, fmt.Sprintf(" %s := clone(*%s);", vid.Name, vid.Name))
+		t.scopeRangeBody(r, vid.Name)
 		return
 	}
 	idx := plan.idx
@@ -907,6 +909,40 @@ func (t *translator) genRange(r *ast.RangeStmt) {
 			return
 		}
 		t.insertAt(at, pre+name+post)
+	}
+	t.scopeRangeBody(r, vid.Name)
+}
+
+// scopeRangeBody puts the body of r in a block of its own when it
+// declares name at its top level (Go's v := v): the declaration of the
+// element variable inserted before it must stay in an outer scope.
+func (t *translator) scopeRangeBody(r *ast.RangeStmt, name string) {
+	redeclared := false
+	for _, st := range r.Body.List {
+		switch st := st.(type) {
+		case *ast.AssignStmt:
+			if st.Tok == token.DEFINE {
+				for _, l := range st.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name == name {
+						redeclared = true
+					}
+				}
+			}
+		case *ast.DeclStmt:
+			if gd, ok := st.Decl.(*ast.GenDecl); ok {
+				for _, sp := range gd.Specs {
+					if vs, ok := sp.(*ast.ValueSpec); ok {
+						for _, id := range vs.Names {
+							redeclared = redeclared || id.Name == name
+						}
+					}
+				}
+			}
+		}
+	}
+	if redeclared {
+		t.insertAt(r.Body.Lbrace+1, " {")
+		t.insertAt(r.Body.Rbrace, "}")
 	}
 }
 
