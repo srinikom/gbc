@@ -253,8 +253,11 @@ tasks:
     acceptance:
       - "`TestTranslateWriteIdempotent`"
       - "`go build` passes after `-w`"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "8f8a02a: translate.WriteDirectives (write.go): in-memory loop translate -> insert each Diag.Fix directive above its line (indent of the line; '//' separator after a top-level doc comment, as gofmt; skips one already present; never a FIELD... placeholder) -> retranslate, until nothing new; gbc translate -w writes the edited files and prints the report; suggestions now carry Diag.Fix{File, Line, Directive}"
+      - "TestTranslateWriteIdempotent: on copies of suggest/{clone,shared,stored,accessors,unsupported}.go and testdata/translate/write/docs (doc comments; directives needed in node.go for errors in main.go): only //gbc: and // lines added, gofmt-stable (format.Source unchanged), translates afterwards, second -w edits nothing, PASS"
+      - "go build passes after -w: checked in the same test (go build of each edited copy); go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
   - id: T21
     description: "`gbc translate -pin` writes `//gbc:param`/`//gbc:recv` for exported API"
     deps: [T5, T20]
