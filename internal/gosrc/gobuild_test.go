@@ -1,6 +1,7 @@
 package gosrc
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -16,7 +17,10 @@ import (
 // programs, the translator's inputs and rejected programs, which the
 // Go-source tests compile too) passes go vet and go build. The go
 // command leaves out the gbc-tagged GBC files; detect/gbc is GBC syntax
-// on purpose and is the one exclusion.
+// on purpose and is the one exclusion. M48 T23 adds the directive
+// fixtures: translate/suggest, the translate/*/* modules (mod, write)
+// and the gbcvet modules, and fails for any testdata Go file with a
+// //gbc: directive line that none of these cover.
 func TestGoStillBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command on every fixture")
@@ -45,12 +49,53 @@ func TestGoStillBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range []string{"translate/*.go", "translate/fail/*.go"} {
+	for _, g := range []string{"translate/*.go", "translate/fail/*.go", "translate/suggest/*.go"} {
 		m, _ := filepath.Glob(root + g)
 		files = append(files, m...)
 	}
+	// the modules of the translator's and gbc vet's fixtures (M48 T23);
+	// a *.gbc.golden directory holds GBC output, not Go
+	for _, g := range []string{"translate/*/*/go.mod", "gbcvet/*/go.mod"} {
+		m, _ := filepath.Glob(root + g)
+		for _, gm := range m {
+			if dir := filepath.Dir(gm); !strings.Contains(dir, ".gbc.golden") {
+				modules = append(modules, dir)
+			}
+		}
+	}
 	sort.Strings(files)
-	if len(modules) < 4 || len(files) < 40 {
+	sort.Strings(modules)
+	// every Go fixture with a //gbc: directive line is checked (M48 T23)
+	covered := func(p string) bool {
+		for _, f := range files {
+			if f == p {
+				return true
+			}
+		}
+		for _, m := range modules {
+			if strings.HasPrefix(p, m+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.Contains(p, ".gbc.golden") || p == root+"gosrc/detect/gbc" || strings.HasPrefix(p, root+"gosrc/detect/gbc/") {
+			return nil
+		}
+		src, _ := os.ReadFile(p)
+		if !bytes.Contains(src, []byte("\n//gbc:")) && !bytes.Contains(src, []byte("\t//gbc:")) {
+			return nil
+		}
+		if bytes.Contains(src, []byte("//go:build gbc\n")) {
+			return nil // a GBC-syntax twin: Go never compiles it
+		}
+		if !covered(p) {
+			t.Errorf("%s has //gbc: directives but TestGoStillBuilds does not build it", p)
+		}
+		return nil
+	})
+	if len(modules) < 8 || len(files) < 40 {
 		t.Fatalf("found %d modules and %d files: the fixture layout changed", len(modules), len(files))
 	}
 	run := func(t *testing.T, dir string, args ...string) {
@@ -66,7 +111,16 @@ func TestGoStillBuilds(t *testing.T) {
 		t.Run(strings.TrimPrefix(m, root), func(t *testing.T) {
 			t.Parallel()
 			run(t, m, "vet", "./...")
-			run(t, m, "build", "-o", t.TempDir()+string(filepath.Separator), "./...")
+			// a library module has no main package to write: go build
+			// ./... then compiles it and writes nothing
+			cmd := exec.Command("go", "list", "-f", "{{.Name}}", "./...")
+			cmd.Dir = m
+			cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+			if names, _ := cmd.Output(); bytes.Contains(names, []byte("main\n")) {
+				run(t, m, "build", "-o", t.TempDir()+string(filepath.Separator), "./...")
+			} else {
+				run(t, m, "build", "./...")
+			}
 		})
 	}
 	for _, f := range files {

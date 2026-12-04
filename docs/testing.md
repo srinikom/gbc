@@ -394,7 +394,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `gbc`-tagged files left out by Go) and 51 single-file programs
   (`testdata/gosrc`, `translate/*.go`, `translate/fail/*.go`);
   `detect/gbc` (GBC syntax) is the one exclusion. Fixtures added under
-  `testdata/gosrc` are covered automatically.
+  `testdata/gosrc` are covered automatically. M48 T23 added the
+  directive fixtures (`translate/suggest/*.go`, the `translate/mod`,
+  `translate/write` and `gbcvet` modules; 107 subtests in all), and the
+  test fails for any testdata Go file with a `//gbc:` directive line it
+  does not build.
   `TestTranslateInputsAsGo` (M47 T10) runs every translator input as a
   Go-source program (36 files, 9 `mod/` modules with their `// flags`,
   and `lib/textkit` through its Go client `textkit.gomain` plus `gbc
