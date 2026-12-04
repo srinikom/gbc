@@ -1,0 +1,41 @@
+//go:build gbc
+
+package os
+
+// Externs (runtime/gbc_std.h): results >= 0, or -errno.
+
+func sysOpen(path ref[string], flag int, perm uint32) int
+func sysRead(fd int, p mutview[byte], direct bool) int // direct: no P handoff (regular files)
+func sysWrite(fd int, p view[byte], direct bool) int
+func sysWriteString(fd int, s ref[string], direct bool) int
+func sysRegular(fd int) bool
+func sysClose(fd int) int
+func sysUnlink(path ref[string]) int
+func sysGetenv(key ref[string]) string
+func sysHasenv(key ref[string]) bool
+func sysArgc() int
+func sysArg(i int) string
+func sysExit(code int)
+
+func sysStat(path ref[string], follow bool) []byte // [errno, st_mode, size, mtime s, ns]
+func sysFstat(fd int) []byte
+func sysReadDir(path ref[string]) []byte // [errno] then (type byte, name, NUL)...
+func sysFReadDir(fd int) []byte
+func sysMkdir(path ref[string], perm uint32) int
+func sysRmdir(path ref[string]) int
+func sysChdir(path ref[string]) int
+func sysRename(from, to ref[string]) int
+func sysGetwd() string
+func sysSeek(fd int, off int64, whence int) int64
+func sysFsync(fd int) int
+func sysFtruncate(fd int, size int64) int
+func sysTruncate(path ref[string], size int64) int
+func sysPread(fd int, p mutview[byte], off int64, direct bool) int
+func sysPwrite(fd int, p view[byte], off int64, direct bool) int
+func sysSetenv(key, val ref[string]) int
+func sysUnsetenv(key ref[string]) int
+func sysEnviron() []byte // "k=v" NUL-terminated
+func sysGetpid() int
+func sysHostname() string
+func sysExecutable() string
+func sysRandom() int64

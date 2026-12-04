@@ -1,0 +1,161 @@
+//go:build !gbc
+
+package os
+
+// Go stand-ins for extern_gbc.go, which GBC compiles instead: the
+// externs are implemented by the GBC runtime (runtime/gbc_std.h), so
+// these only let go vet check the package.
+
+//gbc:param path=ref
+func sysOpen(path string, flag int, perm uint32) int {
+	panic("os: sysOpen is implemented by the GBC runtime")
+}
+
+//gbc:param p=mutview
+func sysRead(fd int, p []byte, direct bool) int {
+	panic("os: sysRead is implemented by the GBC runtime")
+}
+
+//gbc:param p=view
+func sysWrite(fd int, p []byte, direct bool) int {
+	panic("os: sysWrite is implemented by the GBC runtime")
+}
+
+//gbc:param s=ref
+func sysWriteString(fd int, s string, direct bool) int {
+	panic("os: sysWriteString is implemented by the GBC runtime")
+}
+
+func sysRegular(fd int) bool {
+	panic("os: sysRegular is implemented by the GBC runtime")
+}
+
+func sysClose(fd int) int {
+	panic("os: sysClose is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysUnlink(path string) int {
+	panic("os: sysUnlink is implemented by the GBC runtime")
+}
+
+//gbc:param key=ref
+func sysGetenv(key string) string {
+	panic("os: sysGetenv is implemented by the GBC runtime")
+}
+
+//gbc:param key=ref
+func sysHasenv(key string) bool {
+	panic("os: sysHasenv is implemented by the GBC runtime")
+}
+
+func sysArgc() int {
+	panic("os: sysArgc is implemented by the GBC runtime")
+}
+
+func sysArg(i int) string {
+	panic("os: sysArg is implemented by the GBC runtime")
+}
+
+func sysExit(code int) {
+	panic("os: sysExit is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysStat(path string, follow bool) []byte {
+	panic("os: sysStat is implemented by the GBC runtime")
+}
+
+func sysFstat(fd int) []byte {
+	panic("os: sysFstat is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysReadDir(path string) []byte {
+	panic("os: sysReadDir is implemented by the GBC runtime")
+}
+
+func sysFReadDir(fd int) []byte {
+	panic("os: sysFReadDir is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysMkdir(path string, perm uint32) int {
+	panic("os: sysMkdir is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysRmdir(path string) int {
+	panic("os: sysRmdir is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysChdir(path string) int {
+	panic("os: sysChdir is implemented by the GBC runtime")
+}
+
+//gbc:param from=ref to=ref
+func sysRename(from string, to string) int {
+	panic("os: sysRename is implemented by the GBC runtime")
+}
+
+func sysGetwd() string {
+	panic("os: sysGetwd is implemented by the GBC runtime")
+}
+
+func sysSeek(fd int, off int64, whence int) int64 {
+	panic("os: sysSeek is implemented by the GBC runtime")
+}
+
+func sysFsync(fd int) int {
+	panic("os: sysFsync is implemented by the GBC runtime")
+}
+
+func sysFtruncate(fd int, size int64) int {
+	panic("os: sysFtruncate is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysTruncate(path string, size int64) int {
+	panic("os: sysTruncate is implemented by the GBC runtime")
+}
+
+//gbc:param p=mutview
+func sysPread(fd int, p []byte, off int64, direct bool) int {
+	panic("os: sysPread is implemented by the GBC runtime")
+}
+
+//gbc:param p=view
+func sysPwrite(fd int, p []byte, off int64, direct bool) int {
+	panic("os: sysPwrite is implemented by the GBC runtime")
+}
+
+//gbc:param key=ref val=ref
+func sysSetenv(key string, val string) int {
+	panic("os: sysSetenv is implemented by the GBC runtime")
+}
+
+//gbc:param key=ref
+func sysUnsetenv(key string) int {
+	panic("os: sysUnsetenv is implemented by the GBC runtime")
+}
+
+func sysEnviron() []byte {
+	panic("os: sysEnviron is implemented by the GBC runtime")
+}
+
+func sysGetpid() int {
+	panic("os: sysGetpid is implemented by the GBC runtime")
+}
+
+func sysHostname() string {
+	panic("os: sysHostname is implemented by the GBC runtime")
+}
+
+func sysExecutable() string {
+	panic("os: sysExecutable is implemented by the GBC runtime")
+}
+
+func sysRandom() int64 {
+	panic("os: sysRandom is implemented by the GBC runtime")
+}

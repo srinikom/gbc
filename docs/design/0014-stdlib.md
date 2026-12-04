@@ -306,6 +306,16 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   `cloneable` interface whose `Value` returns `ref[any]`, and bufio's
   types borrow an `io.Reader` or `io.Writer` (`ref[io.Reader, a]`),
   which `//gbc:borrows` does not cover.
+  `os`: externs in
+  `extern_gbc.go`; `File.Drop` is `//gbc:drop`; `Signal` (cloneable,
+  which Go cannot say), `Interrupt` and `Kill` stay GBC in
+  `signal_gbc.go`, with `signum` and `Process.signal`, whose borrowed
+  values (a type switch's case binding, `errors.As`'s target) the
+  translator does not yet dereference; `fileStat.Sys` is in a `!gbc`
+  file. `os/exec` and `os/signal` are not converted yet (`signal`
+  holds a `mutex[state]`, clones channel handles and returns an owning
+  closure; `exec` moves out of fields and switches on borrowed
+  interfaces).
 
 ## Verification
 
