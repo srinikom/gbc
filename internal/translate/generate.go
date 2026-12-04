@@ -207,7 +207,18 @@ func (t *translator) stdPtr(ty types.Type) bool {
 		return false
 	}
 	n, ok := p.Elem().(*types.Named)
-	return ok && n.Obj().Pkg() != nil && !t.local(n.Obj().Pkg())
+	return ok && n.Obj().Pkg() != nil && !t.local(n.Obj().Pkg()) && !stdBoxed[n.Obj().Pkg().Path()+"."+n.Obj().Name()]
+}
+
+// stdBoxed are the standard-library types GBC's library hands out as
+// boxes *T, as Go does (os.Open returns *File): a Go *os.File stays a
+// box, not the value stdPtr gives other library pointers.
+var stdBoxed = map[string]bool{
+	"os.File":         true,
+	"os.ProcessState": true,
+	"os/exec.Cmd":     true,
+	"time.Timer":      true,
+	"time.Ticker":     true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

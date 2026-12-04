@@ -78,7 +78,7 @@ func report(s ref[Stats]) string {
 
 func main() {
 	st := NewStats()
-	sc := bufio.NewScanner(&os.Stdin)
+	sc := bufio.NewScanner(&*os.Stdin)
 	for sc.Scan() {
 		_t5 := sc.Text()
 		st.AddLine(&_t5)
@@ -89,7 +89,7 @@ func main() {
 		wc := &_t6[i]
 		fmt.Printf("%d. %s %d\n", i+1, wc.Word, wc.Count)
 	}
-	w := bufio.NewWriter(&os.Stdout)
+	w := bufio.NewWriter(&*os.Stdout)
 	fmt.Fprintln(mut(w), "distinct:", len(st.freq))
 	w.Flush()
 }

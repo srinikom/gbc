@@ -1,0 +1,7 @@
+GBC decisions:
+  osfile_box.go:14: func keep(f *os.File) *os.File
+  osfile_box.go:17: func name(f ref[os.File]) string
+  osfile_box.go:19: func stop(t ref[time.Timer]) bool
+  osfile_box.go:21: func main()
+
+ok: translates with no directives needed
