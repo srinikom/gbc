@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - All tasks T1-T15 done (2026-12-04). Module dependencies resolve, build, prune and report; gbc.hints is parsed, applied and written; the ecosystem corpus (28 modules, docs/ecosystem.md) runs with `make ecosystem` against ecosystem/manifest.txt: 1 of 57 packages compiles, blockers reported.
-- make check: the milestone-wide run is the last step before close-out (cited in every task's evidence when green). Earlier: the T1 run timed out in internal/driver under external load; the driver-only re-run passed.
+- make check green at 29a812f (milestone-wide, 2026-12-04; cited in every task's evidence). Ready for close-out (planning session).
 - Open for planning: the T10 Plan change request (record of the corpus list); the T9 reading of "a //gbc:unsupported hint replaces the function" (Decisions); close-out.
 
 ## Decisions  (append-only, one line each)
