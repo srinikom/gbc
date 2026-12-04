@@ -40,8 +40,14 @@ tasks:
     deps: [T3]
     acceptance:
       - "fixtures for each case"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "decision: the human's 2026-12-04 answer to T1 (0040 rule 1: interface modes unify only within the interface's package; another package's implementation must fit, an error otherwise; receiver mutability via //gbc:mut since M48 T12)"
+      - "a8c131e: unifyMethods joins parameter modes from the interface's package only, pins other packages' implementations; reportForeignParams error with a //gbc:param suggestion; //gbc:param accepted on interface methods (0040 'Cross-package interfaces (T4)', docs/directives.md)"
+      - "fixtures for each case, go test ./internal/translate -run 'TestTranslateModules|TestBottomUp' -count=1: ok. Mutating receiver needs //gbc:mut: mod/ifacemut (run) and internal/gosrc TestIfaceMutDirective (error without it). Parameter fits a pinned mode: mod/ifaceparams (run, prints Go's output). Parameter needs more than the interface: mod/fail/ifaceparam. No implementation in the interface's package: mod/fail/ifaceowned (owned, caller's buffer moves), and mod/ifaceparams' Filler with //gbc:param. Bad pin on a method: testdata/translate/fail/directives_bad.go"
+      - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/directive ./internal/gosrc ./cmd/... ok (2026-12-04); full make check: milestone-wide, before close-out"
   - id: T5
     description: "Exported API stability. A body change that changes an exported mode changes the summary; downstream packages re-analyse. Report it (`-x`)."
     deps: [T3]
