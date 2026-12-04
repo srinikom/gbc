@@ -2,6 +2,7 @@ package translate
 
 import (
 	"fmt"
+	"gbc/internal/directive"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -220,6 +221,9 @@ func (t *translator) inputs() (files, dirs []string) {
 	}
 	if t.mod.root != "" {
 		addF(filepath.Join(t.mod.root, "go.mod"))
+		// gbc.hints (M50 T6): recorded even when missing, so creating it
+		// invalidates the lowering cache (a missing input hashes as empty)
+		addF(filepath.Join(t.mod.root, directive.HintsFile))
 	}
 	sort.Strings(files)
 	sort.Strings(dirs)

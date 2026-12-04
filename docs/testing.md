@@ -366,6 +366,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `testdata/hints/fail/NAME.hints` give exactly the errors in
   `NAME.errors` (syntax, versions, duplicate sections, catalog names,
   placements and arguments).
+  `TestHintsApplied` (M50 T6, internal/gosrc): a dependency that
+  needs `//gbc:shared` builds through `gbc.hints` and matches `go run`;
+  no file, a stale version, a missing target, a bad argument, a parse
+  error and an unused section are each reported at the hints line.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

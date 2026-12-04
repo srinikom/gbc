@@ -57,9 +57,16 @@ type Directive struct {
 	// Node is the declaration, spec, field or statement: *ast.FuncDecl,
 	// *ast.TypeSpec, *ast.ValueSpec, *ast.Field or an ast.Stmt.
 	Node ast.Node
+	// Hint is "gbc.hints:LINE" for a directive given by a hints file
+	// (M50 T6) rather than a comment; Pos is then its target's position
+	Hint string
 	// siblings are the names of the fields of a Field target's struct
 	siblings []string
 }
+
+// SetSiblings records the field names of a Field target's struct, for
+// Validate's //gbc:guards check (hints, M50 T6).
+func (d *Directive) SetSiblings(names []string) { d.siblings = names }
 
 func (d Directive) String() string {
 	s := Prefix + d.Name

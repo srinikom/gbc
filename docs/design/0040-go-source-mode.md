@@ -1225,6 +1225,36 @@ Fail fixtures: `testdata/hints/fail/NAME.hints` with the expected
 errors in `NAME.errors` (`TestHintsFail`); `testdata/hints/ok.hints`
 uses every target form (`TestParseHints`).
 
+### Applying hints (T6, 2026-12-04)
+
+When a package of a required module is translated (T1), the hints of
+its section in the main module's `gbc.hints` are added to its
+directives as if they were comments on their targets
+(`translate/hints.go`). Each target is found in the package's files and
+checked by `directive.Validate`, as an in-source directive is. Errors
+and warnings are reported at the `gbc.hints` line:
+
+* a section whose version is not the build list's version of the
+  module: `warning: stale hints for example.com/counter@v0.0.9: the
+  build uses v0.1.0 (update the version after checking the hints)`. The
+  section is not applied, so the errors it fixed come back;
+* a target that does not exist: `//gbc:shared: no type Nope in
+  example.com/counter@v0.1.0`;
+* an argument the declaration rejects (`//gbc:param: Inc has no
+  parameter x`), and the parse errors of T5;
+* a section for a package the program does not use: a warning.
+
+`gbc.hints` is an input of the lowering cache (recorded even when it
+does not exist, so creating it invalidates the entry). A hint is never
+reported stale in T3's sense (the translation is the same without it):
+only the version check applies.
+
+Fixture: `testdata/gosrc/hints` (`counter` needs `//gbc:shared` on
+`Counter`; `app`'s `gbc.hints` gives it). `TestHintsApplied` checks
+`go run`'s output, and the cases without the file, with a stale
+version, a missing target, a bad argument, a parse error and an unused
+section.
+
 ## Implementation notes (M52)
 
 ### gbc test scope (T1, 2026-12-04)

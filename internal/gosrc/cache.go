@@ -125,7 +125,7 @@ func cacheGet(setting, key string) ([]*translate.Lowered, *cacheEntry, bool) {
 	current := map[string][]byte{}
 	for _, in := range e.Inputs {
 		b, err := os.ReadFile(in.Path)
-		if err != nil || sha256.Sum256(b) != in.Sum {
+		if err != nil && !os.IsNotExist(err) || sha256.Sum256(b) != in.Sum {
 			return nil, nil, false
 		}
 		current[in.Path] = b
@@ -161,9 +161,9 @@ func cachePut(setting, key string, tr *translate.Result) {
 	var e cacheEntry
 	for _, in := range tr.Inputs {
 		b, err := os.ReadFile(in)
-		if err != nil {
+		if err != nil && !os.IsNotExist(err) {
 			return
-		}
+		} // a missing input (gbc.hints) is recorded as empty
 		e.Inputs = append(e.Inputs, fileSum{Path: in, Sum: sha256.Sum256(b)})
 	}
 	for _, d := range tr.Dirs {

@@ -206,7 +206,9 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 			t.names = append(t.names, n)
 			t.pkgOfFile = append(t.pkgOfFile, pi)
 		}
+		t.applyHints(pi, t.files[len(t.files)-len(p.files):]) // M50 T6
 	}
+	t.reportHints()
 	t.curFile = -1
 	t.unsupported()
 	if len(t.errs) > 0 {

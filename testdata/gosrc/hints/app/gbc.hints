@@ -1,0 +1,3 @@
+# Directives for packages of other modules (M50 T6).
+example.com/counter@v0.1.0
+	type Counter   //gbc:shared

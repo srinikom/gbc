@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gbc/internal/directive"
 	"gbc/internal/gofiles"
 	"gbc/internal/gomod"
 )
@@ -39,6 +40,11 @@ type module struct {
 	// nil when go.mod requires nothing. depErr: go list failed.
 	deps   *gomod.Graph
 	depErr error
+	// hints: the main module's gbc.hints (M50 T5-T6), its name as
+	// reported, and its parse errors
+	hints     []directive.Section
+	hintsFile string
+	hintErrs  []directive.HintsError
 }
 
 // dep returns the package of a required module for an import path, or
@@ -72,6 +78,16 @@ func findModule(dir string) (module, error) {
 					m := module{root: d, path: strings.Trim(f[1], `"`), gomod: data}
 					if gomod.HasRequires(data) {
 						m.deps, m.depErr = gomod.Load(d)
+					}
+					hp := filepath.Join(d, directive.HintsFile)
+					if hb, err := os.ReadFile(hp); err == nil {
+						m.hintsFile = hp
+						if wd, err := os.Getwd(); err == nil {
+							if r, err := filepath.Rel(wd, hp); err == nil && !strings.HasPrefix(r, "..") {
+								m.hintsFile = r
+							}
+						}
+						m.hints, m.hintErrs = directive.ParseHints(m.hintsFile, hb)
 					}
 					return m, nil
 				}
