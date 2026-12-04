@@ -224,10 +224,13 @@ tasks:
     deps: [T17]
     acceptance:
       - "fail fixture: missing function in the gbc twin"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "abb2feb: internal/gbcvet (exported API of gbc-only vs !gbc-only files per package, modes erased: ref/mut/* -> T, view/mutview -> []T, lifetimes dropped), gbc vet command (dir or dir/..., error[vet], exit 1); 0040 'gbc vet (T18)', README, testing.md, limitations"
+      - "fail fixture: missing function in the gbc twin: testdata/gbcvet/missing, TestVetPairs: 'func Max has no gbc twin' at stats_go.go:17, plus a function missing from the Go twin and a different signature; the mixed and twinlib pairs report nothing: PASS; gbc vet testdata/gbcvet/missing exits 1 with the three findings"
+      - "make check green 2026-12-03 on abb2feb"
   - id: T19
     description: "`gbc translate` reports directives needed (new default output, 0040 decision 7)"
     deps: [T4]
