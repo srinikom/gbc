@@ -97,6 +97,40 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
   tree.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: ...
   ```
 
+### Tests
+
+`gbc test` runs a package's Go tests under GBC, with `go test`'s output
+format and exit status:
+
+```
+$ gbc test ./...
+ok  	example.com/stack	0.004s
+$ gbc test -v -run 'Push/empty' .
+=== RUN   TestPush
+=== RUN   TestPush/empty
+--- PASS: TestPush (0.00s)
+    --- PASS: TestPush/empty (0.00s)
+PASS
+ok  	example.com/stack	0.003s
+```
+
+* Test functions, subtests, `TestMain`, examples (`// Output:`),
+  benchmarks (`-bench`, `-benchmem`), fuzz targets run over their seeds
+  and corpus files (no `-fuzz` engine), `testing/fstest` and
+  `testing/iotest`. Flags: `-run`, `-v`, `-short`, `-bench`, `-benchmem`,
+  `-parallel N`, and `-leakcheck`, which fails a test that leaks memory.
+* `t.Parallel()` works for top-level tests and for subtests: a `t.Run`
+  function that calls it owns what it captures (moved or copied in, as
+  with Go's `tc := tc`); a capture the test uses afterwards is reported
+  at the Go line.
+* `t.Log(x)` with a slice, map or struct argument formats it at the
+  call, as Go does.
+* A test that uses something GBC does not support is reported like any
+  other translation error. The scope, flags and what is not supported
+  (`-cover`, `-cpu`, `-count`, `-json`, ...) are in
+  [docs/design/0040-go-source-mode.md](docs/design/0040-go-source-mode.md)
+  ("gbc test scope").
+
 ```go
 package main
 
@@ -365,6 +399,8 @@ $ ./gbc run examples.go
 $ ./gbc run ./myprog        # a main package directory (imports via go.mod)
 $ ./gbc check prog.go       # diagnostics only
 $ ./gbc check ./mylib       # check a library package (no main needed)
+$ ./gbc test ./...          # run the Go tests (go test's flags: -run, -v, -bench, -parallel)
+$ ./gbc test -leakcheck .   # ... and fail a test that leaks memory
 $ ./gbc build -o prog prog.go -leakcheck
 $ ./gbc build -panic=abort prog.go
 $ ./gbc build -tsan prog.go     # ThreadSanitizer

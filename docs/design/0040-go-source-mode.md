@@ -2102,6 +2102,35 @@ Not supported:
   and whose copy is observable (above);
 * `-cpu` and `-count`.
 
+### testing/fstest and testing/iotest (T9, 2026-12-04)
+
+Both packages are GBC (`stdlib/_src/testing/fstest`, `.../iotest`;
+they stay GBC under M53 T5 while M52 changes them). `fstest.MapFS`
+implements `Open`, `ReadFile`, `Stat` and `ReadDir`; `TestFS` walks the
+whole tree, opens and checks every file and the expected names, and
+returns every problem found with Go's messages. iotest provides
+`OneByteReader`, `HalfReader`, `DataErrReader`, `TimeoutReader`,
+`ErrReader`, `TruncateWriter` and `TestReader`; the wrapping readers
+borrow the reader they wrap. Tests: `TestStdDifferentialFSTest` and
+`TestStdDifferentialIOTest` (output equal to Go's).
+
+### Reporting arguments (T13, 2026-12-04)
+
+A slice, map, array or struct passed to one of testing's reporting
+methods (`Log`, `Logf`, `Error`, `Errorf`, `Fatal`, `Fatalf`, `Skip`,
+`Skipf`) would have to be boxed into an `any`, and GBC's `fmt` prints
+a box as a pointer (`&[1 2]`). The translator formats such a call at
+the call site instead, where `fmt` knows the static types:
+`t.Log(xs, p)` becomes `t.Logf(&"%s", fmt.Sprintln(xs, p))` and
+`t.Errorf(f, xs)` becomes `t.Errorf(&"%s", fmt.Sprintf(f, xs))` (the
+other methods likewise; `fmt` is imported if needed). `fmt` borrows
+the arguments, so they stay usable after the call, and the output is
+go test's (the package drops one trailing newline, as Go does). Calls
+whose arguments are all basic values, pointers or interfaces are left
+as they are. This replaces the plan's "boxed clone": a clone would
+still print as a pointer. Fixture: `testdata/gotest/reportargs`
+(`TestGbcTestReportArgs`).
+
 ### Leak check per test (T10, 2026-12-04)
 
 `gbc test -leakcheck` passes `-test.leakcheck` to the binary. Then
@@ -2237,23 +2266,6 @@ listed by T3 ("translate identically to the whole-program analysis").
 
 The human accepted the inventory above and its three rules on
 2026-12-04.
-
-### Reporting arguments (T13, 2026-12-04)
-
-A slice, map, array or struct passed to one of testing's reporting
-methods (`Log`, `Logf`, `Error`, `Errorf`, `Fatal`, `Fatalf`, `Skip`,
-`Skipf`) would have to be boxed into an `any`, and GBC's `fmt` prints
-a box as a pointer (`&[1 2]`). The translator formats such a call at
-the call site instead, where `fmt` knows the static types:
-`t.Log(xs, p)` becomes `t.Logf(&"%s", fmt.Sprintln(xs, p))` and
-`t.Errorf(f, xs)` becomes `t.Errorf(&"%s", fmt.Sprintf(f, xs))` (the
-other methods likewise; `fmt` is imported if needed). `fmt` borrows
-the arguments, so they stay usable after the call, and the output is
-go test's (the package drops one trailing newline, as Go does). Calls
-whose arguments are all basic values, pointers or interfaces are left
-as they are. This replaces the plan's "boxed clone": a clone would
-still print as a pointer. Fixture: `testdata/gotest/reportargs`
-(`TestGbcTestReportArgs`).
 
 ### Summary format (T2, 2026-12-04)
 
