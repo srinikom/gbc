@@ -447,7 +447,7 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	}
 	if st := StructOf(t); st != nil {
 		if i := st.FieldIndex(e.Sel.Name); i >= 0 {
-			if t.Kind == Named && c.foreign(t.Name.Pkg, e.Sel.Name) {
+			if t.Kind == Named && c.foreign(t.Name.Pkg, e.Sel.Name) && !c.promoted[e] {
 				c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (field %s of %s is not exported)", exprStr(e), e.Sel.Name, t)
 				return invalid
 			}

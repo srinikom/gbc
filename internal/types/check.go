@@ -11,6 +11,11 @@ import (
 )
 
 type checker struct {
+	// promoted holds the selectors promote wrote for the path through
+	// embedded fields: x.f for an unexported embedded f of another
+	// package's type is allowed there (checked again by compound
+	// assignments).
+	promoted map[*ast.SelectorExpr]bool
 	// range over functions (rangefunc.go): the slot of the statement
 	// being checked and the label of a labeled range statement, the
 	// defer context of the enclosing function's outermost

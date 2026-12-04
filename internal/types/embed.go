@@ -195,11 +195,17 @@ func (c *checker) promote(e *ast.SelectorExpr, x TV) (TV, bool) {
 			mode = Variable
 		}
 		f := StructOf(ct).Fields[i]
-		if ct.Kind == Named && c.foreign(ct.Name.Pkg, f.Name) {
+		// As in Go, an exported field or method is promoted through an
+		// unexported embedded field of another package's type.
+		if ct.Kind == Named && c.foreign(ct.Name.Pkg, f.Name) && !IsExported(e.Sel.Name) {
 			c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (embedded field %s of %s is not exported)", exprStr(e), f.Name, ct)
 			return invalid, false
 		}
 		sel := &ast.SelectorExpr{X: cur, Sel: &ast.Ident{NamePos: e.Sel.Pos(), Name: f.Name}}
+		if c.promoted == nil {
+			c.promoted = map[*ast.SelectorExpr]bool{}
+		}
+		c.promoted[sel] = true
 		if mode != Variable {
 			mode = Value
 		}
