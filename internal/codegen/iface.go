@@ -165,6 +165,10 @@ func (g *gen) vtable(t, it *types.Type) string {
 func (g *gen) vtableEntries(d *dynInfo, in *ifaceInfo) []string {
 	var ms []string
 	for _, m := range in.t.Methods {
+		if m.CallSite {
+			ms = append(ms, "(void (*)(void))"+g.methodTrampSite(d, m.Name, true))
+			continue
+		}
 		ms = append(ms, "(void (*)(void))"+g.methodTramp(d, m.Name))
 	}
 	if in.t.NeedCloneable {
@@ -213,6 +217,14 @@ func (g *gen) ifaceCloneFn(t *types.Type) string {
 // along the embedding path, through boxes (nil-checked) and into an
 // embedded interface, whose method it then calls.
 func (g *gen) methodTramp(d *dynInfo, name string) string {
+	return g.methodTrampSite(d, name, false)
+}
+
+// methodTrampSite: with site, the trampoline of a //gbc:callsite
+// interface method (testing.TB), which receives the call site last and
+// passes it on. Without, a call-site method (Func.CallSite) called
+// through another interface receives its own declaration's position.
+func (g *gen) methodTrampSite(d *dynInfo, name string, site bool) string {
 	m := d.t.Name.Methods[name]
 	var pm *types.Promoted
 	var sig *types.Type
@@ -228,6 +240,9 @@ func (g *gen) methodTramp(d *dynInfo, name string) string {
 		}
 	}
 	tn := fmt.Sprintf("gbc_mt_%s_%s", d.tag, sanitize(name))
+	if site {
+		tn += "_site"
+	}
 	return g.helper(tn, func(b *strings.Builder) {
 		ret, ps := g.sigC(sig)
 		params := []string{"void *self"}
@@ -235,6 +250,16 @@ func (g *gen) methodTramp(d *dynInfo, name string) string {
 		for i, p := range ps {
 			params = append(params, fmt.Sprintf("%s a%d", p, i))
 			args = append(args, fmt.Sprintf("a%d", i))
+		}
+		siteArg := ""
+		if site {
+			params = append(params, g.ctype(types.NewRef(types.TString))+" a_site")
+			siteArg = "a_site"
+		} else if m != nil && m.CallSite {
+			siteArg = g.siteRef(m.Pos)
+		}
+		if siteArg != "" && m != nil && m.CallSite {
+			args = append(args, siteArg)
 		}
 		r, fail := "", "return;"
 		if ret != "void" {
@@ -261,6 +286,14 @@ func (g *gen) methodTramp(d *dynInfo, name string) string {
 			}
 			if pm.Iface != nil {
 				cargs := append([]string{"_i.data"}, args...)
+				if im := types.Under(pm.Iface).Methods[pm.Index]; im.CallSite {
+					ps = append(ps, g.ctype(types.NewRef(types.TString)))
+					if site {
+						cargs = append(cargs, "a_site")
+					} else {
+						cargs = append(cargs, g.siteRef(im.Pos))
+					}
+				}
 				fmt.Fprintf(b, "\tgbc_iface _i = *%s;\n\tif (__builtin_expect(!_i.vt, 0)) { gbc_raise_nil(); %s }\n\t%s((%s (*)(%s))_i.vt->m[%d])(%s);\n}\n",
 					ptr, fail, r, ret, strings.Join(append([]string{"void *"}, ps...), ", "), pm.Index, strings.Join(cargs, ", "))
 				return
@@ -380,6 +413,9 @@ func (f *fgen) typeTest(r *ir.TypeTest) string {
 
 func (f *fgen) callIface(r *ir.CallIface) string {
 	ret, ps := f.sigC(r.Sig)
+	if types.Under(r.Iface).Methods[r.Index].CallSite {
+		ps = append(ps, f.ctype(types.NewRef(types.TString)))
+	}
 	args := []string{"_i.data"}
 	for _, a := range r.Args {
 		args = append(args, f.operand(a))

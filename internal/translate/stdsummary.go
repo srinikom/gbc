@@ -72,6 +72,9 @@ func stdSummary(path string) *Summary {
 				for _, sp := range d.Specs {
 					if ts, ok := sp.(*ast.TypeSpec); ok && ts.Name.IsExported() {
 						s.Types = append(s.Types, TypeSummary{Name: ts.Name.Name, Decl: types.ExprString(ts.Type)})
+						if it, ok := ts.Type.(*ast.InterfaceType); ok {
+							s.Funcs = append(s.Funcs, ifaceMethodSummaries(ts.Name.Name, it)...)
+						}
 					}
 				}
 			}
@@ -98,4 +101,33 @@ func declModes(fd *ast.FuncDecl) (params []string, recv string) {
 		recv = pinName(typeMode(fd.Recv.List[0].Type))
 	}
 	return params, recv
+}
+
+// ifaceMethodSummaries: the methods an exported GBC interface declares,
+// keyed "I.M", with their parameter modes and the receiver mode: mut
+// for a method declared with the mut marker (Close(mut) error), else
+// ref (calls through an interface borrow it).
+func ifaceMethodSummaries(name string, it *ast.InterfaceType) []FuncSummary {
+	var out []FuncSummary
+	for _, f := range it.Methods.List {
+		ft, ok := f.Type.(*ast.FuncType)
+		if !ok || len(f.Names) == 0 {
+			continue // an embedded interface: its own methods
+		}
+		params := ft.Params.List
+		recv := "ref"
+		if len(params) > 0 && len(params[0].Names) <= 1 {
+			if id, ok := params[0].Type.(*ast.Ident); ok && id.Name == "mut" {
+				recv, params = "mut", params[1:] // Close(mut), Log(_ mut, args ...any)
+			}
+		}
+		fd := &ast.FuncDecl{Name: f.Names[0], Type: &ast.FuncType{Params: &ast.FieldList{List: params}, Results: ft.Results}}
+		ps, _ := declModes(fd)
+		for _, n := range f.Names {
+			if n.IsExported() {
+				out = append(out, FuncSummary{Key: name + "." + n.Name, Sig: n.Name + types.ExprString(fd.Type)[len("func"):], Params: ps, Recv: recv})
+			}
+		}
+	}
+	return out
 }

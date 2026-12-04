@@ -332,7 +332,13 @@ type GlobalRef struct {
 
 // ConstRef yields a shared reference to static storage holding the
 // constant Op (&"literal"); like GlobalRef it carries no loan.
-type ConstRef struct{ Op Operand }
+type ConstRef struct {
+	Op Operand
+	// Site, when valid, is a call position (types.Func.CallSite, M52
+	// T3): the referenced string is its "file.go:line", resolved by
+	// codegen with Program.Lines.
+	Site token.Pos
+}
 
 // Take moves a value out of a place and leaves its zero value behind.
 type Take struct{ Place Place }

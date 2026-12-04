@@ -233,6 +233,10 @@ type IMethod struct {
 	Sig  *Type // kind Fn
 	Mut  bool  // mutating: declared with the leading `mut` marker
 	Pos  token.Pos
+	// CallSite, Helper: //gbc:callsite and //gbc:helper on a method of
+	// a standard-library interface (testing.TB), as on functions
+	// (Func.CallSite): calls through the interface pass the call site.
+	CallSite, Helper bool
 }
 
 // IsIface reports whether t is an (owned) interface type.

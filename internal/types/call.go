@@ -165,6 +165,7 @@ func (c *checker) funcCall(e *ast.CallExpr, o *Func) TV {
 	c.noteRef(o)
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	c.info.Calls[e] = &CallInfo{Kind: CallFunc, Func: o}
+	c.noteHelper(o)
 	c.args(e, o.Params, exprStr(e.Fun), o.Variadic)
 	return c.result(o)
 }
@@ -315,6 +316,7 @@ func (c *checker) methodCall(e *ast.CallExpr, sel *ast.SelectorExpr, x TV, m *Fu
 		}
 	}
 	c.info.Calls[e] = &CallInfo{Kind: CallMethod, Func: m, Recv: sel.X}
+	c.noteHelper(m)
 	c.args(e, m.Params, m.FullName(), m.Variadic)
 	return c.result(m)
 }
@@ -1255,5 +1257,14 @@ func (c *checker) appendSpread(e *ast.CallExpr, elem *Type) {
 		c.errorf(a.Pos(), diag.Type, "cannot use array %s with ...: use %s[:]", exprStr(a), exprStr(a))
 	default:
 		c.errorf(a.Pos(), diag.Type, "cannot use %s (type %s) as []%s value with ... in argument to append", exprStr(a), x.Type, elem)
+	}
+}
+
+// noteHelper: a declared function that calls a Helper function
+// (t.Helper()) receives its caller's call site (Func.CallSite).
+// A function literal is not marked: it is called through a value.
+func (c *checker) noteHelper(callee *Func) {
+	if callee != nil && callee.Helper && c.fn != nil && c.fn.Lit == nil {
+		c.fn.CallSite = true
 	}
 }

@@ -1757,6 +1757,9 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 	case *ir.Aggregate:
 		return f.aggregate(r)
 	case *ir.ConstRef:
+		if r.Site.IsValid() {
+			return f.siteRef(r.Site)
+		}
 		// &"literal": static storage with a constant initializer
 		if v := r.Op.Const; v != nil && v.Kind() == constant.String {
 			str := constant.StringVal(v)
@@ -2535,6 +2538,11 @@ func (g *gen) funcTramp(fn *types.Func) string {
 		if ret != "void" {
 			r = "return "
 		}
+		if fn.CallSite {
+			// called through a function value: the site is the
+			// function's declaration (0040 "Call sites")
+			args = append(args, g.siteRef(fn.Pos))
+		}
 		fmt.Fprintf(b, "static %s %s(%s) {\n\t(void)env;\n\t%s%s(%s);\n}\n", ret, name, strings.Join(params, ", "), r, funcName(fn), strings.Join(args, ", "))
 	})
 }
@@ -2736,4 +2744,16 @@ func instFile(id string) string {
 	}
 	sum := sha256.Sum256([]byte(id))
 	return "h" + hex.EncodeToString(sum[:8])
+}
+
+// siteRef is a ref[string] to the static string "file.go:line" of
+// position p: a call site (types.Func.CallSite, M52 T3).
+func (g *gen) siteRef(p token.Pos) string {
+	str := "???:1"
+	if g.prog.Lines != nil {
+		if file, line := g.prog.Lines(p); file != "" {
+			str = fmt.Sprintf("%s:%d", filepath.Base(file), line)
+		}
+	}
+	return fmt.Sprintf("({ static gbc_string _k = {(uint8_t *)%s, %d, 0}; &_k; })", cString(str), len(str))
 }

@@ -18,7 +18,7 @@ import (
 // read from the GBC diagnostic, so the literal matches the library
 // exactly; GBC checks the body against the borrowed parameters.
 
-var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\) .*\) as type func\((.*?)\)(?: .*)? in argument to `)
+var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type func\((.*?)\)(?: .*)? in argument to `)
 
 // callbackRepair handles "cannot use F (type func(...)) as type
 // func(ref[T], ...) in argument to ..." for F a function literal or a

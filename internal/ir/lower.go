@@ -83,6 +83,7 @@ type builder struct {
 	labels  map[string]*labelInfo
 
 	named []LocalID // named results (docs/design/0020-named-results.md)
+	site  LocalID   // a CallSite function's hidden call-site parameter (0: none)
 }
 
 // Build lowers every checked function to IR. It must only be called when
@@ -141,6 +142,15 @@ func buildFunc(prog *Program, info *types.Info, f *types.Func) *Func {
 		id := b.newLocal(p.Name, p.Type, p.Pos, LocalParam)
 		b.vars[p] = id
 		fn.Params = append(fn.Params, id)
+	}
+	if f.CallSite {
+		// the hidden call-site parameter (types.Func.CallSite), last
+		id := b.newLocal("callsite", types.NewRef(types.TString), f.Pos, LocalParam)
+		if f.Site != nil {
+			b.vars[f.Site] = id
+		}
+		fn.Params = append(fn.Params, id)
+		b.site = id + 1
 	}
 	for _, v := range f.ResultVars {
 		// named results: locals of the body, zeroed when the type has a
@@ -1887,6 +1897,9 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 	recv := Place{Local: capID}.WithProj(Proj{Kind: ProjDeref})
 	var call Rvalue
 	if mv.Func == nil {
+		if types.Under(mv.Iface).Methods[mv.Index].CallSite {
+			args = append(args, nb.siteArg(pos))
+		}
 		call = &CallIface{Recv: recv, Iface: mv.Iface, Index: mv.Index, Mut: mv.Mut, Args: args, Sig: sig, Pos: pos}
 	} else {
 		m := mv.Func
@@ -1899,7 +1912,11 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 			nb.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: recv, Pos: pos}, true, pos)
 			op = placeOp(Place{Local: r}, m.Recv.Type)
 		}
-		call = &Call{Func: m, Args: append([]Operand{op}, args...)}
+		args = append([]Operand{op}, args...)
+		if m.CallSite {
+			args = append(args, nb.siteArg(pos))
+		}
+		call = &Call{Func: m, Args: args}
 	}
 	if fn.Ret >= 0 {
 		nb.assign(Place{Local: fn.Ret}, call, true, pos)
@@ -1929,4 +1946,17 @@ func (b *builder) storeNamed(pos token.Pos) {
 		ops = append(ops, placeOp(Place{Local: id}, b.fn.Locals[id].Type))
 	}
 	b.assign(ret, &Aggregate{Type: b.fn.RetType, Ops: ops}, true, pos)
+}
+
+// siteArg is the hidden call-site argument of a call at pos of a
+// CallSite function: the caller's own call site when it is a CallSite
+// function too, else a reference to the static string "file.go:line".
+func (b *builder) siteArg(pos token.Pos) Operand {
+	rt := types.NewRef(types.TString)
+	if b.site > 0 {
+		return Operand{Kind: OpCopy, Place: Place{Local: b.site - 1}, Type: rt}
+	}
+	r := b.temp(rt, pos)
+	b.assign(Place{Local: r}, &ConstRef{Op: Operand{Kind: OpConst, Const: constant.MakeString(""), Type: types.TString}, Site: pos}, true, pos)
+	return placeOp(Place{Local: r}, rt)
 }

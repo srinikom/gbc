@@ -389,6 +389,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestTestingReports` (M52 T3, internal/gosrc): the `testing`
+  package's reports (call sites, helpers, `testing.TB`, subtests,
+  cleanups, `FailNow`, skips, `TempDir`, `Setenv`) equal Go's, with and
+  without `-test.v`, for `testdata/gotest/report`.
   `TestScale` (M49 T9, internal/gosrc; `make scale`, skipped unless
   GBC_SCALE=1): times `gbc check` on a generated 201-package module,
   cold, warm and after edits (docs/performance.md), and runs it against

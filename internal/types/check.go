@@ -923,6 +923,17 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		}
 		f.Extern = true // docs/design/0014-stdlib.md
 	}
+	if c.pkgObj.Std && fd.Doc != nil {
+		for _, cm := range fd.Doc.List {
+			switch cm.Text {
+			case "//gbc:callsite":
+				f.CallSite = true
+				f.Site = &Var{Name: "callsite", Type: NewRef(TString), Pos: cm.Pos(), ID: c.id(), Param: true, Owner: f}
+			case "//gbc:helper":
+				f.Helper = true
+			}
+		}
+	}
 	if fd.Recv != nil {
 		if len(fd.Recv.List) != 1 {
 			c.errorf(fd.Recv.Pos(), diag.Type, "method has multiple receivers")
@@ -1053,6 +1064,9 @@ func (c *checker) funcBody(f *Func) {
 	}
 	if f.Recv != nil && f.Recv.Name != "_" {
 		c.scope.Insert(f.Recv.Name, f.Recv)
+	}
+	if f.Site != nil {
+		c.scope.Insert(f.Site.Name, f.Site)
 	}
 	for _, p := range append(append([]*Var(nil), f.Params...), f.ResultVars...) {
 		if p.Name != "_" {

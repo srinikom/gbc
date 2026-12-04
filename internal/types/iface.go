@@ -86,7 +86,14 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 			if sig.Kind == Invalid {
 				continue
 			}
-			add(&IMethod{Name: n.Name, Sig: sig, Mut: mut, Pos: n.Pos()})
+			im := &IMethod{Name: n.Name, Sig: sig, Mut: mut, Pos: n.Pos()}
+			if c.pkgObj.Std && f.Doc != nil {
+				for _, cm := range f.Doc.List {
+					im.CallSite = im.CallSite || cm.Text == "//gbc:callsite"
+					im.Helper = im.Helper || cm.Text == "//gbc:helper"
+				}
+			}
+			add(im)
 		}
 	}
 	sort.Slice(t.Methods, func(i, j int) bool { return t.Methods[i].Name < t.Methods[j].Name })
@@ -531,6 +538,9 @@ func (c *checker) ifaceCall(e *ast.CallExpr, sel *ast.SelectorExpr, it *Type, id
 		c.errorf(sel.Pos(), diag.Mutability, "cannot call mutating method %s.%s through a shared reference %s (use a mut[%s])", it, m.Name, exprStr(sel.X), it)
 	}
 	c.info.Calls[e] = &CallInfo{Kind: CallIface, Recv: sel.X, Iface: it, Index: idx, Mut: m.Mut, Sig: m.Sig}
+	if m.Helper && c.fn != nil && c.fn.Lit == nil {
+		c.fn.CallSite = true // tb.Helper(): see noteHelper
+	}
 	var params []*Var
 	for _, p := range m.Sig.Params {
 		params = append(params, &Var{Name: "_", Type: p})

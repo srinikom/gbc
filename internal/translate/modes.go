@@ -443,6 +443,11 @@ func (t *translator) recvMode(fn *types.Func) mode {
 		if t.ifaceMut[fn] {
 			return mMut
 		}
+		if fn.Pkg() != nil && !t.localPkgs[fn.Pkg()] {
+			if s := stdSigFor(qualifiedName(fn)); s != nil {
+				return s.recv // a standard-library interface (Close(mut))
+			}
+		}
 		return mRef
 	}
 	if fd := t.funcs[fn]; fd != nil {
@@ -458,7 +463,7 @@ func (t *translator) recvMode(fn *types.Func) mode {
 		}
 		return mOwned
 	}
-	if s := loadStdSigs()[qualifiedName(fn)]; s != nil {
+	if s := stdSigFor(qualifiedName(fn)); s != nil {
 		return s.recv
 	}
 	if fn.Pkg() != nil && (fn.Pkg().Path() == "sync" || fn.Pkg().Path() == "sync/atomic") {
@@ -783,7 +788,7 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 		return nil
 	}
 	name := qualifiedName(fn)
-	if s := loadStdSigs()[name]; s != nil {
+	if s := stdSigFor(name); s != nil {
 		return s.params
 	}
 	elemCopy := true

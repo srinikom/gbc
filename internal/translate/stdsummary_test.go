@@ -37,8 +37,31 @@ func TestStdSummaries(t *testing.T) {
 		}
 	}
 	got, want := loadStdSigs(), adHocStdSigs()
-	if len(got) != len(want) {
-		t.Errorf("%d signatures, want %d", len(got), len(want))
+	// The summaries also give the methods of exported interfaces (M52
+	// T3), which the ad hoc reader did not: their receiver is mut when
+	// the method is declared with the mut marker.
+	ifaces := map[string]bool{}
+	for _, path := range stdPkgs {
+		for _, ty := range sums[path].Types {
+			if strings.HasPrefix(ty.Decl, "interface") {
+				ifaces[path+"."+ty.Name] = true
+			}
+		}
+	}
+	for k := range got {
+		if _, ok := want[k]; !ok && !ifaces[k[:strings.LastIndex(k, ".")]] {
+			t.Errorf("%s: not in the ad hoc table and not an interface method", k)
+		}
+	}
+	for k, w := range map[string]stdSig{
+		"io.Closer.Close":   {recv: mMut},
+		"io.Reader.Read":    {params: []mode{mMutView}, recv: mRef, ownFn: []bool{false}},
+		"testing.TB.Errorf": {params: []mode{mRef, mOwned}, recv: mMut, ownFn: []bool{false, false}},
+		"testing.TB.Name":   {recv: mRef},
+	} {
+		if g := got[k]; g == nil || !reflect.DeepEqual(*g, w) {
+			t.Errorf("%s: %+v, want %+v", k, g, w)
+		}
 	}
 	var keys []string
 	for k := range want {

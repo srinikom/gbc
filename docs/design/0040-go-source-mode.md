@@ -1464,6 +1464,67 @@ an internal and an external test file, a `_windows_test.go`, an
 internal files with the package and the external files as a package
 importing it.
 
+### The testing package and call sites (T3, 2026-12-04)
+
+`testing` is a GBC standard-library package
+(`stdlib/_src/testing/testing.go`). A test function receives
+`mut[testing.T]`, so `*testing.T` parameters translate to it. `T`
+is an owned value the runner keeps and lends to the test.
+
+* `t.Run(name, f)` takes `f func(mut[T])`: a borrowing closure, which
+  may use the test's locals. A Go literal passed to it gets the
+  parameter's mode, like the other library callbacks (M37). The
+  callback repair now also matches callbacks with no result.
+* `t.Cleanup(f)` takes an owning closure `*func()`, run last first
+  when the test and its subtests are done.
+* `FailNow` and `SkipNow` (and `Fatal`, `Skip`) panic with a sentinel
+  error. The runner recovers it, so the test function unwinds and its
+  deferred calls run, as with Go's `runtime.Goexit`.
+* `TempDir` (removed at the end) and `Setenv` (restored at the end)
+  register cleanups.
+* `testing.TB` declares the methods above. A helper taking `testing.TB`
+  is passed `mut[testing.TB]` (the methods are `mut` or `ref`; the std
+  summaries now include interface methods, so `io.Closer.Close` is
+  known to be `mut` as well).
+* `testing.Main(tests []InternalTest)` runs a table of `{Name,
+  F *func(mut[T])}` and prints go test's report: "--- FAIL" with the
+  messages, or with `-test.v` the "=== RUN"/"=== NAME" stream. It
+  prints PASS or FAIL and exits 1 on failure. T4 generates the table.
+
+**Call sites.** Go prints the file:line of each `t.Log`/`t.Error`
+call, or of a helper's caller after `t.Helper()`. GBC has no stack to
+read, so the compiler supplies the position (decided 2026-12-04, like
+Rust's `#[track_caller]`):
+
+* `//gbc:callsite` on a standard-library function or interface method
+  makes it a *call-site function*. It gets a hidden last parameter, a
+  `ref[string]` holding "file.go:line" of each call (static storage).
+  The body names it `callsite`.
+* `//gbc:helper` marks `T.Helper` and `TB.Helper`. A declared function
+  that calls one becomes a call-site function too. It passes its own
+  call site on to the call-site functions it calls, so their messages
+  name its caller's line.
+* Calls through `testing.TB` pass the site through a separate
+  trampoline. A call-site function used as a function value, or
+  through an interface that does not mark the method, receives the
+  position of its own declaration.
+* The markers are honoured only in the standard library; elsewhere
+  they are ordinary comments.
+
+Test: `TestTestingReports` (internal/gosrc) runs the test functions
+of `testdata/gotest/report` under GBC's and Go's `testing.Main`, with
+and without `-test.v`. Output is identical apart from durations, and
+both exit 1. That fixture calls each test from a literal, because a
+test function used as a function value keeps Go's modes
+(`*testing.T` owned). The generated runner (T4) does the same.
+
+Limits: a `t.Cleanup` closure cannot capture `t` (the owning closure
+would need it); `var tb testing.TB = t` cannot own the test's `T`
+(pass `t` to a `testing.TB` parameter instead); a test's own `recover()`
+also stops a `FailNow` (Go's Goexit cannot be recovered); a function
+literal that calls `t.Helper()` is not a helper (its calls go through
+a function value).
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every

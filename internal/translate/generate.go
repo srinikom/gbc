@@ -997,7 +997,7 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 		// a standard-library parameter of type *func(...) owns its
 		// closure (time.AfterFunc, context.AfterFunc)
 		if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil {
-			if s := loadStdSigs()[qualifiedName(fn)]; s != nil {
+			if s := stdSigFor(qualifiedName(fn)); s != nil {
 				if i := argIndex(p, e); i >= 0 && i < len(s.ownFn) && s.ownFn[i] {
 					return true
 				}

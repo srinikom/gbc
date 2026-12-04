@@ -90,6 +90,18 @@ type Func struct {
 	Init   bool     // a package's func init() or its variable initializer
 	Extern bool     // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
 
+	// Call sites (M52 T3; 0040 "Call sites"): a CallSite function
+	// receives a hidden argument, the position ("file.go:line") of the
+	// call, like Rust's #[track_caller]. It is declared by a
+	// //gbc:callsite comment in the standard library, which also
+	// declares Site, a ref[string] variable named callsite in the body;
+	// any declared function that calls a Helper function (//gbc:helper:
+	// testing's Helper methods) becomes a CallSite function too, and
+	// passes its own call site on to the CallSite functions it calls.
+	CallSite bool
+	Site     *Var
+	Helper   bool
+
 	// Generics (docs/design/0023-generics.md). Generic is set on a generic
 	// function (never lowered: only its instances are); an instance has
 	// Origin, TArgs and TScope (the scope binding the type parameters).

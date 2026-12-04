@@ -542,6 +542,9 @@ func (b *builder) callArgs(e *ast.CallExpr, ci *types.CallInfo) []Operand {
 	if finishRecv != nil {
 		args = append([]Operand{finishRecv()}, args...)
 	}
+	if f.CallSite {
+		args = append(args, b.siteArg(e.Lparen))
+	}
 	return args
 }
 
@@ -600,6 +603,9 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			recv = b.ifacePlace(ci.Recv)
 		}
 		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
+		if types.Under(ci.Iface).Methods[ci.Index].CallSite {
+			args = append(args, b.siteArg(e.Lparen))
+		}
 		return &CallIface{Recv: recv, Iface: ci.Iface, Index: ci.Index, Mut: ci.Mut, Args: args, Sig: ci.Sig, Pos: e.Pos()}
 	case types.CallConversion:
 		a := e.Args[0]

@@ -2,6 +2,7 @@ package translate
 
 import (
 	"go/ast"
+	"strings"
 	"sync"
 )
 
@@ -31,7 +32,7 @@ type stdSig struct {
 var (
 	stdOnce sync.Once
 	stdSigs map[string]*stdSig // "strings.Index", "bufio.Scanner.Text"
-	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "context", "slices", "sort", "maps"}
+	stdPkgs = []string{"math", "strconv", "strings", "unicode", "unicode/utf8", "io", "os", "bufio", "time", "context", "slices", "sort", "maps", "testing"}
 )
 
 // loadStdSigs gives the GBC signatures of the embedded standard library
@@ -61,6 +62,21 @@ func loadStdSigs() map[string]*stdSig {
 		}
 	})
 	return stdSigs
+}
+
+// stdSigFor returns the GBC signature of the standard-library function
+// or method with the qualified name (qualifiedName). Go declares some
+// methods on an unexported embedded type that GBC's library declares on
+// the exported one: testing's T, B and F share common's methods.
+func stdSigFor(name string) *stdSig {
+	sigs := loadStdSigs()
+	if s := sigs[name]; s != nil {
+		return s
+	}
+	if m, ok := strings.CutPrefix(name, "testing.common."); ok {
+		return sigs["testing.T."+m]
+	}
+	return nil
 }
 
 // typeMode classifies a GBC parameter type expression.
