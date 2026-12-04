@@ -1,0 +1,13 @@
+gbc.hints:1: an entry before any "IMPORT/PATH@VERSION" header
+gbc.hints:2: "example.com/a": want IMPORT/PATH@VERSION
+gbc.hints:3: "example.com/a@1.0.0": the version must start with v
+gbc.hints:5: missing name after func
+gbc.hints:6: want TARGET //gbc:NAME [ARGS], got "func F"
+gbc.hints:7: directive //gbc: has no name
+gbc.hints:8: unknown target "frob": want func, type, field or method
+gbc.hints:9: bad receiver "(T.M": want (T).M or (*T).M
+gbc.hints:10: want field T.f, got "T"
+gbc.hints:11: want method I.M, got "M"
+gbc.hints:12: bad name "a.b"
+gbc.hints:13: want TARGET //gbc:NAME [ARGS], got "func F gbc:shared"
+gbc.hints:14: example.com/b is listed twice (first at line 4)

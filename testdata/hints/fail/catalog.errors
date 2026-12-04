@@ -1,0 +1,8 @@
+gbc.hints:2: unknown directive //gbc:shard (did you mean //gbc:shared?)
+gbc.hints:3: //gbc:clone applies to a statement, which a hint cannot address
+gbc.hints:4: //gbc:take applies to a statement, which a hint cannot address
+gbc.hints:5: //gbc:weak applies to a field, not a type
+gbc.hints:6: //gbc:param applies to a function, not a field
+gbc.hints:7: //gbc:shared applies to a type, not an interface method
+gbc.hints:8: unknown directive //gbc:frobnicate
+gbc.hints:9: //gbc:shared: no argument or sync expected

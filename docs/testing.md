@@ -361,6 +361,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestTranslateWriteIdempotent` (M48 T20) runs `gbc translate -w` on
   copies of fixtures: only directive lines added, gofmt-stable, a
   second run changes nothing, and `go build` still passes.
+  `TestParseHints` and `TestHintsFail` (M50 T5, internal/directive):
+  `testdata/hints/ok.hints` uses every target form;
+  `testdata/hints/fail/NAME.hints` give exactly the errors in
+  `NAME.errors` (syntax, versions, duplicate sections, catalog names,
+  placements and arguments).
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

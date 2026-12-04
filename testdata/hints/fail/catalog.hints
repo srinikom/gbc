@@ -1,0 +1,9 @@
+example.com/lib@v1.0.0
+	func F //gbc:shard
+	func F //gbc:clone
+	func F //gbc:take
+	type T //gbc:weak
+	field T.f //gbc:param x=own
+	method I.M //gbc:shared
+	func F //gbc:frobnicate
+	type T //gbc:shared atomic

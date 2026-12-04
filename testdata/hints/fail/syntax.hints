@@ -1,0 +1,14 @@
+	func F //gbc:param x=own
+example.com/a
+example.com/a@1.0.0
+example.com/b@v1.0.0
+	func  //gbc:recv ref
+	func F
+	func F //gbc:
+	frob F //gbc:shared
+	func (T.M //gbc:recv ref
+	field T //gbc:weak
+	method M //gbc:mut
+	type a.b //gbc:shared
+	func F gbc:shared
+example.com/b@v1.0.0

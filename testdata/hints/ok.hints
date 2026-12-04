@@ -1,0 +1,16 @@
+# gbc.hints: every target form (M50 T5, TestParseHints)
+example.com/lib/tree@v1.4.0
+	func (*Tree).Insert   //gbc:param n=own
+	func (*Tree).Len      //gbc:recv ref
+	func (Tree).Root      //gbc:result borrows(t)
+	type Node             //gbc:shared
+
+	field Node.parent     //gbc:weak
+	method Store.Put      //gbc:mut
+	func Dump             //gbc:unsupported "uses reflect"
+
+# a second package of another module
+example.com/other/pool@v0.3.1-0.20240101000000-abcdef123456
+	type Pool    //gbc:shared sync
+	field Pool.mu   //gbc:guards items free // the free list too
+	func (*File).Close   //gbc:closer
