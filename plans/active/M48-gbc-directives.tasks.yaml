@@ -171,17 +171,23 @@ tasks:
     deps: [T1]
     acceptance:
       - "tokenizer holding a sub-slice of its input"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "edc37c4: borrowsdir.go (planBorrowsDirs, constructors S/*S -> func New[a lifetime](...) S[a], constructor parameters take the lifetime, one-variable rule for results), lifetimes.go (constructor results and returned &S{} allowed, error when nothing borrowed is stored); 0040 '//gbc:borrows (T14)'"
+      - "tokenizer holding a sub-slice of its input: testdata/gosrc/borrows_struct.go, TestBorrowsStruct: go run's output; Tokenizer[a lifetime] with src view[byte, a], NewTokenizer[a lifetime](src view[byte, a]) Tokenizer[a], Next() (view[byte, a], bool): PASS"
+      - "errors: testdata/translate/fail/borrows_bad.go (constructor result copied, struct never storing borrowed data): TestTranslateFail/borrows_bad PASS"
+      - "make check green 2026-12-03 on edc37c4 (translator-only change)"
   - id: T15
     description: "`//gbc:closer` on a `Close` method. Rule (review Q3): called at end of scope unless the program already called it; a hidden closed flag makes `Close` idempotent"
     deps: [T1]
     acceptance:
       - "fixtures: called explicitly, via `defer`, not called (auto-closed, same output as correct Go), called twice"
       - "panic and early-return paths"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T16
     description: "`//gbc:unsupported \"why\"` on a function: not compiled; any reachable call is a compile error with the reason and call chain (review Q10)"
