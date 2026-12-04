@@ -33,7 +33,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `gbc build`. Pruning (M50 T8) removes only unreachable functions
   and methods of dependencies: a type or package-level variable whose
   declaration uses `reflect` or `unsafe` still blocks the build, and the
-  main module is translated whole. `gbc.hints` (M50 T6)
+  main module is translated whole. A reachable function using
+  `reflect`, `unsafe` or cgo is an error with its call chain (M50 T9),
+  even when the use is only through an interface conversion's method
+  set; a dependency's fix is a gbc-tagged twin in a fork of the module.
+  `gbc.hints` (M50 T6)
   applies only to packages of other modules (a main-module package
   uses comments), a hint is never reported as unneeded (only a version
   change marks a section stale), and a dependency's error that only a

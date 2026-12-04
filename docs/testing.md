@@ -384,6 +384,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestUnsupportedReached`, `TestMissingStdlibChain` (M50 T9):
+  reachable reflect, unsafe or cgo use is one error with the call
+  chain; the hint and twin remedies.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

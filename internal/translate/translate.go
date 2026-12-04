@@ -232,6 +232,7 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 		return nil, t, err
 	}
 	t.checkUnsupported()
+	t.checkUnsupportedUses()
 	res := t.run()
 	t.hintFixes(res)
 	return res, t, nil
@@ -261,6 +262,9 @@ type translator struct {
 	// only their bodies used (unsupported.go)
 	unsupportedFns map[*types.Func]*unsupportedFn
 	droppedImports map[*ast.ImportSpec]bool
+	// reached: reachable bodies and initializers with their call chains
+	// (uses.go, M50 T9)
+	reached map[ast.Node]*reachNode
 	// pruned: unreachable declarations of dependency packages, by file
 	// (prune.go, M50 T8)
 	pruned map[int][]*ast.FuncDecl
@@ -708,6 +712,11 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		}
 	} else if h, f := t.unsupportedHint(pos, d.msg); h != "" {
 		msg, fix = msg+" ("+h+")", f
+	}
+	if strings.Contains(d.msg, "is not provided by GBC's package") {
+		if c := t.reachedBy(pos); c != "" {
+			msg += "; reached" + c // M50 T9
+		}
 	}
 	return Diag{Pos: t.fset.Position(pos), Msg: msg, Fix: fix}
 }

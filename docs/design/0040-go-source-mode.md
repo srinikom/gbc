@@ -1257,6 +1257,37 @@ checks that the lowered file has no `Kind`, `Type` or `reflect`, and
 that calling `lib.Kind` or adding a broken unused function to `main`
 is reported.
 
+### Unsupported code reached from main (T9, 2026-12-04)
+
+A reachable function (T8's reachability) that uses `unsafe`, `reflect`
+or cgo is one error at its first such use, naming the call chain and
+the remedy (`translate/uses.go`), instead of the checker's errors at
+the import and at every use:
+
+```
+example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which depends on the Go runtime/GC and GBC does not support (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)
+```
+
+A function GBC's standard library does not provide is still reported
+by the checker on the lowered code (only it knows which calls the
+translator rewrites, such as `sort.SliceStable`); its error gains
+`; reached (main → shout)`. A `//go:build !gbc` file is skipped: its
+gbc-tagged twin is what GBC compiles.
+
+Remedies: a `//gbc:unsupported` directive (in source, or a hint for a
+dependency) replaces the function: its body is not compiled, and the
+error moves to the program's own use, with the stated reason
+(`call of lib.Equal, which is //gbc:unsupported: "uses reflect" (main
+→ same → lib.Equal)`), where the programmer can remove the call. A
+reachable unsupported function is still an error (M48 T16); only
+unreachable ones build. A gbc-tagged twin replaces it with GBC code: for
+a dependency, in a fork of the module used through `replace`.
+
+Fixture: `testdata/gosrc/unsup` (`lib` with `reflect.DeepEqual`;
+`twin`, the fork with `equal_gbc.go`; `app`); `TestUnsupportedReached`
+(rejected, hint, twin builds and prints what `go run` prints) and
+`TestMissingStdlibChain`.
+
 ### Hints file format (T5, 2026-12-04)
 
 Decision 6 made concrete. `gbc.hints` sits next to the main module's

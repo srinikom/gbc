@@ -21,18 +21,26 @@ import (
 // type's method set reachable.
 
 // reachableFuncs returns the functions and methods reachable from the
-// program's roots. Unsupported functions are reached but not walked
-// (their bodies are dropped).
+// program's roots.
 func (t *translator) reachableFuncs() map[*types.Func]bool {
+	return t.reachWalk(nil)
+}
+
+// reachWalk walks the code reachable from the program's roots, calling
+// visit (if not nil) on every node of each reachable body or variable
+// initializer with the reachNode that reached it (its call chain), and
+// returns the reachable functions. Unsupported functions are reached but
+// not walked (their bodies are dropped).
+func (t *translator) reachWalk(visit func(r *reachNode, n ast.Node)) map[*types.Func]bool {
 	seen := map[*types.Func]bool{}
-	var work []ast.Node
-	reach := func(fn *types.Func) {
+	var work []*reachNode
+	reach := func(fn *types.Func, from *reachNode) {
 		if seen[fn] {
 			return
 		}
 		seen[fn] = true
 		if fd := t.funcs[fn]; fd != nil && fd.Body != nil {
-			work = append(work, fd.Body)
+			work = append(work, &reachNode{name: t.chainName(fn), from: from, body: fd.Body, fn: fn})
 		}
 	}
 	isMain := t.pkg.Name() == "main"
@@ -48,29 +56,42 @@ func (t *translator) reachableFuncs() map[*types.Func]bool {
 				case d.Recv == nil && d.Name.Name == "init":
 					seen[fn] = true
 					if d.Body != nil {
-						work = append(work, d.Body)
+						work = append(work, &reachNode{name: t.chainName(fn), body: d.Body, fn: fn})
 					}
 				case fn.Pkg() != t.pkg:
 				case isMain && d.Recv == nil && d.Name.Name == "main":
-					reach(fn)
+					reach(fn, nil)
 				case !isMain && fn.Exported() && (d.Recv == nil || exportedRecv(fn)):
-					reach(fn)
+					reach(fn, nil)
 				}
 			case *ast.GenDecl:
-				if d.Tok == token.VAR {
-					for _, s := range d.Specs {
-						work = append(work, s)
+				if d.Tok != token.VAR {
+					continue
+				}
+				for _, sp := range d.Specs {
+					vs := sp.(*ast.ValueSpec)
+					name := "var " + vs.Names[0].Name
+					if v := t.info.Defs[vs.Names[0]]; v != nil && v.Pkg() != t.pkg {
+						name = "var " + v.Pkg().Name() + "." + vs.Names[0].Name
 					}
+					work = append(work, &reachNode{name: name, body: vs})
 				}
 			}
 		}
 	}
 	msets := map[types.Type]*types.MethodSet{}
 	for i := 0; i < len(work); i++ {
-		ast.Inspect(work[i], func(n ast.Node) bool {
+		r := work[i]
+		ast.Inspect(r.body, func(n ast.Node) bool {
+			if n == nil {
+				return true
+			}
+			if visit != nil {
+				visit(r, n)
+			}
 			if id, ok := n.(*ast.Ident); ok {
 				if fn, ok := t.info.Uses[id].(*types.Func); ok {
-					reach(fn.Origin())
+					reach(fn.Origin(), r)
 				}
 				return true
 			}
@@ -96,7 +117,7 @@ func (t *translator) reachableFuncs() map[*types.Func]bool {
 			}
 			for i := 0; i < ms.Len(); i++ {
 				if fn, ok := ms.At(i).Obj().(*types.Func); ok {
-					reach(fn.Origin())
+					reach(fn.Origin(), r)
 				}
 			}
 			return true

@@ -2,6 +2,7 @@ package gosrc
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
@@ -157,5 +158,57 @@ func TestPruneUnreachable(t *testing.T) {
 	edit(t, filepath.Join(dir, "app", "main.go"), "func main() {\n", "func unused() {\n\ts := []int{1}\n\tu := s\n\tfmt.Println(s, u)\n}\n\nfunc main() {\n")
 	if r := Compile([]string{filepath.Join(dir, "app")}, Options{Cache: "off"}); r.OK() || !strings.Contains(r.Diags.String(), "s is used after it was moved") {
 		t.Errorf("the main module is not pruned: want the unused function's error, got\n%s", r.Diags)
+	}
+}
+
+// TestUnsupportedReached (M50 T9, testdata/gosrc/unsup): main reaches a
+// dependency's reflect code through same. Rejected: one diagnostic at
+// the use, naming the call chain and the remedy (no import or
+// "undefined: reflect" errors). A //gbc:unsupported hint replaces the
+// function: its body is not compiled and the error moves to the
+// program's call, with the hint's reason. The module's fork with a
+// gbc-tagged twin (replace ../twin) builds and prints what go run
+// prints.
+func TestUnsupportedReached(t *testing.T) {
+	const fixture = "../../testdata/gosrc/unsup"
+	res := Compile([]string{fixture + "/app"}, Options{Cache: "off"})
+	want := `example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which depends on the Go runtime/GC and GBC does not support (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)`
+	if got := strings.TrimSpace(res.Diags.String()); got != want {
+		t.Errorf("rejected:\n got %s\nwant %s", got, want)
+	}
+
+	dir := copyTree(t, fixture)
+	app := filepath.Join(dir, "app")
+	if err := os.WriteFile(filepath.Join(app, "gbc.hints"), []byte("example.com/ulib@v0.4.0\n\tfunc Equal //gbc:unsupported \"uses reflect\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := Compile([]string{app}, Options{Cache: "off"})
+	if got := r.Diags.String(); strings.Count(got, "error") != 1 || !strings.Contains(got, `main.go:11:37: error[translate]: call of lib.Equal, which is //gbc:unsupported: "uses reflect" (main → same → lib.Equal)`) {
+		t.Errorf("hint:\n%s", got)
+	}
+
+	dir = copyTree(t, fixture)
+	app = filepath.Join(dir, "app")
+	edit(t, filepath.Join(app, "go.mod"), "=> ../lib", "=> ../twin")
+	r = Compile([]string{app}, Options{Cache: "off"})
+	if !r.OK() {
+		t.Fatalf("twin:\n%s", r.Diags)
+	}
+	if got, want := buildRun(t, r), goRunDir(t, app); !bytes.Equal(got, want) {
+		t.Errorf("twin: gbc printed %q, want %q", got, want)
+	}
+}
+
+// TestMissingStdlibChain (M50 T9): a function GBC's standard library
+// does not provide is reported by the checker with the call chain.
+func TestMissingStdlibChain(t *testing.T) {
+	dir := t.TempDir()
+	src := "package main\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\nfunc shout(s string) string { return strings.Title(s) }\n\nfunc main() { fmt.Println(shout(\"hi\")) }\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := Compile([]string{filepath.Join(dir, "main.go")}, Options{Cache: "off"})
+	if got := r.Diags.String(); !strings.Contains(got, "strings.Title is not provided by GBC's package strings (docs/design/0014-stdlib.md); reached (main → shout)") {
+		t.Errorf("diagnostics:\n%s", got)
 	}
 }
