@@ -9,9 +9,11 @@
 package gosrc
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"io"
 	"os"
@@ -97,7 +99,7 @@ func Compile(paths []string, opts Options) *Result {
 	lowerTime := time.Since(start)
 	if err != nil {
 		if opts.Lang == "go" {
-			return failed(err.Error())
+			return goErrors(err)
 		}
 		// auto: a package in Go syntax that is not a valid Go program
 		// is compiled as GBC (GBC library signatures, M53 ends this)
@@ -266,6 +268,36 @@ func compileGBC(paths []string, ov frontend.Overlay, opts Options) *driver.Resul
 	return driver.CompilePathsOverlay(paths, ov)
 }
 
+// goErrors reports a failed lowering of input known to be Go: go/types'
+// errors and syntax errors each at its Go position (category type or
+// syntax, a tab-indented continuation as a note), anything else as one
+// error (M53 T6).
+func goErrors(err error) *Result {
+	r := failed("")
+	var te *translate.GoTypeError
+	var se scanner.ErrorList
+	switch {
+	case errors.As(err, &te) && len(te.Errs) > 0:
+		for _, e := range te.Errs {
+			pos := e.Fset.Position(e.Pos)
+			if n := len(r.Diags.Items); n > 0 && strings.HasPrefix(e.Msg, "\t") {
+				d := &r.Diags.Items[n-1]
+				d.Notes = append(d.Notes, diag.Note{Pos: pos, Msg: strings.TrimSpace(e.Msg)})
+				continue
+			}
+			r.Diags.Add(pos, diag.Type, e.Msg)
+		}
+	case errors.As(err, &se) && len(se) > 0:
+		for _, e := range se {
+			r.Diags.Add(e.Pos, diag.Syntax, e.Msg)
+		}
+	default:
+		r.Diags.Add(token.Position{}, diag.Syntax, err.Error())
+	}
+	r.Lang = translate.LangGo
+	return r
+}
+
 func failed(msg string) *Result {
 	fset := token.NewFileSet()
 	d := diag.NewList(fset)
@@ -274,6 +306,11 @@ func failed(msg string) *Result {
 	}
 	return &Result{Result: &driver.Result{Fset: fset, Diags: d, Timing: map[string]time.Duration{}}}
 }
+
+// Detect reports the language -lang=auto reads paths in, without the
+// fallback to GBC for Go syntax that fails Go's type check (which M53
+// ends): the fixture harness compiles with it (M53 T6).
+func Detect(paths []string) translate.Lang { return detect(paths) }
 
 // detect reads the root package's files as the go command selects them
 // (without the gbc tag) and applies translate.DetectLang. Anything it

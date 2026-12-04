@@ -427,6 +427,18 @@ type translator struct {
 	warnSeen  map[string]bool
 }
 
+// GoTypeError is the Go type check's failure: the input is not a valid
+// Go program. Errs holds go/types' errors in the order reported (a
+// message starting with a tab continues the error before it), so that
+// callers that know the input is Go (gbc -lang go, the fixture
+// harness) can report each at its position (M53 T6).
+type GoTypeError struct {
+	Errs []types.Error
+	msg  string
+}
+
+func (e *GoTypeError) Error() string { return e.msg }
+
 func (t *translator) typecheck() error {
 	t.info = &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
@@ -437,12 +449,18 @@ func (t *translator) typecheck() error {
 		Scopes:     map[ast.Node]*types.Scope{},
 	}
 	var errs []string
+	var terrs []types.Error
 	check := func(std types.Importer) {
 		imp := &modImporter{local: map[string]*types.Package{}, std: std}
 		t.pkgs, t.localPkgs = nil, map[*types.Package]bool{}
 		start := 0
 		for _, sp := range t.srcPkgs {
-			conf := types.Config{Importer: imp, Error: func(err error) { errs = append(errs, err.Error()) }}
+			conf := types.Config{Importer: imp, Error: func(err error) {
+				errs = append(errs, err.Error())
+				if te, ok := err.(types.Error); ok {
+					terrs = append(terrs, te)
+				}
+			}}
 			files := t.files[start : start+len(sp.files)]
 			start += len(sp.files)
 			pkg, _ := conf.Check(sp.path, t.fset, files, t.info)
@@ -454,13 +472,13 @@ func (t *translator) typecheck() error {
 	check(importer.Default())
 	if len(errs) > 0 {
 		// retry with the source importer (no export data available)
-		errs = nil
+		errs, terrs = nil, nil
 		t.info.Types, t.info.Defs, t.info.Uses = map[ast.Expr]types.TypeAndValue{}, map[*ast.Ident]types.Object{}, map[*ast.Ident]types.Object{}
 		t.info.Selections, t.info.Implicits, t.info.Scopes = map[*ast.SelectorExpr]*types.Selection{}, map[ast.Node]types.Object{}, map[ast.Node]*types.Scope{}
 		check(importer.ForCompiler(t.fset, "source", nil))
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("the input is not a valid Go program:\n\t%s", strings.Join(errs, "\n\t"))
+		return &GoTypeError{Errs: terrs, msg: fmt.Sprintf("the input is not a valid Go program:\n\t%s", strings.Join(errs, "\n\t"))}
 	}
 	for i, p := range t.pkgs[:len(t.pkgs)-1] {
 		if p.Name() == "main" {
