@@ -1037,7 +1037,9 @@ resolves. "GBC decisions" gives the GBC form of every top-level function
 and type of the translation, at the Go line it came from: inferred
 parameter and receiver modes, lifetimes, `rc[cell[T]]` fields. File
 names are relative to the working directory. `-emit-gbc` (or `-o DIR`)
-keeps the old output (T22).
+keeps the old output (T22): `TestEmitGBCGoldens` (`cmd/gbc`) runs the
+built command on every translate input, with the flags its `// flags:`
+line names, and compares the output with its `.gbc.golden`.
 
 Goldens: `testdata/translate/*.report.golden` and
 `testdata/translate/suggest/*.report.golden` (`TestTranslateReport`).

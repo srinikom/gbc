@@ -357,6 +357,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestTranslateWriteIdempotent` (M48 T20) runs `gbc translate -w` on
   copies of fixtures: only directive lines added, gofmt-stable, a
   second run changes nothing, and `go build` still passes.
+  `TestEmitGBCGoldens` (`cmd/gbc`, M48 T22) runs `gbc translate
+  -emit-gbc` on every translate input and compares with its
+  `.gbc.golden`.
   `TestTranslatePin` (M48 T21) checks the pins `gbc translate -pin`
   writes for `testdata/translate/write/pinlib`'s exported API.
   `TestTranslateReport` (M48 T19) compares `gbc translate`'s default
