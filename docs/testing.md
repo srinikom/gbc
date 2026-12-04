@@ -348,6 +348,9 @@ README.md §Testing and `make help`. Fixture conventions:
   whose imported `ring` package has two twin pairs (one aligned by
   `//gbc:result` on the Go twin, one replacing `reflect`), against
   `go run .`.
+  `TestVetPairs` (`internal/gbcvet`, M48 T18) runs `gbc vet`'s check on
+  the `mixed` and `twinlib` pairs (no findings) and on
+  `testdata/gbcvet/missing` (three findings).
   `TestGoSourceDiagPositions` (M47 T6) compiles the 14 `translate/fail`
   programs and the `testdata/gosrc/fail` modules (`pkgerr`: an error in
   an imported package; `twinmodes`: twins with different modes) through

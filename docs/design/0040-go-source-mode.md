@@ -825,7 +825,28 @@ on `func (r *Ring) Window() ([]int, []int)` lowers it to
 `(r ref[Ring]) Window() (view[int], view[int])`, which the GBC twin then
 declares. Typical uses: Go code built on what GBC rejects (`reflect`,
 `unsafe`), and code needing GBC types the directives do not produce.
-`gbc vet` checking the exported API of each pair is T18.
+`gbc vet` (T18) checks the exported API of each pair.
+
+### gbc vet (T18, 2026-12-03)
+
+`gbc vet dir` (or `dir/...` for every package below it, skipping
+`testdata`, `vendor` and hidden directories) compares, per package
+directory, the files only gbc selects (`//go:build gbc`) with the files
+only the go command selects (`//go:build !gbc`). They must declare the
+same exported functions, methods (of exported types), types, variables
+and constants, with equal signatures once modes are erased: `ref[T]`,
+`mut[T]` and `*T` are `T`, `view[T]` and `mutview[T]` are `[]T`, and
+lifetime arguments and parameters are dropped. Each difference is an
+`error[vet]` at the declaration (`func Max has no gbc twin`, `func
+Spread has no Go twin`, `func Mean differs from its Go twin at
+stats_go.go:13 with modes erased: func([]float64) (float64) here,
+func([]float64) (float64, bool) there`), and the exit status is 1.
+Unexported declarations are not compared (the twin check at lowering,
+M47 T5, already compares every function both declare).
+
+Fixtures: `internal/gbcvet` `TestVetPairs` (the `mixed` and `twinlib`
+pairs match; `testdata/gbcvet/missing` reports a function missing on
+each side and a different signature).
 
 Fixtures: `testdata/gosrc/twinlib` (`TestTwinLibrary`: a module whose
 `ring` package has two pairs, `Window` with the directive and `Same`

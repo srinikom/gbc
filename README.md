@@ -66,7 +66,8 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
   `func (r *Ring) Window() ([]int, []int)` lower to
   `func (r ref[Ring]) Window() (view[int], view[int])`). A mismatch is
   reported at the Go declaration with both signatures
-  (`testdata/gosrc/twinlib`, `testdata/gosrc/mixed`).
+  (`testdata/gosrc/twinlib`, `testdata/gosrc/mixed`);
+  `gbc vet ./...` checks that every pair declares the same exported API.
 * Builds of Go input carry `#line` directives and `-g`: debuggers,
   addr2line and sanitizer reports name Go lines.
 * Lowered packages are cached with the object cache; `gbc build -x`

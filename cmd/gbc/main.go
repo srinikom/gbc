@@ -29,6 +29,7 @@ import (
 
 	"gbc/internal/codegen"
 	"gbc/internal/driver"
+	"gbc/internal/gbcvet"
 	"gbc/internal/gosrc"
 	"gbc/internal/translate"
 )
@@ -122,6 +123,9 @@ commands:
   ir       print the intermediate representation
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)
+  vet      check each package's gbc/!gbc twin files declare the same
+           exported API, modes erased (dir or dir/...;
+           docs/design/0040-go-source-mode.md decision 5)
   translate  translate a Go package and its module's imports to GBC
              (-o dir: write files there; -clone: allow clones that
              differ from Go's sharing; -rc: share aliased pointers
@@ -178,6 +182,10 @@ func main() {
 	cmd := os.Args[1]
 	if cmd == "translate" {
 		translateCmd(os.Args[2:])
+		return
+	}
+	if cmd == "vet" {
+		vetCmd(os.Args[2:])
 		return
 	}
 	if cmd == "clean" {
@@ -359,4 +367,23 @@ func parseSize(s string) (int64, bool) {
 		return 0, false
 	}
 	return n * mult, true
+}
+
+// vetCmd runs gbc vet: the twin pairs of the named packages
+// (internal/gbcvet). Exit status 1 when a pair differs.
+func vetCmd(args []string) {
+	if len(args) == 0 {
+		args = []string{"."}
+	}
+	fs, err := gbcvet.Vet(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gbc vet:", err)
+		os.Exit(2)
+	}
+	for _, f := range fs {
+		fmt.Fprintf(os.Stderr, "%s: error[vet]: %s\n", f.Pos, f.Msg)
+	}
+	if len(fs) > 0 {
+		os.Exit(1)
+	}
 }
