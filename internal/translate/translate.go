@@ -102,6 +102,9 @@ type Result struct {
 	// Pins are the pins of exported API's inferred modes, with
 	// Options.Pin and no errors (gbc translate -pin writes them).
 	Pins []Fix
+	// Summaries are the translated packages' summaries, in package order
+	// (summary.go, M49 T2).
+	Summaries []*Summary
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
@@ -552,6 +555,7 @@ func (t *translator) run() *Result {
 	if t.opts.Pin && len(res.Errors) == 0 {
 		res.Pins = t.apiPins()
 	}
+	res.Summaries = t.summaries(res)
 	return res
 }
 

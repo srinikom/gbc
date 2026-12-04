@@ -389,6 +389,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestSummaryRoundTrip`, `TestSummaryContents` (M49 T2,
+  internal/translate): package summaries are deterministic, round-trip,
+  and are hash- and version-checked.
   `TestEcosystem` (M50 T11, `make ecosystem`, network; not in make
   check): every package of the corpus in ecosystem/corpus.txt
   against ecosystem/manifest.txt (docs/ecosystem.md); `TestEcoStatus`

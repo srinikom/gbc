@@ -1532,6 +1532,43 @@ Proposed rules for M49 (decision needed, T1 review):
 Each is a weakening of today's results; the fixtures that change are
 listed by T3 ("translate identically to the whole-program analysis").
 
+## Implementation notes (M49)
+
+The human accepted the inventory above and its three rules on
+2026-12-04.
+
+### Summary format (T2, 2026-12-04)
+
+`translate.Summary` (`internal/translate/summary.go`) is one package's
+summary: what its importers read. `Result.Summaries` holds one per
+translated package.
+
+* **Contents.** Each summary holds:
+  * the exported functions and methods (of exported types), keyed `F`
+    or `T.M`, with their lowered GBC signature, and two flags: used as
+    a function value, and the `//gbc:unsupported` reason;
+  * the exported types, with their GBC declaration, sharing
+    (`rc`/`sync`) and closer flag;
+  * the exported variables, with their type and atomic plan;
+  * the mutating interface methods.
+
+  Signatures are taken from the lowered GBC, since that is what an
+  importer's lowered code must agree with. Unexported names are left
+  out (rule 2: nothing unexported crosses a package).
+* **Encoding.** Indented JSON, every list sorted, with `version`
+  (`SummaryVersion`) and `hash`: the hex SHA-256 of the encoding with
+  the hash empty. `DecodeSummary` rejects another version and a hash
+  mismatch.
+
+Tests:
+* `TestSummaryRoundTrip` translates every module fixture twice and
+  requires:
+  * identical bytes from the two translations;
+  * a decode and re-encode that gives the same bytes;
+  * a changed signature to fail the hash check;
+  * version 0 to be refused.
+* `TestSummaryContents` checks the entries of a small library.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
