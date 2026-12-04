@@ -53,7 +53,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			// a value read out of a captured variable in a borrowing
 			// closure (an rc field: for e := lst.head): the same exact
 			// clone as outside a closure
-			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
+			pos := t.goPos(outs, d.file, d.off)
+			if t.moveSite(pos) {
+				continue // //gbc:move: the move stands, moving out is an error
+			}
+			e = t.outermostPlaceAt(pos)
 		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case refAsValue(d.msg):

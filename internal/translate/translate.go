@@ -805,7 +805,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			adv, f := t.shareAdvice(t.typeOf(e), moved, t.fset.Position(pos))
 			msg, fix = msg+"; "+adv, f
 		}
-	} else if strings.HasPrefix(d.msg, "cannot move out of") && t.moveSite(pos) {
+	} else if (strings.HasPrefix(d.msg, "cannot move out of") || strings.HasPrefix(d.msg, "cannot move captured variable")) && t.moveSite(pos) {
 		// a move the source asserts (//gbc:move) out of a place GBC
 		// cannot move from: GBC's own error, no copy advice
 		msg = d.msg + " (//gbc:move)"

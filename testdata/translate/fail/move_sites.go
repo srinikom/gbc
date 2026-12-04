@@ -57,4 +57,14 @@ func main() {
 	u := "copied"
 	v := u
 	fmt.Println(u, v)
+
+	// a marked move of a captured variable in a closure that may be
+	// called again
+	w := "captured"
+	f := func() int {
+		//gbc:move
+		x := w // CANNOT "cannot move captured variable w out of a borrowing closure"
+		return len(x)
+	}
+	fmt.Println(f(), f())
 }
