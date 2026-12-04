@@ -69,8 +69,13 @@ tasks:
     deps: [T4]
     acceptance:
       - "decision and inventory"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "decision and inventory: docs/design/0014-stdlib.md, table of runtime-facing packages (e1abd18): math and runtime converted to Go with externs in gbc-tagged extern_gbc.go (Go twins call Go's math or panic); syscall/time/os externs gbc-tagged (T4); fmt, errors, sync, sync/atomic, iter are compiler built-ins with no source to convert; channels/goroutines/select are language; testing, testing/fstest, testing/iotest stay GBC while M52 changes them (revisit at M52 close-out); maps, context, bufio, os/exec, os/signal, io/fs stay GBC"
+      - "exported signatures of math and runtime identical to the GBC originals; TestLoweredCurrent PASS; TestRunFixtures/(sched_gosched|std_math|std_strconv|std_sort) and TestStdDifferential PASS"
+      - "make check at 612a192: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(std_math|sched_gosched|std_strconv|testing)' at 612a192: ok"
   - id: T6
     description: "Convert the fixtures to Go + directives: run, fail (every `// ERROR` line re-anchored to the Go line and directive), sched, pkgs. The 39 `// gocompat` fixtures switch from the GBC path to the Go path here (until now read as GBC, M47 review)."
     deps: [T2]

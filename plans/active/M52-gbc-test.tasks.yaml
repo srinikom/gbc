@@ -62,7 +62,9 @@ tasks:
     deps: [T3]
     acceptance:
       - "run under tsan"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence:
       - "decision needed (progress/M52 Blockers, 2026-12-04): parallel subtests resume after the parent test function returns, but t.Run's closure borrows the parent's frame"
       - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
@@ -85,12 +87,14 @@ tasks:
     deps: [T3]
     acceptance:
       - "fixture passes and fails like `go test`"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
     evidence:
-      - "decision needed (progress/M52 Blockers, 2026-12-04): the GBC form of f.Fuzz: GBC has no reflection and assertions from any only borrow, so the typed fuzz callback needs a translator adapter, a generated runner dispatch or consuming assertions"
-      - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
+      - "7f1b890 (worktree agent): F with Add and Fuzz(ff func(mut[T], ref[[]any]), types ...string) //gbc:callsite; translator adapter internal/translate/fuzz.go (f.Fuzz literal -> adapter unpacking the seed values, Go type names supplied); corpus files (testdata/fuzz/FuzzX) decoded at gbc test time (internal/gotest/corpus.go, Go's messages); fuzz targets run after tests, before examples"
+      - "TestGbcTestFuzz: testdata/gotest/fuzz output equal to go test -vet=off, plain, -v, -run; translator rejects (testdata/translate/fail/fuzz.go, fuzz_f_inside.go); TestGoTestParity: discover's fuzz target now equal (knownDiffs entry removed)"
+      - "fix found on the way: 932bda3 (box helper only in a !gbc twin), progress/maintenance.md"
+      - "make check at 612a192: green (rc=0, 2026-12-04); make sanitize RUN=...testing at 612a192: ok; GBC_SANITIZE=1 go test ./internal/gotest -run TestGbcTestFuzz: ok"
   - id: T9
     description: "`testing/fstest` and `testing/iotest` in the standard library."
     deps: [T3]
