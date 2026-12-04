@@ -5,24 +5,36 @@ tasks:
     deps: []
     acceptance:
       - "list reviewed by the human"
-    status: todo
+    status: done
     evidence:
       - "50b86c3: 0040 'Summary contents (M49 T1)': 12 downward facts (modes, value funcs, iface mut, result borrows, lifetime structs, shared/sync/weak, mutex grouping, globals, closers, relock graph, unsupported, generated names) and 8 upward facts with mechanism and example, plus 3 proposed rules"
       - "blocked: acceptance is 'list reviewed by the human'; the proposed rules weaken today's results (open question 1), a decision for the human"
+      - "list reviewed by the human: 2026-12-04, the human accepted the inventory and 0040's three rules for upward facts (progress/M49 Decisions)"
   - id: T2
     description: "Summary format. Serializable, versioned, deterministic (sorted), with a content hash."
     deps: [T1]
     acceptance:
       - "round-trip tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "edeac8b: translate.Summary (internal/translate/summary.go), Result.Summaries; versioned (SummaryVersion, 2 since T3 added Modes), lists sorted, sha256 content hash; DecodeSummary rejects another version or a hash mismatch"
+      - "round-trip tests: go test ./internal/translate -run 'TestSummary' -count=1: ok (TestSummaryRoundTrip: every module fixture translated twice encodes to identical bytes, decode+re-encode identical, a changed signature fails the hash, version 0 refused; TestSummaryContents)"
+      - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/gosrc ok (2026-12-04); full make check: milestone-wide, before close-out"
   - id: T3
     description: "Bottom-up driver. Analyse packages in topological import order; each reads its imports' summaries."
     deps: [T2]
     acceptance:
       - "all module fixtures (0031) translate identically to the whole-program analysis"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "51d2351: translate.BottomUp (internal/translate/bottomup.go) analyses packages in dependency order, pinning imports' modes from their summaries and reporting an analysis that changes an import's summary; the accepted rules implemented for function values, -rc, borrowing structs and pointer results (0040 'Bottom-up driver and the rules (T3)')"
+      - "go test ./internal/translate -run 'TestBottomUp' -count=1: ok (TestBottomUp: all 13 run and fail module fixtures under testdata/translate/mod translate to identical lowered bytes, summaries and errors bottom-up and whole-program; TestBottomUpReadsSummaries: a summary's mode is read, a non-reproduced summary reported)"
+      - "fixtures changed by the rules (directive added): funcvals, rcshare, borrowstruct; new: ptrresult, fail/funcvalue, fail/rcforeign"
+      - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/gosrc ./cmd/... ./internal/directive ok (2026-12-04); full make check: milestone-wide, before close-out"
   - id: T4
     description: "Cross-package interface mutability. An interface in A, a mutating implementation in B: B's analysis would change A's summary. Rule from 0040 Q5 (require `//gbc:mut` / infer at link time / error). Needs first: decision."
     deps: [T3]
