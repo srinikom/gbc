@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Error identity (docs/design/0014-stdlib.md): only error values compare

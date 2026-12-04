@@ -118,7 +118,7 @@ both kinds of loop (0022-defer-loops.md).
 * `testdata/run/labels_drop.go`: destructor order on every kind of jump,
   values moved inside a `goto` loop, a panic inside a `goto` loop
   (deferred call, then destruction); leak check and ASan/UBSan clean.
-* `testdata/fail/labels_types.go`: every label diagnostic.
+* `testdata/gbcsyntax/fail/labels_types.go`: every label diagnostic.
 * `testdata/fail/labels.go`: a borrow live across a backward `goto`,
   moves in `goto` and labeled-`continue` loops.
 

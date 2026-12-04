@@ -1,4 +1,4 @@
-package driver
+package driver_test
 
 import (
 	"path/filepath"
@@ -12,5 +12,5 @@ import (
 // prints "gbc linux gbc" where go run prints "go linux go".
 func TestBuildConstraints(t *testing.T) {
 	dir := filepath.Join(repoRoot(t), "testdata", "gosrc", "constraints")
-	runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out", false)
+	runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out", false, "")
 }

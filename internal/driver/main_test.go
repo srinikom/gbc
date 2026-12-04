@@ -3,6 +3,7 @@ package driver
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -19,4 +20,11 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// repoRoot is the repository's root directory (the fixture harness, in
+// the external test package, has its own).
+func repoRoot(t testing.TB) string {
+	wd, _ := os.Getwd()
+	return filepath.Join(wd, "..", "..")
 }

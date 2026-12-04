@@ -1,4 +1,4 @@
-package driver
+package driver_test
 
 import (
 	"bytes"
@@ -13,13 +13,31 @@ import (
 	"testing"
 
 	"gbc/internal/codegen"
+	"gbc/internal/driver"
+	"gbc/internal/gosrc"
+	"gbc/internal/translate"
 )
 
 var update = flag.Bool("update", false, "update golden .out files")
 
-// Run fixtures (testdata/run/*.go):
+// The fixture harness (testdata/AGENTS.md). It is an external test
+// package because it compiles through internal/gosrc, which imports the
+// driver (M53 T6).
+//
+// Fixtures are compiled as gbc run, gbc build and gbc check compile
+// them (compileFixture): the language is detected (gosrc.Detect), Go
+// input is lowered by the translator and its diagnostics are at Go
+// positions; a file in GBC syntax is compiled as GBC. Unlike the CLI's
+// -lang=auto there is no fallback to GBC for Go syntax that fails Go's
+// type check: a fixture in Go syntax is a Go program, and go/types'
+// errors are its diagnostics (category type). testdata/gbcsyntax holds
+// the checker's tests of the GBC syntax itself (M53 P7), compiled with
+// -lang=gbc; each starts with //go:build gbc.
+//
+// Run fixtures (testdata/run/*.go, testdata/gbcsyntax/run/*.go):
 //   - must compile without diagnostics,
 //   - are built with the leak check enabled (exit status 3 on leaks),
+//     and with debug information if they are Go (as gbc build does),
 //   - stdout must match name.out; directives in comments:
 //     // exit: N        expected exit status (default 0)
 //     // stderr: text   expected substring of stderr
@@ -36,31 +54,65 @@ var update = flag.Bool("update", false, "update golden .out files")
 //   - run in a fresh temporary working directory (file I/O fixtures
 //     create their files there).
 //
-// Fail fixtures (testdata/fail/*.go): each line carrying
+// Fail fixtures (testdata/fail/*.go, testdata/gbcsyntax/fail/*.go):
+// each line carrying
 //
 //	// ERROR category "message substring"
 //
 // must produce a diagnostic of that category on that line, and every
-// diagnostic must be expected.
+// diagnostic must be expected. For Go input the line is the Go line
+// (M53 P8): errors the translator reports have category translate,
+// go/types' errors category type, in go/types' words.
 
+// repoRoot is the repository's root directory.
 func repoRoot(t testing.TB) string {
 	wd, _ := os.Getwd()
 	return filepath.Join(wd, "..", "..")
 }
 
+// compileFixture compiles paths as gbc build (check: gbc check) does,
+// in lang ("go", "gbc"; "" detects it without the GBC fallback).
+func compileFixture(paths []string, lang string, check bool) *gosrc.Result {
+	if lang == "" {
+		lang = gosrc.Detect(paths).String()
+	}
+	return gosrc.Compile(paths, gosrc.Options{Lang: lang, Check: check})
+}
+
 func TestRunFixtures(t *testing.T) {
-	root := repoRoot(t)
-	files, _ := filepath.Glob(filepath.Join(root, "testdata", "run", "*.go"))
+	runFixtures(t, filepath.Join(repoRoot(t), "testdata", "run"), "")
+}
+
+// TestGBCSyntaxRunFixtures runs the run fixtures of the GBC syntax
+// (testdata/gbcsyntax/run, M53 P7) as GBC.
+func TestGBCSyntaxRunFixtures(t *testing.T) {
+	runFixtures(t, filepath.Join(repoRoot(t), "testdata", "gbcsyntax", "run"), "gbc")
+}
+
+func runFixtures(t *testing.T, dir, lang string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 	if len(files) == 0 {
-		t.Fatal("no run fixtures")
+		t.Fatalf("no run fixtures in %s", dir)
 	}
 	for _, file := range files {
 		file := file
 		name := strings.TrimSuffix(filepath.Base(file), ".go")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", false)
+			if lang == "gbc" {
+				gbcTagged(t, file)
+			}
+			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", false, lang)
 		})
+	}
+}
+
+// gbcTagged checks that a fixture of the GBC syntax is a gbc-tagged
+// file (M53 P7).
+func gbcTagged(t *testing.T, file string) {
+	src, _ := os.ReadFile(file)
+	if !bytes.HasPrefix(src, []byte("//go:build gbc\n")) {
+		t.Errorf("%s: a GBC-syntax fixture starts with //go:build gbc", filepath.Base(file))
 	}
 }
 
@@ -83,7 +135,7 @@ func TestReleaseFixtures(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(file), ".go")
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", true)
+			runFixture(t, file, file, strings.TrimSuffix(file, ".go")+".out", true, "")
 		})
 	}
 }
@@ -101,25 +153,26 @@ func TestPkgRunFixtures(t *testing.T) {
 		dir := filepath.Dir(mod)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out", false)
+			runFixture(t, dir, filepath.Join(dir, "main.go"), dir+".out", false, "")
 		})
 	}
 }
 
-// runFixture compiles target (a file or package directory), runs it and
-// checks it against the directives in hdr and the golden file; release
-// builds it as one C file (-release).
-func runFixture(t *testing.T, target, hdr, golden string, release bool) {
+// runFixture compiles target (a file or package directory) in lang (""
+// detects it), runs it and checks it against the directives in hdr and
+// the golden file; release builds it as one C file (-release).
+func runFixture(t *testing.T, target, hdr, golden string, release bool, lang string) {
 	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
 	sanitize := os.Getenv("GBC_SANITIZE") == "1"
 	tsan := os.Getenv("GBC_SANITIZE") == "thread"
 	src, _ := os.ReadFile(hdr)
-	res := CompilePaths([]string{target})
+	res := compileFixture([]string{target}, lang, false)
 	if !res.OK() {
-		t.Fatalf("compile errors:\n%s", res.Diags.String())
+		t.Fatalf("compile errors (%s input):\n%s", res.Lang, res.Diags.String())
 	}
 	abort := regexp.MustCompile(`(?m)^// panic: abort$`).Match(src)
-	opts := BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort, Release: release}
+	opts := driver.BuildOptions{LeakCheck: true, Sanitize: sanitize, TSan: tsan, Opt: "-O1", PanicAbort: abort, Release: release}
+	opts.Debug = res.Lang == translate.LangGo // as gbc build does for Go input
 	if m := regexp.MustCompile(`(?m)^// stack: (\d+)$`).FindSubmatch(src); m != nil {
 		opts.Stack, _ = strconv.ParseInt(string(m[1]), 10, 64)
 	}
@@ -159,9 +212,9 @@ func runFixture(t *testing.T, target, hdr, golden string, release bool) {
 
 // runBinary builds C source with opts, runs it and checks it against the
 // directives in src and the golden file.
-func runBinary(t *testing.T, c *codegen.Output, opts BuildOptions, src []byte, golden string) {
+func runBinary(t *testing.T, c *codegen.Output, opts driver.BuildOptions, src []byte, golden string) {
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(c, exe, opts); err != nil {
+	if err := driver.BuildBinary(c, exe, opts); err != nil {
 		t.Fatal(err)
 	}
 	tsan := opts.TSan
@@ -241,16 +294,28 @@ func fixtureInput(t testing.TB, src []byte) ([]string, []byte) {
 var errRe = regexp.MustCompile(`// ERROR (\w+) "((?:[^"\\]|\\.)*)"`)
 
 func TestFailFixtures(t *testing.T) {
-	root := repoRoot(t)
-	files, _ := filepath.Glob(filepath.Join(root, "testdata", "fail", "*.go"))
+	failFixtures(t, filepath.Join(repoRoot(t), "testdata", "fail"), "")
+}
+
+// TestGBCSyntaxFailFixtures checks the fail fixtures of the GBC syntax
+// (testdata/gbcsyntax/fail, M53 P7) as GBC.
+func TestGBCSyntaxFailFixtures(t *testing.T) {
+	failFixtures(t, filepath.Join(repoRoot(t), "testdata", "gbcsyntax", "fail"), "gbc")
+}
+
+func failFixtures(t *testing.T, dir, lang string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 	if len(files) == 0 {
-		t.Fatal("no fail fixtures")
+		t.Fatalf("no fail fixtures in %s", dir)
 	}
 	for _, file := range files {
 		file := file
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".go"), func(t *testing.T) {
 			t.Parallel()
-			failFixture(t, file, []string{file}, CompilePaths)
+			if lang == "gbc" {
+				gbcTagged(t, file)
+			}
+			failFixture(t, file, []string{file}, lang, false)
 		})
 	}
 }
@@ -259,23 +324,32 @@ func TestFailFixtures(t *testing.T) {
 // (testdata/pkgs/fail/NAME/ with a go.mod; // ERROR annotations in any of
 // its .go files, including imported packages).
 func TestPkgFailFixtures(t *testing.T) {
-	root := repoRoot(t)
-	mods, _ := filepath.Glob(filepath.Join(root, "testdata", "pkgs", "fail", "*", "go.mod"))
+	pkgFailFixtures(t, filepath.Join(repoRoot(t), "testdata", "pkgs", "fail"), "")
+}
+
+// TestGBCSyntaxPkgFailFixtures checks the package fail fixtures of
+// testdata/gbcsyntax/pkgs/fail as GBC: the GBC loader's import
+// resolution errors (M53 P7), every file gbc-tagged.
+func TestGBCSyntaxPkgFailFixtures(t *testing.T) {
+	pkgFailFixtures(t, filepath.Join(repoRoot(t), "testdata", "gbcsyntax", "pkgs", "fail"), "gbc")
+}
+
+func pkgFailFixtures(t *testing.T, root, lang string) {
+	mods, _ := filepath.Glob(filepath.Join(root, "*", "go.mod"))
 	if len(mods) == 0 {
-		t.Fatal("no package fail fixtures")
+		t.Fatalf("no package fail fixtures in %s", root)
 	}
 	for _, mod := range mods {
 		dir := filepath.Dir(mod)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			var files []string
-			filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-				if err == nil && strings.HasSuffix(p, ".go") {
-					files = append(files, p)
+			files := goFiles(dir)
+			if lang == "gbc" {
+				for _, f := range files {
+					gbcTagged(t, f)
 				}
-				return nil
-			})
-			failFixture(t, dir, files, CompilePaths)
+			}
+			failFixture(t, dir, files, lang, false)
 		})
 	}
 }
@@ -295,8 +369,8 @@ func goFiles(dir string) []string {
 // TestPkgLibFixtures checks library packages with gbc check
 // (docs/design/0031-translate-modules.md decision 3): each
 // testdata/pkgs/lib/NAME/ is a module whose root package is not package
-// main; CheckPaths must accept it (and its local imports) without a func
-// main, while CompilePaths (gbc build/run) still requires package main.
+// main; gbc check must accept it (and its local imports) without a func
+// main, while gbc build/run still requires package main.
 // testdata/pkgs/libfail/NAME/ libraries carry // ERROR annotations in any
 // of their files.
 func TestPkgLibFixtures(t *testing.T) {
@@ -309,14 +383,14 @@ func TestPkgLibFixtures(t *testing.T) {
 		dir := filepath.Dir(mod)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			res := CheckPaths([]string{dir})
+			res := compileFixture([]string{dir}, "", true)
 			if !res.OK() {
 				t.Fatalf("gbc check on the library failed:\n%s", res.Diags.String())
 			}
 			if res.C != "" || res.Out != nil {
 				t.Errorf("gbc check on a library generated code")
 			}
-			res = CompilePaths([]string{dir})
+			res = compileFixture([]string{dir}, "", false)
 			if res.OK() || !strings.Contains(res.Diags.String(), "the program's package must be package main") {
 				t.Errorf("gbc build on a library: want the package-main error, got:\n%s", res.Diags.String())
 			}
@@ -330,12 +404,15 @@ func TestPkgLibFixtures(t *testing.T) {
 		dir := filepath.Dir(mod)
 		t.Run("fail/"+filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			failFixture(t, dir, goFiles(dir), CheckPaths)
+			failFixture(t, dir, goFiles(dir), "", true)
 		})
 	}
 }
 
-func failFixture(t *testing.T, target string, files []string, compile func([]string) *Result) {
+// failFixture compiles target in lang ("" detects it; check: as gbc
+// check) and matches its diagnostics against the // ERROR annotations
+// in files.
+func failFixture(t *testing.T, target string, files []string, lang string, check bool) {
 	type want struct {
 		file     string
 		line     int
@@ -355,9 +432,9 @@ func failFixture(t *testing.T, target string, files []string, compile func([]str
 	if len(wants) == 0 {
 		t.Fatal("fixture has no // ERROR annotations")
 	}
-	res := compile([]string{target})
+	res := compileFixture([]string{target}, lang, check)
 	if res.OK() {
-		t.Fatal("expected compile errors, got none")
+		t.Fatalf("expected compile errors, got none (%s input)", res.Lang)
 	}
 	for _, d := range res.Diags.Sorted() {
 		ok := false
@@ -377,7 +454,7 @@ func failFixture(t *testing.T, target string, files []string, compile func([]str
 		}
 	}
 	if t.Failed() {
-		fmt.Fprintln(os.Stderr, res.Diags.String())
+		fmt.Fprintf(os.Stderr, "%s input:\n%s\n", res.Lang, res.Diags.String())
 	}
 }
 
@@ -443,7 +520,7 @@ func BenchmarkCompile(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for _, s := range srcs {
-			if r := CompileSource("bench.go", s); !r.OK() {
+			if r := driver.CompileSource("bench.go", s); !r.OK() {
 				b.Fatal(r.Diags)
 			}
 		}

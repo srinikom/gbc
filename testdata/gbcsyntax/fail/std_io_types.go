@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Rejected uses of fmt.Fprint* and os globals (docs/design/0015-stdlib-io.md);

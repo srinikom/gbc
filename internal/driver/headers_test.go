@@ -1,4 +1,4 @@
-package driver
+package driver_test
 
 import (
 	"os"
@@ -26,7 +26,7 @@ func TestPkgHeaders(t *testing.T) {
 	for _, prog := range progs {
 		t.Run(filepath.Base(prog), func(t *testing.T) {
 			t.Parallel()
-			r := CompilePaths([]string{prog})
+			r := compileFixture([]string{prog}, "", false) // Go fixtures lowered, as gbc build does
 			if !r.OK() {
 				t.Fatal(r.Diags.String())
 			}

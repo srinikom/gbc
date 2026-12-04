@@ -84,7 +84,7 @@ func borrowed() (n int) {
   `return`, swaps, shadowing in an inner block, a result with `Drop`
   (replaced values destroyed, the returned one not), a slice result
   built by `append`.
-* `testdata/fail/named_results_types.go`, `testdata/fail/named_results.go`.
+* `testdata/gbcsyntax/fail/named_results_types.go`, `testdata/fail/named_results.go`.
 * `testdata/translate/named.go`.
 
 ## Unresolved questions

@@ -164,7 +164,7 @@ programs and translated programs compile. `%T` of GBC-only types and
   (including `%#v` and `*` operands) for integers, floats and strings,
   ~80k lines compared with Go.
 * `testdata/run/embed_basic.go` (`// gocompat`),
-  `testdata/fail/embed_basic.go`, `testdata/fail/embed_basic_move.go`:
+  `testdata/gbcsyntax/fail/embed_basic.go`, `testdata/fail/embed_basic_move.go`:
   embedded basic types.
 * `testdata/translate/multivalue.go` and `testdata/translate/mutvariadic.go`
   (translations compared with `go run`); the gocompat fixtures above are

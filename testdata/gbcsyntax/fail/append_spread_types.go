@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // append(dst, src...) copies Copy elements (docs/design/0014-stdlib.md).

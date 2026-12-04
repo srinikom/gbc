@@ -1,3 +1,5 @@
+//go:build gbc
+
 // exit: 2
 // stderr: mutable borrow of missing map key
 package main

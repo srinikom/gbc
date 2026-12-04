@@ -1,4 +1,4 @@
-package driver
+package driver_test
 
 import (
 	"bufio"
@@ -11,20 +11,24 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"gbc/internal/driver"
+	"gbc/internal/translate"
 )
 
 // Scheduler tests (docs/design/0017-scheduler.md) that need more than a
 // run fixture: several seeds and worker counts, and a pipe the test
 // controls.
 
-func buildSched(t *testing.T, name string, opts *BuildOptions) string {
+func buildSched(t *testing.T, name string, opts *driver.BuildOptions) string {
 	t.Helper()
-	res := CompilePaths([]string{filepath.Join(repoRoot(t), "testdata", "sched", name)})
+	res := compileFixture([]string{filepath.Join(repoRoot(t), "testdata", "sched", name)}, "", false)
 	if !res.OK() {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
 	}
 	opts.LeakCheck = true
 	opts.Opt = "-O1"
+	opts.Debug = res.Lang == translate.LangGo // as gbc build does for Go input
 	switch os.Getenv("GBC_SANITIZE") {
 	case "1":
 		opts.Sanitize = true
@@ -32,13 +36,13 @@ func buildSched(t *testing.T, name string, opts *BuildOptions) string {
 		opts.TSan = true
 	}
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(res.Out, exe, *opts); err != nil {
+	if err := driver.BuildBinary(res.Out, exe, *opts); err != nil {
 		t.Fatal(err)
 	}
 	return exe
 }
 
-func schedCmd(exe string, opts BuildOptions, args ...string) *exec.Cmd {
+func schedCmd(exe string, opts driver.BuildOptions, args ...string) *exec.Cmd {
 	cmd := exec.Command(exe, args...)
 	if opts.TSan {
 		if sa, err := exec.LookPath("setarch"); err == nil {
@@ -52,7 +56,7 @@ func schedCmd(exe string, opts BuildOptions, args ...string) *exec.Cmd {
 // runtimes and 1, 2 and 8 workers: every run must print the same line.
 func TestSchedStress(t *testing.T) {
 	for _, sched := range []string{"user", "threads"} {
-		opts := BuildOptions{Sched: sched}
+		opts := driver.BuildOptions{Sched: sched}
 		exe := buildSched(t, "stress.go", &opts)
 		for _, seed := range []string{"1", "2", "3", "4", "5"} {
 			want := ""
@@ -83,7 +87,7 @@ func TestSchedStress(t *testing.T) {
 // TestSchedBlockingRead: with one worker, a goroutine blocked reading
 // stdin must not stop main and another goroutine from making progress.
 func TestSchedBlockingRead(t *testing.T) {
-	opts := BuildOptions{}
+	opts := driver.BuildOptions{}
 	if !opts.UserSched() {
 		t.Skip("the user-space scheduler is not available on this target")
 	}
@@ -135,7 +139,7 @@ func TestSchedBlockingRead(t *testing.T) {
 // reads of a regular file take the direct path (docs/design/0036-files-
 // processes.md decision 4).
 func TestSchedBlockingFIFO(t *testing.T) {
-	opts := BuildOptions{}
+	opts := driver.BuildOptions{}
 	if !opts.UserSched() {
 		t.Skip("the user-space scheduler is not available on this target")
 	}
@@ -191,7 +195,7 @@ func TestSchedBlockingFIFO(t *testing.T) {
 // count failed about one run in a hundred on 3-4 workers before the
 // counters shared one atomic word). Statistical: 150 runs per count.
 func TestSchedExitPark(t *testing.T) {
-	opts := BuildOptions{}
+	opts := driver.BuildOptions{}
 	if !opts.UserSched() {
 		t.Skip("the user-space scheduler is not available on this target")
 	}
@@ -218,7 +222,7 @@ func TestSchedExitPark(t *testing.T) {
 // read at every switch (mutexcount +10-20%), and padding that counter
 // alone moved the others (pingpong +12% on 8 workers).
 func TestSchedGlobalsLayout(t *testing.T) {
-	opts := BuildOptions{}
+	opts := driver.BuildOptions{}
 	if !opts.UserSched() {
 		t.Skip("the user-space scheduler is not available on this target")
 	}
@@ -258,7 +262,7 @@ func TestSchedGlobalsLayout(t *testing.T) {
 // a pipe while the program still runs, on both runtimes.
 func TestSchedIdleFlush(t *testing.T) {
 	for _, sched := range []string{"user", "threads"} {
-		opts := BuildOptions{Sched: sched}
+		opts := driver.BuildOptions{Sched: sched}
 		if sched == "user" && !opts.UserSched() {
 			continue
 		}

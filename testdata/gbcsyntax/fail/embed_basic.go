@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Embedded basic types (M22, docs/design/0024-go-compat-gaps.md decision

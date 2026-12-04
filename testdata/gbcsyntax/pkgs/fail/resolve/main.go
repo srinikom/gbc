@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Import resolution errors (docs/design/0013-packages.md).

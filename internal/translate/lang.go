@@ -20,8 +20,9 @@ import (
 //
 // A package detected as Go whose Go type check then fails is compiled as
 // GBC (the driver's fallback, for GBC programs that use only Go syntax
-// but GBC library signatures, such as strconv.Atoi(&s)). Callers that
-// know the language (the test harness, -lang) skip detection.
+// but GBC library signatures, such as strconv.Atoi(&s)). -lang=go|gbc
+// skips detection; the fixture harness detects without the fallback
+// (gosrc.Detect, M53 T6).
 
 // Lang is a package's input language.
 type Lang int

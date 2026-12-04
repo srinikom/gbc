@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Label, goto and fallthrough errors (M16): Go's rules.

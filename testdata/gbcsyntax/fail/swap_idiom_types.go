@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // The swap idiom needs two places of one type

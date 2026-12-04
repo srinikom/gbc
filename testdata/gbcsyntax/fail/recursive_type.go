@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 type C struct { // ERROR type "invalid recursive type C"

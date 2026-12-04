@@ -34,7 +34,7 @@ func TestLoadReplace(t *testing.T) {
 }
 
 func TestLoadOffline(t *testing.T) {
-	_, err := Load("../../testdata/pkgs/fail/resolve")
+	_, err := Load("../../testdata/gbcsyntax/pkgs/fail/resolve")
 	if err == nil || !strings.Contains(err.Error(), "run go mod download") {
 		t.Errorf("err = %v, want the offline hint", err)
 	}

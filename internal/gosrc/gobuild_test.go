@@ -20,7 +20,8 @@ import (
 // on purpose and is the one exclusion. M48 T23 adds the directive
 // fixtures: translate/suggest, the translate/*/* modules (mod, write)
 // and the gbcvet modules, and fails for any testdata Go file with a
-// //gbc: directive line that none of these cover.
+// //gbc: directive line that none of these cover. M53 T6 adds the run,
+// fail and sched fixtures that carry directives.
 func TestGoStillBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command on every fixture")
@@ -52,6 +53,16 @@ func TestGoStillBuilds(t *testing.T) {
 	for _, g := range []string{"translate/*.go", "translate/fail/*.go", "translate/suggest/*.go"} {
 		m, _ := filepath.Glob(root + g)
 		files = append(files, m...)
+	}
+	// the compiler's run, fail and sched fixtures written in Go with
+	// directives (M53 T6): Go programs that GBC compiles as Go
+	for _, g := range []string{"run/*.go", "fail/*.go", "sched/*.go"} {
+		m, _ := filepath.Glob(root + g)
+		for _, p := range m {
+			if src, _ := os.ReadFile(p); hasDirectiveLine(src) && !bytes.Contains(src, []byte("//go:build gbc\n")) {
+				files = append(files, p)
+			}
+		}
 	}
 	// the modules of the translator's and gbc vet's fixtures (M48 T23);
 	// a *.gbc.golden directory holds GBC output, not Go
@@ -86,7 +97,7 @@ func TestGoStillBuilds(t *testing.T) {
 			return nil
 		}
 		src, _ := os.ReadFile(p)
-		if !bytes.Contains(src, []byte("\n//gbc:")) && !bytes.Contains(src, []byte("\t//gbc:")) {
+		if !hasDirectiveLine(src) {
 			return nil
 		}
 		if bytes.Contains(src, []byte("//go:build gbc\n")) {
@@ -133,6 +144,11 @@ func TestGoStillBuilds(t *testing.T) {
 			run(t, t.TempDir(), "build", "-o", filepath.Join(t.TempDir(), "prog"), abs)
 		})
 	}
+}
+
+// hasDirectiveLine reports whether src has a //gbc: directive line.
+func hasDirectiveLine(src []byte) bool {
+	return bytes.Contains(src, []byte("\n//gbc:")) || bytes.Contains(src, []byte("\t//gbc:"))
 }
 
 // goFlagsFor is GOFLAGS for the go command in dir: -mod=vendor in a
