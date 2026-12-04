@@ -65,15 +65,21 @@ func TestSharedBorrowPanic(t *testing.T) {
 // prints what go run prints on both goroutine runtimes, with the leak
 // check, and under ThreadSanitizer (no report).
 func TestSharedSync(t *testing.T) {
-	const file = "../../testdata/gosrc/shared_sync.go"
+	runConcurrentGo(t, "../../testdata/gosrc/shared_sync.go", "gbc_mutex_lock_checked")
+}
+
+// runConcurrentGo compiles a Go fixture whose C contains want and checks
+// that it prints go run's output on both goroutine runtimes, with the
+// leak check and under ThreadSanitizer.
+func runConcurrentGo(t *testing.T, file, want string) {
 	res := Compile([]string{file}, Options{})
 	if !res.OK() {
 		t.Fatalf("compile errors:\n%s", res.Diags.String())
 	}
-	if !strings.Contains(res.C, "gbc_mutex_lock_checked") {
-		t.Error("no LockChecked in the C")
+	if !strings.Contains(res.C, want) {
+		t.Errorf("no %s in the C", want)
 	}
-	want := goRun(t, file)
+	out := goRun(t, file)
 	for _, sched := range []string{"user", "threads"} {
 		for _, tsan := range []bool{false, true} {
 			name := sched
@@ -94,9 +100,9 @@ func TestSharedSync(t *testing.T) {
 					}
 					cmd = exec.Command(sa, "-R", exe)
 				}
-				out, err := cmd.CombinedOutput()
-				if err != nil || !bytes.Equal(out, want) {
-					t.Errorf("err %v, output\n%s\nwant\n%s", err, out, want)
+				got, err := cmd.CombinedOutput()
+				if err != nil || !bytes.Equal(got, out) {
+					t.Errorf("err %v, output\n%s\nwant\n%s", err, got, out)
 				}
 			})
 		}
@@ -127,4 +133,11 @@ func TestSharedSyncRelock(t *testing.T) {
 	if string(m[1]) != abs || string(m[2]) != "20" {
 		t.Errorf("first program frame at %s:%s, want %s:20\n%s", m[1], m[2], abs, bt)
 	}
+}
+
+// TestGuards (M48 T11): testdata/gosrc/guards.go, a struct with two
+// //gbc:guards mutexes guarding different fields, prints go run's output
+// on both runtimes and under ThreadSanitizer.
+func TestGuards(t *testing.T) {
+	runConcurrentGo(t, "../../testdata/gosrc/guards.go", "ServerLogMuGuarded")
 }

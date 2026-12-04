@@ -700,6 +700,31 @@ ThreadSanitizer), `testdata/gosrc/lines/sharedsync`
 `testdata/fail/lockchecked_borrow.go`,
 `testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 
+### //gbc:guards (T11, 2026-12-03)
+
+`mu sync.Mutex //gbc:guards f g` names the fields `mu` protects instead
+of inferring them from what its lock regions write. They move into
+`mu mutex[SMuGuarded]` (`S` the struct, `Mu` the mutex: one struct per
+mutex, so a struct can have several mutexes guarding different
+fields), struct literals setting them become
+`mu: mutex(SMuGuarded{f: ...})`, and accesses inside a `Lock` region of
+`mu` on the same value go through its guard. A field named by one
+`//gbc:guards` is not inferred for another mutex of the struct.
+
+Decided in the 2026-12-03 review: an access to a guarded field outside
+a lock region of its mutex on the same value is an error (`s.hits is
+guarded by mu (//gbc:guards); lock s.mu first`), where an inferred
+mutex locks implicitly for that statement. This includes Go's
+"fooLocked" helpers that rely on the caller holding the lock, and reads
+that Go makes race-free some other way (after `wg.Wait()`, before the
+goroutines start): lock around them, or set the fields in the struct
+literal. Locking is the plain `Lock`: a re-lock deadlocks, as in Go.
+Errors: a field named by two mutexes, a mutex named as guarded data.
+
+Fixtures: `testdata/gosrc/guards.go` (`TestGuards`: two mutexes,
+`go run`'s output on both runtimes, with the leak check and under
+ThreadSanitizer), `testdata/translate/fail/guards_bad.go`.
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every

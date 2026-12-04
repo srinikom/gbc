@@ -30,7 +30,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   `//gbc:weak` fields is destroyed (Go keeps it alive); a
   `//gbc:shared sync` value is locked for each statement that touches it
   (reads too: no concurrent readers), cannot also be guarded by a
-  `sync.Mutex`, and has no weak handles.
+  `sync.Mutex`, and has no weak handles. Fields named by `//gbc:guards` can only be
+  accessed with their mutex locked: "Locked" helper methods and reads
+  after `wg.Wait()` are errors.
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another

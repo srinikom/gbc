@@ -233,6 +233,9 @@ type translator struct {
 	// mutex pattern (planned once)
 	mutexes   map[*types.Var]*mutexPlan
 	guardedBy map[*types.Var]*mutexPlan
+	// //gbc:guards (guards.go): guarded field -> its mutex field
+	guardsDir map[*types.Var]*types.Var
+	typeNames map[string]bool // names freshTypeName handed out
 	muRegions map[*ast.ExprStmt]*muRegion
 	muStmts   map[ast.Stmt]bool
 
@@ -400,6 +403,7 @@ func (t *translator) run() *Result {
 	// shared types first: the mutex plan must know them
 	t.planShared()
 	t.planWeak()
+	t.planGuardsDirs()
 	t.unprintable()
 	t.planFuncAliases()
 	t.planIfacePrint()

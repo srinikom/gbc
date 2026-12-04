@@ -23,14 +23,15 @@ const (
 )
 
 type mutexPlan struct {
-	kind    int
-	mu      *types.Var // the mutex variable or field
-	rw      bool
-	strct   *types.TypeName // muField: the struct holding mu
-	guarded []*types.Var
-	gset    map[*types.Var]bool
-	tname   string // struct type holding the guarded data ("" for one variable)
-	regions []*muRegion
+	kind     int
+	mu       *types.Var // the mutex variable or field
+	rw       bool
+	strct    *types.TypeName // muField: the struct holding mu
+	declared bool            // muField: guarded fields from //gbc:guards
+	guarded  []*types.Var
+	gset     map[*types.Var]bool
+	tname    string // struct type holding the guarded data ("" for one variable)
+	regions  []*muRegion
 }
 
 type muRegion struct {
@@ -262,10 +263,17 @@ func (t *translator) planGuarded(p *mutexPlan) {
 			return
 		}
 		st := p.strct.Type().Underlying().(*types.Struct)
+		if t.guardsPlan(p, st) {
+			cands = p.guarded
+			break
+		}
 		for i := 0; i < st.NumFields(); i++ {
 			fv := st.Field(i)
 			if fv == p.mu {
 				continue
+			}
+			if m := t.guardsDir[fv]; m != nil && m != p.mu {
+				continue // //gbc:guards gives it to another mutex
 			}
 			written := false
 			accessed := false
@@ -326,7 +334,10 @@ func (t *translator) planGuarded(p *mutexPlan) {
 		t.errorf(p.mu.Pos(), "cannot tell what %s protects: no variable is written while it is locked", p.mu.Name())
 		return
 	}
-	if p.kind == muField {
+	if p.kind == muField && p.declared {
+		// //gbc:guards: named after the mutex (a struct may have several)
+		p.tname = t.freshTypeName(p.strct.Name() + upperFirst(p.mu.Name()) + "Guarded")
+	} else if p.kind == muField {
 		p.tname = t.freshTypeName(p.strct.Name() + "Guarded")
 	} else if len(cands) > 1 {
 		p.tname = t.freshTypeName(p.mu.Name() + "Guarded")
@@ -337,10 +348,14 @@ func (t *translator) planGuarded(p *mutexPlan) {
 }
 
 func (t *translator) freshTypeName(base string) string {
+	if t.typeNames == nil {
+		t.typeNames = map[string]bool{}
+	}
 	name := base
-	for i := 2; t.declared(name) || t.usedName(name); i++ {
+	for i := 2; t.declared(name) || t.usedName(name) || t.typeNames[name]; i++ {
 		name = fmt.Sprintf("%s%d", base, i)
 	}
+	t.typeNames[name] = true
 	return name
 }
 
@@ -392,6 +407,10 @@ func (t *translator) genMutexes(f *ast.File) {
 			}
 			if r := t.inRegion(p, x.Pos()); r != nil && t.srcOf(x.X) == r.recv {
 				t.replaceNode(x, r.guard+"."+x.Sel.Name)
+			} else if p.declared {
+				// review 2026-12-03: an unlocked access to a field
+				// //gbc:guards names is an error, not an implicit lock
+				t.errorf(x.Pos(), "%s is guarded by %s (//gbc:guards); lock %s.%s first", t.srcOf(x), p.mu.Name(), t.srcOf(x.X), p.mu.Name())
 			} else if g := t.outsideGuard(p, t.srcOf(x.X), x); g != "" {
 				t.replaceNode(x, g+"."+x.Sel.Name)
 			} else {
@@ -679,7 +698,30 @@ func (t *translator) genMutexStruct(p *mutexPlan, fi int) {
 		gd := t.parent[spec].(*ast.GenDecl)
 		t.insertAt(gd.End(), fmt.Sprintf("\n\ntype %s struct {\n%s\n}", p.tname, strings.Join(fields, "\n")))
 	}
-	// composite literals of the struct
+	// composite literals of the struct, once for all its mutexes (a
+	// struct with several //gbc:guards mutexes moves fields into each)
+	var plans []*mutexPlan
+	for _, q := range t.mutexList() {
+		if q.kind == muField && q.strct == p.strct && len(q.guarded) > 0 {
+			plans = append(plans, q)
+		}
+	}
+	if len(plans) == 0 || plans[0] != p {
+		return
+	}
+	planOf := func(el ast.Expr) *mutexPlan {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			return nil
+		}
+		fv, _ := t.info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
+		for _, q := range plans {
+			if q.gset[fv] {
+				return q
+			}
+		}
+		return nil
+	}
 	ast.Inspect(t.files[fi], func(n ast.Node) bool {
 		cl, ok := n.(*ast.CompositeLit)
 		if !ok {
@@ -689,51 +731,49 @@ func (t *translator) genMutexStruct(p *mutexPlan, fi int) {
 		if !ok || nt.Obj() != p.strct {
 			return true
 		}
-		var moved, kept []string
+		moved := map[*mutexPlan][]string{}
 		for _, el := range cl.Elts {
-			kv, ok := el.(*ast.KeyValueExpr)
-			if !ok {
+			if _, ok := el.(*ast.KeyValueExpr); !ok {
 				t.errorf(cl.Pos(), "use field names in this %s literal (its guarded fields move into %s)", p.strct.Name(), p.tname)
 				return true
 			}
-			fv, _ := t.info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
-			if p.gset[fv] {
-				moved = append(moved, t.srcOf(kv))
-			} else {
-				kept = append(kept, t.srcOf(kv))
+			if q := planOf(el); q != nil {
+				moved[q] = append(moved[q], t.srcOf(el))
 			}
 		}
-		if len(moved) > 0 {
-			// delete the moved elements (keeping the edits of the others)
-			isMoved := func(el ast.Expr) bool {
-				fv, _ := t.info.Uses[el.(*ast.KeyValueExpr).Key.(*ast.Ident)].(*types.Var)
-				return p.gset[fv]
+		if len(moved) == 0 {
+			return true
+		}
+		// delete the moved elements (keeping the edits of the others)
+		var lastKept ast.Expr
+		for i, el := range cl.Elts {
+			if planOf(el) == nil {
+				lastKept = el
+				continue
 			}
-			var lastKept ast.Expr
-			for i, el := range cl.Elts {
-				if !isMoved(el) {
-					lastKept = el
-					continue
-				}
-				laterKept := false
-				for _, e2 := range cl.Elts[i+1:] {
-					laterKept = laterKept || !isMoved(e2)
-				}
-				switch {
-				case laterKept:
-					t.replaceRange(el.Pos(), cl.Elts[i+1].Pos(), "")
-				case i > 0:
-					t.replaceRange(cl.Elts[i-1].End(), el.End(), "")
-				default:
-					t.replaceRange(cl.Lbrace+1, el.End(), "")
-				}
+			laterKept := false
+			for _, e2 := range cl.Elts[i+1:] {
+				laterKept = laterKept || planOf(e2) == nil
 			}
-			kv := fmt.Sprintf("%s: %s(%s{%s})", p.mu.Name(), t.mutexWord(p), p.tname, strings.Join(moved, ", "))
-			if lastKept != nil {
-				t.insertAt(lastKept.End(), ", "+kv)
-			} else {
-				t.insertAt(cl.Lbrace+1, kv)
+			switch {
+			case laterKept:
+				t.replaceRange(el.Pos(), cl.Elts[i+1].Pos(), "")
+			case i > 0:
+				t.replaceRange(cl.Elts[i-1].End(), el.End(), "")
+			default:
+				t.replaceRange(cl.Lbrace+1, el.End(), "")
 			}
+		}
+		var kvs []string
+		for _, q := range plans {
+			if len(moved[q]) > 0 {
+				kvs = append(kvs, fmt.Sprintf("%s: %s(%s{%s})", q.mu.Name(), t.mutexWord(q), q.tname, strings.Join(moved[q], ", ")))
+			}
+		}
+		if lastKept != nil {
+			t.insertAt(lastKept.End(), ", "+strings.Join(kvs, ", "))
+		} else {
+			t.insertAt(cl.Lbrace+1, strings.Join(kvs, ", "))
 		}
 		return true
 	})
