@@ -263,8 +263,11 @@ tasks:
     deps: [T5, T20]
     acceptance:
       - "fixture"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "fc0574c: Options.Pin -> Result.Pins (apiPins in pins.go): //gbc:recv ref|mut for pointer receivers and one //gbc:param line per function, for exported funcs and exported types' methods outside package main, params that take a pin (T5 rules) and are not pinned, none for function values; WriteDirectives inserts them; gbc translate -pin implies -w"
+      - "fixture: testdata/translate/write/pinlib (TestTranslatePin): exactly the six expected pins (Push recv mut + s=ref, Len recv ref, Total xs=view, Keys m=ref, Scale xs=mutview, Count xs=view; none on unexported helper or by-value n), only directive lines added, gofmt-stable, translates with no stale warning, second run edits nothing: PASS"
+      - "go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
   - id: T22
     description: "`gbc translate -emit-gbc` keeps today's behaviour"
     deps: [T19]
