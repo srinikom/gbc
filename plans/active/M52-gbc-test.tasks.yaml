@@ -14,15 +14,19 @@ tasks:
     deps: []
     acceptance:
       - "fixtures for both kinds"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "7a4afef: gofiles.Tests(dir, pkg, withTag) selects _test.go files as go test does (constraints, GOOS/GOARCH suffixes, _ and . files, gbc tag), split into internal (package x) and external (package x_test); another package name is an error"
+      - "fixtures for both kinds: testdata/gotest/files (calc_test.go internal, calc_ext_test.go external, plus calc_windows_test.go, an ignore file, an _ file, gbc/!gbc test twins; go test passes on it); TestTests PASS (with and without the tag; without it equal to go list TestGoFiles/XTestGoFiles; wrong package name rejected)"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching: gofiles is neither codegen, runtime, stdlib nor driver); per task: gofmt clean, go vet ./... clean, go test ./internal/gofiles PASS"
   - id: T3
     description: "`testing` package in the GBC standard library: `T` as an owned handle passed by `mut`; `t.Run` subtests with borrowing closures; `Cleanup` order; `Fatal` unwinding the test goroutine."
     deps: [T1]
     acceptance:
       - "stdlib differential test against Go's output format"
-    status: todo
-    evidence: []
+    status: blocked
+    evidence:
+      - "decision needed (progress/M52 Blockers): call-site positions for t.Error/t.Fatal output and t.Helper"
   - id: T4
     description: "Test main generation: discover tests, examples and benchmarks; emit the runner; exit status as `go test`."
     deps: [T2, T3]
