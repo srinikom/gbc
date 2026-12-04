@@ -354,6 +354,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestVetPairs` (`internal/gbcvet`, M48 T18) runs `gbc vet`'s check on
   the `mixed` and `twinlib` pairs (no findings) and on
   `testdata/gbcvet/missing` (three findings).
+  `TestStaleDirectives` (M48 T3) checks the stale-directive warning:
+  absent for a needed `//gbc:clone`, present (and an error with
+  `-strict`) once the need is removed, and reported for pins that repeat
+  inference but not for exported API pins.
   `TestGoSourceDiagPositions` (M47 T6) compiles the 14 `translate/fail`
   programs and the `testdata/gosrc/fail` modules (`pkgerr`: an error in
   an imported package; `twinmodes`: twins with different modes) through

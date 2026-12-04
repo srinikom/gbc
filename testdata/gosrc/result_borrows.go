@@ -2,9 +2,8 @@
 // decision 4): accessors returning pointers into a receiver's slice.
 // GBC infers this for functions only (0025 decision 3); the directive
 // makes At a method with a mut[Item] result borrowing inv, Get one with
-// a ref[Item] result and Rest one with a view[Item] result. On a
-// function the result borrows only the named parameter: nth's label is
-// not borrowed (TestResultBorrows checks the signatures and runs it
+// a ref[Item] result and Rest one with a view[Item] result. A function
+// like nth needs none: its result borrows only xs, label is not borrowed (TestResultBorrows checks the signatures and runs it
 // against go run).
 package main
 
@@ -36,9 +35,9 @@ func (inv *Inventory) Get(i int) *Item { return &inv.items[i] }
 //gbc:result borrows(inv)
 func (inv *Inventory) Rest() []Item { return inv.items[1:] }
 
-// nth returns the element at the label's length.
-//
-//gbc:result borrows(xs)
+// nth returns the element at the label's length. It needs no directive:
+// inference already sees that the result borrows only xs (a directive
+// here would be stale, M48 T3).
 func nth(xs []Item, label string) *Item {
 	fmt.Println("nth", label)
 	return &xs[len(label)]

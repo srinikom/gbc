@@ -40,13 +40,14 @@ func translateCmd(args []string) {
 	out := fs.String("o", "", "output directory")
 	clone := fs.Bool("clone", false, "allow inexact clones")
 	rc := fs.Bool("rc", false, "share aliased pointers through rc[cell[T]]")
+	strict := fs.Bool("strict", false, "a stale //gbc: directive is an error, not a warning")
 	partial := fs.Bool("partial", false, "write the translation even if it has errors")
 	fs.Usage = usage
 	_ = fs.Parse(args)
 	if fs.NArg() == 0 {
 		usage()
 	}
-	res, err := translate.Translate(fs.Args(), translate.Options{Clone: *clone, RC: *rc})
+	res, err := translate.Translate(fs.Args(), translate.Options{Clone: *clone, RC: *rc, Strict: *strict})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gbc translate:", err)
 		os.Exit(1)
@@ -209,6 +210,7 @@ func main() {
 	lang := fs.String("lang", "auto", "input language: auto (detect), go (lowered to GBC in memory) or gbc")
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
 	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about")
+	strictDirs := fs.Bool("strict", false, "Go input: a stale //gbc: directive is an error, not a warning")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	work := fs.String("work", "", "build/run: keep the build directory (the C tree and objects) here")
 	tree := fs.String("tree", "", "emit-c: write the C tree (one file per Go file, headers per package) into this directory")
@@ -240,7 +242,7 @@ func main() {
 	}
 	// Go or GBC input (docs/design/0040-go-source-mode.md); check
 	// accepts a library package too (0031)
-	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare}, Explain: *explainFlag}
+	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare, Strict: *strictDirs}, Explain: *explainFlag}
 	if *trace {
 		gopts.Trace = os.Stderr // lowering cache hits and misses (M47 T12)
 	}

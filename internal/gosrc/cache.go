@@ -77,7 +77,7 @@ func lowerCacheKey(paths []string, opts translate.Options) string {
 		}
 		return "0"
 	}
-	field(flag(opts.Clone) + flag(opts.RC))
+	field(flag(opts.Clone) + flag(opts.RC) + flag(opts.Strict))
 	for _, p := range paths {
 		abs, err := filepath.Abs(p)
 		if err != nil {

@@ -17,7 +17,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   M48; a `gbc`-tagged GBC twin must declare exactly the signature its
   `!gbc` Go twin lowers to (a mismatch is an error, not adopted; a
   directive on the Go twin can set it), and `gbc vet` compares only
-  the pair's exported API; Go-syntax packages that fail Go's
+  the pair's exported API; the stale-directive check translates the
+  package once more per directive (paid once per lowering, which the
+  cache keeps), and pins of exported API are never reported stale; Go-syntax packages that fail Go's
   type check are compiled as GBC (until M53); `_test.go` files are
   ignored (`gbc test` is M52); the standard library's frames keep C
   file names in debuggers (it has no files on disk); the lowering cache

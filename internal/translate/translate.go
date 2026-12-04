@@ -35,6 +35,11 @@ type Options struct {
 	Clone bool
 	// RC rewrites aliased pointer types *T to rc[cell[T]].
 	RC bool
+	// Strict makes a stale //gbc: directive (one that changes nothing)
+	// an error instead of a warning (0040 decision 3, M48 T3).
+	Strict bool
+	// noStale skips the stale-directive check (its own re-translations)
+	noStale bool
 }
 
 // Diag is a translator message at a Go source position.
@@ -138,12 +143,20 @@ const virtualRoot = "/gbc-translate-sources"
 // the paths the root package was given as (files or its directory),
 // which the GBC check of the output loads again through an overlay.
 func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, roots []string) (*Result, error) {
+	res, t, err := translateOnce(mod, pkgs, srcs, opts, roots)
+	if err != nil || opts.noStale || !res.OK() || len(t.directives) == 0 {
+		return res, err
+	}
+	return checkStale(res, t, mod, pkgs, srcs, opts, roots)
+}
+
+func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, roots []string) (*Result, *translator, error) {
 	t := &translator{opts: opts, fset: token.NewFileSet(), mod: mod, srcPkgs: pkgs, roots: roots}
 	for pi, p := range pkgs {
 		for _, n := range p.files {
 			f, err := parser.ParseFile(t.fset, n, srcs[n], parser.ParseComments)
 			if err != nil {
-				return nil, err
+				return nil, t, err
 			}
 			// //gbc: directives (0040 decisions 3-4, M48): collected and
 			// validated here; an invalid one is an error at its Go line
@@ -163,13 +176,13 @@ func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 	t.curFile = -1
 	t.unsupported()
 	if len(t.errs) > 0 {
-		return &Result{Errors: t.errs, Packages: len(pkgs)}, nil
+		return &Result{Errors: t.errs, Packages: len(pkgs)}, t, nil
 	}
 	if err := t.typecheck(); err != nil {
-		return nil, err
+		return nil, t, err
 	}
 	t.checkUnsupported()
-	return t.run(), nil
+	return t.run(), t, nil
 }
 
 type translator struct {

@@ -746,7 +746,9 @@ caller writes through it, `view[T]` for a sub-slice). Returns may also
 reach into a field of `x` (`inv.items[i]`), which inference does not
 follow. A function gets a named lifetime on `x` at once
 (`func nth[a lifetime](xs mutview[Item, a], label ref[string]) mut[Item, a]`:
-`label` is not borrowed); a method's result stays elided, since GBC
+`label` is not borrowed); where the body already shows the source, as in
+`nth`, inference gives the same signature and the directive is stale
+(T3), so the fixture's `nth` has none. A method's result stays elided, since GBC
 methods cannot name lifetimes (0008), so it borrows the receiver and
 every other reference argument.
 
@@ -947,6 +949,40 @@ the module is rejected without the directives, and the error for a call
 from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
+
+### Stale directives (T3, 2026-12-03)
+
+A directive is stale when the translation is the same without it. The
+translator checks each directive of a successful translation by
+translating the package again with that directive blanked out (replaced
+by spaces, so every position stays). If the output files, errors and
+warnings are unchanged, the directive is stale. The output keeps the
+input's comments, so `//gbc:` comments and blank lines are ignored in
+the comparison. A stale directive is a warning at its line:
+
+```
+main.go:12:2: warning[translate]: stale directive //gbc:clone: the translation is the same without it (remove it)
+```
+
+With `-strict` (`gbc translate`, `build`, `run`, `check`) it is an error.
+Every kind of directive is checked the same way, with one exception:
+`//gbc:param`, `//gbc:recv` and `//gbc:result` on an exported function
+or method pin its signature against later body changes (T5; written by
+`gbc translate -pin`, T21), so they are contracts and are never stale.
+A directive whose removal makes the translation fail is needed. The
+check is skipped when the translation has errors.
+
+The cost is one extra translation per checked directive, paid once per
+lowering, since the Go-source lowering cache keeps the result.
+
+Fixtures: `testdata/gosrc/stale_clone.go` (`TestStaleDirectives`: a
+needed `//gbc:clone`; removing the later read that needs it makes the
+warning appear, and an error with `-strict`; `gbc build` reports it and
+still compiles), `testdata/gosrc/stale_pins.go` (two unexported pins
+that repeat inference, and an exported one that is not reported). The
+check found one stale directive among the existing fixtures:
+`result_borrows.go`'s `nth`, whose body already shows that its result
+borrows only `xs`. It was removed.
 
 ## Unresolved questions
 
