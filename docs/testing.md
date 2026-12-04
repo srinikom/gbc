@@ -419,6 +419,24 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGbcTestReportArgs` (M52 T13, internal/gotest): slices, maps,
   arrays and structs passed to t.Log, t.Errorf and the other reporting
   methods print as go test prints them (testdata/gotest/reportargs).
+  `TestGoTestParity` (M52 T11, internal/gotest; in make check, no
+  network): `go test -json` and `gbc test -v` over every Go-source
+  fixture module with tests (each module under testdata/gotest, those
+  under testdata/gosrc with a `_test.go` file, and gobyexample's
+  testing example given a go.mod) give each test, subtest, example and
+  fuzz seed the same outcome (PASS, FAIL, SKIP) and each package the
+  same result (ok, FAIL, no test files); benchmarks are not run. A
+  difference fails, naming the package and test, unless `knownDiffs`
+  lists it exactly with its reason (the `gbc`-tagged test files of
+  testdata/gotest/files; testdata/gotest/discover's fuzz target, M52
+  T8). Run alone: `go test ./internal/gotest -run TestGoTestParity`.
+  `TestCompareOutcomes` checks the comparison's words.
+  `TestGbcTestPackageShapes` (maintenance, internal/gotest): a
+  directory of test files only and a package main declaring `os`
+  (testdata/gotest/testonly, mainos) test as under go test.
+  `TestGbcTestUnnamedParam` (maintenance, internal/gotest): a method
+  with an unnamed `[]byte` parameter and two results
+  (testdata/gotest/unnamed) no longer crashes the translator.
   `TestGbcTestLeakCheck` (M52 T10, internal/gotest): -leakcheck fails
   a test that leaves allocations behind (testdata/gotest/leak).
   `TestGbcTestBench` (M52 T7, internal/gotest): benchmarks print
@@ -461,9 +479,12 @@ README.md §Testing and `make help`. Fixture conventions:
   and are hash- and version-checked.
   `TestEcosystem` (M50 T11, `make ecosystem`, network; not in make
   check): every package of the corpus in ecosystem/corpus.txt
-  against ecosystem/manifest.txt (docs/ecosystem.md); `TestEcoStatus`
-  checks its status classifier and `TestEcoDiff` its differential run
-  (go-built vs gbc-built output) in make check.
+  against ecosystem/manifest.txt (docs/ecosystem.md), with its tests'
+  parity under go test and gbc test as the second column (M52 T11);
+  `TestEcoStatus` checks its status classifier, `TestEcoTestsStatus`
+  the tests column, `TestEcoManifest` the manifest's reading and
+  writing, and `TestEcoDiff` its differential run (go-built vs
+  gbc-built output) in make check.
   `TestUnsupportedReached`, `TestMissingStdlibChain` (M50 T9):
   reachable reflect, unsafe or cgo use is one error with the call
   chain; the hint and twin remedies.

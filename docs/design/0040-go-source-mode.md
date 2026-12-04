@@ -1875,6 +1875,41 @@ Test: `TestGbcTestLeakCheck` on `testdata/gotest/leak` (an rc cycle
 in a gbc twin; logs, subtests, TempDir, Setenv, cleanups, FailNow
 and SkipNow are not leaks).
 
+### go test parity (M52 T11)
+
+`gotest.Parity(dir)` runs `go test -json -count=1 ./...` in a module
+and `gbc test -v` on each package `gbc test ./...` lists, and compares
+the outcomes by name: each test, subtest, example and fuzz seed run
+(PASS, FAIL or SKIP; a test one side did not run is "did not run it"),
+and each package's result (ok, FAIL, no test files, build failed).
+Benchmarks are not run. A package is `same`, `differ`, `none` (no test
+files), `build-failed` or `setup-failed` (gbc test could not build the
+tests, with its messages), `go-build-failed` or `crash`.
+
+* `TestGoTestParity` (make check) runs it over every Go-source fixture
+  module with tests. Two packages differ on purpose and are listed with
+  the exact differences: testdata/gotest/files (a `gbc`-tagged test
+  file replaces its Go twin) and testdata/gotest/discover (its fuzz
+  target needs `testing.F`, T8). The other 14 packages of the 12
+  fixture modules are equal: 3 have no test files, and both commands
+  reject discover/badsig's test with the wrong signature.
+* The ecosystem harness (`make ecosystem`) records each corpus
+  package's parity as the manifest's second column (`tests:same`,
+  `tests:differ`, `tests:none`, `tests:blocked:REASON` classified as
+  the first column, `tests:crash`); docs/ecosystem.md has the counts.
+
+`go test` runs with `-vet=off`, since gbc test does not vet. The
+harness found three bugs, each fixed separately with a regression
+test: a directory of test files only was rejected (gobyexample's
+testing example); the runner of a package main imported `os`
+unaliased, which clashed with a package-level `os`
+(testdata/gosrc/constraints); and the translator crashed on a method
+with an unnamed `[]byte` parameter and two results
+(testdata/gotest/unnamed, from `x/mod/sumdb/note`). One gap is left:
+a module required only by tests cannot be resolved, because the
+dependency graph comes from `go list -deps` without `-test`
+(`tests:blocked:resolve` in the manifest).
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every

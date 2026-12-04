@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -49,8 +50,24 @@ import (
 //	                errors-as, nil-value),
 //	                or the diagnostic category (translate, borrow, ...)
 //
-// A status that differs from the manifest fails the test;
-// -update-ecosystem rewrites the manifest instead. GBC_ECOSYSTEM_DIAGS=1
+// Each package's tests are compared too (M52 T11, the manifest's second
+// column): go test -json -short -vet=off and gbc test -v -short run over the
+// module copy (gotest.Parity, through EcoTestParity) and every test's
+// outcome (PASS, FAIL, SKIP) is compared:
+//
+//	tests:same            every test and the package have the same outcome
+//	tests:differ          some outcome differs
+//	tests:none            no test files
+//	tests:needs-hints     gbc test cannot build the tests, and every
+//	                      error suggests a directive or hint
+//	tests:blocked:REASON  gbc test cannot build the tests; REASON as
+//	                      above (ecoStatus), build (the C build failed)
+//	                      or setup (the test files were rejected)
+//	tests:go-build-failed go test cannot build them (vet off): nothing to compare
+//	tests:crash           the compiler panicked (a bug)
+//
+// A status that differs from the manifest, in either column, fails the
+// test; -update-ecosystem rewrites the manifest instead. GBC_ECOSYSTEM_DIAGS=1
 // prints every package's diagnostics (with -v); GBC_ECOSYSTEM_REPORT=FILE
 // writes the blocker report over every error (T12, docs/ecosystem.md);
 // GBC_ECOSYSTEM_DIRECTIVES=1 also inserts the suggested directives and
@@ -82,25 +99,63 @@ func readCorpus(t *testing.T, file string) []ecoModule {
 	return mods
 }
 
-// readEcoManifest maps a package path to its recorded status.
-func readEcoManifest(t *testing.T, file string) map[string]string {
+// readEcoManifest maps a package path to its recorded status and, from
+// the optional second column, its tests' status (absent: none recorded).
+func readEcoManifest(t *testing.T, file string) (status, tests map[string]string) {
 	b, err := os.ReadFile(file)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	m := map[string]string{}
+	status, tests = map[string]string{}, map[string]string{}
 	for _, l := range strings.Split(string(b), "\n") {
 		l = strings.TrimSpace(l)
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
 		}
 		fs := strings.Fields(l)
-		if len(fs) != 2 {
+		if len(fs) != 2 && (len(fs) != 3 || !strings.HasPrefix(fs[2], "tests:")) {
 			t.Fatalf("%s: malformed line %q", file, l)
 		}
-		m[fs[0]] = fs[1]
+		status[fs[0]] = fs[1]
+		if len(fs) == 3 {
+			tests[fs[0]] = fs[2]
+		}
 	}
-	return m
+	return status, tests
+}
+
+// EcoTests is one package's go test parity (gotest.PackageParity).
+type EcoTests struct {
+	Kind  string // gotest.Parity* ("same", "differ", "build-failed", ...)
+	Diags string // gbc test's messages when it could not build the tests
+	Diffs []string
+}
+
+// EcoTestParity runs go test and gbc test over the module in dir and
+// returns each package's parity by import path. It is set by
+// ecosystem_parity_test.go: package gotest imports this package, so
+// only the external test package can call it.
+var EcoTestParity func(dir string) (map[string]EcoTests, error)
+
+// ecoTestsStatus is the manifest's second column for a package's
+// parity.
+func ecoTestsStatus(r EcoTests) string {
+	switch r.Kind {
+	case "build-failed":
+		var errs []string
+		for _, l := range strings.Split(r.Diags, "\n") {
+			if strings.Contains(l, ": error[") {
+				errs = append(errs, l)
+			}
+		}
+		if len(errs) == 0 {
+			return "tests:blocked:build" // the C build failed
+		}
+		return "tests:" + ecoStatus(strings.Join(errs, "\n"))
+	case "setup-failed":
+		return "tests:blocked:setup"
+	}
+	return "tests:" + r.Kind
 }
 
 var (
@@ -186,6 +241,54 @@ func TestEcoStatus(t *testing.T) {
 	}
 }
 
+// TestEcoTestsStatus checks the manifest's tests column for each
+// parity kind (M52 T11).
+func TestEcoTestsStatus(t *testing.T) {
+	for _, c := range []struct {
+		r    EcoTests
+		want string
+	}{
+		{EcoTests{Kind: "same"}, "tests:same"},
+		{EcoTests{Kind: "differ", Diffs: []string{"TestA: go test PASS, gbc test FAIL"}}, "tests:differ"},
+		{EcoTests{Kind: "none"}, "tests:none"},
+		{EcoTests{Kind: "crash"}, "tests:crash"},
+		{EcoTests{Kind: "setup-failed", Diags: "a_test.go:3:6: wrong signature for TestA"}, "tests:blocked:setup"},
+		{EcoTests{Kind: "build-failed", Diags: "# m\nm/a_test.go:1:2: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which ...\n"}, "tests:blocked:reflect"},
+		{EcoTests{Kind: "build-failed", Diags: "# m\nm/a_test.go:1:2: error[translate]: cannot translate: s is used after it was moved (at line 1) (add //gbc:clone above line 1 to copy here)\n"}, "tests:needs-hints"},
+		{EcoTests{Kind: "build-failed", Diags: "# m\ncc: error: undefined reference\n"}, "tests:blocked:build"},
+	} {
+		if got := ecoTestsStatus(c.r); got != c.want {
+			t.Errorf("ecoTestsStatus(%+v) = %s, want %s", c.r, got, c.want)
+		}
+	}
+}
+
+// TestEcoManifest: the manifest's lines have one status or a status and
+// a tests status (a manifest from before M52 T11 still reads), and
+// writeEcoManifest writes what readEcoManifest reads.
+func TestEcoManifest(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "old.txt")
+	os.WriteFile(old, []byte("# header\n\n# m v1\nm blocked:reflect\nm/a ok tests:same\n"), 0o644)
+	st, tests := readEcoManifest(t, old)
+	if st["m"] != "blocked:reflect" || st["m/a"] != "ok" || tests["m"] != "" || tests["m/a"] != "tests:same" || len(tests) != 1 {
+		t.Errorf("read %v %v", st, tests)
+	}
+	file := filepath.Join(dir, "manifest.txt")
+	got := map[string]string{"m": "blocked:reflect", "m/a": "ok", "n": "needs-hints"}
+	gotTests := map[string]string{"m": "tests:blocked:reflect", "m/a": "tests:differ", "n": "tests:none"}
+	writeEcoManifest(t, file, []ecoModule{{"m", "v1"}, {"n", "v2"}}, got, gotTests)
+	b, _ := os.ReadFile(file)
+	want := ecoManifestHeader + "\n# m v1\nm blocked:reflect tests:blocked:reflect\nm/a ok tests:differ\n\n# n v2\nn needs-hints tests:none\n"
+	if string(b) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", b, want)
+	}
+	st, tests = readEcoManifest(t, file)
+	if !reflect.DeepEqual(st, got) || !reflect.DeepEqual(tests, gotTests) {
+		t.Errorf("read back %v %v", st, tests)
+	}
+}
+
 // TestEcoDiff checks the differential run: a program that prints what
 // go run prints (testdata/gosrc/prune/app), a library (not run), and a
 // program whose output differs (a //gbc:clone divergence).
@@ -217,20 +320,32 @@ func TestEcosystem(t *testing.T) {
 		t.Fatal(err)
 	}
 	mods := readCorpus(t, filepath.Join(root, "corpus.txt"))
-	want := readEcoManifest(t, filepath.Join(root, "manifest.txt"))
+	want, wantTests := readEcoManifest(t, filepath.Join(root, "manifest.txt"))
 	work := t.TempDir()
+	t.Cleanup(func() {
+		// before TempDir's removal: a module's tests may leave a
+		// directory without permissions (doublestar's nopermission)
+		filepath.WalkDir(work, func(p string, d os.DirEntry, err error) error {
+			if d != nil && d.IsDir() {
+				os.Chmod(p, 0o755)
+			}
+			return nil
+		})
+	})
 	var mu sync.Mutex
-	got := map[string]string{}
+	got, gotTests := map[string]string{}, map[string]string{}
 	t.Run("modules", func(t *testing.T) {
 		for _, m := range mods {
 			m := m
 			t.Run(strings.ReplaceAll(m.path, "/", "_"), func(t *testing.T) {
 				t.Parallel()
-				for pkg, st := range ecoModuleStatuses(t, work, m) {
-					mu.Lock()
+				sts, tests := ecoModuleStatuses(t, work, m)
+				mu.Lock()
+				for pkg, st := range sts {
 					got[pkg] = st
-					mu.Unlock()
+					gotTests[pkg] = tests[pkg]
 				}
+				mu.Unlock()
 			})
 		}
 	})
@@ -241,7 +356,7 @@ func TestEcosystem(t *testing.T) {
 		writeEcoReport(t, f)
 	}
 	if *updateEcosystem {
-		writeEcoManifest(t, filepath.Join(root, "manifest.txt"), mods, got)
+		writeEcoManifest(t, filepath.Join(root, "manifest.txt"), mods, got, gotTests)
 		return
 	}
 	var keys []string
@@ -258,12 +373,16 @@ func TestEcosystem(t *testing.T) {
 		if got[k] != want[k] {
 			t.Errorf("%s: status %q, manifest %q (go test ./internal/gosrc -run TestEcosystem -update-ecosystem rewrites it)", k, got[k], want[k])
 		}
+		if gotTests[k] != wantTests[k] {
+			t.Errorf("%s: tests %q, manifest %q (go test ./internal/gosrc -run TestEcosystem -update-ecosystem rewrites it)", k, gotTests[k], wantTests[k])
+		}
 	}
 }
 
-// ecoModuleStatuses prepares a writable copy of module m and compiles
-// each of its packages.
-func ecoModuleStatuses(t *testing.T, work string, m ecoModule) map[string]string {
+// ecoModuleStatuses prepares a writable copy of module m, compiles
+// each of its packages and compares its tests under go test and gbc
+// test (the manifest's two columns).
+func ecoModuleStatuses(t *testing.T, work string, m ecoModule) (status, tests map[string]string) {
 	env := append(os.Environ(), "GOFLAGS=-mod=mod")
 	dl := exec.Command("go", "mod", "download", "-json", m.path+"@"+m.version)
 	dl.Env = env
@@ -302,14 +421,35 @@ func ecoModuleStatuses(t *testing.T, work string, m ecoModule) map[string]string
 	pkgs := strings.Split(strings.TrimSpace(string(out)), "\n")
 	for _, l := range pkgs {
 		path, pdir, _ := strings.Cut(l, " ")
-		st := ecoCompile(pdir)
-		res[path] = st
-		t.Logf("%s %s", path, st)
+		res[path] = ecoCompile(pdir)
+	}
+	if EcoTestParity == nil {
+		t.Fatal("EcoTestParity is not set (ecosystem_parity_test.go)")
+	}
+	parity, err := EcoTestParity(dir)
+	if err != nil {
+		t.Fatalf("%s: %v", m.path, err)
+	}
+	tests = map[string]string{}
+	for _, l := range pkgs {
+		path, _, _ := strings.Cut(l, " ")
+		r, ok := parity[path]
+		if !ok {
+			r.Kind = "missing" // gbc test did not find the package
+		}
+		tests[path] = ecoTestsStatus(r)
+		t.Logf("%s %s %s", path, res[path], tests[path])
+		for _, d := range r.Diffs {
+			t.Logf("  %s", d)
+		}
+		if os.Getenv("GBC_ECOSYSTEM_DIAGS") != "" && r.Diags != "" {
+			fmt.Fprintf(os.Stderr, "=== tests of %s\n%s", path, r.Diags)
+		}
 	}
 	if os.Getenv("GBC_ECOSYSTEM_DIRECTIVES") != "" {
 		ecoDirectives(t, m, dir, pkgs)
 	}
-	return res
+	return res, tests
 }
 
 // ecoDirectives (T13) inserts the directives gbc translate -w would
@@ -577,15 +717,10 @@ func ecoCopy(src, dst string) error {
 	})
 }
 
-func writeEcoManifest(t *testing.T, file string, mods []ecoModule, got map[string]string) {
+func writeEcoManifest(t *testing.T, file string, mods []ecoModule, got, gotTests map[string]string) {
 	var b strings.Builder
-	b.WriteString(`# Status of each package of the ecosystem corpus (ecosystem/corpus.txt)
-# compiled by gbc in Go-source mode (M50 T11). Checked by TestEcosystem
-# (internal/gosrc/ecosystem_test.go) under make ecosystem; rewritten by
-# -update-ecosystem. Statuses: ok, needs-hints, blocked:REASON (see the
-# test). docs/ecosystem.md summarizes them.
-`)
-	counts := map[string]int{}
+	b.WriteString(ecoManifestHeader)
+	counts, testCounts := map[string]int{}, map[string]int{}
 	for _, m := range mods {
 		fmt.Fprintf(&b, "\n# %s %s\n", m.path, m.version)
 		var pkgs []string
@@ -596,12 +731,31 @@ func writeEcoManifest(t *testing.T, file string, mods []ecoModule, got map[strin
 		}
 		sort.Strings(pkgs)
 		for _, p := range pkgs {
-			fmt.Fprintf(&b, "%s %s\n", p, got[p])
+			if gotTests[p] != "" {
+				fmt.Fprintf(&b, "%s %s %s\n", p, got[p], gotTests[p])
+			} else {
+				fmt.Fprintf(&b, "%s %s\n", p, got[p])
+			}
 			counts[strings.SplitN(got[p], ":", 2)[0]]++
+			testCounts[strings.SplitN(strings.TrimPrefix(gotTests[p], "tests:"), ":", 2)[0]]++
 		}
 	}
 	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("ok %d, needs-hints %d, blocked %d", counts["ok"], counts["needs-hints"], counts["blocked"])
+	t.Logf("tests: same %d, differ %d, none %d, needs-hints %d, blocked %d, crash %d", testCounts["same"], testCounts["differ"], testCounts["none"], testCounts["needs-hints"], testCounts["blocked"], testCounts["crash"])
 }
+
+// ecoManifestHeader heads ecosystem/manifest.txt.
+const ecoManifestHeader = `# Status of each package of the ecosystem corpus (ecosystem/corpus.txt)
+# compiled by gbc in Go-source mode (M50 T11), then the status of its
+# tests under gbc test against go test (M52 T11). Checked by
+# TestEcosystem (internal/gosrc/ecosystem_test.go) under make ecosystem;
+# rewritten by -update-ecosystem. Statuses: ok, wrong, needs-hints,
+# crash, blocked:REASON. Tests: tests:same (every test has go test's
+# outcome), tests:differ, tests:none (no test files), tests:needs-hints,
+# tests:blocked:REASON (gbc test cannot build them),
+# tests:go-build-failed (go test cannot either), tests:crash (see the
+# test). docs/ecosystem.md summarizes them.
+`

@@ -85,7 +85,9 @@ It needs the network and is not part of `make check`. For each module it:
 3. runs `go mod tidy` there;
 4. compiles each package from `go list ./...` (non-test files) in
    Go-source mode, as `gbc check` does, so a library package needs no
-   `main`.
+   `main`;
+5. runs the module's tests under `go test` and `gbc test` and compares
+   them (M52 T11, below).
 
 The module is the main module, so its own code is compiled whole. Its
 dependencies are pruned to what it reaches (T8).
@@ -315,3 +317,52 @@ The corpus has six `main` packages: `toml`'s `cmd/tomlv`,
 `ulid`'s `cmd/ulid`, and `go-md2man`. None compiles yet (see the
 manifest), so on 2026-12-04 no corpus program was compared.
 The first program to compile is compared automatically.
+
+## Test parity (M52 T11)
+
+The manifest's second column compares each package's tests under
+`gbc test` with `go test`. The harness runs `go test -json -short
+-vet=off ./...` in the module copy and `gbc test -v -short` on each
+package (`gotest.Parity`; each test binary is limited to 5 minutes).
+It compares every test's outcome (PASS, FAIL or SKIP, subtests,
+examples and fuzz seeds included) and each package's result.
+Benchmarks are not run. Vet is off because `gbc test` does not vet, and
+a vet finding (`pkg/errors`) would count as a build failure.
+
+* `tests:same`: every test and the package have the same outcome.
+* `tests:differ`: some outcome differs. `-v` logs each difference.
+* `tests:none`: the package has no test files.
+* `tests:needs-hints`, `tests:blocked:REASON`: `gbc test` cannot build
+  the tests. REASON is classified like the first column, or is `build`
+  (the C build failed) or `setup` (the test files were rejected).
+* `tests:go-build-failed`: `go test` cannot build them either, so there
+  is nothing to compare.
+* `tests:crash`: the compiler panicked. This is a bug.
+
+Run of 2026-12-04, 57 packages:
+
+| Tests status | Packages |
+|---|---|
+| tests:same, tests:differ | 0 |
+| tests:none | 15 |
+| tests:blocked:reflect | 7 |
+| tests:blocked:resolve | 6 |
+| tests:blocked:not-addressable | 5 |
+| tests:blocked:global-mutation | 4 |
+| tests:blocked:borrowing-struct | 3 |
+| tests:blocked:waitgroup, translate, pkg:bytes, fmt-interface | 2 each |
+| tests:blocked:pkg:math/rand, pkg:math/rand/v2, pkg:math/big, pkg:encoding/json, pkg:archive/zip, nil-reference, errors-as | 1 each |
+| tests:go-build-failed | 2 (`samber/lo`, `samber/lo/it`: `undefined: foo` in `lo_example_test.go`) |
+
+No package's tests can be compared yet. The one package that compiles
+(`BurntSushi/toml/internal`) has no tests, and every other package with
+tests is blocked by its own code or its tests' code. `resolve` (6) is a
+`gbc test` gap: a module required only by tests (for example
+`agnivade/levenshtein`'s `github.com/arbovm/levenshtein`) is not in
+the dependency graph, because the graph comes from `go list -deps`
+without `-test`. The first run found a translator crash on a method
+with an unnamed `[]byte` parameter (`x/mod/sumdb/note`'s tests), now
+fixed.
+
+`TestGoTestParity` (in `make check`) does the same comparison over the
+Go-source fixtures (docs/testing.md).

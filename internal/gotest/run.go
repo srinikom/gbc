@@ -2,6 +2,7 @@ package gotest
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -30,7 +31,10 @@ type Options struct {
 	// Stream: no package was named (the current directory), so the
 	// binary's output is copied as it runs, as go test does then and
 	// with -bench
-	Stream  bool
+	Stream bool
+	// Timeout: the test binary is killed after this long (0: never);
+	// the parity harness's bound (gbc test has no -timeout flag yet)
+	Timeout time.Duration
 	Cache   string        // as gosrc.Options.Cache
 	Compile gosrc.Options // translation flags (-clone, -rc, ...)
 	Build   driver.BuildOptions
@@ -105,7 +109,13 @@ func testPackage(dir string, opts Options) bool {
 			args = append(args, "-test.benchmem")
 		}
 	}
-	cmd := exec.Command(exe, args...)
+	ctx := context.Background()
+	if opts.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = dir // go test runs the binary in the package's directory
 	// as go test: streamed output is not kept; with -v it is copied and
 	// kept; otherwise kept and printed on failure

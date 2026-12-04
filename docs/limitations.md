@@ -26,7 +26,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   two call arguments are rejected); `_test.go` files are
   ignored by build/run (`gbc test` runs them, M52: `-run` patterns
   and `-bench` patterns with `/` are rejected, fuzz targets are not
-  yet run, benchmarks report GBC's allocation counts and have no
+  yet run, a module required only by the tests cannot be resolved
+  (the dependency graph is `go list -deps` without `-test`; M52 T11
+  found it in 6 corpus packages), benchmarks report GBC's allocation counts and have no
   `RunParallel`, `ReportMetric`, `-count` or `-cpu`, `-leakcheck`
   counts a test's goroutines still running and package-variable
   caches as leaks; the `testing` package, M52 T3:
