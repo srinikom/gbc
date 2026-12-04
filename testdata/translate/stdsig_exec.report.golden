@@ -1,0 +1,4 @@
+GBC decisions:
+  stdsig_exec.go:15: func main()
+
+ok: translates with no directives needed
