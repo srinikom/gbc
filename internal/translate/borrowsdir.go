@@ -230,6 +230,9 @@ func (t *translator) genCtors(f *ast.File) {
 		if c == nil || t.fileIndex(c.decl.Pos()) != t.fileIndex(f.Pos()) {
 			continue
 		}
+		if t.borrowStructs[c.bs] == nil {
+			continue // no longer a borrowing struct (an error was reported)
+		}
 		fd := c.decl
 		t.insertAt(fd.Name.End(), "[a lifetime]")
 		res := fd.Type.Results.List[0]
