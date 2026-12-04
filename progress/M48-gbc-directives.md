@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Next: the stdout idle flush (maintenance, human 2026-12-03), then T19. T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). Next: T19. T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -56,3 +56,4 @@
 - 2026-12-03 T15: //gbc:closer (f619c90); make check green.
 - 2026-12-03 T17: twin pairs in library packages, documented (fd887cd); make check green.
 - 2026-12-03 T18: gbc vet (abb2feb); make check green.
+- 2026-12-03 maintenance: stdout idle flush (a4c0b7a); make check, sanitize, tsan green.
