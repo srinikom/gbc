@@ -208,7 +208,11 @@ become initializer functions (`var table = buildTable()`). Everything else
   (assignment, `++`, `mut`, `take`, moves, map inserts, element writes,
   through boxes, in `init` and inside the declaring package),
   `initcycle` (direct, through functions, through methods, through a
-  function literal).
+  function literal). Since M53 T6 these are in GBC syntax under
+  `testdata/gbcsyntax/pkgs/fail/` (Go enforces the access, cycle and
+  most type rules itself, and the translator lowers writes to
+  package-level variables), except the moves out of package-level
+  variables, which stay in `testdata/pkgs/fail/globalborrow` in Go.
 * The GC-free audit includes `pkgs/run/globals`; the package fixtures
   pass under ASan/UBSan and ThreadSanitizer.
 

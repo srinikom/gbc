@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Initialization cycles are rejected (Go's rules, docs/design/0013-packages.md).

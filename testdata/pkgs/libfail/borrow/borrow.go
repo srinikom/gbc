@@ -4,7 +4,9 @@ package borrow
 
 import "example.com/borrow/store"
 
-func Fill(s mut[store.Store], xs []string) {
+//gbc:param xs=own
+func Fill(s *store.Store, xs []string) {
+	//gbc:move
 	s.PutAll(xs)
 	println(len(xs)) // ERROR move "use of moved value: xs"
 }

@@ -76,6 +76,21 @@ func TestGoStillBuilds(t *testing.T) {
 			}
 		}
 	}
+	// the compiler's package fixtures written in Go with directives (M53
+	// T6): a module with a //gbc: directive line in one of its files
+	m, _ := filepath.Glob(root + "pkgs/*/*/go.mod")
+	for _, gm := range m {
+		dir := filepath.Dir(gm)
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+				if src, _ := os.ReadFile(p); hasDirectiveLine(src) {
+					modules = append(modules, dir)
+					return filepath.SkipAll
+				}
+			}
+			return nil
+		})
+	}
 	sort.Strings(files)
 	sort.Strings(modules)
 	// every Go fixture with a //gbc: directive line is checked (M48 T23)

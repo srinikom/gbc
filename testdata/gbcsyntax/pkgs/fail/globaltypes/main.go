@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type rules for package-level variables (docs/design/0013-packages.md):
