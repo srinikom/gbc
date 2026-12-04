@@ -655,10 +655,14 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 			}
 			return
 		}
+		pre, post := "", ""
+		if _, star := a.(*ast.StarExpr); star {
+			pre, post = "(", ")" // *p[:] would slice p
+		}
 		if m == mMutView {
-			t.wrapNode(a, "mut(", "[:])", lvAdapt)
+			t.wrapNode(a, "mut("+pre, post+"[:])", lvAdapt)
 		} else {
-			t.wrapNode(a, "", "[:]", lvAdapt)
+			t.wrapNode(a, pre, post+"[:]", lvAdapt)
 		}
 	case mRef, mMut:
 		pre := "&"

@@ -1,0 +1,7 @@
+GBC decisions:
+  deref_view_arg.go:8: func elem(xs view[int]) ref[int]
+  deref_view_arg.go:10: func sum(xs view[int]) int
+  deref_view_arg.go:18: func bump(xs mutview[int])
+  deref_view_arg.go:24: func main()
+
+ok: translates with no directives needed
