@@ -1588,8 +1588,37 @@ and checks that both fail alike.
 Limits: `-run` patterns with `/` (subtests) are rejected, since
 matching them needs regular expressions at run time and GBC's
 standard library has no `regexp` yet. Top-level names are matched
-when the runner is generated. Examples, benchmarks and fuzz targets
-are discovered but not yet run (T5, T7, T8).
+when the runner is generated. Benchmarks and fuzz targets are
+discovered but not yet run (T7, T8).
+
+### Examples (T5, 2026-12-04)
+
+Discovery reads each example's output comment with `go/doc`'s
+`Examples`, which is what go test uses. An example with an
+`// Output:` or `// Unordered output:` comment (an empty one
+included) is run. One without is compiled only. The runner passes
+them to `testing.MainStart(tests, examples)` as
+`testing.InternalExample{Name, F *func(), Output, Unordered}`.
+`M.Run` runs the tests, then the examples (`RunExamples`); `-run`
+selects examples too.
+
+Each example's standard output is captured: the runtime flushes stdio
+and redirects fd 1 to a temporary file (`captureStart`/`captureEnd`
+in `runtime/gbc_std.h`, testing's only externs). The result is
+compared as go test does:
+
+* spaces around the output are trimmed;
+* for unordered output the lines are sorted;
+* a mismatch prints `got:`/`want:` (`want (unordered):` with the
+  output as written);
+* a panic restores standard output, reports the failure and
+  continues.
+
+With no test and no example to run the binary warns
+`testing: warning: no tests to run`, as go test does.
+
+Test: `TestGbcTestExamples` compares gbc test with go test on
+`testdata/gotest/examples` (plain, `-v`, `-run`).
 
 ## Summary contents (M49 T1, 2026-12-04, for review)
 

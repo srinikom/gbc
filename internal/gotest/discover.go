@@ -6,6 +6,7 @@ package gotest
 import (
 	"fmt"
 	"go/ast"
+	"go/doc"
 	"go/parser"
 	"go/token"
 	"sort"
@@ -22,6 +23,12 @@ type Func struct {
 	Pos  token.Position
 	// External: declared in the external test package (package x_test).
 	External bool
+	// Examples: Run is set when the example has an output comment
+	// ("// Output:" or "// Unordered output:", possibly empty), which
+	// gives Output; go test compiles the others without running them.
+	Run       bool
+	Output    string
+	Unordered bool
 }
 
 // Package is a package's test files and the functions in them.
@@ -77,11 +84,15 @@ func Discover(dir string) (*Package, error) {
 	}
 	scan := func(files []string, external, gbc bool) error {
 		for _, n := range files {
-			f, err := parser.ParseFile(fset, n, nil, parser.SkipObjectResolution)
+			f, err := parser.ParseFile(fset, n, nil, parser.SkipObjectResolution|parser.ParseComments)
 			if err != nil {
 				return err
 			}
 			testing := importName(f, "testing")
+			outputs := map[string]*doc.Example{}
+			for _, ex := range doc.Examples(f) {
+				outputs["Example"+ex.Name] = ex
+			}
 			for _, d := range f.Decls {
 				fd, ok := d.(*ast.FuncDecl)
 				if !ok || fd.Recv != nil {
@@ -118,6 +129,9 @@ func Discover(dir string) (*Package, error) {
 				case isTestName(name, "Example"):
 					if fd.Type.Params.NumFields() != 0 || fd.Type.Results.NumFields() != 0 || fd.Type.TypeParams != nil {
 						return fmt.Errorf("%s: %s should be niladic", fn.Pos, name)
+					}
+					if ex := outputs[name]; ex != nil && (ex.Output != "" || ex.EmptyOutput) {
+						fn.Run, fn.Output, fn.Unordered = true, ex.Output, ex.Unordered
 					}
 					p.Examples = append(p.Examples, fn)
 				}

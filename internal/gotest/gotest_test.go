@@ -2,6 +2,7 @@ package gotest
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -79,21 +80,19 @@ func normTimes(b []byte) string {
 	})
 }
 
-// TestGbcTest (M52 T4): gbc test on testdata/gotest/module prints what
-// go test prints (times aside) and fails as it does: a library package
-// with internal and external tests, export_test.go, TestMain and a
-// failing test; a package main with tests; a package without tests.
-// With -v, -short and -run too.
-func TestGbcTest(t *testing.T) {
-	dir, _ := filepath.Abs("../../testdata/gotest/module")
-	for _, c := range []struct {
-		args []string
-		opts Options
-	}{
-		{nil, Options{}},
-		{[]string{"-v", "-short"}, Options{Verbose: true, Short: true}},
-		{[]string{"-run", "Area|Scale"}, Options{Run: regexp.MustCompile("Area|Scale")}},
-	} {
+// goTestCase is a gbc test invocation and the go test flags it mirrors.
+type goTestCase struct {
+	args []string
+	opts Options
+}
+
+// compareGoTest runs gbc test on dir/... with each case's options and
+// go test -count=1 with its flags, and requires the same output (times
+// aside) and the same success.
+func compareGoTest(t *testing.T, dir string, cases []goTestCase) {
+	t.Helper()
+	dir, _ = filepath.Abs(dir)
+	for _, c := range cases {
 		dirs, err := Packages([]string{filepath.Join(dir, "...")})
 		if err != nil {
 			t.Fatal(err)
@@ -102,6 +101,12 @@ func TestGbcTest(t *testing.T) {
 		opts := c.opts
 		opts.Stdout, opts.Stderr, opts.Cache = &out, &out, "off"
 		opts.Build = driver.BuildOptions{Opt: "-O1", LeakCheck: true}
+		switch os.Getenv("GBC_SANITIZE") { // make sanitize, make tsan
+		case "1":
+			opts.Build.Sanitize = true
+		case "thread":
+			opts.Build.TSan = true
+		}
 		gotOK := Test(dirs, opts)
 		cmd := exec.Command("go", append(append([]string{"test", "-count=1"}, c.args...), "./...")...)
 		cmd.Dir = dir
@@ -111,4 +116,30 @@ func TestGbcTest(t *testing.T) {
 			t.Errorf("%q: gbc test (ok %v) printed\n%s\ngo test (ok %v) printed\n%s", c.args, gotOK, out.Bytes(), wantOK, want)
 		}
 	}
+}
+
+// TestGbcTest (M52 T4): gbc test on testdata/gotest/module prints what
+// go test prints (times aside) and fails as it does: a library package
+// with internal and external tests, export_test.go, TestMain and a
+// failing test; a package main with tests; a package without tests.
+// With -v, -short and -run too.
+func TestGbcTest(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/module", []goTestCase{
+		{nil, Options{}},
+		{[]string{"-v", "-short"}, Options{Verbose: true, Short: true}},
+		{[]string{"-run", "Area|Scale"}, Options{Run: regexp.MustCompile("Area|Scale")}},
+	})
+}
+
+// TestGbcTestExamples (M52 T5): examples in testdata/gotest/examples
+// pass and fail as under go test: "// Output:" (spaces around the
+// output trimmed), "// Unordered output:", an empty output comment, no
+// output comment (compiled, not run), wrong output, and an example of
+// the external test package; with -v and -run.
+func TestGbcTestExamples(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/examples", []goTestCase{
+		{nil, Options{}},
+		{[]string{"-v"}, Options{Verbose: true}},
+		{[]string{"-run", "Hello"}, Options{Run: regexp.MustCompile("Hello")}},
+	})
 }

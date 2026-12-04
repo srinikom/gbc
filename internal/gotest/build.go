@@ -41,6 +41,7 @@ type Layout struct {
 	Import   string // the package's import path
 	Tests    []Func // the tests the runner runs (after -run)
 	GBCTests []Func
+	Examples []Func // the examples it runs: with an output comment
 	cleanup  bool
 }
 
@@ -97,6 +98,11 @@ func Prepare(p *Package, cache string, run *regexp.Regexp) (*Layout, error) {
 	for _, t := range p.GBCTests {
 		if run == nil || run.MatchString(t.Name) {
 			l.GBCTests = append(l.GBCTests, t)
+		}
+	}
+	for _, e := range p.Examples {
+		if e.Run && (run == nil || run.MatchString(e.Name)) {
+			l.Examples = append(l.Examples, e)
 		}
 	}
 	// the path down to the package, linking everything beside it
@@ -241,7 +247,7 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 	}
 	imports := func(tests []Func) []string {
 		var in, ex bool
-		for _, t := range tests {
+		for _, t := range append(append([]Func(nil), tests...), l.Examples...) {
 			ex = ex || t.External
 			in = in || !t.External
 		}
@@ -267,11 +273,15 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 	for _, t := range l.Tests {
 		fmt.Fprintf(&g, "\t\t{Name: %q, F: func(t *testing.T) { %s(t) }},\n", t.Name, qual(t))
 	}
+	g.WriteString("\t}\n\texamples := []testing.InternalExample{\n")
+	for _, e := range l.Examples {
+		fmt.Fprintf(&g, "\t\t{Name: %q, F: %s, Output: %q, Unordered: %v},\n", e.Name, qual(e), e.Output, e.Unordered)
+	}
 	g.WriteString("\t}\n")
 	if tm := p.TestMain; tm != nil {
 		fmt.Fprintf(&g, "\tvar m *testing.M\n\t%s(m)\n", qual(*tm))
 	}
-	g.WriteString("\ttesting.Main(func(string, string) (bool, error) { return true, nil }, tests, nil, nil)\n}\n")
+	g.WriteString("\ttesting.Main(func(string, string) (bool, error) { return true, nil }, tests, nil, examples)\n}\n")
 
 	b.WriteString("//go:build gbc\n\n" + header + "import (\n\t\"os\"\n\t\"testing\"\n")
 	for _, im := range imports(l.GBCTests) {
@@ -281,7 +291,11 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 	for _, t := range l.GBCTests {
 		fmt.Fprintf(&b, "\t\t{Name: %q, F: &func(t mut[testing.T]) { %s(t) }},\n", t.Name, qual(t))
 	}
-	b.WriteString("\t}\n\tm := testing.MainStart(tests)\n")
+	b.WriteString("\t}\n\texamples := []testing.InternalExample{\n")
+	for _, e := range l.Examples {
+		fmt.Fprintf(&b, "\t\t{Name: %q, F: &func() { %s() }, Output: %q, Unordered: %v},\n", e.Name, qual(e), e.Output, e.Unordered)
+	}
+	b.WriteString("\t}\n\tm := testing.MainStart(tests, examples)\n")
 	if tm := p.TestMain; tm != nil {
 		fmt.Fprintf(&b, "\t%s(mut(m))\n\tos.Exit(m.ExitCode())\n}\n", qual(*tm))
 	} else {

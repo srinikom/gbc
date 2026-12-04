@@ -816,4 +816,49 @@ static int64_t gbc_std_bufio_copyString(gbc_sbview dst, const gbc_string *s, int
 	return n;
 }
 
+/* ---- testing (M52 T5; docs/design/0040-go-source-mode.md "Examples") ----
+ * An example's output: standard output (fd 1, after flushing stdio) is
+ * redirected to a temporary file from captureStart to captureEnd, which
+ * restores it and returns what was written (owned). One capture at a
+ * time: the runner runs examples one after another. captureStart
+ * returns 0 or -errno. */
+static int gbc_std_testing_saved = -1;
+static FILE *gbc_std_testing_file;
+static int64_t gbc_std_testing_captureStart(void) {
+	fflush(stdout);
+	FILE *f = tmpfile();
+	if (!f) return -errno;
+	int saved = dup(1);
+	if (saved < 0) {
+		int e = errno;
+		fclose(f);
+		return -e;
+	}
+	if (dup2(fileno(f), 1) < 0) {
+		int e = errno;
+		close(saved);
+		fclose(f);
+		return -e;
+	}
+	gbc_std_testing_saved = saved;
+	gbc_std_testing_file = f;
+	return 0;
+}
+static gbc_string gbc_std_testing_captureEnd(void) {
+	gbc_buf b = {0};
+	fflush(stdout);
+	if (gbc_std_testing_saved < 0) return gbc_buf_to_string(&b);
+	dup2(gbc_std_testing_saved, 1);
+	close(gbc_std_testing_saved);
+	gbc_std_testing_saved = -1;
+	FILE *f = gbc_std_testing_file;
+	gbc_std_testing_file = NULL;
+	rewind(f);
+	char tmp[4096];
+	size_t n;
+	while ((n = fread(tmp, 1, sizeof tmp, f)) > 0) gbc_buf_write(&b, tmp, (int64_t)n);
+	fclose(f);
+	return gbc_buf_to_string(&b);
+}
+
 #endif
