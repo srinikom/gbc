@@ -561,6 +561,14 @@ func (t *translator) genCall(call *ast.CallExpr) {
 	if ms == nil {
 		return
 	}
+	if len(call.Args) == 1 {
+		if _, multi := t.info.TypeOf(call.Args[0]).(*types.Tuple); multi {
+			// f(g()): g's results are f's arguments as they are; GBC
+			// passes reference results through (M22), and one temporary
+			// cannot stand for several values
+			return
+		}
+	}
 	vs := t.variadicStart(call)
 	for i, a := range call.Args {
 		if i >= len(ms) || (vs >= 0 && i >= vs) {

@@ -1,0 +1,9 @@
+GBC decisions:
+  multi_value_borrow.go:9: type Item struct { name string; qty int }
+  multi_value_borrow.go:15: func pick(it ref[Item, a], n int) (ref[Item, a], int)
+  multi_value_borrow.go:19: func sel(it ref[Item, a], n int) ref[Item, a]
+  multi_value_borrow.go:24: func pair() (string, int)
+  multi_value_borrow.go:26: func show(s string, n int)
+  multi_value_borrow.go:28: func main()
+
+ok: translates with no directives needed
