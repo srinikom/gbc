@@ -88,7 +88,10 @@ Taken in the 2026-11-19 planning session.
    their name). Standard-library signatures are looked up by import
    path, so a local package named like a standard one (`M/strings`)
    cannot be confused with it.
-8. **Out of scope.** Third-party modules (`require` lines; rejected at
+8. **Out of scope** (third-party modules: superseded by M50 T1, which
+   resolves `require` and `replace` with go list and translates the
+   required packages with the module; 0040 "Module resolution").
+   Third-party modules (`require` lines; rejected at
    the import as today, with the message changed to "not a standard or
    local package"), `replace` directives, vendoring, workspaces
    (`go.work`), test files (`_test.go`, skipped as today), several roots

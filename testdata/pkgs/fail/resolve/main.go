@@ -9,7 +9,7 @@ import (
 	"example.com/resolve/missing" // ERROR unsupported "cannot find package \"example.com/resolve/missing\" (no directory"
 	"example.com/resolve/mixed"
 	"example.com/resolve/prog"
-	"github.com/some/dep"         // ERROR unsupported "cannot find package \"github.com/some/dep\": it is neither in module example.com/resolve nor a GBC standard-library package"
+	"github.com/some/dep"         // ERROR unsupported "cannot find package \"github.com/some/dep\": cannot resolve the modules go.mod requires: github.com/some/dep@v1.0.0: missing go.sum entry for go.mod file (gbc resolves modules offline: run go mod download)"
 	"gbc/prelude"                 // ERROR unsupported "cannot find package \"gbc/prelude\""
 )
 

@@ -361,6 +361,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestTranslateWriteIdempotent` (M48 T20) runs `gbc translate -w` on
   copies of fixtures: only directive lines added, gofmt-stable, a
   second run changes nothing, and `go build` still passes.
+  `TestModuleDeps` (M50 T1, internal/gosrc) builds
+  `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
+  by a local directory, compares with `go run`, and checks the
+  translated packages against `go list -deps`; `internal/gomod` tests
+  resolution, its cache and the offline error.
   `TestExplainDivergences` (M48 T25, internal/gosrc) checks the
   `-explain` list of class-2 directive sites against
   `testdata/gosrc/divergences.golden`, fresh and from the lowering

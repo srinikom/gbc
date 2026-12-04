@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gbc/internal/gofiles"
+	"gbc/internal/gomod"
 )
 
 // Multi-package modules (docs/design/0031-translate-modules.md): the root
@@ -25,12 +26,34 @@ type srcPkg struct {
 	path  string   // import path ("main" for a root outside a module)
 	rel   string   // directory relative to the module root ("" outside a module)
 	files []string // file names as given / found, sorted
+	// dep is the module (path@version, or path => dir) of a package of
+	// another module required by go.mod (M50 T1); "" for the main module
+	dep string
 }
 
 // module describes the go.mod a translation was resolved against.
 type module struct {
 	root, path string // directory and module path ("" without go.mod)
 	gomod      []byte
+	// deps resolves packages of required modules (M50 T1, go list);
+	// nil when go.mod requires nothing. depErr: go list failed.
+	deps   *gomod.Graph
+	depErr error
+}
+
+// dep returns the package of a required module for an import path, or
+// "" and why it cannot be used ("" reason: not a dependency import).
+func (m module) dep(path string) (*gomod.Package, string) {
+	if m.path == "" || m.isLocalPath(path) || !strings.Contains(strings.SplitN(path, "/", 2)[0], ".") {
+		return nil, ""
+	}
+	if m.depErr != nil {
+		return nil, m.depErr.Error()
+	}
+	if m.deps == nil {
+		return nil, "go.mod requires no module"
+	}
+	return m.deps.Dep(path)
 }
 
 // findModule looks for go.mod in dir and its parents (0013).
@@ -46,7 +69,11 @@ func findModule(dir string) (module, error) {
 			for sc.Scan() {
 				f := strings.Fields(sc.Text())
 				if len(f) >= 2 && f[0] == "module" {
-					return module{root: d, path: strings.Trim(f[1], `"`), gomod: data}, nil
+					m := module{root: d, path: strings.Trim(f[1], `"`), gomod: data}
+					if gomod.HasRequires(data) {
+						m.deps, m.depErr = gomod.Load(d)
+					}
+					return m, nil
 				}
 			}
 			return module{}, fmt.Errorf("%s has no module line", filepath.Join(d, "go.mod"))
@@ -119,7 +146,7 @@ func loadModule(mod module, rootDir string, rootFiles []string, srcs map[string]
 			}
 			for _, s := range af.Imports {
 				p, _ := strconv.Unquote(s.Path.Value)
-				if mod.isLocalPath(p) && !seen[p] {
+				if dp, _ := mod.dep(p); (mod.isLocalPath(p) || dp != nil) && !seen[p] {
 					seen[p] = true
 					imps = append(imps, p)
 				}
@@ -142,6 +169,12 @@ func loadModule(mod module, rootDir string, rootFiles []string, srcs map[string]
 			}
 			prel := strings.TrimPrefix(strings.TrimPrefix(p, mod.path), "/")
 			dir := filepath.Join(mod.root, filepath.FromSlash(prel))
+			depMod := ""
+			if dp, _ := mod.dep(p); dp != nil {
+				// a package of a required module: its directory from go
+				// list; its output goes below _deps/ (0031 layout)
+				prel, dir, depMod = "_deps/"+p, dp.Dir, dp.ModuleVersion()
+			}
 			if wd, err := os.Getwd(); err == nil {
 				if r, err := filepath.Rel(wd, dir); err == nil && !strings.HasPrefix(r, "..") {
 					dir = r
@@ -153,6 +186,13 @@ func loadModule(mod module, rootDir string, rootFiles []string, srcs map[string]
 			}
 			if err := visit(p, prel, pf); err != nil {
 				return err
+			}
+			if depMod != "" {
+				for i := range order {
+					if order[i].path == p {
+						order[i].dep = depMod
+					}
+				}
 			}
 		}
 		stack = stack[:len(stack)-1]

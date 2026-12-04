@@ -27,6 +27,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   cold; `-explain` shows the GBC lines made from the error's Go line and
   the enclosing function's inferred signature, not a full GBC listing,
   plus the class-2 directive sites.
+* Module dependencies (M50 T1, 0040): resolved offline (`go mod
+  download` first); `vendor/` directories are not used yet (M50 T2);
+  `gbc translate -o` writes dependency packages under `_deps/`, where
+  the GBC output tree cannot resolve them, so build Go input with
+  `gbc build`; a dependency's errors are reported at its files in the
+  module cache (grouping per module is M50 T4).
 * `gbc translate -w` / `-pin` (M48 T20, T21): `-w` adds directives but
   never removes stale ones (they are reported) and never inserts a
   placeholder (`//gbc:guards FIELD...`); `-pin` pins only

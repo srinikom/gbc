@@ -14,6 +14,7 @@ import (
 
 	"gbc/internal/diag"
 	"gbc/internal/gofiles"
+	"gbc/internal/gomod"
 )
 
 // Package loading (docs/design/0013-packages.md): the main package's
@@ -52,6 +53,7 @@ type Loader struct {
 	Missing map[string]string
 
 	modPath, modRoot string
+	modRequires      bool // go.mod requires modules: resolved with gomod (M50 T1)
 	state            map[string]int // 1 loading, 2 loaded
 	byPath           map[string]*LoadedPackage
 	order            []*LoadedPackage
@@ -128,6 +130,7 @@ func (l *Loader) findModule(dir string) {
 				if len(f) >= 2 && f[0] == "module" {
 					l.modPath = strings.Trim(f[1], `"`)
 					l.modRoot = d
+					l.modRequires = gomod.HasRequires(data)
 					return
 				}
 			}
@@ -208,8 +211,24 @@ func (l *Loader) load(path string, pos token.Pos) {
 			l.Missing[path] = fmt.Sprintf("cannot find package %q: it is not a GBC standard-library package, and there is no go.mod to resolve it against", path)
 			l.state[path] = 2
 			return
+		case l.modRequires && strings.Contains(strings.SplitN(path, "/", 2)[0], "."):
+			// a package of a required module (M50 T1): go list's
+			// directory, through the overlay of Go-source mode
+			g, err := gomod.Load(l.modRoot)
+			if err != nil {
+				l.Missing[path] = fmt.Sprintf("cannot find package %q: %v", path, err)
+				l.state[path] = 2
+				return
+			}
+			dp, why := g.Dep(path)
+			if dp == nil {
+				l.Missing[path] = fmt.Sprintf("cannot find package %q: %s", path, why)
+				l.state[path] = 2
+				return
+			}
+			dir = dp.Dir
 		default:
-			l.Missing[path] = fmt.Sprintf("cannot find package %q: it is neither in module %s nor a GBC standard-library package (third-party modules are not supported)", path, l.modPath)
+			l.Missing[path] = fmt.Sprintf("cannot find package %q: it is neither in module %s nor a GBC standard-library package (go.mod requires no module)", path, l.modPath)
 			l.state[path] = 2
 			return
 		}

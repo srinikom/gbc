@@ -50,8 +50,18 @@ func (t *translator) unsupported() {
 			if t.mod.isLocalPath(p) {
 				continue // translated with the root (0031)
 			}
-			if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
-				t.errorf(imp.Pos(), "import %q: not a standard or local package", p)
+			if !strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
+				continue
+			}
+			dp, why := t.mod.dep(p)
+			switch {
+			case dp != nil:
+				// a required module's package, translated with the
+				// root (M50 T1)
+			case t.mod.deps == nil && t.mod.depErr == nil:
+				t.errorf(imp.Pos(), "import %q: not a standard or local package (go.mod requires no module)", p)
+			default:
+				t.errorf(imp.Pos(), "import %q: cannot resolve the module: %s", p, why)
 			}
 		}
 	}

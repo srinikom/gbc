@@ -1145,6 +1145,42 @@ check found one stale directive among the existing fixtures:
 `result_borrows.go`'s `nth`, whose body already shows that its result
 borrows only `xs`. It was removed.
 
+## Implementation notes (M50)
+
+### Module resolution (T1, 2026-12-04)
+
+When `go.mod` has a `require`, gbc resolves the packages of required
+modules as the go command does, by running the host
+`go list -e -deps -json ./...` in the main module (`internal/gomod`,
+cached per process by the contents of `go.mod`, `go.sum` and
+`vendor/modules.txt`). `require`, `replace` (local directories and
+module versions), `exclude` and the build list are go's own. Without a
+`require` nothing runs, so modules without dependencies behave as
+before.
+
+* **Offline.** `go list` runs with `GOPROXY=off`, and `-mod=mod` is
+  dropped from `GOFLAGS`, so resolution never downloads and never edits
+  `go.mod` or `go.sum`. A module missing from the module cache, or not
+  verified by `go.sum`, is an error at the import:
+  `cannot resolve the module: missing go.sum entry ... (gbc resolves
+  modules offline: run go mod download)`.
+* **Translation.** A dependency package is translated with the main
+  module's packages (0031: one analysis, dependency order), from the
+  directory go list names (the module cache or a `replace` directory),
+  with the files `go build` would compile. Its output is named
+  `_deps/IMPORT/PATH/file.go`. The GBC frontend resolves the same
+  import paths through the same graph, reading the lowered files
+  through the Go-source overlay.
+* **Errors.** `import "x": cannot resolve the module: ...` (translator)
+  and `cannot find package "x": ...` (GBC frontend) carry go's reason on
+  one line.
+
+Fixture: `testdata/gosrc/deps/app` requires `example.com/greet`,
+replaced by `../greet` (two packages). `TestModuleDeps` builds and runs
+it against `go run`, and checks that the translated package set equals
+`go list -deps` without the standard packages. `internal/gomod` tests
+the graph, the offline error and the requires check.
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every
