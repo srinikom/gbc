@@ -3,7 +3,7 @@
 ## Current State  (rewritten each session)
 - T1-T9 done (2026-12-04): required modules resolve through `go list` (internal/gomod), vendor works, the module cache stays read-only, dependency diagnostics are at module@version paths with gbc.hints suggestions, gbc.hints is parsed, applied and written (`-hints`), unreachable dependency code is pruned, reachable reflect/unsafe/cgo is one error with the call chain.
 - Next: T10 corpus selection, then T11 harness (needs network: `make ecosystem`), T12-T14 (corpus results), T15 docs.
-- make check: not yet green for this milestone. The T1 run timed out in internal/driver (TestMutations, external load); a driver-only re-run with -timeout 60m was in progress. A milestone-wide make check must run before close-out and be cited in every task's evidence (AGENTS.md batching).
+- make check: not yet green for this milestone. The T1 run timed out in internal/driver (TestMutations, external load); a driver-only re-run with -timeout 60m passed (1554.9s). A milestone-wide make check must run before close-out and be cited in every task's evidence (AGENTS.md batching).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 6 and 8.

@@ -11,7 +11,7 @@ tasks:
       - "25a04ae (+64551f3 gofmt): internal/gomod runs go list -e -deps -json in the module root (GOPROXY=off, -mod=mod stripped from GOFLAGS), cached per process; translate and frontend loader resolve required packages through it; dependencies translate as _deps/<importpath>"
       - "fixture module with a local replace dependency: testdata/gosrc/deps/{app,greet,greet/words}; TestModuleDeps PASS (builds and runs, output equals go run)"
       - "same package set as go list -deps: TestModuleDeps compares the translated package set with go list -deps output; internal/gomod/gomod_test.go PASS"
-      - "make check for 25a04ae: all packages PASS except internal/driver, which hit the 30m test timeout under external CPU load (TestMutations); re-run pending, and the milestone-wide make check will cover it"
+      - "make check for 25a04ae: all packages PASS except internal/driver, which hit the 30m test timeout under external CPU load (TestMutations); re-run alone: go test -timeout 60m ./internal/driver ok (1554.9s); the milestone-wide make check will cover it"
   - id: T2
     description: "Vendor directories (`-mod=vendor`)."
     deps: [T1]
