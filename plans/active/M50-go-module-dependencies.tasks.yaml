@@ -102,41 +102,56 @@ tasks:
     deps: []
     acceptance:
       - "list and criteria recorded"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "abc7c5d: list and criteria recorded: docs/ecosystem.md (criteria; 28 modules with pinned version, non-test line count, licence and reason; excluded modules with reasons) and ecosystem/corpus.txt (pinned list read by the harness). Licence, size and absence of unsafe/cgo checked on the downloaded modules; \"widely imported\" judged, not measured"
+      - "the plan asks for the list in its Plan changes table, which an implementation session may not edit: Plan change request filed in progress/M50 (a planning session adds the row or accepts docs/ecosystem.md as the record)"
   - id: T11
     description: "Corpus harness (`make ecosystem`): for each module, build each package and its tests' non-test code in Go-source mode; record per package `ok` / `needs-hints` / `blocked:<reason>` in a manifest like Go by Example's."
     deps: [T1, T8, T9, T10]
     acceptance:
       - "manifest checked in"
       - "the harness fails when a status changes"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "c98860f: make ecosystem (GBC_ECOSYSTEM=1 TestEcosystem, internal/gosrc/ecosystem_test.go): download pinned versions, copy out of the module cache (go mod init for pre-module versions), go mod tidy, compile each package of go list ./... in Go-source check mode; statuses ok / needs-hints / crash / blocked:REASON"
+      - "manifest checked in: ecosystem/manifest.txt (57 packages, regenerated in 493c251, 6d5fc0e after the fixes the runs found: 3c81000, 4bd4dfc, d9327b0)"
+      - "the harness fails when a status changes: editing BurntSushi/toml/internal to needs-hints made make ecosystem FAIL (\"status ok, manifest needs-hints\"); restoring it PASS; the logfmt status change after 4bd4dfc was also caught. TestEcoStatus (classifier) runs in make check"
+      - "make check: milestone-wide run pending (cited here when green); per task: gofmt clean, go vet ./... clean, go test ./internal/gosrc (and ./internal/translate where touched) PASS"
   - id: T12
     description: "Blocker report. Aggregate blockers across the corpus: missing stdlib functions by frequency, unsupported features, inference failures. Output feeds stdlib priorities."
     deps: [T11]
     acceptance:
       - "report in docs/performance.md or a new docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "493c251, refreshed in 6d5fc0e: report in docs/ecosystem.md \"Blocker report (T12)\": every error counted by blocker (missing stdlib packages: bytes 9 packages first; missing functions; reflect 13 packages / 219 errors; translator rejection kinds: not-addressable 21, fmt-interface 17, borrowing-struct 16, ...; directive-fixable 541 errors in 21 packages) with \"what to do first\"; reproducible with GBC_ECOSYSTEM_REPORT=FILE make ecosystem"
+      - "make check: milestone-wide run pending (cited here when green); per task: gofmt clean, go vet ./... clean, go test ./internal/gosrc (and ./internal/translate where touched) PASS"
   - id: T13
     description: "Hints for the corpus. Write hints for corpus packages that need them; count hints per KLOC as the theory's cost metric."
     deps: [T6, T11]
     acceptance:
       - "numbers recorded"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "6d5fc0e: numbers recorded in docs/ecosystem.md \"Directives per KLOC (T13)\": the -w loop (GBC_ECOSYSTEM_DIRECTIVES=1) inserts 151 directives in 75,146 lines (2.0/KLOC; logfmt 10.5, x/mod 6.7, go-diff 4.0, yaml 3.9, ...); no package is needs-hints, so the counts are lower bounds; no status changes after the directives once the suggestion bugs were fixed"
+      - "the measurement found 2 suggestion bugs (misplaced //gbc:clone, invalid //gbc:result borrows), fixed as maintenance 4bd4dfc, d9327b0 with regression tests"
+      - "make check: milestone-wide run pending (cited here when green); per task: gofmt clean, go vet ./... clean, go test ./internal/gosrc (and ./internal/translate where touched) PASS"
   - id: T14
     description: "Differential runs. For corpus modules with runnable examples or small programs, `go run` vs `gbc run` output equality."
     deps: [T11]
     acceptance:
       - "manifest status `ok` means equal output"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "3a6f3f0: manifest status ok means equal output: ecoDiff builds a compiling main package with gbc and go, runs both (no args, empty stdin, 20 s), compares stdout and exit status; unequal is \"wrong\". TestEcoDiff PASS (prune/app equal -> ok; a library -> ok, not run; a //gbc:clone divergence -> wrong). No corpus main package (6) compiles yet, so none was compared (docs/ecosystem.md)"
+      - "make check: milestone-wide run pending (cited here when green); per task: gofmt clean, go vet ./... clean, go test ./internal/gosrc (and ./internal/translate where touched) PASS"
   - id: T15
     description: "Docs. README (using dependencies), 0040 implementation notes, limitations, testing.md."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]
     acceptance:
       - "docs"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "1b8bec9: docs: README \"Using dependencies\" and make ecosystem under Testing; 0040 implementation notes (M50) per task incl. \"Ecosystem corpus (T10-T14)\"; docs/limitations.md (module dependencies, pruning scope, ecosystem results); docs/testing.md (TestModuleDeps ... TestEcosystem, TestEcoStatus, TestEcoDiff); docs/ecosystem.md"
+      - "make check: milestone-wide run pending (cited here when green); per task: gofmt clean, go vet ./... clean, go test ./internal/gosrc (and ./internal/translate where touched) PASS"

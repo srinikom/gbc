@@ -1,9 +1,9 @@
 # Progress: M50-go-module-dependencies
 
 ## Current State  (rewritten each session)
-- T1-T9 done (2026-12-04): required modules resolve through `go list` (internal/gomod), vendor works, the module cache stays read-only, dependency diagnostics are at module@version paths with gbc.hints suggestions, gbc.hints is parsed, applied and written (`-hints`), unreachable dependency code is pruned, reachable reflect/unsafe/cgo is one error with the call chain.
-- Next: T10 corpus selection, then T11 harness (needs network: `make ecosystem`), T12-T14 (corpus results), T15 docs.
-- make check: not yet green for this milestone. The T1 run timed out in internal/driver (TestMutations, external load); a driver-only re-run with -timeout 60m passed (1554.9s). A milestone-wide make check must run before close-out and be cited in every task's evidence (AGENTS.md batching).
+- All tasks T1-T15 done (2026-12-04). Module dependencies resolve, build, prune and report; gbc.hints is parsed, applied and written; the ecosystem corpus (28 modules, docs/ecosystem.md) runs with `make ecosystem` against ecosystem/manifest.txt: 1 of 57 packages compiles, blockers reported.
+- make check: the milestone-wide run is the last step before close-out (cited in every task's evidence when green). Earlier: the T1 run timed out in internal/driver under external load; the driver-only re-run passed.
+- Open for planning: the T10 Plan change request (record of the corpus list); the T9 reading of "a //gbc:unsupported hint replaces the function" (Decisions); close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 6 and 8.
@@ -31,3 +31,7 @@
 ### Session: 2026-12-04, implementation (T1-T9)
 - T1 25a04ae, T5 0c17849, T6 26694e1, T7 7973e05, T2 19eac21, T3 bdaff92, T4 a644c50, T8 73a7cec, T9 6c33cb1. Fixtures under testdata/gosrc/{deps,hints,vendored,depdiag,prune,unsup}; tests in internal/gosrc (deps_test, hints_test, unchanged_test) and internal/translate (writehints_test).
 - Found while writing the T9 twin: a parameter whose only use is a conversion to `any` is inferred owned (so callers move), and `nil` cannot be passed to a `view[int]` parameter. The fixture pins `//gbc:param a=view b=view` and avoids nil; not fixed here.
+
+### Session: 2026-12-04, implementation (T10-T15)
+- T10 abc7c5d (corpus), T11 c98860f (harness), T12 493c251 (blocker report), T13 6d5fc0e (directives per KLOC), T14 3a6f3f0 (differential runs), T15 1b8bec9 (docs).
+- The corpus runs found three bugs, fixed as maintenance: 3c81000 (translator crash in mutex planning), 4bd4dfc (//gbc:clone suggested on a declaration line), d9327b0 (//gbc:result borrows suggested where rejected).
