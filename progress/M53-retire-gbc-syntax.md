@@ -3,7 +3,7 @@
 ## Current State  (rewritten each session)
 - T1 done (2026-12-04). P1-P8 approved by the human; T3 decided (pre-lowered stdlib).
 - T2 blocked (2026-12-04). Done, with run and fail fixtures: P1 `//gbc:move` (da0b5d8); P2 split inference, P3 `//gbc:drop` and P4 `//gbc:result borrows(x, y)` (5a4ed87); P5 `//gbc:shared` on a local map or slice (76b3304). P6: no directive (0042, no rwmutex). The second half of P4 (named lifetimes) waits on a decision (Blockers).
-- Next: T3 (stdlib wave 1, pre-lowered).
+- T3 done (2026-12-04). The mechanism is in place: `stdlib/gosrc` holds the Go sources, `go run ./stdlib/lower` writes the lowering, and `TestLoweredCurrent` checks it. Converted: cmp (85c7f13), plus unicode/utf8, unicode, strconv, strings, slices and sort (2db6818). Next: T4 (wave 2). `maps` stays GBC: its iterators lend ref[V], and Go cannot spell that. The exported signatures are unchanged; a script compared them with the GBC originals, modulo parameter grouping. Three unexported sort/slices helpers narrowed from mut to ref.
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Readiness report (T1, 2026-12-04)
@@ -68,10 +68,11 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 - 2026-12-04 (human, answering T3's decision needed): converted standard-library packages are pre-lowered: Go sources are the source of truth, the generated GBC is checked in, and a test checks it is current.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none)
+- stdlib/AGENTS.md (M53 T3): "Packages are written in GBC" no longer holds for the converted packages. Proposed: "Converted packages are written in Go under `stdlib/gosrc/<path>` (with //gbc: directives; GBC-only parts in gbc-tagged files) and lowered with `go run ./stdlib/lower`; never edit their `stdlib/_src` files, which are generated. `unicode` tables: `go run ./stdlib/unicode/gen`, then `go run ./stdlib/lower`."
 
 ## Plan change requests
 - 2026-12-04 (approved by the human, to be recorded in the plan's table by a planning session): T2 gets one sub-task per approved proposal (P1-P6; P7 and P8 change how T6 converts fixtures); T6 acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8).
+- 2026-12-04 (T3, needs approval): `maps` leaves wave 1 and stays GBC. Its iterators lend `ref[V]` and have `copyable` variants (Keys, Values, All, valuesCopy, allCopy, collectRef), which Go plus directives cannot express; only Collect and Equal would be Go. Revisit if callback and iterator element modes get a directive.
 
 ## Blockers
 - (T2 and T3 decided by the human 2026-12-04, see Decisions)
@@ -85,3 +86,4 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 ### Session: 2026-12-04, implementation
 - T1: readiness report and proposals P1-P8 (above). Census script: scratchpad census.py (regex census over run/fail/sched/pkgs/stdlib); probe: the 21 GBC-syntax-free fail fixtures under `gbc check -lang go`, 47 of 90 expected errors reproduced verbatim.
 - T2: P1 (da0b5d8), P2+P3+P4 multi-source (5a4ed87), P5 (76b3304), each with run and fail fixtures; affected package tests green before each commit. P4 named lifetimes blocked on the checker's together-tracking of struct lifetimes (Blockers); P6 settled by 0042. A Go method named Drop without `//gbc:drop` is now an error (none in testdata or stdlib needed one). The hints check now accepts a directive that also has a statement placement (`//gbc:shared`).
+- T3: stdlib packages written in Go, pre-lowered. New: `stdlib/lower` (generator plus TestLoweredCurrent), `translate.Options.StdPath` with `driver.CheckStdOverlay` (the lowering is checked as the stdlib package, so gbc-tagged files may declare externs), and the translator no longer clones a borrowed string or copyable slice spread into `append` (it was an allocation per append in the lowered strings). Converted: cmp, unicode/utf8, unicode (the table generator writes to gosrc), strconv, strings, slices and sort. Functions with `ref[T]` callbacks or iterators stay in gbc-tagged files without Go twins. Differential tests (Strings, Iterators, Cmp, Strconv, Sort, Errors, Fmt) pass.

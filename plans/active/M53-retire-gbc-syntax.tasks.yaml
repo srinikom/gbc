@@ -35,12 +35,17 @@ tasks:
     acceptance:
       - "per-package evidence"
       - "`go vet` on the converted sources"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
     evidence:
       - "decision needed (progress/M53 Blockers): how a converted (Go-syntax) standard-library package is compiled"
       - "decided by the human 2026-12-04: pre-lowered (progress/M53 Decisions)"
+      - "mechanism (85c7f13, 2db6818): Go sources in stdlib/gosrc/<path>; go run ./stdlib/lower writes stdlib/_src/<path>; TestLoweredCurrent (stdlib/lower) checks the checked-in lowering is current: PASS"
+      - "per-package evidence: cmp (85c7f13; TestStdDifferentialCmp new), unicode/utf8 + unicode (2db6818; TestStdDifferentialStrings covers both), strconv (2db6818; TestStdDifferentialStrconv, TestStdDifferentialErrors, TestStdDifferentialFmt), strings (2db6818; TestStdDifferentialStrings, TestStdDifferentialIterators), slices and sort (2db6818; TestStdDifferentialSort, TestStdDifferentialIterators): all PASS; exported signatures identical to the GBC originals (scripted comparison, modulo parameter grouping)"
+      - "maps not converted: 8 of its 9 functions lend ref[V] or are copyable variants, which Go cannot spell (plan change request in progress/M53)"
+      - "`go vet` on the converted sources: go vet ./... (includes ./stdlib/gosrc/...): clean"
+      - "make check at 2db6818: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(strings|strconv|sort|slices|unicode|utf8|generics|fmt)': ok"
   - id: T4
     description: "Standard library conversion, wave 2: `bufio`, `io`, `os`, `path`, `time`, `context`, `embed`, `syscall`. Functions that need GBC syntax move to `gbc`-tagged files with Go twins."
     deps: [T3]
