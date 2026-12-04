@@ -6,15 +6,18 @@ tasks:
     acceptance:
       - "report in Progress"
       - "directive proposals for the human"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "report in Progress: progress/M53 \"Readiness report (T1, 2026-12-04)\": census of GBC-only constructs over testdata/run (149), fail (100, 756 expected errors), sched (5), pkgs (39) and stdlib/_src (29) with what expresses each today; gaps checked with Go programs under gbc run (split halves rejected; a Go Drop method runs silently as destructor, no -explain divergence); the 21 GBC-syntax-free fail fixtures compiled as Go: 47 of 90 expected errors reproduced verbatim"
+      - "directive proposals for the human: P1 //gbc:move, P2 split inference (or //gbc:split), P3 //gbc:drop acknowledgement, P4 multi-source //gbc:result borrows and named lifetimes, P5 per-site //gbc:shared, P6 rwmutex revisit, P7 gbc-tagged checker tests for GBC-syntax rules, P8 re-baselined wording for go/types errors; plus 3 decisions (progress/M53 Decisions needed)"
   - id: T2
     description: "New directives from T1 (decided: fixtures are converted to Go + directives, and anything inexpressible gets a directive rather than an escape hatch). One sub-task per approved directive, as in M48. Needs first: human approval."
     deps: [T1]
     acceptance:
       - "each new directive has run and fail fixtures"
-    status: todo
-    evidence: []
+    status: blocked
+    evidence:
+      - "decision needed: human approval of proposals P1-P8 (progress/M53 Readiness report)"
   - id: T3
     description: "Standard library conversion, wave 1: packages whose GBC source maps cleanly to Go + directives (proposal: `strings`, `strconv`, `unicode`, `cmp`, `slices`, `maps`, `sort`). Each converted package passes its differential tests and builds with Go."
     deps: [T1]
