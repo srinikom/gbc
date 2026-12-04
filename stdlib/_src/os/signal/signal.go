@@ -9,6 +9,7 @@ package signal
 
 import (
 	"context"
+	"errors"
 	"os"
 	"syscall"
 )
@@ -210,15 +211,16 @@ func Ignored(sig os.Signal) bool {
 func NotifyContext(parent context.Context, sig ...os.Signal) (ctx context.Context, stop context.CancelFunc) {
 	// the watcher owns cancelInner; stop owns cancelOuter: a signal
 	// cancels inner, and outer (returned) with it
-	inner, cancelInner := context.WithCancel(parent)
+	inner, cancelInner := context.WithCancelCause(parent)
 	outer, cancelOuter := context.WithCancel(clone(inner))
 	ch := make(chan os.Signal, 1)
 	Notify(clone(ch), sig...)
 	watch := clone(outer)
-	go func(ch chan os.Signal, watch context.Context, cancel context.CancelFunc) {
+	go func(ch chan os.Signal, watch context.Context, cancel context.CancelCauseFunc) {
 		select {
-		case <-ch:
-			cancel()
+		case s := <-ch:
+			// Go's cause: "<signal> signal received"
+			cancel(errors.New(s.String() + " signal received"))
 		case <-watch.Done():
 		}
 	}(clone(ch), watch, cancelInner)

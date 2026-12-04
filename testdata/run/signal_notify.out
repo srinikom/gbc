@@ -6,7 +6,7 @@ ignored: true false
 notified: false
 received user defined signal 1
 after reset: false
-context: context canceled
+context: context canceled user defined signal 2 signal received
 before stop: <nil>
 after stop: context canceled
 done

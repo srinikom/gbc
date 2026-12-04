@@ -113,3 +113,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-03: translator warnings were dropped for Go input
 - Found in the M48 review (human: fix as maintenance). `gosrc.Compile` passed the translator's errors on but not its warnings, so `gbc check/build/run` on Go input never showed the `-clone` copies and `-rc` sharing the translator reports (only `gbc translate` printed them). Fix: `gosrc.Result.Warnings` (also stored in the lowering cache entry, so a warm build reports them again); the CLI prints each as `file:line:col: warning[translate]: ...` before any diagnostics.
 - Regression fixture: `testdata/gosrc/warnings` with `TestTranslateWarnings` (cold and warm cache: one warning at main.go:10:7 with `-clone`; none and an error without).
+
+### 2026-12-03: signal.NotifyContext canceled without Go's cause
+- Found flipping the Go by Example manifest (human: this branch replaces main, so decide here). `signal.NotifyContext` canceled its context with a plain cancel, so `context.Cause` gave `context canceled`; Go's cause is `"<signal> signal received"` (Go by Example signals prints `interrupt signal received`). Fix: the watcher cancels through `context.WithCancelCause` with that error.
+- Regression fixture: `testdata/run/signal_notify.go` prints `context.Cause` after the SIGUSR2 (output equal to the Go twin's; plain, ASan/UBSan and tsan runs pass).

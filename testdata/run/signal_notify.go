@@ -5,8 +5,9 @@ package main
 // receiving one (the relay is not a deadlock); a channel registered twice
 // adds signals; Stop ends relaying (another channel still receives);
 // Ignore and Ignored (an ignored signal is survived; Notify undoes
-// Ignore); Reset; NotifyContext cancels its context on a signal, and its stop
-// function cancels it too. The leak check still runs at exit.
+// Ignore); Reset; NotifyContext cancels its context on a signal (with
+// Go's cause, "<signal> signal received"), and its stop function cancels
+// it too. The leak check still runs at exit.
 // tsan: threads ThreadSanitizer defers an asynchronous signal's handler
 // until the fiber that took it leaves an intercepted call; on the
 // user-space runtime (goroutines on tsan fibers) it may never run.
@@ -68,7 +69,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGUSR2)
 	self(syscall.SIGUSR2)
 	<-ctx.Done()
-	fmt.Println("context:", ctx.Err())
+	fmt.Println("context:", ctx.Err(), context.Cause(&ctx))
 	stop()
 
 	ctx2, stop2 := signal.NotifyContext(context.Background(), clone(os.Interrupt))
@@ -140,7 +141,7 @@ func main() {
 //		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGUSR2)
 //		self(syscall.SIGUSR2)
 //		<-ctx.Done()
-//		fmt.Println("context:", ctx.Err())
+//		fmt.Println("context:", ctx.Err(), context.Cause(ctx))
 //		stop()
 //
 //		ctx2, stop2 := signal.NotifyContext(context.Background(), os.Interrupt)
