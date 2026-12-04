@@ -58,7 +58,15 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
   forces it. `-clone` and `-rc` (as for `gbc translate`) allow copies
   and shared `rc` cells until `//gbc:` directives replace them (M48).
 * A file tagged `//go:build gbc` may hold hand-written GBC beside its
-  `//go:build !gbc` Go twin; the twins must declare the same modes.
+  `//go:build !gbc` Go twin, in any package of the module: for code Go
+  writes with something GBC does not support (`reflect`, `unsafe`), or
+  that needs GBC types the inference does not produce. The twin must
+  declare the signature its Go twin lowers to; a `//gbc:` directive on
+  the Go twin can set it (`//gbc:result borrows(r)` makes
+  `func (r *Ring) Window() ([]int, []int)` lower to
+  `func (r ref[Ring]) Window() (view[int], view[int])`). A mismatch is
+  reported at the Go declaration with both signatures
+  (`testdata/gosrc/twinlib`, `testdata/gosrc/mixed`).
 * Builds of Go input carry `#line` directives and `-g`: debuggers,
   addr2line and sanitizer reports name Go lines.
 * Lowered packages are cached with the object cache; `gbc build -x`

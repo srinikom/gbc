@@ -344,6 +344,10 @@ README.md §Testing and `make help`. Fixture conventions:
   a twin whose modes differ from the inferred ones (one error, at the Go
   declaration, with both signatures; `TestTwinSignatures` covers the
   comparison).
+  `TestTwinLibrary` (M48 T17) runs `testdata/gosrc/twinlib`, a module
+  whose imported `ring` package has two twin pairs (one aligned by
+  `//gbc:result` on the Go twin, one replacing `reflect`), against
+  `go run .`.
   `TestGoSourceDiagPositions` (M47 T6) compiles the 14 `translate/fail`
   programs and the `testdata/gosrc/fail` modules (`pkgerr`: an error in
   an imported package; `twinmodes`: twins with different modes) through

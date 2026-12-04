@@ -14,8 +14,9 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Go source mode (M47, 0040): Go input compiles only where the
   translator can lower it (the translator limits below apply); `-clone`
   and `-rc` are whole-program switches until the `//gbc:` directives of
-  M48; a `gbc`-tagged GBC twin must declare exactly the modes inferred
-  for its `!gbc` Go twin (a mismatch is an error, not adopted), and no
+  M48; a `gbc`-tagged GBC twin must declare exactly the signature its
+  `!gbc` Go twin lowers to (a mismatch is an error, not adopted; a
+  directive on the Go twin can set it), and no
   `gbc vet` checks the pair's API yet; Go-syntax packages that fail Go's
   type check are compiled as GBC (until M53); `_test.go` files are
   ignored (`gbc test` is M52); the standard library's frames keep C

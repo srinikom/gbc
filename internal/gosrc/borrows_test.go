@@ -32,3 +32,15 @@ func TestBorrowsStruct(t *testing.T) {
 		}
 	}
 }
+
+// TestTwinLibrary (M48 T17): testdata/gosrc/twinlib's ring package has
+// hand-written GBC twins (Window, whose Go twin's //gbc:result gives the
+// same lowered signature, and Same, whose Go twin uses reflect); gbc run
+// and go run print the same.
+func TestTwinLibrary(t *testing.T) {
+	const dir = "../../testdata/gosrc/twinlib"
+	res := Compile([]string{dir}, Options{})
+	if got, want := buildRun(t, res), goRunDir(t, dir); !bytes.Equal(got, want) {
+		t.Errorf("output\n%s\nwant\n%s", got, want)
+	}
+}

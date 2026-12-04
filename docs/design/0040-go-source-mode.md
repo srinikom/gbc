@@ -811,6 +811,27 @@ Fixtures: `testdata/gosrc/closer` with its correct twin
 at all, twice, early return and panic; GBC's output equals the twin's
 under `go run`, and ASan/UBSan is clean), `testdata/translate/fail/closer_bad.go`.
 
+### Twin pairs (T17, 2026-12-03)
+
+M47 T5 checks `gbc`-tagged GBC files together with the lowered Go files
+of their package, in any package of a module (imported packages
+included). A pair is written as follows: the `!gbc` file holds the Go
+version, the `gbc` file the GBC version of the same functions; types and
+everything else stay in shared files. The GBC twin must declare exactly
+the signature the Go twin lowers to (decision 2026-12-02: the translator
+does not read GBC signatures), so where the GBC version needs other
+types, a directive on the Go twin sets them: `//gbc:result borrows(r)`
+on `func (r *Ring) Window() ([]int, []int)` lowers it to
+`(r ref[Ring]) Window() (view[int], view[int])`, which the GBC twin then
+declares. Typical uses: Go code built on what GBC rejects (`reflect`,
+`unsafe`), and code needing GBC types the directives do not produce.
+`gbc vet` checking the exported API of each pair is T18.
+
+Fixtures: `testdata/gosrc/twinlib` (`TestTwinLibrary`: a module whose
+`ring` package has two pairs, `Window` with the directive and `Same`
+whose Go twin uses `reflect`; `gbc run` prints what `go run` prints),
+`testdata/gosrc/mixed`, `testdata/gosrc/fail/twinmodes` (M47 T5).
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every
