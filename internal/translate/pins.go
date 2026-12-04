@@ -21,7 +21,12 @@ var pinModes = map[string]mode{"own": mOwned, "ref": mRef, "mut": mMut, "view": 
 // t.pins, reporting pins the parameter's type cannot take.
 func (t *translator) planPins() {
 	t.pins = map[*types.Var]mode{}
+	t.ifacePins = map[*types.Func]map[int]mode{}
 	for _, d := range t.directives {
+		if fl, ok := d.Node.(*ast.Field); ok && d.Name == "param" {
+			t.pinIfaceMethod(d, fl)
+			continue
+		}
 		fd, ok := d.Node.(*ast.FuncDecl)
 		if !ok || (d.Name != "param" && d.Name != "recv") {
 			continue
@@ -78,6 +83,46 @@ func (t *translator) pin(d directive.Directive, fn *types.Func, v *types.Var, m 
 		return
 	}
 	t.pins[v] = pm
+}
+
+// pinIfaceMethod records //gbc:param on an interface method (M49 T4):
+// the modes of the method's parameters, which every implementation then
+// takes (modes.go unifyMethods).
+func (t *translator) pinIfaceMethod(d directive.Directive, fl *ast.Field) {
+	m, _ := t.info.Defs[fl.Names[0]].(*types.Func)
+	if m == nil {
+		return
+	}
+	params := m.Type().(*types.Signature).Params()
+	for _, a := range d.Args {
+		name, md, _ := strings.Cut(a, "=")
+		for k := 0; k < params.Len(); k++ {
+			v := params.At(k)
+			if v.Name() != name {
+				continue
+			}
+			pm := pinModes[md]
+			if _, ok := t.initialMode(v); !ok {
+				if pm != mOwned {
+					t.dirErrorf(d, "%s (%s) is passed by value in GBC; only own applies", name, types.TypeString(v.Type(), types.RelativeTo(t.pkg)))
+				}
+				continue
+			}
+			_, slice := v.Type().Underlying().(*types.Slice)
+			if slice && (pm == mRef || pm == mMut) {
+				t.dirErrorf(d, "%s is a slice: pin view or mutview (or own)", name)
+				continue
+			}
+			if !slice && (pm == mView || pm == mMutView) {
+				t.dirErrorf(d, "%s is not a slice: view and mutview apply to slices", name)
+				continue
+			}
+			if t.ifacePins[m] == nil {
+				t.ifacePins[m] = map[int]mode{}
+			}
+			t.ifacePins[m][k] = pm
+		}
+	}
 }
 
 // dirErrorf reports a problem with directive d at its line.

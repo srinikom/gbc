@@ -126,8 +126,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`//gbc:param NAME=own`, `//gbc:shared`, `//gbc:borrows`; a hint for
   a dependency), and an exported pointer result is always `mut` (its
   slice parameter a `mutview`, so callers holding only a view cannot
-  call it); interface parameter modes are still joined across packages
-  (M49 T4); `defer w.Flush()` becomes
+  call it); an interface's parameter modes come from the
+  implementations in its own package (Go's owned modes when it has
+  none, so callers' arguments move) unless `//gbc:param` on the method
+  pins them; `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
   printing an interface value that holds a struct stored by value

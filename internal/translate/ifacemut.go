@@ -60,6 +60,42 @@ func (t *translator) reportForeignMut() {
 	t.errs = append(t.errs, ds...)
 }
 
+// foreignParam is an implementation, in another package, of a module
+// interface's method: its parameter v takes the interface's mode want
+// (M49 rule 1, human 2026-12-04).
+type foreignParam struct {
+	fn, m *types.Func
+	iface string
+	v     *types.Var
+	want  mode
+}
+
+// reportForeignParams reports the implementations whose body needs more
+// than the interface's mode for a parameter, suggesting //gbc:param on
+// the interface method.
+func (t *translator) reportForeignParams() {
+	seen := map[*types.Var]bool{}
+	var ds []Diag
+	for _, fp := range t.foreignParams {
+		fd := t.funcs[fp.fn]
+		if fd == nil || seen[fp.v] {
+			continue
+		}
+		seen[fp.v] = true
+		need := t.modeFor(fp.v, t.effects(fp.v))
+		if joinMode(fp.want, need) == fp.want {
+			continue
+		}
+		at := t.fset.Position(fp.m.Pos())
+		fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:param " + fp.v.Name() + "=" + pinName(need)}
+		ds = append(ds, Diag{Pos: t.fset.Position(fd.Name.Pos()), Fix: fix, Msg: fmt.Sprintf(
+			"%s needs its parameter %s as %s, but %s.%s (%s) takes it as %s; %s",
+			methodName(fp.fn), fp.v.Name(), pinName(need), fp.iface, fp.m.Name(), t.shortPos(fp.m.Pos()), pinName(fp.want), fix.add(t.fset.Position(fd.Name.Pos())))})
+	}
+	sort.SliceStable(ds, func(i, j int) bool { return lessPos(ds[i].Pos, ds[j].Pos) })
+	t.errs = append(t.errs, ds...)
+}
+
 // methodName is a method's Go name with its receiver: (*T).M or T.M.
 func methodName(fn *types.Func) string {
 	recv := fn.Type().(*types.Signature).Recv().Type()

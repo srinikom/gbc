@@ -28,7 +28,9 @@ func TestIfaceMutDirective(t *testing.T) {
 			iface = string(l.Src)
 		}
 	}
-	for _, want := range []string{"Add(mut, name ref[string], n int)", "Total() int"} {
+	// name keeps Go's owned mode: store has no implementation of its
+	// own to borrow it from (M49 rule 1)
+	for _, want := range []string{"Add(mut, name string, n int)", "Total() int"} {
 		if !strings.Contains(iface, want) {
 			t.Errorf("missing %q in the lowered store package:\n%s", want, iface)
 		}

@@ -1610,8 +1610,7 @@ The rules, as implemented:
     the write;
   * mutex grouping of exported fields gives the same lowering either
     way.
-* **Interface parameter modes** (rule 1). Not implemented here: T4
-  (cross-package interfaces).
+* **Interface parameter modes** (rule 1). Implemented in T4, below.
 
 Fixtures that changed, each now carrying the directive the rule asks
 for:
@@ -1629,6 +1628,41 @@ ways. It requires the same lowered bytes, summaries and errors.
 * a changed mode in an import's summary changes the importer's lowered
   call;
 * a summary the import's analysis does not reproduce is reported.
+
+### Cross-package interfaces (T4, 2026-12-04)
+
+Receiver mutability has been package-local since M48 T12: another
+package's mutating implementation is an error suggesting `//gbc:mut`.
+T4 makes the parameter modes of a module interface's methods
+package-local too (rule 1, `unifyMethods`):
+* **Mode source.** A method's parameter modes are joined only from the
+  implementations in the interface's package. With no such
+  implementation, the parameters keep Go's owned modes. The standard
+  library's interfaces are unchanged: all implementations are joined,
+  and io.Reader and io.Writer keep their fixed shapes.
+* **Other packages.** An implementation in another package is pinned to
+  the interface's modes. If its body needs more (it writes a `view`
+  parameter, say), that is an error at the implementation: "(*Zero).Put
+  needs its parameter xs as mutview, but Sink.Put (sink/sink.go:6)
+  takes it as view; add //gbc:param xs=mutview above sink.go:6".
+* **Override.** `//gbc:param NAME=MODE` now applies to interface
+  methods, which accepts the rule's "a directive in A overrides". Every
+  implementation takes the pinned mode, and so do the interface's
+  callers. The method's parameters must be named. In `gbc.hints` it is
+  written `method I.M //gbc:param x=MODE`.
+
+Fixtures:
+* `ifaceparams` (run): a pinned `mutview` that a read-only implementation
+  in the interface's package and a writing one in main share; a
+  `//gbc:mut` + `//gbc:param` method with no implementation in its
+  package.
+* `fail/ifaceparam`: a writing implementation of a `view` parameter.
+* `fail/ifaceowned`: no implementation in the interface's package, so
+  the caller's buffer moves.
+* `ifacemut`: receiver mutability (M48 T12).
+* `testdata/gosrc/ifacemut`: an interface whose `string` parameter is
+  now owned. Its test expects that, and the program prints what Go
+  prints.
 
 ## Unresolved questions
 

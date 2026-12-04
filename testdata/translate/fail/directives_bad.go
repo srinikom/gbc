@@ -36,6 +36,9 @@ type Store interface {
 	//gbc:mut
 	Put(k string)
 	Get(k string) string //gbc:mut x // CANNOT "//gbc:mut: takes no arguments"
+	//gbc:param k=ref
+	Has(k string) bool
+	Del(k string) //gbc:param x=ref // CANNOT "//gbc:param: Del has no parameter x"
 }
 
 //gbc:parm a=ref // CANNOT "unknown directive //gbc:parm (did you mean //gbc:param?)"

@@ -18,7 +18,7 @@ type spec struct {
 var Modes = []string{"own", "ref", "mut", "view", "mutview"}
 
 var catalog = map[string]spec{
-	"param":       {[]Kind{Func}, paramArgs},
+	"param":       {[]Kind{Func, Method}, paramArgs},
 	"recv":        {[]Kind{Func}, recvArgs},
 	"result":      {[]Kind{Func}, resultArgs},
 	"mut":         {[]Kind{Method}, noArgs},
@@ -188,11 +188,25 @@ func params(fd *ast.FuncDecl) (names []string, recv string) {
 }
 
 func paramArgs(d Directive) string {
-	fd := d.Node.(*ast.FuncDecl)
 	if len(d.Args) == 0 {
 		return "name=MODE expected"
 	}
-	names, _ := params(fd)
+	var names []string
+	var fname string
+	switch n := d.Node.(type) {
+	case *ast.FuncDecl:
+		names, _ = params(n)
+		fname = n.Name.Name
+	case *ast.Field:
+		// an interface method (M49 T4): its named parameters
+		fname = n.Names[0].Name
+		for _, f := range n.Type.(*ast.FuncType).Params.List {
+			for _, nm := range f.Names {
+				names = append(names, nm.Name)
+			}
+		}
+	}
+	fd := struct{ Name *ast.Ident }{ast.NewIdent(fname)}
 	for _, a := range d.Args {
 		name, mode, ok := strings.Cut(a, "=")
 		if !ok || name == "" {

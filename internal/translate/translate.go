@@ -308,15 +308,20 @@ type translator struct {
 	foreignValues []*ast.Ident
 
 	// inference results
-	modes        map[*types.Var]mode // parameters and receivers
-	borrowed     map[*types.Var]mode // variables that are references in GBC
-	ifaceMut     map[*types.Func]bool
-	foreignMuts  []foreignMut // mutating implementations of another package's unmarked interface methods (ifacemut.go)
-	ranges       map[*ast.RangeStmt]*rangePlan
-	addrMut      map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
-	cmpRefs      map[*ast.FuncLit]*cmpPlan
-	localBorrows map[*ast.AssignStmt]bool // v := &x / mut(x) (true: mut)
-	inMut        map[*types.Var]bool
+	modes       map[*types.Var]mode // parameters and receivers
+	borrowed    map[*types.Var]mode // variables that are references in GBC
+	ifaceMut    map[*types.Func]bool
+	foreignMuts []foreignMut // mutating implementations of another package's unmarked interface methods (ifacemut.go)
+	// ifacePins: //gbc:param on interface methods, by parameter index;
+	// foreignParams: implementations in another package whose parameter
+	// is pinned to the interface's mode (M49 T4, ifacemut.go)
+	ifacePins     map[*types.Func]map[int]mode
+	foreignParams []foreignParam
+	ranges        map[*ast.RangeStmt]*rangePlan
+	addrMut       map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
+	cmpRefs       map[*ast.FuncLit]*cmpPlan
+	localBorrows  map[*ast.AssignStmt]bool // v := &x / mut(x) (true: mut)
+	inMut         map[*types.Var]bool
 
 	// mutex pattern (planned once)
 	mutexes   map[*types.Var]*mutexPlan

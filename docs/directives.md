@@ -28,7 +28,7 @@ every directive; the design and its rationale are in 0040
 
 | Directive | On | Effect | Differs from Go? |
 |---|---|---|---|
-| `//gbc:param x=MODE ...` | function, method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. | no |
+| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). | no |
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
@@ -77,6 +77,13 @@ type Node struct {
 type Stats struct {
 	mu   sync.Mutex //gbc:guards hits
 	hits map[string]int
+}
+
+// Implemented in other packages: the modes are decided here.
+type Sink interface {
+	//gbc:mut
+	//gbc:param xs=mutview
+	Put(xs []int)
 }
 ```
 

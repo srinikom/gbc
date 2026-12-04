@@ -806,6 +806,21 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 // ifaceParamModes: the parameter modes of an interface method are those
 // of its implementations in the package (unified by unifyMethods).
 func (t *translator) ifaceParamModes(m *types.Func) []mode {
+	ms := t.implParamModes(m)
+	if pins := t.ifacePins[m]; len(pins) > 0 {
+		n := m.Type().(*types.Signature).Params().Len()
+		for len(ms) < n {
+			ms = append(ms, mOwned)
+		}
+		for k, pm := range pins {
+			ms[k] = pm
+		}
+	}
+	return ms
+}
+
+// implParamModes: the parameter modes of the first implementation of m.
+func (t *translator) implParamModes(m *types.Func) []mode {
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fn.Name() != m.Name() || fd.Recv == nil {
@@ -891,6 +906,7 @@ func (t *translator) unifyMethods() bool {
 		}
 	}
 	t.foreignMuts = nil
+	t.foreignParams = nil
 	seen := map[*types.Func]bool{}
 	for _, m := range ifaces {
 		impls := byIface[m]
@@ -915,11 +931,18 @@ func (t *translator) unifyMethods() bool {
 			t.ifaceMut[m] = true
 			changed = true
 		}
+		// M49 rule 1 (human, 2026-12-04): the parameter modes of a
+		// method of a module interface are joined from the
+		// implementations in its own package only (Go's owned modes
+		// when it has none); another package's implementation is pinned
+		// to them, and GBC's check reports a body that needs more
+		home := func(fn *types.Func) bool { return !t.localPkgs[m.Pkg()] || fn.Pkg() == m.Pkg() }
 		n := m.Type().(*types.Signature).Params().Len()
 		for k := 0; k < n; k++ {
 			var j mode = -1
+			pm, ifacePinned := t.ifacePins[m][k]
 			for _, im := range impls {
-				if k < len(im.params) {
+				if k < len(im.params) && home(im.fn) {
 					if mm, ok := t.modes[im.params[k]]; ok {
 						if j < 0 {
 							j = mm
@@ -929,15 +952,34 @@ func (t *translator) unifyMethods() bool {
 					}
 				}
 			}
-			if j < 0 {
-				continue
-			}
 			for _, im := range impls {
-				if k < len(im.params) {
-					if mm, ok := t.modes[im.params[k]]; ok && mm != j {
-						t.modes[im.params[k]] = j
+				if k >= len(im.params) {
+					continue
+				}
+				v := im.params[k]
+				mm, ok := t.modes[v]
+				if !ok {
+					continue
+				}
+				want := j
+				if ifacePinned {
+					want = pm
+				}
+				if !home(im.fn) || ifacePinned {
+					if want < 0 {
+						want = mOwned
+					}
+					if !home(im.fn) {
+						t.foreignParams = append(t.foreignParams, foreignParam{fn: im.fn, m: m, iface: declIface[m], v: v, want: want})
+					}
+					if p, pinned := t.pins[v]; !pinned || p != want {
+						t.pins[v] = want
 						changed = true
 					}
+				}
+				if want >= 0 && mm != want {
+					t.modes[v] = want
+					changed = true
 				}
 			}
 		}
