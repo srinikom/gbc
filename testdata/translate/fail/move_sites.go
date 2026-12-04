@@ -18,11 +18,18 @@ func consume(s string) int { return len(s) }
 //gbc:param p=own
 func keep(p Point) string { return p.Name }
 
+// a marked move out of a place GBC cannot move from is GBC's error, not
+// repaired with a copy
+func nameOf(p *Point) string {
+	//gbc:move
+	return p.Name // CANNOT "cannot move out of p.Name, which is behind a reference"
+}
+
 func main() {
 	s := "hello"
 	//gbc:move
 	t := s
-	fmt.Println(t, s) // CANNOT "use of moved value: s (moved at line 24, //gbc:move)"
+	fmt.Println(t, s) // CANNOT "use of moved value: s (moved at line 31, //gbc:move)"
 
 	p := Point{1, 2, "p"}
 	//gbc:move
@@ -43,6 +50,8 @@ func main() {
 	//gbc:move
 	fmt.Println(keep(r))
 	fmt.Println(r.Name) // CANNOT "use of moved value: r"
+	pt := Point{Name: "pt"}
+	fmt.Println(nameOf(&pt))
 
 	// without the directive the translator copies (exact clones)
 	u := "copied"

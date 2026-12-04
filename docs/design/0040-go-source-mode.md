@@ -621,7 +621,11 @@ fmt.Println(t, s) // use of moved value: s (moved at line 3, //gbc:move)
 
 An argument moves only when the parameter is owned. Inference
 borrows a parameter the body only reads, so a move into a call needs
-`//gbc:param x=own` on the callee too. The directive only rejects
+`//gbc:param x=own` on the callee too. A marked move out of a place GBC
+cannot move from (a field behind a reference, a slice element, a
+package-level variable: `//gbc:move` above `return p.Name`) is GBC's
+`cannot move out of` error, not repaired with a copy (fixed in M53 T6).
+The directive only rejects
 programs, and an accepted program behaves as under Go, so `-explain`
 does not list it. It is never reported stale, since it asserts the
 move whether or not a later use exists. It conflicts with
