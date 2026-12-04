@@ -130,10 +130,14 @@ tasks:
     deps: [T1]
     acceptance:
       - "struct with two mutexes guarding different fields"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "6920b75: guards.go (planGuardsDirs, guardsPlan), mutex.go (one guarded struct per mutex, literal rewrite once per struct, unlocked access error, freshTypeName uniqueness); 0040 '//gbc:guards (T11)'; decisions: review 2026-12-03 (unlocked access is an error, plain Lock)"
+      - "struct with two mutexes guarding different fields: testdata/gosrc/guards.go (Server: mu guards hits, last; logMu guards lines; literal sets fields of both), TestGuards user, threads, user/tsan, threads/tsan: go run's output, leak check clean, no ThreadSanitizer report: PASS"
+      - "errors: testdata/translate/fail/guards_bad.go (field guarded twice, mutex as data, unlocked access in a Locked helper and in main): TestTranslateFail/guards_bad PASS"
+      - "make check green 2026-12-03 on 6920b75 (translator-only change: no runtime or codegen)"
   - id: T12
     description: "`//gbc:mut` on an interface method. Rule (review Q5): interface methods are read-only unless marked; a mutating implementation in another package is an error suggesting the directive (or a hint)"
     deps: [T1]
@@ -152,7 +156,9 @@ tasks:
     deps: [T1]
     acceptance:
       - "accessor returning a pointer into a receiver's slice"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T14
     description: "`//gbc:borrows` on a struct (lifetime struct, 0025)"
