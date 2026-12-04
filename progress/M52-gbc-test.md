@@ -15,6 +15,7 @@
 - 2026-12-04 (human, answering T6's decision needed): option (a): a t.Run literal that calls t.Parallel() becomes an owning, Send *func(mut[T]) closure with its captures moved or cloned in; top-level parallel tests run concurrently.
 - 2026-12-04 (human, answering T8's decision needed): option (a): the translator adapts a literal passed to f.Fuzz (GBC's F.Fuzz(ff func(mut[T], ref[[]any])), the adapter clones each argument out); gbc test parses corpus files.
 - 2026-12-04 (human): plan change requests approved and recorded in the plan's table: -run subtest patterns wait for regexp (M41); new task T13 (boxed clones for testing's reporting arguments).
+- 2026-12-04 (T13, implementer): reporting arguments are formatted at the call site (t.Log(xs) -> t.Logf(&"%s", fmt.Sprintln(xs))) instead of boxing a clone as the plan change said: GBC's fmt prints a box as a pointer (&[1 2]), so a boxed clone would not print what Go prints; fmt borrows, so nothing is copied either.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

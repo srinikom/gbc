@@ -29,9 +29,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   yet run, benchmarks report GBC's allocation counts and have no
   `RunParallel`, `ReportMetric`, `-count` or `-cpu`, `-leakcheck`
   counts a test's goroutines still running and package-variable
-  caches as leaks; a slice, map or struct passed to `t.Log`, `t.Errorf`
-  and the other reporting methods is not translated (pass `len(x)` or
-  an element); the `testing` package, M52 T3:
+  caches as leaks; the `testing` package, M52 T3:
   a `t.Cleanup` closure cannot capture `t`, `t` cannot be stored in a
   `testing.TB` variable, a test's own `recover()` also stops
   `FailNow`, and a literal calling `t.Helper()` is not a helper); the

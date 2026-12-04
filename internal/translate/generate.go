@@ -42,6 +42,7 @@ func (t *translator) generate() []*rendered {
 		t.genErrWrap(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
+		t.genReportArgs(f)
 		t.genBoxing(f)
 		t.genWeak(f)
 		t.genHandleMethods(f)

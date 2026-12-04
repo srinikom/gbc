@@ -149,6 +149,16 @@ func TestGbcTestExamples(t *testing.T) {
 	})
 }
 
+// TestGbcTestReportArgs (M52 T13): slices, maps, arrays and structs
+// passed to Log, Logf, Error, Errorf, Skip and Fatalf print as go test
+// prints them and stay usable after the call (testdata/gotest/reportargs).
+func TestGbcTestReportArgs(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/reportargs", []goTestCase{
+		{nil, Options{}, nil},
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+	})
+}
+
 // benchMeasures matches a benchmark result's measurements; benchCount
 // its iteration count (the field after the name).
 var (

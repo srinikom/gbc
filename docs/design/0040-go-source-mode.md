@@ -1948,6 +1948,23 @@ listed by T3 ("translate identically to the whole-program analysis").
 The human accepted the inventory above and its three rules on
 2026-12-04.
 
+### Reporting arguments (T13, 2026-12-04)
+
+A slice, map, array or struct passed to one of testing's reporting
+methods (`Log`, `Logf`, `Error`, `Errorf`, `Fatal`, `Fatalf`, `Skip`,
+`Skipf`) would have to be boxed into an `any`, and GBC's `fmt` prints
+a box as a pointer (`&[1 2]`). The translator formats such a call at
+the call site instead, where `fmt` knows the static types:
+`t.Log(xs, p)` becomes `t.Logf(&"%s", fmt.Sprintln(xs, p))` and
+`t.Errorf(f, xs)` becomes `t.Errorf(&"%s", fmt.Sprintf(f, xs))` (the
+other methods likewise; `fmt` is imported if needed). `fmt` borrows
+the arguments, so they stay usable after the call, and the output is
+go test's (the package drops one trailing newline, as Go does). Calls
+whose arguments are all basic values, pointers or interfaces are left
+as they are. This replaces the plan's "boxed clone": a clone would
+still print as a pointer. Fixture: `testdata/gotest/reportargs`
+(`TestGbcTestReportArgs`).
+
 ### Summary format (T2, 2026-12-04)
 
 `translate.Summary` (`internal/translate/summary.go`) is one package's
