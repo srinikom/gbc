@@ -108,7 +108,7 @@ go sum(1, 2)          // error[unsupported]: go statement: sum is variadic ...
   spreads of `[]any`, boxed numbers in assertions and type switches.
 * `testdata/run/variadic_drop.go`: argument arrays destroyed after the
   statement, during unwinding, spreads that borrow, boxes in `...any`.
-* `testdata/fail/variadic_types.go`, `testdata/fail/variadic.go`,
+* `testdata/gbcsyntax/fail/variadic_types.go`, `testdata/fail/variadic.go`,
   `testdata/gbcsyntax/fail/append_spread_types.go`.
 * `testdata/translate/variadic.go`: both translations.
 

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type errors for method values (docs/design/0006-method-values.md).

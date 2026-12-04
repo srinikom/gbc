@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type errors for lifetime annotations (docs/design/0008-lifetimes.md).

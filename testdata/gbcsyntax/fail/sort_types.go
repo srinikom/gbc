@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // sort and slices built-ins: argument kinds and element constraints

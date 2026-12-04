@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Struct embedding (M19): type errors.

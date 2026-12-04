@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // recover is only allowed directly in a deferred function literal of a

@@ -116,7 +116,7 @@ _ = o.ID()                  // error[move]: use of moved value: o.R
 * `testdata/run/embed_own.go`: boxed embedded fields, promoted `mut`
   methods, disjoint borrows, destruction order, moving an embedded box
   out, embedded `error`, nil boxes in `fmt` and interface calls.
-* `testdata/fail/embed_types.go`, `testdata/fail/embed.go`.
+* `testdata/gbcsyntax/fail/embed_types.go`, `testdata/fail/embed.go`.
 * `testdata/translate/embed.go`: an interface satisfied through a
   promoted pointer-receiver method and an embedded interface.
 

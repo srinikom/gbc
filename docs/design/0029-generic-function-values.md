@@ -117,7 +117,7 @@ signatures are already GBC signatures (borrowed parameters).
   slices, composite literal elements, `append`), method values of
   `Stack[int]`, `Pair` and a borrowing `Window[T, a]`; Go twins recorded.
 * `testdata/fail/generic_func_values.go`, `generic_func_infer.go`,
-  `generic_method_values.go`; `fail/generics_types.go`.
+  `generic_method_values.go`; `gbcsyntax/fail/generics_types.go`.
 * `TestGenericValueInstances`: one C function per instance whether it
   is called, used as a value, or both.
 * `testdata/translate/generic_values.go`.

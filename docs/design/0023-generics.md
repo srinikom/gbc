@@ -224,7 +224,7 @@ generic vector type; same source for both compilers) — see PROGRESS.
   containers (lists, options, stacks), `mut`/`ref` receivers, `copyable`.
 * `testdata/pkgs/run/generics` (`// gocompat`): cross-package generic
   functions and types, unexported generic helpers.
-* `testdata/fail/generics_types.go`, `testdata/fail/generics.go`:
+* `testdata/gbcsyntax/fail/generics_types.go`, `testdata/fail/generics.go`:
   constraint, instantiation and inference errors; ownership errors
   reported at the definition.
 * `testdata/translate/generics.go`: a Go program with a generic stack

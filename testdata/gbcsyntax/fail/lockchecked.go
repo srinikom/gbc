@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // mutex[T].LockChecked (M48 T9) exists on mutex only (the borrow rules

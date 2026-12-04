@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type errors for goroutines, channels and sync.WaitGroup

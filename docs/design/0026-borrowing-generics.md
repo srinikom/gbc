@@ -124,7 +124,7 @@ generic structs over borrowed data now compile or translate.
 * `testdata/run/generics_constraints.go` (`// gocompat`) and
   `generics_constraints_gbc.go`: `~[]E`, `~map[K]V`, `cmp.Ordered`,
   `Lesser[T]`, core-type inference, generic callers by implication.
-* `testdata/fail/generics_lifetimes_types.go`, `generics_borrow.go`,
+* `testdata/gbcsyntax/fail/generics_lifetimes_types.go`, `generics_borrow.go`,
   `generics_borrow_types.go`, `generics_constraints.go`,
   `borrow_box_lit.go`.
 * `testdata/translate/generic_iter.go`.

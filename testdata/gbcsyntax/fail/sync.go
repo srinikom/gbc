@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Ownership errors for mutexes and guards (docs/design/0011-sync.md): a

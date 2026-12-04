@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // The Unwrap protocol: func (e ref[T]) Unwrap() ref[error]

@@ -968,7 +968,7 @@ a read-then-write upgrade would deadlock the same way).
 Fixtures: `testdata/gosrc/shared_sync.go` (`TestSharedSync`: `go run`'s
 output on both goroutine runtimes, with the leak check and under
 ThreadSanitizer), `testdata/translate/fail/shared_sync_relock.go` (the
-compile-time check), `testdata/run/mutex_lockchecked.go` (the backstop), `testdata/fail/lockchecked.go`,
+compile-time check), `testdata/run/mutex_lockchecked.go` (the backstop), `testdata/gbcsyntax/fail/lockchecked.go`,
 `testdata/fail/lockchecked_borrow.go`,
 `testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 

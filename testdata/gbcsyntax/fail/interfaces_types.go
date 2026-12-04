@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 import "fmt"

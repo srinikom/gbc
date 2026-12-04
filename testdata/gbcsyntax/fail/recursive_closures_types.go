@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Recursive closures (0032 decision 3): only the var-then-assign-once

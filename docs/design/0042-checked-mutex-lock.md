@@ -106,7 +106,7 @@ the unlock store (decision 4). The C ABI of `gbc_mutex` gains a word.
 * `testdata/run/mutex_lockchecked.go`: goroutines lock in turn (both
   runtimes, ASan/UBSan, tsan), release by `Unlock` and by destruction,
   and the panic on re-entry (exit 2).
-* `testdata/fail/lockchecked.go` (only on `mutex`),
+* `testdata/gbcsyntax/fail/lockchecked.go` (only on `mutex`),
   `testdata/fail/lockchecked_borrow.go` (borrow rules).
 * `testdata/gosrc/shared_sync.go` (`TestSharedSync`): the translator's use.
 * `testdata/translate/fail/shared_sync_relock.go`: the compile-time check

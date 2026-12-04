@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Local type declarations (docs/design/0033-go-language-gaps.md decision

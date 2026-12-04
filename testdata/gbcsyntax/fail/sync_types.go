@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type errors for mutexes, atomics and Send/Sync (docs/design/0011-sync.md).

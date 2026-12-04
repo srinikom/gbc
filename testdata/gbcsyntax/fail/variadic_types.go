@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Variadic declarations and calls (M17, docs/design/0019-variadics.md).

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type errors for rc/arc/weak/cell and their Send/Sync rules

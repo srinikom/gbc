@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Borrowing generic structs follow 0008's storage rules
