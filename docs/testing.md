@@ -381,6 +381,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestDepDiagnostics` (M50 T4): a dependency's errors at module
   path and version, together per package, with the hint (or why no
   hint applies).
+  `TestPruneUnreachable` (M50 T8): a dependency's unreachable
+  `reflect` code is pruned, reachable code kept, the main module
+  translated whole.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

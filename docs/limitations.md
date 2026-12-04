@@ -30,7 +30,10 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Module dependencies (M50 T1, 0040): resolved offline (`go mod
   download` first, or vendor them); `gbc translate -o` writes dependency packages under `_deps/`, where
   the GBC output tree cannot resolve them, so build Go input with
-  `gbc build`. `gbc.hints` (M50 T6)
+  `gbc build`. Pruning (M50 T8) removes only unreachable functions
+  and methods of dependencies: a type or package-level variable whose
+  declaration uses `reflect` or `unsafe` still blocks the build, and the
+  main module is translated whole. `gbc.hints` (M50 T6)
   applies only to packages of other modules (a main-module package
   uses comments), a hint is never reported as unneeded (only a version
   change marks a section stale), and a dependency's error that only a

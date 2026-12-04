@@ -25,6 +25,7 @@ func (t *translator) generate() []*rendered {
 		t.curFile = fi
 		t.genSignatures(f)
 		t.genUnsupported(f)
+		t.genPruned(fi)
 		t.genTypes(f)
 		t.genConstraints(f)
 		t.genHeapLocals(f)

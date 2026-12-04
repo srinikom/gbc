@@ -261,11 +261,14 @@ type translator struct {
 	// only their bodies used (unsupported.go)
 	unsupportedFns map[*types.Func]*unsupportedFn
 	droppedImports map[*ast.ImportSpec]bool
-	files          []*ast.File
-	srcs           [][]byte
-	names          []string
-	pkg            *types.Package // the root package
-	info           *types.Info
+	// pruned: unreachable declarations of dependency packages, by file
+	// (prune.go, M50 T8)
+	pruned map[int][]*ast.FuncDecl
+	files  []*ast.File
+	srcs   [][]byte
+	names  []string
+	pkg    *types.Package // the root package
+	info   *types.Info
 
 	// modules (0031): the translated packages in dependency order (root
 	// last), the package of each file, and the file being generated
@@ -415,6 +418,8 @@ func (t *translator) typecheck() error {
 			return true
 		})
 	}
+	// unreachable code of dependencies is not translated (M50 T8)
+	t.pruneUnreachable()
 	t.valueFuncs = map[*types.Func]bool{}
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {

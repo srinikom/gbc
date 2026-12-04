@@ -1,0 +1,195 @@
+package translate
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+)
+
+// Reachability pruning (docs/design/0040-go-source-mode.md review Q7,
+// M50 T8): a function or method of a package of a required module that
+// the program cannot reach is not translated, like Go's linker leaving
+// it out, so a dependency's unused reflect or unsafe code does not
+// block the build. The main module's own packages are translated whole:
+// their errors are the programmer's to see.
+//
+// Reachable, as for //gbc:unsupported (unsupported.go): from main, the
+// init functions and every package-level variable initializer (for a
+// library root, its exported functions and methods instead of main);
+// through calls and references to functions and methods; and through a
+// conversion of a value to an interface, which makes every method of its
+// type's method set reachable.
+
+// reachableFuncs returns the functions and methods reachable from the
+// program's roots. Unsupported functions are reached but not walked
+// (their bodies are dropped).
+func (t *translator) reachableFuncs() map[*types.Func]bool {
+	seen := map[*types.Func]bool{}
+	var work []ast.Node
+	reach := func(fn *types.Func) {
+		if seen[fn] {
+			return
+		}
+		seen[fn] = true
+		if fd := t.funcs[fn]; fd != nil && fd.Body != nil {
+			work = append(work, fd.Body)
+		}
+	}
+	isMain := t.pkg.Name() == "main"
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				fn, ok := t.info.Defs[d.Name].(*types.Func)
+				if !ok {
+					continue
+				}
+				switch {
+				case d.Recv == nil && d.Name.Name == "init":
+					seen[fn] = true
+					if d.Body != nil {
+						work = append(work, d.Body)
+					}
+				case fn.Pkg() != t.pkg:
+				case isMain && d.Recv == nil && d.Name.Name == "main":
+					reach(fn)
+				case !isMain && fn.Exported() && (d.Recv == nil || exportedRecv(fn)):
+					reach(fn)
+				}
+			case *ast.GenDecl:
+				if d.Tok == token.VAR {
+					for _, s := range d.Specs {
+						work = append(work, s)
+					}
+				}
+			}
+		}
+	}
+	msets := map[types.Type]*types.MethodSet{}
+	for i := 0; i < len(work); i++ {
+		ast.Inspect(work[i], func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if fn, ok := t.info.Uses[id].(*types.Func); ok {
+					reach(fn.Origin())
+				}
+				return true
+			}
+			e, ok := n.(ast.Expr)
+			if !ok {
+				return true
+			}
+			switch e.(type) {
+			case *ast.ParenExpr, *ast.KeyValueExpr:
+				return true
+			}
+			tv, ok := t.info.Types[e]
+			if !ok || tv.IsType() || tv.Type == nil || tv.IsNil() || isIfaceType(tv.Type) {
+				return true
+			}
+			ms := msets[tv.Type]
+			if ms == nil {
+				ms = types.NewMethodSet(tv.Type)
+				msets[tv.Type] = ms
+			}
+			if ms.Len() == 0 || t.convTarget(e) == nil {
+				return true
+			}
+			for i := 0; i < ms.Len(); i++ {
+				if fn, ok := ms.At(i).Obj().(*types.Func); ok {
+					reach(fn.Origin())
+				}
+			}
+			return true
+		})
+	}
+	return seen
+}
+
+// pruneUnreachable removes the unreachable functions and methods of the
+// packages of required modules from the files, the function tables, the
+// uses and the directives, and drops imports only they used. It runs
+// after typecheck built those tables and before anything else walks the
+// bodies. The output omits the declarations (genPruned).
+func (t *translator) pruneUnreachable() {
+	t.pruned = map[int][]*ast.FuncDecl{}
+	dep := false
+	for _, sp := range t.srcPkgs {
+		dep = dep || sp.dep != ""
+	}
+	if !dep {
+		return
+	}
+	live := t.reachableFuncs()
+	type span struct{ pos, end token.Pos }
+	var gone []span
+	for i, f := range t.files {
+		if t.srcPkgs[t.pkgOfFile[i]].dep == "" {
+			continue
+		}
+		keep := f.Decls[:0]
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if ok {
+				fn, _ := t.info.Defs[fd.Name].(*types.Func)
+				if fn != nil && !live[fn] && t.unsupportedFns[fn] == nil {
+					t.pruned[i] = append(t.pruned[i], fd)
+					gone = append(gone, span{fd.Pos(), fd.End()})
+					delete(t.funcs, fn)
+					continue
+				}
+			}
+			keep = append(keep, d)
+		}
+		f.Decls = keep
+	}
+	if len(gone) == 0 {
+		return
+	}
+	in := func(p token.Pos) bool {
+		for _, s := range gone {
+			if s.pos <= p && p < s.end {
+				return true
+			}
+		}
+		return false
+	}
+	list := t.funcList[:0]
+	for _, fn := range t.funcList {
+		if t.funcs[fn] != nil {
+			list = append(list, fn)
+		}
+	}
+	t.funcList = list
+	for v, ids := range t.uses {
+		kept := ids[:0]
+		for _, id := range ids {
+			if !in(id.Pos()) {
+				kept = append(kept, id)
+			}
+		}
+		if len(kept) == 0 {
+			delete(t.uses, v)
+		} else {
+			t.uses[v] = kept
+		}
+	}
+	dirs := t.directives[:0]
+	for _, d := range t.directives {
+		if d.Node == nil || !in(d.Node.Pos()) {
+			dirs = append(dirs, d)
+		}
+	}
+	t.directives = dirs
+	t.findDroppedImports()
+}
+
+// genPruned removes the pruned declarations of file f from the output.
+func (t *translator) genPruned(fi int) {
+	for _, fd := range t.pruned[fi] {
+		start := fd.Pos()
+		if fd.Doc != nil {
+			start = fd.Doc.Pos()
+		}
+		t.replaceRange(start, fd.End(), "")
+	}
+}

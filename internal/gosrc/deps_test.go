@@ -115,3 +115,47 @@ func TestDepDiagnostics(t *testing.T) {
 		t.Errorf("the dependency's diagnostics are not together:\n%s", res.Diags)
 	}
 }
+
+// TestPruneUnreachable (M50 T8): testdata/gosrc/prune's dependency has
+// reflect code the program never reaches (lib.Kind, Box.Type): it is
+// not translated, so the program builds and prints what go run prints,
+// and the lowered file has neither the functions nor the reflect
+// import. Controls: calling lib.Kind makes it reachable and the build
+// fails; an unused function of the main module is still translated (its
+// error is reported).
+func TestPruneUnreachable(t *testing.T) {
+	const fixture = "../../testdata/gosrc/prune"
+	app := fixture + "/app"
+	res := Compile([]string{app}, Options{Cache: "off"})
+	if !res.OK() {
+		t.Fatalf("diagnostics:\n%s", res.Diags)
+	}
+	if got, want := buildRun(t, res), goRunDir(t, app); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed %q, want %q", got, want)
+	}
+	for _, l := range res.Lowered {
+		if filepath.Base(l.GoFile) != "lib.go" {
+			continue
+		}
+		for _, gone := range []string{"func Kind", ") Type()", `"reflect"`} {
+			if bytes.Contains(l.Src, []byte(gone)) {
+				t.Errorf("lowered lib.go still has %s:\n%s", gone, l.Src)
+			}
+		}
+		if !bytes.Contains(l.Src, []byte("func Sum")) || !bytes.Contains(l.Src, []byte(") String()")) {
+			t.Errorf("lowered lib.go lost reachable code:\n%s", l.Src)
+		}
+	}
+
+	dir := copyTree(t, fixture)
+	edit(t, filepath.Join(dir, "app", "main.go"), "\tb := lib.Box{N: 2}\n", "\tb := lib.Box{N: 2}\n\tfmt.Println(lib.Kind(b))\n")
+	if r := Compile([]string{filepath.Join(dir, "app")}, Options{Cache: "off"}); r.OK() || !strings.Contains(r.Diags.String(), "reflect") {
+		t.Errorf("reachable reflect code: want an error naming reflect, got\n%s", r.Diags)
+	}
+
+	dir = copyTree(t, fixture)
+	edit(t, filepath.Join(dir, "app", "main.go"), "func main() {\n", "func unused() {\n\ts := []int{1}\n\tu := s\n\tfmt.Println(s, u)\n}\n\nfunc main() {\n")
+	if r := Compile([]string{filepath.Join(dir, "app")}, Options{Cache: "off"}); r.OK() || !strings.Contains(r.Diags.String(), "s is used after it was moved") {
+		t.Errorf("the main module is not pruned: want the unused function's error, got\n%s", r.Diags)
+	}
+}

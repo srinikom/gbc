@@ -1231,6 +1231,32 @@ because the file is read-only:
 Fixture: `testdata/gosrc/depdiag` (errors in two packages of
 `example.com/lib` and in `main`; `TestDepDiagnostics`).
 
+### Reachability pruning (T8, 2026-12-04)
+
+A function or method of a package of a required module that the program
+cannot reach is not translated (`translate/prune.go`): it is removed
+from the syntax before inference, from the output, and with it the
+imports only it used. So a dependency's unused `reflect` or `unsafe`
+code does not block the build, as Go's linker leaves it out of the
+binary. Reachability is the one of `//gbc:unsupported` (M48 T16): from
+`main`, the `init` functions and every package-level variable
+initializer (a library root: its exported API), through calls and
+references, and through conversions to an interface, which reach the
+whole method set of the converted type. Types, variables and constants
+are kept.
+
+The main module is not pruned: an unused function there is still
+translated, and its errors are reported, because they are the
+programmer's to fix (decided here; review Q7 named the program's
+reachable code, and a dependency's code is what it was about).
+
+Fixture: `testdata/gosrc/prune` (`lib.Kind` and `Box.Type` use
+`reflect` and are unreachable; `Count.String` is reached through
+`fmt.Println`). `TestPruneUnreachable` builds it against `go run`,
+checks that the lowered file has no `Kind`, `Type` or `reflect`, and
+that calling `lib.Kind` or adding a broken unused function to `main`
+is reported.
+
 ### Hints file format (T5, 2026-12-04)
 
 Decision 6 made concrete. `gbc.hints` sits next to the main module's

@@ -61,8 +61,17 @@ func (t *translator) stripUnsupported() {
 	if len(t.unsupportedFns) == 0 {
 		return
 	}
-	// imports used only in the dropped bodies (Go rejects an unused
-	// import, so an import no longer used was used there)
+	t.findDroppedImports()
+}
+
+// findDroppedImports records the imports no code left in the files uses:
+// they were used only in dropped bodies (//gbc:unsupported) or pruned
+// declarations (M50 T8); Go rejects an unused import, so an import no
+// longer used was used there.
+func (t *translator) findDroppedImports() {
+	if t.droppedImports == nil {
+		t.droppedImports = map[*ast.ImportSpec]bool{}
+	}
 	for _, f := range t.files {
 		used := map[*types.PkgName]bool{}
 		ast.Inspect(f, func(n ast.Node) bool {
