@@ -33,6 +33,7 @@ func (t *translator) generate() []*rendered {
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
 		t.genCtors(f)
+		t.genCloser(f)
 		t.genIdxFuncs(f)
 		t.genPatterns(f)
 		t.genErrWrap(f)

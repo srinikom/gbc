@@ -782,6 +782,35 @@ Fixtures: `testdata/gosrc/borrows_struct.go` (`TestBorrowsStruct`: a
 tokenizer over a sub-slice of its input with a constructor, `go run`'s
 output and the signatures), `testdata/translate/fail/borrows_bad.go`.
 
+### //gbc:closer (T15, 2026-12-03)
+
+`//gbc:closer` on a `Close` method (Q3) makes `Close` the type's
+destructor. The struct gets a hidden `closed_ bool` field, `Close`
+starts with `if r.closed_ { return nil }; r.closed_ = true` (so a second
+call does nothing and returns nil), and a generated
+`func (r mut[T]) Drop() { if !r.closed_ { r.Close() } }` closes a value
+the program did not close: at the end of its scope, on an early
+return, and while a panic unwinds (Drop runs exactly once, 0001). A
+program that forgets `Close` prints what the correct Go program prints.
+
+`defer x.Close()` holds `x` mutably borrowed until the function returns
+(Close writes the flag), so later uses of `x` would be rejected. When
+`x` is a local of the function body (not a parameter, never
+reassigned) and the defer is the function's first, the translator
+replaces it with a comment: Drop closes `x` at the function's end, where
+Go's deferred call would, panics included. Other deferred closes are
+left as they are.
+
+Rules (errors at the directive): `Close` has a named pointer receiver,
+takes no arguments and returns nothing or an `error`; the type is a
+non-generic struct of the package with no method or field named `Drop`.
+Literals of the type must use field names (the hidden field).
+
+Fixtures: `testdata/gosrc/closer` with its correct twin
+`closer_correct.go` (`TestCloser`: called explicitly, via `defer`, not
+at all, twice, early return and panic; GBC's output equals the twin's
+under `go run`, and ASan/UBSan is clean), `testdata/translate/fail/closer_bad.go`.
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every

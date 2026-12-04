@@ -256,6 +256,8 @@ type translator struct {
 
 	// lifetime inference (0025), planned once
 	borrowStructs map[*types.TypeName]*borrowStruct
+	closers       []*closerPlan               // //gbc:closer (closer.go)
+	closerDefers  map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir    map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors   map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
 	lifeResults   map[*types.Func]map[int]*lifeResult
@@ -419,6 +421,7 @@ func (t *translator) run() *Result {
 	t.planRefFuncs()
 	t.planIdxFuncs()
 	t.planPins()
+	t.planCloser()
 	t.planCloneSites()
 	t.planTakeSites()
 	if len(t.errs) > 0 {

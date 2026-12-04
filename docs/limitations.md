@@ -40,7 +40,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   arguments, and a function returning another accessor's result is not
   translated. The result of a `//gbc:borrows` constructor
   can only be kept in one variable and used through its fields and
-  methods.
+  methods. A `//gbc:closer` type's second `Close` returns nil
+  without running (Go runs it again), and a `defer x.Close()` that is
+  not the function's first defer, or whose `x` is reassigned or a
+  parameter, keeps `x` borrowed until the function returns.
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another
