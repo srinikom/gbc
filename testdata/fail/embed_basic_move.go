@@ -14,10 +14,10 @@ func main() {
 	t := T{1, "a"}
 	//gbc:move
 	s := t.string
-	fmt.Println(s, t.string) // ERROR translate "use of moved value: t.string"
+	fmt.Println(s, t.string) // ERROR move "use of moved value: t.string"
 
 	u := T{2, "b"}
 	p := &u.string
-	u.string = "c" // ERROR translate "cannot assign to u.string because it is borrowed"
+	u.string = "c" // ERROR borrow "cannot assign to u.string because it is borrowed"
 	fmt.Println(*p)
 }

@@ -11,7 +11,7 @@ import "sync"
 
 func param(f func() int) {
 	var wg sync.WaitGroup
-	wg.Go(func() { println(f()) }) // ERROR translate "the goroutine cannot call f (type func() int): its captures are not known here"
+	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f (type func() int): its captures are not known here"
 	wg.Wait()
 }
 
@@ -20,7 +20,7 @@ func reassigned(g func() int) {
 	f := func() int { return k }
 	f = g
 	var wg sync.WaitGroup
-	wg.Go(func() { println(f()) }) // ERROR translate "the goroutine cannot call f (type func() int): its captures are not known here"
+	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f (type func() int): its captures are not known here"
 	wg.Wait()
 }
 
@@ -28,7 +28,7 @@ func reassigned(g func() int) {
 func wrapped(g func() int) {
 	f := func() int { return g() + 1 }
 	var wg sync.WaitGroup
-	wg.Go(func() { println(f()) }) // ERROR translate "the goroutine cannot call f, which captures g (type func() int): its captures are not known here"
+	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f, which captures g (type func() int): its captures are not known here"
 	wg.Wait()
 }
 

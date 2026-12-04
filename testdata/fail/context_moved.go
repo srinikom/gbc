@@ -16,15 +16,15 @@ func main() {
 	defer cancel()
 	//gbc:move
 	go use(ctx)
-	fmt.Println(ctx.Err()) // ERROR translate "use of moved value: ctx"
+	fmt.Println(ctx.Err()) // ERROR move "use of moved value: ctx"
 
 	parent := context.Background()
 	//gbc:move
 	child := context.WithValue(parent, "k", "v")
-	fmt.Println(parent.Err(), child.Err()) // ERROR translate "use of moved value: parent"
+	fmt.Println(parent.Err(), child.Err()) // ERROR move "use of moved value: parent"
 
 	a := context.TODO()
 	//gbc:move
 	b := a
-	fmt.Println(a.Err(), b.Err()) // ERROR translate "use of moved value: a"
+	fmt.Println(a.Err(), b.Err()) // ERROR move "use of moved value: a"
 }

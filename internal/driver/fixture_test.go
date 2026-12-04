@@ -439,13 +439,19 @@ func failFixture(t *testing.T, target string, files []string, lang string, check
 	for _, d := range res.Diags.Sorted() {
 		ok := false
 		abs, _ := filepath.Abs(d.Pos.Filename)
+		// a checker error in Go input is shown as error[translate]; the
+		// annotation names the checker's category, its cause (M53 T6)
+		cat := d.Category
+		if d.Cause != "" {
+			cat = d.Cause
+		}
 		for _, w := range wants {
-			if w.file == abs && w.line == d.Pos.Line && w.cat == d.Category && strings.Contains(d.Msg, w.msg) {
+			if w.file == abs && w.line == d.Pos.Line && w.cat == cat && strings.Contains(d.Msg, w.msg) {
 				w.matched, ok = true, true
 			}
 		}
 		if !ok {
-			t.Errorf("unexpected diagnostic: %s", d)
+			t.Errorf("unexpected diagnostic (category %s): %s", cat, d)
 		}
 	}
 	for _, w := range wants {

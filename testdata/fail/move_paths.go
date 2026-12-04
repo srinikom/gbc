@@ -13,14 +13,14 @@ func cond(c bool) {
 		t := s
 		_ = t
 	}
-	fmt.Println(s) // ERROR translate "use of moved value: s"
+	fmt.Println(s) // ERROR move "use of moved value: s"
 }
 
 func loop() {
 	s := "v"
 	for i := 0; i < 2; i++ {
 		//gbc:move
-		t := s // ERROR translate "use of moved value: s"
+		t := s // ERROR move "use of moved value: s"
 		_ = t
 	}
 }
@@ -29,7 +29,7 @@ func partial() {
 	p := Pair{"a", "b"}
 	a := p.A
 	fmt.Println(p.B, a) // fine: B is still owned
-	take2(p)            // ERROR translate "use of partially moved value: p"
+	take2(p)            // ERROR move "use of partially moved value: p"
 }
 
 func reinit() {

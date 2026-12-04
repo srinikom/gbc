@@ -9,7 +9,7 @@ func backBorrow() {
 	n := 0
 top:
 	println(len(*r))   // the borrow is used again after the jump back
-	xs = append(xs, n) // ERROR translate "cannot assign to xs because it is borrowed"
+	xs = append(xs, n) // ERROR borrow "cannot assign to xs because it is borrowed"
 	n++
 	if n < 3 {
 		goto top
@@ -21,7 +21,7 @@ func moveInGotoLoop() {
 	n := 0
 again:
 	//gbc:move
-	t := s // ERROR translate "use of moved value: s"
+	t := s // ERROR move "use of moved value: s"
 	_ = t
 	n++
 	if n < 2 {
@@ -35,7 +35,7 @@ outer:
 	for i := 0; i < 2; i++ {
 		for j := 0; j < 2; j++ {
 			//gbc:move
-			u := s // ERROR translate "use of moved value: s"
+			u := s // ERROR move "use of moved value: s"
 			_ = u
 			continue outer
 		}

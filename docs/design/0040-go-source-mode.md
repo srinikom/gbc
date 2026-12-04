@@ -829,8 +829,13 @@ fixtures that `Detect` reads as Go:
 `embed_noimport`, `embed_rejected`, `fmt_verbs`, `invalidation`,
 `keyed_literals_move`, `labels`, `move_paths`, `use_after_move`,
 `wg_func_values`) keep all 48 annotations on the same statements and
-with the same message substrings; every category becomes `translate`,
-the category of the checker's errors in Go input. Where Go copies a
+with the same message substrings and the same categories. The checker's
+errors in Go input are shown as `error[translate]` (as decided above);
+the diagnostic keeps the checker's category as its cause
+(`diag.Diagnostic.Cause`, from `translate.Diag.Cause`, not printed), and
+the fail-fixture harness matches an annotation against the cause when
+there is one, so `// ERROR move "use of moved value: s"` still asserts
+a move error, as docs/requirements.md asks. Where Go copies a
 string, struct, slice header or pointer that GBC moved, the statement
 is marked `//gbc:move` (15 sites), and one callee whose argument moves
 is marked `//gbc:param r=own`; the errors are then GBC's own ("use of

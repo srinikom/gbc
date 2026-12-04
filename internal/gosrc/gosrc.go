@@ -108,7 +108,7 @@ func Compile(paths []string, opts Options) *Result {
 	if !tr.OK() {
 		r := failed("")
 		for _, d := range tr.Errors {
-			r.Diags.Add(d.Pos, diag.Translate, d.Msg)
+			r.Diags.Add(d.Pos, diag.Translate, d.Msg).Cause = d.Cause
 		}
 		r.Lang, r.Lowered, r.Warnings = translate.LangGo, tr.Lowered, tr.Warnings
 		if opts.Explain {

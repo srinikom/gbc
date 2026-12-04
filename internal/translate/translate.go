@@ -74,6 +74,9 @@ type Options struct {
 type Diag struct {
 	Pos token.Position
 	Msg string
+	// Cause is the GBC checker's category (move, borrow, ...) when the
+	// error is one the checker reported on the lowered program (M53 T6).
+	Cause string
 	// Fix is the directive the message suggests (M48 T4), if any:
 	// gbc translate -w inserts it (T20).
 	Fix Fix
@@ -783,7 +786,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	if d.file < 0 {
 		// a file the translator did not write (a gbc-tagged GBC file,
 		// 0040 decision 5): GBC's own diagnostic at its own position
-		return Diag{Pos: d.pos, Msg: d.cat + ": " + d.msg}
+		return Diag{Pos: d.pos, Msg: d.cat + ": " + d.msg, Cause: d.cat}
 	}
 	pos := t.goPos(outs, d.file, d.off)
 	msg := "cannot translate: " + d.msg
@@ -839,7 +842,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			msg += "; reached" + c // M50 T9
 		}
 	}
-	return Diag{Pos: t.fset.Position(pos), Msg: msg, Fix: fix}
+	return Diag{Pos: t.fset.Position(pos), Msg: msg, Fix: fix, Cause: d.cat}
 }
 
 // shareAdvice explains a move of a value of type ty and suggests the

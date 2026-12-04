@@ -42,6 +42,11 @@ type Diagnostic struct {
 	Category string
 	Msg      string
 	Notes    []Note
+	// Cause is the checker's category (move, borrow, ...) of an error
+	// reported under another category: a Go-input error the GBC checker
+	// found is shown as error[translate] (0040) with its cause kept here
+	// for the fail fixtures (M53 T6). Not printed.
+	Cause string
 }
 
 func (d Diagnostic) String() string {

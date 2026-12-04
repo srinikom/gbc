@@ -10,8 +10,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `internal/gosrc`) compiles every run, fail, sched and pkgs fixture as
   `gbc run`/`gbc check` do: the language is detected (`gosrc.Detect`),
   a fixture in Go syntax is lowered by the translator and its
-  diagnostics are at Go positions (translator errors have category
-  `translate`, go/types' errors category `type`, in go/types' words),
+  diagnostics are at Go positions (shown as `error[translate]`, but an
+  annotation names the checker's category, `move`, `borrow`, ..., which
+  the diagnostic keeps as its cause; translator-only errors are
+  `translate`, go/types' errors `type`, in go/types' words),
   and a file in GBC syntax is compiled as GBC. Unlike `-lang=auto`
   there is no fallback to GBC for Go syntax that fails Go's type check.
   Fixtures in Go with `//gbc:` directive lines are also built by
