@@ -334,6 +334,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `ignore`, test and `_` files: `TestList` (gofiles) checks the file
   lists with and without the tag, `TestBuildConstraints` (driver) that
   gbc runs it as `gbc linux gbc` (`go run .` prints `go linux go`).
+  `testdata/gotest/files` (M52 T2) is a package with internal and
+  external test files, a `_windows_test.go`, an `ignore` test file and
+  `gbc`/`!gbc` test twins: `TestTests` (gofiles) checks the selection
+  with and without the tag, and without it against go list's
+  `TestGoFiles`/`XTestGoFiles`.
   `TestLoweredPositionMap` and `TestLoweredMultiPackage` (translate)
   translate every `testdata/translate` input and module fixture with its
   flags and check that each lowered byte maps to the Go byte it was

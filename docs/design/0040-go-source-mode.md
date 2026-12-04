@@ -1441,6 +1441,29 @@ Not supported: the fuzzing engine (`-fuzz`), `-cover`, `-race` (gbc has
 `t.Context`, `-count`,
 `b.SetParallelism`/`b.RunParallel`.
 
+### Test file selection (T2, 2026-12-04)
+
+`gofiles.Tests(dir, pkg, withTag)` returns a package's `_test.go` files
+as go test selects them, split into internal tests (`package x`) and
+external tests (`package x_test`). The rules are the same as for the
+package's other files (decision 5):
+
+* `//go:build` constraints and `_GOOS`/`_GOARCH` suffixes apply;
+* files starting with `_` or `.` are skipped;
+* the `gbc` tag selects gbc-tagged test files;
+* a test file in any other package is an error:
+  `expected package x or x_test`.
+
+Without the tag the lists equal `go list`'s `TestGoFiles` and
+`XTestGoFiles`.
+
+Fixture: `testdata/gotest/files`, which passes under `go test`. It has
+an internal and an external test file, a `_windows_test.go`, an
+`ignore` file, an `_` file, and `gbc`/`!gbc` test twins. Checked by
+`TestTests` in `internal/gofiles`. The test runner (T4) compiles the
+internal files with the package and the external files as a package
+importing it.
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every
