@@ -47,7 +47,8 @@ tasks:
     acceptance:
       - "run under tsan"
     status: todo
-    evidence: []
+    evidence:
+      - "decision needed (progress/M52 Blockers, 2026-12-04): parallel subtests resume after the parent test function returns, but t.Run's closure borrows the parent's frame"
   - id: T7
     description: "Benchmarks (`b.N`, `b.Loop`, `-bench`, `-benchmem` mapped to GBC's allocation counters)."
     deps: [T3]
