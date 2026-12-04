@@ -108,25 +108,37 @@ difference fails the run. `-update-ecosystem` rewrites the manifest.
     `global-mutation`;
   * otherwise the diagnostic category (`translate`).
 
-Run of 2026-12-04, 57 packages in 28 modules, with the statuses as
-refined for T12:
+Run of 2026-12-04 (after the three fixes below), 57 packages in 28
+modules:
 
 | Status | Packages |
 |---|---|
 | ok | 1 (`github.com/BurntSushi/toml/internal`) |
 | needs-hints | 0 |
-| blocked:reflect, blocked:not-addressable | 9 each |
+| blocked:not-addressable | 9 |
+| blocked:reflect | 8 |
 | blocked:pkg:bytes | 7 |
-| blocked:borrowing-struct | 5 |
+| blocked:borrowing-struct | 6 |
 | blocked:waitgroup, blocked:translate | 4 each |
 | blocked:global-mutation, blocked:fmt-interface | 3 each |
 | blocked:pkg:math/rand, pkg:math/rand/v2, pkg:math/big | 2 each |
 | blocked:unsafe, string-bytes, pkg:container/list, pkg:archive/zip, nil-reference, errors-as | 1 each |
 
-The first run also found a translator crash (a mutex region that reads
-a map entry, in `fatih/color`). It is fixed (progress/maintenance.md,
-2026-12-04). T12 aggregates every error, not just the first, into the
-blocker report.
+The runs found three compiler bugs. Each is fixed with a regression
+test (progress/maintenance.md, 2026-12-04):
+
+* a translator crash on a mutex region that reads a map entry
+  (`fatih/color`);
+* a `//gbc:clone` suggested above a type or signature line
+  (`BurntSushi/toml`);
+* a `//gbc:result borrows(x)` suggested where the directive check
+  rejects it (`oklog/ulid`, `sergi/go-diff`).
+
+`gbc translate -w` had inserted those suggestions, and the directive
+check then rejected them.
+
+T12 aggregates every error, not just the first, into the blocker
+report.
 
 ## Blocker report (T12)
 
@@ -184,13 +196,13 @@ methods that are undefined because `bytes` is missing. Run of
 |---|---|---|
 | not-addressable | 21 | 43 |
 | fmt-interface | 17 | 121 |
-| borrowing-struct | 15 | 545 |
+| borrowing-struct | 16 | 650 |
 | global-mutation | 12 | 35 |
+| owns-and-borrows | 9 | 41 |
 | nil-reference | 8 | 90 |
 | errors-as | 7 | 7 |
 | string-bytes | 6 | 51 |
 | waitgroup | 6 | 18 |
-| owns-and-borrows | 5 | 28 |
 | missing-package-cascade | 4 | 40 |
 | other: reference types (ref/mut/view/mutview/func) and borrowing structs cann... | 4 | 7 |
 | append-copy | 3 | 13 |
@@ -205,7 +217,7 @@ methods that are undefined because `bytes` is missing. Run of
 
 | Blocker | Packages | Errors |
 |---|---|---|
-| fixable by a directive or hint | 21 | 659 |
+| fixable by a directive or hint | 21 | 541 |
 
 ### What to do first
 
@@ -227,7 +239,7 @@ decided in planning.
   * `not-addressable` (21): a call or slice expression that must be
     borrowed. The fix is to assign it to a temporary.
   * `fmt-interface` (17): printing interface values.
-  * `borrowing-struct` (15, 545 errors): structs that hold borrowed
+  * `borrowing-struct` (16, 650 errors): structs that hold borrowed
     slices or strings, which mostly need `//gbc:clone` or owning
     fields.
   * `global-mutation` (12): package variables written after init.
@@ -236,6 +248,49 @@ decided in planning.
   * `errors-as` (7).
 
   Fixing the first two is mechanical.
-* **Directives.** 659 errors in 21 packages come with a directive
+* **Directives.** 541 errors in 21 packages come with a directive
   suggestion. Once the blockers above are fixed, these packages are
   `needs-hints`, which T13 measures.
+
+## Directives per KLOC (T13)
+
+T13 was to write hints for the corpus packages that need them and count
+hints per KLOC. No package is `needs-hints`: each one stops on a
+blocker that no directive fixes, so no package can be completed with
+hints yet. What can be measured is the number of directives
+`gbc translate -w` inserts before that blocker.
+
+`GBC_ECOSYSTEM_DIRECTIVES=1 make ecosystem` (with `-v`) runs the `-w`
+loop on every package of each module copy. It counts the `//gbc:` lines
+added, relative to the module's non-test lines, and logs each package's
+status afterwards. In the copy the module is the main module, so these
+are in-source directives. For a program that depends on the module,
+the same directives would be `gbc.hints` entries, except the statement
+directives (`//gbc:clone`, `//gbc:take`), which need a fork.
+
+Run of 2026-12-04:
+
+| Module | Directives | Lines | Per KLOC |
+|---|---|---|---|
+| `github.com/go-logfmt/logfmt` | 9 | 859 | 10.5 |
+| `golang.org/x/mod` | 64 | 9535 | 6.7 |
+| `github.com/sergi/go-diff` | 10 | 2529 | 4.0 |
+| `gopkg.in/yaml.v3` | 44 | 11285 | 3.9 |
+| `github.com/oklog/ulid/v2` | 2 | 828 | 2.4 |
+| `github.com/BurntSushi/toml` | 11 | 5896 | 1.9 |
+| `github.com/russross/blackfriday/v2` | 10 | 7911 | 1.3 |
+| `github.com/dustin/go-humanize` | 1 | 1311 | 0.8 |
+| all 28 modules | 151 | 75146 | 2.0 |
+
+Modules not listed got no directive. Each package's status is the same
+after the directives as before. Every inserted directive was accepted,
+since the three suggestion bugs above are fixed, and none of them
+removes a package's first blocker.
+
+These figures are lower bounds. Each package's errors stop at its
+first blocker, so code behind a missing package or `reflect` was never
+inferred. 2.0 directives per KLOC across the corpus, and up to 10.5 for
+`logfmt`, is the cost so far of the Go-source theory: errors a
+directive resolves, against translator and standard-library work
+(T12). Ask for these numbers again once `bytes` and the
+`not-addressable` and `fmt-interface` rejections are fixed.

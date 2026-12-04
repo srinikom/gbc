@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"gbc/internal/translate"
 )
 
 // The ecosystem corpus harness (M50 T11, docs/ecosystem.md): `make
@@ -42,7 +44,9 @@ import (
 // A status that differs from the manifest fails the test;
 // -update-ecosystem rewrites the manifest instead. GBC_ECOSYSTEM_DIAGS=1
 // prints every package's diagnostics (with -v); GBC_ECOSYSTEM_REPORT=FILE
-// writes the blocker report over every error (T12, docs/ecosystem.md).
+// writes the blocker report over every error (T12, docs/ecosystem.md);
+// GBC_ECOSYSTEM_DIRECTIVES=1 also inserts the suggested directives and
+// logs their count per KLOC (T13).
 
 var updateEcosystem = flag.Bool("update-ecosystem", false, "rewrite ecosystem/manifest.txt from this run")
 
@@ -265,13 +269,71 @@ func ecoModuleStatuses(t *testing.T, work string, m ecoModule) map[string]string
 		t.Fatalf("go list in %s: %v", m.path, err)
 	}
 	res := map[string]string{}
-	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	pkgs := strings.Split(strings.TrimSpace(string(out)), "\n")
+	for _, l := range pkgs {
 		path, pdir, _ := strings.Cut(l, " ")
 		st := ecoCompile(pdir)
 		res[path] = st
 		t.Logf("%s %s", path, st)
 	}
+	if os.Getenv("GBC_ECOSYSTEM_DIRECTIVES") != "" {
+		ecoDirectives(t, m, dir, pkgs)
+	}
 	return res
+}
+
+// ecoDirectives (T13) inserts the directives gbc translate -w would
+// insert into every package of the module copy, and logs how many
+// there are per thousand lines of non-test Go and each package's status
+// after them. The manifest keeps the statuses without directives.
+func ecoDirectives(t *testing.T, m ecoModule, dir string, pkgs []string) {
+	added, lines := 0, 0
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") && !strings.Contains(p, "/testdata/") {
+			if b, err := os.ReadFile(p); err == nil {
+				lines += strings.Count(string(b), "\n")
+			}
+		}
+		return nil
+	})
+	count := func(b []byte) int {
+		n := 0
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "//gbc:") {
+				n++
+			}
+		}
+		return n
+	}
+	var after []string
+	for _, l := range pkgs {
+		path, pdir, _ := strings.Cut(l, " ")
+		edited, err := ecoWrite(pdir)
+		if err != nil {
+			after = append(after, path+" write-error")
+			continue
+		}
+		for f, b := range edited {
+			old, _ := os.ReadFile(f)
+			added += count(b) - count(old)
+			if err := os.WriteFile(f, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		after = append(after, path+" "+ecoCompile(pdir))
+	}
+	t.Logf("directives %s %s: %d in %d lines (%.1f per KLOC); after: %s", m.path, m.version, added, lines, float64(added)*1000/float64(max(lines, 1)), strings.Join(after, ", "))
+}
+
+// ecoWrite runs the -w loop on a package, recovering a compiler panic.
+func ecoWrite(dir string) (edited map[string][]byte, err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			err = fmt.Errorf("panic: %v", e)
+		}
+	}()
+	edited, _, err = translate.WriteDirectives([]string{dir}, translate.Options{})
+	return edited, err
 }
 
 // ecoCompile compiles one package and classifies the result; a compiler
