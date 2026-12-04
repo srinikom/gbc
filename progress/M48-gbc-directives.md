@@ -15,11 +15,15 @@
 - 2026-12-03 (review, human): tasks of one plan run one at a time (parallel proposal declined); T12's rule accepted as implemented (same-package inference kept, cross-package needs //gbc:mut); T3/T4 stay after the directive tasks; translator warnings missing from Go-input builds to be fixed as maintenance.
 - 2026-12-03 (T10): //gbc:weak on a field of type *T makes T shared (rc[cell[T]]) when it is not marked //gbc:shared already (a weak pointer needs rc owners); 0040's Node example has only the weak mark. Either reading is memory-safe; the implied one compiles the doc's example as written.
 - 2026-12-03 (review, human): T9 takes option B: values of //gbc:shared sync types use a checked mutex that records its owning goroutine and panics on re-lock (with the Go line, like cell borrows); the plain mutex[T] is unchanged. T9 unblocked. T10's rules kept: methods that keep their receiver as a handle become functions; //gbc:weak implies //gbc:shared on the element type.
+- 2026-12-03 review: //gbc:shared sync reads take the exclusive lock (no rwmutex); listed in limitations.md.
+- 2026-12-03 review: T11 access to a //gbc:guards field without its mutex held is a translator error ("x.f is guarded by mu; lock mu first").
+- 2026-12-03 review: T11 guarded mutexes use plain Lock (re-lock deadlocks, as in Go), not LockChecked.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
 
 ## Plan change requests
+- 2026-12-03 (human, review): mutex[T].LockChecked (added in T9, a31e8a9; documented in 0012) is new GBC language surface without its own design proposal. Request: a planning session writes the proposal (semantics, owner tracking cost, interaction with Lock/guards, compile-fail cases) and decides whether it stays public. The code stays as is until then; T9 depends on it.
 - (none)
 
 ## Blockers
