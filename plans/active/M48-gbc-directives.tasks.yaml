@@ -106,6 +106,8 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
+      - "follow-up 970bdcf (review 2026-12-03: compile error + run-time backstop): relock.go rejects a call that may lock the same sync type while a statement holds its lock; testdata/translate/fail/shared_sync_relock.go (closure, method with another handle, function value, fmt calling String, func value passed to sort; go statement and split statements accepted): PASS; run/mutex_lockchecked.go keeps covering the backstop"
+      - "make check green 2026-12-03 on f88906c (970bdcf, 3ab0ef1 and two maintenance fixes)"
       - "a31e8a9: shared.go/rc.go (arc[mutex[T]], one LockChecked guard per statement and handle), mutex[T].LockChecked (types, IR, codegen, runtime owner check; 0012), shared sync + sync.Mutex and weak-to-arc errors; 0040 '//gbc:shared sync (T9)'; decision: review 2026-12-03 option B"
       - "run under both schedulers and tsan: testdata/gosrc/shared_sync.go, TestSharedSync user, threads, user/tsan, threads/tsan: go run's output, leak check clean, no ThreadSanitizer report: PASS"
       - "re-lock panics instead of deadlocking: testdata/gosrc/lines/sharedsync, TestSharedSyncRelock: exit 2 'mutex already locked by this goroutine', gdb frame at main.go:20: PASS"
@@ -169,7 +171,9 @@ tasks:
     deps: [T1]
     acceptance:
       - "tokenizer holding a sub-slice of its input"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T15
     description: "`//gbc:closer` on a `Close` method. Rule (review Q3): called at end of scope unless the program already called it; a hidden closed flag makes `Close` idempotent"
