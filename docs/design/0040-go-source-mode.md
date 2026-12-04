@@ -1145,6 +1145,74 @@ check found one stale directive among the existing fixtures:
 `result_borrows.go`'s `nth`, whose body already shows that its result
 borrows only `xs`. It was removed.
 
+## Summary contents (M49 T1, 2026-12-04, for review)
+
+Inventory of what the module analysis (0031: one fixed point over every
+local package, `t.funcList` and `t.files` module-wide) lets cross a
+package boundary. A **summary** (M49) must carry every *downward* fact:
+something package A decides that its importers read. An *upward* fact
+(an importer B changes what A's translation is) cannot be in A's
+summary when A is analysed first; each needs a rule: freeze A's answer
+from A alone (possibly more conservative), require a directive, or
+report the conflict at B. Only exported names can carry an upward fact,
+since B cannot name A's unexported objects.
+
+Downward (into the summary):
+
+| Fact | Where today | Summary content |
+|---|---|---|
+| parameter and receiver modes | `t.modes`, `t.pins` (modes.go, pins.go) | mode per parameter of every exported function and method (and unexported methods reachable through exported interfaces) |
+| functions used as values keep Go's modes | `t.valueFuncs` (translate.go) | a flag per function |
+| interface method mutability | `t.ifaceMut`, `//gbc:mut` (ifacemut.go; M48 T12 made it package-local) | `mut` per interface method |
+| result borrows | `t.lifeResults`, `t.refFuncs`, `t.idxFuncs`, `t.resultDirs` (lifetimes.go, refresults.go, indexres.go, resultborrows.go) | which parameter each result borrows, `ref`/`mut`/`view` form |
+| lifetime structs | `t.borrowStructs`, `t.borrowsDir`, `t.borrowCtors` (lifetimes.go, borrowsdir.go) | the struct's lifetime parameter, borrowing fields, constructor signatures |
+| shared, shared sync and weak types | `t.rcTypes`, `t.syncTypes`, `t.weakFields` (rc.go, shared.go, weak.go) | per type: `rc[cell]`, `arc[mutex]`; weak fields |
+| guarded fields and mutex grouping | `t.mutexes`, `t.guardedBy`, `t.guardsDir` (mutex.go, guards.go) | per struct: mutex field, guarded fields, generated guard type name |
+| globals (atomic, init-once, read-only) | `t.atomics`, `t.inits` (globals.go) | per exported package variable: its plan |
+| closers | `t.closers` (closer.go) | per type: destructor and hidden flag |
+| relock graph of sync types | `t.relock` (relock.go) | per function: the sync types it may lock |
+| unsupported functions | `t.unsupportedFns` (unsupported.go) | per function: the reason |
+| generated type names | `t.typeNames`, `t.freshNames` | names exported types' guard structs got |
+
+Upward (an importer changes the imported package). Interface modes,
+function values, index-result writes, `-rc` and globals were traced in
+the code (the planner reads every package's uses); the
+result form is from the T13 notes above; mutex grouping and borrowing
+structs follow from the planners scanning `t.files` module-wide and
+are to be confirmed by a fixture in T3:
+
+| Fact | Mechanism | Example |
+|---|---|---|
+| interface parameter modes | `unifyMethods` joins the parameter modes of every implementation of an interface method, in any package | `B.Impl.Put(xs)` writes `xs`, so `A.Impl.Put`'s `xs` widens to `mutview` |
+| functions used as values | `valueFuncs` is set wherever `A.F` is used unapplied | B passes `A.F` as a callback: `A.F` keeps Go's owned modes |
+| writes through index results | `idxWrites` (indexres.go): a caller that writes through a result making the callee's slice parameter `mut` | B writes `*A.At(xs, i)`: `A.At`'s `xs` becomes `mutview` |
+| `ref` or `mut` result form | result borrows lower to `ref` when no caller writes through the result | B writes through `inv.At(i)`: the result becomes `mut[Item]` |
+| `-rc` repairs | `markRC` marks the declaring package's type from any aliasing site | B aliases `*A.Item`: `Item` becomes `rc[cell[Item]]` in A |
+| exported globals | `planGlobals` counts writes from every package (`t.uses`) | B increments `A.Counter`: A's plan becomes atomic |
+| mutex grouping of exported fields | `planMutexes` scans lock regions in every file | B locks `a.Mu` and writes `a.Hits`: `Hits` becomes guarded |
+| borrowing struct inference | `planBorrowStructs` takes stores from every file | B stores a borrowed slice in exported `A.Doc.Src` |
+
+Already package-local: interface mutability (M48 T12), pins (`//gbc:param`
+fixes the mode against all callers), `//gbc:shared`/`weak`/`guards`/
+`borrows`/`result` directives (decided at the declaration).
+
+Proposed rules for M49 (decision needed, T1 review):
+1. Interface parameter modes: unify only implementations in the
+   interface's package; another package's implementation must fit the
+   interface's modes (an error naming the method otherwise), like
+   `//gbc:mut` for receivers.
+2. Function values, index-result writes, `ref`/`mut` result form,
+   globals, mutex grouping, borrowing structs: decided from A alone
+   (conservatively where needed: `mut` results when an exported
+   accessor's result is a pointer, atomic only for A's own writes, and a
+   B write to an A global that A's plan made read-only is an error at
+   B). A `//gbc:` directive in A overrides.
+3. `-rc`: an aliasing site in B that needs `A.T` shared is an error at
+   B suggesting `//gbc:shared` on `A.T` (the M48 T4 suggestion), not a
+   change to A.
+Each is a weakening of today's results; the fixtures that change are
+listed by T3 ("translate identically to the whole-program analysis").
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
