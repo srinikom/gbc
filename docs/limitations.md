@@ -234,7 +234,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   no `filepath.Walk`/`WalkFunc`, `EvalSymlinks`, `Localize`, `IsLocal`,
   `os.DirFS`, `fs.Sub`, `fs.Glob`; `fs.WalkDirFunc` is not declared (no
   named function types: spell out the callback type); `fs.ReadDir` needs
-  a `ReadDirFS`; when `WalkDir` reports a `ReadDir` error by a second
+  a `ReadDirFS` or a directory that opens as a `ReadDirFile`; when `WalkDir` reports a `ReadDir` error by a second
   call, the callback gets a fresh entry for the directory (the first call
   owned it). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
   `File.ReadDir` re-reads the directory on each call (entries returned
@@ -264,7 +264,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   cannot be wrapped; `Scanner.Err()` moves the error; a failed
   `bufio.Writer` returns `ErrWriterFailed` after the first error;
   `File.Write` reports 0 bytes on a partial failure; Linux only (errno
-  values and `O_*` flags).
+  values and `O_*` flags). testing/iotest and testing/fstest (M52 T9):
+  the iotest wrappers are borrowing structs (`OneByteReaderT[a]` ...),
+  not `io.Reader` values; no `NewReadLogger`/`NewWriteLogger` (no
+  package `log`); `ErrReader` returns a copy of a cloneable error, else
+  the error itself once and then a new error with its text; `TestReader`
+  makes no `Seek`/`ReadAt` checks (`io` has no `Seeker`/`ReaderAt`).
+  `MapFile` has no `Sys`; `MapFS` does not follow symbolic links and has
+  no `Sub`, `Glob`, `ReadLink` or `Lstat`; opening a file copies its
+  data. `TestFS` skips Go's `fs.Sub`, `Glob`, `ReadLink`/`Lstat` and
+  `Seek`/`ReadAt` checks.
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

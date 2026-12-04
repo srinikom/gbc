@@ -122,8 +122,13 @@ README.md §Testing and `make help`. Fixture conventions:
   fields, `Add`/`AddDate`/`Sub`/`Truncate`/`Round`, `In`, `Unix*` over 69
   instants x 8 zones), and time zones (M39: zones of both
   hemispheres, transition edges, `Date` across DST gaps, error texts,
-  `Local` under several `TZ` values, truncated TZif data); ~200k result
-  lines compared with Go's.
+  `Local` under several `TZ` values, truncated TZif data), and
+  `testing/iotest` and `testing/fstest` (M52 T9: every iotest reader and
+  `TruncateWriter` on five inputs, `TestReader` on good and broken
+  readers; `MapFS` `Open`/`Read`/`Stat`/`ReadFile`/`ReadDir`, `fs.WalkDir`
+  with `SkipDir`, missing and invalid paths; `TestFS` passing, missing
+  files, non-empty, bad names, a hidden file and a lying FS); ~200k
+  result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 7 run programs (`generics`: generic
   functions and types used across packages, compared with `go run`; `sentinels`: sentinel

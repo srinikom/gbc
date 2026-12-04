@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"testing/iotest"
 	"time"
 	"unicode/utf8"
@@ -1799,6 +1800,485 @@ func main() {
 	for _, m := range modes {
 		fmt.Println(fs.FileMode(m).String(), fs.FileMode(m).IsDir(), fs.FileMode(m).IsRegular(), uint32(fs.FileMode(m).Perm()), uint32(fs.FileMode(m).Type()))
 	}
+}
+`
+	diffRun(t, src, w.String())
+}
+
+// diffFailWriter accepts one byte per Write and then fails (the Go side
+// of TestStdDifferentialIOTest's failing writer).
+type diffFailWriter struct{}
+
+func (diffFailWriter) Write(p []byte) (int, error) { return 1, errors.New("disk full") }
+
+// goReads is the Go side of the reads function in
+// TestStdDifferentialIOTest: up to 8 Read calls of size bytes.
+func goReads(w io.Writer, name string, r io.Reader, size int) {
+	buf := make([]byte, size)
+	for i := 0; i < 8; i++ {
+		n, err := r.Read(buf)
+		fmt.Fprintf(w, "%s %d %v %q\n", name, n, err, buf[:n])
+		if err == io.EOF {
+			break
+		}
+	}
+}
+
+// TestStdDifferentialIOTest compares testing/iotest's readers, writer
+// and TestReader with Go's (M52 T9).
+func TestStdDifferentialIOTest(t *testing.T) {
+	ins := []string{"", "a", "hello, world", "é世\xff", strings.Repeat("xyz", 400)}
+	var w strings.Builder
+	for _, s := range ins {
+		goReads(&w, "one", iotest.OneByteReader(strings.NewReader(s)), 4)
+		goReads(&w, "half", iotest.HalfReader(strings.NewReader(s)), 7)
+		goReads(&w, "dataerr", iotest.DataErrReader(strings.NewReader(s)), 5)
+		goReads(&w, "dataerr", iotest.DataErrReader(iotest.OneByteReader(strings.NewReader(s))), 5)
+		goReads(&w, "timeout", iotest.TimeoutReader(strings.NewReader(s)), 3)
+		fmt.Fprintln(&w, iotest.TestReader(strings.NewReader(s), []byte(s)))
+		fmt.Fprintln(&w, iotest.TestReader(iotest.HalfReader(strings.NewReader(s)), []byte(s)))
+		fmt.Fprintln(&w, iotest.TestReader(iotest.OneByteReader(strings.NewReader(s)), []byte(s+"!")))
+		fmt.Fprintln(&w, iotest.TestReader(iotest.TimeoutReader(strings.NewReader(s)), []byte(s)))
+		fmt.Fprintln(&w, iotest.TestReader(iotest.ErrReader(errors.New("custom")), []byte(s)))
+	}
+	buf := make([]byte, 4)
+	e := iotest.ErrReader(errors.New("custom"))
+	n, err := e.Read(buf)
+	n2, err2 := e.Read(buf)
+	fmt.Fprintln(&w, n, err, n2, err2, err == err2)
+	e = iotest.ErrReader(io.EOF)
+	n, err = e.Read(buf)
+	fmt.Fprintln(&w, n, err, err == io.EOF)
+	e = iotest.ErrReader(nil)
+	n, err = e.Read(buf)
+	n2, err2 = e.Read(buf)
+	fmt.Fprintln(&w, n, err, n2, err2)
+	fmt.Fprintln(&w, iotest.ErrTimeout)
+	for _, lim := range []int64{-1, 0, 3, 5, 10} {
+		var sink bytes.Buffer
+		tw := iotest.TruncateWriter(&sink, lim)
+		for _, s := range []string{"abc", "defg", "", "hij"} {
+			n, err := tw.Write([]byte(s))
+			fmt.Fprint(&w, n, " ", err, " ")
+		}
+		fmt.Fprintf(&w, "%q\n", sink.String())
+	}
+	n, err = iotest.TruncateWriter(diffFailWriter{}, 10).Write([]byte("abc"))
+	fmt.Fprintln(&w, n, err)
+	n, err = iotest.TruncateWriter(diffFailWriter{}, 0).Write([]byte("abc"))
+	fmt.Fprintln(&w, n, err)
+
+	src := `package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"testing/fstest"
+	"testing/iotest"
+)
+
+// strReader is strings.Reader's Read.
+type strReader struct {
+	data string
+	pos  mutex[int]
+}
+
+func newReader(s ref[string]) strReader { return strReader{data: clone(*s)} }
+
+func (c ref[strReader]) Read(p mutview[byte]) (int, error) {
+	g := c.pos.Lock()
+	pos := *g
+	if pos >= len(c.data) {
+		return 0, io.EOF
+	}
+	n := 0
+	for n < len(p) && pos+n < len(c.data) {
+		p[n] = c.data[pos+n]
+		n++
+	}
+	*g = pos + n
+	return n, nil
+}
+
+type sink struct {
+	out mutex[[]byte]
+}
+
+func (s ref[sink]) Write(p view[byte]) (int, error) {
+	g := s.out.Lock()
+	*g = append(*g, p...)
+	return len(p), nil
+}
+
+type failWriter struct{}
+
+func (f ref[failWriter]) Write(p view[byte]) (int, error) { return 1, errors.New("disk full") }
+
+func reads(name ref[string], r ref[io.Reader], size int) {
+	buf := make([]byte, size)
+	for i := 0; i < 8; i++ {
+		n, err := r.Read(mut(buf[:]))
+		isEOF := err == io.EOF
+		fmt.Printf("%s %d %v %q\n", *name, n, err, buf[:n])
+		if isEOF {
+			break
+		}
+	}
+}
+
+func main() {
+	ins := []string{
+` + goList(ins) + `	}
+	for i := range ins {
+		s := &ins[i]
+		r1 := newReader(s)
+		o := iotest.OneByteReader(&r1)
+		reads(&"one", &o, 4)
+		r2 := newReader(s)
+		h := iotest.HalfReader(&r2)
+		reads(&"half", &h, 7)
+		r3 := newReader(s)
+		d := iotest.DataErrReader(&r3)
+		reads(&"dataerr", &d, 5)
+		r4 := newReader(s)
+		o4 := iotest.OneByteReader(&r4)
+		d4 := iotest.DataErrReader(&o4)
+		reads(&"dataerr", &d4, 5)
+		r5 := newReader(s)
+		tr := iotest.TimeoutReader(&r5)
+		reads(&"timeout", &tr, 3)
+		content := []byte(*s)
+		r6 := newReader(s)
+		fmt.Println(iotest.TestReader(&r6, content[:]))
+		r7 := newReader(s)
+		h7 := iotest.HalfReader(&r7)
+		fmt.Println(iotest.TestReader(&h7, content[:]))
+		r8 := newReader(s)
+		o8 := iotest.OneByteReader(&r8)
+		bang := []byte(*s + "!")
+		fmt.Println(iotest.TestReader(&o8, bang[:]))
+		r9 := newReader(s)
+		t9 := iotest.TimeoutReader(&r9)
+		fmt.Println(iotest.TestReader(&t9, content[:]))
+		e10 := iotest.ErrReader(errors.New("custom"))
+		fmt.Println(iotest.TestReader(&e10, content[:]))
+	}
+	buf := make([]byte, 4)
+	e := iotest.ErrReader(errors.New("custom"))
+	n, err := e.Read(mut(buf[:]))
+	n2, err2 := e.Read(mut(buf[:]))
+	same := err == err2
+	fmt.Println(n, err, n2, err2, same)
+	e2 := iotest.ErrReader(io.EOF)
+	n, err = e2.Read(mut(buf[:]))
+	same = err == io.EOF
+	fmt.Println(n, err, same)
+	e3 := iotest.ErrReader(nil)
+	n, err = e3.Read(mut(buf[:]))
+	n2, err2 = e3.Read(mut(buf[:]))
+	fmt.Println(n, err, n2, err2)
+	fmt.Println(iotest.ErrTimeout)
+	for _, lim := range []int64{-1, 0, 3, 5, 10} {
+		var k sink
+		tw := iotest.TruncateWriter(&k, lim)
+		parts := []string{"abc", "defg", "", "hij"}
+		for j := range parts {
+			b := []byte(parts[j])
+			n, err := tw.Write(b[:])
+			fmt.Print(n, " ", err, " ")
+		}
+		g := k.out.Lock()
+		fmt.Printf("%q\n", *g)
+		g.Unlock()
+	}
+	var fw failWriter
+	abc := []byte("abc")
+	t1 := iotest.TruncateWriter(&fw, 10)
+	n, err = t1.Write(abc[:])
+	fmt.Println(n, err)
+	t2 := iotest.TruncateWriter(&fw, 0)
+	n, err = t2.Write(abc[:])
+	fmt.Println(n, err)
+}
+`
+	diffRun(t, src, w.String())
+}
+
+// diffLiarFS is a broken file system: ReadFile lies and ReadDir drops
+// the first entry and reverses the rest (TestStdDifferentialFSTest).
+type diffLiarFS struct{ m fstest.MapFS }
+
+func (l diffLiarFS) Open(name string) (fs.File, error)    { return l.m.Open(name) }
+func (l diffLiarFS) ReadFile(name string) ([]byte, error) { return []byte("lie"), nil }
+func (l diffLiarFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	list, err := l.m.ReadDir(name)
+	var out []fs.DirEntry
+	for i := len(list) - 1; i >= 1; i-- {
+		out = append(out, list[i])
+	}
+	return out, err
+}
+
+// goShowFS is the Go side of the show function in
+// TestStdDifferentialFSTest.
+func goShowFS(w io.Writer, m fstest.MapFS, name string) {
+	fmt.Fprintf(w, "%q valid=%v\n", name, fs.ValidPath(name))
+	f, err := m.Open(name)
+	if err != nil {
+		fmt.Fprintln(w, "open:", err)
+	} else {
+		info, err := f.Stat()
+		fmt.Fprintln(w, "stat:", fs.FormatFileInfo(info), err)
+		buf := make([]byte, 4)
+		for i := 0; i < 5; i++ {
+			n, err := f.Read(buf)
+			fmt.Fprintf(w, "read: %d %v %q\n", n, err, buf[:n])
+			if err != nil {
+				break
+			}
+		}
+		if d, ok := f.(fs.ReadDirFile); ok {
+			list, err := d.ReadDir(2)
+			for _, e := range list {
+				fmt.Fprintln(w, "entry:", fs.FormatDirEntry(e))
+			}
+			fmt.Fprintln(w, len(list), err)
+			list, err = d.ReadDir(-1)
+			for _, e := range list {
+				fmt.Fprintln(w, "entry:", fs.FormatDirEntry(e))
+			}
+			fmt.Fprintln(w, len(list), err)
+			list, err = d.ReadDir(1)
+			fmt.Fprintln(w, len(list), err)
+		}
+		fmt.Fprintln(w, f.Close())
+	}
+	data, err := m.ReadFile(name)
+	fmt.Fprintf(w, "readfile: %q %v\n", data, err)
+	data, err = fs.ReadFile(m, name)
+	fmt.Fprintf(w, "fs.readfile: %q %v\n", data, err)
+	if info, err := m.Stat(name); err != nil {
+		fmt.Fprintln(w, "stat:", err)
+	} else {
+		fmt.Fprintln(w, "stat:", fs.FormatFileInfo(info))
+	}
+	if info, err := fs.Stat(m, name); err != nil {
+		fmt.Fprintln(w, "fs.stat:", err)
+	} else {
+		fmt.Fprintln(w, "fs.stat:", fs.FormatFileInfo(info))
+	}
+	list, err := m.ReadDir(name)
+	for _, e := range list {
+		fmt.Fprintln(w, "readdir:", fs.FormatDirEntry(e))
+	}
+	fmt.Fprintln(w, len(list), err)
+	list, err = fs.ReadDir(m, name)
+	fmt.Fprintln(w, "fs.readdir:", len(list), err)
+}
+
+// TestStdDifferentialFSTest compares testing/fstest's MapFS (Open, Read,
+// Stat, ReadFile, ReadDir, fs.WalkDir) and TestFS with Go's (M52 T9).
+func TestStdDifferentialFSTest(t *testing.T) {
+	jan := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	may := time.Date(2023, 5, 6, 7, 8, 9, 0, time.UTC)
+	m := fstest.MapFS{
+		"hello.txt":     {Data: []byte("hello, world\n"), Mode: 0o644, ModTime: jan},
+		"dir/a.txt":     {Data: []byte("a")},
+		"dir/sub/b.txt": {Data: []byte("bb"), Mode: 0o600},
+		"empty":         {Mode: fs.ModeDir | 0o755, ModTime: may},
+		"z/deep/er/f":   {Data: []byte(strings.Repeat("0123456789", 30))},
+		"exe":           {Data: []byte("#!"), Mode: 0o755},
+		"dir/sub":       {Mode: fs.ModeDir | 0o700, ModTime: jan},
+	}
+	names := []string{".", "hello.txt", "dir", "dir/sub", "dir/sub/b.txt", "empty", "z", "z/deep", "z/deep/er/f", "exe",
+		"nope", "dir/nope", "/abs", "dir/", "./hello.txt", "dir//a.txt", "dir/../dir", "hello.txt/x", "", "di", "dir/sub/b.txt/"}
+	var w strings.Builder
+	for _, name := range names {
+		goShowFS(&w, m, name)
+	}
+	walk := func(root string, skip string) {
+		err := fs.WalkDir(m, root, func(path string, d fs.DirEntry, err error) error {
+			if d == nil {
+				fmt.Fprintln(&w, "walk:", path, err)
+				return nil
+			}
+			fmt.Fprintln(&w, "walk:", path, fs.FormatDirEntry(d), err)
+			if path == skip {
+				return fs.SkipDir
+			}
+			return nil
+		})
+		fmt.Fprintln(&w, "walk end:", err)
+	}
+	walk(".", "")
+	walk("dir", "")
+	walk(".", "dir/sub")
+	walk(".", "exe")
+	walk("nope", "")
+	walk("hello.txt", "")
+	many := fstest.MapFS{}
+	for i := 0; i < 20; i++ {
+		many[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{Data: []byte{byte('a' + i)}}
+	}
+	report := func(err error) { fmt.Fprintf(&w, "TestFS: %v\n--\n", err) }
+	report(fstest.TestFS(m, "hello.txt", "dir/sub/b.txt", "empty", "z/deep/er/f"))
+	report(fstest.TestFS(m, "hello.txt", "missing.txt", "dir/x"))
+	report(fstest.TestFS(m))
+	report(fstest.TestFS(fstest.MapFS{}))
+	report(fstest.TestFS(fstest.MapFS{}, "a"))
+	report(fstest.TestFS(many))
+	report(fstest.TestFS(fstest.MapFS{"a//b": {Data: []byte("x")}, "c\\d": {}, "e": {}}))
+	report(fstest.TestFS(fstest.MapFS{"x": {Data: []byte("file")}, "x/y": {Data: []byte("hidden")}}, "x", "x/y"))
+	report(fstest.TestFS(fstest.MapFS{"d": {Mode: fs.ModeDir, Data: []byte("zz")}}, "d"))
+	report(fstest.TestFS(diffLiarFS{fstest.MapFS{"a": {Data: []byte("x")}, "b": {Data: []byte("y")}, "d/c": {Data: []byte("z")}}}))
+
+	src := `package main
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing/fstest"
+	"time"
+)
+
+func newFS() fstest.MapFS {
+	jan := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	may := time.Date(2023, 5, 6, 7, 8, 9, 0, time.UTC)
+	return fstest.MapFS{
+		"hello.txt":     &fstest.MapFile{Data: []byte("hello, world\n"), Mode: 0o644, ModTime: clone(jan)},
+		"dir/a.txt":     &fstest.MapFile{Data: []byte("a")},
+		"dir/sub/b.txt": &fstest.MapFile{Data: []byte("bb"), Mode: 0o600},
+		"empty":         &fstest.MapFile{Mode: fs.ModeDir | 0o755, ModTime: may},
+		"z/deep/er/f":   &fstest.MapFile{Data: []byte(strings.Repeat(&"0123456789", 30))},
+		"exe":           &fstest.MapFile{Data: []byte("#!"), Mode: 0o755},
+		"dir/sub":       &fstest.MapFile{Mode: fs.ModeDir | 0o700, ModTime: jan},
+	}
+}
+
+func show(m ref[fstest.MapFS], name ref[string]) {
+	fmt.Printf("%q valid=%v\n", *name, fs.ValidPath(name))
+	f, err := m.Open(name)
+	if err != nil {
+		fmt.Println("open:", err)
+	} else {
+		info, err := f.Stat()
+		fmt.Println("stat:", fs.FormatFileInfo(&info), err)
+		buf := make([]byte, 4)
+		for i := 0; i < 5; i++ {
+			n, err := f.Read(mut(buf[:]))
+			stop := err != nil
+			fmt.Printf("read: %d %v %q\n", n, err, buf[:n])
+			if stop {
+				break
+			}
+		}
+		if d, ok := f.(fs.ReadDirFile); ok {
+			list, err := d.ReadDir(2)
+			for i := range list {
+				fmt.Println("entry:", fs.FormatDirEntry(&list[i]))
+			}
+			fmt.Println(len(list), err)
+			list, err = d.ReadDir(-1)
+			for i := range list {
+				fmt.Println("entry:", fs.FormatDirEntry(&list[i]))
+			}
+			fmt.Println(len(list), err)
+			list, err = d.ReadDir(1)
+			fmt.Println(len(list), err)
+		}
+		fmt.Println(f.Close())
+	}
+	data, err := m.ReadFile(name)
+	fmt.Printf("readfile: %q %v\n", data, err)
+	data, err = fs.ReadFile(m, name)
+	fmt.Printf("fs.readfile: %q %v\n", data, err)
+	if info, err := m.Stat(name); err != nil {
+		fmt.Println("stat:", err)
+	} else {
+		fmt.Println("stat:", fs.FormatFileInfo(&info))
+	}
+	if info, err := fs.Stat(m, name); err != nil {
+		fmt.Println("fs.stat:", err)
+	} else {
+		fmt.Println("fs.stat:", fs.FormatFileInfo(&info))
+	}
+	list, err := m.ReadDir(name)
+	for i := range list {
+		fmt.Println("readdir:", fs.FormatDirEntry(&list[i]))
+	}
+	fmt.Println(len(list), err)
+	list, err = fs.ReadDir(m, name)
+	fmt.Println("fs.readdir:", len(list), err)
+}
+
+func walk(m ref[fstest.MapFS], root ref[string], skip ref[string]) {
+	err := fs.WalkDir(m, root, func(path ref[string], d fs.DirEntry, err error) error {
+		if d == nil {
+			fmt.Println("walk:", *path, err)
+			return nil
+		}
+		fmt.Println("walk:", *path, fs.FormatDirEntry(&d), err)
+		if *path == *skip {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	fmt.Println("walk end:", err)
+}
+
+func report(err error) { fmt.Printf("TestFS: %v\n--\n", err) }
+
+// liar is a broken file system: ReadFile lies and ReadDir drops the
+// first entry and reverses the rest.
+type liar struct {
+	m fstest.MapFS
+}
+
+func (l ref[liar]) Open(name ref[string]) (fs.File, error)     { return l.m.Open(name) }
+func (l ref[liar]) ReadFile(name ref[string]) ([]byte, error) { return []byte("lie"), nil }
+func (l ref[liar]) ReadDir(name ref[string]) ([]fs.DirEntry, error) {
+	list, err := l.m.ReadDir(name)
+	var out []fs.DirEntry
+	for i := len(list) - 1; i >= 1; i-- {
+		out = append(out, take(list[i]))
+	}
+	return out, err
+}
+
+func main() {
+	m := newFS()
+	names := []string{
+` + goList(names) + `	}
+	for i := range names {
+		show(&m, &names[i])
+	}
+	walk(&m, &".", &"")
+	walk(&m, &"dir", &"")
+	walk(&m, &".", &"dir/sub")
+	walk(&m, &".", &"exe")
+	walk(&m, &"nope", &"")
+	walk(&m, &"hello.txt", &"")
+	many := fstest.MapFS{}
+	for i := 0; i < 20; i++ {
+		many[fmt.Sprintf("f%02d", i)] = &fstest.MapFile{Data: []byte{byte('a' + i)}}
+	}
+	report(fstest.TestFS(&m, "hello.txt", "dir/sub/b.txt", "empty", "z/deep/er/f"))
+	report(fstest.TestFS(&m, "hello.txt", "missing.txt", "dir/x"))
+	report(fstest.TestFS(&m))
+	e1 := fstest.MapFS{}
+	report(fstest.TestFS(&e1))
+	report(fstest.TestFS(&e1, "a"))
+	report(fstest.TestFS(&many))
+	bad := fstest.MapFS{"a//b": &fstest.MapFile{Data: []byte("x")}, "c\\d": &fstest.MapFile{}, "e": &fstest.MapFile{}}
+	report(fstest.TestFS(&bad))
+	hidden := fstest.MapFS{"x": &fstest.MapFile{Data: []byte("file")}, "x/y": &fstest.MapFile{Data: []byte("hidden")}}
+	report(fstest.TestFS(&hidden, "x", "x/y"))
+	dd := fstest.MapFS{"d": &fstest.MapFile{Mode: fs.ModeDir, Data: []byte("zz")}}
+	report(fstest.TestFS(&dd, "d"))
+	l := liar{m: fstest.MapFS{"a": &fstest.MapFile{Data: []byte("x")}, "b": &fstest.MapFile{Data: []byte("y")}, "d/c": &fstest.MapFile{Data: []byte("z")}}}
+	report(fstest.TestFS(&l))
 }
 `
 	diffRun(t, src, w.String())

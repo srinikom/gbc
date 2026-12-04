@@ -125,6 +125,14 @@ type File interface {
 	Close() error
 }
 
+// A ReadDirFile is a directory file whose entries can be read with
+// ReadDir: n > 0 returns at most n entries (io.EOF at the end), n <= 0
+// all remaining ones. ReadDir takes a shared receiver, as Read does.
+type ReadDirFile interface {
+	File
+	ReadDir(n int) ([]DirEntry, error)
+}
+
 // An FS provides access to a hierarchical file system; names are
 // unrooted, slash-separated paths (ValidPath).
 type FS interface {
@@ -192,13 +200,31 @@ func ReadFile(fsys ref[FS], name ref[string]) ([]byte, error) {
 	}
 }
 
-// ReadDir reads the named directory of fsys, sorted by file name; fsys
-// must be a ReadDirFS.
+// ReadDir reads the named directory of fsys, sorted by file name: with
+// its ReadDir method if it is a ReadDirFS, else by opening the directory
+// as a ReadDirFile.
 func ReadDir(fsys ref[FS], name ref[string]) ([]DirEntry, error) {
 	if rd, ok := fsys.(ReadDirFS); ok {
 		return rd.ReadDir(name)
 	}
-	return nil, &PathError{Op: "readdir", Path: clone(*name), Err: errors.New("not implemented")}
+	file, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	dir, ok := file.(ReadDirFile)
+	if !ok {
+		file.Close()
+		return nil, &PathError{Op: "readdir", Path: clone(*name), Err: errors.New("not implemented")}
+	}
+	list, err := dir.ReadDir(-1)
+	file.Close()
+	// insertion sort by name (stable)
+	for i := 1; i < len(list); i++ {
+		for j := i; j > 0 && list[j-1].Name() > list[j].Name(); j-- {
+			list[j-1], list[j] = take(list[j]), take(list[j-1])
+		}
+	}
+	return list, err
 }
 
 // Stat returns a FileInfo describing the named file of fsys.
