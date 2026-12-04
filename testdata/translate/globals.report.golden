@@ -1,0 +1,6 @@
+GBC decisions:
+  globals.go:20: func initKeywords() map[string]int
+  globals.go:29: func handle(path ref[string])
+  globals.go:36: func main()
+
+ok: translates with no directives needed

@@ -1,0 +1,11 @@
+GBC decisions:
+  server.go:10: type Config struct { name string; limit int }
+  server.go:15: type Server[a lifetime] struct { cfg ref[Config, a]; hits int }
+  server.go:20: func (s mut[Server[a]]) handle(n int) bool
+  server.go:25: func (s ref[Server[a]]) name() string
+  server.go:27: type Stats struct { total int; max int }
+  server.go:32: type Counter[a lifetime] struct { label string; stats mut[Stats, a] }
+  server.go:37: func (c mut[Counter[a]]) add(n int)
+  server.go:44: func main()
+
+ok: translates with no directives needed

@@ -11,9 +11,11 @@
 //	                                     -tree: write the C tree instead)
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
-//	gbc translate [-o dir] [-clone] [-rc] <file.go|dir>...
-//	                                     translate a Go package (and the
-//	                                     local packages it imports) to GBC
+//	gbc translate [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
+//	                                     report what GBC decides for a Go
+//	                                     package and the //gbc: directives
+//	                                     it needs (-emit-gbc, -o: write
+//	                                     the GBC translation)
 package main
 
 import (
@@ -42,6 +44,7 @@ func translateCmd(args []string) {
 	rc := fs.Bool("rc", false, "share aliased pointers through rc[cell[T]]")
 	strict := fs.Bool("strict", false, "a stale //gbc: directive is an error, not a warning")
 	partial := fs.Bool("partial", false, "write the translation even if it has errors")
+	emitGBC := fs.Bool("emit-gbc", false, "write the GBC translation (to stdout or -o DIR) instead of the report")
 	fs.Usage = usage
 	_ = fs.Parse(args)
 	if fs.NArg() == 0 {
@@ -51,6 +54,22 @@ func translateCmd(args []string) {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gbc translate:", err)
 		os.Exit(1)
+	}
+	if !*emitGBC && *out == "" {
+		// the default (0040 decision 7, M48 T19): what GBC decides and
+		// the directives needed, with file names relative to the
+		// working directory
+		wd, _ := os.Getwd()
+		res.Report(os.Stdout, func(p string) string {
+			if r, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(r, "..") {
+				return r
+			}
+			return p
+		})
+		if !res.OK() {
+			os.Exit(1)
+		}
+		return
 	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "warning:", w)
@@ -127,11 +146,16 @@ commands:
   vet      check each package's gbc/!gbc twin files declare the same
            exported API, modes erased (dir or dir/...;
            docs/design/0040-go-source-mode.md decision 5)
-  translate  translate a Go package and its module's imports to GBC
-             (-o dir: write files there; -clone: allow clones that
-             differ from Go's sharing; -rc: share aliased pointers
-             through rc[cell[T]]; -partial: write the output even
-             when errors remain; docs/design/0016-translator.md)
+  translate  report what GBC decides for a Go package (and its
+             module's imports): the //gbc: directives needed, stale
+             directives, errors, and the inferred GBC form of each
+             function and type (docs/design/0040-go-source-mode.md
+             decision 7). -emit-gbc: print the GBC translation instead;
+             -o dir: write it there; -strict: stale directives are
+             errors; -clone: allow clones that differ from Go's
+             sharing; -rc: share aliased pointers through
+             rc[cell[T]]; -partial: write the output even when errors
+             remain (docs/design/0016-translator.md)
 
 input (check/build/run/emit-c/ir):
   -lang l      auto (default): Go source is lowered to GBC in memory, GBC

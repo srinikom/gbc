@@ -1,0 +1,10 @@
+warnings (1):
+  pipeline.go:34:18: -clone: texts is copied here (Go shares it; the copies differ if either is modified afterwards)
+
+GBC decisions:
+  pipeline.go:10: type Job struct { ID int; Text string }
+  pipeline.go:15: type Result struct { ID int; Words int; Upper string }
+  pipeline.go:21: func produce(texts []string) <-chan Job
+  pipeline.go:32: func main()
+
+ok: translates with no directives needed

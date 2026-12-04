@@ -1,0 +1,12 @@
+warnings (1):
+  rcgeneric.go:28:14: -rc: *element values are shared through rc[cell[element]] (one allocation with two counters per object, run-time borrow checks; cycles leak and are reported by -leakcheck; rc values cannot reach goroutines)
+
+GBC decisions:
+  rcgeneric.go:13: type List[T copyable] struct { head, tail rc[cell[element[T]]] }
+  rcgeneric.go:17: type element[T any] struct { next rc[cell[element[T]]]; val T }
+  rcgeneric.go:22: func (lst mut[List[T]]) Push(v T)
+  rcgeneric.go:32: func (lst ref[List[T]]) All() []T
+  rcgeneric.go:40: func main()
+  rcgeneric.go:50: func _rc_element_next(p ref[rc[cell[element[T]]]]) rc[cell[element[T]]]
+
+ok: translates with no directives needed

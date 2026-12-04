@@ -1,0 +1,8 @@
+GBC decisions:
+  variadic.go:11: type Logger struct{ lines []string }
+  variadic.go:13: func (l mut[Logger]) Logf(format ref[string], args ...any)
+  variadic.go:17: func joinUpper(sep ref[string], parts ...string) string
+  variadic.go:28: func collect(xs []int) []int
+  variadic.go:33: func main()
+
+ok: translates with no directives needed

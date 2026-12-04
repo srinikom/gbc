@@ -1,0 +1,15 @@
+GBC decisions:
+  calc.go:11: type TokenKind int
+  calc.go:21: type Token struct { Kind TokenKind; Text string; Val float64 }
+  calc.go:27: type Lexer struct { src string; pos int }
+  calc.go:32: func (l mut[Lexer]) Next() (Token, error)
+  calc.go:65: type Parser struct { toks []Token; i int }
+  calc.go:70: func Tokenize(s ref[string]) ([]Token, error)
+  calc.go:85: func (p ref[Parser]) peek() Token
+  calc.go:87: func (p mut[Parser]) expr() (float64, error)
+  calc.go:108: func (p mut[Parser]) term() (float64, error)
+  calc.go:132: func (p mut[Parser]) factor() (float64, error)
+  calc.go:159: func Eval(s ref[string]) (float64, error)
+  calc.go:175: func main()
+
+ok: translates with no directives needed

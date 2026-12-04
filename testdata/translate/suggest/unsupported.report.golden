@@ -1,0 +1,9 @@
+directives needed (1):
+  unsupported.go:9: //gbc:unsupported "uses fmt.Sscan"
+	for unsupported.go:11: fmt.Sscan is not supported (available: Print, Println, Printf, Sprint, Sprintln, Sprintf, Fprint, Fprintln, Fprintf, Errorf) (if the program never calls parse, add //gbc:unsupported "uses fmt.Sscan" above line 9)
+
+GBC decisions:
+  unsupported.go:9: func parse(s ref[string]) int
+  unsupported.go:15: func main()
+
+1 directive(s) needed, 0 other error(s)

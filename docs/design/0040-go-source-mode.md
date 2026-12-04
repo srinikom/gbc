@@ -950,6 +950,42 @@ from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
 
+### gbc translate reports (T19, 2026-12-04)
+
+`gbc translate PATH` now prints a report instead of GBC source. It exits
+with status 0 when the package translates and 1 otherwise. The report
+has these sections, each omitted when empty:
+
+```
+directives needed (1):
+  shared.go:9: //gbc:shared
+	for shared.go:17: n is used after it was moved (at line 15); Go pointers alias, ...
+
+stale directives (N):       the T3 warnings
+cannot translate (N):       errors no directive fixes
+warnings (N):               -clone and -rc reports
+
+GBC decisions:
+  shared.go:9: type Node struct { val int }
+  basics.go:13: func (s mut[Stack]) Push(v int)
+
+1 directive(s) needed, 0 other error(s)
+```
+
+"directives needed" lists each diagnostic that carries a T4 suggestion,
+at the line the directive goes above, followed by the diagnostic it
+resolves. "GBC decisions" gives the GBC form of every top-level function
+and type of the translation, at the Go line it came from: inferred
+parameter and receiver modes, lifetimes, `rc[cell[T]]` fields. File
+names are relative to the working directory. `-emit-gbc` (or `-o DIR`)
+keeps the old output (T22).
+
+Goldens: `testdata/translate/*.report.golden` and
+`testdata/translate/suggest/*.report.golden` (`TestTranslateReport`).
+All 36 translate inputs report "ok", and the six suggestion fixtures
+list their directives. The `.gbc.golden` translations stay as the
+`-emit-gbc` goldens.
+
 ### Directive suggestions in diagnostics (T4, 2026-12-03)
 
 A "cannot translate" diagnostic that a directive resolves ends with the

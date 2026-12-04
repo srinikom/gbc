@@ -1,0 +1,5 @@
+directives needed (1):
+  guards.go:14: //gbc:guards FIELD...
+	for guards.go:14: cannot tell what mu protects: no variable is written while it is locked (add //gbc:guards FIELD... above line 14, naming the fields it protects)
+
+1 directive(s) needed, 0 other error(s)

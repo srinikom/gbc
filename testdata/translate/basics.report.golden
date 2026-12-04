@@ -1,0 +1,15 @@
+GBC decisions:
+  basics.go:9: type Stack struct { items []int }
+  basics.go:13: func (s mut[Stack]) Push(v int)
+  basics.go:15: func (s mut[Stack]) Pop() int
+  basics.go:21: func (s ref[Stack]) Len() int
+  basics.go:23: type Person struct { Name string; Age int }
+  basics.go:28: func (p ref[Person]) String() string
+  basics.go:30: func sum(xs view[int]) int
+  basics.go:38: func scale(xs mutview[float64], k float64)
+  basics.go:44: func greet(name ref[string]) string
+  basics.go:48: func count(words view[string]) map[string]int
+  basics.go:56: func oldest(ps view[Person]) string
+  basics.go:66: func main()
+
+ok: translates with no directives needed

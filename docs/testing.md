@@ -354,6 +354,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestVetPairs` (`internal/gbcvet`, M48 T18) runs `gbc vet`'s check on
   the `mixed` and `twinlib` pairs (no findings) and on
   `testdata/gbcvet/missing` (three findings).
+  `TestTranslateReport` (M48 T19) compares `gbc translate`'s default
+  report for every translate input and suggestion fixture with its
+  `.report.golden`.
   `TestSuggestionsResolve` (M48 T4) applies the directive each
   `testdata/translate/suggest` diagnostic suggests and checks that the
   program then translates, with no stale directive.

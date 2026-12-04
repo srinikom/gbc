@@ -1,0 +1,10 @@
+directives needed (2):
+  clone.go:11: //gbc:clone
+	for clone.go:13: a is used after it was moved (at line 11); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 11 to copy here, which changes behavior if a copy is modified)
+  clone.go:16: //gbc:clone
+	for clone.go:18: x is used after it was moved (at line 16); Go maps are shared, GBC maps have one owner (add //gbc:clone above line 16 to copy here, which changes behavior if a copy is modified)
+
+GBC decisions:
+  clone.go:9: func main()
+
+2 directive(s) needed, 0 other error(s)

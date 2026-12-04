@@ -1,0 +1,14 @@
+warnings (1):
+  linkedlist.go:17:31: -rc: *Node values are shared through rc[cell[Node]] (one allocation with two counters per object, run-time borrow checks; cycles leak and are reported by -leakcheck; rc values cannot reach goroutines)
+
+GBC decisions:
+  linkedlist.go:6: type Node struct { Val int; Next rc[cell[Node]] }
+  linkedlist.go:11: type List struct { head rc[cell[Node]]; size int }
+  linkedlist.go:16: func (l mut[List]) Push(v int)
+  linkedlist.go:21: func (l ref[List]) Sum() int
+  linkedlist.go:29: func (l ref[List]) Double()
+  linkedlist.go:35: func (l ref[List]) String() string
+  linkedlist.go:46: func main()
+  linkedlist.go:58: func _rc_Node_Next(p ref[rc[cell[Node]]]) rc[cell[Node]]
+
+ok: translates with no directives needed

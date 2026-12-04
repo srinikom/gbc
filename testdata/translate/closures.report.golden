@@ -1,0 +1,8 @@
+GBC decisions:
+  closures.go:9: func counter() *func() int
+  closures.go:17: func apply(xs view[int], f func(int) int) []int
+  closures.go:25: func filter(words view[string], keep func(string) bool) []string
+  closures.go:35: type Handler struct { name string; fn *func(int) int }
+  closures.go:40: func main()
+
+ok: translates with no directives needed

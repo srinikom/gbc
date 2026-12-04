@@ -364,8 +364,9 @@ $ ./gbc build -x prog.go    # show C compiler commands and cache hits
 $ GBC_JOBS=4 ./gbc build prog.go     # C units compiled at once (default: CPUs)
 $ GBC_CACHE=off ./gbc build prog.go  # no object cache
 $ ./gbc clean -cache        # empty the object cache
-$ ./gbc translate prog.go   # rewrite an ordinary Go program into GBC
-$ ./gbc translate -rc -o out/ ./goprog   # opt in to rc[cell[T]] sharing
+$ ./gbc translate prog.go   # report what GBC decides and the //gbc: directives needed
+$ ./gbc translate -emit-gbc prog.go      # print the GBC translation
+$ ./gbc translate -rc -o out/ ./goprog   # write it to out/, opting in to rc[cell[T]] sharing
 ```
 
 The generated C is a tree (docs/design/0041-c-package-tree.md): one C
@@ -384,7 +385,11 @@ some run time (gcc cannot inline across them); `-release` compiles the
 tree as one translation unit (`release.c`), without the cache, for the
 fastest program.
 
-`gbc translate` (docs/design/0016-translator.md) infers how each function
+`gbc translate` reports what GBC decides for a Go package, function by
+function, and lists every `//gbc:` directive it needs, with the line to
+put it above (docs/design/0040-go-source-mode.md decision 7).
+`-emit-gbc` prints the GBC translation itself
+(docs/design/0016-translator.md): the translator infers how each function
 uses its parameters and inserts the borrows GBC needs:
 
 ```go

@@ -1,0 +1,12 @@
+GBC decisions:
+  matrix.go:9: type Matrix [][]float64
+  matrix.go:11: func NewMatrix(r, c int) Matrix
+  matrix.go:19: func Identity(n int) Matrix
+  matrix.go:27: func Mul(a view[[]float64], b view[[]float64]) Matrix
+  matrix.go:41: func Scale(m mutview[[]float64], k float64)
+  matrix.go:49: func Trace(m view[[]float64]) float64
+  matrix.go:57: func Format(m view[[]float64]) string
+  matrix.go:69: func dot(a view[float64], b view[float64]) float64
+  matrix.go:77: func main()
+
+ok: translates with no directives needed

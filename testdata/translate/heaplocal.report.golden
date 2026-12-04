@@ -1,0 +1,7 @@
+GBC decisions:
+  heaplocal.go:8: type person struct { name string; age int }
+  heaplocal.go:13: func newPerson(name ref[string]) *person
+  heaplocal.go:19: func older(p ref[person]) *person
+  heaplocal.go:26: func main()
+
+ok: translates with no directives needed

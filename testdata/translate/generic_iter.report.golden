@@ -1,0 +1,8 @@
+GBC decisions:
+  generic_iter.go:12: type Iter[T any, a lifetime] struct { s view[T, a]; i int }
+  generic_iter.go:17: func (it mut[Iter[T, a]]) Next() (ref[T, a], bool)
+  generic_iter.go:25: func (it ref[Iter[T, a]]) Rest() view[T, a]
+  generic_iter.go:27: func IsSorted(s ref[S]) bool
+  generic_iter.go:36: func main()
+
+ok: translates with no directives needed

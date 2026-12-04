@@ -1,0 +1,8 @@
+GBC decisions:
+  errwrap.go:11: type QueryError struct { Query string; Err error }
+  errwrap.go:16: func (e ref[QueryError]) Error() string
+  errwrap.go:17: func (e ref[QueryError]) Unwrap() ref[error]
+  errwrap.go:19: func lookup(key ref[string]) error
+  errwrap.go:30: func main()
+
+ok: translates with no directives needed

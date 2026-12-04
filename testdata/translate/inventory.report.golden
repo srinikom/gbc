@@ -1,0 +1,21 @@
+warnings (4):
+  inventory.go:85:8: -clone: cat["A1"] is copied here (Go shares it; the copies differ if either is modified afterwards)
+  inventory.go:86:8: -clone: cat["C3"] is copied here (Go shares it; the copies differ if either is modified afterwards)
+  inventory.go:87:8: -clone: cat["A1"] is copied here (Go shares it; the copies differ if either is modified afterwards)
+  inventory.go:88:8: -clone: cat["B2"] is copied here (Go shares it; the copies differ if either is modified afterwards)
+
+GBC decisions:
+  inventory.go:10: type Money int64
+  inventory.go:12: func (m Money) String() string
+  inventory.go:14: type Item struct { SKU string; Name string; Price Money; Tags []string }
+  inventory.go:21: type Line struct { Item; Qty int }
+  inventory.go:26: func (l ref[Line]) Total() Money
+  inventory.go:28: type Order struct { ID int; Lines []Line; Notes map[string]string }
+  inventory.go:34: func (o mut[Order]) Add(it Item, qty int)
+  inventory.go:44: func (o ref[Order]) Total() Money
+  inventory.go:52: func (o ref[Order]) Tagged(tag ref[string]) []string
+  inventory.go:65: func catalog() map[string]Item
+  inventory.go:73: func summary(o ref[Order]) string
+  inventory.go:82: func main()
+
+ok: translates with no directives needed

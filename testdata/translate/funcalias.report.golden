@@ -1,0 +1,6 @@
+GBC decisions:
+  funcalias.go:15: type point struct{ x, y int }
+  funcalias.go:17: func double(n int) int
+  funcalias.go:21: func main()
+
+ok: translates with no directives needed

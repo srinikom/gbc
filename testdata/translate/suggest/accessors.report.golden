@@ -1,0 +1,14 @@
+directives needed (2):
+  accessors.go:16: //gbc:result borrows(inv)
+	for accessors.go:17: cannot use &inv.items[i] (type ref[Item]) as type *Item in return statement; Go pointers into a value's storage cannot outlive a borrow in GBC (add //gbc:result borrows(inv) above line 16 to return a borrow of inv)
+  accessors.go:20: //gbc:result borrows(inv)
+	for accessors.go:21: cannot use inv.items[1:] (type view[Item]) as type []Item in return statement; a sub-slice borrows its slice in GBC (add //gbc:result borrows(inv) above line 20 to return a borrow of inv)
+
+GBC decisions:
+  accessors.go:9: type Item struct { name string; qty int }
+  accessors.go:14: type Inventory struct{ items []Item }
+  accessors.go:16: func (inv mut[Inventory]) At(i int) *Item
+  accessors.go:20: func (inv ref[Inventory]) Rest() []Item
+  accessors.go:24: func main()
+
+2 directive(s) needed, 0 other error(s)

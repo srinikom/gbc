@@ -1,0 +1,11 @@
+GBC decisions:
+  sync.go:10: type Stats struct { name string; mu mutex[StatsGuarded] }
+  sync.go:16: type StatsGuarded struct { hits map[string]int; total int }
+  sync.go:18: func NewStats(name ref[string]) *Stats
+  sync.go:22: func (s ref[Stats]) Record(page ref[string])
+  sync.go:29: func (s ref[Stats]) Total() int
+  sync.go:37: type logMuGuarded struct { lines []string; count int }
+  sync.go:43: func logf(format ref[string], args ...any)
+  sync.go:50: func main()
+
+ok: translates with no directives needed

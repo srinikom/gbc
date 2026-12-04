@@ -1,0 +1,15 @@
+GBC decisions:
+  ifaceparam.go:12: type geometry interface { area() float64; perim() float64 }
+  ifaceparam.go:17: type rect struct{ width, height float64 }
+  ifaceparam.go:19: type circle struct{ radius float64 }
+  ifaceparam.go:21: func (r rect) area() float64
+  ifaceparam.go:22: func (r rect) perim() float64
+  ifaceparam.go:23: func (c circle) area() float64
+  ifaceparam.go:24: func (c circle) perim() float64
+  ifaceparam.go:26: func measure(g ref[geometry])
+  ifaceparam.go:31: func main()
+  ifaceparam.go:43: func _box_rect(v rect) *rect
+  ifaceparam.go:43: func _show_any(x ref[any]) string
+  ifaceparam.go:43: func _show_geometry(x ref[geometry]) string
+
+ok: translates with no directives needed

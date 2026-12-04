@@ -1,0 +1,5 @@
+GBC decisions:
+  named.go:11: func parseAll(s ref[string]) (nums []int, err error)
+  named.go:29: func main()
+
+ok: translates with no directives needed

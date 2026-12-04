@@ -1,0 +1,11 @@
+GBC decisions:
+  life.go:10: type Grid [H][W]bool
+  life.go:12: type World struct { cur, next Grid; gen  int }
+  life.go:17: func (g ref[Grid]) Alive(x, y int) bool
+  life.go:23: func (g ref[Grid]) Neighbors(x, y int) int
+  life.go:35: func (w mut[World]) Step()
+  life.go:47: func (w ref[World]) String() string
+  life.go:62: func (w ref[World]) Population() int
+  life.go:74: func main()
+
+ok: translates with no directives needed

@@ -1,0 +1,9 @@
+GBC decisions:
+  cache.go:9: type Cache struct { mu rwmutex[CacheGuarded] }
+  cache.go:14: type CacheGuarded struct { data map[string]int; hits int; limit int }
+  cache.go:16: func NewCache(limit int) *Cache
+  cache.go:18: func (c ref[Cache]) Get(k ref[string]) (int, bool)
+  cache.go:25: func (c ref[Cache]) Put(k ref[string], v int) bool
+  cache.go:37: func main()
+
+ok: translates with no directives needed

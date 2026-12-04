@@ -1,0 +1,14 @@
+GBC decisions:
+  lexer.go:10: type Lexer[a lifetime] struct { src view[byte, a]; pos int }
+  lexer.go:15: func (l ref[Lexer[a]]) peek() byte
+  lexer.go:22: func (l mut[Lexer[a]]) skipSpace()
+  lexer.go:28: func (l mut[Lexer[a]]) word() view[byte, a]
+  lexer.go:37: func (l ref[Lexer[a]]) rest() view[byte, a]
+  lexer.go:39: func (l mut[Lexer[a]]) reset(src view[byte, a])
+  lexer.go:44: type Cursor[a lifetime] struct { data mutview[int, a]; i int }
+  lexer.go:49: func (c mut[Cursor[a]]) set(v int)
+  lexer.go:51: func (c mut[Cursor[a]]) at(i int) mut[int]
+  lexer.go:53: func (c mut[Cursor[a]]) next() bool
+  lexer.go:58: func main()
+
+ok: translates with no directives needed

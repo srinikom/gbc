@@ -1,0 +1,9 @@
+GBC decisions:
+  search.go:9: type Item struct { name string; qty int }
+  search.go:14: func find(items view[Item], name ref[string]) (int, bool)
+  search.go:23: func firstNeg(xs view[int]) (int, bool)
+  search.go:32: func (it mut[Item]) bump(n int)
+  search.go:34: func restock(items mutview[Item], name ref[string], n int) bool
+  search.go:43: func main()
+
+ok: translates with no directives needed

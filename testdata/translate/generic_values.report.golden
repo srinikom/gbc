@@ -1,0 +1,14 @@
+GBC decisions:
+  generic_values.go:14: type Number interface { ~int | ~int64 | ~float64 }
+  generic_values.go:18: func Double(x T) T
+  generic_values.go:20: func Show(x T) string
+  generic_values.go:22: func Upper(s string) string
+  generic_values.go:26: func Map(xs view[T], f func(T) U) []U
+  generic_values.go:34: func apply(words view[string], f func(string) string) []string
+  generic_values.go:42: type Stack[T any] struct{ items []T }
+  generic_values.go:44: func (s mut[Stack[T]]) Push(x T)
+  generic_values.go:46: func (s ref[Stack[T]]) Len() int
+  generic_values.go:48: func each(words view[string], f func(string))
+  generic_values.go:54: func main()
+
+ok: translates with no directives needed

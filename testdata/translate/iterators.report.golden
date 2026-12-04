@@ -1,0 +1,12 @@
+GBC decisions:
+  iterators.go:18: type Bag struct{ items []string }
+  iterators.go:20: func (b ref[Bag]) All() iter.Seq2[int, string]
+  iterators.go:30: func Filter(xs view[int], keep func(int) bool) iter.Seq[int]
+  iterators.go:40: func find(b ref[Bag], w ref[string]) int
+  iterators.go:49: type codeError struct{ code int }
+  iterators.go:51: func (e ref[codeError]) Error() string
+  iterators.go:53: func check(n int) error
+  iterators.go:60: type item struct { name string; tags []string }
+  iterators.go:65: func main()
+
+ok: translates with no directives needed

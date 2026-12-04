@@ -1,0 +1,7 @@
+GBC decisions:
+  context.go:16: type key string
+  context.go:23: func worker(ctx context.Context, id int, out chan<- string)
+  context.go:32: func user(ctx ref[context.Context]) string
+  context.go:39: func main()
+
+ok: translates with no directives needed

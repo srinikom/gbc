@@ -1,0 +1,20 @@
+GBC decisions:
+  shapes.go:10: type Shape interface { Area() float64; Perimeter() float64; Name() string }
+  shapes.go:16: type Circle struct{ R float64 }
+  shapes.go:17: type Rect struct{ W, H float64 }
+  shapes.go:18: type Polygon struct { label string; points [][2]float64 }
+  shapes.go:23: func (c Circle) Area() float64
+  shapes.go:24: func (c Circle) Perimeter() float64
+  shapes.go:25: func (c Circle) Name() string
+  shapes.go:27: func (r Rect) Area() float64
+  shapes.go:28: func (r Rect) Perimeter() float64
+  shapes.go:29: func (r Rect) Name() string
+  shapes.go:31: func (p ref[Polygon]) Area() float64
+  shapes.go:41: func (p ref[Polygon]) Perimeter() float64
+  shapes.go:50: func (p ref[Polygon]) Name() string
+  shapes.go:52: func (p mut[Polygon]) Add(x, y float64)
+  shapes.go:54: func total(shapes view[Shape]) float64
+  shapes.go:62: func describe(s ref[Shape]) string
+  shapes.go:73: func main()
+
+ok: translates with no directives needed

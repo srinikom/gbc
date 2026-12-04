@@ -1,0 +1,14 @@
+GBC decisions:
+  embed.go:12: type Logger struct { prefix string; lines []string }
+  embed.go:17: func (l mut[Logger]) Log(msg ref[string])
+  embed.go:18: func (l ref[Logger]) Dump() string
+  embed.go:20: type Counter struct{ n int }
+  embed.go:22: func (c mut[Counter]) Inc() int
+  embed.go:24: type Service struct { Logger; *Counter; name string }
+  embed.go:30: func (s mut[Service]) Run(job ref[string])
+  embed.go:35: type Sink interface { Log(mut, msg ref[string]) }
+  embed.go:39: type Tagged struct { Sink; tag string }
+  embed.go:44: func emit(s mut[Sink], msgs view[string])
+  embed.go:50: func main()
+
+ok: translates with no directives needed

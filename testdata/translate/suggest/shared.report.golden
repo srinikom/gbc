@@ -1,0 +1,9 @@
+directives needed (1):
+  shared.go:9: //gbc:shared
+	for shared.go:17: n is used after it was moved (at line 15); Go pointers alias, GBC boxes have one owner (add //gbc:shared above type Node (line 9) to share them through rc[cell[Node]], or //gbc:clone above line 15 to copy)
+
+GBC decisions:
+  shared.go:9: type Node struct { val int }
+  shared.go:13: func main()
+
+1 directive(s) needed, 0 other error(s)

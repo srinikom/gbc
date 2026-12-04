@@ -1,0 +1,16 @@
+GBC decisions:
+  generics.go:12: type Number interface { ~int | ~int64 | ~float64 }
+  generics.go:16: type Stack[T any] struct { items []T }
+  generics.go:20: func (s mut[Stack[T]]) Push(x T)
+  generics.go:24: func (s ref[Stack[T]]) Len() int
+  generics.go:30: func Top(s ref[Stack[T]]) T
+  generics.go:34: type Counter[K comparable] struct { counts map[K]int }
+  generics.go:38: func NewCounter() *Counter[K]
+  generics.go:42: func (c mut[Counter[K]]) Add(k ref[K])
+  generics.go:46: func (c ref[Counter[K]]) Get(k ref[K]) int
+  generics.go:50: func Sum(xs view[T]) T
+  generics.go:58: func MaxOf(xs view[T]) T
+  generics.go:68: func Apply(xs mutview[T], f func(T) T)
+  generics.go:74: func main()
+
+ok: translates with no directives needed

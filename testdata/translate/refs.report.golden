@@ -1,0 +1,8 @@
+GBC decisions:
+  refs.go:9: func last(xs mutview[int]) mut[int]
+  refs.go:11: func tail(xs view[int]) view[int]
+  refs.go:13: func pick(a view[int, c], b view[int], first bool) view[int, c]
+  refs.go:20: func sum(xs view[int]) int
+  refs.go:28: func main()
+
+ok: translates with no directives needed

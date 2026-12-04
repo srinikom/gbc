@@ -1,0 +1,18 @@
+warnings (1):
+  bank.go:38:11: -rc: *Account values are shared through rc[cell[Account]] (one allocation with two counters per object, run-time borrow checks; cycles leak and are reported by -leakcheck; rc values cannot reach goroutines)
+
+GBC decisions:
+  bank.go:13: type NotFoundError struct { Name string }
+  bank.go:17: func (e ref[NotFoundError]) Error() string
+  bank.go:19: type Account struct { Name string; Balance int; History []int }
+  bank.go:25: type Bank struct { accounts map[string]rc[cell[Account]]; log  []string }
+  bank.go:30: func NewBank() *Bank
+  bank.go:32: func (b mut[Bank]) Open(name ref[string], initial int)
+  bank.go:37: func (b ref[Bank]) find(name ref[string]) (rc[cell[Account]], error)
+  bank.go:45: func (b mut[Bank]) Withdraw(name ref[string], amt int) error
+  bank.go:59: func (b mut[Bank]) Deposit(name ref[string], amt int) error
+  bank.go:69: func (b ref[Bank]) Names() []string
+  bank.go:78: func explain(err error) string
+  bank.go:91: func main()
+
+ok: translates with no directives needed

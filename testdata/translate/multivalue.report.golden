@@ -1,0 +1,12 @@
+GBC decisions:
+  multivalue.go:12: type Point struct { X, Y int; Tag string }
+  multivalue.go:17: func origin() (Point, string)
+  multivalue.go:18: func names() (string, string)
+  multivalue.go:20: func describe(p Point, label string) string
+  multivalue.go:24: func full(first, last string) string
+  multivalue.go:26: type Book struct{ shelf []string }
+  multivalue.go:28: func (b mut[Book]) add(first, last string)
+  multivalue.go:30: func count(xs ...string) int
+  multivalue.go:32: func main()
+
+ok: translates with no directives needed
