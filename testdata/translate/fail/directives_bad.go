@@ -76,6 +76,9 @@ func F() {}
 //gbc:clone // CANNOT "//gbc:clone applies to a statement, not a function"
 func G() {}
 
+//gbc:move // CANNOT "//gbc:move applies to a statement, not a function"
+func H() {}
+
 func main() {
 	a := []int{1, 2, 3}
 	//gbc:clone
@@ -86,11 +89,14 @@ func main() {
 	//gbc:clone
 	//gbc:take // CANNOT "conflicting //gbc:clone and //gbc:take on one statement"
 	d := a
+	//gbc:move
+	//gbc:clone // CANNOT "conflicting //gbc:move and //gbc:clone on one statement"
+	f := d
 	e := []int{
 		//gbc:clone // CANNOT "directive //gbc:clone inside an expression"
 		1,
 	}
 	//gbc:take // CANNOT "misplaced directive //gbc:take"
 
-	fmt.Println(a, b, c, d, e, A(a), B(a, a), C(a), D(a), E(a))
+	fmt.Println(a, b, c, f, e, A(a), B(a, a), C(a), D(a), E(a))
 }

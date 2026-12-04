@@ -30,8 +30,8 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		switch {
 		case movedRe.MatchString(d.msg):
 			name := movedRe.FindStringSubmatch(d.msg)[1]
-			if len(d.notes) == 0 {
-				continue
+			if len(d.notes) == 0 || t.moveSite(t.goPos(outs, d.notes[0].file, d.notes[0].off)) {
+				continue // //gbc:move: the move stands, the use is an error
 			}
 			e = t.findPlace(t.goPos(outs, d.notes[0].file, d.notes[0].off), name)
 		case strings.HasPrefix(d.msg, "cannot move out of"):

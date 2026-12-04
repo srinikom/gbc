@@ -84,3 +84,17 @@ func TestTakeSites(t *testing.T) {
 		t.Errorf("without the directives:\n%s", s)
 	}
 }
+
+// TestMoveSites (M53 T2, P1): testdata/gosrc/move_sites.go moves values
+// at //gbc:move statements and prints what go run prints; the
+// directives are not reported stale.
+func TestMoveSites(t *testing.T) {
+	const file = "../../testdata/gosrc/move_sites.go"
+	res := Compile([]string{file}, Options{})
+	if s := res.Diags.String(); strings.Contains(s, "stale") {
+		t.Errorf("stale directives reported:\n%s", s)
+	}
+	if got, want := buildRun(t, res), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
+	}
+}

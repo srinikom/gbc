@@ -307,6 +307,7 @@ type translator struct {
 	pins        map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	cloneSites  []cloneSite                 // statements marked //gbc:clone (clonesites.go)
 	takeSites   []takeSite                  // statements marked //gbc:take (takesites.go)
+	moveSites   []takeSite                  // statements marked //gbc:move (movesites.go)
 	weakFields  map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
 	syncTypes   map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
 	relock      *relockGraph                // re-lock check of sync types (relock.go)
@@ -573,6 +574,7 @@ func (t *translator) run() *Result {
 	t.pinImports()
 	t.planCloser()
 	t.planTakeSites()
+	t.planMoveSites()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs
@@ -747,7 +749,10 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	pos := t.goPos(outs, d.file, d.off)
 	msg := "cannot translate: " + d.msg
 	var fix Fix
-	if m := movedRe.FindStringSubmatch(d.msg); m != nil {
+	if m := movedRe.FindStringSubmatch(d.msg); m != nil && len(d.notes) > 0 && t.moveSite(t.goPos(outs, d.notes[0].file, d.notes[0].off)) {
+		// a move the source asserts (//gbc:move): GBC's own error
+		msg = fmt.Sprintf("%s (moved at line %d, //gbc:move)", d.msg, t.fset.Position(t.goPos(outs, d.notes[0].file, d.notes[0].off)).Line)
+	} else if m != nil {
 		msg = fmt.Sprintf("cannot translate: %s is used after it was moved", m[1])
 		moved := t.fset.Position(pos)
 		if len(d.notes) > 0 {

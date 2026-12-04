@@ -24,6 +24,7 @@ var catalog = map[string]spec{
 	"mut":         {[]Kind{Method}, noArgs},
 	"clone":       {[]Kind{Stmt}, noArgs},
 	"take":        {[]Kind{Stmt}, noArgs},
+	"move":        {[]Kind{Stmt}, noArgs},
 	"shared":      {[]Kind{TypeSpec}, sharedArgs},
 	"weak":        {[]Kind{Field}, weakArgs},
 	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
@@ -64,7 +65,7 @@ func Validate(dirs []Directive) []Error {
 	}
 	seen := map[key]Directive{}
 	pinned := map[ast.Node]map[string]bool{} // //gbc:param names per function
-	stmtDir := map[ast.Node]Directive{}      // clone or take per statement
+	stmtDir := map[ast.Node]Directive{}      // clone, take or move per statement
 	for _, d := range dirs {
 		sp, ok := catalog[d.Name]
 		if !ok {
@@ -109,7 +110,7 @@ func Validate(dirs []Directive) []Error {
 				}
 				pinned[d.Node][name] = true
 			}
-		case "clone", "take":
+		case "clone", "take", "move":
 			if prev, ok := stmtDir[d.Node]; ok {
 				bad(d, "conflicting %s and %s on one statement", prev, d)
 			}

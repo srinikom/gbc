@@ -158,6 +158,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:guards f1 f2` | `sync.Mutex` field | the fields this mutex protects: they move into `mutex[struct{...}]` | inferred from lock regions |
 | `//gbc:closer` | `Close` method | the type's destructor: called at end of scope unless the program already called `Close` (a hidden closed flag makes `Close` idempotent) | not available |
 | `//gbc:take` | statement | move out and leave the zero value | inferred in patterns |
+| `//gbc:move` | statement | the values assigned or passed move, as GBC moves them; a later use is an error (M53 P1) | not available |
 | `//gbc:unsupported "why"` | func | GBC does not compile this function; a call to it is a compile error naming the reason | not available |
 
 Directives are deliberately coarse and few. A directive that is needed in
@@ -599,6 +600,37 @@ GBC and not in Go: a class 2 difference the directive acknowledges.
 Fixture: `testdata/gosrc/take_sites.go` (a slice field, a map field and
 slice elements; `TestTakeSites` compares with `go run` and checks the
 three moves are rejected without the directive).
+
+### //gbc:move (M53 T2, proposal P1, 2026-12-04)
+
+`//gbc:move` on a statement (a compound statement's header) asserts
+that the values it assigns, or passes to owned parameters, move as GBC
+moves them, where Go copies a string or struct. Without the directive
+the translator repairs a move followed by a use with an exact copy
+(`clone`). With it the move stands, and the later use is GBC's own
+error at the use:
+
+```go
+s := "hello"
+//gbc:move
+t := s
+fmt.Println(t, s) // use of moved value: s (moved at line 3, //gbc:move)
+```
+
+An argument moves only when the parameter is owned. Inference
+borrows a parameter the body only reads, so a move into a call needs
+`//gbc:param x=own` on the callee too. The directive only rejects
+programs, and an accepted program behaves as under Go, so `-explain`
+does not list it. It is never reported stale, since it asserts the
+move whether or not a later use exists. It conflicts with
+`//gbc:clone` and `//gbc:take` on the same statement. It lets the fail
+fixtures that test moves (91 `use of moved value` expectations, M53
+T1) be written in Go.
+
+Fixtures: `testdata/translate/fail/move_sites.go` (a string, a struct,
+a slice, and arguments to pinned owned parameters, each used after the
+move) and `testdata/gosrc/move_sites.go` (`TestMoveSites`: moves with
+no later use print what go run prints, with no stale warning).
 
 ### //gbc:shared (T8, 2026-12-03)
 

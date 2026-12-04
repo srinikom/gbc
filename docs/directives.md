@@ -34,6 +34,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
 | `//gbc:clone` | statement | Copies where Go shares, for this statement only (the `-clone` flag, per site). | yes |
 | `//gbc:take` | statement | Moves out of a field, element or reused variable and leaves it zero. | yes |
+| `//gbc:move` | statement | The values the statement assigns or passes to owned parameters move, as in GBC, where Go copies a string or struct: a later use is "use of moved value", not repaired with a copy. Never reported stale. | no (stricter) |
 | `//gbc:shared` | type | `*T` becomes `rc[cell[T]]`: shared owners, run-time borrow checks (the `-rc` flag, per type). | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
 | `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. | yes |

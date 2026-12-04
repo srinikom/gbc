@@ -322,7 +322,11 @@ README.md §Testing and `make help`. Fixture conventions:
   a library package) against `go run .`, and checks that it is rejected
   without the directives and that a call from `main` names the chain;
   `translate/fail/unsupported_reachable.go` covers reachable calls,
-  function values and interface conversions.
+  function values and interface conversions. `translate/fail/move_sites.go` (M53 T2, P1)
+  has a use after each kind of `//gbc:move` (string, struct, slice,
+  owned arguments); `TestMoveSites` (internal/gosrc) runs
+  `testdata/gosrc/move_sites.go` against `go run` and checks no stale
+  warning.
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);

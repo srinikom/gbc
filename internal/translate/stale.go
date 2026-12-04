@@ -22,8 +22,8 @@ func checkStale(res *Result, t *translator, mod module, pkgs []srcPkg, srcs map[
 	sub.noStale = true
 	var stale []Diag
 	for _, d := range t.directives {
-		if apiPin(d) {
-			continue
+		if apiPin(d) || d.Name == "move" {
+			continue // a contract, or an asserted move (movesites.go)
 		}
 		pos := t.fset.Position(d.Pos)
 		src, ok := srcs[pos.Filename]

@@ -52,7 +52,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   applies only to packages of other modules (a main-module package
   uses comments), a hint is never reported as unneeded (only a version
   change marks a section stale), and a dependency's error that only a
-  statement directive (`//gbc:clone`, `//gbc:take`) fixes has no hint
+  statement directive (`//gbc:clone`, `//gbc:take`, `//gbc:move`) fixes has no hint
   form (M50 T7): it needs a `gbc`-tagged twin in a fork of the module.
 * Go ecosystem (M50 T11-T14, docs/ecosystem.md): of the 57 packages
   in the 28-module corpus, 1 compiles (2026-12-04). The blockers are
