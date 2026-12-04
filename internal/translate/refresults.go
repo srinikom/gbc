@@ -223,6 +223,15 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		}
 		vs, ok := t.placeOfParam(fd, x.X, depth+1)
 		return vs, true, ok
+	case *ast.StarExpr:
+		// the slice or pointer a pointer source points to ((*xs)[i]
+		// with xs *[]T): data of the //gbc:result source (not inferred
+		// without the directive)
+		if len(t.resultDirs[fd]) == 0 {
+			return nil, false, false
+		}
+		vs, ok := t.placeOfParam(fd, x, depth+1)
+		return vs, true, ok
 	}
 	return nil, false, false
 }

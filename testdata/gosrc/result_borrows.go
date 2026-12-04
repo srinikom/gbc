@@ -4,7 +4,7 @@
 // makes At a method with a mut[Item] result borrowing inv, Get one with
 // a ref[Item] result and Rest one with a view[Item] result. A function
 // like nth needs none: its result borrows only xs, label is not borrowed (TestResultBorrows checks the signatures and runs it
-// against go run).
+// against go run). largest returns data of xs through *xs (M53 T6).
 package main
 
 import "fmt"
@@ -43,6 +43,20 @@ func nth(xs []Item, label string) *Item {
 	return &xs[len(label)]
 }
 
+// largest returns the largest element of the slice xs points to, kept in
+// a local while it looks: data of xs through *xs.
+//
+//gbc:result borrows(xs)
+func largest(xs *[]int) *int {
+	best := &(*xs)[0]
+	for i := range *xs {
+		if (*xs)[i] > *best {
+			best = &(*xs)[i]
+		}
+	}
+	return best
+}
+
 func main() {
 	inv := &Inventory{items: []Item{{"apple", 3}, {"pear", 5}, {"fig", 1}}}
 	inv.At(0).qty--
@@ -59,4 +73,10 @@ func main() {
 	label = "abc"
 	p.qty *= 2
 	fmt.Println(label, inv.items)
+	nums := []int{3, 9, 4}
+	big := largest(&nums)
+	fmt.Println(*big)
+	nums = append(nums, 10)
+	fmt.Println(*largest(&nums))
+	fmt.Println(nums)
 }

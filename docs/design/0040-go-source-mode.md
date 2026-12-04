@@ -1089,8 +1089,9 @@ and also applies to methods, which 0025 never infers: an accessor
 `func (inv *Inventory) At(i int) *Item { return &inv.items[i] }` becomes
 `func (inv mut[Inventory]) At(i int) mut[Item]` (`ref[Item]` when no
 caller writes through it, `view[T]` for a sub-slice). Returns may also
-reach into a field of `x` (`inv.items[i]`), which inference does not
-follow. A function gets a named lifetime on `x` at once
+reach into a field of `x` (`inv.items[i]`), or through a pointer to a
+slice (`&(*xs)[i]`, also kept in a local first; M53 T6), which inference
+does not follow. A function gets a named lifetime on `x` at once
 (`func nth[a lifetime](xs mutview[Item, a], label ref[string]) mut[Item, a]`:
 `label` is not borrowed); where the body already shows the source, as in
 `nth`, inference gives the same signature and the directive is stale
