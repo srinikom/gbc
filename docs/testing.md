@@ -389,6 +389,13 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestScale` (M49 T9, internal/gosrc; `make scale`, skipped unless
+  GBC_SCALE=1): times `gbc check` on a generated 201-package module,
+  cold, warm and after edits (docs/performance.md), and runs it against
+  `go run`.
+  `TestBorrowedIfaceLiteral` (maintenance, internal/gosrc): a composite
+  literal passed to a borrowed interface parameter compiles and prints
+  what `go run` prints.
   `TestBottomUpJobs` (M49 T8, internal/translate): parallel and
   sequential bottom-up analyses give identical output (also under
   `-race`).

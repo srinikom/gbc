@@ -1777,6 +1777,30 @@ identical output, and passes under `-race`. A cold build with a cache
 is one whole-program analysis (T6), so parallelism applies to
 uncached runs and to warm builds that re-analyse several packages.
 
+### Scale benchmark (T9, 2026-12-04)
+
+`make scale` times `gbc check` on a generated 201-package module
+(docs/performance.md). A warm check costs about a third of a
+whole-program translation and an edit re-analyses one package (three
+for an API change at the bottom). The remaining cost is that a package
+analysed alone still type-checks and lowers its import closure: the
+top layer costs most, and an uncached package-by-package run is about
+30× the whole program. Lowering a package against its imports'
+summaries and lowered files alone would remove that; it is not needed
+while the cold build seeds the cache.
+
+### Limits of the per-package analysis
+
+* Pruning of unreachable code and "unsupported code reached from main"
+  are program-level facts. A reach-only pre-pass computes them once and
+  each package's cache key includes its part (T6).
+* An implementation in a package that does not import the interface's
+  package keeps its own modes; a mismatch is an error at the first
+  conversion, fixed with `//gbc:param` on the interface method (T6).
+* Exported pointer results outside main are conservatively mutable,
+  and borrowing structs need their stores in their own package or
+  `//gbc:borrows` (T3).
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
@@ -1784,7 +1808,10 @@ top). Still open:
 
 8. Module dependencies need packages' inferred signatures before their
    importers: per-package mode summaries, cached (M49). Can every current
-   whole-program inference be expressed per package?
+   whole-program inference be expressed per package? (M49: yes under
+   rules 1-3, with the limits listed in "Implementation notes (M49)";
+   all module fixtures translate identically bottom-up. Closing it is
+   for M49's close-out.)
 11. Hints file syntax details (M50 T5).
 
 Answered in the second review (2026-12-02): the checker's own fixtures are
