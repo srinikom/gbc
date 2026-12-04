@@ -158,3 +158,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: gbc test on a test-only directory and on a package main declaring os (f38b81a)
 - Found by M52 T11: a directory of test files only was rejected ("expected package  or _test", gobyexample's testing example), and a package main's runner imported os unaliased, clashing with a package-level os (testdata/gosrc/constraints). gbc test also prints go test's "[no tests to run]" note now.
 - Regression: `TestGbcTestPackageShapes` (testdata/gotest/testonly, testdata/gotest/mainos). `go test ./internal/gotest` ok; make check with the M52 T11 run.
+
+### 2026-12-04: box helper only in a !gbc twin (932bda3)
+- Found by M52 T8 (the fuzz fixture): when a `//go:build !gbc` twin was the first file needing a `_box_T` helper, the package's GBC files did not get their own copy and the build failed ("undefined: _box___int").
+- Regression: testdata/gosrc/mixed (`TestMixedPackages`; `TestGoSourceUnchanged`'s expected output updated). `go test ./internal/translate ./internal/gosrc` ok; make check with the M52 T8 run.

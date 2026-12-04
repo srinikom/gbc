@@ -16,6 +16,7 @@
 - 2026-12-04 (human, answering T8's decision needed): option (a): the translator adapts a literal passed to f.Fuzz (GBC's F.Fuzz(ff func(mut[T], ref[[]any])), the adapter clones each argument out); gbc test parses corpus files.
 - 2026-12-04 (human): plan change requests approved and recorded in the plan's table: -run subtest patterns wait for regexp (M41); new task T13 (boxed clones for testing's reporting arguments).
 - 2026-12-04 (T13, implementer): reporting arguments are formatted at the call site (t.Log(xs) -> t.Logf(&"%s", fmt.Sprintln(xs))) instead of boxing a clone as the plan change said: GBC's fmt prints a box as a pointer (&[1 2]), so a boxed clone would not print what Go prints; fmt borrows, so nothing is copied either.
+- 2026-12-04 (T8, implementer): F.Fuzz takes Go's names of the argument types after the adapter (`Fuzz(ff func(mut[T], ref[[]any]), types ...string)`), which the translator supplies, so seeds are type-checked before any runs with Go's messages; the f inside the fuzz function is rejected entirely (GBC cannot lend f while Fuzz holds it), where Go panics only for some methods.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -40,3 +41,8 @@
 ### Session: 2026-12-04, implementation (evidence)
 - Per-task make check: T3 (7099e54) green, T5 (87716ed) green, T7/T10 green at 2db6818, T9 green at c55c4ba. T4 (ac6540d) was green except for one run of TestRunFixtures/time_timer_deadlock/threads under double load. That fixture needs main to print within 10ms of a channel send; rerun alone it passed 3/3. It is a timing flake in the fixture.
 - T9 was done by a worktree agent (883b4c7) and cherry-picked as c55c4ba. The agent found a codegen issue it worked around in iotest: mutex[T] of an unexported struct T lands in the public C header while T lands in the private one ("field 'v' has incomplete type"). Not fixed; candidate maintenance fix.
+
+### Session: 2026-12-04, implementation (T8, T11, T13)
+- T11 (worktree agent; ecfe9dd + fixes 9042cd7, f38b81a): TestGoTestParity over the Go-source fixtures (14/16 packages equal, 2 listed differences), ecosystem manifest tests column (no corpus package's tests comparable yet: 40 blocked, 15 none, 2 go-build-failed). Open: gbc test cannot use a module required only by tests (dependency graph from go list -deps without -test); fixing changes resolution for every build: decision needed if pursued.
+- T13 (728bf81): reporting arguments formatted at the call site (see Decisions).
+- T8 (worktree agent; 7f1b890 + fix 932bda3): fuzz targets as seed tests; TestGbcTestFuzz equal to go test plain, -v and -run; discover's fuzz target removed from the parity test's known differences.
