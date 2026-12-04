@@ -256,6 +256,8 @@ type translator struct {
 
 	// lifetime inference (0025), planned once
 	borrowStructs map[*types.TypeName]*borrowStruct
+	borrowsDir    map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
+	borrowCtors   map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
 	lifeResults   map[*types.Func]map[int]*lifeResult
 	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
 	refFuncs      map[*types.Func]*refFunc
@@ -412,6 +414,7 @@ func (t *translator) run() *Result {
 	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()
+	t.planBorrowsDirs()
 	t.planBorrowStructs()
 	t.planRefFuncs()
 	t.planIdxFuncs()

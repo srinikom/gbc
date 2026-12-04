@@ -74,6 +74,8 @@ func (t *translator) planBorrowStructs() {
 	for _, bs := range cands {
 		a := t.analyzeBorrowing(bs)
 		switch {
+		case len(a.borrows) == 0 && t.hasBorrowsDir(bs.obj):
+			t.dirErrorf(t.directives[t.borrowsDir[bs.obj]], "%s never stores borrowed data (a sub-slice, an address, or a constructor parameter) in its slice or pointer fields", bs.obj.Name())
 		case len(a.borrows) == 0:
 			// an ordinary struct: its fields own their data
 		case len(a.problems) == 0:
@@ -127,6 +129,7 @@ func (t *translator) planBorrowStructs() {
 	t.planFieldWrites()
 	t.planLifeResults()
 	t.planLifeParams()
+	t.planCtorParams()
 	t.checkMutCopies()
 }
 
@@ -340,6 +343,10 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		problems = append(problems, borrowProblem{pos: pos, slice: slice, msg: fmt.Sprintf(format, args...)})
 	}
 	store := func(v ast.Expr, fi int) {
+		if t.ctorParamStore(v) {
+			a.borrows = append(a.borrows, v) // a //gbc:borrows constructor's parameter
+			return
+		}
 		switch t.storeKind(v, bs.fields[fi]) {
 		case storeBorrows:
 			a.borrows = append(a.borrows, v)
@@ -419,6 +426,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 						}
 						add(n.Pos(), allSlices, "%s borrows and cannot be a field of another struct", name)
 					case "param", "result":
+						if fl == "result" && t.ctorOf(t.enclosingFuncType(at)) != nil {
+							return true // a //gbc:borrows constructor
+						}
 						add(n.Pos(), allSlices, "%s borrows and cannot be passed to or returned from a function", name)
 					}
 					return true
@@ -429,7 +439,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
-					add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
+					if _, ret := t.parent[u].(*ast.ReturnStmt); !ret || t.ctorOf(t.enclosingFunc(u)) == nil {
+						add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
+					}
 				}
 				set := map[int]ast.Expr{}
 				for i, el := range n.Elts {

@@ -38,7 +38,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   after `wg.Wait()` are errors. A `//gbc:result borrows(x)` result cannot be
   nil, a method's such result also borrows its other reference
   arguments, and a function returning another accessor's result is not
-  translated.
+  translated. The result of a `//gbc:borrows` constructor
+  can only be kept in one variable and used through its fields and
+  methods.
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another

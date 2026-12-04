@@ -761,6 +761,27 @@ Fixtures: `testdata/gosrc/result_borrows.go` (`TestResultBorrows`:
 `go run`'s output, the four signatures, and the rejection without the
 directives), `testdata/translate/fail/result_borrows_bad.go`.
 
+### //gbc:borrows (T14, 2026-12-03)
+
+`//gbc:borrows` on a struct type fixes what 0025 infers: the struct is a
+borrowing struct `S[a lifetime]`, and it is an error (at the directive)
+if no slice or pointer field ever stores borrowed data. Every rejection
+of 0025 decision 5 still applies, with one exception the directive
+adds: constructors. A function returning `S` or `*S` whose every
+return is an `S` literal (`return &Tokenizer{src: src}`) becomes
+`func NewTokenizer[a lifetime](src view[byte, a]) Tokenizer[a]`,
+returning the struct by value; the parameters it stores into borrowing
+fields take the lifetime. In Go the caller holds a pointer and in GBC a
+value, so the result must be kept in one variable, `v := New(...)`,
+used only as `v.f` and `v.M(...)` (or used directly, `New(...).M()`):
+a copy or passing it on is an error, since GBC would copy the state Go
+shares. A slice result of a method cannot be `nil` (0025 decision 5):
+return an empty sub-slice. Not supported on generic types.
+
+Fixtures: `testdata/gosrc/borrows_struct.go` (`TestBorrowsStruct`: a
+tokenizer over a sub-slice of its input with a constructor, `go run`'s
+output and the signatures), `testdata/translate/fail/borrows_bad.go`.
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every

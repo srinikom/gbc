@@ -32,6 +32,7 @@ func (t *translator) generate() []*rendered {
 		t.genIfacePrint(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
+		t.genCtors(f)
 		t.genIdxFuncs(f)
 		t.genPatterns(f)
 		t.genErrWrap(f)
