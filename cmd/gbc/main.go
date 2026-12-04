@@ -269,7 +269,7 @@ func main() {
 	release := fs.Bool("release", false, "compile the program as one C file (slower build, faster program)")
 	lang := fs.String("lang", "auto", "input language: auto (detect), go (lowered to GBC in memory) or gbc")
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
-	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about")
+	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about, and list every directive that makes GBC behave differently from Go")
 	strictDirs := fs.Bool("strict", false, "Go input: a stale //gbc: directive is an error, not a warning")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	work := fs.String("work", "", "build/run: keep the build directory (the C tree and objects) here")
@@ -310,6 +310,13 @@ func main() {
 	res := gres.Result
 	for _, w := range gres.Warnings {
 		fmt.Fprintln(os.Stderr, gosrc.FormatWarning(w))
+	}
+	if *explainFlag {
+		// every site where a directive makes GBC differ from Go (0040
+		// class 2, M48 T25); none for a program without such directives
+		for _, d := range gres.Divergences {
+			fmt.Fprintln(os.Stderr, gosrc.FormatDivergence(d))
+		}
 	}
 	if cmd == "ir" && !res.OK() && res.Prog != nil {
 		// show the IR the borrow checker rejected, for debugging

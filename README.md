@@ -81,6 +81,14 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
   	alias.go:7:9: note: inferred: func twoNames() []int
   ```
 
+  It also lists every `//gbc:` directive that makes the program behave
+  differently from Go (`//gbc:clone`, `take`, `shared`, `weak`):
+
+  ```
+  $ gbc build -explain .
+  tree.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: ...
+  ```
+
 ```go
 package main
 

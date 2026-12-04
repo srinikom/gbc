@@ -1,0 +1,49 @@
+package gosrc
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var updateDivergences = flag.Bool("update-divergences", false, "rewrite testdata/gosrc/divergences.golden")
+
+// TestExplainDivergences (M48 T25): gbc build -explain lists every
+// directive that makes GBC behave differently from Go (class 2 of
+// docs/design/0040-go-source-mode.md): the clone, take, shared, shared
+// sync and weak fixtures give the lines of
+// testdata/gosrc/divergences.golden, from a fresh lowering and from the
+// lowering cache; programs without such directives (one with only
+// //gbc:result, one with none) list nothing.
+func TestExplainDivergences(t *testing.T) {
+	const dir = "../../testdata/gosrc/"
+	files := []string{"clone_sites.go", "take_sites.go", "shared_config.go", "shared_sync.go", "weak_links.go", "result_borrows.go", "../translate/basics.go"}
+	cache := t.TempDir()
+	for _, round := range []string{"fresh", "cached"} {
+		var b strings.Builder
+		for _, f := range files {
+			r := Compile([]string{dir + f}, Options{Lang: "go", Check: true, Explain: true, Cache: cache})
+			if !r.OK() {
+				t.Fatalf("%s: %s", f, r.Diags.String())
+			}
+			b.WriteString("== " + filepath.Base(f) + "\n")
+			for _, d := range r.Divergences {
+				d.Pos.Filename = filepath.Base(d.Pos.Filename)
+				b.WriteString(FormatDivergence(d) + "\n")
+			}
+		}
+		golden := dir + "divergences.golden"
+		if *updateDivergences && round == "fresh" {
+			os.WriteFile(golden, []byte(b.String()), 0o644)
+		}
+		want, err := os.ReadFile(golden)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.String() != string(want) {
+			t.Errorf("%s: -explain divergences:\n%s\nwant (%s):\n%s", round, b.String(), golden, want)
+		}
+	}
+}

@@ -88,6 +88,12 @@ type Result struct {
 	// absolute paths, sorted: what a cached lowering depends on (M47
 	// T12). Empty for in-memory sources.
 	Inputs, Dirs []string
+	// Divergences lists, in source order, every directive that makes
+	// the program behave differently from Go (class 2 of
+	// docs/design/0040-go-source-mode.md: //gbc:clone, //gbc:take,
+	// //gbc:shared, //gbc:weak), at the directive (gbc build -explain,
+	// M48 T25).
+	Divergences []Diag
 	// Pins are the pins of exported API's inferred modes, with
 	// Options.Pin and no errors (gbc translate -pin writes them).
 	Pins []Fix
@@ -514,6 +520,7 @@ func (t *translator) run() *Result {
 		res.Files["go.mod"] = t.mod.gomod
 	}
 	sort.Slice(res.Errors, func(i, j int) bool { return lessPos(res.Errors[i].Pos, res.Errors[j].Pos) })
+	res.Divergences = t.divergences()
 	if t.opts.Pin && len(res.Errors) == 0 {
 		res.Pins = t.apiPins()
 	}

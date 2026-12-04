@@ -60,6 +60,10 @@ type Result struct {
 	// Go type check failed, and the package was compiled as GBC (until
 	// M53 retires untagged GBC syntax); it holds the Go error.
 	Fallback string
+	// Divergences are the directives that make the program behave
+	// differently from Go (class 2, 0040; M48 T25), at Go positions;
+	// FormatDivergence renders one, gbc build -explain lists them.
+	Divergences []translate.Diag
 }
 
 // Compile compiles a package given as files of one directory or as a
@@ -80,10 +84,10 @@ func Compile(paths []string, opts Options) *Result {
 	}
 	start := time.Now()
 	key := lowerCacheKey(paths, opts.Translate)
-	if lowered, warns, ok := cacheGet(opts.Cache, key); ok {
+	if lowered, e, ok := cacheGet(opts.Cache, key); ok {
 		trace(opts.Trace, "lowering cache hit  %s (%s)\n", strings.Join(paths, " "), key[:16])
 		r := compileLowered(paths, lowered, opts, time.Since(start))
-		r.Warnings = warns
+		r.Warnings, r.Divergences = e.Warnings, e.Divergences
 		return r
 	}
 	tr, err := translate.Translate(paths, opts.Translate)
@@ -112,7 +116,7 @@ func Compile(paths []string, opts Options) *Result {
 		cachePut(opts.Cache, key, tr)
 	}
 	r := compileLowered(paths, tr.Lowered, opts, lowerTime)
-	r.Warnings = tr.Warnings
+	r.Warnings, r.Divergences = tr.Warnings, tr.Divergences
 	return r
 }
 
@@ -124,6 +128,12 @@ func FormatWarning(w translate.Diag) string {
 		pos = fmt.Sprintf("%s:%d:%d", w.Pos.Filename, w.Pos.Line, w.Pos.Column)
 	}
 	return pos + ": warning[" + diag.Translate + "]: " + w.Msg
+}
+
+// FormatDivergence renders a class-2 directive site:
+// "file.go:12:2: note[divergence]: //gbc:clone: copies ...".
+func FormatDivergence(d translate.Diag) string {
+	return fmt.Sprintf("%s:%d:%d: note[divergence]: %s", d.Pos.Filename, d.Pos.Line, d.Pos.Column, d.Msg)
 }
 
 func trace(w io.Writer, format string, args ...any) {

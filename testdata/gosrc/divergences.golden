@@ -1,0 +1,18 @@
+== clone_sites.go
+clone_sites.go:33:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:41:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:49:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:57:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+== take_sites.go
+take_sites.go:17:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
+take_sites.go:25:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
+take_sites.go:45:3: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
+== shared_config.go
+shared_config.go:11:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
+== shared_sync.go
+shared_sync.go:12:1: note[divergence]: //gbc:shared sync: pointers are counted and locked (arc[mutex[T]]): a statement that locks the value again panics, where Go does not lock
+== weak_links.go
+weak_links.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
+weak_links.go:39:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
+== result_borrows.go
+== basics.go

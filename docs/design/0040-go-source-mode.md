@@ -454,8 +454,8 @@ Go source directly", `docs/limitations.md` "Go source mode".
 and `inferred: func ...` with the lowered signature of the enclosing
 function, unless the error is on the declaration itself
 (`translate.Lowered.Explain`; `testdata/gosrc/explain`). Listing every
-class-2 divergent site (decision 2) needs the directives of M48 and is
-left to it.
+class-2 divergent site (decision 2) needs the directives of M48: see
+"gbc build -explain lists divergences (T25)".
 
 ## Implementation notes (M48)
 
@@ -949,6 +949,29 @@ the module is rejected without the directives, and the error for a call
 from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
+
+### gbc build -explain lists divergences (T25, 2026-12-04)
+
+With `-explain`, `gbc build`, `run` and `check` print a note for every
+directive that makes the program behave differently from Go (class 2),
+at the directive, in file and source order, after the translator's
+warnings:
+
+```
+shared_config.go:11:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
+```
+
+The class-2 directives are `//gbc:clone` (a copy where Go shares),
+`//gbc:take` (the place is left zero), `//gbc:shared` (`cell` borrow
+panics), `//gbc:shared sync` (relocking panics) and `//gbc:weak` (the
+field reads nil once the other owners are gone). Other directives
+(pins, `result`, `borrows`, `guards`, `mut`, `closer`, `unsupported`)
+only choose among forms GBC's checker verifies, so they change no
+behaviour and are not listed. A program without class-2 directives
+lists nothing. The list (`translate.Result.Divergences`,
+`gosrc.Result.Divergences`) is kept by the lowering cache.
+Test: `TestExplainDivergences` (`testdata/gosrc/divergences.golden`,
+fresh and cached lowering).
 
 ### gbc translate -pin (T21, 2026-12-04)
 

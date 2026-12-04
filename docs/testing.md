@@ -361,6 +361,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestTranslateWriteIdempotent` (M48 T20) runs `gbc translate -w` on
   copies of fixtures: only directive lines added, gofmt-stable, a
   second run changes nothing, and `go build` still passes.
+  `TestExplainDivergences` (M48 T25, internal/gosrc) checks the
+  `-explain` list of class-2 directive sites against
+  `testdata/gosrc/divergences.golden`, fresh and from the lowering
+  cache, and that programs without them list nothing.
   `TestEmitGBCGoldens` (`cmd/gbc`, M48 T22) runs `gbc translate
   -emit-gbc` on every translate input and compares with its
   `.gbc.golden`.

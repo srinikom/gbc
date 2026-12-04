@@ -40,6 +40,8 @@ type cacheEntry struct {
 	Lowered []byte // translate.EncodeLowered
 	// Warnings are the translator's warnings, reported again on a hit
 	Warnings []translate.Diag
+	// Divergences are the class-2 directive sites (gbc build -explain)
+	Divergences []translate.Diag
 }
 
 var toolID = sync.OnceValue(func() string {
@@ -103,7 +105,7 @@ func listDir(dir string) dirFiles {
 }
 
 // cacheGet returns the cached lowering for key if it is still valid.
-func cacheGet(setting, key string) ([]*translate.Lowered, []translate.Diag, bool) {
+func cacheGet(setting, key string) ([]*translate.Lowered, *cacheEntry, bool) {
 	p := lowerCachePath(setting, key)
 	if p == "" {
 		return nil, nil, false
@@ -147,7 +149,7 @@ func cacheGet(setting, key string) ([]*translate.Lowered, []translate.Diag, bool
 	if err != nil {
 		return nil, nil, false
 	}
-	return ls, e.Warnings, true
+	return ls, &e, true
 }
 
 // cachePut stores a successful translation (errors only lose the entry).
@@ -171,7 +173,7 @@ func cachePut(setting, key string, tr *translate.Result) {
 	if e.Lowered, err = translate.EncodeLowered(tr.Lowered); err != nil {
 		return
 	}
-	e.Warnings = tr.Warnings
+	e.Warnings, e.Divergences = tr.Warnings, tr.Divergences
 	var b bytes.Buffer
 	if gob.NewEncoder(&b).Encode(e) != nil {
 		return
