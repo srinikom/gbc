@@ -5,8 +5,10 @@ tasks:
     deps: []
     acceptance:
       - "list reviewed by the human"
-    status: todo
-    evidence: []
+    status: blocked
+    evidence:
+      - "50b86c3: 0040 'Summary contents (M49 T1)': 12 downward facts (modes, value funcs, iface mut, result borrows, lifetime structs, shared/sync/weak, mutex grouping, globals, closers, relock graph, unsupported, generated names) and 8 upward facts with mechanism and example, plus 3 proposed rules"
+      - "blocked: acceptance is 'list reviewed by the human'; the proposed rules weaken today's results (open question 1), a decision for the human"
   - id: T2
     description: "Summary format. Serializable, versioned, deterministic (sorted), with a content hash."
     deps: [T1]
