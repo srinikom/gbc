@@ -273,8 +273,10 @@ tasks:
     deps: [T19]
     acceptance:
       - "old translate goldens pass through this flag"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "523ae9b (T19) added -emit-gbc and -o as the old output path; 5e5d8e0: TestEmitGBCGoldens (cmd/gbc/main_test.go) builds gbc and runs 'gbc translate -emit-gbc [// flags:] FILE' on all 36 testdata/translate inputs"
+      - "old translate goldens pass through this flag: all 36 .gbc.golden outputs identical: go test ./cmd/gbc PASS; gofmt, go vet clean; full make check batched to M48 close-out"
   - id: T23
     description: "Go-builds check for all directive fixtures (`TestGoStillBuilds` extended)"
     deps: [T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]
