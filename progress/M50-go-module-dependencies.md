@@ -18,7 +18,7 @@
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-04 (T10): T10 says the corpus list and reasons go in the plan's "Plan changes" table, which an implementation session may not edit. They are recorded in docs/ecosystem.md (criteria, 28 modules with versions, line counts, licences and reasons, plus the excluded modules) and ecosystem/corpus.txt (the pinned list the harness reads). Request: a planning session adds a Plan changes row pointing at docs/ecosystem.md, or accepts it as the record.
 
 ## Blockers
 - (none)
