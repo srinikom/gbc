@@ -47,7 +47,7 @@ func main() {
 	cfg := Config{3}
 
 	own := Buf{data: make([]byte, 4)}
-	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (use -clone"
+	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 50"
 	fmt.Println(len(own.data), len(bor.data))
 
 	n := Node{cfg: &cfg}

@@ -419,6 +419,9 @@ func (t *translator) run() *Result {
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
 	t.dirUsed = map[int]bool{}
+	// clone sites only record positions; the borrowing-struct plan
+	// consults them (M48 T4)
+	t.planCloneSites()
 	// shared types first: the mutex plan must know them
 	t.planShared()
 	t.planWeak()
@@ -435,7 +438,6 @@ func (t *translator) run() *Result {
 	t.planIdxFuncs()
 	t.planPins()
 	t.planCloser()
-	t.planCloneSites()
 	t.planTakeSites()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
@@ -606,12 +608,13 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	msg := "cannot translate: " + d.msg
 	if m := movedRe.FindStringSubmatch(d.msg); m != nil {
 		msg = fmt.Sprintf("cannot translate: %s is used after it was moved", m[1])
+		moved := t.fset.Position(pos)
 		if len(d.notes) > 0 {
-			np := t.fset.Position(t.goPos(outs, d.notes[0].file, d.notes[0].off))
-			msg += fmt.Sprintf(" (at line %d)", np.Line)
+			moved = t.fset.Position(t.goPos(outs, d.notes[0].file, d.notes[0].off))
+			msg += fmt.Sprintf(" (at line %d)", moved.Line)
 		}
 		if e := t.findPlace(pos, m[1]); e != nil {
-			msg += "; " + t.shareAdvice(t.typeOf(e))
+			msg += "; " + t.shareAdvice(t.typeOf(e), moved, t.fset.Position(pos))
 		}
 	} else if strings.HasPrefix(d.msg, "cannot move out of") {
 		msg = "cannot translate: " + d.msg
@@ -620,31 +623,47 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			e = t.matchPlace(pos, m[1])
 		}
 		if e != nil {
-			msg += "; " + t.shareAdvice(t.typeOf(e))
+			msg += "; " + t.shareAdvice(t.typeOf(e), t.fset.Position(pos), t.fset.Position(pos))
 		}
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
 		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; copy the view with clone(...) or reorder)", m[1])
 	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {
 		msg += "; GBC has no pointer identity comparison (compare a key field instead)"
 	} else if viewRe.MatchString(d.msg) {
-		msg += "; a sub-slice borrows its slice in GBC (use -clone to copy it, which changes behavior if either is modified afterwards)"
+		if h := t.resultBorrowsHint(pos); h != "" {
+			msg += "; a sub-slice borrows its slice in GBC (" + h + ")"
+		} else {
+			msg += fmt.Sprintf("; a sub-slice borrows its slice in GBC (add //gbc:clone %s to copy it, which changes behavior if either is modified afterwards)", above(t.fset.Position(pos), t.fset.Position(pos)))
+		}
 	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
-		msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
+		if h := t.resultBorrowsHint(pos); h != "" {
+			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (" + h + ")"
+		} else {
+			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
+		}
+	} else if h := t.unsupportedHint(pos, d.msg); h != "" {
+		msg += " (" + h + ")"
 	}
 	return Diag{Pos: t.fset.Position(pos), Msg: msg}
 }
 
-func (t *translator) shareAdvice(ty types.Type) string {
-	switch u := ty.Underlying().(type) {
+// shareAdvice explains a move of a value of type ty and suggests the
+// directive for the statement at moved (M48 T4); diag is the
+// diagnostic's position.
+func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) string {
+	clone := "add //gbc:clone " + above(moved, diag)
+	switch ty.Underlying().(type) {
 	case *types.Slice:
-		return "Go slices share their elements, GBC slices have one owner (use -clone to copy, which changes behavior if a copy is modified)"
+		return "Go slices share their elements, GBC slices have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)"
 	case *types.Map:
-		return "Go maps are shared, GBC maps have one owner (use -clone to copy, which changes behavior if a copy is modified)"
+		return "Go maps are shared, GBC maps have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)"
 	case *types.Pointer:
-		_ = u
-		return "Go pointers alias, GBC boxes have one owner (use -rc to share them through rc[cell[T]], or -clone to copy)"
+		if tn := t.sharedType(ty); tn != nil {
+			return fmt.Sprintf("Go pointers alias, GBC boxes have one owner (add //gbc:shared above type %s (%s) to share them through rc[cell[%s]], or //gbc:clone %s to copy)", tn.Name(), lineRef(t.fset.Position(tn.Pos()), diag), tn.Name(), above(moved, diag))
+		}
+		return "Go pointers alias, GBC boxes have one owner (" + clone + " to copy)"
 	}
-	return "the value has one owner in GBC (use -clone to copy it)"
+	return "the value has one owner in GBC (" + clone + " to copy it)"
 }
 
 var borrowedRe = regexp.MustCompile(`^cannot (?:assign to|move|borrow) (\S+?) (?:as mutable )?because it is (?:also )?borrowed`)

@@ -108,17 +108,21 @@ func (t *translator) planBorrowStructs() {
 		}
 	}
 	for _, a := range rejected {
-		onlySlices := true
+		onlySlices, marked := true, true
 		for _, p := range a.problems {
 			onlySlices = onlySlices && p.slice
+			marked = marked && t.cloneSite(p.pos)
 		}
-		if t.opts.Clone && onlySlices {
-			continue // -clone copies the stored slices: an ordinary struct
+		if (t.opts.Clone || marked) && onlySlices {
+			// -clone, or //gbc:clone on every statement that stores a
+			// borrowed slice (M48 T4): the stored slices are copied, an
+			// ordinary struct
+			continue
 		}
 		for _, p := range a.problems {
 			msg := p.msg
 			if p.slice {
-				msg += " (use -clone to copy the stored slices, which changes behavior if either is modified afterwards)"
+				msg += fmt.Sprintf(" (add //gbc:clone %s to copy the stored slices, which changes behavior if either is modified afterwards)", above(t.fset.Position(p.pos), t.fset.Position(p.pos)))
 			}
 			t.errorf(p.pos, "%s", msg)
 		}

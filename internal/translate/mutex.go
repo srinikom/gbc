@@ -331,7 +331,12 @@ func (t *translator) planGuarded(p *mutexPlan) {
 		t.guardedBy[v] = p
 	}
 	if len(cands) == 0 {
-		t.errorf(p.mu.Pos(), "cannot tell what %s protects: no variable is written while it is locked", p.mu.Name())
+		if p.mu.IsField() {
+			pos := t.fset.Position(p.mu.Pos())
+			t.errorf(p.mu.Pos(), "cannot tell what %s protects: no variable is written while it is locked (add //gbc:guards FIELD... %s, naming the fields it protects)", p.mu.Name(), above(pos, pos))
+		} else {
+			t.errorf(p.mu.Pos(), "cannot tell what %s protects: no variable is written while it is locked", p.mu.Name())
+		}
 		return
 	}
 	if p.kind == muField && p.declared {

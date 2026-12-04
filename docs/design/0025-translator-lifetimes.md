@@ -110,7 +110,7 @@ if p := find(xs, 2); p != nil { *p = 20 } if i, ok := find(xs[:], 2); ok { xs[i]
 ```go
 type Buf struct{ data []byte }
 a := Buf{data: make([]byte, 10)} // owning here …
-b := Buf{data: src[2:]}          // CANNOT: Buf.data both owns and borrows its slice (use -clone to copy src[2:])
+b := Buf{data: src[2:]}          // CANNOT: Buf.data both owns and borrows its slice (add //gbc:clone above the line to copy src[2:])
 
 type Node struct{ cfg *Config }
 if n.cfg == nil { … }            // CANNOT: Node.cfg is compared with nil; GBC references are never nil

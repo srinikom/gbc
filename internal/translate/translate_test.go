@@ -170,6 +170,9 @@ var cannotRe = regexp.MustCompile(`// CANNOT "((?:[^"\\]|\\.)*)"`)
 // `// CANNOT "substring"` on each line that must get a diagnostic.
 func TestTranslateFail(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(repoRoot(t), "testdata", "translate", "fail", "*.go"))
+	// directive suggestions (M48 T4) are failing fixtures too
+	sugg, _ := filepath.Glob(filepath.Join(repoRoot(t), "testdata", "translate", "suggest", "*.go"))
+	files = append(files, sugg...)
 	if len(files) == 0 {
 		t.Fatal("no fixtures")
 	}
@@ -272,7 +275,7 @@ func TestTranslateCorpus(t *testing.T) {
 		"mergesort.go":  {},
 		"mutexcount.go": {},
 		"pingpong.go":   {},
-		"rctree.go":     {fail: "use -rc to share them"},
+		"rctree.go":     {fail: "to share them through rc[cell["},
 		"rctree.go -rc": {opts: Options{RC: true}},
 		"shapes.go":     {},
 		// every goroutine writes the one shared slice (GBC: split)

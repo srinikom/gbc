@@ -38,8 +38,9 @@ positions**:
 
 ```
 prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
-	Go pointers alias, GBC boxes have one owner (use -rc to share them
-	through rc[cell[T]], or -clone to copy)
+	Go pointers alias, GBC boxes have one owner (add //gbc:shared above
+	type T (line 5) to share them through rc[cell[T]], or //gbc:clone
+	above line 12 to copy)
 ```
 
 ## Approach
@@ -253,7 +254,8 @@ b := a            // b and a share the backing array in Go
 b[0] = 9          // ... and a sees the write
 fmt.Println(a)    // "cannot translate: a is used after it was moved (at line 2);
                   //  Go slices share their elements, GBC slices have one owner
-                  //  (use -clone to copy, which changes behavior if a copy is modified)"
+                  //  (add //gbc:clone above line 2 to copy here, which changes
+                  //  behavior if a copy is modified)"
 ```
 
 ## Verification

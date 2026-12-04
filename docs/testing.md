@@ -354,6 +354,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestVetPairs` (`internal/gbcvet`, M48 T18) runs `gbc vet`'s check on
   the `mixed` and `twinlib` pairs (no findings) and on
   `testdata/gbcvet/missing` (three findings).
+  `TestSuggestionsResolve` (M48 T4) applies the directive each
+  `testdata/translate/suggest` diagnostic suggests and checks that the
+  program then translates, with no stale directive.
   `TestStaleDirectives` (M48 T3) checks the stale-directive warning:
   absent for a needed `//gbc:clone`, present (and an error with
   `-strict`) once the need is removed, and reported for pins that repeat

@@ -18,7 +18,7 @@ func main() {
 	n := &Node{val: 1}
 	m := n
 	m.val = 2
-	fmt.Println(n.val, m.val) // CANNOT "use -rc to share them"
+	fmt.Println(n.val, m.val) // CANNOT "add //gbc:shared above type Node (line 5) to share them"
 
 	// Two owners of one map.
 	x := map[string]int{"k": 1}

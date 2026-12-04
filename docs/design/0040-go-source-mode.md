@@ -950,6 +950,44 @@ from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
 
+### Directive suggestions in diagnostics (T4, 2026-12-03)
+
+A "cannot translate" diagnostic that a directive resolves ends with the
+directive and the line to put it above: `add //gbc:NAME args above line
+N`, or `above FILE:N` when the line is in another file. These replace
+the `-clone` and `-rc` advice, since the flags are whole-program and the
+directives work per site.
+
+| Diagnostic class | Suggestion |
+|---|---|
+| a slice, map or value used after Go shared it | `//gbc:clone` above the statement that moved it |
+| a pointer used after Go aliased it | `//gbc:shared` above its type (`above type Node (line 5)`), or `//gbc:clone` above the copy |
+| a field storing both owned and borrowed slices | `//gbc:clone` above the statement storing the borrowed one |
+| a method returning a pointer or sub-slice into its receiver or a parameter | `//gbc:result borrows(x)` above the method |
+| a library feature GBC lacks, in a function other than `main`/`init` | `if the program never calls F, add //gbc:unsupported "uses pkg.F" above line N` |
+| a mutex whose lock region writes nothing visibly | `//gbc:guards FIELD...` above the mutex field, naming the fields |
+| an interface method another package's type mutates through | `//gbc:mut` above the method (T12) |
+
+A diagnostic with no directive fix keeps its advice and gets no
+suggestion. Such diagnostics include a view or borrow still used later
+("copy the view with clone(...) or reorder"; neither `//gbc:clone` nor
+`-clone` resolves it), pointer identity, and results that become indexes
+(they may be `nil`, which `//gbc:result` forbids).
+
+To make the stored-slice suggestion true, `//gbc:clone` now also covers
+a borrowed slice stored into a struct: a struct whose only borrow
+problems are slice stores, all in `//gbc:clone` statements, is an
+ordinary owning struct and the stores are copied, as `-clone` already
+did for the whole program. Clone sites are planned before borrowing
+structs for this.
+
+Fixtures: `testdata/translate/suggest/` (`clone`, `shared`, `stored`,
+`accessors`, `unsupported`, `guards`), checked for their text by
+`TestTranslateFail`. `TestSuggestionsResolve` inserts each suggested
+directive above its line and requires the program to translate with no
+stale directive; `guards.go` is exempt, since the fields are the
+programmer's to name.
+
 ### Stale directives (T3, 2026-12-03)
 
 A directive is stale when the translation is the same without it. The
