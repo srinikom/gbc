@@ -18,3 +18,7 @@ func (c *Counter) Longest() string {
 	}
 	return best
 }
+
+// wrap boxes xs as main.go's pack does: the translator's helper for it
+// must not live only in this file, which gbc does not compile.
+func wrap(xs []int) any { return xs }

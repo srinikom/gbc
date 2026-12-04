@@ -101,7 +101,7 @@ func TestGoSourceUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatalf("gbc %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
-		if args[0] == "run" && string(out) != "9 alpha\n" {
+		if args[0] == "run" && string(out) != "9 alpha\ntrue\n" {
 			t.Errorf("gbc %s printed %q", strings.Join(args, " "), out)
 		}
 		if after := snapshot(t, src); after != before {

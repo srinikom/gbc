@@ -208,14 +208,16 @@ func (t *translator) boxHelper(ty types.Type) string {
 
 // addHelper records a generated helper in the file being generated
 // (0031 decision 6: helpers live in the package that uses them, written
-// with that file's import names); a package gets each helper once.
+// with that file's import names); a package gets each helper once. A
+// helper in a !gbc twin does not count for the package's other files:
+// GBC compiles the gbc-tagged twin instead.
 func (t *translator) addHelper(name, text string) {
 	if t.boxes == nil {
 		t.boxes = map[int]map[string]string{}
 	}
 	f := max(t.curFile, 0)
 	for fi, hs := range t.boxes {
-		if _, ok := hs[name]; ok && t.pkgOfFile[fi] == t.pkgOfFile[f] {
+		if _, ok := hs[name]; ok && t.pkgOfFile[fi] == t.pkgOfFile[f] && (!notGBCFile(t.files[fi]) || notGBCFile(t.files[f])) {
 			return
 		}
 	}

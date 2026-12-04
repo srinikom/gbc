@@ -16,4 +16,8 @@ func main() {
 	c.Add("alpha")
 	c.Add("beta")
 	fmt.Println(c.Total(), c.Longest())
+	fmt.Println(pack([]int{1, 2}) != nil)
 }
+
+// pack boxes xs (counter_go.go's wrap needs the same helper).
+func pack(xs []int) any { return xs }
