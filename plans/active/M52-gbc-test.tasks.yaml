@@ -24,23 +24,39 @@ tasks:
     deps: [T1]
     acceptance:
       - "stdlib differential test against Go's output format"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-04
     evidence:
       - "decision needed (progress/M52 Blockers): call-site positions for t.Error/t.Fatal output and t.Helper"
+      - "decided by the human 2026-12-04: the compiler supplies call sites (progress/M52 Decisions)"
+      - "7099e54: stdlib testing package (T owned, passed by mut; Run with borrowing closures; Cleanup LIFO; Fatal unwinds the test goroutine; Helper)"
+      - "stdlib differential test against Go's output format: TestTestingReports (testdata/gotest/report: output equal to go's), TestPass, TestHelper, TestSubtests, TestFatalUnwinds, TestSkip, TestTempDirAndEnv, TestThroughTB: PASS"
+      - "make check at 7099e54: green (rc=0, 2026-12-04, scratchpad check-7099e54.txt)"
   - id: T4
     description: "Test main generation: discover tests, examples and benchmarks; emit the runner; exit status as `go test`."
     deps: [T2, T3]
     acceptance:
       - "`TestGbcTestDiscovery`"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "ac6540d: gbc test: discovery of tests, examples and benchmarks, the generated runner, exit status as go test"
+      - "`TestGbcTestDiscovery`: PASS (testdata/gotest/discover: bad signatures, TestMain, external tests, Test_lower, non-ASCII names; TestGbcTest over testdata/gotest/module)"
+      - "make check at ac6540d (2026-12-04): all packages green except one run of TestRunFixtures/time_timer_deadlock/threads (stdout order: the fixture needs main to print within 10ms of a channel send; run while two make checks shared the machine). Rerun alone at ac6540d: go test ./internal/driver -run TestRunFixtures/time_timer_deadlock -count=3: ok. A timing flake, not related to T4"
   - id: T5
     description: "Example functions: capture stdout and compare with `// Output:` / `// Unordered output:`."
     deps: [T4]
     acceptance:
       - "fixtures pass and fail like `go test`"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "87716ed: example functions with // Output: and // Unordered output:, stdout captured"
+      - "fixtures pass and fail like `go test`: TestGbcTestExamples (testdata/gotest/examples, plain and -v, passing and failing examples compared with go test): PASS"
+      - "make check at 87716ed: green (rc=0, 2026-12-04)"
   - id: T6
     description: "Parallel tests (`t.Parallel`) on GBC's scheduler; Send/Sync rules for captured state."
     deps: [T3]
@@ -55,29 +71,47 @@ tasks:
     acceptance:
       - "fixture"
       - "output format matches Go's"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "c5fd1d9: benchmarks: b.N ramp as Go's predictN, b.Loop, timers, SetBytes, ReportAllocs; -bench, -benchtime, -benchmem (GBC allocation counters)"
+      - "fixture: testdata/gotest/bench (fib_test.go, fail_test.go)"
+      - "output format matches Go's: TestGbcTestBench (go test -bench vs gbc test -bench, timings normalized; header lines goos/goarch/pkg/cpu, -v logs, failing benchmark, exit status): PASS"
+      - "make check at 2db6818 (contains c5fd1d9): green (rc=0, 2026-12-04)"
   - id: T8
     description: "Fuzz targets as seed tests: `Fuzz` functions run over `f.Add` seeds and `testdata/fuzz` entries, as `go test` without `-fuzz`."
     deps: [T3]
     acceptance:
       - "fixture passes and fails like `go test`"
     status: todo
-    evidence: []
+    evidence:
+      - "decision needed (progress/M52 Blockers, 2026-12-04): the GBC form of f.Fuzz: GBC has no reflection and assertions from any only borrow, so the typed fuzz callback needs a translator adapter, a generated runner dispatch or consuming assertions"
   - id: T9
     description: "`testing/fstest` and `testing/iotest` in the standard library."
     deps: [T3]
     acceptance:
       - "differential tests vs Go"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "c55c4ba (cherry-picked from 883b4c7): testing/iotest (OneByteReader, HalfReader, DataErrReader, TimeoutReader, ErrReader, TruncateWriter, TestReader, ErrTimeout) and testing/fstest (MapFS, MapFile, TestFS with Go's messages); io/fs ReadDir falls back to ReadDirFile as Go's does"
+      - "differential tests vs Go: TestStdDifferentialIOTest, TestStdDifferentialFSTest (with the leak check): PASS; make sanitize RUN='TestStdDifferential(IOTest|FSTest|IO)$': ok"
+      - "make check at c55c4ba: green (rc=0, 2026-12-04)"
+      - "not supported (limitations.md): NewReadLogger/NewWriteLogger, Seek/ReadAt checks, MapFile.Sys, symlinks, Sub/Glob/ReadLink/Lstat"
   - id: T10
     description: "Leak check per test (optional `-leakcheck`): a test that leaks fails."
     deps: [T4]
     acceptance:
       - "fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-04
+    evidence:
+      - "1ca4fec: -leakcheck: each top-level test, after its cleanups, fails if it leaves allocations behind"
+      - "fixture: testdata/gotest/leak (an rc cycle in a gbc twin fails; clean tests, subtests, Fatal and Skip pass): TestGbcTestLeakCheck PASS"
+      - "make check at 2db6818 (contains 1ca4fec): green (rc=0, 2026-12-04)"
   - id: T11
     description: "`go test` vs `gbc test` harness: same pass/fail per test over the Go-source fixtures and (with M50) the ecosystem corpus's packages. Needs first: M50 T11."
     deps: [T4]
