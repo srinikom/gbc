@@ -775,11 +775,27 @@ untouched and keep building with `go`. Errors name Go lines
 (`error[translate]: cannot translate: a is used after it was moved (at
 line 5)`), and so do debuggers and sanitizers (`#line`, `-g`). Code
 the inference cannot express goes in a `//go:build gbc` file written in
-GBC, with a `//go:build !gbc` Go twin that declares the same modes;
-until the `//gbc:` directives of M48, `-clone` and `-rc` choose copies
-or shared cells as they do for `gbc translate`. A package in Go syntax
+GBC, with a `//go:build !gbc` Go twin that declares the same modes.
+A package in Go syntax
 that Go's type checker rejects is still read as GBC (GBC's library
 signatures such as `strconv.Atoi(&s)`), until M53 retires GBC input.
+
+### `//gbc:` directives (M48)
+
+Where the inference cannot decide, a comment does (`docs/directives.md`):
+`//gbc:clone` copies at one statement where Go shares, `//gbc:shared`
+makes one type's pointers `rc[cell[T]]`, `//gbc:weak` marks a back
+pointer, `//gbc:guards` names what a mutex protects, `//gbc:param` pins
+an exported signature, and so on. They are the per-site forms of
+`-clone` and `-rc`. Errors name the directive that would fix them and
+where; `gbc translate -w` inserts them. Go ignores the comments, so the
+package still builds with `go`.
+
+A GBC build behaves as the Go build does except: within Go's own
+freedom (map order, scheduling, addresses); where a directive says so
+(class 2: `clone`, `take`, `shared`, `weak`, a second `Close` of a
+`//gbc:closer` type; `-explain` lists each site); and GBC's documented
+limits (fixed stacks, no preemption). Anything else is rejected.
 
 ## 12. Runtime, tooling and performance
 

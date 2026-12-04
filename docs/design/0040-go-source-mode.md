@@ -459,6 +459,9 @@ class-2 divergent site (decision 2) needs the directives of M48: see
 
 ## Implementation notes (M48)
 
+One-page user reference for every directive and tool:
+`docs/directives.md`.
+
 ### Directive parser (T1, 2026-12-03)
 
 `internal/directive.Collect` returns a Go file's `//gbc:` directives in

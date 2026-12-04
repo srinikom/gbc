@@ -13,8 +13,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   Sync`; queued as M43).
 * Go source mode (M47, 0040): Go input compiles only where the
   translator can lower it (the translator limits below apply); `-clone`
-  and `-rc` are whole-program switches until the `//gbc:` directives of
-  M48; a `gbc`-tagged GBC twin must declare exactly the signature its
+  and `-rc` are whole-program switches (the `//gbc:` directives are
+  their per-site forms, `docs/directives.md`); a `gbc`-tagged GBC twin must declare exactly the signature its
   `!gbc` Go twin lowers to (a mismatch is an error, not adopted; a
   directive on the Go twin can set it), and `gbc vet` compares only
   the pair's exported API; the stale-directive check translates the
@@ -25,7 +25,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   file names in debuggers (it has no files on disk); the lowering cache
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
   cold; `-explain` shows the GBC lines made from the error's Go line and
-  the enclosing function's inferred signature, not a full GBC listing.
+  the enclosing function's inferred signature, not a full GBC listing,
+  plus the class-2 directive sites.
+* `gbc translate -w` / `-pin` (M48 T20, T21): `-w` adds directives but
+  never removes stale ones (they are reported) and never inserts a
+  placeholder (`//gbc:guards FIELD...`); `-pin` pins only
+  exported functions and methods of exported types outside `main`, and
+  nothing for functions used as values. Errors that no directive fixes
+  get no suggestion, and suggestions are found one fixed-point round at
+  a time (`-w` repeats up to 9 rounds).
 * `//gbc:shared` and `//gbc:weak` (M48 T8, T10, 0040): a shared type's
   handles cannot be compared with `==`; a method that keeps its
   receiver as a handle becomes a function, so it cannot be a method

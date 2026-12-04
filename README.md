@@ -57,6 +57,10 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
 * The language is detected per package; `-lang=go` or `-lang=gbc`
   forces it. `-clone` and `-rc` (as for `gbc translate`) allow copies
   and shared `rc` cells until `//gbc:` directives replace them (M48).
+* Where the inference cannot decide, a `//gbc:` comment does
+  (`//gbc:clone`, `//gbc:shared`, `//gbc:param xs=view`, ...): see
+  [docs/directives.md](docs/directives.md). Errors name the directive
+  that fixes them, and `gbc translate -w` inserts it.
 * A file tagged `//go:build gbc` may hold hand-written GBC beside its
   `//go:build !gbc` Go twin, in any package of the module: for code Go
   writes with something GBC does not support (`reflect`, `unsafe`), or
