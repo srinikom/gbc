@@ -42,6 +42,9 @@ type Options struct {
 	Stderr  io.Writer
 }
 
+// noTestsToRun is the testing package's warning when no test matched.
+var noTestsToRun = []byte("\ntesting: warning: no tests to run\n")
+
 // Test builds and runs the tests of the packages in dirs, reporting each
 // as go test does ("ok", "FAIL", "?  ... [no test files]"), and reports
 // whether all passed.
@@ -142,7 +145,12 @@ func testPackage(dir string, opts Options) bool {
 		fmt.Fprintf(opts.Stdout, "FAIL\t%s\t%.3fs\n", l.Import, took)
 		return false
 	}
-	fmt.Fprintf(opts.Stdout, "ok  \t%s\t%.3fs\n", l.Import, took)
+	// as go test: a run that matched no test says so
+	note := ""
+	if o := out.Bytes(); bytes.HasPrefix(o, noTestsToRun[1:]) || bytes.Contains(o, noTestsToRun) {
+		note = " [no tests to run]"
+	}
+	fmt.Fprintf(opts.Stdout, "ok  \t%s\t%.3fs%s\n", l.Import, took, note)
 	return true
 }
 

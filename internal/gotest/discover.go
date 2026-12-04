@@ -9,8 +9,11 @@ import (
 	"go/doc"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -67,11 +70,23 @@ func Discover(dir string) (*Package, error) {
 		p.Name = f.Name.Name
 	}
 	if p.Name == "" {
-		// a directory of test files only: go test names it after them
-		ins, _, _ := gofiles.Tests(dir, "", false)
-		for _, n := range ins {
-			if f, err := parser.ParseFile(fset, n, nil, parser.PackageClauseOnly); err == nil {
-				p.Name = f.Name.Name
+		// a directory of test files only: go test names it after the
+		// first (an external test file's name without _test)
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		ctx := gofiles.Context(false)
+		for _, e := range ents {
+			n := e.Name()
+			if e.IsDir() || !strings.HasSuffix(n, "_test.go") {
+				continue
+			}
+			if ok, _ := ctx.MatchFile(dir, n); !ok {
+				continue
+			}
+			if f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.PackageClauseOnly); err == nil {
+				p.Name = strings.TrimSuffix(f.Name.Name, "_test")
 				break
 			}
 		}

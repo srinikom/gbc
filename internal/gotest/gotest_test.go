@@ -169,6 +169,25 @@ func TestGbcTestUnnamedParam(t *testing.T) {
 	})
 }
 
+// noTestsTime normalizes the time before go test's "[no tests to run]".
+var noTestsTime = regexp.MustCompile(`\t\d+\.\d+s \[no tests to run\]`)
+
+// TestGbcTestPackageShapes: gbc test prints what go test prints for a
+// directory of test files only (testdata/gotest/testonly) and for a
+// package main declaring os, which the runner imports
+// (testdata/gotest/mainos), and notes "[no tests to run]" as go test
+// does.
+func TestGbcTestPackageShapes(t *testing.T) {
+	norm := func(s string) string { return noTestsTime.ReplaceAllString(s, "\tT [no tests to run]") }
+	compareGoTest(t, "../../testdata/gotest/testonly", []goTestCase{
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+	})
+	compareGoTest(t, "../../testdata/gotest/mainos", []goTestCase{
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+		{[]string{"-run", "XXX"}, Options{Run: regexp.MustCompile("XXX")}, norm},
+	})
+}
+
 // benchMeasures matches a benchmark result's measurements; benchCount
 // its iteration count (the field after the name).
 var (

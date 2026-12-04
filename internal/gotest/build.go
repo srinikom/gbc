@@ -303,7 +303,7 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 	}
 	g.WriteString("\ttesting.Main(func(string, string) (bool, error) { return true, nil }, tests, benchmarks, examples)\n}\n")
 
-	b.WriteString("//go:build gbc\n\n" + header + "import (\n\t\"os\"\n\t\"testing\"\n")
+	b.WriteString("//go:build gbc\n\n" + header + "import (\n\tgbctestos \"os\"\n\t\"testing\"\n")
 	for _, im := range imports(l.GBCTests, l.GBCBenchmarks) {
 		fmt.Fprintf(&b, "\t%s\n", im)
 	}
@@ -321,9 +321,9 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 	}
 	fmt.Fprintf(&b, "\t}\n\tm := testing.MainStart(%q, tests, benchmarks, examples)\n", l.Import)
 	if tm := p.TestMain; tm != nil {
-		fmt.Fprintf(&b, "\t%s(mut(m))\n\tos.Exit(m.ExitCode())\n}\n", qual(*tm))
+		fmt.Fprintf(&b, "\t%s(mut(m))\n\tgbctestos.Exit(m.ExitCode())\n}\n", qual(*tm))
 	} else {
-		b.WriteString("\tos.Exit(m.Run())\n}\n")
+		b.WriteString("\tgbctestos.Exit(m.Run())\n}\n")
 	}
 	return g.Bytes(), b.Bytes()
 }
