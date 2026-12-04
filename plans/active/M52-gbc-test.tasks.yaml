@@ -85,7 +85,9 @@ tasks:
     deps: [T3]
     acceptance:
       - "fixture passes and fails like `go test`"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence:
       - "decision needed (progress/M52 Blockers, 2026-12-04): the GBC form of f.Fuzz: GBC has no reflection and assertions from any only borrow, so the typed fuzz callback needs a translator adapter, a generated runner dispatch or consuming assertions"
       - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
