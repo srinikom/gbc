@@ -373,6 +373,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestTranslateHints` and `TestAddHint` (M50 T7, internal/translate):
   `gbc translate -hints` writes a dependency's `//gbc:shared` into
   `gbc.hints`, `-w` never edits a dependency, merging keeps the file.
+  `TestVendoredDeps` (M50 T2) builds `testdata/gosrc/vendored/app`,
+  whose dependency exists only under `vendor/`.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

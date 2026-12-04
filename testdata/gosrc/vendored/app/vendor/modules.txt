@@ -1,0 +1,4 @@
+# example.com/greet v1.2.0
+## explicit
+example.com/greet
+example.com/greet/words

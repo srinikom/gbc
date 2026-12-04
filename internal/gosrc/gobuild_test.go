@@ -102,7 +102,7 @@ func TestGoStillBuilds(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+		cmd.Env = append(os.Environ(), goFlagsFor(dir), "GOWORK=off")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("go %s (in %s): %v\n%s", strings.Join(args, " "), dir, err, out)
 		}
@@ -115,7 +115,7 @@ func TestGoStillBuilds(t *testing.T) {
 			// ./... then compiles it and writes nothing
 			cmd := exec.Command("go", "list", "-f", "{{.Name}}", "./...")
 			cmd.Dir = m
-			cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+			cmd.Env = append(os.Environ(), goFlagsFor(m), "GOWORK=off")
 			if names, _ := cmd.Output(); bytes.Contains(names, []byte("main\n")) {
 				run(t, m, "build", "-o", t.TempDir()+string(filepath.Separator), "./...")
 			} else {
@@ -131,4 +131,14 @@ func TestGoStillBuilds(t *testing.T) {
 			run(t, t.TempDir(), "build", "-o", filepath.Join(t.TempDir(), "prog"), abs)
 		})
 	}
+}
+
+// goFlagsFor is GOFLAGS for the go command in dir: -mod=vendor in a
+// module with a vendor directory (M50 T2, its dependencies exist only
+// there), else -mod=mod.
+func goFlagsFor(dir string) string {
+	if _, err := os.Stat(filepath.Join(dir, "vendor", "modules.txt")); err == nil {
+		return "GOFLAGS=-mod=vendor"
+	}
+	return "GOFLAGS=-mod=mod"
 }

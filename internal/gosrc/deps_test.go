@@ -3,6 +3,7 @@ package gosrc
 import (
 	"bytes"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -48,5 +49,29 @@ func TestModuleDeps(t *testing.T) {
 	sort.Strings(want)
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("translated packages %v, go list -deps %v", got, want)
+	}
+}
+
+// TestVendoredDeps (M50 T2): testdata/gosrc/vendored/app's dependency
+// exists only under vendor/ (go list resolves it there, -mod=vendor
+// being the default with vendor/modules.txt); gbc translates the
+// vendored packages and prints what go run prints.
+func TestVendoredDeps(t *testing.T) {
+	const app = "../../testdata/gosrc/vendored/app"
+	res := Compile([]string{app}, Options{Cache: "off"})
+	if !res.OK() {
+		t.Fatalf("diagnostics:\n%s", res.Diags)
+	}
+	if got, want := buildRun(t, res), goRunDir(t, app); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed %q, want %q", got, want)
+	}
+	vendored := 0
+	for _, l := range res.Lowered {
+		if strings.Contains(filepath.ToSlash(l.GoFile), "/vendor/example.com/greet/") {
+			vendored++
+		}
+	}
+	if vendored != 2 {
+		t.Errorf("%d lowered files from vendor/, want 2 (greet.go, words.go)", vendored)
 	}
 }

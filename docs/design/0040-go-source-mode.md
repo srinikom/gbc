@@ -1181,6 +1181,19 @@ it against `go run`, and checks that the translated package set equals
 `go list -deps` without the standard packages. `internal/gomod` tests
 the graph, the offline error and the requires check.
 
+### Vendor directories (T2, 2026-12-04)
+
+A module with `vendor/modules.txt` is resolved as the go command
+resolves it: go list uses `-mod=vendor` by default (go 1.14 and later
+in `go.mod`), so each required package's directory is under `vendor/`,
+and no module cache or `go.sum` is needed. An explicit `-mod=` in the
+user's `GOFLAGS` is kept, except `-mod=mod` (T1). The resolution cache
+key includes `vendor/modules.txt`. Fixture: `testdata/gosrc/vendored/app`
+(`example.com/greet` only under `vendor/`; `TestVendoredDeps` compares
+with `go run` and checks that the two lowered dependency files come
+from `vendor/`). `TestGoStillBuilds` builds a module with a vendor
+directory with `-mod=vendor`.
+
 ### Hints file format (T5, 2026-12-04)
 
 Decision 6 made concrete. `gbc.hints` sits next to the main module's
