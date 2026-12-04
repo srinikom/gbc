@@ -100,6 +100,17 @@ func (t *translator) resultBorrowsHint(pos token.Pos) (string, Fix) {
 	for _, f := range params {
 		for _, n := range f.Names {
 			if n.Name == root.Name {
+				// only what planResultBorrows accepts: a pointer or slice
+				// parameter, not generic, not stored or reassigned
+				src, _ := t.info.Defs[n].(*types.Var)
+				if src == nil || fd.Type.TypeParams != nil || t.escapesOtherwise(fd, src) {
+					return "", Fix{}
+				}
+				switch src.Type().Underlying().(type) {
+				case *types.Slice, *types.Pointer:
+				default:
+					return "", Fix{}
+				}
 				at := t.fset.Position(fd.Pos())
 				fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:result borrows(" + n.Name + ")"}
 				return fix.add(t.fset.Position(pos)) + " to return a borrow of " + n.Name, fix

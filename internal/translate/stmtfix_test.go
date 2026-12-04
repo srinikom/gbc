@@ -54,3 +54,32 @@ func main() {
 		t.Errorf("want errors on lines 10, 12 and 13, got %+v", res.Errors)
 	}
 }
+
+// TestResultBorrowsHintValid: //gbc:result borrows(x) is suggested only
+// where planResultBorrows accepts it: id is an array, not a pointer or
+// slice (found by make ecosystem on oklog/ulid, whose -w loop inserted
+// a directive that was then rejected).
+func TestResultBorrowsHintValid(t *testing.T) {
+	src := `package main
+
+import "fmt"
+
+type ID [4]byte
+
+func (id ID) Bytes() []byte { return id[:] }
+
+func main() {
+	var id ID
+	fmt.Println(len(id.Bytes()))
+}
+`
+	res, err := TranslateSources([]string{"m.go"}, map[string][]byte{"m.go": []byte(src)}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.Errors {
+		if strings.Contains(e.Fix.Directive, "//gbc:result") || strings.Contains(e.Msg, "//gbc:result") {
+			t.Errorf("suggests //gbc:result for a non-pointer, non-slice receiver: %s", e.Msg)
+		}
+	}
+}

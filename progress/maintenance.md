@@ -134,3 +134,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: no //gbc:clone suggestion on a declaration line
 - Found by `make ecosystem` (M50 T13) on BurntSushi/toml: "field borrows and cannot be stored in a slice or array (add //gbc:clone above line 26 ...)" where line 26 is `type byName []field` (also function signatures). The directive would be misplaced, so `gbc translate -w` inserted a directive that was then rejected ("//gbc:clone applies to a statement, not a type"). Fix: translate/stmtfix.go drops a //gbc:clone or //gbc:take suggestion (and the "or //gbc:clone above line N" alternative) when no statement inside a function body starts on that line.
 - Regression: `TestStmtFixOnDeclaration` (internal/translate/stmtfix_test.go; fails without the fix with 2 errors); `go test ./internal/translate ./internal/gosrc ./cmd/gbc` ok, go vet and gofmt clean.
+
+### 2026-12-04: //gbc:result borrows(x) suggested only where it is accepted
+- Found by `make ecosystem` (M50 T13): `gbc translate -w` inserted `//gbc:result borrows(id)` on oklog/ulid (id an array) and `borrows(slice)` on sergi/go-diff (slice reassigned in the function), which the directive check then rejected. Fix: resultBorrowsHint (translate/suggest.go) applies planResultBorrows' conditions: a pointer or slice parameter, a non-generic function, not stored or reassigned.
+- Regression: `TestResultBorrowsHintValid` (internal/translate/stmtfix_test.go; fails without the fix); `go test ./internal/translate ./internal/gosrc ./cmd/gbc` ok.
