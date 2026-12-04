@@ -66,4 +66,10 @@ func main() {
 	ys := make([]int, 5)
 	fill(ys)
 	fmt.Println(ys)
+	// sub-slices written by copy and clear (M53 T6): mut(ys[a:b])
+	copy(ys[3:], []int{7, 8})
+	dst := ys[:2]
+	copy(dst, []int{5, 6})
+	clear(ys[1:3])
+	fmt.Println(ys)
 }

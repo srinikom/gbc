@@ -555,8 +555,9 @@ that change the unpinned mode).
 
 `//gbc:clone` on a statement turns on the translator's `-clone` rewrite
 (copy where Go shares: a slice, map or struct holding them assigned,
-passed to an owning parameter, stored, or taken as a range element) for
-that statement only. For a compound statement (`for`, `range`, `if`,
+passed to an owning parameter, stored, taken as a range element, or a
+sub-slice defined there and appended to later, `part := s[1:3]` then
+`part = append(part, v)`, M53 T6) for that statement only. For a compound statement (`for`, `range`, `if`,
 `switch`, `select`, a block) the site is the header, not the body. The
 copy is acknowledged in the source, so it prints no warning (the
 `-clone` flag still warns at each site it rewrites). The program's
@@ -584,7 +585,9 @@ suggests `-clone`; suggesting the directive is T4.
 element behind a reference, or of a variable used again) into
 `take(place)` for that statement only (a compound statement's header):
 the value moves and the place is left zero. Inference counts the take
-as a write, so a pointer receiver becomes `mut`. No warning is printed.
+as a write, so a pointer receiver becomes `mut`. A local defined by
+the statement (`out := b.items`) is the moved value, never a borrow of
+the place (M53 T6). No warning is printed.
 
 ```go
 func (b *Buf) Flush() []string {
@@ -645,8 +648,10 @@ A sub-slice in Go shares its slice. In GBC a local defined by one
 views and splits without a directive:
 
 * a local defined by a sub-slice and written through (`lo[0] = v`,
-  passed where a `mutview` is needed, assigned to a `mutview`)
-  becomes `lo := mut(xs[a:b])`;
+  passed where a `mutview` is needed, assigned to a `mutview`, the
+  destination of `copy`) becomes `lo := mut(xs[a:b])`; a sub-slice
+  written by `copy` or `clear` directly becomes `copy(mut(xs[a:]), src)`,
+  `clear(mut(xs[a:b]))` (M53 T6);
 * two adjacent halves defined by one statement, at least one of them
   written, become one `split`, the only way GBC lets both be live
   while one is written (0008):
@@ -665,7 +670,7 @@ views and splits without a directive:
 * a slice parameter written through such locals, and narrowed by
   assigning one of them back (`v = rest`, `rest := out; rest = tail`),
   is a `mutview` (`reverse(v mutview[int])`, as in
-  `testdata/run/lifetimes.go`).
+  `testdata/gbcsyntax/run/lifetimes.go`).
 
 Other pairs remain two mutable borrows of one slice, which GBC
 rejects, with advice to write them as adjacent halves:
@@ -1051,7 +1056,7 @@ a read-then-write upgrade would deadlock the same way).
 Fixtures: `testdata/gosrc/shared_sync.go` (`TestSharedSync`: `go run`'s
 output on both goroutine runtimes, with the leak check and under
 ThreadSanitizer), `testdata/translate/fail/shared_sync_relock.go` (the
-compile-time check), `testdata/run/mutex_lockchecked.go` (the backstop), `testdata/gbcsyntax/fail/lockchecked.go`,
+compile-time check), `testdata/gbcsyntax/run/mutex_lockchecked.go` (the backstop), `testdata/gbcsyntax/fail/lockchecked.go`,
 `testdata/gbcsyntax/fail/lockchecked_borrow.go`,
 `testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 

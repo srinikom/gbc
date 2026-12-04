@@ -769,7 +769,19 @@ func (t *translator) writerIsMut(ty types.Type) bool {
 func (t *translator) argModes(call *ast.CallExpr) []mode {
 	if id, ok := unparen(call.Fun).(*ast.Ident); ok {
 		if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "clear" {
+			if len(call.Args) == 1 {
+				if _, sub := unparen(call.Args[0]).(*ast.SliceExpr); sub {
+					return []mode{mMutView} // clear(mut(s[a:b]))
+				}
+			}
 			return []mode{mMut} // clear(mut(m)) (0033 decision 5)
+		}
+		if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "copy" && len(call.Args) == 2 {
+			if _, sub := unparen(call.Args[0]).(*ast.SliceExpr); sub {
+				// copy(mut(s[a:b]), src): a sub-slice destination is a
+				// shared view unless borrowed mutably
+				return []mode{mMutView, mView}
+			}
 		}
 	}
 	if len(call.Args) == 2 {
@@ -1134,6 +1146,11 @@ func (t *translator) mutBorrows(v *types.Var) bool {
 func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 	if as.Tok != token.DEFINE || len(as.Rhs) != 1 || len(as.Lhs) > 2 {
 		return
+	}
+	for _, s := range t.takeSites {
+		if s.from <= as.Pos() && as.Pos() < s.to {
+			return // //gbc:take: the value moves out (takesites.go)
+		}
 	}
 	rhs := unparen(as.Rhs[0])
 	commaOk := len(as.Lhs) == 2

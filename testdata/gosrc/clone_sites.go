@@ -10,6 +10,7 @@
 //	[7 2] [7 2]
 //	[x] [x y]
 //	[{[0 2]} {[0 4]}] [{[0 2]} {[0 4]}]
+//	[2 3 42] [1 2 3 42]
 //
 // gbc prints (clone_sites.out):
 //
@@ -17,6 +18,7 @@
 //	[1 2] [7 2]
 //	[x] [x y]
 //	[{[1 2]} {[3 4]}] [{[0 2]} {[0 4]}]
+//	[2 3 42] [1 2 3 4]
 package main
 
 import "fmt"
@@ -62,4 +64,12 @@ func main() {
 		out[i].cells[0] = 0
 	}
 	fmt.Println(rows, out)
+
+	// appending to a sub-slice (M53 T6): Go writes the append into the
+	// shared array; the copy keeps it
+	ws := []int{1, 2, 3, 4}
+	//gbc:clone
+	part := ws[1:3]
+	part = append(part, 42)
+	fmt.Println(part, ws)
 }

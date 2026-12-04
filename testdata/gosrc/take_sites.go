@@ -48,4 +48,12 @@ func main() {
 		all = append(all, c)
 	}
 	fmt.Println(all, rows[0].cells == nil, rows[1].cells == nil)
+
+	// a field of a local read into a variable, then replaced (M53 T6):
+	// moved out, not borrowed
+	r := Row{cells: []int{5}}
+	//gbc:take
+	old := r.cells
+	r.cells = []int{6}
+	fmt.Println(old, r.cells)
 }

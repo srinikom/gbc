@@ -1,12 +1,14 @@
 == clone_sites.go
-clone_sites.go:33:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
-clone_sites.go:41:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
-clone_sites.go:49:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
-clone_sites.go:57:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:35:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:43:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:51:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:59:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+clone_sites.go:71:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
 == take_sites.go
 take_sites.go:17:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
 take_sites.go:25:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
 take_sites.go:45:3: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
+take_sites.go:55:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
 == shared_config.go
 shared_config.go:11:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
 == shared_sync.go

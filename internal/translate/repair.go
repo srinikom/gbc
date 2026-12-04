@@ -73,6 +73,28 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				changed = true
 			}
 			continue
+		case appendViewRe.MatchString(d.msg):
+			// append to a local defined by a sub-slice (part :=
+			// s[a:b]; part = append(part, v)): copied at its definition
+			// where //gbc:clone (or -clone) allows it
+			v := t.localNamed(t.goPos(outs, d.file, d.off), appendViewRe.FindStringSubmatch(d.msg)[1])
+			if v == nil {
+				continue
+			}
+			se := t.subSliceDefinition(v)
+			if se == nil || t.clones[se] {
+				continue
+			}
+			ok, warn := t.cloneOK(se.Pos())
+			if !ok {
+				continue
+			}
+			if warn {
+				t.warnf(se.Pos(), "-clone: %s is copied here (Go shares the elements; the copies differ if either is modified afterwards)", t.srcOf(se))
+			}
+			t.clones[se] = true
+			changed = true
+			continue
 		case viewRe.MatchString(d.msg):
 			// a sub-slice used as an owned slice: "x = x[a:b]" re-slices
 			// a slice it replaces, so a copy is exact
@@ -225,6 +247,9 @@ func (t *translator) outermostPlaceAt(pos token.Pos) ast.Expr {
 }
 
 var viewRe = regexp.MustCompile(`^cannot use .* \(type (mut)?view\[.*\]\) as type \[\]`)
+
+// appendViewRe: GBC's error for append to a view variable.
+var appendViewRe = regexp.MustCompile(`^cannot append to a view: (\w+) borrows`)
 
 // sliceExprAt returns the slice expression starting at pos.
 func (t *translator) sliceExprAt(pos token.Pos) *ast.SliceExpr {

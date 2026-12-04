@@ -26,10 +26,11 @@ import (
 // mutably borrowed; other pairs keep two mutable borrows and GBC reports
 // the conflict.
 
-var sharedViewRe = regexp.MustCompile(`(\w+) is a shared view|^cannot use (?:shared view )?(\w+) (?:\(type view\[[^]]*\]\) )?as (?:type )?mutview\[`)
+var sharedViewRe = regexp.MustCompile(`(\w+) is a shared view|^cannot use (?:shared view )?(\w+) (?:\(type view\[[^]]*\]\) )?as (?:type )?mutview\[|^cannot copy into shared view (\w+);`)
 
-// mutSubRepair handles "cannot assign to lo[_]: lo is a shared view" and
-// "cannot borrow elements of lo as mutable: lo is a shared view" for lo
+// mutSubRepair handles "cannot assign to lo[_]: lo is a shared view",
+// "cannot borrow elements of lo as mutable: lo is a shared view" and
+// "cannot copy into shared view lo" for lo
 // a local variable defined once by a sub-slice.
 func (t *translator) mutSubRepair(pos token.Pos, msg string) bool {
 	m := sharedViewRe.FindStringSubmatch(msg)
@@ -39,6 +40,9 @@ func (t *translator) mutSubRepair(pos token.Pos, msg string) bool {
 	name := m[1]
 	if name == "" {
 		name = m[2]
+	}
+	if name == "" {
+		name = m[3] // copy(lo, src)
 	}
 	v := t.localNamed(pos, name)
 	if v == nil {
@@ -88,6 +92,25 @@ func (t *translator) localNamed(pos token.Pos, name string) *types.Var {
 // (v := s[a:b], possibly one of several names), if v is never assigned
 // again.
 func (t *translator) subSliceDef(v *types.Var) *ast.SliceExpr {
+	se := t.subSliceDefinition(v)
+	if se == nil {
+		return nil
+	}
+	for _, u := range t.uses[v] {
+		if as, ok := t.parent[u].(*ast.AssignStmt); ok {
+			for _, l := range as.Lhs {
+				if l == ast.Expr(u) {
+					return nil // reassigned
+				}
+			}
+		}
+	}
+	return se
+}
+
+// subSliceDefinition is the sub-slice that defines local v (v :=
+// s[a:b]), whether or not v is assigned again.
+func (t *translator) subSliceDefinition(v *types.Var) *ast.SliceExpr {
 	if v.Parent() == nil || v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
@@ -112,15 +135,6 @@ func (t *translator) subSliceDef(v *types.Var) *ast.SliceExpr {
 	if _, ok := t.typeOf(se.X).Underlying().(*types.Slice); !ok {
 		if _, ok := t.typeOf(se.X).Underlying().(*types.Array); !ok {
 			return nil
-		}
-	}
-	for _, u := range t.uses[v] {
-		if as, ok := t.parent[u].(*ast.AssignStmt); ok {
-			for _, l := range as.Lhs {
-				if l == ast.Expr(u) {
-					return nil // reassigned
-				}
-			}
 		}
 	}
 	return se
