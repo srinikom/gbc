@@ -1,7 +1,7 @@
 # Progress: M53-retire-gbc-syntax
 
 ## Current State  (rewritten each session)
-- T1 done (2026-12-04): readiness report below ("Readiness report (T1)"), with eight directive proposals and three decisions for the human. T2 (new directives) waits for the human's approval of the proposals; T3 (stdlib wave 1) depends only on T1 but converts with today's directive set, so it should follow the decisions on P1-P3.
+- T1 done (2026-12-04): readiness report below ("Readiness report (T1)"), with eight directive proposals and three decisions for the human. T2 (new directives) waits for the human's approval of the proposals; T3 (stdlib wave 1) is blocked: how converted stdlib packages are compiled is undecided (Blockers), and it also depends on P2/P3.
 - Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
 
 ## Readiness report (T1, 2026-12-04)
@@ -71,6 +71,11 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 
 ## Blockers
 - 2026-12-04, T2: waits for the human's approval of proposals P1-P8 (Readiness report). Decision needed.
+- 2026-12-04, T3, decision needed: how a converted standard-library package is compiled. Today stdlib/_src is GBC source embedded in the compiler and parsed by the frontend (stdlib.Files); no design says how a Go-syntax stdlib package reaches the compiler. Options:
+  (a) translate at build time, like user Go code: simple, but costs every build a translation of the imported stdlib packages (the lowering cache helps), and stdlib diagnostics then come from the translator;
+  (b) pre-lower: keep the Go sources as the source of truth and check in generated GBC (a `go generate` step, with a test that the generated files are current). Builds are unchanged and the generated GBC is reviewable;
+  (c) embed both and lower lazily, cached per compiler build.
+  Also open: the stdlib's GBC-specific signatures (`ref[string]` parameters, `view` results), which the translator must infer exactly or pin with //gbc:param. With (b), a signature diff test is cheap. Recommendation: (b). T3 also uses split (3 stdlib files) and Drop, which depend on P2 and P3.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
