@@ -147,7 +147,8 @@ func (t *translator) infer() {
 	for v, m := range t.lifeParams {
 		t.modes[v] = m // stored into a borrowing field (0025)
 	}
-	t.fuzzLitModes() // f.Fuzz's literals (fuzz.go)
+	t.fuzzLitModes()     // f.Fuzz's literals (fuzz.go)
+	t.parallelLitModes() // parallel subtests (parallel.go)
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
 	}
@@ -407,6 +408,9 @@ func (t *translator) inGo(id *ast.Ident, e effect) effect {
 		if _, ok := n.(*ast.FuncDecl); ok {
 			break
 		}
+	}
+	if t.inParallelLit(id) {
+		return e | effEscape // a parallel subtest owns its captures (parallel.go)
 	}
 	return e
 }
@@ -766,6 +770,13 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 	if id, ok := unparen(call.Fun).(*ast.Ident); ok {
 		if b, ok := t.info.Uses[id].(*types.Builtin); ok && b.Name() == "clear" {
 			return []mode{mMut} // clear(mut(m)) (0033 decision 5)
+		}
+	}
+	if len(call.Args) == 2 {
+		if lit, ok := unparen(call.Args[1]).(*ast.FuncLit); ok && t.parallelRuns[lit] == call {
+			// T.RunOwned(name string, f *func(mut[T])) (parallel.go):
+			// owned, as the closure may capture what the name uses
+			return []mode{mOwned, mOwned}
 		}
 	}
 	fn := t.calleeFunc(call)

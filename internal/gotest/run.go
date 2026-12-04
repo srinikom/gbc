@@ -28,6 +28,9 @@ type Options struct {
 	Benchmem  bool
 	// LeakCheck: -leakcheck, a test that leaves allocations behind fails
 	LeakCheck bool
+	// Parallel: -parallel n, the number of parallel tests run at once
+	// (0: the binary's default, GOMAXPROCS)
+	Parallel int
 	// Stream: no package was named (the current directory), so the
 	// binary's output is copied as it runs, as go test does then and
 	// with -bench
@@ -102,6 +105,9 @@ func testPackage(dir string, opts Options) bool {
 	}
 	if opts.LeakCheck {
 		args = append(args, "-test.leakcheck")
+	}
+	if opts.Parallel != 0 {
+		args = append(args, fmt.Sprintf("-test.parallel=%d", opts.Parallel))
 	}
 	if opts.Bench != nil {
 		args = append(args, "-test.bench="+opts.Bench.String())

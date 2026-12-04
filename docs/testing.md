@@ -426,6 +426,19 @@ README.md §Testing and `make help`. Fixture conventions:
   `testdata/translate/fail/fuzz.go` and `fuzz_f_inside.go`: a fuzz
   function that is not a literal, unsupported argument types, no
   `*testing.T`, and the `F` used inside the fuzz function.
+  `TestGbcTestParallel` (M52 T6, internal/gotest): parallel tests as
+  under go test (plain, `-v`, `-parallel 1`; testdata/gotest/parallel:
+  top-level parallel tests after the sequential ones, table-driven
+  parallel subtests, a failing parallel subtest, cleanup order, `Run`
+  inside a parallel subtest, Go's panics for `Parallel` twice and after
+  `Setenv`, `-parallel 1` limiting concurrency, a GBC twin calling
+  `RunOwned`). Its acceptance run is under ThreadSanitizer:
+  `GBC_SANITIZE=thread setarch -R go test ./internal/gotest -run
+  TestGbcTestParallel`. Translator fail fixture
+  `testdata/translate/fail/parallel.go`: captures used or changed
+  after `t.Run`, changed in the subtest, a table element sharing
+  memory, the parent's `t`, an rc pointer (not Send), and a parallel
+  function passed as a variable.
   `TestGbcTestReportArgs` (M52 T13, internal/gotest): slices, maps,
   arrays and structs passed to t.Log, t.Errorf and the other reporting
   methods print as go test prints them (testdata/gotest/reportargs).

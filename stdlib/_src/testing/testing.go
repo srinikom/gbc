@@ -14,12 +14,22 @@
 // by the test's messages, indented; with -test.v, "=== RUN" lines and
 // messages as they are written, and "=== NAME" when a test's messages
 // follow a subtest's.
+//
+// Parallel tests (T6; 0040 "Parallel tests"): a top-level test, and a
+// subtest started by RunOwned with an owning closure, runs on its own
+// goroutine; the caller waits until it returns or calls Parallel. A
+// test that called Parallel waits until its parent's function has
+// returned, then for one of the -test.parallel slots, as in Go. Run's
+// borrowing closure runs on the caller's goroutine: Parallel panics
+// there.
 package testing
 
 import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -42,16 +52,67 @@ type common struct {
 	tempDir  string
 	tempSeq  int
 	// last is the name of the test whose output was printed last
-	// (chatty): moved into a subtest while it runs, then back.
+	// (chatty): moved into a subtest while it runs, then back. Tests
+	// that may run on several goroutines (those of RunTests) keep it in
+	// shared instead.
 	last string
+	// shared is the state the tests of a run share across goroutines
+	// (nil for benchmarks and fuzz targets, which run on one)
+	shared arc[mutex[runState]]
+	// isParallel: Parallel paused the test; inParallel: an ancestor's
+	// did; denyParallel: Setenv was called (Go's parallelConflict)
+	isParallel, inParallel, denyParallel bool
 	// bench: a benchmark's (B's) state
 	bench bool
+}
+
+// runState is the state the tests of one run share (T6): the name of
+// the test whose output was printed last (chatty), and the
+// -test.parallel slots: the tests running, the limit, and the tests
+// waiting for a slot on start, as Go's testState.
+type runState struct {
+	last         string
+	running, max int
+	waiting      int
+	start        chan bool
 }
 
 // T is the state of one test or subtest.
 type T struct {
 	common
+	// root: RunTests' T, whose subtests are the top-level tests
+	root bool
+	// goroutines: subtests of RunOwned run on their own goroutine (not
+	// with -test.leakcheck, which counts each test's allocations on one)
+	goroutines bool
+	// owned: the test runs on its own goroutine (a top-level test or a
+	// subtest of RunOwned), so Parallel can pause it; borrowed: it runs
+	// a borrowing closure of Run, where Parallel panics
+	owned, borrowed bool
+	// signal tells the parent that the test paused (true if it had not
+	// failed); barrier is the parent's subBarrier; done takes the
+	// finished test's report to the parent
+	signal  chan bool
+	barrier chan bool
+	done    chan subResult
+	// the subtests that paused, waiting for this test's function to
+	// return: subBarrier is closed then, and subDone receives their
+	// reports, in the order they finish
+	paused     int
+	subBarrier chan bool
+	subDone    chan subResult
 }
+
+// subResult is a finished subtest's result: whether it failed and its
+// report lines.
+type subResult struct {
+	failed bool
+	lines  []string
+}
+
+// parallelConflict is Go's panic when a test uses both Setenv and
+// Parallel.
+const parallelConflict = "testing: test using t.Setenv, t.Chdir, or cryptotest.SetGlobalRandom can not use t.Parallel"
 
 // TB is the interface common to T, B and F: the methods test helpers
 // use. The reporting methods receive their caller's position through
@@ -211,6 +272,18 @@ func (t mut[common]) printf(text ref[string]) {
 		}
 		return
 	}
+	if t.shared != nil {
+		g := t.shared.Lock()
+		if g.last != t.name {
+			fmt.Printf("=== NAME  %s\n", t.name)
+			g.last = clone(t.name)
+		}
+		lines := strings.Split(text, &"\n")
+		for i := range lines {
+			fmt.Printf("    %s\n", lines[i])
+		}
+		return
+	}
 	if t.last != t.name {
 		fmt.Printf("=== NAME  %s\n", t.name)
 		t.last = clone(t.name)
@@ -219,6 +292,19 @@ func (t mut[common]) printf(text ref[string]) {
 	for i := range lines {
 		fmt.Printf("    %s\n", lines[i])
 	}
+}
+
+// updatef prints a chatty status line, what followed by the test's name
+// ("=== RUN   TestX"), and makes the test the last to print.
+func (t mut[common]) updatef(what ref[string]) {
+	if t.shared != nil {
+		g := t.shared.Lock()
+		fmt.Printf("%s%s\n", *what, t.name)
+		g.last = clone(t.name)
+		return
+	}
+	fmt.Printf("%s%s\n", *what, t.name)
+	t.last = clone(t.name)
 }
 
 // Cleanup registers a function to run when the test and all its
@@ -252,7 +338,14 @@ func (t mut[common]) TempDir() string {
 
 // Setenv sets an environment variable for the duration of the test;
 // its earlier value is restored when the test completes.
+//
+// As in Go, a test that calls Setenv cannot call Parallel, and Setenv
+// panics in a parallel test or a subtest of one.
 func (t mut[common]) Setenv(key, value ref[string]) {
+	if t.isParallel || t.inParallel {
+		panic(parallelConflict)
+	}
+	t.denyParallel = true
 	prev, ok := os.LookupEnv(key)
 	if err := os.Setenv(key, value); err != nil {
 		t.fatalNoSite(fmt.Sprintf("Setenv: %v", err))
@@ -271,20 +364,137 @@ func (t mut[common]) fatalNoSite(msg string) {
 }
 
 // Run runs f as a subtest of t named name and reports whether it
-// succeeded. The subtest's report becomes part of t's.
+// succeeded. The subtest's report becomes part of t's. f borrows: it
+// runs on the caller's goroutine before Run returns, so it cannot call
+// Parallel (RunOwned runs a subtest that may).
 func (t mut[T]) Run(name ref[string], f func(mut[T])) bool {
-	sub := newT(t.name+"/"+t.subName(name), t.chatty)
+	sub := t.newSub(name)
+	sub.borrowed = true
 	sub.last = take(t.last)
 	runT(mut(sub), f)
 	t.last = take(sub.last)
-	if sub.failed {
+	return t.addReport(sub.failed, sub.report())
+}
+
+// RunOwned runs f as a subtest of t named name, as Go's Run does: on
+// its own goroutine, while the caller waits until f returns or calls
+// Parallel. A subtest that called Parallel continues after t's function
+// has returned, concurrently with its paused siblings; t's cleanups run,
+// and t's report is made, after they finish. RunOwned reports whether
+// the subtest succeeded (or had not failed when it called Parallel).
+// It takes name and f by value: f owns its captures, which must be
+// Send (the name may come from them). gbc translate passes a Go
+// literal that calls t.Parallel() here (0040 "Parallel tests").
+func (t mut[T]) RunOwned(name string, f *func(mut[T])) bool {
+	sub := t.newSub(&name)
+	if !t.goroutines {
+		// -test.leakcheck or a fuzz seed: run here; Parallel has no
+		// effect
+		sub.last = take(t.last)
+		runT(mut(sub), f)
+		t.last = take(sub.last)
+		return t.addReport(sub.failed, sub.report())
+	}
+	sub.owned = true
+	if t.subDone == nil {
+		t.subDone = make(chan subResult)
+		t.subBarrier = make(chan bool)
+	}
+	signal := make(chan bool, 1)
+	sub.signal = clone(signal)
+	sub.barrier = clone(t.subBarrier)
+	sub.done = clone(t.subDone)
+	go runOwned(sub, f)
+	select {
+	case ok := <-signal:
+		t.paused++
+		return ok
+	case r := <-t.subDone:
+		return t.addReport(r.failed, r.lines)
+	}
+}
+
+// runOwned runs a test of RunOwned on its goroutine and sends its
+// report to the parent; the test's T is dropped here.
+func runOwned(t T, f *func(mut[T])) {
+	runT(mut(t), f)
+	lines := t.report()
+	t.done <- subResult{failed: t.failed, lines: lines}
+}
+
+// newSub returns the T of t's subtest name.
+func (t mut[T]) newSub(name ref[string]) T {
+	full := t.subName(name)
+	if !t.root {
+		full = t.name + "/" + full
+	}
+	sub := newT(full, t.chatty)
+	if t.shared != nil {
+		sub.shared = clone(t.shared)
+	}
+	sub.goroutines = t.goroutines
+	sub.inParallel = t.isParallel || t.inParallel
+	return sub
+}
+
+// addReport adds a finished subtest's report to t's (the root prints
+// it: the top-level tests' reports are the output, in the order they
+// finish) and reports whether the subtest succeeded.
+func (t mut[T]) addReport(failed bool, lines []string) bool {
+	if failed {
 		t.failed = true
 	}
-	lines := sub.report()
-	for i := range lines {
-		t.out = append(t.out, take(lines[i]))
+	if !t.root {
+		for i := range lines {
+			t.out = append(t.out, take(lines[i]))
+		}
+		return !failed
 	}
-	return !sub.failed
+	if len(lines) == 0 {
+		return !failed
+	}
+	text := strings.Join(lines[:], &"\n")
+	if t.shared == nil {
+		fmt.Println(text)
+		return !failed
+	}
+	g := t.shared.Lock()
+	fmt.Println(text)
+	return !failed
+}
+
+// Parallel signals that the test is to be run in parallel with (and
+// only with) other parallel tests: it pauses until its parent's test
+// function has returned, then waits for one of the -test.parallel
+// slots, as in Go. With -test.leakcheck, and in a fuzz target's seed, it
+// does not pause the test (each test's allocations are counted with the
+// test running alone), but the test is parallel: a second call and
+// Setenv panic.
+func (t mut[T]) Parallel() {
+	if t.isParallel {
+		panic("testing: t.Parallel called multiple times")
+	}
+	if t.denyParallel {
+		panic(parallelConflict)
+	}
+	if t.borrowed {
+		panic("testing: t.Parallel called in a subtest whose function borrows its parent's variables (Run): run a parallel subtest with RunOwned")
+	}
+	t.isParallel = true
+	if !t.owned {
+		return
+	}
+	ran := time.Since(t.start)
+	if t.chatty {
+		t.updatef(&"=== PAUSE ")
+	}
+	t.signal <- !t.failed
+	<-t.barrier
+	waitParallel(&t.shared)
+	if t.chatty {
+		t.updatef(&"=== CONT  ")
+	}
+	t.start = time.Now().Add(-ran)
 }
 
 // subName rewrites a subtest name as Go does: spaces become
@@ -306,15 +516,75 @@ func newT(name string, chatty bool) T {
 	return T{common: common{name: name, chatty: chatty, start: time.Now()}}
 }
 
-// runT runs the test function, then the cleanups, last first.
+// runT runs the test function, then its paused subtests, then the
+// cleanups, last first, as Go's tRunner.
 func runT(t mut[T], f func(mut[T])) {
 	if t.chatty {
-		fmt.Printf("=== RUN   %s\n", t.name)
-		t.last = clone(t.name)
+		t.updatef(&"=== RUN   ")
 	}
 	call(t, f)
-	t.runCleanups()
+	if t.paused > 0 {
+		t.runPaused()
+		t.runCleanups()
+		if !t.isParallel {
+			waitParallel(&t.shared) // the sequential tests' slot again
+		}
+	} else {
+		t.runCleanups()
+		if t.isParallel && t.owned {
+			release(&t.shared)
+		}
+	}
 	t.finished = true
+}
+
+// runPaused lends t's slot to its paused subtests, lets them continue
+// and waits until they finish, adding their reports to t's.
+func (t mut[T]) runPaused() {
+	release(&t.shared)
+	close(t.subBarrier)
+	for ; t.paused > 0; t.paused-- {
+		r := <-t.subDone
+		t.addReport(r.failed, r.lines)
+	}
+}
+
+// waitParallel takes one of the run's -test.parallel slots, waiting
+// for one if all are taken (Go's testState.waitParallel).
+func waitParallel(s ref[arc[mutex[runState]]]) {
+	if *s == nil {
+		return
+	}
+	var start chan bool
+	{
+		g := s.Lock()
+		if g.running < g.max {
+			g.running++
+			return
+		}
+		g.waiting++
+		start = clone(g.start)
+	}
+	<-start
+}
+
+// release gives a slot back, to a waiting test if there is one (Go's
+// testState.release).
+func release(s ref[arc[mutex[runState]]]) {
+	if *s == nil {
+		return
+	}
+	var start chan bool
+	{
+		g := s.Lock()
+		if g.waiting == 0 {
+			g.running--
+			return
+		}
+		g.waiting--
+		start = clone(g.start)
+	}
+	start <- true
 }
 
 // runCleanups runs the cleanups, last first.
@@ -379,22 +649,38 @@ type InternalTest struct {
 
 // RunTests runs the tests in order, printing their reports, and
 // reports whether all passed. chatty is -test.v.
+//
+// Each test runs on its own goroutine, and those that call Parallel
+// continue after the others have finished, at most -test.parallel at a
+// time (default GOMAXPROCS), as in Go. With -test.leakcheck the tests
+// run one at a time on this goroutine (Parallel does not pause), so that
+// each test's allocations can be counted.
 func RunTests(tests []InternalTest, chatty bool) bool {
+	if !flag(&"leakcheck") {
+		root := newT("", chatty)
+		root.root = true
+		root.goroutines = true
+		root.shared = arc(mutex(runState{running: 1, max: parallelLimit(), start: make(chan bool)}))
+		for i := range tests {
+			root.RunOwned(take(tests[i].Name), take(tests[i].F))
+		}
+		if root.paused > 0 {
+			root.runPaused()
+		}
+		return !root.failed
+	}
 	ok := true
-	leakcheck := flag(&"leakcheck")
 	last := ""
 	for i := range tests {
 		start := time.Now()
 		before := liveAllocs() - heapString(&last)
 		failed, report, newLast := runTest(&tests[i].Name, tests[i].F, chatty, take(last))
 		last = newLast
-		if leakcheck {
-			// what the test left allocated, its T dropped: the report
-			// and the last output's name are the runner's
-			if n := liveAllocs() - heapString(&last) - heapString(&report) - before; n > 0 {
-				failed = true
-				report = leakReport(&tests[i].Name, &report, n, time.Since(start))
-			}
+		// what the test left allocated, its T dropped: the report and
+		// the last output's name are the runner's
+		if n := liveAllocs() - heapString(&last) - heapString(&report) - before; n > 0 {
+			failed = true
+			report = leakReport(&tests[i].Name, &report, n, time.Since(start))
 		}
 		if report != "" {
 			fmt.Println(report)
@@ -473,6 +759,11 @@ func MainStart(importPath string, tests []InternalTest, benchmarks []InternalBen
 // and returns the exit code (0 or 1) for os.Exit.
 func (m mut[M]) Run() int {
 	chatty := flag(&"v")
+	if parallelLimit() < 1 {
+		os.Stderr.WriteString(&"testing: -parallel can only be given a positive integer\n")
+		m.exitCode = 2
+		return 2
+	}
 	ran := len(m.tests) > 0 || len(m.fuzz) > 0 || len(m.examples) > 0
 	ok := RunTests(take(m.tests), chatty)
 	if !RunFuzzTargets(take(m.fuzz), chatty) {
@@ -506,6 +797,20 @@ func Short() bool { return flag(&"short") }
 
 // Verbose reports whether -test.v is set.
 func Verbose() bool { return flag(&"v") }
+
+// parallelLimit is -test.parallel=n: the number of parallel tests that
+// may run at once (default GOMAXPROCS; m.Run rejects n < 1).
+func parallelLimit() int {
+	v, ok := flagValue(&"parallel")
+	if !ok {
+		return runtime.GOMAXPROCS(0)
+	}
+	n, err := strconv.Atoi(&v)
+	if err != nil {
+		return 0
+	}
+	return n
+}
 
 // flagValue returns the value of the flag -test.name=value (the last
 // one) and whether it is among the program's arguments.

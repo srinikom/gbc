@@ -1597,11 +1597,11 @@ like any standard-library function GBC does not provide.
 | Area | Supported | Task |
 |---|---|---|
 | test functions | `func TestXxx(t *testing.T)` in `_test.go` files, internal (`package x`) and external (`package x_test`) tests, with build constraints | T2, T4 |
-| `*testing.T` | `Error`, `Errorf`, `Fatal`, `Fatalf`, `Fail`, `FailNow`, `Failed`, `Log`, `Logf`, `Skip`, `Skipf`, `SkipNow`, `Skipped`, `Name`, `Helper`, `Run`, `Cleanup`, `TempDir`, `Setenv`, `Parallel` | T3, T6 |
+| `*testing.T` | `Error`, `Errorf`, `Fatal`, `Fatalf`, `Fail`, `FailNow`, `Failed`, `Log`, `Logf`, `Skip`, `Skipf`, `SkipNow`, `Skipped`, `Name`, `Helper`, `Run`, `Cleanup`, `TempDir`, `Setenv`, `Parallel` (a `t.Run` literal that calls it becomes GBC's `RunOwned` with an owning closure: "Parallel tests") | T3, T6 |
 | `testing.TB` | the interface of the methods above common to `T` and `B` | T3 |
 | examples | `func ExampleXxx()` with `// Output:` and `// Unordered output:` comments; examples without an output comment are compiled, not run | T5 |
 | `TestMain` | `func TestMain(m *testing.M)` with `m.Run()`; the exit status is `m.Run`'s result, or `os.Exit`'s | T4 |
-| flags | `-run REGEXP` (with `/` for subtests), `-v`, `-bench REGEXP`, `-benchmem`, `-short` (`testing.Short`), `-leakcheck` (gbc's own) | T4, T7, T10 |
+| flags | `-run REGEXP` (with `/` for subtests), `-v`, `-bench REGEXP`, `-benchmem`, `-short` (`testing.Short`), `-parallel N`, `-leakcheck` (gbc's own) | T4, T6, T7, T10 |
 | benchmarks | `func BenchmarkXxx(b *testing.B)`: `b.N`, `b.Loop`, `b.ResetTimer`, `b.StartTimer`, `b.StopTimer`, `b.ReportAllocs`, `b.Run`, the `T` reporting methods; `-benchmem` from GBC's allocation counters | T7 |
 | fuzz targets | `func FuzzXxx(f *testing.F)`: `f.Add`, `f.Fuzz` run over the `f.Add` seeds and `testdata/fuzz/FuzzXxx/*` corpus files, as `go test` without `-fuzz`; no fuzzing engine; `F` has `T`'s reporting methods, `Helper`, `Cleanup`, `Skip*`, `Failed`, `Name`, `TempDir`, `Setenv` (T8: "Fuzz targets as seed tests") | T8 |
 | packages | `testing/fstest` (`MapFS`, `TestFS`) and `testing/iotest` (`ErrReader`, `HalfReader`, `OneByteReader`, `DataErrReader`, `TimeoutReader`, `TruncateWriter`, `TestReader`) | T9 |
@@ -1646,7 +1646,9 @@ is an owned value the runner keeps and lends to the test.
 * `t.Run(name, f)` takes `f func(mut[T])`: a borrowing closure, which
   may use the test's locals. A Go literal passed to it gets the
   parameter's mode, like the other library callbacks (M37). The
-  callback repair now also matches callbacks with no result.
+  callback repair now also matches callbacks with no result. A
+  literal that calls `t.Parallel()` goes to `RunOwned` instead, with
+  an owning closure (T6, "Parallel tests").
 * `t.Cleanup(f)` takes an owning closure `*func()`, run last first
   when the test and its subtests are done.
 * `FailNow` and `SkipNow` (and `Fatal`, `Skip`) panic with a sentinel
@@ -1946,6 +1948,159 @@ fail the target with `gbc test: a float32 value is not supported`), a
 fuzz function passed as a variable or named function, and `-run`
 patterns selecting single seeds (`-run FuzzX/seed#1`: patterns with `/`
 are rejected).
+
+### Parallel tests (M52 T6, 2026-12-04)
+
+`t.Parallel()` works as in `go test`. A parallel test pauses until its
+parent's test function has returned (for top-level tests: until the
+sequential top-level tests have run). Then all paused siblings continue
+at once, at most `-parallel N` at a time (default `GOMAXPROCS`, i.e.
+`GBC_MAXPROCS`). The parent's cleanups run, and its report is made,
+after they finish.
+
+**API.** GBC's `T.Run` takes a borrowing closure, whose captures live in
+the parent's frame, so it cannot outlive the parent's function. A
+parallel subtest needs an owning closure, so `testing` adds a second
+form (decided by the human 2026-12-04, option (a)):
+
+```go
+func (t mut[T]) Run(name ref[string], f func(mut[T])) bool  // runs f here; Parallel panics
+func (t mut[T]) RunOwned(name string, f *func(mut[T])) bool // Go's Run
+func (t mut[T]) Parallel()
+```
+
+`RunOwned` runs `f` on a goroutine of its own and waits until `f`
+returns or calls `Parallel`, as Go's `Run` does. It takes the name by
+value, because the name may come from a value the closure captures
+(`tc.name`). An owning closure is Send: GBC's checker rejects a capture
+that is not (`owning closure cannot capture ...`). Calling `Parallel`
+in `Run`'s borrowing closure panics: "t.Parallel called in a subtest
+whose function borrows its parent's variables (Run): run a parallel
+subtest with RunOwned". A GBC-syntax test calls `RunOwned` itself
+(testdata/gotest/parallel, `owned_gbc_test.go`).
+
+**Lowering.** The translator (`internal/translate/parallel.go`) looks at
+each `t.Run` call whose function literal calls `Parallel` on its own
+`*testing.T`. Such a call becomes `RunOwned` with an owning closure:
+
+```go
+for _, tc := range tests {
+	t.Run(tc.name, func(t *testing.T) { t.Parallel(); check(t, tc) })
+}
+// becomes (tc's struct has only strings and numbers, so its clone is exact)
+for _i := range tests {
+	tc := clone(tests[_i])
+	t.RunOwned(clone(tc.name), &func(t mut[testing.T]) { t.Parallel(); check(t, tc) })
+}
+```
+
+**The Send rule and captures.** Uses inside the literal count as
+escaping, like a goroutine's. So a captured variable is owned, and the
+closure moves it in. Go's subtest shares the variable with the parent
+instead, so the copy must not be observable. Per captured variable:
+
+* a use by the parent after the call (later in the function, in a later
+  iteration of a loop around the call that the variable is declared
+  outside of, or in another function literal) is allowed only when
+  neither side changes the variable: a Copy value is copied, and a
+  value whose clone is exact (strings, channels, structs of these) is
+  cloned into the subtest (`{ x := clone(x); t.RunOwned(...) }`);
+* otherwise the translator rejects it at the Go position:
+  * `the parallel subtest captures xs, which is used after t.Run (line
+    N)` (or `captured again by the next iteration of the loop at line
+    N`) for a slice, map or pointer;
+  * `... which is changed after t.Run` when the parent assigns it later;
+  * `the parallel subtest changes s, which is used after t.Run` when the
+    subtest assigns it;
+* a range variable whose element shares memory (a struct with a
+  slice): `a copy of an element of tests that shares its memory`. With
+  `-clone` the element is copied, with the usual warning;
+* the parent's `*testing.T` (or a `B`, `F`, `TB`) captured under another
+  name: `the parallel subtest uses t, its parent test's *testing.T`;
+* a `//gbc:shared` pointer (`rc[cell[T]]`, not Send): `rc handles are not
+  thread-safe (mark node //gbc:shared sync ...)`;
+* a function that calls `t.Parallel` passed to `t.Run` as a variable:
+  `pass the function literal to t.Run directly`.
+
+Go 1.22's per-iteration loop variables and the older `tc := tc` both
+give each subtest a variable of its own, so table-driven tests fit.
+(A range body that redeclares its variable, `v := v`, did not translate
+before T6 either. It is fixed: the body becomes a block of its own.)
+
+**Running.** `RunTests` runs each top-level test through a root `T`'s
+`RunOwned`, so every test runs on a goroutine of its own. The state the
+goroutines share is an `arc[mutex[runState]]`:
+
+* the name of the test that printed last (`=== NAME`);
+* Go's `-parallel` slots: running, limit, waiting, and a start channel.
+
+The protocol is Go's `tRunner`:
+
+* `Parallel` prints `=== PAUSE`, signals the parent and waits for the
+  parent's barrier channel. It then takes a slot and prints `=== CONT`.
+  The test's duration leaves out the pause.
+* When the function returns, `runT` releases the parent's slot and
+  closes the barrier. It collects the paused subtests' reports in the
+  order they finish, runs the cleanups, and takes the slot back. A
+  parallel test without paused subtests releases its slot after its
+  cleanups.
+
+The output is go test's:
+
+* top-level reports go to stdout as each test finishes;
+* subtest reports join the parent's report;
+* with `-v`, status lines and messages are printed as they happen, under
+  the shared lock.
+
+Also as in Go:
+
+* a second `Parallel` panics: `testing: t.Parallel called multiple
+  times`;
+* `Parallel` after `Setenv`, and `Setenv` in a parallel test or its
+  subtests, panic with Go's `parallelConflict` message;
+* `Run` (`RunOwned`) returns `false` when the subtest failed before
+  `Parallel`;
+* `gbc test -parallel N` passes `-test.parallel=N`, and `N < 1` fails
+  with Go's message.
+
+With `-leakcheck`, tests run one at a time on the main goroutine, so
+each test's allocations can be counted. `Parallel` then does not pause,
+but the test is parallel: a second call and `Setenv` panic. The same
+holds in a fuzz target's seeds; Go ignores `Parallel` there.
+
+Test: `TestGbcTestParallel` (internal/gotest) compares gbc test with go
+test on testdata/gotest/parallel. Cases: plain; `-parallel 1`; `-v`
+over the tests whose order go test fixes; `-parallel 1 -run
+Limit|Table`, where `TestLimit` fails if two subtests run at once. The
+fixture has:
+
+* top-level parallel tests that run after the sequential ones;
+* table-driven subtests: the range variable, `tc := tc`, and a
+  three-clause loop variable;
+* a failing parallel subtest (`Errorf`, `Fatalf`, logs) beside a
+  sequential one;
+* `Fatal` before `Parallel`;
+* cleanup order with a parallel subtest;
+* `Run` inside a parallel subtest;
+* both panics, recovered;
+* a GBC-syntax test using `RunOwned`.
+
+When siblings run in parallel, Go's order of their output is not fixed.
+So the fixture makes at most one of them print, and the `-v` case
+selects tests with one parallel subtest each. Under
+`GBC_SANITIZE=thread` (`make tsan`) the test binaries are built with
+ThreadSanitizer. Translator fail fixture:
+`testdata/translate/fail/parallel.go`.
+
+Not supported:
+
+* a parallel subtest whose literal reaches `t.Parallel` only through a
+  helper or a nested literal: it stays a borrowing `Run` and panics at
+  run time;
+* `Run` called from goroutines the test starts;
+* a parallel subtest that captures a variable the parent keeps using
+  and whose copy is observable (above);
+* `-cpu` and `-count`.
 
 ### Leak check per test (T10, 2026-12-04)
 

@@ -29,7 +29,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   their seed corpus only (`-fuzz` is rejected; no `float32` fuzz
   arguments or corpus values; the fuzz function must be a literal in
   the `f.Fuzz` call; the `F` cannot be used inside it, `f.Name` and
-  `f.Failed` included, M52 T8), a module required only by the tests cannot be resolved
+  `f.Failed` included, M52 T8; parallel subtests, M52 T6: a `t.Run`
+  literal reaching `t.Parallel` only through a helper or a nested
+  literal stays a borrowing `Run` and panics, and a parallel subtest
+  cannot capture a variable the parent keeps using unless it is Copy or
+  its clone is exact and nobody changes it, nor a table element that
+  shares memory without `-clone`; with `-leakcheck` tests run one at a
+  time and `Parallel` does not pause), a module required only by the tests cannot be resolved
   (the dependency graph is `go list -deps` without `-test`; M52 T11
   found it in 6 corpus packages), benchmarks report GBC's allocation counts and have no
   `RunParallel`, `ReportMetric`, `-count` or `-cpu`, `-leakcheck`

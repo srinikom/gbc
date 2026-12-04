@@ -177,8 +177,8 @@ commands:
   test     build and run a Go package's tests (_test.go files) as go
            test does (dir, dir/... or none for .; -v, -run REGEXP,
            -short, -bench REGEXP, -benchtime 1s|100x, -benchmem,
-           -leakcheck; fuzz targets run over their seed corpus,
-           -fuzz is not supported;
+           -parallel N, -leakcheck; fuzz targets run over their
+           seed corpus, -fuzz is not supported;
            docs/design/0040-go-source-mode.md "gbc test")
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)

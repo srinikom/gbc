@@ -176,6 +176,34 @@ func TestGbcTestReportArgs(t *testing.T) {
 	})
 }
 
+// TestGbcTestParallel (M52 T6): parallel tests in
+// testdata/gotest/parallel run as under go test: top-level parallel
+// tests after the sequential ones, table-driven parallel subtests (the
+// range variable, tc := tc, a three-clause loop variable), a failing
+// parallel subtest (Errorf, Fatalf, logs) beside a sequential one,
+// Fatal before Parallel, a parent's cleanups after its parallel
+// subtests, Run inside a parallel subtest, t.Parallel twice and after
+// t.Setenv (Go's panics), -parallel 1 (no two subtests at once), and
+// a gbc-tagged test calling T.RunOwned (owned_gbc_test.go).
+// Plain, and -v over the tests whose output go test prints in one
+// order (one parallel test at a time); -parallel 1. Under
+// GBC_SANITIZE=thread (make tsan) the binaries are built with
+// ThreadSanitizer.
+func TestGbcTestParallel(t *testing.T) {
+	t.Setenv("GBC_TEST_PARALLEL1", "1") // TestLimit runs only with -parallel 1
+	re := regexp.MustCompile
+	verbose := "SeqFirst|TopParallel|FailParallel|FatalBefore|CleanupOrder|Nested|Panics|Owned|SeqLast"
+	compareGoTest(t, "../../testdata/gotest/parallel", []goTestCase{
+		{[]string{"-parallel", "1"}, Options{Parallel: 1}, nil},
+		{[]string{"-v", "-run", verbose}, Options{Verbose: true, Run: re(verbose)}, nil},
+		{[]string{"-parallel", "1", "-run", "Limit|Table"}, Options{Parallel: 1, Run: re("Limit|Table")}, nil},
+	})
+	t.Setenv("GBC_TEST_PARALLEL1", "")
+	compareGoTest(t, "../../testdata/gotest/parallel", []goTestCase{
+		{nil, Options{}, nil},
+	})
+}
+
 // TestGbcTestUnnamedParam: a method with an unnamed []byte parameter
 // and two results (testdata/gotest/unnamed, from
 // golang.org/x/mod/sumdb/note's tests) compiles and tests as under go

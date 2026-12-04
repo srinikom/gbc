@@ -304,21 +304,24 @@ type translator struct {
 	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
 	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
 	fuzzDone    map[ast.Expr]bool         // f.Fuzz literals and f.Add arguments genFuzz adapted (fuzz.go)
-	showArgs    map[ast.Expr]*showArg     // printed interface arguments (printiface.go)
-	opts        Options
-	roots       []string // the root package's paths as given (gbcCheck)
-	fset        *token.FileSet
-	directives  []directive.Directive       // the files' //gbc: directives, in file and source order
-	pins        map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
-	cloneSites  []cloneSite                 // statements marked //gbc:clone (clonesites.go)
-	takeSites   []takeSite                  // statements marked //gbc:take (takesites.go)
-	moveSites   []takeSite                  // statements marked //gbc:move (movesites.go)
-	weakFields  map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
-	syncTypes   map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
-	relock      *relockGraph                // re-lock check of sync types (relock.go)
-	weakTypes   map[ast.Expr]bool           // their type expressions
-	takes       map[ast.Expr]bool           // places moved with take() at //gbc:take sites
-	dirUsed     map[int]bool                // directives (by index into directives) that took effect
+	// the t.Run calls of the subtest literals that call t.Parallel
+	// (parallel.go)
+	parallelRuns map[*ast.FuncLit]*ast.CallExpr
+	showArgs     map[ast.Expr]*showArg // printed interface arguments (printiface.go)
+	opts         Options
+	roots        []string // the root package's paths as given (gbcCheck)
+	fset         *token.FileSet
+	directives   []directive.Directive       // the files' //gbc: directives, in file and source order
+	pins         map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
+	cloneSites   []cloneSite                 // statements marked //gbc:clone (clonesites.go)
+	takeSites    []takeSite                  // statements marked //gbc:take (takesites.go)
+	moveSites    []takeSite                  // statements marked //gbc:move (movesites.go)
+	weakFields   map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
+	syncTypes    map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
+	relock       *relockGraph                // re-lock check of sync types (relock.go)
+	weakTypes    map[ast.Expr]bool           // their type expressions
+	takes        map[ast.Expr]bool           // places moved with take() at //gbc:take sites
+	dirUsed      map[int]bool                // directives (by index into directives) that took effect
 	// functions marked //gbc:unsupported (bodies dropped) and the imports
 	// only their bodies used (unsupported.go)
 	unsupportedFns map[*types.Func]*unsupportedFn
@@ -563,6 +566,7 @@ func (t *translator) run() *Result {
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
 	t.dirUsed = map[int]bool{}
+	t.planParallel() // parallel subtests, before any effects (parallel.go)
 	// clone sites only record positions; the borrowing-struct plan
 	// consults them (M48 T4)
 	t.planCloneSites()

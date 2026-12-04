@@ -44,6 +44,7 @@ func (t *translator) generate() []*rendered {
 		t.genGlobals(f)
 		t.genReportArgs(f)
 		t.genFuzz(f)
+		t.genParallel(f)
 		t.genBoxing(f)
 		t.genWeak(f)
 		t.genHandleMethods(f)
@@ -1039,6 +1040,9 @@ func (t *translator) escapingLit(lit *ast.FuncLit) bool {
 	case *ast.CallExpr:
 		if b, ok := t.builtinName(p); ok && b == "append" {
 			return argIndex(p, e) > 0
+		}
+		if lit, ok := e.(*ast.FuncLit); ok && t.parallelRuns[lit] == p {
+			return true // T.RunOwned's owning closure (parallel.go)
 		}
 		// a standard-library parameter of type *func(...) owns its
 		// closure (time.AfterFunc, context.AfterFunc)

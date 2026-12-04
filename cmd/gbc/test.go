@@ -25,6 +25,7 @@ func testCmd(args []string) {
 	benchmem := fs.Bool("benchmem", false, "print memory allocations for benchmarks")
 	fuzz := fs.String("fuzz", "", "not supported: gbc test runs fuzz targets over their seed corpus only")
 	leakcheck := fs.Bool("leakcheck", false, "fail a test that leaves allocations behind (each top-level test, after its cleanups)")
+	parallel := fs.Int("parallel", 0, "run at most this many parallel tests (t.Parallel) at once (default GOMAXPROCS)")
 	cc := fs.String("cc", "", "C compiler")
 	opt := fs.String("O", "-O1", "C optimization flag")
 	san := fs.Bool("sanitize", false, "enable ASan/UBSan")
@@ -39,7 +40,7 @@ func testCmd(args []string) {
 		fmt.Fprintln(os.Stderr, "gbc test: -fuzz is not supported: fuzz targets run over their seed corpus only (f.Add and testdata/fuzz), as go test without -fuzz")
 		os.Exit(2)
 	}
-	opts := gotest.Options{Verbose: *verbose, Short: *short, LeakCheck: *leakcheck, Stdout: os.Stdout, Stderr: os.Stderr}
+	opts := gotest.Options{Verbose: *verbose, Short: *short, LeakCheck: *leakcheck, Parallel: *parallel, Stdout: os.Stdout, Stderr: os.Stderr}
 	if *run != "" {
 		if strings.Contains(*run, "/") {
 			// subtest patterns need regular expressions at run time; the
