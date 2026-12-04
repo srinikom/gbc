@@ -150,3 +150,11 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: mutex[T] of an unexported type in the C package headers
 - Found by M52 T9 (iotest) and again converting embed (M53 T4): a shared definition (a generic instance such as `mutex[state]`) held by value by a type in a package's public header was emitted there, but the package's unexported type it holds (`state`) went to the private header, so the C build failed ("field 'v' has incomplete type"). Fix: codegen/headers.go marks the package's types reached through shared definitions as public too.
 - Regression: `testdata/pkgs/run/privmutex` (an unexported counter holding mutex[unexported state], returned as an interface); the compiler before the fix fails it with the C error. `TestPkgRunFixtures` and `TestRunFixtures/embed` ok; make check and make sanitize with the next M53 T4 run.
+
+### 2026-12-04: translator crash on an unnamed []byte parameter (9042cd7)
+- Found by M52 T11 in golang.org/x/mod/sumdb/note's tests: `Sign([]byte) ([]byte, error)` made unifyMethods' io.Reader/io.Writer shape check read a nil parameter variable; gbc check and gbc test panicked. Fix in translate/modes.go.
+- Regression: `TestGbcTestUnnamedParam` (testdata/gotest/unnamed). `go test ./internal/translate ./internal/gotest` ok; make check with the M52 T11 run.
+
+### 2026-12-04: gbc test on a test-only directory and on a package main declaring os (f38b81a)
+- Found by M52 T11: a directory of test files only was rejected ("expected package  or _test", gobyexample's testing example), and a package main's runner imported os unaliased, clashing with a package-level os (testdata/gosrc/constraints). gbc test also prints go test's "[no tests to run]" note now.
+- Regression: `TestGbcTestPackageShapes` (testdata/gotest/testonly, testdata/gotest/mainos). `go test ./internal/gotest` ok; make check with the M52 T11 run.
