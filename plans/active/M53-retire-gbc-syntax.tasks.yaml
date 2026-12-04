@@ -53,10 +53,17 @@ tasks:
     deps: [T3]
     acceptance:
       - "as T3"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
-    evidence: []
+    evidence:
+      - "converted (lowered by go run ./stdlib/lower; TestLoweredCurrent PASS): io, path, path/filepath, syscall (a973aab), embed (361ed0b), time (c26edfd), os (9873b1e, from worktree agent commit 499ecfa)"
+      - "GBC-only parts in gbc-tagged files: filepath.WalkDir (callback borrowing the path), syscall/time/os externs (Go twins panic), embed.newFS (moves strings in), time's rwmutex zone table (Go twin with sync.RWMutex) and timers/tickers/AfterFunc, os Signal/Interrupt/Kill (cloneable) with signum and Process.signal"
+      - "stay GBC (approved plan change 2026-12-04): context, bufio; os/exec and os/signal not converted (signal: mutex[state], cloned channel handles, owning closure; exec: moves out of fields, switches on borrowed interfaces)"
+      - "exported signatures identical to the GBC originals (scripted comparison per package); unexported helpers changed: time's dayNames/monthNames return owning closures, durationError/newParseError message ref, findZone view; os's le64/statInfo/dirEntries view[byte]"
+      - "supporting changes: io/fs, path, path/filepath added to the translator's summarized packages (stdsig.go); maintenance fix 2aaef2b (mutex[T] of an unexported T in C headers, testdata/pkgs/run/privmutex)"
+      - "tests: TestStdDifferential* (IO, Path, IOTest, FSTest, Zones, Format, ...) and TestRunFixtures (embed, std_time, time_, context, os_, std_os, exec_, signal_, files, filepath, syscall) PASS; Errno dynamic type probe equal to the old compiler and Go"
+      - "make check: green at a973aab and at 9873b1e (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestPkgRunFixtures|TestRunFixtures/(embed|std_time|time_|context|os_|std_os|files|filepath|syscall|exec_|signal_|cleanup)' at 9873b1e: ok"
   - id: T5
     description: "Runtime-facing packages (`runtime`, `sync`, channels, externs): decide per package (likely stay GBC syntax as `gbc`-tagged internal files)."
     deps: [T4]
