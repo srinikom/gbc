@@ -24,7 +24,7 @@
 - Plan acceptance for Go by Example entries that print `time.Now()` (or other clock/random output) should ask for `shape`, not `ok`; check an example's output for clock values when writing acceptance.
 
 ## Plan change requests
-- 2026-11-22 (close-out, for the human): add a "Plan changes" row accepting Go by Example time and time-formatting-parsing as `shape` instead of `ok` (milestone acceptance and T6): both print `time.Now()`. Not yet approved.
+- 2026-11-22 (close-out, for the human): add a "Plan changes" row accepting Go by Example time and time-formatting-parsing as `shape` instead of `ok` (milestone acceptance and T6): both print `time.Now()`. Approved by the human 2026-12-03 (row added).
 
 ## Blockers
 - (none)

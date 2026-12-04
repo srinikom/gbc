@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75) done. T13 in progress (//gbc:result borrows). T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. Next: T14 (//gbc:borrows), after the LockChecked follow-up. T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -18,6 +18,8 @@
 - 2026-12-03 review: //gbc:shared sync reads take the exclusive lock (no rwmutex); listed in limitations.md.
 - 2026-12-03 review: T11 access to a //gbc:guards field without its mutex held is a translator error ("x.f is guarded by mu; lock mu first").
 - 2026-12-03 review: T11 guarded mutexes use plain Lock (re-lock deadlocks, as in Go), not LockChecked.
+- 2026-12-03 review (human): this branch is expected to replace main, so decisions are made for this branch (e.g. M40-owned items that are wrong here get fixed here).
+- 2026-12-03 review (human): M54 is planned after this branch's milestones.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
@@ -40,3 +42,4 @@
 - 2026-12-03 T10: weak back pointers (cf9800a); methods keeping their receiver became functions; make check green. T9 unblocked (human: option B).
 - 2026-12-03 T9: shared sync with LockChecked (a31e8a9); check, sanitize, tsan green.
 - 2026-12-03 T11: //gbc:guards (6920b75); make check green.
+- 2026-12-03 T13: //gbc:result borrows (47c6368); make check green.

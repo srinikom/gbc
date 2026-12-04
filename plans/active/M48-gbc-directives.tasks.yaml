@@ -156,10 +156,14 @@ tasks:
     deps: [T1]
     acceptance:
       - "accessor returning a pointer into a receiver's slice"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "47c6368: resultborrows.go (planResultBorrows: methods and functions, receiver or parameter source, fields of the source), refresults.go (directive sources, methods never narrowed); 0040 '//gbc:result borrows(x) (T13)'"
+      - "accessor returning a pointer into a receiver's slice: testdata/gosrc/result_borrows.go, TestResultBorrows: go run's output; At mut[Item], Get ref[Item], Rest view[Item] borrow the receiver, nth[a lifetime] borrows xs only (label reassigned while the result lives); without the directives: 'cannot outlive a borrow': PASS"
+      - "errors: testdata/translate/fail/result_borrows_bad.go (nil return, other parameter's data, value receiver, source also stored): TestTranslateFail/result_borrows_bad PASS"
+      - "make check green 2026-12-03 on 47c6368 (translator-only change)"
   - id: T14
     description: "`//gbc:borrows` on a struct (lifetime struct, 0025)"
     deps: [T1]
