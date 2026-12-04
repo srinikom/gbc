@@ -212,16 +212,21 @@ tasks:
     deps: []
     acceptance:
       - "fixture with a hand-written GBC implementation and a Go twin"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "fd887cd: gbc-tagged GBC files checked with lowered Go files in imported packages (M47 T5's mechanism; no code change needed); pairs documented in README, 0040 'Twin pairs (T17)', testing.md, limitations"
+      - "fixture with a hand-written GBC implementation and a Go twin: testdata/gosrc/twinlib (ring.Window: Go twin with //gbc:result lowers to the GBC twin's view results; ring.Same: Go twin uses reflect, GBC twin compares by hand), TestTwinLibrary: gbc run output equals go run's: PASS (testdata/gosrc/mixed from M47 T5 still passes)"
+      - "make check green 2026-12-03 on fd887cd"
   - id: T18
     description: "`gbc vet` API parity. For each `gbc`/`!gbc` pair, the exported API matches (modes erased)"
     deps: [T17]
     acceptance:
       - "fail fixture: missing function in the gbc twin"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T19
     description: "`gbc translate` reports directives needed (new default output, 0040 decision 7)"
