@@ -83,7 +83,9 @@ tasks:
       - "`make check` green"
       - "fixture counts unchanged"
       - "the same errors at the same lines; wording may be go/types' for Go's own errors"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence: []
   - id: T7
     description: "Deprecate, then reject untagged GBC syntax (review: warning first). Step 1: a warning pointing to `//go:build gbc` or the replacing directive, silenced by `-gbc-syntax`. Step 2 (a later task or milestone, human's call): the warning becomes an error."
