@@ -258,6 +258,7 @@ type translator struct {
 	lifeResults   map[*types.Func]map[int]*lifeResult
 	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
 	refFuncs      map[*types.Func]*refFunc
+	resultDirs    map[*ast.FuncDecl]*types.Var // //gbc:result borrows(x): x (resultborrows.go)
 	idxFuncs      map[*types.Func]*idxFunc
 	idxWrites     map[*types.Var]bool // slices written through an index result
 

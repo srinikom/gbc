@@ -33,8 +33,14 @@ type refFunc struct {
 // one of them through a sub-slice or an address.
 func (t *translator) planRefFuncs() {
 	t.refFuncs = map[*types.Func]*refFunc{}
+	t.resultDirs = map[*ast.FuncDecl]*types.Var{}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
+		if fd.Body != nil {
+			if t.planResultBorrows(fn, fd) {
+				continue
+			}
+		}
 		if fd.Recv != nil || fd.Type.Results == nil || fd.Type.TypeParams != nil || fd.Body == nil {
 			continue
 		}
@@ -141,6 +147,9 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		if v == nil {
 			return nil, false, false
 		}
+		if t.resultDirs[fd] == v {
+			return []*types.Var{v}, false, true // //gbc:result borrows(v)
+		}
 		if t.isParamOf(v, fd) {
 			switch v.Type().Underlying().(type) {
 			case *types.Slice:
@@ -194,6 +203,14 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 			return true
 		})
 		return out, interior, ok && n > 0
+	case *ast.SelectorExpr:
+		// a slice or pointer field of the //gbc:result source (x.items):
+		// data the source owns (not inferred without the directive)
+		if t.resultDirs[fd] == nil {
+			return nil, false, false
+		}
+		vs, ok := t.placeOfParam(fd, x, depth+1)
+		return vs, false, ok
 	case *ast.SliceExpr:
 		if _, isStr := t.typeOf(x.X).Underlying().(*types.Basic); isStr {
 			return nil, false, false
@@ -456,7 +473,7 @@ func (t *translator) narrowFor(outs []*rendered, d gbcDiag) bool {
 			continue
 		}
 		rf := t.refFuncs[t.calleeFunc(call)]
-		if rf == nil || rf.narrowed {
+		if rf == nil || rf.narrowed || rf.decl.Recv != nil {
 			continue
 		}
 		sig := rf.fn.Type().(*types.Signature)

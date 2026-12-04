@@ -725,6 +725,33 @@ Fixtures: `testdata/gosrc/guards.go` (`TestGuards`: two mutexes,
 `go run`'s output on both runtimes, with the leak check and under
 ThreadSanitizer), `testdata/translate/fail/guards_bad.go`.
 
+### //gbc:result borrows(x) (T13, 2026-12-03)
+
+`//gbc:result borrows(x)` on a function or method declares that its
+pointer and slice results borrow parameter or receiver `x` (a pointer or
+slice). It is planned like 0025 decision 3 with `x` as the one source,
+and also applies to methods, which 0025 never infers: an accessor
+`func (inv *Inventory) At(i int) *Item { return &inv.items[i] }` becomes
+`func (inv mut[Inventory]) At(i int) mut[Item]` (`ref[Item]` when no
+caller writes through it, `view[T]` for a sub-slice). Returns may also
+reach into a field of `x` (`inv.items[i]`), which inference does not
+follow. A function gets a named lifetime on `x` at once
+(`func nth[a lifetime](xs mutview[Item, a], label ref[string]) mut[Item, a]`:
+`label` is not borrowed); a method's result stays elided, since GBC
+methods cannot name lifetimes (0008), so it borrows the receiver and
+every other reference argument.
+
+Errors, at the Go line: a return that is `nil` (GBC references are
+never nil; return an index and a bool), a return that is not data of
+`x`, `x` not a pointer or slice (a value receiver), `x` also stored or
+reassigned in the function, a bare return of named results, a generic
+function. Not followed: a function returning another accessor's result
+(`return a.At(0)`), which is still rejected.
+
+Fixtures: `testdata/gosrc/result_borrows.go` (`TestResultBorrows`:
+`go run`'s output, the four signatures, and the rejection without the
+directives), `testdata/translate/fail/result_borrows_bad.go`.
+
 ### //gbc:mut on interface methods (T12, 2026-12-03)
 
 An interface method is mutating (`Add(mut, ...)` in GBC, so every

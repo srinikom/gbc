@@ -1,0 +1,127 @@
+package translate
+
+import (
+	"go/ast"
+	"go/types"
+	"strings"
+)
+
+// //gbc:result borrows(x) (M48 T13, docs/design/0040-go-source-mode.md
+// decision 4) declares that a function's or method's pointer or slice
+// results borrow parameter (or receiver) x: it is planned as a reference
+// result function (0025 decision 3) with x as its one source, also for
+// methods, which 0025 never infers. Every return of such a result must
+// be data of x (&x.items[i], x.buf[a:b], ...); anything else, nil
+// included (GBC references are never nil), is an error at the return.
+// A function gets a named lifetime on x at once (no repair needed); a
+// method's result stays elided (GBC methods cannot name lifetimes), so
+// it borrows the receiver and every other reference argument.
+
+// planResultBorrows plans fd from its //gbc:result directive; false when
+// it has none (0025's inference then applies).
+func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
+	idx := -1
+	for i, d := range t.directives {
+		if d.Name == "result" && d.Node == ast.Node(fd) {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return false
+	}
+	d := t.directives[idx]
+	t.dirUsed[idx] = true
+	name := strings.TrimSuffix(strings.TrimPrefix(d.Args[0], "borrows("), ")")
+	var src *types.Var
+	var fields []*ast.Field
+	if fd.Recv != nil {
+		fields = append(fields, fd.Recv.List...)
+	}
+	fields = append(fields, fd.Type.Params.List...)
+	for _, fl := range fields {
+		for _, n := range fl.Names {
+			if n.Name == name {
+				src, _ = t.info.Defs[n].(*types.Var)
+			}
+		}
+	}
+	if src == nil {
+		return true // reported by the directive check
+	}
+	switch src.Type().Underlying().(type) {
+	case *types.Slice, *types.Pointer:
+	default:
+		t.dirErrorf(d, "%s is not a pointer or slice: a result can only borrow through one", name)
+		return true
+	}
+	if fd.Type.TypeParams != nil {
+		t.dirErrorf(d, "not supported on generic functions")
+		return true
+	}
+	t.resultDirs[fd] = src
+	sig := fn.Type().(*types.Signature)
+	rf := &refFunc{fn: fn, decl: fd, results: map[int]bool{}, sources: map[*types.Var]bool{src: true}, required: map[*types.Var]mode{}}
+	nres := fd.Type.Results.NumFields()
+	for i := 0; i < sig.Results().Len(); i++ {
+		switch sig.Results().At(i).Type().Underlying().(type) {
+		case *types.Slice, *types.Pointer:
+		default:
+			continue
+		}
+		bad := false
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.ReturnStmt:
+				if len(n.Results) != nres {
+					t.errorf(n.Pos(), "%s has //gbc:result borrows(%s): return its results explicitly", fd.Name.Name, name)
+					bad = true
+					return false
+				}
+				r := n.Results[i]
+				if id, ok := unparen(r).(*ast.Ident); ok && id.Name == "nil" && t.info.Uses[id] == types.Universe.Lookup("nil") {
+					t.errorf(r.Pos(), "%s's result borrows %s (//gbc:result) and cannot be nil: GBC references are never nil (return an index and a bool, or a zero element)", fd.Name.Name, name)
+					bad = true
+					return true
+				}
+				vs, _, good := t.paramDerived(fd, r, 0)
+				for _, v := range vs {
+					good = good && v == src
+				}
+				if !good {
+					t.errorf(r.Pos(), "%s is not data of %s (//gbc:result borrows(%s))", t.srcOf(r), name, name)
+					bad = true
+				}
+			}
+			return true
+		})
+		if bad {
+			continue
+		}
+		rf.results[i] = t.resultWritten(fn, i)
+		m := mView
+		if _, isPtr := src.Type().Underlying().(*types.Pointer); isPtr {
+			m = mRef
+		}
+		if rf.results[i] {
+			m = mutOf(m)
+		}
+		if prev, ok := rf.required[src]; ok {
+			m = joinMode(prev, m)
+		}
+		rf.required[src] = m
+	}
+	if len(rf.results) == 0 {
+		return true
+	}
+	if t.escapesOtherwise(fd, src) {
+		t.dirErrorf(d, "%s is also stored or reassigned in %s: it cannot be borrowed by the result", name, fd.Name.Name)
+		return true
+	}
+	if fd.Recv == nil {
+		t.narrow(rf)
+	}
+	t.refFuncs[fn] = rf
+	return true
+}

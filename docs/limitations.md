@@ -32,7 +32,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   (reads too: no concurrent readers), cannot also be guarded by a
   `sync.Mutex`, and has no weak handles. Fields named by `//gbc:guards` can only be
   accessed with their mutex locked: "Locked" helper methods and reads
-  after `wg.Wait()` are errors.
+  after `wg.Wait()` are errors. A `//gbc:result borrows(x)` result cannot be
+  nil, a method's such result also borrows its other reference
+  arguments, and a function returning another accessor's result is not
+  translated.
 * `//gbc:mut` (M48 T12, 0040): an interface method implemented with a mutating receiver in another
   package needs `//gbc:mut` in the interface's package (M48 T12);
   implementations are matched structurally, so a type of another
