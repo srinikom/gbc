@@ -242,8 +242,11 @@ tasks:
     deps: [T4]
     acceptance:
       - "translate goldens replaced by directive reports"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "523ae9b: internal/translate/report.go (Result.Report): sections directives needed (T4 suggestion at its target line + the diagnostic), stale directives, cannot translate, warnings, GBC decisions (GBC form of each top-level func/type at its Go line), summary line; gbc translate prints it by default (exit 1 unless it translates); -emit-gbc or -o keeps the GBC output"
+      - "translate goldens replaced by directive reports: testdata/translate/*.report.golden (36, all 'ok') and testdata/translate/suggest/*.report.golden (6, listing their directives); TestTranslateReport PASS; the .gbc.golden files remain the -emit-gbc goldens (T22)"
+      - "0040 'gbc translate reports (T19)', README, testing.md, gbc usage; go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
   - id: T20
     description: "`gbc translate -w` inserts directives into Go files; gofmt-stable; idempotent; touches nothing but `//gbc:` lines"
     deps: [T19]
