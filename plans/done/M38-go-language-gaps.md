@@ -1,8 +1,9 @@
 ---
 id: M38-go-language-gaps
 title: Go language gaps and range-over-func iterators
-status: active
+status: done
 approved: 2026-11-21
+shipped: 2026-12-03
 priority: 38
 summary: Local type declarations, keyed array/slice literals, new(expr), errors.AsType and clear (0033), and range-over-func iterators with the iter package and library iterators (0034)
 ---
@@ -11,6 +12,14 @@ summary: Local type declarations, keyed array/slice literals, new(expr), errors.
 
 Queued 2026-11-21 from the Go by Example run (M37 has the table);
 planned in the 2026-11-21 planning session.
+
+## Retrospective
+Closed 2026-12-03 (human, on branch `go-compatible-directives`: plans not part of the branch are closed or moved back to queued). All work was done 2026-11-21; the close-out was pending since.
+- **Shipped:** local type declarations (T1), keyed array/slice literals (T2), `new(expr)`, `errors.AsType` and `clear` (T3), range-over-func iterators with the `iter` package, returned iterators and `defer` in loop bodies (T4), library iterators in slices, maps and strings (T5), and their translation from Go plus Go by Example flips (T6).
+- **Results:** milestone acceptance met at T6: arrays, custom-errors, maps, struct-embedding and sorting-by-functions `ok`, range-over-iterators `ok flags=-rc`, pointers `shape` (it prints a random address in Go, so no run can match: a recorded deviation); 0033 and 0034 implemented; `make check`, `make gobyexample`, `make sanitize` (affected fixtures), FuzzCompile and FuzzTranslate 120 s green.
+- **Surprises:** a returned iterator needed a heap environment owned by the func value (0034 implementation notes); map keys are yielded as copies, narrowing 0034 decision 2; `iter.Seq[T]` was kept rather than mapped to `iter.Seq[ref[T]]` (Go iterators yield copies). Ranging over a map keyed by a type parameter and using the key as a value does not translate (limitations).
+- **Follow-ups:** none planned; the map-key limitation stays in docs/limitations.md.
+- Commits: `037654d` (T1), `5bbbd6a` (T2), `f77cb99` (T3), `13d7514` (T4), `ef06943` (T5), T6 (`238bcee`, `ab1b320`).
 
 ## Goal
 GBC accepts the Go features Go by Example's arrays, sorting-by-functions,

@@ -1,13 +1,15 @@
 ---
 id: M42-reflection-encoding
 title: Struct tags, type descriptors, encoding and templates
-status: active
+status: queued
 approved: 2026-11-21
 priority: 42
 summary: Struct tags and compiler-emitted type descriptors with an internal reflect-lite API, serving encoding/json (v1 and v2 core calls), encoding/xml and text/template (0038)
 ---
 
 # M42: Struct tags, type descriptors, encoding and templates
+
+Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-directives`. No task started. Its 2026-11-21 approval is kept for reference; reactivating it is a planning decision.
 
 Queued 2026-11-21 from the Go by Example run (M37 has the table);
 planned in the 2026-11-21 planning session.

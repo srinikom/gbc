@@ -1,13 +1,15 @@
 ---
 id: M41-utility-packages
 title: Utility packages translated from Go
-status: active
+status: queued
 approved: 2026-11-21
 priority: 41
 summary: bytes, encoding/base64 and hex, crypto/sha256, math/rand and rand/v2, maps, flag (handles), log and log/slog, regexp, and the %E/%p fmt verbs, translated from Go and hand-polished with Go as the oracle (0037)
 ---
 
 # M41: Utility packages translated from Go
+
+Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-directives`. No task started. Its 2026-11-21 approval is kept for reference; reactivating it is a planning decision.
 
 Queued 2026-11-21 from the Go by Example run (M37 has the table);
 planned in the 2026-11-21 planning session.

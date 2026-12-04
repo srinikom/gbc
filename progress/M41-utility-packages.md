@@ -1,6 +1,7 @@
 # Progress: M41-utility-packages
 
 ## Current State  (rewritten each session)
+- **Moved back to queued 2026-12-03** (human): not part of branch go-compatible-directives. No task started.
 - Approved 2026-11-21; no task started.
 
 ## Decisions  (append-only, one line each)

@@ -1,8 +1,7 @@
 # Progress: M38-go-language-gaps
 
 ## Current State  (rewritten each session)
-- All tasks done: T1 (037654d), T2 (5bbbd6a), T3 (f77cb99), T4 (13d7514), T5 (ef06943), T6 (translator, Go by Example, docs). Milestone acceptance evidence is in T6. Next: close-out (planning session).
-- Known after T6: ranging over a map whose key is a type parameter and using the key as a value does not translate (pre-existing; GBC binds the key as ref for non-Copy instantiations, as a value under the Copy archetype); recorded in docs/limitations.md.
+- **Closed 2026-12-03** (human: plans not part of branch go-compatible-directives are closed or moved back to queued): all tasks done (T1-T6); retrospective in the plan; plan moved to plans/done/.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.

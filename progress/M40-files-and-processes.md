@@ -1,6 +1,7 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
+- **Moved back to queued 2026-12-03** (human): not part of branch go-compatible-directives. T1-T6 shipped (files and paths, embed, the blocking-syscall handoff, os/exec, os/signal); T7 (translator mappings, Go by Example acceptance, docs) remains: defer, directories, embed-directive, execing-processes, file-paths, reading-files and spawning-processes are still rejected in the Go by Example manifest.
 - T1-T6 done. Next: T7 (translator stdPkgs, gobyexample manifest, docs).
 - 0036 decision 3 amended 2026-11-22 (human): an embedded []byte stays read-only.
 - Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
