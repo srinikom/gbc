@@ -149,7 +149,7 @@ list. `make sanitize`. Then M39 T5 (context) uses it.
 * A type parameter constrained by an interface that embeds cloneable
   requires a cloneable type argument; `[T cloneable]` alone is rejected
   (the second unresolved question).
-* Fixtures: `run/clone_iface.go` (Go-equivalent output), `fail/clone_iface.go`.
+* Fixtures: `run/clone_iface.go` (Go-equivalent output), `gbcsyntax/fail/clone_iface.go` (GBC syntax since M53 T6).
 
 ## Unresolved questions
 

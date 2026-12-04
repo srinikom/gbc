@@ -25,11 +25,13 @@ README.md §Testing and `make help`. Fixture conventions:
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 1 run
-  program (`panic_mapkey`), 9 fail programs with 43 annotations (the
-  `*_types` fixtures of labels, named results, the swap idiom, append
-  spreads, errors, I/O writers, embedded basic types, recursive types,
-  and `fmt_values`), 2 package fail modules with 7 annotations (`cycle`,
-  `resolve`).
+  program (`panic_mapkey`), 65 fail programs with 498 annotations (every
+  `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
+  the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
+  from a fail fixture whose rest is in Go; the list and the reasons:
+  0040 "Fixtures in Go (M53 T6)"), 6 package fail modules with 52
+  annotations (`cycle`, `resolve`, `access`, `globaltypes`,
+  `initcycle`, and `globalborrow`'s read-only rules).
 * `testdata/run/` — 148 programs, golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
@@ -160,18 +162,21 @@ README.md §Testing and `make help`. Fixture conventions:
   errors across packages, `==` and `errors.Is` by identity) (`basic`, and `privmutex` since M53 T6 (a `//gbc:guards` mutex over unexported state), also compared
   with `go run`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
-  a panicking initializer) and 4 rejected programs with 47 annotations
-  (unexported access, global type rules, writes/moves/mutable borrows of
-  globals, initialization cycles; import cycles and unresolvable imports
-  moved to `testdata/gbcsyntax/pkgs/fail` in M53 T6).
+  a panicking initializer) and 1 rejected program in Go with 2
+  annotations (`globalborrow`: moves out of package-level variables;
+  unexported access, global type rules, writes and mutable borrows of
+  globals, initialization cycles, import cycles and unresolvable
+  imports moved to `testdata/gbcsyntax/pkgs/fail` in M53 T6).
   Library packages checked with `gbc check` (0031 decision 3,
   `TestPkgLibFixtures`): `pkgs/lib/` — 1 library module (local import,
   generics, borrowed results) that checks without `func main` and that
-  `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
+  `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 91 programs, 713 `// ERROR category "message"`
-  annotations (12 programs in Go, M53 T6: their annotations are at the
-  Go lines, a move Go would copy is marked `//gbc:move`) covering: //go:embed placements and patterns (M40
+* `testdata/fail/` — 53 programs in Go, 258 `// ERROR category "message"`
+  annotations (M53 T6: their annotations are at the Go lines, a move Go
+  would copy is marked `//gbc:move`; the parts that have no Go form are
+  in `testdata/gbcsyntax/fail`, which the list below also covers)
+  covering: //go:embed placements and patterns (M40
   `embed_rejected`, `embed_noimport`), moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,

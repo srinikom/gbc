@@ -53,6 +53,44 @@ items: [ROADMAP.md](../ROADMAP.md).
   are shown with category `translate`, not the checker's own (`move`,
   `borrow`, `send`, ...; kept internally for the fixtures), and an import the translator cannot resolve (a cycle,
   a missing package) is one error without a position (M53 T6).
+* Go input cannot state these GBC constructs, so programs that need
+  them, and the fail fixtures that test them, stay in GBC syntax
+  (`testdata/gbcsyntax/fail`, M53 T6). Each is a candidate for a
+  directive or for inference:
+  * a reference or view variable declared before it is assigned:
+    `var q *int; q = &x` is rejected, since `*int` is an owning pointer;
+  * a consuming value receiver: a value receiver is always borrowed,
+    and `//gbc:recv` takes only `ref` or `mut`;
+  * owning method values: returning `t.Len` is rejected with "write
+    &t.Len";
+  * owning closures where inference does not see them escape;
+  * a result borrowing a variadic parameter;
+  * references returned by closures, interface methods or `func` types;
+  * `//gbc:borrows` on generic types, and `//gbc:result` on generic
+    functions;
+  * a borrowing struct inside another struct, or declared without a
+    value;
+  * a `*T` result that borrows no parameter (an owning pointer in Go
+    input);
+  * borrows of map entries;
+  * a mutable type-switch binding;
+  * a type parameter that must stay `any` when there is no move to
+    mark (it is inferred `copyable`);
+  * `fmt` function values: Go input calls them directly;
+  * `cell` without `rc`, explicit `Borrow`/`BorrowMut` guards,
+    `mutex[T]` values with `LockChecked`, `rwmutex`, `cloneable`;
+  * two independent lifetimes (M55).
+
+  Found in the same conversion and not fixed: the translator rejects
+  some valid Go:
+  * `nil` assigned to a local `func` variable;
+  * `nil` passed to an inferred view parameter;
+  * a local sub-slice that is reassigned and then written through (it
+    is inferred as a shared view);
+  * `&(*e).next` borrowed mutably in a linked list.
+
+  Also, `//gbc:result borrows(s)` with `s *[]int` reports that `*s` is
+  not data of `s`.
 * Module dependencies (M50 T1, 0040): resolved offline (`go mod
   download` first, or vendor them); `gbc translate -o` writes dependency packages under `_deps/`, where
   the GBC output tree cannot resolve them, so build Go input with

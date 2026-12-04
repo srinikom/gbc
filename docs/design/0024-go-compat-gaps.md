@@ -153,7 +153,8 @@ programs and translated programs compile. `%T` of GBC-only types and
 * `testdata/run/multi_value_args_drop.go`: results moved into
   parameters or destroyed at the end of the statement, also when the
   callee panics; deferred calls owning the results.
-* `testdata/fail/multi_value_args.go`, `testdata/fail/multi_value_args_move.go`.
+* `testdata/gbcsyntax/fail/multi_value_args.go` (GBC syntax since M53 T6),
+  `testdata/fail/multi_value_args_move.go`.
 * `testdata/run/fmt_verbs.go` (`// gocompat`): `%T`, `*` widths and
   precisions, the space and `#` flags, `%U`, with constant and run-time
   formats; `testdata/run/fmt_types_gbc.go`: `%T` of GBC-only types;

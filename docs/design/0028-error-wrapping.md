@@ -140,7 +140,8 @@ itself, no multi-error wrapping, no `As` method protocol.
 * `testdata/run/error_chain.go` and `error_as.go`: Unwrap chains up to
   three levels, `errors.Is`/`errors.Unwrap`/`errors.As` against the
   equivalent Go programs recorded in the fixtures (identical output).
-* `testdata/fail/error_wrap.go`, `error_wrap_move.go`, `error_chain.go`,
+* `testdata/fail/error_wrap.go`, `error_wrap_move.go`, `error_chain.go`;
+  in GBC syntax (M53 T6), `testdata/gbcsyntax/fail/error_chain_gbc.go`,
   `error_chain_types.go`, `error_as.go`, `error_as_borrow.go`.
 * `TestStdDifferentialErrors`: strconv and os errors wrapped by a user
   type and `%w`, compared with Go.

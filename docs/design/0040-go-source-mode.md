@@ -864,6 +864,85 @@ libfail) with 56 annotations. Still in GBC syntax after the first
 wave: 102 run, 79 fail, 4 sched, 6 pkgs run, 4 pkgs fail, the lib and
 the libfail module.
 
+**Fail fixtures, wave 2b.** None of the 79 fail fixtures still in GBC
+syntax stays in `testdata/fail` in GBC syntax. 23 are converted whole
+and 17 are split, with the Go part in `testdata/fail` and the rest in
+`testdata/gbcsyntax/fail/NAME_gbc.go`. `errors` is also split in two Go
+files: `errors_global` holds the translator's own error, which stops
+the translation before GBC's checks. 39 move whole to
+`gbcsyntax/fail`. Of the 4 pkgs fail modules, `access`, `globaltypes`
+and `initcycle` move to `gbcsyntax/pkgs/fail`, and `globalborrow` is
+split. The `libfail` module is converted.
+
+Every annotation keeps its statement, the checker's category (its
+cause) and its message substring, with four exceptions:
+* three become `translate` because the translator rejects the program
+  itself: `borrow_box_lit` (2, "cannot be stored in a box") and
+  `errors_global` (1, "package-level variable ErrA is modified after
+  initialization");
+* two `send` messages in `shared_closures` name the Go form's type,
+  `map[string]rc[cell[Count]]` instead of `map[string]rc[int]`.
+
+None is in go/types' wording: an error go/types reports first moves to
+`gbcsyntax` with its fixture part, since a go/types error stops the
+translation. No error moves to a directive line. Lines shift only by
+inserted directive lines. Where an error sat on a one-line function or
+literal, it is now on the `return` line inside it.
+
+Directives added: 65 `//gbc:move`, 42 `//gbc:param`, 13 `//gbc:drop`,
+10 `//gbc:result`, 5 `//gbc:borrows`, 4 `//gbc:shared`, 3
+`//gbc:take` and 2 `//gbc:mut`. Five translator bugs were found and
+fixed, each with a regression fixture:
+* `//gbc:move` is now honoured on a move out of a reference, element
+  or global (8403934);
+* `//gbc:move` is now honoured on a move of a captured variable in a
+  closure (557e41e);
+* `//gbc:move` now keeps a type parameter `any` (adab4e4);
+* `f(g())` with borrowed parameters no longer hoists the whole call
+  into one temporary (9c1cba7);
+* `*p` passed to an inferred view parameter is now written `(*p)[:]`
+  (519fc1d).
+
+A sixth fix (9c2133d) turns a crash on a `//gbc:borrows` struct
+embedded in another into the translator's error.
+
+What stays in GBC syntax, and why:
+* GBC's type checker on GBC syntax: the `*_types` fixtures,
+  `unsupported`, `types` and `multi_value_args`.
+* Rules Go enforces itself: `keyed_literals_gbc`, `rangefunc_gbc`,
+  `generics_constraints`, `generic_func_infer` and pkgs
+  `access`/`initcycle`.
+* GBC-only constructs with no directive: `rwmutex` (`lockchecked`,
+  `sync`, `sync_types`); `mutex` values and `LockChecked`; `cell`
+  without `rc` and explicit guards; `cloneable`; `errors.As[T]`;
+  `&"lit"`.
+* Constructs Go input cannot state:
+  * reference or view variables declared before they are assigned;
+  * consuming value receivers (`//gbc:recv` takes only `ref` or `mut`);
+  * owning method values and owning closures (`&func`);
+  * a result borrowing variadic arguments;
+  * references returned by closures, interface methods or `func`
+    types;
+  * `//gbc:borrows` and `//gbc:result` on generic types and functions;
+  * a borrowing struct inside another struct, or declared without a
+    value;
+  * a `*T` result borrowing nothing, which is an owning pointer in Go
+    input;
+  * borrows of map entries and `range mut(m)`;
+  * a mutable type-switch binding;
+  * a type parameter that must stay `any` without a move;
+  * `fmt` function values;
+  * two independent lifetimes (M55).
+* Writes to package-level variables, which Go input lowers (an atomic)
+  or the translator rejects itself: `globalborrow`'s read-only rules.
+
+Counts: 118 fail files with 756 annotations. `testdata/fail` has 53
+files: the 12 of wave 1, the 40 converted or split here, and
+`errors_global`. `gbcsyntax/fail` has 65: 9 from wave 1, 39 moved here
+and 17 `_gbc` parts. 258 annotations are in Go, 498 in GBC syntax. The
+pkgs annotations are 56 as before: 4 in Go (`globalborrow` 2, `libfail`
+2), 52 in GBC syntax.
+
 ### //gbc:shared (T8, 2026-12-03)
 
 `//gbc:shared` on a type makes every `*T` an `rc[cell[T]]` handle, as
@@ -973,7 +1052,7 @@ Fixtures: `testdata/gosrc/shared_sync.go` (`TestSharedSync`: `go run`'s
 output on both goroutine runtimes, with the leak check and under
 ThreadSanitizer), `testdata/translate/fail/shared_sync_relock.go` (the
 compile-time check), `testdata/run/mutex_lockchecked.go` (the backstop), `testdata/gbcsyntax/fail/lockchecked.go`,
-`testdata/fail/lockchecked_borrow.go`,
+`testdata/gbcsyntax/fail/lockchecked_borrow.go`,
 `testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 
 ### //gbc:guards (T11, 2026-12-03)

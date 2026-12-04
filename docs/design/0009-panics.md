@@ -194,7 +194,7 @@ func k(b *int, xs []int) int {
   checked), `panic_unrecovered.go` (chained message, status 2, no leak),
   `panic_drop.go` (abort), `panic_abort.go` (`// panic: abort` header);
   the eight runtime-error fixtures from M3–M10 now unwind.
-* Fail fixtures: `recover_types.go`, `unwind_borrow.go`.
+* Fail fixtures: `gbcsyntax/fail/recover_types.go`, `fail/unwind_borrow.go`.
 * All run fixtures pass under ASan/UBSan/LSan; every compiling single-line
   deletion of the new fixtures produces valid C; fuzzing clean.
 

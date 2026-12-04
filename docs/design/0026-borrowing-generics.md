@@ -125,8 +125,8 @@ generic structs over borrowed data now compile or translate.
   `generics_constraints_gbc.go`: `~[]E`, `~map[K]V`, `cmp.Ordered`,
   `Lesser[T]`, core-type inference, generic callers by implication.
 * `testdata/gbcsyntax/fail/generics_lifetimes_types.go`, `generics_borrow.go`,
-  `generics_borrow_types.go`, `generics_constraints.go`,
-  `borrow_box_lit.go`.
+  `generics_borrow_types.go`, `generics_constraints.go` (GBC syntax since
+  M53 T6); `testdata/fail/borrow_box_lit.go`.
 * `testdata/translate/generic_iter.go`.
 * No regression in `bench/generics.go` or `BenchmarkCompile`
   (docs/performance.md).
