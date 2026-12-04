@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Generic function values whose type arguments cannot be inferred from

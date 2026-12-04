@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Borrow checking of generic borrowing code (docs/design/0026-borrowing-

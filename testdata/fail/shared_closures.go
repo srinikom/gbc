@@ -14,18 +14,22 @@ func excl() {
 	total := 0
 	add := func(x int) { total += x }
 	var wg sync.WaitGroup
+	//gbc:move
 	wg.Go(func() { add(1) })
 	wg.Go(func() { add(2) }) // ERROR move "use of moved value: add"
 	wg.Wait()
 }
 
+//gbc:shared
+type Count struct{ n int }
+
 // shared-callable, but it captures a value that is not Sync
 func notSync() {
-	counts := map[string]rc[int]{}
+	counts := map[string]*Count{}
 	read := func(k string) int { return len(counts) + len(k) }
 	var wg sync.WaitGroup
-	wg.Go(func() { read("a") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[int])"
-	wg.Go(func() { read("b") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[int])"
+	wg.Go(func() { read("a") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[cell[Count]])"
+	wg.Go(func() { read("b") }) // ERROR send "the goroutine cannot call read, which captures counts (type map[string]rc[cell[Count]])"
 	wg.Wait()
 }
 
@@ -33,6 +37,7 @@ func notSync() {
 // goroutine
 func param(f func()) {
 	var wg sync.WaitGroup
+	//gbc:move
 	wg.Go(func() { f() }) // ERROR send "the goroutine cannot call f (type func()): its captures are not known here"
 	wg.Go(func() { f() }) // ERROR move "use of moved value: f" // ERROR send "the goroutine cannot call f (type func())"
 	wg.Wait()
@@ -52,7 +57,7 @@ func writeWhileShared() {
 func borrowWhileCalled() {
 	k := 1
 	f := func() int { return k }
-	r := mut(k) // ERROR borrow "cannot borrow k as mutable because it is also borrowed as shared"
+	r := &k // ERROR borrow "cannot borrow k as mutable because it is also borrowed as shared"
 	fmt.Println(f())
 	*r = 3
 }
@@ -64,6 +69,7 @@ func reassigned() {
 	f := func() int { return k }
 	g := func() int { return f() }
 	var wg sync.WaitGroup
+	//gbc:move
 	wg.Go(func() { fmt.Println(g()) }) // ERROR send "the goroutine cannot call g, which captures f (type func() int)"
 	wg.Go(func() { fmt.Println(g()) }) // ERROR move "use of moved value: g" // ERROR send "the goroutine cannot call g, which captures f"
 	wg.Wait()

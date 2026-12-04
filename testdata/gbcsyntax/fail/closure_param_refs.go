@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Results of closure parameters: still exclusive, still checked.

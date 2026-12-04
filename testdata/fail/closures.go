@@ -3,11 +3,9 @@ package main
 import "fmt"
 
 // Borrow, move and lifetime errors for closures
-// (docs/design/0004-closures.md).
-
-type Res struct{ Name string }
-
-func (r mut[Res]) Drop() {}
+// (docs/design/0004-closures.md). Owning closures, moves out of an
+// owning closure's captures, returned closures and a closure behind a shared
+// reference: gbcsyntax/fail/closures_gbc.go.
 
 func use(f func()) { f() }
 
@@ -58,32 +56,6 @@ func capturedViewKeepsLoan() {
 	f()
 }
 
-func moveOutOfBorrowing() {
-	name := "x"
-	h := func() string { return name } // ERROR move "cannot move captured variable name out of a borrowing closure"
-	fmt.Println(h())
-}
-
-func moveOutOfOwning() {
-	name := "x"
-	h := &func() string { return name } // ERROR move "cannot move captured variable name out of an owning closure"
-	fmt.Println(h())
-}
-
-func usedAfterMovedIn() {
-	s := []string{"a"}
-	g := &func() { fmt.Println(s) }
-	fmt.Println(s) // ERROR move "use of moved value: s"
-	g()
-}
-
-func dropTypeMovedIn() {
-	r := Res{Name: "r"}
-	g := &func() { fmt.Println(r.Name) }
-	g()
-	fmt.Println(r.Name) // ERROR move "use of moved value: r"
-}
-
 // recursive closures are accepted since M37 (0032 decision 3), but not
 // called before they are assigned
 func recursive() {
@@ -92,22 +64,12 @@ func recursive() {
 	f = func() { f() }
 }
 
-func callThroughShared(r ref[*func()]) {
-	(*r)() // ERROR mutability "cannot call *r through a shared reference"
-}
-
-// a returned literal copies Copy captures (0034 decision 1); an owned
-// local stays borrowed
-func returnBorrowing() func() {
-	x := "local"
-	return func() { fmt.Println(x) } // ERROR lifetime "cannot return a reference to local variable x"
-}
-
 func movedFunc() {
 	n := 0
 	inc := func() { n++ }
 	use(inc)
 	use(inc) // implicit reborrow: fine
+	//gbc:move
 	g := inc
 	inc() // ERROR move "use of moved value: inc"
 	g()
@@ -124,14 +86,22 @@ func sameClosureTwice() {
 func deferredSeesMoved() string {
 	log := "x"
 	defer func() { fmt.Println(log) }() // ERROR move "use of moved value: log"
+	//gbc:move
 	return log
 }
 
 func borrowOwnedWhileCalled() {
-	h := &func() {}
+	h := func() {}
 	f := func() { h() }
-	h = nil // ERROR borrow "cannot assign to h because it is borrowed"
+	h = func() {} // ERROR borrow "cannot assign to h because it is borrowed"
 	f()
+}
+
+func moveOutOfBorrowing() {
+	name := "x"
+	//gbc:move
+	h := func() string { return name } // ERROR move "cannot move captured variable name out of a borrowing closure"
+	fmt.Println(h())
 }
 
 func main() {}

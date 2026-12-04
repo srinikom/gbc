@@ -12,7 +12,7 @@ func loanAcross() {
 	total := 0
 	var walk func(n int)
 	walk = func(n int) {
-		r := mut(total)
+		r := &total
 		if n > 0 {
 			walk(n - 1) // ERROR borrow "cannot call walk while total is borrowed (walk captures it mutably)"
 		}
@@ -31,7 +31,7 @@ func readAcross() {
 		}
 		return f(n-1) + 1
 	}
-	r := mut(k) // ERROR borrow "cannot borrow k as mutable because it is also borrowed as shared"
+	r := &k // ERROR borrow "cannot borrow k as mutable because it is also borrowed as shared"
 	fmt.Println(f(2))
 	*r = 1
 }
@@ -45,6 +45,7 @@ func moveAcross() {
 		if n == 0 {
 			return len(s)
 		}
+		//gbc:move
 		t := s // ERROR move "cannot move captured variable s out of a borrowing closure"
 		return f(n-1) + len(t)
 	}

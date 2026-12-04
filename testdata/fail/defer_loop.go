@@ -7,11 +7,13 @@ import "fmt"
 
 type R struct{ id int }
 
-func (r mut[R]) Drop() {}
+//gbc:drop
+func (r *R) Drop() {}
 
-func use(r R)         {}
-func show(p ref[int]) {}
-func bump(p mut[int]) { *p++ }
+//gbc:param r=own
+func use(r R)     {}
+func show(p *int) {}
+func bump(p *int) { *p++ }
 
 func bodyVar(xs []int) {
 	for i := range xs {
@@ -29,13 +31,14 @@ func capture() {
 func twiceMut() {
 	x := 0
 	for i := 0; i < 3; i++ {
-		defer bump(mut(x)) // ERROR borrow "cannot borrow x as mutable more than once at a time"
+		defer bump(&x) // ERROR borrow "cannot borrow x as mutable more than once at a time"
 	}
 }
 
 func moved() {
 	r := R{1}
 	for i := 0; i < 2; i++ {
+		//gbc:move
 		defer use(r) // ERROR move "use of moved value: r"
 	}
 }
@@ -51,6 +54,7 @@ func grow() {
 func fnValue() {
 	f := func() {}
 	for i := 0; i < 2; i++ {
+		//gbc:move
 		defer f() // ERROR move "use of moved value: f"
 	}
 }
@@ -58,7 +62,7 @@ func fnValue() {
 func gotoLoop() {
 	x, n := 0, 0
 again:
-	defer bump(mut(x)) // ERROR borrow "cannot borrow x as mutable more than once at a time"
+	defer bump(&x) // ERROR borrow "cannot borrow x as mutable more than once at a time"
 	n++
 	if n < 3 {
 		goto again
@@ -66,7 +70,7 @@ again:
 }
 
 func main() {
-	bodyVar(nil)
+	bodyVar([]int{1})
 	capture()
 	twiceMut()
 	moved()

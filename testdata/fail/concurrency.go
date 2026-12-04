@@ -8,10 +8,12 @@ import (
 	"sync"
 )
 
+//gbc:param s=own
 func consume(s string) { fmt.Println(s) }
 
 func useAfterGo() {
 	s := fmt.Sprint("hi")
+	//gbc:move
 	go consume(s)
 	fmt.Println(s) // ERROR move "use of moved value: s"
 }
@@ -19,6 +21,7 @@ func useAfterGo() {
 func useAfterSend() {
 	ch := make(chan []int, 1)
 	xs := []int{1}
+	//gbc:move
 	ch <- xs
 	fmt.Println(len(xs)) // ERROR move "use of moved value: xs"
 	_ = <-ch
@@ -27,6 +30,7 @@ func useAfterSend() {
 // A go literal captures by move: the channel handle moves into it.
 func chanMovedIntoGo() {
 	ch := make(chan int)
+	//gbc:move
 	go func() { ch <- 1 }()
 	fmt.Println(<-ch) // ERROR move "use of moved value: ch"
 }
@@ -35,6 +39,7 @@ func selectMovesSendValues() {
 	ch := make(chan string, 1)
 	s := fmt.Sprint(1)
 	select {
+	//gbc:move
 	case ch <- s:
 	default:
 	}
@@ -97,7 +102,7 @@ func perIteration() {
 func splitAndTouch() {
 	out := []int{0, 0}
 	var wg sync.WaitGroup
-	part, rest := split(mut(out[:]), 1)
+	part, rest := out[:1], out[1:]
 	wg.Go(func() { part[0] = 1 })
 	rest[0] = 2
 	fmt.Println(out[0]) // ERROR borrow "cannot use out[_] because it is mutably borrowed"
@@ -109,6 +114,7 @@ func moveBorrowedChan() {
 	ch := make(chan int, 1)
 	var wg sync.WaitGroup
 	wg.Go(func() { ch <- 1 })
+	//gbc:move
 	other := ch // ERROR borrow "cannot move out of ch because it is borrowed"
 	fmt.Println(len(other))
 	wg.Wait()
