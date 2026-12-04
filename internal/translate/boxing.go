@@ -156,6 +156,9 @@ func (t *translator) genBoxing(f *ast.File) {
 		case *ast.ParenExpr, *ast.KeyValueExpr:
 			return true
 		}
+		if t.fuzzDone[e] {
+			return true // adapted by genFuzz (fuzz.go)
+		}
 		tv, ok := t.info.Types[e]
 		if !ok || tv.IsType() || tv.Type == nil || tv.IsNil() {
 			return true

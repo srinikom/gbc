@@ -23,6 +23,7 @@ func testCmd(args []string) {
 	bench := fs.String("bench", "", "run the benchmarks whose names match this regular expression")
 	benchtime := fs.String("benchtime", "", "run each benchmark for this long (1s) or this many times (100x)")
 	benchmem := fs.Bool("benchmem", false, "print memory allocations for benchmarks")
+	fuzz := fs.String("fuzz", "", "not supported: gbc test runs fuzz targets over their seed corpus only")
 	leakcheck := fs.Bool("leakcheck", false, "fail a test that leaves allocations behind (each top-level test, after its cleanups)")
 	cc := fs.String("cc", "", "C compiler")
 	opt := fs.String("O", "-O1", "C optimization flag")
@@ -33,6 +34,11 @@ func testCmd(args []string) {
 	trace := fs.Bool("x", false, "print C compiler commands and cache hits")
 	fs.Usage = usage
 	_ = fs.Parse(args)
+	if *fuzz != "" {
+		// no fuzzing engine (0040 "Fuzz targets as seed tests")
+		fmt.Fprintln(os.Stderr, "gbc test: -fuzz is not supported: fuzz targets run over their seed corpus only (f.Add and testdata/fuzz), as go test without -fuzz")
+		os.Exit(2)
+	}
 	opts := gotest.Options{Verbose: *verbose, Short: *short, LeakCheck: *leakcheck, Stdout: os.Stdout, Stderr: os.Stderr}
 	if *run != "" {
 		if strings.Contains(*run, "/") {

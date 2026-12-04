@@ -416,6 +416,15 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestGbcTestFuzz` (M52 T8, internal/gotest): fuzz targets run over
+  their `f.Add` seeds and `testdata/fuzz` corpus files as under
+  `go test -vet=off` without `-fuzz` (plain, `-v`, `-run`;
+  testdata/gotest/fuzz: every supported argument type, failing,
+  skipped and malformed seeds, go test's mismatch messages, a GBC twin
+  in the adapter form). Translator fail fixtures
+  `testdata/translate/fail/fuzz.go` and `fuzz_f_inside.go`: a fuzz
+  function that is not a literal, unsupported argument types, no
+  `*testing.T`, and the `F` used inside the fuzz function.
   `TestGbcTestReportArgs` (M52 T13, internal/gotest): slices, maps,
   arrays and structs passed to t.Log, t.Errorf and the other reporting
   methods print as go test prints them (testdata/gotest/reportargs).
@@ -428,8 +437,7 @@ README.md §Testing and `make help`. Fixture conventions:
   same result (ok, FAIL, no test files); benchmarks are not run. A
   difference fails, naming the package and test, unless `knownDiffs`
   lists it exactly with its reason (the `gbc`-tagged test files of
-  testdata/gotest/files; testdata/gotest/discover's fuzz target, M52
-  T8). Run alone: `go test ./internal/gotest -run TestGoTestParity`.
+  testdata/gotest/files). Run alone: `go test ./internal/gotest -run TestGoTestParity`.
   `TestCompareOutcomes` checks the comparison's words.
   `TestGbcTestPackageShapes` (maintenance, internal/gotest): a
   directory of test files only and a package main declaring `os`

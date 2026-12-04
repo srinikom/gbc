@@ -147,6 +147,7 @@ func (t *translator) infer() {
 	for v, m := range t.lifeParams {
 		t.modes[v] = m // stored into a borrowing field (0025)
 	}
+	t.fuzzLitModes() // f.Fuzz's literals (fuzz.go)
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
 	}

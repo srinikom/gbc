@@ -23,19 +23,6 @@ var knownDiffs = map[string]struct {
 		"build constraints: tag_gbc_test.go (//go:build gbc) replaces tag_go_test.go under gbc test",
 		[]string{"TestUnderGBC: go test did not run it, gbc test PASS", "TestUnderGo: go test PASS, gbc test did not run it"},
 	},
-	"example.com/discover": {
-		"fuzz targets: GBC's testing package has no testing.F (M52 T8, decision needed), so the package's tests do not build",
-		[]string{
-			"package: go test ok, gbc test build failed",
-			"ExampleDouble: go test PASS, gbc test did not run it",
-			"FuzzDouble: go test PASS, gbc test did not run it",
-			"Test: go test PASS, gbc test did not run it",
-			"TestDouble: go test PASS, gbc test did not run it",
-			"TestExternal: go test PASS, gbc test did not run it",
-			"Test_lower: go test PASS, gbc test did not run it",
-			"TestÜber: go test PASS, gbc test did not run it",
-		},
-	},
 }
 
 // parityFixtures are the Go-source fixture modules with test files:

@@ -25,8 +25,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   one statement (M53 P2: halves with a gap, in two statements or as
   two call arguments are rejected); `_test.go` files are
   ignored by build/run (`gbc test` runs them, M52: `-run` patterns
-  and `-bench` patterns with `/` are rejected, fuzz targets are not
-  yet run, a module required only by the tests cannot be resolved
+  and `-bench` patterns with `/` are rejected, fuzz targets run over
+  their seed corpus only (`-fuzz` is rejected; no `float32` fuzz
+  arguments or corpus values; the fuzz function must be a literal in
+  the `f.Fuzz` call; the `F` cannot be used inside it, `f.Name` and
+  `f.Failed` included, M52 T8), a module required only by the tests cannot be resolved
   (the dependency graph is `go list -deps` without `-test`; M52 T11
   found it in 6 corpus packages), benchmarks report GBC's allocation counts and have no
   `RunParallel`, `ReportMetric`, `-count` or `-cpu`, `-leakcheck`

@@ -303,6 +303,7 @@ type translator struct {
 	funcAliases map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
 	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
 	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
+	fuzzDone    map[ast.Expr]bool         // f.Fuzz literals and f.Add arguments genFuzz adapted (fuzz.go)
 	showArgs    map[ast.Expr]*showArg     // printed interface arguments (printiface.go)
 	opts        Options
 	roots       []string // the root package's paths as given (gbcCheck)

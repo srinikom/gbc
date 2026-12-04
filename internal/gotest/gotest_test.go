@@ -149,6 +149,23 @@ func TestGbcTestExamples(t *testing.T) {
 	})
 }
 
+// TestGbcTestFuzz (M52 T8): fuzz targets in testdata/gotest/fuzz run
+// over their seed corpus as under go test without -fuzz: f.Add seeds of
+// every type GBC fuzzes and testdata/fuzz corpus files (named
+// FuzzX/seed#N and FuzzX/<file>), seeds failing with t.Errorf and
+// t.Fatalf, a skipped seed, a failing corpus file, a malformed one, seeds
+// of the wrong types or number (go test's messages), a target failing
+// before f.Fuzz, a target without seeds, subtests in a seed; plain, -v
+// and -run. go test runs with -vet=off: vet rejects the mismatched
+// f.Add calls at build time, and gbc test does not vet.
+func TestGbcTestFuzz(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/fuzz", []goTestCase{
+		{[]string{"-vet=off"}, Options{}, nil},
+		{[]string{"-vet=off", "-v"}, Options{Verbose: true}, nil},
+		{[]string{"-vet=off", "-v", "-run", "Divide|Types"}, Options{Verbose: true, Run: regexp.MustCompile("Divide|Types")}, nil},
+	})
+}
+
 // TestGbcTestReportArgs (M52 T13): slices, maps, arrays and structs
 // passed to Log, Logf, Error, Errorf, Skip and Fatalf print as go test
 // prints them and stay usable after the call (testdata/gotest/reportargs).

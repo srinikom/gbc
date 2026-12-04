@@ -46,9 +46,10 @@ type Package struct {
 	GBCInternal, GBCExternal []string
 	// The functions go test runs, in go test's order (internal files
 	// first, then external, each in file and declaration order), from
-	// the Go files; GBCTests from the gbc build's files.
+	// the Go files; GBCTests, GBCBenchmarks and GBCFuzz from the gbc
+	// build's files.
 	Tests, Benchmarks, Fuzz, Examples []Func
-	GBCTests, GBCBenchmarks           []Func
+	GBCTests, GBCBenchmarks, GBCFuzz  []Func
 	TestMain                          *Func
 }
 
@@ -139,12 +140,16 @@ func Discover(dir string) (*Package, error) {
 					} else {
 						p.Benchmarks = append(p.Benchmarks, fn)
 					}
-				case gbc:
 				case isTestName(name, "Fuzz"):
 					if !isParamOf(fd, testing, "F") {
 						return fmt.Errorf("%s: wrong signature for %s, must be: func %s(f *testing.F)", fn.Pos, name, name)
 					}
-					p.Fuzz = append(p.Fuzz, fn)
+					if gbc {
+						p.GBCFuzz = append(p.GBCFuzz, fn)
+					} else {
+						p.Fuzz = append(p.Fuzz, fn)
+					}
+				case gbc:
 				case isTestName(name, "Example"):
 					if fd.Type.Params.NumFields() != 0 || fd.Type.Results.NumFields() != 0 || fd.Type.TypeParams != nil {
 						return fmt.Errorf("%s: %s should be niladic", fn.Pos, name)
@@ -166,7 +171,7 @@ func Discover(dir string) (*Package, error) {
 			return nil, err
 		}
 	}
-	for _, fs := range [][]Func{p.Tests, p.GBCTests, p.Benchmarks, p.GBCBenchmarks, p.Fuzz, p.Examples} {
+	for _, fs := range [][]Func{p.Tests, p.GBCTests, p.Benchmarks, p.GBCBenchmarks, p.Fuzz, p.GBCFuzz, p.Examples} {
 		sort.SliceStable(fs, func(i, j int) bool { return !fs[i].External && fs[j].External })
 	}
 	return p, nil

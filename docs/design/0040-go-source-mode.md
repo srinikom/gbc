@@ -1603,7 +1603,7 @@ like any standard-library function GBC does not provide.
 | `TestMain` | `func TestMain(m *testing.M)` with `m.Run()`; the exit status is `m.Run`'s result, or `os.Exit`'s | T4 |
 | flags | `-run REGEXP` (with `/` for subtests), `-v`, `-bench REGEXP`, `-benchmem`, `-short` (`testing.Short`), `-leakcheck` (gbc's own) | T4, T7, T10 |
 | benchmarks | `func BenchmarkXxx(b *testing.B)`: `b.N`, `b.Loop`, `b.ResetTimer`, `b.StartTimer`, `b.StopTimer`, `b.ReportAllocs`, `b.Run`, the `T` reporting methods; `-benchmem` from GBC's allocation counters | T7 |
-| fuzz targets | `func FuzzXxx(f *testing.F)`: `f.Add`, `f.Fuzz` run over the `f.Add` seeds and `testdata/fuzz/FuzzXxx/*` corpus files, as `go test` without `-fuzz`; no fuzzing engine | T8 |
+| fuzz targets | `func FuzzXxx(f *testing.F)`: `f.Add`, `f.Fuzz` run over the `f.Add` seeds and `testdata/fuzz/FuzzXxx/*` corpus files, as `go test` without `-fuzz`; no fuzzing engine; `F` has `T`'s reporting methods, `Helper`, `Cleanup`, `Skip*`, `Failed`, `Name`, `TempDir`, `Setenv` (T8: "Fuzz targets as seed tests") | T8 |
 | packages | `testing/fstest` (`MapFS`, `TestFS`) and `testing/iotest` (`ErrReader`, `HalfReader`, `OneByteReader`, `DataErrReader`, `TimeoutReader`, `TruncateWriter`, `TestReader`) | T9 |
 | output | `go test`'s format: `--- FAIL: TestX (0.00s)`, `ok  pkg 0.012s`, `FAIL`, `PASS`, `=== RUN` with `-v`; exit status 1 on failure | T4 |
 
@@ -1760,8 +1760,8 @@ and checks that both fail alike.
 Limits: `-run` patterns with `/` (subtests) are rejected, since
 matching them needs regular expressions at run time and GBC's
 standard library has no `regexp` yet. Top-level names are matched
-when the runner is generated. Fuzz targets are discovered but not
-yet run (T8).
+when the runner is generated. Fuzz targets are run over their seed
+corpus since T8 ("Fuzz targets as seed tests").
 
 ### Examples (T5, 2026-12-04)
 
@@ -1848,6 +1848,105 @@ Not provided: `-bench` patterns with `/` (rejected, as for `-run`),
 `b.RunParallel`, `b.ReportMetric`, `-count` and `-cpu`, and the
 `testing.Benchmark` function.
 
+### Fuzz targets as seed tests (M52 T8, 2026-12-04)
+
+`gbc test` runs each `FuzzXxx(f *testing.F)` as `go test` does without
+`-fuzz`: the fuzz function runs once per seed, `f.Add`'s seeds first,
+then the files of `testdata/fuzz/FuzzXxx` in name order, each as a
+subtest named `FuzzXxx/seed#N` or `FuzzXxx/<file name>`. Targets run
+after the tests and before the examples, as in Go. There is no
+fuzzing engine: `gbc test -fuzz` is rejected ("-fuzz is not
+supported: fuzz targets run over their seed corpus only").
+
+**API** (decided by the human 2026-12-04, option (a)). Go's
+`f.Fuzz(ff any)` calls `ff` by reflection; GBC has none, and an
+assertion from `any` only borrows. GBC's `testing.F` therefore takes an
+adapter, followed by Go's (reflect's) names of the argument types:
+
+```go
+func (f mut[F]) Add(args ...any)
+func (f mut[F]) Fuzz(ff func(mut[T], ref[[]any]), types ...string) // //gbc:callsite
+```
+
+The type names are the closest form GBC accepts of the decided
+`Fuzz(ff func(mut[T], ref[[]any]))`: they let `Fuzz` check every seed
+before running any, with go test's messages, which the adapter alone
+could not. `Add` clones each argument (a type switch over the types
+fuzzing supports; any other panics with Go's `testing: unsupported type
+to Add T`). A `[]byte` is held in an `any` as a box (`*[]byte`), as GBC
+requires; `Fuzz` reports it as `[]uint8`, as Go does. `F` embeds
+`common`, so it has `T`'s reporting methods, `Helper`, `Cleanup`,
+`Skip*`, `Fail*`, `Failed`, `Name`, `TempDir` and `Setenv`; it
+satisfies `testing.TB`.
+
+**Lowering.** The translator (`internal/translate/fuzz.go`) writes the
+adapter around a literal passed to `f.Fuzz`; the user's literal is kept,
+its `*testing.T` parameter becoming `mut[testing.T]` as for a `t.Run`
+callback, and each value is asserted out of the slice and cloned, so
+the function owns its arguments as in Go:
+
+```go
+f.Fuzz(func(t *testing.T, s string, b []byte, n int) { body })
+// becomes
+f.Fuzz(func(gbcFuzzT mut[testing.T], gbcFuzzArgs ref[[]any]) { (func(t mut[testing.T], s string, b []byte, n int) { body })(gbcFuzzT, clone(*gbcFuzzArgs[0].(string)), clone(*gbcFuzzArgs[1].(*[]byte)), *gbcFuzzArgs[2].(int)) }, "string", "[]uint8", "int")
+```
+
+`f.Add`'s `[]byte` arguments become boxed clones (Add only reads them).
+GBC-syntax tests write the adapter themselves (testdata/gotest/fuzz/pass,
+`adapter_gbc_test.go`). The translator rejects, at Go positions:
+
+* a fuzz function that is not a literal in the call
+  (`f.Fuzz takes a function literal in GBC`);
+* an argument type other than `[]byte`, `string`, `bool`, `float64` and
+  the integer types (`byte` and `rune` included): `float32` (GBC has
+  none) and named types (Go panics at run time for those);
+* a fuzz function without a leading `*testing.T`, with results, or
+  variadic;
+* a use of the `F` inside the fuzz function (`f.Log is called inside the
+  fuzz function, which cannot borrow the F while F.Fuzz runs`): Go's
+  documentation forbids `*F` methods there (`f.Fail`, `f.Helper` and
+  `f.Skipped` panic), and GBC cannot lend `f` while `Fuzz` holds it;
+  `f.Name` and `f.Failed`, which Go allows, are rejected too.
+
+**Corpus files.** gbc test parses `testdata/fuzz/FuzzXxx/*` when it
+generates the runner (`internal/gotest/corpus.go`, a port of
+`internal/fuzz`'s "go test fuzz v1" decoder with its messages). The
+runner passes each file to `testing.InternalFuzzTarget{Name, F,
+Corpus}` as a `testing.CorpusEntry{Path, Values}` of literals
+(`&[]byte{...}` for bytes, `math.Float64frombits` for NaN, infinities
+and -0), or `{Path, Err}` with the unmarshal message. As in go test,
+`Fuzz` fails the target before running any seed when an `f.Add` seed has
+other types (`mismatched types in corpus entry: [int], want [string]`)
+or another number of values (`wrong number of values in corpus entry:
+2, want 1`), reported at the `f.Fuzz` line, or when corpus files are
+malformed (all of them listed, `"testdata/fuzz/FuzzX/bad": unmarshal:
+...`). A target that failed before `f.Fuzz` runs no seed; a second
+`f.Fuzz` panics as in Go.
+
+`-run` selects fuzz targets by their top-level name, and so all their
+seeds (patterns with `/` stay rejected). `-leakcheck` checks each
+target like a test.
+
+Test: `TestGbcTestFuzz` compares gbc test with go test (plain, `-v`,
+`-run`) on testdata/gotest/fuzz: seeds of every supported type, corpus
+files (one passing, one failing, a malformed one, one of the wrong
+type, one of every type), seeds failing with `t.Errorf` and `t.Fatalf`,
+a skipped seed, wrong types and counts in `f.Add`, a target failing
+before `f.Fuzz`, a target without seeds, subtests in a seed, a fuzz
+function that reads and changes the target's locals, `-leakcheck`
+clean, and the GBC twin written in the adapter form. go test runs with `-vet=off` there:
+vet rejects the mismatched `f.Add` calls at build time, and gbc test
+does not vet. Translator fail fixtures: `testdata/translate/fail/fuzz.go`
+and `fuzz_f_inside.go`.
+
+Not supported: `-fuzz` and the fuzzing engine (`-fuzztime`,
+`-fuzzminimizetime`, the cache in `$GOCACHE/fuzz`), `float32` arguments
+(and `float32`/`math.Float32frombits` values in corpus files, which
+fail the target with `gbc test: a float32 value is not supported`), a
+fuzz function passed as a variable or named function, and `-run`
+patterns selecting single seeds (`-run FuzzX/seed#1`: patterns with `/`
+are rejected).
+
 ### Leak check per test (T10, 2026-12-04)
 
 `gbc test -leakcheck` passes `-test.leakcheck` to the binary. Then
@@ -1887,12 +1986,13 @@ files), `build-failed` or `setup-failed` (gbc test could not build the
 tests, with its messages), `go-build-failed` or `crash`.
 
 * `TestGoTestParity` (make check) runs it over every Go-source fixture
-  module with tests. Two packages differ on purpose and are listed with
+  module with tests. One package differs on purpose and is listed with
   the exact differences: testdata/gotest/files (a `gbc`-tagged test
-  file replaces its Go twin) and testdata/gotest/discover (its fuzz
-  target needs `testing.F`, T8). The other 14 packages of the 12
-  fixture modules are equal: 3 have no test files, and both commands
-  reject discover/badsig's test with the wrong signature.
+  file replaces its Go twin). testdata/gotest/discover, listed until
+  T8 because its fuzz target needed `testing.F`, is equal since. The
+  other 18 packages of the 14 fixture modules are equal: 3 have no
+  test files, and both commands reject discover/badsig's test with the
+  wrong signature.
 * The ecosystem harness (`make ecosystem`) records each corpus
   package's parity as the manifest's second column (`tests:same`,
   `tests:differ`, `tests:none`, `tests:blocked:REASON` classified as

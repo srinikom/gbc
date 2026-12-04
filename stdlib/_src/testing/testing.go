@@ -446,7 +446,7 @@ func leakReport(name ref[string], report ref[string], n int64, d time.Duration) 
 // verbosely), prints PASS or FAIL, and exits with status 1 on failure,
 // as a go test binary does.
 func Main(tests []InternalTest) {
-	m := MainStart("", tests, nil, nil)
+	m := MainStart("", tests, nil, nil, nil)
 	os.Exit(m.Run())
 }
 
@@ -455,23 +455,29 @@ type M struct {
 	importPath string
 	tests      []InternalTest
 	benchmarks []InternalBenchmark
+	fuzz       []InternalFuzzTarget
 	examples   []InternalExample
 	exitCode   int
 }
 
-// MainStart prepares the tests, benchmarks and examples of the package
-// importPath for TestMain (gbc test's runner). The benchmarks are those
-// -bench selected (the runner is generated after matching).
-func MainStart(importPath string, tests []InternalTest, benchmarks []InternalBenchmark, examples []InternalExample) M {
-	return M{importPath: importPath, tests: tests, benchmarks: benchmarks, examples: examples}
+// MainStart prepares the tests, benchmarks, fuzz targets and examples
+// of the package importPath for TestMain (gbc test's runner), in Go's
+// argument order. The benchmarks are those -bench selected (the runner
+// is generated after matching).
+func MainStart(importPath string, tests []InternalTest, benchmarks []InternalBenchmark, fuzzTargets []InternalFuzzTarget, examples []InternalExample) M {
+	return M{importPath: importPath, tests: tests, benchmarks: benchmarks, fuzz: fuzzTargets, examples: examples}
 }
 
-// Run runs the tests, then the examples, then the benchmarks, prints
-// PASS or FAIL, and returns the exit code (0 or 1) for os.Exit.
+// Run runs the tests, the fuzz targets (over their seed corpus), the
+// examples, then the benchmarks, as go test does, prints PASS or FAIL,
+// and returns the exit code (0 or 1) for os.Exit.
 func (m mut[M]) Run() int {
 	chatty := flag(&"v")
-	ran := len(m.tests) > 0 || len(m.examples) > 0
+	ran := len(m.tests) > 0 || len(m.fuzz) > 0 || len(m.examples) > 0
 	ok := RunTests(take(m.tests), chatty)
+	if !RunFuzzTargets(take(m.fuzz), chatty) {
+		ok = false
+	}
 	if !RunExamples(take(m.examples), chatty) {
 		ok = false
 	}
