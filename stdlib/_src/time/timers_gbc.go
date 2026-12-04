@@ -1,3 +1,5 @@
+//go:build gbc
+
 // Timers and tickers (docs/design/0035-time-timers-context.md decisions
 // 4 and 5): entries of the runtime's timer heap (runtime/gbc_rt.h,
 // gbc_timer) that send the current time on their channel without
@@ -11,7 +13,6 @@
 package time
 
 // Externs (runtime/gbc_std.h); a timer handle is the runtime's pointer.
-func monoStart() int64                      // the monotonic reading at the first use, minus 1
 func timerNew(d, period int64) int64        // a channel timer; the owner's handle
 func timerNewFunc(d int64, f *func()) int64 // an AfterFunc timer; the owner's handle
 func timerChan(r int64) chan Time           // a new handle of a channel timer's channel

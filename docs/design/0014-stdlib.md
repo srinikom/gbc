@@ -296,7 +296,16 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   offset is guarded with `//gbc:guards`; `newFS`, called by generated
   code and moving the embedded strings in, stays GBC in `newfs_gbc.go`
   (its Go twin pins the same modes); `Sys`, which Go's `fs.FileInfo`
-  has and GBC's lacks, is in a `!gbc` file.
+  has and GBC's lacks, is in a `!gbc` file. `time`: durations, calendar
+  time, formatting, parsing and the zoneinfo reader are Go; the process-
+  wide zone table (an `rwmutex`, which Go source cannot declare: 0042)
+  and the functions that lock it are in `zones_gbc.go`, with a Go twin
+  using `sync.RWMutex` for `go vet`; timers, tickers and `AfterFunc`
+  (owning closures, destructors, runtime handles) are in
+  `timers_gbc.go`. `context` and `bufio` stay GBC: `Context` is a
+  `cloneable` interface whose `Value` returns `ref[any]`, and bufio's
+  types borrow an `io.Reader` or `io.Writer` (`ref[io.Reader, a]`),
+  which `//gbc:borrows` does not cover.
 
 ## Verification
 
