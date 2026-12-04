@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Constraints that refer to type parameters (docs/design/0026-borrowing-

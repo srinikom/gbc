@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // fmt function values (docs/design/0032-shared-closures.md decision 5):

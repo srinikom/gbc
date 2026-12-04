@@ -4,33 +4,30 @@ import "fmt"
 
 // Ownership errors for interfaces (docs/design/0005-interfaces.md):
 // borrowed interfaces and assertions hold loans; owned interfaces move.
+// References to locals that outlive them and a mutable type switch:
+// gbcsyntax/fail/interfaces_gbc.go.
 
 type Shape interface {
 	Area() float64
-	Scale(mut, f float64)
+	//gbc:mut
+	Scale(f float64)
 }
 
 type Circle struct{ R float64 }
 
-func (c ref[Circle]) Area() float64   { return c.R }
-func (c mut[Circle]) Scale(f float64) { c.R *= f }
-
-func escape() ref[Shape] {
-	c := Circle{1}
-	return &c // ERROR lifetime "cannot return a reference to local variable c"
-}
-
-func pick(s ref[Shape]) ref[Circle] { return s.(Circle) } // ok: borrows from the parameter
+func (c *Circle) Area() float64   { return c.R }
+func (c *Circle) Scale(f float64) { c.R *= f }
 
 func writeWhileBorrowed() {
 	c := Circle{1}
-	var r ref[Shape] = &c
+	r := &c
 	c.R = 2 // ERROR borrow "cannot assign to c.R because it is borrowed"
 	fmt.Println(r.Area())
 }
 
 func useAfterBoxMoved() {
 	o := &Circle{2}
+	//gbc:move
 	var s Shape = o
 	fmt.Println(o.R) // ERROR move "use of moved value: o"
 	_ = s
@@ -38,13 +35,14 @@ func useAfterBoxMoved() {
 
 func reassignWhileAsserted() {
 	var s Shape = &Circle{3}
-	k := s.(Circle)
+	k := s.(*Circle)
 	s = &Circle{4} // ERROR borrow "cannot assign to s because it is borrowed"
 	fmt.Println(k.R)
 }
 
 func useAfterIfaceMoved() {
 	var s Shape = &Circle{1}
+	//gbc:move
 	g := s
 	s.Scale(2) // ERROR move "use of moved value: s"
 	_ = g
@@ -52,43 +50,27 @@ func useAfterIfaceMoved() {
 
 func mutateWhileShared() {
 	var s Shape = &Circle{1}
-	v := &s
+	look := func() { fmt.Println(s.Area()) }
 	s.Scale(2) // ERROR borrow "cannot borrow s as mutable because it is also borrowed as shared"
-	fmt.Println(v.Area())
-}
-
-func readWhileSwitchMut() {
-	var s Shape = &Circle{1}
-	switch w := mut(s).(type) {
-	case Circle:
-		fmt.Println(s.Area()) // ERROR borrow "cannot use s because it is mutably borrowed"
-		w.R = 1
-	}
-}
-
-func outlives() {
-	var r ref[Shape]
-	{
-		d := Circle{1}
-		r = &d // ERROR lifetime "d does not live long enough"
-	}
-	fmt.Println(r.Area())
+	look()
 }
 
 func sliceElemWhileBorrowed() {
 	shapes := []Shape{&Circle{1}}
-	first := &shapes[0]
+	first := func() float64 { return shapes[0].Area() }
 	shapes = append(shapes, &Circle{2}) // ERROR borrow "cannot assign to shapes because it is borrowed"
-	fmt.Println(first.Area())
+	fmt.Println(first())
 }
 
-func scaleThroughView(v view[Shape]) {
+//gbc:param v=view
+func scaleThroughView(v []Shape) {
 	v[0].Scale(2) // ERROR mutability "cannot borrow elements of v as mutable: v is a shared view"
 }
 
 type Holder struct{ S Shape }
 
-func moveOutOfRef(h ref[Holder]) Shape {
+func moveOutOfRef(h *Holder) Shape {
+	//gbc:move
 	return h.S // ERROR move "cannot move out of h.S, which is behind a reference"
 }
 

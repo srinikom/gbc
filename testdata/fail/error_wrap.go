@@ -15,7 +15,7 @@ func mk() error { return errors.New("made") }
 var ErrOK = fmt.Errorf("ok: %w", ErrBase)
 var ErrBad = fmt.Errorf("bad: %w", mk()) // ERROR send "can wrap with %w only errors.New/fmt.Errorf values or package-level errors"
 
-func use(e ref[error]) {}
+func use(e error) {}
 
 func main() {
 	a := errors.New("a")
@@ -25,7 +25,7 @@ func main() {
 	c := errors.New("c")
 	_ = fmt.Errorf("x: %w", &c) // ERROR type "%w needs an owned error"
 	e := errors.New("e")
-	fmt.Printf("%w\n", e) // ERROR type "only fmt.Errorf wraps errors"
+	fmt.Printf("%w\n", e)       // ERROR type "only fmt.Errorf wraps errors"
 	_ = fmt.Errorf("x: %w", 42) // ERROR type "cannot use 42"
-	use(&ErrOK)
+	use(ErrOK)
 }

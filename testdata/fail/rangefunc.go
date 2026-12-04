@@ -1,8 +1,9 @@
 package main
 
-// Range over functions (docs/design/0034-iterators.md): the iteration
-// variables an iterator allows, deferred calls in the body that would
-// outlive the body's variables, results without zero values, iter.Pull.
+// Range over functions (docs/design/0034-iterators.md): deferred calls in
+// the body that would outlive the body's variables, results without zero
+// values, iter.Pull. The number of iteration variables an iterator allows
+// (a rule Go enforces itself): gbcsyntax/fail/rangefunc_gbc.go.
 
 import (
 	"fmt"
@@ -11,20 +12,12 @@ import (
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() {}
+//gbc:drop
+func (r *Res) Drop() {}
 
 func one(yield func(int) bool) {}
 
-func none(yield func() bool) {}
-
-func vars() {
-	for a, b := range one { // ERROR type "range over one permits only one iteration variable"
-		fmt.Println(a, b)
-	}
-	for a := range none { // ERROR type "range over none permits no iteration variables"
-		fmt.Println(a)
-	}
-}
+func show(xs ...int) { fmt.Println(xs) }
 
 func deferBodyVar() {
 	for x := range one {
@@ -34,7 +27,7 @@ func deferBodyVar() {
 
 func deferVariadic(xs []int) {
 	for range one {
-		defer fmt.Println(xs...) // ERROR unsupported "a call with a ... argument is not supported"
+		defer show(xs...) // ERROR unsupported "a call with a ... argument is not supported"
 	}
 }
 
@@ -49,7 +42,5 @@ func pull(seq iter.Seq[int]) {
 	next, stop := iter.Pull(seq) // ERROR unsupported "iter.Pull is not supported (package iter provides the types Seq and Seq2"
 	_, _ = next, stop
 }
-
-func pullType(p iter.Pull[int]) {} // ERROR unsupported "iter.Pull is not supported"
 
 func main() {}

@@ -2,26 +2,22 @@ package main
 
 import "fmt"
 
-// Errors for method values (docs/design/0006-method-values.md).
+// Errors for method values (docs/design/0006-method-values.md). Owning
+// method values and a method value of a temporary:
+// gbcsyntax/fail/method_values_gbc.go.
 
 type Counter struct{ N int }
 
-func (c mut[Counter]) Inc()        { c.N++ }
-func (c ref[Counter]) Get() int    { return c.N }
-func (c mut[Counter]) Drop()       {}
-func (c ref[Counter]) P() ref[int] { return &c.N }
+func (c *Counter) Inc()     { c.N++ }
+func (c *Counter) Get() int { return c.N }
 
-type Log struct{ Lines []string }
+//gbc:drop
+func (c *Counter) Drop() {}
 
-func (l mut[Log]) Write(s string) { l.Lines = append(l.Lines, s) }
-
-type S struct{ name string }
-
-func (s S) Hello() {}
-
-type Shape interface{ Scale(mut, f float64) }
-
-func newCounter() Counter { return Counter{} }
+type Shape interface {
+	//gbc:mut
+	Scale(f float64)
+}
 
 func writeWhileCaptured() {
 	c := Counter{}
@@ -46,18 +42,6 @@ func outlivesReceiver() {
 	f()
 }
 
-func useAfterOwned() {
-	lg := Log{}
-	w := &lg.Write
-	fmt.Println(lg.Lines) // ERROR move "use of moved value: lg"
-	w("x")
-}
-
-func temporaryReceiver() {
-	t := newCounter().Get // ERROR lifetime "temporary value dropped while borrowed"
-	fmt.Println(t())
-}
-
 func elementWhileGrowing() {
 	cs := []Counter{{1}}
 	ci := cs[0].Inc
@@ -70,10 +54,6 @@ func ifaceReassigned() {
 	sc := s.Scale
 	s = nil // ERROR borrow "cannot assign to s because it is borrowed"
 	sc(2)
-}
-
-func ownedMoveOutOfRef(r mut[Log]) *func(string) {
-	return &r.Write // ERROR move "cannot move out of *r, which is behind a reference"
 }
 
 func main() {}

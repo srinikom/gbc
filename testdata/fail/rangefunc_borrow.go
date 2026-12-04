@@ -12,21 +12,14 @@ import (
 	"iter"
 )
 
-type List[T any] struct{ head *element[T] }
+type List struct{ items []int }
 
-type element[T any] struct {
-	next *element[T]
-	val  T
-}
+func (lst *List) Push(v int) { lst.items = append(lst.items, v) }
 
-func (lst mut[List[T]]) Push(v T) {
-	lst.head = &element[T]{next: take(lst.head), val: v}
-}
-
-func (lst ref[List[T]]) All() iter.Seq[ref[T]] {
-	return func(yield func(ref[T]) bool) {
-		for e := &lst.head; *e != nil; e = &(*e).next {
-			if !yield(&(*e).val) {
+func (lst *List) All() iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for _, v := range lst.items {
+			if !yield(v) {
 				return
 			}
 		}
@@ -34,10 +27,10 @@ func (lst ref[List[T]]) All() iter.Seq[ref[T]] {
 }
 
 func mutate() {
-	var lst List[int]
+	var lst List
 	lst.Push(1)
 	for v := range lst.All() { // ERROR borrow "cannot borrow lst as mutable because it is also borrowed as shared"
-		lst.Push(*v)
+		lst.Push(v)
 	}
 }
 
@@ -50,6 +43,7 @@ func store() {
 	saved(1)
 }
 
+//gbc:param xs=own
 func leak(xs []int) iter.Seq[int] {
 	return func(yield func(int) bool) { // ERROR lifetime "cannot return a reference to xs: parameter xs is owned by this function and destroyed when it returns"
 		for _, x := range xs {
@@ -70,6 +64,7 @@ func leakLocal() iter.Seq[int] {
 func moveOuter() {
 	s := "outer"
 	for range one {
+		//gbc:move
 		t := s // ERROR move "cannot move captured variable s out of a borrowing closure"
 		fmt.Println(t)
 	}
