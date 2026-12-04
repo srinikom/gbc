@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // %T of GBC-only types prints their GBC spelling (M22,

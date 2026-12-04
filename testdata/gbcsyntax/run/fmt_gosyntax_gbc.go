@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // %#v where GBC differs from Go by design (M22,

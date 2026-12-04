@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 import "fmt"
@@ -8,16 +9,17 @@ type Account struct {
 	History []int
 }
 
-func (a mut[Account]) Deposit(n int) {
+func (a *Account) Deposit(n int) {
 	a.Balance += n
 	a.History = append(a.History, n)
 }
 
-func (a ref[Account]) Report() string {
+func (a *Account) Report() string {
 	return fmt.Sprintf("%s: %d after %d ops", a.Owner, a.Balance, len(a.History))
 }
 
-func largest(xs ref[[]int]) ref[int] {
+//gbc:result borrows(xs)
+func largest(xs *[]int) *int {
 	best := &(*xs)[0]
 	for i := range *xs {
 		if (*xs)[i] > *best {
@@ -27,11 +29,11 @@ func largest(xs ref[[]int]) ref[int] {
 	return best
 }
 
-func ownerOf(a ref[Account]) ref[string] { return &a.Owner }
+func ownerOf(a *Account) *string { return &a.Owner }
 
-func bump(n mut[int]) { *n += 1 }
+func bump(n *int) { *n += 1 }
 
-func twice(a mut[Account]) {
+func twice(a *Account) {
 	a.Deposit(1) // implicit reborrow keeps `a` usable
 	a.Deposit(2)
 }
@@ -41,7 +43,7 @@ type Pair struct{ L, R int }
 func main() {
 	acct := Account{Owner: "bob"}
 	acct.Deposit(10)
-	twice(mut(acct))
+	twice(&acct)
 	fmt.Println(acct.Report())
 	// non-lexical lifetimes: the shared borrow ends after its last use
 	r := &acct
@@ -58,8 +60,8 @@ func main() {
 	fmt.Println(*name)
 	// disjoint fields can be borrowed independently
 	p := Pair{1, 2}
-	l := mut(p.L)
-	rr := mut(p.R)
+	l := &p.L
+	rr := &p.R
 	bump(l)
 	bump(rr)
 	bump(l)
@@ -67,8 +69,8 @@ func main() {
 	// many shared borrows at once
 	a1, a2 := &p, &p
 	fmt.Println(a1.L+a2.R, p.L)
-	// mut[T] coerces to ref[T]
-	m := mut(acct)
+	// a mutable borrow also reads
+	m := &acct
 	fmt.Println(m.Report())
 	m.Deposit(1)
 	fmt.Println(acct.Balance)
@@ -82,7 +84,7 @@ func main() {
 	fmt.Println(total, len(xs))
 	// reborrow through a mutable reference
 	n := 5
-	pn := mut(n)
+	pn := &n
 	bump(pn)
 	*pn *= 2
 	fmt.Println(n)

@@ -7,7 +7,8 @@ type File struct {
 	ID   int
 }
 
-func (f mut[File]) Drop() {
+//gbc:drop
+func (f *File) Drop() {
 	fmt.Println("close", f.Name, f.ID)
 }
 
@@ -41,6 +42,7 @@ func loop() {
 	}
 }
 
+//gbc:param f=own
 func pass(f File) {
 	fmt.Println("got", f.Name)
 }
@@ -61,5 +63,6 @@ func main() {
 	s = append(s, open("s0", 0))
 	s = append(s, open("s1", 1))
 	x = open("x2", 9) // old x is destroyed first
+	_ = x
 	fmt.Println("end of main")
 }

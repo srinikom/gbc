@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Returning what a borrowing closure parameter returns: the result

@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 import "fmt"
@@ -7,6 +8,7 @@ type Resource struct {
 	Data []int
 }
 
+//gbc:param r=own
 func consume(r Resource) int { return len(r.Data) }
 
 func produce(name string, n int) Resource {
@@ -44,7 +46,7 @@ func main() {
 	// conditional move: cleanup at the join must not double free
 	s := "maybe"
 	for i := 0; i < 3; i++ {
-		t := clone(s)
+		t := s
 		if i == 1 {
 			u := t
 			fmt.Println("moved", u)

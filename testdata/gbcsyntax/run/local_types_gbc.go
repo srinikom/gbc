@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Local types with GBC features (docs/design/0033-go-language-gaps.md

@@ -157,10 +157,10 @@ programs and translated programs compile. `%T` of GBC-only types and
   `testdata/fail/multi_value_args_move.go`.
 * `testdata/run/fmt_verbs.go` (`// gocompat`): `%T`, `*` widths and
   precisions, the space and `#` flags, `%U`, with constant and run-time
-  formats; `testdata/run/fmt_types_gbc.go`: `%T` of GBC-only types;
+  formats; `testdata/gbcsyntax/run/fmt_types_gbc.go`: `%T` of GBC-only types;
   `testdata/fail/fmt_verbs.go`: non-integer `*` operands.
 * `testdata/run/fmt_gosyntax.go` (`// gocompat`) and
-  `testdata/run/fmt_gosyntax_gbc.go`: `%#v`.
+  `testdata/gbcsyntax/run/fmt_gosyntax_gbc.go`: `%#v`.
 * `TestStdDifferentialFmt`: every flag, width and precision combination
   (including `%#v` and `*` operands) for integers, floats and strings,
   ~80k lines compared with Go.
