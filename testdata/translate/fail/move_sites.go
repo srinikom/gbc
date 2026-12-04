@@ -25,11 +25,20 @@ func nameOf(p *Point) string {
 	return p.Name // CANNOT "cannot move out of p.Name, which is behind a reference"
 }
 
+// a marked move of a type parameter's value: T stays any (without the
+// directive the translator would constrain it copyable)
+//
+//gbc:param xs=own
+func first[T any](xs []T) T {
+	//gbc:move
+	return xs[0] // CANNOT "cannot move out of element xs[_] of a slice or array (type parameter T"
+}
+
 func main() {
 	s := "hello"
 	//gbc:move
 	t := s
-	fmt.Println(t, s) // CANNOT "use of moved value: s (moved at line 31, //gbc:move)"
+	fmt.Println(t, s) // CANNOT "use of moved value: s (moved at line 40, //gbc:move)"
 
 	p := Point{1, 2, "p"}
 	//gbc:move
@@ -51,7 +60,7 @@ func main() {
 	fmt.Println(keep(r))
 	fmt.Println(r.Name) // CANNOT "use of moved value: r"
 	pt := Point{Name: "pt"}
-	fmt.Println(nameOf(&pt))
+	fmt.Println(nameOf(&pt), first([]string{"e"}))
 
 	// without the directive the translator copies (exact clones)
 	u := "copied"

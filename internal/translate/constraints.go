@@ -35,8 +35,8 @@ func (t *translator) copyableRepair(pos token.Pos, msg string) bool {
 		return false
 	}
 	tp := t.tparamAt(pos, name)
-	if tp == nil {
-		return false
+	if tp == nil || t.moveSite(pos) {
+		return false // //gbc:move: the move stands, T stays any
 	}
 	return t.markCopyable(tp)
 }
