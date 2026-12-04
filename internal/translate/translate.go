@@ -41,6 +41,13 @@ type Options struct {
 	// Pin lists, in Result.Pins, //gbc:param and //gbc:recv pins of the
 	// inferred modes of exported API (gbc translate -pin, M48 T21)
 	Pin bool
+	// Cache, with BottomUp, keeps each package's analysis (pkgcache.go,
+	// M49 T5-T6); ToolID identifies the translator in its keys.
+	Cache  Cache
+	ToolID string
+	// Trace, if set, receives the bottom-up driver's cache hits,
+	// analyses and exported API changes (gbc build -x).
+	Trace func(string)
 	// noStale skips the stale-directive check (its own re-translations)
 	noStale bool
 	// imports are the summaries of already analysed imports, by import
@@ -110,9 +117,18 @@ type Result struct {
 	// Summaries are the translated packages' summaries, in package order
 	// (summary.go, M49 T2).
 	Summaries []*Summary
+	// Analysed lists the packages BottomUp analysed rather than took
+	// from Options.Cache, in dependency order.
+	Analysed []string
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
+
+func (o Options) trace(format string, args ...any) {
+	if o.Trace != nil {
+		o.Trace(fmt.Sprintf(format, args...))
+	}
+}
 
 // Translate translates a package given as files of one directory or as a
 // directory, together with every package of its module that it imports

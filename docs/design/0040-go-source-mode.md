@@ -1664,6 +1664,34 @@ Fixtures:
   now owned. Its test expects that, and the program prints what Go
   prints.
 
+### Exported API stability (T5, 2026-12-04)
+
+With `Options.Cache` (`pkgcache.go`), `BottomUp` keys each package's
+analysis by what it reads:
+* its Go files and the gbc-tagged files beside them;
+* the module's `go.mod` and `gbc.hints`;
+* its direct imports' summary hashes;
+* the tool (`Options.ToolID`) and the flags.
+
+The two kinds of change behave differently:
+* **Body-only change.** A change that leaves the package's summary as it
+  was re-analyses that package alone. Its importers' keys are
+  unchanged, so they come from the cache.
+* **Exported mode change.** A body change that changes an exported mode
+  changes the summary, and so every importer's key. It is reported
+  through `Options.Trace`, which `gbc build -x` prints (T6): "exported
+  API of example.com/api/lib changed (Sum: Sum(xs mutview[int]) int,
+  was Sum(xs view[int]) int): its importers are analysed again". The
+  comparison is with the package's last summary, kept under its own
+  key.
+
+`//gbc:param` pins (`gbc translate -pin`) keep a signature from
+following its body.
+
+`TestAPIStability` runs cold, warm, body-only change and API change.
+It checks which packages were analysed and the report, and compares
+each result with a whole-program translation.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

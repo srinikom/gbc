@@ -80,11 +80,12 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (
 				sub = append(sub, pkgs[k])
 			}
 		}
-		o := opts
-		o.imports = sums
-		res, err := translatePkgs(mod, sub, srcs, o, p.files)
+		res, hit, err := analyse(mod, pkgs, sub, imports[i], p, srcs, opts, sums)
 		if err != nil {
 			return nil, err
+		}
+		if !hit {
+			out.Analysed = append(out.Analysed, p.path)
 		}
 		// an import's diagnostics were reported with its own analysis;
 		// one that appears only now (in either package) is kept
@@ -109,9 +110,6 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (
 		}
 		for _, s := range res.Summaries {
 			if s.Package == p.path {
-				if _, err := s.Encode(); err != nil {
-					return nil, err
-				}
 				out.Summaries = append(out.Summaries, s)
 				sums[p.path] = s
 			}
@@ -135,6 +133,59 @@ func dedupSorted(xs []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// analyse analyses package p (with its local imports sub, those it
+// imports directly being direct) or takes its analysis from
+// opts.Cache. The cached Result holds p's own lowered files and summary.
+func analyse(mod module, pkgs, sub []srcPkg, direct []int, p srcPkg, srcs map[string][]byte, opts Options, sums map[string]*Summary) (*Result, bool, error) {
+	key := ""
+	if opts.Cache != nil {
+		key = pkgKey(mod, pkgs, direct, p, srcs, opts, sums)
+	}
+	if key != "" {
+		if b, ok := opts.Cache.Get("pkg-" + key); ok {
+			if res, err := decodePkgEntry(b, srcs); err == nil {
+				opts.trace("summary cache hit  %s (%s)", p.path, key[:16])
+				return res, true, nil
+			}
+		}
+	}
+	o := opts
+	o.imports = sums
+	res, err := translatePkgs(mod, sub, srcs, o, p.files)
+	if err != nil {
+		return nil, false, err
+	}
+	var own *Summary
+	for _, s := range res.Summaries {
+		if s.Package == p.path {
+			if _, err := s.Encode(); err != nil {
+				return nil, false, err
+			}
+			own = s
+		}
+	}
+	if opts.Cache == nil || own == nil || !res.OK() {
+		return res, false, nil
+	}
+	// exported API stability (M49 T5): a summary that differs from the
+	// package's last one makes its importers' keys change
+	lastKey := "last-" + flagsKey(opts, p.path)
+	if b, ok := opts.Cache.Get(lastKey); ok {
+		if last, err := DecodeSummary(b); err == nil && last.Hash != own.Hash {
+			opts.trace("exported API of %s changed (%s): its importers are analysed again", p.path, summaryDiff(last, own))
+		}
+	}
+	enc, _ := own.Encode()
+	opts.Cache.Put(lastKey, enc)
+	if key != "" {
+		if b, err := encodePkgEntry(res, p.path); err == nil {
+			opts.Cache.Put("pkg-"+key, b)
+		}
+	}
+	opts.trace("analysed %s", p.path)
+	return res, false, nil
 }
 
 // summaryChanged starts the error for an analysis that changes an

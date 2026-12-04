@@ -389,6 +389,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestAPIStability` (M49 T5, internal/translate): a body-only change
+  re-analyses only its package; an exported mode change is reported and
+  re-analyses the importers.
   `TestBottomUp`, `TestBottomUpReadsSummaries` (M49 T3,
   internal/translate): the bottom-up driver translates every module
   fixture as the whole-program analysis does, and reads its imports'
