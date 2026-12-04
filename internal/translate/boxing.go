@@ -261,8 +261,14 @@ func (t *translator) borrowedIfaceArg(e ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	switch unparen(e).(type) {
+	switch x := unparen(e).(type) {
 	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
+	case *ast.CompositeLit:
+		// T{...}: hoisted into a temporary that is borrowed, like a
+		// variable (boxing it as well gave &&_t1)
+		if x.Type == nil {
+			return false
+		}
 	default:
 		return false // a temporary: boxed
 	}

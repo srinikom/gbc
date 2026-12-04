@@ -138,3 +138,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: //gbc:result borrows(x) suggested only where it is accepted
 - Found by `make ecosystem` (M50 T13): `gbc translate -w` inserted `//gbc:result borrows(id)` on oklog/ulid (id an array) and `borrows(slice)` on sergi/go-diff (slice reassigned in the function), which the directive check then rejected. Fix: resultBorrowsHint (translate/suggest.go) applies planResultBorrows' conditions: a pointer or slice parameter, a non-generic function, not stored or reassigned.
 - Regression: `TestResultBorrowsHintValid` (internal/translate/stmtfix_test.go; fails without the fix); `go test ./internal/translate ./internal/gosrc ./cmd/gbc` ok.
+
+### 2026-12-04: a composite literal passed to a borrowed interface parameter
+- Found while probing M49 T4: `show(Zero{})`, where `show` borrows its interface parameter (`ref[Namer]`), lowered to the invalid `_t1 := Zero{}; show(&&_t1)` (`&mut(_t1)` for `mut[I]`): the literal was both boxed (`&Zero{}`) and hoisted into a borrowed temporary. Fix: borrowedIfaceArg (translate/boxing.go) treats a typed composite literal like a variable, so it is only hoisted and borrowed (GBC converts `&_t1` to `ref[I]`, 0005).
+- Regression: `TestBorrowedIfaceLiteral` (internal/gosrc/ifacelit_test.go; fails without the fix with "expected operand, found '&&'"); prints what go run prints. `go test ./internal/translate ./internal/gosrc` ok, go vet and gofmt clean.
