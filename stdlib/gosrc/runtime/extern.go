@@ -1,0 +1,13 @@
+//go:build !gbc
+
+package runtime
+
+// Go stand-ins for extern_gbc.go, which GBC compiles instead: the
+// externs are implemented by the GBC runtime (runtime/gbc_std.h), so
+// these only let go vet check the package.
+
+func gosched() { panic("runtime: gosched is implemented by the GBC runtime") }
+
+func numGoroutine() int64 { panic("runtime: numGoroutine is implemented by the GBC runtime") }
+
+func gomaxprocs() int64 { panic("runtime: gomaxprocs is implemented by the GBC runtime") }

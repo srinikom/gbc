@@ -316,6 +316,21 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   holds a `mutex[state]`, clones channel handles and returns an owning
   closure; `exec` moves out of fields and switches on borrowed
   interfaces).
+  Runtime-facing packages (M53 T5), decided per package:
+
+  | Package | Form | Why |
+  |---------|------|-----|
+  | `math`, `runtime` | Go, externs in `extern_gbc.go` | wrappers over libm and the scheduler; their Go twins call Go's `math` or panic |
+  | `syscall`, `time`, `os` externs | gbc-tagged `extern_gbc.go` (T4) | the runtime implements them (`runtime/gbc_std.h`) |
+  | `fmt`, `errors`, `sync`, `sync/atomic`, `iter` | compiler built-ins | implemented by the type checker, code generator and C runtime; there is no GBC source to convert |
+  | channels, goroutines, `select` | language | |
+  | `testing`, `testing/fstest`, `testing/iotest` | GBC | M52 is still changing them (`//gbc:callsite`, fuzz targets, parallel subtests); revisit at M52's close-out |
+  | `maps`, `context`, `bufio`, `os/exec`, `os/signal` | GBC | borrowed iterator elements, cloneable interfaces, interface borrows, moves out of fields (T3, T4) |
+  | `io/fs` | GBC | not in a wave; plain library code, a candidate for a later conversion |
+
+  So GBC syntax stays only in gbc-tagged files of converted packages
+  and in the packages marked GBC above, all inside the standard
+  library (externs are allowed only there).
 
 ## Verification
 
