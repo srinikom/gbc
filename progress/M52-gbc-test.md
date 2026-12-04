@@ -1,7 +1,7 @@
 # Progress: M52-gbc-test
 
 ## Current State  (rewritten each session)
-- Approved 2026-12-02 on branch `go-compatible-directives`; no task started. Work order on this branch (human, 2026-12-02): M47, M51, M48, M49, M50, M52, M53; M40-M42 stay with main.
+- T1 done (d10812c): API scope in 0040. Next: T2 (file selection).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q9).
@@ -20,3 +20,6 @@
 
 ### Session: 2026-12-02, planning
 - Planned in the Go source mode review; approved by the human.
+
+### Session: 2026-12-04, implementation
+- T1: scope recorded (d10812c).

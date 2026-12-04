@@ -5,8 +5,10 @@ tasks:
     deps: []
     acceptance:
       - "list recorded"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "d10812c: 0040 'gbc test scope (T1)': table of supported API by area (test functions, *testing.T methods, testing.TB, examples, TestMain, flags, benchmarks, fuzz seeds, testing/fstest, testing/iotest, output format) with the task implementing each, and the unsupported list (-fuzz, -cover, -race, -cpu, -shuffle, -json, quick, slogtest, httptest, Deadline, Chdir, Context, -count, RunParallel)"
+      - "list recorded: docs-only; the 2026-12-02 review's scope (T description) is the basis; the reporting family (Fail/Skip/Name) added as part of Error/Fatal/Log"
   - id: T2
     description: "File selection. `_test.go` files of the package (internal tests) and `package x_test` (external tests) with build constraints. Needs first: M47 T2."
     deps: []
