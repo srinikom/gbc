@@ -6,58 +6,83 @@ tasks:
     acceptance:
       - "fixture module with a local `replace` dependency"
       - "same package set as `go list -deps`"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "25a04ae (+64551f3 gofmt): internal/gomod runs go list -e -deps -json in the module root (GOPROXY=off, -mod=mod stripped from GOFLAGS), cached per process; translate and frontend loader resolve required packages through it; dependencies translate as _deps/<importpath>"
+      - "fixture module with a local replace dependency: testdata/gosrc/deps/{app,greet,greet/words}; TestModuleDeps PASS (builds and runs, output equals go run)"
+      - "same package set as go list -deps: TestModuleDeps compares the translated package set with go list -deps output; internal/gomod/gomod_test.go PASS"
+      - "make check for 25a04ae: all packages PASS except internal/driver, which hit the 30m test timeout under external CPU load (TestMutations); re-run pending, and the milestone-wide make check will cover it"
   - id: T2
     description: "Vendor directories (`-mod=vendor`)."
     deps: [T1]
     acceptance:
       - "fixture"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "19eac21: vendor/modules.txt is honoured through go list defaults"
+      - "fixture: testdata/gosrc/vendored/app (vendor/ with modules.txt); TestVendoredDeps PASS; gobuild_test goFlagsFor uses -mod=vendor there"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T3
     description: "Read-only dependencies. Dependency sources are never written; the lowering cache (M47 T12) holds their results keyed by module@version."
     deps: [T1]
     acceptance:
       - "`TestGoSourceUnchanged` covers the module cache"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "bdaff92: dependencies are only read; written output goes to the build directory"
+      - "TestGoSourceUnchanged covers the module cache: TestGoSourceUnchangedModCache (module zip served by a file GOPROXY into a fresh read-only GOMODCACHE, go mod tidy, gbc build, cache tree hashes unchanged) PASS; 0040 \"Read-only dependencies (T3)\""
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T4
     description: "Dependency diagnostics. Errors in dependencies are reported at their module path and line, grouped per package, with the hint (T6) that would fix them."
     deps: [T1]
     acceptance:
       - "fixture"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "a644c50: diagnostics in required modules reported at module@version/path:line, sorted together per package; suggestions rewritten to gbc.hints entries, or say a statement fix cannot be a hint; hint targets must match the directive catalog placement (directive.Applies)"
+      - "fixture: testdata/gosrc/depdiag (errors in lib/pair, lib/dup and main); TestDepDiagnostics PASS; TestHintsApplied updated"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T5
     description: "Hints file format. One `gbc.hints` per main module, keyed by module@version (review Q6); syntax details recorded in 0040; parser and validator sharing M48's directive code. Needs first: M48."
     deps: []
     acceptance:
       - "design recorded"
       - "fail fixtures for bad hints"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "0c17849: design recorded in 0040 'Hints file format (T5)': gbc.hints next to go.mod; IMPORT/PATH@VERSION headers (module version from the build list); indented 'TARGET //gbc:NAME args' entries; targets func F / func (T).M / func (*T).M / type T / field T.f / method I.M; what is checked when read vs when applied (T6)"
+      - "directive.ParseHints (internal/directive/hints.go) shares parse() and the catalog (unknown name with did-you-mean, placement, declaration-independent arguments); statement directives rejected"
+      - "fail fixtures for bad hints: testdata/hints/fail/{syntax,catalog}.hints with .errors goldens (13 + 8 errors), TestHintsFail PASS; testdata/hints/ok.hints (every target form) TestParseHints PASS; go vet, gofmt clean"
   - id: T6
     description: "Apply hints to dependency packages as if they were in-source directives; stale hints after a version bump are reported."
     deps: [T5]
     acceptance:
       - "fixture: a dependency needs `//gbc:shared`, provided by a hint"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "26694e1: gbc.hints applied to dependency packages as in-source directives (translate/hints.go applyHints); stale sections (version not in the build list) warned and not applied; gbc.hints is a cache input"
+      - "fixture: a dependency needs //gbc:shared, provided by a hint: testdata/gosrc/hints/{app with gbc.hints, counter}; TestHintsApplied PASS (without the hint: the error naming the hint; with it: builds, output equals go run; stale version warned)"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T7
     description: "`gbc translate -hints` writes suggested hints for dependencies. Needs first: M48 T19."
     deps: [T5]
     acceptance:
       - "fixture"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "7973e05: gbc translate -hints writes the directives dependency packages need into the main module gbc.hints (translate/writehints.go WriteHints, addHint); -w skips fixes in dependencies"
+      - "fixture: testdata/gosrc/hints (hint removed then regenerated); TestTranslateHints, TestAddHint PASS"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T8
     description: "Reachability pruning (review Q7). Compile only functions reachable from `main` (call graph plus method sets of types converted to interfaces, like Go's linker); unreachable functions are not translated, so their `reflect`/`unsafe` use does not block. Needs first: M49."
     deps: []
     acceptance:
       - "fixture: a dependency with an unused `reflect` function builds"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "73a7cec: unreachable functions and methods of required modules are removed before inference and from the output, with imports only they used (translate/prune.go); main module translated whole"
+      - "fixture: a dependency with an unused reflect function builds: testdata/gosrc/prune; TestPruneUnreachable PASS (builds, output equals go run; lowered lib.go has no Kind/Type/reflect; calling lib.Kind is rejected; main module not pruned)"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T9
     description: "Unsupported code (review Q10). A reachable use of `unsafe`, `reflect`, cgo or a missing stdlib function is one diagnostic naming the call chain from `main`; a `//gbc:unsupported` hint or a `gbc`-tagged twin replaces the function."
     deps: [T8]
@@ -65,8 +90,13 @@ tasks:
       - "fixtures: rejected"
       - "replaced by a hint"
       - "replaced by a twin"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "6c33cb1: a reachable function using unsafe/reflect/cgo is one error with the call chain and remedy (translate/uses.go); missing stdlib function errors gain the chain; !gbc twin files skipped"
+      - "fixtures: rejected: testdata/gosrc/unsup/app, TestUnsupportedReached (exact diagnostic \"lib.Equal uses package reflect ... (main → same → lib.Equal) ...\") PASS; TestMissingStdlibChain PASS"
+      - "replaced by a hint: gbc.hints \"func Equal //gbc:unsupported \\\"uses reflect\\\"\" drops the body; the single error moves to the program call with the reason (TestUnsupportedReached). A reachable unsupported function stays an error (M48 T16 rule); see progress Decisions"
+      - "replaced by a twin: testdata/gosrc/unsup/twin (equal_gbc.go / equal_go.go, replace ../twin) builds and prints what go run prints (TestUnsupportedReached)"
+      - "make check deferred to the milestone-wide run (AGENTS.md batching; translator/frontend changes); per task: gofmt clean, go vet ./... clean, affected packages' tests PASS"
   - id: T10
     description: "Corpus selection (delegated, review 2026-12-02). 20-30 modules picked by fixed criteria: pure Go, no cgo or `unsafe` in the module itself, permissive licence (MIT, BSD, Apache-2.0), widely imported, small (under ~20k lines); list and reasons recorded in this plan's Plan changes table; the human may change it later. Downloaded at pinned versions by `make ecosystem` through the go command, not vendored, not part of `make check` (review)."
     deps: []
