@@ -53,7 +53,7 @@ type Loader struct {
 	Missing map[string]string
 
 	modPath, modRoot string
-	modRequires      bool // go.mod requires modules: resolved with gomod (M50 T1)
+	modRequires      bool           // go.mod requires modules: resolved with gomod (M50 T1)
 	state            map[string]int // 1 loading, 2 loaded
 	byPath           map[string]*LoadedPackage
 	order            []*LoadedPackage
