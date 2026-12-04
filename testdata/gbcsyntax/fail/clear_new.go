@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // clear and new(expr) (docs/design/0033-go-language-gaps.md decisions 3

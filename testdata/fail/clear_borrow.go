@@ -9,7 +9,7 @@ import "fmt"
 func ranged() {
 	m := map[string]int{"a": 1}
 	for k := range m {
-		clear(mut(m)) // ERROR borrow "cannot borrow m as mutable because it is also borrowed as shared"
+		clear(m) // ERROR borrow "cannot borrow m as mutable because it is also borrowed as shared"
 		fmt.Println(k)
 	}
 }
@@ -17,12 +17,13 @@ func ranged() {
 func borrowed() {
 	s := []string{"a"}
 	first := &s[0]
-	clear(mut(s)) // ERROR borrow "cannot borrow s as mutable because it is also borrowed as shared"
+	clear(s) // ERROR borrow "cannot borrow s as mutable because it is also borrowed as shared"
 	fmt.Println(*first)
 }
 
 func moved() {
 	s := "x"
+	//gbc:move
 	p := new(s)
 	fmt.Println(s, *p) // ERROR move "use of moved value: s"
 }

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // mutex[T].LockChecked (M48 T9) gives the same exclusive guard as Lock:

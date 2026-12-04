@@ -5,9 +5,10 @@ type Counter struct {
 	Hist []int
 }
 
-func (c mut[Counter]) Inc() { c.N++ }
+func (c *Counter) Inc() { c.N++ }
 
-func (c ref[Counter]) Peek() ref[int] { return &c.N }
+//gbc:result borrows(c)
+func (c *Counter) Peek() *int { return &c.N }
 
 func main() {
 	c := Counter{}

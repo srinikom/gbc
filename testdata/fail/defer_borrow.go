@@ -2,7 +2,7 @@ package main
 
 import "fmt"
 
-func show(r ref[int]) { fmt.Println(*r) }
+func show(r *int) { fmt.Println(*r) }
 
 func main() {
 	x := 1

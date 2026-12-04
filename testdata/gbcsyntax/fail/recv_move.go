@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 type Wrap struct{ S string }
