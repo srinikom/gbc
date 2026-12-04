@@ -389,6 +389,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestBottomUp`, `TestBottomUpReadsSummaries` (M49 T3,
+  internal/translate): the bottom-up driver translates every module
+  fixture as the whole-program analysis does, and reads its imports'
+  summaries.
   `TestSummaryRoundTrip`, `TestSummaryContents` (M49 T2,
   internal/translate): package summaries are deterministic, round-trip,
   and are hash- and version-checked.

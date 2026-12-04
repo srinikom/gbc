@@ -118,9 +118,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   become an owned slice or a mutable view, `errors.As` only right
   after `var target T` as a whole `if` condition or `ok := ...` value
   and `Unwrap` methods only returning a receiver field (0028);
-  modules with local packages translate (M35, 0031) but third-party
-  imports are rejected, and a package's translation can depend on its
-  importers (whole-module analysis); `defer w.Flush()` becomes
+  modules with local packages translate (M35, 0031); a package's
+  translation no longer depends on its importers (M49 rules, 0040
+  "Implementation notes (M49)"), so an importer that uses a library
+  function as a value, aliases a library type under `-rc` or stores a
+  borrow in a library struct needs a directive in the library
+  (`//gbc:param NAME=own`, `//gbc:shared`, `//gbc:borrows`; a hint for
+  a dependency), and an exported pointer result is always `mut` (its
+  slice parameter a `mutview`, so callers holding only a view cannot
+  call it); interface parameter modes are still joined across packages
+  (M49 T4); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
   printing an interface value that holds a struct stored by value

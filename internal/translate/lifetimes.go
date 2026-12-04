@@ -74,6 +74,10 @@ func (t *translator) planBorrowStructs() {
 	for _, bs := range cands {
 		a := t.analyzeBorrowing(bs)
 		switch {
+		case len(a.borrows) == 0 && t.hasBorrowsDir(bs.obj) && bs.exportedField():
+			// importers may store borrowed data in an exported field
+			// (decided here, M49 rule 2)
+			t.borrowStructs[bs.obj] = bs
 		case len(a.borrows) == 0 && t.hasBorrowsDir(bs.obj):
 			t.dirErrorf(t.directives[t.borrowsDir[bs.obj]], "%s never stores borrowed data (a sub-slice, an address, or a constructor parameter) in its slice or pointer fields", bs.obj.Name())
 		case len(a.borrows) == 0:
@@ -322,6 +326,18 @@ func sortedFields(bs *borrowStruct) []int {
 // struct: owning stores too, nil comparisons, unset fields, zero values,
 // storage in slices, maps, boxes, channels, interfaces, owning closures
 // and goroutines, parameters and results, and type parameters.
+// exportedField reports whether a borrowing candidate field of bs is
+// exported, so importers can set it.
+func (bs *borrowStruct) exportedField() bool {
+	st := bs.obj.Type().Underlying().(*types.Struct)
+	for i := range bs.fields {
+		if st.Field(i).Exported() && bs.obj.Exported() {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 	a := &borrowAnalysis{bs: bs}
 	name := bs.obj.Name()
@@ -355,6 +371,13 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		}
 		switch t.storeKind(v, bs.fields[fi]) {
 		case storeBorrows:
+			// M49 rule 2 (human, 2026-12-04): whether a struct borrows
+			// is decided from its own package or by //gbc:borrows there;
+			// without the directive an importer's borrowed store does not
+			// make it borrow
+			if fi := t.fileIndex(v.Pos()); fi >= 0 && t.pkgs[t.pkgOfFile[fi]] != bs.obj.Pkg() && !t.hasBorrowsDir(bs.obj) {
+				return
+			}
 			a.borrows = append(a.borrows, v)
 		case storeOwns:
 			owns = append(owns, owning{v, fi})
@@ -972,9 +995,22 @@ func (t *translator) derivedFrom(e ast.Expr, recv *types.Var, body *ast.BlockStm
 
 // resultWritten reports whether a caller writes through result i of fn
 // (v, ... := x.M(); *v = ..., v[i] = ..., v.f = ..., ++ and op=).
+//
+// Only fn's own package counts (M49 rule 2, human 2026-12-04): an
+// importer's writes do not change fn. Conservatively, a pointer result
+// of fn's exported API in an importable package is written (mut), since
+// an importer may write through it.
 func (t *translator) resultWritten(fn *types.Func, i int) bool {
+	if t.exportedAPI(fn) {
+		if _, ptr := fn.Type().(*types.Signature).Results().At(i).Type().(*types.Pointer); ptr {
+			return true
+		}
+	}
 	written := false
-	for _, f := range t.files {
+	for fi, f := range t.files {
+		if t.pkgs[t.pkgOfFile[fi]] != fn.Pkg() {
+			continue
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok && i == 0 && t.calleeFunc(call) == fn && t.exprWritten(call) {
 				written = true // *x.M() = v
@@ -1004,6 +1040,25 @@ func (t *translator) resultWritten(fn *types.Func, i int) bool {
 		})
 	}
 	return written
+}
+
+// exportedAPI reports whether fn is a function, or a method of an
+// exported type, that another package can call: exported, in a package
+// other than main.
+func (t *translator) exportedAPI(fn *types.Func) bool {
+	if fn.Pkg() == nil || fn.Pkg().Name() == "main" || !fn.Exported() {
+		return false
+	}
+	if recv := fn.Type().(*types.Signature).Recv(); recv != nil {
+		ty := recv.Type()
+		if p, ok := ty.(*types.Pointer); ok {
+			ty = p.Elem()
+		}
+		if n, ok := ty.(*types.Named); !ok || !n.Obj().Exported() {
+			return false
+		}
+	}
+	return true
 }
 
 // writesThrough reports whether the use id of a pointer or slice variable

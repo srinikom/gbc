@@ -43,6 +43,11 @@ type Options struct {
 	Pin bool
 	// noStale skips the stale-directive check (its own re-translations)
 	noStale bool
+	// imports are the summaries of already analysed imports, by import
+	// path (the bottom-up driver, bottomup.go, M49 T3)
+	imports map[string]*Summary
+	// bottomUp: analyse the packages one at a time (BottomUp)
+	bottomUp bool
 }
 
 // Diag is a translator message at a Go source position.
@@ -172,6 +177,9 @@ func translateOverlay(paths []string, opts Options, overlay map[string][]byte) (
 	if err != nil {
 		return nil, err
 	}
+	if opts.bottomUp {
+		return bottomUp(mod, pkgs, srcs, opts)
+	}
 	return translatePkgs(mod, pkgs, srcs, opts, paths)
 }
 
@@ -295,6 +303,9 @@ type translator struct {
 	// (F, F[T], x.M not called): their parameters keep Go's owned modes,
 	// so the GBC signature still matches the func type (0029)
 	valueFuncs map[*types.Func]bool
+	// foreignValues: uses of a translated function as a value from
+	// another package (valuefuncs.go, M49 rule 2)
+	foreignValues []*ast.Ident
 
 	// inference results
 	modes        map[*types.Var]mode // parameters and receivers
@@ -429,11 +440,19 @@ func (t *translator) typecheck() error {
 	// unreachable code of dependencies is not translated (M50 T8)
 	t.pruneUnreachable()
 	t.valueFuncs = map[*types.Func]bool{}
-	for _, f := range t.files {
+	t.foreignValues = nil
+	for fi, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
 				if fn, ok := t.info.Uses[id].(*types.Func); ok && !t.calledName(id) {
-					t.valueFuncs[fn.Origin()] = true
+					fn = fn.Origin()
+					// decided in fn's own package (M49 rule 2): another
+					// package's value use must fit fn's modes
+					if t.funcs[fn] != nil && fn.Pkg() != t.pkgs[t.pkgOfFile[fi]] {
+						t.foreignValues = append(t.foreignValues, id)
+					} else {
+						t.valueFuncs[fn] = true
+					}
 				}
 			}
 			return true
@@ -502,6 +521,7 @@ func (t *translator) run() *Result {
 	t.planRefFuncs()
 	t.planIdxFuncs()
 	t.planPins()
+	t.pinImports()
 	t.planCloser()
 	t.planTakeSites()
 	if len(t.errs) > 0 {
@@ -556,6 +576,7 @@ func (t *translator) run() *Result {
 		res.Pins = t.apiPins()
 	}
 	res.Summaries = t.summaries(res)
+	t.checkImports(res)
 	return res
 }
 

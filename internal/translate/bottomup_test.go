@@ -1,0 +1,151 @@
+package translate
+
+import (
+	"bytes"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// TestBottomUp (M49 T3): every module fixture (0031) translates
+// identically when its packages are analysed bottom-up, one at a time
+// reading their imports' summaries, and with the whole-program
+// analysis: the same lowered files byte for byte, the same summaries,
+// and for the fail fixtures the same errors.
+func TestBottomUp(t *testing.T) {
+	all, _ := filepath.Glob("../../testdata/translate/mod/*")
+	fails, _ := filepath.Glob("../../testdata/translate/mod/fail/*")
+	var dirs []string
+	for _, d := range append(all, fails...) {
+		if !strings.HasSuffix(d, ".golden") && filepath.Base(d) != "fail" {
+			dirs = append(dirs, d)
+		}
+	}
+	multi := 0
+	for _, d := range dirs {
+		opts := fixtureOptions(rootHeader(d))
+		whole, err := Translate([]string{d}, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bu, err := BottomUp([]string{d}, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(d)
+		if got, want := diagSet(bu.Errors), diagSet(whole.Errors); got != want {
+			t.Errorf("%s: errors bottom-up:\n%s\nwhole program:\n%s", name, got, want)
+			continue
+		}
+		if len(whole.Errors) > 0 {
+			continue
+		}
+		if len(bu.Lowered) != len(whole.Lowered) {
+			t.Errorf("%s: %d lowered files bottom-up, %d whole", name, len(bu.Lowered), len(whole.Lowered))
+			continue
+		}
+		byGo := map[string][]byte{}
+		for _, l := range whole.Lowered {
+			byGo[l.GoFile] = l.Src
+		}
+		for _, l := range bu.Lowered {
+			if !bytes.Equal(l.Src, byGo[l.GoFile]) {
+				t.Errorf("%s: %s differs bottom-up:\n%s\nwhole program:\n%s", name, l.GoFile, l.Src, byGo[l.GoFile])
+			}
+		}
+		if len(bu.Summaries) != len(whole.Summaries) {
+			t.Errorf("%s: %d summaries bottom-up, %d whole", name, len(bu.Summaries), len(whole.Summaries))
+		}
+		for i := range bu.Summaries {
+			if i < len(whole.Summaries) {
+				a, _ := bu.Summaries[i].Encode()
+				b, _ := whole.Summaries[i].Encode()
+				if !bytes.Equal(a, b) {
+					t.Errorf("%s: summary of %s differs:\n%s\n%s", name, bu.Summaries[i].Package, a, b)
+				}
+			}
+		}
+		if len(bu.Summaries) > 1 {
+			multi++
+		}
+	}
+	if multi < 5 {
+		t.Errorf("only %d multi-package fixtures compared", multi)
+	}
+}
+
+func diagSet(ds []Diag) string {
+	var xs []string
+	for _, d := range ds {
+		xs = append(xs, filepath.Base(d.Pos.Filename)+":"+strconv.Itoa(d.Pos.Line)+": "+d.Msg)
+	}
+	sort.Strings(xs)
+	return strings.Join(xs, "\n")
+}
+
+// TestBottomUpReadsSummaries: an importer's analysis takes the imports'
+// modes from their summaries. With text.Twice's summary saying s=own
+// instead of ref, main's lowered call passes the string by value. A
+// summary the import's analysis does not reproduce (the signature
+// alone changed) is reported.
+func TestBottomUpReadsSummaries(t *testing.T) {
+	const d = "../../testdata/translate/mod/funcvals"
+	opts := fixtureOptions(rootHeader(d))
+	whole, err := Translate([]string{d}, opts)
+	if err != nil || !whole.OK() {
+		t.Fatal(err, whole.Errors)
+	}
+	sums := map[string]*Summary{}
+	for _, s := range whole.Summaries {
+		for i, f := range s.Funcs {
+			if f.Key == "Twice" {
+				if strings.Join(f.Modes, " ") != "s=ref" {
+					t.Fatalf("Twice modes %v", f.Modes)
+				}
+				s.Funcs[i].Modes = []string{"s=own"}
+				s.Funcs[i].Sig = "Twice(s string) string"
+			}
+		}
+		s.Encode()
+		sums[s.Package] = s
+	}
+	main := func(r *Result) string {
+		for _, l := range r.Lowered {
+			if filepath.Base(l.GoFile) == "main.go" {
+				return string(l.Src)
+			}
+		}
+		return ""
+	}
+	if !strings.Contains(main(whole), `text.Twice(&"ab")`) && !strings.Contains(main(whole), `text.Twice(&`) {
+		t.Fatalf("whole-program main.go does not borrow:\n%s", main(whole))
+	}
+	opts.imports = sums
+	r, err := Translate([]string{d}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.OK() || !strings.Contains(main(r), "text.Twice(") {
+		t.Fatalf("errors %v:\n%s", r.Errors, main(r))
+	}
+	if strings.Contains(main(r), "text.Twice(&") {
+		t.Errorf("the tampered summary was not read:\n%s", main(r))
+	}
+	for _, s := range sums {
+		for i, f := range s.Funcs {
+			if f.Key == "Twice" {
+				s.Funcs[i].Modes = []string{"s=ref"}
+			}
+		}
+		s.Encode()
+	}
+	r, err = Translate([]string{d}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Errors) != 1 || !strings.Contains(r.Errors[0].Msg, "changes package example.com/funcvals/text's summary (Twice: Twice(s ref[string]) string, was Twice(s string) string)") {
+		t.Errorf("a summary the import does not reproduce: %v", r.Errors)
+	}
+}

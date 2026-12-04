@@ -38,16 +38,23 @@ Taken in the 2026-11-19 planning session.
    Everything that today propagates within a package propagates across
    packages unchanged:
    * `-rc`: an aliased `*shop.Item` anywhere in the module makes `Item`
-     `rc[cell[Item]]` in `shop`, its declaring package;
+     `rc[cell[Item]]` in `shop`, its declaring package (superseded by
+     M49 rule 3: only aliasing in `shop` does; an importer's aliasing
+     is an error suggesting `//gbc:shared` on `Item`);
    * a method of an interface declared in one package is `mut` when an
      implementation in any package of the module has a `mut` receiver
      (superseded by 0040 review Q5, M48 T12: only implementations in
      the interface's package make it `mut`; one in another package
      needs `//gbc:mut` on the method);
    * a function used as a function value in any package keeps Go's owned
-     parameter modes (0029);
+     parameter modes (0029) (superseded by M49 rule 2: only a use in
+     its own package does; another package's use needs
+     `//gbc:param NAME=own`, 0040 "Implementation notes (M49)");
    * borrowing structs and lifetime-annotated results (0025) keep their
-     lifetime parameters in importers' signatures;
+     lifetime parameters in importers' signatures (M49 rule 2: whether a
+     struct borrows is decided by its own package's stores or
+     `//gbc:borrows`; writes through a result by its own package, an
+     exported pointer result being `mut`);
    * repairs (clones, goroutine clones, rc types) may change any package.
 
    **Consequence:** a package's translation can depend on its importers.

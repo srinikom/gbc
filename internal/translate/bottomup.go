@@ -1,0 +1,229 @@
+package translate
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// The bottom-up driver (docs/design/0040-go-source-mode.md "Implementation
+// notes (M49)", M49 T3). Go forbids import cycles, so the packages of a
+// program can be analysed in dependency order, each once: a package's
+// analysis reads its imports' summaries (summary.go) instead of deciding
+// anything about them. Under the M49 rules (human, 2026-12-04) every
+// fact a summary records is decided in its own package: function modes
+// and function values (valuefuncs.go), shared types (rc.go), borrowing
+// structs (lifetimes.go), interface mutability (ifacemut.go). So the
+// driver's output equals the whole-program translation's.
+//
+// The imports' Go sources are still type-checked and translated with
+// each package (the translator needs their types and its GBC check
+// needs their lowered code); the imports' modes are pinned from their
+// summaries, and a package whose analysis would change an import's
+// summary is an error. Skipping the imports' analysis is T9's.
+
+// BottomUp translates the package at paths and its local imports one
+// package at a time, in dependency order. The Result holds every
+// package's lowered files, summaries, errors and warnings, once each;
+// Files is not set.
+func BottomUp(paths []string, opts Options) (*Result, error) {
+	opts.bottomUp = true
+	return translateOverlay(paths, opts, nil)
+}
+
+// bottomUp analyses pkgs (dependency order, root last) one at a time.
+func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (*Result, error) {
+	opts.bottomUp = false
+	index := map[string]int{}
+	for i, p := range pkgs {
+		index[p.path] = i
+	}
+	imports := make([][]int, len(pkgs))
+	for i, p := range pkgs {
+		seen := map[int]bool{}
+		for _, n := range p.files {
+			f, err := parser.ParseFile(token.NewFileSet(), n, srcs[n], parser.ImportsOnly)
+			if err != nil {
+				return nil, err
+			}
+			for _, im := range f.Imports {
+				path, _ := strconv.Unquote(im.Path.Value)
+				if j, ok := index[path]; ok && !seen[j] {
+					seen[j] = true
+					imports[i] = append(imports[i], j)
+				}
+			}
+		}
+	}
+	out := &Result{Packages: len(pkgs)}
+	sums := map[string]*Summary{}
+	reported := map[string]bool{}
+	for i, p := range pkgs {
+		// the package and its transitive local imports, in pkgs order
+		need := map[int]bool{i: true}
+		var visit func(int)
+		visit = func(k int) {
+			for _, j := range imports[k] {
+				if !need[j] {
+					need[j] = true
+					visit(j)
+				}
+			}
+		}
+		visit(i)
+		var sub []srcPkg
+		for k := range pkgs {
+			if need[k] {
+				sub = append(sub, pkgs[k])
+			}
+		}
+		o := opts
+		o.imports = sums
+		res, err := translatePkgs(mod, sub, srcs, o, p.files)
+		if err != nil {
+			return nil, err
+		}
+		// an import's diagnostics were reported with its own analysis;
+		// one that appears only now (in either package) is kept
+		mine := func(ds []Diag) []Diag {
+			var keep []Diag
+			for _, d := range ds {
+				k := d.Pos.String() + "\x00" + d.Msg
+				if !reported[k] {
+					reported[k] = true
+					keep = append(keep, d)
+				}
+			}
+			return keep
+		}
+		out.Errors = append(out.Errors, mine(res.Errors)...)
+		out.Warnings = append(out.Warnings, mine(res.Warnings)...)
+		out.Divergences = append(out.Divergences, mine(res.Divergences)...)
+		for _, l := range res.Lowered {
+			if l.Pkg == p.path {
+				out.Lowered = append(out.Lowered, l)
+			}
+		}
+		for _, s := range res.Summaries {
+			if s.Package == p.path {
+				if _, err := s.Encode(); err != nil {
+					return nil, err
+				}
+				out.Summaries = append(out.Summaries, s)
+				sums[p.path] = s
+			}
+		}
+		out.Inputs = append(out.Inputs, res.Inputs...)
+		out.Dirs = append(out.Dirs, res.Dirs...)
+	}
+	out.Inputs = dedupSorted(out.Inputs)
+	out.Dirs = dedupSorted(out.Dirs)
+	return out, nil
+}
+
+func dedupSorted(xs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, x := range xs {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// summaryChanged starts the error for an analysis that changes an
+// import's summary.
+const summaryChanged = "the analysis of this package changes"
+
+// pinImports pins the modes of the imports' exported functions to their
+// summaries (bottom-up driver).
+func (t *translator) pinImports() {
+	if t.opts.imports == nil {
+		return
+	}
+	for pi, sp := range t.srcPkgs {
+		s := t.opts.imports[sp.path]
+		if s == nil || pi == len(t.srcPkgs)-1 {
+			continue
+		}
+		for _, fs := range s.Funcs {
+			fn := t.lookupFunc(t.pkgs[pi], fs.Key)
+			if fn == nil {
+				continue
+			}
+			want := map[string]string{}
+			for _, m := range fs.Modes {
+				name, mode, _ := strings.Cut(m, "=")
+				want[name] = mode
+			}
+			for _, v := range t.modeVars(fn) {
+				if m, ok := want[v.Name()]; ok {
+					if _, takes := t.initialMode(v); takes {
+						t.pins[v] = pinModes[m]
+					}
+				}
+			}
+		}
+	}
+}
+
+// checkImports reports an import whose summary this analysis changed:
+// the rules that keep each fact in its own package were broken.
+func (t *translator) checkImports(res *Result) {
+	if t.opts.imports == nil || len(res.Errors) > 0 {
+		return
+	}
+	root := len(t.srcPkgs) - 1
+	for pi, sp := range t.srcPkgs {
+		want := t.opts.imports[sp.path]
+		if want == nil || pi == root || pi >= len(res.Summaries) {
+			continue
+		}
+		got := res.Summaries[pi]
+		if _, err := got.Encode(); err != nil || got.Hash == want.Hash {
+			continue
+		}
+		at := token.Position{}
+		if root < len(t.files) {
+			for i := range t.files {
+				if t.pkgOfFile[i] == root {
+					at = t.fset.Position(t.files[i].Package)
+					break
+				}
+			}
+		}
+		res.Errors = append(res.Errors, Diag{Pos: at, Msg: fmt.Sprintf("%s package %s's summary (%s); internal error: report it", summaryChanged, sp.path, summaryDiff(want, got))})
+	}
+}
+
+// summaryDiff names the first entry where two summaries differ.
+func summaryDiff(a, b *Summary) string {
+	fa := map[string]FuncSummary{}
+	for _, f := range a.Funcs {
+		fa[f.Key] = f
+	}
+	for _, f := range b.Funcs {
+		if g, ok := fa[f.Key]; !ok || g.Sig != f.Sig || g.Value != f.Value || strings.Join(g.Modes, " ") != strings.Join(f.Modes, " ") {
+			return fmt.Sprintf("%s: %s, was %s", f.Key, f.Sig, g.Sig)
+		}
+	}
+	ta := map[string]TypeSummary{}
+	for _, x := range a.Types {
+		ta[x.Name] = x
+	}
+	for _, x := range b.Types {
+		if y := ta[x.Name]; y != x {
+			return fmt.Sprintf("type %s: %s %s, was %s %s", x.Name, x.Decl, x.Shared, y.Decl, y.Shared)
+		}
+	}
+	if strings.Join(a.MutMethods, " ") != strings.Join(b.MutMethods, " ") {
+		return fmt.Sprintf("mutating methods %v, was %v", b.MutMethods, a.MutMethods)
+	}
+	return "variables"
+}

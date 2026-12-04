@@ -26,7 +26,7 @@ import (
 
 // SummaryVersion changes whenever the summary's content or encoding
 // changes; a summary of another version is not read.
-const SummaryVersion = 1
+const SummaryVersion = 2
 
 // Summary is one package's summary.
 type Summary struct {
@@ -55,6 +55,10 @@ type FuncSummary struct {
 	Value bool `json:"value,omitempty"`
 	// Unsupported is the //gbc:unsupported reason, if any.
 	Unsupported string `json:"unsupported,omitempty"`
+	// Modes are the receiver's and parameters' modes, NAME=MODE as in
+	// //gbc:param, for those passed by reference in GBC (M49 T3: an
+	// importer's analysis pins them).
+	Modes []string `json:"modes,omitempty"`
 }
 
 // TypeSummary is an exported type.
@@ -147,6 +151,7 @@ func (t *translator) summaries(res *Result) []*Summary {
 					}
 					fs := FuncSummary{Key: key, Sig: funcSig(d)}
 					if fn := t.lookupFunc(pkg, key); fn != nil {
+						fs.Modes = t.summaryModes(fn)
 						fs.Value = t.valueFuncs[fn]
 						if u := t.unsupportedFns[fn]; u != nil {
 							fs.Unsupported = u.reason
@@ -229,4 +234,51 @@ func (t *translator) lookupFunc(pkg *types.Package, key string) *types.Func {
 	obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, pkg, name)
 	fn, _ := obj.(*types.Func)
 	return fn
+}
+
+// summaryModes lists fn's receiver and parameter modes, NAME=MODE, for
+// those with a mode (passed by reference in GBC).
+func (t *translator) summaryModes(fn *types.Func) []string {
+	var out []string
+	for _, v := range t.modeVars(fn) {
+		if m, ok := t.modes[v]; ok {
+			out = append(out, v.Name()+"="+pinName(m))
+		}
+	}
+	return out
+}
+
+// modeVars are fn's named receiver and parameters, in order.
+func (t *translator) modeVars(fn *types.Func) []*types.Var {
+	fd := t.funcs[fn]
+	if fd == nil {
+		return nil
+	}
+	var out []*types.Var
+	if fd.Recv != nil && len(fd.Recv.List) == 1 && len(fd.Recv.List[0].Names) == 1 {
+		if v, ok := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var); ok {
+			out = append(out, v)
+		}
+	}
+	for _, v := range t.paramVars(fd) {
+		if v != nil && v.Name() != "_" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// pinName is a mode's //gbc:param name.
+func pinName(m mode) string {
+	names := make([]string, 0, len(pinModes))
+	for n := range pinModes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if pinModes[n] == m {
+			return n
+		}
+	}
+	return "own"
 }

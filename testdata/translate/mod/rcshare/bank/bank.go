@@ -1,8 +1,9 @@
-// Package bank declares Account; main aliases *Account values, so with
-// -rc Account becomes rc[cell[Account]] here, in its declaring package
-// (0031 decision 1).
+// Package bank declares Account; main aliases *Account values, so
+// Account is rc[cell[Account]], declared here: a type is shared only from
+// its own package (M49 rule 3; before M49, -rc in main marked it).
 package bank
 
+//gbc:shared
 type Account struct {
 	Owner   string
 	Balance int

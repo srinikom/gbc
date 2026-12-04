@@ -21,6 +21,7 @@ func (t *translator) generate() []*rendered {
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
 	t.reportForeignMut()
+	t.reportForeignValues()
 	for fi, f := range t.files {
 		t.curFile = fi
 		t.genSignatures(f)

@@ -2,6 +2,7 @@ package translate
 
 import (
 	"bytes"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestSummaryRoundTrip(t *testing.T) {
 					t.Errorf("%s: a changed signature decoded: %v", s.Package, err)
 				}
 			}
-			old := bytes.Replace(b1, []byte(`"version": 1`), []byte(`"version": 0`), 1)
+			old := bytes.Replace(b1, []byte(fmt.Sprintf(`"version": %d`, SummaryVersion)), []byte(`"version": 0`), 1)
 			if _, err := DecodeSummary(old); err == nil || !strings.Contains(err.Error(), "version 0") {
 				t.Errorf("%s: an old version decoded: %v", s.Package, err)
 			}

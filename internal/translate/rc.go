@@ -40,6 +40,12 @@ func (t *translator) markRC(ty types.Type, at token.Pos) bool {
 	if !ok || !t.local(n.Obj().Pkg()) || t.rcTypes[n.Obj()] {
 		return false
 	}
+	// M49 rule 3 (human, 2026-12-04): a type is shared only from its own
+	// package; aliasing in an importer keeps the error, whose suggestion
+	// is //gbc:shared on the type
+	if fi := t.fileIndex(at); fi >= 0 && t.pkgs[t.pkgOfFile[fi]] != n.Obj().Pkg() {
+		return false
+	}
 	t.rcTypes[n.Obj()] = true
 	t.warnf(at, "-rc: *%s values are shared through rc[cell[%s]] (one allocation with two counters per object, run-time borrow checks; cycles leak and are reported by -leakcheck; rc values cannot reach goroutines)", n.Obj().Name(), n.Obj().Name())
 	return true

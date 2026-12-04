@@ -1,9 +1,11 @@
 // Package lex declares a borrowing struct (a cursor over a byte slice
 // owned by its caller, set through the exported field Src): it becomes
 // Lexer[a] with a view field, and main's code using it keeps the
-// lifetime (0025, 0031 decision 1).
+// lifetime (0025, 0031 decision 1). Whether it borrows is decided in this
+// package (M49 rule 2): main's stores do not decide it, //gbc:borrows does.
 package lex
 
+//gbc:borrows
 type Lexer struct {
 	Src []byte
 	pos int

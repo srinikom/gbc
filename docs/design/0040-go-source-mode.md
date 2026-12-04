@@ -1569,6 +1569,67 @@ Tests:
   * version 0 to be refused.
 * `TestSummaryContents` checks the entries of a small library.
 
+### Bottom-up driver and the rules (T3, 2026-12-04)
+
+`translate.BottomUp` (`internal/translate/bottomup.go`) analyses a
+program's packages one at a time, in dependency order. Each analysis
+covers the package and its local imports:
+* the imports' Go sources are still type-checked and lowered, since the
+  GBC check needs their code;
+* the imports' modes are pinned from their summaries (`FuncSummary.Modes`,
+  `NAME=MODE` as in `//gbc:param`; summary version 2);
+* if the analysis would change an import's summary, that is reported as
+  an internal error naming the entry ("the analysis of this package
+  changes package P's summary").
+
+Diagnostics are reported once each. Skipping the imports' analysis
+altogether is left to the cache and scale tasks.
+
+The rules, as implemented:
+* **Function values** (rule 2, `valuefuncs.go`). A function keeps Go's
+  owned modes only when its own package uses it as a value. Another
+  package's value use of a function that borrows a parameter is an
+  error at the use, suggesting `//gbc:param NAME=own` on the function:
+  "text.Shout is used as a function value, but package text borrows its
+  parameter s (ref); add //gbc:param s=own above text.go:8 so it takes
+  Go's owned parameters".
+* **`-rc`** (rule 3, `rc.go`). Only aliasing in a type's own package
+  makes it `rc[cell[T]]`. An importer's aliasing keeps the move error,
+  whose suggestion is `//gbc:shared` on the type.
+* **Borrowing structs** (rule 2, `lifetimes.go`). Only stores in the
+  struct's package count, unless the struct is marked `//gbc:borrows`.
+  A `//gbc:borrows` struct whose exported field importers may set
+  borrows even if its own package stores nothing.
+* **Pointer results** (rule 2, `resultWritten`). Only writes in the
+  function's package count. A pointer result of exported API (an
+  exported function, or a method of an exported type, outside package
+  `main`) is conservatively `mut`, so its slice parameter becomes
+  `mutview`.
+* **Globals and mutex grouping.** Already package-local:
+  * a write from another package to a read-only global is an error at
+    the write;
+  * mutex grouping of exported fields gives the same lowering either
+    way.
+* **Interface parameter modes** (rule 1). Not implemented here: T4
+  (cross-package interfaces).
+
+Fixtures that changed, each now carrying the directive the rule asks
+for:
+* `funcvals` (`//gbc:param s=own` on Shout and Whisper);
+* `rcshare` (`//gbc:shared` on Account);
+* `borrowstruct` (`//gbc:borrows` on Lexer).
+
+New fixtures:
+* `ptrresult`;
+* the fail fixtures `fail/funcvalue` and `fail/rcforeign`.
+
+`TestBottomUp` translates every module fixture, run and fail, both
+ways. It requires the same lowered bytes, summaries and errors.
+`TestBottomUpReadsSummaries` checks two things:
+* a changed mode in an import's summary changes the importer's lowered
+  call;
+* a summary the import's analysis does not reproduce is reported.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
