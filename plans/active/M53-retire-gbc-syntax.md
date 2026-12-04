@@ -49,3 +49,7 @@ source mode track). Design: 0040 (review Q2). Work order on this branch (human, 
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-04 | T2 covers the approved proposals P1-P6 (its evidence lists each with its commit and fixtures; recorded there rather than as separate tasks); P7 and P8 change how T6 converts fixtures; T6's diagnostics acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8). | human |
+| 2026-12-04 | P4 named lifetimes leave M53: the borrow checker tracks a struct's lifetimes together (0008 "per-field precision"), so the directive cannot give independent lifetimes. Fixtures needing them stay gbc-tagged (as P7). The checker change and the directives are queued as M55-per-field-lifetimes, with the translator draft. | human |
+| 2026-12-04 | T3: `maps` stays GBC (its iterators lend `ref[V]`; `copyable` variants). | human |
+| 2026-12-04 | T4: `context` and `bufio` stay GBC (`Context` is a `cloneable` interface whose `Value` returns `ref[any]`; bufio's types borrow an `io.Reader`/`io.Writer`, which `//gbc:borrows` does not cover). | human |

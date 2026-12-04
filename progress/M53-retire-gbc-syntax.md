@@ -60,6 +60,8 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 1. Approve, change or reject P1-P8. T2 is one sub-task per approved directive, as in M48.
 2. T6 acceptance: change it to P8, or keep it and require P1 plus enough directives to reproduce every message.
 3. Whether `Drop` without a directive (P3) is a bug to fix now (0040 says a class-2 divergence needs a directive) or waits for T2.
+- 2026-12-04 (human, answering T2's P4 decision needed): option (b): named lifetimes leave M53; fixtures needing them stay gbc-tagged; the checker's per-field lifetimes and the directives are queued as M55-per-field-lifetimes (translator draft saved in docs/drafts/).
+- 2026-12-04 (human): plan change requests approved and recorded in the plan's table: maps (T3), context and bufio (T4) stay GBC; the earlier T2/T6 (P1-P8) change recorded too. stdlib/AGENTS.md updated as proposed.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q2).
@@ -68,15 +70,16 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 - 2026-12-04 (human, answering T3's decision needed): converted standard-library packages are pre-lowered: Go sources are the source of truth, the generated GBC is checked in, and a test checks it is current.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- stdlib/AGENTS.md (M53 T3): "Packages are written in GBC" no longer holds for the converted packages. Proposed: "Converted packages are written in Go under `stdlib/gosrc/<path>` (with //gbc: directives; GBC-only parts in gbc-tagged files) and lowered with `go run ./stdlib/lower`; never edit their `stdlib/_src` files, which are generated. `unicode` tables: `go run ./stdlib/unicode/gen`, then `go run ./stdlib/lower`."
+- (applied 2026-12-04 at the human's word) stdlib/AGENTS.md (M53 T3): "Packages are written in GBC" no longer holds for the converted packages. Proposed: "Converted packages are written in Go under `stdlib/gosrc/<path>` (with //gbc: directives; GBC-only parts in gbc-tagged files) and lowered with `go run ./stdlib/lower`; never edit their `stdlib/_src` files, which are generated. `unicode` tables: `go run ./stdlib/unicode/gen`, then `go run ./stdlib/lower`."
 
 ## Plan change requests
+- (2026-12-04: all below approved by the human and recorded in the plan's "Plan changes" table.)
 - 2026-12-04 (approved by the human, to be recorded in the plan's table by a planning session): T2 gets one sub-task per approved proposal (P1-P6; P7 and P8 change how T6 converts fixtures); T6 acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8).
 - 2026-12-04 (T3, needs approval): `maps` leaves wave 1 and stays GBC. Its iterators lend `ref[V]` and have `copyable` variants (Keys, Values, All, valuesCopy, allCopy, collectRef), which Go plus directives cannot express; only Collect and Equal would be Go. Revisit if callback and iterator element modes get a directive.
+- 2026-12-04 (T4, needs approval): `context` and `bufio` leave wave 2 and stay GBC. `context`: the `Context` interface is `cloneable` and `Value` returns `ref[any]`, and the implementation is `arc[mutex[cstate]]` handles and owning `*func()` closures; Go plus directives cannot declare the interface, so every caller's view of it would change. `bufio`: `Scanner[a]`, `Reader[a]` and `Writer[a]` are borrowing structs over `ref[io.Reader, a]` (an interface borrow, which `//gbc:borrows` does not cover: it is for slice and pointer fields), and `SplitFunc` is GBC's (advance, token start, token end, error) form, since a Go split function returns a sub-slice of its argument. Revisit with interface-borrow fields in `//gbc:borrows`.
 
 ## Blockers
-- (T2 and T3 decided by the human 2026-12-04, see Decisions)
-- 2026-12-04, T2 P4 named lifetimes: **decision needed**. `//gbc:borrows k v` with `//gbc:lifetime k` on each borrowing field lowers correctly: `type Pair[k, v lifetime] struct { key view[byte, k]; val view[byte, v] }`, a constructor `NewPair[k, v lifetime]`, and method results `view[byte, k]`. But the GBC borrow checker tracks a struct's lifetimes together (0008, unresolved question "per-field precision"; limitations "one loan set per local"). So `func (p ref[Pair[a, b]]) K() view[byte, a] { return p.k }` is rejected with "cannot return a value borrowing from lifetime b", even in GBC syntax. The directive therefore cannot give two independent lifetimes. Options: (a) extend the borrow checker with per-field lifetime precision (a 0008 design change, its own plan), then land the translator side; (b) drop named lifetimes from P4 and keep the lifetime fixtures that need them gbc-tagged (as P7); (c) accept the directive now with the checker's together-tracking, which gives no gain over one lifetime. Recommendation: (b) for M53, with (a) queued as an idea. The translator draft (validation, `//gbc:lifetime` on fields, per-field lifetimes in struct, constructor and method result types, deterministic diagnostics) is in the session scratchpad as p4b-named-lifetimes.patch (not committed).
+- (none; T2's P4 decided by the human 2026-12-04, see Decisions. The analysis is in git history and in plans/queued/M55-per-field-lifetimes.md.)
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 

@@ -15,7 +15,7 @@ tasks:
     deps: [T1]
     acceptance:
       - "each new directive has run and fail fixtures"
-    status: blocked
+    status: done
     owner: agent
     since: 2026-12-04
     evidence:
@@ -29,6 +29,8 @@ tasks:
       - "P6 rwmutex: no directive (human, 0042: no rwmutex for now); rwmutex fixtures stay gbc-tagged"
       - "tests: go test ./internal/gosrc ./internal/translate ./internal/directive -count=1: ok (before 5a4ed87 and before 76b3304); gofmt -l empty; go vet ./... clean"
       - "decision needed (progress/M53 Blockers): P4 named lifetimes (//gbc:borrows k v) cannot give independent lifetimes: the borrow checker tracks a struct's lifetimes together (0008 unresolved question 'per-field precision'); translator side drafted, not committed"
+      - "P4 named lifetimes: decided by the human 2026-12-04 (progress/M53 Decisions): out of M53 (plan change), queued as M55-per-field-lifetimes with the translator draft; fixtures needing them stay gbc-tagged"
+      - "make check: green at a973aab (2026-12-04), which contains da0b5d8, 5a4ed87 and 76b3304 (milestone-wide run for these translator-only changes, AGENTS.md batching)"
   - id: T3
     description: "Standard library conversion, wave 1: packages whose GBC source maps cleanly to Go + directives (proposal: `strings`, `strconv`, `unicode`, `cmp`, `slices`, `maps`, `sort`). Each converted package passes its differential tests and builds with Go."
     deps: [T1]
@@ -51,7 +53,9 @@ tasks:
     deps: [T3]
     acceptance:
       - "as T3"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence: []
   - id: T5
     description: "Runtime-facing packages (`runtime`, `sync`, channels, externs): decide per package (likely stay GBC syntax as `gbc`-tagged internal files)."
@@ -66,7 +70,7 @@ tasks:
     acceptance:
       - "`make check` green"
       - "fixture counts unchanged"
-      - "each fail fixture still produces the same diagnostics"
+      - "the same errors at the same lines; wording may be go/types' for Go's own errors"
     status: todo
     evidence: []
   - id: T7

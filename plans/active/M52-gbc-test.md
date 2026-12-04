@@ -33,6 +33,7 @@ as approved. Deps on other milestones are listed in task descriptions.
 | T9 | **`testing/fstest` and `testing/iotest`** in the standard library. | T3 | differential tests vs Go |
 | T10 | **Leak check per test** (optional `-leakcheck`): a test that leaks fails. | T4 | fixture |
 | T11 | **`go test` vs `gbc test` harness**: same pass/fail per test over the Go-source fixtures and (with M50) the ecosystem corpus's packages. | T4, M50 T11 | manifest column added |
+| T13 | **Reporting arguments**: boxed clones for the formatting-only `...any` parameters of testing's reporting methods (plan change 2026-12-04). | T3 | fixture |
 | T12 | **Docs.** README, 0040 implementation notes, limitations, testing.md. | all | docs |
 
 ## Decided in review (2026-12-02)
@@ -49,3 +50,7 @@ source mode track). Design: 0040 (review Q9). Work order on this branch (human, 
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-04 | T6 decided: a `t.Run` literal that calls `t.Parallel()` becomes an owning `*func(mut[T])` closure that must be Send, its captures moved or cloned into it (Go's `tc := tc` pattern fits; a capture used after the `Run` call is an error); top-level parallel tests run concurrently. | human |
+| 2026-12-04 | T8 decided: the translator adapts a literal passed to `f.Fuzz`: GBC's `F.Fuzz(ff func(mut[T], ref[[]any]))`; the adapter clones each argument out of the slice and calls the user's literal; GBC-syntax tests write the adapter form; gbc test parses corpus files when generating the runner. | human |
+| 2026-12-04 | T4: `-run` patterns with `/` (subtests) wait for a regexp package (M41); until then gbc test rejects them with a clear error. | human |
+| 2026-12-04 | New T13: the translator passes a boxed clone to the formatting-only `...any` parameters of testing's reporting methods (Log/Error/Fatal/Skip families), so `t.Errorf("got %v", xs)` with a slice, map or struct translates; a clone is not observable since formatting only reads. T12 depends on it. | human |

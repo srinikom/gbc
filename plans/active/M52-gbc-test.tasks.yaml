@@ -65,6 +65,7 @@ tasks:
     status: todo
     evidence:
       - "decision needed (progress/M52 Blockers, 2026-12-04): parallel subtests resume after the parent test function returns, but t.Run's closure borrows the parent's frame"
+      - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
   - id: T7
     description: "Benchmarks (`b.N`, `b.Loop`, `-bench`, `-benchmem` mapped to GBC's allocation counters)."
     deps: [T3]
@@ -87,6 +88,7 @@ tasks:
     status: todo
     evidence:
       - "decision needed (progress/M52 Blockers, 2026-12-04): the GBC form of f.Fuzz: GBC has no reflection and assertions from any only borrow, so the typed fuzz callback needs a translator adapter, a generated runner dispatch or consuming assertions"
+      - "decided by the human 2026-12-04: option (a) (progress/M52 Decisions, plan change table)"
   - id: T9
     description: "`testing/fstest` and `testing/iotest` in the standard library."
     deps: [T3]
@@ -119,9 +121,16 @@ tasks:
       - "manifest column added"
     status: todo
     evidence: []
+  - id: T13
+    description: "Reporting arguments: the translator passes a boxed clone to the formatting-only `...any` parameters of testing's reporting methods (Log, Logf, Error, Errorf, Fatal, Fatalf, Skip, Skipf), so a slice, map or struct argument translates and stays usable afterwards."
+    deps: [T3]
+    acceptance:
+      - "fixture: t.Errorf/t.Log with slice, map and struct arguments, used again after the call; output equals go test's"
+    status: todo
+    evidence: []
   - id: T12
     description: "Docs. README, 0040 implementation notes, limitations, testing.md."
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11]
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13]
     acceptance:
       - "docs"
     status: todo
