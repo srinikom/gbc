@@ -377,7 +377,7 @@ $ ./gbc build -work out prog.go   # build in out/ and keep the C tree and object
 $ (cd out && ninja)                # rebuild from the tree alone (build.ninja; compile_commands.json for clangd)
 $ ./gbc build -release prog.go  # one C file: slower build, fastest program
 $ ./gbc build -x prog.go    # show C compiler commands and cache hits
-$ GBC_JOBS=4 ./gbc build prog.go     # C units compiled at once (default: CPUs)
+$ GBC_JOBS=4 ./gbc build prog.go     # C units compiled, Go packages analysed, at once (default: CPUs)
 $ GBC_CACHE=off ./gbc build prog.go  # no object cache
 $ ./gbc clean -cache        # empty the object cache
 $ ./gbc translate prog.go   # report what GBC decides and the //gbc: directives needed

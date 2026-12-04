@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,6 +46,9 @@ type Options struct {
 	// M49 T5-T6); ToolID identifies the translator in its keys.
 	Cache  Cache
 	ToolID string
+	// Jobs is the number of packages BottomUp analyses at once (T8);
+	// 0 means $GBC_JOBS, or the number of CPUs.
+	Jobs int
 	// Trace, if set, receives the bottom-up driver's cache hits,
 	// analyses and exported API changes (gbc build -x).
 	Trace func(string)
@@ -130,6 +134,16 @@ type Result struct {
 }
 
 func (r *Result) OK() bool { return len(r.Errors) == 0 }
+
+func (o Options) jobs() int {
+	if o.Jobs > 0 {
+		return o.Jobs
+	}
+	if n, err := strconv.Atoi(os.Getenv("GBC_JOBS")); err == nil && n > 0 {
+		return n
+	}
+	return runtime.NumCPU()
+}
 
 func (o Options) trace(format string, args ...any) {
 	if o.Trace != nil {

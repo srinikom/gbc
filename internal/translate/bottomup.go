@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // The bottom-up driver (docs/design/0040-go-source-mode.md "Implementation
@@ -73,10 +74,23 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, p
 			return seedCache(mod, pkgs, imports, srcs, opts, paths)
 		}
 	}
-	out := &Result{Packages: len(pkgs)}
+	// each package's analysis, in parallel where the imports allow (T8);
+	// the results are put together in dependency order below, so the
+	// output does not depend on the schedule
+	type done struct {
+		res   *Result
+		hit   bool
+		err   error
+		trace []string
+	}
+	results := make([]done, len(pkgs))
+	var mu sync.Mutex // sums and the cache
 	sums := map[string]*Summary{}
-	reported := map[string]bool{}
-	for i, p := range pkgs {
+	if opts.Cache != nil {
+		opts.Cache = &lockedCache{c: opts.Cache}
+	}
+	run := func(i int) {
+		p := pkgs[i]
 		// the package and its transitive local imports, in pkgs order
 		need := map[int]bool{i: true}
 		var visit func(int)
@@ -102,11 +116,66 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, p
 		if i < len(pkgs)-1 {
 			roots = []string{filepath.Dir(p.files[0])}
 		}
-		res, hit, err := analyse(mod, pkgs, sub, imports[i], p, srcs, opts, sums, roots)
-		if err != nil {
-			return nil, err
+		mu.Lock()
+		have := map[string]*Summary{}
+		for k := range need {
+			if s := sums[pkgs[k].path]; s != nil {
+				have[pkgs[k].path] = s
+			}
 		}
-		if !hit {
+		mu.Unlock()
+		o := opts
+		d := &results[i]
+		o.Trace = func(s string) { d.trace = append(d.trace, s) }
+		d.res, d.hit, d.err = analyse(mod, pkgs, sub, imports[i], p, srcs, o, have, roots)
+		if d.err == nil {
+			mu.Lock()
+			for _, s := range d.res.Summaries {
+				if s.Package == p.path {
+					sums[p.path] = s
+				}
+			}
+			mu.Unlock()
+		}
+	}
+	if jobs := opts.jobs(); jobs <= 1 {
+		for i := range pkgs {
+			run(i)
+		}
+	} else {
+		finished := make([]chan struct{}, len(pkgs))
+		for i := range finished {
+			finished[i] = make(chan struct{})
+		}
+		sem := make(chan struct{}, jobs)
+		var wg sync.WaitGroup
+		for i := range pkgs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer close(finished[i])
+				for _, j := range imports[i] {
+					<-finished[j]
+				}
+				sem <- struct{}{}
+				run(i)
+				<-sem
+			}()
+		}
+		wg.Wait()
+	}
+	out := &Result{Packages: len(pkgs)}
+	reported := map[string]bool{}
+	for i, p := range pkgs {
+		d := results[i]
+		for _, s := range d.trace {
+			opts.trace("%s", s)
+		}
+		if d.err != nil {
+			return nil, d.err
+		}
+		res := d.res
+		if !d.hit {
 			out.Analysed = append(out.Analysed, p.path)
 		}
 		// an import's diagnostics were reported with its own analysis;
@@ -133,7 +202,6 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, p
 		for _, s := range res.Summaries {
 			if s.Package == p.path {
 				out.Summaries = append(out.Summaries, s)
-				sums[p.path] = s
 			}
 		}
 		out.Inputs = append(out.Inputs, res.Inputs...)
@@ -146,6 +214,24 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, p
 	out.Inputs = dedupSorted(out.Inputs)
 	out.Dirs = dedupSorted(out.Dirs)
 	return out, nil
+}
+
+// lockedCache serializes a Cache for parallel analyses.
+type lockedCache struct {
+	mu sync.Mutex
+	c  Cache
+}
+
+func (l *lockedCache) Get(key string) ([]byte, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.c.Get(key)
+}
+
+func (l *lockedCache) Put(key string, data []byte) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.c.Put(key, data)
 }
 
 func dedupSorted(xs []string) []string {

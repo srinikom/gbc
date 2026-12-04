@@ -1761,6 +1761,22 @@ reader is gone. `TestStdSummaries` checks three things:
   in the test as the oracle);
 * the translate goldens are unchanged.
 
+### Parallel analysis (T8, 2026-12-04)
+
+`BottomUp` analyses packages concurrently. A package starts once its
+imports' summaries are ready, and at most `Options.Jobs` packages run
+at once (0: `$GBC_JOBS`, or the number of CPUs, as for C compilation).
+Each analysis is an independent translator; the cache is locked.
+Lowered files, summaries, diagnostics, `Analysed` and the `-x` lines
+are put together in dependency order afterwards, so the result does
+not depend on the schedule.
+
+`TestBottomUpJobs` translates every bottom-up fixture with 1 and 8
+jobs, without a cache and package by package with one. It requires
+identical output, and passes under `-race`. A cold build with a cache
+is one whole-program analysis (T6), so parallelism applies to
+uncached runs and to warm builds that re-analyse several packages.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

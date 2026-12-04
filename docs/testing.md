@@ -389,6 +389,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestBottomUpJobs` (M49 T8, internal/translate): parallel and
+  sequential bottom-up analyses give identical output (also under
+  `-race`).
   `TestStdSummaries` (M49 T7, internal/translate): the standard
   library's summaries give the translator's call-mode table.
   `TestSummaryCache` (M49 T6, internal/gosrc): the summary cache's

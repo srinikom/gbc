@@ -16,25 +16,7 @@ import (
 // analysis: the same lowered files byte for byte, the same summaries,
 // and for the fail fixtures the same errors.
 func TestBottomUp(t *testing.T) {
-	all, _ := filepath.Glob("../../testdata/translate/mod/*")
-	fails, _ := filepath.Glob("../../testdata/translate/mod/fail/*")
-	var dirs []string
-	for _, d := range append(all, fails...) {
-		if !strings.HasSuffix(d, ".golden") && filepath.Base(d) != "fail" {
-			dirs = append(dirs, d)
-		}
-	}
-	// the Go-source build fixtures: gbc-tagged files, twins, directives,
-	// module dependencies (each a directory with a main package)
-	gosrc, _ := filepath.Glob("../../testdata/gosrc/*")
-	for _, d := range gosrc {
-		for _, sub := range []string{d, filepath.Join(d, "app")} {
-			if st, err := os.Stat(filepath.Join(sub, "main.go")); err == nil && !st.IsDir() {
-				dirs = append(dirs, sub)
-				break
-			}
-		}
-	}
+	dirs := bottomUpDirs()
 	multi := 0
 	for _, d := range dirs {
 		opts := fixtureOptions(rootHeader(d))
@@ -160,5 +142,90 @@ func TestBottomUpReadsSummaries(t *testing.T) {
 	}
 	if len(r.Errors) != 1 || !strings.Contains(r.Errors[0].Msg, "changes package example.com/funcvals/text's summary (Twice: Twice(s ref[string]) string, was Twice(s string) string)") {
 		t.Errorf("a summary the import does not reproduce: %v", r.Errors)
+	}
+}
+
+// bottomUpDirs are the module fixtures (run and fail) and the Go-source
+// build fixtures: gbc-tagged files, twins, directives, module
+// dependencies (each a directory with a main package).
+func bottomUpDirs() []string {
+	all, _ := filepath.Glob("../../testdata/translate/mod/*")
+	fails, _ := filepath.Glob("../../testdata/translate/mod/fail/*")
+	var dirs []string
+	for _, d := range append(all, fails...) {
+		if !strings.HasSuffix(d, ".golden") && filepath.Base(d) != "fail" {
+			dirs = append(dirs, d)
+		}
+	}
+	gosrc, _ := filepath.Glob("../../testdata/gosrc/*")
+	for _, d := range gosrc {
+		for _, sub := range []string{d, filepath.Join(d, "app")} {
+			if st, err := os.Stat(filepath.Join(sub, "main.go")); err == nil && !st.IsDir() {
+				dirs = append(dirs, sub)
+				break
+			}
+		}
+	}
+	return dirs
+}
+
+// TestBottomUpJobs (M49 T8): analysing independent packages in parallel
+// gives the same result as one at a time: lowered files, summaries,
+// diagnostics in order and the -x trace, with and without a cache.
+func TestBottomUpJobs(t *testing.T) {
+	render := func(r *Result, trace []string) string {
+		var b strings.Builder
+		for _, l := range r.Lowered {
+			b.WriteString(l.GoFile + "\n" + string(l.Src))
+		}
+		for _, s := range r.Summaries {
+			e, _ := s.Encode()
+			b.Write(e)
+		}
+		for _, ds := range [][]Diag{r.Errors, r.Warnings, r.Divergences} {
+			for _, d := range ds {
+				b.WriteString(d.Pos.String() + " " + d.Msg + "\n")
+			}
+		}
+		b.WriteString(strings.Join(r.Analysed, " ") + "\n" + strings.Join(trace, "\n"))
+		return b.String()
+	}
+	n := 0
+	for _, d := range bottomUpDirs() {
+		base := fixtureOptions(rootHeader(d))
+		var outs [2]string
+		for k, jobs := range []int{1, 8} {
+			var trace []string
+			o := base
+			o.Jobs, o.Trace = jobs, func(s string) { trace = append(trace, s) }
+			r, err := BottomUp([]string{d}, o)
+			if err != nil {
+				outs[k] = "error " + err.Error()
+				continue
+			}
+			// and with a cache whose package entries are gone but whose
+			// last summaries are kept: every package analysed bottom-up
+			c := MemCache{}
+			o.Cache, o.ToolID = c, "test"
+			BottomUp([]string{d}, o) // seeds
+			for key := range c {
+				if strings.HasPrefix(key, "pkg-") {
+					delete(c, key)
+				}
+			}
+			w, err := BottomUp([]string{d}, o)
+			if err != nil {
+				outs[k] = "error " + err.Error()
+				continue
+			}
+			outs[k] = render(r, trace) + "\n--- warm\n" + render(w, nil)
+		}
+		if outs[0] != outs[1] {
+			t.Errorf("%s: -jobs 1 and 8 differ:\n%s\n---\n%s", d, outs[0], outs[1])
+		}
+		n++
+	}
+	if n < 20 {
+		t.Errorf("only %d fixtures", n)
 	}
 }

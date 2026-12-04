@@ -231,7 +231,8 @@ flags (build/run):
   -time        print phase timings
 
 environment (build/run):
-  GBC_JOBS     C units compiled at once (default: the number of CPUs)
+  GBC_JOBS     C units compiled, and Go packages analysed, at once
+               (default: the number of CPUs)
   GBC_CACHE    object cache directory for the runtime and standard
                library, or off (default: the user cache directory's
                gbc subdirectory)`)
