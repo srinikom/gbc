@@ -1015,6 +1015,9 @@ func (t *translator) planLocals() {
 // mutBorrows reports whether a local initialized from (or ranging over)
 // an element is only used in place and mutates through it.
 func (t *translator) mutBorrows(v *types.Var) bool {
+	if t.inMut == nil {
+		t.inMut = map[*types.Var]bool{} // planMutexes runs before infer
+	}
 	if t.inMut[v] {
 		return false // recursion guard
 	}
