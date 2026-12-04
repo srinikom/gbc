@@ -381,16 +381,53 @@ func RunTests(tests []InternalTest, chatty bool) bool {
 // verbosely), prints PASS or FAIL, and exits with status 1 on failure,
 // as a go test binary does.
 func Main(tests []InternalTest) {
-	chatty := false
+	m := MainStart(tests)
+	os.Exit(m.Run())
+}
+
+// M is the argument of a package's TestMain function.
+type M struct {
+	tests    []InternalTest
+	exitCode int
+}
+
+// MainStart prepares the tests for TestMain (gbc test's runner).
+func MainStart(tests []InternalTest) M { return M{tests: tests} }
+
+// Run runs the tests, prints PASS or FAIL, and returns the exit code
+// (0 or 1) for os.Exit.
+func (m mut[M]) Run() int {
+	if RunTests(take(m.tests), flag(&"v")) {
+		fmt.Println("PASS")
+		m.exitCode = 0
+	} else {
+		fmt.Println("FAIL")
+		m.exitCode = 1
+	}
+	return m.exitCode
+}
+
+// ExitCode is the result of the last Run: what gbc test's runner exits
+// with when TestMain returns (as go test does).
+func (m ref[M]) ExitCode() int { return m.exitCode }
+
+// Short reports whether -test.short is set.
+func Short() bool { return flag(&"short") }
+
+// Verbose reports whether -test.v is set.
+func Verbose() bool { return flag(&"v") }
+
+// flag reports whether the boolean flag -test.name (or -test.name=true)
+// is among the program's arguments.
+func flag(name ref[string]) bool {
+	on := false
 	for i := 1; i < len(os.Args); i++ {
 		a := &os.Args[i]
-		if *a == "-test.v" || *a == "-test.v=true" || *a == "-v" {
-			chatty = true
+		if *a == "-test."+*name || *a == "-test."+*name+"=true" {
+			on = true
+		} else if *a == "-test."+*name+"=false" {
+			on = false
 		}
 	}
-	if !RunTests(tests, chatty) {
-		fmt.Println("FAIL")
-		os.Exit(1)
-	}
-	fmt.Println("PASS")
+	return on
 }

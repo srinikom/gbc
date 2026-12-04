@@ -1525,6 +1525,72 @@ also stops a `FailNow` (Go's Goexit cannot be recovered); a function
 literal that calls `t.Helper()` is not a helper (its calls go through
 a function value).
 
+### gbc test: discovery and the runner (T4, 2026-12-04)
+
+`gbc test [-v] [-run REGEXP] [-short] [dir | dir/...]` runs each
+package's tests and reports as `go test` does: `ok  path 0.001s`,
+`?   path [no test files]`, or the failing binary's output followed by
+`FAIL path 0.001s`, with a final `FAIL` and exit status 1 when any
+package failed. `-v` streams the output. Packages are listed as
+`go test ./...` lists them: `testdata`, `vendor`, `_` and `.`
+directories and nested modules are skipped (internal/gotest).
+
+**Discovery** (`gotest.Discover`) applies go test's rules to the test
+files `gofiles.Tests` selects:
+
+* `TestXxx(t *testing.T)` (any import name; `Xxx` not starting with a
+  lower-case letter) are tests; `BenchmarkXxx`, `FuzzXxx` and
+  `ExampleXxx` are found for T5, T7 and T8; `TestMain(m *testing.M)`
+  is recorded;
+* a test with another signature is an error with go test's message;
+* order: internal test files first, then external, each in file and
+  declaration order;
+* the gbc build's tests are discovered from the gbc-tagged files'
+  view as well, so a `gbc`/`!gbc` pair of test files runs the gbc
+  twin.
+
+**The build.** Loaders find packages by directory, so the test build
+mirrors the module with symbolic links, in `$GBC_CACHE/test/<hash>`
+(a temporary directory with the cache off). The path down to the
+package is made of real directories; everything beside it is linked.
+
+* The package's directory links its files and internal test files,
+  and holds `gofiles.TestMarker`. `gofiles.List` then includes its
+  `_test.go` files, so every loader (translator, frontend) builds the
+  package with its tests. An external test package therefore sees
+  `export_test.go`.
+* External test files go to a subdirectory, `zz_gbc_xtest`.
+* The runner is a generated main package, `zz_gbc_testmain`:
+  * a `!gbc` Go file calls each test from a literal (so the
+    translator infers `mut[testing.T]`, as in T3's fixture);
+  * its `gbc` twin builds the `testing.InternalTest` table of owning
+    closures and calls `testing.MainStart` and then `m.Run()`, or the
+    package's `TestMain(mut(m))` followed by
+    `os.Exit(m.ExitCode())`.
+* For a package main, the runner is added to the package itself.
+  The files declaring `func main` are copied with it renamed (lines
+  unchanged).
+* File names are the package's, so tests print the same positions.
+  Compiler messages are mapped back to the module's paths.
+* The binary runs in the package's directory, as with `go test`.
+
+`testing` gained `M` (`Run`, `ExitCode`), `MainStart`, `Short` and
+`Verbose`; the binary reads `-test.v` and `-test.short`.
+
+Tests: `TestGbcTestDiscovery` (`testdata/gotest/discover`; the
+acceptance test), and `TestGbcTest`. The latter runs gbc test on
+`testdata/gotest/module` (a library with internal and external tests,
+`export_test.go`, `TestMain` and a failing test; a package main with
+tests; a package without tests), plain, with `-v -short` and with
+`-run`. It compares the output with `go test -count=1` (times aside)
+and checks that both fail alike.
+
+Limits: `-run` patterns with `/` (subtests) are rejected, since
+matching them needs regular expressions at run time and GBC's
+standard library has no `regexp` yet. Top-level names are matched
+when the runner is generated. Examples, benchmarks and fuzz targets
+are discovered but not yet run (T5, T7, T8).
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every

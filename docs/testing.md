@@ -389,6 +389,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestGbcTestDiscovery`, `TestGbcTest` (M52 T4, internal/gotest):
+  gbc test finds go test's tests (testdata/gotest/discover) and reports
+  like `go test -count=1` on testdata/gotest/module, also with `-v`,
+  `-short` and `-run`.
   `TestTestingReports` (M52 T3, internal/gosrc): the `testing`
   package's reports (call sites, helpers, `testing.TB`, subtests,
   cleanups, `FailNow`, skips, `TempDir`, `Setenv`) equal Go's, with and

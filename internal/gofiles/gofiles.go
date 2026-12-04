@@ -49,10 +49,12 @@ func List(dir string, withTag bool) ([]string, error) {
 		return nil, err
 	}
 	ctx := Context(withTag)
+	_, err = os.Stat(filepath.Join(dir, TestMarker))
+	tests := err == nil
 	var out []string
 	for _, e := range ents {
 		n := e.Name()
-		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") && !tests {
 			continue
 		}
 		ok, err := ctx.MatchFile(dir, n)
@@ -66,6 +68,11 @@ func List(dir string, withTag bool) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
+
+// TestMarker is a file that makes List include a directory's _test.go
+// files: gbc test (internal/gotest, M52 T4) builds a package with its
+// tests in a directory of symbolic links that carries it.
+const TestMarker = ".gbc-test-package"
 
 // Tests returns the _test.go files of dir that go test would compile
 // (with the gbc tag when withTag is set), as sorted paths joined to dir

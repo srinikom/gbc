@@ -174,6 +174,9 @@ commands:
            build.ninja and compile_commands.json for the build flags
            given, into dir; docs/design/0041-c-package-tree.md)
   ir       print the intermediate representation
+  test     build and run a Go package's tests (_test.go files) as go
+           test does (dir, dir/... or none for .; -v, -run REGEXP,
+           -short; docs/design/0040-go-source-mode.md "gbc test")
   clean    -cache: empty the object cache ($GBC_CACHE, default the user
            cache directory's gbc subdirectory)
   vet      check each package's gbc/!gbc twin files declare the same
@@ -254,6 +257,10 @@ func main() {
 	}
 	if cmd == "clean" {
 		cleanCmd(os.Args[2:])
+		return
+	}
+	if cmd == "test" {
+		testCmd(os.Args[2:])
 		return
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)

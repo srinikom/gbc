@@ -1,0 +1,175 @@
+package gotest
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"gbc/internal/driver"
+	"gbc/internal/gosrc"
+)
+
+// Options are gbc test's flags.
+type Options struct {
+	Verbose bool           // -v: -test.v, and the binary's output always
+	Short   bool           // -short
+	Run     *regexp.Regexp // -run: the tests to run (top-level names)
+	Cache   string         // as gosrc.Options.Cache
+	Compile gosrc.Options  // translation flags (-clone, -rc, ...)
+	Build   driver.BuildOptions
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+// Test builds and runs the tests of the packages in dirs, reporting each
+// as go test does ("ok", "FAIL", "?  ... [no test files]"), and reports
+// whether all passed.
+func Test(dirs []string, opts Options) bool {
+	ok := true
+	for _, d := range dirs {
+		if !testPackage(d, opts) {
+			ok = false
+		}
+	}
+	if !ok {
+		fmt.Fprintln(opts.Stdout, "FAIL") // as go test, after the packages
+	}
+	return ok
+}
+
+func testPackage(dir string, opts Options) bool {
+	p, err := Discover(dir)
+	if err != nil {
+		fmt.Fprintln(opts.Stderr, err)
+		fmt.Fprintf(opts.Stdout, "FAIL\t%s [setup failed]\n", dir)
+		return false
+	}
+	if !p.HasTests() {
+		fmt.Fprintf(opts.Stdout, "?   \t%s\t[no test files]\n", importPath(dir))
+		return true
+	}
+	l, err := Prepare(p, opts.Cache, opts.Run)
+	if err != nil {
+		fmt.Fprintln(opts.Stderr, err)
+		fmt.Fprintf(opts.Stdout, "FAIL\t%s [setup failed]\n", dir)
+		return false
+	}
+	defer l.Remove()
+	co := opts.Compile
+	co.Lang, co.Cache = "go", opts.Cache
+	res := gosrc.Compile([]string{l.Main}, co)
+	if !res.OK() {
+		fmt.Fprintf(opts.Stderr, "# %s\n%s\n", l.Import, l.unmirror(res.Diags.String()))
+		fmt.Fprintf(opts.Stdout, "FAIL\t%s [build failed]\n", l.Import)
+		return false
+	}
+	exe := filepath.Join(l.Main, "test.bin")
+	if err := driver.BuildBinary(res.Out, exe, opts.Build); err != nil {
+		fmt.Fprintf(opts.Stderr, "# %s\n%s\n", l.Import, l.unmirror(err.Error()))
+		fmt.Fprintf(opts.Stdout, "FAIL\t%s [build failed]\n", l.Import)
+		return false
+	}
+	var args []string
+	if opts.Verbose {
+		args = append(args, "-test.v")
+	}
+	if opts.Short {
+		args = append(args, "-test.short")
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = dir // go test runs the binary in the package's directory
+	var out bytes.Buffer
+	if opts.Verbose {
+		cmd.Stdout, cmd.Stderr = opts.Stdout, opts.Stderr
+	} else {
+		cmd.Stdout, cmd.Stderr = &out, &out
+	}
+	start := time.Now()
+	err = cmd.Run()
+	took := time.Since(start).Seconds()
+	if err != nil {
+		opts.Stdout.Write(out.Bytes())
+		if _, exit := err.(*exec.ExitError); !exit {
+			fmt.Fprintln(opts.Stdout, err)
+		}
+		fmt.Fprintf(opts.Stdout, "FAIL\t%s\t%.3fs\n", l.Import, took)
+		return false
+	}
+	fmt.Fprintf(opts.Stdout, "ok  \t%s\t%.3fs\n", l.Import, took)
+	return true
+}
+
+// unmirror replaces the mirror's paths in compiler messages with the
+// module's.
+func (l *Layout) unmirror(s string) string {
+	s = strings.ReplaceAll(s, string(filepath.Separator)+xtestDir+string(filepath.Separator), string(filepath.Separator))
+	return strings.ReplaceAll(s, l.Root, l.ModRoot)
+}
+
+// importPath is dir's import path, or dir outside a module.
+func importPath(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	root, path, err := findModule(abs)
+	if err != nil || root == "" {
+		return dir
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || rel == "." {
+		return path
+	}
+	return path + "/" + filepath.ToSlash(rel)
+}
+
+// Packages expands gbc test's arguments: directories, and dir/... for
+// every directory below dir with Go files (testdata, vendor and
+// directories starting with _ or . are skipped, as go does).
+func Packages(args []string) ([]string, error) {
+	if len(args) == 0 {
+		args = []string{"."}
+	}
+	var dirs []string
+	for _, a := range args {
+		base, ok := strings.CutSuffix(a, "/...")
+		if !ok && a == "..." {
+			base, ok = ".", true
+		}
+		if !ok {
+			dirs = append(dirs, a)
+			continue
+		}
+		err := filepath.WalkDir(base, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() {
+				return nil
+			}
+			n := d.Name()
+			if path != base && (n == "testdata" || n == "vendor" || strings.HasPrefix(n, "_") || strings.HasPrefix(n, ".")) {
+				return filepath.SkipDir
+			}
+			if path != base {
+				if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+					return filepath.SkipDir // another module
+				}
+			}
+			if ms, _ := filepath.Glob(filepath.Join(path, "*.go")); len(ms) > 0 {
+				dirs = append(dirs, path)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return dirs, nil
+}
