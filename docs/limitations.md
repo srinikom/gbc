@@ -43,6 +43,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   change marks a section stale), and a dependency's error that only a
   statement directive (`//gbc:clone`, `//gbc:take`) fixes has no hint
   form (M50 T7): it needs a `gbc`-tagged twin in a fork of the module.
+* Go ecosystem (M50 T11-T14, docs/ecosystem.md): of the 57 packages
+  in the 28-module corpus, 1 compiles (2026-12-04). The blockers are
+  missing standard-library packages (`bytes`, `math/bits`,
+  `encoding/base64`, `regexp`, ...), `reflect`, and the translator
+  rejections the report names. No corpus program compiles, so the
+  differential runs have compared none.
 * `gbc translate -w` / `-pin` (M48 T20, T21): `-w` adds directives but
   never removes stale ones (they are reported) and never inserts a
   placeholder (`//gbc:guards FIELD...`); `-pin` pins only
@@ -78,7 +84,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   even if it is never converted to it.
 * `//gbc:unsupported` (M48 T16, 0040) drops a function's body but still
   lowers its signature, so a parameter or result type GBC cannot
-  express still fails (pruning unreachable code is M50 T8); converting
+  express still fails (M50 T8 prunes unreachable code of dependencies
+  only, not of the main module); converting
   a value whose type has an unsupported method to any interface is an
   error, even if the method is never called through it; a conversion in
   a context the translator does not track for boxing is not reported

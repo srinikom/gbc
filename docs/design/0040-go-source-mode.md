@@ -1383,6 +1383,37 @@ its `gbc.hints`: `-w` edits nothing, `-hints` writes `type Counter
 //gbc:shared`, the package then translates, and a second run adds
 nothing) and `TestAddHint` (merging).
 
+### Ecosystem corpus (T10-T14, 2026-12-04)
+
+`docs/ecosystem.md` covers the corpus, the harness and the results:
+
+* the corpus, 28 modules chosen by fixed criteria
+  (`ecosystem/corpus.txt`, pinned);
+* `make ecosystem`, which sets `GBC_ECOSYSTEM` and is not part of
+  `make check`;
+* the per-package statuses in `ecosystem/manifest.txt`;
+* the blocker report;
+* directives per KLOC;
+* the differential runs.
+
+The harness compiles each corpus module as the main module, from a
+tidied copy outside the module cache, so its own code is compiled
+whole. On 2026-12-04, 1 of its 57 packages compiles. The rest stop on:
+
+* a missing standard-library package (`bytes` first);
+* `reflect`;
+* the translator rejections that `docs/ecosystem.md` names
+  (`not-addressable`, `fmt-interface`, `borrowing-struct`, ...).
+
+Before those blockers the `-w` loop inserts 2.0 directives per KLOC.
+
+The runs found three bugs, fixed as maintenance (`fix:` commits,
+progress/maintenance.md):
+* a translator crash in mutex planning;
+* `//gbc:clone` suggested on a declaration line;
+* `//gbc:result borrows(x)` suggested where the directive check rejects
+  it.
+
 ## Implementation notes (M52)
 
 ### gbc test scope (T1, 2026-12-04)

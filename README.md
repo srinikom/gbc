@@ -421,6 +421,33 @@ Aliasing GBC cannot express without a decision (two owners of a slice,
 map or pointer) is reported at the Go position; `-clone` copies (each
 copy reported) and `-rc` shares pointers through `rc[cell[T]]`.
 
+### Using dependencies
+
+A Go module's `require`d modules are compiled from source with it (M50,
+docs/design/0040-go-source-mode.md "Implementation notes (M50)"). gbc
+resolves them with the host `go list`, offline: run `go mod download`
+(or `go mod tidy`) first. `replace` directives and `vendor/` work as
+they do for `go build`. Dependency files are never edited. Only the code
+the program can reach is compiled, so a dependency's unused `reflect` or
+`unsafe` function does not block the build.
+
+An error in a dependency is reported at `module@version/path:line`.
+Where a directive would fix it, the error names a `gbc.hints` entry, a
+file next to `go.mod` that holds the dependencies' directives:
+
+```
+example.com/counter@v0.1.0
+	type Counter   //gbc:shared
+```
+
+`gbc translate -hints ./app` writes these entries. A section for a
+version the build no longer uses is reported as stale. Reachable
+`reflect`, `unsafe` or cgo code is one error, with the call chain from
+`main`. To get past it, use a fork of the module with a gbc-tagged twin
+of the function (through `replace`). How much of the Go ecosystem
+compiles today is in docs/ecosystem.md: `make ecosystem` runs a 28-module
+corpus.
+
 Diagnostics look like:
 
 ```
@@ -484,6 +511,7 @@ $ go test ./internal/driver -fuzz FuzzCompile
 $ go test ./internal/translate -run TestTranslateRun -update   # refresh translations
 $ bench/run.sh
 $ bench/translate.sh                              # translated vs hand-written GBC vs Go
+$ make ecosystem                                  # Go-module corpus vs ecosystem/manifest.txt (network)
 ```
 
 Requirements: Go ≥ 1.22 to build the compiler; gcc or clang (GNU C
