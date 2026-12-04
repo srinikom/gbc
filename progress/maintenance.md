@@ -166,3 +166,12 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: range body redeclaring its value variable (6dffde5)
 - Found by M52 T6: Go's `tc := tc` inside a range loop failed to translate ("no new variables on left side of :="); the loop body now lowers as a block of its own.
 - Regression: testdata/translate/rangeshadow.go (goldens). `go test ./internal/translate` ok; make check with the M52 T6 run.
+
+### 2026-12-04: translator fixes found converting the fail fixtures (M53 T6 wave 2b)
+- 0480ef5: `//gbc:move` on a move out of a reference, element or global was repaired with a copy (regression testdata/translate/fail/move_sites.go).
+- 0d4262b: `f(g())` with borrowed parameters hoisted the whole call into one temporary (testdata/translate/multi_value_borrow.go, goldens).
+- c11731a: `//gbc:move` on a captured variable in a closure was repaired with a copy (move_sites.go).
+- d2fe5f7: crash in genCtors on a `//gbc:borrows` struct embedded in another (testdata/translate/fail/borrows_embedded.go).
+- 4c595b2: `//gbc:move` did not keep a type parameter `any` (inferred `copyable`) (move_sites.go).
+- d540b64: `*p` passed to an inferred view parameter was written `*p[:]` (testdata/translate/deref_view_arg.go, goldens).
+- `go test ./internal/translate ./internal/gosrc` ok (worktree agent); make check with the T6 run.
