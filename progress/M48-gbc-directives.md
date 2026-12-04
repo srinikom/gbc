@@ -1,7 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). T3 (52d48dc) done. T4 (8aa3dca) done. T19 (523ae9b) done. T20 (8f8a02a) done. T21 (fc0574c) done. T22 (5e5d8e0) done. T23 (c2ec6c7) done. T24 (f84bb1a) done. Next: T25. T3 and T4 wait for the directives they concern (Decisions).
+- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). T3 (52d48dc) done. T4 (8aa3dca) done. T19 (523ae9b) done. T20 (8f8a02a) done. T21 (fc0574c) done. T22 (5e5d8e0) done. T23 (c2ec6c7) done. T24 (f84bb1a) done. T25 (847879a), T26 (aa1b6f6) done. All 26 tasks done; full make check green at 847879a. Next: close-out (planning session: retrospective, status done, move to plans/done). T3 and T4 wait for the directives they concern (Decisions).
 - T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
 
 ## Decisions  (append-only, one line each)
@@ -69,3 +69,4 @@
 - 2026-12-04 T22: -emit-gbc goldens (5e5d8e0).
 - 2026-12-04 T23: go-builds check for directive fixtures (c2ec6c7).
 - 2026-12-04 T24: Go by Example re-run (f84bb1a): no rejected entry is directive-fixable; no copy edited.
+- 2026-12-04 T25 -explain divergences (847879a), T26 docs (aa1b6f6); batched full make check green; all tasks done, close-out pending (planning session).

@@ -37,6 +37,7 @@ tasks:
       - "52d48dc: internal/translate/stale.go (re-translate with each directive blanked; same files/errors/warnings, //gbc: comments ignored => 'stale directive //gbc:X: the translation is the same without it (remove it)', warning or -strict error); exported param/recv/result pins exempt (API contracts, T5/T21); -strict on translate/build/run/check; lowering cache key includes Strict"
       - "fixture: testdata/gosrc/stale_clone.go: TestStaleDirectives: the needed //gbc:clone gives no warning; with the later use of a removed, ':12:2: stale directive //gbc:clone' appears (error with Strict; gbc build still compiles and reports it); stale_pins.go: two unexported pins reported, the exported pin not: PASS"
       - "existing fixtures scanned: one stale directive found and removed (result_borrows.go nth; inference gives the same signature); go test ./internal/translate ./internal/gosrc ./internal/directive ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out (AGENTS.md)"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T4
     description: "Hint suggestions in diagnostics. Every translator diagnostic that a directive resolves carries the directive text and the line to put it on."
     deps: [T1]
@@ -47,6 +48,7 @@ tasks:
       - "8aa3dca: internal/translate/suggest.go; explain() and the stored-slice and guards errors end with 'add //gbc:NAME args above line N' (FILE:N in another file; 'above type T (line N)' for //gbc:shared), replacing -clone/-rc advice; //gbc:clone now covers borrowed slices stored into a struct (planCloneSites first) so that suggestion holds"
       - "fixtures, one per class: testdata/translate/suggest/{clone (slice, map), shared (pointer -> //gbc:shared on the type), stored (struct storing owned+borrowed slices), accessors (pointer and sub-slice returns -> //gbc:result borrows(inv)), unsupported (fmt.Sscan in an uncalled func -> //gbc:unsupported), guards (//gbc:guards FIELD...)}.go, checked by TestTranslateFail; //gbc:mut: TestIfaceMutDirective (internal/gosrc, existing); TestSuggestionsResolve inserts each suggestion and the program translates with no stale directive: PASS"
       - "classes without a directive fix keep their advice, no suggestion: borrow still used later (neither //gbc:clone nor -clone resolves it, checked), pointer identity, index results (may be nil); 0016, 0025, 0040 updated; go test ./internal/translate ./internal/gosrc ./internal/directive ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T5
     description: "`//gbc:param x=MODE` and `//gbc:recv` (pin modes; a wrong pin gives a borrow/mutability error at the Go line)"
     deps: [T1, T2]
@@ -247,6 +249,7 @@ tasks:
       - "523ae9b: internal/translate/report.go (Result.Report): sections directives needed (T4 suggestion at its target line + the diagnostic), stale directives, cannot translate, warnings, GBC decisions (GBC form of each top-level func/type at its Go line), summary line; gbc translate prints it by default (exit 1 unless it translates); -emit-gbc or -o keeps the GBC output"
       - "translate goldens replaced by directive reports: testdata/translate/*.report.golden (36, all 'ok') and testdata/translate/suggest/*.report.golden (6, listing their directives); TestTranslateReport PASS; the .gbc.golden files remain the -emit-gbc goldens (T22)"
       - "0040 'gbc translate reports (T19)', README, testing.md, gbc usage; go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T20
     description: "`gbc translate -w` inserts directives into Go files; gofmt-stable; idempotent; touches nothing but `//gbc:` lines"
     deps: [T19]
@@ -258,6 +261,7 @@ tasks:
       - "8f8a02a: translate.WriteDirectives (write.go): in-memory loop translate -> insert each Diag.Fix directive above its line (indent of the line; '//' separator after a top-level doc comment, as gofmt; skips one already present; never a FIELD... placeholder) -> retranslate, until nothing new; gbc translate -w writes the edited files and prints the report; suggestions now carry Diag.Fix{File, Line, Directive}"
       - "TestTranslateWriteIdempotent: on copies of suggest/{clone,shared,stored,accessors,unsupported}.go and testdata/translate/write/docs (doc comments; directives needed in node.go for errors in main.go): only //gbc: and // lines added, gofmt-stable (format.Source unchanged), translates afterwards, second -w edits nothing, PASS"
       - "go build passes after -w: checked in the same test (go build of each edited copy); go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T21
     description: "`gbc translate -pin` writes `//gbc:param`/`//gbc:recv` for exported API"
     deps: [T5, T20]
@@ -268,6 +272,7 @@ tasks:
       - "fc0574c: Options.Pin -> Result.Pins (apiPins in pins.go): //gbc:recv ref|mut for pointer receivers and one //gbc:param line per function, for exported funcs and exported types' methods outside package main, params that take a pin (T5 rules) and are not pinned, none for function values; WriteDirectives inserts them; gbc translate -pin implies -w"
       - "fixture: testdata/translate/write/pinlib (TestTranslatePin): exactly the six expected pins (Push recv mut + s=ref, Len recv ref, Total xs=view, Keys m=ref, Scale xs=mutview, Count xs=view; none on unexported helper or by-value n), only directive lines added, gofmt-stable, translates with no stale warning, second run edits nothing: PASS"
       - "go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T22
     description: "`gbc translate -emit-gbc` keeps today's behaviour"
     deps: [T19]
@@ -277,6 +282,7 @@ tasks:
     evidence:
       - "523ae9b (T19) added -emit-gbc and -o as the old output path; 5e5d8e0: TestEmitGBCGoldens (cmd/gbc/main_test.go) builds gbc and runs 'gbc translate -emit-gbc [// flags:] FILE' on all 36 testdata/translate inputs"
       - "old translate goldens pass through this flag: all 36 .gbc.golden outputs identical: go test ./cmd/gbc PASS; gofmt, go vet clean; full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T23
     description: "Go-builds check for all directive fixtures (`TestGoStillBuilds` extended)"
     deps: [T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]
@@ -286,6 +292,7 @@ tasks:
     evidence:
       - "c2ec6c7: TestGoStillBuilds (internal/gosrc/gobuild_test.go) extended: translate/suggest/*.go, modules translate/*/*/go.mod (mod, write; *.gbc.golden excluded) and gbcvet/*/go.mod; library modules built with plain go build ./...; a coverage guard fails for any testdata .go file with a //gbc: directive line not built (checked: a stray testdata/zzguard/x.go is reported)"
       - "all pass go vet/go build: go test ./internal/gosrc -run TestGoStillBuilds -v: 107 subtests PASS (directive fixtures of T5-T16 under testdata/gosrc, translate, translate/fail, translate/suggest, translate/mod, translate/write, gbcvet); full make check batched to M48 close-out"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T24
     description: "Corpus re-run. Go by Example `rejected:`/`wrong:` entries that a directive fixes get the directive added to the checked-in copy (review 2026-12-02: directives in the copies, not a hints file); each edited example still matches `go run`."
     deps: [T19]
@@ -297,18 +304,25 @@ tasks:
       - "re-run: gbc translate (T19 report) on all 23 rejected: entries (no wrong: entries): every one '0 directive(s) needed'; causes: missing packages (flag, net/http, log, log/slog, bytes, regexp, crypto/sha256, encoding/base64, math/rand, text/template, net, net/url, encoding/xml), missing stdlib functions/verbs (io.ReadAtLeast, bufio Peek, %E, %p), stdlib signatures (*os.File return, ref[string] params of os/filepath/syscall, view[uint8] Write), struct tags"
       - "manifest updated (f84bb1a): header records the 2026-12-04 re-run and its result; statuses unchanged"
       - "edited copies listed: none (manifest header says so); make gobyexample (GBC_GOBYEXAMPLE=all TestGoByExample) ok; docs/testing.md updated"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T25
     description: "`gbc build -explain` lists every site where a directive makes GBC's behaviour differ from Go's (class 2, review Q4), with file, line and directive"
     deps: [T6, T8, T9]
     acceptance:
       - "fixture output"
       - "empty for a program without such directives"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "847879a: translate.Result.Divergences (diverge.go), gosrc.Result.Divergences + FormatDivergence, kept by the lowering cache (cacheEntry.Divergences); gbc build/run/check -explain prints note[divergence] per //gbc:clone, take, shared, shared sync, weak"
+      - "fixture output: TestExplainDivergences vs testdata/gosrc/divergences.golden (clone_sites 4, take_sites 3, shared_config 1, shared_sync 1, weak_links 2 sites), fresh and cached lowering; CLI checked with -x: identical lines on 'lowering cache miss' and 'lowering cache hit'"
+      - "empty for a program without such directives: result_borrows.go (only //gbc:result) and translate/basics.go list nothing (same test)"
+      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T26
     description: "Docs. Directive reference (one page), 0040 implementation notes, gbc_vs_go.md, limitations."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T25]
     acceptance:
       - "docs"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "aa1b6f6: docs/directives.md (one-page reference: syntax, all 13 directives with placement/effect/class-2 column, examples, suggestions, tools, escape hatches); 0040 links it and records T20/T21/T22/T25; gbc_vs_go.md section '//gbc: directives (M48)'; limitations.md: -w/-pin limits, 'until M48' removed; README link"
+      - "docs only; full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check (docs unchanged by later commits except this one)"
