@@ -195,6 +195,9 @@ func (t *translator) genRC(f *ast.File) {
 			}
 		}
 		g, ok := guards[k]
+		if sync && !ok {
+			t.checkRelock(k.stmt, k.root, t.rcElem(t.typeOf(x)).Obj())
+		}
 		if !ok {
 			if st, ok2 := t.hoistPoint(a); ok2 && ast.Node(st) == k.stmt && isStable(x) {
 				g = t.freshName(st, "r")

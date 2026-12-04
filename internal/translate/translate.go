@@ -188,6 +188,7 @@ type translator struct {
 	takeSites   []takeSite                  // statements marked //gbc:take (takesites.go)
 	weakFields  map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
 	syncTypes   map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
+	relock      *relockGraph                // re-lock check of sync types (relock.go)
 	weakTypes   map[ast.Expr]bool           // their type expressions
 	takes       map[ast.Expr]bool           // places moved with take() at //gbc:take sites
 	dirUsed     map[int]bool                // directives (by index into directives) that took effect

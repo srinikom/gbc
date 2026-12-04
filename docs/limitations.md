@@ -30,7 +30,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   `//gbc:weak` fields is destroyed (Go keeps it alive); a
   `//gbc:shared sync` value is locked for each statement that touches it
   (reads too: no concurrent readers), cannot also be guarded by a
-  `sync.Mutex`, and has no weak handles. Fields named by `//gbc:guards` can only be
+  `sync.Mutex`, and has no weak handles; a statement that locks one
+  cannot call code that may lock a value of the same type (checked by
+  type and, for function values, by signature: `c.Merge(other)` is
+  rejected). Fields named by `//gbc:guards` can only be
   accessed with their mutex locked: "Locked" helper methods and reads
   after `wg.Wait()` are errors. A `//gbc:result borrows(x)` result cannot be
   nil, a method's such result also borrows its other reference

@@ -20,6 +20,7 @@
 - 2026-12-03 review: T11 guarded mutexes use plain Lock (re-lock deadlocks, as in Go), not LockChecked.
 - 2026-12-03 review (human): this branch is expected to replace main, so decisions are made for this branch (e.g. M40-owned items that are wrong here get fixed here).
 - 2026-12-03 review (human): M54 is planned after this branch's milestones.
+- 2026-12-03 review (human): re-locking a //gbc:shared sync value is a compile error (by type; unknown call targets followed conservatively), with LockChecked's run-time panic kept as the backstop; the LockChecked proposal request stays open.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)

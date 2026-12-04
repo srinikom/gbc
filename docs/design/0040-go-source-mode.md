@@ -675,12 +675,22 @@ asking to split it). Methods are called through the guard
 (`cfg.LockChecked().Run()`), and the T10 rule for methods that keep
 their receiver applies too.
 
-Decided in the 2026-12-03 review (option B): a re-entrant access, a
-statement holding the lock that reaches the same value again on the
-same goroutine (a callback reading it through another handle), panics
-with `mutex already locked by this goroutine` at the Go line, as
-`//gbc:shared` panics with `cell already mutably borrowed`, instead of
-deadlocking. `LockChecked` is a GBC `mutex[T]` method (0012); the plain
+Decided in the 2026-12-03 reviews: re-entrant locking, a statement
+holding the lock that reaches a value of the same type again on the
+same goroutine, is a compile error at the Go line (`c is locked for this
+statement (Counter is //gbc:shared sync) and this code may lock a
+Counter again (deadlock)`), with `LockChecked`'s run-time panic
+(`mutex already locked by this goroutine`, option B) as the backstop
+for what the check cannot see. The check goes by type, not by value
+(`c.Merge(other)` is rejected although `other` may be a different
+Counter): a call made in the statement is followed through direct
+calls and methods, closures written in the statement, function values
+(every function and closure of that signature), interface methods
+(every method of that name and signature) and calls into other packages
+that receive a value with a locking method or a function value; `go`
+and `defer` statements are not checked. Read what is needed from the
+value in an earlier statement. `LockChecked` is a GBC `mutex[T]` method
+(0012; its design proposal is a pending plan change request); the plain
 `Lock` is unchanged apart from clearing the owner on unlock (mutexcount
 benchmark: no measurable change, 0.23 s vs 0.27 s median of seven).
 
@@ -694,9 +704,8 @@ a read-then-write upgrade would deadlock the same way).
 
 Fixtures: `testdata/gosrc/shared_sync.go` (`TestSharedSync`: `go run`'s
 output on both goroutine runtimes, with the leak check and under
-ThreadSanitizer), `testdata/gosrc/lines/sharedsync`
-(`TestSharedSyncRelock`: the panic and its Go line in gdb),
-`testdata/run/mutex_lockchecked.go`, `testdata/fail/lockchecked.go`,
+ThreadSanitizer), `testdata/translate/fail/shared_sync_relock.go` (the
+compile-time check), `testdata/run/mutex_lockchecked.go` (the backstop), `testdata/fail/lockchecked.go`,
 `testdata/fail/lockchecked_borrow.go`,
 `testdata/translate/fail/shared_sync_mutex.go`, `shared_bad.go`.
 
