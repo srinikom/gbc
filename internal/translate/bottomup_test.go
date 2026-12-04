@@ -2,6 +2,7 @@ package translate
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -23,18 +24,29 @@ func TestBottomUp(t *testing.T) {
 			dirs = append(dirs, d)
 		}
 	}
+	// the Go-source build fixtures: gbc-tagged files, twins, directives,
+	// module dependencies (each a directory with a main package)
+	gosrc, _ := filepath.Glob("../../testdata/gosrc/*")
+	for _, d := range gosrc {
+		for _, sub := range []string{d, filepath.Join(d, "app")} {
+			if st, err := os.Stat(filepath.Join(sub, "main.go")); err == nil && !st.IsDir() {
+				dirs = append(dirs, sub)
+				break
+			}
+		}
+	}
 	multi := 0
 	for _, d := range dirs {
 		opts := fixtureOptions(rootHeader(d))
 		whole, err := Translate([]string{d}, opts)
-		if err != nil {
-			t.Fatal(err)
+		bu, err2 := BottomUp([]string{d}, opts)
+		name := strings.TrimPrefix(d, "../../testdata/")
+		if err != nil || err2 != nil {
+			if (err == nil) != (err2 == nil) {
+				t.Errorf("%s: whole %v, bottom-up %v", name, err, err2)
+			}
+			continue
 		}
-		bu, err := BottomUp([]string{d}, opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		name := filepath.Base(d)
 		if got, want := diagSet(bu.Errors), diagSet(whole.Errors); got != want {
 			t.Errorf("%s: errors bottom-up:\n%s\nwhole program:\n%s", name, got, want)
 			continue

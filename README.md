@@ -75,7 +75,11 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
 * Builds of Go input carry `#line` directives and `-g`: debuggers,
   addr2line and sanitizer reports name Go lines.
 * Lowered packages are cached with the object cache; `gbc build -x`
-  prints `lowering cache hit` when translation is skipped.
+  prints `lowering cache hit` when translation is skipped. After a
+  change, only the packages whose files or imports' summaries changed
+  are analysed again (`summary cache hit P`, `analysed P`, and
+  `exported API of P changed (...)` when a body change changes an
+  exported signature).
 * Errors show Go only; `-explain` adds the GBC that gbc inferred:
 
   ```

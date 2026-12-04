@@ -389,6 +389,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestSummaryCache` (M49 T6, internal/gosrc): the summary cache's
+  cold and warm builds lower identically, and the warm build skips
+  analysis.
   `TestAPIStability` (M49 T5, internal/translate): a body-only change
   re-analyses only its package; an exported mode change is reported and
   re-analyses the importers.

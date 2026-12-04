@@ -90,7 +90,10 @@ func Compile(paths []string, opts Options) *Result {
 		r.Warnings, r.Divergences = e.Warnings, e.Divergences
 		return r
 	}
-	tr, err := translate.Translate(paths, opts.Translate)
+	if key != "" {
+		trace(opts.Trace, "lowering cache miss %s (%s)\n", strings.Join(paths, " "), key[:16])
+	}
+	tr, err := lower(paths, opts)
 	lowerTime := time.Since(start)
 	if err != nil {
 		if opts.Lang == "go" {
@@ -112,7 +115,6 @@ func Compile(paths []string, opts Options) *Result {
 		return r
 	}
 	if key != "" && len(tr.Inputs) > 0 {
-		trace(opts.Trace, "lowering cache miss %s (%s)\n", strings.Join(paths, " "), key[:16])
 		cachePut(opts.Cache, key, tr)
 	}
 	r := compileLowered(paths, tr.Lowered, opts, lowerTime)

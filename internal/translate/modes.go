@@ -965,6 +965,17 @@ func (t *translator) unifyMethods() bool {
 				if ifacePinned {
 					want = pm
 				}
+				if !home(im.fn) && !t.importsPkg(im.fn.Pkg(), m.Pkg()) {
+					// the implementation's package does not import the
+					// interface's: its analysis cannot see the interface,
+					// so its modes stay its own; a mismatch is an error
+					// where a value is converted (ifacemut.go)
+					if want < 0 {
+						want = mOwned
+					}
+					t.foreignParams = append(t.foreignParams, foreignParam{fn: im.fn, m: m, iface: declIface[m], v: v, want: want, unseen: true})
+					continue
+				}
 				if !home(im.fn) || ifacePinned {
 					if want < 0 {
 						want = mOwned
@@ -1009,6 +1020,28 @@ func (t *translator) unifyMethods() bool {
 		}
 	}
 	return changed
+}
+
+// importsPkg reports whether package a imports b, directly or not.
+func (t *translator) importsPkg(a, b *types.Package) bool {
+	seen := map[*types.Package]bool{}
+	var walk func(*types.Package) bool
+	walk = func(p *types.Package) bool {
+		if p == b {
+			return true
+		}
+		if seen[p] {
+			return false
+		}
+		seen[p] = true
+		for _, q := range p.Imports() {
+			if walk(q) {
+				return true
+			}
+		}
+		return false
+	}
+	return a != nil && walk(a)
 }
 
 func (t *translator) paramVars(fd *ast.FuncDecl) []*types.Var {

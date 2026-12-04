@@ -129,7 +129,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   call it); an interface's parameter modes come from the
   implementations in its own package (Go's owned modes when it has
   none, so callers' arguments move) unless `//gbc:param` on the method
-  pins them; `defer w.Flush()` becomes
+  pins them, and an implementation in a package that does not import
+  the interface's keeps its own modes (a mismatch is an error where it
+  is converted); a package analysed after a change still lowers its
+  imports again (M49 T6, `docs/performance.md`); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
   printing an interface value that holds a struct stored by value

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func BottomUp(paths []string, opts Options) (*Result, error) {
 }
 
 // bottomUp analyses pkgs (dependency order, root last) one at a time.
-func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (*Result, error) {
+func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, paths []string) (*Result, error) {
 	opts.bottomUp = false
 	index := map[string]int{}
 	for i, p := range pkgs {
@@ -56,6 +57,20 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (
 					imports[i] = append(imports[i], j)
 				}
 			}
+		}
+	}
+	// the program's reachability, once (reach.go)
+	pre := opts
+	pre.reachOnly = true
+	if r, _, err := translateOnce(mod, pkgs, srcs, pre, paths); err == nil && r.reach != nil {
+		opts.reach = r.reach
+	}
+	// cold (no summary of the root yet): one whole-program analysis, as
+	// cheap as it gets, seeds the cache; the result is the same as the
+	// package-by-package one (TestBottomUp)
+	if opts.Cache != nil {
+		if _, warm := opts.Cache.Get("last-" + flagsKey(opts, pkgs[len(pkgs)-1].path)); !warm {
+			return seedCache(mod, pkgs, imports, srcs, opts, paths)
 		}
 	}
 	out := &Result{Packages: len(pkgs)}
@@ -80,7 +95,14 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (
 				sub = append(sub, pkgs[k])
 			}
 		}
-		res, hit, err := analyse(mod, pkgs, sub, imports[i], p, srcs, opts, sums)
+		// the root package as it was given, the others by directory, so
+		// the GBC check loads their gbc-tagged files as a whole-program
+		// translation does
+		roots := paths
+		if i < len(pkgs)-1 {
+			roots = []string{filepath.Dir(p.files[0])}
+		}
+		res, hit, err := analyse(mod, pkgs, sub, imports[i], p, srcs, opts, sums, roots)
 		if err != nil {
 			return nil, err
 		}
@@ -117,6 +139,10 @@ func bottomUp(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options) (
 		out.Inputs = append(out.Inputs, res.Inputs...)
 		out.Dirs = append(out.Dirs, res.Dirs...)
 	}
+	// in position order, as one analysis reports them
+	for _, ds := range [][]Diag{out.Errors, out.Warnings, out.Divergences} {
+		sort.SliceStable(ds, func(i, j int) bool { return lessPos(ds[i].Pos, ds[j].Pos) })
+	}
 	out.Inputs = dedupSorted(out.Inputs)
 	out.Dirs = dedupSorted(out.Dirs)
 	return out, nil
@@ -135,10 +161,43 @@ func dedupSorted(xs []string) []string {
 	return out
 }
 
+// seedCache translates pkgs as one program and stores each package's
+// part of the result under the key a package-by-package analysis would
+// use.
+func seedCache(mod module, pkgs []srcPkg, imports [][]int, srcs map[string][]byte, opts Options, paths []string) (*Result, error) {
+	res, err := translatePkgs(mod, pkgs, srcs, opts, paths)
+	if err != nil || !res.OK() {
+		return res, err
+	}
+	sums := map[string]*Summary{}
+	for _, s := range res.Summaries {
+		if _, err := s.Encode(); err != nil {
+			return nil, err
+		}
+		sums[s.Package] = s
+	}
+	for i, p := range pkgs {
+		res.Analysed = append(res.Analysed, p.path)
+		opts.trace("analysed %s (whole program)", p.path)
+		own := sums[p.path]
+		if own == nil {
+			continue
+		}
+		enc, _ := own.Encode()
+		opts.Cache.Put("last-"+flagsKey(opts, p.path), enc)
+		if key := pkgKey(mod, pkgs, imports[i], p, srcs, opts, sums); key != "" {
+			if b, err := encodePkgEntry(res, p); err == nil {
+				opts.Cache.Put("pkg-"+key, b)
+			}
+		}
+	}
+	return res, nil
+}
+
 // analyse analyses package p (with its local imports sub, those it
 // imports directly being direct) or takes its analysis from
 // opts.Cache. The cached Result holds p's own lowered files and summary.
-func analyse(mod module, pkgs, sub []srcPkg, direct []int, p srcPkg, srcs map[string][]byte, opts Options, sums map[string]*Summary) (*Result, bool, error) {
+func analyse(mod module, pkgs, sub []srcPkg, direct []int, p srcPkg, srcs map[string][]byte, opts Options, sums map[string]*Summary, roots []string) (*Result, bool, error) {
 	key := ""
 	if opts.Cache != nil {
 		key = pkgKey(mod, pkgs, direct, p, srcs, opts, sums)
@@ -153,7 +212,7 @@ func analyse(mod module, pkgs, sub []srcPkg, direct []int, p srcPkg, srcs map[st
 	}
 	o := opts
 	o.imports = sums
-	res, err := translatePkgs(mod, sub, srcs, o, p.files)
+	res, err := translatePkgs(mod, sub, srcs, o, roots)
 	if err != nil {
 		return nil, false, err
 	}
@@ -180,7 +239,7 @@ func analyse(mod module, pkgs, sub []srcPkg, direct []int, p srcPkg, srcs map[st
 	enc, _ := own.Encode()
 	opts.Cache.Put(lastKey, enc)
 	if key != "" {
-		if b, err := encodePkgEntry(res, p.path); err == nil {
+		if b, err := encodePkgEntry(res, p); err == nil {
 			opts.Cache.Put("pkg-"+key, b)
 		}
 	}

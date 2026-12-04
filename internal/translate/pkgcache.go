@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"gbc/internal/directive"
 )
@@ -73,6 +74,27 @@ func pkgKey(mod module, pkgs []srcPkg, direct []int, p srcPkg, srcs map[string][
 			field(h, string(b))
 		}
 	}
+	// the program's reachability of p's code (reach.go)
+	if opts.reach != nil {
+		own := map[string]bool{}
+		for _, n := range p.files {
+			abs, _ := filepath.Abs(n)
+			own[abs] = true
+		}
+		for _, m := range []map[string][]string{opts.reach.walk, opts.reach.unsup} {
+			var ks []string
+			for k := range m {
+				if i := strings.LastIndex(k, ":"); i > 0 && own[k[:i]] {
+					ks = append(ks, k)
+				}
+			}
+			sort.Strings(ks)
+			for _, k := range ks {
+				field(h, k+" "+strings.Join(m[k], " → "))
+			}
+		}
+		field(h, opts.reach.root)
+	}
 	field(h, string(mod.gomod))
 	if mod.root != "" {
 		b, _ := os.ReadFile(filepath.Join(mod.root, directive.HintsFile))
@@ -100,8 +122,10 @@ type pkgEntry struct {
 	Inputs, Dirs          []string
 }
 
-// encodePkgEntry stores package path's part of a successful analysis.
-func encodePkgEntry(res *Result, path string) ([]byte, error) {
+// encodePkgEntry stores package p's part of a successful analysis: its
+// lowered files, summary, and the warnings and divergences in its files.
+func encodePkgEntry(res *Result, p srcPkg) ([]byte, error) {
+	path := p.path
 	var e pkgEntry
 	var own []*Lowered
 	for _, l := range res.Lowered {
@@ -120,7 +144,23 @@ func encodePkgEntry(res *Result, path string) ([]byte, error) {
 			}
 		}
 	}
-	e.Warnings, e.Divergences, e.Inputs, e.Dirs = res.Warnings, res.Divergences, res.Inputs, res.Dirs
+	ownFile := map[string]bool{}
+	for _, n := range p.files {
+		ownFile[n] = true
+		if abs, err := filepath.Abs(n); err == nil {
+			ownFile[abs] = true
+		}
+	}
+	mine := func(ds []Diag) []Diag {
+		var out []Diag
+		for _, d := range ds {
+			if ownFile[d.Pos.Filename] {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	e.Warnings, e.Divergences, e.Inputs, e.Dirs = mine(res.Warnings), mine(res.Divergences), res.Inputs, res.Dirs
 	var b bytes.Buffer
 	if err := gob.NewEncoder(&b).Encode(e); err != nil {
 		return nil, err

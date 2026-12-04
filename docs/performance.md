@@ -744,3 +744,29 @@ tokenize        0.345    0.350   +1.3%    30480    22328  -26.7%
 workerpool      0.135    0.136   +0.9%    50464    42976  -14.8%
 ```
 
+## Go-source lowering with the summary cache (M49 T6, 2026-12-04)
+
+Lowering a synthetic 20-package chain module, measured in process:
+`translate.Translate` against `translate.BottomUp` with an in-memory
+cache. Each package p<i> imports p<i-1> and has one struct, two methods
+and an exported function; main calls p19. go1.26.2, this machine
+(8 CPUs), single runs, on top of b7bd1aa.
+
+| step | packages analysed | time |
+|---|---|---|
+| whole-program translation | all 21 | 107 ms |
+| cold (whole program, seeds the cache) | 21 | 92 ms |
+| warm, nothing changed | 0 | 35 ms |
+| body edit in p0 (leaf), summary unchanged | 1 | 35 ms |
+| body edit in p19, summary unchanged | 1 | 85 ms |
+| API change in p0 (a parameter becomes mutview) | 2 (p0, p1) | 48 ms |
+
+A package analysed alone still type-checks and lowers its imports
+(T3), so its cost grows with its import closure: p19 alone costs about
+as much as the whole program. A fully package-by-package cold run
+(no cache, or `BottomUp` without one) costs 761 ms here, 7× the whole
+program. That is why a cold build analyses the whole program once and
+seeds the cache. Analysing a package without lowering its imports
+again, and parallel analysis (T8), are what the scale benchmark (T9)
+measures.
+

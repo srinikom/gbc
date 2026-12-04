@@ -38,12 +38,17 @@ func (t *translator) reachWalk(visit func(r *reachNode, n ast.Node)) map[*types.
 		if seen[fn] {
 			return
 		}
-		seen[fn] = true
 		if fd := t.funcs[fn]; fd != nil && fd.Body != nil {
-			work = append(work, &reachNode{name: t.chainName(fn), from: from, body: fd.Body, fn: fn})
+			r := &reachNode{name: t.chainName(fn), from: from, body: fd.Body, fn: fn}
+			if !t.progReach(t.opts.reach.walkChains(), r) {
+				return // the program does not reach it (bottom-up)
+			}
+			work = append(work, r)
 		}
+		seen[fn] = true
 	}
 	isMain := t.pkg.Name() == "main"
+	seeded := t.opts.reach != nil
 	for _, f := range t.files {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
@@ -56,7 +61,14 @@ func (t *translator) reachWalk(visit func(r *reachNode, n ast.Node)) map[*types.
 				case d.Recv == nil && d.Name.Name == "init":
 					seen[fn] = true
 					if d.Body != nil {
-						work = append(work, &reachNode{name: t.chainName(fn), body: d.Body, fn: fn})
+						r := &reachNode{name: t.chainName(fn), body: d.Body, fn: fn}
+						if t.progReach(t.opts.reach.walkChains(), r) {
+							work = append(work, r)
+						}
+					}
+				case seeded:
+					if d.Body != nil && t.opts.reach.walkChains()[t.bodyKey(d.Body)] != nil {
+						reach(fn, nil)
 					}
 				case fn.Pkg() != t.pkg:
 				case isMain && d.Recv == nil && d.Name.Name == "main":
@@ -71,7 +83,7 @@ func (t *translator) reachWalk(visit func(r *reachNode, n ast.Node)) map[*types.
 				for _, sp := range d.Specs {
 					vs := sp.(*ast.ValueSpec)
 					name := "var " + vs.Names[0].Name
-					if v := t.info.Defs[vs.Names[0]]; v != nil && v.Pkg() != t.pkg {
+					if v := t.info.Defs[vs.Names[0]]; v != nil && !t.isProgRoot(v.Pkg()) {
 						name = "var " + v.Pkg().Name() + "." + vs.Names[0].Name
 					}
 					work = append(work, &reachNode{name: name, body: vs})
@@ -82,6 +94,7 @@ func (t *translator) reachWalk(visit func(r *reachNode, n ast.Node)) map[*types.
 	msets := map[types.Type]*types.MethodSet{}
 	for i := 0; i < len(work); i++ {
 		r := work[i]
+		t.recordReach(t.recording.walkChains(), r)
 		ast.Inspect(r.body, func(n ast.Node) bool {
 			if n == nil {
 				return true

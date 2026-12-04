@@ -68,6 +68,9 @@ type foreignParam struct {
 	iface string
 	v     *types.Var
 	want  mode
+	// unseen: fn's package does not import the interface's, so fn keeps
+	// its own modes; a conversion to the interface must match them
+	unseen bool
 }
 
 // reportForeignParams reports the implementations whose body needs more
@@ -82,6 +85,12 @@ func (t *translator) reportForeignParams() {
 			continue
 		}
 		seen[fp.v] = true
+		if fp.unseen {
+			if d, ok := t.unseenMismatch(fp); ok {
+				ds = append(ds, d)
+			}
+			continue
+		}
 		need := t.modeFor(fp.v, t.effects(fp.v))
 		if joinMode(fp.want, need) == fp.want {
 			continue
@@ -94,6 +103,54 @@ func (t *translator) reportForeignParams() {
 	}
 	sort.SliceStable(ds, func(i, j int) bool { return lessPos(ds[i].Pos, ds[j].Pos) })
 	t.errs = append(t.errs, ds...)
+}
+
+// unseenMismatch: fp's implementation keeps a mode other than the
+// interface's; the first conversion of its type to an interface with
+// that method is an error suggesting a //gbc:param pin on the
+// implementation. Without a conversion there is nothing to report.
+func (t *translator) unseenMismatch(fp foreignParam) (Diag, bool) {
+	have, ok := t.modes[fp.v]
+	if !ok || have == fp.want {
+		return Diag{}, false
+	}
+	var site ast.Expr
+	for _, f := range t.files {
+		if site != nil {
+			break
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if !ok || site != nil {
+				return site == nil
+			}
+			target := t.ifaceTarget(e)
+			if target == nil || !isIfaceType(target) {
+				return true
+			}
+			if obj, _, _ := types.LookupFieldOrMethod(target, false, fp.m.Pkg(), fp.m.Name()); obj != fp.m {
+				return true
+			}
+			ty := t.typeOf(e)
+			if ty == nil {
+				return true
+			}
+			if obj, _, _ := types.LookupFieldOrMethod(ty, true, fp.fn.Pkg(), fp.fn.Name()); obj == fp.fn {
+				site = e
+			}
+			return true
+		})
+	}
+	if site == nil {
+		return Diag{}, false
+	}
+	fd := t.funcs[fp.fn]
+	at := t.fset.Position(fd.Pos())
+	fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:param " + fp.v.Name() + "=" + pinName(fp.want)}
+	pos := t.fset.Position(site.Pos())
+	return Diag{Pos: pos, Fix: fix, Msg: fmt.Sprintf(
+		"%s is used as %s.%s, but %s takes its parameter %s as %s and %s.%s (%s) takes it as %s; %s",
+		t.srcOf(site), fp.m.Pkg().Name(), fp.iface, methodName(fp.fn), fp.v.Name(), pinName(have), fp.iface, fp.m.Name(), t.shortPos(fp.m.Pos()), pinName(fp.want), fix.add(pos))}, true
 }
 
 // methodName is a method's Go name with its receiver: (*T).M or T.M.

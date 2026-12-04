@@ -55,10 +55,12 @@ func TestGoStillBuilds(t *testing.T) {
 	}
 	// the modules of the translator's and gbc vet's fixtures (M48 T23);
 	// a *.gbc.golden directory holds GBC output, not Go
-	for _, g := range []string{"translate/*/*/go.mod", "gbcvet/*/go.mod"} {
+	// and the translator's fail modules (M49), but for thirdparty, whose
+	// point is an import Go cannot resolve offline
+	for _, g := range []string{"translate/*/*/go.mod", "translate/*/fail/*/go.mod", "gbcvet/*/go.mod"} {
 		m, _ := filepath.Glob(root + g)
 		for _, gm := range m {
-			if dir := filepath.Dir(gm); !strings.Contains(dir, ".gbc.golden") {
+			if dir := filepath.Dir(gm); !strings.Contains(dir, ".gbc.golden") && filepath.Base(dir) != "thirdparty" {
 				modules = append(modules, dir)
 			}
 		}

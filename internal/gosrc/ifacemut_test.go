@@ -28,9 +28,7 @@ func TestIfaceMutDirective(t *testing.T) {
 			iface = string(l.Src)
 		}
 	}
-	// name keeps Go's owned mode: store has no implementation of its
-	// own to borrow it from (M49 rule 1)
-	for _, want := range []string{"Add(mut, name string, n int)", "Total() int"} {
+	for _, want := range []string{"Add(mut, name ref[string], n int)", "Total() int"} {
 		if !strings.Contains(iface, want) {
 			t.Errorf("missing %q in the lowered store package:\n%s", want, iface)
 		}
@@ -42,7 +40,7 @@ func TestIfaceMutDirective(t *testing.T) {
 	if res2.OK() {
 		t.Fatal("compiled without //gbc:mut; want an error at (*Counter).Add")
 	}
-	const msg = "(*Counter).Add mutates its receiver, but Store.Add (store/store.go:7) is read-only; add //gbc:mut above it"
+	const msg = "(*Counter).Add mutates its receiver, but Store.Add (store/store.go:11) is read-only; add //gbc:mut above it"
 	impl := filepath.Join(dir, "counter", "counter.go")
 	found := false
 	for _, d := range res2.Diags.Items {

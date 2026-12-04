@@ -53,6 +53,11 @@ type Options struct {
 	// imports are the summaries of already analysed imports, by import
 	// path (the bottom-up driver, bottomup.go, M49 T3)
 	imports map[string]*Summary
+	// reach is the program's reachability (reach.go), for the bottom-up
+	// driver's package analyses; reachOnly computes it instead of
+	// translating
+	reach     *programReach
+	reachOnly bool
 	// bottomUp: analyse the packages one at a time (BottomUp)
 	bottomUp bool
 }
@@ -117,6 +122,8 @@ type Result struct {
 	// Summaries are the translated packages' summaries, in package order
 	// (summary.go, M49 T2).
 	Summaries []*Summary
+	// reach: Options.reachOnly's result
+	reach *programReach
 	// Analysed lists the packages BottomUp analysed rather than took
 	// from Options.Cache, in dependency order.
 	Analysed []string
@@ -194,7 +201,7 @@ func translateOverlay(paths []string, opts Options, overlay map[string][]byte) (
 		return nil, err
 	}
 	if opts.bottomUp {
-		return bottomUp(mod, pkgs, srcs, opts)
+		return bottomUp(mod, pkgs, srcs, opts, paths)
 	}
 	return translatePkgs(mod, pkgs, srcs, opts, paths)
 }
@@ -257,6 +264,12 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 	}
 	if err := t.typecheck(); err != nil {
 		return nil, t, err
+	}
+	if opts.reachOnly {
+		t.recording = newProgramReach(t.pkg.Path())
+		t.checkUnsupported()
+		t.reachWalk(nil)
+		return &Result{reach: t.recording}, t, nil
 	}
 	t.checkUnsupported()
 	t.checkUnsupportedUses()
@@ -327,7 +340,8 @@ type translator struct {
 	modes       map[*types.Var]mode // parameters and receivers
 	borrowed    map[*types.Var]mode // variables that are references in GBC
 	ifaceMut    map[*types.Func]bool
-	foreignMuts []foreignMut // mutating implementations of another package's unmarked interface methods (ifacemut.go)
+	recording   *programReach // with Options.reachOnly (reach.go)
+	foreignMuts []foreignMut  // mutating implementations of another package's unmarked interface methods (ifacemut.go)
 	// ifacePins: //gbc:param on interface methods, by parameter index;
 	// foreignParams: implementations in another package whose parameter
 	// is pinned to the interface's mode (M49 T4, ifacemut.go)

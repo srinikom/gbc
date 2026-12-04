@@ -1692,6 +1692,52 @@ following its body.
 It checks which packages were analysed and the report, and compares
 each result with a whole-program translation.
 
+### Summary cache (T6, 2026-12-04)
+
+`gbc build` and `gbc run` of Go sources lower through
+`translate.BottomUp` whenever a cache directory exists. It runs behind
+the lowering cache, which still answers an unchanged build. The
+per-package entries live in `summaries/` under the gbc cache directory
+(`internal/gosrc/summarycache.go`, each file checksummed, a damaged one
+a miss). The key is the one T5 describes, plus the program's
+reachability of the package's code (below).
+
+* **Cold.** No summary of the root package yet. One whole-program
+  analysis runs and stores every package's entry under the key a
+  package-by-package analysis computes. That costs no more than before
+  (`docs/performance.md`).
+* **Warm.** Every unchanged package is a cache hit. `-x` prints
+  `summary cache hit P`, `analysed P` and the exported API changes.
+
+Program-level facts (`reach.go`). Reachability pruning of dependencies
+(M50 T8) and the call chains that diagnostics name (M48 T16, M50 T9)
+come from the whole program, not from one package. `BottomUp` first
+type-checks the whole program once, without inference, and records
+every reached body's chain. Each package's analysis seeds its
+reachability walks with that record: a body the program does not reach
+is not walked, a reached body's chain is the program's, and names are
+qualified relative to the program's root package.
+
+Implementations that cannot see their interface. Go's interfaces are
+structural: `counter.Counter` may implement `store.Store` without
+importing `store`. Its package's analysis cannot know the interface,
+so its methods keep the modes its own package infers (rule 2). Only an
+implementation whose package imports the interface's package is pinned
+to the interface's modes (T4). Otherwise a mismatch is an error at the
+first conversion of the type to the interface, suggesting a pin on the
+implementation: "c is used as store.Store, but (*Counter).Add takes its
+parameter name as ref and Store.Add (store/store.go:7) takes it as own;
+add //gbc:param name=own above counter.go:8" (`fail/ifaceunseen`). The
+gosrc `ifacemut` fixture pins `Store.Add`'s `name` instead.
+
+Tests:
+* `TestSummaryCache` (internal/gosrc): cold and warm builds lower the
+  same bytes as each other and as the whole-program translation, and
+  print what Go prints. The warm build analyses nothing, and damaged
+  entries are misses.
+* `TestBottomUp` now also covers the `testdata/gosrc` fixtures: twins,
+  gbc-tagged files, pruning and unsupported code.
+
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the

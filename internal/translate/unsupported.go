@@ -140,9 +140,15 @@ type reachNode struct {
 	body   ast.Node   // walked for uses
 	fn     *types.Func
 	walked bool
+	// full is the whole program's chain to this body (bottom-up
+	// analysis, reach.go), which replaces from and name
+	full []string
 }
 
 func (r *reachNode) chain() []string {
+	if r.full != nil {
+		return r.full
+	}
 	if r.from == nil {
 		return []string{r.name}
 	}
@@ -163,9 +169,14 @@ func (t *translator) checkUnsupported() {
 			return
 		}
 		seen[fn] = true
-		work = append(work, &reachNode{name: t.chainName(fn), from: from, body: fd.Body, fn: fn})
+		r := &reachNode{name: t.chainName(fn), from: from, body: fd.Body, fn: fn}
+		if !t.progReach(t.opts.reach.unsupChains(), r) {
+			return
+		}
+		work = append(work, r)
 	}
 	isMain := t.pkg.Name() == "main"
+	seeded := t.opts.reach != nil
 	// roots in package (dependency) and source order
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -178,7 +189,15 @@ func (t *translator) checkUnsupported() {
 				switch {
 				case d.Recv == nil && d.Name.Name == "init":
 					// several init functions per package: not in t.funcs by name
-					work = append(work, &reachNode{name: t.chainName(fn), body: d.Body, fn: fn})
+					r := &reachNode{name: t.chainName(fn), body: d.Body, fn: fn}
+					if t.progReach(t.opts.reach.unsupChains(), r) {
+						work = append(work, r)
+					}
+				case seeded:
+					// bottom-up: every function the program reaches
+					if d.Body != nil && t.opts.reach.unsupChains()[t.bodyKey(d.Body)] != nil {
+						reach(fn, nil)
+					}
 				case fn.Pkg() != t.pkg:
 				case isMain && d.Recv == nil && d.Name.Name == "main":
 					reach(fn, nil)
@@ -195,7 +214,7 @@ func (t *translator) checkUnsupported() {
 						continue
 					}
 					name := "var " + vs.Names[0].Name
-					if v := t.info.Defs[vs.Names[0]]; v != nil && v.Pkg() != t.pkg {
+					if v := t.info.Defs[vs.Names[0]]; v != nil && !t.isProgRoot(v.Pkg()) {
 						name = "var " + v.Pkg().Name() + "." + vs.Names[0].Name
 					}
 					work = append(work, &reachNode{name: name, body: vs})
@@ -229,6 +248,7 @@ func (t *translator) checkUnsupported() {
 		if r.body == nil {
 			continue
 		}
+		t.recordReach(t.recording.unsupChains(), r)
 		ast.Inspect(r.body, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
 				if fn, ok := t.info.Uses[id].(*types.Func); ok {
@@ -362,14 +382,14 @@ func (t *translator) chainName(fn *types.Func) string {
 			name = n.Obj().Name() + "." + name
 		}
 	}
-	if fn.Pkg() != nil && fn.Pkg() != t.pkg {
+	if fn.Pkg() != nil && !t.isProgRoot(fn.Pkg()) {
 		name = fn.Pkg().Name() + "." + name
 	}
 	return name
 }
 
 func (t *translator) chainQualifier(p *types.Package) string {
-	if p == t.pkg {
+	if t.isProgRoot(p) {
 		return ""
 	}
 	return p.Name()
