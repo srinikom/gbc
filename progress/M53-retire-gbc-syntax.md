@@ -62,20 +62,17 @@ So T6's acceptance, "each fail fixture still produces the same diagnostics", can
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q2).
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
+- 2026-12-04 (human, answering T1's report): proposals P1-P8 approved: //gbc:move, split inference, //gbc:drop, multi-source //gbc:result borrows and named lifetimes, per-site //gbc:shared, rwmutex revisit, GBC-syntax rule fixtures as gbc-tagged checker tests, go/types wording for Go's own errors (T6 acceptance becomes 'the same errors at the same lines; wording may be go/types' for Go's own errors').
+- 2026-12-04 (human, answering T3's decision needed): converted standard-library packages are pre-lowered: Go sources are the source of truth, the generated GBC is checked in, and a test checks it is current.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-04 (approved by the human, to be recorded in the plan's table by a planning session): T2 gets one sub-task per approved proposal (P1-P6; P7 and P8 change how T6 converts fixtures); T6 acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8).
 
 ## Blockers
-- 2026-12-04, T2: waits for the human's approval of proposals P1-P8 (Readiness report). Decision needed.
-- 2026-12-04, T3, decision needed: how a converted standard-library package is compiled. Today stdlib/_src is GBC source embedded in the compiler and parsed by the frontend (stdlib.Files); no design says how a Go-syntax stdlib package reaches the compiler. Options:
-  (a) translate at build time, like user Go code: simple, but costs every build a translation of the imported stdlib packages (the lowering cache helps), and stdlib diagnostics then come from the translator;
-  (b) pre-lower: keep the Go sources as the source of truth and check in generated GBC (a `go generate` step, with a test that the generated files are current). Builds are unchanged and the generated GBC is reviewable;
-  (c) embed both and lower lazily, cached per compiler build.
-  Also open: the stdlib's GBC-specific signatures (`ref[string]` parameters, `view` results), which the translator must infer exactly or pin with //gbc:param. With (b), a signature diff test is cheap. Recommendation: (b). T3 also uses split (3 stdlib files) and Drop, which depend on P2 and P3.
+- (none; T2 and T3 decided by the human 2026-12-04, see Decisions)
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 

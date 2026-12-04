@@ -6,6 +6,7 @@
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decision 1 (inference step) and open question 8.
 - 2026-12-02 (planning, human): Autonomy (human, 2026-12-02): a task that needs a design decision the plans do not cover is set to blocked with "decision needed" in Progress, and work continues with the next ready task; stop only when nothing is ready.
+- 2026-12-04 (human, answering T1's decision needed): accept 0040's rules for upward facts: interface modes unify only within the interface's package; each package is decided from its own code, conservatively, with directives to override; -rc in an importer is an error suggesting //gbc:shared. T1 unblocked.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -14,7 +15,7 @@
 - (none)
 
 ## Blockers
-- 2026-12-04 T1: decision needed. Eight facts flow upward today (an importer changes the imported package: interface parameter modes, function values, index-result writes, ref/mut result form, -rc repairs, exported globals, mutex grouping of exported fields, borrowing structs). Per-package summaries need a rule for each; 0040 proposes (1) unify interface modes only within the interface's package, (2) decide from the package alone, conservatively, with directives to override, (3) -rc in an importer becomes an error suggesting //gbc:shared. All weaken today's results (open question 1).
+- (none; T1 decided by the human 2026-12-04, see Decisions)
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 

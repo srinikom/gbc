@@ -15,7 +15,7 @@ tasks:
     deps: [T1]
     acceptance:
       - "each new directive has run and fail fixtures"
-    status: blocked
+    status: todo
     evidence:
       - "decision needed: human approval of proposals P1-P8 (progress/M53 Readiness report)"
   - id: T3
@@ -24,7 +24,7 @@ tasks:
     acceptance:
       - "per-package evidence"
       - "`go vet` on the converted sources"
-    status: blocked
+    status: todo
     evidence:
       - "decision needed (progress/M53 Blockers): how a converted (Go-syntax) standard-library package is compiled"
   - id: T4

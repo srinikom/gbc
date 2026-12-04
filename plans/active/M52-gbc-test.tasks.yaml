@@ -24,7 +24,7 @@ tasks:
     deps: [T1]
     acceptance:
       - "stdlib differential test against Go's output format"
-    status: blocked
+    status: todo
     evidence:
       - "decision needed (progress/M52 Blockers): call-site positions for t.Error/t.Fatal output and t.Helper"
   - id: T4
