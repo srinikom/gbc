@@ -185,10 +185,15 @@ tasks:
     acceptance:
       - "fixtures: called explicitly, via `defer`, not called (auto-closed, same output as correct Go), called twice"
       - "panic and early-return paths"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-03
-    evidence: []
+    evidence:
+      - "f619c90: closer.go (hidden closed flag, guard in Close, generated Drop, first defer x.Close() on a body local replaced by Drop); 0040 '//gbc:closer (T15)'"
+      - "fixtures called explicitly, via defer, not called, called twice: testdata/gosrc/closer (explicit, deferred, forgot, twice), TestCloser: GBC output equals the correct Go twin testdata/gosrc/closer_correct.go under go run (go run of the original differs): PASS"
+      - "panic and early-return paths: closer/main.go early(true) and crash() (recovered panic): closed once, same as the twin; gbc run -sanitize -leakcheck clean"
+      - "errors: testdata/translate/fail/closer_bad.go (value receiver, Close with arguments, type with Drop, positional literal): PASS"
+      - "make check green 2026-12-03 on f619c90 (translator-only change)"
   - id: T16
     description: "`//gbc:unsupported \"why\"` on a function: not compiled; any reachable call is a compile error with the reason and call chain (review Q10)"
     deps: [T1]
@@ -207,7 +212,9 @@ tasks:
     deps: []
     acceptance:
       - "fixture with a hand-written GBC implementation and a Go twin"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-03
     evidence: []
   - id: T18
     description: "`gbc vet` API parity. For each `gbc`/`!gbc` pair, the exported API matches (modes erased)"
