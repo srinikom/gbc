@@ -94,7 +94,10 @@ Each package's status is compared with `ecosystem/manifest.txt`, and any
 difference fails the run. `-update-ecosystem` rewrites the manifest.
 `GBC_ECOSYSTEM_DIAGS=1` (with `-v`) prints every diagnostic. Statuses:
 
-* `ok`: the package compiles.
+* `ok`: the package compiles. A `main` package must also run like Go's
+  (T14).
+* `wrong`: a `main` package compiles, but its output or exit status
+  differs from the go-built program's.
 * `needs-hints`: every error suggests a directive or a `gbc.hints`
   entry.
 * `crash`: the compiler panicked. This is a bug.
@@ -294,3 +297,21 @@ inferred. 2.0 directives per KLOC across the corpus, and up to 10.5 for
 directive resolves, against translator and standard-library work
 (T12). Ask for these numbers again once `bytes` and the
 `not-addressable` and `fmt-interface` rejections are fixed.
+
+## Differential runs (T14)
+
+The harness builds each `main` package that compiles twice, with gbc
+and with `go build`. It runs both with no arguments and empty input,
+under a 20 s limit, and compares stdout and the exit status (`ecoDiff`).
+The status is `ok` only when they are equal, and `wrong` otherwise.
+`TestEcoDiff` (in `make check`) covers three cases:
+
+* `testdata/gosrc/prune/app` prints the same as Go;
+* a library is not run;
+* a program whose `//gbc:clone` makes it print differently is `wrong`.
+
+The corpus has six `main` packages: `toml`'s `cmd/tomlv`,
+`cmd/toml-test-decoder` and `cmd/toml-test-encoder`, `x/mod/gosumcheck`,
+`ulid`'s `cmd/ulid`, and `go-md2man`. None compiles yet (see the
+manifest), so on 2026-12-04 no corpus program was compared.
+The first program to compile is compared automatically.

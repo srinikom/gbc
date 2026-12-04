@@ -2,6 +2,8 @@ package gosrc
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,7 +15,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"gbc/internal/driver"
 	"gbc/internal/translate"
 )
 
@@ -25,7 +29,11 @@ import (
 // ./..., non-test files) in Go-source mode as gbc check does. Each
 // package's status is compared with ecosystem/manifest.txt:
 //
-//	ok              compiles
+//	ok              compiles; a main package also runs (no arguments,
+//	                empty input) with the stdout and exit status of
+//	                the go-built program (T14)
+//	wrong           a main package compiles but its output or exit
+//	                status differs from Go's
 //	needs-hints     every error suggests a directive (in the module's
 //	                own files) or a gbc.hints entry (its dependencies')
 //	crash           the compiler panicked (a bug)
@@ -175,6 +183,28 @@ func TestEcoStatus(t *testing.T) {
 		if got := ecoStatus(c.diags); got != c.want {
 			t.Errorf("ecoStatus(%q) = %s, want %s", c.diags, got, c.want)
 		}
+	}
+}
+
+// TestEcoDiff checks the differential run: a program that prints what
+// go run prints (testdata/gosrc/prune/app), a library (not run), and a
+// program whose output differs (a //gbc:clone divergence).
+func TestEcoDiff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short")
+	}
+	if got := ecoCompile("../../testdata/gosrc/prune/app"); got != "ok" {
+		t.Errorf("prune/app: %s, want ok", got)
+	}
+	if got := ecoCompile("../../testdata/gosrc/deps/greet"); got != "ok" {
+		t.Errorf("deps/greet (a library): %s, want ok", got)
+	}
+	// a //gbc:clone divergence: Go prints 9, GBC 1
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/diverge\n\ngo 1.26\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nimport \"fmt\"\n\nfunc main() {\n\ta := []int{1, 2}\n\t//gbc:clone\n\tb := a\n\tb[0] = 9\n\tfmt.Println(a[0], b[0])\n}\n"), 0o644)
+	if got := ecoCompile(dir); got != "wrong" {
+		t.Errorf("diverging program: %s, want wrong", got)
 	}
 }
 
@@ -346,7 +376,7 @@ func ecoCompile(dir string) (st string) {
 	}()
 	r := Compile([]string{dir}, Options{Lang: "go", Check: true, Cache: "off"})
 	if r.OK() {
-		return "ok"
+		return ecoDiff(dir)
 	}
 	if os.Getenv("GBC_ECOSYSTEM_DIAGS") != "" {
 		fmt.Fprintf(os.Stderr, "=== %s\n%s", dir, r.Diags.String())
@@ -473,6 +503,57 @@ func writeEcoReport(t *testing.T, file string) {
 	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// ecoDiff (T14) runs a main package that compiles, built by gbc and by
+// go, with no arguments and empty input, and compares stdout and the
+// exit status: "ok" when equal (or not a program), "wrong" otherwise.
+func ecoDiff(dir string) string {
+	ls := exec.Command("go", "list", "-f", "{{.Name}}", ".")
+	ls.Dir = dir
+	if out, err := ls.Output(); err != nil || strings.TrimSpace(string(out)) != "main" {
+		return "ok"
+	}
+	r := Compile([]string{dir}, Options{Lang: "go", Cache: "off"})
+	if !r.OK() {
+		return ecoStatus(r.Diags.String())
+	}
+	work, err := os.MkdirTemp("", "gbc-eco-")
+	if err != nil {
+		return "wrong"
+	}
+	defer os.RemoveAll(work)
+	gbcExe, goExe := filepath.Join(work, "gbc.out"), filepath.Join(work, "go.out")
+	if err := driver.BuildBinary(r.Out, gbcExe, driver.BuildOptions{Opt: "-O1"}); err != nil {
+		return "blocked:build"
+	}
+	build := exec.Command("go", "build", "-o", goExe, ".")
+	build.Dir = dir
+	if err := build.Run(); err != nil {
+		return "ok" // go itself cannot build it: nothing to compare
+	}
+	run := func(exe string) (string, int) {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, exe)
+		cmd.Dir = work
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			code = -1
+		}
+		return out.String(), code
+	}
+	gout, gcode := run(gbcExe)
+	wout, wcode := run(goExe)
+	if gout != wout || gcode != wcode {
+		return "wrong"
+	}
+	return "ok"
 }
 
 // ecoCopy copies a module out of the read-only module cache.
