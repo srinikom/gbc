@@ -159,6 +159,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:closer` | `Close` method | the type's destructor: called at end of scope unless the program already called `Close` (a hidden closed flag makes `Close` idempotent) | not available |
 | `//gbc:take` | statement | move out and leave the zero value | inferred in patterns |
 | `//gbc:move` | statement | the values assigned or passed move, as GBC moves them; a later use is an error (M53 P1) | not available |
+| `//gbc:drop` | `Drop` method | the method is the destructor, run when the value is destroyed (M53 P3); a `Drop` method without it is an error | not available |
 | `//gbc:unsupported "why"` | func | GBC does not compile this function; a call to it is a compile error naming the reason | not available |
 
 Directives are deliberately coarse and few. A directive that is needed in
@@ -631,6 +632,101 @@ Fixtures: `testdata/translate/fail/move_sites.go` (a string, a struct,
 a slice, and arguments to pinned owned parameters, each used after the
 move) and `testdata/gosrc/move_sites.go` (`TestMoveSites`: moves with
 no later use print what go run prints, with no stale warning).
+
+### Split inference (M53 T2, proposal P2, 2026-12-04)
+
+A sub-slice in Go shares its slice. In GBC a local defined by one
+(`lo := xs[a:b]`) is a shared view. The translator infers mutable
+views and splits without a directive:
+
+* a local defined by a sub-slice and written through (`lo[0] = v`,
+  passed where a `mutview` is needed, assigned to a `mutview`)
+  becomes `lo := mut(xs[a:b])`;
+* two adjacent halves defined by one statement, at least one of them
+  written, become one `split`, the only way GBC lets both be live
+  while one is written (0008):
+
+  ```go
+  lo, hi := xs[:i], xs[i:]     // lo, hi := split(mut(xs[:]), i)
+  a, b := xs[1:3], xs[3:5]     // a, b := split(mut(xs[1:5]), (3) - (1))
+  lo, hi := v[:len(v)/2], v[len(v)/2:]
+                               // mid := len(v)/2; lo, hi := split(mut(v[:]), mid)
+  ```
+
+  `split`'s second argument is evaluated while the slice is mutably
+  borrowed, so a midpoint that reads the slice goes into a fresh
+  variable first. Bounds must have no side effects (constants,
+  variables, arithmetic, `len`/`cap`);
+* a slice parameter written through such locals, and narrowed by
+  assigning one of them back (`v = rest`, `rest := out; rest = tail`),
+  is a `mutview` (`reverse(v mutview[int])`, as in
+  `testdata/run/lifetimes.go`).
+
+Other pairs remain two mutable borrows of one slice, which GBC
+rejects, with advice to write them as adjacent halves:
+halves with a gap between them, halves defined in two statements, and
+two sub-slices passed as call arguments. The proposal's fallback
+directive, `//gbc:split`, was not needed for the fixtures' patterns
+and is not provided.
+
+Fixtures: `testdata/gosrc/split_sites.go` (`TestSplitInference`: a
+written sub-slice, adjacent halves with variable, constant and
+`len`-based bounds, the loops of `reverse` and `fill`, the halves
+written from goroutines; output equals go run) and
+`testdata/translate/fail/split_bad.go` (the rejected pairs).
+
+### Several sources: //gbc:result borrows(x, y) (M53 T2, proposal P4, 2026-12-04)
+
+`//gbc:result borrows(a, b)` lists several parameters (or the
+receiver) that pointer and slice results may borrow. Each return must
+be data of one of them; one that is not is an error naming the list
+(`&c[0] is not data of a or b`). A function names one lifetime on all
+the sources, so the result keeps each of them borrowed:
+
+```go
+//gbc:result borrows(a, b)
+func fuller(a, b *Shelf) *Shelf { ... }
+// func fuller[c lifetime](a mut[Shelf, c], b mut[Shelf, c]) mut[Shelf, c]
+```
+
+A method's result stays elided (it borrows the receiver and every
+other reference argument), as with one source. Without the directive
+inference moves pointer arguments into such a function, since Go's
+pointers alias. A name listed twice, or an empty list, is an error.
+
+Fixtures: `testdata/gosrc/result_borrows_multi.go`
+(`TestResultBorrowsMulti`: pointer and slice sources, the lowered
+signatures, output equal to go run, rejected without the directives)
+and `testdata/translate/fail/result_borrows_bad.go` (a return of an
+unlisted parameter).
+
+### //gbc:drop (M53 T2, proposal P3, 2026-12-04)
+
+A method named `Drop` is GBC's destructor (0001): it runs when the
+value is destroyed, at the end of its scope, on an early return, or
+while a panic unwinds. Go never calls it. Until M53 a Go method named
+`Drop` silently became the destructor, a class 2 difference with no
+directive. Now a Go file must say so:
+
+```go
+//gbc:drop
+func (c *Conn) Drop() { c.release() }
+```
+
+Without the directive the method is an error that suggests the
+directive or a rename (`gbc translate -w` inserts it). The method
+needs a pointer receiver, no arguments and no results; its receiver
+is `mut`, whatever the body does. `-explain` lists the directive as a
+divergence. A `!gbc` Go twin of a gbc-tagged file is not checked,
+since GBC compiles the twin. As before, a `Drop` method cannot be
+called explicitly or used as a value, and a type with one cannot be
+`//gbc:closer`.
+
+Fixtures: `testdata/gosrc/drop_sites.go` (`TestDropSites`: the drops
+at scope end, early return and panic, `drop_sites.out`; go run prints
+the same without them) and `testdata/translate/fail/drop_bad.go` (no
+directive, a value receiver, an argument);
+`directives_bad.go` has the directive on another method.
 
 ### //gbc:shared (T8, 2026-12-03)
 

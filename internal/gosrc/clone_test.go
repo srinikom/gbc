@@ -98,3 +98,40 @@ func TestMoveSites(t *testing.T) {
 		t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
 	}
 }
+
+// TestSplitInference (M53 T2, P2): testdata/gosrc/split_sites.go writes
+// through sub-slices and adjacent halves (in loops, in goroutines, with a
+// bound reading the slice) without directives and prints what go run
+// prints.
+func TestSplitInference(t *testing.T) {
+	const file = "../../testdata/gosrc/split_sites.go"
+	res := Compile([]string{file}, Options{})
+	if got, want := buildRun(t, res), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
+	}
+}
+
+// TestDropSites (M53 T2, P3): testdata/gosrc/drop_sites.go's //gbc:drop
+// method runs at the end of scope, on an early return and while a panic
+// unwinds (drop_sites.out; go run prints the same without the "drop"
+// lines), and -explain lists it as a divergence.
+func TestDropSites(t *testing.T) {
+	const file = "../../testdata/gosrc/drop_sites.go"
+	want, err := os.ReadFile("../../testdata/gosrc/drop_sites.out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := Compile([]string{file}, Options{})
+	if got := buildRun(t, res); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed\n%s\nwant\n%s", got, want)
+	}
+	var goLines []string
+	for _, l := range strings.SplitAfter(string(want), "\n") {
+		if !strings.HasPrefix(l, "drop ") {
+			goLines = append(goLines, l)
+		}
+	}
+	if got := goRun(t, file); string(got) != strings.Join(goLines, "") {
+		t.Errorf("go run printed\n%s\nwant drop_sites.out without the drop lines", got)
+	}
+}

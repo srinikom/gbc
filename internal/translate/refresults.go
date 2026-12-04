@@ -33,7 +33,7 @@ type refFunc struct {
 // one of them through a sub-slice or an address.
 func (t *translator) planRefFuncs() {
 	t.refFuncs = map[*types.Func]*refFunc{}
-	t.resultDirs = map[*ast.FuncDecl]*types.Var{}
+	t.resultDirs = map[*ast.FuncDecl]map[*types.Var]bool{}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fd.Body != nil {
@@ -147,7 +147,7 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		if v == nil {
 			return nil, false, false
 		}
-		if t.resultDirs[fd] == v {
+		if t.resultDirs[fd][v] {
 			return []*types.Var{v}, false, true // //gbc:result borrows(v)
 		}
 		if t.isParamOf(v, fd) {
@@ -206,7 +206,7 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 	case *ast.SelectorExpr:
 		// a slice or pointer field of the //gbc:result source (x.items):
 		// data the source owns (not inferred without the directive)
-		if t.resultDirs[fd] == nil {
+		if len(t.resultDirs[fd]) == 0 {
 			return nil, false, false
 		}
 		vs, ok := t.placeOfParam(fd, x, depth+1)

@@ -123,6 +123,7 @@ func (t *translator) generate() []*rendered {
 			}
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}
+		t.genMutSubs(f)
 		for _, e := range sortedByPos(t.takes) {
 			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
 				t.wrapNode(e, "take(", ")", lvClone)

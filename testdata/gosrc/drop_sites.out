@@ -1,0 +1,9 @@
+using use
+drop use
+early return
+drop use
+about to panic with boom
+recovered: bang
+drop boom
+main ends with a
+drop a

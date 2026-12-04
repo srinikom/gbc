@@ -4,13 +4,17 @@ import (
 	"go/ast"
 	"go/types"
 	"strings"
+
+	"gbc/internal/directive"
 )
 
 // //gbc:result borrows(x) (M48 T13, docs/design/0040-go-source-mode.md
 // decision 4) declares that a function's or method's pointer or slice
 // results borrow parameter (or receiver) x: it is planned as a reference
 // result function (0025 decision 3) with x as its one source, also for
-// methods, which 0025 never infers. Every return of such a result must
+// methods, which 0025 never infers. borrows(x, y) (M53 P4) lists
+// several sources: each return is data of one of them, and a function
+// names one lifetime on all of them (the result borrows each). Every return of such a result must
 // be data of x (&x.items[i], x.buf[a:b], ...); anything else, nil
 // included (GBC references are never nil), is an error at the return.
 // A function gets a named lifetime on x at once (no repair needed); a
@@ -31,36 +35,43 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 	}
 	d := t.directives[idx]
 	t.dirUsed[idx] = true
-	name := strings.TrimSuffix(strings.TrimPrefix(d.Args[0], "borrows("), ")")
-	var src *types.Var
+	names := directive.BorrowSources(d.Args)
 	var fields []*ast.Field
 	if fd.Recv != nil {
 		fields = append(fields, fd.Recv.List...)
 	}
 	fields = append(fields, fd.Type.Params.List...)
-	for _, fl := range fields {
-		for _, n := range fl.Names {
-			if n.Name == name {
-				src, _ = t.info.Defs[n].(*types.Var)
+	srcs := map[*types.Var]bool{}
+	var order []*types.Var
+	for _, name := range names {
+		var src *types.Var
+		for _, fl := range fields {
+			for _, n := range fl.Names {
+				if n.Name == name {
+					src, _ = t.info.Defs[n].(*types.Var)
+				}
 			}
 		}
-	}
-	if src == nil {
-		return true // reported by the directive check
-	}
-	switch src.Type().Underlying().(type) {
-	case *types.Slice, *types.Pointer:
-	default:
-		t.dirErrorf(d, "%s is not a pointer or slice: a result can only borrow through one", name)
-		return true
+		if src == nil {
+			return true // reported by the directive check
+		}
+		switch src.Type().Underlying().(type) {
+		case *types.Slice, *types.Pointer:
+		default:
+			t.dirErrorf(d, "%s is not a pointer or slice: a result can only borrow through one", name)
+			return true
+		}
+		srcs[src] = true
+		order = append(order, src)
 	}
 	if fd.Type.TypeParams != nil {
 		t.dirErrorf(d, "not supported on generic functions")
 		return true
 	}
-	t.resultDirs[fd] = src
+	list := strings.Join(names, ", ")
+	t.resultDirs[fd] = srcs
 	sig := fn.Type().(*types.Signature)
-	rf := &refFunc{fn: fn, decl: fd, results: map[int]bool{}, sources: map[*types.Var]bool{src: true}, required: map[*types.Var]mode{}}
+	rf := &refFunc{fn: fn, decl: fd, results: map[int]bool{}, sources: srcs, required: map[*types.Var]mode{}}
 	nres := fd.Type.Results.NumFields()
 	for i := 0; i < sig.Results().Len(); i++ {
 		switch sig.Results().At(i).Type().Underlying().(type) {
@@ -69,28 +80,30 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 			continue
 		}
 		bad := false
+		used := map[*types.Var]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.FuncLit:
 				return false
 			case *ast.ReturnStmt:
 				if len(n.Results) != nres {
-					t.errorf(n.Pos(), "%s has //gbc:result borrows(%s): return its results explicitly", fd.Name.Name, name)
+					t.errorf(n.Pos(), "%s has //gbc:result borrows(%s): return its results explicitly", fd.Name.Name, list)
 					bad = true
 					return false
 				}
 				r := n.Results[i]
 				if id, ok := unparen(r).(*ast.Ident); ok && id.Name == "nil" && t.info.Uses[id] == types.Universe.Lookup("nil") {
-					t.errorf(r.Pos(), "%s's result borrows %s (//gbc:result) and cannot be nil: GBC references are never nil (return an index and a bool, or a zero element)", fd.Name.Name, name)
+					t.errorf(r.Pos(), "%s's result borrows %s (//gbc:result) and cannot be nil: GBC references are never nil (return an index and a bool, or a zero element)", fd.Name.Name, list)
 					bad = true
 					return true
 				}
 				vs, _, good := t.paramDerived(fd, r, 0)
 				for _, v := range vs {
-					good = good && v == src
+					good = good && srcs[v]
+					used[v] = true
 				}
 				if !good {
-					t.errorf(r.Pos(), "%s is not data of %s (//gbc:result borrows(%s))", t.srcOf(r), name, name)
+					t.errorf(r.Pos(), "%s is not data of %s (//gbc:result borrows(%s))", t.srcOf(r), orList(names), list)
 					bad = true
 				}
 			}
@@ -100,28 +113,43 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 			continue
 		}
 		rf.results[i] = t.resultWritten(fn, i)
-		m := mView
-		if _, isPtr := src.Type().Underlying().(*types.Pointer); isPtr {
-			m = mRef
+		for _, src := range order {
+			if !used[src] {
+				continue
+			}
+			m := mView
+			if _, isPtr := src.Type().Underlying().(*types.Pointer); isPtr {
+				m = mRef
+			}
+			if rf.results[i] {
+				m = mutOf(m)
+			}
+			if prev, ok := rf.required[src]; ok {
+				m = joinMode(prev, m)
+			}
+			rf.required[src] = m
 		}
-		if rf.results[i] {
-			m = mutOf(m)
-		}
-		if prev, ok := rf.required[src]; ok {
-			m = joinMode(prev, m)
-		}
-		rf.required[src] = m
 	}
 	if len(rf.results) == 0 {
 		return true
 	}
-	if t.escapesOtherwise(fd, src) {
-		t.dirErrorf(d, "%s is also stored or reassigned in %s: it cannot be borrowed by the result", name, fd.Name.Name)
-		return true
+	for _, src := range order {
+		if t.escapesOtherwise(fd, src) {
+			t.dirErrorf(d, "%s is also stored or reassigned in %s: it cannot be borrowed by the result", src.Name(), fd.Name.Name)
+			return true
+		}
 	}
 	if fd.Recv == nil {
 		t.narrow(rf)
 	}
 	t.refFuncs[fn] = rf
 	return true
+}
+
+// orList is "x", "x or y", "x, y or z".
+func orList(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }

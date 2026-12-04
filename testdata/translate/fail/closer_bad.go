@@ -17,6 +17,7 @@ func (b *B) Close(force bool) int { return 0 }
 
 type C struct{ n int }
 
+//gbc:drop
 func (c *C) Drop() {}
 
 //gbc:closer // CANNOT "//gbc:closer: C has a method or field named Drop"

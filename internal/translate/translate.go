@@ -385,6 +385,7 @@ type translator struct {
 
 	// repair decisions (persist across rounds)
 	clones   map[ast.Expr]bool
+	mutSubs  map[*ast.SliceExpr]bool  // sub-slices defining a variable written through (splits.go)
 	goClones map[*ast.GoStmt][]string // variables a goroutine literal captures as clones
 	// deferWraps: temporaries a defer in a loop passes to a wrapping
 	// literal ("name T"), so the deferred call owns them (0022)
@@ -400,7 +401,7 @@ type translator struct {
 	lifeResults   map[*types.Func]map[int]*lifeResult
 	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
 	refFuncs      map[*types.Func]*refFunc
-	resultDirs    map[*ast.FuncDecl]*types.Var // //gbc:result borrows(x): x (resultborrows.go)
+	resultDirs    map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
 	idxFuncs      map[*types.Func]*idxFunc
 	idxWrites     map[*types.Var]bool // slices written through an index result
 
@@ -546,6 +547,7 @@ const maxRounds = 60
 // checker accepts the program or no repair applies.
 func (t *translator) run() *Result {
 	t.clones = map[ast.Expr]bool{}
+	t.mutSubs = map[*ast.SliceExpr]bool{}
 	t.goClones = map[*ast.GoStmt][]string{}
 	t.deferWraps = map[*ast.DeferStmt][]string{}
 	t.rcTypes = map[*types.TypeName]bool{}
@@ -573,6 +575,7 @@ func (t *translator) run() *Result {
 	t.planPins()
 	t.pinImports()
 	t.planCloser()
+	t.planDrops()
 	t.planTakeSites()
 	t.planMoveSites()
 	if len(t.errs) > 0 {
@@ -773,6 +776,8 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			adv, f := t.shareAdvice(t.typeOf(e), t.fset.Position(pos), t.fset.Position(pos))
 			msg, fix = msg+"; "+adv, f
 		}
+	} else if strings.Contains(d.msg, "as mutable more than once") && t.sliceExprAt(pos) != nil {
+		msg += "; two mutable sub-slices of one slice: define them as adjacent halves in one statement (lo, hi := s[:i], s[i:]), which becomes split"
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
 		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; copy the view with clone(...) or reorder)", m[1])
 	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {

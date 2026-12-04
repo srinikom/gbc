@@ -45,3 +45,36 @@ func TestResultBorrows(t *testing.T) {
 		t.Errorf("without the directives: want the borrow rejection, got\n%s", res2.Diags.String())
 	}
 }
+
+// TestResultBorrowsMulti (M53 T2, P4): //gbc:result borrows(a, b) in
+// testdata/gosrc/result_borrows_multi.go names one lifetime on both
+// sources, the program prints what go run prints, and without the
+// directives it is rejected.
+func TestResultBorrowsMulti(t *testing.T) {
+	const file = "../../testdata/gosrc/result_borrows_multi.go"
+	res := Compile([]string{file}, Options{})
+	if got, want := buildRun(t, res), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("output\n%s\nwant\n%s", got, want)
+	}
+	var src string
+	for _, l := range res.Lowered {
+		src += string(l.Src)
+	}
+	for _, sig := range []string{
+		"func fuller[c lifetime](a mut[Shelf, c], b mut[Shelf, c]) mut[Shelf, c] {",
+		"func longest[a lifetime](xs mutview[int, a], ys mutview[int, a], skip int) mutview[int, a] {",
+	} {
+		if !strings.Contains(src, sig) {
+			t.Errorf("no %q in\n%s", sig, src)
+		}
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(t.TempDir(), "plain.go")
+	os.WriteFile(plain, bytes.ReplaceAll(b, []byte("//gbc:result borrows"), []byte("// borrows")), 0o644)
+	if res2 := Compile([]string{plain}, Options{}); res2.OK() {
+		t.Errorf("without the directives: want a rejection")
+	}
+}

@@ -60,6 +60,12 @@ func D(a []int) int { return len(a) }
 //gbc:result borrows(x) // CANNOT "//gbc:result: E has no parameter or receiver x"
 func E(a []int) int { return len(a) }
 
+//gbc:result borrows(a, a) // CANNOT "//gbc:result: a listed twice"
+func E2(a []int) []int { return a }
+
+//gbc:result borrows() // CANNOT "//gbc:result: borrows(name) or borrows(name, name, ...) expected"
+func E3(a []int) []int { return a }
+
 //gbc:recv own // CANNOT "//gbc:recv: ref or mut expected"
 //gbc:result borrows(c)
 func (c *Config) Self() *Config { return c }
@@ -78,6 +84,11 @@ func G() {}
 
 //gbc:move // CANNOT "//gbc:move applies to a statement, not a function"
 func H() {}
+
+type Other struct{}
+
+//gbc:drop // CANNOT "//gbc:drop: applies to a Drop method"
+func (o *Other) Close() {}
 
 func main() {
 	a := []int{1, 2, 3}

@@ -326,7 +326,16 @@ README.md §Testing and `make help`. Fixture conventions:
   has a use after each kind of `//gbc:move` (string, struct, slice,
   owned arguments); `TestMoveSites` (internal/gosrc) runs
   `testdata/gosrc/move_sites.go` against `go run` and checks no stale
-  warning.
+  warning. `TestSplitInference` (M53 T2, P2) runs
+  `testdata/gosrc/split_sites.go` against `go run`;
+  `translate/fail/split_bad.go` has the pairs that are not inferred.
+  `TestDropSites` (M53 T2, P3) runs `testdata/gosrc/drop_sites.go`
+  against `drop_sites.out` and go run; `translate/fail/drop_bad.go`
+  has a `Drop` without `//gbc:drop` and malformed ones;
+  `TestExplainDivergences` also covers the drop, move and split
+  fixtures. `TestResultBorrowsMulti` (M53 T2, P4) runs
+  `testdata/gosrc/result_borrows_multi.go` (`//gbc:result borrows(a,
+  b)`).
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);

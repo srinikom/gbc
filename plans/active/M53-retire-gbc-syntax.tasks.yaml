@@ -15,7 +15,9 @@ tasks:
     deps: [T1]
     acceptance:
       - "each new directive has run and fail fixtures"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence:
       - "decision needed: human approval of proposals P1-P8 (progress/M53 Readiness report)"
   - id: T3

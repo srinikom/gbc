@@ -493,6 +493,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 				}
 			}
 		}
+		if e, ok := t.subSliceEffect(p, n, proj); ok {
+			return e // lo, hi := v[:i], v[i:] and rest := out (splits.go)
+		}
 		for i, l := range p.Lhs {
 			if l == n {
 				if proj {
@@ -501,6 +504,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 				if _, isSlice := t.typeOf(n).Underlying().(*types.Slice); isSlice && len(p.Rhs) == len(p.Lhs) {
 					if se, ok := unparen(p.Rhs[i]).(*ast.SliceExpr); ok && p.Tok == token.ASSIGN && t.srcOf(se.X) == t.srcOf(n) {
 						return effRead // m = m[a:b]: a view can be narrowed in place
+					}
+					if p.Tok == token.ASSIGN && t.derivedSub(p.Rhs[i], t.varOf(n.(ast.Expr)), 0) {
+						return effRead // v = rest, rest a sub-slice of v: narrowed too
 					}
 				}
 				return effReassign

@@ -13,13 +13,14 @@ var updateDivergences = flag.Bool("update-divergences", false, "rewrite testdata
 // TestExplainDivergences (M48 T25): gbc build -explain lists every
 // directive that makes GBC behave differently from Go (class 2 of
 // docs/design/0040-go-source-mode.md): the clone, take, shared, shared
-// sync and weak fixtures give the lines of
+// sync, weak and drop fixtures give the lines of
 // testdata/gosrc/divergences.golden, from a fresh lowering and from the
-// lowering cache; programs without such directives (one with only
-// //gbc:result, one with none) list nothing.
+// lowering cache; programs without such directives (//gbc:move and
+// split inference, which never change an accepted program; one with
+// only //gbc:result; one with none) list nothing.
 func TestExplainDivergences(t *testing.T) {
 	const dir = "../../testdata/gosrc/"
-	files := []string{"clone_sites.go", "take_sites.go", "shared_config.go", "shared_sync.go", "weak_links.go", "result_borrows.go", "../translate/basics.go"}
+	files := []string{"clone_sites.go", "take_sites.go", "shared_config.go", "shared_sync.go", "weak_links.go", "drop_sites.go", "move_sites.go", "split_sites.go", "result_borrows.go", "../translate/basics.go"}
 	cache := t.TempDir()
 	for _, round := range []string{"fresh", "cached"} {
 		var b strings.Builder

@@ -20,7 +20,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   the pair's exported API; the stale-directive check translates the
   package once more per directive (paid once per lowering, which the
   cache keeps), and pins of exported API are never reported stale; Go-syntax packages that fail Go's
-  type check are compiled as GBC (until M53); `_test.go` files are
+  type check are compiled as GBC (until M53); two mutable sub-slices of one slice are
+  inferred as a `split` only when they are adjacent halves defined by
+  one statement (M53 P2: halves with a gap, in two statements or as
+  two call arguments are rejected); `_test.go` files are
   ignored by build/run (`gbc test` runs them, M52: `-run` patterns
   and `-bench` patterns with `/` are rejected, fuzz targets are not
   yet run, benchmarks report GBC's allocation counts and have no

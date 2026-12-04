@@ -30,6 +30,7 @@ var catalog = map[string]spec{
 	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
 	"guards":      {[]Kind{Field}, guardsArgs},
 	"closer":      {[]Kind{Func}, closerArgs},
+	"drop":        {[]Kind{Func}, dropArgs},
 	"unsupported": {[]Kind{Func}, unsupportedArgs},
 }
 
@@ -234,15 +235,40 @@ func recvArgs(d Directive) string {
 	return ""
 }
 
+// BorrowSources parses the arguments of //gbc:result: "borrows(x)" or
+// "borrows(x, y)" (M53 P4); nil if malformed.
+func BorrowSources(args []string) []string {
+	a := strings.Join(args, " ")
+	if !strings.HasPrefix(a, "borrows(") || !strings.HasSuffix(a, ")") {
+		return nil
+	}
+	var out []string
+	for _, n := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(a, "borrows("), ")"), ",") {
+		n = strings.TrimSpace(n)
+		if n == "" || strings.ContainsAny(n, " ()") {
+			return nil
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 func resultArgs(d Directive) string {
 	fd := d.Node.(*ast.FuncDecl)
-	if len(d.Args) != 1 || !strings.HasPrefix(d.Args[0], "borrows(") || !strings.HasSuffix(d.Args[0], ")") {
-		return "borrows(name) expected"
+	srcs := BorrowSources(d.Args)
+	if srcs == nil {
+		return "borrows(name) or borrows(name, name, ...) expected"
 	}
-	name := strings.TrimSuffix(strings.TrimPrefix(d.Args[0], "borrows("), ")")
 	names, recv := params(fd)
-	if !contains(names, name) && name != recv {
-		return fmt.Sprintf("%s has no parameter or receiver %s", fd.Name.Name, name)
+	seen := map[string]bool{}
+	for _, name := range srcs {
+		if !contains(names, name) && name != recv {
+			return fmt.Sprintf("%s has no parameter or receiver %s", fd.Name.Name, name)
+		}
+		if seen[name] {
+			return fmt.Sprintf("%s listed twice", name)
+		}
+		seen[name] = true
 	}
 	if fd.Type.Results == nil {
 		return fmt.Sprintf("%s has no result", fd.Name.Name)
@@ -298,6 +324,17 @@ func guardsArgs(d Directive) string {
 		if len(f.Names) > 0 && a == f.Names[0].Name {
 			return fmt.Sprintf("%s cannot guard itself", a)
 		}
+	}
+	return ""
+}
+
+func dropArgs(d Directive) string {
+	if msg := noArgs(d); msg != "" {
+		return msg
+	}
+	fd := d.Node.(*ast.FuncDecl)
+	if fd.Recv == nil || fd.Name.Name != "Drop" {
+		return "applies to a Drop method"
 	}
 	return ""
 }
