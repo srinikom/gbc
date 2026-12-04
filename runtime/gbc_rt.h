@@ -1542,6 +1542,29 @@ static int64_t gbc_tlive;
  * goroutine waiting for them is not deadlocked, but the exit path does
  * not wait for them nor count them as holding values (gbc_others). */
 static int64_t gbc_sysg;
+/* Idle flush (0015, decided 2026-12-03): fmt writes through stdio's
+ * buffer, so with stdout on a pipe or file nothing appears until the
+ * buffer fills. When the program is waiting, stdout is flushed with no
+ * scheduler lock held. The user-space scheduler flushes when no
+ * processor runs a goroutine (gbc_nactive drops to 0: the last worker
+ * goes idle, or the last running goroutine enters a blocking system
+ * call). The threads runtime flushes when a goroutine parks or sleeps
+ * and every goroutine is parked or sleeping (armed timers and service
+ * goroutines aside): gbc_idle_check. */
+static int gbc_idle_flush_want;
+/* goroutines in time.Sleep (not counted as parked, for the deadlock
+ * check, but waiting) */
+static int64_t gbc_nsleep;
+static inline void gbc_idle_check(uint64_t v) {
+	/* v: live goroutines << 32 | parked ones (gbc_gcount) */
+	int64_t live = (int64_t)(v >> 32), parked = (int64_t)(v & 0xffffffffu);
+	if (parked + __atomic_load_n(&gbc_nsleep, __ATOMIC_RELAXED) >= live - __atomic_load_n(&gbc_tlive, __ATOMIC_RELAXED) - __atomic_load_n(&gbc_sysg, __ATOMIC_RELAXED))
+		__atomic_store_n(&gbc_idle_flush_want, 1, __ATOMIC_RELAXED);
+}
+static inline void gbc_idle_flush(void) {
+	if (__atomic_load_n(&gbc_idle_flush_want, __ATOMIC_RELAXED) && __atomic_exchange_n(&gbc_idle_flush_want, 0, __ATOMIC_RELAXED))
+		fflush(stdout);
+}
 /* Set by the exit path before package-level variables are destroyed: a
  * service goroutine that wakes up afterwards (it leaves gbc_sysg, then
  * checks this; the exit path sets this, then reads gbc_sysg) never
@@ -2406,6 +2429,8 @@ static gbc_g *gbc_findrunnable(gbc_m *m) {
 	 * waiting for a busy worker: wake a spinner (perhaps this one) */
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 	if (gbc_anywork()) gbc_wakep();
+	/* idle flush (0015): no processor runs a goroutine */
+	if (__atomic_load_n(&gbc_nactive, __ATOMIC_SEQ_CST) == 0) fflush(stdout);
 	gbc_idle(m);
 	return NULL;
 }
@@ -2621,8 +2646,14 @@ __attribute__((noreturn, cold)) static void gbc_deadlock(void);
 /* Park the current goroutine until gbc_ready. The lock is held on entry
  * and released on return. */
 static void gbc_park(gbc_g *g) {
-	if (gbc_blocked_all(__atomic_add_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST)))
-		gbc_deadlock();
+	uint64_t v = __atomic_add_fetch(&gbc_gcount, 1, __ATOMIC_SEQ_CST);
+	if (gbc_blocked_all(v)) gbc_deadlock();
+	gbc_idle_check(v);
+	if (__atomic_load_n(&gbc_idle_flush_want, __ATOMIC_RELAXED)) {
+		gbc_unlock(); /* g->woken, read under the lock below, keeps a wake-up */
+		gbc_idle_flush();
+		gbc_lock();
+	}
 	while (!g->woken) pthread_cond_wait(&g->cv, &gbc_sched_mu);
 	g->woken = false;
 	gbc_unlock();
@@ -3245,8 +3276,9 @@ static void gbc_entersyscall(void) {
 		gbc_mu_unlock(&gbc_qmu);
 	}
 	m->hasp = false;
-	__atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
+	int64_t act = __atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&gbc_runqn, __ATOMIC_RELAXED) > 0) gbc_wakep();
+	else if (act == 0) fflush(stdout); /* idle flush (0015) */
 }
 
 static void gbc_exitsyscall(void) {
@@ -3314,7 +3346,11 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 static void gbc_usleep(int64_t ns) {
 	if (ns <= 0) return;
 	struct timespec ts = { ns / 1000000000, ns % 1000000000 };
+	__atomic_add_fetch(&gbc_nsleep, 1, __ATOMIC_SEQ_CST);
+	gbc_idle_check(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST));
+	gbc_idle_flush();
 	while (nanosleep(&ts, &ts) < 0) {}
+	__atomic_sub_fetch(&gbc_nsleep, 1, __ATOMIC_SEQ_CST);
 }
 static void gbc_gosched(void) { sched_yield(); }
 static inline void gbc_entersyscall(void) {}

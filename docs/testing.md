@@ -89,7 +89,10 @@ README.md §Testing and `make help`. Fixture conventions:
   main runs 1000 channel round trips (both fail if the system-call
   handoff is removed: checked in M40, after making the blocked goroutine
   signal that it runs before main's loop; before that the stdin test
-  passed without the handoff). Fixtures and scheduler tests also pass under ASan/UBSan and
+  passed without the handoff); a line printed before the program waits
+  (a channel receive, a sleep) is read from the pipe while it waits, on
+  both runtimes (`TestSchedIdleFlush`, the idle flush of 0015; three of
+  its four cases fail without it). Fixtures and scheduler tests also pass under ASan/UBSan and
   TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,

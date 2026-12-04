@@ -199,6 +199,23 @@ Decisions taken while implementing, within the approved design:
 * **Ordering with `fmt`.** `fmt.Print*` writes through C stdio; writing
   to descriptor 1 or 2, or reading descriptor 0, first flushes stdout, so
   output stays in program order and prompts appear before reads.
+* **Idle flush** (amended 2026-12-03, human decision in the M48 review).
+  stdout stays fully buffered when it is a pipe or file, but it is also
+  flushed when the program goes idle, so output printed before a wait
+  (a channel, `select`, `time.Sleep`, `signal.Notify`'s channel) reaches
+  the reader while the program waits, as with Go's unbuffered writes.
+  The user-space scheduler flushes when no processor runs a goroutine:
+  the last worker goes idle, or the last running goroutine enters a
+  blocking system call. The threads runtime flushes when a goroutine
+  parks or sleeps and every goroutine is parked or sleeping (armed
+  timers and service goroutines such as the signal dispatcher aside).
+  The flush runs with no scheduler lock held. A program that never waits
+  (a busy loop printing) is flushed only when the buffer fills or the
+  program exits. Cost: none measured on output-heavy programs (3M lines
+  in a loop: 0.27 s before and after; a 300k-round-trip ping-pong that
+  prints each step: the same 1,704 writes before and after, times within
+  noise, on both runtimes). Test: `TestSchedIdleFlush`
+  (`testdata/sched/idleflush.go`).
 * **Descriptor leak check.** The runtime counts successful `open`s and
   `close`s; `-leakcheck` reports `N file(s) not closed` (exit status 3)
   next to leaked memory. The standard streams are not counted.

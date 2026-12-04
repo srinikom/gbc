@@ -209,16 +209,13 @@ func runGBEBinary(t *testing.T, exe string, e gbeEntry) (string, int, string) {
 	var err error
 	if e.signal {
 		// the program installs its handler before its first line
-		// (Go by Example signals: "awaiting signal"). GBC buffers
-		// stdout to a pipe (0015), so the line may not come before the
-		// program blocks: signal after 5 s then (a pending decision,
-		// progress/M48-gbc-directives.md)
+		// (Go by Example signals: "awaiting signal"), which reaches the
+		// pipe while it waits (0015, idle flush)
 		w := &firstLine{buf: &stdout, seen: make(chan struct{})}
 		cmd.Stdout = w
 		if err = cmd.Start(); err == nil {
 			select {
 			case <-w.seen:
-			case <-time.After(5 * time.Second):
 			case <-ctx.Done():
 			}
 			cmd.Process.Signal(syscall.SIGINT)

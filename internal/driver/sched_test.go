@@ -252,3 +252,41 @@ func TestSchedGlobalsLayout(t *testing.T) {
 		}
 	}
 }
+
+// TestSchedIdleFlush: stdout is flushed when the program waits (0015,
+// idle flush), so a line printed before a channel wait or a sleep reaches
+// a pipe while the program still runs, on both runtimes.
+func TestSchedIdleFlush(t *testing.T) {
+	for _, sched := range []string{"user", "threads"} {
+		opts := BuildOptions{Sched: sched}
+		if sched == "user" && !opts.UserSched() {
+			continue
+		}
+		exe := buildSched(t, "idleflush.go", &opts)
+		for _, mode := range []string{"park", "sleep"} {
+			cmd := schedCmd(exe, opts, mode)
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			line := make(chan string, 1)
+			go func() {
+				s, _ := bufio.NewReader(out).ReadString('\n')
+				line <- s
+			}()
+			select {
+			case s := <-line:
+				if s != "ready\n" {
+					t.Errorf("%s %s: read %q, want \"ready\\n\"", sched, mode, s)
+				}
+			case <-time.After(20 * time.Second):
+				t.Errorf("%s %s: nothing on stdout after 20 s while the program waits", sched, mode)
+			}
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}
+}
