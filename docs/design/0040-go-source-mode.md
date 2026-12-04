@@ -1676,6 +1676,33 @@ Not provided: `-bench` patterns with `/` (rejected, as for `-run`),
 `b.RunParallel`, `b.ReportMetric`, `-count` and `-cpu`, and the
 `testing.Benchmark` function.
 
+### Leak check per test (T10, 2026-12-04)
+
+`gbc test -leakcheck` passes `-test.leakcheck` to the binary. Then
+`RunTests` fails a top-level test that leaves allocations behind:
+
+    --- FAIL: TestCycle (0.00s)
+        leak check: 2 allocations not freed by the test
+
+`runTest` runs the test, its cleanups and its report in a function of
+its own, so the test's `T` (messages, subtests, cleanups) is dropped
+when it returns. The runner compares the live allocation count
+before and after. The report string and the name of the test that
+printed last are the runner's: they are subtracted (`heapString`).
+The count is `testing`'s extern `liveAllocs` in `runtime/gbc_std.h`:
+allocations minus frees of the running goroutine and of goroutines
+that have exited.
+
+Safe GBC code leaks through `rc` cycles, goroutines that never exit
+while holding allocations, and values kept in package variables. The
+last two are also reported: a test that starts a goroutine still
+running when it ends, or fills a cache in a package variable, fails
+the check. Subtests are counted with their top-level test.
+
+Test: `TestGbcTestLeakCheck` on `testdata/gotest/leak` (an rc cycle
+in a gbc twin; logs, subtests, TempDir, Setenv, cleanups, FailNow
+and SkipNow are not leaks).
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every

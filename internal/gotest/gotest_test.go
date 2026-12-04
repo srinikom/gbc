@@ -178,3 +178,44 @@ func TestGbcTestBench(t *testing.T) {
 			func(s string) string { return benchCount.ReplaceAllString(normMeasures(s), "${1}N") }},
 	})
 }
+
+// TestGbcTestLeakCheck (M52 T10): with -leakcheck a test that leaves
+// allocations behind fails (testdata/gotest/leak: an rc cycle in a gbc
+// twin); allocations the testing package keeps for the report, subtests,
+// TempDir, Setenv, cleanups, FailNow and SkipNow are not leaks. Without
+// the flag the test passes.
+func TestGbcTestLeakCheck(t *testing.T) {
+	dir, _ := filepath.Abs("../../testdata/gotest/leak")
+	run := func(opts Options) (string, bool) {
+		var out bytes.Buffer
+		opts.Stdout, opts.Stderr, opts.Cache = &out, &out, "off"
+		// the program-wide leak check would report the cycle at exit
+		opts.Build = driver.BuildOptions{Opt: "-O1"}
+		if os.Getenv("GBC_SANITIZE") == "1" {
+			opts.Build.Sanitize = true
+		}
+		ok := Test([]string{dir}, opts)
+		return normTimes(out.Bytes()), ok
+	}
+	fatal := "--- FAIL: TestFatal (T)\n    words_test.go:37: stopped with 2 words\n"
+	leak := "--- FAIL: TestCycle (T)\n    leak check: 2 allocations not freed by the test\n"
+	tail := "FAIL\nFAIL\texample.com/leak\tT\nFAIL\n"
+	for _, c := range []struct {
+		opts Options
+		want string
+	}{
+		{Options{}, fatal + tail},
+		{Options{LeakCheck: true}, leak + fatal + tail},
+		{Options{LeakCheck: true, Verbose: true}, "=== RUN   TestCycle\n    cycle_gbc_test.go:16: b a\n" + leak +
+			"=== RUN   TestClean\n    words_test.go:17: upper: 2 X\n--- PASS: TestClean (T)\n" +
+			"=== RUN   TestSub\n=== RUN   TestSub/one_two\n    words_test.go:29: 2 words\n=== RUN   TestSub/three\n    words_test.go:29: 1 words\n" +
+			"--- PASS: TestSub (T)\n    --- PASS: TestSub/one_two (T)\n    --- PASS: TestSub/three (T)\n" +
+			"=== RUN   TestFatal\n    words_test.go:37: stopped with 2 words\n--- FAIL: TestFatal (T)\n" +
+			"=== RUN   TestSkip\n    words_test.go:44: skipped after allocating\n--- SKIP: TestSkip (T)\n" + tail},
+	} {
+		got, ok := run(c.opts)
+		if ok || got != c.want {
+			t.Errorf("leakcheck %v, verbose %v: ok %v, printed\n%s\nwant\n%s", c.opts.LeakCheck, c.opts.Verbose, ok, got, c.want)
+		}
+	}
+}

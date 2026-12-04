@@ -23,6 +23,7 @@ func testCmd(args []string) {
 	bench := fs.String("bench", "", "run the benchmarks whose names match this regular expression")
 	benchtime := fs.String("benchtime", "", "run each benchmark for this long (1s) or this many times (100x)")
 	benchmem := fs.Bool("benchmem", false, "print memory allocations for benchmarks")
+	leakcheck := fs.Bool("leakcheck", false, "fail a test that leaves allocations behind (each top-level test, after its cleanups)")
 	cc := fs.String("cc", "", "C compiler")
 	opt := fs.String("O", "-O1", "C optimization flag")
 	san := fs.Bool("sanitize", false, "enable ASan/UBSan")
@@ -32,7 +33,7 @@ func testCmd(args []string) {
 	trace := fs.Bool("x", false, "print C compiler commands and cache hits")
 	fs.Usage = usage
 	_ = fs.Parse(args)
-	opts := gotest.Options{Verbose: *verbose, Short: *short, Stdout: os.Stdout, Stderr: os.Stderr}
+	opts := gotest.Options{Verbose: *verbose, Short: *short, LeakCheck: *leakcheck, Stdout: os.Stdout, Stderr: os.Stderr}
 	if *run != "" {
 		if strings.Contains(*run, "/") {
 			// subtest patterns need regular expressions at run time; the

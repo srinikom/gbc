@@ -381,21 +381,65 @@ type InternalTest struct {
 // reports whether all passed. chatty is -test.v.
 func RunTests(tests []InternalTest, chatty bool) bool {
 	ok := true
+	leakcheck := flag(&"leakcheck")
 	last := ""
 	for i := range tests {
-		t := newT(clone(tests[i].Name), chatty)
-		t.last = take(last)
-		runT(mut(t), tests[i].F)
-		last = take(t.last)
-		lines := t.report()
-		for j := range lines {
-			fmt.Println(lines[j])
+		start := time.Now()
+		before := liveAllocs() - heapString(&last)
+		failed, report, newLast := runTest(&tests[i].Name, tests[i].F, chatty, take(last))
+		last = newLast
+		if leakcheck {
+			// what the test left allocated, its T dropped: the report
+			// and the last output's name are the runner's
+			if n := liveAllocs() - heapString(&last) - heapString(&report) - before; n > 0 {
+				failed = true
+				report = leakReport(&tests[i].Name, &report, n, time.Since(start))
+			}
 		}
-		if t.failed {
+		if report != "" {
+			fmt.Println(report)
+		}
+		if failed {
 			ok = false
 		}
 	}
 	return ok
+}
+
+// Externs (runtime/gbc_std.h): the number of allocations not yet freed
+// (the running goroutine's and those of exited goroutines), and 1 if s
+// owns a heap buffer (an allocation), else 0.
+func liveAllocs() int64
+func heapString(s ref[string]) int64
+
+// runTest runs one top-level test and returns whether it failed, its
+// report (lines joined) and the name of the test whose output was
+// printed last (moved in as last). The test's T is dropped on return.
+func runTest(name ref[string], f func(mut[T]), chatty bool, last string) (bool, string, string) {
+	t := newT(clone(*name), chatty)
+	t.last = last
+	runT(mut(t), f)
+	lines := t.report()
+	return t.failed, strings.Join(lines[:], &"\n"), take(t.last)
+}
+
+// leakReport is the report of a test that left n allocations behind
+// (-test.leakcheck): it fails, whatever it reported.
+func leakReport(name ref[string], report ref[string], n int64, d time.Duration) string {
+	text := ""
+	switch {
+	case strings.HasPrefix(report, &"--- PASS: "), strings.HasPrefix(report, &"--- SKIP: "):
+		text = "--- FAIL: " + (*report)[len("--- PASS: "):]
+	case *report == "":
+		text = fmt.Sprintf("--- FAIL: %s (%.2fs)", *name, d.Seconds())
+	default:
+		text = clone(*report)
+	}
+	plural := "s"
+	if n == 1 {
+		plural = ""
+	}
+	return text + fmt.Sprintf("\n    leak check: %d allocation%s not freed by the test", n, plural)
 }
 
 // Main runs the tests (with -test.v among the program's arguments:

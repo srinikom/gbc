@@ -25,6 +25,8 @@ type Options struct {
 	Bench     *regexp.Regexp
 	BenchTime string
 	Benchmem  bool
+	// LeakCheck: -leakcheck, a test that leaves allocations behind fails
+	LeakCheck bool
 	// Stream: no package was named (the current directory), so the
 	// binary's output is copied as it runs, as go test does then and
 	// with -bench
@@ -90,6 +92,9 @@ func testPackage(dir string, opts Options) bool {
 	}
 	if opts.Short {
 		args = append(args, "-test.short")
+	}
+	if opts.LeakCheck {
+		args = append(args, "-test.leakcheck")
 	}
 	if opts.Bench != nil {
 		args = append(args, "-test.bench="+opts.Bench.String())

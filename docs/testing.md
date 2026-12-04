@@ -389,6 +389,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestGbcTestLeakCheck` (M52 T10, internal/gotest): -leakcheck fails
+  a test that leaves allocations behind (testdata/gotest/leak).
   `TestGbcTestBench` (M52 T7, internal/gotest): benchmarks print
   what go test -bench prints, measurements aside
   (testdata/gotest/bench).

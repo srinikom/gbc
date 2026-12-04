@@ -895,4 +895,13 @@ static gbc_string gbc_std_testing_goarch(void) {
 #endif
 }
 
+/* per-test leak check (M52 T10): allocations not yet freed, the running
+ * goroutine's and those of goroutines that have exited */
+static int64_t gbc_std_testing_liveAllocs(void) {
+	return gbc_allocs + __atomic_load_n(&gbc_allocs_done, __ATOMIC_ACQUIRE) - gbc_frees -
+	       __atomic_load_n(&gbc_frees_done, __ATOMIC_ACQUIRE);
+}
+/* 1 if s owns a heap buffer (one allocation), else 0 */
+static int64_t gbc_std_testing_heapString(const gbc_string *s) { return s->cap > 0 ? 1 : 0; }
+
 #endif
