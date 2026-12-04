@@ -1,4 +1,5 @@
-// Command gen generates stdlib/_src/unicode/tables.go and
+// Command gen generates stdlib/gosrc/unicode/tables.go (lowered into
+// stdlib/_src/unicode by go run ./stdlib/lower, M53 T3) and
 // runtime/gbc_uprint.h (the IsPrint ranges fmt's %q needs in C), the tables of the
 // GBC standard library's unicode package (docs/design/0014-stdlib.md),
 // from the host Go's unicode package:
@@ -66,7 +67,7 @@ func lit(b []byte) string {
 }
 
 func main() {
-	out := flag.String("o", "stdlib/_src/unicode/tables.go", "output file")
+	out := flag.String("o", "stdlib/gosrc/unicode/tables.go", "output file")
 	cout := flag.String("c", "runtime/gbc_uprint.h", "C print table (fmt's %q)")
 	flag.Parse()
 	writeCPrint(*cout)

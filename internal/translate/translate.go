@@ -52,6 +52,10 @@ type Options struct {
 	// Trace, if set, receives the bottom-up driver's cache hits,
 	// analyses and exported API changes (gbc build -x).
 	Trace func(string)
+	// StdPath, if set, is the import path of the standard-library
+	// package being translated (go run ./stdlib/lower, M53 T3): the
+	// output is checked as that package, which may declare externs.
+	StdPath string
 	// noStale skips the stale-directive check (its own re-translations)
 	noStale bool
 	// imports are the summaries of already analysed imports, by import
@@ -677,7 +681,12 @@ func (t *translator) gbcCheck(outs []*rendered) []gbcDiag {
 		ov[key] = []byte(r.text.String())
 		byPath[key] = i
 	}
-	res := driver.CheckPathsOverlay(t.roots, ov)
+	var res *driver.Result
+	if t.opts.StdPath != "" {
+		res = driver.CheckStdOverlay(t.roots, ov, t.opts.StdPath)
+	} else {
+		res = driver.CheckPathsOverlay(t.roots, ov)
+	}
 	if res.OK() {
 		return nil
 	}

@@ -97,8 +97,9 @@ README.md §Testing and `make help`. Fixture conventions:
 * Standard-library packages written in Go (M53 T3): `TestLoweredCurrent`
   (`stdlib/lower`) re-lowers every package of `stdlib/gosrc` and
   compares the result with the checked-in `stdlib/_src` files
-  (`go run ./stdlib/lower` updates them). `TestStdDifferentialCmp`
-  covers `cmp`.
+  (`go run ./stdlib/lower` updates them). The differential tests below
+  cover the converted packages; `TestStdDifferentialCmp` was added for
+  `cmp`.
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`

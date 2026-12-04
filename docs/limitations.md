@@ -209,7 +209,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SortStableFunc`, `IndexFunc`, `ContainsFunc`, `sort.SliceStable`;
   0030); `slices.Equal`/
   `Contains`/`Index` need basic element types. `unicode` tables follow the host Go's Unicode version when
-  regenerated (`go run ./stdlib/unicode/gen`).
+  regenerated (`go run ./stdlib/unicode/gen`, then `go run
+  ./stdlib/lower`).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

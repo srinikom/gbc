@@ -256,7 +256,9 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   its function value.
 * **unicode tables** are produced by `go run ./stdlib/unicode/gen` from
   the host Go's `unicode` package (range tables `[lo, hi, stride]` and
-  case ranges), checked in, and searched with binary search.
+  case ranges), checked in, and searched with binary search. Since M53
+  T3 they are written to `stdlib/gosrc/unicode/tables.go` and lowered
+  with the rest of the package.
 * **Dead code**: unused stdlib functions are not emitted (0013).
 * **Packages written in Go (M53 T3, decided 2026-12-04: pre-lowered).**
   A converted package's source of truth is Go with `//gbc:` directives
@@ -273,7 +275,18 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   generic `T` would otherwise be borrowed). `TestLoweredCurrent`
   (`stdlib/lower`) fails when a checked-in lowering is out of date or a
   converted package's directory holds a file that was not generated.
-  Converted so far: `cmp`.
+  The lowering is checked as the standard-library package itself
+  (`translate.Options.StdPath`), so a gbc-tagged file may declare
+  externs; their `!gbc` twins are Go stand-ins (Go loops in `strings`,
+  panics where the runtime implements the function, as in `strconv`).
+  Converted (wave 1): `cmp`, `unicode/utf8`, `unicode` (the table
+  generator now writes `stdlib/gosrc/unicode/tables.go`), `strconv`,
+  `strings`, `slices` and `sort`. In `slices` and `sort`, the functions
+  whose callbacks or iterators lend element borrows
+  (`func(a, b ref[T]) int`, `iter.Seq[ref[T]]`, the `copyable`
+  variants) stay GBC in a gbc-tagged file with no Go twin: Go cannot
+  spell their signatures, and a Go twin would lower differently. `maps`
+  stays GBC: all but one of its functions are of that kind.
 
 ## Verification
 

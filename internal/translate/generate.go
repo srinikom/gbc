@@ -449,6 +449,12 @@ func (t *translator) genUse(id *ast.Ident) {
 			if b, ok := t.builtinName(p); ok && (b == "len" || b == "cap") {
 				return
 			}
+			if b, ok := t.builtinName(p); ok && b == "append" && p.Ellipsis.IsValid() && len(p.Args) > 1 && unparen(p.Args[len(p.Args)-1]) == n && t.copiesElems(v.Type()) {
+				// append(b, s...) copies the bytes or elements of a
+				// borrowed s: no clone (M53 T3)
+				t.wrapNode(id, "(*", ")", lvDeref)
+				return
+			}
 			if fn := t.calleeFunc(p); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
 				// fmt prints what a reference refers to, and a run-time
 				// format may be a ref[string] (0019)
@@ -1207,4 +1213,17 @@ func isIterSeq(tp types.Type) bool {
 		obj = x.Obj()
 	}
 	return obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "iter" && (obj.Name() == "Seq" || obj.Name() == "Seq2")
+}
+
+// copiesElems: spreading a value of type ty into append copies its
+// contents: the bytes of a string, or the elements of a slice of
+// copyable elements.
+func (t *translator) copiesElems(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&types.IsString != 0
+	case *types.Slice:
+		return isCopy(u.Elem())
+	}
+	return false
 }

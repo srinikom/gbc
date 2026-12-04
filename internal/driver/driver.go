@@ -166,6 +166,26 @@ func CheckPathsOverlay(paths []string, ov frontend.Overlay) *Result {
 	return compilePackages(r, pkgs, l.Missing)
 }
 
+// CheckStdOverlay is CheckPathsOverlay for the lowering of a
+// standard-library package written in Go (M53 T3): the package at paths
+// is checked as the standard-library package stdPath, which may declare
+// externs (docs/design/0014-stdlib.md).
+func CheckStdOverlay(paths []string, ov frontend.Overlay, stdPath string) *Result {
+	fset := token.NewFileSet()
+	diags := diag.NewList(fset)
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}}
+	l := newLoader(fset, diags)
+	l.Overlay = ov
+	l.Library = true
+	pkgs := l.LoadProgram(paths)
+	if diags.HasErrors() {
+		return r
+	}
+	last := pkgs[len(pkgs)-1]
+	last.Path, last.Std, last.Main = stdPath, true, false
+	return checkPackages(r, pkgs, l.Missing, false)
+}
+
 func newLoader(fset *token.FileSet, diags *diag.List) *frontend.Loader {
 	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage, Std: stdlib.Files}
 }
