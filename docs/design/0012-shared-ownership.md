@@ -92,7 +92,7 @@ g.children = append(g.children, clone(kid))
   `LockChecked`, where `Lock` would deadlock. The mutex records the
   owner only for `LockChecked` (one relaxed store per lock, and per
   unlock for every mutex). The translator uses it for `//gbc:shared
-  sync` types (0040).
+  sync` types (0040). Design: 0042.
 
 ## Send and Sync
 

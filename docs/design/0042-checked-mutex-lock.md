@@ -1,9 +1,9 @@
 # 0042 — Checked mutex locking (`LockChecked`)
 
-Status: proposed (2026-12-03). Requested by the human in the M48 review of
-2026-12-03: `mutex[T].LockChecked` was added to GBC in M48 T9 (a31e8a9)
-and documented in 0012 without its own proposal. The code exists; this
-proposal records its design for approval, or for changes.
+Status: implemented (M48 T9, a31e8a9). Accepted 2026-12-03 (human),
+as written; requested in the M48 review of the same day, since
+`mutex[T].LockChecked` had been added and documented in 0012 without its
+own proposal.
 Builds on 0012 (shared ownership, `mutex[T]`), 0010 (concurrency), 0017
 (scheduler). Related: 0040 (`//gbc:shared sync`).
 
@@ -114,8 +114,7 @@ the unlock store (decision 4). The C ABI of `gbc_mutex` gains a word.
 
 ## Unresolved questions
 
-* Whether mixing `Lock` and `LockChecked` on one mutex (decision 3)
-  should record an owner for `Lock` too (a store per lock for every
-  mutex).
-* Whether `rwmutex` needs a checked form (the translator's shared sync
-  values use `mutex` only; review 2026-12-03 kept reads exclusive).
+None open. Decided at acceptance (2026-12-03): plain `Lock` records no
+owner (mixing `Lock` and `LockChecked` on one mutex stays unchecked, and
+`Lock` stays cheap); no checked form for `rwmutex` for now (shared sync
+values use `mutex`, and their reads are exclusive).
