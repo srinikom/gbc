@@ -292,8 +292,11 @@ tasks:
     acceptance:
       - "manifest updated"
       - "edited copies listed"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "re-run: gbc translate (T19 report) on all 23 rejected: entries (no wrong: entries): every one '0 directive(s) needed'; causes: missing packages (flag, net/http, log, log/slog, bytes, regexp, crypto/sha256, encoding/base64, math/rand, text/template, net, net/url, encoding/xml), missing stdlib functions/verbs (io.ReadAtLeast, bufio Peek, %E, %p), stdlib signatures (*os.File return, ref[string] params of os/filepath/syscall, view[uint8] Write), struct tags"
+      - "manifest updated (f84bb1a): header records the 2026-12-04 re-run and its result; statuses unchanged"
+      - "edited copies listed: none (manifest header says so); make gobyexample (GBC_GOBYEXAMPLE=all TestGoByExample) ok; docs/testing.md updated"
   - id: T25
     description: "`gbc build -explain` lists every site where a directive makes GBC's behaviour differ from Go's (class 2, review Q4), with file, line and directive"
     deps: [T6, T8, T9]
