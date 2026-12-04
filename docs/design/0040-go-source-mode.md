@@ -1181,6 +1181,77 @@ it against `go run`, and checks that the translated package set equals
 `go list -deps` without the standard packages. `internal/gomod` tests
 the graph, the offline error and the requires check.
 
+### Hints file format (T5, 2026-12-04)
+
+Decision 6 made concrete. `gbc.hints` sits next to the main module's
+`go.mod`; it holds directives for packages of other modules, which live
+read-only in the module cache.
+
+```
+# gbc.hints: directives for packages of other modules
+example.com/lib/tree@v1.4.0
+	func (*Tree).Insert   //gbc:param n=own
+	type Node             //gbc:shared
+	field Node.parent     //gbc:weak
+	method Store.Put      //gbc:mut
+	func Dump             //gbc:unsupported "uses reflect"
+```
+
+* **Lines.** Blank lines and lines starting with `#` are ignored. A
+  section header starts in column 1: `IMPORT/PATH@VERSION`, the package
+  and the version of its module in the build list (go list's
+  `Module.Version`, which a `replace` keeps). Entries are indented:
+  a target, then one directive, written exactly as in source (a `//`
+  comment after its arguments is ignored, as in source). Several
+  directives on one target take several lines.
+* **Targets.** `func F`, `func (T).M`, `func (*T).M` (functions and
+  methods: `param`, `recv`, `result`, `closer`, `unsupported`),
+  `type T` (`shared`, `borrows`), `field T.f` (`weak`, `guards`) and
+  `method I.M` (interface methods: `mut`). Statements cannot be
+  addressed, so `//gbc:clone` and `//gbc:take` are errors in a hints
+  file ("applies to a statement, which a hint cannot address").
+* **Checked when read** (`directive.ParseHints`, sharing the directive
+  parser and catalog): the syntax, a version of the form `vX...`, an
+  entry before any header, a package listed twice, unknown directives
+  (with the same did-you-mean), and a directive whose catalog placement
+  does not match the target kind. Errors are `gbc.hints:LINE: msg`.
+* **Checked when applied** (T6): the target exists in the package at
+  that version, and the directive's arguments (parameter and field
+  names, types) through the same `directive.Validate` as in-source
+  directives, against the resolved declaration. A section whose version
+  is not the one in the build list is reported stale.
+
+Fail fixtures: `testdata/hints/fail/NAME.hints` with the expected
+errors in `NAME.errors` (`TestHintsFail`); `testdata/hints/ok.hints`
+uses every target form (`TestParseHints`).
+
+## Implementation notes (M52)
+
+### gbc test scope (T1, 2026-12-04)
+
+The API `gbc test` supports, as decided in the 2026-12-02 review (Q9).
+Anything else in `testing` is a translation error naming the function,
+like any standard-library function GBC does not provide.
+
+| Area | Supported | Task |
+|---|---|---|
+| test functions | `func TestXxx(t *testing.T)` in `_test.go` files, internal (`package x`) and external (`package x_test`) tests, with build constraints | T2, T4 |
+| `*testing.T` | `Error`, `Errorf`, `Fatal`, `Fatalf`, `Fail`, `FailNow`, `Failed`, `Log`, `Logf`, `Skip`, `Skipf`, `SkipNow`, `Skipped`, `Name`, `Helper`, `Run`, `Cleanup`, `TempDir`, `Setenv`, `Parallel` | T3, T6 |
+| `testing.TB` | the interface of the methods above common to `T` and `B` | T3 |
+| examples | `func ExampleXxx()` with `// Output:` and `// Unordered output:` comments; examples without an output comment are compiled, not run | T5 |
+| `TestMain` | `func TestMain(m *testing.M)` with `m.Run()`; the exit status is `m.Run`'s result, or `os.Exit`'s | T4 |
+| flags | `-run REGEXP` (with `/` for subtests), `-v`, `-bench REGEXP`, `-benchmem`, `-short` (`testing.Short`), `-leakcheck` (gbc's own) | T4, T7, T10 |
+| benchmarks | `func BenchmarkXxx(b *testing.B)`: `b.N`, `b.Loop`, `b.ResetTimer`, `b.StartTimer`, `b.StopTimer`, `b.ReportAllocs`, `b.Run`, the `T` reporting methods; `-benchmem` from GBC's allocation counters | T7 |
+| fuzz targets | `func FuzzXxx(f *testing.F)`: `f.Add`, `f.Fuzz` run over the `f.Add` seeds and `testdata/fuzz/FuzzXxx/*` corpus files, as `go test` without `-fuzz`; no fuzzing engine | T8 |
+| packages | `testing/fstest` (`MapFS`, `TestFS`) and `testing/iotest` (`ErrReader`, `HalfReader`, `OneByteReader`, `DataErrReader`, `TimeoutReader`, `TruncateWriter`, `TestReader`) | T9 |
+| output | `go test`'s format: `--- FAIL: TestX (0.00s)`, `ok  pkg 0.012s`, `FAIL`, `PASS`, `=== RUN` with `-v`; exit status 1 on failure | T4 |
+
+Not supported: the fuzzing engine (`-fuzz`), `-cover`, `-race` (gbc has
+`-tsan`), `-cpu`, `-shuffle`, `-json` output, `testing/quick`,
+`testing/slogtest`, `httptest` (with M34), `t.Deadline`, `t.Chdir`,
+`t.Context`, `-count`,
+`b.SetParallelism`/`b.RunParallel`.
+
 ## Summary contents (M49 T1, 2026-12-04, for review)
 
 Inventory of what the module analysis (0031: one fixed point over every
