@@ -289,6 +289,10 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   variants) stay GBC in a gbc-tagged file with no Go twin: Go cannot
   spell their signatures, and a Go twin would lower differently. `maps`
   stays GBC: all but one of its functions are of that kind.
+  Converted (wave 2, M53 T4): `io` (interface method modes pinned with
+  `//gbc:param` and `//gbc:mut`), `path`, `path/filepath` (`WalkDir`,
+  whose callback receives a borrowed path, stays GBC in `walk_gbc.go`)
+  and `syscall` (externs in `extern_gbc.go`).
 
 ## Verification
 
