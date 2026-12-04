@@ -395,6 +395,9 @@ type translator struct {
 	// lifetime inference (0025), planned once
 	borrowStructs map[*types.TypeName]*borrowStruct
 	closers       []*closerPlan               // //gbc:closer (closer.go)
+	sharedVars    map[*types.Var]*ast.Ident   // //gbc:shared on a variable: the variable and its aliases, with the directive's variable (sharedvars.go)
+	sharedInits   map[ast.Expr]bool           // the values wrapped in rc(cell(...))
+	sharedAliases map[ast.Expr]bool           // x in y := x: a clone of the handle
 	closerDefers  map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir    map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors   map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
@@ -575,6 +578,7 @@ func (t *translator) run() *Result {
 	t.planPins()
 	t.pinImports()
 	t.planCloser()
+	t.planSharedVars()
 	t.planDrops()
 	t.planTakeSites()
 	t.planMoveSites()

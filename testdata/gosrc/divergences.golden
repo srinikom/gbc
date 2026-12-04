@@ -14,6 +14,9 @@ shared_sync.go:12:1: note[divergence]: //gbc:shared sync: pointers are counted a
 == weak_links.go
 weak_links.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
 weak_links.go:39:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
+== shared_vars.go
+shared_vars.go:22:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes
+shared_vars.go:39:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes
 == drop_sites.go
 drop_sites.go:14:1: note[divergence]: //gbc:drop: Drop is the destructor: it runs when the value is destroyed (at the end of its scope, on an early return, while a panic unwinds), where Go never calls it
 == move_sites.go

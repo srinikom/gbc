@@ -335,7 +335,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestExplainDivergences` also covers the drop, move and split
   fixtures. `TestResultBorrowsMulti` (M53 T2, P4) runs
   `testdata/gosrc/result_borrows_multi.go` (`//gbc:result borrows(a,
-  b)`).
+  b)`). `TestSharedVars` (M53 T2, P5) runs
+  `testdata/gosrc/shared_vars.go` (`//gbc:shared` on a variable)
+  against go run; `translate/fail/shared_vars_bad.go` has the uses it
+  rejects.
 * Go source mode (0040, M47): `testdata/gosrc/` holds Go-source inputs.
   `detect/` has a Go package, a GBC package and a mixed one (a
   `//go:build gbc` GBC-syntax file beside its `!gbc` Go twin);

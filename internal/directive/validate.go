@@ -25,7 +25,7 @@ var catalog = map[string]spec{
 	"clone":       {[]Kind{Stmt}, noArgs},
 	"take":        {[]Kind{Stmt}, noArgs},
 	"move":        {[]Kind{Stmt}, noArgs},
-	"shared":      {[]Kind{TypeSpec}, sharedArgs},
+	"shared":      {[]Kind{TypeSpec, Stmt}, sharedArgs},
 	"weak":        {[]Kind{Field}, weakArgs},
 	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
 	"guards":      {[]Kind{Field}, guardsArgs},
@@ -111,7 +111,10 @@ func Validate(dirs []Directive) []Error {
 				}
 				pinned[d.Node][name] = true
 			}
-		case "clone", "take", "move":
+		case "clone", "take", "move", "shared":
+			if d.Kind != Stmt {
+				continue
+			}
 			if prev, ok := stmtDir[d.Node]; ok {
 				bad(d, "conflicting %s and %s on one statement", prev, d)
 			}
@@ -277,6 +280,12 @@ func resultArgs(d Directive) string {
 }
 
 func sharedArgs(d Directive) string {
+	if d.Kind == Stmt {
+		if len(d.Args) > 0 {
+			return "no argument expected on a variable (sync applies to a type)"
+		}
+		return ""
+	}
 	if len(d.Args) > 1 || len(d.Args) == 1 && d.Args[0] != "sync" {
 		return "no argument or sync expected"
 	}

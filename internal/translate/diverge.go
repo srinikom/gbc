@@ -1,6 +1,9 @@
 package translate
 
-import "strings"
+import (
+	"go/ast"
+	"strings"
+)
 
 // divergences returns one Diag per directive that acknowledges a
 // behaviour difference from Go (class 2, docs/design/0040-go-source-mode.md
@@ -16,7 +19,9 @@ func (t *translator) divergences() []Diag {
 		case "take":
 			msg = "moves the value out and leaves the place zero, where Go keeps it there"
 		case "shared":
-			if len(d.Args) > 0 && strings.Contains(strings.Join(d.Args, " "), "sync") {
+			if _, ok := d.Node.(*ast.TypeSpec); !ok {
+				msg = "the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes"
+			} else if len(d.Args) > 0 && strings.Contains(strings.Join(d.Args, " "), "sync") {
 				msg = "pointers are counted and locked (arc[mutex[T]]): a statement that locks the value again panics, where Go does not lock"
 			} else {
 				msg = "pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes"

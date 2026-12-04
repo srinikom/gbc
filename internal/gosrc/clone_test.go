@@ -135,3 +135,14 @@ func TestDropSites(t *testing.T) {
 		t.Errorf("go run printed\n%s\nwant drop_sites.out without the drop lines", got)
 	}
 }
+
+// TestSharedVars (M53 T2, P5): testdata/gosrc/shared_vars.go shares a
+// map and a slice among local variables with //gbc:shared on the
+// declaration and prints what go run prints.
+func TestSharedVars(t *testing.T) {
+	const file = "../../testdata/gosrc/shared_vars.go"
+	res := Compile([]string{file}, Options{})
+	if got, want := buildRun(t, res), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
+	}
+}

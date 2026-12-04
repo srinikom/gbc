@@ -153,6 +153,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:clone` | statement | copying is acceptable here where Go shares (the `-clone` flag, per site) | `-clone` (whole program) |
 | `//gbc:shared` | type | `*T` values are shared: `rc[cell[T]]` | `-rc` (whole program) |
 | `//gbc:shared sync` | type | shared across goroutines: `arc[mutex[T]]` | not available |
+| `//gbc:shared` | `x := ...` of a map or slice | the value is shared by its copies in the function: `rc[cell[...]]` (M53 P5) | not available |
 | `//gbc:weak` | field | a back pointer (parent, prev): `weak[...]` | not available |
 | `//gbc:borrows` | struct type | pointer/slice fields borrow (lifetime struct, 0025) | inferred |
 | `//gbc:guards f1 f2` | `sync.Mutex` field | the fields this mutex protects: they move into `mutex[struct{...}]` | inferred from lock regions |
@@ -674,6 +675,49 @@ written sub-slice, adjacent halves with variable, constant and
 `len`-based bounds, the loops of `reverse` and `fill`, the halves
 written from goroutines; output equals go run) and
 `testdata/translate/fail/split_bad.go` (the rejected pairs).
+
+### //gbc:shared on a variable (M53 T2, proposal P5, 2026-12-04)
+
+Go maps and slices assigned to several variables share their
+elements. On a type, `//gbc:shared` shares `*T` values; on the
+declaration of a local map or slice it shares that one value:
+
+```go
+//gbc:shared
+hits := map[string]int{}
+a, b := hits, hits
+a["x"]++
+fmt.Println(hits["x"]) // 1
+```
+
+The value becomes `rc(cell(...))`, and `y := x` (or `var y = x`)
+clones the handle, so `y` is shared too. Each statement that uses a
+handle borrows it once at run time: a guard is declared before it
+(`_a := a.BorrowMut()`, or `Borrow()` when the statement only reads),
+the statement uses `(*_a)`, and the guard is released after it. A
+`for ... range` holds its guard for the whole loop. Where no statement
+can be inserted (a loop condition, a closure), the guard is a
+temporary of the expression; a statement there that writes the handle
+and uses it twice is an error.
+
+A statement that writes the value while another statement borrows it
+panics ("cell already borrowed"; for example, writing the map inside a
+`range` over one of its copies), where Go reads and writes. This is a
+class 2 difference, and `-explain` lists the directive.
+
+The handles stay in their function. A shared variable is used by
+index, slice, range or as a call argument (a borrow). Any other use is
+an error: assigning, returning or storing it, or taking its address,
+since a GBC copy would not share Go's value. Reassigning it
+(`x = other`, `x = append(x, v)`) is an error too, because in Go that
+rebinds only `x`. The directive applies to one variable with a value,
+of map or slice type. A pointer is shared through its type, and the
+error says so. It takes no `sync` argument.
+
+Fixtures: `testdata/gosrc/shared_vars.go` (`TestSharedVars`: map and
+slice, output equal to go run) and
+`testdata/translate/fail/shared_vars_bad.go` (returned, reassigned,
+stored, address taken, appended, misplaced).
 
 ### Several sources: //gbc:result borrows(x, y) (M53 T2, proposal P4, 2026-12-04)
 

@@ -82,7 +82,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   type and, for function values, by signature: `c.Merge(other)` is
   rejected). Fields named by `//gbc:guards` can only be
   accessed with their mutex locked: "Locked" helper methods and reads
-  after `wg.Wait()` are errors. A `//gbc:result borrows(x)` result cannot be
+  after `wg.Wait()` are errors. A `//gbc:shared` variable (M53 P5) is a
+  local map or slice used only by index, slice, range or as a call
+  argument; it cannot be returned, stored, reassigned or appended to,
+  and a write while another statement borrows it (inside a `range` over
+  it) panics. A `//gbc:result borrows(x)` result cannot be
   nil, a method's such result also borrows its other reference
   arguments, and a function returning another accessor's result is not
   translated. The result of a `//gbc:borrows` constructor

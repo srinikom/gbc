@@ -191,12 +191,18 @@ func checkHint(d Directive) string {
 		}
 		return msg
 	}
-	if hasKind(sp.kinds, Stmt) {
+	var kinds []Kind // the placements a hint can address
+	for _, k := range sp.kinds {
+		if k != Stmt {
+			kinds = append(kinds, k)
+		}
+	}
+	if len(kinds) == 0 {
 		return fmt.Sprintf("%s%s applies to a statement, which a hint cannot address", Prefix, d.Name)
 	}
-	if !hasKind(sp.kinds, d.Kind) {
+	if !hasKind(kinds, d.Kind) {
 		var ks []string
-		for _, k := range sp.kinds {
+		for _, k := range kinds {
 			ks = append(ks, article(k.String()))
 		}
 		return fmt.Sprintf("%s%s applies to %s, not %s", Prefix, d.Name, strings.Join(ks, " or "), article(d.Kind.String()))

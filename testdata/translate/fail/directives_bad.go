@@ -18,7 +18,7 @@ type Config struct {
 	mu     sync.Mutex //gbc:guards Verbose Missing // CANNOT "//gbc:guards: the struct has no field Missing"
 	mu2    sync.Mutex //gbc:guards mu2 // CANNOT "//gbc:guards: mu2 cannot guard itself"
 	count  int //gbc:guards Name // CANNOT "//gbc:guards: the field is not a sync.Mutex or sync.RWMutex"
-	//gbc:shared // CANNOT "//gbc:shared applies to a type, not a field"
+	//gbc:shared // CANNOT "//gbc:shared applies to a type or a statement, not a field"
 	flag bool
 }
 
@@ -89,6 +89,12 @@ type Other struct{}
 
 //gbc:drop // CANNOT "//gbc:drop: applies to a Drop method"
 func (o *Other) Close() {}
+
+func SharedSync() []int {
+	//gbc:shared sync // CANNOT "//gbc:shared: no argument expected on a variable (sync applies to a type)"
+	ys := []int{}
+	return ys
+}
 
 func main() {
 	a := []int{1, 2, 3}
