@@ -292,7 +292,11 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   Converted (wave 2, M53 T4): `io` (interface method modes pinned with
   `//gbc:param` and `//gbc:mut`), `path`, `path/filepath` (`WalkDir`,
   whose callback receives a borrowed path, stays GBC in `walk_gbc.go`)
-  and `syscall` (externs in `extern_gbc.go`).
+  and `syscall` (externs in `extern_gbc.go`). `embed`: `openFile`'s
+  offset is guarded with `//gbc:guards`; `newFS`, called by generated
+  code and moving the embedded strings in, stays GBC in `newfs_gbc.go`
+  (its Go twin pins the same modes); `Sys`, which Go's `fs.FileInfo`
+  has and GBC's lacks, is in a `!gbc` file.
 
 ## Verification
 

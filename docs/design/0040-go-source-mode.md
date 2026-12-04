@@ -2172,7 +2172,8 @@ reader is gone. `TestStdSummaries` checks three things:
   in the test as the oracle);
 * the translate goldens are unchanged.
 
-`path` and `path/filepath` joined the summarized packages in M53 T4.
+`io/fs`, `path` and `path/filepath` joined the summarized packages in
+M53 T4.
 Before, a Go call such as `path.Clean(p)` or `filepath.Base(p)` was
 lowered as though the parameter were owned, so `p` was cloned into a
 `ref[string]` parameter and the lowering was rejected.
