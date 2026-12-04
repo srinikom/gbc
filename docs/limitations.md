@@ -22,7 +22,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   cache keeps), and pins of exported API are never reported stale; Go-syntax packages that fail Go's
   type check are compiled as GBC (until M53); `_test.go` files are
   ignored by build/run (`gbc test` runs them, M52: `-run` patterns
-  with `/` are rejected, benchmarks and fuzz targets are not yet run; the `testing` package, M52 T3:
+  and `-bench` patterns with `/` are rejected, fuzz targets are not
+  yet run, benchmarks report GBC's allocation counts and have no
+  `RunParallel`, `ReportMetric`, `-count` or `-cpu`; the `testing` package, M52 T3:
   a `t.Cleanup` closure cannot capture `t`, `t` cannot be stored in a
   `testing.TB` variable, a test's own `recover()` also stops
   `FailNow`, and a literal calling `t.Helper()` is not a helper); the

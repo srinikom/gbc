@@ -45,7 +45,7 @@ type Package struct {
 	// first, then external, each in file and declaration order), from
 	// the Go files; GBCTests from the gbc build's files.
 	Tests, Benchmarks, Fuzz, Examples []Func
-	GBCTests                          []Func
+	GBCTests, GBCBenchmarks           []Func
 	TestMain                          *Func
 }
 
@@ -115,12 +115,16 @@ func Discover(dir string) (*Package, error) {
 					} else {
 						p.Tests = append(p.Tests, fn)
 					}
-				case gbc:
 				case isTestName(name, "Benchmark"):
 					if !isParamOf(fd, testing, "B") {
 						return fmt.Errorf("%s: wrong signature for %s, must be: func %s(b *testing.B)", fn.Pos, name, name)
 					}
-					p.Benchmarks = append(p.Benchmarks, fn)
+					if gbc {
+						p.GBCBenchmarks = append(p.GBCBenchmarks, fn)
+					} else {
+						p.Benchmarks = append(p.Benchmarks, fn)
+					}
+				case gbc:
 				case isTestName(name, "Fuzz"):
 					if !isParamOf(fd, testing, "F") {
 						return fmt.Errorf("%s: wrong signature for %s, must be: func %s(f *testing.F)", fn.Pos, name, name)
@@ -147,7 +151,7 @@ func Discover(dir string) (*Package, error) {
 			return nil, err
 		}
 	}
-	for _, fs := range [][]Func{p.Tests, p.GBCTests, p.Benchmarks, p.Fuzz, p.Examples} {
+	for _, fs := range [][]Func{p.Tests, p.GBCTests, p.Benchmarks, p.GBCBenchmarks, p.Fuzz, p.Examples} {
 		sort.SliceStable(fs, func(i, j int) bool { return !fs[i].External && fs[j].External })
 	}
 	return p, nil

@@ -20,8 +20,17 @@ type Options struct {
 	Verbose bool           // -v: -test.v, and the binary's output always
 	Short   bool           // -short
 	Run     *regexp.Regexp // -run: the tests to run (top-level names)
-	Cache   string         // as gosrc.Options.Cache
-	Compile gosrc.Options  // translation flags (-clone, -rc, ...)
+	// -bench: the benchmarks to run (nil: none), its pattern passed to
+	// the binary; -benchtime and -benchmem
+	Bench     *regexp.Regexp
+	BenchTime string
+	Benchmem  bool
+	// Stream: no package was named (the current directory), so the
+	// binary's output is copied as it runs, as go test does then and
+	// with -bench
+	Stream  bool
+	Cache   string        // as gosrc.Options.Cache
+	Compile gosrc.Options // translation flags (-clone, -rc, ...)
 	Build   driver.BuildOptions
 	Stdout  io.Writer
 	Stderr  io.Writer
@@ -54,7 +63,7 @@ func testPackage(dir string, opts Options) bool {
 		fmt.Fprintf(opts.Stdout, "?   \t%s\t[no test files]\n", importPath(dir))
 		return true
 	}
-	l, err := Prepare(p, opts.Cache, opts.Run)
+	l, err := Prepare(p, opts.Cache, opts.Run, opts.Bench)
 	if err != nil {
 		fmt.Fprintln(opts.Stderr, err)
 		fmt.Fprintf(opts.Stdout, "FAIL\t%s [setup failed]\n", dir)
@@ -82,20 +91,37 @@ func testPackage(dir string, opts Options) bool {
 	if opts.Short {
 		args = append(args, "-test.short")
 	}
+	if opts.Bench != nil {
+		args = append(args, "-test.bench="+opts.Bench.String())
+		if opts.BenchTime != "" {
+			args = append(args, "-test.benchtime="+opts.BenchTime)
+		}
+		if opts.Benchmem {
+			args = append(args, "-test.benchmem")
+		}
+	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir // go test runs the binary in the package's directory
+	// as go test: streamed output is not kept; with -v it is copied and
+	// kept; otherwise kept and printed on failure
 	var out bytes.Buffer
-	if opts.Verbose {
+	switch {
+	case opts.Stream || opts.Bench != nil:
 		cmd.Stdout, cmd.Stderr = opts.Stdout, opts.Stderr
-	} else {
+	case opts.Verbose:
+		cmd.Stdout, cmd.Stderr = io.MultiWriter(opts.Stdout, &out), io.MultiWriter(opts.Stderr, &out)
+	default:
 		cmd.Stdout, cmd.Stderr = &out, &out
 	}
 	start := time.Now()
 	err = cmd.Run()
 	took := time.Since(start).Seconds()
 	if err != nil {
-		opts.Stdout.Write(out.Bytes())
-		if _, exit := err.(*exec.ExitError); !exit {
+		if !opts.Verbose {
+			opts.Stdout.Write(out.Bytes())
+		}
+		if _, exit := err.(*exec.ExitError); !exit || out.Len() == 0 {
+			// no output kept: the exit status says why it failed
 			fmt.Fprintln(opts.Stdout, err)
 		}
 		fmt.Fprintf(opts.Stdout, "FAIL\t%s\t%.3fs\n", l.Import, took)

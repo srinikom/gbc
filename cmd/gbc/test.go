@@ -20,6 +20,9 @@ func testCmd(args []string) {
 	verbose := fs.Bool("v", false, "verbose: print each test's output and result")
 	run := fs.String("run", "", "run only the tests whose names match this regular expression")
 	short := fs.Bool("short", false, "tell long-running tests to shorten their run time (testing.Short)")
+	bench := fs.String("bench", "", "run the benchmarks whose names match this regular expression")
+	benchtime := fs.String("benchtime", "", "run each benchmark for this long (1s) or this many times (100x)")
+	benchmem := fs.Bool("benchmem", false, "print memory allocations for benchmarks")
 	cc := fs.String("cc", "", "C compiler")
 	opt := fs.String("O", "-O1", "C optimization flag")
 	san := fs.Bool("sanitize", false, "enable ASan/UBSan")
@@ -44,6 +47,18 @@ func testCmd(args []string) {
 		}
 		opts.Run = re
 	}
+	if *bench != "" {
+		if strings.Contains(*bench, "/") {
+			fmt.Fprintln(os.Stderr, "gbc test: -bench patterns for sub-benchmarks (with /) are not supported yet")
+			os.Exit(2)
+		}
+		re, err := regexp.Compile(*bench)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gbc test: invalid -bench: %v\n", err)
+			os.Exit(2)
+		}
+		opts.Bench, opts.BenchTime, opts.Benchmem = re, *benchtime, *benchmem
+	}
 	if !strings.HasPrefix(*opt, "-") {
 		*opt = "-O" + *opt
 	}
@@ -53,6 +68,7 @@ func testCmd(args []string) {
 		opts.Compile.Trace = os.Stderr
 		opts.Build.Trace = os.Stderr
 	}
+	opts.Stream = fs.NArg() == 0
 	dirs, err := gotest.Packages(fs.Args())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

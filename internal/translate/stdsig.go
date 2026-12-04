@@ -65,16 +65,19 @@ func loadStdSigs() map[string]*stdSig {
 }
 
 // stdSigFor returns the GBC signature of the standard-library function
-// or method with the qualified name (qualifiedName). Go declares some
-// methods on an unexported embedded type that GBC's library declares on
-// the exported one: testing's T, B and F share common's methods.
+// or method with the qualified name (qualifiedName). Package testing
+// declares on its unexported common the methods T, B and F share,
+// where Go declares some of them (Setenv, ...) on T itself: a method of
+// T, B or F that GBC's library does not declare is common's.
 func stdSigFor(name string) *stdSig {
 	sigs := loadStdSigs()
 	if s := sigs[name]; s != nil {
 		return s
 	}
-	if m, ok := strings.CutPrefix(name, "testing.common."); ok {
-		return sigs["testing.T."+m]
+	for _, t := range []string{"testing.T.", "testing.B.", "testing.F."} {
+		if m, ok := strings.CutPrefix(name, t); ok {
+			return sigs["testing.common."+m]
+		}
 	}
 	return nil
 }

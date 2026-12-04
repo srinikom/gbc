@@ -20,13 +20,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 	"time"
 )
 
-// T is the state of one test or subtest.
-type T struct {
+// common is the state and the reporting methods T, B (and F) share,
+// as in Go.
+type common struct {
 	name     string
 	chatty   bool
 	failed   bool
@@ -44,6 +44,13 @@ type T struct {
 	// last is the name of the test whose output was printed last
 	// (chatty): moved into a subtest while it runs, then back.
 	last string
+	// bench: a benchmark's (B's) state
+	bench bool
+}
+
+// T is the state of one test or subtest.
+type T struct {
+	common
 }
 
 // TB is the interface common to T, B and F: the methods test helpers
@@ -84,27 +91,27 @@ type TB interface {
 var errGoexit = errors.New("testing: test function stopped by FailNow or SkipNow")
 
 // Name returns the name of the running test or subtest.
-func (t ref[T]) Name() string { return clone(t.name) }
+func (t ref[common]) Name() string { return clone(t.name) }
 
 // Failed reports whether the test has failed.
-func (t ref[T]) Failed() bool { return t.failed }
+func (t ref[common]) Failed() bool { return t.failed }
 
 // Skipped reports whether the test was skipped.
-func (t ref[T]) Skipped() bool { return t.skipped }
+func (t ref[common]) Skipped() bool { return t.skipped }
 
 // Fail marks the test as failed but continues execution.
-func (t mut[T]) Fail() { t.failed = true }
+func (t mut[common]) Fail() { t.failed = true }
 
 // FailNow marks the test as failed and stops its execution: the test
 // function unwinds (its deferred calls run) and the next test runs.
-func (t mut[T]) FailNow() {
+func (t mut[common]) FailNow() {
 	t.failed = true
 	t.finished = true
 	panic(errGoexit)
 }
 
 // SkipNow marks the test as skipped and stops its execution.
-func (t mut[T]) SkipNow() {
+func (t mut[common]) SkipNow() {
 	t.skipped = true
 	t.finished = true
 	panic(errGoexit)
@@ -115,25 +122,25 @@ func (t mut[T]) SkipNow() {
 // site; 0040 "Call sites").
 //
 //gbc:helper
-func (t mut[T]) Helper() {}
+func (t mut[common]) Helper() {}
 
 // Log formats its arguments as fmt.Sprintln does and records the text
 // in the test's output.
 //
 //gbc:callsite
-func (t mut[T]) Log(args ...any) { t.log(callsite, fmt.Sprintln(args...)) }
+func (t mut[common]) Log(args ...any) { t.log(callsite, fmt.Sprintln(args...)) }
 
 // Logf formats its arguments as fmt.Sprintf does and records the text.
 //
 //gbc:callsite
-func (t mut[T]) Logf(format ref[string], args ...any) {
+func (t mut[common]) Logf(format ref[string], args ...any) {
 	t.log(callsite, fmt.Sprintf(*format, args...))
 }
 
 // Error is Log followed by Fail.
 //
 //gbc:callsite
-func (t mut[T]) Error(args ...any) {
+func (t mut[common]) Error(args ...any) {
 	t.log(callsite, fmt.Sprintln(args...))
 	t.failed = true
 }
@@ -141,7 +148,7 @@ func (t mut[T]) Error(args ...any) {
 // Errorf is Logf followed by Fail.
 //
 //gbc:callsite
-func (t mut[T]) Errorf(format ref[string], args ...any) {
+func (t mut[common]) Errorf(format ref[string], args ...any) {
 	t.log(callsite, fmt.Sprintf(*format, args...))
 	t.failed = true
 }
@@ -149,7 +156,7 @@ func (t mut[T]) Errorf(format ref[string], args ...any) {
 // Fatal is Log followed by FailNow.
 //
 //gbc:callsite
-func (t mut[T]) Fatal(args ...any) {
+func (t mut[common]) Fatal(args ...any) {
 	t.log(callsite, fmt.Sprintln(args...))
 	t.FailNow()
 }
@@ -157,7 +164,7 @@ func (t mut[T]) Fatal(args ...any) {
 // Fatalf is Logf followed by FailNow.
 //
 //gbc:callsite
-func (t mut[T]) Fatalf(format ref[string], args ...any) {
+func (t mut[common]) Fatalf(format ref[string], args ...any) {
 	t.log(callsite, fmt.Sprintf(*format, args...))
 	t.FailNow()
 }
@@ -165,7 +172,7 @@ func (t mut[T]) Fatalf(format ref[string], args ...any) {
 // Skip is Log followed by SkipNow.
 //
 //gbc:callsite
-func (t mut[T]) Skip(args ...any) {
+func (t mut[common]) Skip(args ...any) {
 	t.log(callsite, fmt.Sprintln(args...))
 	t.SkipNow()
 }
@@ -173,14 +180,14 @@ func (t mut[T]) Skip(args ...any) {
 // Skipf is Logf followed by SkipNow.
 //
 //gbc:callsite
-func (t mut[T]) Skipf(format ref[string], args ...any) {
+func (t mut[common]) Skipf(format ref[string], args ...any) {
 	t.log(callsite, fmt.Sprintf(*format, args...))
 	t.SkipNow()
 }
 
 // log records "file.go:line: msg", as Go's decorate does: a final
 // newline is dropped and later lines are indented by four more spaces.
-func (t mut[T]) log(site ref[string], msg string) {
+func (t mut[common]) log(site ref[string], msg string) {
 	msg = strings.TrimSuffix(&msg, &"\n")
 	text := *site + ": " + strings.ReplaceAll(&msg, &"\n", &"\n    ")
 	if t.chatty {
@@ -195,7 +202,15 @@ func (t mut[T]) log(site ref[string], msg string) {
 
 // printf prints a chatty message line, preceded by "=== NAME" when the
 // last output was another test's.
-func (t mut[T]) printf(text ref[string]) {
+func (t mut[common]) printf(text ref[string]) {
+	if t.bench {
+		// benchmarks print their messages as written, without === NAME
+		lines := strings.Split(text, &"\n")
+		for i := range lines {
+			fmt.Printf("    %s\n", lines[i])
+		}
+		return
+	}
 	if t.last != t.name {
 		fmt.Printf("=== NAME  %s\n", t.name)
 		t.last = clone(t.name)
@@ -208,11 +223,11 @@ func (t mut[T]) printf(text ref[string]) {
 
 // Cleanup registers a function to run when the test and all its
 // subtests complete, in last-added, first-called order.
-func (t mut[T]) Cleanup(f *func()) { t.cleanups = append(t.cleanups, f) }
+func (t mut[common]) Cleanup(f *func()) { t.cleanups = append(t.cleanups, f) }
 
 // TempDir returns a new temporary directory for the test, removed when
 // the test completes. Each call returns a new directory.
-func (t mut[T]) TempDir() string {
+func (t mut[common]) TempDir() string {
 	if t.tempDir == "" {
 		pattern := strings.Map(func(r rune) rune {
 			if r == '/' || r == '\\' || r == ':' || r == '<' || r == '>' || r == '|' || r == '?' || r == '*' || r == '"' {
@@ -237,7 +252,7 @@ func (t mut[T]) TempDir() string {
 
 // Setenv sets an environment variable for the duration of the test;
 // its earlier value is restored when the test completes.
-func (t mut[T]) Setenv(key, value ref[string]) {
+func (t mut[common]) Setenv(key, value ref[string]) {
 	prev, ok := os.LookupEnv(key)
 	if err := os.Setenv(key, value); err != nil {
 		t.fatalNoSite(fmt.Sprintf("Setenv: %v", err))
@@ -250,7 +265,7 @@ func (t mut[T]) Setenv(key, value ref[string]) {
 	}
 }
 
-func (t mut[T]) fatalNoSite(msg string) {
+func (t mut[common]) fatalNoSite(msg string) {
 	t.log(&"testing.go:1", msg)
 	t.FailNow()
 }
@@ -274,7 +289,7 @@ func (t mut[T]) Run(name ref[string], f func(mut[T])) bool {
 
 // subName rewrites a subtest name as Go does: spaces become
 // underscores, and a repeated name gets a #NN suffix.
-func (t mut[T]) subName(name ref[string]) string {
+func (t mut[common]) subName(name ref[string]) string {
 	n := strings.ReplaceAll(name, &" ", &"_")
 	if t.subNames == nil {
 		t.subNames = map[string]int{}
@@ -288,7 +303,7 @@ func (t mut[T]) subName(name ref[string]) string {
 }
 
 func newT(name string, chatty bool) T {
-	return T{name: name, chatty: chatty, start: time.Now()}
+	return T{common: common{name: name, chatty: chatty, start: time.Now()}}
 }
 
 // runT runs the test function, then the cleanups, last first.
@@ -298,12 +313,17 @@ func runT(t mut[T], f func(mut[T])) {
 		t.last = clone(t.name)
 	}
 	call(t, f)
+	t.runCleanups()
+	t.finished = true
+}
+
+// runCleanups runs the cleanups, last first.
+func (t mut[common]) runCleanups() {
 	for i := len(t.cleanups) - 1; i >= 0; i-- {
 		c := take(t.cleanups[i])
-		callCleanup(t, c)
+		callCleanup(c)
 	}
 	t.cleanups = nil
-	t.finished = true
 }
 
 // call runs f(t) and stops the unwinding FailNow and SkipNow start.
@@ -318,7 +338,7 @@ func call(t mut[T], f func(mut[T])) {
 	f(t)
 }
 
-func callCleanup(t mut[T], c *func()) {
+func callCleanup(c *func()) {
 	defer func() {
 		if r := recover(); r != nil {
 			if e, ok := r.(error); !ok || e != errGoexit {
@@ -331,7 +351,7 @@ func callCleanup(t mut[T], c *func()) {
 
 // report returns the test's result lines: "--- FAIL" with its output
 // when it failed; "--- PASS" / "--- SKIP" too when chatty.
-func (t ref[T]) report() []string {
+func (t ref[common]) report() []string {
 	d := fmt.Sprintf("%.2fs", time.Since(t.start).Seconds())
 	var lines []string
 	switch {
@@ -382,25 +402,28 @@ func RunTests(tests []InternalTest, chatty bool) bool {
 // verbosely), prints PASS or FAIL, and exits with status 1 on failure,
 // as a go test binary does.
 func Main(tests []InternalTest) {
-	m := MainStart(tests, nil)
+	m := MainStart("", tests, nil, nil)
 	os.Exit(m.Run())
 }
 
 // M is the argument of a package's TestMain function.
 type M struct {
-	tests    []InternalTest
-	examples []InternalExample
-	exitCode int
+	importPath string
+	tests      []InternalTest
+	benchmarks []InternalBenchmark
+	examples   []InternalExample
+	exitCode   int
 }
 
-// MainStart prepares the tests and examples for TestMain (gbc test's
-// runner).
-func MainStart(tests []InternalTest, examples []InternalExample) M {
-	return M{tests: tests, examples: examples}
+// MainStart prepares the tests, benchmarks and examples of the package
+// importPath for TestMain (gbc test's runner). The benchmarks are those
+// -bench selected (the runner is generated after matching).
+func MainStart(importPath string, tests []InternalTest, benchmarks []InternalBenchmark, examples []InternalExample) M {
+	return M{importPath: importPath, tests: tests, benchmarks: benchmarks, examples: examples}
 }
 
-// Run runs the tests, then the examples, prints PASS or FAIL, and
-// returns the exit code (0 or 1) for os.Exit.
+// Run runs the tests, then the examples, then the benchmarks, prints
+// PASS or FAIL, and returns the exit code (0 or 1) for os.Exit.
 func (m mut[M]) Run() int {
 	chatty := flag(&"v")
 	ran := len(m.tests) > 0 || len(m.examples) > 0
@@ -408,7 +431,10 @@ func (m mut[M]) Run() int {
 	if !RunExamples(take(m.examples), chatty) {
 		ok = false
 	}
-	if !ran {
+	if !RunBenchmarks(&m.importPath, take(m.benchmarks), chatty) {
+		ok = false
+	}
+	if _, bench := flagValue(&"bench"); !ran && !bench {
 		os.Stderr.WriteString(&"testing: warning: no tests to run\n")
 	}
 	if ok {
@@ -431,6 +457,19 @@ func Short() bool { return flag(&"short") }
 // Verbose reports whether -test.v is set.
 func Verbose() bool { return flag(&"v") }
 
+// flagValue returns the value of the flag -test.name=value (the last
+// one) and whether it is among the program's arguments.
+func flagValue(name ref[string]) (string, bool) {
+	val, found := "", false
+	prefix := "-test." + *name + "="
+	for i := 1; i < len(os.Args); i++ {
+		if v, ok := strings.CutPrefix(&os.Args[i], &prefix); ok {
+			val, found = v, true
+		}
+	}
+	return val, found
+}
+
 // flag reports whether the boolean flag -test.name (or -test.name=true)
 // is among the program's arguments.
 func flag(name ref[string]) bool {
@@ -444,83 +483,4 @@ func flag(name ref[string]) bool {
 		}
 	}
 	return on
-}
-
-// InternalExample is an example function with the output its
-// "// Output:" comment expects (the runner's table, written by gbc test).
-type InternalExample struct {
-	Name      string
-	F         *func()
-	Output    string
-	Unordered bool
-}
-
-// RunExamples runs the examples in order, comparing what each prints
-// with its expected output as go test does (spaces around it trimmed;
-// lines in any order for "Unordered output:"), and reports whether all
-// matched.
-func RunExamples(examples []InternalExample, chatty bool) bool {
-	ok := true
-	for i := range examples {
-		if !runExample(mut(examples[i]), chatty) {
-			ok = false
-		}
-	}
-	return ok
-}
-
-// Externs (runtime/gbc_std.h): standard output redirected to a
-// temporary file, and what was written to it (owned).
-func captureStart() int64
-func captureEnd() string
-
-func runExample(eg mut[InternalExample], chatty bool) bool {
-	if chatty {
-		fmt.Printf("=== RUN   %s\n", eg.Name)
-	}
-	start := time.Now()
-	if r := captureStart(); r < 0 {
-		fmt.Printf("--- FAIL: %s (0.00s)\ncannot capture standard output (errno %d)\n", eg.Name, -r)
-		return false
-	}
-	callExample(&eg.Name, mut(eg.F), start)
-	stdout := captureEnd()
-	d := fmt.Sprintf("%.2fs", time.Since(start).Seconds())
-	got := strings.TrimSpace(&stdout)
-	want := strings.TrimSpace(&eg.Output)
-	fail := ""
-	if eg.Unordered {
-		if sortLines(&got) != sortLines(&want) {
-			fail = fmt.Sprintf("got:\n%s\nwant (unordered):\n%s\n", stdout, eg.Output)
-		}
-	} else if got != want {
-		fail = fmt.Sprintf("got:\n%s\nwant:\n%s\n", got, want)
-	}
-	if fail != "" {
-		fmt.Printf("--- FAIL: %s (%s)\n%s", eg.Name, d, fail)
-		return false
-	}
-	if chatty {
-		fmt.Printf("--- PASS: %s (%s)\n", eg.Name, d)
-	}
-	return true
-}
-
-// callExample runs an example. A panic in it restores standard output
-// and reports the example failed, then continues (as go test does).
-func callExample(name ref[string], f mut[*func()], start time.Time) {
-	defer func() {
-		if r := recover(); r != nil {
-			captureEnd()
-			fmt.Printf("--- FAIL: %s (%.2fs)\n", *name, time.Since(start).Seconds())
-			panic(r)
-		}
-	}()
-	(*f)()
-}
-
-func sortLines(s ref[string]) string {
-	lines := strings.Split(s, &"\n")
-	sort.Strings(mut(lines[:]))
-	return strings.Join(lines[:], &"\n")
 }

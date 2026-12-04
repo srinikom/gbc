@@ -84,6 +84,7 @@ func normTimes(b []byte) string {
 type goTestCase struct {
 	args []string
 	opts Options
+	norm func(string) string // also applied to both outputs (nil: none)
 }
 
 // compareGoTest runs gbc test on dir/... with each case's options and
@@ -112,7 +113,11 @@ func compareGoTest(t *testing.T, dir string, cases []goTestCase) {
 		cmd.Dir = dir
 		want, err := cmd.CombinedOutput()
 		wantOK := err == nil
-		if gotOK != wantOK || normTimes(out.Bytes()) != normTimes(want) {
+		got, exp := normTimes(out.Bytes()), normTimes(want)
+		if c.norm != nil {
+			got, exp = c.norm(got), c.norm(exp)
+		}
+		if gotOK != wantOK || got != exp {
 			t.Errorf("%q: gbc test (ok %v) printed\n%s\ngo test (ok %v) printed\n%s", c.args, gotOK, out.Bytes(), wantOK, want)
 		}
 	}
@@ -125,9 +130,9 @@ func compareGoTest(t *testing.T, dir string, cases []goTestCase) {
 // With -v, -short and -run too.
 func TestGbcTest(t *testing.T) {
 	compareGoTest(t, "../../testdata/gotest/module", []goTestCase{
-		{nil, Options{}},
-		{[]string{"-v", "-short"}, Options{Verbose: true, Short: true}},
-		{[]string{"-run", "Area|Scale"}, Options{Run: regexp.MustCompile("Area|Scale")}},
+		{nil, Options{}, nil},
+		{[]string{"-v", "-short"}, Options{Verbose: true, Short: true}, nil},
+		{[]string{"-run", "Area|Scale"}, Options{Run: regexp.MustCompile("Area|Scale")}, nil},
 	})
 }
 
@@ -138,8 +143,38 @@ func TestGbcTest(t *testing.T) {
 // the external test package; with -v and -run.
 func TestGbcTestExamples(t *testing.T) {
 	compareGoTest(t, "../../testdata/gotest/examples", []goTestCase{
-		{nil, Options{}},
-		{[]string{"-v"}, Options{Verbose: true}},
-		{[]string{"-run", "Hello"}, Options{Run: regexp.MustCompile("Hello")}},
+		{nil, Options{}, nil},
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+		{[]string{"-run", "Hello"}, Options{Run: regexp.MustCompile("Hello")}, nil},
+	})
+}
+
+// benchMeasures matches a benchmark result's measurements; benchCount
+// its iteration count (the field after the name).
+var (
+	benchMeasures = regexp.MustCompile(`\s+[0-9.]+ (ns/op|MB/s|B/op|allocs/op)`)
+	benchCount    = regexp.MustCompile(`(?m)^(Benchmark\S*\s*\t)\s*[0-9]+`)
+)
+
+// normMeasures replaces the measurements of benchmark results: times
+// vary, and GBC counts its own allocations (-benchmem).
+func normMeasures(s string) string { return benchMeasures.ReplaceAllString(s, " X $1") }
+
+// TestGbcTestBench (M52 T7): benchmarks in testdata/gotest/bench print
+// what go test -bench prints, measurements aside: the goos/goarch/pkg/
+// cpu labels, names padded with the -procs suffix, b.N and b.Loop
+// benchmarks, ReportAllocs and -benchmem, SetBytes (MB/s), sub-benchmarks
+// (renamed as Go does), logs (--- BENCH, or as written with -v),
+// a skipped and a failing benchmark; the iteration count too with
+// -benchtime=100x, and Go's ramp-up with a time.
+func TestGbcTestBench(t *testing.T) {
+	re := regexp.MustCompile
+	compareGoTest(t, "../../testdata/gotest/bench", []goTestCase{
+		{[]string{"-bench", ".", "-benchtime", "100x"}, Options{Bench: re("."), BenchTime: "100x"}, normMeasures},
+		{[]string{"-v", "-bench", "Fib|Sizes|Logs|Skip", "-benchtime", "100x", "-benchmem", "-run", "XXX"},
+			Options{Verbose: true, Bench: re("Fib|Sizes|Logs|Skip"), BenchTime: "100x", Benchmem: true, Run: re("XXX")}, normMeasures},
+		{[]string{"-bench", "Fib$|Words", "-benchtime", "20ms", "-run", "XXX"},
+			Options{Bench: re("Fib$|Words"), BenchTime: "20ms", Run: re("XXX")},
+			func(s string) string { return benchCount.ReplaceAllString(normMeasures(s), "${1}N") }},
 	})
 }

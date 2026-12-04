@@ -1588,8 +1588,8 @@ and checks that both fail alike.
 Limits: `-run` patterns with `/` (subtests) are rejected, since
 matching them needs regular expressions at run time and GBC's
 standard library has no `regexp` yet. Top-level names are matched
-when the runner is generated. Benchmarks and fuzz targets are
-discovered but not yet run (T7, T8).
+when the runner is generated. Fuzz targets are discovered but not
+yet run (T8).
 
 ### Examples (T5, 2026-12-04)
 
@@ -1597,7 +1597,7 @@ Discovery reads each example's output comment with `go/doc`'s
 `Examples`, which is what go test uses. An example with an
 `// Output:` or `// Unordered output:` comment (an empty one
 included) is run. One without is compiled only. The runner passes
-them to `testing.MainStart(tests, examples)` as
+them to `testing.MainStart` as
 `testing.InternalExample{Name, F *func(), Output, Unordered}`.
 `M.Run` runs the tests, then the examples (`RunExamples`); `-run`
 selects examples too.
@@ -1619,6 +1619,62 @@ With no test and no example to run the binary warns
 
 Test: `TestGbcTestExamples` compares gbc test with go test on
 `testdata/gotest/examples` (plain, `-v`, `-run`).
+
+### Benchmarks (T7, 2026-12-04)
+
+`testing.B` and `testing.T` share their reporting methods through an
+unexported embedded `common`, as in Go (the maintenance fix 6ae48bd
+made GBC promote exported methods through an unexported embedded
+field of another package, as Go does). The translator reads a method
+of `T`, `B` or `F` that the GBC library does not declare as
+`common`'s (`stdSigFor`), since Go declares some of them, such as
+`Setenv` and `Run`, on `T` itself.
+
+`gbc test -bench REGEXP` matches top-level benchmark names when the
+runner is generated, as `-run` does. The runner passes the selected
+benchmarks to `testing.MainStart(importPath, tests, benchmarks,
+examples)` as `testing.InternalBenchmark{Name, F *func(mut[B])}`.
+`M.Run` runs the tests, the examples, then the benchmarks
+(`RunBenchmarks`). `-benchtime` (`1s` or `100x`) and `-benchmem` are
+passed to the binary as `-test.benchtime` and `-test.benchmem`.
+
+`B` follows Go's `testing/benchmark.go`:
+
+* each benchmark runs once with `N=1`, then with `N` from Go's
+  `predictN` until it has run for the benchmark time (or exactly
+  `Nx` times);
+* `b.Loop` ramps up inside the loop, so the function runs once;
+* `StartTimer`, `StopTimer`, `ResetTimer`, `Elapsed`, `SetBytes`
+  (MB/s) and `ReportAllocs`;
+* `b.Run` sub-benchmarks, renamed as subtests are; a benchmark with
+  sub-benchmarks is not measured itself;
+* result lines are Go's: `goos`/`goarch`/`pkg`/`cpu` labels first,
+  names padded with the `-procs` suffix (`runtime.GOMAXPROCS(0)`),
+  Go's `prettyPrint` widths;
+* messages are printed after the result (`--- BENCH:`), or as they are
+  written with `-v`; output is trimmed to ten lines as in Go;
+* a failure prints `--- FAIL:`, a skip with `-v` prints `--- SKIP:`.
+
+Allocations per operation are GBC's allocation counters: the running
+goroutine's and those of goroutines that have exited. They are
+`testing`'s externs `allocCount` and `allocBytes` in
+`runtime/gbc_std.h`, read by `StartTimer`/`StopTimer`. GBC allocates
+differently from Go, so `B/op` and `allocs/op` are not Go's numbers.
+`goos` and `goarch` are externs too (the C target's), and `cpu` is
+`/proc/cpuinfo`'s model name.
+
+As go test does, gbc test copies the binary's output as it runs with
+`-bench`, or when no package is named. A failure then prints `exit
+status 1`, as go test does.
+
+Test: `TestGbcTestBench` compares gbc test with `go test -bench` on
+`testdata/gotest/bench` with measurements normalized. It covers
+`-benchtime 100x` (iteration counts compared), `-v -benchmem` and a
+20ms run (counts normalized).
+
+Not provided: `-bench` patterns with `/` (rejected, as for `-run`),
+`b.RunParallel`, `b.ReportMetric`, `-count` and `-cpu`, and the
+`testing.Benchmark` function.
 
 ## Summary contents (M49 T1, 2026-12-04, for review)
 

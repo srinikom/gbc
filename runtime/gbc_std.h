@@ -861,4 +861,38 @@ static gbc_string gbc_std_testing_captureEnd(void) {
 	return gbc_buf_to_string(&b);
 }
 
+/* benchmarks (M52 T7): allocations so far, the running goroutine's and
+ * those of goroutines that have exited (gbc_rt.h's leak-check counters) */
+static int64_t gbc_std_testing_allocCount(void) {
+	return gbc_allocs + __atomic_load_n(&gbc_allocs_done, __ATOMIC_ACQUIRE);
+}
+static int64_t gbc_std_testing_allocBytes(void) {
+	return gbc_bytes + __atomic_load_n(&gbc_bytes_done, __ATOMIC_ACQUIRE);
+}
+/* GOOS and GOARCH of the target: static strings */
+static gbc_string gbc_std_testing_goos(void) {
+#if defined(__linux__)
+	return gbc_str_lit("linux", 5);
+#elif defined(__APPLE__)
+	return gbc_str_lit("darwin", 6);
+#elif defined(__FreeBSD__)
+	return gbc_str_lit("freebsd", 7);
+#else
+	return gbc_str_lit("unknown", 7);
+#endif
+}
+static gbc_string gbc_std_testing_goarch(void) {
+#if defined(__x86_64__)
+	return gbc_str_lit("amd64", 5);
+#elif defined(__aarch64__)
+	return gbc_str_lit("arm64", 5);
+#elif defined(__i386__)
+	return gbc_str_lit("386", 3);
+#elif defined(__riscv) && __riscv_xlen == 64
+	return gbc_str_lit("riscv64", 7);
+#else
+	return gbc_str_lit("unknown", 7);
+#endif
+}
+
 #endif
