@@ -108,9 +108,23 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 		// the public types: exported ones and those the public
 		// declarations name, with the package's types they hold by value
 		public := map[*cdef]bool{}
+		through := map[*cdef]bool{} // shared definitions already followed
 		var mark func(d *cdef)
 		mark = func(d *cdef) {
-			if d == nil || d.owner != p || public[d] {
+			if d == nil || public[d] || through[d] {
+				return
+			}
+			if d.owner != p {
+				// a shared definition (a generic instance such as
+				// mutex[T], a composite type) is emitted in the public
+				// header with the public types holding it, so the
+				// package's types it holds by value are public too
+				if d.owner == nil {
+					through[d] = true
+					for _, n := range d.deps {
+						mark(byName[n])
+					}
+				}
 				return
 			}
 			public[d] = true
