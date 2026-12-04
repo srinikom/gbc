@@ -49,7 +49,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   is keyed by the gbc executable's hash, so every rebuild of gbc starts
   cold; `-explain` shows the GBC lines made from the error's Go line and
   the enclosing function's inferred signature, not a full GBC listing,
-  plus the class-2 directive sites.
+  plus the class-2 directive sites; the checker's errors in Go input
+  have category `translate`, not the checker's own (`move`, `borrow`,
+  `send`, ...), and an import the translator cannot resolve (a cycle,
+  a missing package) is one error without a position (M53 T6).
 * Module dependencies (M50 T1, 0040): resolved offline (`go mod
   download` first, or vendor them); `gbc translate -o` writes dependency packages under `_deps/`, where
   the GBC output tree cannot resolve them, so build Go input with

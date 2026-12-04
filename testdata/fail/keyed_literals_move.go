@@ -7,6 +7,7 @@ import "fmt"
 
 func main() {
 	s := "x"
+	//gbc:move
 	xs := []string{2: s}
-	fmt.Println(s, xs) // ERROR move "use of moved value: s"
+	fmt.Println(s, xs) // ERROR translate "use of moved value: s"
 }

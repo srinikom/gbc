@@ -6,6 +6,6 @@ package main
 import "fmt"
 
 //go:embed embed_data/a.txt
-var s string // ERROR type "go:embed only allowed in Go files that import \"embed\""
+var s string // ERROR translate "go:embed only allowed in Go files that import \"embed\""
 
 func main() { fmt.Println(s) }

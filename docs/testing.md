@@ -5,6 +5,29 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
+* The fixture harness (`internal/driver/fixture_test.go`, an external
+  test package since M53 T6 because it compiles through
+  `internal/gosrc`) compiles every run, fail, sched and pkgs fixture as
+  `gbc run`/`gbc check` do: the language is detected (`gosrc.Detect`),
+  a fixture in Go syntax is lowered by the translator and its
+  diagnostics are at Go positions (translator errors have category
+  `translate`, go/types' errors category `type`, in go/types' words),
+  and a file in GBC syntax is compiled as GBC. Unlike `-lang=auto`
+  there is no fallback to GBC for Go syntax that fails Go's type check.
+  Fixtures in Go with `//gbc:` directive lines are also built by
+  `go vet`/`go build` (`TestGoStillBuilds`).
+* `testdata/gbcsyntax/` (M53 P7) — the checker's tests of the GBC
+  syntax, the escape-hatch dialect: programs whose rule only exists in
+  GBC syntax or GBC library signatures, or a type rule Go enforces
+  itself (go/types reports it first for Go input), and the GBC loader's
+  import-resolution errors. Every file starts with `//go:build gbc`
+  and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 1 run
+  program (`panic_mapkey`), 9 fail programs with 43 annotations (the
+  `*_types` fixtures of labels, named results, the swap idiom, append
+  spreads, errors, I/O writers, embedded basic types, recursive types,
+  and `fmt_values`), 2 package fail modules with 7 annotations (`cycle`,
+  `resolve`).
 * `testdata/run/` — 148 programs, golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
@@ -75,7 +98,7 @@ README.md §Testing and `make help`. Fixture conventions:
   scheduler, the channels or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 33 are marked `// gocompat` and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 39 are marked `// gocompat` (compiled as Go since M53 T6) and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
   `TestGenericValueInstances` (M28) checks that a generic instance is one
   C function whether it is called, used as a function value, or both.
@@ -130,21 +153,23 @@ README.md §Testing and `make help`. Fixture conventions:
   files, non-empty, bad names, a hidden file and a lying FS); ~200k
   result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
-  (docs/design/0013-packages.md): 7 run programs (`generics`: generic
+  (docs/design/0013-packages.md): 10 run programs (`generics`: generic
   functions and types used across packages, compared with `go run`; `sentinels`: sentinel
-  errors across packages, `==` and `errors.Is` by identity) (`basic` also compared
+  errors across packages, `==` and `errors.Is` by identity) (`basic`, and `privmutex` since M53 T6 (a `//gbc:guards` mutex over unexported state), also compared
   with `go run`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
-  a panicking initializer) and 6 rejected programs with 51 annotations
-  (unexported access, import cycles, unresolvable imports, global type
-  rules, writes/moves/mutable borrows of globals, initialization cycles).
+  a panicking initializer) and 4 rejected programs with 47 annotations
+  (unexported access, global type rules, writes/moves/mutable borrows of
+  globals, initialization cycles; import cycles and unresolvable imports
+  moved to `testdata/gbcsyntax/pkgs/fail` in M53 T6).
   Library packages checked with `gbc check` (0031 decision 3,
   `TestPkgLibFixtures`): `pkgs/lib/` — 1 library module (local import,
   generics, borrowed results) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 98 programs, 743 `// ERROR category "message"`
-  annotations covering: //go:embed placements and patterns (M40
+* `testdata/fail/` — 91 programs, 713 `// ERROR category "message"`
+  annotations (12 programs in Go, M53 T6: their annotations are at the
+  Go lines, a move Go would copy is marked `//gbc:move`) covering: //go:embed placements and patterns (M40
   `embed_rejected`, `embed_noimport`), moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,

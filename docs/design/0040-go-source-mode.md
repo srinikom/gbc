@@ -772,6 +772,89 @@ the same without them) and `testdata/translate/fail/drop_bad.go` (no
 directive, a value receiver, an argument);
 `directives_bad.go` has the directive on another method.
 
+### Fixtures in Go (M53 T6)
+
+**Harness.** The fixture harness (`internal/driver/fixture_test.go`,
+with `sched_test.go`) is an external test package (`driver_test`), so
+that it can compile through `gosrc`, which imports the driver. Every
+run, release, fail, sched and pkgs fixture is compiled as `gbc
+run`/`gbc check` compile it, with one difference: the language is
+`gosrc.Detect`'s (the `-lang=auto` detection) without the fallback to
+GBC for Go syntax that fails Go's type check, which M53 ends. A fixture
+in Go syntax is a Go program: it is lowered, built with debug
+information (as `gbc build` builds Go input), and its diagnostics are
+at Go lines. A fixture in GBC syntax is compiled as GBC (until T7).
+The fixture directives (`// exit:`, `// stderr:`, `// sched:`,
+`// tsan:`, `// panic: abort`, `// stack:`, `// args:`, `// stdin:`,
+`// env:`, `// ERROR`, goldens, `// gocompat`) are unchanged. Run
+and fail fixtures in Go with `//gbc:` directive lines are also built
+with `go vet`/`go build` (`TestGoStillBuilds`).
+
+**Go type errors at their positions.** With `-lang=go` (and in the
+harness) a package that go/types rejects reports each error at its Go
+position with category `type`, in go/types' words, a continuation
+line ("other declaration of f") as a note; a syntax error is reported
+at its position (`translate.GoTypeError`, `TestGoTypeErrorPositions`).
+Before, it was one error without a position. `-lang=auto` still falls
+back to GBC.
+
+**GBC-syntax tree (P7).** `testdata/gbcsyntax/{run,fail,pkgs/fail}`
+holds the checker's tests of the GBC syntax, the escape-hatch dialect
+that M53 keeps. Every file starts with `//go:build gbc` and is compiled
+with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
+`TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`; the
+harness checks the tag). Moved there in the first wave, from the
+fixtures that `Detect` reads as Go:
+
+* fail fixtures that test GBC's own type checker on a rule Go enforces
+  itself, so that go/types would report it first for Go input:
+  `labels_types`, `named_results_types`, `swap_idiom_types`,
+  `recursive_type`, `append_spread_types`, `embed_basic`;
+* fail fixtures of GBC library signatures and GBC-only restrictions,
+  which have no Go form (Go accepts the programs): `errors_types`
+  (`ref[error]` arguments, `errors.As` with a type argument),
+  `std_io_types` (borrowed writers, mutating `Write`), `fmt_values`
+  (`errors.New`, `fmt.Sscan` and `len` only called directly);
+* `run/panic_mapkey`: assigning to a field of a map element, which GBC
+  allows (a mutable borrow of the element, panicking on a missing key)
+  and Go rejects;
+* `pkgs/fail/cycle` and `pkgs/fail/resolve`: the GBC loader's
+  import-resolution errors. For Go input the translator's loader
+  resolves imports and stops at the first error, without a position;
+  Go-input versions of these fixtures need positioned loader errors
+  (a later wave).
+
+**Re-baselined fail fixtures (P8).** The 12 fail fixtures in Go
+(`append_spread`, `context_moved`, `embed_basic_move`,
+`embed_noimport`, `embed_rejected`, `fmt_verbs`, `invalidation`,
+`keyed_literals_move`, `labels`, `move_paths`, `use_after_move`,
+`wg_func_values`) keep all 48 annotations on the same statements and
+with the same message substrings; every category becomes `translate`,
+the category of the checker's errors in Go input. Where Go copies a
+string, struct, slice header or pointer that GBC moved, the statement
+is marked `//gbc:move` (15 sites), and one callee whose argument moves
+is marked `//gbc:param r=own`; the errors are then GBC's own ("use of
+moved value: s (moved at line 13, //gbc:move)"). No error moved to a
+directive line; the annotations' line numbers shift only by the
+inserted directive lines.
+
+**Run fixtures.** The 46 run fixtures, 1 sched program and 4 pkgs run
+modules that `Detect` reads as Go (the 39 `// gocompat` run fixtures
+among them) now compile through the translator, with goldens
+unchanged. `pkgs/run/privmutex` was converted: its library used
+`mutex[state]` and `ref` receivers; it is now `sync.Mutex
+//gbc:guards s`, which lowers to `mutex[counterMuGuarded]` over the
+unexported state, so it still tests the header placement it was
+written for, and it is `// gocompat`.
+
+**Counts** (unchanged in total): 149 run fixtures (148 in `run`, 1 in
+`gbcsyntax/run`), 100 fail fixtures with 756 annotations (91 with 713
+in `fail`, 9 with 43 in `gbcsyntax/fail`), 5 sched programs, 18 pkgs
+modules (10 run, 4 fail plus 2 in `gbcsyntax/pkgs/fail`, 1 lib, 1
+libfail) with 56 annotations. Still in GBC syntax after the first
+wave: 102 run, 79 fail, 4 sched, 6 pkgs run, 4 pkgs fail, the lib and
+the libfail module.
+
 ### //gbc:shared (T8, 2026-12-03)
 
 `//gbc:shared` on a type makes every `*T` an `rc[cell[T]]` handle, as

@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 import (
