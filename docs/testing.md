@@ -384,6 +384,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestPruneUnreachable` (M50 T8): a dependency's unreachable
   `reflect` code is pruned, reachable code kept, the main module
   translated whole.
+  `TestEcosystem` (M50 T11, `make ecosystem`, network; not in make
+  check): every package of the corpus in ecosystem/corpus.txt
+  against ecosystem/manifest.txt (docs/ecosystem.md); `TestEcoStatus`
+  checks its status classifier in make check.
   `TestUnsupportedReached`, `TestMissingStdlibChain` (M50 T9):
   reachable reflect, unsafe or cgo use is one error with the call
   chain; the hint and twin remedies.

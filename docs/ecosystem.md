@@ -73,3 +73,58 @@ part of `make check`.
 | `github.com/davecgh/go-spew`, `github.com/google/go-cmp`, `github.com/cespare/xxhash/v2`, `github.com/tidwall/gjson` | `unsafe` in the module |
 | `github.com/pelletier/go-toml/v2` | TOML is covered by `BurntSushi/toml` |
 | `github.com/josharian/intern`, `github.com/kr/logfmt`, `github.com/matryer/is`, `github.com/stretchr/objx`, `github.com/kr/text`, `github.com/xrash/smetrics` | too small or too niche to add coverage the others lack |
+
+## Harness (T11)
+
+`make ecosystem` runs `TestEcosystem` (`internal/gosrc/ecosystem_test.go`).
+It needs the network and is not part of `make check`. For each module it:
+
+1. downloads the pinned version through the go command;
+2. copies it out of the read-only module cache. A module from before
+   `go.mod` (`github.com/pkg/errors` v0.9.1) gets `go mod init`;
+3. runs `go mod tidy` there;
+4. compiles each package from `go list ./...` (non-test files) in
+   Go-source mode, as `gbc check` does, so a library package needs no
+   `main`.
+
+The module is the main module, so its own code is compiled whole. Its
+dependencies are pruned to what it reaches (T8).
+
+Each package's status is compared with `ecosystem/manifest.txt`, and any
+difference fails the run. `-update-ecosystem` rewrites the manifest.
+`GBC_ECOSYSTEM_DIAGS=1` (with `-v`) prints every diagnostic. Statuses:
+
+* `ok`: the package compiles.
+* `needs-hints`: every error suggests a directive or a `gbc.hints`
+  entry.
+* `crash`: the compiler panicked. This is a bug.
+* `blocked:REASON`: taken from the first error no directive fixes.
+  REASON is one of:
+  * `reflect`, `unsafe`, `cgo`;
+  * `pkg:PATH`, a package GBC does not provide;
+  * `stdlib:PKG.NAME`, a missing function;
+  * a common translator rejection: `borrowing-struct`, `fmt-interface`,
+    `nil-reference`, `move`, `not-addressable`, `waitgroup` or
+    `global-mutation`;
+  * otherwise the diagnostic category (`translate`).
+
+First run, 2026-12-04: 57 packages in 28 modules.
+
+| Status | Packages |
+|---|---|
+| ok | 1 (`github.com/BurntSushi/toml/internal`) |
+| needs-hints | 0 |
+| blocked:reflect | 9 |
+| blocked:not-addressable | 9 |
+| blocked:pkg:bytes | 7 |
+| blocked:translate | 6 |
+| blocked:borrowing-struct | 5 |
+| blocked:waitgroup | 4 |
+| blocked:global-mutation, blocked:fmt-interface | 3 each |
+| blocked:pkg:math/rand, pkg:math/rand/v2, pkg:math/big | 2 each |
+| blocked:unsafe, pkg:container/list, pkg:archive/zip, nil-reference | 1 each |
+
+The first run also found a translator crash (a mutex region that reads
+a map entry, in `fatih/color`). It is fixed (progress/maintenance.md,
+2026-12-04). T12 aggregates every error, not just the first, into the
+blocker report.
