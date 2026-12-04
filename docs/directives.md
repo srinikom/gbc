@@ -100,10 +100,27 @@ itself.
 | `gbc translate PATH` | Reports which directives the package needs, stale ones, what cannot be translated, warnings and the decisions GBC made. |
 | `gbc translate -w PATH` | Inserts the needed directives into the Go files (only `//gbc:` and `//` lines change), repeating until none is missing; a second run changes nothing. Placeholders (`//gbc:guards FIELD...`) are left to you. |
 | `gbc translate -pin PATH` | As `-w`, and pins the inferred modes of exported functions and methods outside `main` (`//gbc:recv`, `//gbc:param`), so API modes stop following bodies. |
+| `gbc translate -hints PATH` | Writes the directives that packages of other modules need into the main module's `gbc.hints` (their files are read-only). |
 | `gbc translate -emit-gbc PATH` | Prints the GBC translation (the old output). |
 | `gbc build\|run\|check -explain` | Adds the inferred GBC to each error, and lists every class-2 directive site as `note[divergence]`. |
 | `-strict` | A stale directive (one whose removal changes nothing) is an error, not a warning. Pins of exported API are never stale. |
 | `gbc vet` | Checks `//go:build gbc` / `!gbc` twin files declare the same API. |
+
+## Dependencies: `gbc.hints`
+
+Packages of other modules cannot be edited, so their directives go in
+`gbc.hints` next to `go.mod`, one section per package and module
+version (`docs/design/0040-go-source-mode.md`, "Hints file format"):
+
+```
+example.com/counter@v0.1.0
+	type Counter   //gbc:shared
+```
+
+Targets are `func F`, `func (T).M`, `func (*T).M`, `type T`, `field
+T.f` and `method I.M`; statement directives cannot be hints. A section
+for a version the build no longer uses is reported stale and not
+applied.
 
 ## Escape hatches
 

@@ -170,3 +170,78 @@ func recvTypeName(e ast.Expr) (string, bool) {
 	}
 	return "", ptr
 }
+
+// hintFixes gives each suggested fix in a package of a required module
+// its hint form (Fix.Section, Fix.Hint): gbc translate -w never edits
+// those files, and gbc translate -hints writes the hint (M50 T7).
+func (t *translator) hintFixes(res *Result) {
+	for i := range res.Errors {
+		f := &res.Errors[i].Fix
+		if f.Directive == "" {
+			continue
+		}
+		for k, n := range t.names {
+			if n != f.File {
+				continue
+			}
+			sp := t.srcPkgs[t.pkgOfFile[k]]
+			if sp.dep == "" {
+				break
+			}
+			dp, _ := t.mod.deps.Dep(sp.path)
+			f.Section = sp.path + "@" + moduleVersion(dp)
+			f.Hint = t.hintTarget(t.files[k], f.Line)
+			break
+		}
+	}
+}
+
+// hintTarget names the declaration on line n of f as a hints target
+// ("func (*T).M", "type T", "field T.f", "method I.M"), or "" when the
+// line holds none (a statement).
+func (t *translator) hintTarget(f *ast.File, n int) string {
+	line := func(p token.Pos) int { return t.fset.Position(p).Line }
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if line(d.Pos()) != n {
+				continue
+			}
+			if d.Recv == nil || len(d.Recv.List) != 1 {
+				return "func " + d.Name.Name
+			}
+			name, ptr := recvTypeName(d.Recv.List[0].Type)
+			if ptr {
+				name = "*" + name
+			}
+			return "func (" + name + ")." + d.Name.Name
+		case *ast.GenDecl:
+			if d.Tok != token.TYPE {
+				continue
+			}
+			for _, s := range d.Specs {
+				ts := s.(*ast.TypeSpec)
+				if line(ts.Pos()) == n || len(d.Specs) == 1 && line(d.Pos()) == n {
+					return "type " + ts.Name.Name
+				}
+				var list *ast.FieldList
+				kind := "field "
+				switch x := ts.Type.(type) {
+				case *ast.StructType:
+					list = x.Fields
+				case *ast.InterfaceType:
+					list, kind = x.Methods, "method "
+				}
+				if list == nil {
+					continue
+				}
+				for _, fl := range list.List {
+					if line(fl.Pos()) == n && len(fl.Names) > 0 {
+						return kind + ts.Name.Name + "." + fl.Names[0].Name
+					}
+				}
+			}
+		}
+	}
+	return ""
+}

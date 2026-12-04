@@ -101,7 +101,7 @@ func (t *translator) resultBorrowsHint(pos token.Pos) (string, Fix) {
 		for _, n := range f.Names {
 			if n.Name == root.Name {
 				at := t.fset.Position(fd.Pos())
-				fix := Fix{at.Filename, at.Line, "//gbc:result borrows(" + n.Name + ")"}
+				fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:result borrows(" + n.Name + ")"}
 				return fix.add(t.fset.Position(pos)) + " to return a borrow of " + n.Name, fix
 			}
 		}
@@ -158,7 +158,7 @@ func (t *translator) unsupportedHint(pos token.Pos, msg string) (string, Fix) {
 				return "", Fix{}
 			}
 			at := t.fset.Position(fd.Pos())
-			fix := Fix{at.Filename, at.Line, fmt.Sprintf("//gbc:unsupported %q", "uses "+what)}
+			fix := Fix{File: at.Filename, Line: at.Line, Directive: fmt.Sprintf("//gbc:unsupported %q", "uses "+what)}
 			return "if the program never calls " + fd.Name.Name + ", " + fix.add(t.fset.Position(pos)), fix
 		}
 	}

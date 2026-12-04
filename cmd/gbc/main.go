@@ -11,7 +11,7 @@
 //	                                     -tree: write the C tree instead)
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
-//	gbc translate [-w] [-pin] [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
+//	gbc translate [-w] [-pin] [-hints] [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
 //	                                     report what GBC decides for a Go
 //	                                     package and the //gbc: directives
 //	                                     it needs (-emit-gbc, -o: write
@@ -47,6 +47,7 @@ func translateCmd(args []string) {
 	emitGBC := fs.Bool("emit-gbc", false, "write the GBC translation (to stdout or -o DIR) instead of the report")
 	write := fs.Bool("w", false, "insert the //gbc: directives the translation needs into the Go files")
 	pin := fs.Bool("pin", false, "with -w: also pin the inferred modes of exported functions and methods (//gbc:param, //gbc:recv)")
+	hints := fs.Bool("hints", false, "write the directives packages of other modules need into the main module's gbc.hints")
 	fs.Usage = usage
 	_ = fs.Parse(args)
 	if fs.NArg() == 0 {
@@ -58,29 +59,28 @@ func translateCmd(args []string) {
 	}
 	var res *translate.Result
 	var err error
-	if *write {
+	if *hints {
+		// gbc translate -hints (0040 decision 6, M50 T7): dependency
+		// files are read-only, so their directives go to gbc.hints
+		var file string
+		var content []byte
+		file, content, res, err = translate.WriteHints(fs.Args(), topts)
+		if err == nil && content != nil {
+			if err = os.WriteFile(file, content, 0o644); err == nil {
+				fmt.Fprintln(os.Stderr, "gbc translate: wrote", file)
+			}
+		}
+		if err == nil && *write {
+			var edited map[string][]byte
+			edited, res, err = translate.WriteDirectives(fs.Args(), topts)
+			err = writeEdited(edited, err)
+		}
+	} else if *write {
 		// gbc translate -w (0040 decision 7, M48 T20): the only command
 		// that edits Go files, and only their //gbc: lines
 		var edited map[string][]byte
 		edited, res, err = translate.WriteDirectives(fs.Args(), topts)
-		if err == nil {
-			names := make([]string, 0, len(edited))
-			for n := range edited {
-				names = append(names, n)
-			}
-			sort.Strings(names)
-			for _, n := range names {
-				st, serr := os.Stat(n)
-				if serr != nil {
-					err = serr
-					break
-				}
-				if err = os.WriteFile(n, edited[n], st.Mode().Perm()); err != nil {
-					break
-				}
-				fmt.Fprintln(os.Stderr, "gbc translate: wrote", n)
-			}
-		}
+		err = writeEdited(edited, err)
 	} else {
 		res, err = translate.Translate(fs.Args(), topts)
 	}
@@ -88,7 +88,7 @@ func translateCmd(args []string) {
 		fmt.Fprintln(os.Stderr, "gbc translate:", err)
 		os.Exit(1)
 	}
-	if *write || (!*emitGBC && *out == "") {
+	if *write || *hints || (!*emitGBC && *out == "") {
 		// the default (0040 decision 7, M48 T19): what GBC decides and
 		// the directives needed, with file names relative to the
 		// working directory
@@ -185,7 +185,9 @@ commands:
              function and type (docs/design/0040-go-source-mode.md
              decision 7). -w: insert the directives needed into the Go
              files (only //gbc: lines change), then report; -pin:
-             also pin the inferred modes of exported API;
+             also pin the inferred modes of exported API; -hints:
+             write the directives packages of other modules need
+             into the main module's gbc.hints;
              -emit-gbc: print the GBC translation instead;
              -o dir: write it there; -strict: stale directives are
              errors; -clone: allow clones that differ from Go's
@@ -455,4 +457,28 @@ func vetCmd(args []string) {
 	if len(fs) > 0 {
 		os.Exit(1)
 	}
+}
+
+// writeEdited writes the Go files gbc translate -w edited, keeping their
+// permissions.
+func writeEdited(edited map[string][]byte, err error) error {
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(edited))
+	for n := range edited {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		st, err := os.Stat(n)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(n, edited[n], st.Mode().Perm()); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "gbc translate: wrote", n)
+	}
+	return nil
 }

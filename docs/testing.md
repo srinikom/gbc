@@ -370,6 +370,9 @@ README.md §Testing and `make help`. Fixture conventions:
   needs `//gbc:shared` builds through `gbc.hints` and matches `go run`;
   no file, a stale version, a missing target, a bad argument, a parse
   error and an unused section are each reported at the hints line.
+  `TestTranslateHints` and `TestAddHint` (M50 T7, internal/translate):
+  `gbc translate -hints` writes a dependency's `//gbc:shared` into
+  `gbc.hints`, `-w` never edits a dependency, merging keeps the file.
   `TestModuleDeps` (M50 T1, internal/gosrc) builds
   `testdata/gosrc/deps/app`, whose `go.mod` requires a module replaced
   by a local directory, compares with `go run`, and checks the

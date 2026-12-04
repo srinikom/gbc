@@ -31,7 +31,12 @@ func (r *Result) Report(w io.Writer, name func(string) string) {
 		if d.Fix.Directive != "" {
 			at := token.Position{Filename: d.Fix.File, Line: d.Fix.Line}
 			why := strings.TrimPrefix(d.Msg, "cannot translate: ")
-			needed = append(needed, fmt.Sprintf("%s: %s\n\tfor %s:%d: %s", pos(at), d.Fix.Directive, name(d.Pos.Filename), d.Pos.Line, why))
+			where := pos(at)
+			if d.Fix.Section != "" && d.Fix.Hint != "" {
+				// a read-only dependency (M50 T7): the gbc.hints entry
+				where = fmt.Sprintf("gbc.hints: %s: %s", d.Fix.Section, d.Fix.Hint)
+			}
+			needed = append(needed, fmt.Sprintf("%s: %s\n\tfor %s:%d: %s", where, d.Fix.Directive, name(d.Pos.Filename), d.Pos.Line, why))
 			continue
 		}
 		fails = append(fails, fmt.Sprintf("%s:%d:%d: %s", name(d.Pos.Filename), d.Pos.Line, d.Pos.Column, d.Msg))

@@ -378,6 +378,7 @@ $ GBC_CACHE=off ./gbc build prog.go  # no object cache
 $ ./gbc clean -cache        # empty the object cache
 $ ./gbc translate prog.go   # report what GBC decides and the //gbc: directives needed
 $ ./gbc translate -w ./goprog           # insert those directives into the Go files
+$ ./gbc translate -hints ./goprog       # ... and those of dependencies into gbc.hints
 $ ./gbc translate -emit-gbc prog.go      # print the GBC translation
 $ ./gbc translate -rc -o out/ ./goprog   # write it to out/, opting in to rc[cell[T]] sharing
 ```

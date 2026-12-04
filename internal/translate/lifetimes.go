@@ -123,7 +123,7 @@ func (t *translator) planBorrowStructs() {
 			msg, at := p.msg, t.fset.Position(p.pos)
 			var fix Fix
 			if p.slice {
-				fix = Fix{at.Filename, at.Line, "//gbc:clone"}
+				fix = Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:clone"}
 				msg += " (" + fix.add(at) + " to copy the stored slices, which changes behavior if either is modified afterwards)"
 			}
 			t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})

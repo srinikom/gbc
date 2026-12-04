@@ -137,7 +137,7 @@ func (t *translator) apiPins() []Fix {
 					v, _ := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var)
 					if _, ptr := fd.Recv.List[0].Type.(*ast.StarExpr); ptr {
 						if m, ok := pinnable(v); ok && (m == "ref" || m == "mut") {
-							out = append(out, Fix{at.Filename, at.Line, "//gbc:recv " + m})
+							out = append(out, Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:recv " + m})
 						}
 					}
 				}
@@ -155,7 +155,7 @@ func (t *translator) apiPins() []Fix {
 				}
 			}
 			if len(args) > 0 {
-				out = append(out, Fix{at.Filename, at.Line, "//gbc:param " + strings.Join(args, " ")})
+				out = append(out, Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:param " + strings.Join(args, " ")})
 			}
 		}
 	}

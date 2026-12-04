@@ -32,8 +32,8 @@ func WriteDirectives(paths []string, opts Options) (map[string][]byte, *Result, 
 			fixes = append(fixes, d.Fix)
 		}
 		for _, f := range fixes {
-			if f.Directive == "" || strings.Contains(f.Directive, "FIELD...") {
-				continue
+			if f.Directive == "" || strings.Contains(f.Directive, "FIELD...") || f.Section != "" {
+				continue // a placeholder, or a read-only dependency (-hints)
 			}
 			if byFile[f.File] == nil {
 				byFile[f.File] = map[int][]string{}

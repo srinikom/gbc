@@ -52,7 +52,7 @@ func (t *translator) reportForeignMut() {
 		}
 		seen[fm] = true
 		at := t.fset.Position(fm.m.Pos())
-		ds = append(ds, Diag{Pos: t.fset.Position(fd.Name.Pos()), Fix: Fix{at.Filename, at.Line, "//gbc:mut"}, Msg: fmt.Sprintf(
+		ds = append(ds, Diag{Pos: t.fset.Position(fd.Name.Pos()), Fix: Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:mut"}, Msg: fmt.Sprintf(
 			"%s mutates its receiver, but %s.%s (%s) is read-only; add //gbc:mut above it",
 			methodName(fm.fn), fm.iface, fm.m.Name(), t.shortPos(fm.m.Pos()))})
 	}

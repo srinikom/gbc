@@ -35,9 +35,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   module cache (grouping per module is M50 T4). `gbc.hints` (M50 T6)
   applies only to packages of other modules (a main-module package
   uses comments), a hint is never reported as unneeded (only a version
-  change marks a section stale), and the suggestion for a
-  dependency's error still names a line of its source until
-  `gbc translate -hints` (M50 T7).
+  change marks a section stale), and a dependency's error that only a
+  statement directive (`//gbc:clone`, `//gbc:take`) fixes has no hint
+  form (M50 T7): it needs a `gbc`-tagged twin in a fork of the module.
 * `gbc translate -w` / `-pin` (M48 T20, T21): `-w` adds directives but
   never removes stale ones (they are reported) and never inserts a
   placeholder (`//gbc:guards FIELD...`); `-pin` pins only

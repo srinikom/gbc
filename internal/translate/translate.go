@@ -59,6 +59,11 @@ type Fix struct {
 	File      string // as in Diag.Pos
 	Line      int
 	Directive string // "//gbc:clone"; a FIELD... placeholder is for the programmer to fill in
+	// In a package of a required module (read-only, M50 T7): the hint
+	// that gives the directive, "type Counter" under section
+	// "example.com/counter@v0.1.0"; Hint is "" when the target is a
+	// statement, which a hint cannot address
+	Section, Hint string
 }
 
 func (d Diag) String() string {
@@ -151,6 +156,15 @@ func translateOverlay(paths []string, opts Options, overlay map[string][]byte) (
 	if err != nil {
 		return nil, err
 	}
+	if mod.root != "" {
+		// gbc translate -hints (M50 T7) translates with gbc.hints in memory
+		if hb, ok := overlay[filepath.Join(mod.root, directive.HintsFile)]; ok {
+			if mod.hintsFile == "" {
+				mod.hintsFile = filepath.Join(mod.root, directive.HintsFile)
+			}
+			mod.hints, mod.hintErrs = directive.ParseHints(mod.hintsFile, hb)
+		}
+	}
 	pkgs, err := loadModule(mod, dir, files, srcs)
 	if err != nil {
 		return nil, err
@@ -218,7 +232,9 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 		return nil, t, err
 	}
 	t.checkUnsupported()
-	return t.run(), t, nil
+	res := t.run()
+	t.hintFixes(res)
+	return res, t, nil
 }
 
 type translator struct {
@@ -676,7 +692,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; a sub-slice borrows its slice in GBC ("+h+")", f
 		} else {
-			fix = Fix{t.fset.Position(pos).Filename, t.fset.Position(pos).Line, "//gbc:clone"}
+			fix = Fix{File: t.fset.Position(pos).Filename, Line: t.fset.Position(pos).Line, Directive: "//gbc:clone"}
 			msg += "; a sub-slice borrows its slice in GBC (" + fix.add(t.fset.Position(pos)) + " to copy it, which changes behavior if either is modified afterwards)"
 		}
 	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
@@ -695,7 +711,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 // directive for the statement at moved (M48 T4); diag is the
 // diagnostic's position.
 func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) (string, Fix) {
-	fix := Fix{moved.Filename, moved.Line, "//gbc:clone"}
+	fix := Fix{File: moved.Filename, Line: moved.Line, Directive: "//gbc:clone"}
 	clone := fix.add(diag)
 	switch ty.Underlying().(type) {
 	case *types.Slice:
@@ -706,7 +722,7 @@ func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) (str
 		if tn := t.sharedType(ty); tn != nil {
 			at := t.fset.Position(tn.Pos())
 			return fmt.Sprintf("Go pointers alias, GBC boxes have one owner (add //gbc:shared above type %s (%s) to share them through rc[cell[%s]], or //gbc:clone %s to copy)", tn.Name(), lineRef(at, diag), tn.Name(), above(moved, diag)),
-				Fix{at.Filename, at.Line, "//gbc:shared"}
+				Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:shared"}
 		}
 		return "Go pointers alias, GBC boxes have one owner (" + clone + " to copy)", fix
 	}

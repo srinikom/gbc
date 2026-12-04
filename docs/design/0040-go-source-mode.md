@@ -1255,6 +1255,27 @@ Fixture: `testdata/gosrc/hints` (`counter` needs `//gbc:shared` on
 version, a missing target, a bad argument, a parse error and an unused
 section.
 
+### gbc translate -hints (T7, 2026-12-04)
+
+A suggested directive whose target is in a package of a required
+module carries its hint form (`Fix.Section` `example.com/counter@v0.1.0`,
+`Fix.Hint` `type Counter`; `translate/hints.go`). The report shows it as
+`gbc.hints: example.com/counter@v0.1.0: type Counter: //gbc:shared`,
+and `gbc translate -w` never inserts it, since dependency files are
+read-only. `gbc translate -hints PATH` adds these entries to the main
+module's `gbc.hints` (creating it with a header comment), translating
+again with the new hints in memory until nothing new is suggested, like
+`-w`, then prints the report. An entry goes at the end of its section,
+and a new section at the end of the file. An entry already there is not
+added again, and the rest of the file is kept as written. A suggestion
+on a statement (`//gbc:clone`, `//gbc:take`) has no hint form and stays
+in the report. `-hints -w` also inserts the main module's directives.
+
+Tests: `TestTranslateHints` (a copy of `testdata/gosrc/hints` without
+its `gbc.hints`: `-w` edits nothing, `-hints` writes `type Counter
+//gbc:shared`, the package then translates, and a second run adds
+nothing) and `TestAddHint` (merging).
+
 ## Implementation notes (M52)
 
 ### gbc test scope (T1, 2026-12-04)
