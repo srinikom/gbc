@@ -282,8 +282,10 @@ tasks:
     deps: [T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]
     acceptance:
       - "all pass `go vet`/`go build`"
-    status: todo
-    evidence: []
+    status: done
+    evidence:
+      - "c2ec6c7: TestGoStillBuilds (internal/gosrc/gobuild_test.go) extended: translate/suggest/*.go, modules translate/*/*/go.mod (mod, write; *.gbc.golden excluded) and gbcvet/*/go.mod; library modules built with plain go build ./...; a coverage guard fails for any testdata .go file with a //gbc: directive line not built (checked: a stray testdata/zzguard/x.go is reported)"
+      - "all pass go vet/go build: go test ./internal/gosrc -run TestGoStillBuilds -v: 107 subtests PASS (directive fixtures of T5-T16 under testdata/gosrc, translate, translate/fail, translate/suggest, translate/mod, translate/write, gbcvet); full make check batched to M48 close-out"
   - id: T24
     description: "Corpus re-run. Go by Example `rejected:`/`wrong:` entries that a directive fixes get the directive added to the checked-in copy (review 2026-12-02: directives in the copies, not a hints file); each edited example still matches `go run`."
     deps: [T19]
