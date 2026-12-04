@@ -11,7 +11,7 @@
 //	                                     -tree: write the C tree instead)
 //	gbc clean -cache                     empty the object cache
 //	gbc ir <file.go|dir>...              print the IR
-//	gbc translate [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
+//	gbc translate [-w] [-emit-gbc] [-o dir] [-strict] [-clone] [-rc] <file.go|dir>...
 //	                                     report what GBC decides for a Go
 //	                                     package and the //gbc: directives
 //	                                     it needs (-emit-gbc, -o: write
@@ -45,17 +45,46 @@ func translateCmd(args []string) {
 	strict := fs.Bool("strict", false, "a stale //gbc: directive is an error, not a warning")
 	partial := fs.Bool("partial", false, "write the translation even if it has errors")
 	emitGBC := fs.Bool("emit-gbc", false, "write the GBC translation (to stdout or -o DIR) instead of the report")
+	write := fs.Bool("w", false, "insert the //gbc: directives the translation needs into the Go files")
 	fs.Usage = usage
 	_ = fs.Parse(args)
 	if fs.NArg() == 0 {
 		usage()
 	}
-	res, err := translate.Translate(fs.Args(), translate.Options{Clone: *clone, RC: *rc, Strict: *strict})
+	topts := translate.Options{Clone: *clone, RC: *rc, Strict: *strict}
+	var res *translate.Result
+	var err error
+	if *write {
+		// gbc translate -w (0040 decision 7, M48 T20): the only command
+		// that edits Go files, and only their //gbc: lines
+		var edited map[string][]byte
+		edited, res, err = translate.WriteDirectives(fs.Args(), topts)
+		if err == nil {
+			names := make([]string, 0, len(edited))
+			for n := range edited {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			for _, n := range names {
+				st, serr := os.Stat(n)
+				if serr != nil {
+					err = serr
+					break
+				}
+				if err = os.WriteFile(n, edited[n], st.Mode().Perm()); err != nil {
+					break
+				}
+				fmt.Fprintln(os.Stderr, "gbc translate: wrote", n)
+			}
+		}
+	} else {
+		res, err = translate.Translate(fs.Args(), topts)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gbc translate:", err)
 		os.Exit(1)
 	}
-	if !*emitGBC && *out == "" {
+	if *write || (!*emitGBC && *out == "") {
 		// the default (0040 decision 7, M48 T19): what GBC decides and
 		// the directives needed, with file names relative to the
 		// working directory
@@ -150,7 +179,9 @@ commands:
              module's imports): the //gbc: directives needed, stale
              directives, errors, and the inferred GBC form of each
              function and type (docs/design/0040-go-source-mode.md
-             decision 7). -emit-gbc: print the GBC translation instead;
+             decision 7). -w: insert the directives needed into the Go
+             files (only //gbc: lines change), then report;
+             -emit-gbc: print the GBC translation instead;
              -o dir: write it there; -strict: stale directives are
              errors; -clone: allow clones that differ from Go's
              sharing; -rc: share aliased pointers through

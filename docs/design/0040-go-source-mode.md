@@ -950,6 +950,40 @@ from `main`); `testdata/translate/fail/unsupported_reachable.go` (a
 call through a chain, from a variable initializer, a function value, an
 interface conversion, the directive on `init`).
 
+### gbc translate -w (T20, 2026-12-04)
+
+`gbc translate -w PATH` inserts the directives the report lists into the
+Go files, then prints the report for the edited package. Every
+suggestion carries its directive as data (`Diag.Fix`: file, line,
+directive), so `-w` does not parse message text. It loops in memory:
+translate, put each suggested directive above its line, translate again
+with the edited files, until nothing new is suggested (at most 9
+rounds). One fix can expose the next, such as an accessor's
+`//gbc:result` after its type's `//gbc:shared`. Only then are the files
+written.
+
+Guarantees:
+* **Only directive lines change.** Each directive goes on its own line
+  above the target, indented like it. One already in the directive
+  block directly above is not added again. Above a top-level
+  declaration whose doc comment ends on the line before, a `//` line
+  separates them, as gofmt formats it, so a gofmt-formatted file stays
+  formatted.
+* **Idempotent.** A second run finds nothing to add.
+* **Still Go.** Directives are comments, so `go build` accepts the
+  files unchanged in meaning.
+
+A placeholder suggestion (`//gbc:guards FIELD...`) is never inserted:
+the fields are the programmer's to name. Stale directives are reported,
+not removed.
+
+Test: `TestTranslateWriteIdempotent` runs `-w` on copies of the
+suggestion fixtures and of `testdata/translate/write/docs`, a module
+with doc comments where `main.go`'s errors need directives in
+`node.go`. It checks that only `//gbc:` and `//` lines are added, that
+the files are gofmt-stable, that the package then translates, that a
+second run changes nothing, and that `go build` passes.
+
 ### gbc translate reports (T19, 2026-12-04)
 
 `gbc translate PATH` now prints a report instead of GBC source. It exits

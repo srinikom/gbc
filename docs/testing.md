@@ -354,6 +354,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestVetPairs` (`internal/gbcvet`, M48 T18) runs `gbc vet`'s check on
   the `mixed` and `twinlib` pairs (no findings) and on
   `testdata/gbcvet/missing` (three findings).
+  `TestTranslateWriteIdempotent` (M48 T20) runs `gbc translate -w` on
+  copies of fixtures: only directive lines added, gofmt-stable, a
+  second run changes nothing, and `go build` still passes.
   `TestTranslateReport` (M48 T19) compares `gbc translate`'s default
   report for every translate input and suggestion fixture with its
   `.report.golden`.

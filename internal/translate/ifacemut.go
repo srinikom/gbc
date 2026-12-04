@@ -51,7 +51,8 @@ func (t *translator) reportForeignMut() {
 			continue // an implementation reached through two interfaces
 		}
 		seen[fm] = true
-		ds = append(ds, Diag{Pos: t.fset.Position(fd.Name.Pos()), Msg: fmt.Sprintf(
+		at := t.fset.Position(fm.m.Pos())
+		ds = append(ds, Diag{Pos: t.fset.Position(fd.Name.Pos()), Fix: Fix{at.Filename, at.Line, "//gbc:mut"}, Msg: fmt.Sprintf(
 			"%s mutates its receiver, but %s.%s (%s) is read-only; add //gbc:mut above it",
 			methodName(fm.fn), fm.iface, fm.m.Name(), t.shortPos(fm.m.Pos()))})
 	}

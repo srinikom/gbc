@@ -46,6 +46,16 @@ type Options struct {
 type Diag struct {
 	Pos token.Position
 	Msg string
+	// Fix is the directive the message suggests (M48 T4), if any:
+	// gbc translate -w inserts it (T20).
+	Fix Fix
+}
+
+// Fix is a //gbc: directive to put above a line.
+type Fix struct {
+	File      string // as in Diag.Pos
+	Line      int
+	Directive string // "//gbc:clone"; a FIELD... placeholder is for the programmer to fill in
 }
 
 func (d Diag) String() string {
@@ -83,6 +93,12 @@ func (r *Result) OK() bool { return len(r.Errors) == 0 }
 // directory, together with every package of its module that it imports
 // (docs/design/0031-translate-modules.md).
 func Translate(paths []string, opts Options) (*Result, error) {
+	return translateOverlay(paths, opts, nil)
+}
+
+// translateOverlay is Translate with the files in overlay (absolute
+// paths) read from it instead of the disk (gbc translate -w, T20).
+func translateOverlay(paths []string, opts Options, overlay map[string][]byte) (*Result, error) {
 	var files []string
 	for _, p := range paths {
 		st, err := os.Stat(p)
@@ -106,7 +122,13 @@ func Translate(paths []string, opts Options) (*Result, error) {
 		}
 	}
 	srcs := map[string][]byte{}
+	for f, b := range overlay {
+		srcs[f] = b
+	}
 	for _, f := range files {
+		if _, ok := srcs[f]; ok {
+			continue
+		}
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
@@ -606,6 +628,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	}
 	pos := t.goPos(outs, d.file, d.off)
 	msg := "cannot translate: " + d.msg
+	var fix Fix
 	if m := movedRe.FindStringSubmatch(d.msg); m != nil {
 		msg = fmt.Sprintf("cannot translate: %s is used after it was moved", m[1])
 		moved := t.fset.Position(pos)
@@ -614,7 +637,8 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			msg += fmt.Sprintf(" (at line %d)", moved.Line)
 		}
 		if e := t.findPlace(pos, m[1]); e != nil {
-			msg += "; " + t.shareAdvice(t.typeOf(e), moved, t.fset.Position(pos))
+			adv, f := t.shareAdvice(t.typeOf(e), moved, t.fset.Position(pos))
+			msg, fix = msg+"; "+adv, f
 		}
 	} else if strings.HasPrefix(d.msg, "cannot move out of") {
 		msg = "cannot translate: " + d.msg
@@ -623,47 +647,52 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			e = t.matchPlace(pos, m[1])
 		}
 		if e != nil {
-			msg += "; " + t.shareAdvice(t.typeOf(e), t.fset.Position(pos), t.fset.Position(pos))
+			adv, f := t.shareAdvice(t.typeOf(e), t.fset.Position(pos), t.fset.Position(pos))
+			msg, fix = msg+"; "+adv, f
 		}
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
 		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; copy the view with clone(...) or reorder)", m[1])
 	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {
 		msg += "; GBC has no pointer identity comparison (compare a key field instead)"
 	} else if viewRe.MatchString(d.msg) {
-		if h := t.resultBorrowsHint(pos); h != "" {
-			msg += "; a sub-slice borrows its slice in GBC (" + h + ")"
+		if h, f := t.resultBorrowsHint(pos); h != "" {
+			msg, fix = msg+"; a sub-slice borrows its slice in GBC ("+h+")", f
 		} else {
-			msg += fmt.Sprintf("; a sub-slice borrows its slice in GBC (add //gbc:clone %s to copy it, which changes behavior if either is modified afterwards)", above(t.fset.Position(pos), t.fset.Position(pos)))
+			fix = Fix{t.fset.Position(pos).Filename, t.fset.Position(pos).Line, "//gbc:clone"}
+			msg += "; a sub-slice borrows its slice in GBC (" + fix.add(t.fset.Position(pos)) + " to copy it, which changes behavior if either is modified afterwards)"
 		}
 	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
-		if h := t.resultBorrowsHint(pos); h != "" {
-			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (" + h + ")"
+		if h, f := t.resultBorrowsHint(pos); h != "" {
+			msg, fix = msg+"; Go pointers into a value's storage cannot outlive a borrow in GBC ("+h+")", f
 		} else {
 			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
 		}
-	} else if h := t.unsupportedHint(pos, d.msg); h != "" {
-		msg += " (" + h + ")"
+	} else if h, f := t.unsupportedHint(pos, d.msg); h != "" {
+		msg, fix = msg+" ("+h+")", f
 	}
-	return Diag{Pos: t.fset.Position(pos), Msg: msg}
+	return Diag{Pos: t.fset.Position(pos), Msg: msg, Fix: fix}
 }
 
 // shareAdvice explains a move of a value of type ty and suggests the
 // directive for the statement at moved (M48 T4); diag is the
 // diagnostic's position.
-func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) string {
-	clone := "add //gbc:clone " + above(moved, diag)
+func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) (string, Fix) {
+	fix := Fix{moved.Filename, moved.Line, "//gbc:clone"}
+	clone := fix.add(diag)
 	switch ty.Underlying().(type) {
 	case *types.Slice:
-		return "Go slices share their elements, GBC slices have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)"
+		return "Go slices share their elements, GBC slices have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)", fix
 	case *types.Map:
-		return "Go maps are shared, GBC maps have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)"
+		return "Go maps are shared, GBC maps have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)", fix
 	case *types.Pointer:
 		if tn := t.sharedType(ty); tn != nil {
-			return fmt.Sprintf("Go pointers alias, GBC boxes have one owner (add //gbc:shared above type %s (%s) to share them through rc[cell[%s]], or //gbc:clone %s to copy)", tn.Name(), lineRef(t.fset.Position(tn.Pos()), diag), tn.Name(), above(moved, diag))
+			at := t.fset.Position(tn.Pos())
+			return fmt.Sprintf("Go pointers alias, GBC boxes have one owner (add //gbc:shared above type %s (%s) to share them through rc[cell[%s]], or //gbc:clone %s to copy)", tn.Name(), lineRef(at, diag), tn.Name(), above(moved, diag)),
+				Fix{at.Filename, at.Line, "//gbc:shared"}
 		}
-		return "Go pointers alias, GBC boxes have one owner (" + clone + " to copy)"
+		return "Go pointers alias, GBC boxes have one owner (" + clone + " to copy)", fix
 	}
-	return "the value has one owner in GBC (" + clone + " to copy it)"
+	return "the value has one owner in GBC (" + clone + " to copy it)", fix
 }
 
 var borrowedRe = regexp.MustCompile(`^cannot (?:assign to|move|borrow) (\S+?) (?:as mutable )?because it is (?:also )?borrowed`)

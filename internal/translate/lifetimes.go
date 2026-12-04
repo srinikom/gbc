@@ -120,11 +120,13 @@ func (t *translator) planBorrowStructs() {
 			continue
 		}
 		for _, p := range a.problems {
-			msg := p.msg
+			msg, at := p.msg, t.fset.Position(p.pos)
+			var fix Fix
 			if p.slice {
-				msg += fmt.Sprintf(" (add //gbc:clone %s to copy the stored slices, which changes behavior if either is modified afterwards)", above(t.fset.Position(p.pos), t.fset.Position(p.pos)))
+				fix = Fix{at.Filename, at.Line, "//gbc:clone"}
+				msg += " (" + fix.add(at) + " to copy the stored slices, which changes behavior if either is modified afterwards)"
 			}
-			t.errorf(p.pos, "%s", msg)
+			t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})
 		}
 	}
 	if len(t.borrowStructs) == 0 {

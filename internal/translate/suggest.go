@@ -17,6 +17,11 @@ import (
 // TestSuggestionsResolve applies each fixture's suggestion and checks
 // that the program then translates.
 
+// add is the suggestion text: "add //gbc:X above line N".
+func (f Fix) add(diag token.Position) string {
+	return "add " + f.Directive + " " + above(token.Position{Filename: f.File, Line: f.Line}, diag)
+}
+
 // above names the line a directive goes above, relative to the
 // diagnostic's file.
 func above(at, diag token.Position) string {
@@ -58,7 +63,7 @@ func (t *translator) sharedType(ty types.Type) *types.TypeName {
 
 // resultBorrowsHint suggests //gbc:result borrows(x) for a return
 // statement at pos whose result points into parameter or receiver x.
-func (t *translator) resultBorrowsHint(pos token.Pos) string {
+func (t *translator) resultBorrowsHint(pos token.Pos) (string, Fix) {
 	var fd *ast.FuncDecl
 	var ret *ast.ReturnStmt
 	for _, f := range t.files {
@@ -81,11 +86,11 @@ func (t *translator) resultBorrowsHint(pos token.Pos) string {
 		})
 	}
 	if fd == nil || ret == nil || len(ret.Results) != 1 {
-		return ""
+		return "", Fix{}
 	}
 	root := rootIdent(ret.Results[0])
 	if root == nil {
-		return ""
+		return "", Fix{}
 	}
 	var params []*ast.Field
 	if fd.Recv != nil {
@@ -95,11 +100,13 @@ func (t *translator) resultBorrowsHint(pos token.Pos) string {
 	for _, f := range params {
 		for _, n := range f.Names {
 			if n.Name == root.Name {
-				return fmt.Sprintf("add //gbc:result borrows(%s) %s to return a borrow of %s", n.Name, above(t.fset.Position(fd.Pos()), t.fset.Position(pos)), n.Name)
+				at := t.fset.Position(fd.Pos())
+				fix := Fix{at.Filename, at.Line, "//gbc:result borrows(" + n.Name + ")"}
+				return fix.add(t.fset.Position(pos)) + " to return a borrow of " + n.Name, fix
 			}
 		}
 	}
-	return ""
+	return "", Fix{}
 }
 
 // rootIdent is the variable an expression such as &x.f[i] or x[a:b]
@@ -135,10 +142,10 @@ var unsupportedRe = regexp.MustCompile(`^(?:(\w+\.\w+) is not supported|undefine
 // unsupportedHint suggests //gbc:unsupported for a library feature GBC
 // lacks, used in a function other than main or init: if the program
 // never calls that function, the directive lets the rest compile (T16).
-func (t *translator) unsupportedHint(pos token.Pos, msg string) string {
+func (t *translator) unsupportedHint(pos token.Pos, msg string) (string, Fix) {
 	m := unsupportedRe.FindStringSubmatch(msg)
 	if m == nil {
-		return ""
+		return "", Fix{}
 	}
 	what := m[1] + m[2]
 	for _, f := range t.files {
@@ -148,10 +155,12 @@ func (t *translator) unsupportedHint(pos token.Pos, msg string) string {
 				continue
 			}
 			if fd.Recv == nil && (fd.Name.Name == "main" || fd.Name.Name == "init") {
-				return ""
+				return "", Fix{}
 			}
-			return fmt.Sprintf("if the program never calls %s, add //gbc:unsupported %q %s", fd.Name.Name, "uses "+what, above(t.fset.Position(fd.Pos()), t.fset.Position(pos)))
+			at := t.fset.Position(fd.Pos())
+			fix := Fix{at.Filename, at.Line, fmt.Sprintf("//gbc:unsupported %q", "uses "+what)}
+			return "if the program never calls " + fd.Name.Name + ", " + fix.add(t.fset.Position(pos)), fix
 		}
 	}
-	return ""
+	return "", Fix{}
 }

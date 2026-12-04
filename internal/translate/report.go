@@ -10,7 +10,6 @@ import (
 	"io"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -29,14 +28,10 @@ func (r *Result) Report(w io.Writer, name func(string) string) {
 	}
 	var needed, fails []string
 	for _, d := range r.Errors {
-		if m := suggestionRe.FindStringSubmatch(d.Msg); m != nil {
-			n, _ := strconv.Atoi(m[3])
-			at := token.Position{Filename: d.Pos.Filename, Line: n}
-			if m[2] != "" {
-				at.Filename = m[2]
-			}
+		if d.Fix.Directive != "" {
+			at := token.Position{Filename: d.Fix.File, Line: d.Fix.Line}
 			why := strings.TrimPrefix(d.Msg, "cannot translate: ")
-			needed = append(needed, fmt.Sprintf("%s: %s\n\tfor %s:%d: %s", pos(at), m[1], name(d.Pos.Filename), d.Pos.Line, why))
+			needed = append(needed, fmt.Sprintf("%s: %s\n\tfor %s:%d: %s", pos(at), d.Fix.Directive, name(d.Pos.Filename), d.Pos.Line, why))
 			continue
 		}
 		fails = append(fails, fmt.Sprintf("%s:%d:%d: %s", name(d.Pos.Filename), d.Pos.Line, d.Pos.Column, d.Msg))
@@ -80,10 +75,6 @@ func (r *Result) Report(w io.Writer, name func(string) string) {
 		fmt.Fprintf(w, "%d directive(s) needed, %d other error(s)\n", len(needed), len(fails))
 	}
 }
-
-// suggestionRe matches a diagnostic's directive suggestion (T4): the
-// directive (1), the file when it is another one (2), and the line (3).
-var suggestionRe = regexp.MustCompile(`add (//gbc:.+?) above (?:type \w+ \()?(?:line |([^ ():]+):)(\d+)`)
 
 type decision struct {
 	line int
