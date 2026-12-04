@@ -26,6 +26,7 @@
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
 
 ## Plan change requests
+- 2026-12-03 (decision needed, found outside M48): GBC writes fmt output through C stdio's buffer, so with stdout on a pipe or file nothing appears until the buffer fills or the program exits (0015 flushes only before raw descriptor writes and stdin reads). Go writes each Print immediately: Go by Example signals prints "awaiting signal" and blocks, and a GBC build shows nothing until it exits. Options: (a) flush stdout when a goroutine blocks (channel, select, sleep, signal wait), (b) flush when the whole program goes idle (no runnable goroutine), (c) line-buffer stdout always, (d) keep as is and document. Each costs throughput on output-heavy programs; needs measurement and a 0015 amendment.
 - 2026-12-03 (human, review): mutex[T].LockChecked (added in T9, a31e8a9; documented in 0012) is new GBC language surface without its own design proposal. Request: a planning session writes the proposal (semantics, owner tracking cost, interaction with Lock/guards, compile-fail cases) and decides whether it stays public. The code stays as is until then; T9 depends on it.
 - (none)
 

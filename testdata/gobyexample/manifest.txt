@@ -3,7 +3,8 @@
 # (internal/gosrc/gobyexample_test.go);
 # `make gobyexample` runs every entry, `make check` the ones marked quick.
 #
-# NAME STATUS [quick] [flags=F,F] [args=A,B] [stdin=TEXT with \n]
+# NAME STATUS [quick] [flags=F,F] [args=A,B] [signal=INT] [stdin=TEXT with \n]
+# signal=INT sends SIGINT to the program after its first output line
 #
 # ok            compiles, builds, runs leak-free; stdout and exit status equal Go's
 # unordered     as ok, comparing sorted lines (goroutine scheduling order, Go map order)
@@ -32,7 +33,7 @@ defer rejected:M40-files-and-processes
 directories rejected:M40-files-and-processes
 embed-directive rejected:M40-files-and-processes
 enums ok quick
-environment-variables rejected:M40-files-and-processes
+environment-variables ok
 epoch shape
 errors ok quick
 execing-processes rejected:M40-files-and-processes
@@ -56,7 +57,7 @@ multiple-return-values ok
 mutexes ok
 non-blocking-channel-operations ok
 number-parsing ok quick
-panic rejected:M40-files-and-processes
+panic ok
 pointers shape
 random-numbers rejected:M41-utility-packages
 range-over-built-in-types unordered
@@ -69,7 +70,7 @@ recursion ok
 regular-expressions rejected:M41-utility-packages
 select ok
 sha256-hashes rejected:M41-utility-packages
-signals rejected:M40-files-and-processes
+signals ok signal=INT
 slices ok
 sorting ok quick
 sorting-by-functions ok
@@ -82,7 +83,7 @@ struct-embedding ok
 structs ok
 switch ok
 tcp-server rejected:M34-networking
-temporary-files-and-directories rejected:M40-files-and-processes
+temporary-files-and-directories shape
 testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding
 tickers shape
@@ -96,5 +97,5 @@ variables ok
 variadic-functions ok
 waitgroups unordered
 worker-pools shape
-writing-files rejected:M40-files-and-processes
+writing-files ok
 xml rejected:M42-reflection-encoding

@@ -117,3 +117,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-03: signal.NotifyContext canceled without Go's cause
 - Found flipping the Go by Example manifest (human: this branch replaces main, so decide here). `signal.NotifyContext` canceled its context with a plain cancel, so `context.Cause` gave `context canceled`; Go's cause is `"<signal> signal received"` (Go by Example signals prints `interrupt signal received`). Fix: the watcher cancels through `context.WithCancelCause` with that error.
 - Regression fixture: `testdata/run/signal_notify.go` prints `context.Cause` after the SIGUSR2 (output equal to the Go twin's; plain, ASan/UBSan and tsan runs pass).
+
+### 2026-12-03: five Go by Example entries still marked rejected until M40
+- Found in M47 T11 (stale since M40 T5/T6); human, 2026-12-03: this branch replaces main, so fix here. environment-variables, panic and writing-files are `ok`, temporary-files-and-directories `shape` (random temp names), signals `ok signal=INT`: a new manifest option, SIGINT after the program's first output line (or after 5 s: GBC buffers stdout to a pipe, so "awaiting signal" is not written before the program blocks; decision recorded in progress/M48-gbc-directives.md).
+- Regression: the five entries in `TestGoByExample` (`GBC_GOBYEXAMPLE=all`), all passing.

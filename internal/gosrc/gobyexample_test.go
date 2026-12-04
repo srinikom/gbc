@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ type gbeEntry struct {
 	quick              bool
 	flags, args        []string
 	stdin              []byte
+	signal             bool // signal=INT: SIGINT after the first output line
 }
 
 func readGBEManifest(t *testing.T, path string) []gbeEntry {
@@ -65,6 +68,11 @@ func readGBEManifest(t *testing.T, path string) []gbeEntry {
 				e.flags = strings.Split(v, ",")
 			case "args":
 				e.args = strings.Split(v, ",")
+			case "signal":
+				if v != "INT" {
+					t.Fatalf("manifest.txt:%d: only signal=INT is supported", ln)
+				}
+				e.signal = true
 			case "stdin":
 				// stdin= takes the rest of the line
 				v = strings.TrimSpace(v + " " + rest)
@@ -198,7 +206,27 @@ func runGBEBinary(t *testing.T, exe string, e gbeEntry) (string, int, string) {
 	cmd.Stdin = bytes.NewReader(e.stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	var err error
+	if e.signal {
+		// the program installs its handler before its first line
+		// (Go by Example signals: "awaiting signal"). GBC buffers
+		// stdout to a pipe (0015), so the line may not come before the
+		// program blocks: signal after 5 s then (a pending decision,
+		// progress/M48-gbc-directives.md)
+		w := &firstLine{buf: &stdout, seen: make(chan struct{})}
+		cmd.Stdout = w
+		if err = cmd.Start(); err == nil {
+			select {
+			case <-w.seen:
+			case <-time.After(5 * time.Second):
+			case <-ctx.Done():
+			}
+			cmd.Process.Signal(syscall.SIGINT)
+			err = cmd.Wait()
+		}
+	} else {
+		err = cmd.Run()
+	}
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
@@ -209,6 +237,25 @@ func runGBEBinary(t *testing.T, exe string, e gbeEntry) (string, int, string) {
 		t.Fatalf("%s timed out", exe)
 	}
 	return stdout.String(), code, stderr.String()
+}
+
+// firstLine is a stdout buffer that closes seen at the first newline.
+type firstLine struct {
+	mu   sync.Mutex
+	buf  *bytes.Buffer
+	seen chan struct{}
+	done bool
+}
+
+func (w *firstLine) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n, err := w.buf.Write(p)
+	if !w.done && bytes.Contains(p, []byte("\n")) {
+		w.done = true
+		close(w.seen)
+	}
+	return n, err
 }
 
 func sortedLines(s string) []string {
