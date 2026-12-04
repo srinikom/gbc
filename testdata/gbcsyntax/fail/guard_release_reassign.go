@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // The unsafe neighbours of run/guard_release_reassign.go: a guard that is

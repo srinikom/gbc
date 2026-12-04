@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Multi-value call arguments f(g()) (M22, docs/design/0024-go-compat-gaps.md).

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // errors.As[T] borrows err (docs/design/0028-error-wrapping.md decision 5).
