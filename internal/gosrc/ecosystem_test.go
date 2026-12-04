@@ -33,12 +33,16 @@ import (
 //	                pkg:PATH (a package GBC does not provide), resolve,
 //	                a common translator rejection (ecoKinds:
 //	                borrowing-struct, fmt-interface, nil-reference,
-//	                move, not-addressable, waitgroup, global-mutation),
+//	                move, not-addressable, waitgroup, global-mutation,
+//	                owns-and-borrows, string-bytes,
+//	                missing-package-cascade, append-copy, mutex-region,
+//	                errors-as, nil-value),
 //	                or the diagnostic category (translate, borrow, ...)
 //
 // A status that differs from the manifest fails the test;
 // -update-ecosystem rewrites the manifest instead. GBC_ECOSYSTEM_DIAGS=1
-// prints every package's diagnostics (with -v), for the blocker report.
+// prints every package's diagnostics (with -v); GBC_ECOSYSTEM_REPORT=FILE
+// writes the blocker report over every error (T12, docs/ecosystem.md).
 
 var updateEcosystem = flag.Bool("update-ecosystem", false, "rewrite ecosystem/manifest.txt from this run")
 
@@ -107,6 +111,13 @@ var ecoKinds = []struct {
 	{"not-addressable", regexp.MustCompile(`must be borrowed but is not addressable`)},
 	{"waitgroup", regexp.MustCompile(`GBC WaitGroups only run goroutines`)},
 	{"global-mutation", regexp.MustCompile(`GBC globals are read-only`)},
+	{"owns-and-borrows", regexp.MustCompile(`both owns and borrows its`)},
+	{"string-bytes", regexp.MustCompile(`cannot convert .* to type (string|\[\]\w+)$|cannot convert .* to type (string|\[\]\w+)[;(]`)},
+	{"missing-package-cascade", regexp.MustCompile(`undefined \(type ref\[invalid type\]|undefined: (rand|bytes|bits|big)\b`)},
+	{"append-copy", regexp.MustCompile(`copies the elements, but .* is not|cannot append to a view`)},
+	{"mutex-region", regexp.MustCompile(`without a matching Unlock|Unlock without a Lock`)},
+	{"errors-as", regexp.MustCompile(`errors\.As\(err, &target\) is translated only`)},
+	{"nil-value", regexp.MustCompile(`untyped nil`)},
 }
 
 // ecoStatus classifies a package's diagnostics (one per line).
@@ -192,6 +203,9 @@ func TestEcosystem(t *testing.T) {
 	if t.Failed() {
 		return
 	}
+	if f := os.Getenv("GBC_ECOSYSTEM_REPORT"); f != "" {
+		writeEcoReport(t, f)
+	}
 	if *updateEcosystem {
 		writeEcoManifest(t, filepath.Join(root, "manifest.txt"), mods, got)
 		return
@@ -275,7 +289,128 @@ func ecoCompile(dir string) (st string) {
 	if os.Getenv("GBC_ECOSYSTEM_DIAGS") != "" {
 		fmt.Fprintf(os.Stderr, "=== %s\n%s", dir, r.Diags.String())
 	}
+	ecoDiagsMu.Lock()
+	ecoDiags[dir] = r.Diags.String()
+	ecoDiagsMu.Unlock()
 	return ecoStatus(r.Diags.String())
+}
+
+var (
+	ecoDiagsMu sync.Mutex
+	ecoDiags   = map[string]string{} // package directory -> diagnostics
+)
+
+// ecoBlocker names the blocker of one diagnostic line for the report:
+// GROUP and KEY, or "" for a line that is not an error.
+func ecoBlocker(l string) (group, key string) {
+	if !strings.Contains(l, ": error[") {
+		return "", ""
+	}
+	if ecoFixRe.MatchString(l) {
+		return "directive", "fixable by a directive or hint"
+	}
+	if m := ecoReflectRe.FindStringSubmatch(l); m != nil {
+		if m[1]+m[2] == "" {
+			return "feature", "cgo"
+		}
+		return "feature", m[1] + m[2]
+	}
+	if m := ecoStdRe.FindStringSubmatch(l); m != nil {
+		return "function", m[3] + "." + m[2]
+	}
+	if m := ecoPkgRe.FindStringSubmatch(l); m != nil {
+		return "package", m[1] + m[2]
+	}
+	for _, k := range ecoKinds {
+		if k.re.MatchString(l) {
+			return "translator", k.name
+		}
+	}
+	msg := l
+	if i := strings.Index(msg, "cannot translate: "); i >= 0 {
+		msg = msg[i+len("cannot translate: "):]
+	} else if i := strings.Index(msg, "]: "); i >= 0 {
+		msg = msg[i+3:]
+	}
+	// identifiers and numbers vary; keep the shape of the message
+	msg = regexp.MustCompile(`\b[\w.]*\d[\w.]*\b`).ReplaceAllString(msg, "N")
+	if len(msg) > 70 {
+		msg = msg[:70] + "..."
+	}
+	return "translator", "other: " + msg
+}
+
+// writeEcoReport writes the blocker report (T12): per group, each
+// blocker with the number of errors and of packages it appears in.
+func writeEcoReport(t *testing.T, file string) {
+	type count struct{ errs, pkgs int }
+	groups := map[string]map[string]*count{}
+	for _, diags := range ecoDiags {
+		seen := map[string]bool{}
+		for _, l := range strings.Split(diags, "\n") {
+			g, k := ecoBlocker(l)
+			if g == "" {
+				continue
+			}
+			if groups[g] == nil {
+				groups[g] = map[string]*count{}
+			}
+			c := groups[g][k]
+			if c == nil {
+				c = &count{}
+				groups[g][k] = c
+			}
+			c.errs++
+			if !seen[g+k] {
+				seen[g+k] = true
+				c.pkgs++
+			}
+		}
+	}
+	var b strings.Builder
+	for _, g := range []struct{ key, title string }{
+		{"package", "Standard-library packages GBC does not provide"},
+		{"function", "Standard-library functions GBC's packages lack"},
+		{"feature", "Unsupported features (reachable)"},
+		{"translator", "Translator rejections"},
+		{"directive", "Errors a directive or hint fixes"},
+	} {
+		var keys []string
+		for k := range groups[g.key] {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := groups[g.key][keys[i]], groups[g.key][keys[j]]
+			if a.pkgs != b.pkgs {
+				return a.pkgs > b.pkgs
+			}
+			if a.errs != b.errs {
+				return a.errs > b.errs
+			}
+			return keys[i] < keys[j]
+		})
+		fmt.Fprintf(&b, "### %s\n\n| Blocker | Packages | Errors |\n|---|---|---|\n", g.title)
+		if len(keys) == 0 {
+			b.WriteString("| (none) | | |\n")
+		}
+		others, otherErrs := 0, 0
+		for _, k := range keys {
+			c := groups[g.key][k]
+			if strings.HasPrefix(k, "other: ") && c.pkgs < 2 {
+				others++
+				otherErrs += c.errs
+				continue
+			}
+			fmt.Fprintf(&b, "| %s | %d | %d |\n", strings.ReplaceAll(k, "|", "\\|"), c.pkgs, c.errs)
+		}
+		if others > 0 {
+			fmt.Fprintf(&b, "| %d other messages, each in one package | | %d |\n", others, otherErrs)
+		}
+		b.WriteString("\n")
+	}
+	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // ecoCopy copies a module out of the read-only module cache.

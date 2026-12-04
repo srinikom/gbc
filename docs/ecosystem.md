@@ -108,23 +108,134 @@ difference fails the run. `-update-ecosystem` rewrites the manifest.
     `global-mutation`;
   * otherwise the diagnostic category (`translate`).
 
-First run, 2026-12-04: 57 packages in 28 modules.
+Run of 2026-12-04, 57 packages in 28 modules, with the statuses as
+refined for T12:
 
 | Status | Packages |
 |---|---|
 | ok | 1 (`github.com/BurntSushi/toml/internal`) |
 | needs-hints | 0 |
-| blocked:reflect | 9 |
-| blocked:not-addressable | 9 |
+| blocked:reflect, blocked:not-addressable | 9 each |
 | blocked:pkg:bytes | 7 |
-| blocked:translate | 6 |
 | blocked:borrowing-struct | 5 |
-| blocked:waitgroup | 4 |
+| blocked:waitgroup, blocked:translate | 4 each |
 | blocked:global-mutation, blocked:fmt-interface | 3 each |
 | blocked:pkg:math/rand, pkg:math/rand/v2, pkg:math/big | 2 each |
-| blocked:unsafe, pkg:container/list, pkg:archive/zip, nil-reference | 1 each |
+| blocked:unsafe, string-bytes, pkg:container/list, pkg:archive/zip, nil-reference, errors-as | 1 each |
 
 The first run also found a translator crash (a mutex region that reads
 a map entry, in `fatih/color`). It is fixed (progress/maintenance.md,
 2026-12-04). T12 aggregates every error, not just the first, into the
 blocker report.
+
+## Blocker report (T12)
+
+Every error of every package is counted here, not just the first.
+`GBC_ECOSYSTEM_REPORT=FILE make ecosystem` regenerates the tables. A
+package is counted once per blocker. One error can follow from another:
+for example, `missing-package-cascade` errors are `bytes.Buffer`
+methods that are undefined because `bytes` is missing. Run of
+2026-12-04:
+
+#### Standard-library packages GBC does not provide
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| bytes | 9 | 13 |
+| math/bits | 4 | 4 |
+| encoding/base64 | 3 | 4 |
+| regexp | 3 | 4 |
+| crypto/sha256 | 3 | 3 |
+| math/rand | 3 | 3 |
+| math/big | 2 | 8 |
+| encoding/binary | 2 | 2 |
+| math/rand/v2 | 2 | 2 |
+| net/url | 1 | 2 |
+| archive/zip | 1 | 1 |
+| container/list | 1 | 1 |
+| crypto/ed25519 | 1 | 1 |
+| database/sql/driver | 1 | 1 |
+| html | 1 | 1 |
+| testing | 1 | 1 |
+
+#### Standard-library functions GBC's packages lack
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| math.Modf | 2 | 2 |
+| math.Pow10 | 2 | 2 |
+| io.ReadFull | 1 | 3 |
+| runtime.GOOS | 1 | 3 |
+| os.Getuid | 1 | 1 |
+| path/filepath.Walk | 1 | 1 |
+| strings.NewReader | 1 | 1 |
+| strings.NewReplacer | 1 | 1 |
+
+#### Unsupported features (reachable)
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| reflect | 13 | 219 |
+| unsafe | 1 | 3 |
+
+#### Translator rejections
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| not-addressable | 21 | 43 |
+| fmt-interface | 17 | 121 |
+| borrowing-struct | 15 | 545 |
+| global-mutation | 12 | 35 |
+| nil-reference | 8 | 90 |
+| errors-as | 7 | 7 |
+| string-bytes | 6 | 51 |
+| waitgroup | 6 | 18 |
+| owns-and-borrows | 5 | 28 |
+| missing-package-cascade | 4 | 40 |
+| other: reference types (ref/mut/view/mutview/func) and borrowing structs cann... | 4 | 7 |
+| append-copy | 3 | 13 |
+| nil-value | 3 | 12 |
+| other: undefined: N | 2 | 6 |
+| other: invalid index extra (type string must be integer) | 2 | 2 |
+| other: type alias is not supported by GBC (see docs/design/N-ownership-model.... | 2 | 2 |
+| mutex-region | 1 | 16 |
+| 56 other messages, each in one package | | 79 |
+
+#### Errors a directive or hint fixes
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| fixable by a directive or hint | 21 | 659 |
+
+### What to do first
+
+These figures can guide the order of stdlib work. The milestones are
+decided in planning.
+
+* **Standard library.** `bytes` blocks 9 packages, more than any other
+  missing package. Its `Buffer` is also behind the cascade errors.
+  After it come `math/bits`, `encoding/base64`, `regexp`,
+  `crypto/sha256` and `math/rand`. These overlap M40-M42 (utility
+  packages). The functions missing from packages GBC already has are
+  few: `math.Modf`, `math.Pow10`, `io.ReadFull`, `runtime.GOOS`,
+  `strings.NewReader` and `strings.NewReplacer`.
+* **reflect** blocks 13 packages with 219 errors. These are the
+  decoders (`toml`, `yaml`, `mapstructure`, `go-querystring`), plus
+  `pflag` and `logfmt`. Only a reflect replacement or hand-written
+  twins can unblock them.
+* **The translator.** Ordered by packages affected:
+  * `not-addressable` (21): a call or slice expression that must be
+    borrowed. The fix is to assign it to a temporary.
+  * `fmt-interface` (17): printing interface values.
+  * `borrowing-struct` (15, 545 errors): structs that hold borrowed
+    slices or strings, which mostly need `//gbc:clone` or owning
+    fields.
+  * `global-mutation` (12): package variables written after init.
+  * `nil-reference` (8): pointer fields compared with nil, which GBC
+    references cannot be.
+  * `errors-as` (7).
+
+  Fixing the first two is mechanical.
+* **Directives.** 659 errors in 21 packages come with a directive
+  suggestion. Once the blockers above are fixed, these packages are
+  `needs-hints`, which T13 measures.

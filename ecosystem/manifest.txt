@@ -8,7 +8,7 @@
 github.com/google/uuid blocked:translate
 
 # github.com/pkg/errors v0.9.1
-github.com/pkg/errors blocked:translate
+github.com/pkg/errors blocked:errors-as
 
 # github.com/pmezard/go-difflib v1.0.0
 github.com/pmezard/go-difflib/difflib blocked:pkg:bytes
@@ -75,7 +75,7 @@ github.com/dustin/go-humanize blocked:pkg:math/big
 github.com/dustin/go-humanize/english blocked:pkg:math/big
 
 # github.com/agnivade/levenshtein v1.2.2
-github.com/agnivade/levenshtein blocked:translate
+github.com/agnivade/levenshtein blocked:string-bytes
 
 # github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
 github.com/google/shlex blocked:nil-reference
