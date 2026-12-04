@@ -3,7 +3,7 @@ GO       ?= go
 FUZZTIME ?= 60s
 RUN      ?= TestRunFixtures
 
-.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench gobyexample ecosystem
+.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench gobyexample ecosystem scale
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -37,6 +37,9 @@ gobyexample: ## compile (as Go source), build and run every Go by Example progra
 
 ecosystem: ## download the ecosystem corpus (ecosystem/corpus.txt; network) and check every package's status against ecosystem/manifest.txt
 	GBC_ECOSYSTEM=1 $(GO) test ./internal/gosrc -run 'TestEcosystem$$' -count=1 -timeout 60m
+
+scale: ## time Go-source lowering of a generated 200-package module (M49 T9; docs/performance.md)
+	GBC_SCALE=1 $(GO) test ./internal/gosrc -run 'TestScale$$' -count=1 -v -timeout 60m
 
 fuzz: ## fuzz the compiler for FUZZTIME (default 60s)
 	$(GO) test ./internal/driver -run '^$$' -fuzz FuzzCompile -fuzztime $(FUZZTIME)

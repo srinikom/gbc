@@ -770,3 +770,32 @@ seeds the cache. Analysing a package without lowering its imports
 again, and parallel analysis (T8), are what the scale benchmark (T9)
 measures.
 
+
+## Go-source lowering at scale (M49 T9, 2026-12-04)
+
+`make scale` (`TestScale`, internal/gosrc/scale_test.go) generates a
+module of 20 layers × 10 packages plus main (201 packages); each package
+imports two packages of the layer below. It times `gbc check` with a
+fresh summary cache directory, then edits and re-checks, and finally
+checks that the compiled program prints what `go run` prints. go1.26.2,
+this machine (8 CPUs), single runs, on top of 542e7be. `gbc check`
+times include process start and type checking, not C compilation.
+
+| step | packages analysed | seconds |
+|---|---|---|
+| whole-program translation (no cache) | 201 | 1.16 |
+| cold, summary cache empty | 201 | 1.64 |
+| warm, nothing changed | 0 | 0.41 |
+| body edit at the bottom (l00/p3) | 1 | 0.42 |
+| body edit at the top (l19/p3) | 1 | 0.96 |
+| API change at the bottom (l00/p5) | 3 | 0.43 |
+| package by package, no cache, 1 job | 201 | 36.07 |
+| package by package, no cache, 8 jobs | 201 | 12.56 |
+
+An edit re-analyses only the edited package, plus the importers whose
+inputs changed when its summary changes; a warm check costs about a
+third of a whole-program translation. A package analysed alone still
+lowers its import closure, so the top layer costs most and the
+package-by-package run is about 30× the whole program (2.9× faster with
+8 jobs). That is why a cold build seeds the cache from one
+whole-program analysis (T6).
