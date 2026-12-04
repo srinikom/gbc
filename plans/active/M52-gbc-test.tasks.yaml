@@ -156,7 +156,9 @@ tasks:
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13]
     acceptance:
       - "docs"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
-    evidence: []
+    evidence:
+      - "docs (fa12cc5): README Tests section (gbc test, its flags, parallel tests, reporting arguments, link to the scope) and command list; 0040 Implementation notes (M52) complete: scope (T1), file selection (T2), testing package and call sites (T3), discovery and runner (T4), examples (T5), benchmarks (T7), fuzz targets (T8), parallel tests (T6), fstest/iotest (T9, added), reporting arguments (T13, moved in), leak check (T10), go test parity (T11); docs/limitations.md and docs/testing.md updated with each task (T6, T8, T11, T13 entries checked)"
+      - "gbc usage text lists test's flags (-parallel N included); docs-only change: go vet ./... and the roadmap check green; make check at 934c1f2 green covers every code change of the milestone"
