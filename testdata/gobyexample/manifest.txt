@@ -13,6 +13,15 @@
 # wrong:PLAN    compiles and runs but prints something else (a known bug)
 # rejected:PLAN gbc cannot compile it until PLAN; compiling is an error (update this file)
 # go-fails      go build itself fails (json: encoding/json/v2 needs GOEXPERIMENT=jsonv2)
+#
+# Directives (M48 T24, re-run 2026-12-04): an example that a //gbc:
+# directive fixes gets the directive in its checked-in copy (no hints
+# file), and is listed here. `gbc translate` on every rejected: and
+# wrong: entry suggested no directive: each fails on a package GBC does
+# not provide (flag, net/http, log, regexp, crypto/sha256, ...), a
+# missing standard-library function or format verb, or a standard-library
+# signature (*os.File, ref[string] parameters of os, filepath and
+# syscall) that M40-M42 change. Edited copies: none.
 # no-main       no program to run (testing-and-benchmarking)
 arrays ok
 atomic-counters ok

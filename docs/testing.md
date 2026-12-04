@@ -306,6 +306,10 @@ README.md §Testing and `make help`. Fixture conventions:
   writing-files, temporary-files-and-directories, signals,
   environment-variables), so `make gobyexample` reports them as manifest
   updates; M40 owns those entries.
+  Re-run with directives (M48 T24, 2026-12-04): `make gobyexample`
+  green with 23 `rejected` entries, none fixable by a directive
+  (`gbc translate` suggests none; the manifest header lists the
+  causes), so no copy was edited.
 * `//gbc:` directives (0040, M48): `internal/directive` tests
   `TestPlacements` (each placement: declaration, type and value specs,
   struct field, interface method, statement, trailing and above),
