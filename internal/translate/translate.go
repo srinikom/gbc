@@ -234,6 +234,7 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 	t.checkUnsupported()
 	t.checkUnsupportedUses()
 	res := t.run()
+	t.dropMisplacedFixes(res)
 	t.hintFixes(res)
 	return res, t, nil
 }

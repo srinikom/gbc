@@ -130,3 +130,7 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: translator crash on a mutex region reading a map entry
 - Found by `make ecosystem` (M50 T11) on github.com/fatih/color (getCachedColor): planMutexes runs before infer, and mutBorrows wrote to the recursion-guard map infer creates, so the translator panicked with "assignment to entry in nil map". Fix: mutBorrows creates the map if it is nil. The program is now rejected with the ordinary move errors.
 - Regression: `TestMutexBeforeInfer` (internal/translate/mutexplan_test.go); `go test ./internal/translate` ok, go vet and gofmt clean.
+
+### 2026-12-04: no //gbc:clone suggestion on a declaration line
+- Found by `make ecosystem` (M50 T13) on BurntSushi/toml: "field borrows and cannot be stored in a slice or array (add //gbc:clone above line 26 ...)" where line 26 is `type byName []field` (also function signatures). The directive would be misplaced, so `gbc translate -w` inserted a directive that was then rejected ("//gbc:clone applies to a statement, not a type"). Fix: translate/stmtfix.go drops a //gbc:clone or //gbc:take suggestion (and the "or //gbc:clone above line N" alternative) when no statement inside a function body starts on that line.
+- Regression: `TestStmtFixOnDeclaration` (internal/translate/stmtfix_test.go; fails without the fix with 2 errors); `go test ./internal/translate ./internal/gosrc ./cmd/gbc` ok, go vet and gofmt clean.

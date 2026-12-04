@@ -1,0 +1,56 @@
+package translate
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestStmtFixOnDeclaration: a borrowing struct used in a slice type and
+// in a function signature gets no //gbc:clone suggestion there (no
+// statement starts on those lines, so the directive would be misplaced
+// and gbc translate -w inserted it anyway); the statement on line 13
+// keeps it. Found by make ecosystem (BurntSushi/toml, M50 T13).
+func TestStmtFixOnDeclaration(t *testing.T) {
+	src := `package main
+
+import "fmt"
+
+type field struct {
+	name  string
+	index []int
+}
+
+type byName []field
+
+func fields(ix []int) []field {
+	return []field{{name: "a", index: ix[:1]}}
+}
+
+func main() {
+	ix := []int{1, 2}
+	fmt.Println(len(fields(ix)), len(byName(nil)))
+}
+`
+	res, err := TranslateSources([]string{"m.go"}, map[string][]byte{"m.go": []byte(src)}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[int]bool{}
+	for _, e := range res.Errors {
+		suggests := e.Fix.Directive != "" || strings.Contains(e.Msg, "//gbc:clone")
+		lines[e.Pos.Line] = true
+		switch e.Pos.Line {
+		case 10, 12:
+			if suggests {
+				t.Errorf("line %d: a statement directive suggested on a declaration: %s (fix %+v)", e.Pos.Line, e.Msg, e.Fix)
+			}
+		case 13:
+			if e.Fix.Directive != "//gbc:clone" || e.Fix.Line != 13 {
+				t.Errorf("line 13: want the //gbc:clone fix, got %s (fix %+v)", e.Msg, e.Fix)
+			}
+		}
+	}
+	if !lines[10] || !lines[12] || !lines[13] {
+		t.Errorf("want errors on lines 10, 12 and 13, got %+v", res.Errors)
+	}
+}
