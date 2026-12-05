@@ -7,7 +7,8 @@
 - T3 done: //gbc:param f=sync, func(...)+sync, and inference of func(sync, ...) for parameters a wg.Go literal captures; -pin writes it.
 - T4 done: borrowed results in func specs (func(ref)ref, func(mut)mut, func(ref)view); literal returns lent; named callbacks adopted.
 - T5 done: ref[I, sync] in GBC and Go input (//gbc:param w=sync, inference for wg.Go-captured interface parameters).
-- Next: T6 (stdlib sort/slices/maps in Go with func specs; touches stdlib, which M41 is also changing: coordinate).
+- Rebased onto main f645639 (coordinator); T6 done: the comparison-function sorts of sort and slices are Go with func specs.
+- All six tasks done. Open: plan change request below (iterators yielding borrows). Close-out is a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -32,7 +33,7 @@
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-05 (T6): decision 6's iterators yielding borrows (//gbc:result borrows(x) on an iter.Seq[*T] / iter.Seq2[K, *V] result lowering to iter.Seq[ref[T]], for the returned literal and the consumer's range loop) were not implemented; the slices iterators and maps stay GBC. Proposed: a follow-up task (or plan) for that translator feature and the conversion of slices iterators and maps.
 
 ## Blockers
 - (none)
@@ -57,3 +58,7 @@
 
 ### Session: 2026-12-05, T5 (delegated)
 - T5: ref[I, sync] (types: refType, Identical, String, sendSync, Coercible, syncIfaceLend), translator syncIfaces + inference + hint; gbcsyntax/fail/sync_ifaces, run/sync_ifaces (tsan, sanitize), fail/sync_ifaces; iface_borrow_send updated. types/borrow/directive/translate, driver suites, vet, gofmt green.
+
+### Session: 2026-12-05, rebase + T6 (delegated)
+- Rebased the six M58 commits onto main f645639; conflicts only in ROADMAP.md (regenerated) and docs/testing.md / limitations.md (main's text kept, M58's added, counts recounted in the T6 commit). Coordinator accepted the three moved fail fixtures.
+- T6: sort and slices comparison sorts moved to Go with func specs; lowered output unchanged in signature. Verification: package tests, driver (467 PASS), sanitize, tsan green.

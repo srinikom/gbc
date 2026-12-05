@@ -32,8 +32,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 31 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 74 fail programs with 538 annotations (recounted
-  M60; every
+  "Fixtures in Go"), 74 fail programs with 565 annotations (recounted
+  M58; every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
@@ -270,8 +270,8 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 76 programs in Go, 335 `// ERROR category "message"`
-  annotations (M53 T6: their annotations are at the Go lines, a move Go
+* `testdata/fail/` — 76 programs in Go, 349 `// ERROR category "message"`
+  annotations (recounted M58; M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
   covering: callbacks retaining a borrow lent by a func spec, a named

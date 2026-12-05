@@ -9,9 +9,11 @@
 // results): the port of Go's insertion sort and symMerge ran 74% slower
 // (0030 decision 5, docs/performance.md "Generic sort (M29 T3)").
 //
-// Written in Go and lowered by go run ./stdlib/lower (M53 T3); the
-// generic Slice and SliceIsSorted, whose less functions receive element
-// borrows (func(a, b ref[T]) bool), are GBC (sort_gbc.go).
+// Written in Go and lowered by go run ./stdlib/lower (M53 T3). The
+// generic Slice and SliceIsSorted lend element borrows to less through a
+// func spec (//gbc:param less=func(ref,ref), M58,
+// docs/design/0048-func-type-directives.md): less is func(a, b ref[T])
+// bool in GBC.
 package sort
 
 import "slices"
@@ -491,5 +493,283 @@ func rotateIface(data Interface, a, m, b int) {
 func swapRangeIface(data Interface, a, b, n int) {
 	for i := 0; i < n; i++ {
 		data.Swap(a+i, b+i)
+	}
+}
+
+// Slice sorts the slice x given the provided less function. The sort is
+// not guaranteed to be stable.
+//
+//gbc:param less=func(ref,ref)
+func Slice[T any](x []T, less func(a, b *T) bool) {
+	n := len(x)
+	pdqsortLess(x, 0, n, bitsLen(n), less)
+}
+
+// SliceIsSorted reports whether the slice x is sorted according to less.
+//
+//gbc:param less=func(ref,ref)
+func SliceIsSorted[T any](x []T, less func(a, b *T) bool) bool {
+	for i := len(x) - 1; i > 0; i-- {
+		if less(&x[i], &x[i-1]) {
+			return false
+		}
+	}
+	return true
+}
+
+// ---- Go's pdqsort over a less function (sort/zsortfunc.go) ----
+
+//gbc:param less=func(ref,ref)
+func insertionSortLess[T any](data []T, a, b int, less func(a, b *T) bool) {
+	for i := a + 1; i < b; i++ {
+		for j := i; j > a && less(&data[j], &data[j-1]); j-- {
+			data[j], data[j-1] = data[j-1], data[j]
+		}
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func siftDownLess[T any](data []T, lo, hi, first int, less func(a, b *T) bool) {
+	root := lo
+	for {
+		child := 2*root + 1
+		if child >= hi {
+			return
+		}
+		if child+1 < hi && less(&data[first+child], &data[first+child+1]) {
+			child++
+		}
+		if !less(&data[first+root], &data[first+child]) {
+			return
+		}
+		data[first+root], data[first+child] = data[first+child], data[first+root]
+		root = child
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func heapSortLess[T any](data []T, a, b int, less func(a, b *T) bool) {
+	first := a
+	lo := 0
+	hi := b - a
+	for i := (hi - 1) / 2; i >= 0; i-- {
+		siftDownLess(data, i, hi, first, less)
+	}
+	for i := hi - 1; i >= 0; i-- {
+		data[first], data[first+i] = data[first+i], data[first]
+		siftDownLess(data, lo, i, first, less)
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func pdqsortLess[T any](data []T, a, b, limit int, less func(a, b *T) bool) {
+	maxInsertion := 12
+	wasBalanced := true
+	wasPartitioned := true
+	for {
+		length := b - a
+		if length <= maxInsertion {
+			insertionSortLess(data, a, b, less)
+			return
+		}
+		if limit == 0 {
+			heapSortLess(data, a, b, less)
+			return
+		}
+		if !wasBalanced {
+			breakPatternsLess(data, a, b)
+			limit--
+		}
+		pivot, hint := choosePivotLess(data, a, b, less)
+		if hint == decreasingHint {
+			reverseRangeLess(data, a, b)
+			pivot = (b - 1) - (pivot - a)
+			hint = increasingHint
+		}
+		if wasBalanced && wasPartitioned && hint == increasingHint {
+			if partialInsertionSortLess(data, a, b, less) {
+				return
+			}
+		}
+		if a > 0 && !less(&data[a-1], &data[pivot]) {
+			mid := partitionEqualLess(data, a, b, pivot, less)
+			a = mid
+			continue
+		}
+		mid, alreadyPartitioned := partitionLess(data, a, b, pivot, less)
+		wasPartitioned = alreadyPartitioned
+		leftLen, rightLen := mid-a, b-mid
+		balanceThreshold := length / 8
+		if leftLen < rightLen {
+			wasBalanced = leftLen >= balanceThreshold
+			pdqsortLess(data, a, mid, limit, less)
+			a = mid + 1
+		} else {
+			wasBalanced = rightLen >= balanceThreshold
+			pdqsortLess(data, mid+1, b, limit, less)
+			b = mid
+		}
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func partitionLess[T any](data []T, a, b, pivot int, less func(a, b *T) bool) (int, bool) {
+	data[a], data[pivot] = data[pivot], data[a]
+	i, j := a+1, b-1
+	for i <= j && less(&data[i], &data[a]) {
+		i++
+	}
+	for i <= j && !less(&data[j], &data[a]) {
+		j--
+	}
+	if i > j {
+		data[j], data[a] = data[a], data[j]
+		return j, true
+	}
+	data[i], data[j] = data[j], data[i]
+	i++
+	j--
+	for {
+		for i <= j && less(&data[i], &data[a]) {
+			i++
+		}
+		for i <= j && !less(&data[j], &data[a]) {
+			j--
+		}
+		if i > j {
+			break
+		}
+		data[i], data[j] = data[j], data[i]
+		i++
+		j--
+	}
+	data[j], data[a] = data[a], data[j]
+	return j, false
+}
+
+//gbc:param less=func(ref,ref)
+func partitionEqualLess[T any](data []T, a, b, pivot int, less func(a, b *T) bool) int {
+	data[a], data[pivot] = data[pivot], data[a]
+	i, j := a+1, b-1
+	for {
+		for i <= j && !less(&data[a], &data[i]) {
+			i++
+		}
+		for i <= j && less(&data[a], &data[j]) {
+			j--
+		}
+		if i > j {
+			break
+		}
+		data[i], data[j] = data[j], data[i]
+		i++
+		j--
+	}
+	return i
+}
+
+//gbc:param less=func(ref,ref)
+func partialInsertionSortLess[T any](data []T, a, b int, less func(a, b *T) bool) bool {
+	maxSteps := 5
+	shortestShifting := 50
+	i := a + 1
+	for j := 0; j < maxSteps; j++ {
+		for i < b && !less(&data[i], &data[i-1]) {
+			i++
+		}
+		if i == b {
+			return true
+		}
+		if b-a < shortestShifting {
+			return false
+		}
+		data[i], data[i-1] = data[i-1], data[i]
+		if i-a >= 2 {
+			for k := i - 1; k >= 1; k-- {
+				if !less(&data[k], &data[k-1]) {
+					break
+				}
+				data[k], data[k-1] = data[k-1], data[k]
+			}
+		}
+		if b-i >= 2 {
+			for k := i + 1; k < b; k++ {
+				if !less(&data[k], &data[k-1]) {
+					break
+				}
+				data[k], data[k-1] = data[k-1], data[k]
+			}
+		}
+	}
+	return false
+}
+
+func breakPatternsLess[T any](data []T, a, b int) {
+	length := b - a
+	if length >= 8 {
+		random := uint64(length)
+		modulus := nextPowerOfTwo(length)
+		idx := a + (length/4)*2 - 1
+		for i := 0; i < 3; i++ {
+			other := int(uint(xorshiftNext(&random)) & (modulus - 1))
+			if other >= length {
+				other -= length
+			}
+			data[idx+i], data[a+other] = data[a+other], data[idx+i]
+		}
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func choosePivotLess[T any](data []T, a, b int, less func(a, b *T) bool) (int, int) {
+	shortestNinther := 50
+	maxSwaps := 4 * 3
+	l := b - a
+	swaps := 0
+	i := a + l/4*1
+	j := a + l/4*2
+	k := a + l/4*3
+	if l >= 8 {
+		if l >= shortestNinther {
+			i = medianOfLess(data, i-1, i, i+1, &swaps, less)
+			j = medianOfLess(data, j-1, j, j+1, &swaps, less)
+			k = medianOfLess(data, k-1, k, k+1, &swaps, less)
+		}
+		j = medianOfLess(data, i, j, k, &swaps, less)
+	}
+	switch swaps {
+	case 0:
+		return j, increasingHint
+	case maxSwaps:
+		return j, decreasingHint
+	default:
+		return j, unknownHint
+	}
+}
+
+//gbc:param less=func(ref,ref)
+func order2Less[T any](data []T, a, b int, swaps *int, less func(a, b *T) bool) (int, int) {
+	if less(&data[b], &data[a]) {
+		*swaps = *swaps + 1
+		return b, a
+	}
+	return a, b
+}
+
+//gbc:param less=func(ref,ref)
+func medianOfLess[T any](data []T, a, b, c int, swaps *int, less func(a, b *T) bool) int {
+	a, b = order2Less(data, a, b, swaps, less)
+	b, c = order2Less(data, b, c, swaps, less)
+	a, b = order2Less(data, a, b, swaps, less)
+	return b
+}
+
+func reverseRangeLess[T any](data []T, a, b int) {
+	i := a
+	j := b - 1
+	for i < j {
+		data[i], data[j] = data[j], data[i]
+		i++
+		j--
 	}
 }

@@ -280,7 +280,8 @@ reported stale.
 
 ### 6. Iterators and named function types
 
-* **Iterators yielding borrows**: `//gbc:result borrows(x)` on a
+* **Iterators yielding borrows** (not implemented in M58; see the T6
+  notes): `//gbc:result borrows(x)` on a
   function or method whose result is `iter.Seq[*V]` or `iter.Seq2[K,
   *V]` (or `[]V` element views) lowers the yielded pointers to `ref[V]`
   borrowing `x` (`func (l ref[List]) All() iter.Seq[ref[string]]`). This
@@ -585,6 +586,22 @@ each(xs, k)                                          // error[send]: it calls cb
   mutex-guarded and plain values, an owned interface; tsan and
   ASan/UBSan green), `testdata/fail/sync_ifaces.go` (a `//gbc:shared`
   value, a value holding one, a parameter passed on).
+* **T6 (decision 6, standard library).** `sort.Slice`,
+  `sort.SliceIsSorted`, `slices.SortFunc`, `slices.IsSortedFunc` and
+  their pdqsort helpers moved from the gbc-tagged `sort_gbc.go` and
+  `slices_gbc.go` to the Go sources (`stdlib/gosrc/sort/sort.go`,
+  `stdlib/gosrc/slices/slices.go`) with `//gbc:param less=func(ref,ref)`
+  / `cmp=func(ref,ref)`; `go run ./stdlib/lower` regenerates
+  `stdlib/_src` with the same GBC signatures as before (compared line by
+  line); `sort_gbc.go` is gone. **Still GBC**, with the reason: the
+  `slices` iterators `All`, `Values`, `Backward` and their `copyable`
+  variants, `collectRef` and `sortedRef` (they yield or consume
+  `iter.Seq[ref[T]]`; decision 6's `//gbc:result borrows(s)` on an
+  `iter.Seq[*T]` result is not implemented: the translator does not yet
+  lower a yielded `*T` to `ref[T]` in the returned literal nor in the
+  consumer's range loop), and all of `maps` (its functions return such
+  iterators). `path/filepath.WalkDir` (a callback receiving a borrowed
+  path) could now use a func spec; not part of this plan.
 
 ## Unresolved questions
 

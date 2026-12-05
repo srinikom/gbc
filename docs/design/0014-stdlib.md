@@ -317,11 +317,15 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   Converted (wave 1): `cmp`, `unicode/utf8`, `unicode` (the table
   generator now writes `stdlib/gosrc/unicode/tables.go`), `strconv`,
   `strings`, `slices` and `sort`. In `slices` and `sort`, the functions
-  whose callbacks or iterators lend element borrows
-  (`func(a, b ref[T]) int`, `iter.Seq[ref[T]]`, the `copyable`
-  variants) stay GBC in a gbc-tagged file with no Go twin: Go cannot
-  spell their signatures, and a Go twin would lower differently. `maps`
-  stays GBC: all but one of its functions are of that kind.
+  whose iterators lend element borrows (`iter.Seq[ref[T]]`, the
+  `copyable` variants) stay GBC in a gbc-tagged file with no Go twin: Go
+  cannot spell their signatures, and a Go twin would lower differently.
+  The comparison-function sorts (`sort.Slice`, `sort.SliceIsSorted`,
+  `slices.SortFunc`, `slices.IsSortedFunc` and their pdqsort helpers)
+  are Go since M58 T6: a func spec (`//gbc:param cmp=func(ref,ref)`,
+  0048) lowers `cmp func(a, b *T) int` to `func(a ref[T], b ref[T])
+  int`. `maps` stays GBC: all but one of its functions return iterators
+  yielding borrows.
   Converted (wave 2, M53 T4): `io` (interface method modes pinned with
   `//gbc:param` and `//gbc:mut`), `path`, `path/filepath` (`WalkDir`,
   whose callback receives a borrowed path, stays GBC in `walk_gbc.go`)

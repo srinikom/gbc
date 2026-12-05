@@ -93,4 +93,11 @@ tasks:
     acceptance:
       - "the converted functions live in Go files under stdlib/gosrc; go run ./stdlib/lower regenerates stdlib/_src; TestLoweredCurrent and the stdlib differential tests pass"
       - "functions still needing GBC listed with the reason in 0048 notes and limitations.md"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "sort.Slice, sort.SliceIsSorted, slices.SortFunc, slices.IsSortedFunc and their pdqsort helpers moved to stdlib/gosrc/sort/sort.go and stdlib/gosrc/slices/slices.go with //gbc:param less=func(ref,ref) / cmp=func(ref,ref); sort_gbc.go removed; go run ./stdlib/lower regenerated stdlib/_src (the lowered signatures equal the former GBC ones, compared line by line); TestLoweredCurrent (go test ./stdlib/... ok, 75 s) and TestStdDifferentialSort pass"
+      - "still GBC, listed with the reason in 0048 T6 notes, 0014 and limitations.md: the slices iterators (All, Values, Backward, copyable variants, collectRef, sortedRef) and maps, because //gbc:result borrows on an iter.Seq[*T] result (decision 6) is not implemented; filed as a plan change request in progress"
+      - "rebased onto main f645639 first; verification on the rebased branch with T6: gofmt clean, go vet ./... ok, go test ./internal/types ./internal/borrow ./internal/directive ./internal/translate ./internal/gosrc ./stdlib/... ok; go test ./internal/driver -run 'FailFixtures|TestRunFixtures|GoCompat|GBCSyntax|StdDifferential' -count=1 -timeout 90m -v: ok, 467 '    --- PASS' lines, no FAIL; make sanitize and make tsan RUN='TestStdDifferentialSort|TestRunFixtures/(slices_library|sort_interface|sort_panic|std_sort)$' ok. Full make check: coordinator, on merge"
+      - "docs: 0048 T6 notes and decision 6 marked not implemented, 0014 (converted functions), limitations.md, stdlib package comments; testing.md recounted after the rebase (gbcsyntax fail 74/565, fail 76/349, run 152, translate 60, translate/fail 65/286)"
