@@ -215,3 +215,10 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-04: README said untagged GBC syntax is never an error
 - README's escape-hatch section said making untagged GBC syntax an error "is a later decision"; since 215784c `-strict` makes it an error (only the default is later). Doc fix; the behaviour's test is TestGBCSyntaxStrict (internal/gosrc).
+
+### 2026-12-04: GBC syntax reference (10c707d; human: "after the merge let's do that")
+- docs/gbc-syntax.md: one reference for the escape-hatch dialect, mirroring docs/directives.md: twin-file rules and the gbc-syntax warning (-strict, -gbc-syntax), tables for types, lifetimes, closures, interfaces, shared ownership and locks, iterators, built-ins, receivers, constraints and Drop (each with its Go equivalent and design doc), 10 complete examples plus a Go twin. Linked from README, docs/directives.md and docs/testing.md.
+- TestGBCSyntaxDocExamples (internal/driver): each gbc example compiled with -lang=gbc, run with the leak check (both runtimes when it starts goroutines), stdout compared with the text block after it; a missing output block fails; the Go twin is checked with go run (skipped with -short); examples must be gofmt'd. Confirmed to fail on a changed output, a missing block and a wrong twin output.
+- Found, not fixed:
+  * design docs disagree with the compiler: `view(x)` as a conversion in 0037/0038 is rejected ("view[T] is a type; create a view by slicing"); 0003 allows `copy(xs[1:], ys)` but the compiler requires `copy(mut(xs[1:]), ys)` (the slice-expression branch in internal/types/call.go is unreachable); 0023 still says type and lifetime parameters cannot be mixed, which 0026 lifted.
+  * bug: a `//go:build gbc` file with no GBC-only name, run by name (`gbc run d.go`), is detected as Go and checked against itself as its own twin ("the gbc twin d.go:7 declares show(s string), but this function lowers to show(s ref[string])"); `-lang=gbc` works.
