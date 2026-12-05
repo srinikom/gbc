@@ -156,35 +156,54 @@ Taken in the 2026-11-21 planning session.
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
-t := time.Date(2009, time.November, 10, 23, 0, 0, 0, time.UTC)
-fmt.Println(t)                          // 2009-11-10 23:00:00 +0000 UTC
-fmt.Println(t.Format(time.RFC3339), t.Weekday())
-loc, err := time.LoadLocation("America/New_York")
-
-timer := time.NewTimer(2 * time.Second)
-<-timer.C
-select {
-case res := <-c1:
-	fmt.Println(res)
-case <-time.After(1 * time.Second):
-	fmt.Println("timeout 1")
+func worker(ctx context.Context) {
+	<-ctx.Done()
 }
-ticker := time.NewTicker(500 * time.Millisecond)
-defer ticker.Stop()
 
-ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-defer cancel()
-go worker(clone(ctx))
-select {
-case <-ctx.Done():
-	fmt.Println(ctx.Err())
+func main() {
+	t := time.Date(2009, time.November, 10, 23, 0, 0, 0, time.UTC)
+	fmt.Println(t) // 2009-11-10 23:00:00 +0000 UTC
+	fmt.Println(t.Format(time.RFC3339), t.Weekday())
+
+	c1 := make(chan string, 1)
+	timer := time.NewTimer(10 * time.Millisecond)
+	<-timer.C
+	select {
+	case res := <-c1:
+		fmt.Println(res)
+	case <-time.After(10 * time.Millisecond):
+		fmt.Println("timeout 1")
+	}
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	go worker(ctx) // Go keeps using ctx: a cloned handle
+	select {
+	case <-ctx.Done():
+		fmt.Println(ctx.Err()) // context deadline exceeded
+	}
 }
 ```
 
+`gbc run` prints what `go run` prints. In the inferred form (`gbc
+translate -emit-gbc`) the goroutine gets `go worker(clone(ctx))` (a
+`Context` is a cloneable interface, 0039) and the layout is borrowed,
+`t.Format(&time.RFC3339)`.
+
 ## Rejected examples
 
+Go input clones a context or timer channel that Go keeps using, so these
+rejections show only in the escape-hatch dialect (a `//go:build gbc`
+file):
+
 ```go
+//go:build gbc
+
 ctx := context.Background()
 go worker(ctx)
 use(ctx)                     // error[move]: use of moved value: ctx (clone it: clone(ctx))

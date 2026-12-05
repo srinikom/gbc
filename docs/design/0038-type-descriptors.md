@@ -66,32 +66,62 @@ Taken in the 2026-11-21 planning session.
 
 ## Accepted examples
 
+Not implemented yet (M42 is queued): today `gbc run` rejects this
+program ("cannot find package \"encoding/json\"", "struct tag is not
+supported by GBC"). User code is Go (since M53); the output shown is `go
+run`'s, which GBC must match:
+
 ```go
 type response2 struct {
 	Page   int      `json:"page"`
 	Fruits []string `json:"fruits"`
 }
-res := response2{Page: 1, Fruits: []string{"apple", "peach"}}
-b, _ := json.Marshal(&res)
-fmt.Println(string(b))           // {"page":1,"fruits":["apple","peach"]}
-var r2 response2
-if err := json.Unmarshal(view(b), mut(r2)); err != nil {
-	panic(err)
-}
-var dat map[string]any
-json.Unmarshal(view(byt), mut(dat))
-num := dat["num"].(float64)
 
-t1 := template.Must(template.New("t1").Parse("Value: {{.}}\n"))
+type T struct{ f func() }
+
+func main() {
+	res := response2{Page: 1, Fruits: []string{"apple", "peach"}}
+	b, _ := json.Marshal(&res)
+	fmt.Println(string(b)) // {"page":1,"fruits":["apple","peach"]}
+	var r2 response2
+	if err := json.Unmarshal(b, &r2); err != nil {
+		panic(err)
+	}
+	fmt.Println(r2.Fruits) // [apple peach]
+	byt := []byte(`{"num":6.13}`)
+	var dat map[string]any
+	if err := json.Unmarshal(byt, &dat); err != nil {
+		panic(err)
+	}
+	num := dat["num"].(float64)
+	fmt.Println(num) // 6.13
+
+	t1 := template.Must(template.New("t1").Parse("Value: {{.}}\n"))
+	t1.Execute(os.Stdout, "some text") // Value: some text
+
+	_, err := json.Marshal(&T{})
+	fmt.Println(err) // json: unsupported type: func(), at run time as in Go
+}
+```
+
+The calls in the GBC form the translator produces (decision 7):
+
+```go
+b, _ := json.Marshal(&res)
+if err := json.Unmarshal(view(b), mut(r2)); err != nil { ... }
+json.Unmarshal(view(byt), mut(dat))
 t1.Execute(mut(os.Stdout), &"some text")
 ```
 
 ## Rejected examples
 
+In the escape-hatch dialect (a `//go:build gbc` file; Go input's
+`&r2` is translated to `mut(r2)`):
+
 ```go
+//go:build gbc
+
 json.Unmarshal(view(b), &r2)     // error: Unmarshal needs mut[any] (borrow the target with mut(r2))
-type T struct{ f func() }
-json.Marshal(&T{})               // error at run time as in Go: json: unsupported type: func()
 ```
 
 ## Ownership invariants

@@ -66,31 +66,50 @@ embed in all three forms).
 
 ## Accepted examples
 
-```go
-f, err := os.CreateTemp("", "sample")
-check(err)
-defer os.Remove(f.Name())
-dir, _ := os.MkdirTemp("", "d")
-p := filepath.Join(dir, "a", "b.txt")
-_ = filepath.WalkDir(dir, func(path ref[string], d fs.DirEntry, err error) error {
-	fmt.Println(*path, d.IsDir())
-	return nil
-})
+Go (since M53):
 
+```go
 //go:embed folder/single_file.txt
 var fileString string
+
 //go:embed folder/*.hash
 var folder embed.FS
 
-out, err := exec.Command("date").Output()
-cmd := exec.Command("grep", "hello")
-in, _ := cmd.StdinPipe()
-outp, _ := cmd.StdoutPipe()
+func main() {
+	f, err := os.CreateTemp("", "sample")
+	check(err)
+	defer os.Remove(f.Name())
+	dir, _ := os.MkdirTemp("", "d")
+	defer os.RemoveAll(dir)
+	p := filepath.Join(dir, "a", "b.txt")
+	check(os.MkdirAll(filepath.Dir(p), 0o755))
+	check(os.WriteFile(p, []byte("x"), 0o644))
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(dir, path)
+		fmt.Println(rel, d.IsDir())
+		return nil
+	})
+	fmt.Print(fileString)
+	h, _ := folder.ReadFile("folder/file1.hash")
+	fmt.Print(string(h))
 
-sigs := make(chan os.Signal, 1)
-signal.Notify(clone(sigs), syscall.SIGINT, syscall.SIGTERM)
-sig := <-sigs
+	out, err := exec.Command("echo", "hi").Output()
+	check(err)
+	fmt.Print(string(out))
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGUSR1)
+	check(syscall.Kill(os.Getpid(), syscall.SIGUSR1))
+	sig := <-sigs
+	fmt.Println(sig) // user defined signal 1
+}
 ```
+
+`gbc run` prints what `go run` prints. In the inferred form (`gbc
+translate -emit-gbc`) the walk function takes `path ref[string]`
+(`filepath.WalkDir(&dir, func(path ref[string], d fs.DirEntry, err
+error) error {...})`), and `signal.Notify(clone(sigs),
+syscall.SIGUSR1)` passes a cloned handle (decision 7).
 
 ## Rejected examples
 
@@ -104,6 +123,7 @@ var b []byte = load()
 
 cmd := exec.Command("ls")
 w := cmd.Stdout               // error[move]: cannot move out of cmd.Stdout (borrow it)
+                              // (escape-hatch dialect only: Go input borrows it)
 ```
 
 ## Ownership invariants

@@ -71,7 +71,16 @@ values are handles, keep working.
 
 ## Accepted examples
 
+`cloneable` has no Go form: a user-declared cloneable interface is
+written in the escape-hatch dialect (a `//go:build gbc` file;
+docs/limitations.md, "Go input cannot state these GBC constructs"). Go
+code uses the library's cloneable interfaces as Go does, and the
+translator inserts the `clone` (`go worker(ctx)` becomes `go
+worker(clone(ctx))`, 0035's Go example).
+
 ```go
+//go:build gbc
+
 type Shape interface {
 	cloneable
 	Area() float64
@@ -94,7 +103,11 @@ s, ok := x.(Shape)     // ok: Sq is cloneable
 
 ## Rejected examples
 
+Escape-hatch dialect:
+
 ```go
+//go:build gbc
+
 type F struct{ f *os.File }          // has Drop through *os.File
 func (F) Area() float64 { return 0 }
 var s Shape = &F{}  // error[type]: cannot use &F{...} (type *F) as Shape value in variable declaration: F does not implement Shape (F is not cloneable: os.File has a Drop method)

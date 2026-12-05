@@ -55,28 +55,49 @@ Taken in the 2026-11-21 planning session (local types in the compiler).
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
+type argError struct{ arg int }
+
+func (e *argError) Error() string { return fmt.Sprint(e.arg, " bad") }
+
+func f(n int) (int, error) { return 0, &argError{n} }
+
 func main() {
 	type Person struct {
 		name string
 		age  int
 	}
 	people := []Person{{"Jax", 37}, {"TJ", 25}}
-	slices.SortFunc(mut(people[:]), func(a, b ref[Person]) int { return cmp.Compare(a.age, b.age) })
+	slices.SortFunc(people, func(a, b Person) int { return cmp.Compare(a.age, b.age) })
 	fmt.Printf("%T\n", people[0]) // main.Person
 
 	b := [...]int{100, 3: 400, 500} // [100 0 0 400 500]
 	names := []string{2: "c"}       // ["" "" "c"]
 	p := new(42)                    // *int
 	*p++
+	fmt.Println(people, b, len(names), *p)
 
 	_, err := f(42)
-	if ae, ok := errors.AsType[argError](&err); ok {
-		fmt.Println(ae.arg)
+	if ae, ok := errors.AsType[*argError](err); ok {
+		fmt.Println(ae.arg) // 42
 	}
 	m := map[string]int{"k1": 7}
-	clear(mut(m))
+	clear(m)
+	fmt.Println(len(m)) // 0
 }
+```
+
+`gbc run` prints what `go run` prints. In the inferred form (`gbc
+translate -emit-gbc`) the comparison takes `func(a ref[Person], b
+ref[Person]) int`, the sort `mut(people[:])`, the assertion
+`errors.AsType[argError](&err)` and the clear `clear(mut(m))`. A local
+generic type holding a reference uses the escape-hatch dialect (a
+`//go:build gbc` file):
+
+```go
+//go:build gbc
 
 func Map[T, U any](xs view[T], f func(ref[T]) U) []U {
 	type pair struct{ in ref[T]; out U } // uses T: hoisted generic
@@ -92,11 +113,16 @@ func main() {
 	func (t T) M() {}                // syntax error, as in Go: no methods on local types
 }
 
-rs := [3]Res{1: {"b"}}             // Res has Drop: error: element type Res has no zero value; give every index
+type Res struct{ name string }
+
+//gbc:drop
+func (r *Res) Drop() {}
+
+rs := [3]Res{1: {"b"}}             // Res has Drop: main.go:11:8: error[translate]: cannot translate: element type Res has no zero value; give every index
 a := [2]int{0: 1, 0: 2}            // error: duplicate index 0 in array literal (Go's message)
 
 var rs []Res
-clear(mut(rs[:]))                  // error: element type Res has no zero value
+clear(rs)                          // error: element type Res has no zero value
 ```
 
 ## Ownership invariants

@@ -61,7 +61,47 @@ that backstop.
 
 ## Accepted examples
 
+Go (since M53): a `//gbc:shared sync` type is locked with
+`LockChecked` around each statement that uses it (decision 5):
+
 ```go
+//gbc:shared sync
+type Totals struct{ n int }
+
+func (t *Totals) Get() int { return t.n }
+
+func main() {
+	t := &Totals{}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			t.n++ // locked and released within the statement
+		}()
+	}
+	wg.Wait()
+	fmt.Println(t.Get()) // 4
+}
+```
+
+`gbc translate -emit-gbc` prints `t := arc(mutex(Totals{}))` and, for
+each statement, `_r := t.LockChecked(); _r.n++; _r.Unlock()`. A
+statement that would lock the same type again is rejected before it
+can panic (`func (t *Totals) Bump(u *Totals) { t.n += u.Get() }` called
+as `t.Bump(t)`):
+
+```
+main.go:14:2: error[translate]: cannot translate: t is locked for this statement (Totals is //gbc:shared sync) and this code may lock a Totals again (deadlock): read what it needs from t in an earlier statement
+```
+
+`mutex[T]` values and `LockChecked` written by hand have no Go form
+(docs/limitations.md, "Go input cannot state these GBC constructs");
+in the escape-hatch dialect (a `//go:build gbc` file):
+
+```go
+//go:build gbc
+
 m := mutex(Totals{})
 g := m.LockChecked()
 g.n++
@@ -73,7 +113,11 @@ m.LockChecked().n++           // locked and released within the statement
 
 ## Rejected examples
 
+Escape-hatch dialect:
+
 ```go
+//go:build gbc
+
 rw := rwmutex(1)
 rw.LockChecked()              // type error: rwmutex has Lock and RLock
 c := cell(1)
