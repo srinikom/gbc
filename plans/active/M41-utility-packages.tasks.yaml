@@ -117,8 +117,15 @@ tasks:
     acceptance:
       - "differential test vs Go for prefixes and flags (time fields by shape)"
       - "run fixture logging to a bytes.Buffer and to os.Stdout"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/log: format.go (Go: flags, Go's itoa and header format, lowered) and logger_gbc.go (GBC: Logger[a lifetime] holding ref[io.Writer, a] with New, Print*/Fatal*/Panic*/Output as //gbc:callsite methods, SetOutput, Writer, SetPrefix, Prefix, SetFlags, Flags; the standard logger's prefix and flags in a mutex global, writing to os.Stderr, with the same functions except SetOutput/Writer/Default); log added to stdlib/lower Packages and the translator's stdPkgs; TestLoweredCurrent ok"
+      - "TestStdDifferentialLog (internal/driver/stdlib_godiff_log_test.go): ok; standard logger with 11 flag combinations (Ldate, Ltime, Lmicroseconds, LUTC, Lshortfile, Llongfile, Lmsgprefix) and prefixes, Print/Printf/Println/Output, Loggers on os.Stdout and on a bytes.Buffer (read while borrowed, SetOutput to os.Stdout), Fatal/Fatalf/Fatalln (exit 1) and Panic/Panicf/Panicln (recovered) by argument; times compared by shape, everything else exactly; the flag test now shares goDiffProgram (stdlib_godiff_prog_test.go)"
+      - "run fixture testdata/run/std_log (Logger to os.Stdout with Lshortfile, Logger to a bytes.Buffer, 4 goroutines logging through the standard logger while main sets its prefix): equals go run; make tsan RUN='TestRunFixtures/^std_log$': ok"
+      - "make sanitize RUN='TestStdDifferentialLog|TestStdDifferentialFlag|TestRunFixtures/^std_log$': ok; go test ./internal/translate ./stdlib/lower: ok; gofmt -l empty; go vet ./internal/... ./stdlib/... clean; roadmap check ok; full make check: coordinator, on merge"
+      - "docs: 0014 log row, 0037 'As implemented (T9, log)', limitations (standard logger output, Llongfile, slice literal to ...any outside fmt), testing.md (run fixtures 129, TestStdDifferentialLog)"
   - id: T10
     description: "log/slog: Logger, New, Default, Info/Warn/Error/Debug, With, Group, Attr constructors, Level, HandlerOptions (Level), TextHandler and JSONHandler; struct values printed with %+v until M42"
     deps: [T9]

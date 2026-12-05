@@ -266,6 +266,16 @@ decisions above change as follows; the rest stands.
   formats attribute values of basic types, `error`, `time.Time`,
   `time.Duration` and `fmt.Stringer` like Go; struct values wait for
   M42 descriptors (printed with `%+v`).
+  *As implemented (T9, log):* `Logger[a lifetime]` holds
+  `ref[io.Writer, a]` (written in GBC in `log`'s gbc-tagged file; the
+  header formatting is Go's, lowered). `log.New(&buf, ...)` borrows the
+  buffer shared, so the program may read it while the logger lives
+  (`bytes.Buffer` is behind a mutex). The standard logger's prefix and
+  flags are a mutex global and it writes to `os.Stderr`: `SetOutput`,
+  `Writer` and `Default` of the standard logger are not provided (an
+  owned `io.Writer` in a global would need `os.Stdout` moved). The
+  logging functions are call-site functions; `Llongfile` prints the
+  same base name as `Lshortfile`, and `Output`'s calldepth is ignored.
 * **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
   reference-like values only). *As implemented (T11):* `%p` takes a
   box, reference, `rc`/`arc`, slice or view (its elements), map or

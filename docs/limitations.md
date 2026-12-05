@@ -363,6 +363,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   a handle: its address cannot be taken elsewhere. `CommandLine`,
   `Usage`, `SetOutput`, `Var`/`Func`/`TextVar` (custom `flag.Value`s),
   `Lookup` and `Visit` are not provided.
+  `log`: the standard logger writes to standard error only
+  (`log.SetOutput`, `log.Writer`, `log.Default` are not provided;
+  `log.New` loggers take any writer). `Llongfile` prints the file's
+  base name, as `Lshortfile`; `Output`'s calldepth is ignored (the
+  position is that of the call). A slice or map literal passed to a
+  `...any` parameter of a function other than fmt's (`l.Printf("%v",
+  []int{1})`) is not translated ("interface values own a heap
+  value"): format it with `fmt.Sprint` first.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

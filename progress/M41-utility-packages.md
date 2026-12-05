@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T11 (fmt %E %G %p) done. Next: T9 (log); T4 (regexp) is taken after T5-T11 for its size.
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T9 (log), T11 (fmt %E %G %p) done. Next: T10 (log/slog); T4 (regexp) is taken after T5-T11 for its size.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -16,6 +16,8 @@
 - 2026-12-05 (T6): math/rand: Float32 and v2's generic N are not provided (GBC has no float32; GBC generics cannot convert a type parameter); the float32 ziggurat tables are float64s holding float32 values with float32 rounding emulated (f32), so NormFloat64/ExpFloat64 match Go. A Rand calls Source64.Uint64 only for NewSource's source (a type assertion only borrows; a mutating Uint64 cannot be called through it).
 
 - 2026-12-05 (T8): flag's Ptr[T] is constrained to the flag kinds' type set (Get clones; T any cannot); Go's behaviour of storing the parsed value (0 or the range limit) when Set fails is kept; the command-line set is unexported (no CommandLine/Usage/SetOutput), with usage text on standard error.
+
+- 2026-12-05 (T9): log.Logger is Logger[a] borrowing its io.Writer (as bufio.Writer), written in GBC in a gbc-tagged file; the standard logger writes to os.Stderr only (log.SetOutput/Writer/Default not provided: the global cannot own os.Stdout); Llongfile prints the call site's base name.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -43,3 +45,4 @@
 - T7: math.Modf/Pow10, io.ReadFull/ReadAtLeast (the only io change: additions), runtime.GOOS/GOARCH (variables), strings.Reader and strings.Replacer; matched Go first time after ownership fixes (strings parameters are borrows: //gbc:param s=own where kept).
 - T8: flag in Go (Go's parsing, errors and usage text) with a gbc-tagged Ptr[T] over arc[mutex[T]]; translator lowering in internal/translate/flagptr.go (*p -> Get/Set, XxxVar(&v) -> v.Share(), bound v -> handle) with reports for other uses; Go by Example command-line-flags and -subcommands match Go. Note: Go evaluates `*i` in `Println(f(), *i, g())` after the calls (unspecified order); the test avoids relying on it.
 - T11 (taken before T9-T10: independent and small): %E/%G and %p; operand-role markers in fmtCall were letters ('E' marked the %w operand), now constants.
+- T9: log matched Go first time once Sprint results were bound to variables (a call result cannot be borrowed in place in GBC syntax). Translator gap found: a slice literal passed to `...any` of a non-fmt function (log's Printf) is rejected ("interface values own a heap value"); documented in limitations.

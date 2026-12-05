@@ -1,0 +1,6 @@
+out: std_log.go:19: hello 42
+out: 3 items
+buffer: [buf] first
+[buf] second
+31 true 0
+p1  0
