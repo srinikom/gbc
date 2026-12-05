@@ -33,7 +33,7 @@
 - (none)
 
 ## Plan change requests
-- 2026-12-05 (T6): decision 6's iterators yielding borrows (//gbc:result borrows(x) on an iter.Seq[*T] / iter.Seq2[K, *V] result lowering to iter.Seq[ref[T]], for the returned literal and the consumer's range loop) were not implemented; the slices iterators and maps stay GBC. Proposed: a follow-up task (or plan) for that translator feature and the conversion of slices iterators and maps.
+- 2026-12-05 (T6): decision 6's iterators yielding borrows (//gbc:result borrows(x) on an iter.Seq[*T] / iter.Seq2[K, *V] result lowering to iter.Seq[ref[T]], for the returned literal and the consumer's range loop) were not implemented; the slices iterators and maps stay GBC. Proposed: a follow-up task (or plan) for that translator feature and the conversion of slices iterators and maps. **Approved 2026-12-05** (delegation, coordinator): new task T7.
 
 ## Blockers
 - (none)

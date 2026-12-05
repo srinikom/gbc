@@ -151,3 +151,4 @@ and fields; `mut[I]` thread-safe variants and explicit lifetimes with
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | T6's iterator part (iterators yielding borrows, slices iterators and maps in Go) split into a new T7 (progress request of 2026-12-05) | the human's delegation of 2026-12-05 (coordinator) |
