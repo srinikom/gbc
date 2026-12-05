@@ -395,6 +395,11 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 			return true, false
 		}
 		switch {
+		case from.Kind == Box && Borrows(from):
+			// *S[a] (0052 decision 5): a lifetime-free interface cannot
+			// hold borrowed data
+			c.errorf(e.Pos(), diag.Lifetime, "cannot use %s (type %s) as %s value in %s: its value borrows, and an owned interface value cannot hold borrowed data", exprStr(e), from, to, ctx)
+			return true, false
 		case from.Kind == Box && !IsIface(stripBoxes(from)):
 			dyn := stripBoxes(from)
 			if ok, why := Implements(dyn, to); !ok {

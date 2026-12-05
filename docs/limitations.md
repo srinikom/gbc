@@ -322,7 +322,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   local, M68; otherwise a `maybe`/`mutmaybe` field, 0052 decision 4b,
   holds owned or borrowed data at run time: numeric or boolean elements
   only, a field declared alone in a non-generic struct, never appended
-  to, the struct never copied), not stored in containers; reference results; `&xs[i]`-or-`nil` results
+  to, the struct never copied; a `*S` field every literal sets to a new
+  `&S{...}` and nothing assigns is a box `*S[a]`, M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of
@@ -721,7 +722,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   value, and a closure cannot call it on a captured variable; a borrowing
   struct may not hold a reference to another borrowing value, nor `func`
   fields or arrays of references; references cannot be stored in slices,
-  maps, boxes or owned interfaces; no outlives constraints (`b: a`);
+  maps, boxes (except `*S[a]`, a box of a non-generic borrowing struct,
+  M68; one loan set per box, not per lifetime position) or owned
+  interfaces; no outlives constraints (`b: a`);
   function types, closures and interface methods always elide lifetimes
   (results borrow from all reference arguments, a closure cannot store
   one captured variable's data into another); methods whose parameters

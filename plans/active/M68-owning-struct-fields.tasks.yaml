@@ -95,7 +95,16 @@ tasks:
     acceptance:
       - "GBC-syntax run and fail fixtures: a box of a borrowing struct as local, parameter, result and field; rejected in slices, maps, globals, owned interfaces; the box keeps its buffer borrowed"
       - "translate fixture and adversarial case"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "types: *S[a] of a non-generic borrowing struct allowed where S[a] is (check.go boxOfBorrowing, expr.go &S{...}); Borrows/Lifetimes look through boxes; fields of borrowing structs must name its lifetimes; lifetime-free interfaces reject it (iface.go). Borrow checker: a box holds one loan set (union of positions; sound, less precise than the description's per-position sets: progress Decisions, 0052 T6 notes)"
+      - "testdata/gbcsyntax/run/borrow_boxes.go (+ .out): box as local, moved, parameter, field of a borrowing struct, early exit, panic; leak-free; output equals the equivalent Go program in its trailing comment (diffed)"
+      - "testdata/gbcsyntax/fail/borrow_boxes_types.go (struct field without lifetimes, unnamed lifetimes, global, slice, map, any/error, goroutine and owning closure captures, type argument, clone) and borrow_boxes.go (buffer written while the box lives, returned box of a local, field outliving its buffer, copy read out of the box, mutable box, moved box); adversarial_gbc.go boxUAF, boxEscape"
+      - "translator (internal/translate/boxfields.go): a *S field every literal sets to a new &S{...} and nothing assigns becomes *S[a], its struct P[a] (fixpoint); testdata/translate/struct_boxes.go (Parser owning a Lexer box, Driver owning a Parser box; TestTranslateRun passes: output equals go run, leak-free); testdata/translate/fail/struct_boxes.go; testdata/fail/struct_boxes.go (checker side)"
+      - "go test ./internal/translate -count=1: all pass except struct_boxes fail fixture, then fixed and rerun (TestTranslateFail/struct_boxes ok); go test ./internal/types ./internal/borrow ./internal/gosrc: ok; go test ./internal/driver -run 'TestFailFixtures|TestGoCompat|TestGBCSyntax' -count=1: ok; -run 'TestDocExamples|TestGBCSyntaxDocExamples': ok; GBC_SANITIZE=1 go test -count=1 ./internal/driver -run TestGBCSyntaxRunFixtures/borrow_boxes: ok; full make check: coordinator, on merge"
+      - "survey after T6: unchanged from T5 (image's 25 are &RGBA{...} returned as Image interfaces: T7)"
   - id: T7
     description: "Types and borrow checker: I[a] owned interface values of borrowing structs (decision 6); translator emits them for interface results and variables receiving a borrowing struct"
     deps: [T6]

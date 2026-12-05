@@ -441,6 +441,8 @@ type translator struct {
 	defInits    map[*ast.DeclStmt]*defInit
 	// hoisted owning stores into borrowing fields (0052 decision 4a)
 	hoisted map[ast.Expr]bool
+	// &S{...} stored into a box field of another struct (boxfields.go)
+	boxStores map[*ast.UnaryExpr]boxStore
 	// 0052 decision 3 (boxlocals.go): functions returning *S that return
 	// S by value, variables holding such a value where Go holds *S, the
 	// &S{...} and *x whose operator goes

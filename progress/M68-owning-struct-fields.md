@@ -6,20 +6,23 @@
 - T3 done: owning stores at constructions of local structs hoisted into locals the fields borrow (decision 4a); `type S T` written with T's fields; parameters stored into mutview fields borrowed mutably. encoding/binary passes the borrowing-struct gate.
 - T4 done: GBC types `maybe[T, a]` / `mutmaybe[T, a]` in types, IR, borrow checker and codegen (decision 4b).
 - T5 done: the translator emits maybe/mutmaybe fields where hoisting does not apply (image's `Pix`).
-- Next: T6 (`*S[a]` boxes), T7, T8.
+- T6 done: `*S[a]` boxes of borrowing structs in types and checker; the translator emits box fields (`lx *Lexer[a]`).
+- Next: T7 (`I[a]` interface values), T8.
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 |
-|---|---|---|---|---|---|---|
-| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 |
-| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
-| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
-| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 |
-| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
-| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
-| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 |
+| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 |
+|---|---|---|---|---|---|---|---|
+| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 |
+| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
+| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
+| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 |
+| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
+| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
+| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 | 26 / 25 |
+
+T6 notes: unchanged; the surveyed packages' boxes of borrowing structs are returned as interfaces (T7) or are self-referential (plan change request).
 
 T5 notes: image's 25 are `&RGBA{...}`-style boxes returned into `Image` interfaces (T6/T7); `Pix` no longer reported.
 
@@ -58,6 +61,10 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T5): a local initialized by `make` or a literal and stored into a literal returned by its function counts as an owning store (it moves in; the checker rejects any other use of it).
 - 2026-12-05 (T5): a copy of a struct with a maybe field is rejected in the translator ("may own the array of its field"), as for `mut` fields; Go's copies share the array.
 - 2026-12-05 (T5): fixtures that showed "both owns and borrows" for `[]byte` (`fail/borrowing.go`, `suggest/stored.go`) now use `[]string`, which stays rejected.
+- 2026-12-05 (T6): a box holds one loan set (the union of its struct's lifetime positions), not one per position as the task description says: sound, less precise (a `*S[a, b]` parameter cannot return `b`'s data alone); per-position box sets left open (0052 T6 notes).
+- 2026-12-05 (T6): boxes only of non-generic borrowing structs; a box of a borrowing struct in a lifetime-free interface is a lifetime error (T7 adds `I[a]`).
+- 2026-12-05 (T6): the translator emits box fields only (a `*S` field every literal sets to a new `&S{...}`, never assigned); a `*S` result copied by callers keeps T2's rejection; such structs' constructors elide lifetimes.
+- 2026-12-05 (T6): `lifetime_annots_types.go`'s `var b *U` is no longer an error (decision 5 allows `*U` where U is).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -86,3 +93,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - maybe/mutmaybe kinds in types (resolution, coercions, re-slice), IR (conversion and re-slice builtins), borrow checker (read-only maybe elements, no move-out, lifetime positions) and codegen ({ptr, len, own}); GBC-syntax run fixture (equals the equivalent Go program), two fail fixtures, three adversarial cases; sanitize green. Survey after T4 (table).
 ### Session: 2026-12-05, implementation (T5)
 - Translator maybe fields (maybefields.go): eligibility, owning stores incl. returned fresh locals, elided method results, copy rejection; translate run and fail fixtures, a Go fail fixture for the checker's side; struct_hoist/borrowing/stored fixtures updated. Survey: image 36 -> 26.
+### Session: 2026-12-05, implementation (T6)
+- `*S[a]` in types (Borrows/Lifetimes through boxes, field lifetimes required, owned interfaces rejected), checker unchanged beyond that (one loan set per box, verified on multi-lifetime probes); translator box fields (boxfields.go) with a fixpoint; GBC-syntax run/fail fixtures, adversarial cases, translate run/fail fixtures, Go fail fixture.

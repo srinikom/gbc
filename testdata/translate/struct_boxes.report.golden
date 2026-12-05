@@ -1,0 +1,12 @@
+GBC decisions:
+  struct_boxes.go:11: type Lexer[a lifetime] struct { src view[byte, a]; pos int }
+  struct_boxes.go:16: func (l mut[Lexer[a]]) next() byte
+  struct_boxes.go:22: func (l ref[Lexer[a]]) more() bool
+  struct_boxes.go:24: type Parser[a lifetime] struct { lx *Lexer[a]; seen int }
+  struct_boxes.go:29: func NewParser(src view[byte]) Parser
+  struct_boxes.go:33: func (p mut[Parser[a]]) step() byte
+  struct_boxes.go:38: type Driver[a lifetime] struct { p *Parser[a]; name string }
+  struct_boxes.go:43: func (d mut[Driver[a]]) run() int
+  struct_boxes.go:51: func main()
+
+ok: translates with no directives needed

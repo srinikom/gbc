@@ -627,9 +627,9 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 			if t.Kind == Invalid {
 				return invalid
 			}
-			if containsRef(t) {
-				// &S{...} of a borrowing struct boxes borrowed data, which the
-				// borrow checker does not track through a box (0008)
+			if containsRef(t) && !boxOfBorrowing(t) {
+				// &S{...} of a borrowing struct is a box holding its loans
+				// (*S[a], 0052 decision 5); other references are not boxed
 				c.noRefInside(t, e.Pos(), "a box")
 				return invalid
 			}

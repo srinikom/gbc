@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
-and 4 implemented (M68 T1-T5). Plan:
+4 and 5 implemented (M68 T1-T6). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -427,3 +427,35 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   leak-free), `translate/fail/struct_maybe.go`; `fail/borrowing.go` and
   `suggest/stored.go` now use `[]string` fields so they still show the
   "both owns and borrows" rejection and its `//gbc:clone` suggestion.
+
+## Implementation notes (M68 T6)
+
+* Types: `*S[a]` (S a non-generic borrowing struct) is allowed where
+  `S[a]` is: locals, parameters, results and fields of borrowing structs
+  (which must name its lifetimes, `*S[a]`). Slices, maps, channels,
+  globals, type arguments and owning closures reject it as they reject
+  `S`; converting it to a lifetime-free interface is rejected ("its value
+  borrows, and an owned interface value cannot hold borrowed data", the
+  `I[a]` values of decision 6 are T7). `types.Borrows` and
+  `types.Lifetimes` look through boxes. Generic borrowing structs are not
+  boxed yet.
+* Borrow checker: a box holds **one** loan set, the union of its
+  struct's positions (a box of `S[a, b]` is treated as borrowing from
+  both a and b). This is sound and less precise than 0049's per-position
+  sets: a function taking `*S[a, b]` cannot return data of `b` alone
+  (rejected as borrowing from a). Per-position sets for boxes are left
+  open.
+* Translator (`internal/translate/boxfields.go`): a `*S` field of a
+  non-generic struct P with its own field list, declared alone, that
+  every literal of P sets to a new `&S{...}` and nothing assigns (no
+  `p.f = ...`, `&p.f`, `var p P`), S non-generic with one lifetime,
+  becomes `*S[a]` and P a borrowing struct `P[a]`, repeated until no
+  change (a box of a promoted struct). Such P's constructors elide their
+  lifetimes. A `*S` result copied by callers stays rejected (T2's
+  "holds a S by value"); a method returning data of a box field's
+  struct needs `//gbc:result`.
+* Fixtures: `gbcsyntax/run/borrow_boxes.go` (local, moved, parameter,
+  field, early exit, panic; equals Go), `gbcsyntax/fail/borrow_boxes.go`
+  and `borrow_boxes_types.go`, two adversarial cases,
+  `translate/struct_boxes.go`, `translate/fail/struct_boxes.go`,
+  `fail/struct_boxes.go`.

@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M68-owning-struct-fields](plans/active/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(5/8 tasks done; approved 2026-12-05)_
+- [M68-owning-struct-fields](plans/active/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(6/8 tasks done; approved 2026-12-05)_
 
 ## Queued
 

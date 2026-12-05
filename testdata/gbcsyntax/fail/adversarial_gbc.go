@@ -200,4 +200,26 @@ func maybeDoubleFree(p ref[mbuf]) {
 	_ = q
 }
 
+// a box of a borrowing struct (0052 decision 5) keeps its buffer
+// borrowed: the buffer moved away (and freed) while the box lives
+type bcur[a lifetime] struct{ src view[byte, a] }
+
+func boxUAF() byte {
+	buf := []byte{1, 2}
+	c := &bcur{src: buf[:]}
+	sink(buf) // ERROR borrow "cannot move out of buf because it is borrowed"
+	return c.src[0]
+}
+
+func sink(b []byte) {}
+
+// a box of a borrowing struct escaping its buffer through a mutable
+// parameter's field
+type bhold[a lifetime] struct{ c *bcur[a] }
+
+func boxEscape[a lifetime](h mut[bhold[a]]) {
+	buf := []byte{1}
+	h.c = &bcur[a]{src: buf[:]} // ERROR lifetime "cannot store a reference to local variable buf behind parameter h"
+}
+
 func main() {}

@@ -32,6 +32,9 @@ type borrowStruct struct {
 	// slice fields stored owned and borrowed data that become
 	// maybe[T, a] / mutmaybe[T, a] (0052 decision 4b; maybefields.go)
 	maybe map[int]bool
+	// *S fields owning a box of a borrowing struct S, written *S[a]
+	// (0052 decision 5; boxfields.go)
+	boxes map[int]bool
 }
 
 // hoistStore is an owning value e stored into field fi.
@@ -58,6 +61,7 @@ func (t *translator) planBorrowStructs() {
 	t.zeroDecls = map[*ast.ValueSpec]*borrowStruct{}
 	t.defInits = map[*ast.DeclStmt]*defInit{}
 	t.hoisted = map[ast.Expr]bool{}
+	t.boxStores = nil
 	var cands []*borrowStruct
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -140,6 +144,7 @@ func (t *translator) planBorrowStructs() {
 			}
 		}
 	}
+	rejected = append(rejected, t.planBoxFields(cands)...)
 	for _, a := range rejected {
 		onlySlices, marked := true, true
 		for _, p := range a.problems {
@@ -553,7 +558,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
-					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) {
+					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) && !t.boxFieldStore(u) {
 						add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
 					}
 				}
@@ -1341,6 +1346,8 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				}
 				if isB {
 					t.replaceNode(fl.Type, t.borrowFieldType(bs, k, m, t.typeOf(fl.Type)))
+				} else if bs.boxes[k] {
+					t.insertAt(fl.Type.End(), "["+t.lifeNames(bs.obj)[0]+"]") // *S[a]
 				}
 				k += n
 			}

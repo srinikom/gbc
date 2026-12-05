@@ -152,6 +152,9 @@ func (t *translator) planValueVars() {
 		if !ok {
 			continue // reported by analyzeBorrowing
 		}
+		if bs := t.borrowStructs[n.Obj()]; bs != nil && len(bs.boxes) > 0 {
+			lits = false // parameters stored in its box fields' literals: elided (0052 decision 5)
+		}
 		t.valueResults[fn] = &valueResult{bs: n.Obj(), decl: fd, ctor: lits, field: fd.Type.Results.List[0]}
 		if lits && fd.Recv == nil && fd.Type.TypeParams == nil && !t.lifeNameTaken(fd, n.Obj()) {
 			t.borrowCtors[fn] = &borrowCtor{bs: n.Obj(), decl: fd, ptr: true, inferred: true}

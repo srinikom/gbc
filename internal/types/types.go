@@ -167,7 +167,8 @@ func Borrows(t *Type) bool {
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
-	case Array:
+	case Array, Box:
+		// a box of a borrowing struct holds its loans (0052 decision 5)
 		return Borrows(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -212,7 +213,7 @@ func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 				set[l] = true
 			}
 		}
-	case Array:
+	case Array, Box:
 		return Lifetimes(t.Elem, set)
 	case Struct:
 		for _, f := range t.Fields {

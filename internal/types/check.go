@@ -683,6 +683,11 @@ func (c *checker) borrowField(tn *TypeName, ft *Type, pos token.Pos) {
 		}
 	case Maybe, MutMaybe:
 		// lifetime and element checked by maybeType
+	case Box:
+		// *S[a] (0052 decision 5): the boxed struct names the lifetimes
+		if ft.Elem.Kind == Named && ft.Elem.LifeArgs == nil {
+			c.errorf(pos, diag.Type, "field of borrowing type *%s must name its lifetimes (e.g. *%s[%s])", ft.Elem.Name.Name, ft.Elem.Name.Name, tn.LifeParams[0].Name)
+		}
 	case Fn:
 		c.errorf(pos, diag.Unsupported, "func values cannot be stored in struct fields")
 	case Named:
@@ -826,7 +831,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 			c.errorf(e.Pos(), diag.Unsupported, "pointer to interface type %s is not supported: an interface value already owns its dynamic value", elem)
 			return TInvalid
 		}
-		c.noRefInside(elem, e.Pos(), "a box")
+		if !boxOfBorrowing(elem) {
+			c.noRefInside(elem, e.Pos(), "a box")
+		}
 		return NewBox(elem)
 	case *ast.ArrayType:
 		elem := c.typ(e.Elt)
@@ -1257,6 +1264,14 @@ func exprStr(e ast.Expr) string {
 
 // ExprString renders an expression for diagnostics.
 func ExprString(e ast.Expr) string { return exprStr(e) }
+
+// boxOfBorrowing reports whether elem is a borrowing struct a box may
+// hold (*S[a], 0052 decision 5): the box holds the struct's loans and is
+// allowed wherever S[a] is; containers reject it as they reject S.
+// Generic borrowing structs and their instances are not boxed yet.
+func boxOfBorrowing(elem *Type) bool {
+	return elem.Kind == Named && elem.Name.IsBorrowing() && elem.Name.Generic == nil && elem.Name.Origin == nil
+}
 
 // isMaybeCtor reports whether name is maybe or mutmaybe (0052 decision 4b).
 func isMaybeCtor(name string) bool { return name == "maybe" || name == "mutmaybe" }

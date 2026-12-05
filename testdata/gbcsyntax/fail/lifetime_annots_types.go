@@ -57,7 +57,7 @@ func main() {
 	g := named                       // ERROR unsupported "function named names lifetimes in its signature"
 	var s []U                        // ERROR unsupported "cannot be stored in a slice or array"
 	var m map[int]U                  // ERROR unsupported "cannot be stored in a map"
-	var b *U                         // ERROR unsupported "cannot be stored in a box"
+	var b *U                         // a box of a borrowing struct is allowed where U is (0052 decision 5)
 	x := 1
 	u := U{r: &x}
 	h := u.Set              // ERROR unsupported "method U.Set names lifetimes in its parameters"
