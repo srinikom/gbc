@@ -128,4 +128,46 @@ func aliasedMutArgs() {
 	swapSame(&x, &x) // ERROR borrow "cannot borrow x as mutable more than once at a time"
 }
 
+// Per-field lifetimes (M55, 0049): a value stored through a method lands
+// in the position of its lifetime, and a read of that position keeps it
+// borrowed (more cases in gbcsyntax/fail/adversarial_gbc.go).
+
+//gbc:borrows k v
+type NEntry struct {
+	key []byte //gbc:lifetime k
+	val []byte //gbc:lifetime v
+}
+
+func NewNEntry(key, val []byte) *NEntry { return &NEntry{key: key, val: val} }
+
+func (e *NEntry) Key() []byte { return e.key[:] }
+
+func (e *NEntry) Val() []byte { return e.val[:] }
+
+func (e *NEntry) SetVal(v []byte) { e.val = v }
+
+func (e *NEntry) SetKey(k []byte) { e.key = k }
+
+func namedSetVal() {
+	keys := []byte("k")
+	vals := []byte("v")
+	other := []byte("o")
+	e := NewNEntry(keys, vals)
+	e.SetVal(other)
+	v := e.Val()
+	other[0] = 'w' // ERROR borrow "cannot assign to other[_] because it is borrowed"
+	println(len(v))
+}
+
+func namedSetKey() {
+	keys := []byte("k")
+	vals := []byte("v")
+	other := []byte("o")
+	e := NewNEntry(keys, vals)
+	e.SetKey(other)
+	k := e.Key()
+	other[0] = 'w' // ERROR borrow "cannot assign to other[_] because it is borrowed"
+	println(len(k))
+}
+
 func main() {}

@@ -1,0 +1,10 @@
+GBC decisions:
+  borrows_named.go:11: type Config struct { Name string; Limit int }
+  borrows_named.go:17: type Request[c, b lifetime] struct { cfg ref[Config, c]; body view[byte, b]; seen int }
+  borrows_named.go:23: func NewRequest(cfg ref[Config, c], body view[byte, b]) Request[c, b]
+  borrows_named.go:27: func (r ref[Request[c, b]]) Config() ref[Config, c]
+  borrows_named.go:29: func (r ref[Request[c, b]]) Body() view[byte, b]
+  borrows_named.go:31: func (r mut[Request[c, b]]) Next(body view[byte, b])
+  borrows_named.go:36: func main()
+
+ok: translates with no directives needed

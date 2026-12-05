@@ -33,6 +33,34 @@ func TestBorrowsStruct(t *testing.T) {
 	}
 }
 
+// TestBorrowsNamed (M55 T2): testdata/gosrc/borrows_named.go, a
+// //gbc:borrows k v struct whose fields name their lifetimes, prints what
+// go run prints, and lowers to a struct, constructor and method results
+// with two lifetimes (docs/design/0049-per-field-lifetimes.md decision 7).
+func TestBorrowsNamed(t *testing.T) {
+	const file = "../../testdata/gosrc/borrows_named.go"
+	res := Compile([]string{file}, Options{})
+	if got, want := buildRun(t, res), goRun(t, file); !bytes.Equal(got, want) {
+		t.Errorf("output\n%s\nwant\n%s", got, want)
+	}
+	var src string
+	for _, l := range res.Lowered {
+		src += string(l.Src)
+	}
+	for _, s := range []string{
+		"type Pair[k, v lifetime] struct {",
+		"key view[byte, k]",
+		"val view[byte, v]",
+		"func NewPair[k, v lifetime](key view[byte, k], val view[byte, v]) Pair[k, v] {",
+		"func (p ref[Pair[k, v]]) Key() view[byte, k] {",
+		"func (p ref[Pair[k, v]]) Val() view[byte, v] {",
+	} {
+		if !strings.Contains(src, s) {
+			t.Errorf("no %q in\n%s", s, src)
+		}
+	}
+}
+
 // TestTwinLibrary (M48 T17): testdata/gosrc/twinlib's ring package has
 // hand-written GBC twins (Window, whose Go twin's //gbc:result gives the
 // same lowered signature, and Same, whose Go twin uses reflect); gbc run

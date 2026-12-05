@@ -39,7 +39,9 @@ every directive; the design and its rationale are in 0040
 | `//gbc:shared` | `x := ...` or `var x = ...` of a map or slice | The value becomes `rc[cell[...]]`, shared by `y := x` copies in the same function; each statement borrows it at run time (a conflicting write panics). Use it only by index, slice, range or as a call argument. | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
 | `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. | yes |
-| `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. | no |
+| `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. | no |
+| `//gbc:lifetime k` | borrowing field of a `//gbc:borrows k v` struct | The field borrows for lifetime `k` only: data read from it, and results of methods returning it, keep only `k`'s source borrowed. | no |
+
 | `//gbc:guards f g ...` | `sync.Mutex`/`RWMutex` field | The fields this mutex protects move into `mutex[...]`; accessing them unlocked is an error. | no |
 | `//gbc:closer` | `Close` method | `Close` becomes the destructor: a value the program forgets to close is closed at the end of its scope; a second `Close` returns nil. | yes (second `Close`) |
 | `//gbc:drop` | `Drop` method | Acknowledges that a method named `Drop` is GBC's destructor: it runs when the value is destroyed (end of scope, early return, panic), where Go never calls it. A `Drop` method without it is an error. Needs a pointer receiver, no arguments, no results. | yes |
@@ -344,6 +346,45 @@ The words borrow `src` (not the tokenizer), so `w1` stays valid while
 ```
 main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
+
+A struct borrowing from two sources names a lifetime for each with
+`//gbc:borrows k v`, and every borrowing field picks one with
+`//gbc:lifetime` (docs/design/0049-per-field-lifetimes.md). Data read
+from a field then keeps only that field's source borrowed:
+
+```go
+//gbc:borrows k v
+type Entry struct {
+	key []byte //gbc:lifetime k
+	val []byte //gbc:lifetime v
+}
+
+func NewEntry(key, val []byte) *Entry { return &Entry{key: key, val: val} }
+
+func (e *Entry) Key() []byte { return e.key[:] }
+
+func main() {
+	keys := []byte("user")
+	vals := []byte("ada")
+	e := NewEntry(keys, vals)
+	k := e.Key()   // borrows keys only
+	vals[0] = 'A'  // allowed: e is no longer used and k does not borrow vals
+	fmt.Println(string(k))
+}
+```
+
+`gbc translate -emit-gbc` prints `type Entry[k, v lifetime] struct {
+key view[byte, k]; val view[byte, v] }`, `func NewEntry[k, v
+lifetime](key view[byte, k], val view[byte, v]) Entry[k, v]` and
+`func (e ref[Entry[k, v]]) Key() view[byte, k]`. With a plain
+`//gbc:borrows` the write to `vals` is rejected: the struct's one
+lifetime covers both buffers. A method result that is data of fields
+with different lifetimes borrows the receiver. Errors: one name only
+(`//gbc:borrows k`), a name given twice or not an identifier,
+`//gbc:lifetime` on a field of a struct without named lifetimes, on a
+field that holds no borrowed data, or with an unknown name, a borrowing
+field without `//gbc:lifetime`, and a lifetime named like a parameter
+of the constructor.
 
 ### Destructors: `//gbc:drop`, `//gbc:closer`
 

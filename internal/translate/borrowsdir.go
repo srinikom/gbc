@@ -1,9 +1,11 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 )
 
 // //gbc:borrows on a struct type (M48 T14, docs/design/0040-go-source-mode.md
@@ -25,6 +27,7 @@ type borrowCtor struct {
 
 // planBorrowsDirs runs before planBorrowStructs.
 func (t *translator) planBorrowsDirs() {
+	t.lifeParamNames = map[*types.Var]string{}
 	t.borrowsDir = map[*types.TypeName]int{}
 	t.borrowCtors = map[*types.Func]*borrowCtor{}
 	for i, d := range t.directives {
@@ -173,6 +176,9 @@ func (t *translator) planCtorParams() {
 				if m == mMutView || m == mMut || t.lifeParams[pv] == 0 {
 					t.lifeParams[pv] = m
 				}
+				if _, ok := t.lifeParamNames[pv]; !ok {
+					t.lifeParamNames[pv] = t.fieldLife(c.bs, fi)
+				}
 			}
 			return true
 		})
@@ -234,7 +240,7 @@ func (t *translator) genCtors(f *ast.File) {
 			continue // no longer a borrowing struct (an error was reported)
 		}
 		fd := c.decl
-		t.insertAt(fd.Name.End(), "[a lifetime]")
+		t.insertAt(fd.Name.End(), "["+t.lifeDecl(c.bs)+"]")
 		res := fd.Type.Results.List[0]
 		name, _ := t.borrowStructName(t.borrowStructs[c.bs].obj.Type().(*types.Named))
 		t.replaceNode(res.Type, name)
@@ -250,6 +256,136 @@ func (t *translator) genCtors(f *ast.File) {
 			return true
 		})
 	}
+}
+
+// Named lifetimes (M53 T2, proposal P4; 0040 "Named lifetimes"):
+// //gbc:borrows k v names the struct's lifetimes, S[k, v lifetime], and
+// //gbc:lifetime k on each borrowing field picks one. Constructor
+// parameters stored into a field, and method results that are data of
+// fields with one lifetime, take that field's lifetime. Without names
+// the struct has the one lifetime a (0025).
+
+// lifeNames: the struct's lifetime names.
+func (t *translator) lifeNames(obj *types.TypeName) []string {
+	if i, ok := t.borrowsDir[obj]; ok && len(t.directives[i].Args) > 0 {
+		return t.directives[i].Args
+	}
+	return []string{"a"}
+}
+
+// lifeDecl: "a lifetime", "k, v lifetime".
+func (t *translator) lifeDecl(obj *types.TypeName) string {
+	return strings.Join(t.lifeNames(obj), ", ") + " lifetime"
+}
+
+// fieldLife: the lifetime of field i of obj.
+func (t *translator) fieldLife(obj *types.TypeName, i int) string {
+	if l := t.fieldLifes[obj][i]; l != "" {
+		return l
+	}
+	return t.lifeNames(obj)[0]
+}
+
+// planFieldLifes reads //gbc:lifetime on the fields of structs with
+// named lifetimes; planBorrowStructs runs it once it has chosen the
+// borrowing structs, before planning method results.
+func (t *translator) planFieldLifes() {
+	t.fieldLifes = map[*types.TypeName]map[int]string{}
+	for i, d := range t.directives {
+		if d.Name != "lifetime" {
+			continue
+		}
+		t.dirUsed[i] = true
+		fl, _ := d.Node.(*ast.Field)
+		var obj *types.TypeName
+		var spec *ast.TypeSpec
+		for _, o := range t.borrowsObjs() {
+			ts, _ := t.directives[t.borrowsDir[o]].Node.(*ast.TypeSpec)
+			if st, ok := ts.Type.(*ast.StructType); ok && fl != nil && fl.Pos() >= st.Pos() && fl.End() <= st.End() {
+				obj, spec = o, ts
+			}
+		}
+		if obj == nil || len(t.directives[t.borrowsDir[obj]].Args) == 0 {
+			t.dirErrorf(d, "applies to a field of a struct whose //gbc:borrows names its lifetimes (//gbc:borrows k v)")
+			continue
+		}
+		name := d.Args[0]
+		known := false
+		for _, l := range t.lifeNames(obj) {
+			known = known || l == name
+		}
+		if !known {
+			t.dirErrorf(d, "%s is not a lifetime of %s (//gbc:borrows %s)", name, obj.Name(), strings.Join(t.lifeNames(obj), " "))
+			// reported: the field counts as named (no second error)
+			name = t.lifeNames(obj)[0]
+		}
+		k := 0
+		for _, f := range spec.Type.(*ast.StructType).Fields.List {
+			n := len(f.Names)
+			if n == 0 {
+				n = 1
+			}
+			if f == fl {
+				bs := t.borrowStructs[obj]
+				for j := k; j < k+n; j++ {
+					if bs != nil {
+						if _, isB := bs.fields[j]; !isB {
+							t.dirErrorf(d, "the field does not hold borrowed data (a slice or a pointer stored from elsewhere)")
+							break
+						}
+					}
+					if t.fieldLifes[obj] == nil {
+						t.fieldLifes[obj] = map[int]string{}
+					}
+					t.fieldLifes[obj][j] = name
+				}
+			}
+			k += n
+		}
+	}
+	for _, obj := range t.borrowsObjs() {
+		d := t.directives[t.borrowsDir[obj]]
+		bs := t.borrowStructs[obj]
+		if len(d.Args) == 0 || bs == nil {
+			continue
+		}
+		st := obj.Type().Underlying().(*types.Struct)
+		for _, fi := range sortedFields(bs) {
+			if t.fieldLifes[obj][fi] == "" {
+				t.errs = append(t.errs, Diag{Pos: t.fset.Position(st.Field(fi).Pos()), Msg: fmt.Sprintf("%s.%s holds borrowed data: name its lifetime with //gbc:lifetime (one of %s)", obj.Name(), st.Field(fi).Name(), strings.Join(d.Args, ", "))})
+			}
+		}
+		for _, fn := range t.funcList {
+			c := t.borrowCtors[fn]
+			if c == nil || c.bs != obj {
+				continue
+			}
+			for _, fl := range c.decl.Type.Params.List {
+				for _, n := range fl.Names {
+					for _, l := range d.Args {
+						if n.Name == l {
+							t.dirErrorf(d, "lifetime %s is also a parameter of %s: rename one", l, c.decl.Name.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// borrowsObjs: the structs marked //gbc:borrows, in source order.
+func (t *translator) borrowsObjs() []*types.TypeName {
+	var out []*types.TypeName
+	for _, d := range t.directives {
+		if ts, ok := d.Node.(*ast.TypeSpec); ok && d.Name == "borrows" {
+			if obj, _ := t.info.Defs[ts.Name].(*types.TypeName); obj != nil {
+				if _, ok := t.borrowsDir[obj]; ok {
+					out = append(out, obj)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (t *translator) hasBorrowsDir(obj *types.TypeName) bool {

@@ -407,20 +407,22 @@ type translator struct {
 	rcTypes    map[*types.TypeName]bool
 
 	// lifetime inference (0025), planned once
-	borrowStructs map[*types.TypeName]*borrowStruct
-	closers       []*closerPlan               // //gbc:closer (closer.go)
-	sharedVars    map[*types.Var]*ast.Ident   // //gbc:shared on a variable: the variable and its aliases, with the directive's variable (sharedvars.go)
-	sharedInits   map[ast.Expr]bool           // the values wrapped in rc(cell(...))
-	sharedAliases map[ast.Expr]bool           // x in y := x: a clone of the handle
-	closerDefers  map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
-	borrowsDir    map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
-	borrowCtors   map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
-	lifeResults   map[*types.Func]map[int]*lifeResult
-	lifeParams    map[*types.Var]mode // view[T, a] / mutview[T, a] parameters
-	refFuncs      map[*types.Func]*refFunc
-	resultDirs    map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
-	idxFuncs      map[*types.Func]*idxFunc
-	idxWrites     map[*types.Var]bool // slices written through an index result
+	borrowStructs  map[*types.TypeName]*borrowStruct
+	closers        []*closerPlan               // //gbc:closer (closer.go)
+	sharedVars     map[*types.Var]*ast.Ident   // //gbc:shared on a variable: the variable and its aliases, with the directive's variable (sharedvars.go)
+	sharedInits    map[ast.Expr]bool           // the values wrapped in rc(cell(...))
+	sharedAliases  map[ast.Expr]bool           // x in y := x: a clone of the handle
+	closerDefers   map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
+	borrowsDir     map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
+	borrowCtors    map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
+	lifeResults    map[*types.Func]map[int]*lifeResult
+	lifeParams     map[*types.Var]mode                // view[T, a] / mutview[T, a] parameters
+	lifeParamNames map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)
+	fieldLifes     map[*types.TypeName]map[int]string // //gbc:lifetime on borrowing fields (borrowsdir.go)
+	refFuncs       map[*types.Func]*refFunc
+	resultDirs     map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
+	idxFuncs       map[*types.Func]*idxFunc
+	idxWrites      map[*types.Var]bool // slices written through an index result
 
 	// per generation round
 	ed        []*editor

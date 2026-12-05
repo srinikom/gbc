@@ -154,11 +154,31 @@ behave as Go's do (no clones are introduced by these rules).
 
 * Nil-able pointer fields and nil-able results not into a slice need an
   option type (not planned).
-* Per-field lifetimes, if 0008 ever tracks fields separately. With one
-  loan set per local, any use of a borrowing struct (even of a plain
-  field) keeps its loans alive: `fmt.Println(a.label, st.total)` is
-  rejected while `a` holds `mut(st)` (the only such case met in M23).
+* Per-field lifetimes: 0008 tracks each lifetime of a struct separately
+  since 0049 (M55), and `//gbc:borrows k v` with `//gbc:lifetime k`
+  names them (amendment below). Inferred structs keep one lifetime, so
+  any use of such a struct (even of a plain field) keeps all its loans
+  alive: `fmt.Println(a.label, st.total)` is rejected while `a` holds
+  `mut(st)` (the only such case met in M23).
+
 * Functions taking or returning borrowing structs (rejected; they would
   need a named lifetime on the function).
 * Borrowing generic structs: translated since M24 (0026), as
   `type Iter[T any, a lifetime]`.
+
+## Amendment (2026-12-05, delegated): named lifetimes (M55, 0049)
+
+Decision 1's "one lifetime `a`" stays the inferred default. A struct
+marked `//gbc:borrows k v` gets the lifetimes it names, `type Pair[k, v
+lifetime]`, and each borrowing field names its own with `//gbc:lifetime
+k` (required for every borrowing field). A constructor parameter stored
+into a field, and a slice parameter of a method stored into one (decision
+2), take that field's lifetime; a method result that is data of fields
+with one lifetime gets it (`view[byte, k]`), and one that is data of
+fields with different lifetimes keeps the elided result (it borrows the
+receiver). The borrow checker tracks the lifetimes separately (0049), so
+a key read from a `Pair` does not keep the value's buffer borrowed.
+Fixtures: `testdata/translate/borrows_named.go`,
+`testdata/run/borrows_named.go`, `testdata/gosrc/borrows_named.go`
+(`TestBorrowsNamed`), `testdata/fail/borrows_named.go`,
+`testdata/translate/fail/borrows_named_{args,bad}.go`.

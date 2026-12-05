@@ -203,7 +203,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 56 programs in Go, 264 `// ERROR category "message"`
+* `testdata/fail/` — 57 programs in Go, 269 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -295,7 +295,8 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  45 Go programs in `testdata/translate/` (`go f(1, 2)` of a variadic
+  46 Go programs in `testdata/translate/` (`borrows_named`: two named
+  lifetimes, M55; `go f(1, 2)` of a variadic
   `f`; range bodies redeclaring
   their variable, `v := v`; context and timers: clones of
   contexts, `AfterFunc` closures, timer channels given to goroutines,
@@ -325,8 +326,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 40 reject
-  programs with 180 `// CANNOT "message"` annotations at Go positions
+  identical; also under ASan/UBSan); 42 reject
+  programs with 190 `// CANNOT "message"` annotations at Go positions
   (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed),
   including every reason a struct cannot become a borrowing struct and

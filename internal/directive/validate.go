@@ -3,6 +3,7 @@ package directive
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"sort"
 	"strings"
 )
@@ -28,6 +29,7 @@ var catalog = map[string]spec{
 	"shared":      {[]Kind{TypeSpec, Stmt}, sharedArgs},
 	"weak":        {[]Kind{Field}, weakArgs},
 	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
+	"lifetime":    {[]Kind{Field}, lifetimeArgs},
 	"guards":      {[]Kind{Field}, guardsArgs},
 	"closer":      {[]Kind{Func}, closerArgs},
 	"drop":        {[]Kind{Func}, dropArgs},
@@ -303,11 +305,29 @@ func weakArgs(d Directive) string {
 }
 
 func borrowsArgs(d Directive) string {
-	if msg := noArgs(d); msg != "" {
-		return msg
-	}
 	if _, ok := d.Node.(*ast.TypeSpec).Type.(*ast.StructType); !ok {
 		return "the type is not a struct"
+	}
+	// lifetime names (M53 P4): //gbc:borrows k v
+	seen := map[string]bool{}
+	for _, a := range d.Args {
+		if !token.IsIdentifier(a) || a == "_" {
+			return fmt.Sprintf("%s is not a lifetime name", a)
+		}
+		if seen[a] {
+			return fmt.Sprintf("lifetime %s named twice", a)
+		}
+		seen[a] = true
+	}
+	if len(d.Args) == 1 {
+		return "name two or more lifetimes, or none (the struct then has one)"
+	}
+	return ""
+}
+
+func lifetimeArgs(d Directive) string {
+	if len(d.Args) != 1 || !token.IsIdentifier(d.Args[0]) {
+		return "one lifetime name expected"
 	}
 	return ""
 }

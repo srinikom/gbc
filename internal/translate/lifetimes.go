@@ -23,7 +23,8 @@ type borrowStruct struct {
 
 // lifeResult is a method result that carries the receiver's lifetime.
 type lifeResult struct {
-	mut bool // written through by a caller: mutview / mut
+	mut  bool   // written through by a caller: mutview / mut
+	life string // the lifetime of the fields it is data of
 }
 
 // planBorrowStructs decides which struct types borrow, which fields are
@@ -133,6 +134,7 @@ func (t *translator) planBorrowStructs() {
 			t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})
 		}
 	}
+	t.planFieldLifes()
 	if len(t.borrowStructs) == 0 {
 		return
 	}
@@ -240,6 +242,9 @@ func (t *translator) upgradeMutCalls() {
 // src[i:]): they take the struct's lifetime, view[T, a].
 func (t *translator) planLifeParams() {
 	t.lifeParams = map[*types.Var]mode{}
+	if t.lifeParamNames == nil {
+		t.lifeParamNames = map[*types.Var]string{}
+	}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fd.Recv == nil {
@@ -267,6 +272,9 @@ func (t *translator) planLifeParams() {
 				if v != nil && t.isParamOf(v, fd) {
 					if m := bs.fields[fi]; m == mMutView || t.lifeParams[v] != mMutView {
 						t.lifeParams[v] = m
+					}
+					if _, ok := t.lifeParamNames[v]; !ok {
+						t.lifeParamNames[v] = t.fieldLife(bs.obj, fi)
 					}
 				}
 			}
@@ -928,7 +936,24 @@ func (t *translator) planLifeResults() {
 			if !all || !any {
 				continue
 			}
-			lr := &lifeResult{mut: t.resultWritten(fn, i)}
+			// with named lifetimes (//gbc:borrows k v), the result has
+			// the lifetime of the fields it is data of; data of fields
+			// with different lifetimes keeps the elided result
+			life := ""
+			for _, fr := range fields {
+				if l := t.fieldLife(fr.bs.obj, fr.i); life == "" || life == l {
+					life = l
+				} else {
+					life = "-"
+				}
+			}
+			if life == "-" {
+				continue
+			}
+			lr := &lifeResult{mut: t.resultWritten(fn, i), life: life}
+			if lr.life == "" {
+				lr.life = "a"
+			}
 			if lr.mut {
 				for _, fr := range fields {
 					fr.bs.fields[fr.i] = mMutView
@@ -1128,9 +1153,9 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 			}
 			if ts.TypeParams != nil {
 				// a generic struct: lifetimes follow the type parameters (0026)
-				t.insertAt(ts.TypeParams.Closing, ", a lifetime")
+				t.insertAt(ts.TypeParams.Closing, ", "+t.lifeDecl(obj))
 			} else {
-				t.insertAt(ts.Name.End(), "[a lifetime]")
+				t.insertAt(ts.Name.End(), "["+t.lifeDecl(obj)+"]")
 			}
 			st := ts.Type.(*ast.StructType)
 			k := 0
@@ -1147,16 +1172,17 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				}
 				if isB {
 					var w string
+					life := t.fieldLife(obj, k)
 					switch u := t.typeOf(fl.Type).Underlying().(type) {
 					case *types.Slice:
-						w = "view[" + t.gbcType(u.Elem()) + ", a]"
+						w = "view[" + t.gbcType(u.Elem()) + ", " + life + "]"
 						if m == mMutView {
 							w = "mut" + w
 						}
 					case *types.Pointer:
-						w = "ref[" + t.gbcType(u.Elem()) + ", a]"
+						w = "ref[" + t.gbcType(u.Elem()) + ", " + life + "]"
 						if m == mMut {
-							w = "mut[" + t.gbcType(u.Elem()) + ", a]"
+							w = "mut[" + t.gbcType(u.Elem()) + ", " + life + "]"
 						}
 					}
 					t.replaceNode(fl.Type, w)
@@ -1246,12 +1272,12 @@ func (t *translator) genLifeResults(fd *ast.FuncDecl) {
 			// a mutable result borrows the receiver (elided): exclusive
 			// access through it lasts only as long as that borrow (0008)
 			case *types.Slice:
-				w = "view[" + t.gbcType(u.Elem()) + ", a]"
+				w = "view[" + t.gbcType(u.Elem()) + ", " + lr.life + "]"
 				if lr.mut {
 					w = "mutview[" + t.gbcType(u.Elem()) + "]"
 				}
 			case *types.Pointer:
-				w = "ref[" + t.gbcType(u.Elem()) + ", a]"
+				w = "ref[" + t.gbcType(u.Elem()) + ", " + lr.life + "]"
 				if lr.mut {
 					w = "mut[" + t.gbcType(u.Elem()) + "]"
 				}
@@ -1290,8 +1316,9 @@ func (t *translator) borrowStructName(n *types.Named) (string, bool) {
 		return "", false
 	}
 	s := strings.TrimSpace(t.typeString(n))
+	lifes := strings.Join(t.lifeNames(n.Obj()), ", ")
 	if strings.HasSuffix(s, "]") {
-		return strings.TrimSuffix(s, "]") + ", a]", true // Iter[T, a] (0026)
+		return strings.TrimSuffix(s, "]") + ", " + lifes + "]", true // Iter[T, a] (0026)
 	}
-	return s + "[a]", true
+	return s + "[" + lifes + "]", true
 }

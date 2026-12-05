@@ -1,7 +1,7 @@
 # 0049 — Per-field lifetimes in borrowing structs
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1-6
-and 8 implemented (M55 T1). Amends 0008
+Status: accepted (delegated by the human, 2026-12-05); implemented
+(M55: decisions 1-6 and 8 in T1, decision 7 in T2). Amends 0008
 (unresolved question "per-field precision"; analysis model "one loan
 set per local") and 0025 (unresolved question "per-field lifetimes";
 decision 1 "all borrowing fields share the one lifetime `a`"). Plan:
@@ -137,16 +137,15 @@ type Pair struct {
 
 func NewPair(key, val []byte) *Pair { return &Pair{key: key, val: val} }
 
-func (p *Pair) Key() []byte { return p.key }
+func (p *Pair) Key() []byte { return p.key[:] }
 
 func main() {
 	keys := []byte("name")
-	var k []byte
-	{
-		vals := []byte("gbc")
-		k = NewPair(keys, vals).Key()
-	}
-	fmt.Println(string(k))
+	vals := []byte("gbc")
+	p := NewPair(keys, vals)
+	k := p.Key()  // borrows keys only
+	vals[0] = 'G' // p is no longer used: allowed
+	fmt.Println(string(k), string(vals))
 }
 // gbc translate -emit-gbc:
 // type Pair[k, v lifetime] struct { key view[byte, k]; val view[byte, v] }
@@ -266,3 +265,20 @@ call.
   `testdata/gbcsyntax/fail/per_field_lifetimes.go`,
   `per_field_lifetimes_types.go`, and the per-field section of
   `adversarial_gbc.go`.
+
+## Implementation notes (M55 T2)
+
+* The translator side is the M53 draft adapted
+  (`internal/directive/validate.go`: names on `//gbc:borrows`,
+  `//gbc:lifetime`; `internal/translate/borrowsdir.go`:
+  `planFieldLifes`, lifetime declarations of structs and constructors;
+  `lifetimes.go`: field and result lifetimes). An unknown name in
+  `//gbc:lifetime` is reported once (the field then counts as named).
+* Met while writing the fixtures, not changed: a field assigned from
+  another field in Go (`e.key = e.val`) is rejected by the translator
+  ("both owns and borrows its slice"); a function returning the key of
+  a local entry (`//gbc:result borrows(keys)` with `return e.Key()`) is
+  rejected ("e.Key() is not data of keys"); and, as for every borrowing
+  struct, a slice variable declared before a borrow is assigned to it
+  has no Go form. The GBC-syntax fixtures cover the checker side of
+  these.

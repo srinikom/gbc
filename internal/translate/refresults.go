@@ -454,6 +454,9 @@ func (t *translator) mutRefReturns(fd *ast.FuncDecl, i int) {
 // receiver's struct lifetime (0025 decision 1) or a narrowed function's.
 func (t *translator) paramLifetime(v *types.Var) string {
 	if _, ok := t.lifeParams[v]; ok {
+		if l := t.lifeParamNames[v]; l != "" {
+			return l
+		}
 		return "a"
 	}
 	for _, rf := range t.sortedRefFuncs() {
