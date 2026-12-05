@@ -7,27 +7,38 @@ type Doc struct {
 	Lines []string
 }
 
-func (d mut[Doc]) Steal() []string { return take(d.Lines) }
+func (d *Doc) Steal() []string {
+	//gbc:take
+	out := d.Lines
+	d.Lines = nil
+	return out
+}
 
 func main() {
 	d := Doc{Title: "t", Lines: []string{"a", "b"}}
-	e := clone(d) // deep copy
+	//gbc:clone
+	e := d // deep copy
 	e.Lines[0] = "changed"
 	stolen := d.Steal()
 	fmt.Println(d.Title, len(d.Lines), stolen, e.Lines)
 	names := []string{"x", "y", "z"}
-	mid := take(names[1]) // leaves "" behind
+	//gbc:take
+	mid := names[1] // leaves "" behind
+	names[1] = ""
 	fmt.Println(mid, names, len(names))
 	r := &names
-	c := clone(r) // clone through a reference
+	//gbc:clone
+	c := *r // clone through a reference
 	c[0] = "copy"
 	fmt.Println(names[0], c[0])
 	box := &Doc{Title: "boxed"}
-	box2 := clone(box)
+	//gbc:clone
+	box2 := box
 	box2.Title = "second"
 	fmt.Println(box.Title, box2.Title)
 	nested := [][]string{{"p"}, {"q", "r"}}
-	n2 := clone(nested)
+	//gbc:clone
+	n2 := nested
 	n2[1][0] = "Q"
 	fmt.Println(nested, n2)
 }

@@ -14,7 +14,8 @@ type Tree struct {
 
 func main() {
 	t := Tree{name: "root", kids: []Tree{{name: "a"}, {name: "b", kids: []Tree{{name: "c"}}}}, next: &Tree{name: "n"}}
-	u := clone(t)
+	//gbc:clone
+	u := t
 	u.kids[1].kids[0].name = "changed"
 	fmt.Println(t.kids[1].kids[0].name, u.kids[1].kids[0].name, u.next.name, len(u.kids))
 }

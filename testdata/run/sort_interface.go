@@ -21,15 +21,16 @@ type Person struct {
 	Age  int
 }
 
-func (p mut[Person]) Drop() { drops.Add(1) }
+//gbc:drop
+func (p *Person) Drop() { drops.Add(1) }
 
 type byAge []Person
 
-func (s ref[byAge]) Len() int           { return len(*s) }
-func (s ref[byAge]) Less(i, j int) bool { return (*s)[i].Age < (*s)[j].Age }
-func (s mut[byAge]) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
+func (s *byAge) Len() int           { return len(*s) }
+func (s *byAge) Less(i, j int) bool { return (*s)[i].Age < (*s)[j].Age }
+func (s *byAge) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
 
-func names(ps view[Person]) string {
+func names(ps []Person) string {
 	out := ""
 	for i := range ps {
 		out += ps[i].Name + ":" + strconv.Itoa(ps[i].Age) + " "
@@ -49,26 +50,26 @@ func main() {
 	{
 		ps := byAge(people(30))
 		fmt.Println(sort.IsSorted(&ps))
-		sort.Sort(mut(ps))
+		sort.Sort(&ps)
 		fmt.Println(names(ps[:]))
 		fmt.Println(sort.IsSorted(&ps), "drops:", drops.Load())
 		qs := byAge(people(30))
-		sort.Stable(mut(qs))
+		sort.Stable(&qs)
 		fmt.Println(names(qs[:]))
 		fmt.Println(sort.IsSorted(&qs), "drops:", drops.Load())
 	}
 	fmt.Println("after scope, drops:", drops.Load())
 	{
 		rs := people(25)
-		sort.Slice(mut(rs), func(a, b ref[Person]) bool { return a.Age > b.Age })
+		sort.Slice(rs, func(i, j int) bool { return rs[i].Age > rs[j].Age })
 		fmt.Println(names(rs[:]))
-		sort.SliceStable(mut(rs), func(a, b ref[Person]) bool { return a.Name < b.Name })
+		sort.SliceStable(rs, func(i, j int) bool { return rs[i].Name < rs[j].Name })
 		fmt.Println(names(rs[:5]), "drops:", drops.Load())
 	}
 	fmt.Println("after scope, drops:", drops.Load())
 	var empty byAge
-	sort.Sort(mut(empty))
-	sort.Stable(mut(empty))
+	sort.Sort(&empty)
+	sort.Stable(&empty)
 	fmt.Println(sort.IsSorted(&empty), len(empty))
 }
 

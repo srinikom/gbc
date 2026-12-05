@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 import "fmt"
@@ -12,22 +13,24 @@ type List struct {
 	Len  int
 }
 
-func (l mut[List]) Push(v int) {
-	l.Head = &Node{Val: v, Next: take(l.Head)}
+func (l *List) Push(v int) {
+	//gbc:take
+	l.Head = &Node{Val: v, Next: l.Head}
 	l.Len++
 }
 
-func (l mut[List]) Pop() (int, bool) {
+func (l *List) Pop() (int, bool) {
 	if l.Head == nil {
 		return 0, false
 	}
-	n := take(l.Head)
-	l.Head = take(n.Next)
+	//gbc:take
+	n := l.Head
+	l.Head = n.Next
 	l.Len--
 	return n.Val, true
 }
 
-func (l ref[List]) Sum() int {
+func (l *List) Sum() int {
 	s := 0
 	for i := 0; i < 1; i++ {
 		s = sumNode(&l.Head)
@@ -35,7 +38,8 @@ func (l ref[List]) Sum() int {
 	return s
 }
 
-func sumNode(n ref[*Node]) int {
+//gbc:param n=ref
+func sumNode(n **Node) int {
 	if *n == nil {
 		return 0
 	}
@@ -52,14 +56,15 @@ func insert(t *Tree, k int) *Tree {
 		return &Tree{Key: k}
 	}
 	if k < t.Key {
-		t.Left = insert(take(t.Left), k)
+		t.Left = insert(t.Left, k)
 	} else {
-		t.Right = insert(take(t.Right), k)
+		t.Right = insert(t.Right, k)
 	}
 	return t
 }
 
-func inorder(t ref[*Tree], out mut[[]int]) {
+//gbc:param t=ref
+func inorder(t **Tree, out *[]int) {
 	if *t == nil {
 		return
 	}
@@ -68,7 +73,8 @@ func inorder(t ref[*Tree], out mut[[]int]) {
 	inorder(&(*t).Right, out)
 }
 
-func height(t ref[*Tree]) int {
+//gbc:param t=ref
+func height(t **Tree) int {
 	if *t == nil {
 		return 0
 	}
@@ -88,7 +94,7 @@ func main() {
 		root = insert(root, k)
 	}
 	var keys []int
-	inorder(&root, mut(keys))
+	inorder(&root, &keys)
 	fmt.Println(keys, height(&root))
 	b := new(int)
 	*b = 42

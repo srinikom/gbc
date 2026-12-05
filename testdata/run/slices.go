@@ -1,8 +1,9 @@
+// gocompat
 package main
 
 import "fmt"
 
-func sum(xs ref[[]int]) int {
+func sum(xs *[]int) int {
 	s := 0
 	for _, x := range *xs {
 		s += x
@@ -10,7 +11,7 @@ func sum(xs ref[[]int]) int {
 	return s
 }
 
-func double(xs mut[[]int]) {
+func double(xs *[]int) {
 	for i := range *xs {
 		(*xs)[i] *= 2
 	}
@@ -27,7 +28,7 @@ func build(n int) []int {
 func main() {
 	xs := build(6)
 	fmt.Println(xs, len(xs), sum(&xs))
-	double(mut(xs))
+	double(&xs)
 	fmt.Println(xs)
 	grid := make([][]int, 3)
 	for i := range grid {

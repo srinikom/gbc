@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 import "fmt"
@@ -6,9 +7,9 @@ type Vec struct{ X, Y int }
 
 func (v Vec) Add(o Vec) Vec { return Vec{v.X + o.X, v.Y + o.Y} }
 
-func (v ref[Vec]) Len2() int { return v.X*v.X + v.Y*v.Y }
+func (v *Vec) Len2() int { return v.X*v.X + v.Y*v.Y }
 
-func (v mut[Vec]) Scale(k int) {
+func (v *Vec) Scale(k int) {
 	v.X *= k
 	v.Y *= k
 }
@@ -19,13 +20,13 @@ type Person struct {
 	Tags []string
 }
 
-func (p ref[Person]) Describe() string {
+func (p *Person) Describe() string {
 	return fmt.Sprintf("%s (%d) %v", p.Name, p.Age, p.Tags)
 }
 
-func (p mut[Person]) Birthday() { p.Age++ }
+func (p *Person) Birthday() { p.Age++ }
 
-func (p mut[Person]) Tag(t string) { p.Tags = append(p.Tags, t) }
+func (p *Person) Tag(t string) { p.Tags = append(p.Tags, t) }
 
 type Line struct {
 	From, To Vec
