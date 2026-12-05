@@ -43,7 +43,16 @@ tasks:
       - "translate fixture (output equals go run): an init writing several variables (maps, regexps-like values, an int and a bool), a bare return in the init, variables with and without initializers"
       - "translate fail fixtures: a variable also written outside the init; another global's initializer reading it; the init calling a function that reads it; writes after init in ordinary functions keep their message"
       - "corpus run after the task; 0013 and 0016 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/initmulti.go (goldens generated; TestTranslateRun output equals go run, checked by hand too): one init writing two maps, a compiled pattern-like *matcher, an int and a bool, with and without initializers, a return in the init body; becomes var ops, names, versionRe, limit, verbose = initOps()"
+      - "translate fail fixture testdata/translate/fail/initmulti.go: a variable also written outside the init (reset), another global's initializer reading one (var e = len(c)), the init calling a function that reads one (sizeF); every write keeps 'package-level variable X is modified after initialization'"
+      - "go test ./internal/translate ./internal/gosrc -count=1: ok (drv3 plus the errwrap fixture re-run); gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run): global-mutation 12 packages / 35 errors -> 12 / 29 (go-spew bypass.go flagRO/flagAddr, Masterminds/semver versionRegex/looseVersionRegex, x/text cases matcher/Supported translate); what remains is written after initialization (spew Config, x/text language/norm, check.v1 allSuites, doublestar test counters), the soundness decision in Blockers"
+      - "docs: 0016 (Maps filled in init), 0013 (func init), docs/limitations.md (init effects happen during variable initialization)"
+      - "full make check: coordinator, on merge"
   - id: T4
     description: "nil-reference (0043 decision 4): nil comparisons of ref/mut parameters, receivers, locals and borrowing-struct fields fold to constants"
     deps: []

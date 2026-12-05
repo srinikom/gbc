@@ -26,7 +26,8 @@ type atomicPlan struct {
 type initPlan struct {
 	fd   *ast.FuncDecl
 	v    *types.Var
-	name string // initializer function
+	vs   []*types.Var // a combined initializer: every variable the init writes (0043 decision 3)
+	name string       // initializer function
 }
 
 // planGlobals classifies the package-level variables written after
@@ -53,8 +54,9 @@ func (t *translator) planGlobals() {
 		}
 	}
 	sort.Slice(order, func(i, j int) bool { return order[i].Pos() < order[j].Pos() })
-	// init functions that fill one variable
+	// init functions that fill one variable, or several (0043 decision 3)
 	initOf := map[*types.Var]*ast.FuncDecl{}
+	combined := map[*types.Var]bool{}
 	for _, f := range t.files {
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
@@ -62,6 +64,7 @@ func (t *translator) planGlobals() {
 				continue
 			}
 			var w *types.Var
+			var ws []*types.Var
 			ok = true
 			for _, v := range order {
 				for _, id := range writes[v] {
@@ -69,9 +72,21 @@ func (t *translator) planGlobals() {
 						if w != nil && w != v {
 							ok = false
 						}
+						if w != v && (len(ws) == 0 || ws[len(ws)-1] != v) {
+							ws = append(ws, v)
+						}
 						w = v
 					}
 				}
+			}
+			if !ok && t.combinedInit(fd, ws, writes) {
+				name := t.freshTypeName("init" + upperFirst(ws[0].Name()))
+				ip := &initPlan{fd: fd, v: ws[0], vs: ws, name: name}
+				t.inits[fd] = ip
+				for _, v := range ws {
+					combined[v] = true
+				}
+				continue
 			}
 			if w == nil || !ok || initOf[w] != nil {
 				continue
@@ -84,6 +99,9 @@ func (t *translator) planGlobals() {
 	}
 	for _, v := range order {
 		ids := writes[v]
+		if combined[v] {
+			continue
+		}
 		if fd := initOf[v]; fd != nil {
 			only := true
 			for _, id := range ids {
@@ -111,6 +129,118 @@ func (t *translator) planGlobals() {
 		}
 		t.errorf(ids[0].Pos(), "package-level variable %s is modified after initialization; GBC globals are read-only (guard it with a sync.Mutex declared just before it, or compute it in its initializer)", v.Name())
 	}
+}
+
+// combinedInit reports whether init function fd, which writes the
+// package-level variables ws, can become their one initializer (0043
+// decision 3): every write of each is in fd (not in a literal it
+// creates), each is declared alone in fd's file, no other package-level
+// variable's initializer reaches it, and fd's body neither calls a
+// package function that reaches one nor uses a package function as a
+// value.
+func (t *translator) combinedInit(fd *ast.FuncDecl, ws []*types.Var, writes map[*types.Var][]*ast.Ident) bool {
+	if len(ws) < 2 {
+		return false
+	}
+	fi := t.fileIndex(fd.Pos())
+	in := map[*types.Var]bool{}
+	for _, v := range ws {
+		in[v] = true
+		for _, id := range writes[v] {
+			if !(fd.Pos() <= id.Pos() && id.Pos() < fd.End()) || t.inFuncLit(id, fd) {
+				return false
+			}
+		}
+		node, _, _ := t.declOf(v)
+		spec, ok := node.(*ast.ValueSpec)
+		if !ok || len(spec.Names) != 1 || t.fileIndex(spec.Pos()) != fi {
+			return false
+		}
+	}
+	// other package-level initializers
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				vs := sp.(*ast.ValueSpec)
+				if len(vs.Names) == 1 {
+					if v, _ := t.info.Defs[vs.Names[0]].(*types.Var); in[v] {
+						continue
+					}
+				}
+				for _, val := range vs.Values {
+					if t.reaches(val, in, map[*types.Func]bool{}) {
+						return false
+					}
+				}
+			}
+		}
+	}
+	// the init body: calls of package functions that reach a variable,
+	// package functions used as values
+	bad := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || bad {
+			return !bad
+		}
+		fn, ok := t.info.Uses[id].(*types.Func)
+		if !ok || t.funcs[fn] == nil {
+			return true
+		}
+		var callee ast.Node = id
+		if sel, ok := t.parent[id].(*ast.SelectorExpr); ok && sel.Sel == id {
+			callee = sel
+		}
+		if call, ok := t.parent[callee].(*ast.CallExpr); !ok || call.Fun != callee {
+			bad = true // a package function or method used as a value
+			return false
+		}
+		if t.reaches(t.funcs[fn].Body, in, map[*types.Func]bool{}) {
+			bad = true
+		}
+		return !bad
+	})
+	return !bad
+}
+
+// inFuncLit reports whether n is inside a function literal within fd.
+func (t *translator) inFuncLit(n ast.Node, fd *ast.FuncDecl) bool {
+	for p := t.parent[n]; p != nil && p != ast.Node(fd); p = t.parent[p] {
+		if _, ok := p.(*ast.FuncLit); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// reaches reports whether n refers to a variable of in, directly or
+// through the bodies of the package's functions it refers to.
+func (t *translator) reaches(n ast.Node, in map[*types.Var]bool, seen map[*types.Func]bool) bool {
+	if n == nil {
+		return false
+	}
+	found := false
+	ast.Inspect(n, func(x ast.Node) bool {
+		id, ok := x.(*ast.Ident)
+		if !ok || found {
+			return !found
+		}
+		switch o := t.info.Uses[id].(type) {
+		case *types.Var:
+			found = in[o]
+		case *types.Func:
+			if fd := t.funcs[o]; fd != nil && !seen[o] {
+				seen[o] = true
+				found = t.reaches(fd.Body, in, seen)
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func upperFirst(s string) string {
@@ -211,6 +341,10 @@ func (t *translator) genGlobals(f *ast.File) {
 			continue
 		}
 		ip := t.inits[fd]
+		if ip.vs != nil {
+			t.genCombinedInit(ip, fi)
+			continue
+		}
 		ty := t.gbcType(ip.v.Type())
 		node, _, init := t.declOf(ip.v)
 		spec, ok := node.(*ast.ValueSpec)
@@ -224,8 +358,58 @@ func (t *translator) genGlobals(f *ast.File) {
 		}
 		t.replaceRange(spec.Names[0].End(), spec.End(), " = "+ip.name+"()")
 		t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() "+ty+" {\n\t"+start)
+		t.bareReturns(fd, ip.v.Name())
 		t.insertAt(fd.Body.Rbrace, "\treturn "+ip.v.Name()+"\n")
 	}
+}
+
+// bareReturns makes the init's return statements return the variables.
+func (t *translator) bareReturns(fd *ast.FuncDecl, vals string) {
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch r := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			t.insertAt(r.End(), " "+vals)
+		}
+		return true
+	})
+}
+
+// genCombinedInit turns an init function writing several variables into
+// their one initializer (0043 decision 3): the first variable's spec
+// declares them all, the others' specs go, and the init becomes
+// func _initV() (T1, ..., Tn) { var v1 T1 = ...; ...; body; return v1, ..., vn }.
+func (t *translator) genCombinedInit(ip *initPlan, fi int) {
+	fd := ip.fd
+	var names, tys, decls []string
+	for i, v := range ip.vs {
+		node, _, init := t.declOf(v)
+		spec := node.(*ast.ValueSpec)
+		ty := t.gbcType(v.Type())
+		names = append(names, v.Name())
+		tys = append(tys, ty)
+		d := "var " + v.Name() + " " + ty
+		if init != nil {
+			d += " = " + t.srcOf(init)
+		}
+		decls = append(decls, d)
+		if i == 0 {
+			continue
+		}
+		if gd, ok := t.parent[spec].(*ast.GenDecl); ok && !gd.Lparen.IsValid() {
+			t.replaceNode(gd, "")
+		} else {
+			t.replaceNode(spec, "")
+		}
+	}
+	first, _, _ := t.declOf(ip.v)
+	spec := first.(*ast.ValueSpec)
+	list := strings.Join(names, ", ")
+	t.replaceRange(spec.Names[0].End(), spec.End(), ", "+strings.Join(names[1:], ", ")+" = "+ip.name+"()")
+	t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() ("+strings.Join(tys, ", ")+") {\n\t"+strings.Join(decls, "\n\t"))
+	t.bareReturns(fd, list)
+	t.insertAt(fd.Body.Rbrace, "\treturn "+list+"\n")
 }
 
 // genAtomicUse rewrites one use of an atomic global or shared capture

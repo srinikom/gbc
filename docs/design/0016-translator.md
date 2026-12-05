@@ -127,7 +127,16 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   `n++` → `n.Add(1)`, `n += k` → `n.Add(k)`, `n = v` → `n.Store(v)`, reads → `n.Load()`. Other mutable
   globals → diagnostic (0013).
 * **Maps filled in `init`.** `var m map[K]V` plus `func init()` that only
-  creates and fills `m` → `var m = initM()` (0013).
+  creates and fills `m` → `var m = initM()` (0013). Since M61 (0043
+  decision 3) an `init` that alone writes several variables (integers and
+  booleans included) becomes their one initializer, `var v1, …, vn =
+  initV1()` with `func initV1() (T1, …, Tn) { var v1 T1 = …; …; body;
+  return v1, …, vn }` (a `return` in the body returns the variables),
+  when every write is in that `init` (not in a literal it creates), each
+  variable is declared alone in its file, no other package-level
+  initializer reaches one, and the body neither calls a package function
+  that reaches one nor uses a package function as a value. Otherwise the
+  writes are rejected as before.
 * **Interface boxing.** Since M61 (0043 decision 2) a value converted
   to an interface is left as written: GBC boxes it and records that Go
   stored a `T`, so `fmt` and `%T` print it like Go, through `[]any`

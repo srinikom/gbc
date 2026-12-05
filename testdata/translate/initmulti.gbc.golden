@@ -1,0 +1,53 @@
+// An init function that alone writes several package-level variables
+// becomes their one initializer (0043 decision 3): maps, a compiled
+// pattern-like value, an int and a bool, with and without initializers,
+// a bare return in the init.
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+type matcher struct {
+	prefix string
+	parts  []string
+}
+
+func compile(p ref[string]) *matcher {
+	return &matcher{prefix: (*p)[:1], parts: strings.Split(p, &"/")}
+}
+
+var ops, names, versionRe, limit, verbose = initOps()
+
+var unrelated = strings.Repeat(&"ab", 2)
+
+func initOps() (map[string]int, map[int]string, *matcher, int, bool) {
+	var ops map[string]int
+	var names map[int]string = map[int]string{0: "zero"}
+	var versionRe *matcher
+	var limit int
+	var verbose bool
+	ops = map[string]int{"=": 0, "<": 1, ">": 2}
+	for k, v := range ops {
+		names[v+1] = "op" + (*k)
+	}
+	versionRe = compile(&"v/1/2")
+	limit = len(ops) * 10
+	if len(unrelated) == 0 {
+		return ops, names, versionRe, limit, verbose
+	}
+	verbose = true
+	return ops, names, versionRe, limit, verbose
+}
+
+func main() {
+	var keys []string
+	for k := range ops {
+		keys = append(keys, clone(*k))
+	}
+	sort.Strings(mut(keys[:]))
+	fmt.Println(keys, len(names), names[0], names[2])
+	fmt.Println(versionRe.prefix, versionRe.parts, limit, verbose, unrelated)
+}

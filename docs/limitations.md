@@ -277,7 +277,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   pins them, and an implementation in a package that does not import
   the interface's keeps its own modes (a mismatch is an error where it
   is converted); a package analysed after a change still lowers its
-  imports again (M49 T6, `docs/performance.md`); `defer w.Flush()` becomes
+  imports again (M49 T6, `docs/performance.md`); an `init` that becomes the
+  initializer of the variables it writes runs while variables are
+  initialized, in dependency order, rather than after all of them (seen
+  only if it prints or reads the clock; M61); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
   storing a `T` by value in an interface is rejected when Go's

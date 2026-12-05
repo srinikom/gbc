@@ -154,7 +154,11 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   through an untracked path before its initializer ran holds its zero
   value (memory-safe: storage is zeroed and globals hold no borrows).
 * **`func init()`**: no parameters or results, any number per package,
-  cannot be called or used as a value.
+  cannot be called or used as a value. (Go input: an `init` that alone
+  writes package-level variables becomes their initializer, 0016 "Maps
+  filled in `init`"; since M61 for several variables too, 0043 decision
+  3, so its effects happen while variables are initialized, in
+  dependency order, not after all of them.)
 * **Destruction.** After `main` returns, package-level variables are
   destroyed in reverse initialization order (main's last-initialized first,
   dependencies last), so a destructor may use variables of the packages it

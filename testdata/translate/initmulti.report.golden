@@ -1,0 +1,7 @@
+GBC decisions:
+  initmulti.go:13: type matcher struct { prefix string; parts []string }
+  initmulti.go:18: func compile(p ref[string]) *matcher
+  initmulti.go:34: func initOps() (map[string]int, map[int]string, *matcher, int, bool)
+  initmulti.go:47: func main()
+
+ok: translates with no directives needed

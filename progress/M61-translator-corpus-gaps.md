@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface) done. Next: T3 (global-mutation).
+- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation) done. Next: T4 (nil-reference).
 - Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
@@ -19,6 +19,8 @@
 - 2026-12-05 (T2, implementer): a T stored by value whose Go String/Error/GoString has a pointer receiver is rejected by the translator, not skipped as the acceptance item expected: GBC calls ref methods on interface contents (0005), and a Go value receiver of a non-copyable type is lowered to ref too, so the two cannot be told apart at run time without a new descriptor field. 0043 decision 2 records it.
 - 2026-12-05 (T2, implementer): a value passed for a fixed ref[I] parameter is borrowed for the call (borrowAnyArg, as for ...ref[any]) and carries the borrowed value descriptor; an interface or box argument still passes as &x.
 - 2026-12-05 (T2, implementer): owned value descriptors (gbc_typeo_*) use T's ref methods for fmt; borrowed value descriptors keep 0032 decision 6's direct-operand rule; gbc_type gains a `value` flag, and interface-to-interface conversion picks the vtable by it.
+
+- 2026-12-05 (T3, implementer): a combined initializer requires each variable declared alone (one name per spec) in the init's file; an init writing one variable keeps the M37 path unchanged.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -39,3 +41,4 @@
 ### Session: 2026-12-05, implementation
 - T1: temporaries in conditions and initializers (condhoist.go); corpus: 9 packages moved off not-addressable.
 - T2: implicit boxing of every value with a value descriptor; M37 printiface removed; pointer-receiver String of a stored value rejected; corpus: fmt-interface 17 packages/121 errors -> 0.
+- T3: combined initializer for an init writing several variables (globals.go combinedInit/genCombinedInit); corpus: global-mutation 35 -> 29 errors (semver, x/text cases, spew bypass).
