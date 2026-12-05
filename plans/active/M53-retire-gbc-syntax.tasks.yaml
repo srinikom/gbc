@@ -83,16 +83,25 @@ tasks:
       - "`make check` green"
       - "fixture counts unchanged"
       - "the same errors at the same lines; wording may be go/types' for Go's own errors"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
-    evidence: []
+    evidence:
+      - "harness (3043ca4, 4f5a812, e4fd2af): every run, fail, sched and pkgs fixture compiles as gbc run/check do (gosrc.Compile, language detected, no GBC fallback for Go syntax); testdata/gbcsyntax (P7) compiled with -lang gbc, every file //go:build gbc; TestGoStillBuilds builds every Go fixture and pkgs module with //gbc: lines with go vet/go build"
+      - "converted (waves 1, 2a, 2b): run 46 + 72 to Go (119 of 149 in testdata/run, 79 gocompat, the 39 earlier // gocompat fixtures now on the Go path), all 5 sched, 8 of 10 pkgs run modules + the lib, fail: 12 + 23 converted whole + 17 split (Go part in testdata/fail, GBC-syntax rule part in gbcsyntax/fail/NAME_gbc.go), libfail and 1 pkgs fail module in Go"
+      - "stay GBC with reasons (0040 'Fixtures in Go (M53 T6)'; docs/limitations.md): 30 run, 65 fail files, 6 pkgs fail modules in testdata/gbcsyntax (GBC-syntax rules, rwmutex, guards held across statements, function types with borrowed parameters, consuming value receivers, borrows on generics, two lifetimes (M55), ...); multi_value_args_drop, pkgs/run/globals, pkgs/run/ownership still GBC syntax in place (translator gaps / no GBC-syntax pkgs harness)"
+      - "fixture counts unchanged: 149 run, 5 sched, 10 pkgs run + 1 lib, 756 fail annotations (categories: type 298, borrow 132, move 91, unsupported 85, lifetime 69, mutability 44, send 23, init 11, translate 3), 56 pkgs annotations; fail files 100 -> 118 because 17 fixtures were split and errors_global separated (annotations conserved)"
+      - "the same errors at the same lines: every annotation keeps its statement, category (checker's category kept as Diagnostic.Cause, d00bf27) and message substring; 5 exceptions documented in 0040 (3 now the translator's own rejection, 2 send messages naming the Go form's type); no error moved to a directive line; none needed go/types' wording (go/types-first errors went to gbcsyntax); //gbc:move added at 80 sites"
+      - "translator fixes on the way (progress/maintenance.md): 0480ef5, 0d4262b, c11731a, d2fe5f7, 4c595b2, d540b64, 3ea79de, 90f2cf2, e8b3f2b, ef5329e"
+      - "make check at 9249ed2: green (rc=0, 2026-12-04; driver 616s); make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestGBCSyntaxRun': ok; make tsan RUN='TestRunFixtures/(conc_|sync_|sched_|shared_|chan|select|go_)|TestSched(Stress|BlockingRead|BlockingFIFO|IdleFlush)': ok"
   - id: T7
     description: "Deprecate, then reject untagged GBC syntax (review: warning first). Step 1: a warning pointing to `//go:build gbc` or the replacing directive, silenced by `-gbc-syntax`. Step 2 (a later task or milestone, human's call): the warning becomes an error."
     deps: [T3, T4, T5, T6]
     acceptance:
       - "fixtures for warning, silenced warning, and (step 2) error"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence: []
   - id: T8
     description: "Docs rewrite. README, gbc_vs_go.md, gbc_vs_rust.md, 0001 and the design docs' examples shown as Go + directives; GBC syntax documented only as the escape-hatch dialect."
