@@ -4,6 +4,10 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
+## Active
+
+- [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(0/5 tasks done; approved 2026-12-05)_
+
 ## Queued
 
 - [M62-stacks-without-guard-regions](plans/queued/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
@@ -11,7 +15,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 - [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 - [M66-goroutine-stack-reuse](plans/queued/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
-- [M67-internal-std-packages](plans/queued/M67-internal-std-packages.md): Go's internal standard-library packages. Lower the internal packages Go's public std packages import (internal/byteorder, crypto/internal/fips140/*, internal/saferio, ...) as hidden GBC packages
 - [M68-owning-struct-fields](plans/queued/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Translate Go structs whose pointer or slice fields GBC now infers as borrows into owning (or explicitly shared) fields where the code allows it
 - [M69-complex-numbers](plans/queued/M69-complex-numbers.md): Complex numbers and math/cmplx. complex64/complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx
 - [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages

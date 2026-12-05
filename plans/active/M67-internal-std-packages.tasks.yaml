@@ -1,0 +1,44 @@
+plan: M67-internal-std-packages
+tasks:
+  - id: T1
+    description: "Go's internal-import rule for the embedded library and the gosrc spelling of internal imports (loader, translator importer and module walk, lowering rewrite); C tree paths; 0014 and 0041 amendments"
+    deps: []
+    acceptance:
+      - "user code (Go syntax and GBC syntax) importing an internal library package gets \"use of internal package X not allowed\" at the import (fail fixtures); also for a Go library internal GBC lacks"
+      - "a library package under the internal package's parent may import it; one outside the parent may not (driver test)"
+      - "stdlib/gosrc spells internal imports gbc/stdlib/gosrc/<path>: go vet accepts them, the lowering writes <path>, TestLoweredCurrent passes"
+      - "a program using an internal package through a public one places it under std/internal/... in the C tree (test)"
+      - "0014 and 0041 amended (dated, delegated)"
+    status: todo
+  - id: T2
+    description: "internal/byteorder (Go's source) and its consumers encoding/base64 and crypto/sha256 (their local copies removed); stdcov keeps internal packages out"
+    deps: [T1]
+    acceptance:
+      - "stdlib/gosrc/internal/byteorder is Go's file as written; encoding/base64 and crypto/sha256 import it as Go's sources do"
+      - "the base64 and sha256 differential tests and fixtures pass; make sanitize for them"
+      - "scripts/stdcov lists only public packages (internal ones filtered, test or check)"
+    status: todo
+  - id: T3
+    description: "internal/godebugs (Go's table) and internal/godebug reimplemented: $GODEBUG read once at start-up (runtime extern), Go's parsing, Value/IncNonDefault panics as Go's, no metrics"
+    deps: [T1]
+    acceptance:
+      - "Go unit tests of the parsing (last entry wins, entries without =, # bisect suffix, empty) and of Name/Undocumented/String/panics"
+      - "a GBC end-to-end test reads settings through a library package with GODEBUG unset, set, and with repeated entries; output equals the Go-side expectation"
+      - "make sanitize for that test; docs/limitations.md records the divergences (no go.mod defaults, Setenv ignored, no bisect, no metrics)"
+    status: todo
+  - id: T4
+    description: "internal/saferio (Go's source; ReadDataAt Go-only, SliceCap unsupported) and the crypto switches: crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only"
+    deps: [T3]
+    acceptance:
+      - "GBC test through a library package: saferio.ReadData (short, exact, oversized n), SliceCapWithSize; boring.Enabled false; fips140.Enabled false, Supported error; fips140only.Enforced false"
+      - "GODEBUG=fips140=on makes a program importing crypto/internal/fips140 panic at start-up with GBC's message; an unknown value panics with Go's"
+      - "docs/limitations.md: FIPS 140-3 mode and BoringCrypto always off"
+    status: todo
+  - id: T5
+    description: "Milestone wrap-up: docs/testing.md counts, make stdcov, sanitize of the affected tests, acceptance evidence"
+    deps: [T2, T3, T4]
+    acceptance:
+      - "docs/testing.md updated with the new tests and fixtures"
+      - "go run ./scripts/stdcov -check green; gofmt, go vet ./..., roadmap check, the affected packages' tests green"
+      - "milestone acceptance items each have evidence"
+    status: todo
