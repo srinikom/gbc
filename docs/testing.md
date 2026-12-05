@@ -32,7 +32,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 30 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 71 fail programs with 546 annotations (every
+  "Fixtures in Go"), 71 fail programs with 538 annotations (recounted
+  M60; every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
@@ -47,7 +48,8 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 146 programs (all in Go but
+* `testdata/run/` — 147 programs (recounted M60; `declrefs`:
+  references declared before assignment; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (`iface_values`, M61 T2: structs, arrays, slices and maps
   stored by value in `any`, `error` and a user interface printed with
@@ -267,11 +269,15 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 69 programs in Go, 312 `// ERROR category "message"`
+* `testdata/fail/` — 70 programs in Go, 330 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
-  covering: sources of generic borrowing structs and generic
+  covering: references and views declared before they are assigned
+  (M60 `declrefs`: uninitialized paths, referents that die or move under
+  a reference or a deferred call; the reference cases of
+  `adversarial_gbc`, `lifetimes_gbc`, `views_gbc` and `uninit_gbc`
+  moved to `adversarial`, `lifetimes`, `views` and `declrefs`); sources of generic borrowing structs and generic
   `//gbc:result` results written, grown or moved while borrowed, and
   their escape into owned storage (M59 `generic_borrows`,
   `generic_borrows_types`, two cases in `adversarial`); zero values and copies of a `//gbc:any`
@@ -366,7 +372,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  56 Go programs in `testdata/translate/` (temporaries in `&&`/`||`
+  57 Go programs in `testdata/translate/` (`declrefs`: pointers and
+  slices declared without a value and assigned borrows become
+  `ref`/`mut`/`view`/`mutview`, M60; temporaries in `&&`/`||`
   operands, `else if` and `for` conditions and package-level
   initializers, M61; M61's `initmulti` (an init writing several
   variables), `nilrefs` (nil comparisons that fold), `errorsas` and
@@ -404,10 +412,12 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 51 reject
-  programs with 229 `// CANNOT "message"` annotations at Go positions
-  (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
-  argument is reassigned keeps it borrowed),
+  identical; also under ASan/UBSan); 60 reject
+  programs with 257 `// CANNOT "message"` annotations at Go positions
+  (recounted M60; `defer_kept.go`: a deferred call whose pointer
+  argument is reassigned keeps it borrowed; `declrefs_mixed.go`: a
+  borrow and an owned value assigned to one variable, `declrefs_kept.go`:
+  the variables that stay owning pointers, M60),
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
   (`TestTranslateFail`); the 33 `// gocompat` fixtures and the 12 Go

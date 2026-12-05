@@ -2,8 +2,9 @@
 
 ## Current State  (rewritten each session)
 - Plan approved under the delegation (2026-12-05); design 0047 accepted.
-- T1 done: references and views declared before assignment are inferred (declrefs.go).
-- Next: T2 (convert the gbcsyntax declared-without-value cases), then T3, T4, T5.
+- T1 done (00d959d): references and views declared before assignment are inferred (declrefs.go).
+- T2 done: the gbcsyntax declared-without-value cases moved to Go fixtures.
+- Next: T3 (held-lock fixes), T4 (//gbc:locked), T5 (docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): inference from the assignments, no //gbc:ref directive; mixed borrow/owned paths are an error (0047 decisions 1-3).
@@ -30,3 +31,6 @@
 ### Session: 2026-12-05, implementation (T1)
 - declrefs.go: candidates planned once, modes per inference round, rewrites in generate; effects of the borrowed sources follow the candidate. Fixtures: translate/declrefs.go, run/declrefs.go (gocompat), fail/declrefs.go, translate/fail/declrefs_{mixed,kept}.go, four adversarial cases.
 - Driver fixture tests on the T1-only tree ok (167.5 s).
+
+### Session: 2026-12-05, implementation (T2)
+- Moved 8 annotations' cases from four gbcsyntax fail files to Go (fail/declrefs, adversarial, lifetimes, views); recounted docs/testing.md.

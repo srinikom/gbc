@@ -5,25 +5,16 @@ package main
 import "fmt"
 
 // Split from fail/views.go (M53 T6): a view result of a function without
-// a borrowed parameter, and a view variable declared before it is
-// assigned. In Go input both are owned slices ([]int), and the translator
-// rejects storing a sub-slice in them (it suggests //gbc:clone) before
-// GBC's lifetime checks run. A local mutable view that is reassigned
+// a borrowed parameter. In Go input it is an owned slice ([]int), and the
+// translator rejects storing a sub-slice in it (it suggests //gbc:clone)
+// before GBC's lifetime checks run. (A view variable declared before it
+// is assigned has a Go form since M60: fail/views.go, declaredView.) A local mutable view that is reassigned
 // (m = mut(other[:])) is inferred as a shared view in Go input, so the
 // writes through it are rejected first.
 
 func local() view[int] {
 	s := []int{1}
 	return s[:] // ERROR lifetime "cannot return a reference to local variable s"
-}
-
-func outlives() {
-	var w view[int]
-	{
-		t := []int{1}
-		w = t[:] // ERROR lifetime "t does not live long enough"
-	}
-	fmt.Println(w)
 }
 
 func reassignedViewKeepsSource() {

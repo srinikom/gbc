@@ -1,8 +1,7 @@
 package main
 
 // Soundness regression cases: each would cause a use-after-free or aliasing
-// violation if accepted. Cases with reference variables declared before
-// they are assigned, and with cells: gbcsyntax/fail/adversarial_gbc.go.
+// violation if accepted. Cases with cells: gbcsyntax/fail/adversarial_gbc.go.
 
 type N struct {
 	V    int
@@ -260,6 +259,40 @@ func declRefDeferredMoved() {
 	//gbc:move
 	m := n // ERROR borrow "cannot move out of n because it is borrowed"
 	println(m.V)
+}
+
+//gbc:result borrows(r)
+func idRef(r *[]int) *[]int { return r }
+
+func declRefLoopScoped() {
+	var r *int
+	for i := 0; i < 3; i++ {
+		x := i
+		r = &x // ERROR lifetime "x does not live long enough"
+	}
+	println(*r) // ERROR init "use of possibly uninitialized r"
+}
+
+func declRefThroughIdentity() {
+	var out *[]int
+	{
+		v := []int{1}
+		out = idRef(&v) // ERROR lifetime "v does not live long enough"
+	}
+	println(len(*out))
+}
+
+func declRefConditionalThenMove() {
+	s := "abc"
+	var r *string
+	if len(s) > 1 {
+		r = &s
+	}
+	//gbc:move
+	t := s // ERROR borrow "cannot move out of s because it is borrowed"
+	if len(t) > 0 {
+		println(*r) // ERROR init "use of possibly uninitialized r"
+	}
 }
 
 func declViewThenGrow() {

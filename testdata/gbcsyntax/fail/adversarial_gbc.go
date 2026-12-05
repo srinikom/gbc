@@ -3,45 +3,11 @@
 package main
 
 // Split from fail/adversarial.go (M53 T6): soundness regression cases
-// that need GBC syntax. A reference variable declared before it is
-// assigned (var r ref[T]) has no Go form: a local *T declared without a
-// value is an owning pointer in Go input, and a borrow cannot be assigned
-// to it later. A cell (cell(0), ref[cell[int]]) without rc has no Go
-// form either.
+// that need GBC syntax. A cell (cell(0), ref[cell[int]]) without rc has
+// no Go form. (References declared before they are assigned have one
+// since M60: their cases are in fail/adversarial.go.)
 
 import "sync"
-
-func id(r ref[[]int]) ref[[]int] { return r }
-
-func loopScoped() {
-	var r ref[int]
-	for i := 0; i < 3; i++ {
-		x := i
-		r = &x // ERROR lifetime "x does not live long enough"
-	}
-	println(*r) // ERROR init "use of possibly uninitialized r"
-}
-
-func outlivesThroughIdentity() {
-	var out ref[[]int]
-	{
-		v := []int{1}
-		out = id(&v) // ERROR lifetime "v does not live long enough"
-	}
-	println(len(*out))
-}
-
-func conditionalBorrowThenMove() {
-	s := "abc"
-	var r ref[string]
-	if len(s) > 1 {
-		r = &s
-	}
-	t := s // ERROR borrow "cannot move out of s because it is borrowed"
-	if len(t) > 0 {
-		println(*r) // ERROR init "use of possibly uninitialized r"
-	}
-}
 
 // a closure that shares a cell, moved into a goroutine, while the
 // spawning function borrows the cell: unsynchronized borrow flags (0032

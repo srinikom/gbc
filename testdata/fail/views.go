@@ -5,7 +5,8 @@ import "fmt"
 // Borrow, lifetime and mutability errors for slice views
 // (docs/design/0003-slice-views.md). A view returned from or stored
 // past its local slice, and a reassigned mutable view:
-// gbcsyntax/fail/views_gbc.go.
+// gbcsyntax/fail/views_gbc.go. A view declared before it is assigned
+// (M60, 0047): declaredView.
 
 //gbc:param s=own
 //gbc:result borrows(s)
@@ -156,6 +157,15 @@ func shrinkingWindow(m []int) {
 		m = m[1:] // ok: reborrow through m, then overwrite m
 		m[0] = 1
 	}
+}
+
+func declaredView() {
+	var w []int
+	{
+		t := []int{1}
+		w = t[:] // ERROR lifetime "t does not live long enough"
+	}
+	fmt.Println(w)
 }
 
 func main() {}

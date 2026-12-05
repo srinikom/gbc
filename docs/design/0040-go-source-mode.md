@@ -945,7 +945,10 @@ What stays in GBC syntax, and why:
   without `rc` and explicit guards; `cloneable`; `errors.As[T]`;
   `&"lit"`.
 * Constructs Go input cannot state:
-  * reference or view variables declared before they are assigned;
+  * reference or view variables declared without a value and never
+    assigned a borrow (one assigned borrows has a Go form since M60,
+    0047: its cases moved to `fail/declrefs`, `adversarial`,
+    `lifetimes`, `views`);
   * (consuming value receivers: Go form since M57, `//gbc:recv own`);
   * owning method values and owning closures (`&func`) that do not
     escape (escaping ones are inferred, M57);

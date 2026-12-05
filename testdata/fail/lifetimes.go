@@ -1,8 +1,10 @@
 package main
 
 // Borrows that outlive what they borrow. Returning a reference to a
-// local or an owned parameter, and a reference variable declared without
-// a value: gbcsyntax/fail/lifetimes_gbc.go.
+// local or an owned parameter: gbcsyntax/fail/lifetimes_gbc.go. A
+// reference variable declared without a value (M60, 0047) is a reference
+// when every assignment borrows; the loop below reads it before the
+// first assignment.
 
 import "fmt"
 
@@ -35,6 +37,15 @@ func main() {
 			fmt.Println(*r2)
 		}
 		r2 = good(&s) // ERROR lifetime "s does not live long enough"
+	}
+
+	s3 := S{1}
+	var r3 *int
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			fmt.Println(*r3) // ERROR init "use of possibly uninitialized r3"
+		}
+		r3 = good(&s3)
 	}
 
 	a := S{1}

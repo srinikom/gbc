@@ -3,19 +3,14 @@
 package main
 
 // Split from fail/uninit.go (M53 T6): a reference variable declared
-// without a value. In Go input a local *T declared before it is assigned
-// is an owning pointer (nil until assigned), and a borrow (&x) cannot be
-// assigned to it later.
+// without a value and never assigned. In Go input a local *T that is
+// never assigned a borrow stays an owning pointer (nil), so nothing makes
+// it a reference. One assigned a borrow on some paths is a reference in
+// Go input since M60 (fail/declrefs.go, uninitOnePath).
 
 import "fmt"
 
 func main() {
 	var r ref[int]
 	fmt.Println(*r) // ERROR init "use of possibly uninitialized r"
-	var q ref[int]
-	x := 1
-	if x > 0 {
-		q = &x
-	}
-	fmt.Println(*q) // ERROR init "use of possibly uninitialized q"
 }

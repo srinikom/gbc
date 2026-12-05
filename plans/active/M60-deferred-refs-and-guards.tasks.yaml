@@ -24,7 +24,13 @@ tasks:
     acceptance:
       - "the declared-without-value cases of testdata/gbcsyntax/fail/{uninit_gbc,lifetimes_gbc,views_gbc,adversarial_gbc}.go move to Go fail fixtures (same categories and messages) where the Go form expresses them; what stays has its reason in the file's comment"
       - "TestFailFixtures and TestGBCSyntaxFailFixtures green; docs/testing.md counts updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "moved to Go: gbcsyntax/fail/uninit_gbc.go's q (assigned on one path) is fail/declrefs.go uninitOnePath (init); lifetimes_gbc.go's r2 loop is fail/lifetimes.go r3 (init, good(&s3) a borrowing result); views_gbc.go outlives() is fail/views.go declaredView (lifetime); adversarial_gbc.go loopScoped, outlivesThroughIdentity (idRef with //gbc:result borrows(r)), conditionalBorrowThenMove (//gbc:move on the string) are fail/adversarial.go declRefLoopScoped, declRefThroughIdentity, declRefConditionalThenMove, same categories and messages (5 annotations)"
+      - "stays in GBC syntax, reason in each file's comment: uninit_gbc.go's var r ref[int] never assigned (a *T never assigned a borrow stays an owning pointer in Go input); lifetimes_gbc.go and views_gbc.go results borrowing nothing; adversarial_gbc.go's cell cases and per-field lifetimes. 0040 'Fixtures in Go' list updated"
+      - "go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntaxFailFixtures' -count=1 ok (4.8 s, on a checkout of the T2 index: T1 code). docs/testing.md recounted: testdata/fail 58 programs / 287 annotations, gbcsyntax/fail 69 / 526, testdata/run 128, testdata/translate 47, translate/fail 44 / 197 (T1's fixtures included). Full make check: coordinator, on merge"
   - id: T3
     description: "Held-lock fixes in the sync.Mutex mapping: defer Unlock outside the function's top-level block is an error (0047 decision 7); a call in a lock region that reaches an implicit lock of the same inferred mutex is an error (decision 6); guard variables never appear in diagnostics (decision 8)"
     deps: []
