@@ -1,7 +1,8 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-6
-implemented (M68 T1-T7). Plan:
+implemented (M68 T1-T7); decision 7 (amendment, self-referential slice
+fields) accepted, not implemented (M68 T9). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -271,8 +272,8 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
 * **Self-referential fields** (flate, lzw, base32, ascii85: a field
   pointing into the struct's own array or field). Not expressible with a
   lifetime; the Rust-style answer is an index rewrite (`out` becomes an
-  offset range into `outbuf`). Proposed as a follow-up (plan change
-  request in progress), not decided here.
+  offset range into `outbuf`): slice fields decided by the amendment
+  below (decision 7); pointer fields to sibling fields still open (T11).
 * Field-by-field initialization across branches (decision 2 needs a
   straight run).
 * Narrowing an elided borrowing-struct result to the parameters its
@@ -525,3 +526,60 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   `translate/struct_ifaces.go` (image's `SubImage` shape, a constructor
   returning an interface, a local), `translate/fail/struct_ifaces.go`,
   `fail/struct_ifaces.go`, `fail/struct_ifaces_borrow.go`.
+
+## Amendment (2026-12-05, delegated): self-referential fields as offsets (decision 7)
+
+Approved under the human's delegation from the plan change request of
+M68 (progress, "Plan change requests"); tasks T9-T11. Status: accepted,
+not implemented.
+
+A field pointing into **its own struct** has no lifetime (Rust neither:
+a struct cannot borrow itself; Rust code keeps an index). The surveyed
+sites are all of one shape: `encoding/base32` and `encoding/ascii85`
+`d.out = d.outbuf[0:n]`, then `d.out = d.out[k:]`, `len(d.out)`,
+`copy(p, d.out)`; `compress/lzw` `r.toRead = r.output[:r.o]`, then
+`r.toRead = r.toRead[n:]`; `compress/flate` `f.toRead =
+f.dict.readFlush()` (a slice of a field's array, through a method) and
+`f.hl = &f.h1` (a pointer to a sibling field; also assigned a global and
+nil).
+
+7. **Slice fields into the struct's own array become offsets.** A slice
+   field `f` of a struct `S` whose every store is a sub-slice of an
+   array field `g` of the same struct value (`s.f = s.g[lo:hi]`, `s.f =
+   s.f[lo:hi]`, `s.f = nil` / unset: empty) and that is never appended
+   to, stored elsewhere by itself (`x := s.f` kept beyond a statement,
+   a field of another struct, a result) or compared with nil, is
+   translated to two `int` fields (`f_lo`, `f_hi`, offsets into `g`):
+   `len(s.f)` is `s.f_hi - s.f_lo`; `s.f[i]` is `s.g[s.f_lo:s.f_hi][i]`
+   (the bounds check of the view keeps Go's panic); `s.f[i:j]` and an
+   argument `s.f` are the view `s.g[s.f_lo:s.f_hi]` (re-sliced); `s.f =
+   s.f[i:j]` updates the offsets after checking `i <= j <= len`;
+   `range s.f` ranges over the view. The output is owned GBC without
+   references: the type and borrow checkers verify it like any other
+   code (the views are temporaries borrowing `s`), so the rule adds no
+   ownership rule and cannot weaken a rejection; a translation whose
+   behaviour could differ from Go's (an append, an escaping copy of the
+   header, a three-index slice, a store from another struct's array)
+   keeps the current rejection.
+
+   Pointer fields to sibling fields (`f.hl = &f.h1` / `&f.h2`) as an
+   index are left to T11, which decides them only if every store is a
+   sibling field of the same struct (flate's also stores a global
+   `&fixedHuffmanDecoder` and nil: then it stays rejected unless a
+   sound form is designed; decision needed, recorded then).
+
+Accepted (Go, base32's shape):
+
+```go
+type decoder struct { out []byte; outbuf [640]byte }
+func (d *decoder) fill(n int) { d.out = d.outbuf[0:n] }      // d.out_lo, d.out_hi = 0, n (checked)
+func (d *decoder) read(p []byte) int {
+	n := copy(p, d.out)                                     // copy(p, d.outbuf[d.out_lo:d.out_hi])
+	d.out = d.out[n:]                                       // d.out_lo += n (checked)
+	return n
+}
+```
+
+Rejected (keep the borrowing-struct diagnostics): `d.out =
+append(d.out, b)`; `x := d.out` used after `d.out` or `d.outbuf`
+changes; `d.out = other.outbuf[:n]`; `d.out = d.outbuf[0:n:n]`.

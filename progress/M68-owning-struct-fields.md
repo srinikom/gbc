@@ -75,10 +75,13 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T7): a box `*S[a]` is now a use of its loans at its destruction when `S` (or its fields) has a `Drop` (`types.HasUserDrop` looks through boxes); T6 missed it, a use after free under ASan (`adversarial_gbc.go` boxDropUAF).
 - 2026-12-05 (T7): only a declared function's single named-interface result and a local `var x I = &S{...}` become `I[_]`; boxes passed as interface arguments, assigned later, returned among several results or from function literals keep "stored in a box".
 
+- 2026-12-05 (planning, delegated): the self-referential plan change request approved for slice fields (0052 decision 7, offsets into the struct's own array); pointer fields to sibling fields left to T11 (flate also stores a global and nil into them, so a selector alone does not cover it).
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- APPROVED 2026-12-05 (delegated; plan "Plan changes", tasks T9-T11, 0052 amendment decision 7): the slice-offset rewrite outputs owned GBC without references that the checkers verify like any other code, so it adds no ownership rule and weakens no rejection. Pointer fields to sibling fields (flate) only to be decided (T11). Original request:
 - Self-referential fields (`compress/flate` `f.hl = &f.h1`, `f.toRead = f.dict.readFlush()`; `compress/lzw` `r.toRead = r.output[:]`; `encoding/base32`/`ascii85` `d.out = d.outbuf[0:n]`): not expressible with lifetimes, outside the trio. Proposed follow-up: an index rewrite (a slice field only ever assigned sub-slices of the same struct's array field becomes an offset range into it; a pointer field only ever assigned `&s.f`/`&s.g` of the same struct becomes a selector). Needs a design decision in a planning session.
 
 ## Blockers

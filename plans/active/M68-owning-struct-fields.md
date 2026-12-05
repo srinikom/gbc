@@ -152,7 +152,8 @@ this plan's.
 
 ## Out of scope
 Doubly linked and cyclic structures (M74); `go/types`' object graph (M78);
-`math/big`'s receiver reuse (M73); self-referential fields (follow-up);
+`math/big`'s receiver reuse (M73); self-referential fields other than
+T9's slice offsets and T11's decision;
 aliasing stores that need a clone (`csv.lastRecord`, `yaml` token values).
 
 ## Acceptance (milestone)
@@ -180,7 +181,11 @@ aliasing stores that need a clone (`csv.lastRecord`, `yaml` token values).
 | T6 | Checker: `*S[a]` boxes; translator emits them (decision 5) | T2 |
 | T7 | Checker: `I[a]` interface values; translator emits them (decision 6) | T6 |
 | T8 | Survey and corpus re-run, manifest, docs | T1-T7 |
+| T9 | Translator: slice fields into the struct's own array become offsets (0052 decision 7, plan change 2026-12-05) | T7 |
+| T10 | Survey (flate, lzw, base32, ascii85) and corpus re-run after T9; docs | T8, T9 |
+| T11 | Pointer fields to sibling fields (flate's `f.hl = &f.h1`): decide a sound form or record the decision needed | T9 |
 
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | Self-referential fields (flate, lzw, base32, ascii85) brought in scope from the plan change request: slice fields only ever assigned sub-slices of the same struct's array field become offset pairs into it (0052 amendment, decision 7). Approved because the rewrite outputs owned GBC without references that the type and borrow checkers verify as any other code (no new ownership rule, no rejection weakened); anything whose behaviour could differ keeps its rejection. Pointer fields to sibling fields are only to be decided (T11). Tasks T9-T11 added. | human (delegated, 2026-12-05) |

@@ -129,4 +129,28 @@ tasks:
       - "progress table of first-gate diagnostics per surveyed package after each task"
       - "make ecosystem green against the rewritten manifest; docs/ecosystem.md M68 section"
       - "0052 Status: implemented; docs/limitations.md, docs/testing.md updated"
+    status: in_progress
+    owner: agent
+    since: 2026-12-05
+  - id: T9
+    description: "Translator: a slice field only ever assigned sub-slices of an array field of the same struct value (s.f = s.g[lo:hi], s.f = s.f[lo:hi], unset or nil) and never appended to, kept as a header beyond a statement, three-index sliced or compared with nil becomes an offset pair into that array (0052 decision 7, plan change 2026-12-05)"
+    deps: [T7]
+    acceptance:
+      - "translate run fixture with base32's and lzw's shapes (fill, copy out, re-slice, len, range, an out-of-range index panicking as in Go): output equals go run, leak-free"
+      - "translate fail fixture: append, an escaping copy of the header, a three-index slice, a store from another struct's array, a nil comparison keep their rejections"
+      - "the translation is checked GBC (no new checker rule); survey of compress/lzw, encoding/base32, encoding/ascii85 recorded in progress"
+    status: todo
+  - id: T10
+    description: "Measurement after T9: survey of compress/flate, compress/lzw, encoding/base32, encoding/ascii85; ecosystem corpus re-run (manifest, docs/ecosystem.md); 0052 decision 7 status, limitations, testing counts"
+    deps: [T8, T9]
+    acceptance:
+      - "progress survey table after T9"
+      - "make ecosystem green against the rewritten manifest"
+      - "0052 decision 7 marked implemented; docs/limitations.md, docs/testing.md updated"
+    status: todo
+  - id: T11
+    description: "Pointer fields to sibling fields of the same struct (compress/flate's f.hl = &f.h1 / &f.h2, also assigned a global and nil): design a sound form (e.g. a selector index when every store is a sibling field) as a 0052 amendment, or record 'decision needed (soundness)' with the options in progress"
+    deps: [T9]
+    acceptance:
+      - "0052 amendment with accepted and rejected examples and run/fail fixtures, or a recorded decision needed with the options"
     status: todo
