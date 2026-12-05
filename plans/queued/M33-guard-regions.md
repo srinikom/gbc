@@ -2,11 +2,14 @@
 id: M33-guard-regions
 title: Guard regions for goroutine stacks
 status: queued
-priority: 33
+priority: 14
 summary: Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 ---
 
 # M33: Guard regions for goroutine stacks (draft)
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`). Unaffected by the approach (runtime only); last in the queue until a Linux 6.13 machine is available.
+
 
 Queued in the 2026-11-17 planning session (M31's T2 plan change).
 

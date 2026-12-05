@@ -2,7 +2,7 @@
 id: M54-program-header-split
 title: Per-package headers only
 status: queued
-priority: 54
+priority: 12
 summary: Units include only their package's headers and their imports' (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
 ---
 

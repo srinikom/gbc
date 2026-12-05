@@ -1,12 +1,15 @@
 ---
 id: M32-implicit-copy-borrows
 title: Implicit borrows of Copy arguments
-status: queued
+status: dropped
 priority: 32
 summary: A ref[T] parameter accepts a Copy value directly (an implicit borrow of a temporary), so library code can serve Copy and non-Copy callers with one signature
 ---
 
 # M32: Implicit borrows of Copy arguments (draft)
+
+Dropped 2026-12-05 (planning session, human): it only made hand-written GBC calls shorter (`slices.Contains(&ns, 3)`); users now write Go, the standard library is written in Go (M53 T3), and the translator writes the borrows.
+
 
 Queued in the 2026-11-17 planning session (M29's T2 plan change).
 

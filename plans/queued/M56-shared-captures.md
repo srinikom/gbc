@@ -2,7 +2,7 @@
 id: M56-shared-captures
 title: Captured variables shared between closures in Go source
 status: queued
-priority: 56
+priority: 4
 summary: A //gbc: directive (likely //gbc:shared on a captured variable) lets Go code share a captured variable that changes between closures, goroutines and the enclosing function, which Go input cannot express since the translator started rejecting it (2026-12-04)
 ---
 

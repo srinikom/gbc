@@ -2,7 +2,7 @@
 id: M55-per-field-lifetimes
 title: Per-field lifetimes in borrowing structs
 status: queued
-priority: 55
+priority: 10
 summary: The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land
 ---
 

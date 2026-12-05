@@ -1,13 +1,29 @@
 ---
 id: M42-reflection-encoding
-title: Struct tags, type descriptors, encoding and templates
+title: Struct tags, type descriptors, a read-only reflect, encoding and templates
 status: queued
 approved: 2026-11-21
-priority: 42
-summary: Struct tags and compiler-emitted type descriptors with an internal reflect-lite API, serving encoding/json (v1 and v2 core calls), encoding/xml and text/template (0038)
+priority: 6
+summary: Struct tags and compiler-emitted type descriptors, a public read-only reflect subset scoped by the corpus decoders, and encoding/json (v1 and v2 core calls), encoding/xml and text/template on them (0038, to be amended)
 ---
 
 # M42: Struct tags, type descriptors, encoding and templates
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`).
+
+**Revised scope (human, 2026-12-05): a public, read-only `reflect`
+subset.** `reflect` blocks 13 corpus packages with 219 errors (decoders:
+`toml`, `yaml`, `mapstructure`, `go-querystring`; `pflag`, `logfmt`).
+On top of the type descriptors (0038 decisions 2-3), M42 also provides
+a public `reflect` subset scoped by what those packages use (expected:
+`TypeOf`, `ValueOf`, `Kind`, `NumField`, `Field`, `Tag`, `Elem`,
+`Index`, `Len`, `Interface`, and setters on addressable values), with
+ownership rules for `Value` (a borrow of the inspected value; setters
+only through `mut`). This reverses 0038's "no public reflect" and needs
+an amendment to 0038 (decision needed in planning: which calls, and
+how `Value` borrows and moves). The tasks file is rewritten when this
+plan is reactivated.
+
 
 Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-directives`. No task started. Its 2026-11-21 approval is kept for reference; reactivating it is a planning decision.
 
@@ -35,7 +51,7 @@ and text-templates build, translate and match `go run`.
 - Depends on M37, M41 (`bytes`, slog) and M38.
 
 ## Out of scope
-Public `reflect`, `html/template`, `encoding/gob`, `encoding/csv`
+A full `reflect` (beyond the read-only subset above), `html/template`, `encoding/gob`, `encoding/csv`
 (separate small work if wanted).
 
 ## Acceptance (milestone)
@@ -62,3 +78,4 @@ Public `reflect`, `html/template`, `encoding/gob`, `encoding/csv`
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | Re-scoped (above): a public read-only `reflect` subset on the descriptors, scoped by the corpus decoders; 0038 amendment needed; tasks to be rewritten at reactivation. | human |

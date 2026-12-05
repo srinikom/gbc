@@ -1,12 +1,15 @@
 ---
 id: M45-sentinel-reexport
 title: Error globals from other sentinels
-status: queued
+status: dropped
 priority: 45
 summary: User packages may initialize an error global from another package-level sentinel (var ErrX = io.EOF), keeping its identity, as the standard library does since M40
 ---
 
 # M45: Error globals from other sentinels (draft)
+
+Dropped 2026-12-05 (planning session, human): folded into [M61](../queued/M61-translator-corpus-gaps.md) with the other Go-compat translator gaps; the questions below move there.
+
 
 Queued on 2026-11-22 from the decisions review (proposal from M40 T2).
 

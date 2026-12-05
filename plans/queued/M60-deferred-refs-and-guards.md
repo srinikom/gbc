@@ -2,7 +2,7 @@
 id: M60-deferred-refs-and-guards
 title: Reference variables declared before assignment, and guards held across statements, in Go source
 status: queued
-priority: 60
+priority: 9
 summary: Go code can declare a reference or view variable before assigning it (var q *int; q = &x) and hold a mutex or cell guard across statements, which Go input cannot express today
 ---
 

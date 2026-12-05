@@ -1,12 +1,15 @@
 ---
 id: M43-thread-safe-func-types
 title: Thread-safe func types
-status: queued
+status: dropped
 priority: 43
 summary: A func type that only accepts closures whose captures are safe to share between goroutines (Rust's F: Fn + Sync), so func parameters can be called from wg.Go
 ---
 
 # M43: Thread-safe func types (draft)
+
+Dropped 2026-12-05 (planning session, human): merged into [M58](../queued/M58-borrowed-func-types.md), "Directives on function types": in Go source both the borrowed parameters and the thread-safety marker are directives on a function type. The background and questions below carry over; the syntax question becomes a directive question.
+
 
 Queued on 2026-11-21, from the review of a data race found during M37 T4
 (option B; option A shipped as a maintenance fix, see

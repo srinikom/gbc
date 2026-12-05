@@ -2,11 +2,19 @@
 id: M34-networking
 title: Networking and a minimal net/http
 status: queued
-priority: 34
+priority: 11
 summary: A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 ---
 
 # M34: Networking and a minimal `net/http` (draft)
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`). The direction below fits the new approach: the bottom (`net`,
+externs, the epoll poller) is GBC in gbc-tagged stdlib files; the HTTP
+subset is written as Go with directives in `stdlib/gosrc/net/http` and
+lowered by `stdlib/lower`, not translated by `gbc translate`; importers
+read its signatures from M49 summaries. It needs `bytes`, `bufio`,
+`net/url` and `strconv` (M41) first.
+
 
 Queued in the 2026-11-17 planning session, after a user asked how to
 handle a small Go HTTP server (`http.HandleFunc` + `ListenAndServe`) that

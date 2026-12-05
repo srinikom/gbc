@@ -2,11 +2,14 @@
 id: M44-borrowed-interface-send
 title: Send and Sync for borrowed interfaces
 status: queued
-priority: 44
+priority: 13
 summary: A borrowed interface made from a value that is not Sync (or not Send) is itself not Send, as Rust's &dyn Tr is Send only for dyn Tr + Sync, so non-thread-safe values can still be lent as interfaces within one goroutine
 ---
 
 # M44: Send and Sync for borrowed interfaces (draft)
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`). In Go source there is no user syntax for borrowed interfaces: this is a checker relaxation with inference, and the "Signatures" question becomes whether a directive (with M58's thread-safety directive) may require a thread-safe borrowed interface.
+
 
 Queued on 2026-11-22 from the decisions review (option B; option A shipped
 as a maintenance fix, see progress/maintenance.md, 2026-11-22).

@@ -1,13 +1,34 @@
 ---
 id: M41-utility-packages
-title: Utility packages translated from Go
+title: Utility packages written in Go (stdlib/gosrc), ordered by the corpus
 status: queued
 approved: 2026-11-21
-priority: 41
-summary: bytes, encoding/base64 and hex, crypto/sha256, math/rand and rand/v2, maps, flag (handles), log and log/slog, regexp, and the %E/%p fmt verbs, translated from Go and hand-polished with Go as the oracle (0037)
+priority: 3
+summary: bytes first (it blocks 9 corpus packages), then math/bits, encoding/base64 and hex, regexp, crypto/sha256, math/rand and rand/v2, the functions missing from existing packages, flag, log and log/slog, and the %E/%p fmt verbs, written in Go with directives under stdlib/gosrc and lowered by stdlib/lower (M53 pipeline), with Go as the oracle (0037, to be amended)
 ---
 
 # M41: Utility packages translated from Go
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`).
+
+**Revised scope (human, 2026-12-05).** The approach of 0037 decisions
+1-2 (Go input under `stdlib/_go`, translated GBC under `stdlib/_src`,
+`make stdlib-translate`) is superseded by M53's pipeline: packages are
+written in Go with directives under `stdlib/gosrc/<path>` (GBC-only
+parts in gbc-tagged files) and lowered by `go run ./stdlib/lower`. `maps`
+exists (M38, kept GBC by M53 T3). The order follows the corpus
+(`docs/ecosystem.md` "What to do first"): `bytes` (blocks 9 packages,
+and `bytes.Buffer` is behind cascade errors), `math/bits`,
+`encoding/base64`, `regexp`, `crypto/sha256`, `math/rand`, then the
+functions missing from packages GBC has (`math.Modf`, `math.Pow10`,
+`io.ReadFull`, `runtime.GOOS`, `strings.NewReader`,
+`strings.NewReplacer`), then the rest of the Go by Example list (`flag`,
+`log`/`slog`, `fmt` `%E`/`%p`). 0037 needs an amendment (decisions 1-2,
+and decision 4's `flag.Ptr[T]` handles, designed when users wrote GBC:
+in Go source `flag.String` returns `*string`, so the question is which
+directive or lowering gives Go's sharing). The tasks file is rewritten
+when this plan is reactivated.
+
 
 Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-directives`. No task started. Its 2026-11-21 approval is kept for reference; reactivating it is a planning decision.
 
@@ -67,3 +88,4 @@ a repeatable Go → GBC route.
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | Re-scoped (above): M53's stdlib/gosrc pipeline replaces 0037 decisions 1-2; order by corpus impact, `bytes` first; tasks to be rewritten at reactivation with a 0037 amendment. | human |

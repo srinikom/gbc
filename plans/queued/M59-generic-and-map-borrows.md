@@ -2,7 +2,7 @@
 id: M59-generic-and-map-borrows
 title: Borrow directives on generics, and borrows of map entries, in Go source
 status: queued
-priority: 59
+priority: 8
 summary: //gbc:borrows on generic types and //gbc:result borrows on generic functions are accepted, and Go code can borrow a map entry (a pointer or slice into a map value) under GBC's rules
 ---
 

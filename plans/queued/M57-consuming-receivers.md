@@ -2,7 +2,7 @@
 id: M57-consuming-receivers
 title: Consuming receivers and owning method values in Go source
 status: queued
-priority: 57
+priority: 7
 summary: A directive (likely //gbc:recv own) lets a Go method take ownership of its value receiver, so methods that consume their receiver, go v.M() of one, and owning method values (returning t.Len) can be written in Go source
 ---
 

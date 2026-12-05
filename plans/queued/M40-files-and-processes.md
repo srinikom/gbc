@@ -3,11 +3,14 @@ id: M40-files-and-processes
 title: Files, paths, embed, processes and signals
 status: queued
 approved: 2026-11-21
-priority: 40
+priority: 1
 summary: os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036)
 ---
 
 # M40: Files, paths, embed, processes and signals
+
+Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`). Next to reactivate (priority 1): only T7 remains; its translator mappings and Go by Example flips are checked on the Go-source path (Go by Example copies compile as Go since M47 T11), and any stdlib additions it needs are written in `stdlib/gosrc`.
+
 
 Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-directives`. T1-T6 shipped (files and paths, embed, the blocking-syscall handoff, os/exec, os/signal); T7 (translator mappings, Go by Example acceptance, docs) remains: defer, directories, embed-directive, execing-processes, file-paths, reading-files and spawning-processes are still rejected in the Go by Example manifest. Its 2026-11-21 approval is kept for reference; reactivating it is a planning decision.
 
