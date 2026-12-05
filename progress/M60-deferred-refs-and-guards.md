@@ -1,0 +1,26 @@
+# Progress: M60-deferred-refs-and-guards
+
+## Current State  (rewritten each session)
+- Plan approved under the delegation (2026-12-05); design 0047 accepted.
+- Next: T1 (references declared before assignment).
+
+## Decisions  (append-only, one line each)
+- 2026-12-05 (planning, delegated): inference from the assignments, no //gbc:ref directive; mixed borrow/owned paths are an error (0047 decisions 1-3).
+- 2026-12-05 (planning, delegated): M33 (stack guard pages) is unrelated; extend the sync.Mutex region mapping with //gbc:locked mu (0047 decision 5).
+- 2026-12-05 (planning, delegated): the inferred-mutex re-entry deadlock and the nested defer Unlock become compile-time errors (0047 decisions 6, 7).
+- 2026-12-05 (planning, delegated): GBC library guard APIs (mutex[T] values, LockChecked, cell, Borrow/BorrowMut, rwmutex in arc) stay GBC syntax; borrowing structs declared without a value left to a later plan.
+- 2026-12-05 (planning, delegated): the never-locked //gbc:guards mutex was fixed as maintenance (6f394f8); nothing left here.
+
+## Proposed AGENTS.md changes  (human reviews, then edits)
+- (none)
+
+## Plan change requests
+- (none)
+
+## Blockers
+- (none)
+
+## Log  (append-only; compact entries older than ~10 sessions into a summary)
+
+### Session: 2026-12-05, planning (delegated)
+- Probed the translator: `var q *int; q = &x` is a type error; the Locked-helper idiom deadlocks with an inferred mutex (Go prints the value); `defer mu.Unlock()` in an `if`/loop releases at the block's end. Wrote 0047, the plan and tasks; moved the plan to plans/active/.

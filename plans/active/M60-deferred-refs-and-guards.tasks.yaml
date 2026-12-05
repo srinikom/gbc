@@ -1,0 +1,45 @@
+plan: M60-deferred-refs-and-guards
+tasks:
+  - id: T1
+    description: "Translator: a local var q *T / var s []T declared without a value whose every assignment borrows becomes ref/mut/view/mutview (0047 decisions 1-4); mixed paths are an error"
+    deps: []
+    acceptance:
+      - "var q *T assigned &place, a parameter, another such variable or a borrowing call on every path translates to ref[T] (mut[T] with mut(x) when written through); var s []T assigned sub-slices to view[T] / mutview[T]"
+      - "a translate fixture (testdata/translate/) with golden, and a run fixture whose output equals go run (gocompat)"
+      - "fail fixture (Go): use on a path that never assigned, a block-scoped referent, a deferred call keeping a block-scoped or moved referent, a write while a view is live, mixed borrow/owned paths (the new error); the use-after-free cases also in testdata/fail/adversarial.go"
+      - "escaping, nil-compared, captured and tuple-assigned variables keep Go's type and today's errors (fixture or test)"
+      - "existing translate and driver fixture tests unchanged (no rejection weakened)"
+    status: todo
+  - id: T2
+    description: "Convert the gbcsyntax fixtures whose only reason to stay GBC syntax was a reference or view declared without a value"
+    deps: [T1]
+    acceptance:
+      - "the declared-without-value cases of testdata/gbcsyntax/fail/{uninit_gbc,lifetimes_gbc,views_gbc,adversarial_gbc}.go move to Go fail fixtures (same categories and messages) where the Go form expresses them; what stays has its reason in the file's comment"
+      - "TestFailFixtures and TestGBCSyntaxFailFixtures green; docs/testing.md counts updated"
+    status: todo
+  - id: T3
+    description: "Held-lock fixes in the sync.Mutex mapping: defer Unlock outside the function's top-level block is an error (0047 decision 7); a call in a lock region that reaches an implicit lock of the same inferred mutex is an error (decision 6); guard variables never appear in diagnostics (decision 8)"
+    deps: []
+    acceptance:
+      - "translate fail fixture: mu.Lock(); defer mu.Unlock() inside an if and inside a loop are rejected with the decision 7 message; a function literal's top-level block is accepted"
+      - "translate fail fixture: an inferred mutex whose region calls a helper (direct, method, closure) that reads the guarded data is rejected at the call (decision 6); the existing sync fixtures still translate"
+      - "a reference into guarded data used after Unlock, and a deferred call borrowing guarded data across a later write, are rejected with messages naming the mutex and the field, not _g (fail fixture)"
+      - "existing translate fixtures and goldens unchanged except where the new rules apply"
+    status: todo
+  - id: T4
+    description: "//gbc:locked mu on a method: guarded fields accessed through the caller's guard, passed as a hidden parameter (0047 decision 5)"
+    deps: [T3]
+    acceptance:
+      - "run fixture (gocompat, Go syntax): a //gbc:guards struct and an inferred-mutex struct with Locked helpers called from Lock/Unlock and Lock/defer Unlock regions, a helper calling another helper, an RWMutex reader helper; output equals go run, leak-free"
+      - "translate fixture with golden showing the hidden guard parameter and the reborrows"
+      - "fail fixture: a call outside any region, on another receiver, as a method value, in go and defer statements, a helper that locks mu, a writing helper under RLock, a reference returned by a helper used after Unlock"
+      - "docs/directives.md lists //gbc:locked"
+    status: todo
+  - id: T5
+    description: "Docs: directives.md, limitations.md (Go input list, M53 findings), testing.md counts, 0016/0040 cross-references to 0047"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "docs/limitations.md no longer lists the reference declared before assignment; lists what remains (borrowing structs declared without a value, GBC guard APIs)"
+      - "docs/directives.md documents the inference and //gbc:locked with examples and errors; docs/testing.md counts match"
+      - "gofmt, go vet ./..., roadmap check green"
+    status: todo
