@@ -69,4 +69,10 @@ tasks:
       - "docs/testing.md updated with the new tests and fixtures"
       - "go run ./scripts/stdcov -check green; gofmt, go vet ./..., roadmap check, the affected packages' tests green"
       - "milestone acceptance items each have evidence"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "docs/testing.md: the internal-package tests, recounted fail fixtures (testdata/fail 83 programs / 366 annotations, gbcsyntax/fail 81 / 574)"
+      - "go run ./scripts/stdcov -check green; make fmt-check, go vet ./... and go run ./scripts/genroadmap -check green on the final tree; go test ./internal/translate ok; go test ./stdlib/... ok (TestLoweredCurrent); go test ./scripts/stdcov ok; driver: TestInternal*, TestStdDifferentialSHA256, TestStdDifferentialEncoding, TestFailFixtures, TestGBCSyntax*, TestCTreeDeterministic, TestMangle*, TestNoGCDependencies ok; make sanitize RUN='TestInternal|TestStdDifferentialSHA256|TestStdDifferentialEncoding' ok"
+      - "milestone acceptance: user rejection (T1 fixtures, TestInternalImportRule), library import inside/outside the parent (TestInternalImportRule), byteorder consumers and C tree (T2, TestInternalByteorderTree), godebug unit and end-to-end tests (T3), saferio and switches (T4), stdcov/limitations/testing/0014/0041 updated. Full make check: coordinator, on merge"

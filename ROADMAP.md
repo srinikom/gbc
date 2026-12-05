@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(0/5 tasks done; approved 2026-12-05)_
+- [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; approved 2026-12-05)_
 
 ## Queued
 

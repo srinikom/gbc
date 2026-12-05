@@ -32,8 +32,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 32 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 77 fail programs with 573 annotations (recounted
-  M58, plus M42's `reflect_value`, `reflect_value_types` and
+  "Fixtures in Go"), 81 fail programs with 574 annotations (recounted
+  M67, 2026-12-05, with `internal_import`: Go's internal-import rule
+  in GBC syntax; earlier: M58, plus M42's `reflect_value`, `reflect_value_types` and
   `json_unmarshal_types`; every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
@@ -308,6 +309,26 @@ README.md §Testing and `make help`. Fixture conventions:
   -0 and infinities, strings, named types, nil and non-nil slices and
   maps, arrays, nested and embedded structs with tags and unexported
   fields, pointers, interface fields), map entries in sorted order.
+* Internal library packages (M67, `internal/driver/internalpkg_test.go`):
+  test library packages written in Go (`testdata/stdprobe`) are lowered
+  as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
+  served next to the embedded library. `TestInternalImportRule`: user
+  imports of five internal paths (provided or not) report Go's error
+  alone; a library package outside `crypto/` cannot import
+  `crypto/internal/boring`, ones under the parents can.
+  `TestInternalGodebug`: `internal/godebug` settings with `GODEBUG`
+  unset, empty, set, repeated, with `#` suffixes, entries without `=`
+  and values containing `=`, plus `internal/byteorder` and
+  `internal/saferio` (short, exact and oversized reads,
+  `SliceCapWithSize` limits). `TestInternalGodebugPanics`: Go's panic
+  for an unlisted setting. `TestInternalCryptoSwitches`: BoringCrypto
+  and FIPS mode off; `GODEBUG=fips140=on|only|debug` panics at
+  start-up, an unknown value with Go's message.
+  `TestInternalByteorderTree`: the C tree places `internal/byteorder`
+  under `std/internal/byteorder/`. The Go tests of
+  `stdlib/gosrc/internal/godebug` check the parsing, `info` and the
+  panics; `scripts/stdcov`'s `TestPublic` keeps internal packages out
+  of docs/stdlib-coverage.md.
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`
@@ -356,8 +377,10 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 82 programs in Go, 367 `// ERROR category "message"`
-  annotations (recounted M42 T7, 2026-12-05, with M42's `reflect_borrow`,
+* `testdata/fail/` — 83 programs in Go, 366 `// ERROR category "message"`
+  annotations (recounted M67, 2026-12-05, with `internal_import`:
+  user code importing an internal library package, provided or not;
+  earlier M42 T7, with M42's `reflect_borrow`,
   `json_unmarshal_borrow` and `xml_unmarshal_borrow`; M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
