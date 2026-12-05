@@ -390,8 +390,7 @@ func main() {
 	case "build":
 		name := *out
 		if name == "" {
-			base := filepath.Base(fs.Arg(0))
-			name = strings.TrimSuffix(base, ".go")
+			name = defaultOutput(fs.Arg(0))
 		}
 		start := time.Now()
 		if err := driver.BuildBinary(res.Out, name, bopts); err != nil {
@@ -493,4 +492,14 @@ func writeEdited(edited map[string][]byte, err error) error {
 		fmt.Fprintln(os.Stderr, "gbc translate: wrote", n)
 	}
 	return nil
+}
+
+// defaultOutput is gbc build's executable name without -o: the file's
+// name without .go, or the directory's name (for "." too, as go build
+// names it).
+func defaultOutput(arg string) string {
+	if abs, err := filepath.Abs(arg); err == nil {
+		arg = abs
+	}
+	return strings.TrimSuffix(filepath.Base(arg), ".go")
 }

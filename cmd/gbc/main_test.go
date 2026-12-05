@@ -51,3 +51,23 @@ func TestEmitGBCGoldens(t *testing.T) {
 		})
 	}
 }
+
+// TestDefaultOutput: gbc build without -o names the executable after the
+// file or the directory; "." used to name it ".", which the linker could
+// not write.
+func TestDefaultOutput(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ arg, want string }{
+		{"prog.go", "prog"},
+		{"./myprog", "myprog"},
+		{"dir/app/", "app"},
+		{".", filepath.Base(wd)},
+	} {
+		if got := defaultOutput(c.arg); got != c.want {
+			t.Errorf("defaultOutput(%q) = %q, want %q", c.arg, got, c.want)
+		}
+	}
+}
