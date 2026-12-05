@@ -1,7 +1,7 @@
 # Progress: M34-networking
 
 ## Current State  (rewritten each session)
-- T1 (net), T2 (net/url), T3 (http server) done 2026-12-05. Next: T4 (client; stdlib/gosrc/net/http/client.go and its differential test are written and pass, held out of the T3 commit), then T5 (fuzz target written, GBE context/http-client entries, benchmark, docs).
+- T1 (net), T2 (net/url), T3 (http server), T4 (http client) done 2026-12-05. Next: T5 (fuzz target, GBE context entry, benchmark, docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): net, net/url and net/http are Go under stdlib/gosrc lowered by stdlib/lower; externs and constructs Go cannot spell in gbc-tagged files (0050 decision 1).
@@ -49,3 +49,6 @@
 
 ### Session: 2026-12-05, T3 (http server)
 - net/http Go files + server_gbc.go; differential test over raw TCP against Go 1.26 (with //go:debug httpmuxgo121=0, since Go builds the program without a module); tsan and sanitize clean; translator mappings for handlers (callbacks.go, modes.go, generate.go stdBoxed). GBE http-server unordered (Go's header map order). Full make check: coordinator, on merge.
+
+### Session: 2026-12-05, T4 (http client)
+- client.go (Go): one connection per request, whole response read; url.Error wrapping. Differential test against the T3 server passed first run; tsan and sanitize clean. GBE http-client: `network` (compiles). Full make check: coordinator, on merge.

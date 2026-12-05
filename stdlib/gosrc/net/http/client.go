@@ -1,0 +1,235 @@
+// Adapted from Go's net/http (Copyright 2009 The Go Authors; BSD
+// license): a client that opens one connection per request and reads
+// the whole response (docs/design/0050-networking.md decision 11).
+
+package http
+
+import (
+	"errors"
+	"io"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A Response represents the response from an HTTP request. Its Body
+// owns the bytes read from the connection, which is closed before the
+// client returns.
+type Response struct {
+	Status        string // e.g. "200 OK"
+	StatusCode    int    // e.g. 200
+	Proto         string // e.g. "HTTP/1.0"
+	ProtoMajor    int    // e.g. 1
+	ProtoMinor    int    // e.g. 0
+	Header        Header
+	Body          io.ReadCloser
+	ContentLength int64
+	Close         bool
+	Uncompressed  bool
+}
+
+// A Client is an HTTP client. GBC's opens one connection per request
+// and follows no redirects; Timeout is not enforced (no deadlines,
+// docs/limitations.md).
+type Client struct {
+	Timeout time.Duration
+}
+
+// DefaultClient is the default Client and is used by Get, Head, and
+// Post.
+var DefaultClient = &Client{}
+
+// NewRequest returns a new client Request for the method, URL and
+// optional body, which is read into memory now.
+func NewRequest(method, rawURL string, body io.Reader) (*Request, error) {
+	if method == "" {
+		method = "GET"
+	}
+	if !validMethod(method) {
+		return nil, errors.New("net/http: invalid method " + strconv.Quote(method))
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	host := u.Host + ""
+	req := &Request{Method: method, URL: u, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1, Header: make(Header), Host: host, Body: NoBody}
+	if body != nil {
+		b, err := io.ReadAll(body)
+		if err != nil {
+			return nil, err
+		}
+		req.ContentLength = int64(len(b))
+		req.Body = newBody(b)
+	}
+	return req, nil
+}
+
+// Get issues a GET to the specified URL with DefaultClient.
+func Get(url string) (*Response, error) {
+	return DefaultClient.Get(url)
+}
+
+// Head issues a HEAD to the specified URL with DefaultClient.
+func Head(url string) (*Response, error) {
+	return DefaultClient.Head(url)
+}
+
+// Post issues a POST to the specified URL with DefaultClient.
+func Post(url, contentType string, body io.Reader) (*Response, error) {
+	return DefaultClient.Post(url, contentType, body)
+}
+
+// Get issues a GET to the specified URL.
+func (c *Client) Get(url string) (*Response, error) {
+	req, err := NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req)
+}
+
+// Head issues a HEAD to the specified URL.
+func (c *Client) Head(url string) (*Response, error) {
+	req, err := NewRequest("HEAD", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req)
+}
+
+// Post issues a POST to the specified URL with the body and its
+// Content-Type.
+func (c *Client) Post(url, contentType string, body io.Reader) (*Response, error) {
+	req, err := NewRequest("POST", url, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	return c.Do(req)
+}
+
+// Do sends an HTTP request and returns an HTTP response. Errors are
+// *url.Error values, as in Go.
+func (c *Client) Do(req *Request) (*Response, error) {
+	resp, err := req.send()
+	if err != nil {
+		op := req.Method[:1] + strings.ToLower(req.Method[1:])
+		return nil, &url.Error{Op: op, URL: req.URL.String(), Err: err}
+	}
+	return resp, nil
+}
+
+// send writes req on a new connection and reads the response.
+func (req *Request) send() (*Response, error) {
+	if req.URL.Scheme != "http" {
+		if req.URL.Scheme == "" {
+			return nil, errors.New("unsupported protocol scheme \"\"")
+		}
+		return nil, errors.New("unsupported protocol scheme " + strconv.Quote(req.URL.Scheme))
+	}
+	if req.URL.Host == "" {
+		return nil, errors.New("http: no Host in request URL")
+	}
+	addr := req.URL.Host + ""
+	if req.URL.Port() == "" {
+		addr = strings.TrimSuffix(addr, ":") + ":80"
+	}
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if _, err := conn.Write(req.wireBytes()); err != nil {
+		return nil, err
+	}
+	var cr connReader
+	return readResponse(&cr, conn, req.Method)
+}
+
+// wireBytes formats req as Go's transport does: request line, Host,
+// User-Agent, Content-Length, the header sorted, Accept-Encoding is not
+// sent (no compression).
+func (req *Request) wireBytes() []byte {
+	uri := req.URL.RequestURI()
+	host := req.Host
+	if host == "" {
+		host = req.URL.Host
+	}
+	b := []byte(req.Method + " " + uri + " HTTP/1.1\r\nHost: " + host + "\r\n")
+	if !req.Header.has("User-Agent") {
+		b = append(b, "User-Agent: Go-http-client/1.1\r\n"...)
+	}
+	var body []byte
+	if req.Body != nil {
+		body, _ = io.ReadAll(req.Body)
+	}
+	if len(body) > 0 || req.Method == "POST" || req.Method == "PUT" || req.Method == "PATCH" {
+		b = append(b, "Content-Length: "...)
+		b = append(b, strconv.Itoa(len(body))...)
+		b = append(b, "\r\n"...)
+	}
+	b = appendHeader(b, req.Header, []string{"Host", "Content-Length"})
+	b = append(b, "\r\n"...)
+	b = append(b, body...)
+	return b
+}
+
+// readResponse reads a response: status line, header and the whole
+// body (Content-Length, chunked, or up to the end of the connection).
+func readResponse(cr *connReader, c net.Conn, method string) (*Response, error) {
+	line, err := cr.readLine(c)
+	if err != nil {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+		return nil, err
+	}
+	proto, status, ok := strings.Cut(line, " ")
+	if !ok {
+		return nil, errors.New("malformed HTTP response " + strconv.Quote(line))
+	}
+	statusCode, _, _ := strings.Cut(status, " ")
+	if len(statusCode) != 3 {
+		return nil, errors.New("malformed HTTP status code " + strconv.Quote(statusCode))
+	}
+	code, err := strconv.Atoi(statusCode)
+	if err != nil || code < 0 {
+		return nil, errors.New("malformed HTTP status code " + strconv.Quote(statusCode))
+	}
+	major, minor, ok := ParseHTTPVersion(proto)
+	if !ok {
+		return nil, errors.New("malformed HTTP version " + strconv.Quote(proto))
+	}
+	h, err := cr.readHeader(c)
+	if err != nil {
+		return nil, err
+	}
+	resp := &Response{Status: status, StatusCode: code, Proto: proto, ProtoMajor: major, ProtoMinor: minor, Header: h}
+	resp.Close = shouldClose(major, minor, resp.Header)
+	if method == "HEAD" || !bodyAllowedForStatus(code) {
+		resp.ContentLength = -1
+		if cl := resp.Header.Get("Content-Length"); cl != "" && method == "HEAD" {
+			if n, err := strconv.ParseInt(cl, 10, 64); err == nil {
+				resp.ContentLength = n
+			}
+		}
+		if !bodyAllowedForStatus(code) {
+			resp.ContentLength = 0
+		}
+		resp.Body = NoBody
+		return resp, nil
+	}
+	b, n, err := cr.readBody(c, resp.Header, true)
+	if err != nil {
+		return nil, err
+	}
+	resp.ContentLength = n
+	if n == -1 {
+		resp.Header.Del("Transfer-Encoding")
+	}
+	resp.Body = newBody(b)
+	return resp, nil
+}

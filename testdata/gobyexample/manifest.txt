@@ -58,7 +58,7 @@ functions ok
 generics ok flags=-rc
 goroutines ok
 hello-world ok quick
-http-client rejected:M34-networking
+http-client network
 http-server unordered serve=http:8090:/hello|/headers|/nope
 if-else ok
 interfaces ok
