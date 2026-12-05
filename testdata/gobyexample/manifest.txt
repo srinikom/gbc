@@ -76,7 +76,7 @@ rate-limiting shape
 reading-files ok
 recover ok quick
 recursion ok
-regular-expressions rejected:M41-utility-packages
+regular-expressions ok
 select ok
 sha256-hashes ok
 signals ok signal=INT
