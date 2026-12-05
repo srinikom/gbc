@@ -1,8 +1,9 @@
 ---
 id: M42-reflection-encoding
 title: Struct tags, type descriptors, a read-only reflect, encoding and templates
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 6
 summary: Struct tags and compiler-emitted reflection data, a public read-only reflect subset scoped by the corpus decoders (Value borrows its target), and encoding/json (v1 and v2 core calls) on an internal mut[any] write path, then encoding/xml and text/template (0038, amended 2026-12-05)
 ---
@@ -36,6 +37,15 @@ Moved back to queued 2026-12-03 (human): not part of branch `go-compatible-direc
 
 Queued 2026-11-21 from the Go by Example run (M37 has the table);
 planned in the 2026-11-21 planning session.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** struct tags (T1); reflection data in type descriptors (T2); public read-only reflect (T3); encoding/json encoding (T4) and decoding on json's own internal write path (T5); encoding/json/v2 core calls over v1 and slog JSON values via json (T6); encoding/xml Marshal/Unmarshal (T7); text/template with method tables and root+path values (T8, design 0038 A6); ecosystem re-run and docs (T9). Plan changes: Go by Example json is `shape` (Go's v2 map order); fmt calls Go value-receiver String/Error on non-Copy types so xml is `ok`.
+- **Results:** differential tests against Go for json encode/decode, v2, slog, xml and templates under the leak check; FuzzJSONUnmarshal (~646k inputs) and FuzzTemplate (1.08M runs) clean; Go by Example json (shape), xml and text-templates ok; ecosystem blocked:reflect 10 → 7 packages, reflect errors 219 → 40; full test suite green on the merge at a09b17e.
+- **Surprises:** two rebases onto moving main (M58, M61 descriptor fields); slog now links json and reflect (hello world 246 → 424 KB); FuzzTemplate found two runtime fmt bugs (multi-byte verbs, lost flags on unknown verbs), fixed.
+- **Follow-ups / decisions needed:** public reflect setters (soundness, human); empty non-nil slices encoding as null (semantics, design 0024); Execute with a direct struct/slice/map value treated as a pointer; `&sb` (strings.Builder) rejected as io.Writer for Go-input std functions; Marshal of a nil pointer variable panics; `gbc translate` reports text/template as not a standard-library package; `p := s.P; s.P = nil` makes p a borrow.
+- Commits: `git log --grep '^M42-reflection-encoding'`.
 
 ## Goal
 Go programs can inspect values with a read-only `reflect` (the calls the
