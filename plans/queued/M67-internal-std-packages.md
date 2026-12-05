@@ -40,6 +40,26 @@ as hidden standard-library packages (importable by the library only, as
 Go's internal rule), so each public package lowers with its Go
 structure intact.
 
+## Decided (2026-12-05, human review)
+- **Scope: mechanism plus on demand.** M67 adds Go's internal-import rule
+  for the embedded library (an internal package is importable only by
+  library packages under its parent; never by user code) and lowers the
+  small shared internal packages (`internal/byteorder`,
+  `internal/saferio`, `internal/godebug`, and the fips140 core stubs
+  below). Each consumer plan lowers the other internal packages it needs
+  (crypto internals in M72/M76, `net/http/internal/*` in M75,
+  `go/internal/*` in M77, ...), so no package lands without a caller
+  and its tests.
+- **Switches:** `crypto/internal/boring` is a stub with BoringCrypto
+  always off; FIPS-only mode is always off (`fips140only`, `fips140.Enabled()`
+  false), documented in docs/limitations.md; `internal/godebug` is
+  reimplemented to read `GODEBUG` once at start-up so GODEBUG settings
+  behave as in Go, without Go's runtime metrics hooks.
+- Measured need (2026-12-05): the queued plans import ~55 internal
+  packages (~37 600 lines, 12 300 of them the generated
+  `crypto/internal/fips140/nistec/fiat`, needed only by public-key
+  crypto); Tier 1 needs ~9 000 lines.
+
 ## Open questions (planning)
 - Which internal packages: survey each (same method) before planning; the crypto ones decide M72's size.
 - Stubs or real: `crypto/internal/boring` (BoringCrypto off: stub), `internal/godebug` (read GODEBUG or fixed defaults?), `crypto/internal/fips140only` (FIPS mode never enabled?).

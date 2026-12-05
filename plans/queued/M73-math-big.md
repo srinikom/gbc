@@ -44,6 +44,13 @@ rules plus a decision on aliasing arguments.
 ## Depends on
 - M68-owning-struct-fields
 
+## Note (2026-12-05, M68 review)
+Sampling shows `math/big`'s 155 borrowing-struct sites are not borrows:
+`nat` methods return the receiver's storage reused (`z = z.make(n)`,
+`z = z.add(x, y)`), so they are consuming receivers (design 0044:
+the receiver moves in and the result moves out) rather than M68's
+rules. Plan with 0044 extended to slice receivers.
+
 ## Open questions (planning)
 - Go's API lets the receiver alias an argument (`z.Mul(z, z)`): GBC forbids a `mut` and a `ref` of one value at once. Copy-on-alias inside the library, or a different call shape at the translator level?
 - Assembly (arith_amd64.s) versus pure Go: use `math_big_pure_go`; measure against Go.

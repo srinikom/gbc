@@ -42,6 +42,32 @@ fields owned (moving or cloning at construction, `//gbc:clone`
 inferred where the source is dead afterwards, `rc` where values are
 shared) and leave a precise rejection where they cannot be.
 
+## Decided (2026-12-05, human review)
+Approach: the Rust-style trio, all as translator inference that the
+borrow checker re-verifies (no rejection is weakened; anything the
+checker cannot prove stays rejected with a precise message). A new
+design doc (amending 0025/0049) comes first.
+1. **Lifetime elision for borrowing structs across functions:** infer
+   the lifetime parameters of functions that take or return a borrowing
+   struct (Rust's elision rules: one borrowed input gives the output its
+   lifetime; otherwise the receiver's; otherwise rejected), and allow
+   boxes and interface values of borrowing structs that carry the
+   lifetime. Targets the ~185 "cannot be passed to or returned from a
+   function" sites and the box/interface ones.
+2. **Maybe-owned fields (Rust's `Cow`):** a field built from owned data
+   at some sites and borrowed data at others (`encoding/binary`'s
+   `&decoder{buf: make(...)}` and `&decoder{buf: buf[:n]}`) gets a
+   field kind that is either owned or borrowed at run time, with the
+   struct's lifetime bounding the borrowed case; writes through it are
+   allowed only when owned (or rejected statically).
+3. **Definite initialization:** a borrowing struct declared empty
+   (`var f decompressor`) may be filled field by field before any use.
+
+Sampled 2026-12-05: `math/big`'s 155 sites are results that reuse the
+receiver's storage (`z = z.make(n)`), a consuming-receiver pattern
+(0044) for M73, and `go/types`' are its cyclic graph (M78); neither is
+this plan's.
+
 ## Open questions (planning)
 - Which inference rules are sound and cover most sites: read every site in `encoding/binary`, `compress/flate`, `math/big`, `image` first (as M61 did for its classes).
 - Interaction with per-field lifetimes (0049) and `//gbc:clone`: when may the translator clone on its own (behaviour changes if the source is later modified)?

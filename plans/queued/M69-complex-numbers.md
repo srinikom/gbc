@@ -43,6 +43,17 @@ calls).
 | `math/cmplx` | 1131 | 247 | translate 229, pkg-member:math 18 |
 | **total** | 1131 | 247 | |
 
+## Decided (2026-12-05, human review)
+- `complex64`/`complex128` are Copy types mapped to C99 `_Complex float`
+  and `_Complex double`; `+`, `-`, `*` and comparisons in C.
+- Division uses Go's own algorithm (the runtime's `complex128div`), not
+  C's `_Complex` division, so results for infinities and NaN match Go
+  exactly.
+- In scope: `complex`, `real`, `imag`, imaginary literals, constant
+  folding (go/constant semantics), fmt's verbs for complex values,
+  `strconv.FormatComplex`/`ParseComplex`, then `math/cmplx` lowered from
+  Go's source (with the `math` functions it calls). A design doc first.
+
 ## Open questions (planning)
 - Needs a design doc (new types, no ownership impact: complex values are Copy).
 - C representation and ABI (C99 `_Complex`), and constant evaluation of complex expressions (go/constant semantics).
