@@ -2,7 +2,7 @@
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-6
 implemented (M68 T1-T7); decision 7 (amendment, self-referential slice
-fields) accepted, not implemented (M68 T9). Plan:
+fields) implemented (M68 T9). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -531,7 +531,7 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
 
 Approved under the human's delegation from the plan change request of
 M68 (progress, "Plan change requests"); tasks T9-T11. Status: accepted,
-not implemented.
+implemented (M68 T9; implementation notes below).
 
 A field pointing into **its own struct** has no lifetime (Rust neither:
 a struct cannot borrow itself; Rust code keeps an index). The surveyed

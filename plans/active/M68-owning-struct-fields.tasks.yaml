@@ -160,7 +160,13 @@ tasks:
       - "progress survey table after T9"
       - "make ecosystem green against the rewritten manifest"
       - "0052 decision 7 marked implemented; docs/limitations.md, docs/testing.md updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "progress survey table, column T9 (Go 1.26.2 purego sources, gbc check at 4ca92b6): compress/flate 14/13 (unchanged; T11), compress/lzw 5/5 -> 26/0 (past the gate), encoding/base32 10/0 and encoding/ascii85 5/0 (unchanged counts; decoder no longer borrows)"
+      - "make ecosystem: ok (129.2s) against the existing manifest, no status changed, so the manifest is not rewritten; with GBC_ECOSYSTEM_REPORT the blocker report is unchanged (borrowing-struct 15 packages / 281 errors, owns-and-borrows 5 / 10): no corpus package has a self-referential slice field in decision 7's shape; docs/ecosystem.md unchanged"
+      - "0052 Status: decision 7 implemented (M68 T9), amendment status and T9 implementation notes; docs/limitations.md (offset fields, T9 commit); docs/testing.md recounted: 69 translate programs, 76 reject programs with 326 CANNOT annotations; full make check: coordinator, on merge"
   - id: T11
     description: "Pointer fields to sibling fields of the same struct (compress/flate's f.hl = &f.h1 / &f.h2, also assigned a global and nil): design a sound form (e.g. a selector index when every store is a sibling field) as a 0052 amendment, or record 'decision needed (soundness)' with the options in progress"
     deps: [T9]

@@ -10,7 +10,8 @@
 - T7 done: `I[a]` / `I[_]` interface values in types and checker (destruction uses the loans); the translator emits `I[_]` for single interface results and `var x I` locals receiving `&S{...}`. Fixed a T6 use after free: a box's destruction was not a use of its loans.
 - T8 done: survey table complete for decisions 1-6; corpus re-run (logfmt past the gate; borrowing-struct 650 -> 281 errors), manifest rewritten, docs/ecosystem.md M68 section; `make ecosystem` green.
 - Plan change approved (delegated): self-referential slice fields as offsets (0052 decision 7).
-- T9 done: offsetfields.go rewrites qualifying slice fields into offset pairs (Go-to-Go, before planning; positions mapped back); lzw past the gate, base32/ascii85 decoders no longer borrow; a sub-slice written in place is mut(...). Next: T10 (re-measure, corpus, docs), T11 (flate's pointer fields: decide or record).
+- T9 done: offsetfields.go rewrites qualifying slice fields into offset pairs (Go-to-Go, before planning; positions mapped back); lzw past the gate, base32/ascii85 decoders no longer borrow; a sub-slice written in place is mut(...). 
+- T10 done: survey column T9, corpus unchanged (make ecosystem green, blocker report identical, manifest not rewritten), 0052 decision 7 implemented, testing counts. Next: T11 (flate's pointer fields: decide or record).
 - Coordinator: full `make check` on merge; sanitize was run for the T7 fixtures (no codegen/runtime change in T7/T8).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
@@ -125,3 +126,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - Plan change request for self-referential fields approved (0052 decision 7, tasks T9-T11). Corpus re-run and manifest rewrite, docs/ecosystem.md M68 section, `make ecosystem` green.
 ### Session: 2026-12-05, implementation (T9)
 - offsetfields.go (candidates, use classification, copy/containment checks, rendering, position remap), translateOnce re-translation, planWrittenSubs; translate run fixture struct_offsets and three fail fixtures (struct_offsets, struct_offsets_check, struct_offsets_slice3). Survey: lzw 5/5 -> 26/0; base32/ascii85 decoders no longer borrow.
+### Session: 2026-12-05, implementation (T10)
+- make ecosystem green with no status change (report: borrowing-struct 15 / 281, owns-and-borrows 5 / 10, as after T7); docs (0052 status, testing counts).
