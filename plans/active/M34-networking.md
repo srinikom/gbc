@@ -1,12 +1,133 @@
 ---
 id: M34-networking
 title: Networking and a minimal net/http
-status: queued
+status: active
+approved: 2026-12-05
 priority: 11
-summary: A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
+summary: net (TCP sockets over the blocking-call handoff), net/url and a minimal HTTP/1.1 net/http server and client, written in Go under stdlib/gosrc (0050), so Go by Example's http-server, tcp-server and url-parsing run and ordinary Go HTTP programs build
 ---
 
-# M34: Networking and a minimal `net/http` (draft)
+# M34: Networking and a minimal `net/http`
+
+Approved 2026-12-05 under the human's delegation (planning approval for
+the queue delegated to the plan agent, 2026-12-05): design in
+[0050-networking](../../docs/design/0050-networking.md), tasks in
+[M34-networking.tasks.yaml](M34-networking.tasks.yaml). The sections
+below the "Decided" one are the draft's history.
+
+## Goal (approved)
+GBC programs can open TCP connections and serve and fetch HTTP/1.1 over
+them: `net` (TCP listen/dial/accept, owned descriptors), `net/url` and a
+minimal `net/http` server and client, written in Go under
+`stdlib/gosrc` (GBC only where Go cannot spell it). Go by Example's
+http-server, tcp-server and url-parsing build and behave as under Go;
+http-client builds (it needs the network and TLS, so it is not run).
+
+## Design
+[0050-networking](../../docs/design/0050-networking.md):
+- Sockets are blocking and every waiting call hands the processor over
+  (0017/0036 decision 4); no network poller in this plan.
+- Descriptors are owned and closed by destructors; `Close` takes a
+  shared receiver and shuts the socket down (waking blocked calls), so
+  no call can reach a reused descriptor.
+- Handlers receive `mut[ResponseWriter]` and `mut[Request]` borrowed for
+  the call; request bodies are read into owned buffers before the
+  handler runs; responses are buffered and sent with a length.
+- `Handler` values are shared by connection goroutines through `arc`
+  (`ServeHTTP` is a shared method); `HandleFunc` functions sit behind a
+  per-route mutex until M58 can mark function types thread-safe.
+
+## Decided (2026-12-05, delegated)
+- **Hybrid mechanics.** Superseded by M53: the packages are Go under
+  `stdlib/gosrc/{net,net/url,net/http}`, lowered by `go run
+  ./stdlib/lower` and kept current by `TestLoweredCurrent`; GBC-only
+  parts (externs, borrowed function types, `arc`/`mutex` handles) in
+  gbc-tagged files with `!gbc` twins. Public names are Go's.
+- **Scope.** Server and client (`Get`, `Head`, `Post`, `NewRequest`,
+  `Client.Do`); TLS, HTTP/2, gzip, cookies and multipart are out
+  (`https` fails with Go's unsupported-scheme error). Prerequisites:
+  `bytes`, `bufio`, `strconv`, `io.ReadAll` exist; `net/url` is part of
+  this plan.
+- **Handler signature.** `ServeHTTP(w mut[ResponseWriter], r
+  mut[Request])`; `ResponseWriter` stays an interface (`Header` returns
+  a `mut[Header]` borrow of the writer, so it is a gbc-tagged
+  declaration); the translator adapts user handlers to it (0036 T7's
+  adapter literal where modes differ).
+- **Ownership of the request.** Owned by the connection goroutine and
+  lent for the call; the body is read into an owned buffer first, so
+  nothing borrows the connection; handlers may move or clone parts.
+- **Shared handler state.** `Handler` values are owned interfaces (Send
+  and Sync) shared through `arc` and called through the shared
+  `ServeHTTP`; `HandleFunc` functions are owning closures behind a
+  per-route mutex (calls of one route serialized). The thread-safety
+  marking is M58's; this plan uses the existing Send/Sync checks and
+  records the dependency (0050 decision 8).
+- **`http.Handler` interface values.** Shared through `arc`, no new
+  Sync bound needed: every owned interface value is Send and Sync
+  (0039), and a mutating `ServeHTTP` does not implement `Handler`.
+- **Header map order.** Insertion order in GBC; differential tests sort.
+  Canonicalization (`CanonicalHeaderKey`) is in scope; `net/textproto`
+  is not provided as a package.
+- **Poller design.** No poller in M34 (one thread per blocked
+  connection through the handoff); epoll, deadlines and server timeouts
+  are a later plan. Goroutines in network calls are in a system call
+  (never deadlocked) and count as blocked at exit.
+- **Errors.** `*net.OpError` with Go's text, `net.ErrClosed`, `io.EOF`,
+  `http.ErrServerClosed`, `*url.Error` around client errors.
+- **Verification.** Loopback differential tests (one program, server and
+  client, Go vs GBC with the leak check); fail fixtures; `make tsan` and
+  `make sanitize` on them; a request-parser fuzz target; Go by Example
+  servers driven by the harness; a requests/s benchmark recorded (no
+  bar).
+- **Design doc.** 0050-networking.md (accepted, delegated).
+
+## Constraints
+- Concurrent plans: M61 (translator), M58 (function-type directives),
+  M42 (encoding/json, reflect) and M41's regexp work: translator edits
+  stay minimal and focused (new package names, a fix with a fixture);
+  no edits to `stdlib/unicode`, `regexp` or reflection code.
+- Runtime changes (`runtime/`): `make sanitize` and `make tsan` for the
+  affected tests, and `go test ./internal/driver -run TestSched`.
+- No new libc dependency outside the socket calls (`socket`, `bind`,
+  `listen`, `accept4`, `connect`, `shutdown`, `setsockopt`,
+  `getsockname`, `getpeername`, `send`, `recv`), checked by
+  `TestNoGCDependencies`.
+
+## Out of scope
+An epoll poller, deadlines (`SetDeadline`) and server timeouts; UDP,
+Unix sockets, DNS beyond `localhost`; TLS, HTTP/2, gzip, cookies,
+multipart forms, `httptest`, `httputil`, `Flusher`, `Hijacker`;
+streaming bodies; Go 1.22 wildcard patterns; `r.Context()` cancellation
+(Go by Example `context` stays rejected).
+
+## Acceptance (milestone)
+- Differential tests for `net`, `net/url` and `net/http` (server and
+  client over loopback) equal Go's output, leak-free; fail fixtures for
+  0050's rejected examples.
+- `make gobyexample`: http-server, tcp-server and url-parsing `ok` (or
+  `shape`); http-client compiles (`network`).
+- `make tsan` and `make sanitize` clean on the networking tests;
+  `TestLoweredCurrent`, `TestNoGCDependencies` green.
+- 0050 `Status: implemented (M34)`; `docs/limitations.md`,
+  `docs/testing.md`, `docs/performance.md`, 0014 (package list) updated.
+
+## Tasks
+[M34-networking.tasks.yaml](M34-networking.tasks.yaml).
+
+| ID | Task | Deps |
+|------|--------|-------------|
+| T1 | `net`: TCP sockets, externs, runtime exit accounting | — |
+| T2 | `net/url` | — |
+| T3 | `net/http` server | T1, T2 |
+| T4 | `net/http` client | T3 |
+| T5 | Go by Example servers, fuzz target, benchmark, docs | T1-T4 |
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|
+| 2026-12-05 | Activated: open questions decided, 0050 written, tasks T1-T5 (delegated planning). | human (delegated) |
+
+## Draft (2026-11-17 to 2026-12-05)
 
 Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`). The direction below fits the new approach: the bottom (`net`,
 externs, the epoll poller) is GBC in gbc-tagged stdlib files; the HTTP
@@ -21,7 +142,7 @@ handle a small Go HTTP server (`http.HandleFunc` + `ListenAndServe`) that
 `gbc translate` rejects: `cannot find package "net/http": it is not a GBC
 standard-library package`.
 
-## Goal
+### Goal (draft)
 GBC programs cannot do any networking today: the standard library has no
 `net`, user code cannot declare externs or make system calls (`syscall`,
 `unsafe` and cgo are rejected, 0017 "Blocking system calls"), and the
@@ -66,7 +187,7 @@ Likely layers, each a candidate task group:
    source, as for `sort`/`slices` since M29), and a translate fixture for
    the program above.
 
-## Proposed direction: hand-written bottom, translated top
+### Proposed direction: hand-written bottom, translated top
 Agreed in the 2026-11-17 planning session as the starting direction
 (not yet approved as the plan).
 
@@ -108,13 +229,14 @@ fixes or plan change requests). What it does not save: layers 1–2, and
 the ownership questions below (handler signature, request ownership,
 shared handler state), which shape the Go original too.
 
-## Go by Example targets (added 2026-11-21)
+### Go by Example targets (added 2026-11-21)
 The Go by Example run (M37) adds concrete targets: http-server,
 http-client, tcp-server (`net.Listen`, `log`), url-parsing (`net/url`,
 `net.SplitHostPort`, `url.ParseQuery`), and context (`net/http` with
 `r.Context()`; `context` itself is in M39).
 
-## Open questions (resolve before activating)
+### Open questions (answered above, 2026-12-05)
+
 - **Hybrid mechanics.** Is the translated `net/http` regenerated by a
   `make` target and checked for drift (like `make roadmap`), or a
   one-time translation edited by hand afterwards? Where the Go original
@@ -152,5 +274,3 @@ http-client, tcp-server (`net.Listen`, `log`), url-parsing (`net/url`,
   with a bar to agree on.
 - **Design doc.** Needs a new proposal (`docs/design/00NN-networking.md`; 0031 is taken by M35)
   accepted before tasks are written.
-
-Tasks are written when this plan is activated, not before.

@@ -1,0 +1,44 @@
+plan: M34-networking
+tasks:
+  - id: T1
+    description: "Package net (0050 decisions 2-4, 13), Go under stdlib/gosrc/net with externs in a gbc-tagged file and C in runtime/gbc_std.h: Listen and Dial for tcp/tcp4/tcp6 (numeric hosts, localhost, empty host), TCPListener (Accept, Close, Addr), TCPConn (Read, Write, Close, LocalAddr, RemoteAddr), the Conn, Listener and Addr interfaces, TCPAddr, IP (String, To4, Equal, ParseIP, IPv4), SplitHostPort, JoinHostPort, ErrClosed, OpError. Owned descriptors closed by destructors; Close through a shared receiver shuts the socket down; every waiting socket call hands the processor over. Runtime: goroutines waiting in a network call count as blocked at exit (the exit path does not wait for them). The translator lists net."
+    deps: []
+    acceptance:
+      - "a differential test (Go vs GBC, leak check) of a loopback TCP echo server with several concurrent clients, Close waking Accept, address formatting, SplitHostPort/JoinHostPort cases, dial errors (connection refused) with Go's text, reads after Close (net.ErrClosed) and io.EOF"
+      - "fail fixture: a net.Conn used after it moved to a goroutine"
+      - "TestLoweredCurrent, TestNoGCDependencies green; go test ./internal/driver -run TestSched green"
+      - "make tsan and make sanitize RUN for the net differential test clean"
+    status: todo
+  - id: T2
+    description: "Package net/url (0050 decision 2), Go under stdlib/gosrc/net/url adapted from Go's: Parse, ParseRequestURI, URL (Scheme, Opaque, User, Host, Path, RawPath, RawQuery, Fragment, RawFragment; String, Query, Hostname, Port, IsAbs, EscapedPath, RequestURI), Userinfo (User, UserPassword, Username, Password, String), Values (Get, Set, Add, Del, Has, Encode), ParseQuery, QueryEscape, QueryUnescape, PathEscape, PathUnescape, Error, EscapeError. The translator lists net/url."
+    deps: []
+    acceptance:
+      - "a differential test (Go vs GBC) over URL parsing, String round trips, query parsing and encoding, escaping and unescaping, error texts"
+      - "TestLoweredCurrent green; gofmt, go vet, roadmap check"
+    status: todo
+  - id: T3
+    description: "Package net/http server (0050 decisions 5-10, 12, 13): Header (Get, Set, Add, Del, Values, Clone), CanonicalHeaderKey, StatusText and the status constants, method constants, Request (Method, URL, Proto, ProtoMajor/Minor, Header, Body, ContentLength, Host, RemoteAddr, RequestURI; FormValue, ParseForm/Form for the query and urlencoded bodies), ResponseWriter, Handler, HandlerFunc-free registration (HandleFunc, Handle on ServeMux and the default mux), NewServeMux, DefaultServeMux, Server (Addr, Handler; ListenAndServe, Serve, Close), ListenAndServe, Serve, Error, NotFound, NotFoundHandler, Redirect, DetectContentType, ErrServerClosed; HTTP/1.1 keep-alive, Content-Length and chunked request bodies, buffered responses. The translator lists net/http and adapts user handler functions."
+    deps: [T1, T2]
+    acceptance:
+      - "a differential test (Go vs GBC, leak check): one program serving on loopback and talking to itself over raw TCP (net.Dial): routes and subtrees, 404, 405 with a method pattern, the /dir redirect, http.Error, sorted request headers, query and form values, POST bodies with Content-Length and chunked encoding, two requests on one keep-alive connection, a Handler type with a guarded mutex, concurrent clients; responses compared without Date"
+      - "fail fixtures: a handler storing r in a package-level variable; a goroutine capturing w; a ServeHTTP that writes its receiver"
+      - "make tsan and make sanitize RUN for the server differential test clean"
+      - "TestLoweredCurrent green; gofmt, go vet, roadmap check, the affected package tests"
+    status: todo
+  - id: T4
+    description: "Package net/http client (0050 decision 11): Get, Head, Post, NewRequest, Client (Do, Get, Head, Post), DefaultClient, Response (Status, StatusCode, Proto, Header, Body, ContentLength, Request-free), url.Error wrapping, unsupported schemes (https) with Go's error; Content-Length, chunked and close-delimited response bodies."
+    deps: [T3]
+    acceptance:
+      - "a differential test (Go vs GBC, leak check): the T3 server driven by the client (status, selected headers, bodies, a POST, a HEAD, a chunked response, connection refused and https errors)"
+      - "make tsan and make sanitize RUN for the client differential test clean"
+      - "gofmt, go vet, roadmap check, the affected package tests"
+    status: todo
+  - id: T5
+    description: "Milestone acceptance: Go by Example harness drives server examples (a serve mode: wait for the port, send requests, compare responses without Date, stop the program) and accepts a compile-only status for programs that need the network; http-server and tcp-server ok, url-parsing ok, http-client network; a fuzz target for the request parser with a seed corpus; a requests/s benchmark against Go; docs: 0050 implemented, 0014 package list, limitations, testing, performance."
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "make gobyexample entries for http-server, tcp-server, url-parsing, http-client pass (TestGoByExample)"
+      - "the fuzz target's seed corpus runs in go test"
+      - "docs/performance.md records requests/s for GBC and Go; docs/limitations.md and docs/testing.md updated; 0050 Status implemented"
+      - "full make check: coordinator, on merge"
+    status: todo

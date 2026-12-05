@@ -1,0 +1,278 @@
+# 0050 — Networking: `net`, `net/url` and a minimal `net/http`
+
+Status: accepted (delegated by the human, 2026-12-05). Builds on 0014/0015
+(stdlib, I/O), 0017 (scheduler, blocking system calls), 0036 (blocking
+calls hand the processor over), 0010/0011 (goroutines, Send and Sync),
+0004 (closures), 0005/0051 (interfaces, borrowed interfaces), 0040 and
+M53 (standard library written in Go under `stdlib/gosrc`), 0037
+amendment (packages lowered by `stdlib/lower`). Plan: M34.
+
+## Motivation
+
+GBC programs cannot do any networking: the standard library has no
+`net`, user code cannot make system calls, and `gbc translate` rejects
+`import "net/http"` ("it is not a GBC standard-library package"). Go by
+Example's http-server, http-client, tcp-server and url-parsing need
+`net`, `net/url` and `net/http`; a small HTTP server
+(`http.HandleFunc` + `ListenAndServe`) is the most common Go program
+shape after command-line tools.
+
+Go's own `net/http` cannot be translated: ~30 000 lines importing
+`reflect`, `unsafe`, `syscall`, `crypto/tls`, `context`,
+`mime/multipart` and HTTP/2, joined to the runtime by `go:linkname`;
+its object graph (conn, server and response pointing at each other, a
+background read goroutine sharing the connection with the handler) is
+shared mutable state across goroutines. This proposal writes a subset
+in translator-friendly Go with single owners.
+
+## Decisions
+
+1. **Where the code lives.** `net`, `net/url` and `net/http` are
+   standard-library packages written in Go under `stdlib/gosrc`, lowered
+   by `go run ./stdlib/lower` (M53) and checked by `TestLoweredCurrent`;
+   the translator's standard packages (`stdsig.go`) list them, so
+   importers read their signatures from the lowered sources (M49). The
+   system-call externs and the parts Go cannot spell (function types
+   with borrowed parameters, interface methods returning borrows, `arc`
+   and `mutex` handles) are GBC in `//go:build gbc` files with `!gbc`
+   Go twins (stubs that let `go vet` check the package). The public API
+   uses Go's names and signatures under 0014's borrowing conventions.
+   This supersedes the M34 draft's "translate once, hand-polish" route.
+2. **Scope.** `net`: TCP over IPv4 and IPv6 (`Listen`, `Dial`,
+   `Listener.Accept`/`Close`/`Addr`, `Conn` with `Read`, `Write`,
+   `Close`, `LocalAddr`, `RemoteAddr`; `TCPAddr`, `IP`,
+   `SplitHostPort`, `JoinHostPort`, `ParseIP`, `ErrClosed`,
+   `*OpError`). Host names: numeric addresses, `localhost` and the
+   empty host only (no DNS resolver). No UDP, Unix sockets or
+   deadlines. `net/url`: `Parse`, `URL` (fields, `String`, `Query`,
+   `Hostname`, `Port`, `User`), `Userinfo`, `Values`, `ParseQuery`,
+   `QueryEscape`/`QueryUnescape`, `PathEscape`/`PathUnescape`.
+   `net/http`: HTTP/1.1 server and client without TLS (below). Not
+   provided: TLS (`https` URLs fail with Go's `unsupported protocol
+   scheme` error), HTTP/2, gzip, cookies, multipart forms, `httptest`,
+   proxies, redirects beyond what Go by Example needs (none), Go 1.22
+   method and wildcard patterns.
+3. **Blocking without a network poller.** Sockets are blocking; every
+   call that can wait (`accept`, `connect`, `read`, `write` on a socket)
+   hands the worker's processor over (`gbc_entersyscall`, 0017/0036
+   decision 4), so a goroutine waiting on a connection holds an OS
+   thread but no processor (at most 10 000 threads). An epoll poller is
+   left to a later plan: correctness first; the handoff already keeps
+   other goroutines running. A goroutine waiting in a network call is in
+   a system call, so it is never reported as deadlocked; at exit it
+   counts as blocked (the exit path does not wait for it, and the leak
+   check is skipped with the existing "still blocked" message).
+4. **Owned descriptors; `Close` through a shared borrow.** A
+   `*TCPConn` or `*TCPListener` owns its descriptor, released (`close`)
+   when the value is destroyed. `Read`, `Write`, `Accept` and `Close`
+   take a shared receiver (Rust's `&TcpStream`): `Close` marks the
+   socket closed and calls `shutdown`, which wakes a goroutine blocked
+   in `accept` or `read` on it, but the descriptor number stays
+   reserved until the destructor, so no concurrent call can reach a
+   reused descriptor. Operations after `Close` fail with
+   `net.ErrClosed` ("use of closed network connection"). The types are
+   Send and Sync (an atomic flag and an immutable descriptor), so a
+   `net.Conn` may move to a goroutine and be shared by scoped ones.
+5. **Handlers borrow the request and the response writer.**
+   `Handler.ServeHTTP(w ResponseWriter, r *Request)` lowers to
+   `ServeHTTP(w mut[ResponseWriter], r mut[Request])`, and a handler
+   function to `func(w mut[ResponseWriter], r mut[Request])`: the
+   connection's goroutine owns both and lends them for the call, so the
+   borrow checker rejects a handler that keeps either one (stores it in
+   a global or a field, sends it, captures it in a goroutine). Handlers
+   may move owned parts out (`take(r.Header)`) or clone them.
+6. **The request body is read before the handler runs.** The server
+   reads the whole body (`Content-Length` or chunked) into an owned
+   buffer; `r.Body` is an owned `io.ReadCloser` over it. Nothing in a
+   `Request` borrows the connection's buffer, so no lifetime ties the
+   request to the connection, and a body cannot outlive its data.
+   Bodies over 10 MiB are refused with `413 Request Entity Too Large`.
+   Streaming bodies would need a borrowing `Request[a]`, which Go's
+   API cannot express (an `io.ReadCloser` field is an owned
+   interface); recorded as an unresolved question.
+7. **Responses are buffered.** `ResponseWriter.Write` appends to the
+   response's buffer; when the handler returns, the server writes the
+   status line, the headers and the body with `Content-Length` (unless
+   the handler set `Transfer-Encoding` or `Content-Length` itself), a
+   sniffed `Content-Type` when none is set (Go's
+   `DetectContentType`), and `Date`. Go switches to chunked encoding
+   after 2 KiB of unflushed output; GBC sends the same body with a
+   length (a client sees the same data). `Flusher` is not provided.
+8. **Concurrency of handlers.** One goroutine per connection (keep-alive:
+   requests on a connection are served in order). A `Handler` value is
+   an owned interface (Send and Sync, 0039) shared by the connection
+   goroutines through `arc`, and `ServeHTTP` is a shared method, so a
+   type implementing it with a shared receiver runs concurrently, and
+   one whose `ServeHTTP` writes its receiver (a mutating method, which
+   would race in Go too) does not implement `Handler`. Functions
+   registered with `HandleFunc` are owning closures (`*func`), whose
+   call is an exclusive use (0004): each route keeps its function in an
+   `arc[mutex[*func(...)]]`, and calls of one route's function are
+   serialized (different routes run concurrently). This is sound
+   without new semantics; M58's thread-safe function types would let a
+   function that only reads Sync captures (named functions included)
+   run unlocked. A handler that calls back into its own route on the
+   same server (a request to itself) deadlocks; documented.
+9. **The default mux and package state.** `DefaultServeMux` is a
+   read-only package-level `*ServeMux` whose route table has interior
+   mutability (an `rwmutex`), so `http.HandleFunc` registers through a
+   shared borrow and connection goroutines read it without moving it.
+   `http.ListenAndServe(addr, nil)` serves it.
+10. **Matching.** Patterns are Go's pre-1.22 forms plus an optional
+    method: `"/path"` matches exactly, `"/dir/"` matches the subtree
+    (longest pattern wins), `"/"` is the fallback, `"GET /path"`
+    restricts the method (405 otherwise). A request for `/dir` when only
+    `/dir/` is registered is redirected (301), as in Go. Host patterns,
+    `{name}` wildcards and `PathValue` are not provided.
+11. **Client.** `http.Get`, `http.Head`, `http.Post`,
+    `http.NewRequest`, `Client.Do`/`Get` and `DefaultClient` open one
+    connection per request, send it (with Go's `User-Agent:
+    Go-http-client/1.1`), read the whole response, and close the
+    connection; `Response.Body` is an owned `io.ReadCloser` over the
+    body. No keep-alive pool, redirects, cookies, timeouts or
+    compression (no `Accept-Encoding: gzip` is sent).
+12. **Headers.** `Header` is `map[string][]string` with Go's methods;
+    keys are canonicalized as Go's `textproto.CanonicalMIMEHeaderKey`
+    (`http.CanonicalHeaderKey`). GBC maps iterate in insertion order
+    (Go's at random): a handler ranging over `r.Header` sees the
+    request's order; tests sort.
+13. **Errors.** `*net.OpError` (`Op`, `Net`, `Source`, `Addr`, `Err`)
+    with Go's text (`dial tcp 127.0.0.1:1: connect: connection
+    refused`); `Err` is a `*os.SyscallError`-like value whose text is
+    `"<call>: <errno text>"`; `errors.Is(err, net.ErrClosed)` and
+    `io.EOF` work. `http.ErrServerClosed` is returned by `Serve` when its
+    listener is closed. `*url.Error` (`Op`, `URL`, `Err`) wraps client
+    errors, as in Go (`Get "http://...": ...`).
+
+## Accepted examples
+
+Go by Example's http-server, unchanged:
+
+```go
+func hello(w http.ResponseWriter, req *http.Request) {
+	fmt.Fprintf(w, "hello\n")
+}
+
+func headers(w http.ResponseWriter, req *http.Request) {
+	for name, headers := range req.Header {
+		for _, h := range headers {
+			fmt.Fprintf(w, "%v: %v\n", name, h)
+		}
+	}
+}
+
+func main() {
+	http.HandleFunc("/hello", hello)
+	http.HandleFunc("/headers", headers)
+	http.ListenAndServe(":8090", nil)
+}
+```
+
+A server and a client in one program, shut down cleanly (the listener
+is borrowed by a scoped goroutine; `Close` through a shared borrow wakes
+`Serve`):
+
+```go
+l, err := net.Listen("tcp", "127.0.0.1:0")
+if err != nil {
+	panic(err)
+}
+var wg sync.WaitGroup
+wg.Go(func() { serve(l) }) // serve builds a ServeMux and calls http.Serve(l, mux)
+resp, err := http.Get("http://" + l.Addr().String() + "/hello")
+...
+l.Close()
+wg.Wait()
+```
+
+A handler with state shared by every connection, made thread-safe with
+a guarded mutex (a `Handler` type with a shared receiver):
+
+```go
+type counter struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
+
+func (c *counter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.n++
+	n := c.n
+	c.mu.Unlock()
+	fmt.Fprintln(w, n)
+}
+```
+
+## Rejected examples
+
+```go
+var last *http.Request
+
+func keep(w http.ResponseWriter, r *http.Request) {
+	last = r // rejected: r is borrowed for the call (a package-level
+	         // variable cannot hold a borrow)
+}
+
+func late(w http.ResponseWriter, r *http.Request) {
+	go func() { fmt.Fprintln(w, "late") }() // rejected: the goroutine
+	                                         // captures the borrowed w
+}
+```
+
+A `Handler` whose `ServeHTTP` writes its receiver without a lock
+(`c.n++` on a pointer receiver) does not implement `http.Handler` (its
+method is mutating; `Handler.ServeHTTP` is shared): in Go it is a data
+race between connections.
+
+## Ownership invariants
+
+* Each socket descriptor has exactly one owner (`*TCPConn`,
+  `*TCPListener`), and is closed exactly once, by its destructor;
+  `Close` only shuts the socket down, so a descriptor number is never
+  reused while any borrow of its owner is alive.
+* The connection goroutine owns the connection, the request and the
+  response; the handler receives borrows that end with its call.
+* Handler values reach connection goroutines only as `arc` clones of a
+  Send and Sync owned interface; handler functions only behind a mutex.
+* No request or response value borrows from a connection buffer.
+
+## Compatibility impact
+
+New packages only; no existing program changes meaning. Programs using
+the subset build with `gbc build` after `gbc translate` (or directly,
+in Go-source mode). Differences from Go, all in `docs/limitations.md`:
+no TLS/HTTP/2/compression; fully buffered request and response bodies;
+`HandleFunc` handlers of one route run one at a time; `Close` releases
+the descriptor at destruction; no DNS (numeric hosts and `localhost`);
+no deadlines; no network poller (a thread per blocked connection).
+
+## Tests
+
+* Differential tests (one Go program run by Go and by GBC with the leak
+  check, `internal/driver`): a TCP echo server and clients on loopback;
+  HTTP server and client in one program (routes, 404, 405, redirects,
+  `http.Error`, headers sorted, query strings, POST bodies with
+  `Content-Length` and chunked encoding, keep-alive, `Handler` types,
+  concurrent clients); `net/url` parsing and escaping.
+* Fail fixtures: a handler keeping `r` or `w`; a goroutine capturing
+  `w`; a mutating `ServeHTTP`; a `net.Conn` used after it moved to a
+  goroutine.
+* `make tsan` and `make sanitize` on the networking tests.
+* A fuzz target for the request parser (seed corpus in `make check`).
+* Go by Example: http-server and tcp-server run as servers by the
+  harness (it connects, sends requests and compares the responses);
+  http-client compiles (it needs the network and TLS, so it is not
+  run); url-parsing runs.
+* A benchmark of requests per second (hello handler, keep-alive,
+  loopback) against Go, recorded in `docs/performance.md`.
+
+## Unresolved questions
+
+* An epoll network poller (a goroutine waiting on a socket would hold
+  no thread), with deadlines and server timeouts; a later plan.
+* Streaming request and response bodies (`Request[a]` borrowing the
+  connection's reader; `Flusher`).
+* Unlocked `HandleFunc` handlers once M58 marks function types
+  thread-safe.
+* DNS resolution (libc's `getaddrinfo` blocks; it would run with the
+  handoff).
