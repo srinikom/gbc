@@ -49,7 +49,11 @@ README.md §Testing and `make help`. Fixture conventions:
   run` (skipped with `-short`); every example must be gofmt-formatted.
 * `testdata/run/` — 143 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
-  (`shared_capture_atomic` and `shared_capture_locked` gocompat, M56:
+  (`iface_values`, M61 T2: structs, arrays, slices and maps
+  stored by value in `any`, `error` and a user interface printed with
+  `%v %+v %#v %s %T`, through `[]any` spreads, struct fields, interface
+  parameters and interface-to-interface conversions, the same type stored
+  as `T` and `*T`; `shared_capture_atomic` and `shared_capture_locked` gocompat, M56:
   captured integers and bools shared by owning closures, goroutines and
   wg.Go as atomics; floats, structs and arrays under `//gbc:shared` as
   locked handles, a closure panicking while it holds the lock;

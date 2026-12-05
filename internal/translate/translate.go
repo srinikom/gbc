@@ -314,7 +314,6 @@ type translator struct {
 	// the t.Run calls of the subtest literals that call t.Parallel
 	// (parallel.go)
 	parallelRuns map[*ast.FuncLit]*ast.CallExpr
-	showArgs     map[ast.Expr]*showArg // printed interface arguments (printiface.go)
 	opts         Options
 	roots        []string // the root package's paths as given (gbcCheck)
 	fset         *token.FileSet
@@ -615,7 +614,7 @@ func (t *translator) run() *Result {
 	t.planGuardsDirs()
 	t.unprintable()
 	t.planFuncAliases()
-	t.planIfacePrint()
+	t.planValueIfaces()
 	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()

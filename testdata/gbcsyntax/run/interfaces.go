@@ -204,4 +204,22 @@ func main() {
 	}
 	shapes = append(shapes, &Res{"in slice"})
 	fmt.Println(len(shapes), "end")
+	valueBoxes()
+}
+
+// valueBoxes: a value converted to an interface is boxed implicitly; the
+// interface records a Res, not a *Res (0043 decision 2), and destroys it
+// once, also after a conversion to another interface.
+func valueBoxes() {
+	{
+		var v Shape = Res{"value"}
+		fmt.Printf("%v %+v %T\n", v, v, v)
+		var a any = v // moves v
+		fmt.Printf("%v %T\n", a, a)
+		var p Shape = &Res{"box"}
+		fmt.Printf("%v %T\n", p, p)
+	}
+	vs := []any{Res{"elem"}, [2]int{1, 2}, map[string]int{"k": 1}}
+	fmt.Println(vs...)
+	fmt.Println("values end")
 }

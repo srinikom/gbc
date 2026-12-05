@@ -26,7 +26,7 @@ func main() {
 	strs := []string{"a"}
 	sum(strs...)                 // ERROR type "cannot use strs (type []string) as []int value in argument to sum"
 	names(&"p", "a", strs...)    // ERROR type "too many arguments in call to names (have 3, want 2)"
-	shapes(Sq{1})                // ERROR type "interface values own a heap value"
+	shapes(Sq{1})                // ok: boxed implicitly, a value (0043 decision 2)
 	shapes(&Sq{1}, &Sq{2})       // ok: the boxes move into the call's array
 	go sum(1, 2)                 // ERROR unsupported "go statement: sum is variadic"
 	defer sum(1)                 // ERROR unsupported "defer of a call to variadic sum is not supported"

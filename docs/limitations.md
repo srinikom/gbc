@@ -280,10 +280,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   imports again (M49 T6, `docs/performance.md`); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
-  printing an interface value that holds a struct stored by value
-  translates only through `Println`-family calls or a plain `%v`, and not
-  when the program also stores that type as `*T` (GBC's interfaces always
-  hold a box, 0005); a loop variable bound to an element that a library
+  storing a `T` by value in an interface is rejected when Go's
+  `String`/`Error`/`GoString` of `T` has a pointer receiver (GBC would call
+  it, Go does not; 0043 decision 2); a `T` and a `*T` stored in interfaces
+  print like Go, but `x.(*T)` also matches a stored `T` (GBC's assertion
+  has one form); printing a value of a non-copyable type whose Go `String`
+  has a value receiver directly (`fmt.Println(v)`), through a borrowed
+  interface parameter or through a `fmt` function value ignores the
+  method (the translator lowers the receiver to `ref`, and a borrowed
+  value prints like a direct operand, 0032 decision 6; found in M61 T2,
+  not fixed); a loop variable bound to an element that a library
   iterator lends (`for _, p := range slices.All(ptrs)`) is cloned when
   Go's copy is kept, so pointers and other inexactly cloneable elements
   are rejected there (M38); ranging over a map whose key type is a type
@@ -586,8 +592,9 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`, inferred in Go input where the method value escapes, M57) likewise own their receiver (moved or copied; a Copy receiver bound by a pointer method is rejected when Go's sharing would show); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
-* Interfaces: owned interface values of non-basic types need a box
-  (`&T{...}`; booleans, numbers and strings box implicitly, M17); only
+* Interfaces: any value boxes implicitly and the interface records that
+  it holds a `T`, not a `*T` (M61, 0043), except a type parameter's value
+  and a value that holds borrowed references; only
   `error` values compare (by identity, M13.2); no consuming assertions
   (moving the dynamic value out); comma-ok assertions are shared-only and need a
   zeroable target; nested

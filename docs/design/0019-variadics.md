@@ -35,6 +35,10 @@ slice parameter plus a slice literal at every call.
    owned by the interface value like any other; its dynamic type is the
    value's type (`int`, not `*int`), as in Go. Other values still need an
    explicit box (`&T{...}`), so struct allocations stay visible.
+   *Amended by docs/design/0043-translator-corpus-gaps.md decision 2
+   (M61): every value boxes implicitly and its interface records that it
+   holds a `T`, not a `*T`, except a type parameter's value and a value
+   that holds borrowed references.*
 5. **Run-time formatting.** `fmt.Printf`/`Sprintf`/`Errorf`/`Fprintf`
    accept a non-constant format (a `string` or `ref[string]`), and every
    `fmt` printing function accepts a final `args...` operand that is a

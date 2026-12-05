@@ -47,26 +47,7 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		b.WriteString("\tgbc_free(p);\n}\n")
 	})
 	fmtf := g.helper("gbc_tfmt_"+d.tag, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static void gbc_tfmt_%s(gbc_buf *b, void *p, const gbc_fmt *f) {\n\t%s *q = (%s *)p;\n", d.tag, ct, ct)
-		var plain string
-		switch types.Under(t).Kind {
-		case types.Struct, types.Array, types.Slice:
-			// an interface behaves like a pointer: Go prints &{...}
-			plain = "gbc_buf_byte(b, '&'); " + g.fmtValue("b", "(*q)", t, "f")
-		default:
-			plain = g.fmtValue("b", "(*q)", t, "f")
-		}
-		if m, _ := types.FmtGoString(types.NewBox(t)); m != nil {
-			fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) { %s return; }\n", goStringCall("b", "q", m))
-		}
-		if m, _ := types.FmtMethod(types.NewBox(t)); m != nil {
-			fmt.Fprintf(b, "\t%s\n", methodFmt("b", "q", m, "f", plain))
-		} else if name, _ := types.FmtPromoted(types.NewBox(t)); name != "" {
-			fmt.Fprintf(b, "\t%s\n", g.promotedFmt("b", "q", t, name, "f", plain))
-		} else {
-			fmt.Fprintf(b, "\t%s\n", plain)
-		}
-		b.WriteString("}\n")
+		g.ifaceFmtBody(b, "gbc_tfmt_"+d.tag, t, true)
 	})
 	g.helper(d.name, func(b *strings.Builder) {
 		name := "*" + g.goName(t)
@@ -314,22 +295,29 @@ func (g *gen) convFn(it *types.Type) string {
 	name := "gbc_conv_" + in.tag
 	if !g.have[name] {
 		g.have[name] = true
-		g.proto(fmt.Sprintf("static const gbc_vtable *%s(int32_t id)", name))
+		g.proto(fmt.Sprintf("static const gbc_vtable *%s(const gbc_type *t)", name))
 		g.convs = append(g.convs, in)
 	}
 	return name
 }
 
-// finishIfaces emits the conversion lookup functions.
+// finishIfaces emits the conversion lookup functions. A value stored by
+// value (a value descriptor, 0043 decision 2) keeps that record.
 func (g *gen) finishIfaces() {
 	for _, in := range g.convs {
 		var cases strings.Builder
 		for _, d := range g.dynList {
 			if ok, _ := types.Implements(d.t, in.t); ok {
+				if g.valueDyn[d.tag] {
+					// an owned value descriptor has a drop, a borrowed one
+					// (0032 decision 6) none
+					fmt.Fprintf(&cases, "\tcase %d: return !t->value ? &%s : t->drop ? &%s : &%s;\n", d.id, g.vtable(d.t, in.t), g.ownedValueVtable(d.t, in.t), g.valueVtable(d.t, in.t))
+					continue
+				}
 				fmt.Fprintf(&cases, "\tcase %d: return &%s;\n", d.id, g.vtable(d.t, in.t))
 			}
 		}
-		g.rawHelper(fmt.Sprintf("static const gbc_vtable *gbc_conv_%s(int32_t id) {\n\tswitch (id) {\n%s\tdefault: return NULL;\n\t}\n}\n", in.tag, cases.String()))
+		g.rawHelper(fmt.Sprintf("static const gbc_vtable *gbc_conv_%s(const gbc_type *t) {\n\tswitch (t->id) {\n%s\tdefault: return NULL;\n\t}\n}\n", in.tag, cases.String()))
 	}
 }
 
@@ -339,7 +327,84 @@ func (f *fgen) ifaceConv(x string, from, to *types.Type) string {
 	if types.Identical(types.Under(from), types.Under(to)) {
 		return x
 	}
-	return fmt.Sprintf("({ gbc_iface _j = %s; if (_j.vt) _j.vt = %s(_j.vt->type->id); _j; })", x, f.convFn(to))
+	return fmt.Sprintf("({ gbc_iface _j = %s; if (_j.vt) _j.vt = %s(_j.vt->type); _j; })", x, f.convFn(to))
+}
+
+// ifaceFmtBody writes the formatter of an interface's dynamic value of
+// type t: its Error/String/GoString methods as interface contents see
+// them (ref receivers included); amp prints a composite as &{...}, the
+// *T Go usually stores, and !amp as {...}, a value Go stored as T (0043
+// decision 2).
+func (g *gen) ifaceFmtBody(b *strings.Builder, name string, t *types.Type, amp bool) {
+	ct := g.ctype(t)
+	fmt.Fprintf(b, "static void %s(gbc_buf *b, void *p, const gbc_fmt *f) {\n\t%s *q = (%s *)p;\n", name, ct, ct)
+	plain := g.fmtValue("b", "(*q)", t, "f")
+	switch types.Under(t).Kind {
+	case types.Struct, types.Array, types.Slice:
+		if amp {
+			// an interface behaves like a pointer: Go prints &{...}
+			plain = "gbc_buf_byte(b, '&'); " + plain
+		}
+	}
+	if m, _ := types.FmtGoString(types.NewBox(t)); m != nil {
+		fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) { %s return; }\n", goStringCall("b", "q", m))
+	}
+	if m, _ := types.FmtMethod(types.NewBox(t)); m != nil {
+		fmt.Fprintf(b, "\t%s\n", methodFmt("b", "q", m, "f", plain))
+	} else if name, _ := types.FmtPromoted(types.NewBox(t)); name != "" {
+		fmt.Fprintf(b, "\t%s\n", g.promotedFmt("b", "q", t, name, "f", plain))
+	} else {
+		fmt.Fprintf(b, "\t%s\n", plain)
+	}
+	b.WriteString("}\n")
+}
+
+// valueFmt is the formatter of a value descriptor (gbc_tvfmt_dN).
+func (g *gen) valueFmt(d *dynInfo) string {
+	name := "gbc_tvfmt_" + d.tag
+	if g.have[name] {
+		return name
+	}
+	g.proto(fmt.Sprintf("static void %s(gbc_buf *b, void *p, const gbc_fmt *f)", name))
+	return g.helper(name, func(b *strings.Builder) {
+		g.ifaceFmtBody(b, name, d.t, false)
+	})
+}
+
+// valueBoxToIface moves a box made from a value into an owned interface
+// whose descriptor records that Go stored the value (0043 decision 2).
+func (f *fgen) valueBoxToIface(o ir.Operand, it *types.Type) string {
+	t := o.Type.Elem
+	if !valuePrinted(t) {
+		return f.boxToIface(o, it)
+	}
+	ct := f.ctype(t)
+	return fmt.Sprintf("({ %s *_b = %s; (gbc_iface){ (void *)_b, _b ? &%s : NULL }; })", ct, f.operand(o), f.ownedValueVtable(t, it))
+}
+
+// ownedValueVtable is valueVtable for an owned box (gbc_typeo_dN: the
+// box's drop, the value's formatter and name, marked value).
+func (g *gen) ownedValueVtable(t, it *types.Type) string {
+	d := g.dynType(t)
+	if g.valueDyn == nil {
+		g.valueDyn = map[string]bool{}
+	}
+	g.valueDyn[d.tag] = true
+	in := g.ifaceOf(it)
+	desc := "gbc_typeo_" + d.tag
+	g.helper(desc, func(b *strings.Builder) {
+		g.proto("extern const gbc_type " + desc)
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, gbc_tdrop_%s, %s, %v, 0, %s, true };\n", desc, d.id, cString(g.goName(t)), d.tag, g.valueFmt(d), types.IsString(types.Under(t)), g.typeEqFn(d))
+	})
+	name := fmt.Sprintf("gbc_vto_%s_%s", d.tag, in.tag)
+	if g.have[name] {
+		return name
+	}
+	ms := g.vtableEntries(d, in)
+	return g.helper(name, func(b *strings.Builder) {
+		g.proto("extern const gbc_vtable " + name)
+		fmt.Fprintf(&g.data, "const gbc_vtable %s = { &%s, { %s } };\n", name, desc, strings.Join(ms, ", "))
+	})
 }
 
 // boxToIface moves a box into an owned interface.
@@ -383,11 +448,11 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		conv := f.convFn(c.Type)
 		switch c.Mode {
 		case ir.AssertPanic:
-			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type->id) : NULL; if (__builtin_expect(!_v, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (gbc_iface){ _j.data, _v }; })", src, conv, have, want, f.fail)
+			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type) : NULL; if (__builtin_expect(!_v, 0)) { gbc_raise_assert(&_j, %s, %s); %s; } (gbc_iface){ _j.data, _v }; })", src, conv, have, want, f.fail)
 		case ir.AssertZero:
-			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type->id) : NULL; _v ? (gbc_iface){ _j.data, _v } : (gbc_iface){0}; })", src, conv)
+			return fmt.Sprintf("({ gbc_iface _j = %s; const gbc_vtable *_v = _j.vt ? %s(_j.vt->type) : NULL; _v ? (gbc_iface){ _j.data, _v } : (gbc_iface){0}; })", src, conv)
 		}
-		return fmt.Sprintf("({ gbc_iface _j = %s; (gbc_iface){ _j.data, %s(_j.vt->type->id) }; })", src, conv)
+		return fmt.Sprintf("({ gbc_iface _j = %s; (gbc_iface){ _j.data, %s(_j.vt->type) }; })", src, conv)
 	}
 	d := f.dynType(c.Type)
 	ct := f.ctype(c.Type)
@@ -406,7 +471,7 @@ func (f *fgen) typeTest(r *ir.TypeTest) string {
 		if len(types.Under(r.Target).Methods) == 0 {
 			return fmt.Sprintf("((%s).vt != NULL)", x)
 		}
-		return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && %s(_j.vt->type->id) != NULL; })", x, f.convFn(r.Target))
+		return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && %s(_j.vt->type) != NULL; })", x, f.convFn(r.Target))
 	}
 	return fmt.Sprintf("({ gbc_iface _j = %s; _j.vt && _j.vt->type->id == %d; })", x, f.dynType(r.Target).id)
 }
@@ -441,11 +506,15 @@ func valuePrinted(t *types.Type) bool {
 // operand of type t ({1 2}, not &{1 2}) and is named t, not *t.
 func (g *gen) valueVtable(t, it *types.Type) string {
 	d := g.dynType(t)
+	if g.valueDyn == nil {
+		g.valueDyn = map[string]bool{}
+	}
+	g.valueDyn[d.tag] = true
 	in := g.ifaceOf(it)
 	desc := "gbc_typev_" + d.tag
 	g.helper(desc, func(b *strings.Builder) {
 		g.proto("extern const gbc_type " + desc)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s };\n", desc, d.id, cString(g.goName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s, true };\n", desc, d.id, cString(g.goName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
 	})
 	name := fmt.Sprintf("gbc_vtv_%s_%s", d.tag, in.tag)
 	if g.have[name] {

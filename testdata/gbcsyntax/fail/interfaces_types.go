@@ -27,6 +27,8 @@ type M struct{ n int }
 
 func (m mut[M]) Get() int { return m.n }
 
+type Iter[a lifetime] struct{ s view[int, a] }
+
 type Wrong struct{}
 
 func (w ref[Wrong]) Area() int       { return 0 }
@@ -51,7 +53,9 @@ func shared(r ref[Shape]) { r.Scale(2) } // ERROR mutability "cannot call mutati
 func noRefResult() interface{ F() ref[int, a] } { return nil } // ERROR unsupported "lifetimes cannot be named in function types"
 
 func main() {
-	var s Shape = Circle{1} // ERROR type "interface values own a heap value; use &Circle{...}"
+	var s Shape = Circle{1} // ok: boxed implicitly, a value (0043 decision 2)
+	xs := []int{1}
+	var it any = Iter{xs[:]} // ERROR type "an interface value owns its value, and Iter holds borrowed references"
 	var b Shape = &Bad{}    // ERROR type "method Area takes its receiver of non-copyable type Bad by value"
 	var ro ROnly = &M{}     // ERROR type "method Get has receiver mut[M] but ROnly declares it shared"
 	var w Shape = &Wrong{}  // ERROR type "method Area has signature func() int, want func() float64"

@@ -73,9 +73,27 @@ strings, and the interface value records that its dynamic type is `T`,
 not `*T`:
 
 * `fmt` prints it as Go prints a `T` value (`{3 4}`, `[1 2]`,
-  `map[a:1]`), using `T`'s value method set for `Error`/`String`
-  (Go's rule: a pointer-receiver `String` is not used for a stored value);
-  `%T` prints `main.T`; `%#v` prints `main.T{...}`.
+  `map[a:1]`); `%T` prints `main.T`; `%#v` prints `main.T{...}`. Its
+  `Error`/`String`/`GoString` methods are those of an interface's
+  contents in GBC (0005: `ref` receivers included). The translator lowers
+  a Go value receiver of a non-copyable type to a `ref` receiver, so GBC
+  cannot tell it from a Go pointer receiver; the translator therefore
+  rejects storing a `T` by value when Go's `String`, `Error` or
+  `GoString` of `T` has a pointer receiver (Go would not call it, GBC
+  would): "storing a T value in an interface is not supported: T has a
+  pointer-receiver String method, which Go does not call on the stored
+  value but GBC does (store a *T)" (implementation, M61 T2).
+* A value passed for a `ref[I]` parameter (a Go `any`/interface
+  parameter the translator borrows) is borrowed for the call with the
+  same record (the borrowed value descriptor of 0032 decision 6), so
+  `describe(point{1, 2})` prints `{1 2}` and `main.point`. That
+  descriptor keeps 0032's direct-operand method rule (a `ref` `String`
+  is not called), so a Go value-receiver `String` of a non-copyable type
+  is ignored there, as for a direct `fmt` operand (docs/limitations.md).
+* A value whose type holds borrowed references (a borrowing struct) is
+  rejected: the interface value owns it and may outlive the borrow
+  ("an interface value owns its value, and T holds borrowed
+  references"). A type parameter's value still needs an explicit box.
 * Converting such an interface value to another interface type
   (`error` to `any`, an `any` element of `[]any` spread into `fmt`)
   keeps the record.

@@ -76,8 +76,8 @@ func main() {
 	tri.Add(0, 0)
 	tri.Add(4, 0)
 	tri.Add(0, 3)
-	shapes := []Shape{&Circle{R: 1}, &Rect{W: 2, H: 3}, tri}
-	var big Shape = &Rect{W: 10, H: 10}
+	shapes := []Shape{Circle{R: 1}, Rect{W: 2, H: 3}, tri}
+	var big Shape = Rect{W: 10, H: 10}
 	shapes = append(shapes, big)
 	sort.Slice(mut(shapes[:]), func(_a, _b ref[Shape]) bool { return _a.Area() < _b.Area() })
 	for _i2 := range shapes {

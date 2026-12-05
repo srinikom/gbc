@@ -289,6 +289,11 @@ func (c *checker) args(e *ast.CallExpr, params []*Var, name string, variadic boo
 	}
 	for i, a := range list {
 		pt := params[i].Type
+		if IsIfaceRef(pt) && pt.Kind == Ref {
+			// a value passed for a ref[I] parameter is borrowed for the
+			// call and keeps Go's value record (0043 decision 2)
+			a = c.borrowAnyArg(e, a, true)
+		}
 		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
 	}
 }

@@ -81,6 +81,7 @@ type gen struct {
 
 	dyn       map[string]*dynInfo // dynamic types of interfaces
 	dynList   []*dynInfo
+	valueDyn  map[string]bool // dynamic types stored by value (0043 decision 2), by tag
 	ifaces    map[string]*ifaceInfo
 	ifaceList []*ifaceInfo
 	convs     []*ifaceInfo // interfaces needing a conversion lookup
@@ -2072,6 +2073,8 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return fmt.Sprintf("gbc_rune_len(%s, %s)", arg(0), arg(1))
 	case "iface":
 		return f.boxToIface(r.Args[0], r.Type)
+	case "ifacev":
+		return f.valueBoxToIface(r.Args[0], r.Type)
 	case "isnil":
 		if types.IsIface(r.Args[0].Type) || types.IsIfaceRef(r.Args[0].Type) {
 			return fmt.Sprintf("((%s).vt == NULL)", arg(0))

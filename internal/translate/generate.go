@@ -34,7 +34,6 @@ func (t *translator) generate() []*rendered {
 		t.genConstraints(f)
 		t.genHeapLocals(f)
 		t.genFuncAliases(f)
-		t.genIfacePrint(f)
 		t.genBorrowStructs(f)
 		t.genRefFuncs(f)
 		t.genCtors(f)
@@ -49,7 +48,6 @@ func (t *translator) generate() []*rendered {
 		t.genReportArgs(f)
 		t.genFuzz(f)
 		t.genParallel(f)
-		t.genBoxing(f)
 		t.genWeak(f)
 		t.genHandleMethods(f)
 		t.genSyncCaptures(f)
@@ -763,6 +761,11 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 			return
 		}
 		if t.lendConversion(x, m == mMut) {
+			return
+		}
+		if m == mRef && !t.stdPtr(ty) && !isIfaceType(ty) && t.ifaceTarget(a) != nil {
+			// a value for a ref[I] parameter: GBC borrows it for the
+			// call and records that Go passed a value (0043 decision 2)
 			return
 		}
 		if isCopy(ty) && !t.stdPtr(ty) && !t.tparamArg {

@@ -24,7 +24,18 @@ tasks:
       - "fail fixture: what stays rejected (e.g. implicit boxing of a borrowing value or a type without Send/Sync where the interface needs it) with stable messages"
       - "translate fixture replacing the M37 printiface cases (output equals go run); make sanitize green for the affected fixtures"
       - "corpus run after the task; 0005, 0019, 0016 and docs/limitations.md updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "run fixture testdata/run/iface_values.go (gocompat; .out equals go run; leak check ok): structs, arrays, slices, maps by value in any/error/a user interface with %v %+v %#v %s %T, Print/Sprint, []any spreads, struct fields, T and *T, destruction counters; testdata/gbcsyntax/run/interfaces.go valueBoxes()"
+      - "deviation: a pointer-receiver String/Error/GoString of a type stored by value is rejected by the translator (planValueIfaces: 'storing a T value in an interface is not supported: T has a pointer-receiver String method, which Go does not call on the stored value but GBC does') instead of being skipped: GBC calls ref methods on interface contents (0005) and cannot tell a lowered value receiver from a pointer receiver; recorded in 0043 decision 2 and Progress"
+      - "fail fixtures: testdata/translate/fail/iface_values.go (3 CANNOT: pointer-receiver String/Error, borrowing value); testdata/gbcsyntax/fail/interfaces_types.go (borrowing struct Iter: 'an interface value owns its value, and Iter holds borrowed references'); M37 testdata/translate/fail/printiface.go and internal/translate/printiface.go removed"
+      - "translate goldens ifaceparam/shapes updated (-update); go test ./internal/types ./internal/borrow ./internal/translate ./internal/gosrc ./internal/driver -count=1: ok after two fixture-line fixes (TestTranslateFail/errwrap, TestGoSourceDiagPositions, TestFailFixtures/sentinel_* re-run ok); gofmt, go vet ./... ok"
+      - "make sanitize RUN='Test(RunFixtures|GBCSyntaxRunFixtures)/(iface_values|interfaces|variadic|fmt_values|errors|errors_as|shapes)$': ok"
+      - "corpus (GBC_ECOSYSTEM=1 TestEcosystem report; after T1 vs after T1-T8 in one tree, measured per class): fmt-interface 17 packages / 121 errors -> 0; BurntSushi/toml/internal/tag, oklog/ulid/v2/cmd/ulid, gorilla/mux move past it; newly exposed: 'an owned interface value cannot be made from a reference' for borrowed params converted to any (5 errors), 2 pointer-receiver String rejections (pflag)"
+      - "docs: 0005, 0019 decision 4, 0016, 0043 decision 2, docs/limitations.md, docs/testing.md updated"
+      - "full make check: coordinator, on merge"
   - id: T3
     description: "global-mutation (0043 decision 3): an init function that alone writes several package-level variables becomes one combined initializer function"
     deps: []

@@ -128,21 +128,17 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   globals → diagnostic (0013).
 * **Maps filled in `init`.** `var m map[K]V` plus `func init()` that only
   creates and fills `m` → `var m = initM()` (0013).
-* **Interface boxing.** `var s Shape = Circle{…}` / `shapes = append(shapes,
-  Circle{…})` (a composite literal converted to an interface) →
-  `&Circle{…}`; a non-literal value of a Copy type → a box made from it.
-  Since M17, booleans, numbers and strings are left as written (GBC
-  boxes them implicitly, 0019). Since M37, an addressable struct value passed to a
-  translated function's interface parameter that is only read is
-  borrowed instead (`measure(&r)` for `func measure(g ref[geometry])`),
-  and printing an interface value that may hold a struct the program
-  stores by value goes through a generated `_show_I(x ref[I]) string`
-  that asserts each such type (a `ref[T]` prints `{...}` like Go's
-  value, where the box would print `&{...}`, 0005). The helper is used
-  only where a string prints the same (the `Println` family, a plain
-  `%v`) and only for types never also stored as `*T`, without a
-  pointer-receiver `String`/`Error`; other prints of such values are
-  rejected.
+* **Interface boxing.** Since M61 (0043 decision 2) a value converted
+  to an interface is left as written: GBC boxes it and records that Go
+  stored a `T`, so `fmt` and `%T` print it like Go, through `[]any`
+  spreads and interface-to-interface conversions too. A value passed
+  for a translated function's interface parameter that is only read
+  (`ref[I]`) is borrowed by GBC with the same record. Storing a `T` by
+  value whose Go `String`/`Error`/`GoString` has a pointer receiver is
+  rejected (GBC cannot tell it from a lowered value receiver). Before
+  M61 the translator wrote `&T{…}` or a `_box_T(v)` helper, borrowed
+  addressable arguments itself, and printed through generated `_show_I`
+  helpers (M37), rejecting other prints.
 * **Heap locals (M37).** `p := T{...}` / `var p T` whose address is
   returned (`return &p`) and otherwise only used through fields and
   methods → an owned box (`p := &T{...}`, `var p = new(T)`, `return
@@ -405,9 +401,8 @@ Imports other than standard packages and the module's own packages (M35); copies
 constraint is neither `any` (strengthened to `copyable`) nor a type set
 of basic types (0023); printing a `time.Time` inside an unexported
 struct field (Go prints its internal fields there, GBC its `String`
-form; M39); printing interface values holding structs stored by value
-other than through `Println`/`%v`, nested in a printed composite, or of
-a type also stored as `*T` (M37); aliasing that needs `-rc` or
+form; M39); storing a value in an interface when Go's `String`/`Error`
+of its type has a pointer receiver (0043 decision 2); aliasing that needs `-rc` or
 `-clone` (shared slices/maps/pointers, struct copies that share a slice);
 pointers or sub-slices into a value's storage that 0025 cannot express:
 struct types that both own and borrow, compare a borrowing field with

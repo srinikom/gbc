@@ -85,7 +85,11 @@ func (c *checker) variadicArgs(e *ast.CallExpr, list []ast.Expr, params []*Var, 
 			pt = params[i].Type
 		}
 		if i >= nfix && IsIfaceRef(elem) && elem.Kind == Ref {
-			a = c.borrowAnyArg(e, a)
+			a = c.borrowAnyArg(e, a, false)
+		} else if i < nfix && IsIfaceRef(pt) && pt.Kind == Ref {
+			// a value passed for a ref[I] parameter is borrowed for the
+			// call and keeps Go's value record (0043 decision 2)
+			a = c.borrowAnyArg(e, a, true)
 		}
 		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
 	}
@@ -96,7 +100,11 @@ func (c *checker) variadicArgs(e *ast.CallExpr, list []ast.Expr, params []*Var, 
 // for the call, like an operand of a direct fmt call: a variable or field
 // becomes &x, a constant or temporary is materialized and borrowed. It
 // returns the (possibly rewritten) argument.
-func (c *checker) borrowAnyArg(e *ast.CallExpr, a ast.Expr) ast.Expr {
+//
+// valuesOnly (a fixed ref[I] parameter, 0043 decision 2) borrows only a
+// value of a concrete, non-box type: an interface or a box is passed as
+// &x, as before.
+func (c *checker) borrowAnyArg(e *ast.CallExpr, a ast.Expr, valuesOnly bool) ast.Expr {
 	idx := -1
 	for j, x := range e.Args {
 		if x == a {
@@ -124,6 +132,9 @@ func (c *checker) borrowAnyArg(e *ast.CallExpr, a ast.Expr) ast.Expr {
 	probe := c.exprProbe(a)
 	if probe == nil || containsRef(probe) {
 		return a // a reference passes as it is; other borrowing values are rejected by the assignment
+	}
+	if valuesOnly && (IsIface(probe) || probe.Kind == Box) {
+		return a
 	}
 	u := &ast.UnaryExpr{OpPos: a.Pos(), Op: token.AND, X: a}
 	c.borrowAny[u] = true

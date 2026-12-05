@@ -225,16 +225,20 @@ shapes := []Shape{&c}
 // main.go:17:20: error[translate]: cannot translate: cannot use &c (type ref[Circle]) as Shape value in slice literal: an owned interface value cannot be made from a reference; use ref[Shape] / mut[Shape], or move a box; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
 ```
 
-Go input boxes a value stored in an interface (`var s Shape =
-Circle{1}`) and lowers a value receiver to a `ref` receiver, so the
-first and third rules below show only in the escape-hatch dialect (a
-`//go:build gbc` file), as do borrowed interface variables, which Go
-input gets only as parameters:
+Go input lowers a value receiver to a `ref` receiver, so the second
+rule below shows only in the escape-hatch dialect (a `//go:build gbc`
+file), as do borrowed interface variables, which Go input gets only as
+parameters. A value converted to an interface (`var s Shape =
+Circle{1}`) is boxed implicitly and the interface records that it holds
+a `Circle`, not a `*Circle`, so `fmt` prints `{1}` and `%T`
+`main.Circle` (0043 decision 2, M61); only a value that holds borrowed
+references is rejected:
 
 ```go
 //go:build gbc
 
-var s Shape = Circle{1}   // error[type]: interface values own a heap value; use &Circle{...}
+var s Shape = Circle{1}   // ok: boxed implicitly; prints {1}, %T main.Circle
+var it any = Iter{xs[:]}  // error[type]: an interface value owns its value, and Iter holds borrowed references
 func f(r ref[Shape]) { r.Scale(2) } // error[mutability]: mutating method through shared ref
 type Bad struct{ s string }
 func (b Bad) Area() float64 { ... } // Bad does not implement Shape: by-value receiver of non-copyable type

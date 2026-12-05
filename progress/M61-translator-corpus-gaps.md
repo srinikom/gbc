@@ -2,7 +2,8 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable) done: no not-addressable error left in the corpus. Next: T2 (fmt-interface).
+- T1 (not-addressable), T2 (fmt-interface) done. Next: T3 (global-mutation).
+- Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
 ## Decisions  (append-only, one line each)
@@ -15,6 +16,9 @@
 
 - 2026-12-05 (T1, implementer): a borrowed temporary in a switch case expression is no longer hoisted before the switch (Go evaluates it only when the earlier cases fail): rejected instead, like a for post statement.
 - 2026-12-05 (T1, implementer): nested hoisted temporaries are declared innermost first, then in source order (fixes `_t1 := f(&_t2); _t2 := ...`).
+- 2026-12-05 (T2, implementer): a T stored by value whose Go String/Error/GoString has a pointer receiver is rejected by the translator, not skipped as the acceptance item expected: GBC calls ref methods on interface contents (0005), and a Go value receiver of a non-copyable type is lowered to ref too, so the two cannot be told apart at run time without a new descriptor field. 0043 decision 2 records it.
+- 2026-12-05 (T2, implementer): a value passed for a fixed ref[I] parameter is borrowed for the call (borrowAnyArg, as for ...ref[any]) and carries the borrowed value descriptor; an interface or box argument still passes as &x.
+- 2026-12-05 (T2, implementer): owned value descriptors (gbc_typeo_*) use T's ref methods for fmt; borrowed value descriptors keep 0032 decision 6's direct-operand rule; gbc_type gains a `value` flag, and interface-to-interface conversion picks the vtable by it.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -23,6 +27,7 @@
 - (none)
 
 ## Blockers
+- **Bug found (T2, not fixed, documented in docs/limitations.md).** A value-receiver `String` of a non-copyable type is ignored when the value is a direct `fmt` operand, goes through a borrowed interface parameter, or through a `fmt` function value (the translator lowers the receiver to `ref`; 0032 decision 6's direct-operand rule does not call ref methods). Pre-existing; a fix needs a descriptor flag for "Go value receiver" (planning).
 - **Decision needed (soundness), global-mutation (0043 decision 3).** Package-level variables written after initialization outside a mutex pattern (`func SetClock(c Clock) { clock = c }` in samber/lo/internal/xtime, uuid's `clockSeq`/`nodeID`, test setup assigning globals, `flag.BoolVar(&global, ...)` in toml's tomlv). Options: (a) keep rejecting (current; chosen for M61); (b) an automatic guard mutex locked by every access of the variable (sound, but changes blocking behaviour and deadlocks on re-entry, e.g. a method of the guarded value that reads the variable again); (c) a `//gbc:` directive asserting the variable is only used by one goroutine (unchecked: a data race GBC cannot detect). (b) and (c) need the human.
 - **Decision needed (soundness), waitgroup (0043 decision 7).** A `sync.WaitGroup` stored in a struct or passed by pointer and shared with goroutines (`errgroup.Group.wg`, `singleflight`'s `call.wg`). Its goroutines are not scoped by any local GBC can see, so their borrows cannot be bounded. Options: (a) keep rejecting (current; chosen for M61); (b) a counting WaitGroup type whose goroutines may not borrow (only `go` statements, which already cannot), shared through `arc` (new type and translation of the struct to shared ownership); (c) accept `Add`/`Done` anywhere (unsound: goroutines could outlive borrowed data). (b) is a language decision for the human.
 
@@ -33,3 +38,4 @@
 
 ### Session: 2026-12-05, implementation
 - T1: temporaries in conditions and initializers (condhoist.go); corpus: 9 packages moved off not-addressable.
+- T2: implicit boxing of every value with a value descriptor; M37 printiface removed; pointer-receiver String of a stored value rejected; corpus: fmt-interface 17 packages/121 errors -> 0.

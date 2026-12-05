@@ -8,8 +8,5 @@ GBC decisions:
   ifaceparam.go:24: func (c circle) perim() float64
   ifaceparam.go:26: func measure(g ref[geometry])
   ifaceparam.go:31: func main()
-  ifaceparam.go:43: func _box_rect(v rect) *rect
-  ifaceparam.go:43: func _show_any(x ref[any]) string
-  ifaceparam.go:43: func _show_geometry(x ref[geometry]) string
 
 ok: translates with no directives needed

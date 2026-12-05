@@ -417,8 +417,15 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 		if IsBoxable(from) {
 			return true, true // boxed implicitly (docs/design/0019-variadics.md)
 		}
-		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: interface values own a heap value; use &%s{...} or a box *%s", exprStr(e), from, to, ctx, from, from)
-		return true, false
+		if Borrows(from) {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: an interface value owns its value, and %s holds borrowed references", exprStr(e), from, to, ctx, from)
+			return true, false
+		}
+		if from.Kind == Named && from.Name.Archetype {
+			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: interface values own a heap value; use a box *%s", exprStr(e), from, to, ctx, from)
+			return true, false
+		}
+		return true, true // any other value is boxed implicitly (docs/design/0043-translator-corpus-gaps.md decision 2)
 	case IsIfaceRef(to):
 		if from.Kind != Ref && from.Kind != MutRef {
 			if from.Kind == Box {

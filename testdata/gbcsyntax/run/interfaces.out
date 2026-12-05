@@ -20,4 +20,12 @@ drop captured
 area 0
 drop scoped
 4 end
+{value} {Name:value} main.Res
+{value} main.Res
+&{box} *main.Res
+drop box
+drop value
+{elem} [1 2] map[k:1]
+values end
+drop elem
 drop in slice

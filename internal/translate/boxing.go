@@ -10,9 +10,10 @@ import (
 )
 
 // Interface boxing (docs/design/0016-translator.md): a GBC interface value
-// owns a heap value, so a value converted to an interface must be a box.
-// Composite literals become &T{...}; other values are moved into a box by
-// a generated helper (_box_T(v)).
+// owns a heap value. Since M61 GBC boxes a value converted to an
+// interface itself and records that Go stored a value (0043 decision 2),
+// so the translator leaves conversions as they are; _box_T helpers remain
+// for heap locals and fuzz arguments.
 
 // ifaceTarget returns the interface type that expression e is implicitly
 // converted to by its context, or nil.
@@ -145,53 +146,6 @@ func (t *translator) enclosingSig(n ast.Node) *types.Signature {
 	return nil
 }
 
-// genBoxing boxes values converted to interfaces in one file.
-func (t *translator) genBoxing(f *ast.File) {
-	ast.Inspect(f, func(n ast.Node) bool {
-		e, ok := n.(ast.Expr)
-		if !ok {
-			return true
-		}
-		switch e.(type) {
-		case *ast.ParenExpr, *ast.KeyValueExpr:
-			return true
-		}
-		if t.fuzzDone[e] {
-			return true // adapted by genFuzz (fuzz.go)
-		}
-		tv, ok := t.info.Types[e]
-		if !ok || tv.IsType() || tv.Type == nil || tv.IsNil() {
-			return true
-		}
-		ty := tv.Type
-		if isIfaceType(ty) {
-			return true
-		}
-		if _, isPtr := ty.(*types.Pointer); isPtr {
-			return true
-		}
-		if b, ok := ty.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
-			ty = types.Default(ty)
-		}
-		if b, ok := ty.Underlying().(*types.Basic); ok && b.Info()&(types.IsBoolean|types.IsNumeric|types.IsString) != 0 {
-			return true // GBC boxes booleans, numbers and strings itself (0019)
-		}
-		if t.ifaceTarget(e) == nil {
-			return true
-		}
-		if t.borrowedIfaceArg(e) {
-			return true // the argument is borrowed as ref[I] / mut[I] (0005), not boxed
-		}
-		if cl, ok := unparen(e).(*ast.CompositeLit); ok && cl.Type != nil {
-			t.wrapNode(e, "&", "", lvClone+1)
-			return true
-		}
-		name := t.boxHelper(ty)
-		t.wrapNode(e, name+"(", ")", lvClone+1)
-		return true
-	})
-}
-
 // boxHelper returns the name of the helper that moves a value of type ty
 // into a new box, generating it once.
 func (t *translator) boxHelper(ty types.Type) string {
@@ -249,43 +203,37 @@ func (t *translator) boxHelpers(file int) string {
 	return b.String()
 }
 
-// borrowedIfaceArg reports whether e, an addressable value converted to an
-// interface, is an argument for a parameter of a translated function that
-// borrows it (mode ref or mut): GBC converts &x / mut(x) to ref[I] /
-// mut[I] (0005), so the call adapts it like any borrowed argument.
-func (t *translator) borrowedIfaceArg(e ast.Expr) bool {
-	var n ast.Node = e
-	for {
-		if p, ok := t.parent[n].(*ast.ParenExpr); ok {
-			n = p
-			continue
-		}
-		break
+// planValueIfaces reports the values stored in interfaces whose Error or
+// String method GBC would call but Go does not: GBC calls the ref
+// methods of an interface's contents, Go only the value methods of a T
+// stored by value (0043 decision 2).
+func (t *translator) planValueIfaces() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if !ok {
+				return true
+			}
+			tv, ok := t.info.Types[e]
+			if !ok || tv.IsType() || tv.Type == nil || tv.IsNil() || isIfaceType(tv.Type) {
+				return true
+			}
+			if _, ptr := tv.Type.Underlying().(*types.Pointer); ptr {
+				return true
+			}
+			if t.ifaceTarget(e) == nil {
+				return true
+			}
+			vm := types.NewMethodSet(tv.Type)
+			pm := types.NewMethodSet(types.NewPointer(tv.Type))
+			for _, name := range []string{"Error", "String", "GoString"} {
+				if vm.Lookup(nil, name) == nil && pm.Lookup(nil, name) != nil {
+					ty := t.gbcType(tv.Type)
+					t.errorf(e.Pos(), "storing a %s value in an interface is not supported: %s has a pointer-receiver %s method, which Go does not call on the stored value but GBC does (store a *%s)", ty, ty, name, ty)
+					break
+				}
+			}
+			return true
+		})
 	}
-	call, ok := t.parent[n].(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	switch x := unparen(e).(type) {
-	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr:
-	case *ast.CompositeLit:
-		// T{...}: hoisted into a temporary that is borrowed, like a
-		// variable (boxing it as well gave &&_t1)
-		if x.Type == nil {
-			return false
-		}
-	default:
-		return false // a temporary: boxed
-	}
-	fn := t.calleeFunc(call)
-	if fn == nil || !t.local(fn.Pkg()) {
-		return false
-	}
-	sig := fn.Type().(*types.Signature)
-	i := argIndex(call, n.(ast.Expr))
-	if i < 0 || i >= sig.Params().Len() || (sig.Variadic() && i >= sig.Params().Len()-1) {
-		return false
-	}
-	m, ok := t.modes[sig.Params().At(i)]
-	return ok && m != mOwned
 }

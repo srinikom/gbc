@@ -70,15 +70,20 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	if t != nil && types.IsIface(t) && !types.Identical(et, t) && !types.IsUntyped(et) && !b.isNil(e) {
 		// box or other interface -> owned interface (moves)
 		op := b.expr(e)
-		if types.IsBoxable(et) {
-			// a boolean, number or string is boxed first (0019)
+		name := "iface"
+		if et.Kind != types.Box && !types.IsIface(et) {
+			// a value is boxed first (0019, 0043 decision 2); the
+			// interface value records that Go stored a T, not a *T
 			bt := types.NewBox(et)
 			bx := b.temp(bt, e.Pos())
 			b.assign(Place{Local: bx}, &Builtin{Name: "newbox", Args: []Operand{op}, Type: bt}, true, e.Pos())
 			op = placeOp(Place{Local: bx}, bt)
+			if !types.IsBoxable(et) {
+				name = "ifacev"
+			}
 		}
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &Builtin{Name: "iface", Args: []Operand{op}, Type: t}, true, e.Pos())
+		b.assign(Place{Local: tmp}, &Builtin{Name: name, Args: []Operand{op}, Type: t}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if t != nil && types.IsIfaceRef(t) && !types.Identical(et, t) {

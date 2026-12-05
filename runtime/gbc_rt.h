@@ -132,6 +132,9 @@ typedef struct gbc_type {
 	/* == on two values of this type (comparable types and empty structs;
 	 * NULL otherwise): context keys (docs/design/0035-time-timers-context.md) */
 	bool (*eq)(const void *, const void *);
+	/* the interface holds a value Go stored as T, not *T (fmt and %T
+	 * print it as the value; docs/design/0043-translator-corpus-gaps.md) */
+	bool value;
 } gbc_type;
 
 typedef struct gbc_vtable {
