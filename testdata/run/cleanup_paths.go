@@ -1,6 +1,11 @@
-//go:build gbc
-
 package main
+
+// Cleanup on every path: conditional moves of Drop values in a loop,
+// moves out of a box, a value receiver consuming a box's contents
+// (//gbc:recv own, M57; in GBC syntax until then), discarded tuple
+// results, temporaries in conditions and switch tags, early returns
+// from nested loops, overwritten elements and reassigned moved-from
+// variables. Go never calls Drop: the golden has the destructor lines.
 
 import "fmt"
 
@@ -9,10 +14,12 @@ type R struct {
 	Buf  []int
 }
 
-func (r mut[R]) Drop() { fmt.Println("drop", r.Name) }
+//gbc:drop
+func (r *R) Drop() { fmt.Println("drop", r.Name) }
 
 func mk(name string) R { return R{Name: name, Buf: []int{1, 2, 3}} }
 
+//gbc:param r=own
 func sink(r R) { fmt.Println("sink", r.Name) }
 
 type Doc struct {
@@ -20,11 +27,12 @@ type Doc struct {
 	Body  []string
 }
 
+//gbc:recv own
 func (d Doc) Consume() int { return len(d.Body) }
 
 func pair() (string, []int) { return "pair", []int{4, 5} }
 
-func describe(d ref[Doc]) string { return d.Title + "!" }
+func describe(d *Doc) string { return d.Title + "!" }
 
 func nested(limit int) int {
 	outer := mk("outer")
@@ -48,11 +56,11 @@ func main() {
 			sink(r)
 		}
 	}
-	// partial moves out of a box; the rest is freed with the box
+	// a move out of a box; the rest is freed with the box
 	b := &Doc{Title: "boxed", Body: []string{"x", "y"}}
 	title := b.Title
 	fmt.Println(title, len(b.Body))
-	// value receiver through a box moves the contents out
+	// a consuming value receiver through a box moves the contents out
 	c := &Doc{Title: "c", Body: []string{"1"}}
 	fmt.Println(c.Consume())
 	// tuple results with discarded owned parts
@@ -76,9 +84,10 @@ func main() {
 	rs := []R{mk("e0"), mk("e1")}
 	rs[0] = mk("e0b")
 	fmt.Println(len(rs))
-	// reassigning a moved-from variable and a partially moved struct
+	// reassigning a moved-from field and variable
 	p := Doc{Title: "p", Body: []string{"q"}}
-	body := p.Body
+	//gbc:take
+	body := p.Body // a partial move of p (Go shares the elements)
 	p.Body = []string{"new"}
 	fmt.Println(p, body)
 	q := p

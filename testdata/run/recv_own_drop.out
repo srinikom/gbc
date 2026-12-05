@@ -1,0 +1,20 @@
+closing r
+drop r
+closed 2
+closing early
+drop early
+1
+not closed
+drop early
+0
+kept k'
+closing boxed
+drop boxed
+box 3
+drop full
+1
+drop empty
+recovered: empty empty
+-1
+end
+drop k'

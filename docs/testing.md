@@ -29,10 +29,10 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 32 run
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 31 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57); since M53 T6 wave 2a the `*_gbc` twins and
-  25 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 71 fail programs with 542 annotations (every
+  24 fixtures whose subject no directive expresses, listed in 0040
+  "Fixtures in Go"), 70 fail programs with 541 annotations (every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
@@ -47,9 +47,9 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 128 programs (all in Go but
+* `testdata/run/` — 131 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
-  (including conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
+  (including consuming receivers (M57 `recv_own` gocompat, `recv_own_drop`; `cleanup_paths` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
   io.Writer for bufio and a function taking an interface; early return and a
   panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
@@ -203,7 +203,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 57 programs in Go, 269 `// ERROR category "message"`
+* `testdata/fail/` — 60 programs in Go, 271 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -326,7 +326,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 42 reject
+  identical; also under ASan/UBSan); 43 reject
   programs with 190 `// CANNOT "message"` annotations at Go positions
   (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed),

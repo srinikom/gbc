@@ -777,6 +777,7 @@ each, is `docs/directives.md`:
 | a field or element moved out while its container lives on | `//gbc:take` (leaves the zero value) | 1 |
 | a value Go would copy should move | `//gbc:move` | 1 |
 | exported API whose modes must not follow the body | `//gbc:param x=MODE`, `//gbc:recv ref\|mut` | 2 |
+| a method that consumes its receiver (a builder's `Build`) | `//gbc:recv own` (a call moves the receiver) | 1 |
 | a result pointing into an argument | `//gbc:result borrows(x)` | 2 |
 | a struct holding a sub-slice or pointer of its input | `//gbc:borrows` | 3 |
 | back pointers (parent, prev) | `//gbc:weak` on the field | 2 |
@@ -855,7 +856,7 @@ Go in untagged files; `gbc run .` and `go run .` both print
   silences it.
 
 What needs the escape hatch today: function types with borrowed
-parameters or results, methods that consume their receiver, borrows on
+parameters or results, borrows on
 generic functions and types, `rwmutex` values shared through `arc`,
 borrows of map entries, `cloneable` interfaces, reference variables
 declared before they are assigned, and guards held across statements

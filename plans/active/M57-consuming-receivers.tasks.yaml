@@ -44,10 +44,16 @@ tasks:
       - "translate/fail: //gbc:recv own on a pointer receiver; bad argument message lists own"
       - "gbcsyntax fail/recv_move and run/cleanup_paths converted to Go (or kept with a reason)"
       - "docs/directives.md row and example; 0040 list updated; 0044 notes"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/directive (validate.go, hints.go): //gbc:recv takes own on value receivers ('own needs a value receiver ...'), bad arguments 'ref, mut or own expected'; pins.go unchanged (own pins mOwned, so genSignatures keeps func (b Builder)); internal/translate/recvown.go consumesRecv; modes.go: a call of a consuming method makes its receiver variable escape (not through a pointer or out of a field: GBC then reports the move out of a place, with the copy advice); gohints.go rewrites GBC's interface error; translate.go adds the //gbc:recv own advice to a move/clone failure rooted at a borrowed value receiver. Cross-package (a lib package's //gbc:recv own method called from main) checked by hand: translates, and a use after the call is rejected"
+      - "run fixtures: testdata/run/recv_own.go (gocompat: Build, Into, a consuming call through a box, go c.Report(done) of a consuming method, a Copy receiver; output equals go run) and testdata/run/recv_own_drop.go (//gbc:drop: consumed and destroyed at the method's end, moved on by Keep, early return, panic in the consuming method recovered by the caller: each value destroyed once). TestRunFixtures/(recv_own|recv_own_drop) and TestGoCompat/recv_own PASS"
+      - "fail fixtures: testdata/fail/recv_own.go (use after a consuming call under //gbc:move, a second consuming call, consuming a field through a pointer receiver), recv_move.go (converted from gbcsyntax/fail/recv_move.go: consuming through a borrowed pointer), recv_own_iface.go (a consuming method as an interface method, Go-worded). TestFailFixtures PASS. translate/fail: recv_own_advice.go (a method moving a Drop field out of its borrowed value receiver gets the //gbc:recv own advice), directives_bad.go (own on a pointer receiver, a bad argument); TestTranslateFail PASS"
+      - "gbcsyntax/run/cleanup_paths converted to testdata/run/cleanup_paths.go (//gbc:drop, //gbc:param r=own, //gbc:recv own, //gbc:take for the partial move); golden unchanged (moved). TestRunFixtures/cleanup_paths PASS; TestGBCSyntaxRunFixtures, TestGBCSyntaxFailFixtures PASS"
+      - "verification (tree of this commit): go test ./internal/translate ./internal/gosrc ok (215.8 s, 160.0 s); go test ./internal/directive ok; go test ./internal/driver -run 'TestRunFixtures/(recv_own|recv_own_drop|cleanup_paths)$|TestGoCompat/recv_own$|TestFailFixtures|TestGBCSyntaxRunFixtures|TestGBCSyntaxFailFixtures' ok; go vet ./... ok; gofmt clean. Translator and directive changes only (no codegen/runtime): no sanitize run. Full make check: coordinator, on merge"
+      - "docs: directives.md (table row and 'Consuming receivers' section), gbc_vs_go.md (directive table, escape-hatch list), gbc-syntax.md (receiver row), limitations.md (consuming receivers removed from the lists), 0040 (lists, fixtures), 0044 T3 notes, testing.md (131 run, 60 fail with 271 annotations, gbcsyntax 31 run / 70 fail / 541, 43 translate reject programs)"
   - id: T4
     description: "Owning method values inferred from escape (0044 decision 4) and go v.M() of value receivers as go (&v.M)(...) (decision 5); pointer-receiver method values on Copy receivers rejected when Go's sharing is observable"
     deps: [T3]

@@ -854,6 +854,14 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	} else if h, f := t.unsupportedHint(pos, d.msg); h != "" {
 		msg, fix = msg+" ("+h+")", f
 	}
+	if strings.HasPrefix(d.msg, "cannot move out of") || strings.HasPrefix(d.msg, "cannot clone value of type") {
+		// a body consuming its borrowed value receiver (0044 decision 1)
+		if e := t.outermostPlaceAt(pos); e != nil {
+			if a := t.recvOwnAdvice(t.rootVar(e)); a != "" {
+				msg += "; " + a
+			}
+		}
+	}
 	if strings.Contains(d.msg, "is not provided by GBC's package") {
 		if c := t.reachedBy(pos); c != "" {
 			msg += "; reached" + c // M50 T9

@@ -234,8 +234,15 @@ func recvArgs(d Directive) string {
 	if fd.Recv == nil {
 		return fmt.Sprintf("%s is not a method", fd.Name.Name)
 	}
-	if len(d.Args) != 1 || d.Args[0] != "ref" && d.Args[0] != "mut" {
-		return "ref or mut expected"
+	if len(d.Args) != 1 || d.Args[0] != "ref" && d.Args[0] != "mut" && d.Args[0] != "own" {
+		return "ref, mut or own expected"
+	}
+	if d.Args[0] == "own" {
+		if _, ptr := fd.Recv.List[0].Type.(*ast.StarExpr); ptr {
+			// 0044 decision 1: Go's pointer receiver shares the caller's
+			// value, which a move would not match
+			return "own needs a value receiver (func (v T) " + fd.Name.Name + "), which Go copies; a pointer receiver shares the caller's value"
+		}
 	}
 	return ""
 }

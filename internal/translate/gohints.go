@@ -52,6 +52,10 @@ func (t *translator) goAdvice(msg string, pos token.Pos) string {
 	if m := methodValueRe.FindStringSubmatch(msg); m != nil {
 		msg = strings.Replace(msg, m[0], fmt.Sprintf("; %s would be an owning method value, which Go input cannot write: call %s(...) where it is needed, or move this code to a //go:build gbc file", m[1], m[1]), 1)
 	}
+	if m := consumingIfaceRe.FindStringSubmatch(msg); m != nil {
+		// a //gbc:recv own method as an interface method (0044 decision 3)
+		msg = strings.Replace(msg, m[0], fmt.Sprintf("%s.%s consumes its receiver (//gbc:recv own); an interface call borrows it", m[2], m[1]), 1)
+	}
 	msg = strings.Replace(msg, "; write &func(...) {...} for an owning closure", "; the closure would have to own what it captures, which Go input cannot state here: restructure it, or move this code to a //go:build gbc file", 1)
 	if strings.HasPrefix(msg, "%w needs an owned error (move it, or wrap clone(...))") {
 		adv := "pass an error the function owns"
@@ -68,6 +72,8 @@ var (
 	entryMoveRe   = regexp.MustCompile(`; borrow it with &\S+, or clone\(\S+\)`)
 	captureMoveRe = regexp.MustCompile(`; use clone\((\w+)\)(?: or take\(\w+\))?`)
 	methodValueRe = regexp.MustCompile(`; write &(\S+) for an owning method value`)
+	// GBC's types.Implements: a by-value receiver of a non-Copy type
+	consumingIfaceRe = regexp.MustCompile(`method (\w+) takes its receiver of non-copyable type (\S+) by value; use a ref\[\S+\] or mut\[\S+\] receiver`)
 )
 
 // paramAt: the parameter of a declared function named by the

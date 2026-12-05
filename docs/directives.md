@@ -30,6 +30,7 @@ every directive; the design and its rationale are in 0040
 |---|---|---|---|
 | `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
+| `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
 | `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. | no |
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
 | `//gbc:clone` | statement | Copies where Go shares, for this statement only (the `-clone` flag, per site). | yes |
@@ -92,6 +93,36 @@ func (l *Log) Add(line string) { l.lines = append(l.lines, line) }
 
 `gbc translate` lists the result (`func Total(xs view[int]) int`,
 `func (l mut[Log]) Len() int`, `func (l mut[Log]) Add(line string)`).
+
+### Consuming receivers: `//gbc:recv own`
+
+A value receiver is borrowed in GBC (`ref[T]`). A method that takes its
+receiver over (a builder's `Build`, a handle giving up its resource)
+says so; the call then moves the receiver, where Go copies it:
+
+```go
+type Builder struct{ parts []string }
+
+func (b *Builder) Add(s string) { b.parts = append(b.parts, s) }
+
+// Build consumes the builder.
+//
+//gbc:recv own
+func (b Builder) Build() string { return strings.Join(b.parts, "+") }
+
+b := Builder{}
+b.Add("a")
+fmt.Println(b.Build()) // b moves into Build
+// b.Add("x") here: use of moved value (Go would use its copy)
+```
+
+`go c.Report(done)` of such a method gives the goroutine the receiver.
+A method body that moves out of its borrowed value receiver is rejected
+with the advice to add the directive. Rejected: on a pointer receiver
+("//gbc:recv: own needs a value receiver ..."), and a type whose
+consuming method would implement an interface method ("Doc.String
+consumes its receiver (//gbc:recv own); an interface call borrows it").
+Design: 0044.
 
 ### Results that borrow: `//gbc:result borrows(...)`
 

@@ -66,9 +66,12 @@ func E2(a []int) []int { return a }
 //gbc:result borrows() // CANNOT "//gbc:result: borrows(name) or borrows(name, name, ...) expected"
 func E3(a []int) []int { return a }
 
-//gbc:recv own // CANNOT "//gbc:recv: ref or mut expected"
+//gbc:recv own // CANNOT "//gbc:recv: own needs a value receiver (func (v T) Self), which Go copies; a pointer receiver shares the caller's value"
 //gbc:result borrows(c)
 func (c *Config) Self() *Config { return c }
+
+//gbc:recv box // CANNOT "//gbc:recv: ref, mut or own expected"
+func (c Config2) Get() int { return c.N }
 
 //gbc:closer // CANNOT "//gbc:closer: applies to a Close method"
 func (c *Config) Shutdown() {}

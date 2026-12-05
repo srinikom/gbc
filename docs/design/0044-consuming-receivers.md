@@ -258,3 +258,19 @@ r.Swap(0, 1)
   in Go), `testdata/translate/lend_conversion.go`,
   `testdata/translate/fail/named_conversion_move.go` (a stored
   conversion still moves, with the old advice).
+* T3 (`//gbc:recv own`): `internal/directive` accepts `own` on value
+  receivers only; `internal/translate/pins.go` pins the receiver
+  owned, so `genSignatures` leaves `func (b Builder)` as written;
+  `recvown.go` `consumesRecv` makes a call's receiver variable escape
+  (`modes.go`; not through a pointer or out of a field, where GBC
+  reports the move out of a place with the copy advice); `gohints.go`
+  rewrites GBC's interface error; `translate.go` adds the
+  `//gbc:recv own` advice to a move or clone failure rooted at a
+  borrowed value receiver. Fixtures: `testdata/run/recv_own.go`
+  (gocompat: `Build`, `Into`, through a box, `go c.Report(done)`, a
+  Copy receiver), `recv_own_drop.go` (destructor order: consumed,
+  moved on, early return, panic), `testdata/fail/recv_own.go`,
+  `recv_own_iface.go`, `recv_move.go` (converted from
+  `gbcsyntax/fail/recv_move.go`), `testdata/translate/fail/
+  recv_own_advice.go` and `directives_bad.go`. `gbcsyntax/run/
+  cleanup_paths` converted to `testdata/run/cleanup_paths.go`.

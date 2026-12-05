@@ -360,6 +360,12 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 				}
 				if sel != nil && sel.Kind() == types.MethodVal {
 					if call, ok := t.parent[p].(*ast.CallExpr); ok && unparen(call.Fun) == p {
+						if fn, _ := sel.Obj().(*types.Func); fn != nil && t.consumesRecv(fn) && !proj && !isPointer(t.typeOf(p.X)) {
+							// a consuming receiver moves (recvown.go); out of
+							// a projection or through a pointer it moves out
+							// of a place: repaired, or rejected by GBC
+							return effEscape
+						}
 						return t.inGo(id, t.methodEffect(p, sel, indirect || isPointer(t.typeOf(p.X))))
 					}
 					return effEscape

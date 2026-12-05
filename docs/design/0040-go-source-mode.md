@@ -940,7 +940,7 @@ What stays in GBC syntax, and why:
   `&"lit"`.
 * Constructs Go input cannot state:
   * reference or view variables declared before they are assigned;
-  * consuming value receivers (`//gbc:recv` takes only `ref` or `mut`);
+  * (consuming value receivers: Go form since M57, `//gbc:recv own`);
   * owning method values and owning closures (`&func`);
   * a result borrowing variadic arguments;
   * references returned by closures, interface methods or `func`
@@ -997,7 +997,8 @@ library APIs with no Go form (`const_borrow`, `interfaces`,
 generics (`generics_borrow`, `generic_method_values`); guards held
 across statements (`shared_panic`, `mutex_lockchecked`, `sync_mutex`,
 `shared_arc`); a value receiver consumed by its method, which no
-directive pins `own` (`cleanup_paths`, `conc_scoped`). Still in GBC
+directive pinned `own` before M57 (`cleanup_paths`, now Go with
+`//gbc:recv own`; `conc_scoped`). Still in GBC
 syntax where they were: `run/multi_value_args_drop` and
 `pkgs/run/globals` (translator gaps: `f(g())` with two borrowed
 results, a pointer into a package-level variable returned), and

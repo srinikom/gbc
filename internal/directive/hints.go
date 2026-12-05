@@ -216,8 +216,8 @@ func checkHint(d Directive) string {
 	case "mut", "weak", "borrows", "closer":
 		msg = noArgs(d)
 	case "recv":
-		if len(d.Args) != 1 || d.Args[0] != "ref" && d.Args[0] != "mut" {
-			msg = "ref or mut expected"
+		if len(d.Args) != 1 || d.Args[0] != "ref" && d.Args[0] != "mut" && d.Args[0] != "own" {
+			msg = "ref, mut or own expected"
 		}
 	}
 	if msg != "" {

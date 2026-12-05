@@ -70,8 +70,6 @@ items: [ROADMAP.md](../ROADMAP.md).
   directive or for inference:
   * a reference or view variable declared before it is assigned:
     `var q *int; q = &x` is rejected, since `*int` is an owning pointer;
-  * a consuming value receiver: a value receiver is always borrowed,
-    and `//gbc:recv` takes only `ref` or `mut`;
   * owning method values: returning `t.Len` is rejected ("t.Len would
     be an owning method value, which Go input cannot write");
   * owning closures where inference does not see them escape;
@@ -90,7 +88,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   * `fmt` function values: Go input calls them directly;
   * `cell` without `rc`, explicit `Borrow`/`BorrowMut` guards,
     `mutex[T]` values with `LockChecked`, `rwmutex`, `cloneable`.
-  Two independent lifetimes in one struct have a Go form since M55
+  A consuming value receiver has a Go form since M57 (`//gbc:recv
+  own`, 0044). Two independent lifetimes in one struct have a Go form since M55
   (`//gbc:borrows k v`, `//gbc:lifetime k`); the translator still
   rejects, in such a struct, a field assigned from another field
   ("both owns and borrows its slice") and a function returning a local
@@ -128,9 +127,8 @@ items: [ROADMAP.md](../ROADMAP.md).
 
 * Go source mode, found converting the run fixtures (M53 T6 wave 2a;
   those fixtures stay in `testdata/gbcsyntax/run` or in GBC syntax):
-  no directive pins a value receiver `own` (`//gbc:recv` takes `ref` or
-  `mut`), so a method that consumes its receiver, or `go v.M()` of
-  one, cannot be written; no directive gives a function type borrowed
+  (consuming receivers have a Go form since M57: `//gbc:recv own`); no
+  directive gives a function type borrowed
   parameters or results (`func(ref[T])`, iterators yielding
   references), so callbacks over borrowed elements and closures
   returning borrows stay GBC; `//gbc:result borrows` and

@@ -150,7 +150,7 @@ interfaces.
 |---|---|---|---|
 | `func (r ref[T]) M()` | reads its receiver; calls auto-borrow | a pointer receiver only read, or `//gbc:recv ref` | 0001 §3 |
 | `func (r mut[T]) M()` | writes its receiver | a pointer receiver written, or `//gbc:recv mut` | 0001 §3 |
-| `func (v T) M()` | **consumes** its receiver (copies it if `T` is Copy); can implement an interface method only for a Copy `T` | no Go form: a Go value receiver is borrowed | 0001 §3, 0005 |
+| `func (v T) M()` | **consumes** its receiver (copies it if `T` is Copy); can implement an interface method only for a Copy `T` | `//gbc:recv own` on a value receiver (M57); without it a Go value receiver is borrowed | 0001 §3, 0005, 0044 |
 | `func (r *T) M()` | rejected in GBC syntax | (Go's pointer receiver) | 0001 §3 |
 
 ## Generics and constraints
