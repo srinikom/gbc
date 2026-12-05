@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256) done. Next: T6 (math/rand, v2); T4 (regexp) is taken after T5-T11 for its size.
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2) done. Next: T7 (missing functions); T4 (regexp) is taken after T5-T11 for its size.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -13,6 +13,7 @@
 - 2026-12-05 (T1): Go-source differential tests (stdlib_godiff_test.go) compile one Go program with gbc and go build and compare outputs; the oracle is the same source.
 - 2026-12-05 (T3): std pointer types handed out as boxes are listed in the translator's stdBoxed (bytes.Buffer, bytes.Reader, base64.Encoding); fuzz targets compare through a GBC program built once that answers one query per line (startCoproc), built before f.Fuzz (the fuzzer calls a >10 s input a hang).
 - 2026-12-05 (T3): T4 (regexp, ~5k lines of Go with a pointer-linked parse tree) is taken after T5-T11, which are independent of it and unblock more Go by Example programs.
+- 2026-12-05 (T6): math/rand: Float32 and v2's generic N are not provided (GBC has no float32; GBC generics cannot convert a type parameter); the float32 ziggurat tables are float64s holding float32 values with float32 rounding emulated (f32), so NormFloat64/ExpFloat64 match Go. A Rand calls Source64.Uint64 only for NewSource's source (a type assertion only borrows; a mutating Uint64 cannot be called through it).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -36,3 +37,4 @@
 - T2: math/bits is Go's source unchanged except the runtime-linked errors; lowered and matched Go on the first try.
 - T3: base64/hex from Go's source with small rewrites (no copy from a string, no &param results, no stream wrappers); FuzzBase64 120 s clean. Translator gap found: Go *T results of std packages other than those in stdBoxed are treated as values (fixed for the new packages by listing them).
 - T5: sha256 from Go's generic code; one borrow conflict (block(d, d.x[:]) borrows d twice) fixed by passing &d.h. Throughput about half Go's (Go uses SHA-NI assembly).
+- T6: math/rand and v2 from Go's source; translator gaps met: a mutex global inferred from writes does not see writes made by method calls on the guarded global (used a //gbc:guards struct instead); type assertions borrow shared only; generic conversions T(x)/uint64(n) over integer type sets unsupported.

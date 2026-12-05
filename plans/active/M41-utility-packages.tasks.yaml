@@ -71,8 +71,15 @@ tasks:
     acceptance:
       - "TestStdDifferentialRand: seeded generators produce Go's sequences (rand.NewSource, v2 PCG and ChaCha8)"
       - "run fixture calling the global functions from several goroutines; make tsan clean for it"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/math/rand (Go 1 source: rng, exp, normal, zipf, rand) and stdlib/gosrc/math/rand/v2 (rand, pcg, exp, normal, zipf; ChaCha8 over Go's internal/chacha8rand state and generic block, chacha8rand.go); lowered, TestLoweredCurrent ok. Adaptations: top-level functions lock lockedRand{mu //gbc:guards r; r Rand}; seeded from extern sysSeed (clock, pid, counter; runtime/gbc_std.h gbc_rand_seed64); rngSource state behind a mutex so Rand.Uint64 can call it through the shared borrow of a type assertion; float32 tables held as float64 values with float32 rounding via f32 (checked against Go's float32() on 20M values); Float32 and v2's generic N dropped (no float32; generics cannot convert type parameters); MarshalBinary dropped"
+      - "translator: math/rand.Rand, Zipf and math/rand/v2.Rand, Zipf, PCG, ChaCha8 in stdBoxed"
+      - "TestStdDifferentialRand (internal/driver/stdlib_godiff_rand_test.go): ok; v1 sources for 5 seeds through every Rand method (bounds around 2^31 and 2^63, Perm, Shuffle, Read, NormFloat64, ExpFloat64, Seed, Zipf), v2 PCG and ChaCha8 (300 values, Read with a partial buffer, Seed) through every Rand method and Zipf, top-level functions' ranges"
+      - "run fixture testdata/run/std_rand (8 goroutines calling the top-level functions, seeded generators; output = go run): make tsan RUN='TestRunFixtures/^std_rand$': PASS (user and threads); make sanitize RUN='TestRunFixtures/^std_rand$' and TestStdDifferentialRand: ok"
+      - "go test ./internal/translate ./stdlib/lower: ok; gofmt -l empty; go vet clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T7
     description: "The functions missing from packages GBC has: math.Modf, math.Pow10, io.ReadFull, runtime.GOOS and GOARCH, strings.NewReader (strings.Reader), strings.NewReplacer (Replace, WriteString-free)"
     deps: []

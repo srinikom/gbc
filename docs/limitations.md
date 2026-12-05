@@ -345,6 +345,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   `crypto/sha256` is Go's generic block function (no SHA-NI or AVX2
   assembly): about half Go's throughput on long inputs
   (docs/performance.md); its digest has no `MarshalBinary`.
+  `math/rand` and `math/rand/v2` have no `Float32` (GBC has no
+  `float32`) and v2 has no generic `N` (GBC generics cannot convert a
+  type parameter to `uint64`); `PCG` and `ChaCha8` cannot be
+  marshaled. A `Rand` built on a `Source64` other than
+  `NewSource`'s draws `Uint64` from two `Int63` calls (a type
+  assertion only borrows, so a mutating `Uint64` cannot be called
+  through it). The top-level functions lock one mutex per call;
+  `Seed` is a no-op (Go 1.24's default; GODEBUG is not read).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

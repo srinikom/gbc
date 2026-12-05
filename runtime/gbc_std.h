@@ -737,6 +737,20 @@ static int64_t gbc_std_os_sysRandom(void) {
 	x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33;
 	return (int64_t)(uint32_t)x;
 }
+/* a 64-bit seed for math/rand's and math/rand/v2's top-level generators
+   (M41 T6): the clock, the pid and a counter, mixed; not
+   cryptographically random */
+static int64_t gbc_rand_seed64(void) {
+	static uint64_t ctr;
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	uint64_t x = (uint64_t)ts.tv_nsec ^ ((uint64_t)ts.tv_sec << 30) ^ ((uint64_t)getpid() << 16) ^
+	             (__atomic_add_fetch(&ctr, 0x9E3779B97F4A7C15ull, __ATOMIC_RELAXED));
+	x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33;
+	return (int64_t)x;
+}
+static inline int64_t gbc_std_math_rand_sysSeed(void) { return gbc_rand_seed64(); }
+static inline int64_t gbc_std_math_rand_v2_sysSeed(void) { return gbc_rand_seed64(); }
 static inline int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
 static gbc_string gbc_std_os_sysArg(int64_t i) {
 	gbc_buf b = {0};

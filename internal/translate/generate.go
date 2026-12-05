@@ -217,6 +217,12 @@ var stdBoxed = map[string]bool{
 	"bytes.Buffer":             true, // NewBuffer, NewBufferString (M41)
 	"bytes.Reader":             true, // NewReader
 	"encoding/base64.Encoding": true, // StdEncoding, NewEncoding, WithPadding
+	"math/rand.Rand":           true, // New
+	"math/rand.Zipf":           true, // NewZipf
+	"math/rand/v2.Rand":        true,
+	"math/rand/v2.Zipf":        true,
+	"math/rand/v2.PCG":         true, // NewPCG
+	"math/rand/v2.ChaCha8":     true, // NewChaCha8
 	"os.File":                  true,
 	"os.ProcessState":          true,
 	"os/exec.Cmd":              true,

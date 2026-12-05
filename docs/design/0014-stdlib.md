@@ -24,6 +24,8 @@ programs (and the M14 translator) map onto them directly.
 | `encoding/hex` | Go's package (M41 T3): `Encode`, `EncodeToString`, `Decode`, `DecodeString`, `EncodedLen`, `DecodedLen`, `AppendEncode`, `AppendDecode`, `Dump`, `ErrLength`, `InvalidByteError`; no `NewEncoder`/`NewDecoder`/`Dumper` |
 | `hash` | Go's interfaces (M41 T5): `Hash`, `Hash32`, `Hash64` |
 | `crypto/sha256` | Go's generic code (M41 T5): `New`, `New224`, `Sum256`, `Sum224`, `Size`, `Size224`, `BlockSize`; the digest is a `hash.Hash` (`Write`, `Sum`, `Reset`, `Size`, `BlockSize`) and safe for concurrent use (its state is behind a mutex); no `MarshalBinary`, no assembly |
+| `math/rand` | Go's package (M41 T6, Go's source): `Rand` (every method but `Float32`), `New`, `NewSource`, `Source`, `Source64`, `NewZipf`/`Zipf`, and the top-level functions (one generator behind a mutex, seeded from the clock and the pid at start; `Seed` is a no-op as in Go 1.24). Seeded sequences are Go's. `Rand.Uint64` calls `Source64.Uint64` only for `NewSource`'s source (a type assertion borrows); no `Float32` (GBC has no `float32`) |
+| `math/rand/v2` | Go's package (M41 T6): `Rand` (every method but `Float32`), `New`, `Source`, `PCG`/`NewPCG`, `ChaCha8`/`NewChaCha8` (`Uint64`, `Read`, `Seed`; Go's internal/chacha8rand generic code), `NewZipf`/`Zipf`, and the top-level functions (a ChaCha8 behind a mutex, seeded at start); no generic `N` (GBC generics cannot convert a type parameter), no `Float32`, no `MarshalBinary`/`UnmarshalBinary` |
 | `strconv` | `Itoa`, `Atoi`, `ParseInt`, `ParseUint`, `ParseFloat`, `ParseBool`, `FormatInt`, `FormatUint`, `FormatFloat`, `FormatBool`, `Quote`, `QuoteRune`, `Unquote`, `NumError`, `ErrSyntax`, `ErrRange` |
 | `math` | constants (`Pi`, `E`, `MaxInt64`, `MinInt64`, `MaxInt32`, ..., `MaxFloat64`, `SmallestNonzeroFloat64`), `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log2`, `Log10`, `Floor`, `Ceil`, `Trunc`, `Round`, `Mod`, `Max`, `Min`, `Inf`, `NaN`, `IsNaN`, `IsInf`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Hypot`, `Cbrt`, `Signbit`, `Copysign`, `Float64bits`, `Float64frombits` |
 | `unicode/utf8` | `RuneError`, `RuneSelf`, `UTFMax`, `MaxRune`, `RuneLen`, `ValidRune`, `DecodeRuneInString`, `DecodeLastRuneInString`, `RuneCountInString`, `ValidString`, `DecodeRune`, `RuneCount`, `Valid`, `AppendRune`, `EncodeRune` |
@@ -385,8 +387,8 @@ Calls need explicit borrows (`strings.Contains(&s, &"x")` for Go's
 `strings.Contains(s, "x")`), which the M14 translator inserts; results are
 copies; `sort.Slice` takes element comparators; `errors.Is` takes borrows.
 `strings.Builder.String()` copies. Unsupported: `strings.Reader`,
-`Replacer`, `Title`, `strconv.Append*`, `math/big`, `math/rand`
-(separate decision), `slices.Insert`/
+`Replacer`, `Title`, `strconv.Append*`, `math/big` (`math/rand`:
+M41, 0037), `slices.Insert`/
 `Delete`/`Compact` (`Unwrap` chains and `errors.As[T]`: M27, 0028;
 `sort.Sort` with `sort.Interface`: M29, 0030).
 
