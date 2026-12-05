@@ -334,3 +334,12 @@ distinct; a method whose receiver names one lifetime twice
 value. Details, examples and invariants:
 [0049](0049-per-field-lifetimes.md).
 * Borrowing two map entries mutably at once (needs an entry API).
+
+## Amendment (2026-12-05, delegated): maybe-owned fields, boxes, interface values (M68, 0052)
+
+"Borrowing structs ... cannot be stored in ... boxes, owned interfaces"
+is relaxed by 0052: `*S[a]` boxes (decision 5) and `I[a]` interface
+values (decision 6) may hold a borrowing struct and are allowed where
+the struct is; lifetime-free containers still cannot hold either. A
+borrowing struct may have `maybe[T, a]` / `mutmaybe[T, a]` fields
+(decision 4b), owned or borrowed at run time.

@@ -7,6 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; approved 2026-12-05)_
+- [M68-owning-struct-fields](plans/active/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(0/8 tasks done; approved 2026-12-05)_
 - [M69-complex-numbers](plans/active/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; approved 2026-12-05)_
 
 ## Queued
@@ -16,7 +17,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 - [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 - [M66-goroutine-stack-reuse](plans/queued/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
-- [M68-owning-struct-fields](plans/queued/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Translate Go structs whose pointer or slice fields GBC now infers as borrows into owning (or explicitly shared) fields where the code allows it
 - [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
 - [M71-compression-archives](plans/queued/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip
 - [M72-crypto-primitives](plans/queued/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go

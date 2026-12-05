@@ -186,3 +186,14 @@ Fixtures: `testdata/translate/borrows_named.go`,
 `testdata/run/borrows_named.go`, `testdata/gosrc/borrows_named.go`
 (`TestBorrowsNamed`), `testdata/fail/borrows_named.go`,
 `testdata/translate/fail/borrows_named_{args,bad}.go`.
+
+## Amendment (2026-12-05, delegated): borrowing structs across functions (M68, 0052)
+
+Decision 5's rejections of a borrowing struct that is passed to or
+returned from a function, kept in a box, declared with a zero value,
+left with a field unset, or stored both owned and borrowed data are
+replaced, where the program allows, by 0052: empty views for unset view
+fields (0052 decision 1), definite initialization of `var s S` (2),
+elided lifetimes for parameters and results and value locals for boxes
+that stay in their function (3), and maybe-owned fields (4). What 0052
+cannot translate keeps decision 5's diagnostics.

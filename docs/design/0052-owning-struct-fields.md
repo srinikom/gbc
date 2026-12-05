@@ -1,0 +1,280 @@
+# 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
+
+Status: accepted (delegated by the human, 2026-12-05). Plan:
+M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
+rejections of functions, boxes, zero values, unset fields and fields that
+both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
+0008 (borrowing structs: where they may appear). Builds on 0003 (views),
+0005 (interfaces), 0040 (Go-source mode, `//gbc:borrows` constructors).
+
+## Motivation
+
+The largest translator blocker of the standard-library survey and of the
+ecosystem corpus is a Go struct whose slice or pointer field the
+translator infers as a borrow (0025): ~650 diagnostics in 30+ standard
+packages and 650 in 16 corpus packages (docs/ecosystem.md). The struct
+then "cannot be passed to or returned from a function", "cannot be stored
+in a box", "has a zero value", "leaves F unset" or "both owns and borrows"
+its field. The human chose the Rust answer (plan M68, "Decided
+(2026-12-05, human review)"): lifetime elision for functions taking or
+returning borrowing structs, with boxes and interface values carrying the
+lifetime; maybe-owned (`Cow`) fields; definite initialization.
+
+Sites read before deciding (Go 1.26.2, `go list -tags purego` files,
+`gbc check` first-gate diagnostics; the measurements per task are in
+progress/M68-owning-struct-fields.md):
+
+| Package | Borrowing-struct diagnostics | What the sites are |
+|---|---|---|
+| `encoding/binary` | 6 | `d := &decoder{order: order, buf: make([]byte, size)}` and `&decoder{..., buf: buf[:size]}` in one function each, never escaping: a box only used through methods, one owning and one borrowing construction |
+| `compress/flate` | 14 | `decompressor` points into itself (`f.hl = &f.h1`, `f.toRead = f.dict.readFlush()`), plus `&fixedHuffmanDecoder` (a global) and `var f decompressor` returned as `&f` (an `io.ReadCloser`) |
+| `compress/lzw` | 6 | `Reader.toRead` re-sliced from `r.output[:]`, its own array (self-reference); `NewReader` returns an interface |
+| `encoding/csv` | 7 | `Reader.lastRecord = record` where `record` is returned too (Go aliasing), and `NewReader` leaves the other slice fields unset (nil) |
+| `encoding/base32`, `encoding/ascii85` | 2 each | `d.out = d.outbuf[0:n]`: a slice into the struct's own array (self-reference), the decoder returned as an `io.Reader` |
+| `image` | 76 | `NewRGBA` stores `make(...)` in `Pix` and `SubImage` stores `p.Pix[i:]`, returned as `&RGBA{...}` in an `Image` interface (12 image types × 6 sites) |
+| corpus (`yaml.v3`, `x/mod/modfile`, `blackfriday`, `mapstructure`, `btree`, `logfmt`, `toml`, `md2man`) | 650 | 374 "literal leaves F unset" (nil slice fields in literals: `yaml_event_t`'s comments), 310 "passed to or returned from a function", 33+7 "both owns and borrows", 29 interfaces, 20 slices (linked nodes: M74) |
+
+Three shapes are not this plan's: a field pointing into **its own
+struct** (flate, lzw, base32, ascii85: no lifetime can name the struct
+itself, in Rust either; Rust code keeps an index instead), linked nodes
+(`blackfriday.Node`, `btree`: M74), and `math/big`'s and `go/types`'
+classes (M73, M78; plan "Decided").
+
+## Decisions
+
+All rules are translator inference whose output is ordinary GBC that the
+type and borrow checkers verify; a translation that does not check is
+reported as the checker's error at the Go line (0025 invariant). No
+existing rejection of the checker is weakened. Decisions 4b, 5 and 6 add
+GBC forms (checked by the checker in GBC syntax first).
+
+1. **Empty views (Rust's `&[]`).** A borrowing *view* field
+   (`view[T, a]`, 0025) left unset in a literal, or in a `var s S`
+   declaration, is the empty view: a view of a zero-length package-level
+   array the translator declares (`var gbcNone_T [0]T`, one per element
+   type, in first-use order), which borrows nothing and so is valid for
+   every lifetime. Go's nil slice and the empty view agree on `len`,
+   `cap`, indexing, ranging and slicing; the differences are already
+   rejected (`s.f == nil`, 0025 decision 5) or make the field owning
+   (`s.f = append(s.f, ...)`, decision 4). `mutview`, `ref` and `mut`
+   fields have no empty value (a global cannot be lent mutably; a
+   reference is never nil) and stay rejected when unset, unless decision 2
+   applies.
+
+2. **Definite initialization.** A borrowing struct declared empty, `var s
+   S`, whose fields without an empty value (decision 1) are each assigned
+   (`s.f = e`) in the statements that immediately follow the declaration,
+   before any other use of `s` and with no `e` mentioning `s`, is built
+   from those assignments: the run of field assignments becomes one
+   literal `s := S{f: e, ...}` at the place of the run (the declaration
+   goes; the `e` are evaluated in source order, as before). Fields not
+   assigned in the run are zero (or empty views). Anything else (a use of
+   `s`, a method call, a branch, before the last such field is set)
+   keeps the rejection, now naming the field that is unset at the first
+   use. Rust has no field-by-field initialization either; this is the
+   translator's equivalent of `let s = S { ... }`.
+
+3. **Borrowing structs across functions (lifetime elision).**
+   * **Parameters.** A parameter of type `*S` (S a borrowing struct)
+     becomes `ref[S]` or `mut[S]` by the mode inference receivers already
+     use; a parameter of type `S` stays `S` (Copy when its borrowing
+     fields are all shared, otherwise moved; Go's copies of a value with a
+     `mut` field stay rejected, 0025). Lifetimes are elided: each is
+     distinct (0008), so the callee may read, reborrow and write the
+     struct's own data but not store another argument's data into it.
+     The exception generalizes 0025 decision 2 from methods to
+     functions: a slice or pointer parameter stored into a borrowing
+     field of a `*S` parameter shares a named lifetime with it
+     (`func reset[a lifetime](d mut[S[a]], b view[byte, a])`).
+   * **Results.** A function whose result is `S`, or `*S` with every
+     return an `&S{...}` literal or `&x` of a local `S` (the M37 heap-local
+     shape), returns `S` by value with elided lifetimes. 0008's elided
+     result borrows from every reference-carrying argument: with one such
+     argument, or for a method, that is Rust's elision rule 2/3 (the
+     result borrows the one input, or the receiver, plus in GBC the other
+     reference arguments, which only keeps more borrowed at the call
+     site); with no such argument the result can hold only data that
+     borrows nothing (empty views, globals), and anything else is the
+     checker's "cannot return a value borrowing from local ..." at the Go
+     line. Slice and pointer parameters stored into the result's
+     borrowing fields become `view`/`mutview`/`ref`/`mut` (as for
+     `//gbc:borrows` constructors, 0040).
+   * **Callers of a `*S` result**, and **local boxes** `x := &S{...}`,
+     hold a value in GBC where Go holds a pointer, so the value is kept
+     in one variable used only as `x.f`, `x.M(...)`, passed to a `*S`
+     parameter (lent: `&x`, `mut(x)`) or returned as the function's own
+     `*S` result; any other use (a copy `y := x`, `*x`, storing it,
+     comparing it) is rejected with the constructor message of 0040,
+     because a GBC copy would not share Go's state.
+   * Methods keep 0025 decision 2: a method result built from the
+     receiver's borrowing fields only takes the struct's lifetime
+     (`func (p ref[RGBA[a]]) Sub(...) RGBA[a]`), so it borrows the data,
+     not the receiver.
+
+4. **Maybe-owned fields (Rust's `Cow`).** A borrowing field stored both
+   owned data (`make`, `append`, a literal, an owned variable that is
+   dead afterwards) and borrowed data:
+   * **a. Statically, first.** When every owning store is a construction
+     (a literal, or decision 2's run) of a struct value that does not
+     leave its function (a local or a decision-3 local box, not returned,
+     stored or put in an interface), the owned value is hoisted into a
+     local declared just before (`x_buf := make([]byte, n)`) and the
+     field borrows it (`buf: mut(x_buf[:])`). No run-time state; the
+     checker proves the local outlives the struct (it does: same scope,
+     declared first).
+   * **b. At run time otherwise.** The field becomes `maybe[T, a]` (read
+     only) or `mutmaybe[T, a]` (written through), a new GBC slice type:
+     owned (`[]T`, moved in) or borrowed (`view[T, a]` / `mutview[T,
+     a]`), with the struct's lifetime `a` bounding the borrowed state.
+     Representation: a slice header plus an ownership bit. Semantics:
+     - converts from `[]T` (owned, moved in), from `view[T, a]` to
+       `maybe`, from `mutview[T, a]` to `mutmaybe` (borrowed);
+     - reads, `len`, indexing, ranging and re-slicing (`s.f = s.f[n:]`)
+       work in both states; re-slicing keeps the state, and the owned
+       state remembers its allocation so the destructor frees it;
+     - **writes**: through `mutmaybe` only, in both states (the owned
+       slice is the field's own; the borrowed one is an exclusive
+       `mutview`, so a write never reaches shared data); `maybe` is
+       read-only, a write through it is a type error;
+     - **a value read from the field** (`v := s.f`, `s.f[i:j]`, an
+       argument) is a reborrow of the field's place: it borrows `s` (the
+       owned state lives there) as well as what lifetime `a` borrows, so
+       the field cannot be reassigned or `s` moved while `v` lives;
+     - **assignment** drops the old value (frees it only if owned);
+     - **no move-out**: there is no operation taking the owned `[]T` out
+       of a maybe field (Go has no such operation either; it copies the
+       header). A Go `return s.f` with a `[]T` result is translated by
+       the existing result rules (an elided view, or rejected);
+     - **destruction** frees the storage only in the owned state;
+     - not Copy (the owned state owns); Send and Sync as its borrowed view; a struct
+       with such a field is move-only, and Go copies of it are rejected
+       as for `mut` fields (0025).
+   The translator never picks a maybe field when 4a applies, and never
+   introduces a clone for it.
+
+5. **Boxes carrying the lifetime (Rust's `Box<S<'a>>`).** `*S[a]`, a box
+   of a borrowing struct, is allowed where `S[a]` is (locals, parameters,
+   results, fields of borrowing structs naming the lifetime) and nowhere
+   `S[a]` is not (slices, arrays, maps, channels, owned interfaces of
+   decision 6's lifetime-free kind, globals, owning closures). A box holds
+   its contents' loans, one set per lifetime position (0049); dropping it
+   is a use of them when `S` has `Drop` (0008). The translator emits it
+   where decision 3's by-value rules do not fit: an `&S{...}` stored into
+   a `*S` field of another borrowing struct, or a `*S` result copied by
+   callers (pointer moves are GBC moves).
+
+6. **Interface values carrying the lifetime (Rust's `Box<dyn I + 'a>`).**
+   `I[a]` for a non-generic interface `I` is an owned interface value
+   whose dynamic value may borrow for `a`; it is made from a box of a
+   borrowing struct (`var r io.Reader[a] = &decoder{...}`) or another
+   `I[a]`, holds its value's loans, and is allowed where borrowing structs
+   are (locals, parameters, results, fields of borrowing structs). A
+   lifetime-free `I` never holds an `I[a]` ("cannot convert I[a] to I: its
+   value borrows for a"). A type assertion `x.(*S)` on an `I[a]` lends
+   `ref[S[a, ...]]` (every position of `S` is `a`, so `I[a]` accepts only
+   values whose positions are all `a`). The translator emits `I[a]` for a
+   function result or variable of interface type that receives a
+   borrowing struct (`SubImage(r) Image` becomes `SubImage(r) Image[a]`).
+
+## Accepted examples
+
+```go
+// Go                                            // gbc translate (GBC)
+type decoder struct{ order ByteOrder; buf []byte; offset int }
+
+func Read(r io.Reader, order ByteOrder, size int) { // decision 4a, 3
+	d := &decoder{order: order, buf: make([]byte, size)}
+	io.ReadFull(r, d.buf)                        // d_buf := make([]byte, size)
+	d.value()                                    // d := decoder{order: order, buf: mut(d_buf[:])}
+}
+func Decode(buf []byte, order ByteOrder) {
+	d := &decoder{order: order, buf: buf[:4]}    // d := decoder{order: order, buf: buf[:4]}
+	d.value()
+}
+
+type event struct{ anchor, tag, value []byte; kind int }
+e := event{kind: 1, value: tok.value[2:]}       // decision 1: anchor: gbcNone_byte[:], tag: gbcNone_byte[:]
+
+var c cursor                                     // decision 2
+c.src = &cfg                                     // c := cursor{src: &cfg, pos: 0}
+c.pos = 0
+use(&c)
+
+func newCursor(src []byte) *cursor { return &cursor{src: src[1:]} } // func newCursor(src view[byte]) cursor
+func advance(c *cursor, n int) { c.pos += n }   // func advance(c mut[cursor], n int)
+c := newCursor(buf); advance(c, 2)               // c := newCursor(buf[:]); advance(mut(c), 2)
+
+func NewRGBA(n int) *RGBA { return &RGBA{Pix: make([]uint8, n)} } // decision 4b: Pix mutmaybe[uint8, a]
+func (p *RGBA) Sub(i int) Image { return &RGBA{Pix: p.Pix[i:]} }  // decision 6: func (p mut[RGBA[a]]) Sub(i int) Image[a]
+```
+
+## Rejected examples
+
+```go
+var c cursor
+c.advance()            // CANNOT: cursor has no zero value: c.src is unset at its first use (set every borrowed field right after var c)
+
+e := event{kind: 1}    // a mutview field left unset: CANNOT (no empty mutable view)
+func bad() *cursor { b := []byte("x"); return &cursor{src: b[:]} } // error[lifetime] at the Go line: the result borrows local b
+
+c := newCursor(buf)
+d := c                  // CANNOT: newCursor returns a cursor by value in GBC: keep it in one variable
+```
+
+GBC syntax (decisions 4b, 5, 6):
+
+```go
+func (s ref[S[a]]) bad() { s.f[0] = 1 }         // error[type]: cannot assign through maybe[byte, a] (read-only; use mutmaybe)
+v := s.f; s.f = make([]byte, 1); use(v)         // error[borrow]: cannot assign to s.f because it is borrowed
+xs := []*S{}; xs = append(xs, &S{...})          // error: borrowing structs cannot be stored in a slice (boxes too)
+var g io.Reader = r                              // r io.Reader[a]: error[type]: cannot convert io.Reader[a] to io.Reader: its value borrows for a
+```
+
+## Ownership invariants
+
+* Every translation is checked GBC: inference never makes the checker
+  accept more; where the translator's guess is wrong the program is
+  rejected (by the checker at the Go line, or by a precise `CANNOT`).
+* Empty views borrow nothing and are never written (a zero-length view
+  has no element to write; `mutview` fields get no empty value).
+* Decision 2 builds the struct once, with every borrowed field set; no
+  uninitialized borrow is observable.
+* A maybe field frees exactly its owned storage, once (moving in
+  transfers ownership; assignment and destruction free only owned
+  storage; there is no move-out, and the type is not Copy). Its borrowed
+  state is bounded by the struct's lifetime; a value read from it borrows
+  the field, so the owned state cannot be freed under a reader. Writes
+  never reach data another reference can read (`mutmaybe`'s borrowed
+  state is exclusive; `maybe` is read-only).
+* A box or `I[a]` holding borrowed data holds its loans like the struct
+  would, and can only be where the struct can be; no lifetime-free
+  container (slice, map, global, owned interface, owning closure,
+  channel) can hold it.
+
+## Compatibility impact
+
+* Language: new GBC types `maybe[T, a]`, `mutmaybe[T, a]` (decision 4b),
+  `*S[a]` boxes (5) and `I[a]` interface values (6). Programs accepted
+  before stay accepted; nothing is rejected that was accepted.
+* Translator: programs rejected before translate; no clones or `rc` are
+  introduced by these rules. A Go program that compares a borrowed view
+  field with nil, or copies a struct returned by value, stays rejected.
+* `gbc translate` output changes for structs that were rejected before
+  only.
+
+## Unresolved questions
+
+* **Self-referential fields** (flate, lzw, base32, ascii85: a field
+  pointing into the struct's own array or field). Not expressible with a
+  lifetime; the Rust-style answer is an index rewrite (`out` becomes an
+  offset range into `outbuf`). Proposed as a follow-up (plan change
+  request in progress), not decided here.
+* Field-by-field initialization across branches (decision 2 needs a
+  straight run).
+* Narrowing an elided borrowing-struct result to the parameters its
+  fields come from (as 0025 decision 3 does for references), if call
+  sites need it.
+* Aliasing stores (`csv`'s `r.lastRecord = record` with `record`
+  returned too, `yaml`'s `anchor: token.value`): Go shares the array;
+  GBC needs a clone (`//gbc:clone`) or a move where the source is dead.
+  Unchanged here.

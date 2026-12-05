@@ -1,0 +1,67 @@
+plan: M68-owning-struct-fields
+tasks:
+  - id: T1
+    description: "Translator: a borrowing view field left unset in a literal or a var declaration is the empty view of a package-level [0]T (0052 decision 1); var s S followed by field assignments of every field without an empty value becomes one literal (decision 2)"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run): literals leaving view fields unset, var s S with only view fields, var s S filled by a run of field assignments (a ref field and a view field), evaluation order of the assignments observable"
+      - "translate fail fixture: a mutview or ref field left unset, a use or method call before the last field is set, a field assignment reading s; each with the message naming the unset field"
+      - "adversarial: the empty view is never writable (a write through an unset field that is a mutview stays rejected)"
+      - "survey table: first-gate diagnostics of the seven surveyed packages after the task"
+    status: todo
+  - id: T2
+    description: "Translator: borrowing-struct parameters (*S as ref/mut[S], S by value) and results (S, or *S returning &S{...}) with elided lifetimes; parameters stored into the result's or a *S parameter's borrowing fields become views/references (named lifetime when stored into another parameter); callers of *S results and local &S{...} boxes hold a value used through fields, methods and *S parameters (decision 3)"
+    deps: [T1]
+    acceptance:
+      - "translate fixture (output equals go run): a constructor-like function returning *S from a sub-slice of its parameter, a function taking *S and S, a local box used through methods and passed on, a method returning a struct built from its receiver's fields, a function storing a parameter into a *S parameter's field"
+      - "translate fail fixture: a copy of a value returned by a *S function or of a local box, a result borrowing a local (the checker's lifetime error at the Go line), a box stored into a slice"
+      - "fail fixture in Go and adversarial cases: the result of a function keeps its argument borrowed (write to the buffer while the struct is used rejected); a struct passed to a function cannot be kept past its buffer"
+      - "survey table after the task"
+    status: todo
+  - id: T3
+    description: "Translator: an owning store (make, append, a literal, a dead owned local) into a borrowing field at a construction of a struct value that stays in its function is hoisted into a local declared before it, and the field borrows the local (decision 4a)"
+    deps: [T2]
+    acceptance:
+      - "translate fixture (output equals go run): encoding/binary's shape (one owning and one borrowing construction of a local box, the owned buffer written through the field)"
+      - "translate fail fixture: an owning store into an escaping struct stays rejected (until T5) with its message"
+      - "survey table after the task (encoding/binary)"
+    status: todo
+  - id: T4
+    description: "Types, IR, borrow checker and codegen: maybe[T, a] and mutmaybe[T, a] (decision 4b): conversion from []T (owned) and view/mutview (borrowed), reads, len, indexing, ranging, re-slicing in both states, writes through mutmaybe only, reads reborrow the field, assignment and destruction free only owned storage, no move-out, not Copy"
+    deps: []
+    acceptance:
+      - "GBC-syntax run fixture with allocation counters: owned and borrowed states, re-slicing an owned field, reassignment, normal return, early exit and panic; leak-free; golden equals the equivalent Go program's go run output"
+      - "GBC-syntax fail fixture: write through maybe, reassigning or moving the struct while a value read from the field lives, the borrowed state outliving its buffer, a copy of a struct with a maybe field"
+      - "adversarial cases (adversarial_gbc.go): use after free through a value read from an owned field that is then reassigned; double free through a copy"
+      - "make sanitize green for the new fixtures; docs/gbc-syntax.md rows"
+    status: todo
+  - id: T5
+    description: "Translator: a borrowing field stored owned and borrowed data where decision 4a does not apply becomes maybe/mutmaybe (decision 4b)"
+    deps: [T3, T4]
+    acceptance:
+      - "translate fixture (output equals go run): image's shape (NewRGBA owning, a sub-image borrowing, writes through both), leak-free"
+      - "translate fail fixture: a copy of a struct with a maybe field"
+      - "survey table after the task (image)"
+    status: todo
+  - id: T6
+    description: "Types and borrow checker: *S[a] boxes of borrowing structs where S[a] is allowed, holding its loan sets by position; translator emits them for &S{...} stored into a *S field of a borrowing struct or a *S result copied by callers (decision 5)"
+    deps: [T2]
+    acceptance:
+      - "GBC-syntax run and fail fixtures: a box of a borrowing struct as local, parameter, result and field; rejected in slices, maps, globals, owned interfaces; the box keeps its buffer borrowed"
+      - "translate fixture and adversarial case"
+    status: todo
+  - id: T7
+    description: "Types and borrow checker: I[a] owned interface values of borrowing structs (decision 6); translator emits them for interface results and variables receiving a borrowing struct"
+    deps: [T6]
+    acceptance:
+      - "GBC-syntax run and fail fixtures: I[a] made from a box of a borrowing struct, method calls, a type assertion lending ref[S[a]]; conversion to a lifetime-free I rejected; storing into slices/maps/globals rejected; the value keeps its buffer borrowed"
+      - "translate fixture: a method returning an interface of a sub-struct (image's SubImage shape)"
+    status: todo
+  - id: T8
+    description: "Measurement and docs: survey table for the seven packages, ecosystem corpus re-run (manifest, docs/ecosystem.md), 0052 status, limitations, testing counts"
+    deps: [T1, T2, T3, T4, T5, T6, T7]
+    acceptance:
+      - "progress table of first-gate diagnostics per surveyed package after each task"
+      - "make ecosystem green against the rewritten manifest; docs/ecosystem.md M68 section"
+      - "0052 Status: implemented; docs/limitations.md, docs/testing.md updated"
+    status: todo

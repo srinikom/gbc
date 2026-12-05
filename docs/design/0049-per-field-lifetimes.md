@@ -282,3 +282,10 @@ call.
   struct, a slice variable declared before a borrow is assigned to it
   has no Go form. The GBC-syntax fixtures cover the checker side of
   these.
+
+## Amendment (2026-12-05, delegated): boxes (M68, 0052)
+
+A box of a borrowing struct, `*S[a, b]` (0052 decision 5), holds the
+struct's loan sets by position, like the struct itself: decision 1's
+"every other type keeps one set" does not apply to it, and a field read
+through the box uses the field's position.
