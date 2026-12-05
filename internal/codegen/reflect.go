@@ -29,28 +29,29 @@ func (g *gen) usesReflect() bool {
 
 // reflect.Kind values.
 const (
-	rkInvalid   = 0
-	rkBool      = 1
-	rkInt       = 2
-	rkInt8      = 3
-	rkInt16     = 4
-	rkInt32     = 5
-	rkInt64     = 6
-	rkUint      = 7
-	rkUint8     = 8
-	rkUint16    = 9
-	rkUint32    = 10
-	rkUint64    = 11
-	rkFloat64   = 14
-	rkArray     = 17
-	rkChan      = 18
-	rkFunc      = 19
-	rkInterface = 20
-	rkMap       = 21
-	rkPointer   = 22
-	rkSlice     = 23
-	rkString    = 24
-	rkStruct    = 25
+	rkInvalid    = 0
+	rkBool       = 1
+	rkInt        = 2
+	rkInt8       = 3
+	rkInt16      = 4
+	rkInt32      = 5
+	rkInt64      = 6
+	rkUint       = 7
+	rkUint8      = 8
+	rkUint16     = 9
+	rkUint32     = 10
+	rkUint64     = 11
+	rkFloat64    = 14
+	rkComplex128 = 16
+	rkArray      = 17
+	rkChan       = 18
+	rkFunc       = 19
+	rkInterface  = 20
+	rkMap        = 21
+	rkPointer    = 22
+	rkSlice      = 23
+	rkString     = 24
+	rkStruct     = 25
 )
 
 // reflectKind is the reflect.Kind of t, and whether reflection may look
@@ -82,6 +83,8 @@ func reflectKind(t *types.Type) int {
 		return rkUint64
 	case types.Float64:
 		return rkFloat64
+	case types.Complex128:
+		return rkComplex128
 	case types.String:
 		return rkString
 	case types.Struct:

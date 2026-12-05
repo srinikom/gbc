@@ -252,7 +252,7 @@ func init() {
 	for name, t := range map[string]*Type{
 		"bool": TBool, "int": TInt, "int8": TInt8, "int16": TInt16, "int32": TInt32, "int64": TInt64,
 		"uint": TUint, "uint8": TUint8, "uint16": TUint16, "uint32": TUint32, "uint64": TUint64,
-		"float64": TFloat64, "string": TString, "byte": TUint8, "rune": TInt32,
+		"float64": TFloat64, "complex128": TComplex128, "string": TString, "byte": TUint8, "rune": TInt32,
 	} {
 		universe.Insert(name, &TypeName{Name: name, Underlying: t, typ: t, resolved: true})
 	}
@@ -270,7 +270,7 @@ func init() {
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
 		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close", "clear",
-		"mutex", "rwmutex", "cell", "rc", "arc", "weak"} {
+		"mutex", "rwmutex", "cell", "rc", "arc", "weak", "complex", "real", "imag"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
 }

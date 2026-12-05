@@ -1398,8 +1398,10 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 			return 2
 		case UntypedFloat:
 			return 3
+		case UntypedComplex:
+			return 4
 		}
-		return 4
+		return 5
 	}
 	best := map[string]*Type{}
 	for _, u := range consts {
@@ -1837,6 +1839,8 @@ func typeClass(u *Type) string {
 		return "int"
 	case IsFloat(u):
 		return "float"
+	case IsComplex(u):
+		return "complex"
 	case IsString(u):
 		return "string"
 	}

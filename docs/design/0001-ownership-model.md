@@ -23,7 +23,7 @@ the escape-hatch dialect").
 
 | Type | Meaning | Copy? | Needs cleanup? | Zero value | In Go source |
 |------|---------|-------|----------------|------------|--------------|
-| `bool`, ints, `float64`, `byte`, `rune` | scalars | yes | no | 0 | the same |
+| `bool`, ints, `float64`, `complex128` (0053), `byte`, `rune` | scalars | yes | no | 0 | the same |
 | `string` | owned, immutable UTF-8 bytes | **no** | yes (if heap) | `""` | `string`; a copy Go makes is an exact clone |
 | `[]T` | owned growable buffer (ptr, len, cap) | **no** | yes | `nil` | `[]T` variables, fields, results |
 | `[N]T` | inline array | if `T` is Copy | if `T` needs it | zeroed | the same |

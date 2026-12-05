@@ -735,6 +735,7 @@ var basicC = map[types.Kind]string{
 	types.Bool: "bool", types.Int: "int64_t", types.Int8: "int8_t", types.Int16: "int16_t", types.Int32: "int32_t",
 	types.Int64: "int64_t", types.Uint: "uint64_t", types.Uint8: "uint8_t", types.Uint16: "uint16_t",
 	types.Uint32: "uint32_t", types.Uint64: "uint64_t", types.Float64: "double", types.String: "gbc_string",
+	types.Complex128: "gbc_complex128", types.UntypedComplex: "gbc_complex128",
 	types.UntypedBool: "bool", types.UntypedInt: "int64_t", types.UntypedRune: "int32_t", types.UntypedFloat: "double",
 	types.UntypedString: "gbc_string",
 }
@@ -1710,7 +1711,13 @@ func (f *fgen) constant(v constant.Value, t *types.Type) string {
 	case constant.String:
 		s := constant.StringVal(v)
 		return fmt.Sprintf("gbc_str_lit(%s, %d)", cString(s), len(s))
-	case constant.Int, constant.Float:
+	case constant.Int, constant.Float, constant.Complex:
+		if types.IsComplex(t) {
+			cv := constant.ToComplex(v)
+			re, _ := constant.Float64Val(constant.ToFloat(constant.Real(cv)))
+			im, _ := constant.Float64Val(constant.ToFloat(constant.Imag(cv)))
+			return fmt.Sprintf("GBC_CMPLX(%s, %s)", cDouble(re), cDouble(im))
+		}
 		if types.IsFloat(t) {
 			fv, _ := constant.Float64Val(constant.ToFloat(v))
 			if math.IsInf(fv, 0) || math.IsNaN(fv) {
@@ -1913,6 +1920,10 @@ func (f *fgen) binop(r *ir.BinOp) string {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		return fmt.Sprintf("(%s %s %s)", x, cOps[r.Op], y)
 	case token.QUO, token.REM:
+		if types.IsComplex(xt) {
+			// Go's complex128div, not C's division (0053 decision 5)
+			return fmt.Sprintf("gbc_c128_div(%s, %s)", x, y)
+		}
 		if types.IsFloat(xt) {
 			if r.Op == token.REM {
 				return fmt.Sprintf("fmod(%s, %s)", x, y)
@@ -1942,6 +1953,10 @@ func (f *fgen) binop(r *ir.BinOp) string {
 		return fmt.Sprintf("(%s && %s)", x, y)
 	case token.LOR:
 		return fmt.Sprintf("(%s || %s)", x, y)
+	}
+	if types.IsComplex(xt) && r.Op == token.MUL {
+		// Go's formula, not C's Annex G multiplication (0053 decision 5)
+		return fmt.Sprintf("gbc_c128_mul(%s, %s)", x, y)
 	}
 	if types.IsInteger(xt) && (r.Op == token.ADD || r.Op == token.SUB || r.Op == token.MUL) {
 		// wrap-around arithmetic via unsigned types (no signed overflow UB)
@@ -2047,6 +2062,12 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 			return arg(0)
 		}
 		return fmt.Sprintf("({ %s _cl = %s; %s(&_cl); })", ct, arg(0), f.cloneFn(t))
+	case "complex":
+		return fmt.Sprintf("GBC_CMPLX(%s, %s)", arg(0), arg(1))
+	case "real":
+		return fmt.Sprintf("({ gbc_complex128 _cx = %s; __real__ _cx; })", arg(0))
+	case "imag":
+		return fmt.Sprintf("({ gbc_complex128 _cx = %s; __imag__ _cx; })", arg(0))
 	case "min", "max":
 		ct := f.ctype(r.Type)
 		op := "<"
@@ -2920,4 +2941,13 @@ func (g *gen) siteRef(p token.Pos) string {
 		}
 	}
 	return fmt.Sprintf("({ static gbc_string _k = {(uint8_t *)%s, %d, 0}; &_k; })", cString(str), len(str))
+}
+
+// cDouble spells a finite float64 as a C double literal.
+func cDouble(v float64) string {
+	s := strconv.FormatFloat(v, 'g', -1, 64)
+	if !strings.ContainsAny(s, ".eE") {
+		s += ".0"
+	}
+	return "((double)" + s + ")"
 }

@@ -661,6 +661,8 @@ func (b *builder) stmt(s ast.Stmt) {
 			one := constant.MakeInt64(1)
 			if types.IsFloat(t) {
 				one = constant.MakeFloat64(1)
+			} else if types.IsComplex(t) {
+				one = constant.ToComplex(one)
 			}
 			b.assign(p, &BinOp{Op: op, X: placeOp(p, t), Y: constOp(one, t), Type: t}, false, s.Pos())
 		})

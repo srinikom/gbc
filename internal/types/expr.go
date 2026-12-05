@@ -64,8 +64,10 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 			t = TURune
 		case token.STRING:
 			t = TUString
+		case token.IMAG:
+			t = TUComplex // docs/design/0053-complex-numbers.md
 		default:
-			c.unsupported(e.Pos(), "imaginary literal")
+			c.errorf(e.Pos(), diag.Syntax, "malformed literal %s", e.Value)
 			return invalid
 		}
 		v := constant.MakeFromLiteral(e.Value, e.Kind, 0)
@@ -737,6 +739,8 @@ func untypedRank(t *Type) int {
 		return 2
 	case UntypedFloat:
 		return 3
+	case UntypedComplex:
+		return 4
 	}
 	return 0
 }
@@ -900,7 +904,7 @@ func (c *checker) shift(e *ast.BinaryExpr, x, y TV) TV {
 			return invalid
 		}
 		t := x.Type
-		if t.Kind == UntypedFloat || t.Kind == UntypedRune {
+		if t.Kind == UntypedFloat || t.Kind == UntypedComplex || t.Kind == UntypedRune {
 			t = TUInt
 		}
 		v := constant.Shift(constant.ToInt(x.Val), e.Op, uint(s))
@@ -926,7 +930,7 @@ func isIntegral(v constant.Value) bool {
 	switch v.Kind() {
 	case constant.Int:
 		return true
-	case constant.Float:
+	case constant.Float, constant.Complex:
 		return constant.ToInt(v).Kind() == constant.Int
 	}
 	return false
@@ -971,11 +975,25 @@ func (c *checker) representable(e ast.Expr, v constant.Value, t *Type) bool {
 			return bad("overflows")
 		}
 	case IsFloat(u):
-		if v.Kind() != constant.Int && v.Kind() != constant.Float {
+		if v.Kind() != constant.Int && v.Kind() != constant.Float && v.Kind() != constant.Complex {
 			return bad("not numeric")
 		}
-		f, _ := constant.Float64Val(constant.ToFloat(v))
+		fv := constant.ToFloat(v)
+		if fv.Kind() == constant.Unknown {
+			return bad("truncated") // a nonzero imaginary part
+		}
+		f, _ := constant.Float64Val(fv)
 		if math.IsInf(f, 0) {
+			return bad("overflows")
+		}
+	case IsComplex(u):
+		cv := constant.ToComplex(v)
+		if cv.Kind() != constant.Complex {
+			return bad("not numeric")
+		}
+		re, _ := constant.Float64Val(constant.Real(cv))
+		im, _ := constant.Float64Val(constant.Imag(cv))
+		if math.IsInf(re, 0) || math.IsInf(im, 0) {
 			return bad("overflows")
 		}
 	case IsString(u):
@@ -1022,7 +1040,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 		ok = IsBoolean(u)
 	case UntypedString:
 		ok = IsString(u)
-	case UntypedInt, UntypedRune, UntypedFloat:
+	case UntypedInt, UntypedRune, UntypedFloat, UntypedComplex:
 		ok = IsNumeric(u)
 	}
 	if !ok {
@@ -1037,6 +1055,8 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 			tv.Val = constant.ToInt(tv.Val)
 		} else if IsFloat(u) {
 			tv.Val = constant.ToFloat(tv.Val)
+		} else if IsComplex(u) {
+			tv.Val = constant.ToComplex(tv.Val)
 		}
 	}
 	tv.Type = t

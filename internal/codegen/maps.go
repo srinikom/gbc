@@ -45,6 +45,8 @@ func (g *gen) keyHash(t *types.Type) string {
 			body = "return gbc_hash_bytes(k->ptr, k->len);"
 		case types.IsFloat(u):
 			body = "return gbc_hash_f64(*k);"
+		case types.IsComplex(u):
+			body = "return gbc_hash_mix(gbc_hash_f64(__real__ *k), gbc_hash_f64(__imag__ *k));"
 		case types.IsBasic(u):
 			body = "return gbc_hash64((uint64_t)*k);"
 		case u.Kind == types.Array:
@@ -101,6 +103,9 @@ func (g *gen) keyCmp(t *types.Type) string {
 			body = "return gbc_str_cmp(*a, *b);"
 		case types.IsFloat(u):
 			body = "double x = *a, y = *b; if (x != x) return y != y ? 0 : -1; if (y != y) return 1; return (x > y) - (x < y);"
+		case types.IsComplex(u):
+			// fmtsort: the real parts, then the imaginary parts, as floats
+			body = "for (int i = 0; i < 2; i++) { double x = i ? __imag__ *a : __real__ *a, y = i ? __imag__ *b : __real__ *b; if (x != x) { if (y != y) continue; return -1; } if (y != y) return 1; if (x != y) return (x > y) - (x < y); } return 0;"
 		case types.IsBasic(u):
 			body = "return (*a > *b) - (*a < *b);"
 		case u.Kind == types.Array:

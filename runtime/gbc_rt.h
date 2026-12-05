@@ -77,6 +77,58 @@
 #define GBC_TLS
 #endif
 
+/* complex128 (docs/design/0053-complex-numbers.md): C99 _Complex, two
+ * doubles, real part first (Go's layout). GBC_CMPLX builds a value from
+ * its parts exactly (infinities, NaN and signed zeros pass through,
+ * unlike re + im*I). */
+typedef double _Complex gbc_complex128;
+#define GBC_CMPLX(re, im) __builtin_complex((double)(re), (double)(im))
+
+/* Go's complex multiplication: (ac-bd) + (ad+bc)i, not C's Annex G
+ * product (GCC's __muldc3 recovers infinities where Go yields NaN). */
+/* @unit-inline */
+static inline gbc_complex128 gbc_c128_mul(gbc_complex128 x, gbc_complex128 y) {
+	double a = __real__ x, b = __imag__ x, c = __real__ y, d = __imag__ y;
+	return GBC_CMPLX(a * c - b * d, a * d + b * c);
+}
+
+/* Go's runtime.complex128div: Smith's algorithm with C99's correction of
+ * NaN results to infinities and zeros. */
+static double gbc_inf2one(double f) { return copysign(isinf(f) ? 1.0 : 0.0, f); }
+static gbc_complex128 gbc_c128_div(gbc_complex128 n, gbc_complex128 m) {
+	double e, f;
+	double nr = __real__ n, ni = __imag__ n, mr = __real__ m, mi = __imag__ m;
+	if (fabs(mr) >= fabs(mi)) {
+		double ratio = mi / mr;
+		double denom = mr + ratio * mi;
+		e = (nr + ni * ratio) / denom;
+		f = (ni - nr * ratio) / denom;
+	} else {
+		double ratio = mr / mi;
+		double denom = mi + ratio * mr;
+		e = (nr * ratio + ni) / denom;
+		f = (ni * ratio - nr) / denom;
+	}
+	if (isnan(e) && isnan(f)) {
+		double a = nr, b = ni, c = mr, d = mi;
+		if (c == 0 && d == 0 && (!isnan(a) || !isnan(b))) {
+			e = copysign(INFINITY, c) * a;
+			f = copysign(INFINITY, c) * b;
+		} else if ((isinf(a) || isinf(b)) && isfinite(c) && isfinite(d)) {
+			a = gbc_inf2one(a);
+			b = gbc_inf2one(b);
+			e = INFINITY * (a * c + b * d);
+			f = INFINITY * (b * c - a * d);
+		} else if ((isinf(c) || isinf(d)) && isfinite(a) && isfinite(b)) {
+			c = gbc_inf2one(c);
+			d = gbc_inf2one(d);
+			e = 0 * (a * c + b * d);
+			f = 0 * (b * c - a * d);
+		}
+	}
+	return GBC_CMPLX(e, f);
+}
+
 typedef struct gbc_string {
 	uint8_t *ptr;
 	int64_t len;
@@ -818,7 +870,7 @@ static int gbc_float_shortest(char *out, size_t size, double a) {
 
 /* Go's fmt.fmtFloat for %v %g %f %e %E %G */
 static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
-	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : 'g';
+	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : f->verb == 'F' ? 'f' : 'g';
 	bool upper = f->verb == 'E' || f->verb == 'G';
 	int prec = verb == 'g' ? -1 : 6;
 	if (f->prec >= 0) prec = f->prec > 1000 ? 1000 : f->prec;
@@ -881,6 +933,38 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 		return;
 	}
 	gbc_pad(b, num + 1, n - 1, f, true);
+}
+
+/* Go's fmtComplex (docs/design/0053-complex-numbers.md decision 9):
+ * (re+imi), each part formatted as a float with the directive's flags,
+ * the imaginary part always signed; tname is the operand's type for a
+ * bad verb's %!d(complex128=(1+2i)). */
+static void gbc_fmt_complex(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, const char *tname) {
+	gbc_fmt g = *f;
+	if (!f->verb || !strchr("vbgGxXfFeE", f->verb)) {
+		/* Go's badVerb: the operand as %v with the directive's flags,
+		 * which fmtFloat sees as 'g' (+ and # stay) */
+		gbc_buf_cstr(b, "%!");
+		gbc_buf_byte(b, f->verb);
+		gbc_buf_byte(b, '(');
+		gbc_buf_cstr(b, tname);
+		gbc_buf_byte(b, '=');
+		g.verb = 'g';
+		gbc_fmt_complex(b, v, &g, tname);
+		gbc_buf_byte(b, ')');
+		return;
+	}
+	if (g.verb == 'v') {
+		/* %+v and %#v set Go's plusV and sharpV, not plus and sharp */
+		g.verb = 'g';
+		g.plus = false;
+		g.sharp = false;
+	}
+	gbc_buf_byte(b, '(');
+	gbc_fmt_float(b, __real__ v, &g);
+	g.plus = true;
+	gbc_fmt_float(b, __imag__ v, &g);
+	gbc_buf_cstr(b, "i)");
 }
 
 /* %p (Go's fmtPointer): the address in hexadecimal, 0x-prefixed unless
@@ -1063,6 +1147,14 @@ static void gbc_print_float(gbc_buf *b, double v) {
 	snprintf(e, sizeof out - (size_t)(e - out), "e%c%03d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
 	(void)n;
 	gbc_buf_cstr(b, out);
+}
+
+/* builtin print/println complex format: (+1.000000e+000+2.000000e+000i) */
+static void gbc_print_complex(gbc_buf *b, gbc_complex128 v) {
+	gbc_buf_byte(b, '(');
+	gbc_print_float(b, __real__ v);
+	gbc_print_float(b, __imag__ v);
+	gbc_buf_cstr(b, "i)");
 }
 
 /* ---- interfaces ---- */
@@ -1268,7 +1360,7 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			if (!x.fmt) { gbc_buf_cstr(b, "%!w(<nil>)"); continue; }
 			verb = 'v';
 		}
-		if (!strchr("vdstfgeEGxXcqboU", verb) || verb <= 1) {
+		if (!strchr("vdstfFgeEGxXcqboU", verb) || verb <= 1) {
 			/* Go's badVerb: the argument as %v with the verb's flags */
 			gbc_buf_cstr(b, "%!");
 			gbc_buf_write(b, vp, vlen);

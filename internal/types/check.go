@@ -462,7 +462,9 @@ func (c *checker) constDecl(d *ast.GenDecl) {
 			}
 			tv := c.withIota(int64(iota), func() TV { return c.expr(values[i], t) })
 			if tv.Mode != Constant {
-				c.errorf(values[i].Pos(), diag.Type, "%s is not constant", exprStr(values[i]))
+				if tv.Type.Kind != Invalid { // else already reported
+					c.errorf(values[i].Pos(), diag.Type, "%s is not constant", exprStr(values[i]))
+				}
 				continue
 			}
 			if t != nil {
@@ -763,6 +765,12 @@ func (c *checker) checkCycle(tn *TypeName, path []*TypeName) {
 	walk(tn.Underlying)
 }
 
+// missingBasic explains Go's predeclared types GBC does not have.
+var missingBasic = map[string]string{
+	"float32":   "GBC has no float32 (use float64)",
+	"complex64": "its parts are float32, which GBC does not have (use complex128; docs/design/0053-complex-numbers.md)",
+}
+
 // typ resolves a type expression.
 func (c *checker) typ(e ast.Expr) *Type {
 	switch e := e.(type) {
@@ -772,6 +780,10 @@ func (c *checker) typ(e ast.Expr) *Type {
 		}
 		o := c.scope.Lookup(e.Name)
 		if o == nil {
+			if why := missingBasic[e.Name]; why != "" {
+				c.errorf(e.Pos(), diag.Unsupported, "%s is not supported by GBC: %s", e.Name, why)
+				return TInvalid
+			}
 			c.errorf(e.Pos(), diag.Type, "undefined type: %s", e.Name)
 			return TInvalid
 		}

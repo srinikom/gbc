@@ -31,9 +31,11 @@ const (
 	Uint32
 	Uint64
 	Float64
+	Complex128 // docs/design/0053-complex-numbers.md
 	String
 	UntypedInt
 	UntypedFloat
+	UntypedComplex
 	UntypedRune
 	UntypedString
 	UntypedBool
@@ -349,26 +351,28 @@ var (
 
 	TBool = basic(Bool)
 	// TDeferList is the type of a function's deferred-call list (0022).
-	TDeferList = &Type{Kind: DeferList}
-	TInt       = basic(Int)
-	TInt8      = basic(Int8)
-	TInt16     = basic(Int16)
-	TInt32     = basic(Int32)
-	TInt64     = basic(Int64)
-	TUint      = basic(Uint)
-	TUint8     = basic(Uint8)
-	TUint16    = basic(Uint16)
-	TUint32    = basic(Uint32)
-	TUint64    = basic(Uint64)
-	TFloat64   = basic(Float64)
-	TString    = basic(String)
-	TUInt      = basic(UntypedInt)
-	TUFloat    = basic(UntypedFloat)
-	TURune     = basic(UntypedRune)
-	TUString   = basic(UntypedString)
-	TUBool     = basic(UntypedBool)
-	TUNil      = basic(UntypedNil)
-	TInvalid   = basic(Invalid)
+	TDeferList  = &Type{Kind: DeferList}
+	TInt        = basic(Int)
+	TInt8       = basic(Int8)
+	TInt16      = basic(Int16)
+	TInt32      = basic(Int32)
+	TInt64      = basic(Int64)
+	TUint       = basic(Uint)
+	TUint8      = basic(Uint8)
+	TUint16     = basic(Uint16)
+	TUint32     = basic(Uint32)
+	TUint64     = basic(Uint64)
+	TFloat64    = basic(Float64)
+	TComplex128 = basic(Complex128)
+	TString     = basic(String)
+	TUInt       = basic(UntypedInt)
+	TUFloat     = basic(UntypedFloat)
+	TUComplex   = basic(UntypedComplex)
+	TURune      = basic(UntypedRune)
+	TUString    = basic(UntypedString)
+	TUBool      = basic(UntypedBool)
+	TUNil       = basic(UntypedNil)
+	TInvalid    = basic(Invalid)
 	// TAny is the empty interface any (the type of recover()).
 	TAny  = &Type{Kind: Iface}
 	TVoid = &Type{Kind: Tuple}
@@ -648,12 +652,16 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "uint64"
 	case Float64:
 		return "float64"
+	case Complex128:
+		return "complex128"
 	case String:
 		return "string"
 	case UntypedInt:
 		return "untyped int"
 	case UntypedFloat:
 		return "untyped float"
+	case UntypedComplex:
+		return "untyped complex"
 	case UntypedRune:
 		return "untyped rune"
 	case UntypedString:
@@ -808,7 +816,14 @@ func IsFloat(t *Type) bool {
 	t = Under(t)
 	return t != nil && (t.Kind == Float64 || t.Kind == UntypedFloat)
 }
-func IsNumeric(t *Type) bool { return IsInteger(t) || IsFloat(t) }
+
+// IsComplex reports whether t is complex128 or an untyped complex
+// constant (docs/design/0053-complex-numbers.md).
+func IsComplex(t *Type) bool {
+	t = Under(t)
+	return t != nil && (t.Kind == Complex128 || t.Kind == UntypedComplex)
+}
+func IsNumeric(t *Type) bool { return IsInteger(t) || IsFloat(t) || IsComplex(t) }
 func IsString(t *Type) bool {
 	t = Under(t)
 	return t != nil && (t.Kind == String || t.Kind == UntypedString)
@@ -847,6 +862,8 @@ func Default(t *Type) *Type {
 		return TInt
 	case UntypedFloat:
 		return TFloat64
+	case UntypedComplex:
+		return TComplex128
 	case UntypedRune:
 		return TInt32
 	case UntypedString:
@@ -866,8 +883,8 @@ func IsCopy(t *Type) bool {
 			return false
 		}
 		return IsCopy(t.Name.Underlying)
-	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float64,
-		UntypedInt, UntypedFloat, UntypedRune, UntypedBool:
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float64, Complex128,
+		UntypedInt, UntypedFloat, UntypedComplex, UntypedRune, UntypedBool:
 		return true
 	case Ref, View:
 		return true
@@ -1074,7 +1091,7 @@ func IsMap(t *Type) bool {
 	return u != nil && u.Kind == Map
 }
 
-func IsOrdered(t *Type) bool { return IsNumeric(t) || IsString(t) }
+func IsOrdered(t *Type) bool { return IsInteger(t) || IsFloat(t) || IsString(t) }
 
 // StructOf returns the struct type underlying t, or nil.
 func StructOf(t *Type) *Type {

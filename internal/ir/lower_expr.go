@@ -806,6 +806,14 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			args = append(args, b.expr(a))
 		}
 		return &Builtin{Name: ci.Name, Args: args, Type: t}
+	case "complex", "real", "imag":
+		// docs/design/0053-complex-numbers.md decision 4 (constant
+		// calls were folded by the checker)
+		var args []Operand
+		for _, a := range e.Args {
+			args = append(args, b.expr(a))
+		}
+		return &Builtin{Name: ci.Name, Args: args, Type: t}
 	}
 	panic("ir: unexpected builtin " + ci.Name)
 }

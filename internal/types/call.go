@@ -357,7 +357,13 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 			}
 			v = constant.ToInt(v)
 		} else if IsFloat(tu) {
+			if v.Kind() == constant.Complex && constant.ToFloat(v).Kind() == constant.Unknown {
+				c.errorf(a.Pos(), diag.Type, "cannot convert %s (constant %s) to %s: truncated", exprStr(a), v, t)
+				return invalid
+			}
 			v = constant.ToFloat(v)
+		} else if IsComplex(tu) {
+			v = constant.ToComplex(v)
 		}
 		if !c.representable(a, v, t) {
 			return invalid
@@ -389,7 +395,8 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 	}
 	switch {
 	case IdenticalIgnoreTags(xu, tu):
-	case IsNumeric(xu) && IsNumeric(tu):
+	case IsNumeric(xu) && IsNumeric(tu) && IsComplex(xu) == IsComplex(tu):
+		// complex converts only to complex (0053 decision 6)
 	case IsString(tu) && IsInteger(xu):
 		// string(rune)
 	case IsString(tu) && (xu.Kind == Slice || IsView(xu)) && (Identical(xu.Elem, TUint8) || Identical(xu.Elem, TInt32)):
@@ -849,6 +856,10 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 		}
 		c.mapKey(e.Args[1], Under(t), nil)
 		return TV{Mode: NoValue, Type: TVoid}
+	case "complex":
+		return c.complexBuiltin(e)
+	case "real", "imag":
+		return c.realImag(e, name)
 	case "min", "max":
 		if !c.nargs(e, name, 1, -1) {
 			return invalid
@@ -875,6 +886,10 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			if !c.assign(a, tvs[i], t, "argument to "+name) {
 				return invalid
 			}
+		}
+		if IsComplex(t) {
+			c.errorf(e.Pos(), diag.Type, "invalid argument: %s values cannot be ordered (argument to %s)", t, name)
+			return invalid
 		}
 		if !IsOrdered(t) || IsString(t) {
 			c.errorf(e.Pos(), diag.Type, "%s requires numeric arguments", name)
@@ -1211,7 +1226,7 @@ func (v Verb) Operands() int {
 }
 
 // ParseFormat splits a constant format string into verbs. Supported verbs:
-// %v %d %s %t %f %g %e %x %X %c %q %b %o %U %T %w %%; flags - + 0 space #
+// %v %d %s %t %f %F %g %e %x %X %c %q %b %o %U %T %w %%; flags - + 0 space #
 // (%#v: Go syntax);
 // width and .precision, either may be * (docs/design/0024-go-compat-gaps.md).
 func ParseFormat(f string) ([]Verb, string) {
@@ -1268,7 +1283,7 @@ func ParseFormat(f string) ([]Verb, string) {
 		if i >= len(f) {
 			return nil, "ends in the middle of a verb"
 		}
-		if strings.IndexByte("vdstfgeEGxXcqboUTwp", f[i]) < 0 {
+		if strings.IndexByte("vdstfFgeEGxXcqboUTwp", f[i]) < 0 {
 			if f[i] < ' ' || f[i] >= 0x7f {
 				return nil, "has unsupported verb %" + strconv.QuoteRune(rune(f[i]))
 			}
@@ -1340,4 +1355,95 @@ func (c *checker) noteHelper(callee *Func) {
 	if callee != nil && callee.Helper && c.fn != nil && c.fn.Lit == nil {
 		c.fn.CallSite = true
 	}
+}
+
+// complexBuiltin checks complex(r, i) (docs/design/0053-complex-numbers.md
+// decision 4): two float64 operands make a complex128; two untyped
+// constants make an untyped complex constant; an untyped operand takes
+// the other operand's type.
+func (c *checker) complexBuiltin(e *ast.CallExpr) TV {
+	if !c.nargs(e, "complex", 2, 2) {
+		return invalid
+	}
+	x := c.expr(e.Args[0], nil)
+	y := c.expr(e.Args[1], nil)
+	if x.Type.Kind == Invalid || y.Type.Kind == Invalid || !c.isValue(e.Args[0], x) || !c.isValue(e.Args[1], y) {
+		return invalid
+	}
+	realConst := func(a ast.Expr, v TV) bool {
+		if !IsNumeric(v.Type) || constant.ToFloat(v.Val).Kind() == constant.Unknown {
+			c.errorf(a.Pos(), diag.Type, "invalid argument: %s (untyped constant %s) must be a real number", exprStr(a), v.Val)
+			return false
+		}
+		return true
+	}
+	if IsUntyped(x.Type) && IsUntyped(y.Type) {
+		if x.Mode == Constant && y.Mode == Constant {
+			if !realConst(e.Args[0], x) || !realConst(e.Args[1], y) {
+				return invalid
+			}
+			v := constant.BinaryOp(constant.ToFloat(x.Val), token.ADD, constant.MakeImag(constant.ToFloat(y.Val)))
+			return TV{Mode: Constant, Type: TUComplex, Val: v}
+		}
+		x = c.convert(e.Args[0], x, TFloat64)
+		y = c.convert(e.Args[1], y, TFloat64)
+	} else if IsUntyped(x.Type) {
+		x = c.convert(e.Args[0], x, y.Type)
+	} else if IsUntyped(y.Type) {
+		y = c.convert(e.Args[1], y, x.Type)
+	}
+	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
+		return invalid
+	}
+	if !Identical(x.Type, y.Type) {
+		c.errorf(e.Pos(), diag.Type, "invalid operation: %s (mismatched types %s and %s)", exprStr(e), x.Type, y.Type)
+		return invalid
+	}
+	if !IsFloat(x.Type) {
+		c.errorf(e.Pos(), diag.Type, "invalid argument: arguments have type %s, expected floating-point", x.Type)
+		return invalid
+	}
+	if x.Mode == Constant && y.Mode == Constant {
+		v := constant.BinaryOp(constant.ToFloat(x.Val), token.ADD, constant.MakeImag(constant.ToFloat(y.Val)))
+		return TV{Mode: Constant, Type: TComplex128, Val: v}
+	}
+	return TV{Mode: Value, Type: TComplex128}
+}
+
+// realImag checks real(c) and imag(c): the parts of a complex128 are
+// float64 values; of an untyped numeric constant, untyped float
+// constants (0053 decision 4).
+func (c *checker) realImag(e *ast.CallExpr, name string) TV {
+	if !c.nargs(e, name, 1, 1) {
+		return invalid
+	}
+	a := e.Args[0]
+	x := c.expr(a, nil)
+	if x.Type.Kind == Invalid || !c.isValue(a, x) {
+		return invalid
+	}
+	part := func(v constant.Value) constant.Value {
+		cv := constant.ToComplex(v)
+		if name == "real" {
+			return constant.ToFloat(constant.Real(cv))
+		}
+		return constant.ToFloat(constant.Imag(cv))
+	}
+	if IsUntyped(x.Type) && x.Mode == Constant && IsNumeric(x.Type) {
+		return TV{Mode: Constant, Type: TUFloat, Val: part(x.Val)}
+	}
+	if IsUntyped(x.Type) {
+		x = c.defaultType(a, x)
+		if x.Type.Kind == Invalid {
+			return invalid
+		}
+	}
+	if !IsComplex(x.Type) {
+		c.errorf(a.Pos(), diag.Type, "invalid argument: %s (type %s) is not a complex number", exprStr(a), x.Type)
+		return invalid
+	}
+	if x.Mode == Constant {
+		return TV{Mode: Constant, Type: TFloat64, Val: part(x.Val)}
+	}
+	return TV{Mode: Value, Type: TFloat64}
 }

@@ -71,6 +71,8 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 		return fmt.Sprintf("gbc_fmt_int(%s, (int64_t)%s, %v, %s);", buf, v, types.IsUnsigned(u), fmtp)
 	case types.IsFloat(u):
 		return fmt.Sprintf("gbc_fmt_float(%s, %s, %s);", buf, v, fmtp)
+	case types.IsComplex(u):
+		return fmt.Sprintf("gbc_fmt_complex(%s, %s, %s, %s);", buf, v, fmtp, cString(g.goName(t)))
 	case types.IsString(u):
 		return fmt.Sprintf("gbc_fmt_string(%s, &%s, %s);", buf, v, fmtp)
 	}
@@ -216,6 +218,8 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			v := val(i)
 			if types.IsFloat(o.Type) {
 				fmt.Fprintf(&b, "gbc_print_float(&_fb, %s); ", v)
+			} else if types.IsComplex(o.Type) {
+				fmt.Fprintf(&b, "gbc_print_complex(&_fb, %s); ", v)
 			} else {
 				b.WriteString(f.fmtValue("&_fb", v, o.Type, "&gbc_fmt_v") + " ")
 			}
