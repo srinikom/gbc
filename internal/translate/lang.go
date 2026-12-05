@@ -55,6 +55,20 @@ var gbcOnlyNames = map[string]bool{
 // names are resolved and only free identifiers remain in
 // ast.File.Unresolved.
 func DetectLang(files []*ast.File) (Lang, token.Pos) {
+	first := token.NoPos
+	for _, u := range GBCSyntaxUses(files) {
+		if first == token.NoPos || u.Pos < first {
+			first = u.Pos
+		}
+	}
+	if first != token.NoPos {
+		return LangGBC, first
+	}
+	return LangGo, token.NoPos
+}
+
+// declaredNames is the package-level names the files declare.
+func declaredNames(files []*ast.File) map[string]bool {
 	declared := map[string]bool{}
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -77,13 +91,31 @@ func DetectLang(files []*ast.File) (Lang, token.Pos) {
 			}
 		}
 	}
-	first := token.NoPos
-	note := func(p token.Pos) {
-		if first == token.NoPos || p < first {
-			first = p
-		}
-	}
+	return declared
+}
+
+// A GBCSyntaxUse is the first GBC-only construct of one file: a name GBC
+// predeclares and Go does not (ref, mut, clone, ...), or & of a function
+// or basic literal.
+type GBCSyntaxUse struct {
+	File      *ast.File
+	Pos       token.Pos
+	Construct string // the name, "&func" or "&literal"
+}
+
+// GBCSyntaxUses lists, for each of one package's files that uses GBC
+// syntax, its first GBC-only construct (in file order). Names declared
+// anywhere in the package, or imported in the file, do not count.
+func GBCSyntaxUses(files []*ast.File) []GBCSyntaxUse {
+	declared := declaredNames(files)
+	var out []GBCSyntaxUse
 	for _, f := range files {
+		var u GBCSyntaxUse
+		note := func(p token.Pos, c string) {
+			if u.Pos == token.NoPos || p < u.Pos {
+				u = GBCSyntaxUse{File: f, Pos: p, Construct: c}
+			}
+		}
 		imported := map[string]bool{}
 		for _, s := range f.Imports {
 			if s.Name != nil {
@@ -94,23 +126,25 @@ func DetectLang(files []*ast.File) (Lang, token.Pos) {
 		}
 		for _, id := range f.Unresolved {
 			if gbcOnlyNames[id.Name] && !declared[id.Name] && !imported[id.Name] {
-				note(id.Pos())
+				note(id.Pos(), id.Name)
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.AND {
-				switch ast.Unparen(u.X).(type) {
-				case *ast.FuncLit, *ast.BasicLit:
-					note(u.Pos())
+			if x, ok := n.(*ast.UnaryExpr); ok && x.Op == token.AND {
+				switch ast.Unparen(x.X).(type) {
+				case *ast.FuncLit:
+					note(x.Pos(), "&func")
+				case *ast.BasicLit:
+					note(x.Pos(), "&literal")
 				}
 			}
 			return true
 		})
+		if u.Pos != token.NoPos {
+			out = append(out, u)
+		}
 	}
-	if first != token.NoPos {
-		return LangGBC, first
-	}
-	return LangGo, token.NoPos
+	return out
 }
 
 func lastElem(path string) string {

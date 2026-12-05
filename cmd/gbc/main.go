@@ -284,6 +284,7 @@ func main() {
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
 	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about, and list every directive that makes GBC behave differently from Go")
 	strictDirs := fs.Bool("strict", false, "Go input: a stale //gbc: directive is an error, not a warning")
+	gbcSyntax := fs.Bool("gbc-syntax", false, "GBC syntax outside a //go:build gbc file: no deprecation warning (M53)")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	work := fs.String("work", "", "build/run: keep the build directory (the C tree and objects) here")
 	tree := fs.String("tree", "", "emit-c: write the C tree (one file per Go file, headers per package) into this directory")
@@ -315,7 +316,7 @@ func main() {
 	}
 	// Go or GBC input (docs/design/0040-go-source-mode.md); check
 	// accepts a library package too (0031)
-	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare, Strict: *strictDirs}, Explain: *explainFlag}
+	gopts := gosrc.Options{Lang: *lang, Check: cmd == "check", Translate: translate.Options{Clone: *clone, RC: *rcShare, Strict: *strictDirs}, Explain: *explainFlag, GBCSyntax: *gbcSyntax}
 	if *trace {
 		gopts.Trace = os.Stderr // lowering cache hits and misses (M47 T12)
 	}

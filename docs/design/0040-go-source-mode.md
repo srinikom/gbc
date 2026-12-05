@@ -997,6 +997,35 @@ in docs/limitations.md. Counts are unchanged: 149 run fixtures (119 in
 `run`, 30 in `gbcsyntax/run`), 5 sched programs, 10 pkgs run modules, 1
 lib.
 
+### Untagged GBC syntax is deprecated (M53 T7, step 1, 2026-12-04)
+
+A file of the root package that uses GBC syntax outside a `//go:build
+gbc` file still compiles (as GBC), with one warning per file at its
+first GBC-only construct (`translate.GBCSyntaxUses`: a name GBC
+predeclares and Go does not, or `&` of a function or basic literal, as
+detection reads them):
+
+```
+$ gbc run prog.go
+prog.go:5:13: warning[gbc-syntax]: GBC syntax (ref) outside a //go:build gbc file is deprecated: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax silences this warning
+```
+
+It applies to `gbc check`, `build`, `run`, `emit-c` and `ir`, with
+`-lang=auto` and `-lang=gbc` alike; `-gbc-syntax` silences it (the
+benchmark scripts pass it, their programs are hand-written GBC). A file
+whose build constraint needs the `gbc` tag gets no warning, nor does a
+package detected as Go (its gbc-tagged twins included), nor GBC input
+written in plain Go syntax. Only the root package's files are checked:
+a GBC-syntax package it imports is compiled without a warning (it gets
+one when it is itself built or checked). The standard library is GBC
+compiled by the driver and is not affected. Test: `TestGBCSyntaxWarning`
+(internal/gosrc): the warning at the first construct of each file, with
+and without `-lang=gbc`, silenced, and none for a gbc-tagged file or Go
+input with a gbc-tagged twin.
+
+Step 2, the warning becoming an error, is the human's call (T7's
+description): not done; decision needed before it is scheduled.
+
 ### //gbc:shared (T8, 2026-12-03)
 
 `//gbc:shared` on a type makes every `*T` an `rc[cell[T]]` handle, as

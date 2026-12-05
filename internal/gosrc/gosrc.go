@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/scanner"
 	"go/token"
@@ -46,6 +47,9 @@ type Options struct {
 	// and of the enclosing function's signature (gbc -explain, M47 T14).
 	// Without it, errors show Go only.
 	Explain bool
+	// GBCSyntax silences the warning for GBC syntax outside a
+	// //go:build gbc file (gbc -gbc-syntax, M53 T7).
+	GBCSyntax bool
 }
 
 // Result is a compilation and how its input was read.
@@ -82,7 +86,11 @@ func Compile(paths []string, opts Options) *Result {
 		return failed(fmt.Sprintf("-lang must be auto, go or gbc, not %q", opts.Lang))
 	}
 	if lang == translate.LangGBC {
-		return &Result{Result: compileGBC(paths, nil, opts), Lang: lang}
+		r := &Result{Result: compileGBC(paths, nil, opts), Lang: lang}
+		if !opts.GBCSyntax {
+			r.Warnings = gbcSyntaxWarnings(paths)
+		}
+		return r
 	}
 	start := time.Now()
 	key := lowerCacheKey(paths, opts.Translate)
@@ -131,7 +139,11 @@ func FormatWarning(w translate.Diag) string {
 	if w.Pos.IsValid() {
 		pos = fmt.Sprintf("%s:%d:%d", w.Pos.Filename, w.Pos.Line, w.Pos.Column)
 	}
-	return pos + ": warning[" + diag.Translate + "]: " + w.Msg
+	cat := diag.Translate
+	if w.Cause != "" {
+		cat = w.Cause // gbc-syntax (M53 T7)
+	}
+	return pos + ": warning[" + cat + "]: " + w.Msg
 }
 
 // FormatDivergence renders a class-2 directive site:
@@ -307,6 +319,46 @@ func failed(msg string) *Result {
 	return &Result{Result: &driver.Result{Fset: fset, Diags: d, Timing: map[string]time.Duration{}}}
 }
 
+// gbcSyntaxWarnings warns, once per file of the root package, about GBC
+// syntax outside a //go:build gbc file (M53 T7 step 1: deprecated, to be
+// rejected later). The warning names the file's first GBC-only
+// construct; Go input with //gbc: directives, or a gbc-tagged file
+// beside a !gbc Go twin, replaces it.
+func gbcSyntaxWarnings(paths []string) []translate.Diag {
+	fset := token.NewFileSet()
+	files := parseRoot(fset, paths)
+	var out []translate.Diag
+	for _, u := range translate.GBCSyntaxUses(files) {
+		if gbcTagged(u.File) {
+			continue
+		}
+		out = append(out, translate.Diag{Pos: fset.Position(u.Pos), Msg: fmt.Sprintf("GBC syntax (%s) outside a //go:build gbc file is deprecated: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax silences this warning", u.Construct), Cause: "gbc-syntax"})
+	}
+	return out
+}
+
+// gbcTagged reports whether f's build constraint needs the gbc tag.
+func gbcTagged(f *ast.File) bool {
+	for _, g := range f.Comments {
+		if g.Pos() >= f.Package {
+			break
+		}
+		for _, c := range g.List {
+			if !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			x, err := constraint.Parse(c.Text)
+			if err != nil {
+				continue
+			}
+			with := x.Eval(func(tag string) bool { return tag == "gbc" })
+			without := x.Eval(func(string) bool { return false })
+			return with && !without
+		}
+	}
+	return false
+}
+
 // Detect reports the language -lang=auto reads paths in, without the
 // fallback to GBC for Go syntax that fails Go's type check (which M53
 // ends): the fixture harness compiles with it (M53 T6).
@@ -316,34 +368,41 @@ func Detect(paths []string) translate.Lang { return detect(paths) }
 // (without the gbc tag) and applies translate.DetectLang. Anything it
 // cannot read is left to the compiler to report: GBC.
 func detect(paths []string) translate.Lang {
+	files := parseRoot(token.NewFileSet(), paths)
+	if files == nil {
+		return translate.LangGBC
+	}
+	l, _ := translate.DetectLang(files)
+	return l
+}
+
+// parseRoot parses the root package's files as the go command selects
+// them (without the gbc tag; files given by name as they are), with
+// comments and object resolution; nil if any cannot be read.
+func parseRoot(fset *token.FileSet, paths []string) []*ast.File {
 	var names []string
 	for _, p := range paths {
 		st, err := os.Stat(p)
 		if err != nil {
-			return translate.LangGBC
+			return nil
 		}
 		if st.IsDir() {
 			ns, err := gofiles.List(p, false)
 			if err != nil {
-				return translate.LangGBC
+				return nil
 			}
 			names = append(names, ns...)
 		} else {
 			names = append(names, p)
 		}
 	}
-	if len(names) == 0 {
-		return translate.LangGBC
-	}
-	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, nil, parser.ParseComments)
 		if err != nil {
-			return translate.LangGBC
+			return nil
 		}
 		files = append(files, f)
 	}
-	l, _ := translate.DetectLang(files)
-	return l
+	return files
 }

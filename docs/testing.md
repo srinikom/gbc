@@ -18,6 +18,11 @@ README.md §Testing and `make help`. Fixture conventions:
   there is no fallback to GBC for Go syntax that fails Go's type check.
   Fixtures in Go with `//gbc:` directive lines are also built by
   `go vet`/`go build` (`TestGoStillBuilds`).
+  The harness ignores the deprecation warning for GBC syntax outside a
+  gbc-tagged file (M53 T7); `TestGBCSyntaxWarning` (internal/gosrc)
+  checks it: one warning per file at its first GBC-only construct, with
+  `-lang=auto` and `-lang=gbc`, silenced by `-gbc-syntax`, none for a
+  gbc-tagged file or Go input with a gbc-tagged twin.
 * `testdata/gbcsyntax/` (M53 P7) — the checker's tests of the GBC
   syntax, the escape-hatch dialect: programs whose rule only exists in
   GBC syntax or GBC library signatures, or a type rule Go enforces
