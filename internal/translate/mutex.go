@@ -45,6 +45,9 @@ type muRegion struct {
 	guard    string
 	read     bool       // RLock
 	early    []ast.Stmt // Unlocks in nested blocks of the region
+	// helper: the body of a //gbc:locked method, which runs with its
+	// caller's lock (locked.go, 0047 decision 5); lock and unlock are nil
+	helper *ast.FuncDecl
 }
 
 func isSyncType(ty types.Type, names ...string) bool {
@@ -156,6 +159,13 @@ func (t *translator) planMutexes() {
 						paired[list[j]] = true
 						if def2 {
 							r.from, r.to = list[j].End(), end
+							if !t.isFuncBody(n) {
+								// Go unlocks when the function returns,
+								// GBC's guard when its block ends (0047
+								// decision 7)
+								m := t.srcOf(list[j].(*ast.DeferStmt).Call.Fun.(*ast.SelectorExpr).X)
+								t.errorf(list[j].Pos(), "defer %s.%s() in a nested block holds %s until the function returns in Go, but GBC's lock ends with the block: lock in the function's top-level block, or call %s.%s() at the end of this block", m, want, m, m, want)
+							}
 						} else {
 							r.from, r.to = s.End(), list[j].Pos()
 						}
@@ -239,7 +249,7 @@ func (t *translator) inRegion(p *mutexPlan, pos token.Pos) *muRegion {
 	}
 	for _, q := range plans {
 		for _, r := range q.regions {
-			if r.from <= pos && pos < r.to && t.fileIndex(r.lock.Pos()) == t.fileIndex(pos) {
+			if r.from <= pos && pos < r.to && t.fileIndex(r.from) == t.fileIndex(pos) {
 				return r
 			}
 		}
@@ -326,7 +336,7 @@ func (t *translator) planGuarded(p *mutexPlan) {
 		}
 	default:
 		for _, r := range p.regions {
-			ast.Inspect(t.files[t.fileIndex(r.lock.Pos())], func(n ast.Node) bool {
+			ast.Inspect(t.files[t.fileIndex(r.from)], func(n ast.Node) bool {
 				id, ok := n.(*ast.Ident)
 				if !ok || id.Pos() < r.from || id.Pos() >= r.to {
 					return true
@@ -376,7 +386,11 @@ func (t *translator) planGuarded(p *mutexPlan) {
 		p.tname = t.freshTypeName(p.mu.Name() + "Guarded")
 	}
 	for _, r := range p.regions {
-		r.guard = t.freshName(r.lock, "g")
+		if r.helper != nil {
+			r.guard = t.freshName(r.helper, "g")
+		} else {
+			r.guard = t.freshName(r.lock, "g")
+		}
 	}
 }
 
@@ -397,12 +411,13 @@ func (t *translator) freshTypeName(base string) string {
 // genMutexes rewrites declarations, regions and accesses for one file.
 func (t *translator) genMutexes(f *ast.File) {
 	fi := t.fileIndex(f.Pos())
+	t.checkHeldLocks(fi)
 	for _, p := range t.mutexList() {
 		if len(p.guarded) == 0 {
 			continue
 		}
 		for _, r := range p.regions {
-			if t.fileIndex(r.lock.Pos()) != fi {
+			if t.fileIndex(r.from) != fi || r.helper != nil {
 				continue
 			}
 			lock := "Lock"
@@ -856,4 +871,14 @@ func (t *translator) mutexList() []*mutexPlan {
 	}
 	sort.Slice(ps, func(i, j int) bool { return ps[i].mu.Pos() < ps[j].mu.Pos() })
 	return ps
+}
+
+// isFuncBody: n is the top-level block of a function declaration or
+// literal.
+func (t *translator) isFuncBody(n ast.Node) bool {
+	switch t.parent[n].(type) {
+	case *ast.FuncDecl, *ast.FuncLit:
+		return true
+	}
+	return false
 }

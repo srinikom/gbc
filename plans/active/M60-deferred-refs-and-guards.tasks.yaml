@@ -39,7 +39,14 @@ tasks:
       - "translate fail fixture: an inferred mutex whose region calls a helper (direct, method, closure) that reads the guarded data is rejected at the call (decision 6); the existing sync fixtures still translate"
       - "a reference into guarded data used after Unlock, and a deferred call borrowing guarded data across a later write, are rejected with messages naming the mutex and the field, not _g (fail fixture)"
       - "existing translate fixtures and goldens unchanged except where the new rules apply"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "decision 7 (mutex.go, planMutexes): a Lock paired with a deferred Unlock in a block that is not a function's top-level block is 'defer s.mu.Unlock() in a nested block holds s.mu until the function returns in Go, but GBC's lock ends with the block: lock in the function's top-level block, or call s.mu.Unlock() at the end of this block'. testdata/translate/fail/held_locks.go: inside an if and a for loop rejected; inside a function literal's top-level block accepted (TestTranslateFail/held_locks PASS)"
+      - "decision 6 (internal/translate/heldlocks.go, checkHeldLocks from genMutexes): implicit lock sites of an inferred mutex (accesses to its data outside its regions); for a field mutex, methods reaching one through their own receiver (directly or through further methods on it) called on the region's receiver; for a package-level or local mutex, any call reaching one through relock.go's call graph (function values limited to literals and functions used as values). held_locks.go: s.totalLocked() under defer Unlock, s.viaOther() (through another method) and count() under a package-level mutex rejected; o.totalLocked() on another value and explicit re-locking not reported. The existing sync fixtures still translate (go test ./internal/translate ok, below)"
+      - "decision 8 (internal/translate/guardnames.go, unguard in explain): GBC messages naming a guard variable are rewritten: 'cannot move out of _g2 because it is borrowed' -> 'cannot unlock a.mu while a reference into the data it guards is still used'; '_g.hist' -> 'a.hist'; '(*_g4)' -> the guarded variable. testdata/fail/guards_borrow.go (Go): a pointer into a //gbc:guards field used after Unlock, a deferred call borrowing a guarded slice across a later append, a pointer into a guarded package-level slice used after Unlock: TestFailFixtures/guards_borrow PASS"
+      - "on the T3-only tree (checkout of the index): go test ./internal/translate ok; go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat|TestGBCSyntaxRunFixtures|TestGBCSyntaxFailFixtures|TestPkgRunFixtures|TestPkgFailFixtures' ok; go test ./internal/gosrc ok (TestGuards, TestSharedSync; with /usr/bin first in PATH: the linuxbrew cc fails the sanitizer links); go build ./..., go vet ./internal/translate, gofmt clean. Full make check: coordinator, on merge"
   - id: T4
     description: "//gbc:locked mu on a method: guarded fields accessed through the caller's guard, passed as a hidden parameter (0047 decision 5)"
     deps: [T3]

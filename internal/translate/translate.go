@@ -818,6 +818,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		return Diag{Pos: d.pos, Msg: d.cat + ": " + d.msg, Cause: d.cat}
 	}
 	pos := t.goPos(outs, d.file, d.off)
+	d.msg = t.unguard(d.msg) // no guard variables in messages (0047)
 	d.msg = t.goAdvice(d.msg, pos)
 	msg := "cannot translate: " + d.msg
 	var fix Fix
