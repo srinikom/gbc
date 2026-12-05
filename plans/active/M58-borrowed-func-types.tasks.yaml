@@ -60,7 +60,15 @@ tasks:
       - "run fixture in Go: a lookup callback returning a pointer into its argument; output equals go run"
       - "fail fixture in Go: a callback returning a pointer to its own local or captured owned data that the caller keeps after the source changes"
       - "docs: directives.md, 0048 notes"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/funcspecs.go: specParam takes result modes (fnSpec.results, parameter rules), specType renders them, genLitResults gives literal arguments the borrowed result type and lends their returns (adaptArg), planSpecFuncs adopts named functions for result specs too (mut results marked written in their refFunc); the calling function needs no change (GBC types the call result as a borrow, 0008)"
+      - "run fixture testdata/run/func_spec_results.go (gocompat, + .out): func(ref)ref lookup returning &it.Qty, func(mut)mut written through, func(ref)view returning it.Tags, a literal returning a captured fallback, named callbacks qty and qtyToRaise, early return (longest), recovered panic in a callback; gbc run -leakcheck output equals go run (diff empty)"
+      - "fail fixture testdata/fail/func_spec_results.go (6 annotations on 5 lines: writing the element while the result lives, two mutable results at once (closure and slice), a literal returning its own local, a mutable result from a shared argument); translate/fail/func_specs_bad.go: the T4 'not supported' case replaced by a result mode on an int"
+      - "go test ./internal/directive ./internal/translate ok (194 s); go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat|TestGBCSyntaxFailFixtures' ok (100 s); go vet ./... ok; gofmt clean (after a field-alignment fix); make roadmap-check ok. Translator-only: no sanitize. Full make check: coordinator, on merge"
+      - "docs: directives.md (result modes), 0048 T4 notes, limitations.md (borrowed results lifted), testing.md (run 136, fail 66/286)"
   - id: T5
     description: "Thread-safe borrowed interfaces (0048 decision 5): GBC ref[I, sync] (Send and Sync; lent from a Sync value, an owned interface or another thread-safe reference; never from ref[I] or mut[I]); //gbc:param w=sync and inference for interface parameters captured by wg.Go in Go input"
     deps: [T1, T3]

@@ -509,7 +509,7 @@ each(xs, k)                                          // error[send]: it calls cb
   `//gbc:param` validation); `internal/translate/funcspecs.go` checks a
   spec against the parameter's Go type (`specParam`: not a function,
   arity, a mode the position's type cannot take, a variadic position,
-  results until T4, a function used as a value), records it
+  a function used as a value), records it
   (`translator.fnSpecs`), renders the GBC type (`specType`, used by
   `genFields` and, for interface methods, `genInterfaces`; an interface
   method's spec is given to every implementation in the program,
@@ -547,6 +547,23 @@ each(xs, k)                                          // error[send]: it calls cb
   (a literal writing a capture, one capturing a `//gbc:shared` value, a
   plain parameter passed on), `testdata/translate/sync_callbacks.go`
   (golden).
+* **T4 (decisions 1-2, borrowed results).** `specParam` takes result
+  modes with the parameter rules (`fnSpec.results`); `specType` renders
+  them (`func(it ref[Item]) ref[int]`). The function calling the
+  parameter needs nothing new: GBC types the call's result as a borrow
+  of the arguments and the closure (0008), so a write to the element or
+  a second mutable call while it lives is rejected. `genLitResults`
+  gives a literal argument the borrowed result type and lends its
+  returns with `adaptArg` (`return mut(it.Qty)`, `it.Tags[:]`); GBC
+  rejects a return of the literal's own local. `planSpecFuncs` also
+  adopts named functions for specs with results (their result's borrow
+  is inferred by 0025; a `mut` result is marked written in its
+  `refFunc`). Fixtures: `testdata/run/func_spec_results.go` (gocompat:
+  `func(ref)ref`, `func(mut)mut`, `func(ref)view`, a capture returned,
+  named callbacks, early return, recovered panic),
+  `testdata/fail/func_spec_results.go` (a write while the result lives,
+  two mutable results, a returned local, a mutable result from a shared
+  argument).
 
 ## Unresolved questions
 

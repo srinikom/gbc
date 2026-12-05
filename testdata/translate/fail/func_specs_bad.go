@@ -22,8 +22,8 @@ func refOnSlice(f func(xs []int)) {}
 //gbc:param f=func(_,ref) // CANNOT "rest is variadic; only _ applies"
 func variadic(f func(a *int, rest ...int)) {}
 
-//gbc:param f=func(ref)ref // CANNOT "borrowed results in func specs are not supported yet (M58 T4)"
-func result(f func(x *int) *int) {}
+//gbc:param f=func(_)ref // CANNOT "the result (int) is passed by value in GBC; only _ or own applies"
+func result(f func(x *int) int) {}
 
 //gbc:param f=func(_)(_,_) // CANNOT "f has 1 result(s), the spec gives 2"
 func results(f func(x *int) int) {}

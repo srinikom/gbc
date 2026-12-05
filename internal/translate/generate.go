@@ -345,6 +345,7 @@ func (t *translator) genSignatures(f *ast.File) {
 	// function literals: parameters keep Go types (owned), except
 	// library callbacks (callbacks.go)
 	t.genLitSignatures(f)
+	t.genLitResults(f)
 	t.genFuncAdapters(f)
 }
 

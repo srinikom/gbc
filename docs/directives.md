@@ -124,6 +124,11 @@ does `bump` when it is used as a value only for parameters with the same
 spec. A callback that keeps the borrow (`last = it`, `append(all, it)`,
 a goroutine capturing it) is rejected, as is a write through a `ref`
 position. On an interface method the spec binds every implementation.
+A result mode lends the callback's result (`//gbc:param
+key=func(ref)ref` for `key func(it *Item) *int`): the literal's result
+becomes `ref[int]`, what it returns must be data of its arguments or
+captures (never its own local), and the function calling `key` cannot
+change the element while the result is in use.
 Without the directive, `gbc translate` suggests it where a helper passes
 `&items[i]` to its callback.
 
@@ -149,8 +154,8 @@ function is accepted; a literal writing a captured variable, capturing
 a `//gbc:shared` value, or a plain function parameter passed on is
 rejected (the last with a suggestion to mark that parameter `sync`
 too). On an interface method, the directive binds every
-implementation. Borrowed results, nested function types and
-named function types are not supported yet (docs/limitations.md).
+implementation. Nested function types and named function types are not
+supported yet (docs/limitations.md).
 
 ### Consuming receivers: `//gbc:recv own`
 

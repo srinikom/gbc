@@ -22,8 +22,11 @@ import (
 // fnSpec is a func spec resolved against the parameter's signature.
 type fnSpec struct {
 	params []mode // one per parameter of the function type
-	sync   bool   // func(sync, ...): thread-safe (0048 decision 3)
-	src    string // as written
+	// results: one per result when the spec gives any borrowed (T4),
+	// else nil
+	results []mode
+	sync    bool   // func(sync, ...): thread-safe (0048 decision 3)
+	src     string // as written
 	// inferred: thread-safe because a wg.Go goroutine captures it, not
 	// by a directive (0048 decision 4); -pin writes it
 	inferred bool
@@ -69,15 +72,30 @@ func (t *translator) specParam(d directive.Directive, fn *types.Func, v *types.V
 			}
 			out.params[i] = pm
 		}
-		for _, m := range sp.Results {
-			if m != "_" {
-				t.dirErrorf(d, "borrowed results in func specs are not supported yet (M58 T4)")
-				return
-			}
-		}
 		if sp.Results != nil && len(sp.Results) != sig.Results().Len() {
 			t.dirErrorf(d, "%s has %d result(s), the spec gives %d", v.Name(), sig.Results().Len(), len(sp.Results))
 			return
+		}
+		for i, m := range sp.Results {
+			if m == "_" {
+				continue
+			}
+			r := sig.Results().At(i)
+			if r.Name() == "" {
+				r = types.NewVar(r.Pos(), r.Pkg(), "the result", r.Type())
+			}
+			rm, msg := t.specMode(r, m, false)
+			if msg != "" {
+				t.dirErrorf(d, "%s", msg)
+				return
+			}
+			if rm == mOwned {
+				continue
+			}
+			if out.results == nil {
+				out.results = make([]mode, len(sp.Results))
+			}
+			out.results[i] = rm
 		}
 	}
 	if t.fnSpecs == nil {
@@ -137,6 +155,10 @@ func (t *translator) specType(sig *types.Signature, sp *fnSpec) string {
 	out := "func(" + strings.Join(ps, ", ") + ")"
 	var rs []string
 	for i := 0; i < sig.Results().Len(); i++ {
+		if sp.results != nil && sp.results[i] != mOwned {
+			rs = append(rs, t.paramType(sp.results[i], sig.Results().At(i).Type()))
+			continue
+		}
 		rs = append(rs, t.gbcType(sig.Results().At(i).Type()))
 	}
 	switch len(rs) {
@@ -208,7 +230,7 @@ func (t *translator) planSpecFuncs() {
 		if fd == nil || sig == nil || sig.Recv() != nil || sig.TypeParams() != nil || sig.Variadic() {
 			continue
 		}
-		var want []mode
+		var want, wantRes []mode // the result's borrow is inferred (0025); GBC compares it
 		ok := true
 		for _, id := range uses[fn] {
 			sp := t.argSpec(id)
@@ -217,8 +239,8 @@ func (t *translator) planSpecFuncs() {
 				break
 			}
 			if want == nil {
-				want = sp.params
-			} else if !equalModes(want, sp.params) {
+				want, wantRes = sp.params, sp.results
+			} else if !equalModes(want, sp.params) || !equalModes(wantRes, sp.results) {
 				ok = false
 				break
 			}
@@ -233,6 +255,13 @@ func (t *translator) planSpecFuncs() {
 		for i, v := range vars {
 			if v != nil && want[i] != mOwned {
 				t.pins[v] = want[i]
+			}
+		}
+		if rf := t.refFuncs[fn]; rf != nil {
+			for i, m := range wantRes {
+				if m == mMut || m == mMutView {
+					rf.results[i] = true // the spec lends it mutable
+				}
 			}
 		}
 		delete(t.valueFuncs, fn)
@@ -386,7 +415,7 @@ func (t *translator) implSpecs() {
 // argSpec returns the func spec of the parameter that the argument id is
 // passed to, when id is an argument of a call of a function of the
 // program whose parameter has one.
-func (t *translator) argSpec(id *ast.Ident) *fnSpec {
+func (t *translator) argSpec(id ast.Expr) *fnSpec {
 	var n ast.Node = id
 	for {
 		p, ok := t.parent[n].(*ast.ParenExpr)
@@ -576,6 +605,53 @@ func (t *translator) syncSpecHint(pos token.Pos, msg string) (string, Fix) {
 		return fix.add(t.fset.Position(pos)) + " to make " + v.Name() + " thread-safe (its callers' arguments are then checked)", fix
 	}
 	return "", Fix{}
+}
+
+// genLitResults gives a function literal passed to a parameter whose
+// func spec borrows results (func(ref)ref, T4) the borrowed result
+// types; GBC checks that what it returns is data of its arguments or
+// captures (0008).
+func (t *translator) genLitResults(f *ast.File) {
+	if len(t.fnSpecs) == 0 {
+		return
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		lit, ok := n.(*ast.FuncLit)
+		if !ok || lit.Type.Results == nil {
+			return true
+		}
+		sp := t.argSpec(lit)
+		if sp == nil || sp.results == nil {
+			return true
+		}
+		k := 0
+		for _, fl := range lit.Type.Results.List {
+			names := len(fl.Names)
+			if names == 0 {
+				names = 1
+			}
+			if names == 1 && k < len(sp.results) && sp.results[k] != mOwned {
+				t.replaceNode(fl.Type, t.paramType(sp.results[k], t.typeOf(fl.Type)))
+			}
+			k += names
+		}
+		ast.Inspect(lit.Body, func(m ast.Node) bool {
+			switch m := m.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.ReturnStmt:
+				if len(m.Results) == len(sp.results) {
+					for k, r := range m.Results {
+						if sp.results[k] != mOwned {
+							t.adaptArg(r, sp.results[k]) // lent like an argument
+						}
+					}
+				}
+			}
+			return true
+		})
+		return true
+	})
 }
 
 func equalModes(a, b []mode) bool {

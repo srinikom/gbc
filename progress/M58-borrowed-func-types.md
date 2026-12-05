@@ -5,7 +5,8 @@
 - T1 done: GBC thread-safe function values func(sync, ...) (types, IR, borrow checker; gbcsyntax run/fail fixtures; tsan green).
 - T2 done: translator func specs //gbc:param f=func(M,...) (functions, methods, interface methods); named callbacks adopt the spec; no copying adapter for mut or pointer positions.
 - T3 done: //gbc:param f=sync, func(...)+sync, and inference of func(sync, ...) for parameters a wg.Go literal captures; -pin writes it.
-- Next: T4 (borrowed results in func specs), T5 (ref[I, sync]).
+- T4 done: borrowed results in func specs (func(ref)ref, func(mut)mut, func(ref)view); literal returns lent; named callbacks adopted.
+- Next: T5 (ref[I, sync], GBC types + Go input), then T6 (stdlib; coordinate with M41).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -21,6 +22,7 @@
 - 2026-12-05 (T2): an interface method's func spec is given to every implementation in the program (implSpecs), like M49 pins; implementations in packages that do not import the interface are not covered (same as M49's unseen case).
 - 2026-12-05 (T3): inference also covers the go func() { defer wg.Done() ... }() form (it becomes wg.Go), and skips methods implementing any interface declared in the program, not only those whose interface method has a directive.
 - 2026-12-05 (T3): fixtures wg_func_values/shared_closures expected the goroutine-side error for a captured func parameter; with inference the error moves to callers, so those cases now reject a caller instead.
+- 2026-12-05 (T4): a named function adopted for a spec with a mut result has its refFunc result marked written, since refFuncs are planned before pins (planRefFuncs runs before planPins).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -45,3 +47,6 @@
 
 ### Session: 2026-12-05, T3 (delegated)
 - T3: inferSyncSpecs, syncSpecHint, apiPins for inferred sync; run/sync_callbacks (gocompat, tsan, sanitize), fail/sync_callbacks, translate/sync_callbacks golden; two older fail fixtures moved their func-parameter rejection to a caller. directive+translate (236 s), driver run/fail/gocompat, vet, gofmt green.
+
+### Session: 2026-12-05, T4 (delegated)
+- T4: result modes in func specs, genLitResults, named adoption with results; run/fail func_spec_results. directive+translate (194 s), driver run/fail/gocompat/gbcsyntax-fail (100 s), vet, gofmt green.

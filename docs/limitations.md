@@ -162,10 +162,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   (consuming receivers have a Go form since M57: `//gbc:recv own`;
   borrowed parameters of a function-typed parameter since M58:
   `//gbc:param f=func(mut)`, docs/design/0048-func-type-directives.md);
-  func specs do not yet give borrowed results or describe nested
-  function types, and named function types (`type Visitor func(...)`)
-  have no GBC form, so closures returning borrows and iterators yielding
-  references stay GBC; a named function used as a value both for a
+  func specs do not describe nested function types (iterators
+  yielding references), and named function types (`type Visitor func(...)`)
+  have no GBC form, so iterators yielding references stay GBC; a named function used as a value both for a
   `func(mut)` parameter (or a `ref` position of a pointer) and elsewhere
   is rejected rather than adapted (it would get a copy)
   (`//gbc:result borrows` and
