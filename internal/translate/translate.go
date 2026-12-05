@@ -433,6 +433,12 @@ type translator struct {
 	closerDefers   map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir     map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors    map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
+	// 0052 decisions 1-2 (zerofields.go): literals with view fields
+	// left empty, var declarations given an empty literal, runs of field
+	// assignments that initialize a declared struct
+	emptyFields    map[*ast.CompositeLit][]int
+	zeroDecls      map[*ast.ValueSpec]*borrowStruct
+	defInits       map[*ast.DeclStmt]*defInit
 	lifeResults    map[*types.Func]map[int]*lifeResult
 	lifeParams     map[*types.Var]mode                // view[T, a] / mutview[T, a] parameters
 	lifeParamNames map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)

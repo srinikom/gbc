@@ -1,0 +1,11 @@
+GBC decisions:
+  zero_fields.go:12: type Config struct{ limit int }
+  zero_fields.go:14: type event[a lifetime] struct { kind int; anchor view[byte, a]; tag view[byte, a]; value view[byte, a] }
+  zero_fields.go:21: func (e ref[event[a]]) show()
+  zero_fields.go:25: type cursor[a lifetime] struct { src view[byte, a]; cfg ref[Config, a]; pos int }
+  zero_fields.go:31: func (c mut[cursor[a]]) next() byte
+  zero_fields.go:37: type window[a lifetime] struct { data view[int, a]; n int }
+  zero_fields.go:42: func trace(s ref[string], v int) int
+  zero_fields.go:47: func main()
+
+ok: translates with no directives needed

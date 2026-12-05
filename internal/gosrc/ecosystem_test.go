@@ -171,7 +171,7 @@ var ecoKinds = []struct {
 	name string
 	re   *regexp.Regexp
 }{
-	{"borrowing-struct", regexp.MustCompile(` borrows and cannot |literal leaves \w+ unset; a borrowing field`)},
+	{"borrowing-struct", regexp.MustCompile(` borrows and cannot |literal leaves \w+ unset; a borrowing field|has no zero value \(var \w+\): set|has a zero value here \(var`)},
 	{"fmt-interface", regexp.MustCompile(`cannot translate: printing `)},
 	{"nil-reference", regexp.MustCompile(`GBC references are never nil|mismatched types ref\[.*\] and untyped nil`)},
 	{"move", regexp.MustCompile(`is used after it was moved|cannot move out of`)},

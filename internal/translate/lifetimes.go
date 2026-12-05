@@ -19,6 +19,12 @@ type borrowStruct struct {
 	obj    *types.TypeName
 	spec   *ast.TypeSpec
 	fields map[int]mode // borrowing field index -> mView / mMutView
+	// literals leaving borrowing fields unset and var declarations
+	// without a value (0052 decisions 1, 2; zerofields.go)
+	unset []unsetField
+	zeros []*ast.ValueSpec
+	// view fields given the empty view somewhere: gbcNone_S_f is declared
+	empty map[int]bool
 }
 
 // lifeResult is a method result that carries the receiver's lifetime.
@@ -33,6 +39,9 @@ type lifeResult struct {
 func (t *translator) planBorrowStructs() {
 	t.borrowStructs = map[*types.TypeName]*borrowStruct{}
 	t.lifeResults = map[*types.Func]map[int]*lifeResult{}
+	t.emptyFields = map[*ast.CompositeLit][]int{}
+	t.zeroDecls = map[*ast.ValueSpec]*borrowStruct{}
+	t.defInits = map[*ast.DeclStmt]*defInit{}
 	var cands []*borrowStruct
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -53,7 +62,7 @@ func (t *translator) planBorrowStructs() {
 				if !ok {
 					continue
 				}
-				bs := &borrowStruct{obj: obj, spec: ts, fields: map[int]mode{}}
+				bs := &borrowStruct{obj: obj, spec: ts, fields: map[int]mode{}, empty: map[int]bool{}}
 				for i := 0; i < st.NumFields(); i++ {
 					fty := st.Field(i).Type()
 					if st.Field(i).Embedded() {
@@ -133,12 +142,20 @@ func (t *translator) planBorrowStructs() {
 			}
 			t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})
 		}
+		// its unset fields and zero values are reported too (with the
+		// field modes known so far)
+		borrowed := map[int]bool{}
+		for _, b := range a.borrows {
+			borrowed[t.storeField(b, a.bs)] = true
+		}
+		t.planZeroFieldsOf(a.bs, borrowed)
 	}
 	t.planFieldLifes()
 	if len(t.borrowStructs) == 0 {
 		return
 	}
 	t.planFieldWrites()
+	t.planZeroFields()
 	t.planLifeResults()
 	t.planLifeParams()
 	t.planCtorParams()
@@ -367,8 +384,8 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		fi int
 	}
 	var owns []owning
-	var unset []borrowProblem
 	var problems []borrowProblem
+	bs.unset, bs.zeros = nil, nil
 	add := func(pos token.Pos, slice bool, format string, args ...any) {
 		problems = append(problems, borrowProblem{pos: pos, slice: slice, msg: fmt.Sprintf(format, args...)})
 	}
@@ -489,8 +506,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					if v, has := set[i]; has {
 						store(v, i)
 					} else {
-						unset = append(unset, borrowProblem{pos: n.Pos(), slice: bs.fields[i] == mView,
-							msg: fmt.Sprintf("%s literal leaves %s unset; a borrowing field must refer to something", name, st.Field(i).Name())})
+						// decided once field modes are known (0052
+						// decision 1, planZeroFields)
+						bs.unset = append(bs.unset, unsetField{lit: n, fi: i})
 					}
 				}
 			case *ast.AssignStmt:
@@ -506,7 +524,11 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 			case *ast.ValueSpec:
 				for _, nm := range n.Names {
 					if v, isVar := t.info.Defs[nm].(*types.Var); isVar && isValS(v.Type()) && len(n.Values) == 0 {
-						add(nm.Pos(), allSlices, "%s has a zero value here (var %s); a borrowing struct must be built with its fields set", name, nm.Name)
+						if t.global(v) || len(n.Names) != 1 {
+							add(nm.Pos(), allSlices, "%s has a zero value here (var %s); a borrowing struct must be built with its fields set", name, nm.Name)
+						} else {
+							bs.zeros = append(bs.zeros, n) // 0052 decisions 1, 2
+						}
 					}
 				}
 			case *ast.BinaryExpr:
@@ -597,7 +619,6 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 			}
 		}
 	}
-	a.problems = append(a.problems, unset...)
 	a.problems = append(a.problems, problems...)
 	sort.SliceStable(a.problems, func(i, j int) bool { return a.problems[i].pos < a.problems[j].pos })
 	return a
@@ -1198,8 +1219,10 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				}
 				k += n
 			}
+			t.genEmptyArrays(gd, ts, bs)
 		}
 	}
+	t.genZeroFields(f)
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CompositeLit:

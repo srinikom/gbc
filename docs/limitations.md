@@ -128,7 +128,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   * a result borrowing a variadic parameter;
   * references returned by closures, interface methods or `func` types;
   * a borrowing struct inside another struct, or declared without a
-    value;
+    value (`var s S`) when a written slice field or a pointer field is
+    not set by the field assignments right after the declaration; a
+    literal leaving such a field unset (read-only slice fields left
+    unset are empty views since M68, 0052 decisions 1-2);
   * a `*T` result that borrows no parameter (an owning pointer in Go
     input);
   * borrows of struct-valued map entries returned from a function, and

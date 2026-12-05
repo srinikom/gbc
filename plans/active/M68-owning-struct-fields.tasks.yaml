@@ -8,7 +8,17 @@ tasks:
       - "translate fail fixture: a mutview or ref field left unset, a use or method call before the last field is set, a field assignment reading s; each with the message naming the unset field"
       - "adversarial: the empty view is never writable (a write through an unset field that is a mutview stays rejected)"
       - "survey table: first-gate diagnostics of the seven surveyed packages after the task"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/zerofields.go (new): unset read-only slice fields of borrowing structs are the empty view of var gbcNone_S_f [0]T declared after the struct; var s S becomes var s = S{f: gbcNone_S_f[:], ...} when every borrowing field can be empty, else the field assignments right after it become one literal s := S{f: e, ...} (0052 decisions 1, 2). lifetimes.go: analyzeBorrowing records unset fields and zero declarations, planZeroFields decides them after planFieldWrites; rejected structs still report theirs"
+      - "translate fixture testdata/translate/zero_fields.go (+ .gbc.golden, .report.golden): literals leaving view fields unset, var w window with only a view field, var c cursor filled by c.cfg = &cfg (a ref field) with the view field empty, then assignments whose evaluation order is printed (trace). TestTranslateRun/zero_fields PASS (output equals go run, translated twice identically)"
+      - "translate fail fixture testdata/translate/fail/zero_fields.go: a written slice field left unset (no empty mutable view), a pointer field left unset, var e Early used (fmt.Println) before e.cfg is set, var s Self whose assignment reads s, var t, u Two (several names): 6 CANNOT annotations; testdata/translate/fail/borrowing.go loses its Pair and Cur cases (now translated) and its clone-line number moves to 42. TestTranslateFail PASS"
+      - "adversarial (the empty view is never writable): Out.buf is written through (o.buf[o.n] = b), so Out{n: 1} is rejected (fail/zero_fields.go line 52); the empty view is only ever a view (read-only), never mut(gbcNone...)"
+      - "survey after T1 (total / borrowing-struct first-gate diagnostics): encoding/binary 6/6, compress/flate 14/13 (was 15/14), compress/lzw 5/5 (6/6), encoding/csv 2/2 (7/7), encoding/base32 1/1 (2/2), encoding/ascii85 1/1 (2/2), image 60/59 (77/76); table in progress/M68-owning-struct-fields.md"
+      - "go test ./internal/translate -count=1 ok (311.7 s); go test ./internal/driver -run 'TestFailFixtures|TestGoCompat' -count=1 ok; gofmt clean; go vet ./internal/translate ./internal/gosrc ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0052 status and T1 implementation notes, docs/limitations.md (borrowing struct declared without a value), docs/testing.md (63 translate programs, 67 reject programs with 295 CANNOT); internal/gosrc/ecosystem_test.go classifies the new zero-value message as borrowing-struct"
   - id: T2
     description: "Translator: borrowing-struct parameters (*S as ref/mut[S], S by value) and results (S, or *S returning &S{...}) with elided lifetimes; parameters stored into the result's or a *S parameter's borrowing fields become views/references (named lifetime when stored into another parameter); callers of *S results and local &S{...} boxes hold a value used through fields, methods and *S parameters (decision 3)"
     deps: [T1]

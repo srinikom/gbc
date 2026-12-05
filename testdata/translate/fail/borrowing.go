@@ -2,7 +2,8 @@ package main
 
 // Struct types that store borrowed data but cannot become borrowing
 // structs (M23, docs/design/0025-translator-lifetimes.md decision 5).
-// Each case uses its own struct type.
+// Each case uses its own struct type. Unset fields and zero values:
+// fail/zero_fields.go (0052 decisions 1, 2).
 
 import "fmt"
 
@@ -14,15 +15,6 @@ type Buf struct{ data []byte }
 // A view compared with nil (a pointer field's comparison is a
 // constant, 0043 decision 4; Go tells a nil slice from an empty one).
 type Node struct{ cfg []int }
-
-// A literal leaves a borrowing field unset.
-type Pair struct {
-	a []int
-	b []int
-}
-
-// A zero value.
-type Cur struct{ src []byte }
 
 // Stored in a slice, a map, a box, an interface, an owning closure, a
 // channel and a goroutine.
@@ -47,20 +39,13 @@ func main() {
 	nums := []int{1, 2, 3}
 
 	own := Buf{data: make([]byte, 4)}
-	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 50"
+	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 42"
 	fmt.Println(len(own.data), len(bor.data))
 
 	n := Node{cfg: nums[1:]}
 	if n.cfg == nil { // CANNOT "Node.cfg is compared with nil; GBC references are never nil"
 		return
 	}
-
-	p := Pair{a: nums[:]} // CANNOT "Pair literal leaves b unset"
-	fmt.Println(len(p.a))
-
-	var c Cur // CANNOT "Cur has a zero value here"
-	c.src = src[:]
-	fmt.Println(len(c.src))
 
 	is := InSlice{s: nums[:]}
 	xs := []InSlice{is} // CANNOT "InSlice borrows and cannot be stored in a slice"

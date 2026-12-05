@@ -1,6 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-2
+implemented (M68 T1). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -278,3 +279,20 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   returned too, `yaml`'s `anchor: token.value`): Go shares the array;
   GBC needs a clone (`//gbc:clone`) or a move where the source is dead.
   Unchanged here.
+
+## Implementation notes (M68 T1)
+
+* `internal/translate/zerofields.go`: `analyzeBorrowing` records unset
+  fields and `var s S` declarations on the struct instead of rejecting;
+  `planZeroFields` decides them once field modes are known (after
+  `planFieldWrites`). The empty array is declared per field after the
+  struct, `var gbcNone_S_f [0]T`; only for non-generic structs of the
+  package the literal is in (the array is unexported).
+* Decision 2's run: assignments `s.f = e` right after the declaration,
+  one field each, no `e` mentioning `s`, until every field without an
+  empty value is set; the declaration is deleted and the run is rewritten
+  around the right-hand sides (`s := S{f: e, g: e2, ...}`), so their own
+  edits are kept. A `var` with several names or at package level keeps
+  the old rejection ("has a zero value here").
+* A struct rejected for another reason still reports its unset and
+  zero-value sites for the fields that were stored borrowed data.
