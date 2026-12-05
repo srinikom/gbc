@@ -91,8 +91,6 @@ items: [ROADMAP.md](../ROADMAP.md).
     `//gbc:result borrows(m)` since M59 (0045), and local entry borrows
     are inferred;
   * a mutable type-switch binding;
-  * a type parameter that must stay `any` when there is no move to
-    mark (it is inferred `copyable`);
   * `fmt` function values: Go input calls them directly;
   * `cell` without `rc`, explicit `Borrow`/`BorrowMut` guards,
     `mutex[T]` values with `LockChecked`, `rwmutex`, `cloneable`.

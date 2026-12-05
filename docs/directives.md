@@ -46,6 +46,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:guards f g ...` | `sync.Mutex`/`RWMutex` field | The fields this mutex protects move into `mutex[...]`; accessing them unlocked is an error. | no |
 | `//gbc:closer` | `Close` method | `Close` becomes the destructor: a value the program forgets to close is closed at the end of its scope; a second `Close` returns nil. | yes (second `Close`) |
 | `//gbc:drop` | `Drop` method | Acknowledges that a method named `Drop` is GBC's destructor: it runs when the value is destroyed (end of scope, early return, panic), where Go never calls it. A `Drop` method without it is an error. Needs a pointer receiver, no arguments, no results. | yes |
+| `//gbc:any T ...` | generic function or type | The named type parameters keep the constraint `any`: GBC does not infer `copyable` for them, so a copy, zero value or move out of a reference of `T` is an error at that statement (a type's methods included). An API pin: never stale on an exported declaration. Errors: no type parameters, an unknown name, a constraint other than `any`. | no (stricter) |
 | `//gbc:unsupported "why"` | function, method | GBC does not compile the body; reaching it is an error naming the reason, an unused one is allowed. | no (never runs) |
 
 "Differs from Go" is class 2 of 0040: the directive is the
@@ -489,6 +490,31 @@ a], y ref[T]) ref[T, a]`. A type argument is never a borrow: `Box[Tok]`
 with `Tok` a borrowing struct is rejected ("Tok borrows and cannot be
 used as a type here"), and a lifetime named like a type parameter is an
 error at the directive.
+
+### Keeping a type parameter `any`: `//gbc:any`
+
+Go copies values of a type parameter freely; GBC lets a `T any` stand
+for a type with a destructor, which only moves. When generic code
+copies `T`, GBC therefore infers the constraint `copyable`, and an
+instantiation with a non-copyable type is rejected at the call.
+`//gbc:any T` keeps `T` constrained by `any` and reports the copy
+where it happens instead:
+
+```go
+//gbc:any T
+func Fill[T any](xs []T, v T) {
+	for i := range xs {
+		xs[i] = v
+	}
+}
+```
+
+```
+main.go:9:11: error[translate]: cannot translate: v is used after it was moved (at line 9); ...
+```
+
+Without the directive `Fill` translates as `func Fill[T copyable](xs
+mutview[T], v T)`.
 
 ### Destructors: `//gbc:drop`, `//gbc:closer`
 

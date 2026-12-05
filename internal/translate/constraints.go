@@ -45,8 +45,8 @@ func (t *translator) copyableRepair(pos token.Pos, msg string) bool {
 // constrained by any; it reports whether that changed anything.
 func (t *translator) markCopyable(tp *types.TypeParam) bool {
 	tp = t.declTParam(tp)
-	if t.copyableTP[tp.Obj()] {
-		return false
+	if t.copyableTP[tp.Obj()] || t.anyTP[tp.Obj()] {
+		return false // already copyable, or pinned any (//gbc:any)
 	}
 	iface, ok := tp.Constraint().Underlying().(*types.Interface)
 	if !ok || !iface.Empty() {
@@ -157,6 +157,40 @@ func (t *translator) genConstraints(f *ast.File) {
 			for _, s := range d.Specs {
 				if ts, ok := s.(*ast.TypeSpec); ok {
 					rewrite(ts.TypeParams)
+				}
+			}
+		}
+	}
+}
+
+// planAnyDirs reads //gbc:any T U (0045 decision 9): the named type
+// parameters keep the constraint any, so a copy of their values is
+// GBC's error in the generic body rather than a copyable constraint.
+func (t *translator) planAnyDirs() {
+	t.anyTP = map[*types.TypeName]bool{}
+	for i, d := range t.directives {
+		if d.Name != "any" {
+			continue
+		}
+		t.dirUsed[i] = true
+		var tps *ast.FieldList
+		switch n := d.Node.(type) {
+		case *ast.FuncDecl:
+			tps = n.Type.TypeParams
+		case *ast.TypeSpec:
+			tps = n.TypeParams
+		}
+		if tps == nil {
+			continue // reported by the directive check
+		}
+		for _, f := range tps.List {
+			for _, n := range f.Names {
+				for _, a := range d.Args {
+					if n.Name == a {
+						if tn, ok := t.info.Defs[n].(*types.TypeName); ok {
+							t.anyTP[tn] = true
+						}
+					}
 				}
 			}
 		}

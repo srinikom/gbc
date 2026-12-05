@@ -210,7 +210,8 @@ README.md §Testing and `make help`. Fixture conventions:
   covering: sources of generic borrowing structs and generic
   `//gbc:result` results written, grown or moved while borrowed, and
   their escape into owned storage (M59 `generic_borrows`,
-  `generic_borrows_types`, two cases in `adversarial`); a map
+  `generic_borrows_types`, two cases in `adversarial`); zero values and copies of a `//gbc:any`
+  type parameter (M59 `generic_any`); a map
   inserted, overwritten, deleted from, cleared, moved, reassigned or read
   while a `//gbc:result` entry borrow is used (M59 `map_entry_borrows`,
   two cases in `adversarial`); borrowed interfaces reaching a `wg.Go` goroutine (M44

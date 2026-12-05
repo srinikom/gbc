@@ -303,6 +303,7 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 type translator struct {
 	tparamArg   bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
 	copyableTP  map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
+	anyTP       map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
 	funcAliases map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
 	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
 	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
@@ -607,6 +608,7 @@ func (t *translator) run() *Result {
 	t.planMutexes()
 	t.planGlobals()
 	t.planBorrowsDirs()
+	t.planAnyDirs()
 	t.planBorrowStructs()
 	t.planRefFuncs()
 	t.planIdxFuncs()

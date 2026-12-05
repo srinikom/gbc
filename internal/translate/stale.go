@@ -66,6 +66,14 @@ func apiPin(d directive.Directive) bool {
 	case "param", "recv", "result":
 		fd, ok := d.Node.(*ast.FuncDecl)
 		return ok && fd.Name.IsExported()
+	case "any":
+		// an exported generic API's constraint (0045 decision 9)
+		switch n := d.Node.(type) {
+		case *ast.FuncDecl:
+			return n.Name.IsExported()
+		case *ast.TypeSpec:
+			return n.Name.IsExported()
+		}
 	}
 	return false
 }

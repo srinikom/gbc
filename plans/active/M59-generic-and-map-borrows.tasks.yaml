@@ -47,8 +47,16 @@ tasks:
       - "translate/fail fixture: unknown name, a type parameter not constrained by any, a non-generic declaration"
       - "directive tests (internal/directive) for the new name; stale detection works (a //gbc:any on a T that is never strengthened is stale)"
       - "docs/directives.md row and example"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/directive/validate.go: //gbc:any on functions and types (anyArgs: type parameters required, names must be type parameters constrained by any or interface{}, no repeats); TestAny (internal/directive) PASS. internal/translate/constraints.go: planAnyDirs records the named type parameters, markCopyable leaves them any; stale.go: apiPin covers //gbc:any on exported declarations"
+      - "fail fixture testdata/fail/generic_any.go (Go): zero value (init), a copy into a slice element (move), copies through pointers (move), a method of a //gbc:any type copying an element (move): 5 ERROR; without the directives the same program translates (checked by hand with gbc check). The range-copy case of gbcsyntax/fail/generics_types.go Each is rejected in Go with or without the directive (a translator rule), so it is not part of this fixture. TestFailFixtures/generic_any PASS"
+      - "translate/fail fixture testdata/translate/fail/any_bad.go: no type parameters, unknown name, constraint not any, no names, a name twice (5 CANNOT); TestTranslateFail PASS"
+      - "stale: testdata/gosrc/stale_any.go with TestStaleAny (internal/gosrc): //gbc:any on an unexported function whose T is never strengthened is stale; on an exported one it is not. PASS"
+      - "go test ./internal/translate ok (225 s); go test ./internal/directive ok; go test ./internal/gosrc -run Stale ok; go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestPkgFailFixtures|TestPkgRunFixtures': one run failed in a concurrency fixture's timing output under machine load (waiting/stopping), the rerun had no failure; go vet ./internal/... ok; gofmt clean; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: directives.md (row, section), limitations.md (item removed), 0045 implementation notes, testing.md counts"
   - id: T4
     description: "Convert the gbcsyntax fixtures the new forms express (generics_borrow run/fail, generics_gbc, maps_gbc and maps_own parts, generics_borrow_types, generics_lifetimes_types where Go can state them); documentation sweep"
     deps: [T1, T2, T3]

@@ -249,3 +249,51 @@ func TestCorpus(t *testing.T) {
 	}
 	t.Logf("%d files, %d directives", files, n)
 }
+
+// TestAny (M59, 0045 decision 9): //gbc:any names type parameters of a
+// generic function or type that are constrained by any.
+func TestAny(t *testing.T) {
+	src := `package p
+
+//gbc:any T U
+func F[T any, U interface{}](x T, y U) {}
+
+//gbc:any T
+type S[T any] struct{ v T }
+
+//gbc:any T
+func G(x int) {}
+
+//gbc:any K
+func H[K comparable](k K) {}
+
+//gbc:any T
+var v = 1
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs, errs := Collect(fset, f)
+	if len(errs) != 0 {
+		t.Fatalf("collect: %v", errs)
+	}
+	var got []string
+	for _, e := range Validate(dirs) {
+		got = append(got, fmt.Sprintf("%d: %s", fset.Position(e.Pos).Line, e.Msg))
+	}
+	want := []string{
+		"9: //gbc:any: the declaration has no type parameters",
+		"12: //gbc:any: K is not constrained by any",
+		"15: //gbc:any applies to",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("errors:\n%s\nwant prefixes:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("error %d: %q, want prefix %q", i, got[i], want[i])
+		}
+	}
+}

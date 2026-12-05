@@ -34,6 +34,7 @@ var catalog = map[string]spec{
 	"closer":      {[]Kind{Func}, closerArgs},
 	"drop":        {[]Kind{Func}, dropArgs},
 	"unsupported": {[]Kind{Func}, unsupportedArgs},
+	"any":         {[]Kind{Func, TypeSpec}, anyArgs},
 }
 
 // Applies reports whether directive name may be placed on a target of
@@ -330,6 +331,57 @@ func borrowsArgs(d Directive) string {
 		return "name two or more lifetimes, or none (the struct then has one)"
 	}
 	return ""
+}
+
+// anyArgs: //gbc:any T U names type parameters of the generic function
+// or type that are constrained by any (0045 decision 9).
+func anyArgs(d Directive) string {
+	var tps *ast.FieldList
+	switch n := d.Node.(type) {
+	case *ast.FuncDecl:
+		tps = n.Type.TypeParams
+	case *ast.TypeSpec:
+		tps = n.TypeParams
+	}
+	if tps == nil {
+		return "the declaration has no type parameters"
+	}
+	if len(d.Args) == 0 {
+		return "the type parameters to keep any expected"
+	}
+	seen := map[string]bool{}
+	for _, a := range d.Args {
+		if seen[a] {
+			return fmt.Sprintf("%s named twice", a)
+		}
+		seen[a] = true
+		var field *ast.Field
+		for _, f := range tps.List {
+			for _, n := range f.Names {
+				if n.Name == a {
+					field = f
+				}
+			}
+		}
+		if field == nil {
+			return fmt.Sprintf("%s is not a type parameter of the declaration", a)
+		}
+		if !emptyConstraint(field.Type) {
+			return fmt.Sprintf("%s is not constrained by any", a)
+		}
+	}
+	return ""
+}
+
+// emptyConstraint: any or interface{}.
+func emptyConstraint(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name == "any"
+	case *ast.InterfaceType:
+		return x.Methods == nil || len(x.Methods.List) == 0
+	}
+	return false
 }
 
 func lifetimeArgs(d Directive) string {

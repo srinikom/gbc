@@ -10,6 +10,20 @@ import (
 	"gbc/internal/translate"
 )
 
+// TestStaleAny (M59): //gbc:any is stale where nothing would make T
+// copyable, except on exported declarations (an API pin).
+func TestStaleAny(t *testing.T) {
+	tr, err := translate.Translate([]string{"../../testdata/gosrc/stale_any.go"}, translate.Options{})
+	var got []string
+	for _, w := range tr.Warnings {
+		got = append(got, w.String())
+	}
+	const want = "stale_any.go:9:1: stale directive //gbc:any T: the translation is the same without it (remove it)"
+	if err != nil || !tr.OK() || len(got) != 1 || !strings.HasSuffix(got[0], want) {
+		t.Errorf("err %v, errors %v, warnings %v; want one warning ending %q", err, tr.Errors, got, want)
+	}
+}
+
 // TestStaleDirectives (M48 T3): a directive that changes nothing is a
 // warning, or an error with Strict. stale_clone.go needs its //gbc:clone;
 // removing the later use of a removes the need, and the warning appears.

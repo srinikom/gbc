@@ -1,7 +1,7 @@
 # 0045 — Generic borrows and map-entry borrows in Go source
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1-8
-implemented (M59 T1, T2). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-9
+implemented (M59 T1-T3). Plan:
 M59-generic-and-map-borrows. Builds on 0007 (maps), 0023 (generics),
 0025 (translator lifetimes), 0026 (borrowing generics), 0040 (Go source
 mode, directives) and 0049 (named lifetimes). Amends 0040's directive
@@ -270,6 +270,16 @@ turns an inferred `copyable` into the checker's error in the body.
   `testdata/run/map_entry_borrows.go` (gocompat, missing key recovered),
   `testdata/translate/map_entry_borrows.go`,
   `testdata/fail/map_entry_borrows.go`, two cases in `adversarial.go`.
+* T3 (decision 9): `internal/directive` validates `//gbc:any` (a
+  function or type with type parameters, names constrained by `any` or
+  `interface{}`); `planAnyDirs` (constraints.go) records the named type
+  parameters and `markCopyable` leaves them alone; `apiPin` makes it
+  never stale on exported declarations. Fixtures:
+  `testdata/fail/generic_any.go`, `testdata/translate/fail/any_bad.go`,
+  `testdata/gosrc/stale_any.go` (`TestStaleAny`), `TestAny`
+  (internal/directive). The checker's messages for a moved `T` keep
+  their generic advice ("add //gbc:clone"), which cannot help a `T`
+  constrained by `any`. Not tested in `gbc.hints`.
 * Found and left (a rejection, so safe; not generic-specific): a
   `//gbc:borrows` constructor called with a parameter of the calling
   function (`func f(ws []W) { it := NewIter(ws) ... }`) makes that
