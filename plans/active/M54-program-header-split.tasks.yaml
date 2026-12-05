@@ -1,0 +1,32 @@
+plan: M54-program-header-split
+tasks:
+  - id: T1
+    description: "Baselines. Time the module part of `bench/buildtime.sh` (cold, warm, body edit, exported-type edit of the 50-package module) with gbc at c2ed868 (pre-M51) and at 7a2a33f (M51 shipped) in one run; record in docs/performance.md."
+    deps: []
+    acceptance:
+      - "both baselines recorded in docs/performance.md with the machine's load noted"
+    status: todo
+  - id: T2
+    description: "No program header. `gbc/program.h` is no longer written. Each unit includes the runtime header, its package's private header (or public one), and the headers declaring the other names it uses; after the includes it carries the subset of the program declarations (float->int conversions, forward typedefs, guarded composite definitions, closure environments and spawn records, function prototypes, helper struct typedefs, helper and instance-helper prototypes, shared static helpers) that it names, transitively, in program order. `release.c` still compiles (repeated definitions guarded). 0041 amendment written."
+    deps: [T1]
+    acceptance:
+      - "`TestUnitIncludes`: no unit includes gbc/program.h and the tree has none; each user unit includes only the runtime header, its own package's header and headers declaring names it uses; c.c of the incremental module includes neither a.h nor b.h"
+      - "`TestIncrementalAPI`: an exported-type change in a recompiles a's units, b.c and main.c and not c.c (checked)"
+      - "a test compiles every unit of the module fixtures and several run fixtures with `-fsyntax-only -Werror=implicit-function-declaration` (no `-w`)"
+      - "`go test ./internal/codegen`, driver tests TestRunFixtures, TestPkgRunFixtures, TestRelease*, TestCTree*, TestIncremental*, TestPkgHeaders, TestInstancesOnce, TestMangleStable, TestUnitSplit, TestLineDirectives green; `make sanitize RUN='TestRunFixtures|TestPkgRunFixtures'` ok"
+    status: todo
+  - id: T3
+    description: "Drop unreferenced helpers at generation time. Instance helpers (and helpers of named types, if any are unused) that no kept unit, descriptor or kept helper names are not emitted; the reachability pass is over names and the output order stays sorted, so the tree is deterministic. Count the dropped helpers on the module and instance programs."
+    deps: [T2]
+    acceptance:
+      - "a test shows an unreferenced instance helper is not emitted and a referenced one is (`TestUnusedHelpersDropped`)"
+      - "`TestCTreeDeterministic`, `TestInstancesOnce`, `TestRunFixtures`, `TestPkgRunFixtures`, `TestRelease*` green; `make sanitize RUN='TestRunFixtures|TestPkgRunFixtures'` ok"
+      - "dropped counts recorded in 0041's amendment"
+    status: todo
+  - id: T4
+    description: "Measurements and docs. `bench/buildtime.sh` with gbc at c2ed868, 7a2a33f and M54 in one run (module and bench programs); the instance program cold; docs/performance.md, 0041 amendment (open questions answered with the numbers), docs/limitations.md, docs/testing.md."
+    deps: [T3]
+    acceptance:
+      - "50-package module cold build no slower than c2ed868 in the same run (medians of 3), or the gap recorded with its cause and a follow-up"
+      - "docs/performance.md, 0041 amendment, docs/limitations.md and docs/testing.md updated"
+    status: todo

@@ -8,6 +8,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 - [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; approved 2026-11-21)_
 - [M55-per-field-lifetimes](plans/active/M55-per-field-lifetimes.md): Per-field lifetimes in borrowing structs. The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land _(3/3 tasks done; approved 2026-12-05)_
+- [M54-program-header-split](plans/active/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(0/4 tasks done; approved 2026-12-05)_
 - [M44-borrowed-interface-send](plans/active/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(2/2 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
@@ -22,7 +23,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M59-generic-and-map-borrows](plans/queued/M59-generic-and-map-borrows.md): Borrow directives on generics, and borrows of map entries, in Go source. //gbc:borrows on generic types and //gbc:result borrows on generic functions are accepted, and Go code can borrow a map entry (a pointer or slice into a map value) under GBC's rules
 - [M60-deferred-refs-and-guards](plans/queued/M60-deferred-refs-and-guards.md): Reference variables declared before assignment, and guards held across statements, in Go source. Go code can declare a reference or view variable before assigning it (var q *int; q = &x) and hold a mutex or cell guard across statements, which Go input cannot express today
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
-- [M54-program-header-split](plans/queued/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and their imports' (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
 
 ## Done
 
