@@ -119,10 +119,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   * `go f(1, 2)` of a variadic `f` is reported as "too many arguments in
     call to f (have 2, want 1)";
   * a `//gbc:guards` mutex that is never locked is reported as
-    "sync.Mutex is not supported";
-  * `gbc run prog.go arg` reads `arg` as another input file (Go and GBC
-    input alike): `gbc run` cannot pass arguments to the program, so
-    build it and run the executable.
+    "sync.Mutex is not supported".
 
 * Go source mode, found converting the run fixtures (M53 T6 wave 2a;
   those fixtures stay in `testdata/gbcsyntax/run` or in GBC syntax):

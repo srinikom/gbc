@@ -5,7 +5,9 @@
 //
 //	gbc check [flags] <file.go|dir>...   type, move and borrow check only
 //	gbc build [flags] <file.go|dir>...   compile to an executable
-//	gbc run   [flags] <file.go|dir>...   compile and run
+//	gbc run   [flags] <file.go...|dir> [arguments...]
+//	                                     compile and run, passing the
+//	                                     arguments to the program
 //	gbc emit-c [-tree dir] <file.go|dir>...
 //	                                     print generated C (as one file;
 //	                                     -tree: write the C tree instead)
@@ -168,7 +170,9 @@ func usage() {
 commands:
   check    type, move and borrow check only (a library package too)
   build    compile to an executable (-o name)
-  run      compile and run
+  run      compile and run: gbc run [flags] <file.go...|dir> [arguments...]
+           as go run: the package is the leading .go files or a single
+           directory, and the arguments after it go to the program
   emit-c   print generated C as one file (-tree dir: write the C tree,
            one file per Go file and a header per package, with
            build.ninja and compile_commands.json for the build flags
@@ -324,7 +328,13 @@ func main() {
 	if *trace {
 		gopts.Trace = os.Stderr // lowering cache hits and misses (M47 T12)
 	}
-	gres := gosrc.Compile(fs.Args(), gopts)
+	// gbc run passes the arguments after the package to the program, as
+	// go run does
+	inputs, progArgs := fs.Args(), []string(nil)
+	if cmd == "run" {
+		inputs, progArgs = splitRunArgs(inputs)
+	}
+	gres := gosrc.Compile(inputs, gopts)
 	res := gres.Result
 	for _, w := range gres.Warnings {
 		fmt.Fprintln(os.Stderr, gosrc.FormatWarning(w))
@@ -416,7 +426,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		c := exec.Command(exe, fs.Args()[1:]...)
+		c := exec.Command(exe, progArgs...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		err = c.Run()
 		os.RemoveAll(dir)
@@ -496,6 +506,21 @@ func writeEdited(edited map[string][]byte, err error) error {
 		fmt.Fprintln(os.Stderr, "gbc translate: wrote", n)
 	}
 	return nil
+}
+
+// splitRunArgs splits gbc run's arguments as go run does: the package is
+// the leading arguments ending in .go, or the first argument alone (a
+// directory) when it does not end in .go; the rest are the program's
+// arguments (os.Args[1:]).
+func splitRunArgs(args []string) (pkg, prog []string) {
+	n := 0
+	for n < len(args) && strings.HasSuffix(args[n], ".go") {
+		n++
+	}
+	if n == 0 && len(args) > 0 {
+		n = 1
+	}
+	return args[:n], args[n:]
 }
 
 // defaultOutput is gbc build's executable name without -o: the file's
