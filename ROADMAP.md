@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(6/7 tasks done; approved 2026-11-21)_
+- [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; approved 2026-11-21)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Queued

@@ -171,8 +171,97 @@ func (t *translator) genPatterns(f *ast.File) {
 		}
 		return true
 	})
+	// defer g(p) with p a local pointer never written afterwards: a
+	// deferred call keeps p borrowed until the function returns (0001
+	// §5), so the call moves into a deferred literal, which borrows p
+	// only at exit and sees the same value Go evaluated (M40 T7)
+	ast.Inspect(f, func(n ast.Node) bool {
+		if d, ok := n.(*ast.DeferStmt); ok && t.deferAtExit(d) {
+			t.wrapNode(d.Call, "func() { ", " }()", lvClone+2)
+		}
+		return true
+	})
 	t.genInterfaces(f)
 	_ = token.NoPos
+}
+
+// deferAtExit reports whether "defer g(args)" can run as "defer func()
+// { g(args) }()" with Go's meaning: g a package-level function, every
+// argument a constant or a variable of the enclosing function that the
+// function never assigns, increments or takes the address of (so its
+// value at exit is the value at the defer), at least one of them a
+// pointer, and the defer not in a loop.
+func (t *translator) deferAtExit(d *ast.DeferStmt) bool {
+	if len(d.Call.Args) == 0 || d.Call.Ellipsis.IsValid() || t.inLoop(d) || t.deferWraps[d] != nil {
+		return false
+	}
+	var fun *types.Func
+	switch fe := unparen(d.Call.Fun).(type) {
+	case *ast.Ident:
+		fun, _ = t.info.Uses[fe].(*types.Func)
+	case *ast.SelectorExpr:
+		if x, ok := fe.X.(*ast.Ident); ok {
+			if _, pkg := t.info.Uses[x].(*types.PkgName); pkg {
+				fun, _ = t.info.Uses[fe.Sel].(*types.Func)
+			}
+		}
+	}
+	if fun == nil {
+		return false
+	}
+	var encl ast.Node
+	for p := t.parent[d]; p != nil && encl == nil; p = t.parent[p] {
+		switch p.(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			encl = p
+		}
+	}
+	if encl == nil {
+		return false
+	}
+	ptr := false
+	for _, a := range d.Call.Args {
+		if tv, ok := t.info.Types[a]; ok && tv.Value != nil {
+			continue // a constant
+		}
+		id, ok := unparen(a).(*ast.Ident)
+		if !ok {
+			return false
+		}
+		v, _ := t.info.Uses[id].(*types.Var)
+		if v == nil || t.global(v) || v.Pos() < encl.Pos() || v.Pos() >= encl.End() {
+			return false
+		}
+		switch v.Type().Underlying().(type) {
+		case *types.Pointer:
+			ptr = true
+		case *types.Basic:
+			// a string or number: only assignment changes it
+		default:
+			return false
+		}
+		for _, u := range t.uses[v] {
+			switch p := t.parent[u].(type) {
+			case *ast.AssignStmt:
+				for _, l := range p.Lhs {
+					if l == ast.Expr(u) {
+						return false
+					}
+				}
+			case *ast.IncDecStmt:
+				return false
+			case *ast.UnaryExpr:
+				if p.Op == token.AND {
+					return false
+				}
+			case *ast.RangeStmt:
+				if p.Key == ast.Expr(u) || p.Value == ast.Expr(u) {
+					return false
+				}
+			}
+		}
+	}
+	return ptr
 }
 
 // isStdType reports whether ty is pkg.name or *pkg.name.

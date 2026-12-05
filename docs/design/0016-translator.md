@@ -151,7 +151,23 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   `func(a, b ref[T]) int`), directly or through a local defined by the
   literal and never reassigned, takes the parameter modes from GBC's
   diagnostic (`func(a ref[string], b ref[string]) int`); direct calls of
-  the local borrow their arguments.
+  the local borrow their arguments. A named function of the program
+  passed there (`filepath.WalkDir(root, visit)`, `slices.SortFunc(xs,
+  byLen)`) keeps Go's owned parameters (it is a function value, 0029)
+  and is passed through an adapter literal with the library's modes that
+  calls it with copies of the borrowed arguments, which is what Go
+  passes (`func(_cb0 ref[string], _cb1 fs.DirEntry, _cb2 error) error {
+  return visit(clone(*_cb0), _cb1, _cb2) }`; M40 T7). Each call copies
+  the borrowed arguments; a function literal avoids the copies.
+* **Deferred calls with pointer arguments (M40 T7).** `defer g(p, ...)`
+  borrows `p` until the function returns (0001 §5), so a later
+  `h(p)` that mutates through it is rejected. When `g` is a
+  package-level function, every argument is a constant or a variable of
+  the enclosing function that it never assigns, increments or takes the
+  address of, at least one is a pointer, and the defer is not in a loop,
+  the call becomes `defer func() { g(p, ...) }()`: the literal borrows
+  `p` only when it runs at exit, and sees the value Go evaluated at the
+  `defer`, since `p` never changes. Other deferred calls are kept.
 * **Function aliases (M37, 0032 decision 7).** A variable bound to a
   named function and never assigned or addressed (`var p = fmt.Println`
   at package level, `p := fmt.Println`, `twice := double`) is removed and

@@ -1,6 +1,6 @@
 # 0036 — Files, paths, environment, embed, processes and signals
 
-Status: accepted (M40, 2026-11-21). Builds on 0014/0015 (stdlib, I/O), 0017
+Status: implemented (M40, 2026-12-05; accepted 2026-11-21). Builds on 0014/0015 (stdlib, I/O), 0017
 (scheduler), 0027 (build cache).
 
 ## Motivation
@@ -220,4 +220,15 @@ examples above.
   `Ignored` reports the signal's current disposition; Go's quirk where
   `Reset` after `Ignore` leaves the signal ignored is not reproduced
   (GBC restores the default action).
-
+* **Go by Example (T7, 2026-12-05).** The 12 examples compile on the
+  Go-source path (`make gobyexample`): 10 `ok`, `spawning-processes`
+  and `execing-processes` `shape` (they print `ls -l` of the run
+  directory, whose parent's link count differs between the two runs).
+  What they needed beyond T1-T6: `io.ReadAtLeast`/`ReadFull` (written in
+  Go, `stdlib/gosrc/io`) and `bufio.Reader.Peek` (reading-files); two
+  translator mappings (0016): a deferred call of a package-level
+  function whose pointer arguments are never reassigned runs as a
+  deferred literal, so it borrows them only at exit (defer:
+  `defer closeFile(f)` then `writeFile(f)`), and a named function passed
+  to a library callback that borrows its arguments goes through an
+  adapter literal (directories: `filepath.WalkDir("subdir", visit)`).

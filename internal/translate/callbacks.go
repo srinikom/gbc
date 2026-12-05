@@ -1,10 +1,12 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +37,7 @@ func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
 	}
 	lit := t.litOf(e)
 	if lit == nil {
-		return false
+		return t.funcAdapterRepair(e, want)
 	}
 	var vars []*types.Var
 	for _, fl := range lit.Type.Params.List {
@@ -73,6 +75,95 @@ func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
 		}
 	}
 	return changed
+}
+
+// funcAdapterRepair handles a named function of the program passed to a
+// library callback that borrows its arguments (filepath.WalkDir(root,
+// visit)): visit is a function value, so its parameters keep Go's owned
+// modes (0029), and the argument becomes an adapter literal with the
+// library's modes that calls visit with copies of the borrowed values,
+// which is what Go passes (M40 T7). It reports whether a mode changed.
+func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
+	id, ok := unparen(e).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fn, _ := t.info.Uses[id].(*types.Func)
+	if fn == nil || t.funcs[fn] == nil {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() != nil || sig.TypeParams() != nil || sig.Variadic() || sig.Params().Len() != len(want) {
+		return false
+	}
+	ms := make([]mode, len(want))
+	borrowed := false
+	for i, w := range want {
+		switch {
+		case strings.HasPrefix(w, "ref["):
+			ms[i], borrowed = mRef, true
+		case strings.HasPrefix(w, "mut["):
+			ms[i], borrowed = mMut, true
+		}
+	}
+	if !borrowed {
+		return false
+	}
+	if t.funcAdapters == nil {
+		t.funcAdapters = map[*ast.Ident][]mode{}
+	}
+	if old, ok := t.funcAdapters[id]; ok && slices.Equal(old, ms) {
+		return false
+	}
+	t.funcAdapters[id] = ms
+	return true
+}
+
+// genFuncAdapters writes the adapter literals funcAdapterRepair planned.
+func (t *translator) genFuncAdapters(f *ast.File) {
+	fi := t.fileIndex(f.Pos())
+	ids := make([]*ast.Ident, 0, len(t.funcAdapters))
+	for id := range t.funcAdapters {
+		if t.fileIndex(id.Pos()) == fi {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b *ast.Ident) int { return int(a.Pos() - b.Pos()) })
+	for _, id := range ids {
+		ms := t.funcAdapters[id]
+		sig := t.info.Uses[id].(*types.Func).Type().(*types.Signature)
+		var params, args []string
+		for i := 0; i < sig.Params().Len(); i++ {
+			ty := t.gbcType(sig.Params().At(i).Type())
+			name := fmt.Sprintf("_cb%d", i)
+			switch ms[i] {
+			case mRef:
+				params = append(params, name+" ref["+ty+"]")
+				args = append(args, "clone(*"+name+")")
+			case mMut:
+				params = append(params, name+" mut["+ty+"]")
+				args = append(args, "clone(*"+name+")")
+			default:
+				params = append(params, name+" "+ty)
+				args = append(args, name)
+			}
+		}
+		var res []string
+		for i := 0; i < sig.Results().Len(); i++ {
+			res = append(res, t.gbcType(sig.Results().At(i).Type()))
+		}
+		call := id.Name + "(" + strings.Join(args, ", ") + ")"
+		text := "func(" + strings.Join(params, ", ") + ")"
+		switch len(res) {
+		case 0:
+			text += " { " + call + " }"
+		case 1:
+			text += " " + res[0] + " { return " + call + " }"
+		default:
+			text += " (" + strings.Join(res, ", ") + ") { return " + call + " }"
+		}
+		t.replaceNode(id, text)
+	}
 }
 
 // litOf returns the function literal e is, or the literal that the local

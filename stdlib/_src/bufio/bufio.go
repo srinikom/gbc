@@ -24,6 +24,7 @@ var (
 	ErrInvalidUnreadByte = errors.New("bufio: invalid use of UnreadByte")
 	ErrInvalidUnreadRune = errors.New("bufio: invalid use of UnreadRune")
 	ErrNegativeCount     = errors.New("bufio: negative count")
+	ErrBufferFull        = errors.New("bufio: buffer full")
 	// ErrWriterFailed is returned by a Writer after an earlier write
 	// failed (that call returned the underlying error; GBC errors have
 	// one owner, so it is not returned again).
@@ -504,6 +505,34 @@ func (b mut[Reader[a]]) Read(p mutview[byte]) (int, error) {
 	b.lastByte = int(b.buf[b.rpos-1])
 	b.lastRuneSize = -1
 	return n, nil
+}
+
+// Peek returns the next n bytes without advancing the reader. The view
+// borrows the Reader: it cannot be used after the next read. If Peek
+// returns fewer than n bytes, it also returns an error explaining why
+// (ErrBufferFull if n is larger than the buffer).
+func (b mut[Reader[a]]) Peek(n int) (view[byte], error) {
+	if n < 0 {
+		return b.buf[b.rpos:b.rpos], ErrNegativeCount
+	}
+	b.lastByte = -1
+	b.lastRuneSize = -1
+	for b.wpos-b.rpos < n && b.wpos-b.rpos < len(b.buf) && b.err == nil {
+		b.fill() // b.wpos-b.rpos < len(b.buf) => buffer is not full
+	}
+	if n > len(b.buf) {
+		return b.buf[b.rpos:b.wpos], ErrBufferFull
+	}
+	var err error
+	if avail := b.wpos - b.rpos; avail < n {
+		// not enough data in buffer
+		n = avail
+		err = b.readErr()
+		if err == nil {
+			err = ErrBufferFull
+		}
+	}
+	return b.buf[b.rpos : b.rpos+n], err
 }
 
 // ReadByte reads and returns a single byte.

@@ -323,7 +323,9 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   `timers_gbc.go`. `context` and `bufio` stay GBC: `Context` is a
   `cloneable` interface whose `Value` returns `ref[any]`, and bufio's
   types borrow an `io.Reader` or `io.Writer` (`ref[io.Reader, a]`),
-  which `//gbc:borrows` does not cover.
+  which `//gbc:borrows` does not cover. M40 T7 follows the split:
+  `io.ReadAtLeast`/`ReadFull` are Go in `stdlib/gosrc/io`,
+  `bufio.Reader.Peek` (a view borrowing the `Reader`) is GBC.
   `os`: externs in
   `extern_gbc.go`; `File.Drop` is `//gbc:drop`; `Signal` (cloneable,
   which Go cannot say), `Interrupt` and `Kill` stay GBC in

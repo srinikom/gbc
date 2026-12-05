@@ -1,0 +1,48 @@
+// Deferred calls with pointer arguments and named functions as library
+// callbacks (M40 T7). defer report(c) would keep c borrowed until main
+// returns, so the call moves into a deferred literal (c is never
+// reassigned, so it sees the value Go evaluated at the defer); a named
+// function passed to slices.SortFunc, whose callback borrows its
+// arguments, is passed through an adapter literal that copies them.
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
+
+type counter struct {
+	name string
+	n    int
+}
+
+func report(c ref[counter], label ref[string]) {
+	fmt.Println(label, c.name, c.n)
+}
+
+func bump(c mut[counter]) {
+	c.n++
+}
+
+func byLen(a, b string) int {
+	return cmp.Compare(len(a), len(b))
+}
+
+func work(name ref[string]) int {
+	c := &counter{name: clone(*name)}
+	defer func() { report(&*c, &"done") }()
+	defer func() { bump(mut(*c)) }()
+	for i := 0; i < 3; i++ {
+		bump(mut(*c))
+	}
+	report(&*c, &"middle")
+	return c.n
+}
+
+func main() {
+	fmt.Println(work(&"w"))
+	words := []string{"peach", "fig", "banana", "kiwi"}
+	slices.SortFunc(mut(words[:]), func(_cb0 ref[string], _cb1 ref[string]) int { return byLen(clone(*_cb0), clone(*_cb1)) })
+	fmt.Println(words, byLen("ab", "c"))
+}

@@ -575,6 +575,14 @@ main.go:7:3: error[translate]: cannot translate: deferred function literal uses 
 ```
 
   With `defer func(i int) { ... }(i)`, gbc and Go print the same.
+* A deferred call's borrowed arguments stay borrowed until it runs, so
+  `defer closeFile(f)` followed by `writeFile(f)` would conflict when
+  `closeFile` mutates `*f`. Go source does not need to change: when the
+  deferred function is a package-level function and its arguments are
+  constants or variables the function never reassigns (at least one a
+  pointer), gbc runs the call as `defer func() { closeFile(f) }()`,
+  which borrows `f` only at exit and sees the same value
+  (`docs/design/0016-translator.md`).
 
 ### Panics
 

@@ -179,7 +179,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `TruncateWriter` on five inputs, `TestReader` on good and broken
   readers; `MapFS` `Open`/`Read`/`Stat`/`ReadFile`/`ReadDir`, `fs.WalkDir`
   with `SkipDir`, missing and invalid paths; `TestFS` passing, missing
-  files, non-empty, bad names, a hidden file and a lying FS); ~200k
+  files, non-empty, bad names, a hidden file and a lying FS), and
+  `io.ReadAtLeast`/`ReadFull` and `bufio.Reader.Peek` over one-byte and
+  half readers (M40 T7, `TestStdDifferentialReadPeek`); ~200k
   result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
   (docs/design/0013-packages.md): 10 run programs (`generics`: generic
@@ -286,7 +288,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  43 Go programs in `testdata/translate/` (`go f(1, 2)` of a variadic
+  45 Go programs in `testdata/translate/` (`go f(1, 2)` of a variadic
   `f`; range bodies redeclaring
   their variable, `v := v`; context and timers: clones of
   contexts, `AfterFunc` closures, timer channels given to goroutines,
@@ -311,17 +313,22 @@ README.md §Testing and `make help`. Fixture conventions:
   printed like Go, `slices.SortFunc` callbacks inline and stored, a
   returned `&local` as a box, iterators: range over functions, library
   iterators with lent elements cloned where kept, `clear`, `new(expr)`,
-  keyed arrays, `errors.AsType`, a local type (M38)) whose golden translations
+  keyed arrays, `errors.AsType`, a local type (M38), deferred calls with
+  pointer arguments run as deferred literals and a named function as a
+  `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 12 reject
-  programs with 47 `// CANNOT "message"` annotations at Go positions,
+  identical; also under ASan/UBSan); 40 reject
+  programs with 180 `// CANNOT "message"` annotations at Go positions
+  (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
+  argument is reassigned keeps it borrowed),
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
   (`TestTranslateFail`); the 33 `// gocompat` fixtures and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
-  because every goroutine writes one shared slice); 15 mode-inference
+  because every goroutine writes one shared slice, `sorting` because
+  `slices.Clone` is missing since its named comparator is adapted, M40 T7); 15 mode-inference
   cases (`TestModes`); 3 lifetime-narrowing cases (`TestNarrow`);
   `FuzzTranslate` (last run M37 T7: 120 s, ≈ 23k inputs, clean).
   Modules (M35, docs/design/0031-translate-modules.md,
@@ -369,7 +376,7 @@ README.md §Testing and `make help`. Fixture conventions:
   translate` plus a recompile, 11.6-12.2 s as Go source, 3 runs each on
   2026-12-02: the same work, minus writing and re-reading files);
   `make check`
-  runs the 14 marked `quick`. Status (M39 T6): 46 `ok`, 2 `unordered`,
+  runs the 15 marked `quick` (defer since M40 T7). Status (M39 T6): 46 `ok`, 2 `unordered`,
   7 `shape` (pointers prints an address; time, epoch,
   time-formatting-parsing, rate-limiting and tickers print the clock),
   28 `rejected` (M34, M40-M42), 1 `go-fails` (json), 1 `no-main`.
@@ -377,6 +384,11 @@ README.md §Testing and `make help`. Fixture conventions:
   writing-files, temporary-files-and-directories, signals,
   environment-variables), so `make gobyexample` reports them as manifest
   updates; M40 owns those entries.
+  M40 T7 (2026-12-05): the 12 file and process examples are `ok`, or
+  `shape` for spawning-processes and execing-processes (`ls -l` of the
+  run directory); status 55 `ok`, 2 `unordered`, 10 `shape`, 16
+  `rejected` (M34, M41, M42), 1 `go-fails`, 1 `no-main`; also under
+  `GBC_SANITIZE=1` for the 12.
   Re-run with directives (M48 T24, 2026-12-04): `make gobyexample`
   green with 23 `rejected` entries, none fixable by a directive
   (`gbc translate` suggests none; the manifest header lists the

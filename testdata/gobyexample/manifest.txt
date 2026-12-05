@@ -38,16 +38,16 @@ command-line-subcommands rejected:M41-utility-packages
 constants ok quick
 context rejected:M34-networking
 custom-errors ok
-defer rejected:M40-files-and-processes
-directories rejected:M40-files-and-processes
-embed-directive rejected:M40-files-and-processes
+defer ok quick
+directories ok
+embed-directive ok
 enums ok quick
 environment-variables ok
 epoch shape
 errors ok quick
-execing-processes rejected:M40-files-and-processes
+execing-processes shape
 exit ok
-file-paths rejected:M40-files-and-processes
+file-paths ok
 for ok
 functions ok
 generics ok flags=-rc
@@ -73,7 +73,7 @@ range-over-built-in-types unordered
 range-over-channels ok
 range-over-iterators ok flags=-rc
 rate-limiting shape
-reading-files rejected:M40-files-and-processes
+reading-files ok
 recover ok quick
 recursion ok
 regular-expressions rejected:M41-utility-packages
@@ -83,7 +83,7 @@ signals ok signal=INT
 slices ok
 sorting ok quick
 sorting-by-functions ok
-spawning-processes rejected:M40-files-and-processes
+spawning-processes shape
 stateful-goroutines rejected:M41-utility-packages
 string-formatting rejected:M41-utility-packages
 string-functions ok

@@ -1,0 +1,9 @@
+GBC decisions:
+  defer_args.go:15: type counter struct { name string; n int }
+  defer_args.go:20: func report(c ref[counter], label ref[string])
+  defer_args.go:24: func bump(c mut[counter])
+  defer_args.go:28: func byLen(a, b string) int
+  defer_args.go:32: func work(name ref[string]) int
+  defer_args.go:43: func main()
+
+ok: translates with no directives needed

@@ -126,3 +126,39 @@ func Copy(dst Writer, src Reader) (written int64, err error) {
 		}
 	}
 }
+
+// ErrShortBuffer means that a read required a longer buffer than was
+// provided.
+var ErrShortBuffer = errors.New("short buffer")
+
+// ReadAtLeast reads from r into buf until it has read at least min
+// bytes. It returns the number of bytes copied and an error if fewer
+// bytes were read: EOF if none were, ErrUnexpectedEOF if some were;
+// ErrShortBuffer if min is greater than len(buf).
+//
+//gbc:param r=ref buf=mutview
+func ReadAtLeast(r Reader, buf []byte, min int) (n int, err error) {
+	if len(buf) < min {
+		return 0, ErrShortBuffer
+	}
+	for n < min && err == nil {
+		var nn int
+		nn, err = r.Read(buf[n:])
+		n += nn
+	}
+	if n >= min {
+		err = nil
+	} else if n > 0 && err == EOF {
+		err = ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+// ReadFull reads exactly len(buf) bytes from r into buf: EOF if none
+// were read, ErrUnexpectedEOF if only some were.
+//
+//gbc:param r=ref buf=mutview
+func ReadFull(r Reader, buf []byte) (n int, err error) {
+	min := len(buf) // read before buf is lent to ReadAtLeast
+	return ReadAtLeast(r, buf, min)
+}

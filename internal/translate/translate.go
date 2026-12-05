@@ -306,7 +306,10 @@ type translator struct {
 	funcAliases map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
 	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
 	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
-	fuzzDone    map[ast.Expr]bool         // f.Fuzz literals and f.Add arguments genFuzz adapted (fuzz.go)
+	// named functions passed as library callbacks: adapter literals with
+	// these parameter modes (callbacks.go)
+	funcAdapters map[*ast.Ident][]mode
+	fuzzDone     map[ast.Expr]bool // f.Fuzz literals and f.Add arguments genFuzz adapted (fuzz.go)
 	// the t.Run calls of the subtest literals that call t.Parallel
 	// (parallel.go)
 	parallelRuns map[*ast.FuncLit]*ast.CallExpr

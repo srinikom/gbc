@@ -2283,3 +2283,100 @@ func main() {
 `
 	diffRun(t, src, w.String())
 }
+
+// TestStdDifferentialReadPeek compares io.ReadAtLeast, io.ReadFull and
+// bufio.Reader.Peek with Go's (M40 T7) over readers that return one
+// byte or half the request per call.
+func TestStdDifferentialReadPeek(t *testing.T) {
+	ins := []string{"", "a", "hello", "hello, world", strings.Repeat("xyz", 10)}
+	mins := []int{0, 1, 3, 5, 20}
+	sizes := []int{16, 4096}
+	peeks := []int{-1, 0, 3, 16, 20}
+	var w strings.Builder
+	for _, s := range ins {
+		for _, min := range mins {
+			buf := make([]byte, 5)
+			n, err := io.ReadAtLeast(iotest.OneByteReader(strings.NewReader(s)), buf, min)
+			fmt.Fprintf(&w, "atleast %d %d %v %q\n", min, n, err, buf[:n])
+		}
+		buf := make([]byte, 4)
+		n, err := io.ReadFull(iotest.HalfReader(strings.NewReader(s)), buf)
+		fmt.Fprintf(&w, "full %d %v %q\n", n, err, buf[:n])
+		for _, size := range sizes {
+			for _, k := range peeks {
+				br := bufio.NewReaderSize(iotest.OneByteReader(strings.NewReader(s)), size)
+				p, err := br.Peek(k)
+				fmt.Fprintf(&w, "peek %d %d %v %q\n", size, k, err, string(p))
+				c, err := br.ReadByte()
+				fmt.Fprintf(&w, "byte %q %v\n", c, err)
+			}
+		}
+	}
+	src := `package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"testing/iotest"
+)
+
+// strReader is strings.Reader's Read.
+type strReader struct {
+	data string
+	pos  mutex[int]
+}
+
+func newReader(s ref[string]) strReader { return strReader{data: clone(*s)} }
+
+func (c ref[strReader]) Read(p mutview[byte]) (int, error) {
+	g := c.pos.Lock()
+	pos := *g
+	if pos >= len(c.data) {
+		return 0, io.EOF
+	}
+	n := 0
+	for n < len(p) && pos+n < len(c.data) {
+		p[n] = c.data[pos+n]
+		n++
+	}
+	*g = pos + n
+	return n, nil
+}
+
+func main() {
+	ins := []string{
+` + goList(ins) + `	}
+	mins := []int{0, 1, 3, 5, 20}
+	sizes := []int{16, 4096}
+	peeks := []int{-1, 0, 3, 16, 20}
+	for i := range ins {
+		s := &ins[i]
+		for _, min := range mins {
+			buf := make([]byte, 5)
+			r := newReader(s)
+			o := iotest.OneByteReader(&r)
+			n, err := io.ReadAtLeast(&o, mut(buf[:]), min)
+			fmt.Printf("atleast %d %d %v %q\n", min, n, err, buf[:n])
+		}
+		buf := make([]byte, 4)
+		r := newReader(s)
+		h := iotest.HalfReader(&r)
+		n, err := io.ReadFull(&h, mut(buf[:]))
+		fmt.Printf("full %d %v %q\n", n, err, buf[:n])
+		for _, size := range sizes {
+			for _, k := range peeks {
+				r := newReader(s)
+				o := iotest.OneByteReader(&r)
+				br := bufio.NewReaderSize(&o, size)
+				p, err := br.Peek(k)
+				fmt.Printf("peek %d %d %v %q\n", size, k, err, string(p))
+				c, err2 := br.ReadByte()
+				fmt.Printf("byte %q %v\n", c, err2)
+			}
+		}
+	}
+}
+`
+	diffRun(t, src, w.String())
+}

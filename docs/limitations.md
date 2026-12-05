@@ -338,7 +338,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   named function types: spell out the callback type); `fs.ReadDir` needs
   a `ReadDirFS` or a directory that opens as a `ReadDirFile`; when `WalkDir` reports a `ReadDir` error by a second
   call, the callback gets a fresh entry for the directory (the first call
-  owned it). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
+  owned it). Go source (M40 T7, 0016): a named function passed as a
+  library callback that borrows its arguments (`WalkDir(root, visit)`)
+  runs through an adapter that copies the borrowed arguments on every
+  call (a function literal does not); a deferred call keeps its pointer
+  arguments borrowed until the function returns unless it calls a
+  package-level function with constant or never-reassigned variable
+  arguments outside a loop (then it borrows them only at exit). os (M40 T1, 0036 decision 1): `FileInfo` has no `Sys`;
   `File.ReadDir` re-reads the directory on each call (entries returned
   before are skipped by count, so a directory changed between calls can
   repeat or miss entries); `Getwd` does not consult `$PWD`; `RemoveAll`

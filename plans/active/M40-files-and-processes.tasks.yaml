@@ -96,5 +96,16 @@ tasks:
       - "make gobyexample: the 12 file and process examples ok or shape"
       - "make check, make sanitize, make tsan green; FuzzTranslate 120 s clean"
       - "0036 Status implemented (M40); 0014, 0016, gbc_vs_go, docs/limitations.md, docs/testing.md updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "make gobyexample (Go-source path, testdata/gobyexample/manifest.txt): ok (62.0 s); the 12 examples: defer, panic, reading-files, writing-files, file-paths, directories, temporary-files-and-directories, environment-variables, embed-directive, signals ok; spawning-processes, execing-processes shape (ls -l of the run directory: the parent's link count differs); GBC_SANITIZE=1 GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/(the 12)': ok; manifest 55 ok, 2 unordered, 10 shape, 16 rejected (M34, M41, M42), 1 go-fails, 1 no-main; defer marked quick"
+      - "translator mappings (0016): deferred calls of package-level functions with constant or never-reassigned arguments (one a pointer) run as deferred literals (patterns.go deferAtExit); named functions passed to borrowing library callbacks go through an adapter literal (callbacks.go funcAdapterRepair); testdata/translate/defer_args.go (TestTranslateRun, also under GBC_SANITIZE=1) and fail/defer_kept.go (3 CANNOT; TestTranslateFail); TestTranslateCorpus bench/sorting now stops at slices.Clone (byKey adapted)"
+      - "stdlib: io.ReadAtLeast/ReadFull/ErrShortBuffer in stdlib/gosrc/io (lowered, TestLoweredCurrent ok), bufio.Reader.Peek/ErrBufferFull; TestStdDifferentialReadPeek: ok"
+      - "go test ./internal/translate: ok (241 s); go test ./internal/gosrc: ok (141 s); go test ./stdlib/...: ok; gofmt, go vet ./..., genroadmap -check: ok"
+      - "FuzzTranslate -fuzztime 120s: PASS, clean (4128 execs, machine shared)"
+      - "make sanitize RUN='TestStdDifferential(ReadPeek|IO|IOTest)|TestRunFixtures/(std_io|std_bufio|os_files|exec_commands|syscall_exec|signal_notify|embed_files|filepath_walk)': ok; make tsan RUN='TestRunFixtures/(exec_commands|syscall_exec|signal_notify|os_files)|TestSchedBlocking': ok"
+      - "docs: 0036 Status implemented (M40) with a T7 note; 0014, 0015, 0016, gbc_vs_go.md, limitations.md, testing.md updated"
+      - "full make check: coordinator, on merge"
+

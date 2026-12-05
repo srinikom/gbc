@@ -1,11 +1,15 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- **Reactivated 2026-12-05** (delegated by the human): plan and tasks in plans/active/, the 2026-11-21 approval kept. T1-T6 done; T7 (translator mappings, Go by Example acceptance on the Go-source path, docs) next.
+- **Reactivated 2026-12-05** (delegated by the human). T1-T7 done: the 12 Go by Example file and process examples are `ok` (10) or `shape` (spawning-processes, execing-processes) on the Go-source path.
+- Left for the coordinator: full `make check` on the merged result, then close-out (retrospective, move to plans/done).
 - 0036 decision 3 amended 2026-11-22 (human): an embedded []byte stays read-only.
 - Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark).
 
 ## Decisions  (append-only, one line each)
+- 2026-12-05 (T7, delegated): `defer g(p, ...)` of a package-level function whose arguments are constants or never-reassigned locals (one a pointer), outside loops, is translated as `defer func() { g(p, ...) }()` (same values as Go, borrow only at exit); otherwise kept (fail fixture defer_kept.go).
+- 2026-12-05 (T7, delegated): a named function passed to a library callback that borrows its arguments goes through an adapter literal copying (clone) the borrowed arguments, rather than inferring borrowed modes for a function value (0029 keeps value functions at Go's modes).
+- 2026-12-05 (T7): spawning-processes and execing-processes are `shape` (ls -l of the run directory: the parent's link count differs between the gbc and go runs).
 - 2026-12-05 (delegated): reactivated with its 2026-11-21 approval and tasks; T7 checked with `make gobyexample` (Go-source path); no new design doc.
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
 
@@ -67,3 +71,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Reactivated: plan and tasks moved to plans/active/, status active; roadmap regenerated.
+
+### Session: 2026-12-05, implementation (T7)
+- 4 examples already compiled (embed-directive, file-paths, spawning/execing-processes); defer needed a deferred-literal mapping, directories an adapter for a named WalkDir callback, reading-files io.ReadAtLeast and bufio.Reader.Peek. Manifest flipped; gobyexample, translate, gosrc, sanitize, tsan, 120 s fuzz green.

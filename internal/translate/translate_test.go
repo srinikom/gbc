@@ -310,9 +310,9 @@ func TestTranslateCorpus(t *testing.T) {
 		"shapes.go":     {},
 		// every goroutine writes the one shared slice (GBC: split)
 		"spawn.go": {fail: "mutably borrowed"},
-		// a named comparison function: the translator rewrites element
-		// parameters to borrows only in function literals (as before M29)
-		"sorting.go":    {fail: "cannot use byKey (type func(rec, rec) int) as type func(ref[rec], ref[rec]) int"},
+		// the named comparison function byKey is passed through an
+		// adapter literal since M40 T7; slices.Clone is still missing
+		"sorting.go":    {fail: "slices.Clone is not provided by GBC's package slices"},
 		"textproc.go":   {},
 		"tokenize.go":   {}, // borrowing structs (M23, 0025)
 		"workerpool.go": {},
