@@ -1,0 +1,42 @@
+plan: M59-generic-and-map-borrows
+tasks:
+  - id: T1
+    description: "Translator: //gbc:borrows (and //gbc:borrows k v) on generic types, generic constructors of such structs, and //gbc:result borrows(...) on generic functions; lifetimes follow the type parameters (0045 decisions 1-5)"
+    deps: []
+    acceptance:
+      - "translate fixture with golden: type Iter[T any, a lifetime], func NewIter[T any, a lifetime](s view[T, a]) Iter[T, a], func Larger[T cmp.Ordered, a lifetime](x ref[T, a], y ref[T]) ref[T, a], a generic Pair[K any, k, v lifetime] from //gbc:borrows k v"
+      - "run fixture in Go (gocompat): a generic iterator's element stays valid while Next runs again; a generic result borrowing only its first argument lets the second change; output equals go run"
+      - "translate/fail fixture: a lifetime named like a type parameter (//gbc:borrows T); a generic //gbc:result returning data of the other parameter"
+      - "fail fixture in Go and adversarial cases in testdata/fail/adversarial.go: a generic borrowing struct outliving its source, its source written while an element is used, a generic result's source written while it is used, a borrowing struct as a type argument"
+      - "docs/directives.md (rows and section), 0026 amended"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Translator: //gbc:result borrows(x) results that are map entries holding a pointer or a slice (x[k], x.f[k], places inside them) and box fields of the source, lowered to &*e / mut(*e) / e[:] / mut(e[:]) (0045 decisions 6-8)"
+    deps: []
+    acceptance:
+      - "run fixture in Go (gocompat): a method returning a pointer entry of a map field, written through by the caller; a function returning a slice entry of a map parameter; a box field returned by //gbc:result; output equals go run"
+      - "translate fixture with golden showing the lowered returns and the map parameter modes"
+      - "fail fixture in Go and adversarial cases in testdata/fail/adversarial.go, each rejected while an entry result is live: insert, assign to an entry, ++ on an entry, delete, clear, move and reassign of the map; a mutable entry result while the map is read; a second mutable entry result of the same map"
+      - "a missing key panics at the return (run fixture with recover, or a fixture comment documenting it), never reading freed memory"
+      - "0007 amended (Go forms), docs/directives.md"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Directive //gbc:any T [U ...] on generic functions and types: the named type parameters keep the constraint any (no copyable strengthening); validation errors (0045 decision 9)"
+    deps: []
+    acceptance:
+      - "fail fixture in Go: zero value, copy through a pointer, and a range copy of T in generic bodies marked //gbc:any are reported at the statement (the errors of gbcsyntax/fail/generics_gbc.go and generics_types.go Each that Go can state)"
+      - "translate/fail fixture: unknown name, a type parameter not constrained by any, a non-generic declaration"
+      - "directive tests (internal/directive) for the new name; stale detection works (a //gbc:any on a T that is never strengthened is stale)"
+      - "docs/directives.md row and example"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Convert the gbcsyntax fixtures the new forms express (generics_borrow run/fail, generics_gbc, maps_gbc and maps_own parts, generics_borrow_types, generics_lifetimes_types where Go can state them); documentation sweep"
+    deps: [T1, T2, T3]
+    acceptance:
+      - "testdata/gbcsyntax rescanned; every case the new forms express is converted to Go (or the reason it stays is recorded in the fixture header and Progress)"
+      - "docs/limitations.md (the 'Go input cannot state' items), docs/gbc-syntax.md, 0040 list, 0026, docs/gbc_vs_go.md where it lists them, docs/testing.md counts"
+    status: todo
+    evidence: []
