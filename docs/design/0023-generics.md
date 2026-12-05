@@ -103,6 +103,67 @@ func Sum[T ~int | ~float64](xs []T) T {             // ok: both classes are Copy
 }
 ```
 
+The block above is the GBC form (the escape-hatch dialect, a `//go:build
+gbc` file, writes it). Go input (since M53) writes `any`, and the
+translator infers `copyable` for a type parameter whose values the body
+copies, so the same functions are accepted, and a non-copyable type
+argument is rejected at the call:
+
+```go
+func Dup[T any](x T) (T, T) { return x, x } // copies x: T is inferred copyable
+
+func Zero[T any]() T {
+	var z T
+	return z
+}
+
+func First[T any](xs []T) T {
+	return xs[0]
+}
+
+type Number interface{ ~int | ~float64 }
+
+func Sum[T Number](xs []T) T {
+	var s T
+	for _, x := range xs {
+		s += x
+	}
+	return s
+}
+
+type Stack[T any] struct{ items []T }
+
+func (s *Stack[T]) Push(x T) { s.items = append(s.items, x) }
+
+func main() {
+	a, b := Dup(1)
+	fmt.Println(a, b, Zero[int](), First([]int{7}), Sum([]float64{1, 2.5})) // 1 1 0 7 3.5
+	var st Stack[string]
+	st.Push("x")
+	fmt.Println(len(st.items)) // 1
+}
+```
+
+`gbc translate -emit-gbc` prints `func Dup[T copyable](x T) (T, T)`,
+`func Zero[T copyable]() T`, `func First[T copyable](xs view[T]) T`,
+`func Sum[T Number](xs view[T]) T` and `func (s mut[Stack[T]]) Push(x
+T)`. With `type Res struct{ b []byte }`, `Dup(Res{})` is rejected:
+
+```
+main.go:10:10: error[translate]: cannot translate: Res does not satisfy copyable (type argument for T of Dup): Res is not implicitly copyable
+```
+
+and a body that moves where Go copies says so with `//gbc:move` (0040),
+which keeps `T` `any` and makes the second use GBC's error:
+
+```go
+func Dup[T any](x T) (T, T) {
+	//gbc:move
+	y := x
+	return x, y // main.go:10:2: error[translate]: use of moved value: x (moved at line 9, //gbc:move)
+}
+```
+
 Operators follow the type set: `+` needs every type of the set to support
 it, `==` needs `comparable` (or a type set of comparable types), `<`
 needs an ordered type set. A `T` constrained by `any` supports no
@@ -129,6 +190,9 @@ generic type containing itself by value is an invalid recursive type, as
 for other types.
 
 ## Rejected examples
+
+GBC form (`gbc check -lang=gbc`; in Go input most of these are go/types'
+errors in its own words, and `Keep`/`copyable` is inferred as above):
 
 ```go
 var n Number                  // error[type]: cannot use Number as a type: it is a constraint ...

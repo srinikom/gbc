@@ -56,12 +56,17 @@ through a promoted method.
 * Composite literals name an embedded field by its type name
   (`Shape{Point: Point{1, 2}}`) or use positional elements.
 
+Go (since M53; receivers are inferred, `gbc translate` prints `func (p
+mut[Point]) Move(dx int)` and `func (n ref[Named]) String() string`):
+
 ```go
 type Point struct{ X, Y int }
-func (p mut[Point]) Move(dx int) { p.X += dx }
+
+func (p *Point) Move(dx int) { p.X += dx }
 
 type Named struct{ s string }
-func (n ref[Named]) String() string { return "name:" + n.s }
+
+func (n *Named) String() string { return "name:" + n.s }
 
 type Shape struct {
 	Point
@@ -69,22 +74,46 @@ type Shape struct {
 	Kind string
 }
 
-s := Shape{Point{1, 2}, &Named{"a"}, "sq"}
-s.Move(5)        // s.Point.Move(5): borrows s.Point only
-k := mut(s.Kind) // fine at the same time as a borrow of s.X
-fmt.Println(s)   // name:a, through the promoted String
+func main() {
+	s := Shape{Point{1, 2}, &Named{"a"}, "sq"}
+	s.Move(5)    // s.Point.Move(5): borrows s.Point only
+	k := &s.Kind // fine at the same time as a borrow of s.X
+	x := &s.X
+	*k += "!"
+	fmt.Println(s, *x) // name:a 6, through the promoted String
+}
 ```
 
 ## Rejected examples
 
+Go (`gbc check`):
+
 ```go
+type P struct{ X, Y int }
+
+func (p *P) Bump() { p.X++ }
+
+type Q struct{ P }
+
+q := Q{}
+y := &q.Y
+q.Bump()
+fmt.Println(*y)
+// main.go:14:2: error[translate]: cannot translate: cannot borrow q.P as mutable because it is also borrowed as shared; a view or borrow of q.P is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+The type errors below are Go's own, reported by go/types in its words
+for Go input (0040, M53 P8); GBC's checker reports them, as shown, in
+the escape-hatch dialect (a `//go:build gbc` file), as does the move of
+an embedded field, which Go input copies:
+
+```go
+//go:build gbc
+
 type Both struct{ A; B }    // both declare X and M
 _ = b.X                     // error[type]: ambiguous selector b.X
 type BadBox struct{ *I }    // error[unsupported]: pointer to interface type I is not supported
 type Dup struct{ A; A int } // error[type]: duplicate field A
-
-y := &q.Y
-q.Bump()                    // error[borrow]: cannot borrow q.P as mutable because it is also borrowed as shared
 
 r := o.R
 _ = o.ID()                  // error[move]: use of moved value: o.R

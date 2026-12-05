@@ -57,7 +57,76 @@ shapes that Go's `slices`-style code is written in.
 
 ## Accepted examples
 
+Go (since M53). The translator infers the borrowing generic struct and
+its method from the body (0025), and constraints that refer to type
+parameters are Go's own:
+
 ```go
+type Iter[T any] struct {
+	s []T
+	i int
+}
+
+func (it *Iter[T]) Next() (*T, bool) {
+	if it.i >= len(it.s) {
+		return &it.s[0], false
+	}
+	it.i++
+	return &it.s[it.i-1], true
+}
+
+type Number interface{ ~int | ~float64 }
+
+func Max[S ~[]E, E Number](s S) E {
+	m := s[0]
+	for _, x := range s {
+		if x > m {
+			m = x
+		}
+	}
+	return m
+}
+
+type Lesser[T any] interface{ Less(o T) bool }
+
+type Age int
+
+func (a Age) Less(o Age) bool { return a < o }
+
+func Smaller[T Lesser[T]](a, b T) bool { return b.Less(a) }
+
+func main() {
+	xs := []int{1, 2}
+	it := Iter[int]{s: xs[:]}
+	v, _ := it.Next()
+	fmt.Println(*v)                      // 1
+	fmt.Println(Max([]int{3, 9, 2}))     // 9: S = []int, E = int
+	fmt.Println(Smaller(Age(3), Age(2))) // true
+}
+```
+
+`gbc translate` reports:
+
+```
+type Iter[T any, a lifetime] struct { s view[T, a]; i int }
+func (it mut[Iter[T, a]]) Next() (ref[T, a], bool)
+func Max(s ref[S]) E
+func Smaller(a T, b ref[T]) bool
+```
+
+(With `E cmp.Ordered`, `m := s[0]` is rejected, "cannot copy element of
+non-copyable type E out of *s": the type set includes owned strings,
+docs/limitations.md.)
+
+A result borrowing one of several parameters of a generic function
+(`//gbc:result` is not supported on generic functions) and references
+in generic interface methods have no Go form; the escape-hatch dialect
+(a `//go:build gbc` file) writes them (docs/limitations.md, "Go input
+cannot state these GBC constructs"):
+
+```go
+//go:build gbc
+
 type Iter[T any, a lifetime] struct {
 	s view[T, a]
 	i int
@@ -81,6 +150,8 @@ m := Max(&[]int{3, 9, 2}) // S = []int, E = int
 ```
 
 ## Rejected examples
+
+GBC form (escape-hatch dialect):
 
 ```go
 type Bad[a lifetime, T any] struct{ … }  // error[type]: lifetime parameters must follow type parameters
