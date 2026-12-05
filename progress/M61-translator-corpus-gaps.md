@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as), T6 (string-bytes) done. Next: T7 (waitgroup).
+- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as), T6 (string-bytes), T7 (waitgroup) done. Next: T8 (sentinel re-exports).
 - Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
@@ -24,6 +24,7 @@
 - 2026-12-05 (T4, implementer): a pointer receiver compared with nil stays rejected (folding changes Go behaviour; Blockers). A pointer parameter folds only when the function is unexported, used only by calls, and every call passes &x, new(T) or a never-nil field; otherwise it keeps the M37 nil-able box form.
 - 2026-12-05 (T5, implementer): errors.As is translated as the leftmost operand of an &&/|| chain in an if condition (negated or not), with the target's declaration hoisted before the if (hoistDecl, braced for else-if/init via hoistAnchor); other positions stay rejected with the existing messages.
 - 2026-12-05 (T6, implementer): the runtime's new rune helpers are gbc_runes_count/gbc_runes_decode/gbc_str_from_runes (gbc_rune_count already existed with another meaning); a borrowed string or slice converts through the borrow and copies.
+- 2026-12-05 (T7, implementer): wg.Add is removed only when it is provably matched (Add(1) right before the go statements it counts, or Add(n) right before a loop with exactly one top-level go per iteration and no break/continue/goto/return); every other Add of a rewritten WaitGroup is now rejected instead of silently dropped.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -50,3 +51,4 @@
 - T4: borrowing-struct pointer fields and never-nil parameters compared with nil fold to constants (nilfold.go); receivers stay rejected (Blockers); corpus: nil-reference 91 -> 15 errors.
 - T5: errors.As forms (negated, leftmost in a chain, initialized targets, else-if, if-init); corpus: errors-as 7 packages -> 0 (pkg/errors's interface-target forwarding gets a precise message).
 - T6: []rune(string), string([]rune), conversions through borrows (runtime, codegen, types, ir); sanitize ok; corpus: string-bytes 58 errors -> 0.
+- T7: WaitGroup shapes to wg.Go (Done last or deferred; Add(1)/Add(n) checked); corpus: waitgroup 18 -> 6 errors (samber/lo x3).

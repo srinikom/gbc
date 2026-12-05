@@ -1,0 +1,7 @@
+GBC decisions:
+  wgshapes.go:12: func lastDone(xs view[int]) int
+  wgshapes.go:29: func deferredLit(n int) int
+  wgshapes.go:53: func deferLater(words view[string]) int
+  wgshapes.go:71: func main()
+
+ok: translates with no directives needed

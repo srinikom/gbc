@@ -259,8 +259,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
-  identity comparison, WaitGroups only in the `go func(){ defer
-  wg.Done() }()` shape, `f(g())` when `f`'s variadic parameter must
+  identity comparison, WaitGroups only in the `wg.Go` shapes of
+  0016 (a local WaitGroup; `Add` counting exactly the goroutines that
+  follow; `Done` deferred, last, or in a deferred literal; M61), `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, `errors.As` only right
   after `var target T` (or an initializer without effects, used only
   where the call succeeded) in an `if` condition (the whole condition,

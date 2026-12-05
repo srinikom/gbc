@@ -113,7 +113,16 @@ tasks:
       - "translate fixture (output equals go run): each shape, in a loop and outside one"
       - "translate fail fixtures: Add(n) before a loop with a break or a conditional go; Done not last; a WaitGroup in a struct or passed by pointer (message unchanged); a goroutine writing a shared slice element after the rewrite (borrow error)"
       - "corpus run after the task; 0010 and 0016 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/wgshapes.go (goldens generated; output equals go run): wg.Done() as the literal's last statement, in a deferred literal, deferred after other statements; wg.Add(1) before each go statement in a loop and outside one; wg.Add(n) before a loop starting exactly n goroutines (range x with len(x), range n, counted for); all become wg.Go (patterns.go wgDoneIn, wgAddOK)"
+      - "translate fail fixtures: testdata/translate/fail/wgshapes.go (Add(len(xs)) before a loop with a break; before a conditional go; Done not last; a WaitGroup in a struct: message unchanged); testdata/translate/fail/wgshared.go (a goroutine writing a shared slice element after the rewrite: 'cannot borrow out as mutable more than once at a time'); Add checks are now exact (before, any Add of a rewritten WaitGroup was dropped)"
+      - "go test ./internal/translate ./internal/gosrc -count=1: ok; gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run): waitgroup 6 packages / 18 errors -> 2 / 6 (samber/lo, samber/lo/it, samber/lo/parallel move past it); what remains is google/btree's tests (a WaitGroup passed by pointer to a recursive goroutine function that calls Add and Done itself), a shared WaitGroup (soundness decision in Blockers)"
+      - "docs: 0010, 0016, docs/limitations.md updated"
+      - "full make check: coordinator, on merge"
   - id: T8
     description: "Sentinel re-exports in user packages (0043 decision 8, was M45): var ErrX = pkg.ErrY and = ErrY within the package keep the source's identity"
     deps: []

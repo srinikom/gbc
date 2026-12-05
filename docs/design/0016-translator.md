@@ -111,7 +111,16 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   body }(args)` (directly, or inside a loop) → `wg.Go(func() { body })`
   with the arguments bound to the parameters at the top of the literal
   (`p := arg`); the `Add` is removed. `wg` must be a local (0010).
-  `wg.Done()` anywhere else → diagnostic.
+  Since M61 (0043 decision 7) the literal may also signal with `defer
+  wg.Done()` after other statements, `wg.Done()` as its last statement
+  (no `return` in it), or `wg.Done()` inside a literal it defers (`defer
+  func() { <-limit; wg.Done() }()`: the `Done` is dropped, the rest stays
+  deferred); the `Add` must count exactly the goroutines that follow: a
+  constant `n` before `n` go statements, or `n` before a loop that starts
+  one goroutine per iteration (`range x` with `len(x)`, `range n`, `for i
+  := 0; i < n; i++`; the go statement a statement of the body; no
+  `break`, `continue`, `return` or `goto`). `wg.Add`/`wg.Done` anywhere
+  else, and WaitGroups in structs or behind pointers → diagnostic.
 * **Mutexes.** A struct with a field `mu sync.Mutex` (or `RWMutex`) and
   the fields after it (Go's convention for "fields guarded by mu") is
   rewritten to hold `mu mutex[structNameGuarded]` with those fields moved

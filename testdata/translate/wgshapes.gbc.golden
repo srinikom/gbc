@@ -1,0 +1,72 @@
+// WaitGroup shapes that become wg.Go (0043 decision 7): wg.Done() as the
+// literal's last statement, inside a deferred literal, or deferred after
+// other statements; wg.Add(1) before each go statement in a loop and
+// wg.Add(n) before a loop that starts n goroutines.
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func lastDone(xs view[int]) int {
+	var wg sync.WaitGroup
+	sum := mutex(0)
+	for _, x := range xs {
+		wg.Go(func() {
+			v := x
+			_g := sum.Lock()
+			(*_g) += v * v
+			_g.Unlock()
+		})
+	}
+	wg.Wait()
+	_g3 := sum.Lock()
+	return (*_g3)
+}
+
+func deferredLit(n int) int {
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, 2)
+	results := make(chan int, n)
+	for i := 0; i < n; i++ {
+		limit <- struct{}{}
+		wg.Go(func() {
+			i := i
+			defer func() {
+				<-limit
+			}()
+			results <- i * 10
+		})
+	}
+	wg.Wait()
+	close(results)
+	total := 0
+	for r := range results {
+		total += r
+	}
+	return total
+}
+
+func deferLater(words view[string]) int {
+	var wg sync.WaitGroup
+	total := mutex(0)
+	for i := range words {
+		wg.Go(func() {
+			i := i
+			n := len(words[i])
+			_g2 := total.Lock()
+			(*_g2) += n
+			_g2.Unlock()
+		})
+	}
+	wg.Wait()
+	_g4 := total.Lock()
+	return (*_g4)
+}
+
+func main() {
+	fmt.Println(lastDone([]int{1, 2, 3}[:]))
+	fmt.Println(deferredLit(4))
+	fmt.Println(deferLater([]string{"a", "bb", "ccc"}[:]))
+}

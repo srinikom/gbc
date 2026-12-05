@@ -324,7 +324,11 @@ func sum(xs []int) int {
   goroutine literals that share variables by reference need `wg.Go` (or a
   rewrite to channels). The M14 translator does both where possible.
 * `wg.Add(1); go func() { defer wg.Done(); ... }()` must become
-  `wg.Go(func() { ... })` (Go ≥ 1.25 accepts the same code).
+  `wg.Go(func() { ... })` (Go ≥ 1.25 accepts the same code). The
+  translator does this for the shapes of 0016 "WaitGroups" (extended
+  in M61, 0043 decision 7); a WaitGroup shared with goroutines through a
+  struct or a pointer stays rejected (a soundness decision recorded in
+  progress/M61-translator-corpus-gaps.md).
 * Not provided in M12: `sync.Mutex`/`RWMutex`/`Once`, `sync/atomic`
   (M12.1: a `mutex[T]` whose lock yields a guard), `context`, timers and
   `time.After`, `runtime.Gosched`/`GOMAXPROCS`, unbounded goroutine counts

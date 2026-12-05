@@ -3,6 +3,7 @@ package translate
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"strings"
@@ -30,8 +31,76 @@ func (t *translator) wgDone(s ast.Stmt) ast.Expr {
 	return se.X
 }
 
-// isWGGo recognizes "go func(...) { defer wg.Done(); ... }(args)" with a
-// local WaitGroup: it becomes wg.Go(func() { ... }) (0010).
+// wgDoneIn finds the WaitGroup a goroutine's literal signals (0010; 0043
+// decision 7): "defer wg.Done()" as a statement of the body, "wg.Done()"
+// as its last statement when the body has no return (every run reaches
+// it), or "wg.Done()" as a statement of a literal the body defers
+// ("defer func() { <-limit; wg.Done() }()"). It returns the WaitGroup
+// expression and the statement to drop.
+func (t *translator) wgDoneIn(lit *ast.FuncLit) (wg ast.Expr, drop ast.Stmt) {
+	list := lit.Body.List
+	for _, s := range list {
+		if wg := t.wgDone(s); wg != nil {
+			return wg, s
+		}
+	}
+	isDone := func(s ast.Stmt) ast.Expr {
+		es, ok := s.(*ast.ExprStmt)
+		if !ok {
+			return nil
+		}
+		call, ok := unparen(es.X).(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return nil
+		}
+		se, ok := unparen(call.Fun).(*ast.SelectorExpr)
+		if !ok || se.Sel.Name != "Done" || !isWaitGroup(t.typeOf(se.X)) {
+			return nil
+		}
+		return se.X
+	}
+	if n := len(list); n > 0 {
+		if wg := isDone(list[n-1]); wg != nil && !hasReturn(lit.Body) {
+			return wg, list[n-1]
+		}
+	}
+	for _, s := range list {
+		d, ok := s.(*ast.DeferStmt)
+		if !ok || len(d.Call.Args) != 0 {
+			continue
+		}
+		dl, ok := unparen(d.Call.Fun).(*ast.FuncLit)
+		if !ok {
+			continue
+		}
+		for _, ds := range dl.Body.List {
+			if wg := isDone(ds); wg != nil {
+				return wg, ds
+			}
+		}
+	}
+	return nil, nil
+}
+
+// hasReturn reports whether body has a return statement outside nested
+// function literals.
+func hasReturn(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// isWGGo recognizes "go func(...) { defer wg.Done(); ... }(args)" (and
+// the other shapes of wgDoneIn) with a local WaitGroup: it becomes
+// wg.Go(func() { ... }) (0010).
 func (t *translator) isWGGo(call *ast.CallExpr) bool {
 	lit, ok := unparen(call.Fun).(*ast.FuncLit)
 	if !ok || len(lit.Body.List) == 0 {
@@ -40,7 +109,7 @@ func (t *translator) isWGGo(call *ast.CallExpr) bool {
 	if _, ok := t.parent[call].(*ast.GoStmt); !ok {
 		return false
 	}
-	wg := t.wgDone(lit.Body.List[0])
+	wg, _ := t.wgDoneIn(lit)
 	if wg == nil {
 		return false
 	}
@@ -52,17 +121,167 @@ func (t *translator) isWGGo(call *ast.CallExpr) bool {
 	return v != nil && !t.global(v) && !isPointer(v.Type())
 }
 
+// wgAddOK reports whether the statement es, wg.Add(n) of WaitGroup v,
+// counts exactly the goroutines wg.Go starts after it (0043 decision 7):
+// n (a constant) go statements of v follow it, or a loop follows it that
+// starts exactly n of them.
+func (t *translator) wgAddOK(es *ast.ExprStmt, call *ast.CallExpr, v *types.Var) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	list := stmtList(t.parent[es])
+	idx := -1
+	for i, s := range list {
+		if s == ast.Stmt(es) {
+			idx = i
+		}
+	}
+	if idx < 0 || idx+1 >= len(list) {
+		return false
+	}
+	isGo := func(s ast.Stmt) bool {
+		g, ok := s.(*ast.GoStmt)
+		if !ok || !t.isWGGo(g.Call) {
+			return false
+		}
+		wg, _ := t.wgDoneIn(unparen(g.Call.Fun).(*ast.FuncLit))
+		return t.varOf(wg) == v
+	}
+	n := t.srcOf(call.Args[0])
+	if tv, ok := t.info.Types[call.Args[0]]; ok && tv.Value != nil {
+		if k, exact := constant.Int64Val(tv.Value); exact && k > 0 && idx+int(k) < len(list) {
+			all := true
+			for j := 1; j <= int(k); j++ {
+				all = all && isGo(list[idx+j])
+			}
+			if all {
+				return true
+			}
+		}
+	}
+	// a loop starting one goroutine per iteration, n iterations
+	var body *ast.BlockStmt
+	count := ""
+	switch l := list[idx+1].(type) {
+	case *ast.RangeStmt:
+		body = l.Body
+		if b, ok := t.typeOf(l.X).Underlying().(*types.Basic); ok && b.Info()&types.IsInteger != 0 {
+			count = t.srcOf(l.X)
+		} else {
+			count = "len(" + t.srcOf(l.X) + ")"
+		}
+	case *ast.ForStmt:
+		body = l.Body
+		init, ok1 := l.Init.(*ast.AssignStmt)
+		cond, ok2 := l.Cond.(*ast.BinaryExpr)
+		post, ok3 := l.Post.(*ast.IncDecStmt)
+		if !ok1 || !ok2 || !ok3 || len(init.Lhs) != 1 || len(init.Rhs) != 1 || init.Tok != token.DEFINE || cond.Op != token.LSS || post.Tok != token.INC {
+			return false
+		}
+		i, ok := init.Lhs[0].(*ast.Ident)
+		if !ok || t.srcOf(init.Rhs[0]) != "0" || t.srcOf(cond.X) != i.Name || t.srcOf(post.X) != i.Name {
+			return false
+		}
+		iv := t.info.Defs[i]
+		assigned := false
+		ast.Inspect(l.Body, func(n ast.Node) bool {
+			switch a := n.(type) {
+			case *ast.AssignStmt:
+				for _, x := range a.Lhs {
+					if id, ok := unparen(x).(*ast.Ident); ok && t.info.Uses[id] == iv {
+						assigned = true
+					}
+				}
+			case *ast.IncDecStmt:
+				if id, ok := unparen(a.X).(*ast.Ident); ok && t.info.Uses[id] == iv {
+					assigned = true
+				}
+			case *ast.UnaryExpr:
+				if id, ok := unparen(a.X).(*ast.Ident); ok && a.Op == token.AND && t.info.Uses[id] == iv {
+					assigned = true
+				}
+			}
+			return true
+		})
+		if assigned {
+			return false
+		}
+		count = t.srcOf(cond.Y)
+	default:
+		return false
+	}
+	if count != n && strings.ReplaceAll(count, " ", "") != strings.ReplaceAll(n, " ", "") {
+		return false
+	}
+	gos := 0
+	for _, s := range body.List {
+		if isGo(s) {
+			gos++
+		}
+	}
+	if gos != 1 {
+		return false
+	}
+	jumps := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch b := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			jumps = true
+		case *ast.BranchStmt:
+			if b.Tok != token.FALLTHROUGH {
+				jumps = true
+			}
+		case *ast.GoStmt:
+			// another go statement of v (nested, conditional) is not counted
+			if !isGoTop(body, b) && t.isWGGo(b.Call) {
+				if wg, _ := t.wgDoneIn(unparen(b.Call.Fun).(*ast.FuncLit)); t.varOf(wg) == v {
+					jumps = true
+				}
+			}
+		}
+		return !jumps
+	})
+	return !jumps
+}
+
+// isGoTop reports whether g is a statement of body itself.
+func isGoTop(body *ast.BlockStmt, g *ast.GoStmt) bool {
+	for _, s := range body.List {
+		if s == ast.Stmt(g) {
+			return true
+		}
+	}
+	return false
+}
+
+// stmtList returns the statements of a block or case clause.
+func stmtList(n ast.Node) []ast.Stmt {
+	switch b := n.(type) {
+	case *ast.BlockStmt:
+		return b.List
+	case *ast.CaseClause:
+		return b.Body
+	case *ast.CommClause:
+		return b.Body
+	}
+	return nil
+}
+
 // genPatterns applies the pattern rewrites of 0016 to one file.
 func (t *translator) genPatterns(f *ast.File) {
 	wgs := map[*types.Var]bool{}
+	dones := map[ast.Stmt]bool{} // the Done statements dropped
 	ast.Inspect(f, func(n ast.Node) bool {
 		g, ok := n.(*ast.GoStmt)
 		if !ok || !t.isWGGo(g.Call) {
 			return true
 		}
 		lit := unparen(g.Call.Fun).(*ast.FuncLit)
-		wg := t.wgDone(lit.Body.List[0])
+		wg, drop := t.wgDoneIn(lit)
 		wgs[t.varOf(wg)] = true
+		dones[drop] = true
 		var binds []string
 		i := 0
 		for _, fl := range lit.Type.Params.List {
@@ -74,7 +293,7 @@ func (t *translator) genPatterns(f *ast.File) {
 			}
 		}
 		t.replaceRange(g.Pos(), lit.Body.Lbrace+1, t.srcOf(wg)+".Go(func() {"+strings.Join(binds, ""))
-		t.replaceNode(lit.Body.List[0], "")
+		t.replaceNode(drop, "")
 		t.replaceRange(lit.Body.Rbrace+1, g.Call.End(), ")")
 		return true
 	})
@@ -92,20 +311,20 @@ func (t *translator) genPatterns(f *ast.File) {
 		v := t.varOf(se.X)
 		if se.Sel.Name == "Add" && wgs[v] {
 			if es, ok := t.parent[call].(*ast.ExprStmt); ok {
-				t.replaceNode(es, "")
+				if t.wgAddOK(es, call, v) {
+					t.replaceNode(es, "")
+				} else {
+					t.errorf(call.Pos(), "%s.Add(%s) is translated only just before the go statements it counts, or just before a loop that starts exactly that many goroutines (range x with len(x), range n, or for i := 0; i < n; i++, the go statement a statement of the body, no break, continue, return or goto); GBC's wg.Go counts goroutines itself", t.srcOf(se.X), t.srcOf(call.Args[0]))
+				}
 				return true
 			}
 		}
 		if se.Sel.Name == "Done" {
-			if d, ok := t.parent[call].(*ast.DeferStmt); ok {
-				if lit, ok := t.parent[t.parent[d]].(*ast.FuncLit); ok {
-					if c, ok := t.parent[lit].(*ast.CallExpr); ok && t.isWGGo(c) {
-						return true
-					}
-				}
+			if st, ok := t.parent[call].(ast.Stmt); ok && dones[st] {
+				return true
 			}
 		}
-		t.errorf(call.Pos(), "%s.%s: GBC WaitGroups only run goroutines with wg.Go(func() { ... }); write the goroutine as go func() { defer %s.Done(); ... }() right after the Add", t.srcOf(se.X), se.Sel.Name, t.srcOf(se.X))
+		t.errorf(call.Pos(), "%s.%s: GBC WaitGroups only run goroutines with wg.Go(func() { ... }); write the goroutine as go func() { defer %s.Done(); ... }() right after the Add (wg.Done() may also be the literal's last statement or in a literal it defers)", t.srcOf(se.X), se.Sel.Name, t.srcOf(se.X))
 		return true
 	})
 	// defer f.Close() of an *os.File: GBC files close when dropped
