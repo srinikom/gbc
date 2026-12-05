@@ -342,6 +342,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   `[]*base64.Encoding` holding the package's encodings is not
   translated (globals cannot be moved into a slice); pass each
   `*base64.Encoding` directly.
+  `crypto/sha256` is Go's generic block function (no SHA-NI or AVX2
+  assembly): about half Go's throughput on long inputs
+  (docs/performance.md); its digest has no `MarshalBinary`.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

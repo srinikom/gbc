@@ -860,3 +860,19 @@ lowers its import closure, so the top layer costs most and the
 package-by-package run is about 30× the whole program (2.9× faster with
 8 jobs). That is why a cold build seeds the cache from one
 whole-program analysis (T6).
+
+## crypto/sha256 (M41 T5, 2026-12-05)
+
+`crypto/sha256` is Go's generic block function lowered from Go source.
+Program: four `New`/`Write`/`Sum` passes over 64 MiB, then a million
+`Sum256` calls on 64-byte slices; `gbc build -release` against
+`go build`, go1.26.2, three runs each on a loaded machine (load average
+about 30), so only the order of magnitude is meaningful.
+
+| | GBC | Go |
+|---|---|---|
+| streaming throughput | 48-51 MB/s | 58-182 MB/s |
+| `Sum256` of 64 bytes | 1.3-1.6 µs | 0.9-2.3 µs |
+
+Go uses SHA-NI/AVX2 assembly on amd64; GBC compiles the portable code
+(the digest also takes its mutex once per `Write`). Same digests.
