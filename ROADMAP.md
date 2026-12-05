@@ -8,6 +8,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
+## Queued
+
+- [M62-stacks-without-guard-regions](plans/queued/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
+
 ## Done
 
 - [M0-skeleton](plans/done/M0-skeleton.md): Project skeleton. Go module, phase packages, CLI, design docs _(shipped 2026-11-13)_
