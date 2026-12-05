@@ -1,8 +1,9 @@
 ---
 id: M34-networking
 title: Networking and a minimal net/http
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 11
 summary: net (TCP sockets over the blocking-call handoff), net/url and a minimal HTTP/1.1 net/http server and client, written in Go under stdlib/gosrc (0050), so Go by Example's http-server, tcp-server and url-parsing run and ordinary Go HTTP programs build
 ---
@@ -14,6 +15,15 @@ the queue delegated to the plan agent, 2026-12-05): design in
 [0050-networking](../../docs/design/0050-networking.md), tasks in
 [M34-networking.tasks.yaml](M34-networking.tasks.yaml). The sections
 below the "Decided" one are the draft's history.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** net (TCP listen/dial/accept with the blocking-syscall handoff, exit accounting) (T1); net/url from Go's source (T2); net/http server, one goroutine per connection, handlers borrowing writer and request (T3); net/http client, one connection per request (T4); FuzzHTTPRequest, benchmark, docs (T5). Design 0050.
+- **Results:** differential tests against Go 1.26 over loopback (server and client), tsan and sanitize green; Go by Example url-parsing ok, tcp-server, http-server (unordered) and context run; ~60k vs Go ~30k requests/s (loaded machine); full test suite green on the merge at b891bc5.
+- **Surprises:** merging after M58 broke named handlers passed to HandleFunc (M58's func-value rule); reconciled in callbacks.go (pinLibraryCallback: library callback modes only when every value use is a direct library argument), with a fail fixture for the stored-handler case. M61's receiver nil rule required Header.Clone to check len.
+- **Follow-ups:** HandleFunc functions for one route run one at a time; bodies fully buffered; Request.Context() never cancelled; Serve's listener failure closes connections; no TLS (http-client example marked network); translator bugs recorded in progress (map append with a borrowed key, delete-key parameters inferred mutable, undefined _tN in nested range calls, req.Host = req.URL.Host as a partial move, value-receiver String ignored for non-Copy types).
+- Commits: `git log --grep '^M34-networking'`.
 
 ## Goal (approved)
 GBC programs can open TCP connections and serve and fetch HTTP/1.1 over

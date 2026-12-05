@@ -60,3 +60,4 @@
 
 ### Session: 2026-12-05, M58 reconciliation (after merge)
 - On main, M58 counted HandleFunc's handler as a function value, so it kept owned modes and the HTTP differential tests and FuzzHTTPRequest failed. HandleFunc is a GBC-file signature, not a Go declaration a //gbc:param func spec could annotate, so the translator path was reconciled instead: pinCallbackParams replaced by pinLibraryCallback (only-library-argument check, removes the function from valueFuncs, records it in specFuncs). Fail fixture added for a handler also stored in a variable. Full make check: coordinator, on merge.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
