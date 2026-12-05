@@ -223,6 +223,8 @@ var stdBoxed = map[string]bool{
 	"math/rand/v2.Zipf":        true,
 	"math/rand/v2.PCG":         true, // NewPCG
 	"math/rand/v2.ChaCha8":     true, // NewChaCha8
+	"strings.Reader":           true, // NewReader
+	"strings.Replacer":         true, // NewReplacer
 	"os.File":                  true,
 	"os.ProcessState":          true,
 	"os/exec.Cmd":              true,

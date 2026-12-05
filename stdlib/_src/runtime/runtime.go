@@ -28,3 +28,11 @@ func GOMAXPROCS(n int) int {
 	}
 	return int(gomaxprocs())
 }
+
+// GOOS and GOARCH are the target operating system and architecture
+// the program was compiled for (M41 T7). They are variables, not
+// constants as in Go: GBC reads them from the C compiler's target.
+var (
+	GOOS   = goos()
+	GOARCH = goarch()
+)

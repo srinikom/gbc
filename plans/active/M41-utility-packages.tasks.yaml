@@ -86,8 +86,14 @@ tasks:
     acceptance:
       - "cases in the differential tests (math, strings, io) compared with Go"
       - "0014/0015 list them"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "math.Modf, math.Pow10 (Go's source, stdlib/gosrc/math/math.go); io.ReadFull, io.ReadAtLeast, io.ErrShortBuffer (Go's source, stdlib/gosrc/io/io.go: the only io change, additions); runtime.GOOS, runtime.GOARCH (variables from externs, C gbc_std_runtime_goos/goarch reuse testing's target strings); strings.Reader (stdlib/gosrc/strings/reader.go, every Go method incl. WriteTo; state behind a mutex) and strings.Replacer (replace.go: Go's matching rules, direct search); lowered, TestLoweredCurrent ok; strings.Reader and strings.Replacer in stdBoxed"
+      - "TestStdDifferentialMissing (internal/driver/stdlib_godiff_missing_test.go): ok; Modf/Pow10 edge values (signed zeros, Inf, NaN, -324..1000), ReadFull/ReadAtLeast over a 3-byte-per-Read reader (EOF, ErrUnexpectedEOF, ErrShortBuffer), GOOS/GOARCH, every strings.Reader method and error text, Replacer on 16 pair lists x 12 inputs (one pair, byte pairs, byte-to-string, generic, empty and overlapping old strings, duplicate olds) and WriteString, odd-count panic; make sanitize RUN='TestStdDifferentialMissing': ok"
+      - "docs: 0014 rows (strings, math, runtime), 0015 io row"
+      - "go test ./internal/translate ./stdlib/lower ./internal/types: ok; gofmt -l empty; go vet clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T8
     description: "flag (0037 amendment, decision 4 revised): Ptr[T] handles over arc[mutex[T]], String/Int/Int64/Uint/Uint64/Bool/Float64/Duration and their Var forms, FlagSet (NewFlagSet, Parse, Args, NArg, Arg, NFlag, PrintDefaults, Usage text, ErrorHandling), CommandLine; the translator lowers *p and XxxVar(&v, ...) and reports other uses"
     deps: []

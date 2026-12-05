@@ -11,3 +11,7 @@ func gosched() { panic("runtime: gosched is implemented by the GBC runtime") }
 func numGoroutine() int64 { panic("runtime: numGoroutine is implemented by the GBC runtime") }
 
 func gomaxprocs() int64 { panic("runtime: gomaxprocs is implemented by the GBC runtime") }
+
+func goos() string { panic("runtime: goos is implemented by the GBC runtime") }
+
+func goarch() string { panic("runtime: goarch is implemented by the GBC runtime") }

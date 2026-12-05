@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2) done. Next: T7 (missing functions); T4 (regexp) is taken after T5-T11 for its size.
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions) done. Next: T8 (flag); T4 (regexp) is taken after T5-T11 for its size.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -38,3 +38,4 @@
 - T3: base64/hex from Go's source with small rewrites (no copy from a string, no &param results, no stream wrappers); FuzzBase64 120 s clean. Translator gap found: Go *T results of std packages other than those in stdBoxed are treated as values (fixed for the new packages by listing them).
 - T5: sha256 from Go's generic code; one borrow conflict (block(d, d.x[:]) borrows d twice) fixed by passing &d.h. Throughput about half Go's (Go uses SHA-NI assembly).
 - T6: math/rand and v2 from Go's source; translator gaps met: a mutex global inferred from writes does not see writes made by method calls on the guarded global (used a //gbc:guards struct instead); type assertions borrow shared only; generic conversions T(x)/uint64(n) over integer type sets unsupported.
+- T7: math.Modf/Pow10, io.ReadFull/ReadAtLeast (the only io change: additions), runtime.GOOS/GOARCH (variables), strings.Reader and strings.Replacer; matched Go first time after ownership fixes (strings parameters are borrows: //gbc:param s=own where kept).

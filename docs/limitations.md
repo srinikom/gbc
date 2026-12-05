@@ -353,6 +353,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   assertion only borrows, so a mutating `Uint64` cannot be called
   through it). The top-level functions lock one mutex per call;
   `Seed` is a no-op (Go 1.24's default; GODEBUG is not read).
+  `runtime.GOOS` and `GOARCH` are variables, not constants (a
+  `const` cannot be initialized from them). `strings.Replacer`
+  searches the old strings at each position in turn (no trie):
+  O(len(s) x total old length), slower than Go's for many pairs.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

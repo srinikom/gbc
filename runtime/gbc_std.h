@@ -908,6 +908,9 @@ static gbc_string gbc_std_testing_goarch(void) {
 	return gbc_str_lit("unknown", 7);
 #endif
 }
+/* runtime.GOOS and runtime.GOARCH (M41 T7) */
+static inline gbc_string gbc_std_runtime_goos(void) { return gbc_std_testing_goos(); }
+static inline gbc_string gbc_std_runtime_goarch(void) { return gbc_std_testing_goarch(); }
 
 /* per-test leak check (M52 T10): allocations not yet freed, the running
  * goroutine's and those of goroutines that have exited */

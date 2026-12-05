@@ -7,3 +7,5 @@ package runtime
 func gosched()
 func numGoroutine() int64
 func gomaxprocs() int64
+func goos() string
+func goarch() string
