@@ -47,9 +47,14 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 140 programs (all in Go but
+* `testdata/run/` — 143 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
-  (a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
+  (`shared_capture_atomic` and `shared_capture_locked` gocompat, M56:
+  captured integers and bools shared by owning closures, goroutines and
+  wg.Go as atomics; floats, structs and arrays under `//gbc:shared` as
+  locked handles, a closure panicking while it holds the lock;
+  `shared_sync_captured`: a `//gbc:shared sync` pointer captured by owning
+  closures the function outlives, in a loop too); (a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
   io.Writer for bufio and a function taking an interface; early return and a
   panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
@@ -354,7 +359,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  49 Go programs in `testdata/translate/` (`lend_conversion`: borrow conversions, M57; `borrows_named`: two named
+  51 Go programs in `testdata/translate/` (`shared_captures`: captured
+  integers and bools shared as atomics, `shared_locked`: `//gbc:shared`
+  on captured floats, structs and arrays, M56; `lend_conversion`: borrow conversions, M57; `borrows_named`: two named
   lifetimes, M55; `generic_borrows`: `//gbc:borrows` and `//gbc:result`
   on generic declarations, and `map_entry_borrows`, M59; `go f(1, 2)` of a variadic
   `f`; range bodies redeclaring
@@ -386,8 +393,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 49 reject
-  programs with 217 `// CANNOT "message"` annotations at Go positions
+  identical; also under ASan/UBSan); 51 reject
+  programs with 229 `// CANNOT "message"` annotations at Go positions
   (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed),
   including every reason a struct cannot become a borrowing struct and
@@ -582,7 +589,15 @@ README.md §Testing and `make help`. Fixture conventions:
   `testdata/translate/fail/parallel.go`: captures used or changed
   after `t.Run`, changed in the subtest, a table element sharing
   memory, the parent's `t`, an rc pointer (not Send), and a parallel
-  function passed as a variable.
+  function passed as a variable. Shared captures (M56, 0046):
+  `testdata/translate/fail/capture_copy.go` (captured floats, structs,
+  arrays and small integers that Go shares and GBC would copy, in
+  stored, returned, looped, goroutine and nested literals) and
+  `shared_capture_uses.go` (uses an atomic handle cannot express: `&n`,
+  multi-value and range assignment, a parameter, a returned iterator,
+  two variables declared together) and `shared_capture_locked.go`
+  (`//gbc:shared` variables: a field's address, slicing, a change in a
+  condition, two uses in a `for` post statement, the directive missing).
   `TestGbcTestReportArgs` (M52 T13, internal/gotest): slices, maps,
   arrays and structs passed to t.Log, t.Errorf and the other reporting
   methods print as go test prints them (testdata/gotest/reportargs).
