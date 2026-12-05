@@ -156,6 +156,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:shared` | type | `*T` values are shared: `rc[cell[T]]` | `-rc` (whole program) |
 | `//gbc:shared sync` | type | shared across goroutines: `arc[mutex[T]]` | not available |
 | `//gbc:shared` | `x := ...` of a map or slice | the value is shared by its copies in the function: `rc[cell[...]]` (M53 P5) | not available |
+| `//gbc:shared` | `x := ...` or `var x T` of another Copy type (float, struct, array) | the variable is shared with the closures and goroutines that capture it: `arc[mutex[T]]` (M56, 0046) | not available |
 | `//gbc:weak` | field | a back pointer (parent, prev): `weak[...]` | not available |
 | `//gbc:borrows` | struct type | pointer/slice fields borrow (lifetime struct, 0025) | inferred |
 | `//gbc:guards f1 f2` | `sync.Mutex` field | the fields this mutex protects: they move into `mutex[struct{...}]` | inferred from lock regions |
@@ -703,6 +704,11 @@ written from goroutines; output equals go run) and
 `testdata/translate/fail/split_bad.go` (the rejected pairs).
 
 ### //gbc:shared on a variable (M53 T2, proposal P5, 2026-12-04)
+
+Since M56 the directive also applies to a Copy-typed local captured by
+closures (a float, a struct, an array: `arc[mutex[T]]`, locked per
+statement that changes it); captured integers and bools are shared as
+atomics without it. See 0046-shared-captures.md.
 
 Go maps and slices assigned to several variables share their
 elements. On a type, `//gbc:shared` shares `*T` values; on the

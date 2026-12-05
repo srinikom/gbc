@@ -1,6 +1,7 @@
 # 0046 — Captured variables shared between closures
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M56, 2026-12-05; accepted under the human's
+delegation the same day). Plan:
 M56-shared-captures. Builds on 0004 (closures), 0010 (goroutines), 0011
 (atomics, mutexes, Send/Sync), 0012 (rc/arc), 0016 (atomic globals),
 0034 (returned iterators), 0040 (Go-source mode, `//gbc:shared` on a
@@ -248,3 +249,31 @@ for programs that were rejected.
   and used afterwards: they move today ("use of moved value"); a shared
   lowering would need clones on every read.
 * Sharing with parallel subtests (decision 6).
+
+## Implementation notes (M56)
+
+* T1 (`internal/translate/sharedcaptures.go`): `planCaptureCopies`
+  (capturecopy.go) collects its rejections per variable; integer and
+  bool locals become atomics through `genAtomicUse` (shared with atomic
+  globals, `globals.go`), each copying literal gets `_n := clone(...)`
+  at its hoist point (nested literals clone the enclosing handle). The
+  capture-copy rule now also treats an enclosing function literal like
+  a loop: a closure created inside a literal that may run twice is
+  another user of the variable (Go 22 23 where GBC would have printed
+  12 21 without this).
+* T2 (`sharedlocked.go`): statements that change a locked variable
+  hold one `LockChecked` guard per handle; reads call
+  `_shared_T(&h)`, a generated helper returning a copy. `-explain`
+  lists only the locked form (`diverge.go`).
+* T3 (`synccaptures.go`): see decision 7.
+* Fixtures: `testdata/run/shared_capture_atomic.go`,
+  `shared_capture_locked.go`, `shared_sync_captured.go` (gocompat,
+  tsan); `testdata/translate/shared_captures.go`, `shared_locked.go`;
+  `testdata/translate/fail/capture_copy.go`, `shared_capture_uses.go`,
+  `shared_capture_locked.go`.
+* Ecosystem (2026-12-05, `TestEcosystem` on the two modules): the tests
+  of `cenkalti/backoff/v4` and `spf13/pflag` no longer stop at a
+  captured counter; they now stop at `errors.As` and a package variable
+  written after init (`tests:blocked:errors-as`,
+  `tests:blocked:global-mutation`). The manifest is updated by the next
+  corpus run.

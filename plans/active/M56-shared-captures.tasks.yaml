@@ -57,4 +57,10 @@ tasks:
     acceptance:
       - "docs updated in one commit; go run ./scripts/genroadmap -check ok"
       - "ecosystem numbers for the two packages recorded in Progress (or why they could not be measured)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "0046 Status implemented (M56) with implementation notes; 0040 directive table row and P5 cross-reference; directives.md, limitations.md, gbc_vs_go.md and testing.md were updated with T1-T3 (72ca61f, cd7fc3a, 5eb72df)"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/<backoff_v4|pflag>' -v: cenkalti/backoff/v4 tests:blocked:translate -> tests:blocked:errors-as (package still blocked:pkg:math/rand); spf13/pflag tests:blocked:translate -> tests:blocked:global-mutation (package still blocked:reflect); no capture-copy diagnostic remains (48 other diagnostics). The run fails only because these statuses differ from ecosystem/manifest.txt, which M61 owns this round (not rewritten)"
+      - "go run ./scripts/genroadmap -check ok; docs only; full make check: coordinator, on merge"

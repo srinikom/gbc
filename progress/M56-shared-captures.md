@@ -1,7 +1,7 @@
 # Progress: M56-shared-captures
 
 ## Current State  (rewritten each session)
-- T1 done (inferred atomic sharing of captured integers and bools), T2 done (//gbc:shared on other Copy locals: arc[mutex[T]]), T3 done (guard clone bug fixed: owning closures get their own //gbc:shared sync handle). Next: T4 (docs, ecosystem).
+- All tasks done: T1 72ca61f (atomics), T2 cd7fc3a (//gbc:shared locked), T3 5eb72df (guard clone bug), T4 (docs, ecosystem). Left for the coordinator: full make check on merge, manifest flips for the backoff/pflag tests (corpus run, M61: tests:blocked:errors-as and tests:blocked:global-mutation), close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): integers and bools are shared by inference as arc[atomic.T] (no behaviour difference, so no directive); other Copy types need //gbc:shared and lower to arc[mutex[T]] locked per statement (class 2, listed by -explain).
@@ -34,3 +34,4 @@
 - T1 follow-up: go test ./internal/gosrc on the T1 tree: ok (400 s).
 - T2: sharedlocked.go; directives.md section; -explain wording. GBC has no float32 (the first fixture used it).
 - T3: cause in the translator: the owning closure moved the arc handle; the repair of the later use wrapped clone() around the identifier rc.go had replaced with the guard. synccaptures.go gives each owning closure capturing a //gbc:shared sync pointer used again a cloned handle; rc.go names guards after it (rcRoot). Found and recorded (limitations, not fixed): rc.go holds a sync guard over a whole if/for/switch when the header accesses the value.
+- T4: ecosystem, two modules: backoff tests now stop at errors.As (tests:blocked:errors-as), pflag tests at a package variable written after init (tests:blocked:global-mutation); no capture-copy diagnostic left. Manifest not rewritten (M61).
