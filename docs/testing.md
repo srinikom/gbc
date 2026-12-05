@@ -24,15 +24,18 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 1 run
-  program (`panic_mapkey`), 65 fail programs with 498 annotations (every
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 30 run
+  programs (`panic_mapkey`; since M53 T6 wave 2a the `*_gbc` twins and
+  25 fixtures whose subject no directive expresses, listed in 0040
+  "Fixtures in Go"), 65 fail programs with 498 annotations (every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
   0040 "Fixtures in Go (M53 T6)"), 6 package fail modules with 52
   annotations (`cycle`, `resolve`, `access`, `globaltypes`,
   `initcycle`, and `globalborrow`'s read-only rules).
-* `testdata/run/` — 148 programs, golden stdout, built with the leak check
+* `testdata/run/` — 119 programs (all in Go but
+  `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
   the dispatcher running; Go-equivalent output), os/exec and syscall (M40 `exec_commands`: Output,
@@ -102,7 +105,7 @@ README.md §Testing and `make help`. Fixture conventions:
   scheduler, the channels or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
-  `-sched=threads`; `// sched: user` restricts one to the scheduler). 39 are marked `// gocompat` (compiled as Go since M53 T6) and are also run with the Go
+  `-sched=threads`; `// sched: user` restricts one to the scheduler). 79 are marked `// gocompat` (compiled as Go since M53 T6) and are also run with the Go
   toolchain to check that GBC's output is identical (`TestGoCompat`).
   `TestGenericValueInstances` (M28) checks that a generic instance is one
   C function whether it is called, used as a function value, or both.
@@ -160,7 +163,8 @@ README.md §Testing and `make help`. Fixture conventions:
   (docs/design/0013-packages.md): 10 run programs (`generics`: generic
   functions and types used across packages, compared with `go run`; `sentinels`: sentinel
   errors across packages, `==` and `errors.Is` by identity) (`basic`, and `privmutex` since M53 T6 (a `//gbc:guards` mutex over unexported state), also compared
-  with `go run`; globals with atomics/mutexes and 'static borrows,
+  with `go run`, as `embedpromote` and `exitlive` are since M53 T6 wave 2a; in Go but
+  `globals` and `ownership`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
   a panicking initializer) and 1 rejected program in Go with 2
   annotations (`globalborrow`: moves out of package-level variables;
@@ -169,7 +173,7 @@ README.md §Testing and `make help`. Fixture conventions:
   imports moved to `testdata/gbcsyntax/pkgs/fail` in M53 T6).
   Library packages checked with `gbc check` (0031 decision 3,
   `TestPkgLibFixtures`): `pkgs/lib/` — 1 library module (local import,
-  generics, borrowed results) that checks without `func main` and that
+  generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
 * `testdata/fail/` — 53 programs in Go, 258 `// ERROR category "message"`

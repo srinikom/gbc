@@ -91,6 +91,29 @@ items: [ROADMAP.md](../ROADMAP.md).
 
   Also, `//gbc:result borrows(s)` with `s *[]int` reports that `*s` is
   not data of `s`.
+
+* Go source mode, found converting the run fixtures (M53 T6 wave 2a;
+  those fixtures stay in `testdata/gbcsyntax/run` or in GBC syntax):
+  no directive pins a value receiver `own` (`//gbc:recv` takes `ref` or
+  `mut`), so a method that consumes its receiver, or `go v.M()` of
+  one, cannot be written; no directive gives a function type borrowed
+  parameters or results (`func(ref[T])`, iterators yielding
+  references), so callbacks over borrowed elements and closures
+  returning borrows stay GBC; `//gbc:result borrows` and
+  `//gbc:borrows` are not supported on generic functions and types; a
+  method's result always borrows its receiver (not a struct's own
+  lifetime); `rwmutex` values shared by `arc` and the `mutex[T]` and
+  `cell` guard APIs held across statements have no Go form. Translator
+  gaps (repros recorded in the T6 report): `f(g())` where `g` returns
+  two borrowed pointers; a function returning a pointer into a
+  package-level variable is reported as writing it; `//gbc:clone`
+  above `go func(ch chan T){...}(ch)` has no effect and `//gbc:clone`
+  of a package-level slice is reported as a write; `if
+  !errors.As(...)` (only `ok := errors.As(...)` or the whole condition
+  is accepted); a pointer parameter stored in a borrowing struct's
+  field ("both owns and borrows"); a local func value deferred in a
+  loop or started with `go` stays borrowing; a method value stored in
+  a func-typed field.
 * Module dependencies (M50 T1, 0040): resolved offline (`go mod
   download` first, or vendor them); `gbc translate -o` writes dependency packages under `_deps/`, where
   the GBC output tree cannot resolve them, so build Go input with

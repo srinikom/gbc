@@ -899,16 +899,16 @@ Directives added: 65 `//gbc:move`, 42 `//gbc:param`, 13 `//gbc:drop`,
 `//gbc:take` and 2 `//gbc:mut`. Five translator bugs were found and
 fixed, each with a regression fixture:
 * `//gbc:move` is now honoured on a move out of a reference, element
-  or global (8403934);
+  or global (0480ef5);
 * `//gbc:move` is now honoured on a move of a captured variable in a
-  closure (557e41e);
-* `//gbc:move` now keeps a type parameter `any` (adab4e4);
+  closure (c11731a);
+* `//gbc:move` now keeps a type parameter `any` (4c595b2);
 * `f(g())` with borrowed parameters no longer hoists the whole call
-  into one temporary (9c1cba7);
+  into one temporary (0d4262b);
 * `*p` passed to an inferred view parameter is now written `(*p)[:]`
-  (519fc1d).
+  (d540b64).
 
-A sixth fix (9c2133d) turns a crash on a `//gbc:borrows` struct
+A sixth fix (d2fe5f7) turns a crash on a `//gbc:borrows` struct
 embedded in another into the translator's error.
 
 What stays in GBC syntax, and why:
@@ -947,6 +947,55 @@ files: the 12 of wave 1, the 40 converted or split here, and
 and 17 `_gbc` parts. 258 annotations are in Go, 498 in GBC syntax. The
 pkgs annotations are 56 as before: 4 in Go (`globalborrow` 2, `libfail`
 2), 52 in GBC syntax.
+
+**Run fixtures, wave 2a.** Of the 102 run fixtures in GBC syntax, 72
+are Go now, with the 4 sched programs, 4 of the 6 pkgs run modules
+(`embedpromote`, `exitlive`, `initpanic`, `sentinels`) and the library
+`pkgs/lib/shapes` (its exported modes pinned with `//gbc:recv` and
+`//gbc:param`). Goldens are unchanged; 40 of them are `// gocompat`
+(79 run fixtures and 7 pkgs run programs in all). The ownership events
+each tests (drops and their order, moves into callees, borrows ending,
+clones, takes, leaks, unwinding) were compared with the original in the
+lowered GBC. Directives used: `//gbc:drop` (every destructor),
+`//gbc:param x=own` where a callee consumed a value its body only reads
+(`drop`, `moves`, `panic_unrecovered`), `//gbc:take`, `//gbc:clone`,
+`//gbc:result borrows`, `//gbc:borrows`, `//gbc:shared`, `//gbc:weak`,
+a `//gbc:shared` map, and `sync.Mutex`/`sync.RWMutex` with
+`//gbc:guards` for the `mutex[T]` globals and fields (`sync_rwstress`
+included: guards on an `RWMutex` lower to `rwmutex[...]`). Small
+restructurings keep the tested behaviour (owning closures returned from
+a helper, borrowing structs built by a constructor, goroutines
+capturing their channels, helpers for a relock or a narrowed slice);
+each is listed in its commit.
+
+Moved unchanged to `testdata/gbcsyntax/run` (29), because no directive
+or inference expresses what they test: the `*_gbc` twins of the dialect
+(`fmt_gosyntax_gbc`, `fmt_types_gbc`, `generics_constraints_gbc`,
+`local_types_gbc`); function types with borrowed parameters or results
+(`closure_param_refs`, `closures`, `recursive_closures`, `generics_own`,
+`rangefunc_owned`, `shared_closures`, `fmt_values`); GBC rules and
+library APIs with no Go form (`const_borrow`, `interfaces`,
+`method_values`, `lifetimes`, `maps_own`, `generic_func_infer_own`,
+`clone_iface`, `embed_own`, `error_as`, `std_bufio`); borrows on
+generics (`generics_borrow`, `generic_method_values`); guards held
+across statements (`shared_panic`, `mutex_lockchecked`, `sync_mutex`,
+`shared_arc`); a value receiver consumed by its method, which no
+directive pins `own` (`cleanup_paths`, `conc_scoped`). Still in GBC
+syntax where they were: `run/multi_value_args_drop` and
+`pkgs/run/globals` (translator gaps: `f(g())` with two borrowed
+results, a pointer into a package-level variable returned), and
+`pkgs/run/ownership` (a method result borrowing the struct's lifetime,
+not the receiver; no harness for GBC-syntax package programs yet).
+
+Translator fixes made for the wave, each with a regression fixture:
+`//gbc:result borrows` through a pointer to a slice (`&(*xs)[i]`); a Go
+`*os.File`, `*exec.Cmd`, `*time.Timer` stays a box; `embed`,
+`os/exec`, `os/signal` and `syscall` calls get GBC's parameter modes;
+sub-slices written by `copy` and `clear`; `//gbc:clone` of a sub-slice
+appended to later; `//gbc:take` of a field into a local. Gaps left are
+in docs/limitations.md. Counts are unchanged: 149 run fixtures (119 in
+`run`, 30 in `gbcsyntax/run`), 5 sched programs, 10 pkgs run modules, 1
+lib.
 
 ### //gbc:shared (T8, 2026-12-03)
 
