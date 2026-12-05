@@ -341,6 +341,21 @@ medians 0.183 vs 0.189 s). Interface type descriptors gained an `eq`
 function for comparable dynamic types (context keys): one small helper
 per such type that becomes an interface value.
 
+### Per-package headers only (M54, 2026-12-05)
+
+Baselines (T1): the module part of `bench/buildtime.sh` (50-package
+module, medians of 3) with gbc at c2ed868 (before M51) and at 7a2a33f
+(M51 shipped), in one run so both see the same load. The machine was
+shared with other jobs (load average 4 to 8 on 8 cores), so the wall
+times are noisier than M51 T13's; a second run at load 11 to 24 was
+discarded (c2ed868's body edit took 22.6 s). Total CPU time (user +
+system, `/usr/bin/time`) of one cold build is steadier under load.
+
+| program | gbc | cold (s) | warm (s) | body edit (s) | API edit (s) | cold CPU (s) |
+|---|---|---|---|---|---|---|
+| 50-package module | before M51 (c2ed868) | 6.04 | 4.69 | 5.79 | 5.39 | 33.8, 34.6 |
+| 50-package module | M51 (7a2a33f) | 7.00 | 1.06 | 1.63 | 7.24 | 43.5, 43.7 |
+
 ### C package tree builds (M51 T13, 2026-12-03)
 
 `bench/buildtime.sh` (8 cores, gcc 11.4, medians of 3; cold: empty

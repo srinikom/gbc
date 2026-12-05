@@ -5,7 +5,12 @@ tasks:
     deps: []
     acceptance:
       - "both baselines recorded in docs/performance.md with the machine's load noted"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "docs/performance.md 'Per-package headers only (M54)': module part of bench/buildtime.sh (scratch copy without the bench-program loop), c2ed868 and 7a2a33f in one run, load 4-8: cold 6.04 / 7.00 s, warm 4.69 / 1.06, body 5.79 / 1.63, API 5.39 / 7.24; cold-build CPU (user+sys) 33.8-34.6 / 43.5-43.7 s; a second run at load 11-24 discarded"
+      - "docs only: go run ./scripts/genroadmap -check ok; full make check: coordinator, on merge"
   - id: T2
     description: "No program header. `gbc/program.h` is no longer written. Each unit includes the runtime header, its package's private header (or public one), and the headers declaring the other names it uses; after the includes it carries the subset of the program declarations (float->int conversions, forward typedefs, guarded composite definitions, closure environments and spawn records, function prototypes, helper struct typedefs, helper and instance-helper prototypes, shared static helpers) that it names, transitively, in program order. `release.c` still compiles (repeated definitions guarded). 0041 amendment written."
     deps: [T1]
