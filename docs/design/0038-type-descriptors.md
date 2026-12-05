@@ -61,7 +61,7 @@ Taken in the 2026-11-21 planning session.
    `range`, `if`, `with`, pipelines, builtins (`len`, `index`, `printf`,
    comparison functions). `html/template` is out of scope.
 7. **Translator**: maps Go's `json.Unmarshal(data, &v)` to
-   `json.Unmarshal(view(data), mut(v))`, struct tags pass through, and
+   `json.Unmarshal(data[:], mut(v))`, struct tags pass through, and
    `interface{}` decode targets become owned dynamic values.
 
 ## Accepted examples
@@ -108,8 +108,8 @@ The calls in the GBC form the translator produces (decision 7):
 
 ```go
 b, _ := json.Marshal(&res)
-if err := json.Unmarshal(view(b), mut(r2)); err != nil { ... }
-json.Unmarshal(view(byt), mut(dat))
+if err := json.Unmarshal(b[:], mut(r2)); err != nil { ... }
+json.Unmarshal(byt[:], mut(dat))
 t1.Execute(mut(os.Stdout), &"some text")
 ```
 
@@ -121,7 +121,7 @@ In the escape-hatch dialect (a `//go:build gbc` file; Go input's
 ```go
 //go:build gbc
 
-json.Unmarshal(view(b), &r2)     // error: Unmarshal needs mut[any] (borrow the target with mut(r2))
+json.Unmarshal(b[:], &r2)     // error: Unmarshal needs mut[any] (borrow the target with mut(r2))
 ```
 
 ## Ownership invariants

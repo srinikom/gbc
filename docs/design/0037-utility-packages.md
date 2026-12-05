@@ -111,9 +111,9 @@ func main() {
 In the GBC form the translator is to produce (decisions 3-4):
 
 ```go
-sEnc := base64.StdEncoding.EncodeToString(view(data))
+sEnc := base64.StdEncoding.EncodeToString(data[:])
 h := sha256.New()
-h.Write(view([]byte(s)))
+h.Write([]byte(s)[:])
 bs := h.Sum(nil)
 fmt.Printf("%x\n", bs)
 

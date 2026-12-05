@@ -71,8 +71,12 @@ Slicing strings is unchanged: it copies and yields an owned `string`.
 * `clone(v)` returns a new owned `[]T` (deep copy; element type must be
   cloneable).
 * `copy(dst, src) int` copies `min(len(dst), len(src))` elements and returns
-  the count. `dst` must be writable: a `mutview`, or a slice place / slice
-  expression, which is borrowed mutably for the call; `src` may be any view,
+  the count. `dst` must be writable: a `mutview` (`mut(s[a:b])`), or a
+  slice variable, which is borrowed mutably for the call. A sub-slice
+  `s[a:]` is a shared view, so `copy(s[a:], x)` is rejected ("cannot copy
+  into shared view s[a:]; use a mutable view mut(s[a:b])"; corrected
+  2026-12-04, the text said a slice expression was borrowed mutably,
+  which the compiler never did); `src` may be any view,
   slice or array, which is borrowed shared. Elements needing cleanup are
   cloned into place after the old destination elements are destroyed.
 * Views print like slices with `fmt` (`[1 2 3]`).

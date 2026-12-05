@@ -18,11 +18,14 @@ refused generic Go programs.
   `type G[T C] struct{...}` (any type literal) use Go's syntax. Methods of
   a generic type name the receiver's parameters: `func (s mut[Stack[T]])
   Push(x T)`. Methods cannot declare their own type parameters (as in Go).
-* A declaration cannot mix type parameters and lifetime parameters
-  (`[T any, a lifetime]` is rejected): borrowing generic types are left
-  for later.
-* Constraints may not mention the declaration's type parameters
-  (`[T interface{ Less(T) bool }]` is rejected as unsupported).
+* M21: a declaration could not mix type parameters and lifetime
+  parameters (`[T any, a lifetime]` was rejected). **Lifted by M24
+  (0026):** lifetime parameters may follow the type parameters
+  (`[T cmp.Ordered, a lifetime]`); only lifetimes before type parameters
+  are rejected (Rejected examples).
+* M21: constraints could not mention the declaration's type parameters
+  (`[T interface{ Less(T) bool }]` was rejected as unsupported).
+  **Lifted by M24 (0026):** they may (Limitations, below).
 
 ### Constraints
 
