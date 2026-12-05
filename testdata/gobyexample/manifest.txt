@@ -3,7 +3,7 @@
 # (internal/gosrc/gobyexample_test.go);
 # `make gobyexample` runs every entry, `make check` the ones marked quick.
 #
-# NAME STATUS [quick] [flags=F,F] [args=A,B] [signal=INT] [stdin=TEXT with \n]
+# NAME STATUS [quick] [flags=F,F] [args=A,B] [signal=INT] [serve=KIND:PORT:ITEMS] [stdin=TEXT with \n]
 # signal=INT sends SIGINT to the program after its first output line
 #
 # ok            compiles, builds, runs leak-free; stdout and exit status equal Go's
@@ -23,6 +23,11 @@
 # signature (*os.File, ref[string] parameters of os, filepath and
 # syscall) that M40-M42 change. Edited copies: none.
 # no-main       no program to run (testing-and-benchmarking)
+# network       compiles; not run: it needs the network (http-client: an https site)
+#
+# serve=KIND:PORT:ITEM|ITEM (M34): a server example; the test waits for PORT,
+# sends each ITEM (tcp: a line; http: a GET of a path), compares the answers
+# (and the program's stdout) with Go's, then kills the program
 arrays ok
 atomic-counters ok
 base64-encoding ok
@@ -91,7 +96,7 @@ strings-and-runes ok quick
 struct-embedding ok
 structs ok
 switch ok
-tcp-server rejected:M34-networking
+tcp-server ok serve=tcp:8090:hello|Mixed,Case|again
 temporary-files-and-directories shape
 testing-and-benchmarking no-main
 text-templates rejected:M42-reflection-encoding

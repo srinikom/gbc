@@ -17,6 +17,8 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -920,5 +922,173 @@ static int64_t gbc_std_testing_liveAllocs(void) {
 }
 /* 1 if s owns a heap buffer (one allocation), else 0 */
 static int64_t gbc_std_testing_heapString(const gbc_string *s) { return s->cap > 0 ? 1 : 0; }
+
+
+/* ---- net (docs/design/0050-networking.md) ----
+ * Blocking TCP sockets. Every call that can wait hands the worker's
+ * processor over (decision 3) and counts in gbc_nnetwait, so the exit
+ * path treats the goroutine as blocked. Results are >= 0 or -errno.
+ * Addresses cross the ABI as a 4- or 16-byte IP and a port. */
+#ifdef GBC_THREADS
+#define GBC_NET_ENTER() do { __atomic_add_fetch(&gbc_nnetwait, 1, __ATOMIC_SEQ_CST); gbc_entersyscall(); } while (0)
+#define GBC_NET_EXIT() do { gbc_exitsyscall(); __atomic_sub_fetch(&gbc_nnetwait, 1, __ATOMIC_SEQ_CST); } while (0)
+#else
+#define GBC_NET_ENTER() do { } while (0)
+#define GBC_NET_EXIT() do { } while (0)
+#endif
+/* a sockaddr for ip (4 or 16 bytes) and port; its length, or 0 */
+static socklen_t gbc_net_sockaddr(struct sockaddr_storage *ss, gbc_sbview ip, int64_t port) {
+	memset(ss, 0, sizeof *ss);
+	if (ip.len == 4) {
+		struct sockaddr_in *a = (struct sockaddr_in *)ss;
+		a->sin_family = AF_INET;
+		a->sin_port = htons((uint16_t)port);
+		memcpy(&a->sin_addr, ip.ptr, 4);
+		return sizeof *a;
+	}
+	if (ip.len == 16) {
+		struct sockaddr_in6 *a = (struct sockaddr_in6 *)ss;
+		a->sin6_family = AF_INET6;
+		a->sin6_port = htons((uint16_t)port);
+		memcpy(&a->sin6_addr, ip.ptr, 16);
+		return sizeof *a;
+	}
+	return 0;
+}
+/* a stream socket of family 4 or 6 (close-on-exec); dual-stack when 6 and
+ * dual; the descriptor (counted as open), or -errno */
+static int64_t gbc_std_net_sysSocket(int64_t family, bool dual) {
+	int fd = socket(family == 6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	if (fd < 0) return -errno;
+	if (family == 6) {
+		int v = dual ? 0 : 1;
+		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v, sizeof v);
+	}
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return fd;
+}
+/* bind with SO_REUSEADDR (as Go's listeners), then listen */
+static int64_t gbc_std_net_sysBind(int64_t fd, gbc_sbview ip, int64_t port) {
+	struct sockaddr_storage ss;
+	socklen_t n = gbc_net_sockaddr(&ss, ip, port);
+	if (!n) return -EINVAL;
+	int v = 1;
+	setsockopt((int)fd, SOL_SOCKET, SO_REUSEADDR, &v, sizeof v);
+	return bind((int)fd, (struct sockaddr *)&ss, n) < 0 ? -errno : 0;
+}
+static int64_t gbc_std_net_sysListen(int64_t fd) {
+	return listen((int)fd, SOMAXCONN) < 0 ? -errno : 0;
+}
+/* accept4 (blocks): the new descriptor, or -errno */
+static int64_t gbc_std_net_sysAccept(int64_t fd) {
+	int r;
+	GBC_NET_ENTER();
+	do r = accept4((int)fd, NULL, NULL, SOCK_CLOEXEC);
+	while (r < 0 && (errno == EINTR || errno == ECONNABORTED));
+	int e = errno;
+	GBC_NET_EXIT();
+	if (r < 0) return -e;
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return r;
+}
+/* connect (blocks) */
+static int64_t gbc_std_net_sysConnect(int64_t fd, gbc_sbview ip, int64_t port) {
+	struct sockaddr_storage ss;
+	socklen_t n = gbc_net_sockaddr(&ss, ip, port);
+	if (!n) return -EINVAL;
+	int r;
+	GBC_NET_ENTER();
+	r = connect((int)fd, (struct sockaddr *)&ss, n);
+	if (r < 0 && errno == EINTR) {
+		/* the connection continues asynchronously: wait for it */
+		struct pollfd p = {(int)fd, POLLOUT, 0};
+		while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
+		int err = 0;
+		socklen_t l = sizeof err;
+		getsockopt((int)fd, SOL_SOCKET, SO_ERROR, &err, &l);
+		r = err ? -1 : 0;
+		errno = err;
+	}
+	int e = errno;
+	GBC_NET_EXIT();
+	return r < 0 ? -e : 0;
+}
+/* read (blocks): the count (0 at end of stream), or -errno */
+static int64_t gbc_std_net_sysRead(int64_t fd, gbc_sbview p) {
+	ssize_t n;
+	GBC_NET_ENTER();
+	do n = read((int)fd, p.ptr, (size_t)p.len);
+	while (n < 0 && errno == EINTR);
+	int e = errno;
+	GBC_NET_EXIT();
+	return n < 0 ? -e : (int64_t)n;
+}
+/* writes all of p (blocks; no SIGPIPE): the count, or -errno */
+static int64_t gbc_std_net_sysWrite(int64_t fd, gbc_sbview p) {
+	int64_t done = 0;
+	int e = 0;
+	GBC_NET_ENTER();
+	while (done < p.len) {
+		ssize_t n = send((int)fd, p.ptr + done, (size_t)(p.len - done), MSG_NOSIGNAL);
+		if (n < 0) {
+			if (errno == EINTR) continue;
+			e = errno;
+			break;
+		}
+		done += n;
+	}
+	GBC_NET_EXIT();
+	return e && done == 0 ? -e : done;
+}
+/* shutdown both directions: wakes calls blocked on the socket (accept
+ * returns EINVAL, read 0); the descriptor stays open */
+static int64_t gbc_std_net_sysShutdown(int64_t fd) {
+	return shutdown((int)fd, SHUT_RDWR) < 0 ? -errno : 0;
+}
+static int64_t gbc_std_net_sysClose(int64_t fd) {
+	int r = close((int)fd);
+	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return r < 0 ? -errno : 0;
+}
+/* the local (or, with peer, remote) address: [port hi, port lo, ip...]
+ * with a 4- or 16-byte IP, or [] on error */
+static gbc_sbytes gbc_std_net_sysAddr(int64_t fd, bool peer) {
+	struct sockaddr_storage ss;
+	socklen_t n = sizeof ss;
+	int r = peer ? getpeername((int)fd, (struct sockaddr *)&ss, &n) : getsockname((int)fd, (struct sockaddr *)&ss, &n);
+	gbc_sbytes b = {0};
+	if (r < 0) return b;
+	uint8_t buf[18];
+	int len = 0;
+	if (ss.ss_family == AF_INET) {
+		struct sockaddr_in *a = (struct sockaddr_in *)&ss;
+		uint16_t port = ntohs(a->sin_port);
+		buf[0] = port >> 8; buf[1] = port & 0xff;
+		memcpy(buf + 2, &a->sin_addr, 4);
+		len = 6;
+	} else if (ss.ss_family == AF_INET6) {
+		struct sockaddr_in6 *a = (struct sockaddr_in6 *)&ss;
+		uint16_t port = ntohs(a->sin6_port);
+		buf[0] = port >> 8; buf[1] = port & 0xff;
+		memcpy(buf + 2, &a->sin6_addr, 16);
+		len = 18;
+	} else return b;
+	b.ptr = (uint8_t *)gbc_alloc(len);
+	memcpy(b.ptr, buf, (size_t)len);
+	b.len = b.cap = len;
+	return b;
+}
+/* whether IPv6 sockets can be made (Go's dual-stack listeners) */
+static bool gbc_std_net_sysHasIPv6(void) {
+	static int has = -1;
+	int h = __atomic_load_n(&has, __ATOMIC_RELAXED);
+	if (h < 0) {
+		int fd = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
+		h = fd >= 0;
+		if (fd >= 0) close(fd);
+		__atomic_store_n(&has, h, __ATOMIC_RELAXED);
+	}
+	return h;
+}
 
 #endif

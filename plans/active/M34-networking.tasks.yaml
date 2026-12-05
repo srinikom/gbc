@@ -8,7 +8,17 @@ tasks:
       - "fail fixture: a net.Conn used after it moved to a goroutine"
       - "TestLoweredCurrent, TestNoGCDependencies green; go test ./internal/driver -run TestSched green"
       - "make tsan and make sanitize RUN for the net differential test clean"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "go test ./internal/driver -run 'TestStdDifferentialNet$' -count=1: ok (echo, 8 concurrent clients, Close waking Accept, dual-stack and tcp6 listeners, SplitHostPort/JoinHostPort/ParseIP/TCPAddr cases, listen/dial errors incl. connection refused, reads/writes/accepts after Close = net.ErrClosed text, io.EOF; leak check on)"
+      - "fail fixture testdata/fail/net_conn.go (use of moved value: c after go handle(c); reader returned past its conn): go test ./internal/driver -run TestFailFixtures/net_conn ok"
+      - "run fixture testdata/run/net_echo.go (gocompat): TestRunFixtures/net_echo and TestGoCompat/net_echo ok"
+      - "go test ./stdlib/lower -run TestLoweredCurrent ok; go test ./internal/driver -run TestNoGCDependencies ok (net_echo; socket symbols allowed); go test ./internal/driver -run TestSched -count=1 ok (52 s, incl. new TestSchedNetExit, both runtimes)"
+      - "make tsan RUN='TestStdDifferentialNet|TestRunFixtures/net_echo' clean; make sanitize RUN='TestStdDifferentialNet|TestRunFixtures/net_echo' clean"
+      - "translator: defer of an interface method (testdata/translate/defer_iface.go, goldens); go test ./internal/translate -count=1 ok (361 s); go test ./internal/gosrc -count=1 ok; GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/tcp-server$' ok (serve mode, done early from T5)"
+      - "gofmt -l clean; go vet ./... clean; full make check: coordinator, on merge"
   - id: T2
     description: "Package net/url (0050 decision 2), Go under stdlib/gosrc/net/url adapted from Go's: Parse, ParseRequestURI, URL (Scheme, Opaque, User, Host, Path, RawPath, RawQuery, Fragment, RawFragment; String, Query, Hostname, Port, IsAbs, EscapedPath, RequestURI), Userinfo (User, UserPassword, Username, Password, String), Values (Get, Set, Add, Del, Has, Encode), ParseQuery, QueryEscape, QueryUnescape, PathEscape, PathUnescape, Error, EscapeError. The translator lists net/url."
     deps: []

@@ -1586,6 +1586,12 @@ static int64_t gbc_tlive;
  * goroutine waiting for them is not deadlocked, but the exit path does
  * not wait for them nor count them as holding values (gbc_others). */
 static int64_t gbc_sysg;
+/* Goroutines waiting in a network system call (accept, connect, socket
+ * reads and writes; docs/design/0050-networking.md decision 3): in a
+ * system call, so never deadlocked, but at exit they may wait forever,
+ * so the exit path counts them as blocked (gbc_quiesce does not wait for
+ * them; they still hold values, so the leak check is skipped). */
+static int64_t gbc_nnetwait;
 /* Idle flush (0015, decided 2026-12-03): fmt writes through stdio's
  * buffer, so with stdout on a pipe or file nothing appears until the
  * buffer fills. When the program is waiting, stdout is flushed with no
@@ -3487,7 +3493,7 @@ static void gbc_quiesce(void) {
 	for (;;) {
 		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
 		int64_t n = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_tlive, __ATOMIC_SEQ_CST) - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
-		bool q = gbc_nblk_of(v) >= n;
+		bool q = gbc_nblk_of(v) + __atomic_load_n(&gbc_nnetwait, __ATOMIC_SEQ_CST) >= n;
 		if (q) {
 			if (n > 0) fprintf(stderr, "gbc: leak check skipped: %lld goroutine(s) still blocked\n", (long long)n);
 			return;
@@ -4104,7 +4110,7 @@ static void gbc_drop_globals(void) {
 	for (int i = 0; i < 100; i++) {
 		uint64_t v = __atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST);
 		int64_t others = gbc_ngor_of(v) - 1 - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
-		int64_t running = others - gbc_nblk_of(v);
+		int64_t running = others - gbc_nblk_of(v) - __atomic_load_n(&gbc_nnetwait, __ATOMIC_SEQ_CST);
 		if (others == 0 || running <= 0)
 			break;
 		gbc_usleep(1000000);

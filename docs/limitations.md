@@ -518,6 +518,25 @@ items: [ROADMAP.md](../ROADMAP.md).
   no `Sub`, `Glob`, `ReadLink` or `Lstat`; opening a file copies its
   data. `TestFS` skips Go's `fs.Sub`, `Glob`, `ReadLink`/`Lstat` and
   `Seek`/`ReadAt` checks.
+* Networking (M34, docs/design/0050-networking.md): `net` has TCP only
+  (`Listen`, `Dial`, `Accept`, `Conn`, `Listener`, `TCPAddr`, `IP`,
+  `SplitHostPort`, `JoinHostPort`, `ParseIP`, `ResolveTCPAddr`); no UDP,
+  Unix sockets, `Dialer`, `ListenConfig`, `DialTimeout` or deadlines
+  (`SetDeadline` and its kin are not declared), no DNS resolver (hosts are
+  numeric addresses, `localhost` or empty; other names fail with a
+  `lookup` error). There is no network poller: a goroutine waiting in
+  `Accept`, `Read`, `Write` or `Dial` holds an OS thread (the processor
+  is handed over, 0017), so a program is limited to about 10 000 waiting
+  connections. `Close` shuts the socket down and the descriptor is
+  released when the connection or listener is destroyed (Go releases it
+  at `Close`); goroutines still waiting in network calls when `main`
+  returns make the exit path skip the leak check. Errors inside an
+  `*OpError` are `*net.SyscallError` values (Go: `*os.SyscallError`
+  wrapping a `syscall.Errno`, so `errors.Is(err, syscall.ECONNREFUSED)`
+  does not work). fmt does not call a `String` or `Error` method
+  declared on a value receiver of a type that is not Copy (an `IP`, a
+  struct with a string field) when the value is passed directly (Go
+  input: the method is lowered to a shared receiver); call `String()`.
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

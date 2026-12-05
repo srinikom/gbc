@@ -395,7 +395,7 @@ func (t *translator) genPatterns(f *ast.File) {
 	// §5), so the call moves into a deferred literal, which borrows p
 	// only at exit and sees the same value Go evaluated (M40 T7)
 	ast.Inspect(f, func(n ast.Node) bool {
-		if d, ok := n.(*ast.DeferStmt); ok && t.deferAtExit(d) {
+		if d, ok := n.(*ast.DeferStmt); ok && (t.deferAtExit(d) || t.deferIfaceAtExit(d)) {
 			t.wrapNode(d.Call, "func() { ", " }()", lvClone+2)
 		}
 		return true
@@ -448,7 +448,7 @@ func (t *translator) deferAtExit(d *ast.DeferStmt) bool {
 			return false
 		}
 		v, _ := t.info.Uses[id].(*types.Var)
-		if v == nil || t.global(v) || v.Pos() < encl.Pos() || v.Pos() >= encl.End() {
+		if !t.unchangedLocal(v, encl) {
 			return false
 		}
 		switch v.Type().Underlying().(type) {
@@ -459,28 +459,90 @@ func (t *translator) deferAtExit(d *ast.DeferStmt) bool {
 		default:
 			return false
 		}
-		for _, u := range t.uses[v] {
-			switch p := t.parent[u].(type) {
-			case *ast.AssignStmt:
-				for _, l := range p.Lhs {
-					if l == ast.Expr(u) {
-						return false
-					}
-				}
-			case *ast.IncDecStmt:
-				return false
-			case *ast.UnaryExpr:
-				if p.Op == token.AND {
-					return false
-				}
-			case *ast.RangeStmt:
-				if p.Key == ast.Expr(u) || p.Value == ast.Expr(u) {
+	}
+	return ptr
+}
+
+// unchangedLocal reports whether v is a variable of the function encl
+// that the function never assigns, increments, takes the address of or
+// ranges into, so its value at exit is its value at any earlier point.
+func (t *translator) unchangedLocal(v *types.Var, encl ast.Node) bool {
+	if v == nil || t.global(v) || v.Pos() < encl.Pos() || v.Pos() >= encl.End() {
+		return false
+	}
+	for _, u := range t.uses[v] {
+		switch p := t.parent[u].(type) {
+		case *ast.AssignStmt:
+			for _, l := range p.Lhs {
+				if l == ast.Expr(u) {
 					return false
 				}
 			}
+		case *ast.IncDecStmt:
+			return false
+		case *ast.UnaryExpr:
+			if p.Op == token.AND {
+				return false
+			}
+		case *ast.RangeStmt:
+			if p.Key == ast.Expr(u) || p.Value == ast.Expr(u) {
+				return false
+			}
 		}
 	}
-	return ptr
+	return true
+}
+
+// deferIfaceAtExit reports whether "defer x.M()" or "defer x.f.M()",
+// M an interface method (GBC cannot defer a call through an interface),
+// can run as "defer func() { x.M() }()" with Go's meaning: no arguments
+// but constants, x a variable of the enclosing function it never
+// changes (so the receiver at exit is the one Go evaluated), the path
+// to the receiver only field selections, and the defer not in a loop
+// (M34: defer conn.Close() on a net.Conn, defer resp.Body.Close()).
+func (t *translator) deferIfaceAtExit(d *ast.DeferStmt) bool {
+	if d.Call.Ellipsis.IsValid() || t.inLoop(d) || t.deferWraps[d] != nil {
+		return false
+	}
+	sel, ok := unparen(d.Call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	if s := t.info.Selections[sel]; s == nil || s.Kind() != types.MethodVal || !types.IsInterface(s.Recv()) {
+		return false
+	}
+	for _, a := range d.Call.Args {
+		if tv, ok := t.info.Types[a]; !ok || tv.Value == nil {
+			return false
+		}
+	}
+	x := unparen(sel.X)
+	for {
+		fs, ok := x.(*ast.SelectorExpr)
+		if !ok {
+			break
+		}
+		if s := t.info.Selections[fs]; s == nil || s.Kind() != types.FieldVal {
+			return false
+		}
+		x = unparen(fs.X)
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	var encl ast.Node
+	for p := t.parent[d]; p != nil && encl == nil; p = t.parent[p] {
+		switch p.(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			encl = p
+		}
+	}
+	if encl == nil {
+		return false
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	return t.unchangedLocal(v, encl)
 }
 
 // isStdType reports whether ty is pkg.name or *pkg.name.

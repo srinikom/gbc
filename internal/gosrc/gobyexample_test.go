@@ -4,6 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +29,10 @@ type gbeEntry struct {
 	flags, args        []string
 	stdin              []byte
 	signal             bool // signal=INT: SIGINT after the first output line
+	// serve=KIND:PORT:ITEM|ITEM: the program is a server on PORT; the
+	// test sends each ITEM (tcp: a line; http: a GET of a path), takes
+	// the answers as the program's output and stops it (M34)
+	serve string
 }
 
 func readGBEManifest(t *testing.T, path string) []gbeEntry {
@@ -49,7 +57,7 @@ func readGBEManifest(t *testing.T, path string) []gbeEntry {
 			e.status, e.plan = s, p
 		}
 		switch e.status {
-		case "ok", "unordered", "shape", "go-fails", "no-main":
+		case "ok", "unordered", "shape", "go-fails", "no-main", "network":
 		case "wrong", "rejected":
 			if e.plan == "" {
 				t.Fatalf("manifest.txt:%d: %s needs :PLAN", ln, e.status)
@@ -73,6 +81,8 @@ func readGBEManifest(t *testing.T, path string) []gbeEntry {
 					t.Fatalf("manifest.txt:%d: only signal=INT is supported", ln)
 				}
 				e.signal = true
+			case "serve":
+				e.serve = v
 			case "stdin":
 				// stdin= takes the rest of the line
 				v = strings.TrimSpace(v + " " + rest)
@@ -156,6 +166,9 @@ func runGBE(t *testing.T, dir string, e gbeEntry) {
 	if !cres.OK() {
 		t.Fatalf("does not compile:\n%s", cres.Diags.String())
 	}
+	if e.status == "network" {
+		return // compiles; running it needs the network
+	}
 	if cres.Lang != translate.LangGo || cres.Fallback != "" {
 		t.Fatalf("read as %v (fallback %q), want Go", cres.Lang, cres.Fallback)
 	}
@@ -198,6 +211,9 @@ func runGBE(t *testing.T, dir string, e gbeEntry) {
 // runGBEBinary runs exe with argv[0] set to the example name (both
 // binaries print os.Args) in a fresh directory.
 func runGBEBinary(t *testing.T, exe string, e gbeEntry) (string, int, string) {
+	if e.serve != "" {
+		return serveGBE(t, exe, e)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, e.args...)
@@ -259,4 +275,86 @@ func sortedLines(s string) []string {
 	ls := strings.Split(s, "\n")
 	slices.Sort(ls)
 	return ls
+}
+
+// servePort serializes the server examples, which listen on fixed ports.
+var servePort sync.Mutex
+
+// serveGBE runs a server example (serve=KIND:PORT:ITEM|ITEM): it waits
+// until the program accepts connections on PORT, sends each item (tcp:
+// one line on a fresh connection, answered by one line; http: a GET of
+// the path, answered with the status line, Content-Type, Content-Length
+// and the body), then kills the program. The output is the program's
+// own standard output followed by the answers; the exit status is 0
+// when the program was still serving.
+func serveGBE(t *testing.T, exe string, e gbeEntry) (string, int, string) {
+	kind, rest, _ := strings.Cut(e.serve, ":")
+	port, items, _ := strings.Cut(rest, ":")
+	addr := "127.0.0.1:" + port
+	servePort.Lock()
+	defer servePort.Unlock()
+	cmd := exec.Command(exe, e.args...)
+	cmd.Args[0] = "./" + e.name
+	cmd.Dir = t.TempDir()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		c, err := net.DialTimeout("tcp", addr, time.Second)
+		if err == nil {
+			c.Close()
+			break
+		}
+		select {
+		case err := <-exited:
+			t.Fatalf("%s exited before serving: %v\n%s", exe, err, stderr.String())
+		case <-time.After(50 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			cmd.Process.Kill()
+			t.Fatalf("%s does not accept connections on %s", exe, addr)
+		}
+	}
+	var out strings.Builder
+	client := &http.Client{Timeout: 20 * time.Second}
+	for _, item := range strings.Split(items, "|") {
+		switch kind {
+		case "tcp":
+			c, err := net.DialTimeout("tcp", addr, 10*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.SetDeadline(time.Now().Add(20 * time.Second))
+			fmt.Fprintln(c, item)
+			line, err := bufio.NewReader(c).ReadString('\n')
+			c.Close()
+			fmt.Fprintf(&out, "%s -> %q %v\n", item, line, err)
+		case "http":
+			resp, err := client.Get("http://" + addr + item)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			fmt.Fprintf(&out, "GET %s -> %s\nContent-Type: %s\nContent-Length: %s\n%s(%v)\n", item, resp.Status, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Length"), body, err)
+		default:
+			t.Fatalf("serve=%s: unknown kind %q", e.serve, kind)
+		}
+	}
+	code := 0
+	select {
+	case err := <-exited:
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+	default:
+		cmd.Process.Kill()
+		<-exited
+	}
+	return stdout.String() + out.String(), code, stderr.String()
 }

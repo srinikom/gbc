@@ -38,8 +38,11 @@ func goDiffRun(t *testing.T, src string, args ...string) {
 		t.Fatalf("compile errors (%s input):\n%s", res.Lang, res.Diags.String())
 	}
 	exe := filepath.Join(dir, "prog")
+	// GBC_SANITIZE=1: ASan+UBSan; =thread: ThreadSanitizer (run with
+	// ASLR disabled, as the tsan target does)
 	sanitize := os.Getenv("GBC_SANITIZE") == "1"
-	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize}); err != nil {
+	tsan := os.Getenv("GBC_SANITIZE") == "thread"
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize, TSan: tsan}); err != nil {
 		t.Fatal(err)
 	}
 	got := runProg(t, exe, dir, args)

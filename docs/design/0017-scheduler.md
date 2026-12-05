@@ -429,7 +429,11 @@ Where it differs from the design above:
   main's loop could otherwise finish before it is scheduled. `fmt` printing
   through stdio's buffer is not wrapped (a full pipe on stdout can stall
   a worker). The thread limit is a fixed 10000; there is no
-  `GBC_MAXTHREADS` variable.
+  `GBC_MAXTHREADS` variable. Since M34 (0050 decision 3) socket calls
+  (`accept`, `connect`, reads and writes) take the handoff too and count
+  in `gbc_nnetwait`, which the exit path counts as blocked: a goroutine
+  waiting on the network when `main` returns is not waited for (the leak
+  check is skipped), but it is never reported as deadlocked.
 * **Stacks.** Guard area 16 KiB (`-fstack-clash-protection` makes large
   frames probe it). Up to 1024 exited goroutines' stacks are cached;
   with 64 (the first version), creating 1000 goroutines per round

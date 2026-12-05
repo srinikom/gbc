@@ -1,0 +1,11 @@
+GBC decisions:
+  defer_iface.go:10: type closer interface { Close() error; Name(prefix ref[string]) string }
+  defer_iface.go:15: type res struct{ name string }
+  defer_iface.go:17: func (r ref[res]) Close() error
+  defer_iface.go:22: func (r ref[res]) Name(prefix ref[string]) string
+  defer_iface.go:24: func open(name ref[string]) closer
+  defer_iface.go:26: type holder struct { c closer }
+  defer_iface.go:30: func work(n ref[string]) int
+  defer_iface.go:40: func main()
+
+ok: translates with no directives needed

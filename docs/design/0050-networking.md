@@ -276,3 +276,22 @@ no deadlines; no network poller (a thread per blocked connection).
   thread-safe.
 * DNS resolution (libc's `getaddrinfo` blocks; it would run with the
   handoff).
+
+## Implementation notes (M34)
+
+* **T1 (`net`).** Go in `stdlib/gosrc/net` (`net.go`, `ip.go`), externs
+  in `extern_gbc.go` and `runtime/gbc_std.h` (`socket`, `bind`, `listen`,
+  `accept4`, `connect`, `send` with `MSG_NOSIGNAL` so a write to a closed
+  peer returns `EPIPE` instead of raising SIGPIPE, `shutdown`,
+  `getsockname`/`getpeername`). Every waiting call wraps
+  `gbc_entersyscall` and counts in `gbc_nnetwait` (runtime/gbc_rt.h),
+  which `gbc_quiesce` and `gbc_drop_globals` add to the blocked
+  goroutines (`TestSchedNetExit`). Listeners set `SO_REUSEADDR`; an empty
+  host with `tcp` listens on a dual-stack `::` socket when IPv6 exists
+  (`[::]:port`, as Go), and accepted IPv4 peers print as IPv4. `IP`'s
+  helpers are functions of `[]byte` rather than methods (an `IP`
+  parameter lowers to a byte view, which has no methods). A translator
+  mapping (0016) was needed for `defer conn.Close()`: GBC cannot defer a
+  call through an interface, so `defer x.M()` (constant arguments, `x` a
+  local never changed afterwards, a field path allowed, not in a loop)
+  runs as a deferred literal, as M40 did for package-level functions.

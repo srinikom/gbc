@@ -135,6 +135,44 @@ func TestSchedBlockingRead(t *testing.T) {
 	}
 }
 
+// TestSchedNetExit: goroutines blocked in Accept and in socket Reads
+// do not stop main on GBC_MAXPROCS=1, and when main returns the exit
+// path does not wait for them: the program exits with status 0 and
+// skips the leak check (docs/design/0050-networking.md decision 3).
+func TestSchedNetExit(t *testing.T) {
+	for _, sched := range []string{"user", "threads"} {
+		opts := driver.BuildOptions{Sched: sched}
+		if sched == "user" && !opts.UserSched() {
+			continue
+		}
+		exe := buildSched(t, "netexit.go", &opts)
+		cmd := schedCmd(exe, opts)
+		cmd.Env = append(os.Environ(), "GBC_MAXPROCS=1")
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", sched, err, stderr.String())
+			}
+		case <-time.After(30 * time.Second):
+			cmd.Process.Kill()
+			t.Fatalf("%s: the program did not exit (stdout %q)", sched, stdout.String())
+		}
+		if stdout.String() != "main done 1000 tcp\n" {
+			t.Errorf("%s: stdout %q", sched, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "leak check skipped: 3 goroutine(s) still blocked") {
+			t.Errorf("%s: stderr %q", sched, stderr.String())
+		}
+	}
+}
+
 // TestSchedBlockingFIFO: a goroutine blocked in open and then read of a
 // named pipe does not stop the others on GBC_MAXPROCS=1, while main's
 // reads of a regular file take the direct path (docs/design/0036-files-

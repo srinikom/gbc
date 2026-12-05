@@ -1,0 +1,43 @@
+// Deferred interface method calls (M34 T1): GBC cannot defer a call
+// through an interface, so "defer c.Close()" (a net.Conn, a response
+// body) runs as a deferred literal when the receiver's variable is never
+// changed afterwards: the literal calls the method on the value Go
+// evaluated at the defer.
+package main
+
+import "fmt"
+
+type closer interface {
+	Close() error
+	Name(prefix ref[string]) string
+}
+
+type res struct{ name string }
+
+func (r ref[res]) Close() error {
+	fmt.Println("close", r.name)
+	return nil
+}
+
+func (r ref[res]) Name(prefix ref[string]) string { return (*prefix) + r.name }
+
+func open(name ref[string]) closer { return &res{name: clone(*name)} }
+
+type holder struct {
+	c closer
+}
+
+func work(n ref[string]) int {
+	c := open(n)
+	defer func() { c.Close() }()
+	_t1 := (*n) + "2"
+	h := holder{c: open(&_t1)}
+	defer func() { h.c.Close() }()
+	defer func() { h.c.Name(&"x") }()
+	fmt.Println("working", c.Name(&"-"), h.c.Name(&"+"))
+	return 1
+}
+
+func main() {
+	fmt.Println(work(&"a"))
+}
