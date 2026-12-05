@@ -938,3 +938,13 @@ have dynamic types: fileio +232, textproc +104, sorting +72, shapes +40
 bytes. A program that links `reflect` pays for the data:
 `testdata/run/reflect_read.go` (13-field structs, maps, slices) is 163
 KB of text and 8.9 KB of data.
+
+M42 T6: `log/slog` imports `encoding/json` (its JSON handler writes
+values of other types with `json.Marshal`), so every program using slog
+links json and reflect. A text-handler hello world (`slog.New(
+slog.NewTextHandler(os.Stdout, nil)).Info("hi", "n", 1)`), measured
+with `size`: 246 KB text / 4.2 KB data before, 424 KB / 12.7 KB after
+(the file, with debug info, 2.8 MB to 5.8 MB). Not avoided: the JSON
+form is computed when the attribute is made, before the handler is
+known, so a value of another type is also marshalled (once) when only a
+text handler logs it.

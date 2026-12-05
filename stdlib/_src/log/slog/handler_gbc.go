@@ -4,6 +4,7 @@ package slog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -49,10 +50,57 @@ func AnyValue(v ref[any]) Value {
 		return TimeValue(*x)
 	case Value:
 		return clone(*x)
+	case json.Marshaler:
+		return Value{kind: KindAny, s: fmt.Sprintf("%+v", v), js: jsonOf(v)}
 	case error:
 		return Value{kind: KindAny, s: x.Error()}
 	}
-	return Value{kind: KindAny, s: fmt.Sprintf("%+v", v)}
+	return Value{kind: KindAny, s: fmt.Sprintf("%+v", v), js: jsonOf(v)}
+}
+
+// jsonOf is v as Go's JSON handler writes it: json.Marshal without
+// HTML escaping (Go: an Encoder with SetEscapeHTML(false)), or the error
+// as an "!ERROR:" string.
+func jsonOf(v ref[any]) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		e := "!ERROR:" + err.Error()
+		return string(appendJSONString(nil, &e))
+	}
+	return string(unescapeHTML(b[:]))
+}
+
+// unescapeHTML undoes json's <, > and & escapes (a
+// backslash in the output always starts an escape).
+func unescapeHTML(b view[byte]) []byte {
+	var out []byte
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+		if c != '\\' || i+1 >= len(b) {
+			out = append(out, c)
+			continue
+		}
+		if b[i+1] == 'u' && i+5 < len(b) && b[i+2] == '0' && b[i+3] == '0' {
+			h := string(b[i+4 : i+6])
+			switch h {
+			case "3c":
+				out = append(out, '<')
+				i += 5
+				continue
+			case "3e":
+				out = append(out, '>')
+				i += 5
+				continue
+			case "26":
+				out = append(out, '&')
+				i += 5
+				continue
+			}
+		}
+		out = append(out, c, b[i+1])
+		i++
+	}
+	return out
 }
 
 // Any returns an Attr for the value v (AnyValue).

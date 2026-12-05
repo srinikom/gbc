@@ -3,8 +3,10 @@
 # (internal/gosrc/gobyexample_test.go);
 # `make gobyexample` runs every entry, `make check` the ones marked quick.
 #
-# NAME STATUS [quick] [flags=F,F] [args=A,B] [signal=INT] [serve=KIND:PORT:ITEMS] [stdin=TEXT with \n]
+# NAME STATUS [quick] [flags=F,F] [args=A,B] [signal=INT] [serve=KIND:PORT:ITEMS] [env=K=V] [stdin=TEXT with \n]
 # signal=INT sends SIGINT to the program after its first output line
+# env=K=V sets K for gbc's compile and go build (json: encoding/json/v2
+# needs GOEXPERIMENT=jsonv2, for go and for gbc's Go type check)
 #
 # ok            compiles, builds, runs leak-free; stdout and exit status equal Go's
 # unordered     as ok, comparing sorted lines (goroutine scheduling order, Go map order)
@@ -12,7 +14,7 @@
 #               scheduling-dependent output)
 # wrong:PLAN    compiles and runs but prints something else (a known bug)
 # rejected:PLAN gbc cannot compile it until PLAN; compiling is an error (update this file)
-# go-fails      go build itself fails (json: encoding/json/v2 needs GOEXPERIMENT=jsonv2)
+# go-fails      go build itself fails
 #
 # Directives (M48 T24, re-run 2026-12-04): an example that a //gbc:
 # directive fixes gets the directive in its checked-in copy (no hints
@@ -62,7 +64,7 @@ http-client network
 http-server unordered serve=http:8090:/hello|/headers|/nope
 if-else ok
 interfaces ok
-json go-fails
+json shape env=GOEXPERIMENT=jsonv2
 line-filters ok stdin=hello\ngo by example\n
 logging shape
 maps ok

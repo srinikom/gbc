@@ -83,11 +83,13 @@ func (k Kind) String() string {
 }
 
 // A Value is the value of an Attr. For KindAny, s is the value as
-// text: %+v, or the error's message (err set: JSON writes it as a
-// string; other KindAny values too, where Go would use json.Marshal).
+// text: %+v, or the error's message; js, if set, is its JSON encoding
+// (json.Marshal without HTML escaping, or an "!ERROR:" string), which the
+// JSON handler writes (an error is written as its message).
 type Value struct {
 	kind  Kind
 	s     string
+	js    string
 	n     int64
 	u     uint64
 	f     float64
@@ -342,6 +344,9 @@ func appendJSONFloat(buf []byte, f float64) []byte {
 func appendJSONValue(buf []byte, v ref[Value]) []byte {
 	switch v.kind {
 	case KindString, KindAny:
+		if v.kind == KindAny && v.js != "" {
+			return appendStr(buf, &v.js)
+		}
 		return appendJSONString(buf, &v.s)
 	case KindInt64:
 		_t19 := strconv.FormatInt(v.n, 10)

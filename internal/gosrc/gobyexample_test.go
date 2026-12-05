@@ -33,6 +33,7 @@ type gbeEntry struct {
 	// test sends each ITEM (tcp: a line; http: a GET of a path), takes
 	// the answers as the program's output and stops it (M34)
 	serve string
+	env   []string // env=K=V: set for gbc's compile (Go's type check) and go build
 }
 
 func readGBEManifest(t *testing.T, path string) []gbeEntry {
@@ -83,6 +84,8 @@ func readGBEManifest(t *testing.T, path string) []gbeEntry {
 				e.signal = true
 			case "serve":
 				e.serve = v
+			case "env":
+				e.env = append(e.env, v)
 			case "stdin":
 				// stdin= takes the rest of the line
 				v = strings.TrimSpace(v + " " + rest)
@@ -131,7 +134,15 @@ func TestGoByExample(t *testing.T) {
 		}
 		e := e
 		t.Run(e.name, func(t *testing.T) {
-			t.Parallel()
+			if e.env == nil {
+				t.Parallel()
+			}
+			for _, kv := range e.env {
+				// not parallel: the environment is the process's (it
+				// runs before the parallel entries resume)
+				k, v, _ := strings.Cut(kv, "=")
+				t.Setenv(k, v)
+			}
 			runGBE(t, filepath.Join(root, "examples", e.name), e)
 		})
 	}

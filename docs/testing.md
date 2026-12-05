@@ -254,6 +254,13 @@ README.md §Testing and `make help`. Fixture conventions:
   map, a slice and an integer compared with Go's values and errors
   through a `startCoproc` program; 120 s clean at M42 T5 (646k inputs;
   the 211 corpus inputs also rerun under the leak check).
+  `TestStdDifferentialJSONv2` (M42 T6): encoding/json/v2's Marshal,
+  MarshalWrite, Unmarshal and UnmarshalRead against Go's with
+  `GOEXPERIMENT=jsonv2` (no HTML or U+2028 escapes, a struct, a box, an
+  any, a reader). `TestStdDifferentialSlogJSONValues` (M42 T6): the
+  JSON handler writing structs with tags, slices, maps, []byte, a
+  MarshalJSON error and an error that is also a Marshaler with
+  json.Marshal; the text handler's %+v.
   `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
   reflect over a types x values corpus (each integer size, floats with
   -0 and infinities, strings, named types, nil and non-nil slices and
@@ -517,7 +524,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `LICENSE.md`). `manifest.txt` gives each example's expected status:
   `ok` (compiles, builds, runs leak-free, stdout and exit status equal
   the Go binary's, both run with argv[0] `./NAME` in an empty directory,
-  with the manifest's `args=`, `stdin=` and translator `flags=`),
+  with the manifest's `args=`, `stdin=`, `env=` (set for gbc's
+  compile and go build; such an entry does not run in parallel) and
+  translator `flags=`),
   `unordered` (sorted lines: goroutine scheduling, Go map order),
   `shape` (line count and exit status: time, random or scheduling
   dependent), `wrong:PLAN` (a known wrong output), `rejected:PLAN`
@@ -540,6 +549,10 @@ README.md §Testing and `make help`. Fixture conventions:
   run directory); status 55 `ok`, 2 `unordered`, 10 `shape`, 16
   `rejected` (M34, M41, M42), 1 `go-fails`, 1 `no-main`; also under
   `GBC_SANITIZE=1` for the 12.
+  M42 T6 (2026-12-05): json is `shape` with `env=GOEXPERIMENT=jsonv2`
+  (it imports encoding/json/v2; Go's v2 writes map entries in random
+  order, so its lines are compared by count; with sorted order the
+  output is Go's).
   Re-run with directives (M48 T24, 2026-12-04): `make gobyexample`
   green with 23 `rejected` entries, none fixable by a directive
   (`gbc translate` suggests none; the manifest header lists the

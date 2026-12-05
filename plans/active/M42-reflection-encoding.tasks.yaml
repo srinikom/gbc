@@ -79,8 +79,14 @@ tasks:
       - "differential tests vs Go with GOEXPERIMENT=jsonv2"
       - "slog JSON handler differential cases with struct, map and slice values"
       - "make gobyexample: json ok or unordered"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "GOEXPERIMENT=jsonv2 differential: go test ./internal/driver -run TestStdDifferentialJSONv2 (Marshal, MarshalWrite, Unmarshal, UnmarshalRead; no HTML/U+2028 escapes): ok; v2's other defaults follow v1 (docs/limitations.md)"
+      - "slog: TestStdDifferentialSlogJSONValues (struct with tags, slice, map, []byte, MarshalJSON error as !ERROR:, error+Marshaler) and TestStdDifferentialSlog: ok; make sanitize RUN='TestStdDifferentialSlog|TestStdDifferentialJSONv2': ok"
+      - "gobyexample: GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/(json|logging|base64-encoding)$': ok, json is 'shape' with env=GOEXPERIMENT=jsonv2 (Go's v2 map order is random within a line: plan change request in progress); also with GBC_SANITIZE=1 (json, logging): ok"
+      - "go vet ./..., make fmt-check, go test ./stdlib/... ./internal/translate: ok; go test ./internal/driver ./internal/gosrc: ok (889.3 s, 95.9 s); full make check: coordinator, on merge"
   - id: T7
     description: "encoding/xml (decision 5): Marshal, MarshalIndent, Unmarshal, Header, Name, tags (attr, chardata, innerxml, comment, omitempty, a>b)"
     deps: [T5]

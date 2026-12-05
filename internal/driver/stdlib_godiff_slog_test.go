@@ -65,3 +65,55 @@ func main() {
 	run := goDiffProgram(t, src, func(s string) string { return stamp.ReplaceAllString(s, "TIME") })
 	run()
 }
+
+// TestStdDifferentialSlogJSONValues: the JSON handler writes values of
+// other types with json.Marshal (M42 T6): structs with tags (no HTML
+// escaping), slices, maps, []byte, a MarshalJSON error as "!ERROR:", a
+// type that is both an error and a Marshaler; the text handler keeps
+// %+v.
+func TestStdDifferentialSlogJSONValues(t *testing.T) {
+	stamp := regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[-+][0-9:]+)`)
+	run := goDiffProgram(t, slogJSONValues, func(s string) string { return stamp.ReplaceAllString(s, "TIME") })
+	run()
+}
+
+const slogJSONValues = `package main
+
+import (
+	"errors"
+	"log/slog"
+	"os"
+)
+
+type Point struct {
+	X, Y int
+	Tag  string ` + "`" + `json:"tag,omitempty"` + "`" + `
+}
+
+type Bad struct{}
+
+func (Bad) MarshalJSON() ([]byte, error) { return nil, errors.New("no json") }
+
+type Both struct{ N int }
+
+func (Both) Error() string                { return "both error" }
+func (Both) MarshalJSON() ([]byte, error) { return []byte(` + "`" + `{"both":1}` + "`" + `), nil }
+
+func main() {
+	h := slog.NewJSONHandler(os.Stdout, nil)
+	l := slog.New(h)
+	l.Info("values",
+		"point", Point{1, 2, "<a&b>"},
+		"slice", []int{1, 2, 3},
+		"map", map[string]int{"b": 2, "a": 1},
+		"strs", []string{"x", "y"},
+		"bytes", []byte("hi"),
+		"err", errors.New("plain"),
+		"bad", Bad{},
+		"both", Both{1},
+		"nested", map[string][]Point{"k": {{X: 1}}},
+	)
+	t := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	t.Info("text", "point", Point{1, 2, "t"}, "slice", []int{1})
+}
+`

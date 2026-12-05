@@ -453,6 +453,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   `encoding/json` (M42 T4): encoding only so far (`Unmarshal` and
   `Decoder`: T5). An empty slice is nil in GBC, so it is written as
 
+  formatted with `%+v` (the JSON handler writes them with
+  `json.Marshal`, M42 T6, encoded when the attribute is made rather than
+  when it is logged, so also for a text handler: a `MarshalJSON` method
+  runs then, and every program using slog links encoding/json).
   `encoding/json` (M42 T4, T5). An empty slice is nil in GBC, so it is written as
   `null` where Go writes `[]`; a nil pointer passed directly as the
   `any` argument (`json.Marshal(p)` with `p == nil`) panics with a nil
@@ -477,6 +481,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Decoder` has no `Token`/`Buffered` and does not remember a read error
   for later calls; an empty JSON array or object decodes to a nil slice
   or map (empty ones are nil in GBC).
+  `encoding/json/v2` (M42 T6): `Marshal`, `MarshalWrite`, `Unmarshal`
+  and `UnmarshalRead` only, without `Options`, built on encoding/json:
+  of v2's defaults only the unescaped HTML characters and U+2028/U+2029
+  are v2's; names match case-insensitively, nil slices and maps are
+  written as `null`, `omitempty` is v1's, invalid UTF-8 and duplicate
+  names are accepted, maps are written in sorted key order (v2: random)
+  and errors have v1's texts. As for Go, a program importing it needs
+  `GOEXPERIMENT=jsonv2` (gbc type-checks Go input with Go's packages).
   `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
   it reflects (it cannot be stored in a slice or map, nor outlive the
   value, which cannot change while the `Value` is used); `Interface()`
