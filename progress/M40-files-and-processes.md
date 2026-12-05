@@ -1,12 +1,12 @@
 # Progress: M40-files-and-processes
 
 ## Current State  (rewritten each session)
-- **Moved back to queued 2026-12-03** (human): not part of branch go-compatible-directives. T1-T6 shipped (files and paths, embed, the blocking-syscall handoff, os/exec, os/signal); T7 (translator mappings, Go by Example acceptance, docs) remains: defer, directories, embed-directive, execing-processes, file-paths, reading-files and spawning-processes are still rejected in the Go by Example manifest.
-- T1-T6 done. Next: T7 (translator stdPkgs, gobyexample manifest, docs).
+- **Reactivated 2026-12-05** (delegated by the human): plan and tasks in plans/active/, the 2026-11-21 approval kept. T1-T6 done; T7 (translator mappings, Go by Example acceptance on the Go-source path, docs) next.
 - 0036 decision 3 amended 2026-11-22 (human): an embedded []byte stays read-only.
-- Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark: 300 runs at ~6 s each under tsan). Candidate maintenance fix: `-timeout 60m` in the tsan target, or skip the repetition under tsan.
+- Pre-existing: a full `make tsan` cannot finish within go test's default 10-minute timeout (TestSchedExitPark).
 
 ## Decisions  (append-only, one line each)
+- 2026-12-05 (delegated): reactivated with its 2026-11-21 approval and tasks; T7 checked with `make gobyexample` (Go-source path); no new design doc.
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
 
 - 2026-11-22 (T1): `TestNoGCDependencies` allowlist extended with POSIX `dirent.h`/`sys/stat.h` and the file, directory, environment and process calls 0036 decision 1 needs (same class as 0015's fcntl/unistd); `run/os_files.go` added to its program list so they are linked and checked.
@@ -64,3 +64,6 @@
 ### Session: 2026-11-22, decisions review with the human, then T6
 - Human chose: tsan threads-only directive for signal_notify (plan change), keep embedded []byte read-only (0036 amended), borrowed-interface fix A now with B queued, plus housekeeping (tsan timeout, M39 bugs, queue ErrX = pkg.Sentinel, close out M37-M39). T6 committed (98cf872); full tsan and ASan over run and release fixtures green.
 
+
+### Session: 2026-12-05, planning (delegated)
+- Reactivated: plan and tasks moved to plans/active/, status active; roadmap regenerated.

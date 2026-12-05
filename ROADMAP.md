@@ -6,11 +6,11 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
+- [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(6/7 tasks done; approved 2026-11-21)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Queued
 
-- [M40-files-and-processes](plans/queued/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(6/7 tasks done)_
 - [M61-translator-corpus-gaps](plans/queued/M61-translator-corpus-gaps.md): Translator gaps found by the ecosystem corpus. The translator accepts the ordinary Go that blocks most of the ecosystem corpus (not-addressable call and slice expressions, printing interface values, package variables written after init, pointer fields compared with nil, errors.As forms, string/byte conversions, WaitGroup patterns, error globals re-exporting another sentinel), each class measured by the corpus manifest
 - [M41-utility-packages](plans/queued/M41-utility-packages.md): Utility packages written in Go (stdlib/gosrc), ordered by the corpus. bytes first (it blocks 9 corpus packages), then math/bits, encoding/base64 and hex, regexp, crypto/sha256, math/rand and rand/v2, the functions missing from existing packages, flag, log and log/slog, and the %E/%p fmt verbs, written in Go with directives under stdlib/gosrc and lowered by stdlib/lower (M53 pipeline), with Go as the oracle (0037, to be amended) _(0/9 tasks done)_
 - [M56-shared-captures](plans/queued/M56-shared-captures.md): Captured variables shared between closures in Go source. A //gbc: directive (likely //gbc:shared on a captured variable) lets Go code share a captured variable that changes between closures, goroutines and the enclosing function, which Go input cannot express since the translator started rejecting it (2026-12-04)
