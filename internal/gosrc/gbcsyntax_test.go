@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gbc/internal/translate"
 )
 
 // TestGBCSyntaxWarning (M53 T7 step 1): GBC syntax outside a
@@ -55,5 +57,27 @@ func TestGBCSyntaxWarning(t *testing.T) {
 	tagged := write("tagged.go", "//go:build gbc\n\npackage main\n\nimport \"fmt\"\n\nfunc show(s ref[string]) { fmt.Println(*s) }\n\nfunc main() { show(&\"x\") }\n")
 	if res := Compile([]string{tagged}, Options{Check: true}); !res.OK() || len(res.Warnings) != 0 {
 		t.Errorf("gbc-tagged file: ok %v, warnings %v\n%s", res.OK(), res.Warnings, res.Diags.String())
+	}
+}
+
+// TestGBCSyntaxStrict (M53 T7 step 2, opt-in): with -strict, GBC syntax
+// outside a //go:build gbc file is an error (category gbc-syntax) instead
+// of a warning; -gbc-syntax still allows it, and a gbc-tagged file or Go
+// input is unaffected. Making the error the default is the human's call.
+func TestGBCSyntaxStrict(t *testing.T) {
+	gbcIn := "../../testdata/gosrc/detect/gbc/main.go"
+	res := Compile([]string{gbcIn}, Options{Check: true, Translate: translate.Options{Strict: true}})
+	if res.OK() || len(res.Warnings) != 0 {
+		t.Fatalf("-strict: ok %v, warnings %v", res.OK(), res.Warnings)
+	}
+	const want = "testdata/gosrc/detect/gbc/main.go:9:9: error[gbc-syntax]: GBC syntax (mut) outside a //go:build gbc file is rejected by -strict: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax allows it"
+	if got := res.Diags.String(); !strings.Contains(got, want) {
+		t.Errorf("-strict: %s", got)
+	}
+	if res := Compile([]string{gbcIn}, Options{Check: true, GBCSyntax: true, Translate: translate.Options{Strict: true}}); !res.OK() {
+		t.Errorf("-strict -gbc-syntax: %s", res.Diags.String())
+	}
+	if res := Compile([]string{"../../testdata/gosrc/detect/mixed"}, Options{Check: true, Translate: translate.Options{Strict: true}}); !res.OK() {
+		t.Errorf("-strict on Go input with a gbc-tagged twin: %s", res.Diags.String())
 	}
 }

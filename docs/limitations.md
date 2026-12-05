@@ -23,8 +23,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   type check are compiled as GBC (until M53); GBC syntax outside a
   `//go:build gbc` file compiles with a deprecation warning (M53 T7 step
   1; `-gbc-syntax` silences it), only for the root package's files (an
-  imported GBC-syntax package is not warned about), and is not yet an
-  error (step 2, a later decision); two mutable sub-slices of one slice are
+  imported GBC-syntax package is not warned about), and is an error
+  only with `-strict` (step 2; the default is a later decision); two mutable sub-slices of one slice are
   inferred as a `split` only when they are adjacent halves defined by
   one statement (M53 P2: halves with a gap, in two statements or as
   two call arguments are rejected); `_test.go` files are

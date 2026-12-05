@@ -1033,8 +1033,18 @@ compiled by the driver and is not affected. Test: `TestGBCSyntaxWarning`
 and without `-lang=gbc`, silenced, and none for a gbc-tagged file or Go
 input with a gbc-tagged twin.
 
-Step 2, the warning becoming an error, is the human's call (T7's
-description): not done; decision needed before it is scheduled.
+Step 2, the error. With `-strict` (which already makes stale
+directives errors) the warning is an error instead, category
+`gbc-syntax`, and the build fails:
+
+```
+$ gbc check -strict prog.go
+prog.go:5:13: error[gbc-syntax]: GBC syntax (ref) outside a //go:build gbc file is rejected by -strict: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax allows it
+```
+
+`-gbc-syntax` still allows it. Making the error the default (without
+`-strict`) is the human's call (T7's description: a later task or
+milestone); until then it is opt-in. Test: `TestGBCSyntaxStrict`.
 
 ### //gbc:shared (T8, 2026-12-03)
 

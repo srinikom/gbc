@@ -88,7 +88,16 @@ func Compile(paths []string, opts Options) *Result {
 	if lang == translate.LangGBC {
 		r := &Result{Result: compileGBC(paths, nil, opts), Lang: lang}
 		if !opts.GBCSyntax {
-			r.Warnings = gbcSyntaxWarnings(paths)
+			ws := gbcSyntaxWarnings(paths)
+			if !opts.Translate.Strict {
+				r.Warnings = ws
+				return r
+			}
+			// -strict: the deprecation is an error (M53 T7 step 2, opt-in
+			// until the human makes it the default)
+			for _, w := range ws {
+				r.Diags.Add(w.Pos, w.Cause, strings.NewReplacer("is deprecated", "is rejected by -strict", "silences this warning", "allows it").Replace(w.Msg))
+			}
 		}
 		return r
 	}

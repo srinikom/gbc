@@ -213,6 +213,8 @@ input (check/build/run/emit-c/ir):
                without it)
   -gbc-syntax  GBC syntax outside a //go:build gbc file: no
                warning[gbc-syntax] (it is deprecated, M53)
+  -strict      stale //gbc: directives, and GBC syntax outside a
+               //go:build gbc file, are errors instead of warnings
 
 flags (build/run):
   -o file      output executable (build; default: base name of input)
@@ -285,7 +287,7 @@ func main() {
 	lang := fs.String("lang", "auto", "input language: auto (detect), go (lowered to GBC in memory) or gbc")
 	clone := fs.Bool("clone", false, "Go input: allow clones that differ from Go's sharing (as gbc translate -clone; until //gbc: directives, M48)")
 	explainFlag := fs.Bool("explain", false, "Go input: show the inferred GBC form of the code each error is about, and list every directive that makes GBC behave differently from Go")
-	strictDirs := fs.Bool("strict", false, "Go input: a stale //gbc: directive is an error, not a warning")
+	strictDirs := fs.Bool("strict", false, "a stale //gbc: directive, and GBC syntax outside a //go:build gbc file, are errors, not warnings")
 	gbcSyntax := fs.Bool("gbc-syntax", false, "GBC syntax outside a //go:build gbc file: no deprecation warning (M53)")
 	rcShare := fs.Bool("rc", false, "Go input: share aliased pointers through rc[cell[T]] (as gbc translate -rc; until //gbc: directives, M48)")
 	work := fs.String("work", "", "build/run: keep the build directory (the C tree and objects) here")
