@@ -80,4 +80,10 @@ tasks:
       - "make stdcov: math/cmplx lowered, strconv coverage grows; go test ./scripts/stdcov passes"
       - "no 'no complex numbers' entries left; complex64/float32 limitation recorded; 0053 Status implemented"
       - "go vet ./..., gofmt, roadmap check; full make check: coordinator, on merge"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "make stdcov (go run ./scripts/stdcov): 53 of 176 packages (47 lowered), functions 1208 of 2131 (57%); math/cmplx 27/27 lowered, math 33 -> 42 of 67, strconv 15 -> 17 of 36; go test ./scripts/stdcov ok (committed with T5, 3a39edd)"
+      - "no 'no complex' entries left (grep of docs/ and README: 0038's 'no complex' line updated); docs/limitations.md: complex numbers entry (no complex64/float32, libm last bits, %b/%x/%X, print format, reflect Value.Complex, interface ==); docs/gbc_vs_go.md: float32/complex64 row in section 9, package counts; README: 53 packages, math/cmplx; docs/testing.md: run/fail counts and the complex differential tests; 0053 Status implemented with implementation notes"
+      - "go vet ./... ok, gofmt -l clean, go run ./scripts/genroadmap -check ok. Full make check: coordinator, on merge"

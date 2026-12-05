@@ -7,7 +7,7 @@
 - T3 done (fmt differential test and fixture; the formatting itself landed in T1).
 - T4 done (strconv FormatComplex/ParseComplex, differential test, fuzz target).
 - T5 done (math/cmplx and the math functions it needs, lowered from Go's source; differential test).
-- Next: T6 (docs, stdcov, milestone acceptance).
+- T6 done (docs, stdcov). All tasks done; close-out (retrospective, move to done) is for a planning session. Full make check: coordinator, on merge.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): complex64 left out: GBC has no float32 and real(complex64) is a float32 (0053 decision 2). This deviates from the human's review, which listed both types; reported for the human.
@@ -39,3 +39,4 @@
 - T3: fmt differential test over 1428 directives x 8 values (constant and run-time formats), complex_fmt gocompat fixture; sanitize ok.
 - T4: strconv FormatComplex/ParseComplex (Go's ctoa/atoc with a readFloat prefix scanner), differential test, FuzzComplexStrconv (126k execs clean); sanitize ok.
 - T5: math/cmplx (Go's source, unchanged) and math's hyperbolic functions, Log1p, Expm1 (Go's source; expm1.go types one shifted constant) lowered; Sincos; TestComplexDifferentialCmplx (7442 lines, 76% bit-identical, rest within 1e-12); testdata/run/cmplx (gocompat); sanitize ok. Bug found, not fixed: GBC's checker gives an untyped constant in a non-constant shift type int instead of its context's type (Go: `0x3ff0000000000000 - (0x20000000000000 >> uint(k))` passed as uint64).
+- T6: limitations, gbc_vs_go, README, testing counts, 0038 note, 0053 Status implemented; stdcov regenerated (in T5).

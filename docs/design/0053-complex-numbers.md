@@ -1,7 +1,7 @@
 # 0053 — Complex numbers
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
-M69-complex-numbers. The human's review (2026-12-05) fixed the
+Status: implemented (M69, 2026-12-05; accepted under the human's
+delegation, 2026-12-05). Plan: M69-complex-numbers. The human's review (2026-12-05) fixed the
 representation (C99 `_Complex`), Go's division algorithm and the scope
 (built-ins, imaginary literals, constant folding, fmt, strconv,
 `math/cmplx`); this document records the rest. Builds on 0001 (Copy
@@ -179,3 +179,20 @@ setters (decision 12).
 - Whether `math` should be lowered from Go's pure-Go source instead of
   libm for bit-exact results (affects every `math` function, not only
   `math/cmplx`; out of scope here).
+
+## Implementation notes (M69)
+
+- Types: kinds `Complex128` and `UntypedComplex` (internal/types);
+  `complex64` and `float32` are "not supported by GBC" diagnostics.
+- Codegen and runtime: `gbc_complex128` (`double _Complex`),
+  `GBC_CMPLX` (`__builtin_complex`), `gbc_c128_mul`, `gbc_c128_div`
+  (Go's `complex128div`), `gbc_fmt_complex`, `gbc_print_complex`
+  (runtime/gbc_rt.h); map hashing and ordering in internal/codegen/maps.go.
+- strconv: stdlib/gosrc/strconv/complex.go (Go's ctoa/atoc; a port of
+  `special`/`readFloat` finds each part's prefix).
+- math/cmplx: Go 1.26.2's source unchanged; the hyperbolic functions,
+  `Log1p` and `Expm1` are Go's source (decision 11 as amended in T5);
+  `expm1.go` types the constant of one non-constant shift, which GBC's
+  translator would otherwise type `int` (a translator gap, reported).
+- Tests: docs/testing.md (fixtures `complex*`, `cmplx`; differential
+  tests `TestComplexDifferential*`, `FuzzComplexStrconv`).
