@@ -390,6 +390,25 @@ to 02:09, load 22–50) gave cold module medians of 18.5 s (c2ed868),
 M51's gains; an exported-type edit now recompiles only the changed
 package, its importers and their importers.
 
+Quiet-machine re-run (2026-12-05 09:29–09:45, load 2–4,
+`RUNS=5 bench/buildtime.sh` with all four binaries in one run, medians
+of 5; "main" is 02118ea, after M34, M42 and the rest of the queue):
+
+| 50-package module | cold (s) | warm (s) | body edit (s) | API edit (s) |
+|---|---|---|---|---|
+| c2ed868 (before M51) | 5.83 | 4.40 | 6.00 | 5.78 |
+| 7a2a33f (M51) | 6.89 | 1.38 | 1.71 | 7.10 |
+| 9f556bc (M54) | 6.51 | 0.92 | 1.51 | 4.79 |
+| 02118ea (main) | 7.89 | 1.04 | 1.70 | 5.20 |
+
+M54 recovers about a third of M51's cold regression (+18% → +12%) and
+makes exported-type edits faster than before M51; the remaining gap is
+the cause recorded above (gbc's own CPU and 160 vs 58 compiler calls).
+Later milestones add another +21% cold on the module (6.51 → 7.89 s)
+and on some bench programs (textproc 1.18 → 1.81 s), from the larger
+runtime and standard library they link; warm and edit builds are
+unchanged by them.
+
 ### C package tree builds (M51 T13, 2026-12-03)
 
 `bench/buildtime.sh` (8 cores, gcc 11.4, medians of 3; cold: empty

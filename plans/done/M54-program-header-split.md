@@ -1,8 +1,9 @@
 ---
 id: M54-program-header-split
 title: Per-package headers only
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 12
 summary: Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
 ---
@@ -14,6 +15,15 @@ Queued 2026-12-03 at M51's close-out from its T10 plan change request
 user-visible semantics: the design is an amendment to
 [0041](../../docs/design/0041-c-package-tree.md), "Amendment
 (2026-12-05, delegated): no program header".
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** baselines (T1); no program-wide header, units carry the declarations they name (T2); helpers nothing names dropped (T3); measurements and docs (T4).
+- **Results:** an exported-type edit recompiles only the package, its importers and theirs (TestUnitIncludes, TestIncrementalAPI); quiet-machine medians of 5 (docs/performance.md): module cold 5.83 s (c2ed868) / 6.89 (M51) / 6.51 (M54); warm 4.40 / 1.38 / 0.92; API edit 5.78 / 7.10 / 4.79. Full test suite green at 9f556bc and on every later merge.
+- **Not met:** cold builds no slower than c2ed868 — gap +12% recorded with its cause (gbc's own CPU, 160 vs 58 compiler calls), as the acceptance allows. Later milestones added +21% cold on the module (7.89 s at 02118ea).
+- **Follow-ups:** profile gbc's own build time and the per-unit compiler cost; investigate cold-build growth from the larger runtime/stdlib after M54.
+- Commits: `git log --grep '^M54-program-header-split'`.
 
 ## Background
 After M51 every C unit still includes `gbc/program.h`, which holds

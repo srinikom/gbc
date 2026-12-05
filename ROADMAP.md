@@ -6,7 +6,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M54-program-header-split](plans/active/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(4/4 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Done
@@ -36,6 +35,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M11-panic-unwinding](plans/done/M11-panic-unwinding.md): Panic unwinding. Cleanup on panic (deferred calls, destructors), recover, -panic=abort _(shipped 2026-11-13)_
 - [M34-networking](plans/done/M34-networking.md): Networking and a minimal net/http. net (TCP sockets over the blocking-call handoff), net/url and a minimal HTTP/1.1 net/http server and client, written in Go under stdlib/gosrc (0050), so Go by Example's http-server, tcp-server and url-parsing run and ordinary Go HTTP programs build _(5/5 tasks done; shipped 2026-12-05)_
 - [M12-concurrency](plans/done/M12-concurrency.md): Concurrency. Send rule, goroutines, owned channel handles, select, scoped goroutines via wg.Go _(shipped 2026-11-13)_
+- [M54-program-header-split](plans/done/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(4/4 tasks done; shipped 2026-12-05)_
 - [M12.1-synchronization](plans/done/M12.1-synchronization.md): Synchronization. mutex[T]/rwmutex[T] with guards, typed atomics, Send/Sync _(shipped 2026-11-13)_
 - [M12.2-shared-ownership](plans/done/M12.2-shared-ownership.md): Shared ownership. Explicit rc[T], weak[T], cell[T], arc[T] with a documented cost and cycle contract _(shipped 2026-11-13)_
 - [M44-borrowed-interface-send](plans/done/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(2/2 tasks done; shipped 2026-12-05)_
