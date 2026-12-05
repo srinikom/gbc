@@ -47,7 +47,7 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 135 programs (all in Go but
+* `testdata/run/` — 140 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
@@ -155,6 +155,58 @@ README.md §Testing and `make help`. Fixture conventions:
   (`go run ./stdlib/lower` updates them). The differential tests below
   cover the converted packages; `TestStdDifferentialCmp` was added for
   `cmp`.
+* Go-source differential tests of the packages added in Go (M41,
+  `internal/driver/stdlib_godiff_test.go`): one Go program is compiled by
+  gbc (as `gbc build` does, with the leak check) and by `go build`, and
+  both outputs must be equal line by line. `TestStdDifferentialBytes`
+  (M41 T1): every `bytes` function on the strings corpus (148 inputs x
+  18 separators), a `Buffer` driven through every read and write method
+  (and `fmt.Fprintf`, `io.ReadAll`, `io.Copy`), and a `Reader` (reads,
+  runes, seeks, `ReadAt`, `Reset`); run fixture `std_bytes`.
+  `TestStdDifferentialBits` (M41 T2): every `math/bits` function on 322
+  edge and pseudo-random values (rotations by 9 counts, `Div` panics
+  recovered and printed).
+  `TestStdDifferentialEncoding` (M41 T3): `encoding/base64` (nine
+  encodings: standard, URL, raw, a custom alphabet, custom padding,
+  strict) and `encoding/hex` on every input length up to 70 and 44
+  corrupt inputs, with Go's error texts; `Dump`. `FuzzBase64`: a fuzz
+  target comparing encodings and decodings of arbitrary bytes with Go's,
+  through a GBC program built once that answers one query per line
+  (`startCoproc`); 120 s clean at M41 T3 (110k inputs).
+  `TestStdDifferentialSHA256` (M41 T5): SHA-256/224 test vectors, a
+  million `a`s, every length 0..300 written in random chunks with `Sum`
+  between writes, `fmt.Fprintf` and `io.Copy` into a hash.
+  `TestStdDifferentialRand` (M41 T6): `math/rand` sources for five
+  seeds through every `Rand` method (bounds around 2^31 and 2^63,
+  `Perm`, `Shuffle`, `Read`, `NormFloat64`, `ExpFloat64`, `Zipf`), and
+  `math/rand/v2`'s `PCG` and `ChaCha8` (300 values, `Read`) through
+  every `Rand` method; run fixture `std_rand` calls the top-level
+  functions from eight goroutines (`make tsan`).
+  `TestStdDifferentialMissing` (M41 T7): `math.Modf`/`Pow10` on edge
+  values, `io.ReadFull`/`ReadAtLeast` over a reader returning 3 bytes
+  at a time, `runtime.GOOS`/`GOARCH`, every `strings.Reader` method,
+  and `strings.Replacer` on 16 pair lists (Go's special cases, empty
+  and overlapping old strings) and 12 inputs.
+  `TestStdDifferentialFlag` (M41 T8): one program using every flag
+  kind (handles, a package-level handle, `XxxVar` bindings, `*p = v`)
+  and a `ContinueOnError` `FlagSet`, run with 15 argument vectors
+  (both forms, bool flags, `--`, `-h`/`-help`, bad syntax, bad values,
+  unknown flags); standard output, standard error (errors and usage
+  text) and the exit status must equal Go's. Run fixture `std_flag`
+  reads a handle from goroutines (`make tsan`);
+  `translate/fail/flag_handles.go` has the uses that are reported.
+  `TestStdDifferentialLog` (M41 T9): the standard logger and Loggers
+  on os.Stdout and a bytes.Buffer with every flag combination and
+  prefix placement, Output, SetOutput, and Fatal*/Panic* selected by
+  argument; dates and times compared by shape, the rest and the exit
+  status exactly (`goDiffProgram` in stdlib_godiff_prog_test.go builds
+  both binaries, shared with the flag test). Run fixture `std_log`
+  logs from goroutines through the standard logger (`make tsan`).
+  `TestStdDifferentialSlog` (M41 T10): text and JSON handlers on
+  os.Stdout and a bytes.Buffer (levels, HandlerOptions.Level, With,
+  WithGroup, LogAttrs with Attr constructors and Group, !BADKEY,
+  quoting, JSON escaping, every value kind) and the default logger;
+  times compared by shape, everything else exactly.
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`
@@ -203,7 +255,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 66 programs in Go, 306 `// ERROR category "message"`
+* `testdata/fail/` — 67 programs in Go, 310 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -334,8 +386,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 48 reject
-  programs with 209 `// CANNOT "message"` annotations at Go positions
+  identical; also under ASan/UBSan); 49 reject
+  programs with 217 `// CANNOT "message"` annotations at Go positions
   (recounted M40 T7; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed),
   including every reason a struct cannot become a borrowing struct and
