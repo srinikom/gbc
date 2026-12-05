@@ -70,10 +70,15 @@ Three GBC constructs have no Go form (docs/limitations.md, M53 T6):
    statement (returned, stored in a field, element, map entry or
    package-level variable, sent, appended, assigned to a variable that
    escapes, passed to a standard-library `*func` parameter) becomes
-   `&x.M`, which moves `x` into the closure (copies a Copy `x`). A method
-   value of a consuming method (decision 1) is always owning: a
-   borrowing method value requires a Copy receiver (0006). No directive:
-   the position decides, as for closures.
+   `&x.M`, which moves `x` into the closure (copies a Copy `x`). No
+   directive: the position decides, as for closures. A method value of
+   a consuming method (decision 1) has no form: GBC rejects it, borrowing
+   or owning, since every call would consume the receiver (a closure
+   callable once has no GBC type); the translator words it ("every call
+   of a method value would consume it; call the method directly").
+   *(Revised in T4: the accepted design said such a method value is
+   always owning; GBC rejects `&x.M` of a by-value receiver of a
+   non-Copy type, which is sound, so the rule became a rejection.)*
 
    Go's semantics differ by receiver kind:
    * value receiver: Go copies `x` when the method value is created; GBC
@@ -89,7 +94,10 @@ Three GBC constructs have no Go form (docs/limitations.md, M53 T6):
      source, or in another iteration of a loop around the method value
      that does not declare `x`).
 
-5. **`go v.M(args)` of a method with a value receiver** in Go: Go
+5. **`go v.M(args)` of a method with a value receiver** in Go (and
+   `go f(args)` of a local closure, which the goroutine takes: the
+   closure becomes owning, its Copy captures checked as for any owning
+   closure): Go
    evaluates (copies) the receiver at the `go` statement. A consuming
    method's call already moves it (`go v.M(args)` as written). For a
    borrowed value receiver, the translator writes `go (&v.M)(args)`: the
@@ -274,3 +282,24 @@ r.Swap(0, 1)
   `gbcsyntax/fail/recv_move.go`), `testdata/translate/fail/
   recv_own_advice.go` and `directives_bad.go`. `gbcsyntax/run/
   cleanup_paths` converted to `testdata/run/cleanup_paths.go`.
+* T4 (owning method values): `internal/translate/ownmethodvalues.go`.
+  `genTypes` wraps an escaping method value (`escapingLit`, now taking
+  any expression) as `&x.M` after `checkMethodValueCopy` (run during
+  generation, when the modes are known); `genCall` rewrites `go v.M()`
+  of a borrowed value receiver as `go (&v.M)()`; `modes.go` makes the
+  receiver of such a `go` call, and `f` in `go f()`, escape. The
+  existing effect of a non-called method value (escape) already made
+  the receiver owned. Fixtures: `testdata/run/owning_method_values.go`
+  (gocompat), `testdata/run/conc_scoped.go` (gocompat, converted from
+  `gbcsyntax/run/conc_scoped.go`; its racy `i` capture made a
+  per-iteration `j := i`, and the `mut(sums[:])` chunking moved into a
+  helper whose parameter is inferred `mutview`), `testdata/fail/
+  owning_method_values.go` (moved receivers), `owning_method_values_
+  types.go` (consuming method value, `go` of a pointer receiver),
+  `testdata/translate/fail/method_value_copy.go` (Copy receivers: a
+  later read, a loop, a later write; a read-only case accepted) and
+  `method_value_pointer.go` (the former `go_advice_types.go` case: an
+  escaping `c.Inc` of a pointer parameter takes the caller's box).
+  Found, not fixed: calling `g()` for `g` ranging over a slice of
+  owning closures is rejected ("cannot call *g through a shared
+  reference"); index the slice instead.

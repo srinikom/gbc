@@ -62,7 +62,13 @@ tasks:
       - "fail / translate/fail fixtures: Copy receiver with pointer method value used after it escapes (rejected), moved receiver used after an owning method value, go of a pointer-receiver method still rejected"
       - "gbcsyntax run/conc_scoped converted to Go if only these constructs kept it GBC (else reason recorded)"
       - "docs: 0006 (Go form of &x.M), 0040 lists, limitations.md, testing.md counts, 0044 implementation notes"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/ownmethodvalues.go (methodValue, owningMethodValue, goMethodValue, goOwnsReceiver, checkMethodValueCopy); generate.go: escapingLit takes any expression, genTypes wraps an escaping method value as &x.M after the Copy check, genCall rewrites go v.M() of a borrowed value receiver as go (&v.M)(); modes.go: the receiver of such a go call and f in go f() escape; gohints.go words GBC's rejection of a consuming method value. Design revision recorded in 0044 decision 4: a method value of a //gbc:recv own method is rejected (GBC rejects &x.M of a non-Copy by-value receiver: each call would consume it), not made owning"
+      - "run fixture testdata/run/owning_method_values.go (gocompat): return t.Len, a method value in a struct field, appended in a loop, sent on a channel, a pointer-receiver method value owning a Copy Tally, go r.Report(done), go report(done) of a local closure. Output equals go run (diff empty)"
+      - "fail fixtures: testdata/fail/owning_method_values.go (moved receiver used after an owning method value: pointer and value receivers), owning_method_values_types.go (consuming method value; go of a pointer-receiver method still rejected); translate/fail/method_value_copy.go (Copy receiver with a pointer method: later read after a mut method, a loop, a later write; a read-only case accepted), translate/fail/method_value_pointer.go (moved from go_advice_types.go, whose 'owning method value, which Go input cannot write' case now translates: &c.Inc through a pointer parameter takes the caller's box, and the caller's later use is a use after move)"
+      - "gbcsyntax/run/conc_scoped converted to testdata/run/conc_scoped.go (gocompat): go c.Report(done) and go f(done) inferred owning; the GBC-syntax i capture (racy in Go: prints 64s) became a per-iteration j := i; the mut(sums[:]) chunking moved into a helper with an inferred mutview parameter. Golden unchanged (moved); go run prints the same"
+      - "docs: 0006 (Go form), 0040 (lists, fixtures), 0044 (decisions 4-5 revised, T4 notes), limitations.md (owning method values entry, closures entry), testing.md (133 run, 62 fail with 275 annotations, 45 translate reject programs with 193 CANNOT, gbcsyntax 30 run), README (escape-hatch list)"
+      - "verification: go test ./internal/translate ok except TestTranslateFail/go_advice_types (its owning-method-value case now translates; moved to method_value_pointer.go), then go test ./internal/translate -run TestTranslateFail ok; go test ./internal/driver -run 'TestRunFixtures/(owning_method_values|conc_scoped|recv_own|lend_conversion|method_values|closures)$|TestGoCompat/(owning_method_values|conc_scoped)$|TestFailFixtures|TestGBCSyntaxRunFixtures' ok (67.5 s); go vet ./internal/translate ok; gofmt clean. Translator only: no sanitize run. Full make check: coordinator, on merge"

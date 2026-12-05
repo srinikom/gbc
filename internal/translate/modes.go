@@ -366,6 +366,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 							// of a place: repaired, or rejected by GBC
 							return effEscape
 						}
+						if _, g := t.parent[call].(*ast.GoStmt); g && !proj && !isPointer(t.typeOf(p.X)) && t.goOwnsReceiver(p) {
+							return effEscape // go (&v.M)(...) (ownmethodvalues.go)
+						}
 						return t.inGo(id, t.methodEffect(p, sel, indirect || isPointer(t.typeOf(p.X))))
 					}
 					return effEscape
@@ -562,6 +565,11 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		if unparen(p.Fun) == n {
 			if proj {
 				return effMut // calling a closure stored in a field needs exclusive access
+			}
+			if _, g := t.parent[p].(*ast.GoStmt); g {
+				// go f(...): the goroutine takes the closure, which
+				// becomes owning (0044 decision 5)
+				return effEscape
 			}
 			return effRead
 		}

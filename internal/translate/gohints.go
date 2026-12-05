@@ -52,6 +52,10 @@ func (t *translator) goAdvice(msg string, pos token.Pos) string {
 	if m := methodValueRe.FindStringSubmatch(msg); m != nil {
 		msg = strings.Replace(msg, m[0], fmt.Sprintf("; %s would be an owning method value, which Go input cannot write: call %s(...) where it is needed, or move this code to a //go:build gbc file", m[1], m[1]), 1)
 	}
+	if m := consumingValueRe.FindStringSubmatch(msg); m != nil {
+		// a method value of a //gbc:recv own method (0044 decision 4)
+		msg = strings.Replace(msg, m[0], "is taken by value (//gbc:recv own): every call of a method value would consume it; call the method directly", 1)
+	}
 	if m := consumingIfaceRe.FindStringSubmatch(msg); m != nil {
 		// a //gbc:recv own method as an interface method (0044 decision 3)
 		msg = strings.Replace(msg, m[0], fmt.Sprintf("%s.%s consumes its receiver (//gbc:recv own); an interface call borrows it", m[2], m[1]), 1)
@@ -73,6 +77,7 @@ var (
 	captureMoveRe = regexp.MustCompile(`; use clone\((\w+)\)(?: or take\(\w+\))?`)
 	methodValueRe = regexp.MustCompile(`; write &(\S+) for an owning method value`)
 	// GBC's types.Implements: a by-value receiver of a non-Copy type
+	consumingValueRe = regexp.MustCompile(`is taken by value \(use a ref\[\S+\] receiver\)`)
 	consumingIfaceRe = regexp.MustCompile(`method (\w+) takes its receiver of non-copyable type (\S+) by value; use a ref\[\S+\] or mut\[\S+\] receiver`)
 )
 

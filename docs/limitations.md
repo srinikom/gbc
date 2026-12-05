@@ -70,9 +70,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   directive or for inference:
   * a reference or view variable declared before it is assigned:
     `var q *int; q = &x` is rejected, since `*int` is an owning pointer;
-  * owning method values: returning `t.Len` is rejected ("t.Len would
-    be an owning method value, which Go input cannot write");
-  * owning closures where inference does not see them escape;
+  * owning method values and owning closures where inference does not
+    see them escape (since M57 a method value returned, stored, sent or
+    appended is owning, `go v.M()` of a value receiver and `go f()` of a
+    local closure too); a method value of a consuming method
+    (`//gbc:recv own`) has no form at all (each call would consume the
+    receiver); a pointer-receiver method value of a Copy variable that
+    escapes is rejected when Go's sharing would be observable;
+  * `go v.M()` of a pointer-receiver method (Go shares `*v` with the
+    goroutine);
   * a result borrowing a variadic parameter;
   * references returned by closures, interface methods or `func` types;
   * `//gbc:borrows` on generic types, and `//gbc:result` on generic
@@ -513,7 +519,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   f(...)}`) must be assigned once; self-calls cannot return references,
   be deferred or spawned, and `f` cannot be used as a value inside its
   own body.
-* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`) likewise own their receiver (moved or copied); method expressions (`T.M`) are unsupported.
+* Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`, inferred in Go input where the method value escapes, M57) likewise own their receiver (moved or copied; a Copy receiver bound by a pointer method is rejected when Go's sharing would show); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
 * Interfaces: owned interface values of non-basic types need a box

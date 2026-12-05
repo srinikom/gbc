@@ -41,8 +41,11 @@ borrows the receiver, an **owning** one moves it.
 
 Since M53 user code is Go: receivers are inferred (`func (c *Counter)
 Inc()` lowers to `func (c mut[Counter]) Inc()`), and `x.M` is a
-borrowing method value. `&x.M` is written only in the escape-hatch
-dialect (a `//go:build gbc` file).
+borrowing method value. A method value that outlives its statement
+(returned, stored in a field, element or map entry, sent, appended)
+becomes `&x.M`, and `go v.M(...)` of a Go value receiver becomes `go
+(&v.M)(...)` (M57, 0044 decisions 4-5); elsewhere `&x.M` is written
+only in the escape-hatch dialect (a `//go:build gbc` file).
 
 Accepted (Go):
 
@@ -76,12 +79,16 @@ type Button struct{ OnClick func() }
 
 c := Counter{}
 b := Button{OnClick: c.Inc}
-// main.go:13:23: error[translate]: cannot translate: cannot use c.Inc (type func()) as type *func() in struct literal; c.Inc would be an owning method value, which Go input cannot write: call c.Inc(...) where it is needed, or move this code to a //go:build gbc file
+b.OnClick()
+fmt.Println(c.N)
+// main.go:13:23: error[translate]: cannot translate: c.Inc would be an owning method value with its own copy of c, where Go's method value shares c with the code after it (line 15), and one of them changes it: call c.Inc(...) where it is needed, or keep c in a variable only the method value uses
 ```
 
-The second is a gap of Go input: an owning method value has no Go form
-(docs/limitations.md, "Go input cannot state these GBC constructs"). In
-the escape-hatch dialect:
+The second is stored, so it becomes the owning `&c.Inc` (M57), which
+copies the Copy `c`; Go's method value shares `c` through the pointer
+receiver, and `fmt.Println(c.N)` would see the difference (0 instead
+of 1), so the translator rejects it. Without the later read of `c` it
+is accepted. In the escape-hatch dialect the copy is explicit:
 
 ```go
 //go:build gbc

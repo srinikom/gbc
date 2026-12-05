@@ -941,7 +941,8 @@ What stays in GBC syntax, and why:
 * Constructs Go input cannot state:
   * reference or view variables declared before they are assigned;
   * (consuming value receivers: Go form since M57, `//gbc:recv own`);
-  * owning method values and owning closures (`&func`);
+  * owning method values and owning closures (`&func`) that do not
+    escape (escaping ones are inferred, M57);
   * a result borrowing variadic arguments;
   * references returned by closures, interface methods or `func`
     types;
@@ -998,7 +999,8 @@ generics (`generics_borrow`, `generic_method_values`); guards held
 across statements (`shared_panic`, `mutex_lockchecked`, `sync_mutex`,
 `shared_arc`); a value receiver consumed by its method, which no
 directive pinned `own` before M57 (`cleanup_paths`, now Go with
-`//gbc:recv own`; `conc_scoped`). Still in GBC
+`//gbc:recv own`; `conc_scoped`, now Go with `go c.Report(done)` and
+`go f(done)` inferred owning). Still in GBC
 syntax where they were: `run/multi_value_args_drop` and
 `pkgs/run/globals` (translator gaps: `f(g())` with two borrowed
 results, a pointer into a package-level variable returned), and
@@ -1562,8 +1564,9 @@ the translator rewrites it into the Go-side fix (`goAdvice`, 2026-12-04
 maintenance fix): `//gbc:take` or `//gbc:clone` on the statement, or,
 at a `//gbc:move` site, `write //gbc:take instead of //gbc:move` or
 `remove //gbc:move to copy it`; `//gbc:param err=own` for an argument
-of `%w`; a `//go:build gbc` file for owning method values and closures,
-which Go input cannot write. GBC-syntax input keeps the checker's
+of `%w`; a `//go:build gbc` file for owning method values and closures
+that Go input cannot write (since M57 escaping method values are
+inferred owning, 0044). GBC-syntax input keeps the checker's
 words. Fixtures: `testdata/translate/fail/go_advice_moves.go`,
 `go_advice_types.go`.
 

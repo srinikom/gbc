@@ -380,6 +380,10 @@ func (t *translator) genTypes(f *ast.File) {
 		if lit, ok := n.(*ast.FuncLit); ok && t.escapingLit(lit) {
 			t.wrapNode(lit, "&", "", lvAdapt)
 		}
+		if se, ok := n.(*ast.SelectorExpr); ok && t.owningMethodValue(se) {
+			t.checkMethodValueCopy(se)
+			t.wrapNode(se, "&", "", lvAdapt)
+		}
 		if s, ok := n.(*ast.StarExpr); ok {
 			if tv, ok := t.info.Types[s]; ok && tv.IsType() && t.stdPtr(tv.Type) {
 				t.replaceNode(s, t.srcOf(s.X))
@@ -573,6 +577,7 @@ func (t *translator) genCall(call *ast.CallExpr) {
 		// spawned function's parameters owned), but a variadic call
 		// still packs its ... arguments into the slice
 		t.genVariadicCall(call)
+		t.goMethodValue(call) // go v.M(...) of a value receiver (ownmethodvalues.go)
 		return
 	}
 	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" && strings.HasPrefix(fn.Name(), "Fprint") && len(call.Args) > 0 {
@@ -1061,8 +1066,10 @@ func (t *translator) owningFuncType(ft *ast.FuncType) bool {
 
 // escapingLit reports whether a function literal outlives the statement
 // that creates it (returned, stored, sent): it becomes an owning closure
-// &func(...) {...} whose captures move into its environment.
-func (t *translator) escapingLit(lit *ast.FuncLit) bool {
+// &func(...) {...} whose captures move into its environment. A method
+// value in such a position becomes an owning method value &x.M
+// (ownmethodvalues.go).
+func (t *translator) escapingLit(lit ast.Expr) bool {
 	var n ast.Node = lit
 	for {
 		if p, ok := t.parent[n].(*ast.ParenExpr); ok {

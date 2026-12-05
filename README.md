@@ -703,8 +703,7 @@ does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
 * What needs the escape hatch today (docs/limitations.md, "Go source
   mode"; 0040, "Fixtures in Go"): function types with borrowed
   parameters or results (callbacks over borrowed elements, iterators
-  that lend elements, closures returning borrows); a method that
-  consumes its receiver (`//gbc:recv` takes only `ref` or `mut`);
+  that lend elements, closures returning borrows);
   `//gbc:result` and `//gbc:borrows` on generic functions and types,
   and generic code that returns a borrow (`func First[T any](xs
   view[T]) ref[T]`); `rwmutex` values shared through `arc`, and

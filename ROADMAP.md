@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M57-consuming-receivers](plans/active/M57-consuming-receivers.md): Consuming receivers and owning method values in Go source. //gbc:recv own lets a Go method take ownership of its value receiver; owning method values (return t.Len) and go v.M() of value receivers are inferred; sort.Sort(byAge(people)) lends people through a new GBC borrow conversion mut[byAge](mut(people)) _(1/4 tasks done; approved 2026-12-05)_
+- [M57-consuming-receivers](plans/active/M57-consuming-receivers.md): Consuming receivers and owning method values in Go source. //gbc:recv own lets a Go method take ownership of its value receiver; owning method values (return t.Len) and go v.M() of value receivers are inferred; sort.Sort(byAge(people)) lends people through a new GBC borrow conversion mut[byAge](mut(people)) _(4/4 tasks done; approved 2026-12-05)_
 - [M54-program-header-split](plans/active/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(4/4 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
