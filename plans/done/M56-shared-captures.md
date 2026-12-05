@@ -1,8 +1,9 @@
 ---
 id: M56-shared-captures
 title: Captured variables shared between closures in Go source
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 4
 summary: Go code that shares a changing captured variable between closures, goroutines and the enclosing function compiles with Go's behaviour; integer and bool variables are shared as inferred atomics, other Copy types with //gbc:shared (a locked arc[mutex[T]]), instead of the capture-copy rejection (0046)
 ---
@@ -11,6 +12,15 @@ summary: Go code that shares a changing captured variable between closures, goro
 
 Queued 2026-12-04 (human, reviewing the M53 T8 findings); planned and approved
 2026-12-05 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** captured integers and bools that Go shares become shared atomics by inference (T1); `//gbc:shared` on other captured Copy locals makes them `arc[mutex[T]]` (T2); owning closures get their own `//gbc:shared sync` handle (T3); docs and corpus re-measure (T4). Design 0046.
+- **Results:** run fixtures matching `go run`, sanitize and tsan green; full test suite green on the merge at f0b9ea5.
+- **Surprises:** nested closures were copying where Go shares (`12 21` vs `22 23`); now treated like loop closures (stricter only). The cheaper `rc[cell[T]]` cannot be used: stored closures must be Send.
+- **Follow-ups:** a `//gbc:shared sync` value read in an `if`/`for`/`switch` condition holds its lock over the whole statement (re-lock panics where Go works; in limitations). Captured maps, slices and strings, parallel subtests and returned iterators are out of scope.
+- Commits: `git log --grep '^M56-shared-captures'`.
 
 ## Background
 An escaping function literal (returned, stored, appended) becomes an

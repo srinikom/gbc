@@ -1,8 +1,9 @@
 ---
 id: M61-translator-corpus-gaps
 title: Translator gaps found by the ecosystem corpus
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 2
 summary: The translator accepts the ordinary Go that blocks most of the ecosystem corpus (not-addressable call and slice expressions, printing interface values, package variables written after init, pointer fields compared with nil, errors.As forms, string/byte conversions, WaitGroup patterns, error globals re-exporting another sentinel), each class measured by the corpus manifest
@@ -13,6 +14,16 @@ summary: The translator accepts the ordinary Go that blocks most of the ecosyste
 Queued 2026-12-05 (planning session, human). Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go-source approach (Go plus `//gbc:` directives, gbc-tagged GBC twins as the escape hatch, the standard library written in Go under `stdlib/gosrc` and lowered by `stdlib/lower`, M53) and reordered by the ecosystem corpus (`docs/ecosystem.md`).
 Planned and approved 2026-12-05 under the human's delegation (design
 0043, tasks below).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** T1 temporaries in conditions/loops/package initializers; T2 implicit interface boxing (printiface removed); T3 init-only package variables become initializers; T4 never-nil pointer comparisons fold; T5 errors.As forms; T6 rune/string conversions and borrowed conversions; T7 WaitGroup shapes become wg.Go with exact Add checks; T8 sentinel re-exports (was M45); T9 corpus re-run. Design 0043.
+- **Results:** not-addressable 43→0, fmt-interface 121→0, errors-as 7→0, string-bytes 58→0, nil-reference 91→15, waitgroup 18→6, global-mutation 35→30; corpus ok 1→3 plus one needs-hints (with M41). Full test suite green on the merge at f0b9ea5.
+- **Surprises:** the merge needed a rebase by the implementing agent (generate.go ordering: M57's lend conversion must run before T2's interface-argument return).
+- **Open, for the human (soundness):** package variables written after initialization; WaitGroups shared through a struct or pointer (both still rejected). **Decided under delegation:** a pointer receiver compared with nil stays rejected (folding would change Go's nil-receiver behaviour; a nil-able receiver form would need its own design).
+- **Follow-ups:** value-receiver `String` on non-Copy types ignored in some printing paths (pre-existing, in limitations); nil-able pointer parameters; new corpus messages (owned interface from a reference, borrowed func parameters passed to slices.SortFunc, sync.Once).
+- Commits: `git log --grep '^M61/'`.
 
 ## Background
 M50's corpus (`docs/ecosystem.md`, "Translator rejections") shows that

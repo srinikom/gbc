@@ -57,3 +57,4 @@
 - T8: sentinel re-exports in user packages keep the source's identity (types/pkg.go); corpus: doublestar's two sentinel errors gone.
 - T9: corpus re-run, manifest rewritten (21 packages changed), docs/ecosystem.md M61 section, 0043 implemented, counts in testing.md/limitations.md.
 - Rebased onto main (dfbf2f8; plan commit dropped). Conflicts: generate.go (M41 handledFlag + T1 resetCondHoists; M57 lendConversion now checked before T2's ref[I] early return, so sort.Sort(byAge(x)) keeps lending), globals.go (M56 genAtomicUse + T3 helpers), ROADMAP.md (regenerated), docs/testing.md (recounted). Re-verified; corpus re-run and manifest rewritten in T9.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

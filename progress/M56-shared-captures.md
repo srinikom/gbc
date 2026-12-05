@@ -35,3 +35,4 @@
 - T2: sharedlocked.go; directives.md section; -explain wording. GBC has no float32 (the first fixture used it).
 - T3: cause in the translator: the owning closure moved the arc handle; the repair of the later use wrapped clone() around the identifier rc.go had replaced with the guard. synccaptures.go gives each owning closure capturing a //gbc:shared sync pointer used again a cloned handle; rc.go names guards after it (rcRoot). Found and recorded (limitations, not fixed): rc.go holds a sync guard over a whole if/for/switch when the header accesses the value.
 - T4: ecosystem, two modules: backoff tests now stop at errors.As (tests:blocked:errors-as), pflag tests at a package variable written after init (tests:blocked:global-mutation); no capture-copy diagnostic left. Manifest not rewritten (M61).
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
