@@ -387,6 +387,8 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			pt := t.paramType(m, ty)
 			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
+			} else if m == mRef && t.syncIfaces[v] && strings.HasSuffix(pt, "]") {
+				pt = strings.TrimSuffix(pt, "]") + ", sync]" // ref[I, sync] (0048 decision 5)
 			}
 			parts = append(parts, n.Name+" "+pt)
 		}

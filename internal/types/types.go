@@ -472,8 +472,10 @@ func sendSync(t *Type, send bool, seen map[*TypeName]bool) bool {
 		if IsIfaceRef(t) {
 			// a borrowed interface hides its dynamic type, so it is
 			// neither Send nor Sync, as Rust's &dyn Tr without + Sync
-			// (docs/design/0051-borrowed-interface-send.md)
-			return false
+			// (docs/design/0051-borrowed-interface-send.md); ref[I, sync]
+			// is lent only from a Sync value (&(dyn Tr + Sync), 0048
+			// decision 5)
+			return t.SyncMark
 		}
 		// a shared reference is Send iff the referent is Sync
 		return sendSync(t.Elem, false, seen)
@@ -554,7 +556,9 @@ func Identical(a, b *Type) bool {
 		return a.Name == b.Name
 	case Array:
 		return a.Len == b.Len && Identical(a.Elem, b.Elem)
-	case Slice, Box, Ref, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak:
+	case Ref:
+		return a.SyncMark == b.SyncMark && Identical(a.Elem, b.Elem) // ref[I, sync] (0048 decision 5)
+	case Slice, Box, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak:
 		return Identical(a.Elem, b.Elem)
 	case Guard:
 		return a.Excl == b.Excl && a.Src == b.Src && Identical(a.Elem, b.Elem)
@@ -713,6 +717,9 @@ func (t *Type) str(q func(*TypeName) string) string {
 		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview"}[t.Kind]
 		if t.Life != nil {
 			return ctor + "[" + t.Elem.str(q) + ", " + t.Life.Name + "]"
+		}
+		if t.SyncMark {
+			return ctor + "[" + t.Elem.str(q) + ", sync]"
 		}
 		return ctor + "[" + t.Elem.str(q) + "]"
 	case Fn, OwnFn:

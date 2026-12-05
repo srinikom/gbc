@@ -50,7 +50,11 @@ func (t *translator) specParam(d directive.Directive, fn *types.Func, v *types.V
 	sig, ok := v.Type().Underlying().(*types.Signature)
 	if !ok {
 		if _, iface := v.Type().Underlying().(*types.Interface); iface && sp.Bare {
-			t.dirErrorf(d, "%s: thread-safe interface parameters are not supported yet (M58 T5)", v.Name())
+			if fn == nil {
+				t.dirErrorf(d, "%s: a thread-safe interface parameter of an interface method is not supported; mark the implementations' parameters", v.Name())
+				return
+			}
+			t.syncIface(v) // ref[I, sync] (0048 decision 5)
 			return
 		}
 		t.dirErrorf(d, "%s (%s) is not a function; a func spec applies to parameters of function type", v.Name(), types.TypeString(v.Type(), types.RelativeTo(t.pkg)))
@@ -296,6 +300,9 @@ func (t *translator) inferSyncSpecs() {
 			if _, ok := v.Type().Underlying().(*types.Signature); ok {
 				cands[v] = true
 			}
+			if _, tp := v.Type().(*types.TypeParam); !tp && types.IsInterface(v.Type()) {
+				cands[v] = true // lent as ref[I, sync] (0048 decision 5)
+			}
 		}
 		if len(cands) == 0 {
 			continue
@@ -320,7 +327,10 @@ func (t *translator) inferSyncSpecs() {
 					return true
 				}
 				v, _ := t.info.Uses[id].(*types.Var)
-				if cands[v] {
+				if cands[v] && types.IsInterface(v.Type()) {
+					t.syncIface(v)
+					delete(cands, v)
+				} else if cands[v] {
 					if t.fnSpecs == nil {
 						t.fnSpecs = map[*types.Var]*fnSpec{}
 					}
@@ -333,6 +343,15 @@ func (t *translator) inferSyncSpecs() {
 			return true
 		})
 	}
+}
+
+// syncIface marks interface parameter v thread-safe: lent, it lowers to
+// ref[I, sync] (an owned one already is).
+func (t *translator) syncIface(v *types.Var) {
+	if t.syncIfaces == nil {
+		t.syncIfaces = map[*types.Var]bool{}
+	}
+	t.syncIfaces[v] = true
 }
 
 // implementsIface reports whether the method fn implements a method of
@@ -579,11 +598,18 @@ func (t *translator) sharedSpecHint(pos token.Pos) string {
 
 var syncParamRe = regexp.MustCompile(`^cannot use ([A-Za-z_][A-Za-z_0-9]*) \(type func\(.*\) as a thread-safe func .*its captures are not known here`)
 
+// syncIfaceRe: a borrowed interface lent where ref[I, sync] is wanted
+// (0048 decision 5).
+var syncIfaceRe = regexp.MustCompile(`^cannot use ([A-Za-z_][A-Za-z_0-9]*) \(type (?:ref|mut)\[.*\]\) as ref\[.*, sync\] value .*a borrowed interface may refer`)
+
 // syncSpecHint suggests //gbc:param f=sync when f, a function-typed
 // parameter of the enclosing function, is passed where a thread-safe
 // func is wanted (0048 decision 4), or returns "".
 func (t *translator) syncSpecHint(pos token.Pos, msg string) (string, Fix) {
 	m := syncParamRe.FindStringSubmatch(msg)
+	if m == nil {
+		m = syncIfaceRe.FindStringSubmatch(msg)
+	}
 	if m == nil {
 		return "", Fix{}
 	}

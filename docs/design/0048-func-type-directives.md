@@ -564,6 +564,27 @@ each(xs, k)                                          // error[send]: it calls cb
   `testdata/fail/func_spec_results.go` (a write while the result lives,
   two mutable results, a returned local, a mutable result from a shared
   argument).
+* **T5 (decision 5).** GBC: `refType` reads `ref[I, sync]` (I an
+  interface, `SyncMark` on the `Ref`; `mut[I, sync]`, `ref[T, sync]` for
+  a non-interface `T`, `ref[I, a, sync]` and a lifetime named `sync`
+  rejected); `Identical` compares the mark, `String` prints it,
+  `sendSync` makes it Send and Sync; `Coercible` never reborrows
+  `mut[I]` into it; `ifaceAssignable` calls `syncIfaceLend`: another
+  `ref[J, sync]`, `&x` of an owned interface place that goes through no
+  dereference (`derefs`), or a borrow of a concrete Sync value; a
+  `ref[I]`/`mut[I]` is rejected (`a borrowed interface may refer to a
+  value that is not safe to share between goroutines`). Translator:
+  `//gbc:param w=sync` on an interface parameter and `inferSyncSpecs`
+  for one a `wg.Go` literal captures record `syncIfaces`; `genFields`
+  renders a lent one `ref[I, sync]` (an owned one is already
+  thread-safe); `syncSpecHint` suggests the directive for a function
+  passing its own interface parameter on. Not on interface methods'
+  parameters (reported). Fixtures: `testdata/gbcsyntax/fail/sync_ifaces.go`
+  (ref[I], mut[I], a cell and an rc holder, `&*g`, the spellings),
+  `testdata/run/sync_ifaces.go` (gocompat: inferred and marked, atomic,
+  mutex-guarded and plain values, an owned interface; tsan and
+  ASan/UBSan green), `testdata/fail/sync_ifaces.go` (a `//gbc:shared`
+  value, a value holding one, a parameter passed on).
 
 ## Unresolved questions
 

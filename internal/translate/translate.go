@@ -321,6 +321,7 @@ type translator struct {
 	pins         map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	fnSpecs      map[*types.Var]*fnSpec      // func specs of function-typed parameters (funcspecs.go)
 	specFuncs    map[*types.Func]bool        // named functions given a func spec's modes (funcspecs.go)
+	syncIfaces   map[*types.Var]bool         // interface parameters lent as ref[I, sync] (funcspecs.go)
 	cloneSites   []cloneSite                 // statements marked //gbc:clone (clonesites.go)
 	takeSites    []takeSite                  // statements marked //gbc:take (takesites.go)
 	moveSites    []takeSite                  // statements marked //gbc:move (movesites.go)

@@ -6,7 +6,8 @@
 - T2 done: translator func specs //gbc:param f=func(M,...) (functions, methods, interface methods); named callbacks adopt the spec; no copying adapter for mut or pointer positions.
 - T3 done: //gbc:param f=sync, func(...)+sync, and inference of func(sync, ...) for parameters a wg.Go literal captures; -pin writes it.
 - T4 done: borrowed results in func specs (func(ref)ref, func(mut)mut, func(ref)view); literal returns lent; named callbacks adopted.
-- Next: T5 (ref[I, sync], GBC types + Go input), then T6 (stdlib; coordinate with M41).
+- T5 done: ref[I, sync] in GBC and Go input (//gbc:param w=sync, inference for wg.Go-captured interface parameters).
+- Next: T6 (stdlib sort/slices/maps in Go with func specs; touches stdlib, which M41 is also changing: coordinate).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -23,6 +24,9 @@
 - 2026-12-05 (T3): inference also covers the go func() { defer wg.Done() ... }() form (it becomes wg.Go), and skips methods implementing any interface declared in the program, not only those whose interface method has a directive.
 - 2026-12-05 (T3): fixtures wg_func_values/shared_closures expected the goroutine-side error for a captured func parameter; with inference the error moves to callers, so those cases now reject a caller instead.
 - 2026-12-05 (T4): a named function adopted for a spec with a mut result has its refFunc result marked written, since refFuncs are planned before pins (planRefFuncs runs before planPins).
+- 2026-12-05 (T5): the owned-interface source of ref[I, sync] is recognized syntactically (&x of a place without a dereference): a ref[I] variable and &x of an owned interface share the type ref[I], so the type alone cannot tell them apart.
+- 2026-12-05 (T5): //gbc:param w=sync is not accepted on interface methods' parameters (the implementations' parameters can be marked); decision 5 did not cover it.
+- 2026-12-05 (T5): iface_borrow_send.go's goroutine cases now infer ref[getter, sync]; the rejection moved to callers lending //gbc:shared values.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -50,3 +54,6 @@
 
 ### Session: 2026-12-05, T4 (delegated)
 - T4: result modes in func specs, genLitResults, named adoption with results; run/fail func_spec_results. directive+translate (194 s), driver run/fail/gocompat/gbcsyntax-fail (100 s), vet, gofmt green.
+
+### Session: 2026-12-05, T5 (delegated)
+- T5: ref[I, sync] (types: refType, Identical, String, sendSync, Coercible, syncIfaceLend), translator syncIfaces + inference + hint; gbcsyntax/fail/sync_ifaces, run/sync_ifaces (tsan, sanitize), fail/sync_ifaces; iface_borrow_send updated. types/borrow/directive/translate, driver suites, vet, gofmt green.

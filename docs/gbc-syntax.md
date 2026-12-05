@@ -55,6 +55,7 @@ and compares its output with the block below it.
 | `mutview[T]` | exclusive, writable window | a `[]T` parameter whose elements are written | 0003 |
 | `...T` (variadic parameter) | a `view[T]` of the arguments | the same | [0019](design/0019-variadics.md) |
 | `ref[I]`, `mut[I]` (I an interface) | a borrowed interface: points at a value owned elsewhere, no box | an interface parameter | [0005](design/0005-interfaces.md) |
+| `ref[I, sync]` (I an interface) | a **thread-safe** borrowed interface (Rust's `&(dyn I + Sync)`): Send and Sync, so `wg.Go` goroutines may use it; lent only from a Sync value, an owned interface (`&x`) or another `ref[J, sync]`, never from `ref[I]` or `mut[I]`; converts to `ref[I]` | an interface parameter goroutines read; `//gbc:param w=sync` (M58) | [0048](design/0048-func-type-directives.md) |
 | `I` (owned interface) | owns a boxed dynamic value; made only from a box (`var s I = &T{...}`; numbers, strings and booleans are boxed implicitly) | interface values | 0005 |
 
 Borrow types (and borrowing closures and structs) may be locals,

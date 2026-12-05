@@ -567,8 +567,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   borrowed interface (`ref[I]`, `mut[I]`; in Go input, an interface
   parameter that is only read) is never Send or Sync, even when made from
   a thread-safe value, so a `wg.Go` goroutine cannot use it (capture the
-  value itself, an owned interface or an `arc`; a directive marking such a
-  parameter thread-safe is proposed for M58; 0051); destroying very long handle chains can overflow the
+  value itself, an owned interface or an `arc`, or use the thread-safe
+  `ref[I, sync]` of M58, lent only from a Sync value, an owned interface
+  or another `ref[J, sync]`; in Go input inferred for an interface
+  parameter a `wg.Go` literal captures, or `//gbc:param w=sync`; not on
+  interface methods' parameters, and not with a named lifetime; 0051,
+  0048 decision 5); destroying very long handle chains can overflow the
   C stack (as for boxes); strong cycles leak (reported by the leak
   checker, never collected).
 * Scheduler (M15): x86-64 Linux only (other targets use OS threads);

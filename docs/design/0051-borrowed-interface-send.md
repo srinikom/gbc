@@ -210,6 +210,11 @@ borrow") to `send` diagnostics, which are about goroutines.
 
 * M58: the directive marking a parameter or `func` type thread-safe, and
   whether it also marks borrowed-interface parameters (decision 3).
+  Answered by 0048 decisions 4-5: `ref[I, sync]` (Rust's `&(dyn I +
+  Sync)`) is Send and Sync and is lent only from a Sync value, an owned
+  interface or another `ref[J, sync]`; Go input writes `//gbc:param
+  w=sync` or gets it inferred for a parameter a `wg.Go` literal
+  captures.
 * Rust distinguishes `&mut dyn Tr: Send` (needs `dyn Tr: Send`) from
   `&dyn Tr: Send` (needs `Sync`); GBC treats both as not thread-safe.
   Finer rules need the per-type bit of decision 3 (a).

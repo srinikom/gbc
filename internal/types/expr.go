@@ -1270,7 +1270,7 @@ func Coercible(from, to *Type) bool {
 	case from.Kind == Fn && to.Kind == Fn && from.SyncMark && !to.SyncMark:
 		return SameSignature(from, to) // forgets the thread-safety (0048 decision 3c)
 	case from.Kind == MutRef && to.Kind == Ref:
-		return Identical(from.Elem, to.Elem)
+		return !to.SyncMark && Identical(from.Elem, to.Elem) // never to ref[I, sync] (0048 decision 5)
 	case from.Kind == MutView && to.Kind == View:
 		return Identical(from.Elem, to.Elem)
 	case (from.Kind == Ref || from.Kind == MutRef) && IsView(to):

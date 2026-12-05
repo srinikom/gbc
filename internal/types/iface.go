@@ -435,6 +435,9 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 		}
 		return true, true // any other value is boxed implicitly (docs/design/0043-translator-corpus-gaps.md decision 2)
 	case IsIfaceRef(to):
+		if to.SyncMark && !c.syncIfaceLend(e, from, to, ctx) {
+			return true, false
+		}
 		if from.Kind != Ref && from.Kind != MutRef {
 			if from.Kind == Box {
 				if u, ok := unparen(e).(*ast.UnaryExpr); ok && u.Op == token.AND {
@@ -464,6 +467,54 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 		return true, true
 	}
 	return false, false
+}
+
+// syncIfaceLend checks a value lent as a thread-safe borrowed interface
+// ref[I, sync] (0048 decision 5): another ref[J, sync], a borrow of an
+// owned interface variable (&x: its dynamic value was checked Send and
+// Sync when it was made, 0011), or a borrow of a concrete Sync value.
+// A ref[I] or mut[I] is rejected: its dynamic value is unknown.
+func (c *checker) syncIfaceLend(e ast.Expr, from, to *Type, ctx string) bool {
+	if from.Kind != Ref && from.Kind != MutRef {
+		return true // reported by the caller
+	}
+	if from.SyncMark {
+		return true
+	}
+	dyn := stripBoxes(from.Elem)
+	if IsIface(dyn) {
+		if u, ok := unparen(e).(*ast.UnaryExpr); ok && u.Op == token.AND && IsIface(c.info.Types[u.X].Type) && !derefs(u.X) {
+			return true // &x of an owned interface (not &*r of a borrowed one)
+		}
+		c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: a borrowed interface may refer to a value that is not safe to share between goroutines; lend the value itself or an owned interface", exprStr(e), from, to, ctx)
+		return false
+	}
+	if IsIfaceRef(from) || !Sync(dyn) {
+		c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: %s", exprStr(e), from, to, ctx, notSyncWhy(dyn))
+		return false
+	}
+	return true
+}
+
+// derefs reports whether a place expression goes through a dereference
+// (*r), whose interface value may be a borrowed one's.
+func derefs(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.StarExpr:
+			return true
+		case *ast.Ident:
+			return false
+		default:
+			return true
+		}
+	}
 }
 
 // IfaceCoercible reports whether a reference converts implicitly to a

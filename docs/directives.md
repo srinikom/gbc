@@ -154,7 +154,11 @@ function is accepted; a literal writing a captured variable, capturing
 a `//gbc:shared` value, or a plain function parameter passed on is
 rejected (the last with a suggestion to mark that parameter `sync`
 too). On an interface method, the directive binds every
-implementation. Nested function types and named function types are not
+implementation. On an interface parameter, `//gbc:param w=sync` (also
+inferred when a `wg.Go` goroutine reads `w`) lends it as `ref[I, sync]`:
+callers lend a value that is safe to share (no `//gbc:shared` state, no
+`cell` or `rc`) or an owned interface variable, and a function passing
+on its own interface parameter needs the directive too. Nested function types and named function types are not
 supported yet (docs/limitations.md).
 
 ### Consuming receivers: `//gbc:recv own`

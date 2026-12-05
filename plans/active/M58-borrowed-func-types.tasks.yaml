@@ -77,7 +77,16 @@ tasks:
       - "Go run fixture: a wg.Go goroutine reading a thread-safe interface parameter (the 0051 rejected example, marked); tsan"
       - "Go fail fixture: passing a value holding a cell or rc to such a parameter"
       - "docs: 0051 unresolved question answered, gbc-syntax.md, directives.md, limitations.md"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types: refType reads ref[I, sync] (SyncMark on Ref; mut[I, sync], ref[T, sync] for non-interfaces, a lifetime named sync rejected; ref[I, a, sync] keeps the existing arity error), Identical compares the mark, String prints it, sendSync makes it Send and Sync, Coercible never reborrows mut[I] into it, ifaceAssignable -> syncIfaceLend (another ref[J, sync]; &x of an owned interface place without dereference (derefs); a concrete Sync value; ref[I]/mut[I] rejected). internal/translate: //gbc:param w=sync on interface parameters, inferSyncSpecs for interface parameters a wg.Go literal captures (syncIfaces), genFields renders ref[I, sync], syncSpecHint suggests the directive for a parameter passed on"
+      - "gbcsyntax fail fixture testdata/gbcsyntax/fail/sync_ifaces.go (9: ref[I] and mut[I] to ref[I, sync], a cell holder, an rc holder, &*g, mut[I, sync], ref[num, sync], [sync lifetime], ref[I, a, sync]); TestGBCSyntaxFailFixtures PASS"
+      - "Go run fixture testdata/run/sync_ifaces.go (gocompat, + .out): wg.Go goroutines reading an inferred ref[Source, sync] and a marked one (//gbc:param s=sync), atomic, mutex-guarded (//gbc:guards) and plain values, an owned interface lent; output equals go run; make tsan RUN='TestRunFixtures/sync_ifaces$' ok; make sanitize RUN='TestRunFixtures/sync_ifaces$' ok"
+      - "Go fail fixture testdata/fail/sync_ifaces.go (3: a //gbc:shared value, a value holding one, a borrowed interface parameter passed on with the //gbc:param src=sync suggestion); iface_borrow_send.go updated: its goroutines now get ref[getter, sync] and the rejection moved to callers lending a //gbc:shared value (same annotation count)"
+      - "go test ./internal/types ./internal/borrow ./internal/directive ./internal/translate ok (translate 367 s); go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat|TestGBCSyntaxRunFixtures|TestGBCSyntaxFailFixtures|TestGBCSyntaxDocExamples' ok except iface_borrow_send, rerun ok after the update; go vet ./... ok; gofmt clean; make roadmap-check ok. Full make check: coordinator, on merge"
+      - "docs: 0051 unresolved question answered, gbc-syntax.md (ref[I, sync] row), directives.md (interface parameters), limitations.md (shared ownership entry), 0048 T5 notes, testing.md (gbcsyntax 73 fail/568, run 137, fail 67/289)"
   - id: T6
     description: "Standard library (0048 decision 6): sort.Slice/SliceIsSorted and slices.SortFunc/IsSortedFunc (with helpers) written in Go with cmp=func(ref,ref) specs; iterator results yielding borrows via //gbc:result borrows(x) on iter.Seq[*V]/iter.Seq2 results; maps and the slices iterators in Go where expressible"
     deps: [T2, T4]

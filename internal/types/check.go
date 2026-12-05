@@ -537,6 +537,10 @@ func (c *checker) lifetimeParams(fl *ast.FieldList, into map[string]*Lifetime) (
 				c.errorf(n.Pos(), diag.Type, "lifetime %s redeclared", n.Name)
 				return nil, false
 			}
+			if n.Name == "sync" {
+				c.errorf(n.Pos(), diag.Type, "sync cannot name a lifetime: ref[I, sync] marks a thread-safe borrowed interface (docs/design/0048-func-type-directives.md decision 5)")
+				return nil, false
+			}
 			seen[n.Name] = true
 			l := &Lifetime{Name: n.Name, Pos: n.Pos(), ID: c.id()}
 			out = append(out, l)
@@ -579,6 +583,16 @@ func (c *checker) refType(ctor string, elemX, lifeX ast.Expr) *Type {
 		return TInvalid
 	}
 	var life *Lifetime
+	if id, ok := lifeX.(*ast.Ident); ok && id.Name == "sync" {
+		// ref[I, sync]: a thread-safe borrowed interface (0048 decision 5)
+		if ctor != "ref" || !IsIface(elem) {
+			c.errorf(lifeX.Pos(), diag.Type, "%s[%s, sync]: only a shared borrow of an interface can be thread-safe (ref[I, sync])", ctor, elem)
+			return TInvalid
+		}
+		t := NewRef(elem)
+		t.SyncMark = true
+		return t
+	}
 	if lifeX != nil {
 		if life = c.lifetime(lifeX); life == nil {
 			return TInvalid
