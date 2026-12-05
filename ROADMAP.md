@@ -7,7 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; approved 2026-11-21)_
-- [M44-borrowed-interface-send](plans/active/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(0/2 tasks done; approved 2026-12-05)_
+- [M44-borrowed-interface-send](plans/active/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(2/2 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Queued

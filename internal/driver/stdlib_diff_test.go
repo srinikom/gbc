@@ -1237,19 +1237,17 @@ import (
 	"time"
 )
 
-// chunky's position is behind a mutex: a value lent as ref[io.Reader]
-// must be Sync.
+// chunky's position is a cell: any value may be lent as ref[io.Reader]
+// (docs/design/0051-borrowed-interface-send.md).
 type chunky struct {
 	data string
-	pos  mutex[int]
+	pos  cell[int]
 	step int
 }
 
 func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
-	g := c.pos.Lock()
-	pos := *g
+	pos := *c.pos.Borrow()
 	if pos >= len(c.data) {
-		g.Unlock()
 		return 0, io.EOF
 	}
 	n := 0
@@ -1257,8 +1255,7 @@ func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
 		p[n] = c.data[pos+n]
 		n++
 	}
-	*g = pos + n
-	g.Unlock()
+	*c.pos.BorrowMut() = pos + n
 	return n, nil
 }
 

@@ -47,9 +47,12 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 125 programs (all in Go but
+* `testdata/run/` — 126 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
-  (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
+  (including values that are not thread-safe lent as interfaces (M44
+  `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
+  io.Writer for bufio and a function taking an interface; early return and a
+  panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
   the dispatcher running; Go-equivalent output), os/exec and syscall (M40 `exec_commands`: Output,
   CombinedOutput, ExitError codes and signals, pipes, Env/Dir, files and

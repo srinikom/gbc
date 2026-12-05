@@ -1,6 +1,7 @@
 # 0051 — Send and Sync for borrowed interfaces
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M44 T1 0fc84b1, T2). Accepted (delegated by the
+human) 2026-12-05. Plan:
 M44-borrowed-interface-send. Builds on 0005 (interfaces), 0010
 (concurrency), 0011 (Send and Sync), 0012 (shared ownership, `cell`, `rc`),
 0006 (method values), 0023 (generics). Amends the 2026-11-22 rule of 0011
@@ -194,6 +195,16 @@ borrow") to `send` diagnostics, which are about goroutines.
   parameters that are only read to `ref[I]`; Go code that captured such
   a parameter in `wg.Go` is now rejected with the diagnostic above
   (`error[translate]`).
+
+## Implementation and verification
+
+* Checker: `internal/types/types.go` (`sendSync`), `iface.go` (lending),
+  `sync.go` (`notSyncWhy`); borrow checker: `internal/borrow/borrow.go`
+  (`ifaceRefPrefix` in the `wg.Go` closure walk); translator:
+  `internal/translate/translate.go` (no lifetime hint on `send` errors).
+* Fail fixtures: listed above. Run fixtures: `testdata/run/iface_borrow_local.go`
+  (Go input, gocompat), `testdata/gbcsyntax/run/std_bufio.go` and
+  `TestStdDifferentialIO` (cell counters again).
 
 ## Unresolved questions
 

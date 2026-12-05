@@ -17,19 +17,16 @@ import (
 )
 
 // A user-defined reader: hands out its data a few bytes at a time. Its
-// position is behind a mutex: a value lent as ref[io.Reader] must be
-// Sync (the borrowed interface could be shared between goroutines).
+// position is a cell: any value may be lent as ref[io.Reader] (0051).
 type chunky struct {
 	data string
-	pos  mutex[int]
+	pos  cell[int]
 	step int
 }
 
 func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
-	g := c.pos.Lock()
-	pos := *g
+	pos := *c.pos.Borrow()
 	if pos >= len(c.data) {
-		g.Unlock()
 		return 0, io.EOF
 	}
 	n := 0
@@ -37,28 +34,24 @@ func (c ref[chunky]) Read(p mutview[byte]) (int, error) {
 		p[n] = c.data[pos+n]
 		n++
 	}
-	*g = pos + n
-	g.Unlock()
+	*c.pos.BorrowMut() = pos + n
 	return n, nil
 }
 
 // A writer that fails after accepting limit bytes.
 type failing struct {
 	limit int
-	got   mutex[int]
+	got   cell[int]
 }
 
 var errDiskFull = errors.New("disk full")
 
 func (w ref[failing]) Write(p view[byte]) (int, error) {
-	g := w.got.Lock()
-	got := *g
+	got := *w.got.Borrow()
 	if got+len(p) > w.limit {
-		g.Unlock()
 		return 0, errDiskFull
 	}
-	*g = got + len(p)
-	g.Unlock()
+	*w.got.BorrowMut() = got + len(p)
 	return len(p), nil
 }
 

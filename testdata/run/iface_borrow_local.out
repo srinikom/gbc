@@ -1,0 +1,8 @@
+words: 4 reads: 9
+total: 10 reads: 5
+found ccc after 10 bytes
+true false
+recovered: reader broke
+written: 35 err: <nil>
+written: 0 err: full
+---
