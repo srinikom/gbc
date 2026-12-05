@@ -653,7 +653,11 @@ type Program struct {
 	// generated C has one file per Go file (docs/design/0041 decision 1).
 	// Nil: one C file per package.
 	Files func(token.Pos) string
-	Main  *Func
+	// GoNames: the program was translated from Go input, so %T and
+	// run-time type names use Go's spelling of inferred types
+	// (types.GoSourceName, docs/design/0024-go-compat-gaps.md).
+	GoNames bool
+	Main    *Func
 	// Inits are the packages' initialization functions in order
 	// (docs/design/0013-packages.md); Globals the package-level variables
 	// in initialization order.

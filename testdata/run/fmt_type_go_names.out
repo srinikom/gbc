@@ -1,0 +1,16 @@
+main.P *main.P
+*main.P
+*main.P 1
+*main.P
+*main.P 7
+[]int
+6
+[]int
+[]int [2 4 6]
+[]*main.P
+[]*main.P *main.P
+*main.P *[]*main.P
+map[string][]*main.P
+func(int) int
+6
+  int|*main.P |

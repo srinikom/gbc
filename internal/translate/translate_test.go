@@ -56,7 +56,10 @@ func fixtureInput(t testing.TB, src []byte) ([]string, []byte) {
 }
 
 // runGBC compiles a translated program with the GBC compiler (leak check
-// on; GBC_SANITIZE=1 adds ASan/UBSan) and runs it.
+// on; GBC_SANITIZE=1 adds ASan/UBSan) and runs it. It is compiled as
+// gbc run compiles Go input: %T prints Go's spelling of the inferred
+// types (ref[T] as *T, docs/design/0024-go-compat-gaps.md decision 2),
+// so its output is compared with go run's.
 func runGBC(t *testing.T, files map[string][]byte, args []string, stdin []byte) (string, int) {
 	return runGBCWith(t, files, args, stdin, "")
 }
@@ -84,7 +87,7 @@ func runGBCWith(t *testing.T, files map[string][]byte, args []string, stdin []by
 		}
 		paths = append(paths, p)
 	}
-	res := driver.CompilePaths(paths)
+	res := driver.Compile(paths, driver.CompileOptions{GoInput: true})
 	if !res.OK() {
 		t.Fatalf("translated program does not compile:\n%s", res.Diags.String())
 	}

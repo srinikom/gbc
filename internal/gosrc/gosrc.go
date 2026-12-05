@@ -181,7 +181,7 @@ func compileLowered(paths []string, lowered []*translate.Lowered, opts Options, 
 	if opts.Check {
 		res = driver.CheckPathsOverlay(paths, ov)
 	} else {
-		res = driver.Compile(paths, driver.CompileOptions{Overlay: ov, Lines: goLines(lowered)})
+		res = driver.Compile(paths, driver.CompileOptions{Overlay: ov, Lines: goLines(lowered), GoInput: true})
 	}
 	res.Timing["lower-go"] = lowerTime
 	toGoPositions(res.Diags, lowered)

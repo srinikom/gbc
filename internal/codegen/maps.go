@@ -234,7 +234,7 @@ func (g *gen) mapFmtBody(b *strings.Builder, t *types.Type) {
 		fmt.Fprintf(sb, "static int gbc_msort_%s(const void *a, const void *b) { return %s(&(*(%s *const *)a)->k, &(*(%s *const *)b)->k); }\n", g.id(u), cmp, ent, ent)
 	})
 	// %#v: map[string]int{"a":1, "b":2}, map[string]int(nil)
-	fmt.Fprintf(b, "\tbool sv = GBC_SHARPV(f);\n\tif (sv) { gbc_buf_cstr(b, %s); if (!p->idx) { gbc_buf_cstr(b, \"(nil)\"); return; } gbc_buf_byte(b, '{'); }\n\telse gbc_buf_cstr(b, \"map[\");\n\tif (p->len) {\n", cString(types.GoName(t)))
+	fmt.Fprintf(b, "\tbool sv = GBC_SHARPV(f);\n\tif (sv) { gbc_buf_cstr(b, %s); if (!p->idx) { gbc_buf_cstr(b, \"(nil)\"); return; } gbc_buf_byte(b, '{'); }\n\telse gbc_buf_cstr(b, \"map[\");\n\tif (p->len) {\n", cString(g.goName(t)))
 	fmt.Fprintf(b, "\t\t%s **es = (%s **)gbc_alloc(p->len * (int64_t)sizeof(%s *));\n\t\tint64_t n = 0;\n", ent, ent, ent)
 	fmt.Fprintf(b, "\t\tfor (int64_t i = 0; i < p->n; i++) if (((%s *)p->ents)[i].h) es[n++] = &((%s *)p->ents)[i];\n", ent, ent)
 	fmt.Fprintf(b, "\t\tqsort(es, (size_t)n, sizeof *es, %s);\n", sorter)

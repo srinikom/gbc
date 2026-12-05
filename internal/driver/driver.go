@@ -77,7 +77,8 @@ type Result struct {
 	Out    *codegen.Output // its translation units (gbc build)
 	Timing map[string]time.Duration
 
-	lines func(token.Position) (string, int) // CompileOptions.Lines
+	lines   func(token.Position) (string, int) // CompileOptions.Lines
+	goInput bool                               // CompileOptions.GoInput
 }
 
 func (r *Result) OK() bool { return !r.Diags.HasErrors() }
@@ -120,13 +121,16 @@ type CompileOptions struct {
 	// line, docs/design/0040-go-source-mode.md, M47 T8); nil: the GBC
 	// file and line (sourceLines).
 	Lines func(token.Position) (file string, line int)
+	// GoInput: the program was translated from Go input; type names
+	// print in Go's spelling (ir.Program.GoNames).
+	GoInput bool
 }
 
 // Compile is CompilePaths with options.
 func Compile(paths []string, o CompileOptions) *Result {
 	fset := token.NewFileSet()
 	diags := diag.NewList(fset)
-	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}, lines: o.Lines}
+	r := &Result{Fset: fset, Diags: diags, Timing: map[string]time.Duration{}, lines: o.Lines, goInput: o.GoInput}
 	start := time.Now()
 	l := newLoader(fset, diags)
 	l.Overlay = o.Overlay
@@ -248,6 +252,7 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 		}
 		fset := r.Fset
 		r.Prog.Lines = func(p token.Pos) (string, int) { return lines(fset.Position(p)) }
+		r.Prog.GoNames = r.goInput
 		r.Out = codegen.Generate(r.Prog)
 		r.C = r.Out.C
 	})

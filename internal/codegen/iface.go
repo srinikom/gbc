@@ -69,9 +69,9 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		b.WriteString("}\n")
 	})
 	g.helper(d.name, func(b *strings.Builder) {
-		name := "*" + types.GoName(t)
+		name := "*" + g.goName(t)
 		if types.IsBoxable(t) {
-			name = types.GoName(t) // boxed implicitly: Go's dynamic type (0019)
+			name = g.goName(t) // boxed implicitly: Go's dynamic type (0019)
 		}
 		ik := 0
 		if types.IsBoxable(t) {
@@ -374,11 +374,11 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		}
 		return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.vtable(pt, c.Type))
 	}
-	want := cString(types.GoName(c.Type))
+	want := cString(f.goName(c.Type))
 	if !types.IsIface(c.Type) {
-		want = cString("*" + types.GoName(c.Type))
+		want = cString("*" + f.goName(c.Type))
 	}
-	have := cString(types.GoName(c.Iface))
+	have := cString(f.goName(c.Iface))
 	if types.IsIface(c.Type) {
 		conv := f.convFn(c.Type)
 		switch c.Mode {
@@ -445,7 +445,7 @@ func (g *gen) valueVtable(t, it *types.Type) string {
 	desc := "gbc_typev_" + d.tag
 	g.helper(desc, func(b *strings.Builder) {
 		g.proto("extern const gbc_type " + desc)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s };\n", desc, d.id, cString(types.GoName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s };\n", desc, d.id, cString(g.goName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
 	})
 	name := fmt.Sprintf("gbc_vtv_%s_%s", d.tag, in.tag)
 	if g.have[name] {

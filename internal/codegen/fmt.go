@@ -97,7 +97,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 		fmt.Fprintf(b, "static void %s(gbc_buf *b, %s *p, const gbc_fmt *f) {\n", name, ct)
 		b.WriteString("\tgbc_fmt _fe = *f;\n\t_fe.nested = true;\n\tconst gbc_fmt *fe = &_fe;\n\t(void)fe;\n")
 		u := types.Under(t)
-		tname := cString(types.GoName(t))
+		tname := cString(g.goName(t))
 		switch {
 		case u.Kind == types.Struct || t.Kind == types.Tuple:
 			n := len(t.Elems)
@@ -164,7 +164,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 			g.mapFmtBody(b, t)
 		case u.Kind == types.Box:
 			fmt.Fprintf(b, "\tif (!*p) { if (GBC_SHARPV(f)) gbc_buf_cstr(b, %s); else gbc_buf_cstr(b, \"<nil>\"); return; }\n\tgbc_buf_byte(b, '&');\n\t%s\n",
-				cString("("+types.GoName(t)+")(nil)"), g.fmtValue("b", "(**p)", u.Elem, "fe"))
+				cString("("+g.goName(t)+")(nil)"), g.fmtValue("b", "(**p)", u.Elem, "fe"))
 		case u.Kind == types.Ref || u.Kind == types.MutRef:
 			fmt.Fprintf(b, "\t%s\n", g.fmtValue("b", "(**p)", u.Elem, "f"))
 		}
@@ -180,7 +180,7 @@ func (g *gen) fmtElem(buf, v string, t *types.Type, fmtp string) string {
 		if types.IsIfaceRef(t) {
 			it = t.Elem
 		}
-		return fmt.Sprintf("if (GBC_SHARPV(%s) && !(%s).vt) gbc_buf_cstr(%s, %s); else { %s }", fmtp, v, buf, cString(types.GoName(it)+"(nil)"), g.fmtValue(buf, v, t, fmtp))
+		return fmt.Sprintf("if (GBC_SHARPV(%s) && !(%s).vt) gbc_buf_cstr(%s, %s); else { %s }", fmtp, v, buf, cString(g.goName(it)+"(nil)"), g.fmtValue(buf, v, t, fmtp))
 	}
 	return g.fmtValue(buf, v, t, fmtp)
 }
@@ -258,7 +258,7 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			}
 			t := r.Args[k].Type
 			if vb.Verb == 'T' {
-				b.WriteString(typeFmt("&_fb", val(k), t, "&"+fv) + " ")
+				b.WriteString(f.typeFmt("&_fb", val(k), t, "&"+fv) + " ")
 			} else {
 				b.WriteString(f.fmtValue("&_fb", val(k), t, "&"+fv) + " ")
 			}
@@ -282,13 +282,22 @@ func starArg(buf, fv string, prec bool, v string, t *types.Type) string {
 	return fmt.Sprintf("gbc_fmt_star(%s, &%s, %v, true, (int64_t)%s);", buf, fv, prec, v)
 }
 
+// goName spells t as %T and run-time panics print it: Go's spelling of
+// inferred types in a program translated from Go input.
+func (g *gen) goName(t *types.Type) string {
+	if g.prog.GoNames {
+		return types.GoSourceName(t)
+	}
+	return types.GoName(t)
+}
+
 // typeFmt formats %T of the value v of static type t: an interface prints
 // its dynamic type (docs/design/0024-go-compat-gaps.md).
-func typeFmt(buf, v string, t *types.Type, fmtp string) string {
+func (g *gen) typeFmt(buf, v string, t *types.Type, fmtp string) string {
 	if types.IsIface(t) || types.IsIfaceRef(t) {
 		return fmt.Sprintf("{ const char *_tn = %s.vt ? %s.vt->type->name : \"<nil>\"; gbc_pad(%s, _tn, (int64_t)strlen(_tn), %s, false); }", v, v, buf, fmtp)
 	}
-	name := types.GoName(t)
+	name := g.goName(t)
 	return fmt.Sprintf("gbc_pad(%s, %s, %d, %s, false);", buf, cString(name), len(name), fmtp)
 }
 
@@ -336,7 +345,7 @@ func (f *fgen) fmtDyn(r *ir.Fmt) string {
 		for t.Kind == types.Ref || t.Kind == types.MutRef {
 			t = t.Elem
 		}
-		fmt.Fprintf(&b, "_fa[%d] = (gbc_farg){(void *)&%s, %s, %s, %v, %s, %d}; ", i, v, f.fmtThunk(o.Type), cString(types.GoName(t)), types.IsString(types.Under(t)), cString(types.GoName(o.Type)), intKind(o.Type))
+		fmt.Fprintf(&b, "_fa[%d] = (gbc_farg){(void *)&%s, %s, %s, %v, %s, %d}; ", i, v, f.fmtThunk(o.Type), cString(f.goName(t)), types.IsString(types.Under(t)), cString(f.goName(o.Type)), intKind(o.Type))
 	}
 	sp, sn := "NULL", "0"
 	if r.Spread != nil {

@@ -144,7 +144,17 @@ func splitMutMarker(fl *ast.FieldList) (bool, *ast.FieldList) {
 // qualified by their package (main.P, main.Pair[int,main.P]), a box is
 // *T; GBC-only types keep their GBC spelling (ref[main.P], view[int],
 // mutex[int], *func() int) without lifetimes (docs/design/0024-go-compat-gaps.md).
-func GoName(t *Type) string {
+func GoName(t *Type) string { return goName(t, false) }
+
+// GoSourceName is GoName for a program translated from Go input
+// (docs/design/0024-go-compat-gaps.md): types the translator inferred
+// print as the Go types they were written as. ref[T] and mut[T] are *T,
+// view[T] and mutview[T] are []T, rc[cell[T]], arc[mutex[T]] and
+// weak[cell[T]] (the -rc and //gbc:weak rewrites) are *T, and an owning
+// closure *func() is func().
+func GoSourceName(t *Type) string { return goName(t, true) }
+
+func goName(t *Type, src bool) string {
 	if t == nil {
 		return "<nil>"
 	}
@@ -159,13 +169,13 @@ func GoName(t *Type) string {
 			name = name[:i] // a local type's source name (0033)
 		}
 		if len(tn.LocalTArgs) > 0 {
-			name += "[" + goNames(tn.LocalTArgs, ",") + "]"
+			name += "[" + goNames(tn.LocalTArgs, ",", src) + "]"
 		}
 		if tn.Name == "__gbc_wrapError" && tn.Pkg != nil && tn.Pkg.Hidden {
 			return "fmt.wrapError" // Go's name for fmt.Errorf with %w
 		}
 		if tn.Origin != nil {
-			name = tn.Origin.Name + "[" + goNames(tn.TArgs, ",") + "]"
+			name = tn.Origin.Name + "[" + goNames(tn.TArgs, ",", src) + "]"
 		}
 		if tn.Pkg != nil && !tn.Pkg.Main {
 			return tn.Pkg.Name + "." + name
@@ -177,34 +187,46 @@ func GoName(t *Type) string {
 		}
 		var ms []string
 		for _, m := range t.Methods {
-			ms = append(ms, m.Name+goSig(m.Sig))
+			ms = append(ms, m.Name+goSig(m.Sig, src))
 		}
 		return "interface { " + strings.Join(ms, "; ") + " }"
 	case Array:
-		return fmt.Sprintf("[%d]%s", t.Len, GoName(t.Elem))
+		return fmt.Sprintf("[%d]%s", t.Len, goName(t.Elem, src))
 	case Slice:
-		return "[]" + GoName(t.Elem)
+		return "[]" + goName(t.Elem, src)
 	case Map:
-		return "map[" + GoName(t.Key) + "]" + GoName(t.Elem)
+		return "map[" + goName(t.Key, src) + "]" + goName(t.Elem, src)
 	case Chan:
 		switch t.Dir {
 		case ChanSend:
-			return "chan<- " + GoName(t.Elem)
+			return "chan<- " + goName(t.Elem, src)
 		case ChanRecv:
-			return "<-chan " + GoName(t.Elem)
+			return "<-chan " + goName(t.Elem, src)
 		}
 		if t.Elem.Kind == Chan && t.Elem.Dir == ChanRecv {
-			return "chan (" + GoName(t.Elem) + ")"
+			return "chan (" + goName(t.Elem, src) + ")"
 		}
-		return "chan " + GoName(t.Elem)
+		return "chan " + goName(t.Elem, src)
 	case Box:
-		return "*" + GoName(t.Elem)
+		return "*" + goName(t.Elem, src)
 	case Ref, MutRef, View, MutView, Mutex, RWMutex, Cell, Rc, Arc, Weak:
+		if src {
+			switch t.Kind {
+			case Ref, MutRef:
+				return "*" + goName(t.Elem, src)
+			case View, MutView:
+				return "[]" + goName(t.Elem, src)
+			case Rc, Arc, Weak:
+				if e := t.Elem; e != nil && (e.Kind == Cell || e.Kind == Mutex) {
+					return "*" + goName(e.Elem, src)
+				}
+			}
+		}
 		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind]
-		return ctor + "[" + GoName(t.Elem) + "]"
+		return ctor + "[" + goName(t.Elem, src) + "]"
 	case Fn, OwnFn:
-		s := "func" + goSig(t)
-		if t.Kind == OwnFn {
+		s := "func" + goSig(t, src)
+		if t.Kind == OwnFn && !src {
 			s = "*" + s
 		}
 		return s
@@ -215,43 +237,43 @@ func GoName(t *Type) string {
 		var fs []string
 		for _, f := range t.Fields {
 			if f.Embedded {
-				fs = append(fs, GoName(f.Type))
+				fs = append(fs, goName(f.Type, src))
 			} else {
-				fs = append(fs, f.Name+" "+GoName(f.Type))
+				fs = append(fs, f.Name+" "+goName(f.Type, src))
 			}
 		}
 		return "struct { " + strings.Join(fs, "; ") + " }"
 	case Tuple:
-		return "(" + goNames(t.Elems, ", ") + ")"
+		return "(" + goNames(t.Elems, ", ", src) + ")"
 	}
 	return t.String()
 }
 
-func goNames(ts []*Type, sep string) string {
+func goNames(ts []*Type, sep string, src bool) string {
 	var ss []string
 	for _, t := range ts {
-		ss = append(ss, GoName(t))
+		ss = append(ss, goName(t, src))
 	}
 	return strings.Join(ss, sep)
 }
 
 // goSig spells a function signature: (int, ...string) (int, error).
-func goSig(t *Type) string {
+func goSig(t *Type, src bool) string {
 	var ps []string
 	for i, p := range t.Params {
 		if t.Variadic && i == len(t.Params)-1 && p.Elem != nil {
-			ps = append(ps, "..."+GoName(p.Elem))
+			ps = append(ps, "..."+goName(p.Elem, src))
 			continue
 		}
-		ps = append(ps, GoName(p))
+		ps = append(ps, goName(p, src))
 	}
 	s := "(" + strings.Join(ps, ", ") + ")"
 	switch r := t.Elem; {
 	case r == nil || (r.Kind == Tuple && len(r.Elems) == 0):
 	case r.Kind == Tuple:
-		s += " (" + goNames(r.Elems, ", ") + ")"
+		s += " (" + goNames(r.Elems, ", ", src) + ")"
 	default:
-		s += " " + GoName(r)
+		s += " " + goName(r, src)
 	}
 	return s
 }

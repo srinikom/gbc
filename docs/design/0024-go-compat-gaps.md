@@ -40,9 +40,15 @@ in the unresolved questions of an earlier proposal:
    `map[string]int`, `main.Pair[int,string]`); GBC-only types print as
    written in GBC (`view[int]`, `ref[main.P]`, `mutex[int]`, `rc[main.Node]`,
    `*func() int`). An interface operand prints its dynamic type; a boxed
-   basic value prints its value's type (`int`, 0019). A translated program
-   can therefore differ from Go where a `[]int` parameter became
-   `view[int]`.
+   basic value prints its value's type (`int`, 0019). A program in Go
+   syntax prints Go's spelling of the types the translator inferred
+   (`types.GoSourceName`; in `%T`, `%#v` and run-time panic messages):
+   `ref[T]` and `mut[T]` print as `*T`, `view[T]` and `mutview[T]` as
+   `[]T`, `rc[cell[T]]`, `arc[mutex[T]]` and `weak[cell[T]]` as `*T`, and
+   an owning closure `*func()` as `func()`
+   (`testdata/run/fmt_type_go_names.go`). The output of `gbc translate`
+   is a GBC-syntax program and keeps GBC's spelling when compiled as one
+   (`TestTranslateCorpus` compiles it as Go input).
 3. **Widths, precisions and flags.** `*` widths and precisions (`%*d`,
    `%.*f`, `%-*s`) take `int` operands; a non-`int` operand is reported at
    compile time for constant formats and printed as Go does
@@ -117,7 +123,7 @@ func main() {
 	fmt.Println(sum(two())) // 3: xs is a view of [1 2]
 	defer take(pair())      // pair() runs now, take at exit
 
-	fmt.Printf("%T %T\n", p, &p)                 // main.P ref[main.P]
+	fmt.Printf("%T %T\n", p, &p)                 // main.P *main.P
 	fmt.Printf("%*d|%.*f\n", 5, 42, 2, 3.14159) //    42|3.14
 	fmt.Printf("%#v %#x\n", p, 255)             // main.P{X:1} 0xff
 
@@ -127,8 +133,8 @@ func main() {
 }
 ```
 
-`gbc run` prints what `go run` prints, except `%T` of `&p`: GBC prints
-the inferred `ref[main.P]` where Go prints `*main.P`.
+`gbc run` prints what `go run` prints: `&p` is an inferred `ref[main.P]`,
+which `%T` prints in Go's spelling, `*main.P`.
 
 ## Rejected examples
 
@@ -165,7 +171,7 @@ go sum(two())             // error[unsupported]: go statement: sum is variadic â
 ## Compatibility impact
 
 Purely additive: no program accepted today changes meaning. More gocompat
-programs and translated programs compile. `%T` of GBC-only types and
+programs and translated programs compile. `%T` of GBC-only types in GBC syntax and
 `%#v` of nested boxes differ from Go by design.
 
 ## Tests
@@ -181,6 +187,8 @@ programs and translated programs compile. `%T` of GBC-only types and
 * `testdata/run/fmt_verbs.go` (`// gocompat`): `%T`, `*` widths and
   precisions, the space and `#` flags, `%U`, with constant and run-time
   formats; `testdata/gbcsyntax/run/fmt_types_gbc.go`: `%T` of GBC-only types;
+  `testdata/run/fmt_type_go_names.go` (`// gocompat`): `%T` of inferred
+  `ref`, `mut`, `view` and `mutview` types in Go syntax;
   `testdata/fail/fmt_verbs.go`: non-integer `*` operands.
 * `testdata/run/fmt_gosyntax.go` (`// gocompat`) and
   `testdata/gbcsyntax/run/fmt_gosyntax_gbc.go`: `%#v`.

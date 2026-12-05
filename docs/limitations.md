@@ -116,8 +116,6 @@ items: [ROADMAP.md](../ROADMAP.md).
     type's methods;
   * `for _, x := range xs` over `[]T` does not make `T` inferred
     `copyable` (`return xs[0]` does);
-  * `%T` of a pointer prints the inferred `ref[main.P]` where Go prints
-    `*main.P`, with no directive acknowledging the difference;
   * `//gbc:clone` above `part := s[:2]` has no effect unless `part` is
     appended to later: it is reported stale when the program otherwise
     translates, but when the translation fails (`part[0] = 9` with `s`
