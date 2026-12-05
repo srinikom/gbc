@@ -55,6 +55,25 @@ func (it mut[Iter[a]]) Next() (ref[int, a], bool) { ... }
 There is no new token: `'a` would clash with Go rune literals, and the
 bracket form matches `ref[T]`.
 
+Since M53 user code is Go, and this syntax is the inferred form the
+rules below are stated in. Go input gets a named lifetime from
+inference (0025) or a directive (0040): `//gbc:result borrows(x)` names
+the parameter a result borrows from, and a struct whose slice or pointer
+fields store borrowed data is a borrowing struct (inferred, or
+`//gbc:borrows`). `gbc translate` prints the signature:
+
+```go
+//gbc:result borrows(x)
+func pick(x, y *S) *S { return x }
+// gbc translate: func pick(x ref[S, a], y ref[S]) ref[S, a]
+```
+
+Writing lifetimes by hand is the escape-hatch dialect (a `//go:build
+gbc` file), needed where no directive applies: two independent
+lifetimes in one struct (M55), lifetimes on generic functions and types,
+function types and interface methods returning references
+(docs/limitations.md, "Go input cannot state these GBC constructs").
+
 ## Meaning in signatures
 
 A function signature states where the references it returns, or stores
@@ -133,13 +152,20 @@ lo, hi := split(v, i) // v view[T] or mutview[T]; lo = v[:i], hi = v[i:]
 
 `split` consumes (reborrows) `v` and returns two non-overlapping views of
 the same kind; it panics unless `0 <= i <= len(v)`. With a `mutview`
-both halves can be written while both are live:
+both halves can be written while both are live. Go input gets `split`
+by inference from two adjacent halves defined by one statement (M53 P2,
+0040):
 
 ```go
-k := len(s) / 2 // before the mutable borrow: split(mut(s[:]), len(s)/2) reads s while it is mutably borrowed
-lo, hi := split(mut(s[:]), k)
+s := []int{1, 2, 3, 4}
+k := len(s) / 2
+lo, hi := s[:k], s[k:] // gbc translate -emit-gbc: lo, hi := split(mut(s[:]), k)
 lo[0], hi[0] = hi[0], lo[0]
+fmt.Println(s) // [3 2 1 4]
 ```
+
+(In the dialect, `k` is computed first because `split(mut(s[:]),
+len(s)/2)` reads `s` while it is mutably borrowed.)
 
 ## Function values, closures, interface methods
 
@@ -159,9 +185,14 @@ reborrow through a `mut[T]` parameter; at the call site the result keeps
 the closure argument exclusively borrowed:
 
 ```go
+//go:build gbc
+
 func call(f func(ref[int]) ref[int], p ref[int]) ref[int] { return f(p) } // ok
 func owned(f *func() ref[int]) ref[int] { return f() } // error[lifetime]: f's environment is owned here
 ```
+
+(Escape-hatch dialect only: Go input cannot give a function type
+borrowed parameters or results, docs/limitations.md.)
 
 ## Analysis model (implementation)
 
@@ -182,20 +213,32 @@ func owned(f *func() ref[int]) ref[int] { return f() } // error[lifetime]: f's e
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
-func longest[a lifetime](x view[byte, a], y view[byte, a]) view[byte, a] {
+//gbc:result borrows(x, y)
+func longest(x, y []byte) []byte {
 	if len(x) >= len(y) {
 		return x
 	}
 	return y
 }
 
-type Tokenizer[a lifetime] struct {
-	src view[byte, a]
+type Tokenizer struct { // a borrowing struct: inferred from src[:] below
+	src []byte
 	pos int
 }
 
-func (t mut[Tokenizer[a]]) Next() (view[byte, a], bool) { ... }
+func (t *Tokenizer) Next() ([]byte, bool) {
+	for t.pos < len(t.src) && t.src[t.pos] == ' ' {
+		t.pos++
+	}
+	start := t.pos
+	for t.pos < len(t.src) && t.src[t.pos] != ' ' {
+		t.pos++
+	}
+	return t.src[start:t.pos], start < t.pos
+}
 
 func main() {
 	src := []byte("let x = 1")
@@ -203,28 +246,58 @@ func main() {
 	tok1, _ := t.Next()
 	tok2, _ := t.Next() // t advanced while tok1 is live
 	fmt.Println(string(tok1), string(tok2))
+	fmt.Println(string(longest(tok1, tok2)))
 }
+```
+
+`gbc run` prints `let x` and `let`. `gbc translate -emit-gbc` prints
+the signatures of 0008's syntax:
+
+```go
+func longest[a lifetime](x view[byte, a], y view[byte, a]) view[byte, a]
+
+type Tokenizer[a lifetime] struct {
+	src view[byte, a]
+	pos int
+}
+
+func (t mut[Tokenizer[a]]) Next() (view[byte, a], bool)
 ```
 
 ## Rejected examples
 
-```go
-func bad[a lifetime](x ref[int, a], y ref[int]) ref[int, a] {
-	return y // error[lifetime]: result has lifetime a, y does not carry it
-}
+Go (`gbc check`; each in its own program):
 
-var it Iter
+```go
+//gbc:result borrows(x)
+func bad(x, y *int) *int {
+	return y
+}
+// main.go:7:9: error[translate]: cannot translate: y is not data of x (//gbc:result borrows(x))
+
+outer := []int{0}
+it := Iter{s: outer[:]} // type Iter struct { s []int; i int }
 {
 	s := []int{1, 2}
-	it = Iter{s: s[:]} // error[lifetime]: s does not live long enough
+	it = Iter{s: s[:]}
 }
-_ = it
-
-func (h mut[Holder[a]]) Set(x ref[int]) { h.r = x } // error[lifetime]: x's lifetime is not a
+fmt.Println(it.i)
+// main.go:15:16: error[translate]: cannot translate: s does not live long enough
 
 t := Tokenizer{src: src[:]}
-src[0] = 'x'          // error[borrow]: src is borrowed by t
-t.Next()
+src[0] = 'x'
+tok, _ := t.Next()
+// main.go:19:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+A method storing a reference through its receiver has no Go form (a
+method's lifetimes cannot be named by a directive); in the escape-hatch
+dialect:
+
+```go
+//go:build gbc
+
+func (h mut[Holder[a]]) Set(x ref[int]) { h.r = x } // error[lifetime]: x's lifetime is not a
 ```
 
 ## Compatibility impact
