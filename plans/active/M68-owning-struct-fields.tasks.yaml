@@ -143,7 +143,16 @@ tasks:
       - "translate run fixture with base32's and lzw's shapes (fill, copy out, re-slice, len, range, an out-of-range index panicking as in Go): output equals go run, leak-free"
       - "translate fail fixture: append, an escaping copy of the header, a three-index slice, a store from another struct's array, a nil comparison keep their rejections"
       - "the translation is checked GBC (no new checker rule); survey of compress/lzw, encoding/base32, encoding/ascii85 recorded in progress"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translator (internal/translate/offsetfields.go): a Go-to-Go rewrite after type checking turns qualifying slice fields into f_lo/f_hi offsets into the struct's array field; the rewritten sources are re-type-checked and translated as any input (no new checker rule); diagnostics, lowered position maps and divergences mapped back to the original sources (TestLoweredPositionMap/struct_offsets.go passes byte-exact against the original file)"
+      - "testdata/translate/struct_offsets.go: base32's decoder (fill, copy out, d.out = d.out[n:], len, nil) and lzw's Reader (output[:o] flush, copy, re-slice, range, index, x.f[i:]), out-of-range stores/re-slices/indexes recovered as in Go and an unrecovered index panic at exit, a sub-slice written in place; TestTranslateRun/struct_offsets and TestTranslateReport/struct_offsets pass (output and exit code equal go run, leak-free, second translation identical)"
+      - "translate fail fixtures: fail/struct_offsets.go (append: 'both owns and borrows'; nil comparison: 'compared with nil'), fail/struct_offsets_check.go (header kept beyond the statement, a store from another value's array, a struct copy, a high-bound re-slice: the checker's self-borrow 'cannot store a value borrowing from parameter ... behind parameter ...'; two aliasing calls through the rewritten views: 'cannot borrow *a as mutable because it is also borrowed as shared'), fail/struct_offsets_slice3.go (three-index slice); TestTranslateFail/struct_offsets* ok"
+      - "general fix found on the way: a sub-slice written in place (xs[a:b][i] = v, ++, &) is mut(xs[a:b]) (splits.go planWrittenSubs), previously 'cannot assign to temporary value'"
+      - "survey after T9: compress/lzw 5/5 -> 26/0 (past the gate), encoding/base32 10/0 and encoding/ascii85 5/0 unchanged in count but decoder no longer borrows, compress/flate 14/13 unchanged (T11; toRead is a slice of f.dict.hist through a method, not decision 7's shape)"
+      - "go test -count=1 ./internal/translate: ok except the new report golden (then written: TestTranslateReport/struct_offsets ok); go test -count=1 ./internal/driver -run 'TestFailFixtures|TestPkgFailFixtures|TestGoCompat': ok; gofmt, go vet ./...: clean; translator-only change (no codegen/runtime), no sanitize run; full make check: coordinator, on merge"
   - id: T10
     description: "Measurement after T9: survey of compress/flate, compress/lzw, encoding/base32, encoding/ascii85; ecosystem corpus re-run (manifest, docs/ecosystem.md); 0052 decision 7 status, limitations, testing counts"
     deps: [T8, T9]

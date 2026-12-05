@@ -583,3 +583,57 @@ func (d *decoder) read(p []byte) int {
 Rejected (keep the borrowing-struct diagnostics): `d.out =
 append(d.out, b)`; `x := d.out` used after `d.out` or `d.outbuf`
 changes; `d.out = other.outbuf[:n]`; `d.out = d.outbuf[0:n:n]`.
+
+## Implementation notes (M68 T9)
+
+* `internal/translate/offsetfields.go`: the rewrite is a **Go-to-Go**
+  source rewrite done right after type checking, before anything is
+  planned (and before `//gbc:unsupported` bodies are stripped, so every
+  use is rewritten); the rewritten sources are parsed and type-checked
+  again and translated as any Go input, so the rest of the translator
+  and the GBC checkers never see the slice field. If the rewritten
+  sources did not type-check (a translator bug), the original ones are
+  translated. Line numbers are unchanged; diagnostics, the lowered
+  files' position maps (`Lowered`, the lowering cache) and divergences
+  are mapped back to the original sources (text inside a rewritten
+  range maps to its start).
+* A candidate is an unexported slice field (`[]T` written as a slice
+  type, not a named slice type) declared alone and untagged in a
+  non-generic struct with its own field list, where `f_lo`/`f_hi` are
+  free. It is rewritten when every use `x.f` (`x` a variable, a field
+  of one or a dereference: evaluated without effects, since the
+  rewrite repeats it) is one of: `x.f = x.g[lo:hi]` (g an array field
+  of the same struct, the same for every store, `x` the same value;
+  `lo` without calls but `len`/`cap`/conversions, as it is evaluated
+  twice), `x.f = x.f[i:]`, `x.f = nil`, `len(x.f)`, `x.f[i]` (read,
+  written, `&`), `x.f[i:]`, an argument of a call (`copy` on either
+  side, `append(dst, x.f...)`), or a `range` expression. Rewritten:
+  `x.f_lo, x.f_hi = lo, lo+len(x.g[lo:hi])`; `x.f_lo = x.f_hi -
+  len(x.g[x.f_lo:x.f_hi][i:])`; `x.f_lo, x.f_hi = 0, 0`; `(x.f_hi -
+  x.f_lo)`; the view `x.g[x.f_lo:x.f_hi]`. Each slice expression keeps
+  Go's bounds check and panic, raised before the offsets change.
+* Kept a slice (its rejection unchanged): `append(x.f, ...)`, `cap`, a
+  nil comparison, `x.f[i:j]` with a high bound (Go allows it up to the
+  capacity, beyond the length the offsets keep), a three-index slice,
+  the header assigned, returned or put in a literal (`y := x.f`), a
+  store from another value's array or of anything else, a literal
+  setting f, a positional literal of S, a promoted selection, and any
+  copy of an S value (`*p` as a value, an S argument or result, a value
+  receiver, S inside another type by value: Go's copy of f keeps
+  pointing into the original's array).
+* The views of the array borrow the struct for the expression: a call
+  writing the struct while one is passed (`x.put(x.f)`) or ranged over
+  (`for _, c := range x.f { x.fill() }`) is the checker's "cannot borrow
+  *x as mutable" at the Go line (`translate/fail/struct_offsets_check.go`).
+* Found on the way, general: a sub-slice written in place
+  (`xs[a:b][i] = v`, `xs[a:b][i]++`, `&xs[a:b][i]`) was "cannot assign
+  to temporary value: temporary value is a shared view"; it is now
+  `mut(xs[a:b])` (`planWrittenSubs`, splits.go), which the views of
+  written offset fields need.
+* Fixtures: `translate/struct_offsets.go` (base32's and lzw's shapes,
+  out-of-range stores, re-slices and indexes recovered as in Go, a
+  sub-slice written in place; output equals `go run`, leak-free),
+  `translate/fail/struct_offsets.go` (append, nil comparison),
+  `struct_offsets_check.go` (a kept header, another value's array, a
+  copy, a high bound, two aliasing calls),
+  `struct_offsets_slice3.go` (three-index slice).

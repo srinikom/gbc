@@ -327,7 +327,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   function's single named-interface result or initializing a local `var
   x I` is an `I[_]`, whose borrow lasts to the end of its scope, and is
   rejected as an argument, a later assignment or one of several results,
-  M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
+  M68; a slice field only ever set to sub-slices of an array field of
+  the same struct, read through len, indexes, x.f[i:], arguments and
+  ranges, is two offsets into that array, 0052 decision 7, M68; a
+  pointer field to a sibling field is rejected), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of

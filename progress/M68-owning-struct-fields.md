@@ -9,21 +9,24 @@
 - T6 done: `*S[a]` boxes of borrowing structs in types and checker; the translator emits box fields (`lx *Lexer[a]`).
 - T7 done: `I[a]` / `I[_]` interface values in types and checker (destruction uses the loans); the translator emits `I[_]` for single interface results and `var x I` locals receiving `&S{...}`. Fixed a T6 use after free: a box's destruction was not a use of its loans.
 - T8 done: survey table complete for decisions 1-6; corpus re-run (logfmt past the gate; borrowing-struct 650 -> 281 errors), manifest rewritten, docs/ecosystem.md M68 section; `make ecosystem` green.
-- Plan change approved (delegated): self-referential slice fields as offsets (0052 decision 7). Next: T9 (translator offsets), then T10 (re-measure) and T11 (flate's pointer fields: decide or record).
+- Plan change approved (delegated): self-referential slice fields as offsets (0052 decision 7).
+- T9 done: offsetfields.go rewrites qualifying slice fields into offset pairs (Go-to-Go, before planning; positions mapped back); lzw past the gate, base32/ascii85 decoders no longer borrow; a sub-slice written in place is mut(...). Next: T10 (re-measure, corpus, docs), T11 (flate's pointer fields: decide or record).
 - Coordinator: full `make check` on merge; sanitize was run for the T7 fixtures (no codegen/runtime change in T7/T8).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 | T7 |
-|---|---|---|---|---|---|---|---|---|
-| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | 82 / 0 |
-| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
-| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
-| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 |
-| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 10 / 0 |
-| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 5 / 0 |
-| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 | 26 / 25 | 2 / 1 |
+| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T9 |
+|---|---|---|---|---|---|---|---|---|---|
+| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | - |
+| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
+| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 26 / 0 |
+| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | - |
+| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 10 / 0 | 10 / 0 |
+| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 5 / 0 | 5 / 0 |
+| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 | 26 / 25 | 2 / 1 | - |
+
+T9 notes ("-": not re-measured, T9 changes only self-referential slice fields): lzw passes the borrowing-struct gate (`toRead` is two offsets into `output`); its 26 are later gates (io.ByteReader/ByteWriter, untyped shifts, method expressions, `w.write(w, ...)` receivers passed as `*Writer`, mutating `Read`/`Write` against shared interface methods). base32/ascii85 counts unchanged, but `decoder` no longer borrows (`d.out` is offsets; its `&decoder{...}` result is a plain `io.Reader`, no longer `io.Reader[_]`). flate unchanged: `f.toRead = f.dict.readFlush()` stores a slice of another struct's slice field through a method (not decision 7's shape) and `f.hl = &f.h1` is T11's.
 
 T7 notes: image passes 24 of its 25 (the `SubImage` results are `Image[_]`); its last is `NYCbCrA` embedding the borrowing `YCbCr` (a borrowing struct inside another, 0008's one level). base32 and ascii85 pass the borrowing-struct gate: their `&decoder{...}` is an `io.Reader[_]`, and their first gate is now other translator errors (`slices.Grow`, sub-slices returned as owned slices, `encoder`/`decoder` whose mutating `Write`/`Read` do not match the library interfaces' shared methods); the self-referential `d.out = d.outbuf[0:n]` is behind those (the checker will reject the self-borrow; plan change below).
 
@@ -81,6 +84,11 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 
 - 2026-12-05 (planning, delegated): the self-referential plan change request approved for slice fields (0052 decision 7, offsets into the struct's own array); pointer fields to sibling fields left to T11 (flate also stores a global and nil into them, so a selector alone does not cover it).
 
+- 2026-12-05 (T9): the offset rewrite is a Go-to-Go source rewrite after type checking (offsetfields.go); the rewritten sources are type-checked and translated as any input (the rest of the translator never sees the slice field), positions mapped back to the original (lines unchanged; inside a rewritten range, its start). Falls back to the original sources if the rewrite does not type-check.
+- 2026-12-05 (T9): `s.f = s.f[i:j]` and `s.f[i:j]` with a high bound keep the slice (rejected), unlike the amendment's "checking i <= j <= len": Go allows j up to the capacity, and offsets cannot tell nil (cap 0) from `g[k:k]` (cap len(g)-k), so a len check would panic where Go does not. Only `[i:]` re-slices are rewritten.
+- 2026-12-05 (T9): any copy of the struct value (a value use of `*p`, an S argument/result, a value receiver, S by value inside another type, a literal setting f, a positional literal) keeps the slice: Go's copy keeps pointing into the original's array.
+- 2026-12-05 (T9): general translator fix found on the way: a sub-slice written in place (`xs[a:b][i] = v`, `++`, `&`) is `mut(xs[a:b])` (planWrittenSubs), previously "cannot assign to temporary value".
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
@@ -115,3 +123,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - `I[a]`/`I[_]` in types (iface.go, check.go, types.go): parsing, borrowing, identity, conversions in and out, assertions; destruction of `I[a]` and of borrowing boxes uses the loans (fixes a T6 use after free); borrow note naming the destruction. Translator `ifaceresults.go`; unset maybe fields in literals are zero. GBC-syntax run/fail fixtures, four adversarial cases, translate run/fail fixtures, two Go fail fixtures. Survey: image 26 -> 2, base32/ascii85 past the gate.
 ### Session: 2026-12-05, implementation (T8) and planning (delegated)
 - Plan change request for self-referential fields approved (0052 decision 7, tasks T9-T11). Corpus re-run and manifest rewrite, docs/ecosystem.md M68 section, `make ecosystem` green.
+### Session: 2026-12-05, implementation (T9)
+- offsetfields.go (candidates, use classification, copy/containment checks, rendering, position remap), translateOnce re-translation, planWrittenSubs; translate run fixture struct_offsets and three fail fixtures (struct_offsets, struct_offsets_check, struct_offsets_slice3). Survey: lzw 5/5 -> 26/0; base32/ascii85 decoders no longer borrow.

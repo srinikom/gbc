@@ -1,0 +1,16 @@
+GBC decisions:
+  struct_offsets.go:16: type decoder struct { n  int; out_lo, out_hi int; outbuf  [8]byte }
+  struct_offsets.go:22: func newDecoder() *decoder
+  struct_offsets.go:25: func (d mut[decoder]) fill(k int)
+  struct_offsets.go:33: func (d mut[decoder]) Read(p mutview[byte]) int
+  struct_offsets.go:46: type Reader struct { output   [16]byte; o   int; toRead_lo, toRead_hi int; sum   int }
+  struct_offsets.go:53: func (r mut[Reader]) decode(s ref[string])
+  struct_offsets.go:62: func (r mut[Reader]) Read(b mutview[byte]) int
+  struct_offsets.go:69: func (r mut[Reader]) peek() string
+  struct_offsets.go:80: func (r ref[Reader]) at(i int) byte
+  struct_offsets.go:84: func (d mut[decoder]) setOut(lo, hi int)
+  struct_offsets.go:85: func (d mut[decoder]) skip(n int)
+  struct_offsets.go:87: func try(what ref[string], f func())
+  struct_offsets.go:96: func main()
+
+ok: translates with no directives needed

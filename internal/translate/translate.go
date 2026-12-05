@@ -68,6 +68,9 @@ type Options struct {
 	reachOnly bool
 	// bottomUp: analyse the packages one at a time (BottomUp)
 	bottomUp bool
+	// offsetsDone: the sources are already rewritten for self-referential
+	// slice fields, or the rewrite is not wanted (offsetfields.go)
+	offsetsDone bool
 }
 
 // Diag is a translator message at a Go source position.
@@ -249,6 +252,16 @@ const virtualRoot = "/gbc-translate-sources"
 func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, roots []string) (*Result, error) {
 	res, t, err := translateOnce(mod, pkgs, srcs, opts, roots)
 	if err != nil || opts.noStale || !res.OK() || len(t.directives) == 0 {
+		if err == nil && t.offsets != nil {
+			t.offsets.remap(res)
+		}
+		return res, err
+	}
+	if t.offsets != nil {
+		// stale directives are judged on the rewritten sources, which
+		// translate without a further rewrite (offsetfields.go)
+		res, err = checkStale(res, t, mod, pkgs, t.offsets.all, opts, roots)
+		t.offsets.remap(res)
 		return res, err
 	}
 	return checkStale(res, t, mod, pkgs, srcs, opts, roots)
@@ -287,6 +300,26 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 	if err := t.typecheck(); err != nil {
 		return nil, t, err
 	}
+	if rw := t.offsetPlan; rw != nil {
+		// self-referential slice fields rewritten as offsets (0052
+		// decision 7, offsetfields.go): translate the rewritten sources;
+		// if they do not type-check (a bug), the original ones
+		sub := opts
+		sub.offsetsDone = true
+		rw.all = make(map[string][]byte, len(srcs))
+		for k, v := range srcs {
+			rw.all[k] = v
+		}
+		for k, v := range rw.srcs {
+			rw.all[k] = v
+		}
+		res, t2, err := translateOnce(mod, pkgs, rw.all, sub, roots)
+		if err != nil {
+			return translateOnce(mod, pkgs, srcs, sub, roots)
+		}
+		t2.offsets = rw
+		return res, t2, nil
+	}
 	if opts.reachOnly {
 		t.recording = newProgramReach(t.pkg.Path())
 		t.checkUnsupported()
@@ -302,12 +335,16 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 }
 
 type translator struct {
-	tparamArg   bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
-	copyableTP  map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
-	anyTP       map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
-	funcAliases map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
-	heapLocals  map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
-	litModes    map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
+	// offsetPlan: the rewrite of self-referential slice fields this
+	// translation's sources need; offsets: the rewrite the translated
+	// sources came from, to map positions back (offsetfields.go)
+	offsetPlan, offsets *offsetRewrite
+	tparamArg           bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
+	copyableTP          map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
+	anyTP               map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
+	funcAliases         map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
+	heapLocals          map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
+	litModes            map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
 	// named functions passed as library callbacks: adapter literals with
 	// these parameter modes (callbacks.go)
 	funcAdapters map[*ast.Ident][]mode
@@ -545,6 +582,13 @@ func (t *translator) typecheck() error {
 	}
 	// the root may be a library package (0031 decision 2)
 	t.pkg = t.pkgs[len(t.pkgs)-1]
+	if !t.opts.offsetsDone {
+		// before unsupported bodies are stripped: the rewrite covers
+		// every use (offsetfields.go)
+		if t.offsetPlan = t.planOffsetFields(); t.offsetPlan != nil {
+			return nil
+		}
+	}
 	// //gbc:unsupported bodies are dropped before anything walks them
 	t.stripUnsupported()
 	t.parent = map[ast.Node]ast.Node{}
@@ -643,8 +687,9 @@ func (t *translator) run() *Result {
 	t.freshNames = map[freshKey]string{}
 	t.freshTaken = map[string]bool{}
 	t.dirUsed = map[int]bool{}
-	t.planParallel() // parallel subtests, before any effects (parallel.go)
-	t.planFlagPtrs() // flag handles, before any effects (flagptr.go)
+	t.planWrittenSubs() // sub-slices written in place (splits.go)
+	t.planParallel()    // parallel subtests, before any effects (parallel.go)
+	t.planFlagPtrs()    // flag handles, before any effects (flagptr.go)
 	// clone sites only record positions; the borrowing-struct plan
 	// consults them (M48 T4)
 	t.planCloneSites()

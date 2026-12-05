@@ -140,6 +140,74 @@ func (t *translator) subSliceDefinition(v *types.Var) *ast.SliceExpr {
 	return se
 }
 
+// planWrittenSubs marks the sub-slices whose elements are written in
+// place (xs[a:b][i] = v, xs[a:b][i]++, &xs[a:b][i], xs[a:b][i].f = v):
+// the temporary view becomes mut(xs[a:b]) (M68 T9: the offset fields'
+// views, offsetfields.go, are written this way).
+func (t *translator) planWrittenSubs() {
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			ie, ok := n.(*ast.IndexExpr)
+			if !ok {
+				return true
+			}
+			se, ok := unparen(ie.X).(*ast.SliceExpr)
+			if !ok || se.Slice3 {
+				return true
+			}
+			switch t.typeOf(se.X).Underlying().(type) {
+			case *types.Slice, *types.Array, *types.Pointer:
+			default:
+				return true // a string
+			}
+			if t.writtenPlace(ie) {
+				t.mutSubs[se] = true
+			}
+			return true
+		})
+	}
+}
+
+// writtenPlace reports whether the place e (an element, a field of one)
+// is assigned, incremented or borrowed with &.
+func (t *translator) writtenPlace(e ast.Expr) bool {
+	var n ast.Node = e
+	for {
+		p := t.parent[n]
+		switch p := p.(type) {
+		case *ast.ParenExpr:
+			n = p
+			continue
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[p]; p.X == n && sel != nil && sel.Kind() == types.FieldVal {
+				if _, ptr := t.typeOf(p.X).Underlying().(*types.Pointer); !ptr {
+					n = p // a field of the element
+					continue
+				}
+			}
+			return false
+		case *ast.IndexExpr:
+			if _, arr := t.typeOf(p.X).Underlying().(*types.Array); p.X == n && arr {
+				n = p // an element of an array element
+				continue
+			}
+			return false
+		case *ast.AssignStmt:
+			for _, l := range p.Lhs {
+				if l == n {
+					return true
+				}
+			}
+			return false
+		case *ast.IncDecStmt:
+			return p.X == n
+		case *ast.UnaryExpr:
+			return p.Op == token.AND
+		}
+		return false
+	}
+}
+
 // genMutSubs writes the mutable sub-slices of file f: a split for a
 // pair of adjacent halves, mut(...) otherwise.
 func (t *translator) genMutSubs(f *ast.File) {
