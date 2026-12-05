@@ -1,0 +1,74 @@
+plan: M61-translator-corpus-gaps
+tasks:
+  - id: T1
+    description: "not-addressable (0043 decision 1): temporaries for borrowed call and slice expressions in && and || operands, else-if conditions, conditions after an init statement, for conditions and post statements, and package-level variable initializers"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run) covering each position of 0043 decision 1, short-circuit evaluation observable through calls with side effects, break/continue in a rewritten for loop"
+      - "translate fail fixture: the positions that stay rejected (a select communication, a switch case expression) with their message"
+      - "corpus run after the task: packages that were blocked:not-addressable listed with their new status; 0016 updated"
+    status: todo
+  - id: T2
+    description: "fmt-interface (0043 decision 2): implicit boxing of every non-interface, non-box type; interface values made by implicit boxing carry a value descriptor (fmt and %T print like Go's stored value), kept by interface-to-interface conversions; the translator stops boxing value conversions with & and the M37 printing rejections go"
+    deps: []
+    acceptance:
+      - "run fixtures (gocompat): structs, arrays, slices, maps stored by value in any, error and a user interface printed with %v %+v %#v %s %T, Print/Sprint, inside []any spreads and struct fields; the same type stored as T and *T; a pointer-receiver String method not used for a stored value; destruction counters under the leak check"
+      - "fail fixture: what stays rejected (e.g. implicit boxing of a borrowing value or a type without Send/Sync where the interface needs it) with stable messages"
+      - "translate fixture replacing the M37 printiface cases (output equals go run); make sanitize green for the affected fixtures"
+      - "corpus run after the task; 0005, 0019, 0016 and docs/limitations.md updated"
+    status: todo
+  - id: T3
+    description: "global-mutation (0043 decision 3): an init function that alone writes several package-level variables becomes one combined initializer function"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run): an init writing several variables (maps, regexps-like values, an int and a bool), a bare return in the init, variables with and without initializers"
+      - "translate fail fixtures: a variable also written outside the init; another global's initializer reading it; the init calling a function that reads it; writes after init in ordinary functions keep their message"
+      - "corpus run after the task; 0013 and 0016 updated"
+    status: todo
+  - id: T4
+    description: "nil-reference (0043 decision 4): nil comparisons of ref/mut parameters, receivers, locals and borrowing-struct fields fold to constants"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run): a borrowed receiver and parameter compared with nil, a borrowing field compared with nil"
+      - "fail fixtures: nil passed for the borrowed parameter, a borrowing field set to nil or left unset, a view compared with nil (still rejected)"
+      - "corpus run after the task; 0016 and 0025 updated"
+    status: todo
+  - id: T5
+    description: "errors-as (0043 decision 5): negated and &&/||-chained errors.As in if conditions, uses of the target after the if, initialized targets used only where the call succeeded; a precise message for an interface-typed target"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run): !errors.As with the target used after the if, errors.As(...) && target.F, the := &T{} target, errors.As in an else-if"
+      - "translate fail fixture: target used where the call failed with an initialized target; a target of interface type forwarded (pkg/errors's As); the call nested in another expression"
+      - "corpus run after the task; 0028 updated"
+    status: todo
+  - id: T6
+    description: "string-bytes (0043 decision 6): []rune(string), string([]rune), string(view[rune]) and conversions of borrowed strings and byte slices"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): []rune of ASCII, multibyte and invalid UTF-8, string of runes including invalid code points and surrogates, sub-slices, conversions of a borrowed string; leak check"
+      - "fail fixture: []rune of a non-string, string of []int32 values that are not runes-typed where Go rejects it (type errors)"
+      - "make sanitize green for the fixtures; 0001 or 0014 updated"
+    status: todo
+  - id: T7
+    description: "waitgroup (0043 decision 7): wg.Done() as the literal's last statement or inside a deferred literal, wg.Add(1) just before the go statement, wg.Add(n) just before a loop starting exactly n goroutines, all rewritten to wg.Go"
+    deps: []
+    acceptance:
+      - "translate fixture (output equals go run): each shape, in a loop and outside one"
+      - "translate fail fixtures: Add(n) before a loop with a break or a conditional go; Done not last; a WaitGroup in a struct or passed by pointer (message unchanged); a goroutine writing a shared slice element after the rewrite (borrow error)"
+      - "corpus run after the task; 0010 and 0016 updated"
+    status: todo
+  - id: T8
+    description: "Sentinel re-exports in user packages (0043 decision 8, was M45): var ErrX = pkg.ErrY and = ErrY within the package keep the source's identity"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): a re-export of io.EOF and of a package sentinel declared later, == and errors.Is against the source, a re-export across packages (pkgs fixture)"
+      - "fail fixtures: an error global initialized from a function call; a re-export cycle (initialization cycle)"
+      - "0014 and 0028 amended"
+    status: todo
+  - id: T9
+    description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem) and docs/ecosystem.md (status table, blocker report, translator section) after T1-T8"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8]
+    acceptance:
+      - "make ecosystem green against the rewritten manifest; the packages each class moved listed in docs/ecosystem.md"
+      - "0043 Status: implemented (M61); docs/limitations.md and docs/testing.md counts updated"
+    status: todo
