@@ -365,7 +365,7 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 			if cl, ok := types.Unparen(e.X).(*ast.CompositeLit); ok {
 				inner := b.typeOf(cl)
 				t := b.temp(inner, cl.Pos())
-				b.assign(Place{Local: t}, b.compositeLit(cl, inner), true, cl.Pos())
+				b.assign(Place{Local: t}, b.litValue(cl, inner), true, cl.Pos())
 				return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
 			}
 			if b.tv(e.X).Mode == types.Constant {
@@ -384,7 +384,7 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 		if tv.Type.Kind == types.Box {
 			inner := tv.Type.Elem
 			t := b.temp(inner, e.Pos())
-			b.assign(Place{Local: t}, b.compositeLit(e, inner), true, e.Pos())
+			b.assign(Place{Local: t}, b.litValue(e, inner), true, e.Pos())
 			return &Builtin{Name: "newbox", Args: []Operand{placeOp(Place{Local: t}, inner)}, Type: tv.Type}
 		}
 		if types.IsMap(tv.Type) {
@@ -473,6 +473,15 @@ func (b *builder) binary(e *ast.BinaryExpr, t *types.Type) Rvalue {
 		x, y = b.expr(e.X), b.expr(e.Y)
 	}
 	return &BinOp{Op: e.Op, X: x, Y: y, Type: t}
+}
+
+// litValue lowers the composite literal e of type t (a map literal too,
+// as the contents of a box: &map[K]V{...}).
+func (b *builder) litValue(e *ast.CompositeLit, t *types.Type) Rvalue {
+	if types.IsMap(t) {
+		return b.mapLit(e, t)
+	}
+	return b.compositeLit(e, t)
 }
 
 func (b *builder) compositeLit(e *ast.CompositeLit, t *types.Type) Rvalue {
