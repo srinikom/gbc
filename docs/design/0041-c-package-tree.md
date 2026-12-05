@@ -619,6 +619,28 @@ user-visible semantics change.
   change to the set of dynamic types or of `go` statements renames them
   and recompiles the units naming them (docs/limitations.md).
 
+## Amendment (2026-12-05, delegated): internal library packages
+
+M67 (planned under the human's delegation of 2026-12-05) adds Go's
+internal standard-library packages (`internal/byteorder`,
+`internal/godebug`, `crypto/internal/fips140`, ...; 0014 amendment of
+the same date). They need nothing new here: an internal package is a
+library package, so
+
+* its files are units at `std/<import path>/` like any library
+  package's (`std/internal/byteorder/byteorder.c`, `byteorder.h`);
+* its C names use decision 3's mangling of its path
+  (`F_Pinternal_byteorder__BEPutUint64`), and its externs the runtime's
+  `gbc_std_<path>_<name>` (`gbc_std_internal_godebug_getenv`);
+* its objects are cached like other library units, keyed by their
+  source and includes, never by the program.
+
+A user package cannot have a library package's path (the loader
+resolves the library first, 0013), and Go's rule forbids user code to
+import an internal one, so the `std/` paths stay unambiguous.
+`TestInternalByteorderTree` checks the tree of a program that reaches
+`internal/byteorder` through `encoding/base64`.
+
 ## Unresolved questions
 
 Q1, Q2, Q3 and Q5 were answered in the 2026-12-02 review (table at the

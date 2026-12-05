@@ -181,17 +181,31 @@ func CheckStdOverlay(paths []string, ov frontend.Overlay, stdPath string) *Resul
 	l := newLoader(fset, diags)
 	l.Overlay = ov
 	l.Library = true
+	l.StdRoot = stdPath // a library package: it may import internal ones (M67)
 	pkgs := l.LoadProgram(paths)
 	if diags.HasErrors() {
 		return r
 	}
-	last := pkgs[len(pkgs)-1]
-	last.Path, last.Std, last.Main = stdPath, true, false
 	return checkPackages(r, pkgs, l.Missing, false)
 }
 
 func newLoader(fset *token.FileSet, diags *diag.List) *frontend.Loader {
-	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage, Std: stdlib.Files}
+	return &frontend.Loader{Fset: fset, Diags: diags, Builtin: types.IsBuiltinPackage, Std: stdFiles}
+}
+
+// testStd, set only by tests (internalpkg_test.go), adds library
+// packages to the embedded ones: packages that exercise internal ones
+// as a library package would (M67).
+var testStd func(path string) map[string][]byte
+
+// stdFiles returns the sources of a standard-library package.
+func stdFiles(path string) map[string][]byte {
+	if testStd != nil {
+		if files := testStd(path); files != nil {
+			return files
+		}
+	}
+	return stdlib.Files(path)
 }
 
 func compilePackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string]string) *Result {

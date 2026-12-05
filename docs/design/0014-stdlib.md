@@ -383,6 +383,82 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   and in the packages marked GBC above, all inside the standard
   library (externs are allowed only there).
 
+## Amendment (2026-12-05, delegated): internal library packages
+
+M67 (planned under the human's delegation of 2026-12-05). Go's public
+packages import internal ones (`internal/byteorder`, `internal/godebug`,
+`crypto/internal/fips140`, ...); converting a public package from Go's
+source keeps those imports, so the library has internal packages too.
+User-visible semantics are Go's: no new rule beyond Go's own.
+
+* **Import rule.** A library package whose path has an `internal`
+  element (the last one counts) is importable only by library packages
+  in the tree of that element's parent: `internal/byteorder` by every
+  library package, `crypto/internal/fips140` by `crypto` and
+  `crypto/...`, `net/http/internal/ascii` by `net/http/...`. User code
+  importing one is an error at the import, in Go's words: `use of
+  internal package internal/byteorder not allowed` (category type).
+  The same error, not "cannot find package", is reported for a Go
+  library internal package GBC does not provide (`internal/abi`): a
+  path outside the main module whose first element has no dot. Go's
+  rule for packages of user modules is not checked (out of scope; Go's
+  tools enforce it). Fixtures `fail/internal_import.go`,
+  `gbcsyntax/fail/internal_import.go`; `TestInternalImportRule`.
+* **Spelling in `stdlib/gosrc`.** Go's tools refuse `import
+  "internal/byteorder"` in module `gbc`, so a package written in Go
+  imports `"gbc/stdlib/gosrc/internal/byteorder"`, which `go vet`
+  checks against the gosrc copy (`frontend.GoSrcPrefix`). When
+  lowering a library package (`translate.Options.StdPath`) the
+  translator type-checks such an import against Go's own package of the
+  path without the prefix, as it checks every other library import
+  against Go's package, and does not translate it as a package of the
+  module; `go run ./stdlib/lower` drops the prefix (and re-sorts the
+  import block), and the checker of the lowered package loads it as the
+  library package itself (`frontend.Loader.StdRoot`), so its internal
+  imports are allowed. Gbc-tagged files, which `go vet` does not see,
+  write the library path directly.
+* **Packages (M67).** `internal/byteorder` (Go's file as written;
+  `encoding/base64` and `crypto/sha256` use it instead of their local
+  copies, as Go's sources do), `internal/saferio` (Go's file;
+  `ReadDataAt` is Go-only in `readat.go` until GBC's `io` has
+  `ReaderAt`, and `SliceCap`, which needs `unsafe.Sizeof` of a type
+  parameter, is `//gbc:unsupported`: use `SliceCapWithSize`),
+  `internal/godebugs` (Go's table; `Lookup`, which returns a pointer
+  into `All`, is `//gbc:unsupported`), `internal/godebug`
+  (reimplemented, below), `crypto/internal/boring` (`Enabled` false,
+  `Unreachable`, `UnreachableExceptTests`), `crypto/internal/fips140`
+  (`Enabled` the constant false, `Supported` an error, `Name`,
+  `Version`) and `crypto/internal/fips140only` (`Enforced` false;
+  `ApprovedHash` and `ApprovedRandomReader` false: no GBC
+  implementation is validated). Consumer plans add the internal
+  packages they need (crypto M72/M76, `net/http/internal` M75,
+  `go/internal` M77, ...).
+* **GODEBUG.** `internal/godebug` keeps Go's API (`New`, `Name`,
+  `Undocumented`, `String`, `Value`, `IncNonDefault`) and parsing (the
+  last `name=value` for a name wins, entries without `=` are ignored)
+  but reads `$GODEBUG` once, at start-up, through the extern `getenv`
+  (`gbc_std_internal_godebug_getenv`, the runtime's `os.Getenv`). A
+  setting `$GODEBUG` does not name is empty: Go's value for a main
+  module at the current Go version without `//go:debug` lines (GBC
+  applies no go.mod-dependent defaults). Not followed: later changes to
+  `$GODEBUG` (`os.Setenv`), bisect patterns after `#` (dropped),
+  metrics (`IncNonDefault` counts nothing). As in Go, `Value` panics
+  for a name `godebugs.All` does not list (unless it starts with `#`),
+  and `IncNonDefault` for an unlisted or opaque one.
+* **FIPS 140-3 and BoringCrypto: always off.** GBC links no
+  BoringCrypto and its library is not a validated module. Where Go
+  would enable FIPS mode (`GODEBUG=fips140=on`, `only` or `debug`), a
+  program importing `crypto/internal/fips140` panics at start-up
+  (`fips140: GODEBUG setting fips140=on: FIPS 140-3 mode is not
+  supported by GBC`) rather than run without it; an unknown value
+  panics as in Go. docs/limitations.md lists the divergences.
+* **Tests.** `TestInternalImportRule`, `TestInternalGodebug`,
+  `TestInternalGodebugPanics` and `TestInternalCryptoSwitches`
+  (`internal/driver/internalpkg_test.go`) lower test library packages
+  written in Go (`testdata/stdprobe`) as library packages (`gbcprobe`,
+  `crypto/gbcprobe`, `gbcoutside`) and run programs using them; the Go
+  tests of `stdlib/gosrc/internal/godebug` check the parsing.
+
 ## Verification
 
 * Differential tests: run fixtures that use the stdlib in Go-compatible

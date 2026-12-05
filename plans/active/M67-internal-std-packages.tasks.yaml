@@ -9,7 +9,15 @@ tasks:
       - "stdlib/gosrc spells internal imports gbc/stdlib/gosrc/<path>: go vet accepts them, the lowering writes <path>, TestLoweredCurrent passes"
       - "a program using an internal package through a public one places it under std/internal/... in the C tree (test)"
       - "0014 and 0041 amended (dated, delegated)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "frontend.Loader applies Go's rule (parent of the last internal element; any library package for internal/...) before resolution: error[type] 'use of internal package X not allowed' at the import, also for dotless paths outside the main module that GBC lacks (internal/abi). Fixtures testdata/fail/internal_import.go (Go: internal/abi, internal/byteorder) and testdata/gbcsyntax/fail/internal_import.go (crypto/internal/fips140, internal/godebug): TestFailFixtures/internal_import and TestGBCSyntaxFailFixtures/internal_import PASS"
+      - "library side: TestInternalImportRule (internal/driver/internalpkg_test.go; lands with T4's commit because it lowers test library packages that use T2-T4's packages): user imports of internal/byteorder, internal/godebug, crypto/internal/fips140, internal/abi, net/http/internal/ascii each report only Go's error at main.go:3:10; gbcoutside (outside crypto/) fails to lower with 'use of internal package crypto/internal/boring not allowed'; gbcprobe and crypto/gbcprobe lower and compile. PASS"
+      - "gosrc spelling: frontend.GoSrcPrefix; the translator (Options.StdPath) maps such imports to Go's package for go/types and leaves them out of the module walk (module.lib); Loader.StdRoot loads the lowered root as the library package and rewrites the prefix; stdlib/lower drops it and re-sorts the import block (format.Source). go vet ./stdlib/... clean; TestLoweredCurrent PASS (go test ./stdlib/... ok, 296 s)"
+      - "C tree: TestInternalByteorderTree (lands with T4's commit) finds std/internal/byteorder/byteorder.c and .h, defining F_Pinternal_byteorder__BEPutUint64; TestCTreeDeterministic and TestMangle* PASS"
+      - "0014 and 0041 amendments (2026-12-05, delegated). go test ./internal/translate ok (188 s). Tests were run on the final M67 tree; full make check: coordinator, on merge"
   - id: T2
     description: "internal/byteorder (Go's source) and its consumers encoding/base64 and crypto/sha256 (their local copies removed); stdcov keeps internal packages out"
     deps: [T1]

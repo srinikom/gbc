@@ -23,3 +23,6 @@
 ### Session 1: 2026-12-05, planning (delegated)
 - Spiked the mechanism before planning: go vet refuses `internal/byteorder` in module gbc; `importer.Default` and the source importer resolve Go's internal packages; Go's byteorder lowers as written; saferio needs `io.ReaderAt` and `unsafe.Sizeof` of a type parameter for two functions; godebugs.Lookup returns a pointer into a global.
 - Wrote the plan (decisions, design pointers, acceptance) and tasks T1-T5.
+
+### Session 2: 2026-12-05, implementation (T1-T5)
+- T1: loader rule and StdRoot, translator importer mapping and module walk, lowering rewrite; fail fixtures; 0014/0041 amendments.

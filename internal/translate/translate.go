@@ -208,6 +208,7 @@ func translateOverlay(paths []string, opts Options, overlay map[string][]byte) (
 	if err != nil {
 		return nil, err
 	}
+	mod.lib = opts.StdPath != ""
 	if mod.root != "" {
 		// gbc translate -hints (M50 T7) translates with gbc.hints in memory
 		if hb, ok := overlay[filepath.Join(mod.root, directive.HintsFile)]; ok {
@@ -484,7 +485,7 @@ func (t *translator) typecheck() error {
 	var errs []string
 	var terrs []types.Error
 	check := func(std types.Importer) {
-		imp := &modImporter{local: map[string]*types.Package{}, std: std}
+		imp := &modImporter{local: map[string]*types.Package{}, std: std, lib: t.opts.StdPath != ""}
 		t.pkgs, t.localPkgs = nil, map[*types.Package]bool{}
 		start := 0
 		for _, sp := range t.srcPkgs {

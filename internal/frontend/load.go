@@ -48,6 +48,12 @@ type Loader struct {
 	// Overlay replaces files on disk (Go-source mode, 0040).
 	Overlay Overlay
 
+	// StdRoot, if set, is the import path of the standard-library
+	// package the root is (go run ./stdlib/lower, M53 T3): it is loaded
+	// as that library package, so it may import internal packages, and
+	// its imports spelled with GoSrcPrefix name library packages.
+	StdRoot string
+
 	// Missing maps import paths that could not be resolved to the reason
 	// (reported by the type checker at each import).
 	Missing map[string]string
@@ -94,6 +100,17 @@ func (l *Loader) LoadProgram(paths []string) []*LoadedPackage {
 	main := &LoadedPackage{Path: mainPath, Dir: dir, Files: files, Main: true}
 	if l.Library && files[0].Name.Name != "main" {
 		main.Main = false
+	}
+	if l.StdRoot != "" {
+		mainPath = l.StdRoot
+		main.Path, main.Std, main.Main = l.StdRoot, true, false
+		for _, f := range files {
+			for _, s := range f.Imports {
+				if path, err := strconv.Unquote(s.Path.Value); err == nil && strings.HasPrefix(path, GoSrcPrefix) {
+					s.Path.Value = strconv.Quote(strings.TrimPrefix(path, GoSrcPrefix))
+				}
+			}
+		}
 	}
 	l.state[mainPath] = 1
 	l.stack = []string{mainPath}
@@ -163,12 +180,69 @@ func (l *Loader) imports(p *LoadedPackage) {
 		}
 	}
 	for _, im := range imps {
-		l.load(im.path, im.pos)
+		l.load(p, im.path, im.pos)
 	}
 }
 
-func (l *Loader) load(path string, pos token.Pos) {
+// GoSrcPrefix starts the import paths by which the library's Go sources
+// (stdlib/gosrc) import its internal packages: Go's tools allow
+// "gbc/stdlib/gosrc/internal/byteorder" there, not "internal/byteorder"
+// (docs/design/0014-stdlib.md, amendment of 2026-12-05). The lowering
+// drops the prefix.
+const GoSrcPrefix = "gbc/stdlib/gosrc/"
+
+// InternalParent returns the part of import path before its last
+// "internal" element ("" for internal/byteorder, "crypto" for
+// crypto/internal/boring), and whether path has such an element.
+func InternalParent(path string) (string, bool) {
+	switch {
+	case path == "internal" || strings.HasPrefix(path, "internal/"):
+		return "", true
+	}
+	if i := strings.LastIndex(path, "/internal/"); i >= 0 {
+		return path[:i], true
+	}
+	if strings.HasSuffix(path, "/internal") {
+		return strings.TrimSuffix(path, "/internal"), true
+	}
+	return "", false
+}
+
+// internalAllowed is Go's rule for internal packages, applied to the
+// embedded library (M67): a library package whose path has an
+// "internal" element may be imported only by library packages in the
+// tree rooted at the element's parent, never by user code.
+func internalAllowed(importer *LoadedPackage, path string) bool {
+	parent, ok := InternalParent(path)
+	if !ok {
+		return true
+	}
+	if !importer.Std {
+		return false
+	}
+	return parent == "" || importer.Path == parent || strings.HasPrefix(importer.Path, parent+"/")
+}
+
+// stdPath reports whether path names a standard-library package: one
+// the library provides, or one outside the main module whose first
+// element has no dot (Go's library, which GBC may lack: the internal
+// rule is reported before "cannot find package", as Go reports it).
+func (l *Loader) stdPath(path string) bool {
+	if l.Std != nil && l.Std(path) != nil {
+		return true
+	}
+	if l.modPath != "" && (path == l.modPath || strings.HasPrefix(path, l.modPath+"/")) {
+		return false
+	}
+	return !strings.Contains(strings.SplitN(path, "/", 2)[0], ".")
+}
+
+func (l *Loader) load(importer *LoadedPackage, path string, pos token.Pos) {
 	if l.Builtin != nil && l.Builtin(path) {
+		return
+	}
+	if !internalAllowed(importer, path) && l.stdPath(path) {
+		l.Diags.Errorf(pos, diag.Type, "use of internal package %s not allowed", path)
 		return
 	}
 	switch l.state[path] {

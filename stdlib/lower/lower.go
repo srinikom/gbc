@@ -11,12 +11,14 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"go/format"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"gbc/internal/frontend"
 	"gbc/internal/translate"
 )
 
@@ -61,6 +63,10 @@ func Lower(root, path string) (map[string][]byte, error) {
 		if bytes.HasPrefix(src, []byte("//go:build")) {
 			continue
 		}
+		src, err := gosrcImports(name, src)
+		if err != nil {
+			return nil, err
+		}
 		out[filepath.Base(name)] = append([]byte(Header), src...)
 	}
 	// the gbc-tagged files, as written
@@ -79,6 +85,23 @@ func Lower(root, path string) (map[string][]byte, error) {
 			}
 			out[filepath.Base(f)] = src
 		}
+	}
+	return out, nil
+}
+
+// gosrcImports rewrites the imports of library packages spelled with
+// frontend.GoSrcPrefix ("gbc/stdlib/gosrc/internal/byteorder", which Go's
+// tools allow in stdlib/gosrc) to the library's own paths
+// ("internal/byteorder"; 0014, amendment of 2026-12-05), and sorts the
+// import block again as gofmt does (GBC syntax parses as Go).
+func gosrcImports(name string, src []byte) ([]byte, error) {
+	out := bytes.ReplaceAll(src, []byte(`"`+frontend.GoSrcPrefix), []byte(`"`))
+	if bytes.Equal(out, src) {
+		return src, nil
+	}
+	out, err := format.Source(out)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", name, err)
 	}
 	return out, nil
 }

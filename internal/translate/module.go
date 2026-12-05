@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gbc/internal/directive"
+	"gbc/internal/frontend"
 	"gbc/internal/gofiles"
 	"gbc/internal/gomod"
 )
@@ -45,6 +46,10 @@ type module struct {
 	hints     []directive.Section
 	hintsFile string
 	hintErrs  []directive.HintsError
+	// lib: a library package is translated (Options.StdPath): its
+	// imports spelled frontend.GoSrcPrefix+P are library packages, not
+	// packages of the module (M67)
+	lib bool
 }
 
 // dep returns the package of a required module for an import path, or
@@ -103,6 +108,9 @@ func findModule(dir string) (module, error) {
 // isLocalPath reports whether an import path names a package of the
 // module.
 func (m module) isLocalPath(path string) bool {
+	if m.lib && strings.HasPrefix(path, frontend.GoSrcPrefix) {
+		return false
+	}
 	return m.path != "" && (path == m.path || strings.HasPrefix(path, m.path+"/"))
 }
 
@@ -232,11 +240,18 @@ func loadModule(mod module, rootDir string, rootFiles []string, srcs map[string]
 type modImporter struct {
 	local map[string]*types.Package
 	std   types.Importer
+	// lib: translating a library package (Options.StdPath), whose
+	// imports of frontend.GoSrcPrefix+P are Go's library package P
+	// (an internal one: M67, 0014 amendment of 2026-12-05)
+	lib bool
 }
 
 func (m *modImporter) Import(path string) (*types.Package, error) {
 	if p, ok := m.local[path]; ok {
 		return p, nil
+	}
+	if m.lib {
+		path = strings.TrimPrefix(path, frontend.GoSrcPrefix)
 	}
 	return m.std.Import(path)
 }
