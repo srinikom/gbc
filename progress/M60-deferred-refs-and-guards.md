@@ -51,3 +51,4 @@
 
 ### Session: 2026-12-05, rebase onto main f0b9ea5
 - Rebased T1-T5 onto main (M41, M56, M57, M59, M61 merged); conflicts in generate.go/translate.go (kept both: genCapRenames + genDeclRefs, planSyncCaptures + planDeclRefs), fail/adversarial.go (both sides' cases), docs (main's text plus M60 descriptions, recounted: run 148, fail 71 / 335, gbcsyntax/fail 71 / 538, translate 58, translate/fail 63 / 273). gofmt, go vet ./..., roadmap check ok; go test ./internal/translate ./internal/gosrc ./internal/directive ok; driver 'FailFixtures|TestRunFixtures|GoCompat' ok, 408 subtests PASS, 0 FAIL; make sanitize RUN='TestRunFixtures/(locked_helpers|declrefs)' ok; make tsan RUN='TestRunFixtures/locked_helpers' ok.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -1,8 +1,9 @@
 ---
 id: M60-deferred-refs-and-guards
 title: Reference variables declared before assignment, and guards held across statements, in Go source
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 9
 summary: Go code can declare a reference or view variable before assigning it (var q *int; q = &x) and hold a mutex guard across a call to a "Locked" helper (//gbc:locked mu); the translator stops adding a second lock path or releasing a deferred Unlock early
 ---
@@ -11,6 +12,15 @@ summary: Go code can declare a reference or view variable before assigning it (v
 
 Queued 2026-12-04 (human, reviewing the M53 findings). Planned and
 approved 2026-12-05 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** pointer and slice locals declared without a value become references or views when every assignment borrows (T1); five gbcsyntax cases moved to Go (T2); locks held as Go does: nested `defer Unlock` and re-locking calls in a lock region are errors, guard names hidden (T3); `//gbc:locked mu` helpers run on the caller's guard (T4); docs (T5). Design 0047.
+- **Results:** adversarial fixtures for every soundness case (block-scoped referents, moved referents under deferred calls, captured helper calls, re-lock deadlocks); sanitize and tsan green on `locked_helpers` and `declrefs`; full test suite green on the merge at fdc5de3.
+- **Surprises:** two run-time bugs became compile errors: the common "Locked" helper on an inferred mutex deadlocked, and `defer mu.Unlock()` in a nested block unlocked at block end. The merge needed a rebase by the implementing agent.
+- **Follow-ups:** a `//gbc:locked` helper cannot return pointers into guarded data or be a method value; decision 6 does not follow function values or interfaces for mutex fields; borrowing structs declared without a value.
+- Commits: `git log --grep '^M60-deferred-refs-and-guards'`.
 
 ## Background
 `var q *int; q = &x` is rejected in Go input, since `*int` is an owning
