@@ -10,7 +10,7 @@ import "fmt"
 type Config struct{ limit int }
 
 // Mixed owning and borrowing stores into one field.
-type Buf struct{ data []byte }
+type Buf struct{ data []string } // strings: no maybe field (0052 decision 4b)
 
 // A view compared with nil (a pointer field's comparison is a
 // constant, 0043 decision 4; Go tells a nil slice from an empty one).
@@ -39,10 +39,10 @@ func boxLen(b *InBox) int { return len(b.s) }
 
 func main() {
 	src := []byte("hello world")
-	nums := []int{1, 2, 3}
+	nums, words := []int{1, 2, 3}, []string{"a", "b", "c"}
 
 	own := newBuf()
-	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 45"
+	bor := Buf{data: words[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 45"
 	fmt.Println(len(own.data), len(bor.data))
 
 	n := Node{cfg: nums[1:]}
@@ -83,4 +83,4 @@ func main() {
 }
 
 // newBuf returns the owned Buf: not hoisted (0052 decision 4a).
-func newBuf() Buf { return Buf{data: make([]byte, 4)} }
+func newBuf() Buf { return Buf{data: make([]string, 4)} }

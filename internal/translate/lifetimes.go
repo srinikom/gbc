@@ -29,6 +29,9 @@ type borrowStruct struct {
 	// owning stores hoisted into a local the field borrows (0052
 	// decision 4a; hoiststores.go)
 	hoists []hoistStore
+	// slice fields stored owned and borrowed data that become
+	// maybe[T, a] / mutmaybe[T, a] (0052 decision 4b; maybefields.go)
+	maybe map[int]bool
 }
 
 // hoistStore is an owning value e stored into field fi.
@@ -41,6 +44,8 @@ type hoistStore struct {
 type lifeResult struct {
 	mut  bool   // written through by a caller: mutview / mut
 	life string // the lifetime of the fields it is data of
+	// elided: data of a maybe field, borrowing the receiver (0052 4b)
+	elided bool
 }
 
 // planBorrowStructs decides which struct types borrow, which fields are
@@ -192,7 +197,7 @@ func (t *translator) checkMutCopies() {
 		}
 		st := n.Underlying().(*types.Struct)
 		for i := 0; i < st.NumFields(); i++ {
-			if bs.fields[i] == mMut {
+			if bs.fields[i] == mMut || bs.maybe[i] {
 				return bs, st.Field(i).Name()
 			}
 		}
@@ -205,6 +210,10 @@ func (t *translator) checkMutCopies() {
 			return
 		}
 		if bs, f := mutField(t.typeOf(e)); bs != nil {
+			if fi := t.fieldIndex(bs.obj, f); bs.maybe[fi] {
+				t.errorf(e.Pos(), "%s may own the array of its field %s (owned at some stores, borrowed at others) and cannot be copied; Go's copies share %s.%s's array", bs.obj.Name(), f, bs.obj.Name(), f)
+				return
+			}
 			t.errorf(e.Pos(), "%s holds a mutable reference (field %s) and cannot be copied; Go's copies share *%s.%s", bs.obj.Name(), f, bs.obj.Name(), f)
 		}
 	}
@@ -425,7 +434,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		e  ast.Expr
 		fi int
 	}
-	var owns, hoistable []owning
+	var owns, hoistable, deadOwns []owning
 	var problems []borrowProblem
 	bs.unset, bs.zeros, bs.hoists = nil, nil, nil
 	add := func(pos token.Pos, slice bool, format string, args ...any) {
@@ -446,6 +455,12 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 				return
 			}
 			a.borrows = append(a.borrows, v)
+		case storeNeutral:
+			if t.returnedFreshLocal(v) {
+				// a dead fresh local stored into a returned struct: an
+				// owning store if the field becomes a maybe field
+				deadOwns = append(deadOwns, owning{v, fi})
+			}
 		case storeOwns:
 			if t.hoistableStore(v, bs) {
 				hoistable = append(hoistable, owning{v, fi})
@@ -680,6 +695,42 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		// and T is written (aliasFieldsOK)
 		problems = append(problems, borrowProblem{pos: bs.spec.Pos(), slice: allSlices,
 			msg: fmt.Sprintf("%s stores borrowed data but is declared from another type (type %s %s); a borrowing struct needs its own field list", name, name, t.srcOf(bs.spec.Type))})
+	}
+	bs.maybe = nil
+	ownsOf := func(fi int) []ast.Expr {
+		var es []ast.Expr
+		for _, o := range owns {
+			if o.fi == fi {
+				es = append(es, o.e)
+			}
+		}
+		return es
+	}
+	if known {
+		for _, o := range deadOwns {
+			if borrowed[o.fi] && t.maybeFieldOK(bs, o.fi, ownsOf(o.fi)) {
+				if bs.maybe == nil {
+					bs.maybe = map[int]bool{}
+				}
+				bs.maybe[o.fi] = true
+			}
+		}
+	}
+	if len(owns) > 0 && known {
+		// a slice field stored owned and borrowed data where decision
+		// 4a did not apply: a run-time maybe field (decision 4b)
+		var rest []owning
+		for _, o := range owns {
+			if borrowed[o.fi] && t.maybeFieldOK(bs, o.fi, ownsOf(o.fi)) {
+				if bs.maybe == nil {
+					bs.maybe = map[int]bool{}
+				}
+				bs.maybe[o.fi] = true
+				continue
+			}
+			rest = append(rest, o)
+		}
+		owns = rest
 	}
 	if len(owns) > 0 {
 		for _, b := range a.borrows {
@@ -1034,8 +1085,13 @@ func (t *translator) planLifeResults() {
 			// with named lifetimes (//gbc:borrows k v), the result has
 			// the lifetime of the fields it is data of; data of fields
 			// with different lifetimes keeps the elided result
-			life := ""
+			life, elided := "", false
 			for _, fr := range fields {
+				if fr.bs.maybe[fr.i] {
+					// data of a maybe field borrows the receiver (its
+					// owned state lives there): an elided result
+					elided = true
+				}
 				if l := t.fieldLife(fr.bs.obj, fr.i); life == "" || life == l {
 					life = l
 				} else {
@@ -1045,7 +1101,7 @@ func (t *translator) planLifeResults() {
 			if life == "-" {
 				continue
 			}
-			lr := &lifeResult{mut: t.resultWritten(fn, i), life: life}
+			lr := &lifeResult{mut: t.resultWritten(fn, i), life: life, elided: elided}
 			if lr.life == "" {
 				lr.life = "a"
 			}
@@ -1312,13 +1368,21 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 					fi, v = t.fieldIndex(bs.obj, kv.Key.(*ast.Ident).Name), kv.Value
 				}
 				if m, isB := bs.fields[fi]; isB {
-					t.adaptStore(v, m)
+					if bs.maybe[fi] {
+						t.adaptMaybeStore(v, m)
+					} else {
+						t.adaptStore(v, m)
+					}
 				}
 			}
 		case *ast.AssignStmt:
 			for i, l := range n.Lhs {
 				if bs, fi := t.borrowField(l); bs != nil && i < len(n.Rhs) {
-					t.adaptStore(n.Rhs[i], bs.fields[fi])
+					if bs.maybe[fi] {
+						t.adaptMaybeStore(n.Rhs[i], bs.fields[fi])
+					} else {
+						t.adaptStore(n.Rhs[i], bs.fields[fi])
+					}
 				}
 			}
 		case *ast.FuncDecl:
@@ -1379,6 +1443,9 @@ func (t *translator) genLifeResults(fd *ast.FuncDecl) {
 			// access through it lasts only as long as that borrow (0008)
 			case *types.Slice:
 				w = "view[" + t.gbcType(u.Elem()) + ", " + lr.life + "]"
+				if lr.elided {
+					w = "view[" + t.gbcType(u.Elem()) + "]"
+				}
 				if lr.mut {
 					w = "mutview[" + t.gbcType(u.Elem()) + "]"
 				}

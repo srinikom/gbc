@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
-and 4a implemented (M68 T1-T3), 4b's GBC types (T4). Plan:
+and 4 implemented (M68 T1-T5). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -398,3 +398,32 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   reassignment, early exit, panic, leak-checked, golden equal to the
   equivalent Go program's), `gbcsyntax/fail/maybe_fields.go` and
   `maybe_fields_types.go`, three cases in `adversarial_gbc.go`.
+
+## Implementation notes (M68 T5)
+
+* `internal/translate/maybefields.go`: after hoisting (4a), a slice
+  field that still has owning stores and borrowed stores becomes a maybe
+  field (`borrowStruct.maybe`) when `maybeFieldOK`: the struct has its
+  own, non-generic field list, the field is declared alone, its
+  elements are booleans or numbers (or arrays of them: nothing GBC
+  destroys or borrows), and no owning store is an `append`. The field is
+  `mutmaybe[T, a]` when written through (the existing field-write
+  inference), else `maybe[T, a]`.
+* Owning stores: `make`, literals, and, for a literal returned by its
+  function, a local initialized by `make` or a literal whose last use
+  is the store (`returnedFreshLocal`: such a local was a neutral store
+  before, and borrowing it cannot outlive the function). They move in
+  unchanged; borrowed stores become views as for view fields
+  (`adaptMaybeStore`).
+* A method result derived from a maybe field has an elided lifetime
+  (`lifeResult.elided`): it borrows the receiver, where the owned state
+  lives (T4 notes).
+* A copy of a struct with a maybe field is rejected like one with a
+  `mut` field ("may own the array of its field f ... and cannot be
+  copied"); everything else is the checker's: a sub-image keeps its
+  parent borrowed, a slice read from the field keeps the struct borrowed
+  (`testdata/fail/struct_maybe.go`).
+* Fixtures: `translate/struct_maybe.go` (output equals `go run`,
+  leak-free), `translate/fail/struct_maybe.go`; `fail/borrowing.go` and
+  `suggest/stored.go` now use `[]string` fields so they still show the
+  "both owns and borrows" rejection and its `//gbc:clone` suggestion.

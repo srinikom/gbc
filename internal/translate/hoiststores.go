@@ -261,6 +261,9 @@ func (t *translator) borrowFieldType(bs *borrowStruct, i int, m mode, ty types.T
 	switch u := ty.Underlying().(type) {
 	case *types.Slice:
 		w := "view[" + t.gbcType(u.Elem()) + ", " + life + "]"
+		if bs.maybe[i] {
+			w = "maybe[" + t.gbcType(u.Elem()) + ", " + life + "]" // 0052 decision 4b
+		}
 		if m == mMutView {
 			w = "mut" + w
 		}

@@ -1,0 +1,16 @@
+GBC decisions:
+  struct_maybe.go:14: type RGBA[a lifetime] struct { Pix mutmaybe[uint8, a]; Stride int; W, H int }
+  struct_maybe.go:20: func NewRGBA(w, h int) RGBA[a]
+  struct_maybe.go:24: func (p mut[RGBA[a]]) Set(x, y int, v uint8)
+  struct_maybe.go:26: func (p ref[RGBA[a]]) At(x, y int) uint8
+  struct_maybe.go:28: func (p mut[RGBA[a]]) Sub(x, y, w, h int) RGBA
+  struct_maybe.go:33: func (p ref[RGBA[a]]) Sum() int
+  struct_maybe.go:43: func (p ref[RGBA[a]]) Row(y int) view[uint8]
+  struct_maybe.go:45: type reader[a lifetime] struct { buf maybe[byte, a]; n int }
+  struct_maybe.go:50: func newReader(n int) reader[a]
+  struct_maybe.go:58: func readerOver(src view[byte, a]) reader[a]
+  struct_maybe.go:60: func (r mut[reader[a]]) next() byte
+  struct_maybe.go:67: func (r ref[reader[a]]) rest() int
+  struct_maybe.go:69: func main()
+
+ok: translates with no directives needed

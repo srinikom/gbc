@@ -80,7 +80,15 @@ tasks:
       - "translate fixture (output equals go run): image's shape (NewRGBA owning, a sub-image borrowing, writes through both), leak-free"
       - "translate fail fixture: a copy of a struct with a maybe field"
       - "survey table after the task (image)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translator (internal/translate/maybefields.go, lifetimes.go): after hoisting, a slice field with owning and borrowed stores becomes maybe (read only) or mutmaybe (written through) when declared alone in a non-generic struct, numeric/bool elements, no append; a returned fresh local (make/literal) is an owning store; method results from maybe fields elided; copies of such structs rejected"
+      - "testdata/translate/struct_maybe.go: RGBA (NewRGBA owning, Sub borrowing the receiver, Set through both, Row) and a re-slicing reader; TestTranslateRun/struct_maybe passes (golden translation compiles, runs leak-free, output equals go run, second translation identical)"
+      - "testdata/translate/fail/struct_maybe.go: a copy of a struct with a maybe field (Img), plus append, string elements, two names in one field decl keep 'both owns and borrows'; testdata/fail/struct_maybe.go: the checker's rejections from Go (parent written while a sub-image lives, field reassigned under a row, borrowed buffer written)"
+      - "go test ./internal/translate -count=1: ok (167.1s); go test ./internal/driver -run 'TestFailFixtures|TestGoCompat|TestGBCSyntaxFailFixtures' -count=1: ok; gofmt, go vet ./internal/translate clean; translator-only change, so no sanitize run; full make check: coordinator, on merge"
+      - "survey after T5: image 36/35 -> 26/25 (others unchanged; progress table)"
   - id: T6
     description: "Types and borrow checker: *S[a] boxes of borrowing structs where S[a] is allowed, holding its loan sets by position; translator emits them for &S{...} stored into a *S field of a borrowing struct or a *S result copied by callers (decision 5)"
     deps: [T2]
