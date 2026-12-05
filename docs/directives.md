@@ -510,7 +510,9 @@ applied.
   declared in both must have the signature its Go twin lowers to (a
   mismatch is an error at the Go declaration, showing both), and `gbc
   vet` checks that the pair declares the same exported API. The dialect
-  and its uses: README.md, "GBC syntax: the escape-hatch dialect".
+  and its uses: README.md, "GBC syntax: the escape-hatch dialect"; its
+  constructs, their Go equivalents and complete examples:
+  [gbc-syntax.md](gbc-syntax.md).
   GBC syntax outside a gbc-tagged file still compiles, with a
   deprecation warning (`warning[gbc-syntax]`, silenced by
   `-gbc-syntax`).

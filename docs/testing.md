@@ -39,6 +39,14 @@ README.md §Testing and `make help`. Fixture conventions:
   0040 "Fixtures in Go (M53 T6)"), 6 package fail modules with 52
   annotations (`cycle`, `resolve`, `access`, `globaltypes`,
   `initcycle`, and `globalborrow`'s read-only rules).
+* `TestGBCSyntaxDocExamples` (internal/driver) keeps the examples of the
+  GBC syntax reference (docs/gbc-syntax.md) from rotting: every `go`
+  code block there that starts with `//go:build gbc` and is a
+  `package main` (10) is compiled with `-lang=gbc`, built with the leak
+  check and run (on both goroutine runtimes when it starts goroutines),
+  and its stdout must equal the `text` block right after it, which must
+  exist; a `//go:build !gbc` Go twin (1) must print the same with `go
+  run` (skipped with `-short`); every example must be gofmt-formatted.
 * `testdata/run/` — 124 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent

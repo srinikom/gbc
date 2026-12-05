@@ -732,6 +732,9 @@ does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
   [`0012`](docs/design/0012-shared-ownership.md), generics in
   [`0023`](docs/design/0023-generics.md) and
   [`0026`](docs/design/0026-borrowing-generics.md).
+  [docs/gbc-syntax.md](docs/gbc-syntax.md) gathers them in one
+  reference: every construct with its Go equivalent and design
+  document, and complete examples that `TestGBCSyntaxDocExamples` runs.
 
 ## Commands
 
