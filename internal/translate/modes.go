@@ -1165,6 +1165,9 @@ func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 			return // //gbc:take: the value moves out (takesites.go)
 		}
 	}
+	if t.moveSite(as.Rhs[0].Pos()) {
+		return // //gbc:move asserts a move: never a silent borrow (GBC reports a move out of the container)
+	}
 	rhs := unparen(as.Rhs[0])
 	commaOk := len(as.Lhs) == 2
 	switch x := rhs.(type) {
