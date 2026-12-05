@@ -336,7 +336,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   concurrent use, Go's are not), and `Cap`/`Available` follow GBC's
   growth, not Go's. Passing an untyped `nil` where a `bytes` function
   takes a slice (`bytes.Replace(s, old, nil, n)`) is not translated;
-  pass `[]byte{}`.
+  pass `[]byte{}`. `encoding/base64` and `encoding/hex` have no stream
+  `NewEncoder`/`NewDecoder` (nor `hex.Dumper`): they would keep a
+  borrowed writer or reader inside an interface value. A
+  `[]*base64.Encoding` holding the package's encodings is not
+  translated (globals cannot be moved into a slice); pass each
+  `*base64.Encoding` directly.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits) done. Next: T3 (encoding/base64, hex).
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex) done. Next: T5 (sha256); T4 (regexp) is taken after T5-T11 for its size.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -11,6 +11,8 @@
 - 2026-12-05 (planning, delegated): maps dropped (done in M38); task order follows the corpus (bytes, math/bits, base64/hex, regexp, sha256, rand, missing functions, flag, log, slog, fmt verbs, flips).
 - 2026-12-05 (T1): bytes.Buffer and bytes.Reader keep their state behind a mutex (//gbc:guards), so Read/Write take a shared receiver and &buf is an io.Reader/io.Writer as in Go (io's interfaces stay shared: os.Stdin and bufio wrappers need that).
 - 2026-12-05 (T1): Go-source differential tests (stdlib_godiff_test.go) compile one Go program with gbc and go build and compare outputs; the oracle is the same source.
+- 2026-12-05 (T3): std pointer types handed out as boxes are listed in the translator's stdBoxed (bytes.Buffer, bytes.Reader, base64.Encoding); fuzz targets compare through a GBC program built once that answers one query per line (startCoproc), built before f.Fuzz (the fuzzer calls a >10 s input a hang).
+- 2026-12-05 (T3): T4 (regexp, ~5k lines of Go with a pointer-linked parse tree) is taken after T5-T11, which are independent of it and unblock more Go by Example programs.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -32,3 +34,4 @@
 ### Session: 2026-12-05, implementation (T1)
 - bytes written in Go (adapted from Go's bytes); translator gaps met and worked around in the package: `copy` from a string, overlapping `copy` within one slice, reslicing past len (GBC slices cannot), `[]byte(s)` nested in a composite literal; untyped nil passed to a slice parameter in user code is not translated (documented in limitations).
 - T2: math/bits is Go's source unchanged except the runtime-linked errors; lowered and matched Go on the first try.
+- T3: base64/hex from Go's source with small rewrites (no copy from a string, no &param results, no stream wrappers); FuzzBase64 120 s clean. Translator gap found: Go *T results of std packages other than those in stdBoxed are treated as values (fixed for the new packages by listing them).

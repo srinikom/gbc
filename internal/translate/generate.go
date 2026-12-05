@@ -214,11 +214,14 @@ func (t *translator) stdPtr(ty types.Type) bool {
 // boxes *T, as Go does (os.Open returns *File): a Go *os.File stays a
 // box, not the value stdPtr gives other library pointers.
 var stdBoxed = map[string]bool{
-	"os.File":         true,
-	"os.ProcessState": true,
-	"os/exec.Cmd":     true,
-	"time.Timer":      true,
-	"time.Ticker":     true,
+	"bytes.Buffer":             true, // NewBuffer, NewBufferString (M41)
+	"bytes.Reader":             true, // NewReader
+	"encoding/base64.Encoding": true, // StdEncoding, NewEncoding, WithPadding
+	"os.File":                  true,
+	"os.ProcessState":          true,
+	"os/exec.Cmd":              true,
+	"time.Timer":               true,
+	"time.Ticker":              true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

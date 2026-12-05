@@ -33,8 +33,15 @@ tasks:
     acceptance:
       - "TestStdDifferentialEncoding: encodings and decodings (valid and corrupt input, error texts) compared with Go"
       - "a base64 round-trip fuzz target run 120 s clean"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/encoding/base64 and encoding/hex from Go 1.26's source (stream NewEncoder/NewDecoder and hex.Dumper left out: they hold a borrowed writer in an interface value; hex.Dump runs Go's dumper over an owned buffer; byteorder and slices.Grow inlined; copy from a string and returning &param rewritten); lowered; TestLoweredCurrent ok"
+      - "translator: bytes.Buffer, bytes.Reader and encoding/base64.Encoding added to stdBoxed (internal/translate/generate.go): Go's *T results of these packages are boxes, as os.File's (a *bytes.Buffer from NewBufferString passed to a func(*bytes.Buffer) failed before)"
+      - "TestStdDifferentialEncoding (internal/driver/stdlib_godiff_encoding_test.go): ok; nine base64 encodings (std, URL, raw std/URL, custom alphabet, custom padding, strict std/raw-URL, no-padding) on every length 0..70 and 44 corrupt inputs, hex encode/decode/append/Dump and error texts"
+      - "FuzzBase64 (internal/driver/stdlib_godiff_fuzz_test.go; GBC program built once, one query per line): go test ./internal/driver -run '^$' -fuzz '^FuzzBase64$' -fuzztime 120s -parallel 2: PASS, 110400 execs, no difference"
+      - "go test ./internal/translate ./stdlib/lower: ok; make sanitize RUN='TestStdDifferentialEncoding|TestStdDifferentialBytes': ok; gofmt -l empty; go vet clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T4
     description: "regexp and regexp/syntax: a port of Go's parser, simplifier, compiler and matcher (MustCompile, Compile, MatchString, Match, Find*, FindAll*, *Submatch*, *Index, ReplaceAll*, ReplaceAllStringFunc/ReplaceAllFunc, Split, String, NumSubexp, SubexpNames, QuoteMeta, Longest)"
     deps: [T1]
