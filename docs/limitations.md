@@ -80,8 +80,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   them, and the fail fixtures that test them, stay in GBC syntax
   (`testdata/gbcsyntax/fail`, M53 T6). Each is a candidate for a
   directive or for inference:
-  * a reference or view variable declared before it is assigned:
-    `var q *int; q = &x` is rejected, since `*int` is an owning pointer;
+  * a reference or view variable declared without a value that no
+    assignment makes a borrow, or that is returned, stored, compared
+    with `nil`, captured by a function literal or assigned in a tuple
+    (M60 infers `var q *int; q = &x` as `ref[int]` only when every
+    assignment borrows and the uses allow it; a borrow on one path and
+    an owned value on another is an error);
   * owning method values and owning closures where inference does not
     see them escape (since M57 a method value returned, stored, sent or
     appended is owning, `go v.M()` of a value receiver and `go f()` of a
@@ -209,8 +213,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   cannot call code that may lock a value of the same type (checked by
   type and, for function values, by signature: `c.Merge(other)` is
   rejected). Fields named by `//gbc:guards` can only be
-  accessed with their mutex locked: "Locked" helper methods and reads
-  after `wg.Wait()` are errors. A `//gbc:shared` variable (M53 P5) is a
+  accessed with their mutex locked: reads after `wg.Wait()` are errors,
+  and "Locked" helper methods need `//gbc:locked mu` (M60, 0047). A
+  `//gbc:locked` helper cannot return a pointer or sub-slice into the
+  data it guards, be a method value, satisfy an interface (its signature
+  gains the guard), or be called on a receiver the caller reassigns;
+  for an inferred mutex, a region's call that would lock it again is
+  found through methods on the same receiver (field mutexes) or any
+  call (package-level and local mutexes), not through function values
+  or interfaces of a field mutex. A `defer mu.Unlock()` must be in the
+  function's top-level block (Go holds the lock until return). A `//gbc:shared` variable (M53 P5) is a
   local map or slice used only by index, slice, range or as a call
   argument; it cannot be returned, stored, reassigned or appended to,
   and a write while another statement borrows it (inside a `range` over

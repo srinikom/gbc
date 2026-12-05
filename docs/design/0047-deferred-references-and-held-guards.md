@@ -1,6 +1,7 @@
 # 0047 — References declared before assignment, and held guards, in Go input
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: accepted (delegated by the human, 2026-12-05); implemented
+(M60: decisions 1-4 in T1, 6-8 in T3, 5 in T4). Plan:
 M60-deferred-refs-and-guards. Builds on 0016 (translator, the
 `sync.Mutex` pattern), 0025 (translator lifetimes), 0040 (Go source
 mode, `//gbc:guards`), 0042 (checked locking), 0011 (`mutex[T]`
@@ -60,7 +61,8 @@ deadlocks on the second iteration; GBC ran it).
    assignment to it borrows: `&place` (not `&T{...}`), a sub-slice
    `x[i:j]` of a slice or array (for `[]T`), a parameter or another such
    variable of the same type, or a call of a function whose single
-   result borrows its arguments (0025 decision 3). It becomes `ref[T]`,
+   result borrows its arguments (0025 decision 3, or `//gbc:result
+   borrows(...)`). It becomes `ref[T]`,
    `mut[T]` when written through (each `&x` becomes `mut(x)`), `view[T]`,
    or `mutview[T]` when its elements are written (each sub-slice becomes
    `mut(x[i:j])`). A `//gbc:ref` directive was considered and rejected:
@@ -106,15 +108,25 @@ deadlocks on the second iteration; GBC ran it).
      compile-time error instead);
    * a helper that writes guarded fields called from an `RLock` region
      is GBC's error "behind a read-lock guard" (in Go, a data race).
-   Works for inferred mutexes and `//gbc:guards` mutexes alike.
+   Works for inferred mutexes and `//gbc:guards` mutexes alike; the
+   mutex must be locked somewhere ("mu is never locked, so no caller can
+   hold it"). Implementation: the helper's body is a lock region without
+   Lock/Unlock (`muRegion.helper`), so its accesses use the guard
+   parameter; callers pass `mut(*_g)` or `&*_g` of their region's guard.
 6. **No silent second lock path.** For an inferred mutex (no
-   `//gbc:guards`), a call inside a lock region of `mu` that may reach
-   an access the translator would lock implicitly (an unlocked access to
-   `mu`'s data, in this package, through direct calls, methods,
-   closures, function values and interface methods: 0042's call graph)
-   is an error at the call: "s.mu is locked here and totalLocked locks
-   it again to read s.total (deadlock; Go does not lock there): mark
-   totalLocked //gbc:locked mu". Explicit `Lock` calls Go also makes are
+   `//gbc:guards`), a call inside a lock region of `mu` (or inside a
+   `//gbc:locked` helper) that may reach an access the translator would
+   lock implicitly (an unlocked access to `mu`'s data in this package)
+   is an error at the call. For a mutex field, the call is a method on
+   the region's receiver whose body reaches such an access through its
+   own receiver, directly or through further methods on it (the same
+   value: always a deadlock; another value of the type is not reported).
+   For a package-level or local mutex (one value), any call reaching it
+   through 0042's call graph (direct calls, methods, closures, function
+   values of literals and functions used as values, interface methods).
+   "s.mu is locked here and s.totalLocked would lock it again where it
+   uses s.total (GBC locks each access outside a lock region; Go does
+   not lock there): mark totalLocked //gbc:locked mu". Explicit `Lock` calls Go also makes are
    not checked: re-locking deadlocks in Go too (as 0042 decision 5 keeps
    plain `Lock` for Go mutexes).
 7. **`defer mu.Unlock()` outside the function's top-level block is an
@@ -249,5 +261,9 @@ satisfy interfaces, decision 5).
 ## Unresolved questions
 
 * A borrowing struct declared without a value (left to a later plan).
+* A `//gbc:locked` helper returning a pointer or sub-slice into the
+  data it guards: the result would borrow the caller's guard, which no
+  Go form states; it stays an owning pointer and is rejected
+  (`testdata/translate/fail/locked_result.go`).
 * Whether decision 6 should also cover explicit `Lock` calls on the same
   receiver (Go deadlocks there too; not a divergence).

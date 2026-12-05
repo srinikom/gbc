@@ -5,8 +5,9 @@
 - T1 done (00d959d): references and views declared before assignment are inferred (declrefs.go).
 - T2 done (3ef332d): the gbcsyntax declared-without-value cases moved to Go fixtures.
 - T3 done (9fc0a40): nested defer Unlock and inferred-mutex re-entry are errors; guard names out of messages.
-- T4 done: //gbc:locked mu helpers (locked.go).
-- Next: T5 (docs).
+- T4 done (975033b): //gbc:locked mu helpers (locked.go).
+- T5 done: docs (limitations, testing counts, 0016/0040/0047).
+- All tasks done. Next: close-out in a planning session; the coordinator runs full make check (and make sanitize/tsan for locked_helpers, declrefs) on merge.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): inference from the assignments, no //gbc:ref directive; mixed borrow/owned paths are an error (0047 decisions 1-3).
@@ -44,3 +45,9 @@
 
 ### Session: 2026-12-05, implementation (T4)
 - //gbc:locked (directive catalog, locked.go): hidden guard parameter, call-site checks. Fixtures run/locked_helpers, translate/locked_helpers, translate/fail/locked_bad, locked_result, two adversarial cases. directive, translate, driver fixture and gosrc tests ok. Limitation: a helper cannot return a borrow into guarded data.
+
+### Session: 2026-12-05, implementation (T5)
+- limitations.md, testing.md counts, 0016/0040 cross-references, 0047 marked implemented. gofmt, go vet ./..., roadmap check ok.
+
+### Session: 2026-12-05, rebase onto main f0b9ea5
+- Rebased T1-T5 onto main (M41, M56, M57, M59, M61 merged); conflicts in generate.go/translate.go (kept both: genCapRenames + genDeclRefs, planSyncCaptures + planDeclRefs), fail/adversarial.go (both sides' cases), docs (main's text plus M60 descriptions, recounted: run 148, fail 71 / 335, gbcsyntax/fail 71 / 538, translate 58, translate/fail 63 / 273). gofmt, go vet ./..., roadmap check ok; go test ./internal/translate ./internal/gosrc ./internal/directive ok; driver 'FailFixtures|TestRunFixtures|GoCompat' ok, 408 subtests PASS, 0 FAIL; make sanitize RUN='TestRunFixtures/(locked_helpers|declrefs)' ok; make tsan RUN='TestRunFixtures/locked_helpers' ok.

@@ -413,7 +413,10 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   a panic unwinds); a value converted to an interface is boxed
   (`&T{...}` for literals, a generated `_box_T(v)` otherwise); an early
   `mu.Unlock()` on a path that leaves the lock region (`Unlock();
-  return`) becomes the guard's `Unlock()`; RWMutex `RLock` regions use
+  return`) becomes the guard's `Unlock()`; a `defer mu.Unlock()` must
+  be in the function's top-level block, a region's call that would lock
+  an inferred mutex again is an error, and `//gbc:locked` helpers run on
+  their caller's guard (0047, M60); RWMutex `RLock` regions use
   read guards; atomics initialized to non-zero values use a generated
   `_new_atomic_T(v)`; rc loop steps `p = p.next` use a generated
   `_rc_T_next(&p)` (a guard of `p` would still borrow `p` when it is

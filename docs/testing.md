@@ -48,8 +48,9 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 147 programs (recounted M60; `declrefs`:
-  references declared before assignment; all in Go but
+* `testdata/run/` — 148 programs (recounted M60; `declrefs`:
+  references declared before assignment; `locked_helpers`:
+  `//gbc:locked` helpers across goroutines; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (`iface_values`, M61 T2: structs, arrays, slices and maps
   stored by value in `any`, `error` and a user interface printed with
@@ -269,7 +270,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 70 programs in Go, 330 `// ERROR category "message"`
+* `testdata/fail/` — 71 programs in Go, 335 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -277,7 +278,10 @@ README.md §Testing and `make help`. Fixture conventions:
   (M60 `declrefs`: uninitialized paths, referents that die or move under
   a reference or a deferred call; the reference cases of
   `adversarial_gbc`, `lifetimes_gbc`, `views_gbc` and `uninit_gbc`
-  moved to `adversarial`, `lifetimes`, `views` and `declrefs`); sources of generic borrowing structs and generic
+  moved to `adversarial`, `lifetimes`, `views` and `declrefs`;
+  `guards_borrow`: pointers into guarded data after Unlock, messages
+  naming the mutex; `adversarial`: `//gbc:locked` calls captured in the
+  region); sources of generic borrowing structs and generic
   `//gbc:result` results written, grown or moved while borrowed, and
   their escape into owned storage (M59 `generic_borrows`,
   `generic_borrows_types`, two cases in `adversarial`); zero values and copies of a `//gbc:any`
@@ -372,7 +376,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  57 Go programs in `testdata/translate/` (`declrefs`: pointers and
+  58 Go programs in `testdata/translate/` (`locked_helpers`:
+  `//gbc:locked` helpers with their hidden guard parameter, M60;
+  `declrefs`: pointers and
   slices declared without a value and assigned borrows become
   `ref`/`mut`/`view`/`mutview`, M60; temporaries in `&&`/`||`
   operands, `else if` and `for` conditions and package-level
@@ -412,9 +418,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 60 reject
-  programs with 257 `// CANNOT "message"` annotations at Go positions
-  (recounted M60; `defer_kept.go`: a deferred call whose pointer
+  identical; also under ASan/UBSan); 63 reject
+  programs with 273 `// CANNOT "message"` annotations at Go positions
+  (recounted M60; `held_locks.go`: a nested `defer Unlock` and an
+  inferred mutex locked again from its region; `locked_bad.go` and
+  `locked_result.go`: `//gbc:locked` misuse; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed; `declrefs_mixed.go`: a
   borrow and an owned value assigned to one variable, `declrefs_kept.go`:
   the variables that stay owning pointers, M60),

@@ -70,4 +70,10 @@ tasks:
       - "docs/limitations.md no longer lists the reference declared before assignment; lists what remains (borrowing structs declared without a value, GBC guard APIs)"
       - "docs/directives.md documents the inference and //gbc:locked with examples and errors; docs/testing.md counts match"
       - "gofmt, go vet ./..., roadmap check green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "docs/limitations.md: the 'reference or view variable declared before it is assigned' bullet now lists only what stays (never assigned a borrow; returned, stored, compared with nil, captured, tuple-assigned); borrowing structs declared without a value (line 86) and the mutex[T]/cell guard APIs (M53 T6 findings) stay listed; the //gbc:guards paragraph names //gbc:locked and its limits (no borrow results, no method values or interfaces, receiver not reassigned, decision 6's reach, defer Unlock in the top-level block)"
+      - "docs/directives.md (T4 commit): //gbc:locked row and section with example, generated signature and errors; 'References declared before they are assigned' section with accepted/rejected examples. docs/testing.md recounted: testdata/run 129, testdata/fail 59 / 292 ERROR, testdata/translate 48, translate/fail 47 / 213 CANNOT, gbcsyntax/fail 69 / 526 (ls and grep counts). 0016 (mutex pattern), 0040 (directive table row, //gbc:guards section, Go-fixtures list) cross-reference 0047; 0047 marked implemented with the T-by-T mapping"
+      - "gofmt -l cmd internal scripts: empty; go vet ./... ok; go run ./scripts/genroadmap -check ok. Full make check: coordinator, on merge"

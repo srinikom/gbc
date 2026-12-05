@@ -160,6 +160,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:weak` | field | a back pointer (parent, prev): `weak[...]` | not available |
 | `//gbc:borrows` | struct type | pointer/slice fields borrow (lifetime struct, 0025) | inferred |
 | `//gbc:guards f1 f2` | `sync.Mutex` field | the fields this mutex protects: they move into `mutex[struct{...}]` | inferred from lock regions |
+| `//gbc:locked mu` | method | a "Locked" helper: runs with the caller's lock of the receiver's `mu`, through a hidden guard parameter (0047, M60) | not available (an error names it) |
 | `//gbc:closer` | `Close` method | the type's destructor: called at end of scope unless the program already called `Close` (a hidden closed flag makes `Close` idempotent) | not available |
 | `//gbc:take` | statement | move out and leave the zero value | inferred in patterns |
 | `//gbc:move` | statement | the values assigned or passed move, as GBC moves them; a later use is an error (M53 P1) | not available |
@@ -1193,8 +1194,9 @@ fields), struct literals setting them become
 Decided in the 2026-12-03 review: an access to a guarded field outside
 a lock region of its mutex on the same value is an error (`s.hits is
 guarded by mu (//gbc:guards); lock s.mu first`), where an inferred
-mutex locks implicitly for that statement. This includes Go's
-"fooLocked" helpers that rely on the caller holding the lock, and reads
+mutex locks implicitly for that statement. This included Go's
+"fooLocked" helpers that rely on the caller holding the lock (since
+M60 marked `//gbc:locked mu`, 0047 decision 5), and reads
 that Go makes race-free some other way (after `wg.Wait()`, before the
 goroutines start): lock around them, or set the fields in the struct
 literal. Locking is the plain `Lock`: a re-lock deadlocks, as in Go.
