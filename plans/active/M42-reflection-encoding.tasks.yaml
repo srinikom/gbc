@@ -1,0 +1,78 @@
+plan: M42-reflection-encoding
+tasks:
+  - id: T1
+    description: "Struct tags (0038 decision 1): accepted with Go's syntax, part of struct type identity, kept on types.Field for reflect"
+    deps: []
+    acceptance:
+      - "run fixture with tagged fields (gocompat), including two struct types differing only in tags"
+      - "the 'struct tag is not supported' rejection is gone; an invalid tag literal is a type error"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Reflection data in descriptors (0038 amendment A5): gbc_rtype per type (kind, names, size, fields with tags and offsets, element/key any tables, map layout and thunks, in-place drop) for every dynamic type of programs that link reflect"
+    deps: [T1]
+    acceptance:
+      - "programs that do not link reflect: generated C unchanged (rt NULL), code size of the benchmark programs measured unchanged"
+      - "a program linking reflect builds under make sanitize; interface-typed fields described by their own descriptor"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Public read-only reflect (0038 amendment A1, A2): Type, StructField, StructTag, Kind, Value[a], MapIter, Indirect; translator reports the reflect names GBC does not provide"
+    deps: [T2]
+    acceptance:
+      - "run fixture (Go source, gocompat) walking structs, slices, arrays, maps, pointers and interfaces, under -leakcheck"
+      - "fail fixture: writing, moving or dropping the target while a Value lives; moving out of Interface()"
+      - "differential test vs Go's reflect over a types x values corpus"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "encoding/json v1 encoding: Marshal, MarshalIndent, NewEncoder (Encode, SetIndent, SetEscapeHTML), Marshaler, tags (name, omitempty, omitzero, string, -), maps with sorted keys, RawMessage, Number, Valid, Compact, Indent, HTMLEscape"
+    deps: [T3]
+    acceptance:
+      - "differential tests vs Go over a types x values corpus (tags, omitempty, maps, any, Marshaler, escaping, floats)"
+      - "run fixture (Go source) under -leakcheck"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "encoding/json v1 decoding on the A3 write path: Unmarshal, NewDecoder (Decode, More, UseNumber, DisallowUnknownFields), Unmarshaler, any targets (map[string]any, []any), errors (SyntaxError, UnmarshalTypeError)"
+    deps: [T4]
+    acceptance:
+      - "differential tests vs Go (decode results and error texts) incl. decode errors part-way under -leakcheck"
+      - "json.Unmarshal fuzz 120 s clean (no crash, no leak, same accept/reject as Go)"
+      - "fail fixture: Unmarshal needs mut (decision 4 rejected example)"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "encoding/json/v2 core calls (Marshal, Unmarshal, MarshalWrite, UnmarshalRead) with v2's defaults; slog's JSON handler encodes non-basic values with json; Go by Example json"
+    deps: [T5]
+    acceptance:
+      - "differential tests vs Go with GOEXPERIMENT=jsonv2"
+      - "slog JSON handler differential cases with struct, map and slice values"
+      - "make gobyexample: json ok or unordered"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "encoding/xml (decision 5): Marshal, MarshalIndent, Unmarshal, Header, Name, tags (attr, chardata, innerxml, comment, omitempty, a>b)"
+    deps: [T5]
+    acceptance:
+      - "differential tests vs Go for Marshal/MarshalIndent/Unmarshal with attr, chardata, nesting and omitempty tags"
+      - "make gobyexample: xml ok"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "text/template (decision 6): parse at run time, field/map access, method calls, range/if/with, pipelines, builtins"
+    deps: [T3]
+    acceptance:
+      - "differential tests vs Go over a template x data corpus; template parser fuzz 120 s clean"
+      - "make gobyexample: text-templates ok"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Corpus re-run, docs, milestone acceptance"
+    deps: [T6, T7, T8]
+    acceptance:
+      - "ecosystem corpus re-run; blocked:reflect change reported in docs/ecosystem.md"
+      - "make check and make sanitize green; FuzzTranslate 120 s clean"
+      - "0038 Status implemented (M42); 0001, 0014, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md updated"
+    status: todo
+    evidence: []

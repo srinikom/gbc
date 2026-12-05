@@ -1,6 +1,7 @@
 # 0038 — Struct tags, type descriptors, encoding and templates
 
-Status: accepted (M42, 2026-11-21). Builds on 0001, 0005 (interfaces and `any`),
+Status: accepted (M42, 2026-11-21); amended 2026-12-05 (delegated by the
+human): a public read-only `reflect` (section "Amendment"). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
 ## Motivation
@@ -148,7 +149,159 @@ sanitize`. Go by Example: json, xml, text-templates.
 
 ## Unresolved questions
 
-* A public `reflect` subset (TypeOf, ValueOf reads) built on descriptors.
+* A public `reflect` subset (TypeOf, ValueOf reads) built on descriptors:
+  settled by the amendment (read-only; setters: decision needed, A4).
 * `html/template` (escaping contexts) as a later milestone.
 * Descriptor emission granularity: per package that requests them vs
-  whole program (link-time) — settled in T1 by measuring code size.
+  whole program (link-time) — settled by the amendment (A5).
+
+## Amendment (2026-12-05, delegated)
+
+Planning session for M42's re-scope (the human delegated the approval,
+2026-12-05, except for soundness risks). The human re-scoped M42 to
+provide a public, read-only `reflect` subset on the descriptors, which
+reverses decision 3's "no public reflect". Decisions 1, 2, 4-7 stand;
+decision 3 and the unresolved questions change as follows.
+
+### Which calls are public (scoped by the corpus)
+
+`reflect` blocks 13 corpus packages (219 errors, `docs/ecosystem.md`).
+Counting the `reflect` calls of the corpus decoders and encoders
+(non-test files; `toml`, `yaml.v3`, `mapstructure`, `go-querystring`,
+`pflag`, `logfmt`, `samber/lo`) and of Go by Example's json:
+
+| Group | Calls (corpus uses) | M42 |
+|---|---|---|
+| Inspect a type | `TypeOf` (30), `Type.Kind/Name/String/PkgPath/Elem/Key/Len/NumField/Field` (`StructField.Name/Tag/Type/Anonymous/PkgPath/Index`), `StructTag.Get/Lookup` | public |
+| Read a value | `ValueOf` (62), `Value.Kind/Type/Elem/Field/FieldByName/NumField/Index/Len/Cap/IsNil/IsValid/IsZero/Int/Uint/Float/Bool/String/Interface/CanInterface/MapIndex/MapRange`, `MapIter`, `Indirect` | public; `MapKeys` (7) is not: a slice cannot hold borrowing values, `MapRange` replaces it |
+| Write a value | `Set` (46), `SetString/SetInt/SetUint/SetFloat/SetBool` (36), `New` (38), `MakeMap/MakeSlice/SetMapIndex/SetLen/Append/Zero`, `Addr`, `CanSet/CanAddr` | **decision needed (soundness)**: not public in M42; the stdlib's encoders use an internal write path (below) |
+| Other | `Implements`, `NumMethod`, `Convert`, `DeepEqual`, `MapOf/SliceOf/PtrTo`, `Method/Call`, `Pointer` | not provided (later, by corpus need) |
+
+GBC has no `float32`, `uintptr`, complex or `unsafe.Pointer`: their
+`Kind` constants exist and are never reported.
+
+### A1. `Type`: a handle to a static descriptor
+
+`reflect.Type` is a struct holding the address of the type's reflection
+data (static, immutable, emitted by the compiler). It cannot be forged
+(its field is unexported; the zero `Type` is the nil `Type`) and never
+dangles. Go's `Type` is an interface compared with `==`; GBC structs
+have no `==`, so `t.Equal(u)` and `t.IsNil()` replace `t == u` and
+`t == nil` (the translator maps them; listed in `docs/limitations.md`).
+
+### A2. `Value[a]`: a shared borrow with the target's lifetime
+
+```go
+type Value[a lifetime] struct{ v ref[any, a]; flag int }
+func ValueOf[a lifetime](i ref[any, a]) Value[a]
+func (v Value[a]) Field(i int) Value[a]
+func (v Value[a]) Index(i int) Value[a]
+func (v Value[a]) Elem() Value[a]
+func (v Value[a]) MapIndex(key ref[any]) Value[a]
+func (v Value[a]) Interface() ref[any, a]
+```
+
+* A `Value` is a borrowed `any` (`{address, method table}`, 0005) plus
+  Go's read-only flag. `ValueOf(&x)` borrows `x` shared for `a`; Go's
+  `reflect.ValueOf(x)` translates to it (the parameter is `ref[any]`).
+* Every `Value` derived from it (field, array or slice element, map key
+  or value, pointee, an interface's dynamic value) points into memory
+  *owned* by the borrowed value and has the same lifetime `a`. While any
+  of them is live, the loan on `x` is live, so `x` cannot be written,
+  moved or dropped: no slice can grow, no map can rehash, no box can be
+  freed under a `Value`. A `Value` cannot outlive `x` (returning one
+  made from a local is the usual "returns a reference to a local"
+  error).
+* Navigation follows ownership only: through `ref`/`mut` fields of
+  borrowing structs (kind `Pointer`, read-only) too, since the loan's
+  lifetime bounds theirs. `rc`, `arc`, `cell`, mutexes, atomics, views
+  and closures are opaque (kind `Invalid`, or `Chan`/`Func` without
+  navigation): reaching through them would bypass their run-time checks.
+* **Interface() returns `ref[any, a]`, a borrow, never an owned copy**:
+  no owned heap data is ever aliased. Go code that needs an owned value
+  asserts and clones (`clone(*v.Interface().(T))`; for Copy types `*`
+  suffices); an owning `Interface()` is not provided. `CanInterface` and
+  the unexported-field panic follow Go.
+* **No setters.** `Value` is Copy; a Copy value that could write would let
+  two copies alias one mutable place: `e := v.Index(0); v.Set(other)`
+  frees the slice `e` points into. `CanSet`/`CanAddr` report false.
+
+### A3. Writes: internal, through `mut[any]` (decision 3, kept)
+
+The encoders that build values (`json.Unmarshal`, later `xml`) write
+through an exclusive borrow of the target, `mut[any, a]`, with
+package-private externs over the same descriptors: `fieldMut(v mut[any,
+a], i int) mut[any, a]`, `elemMut` (allocating a nil box), slice
+resize/element, map insert-or-find, and typed setters (`setInt`,
+`setString`, `setIface` only into the empty interface, ...). Each
+navigation result reborrows its argument (Rust's `&mut` rules), so at
+most one path to a place is usable at a time; a setter drops the old
+value first; a slice shrinks by dropping its tail elements; only kinds
+whose zero value is all zero bytes (no user `Drop`, no references) are
+created (otherwise "json: cannot unmarshal into T: GBC cannot create a
+value of this type"). Nothing writes through a `ref` field.
+
+### A4. Decision needed (soundness): public setters
+
+Not decided under the delegation (recorded in M42's progress, Blockers):
+whether to make the write path public and how. Options: (a) a separate
+affine `MutValue[a]` made from `mut[any, a]`, whose navigation methods
+take a `mut` receiver and return values reborrowing it, setters drop
+the old value (A3's API, public; recommended); (b) Go's single `Value`
+with a run-time `CanSet` flag (rejected: see A2, copies alias a mutable
+place); (c) none. Until the human decides, the corpus decoders that need
+`Set*`/`New`/`MakeMap` stay blocked.
+
+### A5. Descriptor granularity (unresolved question settled)
+
+Whole-program, keyed on the package: when a program links `reflect`
+(directly or through `encoding/json`), every dynamic-type descriptor
+carries reflection data (`gbc_type.rt`: kind, names, size, fields with
+tags and offsets, element/key method tables, map entry layout and
+lookup/insert thunks, in-place destructor), generating the descriptors
+of its component types; programs that do not link `reflect` get
+`rt = NULL` and unchanged code (measured in M42 T2).
+
+### Accepted examples (amendment)
+
+```go
+//go:build gbc
+
+t := T{Name: "bob", Tags: []string{"a"}}
+v := reflect.ValueOf(&t)            // Value[a] borrowing t
+f := v.Field(1)                     // borrows t too
+fmt.Println(v.Type().Field(0).Tag.Get("json"), f.Len())
+if s, ok := f.Index(0).Interface().(string); ok {
+	fmt.Println(*s)                 // ref[string] into t.Tags
+}
+own := clone(*v.Field(0).Interface().(string)) // an owned copy
+```
+
+### Rejected examples (amendment)
+
+```go
+//go:build gbc
+
+v := reflect.ValueOf(&t)
+t.Tags = nil                 // error[borrow]: t is borrowed by v (used below)
+fmt.Println(v.Field(1).Len())
+
+func leak() reflect.Value[a] { // error: returns a reference to local x
+	x := 1
+	return reflect.ValueOf(&x)
+}
+
+var s string = *v.Field(0).Interface().(string) // error[move]: cannot move out of a borrow
+v.Field(0).SetString("x")    // error: Value has no method SetString (A4)
+```
+
+### Ownership invariants (amendment)
+
+* A `Value[a]` is a shared borrow: everything it reaches is owned by the
+  borrowed value, whose loan is live while the `Value` is; reflection
+  never extends a lifetime, never writes through a shared borrow, and
+  never produces an owned alias.
+* The write path takes an exclusive borrow and reborrows it for every
+  navigation step; it creates values only from all-zero bytes and drops
+  what it overwrites, so a decode error part-way leaves an initialized,
+  leak-free target.

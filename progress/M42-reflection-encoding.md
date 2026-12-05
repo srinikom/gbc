@@ -1,11 +1,16 @@
 # Progress: M42-reflection-encoding
 
 ## Current State  (rewritten each session)
-- **Moved back to queued 2026-12-03** (human): not part of branch go-compatible-directives. No task started.
-- Approved 2026-11-21; no task started.
+- Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten. No task done yet.
+- Public `reflect` setters are a "decision needed (soundness)" (Blockers); M42 ships the read-only subset and an internal write path for json.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
+- 2026-12-05 (planning, delegated by the human): public reflect = read-only calls the corpus decoders use (0038 amendment table); Value[a] is a shared borrow (ref[any, a]) with the target's lifetime, derived Values share it; Interface() returns ref[any, a].
+- 2026-12-05 (planning, delegated): reflect.Type is a struct handle to static data (unforgeable); Equal/IsNil replace == (GBC structs have no ==).
+- 2026-12-05 (planning, delegated): json decoding writes through mut[any] with package-private externs that reborrow per step (0038 decision 3 kept, amendment A3).
+- 2026-12-05 (planning, delegated): reflection data for every descriptor of programs linking reflect, none otherwise (A5; to be measured in T2).
+- 2026-12-05 (planning, delegated): MapKeys left out (GBC slices cannot hold borrowing values); MapRange replaces it.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -14,9 +19,12 @@
 - (none)
 
 ## Blockers
-- (none)
+- **Decision needed (soundness), 2026-12-05: public reflect setters** (0038 amendment A4). Go's `Value.Set*`/`New`/`MakeMap`/`SetMapIndex`/`Addr` (used ~140 times by toml, yaml.v3, mapstructure) need a mutable Value. Options: (a) an affine `MutValue[a]` made from `mut[any, a]`, navigation by `mut` receiver returning reborrows, setters dropping the old value (the internal json write path made public; recommended); (b) Go's Copy `Value` with a run-time CanSet flag: rejected, copies alias a mutable place (`e := v.Index(0); v.Set(other)` leaves `e` dangling); (c) none. Not chosen under the delegation; the corpus decoders needing setters stay blocked until the human decides.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session: 2026-11-21, planning
 - Planned from the Go by Example run; design doc(s), plan and tasks written; approved by the human.
+
+### Session: 2026-12-05, planning (delegated)
+- Corpus reflect survey (toml, yaml.v3, mapstructure, go-querystring, pflag, logfmt, lo); 0038 amendment A1-A5; plan moved to active; tasks rewritten (T1-T9).
