@@ -14,20 +14,38 @@ interface, the interface itself declares which methods may mutate.
 
 ## Declaring interfaces
 
+User code (Go since M53) declares interfaces as Go does. The translator
+marks a method **mutating** when an implementation in the package
+writes its receiver; `//gbc:mut` marks one whose implementations are
+in other packages (0040, M48 T12):
+
 ```go
 type Shape interface {
-	Area() float64             // shared: callable through any interface value
-	Scale(mut, f float64)      // mutating: needs exclusive access
+	Area() float64 // shared: callable through any interface value
+	//gbc:mut
+	Scale(f float64) // mutating: needs exclusive access
 }
+
 type Named interface {
-	Shape                      // embedding
+	Shape // embedding
 	Name() string
 }
+```
+
+`gbc translate` reports the inferred GBC form, which is what the rules
+below are stated in:
+
+```
+main.go:3: type Shape interface { Area() float64; Scale(mut, f float64) }
+main.go:9: type Named interface { Shape; Name() string }
 ```
 
 * A method is **mutating** if its parameter list starts with the marker
   `mut`: `Inc(mut)`, `Scale(mut, f float64)`, or `Write(_ mut, p view[byte]) int`.
   The marker is valid Go syntax, so the standard parser keeps working.
+  (Since M53 the marker is written by hand only in the escape-hatch
+  dialect, a `//go:build gbc` file; Go input gets it from inference or
+  `//gbc:mut`.)
 * Embedded interfaces contribute their methods; duplicate names with
   different signatures are errors. Type-set elements (`~int`, unions) are
   unsupported (since M21 they are allowed in constraints only,
@@ -134,18 +152,20 @@ Failed assertions panic with
 
 ## Examples
 
-Accepted:
+Accepted (Go):
 
 ```go
 type Shape interface {
 	Area() float64
-	Scale(mut, f float64)
+	Scale(f float64) // mutating: inferred from (*Circle).Scale
 }
-type Circle struct{ R float64 }
-func (c ref[Circle]) Area() float64      { return 3 * c.R * c.R }
-func (c mut[Circle]) Scale(f float64)    { c.R *= f }
 
-func total(shapes view[Shape]) float64 {
+type Circle struct{ R float64 }
+
+func (c *Circle) Area() float64   { return 3 * c.R * c.R }
+func (c *Circle) Scale(f float64) { c.R *= f }
+
+func total(shapes []Shape) float64 {
 	t := 0.0
 	for i := range shapes {
 		t += shapes[i].Area()
@@ -153,23 +173,64 @@ func total(shapes view[Shape]) float64 {
 	return t
 }
 
-func grow(s mut[Shape]) { s.Scale(2) }
+func grow(s Shape) { s.Scale(2) }
+
+func area(s Shape) float64 { return s.Area() }
 
 func main() {
 	shapes := []Shape{&Circle{1}, &Circle{2}}
-	grow(mut(shapes[0]))
+	grow(shapes[0])
 	c := Circle{3}
-	var r ref[Shape] = &c            // borrowed, no allocation
-	fmt.Println(total(shapes[:]), r.Area())
-	if k, ok := shapes[1].(Circle); ok {
+	fmt.Println(total(shapes), area(&c)) // &c: borrowed, no allocation
+	if k, ok := shapes[1].(*Circle); ok {
 		fmt.Println(k.R)
 	}
 }
 ```
 
-Rejected:
+`gbc run` prints `24 27` and `2`, as `go run` does. `gbc translate
+-emit-gbc` prints the inferred form:
 
 ```go
+type Shape interface {
+	Area() float64
+	Scale(mut, f float64)
+}
+
+func (c ref[Circle]) Area() float64   { return 3 * c.R * c.R }
+func (c mut[Circle]) Scale(f float64) { c.R *= f }
+
+func total(shapes view[Shape]) float64 { ... }
+func grow(s mut[Shape]) { s.Scale(2) }
+func area(s ref[Shape]) float64 { return s.Area() }
+
+func main() {
+	shapes := []Shape{&Circle{1}, &Circle{2}}
+	grow(mut(shapes[0]))
+	c := Circle{3}
+	fmt.Println(total(shapes[:]), area(&c))
+	...
+}
+```
+
+Rejected (Go; `gbc check`): an owned interface value cannot hold a
+pointer into a value owned elsewhere.
+
+```go
+c := Circle{1}
+shapes := []Shape{&c}
+// main.go:17:20: error[translate]: cannot translate: cannot use &c (type ref[Circle]) as Shape value in slice literal: an owned interface value cannot be made from a reference; use ref[Shape] / mut[Shape], or move a box; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
+```
+
+Go input boxes a value stored in an interface (`var s Shape =
+Circle{1}`) and lowers a value receiver to a `ref` receiver, so the
+first and third rules below show only in the escape-hatch dialect (a
+`//go:build gbc` file), as do borrowed interface variables, which Go
+input gets only as parameters:
+
+```go
+//go:build gbc
+
 var s Shape = Circle{1}   // error[type]: interface values own a heap value; use &Circle{...}
 func f(r ref[Shape]) { r.Scale(2) } // error[mutability]: mutating method through shared ref
 type Bad struct{ s string }
@@ -178,6 +239,8 @@ c := Circle{1}
 r := ref[Shape](&c)
 c.R = 2                   // error[borrow]: c is borrowed
 ```
+
+(docs/limitations.md, "Go input cannot state these GBC constructs".)
 
 ## Representation
 

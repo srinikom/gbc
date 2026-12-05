@@ -19,7 +19,9 @@ exactly like `ref`/`mut`. Owned sub-slices are obtained explicitly with
 Existing Go programs reach GBC through the source translator
 (`gbc translate`, M14, 0016), which rewrites `[]T` parameters that are only read or written in
 place into `view[T]`/`mutview[T]`. Direct Go compatibility of view-using code
-is therefore not a goal.
+is therefore not a goal. Since M53 that translation is how user code is
+compiled: Go source, with `view[T]` written by hand only in the
+escape-hatch dialect (0040; examples below).
 
 ## Types
 
@@ -94,10 +96,16 @@ reference, or `*v` for a view), shared for `view` and exclusive for
 
 ## Examples
 
-Accepted:
+Since M53 user code is Go: a function takes `[]T`, and the translator
+infers `view[T]` for a parameter that is only read, `mutview[T]` for one
+written in place, and a view result that borrows from its parameter
+(0016, 0025). `view[T]` and `mutview[T]` are written by hand only in the
+escape-hatch dialect (a `//go:build gbc` file, 0040 decision 5).
+
+Accepted (Go):
 
 ```go
-func sum(v view[int]) int {
+func sum(v []int) int { // view[int]: only read
 	t := 0
 	for _, x := range v {
 		t += x
@@ -105,48 +113,88 @@ func sum(v view[int]) int {
 	return t
 }
 
-func fill(m mutview[int], x int) {
+func fill(m []int, x int) { // mutview[int]: written in place
 	for i := range m {
 		m[i] = x
 	}
 }
 
-func tail(v view[int]) view[int] { return v[1:] }
+func tail(v []int) []int { return v[1:] } // borrows from v
 
 func main() {
 	s := []int{1, 2, 3, 4}
-	fmt.Println(sum(s[1:3]))      // 5
-	fill(mut(s[2:]), 0)            // s == [1 2 0 0]
-	fmt.Println(tail(s[:]))        // [2 0 0]
-	part := clone(s[:2])           // owned []int
-	n := copy(mut(s[2:]), part)    // s == [1 2 1 2]
+	fmt.Println(sum(s[1:3]))          // 5
+	fill(s[2:], 0)                    // s == [1 2 0 0]
+	fmt.Println(tail(s))              // [2 0 0]
+	part := append([]int{}, s[:2]...) // an owned copy
+	n := copy(s[2:], part)            // s == [1 2 1 2]
 	fmt.Println(n, s)
 }
 ```
 
-Rejected:
+`gbc run` prints `5`, `[2 0 0]` and `2 [1 2 1 2]`, as `go run` does.
+`gbc translate -emit-gbc` prints the inferred form:
 
 ```go
+func sum(v view[int]) int { ... }
+func fill(m mutview[int], x int) { ... }
+func tail(v view[int]) view[int] { return v[1:] }
+
+func main() {
+	s := []int{1, 2, 3, 4}
+	fmt.Println(sum(s[1:3]))
+	fill(mut(s[2:]), 0)
+	fmt.Println(tail(s[:]))
+	part := append([]int{}, s[:2]...)
+	n := copy(mut(s[2:]), part[:])
+	fmt.Println(n, s)
+}
+```
+
+Rejected (Go; `gbc check` output, each in its own `main`):
+
+```go
+s := []int{1, 2, 3}
 v := s[1:]
-s = append(s, 5)      // error[borrow]: cannot assign to s because it is borrowed
+s = append(s, 5)
 fmt.Println(v)
+// main.go:8:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; copy the view with clone(...) or reorder)
+
+s := []int{1, 2, 3, 4}
+a := s[:2]
+b := s[2:]
+a[0] = b[0]
+// main.go:8:7: error[translate]: cannot translate: cannot borrow s as shared because it is also borrowed as mutable
+
+func bad() []int {
+	s := []int{1}
+	return s[:]
+}
+// main.go:7:9: error[translate]: cannot translate: cannot use s[:] (type view[int]) as type []int in return statement; a sub-slice borrows its slice in GBC (add //gbc:clone above line 7 to copy it, which changes behavior if either is modified afterwards)
+
+s := []int{1, 2, 3}
+v := s[1:]
+v = append(v, 1)
+// main.go:8:13: error[translate]: cannot translate: cannot append to a view: v borrows a fixed window of a slice; append to the owning slice, or clone(...) it first
+```
+
+Two rules apply only to views written by hand, in the escape-hatch
+dialect (Go has no read-only slice, and a Go struct's slice field owns
+it unless the struct is `//gbc:borrows`, 0025):
+
+```go
+//go:build gbc
 
 v := s[:]
-v[0] = 1              // error[mutability]: cannot assign to v[_]: v is a shared view
+v[0] = 1 // error[mutability]: cannot assign to v[_]: v is a shared view
 
-a := mut(s[:2])
-b := mut(s[2:])       // error[borrow]: cannot borrow s as mutable more than once at a time
-a[0] = b[0]
-
-func bad() view[int] {
-	s := []int{1}
-	return s[:]       // error[lifetime]: cannot return a reference to local variable s
-}
-
-type T struct{ v view[int] } // error[unsupported]: reference types cannot be stored in a struct field
-
-v = append(v, 1)      // error[type]: cannot append to a view
+type T struct{ v view[int] }
+// error[unsupported]: reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a struct field unless the struct declares lifetime parameters (type S[a lifetime] struct{ f ref[T, a] })
 ```
+
+(`gbc check -lang=gbc`; the dialect and the constructs Go input cannot
+state: docs/limitations.md, "Go input cannot state these GBC
+constructs".)
 
 ## Ownership invariants
 

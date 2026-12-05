@@ -90,7 +90,7 @@ fib = func(n int) int {
 }
 ```
 
-(or `var f *func(...)` with `f = &func...`), calls of `fib` directly in the
+(or, in the escape-hatch dialect, `var f *func(...)` with `f = &func...`), calls of `fib` directly in the
 literal's body call the closure itself: they are not a capture of `fib`, so
 `fib` is not read before it is initialized and the closure does not borrow
 itself. This applies when `fib` is declared with `var` and no value and is
@@ -101,8 +101,8 @@ it captures them mutably, so no conflicting loan may be live across it:
 
 ```go
 walk = func(n int) {
-	r := mut(total)
-	walk(n - 1)        // error[borrow]: cannot call walk while total is borrowed (walk captures it mutably)
+	r := &total
+	walk(n - 1) // main.go:13:3: error[translate]: cannot translate: cannot call walk while total is borrowed (walk captures it mutably)
 	*r++
 }
 ```
@@ -145,14 +145,48 @@ M20 (0022-defer-loops.md).
 
 ## Examples
 
-Accepted:
+Since M53 user code is Go: a closure is written `func(...) {...}`, and
+the translator infers an owning closure (`&func`, type `*func(...)`)
+where the value escapes: it is returned, stored in a field or element,
+or started with `go`. `&func` and `*func` are written by hand only in the
+escape-hatch dialect (a `//go:build gbc` file, 0040 decision 5).
+
+Accepted (Go):
 
 ```go
-func apply(v mutview[int], f func(int) int) {
+func apply(v []int, f func(int) int) {
 	for i := range v {
 		v[i] = f(v[i])
 	}
 }
+
+func counter() func() int {
+	n := 0
+	return func() int { n++; return n } // escapes: an owning closure
+}
+
+func main() {
+	k := 3
+	s := []int{1, 2, 3}
+	apply(s, func(x int) int { return x * k }) // borrows k
+	total := 0
+	add := func(x int) { total += x } // borrows total mutably
+	add(1)
+	add(2)
+	fmt.Println(total) // ok: add is dead
+	next := counter()
+	next()
+	fmt.Println(next())                           // 2
+	defer func() { fmt.Println("exit", total) }() // sees the final total
+	total = 100
+}
+```
+
+`gbc run` prints `3`, `2` and `exit 100`. `gbc translate -emit-gbc`
+prints the inferred form:
+
+```go
+func apply(v mutview[int], f func(int) int) { ... }
 
 func counter() *func() int {
 	n := 0
@@ -160,46 +194,62 @@ func counter() *func() int {
 }
 
 func main() {
-	k := 3
-	s := []int{1, 2, 3}
-	apply(mut(s[:]), func(x int) int { return x * k }) // borrows k
-	total := 0
-	add := func(x int) { total += x }                   // borrows total mutably
-	add(1)
-	add(2)
-	fmt.Println(total)                                   // ok: add is dead
-	next := counter()
-	next()
-	fmt.Println(next())                                  // 2
-	defer func() { fmt.Println("exit", total) }()        // sees the final total
-	total = 100
+	...
+	apply(mut(s[:]), func(x int) int { return x * k })
+	...
 }
 ```
 
-Rejected:
+Rejected (Go; `gbc check` output, each in its own `main`):
 
 ```go
 total := 0
 add := func(x int) { total += x }
-total = 5          // error[borrow]: cannot assign to total because it is borrowed
+total = 5
 add(1)
+// main.go:8:10: error[translate]: cannot translate: cannot assign to total because it is borrowed; a view or borrow of total is still used later (Go shares the data; copy the view with clone(...) or reorder)
 
 var f func()
 {
 	x := 1
-	f = func() { fmt.Println(x) } // error[lifetime]: x does not live long enough
+	f = func() { fmt.Println(x) }
 }
 f()
+// main.go:9:7: error[translate]: cannot translate: x does not live long enough
 
-type H struct{ cb func() }      // error[unsupported]: reference types cannot be stored in a struct field
+type H struct{ cb func() } // a stored closure owns its captures
+
+s := []string{"a"}
+h := H{func() { fmt.Println(s) }} // s moves into the closure
+h.cb()
+fmt.Println(s)
+// main.go:11:2: error[translate]: cannot translate: s is used after it was moved (at line 9); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 9 to copy here, which changes behavior if a copy is modified)
+```
+
+In the escape-hatch dialect the closure kinds are written by hand, and
+two more rules show (Go input stores a `func` field as an owning
+closure, and lowers `return name` in a closure without a move):
+
+```go
+//go:build gbc
+
+type H struct{ cb func() }
+// error[unsupported]: reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a struct field unless the struct declares lifetime parameters (type S[a lifetime] struct{ f ref[T, a] })
 
 s := []string{"a"}
 g := &func() { fmt.Println(s) } // s moved into the closure
 fmt.Println(s)                  // error[move]: use of moved value: s
 
 name := "x"
-h := func() string { return name } // error[move]: cannot move captured variable name out of a borrowing closure
+h := func() string { return name }
+// error[move]: cannot move captured variable name out of a borrowing closure (it may be called again); use clone(name)
 ```
+
+(`gbc check -lang=gbc`.)
+
+(The dialect and the constructs Go input cannot state, such as owning
+closures inference does not see escape: docs/limitations.md, "Go input
+cannot state these GBC constructs".)
 
 ## Ownership invariants
 
