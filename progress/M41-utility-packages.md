@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T9 (log), T11 (fmt %E %G %p) done. Next: T10 (log/slog); T4 (regexp) is taken after T5-T11 for its size.
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T9 (log), T10 (log/slog), T11 (fmt %E %G %p) done. Next: T4 (regexp), then T12 (flips, docs, corpus).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -18,6 +18,8 @@
 - 2026-12-05 (T8): flag's Ptr[T] is constrained to the flag kinds' type set (Get clones; T any cannot); Go's behaviour of storing the parsed value (0 or the range limit) when Set fails is kept; the command-line set is unexported (no CommandLine/Usage/SetOutput), with usage text on standard error.
 
 - 2026-12-05 (T9): log.Logger is Logger[a] borrowing its io.Writer (as bufio.Writer), written in GBC in a gbc-tagged file; the standard logger writes to os.Stderr only (log.SetOutput/Writer/Default not provided: the global cannot own os.Stdout); Llongfile prints the call site's base name.
+
+- 2026-12-05 (T10): slog Values are plain data formatted when made (no Value owns an interface; JSON writes other types as strings); no Handler interface: NewTextHandler/NewJSONHandler return a Handler[a] borrowing the writer; the default logger writes through log's standard logger; ReplaceAttr/AddSource/SetDefault/LogValuer not provided.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -46,3 +48,4 @@
 - T8: flag in Go (Go's parsing, errors and usage text) with a gbc-tagged Ptr[T] over arc[mutex[T]]; translator lowering in internal/translate/flagptr.go (*p -> Get/Set, XxxVar(&v) -> v.Share(), bound v -> handle) with reports for other uses; Go by Example command-line-flags and -subcommands match Go. Note: Go evaluates `*i` in `Println(f(), *i, g())` after the calls (unspecified order); the test avoids relying on it.
 - T11 (taken before T9-T10: independent and small): %E/%G and %p; operand-role markers in fmtCall were letters ('E' marked the %w operand), now constants.
 - T9: log matched Go first time once Sprint results were bound to variables (a call result cannot be borrowed in place in GBC syntax). Translator gap found: a slice literal passed to `...any` of a non-fmt function (log's Printf) is rejected ("interface values own a heap value"); documented in limitations.
+- T10: log/slog matched Go byte for byte on the differential program after GBC-syntax fixes (type-switch bindings are references; strconv.Append* are not in GBC's strconv; a method of a struct cannot take its own field by value while borrowed: openGroups made a function). Translator gap (decision needed, not soundness-critical): a struct value converted to an interface outside fmt (slog.Int(...) among Info's ...any) is rejected; Go copies the struct, so boxing a clone would be faithful only for structs without owned pointers.

@@ -371,6 +371,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   `...any` parameter of a function other than fmt's (`l.Printf("%v",
   []int{1})`) is not translated ("interface values own a heap
   value"): format it with `fmt.Sprint` first.
+  `log/slog`: an `Attr` (`slog.Int(...)`, `slog.Group(...)`) cannot be
+  passed among the `...any` arguments of `Info`, `With` and the others
+  from Go source (the same struct-to-interface limit; use `LogAttrs`).
+  No `Handler` interface or custom handlers, `ReplaceAttr`, `AddSource`,
+  `Default`/`SetDefault` or `LogValuer`; values of other types are
+  formatted with `%+v` and written by the JSON handler as strings
+  (Go: `json.Marshal`, e.g. an object for a struct).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

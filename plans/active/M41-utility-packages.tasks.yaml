@@ -131,8 +131,16 @@ tasks:
     deps: [T9]
     acceptance:
       - "differential test vs Go for the text and JSON handlers (time removed with ReplaceAttr or compared by shape)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/log/slog: value.go and handler.go (Go, lowered: Level with String/offsets, Kind, Value as plain data, Attr and constructors, text quoting, JSON escaping and float format, the text/JSON/default record formats with With attributes and groups) and handler_gbc.go (GBC: AnyValue/Any/Group and Go's argsToAttr over the borrowed ...any, Leveler, HandlerOptions{Level}, Handler[a] borrowing its writer from NewTextHandler/NewJSONHandler, Logger[a] with Debug/Info/Warn/Error/Log/LogAttrs/With/WithGroup/Enabled/Handler, default-logger functions through log.Output, SetLogLoggerLevel); log/slog in stdlib/lower Packages and the translator's stdPkgs; TestLoweredCurrent ok"
+      - "TestStdDifferentialSlog (internal/driver/stdlib_godiff_slog_test.go): ok; text and JSON handlers on os.Stdout and a bytes.Buffer, HandlerOptions.Level filtering, With + WithGroup (text and JSON, empty groups), LogAttrs with Int/String/Group, !BADKEY, quoting/escaping, float/bool/duration/error/uint values, level names with offsets, default logger with SetLogLoggerLevel; times compared by shape (ReplaceAttr is not provided), everything else byte for byte"
+      - "Go by Example logging: manifest rejected:M41 -> shape; GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/^logging$': PASS"
+      - "not provided (0037 'As implemented (T10)', limitations): Handler interface/custom handlers, ReplaceAttr, AddSource, Default/SetDefault, LogValuer; Attr values among ...any arguments from Go source (translator: struct to interface outside fmt, M42) - LogAttrs covers Attrs"
+      - "make sanitize RUN='TestStdDifferentialSlog|TestStdDifferentialLog': ok; go test ./internal/translate ./stdlib/lower: ok; gofmt -l empty; go vet ./internal/... ./stdlib/... clean; roadmap check ok; full make check: coordinator, on merge"
+      - "docs: 0014 log/slog row, 0037 'As implemented (T10, log/slog)', limitations (slog), testing.md (TestStdDifferentialSlog)"
   - id: T11
     description: "fmt %E and %G, and %p on reference-like values (0037 decision 5)"
     deps: []

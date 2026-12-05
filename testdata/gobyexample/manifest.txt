@@ -59,7 +59,7 @@ if-else ok
 interfaces ok
 json go-fails
 line-filters ok stdin=hello\ngo by example\n
-logging rejected:M41-utility-packages
+logging shape
 maps ok
 methods ok
 multiple-return-values ok

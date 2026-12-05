@@ -276,6 +276,19 @@ decisions above change as follows; the rest stands.
   owned `io.Writer` in a global would need `os.Stdout` moved). The
   logging functions are call-site functions; `Llongfile` prints the
   same base name as `Lshortfile`, and `Output`'s calldepth is ignored.
+  *As implemented (T10, log/slog):* a `Value` is plain data (kind,
+  scalar, time or group); a value of any other type is formatted when
+  the attribute is made (`%+v`, an error's message), so no `Value` owns
+  an interface, and the JSON handler writes such values as strings
+  where Go would call `json.Marshal`. There is no `Handler` interface:
+  `NewTextHandler`/`NewJSONHandler` return a `Handler[a]` borrowing the
+  writer and `slog.New` takes it, so custom handlers, `ReplaceAttr`,
+  `AddSource` and `SetDefault` (a global cannot hold a borrowing
+  logger) are not provided; the default logger's functions write
+  through `log`'s standard logger as Go's do. Go source cannot yet pass
+  an `Attr` (a struct) as one of the `...any` arguments of `Info` and
+  the others: the translator rejects struct values converted to
+  interfaces outside `fmt` (M42); `LogAttrs` takes `...Attr` and works.
 * **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
   reference-like values only). *As implemented (T11):* `%p` takes a
   box, reference, `rc`/`arc`, slice or view (its elements), map or
