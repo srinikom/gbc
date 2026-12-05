@@ -1,13 +1,9 @@
 # Progress: M53-retire-gbc-syntax
 
 ## Current State  (rewritten each session)
-- All tasks T1-T8 done (2026-12-04). Implementation complete; next: close-out in a planning session.
-- Decisions needed (human), for the close-out or a later plan:
-  1. T7 step 2: when untagged GBC syntax becomes an error.
-  2. T6 "fixture counts unchanged": met for annotations (756) and run/sched/pkgs counts; fail files went 100 -> 118 by splitting GBC-syntax-rule parts into gbcsyntax (confirm).
-  3. Directive candidates found by T6/T8 (docs/limitations.md): sharing a captured variable between closures (now rejected, no directive), consuming value receivers (//gbc:recv own), function types with borrowed parameters/results, //gbc:borrows and //gbc:result on generics, borrows of map entries, reference variables declared before assignment, guards held across statements.
-  4. Bugs left for maintenance (progress/maintenance.md, 2026-12-04 entries): //gbc:move silently ignored on a ref parameter, gbc run cannot pass program arguments, Go-input messages suggesting GBC syntax, and others.
-- Doc-example verification scripts (T8) are in the session scratchpad only (t8a/check.py, t8b/check.sh): not kept in the repo.
+- All tasks T1-T8 done (2026-12-04); T7 step 2 as opt-in -strict (215784c). Implementation complete; next: close-out in a planning session.
+- Decided at review (human, 2026-12-04; Decisions): step 2 stays opt-in; T6 counts accepted; closure sharing queued as M56.
+- Still open for the close-out: the other directive candidates (consuming value receivers, function types with borrowed parameters/results, borrows on generics, map-entry borrows, reference variables declared before assignment, guards held across statements); the maintenance backlog in progress/maintenance.md; whether to keep the T8 doc-example verification scripts (session scratchpad only).
 
 ## Decisions needed (human)
 1. Approve, change or reject P1-P8. T2 is one sub-task per approved directive, as in M48.
@@ -15,6 +11,7 @@
 3. Whether `Drop` without a directive (P3) is a bug to fix now (0040 says a class-2 divergence needs a directive) or waits for T2.
 - 2026-12-04 (human, answering T2's P4 decision needed): option (b): named lifetimes leave M53; fixtures needing them stay gbc-tagged; the checker's per-field lifetimes and the directives are queued as M55-per-field-lifetimes (translator draft saved in docs/drafts/).
 - 2026-12-04 (human): plan change requests approved and recorded in the plan's table: maps (T3), context and bufio (T4) stay GBC; the earlier T2/T6 (P1-P8) change recorded too. stdlib/AGENTS.md updated as proposed.
+- 2026-12-04 (human, review after T8): T7 step 2 stays opt-in (-strict makes untagged GBC syntax an error; the default error waits for a later milestone, once the directive gaps close). T6 "fixture counts unchanged" accepted as met: expected errors (756) and run/sched/pkgs counts unchanged; fail files 100 -> 118 by splitting under P7. Sharing a captured variable between closures: queued as plans/queued/M56-shared-captures.md.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q2).

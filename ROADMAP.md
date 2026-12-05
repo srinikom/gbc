@@ -25,6 +25,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M45-sentinel-reexport](plans/queued/M45-sentinel-reexport.md): Error globals from other sentinels. User packages may initialize an error global from another package-level sentinel (var ErrX = io.EOF), keeping its identity, as the standard library does since M40
 - [M54-program-header-split](plans/queued/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and their imports' (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
 - [M55-per-field-lifetimes](plans/queued/M55-per-field-lifetimes.md): Per-field lifetimes in borrowing structs. The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land
+- [M56-shared-captures](plans/queued/M56-shared-captures.md): Captured variables shared between closures in Go source. A //gbc: directive (likely //gbc:shared on a captured variable) lets Go code share a captured variable that changes between closures, goroutines and the enclosing function, which Go input cannot express since the translator started rejecting it (2026-12-04)
 
 ## Done
 

@@ -105,7 +105,7 @@ tasks:
     evidence:
       - "warning (step 1, c06d85d): a root-package file with GBC syntax outside a //go:build gbc file compiles with one warning[gbc-syntax] per file at its first GBC-only construct (translate.GBCSyntaxUses), pointing to //gbc: directives or a gbc-tagged twin; gbc check/build/run/emit-c/ir, -lang=auto and -lang=gbc; TestGBCSyntaxWarning (internal/gosrc): warning per file in file order (ref, &literal, mut), with and without -lang=gbc"
       - "silenced warning: -gbc-syntax (TestGBCSyntaxWarning); none for a gbc-tagged file, for Go input with a gbc-tagged twin (testdata/gosrc/detect/mixed), or for GBC input in plain Go syntax; bench/run.sh and bench/translate.sh pass -gbc-syntax"
-      - "(step 2) error: not done; T7's description makes step 2 the human's call (a later task or milestone): decision needed, recorded in progress/M53"
+      - "(step 2) error (215784c): with -strict the deprecation is an error[gbc-syntax] and the build fails; -gbc-syntax still allows it; TestGBCSyntaxStrict (internal/gosrc); the default stays a warning (human, 2026-12-04: keep the error opt-in until the directive gaps close; making it the default is a later milestone); make check at 215784c: green (rc=0, 2026-12-04)"
       - "docs: 0040 'Untagged GBC syntax is deprecated (M53 T7, step 1)', README, docs/limitations.md (root package only; not yet an error), docs/testing.md"
       - "make check at c06d85d: green (rc=0, 2026-12-04)"
   - id: T8
