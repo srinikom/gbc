@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gbc/internal/driver"
+	"gbc/internal/gomod"
 	"gbc/internal/gosrc"
 )
 
@@ -82,6 +83,7 @@ func testPackage(dir string, opts Options) bool {
 		return false
 	}
 	defer l.Remove()
+	gomod.WithTests(l.Root) // the tests' imports may be required only by them
 	co := opts.Compile
 	co.Lang, co.Cache = "go", opts.Cache
 	res := gosrc.Compile([]string{l.Main}, co)

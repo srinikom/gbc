@@ -233,6 +233,16 @@ func TestGbcTestPackageShapes(t *testing.T) {
 	})
 }
 
+// TestGbcTestTestDeps (maintenance, 2026-12-04): a module required only
+// by the tests (testdata/gotest/testdep, example.com/check through a
+// local replace) resolves under gbc test as under go test; the graph of
+// other builds is unchanged (gomod.WithTests).
+func TestGbcTestTestDeps(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/testdep", []goTestCase{
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+	})
+}
+
 // benchMeasures matches a benchmark result's measurements; benchCount
 // its iteration count (the field after the name).
 var (

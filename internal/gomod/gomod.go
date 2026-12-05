@@ -64,8 +64,24 @@ func HasRequires(gomod []byte) bool {
 
 var (
 	mu    sync.Mutex
-	cache = map[string]*result{} // by module root and go.mod/go.sum hash
+	cache = map[string]*result{} // by module root, test mode and go.mod/go.sum hash
+	tests = map[string]bool{}    // module roots whose graph includes their tests' imports
 )
+
+// WithTests makes Load include the packages the module's tests import
+// (go list -test), for the module rooted at root: gbc test builds a
+// package's tests, whose imports may be required only by them (M52 T11;
+// maintenance, 2026-12-04). Other builds keep the graph of the module's
+// non-test packages.
+func WithTests(root string) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return
+	}
+	mu.Lock()
+	tests[abs] = true
+	mu.Unlock()
+}
 
 type result struct {
 	g   *Graph
@@ -73,7 +89,7 @@ type result struct {
 }
 
 // Load resolves the packages reachable from the main module rooted at
-// root (go list -e -deps ./...). Results are cached per process, keyed by
+// root (go list -e -deps ./..., with -test after WithTests(root)). Results are cached per process, keyed by
 // the root and the contents of its go.mod, go.sum and vendor/modules.txt.
 func Load(root string) (*Graph, error) {
 	abs, err := filepath.Abs(root)
@@ -87,19 +103,25 @@ func Load(root string) (*Graph, error) {
 		fmt.Fprintf(h, "\x00%s\x00%d\x00", n, len(b))
 		h.Write(b)
 	}
-	key := string(h.Sum(nil))
 	mu.Lock()
 	defer mu.Unlock()
+	withTests := tests[abs]
+	fmt.Fprintf(h, "\x00tests=%v", withTests)
+	key := string(h.Sum(nil))
 	if r, ok := cache[key]; ok {
 		return r.g, r.err
 	}
-	g, err := list(abs)
+	g, err := list(abs, withTests)
 	cache[key] = &result{g, err}
 	return g, err
 }
 
-func list(root string) (*Graph, error) {
-	cmd := exec.Command("go", "list", "-e", "-deps", "-json=ImportPath,Dir,Standard,Module,Error", "./...")
+func list(root string, withTests bool) (*Graph, error) {
+	args := []string{"list", "-e", "-deps", "-json=ImportPath,Dir,Standard,Module,Error"}
+	if withTests {
+		args = append(args, "-test")
+	}
+	cmd := exec.Command("go", append(args, "./...")...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOPROXY=off", "GOFLAGS="+goflags())
 	var stderr bytes.Buffer
@@ -120,6 +142,9 @@ func list(root string) (*Graph, error) {
 			break
 		} else if err != nil {
 			return nil, fmt.Errorf("resolving the dependencies of %s: go list output: %v", root, err)
+		}
+		if strings.Contains(p.ImportPath, " [") || strings.HasSuffix(p.ImportPath, ".test") {
+			continue // -test: a package recompiled for a test, or a test binary
 		}
 		if _, dup := g.Packages[p.ImportPath]; !dup {
 			g.Order = append(g.Order, p.ImportPath)
