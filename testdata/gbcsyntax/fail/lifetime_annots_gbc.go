@@ -3,8 +3,10 @@
 package main
 
 // Split from fail/lifetime_annots.go (M53 T6): the callee side, whose
-// signatures name lifetimes (two lifetimes, results and stores tied to
-// one of several parameters: M55 named lifetimes; lifetime syntax); a
+// signatures name lifetimes (results and stores tied to one of several
+// parameters: Go input names a lifetime only through //gbc:result or a
+// //gbc:lifetime field, and the translator then gives every parameter
+// the lifetime its use needs, so these rejections have no Go form); a
 // borrowing struct declared without a value (var it Iter: in Go input
 // the translator requires its fields set); and results that are
 // references of interface methods and closures, which Go func and

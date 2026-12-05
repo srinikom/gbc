@@ -31,8 +31,8 @@ Since M53, GBC syntax is an escape hatch
 * What needs the hatch today: function types with borrowed parameters
   or results, consuming receivers, borrows of map entries, generic code
   that returns a borrow, `cell` without `rc`, guards held across
-  statements, `rwmutex` shared through `arc`, `cloneable` interfaces,
-  two independent lifetimes in one struct. The full list is in
+  statements, `rwmutex` shared through `arc`, `cloneable` interfaces.
+  The full list is in
   [docs/limitations.md](limitations.md) ("Go input cannot state these
   GBC constructs").
 
@@ -69,7 +69,9 @@ read-only one").
 |---|---|---|---|
 | `func F[a lifetime](x ref[T, a], y ref[T]) ref[T, a]` | a named lifetime: the result borrows only from the arguments that carry `a` | `//gbc:result borrows(x)` | [0008](design/0008-lifetimes.md) |
 | `ref[T, a]`, `mut[T, a]`, `view[T, a]`, `mutview[T, a]` | a reference valid for lifetime `a`; without the second argument the lifetime is elided (the result borrows from every reference argument) | inferred | 0008 |
-| `type N[a lifetime] struct{ s view[int, a] }` | a borrowing struct: its reference fields must name a lifetime; used as `N[a]` or plain `N` | `//gbc:borrows` (one lifetime; two independent lifetimes are queued as M55) | 0008 |
+| `type N[a lifetime] struct{ s view[int, a] }` | a borrowing struct: its reference fields must name a lifetime; used as `N[a]` or plain `N` | `//gbc:borrows` | 0008 |
+| `type P[a, b lifetime] struct{ k view[byte, a]; v view[byte, b] }` | two independent lifetimes: each field lends only for its own (one loan set per lifetime) | `//gbc:borrows a b` with `//gbc:lifetime a` on each borrowing field | [0049](design/0049-per-field-lifetimes.md) |
+
 | `func (it mut[N[a]]) Next() (ref[int, a], bool)` | methods take lifetimes from the receiver type; a result naming only the pointee's lifetime borrows what the struct borrows, not the struct | inferred | 0008 |
 | `func F[T C, a lifetime]`, `type G[T any, a lifetime] struct{...}` | lifetimes on generic declarations, after the type parameters | no Go form | [0026](design/0026-borrowing-generics.md) |
 

@@ -954,7 +954,7 @@ What stays in GBC syntax, and why:
   * a mutable type-switch binding;
   * a type parameter that must stay `any` without a move;
   * `fmt` function values;
-  * two independent lifetimes (M55).
+  * (two independent lifetimes: Go form since M55, `//gbc:borrows k v`).
 * Writes to package-level variables, which Go input lowers (an atomic)
   or the translator rejects itself: `globalborrow`'s read-only rules.
 

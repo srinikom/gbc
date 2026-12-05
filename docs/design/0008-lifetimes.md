@@ -69,8 +69,8 @@ func pick(x, y *S) *S { return x }
 ```
 
 Writing lifetimes by hand is the escape-hatch dialect (a `//go:build
-gbc` file), needed where no directive applies: two independent
-lifetimes in one struct (M55), lifetimes on generic functions and types,
+gbc` file), needed where no directive applies: lifetimes on generic
+functions and types,
 function types and interface methods returning references
 (docs/limitations.md, "Go input cannot state these GBC constructs").
 

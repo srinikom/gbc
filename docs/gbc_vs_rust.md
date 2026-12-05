@@ -77,7 +77,7 @@ close to Rust's:
 
 Unlike Rust, there are no references as type arguments (`Vec<&'a T>`),
 no `Option`/`Result` enums and no traits; a borrowing struct has one
-lifetime (two are queued as M55).
+lifetime unless `//gbc:borrows k v` names several (M55).
 
 ## Where it differs
 
@@ -123,9 +123,11 @@ lifetime (two are queued as M55).
 Borrows (`&x`, sub-slices, borrowing closures) can be locals,
 parameters and results, and fields of borrowing structs
 (`//gbc:borrows`), but not slice or map elements or box contents. A
-borrowing struct has one lifetime: two independent ones (Rust's
-`struct S<'a, 'b>`) are queued as M55. Rust lets `&'a T` appear
-anywhere a lifetime allows.
+borrowing struct has one lifetime, or several named ones (Rust's
+`struct S<'a, 'b>`: `//gbc:borrows a b` with `//gbc:lifetime` on each
+field, M55), each tracked separately; there are no outlives bounds
+(`'b: 'a`). Rust lets `&'a T` appear anywhere a lifetime allows.
+
 
 ### Closures
 

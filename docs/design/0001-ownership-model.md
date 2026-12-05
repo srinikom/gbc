@@ -68,8 +68,8 @@ stored in arrays, slices, maps, boxes, owned interfaces or other references
 Lifetime annotations are described in `0008-lifetimes.md`. In Go
 source, a pointer to a local or an element cannot be stored in a slice,
 a map or a box, and a struct whose pointer or slice fields borrow is
-marked `//gbc:borrows`; its lifetime is inferred (one per struct;
-independent lifetimes are queued as M55).
+marked `//gbc:borrows`; its lifetime is inferred (one per struct, or
+several named with `//gbc:borrows k v` and `//gbc:lifetime k`, 0049).
 
 ## 2. Moves
 

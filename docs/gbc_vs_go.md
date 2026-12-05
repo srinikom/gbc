@@ -335,8 +335,10 @@ type Tokenizer struct {
 
 Go has nothing like lifetime parameters; gbc infers them from the
 directive and the constructors, and the borrow checker follows them
-across calls (`docs/directives.md` has the full example). A struct with
-two independent lifetimes cannot be written in Go input yet (M55).
+across calls (`docs/directives.md` has the full example). A struct
+borrowing from two sources names a lifetime for each
+(`//gbc:borrows k v`, `//gbc:lifetime k` on each field, M55), and a
+field's data then keeps only its own source borrowed.
 
 ## 4. Maps
 
@@ -856,9 +858,10 @@ What needs the escape hatch today: function types with borrowed
 parameters or results, methods that consume their receiver, borrows on
 generic functions and types, `rwmutex` values shared through `arc`,
 borrows of map entries, `cloneable` interfaces, reference variables
-declared before they are assigned, guards held across statements, and
-structs with two independent lifetimes (`docs/limitations.md`). Each is
-queued as a directive (plans M55-M60).
+declared before they are assigned, and guards held across statements
+(`docs/limitations.md`). Each is queued as a directive (plans
+M56-M60); structs with two independent lifetimes have one since M55.
+
 
 ## 12. Runtime, tooling and performance
 

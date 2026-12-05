@@ -45,4 +45,11 @@ tasks:
       - "testdata/gbcsyntax rescanned; every fixture case the directives now express is converted to Go (or the reason it stays is recorded in Progress)"
       - "docs/limitations.md ('one loan set per local', 'two independent lifetimes (M55)') updated; docs/gbc-syntax.md lifetimes table; docs/gbc_vs_go.md, docs/gbc_vs_rust.md, 0001, 0040 lists; docs/testing.md counts"
       - "docs/drafts/M55-* removed"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "rescan of testdata/gbcsyntax (grep for two lifetime parameters and M55): no struct with two lifetimes existed; the only case was lifetime_annots_gbc.go's callee-side functions (badReturn2[a, b lifetime] and the stores/returns tied to one of several parameters). They stay GBC syntax: Go input names lifetimes only through //gbc:result and //gbc:lifetime, and the translator gives every parameter the lifetime its use needs, so the checker's rejections cannot be produced from Go (reason recorded in the fixture header and in Progress). Nothing converted. TestGBCSyntaxFailFixtures and TestGBCSyntaxDocExamples PASS after the header change"
+      - "docs: limitations.md (the 'two independent lifetimes (M55)' item replaced by the Go form and the two translator gaps met in T2; the 'one loan set per local' entry was updated in T1), gbc-syntax.md (hatch list; lifetimes table: a two-lifetime row with its directives, the one-lifetime row without the M55 note), gbc_vs_go.md (sections 3 and 'escape hatch'), gbc_vs_rust.md (two places), 0001, 0008 (dialect list), 0040 (Go-cannot-state list) updated; docs/testing.md counts were kept in step in T1 and T2"
+      - "docs/drafts/M55-named-lifetimes.translator.patch and .fixture.go.txt removed (docs/drafts is now empty and gone); the plan's Background still names them as history"
+      - "gofmt clean, go vet ./... ok, roadmap check ok. Full make check: coordinator, on merge"

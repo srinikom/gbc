@@ -89,8 +89,13 @@ items: [ROADMAP.md](../ROADMAP.md).
     mark (it is inferred `copyable`);
   * `fmt` function values: Go input calls them directly;
   * `cell` without `rc`, explicit `Borrow`/`BorrowMut` guards,
-    `mutex[T]` values with `LockChecked`, `rwmutex`, `cloneable`;
-  * two independent lifetimes (M55).
+    `mutex[T]` values with `LockChecked`, `rwmutex`, `cloneable`.
+  Two independent lifetimes in one struct have a Go form since M55
+  (`//gbc:borrows k v`, `//gbc:lifetime k`); the translator still
+  rejects, in such a struct, a field assigned from another field
+  ("both owns and borrows its slice") and a function returning a local
+  entry's field under `//gbc:result borrows(...)` ("not data of ...").
+
 
   Found in the same conversion and not fixed: the translator rejects
   some valid Go:
