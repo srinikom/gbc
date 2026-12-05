@@ -175,3 +175,10 @@ retrospective (moved there from the old PROGRESS.md log).
 - 4c595b2: `//gbc:move` did not keep a type parameter `any` (inferred `copyable`) (move_sites.go).
 - d540b64: `*p` passed to an inferred view parameter was written `*p[:]` (testdata/translate/deref_view_arg.go, goldens).
 - `go test ./internal/translate ./internal/gosrc` ok (worktree agent); make check with the T6 run.
+
+### 2026-12-04: translator fixes found converting the run fixtures (M53 T6 wave 2a)
+- 3ea79de: `//gbc:result borrows` follows a pointer to a slice (`&(*xs)[i]`) (testdata/gosrc/result_borrows.go).
+- 90f2cf2: a Go `*os.File`, `*exec.Cmd`, `*time.Timer`, `*time.Ticker`, `*os.ProcessState` stays a box (testdata/translate/osfile_box.go; textstats.gbc.golden now borrows `&*os.Stdin`).
+- e8b3f2b: `embed`, `os/exec`, `os/signal`, `syscall` calls get GBC's parameter modes (testdata/translate/stdsig_exec.go).
+- ef5329e: `copy`/`clear` into a sub-slice, `//gbc:clone` of a sub-slice appended to later, `//gbc:take` of a field into a local (split_sites.go, clone_sites.go, take_sites.go; divergences.golden regenerated).
+- `go test ./internal/translate ./internal/gosrc` ok (worktree agent); make check with the T6 run.
