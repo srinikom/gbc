@@ -1,6 +1,8 @@
 # Progress: M33-guard-regions
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): T2 accepted by plan change (guest measurement, daisy gap recorded, follow-up M66); full test suite green at 1884bf6; plan in plans/done/ with a retrospective.
+
 - T1 done: start-up probe, guard regions with mprotect fallback, `GBC_STACKGUARD=auto|mprotect|madvise`, `GBC_STATS` report; tests for the probe and both overflow paths; sanitize/tsan green; docs updated.
 - T2 measured in a KVM guest (Linux 6.15.11 on the 6.8 reference machine, `bench/guardvm/run.sh`), still `blocked`: the guard-region path works (probe picks madvise, overflow fatal error unchanged, 200 000 live goroutines run with the default `vm.max_map_count`; mprotect stops at 40 000), `daisy` is 27-32% faster than with mprotect and the rest of the M25 table is unchanged, but `daisy` stays ~9% (−2% to +16%) above Go in the guest, so the 5% bar is not met there. See Plan change requests.
 - Left for the coordinator: decide the plan change request; full `make check` on merge.
@@ -43,3 +45,4 @@
 - Scratch run (3 rounds, interleaved harness) and a run through the committed bench/guardvm/run.sh (3 rounds): tables in docs/performance.md; daisy madvise ~9% above Go (bar 5% not met), 27-32% below mprotect; rest of M25 unchanged; 200 000 live goroutines run with madvise, mprotect fails at 40 000.
 - Found the slow goroutine-exit path (munmap per stack beyond caches), recorded in limitations and as a plan change request.
 - T2 left blocked (bar not met in the guest); no runtime change.
+- 2026-12-05 — plan change approved (delegated); close-out: plan moved to plans/done/, retrospective written (coordinator).

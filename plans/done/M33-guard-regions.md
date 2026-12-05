@@ -1,8 +1,9 @@
 ---
 id: M33-guard-regions
 title: Guard regions for goroutine stacks
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 14
 summary: Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 ---
@@ -13,6 +14,15 @@ Queued in the 2026-11-17 planning session (M31's T2 plan change).
 Revisited 2026-12-05 (planning session, human): unaffected by the
 Go-source approach (runtime only). Planned and approved 2026-12-05 under
 the human's delegation (front matter `approved:` holds the date only).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** start-up probe, guard regions via MADV_GUARD_INSTALL with the mprotect fallback, `GBC_STACKGUARD=auto|mprotect|madvise`, `GBC_STATS` (T1); measurement in a Linux 6.15.11 KVM guest with bench/guardvm (T2).
+- **Results:** in the guest the guard-region path is chosen by default; overflow reports and exit status unchanged on all paths; 200 000 live goroutines with the default vm.max_map_count (mprotect stops near 32 000); daisy 27-32% faster than the mprotect path, median +9% vs Go (bar 5%: not met, accepted by plan change); rest of the M25 table within 5% of the mprotect path. Full test suite green at 1884bf6.
+- **Surprises:** no 6.13+ machine — measured in a KVM guest (qemu run in a container because the user cannot open /dev/kvm directly); ending many goroutines is 4-5x slower than Go on both paths (munmap per stack beyond the caches).
+- **Follow-ups:** M66-goroutine-stack-reuse (spawn and exit cost); M62-stacks-without-guard-regions (lift the goroutine limit on 6.12 and older); a bare-metal 6.13+ run.
+- Commits: `git log --grep '^M33-guard-regions'`.
 
 ## Goal
 Each goroutine stack's guard page costs an `mprotect`, which splits a

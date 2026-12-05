@@ -4,10 +4,6 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
-## Active
-
-- [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(2/2 tasks done; approved 2026-12-05)_
-
 ## Queued
 
 - [M62-stacks-without-guard-regions](plans/queued/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
@@ -51,6 +47,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M13.2-stdlib-core](plans/done/M13.2-stdlib-core.md): Standard library I. strings, strconv, math, unicode, unicode/utf8, sort, slices, errors.Is, written in GBC _(shipped 2026-11-13)_
 - [M13.3-stdlib-io](plans/done/M13.3-stdlib-io.md): Standard library II. os, io, bufio, time, fmt.Fprint*, files closed on drop _(shipped 2026-11-13)_
 - [M14-translator](plans/done/M14-translator.md): Go → GBC translator. gbc translate rewrites ordinary Go into GBC, with -clone and -rc opt-ins _(shipped 2026-11-14)_
+- [M33-guard-regions](plans/done/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(2/2 tasks done; shipped 2026-12-05)_
 - [M15-scheduler](plans/done/M15-scheduler.md): User-space scheduler. M:N goroutines on GBC_MAXPROCS workers, guarded stacks, timers, syscall handoff _(shipped 2026-11-14)_
 - [M16-labels](plans/done/M16-labels.md): Labels and goto. Labeled break/continue, goto and fallthrough with cleanup on every jump _(shipped 2026-11-14)_
 - [M17-variadics](plans/done/M17-variadics.md): Variadic functions. ...T as borrowed views, implicit boxing of basic values, run-time fmt formats _(shipped 2026-11-14)_
