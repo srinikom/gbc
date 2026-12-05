@@ -279,7 +279,7 @@ main.go:8:14: error[translate]: cannot translate: a is used after it was moved (
 ```
 
 ```
-main.go:8:2: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:8:2: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 ```go

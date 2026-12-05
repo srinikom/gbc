@@ -70,13 +70,13 @@ c := Counter{}
 inc := c.Inc
 c.N = 5
 inc()
-// main.go:12:8: error[translate]: cannot translate: cannot assign to c.N because it is borrowed; a view or borrow of c.N is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:12:8: error[translate]: cannot translate: cannot assign to c.N because it is borrowed; a view or borrow of c.N is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 
 type Button struct{ OnClick func() }
 
 c := Counter{}
 b := Button{OnClick: c.Inc}
-// main.go:13:23: error[translate]: cannot translate: cannot use c.Inc (type func()) as type *func() in struct literal; write &c.Inc for an owning method value
+// main.go:13:23: error[translate]: cannot translate: cannot use c.Inc (type func()) as type *func() in struct literal; c.Inc would be an owning method value, which Go input cannot write: call c.Inc(...) where it is needed, or move this code to a //go:build gbc file
 ```
 
 The second is a gap of Go input: an owning method value has no Go form

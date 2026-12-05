@@ -69,7 +69,7 @@ func borrowed() (n int) {
 	defer show(r)
 	return 5
 }
-// main.go:10:2: error[translate]: cannot translate: cannot assign to n because it is borrowed; a view or borrow of n is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:10:2: error[translate]: cannot translate: cannot assign to n because it is borrowed; a view or borrow of n is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 ## Implementation

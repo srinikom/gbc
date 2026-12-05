@@ -342,7 +342,7 @@ The words borrow `src` (not the tokenizer), so `w1` stays valid while
 ```
 
 ```
-main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 ### Destructors: `//gbc:drop`, `//gbc:closer`

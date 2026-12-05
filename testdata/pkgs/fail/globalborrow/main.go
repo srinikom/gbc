@@ -16,7 +16,7 @@ var Name = "gbc"
 
 func steal() string {
 	//gbc:move
-	return Name // ERROR move "cannot move out of package-level variable Name (borrow it with &Name, or copy it with clone(Name))"
+	return Name // ERROR move "cannot move out of package-level variable Name (remove //gbc:move to copy it)"
 }
 
 func main() {

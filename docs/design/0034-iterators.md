@@ -185,7 +185,7 @@ lst.Push("a")
 for v := range lst.All() { // reported at the range statement, where the body's closure is created
 	lst.Push(v)
 }
-// main.go:25:2: error[translate]: cannot translate: cannot borrow lst as mutable because it is also borrowed as shared; a view or borrow of lst is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:25:2: error[translate]: cannot translate: cannot borrow lst as mutable because it is also borrowed as shared; a view or borrow of lst is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 
 saved := func(int) bool { return true }
 seq := func(yield func(int) bool) { saved = yield }

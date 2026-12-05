@@ -76,7 +76,7 @@ r := &xs
 n := 0
 top:
 	println(len(*r))
-	xs = append(xs, n) // main.go:9:2: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; copy the view with clone(...) or reorder)
+	xs = append(xs, n) // main.go:9:2: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 	n++
 	if n < 3 {
 		goto top

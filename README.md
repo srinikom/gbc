@@ -199,7 +199,7 @@ overlap:
 ```
 
 ```
-main.go:19:2: error[translate]: cannot translate: cannot borrow acct as mutable because it is also borrowed as shared; a view or borrow of acct is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:19:2: error[translate]: cannot translate: cannot borrow acct as mutable because it is also borrowed as shared; a view or borrow of acct is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 ### Sub-slices borrow
@@ -240,7 +240,7 @@ func main() {
 ```
 
 ```
-main.go:24:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:24:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 ### Closures
@@ -420,7 +420,7 @@ type Tokenizer struct {
 ```
 
 ```
-main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 The full example is in [docs/directives.md](docs/directives.md).

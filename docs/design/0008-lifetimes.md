@@ -287,7 +287,7 @@ fmt.Println(it.i)
 t := Tokenizer{src: src[:]}
 src[0] = 'x'
 tok, _ := t.Next()
-// main.go:19:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:19:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 A method storing a reference through its receiver has no Go form (a

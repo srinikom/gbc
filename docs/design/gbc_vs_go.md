@@ -222,7 +222,7 @@ Without the directive, gbc rejects the move out of `l.head`, which
 `l` only borrows:
 
 ```
-main.go:13:12: error[translate]: cannot translate: cannot move out of l.head, which is behind a reference (use take(...) to leave a zero value, or clone(...)); Go pointers alias, GBC boxes have one owner (add //gbc:shared above type Node (line 5) to share them through rc[cell[Node]], or //gbc:clone above line 13 to copy)
+main.go:13:12: error[translate]: cannot translate: cannot move out of l.head, which is behind a reference (//gbc:take on the statement leaves a zero value, //gbc:clone copies it); Go pointers alias, GBC boxes have one owner (add //gbc:shared above type Node (line 5) to share them through rc[cell[Node]], or //gbc:clone above line 13 to copy)
 ```
 
 Graphs, doubly linked lists and parent pointers can't be written with
@@ -254,7 +254,7 @@ Go accepts this: the loop runs over the original length, and `append`
 may reallocate behind its back. gbc rejects it:
 
 ```
-main.go:9:4: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:9:4: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 `for i, v := range s` borrows `s` for the whole loop. `for i := range s`
@@ -275,7 +275,7 @@ takes a `view[T]`, one that writes its elements a `mutview[T]`, and
 ```
 
 ```
-main.go:24:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; copy the view with clone(...) or reorder)
+main.go:24:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 There is no three-index slice (`s[a:b:c]`), and `cap` of a view isn't

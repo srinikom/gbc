@@ -207,7 +207,7 @@ total := 0
 add := func(x int) { total += x }
 total = 5
 add(1)
-// main.go:8:10: error[translate]: cannot translate: cannot assign to total because it is borrowed; a view or borrow of total is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:8:10: error[translate]: cannot translate: cannot assign to total because it is borrowed; a view or borrow of total is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 
 var f func()
 {

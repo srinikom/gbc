@@ -1549,9 +1549,20 @@ directives work per site.
 
 A diagnostic with no directive fix keeps its advice and gets no
 suggestion. Such diagnostics include a view or borrow still used later
-("copy the view with clone(...) or reorder"; neither `//gbc:clone` nor
+("reorder so the borrow ends first, or copy the data explicitly in Go"; neither `//gbc:clone` nor
 `-clone` resolves it), pointer identity, and results that become indexes
 (they may be `nil`, which `//gbc:result` forbids).
+
+The checker's own advice is written for GBC syntax (`use take(...)`,
+`clone(...)`, `write &c.Inc`). For a diagnostic in a translated Go file
+the translator rewrites it into the Go-side fix (`goAdvice`, 2026-12-04
+maintenance fix): `//gbc:take` or `//gbc:clone` on the statement, or,
+at a `//gbc:move` site, `write //gbc:take instead of //gbc:move` or
+`remove //gbc:move to copy it`; `//gbc:param err=own` for an argument
+of `%w`; a `//go:build gbc` file for owning method values and closures,
+which Go input cannot write. GBC-syntax input keeps the checker's
+words. Fixtures: `testdata/translate/fail/go_advice_moves.go`,
+`go_advice_types.go`.
 
 To make the stored-slice suggestion true, `//gbc:clone` now also covers
 a borrowed slice stored into a struct: a struct whose only borrow

@@ -158,7 +158,7 @@ s := []int{1, 2, 3}
 v := s[1:]
 s = append(s, 5)
 fmt.Println(v)
-// main.go:8:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:8:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 
 s := []int{1, 2, 3, 4}
 a := s[:2]
@@ -175,7 +175,7 @@ func bad() []int {
 s := []int{1, 2, 3}
 v := s[1:]
 v = append(v, 1)
-// main.go:8:13: error[translate]: cannot translate: cannot append to a view: v borrows a fixed window of a slice; append to the owning slice, or clone(...) it first
+// main.go:8:13: error[translate]: cannot translate: cannot append to a view: v borrows a fixed window of a slice; append to the owning slice, or copy it first (//gbc:clone on the statement that makes it)
 ```
 
 Two rules apply only to views written by hand, in the escape-hatch

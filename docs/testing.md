@@ -380,7 +380,10 @@ README.md §Testing and `make help`. Fixture conventions:
   has a use after each kind of `//gbc:move` (string, struct, slice,
   owned arguments), `translate/fail/move_borrowed.go` a `//gbc:move`
   out of a parameter inferred borrowed (an error naming the
-  `//gbc:param x=own` pin, never a copy); `TestMoveSites` (internal/gosrc) runs
+  `//gbc:param x=own` pin, never a copy), `translate/fail/go_advice_moves.go`
+  and `go_advice_types.go` the checker's advice in Go words (directives,
+  removing `//gbc:move`, a `//go:build gbc` file) instead of GBC syntax;
+  `TestMoveSites` (internal/gosrc) runs
   `testdata/gosrc/move_sites.go` against `go run` and checks no stale
   warning. `TestSplitInference` (M53 T2, P2) runs
   `testdata/gosrc/split_sites.go` against `go run`;

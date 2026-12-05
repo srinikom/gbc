@@ -72,8 +72,8 @@ items: [ROADMAP.md](../ROADMAP.md).
     `var q *int; q = &x` is rejected, since `*int` is an owning pointer;
   * a consuming value receiver: a value receiver is always borrowed,
     and `//gbc:recv` takes only `ref` or `mut`;
-  * owning method values: returning `t.Len` is rejected with "write
-    &t.Len";
+  * owning method values: returning `t.Len` is rejected ("t.Len would
+    be an owning method value, which Go input cannot write");
   * owning closures where inference does not see them escape;
   * a result borrowing a variadic parameter;
   * references returned by closures, interface methods or `func` types;

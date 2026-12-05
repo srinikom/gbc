@@ -790,6 +790,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		return Diag{Pos: d.pos, Msg: d.cat + ": " + d.msg, Cause: d.cat}
 	}
 	pos := t.goPos(outs, d.file, d.off)
+	d.msg = t.goAdvice(d.msg, pos)
 	msg := "cannot translate: " + d.msg
 	var fix Fix
 	if m := movedRe.FindStringSubmatch(d.msg); m != nil && len(d.notes) > 0 && t.moveSite(t.goPos(outs, d.notes[0].file, d.notes[0].off)) {
@@ -823,7 +824,7 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	} else if strings.Contains(d.msg, "as mutable more than once") && t.sliceExprAt(pos) != nil {
 		msg += "; two mutable sub-slices of one slice: define them as adjacent halves in one statement (lo, hi := s[:i], s[i:]), which becomes split"
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
-		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; copy the view with clone(...) or reorder)", m[1])
+		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)", m[1])
 	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {
 		msg += "; GBC has no pointer identity comparison (compare a key field instead)"
 	} else if viewRe.MatchString(d.msg) {

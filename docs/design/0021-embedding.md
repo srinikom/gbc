@@ -99,7 +99,7 @@ q := Q{}
 y := &q.Y
 q.Bump()
 fmt.Println(*y)
-// main.go:14:2: error[translate]: cannot translate: cannot borrow q.P as mutable because it is also borrowed as shared; a view or borrow of q.P is still used later (Go shares the data; copy the view with clone(...) or reorder)
+// main.go:14:2: error[translate]: cannot translate: cannot borrow q.P as mutable because it is also borrowed as shared; a view or borrow of q.P is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)
 ```
 
 The type errors below are Go's own, reported by go/types in its words
