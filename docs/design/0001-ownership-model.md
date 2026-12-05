@@ -215,8 +215,8 @@ been added.
 * Owning closures (`&func`) capture by move/copy: the enclosing function does
   not see their updates. Borrowing closures (`func`) share variables as in Go.
   (In Go source an escaping function literal becomes an owning closure;
-  gbc does not yet reject Go code that observes the difference:
-  `gbc_vs_go.md` section 6.)
+  Go code that would observe the difference, a captured variable changed
+  while other code also uses it, is rejected: `gbc_vs_go.md` section 6.)
 * Owned interface values are made only from boxes (`&T{...}`), never from
   plain values (since M17 booleans, numbers and strings are boxed
   implicitly, 0019); type assertions borrow (`x.(T)` is a `ref[T]`), and

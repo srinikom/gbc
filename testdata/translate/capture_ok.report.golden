@@ -1,0 +1,6 @@
+GBC decisions:
+  capture_ok.go:12: func gen() *func() int
+  capture_ok.go:17: func adder(base int) *func(int) int
+  capture_ok.go:22: func main()
+
+ok: translates with no directives needed

@@ -57,6 +57,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   are shown with category `translate`, not the checker's own (`move`,
   `borrow`, `send`, ...; kept internally for the fixtures), and an import the translator cannot resolve (a cycle,
   a missing package) is one error without a position (M53 T6).
+* Go input: a Copy variable captured by a function literal that
+  outlives its statement (returned, stored, appended) is rejected when
+  it changes while other code also uses it (Go shares it; GBC copies it
+  into the owning closure; no directive shares a captured variable yet,
+  `//gbc:shared` takes only maps, slices and struct types, and a
+  `//gbc:shared sync` struct captured by two closures fails with "cannot
+  clone value of type guard[...]"). Before 2026-12-04 these programs
+  compiled and printed other values.
 * Go input cannot state these GBC constructs, so programs that need
   them, and the fail fixtures that test them, stay in GBC syntax
   (`testdata/gbcsyntax/fail`, M53 T6). Each is a candidate for a

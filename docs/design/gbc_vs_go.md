@@ -458,12 +458,25 @@ func main() {
 * A closure that escapes (returned, stored, started with `go`) **owns**
   its environment (`*func`): captures are moved or copied in, so the
   enclosing function and other closures don't see its updates, where
-  Go's do. gbc should reject Go code that observes the difference, and
-  does not yet: two closures returned together that share a variable,
-  or a stored closure whose update the function reads afterwards
-  (`fs := []func(){func() { n++ }}; fs[0](); fmt.Println(n)` prints 0
-  where Go prints 1), compile with GBC's meaning (found in M53 T8, not
-  fixed).
+  Go's do. Go code that would observe the difference is rejected: a
+  captured variable that is changed (in the closure, or after it is
+  created) while other code also uses it, such as two closures returned
+  together that share a counter, or a stored closure whose update the
+  function reads afterwards:
+
+  ```go
+  n := 0
+  fs := []func(){func() { n++ }}
+  fs[0]()
+  fmt.Println(n)
+  ```
+
+  ```
+  main.go:7:26: error[translate]: cannot translate: n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 9): Go shares the variable, GBC would give the literal its own copy; keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)
+  ```
+
+  A closure that keeps the variable to itself (a generator's counter)
+  is accepted.
 * A closure that only reads its captures can be called while other
   closures hold it, and `wg.Go` goroutines can share it when its captures
   are thread-safe (`0032-shared-closures.md`).

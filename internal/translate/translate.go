@@ -612,6 +612,7 @@ func (t *translator) run() *Result {
 	t.planDrops()
 	t.planTakeSites()
 	t.planMoveSites()
+	t.planCaptureCopies()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs
