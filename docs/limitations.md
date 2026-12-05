@@ -411,8 +411,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   alive at exit (exit waits up to ~100 ms for running ones when a global
   has a destructor).
 
-* Lifetimes (M10): one loan set per local, so the fields of a borrowing
-  struct and the results of one call are not distinguished; a borrowing
+* Lifetimes (M10): one loan set per local, except one per lifetime
+  parameter of a borrowing struct with several (M55, 0049), so the fields
+  of a struct with one lifetime and the results of one call are not
+  distinguished; a method whose receiver names one lifetime twice
+  (`mut[S[a, a]]`) cannot satisfy an interface method or be a method
+  value, and a closure cannot call it on a captured variable; a borrowing
   struct may not hold a reference to another borrowing value, nor `func`
   fields or arrays of references; references cannot be stored in slices,
   maps, boxes or owned interfaces; no outlives constraints (`b: a`);

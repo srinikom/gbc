@@ -121,7 +121,9 @@ was built from, not the iterator variable.
   field types). A reference field may not point to a type that itself
   holds references (`ref[Iter[a], a]` as a field is rejected — one level
   of borrowing per struct), and `func` fields are not supported yet.
-* A borrowing struct holds the loans of every reference stored in it. It
+* A borrowing struct holds the loans of every reference stored in it,
+  one set per lifetime parameter when it has several (0049: a field of
+  lifetime `a` lends only what was stored for `a`). It
   is Copy when all its fields are Copy (so `mut` fields make it move-only).
   It has no zero value: `var it Iter` declares an uninitialized variable
   (as for references) that must be assigned before use, and struct
@@ -208,8 +210,10 @@ borrowed parameters or results, docs/limitations.md.)
   storing through a `mut` argument) adds its loans to every local the
   place may designate (a flow-insensitive points-to relation over
   reference locals).
-* Precision is one loan set per local: the fields of a borrowing struct,
-  and the results of one call, are not distinguished.
+* Precision is one loan set per local, except that a borrowing struct
+  with several lifetime parameters (and the pointee of a reference to
+  one) holds one set per parameter (0049); the results of one call are
+  not distinguished.
 
 ## Accepted examples
 
@@ -314,5 +318,19 @@ func (h mut[Holder[a]]) Set(x ref[int]) { h.r = x } // error[lifetime]: x's life
 * Outlives constraints between lifetimes (`b: a`) and lifetime
   subtyping beyond "same name".
 * Explicit lifetimes in function types and interface methods.
-* Per-field precision (two lifetimes in one struct are tracked together).
+* Per-field precision: resolved by 0049 (one loan set per lifetime
+  parameter, M55); the results of one call are still one value.
+
+## Amendment (2026-12-05, delegated): per-field lifetimes (0049)
+
+A borrowing struct with several lifetimes is tracked per lifetime
+parameter: `func (p ref[Pair[a, b]]) K() view[byte, a] { return p.k }`
+is accepted and its result borrows only what the pair holds for `a`.
+Results and stores behind `mut` parameters are checked per position
+("cannot return a value borrowing from lifetime b where the result type
+Pair[a, b] has lifetime a"); elided positions of a `mut[S]` pointee are
+distinct; a method whose receiver names one lifetime twice
+(`mut[Pair[a, a]]`) cannot satisfy an interface method or be a method
+value. Details, examples and invariants:
+[0049](0049-per-field-lifetimes.md).
 * Borrowing two map entries mutably at once (needs an entry API).

@@ -347,6 +347,10 @@ func Implements(t, it *Type) (bool, string) {
 		if len(set) > 0 {
 			return false, fmt.Sprintf("method %s names lifetimes in its parameters, which an interface call cannot express", m.Name)
 		}
+		if f.RecvSharesLifetimes() {
+			return false, fmt.Sprintf("method %s's receiver %s names one lifetime twice, which an interface call cannot express", m.Name, f.Recv.Type)
+		}
+
 		switch f.RecvKind {
 		case RecvMut:
 			if !m.Mut {
@@ -754,6 +758,10 @@ func (c *checker) methodValue(e *ast.SelectorExpr, x TV, mv *MethodVal, shared b
 	}
 	if mv.Func != nil && mv.Func.HasNamedLifetimes() {
 		c.errorf(e.Pos(), diag.Unsupported, "method %s names lifetimes in its parameters and cannot be used as a function value (function types elide lifetimes)", name)
+		return invalid
+	}
+	if mv.Func != nil && mv.Func.RecvSharesLifetimes() {
+		c.errorf(e.Pos(), diag.Unsupported, "method %s's receiver %s names one lifetime twice and cannot be used as a function value (function types elide lifetimes)", name, mv.Func.Recv.Type)
 		return invalid
 	}
 

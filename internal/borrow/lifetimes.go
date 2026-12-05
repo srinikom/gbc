@@ -23,6 +23,10 @@ import (
 // arguments when the result elides a lifetime); a call storing through a
 // mut parameter adds the loans of the arguments sharing that position's
 // lifetimes to the place the argument points to.
+//
+// A borrowing struct with several lifetimes is tracked per position
+// (0049, slots.go): its results, stores and flows are computed per
+// lifetime parameter.
 
 type origin struct {
 	desc string // "lifetime a", "parameter y", "data behind parameter it"
@@ -30,12 +34,14 @@ type origin struct {
 
 type ptsTarget struct {
 	local   ir.LocalID
-	through bool // the reference points into what local (a reference) points to
+	through bool   // the reference points into what local (a reference) points to
+	smap    ptsMap // positions of the target the pointee's positions designate
 }
 
 type storeEvent struct {
 	param ir.LocalID
 	loans bitset
+	mask  uint64 // positions of the parameter's pointee stored into
 	pos   token.Pos
 }
 
@@ -60,8 +66,10 @@ func (c *funcChecker) collectOrigins() {
 	closure := c.fn.Src != nil && c.fn.Src.Lit != nil
 	byLife := map[*types.Lifetime]int{}
 	type paramOrigins struct {
-		p           ir.LocalID
-		full, inner []int
+		p     ir.LocalID
+		full  []int
+		outer [][]int // per position, when the value has several
+		inner [][]int // per position of the pointee (one entry: all)
 	}
 	var ps []paramOrigins
 	for _, p := range c.fn.Params {
@@ -87,6 +95,19 @@ func (c *funcChecker) collectOrigins() {
 			byLife[l] = c.newOrigin("lifetime " + l.Name)
 			return byLife[l]
 		}
+		// positions of a borrowing struct with several lifetimes: one
+		// origin per lifetime, a distinct one per elided position
+		positions := func(t *types.Type, elided string) [][]int {
+			out := make([][]int, typeSlots(t))
+			for i := range out {
+				if t.LifeArgs != nil {
+					out[i] = []int{lifeOrigin(t.LifeArgs[i])}
+				} else {
+					out[i] = []int{c.newOrigin(elided)}
+				}
+			}
+			return out
+		}
 		po := paramOrigins{p: p}
 		switch t.Kind {
 		case types.Ref, types.MutRef, types.View, types.MutView:
@@ -95,18 +116,33 @@ func (c *funcChecker) collectOrigins() {
 			} else {
 				po.full = append(po.full, c.newOrigin(name))
 			}
-			set := map[*types.Lifetime]bool{}
-			elided := types.Lifetimes(t.Elem, set)
-			for _, l := range sortedLifes(set) {
-				po.inner = append(po.inner, lifeOrigin(l))
+			if pt := pointee(t); typeSlots(pt) > 1 {
+				po.inner = positions(pt, "the data behind "+name)
+			} else {
+				var in []int
+				set := map[*types.Lifetime]bool{}
+				elided := types.Lifetimes(t.Elem, set)
+				for _, l := range sortedLifes(set) {
+					in = append(in, lifeOrigin(l))
+				}
+				if elided {
+					in = append(in, c.newOrigin("the data behind "+name))
+				}
+				po.inner = [][]int{in}
 			}
-			if elided {
-				po.inner = append(po.inner, c.newOrigin("the data behind "+name))
+			for _, in := range po.inner {
+				po.full = append(po.full, in...)
 			}
-			po.full = append(po.full, po.inner...)
 		case types.Fn:
 			po.full = append(po.full, c.newOrigin(name))
 		default:
+			if typeSlots(t) > 1 {
+				po.outer = positions(t, name)
+				for _, o := range po.outer {
+					po.full = append(po.full, o...)
+				}
+				break
+			}
 			set := map[*types.Lifetime]bool{}
 			elided := types.Lifetimes(t, set)
 			for _, l := range sortedLifes(set) {
@@ -130,21 +166,48 @@ func (c *funcChecker) collectOrigins() {
 				}
 			}
 			c.retLifes = strings.Join(names, ", ")
+			if rt := c.fn.RetType; typeSlots(rt) > 1 && rt.LifeArgs != nil {
+				for _, l := range rt.LifeArgs {
+					b := newBitset(len(c.loans))
+					if li, ok := byLife[l]; ok {
+						b.set(li)
+					}
+					c.retPos = append(c.retPos, b)
+					c.retPosLifes = append(c.retPosLifes, l.Name)
+				}
+			}
 		}
 	}
 	// All loans exist now: build the entry state.
 	c.entry = c.newLoanState()
-	c.storeAllowed = map[ir.LocalID]bitset{}
+	c.storeAllowed = map[ir.LocalID][]bitset{}
+	sets := func(lists [][]int) []bitset {
+		var out []bitset
+		for _, l := range lists {
+			b := newBitset(len(c.loans))
+			for _, li := range l {
+				b.set(li)
+			}
+			out = append(out, b)
+		}
+		return out
+	}
 	for _, po := range ps {
+		full := newBitset(len(c.loans))
 		for _, li := range po.full {
-			c.entry[po.p].set(li)
+			full.set(li)
 		}
-		in := c.inner(c.entry, po.p)
-		for _, li := range po.inner {
-			in.set(li)
+		if po.outer != nil {
+			c.setOuter(c.entry, po.p, sets(po.outer)...)
+		} else {
+			c.setOuter(c.entry, po.p, full)
 		}
-		if t := c.fn.Locals[po.p].Type; t.Kind == types.MutRef {
-			c.storeAllowed[po.p] = in.copy()
+		if po.inner != nil {
+			in := sets(po.inner)
+			c.setInner(c.entry, po.p, in...)
+			if t := c.fn.Locals[po.p].Type; t.Kind == types.MutRef {
+				c.storeAllowed[po.p] = in
+			}
 		}
 	}
 }
@@ -160,46 +223,78 @@ const (
 type flow struct {
 	from int // argument index
 	mode int
+	// mask: positions of the argument's value (flowFull) or of its
+	// pointee (flowInner) that flow; posAll: the whole value
+	mask uint64
+}
+
+// storeFlow is a flow into the pointee of a mut argument, at positions
+// dst of the pointee.
+type storeFlow struct {
+	flow
+	dst uint64
 }
 
 type sigEff struct {
-	result []int    // per argument: flowNone/flowFull/flowInner into the result
-	stores [][]flow // per argument: flows into the value it points to
+	result [][]flow      // per position of the result: flows into it
+	stores [][]storeFlow // per argument: flows into the value it points to
+	merges [][]uint64    // per argument: groups of pointee positions sharing a lifetime
 }
 
-// flowMode tells what of an argument of type t flows into a position with
+// flowFor tells what of an argument of type t flows into a position with
 // lifetimes set (all of it when elided).
-func flowMode(t *types.Type, set map[*types.Lifetime]bool, elided bool) int {
+func flowFor(t *types.Type, set map[*types.Lifetime]bool, elided bool) (int, uint64) {
 	if !types.Borrows(t) {
-		return flowNone
+		return flowNone, 0
 	}
 	if elided {
-		return flowFull
+		return flowFull, posAll
+	}
+	positions := func(t *types.Type) uint64 {
+		var m uint64
+		for i, l := range t.LifeArgs {
+			if set[l] {
+				m |= 1 << i
+			}
+		}
+		return m
 	}
 	switch t.Kind {
 	case types.Ref, types.MutRef, types.View, types.MutView:
 		if t.Life != nil && set[t.Life] {
-			return flowFull
+			return flowFull, posAll
+		}
+		if pt := pointee(t); typeSlots(pt) > 1 {
+			if m := positions(pt); m != 0 {
+				return flowInner, m
+			}
+			return flowNone, 0
 		}
 		in := map[*types.Lifetime]bool{}
 		types.Lifetimes(t.Elem, in)
 		for l := range in {
 			if set[l] {
-				return flowInner
+				return flowInner, posAll
 			}
 		}
-		return flowNone
+		return flowNone, 0
 	case types.Fn:
-		return flowNone
+		return flowNone, 0
+	}
+	if typeSlots(t) > 1 && t.LifeArgs != nil {
+		if m := positions(t); m != 0 {
+			return flowFull, m
+		}
+		return flowNone, 0
 	}
 	in := map[*types.Lifetime]bool{}
 	types.Lifetimes(t, in)
 	for l := range in {
 		if set[l] {
-			return flowFull
+			return flowFull, posAll
 		}
 	}
-	return flowNone
+	return flowNone, 0
 }
 
 func (c *funcChecker) sig(f *types.Func) *sigEff {
@@ -213,29 +308,70 @@ func (c *funcChecker) sig(f *types.Func) *sigEff {
 	for _, p := range f.Params {
 		params = append(params, p.Type)
 	}
-	e := &sigEff{result: make([]int, len(params)), stores: make([][]flow, len(params))}
+	e := &sigEff{stores: make([][]storeFlow, len(params)), merges: make([][]uint64, len(params))}
 	if res := f.Result(); types.Borrows(res) {
-		set := map[*types.Lifetime]bool{}
-		elided := types.Lifetimes(res, set)
-		for j, t := range params {
-			e.result[j] = flowMode(t, set, elided)
+		// one set of lifetimes per position of the result
+		var sets []map[*types.Lifetime]bool
+		var elided bool
+		if typeSlots(res) > 1 && res.LifeArgs != nil {
+			for _, l := range res.LifeArgs {
+				sets = append(sets, map[*types.Lifetime]bool{l: true})
+			}
+		} else {
+			set := map[*types.Lifetime]bool{}
+			elided = types.Lifetimes(res, set)
+			sets = append(sets, set)
+		}
+		for _, set := range sets {
+			var fs []flow
+			for j, t := range params {
+				if m, mask := flowFor(t, set, elided); m != flowNone {
+					fs = append(fs, flow{from: j, mode: m, mask: mask})
+				}
+			}
+			e.result = append(e.result, fs)
 		}
 	}
 	for j, t := range params {
 		if t.Kind != types.MutRef {
 			continue
 		}
-		set := map[*types.Lifetime]bool{}
-		types.Lifetimes(t.Elem, set)
-		if len(set) == 0 {
-			continue
-		}
-		for k, u := range params {
-			if k == j {
+		// per position of the pointee: the lifetimes stored there
+		var sets []map[*types.Lifetime]bool
+		var dsts []uint64
+		if typeSlots(t.Elem) > 1 {
+			if t.Elem.LifeArgs == nil {
+				continue // elided positions allow no stores
+			}
+			groups := map[*types.Lifetime]uint64{}
+			for i, l := range t.Elem.LifeArgs {
+				sets = append(sets, map[*types.Lifetime]bool{l: true})
+				dsts = append(dsts, 1<<i)
+				groups[l] |= 1 << i
+			}
+			for _, l := range t.Elem.LifeArgs {
+				if g := groups[l]; g&(g-1) != 0 {
+					e.merges[j] = append(e.merges[j], g)
+					groups[l] = 0
+				}
+			}
+		} else {
+			set := map[*types.Lifetime]bool{}
+			types.Lifetimes(t.Elem, set)
+			if len(set) == 0 {
 				continue
 			}
-			if m := flowMode(u, set, false); m != flowNone {
-				e.stores[j] = append(e.stores[j], flow{from: k, mode: m})
+			sets = append(sets, set)
+			dsts = append(dsts, posAll)
+		}
+		for i, set := range sets {
+			for k, u := range params {
+				if k == j {
+					continue
+				}
+				if m, mask := flowFor(u, set, false); m != flowNone {
+					e.stores[j] = append(e.stores[j], storeFlow{flow{from: k, mode: m, mask: mask}, dsts[i]})
+				}
 			}
 		}
 	}
@@ -243,23 +379,43 @@ func (c *funcChecker) sig(f *types.Func) *sigEff {
 	return e
 }
 
-func (c *funcChecker) flowLoans(ls loanState, op ir.Operand, mode int, into bitset) {
-	switch mode {
+func (c *funcChecker) flowLoans(ls loanState, op ir.Operand, f flow, into bitset) {
+	switch f.mode {
 	case flowFull:
-		c.operandLoans(ls, op, into)
+		if f.mask == posAll {
+			c.operandLoans(ls, op, into)
+		} else if sets := c.operandSets(ls, op); sets != nil {
+			maskedUnion(sets, f.mask, into)
+		}
 	case flowInner:
-		c.operandInner(ls, op, into)
+		if f.mask == posAll {
+			c.operandInner(ls, op, into)
+		} else if sets := c.operandInnerSets(ls, op); sets != nil {
+			maskedUnion(sets, f.mask, into)
+		}
 	}
 }
 
-// callResult adds the loans the result of call holds.
-func (c *funcChecker) callResult(ls loanState, call *ir.Call, into bitset) {
+// callResult adds the loans the result of call holds to into, and
+// returns them per position when the result has several (nil
+// otherwise).
+func (c *funcChecker) callResult(ls loanState, call *ir.Call, into bitset) []bitset {
 	e := c.sig(call.Func)
-	for j, a := range call.Args {
-		if j < len(e.result) {
-			c.flowLoans(ls, a, e.result[j], into)
+	var out []bitset
+	for _, fs := range e.result {
+		b := newBitset(len(c.loans))
+		for _, f := range fs {
+			if f.from < len(call.Args) {
+				c.flowLoans(ls, call.Args[f.from], f, b)
+			}
 		}
+		into.union(b)
+		out = append(out, b)
 	}
+	if len(out) > 1 {
+		return out
+	}
+	return nil
 }
 
 // callStores applies the stores a call performs through its mut
@@ -268,27 +424,38 @@ func (c *funcChecker) callStores(ls loanState, call *ir.Call, pos token.Pos, ev 
 	e := c.sig(call.Func)
 	type pending struct {
 		dst   ir.LocalID
+		mask  uint64
 		loans bitset
 	}
 	var todo []pending
-	for j, fs := range e.stores {
-		if len(fs) == 0 || j >= len(call.Args) {
+	for j := range e.stores {
+		if len(e.stores[j]) == 0 && len(e.merges[j]) == 0 || j >= len(call.Args) {
 			continue
 		}
 		a := call.Args[j]
 		if a.Kind != ir.OpCopy && a.Kind != ir.OpMove || !c.isRef[a.Place.Local] {
 			continue
 		}
-		nb := newBitset(len(c.loans))
-		for _, f := range fs {
-			c.flowLoans(ls, call.Args[f.from], f.mode, nb)
+		for _, f := range e.stores[j] {
+			nb := newBitset(len(c.loans))
+			c.flowLoans(ls, call.Args[f.from], f.flow, nb)
+			if !nb.empty() {
+				todo = append(todo, pending{a.Place.Local, f.dst, nb})
+			}
 		}
-		if !nb.empty() {
-			todo = append(todo, pending{a.Place.Local, nb})
+		// positions sharing a lifetime may exchange their data (0049)
+		for _, g := range e.merges[j] {
+			nb := newBitset(len(c.loans))
+			if sets := c.operandInnerSets(ls, a); sets != nil {
+				maskedUnion(sets, g, nb)
+			}
+			if !nb.empty() {
+				todo = append(todo, pending{a.Place.Local, g, nb})
+			}
 		}
 	}
 	for _, t := range todo {
-		c.addThrough(ls, t.dst, t.loans, pos, ev, map[ir.LocalID]bool{})
+		c.addThrough(ls, t.dst, t.loans, t.mask, pos, ev, map[ir.LocalID]uint64{})
 	}
 }
 
@@ -300,16 +467,23 @@ func (c *funcChecker) computePts() {
 	c.pts = make([][]ptsTarget, len(c.fn.Locals))
 	add := func(d ir.LocalID, t ptsTarget) {
 		for _, x := range c.pts[d] {
-			if x == t {
+			if x.local == t.local && x.through == t.through && sameMap(x.smap, t.smap) {
 				return
 			}
 		}
 		c.pts[d] = append(c.pts[d], t)
 	}
-	viaOps := func(d ir.LocalID, ops []ir.Operand) {
+	viaOps := func(d ir.LocalID, ops []ir.Operand, copies bool) {
 		for _, o := range ops {
 			if (o.Kind == ir.OpCopy || o.Kind == ir.OpMove) && c.isRef[o.Place.Local] {
-				add(d, ptsTarget{local: o.Place.Local, through: true})
+				var m ptsMap
+				if copies && o.Place.IsLocal() && c.innerN[o.Place.Local] == c.innerN[d] && c.innerN[d] > 1 {
+					// a copy of the reference: the same positions
+					for i := 0; i < c.innerN[d]; i++ {
+						m = append(m, 1<<i)
+					}
+				}
+				add(d, ptsTarget{local: o.Place.Local, through: true, smap: m})
 			}
 		}
 	}
@@ -317,7 +491,7 @@ func (c *funcChecker) computePts() {
 		for _, s := range b.Stmts {
 			switch s := s.(type) {
 			case *ir.DeferPush:
-				viaOps(s.List, s.Args)
+				viaOps(s.List, s.Args, false)
 			case *ir.DeferPop:
 				for _, d := range s.Dsts {
 					if c.isRef[d] {
@@ -333,44 +507,65 @@ func (c *funcChecker) computePts() {
 			switch r := as.Src.(type) {
 			case *ir.Ref:
 				if c.isRef[r.Place.Local] && types.Borrows(c.fn.PlaceType(r.Place)) {
-					add(d, ptsTarget{local: r.Place.Local, through: c.derefAt0(r.Place)})
+					through := c.derefAt0(r.Place)
+					var m ptsMap
+					var base *types.Type
+					var path []ir.Proj
+					k := 0
+					if through {
+						base, path, k = ir.ProjType(c.fn.Locals[r.Place.Local].Type, r.Place.Proj[0]), r.Place.Proj[1:], c.innerN[r.Place.Local]
+					} else {
+						base, path, k = c.fn.Locals[r.Place.Local].Type, r.Place.Proj, c.outerN[r.Place.Local]
+					}
+					if _, masks := slotMap(base, path, k); len(masks) == c.innerN[d] && (k > 1 || len(masks) > 1) {
+						m = masks
+					}
+					add(d, ptsTarget{local: r.Place.Local, through: through, smap: m})
 				}
 			case *ir.Use:
-				viaOps(d, []ir.Operand{r.Op})
+				viaOps(d, []ir.Operand{r.Op}, true)
 			case *ir.Call:
-				viaOps(d, r.Args)
+				viaOps(d, r.Args, false)
 			case *ir.CallValue:
-				viaOps(d, r.Args)
+				viaOps(d, r.Args, false)
 			case *ir.CallIface:
-				viaOps(d, r.Args)
+				viaOps(d, r.Args, false)
 			case *ir.Builtin:
-				viaOps(d, r.Args)
+				viaOps(d, r.Args, false)
 			case *ir.Aggregate:
-				viaOps(d, r.Ops)
+				viaOps(d, r.Ops, false)
 			}
 		}
 	}
 }
 
-// addThrough adds loans to the value reference local r points to, and to
-// every local that value may live in.
-func (c *funcChecker) addThrough(ls loanState, r ir.LocalID, loans bitset, pos token.Pos, ev *[]storeEvent, seen map[ir.LocalID]bool) {
-	if seen[r] {
+// addThrough adds loans to the value reference local r points to, at the
+// positions of its pointee in mask, and to every local that value may
+// live in. seen records the positions already handled per local.
+func (c *funcChecker) addThrough(ls loanState, r ir.LocalID, loans bitset, mask uint64, pos token.Pos, ev *[]storeEvent, seen map[ir.LocalID]uint64) {
+	if c.innerN[r] <= 1 {
+		mask = 1
+	} else {
+		mask &= maskOf(c.innerN[r])
+	}
+	mask &^= seen[r]
+	if mask == 0 {
 		return
 	}
-	seen[r] = true
-	ls[r].union(loans)
-	c.inner(ls, r).union(loans)
+	seen[r] |= mask
+	c.addOuter(ls, r, posAll, loans) // r is a reference, or (a spurious edge) a value: keep its positions in step
+	c.addInner(ls, r, mask, loans)
 	if ev != nil && c.fn.Locals[r].Kind == ir.LocalParam {
 		if _, ok := c.storeAllowed[r]; ok {
-			*ev = append(*ev, storeEvent{param: r, loans: loans.copy(), pos: pos})
+			*ev = append(*ev, storeEvent{param: r, loans: loans.copy(), mask: mask, pos: pos})
 		}
 	}
 	for _, t := range c.pts[r] {
+		m := t.smap.apply(mask)
 		if t.through {
-			c.addThrough(ls, t.local, loans, pos, ev, seen)
+			c.addThrough(ls, t.local, loans, m, pos, ev, seen)
 		} else {
-			ls[t.local].union(loans)
+			c.addOuter(ls, t.local, m, loans)
 		}
 	}
 }
@@ -379,7 +574,24 @@ func (c *funcChecker) addThrough(ls loanState, r ir.LocalID, loans bitset, pos t
 // borrow data not allowed by the parameter's type.
 func (c *funcChecker) checkStores(ev []storeEvent) {
 	for _, e := range ev {
-		allowed := c.storeAllowed[e.param]
+		// a store that may reach several positions must be allowed in
+		// each of them
+		var allowed bitset
+		for i, b := range c.storeAllowed[e.param] {
+			if len(c.storeAllowed[e.param]) > 1 && e.mask&(1<<i) == 0 {
+				continue
+			}
+			if allowed == nil {
+				allowed = b.copy()
+			} else {
+				for w := range allowed {
+					allowed[w] &= b[w]
+				}
+			}
+		}
+		if allowed == nil {
+			allowed = newBitset(len(c.loans))
+		}
 		pname := c.fn.Locals[e.param].Name
 		if c.fn.Locals[e.param].Capture {
 			pname = "captured variable " + pname

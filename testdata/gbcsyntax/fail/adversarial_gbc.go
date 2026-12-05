@@ -100,4 +100,109 @@ func mutIfaceToRefIfaceShared() {
 	wg.Wait()
 }
 
+// ---- per-field lifetimes (M55, docs/design/0049-per-field-lifetimes.md) ----
+// Each position of a struct with two lifetimes lends only its own
+// loans; these are the use-after-free neighbours of that precision.
+
+type LPair[a, b lifetime] struct {
+	k view[byte, a]
+	v view[byte, b]
+}
+
+func (p ref[LPair[a, b]]) K() view[byte, a] { return p.k }
+
+func (p ref[LPair[a, b]]) V() view[byte, b] { return p.v }
+
+func (p mut[LPair[a, a]]) Swap() { p.k, p.v = p.v, p.k }
+
+func lsetK[a, b lifetime](p mut[LPair[a, b]], x view[byte, a]) { p.k = x }
+
+type LOuter[a, b lifetime] struct {
+	p LPair[b, a]
+	x view[byte, a]
+}
+
+func (o ref[LOuter[a, b]]) Inner() view[byte, b] { return o.p.k }
+
+// a field assigned from the other lifetime's field carries its loans
+func crossFieldAssign() {
+	keys := []byte("k")
+	var k view[byte]
+	{
+		vals := []byte("v")
+		p := LPair{k: keys[:], v: vals[:]} // ERROR lifetime "vals does not live long enough"
+		p.k = p.v
+		k = p.K()
+	}
+	println(len(k))
+}
+
+// a moved struct keeps both sets
+func movedWhole() {
+	keys := []byte("k")
+	var q LPair
+	{
+		vals := []byte("v")
+		p := LPair{k: keys[:], v: vals[:]} // ERROR lifetime "vals does not live long enough"
+		q = p
+	}
+	println(len(q.V()))
+}
+
+// a reborrow's inner sets are the struct's
+func reborrowedWhole() {
+	keys := []byte("k")
+	var v view[byte]
+	{
+		vals := []byte("v")
+		p := LPair{k: keys[:], v: vals[:]} // ERROR lifetime "vals does not live long enough"
+		r := &p
+		v = r.V()
+	}
+	println(len(v))
+}
+
+// copying into a variable whose lifetimes are exchanged keeps positions
+func exchangedCopy[a, b lifetime](p LPair[a, b]) view[byte, b] {
+	var q LPair[b, a] = p
+	return q.k // ERROR lifetime "cannot return a value borrowing from lifetime a: the result type only allows lifetime b"
+}
+
+// a method on mut[LPair[a, a]] may exchange the fields: the caller
+// merges their sets
+func sameLifetimeSwap() {
+	x := []byte("x")
+	var k view[byte]
+	{
+		y := []byte("y")
+		q := LPair{k: x[:], v: y[:]} // ERROR lifetime "y does not live long enough"
+		q.Swap()
+		k = q.K()
+	}
+	println(len(k))
+}
+
+// a store through a reference to a nested pair reaches the outer value
+func storeThroughFieldRef() {
+	keys := []byte("k")
+	o := LOuter{p: LPair{k: keys[:], v: keys[:]}, x: keys[:]}
+	{
+		vals := []byte("v")
+		r := mut(o.p)
+		r.k = vals[:] // ERROR lifetime "vals does not live long enough"
+	}
+	println(len(o.Inner()))
+}
+
+// a store through a call adds to the position of its lifetime
+func storeThroughCall() {
+	keys := []byte("k")
+	p := LPair{k: keys[:], v: keys[:]}
+	{
+		vals := []byte("v")
+		lsetK(mut(p), vals[:]) // ERROR lifetime "vals does not live long enough"
+	}
+	println(len(p.K()))
+}
+
 func main() {}

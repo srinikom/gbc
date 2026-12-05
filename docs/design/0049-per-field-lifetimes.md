@@ -1,6 +1,7 @@
 # 0049 — Per-field lifetimes in borrowing structs
 
-Status: accepted (delegated by the human, 2026-12-05). Amends 0008
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-6
+and 8 implemented (M55 T1). Amends 0008
 (unresolved question "per-field precision"; analysis model "one loan
 set per local") and 0025 (unresolved question "per-field lifetimes";
 decision 1 "all borrowing fields share the one lifetime `a`"). Plan:
@@ -84,6 +85,18 @@ form for them (M53 P4 was deferred to this plan for that reason).
    an unknown name, `//gbc:lifetime` on a field that does not borrow, a
    borrowing field without `//gbc:lifetime`, and a lifetime named like a
    constructor parameter.
+8. **Opaque calls** (added in T1). A call through an interface, a
+   method value or a closure gives the caller no signature to merge
+   positions by (decision 5). A method whose receiver names one lifetime
+   in two positions (`mut[Pair[a, a]]`) therefore cannot satisfy an
+   interface method ("method Swap's receiver mut[Pair[a, a]] names one
+   lifetime twice, which an interface call cannot express") or be a
+   method value; a closure that calls it on a captured variable is
+   rejected in its body, where the captured variable's positions are
+   distinct (decision 5's elided rule). Receivers with distinct
+   lifetimes are unaffected: their methods cannot move data between
+   positions, and interface methods cannot store new data (their
+   parameters cannot name lifetimes, 0008).
 
 ## Accepted examples
 
@@ -155,7 +168,7 @@ func (p mut[Pair[a, b]]) Cross() {
 }
 
 func (p mut[Pair]) Shuffle() {
-	p.k = p.v // error[lifetime]: elided positions are distinct
+	p.k = p.v // error[lifetime]: cannot store a value borrowing from the data behind parameter p behind parameter p (elided positions are distinct)
 }
 
 func caller() {
@@ -163,9 +176,17 @@ func caller() {
 	var p Pair
 	{
 		vals := []byte("v")
-		p = Pair{k: keys[:], v: vals[:]}
-	} // error[lifetime]: vals does not live long enough
+		p = Pair{k: keys[:], v: vals[:]} // error[lifetime]: vals does not live long enough
+	}
 	fmt.Println(string(p.v)) // the value's set is still used
+}
+
+type Swapper interface{ Swap(mut) }
+
+func (p mut[Pair[a, a]]) Swap() { p.k, p.v = p.v, p.k }
+
+func opaque(q mut[Pair]) {
+	var s mut[Swapper] = q // error[type]: ... method Swap's receiver mut[Pair[a, a]] names one lifetime twice, which an interface call cannot express
 }
 ```
 
@@ -174,9 +195,10 @@ And the use-after-free neighbours the precision must keep rejecting
 `testdata/fail/adversarial.go`): a field assigned from another
 lifetime's field, then read after the other buffer is gone; a whole
 struct moved or reborrowed, then the moved-from value's other field's
-buffer destroyed while the copy is used; a method on `mut[Pair[a, a]]`
-exchanging the fields; a store through a reference derived from a
-field.
+buffer destroyed while the copy is used; a copy into a variable whose
+lifetimes are exchanged; a method on `mut[Pair[a, a]]` exchanging the
+fields; a store through a reference to a nested pair; a store through a
+call.
 
 ## Ownership invariants
 
@@ -192,12 +214,14 @@ field.
 
 ## Compatibility impact
 
-* Programs accepted before stay accepted, except a method on
-  `mut[S]` with elided lifetimes that moves data between two positions of
-  a struct with two or more lifetimes, and a store through a reference
-  derived from such a parameter by an index or a call that the checker
-  cannot attribute to one position. No fixture, library or corpus
-  program has either (no struct in the tree had two lifetimes).
+* Programs accepted before stay accepted, except, for structs with two
+  or more lifetimes: a method on `mut[S]` with elided lifetimes that
+  moves data between two positions; a store through a reference derived
+  from such a parameter by a call, which the checker cannot attribute to
+  one position; a method on `mut[S[a, a]]` used through an interface or
+  as a method value, or called by a closure on a captured variable. No
+  fixture, library or corpus program has any of them (no struct in the
+  tree had two lifetimes).
 * Single-lifetime structs, references and tuples are tracked exactly as
   before.
 * Go input gains `//gbc:lifetime`, and `//gbc:borrows` accepts names;
@@ -211,3 +235,34 @@ field.
 * Outlives constraints (`b: a`) and lifetime subtyping stay out of scope.
 * Generic borrowing structs in Go input (`//gbc:borrows` on generic
   types) are still not translated (limitations).
+* A call through an interface or closure could merge the positions of
+  the borrowed value instead of rejecting `mut[S[a, a]]` receivers there
+  (decision 8); not needed by any program so far.
+
+## Implementation notes (M55 T1)
+
+* `internal/borrow/slots.go`: a local of a struct type with k >= 2
+  lifetime parameters, or a reference to one, gets k extra loan-state
+  entries after the 2n whole sets; the whole set stays the union of the
+  positions, so conflict, liveness and drop checks read it unchanged.
+  `slotMap` follows a place's field projections through borrowing
+  structs (mapping nested `M[x, y]` fields to the outer positions) and
+  collapses to "all positions" at an index, a tuple field or a
+  dereference other than the leading one.
+* Field reads (`valueLoans` of a projected place), reborrows (`Ref`'s
+  inner sets), copies (`Use`), struct literals (`Aggregate`) and call
+  results are per position; a store through a reference uses the
+  points-to edge's position map (`ptsTarget.smap`, identity for a copied
+  reference, the field's positions for `&o.p`, all positions otherwise).
+* Callee: parameters' origins per position (one per named lifetime, a
+  distinct one per elided position); `checkReturn` checks each position
+  of a `S[a, b]` result, `checkStores` the intersection of the allowed
+  origins of the positions a store may reach.
+* Caller: `sigEff` records flows per result position and per pointee
+  position of a `mut` argument (an argument contributes only its
+  positions with the lifetime), and the merges of positions sharing a
+  lifetime.
+* Fixtures: `testdata/gbcsyntax/run/per_field_lifetimes.go`,
+  `testdata/gbcsyntax/fail/per_field_lifetimes.go`,
+  `per_field_lifetimes_types.go`, and the per-field section of
+  `adversarial_gbc.go`.

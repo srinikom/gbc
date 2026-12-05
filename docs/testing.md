@@ -29,8 +29,8 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 30 run
-  programs (`panic_mapkey`; since M53 T6 wave 2a the `*_gbc` twins and
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 31 run
+  programs (`panic_mapkey`, `per_field_lifetimes` (M55); since M53 T6 wave 2a the `*_gbc` twins and
   25 fixtures whose subject no directive expresses, listed in 0040
   "Fixtures in Go"), 67 fail programs with 514 annotations (every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
@@ -258,7 +258,9 @@ README.md §Testing and `make help`. Fixture conventions:
   entries, entry references outliving the map, keys used after being moved
   in, borrowed keys inserted, invalid key types, comma-ok rules, literal
   duplicate keys, `make` arity), and lifetime annotations
-  (`lifetime_annots.go`, `lifetime_annots_types.go`: results returning or
+  (`lifetime_annots.go`, `lifetime_annots_types.go`, and since M55
+  `per_field_lifetimes.go`, `per_field_lifetimes_types.go`: per-position
+  results and stores of structs with two lifetimes; results returning or
   structs storing data of the wrong lifetime, references to callee
   locals stored behind `mut` parameters, lending iterators, borrowing
   structs outliving their data, stores made by calls, `split` overlap,

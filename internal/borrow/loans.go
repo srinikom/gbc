@@ -205,16 +205,24 @@ func (c *funcChecker) liveStmt(s ir.Stmt, st bitset, noDropUse bool) {
 
 // loanState holds, for each local that holds loans, the set of loans it
 // may hold ([0, n)), and for references the loans held by the value they
-// point to ("inner" loans, [n, 2n)); n is the number of locals.
+// point to ("inner" loans, [n, 2n)); n is the number of locals. Locals
+// with several lifetime positions have their position sets after that
+// (slots.go, 0049).
 type loanState []bitset
 
 func (c *funcChecker) newLoanState() loanState {
 	n := len(c.fn.Locals)
-	ls := make(loanState, 2*n)
+	ls := make(loanState, c.stateLen)
 	for i := 0; i < n; i++ {
 		if c.isRef[i] {
 			ls[i] = newBitset(len(c.loans))
 			ls[n+i] = newBitset(len(c.loans))
+			for k := 0; k < c.outerN[i] && c.outerN[i] > 1; k++ {
+				ls[c.outerAt[i]+k] = newBitset(len(c.loans))
+			}
+			for k := 0; k < c.innerN[i] && c.innerN[i] > 1; k++ {
+				ls[c.innerAt[i]+k] = newBitset(len(c.loans))
+			}
 		}
 	}
 	return ls
@@ -284,6 +292,14 @@ func (c *funcChecker) valueLoans(ls loanState, p ir.Place, into bitset) {
 	if !c.isRef[p.Local] || (len(p.Proj) > 0 && !types.Borrows(c.fn.PlaceType(p))) {
 		return
 	}
+	if len(p.Proj) > 0 && (c.derefAt0(p) && c.innerN[p.Local] > 1 || !c.derefAt0(p) && c.outerN[p.Local] > 1) {
+		// a part of a value with several positions: only the positions
+		// it may hold (0049)
+		for _, b := range c.valueSets(ls, p) {
+			into.union(b)
+		}
+		return
+	}
 	if c.derefAt0(p) {
 		into.union(c.inner(ls, p.Local))
 	} else {
@@ -343,8 +359,10 @@ func (c *funcChecker) rootLoans(ls loanState, p ir.Place, into bitset) {
 }
 
 // rvalueLoans computes the loans (nb) and inner loans (ni) of the value
-// an assignment produces.
-func (c *funcChecker) rvalueLoans(ls loanState, s *ir.Assign, nb, ni bitset) {
+// an assignment produces, and, where the value has several lifetime
+// positions, its position sets (outer) or its pointee's (inner); nil:
+// the whole set in every position.
+func (c *funcChecker) rvalueLoans(ls loanState, s *ir.Assign, nb, ni bitset) (outer, inner []bitset) {
 	for _, l := range c.loanAt[s] {
 		nb.set(l)
 	}
@@ -352,10 +370,13 @@ func (c *funcChecker) rvalueLoans(ls loanState, s *ir.Assign, nb, ni bitset) {
 	case *ir.Ref:
 		c.rootLoans(ls, r.Place, nb)
 		c.valueLoans(ls, r.Place, ni)
-		return
+		if sets := c.valueSets(ls, r.Place); len(sets) > 1 {
+			inner = sets
+		}
+		return nil, inner
 	case *ir.SliceRef:
 		c.rootLoans(ls, r.Place, nb)
-		return
+		return nil, nil
 	case *ir.FnBorrow:
 		c.rootLoans(ls, r.Place, nb)
 	case *ir.MakeClosure:
@@ -375,9 +396,20 @@ func (c *funcChecker) rvalueLoans(ls loanState, s *ir.Assign, nb, ni bitset) {
 	case *ir.Use:
 		c.operandLoans(ls, r.Op, nb)
 		c.operandInner(ls, r.Op, ni)
-		return
+		if sets := c.operandSets(ls, r.Op); len(sets) > 1 {
+			outer = sets
+		}
+		if sets := c.operandInnerSets(ls, r.Op); len(sets) > 1 {
+			inner = sets
+		}
+		return outer, inner
 	case *ir.Call:
-		c.callResult(ls, r, nb)
+		outer = c.callResult(ls, r, nb)
+	case *ir.Aggregate:
+		outer = c.aggregateSets(ls, r)
+		for _, o := range r.Ops {
+			c.operandLoans(ls, o, nb)
+		}
 	case *ir.CallValue:
 		c.rootLoans(ls, r.Callee, nb)
 		for _, a := range r.Args {
@@ -394,6 +426,15 @@ func (c *funcChecker) rvalueLoans(ls loanState, s *ir.Assign, nb, ni bitset) {
 		}
 	}
 	ni.union(nb)
+	if outer != nil {
+		// loans the assignment itself creates go to every position
+		for _, b := range outer {
+			for _, l := range c.loanAt[s] {
+				b.set(l)
+			}
+		}
+	}
+	return outer, nil
 }
 
 func rvalueOperands(rv ir.Rvalue) []ir.Operand {
@@ -426,8 +467,8 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 			c.valueLoans(ls, s.Callee.Place, c.inner(ls, s.WG))
 		}
 	case *ir.WGWait:
-		ls[s.WG] = newBitset(len(c.loans))
-		ls[len(c.fn.Locals)+int(s.WG)] = newBitset(len(c.loans))
+		c.setOuter(ls, s.WG)
+		c.setInner(ls, s.WG)
 	case *ir.DeferPush:
 		// the deferred-call list holds the loans of every recorded
 		// argument until it is drained at the function's exit
@@ -438,8 +479,8 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 	case *ir.DeferPop:
 		for _, d := range s.Dsts {
 			if c.isRef[d] {
-				ls[d] = ls[s.List].copy()
-				ls[len(c.fn.Locals)+int(d)] = c.inner(ls, s.List).copy()
+				c.setOuter(ls, d, ls[s.List])
+				c.setInner(ls, d, c.inner(ls, s.List))
 			}
 		}
 	case *ir.Eval:
@@ -460,11 +501,17 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 			return
 		}
 		nb, ni := newBitset(len(c.loans)), newBitset(len(c.loans))
-		c.rvalueLoans(ls, s, nb, ni)
+		outer, inner := c.rvalueLoans(ls, s, nb, ni)
 		switch {
 		case s.Dst.IsLocal():
-			ls[d] = nb
-			ls[len(c.fn.Locals)+int(d)] = ni
+			if len(outer) != c.outerN[d] {
+				outer = []bitset{nb}
+			}
+			if len(inner) != c.innerN[d] {
+				inner = []bitset{ni}
+			}
+			c.setOuter(ls, d, outer...)
+			c.setInner(ls, d, inner...)
 			// Overwriting a reference kills the loans taken through it
 			// (*d…): *d now denotes different memory, and every holder of
 			// such a loan also inherited d's own loans, which keep
@@ -478,18 +525,35 @@ func (c *funcChecker) loanTransfer(ls loanState, s ir.Stmt, ev *[]storeEvent) {
 				}
 			}
 		case c.derefAt0(s.Dst):
-			if !nb.empty() {
-				c.addThrough(ls, d, nb, s.P, ev, map[ir.LocalID]bool{})
+			// a store through reference d: each position of the stored
+			// value goes to the positions of d's pointee it lands in
+			_, masks := slotMap(ir.ProjType(c.fn.Locals[d].Type, s.Dst.Proj[0]), s.Dst.Proj[1:], c.innerN[d])
+			if len(outer) == len(masks) && len(masks) > 1 {
+				for j, m := range masks {
+					if !outer[j].empty() {
+						c.addThrough(ls, d, outer[j], m, s.P, ev, map[ir.LocalID]uint64{})
+					}
+				}
+			} else if !nb.empty() {
+				c.addThrough(ls, d, nb, orMasks(masks), s.P, ev, map[ir.LocalID]uint64{})
 			}
 		default:
-			// a field of a borrowing value: it now also holds nb
-			ls[d].union(nb)
-			c.inner(ls, d).union(ni)
+			// a field of a borrowing value: it now also holds nb, in the
+			// positions the field has
+			_, masks := slotMap(c.fn.Locals[d].Type, s.Dst.Proj, c.outerN[d])
+			if len(outer) == len(masks) && len(masks) > 1 {
+				for j, m := range masks {
+					c.addOuter(ls, d, m, outer[j])
+				}
+			} else {
+				c.addOuter(ls, d, orMasks(masks), nb)
+			}
+			c.addInner(ls, d, posAll, ni)
 		}
 	case *ir.StorageDead:
 		if c.isRef[s.Local] {
-			ls[s.Local] = newBitset(len(c.loans))
-			ls[len(c.fn.Locals)+int(s.Local)] = newBitset(len(c.loans))
+			c.setOuter(ls, s.Local)
+			c.setInner(ls, s.Local)
 		}
 	}
 }
@@ -618,7 +682,8 @@ func (c *funcChecker) checkBlock(b ir.BlockID, ls loanState, liveOutB bitset) {
 			c.checkAccess(a, ls, holders)
 		}
 		if _, ok := blk.Term.(*ir.Return); ok && c.fn.Ret >= 0 && c.isRef[c.fn.Ret] {
-			c.checkReturn(ls[c.fn.Ret], blk.Term.(*ir.Return))
+			c.checkReturn(ls, blk.Term.(*ir.Return))
+
 		}
 	}
 }
@@ -722,7 +787,23 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 
 // checkReturn verifies that a returned value only borrows data behind
 // reference parameters, and only through the lifetimes its type names.
-func (c *funcChecker) checkReturn(held bitset, ret *ir.Return) {
+func (c *funcChecker) checkReturn(ls loanState, ret *ir.Return) {
+	held := ls[c.fn.Ret]
+	if c.retPos != nil {
+		// per position (0049): each position may only hold its own
+		// lifetime's origins
+		reported := false
+		for j, b := range c.outerSets(ls, c.fn.Ret) {
+			b.each(func(li int) {
+				l := c.loans[li]
+				if reported || l.origin < 0 || c.retPos[j].has(li) || c.retAllowed != nil && !c.retAllowed.has(li) {
+					return
+				}
+				reported = true
+				c.errorf(ret.P, diag.Lifetime, "cannot return a value borrowing from %s where the result type %s has lifetime %s", c.origins[l.origin].desc, c.fn.RetType, c.retPosLifes[j])
+			})
+		}
+	}
 	held.each(func(li int) {
 		l := c.loans[li]
 		if l.origin >= 0 {
@@ -731,6 +812,7 @@ func (c *funcChecker) checkReturn(held bitset, ret *ir.Return) {
 			}
 			return
 		}
+
 		if c.throughRef(l.place) {
 			// data behind a reference: its referent outlives the call
 			// (the reference's own origins were inherited and are checked)

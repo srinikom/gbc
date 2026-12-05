@@ -131,7 +131,31 @@ func (f *Func) HasNamedLifetimes() bool {
 	return len(set) > 0
 }
 
+// RecvSharesLifetimes reports whether f's receiver is mut[S[...]] for a
+// borrowing struct S with several lifetimes that names one of them in
+// two positions: the method may then exchange data between those
+// positions, which the borrow checker learns only from a direct call
+// (docs/design/0049-per-field-lifetimes.md).
+func (f *Func) RecvSharesLifetimes() bool {
+	if f.Recv == nil || f.Recv.Type == nil || f.Recv.Type.Kind != MutRef {
+		return false
+	}
+	e := f.Recv.Type.Elem
+	if e == nil || e.Kind != Named || len(e.LifeArgs) < 2 {
+		return false
+	}
+	seen := map[*Lifetime]bool{}
+	for _, l := range e.LifeArgs {
+		if seen[l] {
+			return true
+		}
+		seen[l] = true
+	}
+	return false
+}
+
 // Body returns the function body.
+
 func (f *Func) Body() *ast.BlockStmt {
 	if f.Lit != nil {
 		return f.Lit.Body

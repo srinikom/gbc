@@ -150,14 +150,23 @@ type funcChecker struct {
 
 	// lifetimes (docs/design/0008-lifetimes.md)
 	origins      []origin
-	entry        loanState             // loan state at function entry (parameter origins)
-	storeAllowed map[ir.LocalID]bitset // ref parameter -> origins storable behind it
-	retAllowed   bitset                // origins a returned value may hold; nil: any
-	retLifes     string                // the result's lifetimes, for messages
-	pts          [][]ptsTarget         // what each reference local may point into
-	dropUse      []bool                // destroying the local runs a user Drop that reads its references
-	dropReads    [][]bool              // per statement: a Drop of a dropUse local that may still hold a value
-	sigs         map[*types.Func]*sigEff
+	entry        loanState               // loan state at function entry (parameter origins)
+	storeAllowed map[ir.LocalID][]bitset // ref parameter -> origins storable behind it, per position of its pointee
+	retAllowed   bitset                  // origins a returned value may hold; nil: any
+	retLifes     string                  // the result's lifetimes, for messages
+	retPos       []bitset                // per position of a result with several lifetimes: the origins it may hold (0049)
+	retPosLifes  []string                // their lifetime names
+	pts          [][]ptsTarget           // what each reference local may point into
+
+	// per-position loan sets (slots.go, 0049): number of position sets
+	// of each local's value and of its pointee, and where they start in
+	// a loanState; stateLen is a loanState's length
+	outerN, outerAt []int
+	innerN, innerAt []int
+	stateLen        int
+	dropUse         []bool   // destroying the local runs a user Drop that reads its references
+	dropReads       [][]bool // per statement: a Drop of a dropUse local that may still hold a value
+	sigs            map[*types.Func]*sigEff
 
 	deferredUse bool // checkInit is reporting a deferred literal's capture
 	resultUse   bool // checkInit is reporting a named result's return
@@ -212,7 +221,9 @@ func newFuncChecker(fn *ir.Func, diags *diag.List) *funcChecker {
 		c.isRef[i] = types.Borrows(l.Type)
 		c.dropUse[i] = c.isRef[i] && types.HasUserDrop(l.Type)
 	}
+	c.layoutSlots()
 	c.sigs = map[*types.Func]*sigEff{}
+
 	c.useSites = make([][]token.Pos, len(fn.Locals))
 	return c
 }

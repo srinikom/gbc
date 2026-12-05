@@ -1,0 +1,24 @@
+name gbc 3
+drop vals
+key: name
+short 5
+drop short
+key after SetV: name
+drop vals2
+keyOf: name
+y
+drop vals3
+inner: name
+right left
+drop y
+drop x
+drop vals-early
+early: name
+v
+drop vals-early
+late: name
+drop vals-panic
+recovered: boom
+exit
+drop other
+drop keys
