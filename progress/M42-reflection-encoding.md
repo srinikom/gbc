@@ -1,7 +1,8 @@
 # Progress: M42-reflection-encoding
 
 ## Current State  (rewritten each session)
-- Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten. No task done yet.
+- Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten.
+- T1 (struct tags) done.
 - Public `reflect` setters are a "decision needed (soundness)" (Blockers); M42 ships the read-only subset and an internal write path for json.
 
 ## Decisions  (append-only, one line each)
@@ -28,3 +29,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Corpus reflect survey (toml, yaml.v3, mapstructure, go-querystring, pflag, logfmt, lo); 0038 amendment A1-A5; plan moved to active; tasks rewritten (T1-T9).
+
+### Session: 2026-12-05, implementation (T1)
+- Struct tags accepted, part of identity, ignored by conversions (run fixture struct_tags, gocompat).

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"strconv"
 	"strings"
 )
 
@@ -284,6 +285,10 @@ type Field struct {
 	Pos      token.Pos
 	Index    int
 	Embedded bool // an embedded field (docs/design/0021-embedding.md)
+	// Tag is the field's struct tag, unquoted ("" if none): part of the
+	// struct type's identity, as in Go (docs/design/0038-type-descriptors.md
+	// decision 1); read by reflect.
+	Tag string
 }
 
 // TypeName is a declared (named) type.
@@ -544,7 +549,13 @@ func Under(t *Type) *Type {
 	return t
 }
 
-func Identical(a, b *Type) bool {
+func Identical(a, b *Type) bool { return identical(a, b, true) }
+
+// IdenticalIgnoreTags is Identical ignoring struct tags (Go's
+// conversion rule; docs/design/0038-type-descriptors.md decision 1).
+func IdenticalIgnoreTags(a, b *Type) bool { return identical(a, b, false) }
+
+func identical(a, b *Type, tags bool) bool {
 	if a == b {
 		return true
 	}
@@ -555,17 +566,17 @@ func Identical(a, b *Type) bool {
 	case Named:
 		return a.Name == b.Name
 	case Array:
-		return a.Len == b.Len && Identical(a.Elem, b.Elem)
+		return a.Len == b.Len && identical(a.Elem, b.Elem, tags)
 	case Ref:
-		return a.SyncMark == b.SyncMark && Identical(a.Elem, b.Elem) // ref[I, sync] (0048 decision 5)
+		return a.SyncMark == b.SyncMark && identical(a.Elem, b.Elem, tags) // ref[I, sync] (0048 decision 5)
 	case Slice, Box, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak:
-		return Identical(a.Elem, b.Elem)
+		return identical(a.Elem, b.Elem, tags)
 	case Guard:
-		return a.Excl == b.Excl && a.Src == b.Src && Identical(a.Elem, b.Elem)
+		return a.Excl == b.Excl && a.Src == b.Src && identical(a.Elem, b.Elem, tags)
 	case Map:
-		return Identical(a.Key, b.Key) && Identical(a.Elem, b.Elem)
+		return identical(a.Key, b.Key, tags) && identical(a.Elem, b.Elem, tags)
 	case Chan:
-		return a.Dir == b.Dir && Identical(a.Elem, b.Elem)
+		return a.Dir == b.Dir && identical(a.Elem, b.Elem, tags)
 	case Fn, OwnFn:
 		return a.SyncMark == b.SyncMark && SameSignature(a, b)
 	case Iface:
@@ -584,7 +595,7 @@ func Identical(a, b *Type) bool {
 			return false
 		}
 		for i := range a.Fields {
-			if a.Fields[i].Name != b.Fields[i].Name || !Identical(a.Fields[i].Type, b.Fields[i].Type) {
+			if a.Fields[i].Name != b.Fields[i].Name || tags && a.Fields[i].Tag != b.Fields[i].Tag || !identical(a.Fields[i].Type, b.Fields[i].Type, tags) {
 				return false
 			}
 		}
@@ -594,7 +605,7 @@ func Identical(a, b *Type) bool {
 			return false
 		}
 		for i := range a.Elems {
-			if !Identical(a.Elems[i], b.Elems[i]) {
+			if !identical(a.Elems[i], b.Elems[i], tags) {
 				return false
 			}
 		}
@@ -738,7 +749,11 @@ func (t *Type) str(q func(*TypeName) string) string {
 	case Struct:
 		var parts []string
 		for _, f := range t.Fields {
-			parts = append(parts, f.Name+" "+f.Type.str(q))
+			p := f.Name + " " + f.Type.str(q)
+			if f.Tag != "" {
+				p += " " + strconv.Quote(f.Tag)
+			}
+			parts = append(parts, p)
 		}
 		return "struct{" + strings.Join(parts, "; ") + "}"
 	case Iface:

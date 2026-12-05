@@ -6,8 +6,13 @@ tasks:
     acceptance:
       - "run fixture with tagged fields (gocompat), including two struct types differing only in tags"
       - "the 'struct tag is not supported' rejection is gone; an invalid tag literal is a type error"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types: Field.Tag (unquoted), part of struct identity (Identical, Type.String quotes it); conversions ignore tags (IdenticalIgnoreTags, Go's rule); the 'struct tag' unsupported diagnostic removed; a tag that does not unquote is a type error (unreachable from go/parser input, which rejects malformed literals first)"
+      - "run fixture testdata/run/struct_tags.go (gocompat: raw and interpreted tags, embedded tagged field, two struct types differing only in tags converted both ways, identical anonymous tagged structs assigned): go test ./internal/driver -run 'TestRunFixtures/struct_tags|TestGoCompat/struct_tags' ok"
+      - "go test ./internal/types ok; gofmt clean; full make check: coordinator, on merge"
   - id: T2
     description: "Reflection data in descriptors (0038 amendment A5): gbc_rtype per type (kind, names, size, fields with tags and offsets, element/key any tables, map layout and thunks, in-place drop) for every dynamic type of programs that link reflect"
     deps: [T1]

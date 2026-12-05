@@ -851,8 +851,13 @@ func (c *checker) typ(e ast.Expr) *Type {
 			} else if containsRef(ft) {
 				c.errorf(f.Type.Pos(), diag.Unsupported, "reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a struct field unless the struct declares lifetime parameters (type S[a lifetime] struct{ f ref[T, a] })")
 			}
+			tag := ""
 			if f.Tag != nil {
-				c.unsupported(f.Tag.Pos(), "struct tag")
+				t, err := strconv.Unquote(f.Tag.Value)
+				if err != nil {
+					c.errorf(f.Tag.Pos(), diag.Type, "invalid struct tag %s", f.Tag.Value)
+				}
+				tag = t
 			}
 			if len(f.Names) == 0 {
 				name := embeddedName(f.Type)
@@ -866,7 +871,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 					c.errorf(f.Type.Pos(), diag.Type, "duplicate field %s", name)
 				}
 				seen[name] = true
-				st.Fields = append(st.Fields, &Field{Name: name, Type: ft, Pos: f.Type.Pos(), Index: len(st.Fields), Embedded: true})
+				st.Fields = append(st.Fields, &Field{Name: name, Type: ft, Pos: f.Type.Pos(), Index: len(st.Fields), Embedded: true, Tag: tag})
 				continue
 			}
 			for _, n := range f.Names {
@@ -874,7 +879,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 					c.errorf(n.Pos(), diag.Type, "duplicate field %s", n.Name)
 				}
 				seen[n.Name] = true
-				st.Fields = append(st.Fields, &Field{Name: n.Name, Type: ft, Pos: n.Pos(), Index: len(st.Fields)})
+				st.Fields = append(st.Fields, &Field{Name: n.Name, Type: ft, Pos: n.Pos(), Index: len(st.Fields), Tag: tag})
 			}
 		}
 		return st

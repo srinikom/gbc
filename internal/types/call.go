@@ -388,7 +388,7 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		}
 	}
 	switch {
-	case Identical(xu, tu):
+	case IdenticalIgnoreTags(xu, tu):
 	case IsNumeric(xu) && IsNumeric(tu):
 	case IsString(tu) && IsInteger(xu):
 		// string(rune)
