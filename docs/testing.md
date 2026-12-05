@@ -396,8 +396,11 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 84 programs in Go, 378 `// ERROR category "message"`
-  annotations (recounted after merging M67 and M69, 2026-12-05: M69's
+* `testdata/fail/` — 85 programs in Go, 383 `// ERROR category "message"`
+  annotations (recounted after merging M67, M68 T1-T3 and M69, 2026-12-05:
+  M68's `struct_args`, borrowing structs passed to and returned from
+  functions, two `adversarial.go` cases, and `borrow_box_lit`, where a
+  local box is now checked by the borrow checker; M69's
   `complex`: go/types' errors for ordered comparisons, `%`, mixed types,
   conversions and constant overflow on complex values (GBC syntax:
   `gbcsyntax/fail/complex.go`; `translate/fail/complex64.go`:
@@ -495,7 +498,7 @@ README.md §Testing and `make help`. Fixture conventions:
   structs outliving their data, stores made by calls, `split` overlap,
   Drop of borrowing structs as a use, reference results of closures and
   interface methods, invalid lifetime declarations, borrowing structs in
-  slices/maps/boxes (including `&S{...}`, `borrow_box_lit.go`)/owning closures, lifetime-naming methods as values or
+  slices/maps/boxes (an escaping `&S{...}`; a local one is a value whose loan is checked, `borrow_box_lit.go`)/owning closures, lifetime-naming methods as values or
   interface implementations), and panics (`recover_types.go`,
   `unwind_borrow.go`: `recover` outside deferred literals or in functions
   without zero results, values moved before a later panic point that a
@@ -524,7 +527,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  61 Go programs in `testdata/translate/` (`func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
+  65 Go programs in `testdata/translate/` (`struct_hoist`: owned buffers stored at constructions of local structs hoisted into locals the fields borrow, `type encoder coder` written with coder's fields, M68; `struct_args`: borrowing structs as parameters and results, local boxes held as values, a parameter stored into a `*S` parameter's field with a named lifetime, M68; `zero_fields`: empty views for unset slice fields and `var s S` filled by the field assignments after it, M68; `func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
   `//gbc:locked` helpers with their hidden guard parameter, M60;
   `declrefs`: pointers and
   slices declared without a value and assigned borrows become
@@ -566,9 +569,13 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 67 reject
-  programs with 293 `// CANNOT "message"` annotations at Go positions
-  (recounted M60; `held_locks.go`: a nested `defer Unlock` and an
+  identical; also under ASan/UBSan); 70 reject
+  programs with 307 `// CANNOT "message"` annotations at Go positions
+  (recounted after merging M68 T3 and M69: `struct_hoist.go`: owning stores not hoisted (a
+  returned struct, a copied local, a call before the owned value) and
+  `type S T` with a conversion, M68; `struct_values.go`: copies and comparisons of a
+  value held where Go holds `*S`, a value result used in place, a `*S`
+  parameter returned, M68; `zero_fields.go`: unset written or pointer fields, `var s S` used before its pointer field is set, M68; `complex64.go`, M69; earlier M60: `held_locks.go`: a nested `defer Unlock` and an
   inferred mutex locked again from its region; `locked_bad.go` and
   `locked_result.go`: `//gbc:locked` misuse; `defer_kept.go`: a deferred call whose pointer
   argument is reassigned keeps it borrowed; `declrefs_mixed.go`: a
