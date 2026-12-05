@@ -131,7 +131,15 @@ call ran and no value was destroyed. That is sound but breaks:
 
 ## Accepted example
 
+Go (since M53; a destructor is a `Drop` method marked `//gbc:drop`,
+0040):
+
 ```go
+type Guard struct{ name string }
+
+//gbc:drop
+func (g *Guard) Drop() { fmt.Println("drop", g.name) }
+
 func div(a, b int) int { return a / b }
 
 func run() int {
@@ -141,6 +149,7 @@ func run() int {
 		}
 	}()
 	g := Guard{"g"} // Drop runs while unwinding
+	_ = g
 	return div(1, 0)
 }
 ```
@@ -150,25 +159,48 @@ calls run first, as at a normal return), then `drop g`, and returns 0.
 
 ## Rejected examples
 
+Go (`gbc check`; each in its own program). Go copies a string or
+pointer where GBC moves it, so the moves are marked `//gbc:move` and the
+parameters pinned `own` (0040):
+
 ```go
+func g() {
+	r := recover()
+	fmt.Println(r)
+}
+// main.go:6:7: error[translate]: cannot translate: recover must be called directly in a function literal deferred with defer func() { ... }() (docs/design/0009-panics.md)
+
+//gbc:param s=own
+func h(s string) {
+	defer func() { fmt.Println(s) }() // main.go:9:2: error[translate]: use of moved value: s (moved at line 11, //gbc:move)
+	//gbc:move
+	t := s // the value moves here, before the deferred function runs at function exit
+	work(t)
+}
+
+//gbc:param b=own
+func consume(b *int) { fmt.Println(*b) }
+
+//gbc:param b=own
+func k(b *int, xs []int) int {
+	defer func() { fmt.Println(*b) }() // main.go:10:2: error[translate]: use of moved value: b (moved at line 12, //gbc:move)
+	//gbc:move
+	consume(b)   // consume may panic after b moved into it
+	b = new(int) // reinitializing afterwards does not help
+	return xs[3]
+}
+```
+
+A recovering function whose result is a reference has no Go form (a
+`*T` result is an owning pointer unless it borrows a parameter); in the
+escape-hatch dialect (a `//go:build gbc` file):
+
+```go
+//go:build gbc
+
 func f() ref[int] {
 	defer func() { recover() }() // error: f's result type ref[int] has no zero value
 	...
-}
-
-func g() { r := recover() } // error: recover must be called in a deferred function literal
-
-func h(s string) {
-	defer func() { fmt.Println(s) }() // error: use of moved value: s
-	t := s // note: value moved here, before the deferred function runs at
-	work(t) //      function exit
-}
-
-func k(b *int, xs []int) int {
-	defer func() { fmt.Println(*b) }() // error: use of moved value: b
-	take(b)      // take may panic after b moved into it
-	b = new(int) // reinitializing afterwards does not help
-	return xs[3]
 }
 ```
 

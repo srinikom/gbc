@@ -57,16 +57,34 @@ The Go names and behavior are kept; parameter types state ownership:
   `slices.SortFunc(mut(xs), func(a, b ref[T]) int)`,
   `sort.Slice(mut(xs), func(a, b ref[T]) bool)`.
 
+User code (Go since M53) calls the library as Go does; the translator
+adds the borrows (`stdsig.go`):
+
 ```go
 line := "  key = value  "
-k, v, ok := strings.Cut(&line, &"=")          // owned copies
+k, v, ok := strings.Cut(line, "=") // owned copies
+key := strings.TrimSpace(k)
+fields := strings.Fields(line) // []string, owned
+n, err := strconv.Atoi("42")
+s := strconv.Itoa(n * 2)
+slices.Sort(fields)
+i, found := slices.BinarySearch(fields, "key")
+people := []Person{{"a", 30}, {"b", 20}}
+sort.Slice(people, func(a, b int) bool { return people[a].Age < people[b].Age })
+```
+
+`gbc run` prints what `go run` prints; `gbc translate -emit-gbc` shows
+the calls in the GBC form the rest of this document uses:
+
+```go
+k, v, ok := strings.Cut(&line, &"=")
 key := strings.TrimSpace(&k)
-fields := strings.Fields(&line)                // []string, owned
+fields := strings.Fields(&line)
 n, err := strconv.Atoi(&"42")
 s := strconv.Itoa(n * 2)
-slices.Sort(mut(fields))
-i, found := slices.BinarySearch(&fields, &"key")
-sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
+slices.Sort(mut(fields[:]))
+i, found := slices.BinarySearch(fields[:], &"key")
+sort.Slice(mut(people[:]), func(_a, _b ref[Person]) bool { return _a.Age < _b.Age })
 ```
 
 ### `sort.Slice` and friends

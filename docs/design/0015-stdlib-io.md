@@ -31,6 +31,9 @@ Not provided (rejected as undefined names): directories, `os.Stat`,
 
 ## Files: deterministic close
 
+The library's GBC signatures (Go code calls `f.Read(buf)`, `f.Close()`
+and the translator maps the calls onto them, 0014):
+
 ```go
 type File struct { /* fd, name */ }
 
@@ -80,21 +83,47 @@ type Writer interface{ Write(p view[byte]) (int, error) }
 (0008): they hold a shared borrow of an `io.Reader`/`io.Writer` and
 cannot outlive it.
 
-```go
-sc := bufio.NewScanner(&os.Stdin)      // Scanner[a] borrows os.Stdin
-for sc.Scan() {
-	line := sc.Text()                  // an owned copy
-	...
-}
-if err := sc.Err(); err != nil { ... }
+User code (Go since M53):
 
-f, err := os.Open(&path)
-if err != nil { return err }
-r := bufio.NewReader(&f)               // borrows f: f outlives r
-w := bufio.NewWriter(&os.Stdout)
-fmt.Fprintf(mut(w), "%d lines\n", n)   // w is borrowed mutably by the call
-w.Flush()
+```go
+func count(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	r := bufio.NewReader(f) // borrows f: f outlives r
+	n := 0
+	for {
+		_, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		n++
+	}
+	w := bufio.NewWriter(os.Stdout)
+	fmt.Fprintf(w, "%d lines\n", n) // w is borrowed mutably by the call
+	return w.Flush()
+}
+
+func main() {
+	sc := bufio.NewScanner(os.Stdin) // borrows os.Stdin
+	for sc.Scan() {
+		line := sc.Text() // an owned copy
+		fmt.Println(line)
+	}
+	if err := sc.Err(); err != nil {
+		fmt.Println(err)
+	}
+	if err := count("args.txt"); err != nil {
+		fmt.Println(err)
+	}
+}
 ```
+
+`gbc run` prints what `go run` prints. `gbc translate -emit-gbc` shows
+the borrows: `bufio.NewScanner(&*os.Stdin)`, `bufio.NewReader(&*f)`,
+`bufio.NewWriter(&*os.Stdout)`, `fmt.Fprintf(mut(w), "%d lines\n", n)`
+and `func count(path ref[string]) error`.
 
 * Because the wrapped stream is borrowed *shared*, wrapped writers must
   have a shared `Write` (files, the standard streams); a

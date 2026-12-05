@@ -63,6 +63,43 @@ callee bodies, so separate packages need nothing new.
 
 ## Package-level variables
 
+Go (since M53): a `sync.Mutex` declared just before a variable guards it
+(it lowers to a `mutex[...]` global), and an `int` global the program
+writes lowers to an atomic:
+
+```go
+var Default = Config{Name: "prod", Retries: 3} // initialized once
+var hits atomic.Int64                           // shared mutable state
+
+var mu sync.Mutex // guards registry, declared just before it
+var registry = map[string]int{}
+
+var count int // written below: lowered to atomic.Int64
+
+func Hit() int64 { return hits.Add(1) }
+
+func Register(name string) {
+	mu.Lock()
+	defer mu.Unlock()
+	registry[name]++
+}
+
+func Bump() { count++ } // count.Add(1)
+```
+
+`gbc translate -emit-gbc` prints `var registry =
+mutex(map[string]int{})` and `_g := registry.Lock(); (*_g)[clone(*name)]++`
+for `Register`. Returning a pointer into a package-level variable
+(`func Get() *Config { return &Default }`) is reported as modifying it
+(a translator gap, docs/limitations.md):
+
+```
+main.go:12:30: error[translate]: cannot translate: package-level variable Default is modified after initialization; GBC globals are read-only (guard it with a sync.Mutex declared just before it, or compute it in its initializer)
+```
+
+The rules below are stated in the GBC form, which the escape-hatch
+dialect (a `//go:build gbc` file) writes by hand, `Get` included:
+
 ```go
 package config
 

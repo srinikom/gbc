@@ -39,31 +39,56 @@ borrows the receiver, an **owning** one moves it.
 
 ## Examples
 
-Accepted:
+Since M53 user code is Go: receivers are inferred (`func (c *Counter)
+Inc()` lowers to `func (c mut[Counter]) Inc()`), and `x.M` is a
+borrowing method value. `&x.M` is written only in the escape-hatch
+dialect (a `//go:build gbc` file).
+
+Accepted (Go):
 
 ```go
 type Counter struct{ N int }
-func (c mut[Counter]) Inc()     { c.N++ }
-func (c ref[Counter]) Get() int { return c.N }
+
+func (c *Counter) Inc()     { c.N++ }
+func (c *Counter) Get() int { return c.N }
 
 func twice(f func()) { f(); f() }
 
+func main() {
+	c := Counter{}
+	twice(c.Inc)            // borrows c mutably for the call
+	fmt.Println(c.Get())    // 2
+	get := c.Get            // shared borrow of c
+	fmt.Println(get(), c.N) // reads are fine: 2 2
+}
+```
+
+Rejected (Go; `gbc check`):
+
+```go
 c := Counter{}
-twice(c.Inc)              // borrows c mutably for the call
-fmt.Println(c.Get())      // 2
-get := c.Get              // shared borrow of c
-fmt.Println(get(), c.N)   // reads are fine
+inc := c.Inc
+c.N = 5
+inc()
+// main.go:12:8: error[translate]: cannot translate: cannot assign to c.N because it is borrowed; a view or borrow of c.N is still used later (Go shares the data; copy the view with clone(...) or reorder)
+
+type Button struct{ OnClick func() }
+
+c := Counter{}
+b := Button{OnClick: c.Inc}
+// main.go:13:23: error[translate]: cannot translate: cannot use c.Inc (type func()) as type *func() in struct literal; write &c.Inc for an owning method value
+```
+
+The second is a gap of Go input: an owning method value has no Go form
+(docs/limitations.md, "Go input cannot state these GBC constructs"). In
+the escape-hatch dialect:
+
+```go
+//go:build gbc
+
 inc := &c.Inc             // the owning closure gets its own copy of c (Counter is Copy)
 inc()
 b := Button{OnClick: inc} // OnClick *func(): stored like any owning closure
-```
-
-Rejected:
-
-```go
-inc := c.Inc
-c.N = 5        // error[borrow]: c is mutably borrowed by inc
-inc()
 
 func f(r ref[Counter]) { g := r.Inc }  // error[mutability]: mut receiver through a shared reference
 type S struct{ name string }
