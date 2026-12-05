@@ -16,6 +16,65 @@ contract must be explicit. These types are that explicit form.
 
 ## `rc[T]`: shared, single-threaded
 
+User code (Go since M53) states sharing with directives on the type
+(0040, M48 T8-T10): `//gbc:shared` makes `*T` an `rc[cell[T]]`,
+`//gbc:weak` on a back pointer makes it a `weak[cell[T]]` (and the type
+shared), and `//gbc:shared sync` makes `*T` an `arc[mutex[T]]` for
+values that reach goroutines.
+
+```go
+type Node struct { // shared: inferred from //gbc:weak
+	name     string
+	children []*Node
+	//gbc:weak
+	parent *Node // a back pointer: weak, so the cycle does not leak
+}
+
+func main() {
+	root := &Node{name: "root"}
+	kid := &Node{name: "kid", parent: root}
+	root.children = append(root.children, kid) // root and kid share kid
+	kid.name = "child"
+	fmt.Println(root.children[0].name, kid.parent.name) // child root
+}
+```
+
+`gbc translate -emit-gbc` prints the inferred form: every statement
+borrows the cell for that statement only.
+
+```go
+type Node struct {
+	name     string
+	children []rc[cell[Node]]
+	//gbc:weak
+	parent weak[cell[Node]]
+}
+
+func main() {
+	root := rc(cell(Node{name: "root"}))
+	kid := rc(cell(Node{name: "kid", parent: weak(root)}))
+	_r := root.BorrowMut()
+	_r.children = append(_r.children, clone(kid))
+	_r.Release()
+	_r2 := kid.BorrowMut()
+	_r2.name = "child"
+	_r2.Release()
+	fmt.Println(root.Borrow().children[0].Borrow().name, _weak_Node(&kid.Borrow().parent).Borrow().name)
+}
+```
+
+Without a directive the pointer has one owner, and the program above
+(without `parent`) is rejected where it uses `kid` after storing it:
+
+```
+main.go:14:13: error[translate]: cannot translate: cannot assign to kid.name: kid was moved or is uninitialized
+```
+
+The rules below are stated in the GBC form; the escape-hatch dialect (a
+`//go:build gbc` file) writes it by hand, and only there are guards
+held across statements (`g := root.BorrowMut()`) and `cell` without
+`rc` available (docs/limitations.md):
+
 ```go
 type Node struct {
 	name     string
@@ -82,6 +141,29 @@ g.children = append(g.children, clone(kid))
 
 ## `arc[T]`: shared across goroutines
 
+```go
+//gbc:shared sync
+type Counter struct{ n int }
+
+func main() {
+	c := &Counter{}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c.n++ // each statement locks
+		}()
+	}
+	wg.Wait()
+	fmt.Println(c.n) // 4
+}
+```
+
+lowers (`gbc translate -emit-gbc`) to `c := arc(mutex(Counter{}))`, a
+`wg.Go` literal per goroutine, and `_r := c.LockChecked(); _r.n++;
+_r.Unlock()` for each statement.
+
 * As `rc[T]` with atomic counts; Send and Sync iff `T` is Send and Sync.
   `arc[mutex[T]]` is shared mutable state for goroutines started with
   `go` (scoped `wg.Go` goroutines can simply borrow a `mutex[T]`).
@@ -124,12 +206,13 @@ are Sync too, so their dynamic values must also be Sync (no `cell`;
   dereferences are nil-checked like boxes and treated as owned paths by
   the borrow checker (borrows of shared data borrow the handle);
   mutation and moves through them are rejected there.
-* Fixtures: `testdata/run/shared*.go` (shared configuration, last-handle
+* Fixtures: `testdata/run/shared*.go` and
+  `testdata/gbcsyntax/run/shared*.go` (shared configuration, last-handle
   destruction observed through `weak`, a tree with weak parent links and
   its destruction order, shared `cell` counters, run-time borrow
   conflicts recovered, nil handles, a strong cycle reported by the leak
   checker with status 3, `arc` fan-out to `go` goroutines),
-  `testdata/fail/shared*.go`.
+  `testdata/fail/shared*.go`, `testdata/gbcsyntax/fail/shared*.go`.
 * Known limitation: destroying a long chain of handles (a list of a
   million nodes each holding the next) recurses in the generated
   destructors and can overflow the C stack, as for boxes.

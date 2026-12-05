@@ -47,9 +47,51 @@ internally synchronized. The two Rust-like properties become:
 ```go
 go worker(jobs, results)         // arguments are moved (Copy values copied)
 go counter.Run(n)                // a by-value or *T receiver moves too
-go fv(1)                         // fv *func(int): moved into the goroutine
-go func(id int) { ... }(i)       // literal: captures by move, like &func
+go fv(1)                         // fv an owning closure (*func(int)): moved into the goroutine
+go func(id int) { ... }(i)       // literal: captures by move, like an owning closure
 ```
+
+Go input (since M53) keeps Go's sharing of channels: where the program
+uses a channel after passing it on, the translator passes a `clone`
+(a new handle, below):
+
+```go
+func worker(jobs <-chan int, results chan<- int) {
+	for j := range jobs {
+		results <- j * 2
+	}
+	close(results)
+}
+
+func main() {
+	jobs := make(chan int, 3)
+	results := make(chan int, 3)
+	go worker(jobs, results) // gbc translate -emit-gbc: go worker(clone(jobs), clone(results))
+	for i := 1; i <= 3; i++ {
+		jobs <- i
+	}
+	close(jobs)
+	for r := range results {
+		fmt.Println(r) // 2, 4, 6
+	}
+}
+```
+
+A slice captured by a `go` literal moves into it, where Go shares it:
+
+```go
+xs := []int{1, 2, 3}
+done := make(chan bool)
+go func() {
+	fmt.Println(xs[0])
+	done <- true
+}()
+<-done
+fmt.Println(xs)
+// main.go:13:2: error[translate]: cannot translate: xs is used after it was moved (at line 8); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 8 to copy here, which changes behavior if a copy is modified)
+```
+
+`wg.Go` (below) is the form that may borrow it.
 
 * The arguments, the receiver and the callee are evaluated in the calling
   goroutine, as in Go, and their ownership moves to the new goroutine,
@@ -160,7 +202,10 @@ func sum(xs []int) int {
   bounds, is queued as M43.) So the
   per-iteration `w` above is copied, and `xs`/`results` are shared borrows.
   A goroutine can get exclusive access to part of a slice by capturing a
-  `mutview` produced by `split`:
+  `mutview` produced by `split` (escape-hatch dialect, a `//go:build gbc`
+  file: Go input infers `split` only for two halves defined by one
+  statement, and a sub-slice reassigned in a loop is inferred as a shared
+  view; docs/limitations.md):
 
   ```go
   rest := mut(out[:])
