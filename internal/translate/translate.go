@@ -395,6 +395,8 @@ type translator struct {
 	atomics map[*types.Var]*atomicPlan
 	inits   map[*ast.FuncDecl]*initPlan
 
+	ch condHoists // temporaries in conditions and initializers (condhoist.go)
+
 	freshNames map[freshKey]string
 	freshTaken map[string]bool
 

@@ -359,7 +359,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  51 Go programs in `testdata/translate/` (`shared_captures`: captured
+  52 Go programs in `testdata/translate/` (temporaries in `&&`/`||`
+  operands, `else if` and `for` conditions and package-level
+  initializers, M61; `shared_captures`: captured
   integers and bools shared as atomics, `shared_locked`: `//gbc:shared`
   on captured floats, structs and arrays, M56; `lend_conversion`: borrow conversions, M57; `borrows_named`: two named
   lifetimes, M55; `generic_borrows`: `//gbc:borrows` and `//gbc:result`

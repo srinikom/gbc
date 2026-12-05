@@ -21,6 +21,7 @@ func (t *translator) generate() []*rendered {
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
 	t.handledFlag = map[ast.Expr]bool{}
+	t.resetCondHoists()
 	t.reportForeignMut()
 	t.reportForeignValues()
 	t.reportForeignParams()
@@ -140,6 +141,7 @@ func (t *translator) generate() []*rendered {
 		}
 	}
 	t.curFile = -1
+	t.genCondHoists()
 	for i := range t.files {
 		if h := t.boxHelpers(i); h != "" {
 			t.ed[i].insertStmt(len(t.ed[i].src), h)
@@ -853,7 +855,7 @@ func (t *translator) addressable(e ast.Expr) bool {
 // before the enclosing statement; it returns "" (and reports) when there
 // is no statement to place it before.
 func (t *translator) hoist(e ast.Expr) string {
-	stmt, ok := t.hoistPoint(e)
+	at, ok := t.hoistAnchor(e)
 	if !ok {
 		t.errorf(e.Pos(), "%s must be borrowed but is not addressable here; assign it to a variable first", t.srcOf(e))
 		return ""
@@ -864,8 +866,8 @@ func (t *translator) hoist(e ast.Expr) string {
 		t.tmp++
 		name = fmt.Sprintf("_t%d", t.tmp)
 	}
-	t.edFor(e).hoistExpr(t.off(stmt.Pos()), t.off(e.Pos()), t.off(e.End()), name)
-	if d, ok := stmt.(*ast.DeferStmt); ok && t.inLoop(d) {
+	t.edFor(e).hoistAt(t.off(at.pos), at.key, t.off(e.Pos()), t.off(e.End()), name)
+	if d, ok := at.stmt.(*ast.DeferStmt); ok && t.inLoop(d) {
 		// the temporary dies with the iteration, but the deferred call
 		// runs at function exit: pass it into a wrapping literal instead
 		t.deferWraps[d] = append(t.deferWraps[d], name+" "+t.gbcType(t.typeOf(e)))

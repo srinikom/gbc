@@ -26,6 +26,7 @@ type edit struct {
 	text     string
 	key      int       // ordering among edits at the same offset
 	stmt     int       // hoist: offset of the statement the temporary precedes
+	skey     int       // hoist: key of the declaration at stmt (0: before the statement)
 	seq      int       // insertion order (stable tiebreak)
 	pre      *rendered // prerendered insertion (hoisted declarations)
 	// copy: an insertion of src[clo:chi) rendered with the edits inside
@@ -33,6 +34,13 @@ type edit struct {
 	copy     bool
 	clo, chi int
 	post     string
+	// owns: the copy renders the hoisted declarations and copies anchored
+	// inside [clo, chi) (0043 decision 1); they leave the top level
+	owns  bool
+	ownAt int // owns: the anchor key at clo whose declarations it renders (0: none)
+	// moved: a deletion of text an owning copy renders elsewhere; copies
+	// ignore it
+	moved bool
 }
 
 // Wrapping levels: at one node, higher levels wrap lower ones.
@@ -79,6 +87,33 @@ func (e *editor) replace(off, end int, text string) {
 // statement at off, like insertStmt.
 func (e *editor) insertCopy(off int, pre string, lo, hi int, post string) {
 	e.add(edit{kind: insPrefix, off: off, end: off, text: pre, key: 1 << 40, copy: true, clo: lo, chi: hi, post: post})
+}
+
+// insertKey inserts text at off with an explicit ordering key.
+func (e *editor) insertKey(off, key int, text string) {
+	e.add(edit{kind: insPrefix, off: off, end: off, text: text, key: key})
+}
+
+// suffixKey inserts closing text at off with an explicit ordering key
+// (lower keys close first).
+func (e *editor) suffixKey(off, key int, text string) {
+	e.add(edit{kind: insSuffix, off: off, end: off, text: text, key: key})
+}
+
+// insertCopyAt is insertCopy with an explicit key; with owns, the copy
+// also renders the hoisted declarations and copies anchored in [lo, hi).
+func (e *editor) insertCopyAt(off, key int, pre string, lo, hi int, post string, owns bool, ownAt int) {
+	e.add(edit{kind: insPrefix, off: off, end: off, text: pre, key: key, copy: true, clo: lo, chi: hi, post: post, owns: owns, ownAt: ownAt})
+}
+
+// moveOut deletes [off, end), whose text an owning copy renders elsewhere.
+func (e *editor) moveOut(off, end int) {
+	e.add(edit{kind: replace, off: off, end: end, key: (end-off)*8 + lvAdapt - 1, moved: true})
+}
+
+// hoistAt is hoistExpr declaring the temporary at anchor off with key.
+func (e *editor) hoistAt(anchor, key, off, end int, name string) {
+	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: anchor, skey: key, key: (end-off)*8 + lvAdapt - 1})
 }
 
 // hoistExpr moves src[off:end) (with its own edits) into "name := ...;"
@@ -174,6 +209,21 @@ func within(x, h edit) bool {
 	return true
 }
 
+// movedWith reports whether edit x belongs to the text moved out by m
+// (wrappings of that text included).
+func movedWith(x, m edit) bool {
+	if x.seq == m.seq || x.off < m.off || x.end > m.end || x.copy {
+		return false
+	}
+	if x.key >= 1<<39 {
+		return x.off > m.off && x.off < m.end
+	}
+	if x.kind == insSuffix {
+		return x.off-x.key/8 >= m.off // the wrapped node starts inside
+	}
+	return true
+}
+
 // apply renders the whole file. Edits inside a replaced range are
 // dropped; edits inside a hoisted range are rendered into the hoisted
 // declaration.
@@ -183,7 +233,7 @@ func (e *editor) apply() *rendered {
 	for _, x := range es {
 		inside := false
 		for _, h := range es {
-			if h.kind == hoist && within(x, h) {
+			if h.kind == hoist && within(x, h) || h.moved && movedWith(x, h) {
 				inside = true
 				break
 			}
@@ -192,10 +242,34 @@ func (e *editor) apply() *rendered {
 			top = append(top, x)
 		}
 	}
-	for _, h := range es {
-		if h.kind != hoist {
-			continue
+	var base []edit // edits outside hoisted ranges, for owning copies
+	for _, x := range es {
+		inside := x.moved
+		for _, h := range es {
+			if h.kind == hoist && within(x, h) {
+				inside = true
+				break
+			}
 		}
+		if !inside {
+			base = append(base, x)
+		}
+	}
+	// hoisted declarations at one anchor: inner expressions first, then
+	// source order
+	var hs []edit
+	for _, h := range es {
+		if h.kind == hoist {
+			hs = append(hs, h)
+		}
+	}
+	sort.SliceStable(hs, func(i, j int) bool {
+		if hs[i].end != hs[j].end {
+			return hs[i].end < hs[j].end
+		}
+		return hs[i].off > hs[j].off
+	})
+	for rank, h := range hs {
 		var inner []edit
 		for _, x := range es {
 			if within(x, h) {
@@ -206,23 +280,72 @@ func (e *editor) apply() *rendered {
 		pre.insert(h.text+" := ", h.off)
 		pre.append(e.renderRange(h.off, h.end, inner))
 		pre.insert("; ", h.off)
-		top = append(top, edit{kind: insPrefix, off: h.stmt, end: h.stmt, key: 1<<40 + 1, seq: h.seq, pre: pre})
-	}
-	for i, x := range top {
-		if !x.copy {
-			continue
+		k := 1<<40 + 1
+		if h.skey != 0 {
+			k = h.skey
 		}
+		top = append(top, edit{kind: insPrefix, off: h.stmt, end: h.stmt, key: k, seq: rank, pre: pre})
+	}
+	// copies, innermost first: an owning copy takes the declarations and
+	// copies anchored inside its range
+	var cps []int
+	for i, x := range top {
+		if x.copy {
+			cps = append(cps, i)
+		}
+	}
+	sort.SliceStable(cps, func(i, j int) bool {
+		a, b := top[cps[i]], top[cps[j]]
+		return a.chi-a.clo < b.chi-b.clo
+	})
+	owned := map[int]bool{}
+	for _, i := range cps {
+		x := top[i]
 		var inner []edit
-		for _, y := range es {
-			if !y.copy && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
+		if x.owns {
+			// hoisted ranges render as their temporaries
+			for _, y := range base {
+				if y.copy || y.moved || y.off < x.clo || y.end > x.chi {
+					continue
+				}
+				if y.off == x.clo && y.key >= 1<<39 && !(x.ownAt != 0 && y.key >= x.ownAt-2 && y.key <= x.ownAt) {
+					continue // inserted before the statement, not part of the copied text
+				}
+				if y.off == x.chi && y.key >= 1<<39 {
+					continue // closes something around the copied text
+				}
 				inner = append(inner, y)
 			}
+		} else {
+			for _, y := range es {
+				if !y.copy && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
+					inner = append(inner, y)
+				}
+			}
+		}
+		if x.owns {
+			for j, y := range top {
+				if j != i && !owned[j] && y.pre != nil && y.kind == insPrefix && y.off >= x.clo && y.off < x.chi && (y.off > x.clo || x.ownAt != 0 && y.key >= x.ownAt-2 && y.key <= x.ownAt) {
+					inner = append(inner, y)
+					owned[j] = true
+				}
+			}
+			sort.SliceStable(inner, func(a, b int) bool { return lessEdit(inner[a], inner[b]) })
 		}
 		pre := &rendered{}
 		pre.insert(x.text, x.off)
 		pre.append(e.renderRange(x.clo, x.chi, inner))
 		pre.insert(x.post, x.off)
 		top[i].pre = pre
+	}
+	if len(owned) > 0 {
+		var keep []edit
+		for j, y := range top {
+			if !owned[j] {
+				keep = append(keep, y)
+			}
+		}
+		top = keep
 	}
 	sort.SliceStable(top, func(i, j int) bool { return lessEdit(top[i], top[j]) })
 	return e.renderRange(0, len(e.src), top)

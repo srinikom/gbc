@@ -7,7 +7,15 @@ tasks:
       - "translate fixture (output equals go run) covering each position of 0043 decision 1, short-circuit evaluation observable through calls with side effects, break/continue in a rewritten for loop"
       - "translate fail fixture: the positions that stay rejected (a select communication, a switch case expression) with their message"
       - "corpus run after the task: packages that were blocked:not-addressable listed with their new status; 0016 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/condhoist.go (anchors: && / || operands become _c := X; if _c { temps; _c = Y }, else-if and if/switch-with-init get a block, for conditions move into the body as if !(C) { break }, package-level initializers become func() T { temps; return E }()); edit.go: hoists at an anchor with a key, owning copies that render the declarations anchored inside them, moved-out text; nested hoisted temporaries are now declared innermost first (a pre-existing ordering bug: r.note(w+\"!\") as a borrowed argument declared _t1 := r.note(&_t2) before _t2); a switch case expression no longer hoists before the switch (it would be evaluated before the earlier cases)"
+      - "testdata/translate/condtemps.go (each position: package-level initializer, else-if with || and with an init, for conditions with and without init/post and with continue, switch with init, short-circuit order observed through a recording method, nested && inside ||, negation, a local var block): TestTranslateRun/condtemps and TestTranslateReport/condtemps PASS, output equals go run; testdata/translate/fail/condtemps.go (switch case expression, for post statement): TestTranslateFail/condtemps PASS"
+      - "go test ./internal/translate -count=1: ok (177 s); go vet ./...; gofmt; go run ./scripts/genroadmap -check; go test ./internal/driver ./internal/gosrc: see below. Full make check: coordinator, on merge"
+      - "corpus (GBC_ECOSYSTEM=1 TestEcosystem, 2026-12-05): no not-addressable error left (43 before). Moved: golang.org/x/mod/gosumcheck, module, sumdb -> blocked:errors-as; x/mod/modfile, zip -> blocked:fmt-interface; x/mod/internal/lazyregexp -> blocked:pkg:regexp; x/mod/semver -> blocked:translate (compareVersion as an slices.SortFunc callback); julienschmidt/httprouter -> blocked:translate (path.go bufApp: a reference to a reference); bmatcuk/doublestar/v4 -> blocked:translate (var ErrBadPattern = path.ErrBadPattern, T8). Tests: oklog/ulid/v2 tests:blocked:not-addressable -> tests:needs-hints; x/mod modfile/module/semver/sumdb/zip tests move with their packages. Manifest rewritten in T9"
+      - "docs: 0016 (temporaries where there is no statement), docs/testing.md"
   - id: T2
     description: "fmt-interface (0043 decision 2): implicit boxing of every non-interface, non-box type; interface values made by implicit boxing carry a value descriptor (fmt and %T print like Go's stored value), kept by interface-to-interface conversions; the translator stops boxing value conversions with & and the M37 printing rejections go"
     deps: []

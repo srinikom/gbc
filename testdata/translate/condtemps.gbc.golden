@@ -1,0 +1,169 @@
+// Temporaries for borrowed call and slice expressions where Go has no
+// statement to put them before: && and || operands, else-if conditions,
+// conditions after an init statement, for conditions and package-level
+// initializers (docs/design/0043-translator-corpus-gaps.md decision 1).
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+type recorder struct{ calls []string }
+
+func (r mut[recorder]) note(s ref[string]) string {
+	r.calls = append(r.calls, clone(*s))
+	return clone(*s)
+}
+
+func isX(s ref[string]) bool { return (*s) == "x" }
+
+func hasDot(s ref[string]) bool { return strings.Contains(s, &".") }
+
+// a package-level initializer with a temporary in an && operand
+var inTest = func() bool {
+	_c := len(os.Args) > 0
+	if _c {
+		_t1 := strings.TrimSuffix(&os.Args[0], &".exe")
+		_c = strings.HasSuffix(&_t1, &".test")
+	}
+	return _c
+}()
+
+var long = len(strings.Repeat(&"ab", 3)+"c") > 4
+
+func classify(m view[string]) string {
+	if len(m) < 2 {
+		return "short"
+	} else {
+		_t2 := strings.TrimPrefix(&m[1], &".")
+		if isX(&_t2) || m[1] == "" {
+			return "x"
+		} else {
+			n := len(m)
+			_c2 := n > 2
+			if _c2 {
+				_t3 := m[n-1][1:]
+				_c2 = hasDot(&_t3)
+			}
+			if _c2 {
+				return "dot"
+			}
+		}
+	}
+	return "other"
+}
+
+func prefixLen(p ref[string], q ref[string]) int {
+	n := 0
+	for {
+		_c3 := n < len(p) && n < len(q)
+		if _c3 {
+			_t4 := (*q)[n:]
+			_t5 := (*p)[n : n+1]
+			_c3 = strings.HasPrefix(&_t4, &_t5)
+		}
+		if !(_c3) {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+func skipSpaces(s ref[string]) int {
+	i := 0
+	for ; ; i++ {
+		_c4 := i < len(s)
+		if _c4 {
+			_t6 := (*s)[i : i+1]
+			_c4 = strings.TrimSpace(&_t6) == ""
+		}
+		if !(_c4) {
+			break
+		}
+		if s[i] == '\t' {
+			continue
+		}
+	}
+	return i
+}
+
+func kind(s ref[string]) string {
+	{
+		t := strings.TrimSpace(s)
+		_t7 := t[:1]
+		switch strings.ToUpper(&_t7) {
+		case "A":
+			return "a-word"
+		}
+	}
+	return "word"
+}
+
+func main() {
+	fmt.Println(inTest, long)
+	fmt.Println(classify([]string{"a"}[:]), classify([]string{"a", ".x"}[:]), classify([]string{"a", "b", "c.d"}[:]), classify([]string{"a", "b", "cd"}[:]))
+	fmt.Println(prefixLen(&"abcd", &"abxd"), prefixLen(&"", &"x"))
+	fmt.Println(skipSpaces(&"  \t x"), skipSpaces(&"x"))
+	fmt.Println(kind(&" apple "), kind(&"pear"))
+
+	// short-circuit evaluation: the right operand runs only when Go runs it
+	r := &recorder{}
+	words := []string{"", "go", "gbc"}
+	for _i := range words {
+		w := &words[_i]
+		_c5 := (*w) != ""
+		if _c5 {
+			_t9 := (*w) + "!"
+			_t8 := r.note(&_t9)
+			_c5 = strings.HasPrefix(&_t8, &"g")
+		}
+		if _c5 {
+			fmt.Println("g-word", w)
+		}
+		_c6 := (*w) == ""
+		if !_c6 {
+			_t11 := (*w) + "?"
+			_t10 := r.note(&_t11)[1:]
+			_c6 = hasDot(&_t10)
+		}
+		if _c6 {
+			fmt.Println("empty or dotted", w)
+		}
+	}
+	fmt.Println(r.calls)
+
+	// nested operands and a negation
+	path, other := "/users/list", "/USERS/x"
+	n := 6
+	_c7 := len(path) >= n
+	if _c7 {
+		_c8 := n == 0
+		if !_c8 {
+			_t12 := path[1:n]
+			_t13 := other[1:n]
+			_c8 = strings.EqualFold(&_t12, &_t13)
+		}
+		_c7 = (_c8)
+	}
+	if _c7 {
+		fmt.Println("same prefix")
+	}
+	_c9 := len(path) > 1
+	if _c9 {
+		_t14 := path[1:]
+		_c9 = !strings.HasSuffix(&_t14, &"/")
+	}
+	ok := _c9
+	fmt.Println(ok)
+
+	// a local var block keeps its statement-level temporaries
+	_t15 := fmt.Sprint(n)
+	var (
+		six = strings.HasPrefix(&_t15, &"6")
+		one = 1
+	)
+	fmt.Println(six, one)
+}

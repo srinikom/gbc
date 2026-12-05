@@ -1,0 +1,12 @@
+GBC decisions:
+  condtemps.go:13: type recorder struct{ calls []string }
+  condtemps.go:15: func (r mut[recorder]) note(s ref[string]) string
+  condtemps.go:20: func isX(s ref[string]) bool
+  condtemps.go:22: func hasDot(s ref[string]) bool
+  condtemps.go:29: func classify(m view[string]) string
+  condtemps.go:40: func prefixLen(p ref[string], q ref[string]) int
+  condtemps.go:48: func skipSpaces(s ref[string]) int
+  condtemps.go:58: func kind(s ref[string]) string
+  condtemps.go:66: func main()
+
+ok: translates with no directives needed

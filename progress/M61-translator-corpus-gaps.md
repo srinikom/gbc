@@ -1,7 +1,8 @@
 # Progress: M61-translator-corpus-gaps
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated). All tasks `todo`.
+- Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
+- T1 (not-addressable) done: no not-addressable error left in the corpus. Next: T2 (fmt-interface).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
 ## Decisions  (append-only, one line each)
@@ -11,6 +12,9 @@
 - 2026-12-05 (planning, delegated): nil-reference folds comparisons of never-nil references to constants; nil-able references are out of scope.
 - 2026-12-05 (planning, delegated): waitgroup translates Add(1)/Add(n)-before-a-loop with a last or deferred Done to wg.Go; shared WaitGroups stay rejected (soundness decision, Blockers).
 - 2026-12-05 (planning, delegated): M45 folded in as T8: sentinel initialisers only (errors.New, fmt.Errorf per 0028, another sentinel); 0013's order; 0014 and 0028 amended.
+
+- 2026-12-05 (T1, implementer): a borrowed temporary in a switch case expression is no longer hoisted before the switch (Go evaluates it only when the earlier cases fail): rejected instead, like a for post statement.
+- 2026-12-05 (T1, implementer): nested hoisted temporaries are declared innermost first, then in source order (fixes `_t1 := f(&_t2); _t2 := ...`).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -26,3 +30,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Corpus re-run with diagnostics; every site of the eight classes read; design 0043 written; plan approved under delegation and moved to plans/active; tasks T1-T9 written.
+
+### Session: 2026-12-05, implementation
+- T1: temporaries in conditions and initializers (condhoist.go); corpus: 9 packages moved off not-addressable.

@@ -76,7 +76,13 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
    `bufio.NewScanner(&os.Stdin)`, `fmt.Fprintf(w, …)` → `fmt.Fprintf(mut(w), …)`
    for a `*bufio.Writer`), and the patterns below. Arguments that must be
    borrowed but are not addressable (`f(g())`) are hoisted into a
-   temporary declared just before the statement.
+   temporary declared just before the statement. Where there is no such
+   statement (an `&&`/`||` operand, an `else if` condition, a condition
+   after an init statement, a `for` condition, a package-level
+   initializer), the translator makes one, keeping short-circuit
+   evaluation (M61, 0043 decision 1); a `switch` case expression and a
+   `for` post statement are still rejected. Nested temporaries are
+   declared innermost first.
 4. **Check and repair.** The result is checked with GBC's own type and
    borrow checker. Diagnostics that a rewrite can fix *without changing
    the program's meaning* are repaired and the program is checked again:
