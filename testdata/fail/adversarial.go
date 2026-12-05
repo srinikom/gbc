@@ -337,4 +337,36 @@ func (s *LStats) lockedGoroutineInRegion() {
 	wg.Wait()
 }
 
+// Borrowing structs across functions (M68, 0052 decision 3): a struct
+// returned by a function, or a buffer stored through a *S parameter,
+// keeps the buffer borrowed for as long as the struct is used.
+
+type advCursor struct {
+	src []byte
+	pos int
+}
+
+func advNew(src []byte) *advCursor { return &advCursor{src: src[1:]} }
+
+func (c *advCursor) first() byte { return c.src[0] }
+
+func advStore(c *advCursor, src []byte) { c.src = src[1:] }
+
+func structResultThenFree() {
+	buf := []byte{1, 2}
+	c := advNew(buf)
+	buf = []byte{3} // ERROR borrow "cannot assign to buf because it is borrowed"
+	println(c.first(), len(buf))
+}
+
+func structParamStoreThenFree() {
+	keep := []byte{1, 2}
+	c := advNew(keep)
+	{
+		tmp := []byte{3, 4}
+		advStore(c, tmp) // ERROR lifetime "tmp does not live long enough"
+	}
+	println(c.first())
+}
+
 func main() {}

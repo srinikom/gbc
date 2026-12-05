@@ -297,6 +297,9 @@ func (t *translator) gbcType(ty types.Type) string {
 		}
 		return "chan " + t.gbcType(u.Elem())
 	case *types.Named:
+		if t.elideLifes && t.borrowStructs[u.Obj()] != nil {
+			return t.typeString(ty) // elided lifetimes (0052 decision 3)
+		}
 		if s, ok := t.borrowStructName(u); ok {
 			return s // S[a]: in receivers (0025)
 		}
@@ -362,6 +365,9 @@ func (t *translator) genSignatures(f *ast.File) {
 			}
 		}
 		t.genFields(fd.Type.Params)
+		if fn, _ := t.info.Defs[fd.Name].(*types.Func); fn != nil && t.lifeFuncs[fn] != nil {
+			t.insertLifeParams(fd, t.lifeDecl(t.lifeFuncs[fn])) // 0052 decision 3
+		}
 	}
 	// function literals: parameters keep Go types (owned), except
 	// library callbacks (callbacks.go)
@@ -375,6 +381,8 @@ func (t *translator) genFields(fl *ast.FieldList) {
 	if fl == nil {
 		return
 	}
+	t.elideLifes = true
+	defer func() { t.elideLifes = false }()
 	for _, field := range fl.List {
 		if el, ok := field.Type.(*ast.Ellipsis); ok {
 			if len(field.Names) == 1 && t.nativeVariadic(t.info.Defs[field.Names[0]]) {
@@ -406,6 +414,7 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			} else {
 				m = mOwned
 			}
+			t.elideLifes = !t.lifeStructParams[v]
 			pt := t.paramType(m, ty)
 			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
@@ -773,6 +782,10 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 				}
 				return
 			}
+		}
+		if av != nil && t.valueVars[av] != nil && t.isBox(ty) {
+			t.wrapNode(a, pre, post, lvAdapt) // a value in GBC (0052 decision 3)
+			return
 		}
 		if t.isBox(ty) {
 			if aBorrowed {

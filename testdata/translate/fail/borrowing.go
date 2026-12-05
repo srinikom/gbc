@@ -16,8 +16,9 @@ type Buf struct{ data []byte }
 // constant, 0043 decision 4; Go tells a nil slice from an empty one).
 type Node struct{ cfg []int }
 
-// Stored in a slice, a map, a box, an interface, an owning closure, a
-// channel and a goroutine.
+// Stored in a slice, a map, a box (other than a local x := &S{...}, a
+// value since M68), an interface, an owning closure, a channel and a
+// goroutine.
 type InSlice struct{ s []int }
 type InMap struct{ s []int }
 type InBox struct{ s []int }
@@ -34,12 +35,14 @@ type Parser struct {
 
 func show(x any) { fmt.Println(x) }
 
+func boxLen(b *InBox) int { return len(b.s) }
+
 func main() {
 	src := []byte("hello world")
 	nums := []int{1, 2, 3}
 
 	own := Buf{data: make([]byte, 4)}
-	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 42"
+	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 45"
 	fmt.Println(len(own.data), len(bor.data))
 
 	n := Node{cfg: nums[1:]}
@@ -55,8 +58,7 @@ func main() {
 	m := map[string]InMap{"a": im} // CANNOT "InMap borrows and cannot be stored in a map"
 	fmt.Println(len(m))
 
-	ib := &InBox{s: nums[:]} // CANNOT "InBox borrows and cannot be stored in a box"
-	fmt.Println(len(ib.s))
+	fmt.Println(boxLen(&InBox{s: nums[:]})) // CANNOT "InBox borrows and cannot be stored in a box"
 
 	ii := InIface{s: nums[:]}
 	show(ii) // CANNOT "InIface borrows and cannot be stored in an interface"

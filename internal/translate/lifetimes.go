@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -93,6 +94,9 @@ func (t *translator) planBorrowStructs() {
 		case len(a.borrows) == 0:
 			// an ordinary struct: its fields own their data
 		case len(a.problems) == 0:
+			for _, fi := range a.ownOnly {
+				delete(bs.fields, fi)
+			}
 			t.borrowStructs[bs.obj] = bs
 		default:
 			rejected = append(rejected, a)
@@ -158,6 +162,7 @@ func (t *translator) planBorrowStructs() {
 	t.planZeroFields()
 	t.planLifeResults()
 	t.planLifeParams()
+	t.planValueVars()
 	t.planCtorParams()
 	t.checkMutCopies()
 }
@@ -262,9 +267,11 @@ func (t *translator) planLifeParams() {
 	if t.lifeParamNames == nil {
 		t.lifeParamNames = map[*types.Var]string{}
 	}
+	t.lifeFuncs = map[*types.Func]*types.TypeName{}
+	t.lifeStructParams = map[*types.Var]bool{}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
-		if fd.Recv == nil {
+		if fd.Body == nil {
 			continue
 		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -276,6 +283,28 @@ func (t *translator) planLifeParams() {
 				bs, fi := t.borrowField(l)
 				if bs == nil {
 					continue
+				}
+				if fd.Recv == nil {
+					// a function storing a parameter into a *S
+					// parameter's field: both name the struct's lifetime
+					// (0052 decision 3)
+					xv := t.varOf(unparen(l).(*ast.SelectorExpr).X)
+					if xv == nil || !t.isParamOf(xv, fd) || !isStructOf(xv.Type(), bs.obj) || !t.isBox(xv.Type()) ||
+						fd.Type.TypeParams != nil || t.lifeNameTaken(fd, bs.obj) || (t.lifeFuncs[fn] != nil && t.lifeFuncs[fn] != bs.obj) {
+						continue
+					}
+					if _, isB := t.borrowsDir[bs.obj]; isB && len(t.lifeNames(bs.obj)) > 1 {
+						continue
+					}
+					r := unparen(as.Rhs[i])
+					if se, isSlice := r.(*ast.SliceExpr); isSlice {
+						r = unparen(se.X)
+					}
+					if v := t.varOf(r); v == nil || !t.isParamOf(v, fd) || v == xv {
+						continue
+					}
+					t.lifeFuncs[fn] = bs.obj
+					t.lifeStructParams[xv] = true
 				}
 				r := unparen(as.Rhs[i])
 				if se, isSlice := r.(*ast.SliceExpr); isSlice {
@@ -335,6 +364,9 @@ type borrowAnalysis struct {
 	bs       *borrowStruct
 	borrows  []ast.Expr // stored values that borrow
 	problems []borrowProblem
+	// candidate fields stored only owned data: they stay owned (0025
+	// decision 1) when the struct borrows through its other fields
+	ownOnly []int
 }
 
 func sortedFields(bs *borrowStruct) []int {
@@ -475,8 +507,12 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 						}
 						add(n.Pos(), allSlices, "%s borrows and cannot be a field of another struct", name)
 					case "param", "result":
-						if fl == "result" && t.ctorOf(t.enclosingFuncType(at)) != nil {
+						fd := t.enclosingFuncType(at)
+						if fl == "result" && t.ctorOf(fd) != nil {
 							return true // a //gbc:borrows constructor
+						}
+						if fd != nil && t.structSigOK(fd, at, fl, bs.obj) {
+							return true // elided lifetimes (0052 decision 3)
 						}
 						add(n.Pos(), allSlices, "%s borrows and cannot be passed to or returned from a function", name)
 					}
@@ -488,7 +524,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
-					if _, ret := t.parent[u].(*ast.ReturnStmt); !ret || t.ctorOf(t.enclosingFunc(u)) == nil {
+					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) {
 						add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
 					}
 				}
@@ -603,6 +639,22 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 	}
 	if len(a.borrows) == 0 {
 		return a
+	}
+	borrowed, known := map[int]bool{}, true
+	for _, b := range a.borrows {
+		fi := t.storeField(b, bs)
+		known = known && fi >= 0
+		borrowed[fi] = true
+	}
+	for _, o := range owns {
+		if known && !borrowed[o.fi] && !slices.Contains(a.ownOnly, o.fi) {
+			a.ownOnly = append(a.ownOnly, o.fi)
+		}
+	}
+	if _, lit := bs.spec.Type.(*ast.StructType); !lit {
+		// type S T: the fields are T's, which cannot name S's lifetime
+		problems = append(problems, borrowProblem{pos: bs.spec.Pos(), slice: allSlices,
+			msg: fmt.Sprintf("%s stores borrowed data but is declared from another type (type %s %s); a borrowing struct needs its own field list", name, name, t.srcOf(bs.spec.Type))})
 	}
 	if len(owns) > 0 {
 		for _, b := range a.borrows {
@@ -1223,6 +1275,7 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 		}
 	}
 	t.genZeroFields(f)
+	t.genValueVars(f)
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CompositeLit:

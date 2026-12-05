@@ -1,0 +1,70 @@
+package main
+
+// Borrowing structs across functions (M68 T2,
+// docs/design/0052-owning-struct-fields.md decision 3): a constructor
+// returning *cursor from a sub-slice of its parameter, functions taking
+// *cursor and cursor, a local box used through methods and passed on, a
+// function returning a cursor by value, and a function storing its slice
+// parameter into a *cursor parameter's field.
+
+import "fmt"
+
+type cursor[a lifetime] struct {
+	src view[byte, a]
+	pos int
+}
+
+func newCursor[a lifetime](src view[byte, a], skip int) cursor[a] {
+	return cursor{src: src[skip:]}
+}
+
+func (c mut[cursor[a]]) next() byte {
+	b := c.src[c.pos]
+	c.pos++
+	return b
+}
+
+func (c ref[cursor[a]]) more() bool { return c.pos < len(c.src) }
+
+func sum(c mut[cursor]) int {
+	s := 0
+	for c.more() {
+		s += int(c.next())
+	}
+	return s
+}
+
+func remaining(c ref[cursor]) int { return len(c.src) - c.pos }
+
+func rewind(c mut[cursor]) { c.pos = 0 }
+
+func reset[a lifetime](c mut[cursor[a]], src view[byte, a]) {
+	c.src = src[1:]
+	c.pos = 0
+}
+
+func tail(c ref[cursor]) cursor {
+	return cursor{src: c.src[c.pos:]}
+}
+
+func decode(b view[byte]) int {
+	d := cursor{src: b[1:]}
+	d.next()
+	fmt.Println("left", remaining(&d))
+	return sum(mut(d))
+}
+
+func main() {
+	buf := []byte{1, 2, 3, 4, 5}
+	c := newCursor(buf[:], 1)
+	fmt.Println(c.next(), remaining(&c))
+	t := tail(&c)
+	fmt.Println(sum(mut(t)), t.pos)
+	fmt.Println(sum(mut(c)))
+	rewind(mut(c))
+	fmt.Println(sum(mut(c)))
+	other := []byte{9, 8, 7}
+	reset(mut(c), other[:])
+	fmt.Println(sum(mut(c)))
+	fmt.Println(decode(buf[:]))
+}

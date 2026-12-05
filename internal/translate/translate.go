@@ -436,17 +436,31 @@ type translator struct {
 	// 0052 decisions 1-2 (zerofields.go): literals with view fields
 	// left empty, var declarations given an empty literal, runs of field
 	// assignments that initialize a declared struct
-	emptyFields    map[*ast.CompositeLit][]int
-	zeroDecls      map[*ast.ValueSpec]*borrowStruct
-	defInits       map[*ast.DeclStmt]*defInit
-	lifeResults    map[*types.Func]map[int]*lifeResult
-	lifeParams     map[*types.Var]mode                // view[T, a] / mutview[T, a] parameters
-	lifeParamNames map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)
-	fieldLifes     map[*types.TypeName]map[int]string // //gbc:lifetime on borrowing fields (borrowsdir.go)
-	refFuncs       map[*types.Func]*refFunc
-	resultDirs     map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
-	idxFuncs       map[*types.Func]*idxFunc
-	idxWrites      map[*types.Var]bool // slices written through an index result
+	emptyFields map[*ast.CompositeLit][]int
+	zeroDecls   map[*ast.ValueSpec]*borrowStruct
+	defInits    map[*ast.DeclStmt]*defInit
+	// 0052 decision 3 (boxlocals.go): functions returning *S that return
+	// S by value, variables holding such a value where Go holds *S, the
+	// &S{...} and *x whose operator goes
+	valueResults map[*types.Func]*valueResult
+	valueVars    map[*types.Var]*types.TypeName
+	valueBoxes   map[*ast.UnaryExpr]bool
+	valueDerefs  map[*ast.StarExpr]bool
+	// elideLifes: borrowing structs are written without lifetimes (S, not
+	// S[a]): non-receiver parameters (0052 decision 3)
+	elideLifes bool
+	// functions storing a parameter into a *S parameter's field: they
+	// declare S's lifetime, and those *S parameters name it
+	lifeFuncs        map[*types.Func]*types.TypeName
+	lifeStructParams map[*types.Var]bool
+	lifeResults      map[*types.Func]map[int]*lifeResult
+	lifeParams       map[*types.Var]mode                // view[T, a] / mutview[T, a] parameters
+	lifeParamNames   map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)
+	fieldLifes       map[*types.TypeName]map[int]string // //gbc:lifetime on borrowing fields (borrowsdir.go)
+	refFuncs         map[*types.Func]*refFunc
+	resultDirs       map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
+	idxFuncs         map[*types.Func]*idxFunc
+	idxWrites        map[*types.Var]bool // slices written through an index result
 	// declared before assigned (declrefs.go, M60), planned once
 	declRefs     map[*types.Var]*declRef
 	declRefRhs   map[ast.Expr]*declRef

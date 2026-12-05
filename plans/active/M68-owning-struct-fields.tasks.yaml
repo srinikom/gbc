@@ -27,7 +27,16 @@ tasks:
       - "translate fail fixture: a copy of a value returned by a *S function or of a local box, a result borrowing a local (the checker's lifetime error at the Go line), a box stored into a slice"
       - "fail fixture in Go and adversarial cases: the result of a function keeps its argument borrowed (write to the buffer while the struct is used rejected); a struct passed to a function cannot be kept past its buffer"
       - "survey table after the task"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/struct_args.go (newCursor *S from a sub-slice of its parameter, sum/remaining taking *S, rewind, a local box used through methods and passed on, tail: a method returning a struct built from its receiver's fields, reset: a parameter stored into a *S parameter's field with a named lifetime): go test ./internal/translate -run 'TestTranslateRun/struct_args' ok (output equals go run, golden and report)"
+      - "translate fail fixture testdata/translate/fail/struct_values.go (copy of a value result and of a local box, comparison, value result used in place, *S parameter returned, box stored into a slice) and updated borrowing.go/generic_borrows_storage.go (escaping boxes still rejected): TestTranslateFail ok; the result borrowing a local is the checker's lifetime error at the Go line in testdata/fail/struct_args.go (leak)"
+      - "Go fail fixture testdata/fail/struct_args.go (result keeps its argument borrowed: write rejected; result borrowing a local; buffer stored through *S must outlive the struct; local box keeps its buffer borrowed) and adversarial.go structResultThenFree/structParamStoreThenFree; borrow_box_lit.go now rejected by the borrow checker (append while the local box is used): go test ./internal/driver -run TestFailFixtures ok"
+      - "survey after T2 (progress/M68-owning-struct-fields.md table): binary 3/3, flate 14/13, lzw 5/5, csv 7/0, base32 1/1, ascii85 1/1, image 36/35"
+      - "go test ./internal/translate -count=1 ok (312.1s); go test ./internal/driver -run 'TestFailFixtures|TestGoCompat|TestRunFixtures|TestPkgRunFixtures|TestPkgFailFixtures' ok after the borrow_box_lit update (TestFailFixtures rerun ok); go test ./internal/gosrc ok (151.9s); gofmt, go vet clean"
+      - "full make check: coordinator, on merge"
   - id: T3
     description: "Translator: an owning store (make, append, a literal, a dead owned local) into a borrowing field at a construction of a struct value that stays in its function is hoisted into a local declared before it, and the field borrows the local (decision 4a)"
     deps: [T2]

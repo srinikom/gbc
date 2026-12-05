@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1-2
-implemented (M68 T1). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
+implemented (M68 T1, T2). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -88,8 +88,7 @@ GBC forms (checked by the checker in GBC syntax first).
      field of a `*S` parameter shares a named lifetime with it
      (`func reset[a lifetime](d mut[S[a]], b view[byte, a])`).
    * **Results.** A function whose result is `S`, or `*S` with every
-     return an `&S{...}` literal or `&x` of a local `S` (the M37 heap-local
-     shape), returns `S` by value with elided lifetimes. 0008's elided
+     return an `&S{...}` literal or a local box `x := &S{...}`, returns `S` by value with elided lifetimes. 0008's elided
      result borrows from every reference-carrying argument: with one such
      argument, or for a method, that is Rust's elision rule 2/3 (the
      result borrows the one input, or the receiver, plus in GBC the other
@@ -296,3 +295,38 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   the old rejection ("has a zero value here").
 * A struct rejected for another reason still reports its unset and
   zero-value sites for the fields that were stored borrowed data.
+
+## Implementation notes (M68 T2)
+
+* `internal/translate/boxlocals.go`: `analyzeBorrowing` accepts a
+  borrowing struct as a declared function's parameter, as its single `S`
+  result, and as a `*S` result whose every return is `&S{...}` or a local
+  box (`ptrResultOK`); `&S{...}` is accepted as `x := &S{...}` or such a
+  return. `planValueVars` (after the borrowing structs are decided)
+  records the value-result functions, the local boxes and the variables
+  receiving value results, and checks each use: `x.f`, `x.M()`, `*x` (a
+  copy, only for a Copy `S`), an argument for a `*S` parameter, or
+  `return x` from a value-result function of the same `S`; a value
+  result itself may be kept (`v := f()`), returned, selected from or
+  discarded.
+* A value-result function whose returns are all literals becomes an
+  inferred constructor (`borrowCtor.inferred`): `func f[a lifetime](p
+  view[T, a], ...) S[a]`, its parameters stored into the literals taking
+  `a`, unless a parameter is named like the lifetime (then the result is
+  elided). Other value-result functions return `S` with elided lifetimes.
+  Inferred constructors do not decide whether the struct borrows (they
+  are registered after the decision) and their callers are checked by
+  `planValueVars`, not by 0040's constructor rule.
+* Non-receiver parameters are written with elided lifetimes
+  (`t.elideLifes` in `genFields`), except a `*S` parameter a slice or
+  pointer parameter is stored into (`p.f = q`, `p.f = q[i:]`): the
+  function declares `S`'s lifetime and both name it (`func reset[a
+  lifetime](c mut[cursor[a]], src view[byte, a])`, `planLifeParams`).
+* Found while measuring: a field of a borrowing struct that is only ever
+  stored owned data stays owned (0025 decision 1 said so, but every slice
+  and pointer field of the struct used to become a borrow, so `r.out =
+  append(r.out, ...)` failed as "append to a view"); a struct declared
+  from another struct type (`type decoder coder`) that stores borrowed
+  data is rejected with its own message instead of crashing the
+  translator ("is declared from another type ...; a borrowing struct
+  needs its own field list").

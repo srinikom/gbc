@@ -315,8 +315,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   docs/design/0016-translator.md — aliasing needs `-clone`/`-rc` (no
   proof that a slice/map clone is exact when neither copy is mutated),
   pointers or sub-slices into storage translate only in the shapes of
-  0025 (borrowing structs with one lifetime, not passed to functions or
-  stored in containers; reference results; `&xs[i]`-or-`nil` results
+  0025 and 0052 (borrowing structs with one lifetime, passed to and
+  returned from functions with elided lifetimes since M68, a `*S` result
+  or local box held as a value used through one variable, not stored in
+  containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of

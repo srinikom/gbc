@@ -24,6 +24,10 @@ type borrowCtor struct {
 	bs   *types.TypeName
 	decl *ast.FuncDecl
 	ptr  bool // returns *S in Go
+	// inferred for a struct that borrows without //gbc:borrows (0052
+	// decision 3, planValueVars): its callers are checked there, and its
+	// parameters do not decide whether the struct borrows
+	inferred bool
 }
 
 // planBorrowsDirs runs before planBorrowStructs.
@@ -194,7 +198,7 @@ func (t *translator) checkCtorCalls() {
 			}
 			fn := t.calleeFunc(call)
 			c := t.borrowCtors[fn]
-			if c == nil {
+			if c == nil || c.inferred {
 				return true
 			}
 			name := fn.Name()

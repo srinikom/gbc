@@ -2,20 +2,23 @@
 
 ## Current State  (rewritten each session)
 - T1 done: empty views for unset view fields, definite initialization of `var s S` (0052 decisions 1, 2).
-- Next: T2 (borrowing structs across functions).
+- T2 done: borrowing structs as parameters and results with elided lifetimes, `*S` results and local boxes held as values, a parameter stored into a `*S` parameter with a named lifetime (decision 3); owned-only fields of a borrowing struct stay owned; `type S T` storing borrowed data rejected instead of crashing.
+- Next: T3 (static hoisting of owning stores, decision 4a). A draft of its helpers is in the session scratchpad (not committed).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 |
-|---|---|---|
-| encoding/binary | 6 / 6 | 6 / 6 |
-| compress/flate | 15 / 14 | 14 / 13 |
-| compress/lzw | 6 / 6 | 5 / 5 |
-| encoding/csv | 7 / 7 | 2 / 2 |
-| encoding/base32 | 2 / 2 | 1 / 1 |
-| encoding/ascii85 | 2 / 2 | 1 / 1 |
-| image | 77 / 76 | 60 / 59 |
+| Package | Baseline (616b9f6) | T1 | T2 |
+|---|---|---|---|
+| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 |
+| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 |
+| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 |
+| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 |
+| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 |
+| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 |
+| image | 77 / 76 | 60 / 59 | 36 / 35 |
+
+T2 notes: csv passes the borrowing-struct gate (its 7 are later-gate: missing `bufio.Reader.ReadSlice`, `lastRecord` aliasing, nil views); binary's 3 are `type decoder coder` (2) and the owned+borrowed `d.buf` (T3); image's 35 are `&RGBA{...}` boxes returned into `Image` interfaces (T6/T7) and `Pix` owned+borrowed (T5); base32/ascii85 `&decoder{...}` returned as `io.Reader` (T7; the self-referential `d.out` is behind it).
 
 Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report borrowing-struct 16 packages / 650 errors (unique: 374 "literal leaves F unset", 310 "passed to or returned from a function", 85 "used as a type here", 40 "both owns and borrows", 29 interfaces, 20 slices).
 
@@ -29,6 +32,11 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 
 - 2026-12-05 (T1): the empty array is one per field (`gbcNone_S_f`), declared after the struct in its own file, so its element type is written where the struct's imports are; empty views only for non-generic structs of the literal's own package.
 - 2026-12-05 (T1): a struct rejected for another reason still reports its unset/zero sites, for the fields that were stored borrowed data (honest first-gate counts).
+
+- 2026-12-05 (T2): a `*S` result is held as a value only where its every use is `v.f`, `v.M()`, `*v` (Copy S), an argument for a `*S` parameter or a return of the same S; otherwise the struct is rejected with "holds a S by value in GBC" (no aliasing Go's pointer could observe).
+- 2026-12-05 (T2): a value-result function whose returns are all literals is an inferred constructor with a named lifetime (`S[a]`); others are elided. Inferred constructors are registered after the borrow decision, so they never make a struct borrow.
+- 2026-12-05 (T2): a field of a borrowing struct only stored owned data stays owned (0025 decision 1, previously every slice/pointer field became a borrow).
+- 2026-12-05 (T2): `type S T` (T a struct) storing borrowed data is rejected with its own message; giving S T's field list is left to a later task (draft `aliasFields` in the scratchpad, not committed).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -46,3 +54,6 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 
 ### Session: 2026-12-05, implementation (T1)
 - Empty views and definite initialization in the translator (zerofields.go); translate run and fail fixtures; survey after T1 (table). translate tests, driver fail/gocompat fixtures green.
+
+### Session: 2026-12-05, implementation (T2)
+- boxlocals.go (value results, local boxes, inferred constructors, use checks), elided parameter lifetimes, named lifetime for a parameter stored into a `*S` parameter; translate fixtures struct_args, fail/struct_values; Go fail fixture struct_args and two adversarial cases. Found and fixed: a translator panic on `type decoder coder` (encoding/binary) and owned-only fields turned into views. Survey after T2 (table).
