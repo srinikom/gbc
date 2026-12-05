@@ -1,9 +1,7 @@
 # Progress: M50-go-module-dependencies
 
 ## Current State  (rewritten each session)
-- All tasks T1-T15 done (2026-12-04). Module dependencies resolve, build, prune and report; gbc.hints is parsed, applied and written; the ecosystem corpus (28 modules, docs/ecosystem.md) runs with `make ecosystem` against ecosystem/manifest.txt: 1 of 57 packages compiles, blockers reported.
-- make check green at 29a812f (milestone-wide, 2026-12-04; cited in every task's evidence). Ready for close-out (planning session).
-- Open for planning: the T10 Plan change request (record of the corpus list); the T9 reading of "a //gbc:unsupported hint replaces the function" (Decisions); close-out.
+- **Closed 2026-12-04** (planning session, close-out at the human's request): all tasks done; retrospective in the plan; plan and tasks in `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 6 and 8.
@@ -13,11 +11,13 @@
 - 2026-12-04 (T9): reflect/unsafe/cgo are detected by the translator (one error per reachable function, with the chain); a missing stdlib function is left to the checker on lowered code (only it knows which calls the translator rewrites, e.g. sort.SliceStable) and gains "; reached (chain)".
 - 2026-12-04 (T9): "a //gbc:unsupported hint replaces the function" is read as: the body is not compiled and the single error moves to the program's call with the hint's reason. A reachable unsupported function stays an error (M48 T16), so the hint does not make such a program build; only a twin does. A planning session may want to revisit this, e.g. for methods reached only through an interface conversion's method set.
 - 2026-12-04 (T4): a dependency fix that is a statement directive (clone/take) cannot be a hint; the message says so and points to a twin in a fork.
+- 2026-12-04 (close-out, human): closed; no open plan change requests.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- (all resolved at close-out, 2026-12-04)
 - 2026-12-04 (T10): T10 says the corpus list and reasons go in the plan's "Plan changes" table, which an implementation session may not edit. They are recorded in docs/ecosystem.md (criteria, 28 modules with versions, line counts, licences and reasons, plus the excluded modules) and ecosystem/corpus.txt (the pinned list the harness reads). Request: a planning session adds a Plan changes row pointing at docs/ecosystem.md, or accepts it as the record.
 
 ## Blockers

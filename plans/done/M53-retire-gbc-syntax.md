@@ -1,8 +1,9 @@
 ---
 id: M53-retire-gbc-syntax
 title: Retire GBC syntax as an input language
-status: active
+status: done
 approved: 2026-12-02
+shipped: 2026-12-04
 priority: 53
 summary: Go plus //gbc: directives becomes the only user language; the standard library is converted to Go with directives where the directive set allows, GBC syntax remains only in gbc-tagged escape-hatch files, and the checker's own fixtures get a decided home (0040 review Q2)
 ---
@@ -12,6 +13,15 @@ summary: Go plus //gbc: directives becomes the only user language; the standard 
 Queued 2026-12-02 from the 0040 review: Go only, GBC syntax retired; the
 standard library converted last, as its own milestone. Needs M47, M48 and
 (for the evidence) M50.
+
+
+## Retrospective
+Closed 2026-12-04 (planning session, close-out at the human's request, branch `go-compatible-directives`).
+- **Shipped:** the readiness report and proposals P1-P8 (T1); directives P1-P6 (T2; P4 named lifetimes moved to M55); the standard library converted to Go with directives where expressible, pre-lowered by `stdlib/lower` (T3: cmp, unicode, unicode/utf8, strconv, strings, slices, sort; T4: wave 2, os included; maps, context and bufio stay GBC by plan change); the stdlib decision record (T5); the checker's fixtures converted to Go plus directives, GBC-syntax rule tests moved to `testdata/gbcsyntax` (T6); the deprecation warning for untagged GBC syntax, an error with `-strict` (T7); every user-facing and design doc rewritten as Go plus directives (T8).
+- **Results:** 756 fail annotations, run, sched and pkgs counts unchanged (fail files 100 to 118 by P7 splits, accepted by the human as meeting T6); 59 user-doc and 99 design-doc examples verified against gbc and go; make check green at 215784c, sanitize and tsan green at ae040d5 and b319bc0.
+- **Surprises:** verifying the docs found a silent miscompilation: escaping closures and goroutine literals copied captured variables Go shares. It is now rejected (df3736b, 338581a); a directive to share them is M56, and two corpus packages' tests hit the rejection. The fixture conversion relabelled categories to `translate` until the checker's category was kept as an unprinted cause (d00bf27). The T8 verification also produced the backlog fixed at review (maintenance, 2026-12-04: run arguments, variadic `go`, nil conversions, slice value receivers, `//gbc:move` that cannot move, unlocked guards, Go-input advice in Go words, `%T` spelling); the human confirmed the reworded Go-input messages and GBC syntax accepting nil conversions.
+- **Follow-ups:** T7 step 2 (error by default) stays opt-in until the directive gaps close (human); the gaps are queued as M55 (two lifetimes), M56 (shared captures), M57 (consuming receivers, with `sort.Sort(byAge(people))`), M58 (borrowed function types), M59 (generic and map-entry borrows), M60 (deferred references and held guards). testdata/AGENTS.md updated for Go-syntax fixtures and the gbcsyntax tree.
+- Commits: T1 d4f9b4c ... T7 step 2 215784c (58 commits `M53-retire-gbc-syntax/...`).
 
 ## Goal
 After this milestone, `gbc` accepts Go source. A file in GBC syntax is

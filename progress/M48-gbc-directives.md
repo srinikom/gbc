@@ -1,8 +1,7 @@
 # Progress: M48-gbc-directives
 
 ## Current State  (rewritten each session)
-- Done 2026-12-03: T1, T2, T5, T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108), T16 (0f286d5). T10 (cf9800a), T9 (a31e8a9), T11 (6920b75), T13 (47c6368) done. T9's compile-time re-lock check (970bdcf) done. T14 (edc37c4) done. T15 (f619c90) done. T17 (fd887cd) done. T18 (abb2feb) done. Stdout idle flush done (a4c0b7a, maintenance; check, sanitize, tsan green). T3 (52d48dc) done. T4 (8aa3dca) done. T19 (523ae9b) done. T20 (8f8a02a) done. T21 (fc0574c) done. T22 (5e5d8e0) done. T23 (c2ec6c7) done. T24 (f84bb1a) done. T25 (847879a), T26 (aa1b6f6) done. All 26 tasks done; full make check green at 847879a. Next: close-out (planning session: retrospective, status done, move to plans/done). T3 and T4 wait for the directives they concern (Decisions).
-- T12 and T16 were implemented by parallel agents in worktrees at the human's request ("if others can be run in parallel go for it") and cherry-picked; marking several tasks in_progress then failed roadmap-check (at most one per plan), so further tasks run one at a time (human, review 2026-12-03).
+- **Closed 2026-12-04** (planning session, close-out at the human's request): all tasks done; retrospective in the plan; plan and tasks in `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decisions 3, 4 and 7.
@@ -31,11 +30,13 @@
 - 2026-12-03 (T3): "changed nothing" = re-translation with the directive blanked gives the same files (ignoring //gbc: comments and blank lines), errors and warnings.
 - 2026-12-03 (T4): //gbc:clone also covers a borrowed slice stored into a struct (the -clone flag did; 0040 defines //gbc:clone as -clone per site), so the stored-slice diagnostic's suggestion resolves it. Diagnostics with no directive fix (borrow still used later, pointer identity, nil-able index results) get no suggestion.
 - 2026-12-04 (T19): gbc translate -o DIR implies -emit-gbc (writing files only makes sense for the GBC output); -emit-gbc's acceptance test is T22's.
+- 2026-12-04 (close-out, human): closed; no open plan change requests.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none; the 2026-12-03 proposal to allow parallel tasks within a plan was declined by the human the same day)
 
 ## Plan change requests
+- (all resolved at close-out, 2026-12-04)
 - 2026-12-03 (decided by the human the same day: flush when idle; implemented as a maintenance fix, progress/maintenance.md) GBC writes fmt output through C stdio's buffer, so with stdout on a pipe or file nothing appears until the buffer fills or the program exits (0015 flushes only before raw descriptor writes and stdin reads). Go writes each Print immediately: Go by Example signals prints "awaiting signal" and blocks, and a GBC build shows nothing until it exits. Options: (a) flush stdout when a goroutine blocks (channel, select, sleep, signal wait), (b) flush when the whole program goes idle (no runnable goroutine), (c) line-buffer stdout always, (d) keep as is and document. Each costs throughput on output-heavy programs; needs measurement and a 0015 amendment.
 - 2026-12-03 (human, review): mutex[T].LockChecked (added in T9, a31e8a9; documented in 0012) is new GBC language surface without its own design proposal. Request (resolved 2026-12-03: 0042 accepted as written by the human): a planning session writes the proposal (semantics, owner tracking cost, interaction with Lock/guards, compile-fail cases) and decides whether it stays public. The code stays as is until then; T9 depends on it.
 - (none)

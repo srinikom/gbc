@@ -1,8 +1,7 @@
 # Progress: M49-modular-inference
 
 ## Current State  (rewritten each session)
-- T1-T10 done (2026-12-04): summaries, the bottom-up driver with the three accepted rules, cross-package interfaces, API stability tracing, the per-package summary cache (memory and disk, seeded by one whole-program analysis when cold), standard-library summaries, parallel analysis, the 201-package scale benchmark (docs/performance.md) and docs. Milestone-wide make check green at d6b2aad.
-- Ready for close-out (planning session): retrospective, Q8 in 0040 (answered: yes under rules 1-3, with the listed limits), and confirming //gbc:param on interface methods (Decisions, T4).
+- **Closed 2026-12-04** (planning session, close-out at the human's request): all tasks done; retrospective in the plan; plan and tasks in `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 decision 1 (inference step) and open question 8.
@@ -11,11 +10,13 @@
 - 2026-12-04 (T3): "conservatively" for pointer results is read as: a pointer result of exported API (exported function or method of an exported type, outside package main) is always mut, as the T1 rule text says ("mut results when an exported accessor's result is a pointer"); slice results count only the own package's writes.
 - 2026-12-04 (T3): a //gbc:borrows struct with an exported borrowing field is a borrowing struct even if its own package stores nothing (importers may set the field).
 - 2026-12-04 (T4): the rule's "a //gbc: directive in A overrides" is implemented for interface parameters by accepting //gbc:param on interface methods (named parameters; also as a method I.M hint). It is a new placement of an existing directive; a planning session may want to confirm it in 0040's directive catalog.
+- 2026-12-04 (close-out, human): closed; no open plan change requests.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- (all resolved at close-out, 2026-12-04)
 - (none)
 
 ## Blockers

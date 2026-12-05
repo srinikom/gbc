@@ -1,8 +1,9 @@
 ---
 id: M48-gbc-directives
 title: gbc directives in Go source
-status: active
+status: done
 approved: 2026-12-02
+shipped: 2026-12-04
 priority: 48
 summary: //gbc: comment directives resolve what the translator cannot infer (share or copy, shared and weak pointers, destructors, pinned parameter modes); gbc translate -w inserts them into Go files, which still build with Go; gbc-tagged files with GBC syntax as an escape hatch with an API parity check (0040 decisions 3-7)
 ---
@@ -11,6 +12,15 @@ summary: //gbc: comment directives resolve what the translator cannot infer (sha
 
 Queued 2026-12-02 on the `go-compatible-directives` branch. Design:
 [0040](../../docs/design/0040-go-source-mode.md) decisions 3-7.
+
+
+## Retrospective
+Closed 2026-12-04 (planning session, close-out at the human's request, branch `go-compatible-directives`).
+- **Shipped:** the `//gbc:` directive parser and validation (T1, T2), stale-directive warnings (`-strict`: errors, T3), directive suggestions in diagnostics (T4), the directives `param`/`recv`, `clone`, `take`, `shared`, `shared sync`, `weak`, `guards`, interface `mut`, `result borrows`, `borrows`, `closer` and `unsupported` (T5-T16), gbc-tagged twins with `gbc vet` API parity (T17, T18), `gbc translate` directive reports, `-w`, `-pin` and `-emit-gbc` (T19-T22), the Go-builds check over every directive fixture (T23), the Go by Example re-run (T24), `gbc build -explain` divergences (T25) and docs/directives.md (T26).
+- **Results:** all 26 tasks done with run and fail fixtures; directive fixtures build with `go vet`/`go build`; full `make check` green at 847879a, sanitize and tsan green for T9 and the stdout flush. T24 found no Go by Example rejection that a directive fixes (they need M40-M42 packages), so no copy was edited.
+- **Surprises:** `//gbc:shared sync` needed checked locking, `mutex[T].LockChecked`, new language surface that got its own proposal (0042, accepted 2026-12-03) and a compile-time re-lock check (970bdcf). Stdout buffering made blocking programs print nothing until exit; fixed by flushing when the program goes idle (a4c0b7a, maintenance). Marking several tasks `in_progress` for parallel agents fails the roadmap check; the human kept one task at a time per plan.
+- **Follow-ups:** directive gaps found later by M53 are queued as M55-M60; a `//gbc:shared sync` struct captured by two closures fails ("cannot clone value of type guard[...]"), recorded in M56.
+- Commits: T1 161b9fc ... T26 aa1b6f6 (53 commits `M48-gbc-directives/...`).
 
 ## Goal
 Programs that `gbc translate` refuses today ("a is used after it was

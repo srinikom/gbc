@@ -1,8 +1,9 @@
 ---
 id: M52-gbc-test
 title: gbc test for Go test files
-status: active
+status: done
 approved: 2026-12-02
+shipped: 2026-12-04
 priority: 52
 summary: gbc test runs a Go package's _test.go files (Test, Example and Benchmark functions) under GBC, with a testing package in the standard library, so a project's own tests are the compatibility evidence (0040 Q9)
 ---
@@ -11,6 +12,15 @@ summary: gbc test runs a Go package's _test.go files (Test, Example and Benchmar
 
 Queued 2026-12-02 from the 0040 review (Q9: its own milestone). Needs M47
 and M48; M50 for packages with dependencies.
+
+
+## Retrospective
+Closed 2026-12-04 (planning session, close-out at the human's request, branch `go-compatible-directives`).
+- **Shipped:** `gbc test` (T1-T5): test file selection, the generated runner with Go's output and exit codes, `-run`, `-v`, `-short`, `-count`, Example functions, `TestMain`; benchmarks (T7); `testing/fstest` and `testing/iotest` (T9); fuzz targets as seed tests through a translator adapter (T8, option a); parallel tests through owning Send closures (T6, option a); reporting arguments formatted at the call site (T13); `TestGoTestParity` and the ecosystem tests column (T11); README and 0040 notes (T12).
+- **Results:** `TestGoTestParity` (in make check): 14 of 16 Go-source fixture packages give go test's outcomes, the 2 differences listed; make check green at 934c1f2, sanitize and tsan recorded per task. No corpus package's tests can be compared yet: each is blocked by its own code or its tests' code (docs/ecosystem.md). After the maintenance fix 2edde2d (human, at the M53 review: test graph for `gbc test` only), modules required only by tests resolve.
+- **Surprises:** `-run` with `/` needs a regexp package (plan change: rejected with a clear error until M41); `t.Errorf("%v", xs)` with a slice needed T13 (plan change). A codegen bug put `mutex[T]` of an unexported T in the public C header (fixed as maintenance). One timing flake (time_timer_deadlock under double load).
+- **Follow-ups:** the testing packages stay GBC syntax (M53 T5); converting them waits for borrowed function types (M58). Subtest `-run` patterns wait for a regexp package (M41).
+- Commits: T1 d10812c ... T6 ddb8ae6 (19 commits `M52-gbc-test/...`).
 
 ## Goal
 `gbc test ./...` on a Go module runs its tests as `go test` does and

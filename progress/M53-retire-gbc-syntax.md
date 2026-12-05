@@ -1,9 +1,7 @@
 # Progress: M53-retire-gbc-syntax
 
 ## Current State  (rewritten each session)
-- All tasks T1-T8 done (2026-12-04); T7 step 2 as opt-in -strict (215784c). Implementation complete; next: close-out in a planning session.
-- Decided at review (human, 2026-12-04; Decisions): step 2 stays opt-in; T6 counts accepted; closure sharing queued as M56.
-- Still open for the close-out: the other directive candidates (consuming value receivers, function types with borrowed parameters/results, borrows on generics, map-entry borrows, reference variables declared before assignment, guards held across statements); the maintenance backlog in progress/maintenance.md; whether to keep the T8 doc-example verification scripts (session scratchpad only).
+- **Closed 2026-12-04** (planning session, close-out at the human's request): all tasks done; retrospective in the plan; plan and tasks in `plans/done/`.
 
 ## Decisions needed (human)
 1. Approve, change or reject P1-P8. T2 is one sub-task per approved directive, as in M48.
@@ -12,6 +10,7 @@
 - 2026-12-04 (human, answering T2's P4 decision needed): option (b): named lifetimes leave M53; fixtures needing them stay gbc-tagged; the checker's per-field lifetimes and the directives are queued as M55-per-field-lifetimes (translator draft saved in docs/drafts/).
 - 2026-12-04 (human): plan change requests approved and recorded in the plan's table: maps (T3), context and bufio (T4) stay GBC; the earlier T2/T6 (P1-P8) change recorded too. stdlib/AGENTS.md updated as proposed.
 - 2026-12-04 (human, review after T8): T7 step 2 stays opt-in (-strict makes untagged GBC syntax an error; the default error waits for a later milestone, once the directive gaps close). T6 "fixture counts unchanged" accepted as met: expected errors (756) and run/sched/pkgs counts unchanged; fail files 100 -> 118 by splitting under P7. Sharing a captured variable between closures: queued as plans/queued/M56-shared-captures.md.
+- 2026-12-04 (close-out, human): closed; no open plan change requests.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q2).
@@ -24,6 +23,7 @@
 - (applied 2026-12-04 at the human's word) testdata/AGENTS.md (M53 T6 wave 1): directive reference "internal/driver/fixture_test.go (run, fail, pkgs, gbcsyntax; package driver_test)"; new bullet: "Fixtures compile as gbc run/gbc check compile them: a fixture in Go syntax is lowered and its // ERROR lines are at Go lines; an annotation names the checker's category (move, borrow, ...) even though Go input shows error[translate]; translator-only errors are translate, go/types' errors type in go/types' words. Mark a move Go would copy with //gbc:move rather than dropping the expectation. A Go-syntax fixture that fails Go's type check is not compiled as GBC." New bullet: "gbcsyntax/{run,fail,pkgs/fail} holds the checker's tests of GBC syntax (M53 P7): rules only GBC syntax or GBC library signatures have, type rules Go enforces itself, the GBC loader; every file starts with //go:build gbc; no user-style programs there."
 
 ## Plan change requests
+- (all resolved at close-out, 2026-12-04)
 - (2026-12-04: all below approved by the human and recorded in the plan's "Plan changes" table.)
 - 2026-12-04 (approved by the human, to be recorded in the plan's table by a planning session): T2 gets one sub-task per approved proposal (P1-P6; P7 and P8 change how T6 converts fixtures); T6 acceptance becomes "the same errors at the same lines; wording may be go/types' for Go's own errors" (P8).
 - 2026-12-04 (T3, needs approval): `maps` leaves wave 1 and stays GBC. Its iterators lend `ref[V]` and have `copyable` variants (Keys, Values, All, valuesCopy, allCopy, collectRef), which Go plus directives cannot express; only Collect and Equal would be Go. Revisit if callback and iterator element modes get a directive.

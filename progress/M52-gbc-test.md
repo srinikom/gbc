@@ -1,8 +1,7 @@
 # Progress: M52-gbc-test
 
 ## Current State  (rewritten each session)
-- All tasks T1-T13 done (2026-12-04); make check green at 934c1f2 (covers every code change), sanitize and tsan runs recorded per task.
-- Next: close-out in a planning session (retrospective; lessons to tests/AGENTS.md; limitations/performance/testing docs; move the plan to plans/done/). The test-only module item is fixed (human, 2026-12-04: gbc test only; 2edde2d, progress/maintenance.md). The testing packages stay GBC (M53 T5); revisit converting them to Go at close-out.
+- **Closed 2026-12-04** (planning session, close-out at the human's request): all tasks done; retrospective in the plan; plan and tasks in `plans/done/`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q9).
@@ -17,11 +16,13 @@
 - 2026-12-04 (human): plan change requests approved and recorded in the plan's table: -run subtest patterns wait for regexp (M41); new task T13 (boxed clones for testing's reporting arguments).
 - 2026-12-04 (T13, implementer): reporting arguments are formatted at the call site (t.Log(xs) -> t.Logf(&"%s", fmt.Sprintln(xs))) instead of boxing a clone as the plan change said: GBC's fmt prints a box as a pointer (&[1 2]), so a boxed clone would not print what Go prints; fmt borrows, so nothing is copied either.
 - 2026-12-04 (T8, implementer): F.Fuzz takes Go's names of the argument types after the adapter (`Fuzz(ff func(mut[T], ref[[]any]), types ...string)`), which the translator supplies, so seeds are type-checked before any runs with Go's messages; the f inside the fuzz function is rejected entirely (GBC cannot lend f while Fuzz holds it), where Go panics only for some methods.
+- 2026-12-04 (close-out, human): closed; no open plan change requests.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- (all resolved at close-out, 2026-12-04)
 - (2026-12-04: both below approved by the human and recorded in the plan's "Plan changes" table.)
 - 2026-12-04 (T4): T1's scope lists `-run REGEXP (with / for subtests)` under T4. Subtest matching needs a regexp package in GBC's standard library (none exists); proposal: move subtest patterns to a task after a regexp package (or implement a regexp package as its own task). Until then gbc test rejects `/` in -run with a clear error.
 - 2026-12-04 (T10): found that a slice, map or struct passed to testing's reporting methods (`t.Errorf("got %v", xs)`, very common in Go tests) is not translated: the std `...any` parameter is not boxed, and boxing by move (as for a user `...any` function) would make later uses of `xs` errors. Proposal: a task (M52) where the translator passes a boxed clone to formatting-only `...any` parameters of the standard library (testing's Log/Error/Fatal/Skip families); a clone is not observable since formatting only reads. Until then it is listed in limitations.
