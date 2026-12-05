@@ -205,6 +205,7 @@ func (f *fgen) heapClosure(r *ir.MakeClosure, env, tramp, prefix string) string 
 			b.WriteString("\tgbc_free(p);\n}\n")
 		}
 		f.gen.envs.WriteString(b.String())
+		f.gen.envL = append(f.gen.envL, b.String())
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "({ %s *_s = (%s *)gbc_alloc(sizeof(%s)); ", sname, sname, sname)

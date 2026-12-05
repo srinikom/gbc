@@ -1,8 +1,9 @@
 # 0041 — C output as a package tree
 
 Status: implemented (M51, closed 2026-12-03). Accepted 2026-12-02
-(human; planning branch `go-compatible-directives`). Follow-up: M54
-(per-package headers only).
+(human; planning branch `go-compatible-directives`). Amended
+2026-12-05 (M54, delegated): no program header (section "Amendment"
+below).
 Builds on 0027 (build cache and units), 0002 (architecture), 0013
 (packages). Related: 0040 (Go source mode).
 
@@ -163,8 +164,9 @@ Summary (2026-12-03, T1–T13). A build writes the tree of decision 1:
 code without a file in `_package.c`), `<pkg>.h` and `<pkg>_impl.h` per
 package, `gbc/runtime/` (`gbc_rt.h`, `rt_N.c`, `std.c`),
 `gbc/instances/` (one file per instance, compiled in 256 KB batches
-`all.c`, `all#2.c`), `gbc/program.h` (what has no package header yet),
-`release.c`, `build.ninja` and `compile_commands.json`. Names are a
+`all.c`, `all#2.c`), `gbc/program.h` (what has no package header yet;
+removed by M54, see "Amendment"), `release.c`, `build.ninja` and
+`compile_commands.json`. Names are a
 collision-free mangling of import paths (T2). Every helper of a named
 type or instance is defined once with external linkage (T5, T6). Every
 unit is cached by its source and transitive includes (T10). What is
@@ -518,6 +520,79 @@ batches of 64 instances 42.8 s, of 400 41.4 s; batches split at
 `UnitSplitBytes` (256 KB, as a Go file's unit: `gbc/instances/all.c`,
 `all#2.c`, …) 42.6 s, chosen so one rule splits all generated C.
 `TestUnitSplit` checks that instances split at a lowered size.
+
+## Amendment (2026-12-05, delegated): no program header
+
+M54 (planned under the human's delegation of 2026-12-05) removes
+`gbc/program.h`, so decision 5 holds as written: an exported-type
+change recompiles the package and the units including its header (its
+importers, and theirs through their headers), not every unit. No
+user-visible semantics change.
+
+* **Includes.** A unit includes `gbc/runtime/gbc_rt.h`, its own
+  package's private header (`pkg_impl.h`, which includes `pkg.h`, which
+  includes the imports' `pkg.h`), or its public header when it has no
+  private one, and the header declaring any other name it uses that a
+  package header holds: the owner's public header, or its private
+  header when the declaration is private. That happens where a unit
+  names another package's declarations without importing it: a generic
+  function instance lives in the generic's package but names the
+  caller's types; the main unit's type descriptors and method tables
+  name the helpers and methods of every dynamic type; an instance
+  batch names the types of its instances. A header that another
+  included header already includes is left out.
+* **Declarations.** What `program.h` held besides the package headers
+  (float→int conversions, forward typedefs, composite type definitions,
+  closure environments and spawn records, function prototypes, helper
+  struct typedefs, helper and instance-helper prototypes, and the
+  static shared helpers: trampolines, descriptor-keyed helpers,
+  interface conversions, goroutine entries) is a pool of top-level
+  declarations in program order (`codegen/decls.go`). Each unit carries,
+  after its includes, the declarations it names, transitively (a
+  closure over identifiers). Program order is a valid C order, so any
+  closed subset is too. Definitions are guarded (`GBC_DEF_<name>` for
+  composites, as in headers; `GBC_DECL_<name>` for environments and
+  static helpers), so `release.c`, which includes every unit in one
+  translation unit, defines each once; prototypes, forward typedefs and
+  `extern`s may repeat.
+* **Open questions of M54, decided.** Closure environments, spawn
+  records and shared helpers go into the units that use them, not into
+  the creating package's `pkg_impl.h` (a header would recompile the
+  package's other files when one changes) nor into per-instance
+  headers under `gbc/instances/` (thousands of small files for the
+  3,002-instance program, no gain: the cache key covers a unit's own
+  text). A unit learns which instance prototypes it needs from the
+  names in its C text. A composite type used by several packages
+  (`[]a.T` in b and c) has no owner: its definition is named by the
+  type's hash and guarded, so every unit or header needing it carries a
+  copy, and a named type it holds by value makes the unit include that
+  type's header.
+* **Missing declarations.** Units are compiled with `-w`, which hides
+  gcc 11's implicit-declaration warning, so a prototype missing from a
+  unit would compile with the wrong type. `TestUnitsDeclareAll`
+  compiles every unit of the module fixtures and eight run fixtures
+  with `-Werror=implicit-function-declaration` and without `-w`;
+  `TestUnitIncludes` checks the includes of the incremental module
+  (c.c: the runtime header and c.h only).
+* **Effect (T2).** On the 50-package module a unit's preprocessed input
+  falls from about 500 KB to 230–270 KB (`p25/ops.c`: 503,560 →
+  268,649 bytes; the runtime and system headers are about 230 KB of
+  it). The C compiler's CPU time over all units of a cold build (a `CC`
+  wrapper timing each call) is back to the level before M51: 33.2 s at
+  c2ed868 (58 units), 37.4 s at M51 (159 units), 33.6 s with T2 (159
+  units). Most of the remaining per-unit cost is fixed:
+  compiling a file that includes only `gbc_rt.h` takes 0.05–0.06 s of
+  CPU (0.04 s of it the system headers), and the tree has 151 user
+  units where gbc before M51 had 50 package units. A precompiled
+  `gbc_rt.h` cuts that to 0.01–0.02 s and gives identical objects
+  without `-g`, but different debug information with it (and needs a
+  ninja rule and a clang variant); not done (measurements and decision
+  in "Amendment: measurements" when T4 has run).
+* **Unchanged.** Type descriptors and their helpers keep program-wide
+  numbers (`gbc_type_dN`, `gbc_tdrop_dN`), and goroutine starts
+  (`gbc_gostart_N`, `gbc_goentry_N`) a program-wide counter, so a
+  change to the set of dynamic types or of `go` statements renames them
+  and recompiles the units naming them (docs/limitations.md).
 
 ## Unresolved questions
 

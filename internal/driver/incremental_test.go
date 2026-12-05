@@ -112,10 +112,9 @@ func TestIncrementalBody(t *testing.T) {
 
 // TestIncrementalAPI: changing an exported type changes its package's
 // header and recompiles its own files and its importers (main.c, and
-// b.c, whose C text is unchanged), and nothing of the runtime or
-// standard library; the program uses the new layout. (Every user unit
-// still includes gbc/program.h, which includes every package header, so
-// c.c misses too: logged, not checked.)
+// b.c, whose C text is unchanged), and nothing else: not c.c, which
+// imports neither (M54: no unit includes a program-wide header), nor the
+// runtime or standard library; the program uses the new layout.
 func TestIncrementalAPI(t *testing.T) {
 	src, cache := t.TempDir(), t.TempDir()
 	incBuild(t, src, cache, incModule)
@@ -143,6 +142,9 @@ func Sum(p Point) int { return p.X + p.Y + 1 }
 		if !missed[want] {
 			t.Errorf("API edit in a did not recompile %s (misses %v)", want, misses)
 		}
+	}
+	if missed["example.com/inc/c/c.c"] {
+		t.Errorf("API edit in a recompiled example.com/inc/c/c.c, which does not import a (misses %v)", misses)
 	}
 	t.Logf("API edit recompiled %v", misses)
 }

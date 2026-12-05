@@ -137,7 +137,7 @@ func TestCTreeDeterministic(t *testing.T) {
 		want       []string // paths the tree must have
 	}{
 		{"pkgs/run/samename", "pkgs/run/samename.out", []string{
-			"build.ninja", "release.c", "gbc/runtime/gbc_rt.h", "gbc/runtime/rt_1.c", "gbc/program.h", "gbc/instances/all.c",
+			"build.ninja", "release.c", "gbc/runtime/gbc_rt.h", "gbc/runtime/rt_1.c", "gbc/instances/all.c",
 			"example.com/samename/main.c", "example.com/samename/samename.h",
 			"example.com/samename/x/util/util.c", "example.com/samename/x/util/util.h",
 			"example.com/samename/a/b_c/p.c", "example.com/samename/a_b/c/p.c"}},

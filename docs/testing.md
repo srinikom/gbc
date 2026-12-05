@@ -679,7 +679,15 @@ README.md §Testing and `make help`. Fixture conventions:
   directives of GBC input against `testdata/lines/panic` with gdb and
   addr2line. `TestIncrementalBody` and `TestIncrementalAPI` (T10)
   check which units a body edit and an exported-type change recompile,
-  from the cache misses of `-x`. `TestReleaseUnity` (T11) checks that
+  from the cache misses of `-x` (since M54 T2 the API edit must not
+  recompile `c.c`, which imports neither package). `TestUnitIncludes`
+  (M54 T2) checks that no unit includes a program-wide header and that a
+  unit of a package importing nothing includes only the runtime header
+  and its own; `TestUnitsDeclareAll` (M54 T2) checks over the module
+  fixtures and eight run fixtures that every extra header a unit
+  includes belongs to a package whose names it uses, and compiles each
+  unit with `-Werror=implicit-function-declaration` and without `-w`,
+  so a prototype missing from a unit's declarations fails. `TestReleaseUnity` (T11) checks that
   `release.c` includes every program unit, that the `-release` tree
   equals the unit build's, and that program functions are internal in
   the binary. `TestCTreeStandalone` (T12) builds the tree with

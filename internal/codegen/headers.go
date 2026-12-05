@@ -16,8 +16,10 @@ import (
 // prototypes of its functions that other units call. A header includes
 // the headers of the packages it imports (and of any other package
 // owning a type its layouts hold by value), so it compiles on its own.
-// Until T4-T6 the units still include one program header after them, for
-// composite types, closure environments, helpers and type descriptors.
+// A unit includes its own package's header and the headers declaring
+// the other names it uses; the declarations no header holds (composite
+// types, closure environments, static helpers, instance prototypes) it
+// carries itself (decls.go, M54).
 
 // cdef is one C struct definition.
 type cdef struct {
@@ -63,7 +65,7 @@ var typeNameRe = regexp.MustCompile(`\b(?:T_[A-Za-z0-9_]+|gbc_x[0-9a-f]{16})\b`)
 // pkgs (and of the packages they import): the public ones in dependency
 // order, then the private ones. pub and priv hold each package's
 // prototypes and extern declarations for its public and private header.
-func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*strings.Builder) []Header {
+func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*strings.Builder, pool *declPool) []Header {
 	byName := map[string]*cdef{}
 	for _, d := range g.cdefs {
 		byName[d.name] = d
@@ -143,7 +145,7 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 		// body: the given roots and the shared definitions they hold by
 		// value (guarded); other packages' types (and, in the private
 		// header, the package's public ones) come from included headers
-		body := func(roots func(*cdef) bool, here func(*cdef) bool) (string, map[*types.Package]bool) {
+		body := func(roots func(*cdef) bool, here func(*cdef) bool) (string, map[*types.Package]bool, string) {
 			emit := map[*cdef]bool{}
 			incl := map[*types.Package]bool{}
 			var visit func(d *cdef)
@@ -168,7 +170,7 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 					visit(d)
 				}
 			}
-			var b strings.Builder
+			var b, own strings.Builder
 			for _, d := range g.cdefs {
 				switch {
 				case !emit[d]:
@@ -176,9 +178,10 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 					fmt.Fprintf(&b, "#ifndef GBC_DEF_%s\n#define GBC_DEF_%s\n%s#endif\n", d.name, d.name, d.text)
 				default:
 					b.WriteString(d.text)
+					own.WriteString(d.text)
 				}
 			}
-			return b.String(), incl
+			return b.String(), incl, own.String()
 		}
 		typedefs := func(s string) string {
 			var b strings.Builder
@@ -206,8 +209,11 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 		}
 
 		isPub := func(d *cdef) bool { return public[d] }
-		pb, pincl := body(isPub, isPub)
+		pb, pincl, pown := body(isPub, isPub)
 		pb += text(pub, p)
+		if pool != nil {
+			pool.declare(HeaderPath(p), pown+text(pub, p))
+		}
 		ph := &hdr{pkg: p.Path, path: HeaderPath(p), text: typedefs(pb) + pb}
 		deps[ph] = includes(pincl, p.Imports)
 		for _, q := range deps[ph] {
@@ -217,10 +223,13 @@ func (g *gen) pkgHeaders(pkgs []*types.Package, pub, priv map[*types.Package]*st
 		pubOf[p] = ph
 
 		isPriv := func(d *cdef) bool { return d.owner == p && !public[d] }
-		vb, vincl := body(isPriv, isPriv)
+		vb, vincl, vown := body(isPriv, isPriv)
 		vb += text(priv, p)
 		if vb == "" {
 			continue
+		}
+		if pool != nil {
+			pool.declare(ImplHeaderPath(p), vown+text(priv, p))
 		}
 		vh := &hdr{pkg: p.Path, path: ImplHeaderPath(p), text: typedefs(vb) + vb}
 		vh.includes = []string{ph.path}

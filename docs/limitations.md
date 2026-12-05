@@ -218,16 +218,19 @@ items: [ROADMAP.md](../ROADMAP.md).
 * C package tree (M51, 0041): user packages whose import path starts
   with `gbc/` or `std/` share directories with the generated runtime and
   standard library in the C tree; a clash of two file paths is reported
-  as an error. Every unit still includes `gbc/program.h`, which includes
-  every package header, so changing an exported type recompiles every
-  user unit, not only importers (a body edit recompiles one unit), and
-  cold builds are slower than before M51 (50-package module +22%, a
-  program with 3,002 generic and composite instances 33.5 → 42.6 s:
-  helpers formerly static per unit, compiled only where used, are now
-  compiled once each whether used or not; docs/performance.md). The
+  as an error. Since M54 a unit includes only its package's header and
+  the headers whose names it uses, so changing an exported type
+  recompiles the package, its importers and their importers (through
+  their headers), not every unit. Type descriptors (`gbc_type_dN`) and
+  goroutine starts (`gbc_gostart_N`) are still numbered across the
+  program: adding a dynamic type or a `go` statement renumbers them and
+  recompiles the units that name them. Cold builds are slower than
+  before M51 (50-package module +22%, a program with 3,002 generic and
+  composite instances 33.5 → 42.6 s at M51; M54 measures again,
+  docs/performance.md): three units per package instead of one, each
+  paying the runtime and system headers. The
   object cache is never trimmed automatically: user units add entries on
-  every edit (`gbc clean -cache`). Splitting `gbc/program.h` and recovering the
-  cold-build time is queued as M54. `gbc build` compiles GBC-syntax
+  every edit (`gbc clean -cache`). `gbc build` compiles GBC-syntax
   input without `-g` (Go input has it): kept, since M53 retires GBC
   syntax for users.
 * Translator (M14): see "Still rejected" in

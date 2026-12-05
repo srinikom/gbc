@@ -19,7 +19,17 @@ tasks:
       - "`TestIncrementalAPI`: an exported-type change in a recompiles a's units, b.c and main.c and not c.c (checked)"
       - "a test compiles every unit of the module fixtures and several run fixtures with `-fsyntax-only -Werror=implicit-function-declaration` (no `-w`)"
       - "`go test ./internal/codegen`, driver tests TestRunFixtures, TestPkgRunFixtures, TestRelease*, TestCTree*, TestIncremental*, TestPkgHeaders, TestInstancesOnce, TestMangleStable, TestUnitSplit, TestLineDirectives green; `make sanitize RUN='TestRunFixtures|TestPkgRunFixtures'` ok"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "codegen/decls.go: a pool of the program declarations in program order; each unit carries the closure of the names it uses and includes its own package header plus the headers declaring other names (pkgHeaders records them); definitions guarded GBC_DEF_/GBC_DECL_ for release.c; gbc/program.h no longer written; 0041 'Amendment (2026-12-05, delegated)'"
+      - "TestUnitIncludes (incremental module: c.c includes gbc_rt.h and c.h only, b.c gbc_rt.h and b.h only, no program.h anywhere): PASS. TestUnitsDeclareAll (module fixtures + 8 run fixtures: extra headers only of packages whose names the unit uses; every unit -fsyntax-only -Werror=implicit-function-declaration -Werror=implicit-int, no -w): PASS"
+      - "TestIncrementalAPI now fails if c.c recompiles; API edit recompiled [a/point.c a/twice.c b/b.c main.c]: PASS"
+      - "go test ./internal/driver -run 'TestRunFixtures|TestRelease|TestCTree' ok (after the TestCTreeDeterministic expectation dropped gbc/program.h); -run 'TestPkgRunFixtures|TestIncremental|TestInstancesOnce|TestPkgHeaders|TestMangleStable|TestUnitSplit|TestLineDirectives' ok; -run 'TestGBCSyntaxRunFixtures|TestUnitIncludes|TestUnitsDeclareAll|TestIncremental|TestCTree|TestNoGCDependencies' ok; go test ./internal/codegen: no test files; gofmt, go vet ./... clean"
+      - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (512.3 s, load 40+)"
+      - "50-package module, compile CPU of all units (CC wrapper, one cold build each): c2ed868 33.2 s, 7a2a33f 37.4 s, T2 33.6 s; p25/ops.c preprocessed 503,560 -> 268,649 bytes"
+      - "full make check: coordinator, on merge"
   - id: T3
     description: "Drop unreferenced helpers at generation time. Instance helpers (and helpers of named types, if any are unused) that no kept unit, descriptor or kept helper names are not emitted; the reachability pass is over names and the output order stays sorted, so the tree is deterministic. Count the dropped helpers on the module and instance programs."
     deps: [T2]
