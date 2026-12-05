@@ -27,6 +27,7 @@
 - 2026-12-05 (T5, implementer): errors.As is translated as the leftmost operand of an &&/|| chain in an if condition (negated or not), with the target's declaration hoisted before the if (hoistDecl, braced for else-if/init via hoistAnchor); other positions stay rejected with the existing messages.
 - 2026-12-05 (T6, implementer): the runtime's new rune helpers are gbc_runes_count/gbc_runes_decode/gbc_str_from_runes (gbc_rune_count already existed with another meaning); a borrowed string or slice converts through the borrow and copies.
 - 2026-12-05 (T7, implementer): wg.Add is removed only when it is provably matched (Add(1) right before the go statements it counts, or Add(n) right before a loop with exactly one top-level go per iteration and no break/continue/goto/return); every other Add of a rewritten WaitGroup is now rejected instead of silently dropped.
+- 2026-12-05 (human): waitgroup (0043 decision 7) → option (b), a counting WaitGroup shared through arc whose goroutines may not borrow; queued as M63-shared-waitgroup.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

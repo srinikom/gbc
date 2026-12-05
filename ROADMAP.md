@@ -11,6 +11,9 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Queued
 
 - [M62-stacks-without-guard-regions](plans/queued/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
+- [M63-shared-waitgroup](plans/queued/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow
+- [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
+- [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 
 ## Done
 

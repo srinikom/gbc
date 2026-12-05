@@ -35,6 +35,8 @@
 - 2026-12-05 (T8): eq compares structs and arrays that could be map keys through the type descriptor's == (emitted for them only in programs linking text/template) and boxes by address.
 - 2026-12-05 (T8): reflect's Value.Field now follows Go's flagEmbedRO (an unexported embedded struct's exported fields are interfaceable); Index/Elem of an interface/map entries make read-only flags sticky as Go's flag.ro.
 - 2026-12-05 (coordinator, delegation): fmt calls a Go value-receiver `String`/`Error`/`GoString` of a non-Copy type on values (direct operands, borrowed interface parameters, fmt function values, Errorf). Carrier: the translator writes `ref[T] /*gbc:value*/` for a Go value receiver it borrows; types sets `Func.GoValue`; `FmtMethod`/`FmtPromoted`/`FmtGoString` accept such ref methods for values (the call borrows the value). No rejection changed.
+- 2026-12-05 (human): public reflect setters (0038 A4) → option (a), affine MutValue; queued as M64-reflect-setters.
+- 2026-12-05 (human): empty non-nil slices → option (a), a non-NULL empty sentinel; queued as M65-empty-non-nil-slices (needs a design 0024 amendment).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
