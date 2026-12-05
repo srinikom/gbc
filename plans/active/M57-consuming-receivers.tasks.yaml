@@ -1,0 +1,51 @@
+plan: M57-consuming-receivers
+tasks:
+  - id: T1
+    description: "GBC borrow conversions (0044 decision 6): ref[T](r) and mut[T](r) for r of type ref[S]/mut[S] with identical underlying types (no interfaces, type parameters or lifetime types; kinds match); the result borrows what r borrows; a pointer cast in C"
+    deps: []
+    acceptance:
+      - "GBC-syntax run fixture: sort.Sort(mut[byAge](mut(people))) sorts people in place; ref[T] conversion calling a ref method; conversion of a mut parameter; output checked"
+      - "GBC-syntax fail fixture: mut from a shared borrow, different underlying types, interface target, the source used while the converted borrow is live (shared and mutable), the converted borrow outliving the source (returned / stored)"
+      - "existing borrow, types and fixture tests unchanged (no rejection weakened)"
+      - "docs/gbc-syntax.md documents the conversion; 0044 implementation notes"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T2
+    description: "Translator (0044 decision 7): a conversion T(x) between slice types with identical underlying types, x an owned slice place, passed to a borrowed parameter or used as the receiver of a borrowed-receiver method, becomes mut[T](mut(x)) or ref[T](&x)"
+    deps: [T1]
+    acceptance:
+      - "run fixture in Go (gocompat): sort.Sort(byAge(people)) then people printed; a ref-receiver method called on byAge(people); output equals go run"
+      - "translate fixture with golden showing mut[byAge](mut(people))"
+      - "translate/fail: a stored conversion (b := byAge(people)) followed by a use of people keeps today's advice"
+      - "docs/limitations.md entry for sort.Sort(byAge(people)) removed or reworded; 0044 notes"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T3
+    description: "//gbc:recv own (0044 decisions 1-3): directive validation (value receivers only), pin to an owned receiver, calls move the receiver, advice to add it where a body moves its receiver, Go-worded interface error"
+    deps: []
+    acceptance:
+      - "run fixture in Go (gocompat): a builder's Build consuming its receiver, a consuming method with a Drop-tracked receiver called on a local and on a box, output equals go run"
+      - "fail fixture in Go: use after a consuming call, consuming call through a borrowed receiver, consuming method used through an interface"
+      - "translate/fail: //gbc:recv own on a pointer receiver; bad argument message lists own"
+      - "gbcsyntax fail/recv_move and run/cleanup_paths converted to Go (or kept with a reason)"
+      - "docs/directives.md row and example; 0040 list updated; 0044 notes"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T4
+    description: "Owning method values inferred from escape (0044 decision 4) and go v.M() of value receivers as go (&v.M)(...) (decision 5); pointer-receiver method values on Copy receivers rejected when Go's sharing is observable"
+    deps: [T3]
+    acceptance:
+      - "run fixture in Go (gocompat): return t.Len, a method value stored in a struct field, appended to a slice, go c.Report(done) of a value receiver; output equals go run"
+      - "fail / translate/fail fixtures: Copy receiver with pointer method value used after it escapes (rejected), moved receiver used after an owning method value, go of a pointer-receiver method still rejected"
+      - "gbcsyntax run/conc_scoped converted to Go if only these constructs kept it GBC (else reason recorded)"
+      - "docs: 0006 (Go form of &x.M), 0040 lists, limitations.md, testing.md counts, 0044 implementation notes"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
