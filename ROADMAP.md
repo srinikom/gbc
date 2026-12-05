@@ -11,6 +11,25 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 - [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 - [M66-goroutine-stack-reuse](plans/queued/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
+- [M67-internal-std-packages](plans/queued/M67-internal-std-packages.md): Go's internal standard-library packages. Lower the internal packages Go's public std packages import (internal/byteorder, crypto/internal/fips140/*, internal/saferio, ...) as hidden GBC packages
+- [M68-owning-struct-fields](plans/queued/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Translate Go structs whose pointer or slice fields GBC now infers as borrows into owning (or explicitly shared) fields where the code allows it
+- [M69-complex-numbers](plans/queued/M69-complex-numbers.md): Complex numbers and math/cmplx. complex64/complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx
+- [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
+- [M71-compression-archives](plans/queued/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip
+- [M72-crypto-primitives](plans/queued/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go
+- [M73-math-big](plans/queued/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic)
+- [M74-linked-containers](plans/queued/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API
+- [M75-net-extras](plans/queued/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi
+- [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
+- [M77-go-syntax-packages](plans/queued/M77-go-syntax-packages.md): go/token, scanner, ast, parser, printer and format. Go's syntax packages (and build/constraint, constant, doc, version, importer, text/template/parse) for tools written in Go
+- [M78-go-types](plans/queued/M78-go-types.md): go/types. Go's type checker: a large cyclic object graph (24 000 lines, 336 first-gate diagnostics)
+- [M79-reflection-driven-packages](plans/queued/M79-reflection-driven-packages.md): gob, rpc and reflection-driven testing. encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
+- [M80-database-sql](plans/queued/M80-database-sql.md): database/sql. database/sql and database/sql/driver: connection pool, Rows scanning into any
+- [M81-html-template-expvar-suffixarray](plans/queued/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray
+- [M82-image](plans/queued/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs
+- [M83-debug-formats](plans/queued/M83-debug-formats.md): Object-file and debug-info readers. debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
+- [M84-os-runtime-extras](plans/queued/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls
+- [M85-out-of-scope-packages](plans/queued/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics
 
 ## Done
 
