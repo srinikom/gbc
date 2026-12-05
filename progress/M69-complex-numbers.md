@@ -4,7 +4,8 @@
 - Plan approved 2026-12-05 under the human's delegation; design 0053 accepted (delegated).
 - T1 done (language core: checker, codegen, runtime; GBC-syntax fixtures).
 - T2 done (Go input fixtures, arithmetic differential test).
-- Next: T3 (fmt).
+- T3 done (fmt differential test and fixture; the formatting itself landed in T1).
+- Next: T4 (strconv).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): complex64 left out: GBC has no float32 and real(complex64) is a float32 (0053 decision 2). This deviates from the human's review, which listed both types; reported for the human.
@@ -31,3 +32,4 @@
 ### Session: 2026-12-05, implementation
 - T1: complex128 and untyped complex in internal/types, IR builtins, codegen (double _Complex, Go's * and /), runtime helpers, fmt/print hooks, reflect kind; gbcsyntax run/fail fixtures; sanitize ok.
 - T2: gocompat run fixtures complex and complex_lib, Go-input fail fixture, translator complex64 fail fixture, arithmetic differential test; no translator change needed.
+- T3: fmt differential test over 1428 directives x 8 values (constant and run-time formats), complex_fmt gocompat fixture; sanitize ok.
