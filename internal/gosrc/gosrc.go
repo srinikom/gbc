@@ -381,6 +381,16 @@ func detect(paths []string) translate.Lang {
 	if files == nil {
 		return translate.LangGBC
 	}
+	// files given by name that are all gbc-tagged are GBC whatever
+	// names they use: no Go twin is in the build to lower (a gbc file
+	// with no GBC-only name was checked against itself as its twin)
+	all := true
+	for _, f := range files {
+		all = all && gbcTagged(f)
+	}
+	if all {
+		return translate.LangGBC
+	}
 	l, _ := translate.DetectLang(files)
 	return l
 }

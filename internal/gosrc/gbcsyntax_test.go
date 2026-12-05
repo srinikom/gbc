@@ -81,3 +81,17 @@ func TestGBCSyntaxStrict(t *testing.T) {
 		t.Errorf("-strict on Go input with a gbc-tagged twin: %s", res.Diags.String())
 	}
 }
+
+// TestGBCTaggedPlain (maintenance, 2026-12-04): a gbc-tagged file that
+// uses no GBC-only name, given by name, compiles as GBC; it was detected
+// as Go and checked against itself as its own twin.
+func TestGBCTaggedPlain(t *testing.T) {
+	const f = "../../testdata/gosrc/detect/gbc/plain/main.go"
+	if l := detect([]string{f}); l != translate.LangGBC {
+		t.Errorf("detect: %v, want GBC", l)
+	}
+	if res := Compile([]string{f}, Options{Check: true}); !res.OK() {
+		t.Errorf("%s", res.Diags.String())
+	}
+}
+
