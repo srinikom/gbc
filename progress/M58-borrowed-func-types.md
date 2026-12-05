@@ -8,7 +8,8 @@
 - T4 done: borrowed results in func specs (func(ref)ref, func(mut)mut, func(ref)view); literal returns lent; named callbacks adopted.
 - T5 done: ref[I, sync] in GBC and Go input (//gbc:param w=sync, inference for wg.Go-captured interface parameters).
 - Rebased onto main f645639 (coordinator); T6 done: the comparison-function sorts of sort and slices are Go with func specs.
-- All six tasks done. Open: plan change request below (iterators yielding borrows). Close-out is a planning session.
+- T7 done (plan change 2026-12-05): //gbc:result borrows(s) on iter.Seq[*T] / iter.Seq2[K, *T] results lowers to iter.Seq[ref[T]] (mut[T] for mutview sources); slices.All/Values/Backward are Go; maps stays GBC (reasons in the 0048 T7 notes).
+- All seven tasks done. Close-out is a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -28,6 +29,9 @@
 - 2026-12-05 (T5): the owned-interface source of ref[I, sync] is recognized syntactically (&x of a place without a dereference): a ref[I] variable and &x of an owned interface share the type ref[I], so the type alone cannot tell them apart.
 - 2026-12-05 (T5): //gbc:param w=sync is not accepted on interface methods' parameters (the implementations' parameters can be marked); decision 5 did not cover it.
 - 2026-12-05 (T5): iface_borrow_send.go's goroutine cases now infer ref[getter, sync]; the rejection moved to callers lending //gbc:shared values.
+- 2026-12-05 (T7): the yielded borrow's mode follows the sources' pins (mut when any source is pinned mut/mutview, else ref); no new directive syntax.
+- 2026-12-05 (T7): every return of an iterator-yielding-borrows function must be a function literal; anything else is reported on the function (no inference through helper calls).
+- 2026-12-05 (T7): maps stays one GBC file: Values/All yield borrows of map values (not addressable in Go), and Keys/Collect alone hit a translator limitation (range over a generic map pinned ref: "invalid indirect of k"), recorded in docs/limitations.md.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -62,3 +66,6 @@
 ### Session: 2026-12-05, rebase + T6 (delegated)
 - Rebased the six M58 commits onto main f645639; conflicts only in ROADMAP.md (regenerated) and docs/testing.md / limitations.md (main's text kept, M58's added, counts recounted in the T6 commit). Coordinator accepted the three moved fail fixtures.
 - T6: sort and slices comparison sorts moved to Go with func specs; lowered output unchanged in signature. Verification: package tests, driver (467 PASS), sanitize, tsan green.
+
+### Session: 2026-12-05, T7 (delegated)
+- T7: translate/iterborrows.go (planIterBorrows from planResultBorrows, genIterBorrows); run/iter_borrows (gocompat), fail/iter_borrows (source written/reassigned/aliased, write through shared borrow), fail/iter_borrows_kept (kept past iteration, iterator past source). slices iterators moved to gosrc; maps attempted and reverted (limitation). No soundness decision needed: every dangling case probed is rejected by the GBC checker.

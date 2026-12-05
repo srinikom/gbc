@@ -69,6 +69,9 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 	t.resultDirs[fd] = srcs
 	sig := fn.Type().(*types.Signature)
 	rf := &refFunc{fn: fn, decl: fd, results: map[int]bool{}, sources: srcs, required: map[*types.Var]mode{}}
+	if fd.Type.Results != nil && t.planIterBorrows(fn, fd, d, order, rf) {
+		return true // an iterator yielding borrows (iterborrows.go)
+	}
 	nres := fd.Type.Results.NumFields()
 	for i := 0; i < sig.Results().Len(); i++ {
 		switch sig.Results().At(i).Type().Underlying().(type) {

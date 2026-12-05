@@ -23,15 +23,58 @@
 // Written in Go and lowered by go run ./stdlib/lower (M53 T3). The
 // comparison-function sorts lend element borrows to cmp through a func
 // spec (//gbc:param cmp=func(ref,ref), M58,
-// docs/design/0048-func-type-directives.md); the iterators, which yield
-// element borrows (iter.Seq[ref[T]]), are GBC (slices_gbc.go): no
-// directive yet lowers a yielded *T to ref[T].
+// docs/design/0048-func-type-directives.md), and the iterators All,
+// Values and Backward yield element borrows through //gbc:result
+// borrows(s) on their iter.Seq[*T] results (M58 T7: iter.Seq[ref[T]]).
+// The copyable variants (their constraint has no Go spelling) and
+// collectRef and sortedRef (their iter.Seq[ref[T]] parameter has none
+// either) are GBC (slices_gbc.go).
 package slices
 
 import (
 	"cmp"
 	"iter"
 )
+
+// All returns an iterator over the index-element pairs of s.
+//
+//gbc:result borrows(s)
+func All[T any](s view[T]) iter.Seq2[int, ref[T]] {
+	return func(yield func(int, ref[T]) bool) {
+		for i := range s {
+			if !yield(i, &s[i]) {
+				return
+			}
+		}
+	}
+}
+
+// Values returns an iterator over the elements of s.
+//
+//gbc:result borrows(s)
+func Values[T any](s view[T]) iter.Seq[ref[T]] {
+	return func(yield func(ref[T]) bool) {
+		for i := range s {
+			if !yield(&s[i]) {
+				return
+			}
+		}
+	}
+}
+
+// Backward returns an iterator over the index-element pairs of s, from
+// the last element to the first.
+//
+//gbc:result borrows(s)
+func Backward[T any](s view[T]) iter.Seq2[int, ref[T]] {
+	return func(yield func(int, ref[T]) bool) {
+		for i := len(s) - 1; i >= 0; i-- {
+			if !yield(i, &s[i]) {
+				return
+			}
+		}
+	}
+}
 
 // Collect collects the values of seq into a new slice.
 func Collect[T any](seq iter.Seq[T]) []T {

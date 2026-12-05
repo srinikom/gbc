@@ -326,8 +326,10 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   `slices.SortFunc`, `slices.IsSortedFunc` and their pdqsort helpers)
   are Go since M58 T6: a func spec (`//gbc:param cmp=func(ref,ref)`,
   0048) lowers `cmp func(a, b *T) int` to `func(a ref[T], b ref[T])
-  int`. `maps` stays GBC: all but one of its functions return iterators
-  yielding borrows.
+  int`. The iterators `All`, `Values` and `Backward` are Go since M58
+  T7 (`//gbc:result borrows(s)` on an `iter.Seq[*T]` result). `maps`
+  stays GBC: it yields borrows of map values, which Go cannot address
+  (0048 T7 notes).
   Converted (wave 2, M53 T4): `io` (interface method modes pinned with
   `//gbc:param` and `//gbc:mut`), `path`, `path/filepath` (`WalkDir`,
   whose callback receives a borrowed path, stays GBC in `walk_gbc.go`)

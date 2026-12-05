@@ -26,8 +26,9 @@ func forEach(items []Item, f func(it *Item)) {
 ```
 
 and `sort`/`slices` callbacks over borrowed elements, closures returning
-borrows and `maps`' iterators stay in gbc-tagged GBC files (M53 T3, T4,
-T6; docs/limitations.md).
+borrows and `maps`' iterators stay in gbc-tagged GBC files (M53 T3, T4;
+since M58 T6 and T7 the comparison sorts and the `slices` iterators are
+Go; docs/limitations.md).
 
 **Thread-safe callbacks (M43).** A `wg.Go` goroutine may call a `func`
 value only when its environment is known (0010, 0032): a local bound
@@ -280,8 +281,8 @@ reported stale.
 
 ### 6. Iterators and named function types
 
-* **Iterators yielding borrows** (not implemented in M58; see the T6
-  notes): `//gbc:result borrows(x)` on a
+* **Iterators yielding borrows** (M58 T7; see the T7 notes):
+  `//gbc:result borrows(x)` on a
   function or method whose result is `iter.Seq[*V]` or `iter.Seq2[K,
   *V]` (or `[]V` element views) lowers the yielded pointers to `ref[V]`
   borrowing `x` (`func (l ref[List]) All() iter.Seq[ref[string]]`). This
@@ -602,6 +603,38 @@ each(xs, k)                                          // error[send]: it calls cb
   consumer's range loop), and all of `maps` (its functions return such
   iterators). `path/filepath.WalkDir` (a callback receiving a borrowed
   path) could now use a func spec; not part of this plan.
+* **T7 (decision 6, iterators yielding borrows).** `//gbc:result
+  borrows(s)` on a function whose only result is `iter.Seq[*T]` or
+  `iter.Seq2[K, *T]` (`internal/translate/iterborrows.go`) renders the
+  result as `iter.Seq[ref[T]]` (`mut[T]` when a source is pinned
+  `mutview`/`mut`), gives each returned literal's `yield` parameter the
+  borrowed type (an internal func spec, so `yield(i, &s[i])` lends the
+  element) and lends the sources (`view`/`ref`, `mutview`/`mut`). The
+  consumer needs nothing: its range variables take the yielded type, and
+  the GBC checker does the rest: the iterator borrows `s` for as long as
+  it is used, a yielded borrow lives for one call of the loop body. Every
+  return must be a function literal (`return func(yield ...) {...}`),
+  otherwise the directive is reported. Fixtures:
+  `testdata/run/iter_borrows.go` (gocompat: `Seq` and `Seq2`, generic,
+  a `mutview` iterator updating in place, early return, nested loops, a
+  recovered panic), `testdata/fail/iter_borrows.go` (the source written
+  inside the loop or while the iterator lives, reassigned by `append`,
+  a write through a shared yielded borrow, two mutable iterators or a
+  mutable and a shared one over one slice) and
+  `testdata/fail/iter_borrows_kept.go` (a yielded borrow kept in an
+  outer variable or slice, the iterator returned past its source).
+  Standard library: `slices.All`, `Values` and `Backward` moved to
+  `stdlib/gosrc/slices/slices.go`; their lowered GBC is unchanged.
+  **Still GBC**, with the reason: the `copyable` variants (`allCopy`,
+  `valuesCopy`, `backwardCopy`: Go has no `copyable` constraint),
+  `collectRef` and `sortedRef` (an `iter.Seq[ref[T]]` parameter: func
+  specs do not reach nested function types), and all of `maps`:
+  `Values`/`All` yield borrows of map values, which Go cannot address;
+  their copyable variants and `collectRef` as above; `Equal` compares
+  values in place (`&(*m)[k]`); and `Keys` and `Collect` alone hit a
+  translator limitation (a range over a generic map parameter pinned
+  `ref` fails with "invalid indirect of k"), so the package stays one
+  GBC file rather than splitting two functions out.
 
 ## Unresolved questions
 

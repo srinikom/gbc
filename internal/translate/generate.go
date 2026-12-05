@@ -350,6 +350,7 @@ func (t *translator) genSignatures(f *ast.File) {
 	// library callbacks (callbacks.go)
 	t.genLitSignatures(f)
 	t.genLitResults(f)
+	t.genIterBorrows(f)
 	t.genFuncAdapters(f)
 }
 

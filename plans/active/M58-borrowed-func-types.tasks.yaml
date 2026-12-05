@@ -107,4 +107,13 @@ tasks:
     acceptance:
       - "run fixture (gocompat) ranging over a borrowing iterator, output equal to go run; fail fixtures: the yielded borrow kept past the loop iteration, the source mutated or moved while the iterator or a yielded borrow is live, a yielded ref written through"
       - "slices iterators and maps converted to Go under stdlib/gosrc where expressible; TestLoweredCurrent and the stdlib differential tests pass; what stays GBC listed with the reason"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate/iterborrows.go: //gbc:result borrows(s) on iter.Seq[*T] / iter.Seq2[K, *T] lowers to iter.Seq[ref[T]] (mut[T] for mutview sources) in the result, the returned literal's yield and the consumer's range variables"
+      - "testdata/run/iter_borrows.go (gocompat, output equal to go run): Seq and Seq2, generic, mutview Edit updating in place, early return, nested loops, recovered panic; TestRunFixtures/iter_borrows and TestGoCompat pass"
+      - "testdata/fail/iter_borrows.go (source written in the loop and while the iterator lives, reassigned by append, write through a shared yielded ref, two mutable / mutable+shared iterators over one slice) and testdata/fail/iter_borrows_kept.go (yielded borrow kept in an outer variable and slice, iterator returned past its source): TestFailFixtures/iter_borrows{,_kept} pass"
+      - "slices.All, Values, Backward moved to stdlib/gosrc/slices/slices.go; lowered stdlib/_src unchanged in signature; still GBC with reasons (copyable variants, collectRef, sortedRef, all of maps) in 0048 T7 notes and docs/limitations.md; TestLoweredCurrent (stdlib/lower) and TestStdDifferential* pass"
+      - "gofmt clean; go vet ./... ok; go test ./internal/types ./internal/borrow ./internal/directive ./internal/translate ./internal/gosrc ./stdlib/... ok; go test ./internal/driver -run 'FailFixtures|TestRunFixtures|GoCompat|GBCSyntax|StdDifferential' -count=1 -v: 471 '    --- PASS', no FAIL; make roadmap-check ok"
+      - "GBC_SANITIZE=1 and GBC_SANITIZE=thread (setarch -R): TestStdDifferentialIterators, TestRunFixtures/(iter_borrows|slices_library|iter_library|slices) pass"
