@@ -288,6 +288,29 @@ lookup/insert thunks, in-place destructor), generating the descriptors
 of its component types; programs that do not link `reflect` get
 `rt = NULL` and unchanged code (measured in M42 T2).
 
+### A6. Method sets for `text/template` (decided 2026-12-05 under the delegation, for M42 T8; not yet implemented)
+
+Decision 6 lets templates call methods. Reflection data gains a method
+table only in programs that link `text/template` (A5's rule, keyed on
+that package): for each named type, its methods callable from a template
+that only reads, sorted by name: no parameters; a shared (`ref`)
+receiver, or a value receiver of a Copy type (called on a copy); result
+`T` or `(T, error)` where `T` holds no borrow. Each entry is a name and
+a thunk that calls the method on the borrowed value and returns the
+result as an owned `any` (and the error). Methods with parameters,
+`mut` or consuming receivers, or borrowed results are not in the table:
+a template naming one fails at execution with Go's "can't evaluate field"
+error (docs/limitations.md when T8 lands). Nothing public is added to
+`reflect` (no `Method`/`Call`).
+
+Template values cannot be stored as `reflect.Value`s (variables, `range`
+and `with` keep them, and GBC slices hold no borrows): the executor
+names a value by its root (the data argument, or an owned result such as
+a method's, kept in a per-execution list of owned `any`s) and a path of
+steps (field index, element index, box or interface element, map entry
+position in iteration order: the data cannot change during `Execute`),
+and rebuilds the `Value` from them when it reads.
+
 ### Accepted examples (amendment)
 
 ```go
