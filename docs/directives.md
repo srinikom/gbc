@@ -50,53 +50,417 @@ acknowledgement, and `-explain` lists every such site (below). A
 `//gbc:closer` type's second `Close` returns nil without running, where
 Go runs it again.
 
-### Examples
+## Examples
+
+Every example is a complete `package main` in its module (only the
+relevant part is shown); the output is what `gbc run .` and `go run .`
+print.
+
+### Signatures: `//gbc:param`, `//gbc:recv`
+
+Pins keep a signature from following its body, and say what the body
+alone does not:
 
 ```go
-// Total sums xs; pinned so a later body change keeps the signature.
+// Total sums xs. Pinned: a later body that writes xs[i] would
+// otherwise change the inferred signature to mutview[int].
 //
-//gbc:param xs=mutview
-func Total(xs []int) int
+//gbc:param xs=view
+func Total(xs []int) int {
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
+}
 
-// At returns a borrowed element.
+type Log struct{ lines []string }
+
+// Len only reads, but the API reserves a mutable receiver.
+//
+//gbc:recv mut
+func (l *Log) Len() int { return len(l.lines) }
+
+// Add keeps line: the caller hands it over (a move) instead of lending
+// it (a borrow, and a copy here).
+//
+//gbc:param line=own
+func (l *Log) Add(line string) { l.lines = append(l.lines, line) }
+```
+
+`gbc translate` lists the result (`func Total(xs view[int]) int`,
+`func (l mut[Log]) Len() int`, `func (l mut[Log]) Add(line string)`).
+
+### Results that borrow: `//gbc:result borrows(...)`
+
+Without it, a `*T` result is an owning box and a slice result an owned
+slice:
+
+```go
+// At returns a pointer into the inventory, not a new box.
 //
 //gbc:result borrows(inv)
 func (inv *Inventory) At(i int) *Item { return &inv.items[i] }
+
+// Longer returns whichever slice is longer: the result borrows both.
+//
+//gbc:result borrows(a, b)
+func Longer(a, b []int) []int {
+	if len(a) >= len(b) {
+		return a
+	}
+	return b
+}
+```
+
+While the result is used, the borrowed values cannot change (below,
+`//gbc:borrows`).
+
+### Interface methods: `//gbc:mut`, `//gbc:param`
+
+An interface whose implementations live in other packages decides
+their modes:
+
+```go
+// Sink is implemented in other packages: the modes are decided here.
+type Sink interface {
+	//gbc:mut
+	//gbc:param xs=view
+	Put(xs []int)
+}
+```
+
+Without `//gbc:mut`, an implementation in package `main` whose `Put`
+changes its receiver is rejected:
+
+```
+main.go:11:15: error[translate]: (*Sum).Put mutates its receiver, but Sink.Put (out/out.go:6) is read-only; add //gbc:mut above it
+```
+
+### Statements: `//gbc:clone`, `//gbc:take`
+
+```go
+// Flush hands over the pending items and leaves the queue empty.
+func (q *Queue) Flush() []string {
+	//gbc:take
+	out := q.pending // Go leaves q.pending as it was
+	return out
+}
 
 func main() {
 	a := []int{1, 2, 3}
 	//gbc:clone
 	b := a // GBC copies; Go shares the array
 	b[0] = 9
+	fmt.Println(a, b)
+
+	q := Queue{pending: []string{"x", "y"}}
+	fmt.Println(q.Flush(), len(q.pending))
+}
+```
+
+```
+$ gbc run .
+[1 2 3] [9 2 3]
+[x y] 0
+$ go run .
+[9 2 3] [9 2 3]
+[x y] 2
+```
+
+Both directives change what the program does, and the output shows it:
+that is why they are never inferred.
+
+### Statements: `//gbc:move`
+
+Go copies a struct or string passed by value; `//gbc:move` makes the
+call hand it over, as GBC does, so a later use is an error rather than
+a copy. The parameter must own its argument (`//gbc:param m=own`; an
+inferred parameter that only reads is a borrow, and nothing moves):
+
+```go
+//gbc:param m=own
+func send(m Msg) { fmt.Println("sent", m.Body) }
+
+func main() {
+	m := Msg{"hi"}
+	//gbc:move
+	send(m) // m is handed over, as GBC moves it
+	fmt.Println(m.Body)
+}
+```
+
+```
+main.go:14:2: error[translate]: use of moved value: m (moved at line 13, //gbc:move)
+```
+
+### Shared pointers: `//gbc:shared`, `//gbc:weak`
+
+```go
+// Two services share one *Config.
+//
+//gbc:shared
+type Config struct{ Verbose bool }
+
+type Service struct {
+	name string
+	cfg  *Config
 }
 
-//gbc:shared
+// A tree with back pointers. //gbc:weak makes Node shared too.
 type Node struct {
+	name     string
 	children []*Node
 	//gbc:weak
 	parent *Node
 }
+
+func main() {
+	cfg := &Config{}
+	api := Service{"api", cfg}
+	db := Service{"db", cfg}
+	cfg.Verbose = true
+	fmt.Println(api.cfg.Verbose, db.cfg.Verbose)
+
+	root := &Node{name: "root"}
+	leaf := &Node{name: "leaf", parent: root}
+	root.children = append(root.children, leaf)
+	fmt.Println(leaf.parent.name, len(root.children))
+}
+```
+
+```
+$ gbc run .
+true true
+root 1
+$ gbc build -explain .
+main.go:7:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
+main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
+```
+
+### Across goroutines and locks: `//gbc:shared sync`, `//gbc:guards`
+
+```go
+// Counter values reach several goroutines.
+//
+//gbc:shared sync
+type Counter struct{ n int }
 
 type Stats struct {
 	mu   sync.Mutex //gbc:guards hits
 	hits map[string]int
 }
 
-// Implemented in other packages: the modes are decided here.
-type Sink interface {
-	//gbc:mut
-	//gbc:param xs=mutview
-	Put(xs []int)
+func (s *Stats) Hit(page string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hits[page]++
 }
+
+func bump(c *Counter, done chan<- bool) {
+	c.n++
+	done <- true
+}
+```
+
+`go bump(c, done)` passes a counted handle, and each statement that
+touches the counter locks it. `hits` lives inside the mutex, so reading
+it without the lock is an error:
+
+```go
+func main() {
+	st := Stats{hits: map[string]int{}}
+	st.Hit("home")
+	fmt.Println(st.hits["home"])
+}
+```
+
+```
+main.go:28:14: error[translate]: cannot translate: st.hits is guarded by mu (//gbc:guards); lock st.mu first
+```
+
+### A shared local: `//gbc:shared` on a variable
+
+```go
+	//gbc:shared
+	grid := []int{0, 0, 0, 0}
+	row := grid
+	fill(row, 7)
+	fmt.Println(grid)
+```
+
+`row` and `grid` are one `rc[cell[[]int]]`: the program prints
+`[7 7 7 7]`, as Go does.
+
+### Borrowing structs: `//gbc:borrows`
+
+```go
+// Tokenizer reads words out of a buffer it does not own.
+//
+//gbc:borrows
+type Tokenizer struct {
+	src []byte
+	pos int
+}
+
+func NewTokenizer(src []byte) Tokenizer { return Tokenizer{src: src} }
+
+// Next returns the next word, a sub-slice of the source.
+func (t *Tokenizer) Next() ([]byte, bool) {
+	for t.pos < len(t.src) && t.src[t.pos] == ' ' {
+		t.pos++
+	}
+	start := t.pos
+	for t.pos < len(t.src) && t.src[t.pos] != ' ' {
+		t.pos++
+	}
+	return t.src[start:t.pos], start < t.pos
+}
+
+func main() {
+	src := []byte("own borrow move")
+	tz := NewTokenizer(src)
+	w1, _ := tz.Next()
+	w2, _ := tz.Next()
+	fmt.Println(string(w1), string(w2))
+}
+```
+
+The words borrow `src` (not the tokenizer), so `w1` stays valid while
+`Next` runs again. Writing `src` while they are used is rejected:
+
+```go
+	w2, _ := tz.Next()
+	src[0] = 'O' // rejected: w1 and w2 still borrow src
+	fmt.Println(string(w1), string(w2))
+```
+
+```
+main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+### Destructors: `//gbc:drop`, `//gbc:closer`
+
+```go
+type File struct{ name string }
+
+// Drop is GBC's destructor; Go never calls it.
+//
+//gbc:drop
+func (f *File) Drop() { fmt.Println("closing", f.name) }
+
+func work() {
+	a := File{"a"}
+	b := File{"b"}
+	if len(b.name) > 0 {
+		return // b, then a, are destroyed here
+	}
+	fmt.Println(a.name)
+}
+
+func main() {
+	work()
+	fmt.Println("done")
+}
+```
+
+```
+$ gbc run .
+closing b
+closing a
+done
+$ go run .
+done
+```
+
+`//gbc:closer` turns an existing `Close` into the destructor, so a
+value the program forgets to close is closed at the end of its scope:
+
+```go
+type Conn struct{ name string }
+
+//gbc:closer
+func (c *Conn) Close() error {
+	fmt.Println("close", c.name)
+	return nil
+}
+
+func use(name string) {
+	c := &Conn{name: name}
+	if name == "early" {
+		return // GBC closes c here; Go leaks it
+	}
+	c.Close()
+}
+
+func main() {
+	use("early")
+	use("late")
+}
+```
+
+```
+$ gbc run .
+close early
+close late
+$ go run .
+close late
+```
+
+### `//gbc:unsupported`
+
+```go
+// Describe uses reflect, which GBC does not have.
+//
+//gbc:unsupported "uses reflect"
+func Describe(v any) string { return reflect.TypeOf(v).String() }
+```
+
+The package compiles; a call that can be reached is an error with its
+call chain:
+
+```
+main.go:28:14: error[translate]: call of Describe, which is //gbc:unsupported: "uses reflect" (main → Describe)
 ```
 
 ## Errors that a directive fixes
 
-When the translator needs a directive, the error says which and where:
+When the translator needs a directive, the error says which and where.
+For this `main.go`:
+
+```go
+func main() {
+	a := []int{1, 2, 3}
+	b := a
+	b[0] = 9
+	fmt.Println(a, b)
+}
+```
 
 ```
-clone.go:13:2: error[translate]: cannot translate: a is used after it was moved (at line 11); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 11 to copy here, which changes behavior if a copy is modified)
+$ gbc run .
+main.go:9:2: error[translate]: cannot translate: a is used after it was moved (at line 7); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 7 to copy here, which changes behavior if a copy is modified)
+$ gbc translate .
+directives needed (1):
+  main.go:7: //gbc:clone
+	for main.go:9: a is used after it was moved (at line 7); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 7 to copy here, which changes behavior if a copy is modified)
+
+GBC decisions:
+  main.go:5: func main()
+
+1 directive(s) needed, 0 other error(s)
+$ gbc translate -w .
+gbc translate: wrote main.go
+GBC decisions:
+  main.go:5: func main()
+
+ok: translates with no directives needed
 ```
+
+`-w` wrote the `//gbc:clone` line above `b := a`. The program then
+prints `[1 2 3] [9 2 3]` where Go prints `[9 2 3] [9 2 3]` (the
+`//gbc:clone` example above): whether a directive's difference is
+acceptable is yours to decide, so read what `-w` inserts.
 
 The suggestion names the line (`above line N`), another file
 (`above node.go:N`) or a type (`above type Node (line 4)`). A rejection
@@ -135,8 +499,15 @@ applied.
 ## Escape hatches
 
 * `//gbc:unsupported` for a function GBC should not compile.
-* A `//go:build gbc` file written in GBC, with a `//go:build !gbc` Go
-  twin declaring the same signatures (`gbc vet` checks them).
+* A `//go:build gbc` file written in GBC syntax, beside a `//go:build
+  !gbc` Go twin, for what no directive expresses. A function or method
+  declared in both must have the signature its Go twin lowers to (a
+  mismatch is an error at the Go declaration, showing both), and `gbc
+  vet` checks that the pair declares the same exported API. The dialect
+  and its uses: README.md, "GBC syntax: the escape-hatch dialect".
+  GBC syntax outside a gbc-tagged file still compiles, with a
+  deprecation warning (`warning[gbc-syntax]`, silenced by
+  `-gbc-syntax`).
 * `-clone` and `-rc` still apply to the whole program and warn at each
   site; the directives are their per-site forms.
 
