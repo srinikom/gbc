@@ -1,0 +1,23 @@
+plan: M44-borrowed-interface-send
+tasks:
+  - id: T1
+    description: "Checker: a borrowed interface (ref[I], mut[I]) and every type holding one is neither Send nor Sync (0051 decision 1); the 2026-11-22 lending check is removed (decision 2); a wg.Go goroutine calling a method value bound through a borrowed interface is rejected; diagnostics in user words; fail fixtures for every path of 0051's table"
+    deps: []
+    acceptance:
+      - "types: sendSync is false for non-raw borrowed interface types; ifaceAssignable and IfaceCoercible no longer require a Sync/Send dynamic value; notSyncWhy names a borrowed interface in user words"
+      - "borrow: the wg.Go closure walk rejects a captured place reached by dereferencing a borrowed interface (method values)"
+      - "fail fixtures (Go input where Go can write the case, gbcsyntax otherwise), one rejected line per path: wg.Go capturing a ref[I] local, a ref[I] parameter, a mut[I], a borrowing struct holding one, a local closure capturing one, a method value bound through one, a mutex or tuple holding one; go statement argument and capture; channel element; generic instance with T = I; the 2026-11-22 race (cellBehindIfaceRef) and the mut[I] -> ref[I] hole in fail/adversarial or the new fixture"
+      - "gbcsyntax/fail/shared_types.go expectations updated (the lending lines are accepted now; the race they guarded is rejected at wg.Go)"
+      - "go test ./internal/types ./internal/borrow; TestFailFixtures, TestGBCSyntaxFailFixtures, TestPkgFailFixtures green; gofmt, go vet, roadmap check"
+      - "0051 (wording of the diagnostics), 0011 and 0005 updated"
+    status: todo
+  - id: T2
+    description: "Run fixtures for the accepted programs: std_bufio with cell counters again, TestStdDifferentialIO's chunky reader, a Go-input reader with //gbc:shared state lent to bufio.NewScanner; sanitize; docs"
+    deps: [T1]
+    acceptance:
+      - "testdata/gbcsyntax/run/std_bufio.go uses cell counters (as before 2026-11-22); golden unchanged"
+      - "TestStdDifferentialIO's chunky reader uses a cell counter again; test green"
+      - "a Go-input run fixture: a reader and a writer with //gbc:shared state lent as io.Reader / io.Writer (bufio.NewScanner, bufio.NewWriter, a user function taking an interface), with destructor counters on normal return, early return and panic; output equals go run's"
+      - "make sanitize RUN for the affected fixtures green"
+      - "0051 Status: implemented; docs/limitations.md (the 2026-11-22 restriction replaced by the wg.Go limitation) and docs/testing.md counts updated"
+    status: todo

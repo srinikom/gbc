@@ -7,6 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; approved 2026-11-21)_
+- [M44-borrowed-interface-send](plans/active/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(0/2 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Queued
@@ -22,7 +23,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M55-per-field-lifetimes](plans/queued/M55-per-field-lifetimes.md): Per-field lifetimes in borrowing structs. The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 - [M54-program-header-split](plans/queued/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and their imports' (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
-- [M44-borrowed-interface-send](plans/queued/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. A borrowed interface made from a value that is not Sync (or not Send) is itself not Send, as Rust's &dyn Tr is Send only for dyn Tr + Sync, so non-thread-safe values can still be lent as interfaces within one goroutine
 
 ## Done
 
