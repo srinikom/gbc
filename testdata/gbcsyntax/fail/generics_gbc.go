@@ -2,18 +2,13 @@
 
 package main
 
-// Split from fail/generics.go (M53 T6). In Go input, a type parameter
-// whose values are zero-initialized or reassigned through a pointer gets
-// the constraint copyable inferred (any -> copyable), and no directive
-// keeps it any there, so these errors in generic code are not reached; a
-// returned &x of a parameter makes it a box.
+// Split from fail/generics.go (M53 T6). Zero's error is Go since M59
+// (//gbc:any T, testdata/fail/generic_any.go). Hold stays: a returned &x
+// of a parameter is a box in Go input. Alias stays: its reborrow r :=
+// &*x of a pointer parameter, kept while *x is assigned, is not what the
+// translator writes for Go.
 
 type Box[T any] struct{ v T }
-
-func Zero[T any]() T {
-	var z T
-	return z // ERROR init "type parameter T may stand for a type with a destructor"
-}
 
 func Hold[T any](x T) ref[T] {
 	return &x // ERROR lifetime "cannot return a reference to x"

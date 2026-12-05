@@ -6,6 +6,11 @@ package main
 // iterator over a view advanced while earlier elements are in use, a
 // generic function whose result borrows only its first argument, and a
 // generic borrowing struct with Drop recording its destruction.
+//
+// The iterator and Larger have a Go form since M59 (//gbc:borrows and
+// //gbc:result on generic declarations): testdata/run/generic_borrows.go.
+// Tally stays: a borrowing struct holding a mut[Log] and a Drop that
+// writes through it is GBC (Go never runs Drop).
 
 import (
 	"cmp"

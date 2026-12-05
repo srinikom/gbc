@@ -708,7 +708,8 @@ does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
   First[T any](xs view[T]) ref[T]`; with the directive it is Go since
   M59); `rwmutex` values shared through `arc`, and
   `mutex[T]`/`cell` guards held across statements; borrows of map
-  entries (`&m[k]`, `range mut(m)`); `cloneable` interfaces; a struct
+  entries holding structs or numbers (`&m[k]`, `range mut(m)`; pointer
+  and slice entries are Go since M59); `cloneable` interfaces; a struct
   with two independent lifetimes (queued as M55); reference variables
   declared before they are assigned; and code that uses `reflect`,
   `unsafe` or cgo, which GBC does not support in either syntax (use

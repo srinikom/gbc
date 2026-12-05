@@ -4,7 +4,8 @@ package main
 // Map-entry borrows in Go (M59, docs/design/0045-generic-and-map-borrows.md
 // decisions 6-8): //gbc:result borrows(x) results that are entries of a
 // map holding pointers or slices, reached through a map parameter or a
-// field of the source, and a box field and a slice field of the source. The caller writes
+// field of the source, a box element of a slice field, and a box field
+// and a slice field of the source. The caller writes
 // through a mutable entry result in place; the map is not changed while
 // a result is used. Entries own strings and slices, so the leak check
 // covers the normal return, the early return and the recovered panic.
@@ -24,6 +25,7 @@ type Registry struct {
 	tags    map[string][]string
 	current *Counter
 	order   []string
+	recent  []*Counter
 }
 
 // Get returns the counter stored under name, in place.
@@ -45,6 +47,11 @@ func (r *Registry) Current() *Counter { return r.current }
 //
 //gbc:result borrows(r)
 func (r *Registry) Order() []string { return r.order }
+
+// Recent returns a counter the registry's slice owns, in place.
+//
+//gbc:result borrows(r)
+func (r *Registry) Recent(i int) *Counter { return r.recent[i] }
 
 // lookup borrows an entry of a map parameter.
 //
@@ -98,6 +105,7 @@ func main() {
 		tags:    map[string][]string{"a": {"x", "y", "z"}, "b": {"w"}},
 		current: &Counter{"cur", 0},
 		order:   []string{"a", "b"},
+		recent:  []*Counter{{"r", 1}},
 	}
 	c := r.Get("a")
 	c.N += 10 // writes the entry in place
@@ -107,6 +115,9 @@ func main() {
 	cur := r.Current()
 	cur.N = 3
 	fmt.Println(r.current.N, r.Order())
+	rc := r.Recent(0)
+	rc.N++
+	fmt.Println(r.recent[0].N)
 
 	fmt.Println(r.Tags("a"), len(r.Tags("missing")))
 	fmt.Println(bump(&r, "b", 8), bump(&r, "b", 2), r.byName["b"].N)

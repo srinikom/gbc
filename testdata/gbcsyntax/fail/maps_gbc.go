@@ -6,7 +6,9 @@ import "fmt"
 
 // Split from fail/maps.go (M53 T6): borrows of map entries (&m[k],
 // mut(m[k])) and a mutable range over a map's values. Go cannot take the
-// address of a map element, and its range variables are copies.
+// address of a map element, and its range variables are copies. The
+// entries here are ints, which Go input copies; entries holding pointers
+// or slices are borrowed in Go since M59 (testdata/fail/map_entry_borrows.go).
 
 func insertShared(r ref[map[string]int]) {
 	p := mut(r["c"]) // ERROR mutability "cannot borrow *r as mutable, as it is behind a shared reference"

@@ -4,7 +4,12 @@ package main
 
 // Borrow checking of generic borrowing code (docs/design/0026-borrowing-
 // generics.md decision 4): lifetime errors are reported once, at the
-// generic definition, however many instances there are.
+// generic definition, however many instances there are. Since M59 the
+// source written while an instance borrows it is Go
+// (testdata/fail/generic_borrows.go); Reset and Pick are callee-side
+// lifetime checks the translator never produces from Go (it rejects
+// Pick's body itself, translate/fail/generic_borrows_bad.go), and keep
+// is a borrowing struct declared before it is assigned (M60).
 
 import "fmt"
 
@@ -38,9 +43,4 @@ func main() {
 	ws := []string{"w"}
 	other := Iter[string]{s: ws[:]} // a second instance: errors are not repeated
 	fmt.Println(other.i)
-
-	ys := []int{3}
-	it := Iter[int]{s: ys[:]}
-	ys = append(ys, 4) // ERROR borrow "cannot assign to ys because it is borrowed"
-	fmt.Println(it.i)
 }

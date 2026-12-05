@@ -1,15 +1,16 @@
 GBC decisions:
-  map_entry_borrows.go:16: type Counter struct { Name string; N int }
-  map_entry_borrows.go:21: type Registry struct { byName map[string]*Counter; tags map[string][]string; current *Counter; order []string }
-  map_entry_borrows.go:31: func (r mut[Registry]) Get(name ref[string]) mut[Counter]
-  map_entry_borrows.go:36: func (r ref[Registry]) Tags(name ref[string]) view[string]
-  map_entry_borrows.go:41: func (r mut[Registry]) Current() mut[Counter]
-  map_entry_borrows.go:46: func (r ref[Registry]) Order() view[string]
-  map_entry_borrows.go:51: func lookup(m mut[map[string]*Counter, a], k ref[string]) mut[Counter, a]
-  map_entry_borrows.go:56: func firstTags(m mut[map[string][]string, a], k ref[string]) mutview[string, a]
-  map_entry_borrows.go:59: func bump(r mut[Registry], name ref[string], limit int) string
-  map_entry_borrows.go:71: func tagAt(r ref[Registry], name ref[string], i int) (tag string, err string)
-  map_entry_borrows.go:84: func countOf(r mut[Registry], name ref[string]) (n int, err string)
-  map_entry_borrows.go:94: func main()
+  map_entry_borrows.go:17: type Counter struct { Name string; N int }
+  map_entry_borrows.go:22: type Registry struct { byName map[string]*Counter; tags map[string][]string; current *Counter; order []string; recent []*Counter }
+  map_entry_borrows.go:33: func (r mut[Registry]) Get(name ref[string]) mut[Counter]
+  map_entry_borrows.go:38: func (r ref[Registry]) Tags(name ref[string]) view[string]
+  map_entry_borrows.go:43: func (r mut[Registry]) Current() mut[Counter]
+  map_entry_borrows.go:48: func (r ref[Registry]) Order() view[string]
+  map_entry_borrows.go:53: func (r mut[Registry]) Recent(i int) mut[Counter]
+  map_entry_borrows.go:58: func lookup(m mut[map[string]*Counter, a], k ref[string]) mut[Counter, a]
+  map_entry_borrows.go:63: func firstTags(m mut[map[string][]string, a], k ref[string]) mutview[string, a]
+  map_entry_borrows.go:66: func bump(r mut[Registry], name ref[string], limit int) string
+  map_entry_borrows.go:78: func tagAt(r ref[Registry], name ref[string], i int) (tag string, err string)
+  map_entry_borrows.go:91: func countOf(r mut[Registry], name ref[string]) (n int, err string)
+  map_entry_borrows.go:101: func main()
 
 ok: translates with no directives needed

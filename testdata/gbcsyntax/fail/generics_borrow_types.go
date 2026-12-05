@@ -5,7 +5,10 @@ package main
 // Borrowing generic structs follow 0008's storage rules
 // (docs/design/0026-borrowing-generics.md decision 2): they cannot be
 // stored in slices, maps, boxes or channels, and a borrowing field cannot
-// refer to another borrowing struct.
+// refer to another borrowing struct. Go input reaches the storage cases
+// since M59, but the translator rejects them before the checker
+// (translate/fail/generic_borrows_storage.go), so the checker's own
+// messages are tested here.
 
 import "fmt"
 

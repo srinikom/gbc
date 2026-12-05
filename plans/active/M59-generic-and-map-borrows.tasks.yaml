@@ -63,5 +63,11 @@ tasks:
     acceptance:
       - "testdata/gbcsyntax rescanned; every case the new forms express is converted to Go (or the reason it stays is recorded in the fixture header and Progress)"
       - "docs/limitations.md (the 'Go input cannot state' items), docs/gbc-syntax.md, 0040 list, 0026, docs/gbc_vs_go.md where it lists them, docs/testing.md counts"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "rescan of testdata/gbcsyntax for generic borrows, map-entry borrows and inferred copyable: converted to Go and removed from gbcsyntax: generics_gbc.go Zero (now testdata/fail/generic_any.go), generics_borrow.go's source appended while an instance borrows it (testdata/fail/generic_borrows.go sourceGrown). Converted and kept (the checker's own messages, which Go input never reaches because the translator rejects first): generics_borrow_types.go storage cases (new testdata/translate/fail/generic_borrows_storage.go, 4 CANNOT). Covered in Go and kept for the parts Go cannot state: run/generics_borrow.go (Iter and Larger in testdata/run/generic_borrows.go; Tally's Drop writing through a mut[Log] field is GBC), maps_gbc.go (int entries Go copies; pointer/slice entries in testdata/fail/map_entry_borrows.go). Staying with their reason in the header: generics_borrow.go Reset/Pick (callee-side lifetime checks; Pick's Go body is rejected by the translator) and keep (declared before assigned, M60), generics_gbc.go Hold (a returned &x is a box) and Alias (a kept reborrow of a pointer parameter), maps_own.go lookup (a struct entry), generics_lifetimes_types.go (lifetime syntax errors, GBC-only)"
+      - "run/map_entry_borrows.go and translate/map_entry_borrows.go gain Recent (a box element of a slice field returned by //gbc:result, written in place): golden mut(*r.recent[i]); output equals go run"
+      - "go test ./internal/driver -run 'TestGBCSyntaxFailFixtures|TestGBCSyntaxRunFixtures|TestGBCSyntaxDocExamples|TestRunFixtures/map_entry_borrows$|TestGoCompat/map_entry_borrows$' ok; go test ./internal/translate -run 'TestTranslateFail|TestTranslateRun/map_entry|TestTranslateReport' ok; gofmt clean; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: limitations.md, gbc-syntax.md, gbc_vs_go.md, 0040, 0026 and directives.md were updated in T1-T3; T4: README.md hatch list, testing.md (gbcsyntax 512 annotations, 45 translate reject programs with 204 CANNOT)"
