@@ -51,8 +51,10 @@ func (t *translator) generate() []*rendered {
 		t.genBoxing(f)
 		t.genWeak(f)
 		t.genHandleMethods(f)
+		t.genSyncCaptures(f)
 		t.genRC(f)
 		t.genSharedVars(f)
+		t.genCapRenames(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:

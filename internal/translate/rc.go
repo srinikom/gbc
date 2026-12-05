@@ -141,7 +141,7 @@ func (t *translator) genRC(f *ast.File) {
 					w = t.recvMode(fn) == mMut
 				}
 			}
-			k := rcKey{t.stmtOf(e), t.srcOf(x)}
+			k := rcKey{t.stmtOf(e), t.rcRoot(x)}
 			writes[k] = writes[k] || w
 			accesses = append(accesses, e)
 		case *ast.StarExpr:
@@ -151,7 +151,7 @@ func (t *translator) genRC(f *ast.File) {
 			if tv, ok := t.info.Types[e]; ok && tv.IsType() {
 				return true
 			}
-			k := rcKey{t.stmtOf(e), t.srcOf(e.X)}
+			k := rcKey{t.stmtOf(e), t.rcRoot(e.X)}
 			writes[k] = writes[k] || t.placeEffect(e, nil)&(effMut|effLocal|effReassign) != 0
 			accesses = append(accesses, e)
 		}
@@ -169,7 +169,7 @@ func (t *translator) genRC(f *ast.File) {
 		case *ast.StarExpr:
 			x = e.X
 		}
-		lockCount[rcKey{t.stmtOf(a), t.srcOf(x)}]++
+		lockCount[rcKey{t.stmtOf(a), t.rcRoot(x)}]++
 	}
 	for _, a := range accesses {
 		var x ast.Expr
@@ -179,7 +179,7 @@ func (t *translator) genRC(f *ast.File) {
 		case *ast.StarExpr:
 			x = e.X
 		}
-		k := rcKey{t.stmtOf(a), t.srcOf(x)}
+		k := rcKey{t.stmtOf(a), t.rcRoot(x)}
 		sync := t.syncElem(t.typeOf(x))
 		if !writes[k] && !sync {
 			t.wrapNode(x, "", ".Borrow()", lvClone+1)

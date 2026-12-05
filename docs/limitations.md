@@ -55,6 +55,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   are shown with category `translate`, not the checker's own (`move`,
   `borrow`, `send`, ...; kept internally for the fixtures), and an import the translator cannot resolve (a cycle,
   a missing package) is one error without a position (M53 T6).
+* Go input, `//gbc:shared sync` types: an access in an `if`, `for` or
+  `switch` header holds the lock over the whole statement, so an access
+  in its body (through the same or another pointer) panics ("mutex
+  already locked by this goroutine") where Go runs (found in M56, not
+  fixed: rc.go's per-statement guards).
 * Go input: a Copy variable captured by a function literal that
   outlives its statement (returned, stored, appended, or a goroutine's
   literal outside the `wg.Go` form) is rejected when
@@ -63,9 +68,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   `int64`, `int32`, `uint`, `uint64`, `uint32`, `bool`), which is shared
   as an atomic since M56 (0046); other Copy types are shared with
   `//gbc:shared` on the declaration (`arc[mutex[T]]`, locked per
-  statement). Still rejected: other Copy types without the directive; a
-  `//gbc:shared sync` struct pointer captured by two closures ("cannot
-  clone value of type guard[...]"); a shared variable whose address is
+  statement). Still rejected: other Copy types without the directive; a shared variable whose address is
   taken (also of a field or element), that is sliced, assigned together
   with other values, in a `range` clause or a `select` case, changed in
   a condition, or used twice in a `for` post or `if`/`switch` init

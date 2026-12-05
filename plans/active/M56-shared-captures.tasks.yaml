@@ -43,7 +43,14 @@ tasks:
     acceptance:
       - "a run fixture with the reproduction prints what go run prints, or the limitation is recorded with the cause"
       - "gofmt, go vet ./..., roadmap check, tests of the affected packages green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "cause in the translator: the owning closure moved the arc handle and the repair of the later use wrapped clone() around the identifier rc.go had replaced with the statement's guard. Fix: internal/translate/synccaptures.go (each owning closure capturing a //gbc:shared sync pointer used again gets `_c := clone(c)` before its statement; rc.go names guards after the handle via rcRoot; other uses renamed by genCapRenames)"
+      - "testdata/run/shared_sync_captured.go (// gocompat: the reproduction with inc stored, get, a returned closure calling a pointer method; closures appended in a loop): prints pair 12 / loop 6 as go run; go test ./internal/driver -run 'TestRunFixtures/shared_|TestGoCompat/shared_' ok; make tsan and make sanitize RUN='TestRunFixtures/shared_sync_captured' ok"
+      - "go test ./internal/translate (full, incl. TestTranslateCorpus over testdata/run): ok 414 s; go vet ./internal/translate clean; gofmt clean; full make check: coordinator, on merge"
+      - "found, not fixed (limitations.md): rc.go holds a //gbc:shared sync guard over a whole if/for/switch when its header accesses the value, so an access in the body panics (relock)"
   - id: T4
     description: "Docs and measurement: 0046 Status implemented (M56) with implementation notes; docs/directives.md (//gbc:shared on a variable: the captured form), docs/limitations.md (what stays rejected), docs/testing.md counts, 0040's P5 section cross-reference; re-run the ecosystem tests of cenkalti/backoff/v4 and spf13/pflag (gbc test) and record the result in Progress (ecosystem/manifest.txt is M61's this round)."
     deps: [T1, T2, T3]

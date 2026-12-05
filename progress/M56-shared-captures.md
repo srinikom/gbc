@@ -1,7 +1,7 @@
 # Progress: M56-shared-captures
 
 ## Current State  (rewritten each session)
-- T1 done (inferred atomic sharing of captured integers and bools), T2 done (//gbc:shared on other Copy locals: arc[mutex[T]]). Next: T3 (guard clone bug), T4 (docs, ecosystem).
+- T1 done (inferred atomic sharing of captured integers and bools), T2 done (//gbc:shared on other Copy locals: arc[mutex[T]]), T3 done (guard clone bug fixed: owning closures get their own //gbc:shared sync handle). Next: T4 (docs, ecosystem).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): integers and bools are shared by inference as arc[atomic.T] (no behaviour difference, so no directive); other Copy types need //gbc:shared and lower to arc[mutex[T]] locked per statement (class 2, listed by -explain).
@@ -33,3 +33,4 @@
 - T1: sharedcaptures.go; capturecopy.go collects rejections per variable and hands them to planSharedCaptures; genAtomicUse (globals.go) takes the handle name. A racy first version of the run fixture (four goroutines incrementing without synchronization, wg pattern) was rejected by the checker as two mutable borrows (the wg.Go form borrows; Go itself races there): rewritten with a token channel.
 - T1 follow-up: go test ./internal/gosrc on the T1 tree: ok (400 s).
 - T2: sharedlocked.go; directives.md section; -explain wording. GBC has no float32 (the first fixture used it).
+- T3: cause in the translator: the owning closure moved the arc handle; the repair of the later use wrapped clone() around the identifier rc.go had replaced with the guard. synccaptures.go gives each owning closure capturing a //gbc:shared sync pointer used again a cloned handle; rc.go names guards after it (rcRoot). Found and recorded (limitations, not fixed): rc.go holds a sync guard over a whole if/for/switch when the header accesses the value.

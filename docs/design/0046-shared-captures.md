@@ -121,6 +121,12 @@ calls, the test reads the count afterwards).
    captured by two closures, one stored: "cannot clone value of type
    guard[Counter]") is fixed in this milestone if its cause is in the
    translator; otherwise it is recorded in `docs/limitations.md`.
+   (Implementation, T3: the cause was the translator. The owning
+   closure moved the handle, and the repair of the later use cloned the
+   guard the closure's statement had locked. Now each owning closure
+   that captures a `//gbc:shared sync` pointer the function uses again
+   gets a handle of its own, as in decision 2: `_c := clone(c)` before
+   the statement, guards named after `_c`; `synccaptures.go`.)
 
 ## Accepted examples
 

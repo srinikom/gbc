@@ -420,6 +420,8 @@ type translator struct {
 	sharedCaps     map[*types.Var]*sharedCap   // captured locals shared through arc handles (sharedcaptures.go)
 	sharedCapOrder []*types.Var                // their keys, in source order
 	sharedDirVars  map[*types.Var]ast.Stmt     // //gbc:shared on a Copy local: the declaration (sharedcaptures.go)
+	syncCaps       []*syncCap                  // //gbc:shared sync pointers captured by owning closures (synccaptures.go)
+	capRename      map[*ast.Ident]string       // their uses in the closures: the handle
 	closerDefers   map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir     map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors    map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
@@ -628,6 +630,7 @@ func (t *translator) run() *Result {
 	t.planTakeSites()
 	t.planMoveSites()
 	t.planCaptureCopies()
+	t.planSyncCaptures()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs
