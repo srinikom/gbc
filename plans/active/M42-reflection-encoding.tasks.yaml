@@ -49,8 +49,14 @@ tasks:
     acceptance:
       - "differential tests vs Go over a types x values corpus (tags, omitempty, maps, any, Marshaler, escaping, floats)"
       - "run fixture (Go source) under -leakcheck"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "differential: internal/driver/stdlib_godiff_json_test.go TestStdDifferentialJSONEncode (struct, values, marshalers: tags, omitempty/omitzero, string, embedded dominance, sorted and int/TextMarshaler-keyed maps, any, Marshaler errors and invalid output, escaping, float cutoffs, NaN/Inf, Number, RawMessage, Compact/Indent/HTMLEscape, SyntaxError offsets) ok under the leak check"
+      - "run fixture testdata/run/json_encode.go (Go source, gocompat): TestRunFixtures/json_encode and TestGoCompat ok; gbc run -leakcheck output = .out"
+      - "make sanitize RUN='TestRunFixtures/json_encode|TestStdDifferentialJSONEncode': ok; go test ./stdlib/... ./internal/translate ./internal/gosrc ok; TestNoGCDependencies, TestStdDifferentialSlog, TestStdDifferentialReflect ok; gofmt clean; go vet ./internal/... ./stdlib/... ./cmd/... clean"
+      - "full make check: coordinator, on merge"
   - id: T5
     description: "encoding/json v1 decoding on the A3 write path: Unmarshal, NewDecoder (Decode, More, UseNumber, DisallowUnknownFields), Unmarshaler, any targets (map[string]any, []any), errors (SyntaxError, UnmarshalTypeError)"
     deps: [T4]

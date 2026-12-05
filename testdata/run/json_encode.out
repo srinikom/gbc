@@ -1,0 +1,12 @@
+{"created":"2026-12-05","version":"3","name":"Ada \u003cadmin\u003e","home":{"street":"1 Main St","city":"Springfield"},"tags":["math","engines"],"scores":{"alpha":2,"mid":3,"zeta":1},"rank":"***","by_level":{"*":"low","**":"mid"},"balance":"123.45","avatar":"3q2+7w==","extra":{"ok":true,"pi":3.14159},"friends":[{"created":"","version":"0","name":"Bob","age":40,"tags":null,"scores":null,"rank":"*","balance":"0.00","avatar":null,"extra":null}]}
+{
+  "street": "1 Main St",
+  "city": "Springfield"
+} <nil>
+{
+ "alpha": 2,
+ "mid": 3,
+ "zeta": 1
+}
+"Ada <admin>"
+json: unsupported value: NaN

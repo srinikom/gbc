@@ -233,6 +233,14 @@ README.md §Testing and `make help`. Fixture conventions:
   WithGroup, LogAttrs with Attr constructors and Group, !BADKEY,
   quoting, JSON escaping, every value kind) and the default logger;
   times compared by shape, everything else exactly.
+  `TestStdDifferentialJSONEncode` (M42 T4): encoding/json encoding in
+  three programs (a struct with every field kind and tag option with
+  MarshalIndent and an Encoder; scalars, float cutoffs, NaN/Inf, string
+  escapes and invalid UTF-8, maps with int and unsupported keys,
+  Marshaler errors, embedded-field dominance, omitempty/omitzero,
+  ",string", Number, RawMessage, Compact/Indent/HTMLEscape and syntax
+  errors with offsets; pointer- and value-receiver marshalers and
+  MarshalText keys), under the leak check.
   `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
   reflect over a types x values corpus (each integer size, floats with
   -0 and infinities, strings, named types, nil and non-nil slices and

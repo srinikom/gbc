@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten.
-- T1 (struct tags), T2 (reflection data in descriptors), T3 (public read-only reflect) done. Next: T4 (json encoding); `stdlib/gosrc/encoding/json` started (scanner, indent, strings), not yet lowered.
+- T1 (struct tags), T2 (reflection data in descriptors), T3 (public read-only reflect), T4 (json encoding) done. Next: T5 (json decoding on the A3 write path: package-private externs over mut[any] in runtime/gbc_std.h — field/element/map-slot reborrows, slice growth, typed setters dropping the old value through the descriptor's drop thunk, and setting an empty interface, which needs the descriptors of float64, string, bool, []any and map[string]any emitted whenever encoding/json is linked). The scanner (scanner.go) and unquote (string.go) are already in the package. T6 (slog's JSON handler via json.Marshal, Go by Example json) waits on T5: the Go by Example program calls Unmarshal.
 - Public `reflect` setters are a "decision needed (soundness)" (Blockers); M42 ships the read-only subset and an internal write path for json.
 
 ## Decisions  (append-only, one line each)
@@ -14,6 +14,8 @@
 - 2026-12-05 (planning, delegated): MapKeys left out (GBC slices cannot hold borrowing values); MapRange replaces it.
 - 2026-12-05 (T2): reflection data keyed by the type's string, not its C representation (named and underlying types share a C type but not a reflect.Type).
 - 2026-12-05 (T3): Value.Interface() on a Value reached through an unexported field panics as in Go; the externs never panic (the Go side checks first). MapIndex takes a Value key (a ref[any] key hit a translator ICE).
+- 2026-12-05 (T4): json encoding is plain Go lowered by the translator (one recursive kind switch, no per-type encoder cache; field lists recomputed per struct value); only the Encoder (borrowing its writer) is GBC syntax. Map entries are encoded one at a time and sorted by key afterwards (a slice cannot hold the borrowing Values). UnsupportedValueError has no Value field.
+- 2026-12-05 (T4): GBC's reflect has no method sets, so a pointer-receiver MarshalJSON/MarshalText is called for every value of the type (Go only for addressable ones), and a named non-integer non-string map key type is accepted until a key lacks MarshalText (docs/limitations.md).
 - 2026-12-05 (T3): extern signatures may take mut[any] and return ref/mut[any] tied to a borrowed-any parameter (types.checkExtern); used only by reflect and json.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -41,3 +43,6 @@
 
 ### Session: 2026-12-05, implementation (T3)
 - Public read-only reflect (stdlib/gosrc/reflect), translator reports the reflect names GBC lacks; run, fail and differential tests. Found, not fixed: a nested `any` composite literal in a struct field of type any ICEs in ir (pre-existing); `fmt.Stringer` as a qualified type and `*box`/`T(nil)` passed to any are translator gaps.
+
+### Session: 2026-12-05, implementation (T4)
+- encoding/json encoding (stdlib/gosrc/encoding/json: scanner, indent, string, tags, fields, encode in Go; stream_gbc.go); differential test (3 programs) and run fixture json_encode. Fixed on the way (separate `fix:` commit): a boxed map literal inside a composite literal crashed the IR. Found, not fixed: the translator names a struct-literal key `name:` as the variable `name` when cloning (fields.go works around it); a nil pointer passed as an `any` argument becomes `&*p` and panics; an empty slice is nil, so it encodes as null.

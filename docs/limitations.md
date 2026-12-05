@@ -450,6 +450,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Regexp` has no `Rune0`/`Sub0`, `Simplify` always returns a new tree,
   and `Equal` takes two non-nil trees.
 
+  `encoding/json` (M42 T4): encoding only so far (`Unmarshal` and
+  `Decoder`: T5). An empty slice is nil in GBC, so it is written as
+  `null` where Go writes `[]`; a nil pointer passed directly as the
+  `any` argument (`json.Marshal(p)` with `p == nil`) panics with a nil
+  dereference (Go: `null`; a nil pointer field is `null`); a
+  `MarshalJSON`/`MarshalText` with a pointer receiver is also called for
+  values Go cannot address (`json.Marshal(t)` of a `T`, a field of a
+  struct passed by value), where Go encodes the plain value; a map
+  whose key type is a named non-integer, non-string type without
+  `MarshalText` is reported only when it has an entry (an empty one
+  encodes as `{}`); an `Encoder` does not remember a write error for
+  later `Encode` calls; field lists are recomputed on every struct value
+  (Go caches them per type).
   `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
   it reflects (it cannot be stored in a slice or map, nor outlive the
   value, which cannot change while the `Value` is used); `Interface()`
