@@ -309,6 +309,13 @@ func (c *funcChecker) checkSpawnEnvs() {
 				seen[env] = true
 				for _, q := range env.Places {
 					t := c.fn.PlaceType(q)
+					// a place reached through a borrowed interface (the
+					// receiver of a method value r.M) has the interface's
+					// type, which counts as thread-safe; the borrowed
+					// interface itself is not (0051)
+					if pq, ok := ifaceRefPrefix(c.fn, q); ok {
+						q, t = pq, c.fn.PlaceType(pq)
+					}
 					if !types.ThreadSafe(t) {
 						c.errorf(mc.Pos, diag.Send, "wg.Go: the goroutine cannot call %s, which captures %s (type %s): %s", name, c.placeName(q), t, types.NotSyncWhy(t))
 						continue
@@ -325,6 +332,19 @@ func (c *funcChecker) checkSpawnEnvs() {
 			}
 		}
 	}
+}
+
+// ifaceRefPrefix returns the shortest prefix of q that is a borrowed
+// interface dereferenced by the rest of q (r in *r), if any.
+func ifaceRefPrefix(fn *ir.Func, q ir.Place) (ir.Place, bool) {
+	t := fn.Locals[q.Local].Type
+	for i, pr := range q.Proj {
+		if pr.Kind == ir.ProjDeref && types.IsIfaceRef(t) {
+			return ir.Place{Local: q.Local, Proj: q.Proj[:i]}, true
+		}
+		t = ir.ProjType(t, pr)
+	}
+	return ir.Place{}, false
 }
 
 // ---- access extraction ----

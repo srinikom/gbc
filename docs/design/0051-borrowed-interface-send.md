@@ -90,23 +90,24 @@ _ = r.Get()                // data race on the cell
 
 Decision 1 makes the property structural (`sendSync`), so every check
 that already rejects `ref[T]` of a non-Sync `T` (a `cell` holder) now
-rejects a borrowed interface the same way. The paths, and the fixture
-that shows each is closed (all in
-`testdata/fail/iface_borrow_send.go`, Go input, or
-`testdata/gbcsyntax/fail/iface_borrow_send.go` where only GBC syntax can
-write the case):
+rejects a borrowed interface the same way. The paths, and the fixtures
+that show each is closed: `testdata/fail/iface_borrow_send.go` and
+`iface_borrow_send_walk.go` (Go input), and
+`testdata/gbcsyntax/fail/iface_borrow_send.go`, `iface_borrow_send_walk.go`
+and `adversarial_gbc.go` (forms only GBC syntax can write; in Go input
+an interface parameter used by a method value or a `go` statement is
+owned, not borrowed):
 
 | Path | Check | Rejects a borrowed interface because |
 |---|---|---|
-| `go f(r)` argument | Send (no borrow, 0010) | it borrows |
+| `go f(r)` argument | no borrow (0010) | it borrows |
 | `go func(){ ... r ... }()` capture | owning closures cannot capture borrows | it borrows |
 | channel element / send | Send (no borrow) | it borrows |
 | `wg.Go` literal capture (`r`, or a struct `h` holding `r`) | ThreadSafe (0011) | decision 1 (structural, through fields) |
 | `wg.Go` calling a local closure that captures `r` | borrow checker walk over the closure's places, ThreadSafe | decision 1 |
 | `wg.Go` calling a method value `f := r.Get` | the walk checks the receiver place `*r`; the place is reached through `r`, whose type is checked too (new: a dereference of a borrowed interface is checked against the reference's type, not the interface type) | decision 1 |
-| `wg.Go` capturing a `mutex`/guard/tuple holding `r` | ThreadSafe, structural | decision 1 |
-| owned interface made from a value holding `r` (`I(h)`), then shared | owned interfaces need Send and Sync dynamic values (and own no borrows) | decision 1 / it borrows |
-| `arc`/`rc`/`mutex` holding `r` | references cannot be stored in them | it borrows |
+| owned interface made from a value holding `r` (`var o I = h`), then shared | owned interfaces need Send and Sync dynamic values | decision 1 |
+| `arc`/`rc`/`mutex`/channel holding `r` | references cannot be stored in them | it borrows |
 | package-level variable | cannot hold a borrow | it borrows |
 | generic code: `wg.Go` capturing `x ref[T]`, instantiated with `T = I` | each instance is type-checked again with its type arguments (0023) | decision 1 in the instance |
 | owning closure converted to a thread-safe `func` type | not yet in the language (M58) | M58 must check its captures with the same ThreadSafe predicate |
@@ -131,24 +132,40 @@ wg.Go(func() { _ = w.Get() }) // ok: w is captured, not an interface
 
 ## Rejected examples
 
+Go input (`g` is only read, so it borrows: `ref[getter]`):
+
 ```go
-var r ref[getter] = &v
-wg.Go(func() { _ = r.Get() })
-// error[send]: wg.Go: the goroutine cannot use r (type ref[getter]): it is a
-// borrowed interface, whose value may not be safe to share between goroutines
-// (its type is not known here)
-
-func each(r ref[getter]) { wg.Go(func() { _ = r.Get() }) } // same error
-
-f := r.Get
-wg.Go(func() { f() })
-// error[send]: wg.Go: the goroutine cannot call f, which captures r (type
-// ref[getter]): it is a borrowed interface, ...
+func each(g getter) {
+	var wg sync.WaitGroup
+	wg.Go(func() { fmt.Println(g.Get()) })
+	wg.Wait()
+}
 ```
 
-The wording names the type the user sees in diagnostics already (`ref[I]`
-for a Go parameter of interface type, as in today's messages), says
-"borrowed interface", not IR words.
+```
+main.go:21:8: error[translate]: cannot translate: wg.Go: the goroutine cannot
+use g (type ref[getter]): it holds a borrowed interface (ref[getter]), which
+may refer to a value that is not safe to share between goroutines (use the
+value itself, an owned interface or an arc)
+```
+
+GBC:
+
+```go
+var r ref[getter] = &v
+wg.Go(func() { _ = r.Get() }) // error[send]: same message
+h := holder{&v}                // a borrowing struct with a ref[getter, a] field
+wg.Go(func() { _ = h.g.Get() }) // error[send]: ... cannot use h (type holder): it holds a borrowed interface (ref[getter, a]), ...
+f := r.Get
+wg.Go(func() { _ = f() })      // error[send]: wg.Go: the goroutine cannot call f, which captures r (type ref[getter]): it holds a borrowed interface ...
+var o getter = h               // error[send]: cannot use h (type holder) as getter value ...: an interface value may be sent to or shared between goroutines, and it holds a borrowed interface ...
+```
+
+The wording names the type the user already sees in diagnostics
+(`ref[I]` for a Go parameter of interface type that is only read) and
+says "borrowed interface", not IR words. The translator no longer adds
+its lifetime hint ("Go pointers into a value's storage cannot outlive a
+borrow") to `send` diagnostics, which are about goroutines.
 
 ## Ownership invariants
 

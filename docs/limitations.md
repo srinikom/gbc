@@ -439,10 +439,12 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
   comparison, no unwrapping a unique handle; values that are not Send
   (`rc`, `weak`) cannot be captured by owning closures or stored in
-  interface values, nor can values that are not Sync (`cell`); a value
-  lent as a borrowed interface must be Sync (`ref[I]`) or Send
-  (`mut[I]`), even if the borrow never leaves the goroutine (Rust tracks
-  this per borrow instead; queued as M44); destroying very long handle chains can overflow the
+  interface values, nor can values that are not Sync (`cell`); a
+  borrowed interface (`ref[I]`, `mut[I]`; in Go input, an interface
+  parameter that is only read) is never Send or Sync, even when made from
+  a thread-safe value, so a `wg.Go` goroutine cannot use it (capture the
+  value itself, an owned interface or an `arc`; a directive marking such a
+  parameter thread-safe is proposed for M58; 0051); destroying very long handle chains can overflow the
   C stack (as for boxes); strong cycles leak (reported by the leak
   checker, never collected).
 * Scheduler (M15): x86-64 Linux only (other targets use OS threads);

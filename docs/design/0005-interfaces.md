@@ -104,6 +104,9 @@ implements `any`.
 * `*r` of an interface reference cannot be written, moved or taken: the
   borrowed interface designates the dynamic value, not the variable holding
   it.
+* Any value may be lent as `ref[I]` / `mut[I]`; the borrowed interface is
+  neither Send nor Sync (its dynamic type is not known), so it cannot reach
+  another goroutine ([0051](0051-borrowed-interface-send.md), M44).
 
 ## Type assertions and type switches (borrowing)
 

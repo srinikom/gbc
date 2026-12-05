@@ -465,9 +465,18 @@ func sendSync(t *Type, send bool, seen map[*TypeName]bool) bool {
 		}
 		return sendSync(t.Elem, false, seen)
 	case Ref, View:
+		if IsIfaceRef(t) {
+			// a borrowed interface hides its dynamic type, so it is
+			// neither Send nor Sync, as Rust's &dyn Tr without + Sync
+			// (docs/design/0051-borrowed-interface-send.md)
+			return false
+		}
 		// a shared reference is Send iff the referent is Sync
 		return sendSync(t.Elem, false, seen)
 	case MutRef, MutView, Array, Slice, Box, Chan:
+		if IsIfaceRef(t) {
+			return false // as for ref[I] (0051)
+		}
 		return sendSync(t.Elem, send, seen)
 	case Map:
 		return sendSync(t.Key, send, seen) && sendSync(t.Elem, send, seen)

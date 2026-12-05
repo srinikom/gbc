@@ -440,20 +440,8 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 			c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as %s value in %s: %s does not implement %s (%s)", exprStr(e), from, to, ctx, dyn, to.Elem, why)
 			return true, false
 		}
-		// a borrowed interface counts as Send (interface types are Send and
-		// Sync), so the borrowed value must be Sync (ref[I]: several
-		// goroutines may use it at once) or Send (mut[I]: another goroutine
-		// may use it alone); Rust's &dyn Tr is Send only for dyn Tr + Sync
-		if !IsIface(dyn) {
-			if to.Kind == Ref && !Sync(dyn) {
-				c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: a borrowed interface may be shared between goroutines, and %s", exprStr(e), from, to, ctx, notSyncWhy(dyn))
-				return true, false
-			}
-			if to.Kind == MutRef && !sendSync(dyn, true, map[*TypeName]bool{}) {
-				c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as %s value in %s: a borrowed interface may be sent to another goroutine, and %s", exprStr(e), from, to, ctx, notSendWhy(dyn))
-				return true, false
-			}
-		}
+		// any value may be lent: the borrowed interface itself is neither
+		// Send nor Sync (sendSync, docs/design/0051-borrowed-interface-send.md)
 		return true, true
 	}
 	return false, false
@@ -466,16 +454,8 @@ func IfaceCoercible(from, to *Type) bool {
 		return false
 	}
 	dyn := stripBoxes(from.Elem)
-	if ok, _ := Implements(dyn, to.Elem); !ok {
-		return false
-	}
-	if IsIface(dyn) {
-		return true
-	}
-	if to.Kind == Ref {
-		return Sync(dyn)
-	}
-	return sendSync(dyn, true, map[*TypeName]bool{})
+	ok, _ := Implements(dyn, to.Elem)
+	return ok // any value may be lent (0051)
 }
 
 // assertSubject classifies the operand of x.(T) / x.(type): its interface

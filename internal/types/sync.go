@@ -219,7 +219,49 @@ func notSyncWhy(t *Type) string {
 	if k := findKind(t, map[*TypeName]bool{}, Cell); k != nil {
 		return "it contains a " + k.String() + ", which checks its borrows without synchronization; use mutex[T]"
 	}
+	if r := findIfaceRef(t, map[*TypeName]bool{}); r != nil {
+		return "it holds a borrowed interface (" + r.String() + "), which may refer to a value that is not safe to share between goroutines (use the value itself, an owned interface or an arc)"
+	}
 	return "it is not safe to share between goroutines"
+}
+
+// findIfaceRef returns a borrowed interface type (ref[I], mut[I]) that is
+// t or a component of t, or nil.
+func findIfaceRef(t *Type, seen map[*TypeName]bool) *Type {
+	if t == nil {
+		return nil
+	}
+	if IsIfaceRef(t) {
+		return t
+	}
+	switch t.Kind {
+	case Named:
+		if seen[t.Name] {
+			return nil
+		}
+		seen[t.Name] = true
+		return findIfaceRef(t.Name.Underlying, seen)
+	case Map:
+		if r := findIfaceRef(t.Key, seen); r != nil {
+			return r
+		}
+		return findIfaceRef(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if r := findIfaceRef(f.Type, seen); r != nil {
+				return r
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if r := findIfaceRef(e, seen); r != nil {
+				return r
+			}
+		}
+	default:
+		return findIfaceRef(t.Elem, seen)
+	}
+	return nil
 }
 
 // findKind returns a component type of t of one of the kinds ks.

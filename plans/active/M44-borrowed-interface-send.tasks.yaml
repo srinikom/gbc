@@ -10,7 +10,17 @@ tasks:
       - "gbcsyntax/fail/shared_types.go expectations updated (the lending lines are accepted now; the race they guarded is rejected at wg.Go)"
       - "go test ./internal/types ./internal/borrow; TestFailFixtures, TestGBCSyntaxFailFixtures, TestPkgFailFixtures green; gofmt, go vet, roadmap check"
       - "0051 (wording of the diagnostics), 0011 and 0005 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types/types.go sendSync: a non-raw ref[I]/mut[I] is neither Send nor Sync; internal/types/iface.go: ifaceAssignable and IfaceCoercible lend any implementing value; internal/types/sync.go notSyncWhy/findIfaceRef: 'it holds a borrowed interface (ref[getter]), which may refer to a value that is not safe to share between goroutines (use the value itself, an owned interface or an arc)'"
+      - "internal/borrow/borrow.go: the wg.Go closure walk checks, for a captured place that dereferences a borrowed interface (method value receiver *r), the borrowed interface r (ifaceRefPrefix). gbcsyntax/fail/adversarial_gbc.go mutIfaceToRefIfaceShared (mut[I] -> ref[I] -> method value -> wg.Go) is accepted by the build before this change (checked with a build of HEAD) and rejected after"
+      - "fail fixtures: testdata/fail/iface_borrow_send.go (Go: wg.Go capture of an interface parameter; the translator's Add/go/Done form), testdata/fail/iface_borrow_send_walk.go (Go: closure capturing it called by wg.Go), testdata/gbcsyntax/fail/iface_borrow_send.go (the 2026-11-22 race cellRef, the mut[I]->ref[I] hole, mut[I] capture, a borrow of a thread-safe value, a borrow of an owned interface, a ref[I] parameter, a borrowing struct holder[a], an owned interface made from it, a generic instance spawnRef[getter], go argument, go capture, chan ref[I], mutex(ref[I])), testdata/gbcsyntax/fail/iface_borrow_send_walk.go (method values through ref[I] and mut[I], nested closures, the concrete-value method value as before). Tuples of borrows cannot be stored in a variable, so they have no separate case (sendSync recurses through Tuple as through Struct)"
+      - "gbcsyntax/fail/shared_types.go: cellBehindIfaceRef and rcBehindIfaceMut now accepted (comments point to the rejection at the goroutine)"
+      - "translator: send diagnostics no longer get the lifetime hint 'Go pointers into a value's storage cannot outlive a borrow' (internal/translate/translate.go explain)"
+      - "go test ./internal/types ./internal/borrow: ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntaxFailFixtures|TestPkgFailFixtures|TestGBCSyntaxPkgFailFixtures': ok; go test ./internal/gosrc -run 'Test[^E]': ok; go test ./internal/translate -run 'TestTranslateCorpus/run/iface_borrow_local|TestTranslateFail|TestTranslateRun': ok (a full ./internal/translate run failed only because T2's new run fixture had no golden yet); gbc check over every run/gbcsyntax/translate/gobyexample/pkgs/gosrc fixture and bench program using wg.Go: nothing new rejected; gofmt clean; go vet ./... ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0051 (fixtures, diagnostics), 0011 Send and Sync section, 0005 borrowed interfaces, docs/limitations.md (shared ownership bullet), docs/testing.md (fail counts 56/264 and 67/514)"
   - id: T2
     description: "Run fixtures for the accepted programs: std_bufio with cell counters again, TestStdDifferentialIO's chunky reader, a Go-input reader with //gbc:shared state lent to bufio.NewScanner; sanitize; docs"
     deps: [T1]

@@ -841,7 +841,9 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			fix = Fix{File: t.fset.Position(pos).Filename, Line: t.fset.Position(pos).Line, Directive: "//gbc:clone"}
 			msg += "; a sub-slice borrows its slice in GBC (" + fix.add(t.fset.Position(pos)) + " to copy it, which changes behavior if either is modified afterwards)"
 		}
-	} else if strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[") {
+	} else if d.cat != "send" && (strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[")) {
+		// (a send diagnostic about a borrow is about goroutines, not
+		// lifetimes: GBC's message stands, 0051)
 		if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; Go pointers into a value's storage cannot outlive a borrow in GBC ("+h+")", f
 		} else {

@@ -74,4 +74,30 @@ func funcParamCellToGoroutine(f func() int, c ref[cell[int]]) {
 	wg.Wait()
 }
 
+// a cell holder (Send, not Sync) lent as mut[I], converted to ref[I],
+// and called by a goroutine through a method value: the 2026-11-22
+// lending rule did not check mut[I] -> ref[I], and the wg.Go walk saw
+// only the receiver's interface type (raced under ThreadSanitizer;
+// rejected since M44, 0051; the direct capture is in iface_borrow_send.go)
+type advCellGetter struct{ c cell[int] }
+
+func (x ref[advCellGetter]) Get() int {
+	m := x.c.BorrowMut()
+	*m++
+	return *m
+}
+
+type advGetter interface{ Get() int }
+
+func mutIfaceToRefIfaceShared() {
+	v := advCellGetter{cell(0)}
+	var m mut[advGetter] = mut(v)
+	var r ref[advGetter] = m
+	f := r.Get
+	var wg sync.WaitGroup
+	wg.Go(func() { _ = f() }) // ERROR send "the goroutine cannot call f, which captures r (type ref[advGetter]): it holds a borrowed interface"
+	_ = r.Get()
+	wg.Wait()
+}
+
 func main() {}

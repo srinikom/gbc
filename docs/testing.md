@@ -32,7 +32,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 30 run
   programs (`panic_mapkey`; since M53 T6 wave 2a the `*_gbc` twins and
   25 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 65 fail programs with 498 annotations (every
+  "Fixtures in Go"), 67 fail programs with 514 annotations (every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
@@ -200,11 +200,13 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 54 programs in Go, 261 `// ERROR category "message"`
+* `testdata/fail/` — 56 programs in Go, 264 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
-  covering: //go:embed placements and patterns (M40
+  covering: borrowed interfaces reaching a `wg.Go` goroutine (M44
+  `iface_borrow_send`, `iface_borrow_send_walk`; GBC-only paths in the
+  gbcsyntax twins of the same names and `adversarial_gbc`), //go:embed placements and patterns (M40
   `embed_rejected`, `embed_noimport`), moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
   implementations, interface to cloneable interface, `clone` of a plain
   interface, `cloneable` outside an interface; M39 `clone_iface`), range-over-func loops (iteration variables,
