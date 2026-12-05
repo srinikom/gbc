@@ -38,7 +38,16 @@ func (h *hits) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, h.n)
 }
 
+// shown is also stored in a variable, so it keeps Go's owned modes and
+// cannot be a handler (an adapter would pass it copies; 0048 decision 2).
+func shown(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "shown")
+}
+
 func main() {
+	f := shown
+	_ = f
+	http.HandleFunc("/shown", shown) // CANNOT "shown is also used as a function value elsewhere, so its parameters keep Go's owned modes"
 	http.HandleFunc("/keep", keep)
 	http.HandleFunc("/later", later)
 	http.Handle("/hits", &hits{}) // CANNOT "hits does not implement http.Handler (method ServeHTTP has receiver mut[hits] but http.Handler declares it shared"

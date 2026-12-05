@@ -20,6 +20,7 @@
 - 2026-12-05 (T5): Request.Context (not in 0050's list) returns context.Background(), never cancelled; Go by Example context runs as a server example (ok).
 - 2026-12-05 (T5): Go by Example http-server is `unordered`, not `ok` as T5's description says: its /headers handler ranges over the request's header map (Go's order is random).
 - 2026-12-05 (T5): the fuzz target is a black-box robustness check (status line or no answer; server still serves), not a comparison with Go's parser, whose accepted inputs differ in many details (header value bytes, absolute-form URIs).
+- 2026-12-05 (after merge with M58): a named function passed to a library callback that borrows an interface or pointer takes the library's modes only when every value use of it is an argument of a library call (callbacks.go pinLibraryCallback, M58's planSpecFuncs rule for library callbacks); a function also used as a value elsewhere keeps Go's modes and is rejected by M58's diagnostic (fixture in translate/fail/http_handler.go).
 
 ## Bugs found, not fixed
 - Translator: a range over a call result nested in another call, or a reassigned range variable fed through nested calls, sometimes yields "undefined: _tN" (strings.ReplaceAll(strings.ReplaceAll(v, ...)) assigned to the range variable; `for _, l := range strings.Split(...)` in a test program); worked around with locals.
@@ -56,3 +57,6 @@
 
 ### Session: 2026-12-05, T5 (milestone acceptance)
 - FuzzHTTPRequest (seeds in go test, make sanitize, 60 s fuzzing clean), GBE context ok, httphello benchmark (docs/performance.md), docs (0050 implemented, 0014, limitations, testing). Translator: a function passed to HandleFunc several times was pinned once and then adapted (fixed in callbacks.go). Extra fail fixture: a Handler holding a cell. Full make check: coordinator, on merge.
+
+### Session: 2026-12-05, M58 reconciliation (after merge)
+- On main, M58 counted HandleFunc's handler as a function value, so it kept owned modes and the HTTP differential tests and FuzzHTTPRequest failed. HandleFunc is a GBC-file signature, not a Go declaration a //gbc:param func spec could annotate, so the translator path was reconciled instead: pinCallbackParams replaced by pinLibraryCallback (only-library-argument check, removes the function from valueFuncs, records it in specFuncs). Fail fixture added for a handler also stored in a variable. Full make check: coordinator, on merge.

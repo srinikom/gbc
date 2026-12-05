@@ -327,7 +327,11 @@ no deadlines; no network poller (a thread per blocked connection).
   default limit). A request with HTTP/1.0 is answered with HTTP/1.0, as
   Go does. Translator (0016): a named function passed to `HandleFunc`
   gets the library's borrowed parameter modes itself (an adapter would
-  have to copy the writer and request), and a method `ServeHTTP(w
+  have to copy the writer and request) when every value use of it is
+  an argument of a library call, as 0048's func specs give a program
+  function a spec's modes (`callbacks.go` `pinLibraryCallback`); a
+  function also used as a value elsewhere keeps Go's owned modes and is
+  rejected as a handler (0048 decision 2), and a method `ServeHTTP(w
   http.ResponseWriter, r *http.Request)` gets `mut` parameters so the
   type implements `Handler`; `*net/http.Request` and the other
   library types handed out as pointers stay boxes in user code.

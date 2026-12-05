@@ -98,6 +98,9 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	if sig.Recv() != nil || sig.TypeParams() != nil || sig.Variadic() || sig.Params().Len() != len(want) {
 		return false
 	}
+	if handled, changed := t.pinLibraryCallback(fn, want); handled {
+		return changed
+	}
 	ms := make([]mode, len(want))
 	borrowed := false
 	for i, w := range want {
@@ -120,9 +123,6 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	if !borrowed {
 		return false
 	}
-	if handled, changed := t.pinCallbackParams(fn, ms); handled {
-		return changed
-	}
 	if t.funcAdapters == nil {
 		t.funcAdapters = map[*ast.Ident][]mode{}
 	}
@@ -133,20 +133,29 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	return true
 }
 
-// pinCallbackParams handles a named function passed to a callback that
-// borrows an interface or a pointer (http.HandleFunc(p, hello): hello's
-// w http.ResponseWriter and r *http.Request): an adapter cannot copy
-// those (Go passes the same writer and request, not copies), so the
-// function's own parameters take the library's modes, as a literal's
-// do (M34, 0050 decision 5). Its direct calls then lend their
-// arguments. It reports whether it applies (a borrowed parameter is an
-// interface or a pointer; otherwise the adapter copies) and whether a
-// pin was added (the function may be passed several times).
-func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) (handled, changed bool) {
+// pinLibraryCallback handles a named function of the program passed to
+// a library callback that borrows an interface or a pointer
+// (http.HandleFunc(p, hello), whose handler is *func(w
+// mut[ResponseWriter], r mut[Request])): an adapter cannot copy those
+// (Go passes the caller's writer and request, 0048 decision 2), so the
+// function takes the library's modes itself, as planSpecFuncs gives a
+// program function the modes of a func spec (M34, 0050 decision 5). It
+// applies only when every value use of the function is an argument of a
+// library call (another use keeps Go's owned modes, 0029, and the
+// adapter path refuses it); each such call's own repair asks for its
+// modes, and GBC rejects an argument whose modes differ. It reports
+// whether it applies and whether a pin was added.
+func (t *translator) pinLibraryCallback(fn *types.Func, want []string) (handled, changed bool) {
 	sig := fn.Type().(*types.Signature)
+	ms := make([]mode, len(want))
 	shared := false
-	for i, m := range ms {
-		if m != mRef && m != mMut {
+	for i, w := range want {
+		switch {
+		case strings.HasPrefix(w, "ref["):
+			ms[i] = mRef
+		case strings.HasPrefix(w, "mut["):
+			ms[i] = mMut
+		default:
 			continue
 		}
 		switch sig.Params().At(i).Type().Underlying().(type) {
@@ -154,20 +163,67 @@ func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) (handled, chan
 			shared = true
 		}
 	}
-	if !shared {
+	if !shared || !t.onlyLibraryArgs(fn) {
+		return false, false
+	}
+	vars := t.paramVars(t.funcs[fn])
+	if len(vars) != len(ms) {
 		return false, false
 	}
 	for i, m := range ms {
-		if m != mRef && m != mMut {
+		if m == mOwned || vars[i] == nil {
 			continue
 		}
-		v := sig.Params().At(i)
-		if p, ok := t.pins[v]; !ok || p != m {
-			t.pins[v] = m
+		if p, ok := t.pins[vars[i]]; !ok || p != m {
+			t.pins[vars[i]] = m
 			changed = true
 		}
 	}
+	if t.valueFuncs[fn] {
+		delete(t.valueFuncs, fn) // its signature follows the pins now
+		changed = true
+	}
+	if t.specFuncs == nil {
+		t.specFuncs = map[*types.Func]bool{}
+	}
+	t.specFuncs[fn] = true
 	return true, changed
+}
+
+// onlyLibraryArgs reports whether every use of fn other than a call is a
+// direct argument of a call of a function that is not the program's.
+func (t *translator) onlyLibraryArgs(fn *types.Func) bool {
+	ok, any := true, false
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			id, isID := n.(*ast.Ident)
+			if !isID || !ok {
+				return ok
+			}
+			if u, _ := t.info.Uses[id].(*types.Func); u == nil || u.Origin() != fn || t.calledName(id) {
+				return true
+			}
+			any = true
+			var e ast.Node = id
+			for {
+				p, paren := t.parent[e].(*ast.ParenExpr)
+				if !paren {
+					break
+				}
+				e = p
+			}
+			call, isCall := t.parent[e].(*ast.CallExpr)
+			if !isCall || call.Fun == e {
+				ok = false
+				return false
+			}
+			if callee := t.calleeFunc(call); callee == nil || t.funcs[callee] != nil {
+				ok = false
+			}
+			return ok
+		})
+	}
+	return ok && any
 }
 
 // genFuncAdapters writes the adapter literals funcAdapterRepair planned.
