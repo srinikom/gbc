@@ -182,10 +182,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   statement directive (`//gbc:clone`, `//gbc:take`, `//gbc:move`) fixes has no hint
   form (M50 T7): it needs a `gbc`-tagged twin in a fork of the module.
 * Go ecosystem (M50 T11-T14, docs/ecosystem.md): of the 57 packages
-  in the 28-module corpus, 1 compiles (2026-12-04). The blockers are
-  missing standard-library packages (`bytes`, `math/bits`,
-  `encoding/base64`, `regexp`, ...), `reflect`, and the translator
-  rejections the report names. No corpus program compiles, so the
+  in the 28-module corpus, 3 compile and 1 needs only hints (after M41,
+  M56 and M61, 2026-12-05). The blockers are missing standard-library packages
+  (`bytes`, `math/bits`, `encoding/base64`, `regexp`, ...), `reflect`,
+  and the translator rejections the report names (after M61:
+  borrowing structs, package variables written after initialization,
+  shared WaitGroups, slice fields and pointer receivers compared with
+  nil, and the 19 packages whose first error is another translator
+  message). No corpus program compiles, so the
   differential runs have compared none.
 * `gbc translate -w` / `-pin` (M48 T20, T21): `-w` adds directives but
   never removes stale ones (they are reported) and never inserts a

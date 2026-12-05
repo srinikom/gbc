@@ -146,4 +146,13 @@ tasks:
     acceptance:
       - "make ecosystem green against the rewritten manifest; the packages each class moved listed in docs/ecosystem.md"
       - "0043 Status: implemented (M61); docs/limitations.md and docs/testing.md counts updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "after the rebase onto main (M41, M56 merged): GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -update-ecosystem: ok, manifest rewritten; then the same without -update-ecosystem (make ecosystem): ok (35s). Before the rebase the same pair ran against M61 alone: ok"
+      - "docs/ecosystem.md: new section 'M61 re-run' with the status table (ok 1, blocked:translate 14, reflect 10, borrowing-struct 8, pkg:bytes 7, ...), the packages each class moved (per-class before -> after table), what is left of each class, and the run's translator rejections; the 'What to do first' translator bullet points to it"
+      - "corpus totals (M61 alone): not-addressable 43 -> 0, fmt-interface 121 -> 0, errors-as 7 -> 0, string-bytes 58 -> 0, nil-reference 91 -> 15, waitgroup 18 -> 6, global-mutation 35 -> 29 (30 after the rebase), sentinel initializer errors 3 -> 1; after the rebase 3 of 57 packages are ok (toml/internal, go-shellquote, lo/internal/xrand) and x/mod/semver is needs-hints"
+      - "0043 Status: implemented (M61); docs/limitations.md (Go ecosystem bullet) and docs/testing.md counts updated and recounted after the rebase (run 146 programs, fail 69/312, gbcsyntax fail 71/546, translate 56 programs)"
+      - "after the rebase onto main: gofmt, go vet ./..., roadmap check ok; go test ./internal/translate ./internal/gosrc ./internal/types -count=1 ok; go test ./internal/driver -run 'FailFixtures|TestRunFixtures|GoCompat' -count=1 -timeout 60m ok"
+      - "full make check: coordinator, on merge"

@@ -32,7 +32,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 30 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 70 fail programs with 543 annotations (every
+  "Fixtures in Go"), 71 fail programs with 546 annotations (every
   `*_types` fixture, the rwmutex fixtures, the GBC-only constructs and
   the cases Go input cannot state, and 17 `NAME_gbc.go` parts split
   from a fail fixture whose rest is in Go; the list and the reasons:
@@ -47,13 +47,16 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 143 programs (all in Go but
+* `testdata/run/` — 146 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (`iface_values`, M61 T2: structs, arrays, slices and maps
   stored by value in `any`, `error` and a user interface printed with
   `%v %+v %#v %s %T`, through `[]any` spreads, struct fields, interface
   parameters and interface-to-interface conversions, the same type stored
-  as `T` and `*T`; `shared_capture_atomic` and `shared_capture_locked` gocompat, M56:
+  as `T` and `*T`; `runes`, M61 T6: `[]rune`/`string` conversions of
+  valid and invalid UTF-8, surrogates and borrowed strings;
+  `sentinel_reexports`, M61 T8: error globals re-exporting another
+  sentinel keep its identity; `shared_capture_atomic` and `shared_capture_locked` gocompat, M56:
   captured integers and bools shared by owning closures, goroutines and
   wg.Go as atomics; floats, structs and arrays under `//gbc:shared` as
   locked handles, a closure panicking while it holds the lock;
@@ -264,7 +267,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 67 programs in Go, 310 `// ERROR category "message"`
+* `testdata/fail/` — 69 programs in Go, 312 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -363,9 +366,11 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  52 Go programs in `testdata/translate/` (temporaries in `&&`/`||`
+  56 Go programs in `testdata/translate/` (temporaries in `&&`/`||`
   operands, `else if` and `for` conditions and package-level
-  initializers, M61; `shared_captures`: captured
+  initializers, M61; M61's `initmulti` (an init writing several
+  variables), `nilrefs` (nil comparisons that fold), `errorsas` and
+  `wgshapes`; `shared_captures`: captured
   integers and bools shared as atomics, `shared_locked`: `//gbc:shared`
   on captured floats, structs and arrays, M56; `lend_conversion`: borrow conversions, M57; `borrows_named`: two named
   lifetimes, M55; `generic_borrows`: `//gbc:borrows` and `//gbc:result`

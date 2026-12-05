@@ -1,6 +1,6 @@
 # 0043 — Translator gaps found by the ecosystem corpus
 
-Status: accepted (delegated by the human, 2026-12-05), for M61.
+Status: implemented (M61, 2026-12-05; accepted under the human's delegation, 2026-12-05).
 Builds on 0016 (translator), 0025 (translator lifetimes), 0040 (Go source
 mode), 0005 (interfaces), 0019 (implicit boxing), 0013 (package
 variables), 0010 (WaitGroup), 0014 and 0028 (sentinel errors).

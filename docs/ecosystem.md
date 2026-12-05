@@ -145,6 +145,73 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M61 re-run (translator corpus gaps)
+
+Run of 2026-12-05, after M61 T1-T8 (docs/design/0043) rebased onto
+M41 (bytes, math/rand and other utility packages) and M56 (shared
+captures), 57 packages in 28 modules; `ecosystem/manifest.txt` was
+rewritten from it (`-update-ecosystem`), and `make ecosystem` is green
+against it:
+
+| Status | Packages |
+|---|---|
+| ok | 3 (`github.com/BurntSushi/toml/internal`, `github.com/kballard/go-shellquote`, `github.com/samber/lo/internal/xrand`) |
+| needs-hints | 1 (`golang.org/x/mod/semver`) |
+| blocked:translate | 19 |
+| blocked:reflect | 10 |
+| blocked:borrowing-struct | 8 |
+| blocked:global-mutation, blocked:pkg:regexp | 3 each |
+| blocked:pkg:net/http, pkg:math/big | 2 each |
+| blocked:waitgroup, pkg:html, pkg:database/sql/driver, pkg:crypto/ed25519, pkg:container/list, pkg:archive/zip | 1 each |
+
+`go-shellquote`, `lo/internal/xrand` and `x/mod/semver` need both: M41's
+packages (`bytes`, `math/rand/v2`) and M61's translations (temporaries,
+rune conversions). The class figures below were measured before the
+rebase (M61 alone); after it they are the same except
+`global-mutation`, 30 errors.
+
+No package's first blocker is `not-addressable`, `fmt-interface`,
+`nil-reference`, `errors-as` or `string-bytes` any more. A package moves
+to the next error it hits, which is often another translator message
+(`blocked:translate`). The packages each class moved:
+
+| Class (task) | Errors before → after | Packages whose first blocker moved |
+|---|---|---|
+| not-addressable (T1) | 43 → 0 | `x/mod/{gosumcheck, internal/lazyregexp, module, sumdb}` (to `pkg:flag`/`pkg:regexp`), `x/mod/{modfile, zip}` (to `borrowing-struct`), `x/mod/semver`, `julienschmidt/httprouter`, `bmatcuk/doublestar/v4` (to `translate`) |
+| fmt-interface (T2) | 121 → 0 | `BurntSushi/toml/internal/tag`, `oklog/ulid/v2/cmd/ulid` (to `translate`), `gorilla/mux` (to `pkg:net/http`); tests of `pmezard/go-difflib` (to `reflect`) |
+| global-mutation (T3) | 35 → 29 | none moved; the variables of `Masterminds/semver` (`versionRegex`, `looseVersionRegex`), `x/text/cases` and `go-spew`'s `bypass.go` translate |
+| nil-reference (T4) | 91 → 15 | `google/shlex` (to `translate`: a receiver compared with nil); `md2man`, `btree`, `blackfriday`, `mapstructure`, `yaml.v3` lose their pointer-field errors |
+| errors-as (T5) | 7 packages → 0 | `pkg/errors` (to `translate`: forwarding an `interface{}` target, a precise message) |
+| string-bytes (T6) | 58 → 0 | `agnivade/levenshtein` (to `translate`); `sergi/go-diff` loses 45 errors |
+| waitgroup (T7) | 18 → 6 | `samber/lo`, `samber/lo/it` (to `reflect`), `samber/lo/parallel` (to `translate`) |
+| sentinel re-exports (T8) | 3 → 1 initializer errors | `bmatcuk/doublestar/v4`'s `ErrBadPattern` and `SkipDir` translate |
+
+`fatih/color` moved from `unsafe` to `translate`: its first error is now
+a pointer receiver compared with nil (decision needed, progress
+M61 Blockers). What is left of the classes: package variables written
+after initialization (soundness decision), WaitGroups passed by pointer
+or kept in structs (soundness decision), slice fields compared with nil,
+and pointer receivers compared with nil. The blocker report below is
+still the 2026-12-04 run; the rebased M61 run's translator rejections
+are:
+
+| Blocker | Packages | Errors |
+|---|---|---|
+| borrowing-struct | 16 | 650 |
+| global-mutation | 12 | 30 |
+| owns-and-borrows | 9 | 41 |
+| append-copy | 7 | 20 |
+| nil-value | 4 | 28 |
+| nil-reference | 3 | 15 |
+| missing-package-cascade | 2 | 14 |
+| waitgroup | 2 | 6 |
+| fixable by a directive or hint | 28 | 628 |
+
+The new `translate` blockers include function values whose parameters
+became borrows, a borrowed value converted to `any` ("an owned interface value cannot be
+made from a reference"), `sync.Once`, and sub-slices assigned to owned
+slices.
+
 ## Blocker report (T12)
 
 Every error of every package is counted here, not just the first.
@@ -240,7 +307,10 @@ decided in planning.
   decoders (`toml`, `yaml`, `mapstructure`, `go-querystring`), plus
   `pflag` and `logfmt`. Only a reflect replacement or hand-written
   twins can unblock them.
-* **The translator.** Ordered by packages affected:
+* **The translator.** (M61 fixed `not-addressable`, `fmt-interface`,
+  `errors-as` and `string-bytes` and most of `nil-reference` and
+  `waitgroup`; see "M61 re-run" above.) Ordered by packages affected
+  in the 2026-12-04 run:
   * `not-addressable` (21): a call or slice expression that must be
     borrowed. The fix is to assign it to a temporary.
   * `fmt-interface` (17): printing interface values.

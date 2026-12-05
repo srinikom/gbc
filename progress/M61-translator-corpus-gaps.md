@@ -1,10 +1,12 @@
 # Progress: M61-translator-corpus-gaps
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as), T6 (string-bytes), T7 (waitgroup), T8 (sentinel re-exports) done. Next: T9 (corpus re-run, manifest, docs/ecosystem.md).
-- Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
-- Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
+- Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated), now Status: implemented.
+- All tasks T1-T9 done (2026-12-05). The plan is ready for close-out in a planning session (not done here).
+- Corpus after M61, rebased onto main (M41, M56 merged; manifest rewritten, `make ecosystem` green): not-addressable, fmt-interface, errors-as, string-bytes 0 errors; nil-reference 15, waitgroup 6, global-mutation 30; 3 of 57 packages ok, 1 needs-hints (x/mod/semver); 19 stop on other translator messages (docs/ecosystem.md "M61 re-run").
+- T2-T8 were implemented in one tree and committed one task at a time; the corpus was measured once for them (per class) and again for T9.
+- Full `make check` not run in this session: coordinator, on merge.
+- Open: decisions needed in Blockers (nil receivers; global mutation and shared WaitGroups, soundness); two bugs found (Blockers).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): all eight classes designed in 0043; mechanical: not-addressable, errors-as, string-bytes, sentinel re-export.
@@ -53,3 +55,5 @@
 - T6: []rune(string), string([]rune), conversions through borrows (runtime, codegen, types, ir); sanitize ok; corpus: string-bytes 58 errors -> 0.
 - T7: WaitGroup shapes to wg.Go (Done last or deferred; Add(1)/Add(n) checked); corpus: waitgroup 18 -> 6 errors (samber/lo x3).
 - T8: sentinel re-exports in user packages keep the source's identity (types/pkg.go); corpus: doublestar's two sentinel errors gone.
+- T9: corpus re-run, manifest rewritten (21 packages changed), docs/ecosystem.md M61 section, 0043 implemented, counts in testing.md/limitations.md.
+- Rebased onto main (dfbf2f8; plan commit dropped). Conflicts: generate.go (M41 handledFlag + T1 resetCondHoists; M57 lendConversion now checked before T2's ref[I] early return, so sort.Sort(byAge(x)) keeps lending), globals.go (M56 genAtomicUse + T3 helpers), ROADMAP.md (regenerated), docs/testing.md (recounted). Re-verified; corpus re-run and manifest rewritten in T9.

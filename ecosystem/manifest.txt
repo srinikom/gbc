@@ -13,10 +13,10 @@
 github.com/google/uuid blocked:translate tests:blocked:reflect
 
 # github.com/pkg/errors v0.9.1
-github.com/pkg/errors blocked:errors-as tests:blocked:global-mutation
+github.com/pkg/errors blocked:translate tests:blocked:global-mutation
 
 # github.com/pmezard/go-difflib v1.0.0
-github.com/pmezard/go-difflib/difflib blocked:pkg:bytes tests:blocked:fmt-interface
+github.com/pmezard/go-difflib/difflib blocked:translate tests:blocked:reflect
 
 # github.com/spf13/pflag v1.1.0
 github.com/spf13/pflag blocked:reflect tests:blocked:translate
@@ -27,7 +27,7 @@ github.com/BurntSushi/toml/cmd/toml-test-decoder blocked:reflect tests:none
 github.com/BurntSushi/toml/cmd/toml-test-encoder blocked:reflect tests:none
 github.com/BurntSushi/toml/cmd/tomlv blocked:global-mutation tests:none
 github.com/BurntSushi/toml/internal ok tests:none
-github.com/BurntSushi/toml/internal/tag blocked:fmt-interface tests:none
+github.com/BurntSushi/toml/internal/tag blocked:translate tests:none
 github.com/BurntSushi/toml/internal/toml-test blocked:reflect tests:none
 github.com/BurntSushi/toml/ossfuzz blocked:reflect tests:none
 
@@ -35,58 +35,58 @@ github.com/BurntSushi/toml/ossfuzz blocked:reflect tests:none
 gopkg.in/yaml.v3 blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/fatih/color v1.19.0
-github.com/fatih/color blocked:unsafe tests:blocked:global-mutation
+github.com/fatih/color blocked:translate tests:blocked:translate
 
 # github.com/mitchellh/go-homedir v1.1.0
-github.com/mitchellh/go-homedir blocked:pkg:bytes tests:blocked:pkg:bytes
+github.com/mitchellh/go-homedir blocked:translate tests:blocked:translate
 
 # github.com/russross/blackfriday/v2 v2.1.0
 github.com/russross/blackfriday/v2 blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/julienschmidt/httprouter v1.3.0
-github.com/julienschmidt/httprouter blocked:not-addressable tests:blocked:reflect
+github.com/julienschmidt/httprouter blocked:translate tests:blocked:reflect
 
 # github.com/sergi/go-diff v1.4.5
-github.com/sergi/go-diff/diffmatchpatch blocked:pkg:bytes tests:blocked:reflect
+github.com/sergi/go-diff/diffmatchpatch blocked:pkg:html tests:blocked:reflect
 
 # github.com/Masterminds/semver/v3 v3.5.0
 github.com/Masterminds/semver/v3 blocked:global-mutation tests:blocked:reflect
 
 # golang.org/x/mod v0.43.0
-golang.org/x/mod/gosumcheck blocked:not-addressable tests:none
-golang.org/x/mod/internal/lazyregexp blocked:not-addressable tests:none
-golang.org/x/mod/modfile blocked:not-addressable tests:blocked:not-addressable
-golang.org/x/mod/module blocked:not-addressable tests:blocked:not-addressable
-golang.org/x/mod/semver blocked:not-addressable tests:blocked:not-addressable
-golang.org/x/mod/sumdb blocked:not-addressable tests:blocked:not-addressable
+golang.org/x/mod/gosumcheck blocked:pkg:net/http tests:none
+golang.org/x/mod/internal/lazyregexp blocked:pkg:regexp tests:none
+golang.org/x/mod/modfile blocked:borrowing-struct tests:blocked:borrowing-struct
+golang.org/x/mod/module blocked:pkg:regexp tests:blocked:pkg:regexp
+golang.org/x/mod/semver needs-hints tests:needs-hints
+golang.org/x/mod/sumdb blocked:pkg:regexp tests:blocked:pkg:regexp
 golang.org/x/mod/sumdb/dirhash blocked:pkg:archive/zip tests:blocked:pkg:archive/zip
-golang.org/x/mod/sumdb/note blocked:pkg:bytes tests:blocked:pkg:bytes
-golang.org/x/mod/sumdb/storage blocked:pkg:math/rand tests:blocked:pkg:math/rand
-golang.org/x/mod/sumdb/tlog blocked:pkg:bytes tests:blocked:pkg:encoding/json
-golang.org/x/mod/zip blocked:not-addressable tests:blocked:not-addressable
+golang.org/x/mod/sumdb/note blocked:pkg:crypto/ed25519 tests:blocked:pkg:crypto/ed25519
+golang.org/x/mod/sumdb/storage blocked:translate tests:blocked:translate
+golang.org/x/mod/sumdb/tlog blocked:translate tests:blocked:pkg:encoding/json
+golang.org/x/mod/zip blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/google/btree v1.1.3
 github.com/google/btree blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
-github.com/kballard/go-shellquote blocked:pkg:bytes tests:blocked:reflect
+github.com/kballard/go-shellquote ok tests:blocked:reflect
 
 # github.com/oklog/ulid/v2 v2.1.2
-github.com/oklog/ulid/v2 blocked:pkg:bytes tests:blocked:not-addressable
-github.com/oklog/ulid/v2/cmd/ulid blocked:fmt-interface tests:none
+github.com/oklog/ulid/v2 blocked:pkg:database/sql/driver tests:blocked:translate
+github.com/oklog/ulid/v2/cmd/ulid blocked:translate tests:none
 
 # github.com/dustin/go-humanize v1.1.0
 github.com/dustin/go-humanize blocked:pkg:math/big tests:blocked:reflect
 github.com/dustin/go-humanize/english blocked:pkg:math/big tests:blocked:pkg:math/big
 
 # github.com/agnivade/levenshtein v1.2.2
-github.com/agnivade/levenshtein blocked:string-bytes tests:blocked:string-bytes
+github.com/agnivade/levenshtein blocked:translate tests:blocked:translate
 
 # github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
-github.com/google/shlex blocked:nil-reference tests:blocked:nil-reference
+github.com/google/shlex blocked:translate tests:blocked:translate
 
 # github.com/cenkalti/backoff/v4 v4.3.0
-github.com/cenkalti/backoff/v4 blocked:pkg:math/rand tests:blocked:translate
+github.com/cenkalti/backoff/v4 blocked:translate tests:blocked:translate
 
 # golang.org/x/sync v0.25.0
 golang.org/x/sync/errgroup blocked:waitgroup tests:blocked:waitgroup
@@ -98,16 +98,16 @@ golang.org/x/sync/syncmap blocked:translate tests:blocked:translate
 github.com/mitchellh/mapstructure blocked:reflect tests:blocked:reflect
 
 # github.com/samber/lo v1.53.0
-github.com/samber/lo blocked:waitgroup tests:go-build-failed
+github.com/samber/lo blocked:reflect tests:go-build-failed
 github.com/samber/lo/internal/constraints blocked:translate tests:none
-github.com/samber/lo/internal/xrand blocked:pkg:math/rand/v2 tests:none
+github.com/samber/lo/internal/xrand ok tests:none
 github.com/samber/lo/internal/xtime blocked:global-mutation tests:none
-github.com/samber/lo/it blocked:waitgroup tests:go-build-failed
-github.com/samber/lo/mutable blocked:pkg:math/rand/v2 tests:blocked:pkg:math/rand/v2
-github.com/samber/lo/parallel blocked:waitgroup tests:none
+github.com/samber/lo/it blocked:reflect tests:go-build-failed
+github.com/samber/lo/mutable blocked:translate tests:blocked:translate
+github.com/samber/lo/parallel blocked:translate tests:none
 
 # github.com/gorilla/mux v1.8.1
-github.com/gorilla/mux blocked:fmt-interface tests:blocked:fmt-interface
+github.com/gorilla/mux blocked:pkg:net/http tests:blocked:reflect
 
 # github.com/cpuguy83/go-md2man/v2 v2.0.7
 github.com/cpuguy83/go-md2man/v2 blocked:borrowing-struct tests:none
@@ -117,7 +117,7 @@ github.com/cpuguy83/go-md2man/v2/md2man blocked:borrowing-struct tests:blocked:b
 github.com/go-logfmt/logfmt blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/bmatcuk/doublestar/v4 v4.10.7
-github.com/bmatcuk/doublestar/v4 blocked:not-addressable tests:blocked:global-mutation
+github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:global-mutation
 
 # github.com/google/go-querystring v1.2.0
 github.com/google/go-querystring/query blocked:reflect tests:blocked:reflect
