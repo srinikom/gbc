@@ -10,8 +10,8 @@ import (
 // Captured variables of escaping literals (maintenance, 2026-12-04).
 //
 // A function literal that outlives its statement (escapingLit: returned,
-// stored, sent) becomes an owning closure, and a returned iterator gets a
-// heap environment; either way GBC copies a captured Copy variable into
+// stored, sent) becomes an owning closure, a goroutine's literal takes
+// what it uses, and a returned iterator gets a heap environment; either way GBC copies a captured Copy variable into
 // the closure, where Go shares the variable. The copy is invisible
 // unless the variable changes while both the closure and other code use
 // it:
@@ -42,7 +42,8 @@ func (t *translator) planCaptureCopies() {
 }
 
 // copiesCaptures reports whether lit gets its own copies of its Copy
-// captures: an owning closure, or a returned iterator (0034 decision 1).
+// captures: an owning closure, a goroutine's literal (not in the wg.Go
+// form), or a returned iterator (0034 decision 1).
 // Parallel subtests check their captures themselves (parallel.go).
 func (t *translator) copiesCaptures(lit *ast.FuncLit) bool {
 	if _, ok := t.parallelRuns[lit]; ok {
@@ -50,6 +51,13 @@ func (t *translator) copiesCaptures(lit *ast.FuncLit) bool {
 	}
 	if t.escapingLit(lit) {
 		return true
+	}
+	if call, ok := t.parent[lit].(*ast.CallExpr); ok && unparen(call.Fun) == ast.Expr(lit) {
+		// go func() {...}(): the goroutine takes what it uses, except in
+		// the wg.Go form (a scoped goroutine borrowing its captures)
+		if _, ok := t.parent[call].(*ast.GoStmt); ok {
+			return !t.isWGGo(call)
+		}
 	}
 	var n ast.Node = lit
 	for {

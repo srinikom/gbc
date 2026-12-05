@@ -58,7 +58,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `borrow`, `send`, ...; kept internally for the fixtures), and an import the translator cannot resolve (a cycle,
   a missing package) is one error without a position (M53 T6).
 * Go input: a Copy variable captured by a function literal that
-  outlives its statement (returned, stored, appended) is rejected when
+  outlives its statement (returned, stored, appended, or a goroutine's
+  literal outside the `wg.Go` form) is rejected when
   it changes while other code also uses it (Go shares it; GBC copies it
   into the owning closure; no directive shares a captured variable yet,
   `//gbc:shared` takes only maps, slices and struct types, and a
