@@ -5,7 +5,10 @@
 // Package base64 implements base64 encoding as specified by RFC 4648.
 package base64
 
-import "strconv"
+import (
+	"gbc/stdlib/gosrc/internal/byteorder"
+	"strconv"
+)
 
 /*
  * Encodings
@@ -388,7 +391,7 @@ func (enc *Encoding) Decode(dst, src []byte) (n int, err error) {
 			enc.decodeMap[src2[6]],
 			enc.decodeMap[src2[7]],
 		); ok {
-			bePutUint64(dst[n:], dn)
+			byteorder.BEPutUint64(dst[n:], dn)
 			n += 6
 			si += 8
 		} else {
@@ -409,7 +412,7 @@ func (enc *Encoding) Decode(dst, src []byte) (n int, err error) {
 			enc.decodeMap[src2[2]],
 			enc.decodeMap[src2[3]],
 		); ok {
-			bePutUint32(dst[n:], dn)
+			byteorder.BEPutUint32(dst[n:], dn)
 			n += 3
 			si += 4
 		} else {
@@ -482,26 +485,4 @@ func decodedLen(n int, padChar rune) int {
 	}
 	// Padded base64 should always be a multiple of 4 characters in length.
 	return n / 4 * 3
-}
-
-// bePutUint64 and bePutUint32 are internal/byteorder's BEPutUint64 and
-// BEPutUint32.
-func bePutUint64(b []byte, v uint64) {
-	_ = b[7] // early bounds check to guarantee safety of writes below
-	b[0] = byte(v >> 56)
-	b[1] = byte(v >> 48)
-	b[2] = byte(v >> 40)
-	b[3] = byte(v >> 32)
-	b[4] = byte(v >> 24)
-	b[5] = byte(v >> 16)
-	b[6] = byte(v >> 8)
-	b[7] = byte(v)
-}
-
-func bePutUint32(b []byte, v uint32) {
-	_ = b[3] // early bounds check to guarantee safety of writes below
-	b[0] = byte(v >> 24)
-	b[1] = byte(v >> 16)
-	b[2] = byte(v >> 8)
-	b[3] = byte(v)
 }

@@ -14,6 +14,7 @@
 package sha256
 
 import (
+	"gbc/stdlib/gosrc/internal/byteorder"
 	"hash"
 	"math/bits"
 	"sync"
@@ -173,7 +174,7 @@ func (d *state) checkSum() [Size]byte {
 
 	// Length in bits.
 	len <<= 3
-	bePutUint64(tmp[t:t+8], len)
+	byteorder.BEPutUint64(tmp[t:t+8], len)
 	d.write(tmp[:t+8])
 
 	if d.nx != 0 {
@@ -182,7 +183,7 @@ func (d *state) checkSum() [Size]byte {
 
 	var digest [Size]byte
 	for i := 0; i < 8; i++ {
-		bePutUint32(digest[i*4:i*4+4], d.h[i])
+		byteorder.BEPutUint32(digest[i*4:i*4+4], d.h[i])
 	}
 	return digest
 }
@@ -205,24 +206,6 @@ func Sum224(data []byte) [Size224]byte {
 	var ap [Size224]byte
 	copy(ap[:], sum[:Size224])
 	return ap
-}
-
-func bePutUint64(b []byte, v uint64) {
-	b[0] = byte(v >> 56)
-	b[1] = byte(v >> 48)
-	b[2] = byte(v >> 40)
-	b[3] = byte(v >> 32)
-	b[4] = byte(v >> 24)
-	b[5] = byte(v >> 16)
-	b[6] = byte(v >> 8)
-	b[7] = byte(v)
-}
-
-func bePutUint32(b []byte, v uint32) {
-	b[0] = byte(v >> 24)
-	b[1] = byte(v >> 16)
-	b[2] = byte(v >> 8)
-	b[3] = byte(v)
 }
 
 var _K = [...]uint32{

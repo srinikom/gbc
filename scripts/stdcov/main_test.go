@@ -24,3 +24,17 @@ func TestRecvName(t *testing.T) {
 		}
 	}
 }
+
+// TestPublic: the library's internal packages (M67) are left out of
+// the coverage report, as Go's are.
+func TestPublic(t *testing.T) {
+	for path, want := range map[string]bool{
+		"strings": true, "encoding/base64": true, "internal/byteorder": false,
+		"crypto/internal/fips140": false, "net/http/internal": false,
+		"vendor/golang.org/x/net": false, "cmd/go": false, "internalx/y": true,
+	} {
+		if got := public(path); got != want {
+			t.Errorf("public(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

@@ -25,7 +25,13 @@ tasks:
       - "stdlib/gosrc/internal/byteorder is Go's file as written; encoding/base64 and crypto/sha256 import it as Go's sources do"
       - "the base64 and sha256 differential tests and fixtures pass; make sanitize for them"
       - "scripts/stdcov lists only public packages (internal ones filtered, test or check)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/internal/byteorder/byteorder.go is Go 1.26.2's file unchanged; lowered as written (view/mutview parameters). encoding/base64 (bePutUint64/32 removed) and crypto/sha256 (bePutUint64/32 removed) import gbc/stdlib/gosrc/internal/byteorder, lowered to internal/byteorder"
+      - "TestStdDifferentialEncoding and TestStdDifferentialSHA256 PASS (go test ./internal/driver -run 'TestStdDifferentialSHA256|TestStdDifferentialEncoding|TestFailFixtures|TestGBCSyntax|TestCTreeDeterministic|TestMangle|TestNoGCDependencies' ok, 52 s); make sanitize RUN='TestInternal|TestStdDifferentialSHA256|TestStdDifferentialEncoding' ok"
+      - "scripts/stdcov: public() drops paths with an internal element (and vendor/, cmd/) from both lists; TestPublic PASS; go run ./scripts/stdcov -check green with the internal packages in stdlib/_src (docs/stdlib-coverage.md unchanged: public coverage did not change). Full make check: coordinator, on merge"
   - id: T3
     description: "internal/godebugs (Go's table) and internal/godebug reimplemented: $GODEBUG read once at start-up (runtime extern), Go's parsing, Value/IncNonDefault panics as Go's, no metrics"
     deps: [T1]

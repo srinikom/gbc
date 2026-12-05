@@ -127,6 +127,9 @@ func generate(root, version string) ([]byte, error) {
 	}
 	var paths []string
 	for p := range gbcPkgs {
+		if !public(p) {
+			continue // the library's internal packages (M67): not Go's API
+		}
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
@@ -320,6 +323,20 @@ func goAPIExperiment(path string) (map[string]bool, map[string]bool, error) {
 	return goAPI(importer.ForCompiler(token.NewFileSet(), "source", nil), path)
 }
 
+// public reports whether an import path names a public package: no
+// "internal" element, not under vendor/ or cmd/.
+func public(path string) bool {
+	if strings.HasPrefix(path, "vendor/") || strings.HasPrefix(path, "cmd/") {
+		return false
+	}
+	for _, e := range strings.Split(path, "/") {
+		if e == "internal" {
+			return false
+		}
+	}
+	return true
+}
+
 // goStd lists Go's public packages: no internal, vendor or cmd ones.
 func goStd() ([]string, error) {
 	out, err := exec.Command("go", "list", "std").Output()
@@ -328,7 +345,7 @@ func goStd() ([]string, error) {
 	}
 	var std []string
 	for _, l := range strings.Fields(string(out)) {
-		if strings.Contains(l, "internal") || strings.HasPrefix(l, "vendor/") || strings.HasPrefix(l, "cmd/") {
+		if !public(l) {
 			continue
 		}
 		std = append(std, l)
