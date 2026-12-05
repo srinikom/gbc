@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -28,17 +29,35 @@ import (
 // a loop around which the variable is declared) in another iteration's
 // closure or statement. Non-Copy captures move into the closure, so a
 // later use is already "use of moved value".
+//
+// Since M56 (docs/design/0046-shared-captures.md) such a variable is
+// shared instead when it can be (sharedcaptures.go); the others are
+// still rejected.
 func (t *translator) planCaptureCopies() {
+	t.capRejects = map[*types.Var][]capReject{}
+	var order []*types.Var
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			lit, ok := n.(*ast.FuncLit)
 			if !ok || !t.copiesCaptures(lit) {
 				return true
 			}
-			t.checkCaptureCopies(lit)
+			for _, v := range t.checkCaptureCopies(lit) {
+				if len(t.capRejects[v]) == 1 {
+					order = append(order, v)
+				}
+			}
 			return true
 		})
 	}
+	t.planSharedCaptures(order)
+}
+
+// capReject is a capture-copy rejection, reported unless the variable is
+// shared (0046).
+type capReject struct {
+	pos token.Pos
+	msg string
 }
 
 // copiesCaptures reports whether lit gets its own copies of its Copy
@@ -73,7 +92,10 @@ func (t *translator) copiesCaptures(lit *ast.FuncLit) bool {
 
 const effWrite = effMut | effLocal | effReassign
 
-func (t *translator) checkCaptureCopies(lit *ast.FuncLit) {
+// checkCaptureCopies records the rejections of lit's captures in
+// t.capRejects and returns the variables it records one for.
+func (t *translator) checkCaptureCopies(lit *ast.FuncLit) []*types.Var {
+	var out []*types.Var
 	inside := func(n ast.Node, outer ast.Node) bool { return outer.Pos() <= n.Pos() && n.End() <= outer.End() }
 	// the captured Copy locals, in order of their first capture
 	var vars []*types.Var
@@ -94,11 +116,13 @@ func (t *translator) checkCaptureCopies(lit *ast.FuncLit) {
 		return true
 	})
 	sort.SliceStable(vars, func(i, j int) bool { return first[vars[i]].Pos() < first[vars[j]].Pos() })
-	// the loops around lit that do not declare the variable
+	// the loops around lit that do not declare the variable, and the
+	// function literals around it (M56: each call of one creates another
+	// closure, like an iteration)
 	var loops []ast.Node
 	for n := t.parent[lit]; n != nil; n = t.parent[n] {
 		switch n.(type) {
-		case *ast.ForStmt, *ast.RangeStmt:
+		case *ast.ForStmt, *ast.RangeStmt, *ast.FuncLit:
 			loops = append(loops, n)
 		case *ast.FuncDecl:
 			n = nil
@@ -140,12 +164,18 @@ func (t *translator) checkCaptureCopies(lit *ast.FuncLit) {
 			continue
 		}
 		const fix = "keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)"
+		out = append(out, v)
 		if inside(other, lit) {
-			t.errorf(first[v].Pos(), "%s is captured by a function literal created in a loop and changed in it: Go's closures share the variable, GBC would give each its own copy; %s", v.Name(), fix)
+			where := "in a loop"
+			if _, ok := loop.(*ast.FuncLit); ok {
+				where = "inside another function literal (each call creates one)"
+			}
+			t.capRejects[v] = append(t.capRejects[v], capReject{first[v].Pos(), fmt.Sprintf("%s is captured by a function literal created %s and changed in it: Go's closures share the variable, GBC would give each its own copy; %s", v.Name(), where, fix)})
 			continue
 		}
-		t.errorf(first[v].Pos(), "%s is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line %d): Go shares the variable, GBC would give the literal its own copy; %s", v.Name(), t.fset.Position(other.Pos()).Line, fix)
+		t.capRejects[v] = append(t.capRejects[v], capReject{first[v].Pos(), fmt.Sprintf("%s is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line %d): Go shares the variable, GBC would give the literal its own copy; %s", v.Name(), t.fset.Position(other.Pos()).Line, fix)})
 	}
+	return out
 }
 
 // inOtherLit reports whether id is inside a function literal that is not

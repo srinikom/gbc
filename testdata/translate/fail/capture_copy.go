@@ -5,33 +5,38 @@ package main
 // captured Copy variable other code also uses (maintenance, 2026-12-04):
 // Go shares the variable, GBC would give the owning closure its own
 // copy, so the program is rejected rather than printing other values.
+// Integers and bools are shared instead since M56
+// (testdata/translate/shared_captures.go); other Copy types stay
+// rejected without //gbc:shared.
 
 import "fmt"
 
-func counter() (func(), func() int) {
-	n := 0
+type point struct{ x, y int }
+
+func counter() (func(), func() float64) {
+	n := 0.0
 	inc := func() {
-		n++ // CANNOT "n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 17)"
+		n++ // CANNOT "n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 22)"
 	}
-	get := func() int {
-		return n // CANNOT "n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 14)"
+	get := func() float64 {
+		return n // CANNOT "n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 19)"
 	}
 	return inc, get
 }
 
 func stored() {
-	n := 0
+	p := point{}
 	fs := []func(){func() {
-		n++ // CANNOT "n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 28)"
+		p.x++ // CANNOT "p is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 33)"
 	}}
 	fs[0]()
-	fmt.Println(n)
+	fmt.Println(p)
 }
 
 func changedLater() {
-	n := 1
-	var fs []func() int
-	fs = append(fs, func() int {
+	n := int8(1)
+	var fs []func() int8
+	fs = append(fs, func() int8 {
 		return n // CANNOT "Go shares the variable, GBC would give the literal its own copy"
 	})
 	n = 5
@@ -39,11 +44,11 @@ func changedLater() {
 }
 
 func inLoop() {
-	total := 0
+	total := 0.0
 	var fs []func()
 	for i := 0; i < 3; i++ {
 		fs = append(fs, func() {
-			total += i // CANNOT "total is captured by a function literal created in a loop and changed in it: Go's closures share the variable, GBC would give each its own copy"
+			total += float64(i) // CANNOT "total is captured by a function literal created in a loop and changed in it: Go's closures share the variable, GBC would give each its own copy"
 		})
 	}
 	for j := range fs {
@@ -52,14 +57,24 @@ func inLoop() {
 }
 
 func goroutine() {
-	m := 0
+	m := [2]int{}
 	done := make(chan bool)
 	go func() {
-		m += 2 // CANNOT "m is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 62)"
+		m[0] += 2 // CANNOT "m is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 67)"
 		done <- true
 	}()
 	<-done
 	fmt.Println(m)
+}
+
+func nested() func() func() float32 {
+	count := float32(0)
+	return func() func() float32 {
+		return func() float32 {
+			count++ // CANNOT "count is captured by a function literal created inside another function literal (each call creates one) and changed in it"
+			return count
+		}
+	}
 }
 
 func main() {
@@ -70,4 +85,5 @@ func main() {
 	changedLater()
 	inLoop()
 	goroutine()
+	_ = nested()
 }

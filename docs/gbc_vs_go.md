@@ -462,21 +462,31 @@ func main() {
 * A closure that escapes (returned, stored, started with `go`) **owns**
   its environment (`*func`): captures are moved or copied in, so the
   enclosing function and other closures don't see its updates, where
-  Go's do. Go code that would observe the difference is rejected: a
-  captured variable that is changed (in the closure, or after it is
-  created) while other code also uses it, such as two closures returned
-  together that share a counter, or a stored closure whose update the
-  function reads afterwards:
+  Go's do. Since M56 a captured integer or bool that changes while other
+  code also uses it is shared instead, as Go shares it: it becomes an
+  atomic behind a counted handle (`arc[atomic.Int64]`), and each owning
+  closure or goroutine gets a handle of its own
+  (`0046-shared-captures.md`):
 
   ```go
   n := 0
   fs := []func(){func() { n++ }}
   fs[0]()
-  fmt.Println(n)
+  fmt.Println(n) // 1, as in Go
+  ```
+
+  A captured variable of another Copy type (a float, a struct) in that
+  situation is rejected:
+
+  ```go
+  x := 0.5
+  fs := []func(){func() { x *= 2 }}
+  fs[0]()
+  fmt.Println(x)
   ```
 
   ```
-  main.go:7:26: error[translate]: cannot translate: n is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 9): Go shares the variable, GBC would give the literal its own copy; keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)
+  main.go:7:26: error[translate]: cannot translate: x is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 9): Go shares the variable, GBC would give the literal its own copy; keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)
   ```
 
   A closure that keeps the variable to itself (a generator's counter)

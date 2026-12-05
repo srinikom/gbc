@@ -175,7 +175,7 @@ func (t *translator) genGlobals(f *ast.File) {
 		for _, id := range t.uses[v] {
 			if t.fileIndex(id.Pos()) == fi {
 				usesAtomic = true
-				t.genAtomicUse(ap, id)
+				t.genAtomicUse(ap, id, id.Name)
 			}
 		}
 		if t.fileIndex(v.Pos()) == fi {
@@ -228,8 +228,9 @@ func (t *translator) genGlobals(f *ast.File) {
 	}
 }
 
-// genAtomicUse rewrites one use of an atomic global.
-func (t *translator) genAtomicUse(ap *atomicPlan, id *ast.Ident) {
+// genAtomicUse rewrites one use of an atomic global or shared capture
+// (sharedcaptures.go); name is the handle the use goes through.
+func (t *translator) genAtomicUse(ap *atomicPlan, id *ast.Ident, name string) {
 	t.handled[id] = true
 	var n ast.Node = id
 	for {
@@ -238,12 +239,6 @@ func (t *translator) genAtomicUse(ap *atomicPlan, id *ast.Ident) {
 			continue
 		}
 		break
-	}
-	conv := func(s string) string {
-		if ap.sconv != "" {
-			return ap.sconv + "(" + s + ")"
-		}
-		return s
 	}
 	pre, post := "", ")"
 	if ap.sconv != "" {
@@ -262,29 +257,31 @@ func (t *translator) genAtomicUse(ap *atomicPlan, id *ast.Ident) {
 				d = "-1"
 			}
 		}
-		t.replaceNode(p, id.Name+".Add("+d+")")
+		t.replaceNode(p, name+".Add("+d+")")
 		return
 	case *ast.AssignStmt:
 		if len(p.Lhs) == 1 && p.Lhs[0] == n {
 			switch p.Tok {
 			case token.ASSIGN:
-				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), id.Name+".Store("+pre)
+				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), name+".Store("+pre)
 				t.wrapNode(p.Rhs[0], "", post, lvClone+2)
 			case token.ADD_ASSIGN:
-				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), id.Name+".Add("+pre)
+				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), name+".Add("+pre)
 				t.wrapNode(p.Rhs[0], "", post, lvClone+2)
 			case token.SUB_ASSIGN:
-				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), id.Name+".Add(-"+pre+"(")
+				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), name+".Add(-"+pre+"(")
 				t.wrapNode(p.Rhs[0], "", ")"+post, lvClone+2)
 			default:
+				// the operand keeps its own rewrites (it may read the
+				// variable too)
 				op := strings.TrimSuffix(p.Tok.String(), "=")
-				load := id.Name + ".Load()"
-				t.replaceNode(p, fmt.Sprintf("%s.Store(%s %s %s)", id.Name, load, op, conv("("+t.srcOf(p.Rhs[0])+")")))
+				t.replaceRange(p.Pos(), p.Rhs[0].Pos(), fmt.Sprintf("%s.Store(%s.Load() %s %s(", name, name, op, pre))
+				t.wrapNode(p.Rhs[0], "", ")"+post, lvClone+2)
 			}
 			return
 		}
 	}
-	load := id.Name + ".Load()"
+	load := name + ".Load()"
 	if ap.conv != "" {
 		load = ap.conv + "(" + load + ")"
 	}

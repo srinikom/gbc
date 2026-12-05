@@ -8,7 +8,16 @@ tasks:
       - "a Go-syntax run fixture `// gocompat` (testdata/run/shared_capture_atomic.go) with the same shapes: TestRunFixtures and TestGoCompat green"
       - "testdata/translate/fail/capture_copy.go: integer cases removed (now accepted), float/struct cases kept; a fail fixture for the unsupported uses (&n, n, err = f(), parameter, returned iterator) with messages naming the variable"
       - "make tsan (or sanitize) RUN for the run fixture clean; gofmt, go vet ./..., roadmap check, go test ./internal/translate green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/sharedcaptures.go (plan + generation; handles cloned per copying literal, nested literals clone the outer handle), capturecopy.go collects rejections (capRejects) and treats an enclosing function literal like a loop (found while writing the fixture: a closure created inside a returned literal copied a counter the outer literal changed; Go 22 23, GBC would print 12 21), globals.go genAtomicUse takes the handle name and keeps the operand's rewrites in op= forms"
+      - "TestTranslateRun/shared_captures and TestTranslateReport/shared_captures (counter pair, stored closures with -- and *=, loop closures, goroutine with bool and int32, nested returned literals, wg.Go and a borrowing closure next to an owning one): PASS; output equals go run (counter 2, stored 12, loop 6, goroutine true 2, nested 22 23, scoped 13)"
+      - "testdata/run/shared_capture_atomic.go (// gocompat; owning closures, loop, four goroutines handing a token, wg.Go, nested literals, a closure panicking and recovered): go test ./internal/driver -run 'TestRunFixtures/shared_capture_atomic|TestGoCompat/shared_capture_atomic' PASS (user and threads runtimes)"
+      - "TestTranslateFail/capture_copy (float, struct, array, int8, float32 nested cases) and TestTranslateFail/shared_capture_uses (&n, n, err = ..., range assignment, parameter, returned iterator, a, b := ...): PASS"
+      - "make tsan RUN='TestRunFixtures/shared_capture_atomic': ok; make sanitize RUN='TestRunFixtures/shared_capture_atomic': ok"
+      - "go test ./internal/translate (full, before the fixture goldens): only the new fixtures' missing goldens failed; after -update the targeted runs PASS; gofmt clean, go vet ./... clean, genroadmap -check ok; go test ./internal/gosrc: result in the next commit's log entry; full make check: coordinator, on merge"
   - id: T2
     description: "//gbc:shared on a Copy-typed local that is not an integer or bool (0046 decision 3): arc(mutex(value)); each statement that uses a handle locks it once (`_g := h.LockChecked()`, uses become (*_g), `_g.Unlock()` after, not after return/branch), a use with no hoist point locks for its expression; copying literals get cloned handles as in T1; `//gbc:shared sync` the same; on integers and bools the directive selects T1's lowering. The capture-copy rejection names the directive. -explain lists the directive on a variable with the lock wording (not the cell wording) when it lowers to a mutex."
     deps: [T1]

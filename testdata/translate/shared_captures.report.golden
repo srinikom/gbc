@@ -1,0 +1,15 @@
+GBC decisions:
+  shared_captures.go:14: func counter() (*func(), *func() int)
+  shared_captures.go:21: func stored()
+  shared_captures.go:32: func inLoop()
+  shared_captures.go:44: func goroutine()
+  shared_captures.go:57: func nested() *func() *func() int
+  shared_captures.go:68: func scoped()
+  shared_captures.go:81: func main()
+  shared_captures.go:96: func _new_atomic_Bool(v bool) atomic.Bool
+  shared_captures.go:96: func _new_atomic_Int32(v int32) atomic.Int32
+  shared_captures.go:96: func _new_atomic_Int64(v int64) atomic.Int64
+  shared_captures.go:96: func _new_atomic_Uint32(v uint32) atomic.Uint32
+  shared_captures.go:96: func _new_atomic_Uint64(v uint64) atomic.Uint64
+
+ok: translates with no directives needed

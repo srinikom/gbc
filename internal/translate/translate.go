@@ -416,6 +416,9 @@ type translator struct {
 	flagPtrs       map[*types.Var]string       // results of flag.String and the other flag constructors, by the constructor name (flagptr.go)
 	flagBound      map[*types.Var]string       // variables flag.StringVar and the other XxxVar bind, by the function name
 	handledFlag    map[ast.Expr]bool           // initializers genFlagPtrs rewrote
+	capRejects     map[*types.Var][]capReject  // capture-copy rejections (capturecopy.go)
+	sharedCaps     map[*types.Var]*sharedCap   // captured locals shared through arc handles (sharedcaptures.go)
+	sharedCapOrder []*types.Var                // their keys, in source order
 	closerDefers   map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir     map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors    map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
