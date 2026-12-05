@@ -192,7 +192,12 @@ func (t *translator) genCloser(f *ast.File) {
 	for _, c := range t.closers {
 		if t.fileIndex(c.spec.Pos()) == fi {
 			st := c.spec.Type.(*ast.StructType)
-			t.insertAt(st.Fields.Closing, "\t"+c.field+" bool // //gbc:closer: Close has run\n")
+			fieldLine := "\t" + c.field + " bool // //gbc:closer: Close has run\n"
+			if t.fset.Position(st.Fields.Closing).Column > 1 {
+				// struct{ name string } on one line: the field needs its own
+				fieldLine = "\n" + fieldLine
+			}
+			t.insertAt(st.Fields.Closing, fieldLine)
 		}
 		if t.fileIndex(c.close.Pos()) != fi {
 			continue
