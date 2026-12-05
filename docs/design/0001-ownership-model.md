@@ -2,28 +2,44 @@
 
 Status: accepted for milestone 1–3. Later proposals may extend it.
 
-GBC accepts a subset of Go syntax (parsed with the standard `go/parser`) and
-gives it Rust-style ownership semantics. Programs are compiled to C and linked
-against a tiny runtime with no garbage collector. **GBC is not a drop-in Go
-compiler**: aliasing, nil-able owning pointers, value receivers and several
-library features behave differently, as documented below.
+GBC gives Go programs Rust-style ownership semantics. Programs are
+compiled to C and linked against a tiny runtime with no garbage
+collector. **GBC is not a drop-in Go compiler**: aliasing, owning
+pointers and several library features behave differently, as documented
+below and in `gbc_vs_go.md`.
+
+You write Go (since M53; `0040-go-source-mode.md`). gbc infers, for
+every value, who owns it and where it is borrowed, and lowers the
+package to GBC: Go's syntax plus the borrow types below (`ref[T]`,
+`mut[T]`, `view[T]`, ...). The rules in this document are the rules of
+that lowered form, which the type and borrow checker verifies. Each
+section says how Go source maps onto it; `gbc translate` and `-explain`
+show the inferred types, and `//gbc:` directives (`docs/directives.md`)
+state what the inference cannot decide. GBC syntax itself is written
+only in `//go:build gbc` escape-hatch files (README.md, "GBC syntax:
+the escape-hatch dialect").
 
 ## 1. Types and their ownership properties
 
-| Type | Meaning | Copy? | Needs cleanup? | Zero value |
-|------|---------|-------|----------------|------------|
-| `bool`, ints, `float64`, `byte`, `rune` | scalars | yes | no | 0 |
-| `string` | owned, immutable UTF-8 bytes | **no** | yes (if heap) | `""` |
-| `[]T` | owned growable buffer (ptr, len, cap) | **no** | yes | `nil` |
-| `[N]T` | inline array | if `T` is Copy | if `T` needs it | zeroed |
-| `*T` | **owning** heap box, nil-able | **no** | yes | `nil` |
-| `ref[T]` | shared borrow of a `T` | yes | no | none (must assign) |
-| `mut[T]` | exclusive borrow of a `T` | **no** (reborrowed at call sites) | no | none |
-| `view[T]` | shared borrowed window of elements (`s[a:b]`, see 0003) | yes | no | none |
-| `mutview[T]` | exclusive borrowed window (`mut(s[a:b])`, see 0003) | **no** (reborrowed at call sites) | no | none |
-| `func(P) R` | borrowing closure / function value (see 0004) | **no** (reborrowed at call sites) | no | none |
-| `*func(P) R` | owning closure with a heap environment (`&func…`, see 0004) | no | yes (captures, environment) | `nil` |
-| `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` |
+| Type | Meaning | Copy? | Needs cleanup? | Zero value | In Go source |
+|------|---------|-------|----------------|------------|--------------|
+| `bool`, ints, `float64`, `byte`, `rune` | scalars | yes | no | 0 | the same |
+| `string` | owned, immutable UTF-8 bytes | **no** | yes (if heap) | `""` | `string`; a copy Go makes is an exact clone |
+| `[]T` | owned growable buffer (ptr, len, cap) | **no** | yes | `nil` | `[]T` variables, fields, results |
+| `[N]T` | inline array | if `T` is Copy | if `T` needs it | zeroed | the same |
+| `*T` | **owning** heap box, nil-able | **no** | yes | `nil` | `&T{...}`, `new(T)`, `*T` variables, fields and results |
+| `ref[T]` | shared borrow of a `T` | yes | no | none (must assign) | a `*T` parameter or receiver only read; `&x` |
+| `mut[T]` | exclusive borrow of a `T` | **no** (reborrowed at call sites) | no | none | a `*T` parameter or receiver written through; `&x` written through |
+| `view[T]` | shared borrowed window of elements (`s[a:b]`, see 0003) | yes | no | none | a `[]T` parameter only read; `s[a:b]` |
+| `mutview[T]` | exclusive borrowed window (`mut(s[a:b])`, see 0003) | **no** (reborrowed at call sites) | no | none | a `[]T` parameter whose elements are written |
+| `func(P) R` | borrowing closure / function value (see 0004) | **no** (reborrowed at call sites) | no | none | a function literal that does not escape |
+| `*func(P) R` | owning closure with a heap environment (`&func…`, see 0004) | no | yes (captures, environment) | `nil` | a function literal that escapes (returned, stored, `go`) |
+| `struct{...}` | aggregate | iff all fields Copy and no `Drop` | iff any field needs it or has `Drop` | zeroed, unless it has `Drop` | the same |
+
+A directive pins what the inference would otherwise decide:
+`//gbc:param x=MODE` and `//gbc:recv` for parameters and receivers,
+`//gbc:result borrows(x)` for a `*T` or `[]T` result that points into
+an argument (otherwise an owning box or an owned slice).
 
 Types may be declared at package level or, since M38, in any block
 (docs/design/0033-go-language-gaps.md decision 1): a local type is an
@@ -49,7 +65,11 @@ type of a local variable, a parameter, a receiver, or a function result, and
 parameters, `type Iter[a lifetime] struct{ s view[int, a] }`. They may not be
 stored in arrays, slices, maps, boxes, owned interfaces or other references
 (rejected with an `unsupported` diagnostic); neither may borrowing structs.
-Lifetime annotations are described in `0008-lifetimes.md`.
+Lifetime annotations are described in `0008-lifetimes.md`. In Go
+source, a pointer to a local or an element cannot be stored in a slice,
+a map or a box, and a struct whose pointer or slice fields borrow is
+marked `//gbc:borrows`; its lifetime is inferred (one per struct;
+independent lifetimes are queued as M55).
 
 ## 2. Moves
 
@@ -65,8 +85,16 @@ re-initializes it.
   the same way.
 * Moving out of a borrow (`*r`, `r.f`) or a slice/array element (`s[i]`) is
   rejected. Use `take(place)` which moves the value out and leaves the zero
-  value behind (only for zeroable types).
-* `clone(x)` performs an explicit deep copy for types without `Drop`.
+  value behind (only for zeroable types); in Go source, `//gbc:take` above
+  the statement.
+* `clone(x)` performs an explicit deep copy for types without `Drop`. gbc
+  inserts it where Go copies and the copy is exact (strings, structs of
+  such values); where it is not (a slice, map or box another name keeps
+  using), the program is rejected unless `//gbc:clone` accepts the
+  difference.
+* In Go source a string or struct passed by value is copied as Go copies
+  it; `//gbc:move` makes the statement move it instead, so a later use
+  is `use of moved value`.
 * `p = append(p, ...)` where both sides are the *same place* is an in-place
   append: it is a mutation of `p` (allowed through `mut[[]T]`), not a move.
   Any other `append(s, ...)` moves `s`.
@@ -75,7 +103,8 @@ re-initializes it.
 
 * `&x` creates a shared borrow `ref[T]`; `mut(x)` creates an exclusive borrow
   `mut[T]`. `&T{...}` and `new(T)` are *allocations*, not borrows; they
-  produce an owning `*T`.
+  produce an owning `*T`. In Go source `&x` is either, as the code uses
+  it, and so is passing a variable to a `*T` or `[]T` parameter.
 * Any number of shared borrows **or** one exclusive borrow may be live for an
   overlapping place. Places overlap if one is a prefix of the other; distinct
   struct fields are disjoint; slice/array elements are conservatively treated as
@@ -92,7 +121,10 @@ re-initializes it.
 * Passing a `mut[T]` variable as an argument implicitly reborrows it, so the
   variable can be used again after the call. Assigning it moves it.
 * Methods: receivers are `T` (by value: copy or move), `ref[T]` or `mut[T]`.
-  Calls auto-borrow and auto-dereference the receiver. A `*T` receiver is
+  Calls auto-borrow and auto-dereference the receiver. In Go source a
+  pointer receiver is `mut[T]` or `ref[T]` (inferred, or `//gbc:recv`);
+  a value receiver is borrowed, so a method that consumes its receiver
+  needs the escape-hatch dialect. In GBC syntax a `*T` receiver is
   rejected with a suggestion to use `mut[T]`.
 
 ### Returned references
@@ -106,6 +138,8 @@ only from the arguments whose types carry the result's lifetimes):
   local, a by-value parameter, or the contents of an owned box is rejected.
 * In the caller, the result is assumed to borrow from **every** reference
   argument, so those borrows stay live as long as the result is used.
+* In Go source, `//gbc:result borrows(x)` (or `borrows(x, y)`) on the
+  function says which parameters a pointer or slice result borrows.
 
 ## 4. Cleanup (destruction)
 
@@ -115,7 +149,9 @@ only from the arguments whose types carry the result's lifetimes):
 * Destruction is recursive: a struct destroys its fields in declaration order
   after running its `Drop` method (if any); a slice destroys elements then frees
   its buffer; a box destroys its contents then frees itself.
-* A user type may define `func (x mut[T]) Drop()`. It runs exactly once, when
+* A user type may define `func (x mut[T]) Drop()` (in Go source,
+  `func (x *T) Drop()` marked `//gbc:drop`; a `Close` method marked
+  `//gbc:closer` becomes the destructor too). It runs exactly once, when
   the value is destroyed. Calling `Drop` explicitly is rejected. Types with
   `Drop` are not zeroable (`var x T` leaves `x` uninitialized) and cannot be
   partially moved.
@@ -151,7 +187,10 @@ only from the arguments whose types carry the result's lifetimes):
 
 interface map keys and moving values out
 of maps (maps: 0007-maps.md), recursive closures, mutable package-level variables (globals
-are read-only after initialization: 0013-packages.md), third-party modules,
+are read-only after initialization: 0013-packages.md; in Go source an
+integer global becomes an atomic, and another needs a `sync.Mutex`
+declared before it), third-party modules (compiled from source since
+M50),
 `unsafe`, cgo, reflection,
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are
@@ -164,8 +203,9 @@ been added.
 
 ## 7. Divergences from Go to be aware of
 
-* `*T` is an owning pointer: `p2 := p` moves; two `*T` never alias.
-* Strings are move-only (use `clone`); `s[a:b]` copies.
+* `*T` is an owning pointer: `p2 := p` moves; two `*T` never alias (in
+  Go source, sharing needs `//gbc:shared` on the type).
+* Strings are move-only (gbc clones where Go copies); `s[a:b]` copies.
 * `for i, v := range s` holds a shared borrow of `s` for the whole loop, so
   the loop body may not modify `s`. `for i := range s` does not borrow.
 * `println` writes to stderr (as in Go); `fmt.Println/Printf/Print` write to
@@ -174,6 +214,9 @@ been added.
 * Integer overflow wraps (two's complement), as in Go.
 * Owning closures (`&func`) capture by move/copy: the enclosing function does
   not see their updates. Borrowing closures (`func`) share variables as in Go.
+  (In Go source an escaping function literal becomes an owning closure;
+  gbc does not yet reject Go code that observes the difference:
+  `gbc_vs_go.md` section 6.)
 * Owned interface values are made only from boxes (`&T{...}`), never from
   plain values (since M17 booleans, numbers and strings are boxed
   implicitly, 0019); type assertions borrow (`x.(T)` is a `ref[T]`), and
@@ -184,32 +227,70 @@ been added.
 
 ## Accepted examples
 
-```go
-func length(s ref[[]int]) int { return len(*s) }
+Go source; `gbc translate` shows the modes it infers:
 
-func push(s mut[[]int], v int) { *s = append(*s, v) }
+```go
+package main
+
+import "fmt"
+
+func length(s *[]int) int { return len(*s) } // s ref[[]int]: only read
+
+func push(s *[]int, v int) { *s = append(*s, v) } // s mut[[]int]: written
 
 func main() {
 	xs := []int{1, 2}
-	push(mut(xs), 3)
+	push(&xs, 3)
 	fmt.Println(length(&xs)) // 3
-	ys := xs                  // move
+	ys := xs                 // a move: xs is not used again
 	fmt.Println(len(ys))
 }
 ```
 
+```
+$ gbc translate .
+GBC decisions:
+  main.go:5: func length(s ref[[]int]) int
+  main.go:7: func push(s mut[[]int], v int)
+  main.go:9: func main()
+
+ok: translates with no directives needed
+```
+
 ## Rejected examples
 
+Each is a `main.go` that `go` accepts; the error is gbc's.
+
 ```go
-a := []int{1}
-b := a
-fmt.Println(len(a)) // error[move]: use of moved value: a
+	a := []int{1}
+	b := a
+	fmt.Println(len(a), len(b))
+```
 
-r := &xs
-xs = append(xs, 4)  // error[borrow]: cannot assign to xs because it is borrowed
-fmt.Println(len(*r))
+```
+main.go:8:14: error[translate]: cannot translate: a is used after it was moved (at line 7); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 7 to copy here, which changes behavior if a copy is modified)
+```
 
-func bad() ref[int] { x := 1; return &x } // error[lifetime]
+```go
+	xs := []int{1, 2, 3}
+	r := &xs
+	xs = append(xs, 4)
+	fmt.Println(len(*r))
+```
+
+```
+main.go:8:2: error[translate]: cannot translate: cannot assign to xs because it is borrowed; a view or borrow of xs is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+```go
+func newInt() *int {
+	x := 1
+	return &x // Go moves x to the heap; GBC rejects it
+}
+```
+
+```
+main.go:7:9: error[translate]: cannot translate: cannot use &x (type ref[int]) as type *int in return statement; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
 ```
 
 ## Unresolved questions
