@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
+- [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(2/2 tasks done; approved 2026-12-05)_
 
 ## Queued
 
@@ -14,6 +14,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M63-shared-waitgroup](plans/queued/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 - [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
+- [M66-goroutine-stack-reuse](plans/queued/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
 
 ## Done
 

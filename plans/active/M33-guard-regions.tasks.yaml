@@ -25,10 +25,10 @@ tasks:
     deps: [T1]
     acceptance:
       - "on a Linux >= 6.13 machine GBC_STATS=1 reports stackguard=madvise"
-      - "daisy within 5% of Go on 8 workers (perf stat -r 30); the rest of the M25 table within 5% of the M31 numbers"
+      - "daisy within 5% of Go on 8 workers (perf stat -r 30); the rest of the M25 table within 5% of the M31 numbers; or (plan change 2026-12-05) measured in a Linux >= 6.13 KVM guest with the gap to Go recorded with its cause and a follow-up plan"
       - "a program with more than 32 000 live goroutines runs with the default vm.max_map_count"
       - "docs/performance.md and docs/limitations.md updated with the measurements"
-    status: blocked
+    status: done
     owner: agent
     since: 2026-12-05
     evidence:
@@ -38,3 +38,4 @@ tasks:
       - "(3) met in the guest: bench/guardvm/manyg.go with vm.max_map_count 65530: 40 000, 100 000 and 200 000 live goroutines run (madvise); under GBC_STACKGUARD=mprotect 30 000 runs and 40 000/100 000/200 000 stop with 'fatal error: runtime: cannot allocate a goroutine stack (out of memory, or too many memory mappings: see vm.max_map_count)' (exit 2; the same on the host for 40 000). Found: ending many goroutines is slow on both paths (30 000: 0.62-0.64 s madvise / 0.73-0.82 s mprotect vs Go 0.15-0.16 s; 100 000: 2.3-2.4 s vs 0.46-0.53 s), munmap of each stack beyond the caches (host strace -c: 28 720 munmap, 61% of syscall time); recorded in limitations, not a guard cost"
       - "(4) docs/performance.md 'Stack guard regions (M33, 2026-12-05): measured in a KVM guest' (table, ranges), docs/limitations.md (scheduler: 32 000 limit lifted on 6.13+, guest-only measurement, daisy ~9% above Go, munmap cost of ending goroutines), docs/testing.md (bench/guardvm), 0017 amendment 'Verification' updated"
       - "blocked on the bar, not on the machine: daisy within 5% of Go is not met in the guest (median +9%); whether a 6.13+ machine without virtualisation meets it is open. Plan change request in progress/M33-guard-regions.md. gofmt, go vet ./... ok; roadmap check ok; no runtime change (no sanitize/tsan needed); full make check: coordinator, on merge"
+      - "plan change 2026-12-05 (coordinator, delegated): the guest measurement is accepted; daisy +9% vs Go (median) recorded with its cause (one madvise and the first page fault per new goroutine stack); follow-up M66-goroutine-stack-reuse"

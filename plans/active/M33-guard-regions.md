@@ -77,3 +77,4 @@ operating systems or architectures.
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | T2: measured in a Linux 6.15.11 KVM guest (no bare-metal 6.13+ machine available); daisy within 5% of Go not met (median +9%), accepted with the gap recorded and follow-up M66 queued; other acceptance items met in the guest | the human's delegation of 2026-12-05 (coordinator) |
