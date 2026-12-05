@@ -207,7 +207,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   form (M50 T7): it needs a `gbc`-tagged twin in a fork of the module.
 * Go ecosystem (M50 T11-T14, docs/ecosystem.md): of the 57 packages
   in the 28-module corpus, 3 compile and 1 needs only hints (after M41,
-  M56 and M61, 2026-12-05). The blockers are missing standard-library packages
+  M56, M61 and M42, 2026-12-05; `reflect` blocks 7, waiting on
+  `New`/`MakeMap`/setters). The blockers are missing standard-library packages
   (`bytes`, `math/bits`, `encoding/base64`, `regexp`, ...), `reflect`,
   and the translator rejections the report names (after M61:
   borrowing structs, package variables written after initialization,

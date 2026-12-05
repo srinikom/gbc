@@ -191,7 +191,8 @@ are read-only after initialization: 0013-packages.md; in Go source an
 integer global becomes an atomic, and another needs a `sync.Mutex`
 declared before it), third-party modules (compiled from source since
 M50),
-`unsafe`, cgo, reflection,
+`unsafe`, cgo, reflection other than the read-only `reflect` of 0038
+(M42; it backs `encoding/json`, `encoding/xml` and `text/template`),
 3-index slices and `cap` of views (sub-slicing is supported as borrowing, see
 0003-slice-views.md; string slicing copies), method expressions (`T.M`; method values are
 supported, 0006-method-values.md), interface

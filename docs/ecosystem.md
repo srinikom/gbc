@@ -212,6 +212,41 @@ became borrows, a borrowed value converted to `any` ("an owned interface value c
 made from a reference"), `sync.Once`, and sub-slices assigned to owned
 slices.
 
+## M42 re-run (reflection and encoding)
+
+Run of 2026-12-05 on M42 T8 (read-only `reflect`, `encoding/json`
+and v2, `encoding/xml`, `text/template`) over main 971d55c, 57
+packages in 28 modules; `ecosystem/manifest.txt` was rewritten from it
+(`-update-ecosystem`; it also records moves caused by the milestones
+merged since the M61 re-run):
+
+| Status | Packages |
+|---|---|
+| ok | 3 (as after M61) |
+| needs-hints | 1 (`golang.org/x/mod/semver`) |
+| blocked:translate | 25 |
+| blocked:borrowing-struct | 8 |
+| blocked:reflect | 7 |
+| blocked:global-mutation | 5 |
+| blocked:pkg:math/big | 2 |
+| blocked:pkg:html, pkg:database/sql/driver, pkg:crypto/ed25519, pkg:archive/zip, stdlib:flag.Usage, waitgroup | 1 each |
+
+`blocked:reflect` went from 10 packages to 7 and the reflect errors of
+the blocker report from 219 (13 packages, T12) to 40 (9 packages,
+their tests included): calls of the read-only subset (`TypeOf`,
+`ValueOf`, `Kind`, `Field`, `Elem`, `Index`, `Len`, tags, ...) now
+translate. Moved off `reflect`: `spf13/pflag` (to `translate`),
+`samber/lo` and `samber/lo/it` (to `global-mutation`); tests of
+`dustin/go-humanize` (to `pkg:math/big`) and of `sergi/go-diff` (to
+`unsafe`). What still blocks the 7 packages (`BurntSushi/toml` and four of its
+packages, `mitchellh/mapstructure`, `google/go-querystring/query`)
+is what M42 does not provide: `reflect.New` (38 uses), `MakeMap` (12),
+`Zero` (9), `MakeSlice` (8), the setters (`Set`, `SetInt`,
+`SetMapIndex`, ...: the "decision needed (soundness)" on a mutable
+`Value`, progress/M42-reflection-encoding.md) and type constructors
+(`SliceOf`, `MapOf`, `PointerTo`, ...); in tests, `reflect.DeepEqual`
+(91 uses).
+
 ## Blocker report (T12)
 
 Every error of every package is counted here, not just the first.

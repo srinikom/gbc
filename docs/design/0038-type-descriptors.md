@@ -1,9 +1,14 @@
 # 0038 — Struct tags, type descriptors, encoding and templates
 
-Status: accepted (M42, 2026-11-21); amended 2026-12-05 (delegated by the
-human): a public read-only `reflect` (section "Amendment"). Implemented:
-decision 1 (M42 T1), A5 (T2), A1-A2 (T3), decision 4 encoding (T4)
-and decoding on A3 (T5). Builds on 0001, 0005 (interfaces and `any`),
+Status: implemented (M42, 2026-12-05); accepted 2026-11-21, amended
+2026-12-05 (delegated by the human): a public read-only `reflect`
+(section "Amendment"). Implemented: decision 1 (M42 T1), A5 (T2), A1-A2
+(T3), decision 4 encoding (T4) and decoding on A3 (T5), json/v2 and
+slog's JSON values (T6), decision 5 `encoding/xml` (T7), decision 6
+`text/template` with A6 (T8). Not provided: A4 (public setters,
+"decision needed (soundness)", progress/M42-reflection-encoding.md
+Blockers), `Funcs` and the `call` builtin of decision 6 (no reflective
+calls; docs/limitations.md). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
 ## Motivation

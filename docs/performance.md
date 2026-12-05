@@ -948,3 +948,11 @@ with `size`: 246 KB text / 4.2 KB data before, 424 KB / 12.7 KB after
 form is computed when the attribute is made, before the handler is
 known, so a value of another type is also marshalled (once) when only a
 text handler logs it.
+
+M42 T8: a program linking `text/template` also gets per-type method
+tables and thunks for template methods. `testdata/run/text_template.go`
+built with `gbc build` (default flags): 655 KB text / 22.6 KB data (`go build`
+of the same program: 2.8 MB / 67.5 KB). Templates are executed by
+walking the parse tree; every value read rebuilds its path from the
+root (a field chain costs one step per read), and method results are
+kept in a per-execution list until `Execute` returns. Not benchmarked.

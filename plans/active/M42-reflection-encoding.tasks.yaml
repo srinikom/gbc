@@ -128,5 +128,12 @@ tasks:
       - "ecosystem corpus re-run; blocked:reflect change reported in docs/ecosystem.md"
       - "make check and make sanitize green; FuzzTranslate 120 s clean"
       - "0038 Status implemented (M42); 0001, 0014, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "ecosystem: GBC_ECOSYSTEM=1 go test ./internal/gosrc -run TestEcosystem -update-ecosystem: ok; manifest rewritten; blocked:reflect 10 -> 7 packages, reflect errors 219 (13 packages, T12) -> 40 (9); what still blocks (New, MakeMap, Zero, MakeSlice, setters, type constructors; DeepEqual in tests) reported in docs/ecosystem.md 'M42 re-run'"
+      - "FuzzTranslate: go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS (38670 execs); FuzzTemplate 120 s PASS (T8)"
+      - "go test ./internal/driver (whole package, once): ok, 1480 PASS, 0 FAIL, 4 SKIP (930.6 s); GBC_GOBYEXAMPLE=all go test ./internal/gosrc ./internal/types: ok; go test ./stdlib/... ./internal/translate ok (T8); make sanitize for the M42 fixtures and differentials: ok (T7, T8); gofmt, go vet ./..., roadmap check clean; full make check: coordinator, on merge"
+      - "docs: 0038 Status implemented (M42); 0001, 0014, gbc_vs_go, docs/limitations.md, docs/performance.md, docs/testing.md (T8), docs/ecosystem.md updated"
+      - "commit: M42-reflection-encoding/T9 (see git log)"
