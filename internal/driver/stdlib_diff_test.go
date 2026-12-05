@@ -1359,7 +1359,7 @@ func TestStdDifferentialFmt(t *testing.T) {
 				for _, v := range "dxXobcqUv" {
 					intF = append(intF, pre+string(v))
 				}
-				for _, v := range "fegv" {
+				for _, v := range "fegvEG" {
 					floatF = append(floatF, pre+string(v))
 				}
 				for _, v := range "sqxXv" {

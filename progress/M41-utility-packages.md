@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag) done. Next: T9 (log); T4 (regexp) is taken after T5-T11 for its size.
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T11 (fmt %E %G %p) done. Next: T9 (log); T4 (regexp) is taken after T5-T11 for its size.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -42,3 +42,4 @@
 - T6: math/rand and v2 from Go's source; translator gaps met: a mutex global inferred from writes does not see writes made by method calls on the guarded global (used a //gbc:guards struct instead); type assertions borrow shared only; generic conversions T(x)/uint64(n) over integer type sets unsupported.
 - T7: math.Modf/Pow10, io.ReadFull/ReadAtLeast (the only io change: additions), runtime.GOOS/GOARCH (variables), strings.Reader and strings.Replacer; matched Go first time after ownership fixes (strings parameters are borrows: //gbc:param s=own where kept).
 - T8: flag in Go (Go's parsing, errors and usage text) with a gbc-tagged Ptr[T] over arc[mutex[T]]; translator lowering in internal/translate/flagptr.go (*p -> Get/Set, XxxVar(&v) -> v.Share(), bound v -> handle) with reports for other uses; Go by Example command-line-flags and -subcommands match Go. Note: Go evaluates `*i` in `Println(f(), *i, g())` after the calls (unspecified order); the test avoids relying on it.
+- T11 (taken before T9-T10: independent and small): %E/%G and %p; operand-role markers in fmtCall were letters ('E' marked the %w operand), now constants.

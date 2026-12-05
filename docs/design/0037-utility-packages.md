@@ -267,7 +267,12 @@ decisions above change as follows; the rest stands.
   `time.Duration` and `fmt.Stringer` like Go; struct values wait for
   M42 descriptors (printed with `%+v`).
 * **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
-  reference-like values only).
+  reference-like values only). *As implemented (T11):* `%p` takes a
+  box, reference, `rc`/`arc`, slice or view (its elements), map or
+  channel, with Go's flags (`%#p` drops `0x`, width, `-`); nil prints
+  `0x0`. A function value is rejected (it has no single address in
+  GBC). In a constant format any other operand is a compile error; a
+  run-time format prints `%!p(...)`.
 
 Accepted example (Go source; what `go run` prints, which GBC must
 print):

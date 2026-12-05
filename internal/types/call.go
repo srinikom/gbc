@@ -876,6 +876,17 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 // Printable reports whether fmt can format values of type t.
 func Printable(t *Type) bool { return printable(t, map[*TypeName]bool{}) }
 
+// PointerLike reports whether %p formats t: the address of a box, a
+// reference or handle, the elements of a slice or view, a map or a
+// channel (Go's %p operands, functions excepted).
+func PointerLike(t *Type) bool {
+	switch Under(t).Kind {
+	case Box, Ref, MutRef, Rc, Arc, Chan, Slice, View, MutView, Map:
+		return true
+	}
+	return false
+}
+
 // printable is Printable with a guard for recursive types (a revisited
 // type is assumed printable: it depends only on its other components).
 func printable(t *Type, seen map[*TypeName]bool) bool {
@@ -918,7 +929,7 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 	c.info.Types[e.Fun] = TV{Mode: FuncMode, Type: TInvalid}
 	args := c.expandArgs(e, nil) // fmt.Println(g()) prints g's results (0024)
 	defer c.endArgs(e)
-	var roles []byte // a constant format's operands: 'w', 'p' (* width, precision) or the verb
+	var roles []byte // a constant format's operands: roleStarW, roleStarP, roleWrap or the verb
 	if strings.HasPrefix(name, "F") {
 		if len(args) == 0 {
 			c.errorf(e.Rparen, diag.Type, "not enough arguments in call to fmt.%s", name)
@@ -1003,11 +1014,11 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 		if i < len(roles) {
 			role = roles[i]
 		}
-		if role != 'E' {
+		if role != roleWrap {
 			x = c.defaultType(a, x)
 		}
 		switch role {
-		case 'E':
+		case roleWrap:
 			// %w: an owned error, moved into the new error (0028)
 			ci.Wrap = i
 			if IsRef(x.Type) {
@@ -1016,14 +1027,19 @@ func (c *checker) fmtCall(e *ast.CallExpr, sel *ast.Ident) TV {
 				c.assign(a, x, universe.Lookup("error").(*TypeName).Type(), "%w operand of fmt.Errorf")
 			}
 			continue
-		case 'w', 'p':
+		case roleStarW, roleStarP:
 			if !IsInteger(x.Type) {
-				what := map[byte]string{'w': "width", 'p': "precision"}[role]
+				what := map[byte]string{roleStarW: "width", roleStarP: "precision"}[role]
 				c.errorf(a.Pos(), diag.Type, "fmt.%s %s * needs an int operand, have %s", name, what, x.Type)
 			}
 			continue
 		case 'T':
 			continue // %T formats only the type
+		case 'p':
+			if !PointerLike(x.Type) {
+				c.errorf(a.Pos(), diag.Type, "fmt.%s format %%p has arg %s of wrong type %s: %%p needs a pointer, slice, map or channel", name, exprStr(a), x.Type)
+			}
+			continue
 		}
 		if x.Type.Kind != Invalid && !Printable(x.Type) {
 			c.errorf(a.Pos(), diag.Type, "cannot format %s (type %s)", exprStr(a), x.Type)
@@ -1085,21 +1101,29 @@ func (c *checker) fprintWriter(a ast.Expr, name string) *Func {
 	return f
 }
 
-// operandRoles lists what a constant format does with each operand: 'w'
-// or 'p' for a * width or precision, otherwise the verb.
+// Operand roles other than a verb (not letters: %E and %p are verbs).
+const (
+	roleStarW = 1 // a * width
+	roleStarP = 2 // a * precision
+	roleWrap  = 3 // the error %w wraps
+)
+
+// operandRoles lists what a constant format does with each operand:
+// roleStarW or roleStarP for a * width or precision, roleWrap for %w,
+// otherwise the verb.
 func operandRoles(vs []Verb) []byte {
 	var rs []byte
 	for _, v := range vs {
 		if v.StarW {
-			rs = append(rs, 'w')
+			rs = append(rs, roleStarW)
 		}
 		if v.StarP {
-			rs = append(rs, 'p')
+			rs = append(rs, roleStarP)
 		}
 		switch v.Verb {
 		case 0:
 		case 'w':
-			rs = append(rs, 'E') // the wrapped error ('w' is a * width)
+			rs = append(rs, roleWrap)
 		default:
 			rs = append(rs, v.Verb)
 		}
@@ -1231,7 +1255,7 @@ func ParseFormat(f string) ([]Verb, string) {
 		if i >= len(f) {
 			return nil, "ends in the middle of a verb"
 		}
-		if strings.IndexByte("vdstfgexXcqboUTw", f[i]) < 0 {
+		if strings.IndexByte("vdstfgeEGxXcqboUTwp", f[i]) < 0 {
 			if f[i] < ' ' || f[i] >= 0x7f {
 				return nil, "has unsupported verb %" + strconv.QuoteRune(rune(f[i]))
 			}

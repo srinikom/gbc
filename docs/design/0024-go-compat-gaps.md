@@ -205,5 +205,6 @@ programs and translated programs compile. `%T` of GBC-only types in GBC syntax a
 ## Unresolved questions
 
 * `%p` (addresses are not comparable with Go's output) stays unsupported.
+  (Resolved by 0037 decision 5, M41 T11: `%p` of reference-like values.)
 * `...mut[T]` lists of exclusive references are not provided; no use case
   so far needs them.

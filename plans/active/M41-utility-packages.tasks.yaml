@@ -132,8 +132,15 @@ tasks:
     acceptance:
       - "%E and %G cases in TestStdDifferentialFmt"
       - "%p run fixture (shape) and fail fixture for a non-reference operand"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "%E and %G: verbs accepted by the type checker (internal/types/call.go; operand roles renamed to non-letter constants so 'E'/'p' no longer collide) and the run-time format parser; runtime gbc_fmt_float formats them as %e/%g with an upper-case exponent (and INF/NAN handling unchanged)"
+      - "TestStdDifferentialFmt: float verbs now 'fegvEG' over every flag/width/precision combination: ok"
+      - "%p: types.PointerLike (box, ref, rc/arc, slice/view, map, chan); codegen gbc_fmt_ptr (Go's fmtPointer: 0x hex, %#p without 0x, widths, nil 0x0); run fixture testdata/run/fmt_pointer.go (gocompat, shape of addresses; equals go run, also %E/%G table): TestRunFixtures/fmt_pointer ok; fail fixture testdata/fail/fmt_pointer.go (int, string, struct, float operands): TestFailFixtures/fmt_pointer ok"
+      - "make sanitize RUN='TestStdDifferentialFmt|TestRunFixtures/^fmt_': ok; go test ./internal/types: ok; gofmt -l empty; go vet clean; roadmap check ok; full make check: coordinator, on merge"
+      - "docs: 0037 decision 5 'As implemented (T11)', 0024 unresolved question marked resolved, limitations (fmt %p of function values only), testing.md run fixtures 128"
   - id: T12
     description: "Go by Example flips, docs and milestone acceptance: manifest entries, 0014, 0037 status, docs/limitations.md, docs/testing.md, docs/performance.md; ecosystem corpus re-run with the blocker change reported"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11]

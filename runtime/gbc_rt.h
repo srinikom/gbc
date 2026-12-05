@@ -729,9 +729,10 @@ static int gbc_float_shortest(char *out, size_t size, double a) {
 	return snprintf(out, size, "%.*f", dec, a);
 }
 
-/* Go's fmt.fmtFloat for %v %g %f %e */
+/* Go's fmt.fmtFloat for %v %g %f %e %E %G */
 static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
-	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : 'g';
+	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : 'g';
+	bool upper = f->verb == 'E' || f->verb == 'G';
 	int prec = verb == 'g' ? -1 : 6;
 	if (f->prec >= 0) prec = f->prec > 1000 ? 1000 : f->prec;
 	bool plus = f->plus && f->verb != 'v';
@@ -747,6 +748,9 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 		snprintf(spec, sizeof spec, "%%.*%c", verb);
 		n = 1 + snprintf(num + 1, sizeof num - 1, spec, prec, fabs(v));
 	}
+	if (upper)
+		for (int i = 1; i < n; i++)
+			if (num[i] == 'e') num[i] = 'E';
 	if (f->space && num[0] == '+' && !plus) num[0] = ' ';
 	if (num[1] == 'I' || num[1] == 'N') {
 		const char *s = num;
@@ -762,7 +766,7 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 		bool dot = false, nonzero = false;
 		for (int i = 1; i < n; i++) {
 			if (num[i] == '.') { dot = true; continue; }
-			if (num[i] == 'e') {
+			if (num[i] == 'e' || num[i] == 'E') {
 				nt = n - i;
 				memcpy(tail, num + i, (size_t)nt);
 				n = i;
@@ -790,6 +794,15 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 		return;
 	}
 	gbc_pad(b, num + 1, n - 1, f, true);
+}
+
+/* %p (Go's fmtPointer): the address in hexadecimal, 0x-prefixed unless
+ * %#p (M41 T11) */
+static void gbc_fmt_ptr(gbc_buf *b, uintptr_t p, const gbc_fmt *f) {
+	gbc_fmt h = *f;
+	h.verb = 'x';
+	h.sharp = !f->sharp;
+	gbc_fmt_int(b, (int64_t)p, true, &h);
 }
 
 static void gbc_fmt_bool(gbc_buf *b, bool v, const gbc_fmt *f) {
@@ -1154,7 +1167,7 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			if (!x.fmt) { gbc_buf_cstr(b, "%!w(<nil>)"); continue; }
 			verb = 'v';
 		}
-		if (!strchr("vdstfgexXcqboU", verb) || verb == 0) {
+		if (!strchr("vdstfgeEGxXcqboU", verb) || verb == 0) {
 			gbc_buf_cstr(b, "%!");
 			gbc_buf_byte(b, verb);
 			gbc_buf_byte(b, '(');

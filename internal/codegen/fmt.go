@@ -259,6 +259,8 @@ func (f *fgen) fmtCall(r *ir.Fmt) string {
 			t := r.Args[k].Type
 			if vb.Verb == 'T' {
 				b.WriteString(f.typeFmt("&_fb", val(k), t, "&"+fv) + " ")
+			} else if vb.Verb == 'p' {
+				b.WriteString(fmt.Sprintf("gbc_fmt_ptr(&_fb, %s, &%s); ", ptrAddr(val(k), t), fv))
 			} else {
 				b.WriteString(f.fmtValue("&_fb", val(k), t, "&"+fv) + " ")
 			}
@@ -370,4 +372,17 @@ func (f *fgen) fmtDyn(r *ir.Fmt) string {
 		b.WriteString("gbc_buf_flush(&_fb, stdout); })")
 	}
 	return "({ " + pre.String() + "gbc_buf _fb = {0}; " + b.String()
+}
+
+// ptrAddr is the address %p prints for the value v of type t
+// (types.PointerLike): the pointer, a slice's or view's elements, a
+// map's entries.
+func ptrAddr(v string, t *types.Type) string {
+	switch types.Under(t).Kind {
+	case types.Slice, types.View, types.MutView:
+		return fmt.Sprintf("(uintptr_t)(%s).ptr", v)
+	case types.Map:
+		return fmt.Sprintf("(uintptr_t)(%s).ents", v)
+	}
+	return fmt.Sprintf("(uintptr_t)(%s)", v)
 }

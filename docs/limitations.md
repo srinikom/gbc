@@ -530,7 +530,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   the generated destructor and can overflow the C stack.
 * Float `%v` formatting follows Go's shortest-representation rules via
   C's `%e`/`%f`; `%g` with explicit precision uses C semantics.
-* `fmt`: `%p`, `%x` of floats, argument indexes (`%[1]d`) and
+* `fmt`: `%p` of a function value (other operands: M41 T11), `%x` of floats, argument indexes (`%[1]d`) and
   `GoString` methods are not supported; a verb that does not fit its
   operand (`%d` of a string) formats the operand anyway instead of
   printing Go's `%!d(string=…)`. `%#v` prints nested boxes as
