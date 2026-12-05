@@ -192,3 +192,6 @@ retrospective (moved there from the old PROGRESS.md log).
 ### 2026-12-04: fixes found rewriting the user-facing docs (M53 T8 part A)
 - d2025ec: `//gbc:closer` on a one-line struct type (`struct{ name string }`) produced invalid GBC (the flag field added without a separator). Regression: testdata/run/closer_oneline.go (+ .out).
 - 8a61038: `gbc build .` without `-o` tried to write an executable named "." ("Is a directory" at link time); it now uses the directory's name as `go build` does. Test: TestDefaultOutput (cmd/gbc).
+
+### 2026-12-04: gbc -h did not list -gbc-syntax (3b44a29)
+- Found by M53 T8 part A. Usage text added; regression TestUsageListsFlags (cmd/gbc): every flag main.go defines is described in gbc -h (fails on the parent of 3b44a29).
