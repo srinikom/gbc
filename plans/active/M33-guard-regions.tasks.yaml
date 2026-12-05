@@ -1,0 +1,22 @@
+plan: M33-guard-regions
+tasks:
+  - id: T1
+    description: "Probe MADV_GUARD_INSTALL once at scheduler start-up; install stack guards with it when available, mprotect otherwise; GBC_STACKGUARD=auto|mprotect|madvise override; GBC_STATS reports the path"
+    deps: []
+    acceptance:
+      - "the runtime probes once (gbc_sched_init) and uses madvise(MADV_GUARD_INSTALL) for each stack guard when the probe succeeds, mprotect otherwise"
+      - "GBC_STACKGUARD=mprotect forces the fallback; GBC_STACKGUARD=madvise stops with a runtime error when unavailable; GBC_STATS=1 prints the path in use"
+      - "a driver test checks the probe's result against the running kernel (unavailable before Linux 6.13, as on the reference machine)"
+      - "sched_overflow passes under the default (probed) path and under a forced-mprotect twin fixture"
+      - "make sanitize and make tsan green for the scheduler/stack fixtures; TestSchedStress and the runtime package tests green"
+      - "0017 amendment, docs/limitations.md, docs/performance.md (fast path untested on real hardware), docs/testing.md updated"
+    status: todo
+  - id: T2
+    description: "Measure on Linux >= 6.13: daisy vs Go on 8 workers, the M25 table, more than 32 000 live goroutines"
+    deps: [T1]
+    acceptance:
+      - "on a Linux >= 6.13 machine GBC_STATS=1 reports stackguard=madvise"
+      - "daisy within 5% of Go on 8 workers (perf stat -r 30); the rest of the M25 table within 5% of the M31 numbers"
+      - "a program with more than 32 000 live goroutines runs with the default vm.max_map_count"
+      - "docs/performance.md and docs/limitations.md updated with the measurements"
+    status: todo

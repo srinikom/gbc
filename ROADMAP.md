@@ -4,6 +4,10 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
+## Active
+
+- [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(0/2 tasks done; approved 2026-12-05)_
+
 ## Queued
 
 - [M40-files-and-processes](plans/queued/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(6/7 tasks done)_
@@ -19,7 +23,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M34-networking](plans/queued/M34-networking.md): Networking and a minimal net/http. A net package (TCP sockets), a network poller in the scheduler, and a minimal net/http server so ordinary Go HTTP programs build and translate
 - [M54-program-header-split](plans/queued/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and their imports' (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression
 - [M44-borrowed-interface-send](plans/queued/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. A borrowed interface made from a value that is not Sync (or not Send) is itself not Send, as Rust's &dyn Tr is Send only for dyn Tr + Sync, so non-thread-safe values can still be lent as interfaces within one goroutine
-- [M33-guard-regions](plans/queued/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack
 
 ## Done
 

@@ -467,7 +467,8 @@ Where it differs from the design above:
   costs one `mprotect` for its guard (a mapping split, ~7 µs on Linux
   6.8), ~0.1 s of `daisy`'s 0.20 s (20 000 live goroutines; Go 0.10 s).
   `MADV_GUARD_INSTALL` (Linux 6.13) installs guards without splitting
-  mappings; queued as M33. M25's report that chunked stacks slowed
+  mappings; M33 uses it when the kernel has it (see the 2026-12-05
+  amendment; unmeasured: the reference machine runs 6.8). M25's report that chunked stacks slowed
   `mutexcount` did not reproduce (M31 T1).
 * Preemption (loop back-edge checks or signals) for CPU-bound goroutines.
 * A way past `vm.max_map_count` for programs with more than ~32 000 live
@@ -477,3 +478,47 @@ Where it differs from the design above:
 * Whether to expose stack-size per `go` statement (no Go equivalent).
 * Signal-based preemption interaction with unwinding-by-flag (0009) if it
   is ever added.
+
+## Amendment (2026-12-05, delegated): guard regions (M33)
+
+Accepted under the human's 2026-12-05 delegation (plan M33-guard-regions).
+No user-visible language semantics change; only how the runtime installs
+the guard below each goroutine stack.
+
+* **Probe once.** `gbc_sched_init` maps two pages, calls
+  `madvise(page, MADV_GUARD_INSTALL)` (advice 102, Linux 6.13+) on the
+  first, and unmaps them. Success selects *guard regions*; any error
+  (`EINVAL` on older kernels, or a sanitizer runtime that refuses the
+  call) selects the existing `mprotect` path. The probe runs before the
+  first stack (a worker's scheduler stack) is mapped.
+* **Guard regions.** On the fast path each stack's 16 KiB guard is
+  installed with `madvise(MADV_GUARD_INSTALL)` on the chunk's mapping:
+  no mapping split, so a live goroutine costs no mappings of its own
+  (one per 8 MiB chunk) and the `vm.max_map_count` limit (~32 000 live
+  goroutines) no longer applies; the stack and guard layout, the chunk
+  carving and `munmap` of a released stack (which removes its guard) are
+  unchanged. If `MADV_GUARD_INSTALL` fails on a stack after the probe
+  succeeded, that stack falls back to `mprotect`.
+* **Override.** The `GBC_STACKGUARD` environment variable chooses the
+  path: unset or `auto` (probe), `mprotect` (skip the probe, always the
+  fallback), `madvise` (require guard regions: if the probe fails the
+  program stops with
+  `runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)`,
+  exit status 2). Any other value is treated as `auto`. With
+  `GBC_STATS=1` the runtime reports the path in use at exit
+  (`gbc: stackguard=madvise` or `gbc: stackguard=mprotect`) when the
+  user-space scheduler ran.
+* **Overflow.** A guard region faults with `SIGSEGV` at the touched
+  address exactly as a `PROT_NONE` page does, so the handler (an address
+  check against `g->stk .. g->stk + GBC_GUARD`) and the fatal error
+  `fatal error: goroutine stack overflow (stack size N KiB; ...)` are the
+  same on both paths.
+* **Sanitizers.** ASan/TSan fiber annotations, LSan root regions and the
+  stack bounds given to them are unchanged (they never covered the
+  guard). Sanitizer builds probe like any other build.
+* **Verification.** Both paths are tested on every machine: the
+  `mprotect` path by forcing it (`GBC_STACKGUARD=mprotect`), the probe by
+  a test that compares its result with the running kernel's version
+  (unavailable before 6.13). The performance bar (`daisy` within 5% of
+  Go on 8 workers, more than 32 000 live goroutines) needs a Linux ≥ 6.13
+  machine.
