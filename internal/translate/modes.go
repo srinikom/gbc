@@ -1253,11 +1253,25 @@ func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 			return
 		}
 		t.localBorrows[as] = true
-		t.borrowed[v] = mMut
+		t.borrowed[v] = t.elemBorrow(v, mMut)
 		return
 	}
 	t.localBorrows[as] = false
-	t.borrowed[v] = mRef
+	t.borrowed[v] = t.elemBorrow(v, mRef)
+}
+
+// elemBorrow is the mode of a local bound to an element or field in
+// place (planLocalBorrow, planRange): a Go *T element is a box, so the
+// local is a borrow of the box (ref[*T], mut[*T]), which a call passes
+// to a *T parameter as &**v (M41 T4: walking a []*T tree).
+func (t *translator) elemBorrow(v *types.Var, m mode) mode {
+	if !t.isBox(v.Type()) {
+		return m
+	}
+	if m == mMut {
+		return mMutBox
+	}
+	return mRefBox
 }
 
 func (t *translator) planRange(r *ast.RangeStmt) {
@@ -1313,10 +1327,10 @@ func (t *translator) planRange(r *ast.RangeStmt) {
 		}
 		plan.clone = true
 	} else if e&effMut != 0 {
-		t.borrowed[v] = mMut
+		t.borrowed[v] = t.elemBorrow(v, mMut)
 		plan.mut = true
 	} else {
-		t.borrowed[v] = mRef
+		t.borrowed[v] = t.elemBorrow(v, mRef)
 	}
 	if r.Key == nil || isBlank(r.Key) {
 		plan.idx = t.freshName(r, "i")

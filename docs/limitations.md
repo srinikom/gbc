@@ -435,6 +435,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Default`/`SetDefault` or `LogValuer`; values of other types are
   formatted with `%+v` and written by the JSON handler as strings
   (Go: `json.Marshal`, e.g. an object for a struct).
+  `regexp` (T4): no `io.RuneReader` methods (`MatchReader`,
+  `FindReaderIndex`, `FindReaderSubmatchIndex`), `Copy`,
+  `MarshalText`/`UnmarshalText`/`AppendText`. The []byte methods copy
+  their argument into a string for each call and return copies where
+  Go's results alias the argument (writing through a result does not
+  change it); `ReplaceAllFunc`'s callback borrows the match. Matcher
+  state is allocated for each search (Go pools it), so many short
+  searches are slower than Go's (docs/performance.md). `regexp/syntax`'s
+  `Regexp` has no `Rune0`/`Sub0`, `Simplify` always returns a new tree,
+  and `Equal` takes two non-nil trees.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

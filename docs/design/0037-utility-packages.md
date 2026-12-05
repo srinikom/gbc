@@ -207,7 +207,30 @@ decisions above change as follows; the rest stands.
   through one of them (listed in `docs/limitations.md`).
   `regexp` is a Go port of Go's `regexp` and `regexp/syntax` (parser,
   simplifier, compiler, backtracker and Pike VM; the one-pass matcher
-  may be left out: it is an optimisation). `math/rand` keeps Go 1's
+  may be left out: it is an optimisation).
+  *As implemented (T4, regexp):* Go 1.26's `regexp/syntax` (parser,
+  simplifier, compiler, `Prog`, `Regexp.String`, `Equal`, `MaxCap`,
+  `CapNames`, error texts) and Go's three matchers (one-pass,
+  backtracker, Pike VM), ported to ownership: syntax trees and
+  programs own their nodes and runes (Go shares sub-trees and rune
+  slices; `Simplify` returns a new tree, never its argument; the
+  parser's free list only counts); the `Rune0`/`Sub0` inline arrays are
+  gone; matcher threads and queue entries are indexes, and matcher
+  state is made per search (Go pools it). `unicode` gains Go's
+  `RangeTable`/`Range16`/`Range32` and `Is`; the category and script
+  tables `regexp/syntax` needs (`\pL`, `\p{Greek}`, their case-fold
+  tables, `\p{Any}`) are packed into strings by `stdlib/unicode/gen`
+  (59,444 bytes; Go 1.26's own tables, so `\p{...}` agrees with Go) and
+  decoded into a `RangeTable` when a pattern uses one. The []byte
+  methods search a string copy of their argument and return owned
+  copies where Go's results alias it. `ReplaceAllStringFunc` takes
+  `func(ref[string]) string` and `ReplaceAllFunc` `func(view[byte])
+  []byte` (`strings.ToUpper`, `bytes.ToUpper` and function literals
+  are passed as in Go). Not provided: the `io.RuneReader` methods
+  (`MatchReader`, `FindReaderIndex`, `FindReaderSubmatchIndex`),
+  `Copy`, `MarshalText`/`UnmarshalText`/`AppendText`. A `Regexp` is
+  read-only once compiled (`Longest` aside) and shared by borrowing.
+  `math/rand` keeps Go 1's
   additive lagged Fibonacci source (seeded sequences equal Go's) and
   `math/rand/v2` PCG and ChaCha8; their global functions draw from a
   generator behind a mutex global (0013), seeded from the clock and

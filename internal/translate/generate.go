@@ -239,6 +239,10 @@ var stdBoxed = map[string]bool{
 	"os/exec.Cmd":              true,
 	"time.Timer":               true,
 	"time.Ticker":              true,
+	"unicode.RangeTable":       true, // M41 T4
+	"regexp.Regexp":            true, // Compile, MustCompile
+	"regexp/syntax.Regexp":     true, // Parse, Simplify
+	"regexp/syntax.Prog":       true, // Compile
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

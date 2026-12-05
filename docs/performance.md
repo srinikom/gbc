@@ -876,3 +876,30 @@ about 30), so only the order of magnitude is meaningful.
 
 Go uses SHA-NI/AVX2 assembly on amd64; GBC compiles the portable code
 (the digest also takes its mutex once per `Write`). Same digests.
+
+## regexp (M41 T4, 2026-12-05)
+
+`regexp` is Go's package lowered from Go source (one-pass, backtracker
+and NFA). Program: 20,000 `MustCompile` of an email pattern, a million
+`MatchString` on a 30-byte string (backtracker), three million
+`FindStringSubmatch` of `^(\d+)-(\d+)$` (one-pass), `FindAllString`
+of `[a-z]+ing` and `ReplaceAllString` with a `$` template over 1 MB
+(NFA, about 28,000 matches), and an NFA search of 1.2 MB with no
+match; `gbc build -release` against `go build`, go1.26.2, two runs
+each on a loaded machine (load average 22-48): only ratios are
+meaningful.
+
+| | GBC | Go |
+|---|---|---|
+| `MustCompile` | 62-122 µs | 45-50 µs |
+| `MatchString`, short (backtrack) | 4.7-5.5 µs | 3.0-3.1 µs |
+| `FindStringSubmatch` (one-pass) | 1.9-2.0 µs | 1.4-2.7 µs |
+| `FindAllString`, 1 MB | 366-478 ms | 171-272 ms |
+| `ReplaceAllString`, 1 MB | 605-639 ms | 252-332 ms |
+| NFA search, 1.2 MB | 0.3-3.6 ms | 0.3-1.8 ms |
+
+GBC is 1-2.5x Go's time: matcher state is allocated for each search
+(Go reuses it from a `sync.Pool`), the syntax tree is copied where Go
+shares it (`Simplify`, compile), and each match result is an owned
+slice. The matchers never slice the text (GBC string slicing copies;
+an early version that did was quadratic).

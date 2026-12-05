@@ -32,7 +32,7 @@ type stdSig struct {
 var (
 	stdOnce sync.Once
 	stdSigs map[string]*stdSig // "strings.Index", "bufio.Scanner.Text"
-	stdPkgs = []string{"embed", "math", "math/bits", "os/exec", "os/signal", "syscall", "strconv", "strings", "unicode", "unicode/utf8", "io", "bytes", "encoding/base64", "encoding/hex", "hash", "crypto/sha256", "math/rand", "math/rand/v2", "io/fs", "flag", "log", "log/slog", "os", "path", "path/filepath", "bufio", "time", "context", "slices", "sort", "maps", "testing", "testing/fstest", "testing/iotest"}
+	stdPkgs = []string{"embed", "math", "math/bits", "os/exec", "os/signal", "syscall", "strconv", "strings", "unicode", "unicode/utf8", "io", "bytes", "encoding/base64", "encoding/hex", "hash", "crypto/sha256", "math/rand", "math/rand/v2", "regexp/syntax", "regexp", "io/fs", "flag", "log", "log/slog", "os", "path", "path/filepath", "bufio", "time", "context", "slices", "sort", "maps", "testing", "testing/fstest", "testing/iotest"}
 )
 
 // loadStdSigs gives the GBC signatures of the embedded standard library

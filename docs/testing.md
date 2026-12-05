@@ -188,6 +188,17 @@ README.md §Testing and `make help`. Fixture conventions:
   target comparing encodings and decodings of arbitrary bytes with Go's,
   through a GBC program built once that answers one query per line
   (`startCoproc`); 120 s clean at M41 T3 (110k inputs).
+  `TestStdDifferentialRegexp` (M41 T4): 82 patterns (Perl and POSIX
+  syntax, named groups, Unicode classes and scripts, case folding,
+  empty-width assertions, one-pass, backtracker and NFA programs, 13
+  compile errors with Go's texts) against 29 inputs (UTF-8, invalid
+  UTF-8, newlines) through every `Find*`/`FindAll*` method (n = -1, 0,
+  1, 2), `Split`, `ReplaceAll*` (with `$` templates), `Expand*`,
+  `LiteralPrefix` and `SubexpNames`; 60 kB inputs (the NFA) with
+  `Longest`; about 100k lines equal to Go's. `FuzzRegexp`: arbitrary
+  patterns and inputs, both syntaxes (compile errors, prefix,
+  submatches, replacements, `Split`), through a coproc as `FuzzBase64`;
+  120 s clean at M41 T4 (186k inputs).
   `TestStdDifferentialSHA256` (M41 T5): SHA-256/224 test vectors, a
   million `a`s, every length 0..300 written in random chunks with `Sum`
   between writes, `fmt.Fprintf` and `io.Copy` into a hash.

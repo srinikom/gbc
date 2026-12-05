@@ -1,0 +1,8 @@
+GBC decisions:
+  regexp_callbacks.go:14: type rule struct { name string; hits int }
+  regexp_callbacks.go:19: func count(r mut[rule], n int)
+  regexp_callbacks.go:23: func total(rs view[*rule]) int
+  regexp_callbacks.go:31: func show(r ref[rule]) int
+  regexp_callbacks.go:36: func main()
+
+ok: translates with no directives needed

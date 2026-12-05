@@ -63,6 +63,8 @@ func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
 			md = mRef
 		case strings.HasPrefix(w, "mut["):
 			md = mMut
+		case strings.HasPrefix(w, "view["):
+			md = mView // regexp's ReplaceAllFunc (M41 T4)
 		default:
 			continue
 		}
