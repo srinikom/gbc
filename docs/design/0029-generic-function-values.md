@@ -48,7 +48,46 @@ M24 split this out (queued as M28).
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
+func Show[T any](x T) string { return fmt.Sprint(x) }
+
+func Map[T, U any](xs []T, f func(T) U) []U {
+	out := []U{}
+	for i := range xs {
+		out = append(out, f(xs[i]))
+	}
+	return out
+}
+
+type Stack[T any] struct{ items []T }
+
+func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }
+
+func main() {
+	f := Show[int]
+	fmt.Println(f(3)) // 3
+	ids := []int{1, 2}
+	names := Map(ids, Show[int])     // explicit instance as an argument
+	var g func(string) string = Show // inferred: Show[string]
+	fmt.Println(names, g("w"))       // [1 2] w
+	var s Stack[int]
+	push := s.Push // method value of Stack[int]
+	push(4)
+	fmt.Println(s.items) // [4]
+}
+```
+
+`gbc translate` reports `func Map(xs view[T], f func(T) U) []U` and
+`func (s mut[Stack[T]]) Push(v T)`. A function type with a borrowed
+parameter (`func(ref[T]) string`) has no Go form (docs/limitations.md,
+"Go input cannot state these GBC constructs"); the forms below are the
+escape-hatch dialect (a `//go:build gbc` file):
+
+```go
+//go:build gbc
+
 func Show[T any](x ref[T]) string { return fmt.Sprint(*x) }
 func Map[T, U any](xs view[T], f func(ref[T]) U) []U { ... }
 
@@ -62,6 +101,9 @@ push := s.Push                              // method value of Stack[int]
 ```
 
 ## Rejected examples
+
+GBC form (escape-hatch dialect; in Go input `f := Show` is go/types'
+error in its own words, 0040 P8):
 
 ```go
 f := Show                                   // error[type]: cannot use generic function Show without instantiation

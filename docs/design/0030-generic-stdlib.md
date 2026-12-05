@@ -61,23 +61,59 @@ rejected for a type parameter.
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
-func Reverse[T any](s mutview[T]) {
+type Res struct{ name string }
+
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
+
+func Reverse[T any](s []T) { // s mutview[T]
 	for i, j := 0, len(s)-1; i < j; i, j = i+1, j-1 {
 		s[i], s[j] = s[j], s[i] // exchange, even if T has a destructor
 	}
 }
-a, b = b, a                       // two owned strings: exchanged, nothing dropped
-p.left, p.right = p.right, p.left // fields of a mut[Node]
+
+type Node struct{ left, right string }
+
+type Person struct {
+	Name string
+	Age  int
+}
 
 type byAge []Person
-func (s ref[byAge]) Len() int           { return len(*s) }
-func (s ref[byAge]) Less(i, j int) bool { return (*s)[i].Age < (*s)[j].Age }
-func (s mut[byAge]) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
-sort.Sort(mut(people))
+
+func (s *byAge) Len() int           { return len(*s) }
+func (s *byAge) Less(i, j int) bool { return (*s)[i].Age < (*s)[j].Age }
+func (s *byAge) Swap(i, j int)      { (*s)[i], (*s)[j] = (*s)[j], (*s)[i] }
+
+func main() {
+	rs := []Res{{"a"}, {"b"}}
+	Reverse(rs)
+	fmt.Println(rs[0].name, rs[1].name) // b a
+	a, b := "x", "y"
+	a, b = b, a // two owned strings: exchanged, nothing dropped
+	p := &Node{"l", "r"}
+	p.left, p.right = p.right, p.left // fields of a mut[Node]
+	fmt.Println(a, b, *p) // y x {r l}
+	people := byAge{{"a", 30}, {"b", 20}}
+	sort.Sort(&people)
+	fmt.Println(people) // [{b 20} {a 30}]
+}
 ```
 
+`gbc run` prints `drop b` and `drop a` at the end, once each.
+`gbc translate` reports `func Reverse(s mutview[T])`, `func (s
+ref[byAge]) Len() int` and `func (s mut[byAge]) Swap(i, j int)`.
+(Go's usual value receivers on `byAge` are not translated yet: they
+lower to `view[Person]` receivers, which GBC rejects.)
+
 ## Rejected examples
+
+GBC form (escape-hatch dialect, a `//go:build gbc` file; Go input
+infers a written slice parameter `mutview`, and its other rejections
+are go/types' or the move rules of 0001):
 
 ```go
 func f(s view[Res]) { s[0], s[1] = s[1], s[0] } // error[mutability]: cannot assign to s[0] (s is a view)

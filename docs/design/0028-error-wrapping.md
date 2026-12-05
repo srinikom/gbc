@@ -49,38 +49,81 @@ which M10 (0008) has since allowed.
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
 var ErrNotFound = errors.New("not found")
 
-func load(name ref[string]) error {
+func load(name string) error {
 	if _, err := os.ReadFile(name); err != nil {
-		return fmt.Errorf("load %s: %w", *name, err) // err moves into the new error
+		return fmt.Errorf("load %s: %w", name, err) // err moves into the new error
 	}
-	return fmt.Errorf("lookup %s: %w", *name, ErrNotFound) // sentinel copy keeps its identity (0014)
+	return fmt.Errorf("lookup %s: %w", name, ErrNotFound) // sentinel copy keeps its identity (0014)
 }
-
-err := load(&"x")
-fmt.Println(err)                                  // load x: open x: no such file or directory
-fmt.Println(errors.Is(&err, &os.ErrNotExist))     // true, through the chain
-if pe, ok := errors.As[*os.PathError](&err); ok { // pe: ref[*os.PathError], borrows err
-	fmt.Println(pe.Path)
-}
-inner := errors.Unwrap(&err)                      // ref[error]
-fmt.Println(*inner == nil)                        // false
 
 type QueryError struct {
 	Query string
 	Err   error
 }
-func (e ref[QueryError]) Error() string        { return e.Query + ": " + e.Err.Error() }
-func (e ref[QueryError]) Unwrap() ref[error]   { return &e.Err }
+
+func (e *QueryError) Error() string { return e.Query + ": " + e.Err.Error() }
+func (e *QueryError) Unwrap() error { return e.Err }
+
+func main() {
+	err := load("x")
+	fmt.Println(err)                            // load x: open x: no such file or directory
+	fmt.Println(errors.Is(err, os.ErrNotExist)) // true, through the chain
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		fmt.Println(pe.Path) // x
+	}
+	inner := errors.Unwrap(err)
+	fmt.Println(inner == nil) // false
+	var q error = &QueryError{"q", ErrNotFound}
+	fmt.Println(q, errors.Is(q, ErrNotFound)) // q: not found true
+}
+```
+
+`gbc run` prints what `go run` prints. `gbc translate -emit-gbc` prints
+the GBC form this document's rules are stated in:
+
+```go
+func load(name ref[string]) error { ... }
+
+func (e ref[QueryError]) Error() string      { return e.Query + ": " + e.Err.Error() }
+func (e ref[QueryError]) Unwrap() ref[error] { return &e.Err }
+
+func main() {
+	err := load(&"x")
+	fmt.Println(err)
+	fmt.Println(errors.Is(&err, &os.ErrNotExist))
+	if pe, _ok := errors.As[*os.PathError](&err); _ok { // pe: ref[*os.PathError], borrows err
+		fmt.Println(pe.Path)
+	}
+	inner := errors.Unwrap(&err) // ref[error]
+	fmt.Println((*inner) == nil)
+	...
+}
 ```
 
 ## Rejected examples
 
+Go (`gbc check`):
+
 ```go
-fmt.Errorf("%w and %w", a, b)       // error[unsupported]: fmt.Errorf with more than one %w (multi-error wrapping is not supported)
-errors.Join(a, b)                   // error[unsupported]: errors.Join is not supported
+fmt.Println(fmt.Errorf("%w and %w", a, b))
+// main.go:11:25: error[translate]: cannot translate: fmt.Errorf with more than one %w (multi-error wrapping is not supported)
+
+fmt.Println(errors.Join(errors.New("a"), errors.New("b")))
+// main.go:9:21: error[translate]: cannot translate: errors.Join is not supported (one error wraps at most one error, docs/design/0028-error-wrapping.md)
+```
+
+The others concern GBC's borrows and moves of errors, which Go input
+does not write; in the escape-hatch dialect (a `//go:build gbc` file):
+
+```go
+//go:build gbc
+
 fmt.Errorf("x: %w", &err)           // error[type]: %w needs an owned error (move it, or wrap clone(...))
 use(err); fmt.Errorf("x: %w", err); use(err) // error[move]: use of moved value: err
 pe, ok := errors.As[Res](&err)      // error[type]: errors.As: Res has no zero value
