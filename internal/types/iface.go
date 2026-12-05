@@ -395,10 +395,18 @@ func (c *checker) ifaceAssignable(e ast.Expr, from, to *Type, ctx string) (handl
 			return true, false
 		}
 		switch {
-		case from.Kind == Box && Borrows(from):
+		case from.Kind == Box && Borrows(from) && !to.LifeIface:
 			// *S[a] (0052 decision 5): a lifetime-free interface cannot
-			// hold borrowed data
-			c.errorf(e.Pos(), diag.Lifetime, "cannot use %s (type %s) as %s value in %s: its value borrows, and an owned interface value cannot hold borrowed data", exprStr(e), from, to, ctx)
+			// hold borrowed data; I[a] can (decision 6)
+			c.errorf(e.Pos(), diag.Lifetime, "cannot use %s (type %s) as %s value in %s: its value borrows, and an owned interface value cannot hold borrowed data (an interface value carrying a lifetime, %s, can)", exprStr(e), from, to, ctx, IfaceLife(to, &Lifetime{Name: "a"}))
+			return true, false
+		case IsIface(from) && from.LifeIface && !to.LifeIface:
+			// I[a] -> I (0052 decision 6)
+			l := ""
+			if from.Life != nil {
+				l = " for " + from.Life.Name
+			}
+			c.errorf(e.Pos(), diag.Lifetime, "cannot convert %s (type %s) to %s in %s: its value borrows%s", exprStr(e), from, to, ctx, l)
 			return true, false
 		case from.Kind == Box && !IsIface(stripBoxes(from)):
 			dyn := stripBoxes(from)
@@ -561,6 +569,15 @@ func (c *checker) assertTarget(e ast.Expr, it *Type) *Type {
 	if IsRef(t) {
 		c.errorf(e.Pos(), diag.Type, "cannot assert to reference type %s: interfaces never hold references", t)
 		return TInvalid
+	}
+	if t.Kind == Named && t.Name.IsBorrowing() && it.LifeIface && it.Life != nil {
+		// x.(*S) on an I[a] lends S[a, ...]: every position of S is a
+		// (0052 decision 6; borrowing structs are covariant)
+		ls := make([]*Lifetime, len(t.Name.LifeParams))
+		for i := range ls {
+			ls[i] = it.Life
+		}
+		t = t.Name.Instance(ls)
 	}
 	if !IsIface(t) {
 		if ok, why := Implements(t, it); !ok {

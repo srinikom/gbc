@@ -323,7 +323,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   holds owned or borrowed data at run time: numeric or boolean elements
   only, a field declared alone in a non-generic struct, never appended
   to, the struct never copied; a `*S` field every literal sets to a new
-  `&S{...}` and nothing assigns is a box `*S[a]`, M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
+  `&S{...}` and nothing assigns is a box `*S[a]`; `&S{...}` returned as a
+  function's single named-interface result or initializing a local `var
+  x I` is an `I[_]`, whose borrow lasts to the end of its scope, and is
+  rejected as an argument, a later assignment or one of several results,
+  M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of
@@ -724,7 +728,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   fields or arrays of references; references cannot be stored in slices,
   maps, boxes (except `*S[a]`, a box of a non-generic borrowing struct,
   M68; one loan set per box, not per lifetime position) or owned
-  interfaces; no outlives constraints (`b: a`);
+  interfaces (except `I[a]`, an interface value carrying a lifetime, made
+  from a box of a borrowing struct, M68: its destruction always uses its
+  loans, since its dynamic type may have a `Drop`, so they last to the
+  end of its scope; it never converts to a lifetime-free interface, so
+  functions taking `I` or `any` do not accept it, only `ref[I]`); no
+  outlives constraints (`b: a`);
   function types, closures and interface methods always elide lifetimes
   (results borrow from all reference arguments, a closure cannot store
   one captured variable's data into another); methods whose parameters

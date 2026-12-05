@@ -222,4 +222,53 @@ func boxEscape[a lifetime](h mut[bhold[a]]) {
 	h.c = &bcur[a]{src: buf[:]} // ERROR lifetime "cannot store a reference to local variable buf behind parameter h"
 }
 
+// a box of a borrowing struct whose Drop reads its view: destroying the
+// box at the end of its scope uses the buffer, which was moved away
+// (and freed) after the box's last use (0052 decision 5, M68 T7)
+type dcur[a lifetime] struct{ src view[byte, a] }
+
+func (d mut[dcur[a]]) Drop() { println(d.src[0]) }
+
+func (d ref[dcur[a]]) Len() int { return len(d.src) }
+
+func boxDropUAF() int {
+	buf := []byte{1, 2}
+	c := &dcur{src: buf[:]}
+	n := c.Len()
+	sink(buf) // ERROR borrow "cannot move out of buf because it is borrowed"
+	return n
+}
+
+// Interface values carrying a lifetime (0052 decision 6, M68 T7).
+type lener interface{ Len() int }
+
+// the same through an I[a]: its dynamic type may have a Drop
+func ifaceDropUAF() int {
+	buf := []byte{1, 2}
+	var r lener[_] = &dcur{src: buf[:]}
+	n := r.Len()
+	sink(buf) // ERROR borrow "cannot move out of buf because it is borrowed"
+	return n
+}
+
+// a type assertion lends the dynamic value: replacing the interface
+// value would free it under the reference
+func ifaceAssertUAF() int {
+	buf := []byte{1, 2}
+	var r lener[_] = &bcur{src: buf[:]}
+	c := r.(*bcur)
+	r = nil // ERROR borrow "cannot assign to r because it is borrowed"
+	return len(c.src)
+}
+
+func (b ref[bcur[a]]) Len() int { return len(b.src) }
+
+// an I[a] escaping its buffer through a mutable parameter's field
+type ihold[a lifetime] struct{ r lener[a] }
+
+func ifaceEscape[a lifetime](h mut[ihold[a]]) {
+	buf := []byte{1}
+	h.r = &bcur[a]{src: buf[:]} // ERROR lifetime "cannot store a reference to local variable buf behind parameter h"
+}
+
 func main() {}

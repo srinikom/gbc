@@ -113,6 +113,11 @@ type Type struct {
 	Life *Lifetime
 	// LifeArgs instantiates a borrowing struct (Named); nil when elided.
 	LifeArgs []*Lifetime
+	// LifeIface marks an interface value carrying a lifetime, I[a]
+	// (docs/design/0052-owning-struct-fields.md decision 6): an owned
+	// interface (Named or Iface) whose dynamic value may borrow for Life
+	// (nil: elided, spelled I[_]).
+	LifeIface bool
 	// Dir restricts a channel type to sending or receiving.
 	Dir ChanDir
 	// Excl marks an exclusive guard; Src is the kind of value it
@@ -148,6 +153,14 @@ type Lifetime struct {
 // IsBorrowing reports whether tn declares lifetime parameters.
 func (tn *TypeName) IsBorrowing() bool { return len(tn.LifeParams) > 0 }
 
+// IfaceLife returns the interface type it carrying lifetime l (I[a],
+// docs/design/0052-owning-struct-fields.md decision 6); l nil: elided.
+func IfaceLife(it *Type, l *Lifetime) *Type {
+	u := *it
+	u.LifeIface, u.Life = true, l
+	return &u
+}
+
 // Instance returns tn instantiated with lifetime arguments.
 func (tn *TypeName) Instance(args []*Lifetime) *Type {
 	if args == nil {
@@ -161,6 +174,9 @@ func (tn *TypeName) Instance(args []*Lifetime) *Type {
 func Borrows(t *Type) bool {
 	if t == nil {
 		return false
+	}
+	if t.LifeIface {
+		return true // I[a] (0052 decision 6)
 	}
 	switch t.Kind {
 	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard, DeferList, Maybe, MutMaybe:
@@ -190,6 +206,14 @@ func Borrows(t *Type) bool {
 // whether any borrowing position of t has an elided lifetime.
 func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 	if t == nil {
+		return false
+	}
+	if t.LifeIface {
+		// I[a] (0052 decision 6): one position
+		if t.Life == nil {
+			return true
+		}
+		set[t.Life] = true
 		return false
 	}
 	switch t.Kind {
@@ -593,7 +617,9 @@ func identical(a, b *Type, tags bool) bool {
 	}
 	switch a.Kind {
 	case Named:
-		return a.Name == b.Name
+		// I[a] is not I: a lifetime-free interface never holds a
+		// borrowing value (0052 decision 6)
+		return a.Name == b.Name && a.LifeIface == b.LifeIface
 	case Array:
 		return a.Len == b.Len && identical(a.Elem, b.Elem, tags)
 	case Ref:
@@ -609,7 +635,7 @@ func identical(a, b *Type, tags bool) bool {
 	case Fn, OwnFn:
 		return a.SyncMark == b.SyncMark && SameSignature(a, b)
 	case Iface:
-		if len(a.Methods) != len(b.Methods) || a.NeedCloneable != b.NeedCloneable {
+		if len(a.Methods) != len(b.Methods) || a.NeedCloneable != b.NeedCloneable || a.LifeIface != b.LifeIface {
 			return false
 		}
 		for i, m := range a.Methods {
@@ -649,6 +675,16 @@ func (t *Type) String() string { return t.str((*TypeName).QualName) }
 func (t *Type) str(q func(*TypeName) string) string {
 	if t == nil {
 		return "<nil>"
+	}
+	if t.LifeIface {
+		// I[a] / I[_] (0052 decision 6)
+		u := *t
+		u.LifeIface, u.Life = false, nil
+		l := "_"
+		if t.Life != nil {
+			l = t.Life.Name
+		}
+		return u.str(q) + "[" + l + "]"
 	}
 	switch t.Kind {
 	case Invalid:
@@ -936,12 +972,18 @@ func IsCopy(t *Type) bool {
 // HasUserDrop reports whether destroying a value of t runs a user Drop
 // method (of t or of a field/element).
 func HasUserDrop(t *Type) bool {
+	if t.LifeIface {
+		// I[a]: its dynamic value may have a Drop using the loans
+		// (0052 decision 6; as Rust's drop check of Box<dyn I + 'a>)
+		return true
+	}
 	switch t.Kind {
 	case WaitGroup, Guard:
 		return true // destruction waits / unlocks (uses the loans)
 	case Named:
 		return t.Name.HasDrop() || HasUserDrop(t.Name.Underlying)
-	case Array, Mutex, RWMutex, Cell:
+	case Array, Mutex, RWMutex, Cell, Box:
+		// a box of a borrowing struct destroys it (0052 decision 5)
 		return HasUserDrop(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -1011,6 +1053,9 @@ func NotCloneableWhy(t *Type) string {
 }
 
 func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
+	if t.LifeIface {
+		return t.String() + " holds references"
+	}
 	switch t.Kind {
 	case Named:
 		if seen[t.Name] {
@@ -1057,6 +1102,9 @@ func Cloneable(t *Type) bool { return cloneable(t, map[*TypeName]bool{}) }
 // through slices, boxes or maps (a revisited type is assumed cloneable:
 // whether it is depends only on its other components).
 func cloneable(t *Type, seen map[*TypeName]bool) bool {
+	if t.LifeIface {
+		return false // I[a] holds borrowed data (0052 decision 6)
+	}
 	switch t.Kind {
 	case Named:
 		if seen[t.Name] {

@@ -629,8 +629,12 @@ func (c *checker) refType(ctor string, elemX, lifeX ast.Expr) *Type {
 func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
 	if sel, ok := x.(*ast.SelectorExpr); ok {
 		if id, pk := c.userPkg(sel.X); pk != nil {
-			if tn, ok := c.pkgObject(sel, id, pk).(*TypeName); ok && tn.Generic != nil {
+			tn, ok := c.pkgObject(sel, id, pk).(*TypeName)
+			if ok && tn.Generic != nil {
 				return c.genericTypeInstance(e, tn, args)
+			}
+			if ok && c.ifaceName(tn) {
+				return c.ifaceInstance(e, tn, args)
 			}
 		}
 	}
@@ -643,6 +647,10 @@ func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
 	if ok && tn.Generic != nil {
 		c.info.Uses[id] = tn
 		return c.genericTypeInstance(e, tn, args)
+	}
+	if ok && c.ifaceName(tn) {
+		c.info.Uses[id] = tn
+		return c.ifaceInstance(e, tn, args)
 	}
 	if !ok || !tn.IsBorrowing() {
 		if ok {
@@ -668,10 +676,55 @@ func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
 	return tn.Instance(ls)
 }
 
+// ifaceName reports whether tn names an ordinary (non-constraint)
+// interface type, resolving it on demand.
+func (c *checker) ifaceName(tn *TypeName) bool {
+	if tn.Generic != nil || tn.Origin != nil || tn.Alias != nil || tn.Archetype {
+		return false
+	}
+	if tn.Spec != nil && !tn.resolved {
+		if _, ok := tn.Spec.Type.(*ast.InterfaceType); !ok {
+			return false
+		}
+		if tn.Pkg != nil {
+			c.inPackage(tn.Pkg, func() { c.resolveNamed(tn) })
+		} else {
+			c.resolveNamed(tn)
+		}
+	}
+	t := tn.Type()
+	return tn.Underlying != nil && t != nil && IsIface(t) && !IsConstraintIface(t)
+}
+
+// ifaceInstance resolves I[a] or I[_] (elided): an owned interface value
+// whose dynamic value may borrow for a
+// (docs/design/0052-owning-struct-fields.md decision 6).
+func (c *checker) ifaceInstance(e ast.Expr, tn *TypeName, args []ast.Expr) *Type {
+	if len(args) != 1 {
+		c.errorf(e.Pos(), diag.Type, "interface %s takes one lifetime: %s[a]", tn.Name, tn.Name)
+		return TInvalid
+	}
+	if id, ok := args[0].(*ast.Ident); ok && id.Name == "_" {
+		return IfaceLife(tn.Type(), nil)
+	}
+	l := c.lifetime(args[0])
+	if l == nil {
+		return TInvalid
+	}
+	return IfaceLife(tn.Type(), l)
+}
+
 // borrowField checks a field type of borrowing struct tn: references must
 // name one of its lifetimes and point to data without references.
 func (c *checker) borrowField(tn *TypeName, ft *Type, pos token.Pos) {
 	if !Borrows(ft) || ft.Kind == Invalid {
+		return
+	}
+	if ft.LifeIface {
+		// I[a] (0052 decision 6): the field names the lifetime
+		if ft.Life == nil {
+			c.errorf(pos, diag.Type, "field of interface type %s must name one of %s's lifetimes (e.g. %s)", ft, tn.Name, IfaceLife(ft, tn.LifeParams[0]))
+		}
 		return
 	}
 	switch ft.Kind {
@@ -715,6 +768,9 @@ func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 }
 
 func containsRef(t *Type) bool {
+	if t.LifeIface {
+		return true // I[a] (0052 decision 6)
+	}
 	switch t.Kind {
 	case Ref, MutRef, View, MutView, Fn, Guard, Maybe, MutMaybe:
 		return true

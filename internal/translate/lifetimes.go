@@ -558,7 +558,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
-					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) && !t.boxFieldStore(u) {
+					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) && !t.boxFieldStore(u) && !t.ifaceBoxSite(u) {
 						add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
 					}
 				}
@@ -662,6 +662,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 			case *ast.ValueSpec:
 				if n.Type != nil && isIfaceType(t.typeOf(n.Type)) {
 					for _, v := range n.Values {
+						if u, ok := unparen(v).(*ast.UnaryExpr); ok && u.Op == token.AND && t.ifaceBoxSite(u) {
+							continue // var x I = &S{...}: I[_] (0052 decision 6)
+						}
 						if isS(t.typeOf(v)) {
 							add(v.Pos(), false, "%s borrows and cannot be stored in an interface", name)
 						}
@@ -1356,6 +1359,7 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 	}
 	t.genZeroFields(f)
 	t.genValueVars(f)
+	t.genIfaceLifes(f)
 	t.genHoists(f)
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {

@@ -83,6 +83,9 @@ func (t *translator) planZeroFieldsOf(bs *borrowStruct, only map[int]bool) {
 		if _, isB := bs.fields[u.fi]; !isB {
 			continue
 		}
+		if bs.maybe[u.fi] {
+			continue // a maybe field's zero value is the owned empty slice (0052 decision 4b)
+		}
 		if t.canEmpty(bs, u.fi, u.lit.Pos()) {
 			t.emptyFields[u.lit] = append(t.emptyFields[u.lit], u.fi)
 			bs.empty[u.fi] = true

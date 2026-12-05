@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
-4 and 5 implemented (M68 T1-T6). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-6
+implemented (M68 T1-T7). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -174,7 +174,10 @@ GBC forms (checked by the checker in GBC syntax first).
    `ref[S[a, ...]]` (every position of `S` is `a`, so `I[a]` accepts only
    values whose positions are all `a`). The translator emits `I[a]` for a
    function result or variable of interface type that receives a
-   borrowing struct (`SubImage(r) Image` becomes `SubImage(r) Image[a]`).
+   borrowing struct (`SubImage(r) Image` becomes `SubImage(r) Image[_]`,
+   the elided form `I[_]` borrowing the receiver: the sub-image's pixels
+   are a maybe field, T4 notes). Its destruction uses its loans (the
+   dynamic type may have a `Drop`; T7 notes).
 
 ## Accepted examples
 
@@ -459,3 +462,66 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   and `borrow_boxes_types.go`, two adversarial cases,
   `translate/struct_boxes.go`, `translate/fail/struct_boxes.go`,
   `fail/struct_boxes.go`.
+
+## Implementation notes (M68 T7)
+
+* Types: `I[a]` and `I[_]` (elided) for a named, non-generic,
+  non-constraint interface `I` (`io.Reader[a]`, `any[a]`, `error[a]`):
+  the interface type with `LifeIface` set and `Life` the lifetime
+  (`types.IfaceLife`). It is not identical to `I` (`Identical` compares
+  the mark, so `ref[I[a]]`, `mut[I[a]]` and `I` never unify), borrows,
+  has one lifetime position, is not cloneable and is allowed where a
+  borrowing struct is: locals, parameters, results, fields of
+  borrowing structs (which must name the lifetime). Containers, globals,
+  channels, type arguments and owning closures reject it through the
+  existing `Borrows`/`containsRef` checks. Conversions into `I[a]`: a
+  box of a borrowing struct (`*S[b]`, the dynamic value), a lifetime-free
+  box or value, another `I[b]` or a lifetime-free `I`; out of it only to
+  another interface carrying a lifetime. `I[a]` to `I` is "cannot convert
+  r (type I[a]) to I in ...: its value borrows for a"; a box of a
+  borrowing struct to `I` names the `I[a]` form. Lending it as `ref[J]` /
+  `mut[J]` lends its dynamic value, as for any value (0051). Method calls
+  are unchanged (interface methods cannot name lifetimes in parameters,
+  so a call cannot store data into the value; results borrow the value).
+* Type assertions and type switches on an `I[a]` lend `ref[S[a, ...,
+  a]]` (`mut[...]` through a `mut[I[a]]`): every lifetime position of
+  `S` is `a`. Sound because borrowing structs are covariant in their
+  lifetimes (their reference fields point to data without references,
+  0008), so the `S[b, ...]` converted into `I[a]` is an `S[a, ...]`; the
+  lent reference borrows the interface value (it cannot be replaced or
+  dropped while the reference lives).
+* Borrow checker: no new rule beyond the type's loan set, except
+  destruction. An `I[a]`'s destruction is a use of its loans
+  (`HasUserDrop`): its dynamic type may have a `Drop` reading the
+  borrowed data (Rust's drop check of `Box<dyn I + 'a>`), so the data
+  stays borrowed to the end of the value's scope, not only to its last
+  use. Found while writing the adversarial cases: a box `*S[a]` (T6) was
+  not a use at its destruction either, although S's `Drop` reads its
+  views (`HasUserDrop` did not look through boxes): a use after free
+  (`boxDropUAF` in `adversarial_gbc.go`), fixed. The borrow note names
+  the destruction ("borrow later used when r is destroyed here").
+* Translator (`internal/translate/ifaceresults.go`): a declared
+  function whose single result is a named interface and that returns
+  `&S{...}` of a borrowing struct returns `I[_]` (the receiver and every
+  reference argument stay borrowed, 0008); a local `var x I = &S{...}`
+  is declared `I[_]`. Those boxes are no longer "stored in a box"; every
+  other box of a borrowing struct in an interface (an argument, a
+  later assignment, one of several results, a function literal's
+  result) keeps its rejection, and whatever a caller does with an `I[_]`
+  result is the checker's (a lifetime-free interface variable or
+  parameter rejects it at the Go line). An unset maybe field in a
+  literal is its zero value (owned, empty: `return &RGBA{}`).
+* Not done: a value of a borrowing struct converted to `I[a]` without a
+  box (rejected, as before); passing a borrowing struct held by value
+  (decision 3) to a `ref[I]` parameter in translations; per-type drop
+  information that would end an `I[a]`'s borrow at its last use when no
+  dynamic type has a `Drop`.
+* Fixtures: `gbcsyntax/run/iface_lifes.go` (made from boxes and from a
+  lifetime-free value, method calls, lending, assertions and a type
+  switch, a parameter, a field, early exit, panic; equals the Go
+  program), `gbcsyntax/fail/iface_lifes.go` and `iface_lifes_types.go`,
+  four `adversarial_gbc` cases (two drop uses, an assertion outliving
+  the value, an escape through a parameter's field),
+  `translate/struct_ifaces.go` (image's `SubImage` shape, a constructor
+  returning an interface, a local), `translate/fail/struct_ifaces.go`,
+  `fail/struct_ifaces.go`, `fail/struct_ifaces_borrow.go`.

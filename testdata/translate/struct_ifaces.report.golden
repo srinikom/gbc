@@ -1,0 +1,18 @@
+GBC decisions:
+  struct_ifaces.go:13: type Image interface { At(x, y int) uint8; Bounds() (int, int) }
+  struct_ifaces.go:18: type RGBA[a lifetime] struct { Pix mutmaybe[uint8, a]; Stride int; W, H int }
+  struct_ifaces.go:24: func NewRGBA(w, h int) RGBA[a]
+  struct_ifaces.go:28: func (p mut[RGBA[a]]) Set(x, y int, v uint8)
+  struct_ifaces.go:30: func (p ref[RGBA[a]]) At(x, y int) uint8
+  struct_ifaces.go:32: func (p ref[RGBA[a]]) Bounds() (int, int)
+  struct_ifaces.go:35: func (p mut[RGBA[a]]) SubImage(x, y, w, h int) Image[_]
+  struct_ifaces.go:43: func sum(m ref[Image]) int
+  struct_ifaces.go:54: type Source interface { Next(mut) byte; Len() int }
+  struct_ifaces.go:59: type reader[a lifetime] struct { buf view[byte, a]; pos int }
+  struct_ifaces.go:64: func (r mut[reader[a]]) Next() byte
+  struct_ifaces.go:70: func (r ref[reader[a]]) Len() int
+  struct_ifaces.go:73: func Over(src view[byte]) Source[_]
+  struct_ifaces.go:80: func show(m mut[RGBA], x, y, w, h int)
+  struct_ifaces.go:89: func main()
+
+ok: translates with no directives needed

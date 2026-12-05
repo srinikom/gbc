@@ -1,6 +1,8 @@
 package borrow
 
 import (
+	"go/token"
+
 	"gbc/internal/diag"
 	"gbc/internal/ir"
 	"gbc/internal/types"
@@ -780,9 +782,27 @@ func (c *funcChecker) reportConflict(a access, l loan, holder ir.LocalID) {
 		return
 	}
 	c.note(d, l.pos, "%s is %s here", lname, kind)
-	if use := c.laterUse(holder, a.pos); use.IsValid() {
+	if use := c.laterUse(holder, a.pos); use > a.pos || use.IsValid() && !c.dropUse[holder] {
+		c.note(d, use, "borrow later used here")
+	} else if drop := c.dropAfter(holder, a.pos); drop.IsValid() {
+		c.note(d, drop, "borrow later used when %s is destroyed here (its destruction may use what it borrows)", c.fn.Locals[holder].Name)
+	} else if use.IsValid() {
 		c.note(d, use, "borrow later used here")
 	}
+}
+
+// dropAfter is the position of the first destruction of local l after
+// pos, if any (a value whose destruction uses its loans, dropUse).
+func (c *funcChecker) dropAfter(l ir.LocalID, pos token.Pos) token.Pos {
+	best := token.NoPos
+	for _, b := range c.fn.Blocks {
+		for _, s := range b.Stmts {
+			if d, ok := s.(*ir.Drop); ok && d.Place.IsLocal() && d.Place.Local == l && d.P > pos && (!best.IsValid() || d.P < best) {
+				best = d.P
+			}
+		}
+	}
+	return best
 }
 
 // checkReturn verifies that a returned value only borrows data behind

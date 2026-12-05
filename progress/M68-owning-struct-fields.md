@@ -7,20 +7,23 @@
 - T4 done: GBC types `maybe[T, a]` / `mutmaybe[T, a]` in types, IR, borrow checker and codegen (decision 4b).
 - T5 done: the translator emits maybe/mutmaybe fields where hoisting does not apply (image's `Pix`).
 - T6 done: `*S[a]` boxes of borrowing structs in types and checker; the translator emits box fields (`lx *Lexer[a]`).
-- Next: T7 (`I[a]` interface values), T8.
+- T7 done: `I[a]` / `I[_]` interface values in types and checker (destruction uses the loans); the translator emits `I[_]` for single interface results and `var x I` locals receiving `&S{...}`. Fixed a T6 use after free: a box's destruction was not a use of its loans.
+- Next: T8 (corpus re-run, manifest, docs).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 |
-|---|---|---|---|---|---|---|---|
-| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 |
-| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
-| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
-| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 |
-| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
-| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
-| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 | 26 / 25 |
+| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 | T7 |
+|---|---|---|---|---|---|---|---|---|
+| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | 82 / 0 |
+| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
+| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
+| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 | 7 / 0 |
+| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 10 / 0 |
+| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 5 / 0 |
+| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 | 26 / 25 | 26 / 25 | 2 / 1 |
+
+T7 notes: image passes 24 of its 25 (the `SubImage` results are `Image[_]`); its last is `NYCbCrA` embedding the borrowing `YCbCr` (a borrowing struct inside another, 0008's one level). base32 and ascii85 pass the borrowing-struct gate: their `&decoder{...}` is an `io.Reader[_]`, and their first gate is now other translator errors (`slices.Grow`, sub-slices returned as owned slices, `encoder`/`decoder` whose mutating `Write`/`Read` do not match the library interfaces' shared methods); the self-referential `d.out = d.outbuf[0:n]` is behind those (the checker will reject the self-borrow; plan change below).
 
 T6 notes: unchanged; the surveyed packages' boxes of borrowing structs are returned as interfaces (T7) or are self-referential (plan change request).
 
@@ -66,6 +69,12 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T6): the translator emits box fields only (a `*S` field every literal sets to a new `&S{...}`, never assigned); a `*S` result copied by callers keeps T2's rejection; such structs' constructors elide lifetimes.
 - 2026-12-05 (T6): `lifetime_annots_types.go`'s `var b *U` is no longer an error (decision 5 allows `*U` where U is).
 
+- 2026-12-05 (T7): `I[a]` is the interface type with a mark (`LifeIface`) and `Life`; `I[_]` spells the elided form (the translator always emits it: a sub-image borrows its receiver, where a maybe field's owned state lives, so a named `a` would not check). It is not identical to `I`, so neither `I[a]` nor references to it convert to lifetime-free forms.
+- 2026-12-05 (T7): an `I[a]`'s destruction always uses its loans (its dynamic type may have a `Drop`, as Rust's drop check of `Box<dyn I + 'a>`): sound, and the borrow lasts to the end of the value's scope; translations keep sub-images in helper functions.
+- 2026-12-05 (T7): a type assertion on `I[a]` lends `S[a, ..., a]`, through `mut[I[a]]` mutably too: borrowing structs are covariant (their fields point to data without references), so the converted `S[b, ...]` is an `S[a, ...]`.
+- 2026-12-05 (T7): a box `*S[a]` is now a use of its loans at its destruction when `S` (or its fields) has a `Drop` (`types.HasUserDrop` looks through boxes); T6 missed it, a use after free under ASan (`adversarial_gbc.go` boxDropUAF).
+- 2026-12-05 (T7): only a declared function's single named-interface result and a local `var x I = &S{...}` become `I[_]`; boxes passed as interface arguments, assigned later, returned among several results or from function literals keep "stored in a box".
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
@@ -95,3 +104,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - Translator maybe fields (maybefields.go): eligibility, owning stores incl. returned fresh locals, elided method results, copy rejection; translate run and fail fixtures, a Go fail fixture for the checker's side; struct_hoist/borrowing/stored fixtures updated. Survey: image 36 -> 26.
 ### Session: 2026-12-05, implementation (T6)
 - `*S[a]` in types (Borrows/Lifetimes through boxes, field lifetimes required, owned interfaces rejected), checker unchanged beyond that (one loan set per box, verified on multi-lifetime probes); translator box fields (boxfields.go) with a fixpoint; GBC-syntax run/fail fixtures, adversarial cases, translate run/fail fixtures, Go fail fixture.
+### Session: 2026-12-05, implementation (T7)
+- `I[a]`/`I[_]` in types (iface.go, check.go, types.go): parsing, borrowing, identity, conversions in and out, assertions; destruction of `I[a]` and of borrowing boxes uses the loans (fixes a T6 use after free); borrow note naming the destruction. Translator `ifaceresults.go`; unset maybe fields in literals are zero. GBC-syntax run/fail fixtures, four adversarial cases, translate run/fail fixtures, two Go fail fixtures. Survey: image 26 -> 2, base32/ascii85 past the gate.
