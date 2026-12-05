@@ -25,7 +25,16 @@ tasks:
       - "fail fixture in Go: a callback storing its borrowed parameter in a captured variable, appending it to a captured slice; a named function used elsewhere as a value passed to a mut position"
       - "translate fixture with golden showing the lowered signatures and calls; translate/fail for malformed specs (not a function, arity, mode on an int, nested function position)"
       - "docs/directives.md row and example; 0048 notes; limitations.md entry reworded"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/directive/funcspec.go (ParseFuncSpec, validated from //gbc:param); internal/translate/funcspecs.go: specParam (type checks), specType (lowered type, used by genFields and genInterfaces), specArgModes (calls of f lend through argModes), implSpecs (interface method spec binds implementations), planSpecFuncs (named functions whose value uses all reach the same spec take its modes), funcSpecHint / sharedSpecHint / specValueHint; callbacks.go funcAdapterRepair builds no copying adapter for a mut position or a pointer parameter"
+      - "run fixture testdata/run/func_specs.go (gocompat, + .out): forEach f=func(mut) with literal and named callers (bump, tag), visit f=func(ref) with early return, maxBy cmp=func(ref,ref) over by-value structs, Store.Each interface-method spec, a recovered panic in a callback; gbc run -leakcheck output equals go run (diff empty); TestRunFixtures PASS"
+      - "fail fixtures testdata/fail/func_specs.go (4: callback storing the borrow in a captured variable, appending it to a captured slice, a goroutine capturing it, a named function used elsewhere as a value passed to a mut position) and func_specs_shared.go (1: write through a func(ref) position, error names the directive); TestFailFixtures PASS"
+      - "translate fixture testdata/translate/func_specs.go with .gbc.golden/.report.golden (func forEach(items mutview[Item], f func(it mut[Item])), f(mut(items[i])), cmp(&xs[i], &xs[best]), Each(mut, f func(it mut[Item]))); translate/fail/func_specs_bad.go (9: not a function, arity, ref on an int, view on a pointer, ref on a slice, variadic, borrowed result until T4, result count, function used as a value) and func_specs_syntax.go (4: nested function position, missing ), unknown mode, unknown word); TestTranslateFail and TestTranslateRun PASS"
+      - "go test ./internal/directive ./internal/translate ok (429 s); go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat' ok (159 s); go vet ./... ok; gofmt clean; make roadmap-check ok. Translator-only change (no codegen/runtime): no sanitize run. Full make check: coordinator, on merge"
+      - "docs: directives.md (row, 'Callbacks over borrowed values' section), 0048 decision 2 (adapter rule, hint wording) and T2 implementation notes, limitations.md Go-source-mode entry reworded, testing.md (run 134, fail 64/280, translate 48, translate/fail 47/206)"
   - id: T3
     description: "Translator (0048 decision 4): sync specs (//gbc:param work=sync, func(...)+sync) lower to func(sync, ...); a function-typed parameter that a wg.Go literal in the body captures is inferred thread-safe (not for functions used as values or interface methods)"
     deps: [T1, T2]

@@ -1,0 +1,12 @@
+GBC decisions:
+  func_specs.go:12: type Item struct { Name string; Qty int }
+  func_specs.go:18: func forEach(items mutview[Item], f func(it mut[Item]))
+  func_specs.go:24: func bump(it mut[Item])
+  func_specs.go:27: func maxBy(xs view[Item], cmp func(a ref[Item], b ref[Item]) int) int
+  func_specs.go:37: type Store interface { Each(mut, f func(it mut[Item])) }
+  func_specs.go:42: type Shelf struct{ items []Item }
+  func_specs.go:44: func (s mut[Shelf]) Each(f func(it mut[Item]))
+  func_specs.go:50: func restock(s mut[Store], n int)
+  func_specs.go:54: func main()
+
+ok: translates with no directives needed

@@ -28,7 +28,7 @@ every directive; the design and its rationale are in 0040
 
 | Directive | On | Effect | Differs from Go? |
 |---|---|---|---|
-| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). | no |
+| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one, M58, 0048). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
 | `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). | no |
@@ -96,6 +96,37 @@ func (l *Log) Add(line string) { l.lines = append(l.lines, line) }
 
 `gbc translate` lists the result (`func Total(xs view[int]) int`,
 `func (l mut[Log]) Len() int`, `func (l mut[Log]) Add(line string)`).
+
+### Callbacks over borrowed values: func specs
+
+A function-typed parameter takes a **func spec**: one mode per
+parameter of the function (`_` keeps the Go mode). The helper then lends
+each argument to the callback instead of handing it a pointer it could
+keep:
+
+```go
+//gbc:param f=func(mut)
+func forEach(items []Item, f func(it *Item)) {
+	for i := range items {
+		f(&items[i])
+	}
+}
+
+func bump(it *Item) { it.Qty++ }
+
+//gbc:param cmp=func(ref,ref)
+func maxBy(xs []Item, cmp func(a, b Item) int) int { ... }
+```
+
+`forEach` lowers to `func forEach(items mutview[Item], f func(it
+mut[Item]))`; function literals passed to it take `mut[Item]`, and so
+does `bump` when it is used as a value only for parameters with the same
+spec. A callback that keeps the borrow (`last = it`, `append(all, it)`,
+a goroutine capturing it) is rejected, as is a write through a `ref`
+position. On an interface method the spec binds every implementation.
+Without the directive, `gbc translate` suggests it where a helper passes
+`&items[i]` to its callback. Borrowed results, nested function types and
+named function types are not supported yet (docs/limitations.md).
 
 ### Consuming receivers: `//gbc:recv own`
 

@@ -319,6 +319,8 @@ type translator struct {
 	fset         *token.FileSet
 	directives   []directive.Directive       // the files' //gbc: directives, in file and source order
 	pins         map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
+	fnSpecs      map[*types.Var]*fnSpec      // func specs of function-typed parameters (funcspecs.go)
+	specFuncs    map[*types.Func]bool        // named functions given a func spec's modes (funcspecs.go)
 	cloneSites   []cloneSite                 // statements marked //gbc:clone (clonesites.go)
 	takeSites    []takeSite                  // statements marked //gbc:take (takesites.go)
 	moveSites    []takeSite                  // statements marked //gbc:move (movesites.go)
@@ -873,11 +875,17 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	} else if d.cat != "send" && (strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[")) {
 		// (a send diagnostic about a borrow is about goroutines, not
 		// lifetimes: GBC's message stands, 0051)
-		if h, f := t.resultBorrowsHint(pos); h != "" {
+		if h, f := t.funcSpecHint(pos, d.msg); h != "" {
+			msg, fix = msg+"; "+h, f
+		} else if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; Go pointers into a value's storage cannot outlive a borrow in GBC ("+h+")", f
 		} else {
 			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
 		}
+	} else if h := t.specValueHint(pos, d.msg); h != "" {
+		msg += "; " + h
+	} else if strings.Contains(d.msg, "behind a shared reference") && t.sharedSpecHint(pos) != "" {
+		msg += "; " + t.sharedSpecHint(pos)
 	} else if h, f := t.unsupportedHint(pos, d.msg); h != "" {
 		msg, fix = msg+" ("+h+")", f
 	}

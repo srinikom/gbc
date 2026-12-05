@@ -103,7 +103,16 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 		case strings.HasPrefix(w, "ref["):
 			ms[i], borrowed = mRef, true
 		case strings.HasPrefix(w, "mut["):
-			ms[i], borrowed = mMut, true
+			// a copy would lose the writes Go makes through the
+			// argument (0048 decision 2): no adapter
+			return false
+		}
+		if ms[i] != mOwned {
+			if _, ptr := sig.Params().At(i).Type().Underlying().(*types.Pointer); ptr {
+				// Go passes the caller's pointer, not a pointer to a
+				// copy (0048 decision 2): no adapter
+				return false
+			}
 		}
 	}
 	if !borrowed {

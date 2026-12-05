@@ -3,7 +3,8 @@
 ## Current State  (rewritten each session)
 - Planned and approved 2026-12-05 under the human's delegation (design 0048).
 - T1 done: GBC thread-safe function values func(sync, ...) (types, IR, borrow checker; gbcsyntax run/fail fixtures; tsan green).
-- Next: T2 (translator func specs for borrowed callback parameters).
+- T2 done: translator func specs //gbc:param f=func(M,...) (functions, methods, interface methods); named callbacks adopt the spec; no copying adapter for mut or pointer positions.
+- Next: T3 (sync specs and wg.Go inference), then T4 (borrowed results).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -15,6 +16,8 @@
 
 - 2026-12-05 (T1): a method value converts to func(sync, ...) when its method has a ref receiver and the receiver expression's type is ThreadSafe (checked by the type checker, not the closure walk); an interface method value through ref[I] is rejected (0051).
 - 2026-12-05 (T1): passing a thread-safe value on is a shared FnBorrow (a read), so goroutines may pass their shared capture to other functions.
+- 2026-12-05 (T2): M40's adapter is also refused for a ref position whose Go parameter is a pointer (it would lend a pointer to a copy, and produced an ill-typed func(ref[*T]) anyway); only by-value ref positions keep it.
+- 2026-12-05 (T2): an interface method's func spec is given to every implementation in the program (implSpecs), like M49 pins; implementations in packages that do not import the interface are not covered (same as M49's unseen case).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -33,3 +36,6 @@
 
 ### Session: 2026-12-05, T1 (delegated)
 - T1: SyncMark on Fn types, syncConv in the type checker, MakeClosure.Sync / Func.SyncChecks in the IR, checkSyncConvs in the borrow checker; gbcsyntax/run/sync_funcs (Go twin in a comment), gbcsyntax/fail/sync_funcs{,_types}. Run/fail fixture suites, tsan and sanitize for the fixture green.
+
+### Session: 2026-12-05, T2 (delegated)
+- T2: directive.ParseFuncSpec, translate/funcspecs.go (specParam, specType, specArgModes, implSpecs, planSpecFuncs, hints), adapter refused for mut/pointer positions. Fixtures run/func_specs (gocompat), fail/func_specs{,_shared}, translate/func_specs (+goldens), translate/fail/func_specs_{bad,syntax}. directive+translate tests (429 s), driver run/fail/gocompat (159 s), vet, gofmt green.

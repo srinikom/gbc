@@ -1,0 +1,63 @@
+package main
+
+// Func specs (M58, docs/design/0048-func-type-directives.md decisions
+// 1-2): f=func(mut) lowers f to func(it mut[Item]) and its calls to
+// f(mut(items[i])); literal callers take the modes, as does bump (only
+// used as such a callback); cmp=func(ref,ref) lends by-value items
+// (cmp(&xs[i], &xs[best])); an interface method's spec binds its
+// implementations.
+
+import "fmt"
+
+type Item struct {
+	Name string
+	Qty  int
+}
+
+//gbc:param f=func(mut)
+func forEach(items mutview[Item], f func(it mut[Item])) {
+	for i := range items {
+		f(mut(items[i]))
+	}
+}
+
+func bump(it mut[Item]) { it.Qty++ }
+
+//gbc:param cmp=func(ref,ref)
+func maxBy(xs view[Item], cmp func(a ref[Item], b ref[Item]) int) int {
+	best := 0
+	for i := range xs {
+		if cmp(&xs[i], &xs[best]) > 0 {
+			best = i
+		}
+	}
+	return best
+}
+
+type Store interface {
+	//gbc:param f=func(mut)
+	Each(mut, f func(it mut[Item]))
+}
+
+type Shelf struct{ items []Item }
+
+func (s mut[Shelf]) Each(f func(it mut[Item])) {
+	for i := range s.items {
+		f(mut(s.items[i]))
+	}
+}
+
+func restock(s mut[Store], n int) {
+	s.Each(func(it mut[Item]) { it.Qty += n })
+}
+
+func main() {
+	items := []Item{{"bolt", 3}, {"nut", 5}}
+	n := 10
+	forEach(mut(items[:]), func(it mut[Item]) { it.Qty += n })
+	forEach(mut(items[:]), bump)
+	fmt.Println(items, maxBy(items[:], func(a ref[Item], b ref[Item]) int { return a.Qty - b.Qty }))
+	sh := &Shelf{items: items}
+	restock(mut(*sh), 1)
+	fmt.Println(sh.items)
+}

@@ -134,17 +134,22 @@ borrows(...)`. Callers adapt their arguments:
   borrowed arguments) unnecessary for such functions. A named function
   that is also used as a value elsewhere keeps Go's owned modes (0029)
   and goes through the adapter, which copies: allowed for `ref`
-  positions (the function only sees a copy of what it reads, as M40);
-  rejected for `mut` positions, where the copy would lose the writes Go
-  makes (`cannot pass bump as f: f lends a mut[Item], and bump is also
-  used as a value with Go's modes, so its writes would go to a copy`).
+  positions of a by-value Go parameter (the function only sees a copy of
+  what it reads, as M40); rejected for `mut` positions, where the copy
+  would lose the writes Go makes, and for pointer parameters, where Go
+  passes the caller's pointer (`show is also used as a function value
+  elsewhere, so its parameters keep Go's owned modes, and an adapter
+  would hand it a copy of the borrowed argument, not the caller's value;
+  ...`).
 * **A function parameter** of the caller passes through only with the
   same spec (types are compared as GBC types).
 
 Without the directive, the translator's error suggests it: `cannot use
 &items[i] ... in argument to f` with `f` a function-typed parameter gets
-`(add //gbc:param f=func(ref) above forEach (line N), or func(mut) if
-the callback writes through it)`. GBC never applies it by itself.
+`add //gbc:param f=func(ref) above line N to lend the argument to f, or
+func(mut) if the callbacks write through it`; a literal writing through a
+`ref` position names the directive to change. GBC never applies it by
+itself.
 
 **The borrow cannot be retained.** The GBC type `func(it mut[Item])` gives
 `it` a lifetime local to the call (0008), so a literal that stores it
@@ -499,6 +504,31 @@ each(xs, k)                                          // error[send]: it calls cb
   comment), `testdata/gbcsyntax/fail/sync_funcs.go` and
   `sync_funcs_types.go` (every rejected source above, a recursive closure
   writing its capture, a capture assigned while the value lives).
+* **T2 (decisions 1-2, translator).** `internal/directive/funcspec.go`
+  parses and validates the spelling (`ParseFuncSpec`, called from
+  `//gbc:param` validation); `internal/translate/funcspecs.go` checks a
+  spec against the parameter's Go type (`specParam`: not a function,
+  arity, a mode the position's type cannot take, a variadic position,
+  results until T4, a function used as a value), records it
+  (`translator.fnSpecs`), renders the GBC type (`specType`, used by
+  `genFields` and, for interface methods, `genInterfaces`; an interface
+  method's spec is given to every implementation in the program,
+  `implSpecs`) and gives calls of the parameter the spec's modes
+  (`specArgModes` in `argModes`), so the existing call-site lending
+  applies. Literal arguments are repaired by M37's `callbackRepair`
+  unchanged. `planSpecFuncs` pins a named function whose every use as a
+  value is an argument to a parameter with the same spec to the spec's
+  modes and drops it from `valueFuncs`. `funcAdapterRepair` no longer
+  builds a copying adapter for a `mut` position (`specValueHint`
+  explains); `funcSpecHint` and `sharedSpecHint` add the suggestions.
+  Fixtures: `testdata/run/func_specs.go` (gocompat; literals, named
+  callbacks, `func(ref,ref)` by-value comparison, an interface method,
+  early return, a recovered panic in the callback),
+  `testdata/fail/func_specs.go` and `func_specs_shared.go` (a callback
+  storing the borrow in a captured variable or slice, a goroutine
+  capturing it, a named function kept at Go's modes, a write through a
+  `ref` position), `testdata/translate/func_specs.go` (golden),
+  `testdata/translate/fail/func_specs_bad.go` and `func_specs_syntax.go`.
 
 ## Unresolved questions
 

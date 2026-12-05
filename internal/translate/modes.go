@@ -850,6 +850,9 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 	}
 	fn := t.calleeFunc(call)
 	if fn == nil {
+		if ms := t.specArgModes(call); ms != nil {
+			return ms // a parameter with a func spec (0048)
+		}
 		return t.litArgModes(call)
 	}
 	if fd := t.funcs[fn]; fd != nil {

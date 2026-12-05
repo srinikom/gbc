@@ -525,6 +525,17 @@ func (t *translator) genInterfaces(f *ast.File) {
 					names = []*ast.Ident{nil}
 				}
 				for _, nm := range names {
+					if sp := t.fnSpecs[fn.Type().(*types.Signature).Params().At(k)]; sp != nil {
+						// a func spec (0048)
+						txt := t.specType(ty.Underlying().(*types.Signature), sp)
+						if nm != nil {
+							txt = nm.Name + " " + txt
+						}
+						parts = append(parts, txt)
+						changed = true
+						k++
+						continue
+					}
 					md := mOwned
 					if k < len(ms) {
 						md = ms[k]

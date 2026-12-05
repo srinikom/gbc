@@ -1,0 +1,6 @@
+[{bolt [seen] 14} {nut [seen] 16} {washer [seen] 12}]
+1 30
+nut 16
+gear 21
+<nil> BOLT
+empty name OK

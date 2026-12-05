@@ -47,12 +47,17 @@ func (t *translator) planPins() {
 				for _, n := range fl.Names {
 					if n.Name == name {
 						v, _ := t.info.Defs[n].(*types.Var)
-						t.pin(d, fn, v, m)
+						if directive.IsFuncSpec(m) {
+							t.specParam(d, fn, v, m) // 0048
+						} else {
+							t.pin(d, fn, v, m)
+						}
 					}
 				}
 			}
 		}
 	}
+	t.planSpecFuncs()
 }
 
 // pin records mode m for parameter (or receiver) v of fn, if its type can
@@ -99,6 +104,10 @@ func (t *translator) pinIfaceMethod(d directive.Directive, fl *ast.Field) {
 		for k := 0; k < params.Len(); k++ {
 			v := params.At(k)
 			if v.Name() != name {
+				continue
+			}
+			if directive.IsFuncSpec(md) {
+				t.specParam(d, nil, v, md) // 0048: every implementation takes it
 				continue
 			}
 			pm := pinModes[md]

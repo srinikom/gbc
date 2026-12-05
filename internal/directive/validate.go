@@ -224,6 +224,14 @@ func paramArgs(d Directive) string {
 		if !contains(names, name) {
 			return fmt.Sprintf("%s has no parameter %s", fd.Name.Name, name)
 		}
+		if IsFuncSpec(mode) {
+			// a parameter of function type (0048); its type is checked
+			// by the translator
+			if _, err := ParseFuncSpec(mode); err != nil {
+				return err.Error()
+			}
+			continue
+		}
 		if !contains(Modes, mode) {
 			return fmt.Sprintf("mode %q: want %s", mode, strings.Join(Modes, ", "))
 		}

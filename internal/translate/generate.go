@@ -371,6 +371,12 @@ func (t *translator) genFields(fl *ast.FieldList) {
 		var parts []string
 		for _, n := range field.Names {
 			v, _ := t.info.Defs[n].(*types.Var)
+			if sp := t.fnSpecs[v]; sp != nil {
+				// a func spec (0048): func(it mut[Item])
+				any = true
+				parts = append(parts, n.Name+" "+t.specType(ty.Underlying().(*types.Signature), sp))
+				continue
+			}
 			m, ok := t.modes[v]
 			if ok && m != mOwned {
 				any = true
