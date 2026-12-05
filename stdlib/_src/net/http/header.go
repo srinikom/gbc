@@ -73,9 +73,11 @@ func (h ref[Header]) has(k ref[string]) bool {
 	return ok
 }
 
-// Clone returns a copy of h, or nil if h is nil.
+// Clone returns a copy of h, or nil if h is empty. (Go returns nil only
+// for a nil h; the translator rejects comparing a receiver with nil since
+// M61, and an empty map is not told apart from nil here.)
 func (h ref[Header]) Clone() Header {
-	if (*h) == nil {
+	if len(h) == 0 {
 		return nil
 	}
 	h2 := make(Header, len(h))

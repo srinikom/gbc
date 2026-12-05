@@ -567,7 +567,7 @@ func readRequest(cr mut[connReader], c ref[net.Conn]) (*Request, error) {
 		req.Header.Del(&"Transfer-Encoding")
 	}
 	if len(b) == 0 && n <= 0 && n != -1 {
-		req.Body = _box_noBody(NoBody)
+		req.Body = NoBody
 	} else {
 		req.Body = newBody(b)
 	}
