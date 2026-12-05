@@ -356,6 +356,40 @@ system, `/usr/bin/time`) of one cold build is steadier under load.
 | 50-package module | before M51 (c2ed868) | 6.04 | 4.69 | 5.79 | 5.39 | 33.8, 34.6 |
 | 50-package module | M51 (7a2a33f) | 7.00 | 1.06 | 1.63 | 7.24 | 43.5, 43.7 |
 
+After T2–T3 (T4, 8b63487), cold builds with an empty object and
+lowering cache, the three gbc versions interleaved, 3 runs each for the
+module and 1 for the instance program (`bench/instances_gen.py`, 3,002
+instances), load average 13 to 33. Total CPU is user + system of gbc
+and its children; C compiler CPU is the sum over each `cc` call (a
+`CC` wrapper running `/usr/bin/time`). Medians:
+
+| program | gbc | wall (s) | total CPU (s) | C compiler CPU (s) | `cc` calls |
+|---|---|---|---|---|---|
+| 50-package module | before M51 (c2ed868) | 9.16 | 33.8 | 30.6 | 58 |
+| 50-package module | M51 (7a2a33f) | 10.58 | 41.1 | 35.3 | 160 |
+| 50-package module | M54 | 9.57 | 37.0 | 31.7 | 160 |
+| 3,002 instances | before M51 (c2ed868) | 64.7 | 181.7 | 163.7 | 31 |
+| 3,002 instances | M51 (7a2a33f) | 78.5 | 207.3 | 180.2 | 47 |
+| 3,002 instances | M54 | 159.4 | 196.0 | 162.7 | 44 |
+
+At this load wall times say little (the instance program's M54 wall
+time doubled while its CPU fell; c2ed868's module wall times ranged
+6.6–11.1 s). By CPU, M54 removes about half of M51's cold-build
+regression on the module (+22% → +9% total CPU over c2ed868) and all of
+it in the C compiler on the instance program. The C compiler's CPU on
+the module is within 4% of c2ed868's with three times the units; the
+rest of the gap is in gbc itself (total minus compiler CPU: c2ed868
+about 3 s, M51 and M54 about 5–6 s: the front end is 0.4–0.75 s slower
+than at c2ed868 on this module, the rest is the tree, its cache keys
+and build files; not profiled further). Whether the module's cold
+build is wall-clock faster than before M51 could not be shown on this
+machine: the full `bench/buildtime.sh` run (all bench programs, 01:48
+to 02:09, load 22–50) gave cold module medians of 18.5 s (c2ed868),
+12.8 s (M51) and 19.2 s (M54), and warm 12.4, 2.5 and 1.5 s, swings of
+2–3× between runs of the same binary. Warm and body-edit builds keep
+M51's gains; an exported-type edit now recompiles only the changed
+package, its importers and their importers.
+
 ### C package tree builds (M51 T13, 2026-12-03)
 
 `bench/buildtime.sh` (8 cores, gcc 11.4, medians of 3; cold: empty

@@ -1,7 +1,7 @@
 # Progress: M54-program-header-split
 
 ## Current State  (rewritten each session)
-- T1-T3 done (baselines, no program header, unused helpers dropped); T4 (measurements against c2ed868 and 7a2a33f, docs) next.
+- T1-T4 done (T1 bfece3b, T2 756b026, T3 8b63487, T4 this commit). Goal met for includes and incremental API builds (TestUnitIncludes, TestIncrementalAPI checks c.c). Cold-build parity with c2ed868 NOT shown: compiler CPU within 4%, total CPU +9% (M51: +22%), wall time unmeasurable at load 13-50; recorded with a follow-up request below. Left for the coordinator: full make check; close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): program declarations go inline into each unit that names them (name closure in program order), not into package or per-instance headers; a unit includes the headers of other packages only for names it uses; unused instance helpers are dropped by a name reachability pass; a -Werror=implicit-function-declaration syntax test guards against missing prototypes hidden by -w. Recorded in 0041 "Amendment (2026-12-05, delegated)" at T2.
@@ -12,7 +12,7 @@
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-05 (T4, follow-up, not blocking): profile gbc's own CPU in a cold module build (about 3 s more than at c2ed868: front end +0.4-0.75 s, the rest tree writing, transitive cache keys, build files) and repeat bench/buildtime.sh on a quiet machine to settle the wall-clock acceptance item; separately, translate.(*Lowered).GoPosition is linear per lookup (15 of 22 s generating the 3,002-instance program). Suggested as a new queued plan or a task at close-out.
 
 ## Blockers
 - (none)
@@ -26,3 +26,4 @@
 - T1: baselines committed (bfece3b): module part of bench/buildtime.sh, c2ed868 vs 7a2a33f.
 - T2: no program header. First run of the module fixtures failed on spawn records (heapClosure wrote g.envs directly, not the per-unit list); the -fsyntax-only test with -Werror=implicit-function-declaration exists because -w would hide a missing prototype. Compile CPU of the module's units back to c2ed868's (33.6 vs 33.2 s; M51 37.4 s). Found, not fixed (outside M54): translate.(*Lowered).GoPosition scans linearly (lineCol/offsetOf), 15 of 22 s of compiling the 3,002-instance program; translator planRange/usedName ~2 s of the module's 4 s front end.
 - T3: unused helpers dropped by a name reachability pass (placeHelpers): 5 on the module, 3,000 on the instance program (map mins/mdel/mmut); no unused helper of a named type. Sanitize ok.
+- T4: measured c2ed868 / M51 / M54 interleaved (CPU-based, load 13-50): module total CPU 33.8 / 41.1 / 37.0 s, compiler CPU 30.6 / 35.3 / 31.7 s; instance program compiler CPU 163.7 / 180.2 / 162.7 s. Full bench/buildtime.sh run too noisy to use. Docs: performance.md, 0041 amendment, limitations, testing.

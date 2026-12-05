@@ -224,11 +224,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   their headers), not every unit. Type descriptors (`gbc_type_dN`) and
   goroutine starts (`gbc_gostart_N`) are still numbered across the
   program: adding a dynamic type or a `go` statement renumbers them and
-  recompiles the units that name them. Cold builds are slower than
-  before M51 (50-package module +22%, a program with 3,002 generic and
-  composite instances 33.5 → 42.6 s at M51; M54 measures again,
-  docs/performance.md): three units per package instead of one, each
-  paying the runtime and system headers. The
+  recompiles the units that name them. A cold build of the
+  50-package module still uses more CPU than before M51 (+9% after M54,
+  +22% at M51; the C compiler's share is within 4%, the rest is in gbc
+  itself), and wall-clock parity could not be measured on a loaded
+  machine (docs/performance.md): three units per package instead of
+  one, each paying the runtime and system headers. The
   object cache is never trimmed automatically: user units add entries on
   every edit (`gbc clean -cache`). `gbc build` compiles GBC-syntax
   input without `-g` (Go input has it): kept, since M53 retires GBC

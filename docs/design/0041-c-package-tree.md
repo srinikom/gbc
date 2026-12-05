@@ -586,8 +586,18 @@ user-visible semantics change.
   units where gbc before M51 had 50 package units. A precompiled
   `gbc_rt.h` cuts that to 0.01–0.02 s and gives identical objects
   without `-g`, but different debug information with it (and needs a
-  ninja rule and a clang variant); not done (measurements and decision
-  in "Amendment: measurements" when T4 has run).
+  ninja rule and a clang variant); not done: it would also have to be
+  built before any unit starts, which costs about what it saves on a
+  cold build of this size.
+* **Measurements (T4).** Cold builds, c2ed868 / M51 / M54, medians
+  (docs/performance.md, "Per-package headers only"): module total CPU
+  33.8 / 41.1 / 37.0 s, C compiler CPU 30.6 / 35.3 / 31.7 s; 3,002-
+  instance program C compiler CPU 163.7 / 180.2 / 162.7 s. M54 removes
+  the compiler's share of M51's regression; about 3 s of CPU remain in
+  gbc itself (front end and tree, cache keys, build files). The
+  machine was shared (load 13–50), so wall-clock parity with c2ed868
+  could not be shown; profiling gbc's own time on the module and a
+  repeat on a quiet machine are left as a follow-up.
 * **Unused helpers (T3).** Helpers are generated on demand, but some
   in groups: a map type's lookup, insertion, deletion and in-place
   update helpers come together. Before they are placed, a reachability
