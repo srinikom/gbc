@@ -211,6 +211,8 @@ input (check/build/run/emit-c/ir):
   -explain     Go input: add to each error the GBC form gbc inferred for
                its line and the enclosing function (errors show Go only
                without it)
+  -gbc-syntax  GBC syntax outside a //go:build gbc file: no
+               warning[gbc-syntax] (it is deprecated, M53)
 
 flags (build/run):
   -o file      output executable (build; default: base name of input)
