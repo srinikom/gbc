@@ -58,7 +58,8 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 167 programs (recounted M69, 2026-12-05: M69 added
+* `testdata/run/` — 168 programs (recounted 2026-12-05: `json_recursive`, a
+  recursive type with reflection data (maintenance fix after M68 T6); M69 added
   `complex`, `complex_lib`, `complex_fmt` and `cmplx`, all gocompat:
   complex arithmetic, constants, built-ins, map keys, interfaces,
   generics, fmt verbs, strconv and math/cmplx; M42 added

@@ -1,0 +1,2 @@
+{"Val":1,"Next":{"Val":2,"Next":{"Val":3,"Next":null}}} <nil>
+{"Name":"root","Children":[{"Name":"a","Children":null},{"Name":"b","Children":[{"Name":"c","Children":null}]}]} <nil>

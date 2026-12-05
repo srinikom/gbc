@@ -971,7 +971,11 @@ func IsCopy(t *Type) bool {
 
 // HasUserDrop reports whether destroying a value of t runs a user Drop
 // method (of t or of a field/element).
-func HasUserDrop(t *Type) bool {
+func HasUserDrop(t *Type) bool { return hasUserDrop(t, nil) }
+
+// hasUserDrop is HasUserDrop; seen holds the named types being examined,
+// so a recursive type (a box of itself) is visited once.
+func hasUserDrop(t *Type, seen map[*TypeName]bool) bool {
 	if t.LifeIface {
 		// I[a]: its dynamic value may have a Drop using the loans
 		// (0052 decision 6; as Rust's drop check of Box<dyn I + 'a>)
@@ -981,19 +985,29 @@ func HasUserDrop(t *Type) bool {
 	case WaitGroup, Guard:
 		return true // destruction waits / unlocks (uses the loans)
 	case Named:
-		return t.Name.HasDrop() || HasUserDrop(t.Name.Underlying)
+		if t.Name.HasDrop() {
+			return true
+		}
+		if seen[t.Name] {
+			return false // already being examined further up
+		}
+		if seen == nil {
+			seen = map[*TypeName]bool{}
+		}
+		seen[t.Name] = true
+		return hasUserDrop(t.Name.Underlying, seen)
 	case Array, Mutex, RWMutex, Cell, Box:
 		// a box of a borrowing struct destroys it (0052 decision 5)
-		return HasUserDrop(t.Elem)
+		return hasUserDrop(t.Elem, seen)
 	case Struct:
 		for _, f := range t.Fields {
-			if HasUserDrop(f.Type) {
+			if hasUserDrop(f.Type, seen) {
 				return true
 			}
 		}
 	case Tuple:
 		for _, e := range t.Elems {
-			if HasUserDrop(e) {
+			if hasUserDrop(e, seen) {
 				return true
 			}
 		}
