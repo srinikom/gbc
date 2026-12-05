@@ -39,3 +39,4 @@
 ### Session: 2026-12-05, T1 and T2 (delegated)
 - T1 (0fc84b1): sendSync false for borrowed interfaces, lending unchecked, wg.Go walk checks method-value receivers through a borrowed interface; fail fixtures (fail/iface_borrow_send*.go, gbcsyntax/fail/iface_borrow_send*.go, adversarial_gbc mutIfaceToRefIfaceShared); shared_types lending lines accepted; docs.
 - T2: cell counters restored in gbcsyntax/run/std_bufio.go and TestStdDifferentialIO; run/iface_borrow_local.go (gocompat); sanitize green; 0051 implemented.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

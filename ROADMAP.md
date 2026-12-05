@@ -6,10 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M40-files-and-processes](plans/active/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; approved 2026-11-21)_
-- [M55-per-field-lifetimes](plans/active/M55-per-field-lifetimes.md): Per-field lifetimes in borrowing structs. The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land _(3/3 tasks done; approved 2026-12-05)_
 - [M54-program-header-split](plans/active/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(4/4 tasks done; approved 2026-12-05)_
-- [M44-borrowed-interface-send](plans/active/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(2/2 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 
 ## Queued
@@ -28,6 +25,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 - [M0-skeleton](plans/done/M0-skeleton.md): Project skeleton. Go module, phase packages, CLI, design docs _(shipped 2026-11-13)_
 - [M1-core-language](plans/done/M1-core-language.md): Core language. Scalars, strings, structs, arrays, slices, boxes, functions, methods, control flow, fmt subset _(shipped 2026-11-13)_
+- [M40-files-and-processes](plans/done/M40-files-and-processes.md): Files, paths, embed, processes and signals. os and io additions, path/filepath, io/fs, //go:embed, a blocking-syscall handoff in the runtime, os/exec, a minimal syscall and os/signal (0036) _(7/7 tasks done; shipped 2026-12-05)_
 - [M2-ownership-analysis](plans/done/M2-ownership-analysis.md): Ownership analysis. Moves, partial moves, init tracking, ref/mut borrows, NLL borrow checking, returned references _(shipped 2026-11-13)_
 - [M3-cleanup](plans/done/M3-cleanup.md): Cleanup. Drop elaboration on every exit path, user Drop, defer, abort-on-panic _(shipped 2026-11-13)_
 - [M4-verification](plans/done/M4-verification.md): Verification infrastructure. Fixture harness, Go cross-check, fuzzing, mutation tests, GC-free dependency test _(shipped 2026-11-13)_
@@ -38,10 +36,12 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M8-interfaces](plans/done/M8-interfaces.md): Interfaces. Owned and borrowed interface values, mut-marked methods, assertions, type switches, error _(shipped 2026-11-13)_
 - [M9-maps](plans/done/M9-maps.md): Maps. Owned hash maps with borrow-checked entry access and insertion-order iteration _(shipped 2026-11-13)_
 - [M10-lifetimes](plans/done/M10-lifetimes.md): Lifetime annotations. [a lifetime] parameters, ref[T, a], borrowing structs, precise provenance, split _(shipped 2026-11-13)_
+- [M55-per-field-lifetimes](plans/done/M55-per-field-lifetimes.md): Per-field lifetimes in borrowing structs. The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land _(3/3 tasks done; shipped 2026-12-05)_
 - [M11-panic-unwinding](plans/done/M11-panic-unwinding.md): Panic unwinding. Cleanup on panic (deferred calls, destructors), recover, -panic=abort _(shipped 2026-11-13)_
 - [M12-concurrency](plans/done/M12-concurrency.md): Concurrency. Send rule, goroutines, owned channel handles, select, scoped goroutines via wg.Go _(shipped 2026-11-13)_
 - [M12.1-synchronization](plans/done/M12.1-synchronization.md): Synchronization. mutex[T]/rwmutex[T] with guards, typed atomics, Send/Sync _(shipped 2026-11-13)_
 - [M12.2-shared-ownership](plans/done/M12.2-shared-ownership.md): Shared ownership. Explicit rc[T], weak[T], cell[T], arc[T] with a documented cost and cycle contract _(shipped 2026-11-13)_
+- [M44-borrowed-interface-send](plans/done/M44-borrowed-interface-send.md): Send and Sync for borrowed interfaces. Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine _(2/2 tasks done; shipped 2026-12-05)_
 - [M13.1-packages](plans/done/M13.1-packages.md): Packages. go.mod imports, exported names, package-level variables, Go init order _(shipped 2026-11-13)_
 - [M13.2-stdlib-core](plans/done/M13.2-stdlib-core.md): Standard library I. strings, strconv, math, unicode, unicode/utf8, sort, slices, errors.Is, written in GBC _(shipped 2026-11-13)_
 - [M13.3-stdlib-io](plans/done/M13.3-stdlib-io.md): Standard library II. os, io, bufio, time, fmt.Fprint*, files closed on drop _(shipped 2026-11-13)_

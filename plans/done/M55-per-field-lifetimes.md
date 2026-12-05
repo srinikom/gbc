@@ -1,8 +1,9 @@
 ---
 id: M55-per-field-lifetimes
 title: Per-field lifetimes in borrowing structs
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 10
 summary: The borrow checker tracks each lifetime parameter of a borrowing struct separately, so a struct holding borrows of two sources (Pair[k, v lifetime]) can lend each field for its own source's lifetime; then the Go-source directives for named lifetimes (//gbc:borrows k v, //gbc:lifetime k) land
 ---
@@ -11,6 +12,15 @@ summary: The borrow checker tracks each lifetime parameter of a borrowing struct
 
 Queued 2026-12-04 from M53 T2 (human, accepting the recommendation on
 P4 named lifetimes). Planned 2026-12-05 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** one loan set per lifetime parameter of a borrowing struct (0049; `internal/borrow/slots.go`); `//gbc:borrows k v` and `//gbc:lifetime k` in Go input; drafts retired.
+- **Results:** run fixture matching `go run`, fail fixtures in Go and GBC syntax, 9 adversarial cases; full test suite green on the merge at 9f556bc.
+- **Surprises:** an adversarial case showed a `mut[Pair[a, a]]` method called through an interface leaves a dangling borrow; such methods can no longer satisfy interfaces or be method values (0049 decision 8, restrictive). No GBC-syntax fixture converts to Go: the two-lifetime cases are signature checks Go input cannot produce.
+- **Follow-ups:** safe translator rejections (`e.key = e.val` across lifetimes; returning a local entry's key under `//gbc:result borrows(keys)`) recorded in limitations.
+- Commits: 34164eb, ec701c0, 64c947c, 44f5b65.
 
 ## Background
 M53 proposal P4 asked for named lifetimes in Go source:

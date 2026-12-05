@@ -1,8 +1,9 @@
 ---
 id: M44-borrowed-interface-send
 title: Send and Sync for borrowed interfaces
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 13
 summary: Any value may be lent as a borrowed interface; a borrowed interface (and anything holding it) is neither Send nor Sync, as Rust's &dyn Tr without + Sync, so non-thread-safe values can be lent as interfaces within one goroutine
 ---
@@ -14,6 +15,15 @@ Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go
 Queued on 2026-11-22 from the decisions review (option B; option A shipped
 as a maintenance fix, see progress/maintenance.md, 2026-11-22). Planned
 and approved 2026-12-05 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** a borrowed interface is neither Send nor Sync (0051); any value may be lent as `ref[I]`/`mut[I]`; the 2026-11-22 lending rejection is lifted; std_bufio's cell counters restored; Go run fixture `iface_borrow_local`.
+- **Results:** fail fixtures for every path in 0051's table (Go and GBC syntax); full test suite green on the merge at 9f556bc.
+- **Surprises:** two holes in the 2026-11-22 rule (an unchecked `mut[I]` to `ref[I]` conversion, and method values escaping the `wg.Go` walk) raced under TSan; both are now rejected. The rule rejects a `wg.Go` goroutine reading a thread-safe interface parameter (no repo code does; recorded in limitations and 0051) — the way back is M58's thread-safety directive.
+- **Follow-ups:** translator bugs found (recover() values printed with `%v`; `"x" + s` with `s` from a `recover().(string)` assertion) → M61 or maintenance.
+- Commits: 1da8125, 16016b7, 63e12ae, 0f11986.
 
 ## Background
 Interface types count as Send and Sync. Since the 2026-11-22 fixes a

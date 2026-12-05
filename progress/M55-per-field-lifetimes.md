@@ -39,5 +39,4 @@
 
 ### Session: 2026-12-05, implementation (T3)
 - Rescanned gbcsyntax (nothing converts); doc sweep (limitations, gbc-syntax, gbc_vs_go, gbc_vs_rust, 0001, 0008, 0040); drafts removed.
-
-
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

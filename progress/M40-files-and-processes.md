@@ -74,3 +74,4 @@
 
 ### Session: 2026-12-05, implementation (T7)
 - 4 examples already compiled (embed-directive, file-paths, spawning/execing-processes); defer needed a deferred-literal mapping, directories an adapter for a named WalkDir callback, reading-files io.ReadAtLeast and bufio.Reader.Peek. Manifest flipped; gobyexample, translate, gosrc, sanitize, tsan, 120 s fuzz green.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
