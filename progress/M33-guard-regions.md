@@ -12,6 +12,7 @@
 - 2026-12-05 (T1): if madvise fails for one stack after a successful probe, that stack falls back to mprotect (no fatal error).
 - 2026-12-05 (T1): madvise added to TestNoGCDependencies' allow-list (libc, documented there); strcmp avoided (gbc_cstr_eq with strlen/memcmp) rather than widening the list further.
 - 2026-12-05 (T1): unknown GBC_STACKGUARD values mean auto.
+- 2026-12-05 (T1): T1 commit 672751e.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

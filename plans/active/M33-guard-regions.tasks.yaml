@@ -28,4 +28,8 @@ tasks:
       - "daisy within 5% of Go on 8 workers (perf stat -r 30); the rest of the M25 table within 5% of the M31 numbers"
       - "a program with more than 32 000 live goroutines runs with the default vm.max_map_count"
       - "docs/performance.md and docs/limitations.md updated with the measurements"
-    status: todo
+    status: blocked
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "blocked: needs a Linux >= 6.13 machine; the reference machine runs 6.8.0, where madvise(MADV_GUARD_INSTALL) returns EINVAL (TestSchedStackGuard: probe reports mprotect). docs/performance.md and docs/limitations.md record that the guard-region path is untested on real hardware. T1 commit 672751e"
