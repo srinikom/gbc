@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Recursive closures (docs/design/0032-shared-closures.md decision 3):

@@ -58,7 +58,24 @@ func fixtureInput(t testing.TB, src []byte) ([]string, []byte) {
 // runGBC compiles a translated program with the GBC compiler (leak check
 // on; GBC_SANITIZE=1 adds ASan/UBSan) and runs it.
 func runGBC(t *testing.T, files map[string][]byte, args []string, stdin []byte) (string, int) {
+	return runGBCWith(t, files, args, stdin, "")
+}
+
+// runGBCWith is runGBC for the run fixture file ("": none): its
+// // stack: directive sets the goroutine stack size, a fixture whose
+// point is a leak (// exit: 3) may leak, and the files its //go:embed
+// patterns name (testdata/run/embed_data) are next to the translation.
+func runGBCWith(t *testing.T, files map[string][]byte, args []string, stdin []byte, file string) (string, int) {
 	dir := t.TempDir()
+	var src []byte
+	if file != "" {
+		src, _ = os.ReadFile(file)
+		if bytes.Contains(src, []byte("//go:embed")) {
+			if err := os.Symlink(filepath.Join(filepath.Dir(file), "embed_data"), filepath.Join(dir, "embed_data")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	var paths []string
 	for n, b := range files {
 		p := filepath.Join(dir, n)
@@ -72,8 +89,18 @@ func runGBC(t *testing.T, files map[string][]byte, args []string, stdin []byte) 
 		t.Fatalf("translated program does not compile:\n%s", res.Diags.String())
 	}
 	exe := filepath.Join(dir, "prog")
-	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: os.Getenv("GBC_SANITIZE") == "1"}); err != nil {
+	opts := driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: os.Getenv("GBC_SANITIZE") == "1"}
+	if m := regexp.MustCompile(`(?m)^// stack: (\d+)$`).FindSubmatch(src); m != nil {
+		opts.Stack, _ = strconv.ParseInt(string(m[1]), 10, 64)
+	}
+	if err := driver.BuildBinary(res.Out, exe, opts); err != nil {
 		t.Fatal(err)
+	}
+	if regexp.MustCompile(`(?m)^// exit: 3$`).Match(src) {
+		cmd := exec.Command(exe, args...)
+		cmd.Dir, cmd.Stdin = t.TempDir(), bytes.NewReader(stdin)
+		out, _ := cmd.Output()
+		return string(out), 0
 	}
 	return run(t, exec.Command(exe, args...), stdin)
 }
@@ -256,7 +283,7 @@ func TestTranslateCorpus(t *testing.T) {
 				return
 			}
 			args, stdin := fixtureInput(t, src)
-			got, _ := runGBC(t, res.Files, args, stdin)
+			got, _ := runGBCWith(t, res.Files, args, stdin, file)
 			want, _ := os.ReadFile(strings.TrimSuffix(file, ".go") + ".out")
 			if got != string(want) {
 				t.Errorf("output differs\n--- got ---\n%s\n--- want ---\n%s", got, want)

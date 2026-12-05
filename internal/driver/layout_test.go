@@ -142,7 +142,7 @@ func TestCTreeDeterministic(t *testing.T) {
 			"example.com/samename/x/util/util.c", "example.com/samename/x/util/util.h",
 			"example.com/samename/a/b_c/p.c", "example.com/samename/a_b/c/p.c"}},
 		{"pkgs/run/generics", "pkgs/run/generics.out", nil},
-		{"run/std_strconv.go", "run/std_strconv.out", []string{"gbc/runtime/std.c", "std/strconv/strconv.h"}},
+		{"gbcsyntax/run/error_as.go", "gbcsyntax/run/error_as.out", []string{"gbc/runtime/std.c", "std/strconv/strconv.h"}},
 	} {
 		t.Run(c.input, func(t *testing.T) {
 			r := CompilePaths([]string{filepath.Join(root, "testdata", c.input)})
@@ -201,7 +201,7 @@ func TestCTreeDeterministic(t *testing.T) {
 	}
 	foreign := t.TempDir()
 	os.WriteFile(filepath.Join(foreign, "notes.txt"), []byte("mine"), 0o644)
-	r := CompilePaths([]string{filepath.Join(root, "testdata", "run", "std_strconv.go")})
+	r := CompilePaths([]string{filepath.Join(root, "testdata", "gbcsyntax", "run", "error_as.go")})
 	if !r.OK() {
 		t.Fatal(r.Diags.String())
 	}
@@ -268,7 +268,7 @@ func TestReleaseUnity(t *testing.T) {
 	for _, c := range []struct{ input, out string }{
 		{"pkgs/run/samename", "pkgs/run/samename.out"},
 		{"pkgs/run/generics", "pkgs/run/generics.out"},
-		{"run/std_strconv.go", "run/std_strconv.out"},
+		{"gbcsyntax/run/error_as.go", "gbcsyntax/run/error_as.out"},
 		{"run/maps.go", "run/maps.out"},
 	} {
 		t.Run(c.input, func(t *testing.T) {
@@ -346,7 +346,7 @@ func TestCTreeStandalone(t *testing.T) {
 		opts       BuildOptions
 	}{
 		{"pkgs/run/samename", "pkgs/run/samename.out", BuildOptions{}},
-		{"run/std_strconv.go", "run/std_strconv.out", BuildOptions{Debug: true, LeakCheck: true}},
+		{"gbcsyntax/run/error_as.go", "gbcsyntax/run/error_as.out", BuildOptions{Debug: true, LeakCheck: true}},
 		{"run/maps.go", "run/maps.out", BuildOptions{Opt: "-O1", PanicAbort: true, Sched: "threads"}},
 	} {
 		t.Run(c.input, func(t *testing.T) {

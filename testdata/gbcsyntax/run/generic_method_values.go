@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Method values of generic types' instances

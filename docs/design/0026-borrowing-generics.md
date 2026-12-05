@@ -118,7 +118,7 @@ generic structs over borrowed data now compile or translate.
 
 ## Tests
 
-* `testdata/run/generics_borrow.go`: a generic iterator advanced while
+* `testdata/gbcsyntax/run/generics_borrow.go`: a generic iterator advanced while
   earlier elements are in use, `Larger[T, a]`, a generic borrowing struct
   with `Drop`.
 * `testdata/run/generics_constraints.go` (`// gocompat`) and

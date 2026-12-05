@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // cell[T] checks borrows at run time (docs/design/0012-shared-ownership.md):

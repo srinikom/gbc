@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Lifetime annotations (docs/design/0008-lifetimes.md): precise result

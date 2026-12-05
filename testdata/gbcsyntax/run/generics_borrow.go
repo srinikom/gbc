@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Borrowing generics (docs/design/0026-borrowing-generics.md): a generic

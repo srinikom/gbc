@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Method values (docs/design/0006-method-values.md): x.M borrows the

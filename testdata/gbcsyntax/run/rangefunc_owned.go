@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Iterators over owned data (docs/design/0034-iterators.md decisions 1-3):

@@ -1,3 +1,5 @@
+//go:build gbc
+
 // stderr: leak check skipped: 1 goroutine(s) still blocked
 package main
 

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Cloneable interfaces (docs/design/0039-cloneable-interfaces.md): an

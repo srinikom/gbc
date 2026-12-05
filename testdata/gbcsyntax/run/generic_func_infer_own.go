@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Type arguments of generic function values inferred from owning function

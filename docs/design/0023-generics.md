@@ -220,7 +220,7 @@ generic vector type; same source for both compilers) — see PROGRESS.
   `cmp`, inference (untyped constants, function literals, explicit and
   partial), named types in type sets, recursion, methods, interfaces
   satisfied by instances.
-* `testdata/run/generics_own.go`: destructors of values in generic
+* `testdata/gbcsyntax/run/generics_own.go`: destructors of values in generic
   containers (lists, options, stacks), `mut`/`ref` receivers, `copyable`.
 * `testdata/pkgs/run/generics` (`// gocompat`): cross-package generic
   functions and types, unexported generic helpers.

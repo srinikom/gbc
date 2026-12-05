@@ -1,3 +1,5 @@
+//go:build gbc
+
 // exit: 2
 // stderr: mutex already locked by this goroutine
 package main

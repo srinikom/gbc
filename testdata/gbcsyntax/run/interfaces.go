@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Interfaces (docs/design/0005-interfaces.md): owned interface values built

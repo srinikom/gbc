@@ -80,16 +80,9 @@ func TestGoStillBuilds(t *testing.T) {
 	// T6): a module with a //gbc: directive line in one of its files
 	m, _ := filepath.Glob(root + "pkgs/*/*/go.mod")
 	for _, gm := range m {
-		dir := filepath.Dir(gm)
-		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
-				if src, _ := os.ReadFile(p); hasDirectiveLine(src) {
-					modules = append(modules, dir)
-					return filepath.SkipAll
-				}
-			}
-			return nil
-		})
+		if dir := filepath.Dir(gm); moduleHasDirective(dir) {
+			modules = append(modules, dir)
+		}
 	}
 	sort.Strings(files)
 	sort.Strings(modules)
@@ -164,6 +157,20 @@ func TestGoStillBuilds(t *testing.T) {
 // hasDirectiveLine reports whether src has a //gbc: directive line.
 func hasDirectiveLine(src []byte) bool {
 	return bytes.Contains(src, []byte("\n//gbc:")) || bytes.Contains(src, []byte("\t//gbc:"))
+}
+
+// moduleHasDirective reports whether a Go file of the module in dir
+// (not a gbc-tagged one) has a //gbc: directive line.
+func moduleHasDirective(dir string) bool {
+	found := false
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+			src, _ := os.ReadFile(p)
+			found = found || (hasDirectiveLine(src) && !bytes.Contains(src, []byte("//go:build gbc\n")))
+		}
+		return nil
+	})
+	return found
 }
 
 // goFlagsFor is GOFLAGS for the go command in dir: -mod=vendor in a

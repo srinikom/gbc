@@ -73,8 +73,8 @@ func TestUnitSplit(t *testing.T) {
 	codegen.UnitSplitBytes = 4 << 10
 	defer func() { codegen.UnitSplitBytes = old }()
 	root := repoRoot(t)
-	for _, name := range []string{"closures", "generics", "maps"} {
-		file := filepath.Join(root, "testdata", "run", name+".go")
+	for _, name := range []string{"gbcsyntax/run/closures", "run/generics", "run/maps"} { // GBC syntax or Go-compatible (CompilePaths)
+		file := filepath.Join(root, "testdata", filepath.FromSlash(name)+".go")
 		res := CompilePaths([]string{file})
 		if !res.OK() {
 			t.Fatalf("%s: compile errors:\n%s", name, res.Diags.String())
@@ -102,7 +102,7 @@ func TestUnitSplit(t *testing.T) {
 				inst++
 			}
 		}
-		if name == "generics" && inst < 2 {
+		if name == "run/generics" && inst < 2 {
 			t.Errorf("%s: instances in %d unit, want a split", name, inst)
 		}
 		exe := filepath.Join(t.TempDir(), "prog")
@@ -110,7 +110,7 @@ func TestUnitSplit(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		got, _ := exec.Command(exe).Output()
-		want, _ := os.ReadFile(filepath.Join(root, "testdata", "run", name+".out"))
+		want, _ := os.ReadFile(filepath.Join(root, "testdata", filepath.FromSlash(name)+".out"))
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s (%d main units): output differs from the golden", name, parts)
 		}

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // mutex[T] and rwmutex[T] (docs/design/0011-sync.md): the lock owns its

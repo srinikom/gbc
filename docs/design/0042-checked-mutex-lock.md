@@ -68,7 +68,7 @@ g.n++
 g.Unlock()
 m.LockChecked().n++           // locked and released within the statement
 
-// goroutines lock in turn as with Lock (testdata/run/mutex_lockchecked.go)
+// goroutines lock in turn as with Lock (testdata/gbcsyntax/run/mutex_lockchecked.go)
 ```
 
 ## Rejected examples
@@ -103,7 +103,7 @@ the unlock store (decision 4). The C ABI of `gbc_mutex` gains a word.
 
 ## Tests
 
-* `testdata/run/mutex_lockchecked.go`: goroutines lock in turn (both
+* `testdata/gbcsyntax/run/mutex_lockchecked.go`: goroutines lock in turn (both
   runtimes, ASan/UBSan, tsan), release by `Unlock` and by destruction,
   and the panic on re-entry (exit 2).
 * `testdata/gbcsyntax/fail/lockchecked.go` (only on `mutex`),

@@ -1,3 +1,5 @@
+//go:build gbc
+
 // stdin: "alpha beta\r\n\ngamma\nno newline at end"
 package main
 

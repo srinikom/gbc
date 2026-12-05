@@ -1,4 +1,4 @@
-package driver
+package driver_test
 
 import (
 	"os/exec"
@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gbc/internal/driver"
 )
 
 // TestNoGCDependencies verifies that generated programs depend only on the
@@ -13,13 +15,19 @@ import (
 // source includes only these headers, and the linked binary has no
 // garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go", "run/exec_commands.go", "run/signal_notify.go"} {
+	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "gbcsyntax/run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "gbcsyntax/run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go", "run/exec_commands.go", "run/signal_notify.go"} {
 		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
 	}
 }
 
 func checkGCFree(t *testing.T, prog string) {
-	res := CompilePaths([]string{filepath.Join(repoRoot(t), "testdata", filepath.FromSlash(prog))})
+	// as gbc build compiles it: Go input is lowered (M53 T6), the
+	// GBC-syntax fixtures are GBC
+	lang := ""
+	if strings.HasPrefix(prog, "gbcsyntax/") {
+		lang = "gbc"
+	}
+	res := compileFixture([]string{filepath.Join(repoRoot(t), "testdata", filepath.FromSlash(prog))}, lang, false)
 	if !res.OK() {
 		t.Fatal(res.Diags)
 	}
@@ -45,7 +53,7 @@ func checkGCFree(t *testing.T, prog string) {
 		}
 	}
 	exe := filepath.Join(t.TempDir(), "prog")
-	if err := BuildBinary(res.Out, exe, BuildOptions{}); err != nil {
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	nm, err := exec.Command("nm", "-D", "--undefined-only", exe).Output()

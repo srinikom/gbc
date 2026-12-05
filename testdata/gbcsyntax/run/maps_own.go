@@ -1,3 +1,5 @@
+//go:build gbc
+
 // GBC map semantics (docs/design/0007-maps.md): entry borrows, Drop values,
 // interface values, mutable iteration, maps behind references, closures.
 package main

@@ -113,7 +113,7 @@ _ = o.ID()                  // error[move]: use of moved value: o.R
 * `testdata/run/embed.go` (`// gocompat`): promoted fields and methods,
   shadowing by depth, embedded interfaces, interface satisfaction,
   `%v`/`%+v` and promoted `String`, method values.
-* `testdata/run/embed_own.go`: boxed embedded fields, promoted `mut`
+* `testdata/gbcsyntax/run/embed_own.go`: boxed embedded fields, promoted `mut`
   methods, disjoint borrows, destruction order, moving an embedded box
   out, embedded `error`, nil boxes in `fmt` and interface calls.
 * `testdata/gbcsyntax/fail/embed_types.go`, `testdata/fail/embed.go`.

@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // arc[T] across goroutines started with go (docs/design/0012-shared-

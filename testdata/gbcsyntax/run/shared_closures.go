@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Shared-callable closures (docs/design/0032-shared-closures.md decisions

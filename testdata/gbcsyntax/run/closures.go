@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Closures and function values (docs/design/0004-closures.md). Built with

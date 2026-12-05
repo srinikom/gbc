@@ -1,3 +1,5 @@
+//go:build gbc
+
 package main
 
 // Generics and ownership (docs/design/0023-generics.md): generic
