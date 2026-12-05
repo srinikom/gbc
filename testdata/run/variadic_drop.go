@@ -11,7 +11,8 @@ import (
 
 type T struct{ name string }
 
-func (t mut[T]) Drop() { fmt.Println("drop", t.name) }
+//gbc:drop
+func (t *T) Drop() { fmt.Println("drop", t.name) }
 
 func names(ts ...T) string {
 	out := ""
@@ -21,13 +22,13 @@ func names(ts ...T) string {
 	return out
 }
 
-func join(sep ref[string], parts ...string) string {
+func join(sep string, parts ...string) string {
 	out := ""
 	for i := range parts {
 		if i > 0 {
-			out += *sep
+			out += sep
 		}
-		out += strings.ToUpper(&parts[i])
+		out += strings.ToUpper(parts[i])
 	}
 	return out
 }
@@ -49,8 +50,8 @@ func safe() {
 
 type Log struct{ lines []string }
 
-func (l mut[Log]) Addf(format ref[string], args ...any) {
-	l.lines = append(l.lines, fmt.Sprintf(*format, args...))
+func (l *Log) Addf(format string, args ...any) {
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
 }
 
 func main() {
@@ -59,11 +60,11 @@ func main() {
 	ts := []T{{"x"}, {"y"}}
 	fmt.Println(names(ts...), len(ts)) // borrowed: ts keeps its elements
 	ws := []string{"go", "gbc"}
-	fmt.Println(join(&"+", ws...), join(&", ", "a", "b"), len(ws))
+	fmt.Println(join("+", ws...), join(", ", "a", "b"), len(ws))
 	safe()
 	var l Log
-	l.Addf(&"%d/%d", 1, 2)
-	l.Addf(&"%s=%v", "k", &T{"boxed"})
+	l.Addf("%d/%d", 1, 2)
+	l.Addf("%s=%v", "k", &T{"boxed"})
 	fmt.Println(l.lines)
 	fmt.Println("end")
 }

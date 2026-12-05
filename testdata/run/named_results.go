@@ -12,7 +12,8 @@ import (
 
 type T struct{ name string }
 
-func (t mut[T]) Drop() { fmt.Println("drop", t.name) }
+//gbc:drop
+func (t *T) Drop() { fmt.Println("drop", t.name) }
 
 func divmod(a, b int) (q, r int) {
 	q = a / b
@@ -20,10 +21,10 @@ func divmod(a, b int) (q, r int) {
 	return
 }
 
-func parse(s ref[string]) (n int, err error) {
+func parse(s string) (n int, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("parse %q: %v", *s, err)
+			err = fmt.Errorf("parse %q: %v", s, err)
 		}
 	}()
 	n, err = strconv.Atoi(s)
@@ -83,9 +84,9 @@ func build() (out []string, n int) {
 func main() {
 	q, r := divmod(17, 5)
 	fmt.Println(q, r)
-	n, err := parse(&"42")
+	n, err := parse("42")
 	fmt.Println(n, err)
-	n, err = parse(&"4x2")
+	n, err = parse("4x2")
 	fmt.Println(n, err)
 	n, err = safeDiv(7, 2)
 	fmt.Println(n, err)

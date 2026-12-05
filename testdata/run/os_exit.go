@@ -1,3 +1,4 @@
+// gocompat
 // exit: 7
 // stderr: about to exit
 package main
@@ -13,7 +14,8 @@ import (
 
 type R struct{ name string }
 
-func (r mut[R]) Drop() { fmt.Println("drop", r.name) } // never printed
+//gbc:drop
+func (r *R) Drop() { fmt.Println("drop", r.name) } // never printed
 
 func run() {
 	r := R{name: "r"}
@@ -22,7 +24,7 @@ func run() {
 	_ = box
 	defer fmt.Println("deferred") // never printed
 	fmt.Println("buffered output is flushed")
-	fmt.Fprintln(&os.Stderr, "about to exit")
+	fmt.Fprintln(os.Stderr, "about to exit")
 	os.Exit(7)
 }
 

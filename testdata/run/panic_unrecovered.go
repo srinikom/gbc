@@ -13,8 +13,10 @@ import "fmt"
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
+//gbc:param xs=own
 func inner(xs []string) {
 	r := Res{"inner"}
 	_ = r

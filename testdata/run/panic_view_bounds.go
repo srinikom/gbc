@@ -1,10 +1,12 @@
+// gocompat
 // exit: 2
 // stderr: panic: runtime error: slice bounds out of range [2:5] with length 4
 package main
 
 import "fmt"
 
-func window(v view[int], lo int, hi int) view[int] { return v[lo:hi] }
+//gbc:result borrows(v)
+func window(v []int, lo int, hi int) []int { return v[lo:hi] }
 
 func main() {
 	xs := []int{1, 2, 3, 4}

@@ -7,7 +7,8 @@ import "fmt"
 
 type T struct{ name string }
 
-func (t mut[T]) Drop() { fmt.Println("drop", t.name) }
+//gbc:drop
+func (t *T) Drop() { fmt.Println("drop", t.name) }
 
 func breakOuter() {
 	a := T{"a"}

@@ -19,7 +19,8 @@ type Item struct {
 	name *string
 }
 
-func (it mut[Item]) Drop() { drops.Add(1) }
+//gbc:drop
+func (it *Item) Drop() { drops.Add(1) }
 
 func mk(n int) []Item {
 	var xs []Item
@@ -31,14 +32,14 @@ func mk(n int) []Item {
 	return xs
 }
 
-func sortPanics(xs mut[[]Item], after int) {
+func sortPanics(xs []Item, after int) {
 	calls := 0
 	defer func() {
 		if r := recover(); r != nil {
 			fmt.Println("recovered:", r)
 		}
 	}()
-	slices.SortFunc(xs, func(a, b ref[Item]) int {
+	slices.SortFunc(xs, func(a, b Item) int {
 		calls++
 		if calls == after {
 			panic("comparator failed")
@@ -52,7 +53,7 @@ func main() {
 		before := drops.Load()
 		{
 			xs := mk(n)
-			sortPanics(mut(xs), n)
+			sortPanics(xs, n)
 			seen := make([]bool, n)
 			for i := range xs {
 				seen[xs[i].key] = true
@@ -62,8 +63,8 @@ func main() {
 				all = all && s
 			}
 			fmt.Println(n, len(xs), all, drops.Load()-before)
-			sort.Slice(mut(xs), func(a, b ref[Item]) bool { return a.key < b.key })
-			fmt.Println(xs[0].key, xs[n-1].key, *xs[n/2].name, slices.IsSortedFunc(&xs, func(a, b ref[Item]) int { return a.key - b.key }))
+			sort.Slice(xs, func(i, j int) bool { return xs[i].key < xs[j].key })
+			fmt.Println(xs[0].key, xs[n-1].key, *xs[n/2].name, slices.IsSortedFunc(xs, func(a, b Item) int { return a.key - b.key }))
 		}
 		fmt.Println("dropped", drops.Load()-before)
 	}

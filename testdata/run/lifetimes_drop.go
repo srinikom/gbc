@@ -9,25 +9,33 @@ type Log struct {
 	lines []string
 }
 
-func (l mut[Log]) add(s string) { l.lines = append(l.lines, s) }
+func (l *Log) add(s string) { l.lines = append(l.lines, s) }
 
 // Guard borrows the log mutably and records its own destruction.
-type Guard[a lifetime] struct {
+//
+//gbc:borrows
+type Guard struct {
 	name string
-	log  mut[Log, a]
+	log  *Log
 }
 
-func (g mut[Guard[a]]) Drop() { g.log.add("drop " + g.name) }
+// newGuard makes a Guard that borrows log.
+//
+//gbc:param log=mut
+func newGuard(name string, log *Log) Guard { return Guard{name: name, log: log} }
 
-func (g mut[Guard[a]]) Note(s string) { g.log.add(g.name + ": " + s) }
+//gbc:drop
+func (g *Guard) Drop() { g.log.add("drop " + g.name) }
+
+func (g *Guard) Note(s string) { g.log.add(g.name + ": " + s) }
 
 // Owned resource inside a borrowing struct: freed with it.
-type Span[a lifetime] struct {
+type Span struct {
 	label string
-	data  view[int, a]
+	data  []int
 }
 
-func sum[a lifetime](s ref[Span[a]]) int {
+func (s *Span) sum() int {
 	t := 0
 	for _, v := range s.data {
 		t += v
@@ -35,8 +43,8 @@ func sum[a lifetime](s ref[Span[a]]) int {
 	return t
 }
 
-func early(log mut[Log], stop bool) int {
-	g := Guard{name: "early", log: log}
+func early(log *Log, stop bool) int {
+	g := newGuard("early", log)
 	g.Note("start")
 	if stop {
 		return 1 // g is destroyed here
@@ -45,9 +53,9 @@ func early(log mut[Log], stop bool) int {
 	return 2
 }
 
-func loop(log mut[Log]) {
+func loop(log *Log) {
 	for i := 0; i < 3; i++ {
-		g := Guard{name: fmt.Sprint("iter", i), log: mut(*log)}
+		g := newGuard(fmt.Sprint("iter", i), log)
 		if i == 1 {
 			continue
 		}
@@ -58,19 +66,19 @@ func loop(log mut[Log]) {
 func main() {
 	var log Log
 	{
-		g1 := Guard{name: "outer", log: mut(log)}
+		g1 := Guard{name: "outer", log: &log}
 		g1.Note("hello")
 	}
 	log.add("between")
-	early(mut(log), true)
-	early(mut(log), false)
-	loop(mut(log))
+	early(&log, true)
+	early(&log, false)
+	loop(&log)
 	for i := range log.lines {
 		fmt.Println(log.lines[i])
 	}
 
 	xs := []int{1, 2, 3, 4}
 	s := Span{label: "first half", data: xs[:2]}
-	t := Span{label: clone(s.label) + "?", data: xs[2:]}
-	fmt.Println(s.label, sum(&s), t.label, sum(&t))
+	t := Span{label: s.label + "?", data: xs[2:]}
+	fmt.Println(s.label, s.sum(), t.label, t.sum())
 }

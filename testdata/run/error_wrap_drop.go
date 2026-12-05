@@ -8,9 +8,10 @@ import "fmt"
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
-func (r ref[Res]) Error() string { return "res " + r.name }
+func (r *Res) Error() string { return "res " + r.name }
 
 // Outer owns the error it wraps; its fields are destroyed after Drop.
 type Outer struct {
@@ -18,9 +19,10 @@ type Outer struct {
 	err  error
 }
 
-func (o mut[Outer]) Drop() { fmt.Println("drop", o.name) }
+//gbc:drop
+func (o *Outer) Drop() { fmt.Println("drop", o.name) }
 
-func (o ref[Outer]) Error() string { return o.name + ": " + o.err.Error() }
+func (o *Outer) Error() string { return o.name + ": " + o.err.Error() }
 
 // chain: Outer -> fmt.Errorf error -> Res
 func chain(tag string) error {

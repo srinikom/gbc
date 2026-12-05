@@ -10,7 +10,8 @@ import "fmt"
 
 type File struct{ name string }
 
-func (f mut[File]) Drop() {
+//gbc:drop
+func (f *File) Drop() {
 	fmt.Println("closing", f.name)
 	if f.name == "bad" {
 		panic("cannot close " + f.name)

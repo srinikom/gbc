@@ -19,9 +19,10 @@ func newRes(id int) Res {
 	return Res{id}
 }
 
-func (r mut[Res]) Drop() { live.Add(-1) }
+//gbc:drop
+func (r *Res) Drop() { live.Add(-1) }
 
-func peek(r ref[Res], log mut[[]int]) { *log = append(*log, -r.id) }
+func peek(r *Res, log *[]int) { *log = append(*log, -r.id) }
 
 func many(n int) int {
 	sum := 0
@@ -39,9 +40,9 @@ func order() (log []int) {
 	var got []Res
 	defer func() {
 		for i := range got {
-			peek(&got[i], mut(log))
+			peek(&got[i], &log)
 		}
-		peek(&keep, mut(log))
+		peek(&keep, &log)
 	}()
 	for i := 1; i <= 3; i++ {
 		defer func(r Res) { got = append(got, r) }(newRes(i))
@@ -64,10 +65,14 @@ func panicMid(n int) (done int) {
 	return -1
 }
 
+// closure returns an owning closure: r moves into it.
+func closure(r Res) func() {
+	return func() { fmt.Println("owned closure", r.id) }
+}
+
 func owned() {
 	for i := 0; i < 3; i++ {
-		r := newRes(i)
-		f := &func() { fmt.Println("owned closure", r.id) } // owns r
+		f := closure(newRes(i)) // owns the Res
 		defer f()
 	}
 	fmt.Println("owned body, live:", live.Load())

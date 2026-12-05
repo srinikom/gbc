@@ -17,7 +17,7 @@ type argError struct {
 	message string
 }
 
-func (e ref[argError]) Error() string { return fmt.Sprintf("%d - %s", e.arg, e.message) }
+func (e *argError) Error() string { return fmt.Sprintf("%d - %s", e.arg, e.message) }
 
 func f(arg int) (int, error) {
 	if arg == 42 {
@@ -28,38 +28,39 @@ func f(arg int) (int, error) {
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
 func main() {
 	_, err := f(42)
-	if ae, ok := errors.AsType[argError](&err); ok {
+	if ae, ok := errors.AsType[*argError](err); ok {
 		fmt.Println(ae.arg, ae.message)
 	} else {
 		fmt.Println("no match")
 	}
 	wrapped := fmt.Errorf("context: %w", err)
-	ae, ok := errors.AsType[argError](&wrapped)
+	ae, ok := errors.AsType[*argError](wrapped)
 	fmt.Println(ok, ae.arg)
 	_, err2 := f(1)
-	_, ok2 := errors.AsType[argError](&err2)
+	_, ok2 := errors.AsType[*argError](err2)
 	fmt.Println(ok2)
 
 	m := map[string]*Res{"a": &Res{"a"}, "b": &Res{"b"}}
-	clear(mut(m))
+	clear(m)
 	fmt.Println(len(m), m == nil)
 	m["c"] = &Res{"c"}
 	fmt.Println(len(m))
 	var nm map[string]int
-	clear(mut(nm))
+	clear(nm)
 	fmt.Println(nm == nil)
 	s := []*Res{&Res{"x"}, nil, &Res{"y"}}
-	clear(mut(s[1:]))
+	clear(s[1:])
 	fmt.Println(len(s), s[0].name, s[2] == nil)
 	words := []string{"p", "q"}
-	clear(mut(words))
+	clear(words)
 	fmt.Printf("%q\n", words)
 	nums := map[int][]int{1: {1}, 2: {2, 2}}
-	clear(mut(nums))
+	clear(nums)
 	fmt.Println(nums)
 	fmt.Println("end")
 }

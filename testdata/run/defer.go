@@ -4,9 +4,10 @@ import "fmt"
 
 type Lock struct{ Name string }
 
-func (l mut[Lock]) Drop() { fmt.Println("drop", l.Name) }
+//gbc:drop
+func (l *Lock) Drop() { fmt.Println("drop", l.Name) }
 
-func unlock(name ref[string]) { fmt.Println("unlock", *name) }
+func unlock(name *string) { fmt.Println("unlock", *name) }
 
 func say(s string, n int) { fmt.Println("deferred", s, n) }
 

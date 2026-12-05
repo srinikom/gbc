@@ -11,7 +11,8 @@ import "fmt"
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("  drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("  drop", r.name) }
 
 func mk(name string) Res { return Res{name: name} }
 
@@ -27,7 +28,7 @@ type Sq struct {
 	s int
 }
 
-func (q ref[Sq]) Area() int {
+func (q *Sq) Area() int {
 	if q.s < 0 {
 		panic("negative side")
 	}
@@ -68,13 +69,19 @@ func mapPanic() {
 	nilm["c"] = mk("map-c") // the value is destroyed when the insert panics
 }
 
-func closurePanic() {
-	r := mk("captured")
-	f := &func() int {
+// closure returns an owning closure: r moves into its environment.
+//
+//gbc:param r=own
+func closure(r Res) func() int {
+	return func() int {
 		fmt.Println("  closure sees", r.name)
 		var p *int
 		return *p
 	}
+}
+
+func closurePanic() {
+	f := closure(mk("captured"))
 	f()
 }
 
@@ -95,22 +102,28 @@ func deep(n int) int {
 func assertPanic() {
 	b := &Res{name: "boxed"}
 	var a any = b
-	s := a.(string)
+	s := a.(*string)
 	fmt.Println(*s)
 }
 
 // Borrowing values with Drop are destroyed while unwinding, while the
 // data they borrow is still valid.
-type Span[a lifetime] struct {
-	log mut[[]string, a]
+//
+//gbc:borrows
+type Span struct {
+	log *[]string
 	tag string
 }
 
-func (s mut[Span[a]]) Drop() { *s.log = append(*s.log, "end "+s.tag) }
+//gbc:drop
+func (s *Span) Drop() { *s.log = append(*s.log, "end "+s.tag) }
 
-func spans(log mut[[]string], fail bool) {
-	outer := Span{log: log, tag: "outer"}
-	_ = outer
+func newSpan(log *[]string, tag string) Span { return Span{log: log, tag: tag} }
+
+//gbc:param log=mut
+func spans(log *[]string, fail bool) {
+	outer := newSpan(log, "outer")
+	_ = outer.tag
 	if fail {
 		var p *int
 		fmt.Println(*p)
@@ -119,8 +132,8 @@ func spans(log mut[[]string], fail bool) {
 
 func main() {
 	var log []string
-	try("span", func() { spans(mut(log), true) })
-	spans(mut(log), false)
+	try("span", func() { spans(&log, true) })
+	spans(&log, false)
 	fmt.Println(log)
 	try("loop", func() { loopPanic(5) })
 	try("aggregate", func() {

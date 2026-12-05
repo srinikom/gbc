@@ -7,7 +7,8 @@ import "fmt"
 
 type Noisy struct{ N int }
 
-func (n mut[Noisy]) Drop() { fmt.Println("drop must not run on abort") }
+//gbc:drop
+func (n *Noisy) Drop() { fmt.Println("drop must not run on abort") }
 
 func fail(n int) {
 	if n > 0 {

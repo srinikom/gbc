@@ -10,7 +10,8 @@ import "fmt"
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
 func work(r Res) {
 	defer fmt.Println("worker deferred")
