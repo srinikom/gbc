@@ -1,0 +1,27 @@
+# Progress: M58-borrowed-func-types
+
+## Current State  (rewritten each session)
+- Planned and approved 2026-12-05 under the human's delegation (design 0048). No task started.
+
+## Decisions  (append-only, one line each)
+- 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
+- 2026-12-05 (planning, delegated): thread-safe function values are Sync only (shared-callable, Sync captures), GBC form func(sync, P...) R; no Send-only variant; owning closures not thread-safe yet.
+- 2026-12-05 (planning, delegated): plain to thread-safe only from a checked literal, a named function, a local bound once to either, a ref-receiver method value of a thread-safe receiver, or a thread-safe value.
+- 2026-12-05 (planning, delegated): the translator infers the marker for parameters captured by wg.Go (sound: every caller's argument is checked), not for functions used as values or interface methods.
+- 2026-12-05 (planning, delegated): M44's proposal accepted as ref[I, sync] (decision 5), lent only from checked sources.
+- 2026-12-05 (planning, delegated): M40's copying adapter kept only for ref positions; named functions whose value uses agree on a spec take its modes; mut positions through an adapter rejected.
+
+## Proposed AGENTS.md changes  (human reviews, then edits)
+- (none)
+
+## Plan change requests
+- (none)
+
+## Blockers
+- (none)
+
+## Log  (append-only; compact entries older than ~10 sessions into a summary)
+
+### Session: 2026-12-05, planning (delegated)
+- Reproduced both gaps with gbc run: forEach(items, f func(*Item)) ("cannot use &items[i] (type ref[Item]) as type *Item in argument to f") and parallel(n, work func(int)) (unknown captures, then "work is used after it was moved").
+- Wrote 0048, the plan and tasks; moved the plan to plans/active/.

@@ -1,0 +1,53 @@
+plan: M58-borrowed-func-types
+tasks:
+  - id: T1
+    description: "GBC thread-safe function values (0048 decision 3): the type form func(sync, P...) R (parse, print, identity), shared calls, wg.Go capture by shared reborrow without walking the environment, implicit conversion to func(P) R, conversion from func(P) R only from a checked function literal, a named function, a local bound once to either, or a thread-safe value; *func(sync, ...) rejected"
+    deps: []
+    acceptance:
+      - "gbcsyntax run fixture: a parallel helper taking func(sync, i int) called with a literal capturing a mutex/atomic, a named function and a local bound once; three goroutines call it; output checked; run under make tsan"
+      - "gbcsyntax fail fixture (adversarial): literal assigning a capture, literal capturing an rc/cell, literal calling a plain func parameter, plain func parameter converted, variable assigned twice converted, *func converted, *func(sync) type, call result converted; each with its diagnostic"
+      - "existing types, borrow and fixture tests unchanged (no rejection weakened)"
+      - "docs: gbc-syntax.md row, 0048 implementation notes, 0004/0010/0032 pointers, limitations.md"
+    status: todo
+  - id: T2
+    description: "Translator (0048 decisions 1-2): //gbc:param f=func(M,...) on functions, methods and interface methods; validation errors; the parameter lowers to a func type with borrowed parameters; calls of f lend their arguments; literal callers adapt (callbackRepair); named functions whose value uses all reach the same spec take its modes, otherwise ref positions use M40's adapter and mut positions are rejected; the missing-directive error suggests the spec"
+    deps: []
+    acceptance:
+      - "run fixture in Go: forEach with f=func(mut) (literal and named-function callers), maxBy with cmp=func(ref,ref) over by-value structs; output equals go run (marked as differing only by directives if needed)"
+      - "fail fixture in Go: a callback storing its borrowed parameter in a captured variable, appending it to a captured slice; a named function used elsewhere as a value passed to a mut position"
+      - "translate fixture with golden showing the lowered signatures and calls; translate/fail for malformed specs (not a function, arity, mode on an int, nested function position)"
+      - "docs/directives.md row and example; 0048 notes; limitations.md entry reworded"
+    status: todo
+  - id: T3
+    description: "Translator (0048 decision 4): sync specs (//gbc:param work=sync, func(...)+sync) lower to func(sync, ...); a function-typed parameter that a wg.Go literal in the body captures is inferred thread-safe (not for functions used as values or interface methods)"
+    deps: [T1, T2]
+    acceptance:
+      - "run fixture in Go: the parallel worker example (inferred) and a directive-marked interface method parameter; output equals go run; make tsan for it"
+      - "fail fixture in Go: a caller passing a literal that writes a captured variable, one capturing a //gbc:shared map, a caller passing its own plain func parameter"
+      - "translate fixture golden showing func(sync, i int)"
+      - "docs: directives.md, 0048 notes, limitations.md (first entry), 0010/0032 updated"
+    status: todo
+  - id: T4
+    description: "Translator: borrowed results in func specs (func(ref)ref): the callee uses the result as a borrow; literal callers return borrows (GBC checks them, 0008)"
+    deps: [T2]
+    acceptance:
+      - "run fixture in Go: a lookup callback returning a pointer into its argument; output equals go run"
+      - "fail fixture in Go: a callback returning a pointer to its own local or captured owned data that the caller keeps after the source changes"
+      - "docs: directives.md, 0048 notes"
+    status: todo
+  - id: T5
+    description: "Thread-safe borrowed interfaces (0048 decision 5): GBC ref[I, sync] (Send and Sync; lent from a Sync value, an owned interface or another thread-safe reference; never from ref[I] or mut[I]); //gbc:param w=sync and inference for interface parameters captured by wg.Go in Go input"
+    deps: [T1, T3]
+    acceptance:
+      - "gbcsyntax fail fixture (adversarial): ref[I] to ref[I, sync], mut[I] to ref[I, sync], lending a cell holder, ref[I, sync, a] / lifetime named sync"
+      - "Go run fixture: a wg.Go goroutine reading a thread-safe interface parameter (the 0051 rejected example, marked); tsan"
+      - "Go fail fixture: passing a value holding a cell or rc to such a parameter"
+      - "docs: 0051 unresolved question answered, gbc-syntax.md, directives.md, limitations.md"
+    status: todo
+  - id: T6
+    description: "Standard library (0048 decision 6): sort.Slice/SliceIsSorted and slices.SortFunc/IsSortedFunc (with helpers) written in Go with cmp=func(ref,ref) specs; iterator results yielding borrows via //gbc:result borrows(x) on iter.Seq[*V]/iter.Seq2 results; maps and the slices iterators in Go where expressible"
+    deps: [T2, T4]
+    acceptance:
+      - "the converted functions live in Go files under stdlib/gosrc; go run ./stdlib/lower regenerates stdlib/_src; TestLoweredCurrent and the stdlib differential tests pass"
+      - "functions still needing GBC listed with the reason in 0048 notes and limitations.md"
+    status: todo
