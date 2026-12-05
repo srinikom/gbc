@@ -514,7 +514,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				for _, side := range []ast.Expr{n.X, n.Y} {
-					if fi := t.borrowFieldOf(side, bs); fi >= 0 && (isNilExpr(t, n.X) || isNilExpr(t, n.Y)) {
+					// a pointer field's comparison folds to a constant
+					// (nilfold.go); a view has no nil
+					if fi := t.borrowFieldOf(side, bs); fi >= 0 && (isNilExpr(t, n.X) || isNilExpr(t, n.Y)) && (bs.fields[fi] == mView || bs.fields[fi] == mMutView) {
 						add(n.Pos(), bs.fields[fi] == mView, "%s.%s is compared with nil; GBC references are never nil", name, st.Field(fi).Name())
 					}
 				}

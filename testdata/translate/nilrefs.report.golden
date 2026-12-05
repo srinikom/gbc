@@ -1,0 +1,8 @@
+GBC decisions:
+  nilrefs.go:9: type node struct { name string; hits int }
+  nilrefs.go:14: type cursor[a lifetime] struct { cur mut[node, a]; prev ref[node, a]; seen int }
+  nilrefs.go:20: func (c mut[cursor[a]]) visit() string
+  nilrefs.go:33: func label(n ref[node]) string
+  nilrefs.go:40: func main()
+
+ok: translates with no directives needed

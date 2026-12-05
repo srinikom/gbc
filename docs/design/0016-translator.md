@@ -148,6 +148,16 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   M61 the translator wrote `&T{…}` or a `_box_T(v)` helper, borrowed
   addressable arguments itself, and printed through generated `_show_I`
   helpers (M37), rejecting other prints.
+* **Nil comparisons of borrowed pointers (M61, 0043 decision 4).** A
+  pointer field of a borrowing struct compared with `nil` is a constant
+  (`false` for `==`, `true` for `!=`): only `&x` is ever stored in it. So
+  is a pointer parameter of an unexported function, used only by calls,
+  that every call passes `&x`, `new(T)` or such a field: it becomes
+  `ref[T]`/`mut[T]` instead of a borrow of a nil-able box. A call passing
+  `nil` or another pointer keeps the nil-able form. A pointer receiver
+  compared with `nil` is rejected ("the receiver a is
+  compared with nil": Go calls a method on a nil pointer, GBC panics
+  borrowing it).
 * **Heap locals (M37).** `p := T{...}` / `var p T` whose address is
   returned (`return &p`) and otherwise only used through fields and
   methods → an owned box (`p := &T{...}`, `var p = new(T)`, `return

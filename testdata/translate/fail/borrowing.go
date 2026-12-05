@@ -11,8 +11,9 @@ type Config struct{ limit int }
 // Mixed owning and borrowing stores into one field.
 type Buf struct{ data []byte }
 
-// Compared with nil.
-type Node struct{ cfg *Config }
+// A view compared with nil (a pointer field's comparison is a
+// constant, 0043 decision 4; Go tells a nil slice from an empty one).
+type Node struct{ cfg []int }
 
 // A literal leaves a borrowing field unset.
 type Pair struct {
@@ -44,13 +45,12 @@ func show(x any) { fmt.Println(x) }
 func main() {
 	src := []byte("hello world")
 	nums := []int{1, 2, 3}
-	cfg := Config{3}
 
 	own := Buf{data: make([]byte, 4)}
 	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 50"
 	fmt.Println(len(own.data), len(bor.data))
 
-	n := Node{cfg: &cfg}
+	n := Node{cfg: nums[1:]}
 	if n.cfg == nil { // CANNOT "Node.cfg is compared with nil; GBC references are never nil"
 		return
 	}

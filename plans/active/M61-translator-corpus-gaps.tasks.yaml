@@ -60,7 +60,17 @@ tasks:
       - "translate fixture (output equals go run): a borrowed receiver and parameter compared with nil, a borrowing field compared with nil"
       - "fail fixtures: nil passed for the borrowed parameter, a borrowing field set to nil or left unset, a view compared with nil (still rejected)"
       - "corpus run after the task; 0016 and 0025 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/nilrefs.go (goldens generated; output equals go run, leak check ok): a borrowing struct's pointer fields compared with nil (== and !=, in && chains and else-if) fold to false/true; a pointer parameter compared with nil whose every call passes &x, new(T) or a never-nil field becomes ref[T] and folds (func label(n ref[node]) { if false {...} }) (nilfold.go genNilFolds, neverNilParam; modes.go)"
+      - "deviation: a method receiver compared with nil is rejected, not folded ('the receiver a is compared with nil: GBC borrows a method's receiver, which is never nil, and calling a method on a nil pointer panics in GBC where Go calls it'): folding would change Go's behaviour for nil receivers; recorded in Blockers as decision needed (Go compatibility, not memory safety)"
+      - "fail fixtures: testdata/translate/fail/nilrefs.go (receiver compared with nil; a borrowing field set to nil; a field left unset); testdata/translate/fail/nilarg.go (nil passed for a parameter compared with nil: 'cannot use nil (untyped nil) as ref[*cfg] value'); testdata/translate/fail/borrowing.go: a view field compared with nil stays rejected"
+      - "go test ./internal/translate ./internal/gosrc -count=1: ok; gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run; the parameter fold was added after that run and is not measured): nil-reference 9 packages / 91 errors -> 3 / 15 in the report class (md2man roff.go, btree, blackfriday block/html/node, mapstructure, yaml.v3 emitterc fold); what remains: slice fields compared with nil (x/text norm input.bytes, modfile Line.Token, yaml stem_comment, logfmt Decoder.key) and 10 receiver comparisons in 7 packages (fatih/color, shlex, semver, mapstructure error.go, toml/logfmt/go-querystring tests), the decision in Blockers"
+      - "docs: 0016 (Nil comparisons of borrowed pointers), 0025 (borrowing struct conditions, example) updated"
+      - "full make check: coordinator, on merge"
   - id: T5
     description: "errors-as (0043 decision 5): negated and &&/||-chained errors.As in if conditions, uses of the target after the if, initialized targets used only where the call succeeded; a precise message for an interface-typed target"
     deps: []

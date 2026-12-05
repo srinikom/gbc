@@ -74,9 +74,11 @@ func find(xs []int, v int) *int { …; return &xs[i] …; return nil }
    becomes a `mutview`.
 5. **Reject, don't approximate.** The translator rejects, with a
    `CANNOT` diagnostic at the Go position, a struct type that:
-   is stored both owning and borrowing data in one field; has a pointer
-   or slice field compared with `nil`, left unset in a literal, or used
-   through a zero value (`var s S`); is stored in slices, maps, boxes,
+   is stored both owning and borrowing data in one field; has a slice
+   field compared with `nil` (since M61 a pointer field's comparison is
+   a constant: only `&x`, `&x.f` and `&x[i]` are ever stored in it, so it
+   is never nil; 0043 decision 4); has a field left unset in a literal,
+   or is used through a zero value (`var s S`); is stored in slices, maps, boxes,
    interfaces, owning closures, channels or goroutines (0008, 0010);
    is generic (0023 has no lifetimes on generic types, until M24: since
    M24 a generic struct borrows like any other, `Iter[T any, a lifetime]`); or
@@ -112,8 +114,10 @@ type Buf struct{ data []byte }
 a := Buf{data: make([]byte, 10)} // owning here …
 b := Buf{data: src[2:]}          // CANNOT: Buf.data both owns and borrows its slice (add //gbc:clone above the line to copy src[2:])
 
-type Node struct{ cfg *Config }
+type Node struct{ cfg []int }
 if n.cfg == nil { … }            // CANNOT: Node.cfg is compared with nil; GBC references are never nil
+type Cur struct{ cfg *Config }
+if c.cfg == nil { … }            // ok (M61): false, c.cfg is a ref[Config]
 
 items := []Server{s}             // CANNOT: Server borrows (cfg) and cannot be stored in a slice
 func head(l *List) *int { if l.n == nil { return nil }; return &l.n.v } // CANNOT: nil-able pointer not into a slice parameter

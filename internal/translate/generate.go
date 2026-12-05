@@ -35,6 +35,7 @@ func (t *translator) generate() []*rendered {
 		t.genHeapLocals(f)
 		t.genFuncAliases(f)
 		t.genBorrowStructs(f)
+		t.genNilFolds(f)
 		t.genRefFuncs(f)
 		t.genCtors(f)
 		t.genCloser(f)

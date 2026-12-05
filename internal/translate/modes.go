@@ -235,7 +235,7 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 		if e&(effEscape|effReassign) != 0 {
 			return mOwned
 		}
-		if e&effNil != 0 {
+		if e&effNil != 0 && !t.neverNilParam(v) {
 			if e&(effMut|effLocal) != 0 {
 				return mMutBox
 			}

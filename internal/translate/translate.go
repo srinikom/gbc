@@ -356,7 +356,8 @@ type translator struct {
 	parent   map[ast.Node]ast.Node
 	uses     map[*types.Var][]*ast.Ident
 	funcs    map[*types.Func]*ast.FuncDecl
-	funcList []*types.Func // the keys of funcs in source order
+	neverNil map[*types.Var]bool // pointer parameters no call passes nil (nilfold.go)
+	funcList []*types.Func       // the keys of funcs in source order
 	// valueFuncs are the functions and methods used as function values
 	// (F, F[T], x.M not called): their parameters keep Go's owned modes,
 	// so the GBC signature still matches the func type (0029)
@@ -511,6 +512,7 @@ func (t *translator) typecheck() error {
 	t.parent = map[ast.Node]ast.Node{}
 	t.uses = map[*types.Var][]*ast.Ident{}
 	t.funcs = map[*types.Func]*ast.FuncDecl{}
+	t.neverNil = map[*types.Var]bool{}
 	for _, f := range t.files {
 		var stack []ast.Node
 		ast.Inspect(f, func(n ast.Node) bool {

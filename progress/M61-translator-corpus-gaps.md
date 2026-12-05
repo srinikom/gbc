@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation) done. Next: T4 (nil-reference).
+- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference) done. Next: T5 (errors-as).
 - Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
@@ -21,6 +21,7 @@
 - 2026-12-05 (T2, implementer): owned value descriptors (gbc_typeo_*) use T's ref methods for fmt; borrowed value descriptors keep 0032 decision 6's direct-operand rule; gbc_type gains a `value` flag, and interface-to-interface conversion picks the vtable by it.
 
 - 2026-12-05 (T3, implementer): a combined initializer requires each variable declared alone (one name per spec) in the init's file; an init writing one variable keeps the M37 path unchanged.
+- 2026-12-05 (T4, implementer): a pointer receiver compared with nil stays rejected (folding changes Go behaviour; Blockers). A pointer parameter folds only when the function is unexported, used only by calls, and every call passes &x, new(T) or a never-nil field; otherwise it keeps the M37 nil-able box form.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -30,6 +31,8 @@
 
 ## Blockers
 - **Bug found (T2, not fixed, documented in docs/limitations.md).** A value-receiver `String` of a non-copyable type is ignored when the value is a direct `fmt` operand, goes through a borrowed interface parameter, or through a `fmt` function value (the translator lowers the receiver to `ref`; 0032 decision 6's direct-operand rule does not call ref methods). Pre-existing; a fix needs a descriptor flag for "Go value receiver" (planning).
+- **Decision needed (Go compatibility, not memory safety), nil receivers (T4, 0043 decision 4).** `if r == nil` on a pointer receiver (fatih/color, shlex, semver, mapstructure, test helpers; 10 errors in 7 packages). GBC borrows the receiver, so a method call on a nil pointer panics in GBC where Go runs the method. Options: (a) keep rejecting (current); (b) fold to false and accept the different behaviour for nil receivers (memory-safe, a Go-compat divergence to list in docs/limitations.md); (c) translate such methods with a nil-able receiver (`ref[*T]`-like, a new receiver form). Needs the human.
+- **Bug found (pre-existing, T4).** A pointer parameter compared with nil (M37 nil-able box, `ref[*T]`) cannot take `&local` ('cannot borrow reference variable _t1') or `nil` ('cannot use nil (untyped nil) as ref[*T] value'); testdata/translate/fail/nilarg.go pins the second. T4's fold covers the callers that never pass nil.
 - **Decision needed (soundness), global-mutation (0043 decision 3).** Package-level variables written after initialization outside a mutex pattern (`func SetClock(c Clock) { clock = c }` in samber/lo/internal/xtime, uuid's `clockSeq`/`nodeID`, test setup assigning globals, `flag.BoolVar(&global, ...)` in toml's tomlv). Options: (a) keep rejecting (current; chosen for M61); (b) an automatic guard mutex locked by every access of the variable (sound, but changes blocking behaviour and deadlocks on re-entry, e.g. a method of the guarded value that reads the variable again); (c) a `//gbc:` directive asserting the variable is only used by one goroutine (unchecked: a data race GBC cannot detect). (b) and (c) need the human.
 - **Decision needed (soundness), waitgroup (0043 decision 7).** A `sync.WaitGroup` stored in a struct or passed by pointer and shared with goroutines (`errgroup.Group.wg`, `singleflight`'s `call.wg`). Its goroutines are not scoped by any local GBC can see, so their borrows cannot be bounded. Options: (a) keep rejecting (current; chosen for M61); (b) a counting WaitGroup type whose goroutines may not borrow (only `go` statements, which already cannot), shared through `arc` (new type and translation of the struct to shared ownership); (c) accept `Add`/`Done` anywhere (unsound: goroutines could outlive borrowed data). (b) is a language decision for the human.
 
@@ -42,3 +45,4 @@
 - T1: temporaries in conditions and initializers (condhoist.go); corpus: 9 packages moved off not-addressable.
 - T2: implicit boxing of every value with a value descriptor; M37 printiface removed; pointer-receiver String of a stored value rejected; corpus: fmt-interface 17 packages/121 errors -> 0.
 - T3: combined initializer for an init writing several variables (globals.go combinedInit/genCombinedInit); corpus: global-mutation 35 -> 29 errors (semver, x/text cases, spew bypass).
+- T4: borrowing-struct pointer fields and never-nil parameters compared with nil fold to constants (nilfold.go); receivers stay rejected (Blockers); corpus: nil-reference 91 -> 15 errors.
