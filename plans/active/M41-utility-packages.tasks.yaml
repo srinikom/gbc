@@ -20,8 +20,13 @@ tasks:
     deps: []
     acceptance:
       - "TestStdDifferentialBits: every function on edge cases and seeded random values compared with Go"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/math/bits: Go 1.26's bits.go and bits_tables.go as written, errors.go replacing the runtime-linked overflowError/divideError with errors of the same text; in stdlib/lower Packages and translate stdPkgs; go test ./stdlib/lower (TestLoweredCurrent): ok"
+      - "TestStdDifferentialBits (internal/driver/stdlib_godiff_bits_test.go): ok; every exported function on 322 edge and xorshift values, rotations by -65..100, Add/Sub with both carries, Mul, Div32/Div64 including the zero-divisor and overflow panics (recovered, messages equal), Rem"
+      - "make sanitize RUN='TestStdDifferentialBits': ok; gofmt -l empty; go vet ./stdlib/... ./internal/driver: clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T3
     description: "encoding/base64 (StdEncoding, URLEncoding, RawStdEncoding, RawURLEncoding, NewEncoding, WithPadding, Strict, EncodeToString, DecodeString, Encode, Decode, EncodedLen, DecodedLen, AppendEncode/AppendDecode, CorruptInputError) and encoding/hex (EncodeToString, DecodeString, Encode, Decode, EncodedLen, DecodedLen, Dump, InvalidByteError, ErrLength)"
     deps: [T1]

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes) done. Next: T2 (math/bits).
+- T1 (bytes), T2 (math/bits) done. Next: T3 (encoding/base64, hex).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -31,3 +31,4 @@
 
 ### Session: 2026-12-05, implementation (T1)
 - bytes written in Go (adapted from Go's bytes); translator gaps met and worked around in the package: `copy` from a string, overlapping `copy` within one slice, reslicing past len (GBC slices cannot), `[]byte(s)` nested in a composite literal; untyped nil passed to a slice parameter in user code is not translated (documented in limitations).
+- T2: math/bits is Go's source unchanged except the runtime-linked errors; lowered and matched Go on the first try.
