@@ -1,0 +1,49 @@
+plan: M69-complex-numbers
+tasks:
+  - id: T1
+    description: "Language core (0053 decisions 1-8, 12): complex128 and untyped complex constants in the checker (imaginary literals, go/constant folding, representability, complex/real/imag, operators, conversions, comparable/hashable, generics), codegen and runtime (double _Complex, Go's multiplication and division, ==, map keys, interface descriptors, reflect kind, print/println, %v)"
+    deps: []
+    acceptance:
+      - "gbcsyntax run fixture: constants, built-ins, arithmetic incl. division by zero, ==, ++, compound assignment, map keys, any boxing and type switch, generic function over comparable, print/println; golden equals the equivalent Go program's go run output"
+      - "gbcsyntax fail fixture: ordering comparison, %, shifts, mixed complex128/float64, float64 to complex128 conversion, constant division by zero, overflow, imaginary part truncated, complex64, min/max of complex"
+      - "make sanitize for the new fixtures; go test ./internal/types ./internal/codegen ./internal/ir and the affected driver fixtures"
+    status: todo
+  - id: T2
+    description: "Go input (0053 decisions 2-6): complex expressions translate; complex64 rejected by the translator; gocompat run fixtures; Go-input fail fixtures (go/types errors); differential test of arithmetic edge cases"
+    deps: [T1]
+    acceptance:
+      - "gocompat run fixture(s) of complex arithmetic, constants, built-ins, maps and interfaces printing exactly what go run prints"
+      - "Go-input fail fixtures: go/types errors for misuse (type category) and the translator's complex64 diagnostic"
+      - "differential test against Go: products and quotients over a grid of special values (0, -0, Inf, -Inf, NaN, huge, tiny), overflow and underflow, printed bit-exactly"
+    status: todo
+  - id: T3
+    description: "fmt (0053 decision 9): gbc_fmt_complex for %v %g %G %e %E %f %F with widths, precisions and flags, %#v, %T, bad verbs; %F for float64; static and run-time formats"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go: every verb x flag combination x width/precision over a set of complex values incl. special values, via Printf, Sprintf with a run-time format and Println"
+      - "run fixture (gocompat) of the common verbs; make sanitize"
+    status: todo
+  - id: T4
+    description: "strconv (0053 decision 10): FormatComplex, ParseComplex with Go's syntax and errors (parseFloatPrefix after Go's readFloat)"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go: FormatComplex over formats, precisions and bitSizes; ParseComplex over valid and invalid inputs (errors printed), round trips"
+      - "fuzz target comparing ParseComplex/FormatComplex with Go (seed corpus in the test run)"
+      - "docs/design/0014 lists the new functions"
+    status: todo
+  - id: T5
+    description: "math functions for math/cmplx (Sinh, Cosh, Tanh, Asinh, Acosh, Atanh, Sincos, Log1p, Expm1) and math/cmplx lowered from Go's source (0053 decision 11)"
+    deps: [T2, T3]
+    acceptance:
+      - "stdlib/gosrc/math/cmplx from Go 1.26's source, lowered (TestLoweredCurrent ok); divergences recorded in docs/limitations.md"
+      - "differential test over the whole math/cmplx API (special values exact, finite values within a few ulps) and the new math functions"
+      - "make sanitize for the differential tests"
+    status: todo
+  - id: T6
+    description: "Docs and coverage: docs/limitations.md, docs/gbc_vs_go.md, README, docs/testing.md counts, 0053 implemented, make stdcov; milestone acceptance"
+    deps: [T4, T5]
+    acceptance:
+      - "make stdcov: math/cmplx lowered, strconv coverage grows; go test ./scripts/stdcov passes"
+      - "no 'no complex numbers' entries left; complex64/float32 limitation recorded; 0053 Status implemented"
+      - "go vet ./..., gofmt, roadmap check; full make check: coordinator, on merge"
+    status: todo
