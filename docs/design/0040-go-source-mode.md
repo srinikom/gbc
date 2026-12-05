@@ -2464,10 +2464,12 @@ testing example); the runner of a package main imported `os`
 unaliased, which clashed with a package-level `os`
 (testdata/gosrc/constraints); and the translator crashed on a method
 with an unnamed `[]byte` parameter and two results
-(testdata/gotest/unnamed, from `x/mod/sumdb/note`). One gap is left:
-a module required only by tests cannot be resolved, because the
-dependency graph comes from `go list -deps` without `-test`
-(`tests:blocked:resolve` in the manifest).
+(testdata/gotest/unnamed, from `x/mod/sumdb/note`). The gap it left,
+a module required only by tests (`tests:blocked:resolve`: the graph
+came from `go list -deps` without `-test`), is fixed for `gbc test`
+only (2edde2d, the human's decision): `gomod.WithTests` adds `-test`
+for the test mirror's module; `gbc build`, `run` and `check` keep the
+graph of the non-test packages (testdata/gotest/testdep).
 
 ## Summary contents (M49 T1, 2026-12-04, for review)
 

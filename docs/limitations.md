@@ -39,9 +39,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   cannot capture a variable the parent keeps using unless it is Copy or
   its clone is exact and nobody changes it, nor a table element that
   shares memory without `-clone`; with `-leakcheck` tests run one at a
-  time and `Parallel` does not pause), a module required only by the tests cannot be resolved
-  (the dependency graph is `go list -deps` without `-test`; M52 T11
-  found it in 6 corpus packages), benchmarks report GBC's allocation counts and have no
+  time and `Parallel` does not pause), benchmarks report GBC's allocation counts and have no
   `RunParallel`, `ReportMetric`, `-count` or `-cpu`, `-leakcheck`
   counts a test's goroutines still running and package-variable
   caches as leaks; the `testing` package, M52 T3:

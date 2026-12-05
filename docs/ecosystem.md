@@ -339,28 +339,32 @@ a vet finding (`pkg/errors`) would count as a build failure.
   is nothing to compare.
 * `tests:crash`: the compiler panicked. This is a bug.
 
-Run of 2026-12-04, 57 packages:
+Run of 2026-12-04 (after 2edde2d), 57 packages:
 
 | Tests status | Packages |
 |---|---|
 | tests:same, tests:differ | 0 |
 | tests:none | 15 |
-| tests:blocked:reflect | 7 |
-| tests:blocked:resolve | 6 |
-| tests:blocked:not-addressable | 5 |
-| tests:blocked:global-mutation | 4 |
-| tests:blocked:borrowing-struct | 3 |
-| tests:blocked:waitgroup, translate, pkg:bytes, fmt-interface | 2 each |
-| tests:blocked:pkg:math/rand, pkg:math/rand/v2, pkg:math/big, pkg:encoding/json, pkg:archive/zip, nil-reference, errors-as | 1 each |
+| tests:blocked:reflect | 9 |
+| tests:blocked:not-addressable | 6 |
+| tests:blocked:borrowing-struct | 5 |
+| tests:blocked:translate | 4 |
+| tests:blocked:global-mutation | 3 |
+| tests:blocked:waitgroup, pkg:bytes, fmt-interface | 2 each |
+| tests:blocked:string-bytes, pkg:math/rand, pkg:math/rand/v2, pkg:math/big, pkg:encoding/json, pkg:archive/zip, nil-reference | 1 each |
 | tests:go-build-failed | 2 (`samber/lo`, `samber/lo/it`: `undefined: foo` in `lo_example_test.go`) |
 
 No package's tests can be compared yet. The one package that compiles
 (`BurntSushi/toml/internal`) has no tests, and every other package with
-tests is blocked by its own code or its tests' code. `resolve` (6) is a
-`gbc test` gap: a module required only by tests (for example
-`agnivade/levenshtein`'s `github.com/arbovm/levenshtein`) is not in
-the dependency graph, because the graph comes from `go list -deps`
-without `-test`. The first run found a translator crash on a method
+tests is blocked by its own code or its tests' code. Since 2edde2d
+`gbc test` resolves modules required only by tests (`go list -deps
+-test` for `gbc test` only), so no package is `tests:blocked:resolve`
+any more: the six that were (for example `agnivade/levenshtein`, whose
+tests import `github.com/arbovm/levenshtein`) now stop at ordinary
+limits. Two `translate` entries (`cenkalti/backoff/v4`, `spf13/pflag`)
+are tests where a closure increments a counter the test reads
+afterwards: GBC used to copy the counter (a wrong test result) and now
+rejects it, until M56 (shared captures). The first run found a translator crash on a method
 with an unnamed `[]byte` parameter (`x/mod/sumdb/note`'s tests), now
 fixed.
 
