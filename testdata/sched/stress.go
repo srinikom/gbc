@@ -18,11 +18,16 @@ import (
 )
 
 var hits atomic.Int64
-var locked = mutex(0)
+type counter struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
+
+var locked counter
 
 type rng struct{ s uint64 }
 
-func (r mut[rng]) next(n int) int {
+func (r *rng) next(n int) int {
 	r.s ^= r.s << 13
 	r.s ^= r.s >> 7
 	r.s ^= r.s << 17
@@ -40,11 +45,12 @@ func stage(seed uint64, in <-chan int, out chan<- int) {
 		case 1:
 			time.Sleep(time.Duration(r.next(30)) * time.Microsecond)
 		case 2:
-			g := locked.Lock()
-			*g += 1
+			locked.mu.Lock()
+			locked.n += 1
+			locked.mu.Unlock()
 		case 3:
 			done := make(chan int)
-			go helper(v, clone(done))
+			go helper(v, done)
 			if <-done != 2*v {
 				panic("helper")
 			}
@@ -63,11 +69,11 @@ func produce(from, to int, out chan<- int) {
 }
 
 // chain starts n stages after src and returns the last channel.
-func chain(r mut[rng], n int, src chan int) chan int {
+func chain(r *rng, n int, src chan int) chan int {
 	cur := src
 	for i := 0; i < n; i++ {
 		next := make(chan int, r.next(4))
-		go stage(uint64(r.next(1000000)), cur, clone(next))
+		go stage(uint64(r.next(1000000)), cur, next)
 		cur = next
 	}
 	return cur
@@ -111,25 +117,26 @@ func merge(a <-chan int, b <-chan int, out chan<- int) {
 }
 
 func main() {
-	seed, _ := strconv.Atoi(&os.Args[1])
+	seed, _ := strconv.Atoi(os.Args[1])
 	r := rng{uint64(seed)*0x9E3779B97F4A7C15 + 7}
 	const n = 3000
 	s1 := make(chan int, r.next(3))
 	s2 := make(chan int, r.next(3))
-	go produce(1, n/2, clone(s1))
-	go produce(n/2+1, n, clone(s2))
+	go produce(1, n/2, s1)
+	go produce(n/2+1, n, s2)
 	k1, k2 := 1+r.next(4), 1+r.next(4)
-	a := chain(mut(r), k1, s1)
-	b := chain(mut(r), k2, s2)
+	a := chain(&r, k1, s1)
+	b := chain(&r, k2, s2)
 	out := make(chan int, r.next(3))
-	go merge(a, b, clone(out))
+	go merge(a, b, out)
 
 	var wg sync.WaitGroup
 	for w := 0; w < 4; w++ {
 		wg.Go(func() {
 			for i := 0; i < 500; i++ {
-				g := locked.Lock()
-				*g += 1
+				locked.mu.Lock()
+				locked.n += 1
+				locked.mu.Unlock()
 			}
 		})
 	}
@@ -138,6 +145,7 @@ func main() {
 		sum += v
 	}
 	wg.Wait()
-	g := locked.Lock()
-	fmt.Println("seed", seed, "stages", k1, k2, "sum ok", sum == n*(n+1)/2, "hits", hits.Load(), "locks >= 2000", *g >= 2000)
+	locked.mu.Lock()
+	defer locked.mu.Unlock()
+	fmt.Println("seed", seed, "stages", k1, k2, "sum ok", sum == n*(n+1)/2, "hits", hits.Load(), "locks >= 2000", locked.n >= 2000)
 }

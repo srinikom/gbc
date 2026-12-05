@@ -1,3 +1,4 @@
+// gocompat
 // env: GBC_MAXPROCS=2
 package main
 
@@ -29,10 +30,10 @@ func partner(in <-chan int, out chan<- int) {
 
 func main() {
 	done := make(chan bool)
-	go spinner(clone(done))
+	go spinner(done)
 	in := make(chan int)
 	out := make(chan int)
-	go partner(clone(in), clone(out))
+	go partner(in, out)
 	v := 0
 	for i := 0; i < 1000; i++ {
 		in <- v

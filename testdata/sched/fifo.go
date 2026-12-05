@@ -15,11 +15,11 @@ import (
 
 func reader(path string, ready chan<- bool, out chan<- int) {
 	ready <- true
-	f, err := os.Open(&path) // blocks until the test opens the FIFO for writing
+	f, err := os.Open(path) // blocks until the test opens the FIFO for writing
 	if err != nil {
 		panic(err)
 	}
-	data, err := io.ReadAll(&*f)
+	data, err := io.ReadAll(f)
 	if err != nil {
 		panic(err)
 	}
@@ -35,12 +35,12 @@ func ponger(in <-chan int, out chan<- int) {
 func main() {
 	got := make(chan int)
 	ready := make(chan bool)
-	go reader(clone(os.Args[1]), clone(ready), clone(got))
+	go reader(os.Args[1], ready, got)
 	<-ready // the reader is running: it reaches Open while main works
 	runtime.Gosched()
 	in := make(chan int)
 	out := make(chan int)
-	go ponger(clone(in), clone(out))
+	go ponger(in, out)
 	self, _ := os.Executable()
 	total := 0
 	v := 0
@@ -48,17 +48,17 @@ func main() {
 		in <- v
 		v = <-out
 		if i%100 == 0 {
-			f, err := os.Open(&self)
+			f, err := os.Open(self)
 			if err != nil {
 				panic(err)
 			}
 			var buf [4096]byte
-			n, _ := f.Read(mut(buf[:]))
+			n, _ := f.Read(buf[:])
 			total += n
 			f.Close()
 		}
 	}
 	msg := fmt.Sprint("main done ", v, " ", total > 0, "\n")
-	os.Stdout.WriteString(&msg)
+	os.Stdout.WriteString(msg)
 	fmt.Println("fifo:", <-got)
 }

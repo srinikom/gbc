@@ -1,3 +1,4 @@
+// gocompat
 // stack: 4194304
 package main
 
@@ -18,6 +19,6 @@ func depth(n int) int {
 
 func main() {
 	done := make(chan int)
-	go func(out chan<- int) { out <- depth(1000) }(clone(done))
+	go func(out chan<- int) { out <- depth(1000) }(done)
 	fmt.Println("depth:", <-done)
 }

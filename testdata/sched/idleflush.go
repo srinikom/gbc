@@ -23,6 +23,6 @@ func main() {
 		return
 	}
 	ch := make(chan int)
-	go later(clone(ch))
+	go later(ch)
 	<-ch
 }

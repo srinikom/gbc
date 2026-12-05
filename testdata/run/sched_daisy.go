@@ -1,3 +1,4 @@
+// gocompat
 // tsan: skip (ThreadSanitizer cannot track 10000 threads or fibers)
 package main
 
@@ -17,13 +18,26 @@ func link(left chan<- int, right <-chan int) {
 	left <- v + 1
 }
 
+// spread starts one scoped goroutine per element of parts (split into
+// disjoint one-element mutviews).
+func spread(parts []int, round int) {
+	var wg sync.WaitGroup
+	rest := parts
+	for k := 0; k < 4; k++ {
+		part, tail := rest[:1], rest[1:]
+		rest = tail
+		wg.Go(func() { part[0] = round + k })
+	}
+	wg.Wait()
+}
+
 func main() {
 	const n = 10000
 	leftmost := make(chan int)
-	left := clone(leftmost)
+	left := leftmost
 	for i := 0; i < n; i++ {
 		right := make(chan int)
-		go link(left, clone(right))
+		go link(left, right)
 		left = right
 	}
 	fmt.Println("goroutines:", runtime.NumGoroutine())
@@ -32,15 +46,8 @@ func main() {
 
 	total := 0
 	for round := 0; round < 1000; round++ {
-		var wg sync.WaitGroup
 		parts := make([]int, 4)
-		rest := mut(parts[:])
-		for k := 0; k < 4; k++ {
-			part, tail := split(rest, 1)
-			rest = tail
-			wg.Go(func() { part[0] = round + k })
-		}
-		wg.Wait()
+		spread(parts, round)
 		for _, p := range parts {
 			total += p
 		}

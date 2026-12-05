@@ -1,3 +1,4 @@
+// gocompat
 // exit: 2
 // stderr: fatal error: all goroutines are asleep - deadlock!
 package main
@@ -10,10 +11,9 @@ import "fmt"
 func main() {
 	a := make(chan int)
 	b := make(chan int)
-	a2 := clone(a)
 	go func() {
 		<-b // waits for main, which waits for this goroutine
-		a2 <- 1
+		a <- 1
 	}()
 	fmt.Println("waiting")
 	fmt.Println(<-a)

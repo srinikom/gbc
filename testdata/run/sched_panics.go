@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // Each goroutine has its own panic state (docs/design/0017-scheduler.md):
@@ -34,7 +35,7 @@ func main() {
 	var gates []chan int
 	for id := 0; id < n; id++ {
 		g := make(chan int)
-		go worker(id, clone(g), clone(out))
+		go worker(id, g, out)
 		gates = append(gates, g)
 	}
 	sum := 0

@@ -14,11 +14,10 @@ import (
 
 func main() {
 	t := time.NewTimer(time.Hour)
-	c := clone(t.C) // the goroutine owns t; main waits on its channel
+	c := t.C // the goroutine owns t; main waits on its channel
 	stopper := make(chan bool)
-	s := clone(stopper)
 	go func() {
-		<-s
+		<-stopper
 		time.Sleep(10 * time.Millisecond)
 		fmt.Println("stopping:", t.Stop())
 	}()

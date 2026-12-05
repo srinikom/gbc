@@ -1,7 +1,7 @@
 package main
 
-// Channel ownership (docs/design/0010-concurrency.md): handles are moved
-// and cloned explicitly, values move through channels, goroutines own
+// Channel ownership (docs/design/0010-concurrency.md): copying a handle
+// clones it and its last use moves it, values move through channels, goroutines own
 // their arguments, values still buffered when the last handle is
 // destroyed are destroyed, and the send values of select cases that are
 // not chosen are destroyed.
@@ -18,7 +18,8 @@ type Job struct {
 
 type Token struct{ id int }
 
-func (t mut[Token]) Drop() { fmt.Println("drop token", t.id) }
+//gbc:drop
+func (t *Token) Drop() { fmt.Println("drop token", t.id) }
 
 func worker(id int, jobs <-chan Job, results chan<- int) {
 	for j := range jobs {
@@ -44,8 +45,8 @@ func squarer(in <-chan int, out chan<- int) {
 func pipeline() {
 	a := make(chan int)
 	b := make(chan int)
-	go generator(5, clone(a))
-	go squarer(a, clone(b))
+	go generator(5, a)
+	go squarer(a, b)
 	total := 0
 	for v := range b {
 		total += v
@@ -57,7 +58,7 @@ func pool() {
 	jobs := make(chan Job, 4)
 	results := make(chan int)
 	for w := 0; w < 3; w++ {
-		go worker(w, clone(jobs), clone(results))
+		go worker(w, jobs, results)
 	}
 	go func() {
 		for i := 1; i <= 20; i++ {
@@ -80,7 +81,7 @@ func tokens() {
 	ch <- Token{2}
 	t := <-ch
 	fmt.Println("received", t.id)
-	ch2 := clone(ch)
+	ch2 := ch
 	ch <- Token{3}
 	release(ch) // destroys one handle; the channel lives on through ch2
 	fmt.Println("len via clone:", len(ch2))
@@ -104,11 +105,10 @@ func selectDrops() {
 func goArgs() {
 	var wg sync.WaitGroup
 	done := make(chan bool)
-	d := clone(done)
 	go func(t Token) {
 		fmt.Println("goroutine has", t.id)
 		finish(t) // destroyed before main is signalled (deterministic output)
-		d <- true
+		done <- true
 	}(Token{20})
 	<-done
 	wg.Wait()
@@ -116,9 +116,9 @@ func goArgs() {
 
 func finish(t Token) {}
 
-func refOps(ch ref[chan int]) int {
-	ch <- 7
-	return <-ch + len(ch)
+func refOps(ch *chan int) int {
+	*ch <- 7
+	return <-*ch + len(*ch)
 }
 
 func main() {

@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // Readers and writers on one rwmutex[T] and one mutex[T] (M25, wait
@@ -5,7 +6,9 @@ package main
 // guard's destruction during unwinding releases the lock. A lost wakeup
 // would leave a goroutine parked forever (deadlock or hang). Run 100
 // times on 1, 2 and 8 workers when the wait queues change
-// (progress/M25-scheduler-scaling.md).
+// (progress/M25-scheduler-scaling.md). The sync.RWMutex and sync.Mutex
+// fields become rwmutex[...] and mutex[...] over the fields they guard;
+// a deferred Unlock is the guard's destruction.
 
 import (
 	"fmt"
@@ -16,28 +19,40 @@ import (
 var torn atomic.Int64
 var recovered atomic.Int64
 
-func write(m ref[rwmutex[[2]int]], fail bool) {
+type pairLock struct {
+	mu sync.RWMutex //gbc:guards v
+	v  [2]int
+}
+
+type countLock struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
+
+func write(m *pairLock, fail bool) {
 	defer func() {
 		if recover() != nil {
 			recovered.Add(1)
 		}
 	}()
-	g := m.Lock()
-	g[0]++
-	g[1]++
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.v[0]++
+	m.v[1]++
 	if fail {
 		panic("writer fails holding the lock")
 	}
 }
 
-func read(m ref[rwmutex[[2]int]], fail bool) {
+func read(m *pairLock, fail bool) {
 	defer func() {
 		if recover() != nil {
 			recovered.Add(1)
 		}
 	}()
-	r := m.RLock()
-	if r[0] != r[1] {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.v[0] != m.v[1] {
 		torn.Add(1)
 	}
 	if fail {
@@ -45,22 +60,23 @@ func read(m ref[rwmutex[[2]int]], fail bool) {
 	}
 }
 
-func bump(m ref[mutex[int]], fail bool) {
+func bump(m *countLock, fail bool) {
 	defer func() {
 		if recover() != nil {
 			recovered.Add(1)
 		}
 	}()
-	g := m.Lock()
-	*g += 1
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.n += 1
 	if fail {
 		panic("locker fails holding the lock")
 	}
 }
 
 func main() {
-	pair := rwmutex([2]int{})
-	count := mutex(0)
+	var pair pairLock
+	var count countLock
 	var wg sync.WaitGroup
 	for w := 0; w < 3; w++ {
 		wg.Go(func() {
@@ -81,7 +97,10 @@ func main() {
 		})
 	}
 	wg.Wait()
-	g := pair.Lock()
-	fmt.Println("writes", g[0], g[1], "torn reads", torn.Load())
-	fmt.Println("count", *count.Lock(), "recovered", recovered.Load())
+	pair.mu.Lock()
+	fmt.Println("writes", pair.v[0], pair.v[1], "torn reads", torn.Load())
+	pair.mu.Unlock()
+	count.mu.Lock()
+	fmt.Println("count", count.n, "recovered", recovered.Load())
+	count.mu.Unlock()
 }

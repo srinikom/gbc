@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // Goroutines migrating between workers while they park (M25,
@@ -18,7 +19,12 @@ import (
 )
 
 var moved atomic.Int64
-var total = mutex(0)
+type counter struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
+
+var total counter
 
 func member(id int, laps int, in <-chan int, out chan<- int, done chan<- bool) {
 	for k := 0; k < laps; k++ {
@@ -29,8 +35,9 @@ func member(id int, laps int, in <-chan int, out chan<- int, done chan<- bool) {
 		case 1:
 			time.Sleep(time.Duration((v+id)%5) * time.Microsecond)
 		case 2:
-			g := total.Lock()
-			*g += id
+			total.mu.Lock()
+			total.n += id
+			total.mu.Unlock()
 		case 3:
 			var wg sync.WaitGroup
 			for h := 0; h < 3; h++ {
@@ -61,17 +68,17 @@ func main() {
 	const laps = 400
 	done := make(chan bool, ring)
 	first := make(chan int, 1)
-	in := clone(first)
+	in := first
 	for id := 0; id < ring-1; id++ {
 		next := make(chan int)
-		go member(id, laps, in, clone(next), clone(done))
+		go member(id, laps, in, next, done)
 		in = next
 	}
-	go member(ring-1, laps, in, clone(first), clone(done))
+	go member(ring-1, laps, in, first, done)
 
 	sums := make(chan int, 4)
 	for c := 0; c < 4; c++ {
-		go busy(200000, clone(sums))
+		go busy(200000, sums)
 	}
 
 	first <- 0 // one token: every member handles it laps times
@@ -82,6 +89,7 @@ func main() {
 	for c := 0; c < 4; c++ {
 		cpu += <-sums
 	}
-	g := total.Lock()
-	fmt.Println("token", <-first, "cpu", cpu, "helpers", moved.Load() > 0, "mutex", *g > 0)
+	total.mu.Lock()
+	fmt.Println("token", <-first, "cpu", cpu, "helpers", moved.Load() > 0, "mutex", total.n > 0)
+	total.mu.Unlock()
 }

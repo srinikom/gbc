@@ -17,6 +17,6 @@ func deep(n int) int {
 
 func main() {
 	done := make(chan int)
-	go func(out chan<- int) { out <- deep(0) }(clone(done))
+	go func(out chan<- int) { out <- deep(0) }(done)
 	fmt.Println(<-done)
 }

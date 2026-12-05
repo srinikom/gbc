@@ -1,3 +1,4 @@
+// gocompat
 // exit: 2
 // stderr: fatal error: all goroutines are asleep - deadlock!
 package main
@@ -6,12 +7,26 @@ package main
 // blocks forever, and with nothing else running the program reports a
 // deadlock, as in Go (docs/design/0011-sync.md).
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
+
+type state struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
 
 func main() {
-	m := mutex(1)
-	g := m.Lock()
-	fmt.Println("locked", *g)
-	g2 := m.Lock()
-	fmt.Println("unreachable", *g2)
+	s := &state{n: 1}
+	s.mu.Lock()
+	fmt.Println("locked", s.n)
+	relock(s)
+	s.mu.Unlock()
+}
+
+func relock(s *state) {
+	s.mu.Lock()
+	fmt.Println("unreachable", s.n)
+	s.mu.Unlock()
 }

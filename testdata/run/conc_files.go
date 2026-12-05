@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // Files and goroutines (docs/design/0015-stdlib-io.md): os.File is Send
@@ -13,14 +14,14 @@ import (
 
 func main() {
 	name := "conc.txt"
-	f, err := os.Create(&name)
+	f, err := os.Create(name)
 	if err != nil {
 		return
 	}
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {
 		wg.Go(func() {
-			fmt.Fprintf(&f, "goroutine %d\n", i)
+			fmt.Fprintf(f, "goroutine %d\n", i)
 		})
 	}
 	wg.Wait()
@@ -28,16 +29,15 @@ func main() {
 	ch <- f
 	g := <-ch
 	done := make(chan int)
-	d := clone(done)
 	go func() {
-		h, _ := os.Open(&"conc.txt")
-		sc := bufio.NewScanner(&h)
+		h, _ := os.Open("conc.txt")
+		sc := bufio.NewScanner(h)
 		n := 0
 		for sc.Scan() {
 			n++
 		}
-		d <- n
+		done <- n
 	}()
 	fmt.Println("lines", <-done, g.Name())
-	os.Remove(&name)
+	os.Remove(name)
 }

@@ -1,3 +1,4 @@
+// gocompat
 // env: GBC_MAXPROCS=1
 package main
 
@@ -29,10 +30,10 @@ func counter(n int, out chan<- int) {
 func main() {
 	out := make(chan int)
 	for _, ms := range []int{250, 50, 150, 100, 200} {
-		go sleeper(ms, clone(out))
+		go sleeper(ms, out)
 	}
 	busy := make(chan int)
-	go counter(1000, clone(busy))
+	go counter(1000, busy)
 	fmt.Println("counter:", <-busy) // runs while the sleepers sleep
 	for i := 0; i < 5; i++ {
 		fmt.Println("woke:", <-out)
@@ -42,7 +43,7 @@ func main() {
 	go func(out chan<- int) {
 		time.Sleep(30 * time.Millisecond)
 		out <- 7
-	}(clone(blocked))
+	}(blocked)
 	fmt.Println("late:", <-blocked) // main blocked, the other goroutine sleeping
 	start := time.Now()
 	time.Sleep(15 * time.Millisecond)

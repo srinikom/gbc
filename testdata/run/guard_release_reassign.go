@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // Regression: after g.Release() / g.Unlock() moved a guard out, its
@@ -5,76 +6,51 @@ package main
 // guarded variable stayed borrowed until the end of the scope ("cannot
 // assign to c because it is borrowed"). Found by M37 (Go by Example
 // generics translated with -rc: tail = tail.next after a BorrowMut).
+// GBC releases the cell guard of each statement on a //gbc:shared value
+// with Release, and a //gbc:guards mutex with Unlock, before the
+// variable is reassigned.
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
 
+//gbc:shared
+type box struct{ v int }
+
+type counter struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+}
+
+//gbc:shared
 type node struct {
-	next rc[cell[node]]
+	next *node
 	val  int
 }
 
 func main() {
-	c := cell(1)
-	g := c.BorrowMut()
-	*g = 2
-	g.Release()
-	c = cell(3) // reassigning the cell after the release
-	fmt.Println(*c.Borrow())
+	c := &box{v: 1}
+	c.v = 2
+	c = &box{v: 3} // reassigning the cell after the release
+	fmt.Println(c.v)
 
-	m := mutex(10)
-	h := m.Lock()
-	*h += 1
-	h.Unlock()
-	m = mutex(20)
-	h2 := m.Lock()
-	fmt.Println(*h2)
-	h2.Unlock()
+	m := counter{n: 10}
+	m.mu.Lock()
+	m.n += 1
+	m.mu.Unlock()
+	m = counter{n: 20}
+	m.mu.Lock()
+	fmt.Println(m.n)
+	m.mu.Unlock()
 
-	tail := rc(cell(node{val: 1}))
-	head := clone(tail)
+	tail := &node{val: 1}
+	head := tail
 	for i := 2; i <= 4; i++ {
-		r := tail.BorrowMut()
-		r.next = rc(cell(node{val: i}))
-		r.Release()
-		next := clone(tail.Borrow().next)
-		tail = next // the list step of the translated generics example
+		tail.next = &node{val: i}
+		tail = tail.next // the list step of the translated generics example
 	}
-	for p := clone(head); p != nil; {
-		fmt.Println(p.Borrow().val)
-		q := clone(p.Borrow().next)
-		p = q
+	for p := head; p != nil; p = p.next {
+		fmt.Println(p.val)
 	}
 }
-
-/* The same program in Go (go run prints identical output):
- * package main
- *
- * import "fmt"
- *
- * type node struct {
- * 	next *node
- * 	val  int
- * }
- *
- * func main() {
- * 	c := 1
- * 	c = 2
- * 	c = 3
- * 	fmt.Println(c)
- *
- * 	m := 10
- * 	m += 1
- * 	m = 20
- * 	fmt.Println(m)
- *
- * 	tail := &node{val: 1}
- * 	head := tail
- * 	for i := 2; i <= 4; i++ {
- * 		tail.next = &node{val: i}
- * 		tail = tail.next
- * 	}
- * 	for p := head; p != nil; p = p.next {
- * 		fmt.Println(p.val)
- * 	}
- * }
- */

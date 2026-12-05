@@ -1,8 +1,10 @@
+// gocompat
 package main
 
 // A panic while holding a lock unwinds and destroys the guard, which
 // unlocks (no poisoning, Go semantics); the data keeps what the panicking
-// code wrote. Guards release on early returns too.
+// code wrote. Guards release on early returns too. The guard is the
+// Lock of a //gbc:guards mutex, released where Go's deferred Unlock runs.
 
 import (
 	"fmt"
@@ -10,29 +12,41 @@ import (
 )
 
 type State struct {
+	mu   sync.Mutex //gbc:guards step log
 	step int
 	log  []string
 }
 
-func risky(m ref[mutex[State]], fail bool) {
-	g := m.Lock()
-	g.step++
-	g.log = append(g.log, fmt.Sprint("step", g.step))
+func risky(m *State, fail bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.step++
+	m.log = append(m.log, fmt.Sprint("step", m.step))
 	if fail {
-		panic(fmt.Sprint("failed at step ", g.step))
+		panic(fmt.Sprint("failed at step ", m.step))
 	}
 }
 
-func early(m ref[mutex[State]], n int) int {
-	g := m.Lock()
+func early(m *State, n int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if n > 0 {
-		return g.step + n // unlocked after the result is computed
+		return m.step + n // unlocked after the result is computed
 	}
-	return g.step
+	return m.step
+}
+
+func work(m *State, w, i int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.step++
+	if w == 3 && i == 50 {
+		panic("worker 3 gives up")
+	}
 }
 
 func main() {
-	m := mutex(State{})
+	var m State
 	for i := 0; i < 4; i++ {
 		func() {
 			defer func() {
@@ -52,15 +66,12 @@ func main() {
 		wg.Go(func() {
 			defer func() { recover() }()
 			for i := 0; i < 100; i++ {
-				g := m.Lock()
-				g.step++
-				if w == 3 && i == 50 {
-					panic("worker 3 gives up")
-				}
+				work(&m, w, i)
 			}
 		})
 	}
 	wg.Wait()
-	g := m.Lock()
-	fmt.Println("final step:", g.step, "log:", g.log)
+	m.mu.Lock()
+	fmt.Println("final step:", m.step, "log:", m.log)
+	m.mu.Unlock()
 }
