@@ -50,6 +50,17 @@ they import (`hash/crc32`, `hash/adler32`, `encoding/binary`: M70).
 - M70-encodings-hashes-text (crc32, adler32, binary)
 - M68-owning-struct-fields
 
+## Note (2026-12-05, from M68 T11)
+`compress/flate`'s decompressor fields `hl`/`hd` point at sibling fields
+(`&f.h1`, `&f.h2`), at a package-level fixed table built under a
+`sync.Once`, or at nil, and `f.huffSym(f.hl)` writes `f` while reading
+the table. M68 added no translator rule for this (none is clearly sound
+and useful; progress/M68-owning-struct-fields.md T11): port flate in
+`stdlib/gosrc` with a selector enum instead of the pointers, the fixed
+table immutable after initialization, and the bit reader split from the
+tables. `f.toRead = f.dict.readFlush()` (a slice of another struct's
+slice through a method) needs the same port.
+
 ## Open questions (planning)
 - `zip.Reader` keeps the `io.ReaderAt` it was opened on: a borrow with a lifetime (as bufio.Scanner) or owned?
 - Throughput target versus Go (flate is the hot path: benchmark in bench/).

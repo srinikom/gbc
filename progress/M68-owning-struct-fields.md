@@ -91,6 +91,7 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T9): any copy of the struct value (a value use of `*p`, an S argument/result, a value receiver, S by value inside another type, a literal setting f, a positional literal) keeps the slice: Go's copy keeps pointing into the original's array.
 - 2026-12-05 (T11): no translator rule for pointer fields to sibling fields; flate's case recorded as "decision needed (soundness)" (Blockers), recommended a stdlib port instead.
 - 2026-12-05 (T9): general translator fix found on the way: a sub-slice written in place (`xs[a:b][i] = v`, `++`, `&`) is `mut(xs[a:b])` (planWrittenSubs), previously "cannot assign to temporary value".
+- 2026-12-05 (coordinator, delegated): T11 flate pointer-to-sibling fields → option 4: no translator rule (none is clearly sound and useful); flate is ported in stdlib/gosrc by M71 (enum selector, immutable fixed table, bit reader split from the tables). Options 1-3 not taken; nothing weakened.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
