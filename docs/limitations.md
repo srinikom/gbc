@@ -537,6 +537,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   declared on a value receiver of a type that is not Copy (an `IP`, a
   struct with a string field) when the value is passed directly (Go
   input: the method is lowered to a shared receiver); call `String()`.
+  `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
+  empty values: check `u.User != nil` first); no `JoinPath`,
+  `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

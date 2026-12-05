@@ -19,13 +19,20 @@ tasks:
       - "make tsan RUN='TestStdDifferentialNet|TestRunFixtures/net_echo' clean; make sanitize RUN='TestStdDifferentialNet|TestRunFixtures/net_echo' clean"
       - "translator: defer of an interface method (testdata/translate/defer_iface.go, goldens); go test ./internal/translate -count=1 ok (361 s); go test ./internal/gosrc -count=1 ok; GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/tcp-server$' ok (serve mode, done early from T5)"
       - "gofmt -l clean; go vet ./... clean; full make check: coordinator, on merge"
+      - "commit 506c5bf"
   - id: T2
     description: "Package net/url (0050 decision 2), Go under stdlib/gosrc/net/url adapted from Go's: Parse, ParseRequestURI, URL (Scheme, Opaque, User, Host, Path, RawPath, RawQuery, Fragment, RawFragment; String, Query, Hostname, Port, IsAbs, EscapedPath, RequestURI), Userinfo (User, UserPassword, Username, Password, String), Values (Get, Set, Add, Del, Has, Encode), ParseQuery, QueryEscape, QueryUnescape, PathEscape, PathUnescape, Error, EscapeError. The translator lists net/url."
     deps: []
     acceptance:
       - "a differential test (Go vs GBC) over URL parsing, String round trips, query parsing and encoding, escaping and unescaping, error texts"
       - "TestLoweredCurrent green; gofmt, go vet, roadmap check"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "go test ./internal/driver -run 'TestStdDifferentialURL$' -count=1: ok (45 URLs with every field and method, String/Redacted round trips, ParseRequestURI, Values, ParseQuery errors, the escape functions, malformed escapes, *url.Error fields)"
+      - "GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/url-parsing$': ok (manifest: url-parsing ok)"
+      - "go test ./stdlib/lower -count=1 ok (TestLoweredCurrent); gofmt -l clean; go vet ./stdlib/... ./internal/driver clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T3
     description: "Package net/http server (0050 decisions 5-10, 12, 13): Header (Get, Set, Add, Del, Values, Clone), CanonicalHeaderKey, StatusText and the status constants, method constants, Request (Method, URL, Proto, ProtoMajor/Minor, Header, Body, ContentLength, Host, RemoteAddr, RequestURI; FormValue, ParseForm/Form for the query and urlencoded bodies), ResponseWriter, Handler, HandlerFunc-free registration (HandleFunc, Handle on ServeMux and the default mux), NewServeMux, DefaultServeMux, Server (Addr, Handler; ListenAndServe, Serve, Close), ListenAndServe, Serve, Error, NotFound, NotFoundHandler, Redirect, DetectContentType, ErrServerClosed; HTTP/1.1 keep-alive, Content-Length and chunked request bodies, buffered responses. The translator lists net/http and adapts user handler functions."
     deps: [T1, T2]
