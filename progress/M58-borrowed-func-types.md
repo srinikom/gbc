@@ -69,3 +69,4 @@
 
 ### Session: 2026-12-05, T7 (delegated)
 - T7: translate/iterborrows.go (planIterBorrows from planResultBorrows, genIterBorrows); run/iter_borrows (gocompat), fail/iter_borrows (source written/reassigned/aliased, write through shared borrow), fail/iter_borrows_kept (kept past iteration, iterator past source). slices iterators moved to gosrc; maps attempted and reverted (limitation). No soundness decision needed: every dangling case probed is rejected by the GBC checker.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

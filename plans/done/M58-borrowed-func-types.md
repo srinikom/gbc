@@ -1,8 +1,9 @@
 ---
 id: M58-borrowed-func-types
 title: Directives on function types (borrowed parameters and results, thread safety)
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 5
 summary: Go code can state, with directives on a function type, parameter or interface method, that it takes or returns borrows (func(ref[T]), iterators yielding references, closures returning borrows) and that it is thread-safe (callable from wg.Go and goroutines), so callbacks over borrowed elements, maps iterators, sort callbacks and parallel loops taking a callback can be written in Go
 ---
@@ -13,6 +14,15 @@ Revisited 2026-12-05 (planning session, human): the queue was re-read for the Go
 
 Queued 2026-12-04 (human, reviewing the M53 findings). Planned and approved
 2026-12-05 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** thread-safe function values `func(sync, ...)` (T1); func specs `//gbc:param f=func(mut)` giving callback parameters borrowed modes (T2); `//gbc:param f=sync` and inference for wg.Go-captured parameters (T3); borrowed results `func(ref)ref` (T4); thread-safe borrowed interfaces `ref[I, sync]` (T5); sort.Slice and slices.SortFunc families in Go (T6); iterators yielding borrows and the slices iterators in Go (T7, by plan change). Design 0048. M43 merged in.
+- **Results:** run fixtures matching `go run`, tsan and sanitize on the concurrency fixtures; full test suite green on the merge at 865a945.
+- **Surprises:** the T3/T5 inference restores M44's rejected pattern (wg.Go goroutines reading interface or callback parameters) by moving the check to callers; three fail fixtures were rewritten accordingly, reviewed by the coordinator, no rejection dropped. `&*r` could have made a borrowed interface look owned; a guard was added.
+- **Follow-ups:** maps stays GBC (value borrows Go cannot address; Equal compares in place); copyable slices variants, collectRef/sortedRef; nested function types in specs; named function types; `ref[I, sync]` with a named lifetime; path/filepath.WalkDir could use a func spec.
+- Commits: `git log --grep '^M58-borrowed-func-types'`.
 
 ## Background
 No directive gives a `func` type borrowed parameters or results. GBC
