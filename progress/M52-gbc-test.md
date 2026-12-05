@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - All tasks T1-T13 done (2026-12-04); make check green at 934c1f2 (covers every code change), sanitize and tsan runs recorded per task.
-- Next: close-out in a planning session (retrospective; lessons to tests/AGENTS.md; limitations/performance/testing docs; move the plan to plans/done/). Open item for it: gbc test cannot resolve a module required only by tests (go list -deps without -test; 6 corpus packages) — decision needed if pursued. The testing packages stay GBC (M53 T5); revisit converting them to Go at close-out.
+- Next: close-out in a planning session (retrospective; lessons to tests/AGENTS.md; limitations/performance/testing docs; move the plan to plans/done/). The test-only module item is fixed (human, 2026-12-04: gbc test only; 2edde2d, progress/maintenance.md). The testing packages stay GBC (M53 T5); revisit converting them to Go at close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0040 (review Q9).

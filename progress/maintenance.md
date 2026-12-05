@@ -195,3 +195,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-04: gbc -h did not list -gbc-syntax (3b44a29)
 - Found by M53 T8 part A. Usage text added; regression TestUsageListsFlags (cmd/gbc): every flag main.go defines is described in gbc -h (fails on the parent of 3b44a29).
+
+### 2026-12-04: gbc test could not resolve modules required only by tests (2edde2d)
+- Human decision at the M53 review: resolve test dependencies in gbc test only. gomod.WithTests(root) makes gomod.Load use go list -deps -test for that module root; gbc test calls it on the test mirror's root; build, run and check keep the non-test graph. Regression TestGbcTestTestDeps (internal/gotest, testdata/gotest/testdep: a module required only by the test, through a local replace), equal to go test -v; fails before the change. Was M52 T11's open item (6 corpus packages tests:blocked:resolve).
