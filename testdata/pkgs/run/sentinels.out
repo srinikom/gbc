@@ -2,6 +2,7 @@
 store: not found true false true
 lookup q: store: not found true false false
 lookup a: store: closed true
+true true true false
 0 false false
 1 true false
 2 false true

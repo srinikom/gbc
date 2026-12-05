@@ -138,7 +138,8 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   the value they hold is Sync, so an interface-typed global's initializer
   must show it: a conversion of a concrete Sync value
   (`var E error = &MyErr{...}`), `errors.New(...)` / `fmt.Errorf(...)`,
-  or nil; any other initializer (e.g. a call returning `error`) is
+  another sentinel error (a re-export, M61: 0043 decision 8), or nil;
+  any other initializer (e.g. a call returning `error`) is
   rejected (interface values nested inside other types are rejected for
   the same reason). A variable without an
   initializer needs a type with a zero value (as for local `var`).

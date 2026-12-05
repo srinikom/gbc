@@ -494,8 +494,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   T10 caches each Go file's unit; see "C package tree"); package-level
   variables are read-only (no plain mutable globals even in
   single-threaded programs), cannot have function types or hold interface
-  values except at the top level (initialized from a concrete value or
-  `errors.New`/`fmt.Errorf`), and cannot use comma-ok initializers;
+  values except at the top level (initialized from a concrete value,
+  `errors.New`/`fmt.Errorf` or another sentinel error), and cannot use comma-ok initializers;
   diagnostics qualify names by package name only (two packages named
   `util` print alike); globals are not destroyed when other goroutines are
   alive at exit (exit waits up to ~100 ms for running ones when a global

@@ -1,0 +1,7 @@
+true true true true true
+base base EOF file does not exist wrapped: base
+0 EOF true false false false
+1 read 1: base false true false true
+2 file does not exist false false true false
+3 <nil> false false false false
+true true

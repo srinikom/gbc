@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as), T6 (string-bytes), T7 (waitgroup) done. Next: T8 (sentinel re-exports).
+- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as), T6 (string-bytes), T7 (waitgroup), T8 (sentinel re-exports) done. Next: T9 (corpus re-run, manifest, docs/ecosystem.md).
 - Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
@@ -52,3 +52,4 @@
 - T5: errors.As forms (negated, leftmost in a chain, initialized targets, else-if, if-init); corpus: errors-as 7 packages -> 0 (pkg/errors's interface-target forwarding gets a precise message).
 - T6: []rune(string), string([]rune), conversions through borrows (runtime, codegen, types, ir); sanitize ok; corpus: string-bytes 58 errors -> 0.
 - T7: WaitGroup shapes to wg.Go (Done last or deferred; Add(1)/Add(n) checked); corpus: waitgroup 18 -> 6 errors (samber/lo x3).
+- T8: sentinel re-exports in user packages keep the source's identity (types/pkg.go); corpus: doublestar's two sentinel errors gone.

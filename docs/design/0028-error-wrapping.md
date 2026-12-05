@@ -161,7 +161,11 @@ itself, no multi-error wrapping, no `As` method protocol.
   `__gbc_wrapError{id, msg, err}` (printed by `%T` as `*fmt.wrapError`).
   Its identity is compared like `errors.New` values; a package-level
   `fmt.Errorf` with `%w` is a sentinel only when its operand is one, and
-  copies of it copy the whole chain with its identities.
+  copies of it copy the whole chain with its identities. A package-level
+  error initialized with another sentinel (a re-export, `var ErrX =
+  io.EOF`; user packages since M61, 0043 decision 8) is a sentinel with
+  the source's identity, and may be wrapped with `%w` like any
+  package-level error.
 * `errors.Unwrap` and `errors.Is` are GBC code in the prelude
   (`runtime/prelude.go.txt`). `*r == nil` / `*r != nil` is the one
   dereference of an interface reference the checker accepts (the

@@ -1,12 +1,20 @@
 package store
 
-import "errors"
+import (
+	"errors"
+	"io"
+)
 
 // Sentinel errors: callers compare against them by identity.
 var (
 	ErrNotFound = errors.New("store: not found")
 	ErrClosed   = errors.New("store: closed")
 )
+
+// Re-exports keep the source's identity (0043 decision 8).
+var ErrMissing = ErrNotFound
+
+var ErrEOF = io.EOF
 
 type Store struct {
 	keys   []string

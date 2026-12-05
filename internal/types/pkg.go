@@ -354,9 +354,11 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 		}
 		return
 	}
-	if c.pkgObj.Std && IsErrorType(t) {
-		// the standard library re-exports another package's sentinel
-		// (os.ErrNotExist = fs.ErrNotExist): a copy with its identity
+	if IsErrorType(t) {
+		// a re-export of a sentinel, of this package or an imported one
+		// (os.ErrNotExist = fs.ErrNotExist; since M61 user packages too,
+		// 0043 decision 8): a copy with its identity. The source's spec
+		// is resolved on its first use, before this check.
 		var id *ast.Ident
 		switch x := e.(type) {
 		case *ast.Ident:

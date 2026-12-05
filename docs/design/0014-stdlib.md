@@ -278,8 +278,11 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   package (`type FileMode = fs.FileMode`), and a package-level error
   initialized from another package's sentinel (`ErrNotExist =
   fs.ErrNotExist`) is a sentinel with the same identity. User packages
-  still reject type aliases ("type alias is not supported") and need
-  `errors.New`/`fmt.Errorf` or a concrete value for an error global.
+  still reject type aliases ("type alias is not supported"); since M61
+  (0043 decision 8) they may re-export a sentinel too (`var ErrX =
+  io.EOF`, `var ErrShort = ErrX`, in any declaration order), keeping its
+  identity; other error globals need `errors.New`/`fmt.Errorf` or a
+  concrete value.
 * **Built-ins.** The `slices` and `sort` functions listed above have no
   source: the checker
   type-checks each call, the IR lowers it to a `Builtin` and codegen emits

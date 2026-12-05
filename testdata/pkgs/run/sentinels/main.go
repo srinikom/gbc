@@ -8,11 +8,14 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"example.com/sentinels/store"
 )
 
 var ErrLocal = errors.New("store: not found") // same text, different identity
+
+var ErrGone = store.ErrMissing // a re-export of a re-export, across packages
 
 type opError struct {
 	op  string
@@ -42,6 +45,7 @@ func main() {
 	s.Close()
 	e = lookup(&s, "a")
 	fmt.Println(e, errors.Is(e, store.ErrClosed))
+	fmt.Println(ErrGone == store.ErrNotFound, errors.Is(err, ErrGone), store.ErrEOF == io.EOF, ErrGone == ErrLocal)
 	errs := []error{store.ErrNotFound, store.ErrClosed, ErrLocal, nil}
 	for j := range errs {
 		fmt.Println(j, errs[j] == store.ErrClosed, errors.Is(errs[j], ErrLocal))

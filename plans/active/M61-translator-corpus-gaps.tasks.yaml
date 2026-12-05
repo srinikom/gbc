@@ -130,7 +130,16 @@ tasks:
       - "run fixture (gocompat): a re-export of io.EOF and of a package sentinel declared later, == and errors.Is against the source, a re-export across packages (pkgs fixture)"
       - "fail fixtures: an error global initialized from a function call; a re-export cycle (initialization cycle)"
       - "0014 and 0028 amended"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "run fixture testdata/run/sentinel_reexports.go (gocompat; .out equals go run): re-exports of io.EOF, fs.ErrNotExist and of a package sentinel declared later, == and errors.Is against the source; pkgs fixture testdata/pkgs/run/sentinels extended (store.ErrMissing = ErrNotFound, store.ErrEOF = io.EOF, main's ErrGone = store.ErrMissing across packages; .out equals go run; leak check ok); types/pkg.go no longer limits a sentinel source to std packages"
+      - "fail fixtures: testdata/fail/sentinel_reexports.go (an error global initialized from a function call keeps 0013's message 'must be initialized from a concrete value'); testdata/fail/sentinel_cycle.go (a re-export cycle: 'initialization cycle')"
+      - "go test ./internal/types ./internal/driver -count=1: ok (drv3; TestFailFixtures/sentinel_* re-run ok after splitting the cycle into its own fixture); make sanitize RUN including sentinel_reexports and sentinel_cycle: ok; gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run): the 'must be initialized from a concrete value' errors went from 3 to 1 (bmatcuk/doublestar ErrBadPattern = path.ErrBadPattern and SkipDir = fs.SkipDir translate); the remaining one, oklog/ulid defaultEntropy (an io.Reader from a call), is not a sentinel"
+      - "docs: 0014 and 0028 amended; 0013 and docs/limitations.md updated"
+      - "full make check: coordinator, on merge"
   - id: T9
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem) and docs/ecosystem.md (status table, blocker report, translator section) after T1-T8"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8]
