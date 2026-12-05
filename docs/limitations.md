@@ -403,6 +403,25 @@ items: [ROADMAP.md](../ROADMAP.md).
   `crypto/sha256` is Go's generic block function (no SHA-NI or AVX2
   assembly): about half Go's throughput on long inputs
   (docs/performance.md); its digest has no `MarshalBinary`.
+  Internal library packages (M67, 0014 amendment of 2026-12-05):
+  GBC's library has no FIPS 140-3 mode and no BoringCrypto, ever:
+  `crypto/internal/fips140.Enabled` and `boring.Enabled` are false,
+  `fips140only.Enforced` is false and nothing is FIPS-approved. A
+  program whose crypto imports `crypto/internal/fips140` panics at
+  start-up when `GODEBUG` asks for the mode (`fips140=on`, `only` or
+  `debug`) instead of running with it as Go does. `internal/godebug`
+  reads `GODEBUG` once at start-up: changing it later with `os.Setenv`
+  has no effect (Go follows it), a setting it does not name is empty
+  whatever the main module's go.mod `go` line or `//go:debug` lines
+  (Go applies older defaults for older modules), bisect patterns
+  (`name=value#pattern`) are ignored and non-default behaviour is not
+  counted (no `runtime/metrics`). `internal/saferio` has no
+  `ReadDataAt` (no `io.ReaderAt` yet) and its `SliceCap` is
+  `//gbc:unsupported` (it needs `unsafe.Sizeof` of a type parameter;
+  use `SliceCapWithSize`); `internal/godebugs.Lookup` is unsupported
+  (it returns a pointer into a package-level table). Go's internal
+  rule is enforced for library packages only, not for the internal
+  packages of user modules.
   `math/rand` and `math/rand/v2` have no `Float32` (GBC has no
   `float32`) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

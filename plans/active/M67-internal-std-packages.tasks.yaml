@@ -54,7 +54,14 @@ tasks:
       - "GBC test through a library package: saferio.ReadData (short, exact, oversized n), SliceCapWithSize; boring.Enabled false; fips140.Enabled false, Supported error; fips140only.Enforced false"
       - "GODEBUG=fips140=on makes a program importing crypto/internal/fips140 panic at start-up with GBC's message; an unknown value panics with Go's"
       - "docs/limitations.md: FIPS 140-3 mode and BoringCrypto always off"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/saferio: Go's io.go with SliceCap //gbc:unsupported (unsafe.Sizeof of a type parameter) and ReadDataAt in the Go-only readat.go (no io.ReaderAt in GBC). crypto/internal/boring (Enabled false, Unreachable, UnreachableExceptTests), crypto/internal/fips140 (const Enabled false, Supported error, Name, Version; init panics for fips140=on|only|debug and, as Go, for unknown values), crypto/internal/fips140only (Enforced, ApprovedHash, ApprovedRandomReader false)"
+      - "TestInternalGodebug (gbcprobe, testdata/stdprobe/gbcprobe): byteorder Swap32/Append64, saferio.ReadData short/exact/oversized/empty ('hello <nil>', ' unexpected EOF', ' <nil>'), SliceCapWithSize (8,100)=100, (1,1<<40)=10485760, (1<<40,1)=1, (2,1<<63)=-1, (1<<33,1<<33)=-1. PASS"
+      - "TestInternalCryptoSwitches (crypto/gbcprobe): 'boring off, fips140 off, Go Cryptographic Module latest, supported: FIPS 140-3 mode is not supported by GBC, enforced no' with GODEBUG unset, fips140=off, fips140=on,fips140=off; fips140=on|only|debug panic at start-up with GBC's message, fips140=bogus with Go's. PASS. make sanitize RUN='TestInternal|TestStdDifferentialSHA256|TestStdDifferentialEncoding' ok"
+      - "docs/limitations.md: FIPS 140-3 and BoringCrypto always off, GODEBUG divergences, saferio/godebugs gaps, internal rule only for library packages. Full make check: coordinator, on merge"
   - id: T5
     description: "Milestone wrap-up: docs/testing.md counts, make stdcov, sanitize of the affected tests, acceptance evidence"
     deps: [T2, T3, T4]
