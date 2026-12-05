@@ -1,8 +1,9 @@
 ---
 id: M68-owning-struct-fields
 title: Structs that own the pointers and slices Go code stores in them
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 60
 summary: Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime
@@ -29,6 +30,15 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** enabler (needed by most Tier 1-2 plans)
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05; the human chose the Rust-style trio in review).
+- **Shipped (0052):** empty views for unset slice fields and definite initialization of `var s S` (T1); borrowing structs as parameters and results with elided lifetimes (T2); owning stores hoisted at local constructions (T3); `maybe`/`mutmaybe` fields across types, IR, borrow checker and codegen (T4) and their translator use (T5); `*S[a]` boxes (T6); `I[a]` interface values (T7); corpus re-run (T8); plan change (delegated): self-referential slice fields as offset pairs (T9-T10); flate's pointer-to-sibling fields decided as no rule, ported by M71 (T11).
+- **Results:** survey (first-gate total / borrowing-struct): encoding/binary 6/6 -> past the gate, encoding/csv 7/7 -> 7/0, image 77/76 -> 2, lzw 5/5 -> past the gate, base32 and ascii85 past the gate, flate unchanged (M71). Corpus borrowing-struct errors 650 in 16 packages -> 281 in 15; go-logfmt/logfmt -> needs-hints. Full test suite and sanitize over all run fixtures green at 7593bc5 (plus the 4f4e645 test fix).
+- **Surprises:** two regressions reached main between merges and were fixed: a use-after-free in T6 (destroying a box did not use its borrows; fixed in T7 with adversarial fixtures) and a compiler stack overflow on recursive types with reflection data (HasUserDrop following boxes; fix 7593bc5, fixture json_recursive). Lesson: run the full suite and sanitize on each merged task batch before building on it, and add adversarial Drop cases for every new ownership container.
+- **Follow-ups:** `ref[I]` parameters from a by-value borrowing struct; values (not boxes) converted to `I[a]`; generic borrowing structs boxed; methods returning data inside box fields need `//gbc:result`; a box keeps one loan set for all lifetimes (sound, imprecise); `I[a]` borrows last to end of scope; the 281 remaining corpus errors not sub-classified; mutating Read/Write vs shared library interfaces.
+- Commits: `git log --grep '^M68'`.
 
 ## Background
 The largest blocker in the survey (~650 diagnostics in 30+ packages:

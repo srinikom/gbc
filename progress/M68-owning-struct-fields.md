@@ -1,6 +1,8 @@
 # Progress: M68-owning-struct-fields
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): T1-T11 done; full test suite and sanitize green at 7593bc5 (+ test fix 4f4e645); plan in plans/done/ with a retrospective.
+
 - T1 done: empty views for unset view fields, definite initialization of `var s S` (0052 decisions 1, 2).
 - T2 done: borrowing structs as parameters and results with elided lifetimes, `*S` results and local boxes held as values, a parameter stored into a `*S` parameter with a named lifetime (decision 3); owned-only fields of a borrowing struct stay owned; `type S T` storing borrowed data rejected instead of crashing.
 - T3 done: owning stores at constructions of local structs hoisted into locals the fields borrow (decision 4a); `type S T` written with T's fields; parameters stored into mutview fields borrowed mutably. encoding/binary passes the borrowing-struct gate.
@@ -137,3 +139,4 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - make ecosystem green with no status change (report: borrowing-struct 15 / 281, owns-and-borrows 5 / 10, as after T7); docs (0052 status, testing counts).
 ### Session: 2026-12-05, implementation (T11)
 - Read flate's stores and uses of `hl`/`hd` (`&f.h1`, `&f.h2`, `&fixedHuffmanDecoder`, nil; `f.huffSym(f.hl)` with `huffSym` writing `f`); recorded the options as "decision needed (soundness)"; 0052 amendment note.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
