@@ -47,7 +47,7 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 124 programs (all in Go but
+* `testdata/run/` — 125 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
@@ -114,7 +114,9 @@ README.md §Testing and `make help`. Fixture conventions:
   writers whose guards unlock during unwinding; M30: `sched_select_stress`
   (gocompat), selects over overlapping channel sets in different orders,
   a two-send-case producer, `close` waking every parked select, default
-  drains; all three run 100 times on 1, 2 and 8 workers when the
+  drains; M33: `sched_overflow_mprotect`, stack overflow with the guards
+  forced onto the `mprotect` path (`GBC_STACKGUARD=mprotect`); all three
+  of M25 and M30 run 100 times on 1, 2 and 8 workers when the
   scheduler, the channels or the wait queues change). Fixtures run in a fresh temporary directory and may set
   `// args:`, `// stdin:`, `// env:` and `// stack:`. Every concurrent
   fixture runs on both goroutine runtimes (`-sched=user` and
@@ -135,7 +137,14 @@ README.md §Testing and `make help`. Fixture conventions:
   passed without the handoff); a line printed before the program waits
   (a channel receive, a sleep) is read from the pipe while it waits, on
   both runtimes (`TestSchedIdleFlush`, the idle flush of 0015; three of
-  its four cases fail without it). Fixtures and scheduler tests also pass under ASan/UBSan and
+  its four cases fail without it); stack guards (M33
+  `TestSchedStackGuard`, `testdata/sched/stackguard.go`): the
+  `MADV_GUARD_INSTALL` probe must match the running kernel (`mprotect`
+  before Linux 6.13, as on the reference machine, 6.8), `GBC_STACKGUARD`
+  forces each path (`madvise` stops with a runtime error where it is
+  unavailable), and stack overflow is the same fatal error on every
+  available path; the guard-region path itself is untested until a
+  6.13 machine runs it (M33 T2). Fixtures and scheduler tests also pass under ASan/UBSan and
   TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library packages written in Go (M53 T3): `TestLoweredCurrent`
   (`stdlib/lower`) re-lowers every package of `stdlib/gosrc` and

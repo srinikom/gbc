@@ -62,9 +62,10 @@ func checkGCFree(t *testing.T, prog string) {
 	}
 	// the C library, POSIX threads, libm (standard library:
 	// docs/design/0014-stdlib.md), POSIX I/O and clocks (0015), memory
-	// mappings, futexes and signals for the scheduler (0017), POSIX files,
+	// mappings, futexes and signals for the scheduler (0017; madvise for
+	// stack guard regions, M33 amendment), POSIX files,
 	// directories, the environment and process information (0036)
-	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|pipe2|fcntl|fcntl64|access|posix_spawn|posix_spawn_file_actions_[a-z0-9_]+|posix_spawnattr_[a-z_]+|sigfillset|waitpid|poll|execve|kill|pause|__.*|_.*)$`)
+	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|madvise|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|pipe2|fcntl|fcntl64|access|posix_spawn|posix_spawn_file_actions_[a-z0-9_]+|posix_spawnattr_[a-z_]+|sigfillset|waitpid|poll|execve|kill|pause|__.*|_.*)$`)
 	for _, line := range strings.Split(string(nm), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {

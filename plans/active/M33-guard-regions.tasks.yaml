@@ -10,7 +10,16 @@ tasks:
       - "sched_overflow passes under the default (probed) path and under a forced-mprotect twin fixture"
       - "make sanitize and make tsan green for the scheduler/stack fixtures; TestSchedStress and the runtime package tests green"
       - "0017 amendment, docs/limitations.md, docs/performance.md (fast path untested on real hardware), docs/testing.md updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "runtime/gbc_rt.h: gbc_stackguard_probe (called once from gbc_sched_init before the first stack, g0's, is mapped) maps two pages and tries madvise(MADV_GUARD_INSTALL=102) on one; gbc_stack_set uses madvise when the probe succeeded (falling back to mprotect for a stack whose madvise fails), mprotect otherwise. strace -f -e trace=madvise,mprotect on testdata/sched/stackguard.go (Linux 6.8): one madvise(..., 0x66) = -1 EINVAL, then 102 mprotect(PROT_NONE)"
+      - "GBC_STACKGUARD=mprotect skips the probe; GBC_STACKGUARD=madvise on this kernel exits 2 with 'fatal error: runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)'; GBC_STATS=1 prints 'gbc: stackguard=mprotect|madvise' (only when the user-space scheduler ran). All checked by TestSchedStackGuard (internal/driver/sched_test.go, program testdata/sched/stackguard.go: 100 live goroutines)"
+      - "TestSchedStackGuard compares the probe with the running kernel (uname >= 6.13 expects madvise, else mprotect): on this machine (6.8.0) the default and GBC_STACKGUARD=auto report mprotect. PASS"
+      - "testdata/run/sched_overflow.go (probed path) and the new twin testdata/run/sched_overflow_mprotect.go (// env: GBC_STACKGUARD=mprotect): TestRunFixtures/sched_overflow* PASS; TestSchedStackGuard also overflows a goroutine under the default and forced-mprotect paths (and madvise where available): exit 2 and 'fatal error: goroutine stack overflow (stack size 256 KiB'. The overflow handler is unchanged (same guard addresses on both paths); ASan/TSan fiber annotations unchanged. The guard-region path itself cannot run on this kernel (T2)"
+      - "make sanitize RUN='TestRunFixtures/(sched_|conc_)|TestSchedStackGuard|TestSchedStress' ok (118.8 s, after the final runtime edit); make tsan with the same RUN ok (94.1 s, after the final runtime edit); go test ./internal/driver -run 'TestSchedStress|TestSchedStackGuard|TestNoGCDependencies|TestRunFixtures/(sched_|conc_)' ok (madvise added to TestNoGCDependencies' allow-list, documented there); go test ./runtime ok; go vet ./... ok; gofmt clean; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs/design/0017-scheduler.md amendment 'Guard regions (M33)' (Stacks and Unresolved questions point to it), docs/limitations.md (scheduler: 32 000 limit and mprotect cost before 6.13; guard regions untested on real hardware), docs/performance.md ('Stack guard regions (M33 T1)': not measured, fast path untested), docs/testing.md (125 run programs, sched_overflow_mprotect, TestSchedStackGuard) updated"
   - id: T2
     description: "Measure on Linux >= 6.13: daisy vs Go on 8 workers, the M25 table, more than 32 000 live goroutines"
     deps: [T1]

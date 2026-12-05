@@ -94,7 +94,9 @@ Non-goals (this milestone)
   stack; each stack still gets its own guard (one `mprotect`). The guard
   splits the chunk's mapping exactly as separate mappings would, so the
   number of mappings per live goroutine (two) and the `vm.max_map_count`
-  limit are unchanged. A stack larger than 2 MiB, and each worker's
+  limit are unchanged (on Linux 6.13+ since M33 the guard is a guard
+  region that does not split the mapping: see the amendment "Guard
+  regions (M33)"). A stack larger than 2 MiB, and each worker's
   scheduler stack, get a mapping of their own. Released stacks are
   `munmap`ped individually (a partial unmap of their chunk).
 * Size is set by `gbc build -stack=SIZE` (and the `GBC_STACK` environment
@@ -503,7 +505,7 @@ the guard below each goroutine stack.
   path: unset or `auto` (probe), `mprotect` (skip the probe, always the
   fallback), `madvise` (require guard regions: if the probe fails the
   program stops with
-  `runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)`,
+  `fatal error: runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)`,
   exit status 2). Any other value is treated as `auto`. With
   `GBC_STATS=1` the runtime reports the path in use at exit
   (`gbc: stackguard=madvise` or `gbc: stackguard=mprotect`) when the
@@ -517,8 +519,11 @@ the guard below each goroutine stack.
   stack bounds given to them are unchanged (they never covered the
   guard). Sanitizer builds probe like any other build.
 * **Verification.** Both paths are tested on every machine: the
-  `mprotect` path by forcing it (`GBC_STACKGUARD=mprotect`), the probe by
-  a test that compares its result with the running kernel's version
-  (unavailable before 6.13). The performance bar (`daisy` within 5% of
+  `mprotect` path by forcing it (`GBC_STACKGUARD=mprotect`, fixture
+  `sched_overflow_mprotect`), the probe by a test that compares its
+  result with the running kernel's version (unavailable before 6.13;
+  `TestSchedStackGuard`). The guard-region path itself runs only on a
+  6.13+ kernel and is untested on real hardware so far (the reference
+  machine runs 6.8). The performance bar (`daisy` within 5% of
   Go on 8 workers, more than 32 000 live goroutines) needs a Linux ≥ 6.13
   machine.

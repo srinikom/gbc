@@ -3,6 +3,7 @@ package driver_test
 import (
 	"bufio"
 	"debug/elf"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -291,6 +292,98 @@ func TestSchedIdleFlush(t *testing.T) {
 			}
 			cmd.Process.Kill()
 			cmd.Wait()
+		}
+	}
+}
+
+// kernelAtLeast reports whether the running Linux kernel's release is
+// major.minor or later.
+func kernelAtLeast(t *testing.T, major, minor int) bool {
+	t.Helper()
+	var u syscall.Utsname
+	if err := syscall.Uname(&u); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, c := range u.Release {
+		if c == 0 {
+			break
+		}
+		b.WriteByte(byte(c))
+	}
+	var maj, min int
+	if _, err := fmt.Sscanf(b.String(), "%d.%d", &maj, &min); err != nil {
+		t.Fatalf("kernel release %q: %v", b.String(), err)
+	}
+	return maj > major || maj == major && min >= minor
+}
+
+// TestSchedStackGuard: the runtime probes MADV_GUARD_INSTALL once and
+// installs goroutine stack guards with it when the kernel has it (Linux
+// 6.13+), with mprotect otherwise (0017, amendment "Guard regions
+// (M33)"). The probe's result must match the running kernel;
+// GBC_STACKGUARD forces either path; a stack overflow is the same fatal
+// error on every path.
+func TestSchedStackGuard(t *testing.T) {
+	opts := driver.BuildOptions{Sched: "user"}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "stackguard.go", &opts)
+	probed := "mprotect"
+	if kernelAtLeast(t, 6, 13) {
+		probed = "madvise"
+	}
+	run := func(mode string, args ...string) (stdout, stderr string, code int) {
+		t.Helper()
+		cmd := schedCmd(exe, opts, args...)
+		cmd.Env = append(os.Environ(), "GBC_STATS=1", "GBC_MAXPROCS=4")
+		if mode != "" {
+			cmd.Env = append(cmd.Env, "GBC_STACKGUARD="+mode)
+		}
+		var o, e strings.Builder
+		cmd.Stdout, cmd.Stderr = &o, &e
+		err := cmd.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return o.String(), e.String(), code
+	}
+	for _, c := range []struct{ mode, want string }{
+		{"", probed},
+		{"auto", probed},
+		{"mprotect", "mprotect"},
+		{"madvise", "madvise"},
+	} {
+		stdout, stderr, code := run(c.mode)
+		if c.mode == "madvise" && probed == "mprotect" {
+			const msg = "fatal error: runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)"
+			if code != 2 || !strings.Contains(stderr, msg) {
+				t.Errorf("GBC_STACKGUARD=madvise on a kernel without guard regions: exit %d, stderr %q; want exit 2 and %q", code, stderr, msg)
+			}
+			continue
+		}
+		if code != 0 || stdout != "total 5050\n" {
+			t.Errorf("GBC_STACKGUARD=%q: exit %d, stdout %q, stderr %q", c.mode, code, stdout, stderr)
+		}
+		if want := "gbc: stackguard=" + c.want + "\n"; !strings.Contains(stderr, want) {
+			t.Errorf("GBC_STACKGUARD=%q: stderr %q does not report %q", c.mode, stderr, want)
+		}
+	}
+	if opts.Sanitize || opts.TSan {
+		return // the sanitizers report faults (stack overflow) themselves
+	}
+	modes := []string{"", "mprotect"}
+	if probed == "madvise" {
+		modes = append(modes, "madvise")
+	}
+	for _, mode := range modes {
+		_, stderr, code := run(mode, "overflow")
+		const msg = "fatal error: goroutine stack overflow (stack size 256 KiB"
+		if code != 2 || !strings.Contains(stderr, msg) {
+			t.Errorf("GBC_STACKGUARD=%q overflow: exit %d, stderr %q; want exit 2 and %q", mode, code, stderr, msg)
 		}
 	}
 }

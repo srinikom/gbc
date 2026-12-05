@@ -517,6 +517,18 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
+### Stack guard regions (M33 T1, 2026-12-05): not measured
+
+Since M33 the runtime installs each stack's guard with
+`madvise(MADV_GUARD_INSTALL)` when a start-up probe finds it (Linux
+6.13+), which should remove the guard `mprotect` cost below (~0.1 s of
+`daisy`) and the ~32 000 live-goroutine limit. **The fast path is
+untested on real hardware:** the reference machine runs Linux 6.8, where
+the probe fails (`EINVAL`) and every stack takes the `mprotect` path
+unchanged (one extra `madvise` at start-up and one predictable branch
+per new stack; not re-measured). The bar (`daisy` within 5% of Go on 8
+workers) is M33 T2, blocked until a Linux ≥ 6.13 machine is available.
+
 ### Goroutine stacks (M31, 2026-11-17, d416aaf)
 
 Stacks carved from worker-local 8 MiB chunks (one `mmap` per chunk, an

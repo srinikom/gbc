@@ -1898,9 +1898,52 @@ static char *gbc_stack_map(size_t n) {
 	return p;
 }
 
+/* Stack guards (0017, amendment "Guard regions (M33)"): with
+ * madvise(MADV_GUARD_INSTALL) (Linux 6.13+) a guard does not split the
+ * stack's mapping; otherwise it is mprotect(PROT_NONE), one mapping
+ * split per stack. gbc_stackguard_probe chooses once, in gbc_sched_init,
+ * before any stack is mapped; GBC_STACKGUARD=auto|mprotect|madvise
+ * overrides the choice. Both fault at the same addresses, so the
+ * overflow handler (gbc_segv) is the same for both. */
+#ifndef MADV_GUARD_INSTALL
+#define MADV_GUARD_INSTALL 102
+#endif
+static bool gbc_guard_madv;             /* guard regions in use */
+static const char *gbc_stackguard_name; /* for GBC_STATS; NULL: no scheduler */
+
+/* Whether madvise(MADV_GUARD_INSTALL) works here (EINVAL before 6.13). */
+static bool gbc_guard_madv_works(void) {
+	size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	char *p = (char *)mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+	if (p == MAP_FAILED) return false;
+	bool ok = madvise(p, page, MADV_GUARD_INSTALL) == 0;
+	munmap(p, 2 * page);
+	return ok;
+}
+
+/* strcmp(a, b) == 0 without strcmp (TestNoGCDependencies' allow-list). */
+static bool gbc_cstr_eq(const char *a, const char *b) {
+	size_t n = strlen(b);
+	return strlen(a) == n && memcmp(a, b, n) == 0;
+}
+
+static void gbc_stackguard_probe(void) {
+	const char *mode = getenv("GBC_STACKGUARD");
+	if (mode && gbc_cstr_eq(mode, "mprotect")) {
+		gbc_guard_madv = false;
+	} else {
+		gbc_guard_madv = gbc_guard_madv_works();
+		if (!gbc_guard_madv && mode && gbc_cstr_eq(mode, "madvise"))
+			gbc_fatal("runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)");
+	}
+	gbc_stackguard_name = gbc_guard_madv ? "madvise" : "mprotect";
+}
+
 /* Make p (GBC_GUARD bytes, then size bytes) g's stack. */
 static void gbc_stack_set(gbc_g *g, char *p, size_t size) {
-	if (mprotect(p, GBC_GUARD, PROT_NONE) != 0) gbc_fatal(GBC_STACK_NOMEM);
+	if (!(gbc_guard_madv && madvise(p, GBC_GUARD, MADV_GUARD_INSTALL) == 0) &&
+	    mprotect(p, GBC_GUARD, PROT_NONE) != 0)
+		gbc_fatal(GBC_STACK_NOMEM);
 	g->stk = p;
 	g->stksz = size;
 #ifdef GBC_ASAN
@@ -1917,9 +1960,10 @@ static void gbc_stack_alloc(gbc_g *g, size_t size) {
 
 /* Goroutine stacks are carved from worker-local chunks of about
  * GBC_STACK_CHUNK bytes, one mmap per chunk instead of one per stack;
- * each keeps its own guard (one mprotect, which splits the mapping as a
- * separate mmap would: the number of mappings is unchanged). A stack is
- * released with munmap of its own range. */
+ * each keeps its own guard: a guard region (no mapping split) when the
+ * kernel has MADV_GUARD_INSTALL, else one mprotect, which splits the
+ * mapping as a separate mmap would. A stack is released with munmap of
+ * its own range (which removes its guard too). */
 #define GBC_STACK_CHUNK ((size_t)8 << 20)
 
 static void gbc_stack_carve(gbc_m *m, gbc_g *g, size_t size) {
@@ -2561,6 +2605,7 @@ static void gbc_sched_init(void) {
 	gbc_stacksize = gbc_parse_size(getenv("GBC_STACK"), GBC_STACK_SIZE);
 	if (gbc_stacksize < 16 * 1024) gbc_stacksize = 16 * 1024;
 	gbc_stacksize = (gbc_stacksize + page - 1) / page * page;
+	gbc_stackguard_probe();
 	gbc_stack_alloc(&m->g0, GBC_G0_STACK);
 	m->g0.sp = gbc_ctx_init(m->g0.stk + GBC_GUARD + m->g0.stksz, gbc_g0start);
 #ifdef GBC_TSAN
@@ -3975,6 +4020,10 @@ static bool gbc_leaked(void) {
 	const char *stats = getenv("GBC_STATS");
 	if (stats && *stats && *stats != '0')
 		fprintf(stderr, "gbc: allocs=%lld frees=%lld bytes=%lld\n", (long long)allocs, (long long)frees, (long long)bytes);
+#ifdef GBC_USCHED
+	if (stats && *stats && *stats != '0' && gbc_stackguard_name)
+		fprintf(stderr, "gbc: stackguard=%s\n", gbc_stackguard_name);
+#endif
 	if (!gbc_leakcheck_on())
 		return false;
 	/* values owned by goroutines that are still running are live */
