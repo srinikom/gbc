@@ -37,7 +37,16 @@ tasks:
       - "a test shows an unreferenced instance helper is not emitted and a referenced one is (`TestUnusedHelpersDropped`)"
       - "`TestCTreeDeterministic`, `TestInstancesOnce`, `TestRunFixtures`, `TestPkgRunFixtures`, `TestRelease*` green; `make sanitize RUN='TestRunFixtures|TestPkgRunFixtures'` ok"
       - "dropped counts recorded in 0041's amendment"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "codegen placeHelpers: helpers of named types and instances recorded as generated and placed after a name reachability pass (roots: functions, variables, descriptors, main, shared helpers, environments); generation order and sorted instance order kept; 0041 amendment 'Unused helpers (T3)'"
+      - "TestUnusedHelpersDropped (map used through a literal and a lookup: every helper defined in the tree is named elsewhere, no mdel/mmut, program prints 4): PASS; at T2 the same program emitted gbc_mdel_/gbc_mmut_ in gbc/instances/ (checked with the T2 binary)"
+      - "dropped: module 5 of 269 instance helpers, 3,000 of 12,002 on bench/instances_gen.py's program (batches 15 -> 12, 1.78 -> 1.59 MB); 0 helpers of named types in either"
+      - "go test ./internal/driver -run 'TestRunFixtures|TestPkgRunFixtures|TestRelease|TestCTree|TestGBCSyntaxRunFixtures|TestPkgHeaders|TestUnitSplit|TestLineDirectives|TestUnit|TestIncremental|TestInstancesOnce|TestMangleStable|TestNoGCDependencies': ok (233.3 s); gofmt, go vet ./... clean"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures|TestPkgRunFixtures' (make sanitize): ok (592.7 s)"
+      - "full make check: coordinator, on merge"
   - id: T4
     description: "Measurements and docs. `bench/buildtime.sh` with gbc at c2ed868, 7a2a33f and M54 in one run (module and bench programs); the instance program cold; docs/performance.md, 0041 amendment (open questions answered with the numbers), docs/limitations.md, docs/testing.md."
     deps: [T3]

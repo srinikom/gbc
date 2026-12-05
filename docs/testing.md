@@ -687,7 +687,11 @@ README.md §Testing and `make help`. Fixture conventions:
   fixtures and eight run fixtures that every extra header a unit
   includes belongs to a package whose names it uses, and compiles each
   unit with `-Werror=implicit-function-declaration` and without `-w`,
-  so a prototype missing from a unit's declarations fails. `TestReleaseUnity` (T11) checks that
+  so a prototype missing from a unit's declarations fails.
+  `TestUnusedHelpersDropped` (M54 T3) builds a program using a map only
+  through a literal and a lookup and checks that every helper defined
+  in the tree is named elsewhere in it (no `mdel` or `mmut` helper) and
+  that the program runs. `TestReleaseUnity` (M51 T11) checks that
   `release.c` includes every program unit, that the `-release` tree
   equals the unit build's, and that program functions are internal in
   the binary. `TestCTreeStandalone` (T12) builds the tree with

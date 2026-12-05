@@ -588,6 +588,21 @@ user-visible semantics change.
   without `-g`, but different debug information with it (and needs a
   ninja rule and a clang variant); not done (measurements and decision
   in "Amendment: measurements" when T4 has run).
+* **Unused helpers (T3).** Helpers are generated on demand, but some
+  in groups: a map type's lookup, insertion, deletion and in-place
+  update helpers come together. Before they are placed, a reachability
+  pass over names (`placeHelpers`; roots: the functions, variables,
+  type descriptors, `main`, shared helpers and environments; then each
+  kept helper's own names) drops the helpers of named types and
+  instances that nothing names. The pass yields a set; helpers keep
+  their generation order and instance files their sorted order, so the
+  tree stays deterministic. Dropped: 5 of 269 instance helpers on the
+  50-package module (one map's `mdel`, `mmut`, `mput`, `mfind`,
+  `mget`), 3,000 of 12,002 on the 3,002-instance program (each
+  `map[string]Si`'s `mins`, `mdel`, `mmut`; batch units 1.78 → 1.59 MB,
+  15 → 12 batch units); no helper of a named type was unused in
+  either. `TestUnusedHelpersDropped` checks that every helper defined
+  in the tree is named elsewhere in it.
 * **Unchanged.** Type descriptors and their helpers keep program-wide
   numbers (`gbc_type_dN`, `gbc_tdrop_dN`), and goroutine starts
   (`gbc_gostart_N`, `gbc_goentry_N`) a program-wide counter, so a

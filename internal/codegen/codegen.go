@@ -69,6 +69,8 @@ type gen struct {
 	// sharedProtos, sharedHelp and envs one declaration each, for the
 	// declarations each unit carries (decls.go, M54)
 	sharedProtoL, sharedHelpL, envL []string
+	// the helpers of named types and instances, until placeHelpers
+	ownedList []*ownedHelper
 
 	// units: generated functions by package, in order of first appearance
 	// (docs/design/0027-build-cache.md, decision 1)
@@ -267,6 +269,19 @@ func Generate(prog *ir.Program) *Output {
 		}
 		fmt.Fprintf(&g.body, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
 	}
+	// the helpers of named types and instances the program names
+	roots := []string{g.data.String(), g.body.String()}
+	for _, k := range g.unitOrder {
+		for _, part := range g.units[k] {
+			roots = append(roots, part.String())
+		}
+	}
+	for _, d := range gdefs {
+		roots = append(roots, d.String())
+	}
+	roots = append(roots, g.sharedHelpL...)
+	roots = append(roots, g.envL...)
+	g.placeHelpers(roots)
 	// the program-level code goes with the file of func main (or the
 	// first unit)
 	var mainUnit unitKey
@@ -2139,26 +2154,13 @@ func (g *gen) helper(name string, gen func(b *strings.Builder)) string {
 			def, sig = v[1]+";\n", []string{"", "extern " + v[1]}
 		}
 		if sig != nil {
-			hm, pm := g.instHelp, g.instProtos
-			key := inst
+			// placed by placeHelpers, once the program's code is known
+			h := &ownedHelper{name: name, def: def, sig: sig[1] + ";\n", inst: inst}
 			if p != nil {
 				id := ownedHelperRe.FindStringSubmatch(name + "(")[2]
-				k := unitKey{p, g.idFile[id]}
-				if g.ownHelp[k] == nil {
-					g.ownHelp[k] = &strings.Builder{}
-				}
-				if g.ownProtos[p] == nil {
-					g.ownProtos[p] = &strings.Builder{}
-				}
-				g.ownHelp[k].WriteString(def)
-				g.ownProtos[p].WriteString(sig[1] + ";\n")
-				return name
+				h.pkg, h.k = p, unitKey{p, g.idFile[id]}
 			}
-			if hm[key] == nil {
-				hm[key], pm[key] = &strings.Builder{}, &strings.Builder{}
-			}
-			hm[key].WriteString(def)
-			pm[key].WriteString(sig[1] + ";\n")
+			g.ownedList = append(g.ownedList, h)
 			return name
 		}
 	}
@@ -2167,6 +2169,79 @@ func (g *gen) helper(name string, gen func(b *strings.Builder)) string {
 	g.sharedProtoL = append(g.sharedProtoL, pending)
 	g.sharedHelpL = append(g.sharedHelpL, b.String())
 	return name
+}
+
+// ownedHelper is a helper defined once with external linkage: of a named
+// type (pkg, in the unit k of the file declaring it) or of an instance
+// (inst, in gbc/instances/<inst>.c).
+type ownedHelper struct {
+	name     string
+	def, sig string
+	pkg      *types.Package
+	k        unitKey
+	inst     string
+}
+
+// placeHelpers puts the helpers of named types and instances that the
+// program names into their units and instance files, with their
+// prototypes, in the order they were generated, and drops the others
+// (docs/design/0041, "Amendment (2026-12-05, delegated)", M54 T3): a
+// map type's helpers, for example, are generated together, but a program
+// that never deletes from the map does not need its delete helper. roots
+// is the code that may name them: the functions, variables, descriptors,
+// main and the shared helpers and environments; a kept helper's own
+// names are followed in turn. It returns the number of helpers dropped.
+func (g *gen) placeHelpers(roots []string) int {
+	byName := map[string]*ownedHelper{}
+	for _, h := range g.ownedList {
+		byName[h.name] = h
+	}
+	keep := map[*ownedHelper]bool{}
+	seen := map[string]bool{}
+	var work []string
+	add := func(text string) {
+		for id := range idents(text) {
+			if !seen[id] {
+				seen[id] = true
+				work = append(work, id)
+			}
+		}
+	}
+	for _, r := range roots {
+		add(r)
+	}
+	for len(work) > 0 {
+		id := work[len(work)-1]
+		work = work[:len(work)-1]
+		if h := byName[id]; h != nil && !keep[h] {
+			keep[h] = true
+			add(h.def)
+		}
+	}
+	dropped := 0
+	for _, h := range g.ownedList {
+		if !keep[h] {
+			dropped++
+			continue
+		}
+		if h.pkg != nil {
+			if g.ownHelp[h.k] == nil {
+				g.ownHelp[h.k] = &strings.Builder{}
+			}
+			if g.ownProtos[h.pkg] == nil {
+				g.ownProtos[h.pkg] = &strings.Builder{}
+			}
+			g.ownHelp[h.k].WriteString(h.def)
+			g.ownProtos[h.pkg].WriteString(h.sig)
+			continue
+		}
+		if g.instHelp[h.inst] == nil {
+			g.instHelp[h.inst], g.instProtos[h.inst] = &strings.Builder{}, &strings.Builder{}
+		}
+		g.instHelp[h.inst].WriteString(h.def)
+		g.instProtos[h.inst].WriteString(h.sig)
+	}
+	return dropped
 }
 
 // rawHelper adds shared helper text written outside helper (goroutine
