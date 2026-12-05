@@ -170,8 +170,11 @@ README.md §Testing and `make help`. Fixture conventions:
   before Linux 6.13, as on the reference machine, 6.8), `GBC_STACKGUARD`
   forces each path (`madvise` stops with a runtime error where it is
   unavailable), and stack overflow is the same fatal error on every
-  available path; the guard-region path itself is untested until a
-  6.13 machine runs it (M33 T2). Fixtures and scheduler tests also pass under ASan/UBSan and
+  available path; the guard-region path itself runs only on 6.13+, so
+  `go test` here never takes it: `bench/guardvm/run.sh` (M33 T2) boots a
+  KVM guest on a newer kernel and runs `stackguard.go`, `sched_overflow`
+  (overflow under each path), more than 32 000 live goroutines and the
+  M25 benchmarks under both paths. Fixtures and scheduler tests also pass under ASan/UBSan and
   TSan, and with `GBC_MAXPROCS` = 1, 2, 3, 4 and 8 (repeated runs).
 * Standard-library packages written in Go (M53 T3): `TestLoweredCurrent`
   (`stdlib/lower`) re-lowers every package of `stdlib/gosrc` and

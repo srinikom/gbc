@@ -712,7 +712,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   cooperative — a goroutine that never blocks, sleeps or calls
   `runtime.Gosched` keeps its worker; before Linux 6.13 at most ~32 000
   live goroutines with the default `vm.max_map_count` (two mappings per
-  stack; M33 guard regions should lift it on 6.13+, unverified); fixed
+  stack; on 6.13+ M33's guard regions lift it: 200 000 ran in a KVM
+  guest on Linux 6.15); fixed
   stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
   panic); per-worker run queues with work stealing since M25 and a lock
   per channel since M30, but no lock-free channel fast path (many
@@ -720,9 +721,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   on 8 workers but loses to it on 1, 0.11 vs 0.09 s); before Linux 6.13 each new goroutine stack costs an `mprotect` for its guard
   page (stacks are mapped in 8 MiB chunks since M31; `daisy`, 20 000
   live goroutines, 0.20 s vs Go 0.10 s); on 6.13+ the runtime uses
-  `MADV_GUARD_INSTALL` guard regions instead (M33), a path that is
-  untested on real hardware (the reference machine runs 6.8; M33 T2
-  measures it); one worker spins at a time;
+  `MADV_GUARD_INSTALL` guard regions instead (M33), measured only in a
+  KVM guest (Linux 6.15.11 on the 6.8 reference machine; no 6.13+
+  machine without virtualisation yet): `daisy` 27–32% faster than with
+  `mprotect` but still ~9% (−2% to +16%) slower than Go there, above
+  M33's 5% bar (one `madvise` and the first touch of a 256 KiB stack
+  per new goroutine remain); a goroutine that exits while the stack
+  caches are full (64 per worker, 1 024 global) `munmap`s its stack,
+  so a program ending tens of thousands of goroutines at once spends
+  most of its time in the kernel (30 000: ~0.6 s vs Go ~0.15 s, on
+  both guard paths; docs/performance.md "Stack guard regions"); one
+  worker spins at a time;
   stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.
 * Concurrency (M12): with `-sched=threads` channels share one lock; no `context`;

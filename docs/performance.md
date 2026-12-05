@@ -585,17 +585,61 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
-### Stack guard regions (M33 T1, 2026-12-05): not measured
+### Stack guard regions (M33, 2026-12-05): measured in a KVM guest
 
 Since M33 the runtime installs each stack's guard with
 `madvise(MADV_GUARD_INSTALL)` when a start-up probe finds it (Linux
-6.13+), which should remove the guard `mprotect` cost below (~0.1 s of
-`daisy`) and the ~32 000 live-goroutine limit. **The fast path is
-untested on real hardware:** the reference machine runs Linux 6.8, where
-the probe fails (`EINVAL`) and every stack takes the `mprotect` path
-unchanged (one extra `madvise` at start-up and one predictable branch
-per new stack; not re-measured). The bar (`daisy` within 5% of Go on 8
-workers) is M33 T2, blocked until a Linux ≥ 6.13 machine is available.
+6.13+), `mprotect` otherwise. The reference machine (i7-4770HQ, 8
+threads, Linux 6.8) has no guard regions, so T2 measured in a KVM guest
+on it: mainline Linux 6.15.11 (kernel.ubuntu.com build), 8 vCPUs
+(`-cpu host`), 6 GiB, QEMU 11.1.1, an initramfs root
+(`bench/guardvm/run.sh`). The guest has no `perf`: `bench/guardvm/tm.go`
+times 30 interleaved runs per variant (wall clock, one warm-up run).
+GBC (`-release`, glibc linked statically, gcc 11) runs the same binary
+with `GBC_STACKGUARD=madvise` and `GBC_STACKGUARD=mprotect` (the M31
+code path), Go 1.26 (`CGO_ENABLED=0`) alongside; `GBC_MAXPROCS` =
+`GOMAXPROCS` = 8. The host was shared (load 5–7), so a run's standard
+deviation is 5–20% in the guest (2–3% for the same binaries on the
+host); six rounds (two boots × three) give the ranges below.
+
+| benchmark | madvise | mprotect | go | madvise vs mprotect (per round) |
+|---|---|---|---|---|
+| spawn | 0.45–0.60 | 0.45–0.60 | 0.45–0.64 | −3.3% to +0.6% |
+| daisy | 0.13–0.21 | 0.19–0.30 | 0.12–0.21 | −32% to −27% |
+| pingpong | 0.046–0.062 | 0.045–0.063 | 0.10–0.17 | −2.0% to +1.1% |
+| workerpool | 0.082–0.104 | 0.083–0.102 | 0.100–0.119 | −1.1% to +1.9% |
+| mutexcount | 0.139–0.159 | 0.142–0.156 | 0.33–0.41 | −8.6% to +2.1% |
+| atomiccount | 0.436–0.455 | 0.428–0.453 | 0.42–0.48 | +0.4% to +4.2% |
+| parsum | 0.084–0.115 | 0.087–0.116 | 0.080–0.114 | −4.1% to +3.3% |
+| fanin | 0.16–0.19 | 0.16–0.19 | 0.28–0.39 | −0.9% to +1.0% |
+
+* **`daisy` against Go (bar: within 5%): not met in the guest.** Per
+  round, madvise vs Go: +9.5%, +8.7%, +6.0%, +10.8%, +16.3%, −2.3%
+  (median +9%); with `mprotect` it was +43% to +63%. Guard regions
+  remove the guard's mapping split (system time 0.15–0.20 → 0.09–0.13
+  s; Go 0.06–0.10 s); what remains is one `madvise` per new stack and
+  the first touch of each 256 KiB stack, where Go's 8 KiB stacks need
+  neither. Whether a 6.13+ machine without virtualisation meets the 5%
+  is still open (page faults and system calls cost more in a guest).
+* **The rest of the M25 table:** within 5% of the `mprotect` (M31) path
+  in every round except one `mutexcount` round, 8.6% *faster* (its runs
+  vary by 12–23%). Absolute times are not comparable with the M31 table
+  (a guest on a loaded host); the same static binaries on the host give
+  `daisy` 0.208 s (`mprotect`) and Go 0.105 s (30 interleaved runs), as
+  in M31 (0.201 / 0.101).
+* **Live goroutines** (`bench/guardvm/manyg.go`: n goroutines blocked on
+  one channel at once, default `vm.max_map_count` 65 530): with guard
+  regions 40 000, 100 000 and 200 000 run; with `mprotect` 30 000 runs
+  and 40 000 stops with `fatal error: runtime: cannot allocate a
+  goroutine stack (out of memory, or too many memory mappings: see
+  vm.max_map_count)` (as on the host). They are slow to end, on both
+  paths: 30 000 goroutines take 0.62–0.64 s (madvise) / 0.73–0.82 s
+  (mprotect) against Go's 0.15–0.16 s, 100 000 take 2.3–2.4 s against
+  0.46–0.53 s (means of 10 interleaved runs, two boots), almost all
+  system time. A goroutine that exits beyond the stack caches (64 per
+  worker, 1 024 global) `munmap`s its stack; `strace -c` on the host
+  (30 000, `mprotect`): 28 720 `munmap` calls, 61% of system-call time.
+  Not a guard cost; see docs/limitations.md.
 
 ### Goroutine stacks (M31, 2026-11-17, d416aaf)
 

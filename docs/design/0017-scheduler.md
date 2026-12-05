@@ -527,7 +527,10 @@ the guard below each goroutine stack.
   `sched_overflow_mprotect`), the probe by a test that compares its
   result with the running kernel's version (unavailable before 6.13;
   `TestSchedStackGuard`). The guard-region path itself runs only on a
-  6.13+ kernel and is untested on real hardware so far (the reference
-  machine runs 6.8). The performance bar (`daisy` within 5% of
-  Go on 8 workers, more than 32 000 live goroutines) needs a Linux ≥ 6.13
-  machine.
+  6.13+ kernel: M33 T2 ran it in a KVM guest (Linux 6.15.11 on the 6.8
+  reference machine, `bench/guardvm/run.sh`): the probe chooses it,
+  overflow is the same fatal error, 200 000 live goroutines run with the
+  default `vm.max_map_count`, and `daisy` is 27–32% faster than with
+  `mprotect` but ~9% slower than Go (bar: 5%; docs/performance.md
+  "Stack guard regions"). No 6.13+ machine without virtualisation has
+  run it yet.
