@@ -28,6 +28,7 @@ type mutexPlan struct {
 	rw       bool
 	strct    *types.TypeName // muField: the struct holding mu
 	declared bool            // muField: guarded fields from //gbc:guards
+	unlocked bool            // muField: a //gbc:guards mutex never locked
 	guarded  []*types.Var
 	gset     map[*types.Var]bool
 	tname    string // struct type holding the guarded data ("" for one variable)
@@ -195,9 +196,35 @@ func (t *translator) planMutexes() {
 			return true
 		})
 	}
+	// a //gbc:guards mutex that is never locked still owns the fields it
+	// names (0040 "//gbc:guards"): any access to them is an unlocked
+	// access, and a program that never touches them compiles
+	for _, d := range t.directives {
+		fl, ok := d.Node.(*ast.Field)
+		if d.Name != "guards" || !ok || len(fl.Names) != 1 {
+			continue
+		}
+		mu, _ := t.info.Defs[fl.Names[0]].(*types.Var)
+		if mu == nil || !mu.IsField() || t.mutexes[mu] != nil || !t.guardsAny(mu) {
+			continue
+		}
+		p := &mutexPlan{mu: mu, kind: muField, unlocked: true, gset: map[*types.Var]bool{}, rw: isSyncType(mu.Type(), "RWMutex")}
+		t.mutexes[mu] = p
+		order = append(order, p)
+	}
 	for _, p := range order {
 		t.planGuarded(p)
 	}
+}
+
+// guardsAny reports whether a //gbc:guards on mu names a field.
+func (t *translator) guardsAny(mu *types.Var) bool {
+	for _, m := range t.guardsDir {
+		if m == mu {
+			return true
+		}
+	}
+	return false
 }
 
 // inRegion returns the region of plan p (or any plan, p == nil) that
@@ -221,7 +248,7 @@ func (t *translator) inRegion(p *mutexPlan, pos token.Pos) *muRegion {
 }
 
 func (t *translator) planGuarded(p *mutexPlan) {
-	if len(p.regions) == 0 {
+	if len(p.regions) == 0 && !p.unlocked {
 		return // its Lock calls were reported
 	}
 	isWrite := func(id *ast.Ident) bool {

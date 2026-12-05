@@ -121,9 +121,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   * `//gbc:clone` above `part := s[:2]` has no effect unless `part` is
     appended to later: it is reported stale when the program otherwise
     translates, but when the translation fails (`part[0] = 9` with `s`
-    used later) no stale check runs and the error does not mention it;
-  * a `//gbc:guards` mutex that is never locked is reported as
-    "sync.Mutex is not supported".
+    used later) no stale check runs and the error does not mention it.
 
 * Go source mode, found converting the run fixtures (M53 T6 wave 2a;
   those fixtures stay in `testdata/gbcsyntax/run` or in GBC syntax):

@@ -1183,10 +1183,14 @@ that Go makes race-free some other way (after `wg.Wait()`, before the
 goroutines start): lock around them, or set the fields in the struct
 literal. Locking is the plain `Lock`: a re-lock deadlocks, as in Go.
 Errors: a field named by two mutexes, a mutex named as guarded data.
+A `//gbc:guards` mutex that no code locks still owns its fields: a
+program that never touches them (or sets them only in struct literals)
+compiles, and any other access is the unlocked-access error.
 
 Fixtures: `testdata/gosrc/guards.go` (`TestGuards`: two mutexes,
 `go run`'s output on both runtimes, with the leak check and under
-ThreadSanitizer), `testdata/translate/fail/guards_bad.go`.
+ThreadSanitizer), `testdata/translate/guards_unlocked.go` (mutexes never
+locked), `testdata/translate/fail/guards_bad.go`.
 
 ### //gbc:result borrows(x) (T13, 2026-12-03)
 

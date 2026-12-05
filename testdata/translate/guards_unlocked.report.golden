@@ -1,0 +1,8 @@
+GBC decisions:
+  guards_unlocked.go:13: type Cache struct { name string; mu mutex[CacheMuGuarded]; rw rwmutex[CacheRwGuarded] }
+  guards_unlocked.go:20: type CacheMuGuarded struct { hits int }
+  guards_unlocked.go:20: type CacheRwGuarded struct { items []string }
+  guards_unlocked.go:22: func (c ref[Cache]) Name() string
+  guards_unlocked.go:24: func main()
+
+ok: translates with no directives needed
