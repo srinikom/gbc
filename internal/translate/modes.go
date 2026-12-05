@@ -513,6 +513,19 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 	}
 	switch p := t.parent[n].(type) {
 	case *ast.AssignStmt:
+		if dr := t.declRefOf(n); dr != nil {
+			// s = x[i:j], s declared without a value (declrefs.go)
+			if m, ok := t.declRefMode(dr); ok {
+				if (m == mMut || m == mMutView) && !proj {
+					return effMut // big = a: writes through big write *a
+				}
+				if m == mMutView {
+					return write(indirect)
+				}
+				return effRead
+			}
+			return escape()
+		}
 		if p.Tok == token.DEFINE && proj && len(p.Rhs) == 1 && p.Rhs[0] == n {
 			if id, ok := p.Lhs[0].(*ast.Ident); ok {
 				if v, _ := t.info.Defs[id].(*types.Var); v != nil && !isCopy(v.Type()) && t.mutBorrows(v) {
@@ -648,6 +661,16 @@ func (t *translator) addrEffect(u *ast.UnaryExpr, indirect bool) effect {
 			}
 		}
 	case *ast.AssignStmt, *ast.ValueSpec:
+		if dr := t.declRefOf(u); dr != nil {
+			// q = &x, q declared without a value (declrefs.go)
+			if m, ok := t.declRefMode(dr); ok {
+				if m == mMut {
+					return write(indirect)
+				}
+				return effRead
+			}
+			return effEscape
+		}
 		// p := &x: depends on how the pointer is used
 		if v := t.definedBy(u); v != nil {
 			e := t.effects(v)
@@ -1155,6 +1178,7 @@ func (t *translator) planLocals() {
 			return true
 		})
 	}
+	t.declRefModes()
 }
 
 // mutBorrows reports whether a local initialized from (or ranging over)

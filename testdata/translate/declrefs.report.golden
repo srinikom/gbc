@@ -1,0 +1,8 @@
+GBC decisions:
+  declrefs.go:11: type Item struct { name string; count int }
+  declrefs.go:16: func find(items mutview[Item], name ref[string]) mut[Item]
+  declrefs.go:25: func pickName(a ref[Item], b ref[Item]) string
+  declrefs.go:35: func scale(s mutview[int], all bool)
+  declrefs.go:47: func main()
+
+ok: translates with no directives needed

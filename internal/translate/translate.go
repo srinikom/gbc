@@ -381,6 +381,7 @@ type translator struct {
 	addrMut       map[*ast.UnaryExpr]bool // p := &x where p mutates: mut(x)
 	cmpRefs       map[*ast.FuncLit]*cmpPlan
 	localBorrows  map[*ast.AssignStmt]bool // v := &x / mut(x) (true: mut)
+	declRefOn     map[*types.Var]mode      // var q *T; q = &x: references (declrefs.go)
 	inMut         map[*types.Var]bool
 
 	// mutex pattern (planned once)
@@ -435,6 +436,11 @@ type translator struct {
 	resultDirs     map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
 	idxFuncs       map[*types.Func]*idxFunc
 	idxWrites      map[*types.Var]bool // slices written through an index result
+	// declared before assigned (declrefs.go, M60), planned once
+	declRefs     map[*types.Var]*declRef
+	declRefRhs   map[ast.Expr]*declRef
+	declRefMixed [][3]ast.Node // variable, a borrow, an owned value
+	inDeclRef    map[*declRef]bool
 
 	// per generation round
 	ed        []*editor
@@ -634,6 +640,7 @@ func (t *translator) run() *Result {
 	t.planMoveSites()
 	t.planCaptureCopies()
 	t.planSyncCaptures()
+	t.planDeclRefs()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

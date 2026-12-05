@@ -228,4 +228,46 @@ func entryThenOverwrite() {
 	println(e.V)
 }
 
+// References declared before they are assigned (M60, 0047): the
+// reference, or a deferred call holding it, must not outlive or survive
+// the move of its referent.
+
+func showN(n *N) { println(n.V) }
+
+func declRefBlockScoped() {
+	var r *int
+	{
+		x := 1
+		r = &x // ERROR lifetime "x does not live long enough"
+	}
+	println(*r)
+}
+
+func declRefDeferredBlockScoped() {
+	var r *N
+	{
+		n := N{V: 1}
+		r = &n // ERROR lifetime "n does not live long enough"
+		defer showN(r)
+	}
+}
+
+func declRefDeferredMoved() {
+	n := N{V: 1}
+	var r *N
+	r = &n
+	defer showN(r)
+	//gbc:move
+	m := n // ERROR borrow "cannot move out of n because it is borrowed"
+	println(m.V)
+}
+
+func declViewThenGrow() {
+	xs := []int{1}
+	var v []int
+	v = xs[:]
+	xs = append(xs, 2) // ERROR borrow "cannot assign to xs because it is borrowed"
+	println(len(v))
+}
+
 func main() {}

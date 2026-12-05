@@ -2,7 +2,8 @@
 
 ## Current State  (rewritten each session)
 - Plan approved under the delegation (2026-12-05); design 0047 accepted.
-- Next: T1 (references declared before assignment).
+- T1 done: references and views declared before assignment are inferred (declrefs.go).
+- Next: T2 (convert the gbcsyntax declared-without-value cases), then T3, T4, T5.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): inference from the assignments, no //gbc:ref directive; mixed borrow/owned paths are an error (0047 decisions 1-3).
@@ -10,6 +11,7 @@
 - 2026-12-05 (planning, delegated): the inferred-mutex re-entry deadlock and the nested defer Unlock become compile-time errors (0047 decisions 6, 7).
 - 2026-12-05 (planning, delegated): GBC library guard APIs (mutex[T] values, LockChecked, cell, Borrow/BorrowMut, rwmutex in arc) stay GBC syntax; borrowing structs declared without a value left to a later plan.
 - 2026-12-05 (planning, delegated): the never-locked //gbc:guards mutex was fixed as maintenance (6f394f8); nothing left here.
+- 2026-12-05 (T1): a parameter, another candidate and a //gbc:result borrows call count as borrows; any assignment the translator cannot classify leaves the variable Go's type (no mixed error then).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -24,3 +26,7 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Probed the translator: `var q *int; q = &x` is a type error; the Locked-helper idiom deadlocks with an inferred mutex (Go prints the value); `defer mu.Unlock()` in an `if`/loop releases at the block's end. Wrote 0047, the plan and tasks; moved the plan to plans/active/.
+
+### Session: 2026-12-05, implementation (T1)
+- declrefs.go: candidates planned once, modes per inference round, rewrites in generate; effects of the borrowed sources follow the candidate. Fixtures: translate/declrefs.go, run/declrefs.go (gocompat), fail/declrefs.go, translate/fail/declrefs_{mixed,kept}.go, four adversarial cases.
+- Driver fixture tests on the T1-only tree ok (167.5 s).
