@@ -1,8 +1,9 @@
 ---
 id: M41-utility-packages
 title: Utility packages written in Go (stdlib/gosrc), ordered by the corpus
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 priority: 3
 summary: bytes first (it blocks 9 corpus packages), then math/bits, encoding/base64 and hex, regexp, crypto/sha256, math/rand and rand/v2, the functions missing from existing packages, flag, log and log/slog, and the %E/%p fmt verbs, written in Go with directives under stdlib/gosrc and lowered by stdlib/lower (M53 pipeline), with Go as the oracle (0037, amended 2026-12-05)
 ---
@@ -23,6 +24,15 @@ ecosystem corpus (`docs/ecosystem.md`).
 Moved back to queued 2026-12-03 (human): not part of branch
 `go-compatible-directives`. Queued 2026-11-21 from the Go by Example run
 (M37 has the table); first planned in the 2026-11-21 planning session.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped (Go under stdlib/gosrc, lowered):** bytes (Buffer, Reader), math/bits, encoding/base64 and hex, regexp and regexp/syntax (Go's three matchers) with unicode RangeTables, hash and crypto/sha256, math/rand and math/rand/v2, the missing math/io/runtime/strings functions, flag (Ptr[T] handles), log, log/slog (text and JSON), fmt %E/%G/%p. 0037 amended.
+- **Results:** a Go differential test per package (regexp: 82 patterns x 29 inputs, ~100k lines equal to Go; fuzz base64 and regexp 120 s clean); Go by Example: base64-encoding, sha256-hashes, command-line-flags, command-line-subcommands, regular-expressions ok; random-numbers, string-formatting, logging shape. Corpus: the missing-package and missing-function blockers in scope went to zero. Full test suite green on the merge at 8a30405.
+- **Surprises:** string slicing copies in GBC, so ported code slicing in loops can be quadratic (the matchers avoid it). A one-regexp program is 404 KB stripped (59 KB of Unicode tables). M40 and M41 both added io.ReadFull/ReadAtLeast (merge kept M40's).
+- **Follow-ups:** struct and slice values passed to `...any` outside fmt are rejected (log.Printf("%v", []int{1}), slog.Info with attrs): a design decision; slog has no Handler interface and its JSON handler writes non-basic values as strings until M42; translator/codegen bugs recorded in progress (append into a borrowed struct's rune field, a range over f(string(b)) temporary, a receiver field read before a mutable call); ecosystem/manifest.txt to be refreshed (blackfriday changed blocker).
+- Commits: `git log --grep '^M41-utility-packages'`.
 
 ## Goal
 GBC gains the utility packages the ecosystem corpus and Go by Example
