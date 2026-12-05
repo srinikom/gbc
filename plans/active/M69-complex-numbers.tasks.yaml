@@ -21,7 +21,14 @@ tasks:
       - "gocompat run fixture(s) of complex arithmetic, constants, built-ins, maps and interfaces printing exactly what go run prints"
       - "Go-input fail fixtures: go/types errors for misuse (type category) and the translator's complex64 diagnostic"
       - "differential test against Go: products and quotients over a grid of special values (0, -0, Inf, -Inf, NaN, huge, tiny), overflow and underflow, printed bit-exactly"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "No translator change was needed beyond T1's checker (the translator already passes complex expressions and builtins through). testdata/run/complex.go (gocompat: constants incl. typed float/int from complex constants, complex/real/imag, Inf/NaN/zero division and Annex-G cases, overflow/underflow, -0, ++/--, compound assignment, map keys incl. -0 and NaN with fmtsort order, method on a named complex type, type switch and assertion, generic comparable and a ~float64|~complex128 type set, struct fields, pointer to a slice element, %v %.2f %+.3e %8.1g %T) and testdata/run/complex_lib.go (gocompat: switch on complex values, reflect.Complex128 kind and type string, json.Marshal's UnsupportedTypeError, slices.Contains/Index/Equal, arrays, %v %+v %#v of a struct, channels, closures): TestRunFixtures/complex, complex_lib and TestGoCompat/complex, complex_lib PASS (output equals go run)"
+      - "testdata/fail/complex.go (Go input, go/types' words: <, %, mismatched complex128/float64, float64<->complex128 conversions, real(float64), min of complex, constant division by zero, assignment to float64): TestFailFixtures/complex PASS. testdata/translate/fail/complex64.go: complex64 and float32 rejected with 'is not supported by GBC' and the reason: TestTranslateFail/complex64 PASS"
+      - "internal/driver/stdlib_godiff_complex_test.go TestComplexDifferentialArith: 225 values from 15 parts (±0, ±1, 0.5, -3, ±1e308, 1e-308, 5e-324, 1e154, -1e-160, ±Inf, NaN), every pair through * / + - == !=, unary -/+, conversion through a named type, compound assignment and ++/--, constant-folded vs run-time products and quotients; parts printed as float64 bits (NaN as NaN): PASS, equal to go run"
+      - "make sanitize RUN='TestRunFixtures/complex|TestComplexDifferentialArith': ok (44 s). go test ./internal/translate ./internal/gosrc -count=1: ok (316 s, 222 s). go vet ./..., gofmt. Full make check: coordinator, on merge"
   - id: T3
     description: "fmt (0053 decision 9): gbc_fmt_complex for %v %g %G %e %E %f %F with widths, precisions and flags, %#v, %T, bad verbs; %F for float64; static and run-time formats"
     deps: [T1]
