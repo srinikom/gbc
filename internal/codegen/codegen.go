@@ -90,7 +90,13 @@ type gen struct {
 	nopanic map[*types.Func]bool
 
 	threads bool // the program uses goroutines, channels or WaitGroups
-	nGo     int  // go statements emitted (entry function names)
+	// reflect: the program links package reflect, so descriptors carry
+	// reflection data (reflect.go): rts by type, ifaceRT the method
+	// tables standing for interface types
+	reflect bool
+	rts     map[string]string
+	ifaceRT map[string]string
+	nGo     int // go statements emitted (entry function names)
 }
 
 // computeNoPanic finds the functions that can never raise a panic: no
@@ -217,6 +223,8 @@ func Generate(prog *ir.Program) *Output {
 		instIDs: map[string]bool{}, instHelp: map[string]*strings.Builder{}, instProtos: map[string]*strings.Builder{},
 		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[unitKey][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
 	g.computeNoPanic()
+	g.reflect = g.usesReflect()
+	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}
 	funcs := reachable(prog)
 	for _, fn := range funcs {
 		g.function(fn)

@@ -135,7 +135,48 @@ typedef struct gbc_type {
 	/* the interface holds a value Go stored as T, not *T (fmt and %T
 	 * print it as the value; docs/design/0043-translator-corpus-gaps.md) */
 	bool value;
+	/* reflection data (docs/design/0038-type-descriptors.md, amendment):
+	 * set only in programs that link package reflect, NULL otherwise */
+	const struct gbc_rtype *rt;
 } gbc_type;
+
+struct gbc_vtable;
+struct gbc_map;
+
+/* A struct field's reflection data. */
+typedef struct gbc_rfield {
+	const char *name;
+	const char *tag;              /* the tag's contents ("" if none) */
+	int64_t off;                  /* byte offset in the struct */
+	const struct gbc_vtable *vt;  /* the field type's any method table */
+	uint8_t flags;                /* GBC_RF_* */
+} gbc_rfield;
+#define GBC_RF_EXPORTED 1
+#define GBC_RF_EMBEDDED 2
+
+/* A type's reflection data: one per type, shared by every descriptor of
+ * the type (reflect.Type is its address). Element and key types are
+ * given by their any method tables, so a reflect.Value of a component is
+ * a borrowed any {address, table}. */
+typedef struct gbc_rtype {
+	uint8_t kind;                  /* reflect.Kind */
+	uint8_t flags;                 /* GBC_RT_* */
+	int64_t size;
+	const char *name;              /* Type.Name() ("" for an unnamed type) */
+	const char *pkg;               /* Type.PkgPath() */
+	const char *str;               /* Type.String() */
+	const struct gbc_vtable *elem; /* array, slice, pointer element; map value */
+	const struct gbc_vtable *key;  /* map key */
+	int64_t len;                   /* array length; struct field count */
+	const gbc_rfield *fields;
+	int64_t esize, koff, voff;     /* map entry layout */
+	void (*drop)(void *);          /* in-place destructor, NULL if none */
+	void *(*mfind)(const struct gbc_map *, const void *); /* map: entry or NULL */
+	void *(*mins)(struct gbc_map *, void *); /* map: moves *key in; value slot (zeroed if new) */
+} gbc_rtype;
+#define GBC_RT_ZERO 1    /* the zero value is all zero bytes (no user Drop) */
+#define GBC_RT_RO 2      /* a shared reference: never written through */
+#define GBC_RT_EMPTYI 4  /* the empty interface */
 
 typedef struct gbc_vtable {
 	const gbc_type *type;
@@ -1061,6 +1102,10 @@ static void gbc_iface_fmt(gbc_buf *b, const gbc_iface *p, const gbc_fmt *f) {
 	if (!p->vt) { gbc_pad(b, "<nil>", 5, f, false); return; }
 	p->vt->type->fmt(b, p->data, f);
 }
+
+/* the formatter of an interface type's reflection descriptor (a field of
+ * interface type seen through reflect): its dynamic value */
+static void gbc_rf_ifmt(gbc_buf *b, void *p, const gbc_fmt *f) { gbc_iface_fmt(b, (const gbc_iface *)p, f); }
 
 /* ---- run-time formatting (docs/design/0019-variadics.md) ----
  * fmt calls with a non-constant format or a spread []any operand: the

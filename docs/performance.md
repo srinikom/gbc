@@ -925,3 +925,16 @@ GBC is 1-2.5x Go's time: matcher state is allocated for each search
 shares it (`Simplify`, compile), and each match result is an owned
 slice. The matchers never slice the text (GBC string slicing copies;
 an early version that did was quadratic).
+
+## Reflection data in descriptors (M42 T2, 2026-12-05)
+
+`docs/design/0038-type-descriptors.md` amendment A5: descriptors carry
+reflection data only in programs that link `reflect`. Measured with
+`size` on the 23 benchmark programs (`bench/*.go`), built by the
+compiler before M42 (c0419fc) and after T2: `text` is identical for
+all 23; `data` is identical for 19 of them and grows by
+the descriptors' new `rt` pointer (8 bytes each, `NULL`) where they
+have dynamic types: fileio +232, textproc +104, sorting +72, shapes +40
+bytes. A program that links `reflect` pays for the data:
+`testdata/run/reflect_read.go` (13-field structs, maps, slices) is 163
+KB of text and 8.9 KB of data.

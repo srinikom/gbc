@@ -61,7 +61,8 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 		// one definition per program: interface type tests compare
 		// descriptor addresses (docs/design/0027-build-cache.md)
 		g.proto("extern const gbc_type " + d.name)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, %s, %s, %v, %d, %s };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik, g.typeEqFn(d))
+		rt := g.rtypeOf(t)
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, %s, %s, %v, %d, %s, false, %s };\n", d.name, d.id, cString(name), drop, fmtf, types.IsString(types.Under(t)), ik, g.typeEqFn(d), rt)
 	})
 	return d
 }
@@ -394,7 +395,7 @@ func (g *gen) ownedValueVtable(t, it *types.Type) string {
 	desc := "gbc_typeo_" + d.tag
 	g.helper(desc, func(b *strings.Builder) {
 		g.proto("extern const gbc_type " + desc)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, gbc_tdrop_%s, %s, %v, 0, %s, true };\n", desc, d.id, cString(g.goName(t)), d.tag, g.valueFmt(d), types.IsString(types.Under(t)), g.typeEqFn(d))
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, gbc_tdrop_%s, %s, %v, 0, %s, true, %s };\n", desc, d.id, cString(g.goName(t)), d.tag, g.valueFmt(d), types.IsString(types.Under(t)), g.typeEqFn(d), g.rtypeOf(t))
 	})
 	name := fmt.Sprintf("gbc_vto_%s_%s", d.tag, in.tag)
 	if g.have[name] {
@@ -514,7 +515,7 @@ func (g *gen) valueVtable(t, it *types.Type) string {
 	desc := "gbc_typev_" + d.tag
 	g.helper(desc, func(b *strings.Builder) {
 		g.proto("extern const gbc_type " + desc)
-		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s, true };\n", desc, d.id, cString(g.goName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d))
+		fmt.Fprintf(&g.data, "const gbc_type %s = { %d, %s, NULL, %s, %v, 0, %s, true, %s };\n", desc, d.id, cString(g.goName(t)), g.fmtThunk(t), types.IsString(types.Under(t)), g.typeEqFn(d), g.rtypeOf(t))
 	})
 	name := fmt.Sprintf("gbc_vtv_%s_%s", d.tag, in.tag)
 	if g.have[name] {
