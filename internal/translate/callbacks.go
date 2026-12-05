@@ -20,7 +20,7 @@ import (
 // read from the GBC diagnostic, so the literal matches the library
 // exactly; GBC checks the body against the borrowed parameters.
 
-var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type func\((.*?)\)(?: .*)? in argument to `)
+var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type \*?func\((.*?)\)(?: .*)? in argument to `)
 
 // callbackRepair handles "cannot use F (type func(...)) as type
 // func(ref[T], ...) in argument to ..." for F a function literal or a
@@ -120,6 +120,9 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	if !borrowed {
 		return false
 	}
+	if t.pinCallbackParams(fn, ms) {
+		return true
+	}
 	if t.funcAdapters == nil {
 		t.funcAdapters = map[*ast.Ident][]mode{}
 	}
@@ -128,6 +131,43 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	}
 	t.funcAdapters[id] = ms
 	return true
+}
+
+// pinCallbackParams handles a named function passed to a callback that
+// borrows an interface or a pointer (http.HandleFunc(p, hello): hello's
+// w http.ResponseWriter and r *http.Request): an adapter cannot copy
+// those (Go passes the same writer and request, not copies), so the
+// function's own parameters take the library's modes, as a literal's
+// do (M34, 0050 decision 5). Its direct calls then lend their
+// arguments. It reports whether a pin was added; false when no
+// borrowed parameter is an interface or a pointer (the adapter copies).
+func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) bool {
+	sig := fn.Type().(*types.Signature)
+	shared := false
+	for i, m := range ms {
+		if m != mRef && m != mMut {
+			continue
+		}
+		switch sig.Params().At(i).Type().Underlying().(type) {
+		case *types.Interface, *types.Pointer:
+			shared = true
+		}
+	}
+	if !shared {
+		return false
+	}
+	changed := false
+	for i, m := range ms {
+		if m != mRef && m != mMut {
+			continue
+		}
+		v := sig.Params().At(i)
+		if p, ok := t.pins[v]; !ok || p != m {
+			t.pins[v] = m
+			changed = true
+		}
+	}
+	return changed
 }
 
 // genFuncAdapters writes the adapter literals funcAdapterRepair planned.

@@ -540,6 +540,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
+  `net/http` (M34 T3/T4): HTTP/1.1 without TLS, HTTP/2, compression,
+  cookies, multipart forms, `Flusher`, `Hijacker`, `Request.Context`,
+  server timeouts, `Shutdown` or `HandlerFunc` (register functions
+  with `HandleFunc`). Request bodies are read whole before the handler
+  runs and bodies over 10 MiB are refused with 413; responses are
+  buffered and sent when the handler returns (with `Content-Length`;
+  Go streams them chunked past 2 KiB). The functions registered for
+  one pattern with `HandleFunc` run one at a time (a `Handler` type
+  runs concurrently: guard its state with a mutex), and a handler that
+  requests its own route from the same server deadlocks. Patterns are
+  paths, subtrees (`/dir/`) and an optional method (`GET /x`); no
+  hosts, `{wildcards}`, `PathValue` or path cleaning redirects. When
+  `Serve`'s listener fails it closes the server's connections and
+  waits for them (Go keeps serving them); `Close` closes them, as Go's
+  does. The client opens one connection per request, follows no
+  redirects, ignores `Client.Timeout`, sends no `Accept-Encoding` and
+  supports only `http` URLs (`https` fails with "unsupported protocol
+  scheme"); a nil `*Request` or `*Response` field cannot be used as Go
+  allows (`Response.Request`, `Request.TLS`, `Request.Response` are not
+  declared). Header maps iterate in insertion order (Go: random).
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

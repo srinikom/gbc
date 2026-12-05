@@ -1,7 +1,7 @@
 # Progress: M34-networking
 
 ## Current State  (rewritten each session)
-- T1 (`net`) done 2026-12-05: TCP sockets with the processor handoff, exit accounting (`gbc_nnetwait`), translator mapping for deferred interface calls, Go by Example serve mode (tcp-server ok). T2 (`net/url`) done: Go's url.go adapted, differential test, url-parsing ok. Next: T3 (http server; header.go, sniff.go, request.go, server_gbc.go drafted under stdlib/gosrc/net/http, not yet listed).
+- T1 (net), T2 (net/url), T3 (http server) done 2026-12-05. Next: T4 (client; stdlib/gosrc/net/http/client.go and its differential test are written and pass, held out of the T3 commit), then T5 (fuzz target written, GBE context/http-client entries, benchmark, docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): net, net/url and net/http are Go under stdlib/gosrc lowered by stdlib/lower; externs and constructs Go cannot spell in gbc-tagged files (0050 decision 1).
@@ -14,7 +14,15 @@
 - 2026-12-05 (T1): writes use send(MSG_NOSIGNAL) so a write to a closed peer returns EPIPE (Go ignores SIGPIPE on sockets).
 - 2026-12-05 (T1): the Go by Example harness got its serve mode and `network` status now (planned in T5) because tcp-server needed it.
 
+- 2026-12-05 (T3): Server.Serve takes the listener as Go does; a goroutine scoped to the call closes it on Server.Close, and accepted connections reach scoped goroutines through a channel, so connection goroutines borrow the server (no arc of its Handler). When Accept fails, Serve closes the server's connections and waits for them (Go leaves them running).
+- 2026-12-05 (T3): the trailing-slash redirect is 307, as Go 1.22+'s mux (0050 said 301, Go's pre-1.22 code); 0050 updated.
+- 2026-12-05 (T3): translator: a named function passed where a library callback borrows an interface or pointer parameter (HandleFunc) gets the borrowed modes itself instead of a copying adapter; ServeHTTP(w http.ResponseWriter, r *http.Request) methods get mut parameters; *net/http.Request, *url.URL and the other library types handed out as pointers stay boxes (stdBoxed).
+- 2026-12-05 (T3): http handler rejections in Go input are translator errors (testdata/translate/fail/http_handler.go); the GBC-syntax fixtures show the borrow checker rejects the same shapes.
+
 ## Bugs found, not fixed
+- T1 regression found and fixed in T3: testdata/gbcsyntax/fail/unsupported.go expected `import "net"` to be unknown; it now imports net/smtp.
+- Translator: a range over a call result nested in another call, or a reassigned range variable fed through nested calls, sometimes yields "undefined: _tN" (strings.ReplaceAll(strings.ReplaceAll(v, ...)) assigned to the range variable; `for _, l := range strings.Split(...)` in a test program); worked around with locals.
+- Translator: `req.Host = req.URL.Host` (a string field of a box field) is a partial move; worked around with `+ ""`.
 - Translator: `m[key] = append(m[key], x)` with key a (borrowed) string parameter is "cannot move out of map entry"; with a local key it appends in place. url.Values.Add copies the key to a local.
 - Translator: a parameter used only as a `delete` key is inferred mut (`func (v Values) Del(key string)` became `Del(key mut[string])`, so `v.Del("x")` fails); pinned with //gbc:param key=ref.
 - fmt ignores a Go value-receiver String/Error method on a non-Copy type in Go-source mode (the translator lowers it to a shared receiver; fmt only applies ref receivers to references): fmt.Println(net.IP) prints bytes, %s prints nothing. Recorded in docs/limitations.md (Networking); tests call String() explicitly.
@@ -38,3 +46,6 @@
 
 ### Session: 2026-12-05, T2 (net/url)
 - url.go adapted from Go 1.26 (own IPv4/IPv6 host checks instead of netip); nil-receiver checks removed (GBC receivers are never nil). TestStdDifferentialURL passed first run. Two translator bugs worked around (Bugs). Full make check: coordinator, on merge.
+
+### Session: 2026-12-05, T3 (http server)
+- net/http Go files + server_gbc.go; differential test over raw TCP against Go 1.26 (with //go:debug httpmuxgo121=0, since Go builds the program without a module); tsan and sanitize clean; translator mappings for handlers (callbacks.go, modes.go, generate.go stdBoxed). GBE http-server unordered (Go's header map order). Full make check: coordinator, on merge.

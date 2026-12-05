@@ -3,13 +3,11 @@
 package main
 
 import (
-	"net"    // ERROR unsupported "cannot find package \"net\""
-	"unsafe" // ERROR unsupported "package unsafe is not supported"
+	"net/smtp" // ERROR unsupported "cannot find package \"net/smtp\""
+	"unsafe"   // ERROR unsupported "package unsafe is not supported"
 )
 
 var global func() // ERROR unsupported "has a function type"
-
-
 
 type Holder struct {
 	r ref[int] // ERROR unsupported "cannot be stored in a struct field"

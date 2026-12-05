@@ -243,6 +243,16 @@ var stdBoxed = map[string]bool{
 	"regexp.Regexp":            true, // Compile, MustCompile
 	"regexp/syntax.Regexp":     true, // Parse, Simplify
 	"regexp/syntax.Prog":       true, // Compile
+	"net.TCPAddr":              true, // ResolveTCPAddr, addresses (M34)
+	"net.TCPConn":              true, // AcceptTCP
+	"net.TCPListener":          true,
+	"net/url.URL":              true, // Parse, ParseRequestURI
+	"net/url.Userinfo":         true, // User, UserPassword
+	"net/http.Request":         true, // NewRequest; handlers borrow it
+	"net/http.Response":        true, // Get, Client.Do
+	"net/http.ServeMux":        true, // NewServeMux, DefaultServeMux
+	"net/http.Server":          true,
+	"net/http.Client":          true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

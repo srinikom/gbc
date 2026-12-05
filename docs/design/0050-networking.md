@@ -122,7 +122,8 @@ in translator-friendly Go with single owners.
     method: `"/path"` matches exactly, `"/dir/"` matches the subtree
     (longest pattern wins), `"/"` is the fallback, `"GET /path"`
     restricts the method (405 otherwise). A request for `/dir` when only
-    `/dir/` is registered is redirected (301), as in Go. Host patterns,
+    `/dir/` is registered is redirected (307 Temporary Redirect, as Go
+    1.22+'s mux; 301 before). Host patterns,
     `{name}` wildcards and `PathValue` are not provided.
 11. **Client.** `http.Get`, `http.Head`, `http.Post`,
     `http.NewRequest`, `Client.Do`/`Get` and `DefaultClient` open one
@@ -168,20 +169,27 @@ func main() {
 }
 ```
 
-A server and a client in one program, shut down cleanly (the listener
-is borrowed by a scoped goroutine; `Close` through a shared borrow wakes
-`Serve`):
+A server and a client in one program, shut down cleanly (the server
+is borrowed by a scoped goroutine that owns the listener; `Close`
+through a shared borrow makes `Serve` return `ErrServerClosed`; as
+implemented in T3, see the notes below):
 
 ```go
-l, err := net.Listen("tcp", "127.0.0.1:0")
-if err != nil {
-	panic(err)
-}
+srv := &http.Server{Handler: mux}
+ready := make(chan string)
 var wg sync.WaitGroup
-wg.Go(func() { serve(l) }) // serve builds a ServeMux and calls http.Serve(l, mux)
-resp, err := http.Get("http://" + l.Addr().String() + "/hello")
+wg.Go(func() {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		close(ready)
+		return
+	}
+	ready <- ln.Addr().String()
+	srv.Serve(ln) // ErrServerClosed after srv.Close()
+})
+resp, err := http.Get("http://" + <-ready + "/hello")
 ...
-l.Close()
+srv.Close()
 wg.Wait()
 ```
 
@@ -295,3 +303,37 @@ no deadlines; no network poller (a thread per blocked connection).
   call through an interface, so `defer x.M()` (constant arguments, `x` a
   local never changed afterwards, a field path allowed, not in a loop)
   runs as a deferred literal, as M40 did for package-level functions.
+* **T2 (`net/url`).** Go 1.26's `url.go` adapted: host validation
+  without `net/netip`; the nil-receiver checks of `*Userinfo` and
+  `*URL` methods are dropped (a GBC receiver is never nil).
+* **T3 (server).** Go files (`header.go`, `request.go`, `sniff.go`,
+  `helpers.go`, Go's `status.go` and `method.go`) and one GBC file,
+  `server_gbc.go` (`ResponseWriter`, `Handler`, `ServeMux`, `Server`,
+  `Error`, `Redirect`, the response). `Server.Serve` takes the listener
+  as Go does and keeps it in its frame: a goroutine scoped to the call
+  (`wg.Go`) waits for `Close`'s signal and closes it, and each accepted
+  connection is handed to a scoped goroutine through a channel, so
+  connection goroutines borrow the server (its `Handler` is shared, not
+  cloned). When `Accept` fails, `Serve` closes the server's connections
+  and waits for their goroutines before returning (Go leaves them
+  running); `Close` closes listeners and connections, as Go's. Header
+  order on the wire is Go's: the handler's header sorted, then `Date`,
+  `Content-Length`, a sniffed `Content-Type`, `Connection` and
+  `Transfer-Encoding` (a handler that sets `Transfer-Encoding: chunked`
+  gets its buffered body as one chunk). Malformed requests get Go's
+  answers (400 with Go's detail where Go gives one, 431, 505, 501 for
+  an unknown transfer encoding); bodies over 10 MiB get 413 (Go has no
+  default limit). A request with HTTP/1.0 is answered with HTTP/1.0, as
+  Go does. Translator (0016): a named function passed to `HandleFunc`
+  gets the library's borrowed parameter modes itself (an adapter would
+  have to copy the writer and request), and a method `ServeHTTP(w
+  http.ResponseWriter, r *http.Request)` gets `mut` parameters so the
+  type implements `Handler`; `*net/http.Request` and the other
+  library types handed out as pointers stay boxes in user code.
+* **T4 (client).** Go in `client.go`: `NewRequest` reads its body into
+  memory; `Client.Do` dials, writes the request (`Host`, `User-Agent:
+  Go-http-client/1.1`, `Content-Length`, the header sorted; no
+  `Accept-Encoding`), reads the whole response (`Content-Length`,
+  chunked or until the connection closes) and closes the connection;
+  errors are `*url.Error` values with Go's `Op` (`Get`, `Post`, ...).
+  `Client.Timeout` is accepted and ignored.

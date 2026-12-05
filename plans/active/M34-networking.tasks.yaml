@@ -41,7 +41,14 @@ tasks:
       - "fail fixtures: a handler storing r in a package-level variable; a goroutine capturing w; a ServeHTTP that writes its receiver"
       - "make tsan and make sanitize RUN for the server differential test clean"
       - "TestLoweredCurrent green; gofmt, go vet, roadmap check, the affected package tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "go test ./internal/driver -run 'TestStdDifferentialHTTPServer$' -count=1: ok (routes, subtrees, /dir redirect, 404, 405 with Allow, Error, Redirect, sorted headers, query and form values, Content-Length and chunked POST bodies, HEAD, keep-alive on one connection, HTTP/1.0, malformed requests, a guarded-mutex Handler type hit by 16 concurrent clients, Server.Close; responses compared without Date)"
+      - "fail fixtures: testdata/translate/fail/http_handler.go (request kept in a package-level variable, goroutine capturing w, ServeHTTP writing its receiver): go test ./internal/translate -run TestTranslateFail/http_handler ok; testdata/gbcsyntax/fail/http_handler_gbc.go and http_request_gbc.go: TestGBCSyntaxFailFixtures ok"
+      - "make tsan RUN='TestStdDifferentialHTTPServer$' ok; make sanitize RUN='TestStdDifferentialHTTPServer$' ok"
+      - "go test ./stdlib/lower -count=1 ok (TestLoweredCurrent); go test ./internal/translate -count=1 ok (callbacks/modes/generate changes); TestFailFixtures, TestGBCSyntaxFailFixtures ok (unsupported.go now imports net/smtp: net exists since T1); GBC_GOBYEXAMPLE=all TestGoByExample/(http-server|tcp-server|url-parsing) ok (http-server unordered, serve mode); gofmt clean; go vet ./... clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T4
     description: "Package net/http client (0050 decision 11): Get, Head, Post, NewRequest, Client (Do, Get, Head, Post), DefaultClient, Response (Status, StatusCode, Proto, Header, Body, ContentLength, Request-free), url.Error wrapping, unsupported schemes (https) with Go's error; Content-Length, chunked and close-delimited response bodies."
     deps: [T3]

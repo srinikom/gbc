@@ -1,0 +1,599 @@
+//go:build gbc
+
+package http
+
+// The server (docs/design/0050-networking.md decisions 5-10): GBC
+// syntax, because handlers borrow the response writer and the request
+// (mut[...]) and the mux keeps owning closures behind mutexes.
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A ResponseWriter is used by an HTTP handler to construct an HTTP
+// response. Header returns the header map that WriteHeader (or the
+// first Write) sends; Write appends to the response body, through a
+// shared receiver so a ResponseWriter is an io.Writer.
+type ResponseWriter interface {
+	Header(mut) mut[Header]
+	Write(p view[byte]) (int, error)
+	WriteHeader(mut, statusCode int)
+}
+
+// A Handler responds to an HTTP request. ServeHTTP takes a shared
+// receiver: one Handler serves every connection concurrently (0050
+// decision 8).
+type Handler interface {
+	ServeHTTP(w mut[ResponseWriter], r mut[Request])
+}
+
+// funcHandler is a function registered with HandleFunc. Calling an
+// owning closure is an exclusive use (0004), so the calls of one
+// route's function are serialized.
+type funcHandler struct {
+	f mutex[*func(w mut[ResponseWriter], r mut[Request])]
+}
+
+func (h ref[funcHandler]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
+	g := h.f.Lock()
+	(*g)(w, r)
+}
+
+// notFoundHandler replies 404.
+type notFoundHandler struct{}
+
+func (h ref[notFoundHandler]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
+	NotFound(w, r)
+}
+
+// NotFoundHandler returns a simple request handler that replies to each
+// request with a "404 page not found" reply.
+func NotFoundHandler() Handler { return new(notFoundHandler{}) }
+
+// redirectHandler redirects every request.
+type redirectHandler struct {
+	url  string
+	code int
+}
+
+func (h ref[redirectHandler]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
+	Redirect(w, r, &h.url, h.code)
+}
+
+// RedirectHandler returns a request handler that redirects each request
+// it receives to the given url using the given status code.
+func RedirectHandler(url ref[string], code int) Handler {
+	return new(redirectHandler{url: clone(*url), code: code})
+}
+
+// Error replies to the request with the specified error message and
+// HTTP code. It does not end the handler; the error message should be
+// plain text.
+func Error(w mut[ResponseWriter], error ref[string], code int) {
+	h := w.Header()
+	h.Del(&"Content-Length")
+	h.Set(&"Content-Type", &"text/plain; charset=utf-8")
+	h.Set(&"X-Content-Type-Options", &"nosniff")
+	w.WriteHeader(code)
+	fmt.Fprintln(w, *error)
+}
+
+// NotFound replies to the request with an HTTP 404 not found error.
+func NotFound(w mut[ResponseWriter], r mut[Request]) {
+	Error(w, &"404 page not found", StatusNotFound)
+}
+
+// Redirect replies to the request with a redirect to url, which may be
+// a path relative to the request path.
+func Redirect(w mut[ResponseWriter], r mut[Request], url ref[string], code int) {
+	p := r.URL.EscapedPath()
+	u := redirectTarget(p, clone(*url))
+	h := w.Header()
+	_, hadCT := (*h)["Content-Type"]
+	loc := hexEscapeNonASCII(&u)
+	h.Set(&"Location", &loc)
+	if !hadCT && (r.Method == "GET" || r.Method == "HEAD") {
+		h.Set(&"Content-Type", &"text/html; charset=utf-8")
+	}
+	w.WriteHeader(code)
+	if !hadCT && r.Method == "GET" {
+		body := "<a href=\"" + htmlEscape(&u) + "\">" + StatusText(code) + "</a>.\n"
+		fmt.Fprintln(w, body)
+	}
+}
+
+// A ServeMux matches the URL of each request against its patterns and
+// calls the handler of the closest match (0050 decision 10): "/path"
+// exactly, "/dir/" a subtree (the longest wins), "METHOD /path" for
+// one method (GET also matches HEAD). Its routes are behind a
+// read-write lock, so registering takes a shared receiver and the
+// package-level DefaultServeMux works (0050 decision 9).
+type ServeMux struct {
+	routes rwmutex[[]muxEntry]
+}
+
+type muxEntry struct {
+	pattern string
+	method  string
+	path    string
+	h       arc[Handler]
+}
+
+// NewServeMux allocates and returns a new ServeMux.
+func NewServeMux() *ServeMux { return new(ServeMux{routes: rwmutex([]muxEntry{})}) }
+
+// DefaultServeMux is the default ServeMux used by Serve.
+var DefaultServeMux *ServeMux = new(ServeMux{routes: rwmutex([]muxEntry{})})
+
+// Handle registers the handler for the given pattern. It panics if the
+// pattern is invalid or already registered.
+func (mux ref[ServeMux]) Handle(pattern ref[string], handler Handler) {
+	if handler == nil {
+		panic("http: nil handler")
+	}
+	mux.register(pattern, arc(handler))
+}
+
+// HandleFunc registers the handler function for the given pattern.
+func (mux ref[ServeMux]) HandleFunc(pattern ref[string], handler *func(w mut[ResponseWriter], r mut[Request])) {
+	var h Handler = new(funcHandler{f: mutex(handler)})
+	mux.register(pattern, arc(h))
+}
+
+func (mux ref[ServeMux]) register(pattern ref[string], h arc[Handler]) {
+	method, path, err := parsePattern(pattern)
+	if err != "" {
+		panic("parsing \"" + *pattern + "\": " + err)
+	}
+	g := mux.routes.Lock()
+	for i := range *g {
+		if (*g)[i].method == method && (*g)[i].path == path {
+			panic("pattern \"" + *pattern + "\" conflicts with pattern \"" + (*g)[i].pattern + "\":\n" + *pattern + " matches the same requests as " + (*g)[i].pattern)
+		}
+	}
+	*g = append(*g, muxEntry{pattern: clone(*pattern), method: method, path: path, h: h})
+}
+
+// Handle registers the handler for the given pattern in
+// DefaultServeMux.
+func Handle(pattern ref[string], handler Handler) {
+	DefaultServeMux.Handle(pattern, handler)
+}
+
+// HandleFunc registers the handler function for the given pattern in
+// DefaultServeMux.
+func HandleFunc(pattern ref[string], handler *func(w mut[ResponseWriter], r mut[Request])) {
+	DefaultServeMux.HandleFunc(pattern, handler)
+}
+
+// ServeHTTP dispatches the request to the handler whose pattern most
+// closely matches the request URL.
+func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
+	if r.RequestURI == "*" {
+		if r.ProtoAtLeast(1, 1) {
+			w.Header().Set(&"Connection", &"close")
+		}
+		w.WriteHeader(StatusBadRequest)
+		return
+	}
+	path := clone(r.URL.Path)
+	g := mux.routes.RLock()
+	best := -1
+	methodMismatch := false
+	var allow []string
+	for i := range *g {
+		e := &(*g)[i]
+		if !pathMatches(&e.path, &path) {
+			continue
+		}
+		if e.method != "" && e.method != r.Method && !(e.method == "GET" && r.Method == "HEAD") {
+			methodMismatch = true
+			allow = addAllow(allow, &e.method)
+			continue
+		}
+		if best < 0 || moreSpecific(e, &(*g)[best]) {
+			best = i
+		}
+	}
+	if (best < 0 || (*g)[best].path != path) && !strings.HasSuffix(&path, &"/") {
+		// a subtree registered as /dir/ redirects /dir
+		for i := range *g {
+			e := &(*g)[i]
+			if e.path == path+"/" && (e.method == "" || e.method == r.Method || e.method == "GET" && r.Method == "HEAD") {
+				u := path + "/"
+				if r.URL.RawQuery != "" {
+					u += "?" + r.URL.RawQuery
+				}
+				g.RUnlock()
+				Redirect(w, r, &u, StatusTemporaryRedirect)
+				return
+			}
+		}
+	}
+	if best < 0 {
+		g.RUnlock()
+		if methodMismatch {
+			sortStrings(mut(allow))
+			al := strings.Join(allow[:], &", ")
+			w.Header().Set(&"Allow", &al)
+			Error(w, &"Method Not Allowed", StatusMethodNotAllowed)
+			return
+		}
+		NotFound(w, r)
+		return
+	}
+	h := clone((*g)[best].h)
+	g.RUnlock()
+	h.ServeHTTP(w, r)
+}
+
+func moreSpecific(a ref[muxEntry], b ref[muxEntry]) bool {
+	if len(a.path) != len(b.path) {
+		return len(a.path) > len(b.path)
+	}
+	return a.method != "" && b.method == ""
+}
+
+// A Server defines parameters for running an HTTP server. The zero
+// value is valid: it serves DefaultServeMux on ":http".
+type Server struct {
+	Addr    string
+	Handler Handler // handler to invoke, DefaultServeMux if nil
+	state   mutex[serverState]
+}
+
+type serverState struct {
+	closed bool
+	stops  []stopEntry // one per running Serve
+	conns  []connEntry
+	next   int
+}
+
+// stopEntry asks one Serve to close its listener.
+type stopEntry struct {
+	id int
+	ch chan bool
+}
+
+type connEntry struct {
+	id int
+	c  arc[net.Conn]
+}
+
+// ListenAndServe listens on s.Addr (":http" if empty) and serves.
+func (s ref[Server]) ListenAndServe() error {
+	if s.shuttingDown() {
+		return ErrServerClosed
+	}
+	addr := clone(s.Addr)
+	if addr == "" {
+		addr = ":http"
+	}
+	ln, err := net.Listen(&"tcp", &addr)
+	if err != nil {
+		return err
+	}
+	return s.Serve(ln)
+}
+
+func (s ref[Server]) shuttingDown() bool {
+	g := s.state.Lock()
+	return g.closed
+}
+
+// Serve accepts connections on l, serving each on its own goroutine
+// (0050 decision 8). It returns when Accept fails (ErrServerClosed
+// after Close), after closing the server's connections and waiting for
+// their goroutines. l is closed when Serve returns, as in Go; a
+// goroutine scoped to the call closes it when Close is called.
+func (s ref[Server]) Serve(l net.Listener) error {
+	stop := make(chan bool, 1)
+	id := 0
+	{
+		g := s.state.Lock()
+		if g.closed {
+			return ErrServerClosed
+		}
+		g.next++
+		id = g.next
+		g.stops = append(g.stops, stopEntry{id: id, ch: clone(stop)})
+	}
+	done := make(chan bool, 1)
+	ch := make(chan net.Conn, 1)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		select {
+		case <-stop:
+			l.Close()
+		case <-done:
+		}
+	})
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			done <- true
+			if s.stopped(id) {
+				return ErrServerClosed
+			}
+			return err
+		}
+		ch <- c
+		wg.Go(func() {
+			c := <-ch
+			s.serveConn(c)
+		})
+	}
+}
+
+// stopped unregisters Serve id, closes the server's connections (so
+// that Serve's wait for their goroutines ends) and reports whether the
+// server was closed.
+func (s ref[Server]) stopped(id int) bool {
+	g := s.state.Lock()
+	var stops []stopEntry
+	for i := range g.stops {
+		if g.stops[i].id != id {
+			stops = append(stops, take(g.stops[i]))
+		}
+	}
+	g.stops = stops
+	for i := range g.conns {
+		g.conns[i].c.Close()
+	}
+	return g.closed
+}
+
+// Close closes the server's listeners and connections; Serve then
+// returns ErrServerClosed.
+func (s ref[Server]) Close() error {
+	g := s.state.Lock()
+	g.closed = true
+	for i := range g.stops {
+		select {
+		case g.stops[i].ch <- true:
+		default:
+		}
+	}
+	for i := range g.conns {
+		g.conns[i].c.Close()
+	}
+	return nil
+}
+
+// track registers a connection; false if the server is closing.
+func (s ref[Server]) track(c ref[arc[net.Conn]]) (int, bool) {
+	g := s.state.Lock()
+	if g.closed {
+		return 0, false
+	}
+	g.next++
+	g.conns = append(g.conns, connEntry{id: g.next, c: clone(*c)})
+	return g.next, true
+}
+
+func (s ref[Server]) untrack(id int) {
+	g := s.state.Lock()
+	for i := range g.conns {
+		if g.conns[i].id == id {
+			g.conns = remove(take(g.conns), i)
+			return
+		}
+	}
+}
+
+// serveConn serves the requests of one connection in order.
+func (s ref[Server]) serveConn(c net.Conn) {
+	ac := arc(c)
+	id, ok := s.track(&ac)
+	if !ok {
+		ac.Close()
+		return
+	}
+	defer s.untrack(id)
+	remote := ac.RemoteAddr().String()
+	var cr connReader
+	for {
+		req, err := readRequest(mut(cr), &*ac)
+		if err != nil {
+			if be, ok := errors.As[*badRequestError](&err); ok {
+				writeBadRequest(&*ac, (*be).code, &(*be).what)
+			}
+			ac.Close()
+			return
+		}
+		req.RemoteAddr = clone(remote)
+		var w response = response{header: make(Header), method: clone(req.Method), state: mutex(responseState{})}
+		if s.Handler == nil {
+			DefaultServeMux.ServeHTTP(mut(w), mut(*req))
+		} else {
+			s.Handler.ServeHTTP(mut(w), mut(*req))
+		}
+		closeAfter := req.Close
+		out := w.finish(closeAfter, req.ProtoMajor, req.ProtoMinor)
+		if _, err := ac.Write(out[:]); err != nil {
+			ac.Close()
+			return
+		}
+		if closeAfter || w.closeAfter() {
+			ac.Close()
+			return
+		}
+	}
+}
+
+// writeBadRequest answers a request that could not be read, as Go does
+// (a status line with an optional detail, repeated as the body).
+func writeBadRequest(c ref[net.Conn], code int, what ref[string]) {
+	status := strconv.Itoa(code) + " " + StatusText(code)
+	if *what != "" {
+		status = status + ": " + *what
+	}
+	body := clone(status)
+	if code == StatusNotImplemented {
+		body = "Unsupported transfer encoding"
+	}
+	msg := "HTTP/1.1 " + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n" + body
+	b := []byte(msg)
+	c.Write(b[:])
+}
+
+// ListenAndServe listens on the TCP network address addr and then
+// calls Serve with handler (DefaultServeMux if nil).
+func ListenAndServe(addr ref[string], handler Handler) error {
+	s := Server{Addr: clone(*addr), Handler: handler}
+	return s.ListenAndServe()
+}
+
+// Serve accepts incoming HTTP connections on the listener l, serving
+// each with handler (DefaultServeMux if nil).
+func Serve(l net.Listener, handler Handler) error {
+	s := Server{Handler: handler}
+	return s.Serve(l)
+}
+
+// response is the ResponseWriter the server lends to a handler.
+type response struct {
+	header Header
+	method string
+	state  mutex[responseState]
+}
+
+type responseState struct {
+	status int
+	wrote  bool   // header sent (snapshot taken)
+	header Header // the header as of WriteHeader or the first Write
+	body   []byte
+}
+
+func (w mut[response]) Header() mut[Header] { return mut(w.header) }
+
+func (w mut[response]) WriteHeader(code int) {
+	if code < 100 || code > 999 {
+		panic("invalid WriteHeader code " + strconv.Itoa(code))
+	}
+	g := w.state.Lock()
+	if g.wrote {
+		return
+	}
+	g.wrote = true
+	g.status = code
+	g.header = w.header.Clone()
+}
+
+func (w ref[response]) Write(p view[byte]) (int, error) {
+	g := w.state.Lock()
+	if !g.wrote {
+		g.wrote = true
+		g.status = StatusOK
+		g.header = w.header.Clone()
+	}
+	if !bodyAllowedForStatus(g.status) {
+		return 0, ErrBodyNotAllowed
+	}
+	g.body = append(g.body, p...) // a HEAD response's body is measured, not sent
+	return len(p), nil
+}
+
+func (w ref[response]) closeAfter() bool {
+	g := w.state.Lock()
+	conn := g.header.Get(&"Connection")
+	return strings.EqualFold(&conn, &"close")
+}
+
+// finish returns the response's bytes: status line, header (the
+// handler's, sorted, then Date, Content-Length, Content-Type and
+// Connection as Go writes them) and body (0050 decision 7).
+func (w mut[response]) finish(reqClose bool, major int, minor int) []byte {
+	g := w.state.Lock()
+	if !g.wrote {
+		g.wrote = true
+		g.status = StatusOK
+		g.header = w.header.Clone()
+	}
+	code := g.status
+	proto := "HTTP/1.1 "
+	if major == 1 && minor == 0 {
+		proto = "HTTP/1.0 "
+	}
+	b := []byte(proto + strconv.Itoa(code) + " " + statusTextOr(code) + "\r\n")
+	skip := []string{"Transfer-Encoding"}
+	userConn := g.header.Get(&"Connection")
+	if reqClose && !hasToken(&userConn, &"close") || major == 1 && minor == 0 {
+		skip = append(skip, "Connection")
+	}
+	hasCL := g.header.has(&"Content-Length")
+	b = appendHeader(b, &g.header, skip[:])
+	b = append(b, "Date: "...)
+	b = append(b, time.Now().UTC().Format(&TimeFormat)...)
+	b = append(b, "\r\n"...)
+	allowed := bodyAllowedForStatus(code)
+	if !hasCL && allowed && !g.header.has(&"Transfer-Encoding") && (w.method != "HEAD" || len(g.body) > 0) {
+		b = append(b, "Content-Length: "...)
+		b = append(b, strconv.Itoa(len(g.body))...)
+		b = append(b, "\r\n"...)
+	}
+	ct := ""
+	if !g.header.has(&"Content-Type") && allowed && len(g.body) > 0 && !g.header.has(&"Content-Encoding") {
+		ct = DetectContentType(g.body[:])
+	}
+	if ct != "" {
+		b = append(b, "Content-Type: "...)
+		b = append(b, ct...)
+		b = append(b, "\r\n"...)
+	}
+	conn := ""
+	if contains(skip[:], &"Connection") || userConn == "" {
+		if reqClose && (major > 1 || major == 1 && minor >= 1) {
+			conn = "close"
+		}
+		if !reqClose && major == 1 && minor == 0 {
+			conn = "keep-alive"
+		}
+	}
+	if conn != "" {
+		b = append(b, "Connection: "...)
+		b = append(b, conn...)
+		b = append(b, "\r\n"...)
+	}
+	if te := g.header.Get(&"Transfer-Encoding"); te != "" {
+		b = append(b, "Transfer-Encoding: "...)
+		b = append(b, te...)
+		b = append(b, "\r\n"...)
+	}
+	b = append(b, "\r\n"...)
+	te := g.header.Get(&"Transfer-Encoding")
+	if w.method != "HEAD" && strings.EqualFold(&te, &"chunked") && allowed {
+		// the handler asked for chunked encoding: one chunk
+		if len(g.body) > 0 {
+			b = append(b, strconv.FormatInt(int64(len(g.body)), 16)...)
+			b = append(b, "\r\n"...)
+			b = append(b, g.body...)
+			b = append(b, "\r\n"...)
+		}
+		b = append(b, "0\r\n\r\n"...)
+	} else if w.method != "HEAD" {
+		b = append(b, g.body...)
+	}
+	return b
+}
+
+// TimeFormat is the time format to use when generating times in HTTP
+// headers (time.RFC1123 with GMT).
+const TimeFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
+
+// remove deletes element i of s.
+func remove(s []connEntry, i int) []connEntry {
+	var out []connEntry
+	for j := range s {
+		if j != i {
+			out = append(out, take(s[j]))
+		}
+	}
+	return out
+}

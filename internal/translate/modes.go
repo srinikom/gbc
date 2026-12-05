@@ -1114,8 +1114,30 @@ func (t *translator) unifyMethods() bool {
 				changed = true
 			}
 		}
+		// http.Handler implementations: ServeHTTP borrows the writer and
+		// the request mutably (0050 decision 5, M34)
+		if fn.Name() == "ServeHTTP" && len(ps) == 2 && ps[0] != nil && ps[1] != nil && isHTTPHandlerParams(ps[0].Type(), ps[1].Type()) {
+			for _, v := range ps {
+				if p, ok := t.pins[v]; !ok || p != mMut {
+					t.pins[v] = mMut
+					t.modes[v] = mMut
+					changed = true
+				}
+			}
+		}
 	}
 	return changed
+}
+
+// isHTTPHandlerParams reports whether w and r are http.ResponseWriter
+// and *http.Request.
+func isHTTPHandlerParams(w, r types.Type) bool {
+	isNamed := func(ty types.Type, name string) bool {
+		n, ok := ty.(*types.Named)
+		return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "net/http" && n.Obj().Name() == name
+	}
+	p, ok := r.(*types.Pointer)
+	return isNamed(w, "ResponseWriter") && ok && isNamed(p.Elem(), "Request")
 }
 
 // importsPkg reports whether package a imports b, directly or not.
