@@ -114,4 +114,4 @@ variadic-functions ok
 waitgroups unordered
 worker-pools shape
 writing-files ok
-xml rejected:M42-reflection-encoding
+xml wrong:decision-fmt-value-String

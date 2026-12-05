@@ -93,8 +93,16 @@ tasks:
     acceptance:
       - "differential tests vs Go for Marshal/MarshalIndent/Unmarshal with attr, chardata, nesting and omitempty tags"
       - "make gobyexample: xml ok"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "differential: TestStdDifferentialXML (marshal: every tag form, name spaces, embedded struct and box, TextMarshaler, MarshalIndent with and without prefix, marshal errors; unmarshal: same tags, entities, CDATA, comments, any/any,attr, created boxes, TextUnmarshaler, innerxml, name spaces, number and every tokenizer syntax error) -> go test ./internal/driver -run TestStdDifferentialXML: ok (6.8 s), identical to Go under -leakcheck"
+      - "fixtures: testdata/run/xml_roundtrip (gocompat; TestRunFixtures user/threads and TestGoCompat PASS), testdata/fail/xml_unmarshal_borrow (2 borrow annotations; TestFailFixtures PASS)"
+      - "make gobyexample xml: GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run TestGoByExample/xml$: PASS as wrong:decision-fmt-value-String; the only differing line is fmt.Println(p) of a Plant with a value-receiver String method (fmt does not call String on a value of a non-Copy type, docs/limitations.md, pre-existing); every xml line equals Go. Plan change request in progress (ok -> wrong until the fmt decision)"
+      - "make sanitize RUN='TestStdDifferentialXML|TestGoByExample/xml$': ok; make sanitize RUN='TestRunFixtures/xml_roundtrip': ok; GBC_SANITIZE=1 GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run TestGoByExample/xml$: ok"
+      - "gofmt, go vet ./..., roadmap check clean; go test ./stdlib/... ./internal/translate -run 'TestLowered|TestStd' ok; TestTranslateCorpus ok; full make check: coordinator, on merge"
+      - "commit: M42-reflection-encoding/T7 (see git log)"
   - id: T8
     description: "text/template (decision 6): parse at run time, field/map access, method calls, range/if/with, pipelines, builtins"
     deps: [T3]

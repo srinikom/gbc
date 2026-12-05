@@ -49,8 +49,9 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 159 programs (recounted M42, 2026-12-05: M42 added
-  `struct_tags`, `reflect_read`, `any_map_literal` and `json_encode`; `declrefs`:
+* `testdata/run/` — 160 programs (recounted M42, 2026-12-05: M42 added
+  `struct_tags`, `reflect_read`, `any_map_literal`, `json_encode` and
+  `xml_roundtrip`; `declrefs`:
   references declared before assignment; `locked_helpers`:
   `//gbc:locked` helpers across goroutines; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
@@ -66,7 +67,7 @@ README.md §Testing and `make help`. Fixture conventions:
   wg.Go as atomics; floats, structs and arrays under `//gbc:shared` as
   locked handles, a closure panicking while it holds the lock;
   `shared_sync_captured`: a `//gbc:shared sync` pointer captured by owning
-  closures the function outlives, in a loop too); (struct tags, converting between types differing only in tags (M42 `struct_tags`, gocompat); read-only reflect over structs, slices, arrays, maps, pointers and interface fields (M42 `reflect_read`, gocompat); encoding/json encoding of a struct with every tag option, embedded structs, sorted maps, Marshaler/MarshalText, MarshalIndent and an Encoder (M42 `json_encode`, gocompat); map literals boxed as interface values inside other literals (`any_map_literal`, gocompat, regression of the 2026-12-05 maintenance fix); iterators yielding borrows (M58 `iter_borrows` gocompat: `//gbc:result borrows(s)` on `iter.Seq[*T]`/`iter.Seq2[int, *T]`, a `mutview` iterator updating in place, nested loops, a recovered panic); thread-safe borrowed interfaces (M58 `sync_ifaces` gocompat: `ref[I, sync]` inferred and marked; tsan); thread-safe callbacks (M58 `sync_callbacks` gocompat: inferred from `wg.Go` captures, an interface method marked `sync`; tsan); callbacks lent borrows by func specs (M58 `func_specs` and `func_spec_results` gocompat, the latter returning borrowed results: `//gbc:param f=func(mut)`, named callbacks, an interface method, a recovered panic in a callback); a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
+  closures the function outlives, in a loop too); (struct tags, converting between types differing only in tags (M42 `struct_tags`, gocompat); read-only reflect over structs, slices, arrays, maps, pointers and interface fields (M42 `reflect_read`, gocompat); encoding/json encoding of a struct with every tag option, embedded structs, sorted maps, Marshaler/MarshalText, MarshalIndent and an Encoder (M42 `json_encode`, gocompat); an encoding/xml round trip with attributes, parent chains and slices of boxes (M42 `xml_roundtrip`, gocompat); map literals boxed as interface values inside other literals (`any_map_literal`, gocompat, regression of the 2026-12-05 maintenance fix); iterators yielding borrows (M58 `iter_borrows` gocompat: `//gbc:result borrows(s)` on `iter.Seq[*T]`/`iter.Seq2[int, *T]`, a `mutview` iterator updating in place, nested loops, a recovered panic); thread-safe borrowed interfaces (M58 `sync_ifaces` gocompat: `ref[I, sync]` inferred and marked; tsan); thread-safe callbacks (M58 `sync_callbacks` gocompat: inferred from `wg.Go` captures, an interface method marked `sync`; tsan); callbacks lent borrows by func specs (M58 `func_specs` and `func_spec_results` gocompat, the latter returning borrowed results: `//gbc:param f=func(mut)`, named callbacks, an interface method, a recovered panic in a callback); a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
   io.Writer for bufio and a function taking an interface; early return and a
   panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
@@ -263,6 +264,14 @@ README.md §Testing and `make help`. Fixture conventions:
   JSON handler writing structs with tags, slices, maps, []byte, a
   MarshalJSON error and an error that is also a Marshaler with
   json.Marshal; the text handler's %+v.
+  `TestStdDifferentialXML` (M42 T7): encoding/xml in two programs
+  (Marshal and MarshalIndent of a struct with every tag form, name
+  spaces, embedded structs and boxes, TextMarshaler elements and
+  attributes, a dynamic XMLName and the marshal errors; Unmarshal of
+  the same forms with entities, CDATA, comments, ",any" fields, slices
+  appended across calls, created boxes, TextUnmarshaler, innerxml,
+  name spaces, number errors and every tokenizer syntax error), under
+  the leak check.
   `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
   reflect over a types x values corpus (each integer size, floats with
   -0 and infinities, strings, named types, nil and non-nil slices and
@@ -316,13 +325,13 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 80 programs in Go, 363 `// ERROR category "message"`
-  annotations (recounted M58 T7, plus M42's `reflect_borrow` and
-  `json_unmarshal_borrow`; M53 T6: their annotations are at the Go lines, a move Go
+* `testdata/fail/` — 82 programs in Go, 367 `// ERROR category "message"`
+  annotations (recounted M42 T7, 2026-12-05, with M42's `reflect_borrow`,
+  `json_unmarshal_borrow` and `xml_unmarshal_borrow`; M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
-  covering: a json.Unmarshal target borrowed elsewhere across the call
-  (M42 `json_unmarshal_borrow`; GBC syntax: a shared or owned target,
+  covering: a json.Unmarshal or xml.Unmarshal target borrowed elsewhere
+  across the call (M42 `json_unmarshal_borrow`, `xml_unmarshal_borrow`; GBC syntax: a shared or owned target,
   `json_unmarshal_types`); a reflect.Value's target written, grown or
   moved while the Value or one made from it is used (M42
   `reflect_borrow`; GBC syntax: moving out of `Interface()`, a Value

@@ -483,6 +483,20 @@ items: [ROADMAP.md](../ROADMAP.md).
   names are accepted, maps are written in sorted key order (v2: random)
   and errors have v1's texts. As for Go, a program importing it needs
   `GOEXPERIMENT=jsonv2` (gbc type-checks Go input with Go's packages).
+  `encoding/xml` (M42 T7): `Marshal`, `MarshalIndent`, `Unmarshal`,
+  `Header`, `Name`, `Attr`, `EscapeText`/`Escape` and the token types;
+  no `Encoder`, `Decoder` (`Token`, `Strict`, `AutoClose`, `Entity`,
+  `CharsetReader`: the input is read strictly, as UTF-8), `Marshaler`,
+  `Unmarshaler` or their attribute forms (`MarshalText`/`UnmarshalText`
+  are used). `Unmarshal` writes into the value lent by `&x` with
+  encoding/json's rules (an `any` variable or field is skipped, as Go
+  does unless it holds a pointer; values GBC cannot create and
+  references are refused with an error, which ends decoding: Go's
+  xml does not continue after errors). As for json, a nil pointer
+  passed directly to `Marshal` panics (Go writes nothing), and an
+  embedded struct's `XMLName` field is found at its own path (Go
+  looks it up at the inner index in the outer struct). Type
+  information is recomputed for every value (Go caches it per type).
   `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
   it reflects (it cannot be stored in a slice or map, nor outlive the
   value, which cannot change while the `Value` is used); `Interface()`

@@ -259,6 +259,14 @@ refused (`InvalidUnmarshalError`) and a non-nil one is decoded into in
 place where Go replaces it; an `any` field is the empty interface itself
 and is replaced, also when it holds a box Go would decode through.
 
+encoding/xml (M42 T7, decision 5) has its own package-private externs
+(runtime/gbc_std.h, "encoding/xml's write path"; read_gbc.go) with the
+same operations and rules, as thin wrappers over json's; it uses no map
+or `any` setters (Go's xml skips `any` targets and has no maps). A
+field reached through embedded boxes is prepared (nil boxes created
+when allowed) and then reached again, so that at most one path to a
+place is held at a time, as above.
+
 ### A4. Decision needed (soundness): public setters
 
 Not decided under the delegation (recorded in M42's progress, Blockers):

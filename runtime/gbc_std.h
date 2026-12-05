@@ -1376,4 +1376,28 @@ static void gbc_std_encoding_json_wSetAny(gbc_iface v, gbc_iface x) {
 	*(gbc_iface *)v.data = x;
 }
 
+/* ---- encoding/xml's write path ----
+ * Package-private externs of encoding/xml: the same operations, with the
+ * same rules, as encoding/json's write path above (the GBC side checks
+ * kinds, creatability and references first). */
+static inline bool gbc_std_encoding_xml_wHolds(gbc_iface v) { return gbc_std_encoding_json_wHolds(v); }
+static inline int64_t gbc_std_encoding_xml_wKind(gbc_iface v) { return gbc_std_encoding_json_wKind(v); }
+static inline int64_t gbc_std_encoding_xml_wSize(gbc_iface v) { return gbc_std_encoding_json_wSize(v); }
+static inline gbc_string gbc_std_encoding_xml_wTypeStr(gbc_iface v) { return gbc_std_encoding_json_wTypeStr(v); }
+static inline int64_t gbc_std_encoding_xml_wFlags(gbc_iface v) { return gbc_std_encoding_json_wFlags(v); }
+static inline int64_t gbc_std_encoding_xml_wElemFlags(gbc_iface v) { return gbc_std_encoding_json_wElemFlags(v); }
+static inline int64_t gbc_std_encoding_xml_wElemKind(gbc_iface v) { return gbc_std_encoding_json_wElemKind(v); }
+static inline bool gbc_std_encoding_xml_wIsNil(gbc_iface v) { return gbc_std_encoding_json_wIsNil(v); }
+static inline gbc_iface gbc_std_encoding_xml_wField(gbc_iface v, int64_t i) { return gbc_std_encoding_json_wField(v, i); }
+static inline gbc_iface gbc_std_encoding_xml_wIndex(gbc_iface v, int64_t i) { return gbc_std_encoding_json_wIndex(v, i); }
+static inline gbc_iface gbc_std_encoding_xml_wElem(gbc_iface v) { return gbc_std_encoding_json_wElem(v); }
+static inline int64_t gbc_std_encoding_xml_wLen(gbc_iface v) { return gbc_std_encoding_json_wLen(v); }
+static inline void gbc_std_encoding_xml_wSetLen(gbc_iface v, int64_t n) { gbc_std_encoding_json_wSetLen(v, n); }
+static inline void gbc_std_encoding_xml_wSetInt(gbc_iface v, int64_t n) { gbc_std_encoding_json_wSetInt(v, n); }
+static inline void gbc_std_encoding_xml_wSetUint(gbc_iface v, uint64_t n) { gbc_std_encoding_json_wSetUint(v, n); }
+static inline void gbc_std_encoding_xml_wSetFloat(gbc_iface v, double f) { gbc_std_encoding_json_wSetFloat(v, f); }
+static inline void gbc_std_encoding_xml_wSetBool(gbc_iface v, bool b) { gbc_std_encoding_json_wSetBool(v, b); }
+static inline void gbc_std_encoding_xml_wSetString(gbc_iface v, gbc_string s) { gbc_std_encoding_json_wSetString(v, s); }
+static inline void gbc_std_encoding_xml_wSetBytes(gbc_iface v, gbc_sbytes b) { gbc_std_encoding_json_wSetBytes(v, b); }
+
 #endif
