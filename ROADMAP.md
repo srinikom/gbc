@@ -7,7 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; approved 2026-12-05)_
-- [M69-complex-numbers](plans/active/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(2/6 tasks done; approved 2026-12-05)_
+- [M69-complex-numbers](plans/active/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(3/6 tasks done; approved 2026-12-05)_
 
 ## Queued
 
