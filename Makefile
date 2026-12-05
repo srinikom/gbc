@@ -3,7 +3,7 @@ GO       ?= go
 FUZZTIME ?= 60s
 RUN      ?= TestRunFixtures
 
-.PHONY: help check fmt-check vet test roadmap roadmap-check sanitize tsan fuzz bench gobyexample ecosystem scale
+.PHONY: help check fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
@@ -25,6 +25,9 @@ roadmap: ## regenerate ROADMAP.md from plans/
 
 roadmap-check: ## fail if ROADMAP.md is stale or a plan/tasks file is malformed
 	$(GO) run ./scripts/genroadmap -check
+
+stdcov: ## regenerate docs/stdlib-coverage.md (stdlib vs Go's API; go test checks it)
+	$(GO) run ./scripts/stdcov
 
 sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
 	GBC_SANITIZE=1 $(GO) test -timeout 30m ./internal/driver -run '$(RUN)'

@@ -218,11 +218,13 @@ field, M55), each tracked separately; there are no outlives bounds
 
 ### Maturity and ecosystem
 
-* GBC is experimental: a subset of Go's standard library, Linux only.
-  Modules are compiled from source with their dependencies, but of the
-  57 packages of a 28-module corpus only 1 compiles today
-  (`docs/ecosystem.md`): missing standard-library packages, `reflect`
-  and translator rejections block the rest. A rebuild after an edit
+* GBC is experimental: a subset of Go's standard library (52 of 176
+  packages, `docs/stdlib-coverage.md`), Linux only. Modules are compiled
+  from source with their dependencies, but of the 57 packages of a
+  28-module corpus only 3 compile today (`docs/ecosystem.md`, M42
+  re-run): translator rejections, `reflect` setters and a few missing
+  standard-library packages (`math/big`, `archive/zip`, ...) block the
+  rest. A rebuild after an edit
   takes ~0.1 s for a small program, with the runtime and standard
   library cached (docs/limitations.md, "Compile time"). Borrow
   checking itself is fast (0.07–0.26 s for a 5000-line function).

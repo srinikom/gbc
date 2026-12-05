@@ -182,6 +182,14 @@ README.md §Testing and `make help`. Fixture conventions:
   (`go run ./stdlib/lower` updates them). The differential tests below
   cover the converted packages; `TestStdDifferentialCmp` was added for
   `cmp`.
+* Standard-library coverage (`scripts/stdcov`): `TestStdCoverageUpToDate`
+  regenerates [stdlib-coverage.md](stdlib-coverage.md) (exported
+  functions and methods of `stdlib/_src` against Go's API, and Go's
+  packages GBC lacks) and fails if the checked-in file differs; it only
+  compares under the Go version the file records (Go's API changes
+  between releases), otherwise it logs that and passes. `make stdcov`
+  updates the file. `TestRecvName` covers the receiver forms it reads
+  (`ref[T]`, `mut[T[a]]`, generic and pointer receivers).
 * Go-source differential tests of the packages added in Go (M41,
   `internal/driver/stdlib_godiff_test.go`): one Go program is compiled by
   gbc (as `gbc build` does, with the leak check) and by `go build`, and
