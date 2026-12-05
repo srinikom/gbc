@@ -18,16 +18,16 @@ type P struct {
 
 type byAge []P
 
-func (s ref[byAge]) Len() int           { return len(s) }
-func (s ref[byAge]) Less(i, j int) bool { return s[i].Age < s[j].Age }
-func (s mut[byAge]) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+func (s ref[byAge] /*gbc:value*/) Len() int           { return len(s) }
+func (s ref[byAge] /*gbc:value*/) Less(i, j int) bool { return s[i].Age < s[j].Age }
+func (s mut[byAge]) Swap(i, j int)                    { s[i], s[j] = s[j], s[i] }
 
 type byName []P
 
-func (s ref[byName]) Len() int           { return len(s) }
-func (s ref[byName]) Less(i, j int) bool { return s[i].Name < s[j].Name }
-func (s mut[byName]) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
-func (s ref[byName]) First() string      { return clone(s[0].Name) }
+func (s ref[byName] /*gbc:value*/) Len() int           { return len(s) }
+func (s ref[byName] /*gbc:value*/) Less(i, j int) bool { return s[i].Name < s[j].Name }
+func (s mut[byName]) Swap(i, j int)                    { s[i], s[j] = s[j], s[i] }
+func (s ref[byName] /*gbc:value*/) First() string      { return clone(s[0].Name) }
 
 func (s mut[byName]) SortByAge() { sort.Sort(mut[byAge](s)) }
 

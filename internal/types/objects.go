@@ -57,11 +57,15 @@ type Func struct {
 	Recv     *Var
 	RecvKind RecvKind
 	RecvBase *TypeName
-	Params   []*Var
-	Results  []*Type
-	Decl     *ast.FuncDecl
-	Pos      token.Pos
-	ID       int
+	// GoValue: a ref receiver lowered from a Go value receiver
+	// (/*gbc:value*/ in the receiver list): in the value's method set for
+	// fmt's String and Error, as in Go (the call only borrows the value).
+	GoValue bool
+	Params  []*Var
+	Results []*Type
+	Decl    *ast.FuncDecl
+	Pos     token.Pos
+	ID      int
 
 	// Function literals (closures).
 	Lit      *ast.FuncLit

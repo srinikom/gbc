@@ -136,3 +136,4 @@ Public `reflect` setters (A4, until decided), `reflect.DeepEqual`,
 | 2026-12-05 | Re-scoped (above): a public read-only `reflect` subset on the descriptors, scoped by the corpus decoders; 0038 amendment needed; tasks to be rewritten at reactivation. | human |
 | 2026-12-05 | Reactivated: 0038 amended (A1-A5; public setters left as a soundness decision), tasks rewritten (T1-T9). | plan agent under the human's delegation |
 | 2026-12-05 | T6 acceptance: Go by Example json is `shape` (with `env=GOEXPERIMENT=jsonv2`), not `ok`/`unordered`: Go's encoding/json/v2 writes map entries in random order within a line. | approved: the human's delegation of 2026-12-05 (coordinator) |
+| 2026-12-05 | T7 acceptance: Go by Example xml ok after the fmt value-receiver String fix | approved: the human's delegation of 2026-12-05 (coordinator) |

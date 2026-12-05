@@ -362,7 +362,7 @@ func TestModes(t *testing.T) {
 		{"type T struct{ n int; s string }\nfunc f(p *T) int { return p.n }", "func f(p ref[T]) int"},
 		{"type T struct{ n int; s string }\nfunc f(p *T) bool { return p == nil }", "func f(p ref[*T]) bool"},
 		{"type T struct{ n int; s string }\nfunc (t *T) Inc() { t.n++ }", "func (t mut[T]) Inc()"},
-		{"type T struct{ n int; s string }\nfunc (t T) Name() string { return t.s }", "func (t ref[T]) Name() string"},
+		{"type T struct{ n int; s string }\nfunc (t T) Name() string { return t.s }", "func (t ref[T] /*gbc:value*/) Name() string"},
 		{"func g(xs []int) { xs[0] = 2 }\nfunc f(xs []int) { g(xs) }", "func f(xs mutview[int])"},
 		{"func f(e error) bool { return e == nil }", "func f(e error) bool"},
 		{"func f(n int, xs []string) string { return xs[n] }", "func f(n int, xs view[string]) string"},

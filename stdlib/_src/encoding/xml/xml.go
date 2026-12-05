@@ -48,7 +48,7 @@ type StartElement struct {
 }
 
 // End returns the corresponding XML end element.
-func (e ref[StartElement]) End() EndElement {
+func (e ref[StartElement] /*gbc:value*/) End() EndElement {
 	return EndElement{clone(e.Name)}
 }
 

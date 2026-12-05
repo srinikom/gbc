@@ -25,7 +25,7 @@ type Person struct {
 	Age  int
 }
 
-func (p ref[Person]) String() string { return fmt.Sprintf("%s (%d)", p.Name, p.Age) }
+func (p ref[Person] /*gbc:value*/) String() string { return fmt.Sprintf("%s (%d)", p.Name, p.Age) }
 
 func sum(xs view[int]) int {
 	total := 0

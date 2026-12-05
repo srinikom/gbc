@@ -718,7 +718,7 @@ func FmtMethod(t *Type) (*Func, bool) {
 				return f, ptr
 			}
 		case RecvRef:
-			if ptr {
+			if ptr || f.GoValue {
 				return f, ptr
 			}
 		}
@@ -740,7 +740,7 @@ func FmtGoString(t *Type) (*Func, bool) {
 	if !ok || f == nil || len(f.Params) != 0 || len(f.Results) != 1 || Under(f.Results[0]).Kind != String {
 		return nil, false
 	}
-	if f.RecvKind == RecvValue && IsCopy(t) || f.RecvKind == RecvRef && ptr {
+	if f.RecvKind == RecvValue && IsCopy(t) || f.RecvKind == RecvRef && (ptr || f.GoValue) {
 		return f, ptr
 	}
 	return nil, false
@@ -790,7 +790,7 @@ func FmtPromoted(t *Type) (string, bool) {
 				return name, ptr
 			}
 		case RecvRef:
-			if ptr || boxed {
+			if ptr || boxed || f.GoValue {
 				return name, ptr
 			}
 		}

@@ -11,6 +11,9 @@ import (
 )
 
 type checker struct {
+	// goValue holds the methods whose ref receiver carries the
+	// /*gbc:value*/ marker (a Go value receiver the translator borrows).
+	goValue map[*ast.FuncDecl]bool
 	// promoted holds the selectors promote wrote for the path through
 	// embedded fields: x.f for an unexported embedded f of another
 	// package's type is allowed there (checked again by compound
@@ -215,6 +218,12 @@ func (c *checker) checkPackage(files []*ast.File) {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
+				if d.Recv != nil && valueMarked(f, d.Recv) {
+					if c.goValue == nil {
+						c.goValue = map[*ast.FuncDecl]bool{}
+					}
+					c.goValue[d] = true
+				}
 				funcs = append(funcs, d)
 			case *ast.GenDecl:
 				switch d.Tok {
@@ -933,6 +942,27 @@ func (c *checker) typ(e ast.Expr) *Type {
 	return TInvalid
 }
 
+// valueMarked reports whether the receiver list recv of a method in file f
+// holds the /*gbc:value*/ marker: the translator lowered a Go value
+// receiver of a type that is not Copy to a ref receiver, and fmt calls
+// the method's String or Error on values as Go does.
+func valueMarked(f *ast.File, recv *ast.FieldList) bool {
+	for _, cg := range f.Comments {
+		if cg.Pos() > recv.End() {
+			return false
+		}
+		if cg.Pos() < recv.Pos() {
+			continue
+		}
+		for _, cm := range cg.List {
+			if cm.Text == "/*gbc:value*/" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 	f := &Func{Name: fd.Name.Name, Decl: fd, Pos: fd.Name.Pos(), ID: c.id(), Lifes: map[string]*Lifetime{}, Pkg: c.pkgObj}
 	instName := c.instName
@@ -983,6 +1013,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		switch rt.Kind {
 		case Ref:
 			f.RecvKind, base = RecvRef, rt.Elem
+			f.GoValue = c.goValue[fd]
 		case MutRef:
 			f.RecvKind, base = RecvMut, rt.Elem
 		case Box:

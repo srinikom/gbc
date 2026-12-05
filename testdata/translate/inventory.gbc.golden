@@ -23,7 +23,7 @@ type Line struct {
 	Qty int
 }
 
-func (l ref[Line]) Total() Money { return l.Price * Money(l.Qty) }
+func (l ref[Line] /*gbc:value*/) Total() Money { return l.Price * Money(l.Qty) }
 
 type Order struct {
 	ID    int

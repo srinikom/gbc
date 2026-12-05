@@ -72,7 +72,7 @@ func unhex(c byte) byte {
 // EscapeError reports a malformed %-escape.
 type EscapeError string
 
-func (e ref[EscapeError]) Error() string {
+func (e ref[EscapeError] /*gbc:value*/) Error() string {
 	_t1 := string(clone(*e))
 	return "invalid URL escape " + strconv.Quote(&_t1)
 }
@@ -80,7 +80,7 @@ func (e ref[EscapeError]) Error() string {
 // InvalidHostError reports a character not allowed in a host name.
 type InvalidHostError string
 
-func (e ref[InvalidHostError]) Error() string {
+func (e ref[InvalidHostError] /*gbc:value*/) Error() string {
 	_t2 := string(clone(*e))
 	return "invalid character " + strconv.Quote(&_t2) + " in host name"
 }
@@ -759,7 +759,7 @@ func (u ref[URL]) Redacted() string {
 type Values map[string][]string
 
 // Get gets the first value associated with the given key ("" if none).
-func (v ref[Values]) Get(key ref[string]) string {
+func (v ref[Values] /*gbc:value*/) Get(key ref[string]) string {
 	vs, ok := &v[(*key)]
 	if !ok || len(vs) == 0 {
 		return ""
@@ -792,7 +792,7 @@ func (v mut[Values]) Del(key ref[string]) {
 }
 
 // Has checks whether a given key is set.
-func (v ref[Values]) Has(key ref[string]) bool {
+func (v ref[Values] /*gbc:value*/) Has(key ref[string]) bool {
 	_, ok := v[(*key)]
 	return ok
 }
@@ -846,7 +846,7 @@ func parseQuery(m mut[Values], query string) error {
 
 // Encode encodes the values into "URL encoded" form ("bar=baz&foo=quux")
 // sorted by key.
-func (v ref[Values]) Encode() string {
+func (v ref[Values] /*gbc:value*/) Encode() string {
 	if len(v) == 0 {
 		return ""
 	}

@@ -78,7 +78,7 @@ type StructTag string
 
 // Get returns the value associated with key in the tag string. If there
 // is no such key in the tag, Get returns the empty string.
-func (tag ref[StructTag]) Get(key ref[string]) string {
+func (tag ref[StructTag] /*gbc:value*/) Get(key ref[string]) string {
 	v, _ := tag.Lookup(key)
 	return v
 }
@@ -87,7 +87,7 @@ func (tag ref[StructTag]) Get(key ref[string]) string {
 // key is present in the tag the value (which may be empty) is returned.
 // Otherwise the returned value will be the empty string. The ok return
 // value reports whether the value was explicitly set in the tag string.
-func (tag ref[StructTag]) Lookup(key ref[string]) (value string, ok bool) {
+func (tag ref[StructTag] /*gbc:value*/) Lookup(key ref[string]) (value string, ok bool) {
 	t := string(clone(*tag))
 	for t != "" {
 		// Skip leading space.

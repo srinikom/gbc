@@ -141,9 +141,11 @@ func (e ref[AddrError]) Temporary() bool { return false }
 // UnknownNetworkError reports a network name GBC does not support.
 type UnknownNetworkError string
 
-func (e ref[UnknownNetworkError]) Error() string   { return "unknown network " + string(clone(*e)) }
-func (e ref[UnknownNetworkError]) Timeout() bool   { return false }
-func (e ref[UnknownNetworkError]) Temporary() bool { return false }
+func (e ref[UnknownNetworkError] /*gbc:value*/) Error() string {
+	return "unknown network " + string(clone(*e))
+}
+func (e ref[UnknownNetworkError] /*gbc:value*/) Timeout() bool   { return false }
+func (e ref[UnknownNetworkError] /*gbc:value*/) Temporary() bool { return false }
 
 // DNSError represents a failed name lookup. GBC has no resolver: names
 // other than "localhost" fail.

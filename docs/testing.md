@@ -49,9 +49,12 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 160 programs (recounted M42, 2026-12-05: M42 added
-  `struct_tags`, `reflect_read`, `any_map_literal`, `json_encode` and
-  `xml_roundtrip`; `declrefs`:
+* `testdata/run/` — 161 programs (recounted M42, 2026-12-05: M42 added
+  `struct_tags`, `reflect_read`, `any_map_literal`, `json_encode`,
+  `xml_roundtrip` and `fmt_value_string` (gocompat: fmt calls a Go
+  value-receiver `String`/`Error` of a non-Copy type printed directly,
+  through a borrowed interface parameter and through fmt function
+  values); `declrefs`:
   references declared before assignment; `locked_helpers`:
   `//gbc:locked` helpers across goroutines; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check

@@ -104,7 +104,7 @@ type Attr struct {
 }
 
 // Kind returns v's Kind.
-func (v ref[Value]) Kind() Kind { return v.kind }
+func (v ref[Value] /*gbc:value*/) Kind() Kind { return v.kind }
 
 // StringValue returns a Value for a string.
 func StringValue(value ref[string]) Value { return Value{kind: KindString, s: clone(*value)} }
@@ -161,19 +161,19 @@ func Time(key ref[string], v time.Time) Attr { return Attr{clone(*key), TimeValu
 func Duration(key ref[string], v time.Duration) Attr { return Attr{clone(*key), DurationValue(v)} }
 
 // String returns the value as text, as Go's Value.String does.
-func (v ref[Value]) String() string {
+func (v ref[Value] /*gbc:value*/) String() string {
 	if v.kind == KindString || v.kind == KindAny {
 		return clone(v.s)
 	}
 	return string(v.appendText(nil))
 }
 
-func (a ref[Attr]) isEmpty() bool {
+func (a ref[Attr] /*gbc:value*/) isEmpty() bool {
 	return a.Key == "" && a.Value.kind == KindAny && a.Value.s == ""
 }
 
 // appendText appends v as Go's text handler and Value.String do.
-func (v ref[Value]) appendText(buf []byte) []byte {
+func (v ref[Value] /*gbc:value*/) appendText(buf []byte) []byte {
 	switch v.kind {
 	case KindString, KindAny:
 		return appendStr(buf, &v.s)

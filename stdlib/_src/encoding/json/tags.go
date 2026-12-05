@@ -25,7 +25,7 @@ func parseTag(tag ref[string]) (string, tagOptions) {
 // Contains reports whether a comma-separated list of options
 // contains a particular substr flag. substr must be surrounded by a
 // string boundary or commas.
-func (o ref[tagOptions]) Contains(optionName ref[string]) bool {
+func (o ref[tagOptions] /*gbc:value*/) Contains(optionName ref[string]) bool {
 	if len(o) == 0 {
 		return false
 	}

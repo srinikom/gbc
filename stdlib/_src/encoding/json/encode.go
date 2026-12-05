@@ -556,16 +556,16 @@ func isValidNumber(s string) bool {
 type Number string
 
 // String returns the literal text of the number.
-func (n ref[Number]) String() string { return string(clone(*n)) }
+func (n ref[Number] /*gbc:value*/) String() string { return string(clone(*n)) }
 
 // Float64 returns the number as a float64.
-func (n ref[Number]) Float64() (float64, error) {
+func (n ref[Number] /*gbc:value*/) Float64() (float64, error) {
 	_t9 := string(clone(*n))
 	return strconv.ParseFloat(&_t9, 64)
 }
 
 // Int64 returns the number as an int64.
-func (n ref[Number]) Int64() (int64, error) {
+func (n ref[Number] /*gbc:value*/) Int64() (int64, error) {
 	_t10 := string(clone(*n))
 	return strconv.ParseInt(&_t10, 10, 64)
 }
@@ -575,7 +575,7 @@ type RawMessage []byte
 
 // MarshalJSON returns m as the JSON encoding of m ("null" for an empty
 // m: GBC's empty slices are nil).
-func (m ref[RawMessage]) MarshalJSON() ([]byte, error) {
+func (m ref[RawMessage] /*gbc:value*/) MarshalJSON() ([]byte, error) {
 	if len(m) == 0 {
 		return []byte("null"), nil
 	}

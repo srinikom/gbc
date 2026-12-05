@@ -36,7 +36,7 @@ func (h mut[Header]) Set(key ref[string], value ref[string]) {
 // Get gets the first value associated with the given key ("" if there
 // are none). The key is canonicalized; use the map directly for a key
 // that is not canonical.
-func (h ref[Header]) Get(key ref[string]) string {
+func (h ref[Header] /*gbc:value*/) Get(key ref[string]) string {
 	v, ok := &h[CanonicalHeaderKey(key)]
 	if !ok || len(v) == 0 {
 		return ""
@@ -46,7 +46,7 @@ func (h ref[Header]) Get(key ref[string]) string {
 
 // Values returns all values associated with the given key (a copy in
 // GBC: Go returns the map's slice).
-func (h ref[Header]) Values(key ref[string]) []string {
+func (h ref[Header] /*gbc:value*/) Values(key ref[string]) []string {
 	v, ok := &h[CanonicalHeaderKey(key)]
 	if !ok {
 		return nil
@@ -68,7 +68,7 @@ func (h mut[Header]) Del(key ref[string]) {
 }
 
 // has reports whether h has the (canonical) key k.
-func (h ref[Header]) has(k ref[string]) bool {
+func (h ref[Header] /*gbc:value*/) has(k ref[string]) bool {
 	_, ok := h[(*k)]
 	return ok
 }
@@ -76,7 +76,7 @@ func (h ref[Header]) has(k ref[string]) bool {
 // Clone returns a copy of h, or nil if h is empty. (Go returns nil only
 // for a nil h; the translator rejects comparing a receiver with nil since
 // M61, and an empty map is not told apart from nil here.)
-func (h ref[Header]) Clone() Header {
+func (h ref[Header] /*gbc:value*/) Clone() Header {
 	if len(h) == 0 {
 		return nil
 	}
@@ -93,7 +93,7 @@ func (h ref[Header]) Clone() Header {
 }
 
 // sortedKeys returns h's keys in sorted order.
-func (h ref[Header]) sortedKeys() []string {
+func (h ref[Header] /*gbc:value*/) sortedKeys() []string {
 	keys := make([]string, 0, len(h))
 	for k := range *h {
 		keys = append(keys, clone(*k))

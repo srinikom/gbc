@@ -48,7 +48,7 @@ const (
 	ErrLarge                 ErrorCode = "expression too large"
 )
 
-func (e ref[ErrorCode]) String() string {
+func (e ref[ErrorCode] /*gbc:value*/) String() string {
 	return string(clone(*e))
 }
 

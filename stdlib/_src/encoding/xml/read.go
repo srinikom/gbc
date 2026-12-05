@@ -18,7 +18,7 @@ import (
 // An UnmarshalError represents an error in the unmarshaling process.
 type UnmarshalError string
 
-func (e ref[UnmarshalError]) Error() string { return string(clone(*e)) }
+func (e ref[UnmarshalError] /*gbc:value*/) Error() string { return string(clone(*e)) }
 
 const maxUnmarshalDepth = 10000
 

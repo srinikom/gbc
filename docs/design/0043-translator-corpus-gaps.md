@@ -88,8 +88,12 @@ not `*T`:
   same record (the borrowed value descriptor of 0032 decision 6), so
   `describe(point{1, 2})` prints `{1 2}` and `main.point`. That
   descriptor keeps 0032's direct-operand method rule (a `ref` `String`
-  is not called), so a Go value-receiver `String` of a non-copyable type
-  is ignored there, as for a direct `fmt` operand (docs/limitations.md).
+  is not called), except for a Go value receiver: since M42 (coordinator's
+  decision, 2026-12-05) the translator marks the `ref` receiver it lowers
+  from a Go value receiver (`func (p ref[T] /*gbc:value*/) String()`,
+  `types.Func.GoValue`), and fmt calls such a `String`/`Error`/`GoString`
+  on direct operands, borrowed values and through `fmt` function values,
+  as Go does (`testdata/run/fmt_value_string`).
 * A value whose type holds borrowed references (a borrowing struct) is
   rejected: the interface value owns it and may outlive the borrow
   ("an interface value owns its value, and T holds borrowed

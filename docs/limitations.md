@@ -327,12 +327,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   `String`/`Error`/`GoString` of `T` has a pointer receiver (GBC would call
   it, Go does not; 0043 decision 2); a `T` and a `*T` stored in interfaces
   print like Go, but `x.(*T)` also matches a stored `T` (GBC's assertion
-  has one form); printing a value of a non-copyable type whose Go `String`
-  has a value receiver directly (`fmt.Println(v)`), through a borrowed
-  interface parameter or through a `fmt` function value ignores the
-  method (the translator lowers the receiver to `ref`, and a borrowed
-  value prints like a direct operand, 0032 decision 6; found in M61 T2,
-  not fixed); a loop variable bound to an element that a library
+  has one form); a loop variable bound to an element that a library
   iterator lends (`for _, p := range slices.All(ptrs)`) is cloned when
   Go's copy is kept, so pointers and other inexactly cloneable elements
   are rejected there (M38); ranging over a map whose key type is a type
@@ -594,10 +589,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   returns make the exit path skip the leak check. Errors inside an
   `*OpError` are `*net.SyscallError` values (Go: `*os.SyscallError`
   wrapping a `syscall.Errno`, so `errors.Is(err, syscall.ECONNREFUSED)`
-  does not work). fmt does not call a `String` or `Error` method
-  declared on a value receiver of a type that is not Copy (an `IP`, a
-  struct with a string field) when the value is passed directly (Go
-  input: the method is lowered to a shared receiver); call `String()`.
+  does not work).
   `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.

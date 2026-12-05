@@ -103,6 +103,7 @@ tasks:
       - "make sanitize RUN='TestStdDifferentialXML|TestGoByExample/xml$': ok; make sanitize RUN='TestRunFixtures/xml_roundtrip': ok; GBC_SANITIZE=1 GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run TestGoByExample/xml$: ok"
       - "gofmt, go vet ./..., roadmap check clean; go test ./stdlib/... ./internal/translate -run 'TestLowered|TestStd' ok; TestTranslateCorpus ok; full make check: coordinator, on merge"
       - "commit: M42-reflection-encoding/T7 (see git log)"
+      - "plan change 2026-12-05 (coordinator, under the delegation): Go by Example xml ok after the fmt value-receiver String fix (the translator marks the receiver /*gbc:value*/, types.Func.GoValue, FmtMethod/FmtPromoted/FmtGoString); run fixture fmt_value_string (gocompat) ok; make sanitize RUN=TestRunFixtures/fmt_value_string ok; GBC_GOBYEXAMPLE=all go test ./internal/gosrc ok; go test ./internal/types ./internal/translate ./stdlib/... ok; go test ./internal/driver ok (1441 PASS, 0 FAIL); full make check: coordinator, on merge; commit: M42-reflection-encoding: fmt calls Go value-receiver String/Error (see git log)"
   - id: T8
     description: "text/template (decision 6): parse at run time, field/map access, method calls, range/if/with, pipelines, builtins"
     deps: [T3]

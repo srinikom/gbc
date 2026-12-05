@@ -43,7 +43,7 @@ func isZeros(p view[byte]) bool {
 
 // To4 converts the IPv4 address ip to a 4-byte representation; if ip
 // is not an IPv4 address, To4 returns nil.
-func (ip ref[IP]) To4() IP {
+func (ip ref[IP] /*gbc:value*/) To4() IP {
 	if len(ip) == IPv4len {
 		r := make(IP, IPv4len)
 		copy(r, (*ip))
@@ -59,7 +59,7 @@ func (ip ref[IP]) To4() IP {
 
 // To16 converts the IP address ip to a 16-byte representation; if ip
 // is not an IP address (it is the wrong length), To16 returns nil.
-func (ip ref[IP]) To16() IP {
+func (ip ref[IP] /*gbc:value*/) To16() IP {
 	if len(ip) == IPv4len {
 		return IPv4(ip[0], ip[1], ip[2], ip[3])
 	}
@@ -88,7 +88,7 @@ func v4(ip view[byte]) int {
 
 // IsUnspecified reports whether ip is an unspecified address, either
 // the IPv4 address "0.0.0.0" or the IPv6 address "::".
-func (ip ref[IP]) IsUnspecified() bool {
+func (ip ref[IP] /*gbc:value*/) IsUnspecified() bool {
 	if is4((*ip)[:]) {
 		i := v4((*ip)[:])
 		return ip[i] == 0 && ip[i+1] == 0 && ip[i+2] == 0 && ip[i+3] == 0
@@ -97,7 +97,7 @@ func (ip ref[IP]) IsUnspecified() bool {
 }
 
 // IsLoopback reports whether ip is a loopback address.
-func (ip ref[IP]) IsLoopback() bool {
+func (ip ref[IP] /*gbc:value*/) IsLoopback() bool {
 	if is4((*ip)[:]) {
 		return ip[v4((*ip)[:])] == 127
 	}
@@ -106,7 +106,7 @@ func (ip ref[IP]) IsLoopback() bool {
 
 // Equal reports whether ip and x are the same IP address. An IPv4
 // address and that same address in IPv6 form are considered equal.
-func (ip ref[IP]) Equal(x view[byte]) bool {
+func (ip ref[IP] /*gbc:value*/) Equal(x view[byte]) bool {
 	if len(ip) == len(x) {
 		for i := 0; i < len(ip); i++ {
 			if ip[i] != x[i] {
@@ -127,7 +127,7 @@ const hexDigit = "0123456789abcdef"
 // String returns the string form of the IP address ip: dotted decimal
 // for an IPv4 address, RFC 5952 form for IPv6, "<nil>" for an empty
 // ip and "?" followed by hexadecimal for a wrong length.
-func (ip ref[IP]) String() string {
+func (ip ref[IP] /*gbc:value*/) String() string {
 	if len(ip) == 0 {
 		return "<nil>"
 	}

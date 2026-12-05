@@ -351,7 +351,13 @@ func (t *translator) genSignatures(f *ast.File) {
 				ok = false
 			}
 			if ok && m != mOwned {
-				t.replaceNode(fl.Type, t.paramType(m, ty))
+				text := t.paramType(m, ty)
+				if _, ptr := ty.(*types.Pointer); !ptr && m == mRef {
+					// a Go value receiver: in the value's method set for
+					// fmt's String and Error (types.Func.GoValue)
+					text += " /*gbc:value*/"
+				}
+				t.replaceNode(fl.Type, text)
 			}
 		}
 		t.genFields(fd.Type.Params)
