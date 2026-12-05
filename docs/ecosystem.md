@@ -145,6 +145,35 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M68 re-run (borrowing structs)
+
+Run of 2026-12-05, after M68 T1-T7 (docs/design/0052: empty views,
+definite initialization, borrowing structs across functions, hoisted and
+maybe-owned fields, `*S[a]` boxes, `I[a]` interface values), 57 packages
+in 28 modules; `ecosystem/manifest.txt` was rewritten from it
+(`-update-ecosystem`) and `make ecosystem` is green against it.
+
+One package changed status: `github.com/go-logfmt/logfmt` moved from
+`blocked:borrowing-struct` to `needs-hints` (it passes the
+borrowing-struct gate; its tests stay `tests:blocked:borrowing-struct`).
+The other seven `blocked:borrowing-struct` packages (`yaml.v3`,
+`blackfriday/v2`, `x/mod/modfile`, `x/mod/zip`, `btree`, `go-md2man/v2`
+and its `md2man`) keep that first blocker, with fewer errors behind
+it. The translator's rejections of the class, against the baseline run
+(main 616b9f6, before M68):
+
+| Blocker | Before (packages / errors) | After |
+|---|---|---|
+| borrowing-struct | 16 / 650 | 15 / 281 |
+| owns-and-borrows | 9 / 41 | 5 / 10 |
+
+Before M68 the class was mostly 374 "literal leaves F unset" (nil slice
+fields: decision 1) and 310 "passed to or returned from a function"
+(decision 3). The remaining sites were not re-classified in this run;
+0052's reading of the corpus puts linked nodes (`blackfriday.Node`,
+`btree`: M74) and aliasing stores that need a clone (`yaml.v3`'s token
+values) out of its scope.
+
 ## M61 re-run (translator corpus gaps)
 
 Run of 2026-12-05, after M61 T1-T8 (docs/design/0043) rebased onto

@@ -114,7 +114,7 @@ github.com/cpuguy83/go-md2man/v2 blocked:borrowing-struct tests:none
 github.com/cpuguy83/go-md2man/v2/md2man blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/go-logfmt/logfmt v0.6.1
-github.com/go-logfmt/logfmt blocked:borrowing-struct tests:blocked:borrowing-struct
+github.com/go-logfmt/logfmt needs-hints tests:blocked:borrowing-struct
 
 # github.com/bmatcuk/doublestar/v4 v4.10.7
 github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:global-mutation

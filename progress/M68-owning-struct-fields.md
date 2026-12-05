@@ -8,7 +8,9 @@
 - T5 done: the translator emits maybe/mutmaybe fields where hoisting does not apply (image's `Pix`).
 - T6 done: `*S[a]` boxes of borrowing structs in types and checker; the translator emits box fields (`lx *Lexer[a]`).
 - T7 done: `I[a]` / `I[_]` interface values in types and checker (destruction uses the loans); the translator emits `I[_]` for single interface results and `var x I` locals receiving `&S{...}`. Fixed a T6 use after free: a box's destruction was not a use of its loans.
-- Next: T8 (corpus re-run, manifest, docs).
+- T8 done: survey table complete for decisions 1-6; corpus re-run (logfmt past the gate; borrowing-struct 650 -> 281 errors), manifest rewritten, docs/ecosystem.md M68 section; `make ecosystem` green.
+- Plan change approved (delegated): self-referential slice fields as offsets (0052 decision 7). Next: T9 (translator offsets), then T10 (re-measure) and T11 (flate's pointer fields: decide or record).
+- Coordinator: full `make check` on merge; sanitize was run for the T7 fixtures (no codegen/runtime change in T7/T8).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
@@ -34,6 +36,8 @@ T4 notes: the translator is unchanged by T4; binary's 88 -> 82 comes from main (
 T2 notes: csv passes the borrowing-struct gate (its 7 are later-gate: missing `bufio.Reader.ReadSlice`, `lastRecord` aliasing, nil views); binary's 3 are `type decoder coder` (2) and the owned+borrowed `d.buf` (T3); image's 35 are `&RGBA{...}` boxes returned into `Image` interfaces (T6/T7) and `Pix` owned+borrowed (T5); base32/ascii85 `&decoder{...}` returned as `io.Reader` (T7; the self-referential `d.out` is behind it).
 
 T3 notes: encoding/binary passes the borrowing-struct gate; its 88 are later gates (float32 and `math.Float32bits`, reflect setters, `sync.Map`, `io.ByteReader`, ranging over `*[]T` parameters, `slices.Grow`).
+
+Corpus after T7 (2026-12-05, `-update-ecosystem`, then `make ecosystem` green): `go-logfmt/logfmt` blocked:borrowing-struct -> needs-hints, nothing else changed status (7 packages still blocked:borrowing-struct: yaml.v3, blackfriday/v2, x/mod/modfile, x/mod/zip, btree, go-md2man/v2, md2man); blocker report borrowing-struct 15 packages / 281 errors, owns-and-borrows 5 / 10.
 
 Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report borrowing-struct 16 packages / 650 errors (unique: 374 "literal leaves F unset", 310 "passed to or returned from a function", 85 "used as a type here", 40 "both owns and borrows", 29 interfaces, 20 slices).
 
@@ -109,3 +113,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - `*S[a]` in types (Borrows/Lifetimes through boxes, field lifetimes required, owned interfaces rejected), checker unchanged beyond that (one loan set per box, verified on multi-lifetime probes); translator box fields (boxfields.go) with a fixpoint; GBC-syntax run/fail fixtures, adversarial cases, translate run/fail fixtures, Go fail fixture.
 ### Session: 2026-12-05, implementation (T7)
 - `I[a]`/`I[_]` in types (iface.go, check.go, types.go): parsing, borrowing, identity, conversions in and out, assertions; destruction of `I[a]` and of borrowing boxes uses the loans (fixes a T6 use after free); borrow note naming the destruction. Translator `ifaceresults.go`; unset maybe fields in literals are zero. GBC-syntax run/fail fixtures, four adversarial cases, translate run/fail fixtures, two Go fail fixtures. Survey: image 26 -> 2, base32/ascii85 past the gate.
+### Session: 2026-12-05, implementation (T8) and planning (delegated)
+- Plan change request for self-referential fields approved (0052 decision 7, tasks T9-T11). Corpus re-run and manifest rewrite, docs/ecosystem.md M68 section, `make ecosystem` green.

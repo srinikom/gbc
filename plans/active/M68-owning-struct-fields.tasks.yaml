@@ -129,9 +129,13 @@ tasks:
       - "progress table of first-gate diagnostics per surveyed package after each task"
       - "make ecosystem green against the rewritten manifest; docs/ecosystem.md M68 section"
       - "0052 Status: implemented; docs/limitations.md, docs/testing.md updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-05
+    evidence:
+      - "progress survey table has a column per task, baseline to T7 (Go 1.26.2 purego sources, gbc check, first-gate total / borrowing-struct): image 77/76 -> 2/1, encoding/binary 6/6 -> 82/0, encoding/csv 7/7 -> 7/0, base32 2/2 -> 10/0, ascii85 2/2 -> 5/0 (all past the gate), flate 15/14 -> 14/13 and lzw 6/6 -> 5/5 (self-referential: plan change T9-T11)"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_REPORT=... go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -update-ecosystem: ok (134.1s); manifest: go-logfmt/logfmt blocked:borrowing-struct -> needs-hints, nothing else changed; blocker report borrowing-struct 16 packages / 650 errors -> 15 / 281, owns-and-borrows 9 / 41 -> 5 / 10; then make ecosystem: ok (79.5s) against the rewritten manifest; docs/ecosystem.md 'M68 re-run (borrowing structs)'"
+      - "0052 Status: decisions 1-6 implemented (M68 T1-T7), T1-T7 implementation notes; decision 7 (the approved plan change) accepted, not implemented (T9). docs/limitations.md (I[a] and box/interface translator shapes), docs/gbc-syntax.md (I[a] row), docs/testing.md counts recounted in T7 (commit 37d61ef); full make check: coordinator, on merge"
   - id: T9
     description: "Translator: a slice field only ever assigned sub-slices of an array field of the same struct value (s.f = s.g[lo:hi], s.f = s.f[lo:hi], unset or nil) and never appended to, kept as a header beyond a statement, three-index sliced or compared with nil becomes an offset pair into that array (0052 decision 7, plan change 2026-12-05)"
     deps: [T7]
