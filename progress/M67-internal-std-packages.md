@@ -1,6 +1,8 @@
 # Progress: M67-internal-std-packages
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d54fcd5; plan in plans/done/ with a retrospective.
+
 - All tasks T1-T5 done (2026-12-05). Left for the coordinator: full `make check` on the merged tree, and the close-out (retrospective, move to plans/done).
 - Mechanism in place: consumer plans add an internal package by writing it under `stdlib/gosrc/<path>` (importing others as `gbc/stdlib/gosrc/<path>`), adding it to `stdlib/lower` Packages and `internal/translate/stdsig.go` stdPkgs, and running `go run ./stdlib/lower` (twice for a new package: the lower tool embeds the library it was built with).
 
@@ -39,3 +41,4 @@
 - T3 (3b24185): internal/godebugs, internal/godebug (extern getenv in runtime/gbc_std.h); Go unit tests.
 - T4 (c837f53): internal/saferio, crypto/internal/{boring,fips140,fips140only}; driver tests over testdata/stdprobe library packages; limitations.
 - T5: docs/testing.md; checks (fmt, vet, roadmap, stdcov, translate/stdlib/driver subsets, sanitize) green. Commits were split per task from one working tree; the tests ran on the final tree.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

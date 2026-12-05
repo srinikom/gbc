@@ -1,8 +1,9 @@
 ---
 id: M69-complex-numbers
 title: Complex numbers and math/cmplx
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 61
 summary: complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx
@@ -28,6 +29,15 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 1
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
+- **Shipped:** `complex128` as a Copy type over C99 `double _Complex` with Go's multiplication formula and division algorithm, imaginary literals, constant folding, `complex`/`real`/`imag` (T1, 0053); Go input fixtures and arithmetic differential test (T2); fmt verbs (T3); `strconv.FormatComplex`/`ParseComplex` (T4); `math/cmplx` and math's hyperbolic functions, `Log1p`, `Expm1`, `Sincos` from Go's source (T5); docs and coverage (T6).
+- **Results:** arithmetic bit-identical to Go (Inf, NaN, signed zeros); fmt over 1428 directives x 8 values; FuzzComplexStrconv 120 s clean; math/cmplx within 1e-12 relative (76% bit-identical, rest from libm's elementary functions); stdcov: math/cmplx 27/27, math 33 -> 42, strconv 15 -> 17. Full test suite green at 5147014 and d54fcd5; sanitize green for the complex fixtures and differential tests (d54fcd5).
+- **Deviation from the human's review:** no `complex64` (GBC has no `float32`; Go input using either is rejected with a precise message).
+- **Follow-ups:** `float32`/`complex64`; untyped constants in non-constant shifts typed as int (translator bug, worked around in expm1.go); `%b`/`%x` on complex; `reflect.Value.Complex`; `print` of complex uses the pre-1.25 float format.
+- Commits: `git log --grep '^M69'`.
 
 ## Goal
 GBC has no complex types: `math/cmplx` fails on `complex128`,

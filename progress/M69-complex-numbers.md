@@ -1,6 +1,8 @@
 # Progress: M69-complex-numbers
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d54fcd5; plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation; design 0053 accepted (delegated).
 - T1 done (language core: checker, codegen, runtime; GBC-syntax fixtures).
 - T2 done (Go input fixtures, arithmetic differential test).
@@ -40,3 +42,4 @@
 - T4: strconv FormatComplex/ParseComplex (Go's ctoa/atoc with a readFloat prefix scanner), differential test, FuzzComplexStrconv (126k execs clean); sanitize ok.
 - T5: math/cmplx (Go's source, unchanged) and math's hyperbolic functions, Log1p, Expm1 (Go's source; expm1.go types one shifted constant) lowered; Sincos; TestComplexDifferentialCmplx (7442 lines, 76% bit-identical, rest within 1e-12); testdata/run/cmplx (gocompat); sanitize ok. Bug found, not fixed: GBC's checker gives an untyped constant in a non-constant shift type int instead of its context's type (Go: `0x3ff0000000000000 - (0x20000000000000 >> uint(k))` passed as uint64).
 - T6: limitations, gbc_vs_go, README, testing counts, 0038 note, 0053 Status implemented; stdcov regenerated (in T5).
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

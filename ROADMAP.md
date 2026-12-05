@@ -6,9 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M67-internal-std-packages](plans/active/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; approved 2026-12-05)_
 - [M68-owning-struct-fields](plans/active/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(3/8 tasks done; approved 2026-12-05)_
-- [M69-complex-numbers](plans/active/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; approved 2026-12-05)_
 
 ## Queued
 
@@ -98,6 +96,8 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M50-go-module-dependencies](plans/done/M50-go-module-dependencies.md): Go module dependencies and an ecosystem corpus. Go-source mode builds programs that require third-party modules: go.mod requires resolved through the module cache, dependencies translated read-only with hints files, only reachable code compiled, and a pinned corpus of popular modules measuring how much of the Go ecosystem compiles (0040 decisions 6 and 8) _(15/15 tasks done; shipped 2026-12-04)_
 - [M52-gbc-test](plans/done/M52-gbc-test.md): gbc test for Go test files. gbc test runs a Go package's _test.go files (Test, Example and Benchmark functions) under GBC, with a testing package in the standard library, so a project's own tests are the compatibility evidence (0040 Q9) _(13/13 tasks done; shipped 2026-12-04)_
 - [M53-retire-gbc-syntax](plans/done/M53-retire-gbc-syntax.md): Retire GBC syntax as an input language. Go plus //gbc: directives becomes the only user language; the standard library is converted to Go with directives where the directive set allows, GBC syntax remains only in gbc-tagged escape-hatch files, and the checker's own fixtures get a decided home (0040 review Q2) _(8/8 tasks done; shipped 2026-12-04)_
+- [M67-internal-std-packages](plans/done/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; shipped 2026-12-05)_
+- [M69-complex-numbers](plans/done/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; shipped 2026-12-05)_
 
 ## Dropped
 
