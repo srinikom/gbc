@@ -50,7 +50,14 @@ tasks:
       - "differential test against Go: FormatComplex over formats, precisions and bitSizes; ParseComplex over valid and invalid inputs (errors printed), round trips"
       - "fuzz target comparing ParseComplex/FormatComplex with Go (seed corpus in the test run)"
       - "docs/design/0014 lists the new functions"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/strconv/complex.go: FormatComplex (Go's ctoa: bitSize 64/128, '+' inserted before an unsigned imaginary part) and ParseComplex (Go's atoc over index ranges instead of reslicing; floatPrefix = Go's parseFloatPrefix: specialPrefix (Go's special) and readFloatPrefix (Go's readFloat scanner), then ParseFloat on the prefix; NumError{Func: ParseComplex, Num: s} with ErrSyntax, or ErrRange with ±Inf parts); lowered (stdlib/_src/strconv/complex.go), TestLoweredCurrent ok"
+      - "TestComplexDifferentialStrconv: 73 inputs (Go's atoc test cases and more: parentheses, signs, Inf/Infinity/NaN in any case, '+NaNi', '++', underscores, hex mantissas, missing exponents, spaces, float32 and float64 range errors) parsed with bitSize 128 and 64 (value, error text, errors.Is ErrSyntax/ErrRange); FormatComplex of 11 values incl. -0, Inf, NaN, subnormals and float32 extremes x formats e E f g G b x precisions -1 0 3 17 x bitSize 128/64; round trips FormatComplex -> ParseComplex: PASS, equal to go run"
+      - "FuzzComplexStrconv (coprocess, Go's strconv as the oracle): seed corpus PASS in the normal test run; go test ./internal/driver -run '^$' -fuzz FuzzComplexStrconv -fuzztime 120s: 125896 execs, no failure"
+      - "make sanitize RUN='TestComplexDifferentialStrconv|FuzzComplexStrconv': ok. 0014 lists FormatComplex/ParseComplex. go vet ./..., gofmt. Full make check: coordinator, on merge"
   - id: T5
     description: "math functions for math/cmplx (Sinh, Cosh, Tanh, Asinh, Acosh, Atanh, Sincos, Log1p, Expm1) and math/cmplx lowered from Go's source (0053 decision 11)"
     deps: [T2, T3]
