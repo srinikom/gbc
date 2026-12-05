@@ -96,6 +96,27 @@ items: [ROADMAP.md](../ROADMAP.md).
   Also, `//gbc:result borrows(s)` with `s *[]int` reports that `*s` is
   not data of `s`.
 
+  Found verifying the design docs' examples (M53 T8), not fixed:
+  * `[]int(nil)` is rejected ("use of untyped nil");
+  * value receivers on a named slice type (`func (s byAge) Len() int`,
+    Go's `sort.Sort` idiom) lower to `view[...]` receivers, which GBC
+    rejects; pointer receivers work;
+  * `for _, x := range xs` over `[]T` does not make `T` inferred
+    `copyable` (`return xs[0]` does);
+  * `%T` of a pointer prints the inferred `ref[main.P]` where Go prints
+    `*main.P`, with no directive acknowledging the difference;
+  * `//gbc:clone` above `part := s[:2]` has no effect unless `part` is
+    appended to later, and is not reported stale; `//gbc:move` on `t :=
+    s` where `s` is a parameter inferred `ref` copies, without an error
+    or a stale warning (pin `//gbc:param s=own` to move);
+  * `go f(1, 2)` of a variadic `f` is reported as "too many arguments in
+    call to f (have 2, want 1)";
+  * a `//gbc:guards` mutex that is never locked is reported as
+    "sync.Mutex is not supported";
+  * `gbc run prog.go arg` reads `arg` as another input file (Go and GBC
+    input alike): `gbc run` cannot pass arguments to the program, so
+    build it and run the executable.
+
 * Go source mode, found converting the run fixtures (M53 T6 wave 2a;
   those fixtures stay in `testdata/gbcsyntax/run` or in GBC syntax):
   no directive pins a value receiver `own` (`//gbc:recv` takes `ref` or
