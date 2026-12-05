@@ -31,8 +31,8 @@ func main() {
 	//gbc:shared // CANNOT "//gbc:shared: applies to the declaration of one variable with a value"
 	u, v := 1, 2
 
-	//gbc:shared // CANNOT "//gbc:shared: n is not a map or slice"
-	n := 3
+	//gbc:shared // CANNOT "//gbc:shared: n is not a map, slice or Copy value"
+	n := "three"
 
 	//gbc:shared // CANNOT "//gbc:shared: nd is a pointer: put //gbc:shared above type Node instead"
 	nd := &Node{}

@@ -61,12 +61,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   it changes while other code also uses it (Go shares it; GBC copies it
   into the owning closure), unless it is an integer or bool (`int`,
   `int64`, `int32`, `uint`, `uint64`, `uint32`, `bool`), which is shared
-  as an atomic since M56 (0046). Still rejected: other Copy types (no
-  directive shares them yet; a `//gbc:shared sync` struct captured by
-  two closures fails with "cannot clone value of type guard[...]"), and
-  a shared integer or bool whose address is taken, that is assigned
-  together with other values, in a `range` clause or a `select` case,
-  that is a parameter or declared together with other variables, or
+  as an atomic since M56 (0046); other Copy types are shared with
+  `//gbc:shared` on the declaration (`arc[mutex[T]]`, locked per
+  statement). Still rejected: other Copy types without the directive; a
+  `//gbc:shared sync` struct pointer captured by two closures ("cannot
+  clone value of type guard[...]"); a shared variable whose address is
+  taken (also of a field or element), that is sliced, assigned together
+  with other values, in a `range` clause or a `select` case, changed in
+  a condition, or used twice in a `for` post or `if`/`switch` init
+  statement that changes it; a parameter or a variable declared
+  together with others; one
   that a returned iterator captures. Before 2026-12-04 these programs
   compiled and printed other values.
 * Go input cannot state these GBC constructs, so programs that need

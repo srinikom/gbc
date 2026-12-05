@@ -476,7 +476,7 @@ func main() {
   ```
 
   A captured variable of another Copy type (a float, a struct) in that
-  situation is rejected:
+  situation is rejected without a directive:
 
   ```go
   x := 0.5
@@ -486,8 +486,14 @@ func main() {
   ```
 
   ```
-  main.go:7:26: error[translate]: cannot translate: x is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 9): Go shares the variable, GBC would give the literal its own copy; keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)
+  main.go:7:26: error[translate]: cannot translate: x is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 9): Go shares the variable, GBC would give the literal its own copy; mark the variable //gbc:shared to share it (a statement that changes it then locks it), keep it inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)
   ```
+
+  With `//gbc:shared` above `x := 0.5` the program prints `1` as Go
+  does: `x` becomes `arc[mutex[float64]]`, a statement that changes it
+  holds the lock, reads take a copy under it (`-explain` lists the
+  directive: a statement holding the lock that calls code using `x`
+  again panics).
 
   A closure that keeps the variable to itself (a generator's counter)
   is accepted.

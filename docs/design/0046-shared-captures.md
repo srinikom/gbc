@@ -76,17 +76,22 @@ calls, the test reads the count afterwards).
    array or struct of Copy fields, a small integer (`int8`, `uint16`,
    ...) or a named type, the rejection stays and names the directive.
    `//gbc:shared` on the variable's declaration makes it
-   `arc[mutex[T]]`: each statement that uses it locks it once
-   (`_g := n.LockChecked()`, the statement with `n` replaced by `(*_g)`,
-   `_g.Unlock()`); a use where no statement can hold the guard (a `for`
-   condition or post statement, the right operand of `&&`/`||`) locks
-   for that expression only. The lock is a class 2 difference (0040),
-   listed by `-explain`: a statement that uses the variable and calls
-   code that uses it again panics (`LockChecked`), and a statement that
+   `arc[mutex[T]]`: a statement that changes it locks it once
+   (`_g_x := x.LockChecked()`, the statement with `x` replaced by
+   `(*_g_x)`, `_g_x.Unlock()`); every other use reads a copy under the
+   lock through a generated helper (`_shared_T(&x)`), so a statement
+   that only reads holds nothing. A change where no statement can hold
+   the guard (a `for` post statement, an `if` or `switch` init) locks
+   for that one use; a change in a condition, tag or range clause is
+   rejected. The lock is a class 2 difference (0040), listed by
+   `-explain`: a statement that changes the variable and calls code
+   that uses it again panics (`LockChecked`), and a statement that
    blocks while holding it blocks the other goroutines that use it.
-   `//gbc:shared sync` means the same. On an integer or bool the
-   directive is accepted and decision 1 applies (no lock, nothing
-   listed). `//gbc:shared` on a map or slice keeps its meaning (0040
+   (Implementation, 2026-12-05: `//gbc:shared sync` stays a type
+   directive, an error on a variable as before; on an integer or bool
+   the directive changes nothing, since decision 1 already shares it,
+   and the stale-directive check reports it.) `//gbc:shared` on a map
+   or slice keeps its meaning (0040
    P5: `rc[cell[...]]` shared by `y := x` aliases); such a variable
    captured by a copying literal is out of scope here (it moves, as
    today).
@@ -97,8 +102,9 @@ calls, the test reads the count afterwards).
    GBC checker verifies Send and Sync on the generated program; the
    translator does not ask it to trust anything.
 5. **What is still rejected**, with the variable named:
-   * its address taken (`&n`): a pointer into the cell would outlive
-     the lock or bypass the atomic;
+   * its address taken (`&n`, also of a field or array element of a
+     locked variable), or a locked array sliced: a pointer into the
+     cell would outlive the lock or bypass the atomic;
    * an assignment of several values that includes it (`n, err = f()`),
      an assignment to it in a `range` clause or a `select` case;
    * a parameter, result, `range` or type-switch variable, or a
@@ -171,7 +177,9 @@ func counter() (*func(), *func() int) {
 ...
 	sum := arc(mutex(float64(0.0)))
 	_sum := clone(sum)
-	add := &func(x float64) { _g := _sum.LockChecked(); (*_g) += x; _g.Unlock() }
+	add := &func(x float64) { _g_sum := _sum.LockChecked(); (*_g_sum) += x; _g_sum.Unlock() }
+	...
+	fmt.Println(_shared_float64(&sum)) // a copy read under the lock
 ```
 
 ## Rejected examples
@@ -181,18 +189,26 @@ x := 0.5
 fs := []func(){func() { x *= 2 }}
 fs[0]()
 fmt.Println(x)
-// error[translate]: cannot translate: x is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 4): Go shares the variable, GBC would give the literal its own copy; mark it //gbc:shared to share it, ...
+// error[translate]: cannot translate: x is captured by a function literal that outlives its statement and is changed while code outside the literal also uses it (line 4): Go shares the variable, GBC would give the literal its own copy; mark the variable //gbc:shared to share it (a statement that changes it then locks it), ...
 
 n := 0
-f := func() { n++ }
-go f2(f)
-p := &n // error: n is shared with a closure (it becomes arc[atomic.Int64]): its address cannot be taken
+fs := []func(){func() { n++ }}
+fs[0]()
+p := &n
+// error[translate]: cannot translate: n is captured by a function literal that outlives its statement and changed while other code uses it; GBC shares it as arc[atomic.Int64], but its address is taken here (a pointer would bypass the atomic): pass or store the value instead
 
 //gbc:shared
 total := 0.0
 add := func(x float64) { total += x }
 fs := []func(float64){add}
 total = total + apply(fs[0]) // compiles; panics at run time if apply calls fs[0] (relock), a listed divergence
+
+//gbc:shared
+p := point{}
+fs := []func(){func() { p.x++ }}
+for p.grow() { // grow has a pointer receiver
+}
+// error[translate]: cannot translate: p is shared (//gbc:shared, arc[mutex[point]]) and changed in a condition, tag or range clause here: change it in a statement of its own
 ```
 
 ## Ownership invariants

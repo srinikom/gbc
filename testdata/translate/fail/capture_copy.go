@@ -67,10 +67,10 @@ func goroutine() {
 	fmt.Println(m)
 }
 
-func nested() func() func() float32 {
-	count := float32(0)
-	return func() func() float32 {
-		return func() float32 {
+func nested() func() func() float64 {
+	count := float64(0)
+	return func() func() float64 {
+		return func() float64 {
 			count++ // CANNOT "count is captured by a function literal created inside another function literal (each call creates one) and changed in it"
 			return count
 		}

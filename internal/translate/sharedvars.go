@@ -33,6 +33,7 @@ func (t *translator) planSharedVars() {
 	t.sharedVars = map[*types.Var]*ast.Ident{}
 	t.sharedInits = map[ast.Expr]bool{}
 	t.sharedAliases = map[ast.Expr]bool{}
+	t.sharedDirVars = map[*types.Var]ast.Stmt{}
 	for i, d := range t.directives {
 		if d.Name != "shared" {
 			continue
@@ -43,16 +44,15 @@ func (t *translator) planSharedVars() {
 		}
 		t.dirUsed[i] = true
 		lhs, rhs := defines(st)
-		if len(lhs) != 1 || len(rhs) != 1 {
-			t.dirErrorf(d, "applies to the declaration of one variable with a value (x := ... or var x = ...)")
-			continue
-		}
-		id, _ := lhs[0].(*ast.Ident)
 		var v *types.Var
-		if id != nil {
-			v, _ = t.info.Defs[id].(*types.Var)
+		var id *ast.Ident
+		if len(lhs) == 1 && len(rhs) <= 1 {
+			id, _ = lhs[0].(*ast.Ident)
+			if id != nil {
+				v, _ = t.info.Defs[id].(*types.Var)
+			}
 		}
-		if v == nil {
+		if v == nil || len(rhs) == 0 && !isCopy(v.Type()) {
 			t.dirErrorf(d, "applies to the declaration of one variable with a value (x := ... or var x = ...)")
 			continue
 		}
@@ -62,11 +62,17 @@ func (t *translator) planSharedVars() {
 			if n, ok := u.Elem().(*types.Named); ok && n.Obj().Pkg() == t.pkg {
 				t.dirErrorf(d, "%s is a pointer: put //gbc:shared above type %s instead", id.Name, n.Obj().Name())
 			} else {
-				t.dirErrorf(d, "%s is not a map or slice", id.Name)
+				t.dirErrorf(d, "%s is not a map, slice or Copy value", id.Name)
 			}
 			continue
 		default:
-			t.dirErrorf(d, "%s is not a map or slice", id.Name)
+			if isCopy(v.Type()) {
+				// a variable shared with closures and goroutines (M56,
+				// 0046 decision 3; sharedcaptures.go)
+				t.sharedDirVars[v] = st
+				continue
+			}
+			t.dirErrorf(d, "%s is not a map, slice or Copy value", id.Name)
 			continue
 		}
 		t.sharedVars[v] = id

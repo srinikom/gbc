@@ -163,7 +163,7 @@ func (t *translator) checkCaptureCopies(lit *ast.FuncLit) []*types.Var {
 		if !writes || other == nil {
 			continue
 		}
-		const fix = "keep the variable inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)"
+		const fix = "mark the variable //gbc:shared to share it (a statement that changes it then locks it), keep it inside the literal, pass it to the code that needs it, or write this code in a //go:build gbc file (docs/limitations.md)"
 		out = append(out, v)
 		if inside(other, lit) {
 			where := "in a loop"

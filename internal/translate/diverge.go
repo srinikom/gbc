@@ -19,7 +19,12 @@ func (t *translator) divergences() []Diag {
 		case "take":
 			msg = "moves the value out and leaves the place zero, where Go keeps it there"
 		case "shared":
-			if _, ok := d.Node.(*ast.TypeSpec); !ok {
+			if sc := t.sharedCapOf(d.Node); sc != nil {
+				if !sc.locked {
+					continue // an atomic behaves as Go's variable (0046 decision 1)
+				}
+				msg = "the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock"
+			} else if _, ok := d.Node.(*ast.TypeSpec); !ok {
 				msg = "the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes"
 			} else if len(d.Args) > 0 && strings.Contains(strings.Join(d.Args, " "), "sync") {
 				msg = "pointers are counted and locked (arc[mutex[T]]): a statement that locks the value again panics, where Go does not lock"

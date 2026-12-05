@@ -1,0 +1,4 @@
+floats 3.77
+points {6 30} 36
+goroutines [9 2 3] 14
+panics 3

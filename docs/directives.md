@@ -38,6 +38,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:move` | statement | The values the statement assigns or passes to owned parameters move, as in GBC, where Go copies a string or struct: a later use is "use of moved value", not repaired with a copy. Never reported stale. | no (stricter) |
 | `//gbc:shared` | type | `*T` becomes `rc[cell[T]]`: shared owners, run-time borrow checks (the `-rc` flag, per type). | yes |
 | `//gbc:shared` | `x := ...` or `var x = ...` of a map or slice | The value becomes `rc[cell[...]]`, shared by `y := x` copies in the same function; each statement borrows it at run time (a conflicting write panics). Use it only by index, slice, range or as a call argument. | yes |
+| `//gbc:shared` | `x := ...` or `var x T` of another Copy type (float, struct, array) | The variable becomes `arc[mutex[T]]`, shared with the closures and goroutines that capture it (each owning closure gets a handle); a statement that changes it locks it, reads copy it under the lock (re-locking in the same goroutine panics). Integers and bools need no directive: they are shared as atomics. | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
 | `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. | yes |
 | `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. On a generic type the lifetimes follow the type parameters (0045). | no |
@@ -353,6 +354,34 @@ main.go:28:14: error[translate]: cannot translate: st.hits is guarded by mu (//g
 
 `row` and `grid` are one `rc[cell[[]int]]`: the program prints
 `[7 7 7 7]`, as Go does.
+
+### A variable shared with closures: `//gbc:shared` on a captured variable
+
+A closure that outlives its statement (returned, stored, started with
+`go`) owns what it captures. Go shares a captured variable with the
+function and the other closures; GBC does the same for integers and
+bools without a directive (they become atomics behind a counted handle)
+and, with `//gbc:shared`, for other Copy types:
+
+```go
+func meter() (func(float64), func() float64) {
+	//gbc:shared
+	total := 0.0
+	calls := 0 // an integer: shared without a directive
+	add := func(x float64) { total += x; calls++ }
+	avg := func() float64 { return total / float64(calls) }
+	return add, avg
+}
+```
+
+`total` becomes `arc[mutex[float64]]`: `add` locks it for its statement,
+`avg` reads a copy under the lock. Without the directive the program is
+rejected ("total is captured by a function literal that outlives its
+statement and is changed while code outside the literal also uses it
+... mark the variable //gbc:shared to share it"). `gbc build -explain`
+lists the directive: a statement that holds the lock and calls code
+using the variable again panics, and other goroutines wait for the
+statement (docs/design/0046-shared-captures.md).
 
 ### Borrowing structs: `//gbc:borrows`
 

@@ -26,7 +26,17 @@ tasks:
       - "a fail fixture: //gbc:shared variable whose address is taken; a capture-copy case without the directive whose message names //gbc:shared"
       - "TestExplainDivergences (or a new case) shows the lock wording for a variable"
       - "make tsan RUN for the goroutine fixture clean; gofmt, go vet ./..., roadmap check, go test ./internal/translate and the affected driver tests green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/sharedlocked.go (per-statement LockChecked guards for statements that change the variable, a generated _shared_T(&h) copy helper for every other use, temporary guard for a lone change in a for post or if/switch init, change in a condition rejected); sharedvars.go accepts //gbc:shared on Copy locals (also var x T without a value); sharedcaptures.go plans directive variables whether or not the capture-copy rule rejects them, rejects &field/&element and slicing of locked variables; capture-copy message names //gbc:shared; diverge.go lists the lock wording, nothing for atomics"
+      - "decided while implementing (Progress Decisions): //gbc:shared sync stays an error on a variable (validator unchanged, directives_bad fixture unchanged); on an int/bool the directive is reported stale (inference already shares it); reads take a copy under the lock instead of holding the guard, so read-only statements cannot relock"
+      - "testdata/run/shared_capture_locked.go (// gocompat: float64 counter pair plus an inferred int, a struct with value and pointer methods under an if and a for condition, a [3]int8 written by three goroutines and wg.Go and ranged, a float64 closure panicking while its statement holds the lock): go test ./internal/driver -run 'TestRunFixtures/shared_capture|TestGoCompat/shared_capture' PASS; make tsan RUN='TestRunFixtures/shared_capture_locked' ok; make sanitize RUN='TestRunFixtures/shared_capture_locked' ok"
+      - "testdata/translate/shared_locked.go (+ goldens): TestTranslateRun/shared_locked, TestTranslateReport/shared_locked PASS"
+      - "testdata/translate/fail/shared_capture_locked.go (&p.y, a[:], p.grow() in a for condition, f = f + 1 as a for post, a float without the directive naming //gbc:shared) and shared_vars_bad.go (n := \"three\": not a map, slice or Copy value): go test ./internal/translate -run TestTranslateFail PASS"
+      - "TestExplainDivergences: shared_capture_locked.go added, golden lists its four directives with the lock wording: PASS"
+      - "go test ./internal/gosrc (T1 tree): ok 400 s; gofmt clean; go vet ./internal/translate ./internal/gosrc clean; full go test ./internal/translate: PASS except the untracked T3 fixture (TestTranslateCorpus/run/shared_sync_captured, committed with T3); full make check: coordinator, on merge"
   - id: T3
     description: "Fix or record the bug: a pointer to a //gbc:shared sync struct captured by two closures, one of them stored (an owning closure), fails with \"cannot clone value of type guard[Counter]\" (0046 decision 7). If the cause is in the translator, fix it with a regression fixture; otherwise record it in docs/limitations.md and Progress."
     deps: []

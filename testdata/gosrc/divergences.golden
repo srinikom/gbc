@@ -19,6 +19,11 @@ weak_links.go:39:2: note[divergence]: //gbc:weak: the field does not keep its ob
 == shared_vars.go
 shared_vars.go:22:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes
 shared_vars.go:39:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes
+== shared_capture_locked.go
+shared_capture_locked.go:22:2: note[divergence]: //gbc:shared: the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock
+shared_capture_locked.go:31:2: note[divergence]: //gbc:shared: the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock
+shared_capture_locked.go:47:2: note[divergence]: //gbc:shared: the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock
+shared_capture_locked.go:70:2: note[divergence]: //gbc:shared: the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock
 == drop_sites.go
 drop_sites.go:14:1: note[divergence]: //gbc:drop: Drop is the destructor: it runs when the value is destroyed (at the end of its scope, on an early return, while a panic unwinds), where Go never calls it
 == move_sites.go
