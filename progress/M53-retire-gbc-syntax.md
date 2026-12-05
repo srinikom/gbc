@@ -2,7 +2,8 @@
 
 ## Current State  (rewritten each session)
 - Done: T1-T6. T6: fixtures in Go (waves 1, 2a, 2b); make check, sanitize and tsan green at 9249ed2.
-- T7 in progress: warning for untagged GBC syntax (step 1).
+- T7 done (step 1: warning[gbc-syntax], -gbc-syntax). Decision needed (human): step 2, the warning becoming an error, and when.
+- T8 in progress: docs rewrite (two worktree agents: user-facing docs; design-doc examples).
 - Open for a planning session (candidates for directives or inference, docs/limitations.md): consuming value receivers (//gbc:recv own), function types with borrowed parameters/results, //gbc:borrows and //gbc:result on generics, borrows of map entries, reference variables declared before assignment, guards held across statements, a pointer into a package-level variable returned; GBC-syntax pkgs run harness for pkgs/run/ownership; import errors without position in Go input. Fail files went from 100 to 118 by splitting (annotations conserved): confirm this meets "fixture counts unchanged".
 
 ## Decisions needed (human)
@@ -43,3 +44,4 @@
 - T4: wave 2 converted (a973aab, 361ed0b, c26edfd, 9873b1e). os was converted by a worktree agent (499ecfa, cherry-picked). context and bufio stay GBC (plan change, approved). Found and fixed a codegen bug in the C headers (2aaef2b). time: the converter dropped pointers from ref/mut receivers (caught by the signature diff and fixed before commit); nextStdChunk and tzsetParse restructured to avoid copying borrowed strings. make check green at 9873b1e, sanitize ok.
 - T6 wave 1 (worktree agent; cherry-picked 61a70f0, 3043ca4, dbcaef5, 4f5a812): harness on gosrc.Compile, gbcsyntax tree, plain-Go fixtures through the Go path, 12 fail fixtures re-baselined (P8). The agent had re-labelled the 48 annotations `translate` (the shown category); d00bf27 keeps the checker's category as an unprinted cause and restores move/borrow/send/type, so the fixtures still assert categories (requirements: "Assert the expected diagnostic category").
 - T6 waves 2a (run, worktree agent) and 2b (fail, worktree agent) cherry-picked (b09b2f9..141649b, 3d0ad93-equivalents up to 3687dff); conflicts in 0040/limitations/testing.md and gobuild_test.go resolved; SHAs cited in 0040 remapped to this branch. make check at d00bf27 had timed out (driver at 30m under load 19); at 9249ed2 with the machine quiet: green, driver 616s. T6 done.
+- T7 (c06d85d): deprecation warning for GBC syntax outside gbc-tagged files, silenced by -gbc-syntax; make check green. Step 2 left to the human.

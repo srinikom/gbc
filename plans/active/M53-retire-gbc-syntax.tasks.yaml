@@ -99,14 +99,21 @@ tasks:
     deps: [T3, T4, T5, T6]
     acceptance:
       - "fixtures for warning, silenced warning, and (step 2) error"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-04
-    evidence: []
+    evidence:
+      - "warning (step 1, c06d85d): a root-package file with GBC syntax outside a //go:build gbc file compiles with one warning[gbc-syntax] per file at its first GBC-only construct (translate.GBCSyntaxUses), pointing to //gbc: directives or a gbc-tagged twin; gbc check/build/run/emit-c/ir, -lang=auto and -lang=gbc; TestGBCSyntaxWarning (internal/gosrc): warning per file in file order (ref, &literal, mut), with and without -lang=gbc"
+      - "silenced warning: -gbc-syntax (TestGBCSyntaxWarning); none for a gbc-tagged file, for Go input with a gbc-tagged twin (testdata/gosrc/detect/mixed), or for GBC input in plain Go syntax; bench/run.sh and bench/translate.sh pass -gbc-syntax"
+      - "(step 2) error: not done; T7's description makes step 2 the human's call (a later task or milestone): decision needed, recorded in progress/M53"
+      - "docs: 0040 'Untagged GBC syntax is deprecated (M53 T7, step 1)', README, docs/limitations.md (root package only; not yet an error), docs/testing.md"
+      - "make check at c06d85d: green (rc=0, 2026-12-04)"
   - id: T8
     description: "Docs rewrite. README, gbc_vs_go.md, gbc_vs_rust.md, 0001 and the design docs' examples shown as Go + directives; GBC syntax documented only as the escape-hatch dialect."
     deps: [T7]
     acceptance:
       - "docs"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-04
     evidence: []
