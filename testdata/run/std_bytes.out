@@ -1,0 +1,12 @@
+line 0
+line 1
+line 2
+tail!é
+"line 0\n" <nil> 21
+21 0
+copy me
+8 <nil>
+13 <nil> from a reader 0
+["split" "these" "words"] split+these+words
+true 4 true
+GBC oinky oinky

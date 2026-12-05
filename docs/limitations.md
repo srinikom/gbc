@@ -326,6 +326,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Contains`/`Index` need basic element types. `unicode` tables follow the host Go's Unicode version when
   regenerated (`go run ./stdlib/unicode/gen`, then `go run
   ./stdlib/lower`).
+* Utility packages written in Go (M41, 0037 amendment): `bytes`
+  results are copies where Go's alias the argument (`Fields`, `Split`,
+  `Trim*`, `Cut*`, `Buffer.Bytes`, `Buffer.Next`), so writing through a
+  result does not change the argument or the buffer; `bytes.NewReader`
+  copies its slice; `Buffer` has no `ReadFrom`/`WriteTo` (`io.Copy` uses
+  `Read`/`Write`) and no `Lines`/`SplitSeq`/`FieldsSeq` iterators;
+  `Buffer` and `Reader` lock a mutex per call (they are safe for
+  concurrent use, Go's are not), and `Cap`/`Available` follow GBC's
+  growth, not Go's. Passing an untyped `nil` where a `bytes` function
+  takes a slice (`bytes.Replace(s, old, nil, n)`) is not translated;
+  pass `[]byte{}`.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

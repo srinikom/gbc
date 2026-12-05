@@ -7,8 +7,14 @@ tasks:
       - "TestLoweredCurrent clean with bytes in stdlib/lower's Packages"
       - "TestStdDifferentialBytes: every function on the strings corpus compared with Go's bytes"
       - "run fixture using Buffer with fmt.Fprintf and as an io.Reader/io.Writer"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/bytes (bytes.go, buffer.go, reader.go), lowered into stdlib/_src/bytes; bytes in stdlib/lower Packages (after io) and translate stdPkgs; go test ./stdlib/... (TestLoweredCurrent): ok"
+      - "TestStdDifferentialBytes (internal/driver/stdlib_godiff_test.go, new Go-source differential harness goDiffRun: gbc build with leak check vs go build, line by line): ok; every function on 148 corpus strings x 18 separators, Buffer through every read/write method plus fmt.Fprintf, io.ReadAll, io.Copy; Reader reads, runes, Seek, ReadAt, Reset"
+      - "run fixture testdata/run/std_bytes.go (gocompat; Buffer as fmt.Fprintf writer, io.Reader for io.ReadAll and io.Copy, io.Writer for io.Copy): TestRunFixtures/std_bytes, TestGoCompat, TestNoGCDependencies ok"
+      - "make sanitize RUN='TestRunFixtures/std_bytes|TestStdDifferentialBytes': ok; go test ./internal/translate: ok; gofmt -l empty; go vet ./... clean; roadmap check ok; full make check: coordinator, on merge"
   - id: T2
     description: "math/bits in stdlib/gosrc (UintSize, LeadingZeros*, TrailingZeros*, OnesCount*, RotateLeft*, Reverse*, ReverseBytes*, Len*, Add/Sub/Mul/Div 32/64)"
     deps: []

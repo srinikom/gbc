@@ -1,13 +1,16 @@
 # Progress: M41-utility-packages
 
 ## Current State  (rewritten each session)
-- Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten. Next: T1 (bytes).
+- Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
+- T1 (bytes) done. Next: T2 (math/bits).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
 - 2026-12-05 (planning, delegated by the human): packages written in Go under stdlib/gosrc and lowered by stdlib/lower; 0037 decisions 1-2 superseded (amendment).
 - 2026-12-05 (planning, delegated): flag values are Ptr[T] handles over arc[mutex[T]] shared by the set and the program; the translator lowers *p and XxxVar(&v, ...) and reports other uses (sound: no borrow of the value is handed out).
 - 2026-12-05 (planning, delegated): maps dropped (done in M38); task order follows the corpus (bytes, math/bits, base64/hex, regexp, sha256, rand, missing functions, flag, log, slog, fmt verbs, flips).
+- 2026-12-05 (T1): bytes.Buffer and bytes.Reader keep their state behind a mutex (//gbc:guards), so Read/Write take a shared receiver and &buf is an io.Reader/io.Writer as in Go (io's interfaces stay shared: os.Stdin and bufio wrappers need that).
+- 2026-12-05 (T1): Go-source differential tests (stdlib_godiff_test.go) compile one Go program with gbc and go build and compare outputs; the oracle is the same source.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -25,3 +28,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - 0037 amendment, plan moved to active, tasks rewritten for the stdlib/gosrc pipeline.
+
+### Session: 2026-12-05, implementation (T1)
+- bytes written in Go (adapted from Go's bytes); translator gaps met and worked around in the package: `copy` from a string, overlapping `copy` within one slice, reslicing past len (GBC slices cannot), `[]byte(s)` nested in a composite literal; untyped nil passed to a slice parameter in user code is not translated (documented in limitations).
