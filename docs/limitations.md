@@ -437,8 +437,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   from Go source (the same struct-to-interface limit; use `LogAttrs`).
   No `Handler` interface or custom handlers, `ReplaceAttr`, `AddSource`,
   `Default`/`SetDefault` or `LogValuer`; values of other types are
-  formatted with `%+v` and written by the JSON handler as strings
-  (Go: `json.Marshal`, e.g. an object for a struct).
+  formatted with `%+v` (the JSON handler writes them with
+  `json.Marshal`, M42 T6, encoded when the attribute is made rather than
+  when it is logged, so also for a text handler: a `MarshalJSON` method
+  runs then, and every program using slog links encoding/json).
   `regexp` (T4): no `io.RuneReader` methods (`MatchReader`,
   `FindReaderIndex`, `FindReaderSubmatchIndex`), `Copy`,
   `MarshalText`/`UnmarshalText`/`AppendText`. The []byte methods copy
@@ -449,14 +451,6 @@ items: [ROADMAP.md](../ROADMAP.md).
   searches are slower than Go's (docs/performance.md). `regexp/syntax`'s
   `Regexp` has no `Rune0`/`Sub0`, `Simplify` always returns a new tree,
   and `Equal` takes two non-nil trees.
-
-  `encoding/json` (M42 T4): encoding only so far (`Unmarshal` and
-  `Decoder`: T5). An empty slice is nil in GBC, so it is written as
-
-  formatted with `%+v` (the JSON handler writes them with
-  `json.Marshal`, M42 T6, encoded when the attribute is made rather than
-  when it is logged, so also for a text handler: a `MarshalJSON` method
-  runs then, and every program using slog links encoding/json).
   `encoding/json` (M42 T4, T5). An empty slice is nil in GBC, so it is written as
   `null` where Go writes `[]`; a nil pointer passed directly as the
   `any` argument (`json.Marshal(p)` with `p == nil`) panics with a nil
