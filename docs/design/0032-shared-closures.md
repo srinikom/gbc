@@ -110,67 +110,109 @@ Taken in the 2026-11-21 planning session.
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
-k := 2
-f := func(x int) int { return x * k }        // shared-callable
-g := func() int { return f(1) }
-h := func() int { return f(2) }
-fmt.Println(g(), h())                         // both hold shared borrows of f
-
-c := Container{mu: mutex(Guarded{m: map[string]int{}})}
-inc := func(name ref[string], n int) {       // captures c shared; Container is Sync
-	for range n {
-		c.inc(name)
-	}
+type Container struct {
+	mu       sync.Mutex //gbc:guards counters
+	counters map[string]int
 }
-var wg sync.WaitGroup
-wg.Go(func() { inc(&"a", 10000) })
-wg.Go(func() { inc(&"b", 10000) })
-wg.Wait()
 
-var fib func(n int) int
-fib = func(n int) int {
-	if n < 2 {
-		return n
-	}
-	return fib(n-1) + fib(n-2)
+func (c *Container) inc(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.counters[name]++
 }
-fmt.Println(fib(7))
 
-p := fmt.Println
-p("total:", 3, &name)
+func (c *Container) get(name string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.counters[name]
+}
+
+func main() {
+	k := 2
+	f := func(x int) int { return x * k } // shared-callable
+	g := func() int { return f(1) }
+	h := func() int { return f(2) }
+	fmt.Println(g(), h()) // both hold shared borrows of f
+
+	c := Container{counters: map[string]int{}}
+	inc := func(name string, n int) { // captures c shared; Container is Sync
+		for range n {
+			c.inc(name)
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { inc("a", 10000) })
+	wg.Go(func() { inc("b", 10000) })
+	wg.Wait()
+	fmt.Println(c.get("a"), c.get("b"))
+
+	var fib func(n int) int
+	fib = func(n int) int {
+		if n < 2 {
+			return n
+		}
+		return fib(n-1) + fib(n-2)
+	}
+	fmt.Println(fib(7))
+
+	name := "n"
+	p := fmt.Println
+	p("total:", 3, name)
+}
+```
+
+`gbc run` prints `2 4`, `10000 10000`, `13` and `total: 3 n`. In the
+inferred form (`gbc translate -emit-gbc`) `Container` holds `mu
+mutex[ContainerMuGuarded]`, the closures are unchanged, and the alias
+`p` of a named function is inlined (`fmt.Println("total:", 3, name)`,
+decision 7). A `fmt` value passed to a parameter is GBC's form only
+(the parameter type needs borrowed arguments), in the escape-hatch
+dialect (a `//go:build gbc` file):
+
+```go
+//go:build gbc
+
 logf := fmt.Printf
-run(logf)                                     // func run(log func(format ref[string], a ...ref[any]) (int, error))
+run(logf) // func run(log func(format ref[string], a ...ref[any]) (int, error))
 ```
 
 ## Rejected examples
 
+Go (`gbc check`; each in its own program):
+
 ```go
 total := 0
-add := func(x int) { total += x }             // captures total exclusively: not shared-callable
-wg.Go(func() { add(1) })                      // add is moved into the goroutine
-wg.Go(func() { add(2) })                      // error[move]: use of moved value: add
+add := func(x int) { total += x } // captures total exclusively: not shared-callable
+var wg sync.WaitGroup
+wg.Go(func() { add(1) })
+wg.Go(func() { add(2) })
+// main.go:13:8: error[translate]: cannot translate: add is used after it was moved (at line 12); the value has one owner in GBC (add //gbc:clone above line 12 to copy it)
 
-counts := map[string]rc[int]{}
+//gbc:shared
+counts := map[string]int{} // rc[cell[map[string]int]]
 read := func(k string) int { return len(counts) + len(k) } // shared-callable, but rc is not Sync
-wg.Go(func() { read("a") })                   // error[send]: wg.Go: the goroutine cannot call read, which captures counts (type map[string]rc[int]): rc handles are not thread-safe ...
+var wg sync.WaitGroup
+wg.Go(func() { read("a") })
+// main.go:13:8: error[translate]: cannot translate: wg.Go: the goroutine cannot call read, which captures counts (type rc[cell[map[string]int]]): rc handles are not thread-safe (their counts are not atomic); use arc[T]
 
 var f func() int
 f = func() int { return f() + 1 }
-f = other                                     // error: f is assigned again; recursive closures must be assigned once
-
-total := 0
-var walk func(n int)
-walk = func(n int) {
-	r := mut(total)
-	walk(n - 1)                               // error[borrow]: cannot call walk while total is borrowed
-	*r++
-}
+f = other
+// main.go:10:2: error[translate]: cannot translate: f is assigned again: a recursive closure must be assigned once (Go would call whatever f holds at the time)
 
 func apply(f func()) {
-	wg.Go(func() { f() })                     // error[send]: the goroutine cannot call f (type func()): its captures are not known here
-}                                             // (a func parameter may hold any closure; see 0010, M43)
+	var wg sync.WaitGroup
+	wg.Go(func() { f() }) // a func parameter may hold any closure; see 0010, M43
+	wg.Wait()
+}
+// main.go:7:8: error[translate]: cannot translate: wg.Go: the goroutine cannot call f (type func()): its captures are not known here, so they may not be safe to share between goroutines (only a local bound once to a function literal or a named function can be used)
 ```
+
+The recursive closure holding a borrow across its self-call is 0004's
+example (`cannot call walk while total is borrowed`).
 
 ## Ownership invariants
 

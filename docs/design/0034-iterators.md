@@ -76,17 +76,18 @@ Taken in the 2026-11-21 planning session (iterators in M38, own design).
 
 ## Accepted examples
 
-```go
-type List[T any] struct{ head *element[T] }
-type element[T any] struct {
-	next *element[T]
-	val  T
-}
+Go (since M53). A Go iterator yields copies, which the translator keeps
+as exact clones (implementation notes below):
 
-func (lst ref[List[T]]) All() iter.Seq[ref[T]] {
-	return func(yield func(ref[T]) bool) {
-		for e := &lst.head; *e != nil; e = &(*e).next {
-			if !yield(&(*e).val) {
+```go
+type List struct{ items []string }
+
+func (lst *List) Push(v string) { lst.items = append(lst.items, v) }
+
+func (lst *List) All() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, v := range lst.items {
+			if !yield(v) {
 				return
 			}
 		}
@@ -105,28 +106,99 @@ func genFib() iter.Seq[int] {
 	}
 }
 
+func main() {
+	var lst List
+	lst.Push("a")
+	lst.Push("bc")
+	total := 0
+	for v := range lst.All() {
+		total += len(v) // the body may write enclosing variables
+	}
+	fmt.Println(total) // 3
+	for n := range genFib() {
+		if n >= 10 {
+			break
+		}
+		fmt.Println(n) // 1 1 2 3 5 8
+	}
+	m := map[string]int{"b": 2, "a": 1}
+	keys := slices.Sorted(maps.Keys(m))
+	fmt.Println(keys) // [a b]
+}
+```
+
+`gbc translate -emit-gbc` prints the inferred form:
+
+```go
+func (lst ref[List]) All() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _i := range lst.items {
+			v := clone(lst.items[_i])
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+...
+	keys := slices.Sorted(maps.Keys(&m))
+```
+
+An iterator that lends its elements (`iter.Seq[ref[T]]`, decision 2)
+has no Go form: Go input cannot give a function type borrowed
+parameters (docs/limitations.md, "Go input cannot state these GBC
+constructs"). It is written in the escape-hatch dialect (a `//go:build
+gbc` file):
+
+```go
+//go:build gbc
+
+type List[T any] struct{ head *element[T] }
+type element[T any] struct {
+	next *element[T]
+	val  T
+}
+
+func (lst ref[List[T]]) All() iter.Seq[ref[T]] {
+	return func(yield func(ref[T]) bool) {
+		for e := &lst.head; *e != nil; e = &(*e).next {
+			if !yield(&(*e).val) {
+				return
+			}
+		}
+	}
+}
+
 total := 0
 for v := range lst.All() {
-	total += *v                 // the body may write enclosing variables
+	total += *v
 }
-for n := range genFib() {
-	if n >= 10 {
-		break
-	}
-	fmt.Println(n)
-}
-keys := slices.Sorted(maps.Keys(&m))
 ```
 
 ## Rejected examples
 
+Go (`gbc check`; each in its own program, `List` as above):
+
 ```go
-for v := range lst.All() {     // error[borrow]: cannot borrow lst as mutable because it is also borrowed as shared
-	lst.Push(*v)               // (reported at the range statement, where the body's closure is created)
+var lst List
+lst.Push("a")
+for v := range lst.All() { // reported at the range statement, where the body's closure is created
+	lst.Push(v)
 }
+// main.go:25:2: error[translate]: cannot translate: cannot borrow lst as mutable because it is also borrowed as shared; a view or borrow of lst is still used later (Go shares the data; copy the view with clone(...) or reorder)
 
 saved := func(int) bool { return true }
-seq := func(yield func(int) bool) { saved = yield } // error[lifetime]: cannot store a value borrowing from parameter yield behind captured variable saved
+seq := func(yield func(int) bool) { saved = yield }
+// main.go:7:46: error[translate]: cannot translate: cannot store a value borrowing from parameter yield behind captured variable saved: its type does not allow that lifetime
+```
+
+Returning an iterator over an owned parameter is rejected only in the
+escape-hatch dialect; Go input borrows the parameter instead (`func
+each(xs []int) iter.Seq[int]` lowers to `func each(xs view[int])
+iter.Seq[int]`):
+
+```go
+//go:build gbc
 
 func leak(xs []int) iter.Seq[int] {
 	return func(yield func(int) bool) { ... xs ... } // error[lifetime]: cannot return a reference to xs: parameter xs is owned by this function and destroyed when it returns
