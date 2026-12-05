@@ -163,4 +163,5 @@ tasks:
       - "base64-encoding, sha256-hashes, command-line-flags, command-line-subcommands, logging, random-numbers, regular-expressions and string-formatting ok or shape in testdata/gobyexample/manifest.txt (make gobyexample)"
       - "docs updated; ecosystem blocker counts before and after recorded in progress"
     status: todo
-    evidence: []
+    evidence:
+      - "partial (T12 stays todo: T4 not done): Go by Example manifest flips for the packages done: base64-encoding ok, sha256-hashes ok, command-line-flags ok (args=-word=opt,-numb=7,-fork,-svar=flag,a1,a2), command-line-subcommands ok (args=foo,-enable,-name=joe,a1,a2), random-numbers shape, string-formatting shape (prints %p), logging shape (T10); GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/^(base64-encoding|command-line-flags|command-line-subcommands|random-numbers|sha256-hashes|string-formatting|regular-expressions|maps|logging)$': PASS (regular-expressions still rejected:M41, maps ok); stateful-goroutines stays rejected: not an M41 package (a goroutine started in a loop captures readOps, 'used after it was moved')"

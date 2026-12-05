@@ -25,7 +25,7 @@
 # no-main       no program to run (testing-and-benchmarking)
 arrays ok
 atomic-counters ok
-base64-encoding rejected:M41-utility-packages
+base64-encoding ok
 channel-buffering ok quick
 channel-directions ok quick
 channel-synchronization ok
@@ -33,8 +33,8 @@ channels ok quick
 closing-channels ok
 closures ok quick
 command-line-arguments ok flags=-clone args=a,b,c,d
-command-line-flags rejected:M41-utility-packages
-command-line-subcommands rejected:M41-utility-packages
+command-line-flags ok args=-word=opt,-numb=7,-fork,-svar=flag,a1,a2
+command-line-subcommands ok args=foo,-enable,-name=joe,a1,a2
 constants ok quick
 context rejected:M34-networking
 custom-errors ok
@@ -68,7 +68,7 @@ non-blocking-channel-operations ok
 number-parsing ok quick
 panic ok
 pointers shape
-random-numbers rejected:M41-utility-packages
+random-numbers shape
 range-over-built-in-types unordered
 range-over-channels ok
 range-over-iterators ok flags=-rc
@@ -78,14 +78,14 @@ recover ok quick
 recursion ok
 regular-expressions rejected:M41-utility-packages
 select ok
-sha256-hashes rejected:M41-utility-packages
+sha256-hashes ok
 signals ok signal=INT
 slices ok
 sorting ok quick
 sorting-by-functions ok
 spawning-processes shape
 stateful-goroutines rejected:M41-utility-packages
-string-formatting rejected:M41-utility-packages
+string-formatting shape
 string-functions ok
 strings-and-runes ok quick
 struct-embedding ok

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0037 amended, plan in `plans/active/`, tasks T1-T12 rewritten.
-- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T9 (log), T10 (log/slog), T11 (fmt %E %G %p) done. Next: T4 (regexp), then T12 (flips, docs, corpus).
+- T1 (bytes), T2 (math/bits), T3 (encoding/base64, hex), T5 (hash, crypto/sha256), T6 (math/rand, v2), T7 (missing functions), T8 (flag), T9 (log), T10 (log/slog), T11 (fmt %E %G %p) done. T4 (regexp) not done: blocked by size and by missing unicode tables (Blockers); T12 depends on it (Go by Example flips for the done packages are in; evidence partial).
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -28,7 +28,7 @@
 - (none)
 
 ## Blockers
-- (none)
+- T4 (regexp), 2026-12-05: not done; status todo. Tried lowering Go's regexp/syntax (1.26) as is: it lowers once (1) the inline storage Sub0/Rune0 is replaced by fresh slices (Sub = nil / []*Regexp{...}, Rune = []rune{r}), (2) the parser's free list becomes a count (nfree: numRegexp stays Go's), (3) `re.Rune = class; class = cleanClass(&re.Rune)` works on the local instead, (4) categoryAliases is computed in its initializer (no sync.Once global). It then needs unicode.RangeTable/Range16/Range32 and the Categories, Scripts, CategoryAliases, FoldCategory, FoldScript and Cn tables, which GBC's unicode does not have (its tables are encoded strings): a planning decision on adding Go's tables (about 8k lines of data) or a reduced \p{...}. After that, the regexp package itself (machine and backtracker caches, onepass) is unported. Not a soundness question; the remaining work is a session of its own.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -49,3 +49,4 @@
 - T11 (taken before T9-T10: independent and small): %E/%G and %p; operand-role markers in fmtCall were letters ('E' marked the %w operand), now constants.
 - T9: log matched Go first time once Sprint results were bound to variables (a call result cannot be borrowed in place in GBC syntax). Translator gap found: a slice literal passed to `...any` of a non-fmt function (log's Printf) is rejected ("interface values own a heap value"); documented in limitations.
 - T10: log/slog matched Go byte for byte on the differential program after GBC-syntax fixes (type-switch bindings are references; strconv.Append* are not in GBC's strconv; a method of a struct cannot take its own field by value while borrowed: openGroups made a function). Translator gap (decision needed, not soundness-critical): a struct value converted to an interface outside fmt (slog.Int(...) among Info's ...any) is rejected; Go copies the struct, so boxing a clone would be faithful only for structs without owned pointers.
+- T4 attempted (regexp/syntax lowering, see Blockers) and backed out; Go by Example flips for the done packages (T12 evidence, partial). stateful-goroutines still fails, on a translator limit outside M41 (loop goroutines capturing a variable used with atomic.AddUint64).
