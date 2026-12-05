@@ -95,7 +95,17 @@ tasks:
       - "run fixture (gocompat): []rune of ASCII, multibyte and invalid UTF-8, string of runes including invalid code points and surrogates, sub-slices, conversions of a borrowed string; leak check"
       - "fail fixture: []rune of a non-string, string of []int32 values that are not runes-typed where Go rejects it (type errors)"
       - "make sanitize green for the fixtures; 0001 or 0014 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "run fixture testdata/run/runes.go (gocompat; .out equals go run; leak check ok): []rune of ASCII, multibyte and invalid UTF-8, string of runes with invalid code points and surrogates (U+FFFD), sub-slices, conversions of a borrowed string and byte slice (runtime gbc_runes_count/gbc_runes_decode/gbc_str_from_runes; codegen conv; types conversion through Ref/MutRef; ir clone/readDeref)"
+      - "fail fixture testdata/gbcsyntax/fail/rune_conversions.go (type errors): []rune(int), string([]int64), []rune([]byte), []uint16(string); note: Go's rune is int32, so 'string of []int32 where Go rejects' does not arise (Go accepts string([]int32)); the fixture pins the conversions Go rejects"
+      - "make sanitize RUN='Test(RunFixtures|GBCSyntaxRunFixtures|FailFixtures|GBCSyntaxFailFixtures)/(runes|strings|std_strings|std_utf8|rune_conversions|iface_values|sentinel_reexports|sentinel_cycle)$': ok (runes ran under ASan/UBSan, 13s)"
+      - "go test ./internal/types ./internal/borrow ./internal/translate ./internal/gosrc ./internal/driver -count=1: ok with the T2-T8 tree (drv3 plus the re-run fixture fixes); gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run): string-bytes 6 packages / 58 errors -> 0 (sergi/go-diff diffmatchpatch 45 sites, google/shlex 10, agnivade/levenshtein 5, dustin/go-humanize, oklog/ulid)"
+      - "docs: 0014 updated"
+      - "full make check: coordinator, on merge"
   - id: T7
     description: "waitgroup (0043 decision 7): wg.Done() as the literal's last statement or inside a deferred literal, wg.Add(1) just before the go statement, wg.Add(n) just before a loop starting exactly n goroutines, all rewritten to wg.Go"
     deps: []

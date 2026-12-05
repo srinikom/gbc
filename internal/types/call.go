@@ -380,15 +380,23 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		}
 	}
 	xu := Under(x.Type)
+	if (xu.Kind == Ref || xu.Kind == MutRef) && (IsString(tu) || tu.Kind == Slice) {
+		// a borrowed string or slice converts through the borrow (0043
+		// decision 6): the conversion copies
+		if eu := Under(xu.Elem); IsString(eu) || eu.Kind == Slice {
+			xu = eu
+		}
+	}
 	switch {
 	case Identical(xu, tu):
 	case IsNumeric(xu) && IsNumeric(tu):
 	case IsString(tu) && IsInteger(xu):
 		// string(rune)
-	case IsString(tu) && (xu.Kind == Slice || IsView(xu)) && Identical(xu.Elem, TUint8):
-		// string([]byte), string(view[byte]): copies
-	case tu.Kind == Slice && Identical(tu.Elem, TUint8) && IsString(xu):
-		// []byte(string): copies
+	case IsString(tu) && (xu.Kind == Slice || IsView(xu)) && (Identical(xu.Elem, TUint8) || Identical(xu.Elem, TInt32)):
+		// string([]byte), string(view[byte]), string([]rune),
+		// string(view[rune]): copies
+	case tu.Kind == Slice && (Identical(tu.Elem, TUint8) || Identical(tu.Elem, TInt32)) && IsString(xu):
+		// []byte(string), []rune(string): copies
 	default:
 		c.errorf(e.Pos(), diag.Type, "cannot convert %s (type %s) to type %s", exprStr(a), x.Type, t)
 		return invalid

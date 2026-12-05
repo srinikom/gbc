@@ -475,6 +475,34 @@ static int32_t gbc_decode_rune(gbc_string s, int64_t i, int64_t *size) {
 static inline int32_t gbc_rune_at(gbc_string s, int64_t i) { int64_t sz; return gbc_decode_rune(s, i, &sz); }
 static inline int64_t gbc_rune_len(gbc_string s, int64_t i) { int64_t sz; gbc_decode_rune(s, i, &sz); return sz; }
 
+/* []rune(s) and string(runes) (docs/design/0043-translator-corpus-gaps.md
+ * decision 6): decoding as a range loop does (an invalid byte is U+FFFD
+ * of width 1), encoding an invalid code point or a surrogate as U+FFFD. */
+static inline int64_t gbc_runes_count(gbc_string s) {
+	int64_t n = 0, sz;
+	for (int64_t i = 0; i < s.len; i += sz) { gbc_decode_rune(s, i, &sz); n++; }
+	return n;
+}
+
+static inline void gbc_runes_decode(int32_t *dst, gbc_string s) {
+	int64_t sz, k = 0;
+	for (int64_t i = 0; i < s.len; i += sz) dst[k++] = gbc_decode_rune(s, i, &sz);
+}
+
+static gbc_string gbc_str_from_runes(const int32_t *p, int64_t n) {
+	uint8_t buf[4];
+	int64_t len = 0;
+	for (int64_t i = 0; i < n; i++) len += gbc_encode_rune(buf, p[i]);
+	gbc_string r = {NULL, len, 0};
+	if (len > 0) {
+		r.ptr = (uint8_t *)gbc_alloc(len);
+		r.cap = len;
+		int64_t o = 0;
+		for (int64_t i = 0; i < n; i++) o += gbc_encode_rune(r.ptr + o, p[i]);
+	}
+	return r;
+}
+
 /* ---- formatting buffer (runtime-internal memory, not counted) ---- */
 
 typedef struct gbc_buf {

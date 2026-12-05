@@ -1,0 +1,10 @@
+0 []   true
+5 [104 101 108 108 111] olleh Hello true
+9 [104 233 108 108 111 44 32 19990 30028] 界世 ,olléh Héllo, 世界 true
+3 [97 65533 98] b�a A�b false
+2 [65533 65533] �� �� false
+2 [128578 120] x🙂 🙂x true
+a-b-c|abc
+"a���z\U0010ffff" 15
+Wörd wörd Wö 5
+#ñb/añb xÿz/xÿz ?

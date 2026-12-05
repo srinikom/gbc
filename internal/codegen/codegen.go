@@ -2114,8 +2114,14 @@ func (f *fgen) conv(o ir.Operand, to *types.Type) string {
 	switch {
 	case types.IsString(tu) && types.IsInteger(fu):
 		return fmt.Sprintf("gbc_str_from_rune((int64_t)%s)", x)
+	case types.IsString(tu) && (fu.Kind == types.Slice || types.IsView(fu)) && types.Identical(fu.Elem, types.TInt32):
+		// string([]rune), string(view[rune]) (0043 decision 6)
+		return fmt.Sprintf("({ %s _rs = %s; gbc_str_from_runes(_rs.ptr, _rs.len); })", f.ctype(from), x)
 	case types.IsString(tu) && (fu.Kind == types.Slice || types.IsView(fu)):
 		return fmt.Sprintf("({ %s _bs = %s; gbc_str_from_bytes(_bs.ptr, _bs.len); })", f.ctype(from), x)
+	case tu.Kind == types.Slice && types.IsString(fu) && types.Identical(tu.Elem, types.TInt32):
+		// []rune(string) (0043 decision 6)
+		return fmt.Sprintf("({ gbc_string _ss = %s; int64_t _n = gbc_runes_count(_ss); %s _r = %s(_n, _n); gbc_runes_decode(_r.ptr, _ss); _r; })", x, ct, f.makeFn(to))
 	case tu.Kind == types.Slice && types.IsString(fu):
 		return fmt.Sprintf("({ gbc_string _ss = %s; %s _r = %s(_ss.len, _ss.len); if (_ss.len) memcpy(_r.ptr, _ss.ptr, (size_t)_ss.len); _r; })", x, ct, f.makeFn(to))
 	case types.IsNumeric(fu) && types.IsNumeric(tu):

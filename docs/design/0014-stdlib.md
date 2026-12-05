@@ -408,6 +408,13 @@ Decisions taken while implementing, within the approved design:
   being the destination's own buffer. Spreading into other calls stays
   unsupported (until M17: `f(xs...)` for variadic functions, 0019).
 * **`string(view[byte])`** converts (copying), like `string([]byte)`.
+* **Rune conversions (M61, 0043 decision 6).** `[]rune(s)` decodes a
+  string as a `range` loop does (an invalid byte is `U+FFFD`) and
+  `string(r)` of a `[]rune`, `view[rune]` or `mutview[rune]` encodes (an
+  invalid code point or a surrogate is `U+FFFD`); both copy. A borrow of
+  a string or slice (`ref[string]`, `ref[[]byte]`, a type switch's
+  binding) converts through the borrow, copying (`string(r)` of a
+  `ref[string]` clones the string).
 * **utf8 additions.** Because string slicing copies, `utf8` adds
   `DecodeRuneInStringAt(s, i)` and `DecodeLastRuneInStringAt(s, end)`
   (decode at an offset / before an end without copying); `strings` uses

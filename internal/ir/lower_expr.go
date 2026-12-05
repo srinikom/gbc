@@ -630,6 +630,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			op = b.argTo(a, types.NewMutRef(from.Elem))
 		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
 			op = b.expr(a) // ownership transfers through the conversion
+		} else if from.Kind == types.Ref || from.Kind == types.MutRef {
+			// through a borrow (0043 decision 6): the conversion copies
+			if types.Identical(types.Under(from.Elem), types.Under(ci.Conv)) && !types.IsCopy(from.Elem) {
+				p := b.placeOrTemp(a).WithProj(Proj{Kind: ProjDeref})
+				return &Builtin{Name: "clone", Args: []Operand{{Kind: OpRead, Place: p, Type: from.Elem}}, Type: ci.Conv}
+			}
+			op = b.readDeref(a)
 		} else {
 			op = b.exprRead(a) // string <-> []byte copies
 		}
