@@ -2,11 +2,14 @@ package gosrc
 
 import (
 	"bytes"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"gbc/internal/driver"
 	"gbc/internal/translate"
 )
 
@@ -59,15 +62,13 @@ func TestTranslateInputsAsGo(t *testing.T) {
 			if res.Lang != translate.LangGo || res.Fallback != "" {
 				t.Fatalf("read as %v (fallback %q), want Go", res.Lang, res.Fallback)
 			}
-			got := buildRun(t, res)
-			var want []byte
-			if in.goDir != "" {
-				want = goRunDir(t, in.goDir)
-			} else {
-				want = goRun(t, in.path)
-			}
-			if !bytes.Equal(got, want) {
-				t.Errorf("gbc printed\n%s\ngo run printed\n%s", got, want)
+			// stdout and exit status must both equal Go's: an input may
+			// end in a deliberate run-time panic (struct_offsets.go's
+			// out-of-range index through a rewritten field)
+			got, gotCode := buildRunStatus(t, res)
+			want, wantCode := goBuildRunStatus(t, in.path, in.goDir)
+			if !bytes.Equal(got, want) || gotCode != wantCode {
+				t.Errorf("gbc printed (exit %d)\n%s\ngo printed (exit %d)\n%s", gotCode, got, wantCode, want)
 			}
 		})
 	}
@@ -96,4 +97,55 @@ func inputFlags(t *testing.T, path string) translate.Options {
 		all = append(all, b...)
 	}
 	return fixtureFlags(all)
+}
+
+// buildRunStatus builds res and returns its stdout and exit status (a
+// failure to start or a signal fails the test).
+func buildRunStatus(t *testing.T, res *Result) ([]byte, int) {
+	t.Helper()
+	if !res.OK() {
+		t.Fatalf("compile errors:\n%s", res.Diags.String())
+	}
+	exe := filepath.Join(t.TempDir(), "prog")
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1"}); err != nil {
+		t.Fatal(err)
+	}
+	return runStatus(t, exe)
+}
+
+// goBuildRunStatus builds the Go program (a file, or the package in dir
+// when dir is set) with go build, so the exit status is the program's
+// own (go run reports 1 for any failure), and runs it.
+func goBuildRunStatus(t *testing.T, file, dir string) ([]byte, int) {
+	t.Helper()
+	exe := filepath.Join(t.TempDir(), "goprog")
+	var cmd *exec.Cmd
+	if dir != "" {
+		cmd = exec.Command("go", "build", "-o", exe, ".")
+		cmd.Dir = dir
+	} else {
+		abs, _ := filepath.Abs(file)
+		cmd = exec.Command("go", "build", "-o", exe, abs)
+		cmd.Dir = t.TempDir()
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build %s%s: %v\n%s", file, dir, err, out)
+	}
+	return runStatus(t, exe)
+}
+
+func runStatus(t *testing.T, exe string) ([]byte, int) {
+	t.Helper()
+	cmd := exec.Command(exe)
+	cmd.Dir = t.TempDir()
+	out, err := cmd.Output()
+	if err == nil {
+		return out, 0
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() > 0 {
+		return out, ee.ExitCode()
+	}
+	t.Fatalf("%s: %v\n%s", exe, err, out)
+	return nil, 0
 }
