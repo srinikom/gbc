@@ -32,7 +32,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 32 run
   programs (`panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 81 fail programs with 574 annotations (recounted
+  "Fixtures in Go"), 82 fail programs with 603 annotations (recounted
   M67, 2026-12-05, with `internal_import`: Go's internal-import rule
   in GBC syntax; earlier: M58, plus M42's `reflect_value`, `reflect_value_types` and
   `json_unmarshal_types`; every
@@ -50,7 +50,10 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 163 programs (recounted M42, 2026-12-05: M42 added
+* `testdata/run/` — 167 programs (recounted M69, 2026-12-05: M69 added
+  `complex`, `complex_lib`, `complex_fmt` and `cmplx`, all gocompat:
+  complex arithmetic, constants, built-ins, map keys, interfaces,
+  generics, fmt verbs, strconv and math/cmplx; M42 added
   `struct_tags`, `reflect_read`, `any_map_literal`, `json_encode`,
   `xml_roundtrip`, `fmt_value_string` (gocompat: fmt calls a Go
   value-receiver `String`/`Error` of a non-Copy type printed directly,
@@ -329,6 +332,22 @@ README.md §Testing and `make help`. Fixture conventions:
   `stdlib/gosrc/internal/godebug` check the parsing, `info` and the
   panics; `scripts/stdcov`'s `TestPublic` keeps internal packages out
   of docs/stdlib-coverage.md.
+* Complex numbers (M69, 0053; `internal/driver/stdlib_godiff_complex_test.go`,
+  `stdlib_godiff_cmplx_test.go`), each against `go run`:
+  `TestComplexDifferentialArith` (+ - * / == of 23 values with zeros of
+  both signs, infinities, NaN, huge and subnormal parts, bit for bit,
+  including Go's division algorithm), `TestComplexDifferentialFmt`
+  (every complex verb with widths, precisions and flags),
+  `TestComplexDifferentialStrconv` (`ParseComplex` of 73 valid and
+  invalid inputs at both bitSizes with error texts; `FormatComplex` over
+  formats, precisions and bitSizes; round trips),
+  `FuzzComplexStrconv` (coprocess: arbitrary strings parsed and the
+  results formatted, equal to Go's; run with `go test ./internal/driver
+  -run '^$' -fuzz FuzzComplexStrconv`), `TestComplexDifferentialCmplx`
+  (every `math/cmplx` function on 256 values, `Pow` on 2560 pairs, and
+  the hyperbolic functions, `Log1p`, `Expm1`, `Sincos`: special values
+  exactly, finite results within 1e-12 relative, because GBC's `math`
+  is libm's; about 76% of the lines are bit-identical).
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`
@@ -377,10 +396,14 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 83 programs in Go, 366 `// ERROR category "message"`
-  annotations (recounted M67, 2026-12-05, with `internal_import`:
-  user code importing an internal library package, provided or not;
-  earlier M42 T7, with M42's `reflect_borrow`,
+* `testdata/fail/` — 84 programs in Go, 378 `// ERROR category "message"`
+  annotations (recounted after merging M67 and M69, 2026-12-05: M69's
+  `complex`: go/types' errors for ordered comparisons, `%`, mixed types,
+  conversions and constant overflow on complex values (GBC syntax:
+  `gbcsyntax/fail/complex.go`; `translate/fail/complex64.go`:
+  `complex64` and `float32` rejected); M67's `internal_import`: user
+  code importing an internal library package, provided or not;
+  M42 T7 added `reflect_borrow`,
   `json_unmarshal_borrow` and `xml_unmarshal_borrow`; M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
@@ -543,8 +566,8 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 65 reject
-  programs with 286 `// CANNOT "message"` annotations at Go positions
+  identical; also under ASan/UBSan); 67 reject
+  programs with 293 `// CANNOT "message"` annotations at Go positions
   (recounted M60; `held_locks.go`: a nested `defer Unlock` and an
   inferred mutex locked again from its region; `locked_bad.go` and
   `locked_result.go`: `//gbc:locked` misuse; `defer_kept.go`: a deferred call whose pointer
