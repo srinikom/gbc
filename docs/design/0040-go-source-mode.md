@@ -282,6 +282,16 @@ fmt.Println(a, b)
 //gbc:parm x=ref   // error: unknown directive gbc:parm (did you mean gbc:param?)
 ```
 
+As implemented (M48; `gbc check`, each in its own `main`), the first
+and the last are reported as:
+
+```
+main.go:9:2: error[translate]: cannot translate: a is used after it was moved (at line 7); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 7 to copy here, which changes behavior if a copy is modified)
+main.go:3:1: error[translate]: unknown directive //gbc:parm (did you mean //gbc:param?)
+```
+
+and the `//gbc:clone` program prints `[1 2 3] [9 2 3]`.
+
 ## Ownership invariants
 
 Unchanged: every program is checked by GBC's own type and borrow checker

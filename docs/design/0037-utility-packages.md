@@ -78,6 +78,38 @@ Taken in the 2026-11-21 planning session.
 
 ## Accepted examples
 
+Not implemented yet (M41 is accepted, not done): today `gbc run`
+rejects the program below (`cannot find package "flag"`, ...). User
+code is Go (since M53); the output shown is `go run`'s, which GBC must
+match:
+
+```go
+func main() {
+	data := []byte("abc123!?$*&()'-=@~")
+	sEnc := base64.StdEncoding.EncodeToString(data)
+	fmt.Println(sEnc) // YWJjMTIzIT8kKiYoKSctPUB+
+	s := "sha256 this string"
+	h := sha256.New()
+	h.Write([]byte(s))
+	bs := h.Sum(nil)
+	fmt.Printf("%x\n", bs) // 1af1dfa857bf1d8814fe1af8983c18080019922e557f15a8a0d3db739d77aacb
+
+	wordPtr := flag.String("word", "foo", "a string")
+	numbPtr := flag.Int("numb", 42, "an int")
+	flag.Parse()
+	fmt.Println("word:", *wordPtr, "numb:", *numbPtr) // word: foo numb: 42
+
+	r := regexp.MustCompile("p([a-z]+)ch")
+	fmt.Println(r.FindStringSubmatch("peach punch")) // [peach ea]
+	fmt.Println(rand.IntN(100) < 100)                 // true
+	m := map[string]int{"b": 1, "a": 2}
+	keys := slices.Sorted(maps.Keys(m))
+	fmt.Println(keys) // [a b]
+}
+```
+
+In the GBC form the translator is to produce (decisions 3-4):
+
 ```go
 sEnc := base64.StdEncoding.EncodeToString(view(data))
 h := sha256.New()
@@ -99,6 +131,9 @@ fmt.Printf("%p\n", p)          // p *point
 ```
 
 ## Rejected examples
+
+GBC form (escape-hatch dialect, a `//go:build gbc` file; Go input
+writes `*wordPtr`, which the translator maps to `Get`/`Set`):
 
 ```go
 wordPtr := flag.String("word", "foo", "")

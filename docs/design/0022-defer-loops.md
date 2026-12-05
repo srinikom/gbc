@@ -42,7 +42,7 @@ per call.
 
   ```go
   for i := 0; i < 3; i++ {
-  	defer func() { fmt.Println(i) }()      // error[init]: deferred function literal uses i, which may be uninitialized or already destroyed when the deferred call runs at function exit; pass it as an argument instead: defer func(i int) { ... }(i)
+  	defer func() { fmt.Println(i) }()      // error[translate]: cannot translate: deferred function literal uses i, which may be uninitialized or already destroyed when the deferred call runs at function exit; pass it as an argument instead: defer func(i int) { ... }(i)
   	defer func(i int) { fmt.Println(i) }(i) // ok
   }
   ```
