@@ -141,7 +141,10 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   methods → an owned box (`p := &T{...}`, `var p = new(T)`, `return
   p`). `sp := &s` where `sp` writes through it → `sp := mut(s)`.
 * **Goroutine arguments (M37).** The parameters of a function started
-  with `go f(...)` stay owned (the goroutine owns its arguments).
+  with `go f(...)` stay owned (the goroutine owns its arguments); a
+  variadic parameter becomes an owned slice the call fills, as for a
+  function that keeps it (`go f(1, 2)` → `go f([]int{1, 2})`, `go
+  f(xs...)` → `go f(xs)`).
 * **Library callbacks (M37).** A function literal passed to a library
   function whose callback borrows its arguments (`slices.SortFunc`'s
   `func(a, b ref[T]) int`), directly or through a local defined by the

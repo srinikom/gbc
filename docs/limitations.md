@@ -116,8 +116,6 @@ items: [ROADMAP.md](../ROADMAP.md).
     appended to later, and is not reported stale; `//gbc:move` on `t :=
     s` where `s` is a parameter inferred `ref` copies, without an error
     or a stale warning (pin `//gbc:param s=own` to move);
-  * `go f(1, 2)` of a variadic `f` is reported as "too many arguments in
-    call to f (have 2, want 1)";
   * a `//gbc:guards` mutex that is never locked is reported as
     "sync.Mutex is not supported".
 

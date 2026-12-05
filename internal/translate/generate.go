@@ -556,6 +556,10 @@ func (t *translator) ownedContext(e ast.Expr) bool {
 
 func (t *translator) genCall(call *ast.CallExpr) {
 	if _, ok := t.parent[call].(*ast.GoStmt); ok {
+		// the goroutine owns its arguments (multiArgCallees makes a
+		// spawned function's parameters owned), but a variadic call
+		// still packs its ... arguments into the slice
+		t.genVariadicCall(call)
 		return
 	}
 	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" && strings.HasPrefix(fn.Name(), "Fprint") && len(call.Args) > 0 {

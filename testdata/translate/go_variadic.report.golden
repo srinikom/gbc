@@ -1,0 +1,8 @@
+GBC decisions:
+  go_variadic.go:10: func sum(done chan int, xs []int)
+  go_variadic.go:19: func tagged(done chan int, tag string, xs []int)
+  go_variadic.go:24: type greeter struct{ times int }
+  go_variadic.go:26: func (g greeter) greet(done chan int, names []string)
+  go_variadic.go:33: func main()
+
+ok: translates with no directives needed

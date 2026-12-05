@@ -39,7 +39,7 @@ README.md §Testing and `make help`. Fixture conventions:
   0040 "Fixtures in Go (M53 T6)"), 6 package fail modules with 52
   annotations (`cycle`, `resolve`, `access`, `globaltypes`,
   `initcycle`, and `globalborrow`'s read-only rules).
-* `testdata/run/` — 120 programs (all in Go but
+* `testdata/run/` — 121 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
@@ -269,7 +269,8 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  37 Go programs in `testdata/translate/` (range bodies redeclaring
+  43 Go programs in `testdata/translate/` (`go f(1, 2)` of a variadic
+  `f`; range bodies redeclaring
   their variable, `v := v`; context and timers: clones of
   contexts, `AfterFunc` closures, timer channels given to goroutines,
   `ctx.Value` assertions (M39); function aliases
