@@ -1091,4 +1091,144 @@ static bool gbc_std_net_sysHasIPv6(void) {
 	return h;
 }
 
+/* ---- reflect (docs/design/0038-type-descriptors.md, amendment) ----
+ * A reflect.Type is the address of a gbc_rtype (0: nil); a reflect.Value
+ * is a borrowed any {address, any method table}. The GBC side
+ * (stdlib/_src/reflect) checks kinds, bounds and nil before calling these,
+ * so none of them fails. */
+static inline const gbc_rtype *gbc_rf_rt(gbc_iface v) { return v.vt ? v.vt->type->rt : NULL; }
+static inline const gbc_rtype *gbc_rf_tp(uint64_t p) { return (const gbc_rtype *)(uintptr_t)p; }
+static inline uint64_t gbc_rf_tu(const gbc_vtable *vt) { return vt && vt->type->rt ? (uint64_t)(uintptr_t)vt->type->rt : 0; }
+static inline gbc_string gbc_rf_cstr(const char *s) { return gbc_str_lit(s, (int64_t)strlen(s)); }
+
+static inline uint64_t gbc_std_reflect_typeOf(gbc_iface v) {
+	/* a field of interface type holds its dynamic value */
+	const gbc_rtype *r = gbc_rf_rt(v);
+	if (r && r->kind == 20) { v = *(const gbc_iface *)v.data; r = gbc_rf_rt(v); }
+	return (uint64_t)(uintptr_t)r;
+}
+static inline uint64_t gbc_std_reflect_tKind(uint64_t p) { return gbc_rf_tp(p)->kind; }
+static inline gbc_string gbc_std_reflect_tName(uint64_t p) { return gbc_rf_cstr(gbc_rf_tp(p)->name); }
+static inline gbc_string gbc_std_reflect_tPkg(uint64_t p) { return gbc_rf_cstr(gbc_rf_tp(p)->pkg); }
+static inline gbc_string gbc_std_reflect_tString(uint64_t p) { return gbc_rf_cstr(gbc_rf_tp(p)->str); }
+static inline int64_t gbc_std_reflect_tSize(uint64_t p) { return gbc_rf_tp(p)->size; }
+static inline int64_t gbc_std_reflect_tLen(uint64_t p) { return gbc_rf_tp(p)->len; }
+static inline uint64_t gbc_std_reflect_tElem(uint64_t p) { return gbc_rf_tu(gbc_rf_tp(p)->elem); }
+static inline uint64_t gbc_std_reflect_tKey(uint64_t p) { return gbc_rf_tu(gbc_rf_tp(p)->key); }
+static inline gbc_string gbc_std_reflect_tFieldName(uint64_t p, int64_t i) { return gbc_rf_cstr(gbc_rf_tp(p)->fields[i].name); }
+static inline gbc_string gbc_std_reflect_tFieldTag(uint64_t p, int64_t i) { return gbc_rf_cstr(gbc_rf_tp(p)->fields[i].tag); }
+static inline uint64_t gbc_std_reflect_tFieldType(uint64_t p, int64_t i) { return gbc_rf_tu(gbc_rf_tp(p)->fields[i].vt); }
+static inline int64_t gbc_std_reflect_tFieldOffset(uint64_t p, int64_t i) { return gbc_rf_tp(p)->fields[i].off; }
+static inline int64_t gbc_std_reflect_tFieldFlags(uint64_t p, int64_t i) { return gbc_rf_tp(p)->fields[i].flags; }
+
+static inline uint64_t gbc_std_reflect_vKind(gbc_iface v) { const gbc_rtype *r = gbc_rf_rt(v); return r ? r->kind : 0; }
+static inline uint64_t gbc_std_reflect_vType(gbc_iface v) { return (uint64_t)(uintptr_t)gbc_rf_rt(v); }
+static inline gbc_iface gbc_std_reflect_vNil(gbc_iface v) { (void)v; return (gbc_iface){NULL, NULL}; }
+/* an interface-kind value's dynamic value; any other value itself */
+static inline gbc_iface gbc_std_reflect_vIface(gbc_iface v) {
+	const gbc_rtype *r = gbc_rf_rt(v);
+	return r && r->kind == 20 ? *(const gbc_iface *)v.data : v;
+}
+static inline gbc_iface gbc_std_reflect_vField(gbc_iface v, int64_t i) {
+	const gbc_rfield *f = &v.vt->type->rt->fields[i];
+	return (gbc_iface){(char *)v.data + f->off, f->vt};
+}
+/* element i of a slice or array (in range) */
+static inline gbc_iface gbc_std_reflect_vIndex(gbc_iface v, int64_t i) {
+	const gbc_rtype *r = v.vt->type->rt;
+	int64_t es = r->elem->type->rt->size;
+	char *base = r->kind == 23 ? *(char **)v.data : (char *)v.data;
+	return (gbc_iface){base + i * es, r->elem};
+}
+/* a pointer's (non-nil) pointee */
+static inline gbc_iface gbc_std_reflect_vElem(gbc_iface v) {
+	return (gbc_iface){*(void **)v.data, v.vt->type->rt->elem};
+}
+static int64_t gbc_std_reflect_vLen(gbc_iface v) {
+	const gbc_rtype *r = v.vt->type->rt;
+	switch (r->kind) {
+	case 17: return r->len;
+	case 21: return ((const gbc_map *)v.data)->len;
+	case 23: return ((const gbc_sbytes *)v.data)->len;
+	case 24: return ((const gbc_string *)v.data)->len;
+	}
+	return 0;
+}
+static inline int64_t gbc_std_reflect_vCap(gbc_iface v) {
+	const gbc_rtype *r = v.vt->type->rt;
+	return r->kind == 23 ? ((const gbc_sbytes *)v.data)->cap : r->len;
+}
+static bool gbc_std_reflect_vIsNil(gbc_iface v) {
+	switch (v.vt->type->rt->kind) {
+	case 20: return ((const gbc_iface *)v.data)->vt == NULL;
+	case 21: return ((const gbc_map *)v.data)->idx == NULL;
+	case 23: return ((const gbc_sbytes *)v.data)->ptr == NULL;
+	case 18: case 22: return *(void *const *)v.data == NULL;
+	case 19: return ((const gbc_fnval *)v.data)->fn == NULL;
+	}
+	return false;
+}
+static int64_t gbc_std_reflect_vInt(gbc_iface v) {
+	switch (v.vt->type->rt->size) {
+	case 1: return *(const int8_t *)v.data;
+	case 2: return *(const int16_t *)v.data;
+	case 4: return *(const int32_t *)v.data;
+	}
+	return *(const int64_t *)v.data;
+}
+static uint64_t gbc_std_reflect_vUint(gbc_iface v) {
+	switch (v.vt->type->rt->size) {
+	case 1: return *(const uint8_t *)v.data;
+	case 2: return *(const uint16_t *)v.data;
+	case 4: return *(const uint32_t *)v.data;
+	}
+	return *(const uint64_t *)v.data;
+}
+static inline double gbc_std_reflect_vFloat(gbc_iface v) { return *(const double *)v.data; }
+static inline bool gbc_std_reflect_vBool(gbc_iface v) { return *(const bool *)v.data; }
+static inline gbc_string gbc_std_reflect_vString(gbc_iface v) { return gbc_str_clone((const gbc_string *)v.data); }
+/* Go's Value.IsZero */
+static bool gbc_rf_iszero(const void *p, const gbc_rtype *r) {
+	switch (r->kind) {
+	case 24: return ((const gbc_string *)p)->len == 0;
+	case 20: return ((const gbc_iface *)p)->vt == NULL;
+	case 21: return ((const gbc_map *)p)->idx == NULL;
+	case 23: return ((const gbc_sbytes *)p)->ptr == NULL;
+	case 19: return ((const gbc_fnval *)p)->fn == NULL;
+	case 14: return *(const double *)p == 0; /* -0 too (Go 1.22+) */
+	case 17:
+		for (int64_t i = 0; i < r->len; i++)
+			if (!gbc_rf_iszero((const char *)p + i * r->elem->type->rt->size, r->elem->type->rt)) return false;
+		return true;
+	case 25:
+		for (int64_t i = 0; i < r->len; i++)
+			if (!gbc_rf_iszero((const char *)p + r->fields[i].off, r->fields[i].vt->type->rt)) return false;
+		return true;
+	}
+	const uint8_t *b = (const uint8_t *)p;
+	for (int64_t i = 0; i < r->size; i++)
+		if (b[i]) return false;
+	return true;
+}
+static inline bool gbc_std_reflect_vIsZero(gbc_iface v) { return gbc_rf_iszero(v.data, v.vt->type->rt); }
+/* maps: the live entry at or after i (-1: none), its key and value */
+static inline int64_t gbc_std_reflect_vMapNext(gbc_iface v, int64_t i) {
+	return gbc_map_next((const gbc_map *)v.data, i, (size_t)v.vt->type->rt->esize);
+}
+static inline gbc_iface gbc_std_reflect_vMapKey(gbc_iface v, int64_t i) {
+	const gbc_rtype *r = v.vt->type->rt;
+	return (gbc_iface){(char *)((const gbc_map *)v.data)->ents + i * r->esize + r->koff, r->key};
+}
+static inline gbc_iface gbc_std_reflect_vMapVal(gbc_iface v, int64_t i) {
+	const gbc_rtype *r = v.vt->type->rt;
+	return (gbc_iface){(char *)((const gbc_map *)v.data)->ents + i * r->esize + r->voff, r->elem};
+}
+/* the value of key k (of the map's key type), or a nil any */
+static gbc_iface gbc_std_reflect_vMapFind(gbc_iface v, gbc_iface k) {
+	const gbc_rtype *r = v.vt->type->rt;
+	if (!k.vt || k.vt->type->rt != r->key->type->rt) return (gbc_iface){NULL, NULL};
+	char *e = (char *)r->mfind((const gbc_map *)v.data, k.data);
+	return e ? (gbc_iface){e + r->voff, r->elem} : (gbc_iface){NULL, NULL};
+}
+
 #endif

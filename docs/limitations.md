@@ -449,6 +449,20 @@ items: [ROADMAP.md](../ROADMAP.md).
   searches are slower than Go's (docs/performance.md). `regexp/syntax`'s
   `Regexp` has no `Rune0`/`Sub0`, `Simplify` always returns a new tree,
   and `Equal` takes two non-nil trees.
+
+  `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
+  it reflects (it cannot be stored in a slice or map, nor outlive the
+  value, which cannot change while the `Value` is used); `Interface()`
+  returns a borrow (assert and clone to own a copy). No setters, `New`,
+  `MakeSlice`/`MakeMap`, `SetMapIndex`, `Addr` (a decision on a mutable
+  value is pending), `MapKeys` (use `MapRange`), `DeepEqual`,
+  `Implements`, methods (`Method`, `Call`, `NumMethod`) or type
+  constructors. `reflect.Type` is not comparable with `==` (Go source
+  comparing types is reported). `reflect.ValueOf(p)` of a pointer
+  reflects the pointee (an interface never holds a box, 0005), and
+  error values reflect GBC's own error types. Through `rc`, `arc`,
+  `cell`, mutexes, atomics and closures reflection sees an opaque value
+  (kind `Invalid`, `Chan` or `Func`).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

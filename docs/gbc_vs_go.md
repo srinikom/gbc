@@ -51,7 +51,8 @@ comparison with Rust). Section 11 covers directives and the escape hatch.
 | Package-level variables | mutable | an integer becomes an atomic; anything else needs a `sync.Mutex` declared before it |
 | Data races | detected at run time (`-race`), if at all | compile errors |
 | Generics | type parameters, dictionaries | monomorphized; a type parameter whose values are copied is inferred `copyable` |
-| `unsafe`, `reflect`, cgo, finalizers | yes | no (`//gbc:unsupported`, or a gbc-tagged twin) |
+| `unsafe`, cgo, finalizers | yes | no (`//gbc:unsupported`, or a gbc-tagged twin) |
+| `reflect` | complete | read-only (M42): a `Value` borrows what it reflects; no setters |
 | Standard library | complete | a subset (section 10) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |
@@ -744,7 +745,7 @@ Each of these is rejected with a diagnostic, not miscompiled:
 | Pointer map keys | `invalid map key type *Node (keys must be booleans, numbers, strings, or arrays/structs of them)` | an id field |
 | Method expressions `T.M` | `method expression is not supported by GBC` | method values (`x.M`) or literals |
 | A generic function that copies an unconstrained `T` instantiated with an owning type | `string does not satisfy copyable (type argument for T of First)` | borrow instead of copying, or a gbc-tagged twin |
-| `unsafe`, `reflect`, cgo, `runtime.SetFinalizer` | `main uses package reflect (reflect.TypeOf), which depends on the Go runtime/GC and GBC does not support` | `//gbc:unsupported` on the function, or a gbc-tagged twin without it |
+| `unsafe`, cgo, `runtime.SetFinalizer`, the parts of `reflect` GBC does not provide | `main uses package reflect (reflect.DeepEqual), which GBC's read-only reflect does not provide` | `//gbc:unsupported` on the function, or a gbc-tagged twin without it |
 
 Third-party modules are compiled from source (M50; `docs/ecosystem.md`
 measures how much of the ecosystem compiles).

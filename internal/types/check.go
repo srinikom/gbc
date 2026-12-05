@@ -208,8 +208,6 @@ func (c *checker) checkPackage(files []*ast.File) {
 				c.errorf(imp.Pos(), diag.Unsupported, "package unsafe is not supported: GBC has no unchecked pointer operations in safe code")
 			case "C":
 				c.errorf(imp.Pos(), diag.Unsupported, "cgo is not supported")
-			case "reflect":
-				c.errorf(imp.Pos(), diag.Unsupported, "package %s depends on the Go runtime/GC and is not supported", path)
 			default:
 				c.importPackage(imp, path)
 			}
@@ -1073,6 +1071,14 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case param && t.Kind == Ref && IsIface(t.Elem) && len(Under(t.Elem).Methods) == 0: // ref[any]: a gbc_iface
 			return true
+		case param && t.Kind == MutRef && isEmptyIface(t.Elem): // mut[any]: a gbc_iface (0038 amendment A3)
+			return true
+		case !param && (t.Kind == Ref || t.Kind == MutRef) && isEmptyIface(t.Elem):
+			// a borrowed any derived from a borrowed-any parameter (reflect,
+			// 0038 amendment A2/A3): its lifetime is the signature's, so the
+			// checker treats it like any returned borrow; the C side must
+			// return a place owned by that parameter's value
+			return borrowedAnyParam(f, t.Kind)
 		case param && t.Kind == Ref && t.Elem.Kind == Chan: // a pointer to the handle (os/signal: identity)
 			return true
 		case t.Kind == Slice && Identical(t.Elem, TUint8): // owned []byte
@@ -1084,12 +1090,28 @@ func (c *checker) checkExtern(f *Func) {
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], ref[any], ref[chan T], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], ref[any], mut[any], ref[chan T], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
 		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string, []byte or channel", f.Name)
 	}
+}
+
+func isEmptyIface(t *Type) bool {
+	return IsIface(t) && len(Under(t).Methods) == 0 && !Under(t).NeedCloneable
+}
+
+// borrowedAnyParam reports whether extern f has a borrowed any parameter
+// a result of kind k (Ref or MutRef) can be derived from: a mut[any]
+// for a mut result, a ref[any] or mut[any] for a ref result.
+func borrowedAnyParam(f *Func, k Kind) bool {
+	for _, p := range f.Params {
+		if (p.Type.Kind == MutRef || p.Type.Kind == Ref && k == Ref) && isEmptyIface(p.Type.Elem) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *checker) funcBody(f *Func) {

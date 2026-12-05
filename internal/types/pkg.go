@@ -101,7 +101,7 @@ var builtinPackages = map[string]string{"fmt": "fmt", "errors": "errors", "sync"
 // provides without source, or rejects with a specific diagnostic.
 func IsBuiltinPackage(path string) bool {
 	switch path {
-	case "unsafe", "C", "reflect":
+	case "unsafe", "C":
 		return true
 	}
 	_, ok := builtinPackages[path]

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten.
-- T1 (struct tags) done.
+- T1 (struct tags), T2 (reflection data in descriptors), T3 (public read-only reflect) done. Next: T4 (json encoding); `stdlib/gosrc/encoding/json` started (scanner, indent, strings), not yet lowered.
 - Public `reflect` setters are a "decision needed (soundness)" (Blockers); M42 ships the read-only subset and an internal write path for json.
 
 ## Decisions  (append-only, one line each)
@@ -12,6 +12,9 @@
 - 2026-12-05 (planning, delegated): json decoding writes through mut[any] with package-private externs that reborrow per step (0038 decision 3 kept, amendment A3).
 - 2026-12-05 (planning, delegated): reflection data for every descriptor of programs linking reflect, none otherwise (A5; to be measured in T2).
 - 2026-12-05 (planning, delegated): MapKeys left out (GBC slices cannot hold borrowing values); MapRange replaces it.
+- 2026-12-05 (T2): reflection data keyed by the type's string, not its C representation (named and underlying types share a C type but not a reflect.Type).
+- 2026-12-05 (T3): Value.Interface() on a Value reached through an unexported field panics as in Go; the externs never panic (the Go side checks first). MapIndex takes a Value key (a ref[any] key hit a translator ICE).
+- 2026-12-05 (T3): extern signatures may take mut[any] and return ref/mut[any] tied to a borrowed-any parameter (types.checkExtern); used only by reflect and json.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -32,3 +35,9 @@
 
 ### Session: 2026-12-05, implementation (T1)
 - Struct tags accepted, part of identity, ignored by conversions (run fixture struct_tags, gocompat).
+
+### Session: 2026-12-05, implementation (T2)
+- gbc_rtype per descriptor of programs importing reflect (kind, name, pkg, string, elem/key/len, fields with tags and offsets, map thunks); binary size measured in docs/performance.md.
+
+### Session: 2026-12-05, implementation (T3)
+- Public read-only reflect (stdlib/gosrc/reflect), translator reports the reflect names GBC lacks; run, fail and differential tests. Found, not fixed: a nested `any` composite literal in a struct field of type any ICEs in ir (pre-existing); `fmt.Stringer` as a qualified type and `*box`/`T(nil)` passed to any are translator gaps.

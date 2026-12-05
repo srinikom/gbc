@@ -9,8 +9,9 @@ import (
 	"strconv"
 )
 
-// Kind names v's kind with reflect: never called by the program.
-func Kind(v any) string { return reflect.TypeOf(v).Kind().String() }
+// Kind compares v with reflect.DeepEqual (which GBC's reflect does not
+// provide): never called by the program.
+func Kind(v any) bool { return reflect.DeepEqual(v, 1) }
 
 // Sum adds xs.
 func Sum(xs []int) int {
@@ -30,5 +31,5 @@ func (c Count) String() string { return "#" + strconv.Itoa(int(c)) }
 // Box holds a count.
 type Box struct{ N int }
 
-// Type uses reflect; Box is never converted to an interface.
-func (b Box) Type() string { return reflect.TypeOf(b).Name() }
+// Type uses reflect.DeepEqual; Box is never converted to an interface.
+func (b Box) Type() bool { return reflect.DeepEqual(b, Box{}) }

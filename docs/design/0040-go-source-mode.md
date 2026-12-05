@@ -1754,7 +1754,7 @@ the remedy (`translate/uses.go`), instead of the checker's errors at
 the import and at every use:
 
 ```
-example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which depends on the Go runtime/GC and GBC does not support (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)
+example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which GBC's read-only reflect does not provide (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)
 ```
 
 A function GBC's standard library does not provide is still reported

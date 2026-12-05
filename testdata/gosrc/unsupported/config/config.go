@@ -50,6 +50,9 @@ func (c *Config) Len() int { return len(c.Entries) }
 //
 //gbc:unsupported "uses reflect"
 func Dump(v any) string {
+	if reflect.DeepEqual(v, nil) { // not in GBC's read-only reflect
+		return "<nil>"
+	}
 	rv := reflect.ValueOf(v)
 	var b strings.Builder
 	b.WriteString(rv.Type().String())

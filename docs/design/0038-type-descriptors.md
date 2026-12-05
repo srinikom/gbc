@@ -1,7 +1,8 @@
 # 0038 — Struct tags, type descriptors, encoding and templates
 
 Status: accepted (M42, 2026-11-21); amended 2026-12-05 (delegated by the
-human): a public read-only `reflect` (section "Amendment"). Builds on 0001, 0005 (interfaces and `any`),
+human): a public read-only `reflect` (section "Amendment"). Implemented:
+decision 1 (M42 T1), A5 (T2), A1-A2 (T3). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
 ## Motivation
@@ -187,7 +188,8 @@ data (static, immutable, emitted by the compiler). It cannot be forged
 (its field is unexported; the zero `Type` is the nil `Type`) and never
 dangles. Go's `Type` is an interface compared with `==`; GBC structs
 have no `==`, so `t.Equal(u)` and `t.IsNil()` replace `t == u` and
-`t == nil` (the translator maps them; listed in `docs/limitations.md`).
+`t == nil` in GBC syntax; Go source comparing types is reported
+(listed in `docs/limitations.md`).
 
 ### A2. `Value[a]`: a shared borrow with the target's lifetime
 

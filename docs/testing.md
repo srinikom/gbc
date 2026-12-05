@@ -233,6 +233,11 @@ README.md §Testing and `make help`. Fixture conventions:
   WithGroup, LogAttrs with Attr constructors and Group, !BADKEY,
   quoting, JSON escaping, every value kind) and the default logger;
   times compared by shape, everything else exactly.
+  `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
+  reflect over a types x values corpus (each integer size, floats with
+  -0 and infinities, strings, named types, nil and non-nil slices and
+  maps, arrays, nested and embedded structs with tags and unexported
+  fields, pointers, interface fields), map entries in sorted order.
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`

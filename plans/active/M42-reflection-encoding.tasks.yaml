@@ -34,8 +34,15 @@ tasks:
       - "run fixture (Go source, gocompat) walking structs, slices, arrays, maps, pointers and interfaces, under -leakcheck"
       - "fail fixture: writing, moving or dropping the target while a Value lives; moving out of Interface()"
       - "differential test vs Go's reflect over a types x values corpus"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "run fixture testdata/run/reflect_read.go (Go source, gocompat: structs with tags and embedded/unexported fields, slices, arrays, maps via MapRange/MapIndex, pointers, interface fields): TestGoCompat/reflect_read ok; gbc run -leakcheck testdata/run/reflect_read.go exit 0, output = .out"
+      - "fail fixtures: testdata/fail/reflect_borrow.go (write, grow, move of the target while a Value lives) TestFailFixtures/reflect_borrow ok; testdata/gbcsyntax/fail/reflect_value.go (moving out of Interface(), Value outliving its target, assign while borrowed) and reflect_value_types.go (no setters, no == on Type, reflect.New not provided) TestGBCSyntaxFailFixtures ok"
+      - "differential: internal/driver/stdlib_godiff_reflect_test.go TestStdDifferentialReflect ok (every read call over types x values corpus)"
+      - "make sanitize RUN='reflect_read|struct_tags|TestStdDifferentialReflect': ok; go test ./internal/translate ./internal/gosrc (TestPruneUnreachable|TestTranslate|TestStd|TestLowered|TestUnsupported) ok; go test ./stdlib/... ./internal/types ./internal/codegen ok; TestNoGCDependencies ok; gofmt -l clean; go vet ./internal/... ./stdlib/... ./cmd/... clean"
+      - "full make check: coordinator, on merge"
   - id: T4
     description: "encoding/json v1 encoding: Marshal, MarshalIndent, NewEncoder (Encode, SetIndent, SetEscapeHTML), Marshaler, tags (name, omitempty, omitzero, string, -), maps with sorted keys, RawMessage, Number, Valid, Compact, Indent, HTMLEscape"
     deps: [T3]

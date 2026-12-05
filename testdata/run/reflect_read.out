@@ -1,0 +1,97 @@
+struct main.Record (13 fields)
+ field Name exported=true embedded=false json="name,omitempty"/true zero=false
+  string "probe"
+ field Count exported=true embedded=false json="count"/true zero=false
+  int 3
+ field Ratio exported=true embedded=false json="-"/true zero=false
+  float64 0.5 (named "float64", pkg "")
+ field OK exported=true embedded=false json="ok,string"/true zero=false
+  bool true
+ field Temp exported=true embedded=false json="temp"/true zero=false
+  main.Celsius 21.5 (named "Celsius", pkg "main")
+ field Tags exported=true embedded=false json="tags"/true zero=false
+  slice len 2
+    string "a"
+    string "b"
+ field Pair exported=true embedded=false json="pair"/true zero=false
+  array len 2
+    uint16 7
+    uint16 0
+ field Attrs exported=true embedded=false json="attrs"/true zero=false
+  map map[string]int len 2
+   key x:
+    int 1
+   key y:
+    int 2
+ field Inner exported=true embedded=true json=""/false zero=false
+  struct main.Inner (2 fields)
+   field Label exported=true embedded=false json="label"/true zero=false
+    string "in"
+   field N exported=true embedded=false json=""/false zero=false
+    int8 -4
+ field Next exported=true embedded=false json="next"/true zero=true
+  nil *main.Inner
+ field Extra exported=true embedded=false json="extra"/true zero=false
+  interface holding []int
+    slice len 1
+      int 9
+ field Nested exported=true embedded=false json="nested"/true zero=false
+  map map[string][]bool len 1
+   key t:
+    slice len 2
+      bool true
+      bool false
+ field secret exported=false embedded=false json=""/false zero=false
+struct main.Record (13 fields)
+ field Name exported=true embedded=false json="name,omitempty"/true zero=false
+  string "probe"
+ field Count exported=true embedded=false json="count"/true zero=false
+  int 3
+ field Ratio exported=true embedded=false json="-"/true zero=false
+  float64 0.5 (named "float64", pkg "")
+ field OK exported=true embedded=false json="ok,string"/true zero=false
+  bool true
+ field Temp exported=true embedded=false json="temp"/true zero=false
+  main.Celsius 21.5 (named "Celsius", pkg "main")
+ field Tags exported=true embedded=false json="tags"/true zero=false
+  slice len 2
+    string "a"
+    string "b"
+ field Pair exported=true embedded=false json="pair"/true zero=false
+  array len 2
+    uint16 7
+    uint16 0
+ field Attrs exported=true embedded=false json="attrs"/true zero=false
+  map map[string]int len 2
+   key x:
+    int 1
+   key y:
+    int 2
+ field Inner exported=true embedded=true json=""/false zero=false
+  struct main.Inner (2 fields)
+   field Label exported=true embedded=false json="label"/true zero=false
+    string "in"
+   field N exported=true embedded=false json=""/false zero=false
+    int8 -4
+ field Next exported=true embedded=false json="next"/true zero=false
+  pointer to main.Inner
+    struct main.Inner (2 fields)
+     field Label exported=true embedded=false json="label"/true zero=false
+      string "next"
+     field N exported=true embedded=false json=""/false zero=true
+      int8 0
+ field Extra exported=true embedded=false json="extra"/true zero=true
+  nil interface
+ field Nested exported=true embedded=false json="nested"/true zero=false
+  map map[string][]bool len 1
+   key t:
+    slice len 2
+      bool true
+      bool false
+ field secret exported=false embedded=false json=""/false zero=false
+probe 3 false
+false true false
+Inner 13 string
+next true 5
+<int Value> s true kind99
+extra is not []int

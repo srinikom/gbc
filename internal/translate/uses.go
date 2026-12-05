@@ -99,7 +99,10 @@ func (t *translator) unsupportedUse(n ast.Node) string {
 	case "C":
 		return "cgo (C." + sel.Sel.Name + "), which GBC does not support"
 	case "reflect":
-		return "package reflect (" + id.Name + "." + sel.Sel.Name + "), which depends on the Go runtime/GC and GBC does not support"
+		// GBC's reflect is a read-only subset (docs/design/0038, amendment)
+		if !gbcReflect[sel.Sel.Name] {
+			return "package reflect (" + id.Name + "." + sel.Sel.Name + "), which GBC's read-only reflect does not provide"
+		}
 	}
 	return ""
 }
@@ -149,4 +152,16 @@ func (t *translator) localPath(path string) bool {
 		}
 	}
 	return false
+}
+
+// gbcReflect are the package-level names GBC's reflect provides
+// (stdlib/gosrc/reflect; docs/design/0038-type-descriptors.md, amendment).
+var gbcReflect = map[string]bool{
+	"TypeOf": true, "ValueOf": true, "Indirect": true, "Type": true, "Value": true, "Kind": true,
+	"StructField": true, "StructTag": true, "MapIter": true, "Ptr": true,
+	"Invalid": true, "Bool": true, "Int": true, "Int8": true, "Int16": true, "Int32": true, "Int64": true,
+	"Uint": true, "Uint8": true, "Uint16": true, "Uint32": true, "Uint64": true, "Uintptr": true,
+	"Float32": true, "Float64": true, "Complex64": true, "Complex128": true, "Array": true, "Chan": true,
+	"Func": true, "Interface": true, "Map": true, "Pointer": true, "Slice": true, "String": true,
+	"Struct": true, "UnsafePointer": true,
 }
