@@ -95,37 +95,60 @@ in the unresolved questions of an earlier proposal:
 
 ## Accepted examples
 
+Go (since M53):
+
 ```go
+type P struct{ X int }
+
 func pair() (int, string) { return 1, "a" }
-func take(n int, s string) {}
+func take(n int, s string) { fmt.Println("take", n, s) }
 func sum(xs ...int) int { … }
 func two() (int, int) { return 1, 2 }
-
-fmt.Println(pair())             // 1 a
-take(pair())
-sum(two())                      // xs is a view of [1 2]
-defer take(pair())              // pair() runs now, take at exit
-
-fmt.Printf("%T %T\n", p, &p)    // main.P ref[main.P]
-fmt.Printf("%*d|%.*f\n", 5, 42, 2, 3.14159) //    42|3.14
-fmt.Printf("%#v %#x\n", p, 255) // main.P{X:1} 0xff
 
 type T struct {
 	int
 	name string
 }
-t := T{int: 3, name: "x"}
-t.int++
+
+func main() {
+	p := P{1}
+	fmt.Println(pair()) // 1 a
+	take(pair())
+	fmt.Println(sum(two())) // 3: xs is a view of [1 2]
+	defer take(pair())      // pair() runs now, take at exit
+
+	fmt.Printf("%T %T\n", p, &p)                 // main.P ref[main.P]
+	fmt.Printf("%*d|%.*f\n", 5, 42, 2, 3.14159) //    42|3.14
+	fmt.Printf("%#v %#x\n", p, 255)             // main.P{X:1} 0xff
+
+	t := T{int: 3, name: "x"}
+	t.int++
+	fmt.Println(t) // {4 x}
+}
 ```
+
+`gbc run` prints what `go run` prints, except `%T` of `&p`: GBC prints
+the inferred `ref[main.P]` where Go prints `*main.P`.
 
 ## Rejected examples
 
+Go (`gbc check`; Go accepts the program, and `go vet` reports it):
+
 ```go
+fmt.Printf("%*d", "5", 1)
+// main.go:6:20: error[translate]: cannot translate: fmt.Printf width * needs an int operand, have string
+```
+
+In the escape-hatch dialect (a `//go:build gbc` file; in Go input the
+first two are go/types' errors in its words, 0040 P8):
+
+```go
+//go:build gbc
+
 func files() (os.File, os.File) { … }
 func one(f os.File) {}
 one(files())              // error[type]: too many arguments in call to one (have 2, want 1)
 x := clone(pair())        // error[type]: multiple-value pair(...) in single-value context
-fmt.Printf("%*d", "5", 1) // error[type]: fmt.Printf width * needs an int operand, have string
 fmt.Printf("%*d %T", 3, 1) // error[type]: fmt.Printf format has 2 verbs and 1 * operands but 2 arguments
 go sum(two())             // error[unsupported]: go statement: sum is variadic … (0019)
 ```

@@ -36,10 +36,10 @@ result after `return` (`defer func() { if err != nil { err = wrap(err) }
   panic happened.
 
 ```go
-func parse(s ref[string]) (n int, err error) {
+func parse(s string) (n int, err error) { // GBC: s ref[string]
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("parse %q: %v", *s, err)
+			err = fmt.Errorf("parse %q: %v", s, err)
 		}
 	}()
 	n, err = strconv.Atoi(s)
@@ -52,6 +52,9 @@ func counter() (n int) {
 }
 ```
 
+(Go, since M53; `fmt.Println(parse("x"))` prints `0 parse "x":
+strconv.Atoi: parsing "x": invalid syntax`, as `go run` does.)
+
 ### Borrows
 
 The return sequence is visible to the borrow checker: the assignment of
@@ -59,11 +62,14 @@ The return sequence is visible to the borrow checker: the assignment of
 call still holds:
 
 ```go
+func show(r *int) { fmt.Println(*r) }
+
 func borrowed() (n int) {
 	r := &n
 	defer show(r)
-	return 5 // error[borrow]: cannot assign to n because it is borrowed
+	return 5
 }
+// main.go:10:2: error[translate]: cannot translate: cannot assign to n because it is borrowed; a view or borrow of n is still used later (Go shares the data; copy the view with clone(...) or reorder)
 ```
 
 ## Implementation

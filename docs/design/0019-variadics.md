@@ -45,19 +45,36 @@ slice parameter plus a slice literal at every call.
 
 ## Rules
 
+Go (since M53):
+
 ```go
-func sum(xs ...int) int            // xs is view[int]
-func logf(format ref[string], args ...any) {
-	fmt.Printf(*format, args...)   // run-time format, spread operands
+func sum(xs ...int) int { // xs is view[int]
+	t := 0
+	for _, x := range xs {
+		t += x
+	}
+	return t
 }
 
-sum()                    // empty view
-sum(1, 2, 3)             // [3]int temporary, borrowed for the call
-sum(xs...)               // borrows xs
-sum(xs[1:]...)           // a view: passed on
-logf(&"%d %s\n", 1, "a") // 1 and "a" are boxed into any
-var f func(...int) int = sum // function types keep ...T
+func logf(format string, args ...any) {
+	fmt.Printf(format, args...) // run-time format, spread operands
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	fmt.Println(sum())        // empty view
+	fmt.Println(sum(1, 2, 3)) // [3]int temporary, borrowed for the call
+	fmt.Println(sum(xs...))   // borrows xs
+	fmt.Println(sum(xs[1:]...))
+	logf("%d %s\n", 1, "a")      // 1 and "a" are boxed into any
+	var f func(...int) int = sum // function types keep ...T
+	fmt.Println(f(4))
+}
 ```
+
+`gbc run` prints `0`, `6`, `6`, `5`, `1 a` and `4`, as `go run` does.
+In the inferred form (`gbc translate -emit-gbc`) `logf` takes `format
+ref[string]` and the call passes `&"%d %s\n"`.
 
 * `...T` only on the final parameter (Go). `T` must be storable (no
   `ref`, `view` or borrowing closures), like a slice element.
@@ -73,7 +90,22 @@ var f func(...int) int = sum // function types keep ...T
 
 ## Rejected examples
 
+Go (`gbc check`):
+
 ```go
+func addAll(dst *[]int, xs ...int) { *dst = append(*dst, xs...) }
+
+s := []int{1}
+addAll(&s, s...)
+// main.go:9:13: error[translate]: cannot translate: cannot borrow s as shared because it is also borrowed as mutable
+```
+
+In the escape-hatch dialect (a `//go:build gbc` file; Go input clones
+the string `xs[0]` where Go copies it, and needs no temporary to keep):
+
+```go
+//go:build gbc
+
 func first(xs ...string) string { return xs[0] } // error[move]: cannot move out of xs[_], which is behind a view
 addAll(mut(s), s...)  // error[borrow]: cannot borrow s as shared because it is also borrowed as mutable
 v := keep(1, 2)       // error[lifetime]: temporary value dropped while borrowed
