@@ -109,8 +109,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   * Go's `sort.Sort(byAge(people))` with `people` a `[]P`: the
     conversion moves `people` (Go copies the header and shares the
     elements; a borrow cannot be converted to `ref[byAge]`), so a later
-    use of `people` is "used after it was moved". Declaring `people` as
-    a `byAge` works: value receivers on a named slice type are `ref[T]`,
+    use of `people` is "used after it was moved", whose advice is to
+    declare `people` as a `byAge` (left to M57). Declaring it so works: value receivers on a named slice type are `ref[T]`,
     or `mut[T]` when they write elements. A parameter of a named slice
     type is still inferred `view`/`mutview[E]`, which has none of the
     type's methods;

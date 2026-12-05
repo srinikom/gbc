@@ -803,7 +803,11 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			moved = t.fset.Position(t.goPos(outs, d.notes[0].file, d.notes[0].off))
 			msg += fmt.Sprintf(" (at line %d)", moved.Line)
 		}
-		if e := t.findPlace(pos, m[1]); e != nil {
+		if conv := t.namedConversionAt(t.goPosOfNote(outs, d), m[1]); conv != nil {
+			// byAge(people) moves people (sort.Sort's idiom): a copy
+			// would sort the copy, so name the declaration instead
+			msg += fmt.Sprintf("; %s converts %s to %s by moving it (Go's conversion shares the elements): declare %s as %s so its methods (and sort.Sort) borrow it", t.srcOf(conv), m[1], t.srcOf(conv.Fun), m[1], t.srcOf(conv.Fun))
+		} else if e := t.findPlace(pos, m[1]); e != nil {
 			adv, f := t.shareAdvice(t.typeOf(e), moved, t.fset.Position(pos))
 			msg, fix = msg+"; "+adv, f
 		}
@@ -1147,3 +1151,45 @@ func isBlank(e ast.Expr) bool {
 func quote(s string) string { return strconv.Quote(s) }
 
 var _ = bytes.Equal
+
+// goPosOfNote is the Go position of d's first note (where a moved value
+// moved), or NoPos.
+func (t *translator) goPosOfNote(outs []*rendered, d gbcDiag) token.Pos {
+	if len(d.notes) == 0 {
+		return token.NoPos
+	}
+	return t.goPos(outs, d.notes[0].file, d.notes[0].off)
+}
+
+// namedConversionAt finds the conversion T(name) at pos to a named type T
+// whose underlying type is name's type (byAge(people) for sort.Sort).
+func (t *translator) namedConversionAt(pos token.Pos, name string) *ast.CallExpr {
+	if !pos.IsValid() {
+		return nil
+	}
+	var found *ast.CallExpr
+	for _, f := range t.files {
+		if f.Pos() > pos || pos > f.End() {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if found != nil || n == nil || n.Pos() > pos || pos > n.End() {
+				return false
+			}
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			id, ok := unparen(call.Args[0]).(*ast.Ident)
+			if !ok || id.Name != name || !t.info.Types[call.Fun].IsType() {
+				return true
+			}
+			to, ok := t.info.Types[call.Fun].Type.(*types.Named)
+			if ok && types.Identical(to.Underlying(), t.typeOf(id).Underlying()) && !types.Identical(to, t.typeOf(id)) {
+				found = call
+			}
+			return true
+		})
+	}
+	return found
+}
