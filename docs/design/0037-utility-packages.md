@@ -167,3 +167,128 @@ examples above (random-numbers by shape, slog with a fixed time).
 * Which packages translate cleanly is found during the milestone; the
   plan budgets hand-writing for `regexp/syntax` if needed.
 * `crypto/*` constant-time guarantees are not claimed.
+
+## Amendment (2026-12-05, delegated)
+
+Planning session for M41's re-scope (the human delegated the approval,
+2026-12-05). The standard library is now written in Go (M53), so the
+decisions above change as follows; the rest stands.
+
+* **Decisions 1-2 superseded: packages in Go, lowered by M53's
+  pipeline.** Each package is written in Go with directives under
+  `stdlib/gosrc/<path>` (adapted from Go's source where that compiles
+  under GBC's rules, or rewritten; code adapted from Go keeps Go's BSD
+  notice in the package comment). GBC-only parts (externs, borrowing
+  signatures Go cannot spell, handle types) are in `//go:build gbc`
+  files with `!gbc` Go twins, as in `strings`. `go run ./stdlib/lower`
+  lowers it into `stdlib/_src/<path>` (the package is added to
+  `stdlib/lower`'s `Packages` list and to the translator's standard
+  packages, `stdsig.go`); `TestLoweredCurrent` is the drift check, so
+  there is no `stdlib/_go` and no `make stdlib-translate`. The Go
+  version of a package still builds with Go (`go vet ./...`), and Go's
+  real package is the differential oracle (`internal/driver`
+  `TestStdDifferential*`, same inputs through both; fuzz targets where
+  listed). Where the translator cannot lower a construct, the package
+  is rewritten around it or the part is written in a gbc-tagged file,
+  and the reason is recorded in the package comment.
+* **Decision 3, package list (re-ordered by the ecosystem corpus,
+  `docs/ecosystem.md`).** `maps` is done (M38; it stays GBC, M53 T3).
+  Added: `bytes.Reader` (`NewReader`, `Read`, `ReadByte`, `Len`, ...),
+  `math/bits` (the functions without assembly: `LeadingZeros*`,
+  `TrailingZeros*`, `OnesCount*`, `RotateLeft*`, `Reverse*`, `Len*`,
+  `Add64`/`Sub64`/`Mul64`/`Div64`), `encoding/hex` (`EncodeToString`,
+  `DecodeString`, `Encode`, `Decode`, `EncodedLen`, `DecodedLen`,
+  `Dump`), and the functions missing from packages GBC has:
+  `math.Modf`, `math.Pow10`, `io.ReadFull`, `runtime.GOOS`/`GOARCH`,
+  `strings.NewReader` (`strings.Reader`) and `strings.NewReplacer`.
+  `bytes` functions take views and return owned copies: Go's results
+  that alias the argument (`bytes.Fields`, `TrimSpace`, `Split`, ...)
+  are fresh slices in GBC, which differ only if the program writes
+  through one of them (listed in `docs/limitations.md`).
+  `regexp` is a Go port of Go's `regexp` and `regexp/syntax` (parser,
+  simplifier, compiler, backtracker and Pike VM; the one-pass matcher
+  may be left out: it is an optimisation). `math/rand` keeps Go 1's
+  additive lagged Fibonacci source (seeded sequences equal Go's) and
+  `math/rand/v2` PCG and ChaCha8; their global functions draw from a
+  generator behind a mutex global (0013), seeded from the clock and
+  pid at start (Go seeds randomly too).
+* **Decision 4 revised: `flag` values are shared handles.** In Go source,
+  `flag.String(name, value, usage)` returns `*string` and `flag.Parse`
+  writes through it later, so the flag set and the program share the
+  value. GBC cannot let the set keep a pointer into a box the program
+  owns, so the pointer is lowered to a handle: the gbc-tagged part of
+  `flag` declares `type Ptr[T any] struct{ v arc[mutex[T]] }`, and
+  `String` returns a `Ptr[string]` holding one count of the handle
+  while the flag set holds another. The translator lowers a Go value of
+  type `*T` that comes from `flag.String`/`Int`/`Int64`/`Uint`/
+  `Uint64`/`Bool`/`Float64`/`Duration` (directly or through a local
+  initialised from one) to that handle: `*p` becomes `p.Get()` (a lock
+  and a copy, or clone for a string), `*p = v` becomes `p.Set(v)`, and
+  any other use (taking `&*p`, storing `p` in a field, passing it to a
+  function whose parameter is a plain `*T`) is reported, never
+  repaired. `flag.StringVar(&v, ...)` (and the other `XxxVar`) binds a
+  local or package variable: `v` becomes a handle created by
+  `flag.NewPtr(initial)` before the call, and its later reads and writes
+  are `Get`/`Set` in the same way; a `v` whose address is taken
+  elsewhere, or that is a struct field, is reported. The values are
+  behind a mutex, so reading a flag from several goroutines is sound
+  (Go reads them unsynchronised after `Parse`); there is no
+  run-time borrow conflict to panic on (`Get`/`Set` hold the lock for
+  one copy). This is the original decision with `arc[mutex[T]]`
+  instead of an index into the set's storage, which needed the set to
+  outlive every handle. `FlagSet` and `CommandLine` (a mutex global,
+  0013) are as in decision 4; `Func`, `TextVar` and `Var` with user
+  `flag.Value` types stay out of scope. Ownership invariant: the value
+  has exactly the owners that hold a count (the set and each handle);
+  no borrow of it is ever handed out, so nothing can outlive it or
+  observe a write during a read.
+* **`log` and `log/slog`.** The standard logger is a mutex global
+  (0013); `log.New(w, ...)` takes the writer as Go does, owning it when
+  it is a value (`os.Stdout`, `os.Stderr` handles) and through a
+  `bytes.Buffer` or other writer as the translator lowers `&buf` (a
+  borrowing logger when it is a borrow, like `bufio.Writer`). The
+  `Lshortfile`/`Llongfile` flags print the call site of the logging
+  call, which GBC passes in as Go's `runtime.Caller` would report it.
+  `slog` (`Info`/`Warn`/`Error`/`Debug`, `With`, `Group`, `New`,
+  `NewTextHandler`, `NewJSONHandler`, `HandlerOptions` with `Level`)
+  formats attribute values of basic types, `error`, `time.Time`,
+  `time.Duration` and `fmt.Stringer` like Go; struct values wait for
+  M42 descriptors (printed with `%+v`).
+* **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
+  reference-like values only).
+
+Accepted example (Go source; what `go run` prints, which GBC must
+print):
+
+```go
+func main() {
+	verbose := flag.Bool("v", false, "verbose")
+	var name string
+	flag.StringVar(&name, "name", "world", "who")
+	flag.Parse()
+	done := make(chan bool)
+	go func() { fmt.Println(*verbose); done <- true }() // a handle is Send
+	<-done
+	fmt.Println("hello", name) // hello world
+}
+```
+
+Rejected example (Go source):
+
+```go
+type opts struct{ name *string }
+
+func main() {
+	o := opts{name: flag.String("name", "x", "")} // error: a flag value (flag.String) cannot be stored in a field; read it with *p where it is used
+	var n string
+	flag.StringVar(&n, "n", "", "")
+	q := &n // error: the address of n, which flag.StringVar binds, cannot be taken again
+	_, _ = o, q
+}
+```
+
+Compatibility impact: none for programs that do not import the new
+packages. The translator gains the `flag` handle lowering (reported
+divergences: none, since the handle gives Go's sharing). Unresolved:
+whether a field holding a flag handle (common in larger programs) is
+worth a `Ptr` field type in Go source; left for the corpus to show.

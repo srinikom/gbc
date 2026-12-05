@@ -1,0 +1,99 @@
+plan: M41-utility-packages
+tasks:
+  - id: T1
+    description: "bytes in stdlib/gosrc: the strings-mirror functions (Index*, Contains*, Count, Equal, Compare, EqualFold, HasPrefix/Suffix, Split*, Fields*, Join, Repeat, Replace*, Map, To*, Trim*, Cut*, Clone), Buffer (Write*, Read*, String, Bytes, Len, Cap, Reset, Truncate, Grow, Next, UnreadByte/Rune, ReadBytes/ReadString, WriteTo-free) and Reader (NewReader, Read, ReadByte, UnreadByte, ReadRune, Len, Size, Reset, Seek); lowered, in stdsig"
+    deps: []
+    acceptance:
+      - "TestLoweredCurrent clean with bytes in stdlib/lower's Packages"
+      - "TestStdDifferentialBytes: every function on the strings corpus compared with Go's bytes"
+      - "run fixture using Buffer with fmt.Fprintf and as an io.Reader/io.Writer"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "math/bits in stdlib/gosrc (UintSize, LeadingZeros*, TrailingZeros*, OnesCount*, RotateLeft*, Reverse*, ReverseBytes*, Len*, Add/Sub/Mul/Div 32/64)"
+    deps: []
+    acceptance:
+      - "TestStdDifferentialBits: every function on edge cases and seeded random values compared with Go"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "encoding/base64 (StdEncoding, URLEncoding, RawStdEncoding, RawURLEncoding, NewEncoding, WithPadding, Strict, EncodeToString, DecodeString, Encode, Decode, EncodedLen, DecodedLen, AppendEncode/AppendDecode, CorruptInputError) and encoding/hex (EncodeToString, DecodeString, Encode, Decode, EncodedLen, DecodedLen, Dump, InvalidByteError, ErrLength)"
+    deps: [T1]
+    acceptance:
+      - "TestStdDifferentialEncoding: encodings and decodings (valid and corrupt input, error texts) compared with Go"
+      - "a base64 round-trip fuzz target run 120 s clean"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "regexp and regexp/syntax: a port of Go's parser, simplifier, compiler and matcher (MustCompile, Compile, MatchString, Match, Find*, FindAll*, *Submatch*, *Index, ReplaceAll*, ReplaceAllStringFunc/ReplaceAllFunc, Split, String, NumSubexp, SubexpNames, QuoteMeta, Longest)"
+    deps: [T1]
+    acceptance:
+      - "TestStdDifferentialRegexp: a pattern x input corpus compared with Go (matches, submatch indices, replacements, compile errors)"
+      - "a regexp fuzz target (match results vs Go) run 120 s clean"
+      - "regexp vs Go timing recorded in docs/performance.md"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "hash (Hash interface) and crypto/sha256 (New, Sum256, Size, BlockSize; pure Go block function)"
+    deps: []
+    acceptance:
+      - "TestStdDifferentialSHA256: FIPS test vectors and seeded random inputs written in random chunks, compared with Go"
+      - "sha256 vs Go throughput recorded in docs/performance.md"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "math/rand (Go 1 source, New, NewSource, Seed-free globals, Intn, Int63, Float64, Perm, Shuffle, ...) and math/rand/v2 (PCG, ChaCha8, IntN, N-free, Float64, Perm, Shuffle, ...); global generators behind a mutex global"
+    deps: [T2]
+    acceptance:
+      - "TestStdDifferentialRand: seeded generators produce Go's sequences (rand.NewSource, v2 PCG and ChaCha8)"
+      - "run fixture calling the global functions from several goroutines; make tsan clean for it"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "The functions missing from packages GBC has: math.Modf, math.Pow10, io.ReadFull, runtime.GOOS and GOARCH, strings.NewReader (strings.Reader), strings.NewReplacer (Replace, WriteString-free)"
+    deps: []
+    acceptance:
+      - "cases in the differential tests (math, strings, io) compared with Go"
+      - "0014/0015 list them"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "flag (0037 amendment, decision 4 revised): Ptr[T] handles over arc[mutex[T]], String/Int/Int64/Uint/Uint64/Bool/Float64/Duration and their Var forms, FlagSet (NewFlagSet, Parse, Args, NArg, Arg, NFlag, PrintDefaults, Usage text, ErrorHandling), CommandLine; the translator lowers *p and XxxVar(&v, ...) and reports other uses"
+    deps: []
+    acceptance:
+      - "run fixtures (Go source) for each flag kind, -flag=value and -flag value forms, bool flags, --, FlagSet subcommands, -h usage output and parse errors matching go run"
+      - "fail fixtures for a handle stored in a field and for &v of a bound variable"
+      - "a handle read from a goroutine (run fixture; make tsan clean)"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "log: Logger (New, Print*, Fatal*, Panic*, SetFlags, SetPrefix, SetOutput, Flags, Prefix, Writer), the standard logger as a mutex global, flags Ldate/Ltime/Lmicroseconds/Llongfile/Lshortfile/LUTC/Lmsgprefix/LstdFlags"
+    deps: [T1]
+    acceptance:
+      - "differential test vs Go for prefixes and flags (time fields by shape)"
+      - "run fixture logging to a bytes.Buffer and to os.Stdout"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "log/slog: Logger, New, Default, Info/Warn/Error/Debug, With, Group, Attr constructors, Level, HandlerOptions (Level), TextHandler and JSONHandler; struct values printed with %+v until M42"
+    deps: [T9]
+    acceptance:
+      - "differential test vs Go for the text and JSON handlers (time removed with ReplaceAttr or compared by shape)"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "fmt %E and %G, and %p on reference-like values (0037 decision 5)"
+    deps: []
+    acceptance:
+      - "%E and %G cases in TestStdDifferentialFmt"
+      - "%p run fixture (shape) and fail fixture for a non-reference operand"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "Go by Example flips, docs and milestone acceptance: manifest entries, 0014, 0037 status, docs/limitations.md, docs/testing.md, docs/performance.md; ecosystem corpus re-run with the blocker change reported"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11]
+    acceptance:
+      - "base64-encoding, sha256-hashes, command-line-flags, command-line-subcommands, logging, random-numbers, regular-expressions and string-formatting ok or shape in testdata/gobyexample/manifest.txt (make gobyexample)"
+      - "docs updated; ecosystem blocker counts before and after recorded in progress"
+    status: todo
+    evidence: []
