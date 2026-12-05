@@ -1,21 +1,22 @@
-# GBC — Go syntax, borrow-checked, no GC
+# GBC — Go, borrow-checked, no GC
 
-GBC is an experimental compiler for a subset of Go with Rust-style ownership:
-every value has one owner, assignment moves, borrows are checked at compile
-time with non-lexical lifetimes, and values are destroyed deterministically
-when their owner goes out of scope. Programs compile to C and link only a
-small runtime on top of libc — no garbage collector.
+GBC is an experimental compiler for Go with Rust-style ownership: every
+value has one owner, borrows are checked at compile time with
+non-lexical lifetimes, and values are destroyed deterministically when
+their owner goes out of scope. You write ordinary Go. gbc infers who
+owns each value and what each function borrows, checks the program, and
+compiles it to C that links only a small runtime on top of libc: no
+garbage collector. Where the inference cannot decide, a `//gbc:`
+comment states the decision; the files still build with `go`.
 
-**Not a drop-in Go compiler.** See
-[`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
-for the exact semantics and divergences.
+**Not a drop-in Go compiler.** Go code that shares memory in ways one
+owner cannot express is rejected, at its Go line and with the reason.
+[`docs/design/gbc_vs_go.md`](docs/design/gbc_vs_go.md) lists the
+differences, [`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
+the rules, and [`docs/design/0040-go-source-mode.md`](docs/design/0040-go-source-mode.md)
+how Go is compiled.
 
-### Compiling Go source
-
-`gbc` also compiles plain Go
-([`0040-go-source-mode.md`](docs/design/0040-go-source-mode.md), M47). It
-infers ownership, lowers the package to GBC in memory and compiles that;
-your files are never rewritten and still build with `go`:
+### Compiling Go
 
 ```go
 package main
@@ -46,36 +47,38 @@ $ gbc run .
 4 [OWNERSHIP WITHOUT A COLLECTOR]
 ```
 
-Go code that relies on sharing GBC cannot express is reported at the Go
-line, with the reason:
+gbc reads the package, infers ownership, lowers it to GBC (the core
+language its checker and code generator work on) in memory and compiles
+that; your files are never rewritten. Go code that relies on sharing is
+reported at the Go line, with the directive that would accept it:
+
+```go
+func main() {
+	a := []int{1, 2, 3}
+	b := a
+	b[0] = 9
+	fmt.Println(a, b)
+}
+```
 
 ```
-$ gbc check .
-alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (at line 5); Go slices share their elements, GBC slices have one owner (use -clone to copy, which changes behavior if a copy is modified)
+$ gbc run .
+main.go:9:2: error[translate]: cannot translate: a is used after it was moved (at line 7); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 7 to copy here, which changes behavior if a copy is modified)
 ```
 
-* The language is detected per package; `-lang=go` or `-lang=gbc`
-  forces it. `-clone` and `-rc` (as for `gbc translate`) allow copies
-  and shared `rc` cells until `//gbc:` directives replace them (M48).
 * Where the inference cannot decide, a `//gbc:` comment does
   (`//gbc:clone`, `//gbc:shared`, `//gbc:param xs=view`, ...): see
-  [docs/directives.md](docs/directives.md). Errors name the directive
-  that fixes them, and `gbc translate -w` inserts it.
-* GBC syntax (`ref[T]`, `mut[T]`, `clone(x)`, ...) outside a file tagged
-  `//go:build gbc` is deprecated: it still compiles, with a
-  `warning[gbc-syntax]` per file (`-gbc-syntax` silences it). Write Go
-  with `//gbc:` directives instead.
-* A file tagged `//go:build gbc` may hold hand-written GBC beside its
-  `//go:build !gbc` Go twin, in any package of the module: for code Go
-  writes with something GBC does not support (`reflect`, `unsafe`), or
-  that needs GBC types the inference does not produce. The twin must
-  declare the signature its Go twin lowers to; a `//gbc:` directive on
-  the Go twin can set it (`//gbc:result borrows(r)` makes
-  `func (r *Ring) Window() ([]int, []int)` lower to
-  `func (r ref[Ring]) Window() (view[int], view[int])`). A mismatch is
-  reported at the Go declaration with both signatures
-  (`testdata/gosrc/twinlib`, `testdata/gosrc/mixed`);
-  `gbc vet ./...` checks that every pair declares the same exported API.
+  [docs/directives.md](docs/directives.md), which shows every directive
+  with an example. Errors name the directive that fixes them, `gbc
+  translate` lists them and `gbc translate -w` inserts them.
+* The language is detected per package; `-lang=go` or `-lang=gbc`
+  forces it. `-clone` and `-rc` (as for `gbc translate`) allow copies
+  and shared `rc` cells for the whole program; the directives are their
+  per-site forms.
+* What no directive expresses can be written in GBC syntax, in a
+  `//go:build gbc` file beside a `//go:build !gbc` Go twin: see
+  [GBC syntax: the escape-hatch dialect](#gbc-syntax-the-escape-hatch-dialect).
+  GBC syntax anywhere else is deprecated.
 * Builds of Go input carry `#line` directives and `-g`: debuggers,
   addr2line and sanitizer reports name Go lines.
 * Lowered packages are cached with the object cache; `gbc build -x`
@@ -88,17 +91,17 @@ alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (
 
   ```
   $ gbc check -explain .
-  alias.go:7:9: error[translate]: cannot translate: a is used after it was moved (at line 5); ...
-  	alias.go:7:9: note: in GBC: return a
-  	alias.go:7:9: note: inferred: func twoNames() []int
+  main.go:9:2: error[translate]: cannot translate: a is used after it was moved (at line 7); ...
+  	main.go:9:2: note: in GBC: fmt.Println(a, b)
+  	main.go:9:2: note: inferred: func main()
   ```
 
   It also lists every `//gbc:` directive that makes the program behave
-  differently from Go (`//gbc:clone`, `take`, `shared`, `weak`):
+  differently from Go (`//gbc:clone`, `take`, `shared`, `weak`, ...):
 
   ```
   $ gbc build -explain .
-  tree.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: ...
+  main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
   ```
 
 ### Tests
@@ -108,14 +111,16 @@ format and exit status:
 
 ```
 $ gbc test ./...
-ok  	example.com/stack	0.004s
-$ gbc test -v -run 'Push/empty' .
+ok  	example.com/stack	0.001s
+$ gbc test -v -run Push .
 === RUN   TestPush
 === RUN   TestPush/empty
+=== RUN   TestPush/one
 --- PASS: TestPush (0.00s)
     --- PASS: TestPush/empty (0.00s)
+    --- PASS: TestPush/one (0.00s)
 PASS
-ok  	example.com/stack	0.003s
+ok  	example.com/stack	0.001s
 ```
 
 * Test functions, subtests, `TestMain`, examples (`// Output:`),
@@ -123,6 +128,7 @@ ok  	example.com/stack	0.003s
   and corpus files (no `-fuzz` engine), `testing/fstest` and
   `testing/iotest`. Flags: `-run`, `-v`, `-short`, `-bench`, `-benchmem`,
   `-parallel N`, and `-leakcheck`, which fails a test that leaks memory.
+  `-run` and `-bench` patterns cannot name subtests (no `/`).
 * `t.Parallel()` works for top-level tests and for subtests: a `t.Run`
   function that calls it owns what it captures (moved or copied in, as
   with Go's `tc := tc`); a capture the test uses afterwards is reported
@@ -135,267 +141,597 @@ ok  	example.com/stack	0.003s
   [docs/design/0040-go-source-mode.md](docs/design/0040-go-source-mode.md)
   ("gbc test scope").
 
+## What gbc checks
+
+Every example below is Go that `go` also compiles. Where gbc's output
+differs from `go run`'s, both are shown; where gbc rejects the program,
+the error is the one it prints. The GBC types named in the comments
+(`ref[T]`, `mut[T]`, `view[T]`, ...) are what gbc infers; `gbc
+translate` lists them, and you do not write them.
+
+### Ownership and borrows
+
+A value has one owner. Assigning a slice, map or pointer moves it, a
+pointer receiver or `&x` borrows, and a borrow ends at its last use
+([`0001-ownership-model.md`](docs/design/0001-ownership-model.md)):
+
 ```go
-package main
-
-import "fmt"
-
 type Account struct {
 	Owner   string
 	History []int
 }
 
-func (a mut[Account]) Deposit(n int) { a.History = append(a.History, n) }
+func (a *Account) Deposit(n int) { a.History = append(a.History, n) }
 
-func (a ref[Account]) Count() int { return len(a.History) }
+func (a *Account) Count() int { return len(a.History) }
 
 func main() {
 	acct := Account{Owner: "ada"}
-	acct.Deposit(10)          // auto-borrows mut(acct)
-	r := &acct                // shared borrow
+	acct.Deposit(10) // Deposit borrows acct mutably for the call
+	r := &acct       // a shared borrow
 	fmt.Println(r.Count())
-	acct.Deposit(5)           // ok: r is no longer used (NLL)
-	other := acct             // move
-	fmt.Println(other.Owner)  // acct is unusable now; other is freed at the end
-}
+	acct.Deposit(5) // ok: r is no longer used
+	other := acct   // a move: acct is not used again
+	fmt.Println(other.Owner, other.History)
+} // other is destroyed here, with its slice
 ```
 
-Sub-slicing borrows instead of aliasing
+```
+$ gbc run .
+1
+ada [10 5]
+$ gbc translate .
+GBC decisions:
+  main.go:5: type Account struct { Owner string; History []int }
+  main.go:10: func (a mut[Account]) Deposit(n int)
+  main.go:12: func (a ref[Account]) Count() int
+  main.go:14: func main()
+
+ok: translates with no directives needed
+```
+
+If `r` is still used after the second `Deposit`, the two borrows
+overlap:
+
+```go
+	acct.Deposit(5) // rejected: r is used on the next line
+	fmt.Println(r.Count())
+```
+
+```
+main.go:19:2: error[translate]: cannot translate: cannot borrow acct as mutable because it is also borrowed as shared; a view or borrow of acct is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+### Sub-slices borrow
+
+A sub-slice is a view of its slice, and the slice cannot grow or move
+while the view is used
 ([`0003-slice-views.md`](docs/design/0003-slice-views.md)):
 
 ```go
-func sum(v view[int]) int { t := 0; for _, x := range v { t += x }; return t }
+// sum only reads v: inferred view[int], a shared borrow.
+func sum(v []int) int {
+	t := 0
+	for _, x := range v {
+		t += x
+	}
+	return t
+}
 
-s := []int{1, 2, 3, 4}
-fmt.Println(sum(s[1:3]))     // shared view: 5
-m := mut(s[2:])               // exclusive view
-m[0] = 9
-part := clone(s[:2])          // owned copy
-copy(mut(s[2:]), part)        // s == [1 2 1 2]
-v := s[1:]
-s = append(s, 5)              // error[borrow]: cannot assign to s because it is borrowed
-fmt.Println(v)
+// zero writes v's elements: inferred mutview[int].
+func zero(v []int) {
+	for i := range v {
+		v[i] = 0
+	}
+}
+
+func main() {
+	s := []int{1, 2, 3, 4}
+	fmt.Println(sum(s[1:3])) // 5
+	zero(s[2:])
+	fmt.Println(s) // [1 2 0 0]
+}
 ```
 
-Closures borrow what they capture, or own it with `&func`
+```go
+	v := s[1:]
+	s = append(s, 5) // rejected: v still borrows s
+	fmt.Println(v)
+```
+
+```
+main.go:24:2: error[translate]: cannot translate: cannot assign to s because it is borrowed; a view or borrow of s is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+### Closures
+
+A closure that does not outlive its function borrows what it captures;
+one that escapes owns it
 ([`0004-closures.md`](docs/design/0004-closures.md)):
 
 ```go
-func counter() *func() int { n := 0; return &func() int { n++; return n } }
+// counter's closure outlives the call: it owns n (moved into its
+// environment, freed with the closure).
+func counter() func() int {
+	n := 0
+	return func() int { n++; return n }
+}
 
-total := 0
-add := func(x int) { total += x } // borrows total mutably while add is live
-add(2)
-fmt.Println(total)                // ok: add is no longer used
-next := counter()
-next()
-fmt.Println(next())               // 2; the environment is freed with next
+func main() {
+	total := 0
+	add := func(x int) { total += x } // borrows total while add is used
+	add(2)
+	add(3)
+	fmt.Println(total)
+	next := counter()
+	next()
+	fmt.Println(next())
+	fs := []func() int{counter(), counter()} // owning closures can be stored
+	fs[0]()
+	fmt.Println(fs[0](), fs[1]())
+}
 ```
 
-Interfaces own a boxed value or borrow one; mutating methods are marked
-`mut` ([`0005-interfaces.md`](docs/design/0005-interfaces.md)):
+```
+$ gbc run .
+5
+2
+2 1
+```
+
+A borrowing closure holds its borrow while it is used, so reading
+`total` between two calls of `add` is rejected:
+
+```go
+	total := 0
+	add := func(x int) { total += x }
+	add(2)
+	fmt.Println(total) // rejected: add, used below, borrows total
+	add(3)
+	fmt.Println(total)
+```
+
+```
+main.go:9:2: error[translate]: cannot translate: cannot use total because it is mutably borrowed
+```
+
+### Interfaces and errors
+
+An interface value owns a box; methods that change their receiver are
+`mut` methods of the interface, and type assertions borrow
+([`0005-interfaces.md`](docs/design/0005-interfaces.md),
+[`0028-error-wrapping.md`](docs/design/0028-error-wrapping.md)):
 
 ```go
 type Shape interface {
 	Area() float64
-	Scale(mut, f float64)
+	Scale(f float64)
 }
-
-shapes := []Shape{&Circle{1}, &Rect{2, 3}} // owned: the boxes move in
-c := Circle{3}
-var r ref[Shape] = &c                       // borrowed: no allocation
-if k, ok := shapes[0].(Circle); ok {        // assertions borrow: k is ref[Circle]
-	fmt.Println(k.R, r.Area())
-}
-err := fmt.Errorf("bad shape %d", 2)        // error, errors.New, err != nil as in Go
-fmt.Println(err)
 ```
-
-Method values are closures over the receiver
-([`0006-method-values.md`](docs/design/0006-method-values.md)):
 
 ```go
-c := Counter{}
-twice(c.Inc)   // borrows c mutably for the call
-get := c.Get   // shared borrow of c while get is live
-inc := &c.Inc  // owning: *func(), takes its own copy of c
+func main() {
+	shapes := []Shape{&Circle{1}, &Rect{2, 3}} // the boxes move into the slice
+	for _, s := range shapes {
+		s.Scale(2) // Scale changes its receiver: a mut method of Shape
+	}
+	if c, ok := shapes[0].(*Circle); ok { // c borrows the box
+		fmt.Printf("%.2f\n", c.R)
+	}
+	t, err := total(shapes)
+	fmt.Printf("%.2f %v\n", t, err)
+	_, err = total(shapes[:0])
+	wrapped := fmt.Errorf("total: %w", err)
+	fmt.Println(wrapped, errors.Is(wrapped, ErrEmpty))
+}
 ```
 
-Maps are owned values; entries can be borrowed, and the borrow checker
-stops the map from changing while they are
+```
+$ gbc run .
+2.00
+36.57 <nil>
+total: empty true
+```
+
+### Method values
+
+Method values are closures over the receiver
+([`0006-method-values.md`](docs/design/0006-method-values.md)), and
+multi-value arguments, embedded basic types and `fmt`'s `%T`, `%#v`,
+flags and `*` widths work as in Go
+([`0024-go-compat-gaps.md`](docs/design/0024-go-compat-gaps.md)):
+
+```go
+func main() {
+	c := Counter{}
+	twice(c.Inc) // borrows c mutably for the call
+	get := c.Get // borrows c while get is used
+	fmt.Println(get())
+	fmt.Println(divmod(7, 2))
+	fmt.Printf("%T %#v %*d\n", Tagged{}, Tagged{1, "a"}, 4, 7)
+	var sh Shape = Sq{2} // boxed: the interface owns a copy
+	fmt.Println(sh.Area())
+}
+```
+
+```
+$ gbc run .
+2
+3 1
+main.Tagged main.Tagged{int:1, name:"a"}    7
+4
+```
+
+### Maps
+
+Maps are owned values. Iteration follows insertion order (one of the
+orders Go allows), and printing sorts the keys as Go does
 ([`0007-maps.md`](docs/design/0007-maps.md)):
 
 ```go
-counts := map[string]int{}
-counts["go"]++                  // inserts (the key moves into the map)
-r := &counts["go"]              // borrows the entry (Go cannot do this)
-fmt.Println(*r, counts)         // 1 map[go:1]; keys print sorted, as in Go
-for k, v := range mut(counts) { // iteration in insertion order; v is mut[int]
-	*v += len(*k)
-}
+	m := map[string]int{"b": 2, "a": 1, "c": 3}
+	for k, v := range m { // insertion order: b, a, c
+		fmt.Println(k, v)
+	}
+	fmt.Println(m) // sorted keys, as in Go
+	counts := map[string][]int{}
+	counts["go"] = append(counts["go"], 1)
+	counts["go"] = append(counts["go"], 2)
+	fmt.Println(len(counts["go"]), counts)
+	var n map[string]int
+	fmt.Println(n == nil, len(n))
+	n["a"] = 1 // panics, as in Go
 ```
 
-Lifetime annotations say where returned references come from, and let
-structs hold references ([`0008-lifetimes.md`](docs/design/0008-lifetimes.md)):
+```
+$ gbc run .
+b 2
+a 1
+c 3
+map[a:1 b:2 c:3]
+2 map[go:[1 2]]
+true 0
+panic: assignment to entry in nil map
+```
+
+### Structs that borrow
+
+A struct whose slice or pointer fields point into memory it does not
+own is a borrowing struct (`//gbc:borrows`), and a result that points
+into an argument says so (`//gbc:result borrows(x)`); the borrow
+checker then follows those borrows across calls
+([`0008-lifetimes.md`](docs/design/0008-lifetimes.md),
+[`0025-translator-lifetimes.md`](docs/design/0025-translator-lifetimes.md)):
 
 ```go
-type Tokenizer[a lifetime] struct {
-	src view[byte, a]
+// Tokenizer reads words out of a buffer it does not own.
+//
+//gbc:borrows
+type Tokenizer struct {
+	src []byte
 	pos int
 }
-
-// Tokens borrow the source, not the tokenizer.
-func (t mut[Tokenizer[a]]) Next() (view[byte, a], bool) { ... }
-
-tz := Tokenizer{src: src[:]}
-t1, _ := tz.Next()
-t2, _ := tz.Next() // ok: t1 is still valid
-src[0] = 'x'       // error[borrow]: src is borrowed by tz, t1 and t2
-lo, hi := split(mut(xs[:]), 2) // two disjoint mutable views
 ```
 
-Panics unwind: deferred calls run, then every owned value is destroyed,
-and `recover` works as in Go ([`0009-panics.md`](docs/design/0009-panics.md)):
+```go
+	w2, _ := tz.Next()
+	src[0] = 'O' // rejected: w1 and w2 still borrow src
+	fmt.Println(string(w1), string(w2))
+```
+
+```
+main.go:32:11: error[translate]: cannot translate: cannot assign to src[_] because it is borrowed; a view or borrow of src[_] is still used later (Go shares the data; copy the view with clone(...) or reorder)
+```
+
+The full example is in [docs/directives.md](docs/directives.md).
+
+### Destructors and panics
+
+Owned values are destroyed at the end of their scope, on every exit
+path. A `Drop` method marked `//gbc:drop` is the destructor; panics
+unwind, running deferred calls and then destructors, and `recover`
+works as in Go ([`0009-panics.md`](docs/design/0009-panics.md)):
 
 ```go
-func run() int {
+type Guard struct{ name string }
+
+//gbc:drop
+func (g *Guard) Drop() { fmt.Println("drop", g.name) }
+
+func div(a, b int) int { return a / b }
+
+func run() (n int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Println("recovered:", r) // runtime error: integer divide by zero
+			fmt.Println("recovered:", r)
 		}
 	}()
-	g := Guard{"g"} // its Drop runs while unwinding
+	g := Guard{"g"}
+	_ = g
 	return div(1, 0)
 }
 ```
 
+```
+$ gbc run .
+recovered: runtime error: integer divide by zero
+drop g
+0
+$ go run .
+recovered: runtime error: integer divide by zero
+0
+```
+
 `-panic=abort` builds exit immediately on a panic instead (no destructors,
-no deferred calls), with slightly smaller binaries.
+no deferred calls), with slightly smaller binaries. A `Close` method
+marked `//gbc:closer` becomes the destructor of a type, so a file or
+connection the program forgets to close is closed at the end of its
+scope.
+
+### Goroutines
 
 Goroutines run on a user-space M:N scheduler (`GBC_MAXPROCS` worker
 threads, 256 KiB stacks; `-sched=threads` for one OS thread per
-goroutine; [`0017-scheduler.md`](docs/design/0017-scheduler.md));
-everything a `go` statement transfers must be
-free of borrows. Channels are owned handles shared by an explicit
-`clone`, and `sync.WaitGroup.Go` starts goroutines that may borrow, with
-the borrows held until `wg.Wait()`
+goroutine; [`0017-scheduler.md`](docs/design/0017-scheduler.md)).
+What a goroutine receives must hold no borrows, unless the goroutine is
+scoped by a `sync.WaitGroup`, whose `Wait` ends the borrows; gbc lowers
+Go's `wg.Add(1); go func() { defer wg.Done(); ... }()` to that
 ([`0010-concurrency.md`](docs/design/0010-concurrency.md)):
 
 ```go
-go worker(clone(jobs), clone(results)) // each goroutine owns a handle
-
-var wg sync.WaitGroup
-for w := 0; w < 4; w++ {
-	wg.Go(func() { results <- partial(xs[:], w) }) // borrows xs and results
-}
-xs[0] = 1 // error[borrow]: cannot assign to xs[_] because it is borrowed
-          //   (by a goroutine started with wg.Go, until wg.Wait())
-wg.Wait()
+	xs := []int{1, 2, 3, 4, 5, 6, 7, 8}
+	results := make(chan int, 4)
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- partial(xs, w)
+		}()
+	}
+	wg.Wait()
 ```
 
-Locks own the data they protect, and shared ownership is explicit
+Data races are compile errors. Go accepts this program (`go run -race`
+reports `WARNING: DATA RACE`):
+
+```go
+	n := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Go(func() { n++ })
+	}
+	wg.Wait()
+```
+
+```
+main.go:12:9: error[translate]: cannot translate: cannot borrow n as mutable more than once at a time
+```
+
+### Locks and shared ownership
+
+A `sync.Mutex` owns the data it protects: gbc infers which fields from
+the lock regions, or `//gbc:guards` names them, and a guarded field
+cannot be used unlocked. Pointers that Go shares become counted handles
+where a directive says so: `//gbc:shared` (`rc[cell[T]]`, run-time
+borrow checks), `//gbc:shared sync` (`arc[mutex[T]]`, for goroutines)
+and `//gbc:weak` for back pointers
 ([`0011-sync.md`](docs/design/0011-sync.md),
 [`0012-shared-ownership.md`](docs/design/0012-shared-ownership.md)):
 
 ```go
-hits := mutex(map[string]int{})
-g := hits.Lock()   // used like a mut[map[string]int]
-g["home"]++        // unlocked when g is destroyed (or g.Unlock())
+type Stats struct {
+	mu   sync.Mutex //gbc:guards hits
+	hits map[string]int
+}
 
-var total atomic.Int64   // Go's typed atomics
-total.Add(1)
-
-cfg := rc(Config{env: "prod"})     // shared, read-only
-svc := Service{cfg: clone(cfg)}    // another handle, not a copy
-node := rc(cell(Node{}))           // cell: run-time checked mutation
-node.BorrowMut().count++
-parent := weak(node)               // does not keep node alive
-shared := arc(mutex(0))            // for goroutines started with go
+func (s *Stats) Hit(page string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hits[page]++
+}
 ```
+
+```go
+// Two services share one *Config.
+//
+//gbc:shared
+type Config struct{ Verbose bool }
+```
+
+### Packages
 
 Programs can be split into packages of a module
-([`0013-packages.md`](docs/design/0013-packages.md)): imports resolve
-through `go.mod`, exported names and initialization order follow Go, and
-package-level variables are read-only after initialization (shared
-mutable state uses atomics or `mutex[T]`; `&Global` is a borrow for the
-whole program):
+([`0013-packages.md`](docs/design/0013-packages.md)), and modules can
+`require` others (below, "Using dependencies"). Package-level variables
+follow Go's initialization order. Every goroutine can reach them, so
+one the program changes must be safe to share: an integer is lowered to
+an atomic, and anything else needs a `sync.Mutex` declared just before
+it (`var mu sync.Mutex` then `var registry = map[string]int{}`, used
+under `mu.Lock()`):
 
 ```go
-package stats // example.com/app/stats
+var counter int
 
-var hits atomic.Int64
-var Names = []string{"a", "b"}   // read-only; destroyed at exit
+var names = []string{"a", "b"}
 
-func Hit() int64 { return hits.Add(1) }
+func bump() { counter++ }
 ```
 
-A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md))
-provides `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`, `sort`,
-`slices` and `errors` (`Is`, `Unwrap`, `As`, with `%w` wrapping, [`0028`](docs/design/0028-error-wrapping.md)), with Go's behavior (differentially tested
-against Go) and signatures that say what is borrowed: strings that are
-only read are `ref[string]` (`&s`, or `&"literal"`, a borrow of static
-storage), results are owned, and comparators receive element borrows:
+```
+$ gbc translate -emit-gbc .
+...
+var counter atomic.Int64
 
-```go
-k, v, ok := strings.Cut(&line, &"=")
-n, err := strconv.Atoi(&v)
-if errors.Is(&err, &strconv.ErrSyntax) { ... }
-wrapped := fmt.Errorf("parse %s: %w", v, err) // err moves into the new error
-if ne, ok := errors.As[*strconv.NumError](&wrapped); ok { fmt.Println(ne.Num) }
-sort.Slice(mut(people), func(a, b ref[Person]) bool { return a.Age < b.Age })
-i, found := slices.BinarySearch(&names, &"bob")
+var names = []string{"a", "b"}
+
+func bump() { counter.Add(1) }
+...
 ```
 
-I/O ([`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) comes from
-`os`, `io`, `bufio` and `time`. Files close when their owner is
-destroyed (the leak check also reports unclosed descriptors), and
-buffered readers and writers borrow the stream they wrap:
+### Standard library
+
+A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md),
+[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides `fmt`,
+`errors`, `strings`, `strconv`, `math`, `unicode`, `unicode/utf8`,
+`sort`, `slices`, `maps`, `cmp`, `iter`, `os`, `os/exec`, `os/signal`,
+`io`, `io/fs`, `bufio`, `path`, `path/filepath`, `time`, `context`,
+`embed`, `sync`, `sync/atomic`, `syscall` and `testing`, with Go's
+behaviour (differentially tested against Go); `bytes`, `regexp`,
+`encoding/*` and `net` are among what is missing
+([docs/ecosystem.md](docs/ecosystem.md)). Go code
+calls it as it calls Go's: gbc maps each call onto the library's
+signatures, which say what is borrowed. Files close when their owner is
+destroyed, and the leak check also reports unclosed descriptors:
 
 ```go
-f, err := os.Open(path)          // path ref[string]
-if err != nil { return err }          // nothing to close
-sc := bufio.NewScanner(&f)            // borrows f: f outlives sc
-for sc.Scan() {
-	fmt.Fprintln(&os.Stderr, sc.Text())
-}
-return sc.Err()                       // f is closed here
-```
-
-Generics are monomorphized; a generic body is checked once for every type
-its constraint admits, so an unconstrained `T` may own resources and is
-never copied implicitly ([`0023-generics.md`](docs/design/0023-generics.md)):
-
-```go
-type Number interface{ ~int | ~float64 }
-
-func Sum[T Number](xs view[T]) T { var s T; for _, x := range xs { s += x }; return s }
-
-type Stack[T any] struct{ items []T }
-
-func (s mut[Stack[T]]) Push(x T)    { s.items = append(s.items, x) }
-func (s ref[Stack[T]]) Top() ref[T] { return &s.items[len(s.items)-1] } // borrow, don't copy a T
-
-func First[T any](xs []T) T { return xs[0] } // error[move]: cannot move out of element xs[_] ... (type parameter T may stand for a type with a destructor ...)
-
-var st Stack[os.File]    // destroyed with st: every file closed
-fmt.Println(Sum([]float64{1.5, 2}[:]), cmp.Compare(2, 3))
-```
-
-Ordinary Go needs no rewriting for multi-value arguments, embedded basic
-types or `fmt`'s `%T`, `%#v`, flags and `*` widths
-([`0024-go-compat-gaps.md`](docs/design/0024-go-compat-gaps.md)):
-
-```go
-func divmod(a, b int) (int, int) { return a / b, a % b }
-
-type Tagged struct {
-	int
-	name string
+func parse(line string) (string, int, error) {
+	k, v, ok := strings.Cut(line, "=")
+	if !ok {
+		return "", 0, fmt.Errorf("no '=' in %q", line)
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return "", 0, fmt.Errorf("parse %s: %w", k, err)
+	}
+	return k, n, nil
 }
 
-fmt.Println(divmod(7, 2))                          // 3 1
-fmt.Printf("%T %#v %*d\n", Tagged{}, Tagged{1, "a"}, 4, 7) // main.Tagged main.Tagged{int:1, name:"a"}    7
+func countLines(path string) (int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	n := 0
+	for sc.Scan() {
+		n++
+	}
+	return n, sc.Err()
+}
 ```
+
+### Generics
+
+Generics are monomorphized
+([`0023-generics.md`](docs/design/0023-generics.md)). A generic body is
+checked for every type its constraint admits, and GBC never copies a
+value that may own memory implicitly: a type parameter whose values the
+body copies is inferred `copyable`, and an instance with a string or
+slice is rejected:
+
+```go
+// First copies an element of xs: GBC infers T copyable.
+func First[T any](xs []T) T { return xs[0] }
+
+func main() {
+	fmt.Println(First([]int{1, 2}))
+	fmt.Println(First([]string{"x", "y"})) // rejected: strings are not copied implicitly
+}
+```
+
+```
+main.go:10:14: error[translate]: cannot translate: string does not satisfy copyable (type argument for T of First): string is not implicitly copyable
+```
+
+## GBC syntax: the escape-hatch dialect
+
+GBC syntax is the lowered form's language: `ref[T]`, `mut[T]`,
+`view[T]` and `mutview[T]` borrows, `clone(x)`, `take(x)`, `mut(x)`,
+owning closures `&func`, `rc`/`weak`/`cell`/`arc`, `mutex[T]`/
+`rwmutex[T]` values, lifetime parameters (`[a lifetime]`), `copyable`
+and `cloneable` constraints. `gbc translate -emit-gbc` and `-explain`
+print it. It is not the language you write: since M53 it is accepted
+only as an escape hatch, for what no directive expresses, in a file
+tagged `//go:build gbc` beside a `//go:build !gbc` Go twin that `go`
+compiles instead:
+
+```go
+//go:build gbc
+
+package main
+
+// each lends f every item in turn. No directive gives a func type a
+// borrowed parameter, so this file is written in GBC.
+func each(items mutview[Item], f func(it mut[Item])) {
+	for i := range items {
+		f(mut(items[i]))
+	}
+}
+
+func Restock(items mutview[Item], n int) {
+	each(items, func(it mut[Item]) { it.Qty += n })
+}
+```
+
+```go
+//go:build !gbc
+
+package main
+
+// forEach calls f with a pointer to every item.
+func forEach(items []Item, f func(it *Item)) {
+	for i := range items {
+		f(&items[i])
+	}
+}
+
+// Restock adds n to every item's quantity.
+func Restock(items []Item, n int) {
+	forEach(items, func(it *Item) { it.Qty += n })
+}
+```
+
+The rest of the package is Go, and calls `Restock(items, 10)` as Go
+does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
+
+* A function declared in both files must declare, in the gbc file, the
+  signature its Go twin lowers to (`Restock(items mutview[Item], n
+  int)` here); a mismatch is reported at the Go declaration with both
+  signatures. That is why the callback helper has different names in
+  the two files: `func(it *Item)` lowers to an owning pointer, not to a
+  borrow. A `//gbc:` directive on the Go twin can set the lowered
+  signature (`//gbc:result borrows(r)` makes `func (r *Ring) Window()
+  ([]int, []int)` lower to `func (r ref[Ring]) Window() (view[int],
+  view[int])`; `testdata/gosrc/twinlib`, `testdata/gosrc/mixed`).
+* `gbc vet ./...` checks that every pair declares the same exported
+  API.
+* What needs the escape hatch today (docs/limitations.md, "Go source
+  mode"; 0040, "Fixtures in Go"): function types with borrowed
+  parameters or results (callbacks over borrowed elements, iterators
+  that lend elements, closures returning borrows); a method that
+  consumes its receiver (`//gbc:recv` takes only `ref` or `mut`);
+  `//gbc:result` and `//gbc:borrows` on generic functions and types,
+  and generic code that returns a borrow (`func First[T any](xs
+  view[T]) ref[T]`); `rwmutex` values shared through `arc`, and
+  `mutex[T]`/`cell` guards held across statements; borrows of map
+  entries (`&m[k]`, `range mut(m)`); `cloneable` interfaces; a struct
+  with two independent lifetimes (queued as M55); reference variables
+  declared before they are assigned; and code that uses `reflect`,
+  `unsafe` or cgo, which GBC does not support in either syntax (use
+  `//gbc:unsupported`, or a GBC twin that does without them).
+* GBC syntax outside a gbc-tagged file still compiles, as GBC, with
+  one warning per file:
+
+  ```
+  main.go:5:15: warning[gbc-syntax]: GBC syntax (ref) outside a //go:build gbc file is deprecated: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax silences this warning
+  ```
+
+  Making it an error is a later decision (M53 T7, step 2). The standard
+  library keeps GBC-syntax files where conversion was not possible
+  (`maps`, `context`, `bufio`, the runtime-facing packages), and the
+  checker's own tests of the dialect are in `testdata/gbcsyntax`.
+* The dialect's rules are the design documents': ownership and borrows
+  in [`0001-ownership-model.md`](docs/design/0001-ownership-model.md),
+  views in [`0003`](docs/design/0003-slice-views.md), closures in
+  [`0004`](docs/design/0004-closures.md), lifetimes in
+  [`0008`](docs/design/0008-lifetimes.md), shared ownership in
+  [`0012`](docs/design/0012-shared-ownership.md), generics in
+  [`0023`](docs/design/0023-generics.md) and
+  [`0026`](docs/design/0026-borrowing-generics.md).
+
+## Commands
 
 ```console
 $ go build -o gbc ./cmd/gbc
@@ -405,7 +741,7 @@ $ ./gbc check prog.go       # diagnostics only
 $ ./gbc check ./mylib       # check a library package (no main needed)
 $ ./gbc test ./...          # run the Go tests (go test's flags: -run, -v, -bench, -parallel)
 $ ./gbc test -leakcheck .   # ... and fail a test that leaks memory
-$ ./gbc build -o prog prog.go -leakcheck
+$ ./gbc build -leakcheck -o prog prog.go
 $ ./gbc build -panic=abort prog.go
 $ ./gbc build -tsan prog.go     # ThreadSanitizer
 $ ./gbc build -stack=1M prog.go  # larger goroutine stacks (default 256K)
@@ -446,24 +782,58 @@ fastest program.
 `gbc translate` reports what GBC decides for a Go package, function by
 function, and lists every `//gbc:` directive it needs, with the line to
 put it above (docs/design/0040-go-source-mode.md decision 7).
-`-emit-gbc` prints the GBC translation itself
-(docs/design/0016-translator.md): the translator infers how each function
-uses its parameters and inserts the borrows GBC needs:
+`-emit-gbc` prints the GBC translation itself, for inspection
+(docs/design/0016-translator.md). For the Go program
 
 ```go
-// Go                                   // gbc translate
-func sum(xs []int) int {               func sum(xs view[int]) int {
-func (s *Stack) Push(v int) {          func (s mut[Stack]) Push(v int) {
-func greet(name string) string {       func greet(name ref[string]) string {
-	return "hi " + name                	return "hi " + (*name)
-fmt.Println(sum(nums), greet(user))    fmt.Println(sum(nums[:]), greet(&user))
-var mu sync.Mutex; n := 0              n := mutex(0)
-mu.Lock(); n++; mu.Unlock()            _g := n.Lock(); (*_g)++; _g.Unlock()
+func (s *Stack) Push(v string) { s.items = append(s.items, v) }
+
+func shout(name string) string { return strings.ToUpper(name) + "!" }
+```
+
+```go
+	var mu sync.Mutex
+	sum := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(lo int) {
+			defer wg.Done()
+			s := total(nums[lo*2 : lo*2+2])
+			mu.Lock()
+			sum += s
+			mu.Unlock()
+		}(i)
+	}
+```
+
+it prints (in part):
+
+```
+$ gbc translate -emit-gbc .
+...
+func (s mut[Stack]) Push(v ref[string]) { s.items = append(s.items, clone(*v)) }
+...
+func shout(name ref[string]) string { return strings.ToUpper(name) + "!" }
+...
+	sum := mutex(0)
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Go(func() {
+			lo := i
+			s := total(nums[lo*2 : lo*2+2])
+			_g := sum.Lock()
+			(*_g) += s
+			_g.Unlock()
+		})
+	}
+...
 ```
 
 Aliasing GBC cannot express without a decision (two owners of a slice,
 map or pointer) is reported at the Go position; `-clone` copies (each
-copy reported) and `-rc` shares pointers through `rc[cell[T]]`.
+copy reported) and `-rc` shares pointers through `rc[cell[T]]`, for
+the whole program, where a directive does it for one site.
 
 ### Using dependencies
 
@@ -495,9 +865,12 @@ corpus.
 Diagnostics look like:
 
 ```
-prog.go:12:14: error[move]: use of moved value: acct
-	prog.go:11:11: note: value moved here
+main.go:14:2: error[translate]: use of moved value: m (moved at line 13, //gbc:move)
 ```
+
+The category of an error in Go input is `translate`; `-explain` adds
+the GBC lines and the inferred signature. GBC-syntax files report the
+checker's own categories (`error[move]`, `error[borrow]`, ...).
 
 ## Layout
 
@@ -513,14 +886,16 @@ internal/translate/ Go -> GBC translator (gbc translate; Go input's lowering)
 internal/gosrc/     Go source mode: detect, lower in memory, compile (0040)
 internal/gofiles/   Go build-constraint file selection (the gbc tag)
 runtime/            C runtime (allocator counters, strings, fmt, panics)
-testdata/run/       programs that must compile and run (golden output)
-testdata/fail/      programs that must be rejected (annotated diagnostics)
+testdata/run/       Go programs that must compile and run (golden output)
+testdata/fail/      Go programs that must be rejected (annotated diagnostics)
+testdata/gbcsyntax/ the checker's tests of the GBC-syntax dialect: run/, fail/
 testdata/pkgs/      multi-package programs (each with a go.mod): run/ and fail/
 testdata/translate/ Go programs and their golden translations; fail/: rejected
 testdata/gosrc/     Go-source inputs: detection, build tags, twins, fail/, #line
 testdata/gobyexample/ Go by Example (upstream copy) and its status manifest
 bench/              benchmarks vs the Go toolchain (bench/go/: Go twins)
-stdlib/             embedded standard library written in GBC
+stdlib/             embedded standard library: Go with directives (gosrc/,
+                    lowered by stdlib/lower) and GBC (_src/)
 docs/design/        semantics, design proposals and decisions (one per feature)
 docs/               requirements, known limitations, test inventory, performance
 plans/, progress/   roadmap and agent working state (see AGENTS.md)
