@@ -1,0 +1,30 @@
+plan: M55-per-field-lifetimes
+tasks:
+  - id: T1
+    description: "Borrow checker: one loan set per lifetime parameter of a borrowing struct (0049 decisions 1-6): field reads and reborrows use the field's set, whole moves/copies/reborrows keep positions, per-position result and store checks in the callee, per-position flows and merges in the caller"
+    deps: []
+    acceptance:
+      - "func (p ref[Pair[a, b]]) K() view[byte, a] { return p.k } is accepted, and a caller may destroy the buffer of lifetime b while K's result is used (GBC-syntax run fixture with destructor/allocation counters: normal return, early exit, panic)"
+      - "fail fixture (GBC syntax): per-position result check, per-position store check through mut[Pair[a, b]], elided positions distinct, field of the other lifetime still borrowed"
+      - "adversarial fixtures (testdata/gbcsyntax/fail/adversarial_gbc.go): field assigned from another lifetime's field then used after that buffer dies; whole struct moved, copied and reborrowed then the other buffer destroyed; mut[Pair[a, a]] method exchanging fields; store through a reference derived from a field; store via a call through mut[Pair[a, b]]"
+      - "existing borrow, run and fail fixtures unchanged (no rejection weakened)"
+      - "0008 amended (analysis model, unresolved question), 0049 implementation notes"
+    status: todo
+  - id: T2
+    description: "Translator: //gbc:borrows k v names a struct's lifetimes and //gbc:lifetime k picks a field's (0049 decision 7), adapting docs/drafts/M55-named-lifetimes.translator.patch"
+    deps: [T1]
+    acceptance:
+      - "translate fixture with golden: type Pair[k, v lifetime], constructor NewPair[k, v lifetime], method results view[byte, k]"
+      - "run fixture in Go (gocompat): a key read from a pair stays valid after the value buffer is replaced; output equals go run"
+      - "translate/fail fixtures for each directive rejection (one name, repeated name, non-identifier, //gbc:lifetime outside a named struct, unknown name, non-borrowing field, missing //gbc:lifetime, lifetime named like a constructor parameter)"
+      - "fail fixture in Go: a value read from the pair after its buffer dies; Go adversarial cases added to testdata/fail/adversarial.go"
+      - "docs/directives.md (table and section), 0025 amended"
+    status: todo
+  - id: T3
+    description: "Convert the GBC-syntax fixtures that needed two lifetimes where the directives now express them; documentation sweep; drafts removed"
+    deps: [T2]
+    acceptance:
+      - "testdata/gbcsyntax rescanned; every fixture case the directives now express is converted to Go (or the reason it stays is recorded in Progress)"
+      - "docs/limitations.md ('one loan set per local', 'two independent lifetimes (M55)') updated; docs/gbc-syntax.md lifetimes table; docs/gbc_vs_go.md, docs/gbc_vs_rust.md, 0001, 0040 lists; docs/testing.md counts"
+      - "docs/drafts/M55-* removed"
+    status: todo
