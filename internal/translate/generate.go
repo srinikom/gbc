@@ -253,6 +253,7 @@ var stdBoxed = map[string]bool{
 	"net/http.ServeMux":        true, // NewServeMux, DefaultServeMux
 	"net/http.Server":          true,
 	"net/http.Client":          true,
+	"text/template.Template":   true, // New, Parse, Must (M42 T8)
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -1400,4 +1400,86 @@ static inline void gbc_std_encoding_xml_wSetBool(gbc_iface v, bool b) { gbc_std_
 static inline void gbc_std_encoding_xml_wSetString(gbc_iface v, gbc_string s) { gbc_std_encoding_json_wSetString(v, s); }
 static inline void gbc_std_encoding_xml_wSetBytes(gbc_iface v, gbc_sbytes b) { gbc_std_encoding_json_wSetBytes(v, b); }
 
+/* ---- text/template (docs/design/0038-type-descriptors.md, amendment A6) ----
+ * Package-private externs of text/template over the reflection data: v
+ * is a borrowed any of a value; nothing is kept after a call. */
+/* the index of the method name of v's type in its method table, times 2,
+ * plus 1 when it is in the value's method set; -1 if none */
+static int64_t gbc_std_text_template_methodFind(gbc_iface v, const gbc_string *name) {
+	const gbc_rtype *r = gbc_rf_rt(v);
+	if (!r) return -1;
+	for (int64_t i = 0; i < r->nmethods; i++) {
+		const char *n = r->methods[i].name;
+		if ((int64_t)strlen(n) == name->len && memcmp(n, name->ptr, (size_t)name->len) == 0)
+			return i * 2 + (r->methods[i].flags & 1);
+	}
+	return -1;
+}
+/* calls method i of v's type and stores its result into the any field of
+ * the holder h (nil); a non-nil error of a (T, error) method is returned
+ * as "e" + its message (dropped), else "" */
+static gbc_string gbc_std_text_template_methodCall(gbc_iface v, int64_t i, gbc_iface h) {
+	gbc_iface err = {NULL, NULL};
+	gbc_iface *slot = (gbc_iface *)h.data;
+	gbc_iface_drop(slot);
+	*slot = gbc_rf_rt(v)->methods[i].call(v.data, &err);
+	if (!err.vt) return (gbc_string){NULL, 0, 0};
+	gbc_string m = ((gbc_string (*)(void *))err.vt->m[0])(err.data);
+	gbc_string r = gbc_str_concat(gbc_str_lit("e", 1), m);
+	gbc_str_drop(&m);
+	gbc_iface_drop(&err);
+	return r;
+}
+/* v as fmt prints a value Go stores ({...}, not &{...}): the value
+ * method table of its type, if it has one; v itself with keep (the data
+ * Go passed as a pointer) */
+static inline gbc_iface gbc_std_text_template_asValue(gbc_iface v, bool keep) {
+	const gbc_rtype *r = gbc_rf_rt(v);
+	if (r && r->vvt && !keep) v.vt = r->vvt;
+	return v;
+}
+/* whether v is a struct, array, slice or map that Go passed as a pointer
+ * (the translator lends *p: the descriptor does not mark a value Go
+ * stored as T, 0043) */
+static inline bool gbc_std_text_template_goPointer(gbc_iface v) {
+	const gbc_rtype *r = gbc_rf_rt(v);
+	if (!r || v.vt->type->value) return false;
+	return r->kind == 25 || r->kind == 17 || r->kind == 23 || r->kind == 21;
+}
+/* x == y as Go's == of two interfaces holding them (same kind, not
+ * nil): -1 if y's type has no == (not comparable in Go, or a type GBC
+ * keeps no == for), else 1 or 0; boxes compare by address */
+static int64_t gbc_std_text_template_compareAny(gbc_iface x, gbc_iface y) {
+	const gbc_rtype *ry = gbc_rf_rt(y);
+	if (ry && ry->kind == 22) /* reflect.Pointer: the box addresses */
+		return x.vt->type == y.vt->type && *(void **)x.data == *(void **)y.data;
+	if (!y.vt->type->eq) return -1;
+	if (x.vt->type->id != y.vt->type->id) return 0;
+	return y.vt->type->eq(x.data, y.data) ? 1 : 0;
+}
+/* reflect's steps for the executor's paths (reflect.Value's read-only
+ * rule aside: 0038 A6) */
+static inline gbc_iface gbc_std_text_template_ifaceOf(gbc_iface v) { return gbc_std_reflect_vIface(v); }
+static inline gbc_iface gbc_std_text_template_fieldOf(gbc_iface v, int64_t i) { return gbc_std_reflect_vField(v, i); }
+static inline gbc_iface gbc_std_text_template_indexOf(gbc_iface v, int64_t i) { return gbc_std_reflect_vIndex(v, i); }
+static inline gbc_iface gbc_std_text_template_elemOf(gbc_iface v) {
+	if (!*(void **)v.data) return (gbc_iface){NULL, NULL};
+	return gbc_std_reflect_vElem(v);
+}
+static inline int64_t gbc_std_text_template_kindOf(gbc_iface v) { return (int64_t)gbc_std_reflect_vKind(v); }
+static inline int64_t gbc_std_text_template_mapNext(gbc_iface v, int64_t i) { return gbc_std_reflect_vMapNext(v, i); }
+static inline gbc_iface gbc_std_text_template_mapKey(gbc_iface v, int64_t i) { return gbc_std_reflect_vMapKey(v, i); }
+static inline gbc_iface gbc_std_text_template_mapVal(gbc_iface v, int64_t i) { return gbc_std_reflect_vMapVal(v, i); }
+/* the position of key k (any) in the map v: -1 if absent, -2 if k is not
+ * of the map's key type */
+static int64_t gbc_std_text_template_mapPos(gbc_iface v, gbc_iface k) {
+	const gbc_rtype *r = v.vt->type->rt;
+	if (k.vt && k.vt->type->rt && k.vt->type->rt->kind == 20) k = *(const gbc_iface *)k.data;
+	if (!k.vt || k.vt->type->rt != r->key->type->rt) return -2;
+	const gbc_map *m = (const gbc_map *)v.data;
+	if (!m->idx) return -1;
+	char *e = (char *)r->mfind(m, k.data);
+	return e ? (int64_t)((e - (char *)m->ents) / r->esize) : -1;
+}
+
 #endif

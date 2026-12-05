@@ -505,6 +505,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   error values reflect GBC's own error types. Through `rc`, `arc`,
   `cell`, mutexes, atomics and closures reflection sees an opaque value
   (kind `Invalid`, `Chan` or `Func`).
+  `text/template` (M42 T8, 0038 A6): `New`, `Must`, `Parse`, `Name`,
+  `Delims`, `Option` (`missingkey`), `Execute`, `ExecuteTemplate`,
+  `ExecError`, `HTMLEscapeString`, `JSEscapeString`, with Go's template
+  language, builtins and error texts, except: no `Funcs`, `Lookup`,
+  `Templates`, `DefinedTemplates`, `Clone`, `AddParseTree`, package
+  `parse` or `html/template`; the `call` builtin fails (no reflective
+  calls); `slice` works on strings only; `eq` compares basic kinds, nil,
+  pointers and structs or arrays that could be map keys; complex
+  constants and explicit `printf` argument indexes (`%[1]d`) are
+  errors. Methods are callable with no arguments, a shared receiver (or
+  a value receiver of a Copy type) and a result `T` or `(T, error)` with
+  no borrows: methods with parameters, `mut` receivers, borrowed or
+  non-empty interface results, and promoted methods of embedded fields
+  are "can't evaluate field". `missingkey=zero` gives the zero value of
+  basic element types only (others `<no value>`). Data passed to
+  `Execute` as a struct, array, slice or map value directly (not
+  through an `any` variable) is taken as a pointer, as the translator
+  lends it (`&{...}` from `print`, pointer methods callable, `*T` in
+  errors). A `strings.Builder` cannot be the writer: GBC rejects `&sb`
+  as an `io.Writer` argument (its `Write` needs a `mut` receiver).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers
@@ -719,7 +739,9 @@ items: [ROADMAP.md](../ROADMAP.md).
 * `fmt`: `%p` of a function value (other operands: M41 T11), `%x` of floats, argument indexes (`%[1]d`) and
   `GoString` methods are not supported; a verb that does not fit its
   operand (`%d` of a string) formats the operand anyway instead of
-  printing Go's `%!d(string=…)`. `%#v` prints nested boxes as
+  printing Go's `%!d(string=…)`, and an unknown verb (`%z`) prints
+  `%!z(T=value)` once for a composite where Go applies it to each
+  element. `%#v` prints nested boxes as
   `&main.P{…}` and boxes of basic values as `&5` where Go prints
   addresses, and an empty slice as `[]int(nil)` (empty slices are nil).
 * Printing a box prints `&value`; Go prints an address for nested pointers.

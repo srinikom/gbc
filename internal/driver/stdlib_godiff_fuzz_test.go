@@ -75,6 +75,12 @@ func startCoproc(t testing.TB, name, src string) *coproc {
 // holding only "." (the answer itself has no such line).
 func (c *coproc) ask(t testing.TB, q string) string {
 	t.Helper()
+	return c.askUntil(t, q, ".\n")
+}
+
+// askUntil is ask with the answer ended by the line end.
+func (c *coproc) askUntil(t testing.TB, q, end string) string {
+	t.Helper()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.err != nil {
@@ -91,7 +97,7 @@ func (c *coproc) ask(t testing.TB, q string) string {
 			c.err = fmt.Errorf("program ended: %v (after %q)", err, b.String())
 			t.Fatal(c.err)
 		}
-		if line == ".\n" {
+		if line == end {
 			return b.String()
 		}
 		b.WriteString(line)

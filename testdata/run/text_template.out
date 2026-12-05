@@ -1,0 +1,11 @@
+Order 7 for ADA (unpaid)
+0: pen     3 x  1.50 =   4.50
+1: ink     1 x 12.25 =  12.25
+sum 16.75
+a="first" z="last" 
+Order 7 for ADA
+0: pen     3 x  1.50 =   4.50
+1: ink     1 x 12.25 =  12.25
+2: cap    -1 x  0.50 =  -0.50
+
+error: template: report:5:13: executing "report" at <.Sum>: error calling Sum: negative quantity for cap

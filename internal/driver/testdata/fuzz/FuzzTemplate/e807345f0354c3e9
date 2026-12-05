@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{{range eq 0 0}}{{end}}00000")

@@ -49,12 +49,15 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 161 programs (recounted M42, 2026-12-05: M42 added
+* `testdata/run/` — 163 programs (recounted M42, 2026-12-05: M42 added
   `struct_tags`, `reflect_read`, `any_map_literal`, `json_encode`,
-  `xml_roundtrip` and `fmt_value_string` (gocompat: fmt calls a Go
+  `xml_roundtrip`, `fmt_value_string` (gocompat: fmt calls a Go
   value-receiver `String`/`Error` of a non-Copy type printed directly,
   through a borrowed interface parameter and through fmt function
-  values); `declrefs`:
+  values), `text_template` (gocompat: a report with methods, range over
+  a sorted map, define/template, a pipeline and an execution error)
+  and `fmt_bad_verb` (gocompat: a run-time format whose verb is a
+  multi-byte rune or invalid UTF-8); `declrefs`:
   references declared before assignment; `locked_helpers`:
   `//gbc:locked` helpers across goroutines; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
@@ -275,6 +278,20 @@ README.md §Testing and `make help`. Fixture conventions:
   appended across calls, created boxes, TextUnmarshaler, innerxml,
   name spaces, number errors and every tokenizer syntax error), under
   the leak check.
+  `TestStdDifferentialTemplate` (M42 T8): text/template over one
+  program of templates × data (fields through embedded structs, boxes,
+  maps and interfaces; value and pointer methods with `(T, error)`
+  results; range over slices, sorted maps, integers and nil with
+  break/continue; if/with/else chains; variables; every builtin but
+  `call`; pipelines; define/template/block and redefinition; trim
+  markers; constants; Delims, missingkey, ExecuteTemplate; printing of
+  composites; Go's parse and execution error texts), under the leak
+  check. `FuzzTemplate`: arbitrary template text parsed and executed
+  over a fixed datum (struct with slice, map, nested struct, pointer
+  method) equals Go's parse errors, output and execution errors (skips
+  `call`, `slice`, complex constants, argument indexes and fmt verbs
+  other than `%v`/`%T`, docs/limitations.md); run with `go test
+  ./internal/driver -run '^$' -fuzz FuzzTemplate`.
   `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
   reflect over a types x values corpus (each integer size, floats with
   -0 and infinities, strings, named types, nil and non-nil slices and

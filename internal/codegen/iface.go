@@ -69,13 +69,18 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 
 // typeEqFn returns the descriptor's == function for dynamic type d
 // (gbc_teq_dN), or NULL when values of d are not comparable: basic
-// types compare by value, empty structs are always equal.
+// types compare by value, empty structs are always equal; in programs
+// using text/template (its eq builtin, 0038 A6), structs and arrays that
+// could be map keys compare field by field.
 func (g *gen) typeEqFn(d *dynInfo) string {
 	u := types.Under(d.t)
 	var body string
 	switch {
 	case u.Kind == types.Struct && len(u.Fields) == 0:
 		body = "(void)a; (void)b; return true;"
+	case g.template && (u.Kind == types.Struct || u.Kind == types.Array) && types.Hashable(d.t):
+		ct := g.ctype(d.t)
+		body = fmt.Sprintf("return %s((const %s *)a, (const %s *)b);", g.keyEq(d.t), ct, ct)
 	case types.IsString(u):
 		body = "return gbc_str_eq(*(const gbc_string *)a, *(const gbc_string *)b);"
 	case types.IsBasic(u) && types.Comparable(u):

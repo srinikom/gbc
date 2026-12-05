@@ -173,6 +173,11 @@ typedef struct gbc_rtype {
 	void (*drop)(void *);          /* in-place destructor, NULL if none */
 	void *(*mfind)(const struct gbc_map *, const void *); /* map: entry or NULL */
 	void *(*mins)(struct gbc_map *, void *); /* map: moves *key in; value slot (zeroed if new) */
+	const struct gbc_rmethod *methods; /* text/template's methods, by name (0038 A6) */
+	int64_t nmethods;
+	/* text/template: the any method table of a struct, array or slice
+	 * value that fmt prints as the value Go stores ({...}, not &{...}) */
+	const struct gbc_vtable *vvt;
 } gbc_rtype;
 #define GBC_RT_ZERO 1    /* the zero value is all zero bytes (no user Drop) */
 #define GBC_RT_RO 2      /* a shared reference: never written through */
@@ -188,6 +193,15 @@ typedef struct gbc_iface {
 	void *data;
 	const gbc_vtable *vt;
 } gbc_iface;
+
+/* A method a template may call (0038 amendment A6): it only reads the
+ * value at self and returns its result as an owned any; a (T, error)
+ * method stores the error into *err. */
+typedef struct gbc_rmethod {
+	const char *name;
+	uint8_t flags; /* 1: in the value's method set (a Go value receiver) */
+	gbc_iface (*call)(void *self, gbc_iface *err);
+} gbc_rmethod;
 
 /* ---- panic state ---- */
 
@@ -1224,11 +1238,21 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			}
 		}
 		if (i >= len) { gbc_buf_cstr(b, "%!(NOVERB)"); break; }
-		char verb = p[i++];
+		/* the verb is a rune: a multi-byte one, or U+FFFD for a byte of
+		 * invalid UTF-8, prints whole in %!verb(...) as in Go */
+		const char *vp = p + i;
+		int vn = 1;
+		if ((uint8_t)p[i] >= 0x80) {
+			int32_t r = gbc_utf8_decode((const uint8_t *)p + i, len - i, &vn);
+			if (r == 0xFFFD && vn == 1) vp = "\xEF\xBF\xBD";
+		}
+		char verb = vn == 1 && (uint8_t)p[i] < 0x80 ? p[i] : 1; /* 1: no verb of GBC's */
+		i += vn;
+		int vlen = vp == p + i - vn ? vn : 3;
 		if (verb == '%') { gbc_buf_byte(b, '%'); continue; }
 		if (arg >= total) {
 			gbc_buf_cstr(b, "%!");
-			gbc_buf_byte(b, verb);
+			gbc_buf_write(b, vp, vlen);
 			gbc_buf_cstr(b, "(MISSING)");
 			continue;
 		}
@@ -1244,11 +1268,18 @@ static void gbc_fmt_dprintf(gbc_buf *b, const gbc_string *fs, const gbc_farg *a,
 			if (!x.fmt) { gbc_buf_cstr(b, "%!w(<nil>)"); continue; }
 			verb = 'v';
 		}
-		if (!strchr("vdstfgeEGxXcqboU", verb) || verb == 0) {
+		if (!strchr("vdstfgeEGxXcqboU", verb) || verb <= 1) {
+			/* Go's badVerb: the argument as %v with the verb's flags */
 			gbc_buf_cstr(b, "%!");
-			gbc_buf_byte(b, verb);
+			gbc_buf_write(b, vp, vlen);
 			gbc_buf_byte(b, '(');
-			gbc_farg_typed(b, x);
+			if (!x.fmt) gbc_buf_cstr(b, "<nil>");
+			else {
+				gbc_buf_cstr(b, x.tname);
+				gbc_buf_byte(b, '=');
+				f.verb = 'v';
+				x.fmt(b, x.p, &f);
+			}
 			gbc_buf_byte(b, ')');
 			continue;
 		}

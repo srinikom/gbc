@@ -11,6 +11,7 @@ package codegen
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"gbc/internal/types"
@@ -213,9 +214,106 @@ func (g *gen) rtypeOf(t *types.Type) string {
 	} else if types.IsIface(t) {
 		drop = "(void (*)(void *))gbc_iface_drop"
 	}
-	fmt.Fprintf(&g.data, "const gbc_rtype %s = { %d, %d, sizeof(%s), %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %s, %s };\n",
-		name, kind, flags, ct, cString(tname), cString(pkg), cString(str), elem, key, n, fields, esize, koff, voff, drop, mfind, mins)
+	methods, nm, vvt := "NULL", 0, "NULL"
+	if g.template && t.Kind == types.Named {
+		methods, nm = g.templateMethods(t, rtag)
+	}
+	if g.template && valuePrinted(t) && !types.IsIface(t) && u.Kind != types.Map {
+		vvt = "&" + g.valueVtable(t, anyType)
+	}
+	fmt.Fprintf(&g.data, "const gbc_rtype %s = { %d, %d, sizeof(%s), %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s };\n",
+		name, kind, flags, ct, cString(tname), cString(pkg), cString(str), elem, key, n, fields, esize, koff, voff, drop, mfind, mins, methods, nm, vvt)
 	return "&" + name
+}
+
+// usesTemplate reports whether the program links package text/template:
+// named types then carry the method tables templates call (0038 A6).
+func (g *gen) usesTemplate() bool {
+	for _, f := range g.prog.Info.Funcs {
+		if f.Pkg != nil && f.Pkg.Path == "text/template" {
+			return true
+		}
+	}
+	return false
+}
+
+// templateMethods returns the method table of named type t for
+// text/template (0038 amendment A6) and its length: by name, the
+// exported methods a template may call, which only read: no parameters,
+// a ref receiver (or a value receiver of a Copy type, called on a copy),
+// a result T or (T, error) holding no borrow, T not a non-empty
+// interface. Each entry calls the method on the borrowed value through
+// a thunk that returns the result as an owned any (and the error).
+// Promoted methods are not listed.
+func (g *gen) templateMethods(t *types.Type, rtag string) (string, int) {
+	var names []string
+	for name := range t.Name.Methods {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var ents []string
+	for _, name := range names {
+		m := t.Name.Methods[name]
+		if m.Extern || m.CallSite || len(m.Params) != 0 || m.Variadic || !types.IsExported(name) {
+			continue
+		}
+		switch {
+		case m.RecvKind == types.RecvRef:
+		case m.RecvKind == types.RecvValue && types.IsCopy(t):
+		default:
+			continue
+		}
+		res := m.Result()
+		var val *types.Type
+		withErr := false
+		switch {
+		case res == nil || res.Kind == types.Tuple && len(res.Elems) == 0:
+			continue
+		case res.Kind == types.Tuple && len(res.Elems) == 2 && types.IsErrorType(res.Elems[1]):
+			val, withErr = res.Elems[0], true
+		case res.Kind == types.Tuple:
+			continue
+		default:
+			val = res
+		}
+		if types.Borrows(val) || types.IsIface(val) && len(types.Under(val).Methods) != 0 {
+			continue
+		}
+		flags := 0
+		if m.RecvKind == types.RecvValue || m.GoValue {
+			flags |= 1 // in Go's method set of the value, not only of a pointer
+		}
+		tramp := g.methodTramp(g.dynType(t), name)
+		thunk := fmt.Sprintf("gbc_rmc_%s_%s", rtag, sanitize(name))
+		g.helper(thunk, func(b *strings.Builder) {
+			fmt.Fprintf(b, "static gbc_iface %s(void *self, gbc_iface *err) {\n", thunk)
+			rv := "_r"
+			if withErr {
+				fmt.Fprintf(b, "\t%s _t = %s(self);\n\t*err = _t.f1;\n", g.ctype(res), tramp)
+				rv = "_t.f0"
+			} else {
+				fmt.Fprintf(b, "\t%s _r = %s(self);\n\t(void)err;\n", g.ctype(val), tramp)
+			}
+			if types.IsIface(val) {
+				fmt.Fprintf(b, "\treturn %s;\n}\n", rv)
+				return
+			}
+			vt := g.vtable(val, anyType)
+			if valuePrinted(val) {
+				vt = g.ownedValueVtable(val, anyType)
+			}
+			ct := g.ctype(val)
+			fmt.Fprintf(b, "\t%s *_b = (%s *)gbc_alloc(sizeof(%s));\n\t*_b = %s;\n\treturn (gbc_iface){ (void *)_b, &%s };\n}\n", ct, ct, ct, rv, vt)
+		})
+		ents = append(ents, fmt.Sprintf("{ %s, %d, %s }", cString(name), flags, thunk))
+	}
+	if len(ents) == 0 {
+		return "NULL", 0
+	}
+	tab := "gbc_rtm_" + rtag
+	g.proto(fmt.Sprintf("extern const gbc_rmethod %s[%d]", tab, len(ents)))
+	fmt.Fprintf(&g.data, "const gbc_rmethod %s[%d] = { %s };\n", tab, len(ents), strings.Join(ents, ", "))
+	return tab, len(ents)
 }
 
 // anyTable returns the any method table of type t: a dynamic type's

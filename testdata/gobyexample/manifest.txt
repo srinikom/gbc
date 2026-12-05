@@ -101,7 +101,7 @@ switch ok
 tcp-server ok serve=tcp:8090:hello|Mixed,Case|again
 temporary-files-and-directories shape
 testing-and-benchmarking no-main
-text-templates rejected:M42-reflection-encoding
+text-templates ok
 tickers shape
 time shape
 time-formatting-parsing shape

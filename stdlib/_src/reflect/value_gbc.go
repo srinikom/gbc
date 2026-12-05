@@ -153,8 +153,21 @@ func (t Type) FieldByName(name ref[string]) (StructField, bool) {
 
 // Value flags.
 const (
-	flagRO = 1 // obtained through an unexported field
+	flagStickyRO = 1 // obtained through an unexported field
+	// an unexported embedded field: its own fields are exported or not
+	// by their names (Go's flagEmbedRO)
+	flagEmbedRO = 2
+	flagRO      = flagStickyRO | flagEmbedRO
 )
+
+// ro is the read-only flag of a value reached from one with flags f
+// other than through a field or a pointer (Go's flag.ro).
+func ro(f int) int {
+	if f&flagRO != 0 {
+		return flagStickyRO
+	}
+	return 0
+}
 
 // A Value is a read-only view of a GBC value: a borrow of it with its
 // lifetime a. Values made from it (fields, elements, map entries,
@@ -237,7 +250,7 @@ func (v Value[a]) Interface() ref[any, a] {
 func (v Value[a]) Elem() Value[a] {
 	switch vKind(v.v) {
 	case Interface:
-		return Value[a]{v: vIface(v.v), flag: v.flag}
+		return Value[a]{v: vIface(v.v), flag: ro(v.flag)}
 	case Pointer:
 		if vIsNil(v.v) {
 			return Value[a]{v: vNil(v.v)}
@@ -297,7 +310,7 @@ func (v Value[a]) Index(i int) Value[a] {
 	default:
 		panic("reflect: call of reflect.Value.Index on " + v.kindName() + " Value")
 	}
-	return Value[a]{v: vIndex(v.v, i), flag: v.flag}
+	return Value[a]{v: vIndex(v.v, i), flag: ro(v.flag)}
 }
 
 // NumField returns the number of fields in the struct v.
@@ -313,9 +326,13 @@ func (v Value[a]) Field(i int) Value[a] {
 	if i < 0 || i >= tLen(p) {
 		panic("reflect: Field index out of range")
 	}
-	fl := v.flag
-	if tFieldFlags(p, i)&1 == 0 {
-		fl |= flagRO
+	fl := v.flag & flagStickyRO
+	if ff := tFieldFlags(p, i); ff&1 == 0 {
+		if ff&2 != 0 {
+			fl |= flagEmbedRO
+		} else {
+			fl |= flagStickyRO
+		}
 	}
 	return Value[a]{v: vField(v.v, i), flag: fl}
 }
@@ -378,7 +395,7 @@ func (v Value[a]) String() string {
 // it is absent or key is not of the map's key type).
 func (v Value[a]) MapIndex(key Value) Value[a] {
 	v.mustBe(&"MapIndex", Map)
-	return Value[a]{v: vMapFind(v.v, key.v), flag: v.flag}
+	return Value[a]{v: vMapFind(v.v, key.v), flag: ro(v.flag | key.flag)}
 }
 
 // A MapIter iterates over a map's entries (Value.MapRange).
@@ -412,7 +429,7 @@ func (it ref[MapIter[a]]) Key() Value[a] {
 	if it.i < 0 {
 		panic("reflect: MapIter.Key called before Next")
 	}
-	return Value[a]{v: vMapKey(it.m.v, it.i), flag: it.m.flag}
+	return Value[a]{v: vMapKey(it.m.v, it.i), flag: ro(it.m.flag)}
 }
 
 // Value returns the current entry's value.
@@ -420,5 +437,5 @@ func (it ref[MapIter[a]]) Value() Value[a] {
 	if it.i < 0 {
 		panic("reflect: MapIter.Value called before Next")
 	}
-	return Value[a]{v: vMapVal(it.m.v, it.i), flag: it.m.flag}
+	return Value[a]{v: vMapVal(it.m.v, it.i), flag: ro(it.m.flag)}
 }

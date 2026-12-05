@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M42-reflection-encoding](plans/active/M42-reflection-encoding.md): Struct tags, type descriptors, a read-only reflect, encoding and templates. Struct tags and compiler-emitted reflection data, a public read-only reflect subset scoped by the corpus decoders (Value borrows its target), and encoding/json (v1 and v2 core calls) on an internal mut[any] write path, then encoding/xml and text/template (0038, amended 2026-12-05) _(7/9 tasks done; approved 2026-12-05)_
+- [M42-reflection-encoding](plans/active/M42-reflection-encoding.md): Struct tags, type descriptors, a read-only reflect, encoding and templates. Struct tags and compiler-emitted reflection data, a public read-only reflect subset scoped by the corpus decoders (Value borrows its target), and encoding/json (v1 and v2 core calls) on an internal mut[any] write path, then encoding/xml and text/template (0038, amended 2026-12-05) _(8/9 tasks done; approved 2026-12-05)_
 - [M54-program-header-split](plans/active/M54-program-header-split.md): Per-package headers only. Units include only their package's headers and the headers of what they name (no program-wide gbc/program.h), so an exported-type change recompiles importers only, and cold builds recover M51's regression _(4/4 tasks done; approved 2026-12-05)_
 - [M33-guard-regions](plans/active/M33-guard-regions.md): Guard regions for goroutine stacks. Use MADV_GUARD_INSTALL (Linux 6.13+) for goroutine stack guards instead of an mprotect per stack _(1/2 tasks done; approved 2026-12-05)_
 

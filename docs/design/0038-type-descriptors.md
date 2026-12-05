@@ -288,7 +288,7 @@ lookup/insert thunks, in-place destructor), generating the descriptors
 of its component types; programs that do not link `reflect` get
 `rt = NULL` and unchanged code (measured in M42 T2).
 
-### A6. Method sets for `text/template` (decided 2026-12-05 under the delegation, for M42 T8; not yet implemented)
+### A6. Method sets for `text/template` (decided 2026-12-05 under the delegation; implemented in M42 T8)
 
 Decision 6 lets templates call methods. Reflection data gains a method
 table only in programs that link `text/template` (A5's rule, keyed on
@@ -300,8 +300,26 @@ a thunk that calls the method on the borrowed value and returns the
 result as an owned `any` (and the error). Methods with parameters,
 `mut` or consuming receivers, or borrowed results are not in the table:
 a template naming one fails at execution with Go's "can't evaluate field"
-error (docs/limitations.md when T8 lands). Nothing public is added to
+error (docs/limitations.md). Nothing public is added to
 `reflect` (no `Method`/`Call`).
+
+As built (T8): the table is `gbc_rtype.methods` (`gbc_rmethod`: name,
+flags, thunk; codegen `templateMethods`), filled only for named types
+of programs that link `text/template`; a flag marks a method Go would
+call on a value (a value receiver, or a Go value receiver lowered to
+`ref` and marked `/*gbc:value*/`), the others need an addressable
+receiver (reached through a pointer or a slice) as in Go. Package
+`text/template` reaches it through package-private externs
+(`methodFind`, `methodCall`) and keeps a method's result in the
+per-execution list of owned values. Further externs: map entries by
+position (`mapNext`, `mapKey`, `mapVal`, `mapPos`), fmt's value printing
+of a struct, array or slice that Go stored as `T` (`asValue`: the
+descriptor's value method table `gbc_rtype.vvt`), the data Go passed
+as a pointer (`goPointer`: the translator lends the pointee, so the
+executor adds the pointer level back for printing, `len`, errors and
+method sets), and `==` of two values for `eq` (`compareAny`; in these
+programs the type descriptor's `==` covers structs and arrays that
+could be map keys).
 
 Template values cannot be stored as `reflect.Value`s (variables, `range`
 and `with` keep them, and GBC slices hold no borrows): the executor

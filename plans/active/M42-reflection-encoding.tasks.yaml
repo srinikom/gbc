@@ -110,8 +110,17 @@ tasks:
     acceptance:
       - "differential tests vs Go over a template x data corpus; template parser fuzz 120 s clean"
       - "make gobyexample: text-templates ok"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "differential: TestStdDifferentialTemplate (templates x data: embedded/box/map/interface fields, value and pointer methods with (T, error), range over slices/sorted maps/ints/nil with break/continue, if/with/else chains, variables, every builtin but call, pipelines, define/template/block, trim, constants, Delims, missingkey, ExecuteTemplate, composite printing, Go's parse and exec error texts) -> go test ./internal/driver -run 'TestStdDifferential(Reflect|XML|Template|JSON)|FuzzTemplate|TestRunFixtures/...|TestGoCompat': ok (67.9 s), identical to Go under -leakcheck"
+      - "fuzz: go test ./internal/driver -run '^$' -fuzz FuzzTemplate -fuzztime 120s: PASS (1.08M execs, after fixing every mismatch it found; corpus regressions in internal/driver/testdata/fuzz/FuzzTemplate); an earlier 240 s run also clean"
+      - "make gobyexample: GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/text-templates$': PASS (manifest: text-templates ok)"
+      - "fixtures: testdata/run/text_template and fmt_bad_verb (gocompat; TestRunFixtures, TestGoCompat PASS)"
+      - "make sanitize RUN='TestRunFixtures/(text_template|fmt_bad_verb)|TestStdDifferential(Template|Reflect|XML)': ok; GBC_SANITIZE=1 go test ./internal/gosrc -run TestGoByExample/text-templates$ ok; GBC_SANITIZE=1 go test ./internal/driver -run FuzzTemplate (seeds) ok"
+      - "gofmt, go vet ./... clean; go test ./stdlib/... ./internal/codegen ./internal/translate ok; full make check: coordinator, on merge"
+      - "commit: M42-reflection-encoding/T8 (see git log)"
   - id: T9
     description: "Corpus re-run, docs, milestone acceptance"
     deps: [T6, T7, T8]

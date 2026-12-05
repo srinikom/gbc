@@ -94,9 +94,12 @@ type gen struct {
 	// reflection data (reflect.go): rts by type, ifaceRT the method
 	// tables standing for interface types
 	reflect bool
-	rts     map[string]string
-	ifaceRT map[string]string
-	nGo     int // go statements emitted (entry function names)
+	// template: the program links text/template, so named types'
+	// reflection data carries method tables (reflect.go, 0038 A6)
+	template bool
+	rts      map[string]string
+	ifaceRT  map[string]string
+	nGo      int // go statements emitted (entry function names)
 }
 
 // computeNoPanic finds the functions that can never raise a panic: no
@@ -224,6 +227,7 @@ func Generate(prog *ir.Program) *Output {
 		dyn: map[string]*dynInfo{}, ifaces: map[string]*ifaceInfo{}, units: map[unitKey][]*strings.Builder{}, fnPart: map[string]*strings.Builder{}, fnText: map[*ir.Func]string{}}
 	g.computeNoPanic()
 	g.reflect = g.usesReflect()
+	g.template = g.reflect && g.usesTemplate()
 	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}
 	funcs := reachable(prog)
 	for _, fn := range funcs {
