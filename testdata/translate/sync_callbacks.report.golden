@@ -1,0 +1,6 @@
+GBC decisions:
+  sync_callbacks.go:14: func parallel(n int, work func(sync, i int))
+  sync_callbacks.go:23: func serial(n int, each func(sync, i int))
+  sync_callbacks.go:29: func main()
+
+ok: translates with no directives needed

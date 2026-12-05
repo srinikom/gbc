@@ -33,14 +33,20 @@ func notSync() {
 	wg.Wait()
 }
 
-// a func parameter is exclusive to call (0004): moved into the first
-// goroutine
+// a func parameter the goroutines capture is inferred thread-safe
+// (func(sync), docs/design/0048-func-type-directives.md decision 4): a
+// caller's literal writing its capture is rejected there
 func param(f func()) {
 	var wg sync.WaitGroup
-	//gbc:move
-	wg.Go(func() { f() }) // ERROR send "the goroutine cannot call f (type func()): its captures are not known here"
-	wg.Go(func() { f() }) // ERROR move "use of moved value: f" // ERROR send "the goroutine cannot call f (type func())"
+	wg.Go(func() { f() })
+	wg.Go(func() { f() })
 	wg.Wait()
+}
+
+func callParam() {
+	n := 0
+	param(func() { n++ }) // ERROR send "it changes n, which the goroutines calling it would share"
+	fmt.Println(n)
 }
 
 // goroutines borrowing f keep its captures borrowed until Wait

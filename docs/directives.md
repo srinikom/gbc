@@ -28,7 +28,7 @@ every directive; the design and its rationale are in 0040
 
 | Directive | On | Effect | Differs from Go? |
 |---|---|---|---|
-| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one, M58, 0048). | no |
+| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one), and `f=sync` (or `+sync`) makes it thread-safe (M58, 0048). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
 | `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). | no |
@@ -125,7 +125,31 @@ spec. A callback that keeps the borrow (`last = it`, `append(all, it)`,
 a goroutine capturing it) is rejected, as is a write through a `ref`
 position. On an interface method the spec binds every implementation.
 Without the directive, `gbc translate` suggests it where a helper passes
-`&items[i]` to its callback. Borrowed results, nested function types and
+`&items[i]` to its callback.
+
+A callback that goroutines call at the same time is **thread-safe**:
+`//gbc:param work=sync` (or a spec ending `+sync`, `func(ref)+sync`)
+lowers it to `func(sync, i int)`. It is inferred when a `wg.Go`
+goroutine of the function captures the parameter, and `gbc translate
+-pin` writes the directive on exported functions:
+
+```go
+func parallel(n int, work func(i int)) {
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Go(func() { work(i) })
+	}
+	wg.Wait()
+}
+```
+
+Every caller's argument is checked: a literal whose captures are
+thread-safe (atomics, channels, values it only reads) or a named
+function is accepted; a literal writing a captured variable, capturing
+a `//gbc:shared` value, or a plain function parameter passed on is
+rejected (the last with a suggestion to mark that parameter `sync`
+too). On an interface method, the directive binds every
+implementation. Borrowed results, nested function types and
 named function types are not supported yet (docs/limitations.md).
 
 ### Consuming receivers: `//gbc:recv own`

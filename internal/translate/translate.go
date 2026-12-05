@@ -884,6 +884,8 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		}
 	} else if h := t.specValueHint(pos, d.msg); h != "" {
 		msg += "; " + h
+	} else if h, f := t.syncSpecHint(pos, d.msg); h != "" {
+		msg, fix = msg+"; "+h, f
 	} else if strings.Contains(d.msg, "behind a shared reference") && t.sharedSpecHint(pos) != "" {
 		msg += "; " + t.sharedSpecHint(pos)
 	} else if h, f := t.unsupportedHint(pos, d.msg); h != "" {

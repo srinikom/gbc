@@ -529,6 +529,24 @@ each(xs, k)                                          // error[send]: it calls cb
   capturing it, a named function kept at Go's modes, a write through a
   `ref` position), `testdata/translate/func_specs.go` (golden),
   `testdata/translate/fail/func_specs_bad.go` and `func_specs_syntax.go`.
+* **T3 (decision 4, translator).** `inferSyncSpecs` (funcspecs.go, run
+  from `planSpecFuncs`) gives a bare `sync` spec to a function-typed
+  parameter captured by a `wg.Go` literal or by the `go func() { defer
+  wg.Done() ... }()` form, skipping functions used as values, pinned
+  parameters and methods implementing an interface of the program
+  (`implementsIface`); `//gbc:param f=sync` and `func(...)+sync` go
+  through `specParam`. The marker is printed by `specType`; T1's checks
+  do the rest at each call. `apiPins` writes `//gbc:param f=sync` for an
+  inferred parameter of an exported function; `syncSpecHint` suggests
+  the directive when a plain function parameter is passed on to a
+  thread-safe one. Fixtures: `testdata/run/sync_callbacks.go` (gocompat;
+  inferred `wg.Go` and `go`+`Done` helpers, an interface method marked
+  `sync` with a concurrent and a serial implementation, a named
+  function, literals capturing atomics and a channel, a recovered
+  panic; tsan and ASan/UBSan green), `testdata/fail/sync_callbacks.go`
+  (a literal writing a capture, one capturing a `//gbc:shared` value, a
+  plain parameter passed on), `testdata/translate/sync_callbacks.go`
+  (golden).
 
 ## Unresolved questions
 

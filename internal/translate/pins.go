@@ -205,6 +205,8 @@ func (t *translator) apiPins() []Fix {
 					v, _ := t.info.Defs[n].(*types.Var)
 					if m, ok := pinnable(v); ok {
 						args = append(args, n.Name+"="+m)
+					} else if sp := t.fnSpecs[v]; sp != nil && sp.inferred {
+						args = append(args, n.Name+"=sync") // 0048 decision 4
 					}
 				}
 			}

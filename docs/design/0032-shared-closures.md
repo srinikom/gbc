@@ -278,6 +278,7 @@ covering these are updated in the same commits.
   chose inference only). Answered by M58: `func(sync, ...)`
   (0048 decision 3) names a shared-callable function type with Sync
   captures, so a parameter of that type can be called from several
-  goroutines.
+  goroutines; Go input infers it for a parameter a `wg.Go` literal
+  captures (or takes `//gbc:param f=sync`, 0048 decision 4).
 * Function values of other built-ins (`len`, `append`, generic stdlib
   built-ins): not covered.

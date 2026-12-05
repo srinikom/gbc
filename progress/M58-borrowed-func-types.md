@@ -4,7 +4,8 @@
 - Planned and approved 2026-12-05 under the human's delegation (design 0048).
 - T1 done: GBC thread-safe function values func(sync, ...) (types, IR, borrow checker; gbcsyntax run/fail fixtures; tsan green).
 - T2 done: translator func specs //gbc:param f=func(M,...) (functions, methods, interface methods); named callbacks adopt the spec; no copying adapter for mut or pointer positions.
-- Next: T3 (sync specs and wg.Go inference), then T4 (borrowed results).
+- T3 done: //gbc:param f=sync, func(...)+sync, and inference of func(sync, ...) for parameters a wg.Go literal captures; -pin writes it.
+- Next: T4 (borrowed results in func specs), T5 (ref[I, sync]).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -18,6 +19,8 @@
 - 2026-12-05 (T1): passing a thread-safe value on is a shared FnBorrow (a read), so goroutines may pass their shared capture to other functions.
 - 2026-12-05 (T2): M40's adapter is also refused for a ref position whose Go parameter is a pointer (it would lend a pointer to a copy, and produced an ill-typed func(ref[*T]) anyway); only by-value ref positions keep it.
 - 2026-12-05 (T2): an interface method's func spec is given to every implementation in the program (implSpecs), like M49 pins; implementations in packages that do not import the interface are not covered (same as M49's unseen case).
+- 2026-12-05 (T3): inference also covers the go func() { defer wg.Done() ... }() form (it becomes wg.Go), and skips methods implementing any interface declared in the program, not only those whose interface method has a directive.
+- 2026-12-05 (T3): fixtures wg_func_values/shared_closures expected the goroutine-side error for a captured func parameter; with inference the error moves to callers, so those cases now reject a caller instead.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -39,3 +42,6 @@
 
 ### Session: 2026-12-05, T2 (delegated)
 - T2: directive.ParseFuncSpec, translate/funcspecs.go (specParam, specType, specArgModes, implSpecs, planSpecFuncs, hints), adapter refused for mut/pointer positions. Fixtures run/func_specs (gocompat), fail/func_specs{,_shared}, translate/func_specs (+goldens), translate/fail/func_specs_{bad,syntax}. directive+translate tests (429 s), driver run/fail/gocompat (159 s), vet, gofmt green.
+
+### Session: 2026-12-05, T3 (delegated)
+- T3: inferSyncSpecs, syncSpecHint, apiPins for inferred sync; run/sync_callbacks (gocompat, tsan, sanitize), fail/sync_callbacks, translate/sync_callbacks golden; two older fail fixtures moved their func-parameter rejection to a caller. directive+translate (236 s), driver run/fail/gocompat, vet, gofmt green.

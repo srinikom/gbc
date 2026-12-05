@@ -43,7 +43,16 @@ tasks:
       - "fail fixture in Go: a caller passing a literal that writes a captured variable, one capturing a //gbc:shared map, a caller passing its own plain func parameter"
       - "translate fixture golden showing func(sync, i int)"
       - "docs: directives.md, 0048 notes, limitations.md (first entry), 0010/0032 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/funcspecs.go inferSyncSpecs (wg.Go literal or go+wg.Done form capturing a function-typed parameter; not for value functions, pinned parameters, methods implementing a program interface), implementsIface, syncSpecHint (suggests //gbc:param f=sync); //gbc:param f=sync and func(...)+sync through specParam/specType; pins.go apiPins writes //gbc:param f=sync for inferred parameters of exported functions (checked by hand on a two-package module: -pin adds it once, rerun is stable)"
+      - "run fixture testdata/run/sync_callbacks.go (gocompat, + .out): parallel (wg.Go) and spread (go + defer wg.Done) inferred, Runner.Run marked //gbc:param job=sync with Pool (concurrent) and Serial implementations, named function hit, literals capturing atomics and a channel, a recovered panic after the goroutines join; gbc run -leakcheck equals go run; make tsan RUN='TestRunFixtures/(sync_callbacks|func_specs)$' ok; make sanitize RUN='TestRunFixtures/(sync_callbacks|func_specs)$' ok"
+      - "fail fixture testdata/fail/sync_callbacks.go (3: literal writing a captured variable, literal capturing a //gbc:shared value (rc), a caller passing its own plain func parameter, with the //gbc:param f=sync suggestion); wg_func_values.go and shared_closures.go updated: their func-parameter cases are now inferred thread-safe, so the rejection moved to a caller (passing a plain parameter; a literal writing its capture) - no rejection weakened, the unsound argument is still refused"
+      - "translate fixture testdata/translate/sync_callbacks.go golden: func parallel(n int, work func(sync, i int)) inferred, serial(.., each func(sync, i int)) by directive"
+      - "go test ./internal/directive ./internal/translate ok (236 s); go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat' ok except the two fixtures above, then -run 'TestFailFixtures|TestGBCSyntaxFailFixtures|TestGBCSyntaxDocExamples' ok after updating them; go vet ./... ok; gofmt clean; make roadmap-check ok. Full make check: coordinator, on merge"
+      - "docs: directives.md (row, thread-safe callbacks paragraph and example), 0048 T3 notes, limitations.md (first entry and shared-callable entry), 0010 and 0032 pointers, testing.md (run 135, fail 65/282, translate 49)"
   - id: T4
     description: "Translator: borrowed results in func specs (func(ref)ref): the callee uses the result as a borrow; literal callers return borrows (GBC checks them, 0008)"
     deps: [T2]

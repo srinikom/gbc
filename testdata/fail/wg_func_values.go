@@ -9,10 +9,17 @@ package main
 
 import "sync"
 
+// a parameter a wg.Go literal captures is inferred thread-safe
+// (func(sync) int, docs/design/0048-func-type-directives.md decision 4):
+// the check moves to its callers
 func param(f func() int) {
 	var wg sync.WaitGroup
-	wg.Go(func() { println(f()) }) // ERROR send "the goroutine cannot call f (type func() int): its captures are not known here"
+	wg.Go(func() { println(f()) })
 	wg.Wait()
+}
+
+func callParam(h func() int) {
+	param(h) // ERROR send "cannot use h (type func() int) as a thread-safe func (func(sync) int): its captures are not known here"
 }
 
 func reassigned(g func() int) {

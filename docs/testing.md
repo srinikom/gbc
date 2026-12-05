@@ -48,7 +48,7 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 149 programs (recounted M60; `declrefs`:
+* `testdata/run/` — 150 programs (recounted M60; `declrefs`:
   references declared before assignment; `locked_helpers`:
   `//gbc:locked` helpers across goroutines; all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
@@ -64,7 +64,7 @@ README.md §Testing and `make help`. Fixture conventions:
   wg.Go as atomics; floats, structs and arrays under `//gbc:shared` as
   locked handles, a closure panicking while it holds the lock;
   `shared_sync_captured`: a `//gbc:shared sync` pointer captured by owning
-  closures the function outlives, in a loop too); (callbacks lent borrows by func specs (M58 `func_specs` gocompat: `//gbc:param f=func(mut)`, named callbacks, an interface method, a recovered panic in a callback); a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
+  closures the function outlives, in a loop too); (thread-safe callbacks (M58 `sync_callbacks` gocompat: inferred from `wg.Go` captures, an interface method marked `sync`; tsan); callbacks lent borrows by func specs (M58 `func_specs` gocompat: `//gbc:param f=func(mut)`, named callbacks, an interface method, a recovered panic in a callback); a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
   io.Writer for bufio and a function taking an interface; early return and a
   panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
@@ -270,13 +270,16 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 73 programs in Go, 335 `// ERROR category "message"`
+* `testdata/fail/` — 74 programs in Go, 335 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)
   covering: callbacks retaining a borrow lent by a func spec, a named
   function kept at Go's modes passed to a `func(mut)` parameter, a write
   through a `func(ref)` position (M58 `func_specs`, `func_specs_shared`);
+  arguments for an inferred thread-safe callback that write a capture,
+  capture a `//gbc:shared` value or pass a plain parameter on (M58
+  `sync_callbacks`);
   references and views declared before they are assigned
   (M60 `declrefs`: uninitialized paths, referents that die or move under
   a reference or a deferred call; the reference cases of
@@ -379,7 +382,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  59 Go programs in `testdata/translate/` (`func_specs`: func specs, M58; `locked_helpers`:
+  60 Go programs in `testdata/translate/` (`func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
   `//gbc:locked` helpers with their hidden guard parameter, M60;
   `declrefs`: pointers and
   slices declared without a value and assigned borrows become

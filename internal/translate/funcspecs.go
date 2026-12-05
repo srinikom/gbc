@@ -24,6 +24,9 @@ type fnSpec struct {
 	params []mode // one per parameter of the function type
 	sync   bool   // func(sync, ...): thread-safe (0048 decision 3)
 	src    string // as written
+	// inferred: thread-safe because a wg.Go goroutine captures it, not
+	// by a directive (0048 decision 4); -pin writes it
+	inferred bool
 }
 
 // specParam records the func spec s of parameter v (of fn, or of an
@@ -175,6 +178,7 @@ func (t *translator) specArgModes(call *ast.CallExpr) []mode {
 // borrowed parameters, so it works on the caller's data as in Go, and no
 // copying adapter (callbacks.go funcAdapterRepair) is needed.
 func (t *translator) planSpecFuncs() {
+	t.inferSyncSpecs()
 	if len(t.fnSpecs) == 0 {
 		return
 	}
@@ -237,6 +241,102 @@ func (t *translator) planSpecFuncs() {
 		}
 		t.specFuncs[fn] = true
 	}
+}
+
+// inferSyncSpecs (0048 decision 4) makes a function-typed parameter
+// thread-safe (func(sync, ...)) when a scoped goroutine of its function's
+// body (wg.Go(func() {...}), or the go form that becomes it) captures it:
+// GBC rejects the body otherwise, and every caller's argument is checked
+// against the marker. Not for a function used as a value (its signature
+// keeps Go's modes) nor for a method implementing an interface of the
+// program (the interface method's directive decides).
+func (t *translator) inferSyncSpecs() {
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
+		if fd == nil || fd.Body == nil || t.valueFuncs[fn] || t.implementsIface(fn) {
+			continue
+		}
+		cands := map[*types.Var]bool{}
+		for _, v := range t.paramVars(fd) {
+			if v == nil || t.fnSpecs[v] != nil {
+				continue
+			}
+			if _, isPin := t.pins[v]; isPin {
+				continue
+			}
+			if _, ok := v.Type().Underlying().(*types.Signature); ok {
+				cands[v] = true
+			}
+		}
+		if len(cands) == 0 {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			var lit *ast.FuncLit
+			if se, ok := unparen(call.Fun).(*ast.SelectorExpr); ok && se.Sel.Name == "Go" && len(call.Args) == 1 && isWaitGroup(t.typeOf(se.X)) {
+				lit, _ = unparen(call.Args[0]).(*ast.FuncLit)
+			} else if t.isWGGo(call) {
+				lit, _ = unparen(call.Fun).(*ast.FuncLit)
+			}
+			if lit == nil {
+				return true
+			}
+			ast.Inspect(lit.Body, func(m ast.Node) bool {
+				id, ok := m.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				v, _ := t.info.Uses[id].(*types.Var)
+				if cands[v] {
+					if t.fnSpecs == nil {
+						t.fnSpecs = map[*types.Var]*fnSpec{}
+					}
+					sig := v.Type().Underlying().(*types.Signature)
+					t.fnSpecs[v] = &fnSpec{sync: true, src: "sync", inferred: true, params: make([]mode, sig.Params().Len())}
+					delete(cands, v)
+				}
+				return true
+			})
+			return true
+		})
+	}
+}
+
+// implementsIface reports whether the method fn implements a method of
+// an interface type declared in the program.
+func (t *translator) implementsIface(fn *types.Func) bool {
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() == nil {
+		return false
+	}
+	recv := sig.Recv().Type()
+	if p, ok := recv.(*types.Pointer); ok {
+		recv = p.Elem()
+	}
+	found := false
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			it, ok := n.(*ast.InterfaceType)
+			if !ok || found {
+				return !found
+			}
+			iface, _ := t.typeOf(it).(*types.Interface)
+			if iface == nil {
+				return true
+			}
+			for i := 0; i < iface.NumMethods(); i++ {
+				if iface.Method(i).Name() == fn.Name() && (types.Implements(recv, iface) || types.Implements(types.NewPointer(recv), iface)) {
+					found = true
+				}
+			}
+			return true
+		})
+	}
+	return found
 }
 
 // implSpecs gives every implementation of an interface method the func
@@ -446,6 +546,36 @@ func (t *translator) sharedSpecHint(pos token.Pos) string {
 		}
 	}
 	return ""
+}
+
+var syncParamRe = regexp.MustCompile(`^cannot use ([A-Za-z_][A-Za-z_0-9]*) \(type func\(.*\) as a thread-safe func .*its captures are not known here`)
+
+// syncSpecHint suggests //gbc:param f=sync when f, a function-typed
+// parameter of the enclosing function, is passed where a thread-safe
+// func is wanted (0048 decision 4), or returns "".
+func (t *translator) syncSpecHint(pos token.Pos, msg string) (string, Fix) {
+	m := syncParamRe.FindStringSubmatch(msg)
+	if m == nil {
+		return "", Fix{}
+	}
+	id, ok := unparen(t.outermostExprAt(pos)).(*ast.Ident)
+	if !ok || id.Name != m[1] {
+		return "", Fix{}
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	if v == nil || t.fnSpecs[v] != nil {
+		return "", Fix{}
+	}
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
+		if fd == nil || pos < fd.Pos() || pos >= fd.End() || !t.isParamOf(v, fd) {
+			continue
+		}
+		at := t.fset.Position(fd.Pos())
+		fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:param " + v.Name() + "=sync"}
+		return fix.add(t.fset.Position(pos)) + " to make " + v.Name() + " thread-safe (its callers' arguments are then checked)", fix
+	}
+	return "", Fix{}
 }
 
 func equalModes(a, b []mode) bool {

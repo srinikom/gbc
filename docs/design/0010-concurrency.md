@@ -199,7 +199,9 @@ func sum(xs []int) int {
   Rust's `dyn Fn`, which is not `Send`/`Sync`. Locals bound once to a
   named function have no environment and are shared-callable. (Since
   2026-11-21. Since M58, a thread-safe function value `func(sync, ...)`,
-  like Rust's `F: Fn + Sync`, may be captured and called: 0048.) So the
+  like Rust's `F: Fn + Sync`, may be captured and called: 0048; Go
+  input infers it for a function-typed parameter a `wg.Go` literal
+  captures, or takes `//gbc:param work=sync`.) So the
   per-iteration `w` above is copied, and `xs`/`results` are shared borrows.
   A goroutine can get exclusive access to part of a slice by capturing a
   `mutview` produced by `split` (escape-hatch dialect, a `//go:build gbc`

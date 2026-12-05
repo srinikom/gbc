@@ -8,13 +8,19 @@ items: [ROADMAP.md](../ROADMAP.md).
 
 * A `wg.Go` literal can call a `func` value only when it is a local bound
   once to a function literal (its captures are checked), a named
-  function, or a thread-safe function value: a plain `func` parameter
-  cannot be called from a goroutine. GBC syntax has thread-safe function
+  function, or a thread-safe function value: a plain `func` value of
+  unknown captures (a field, a call result, a parameter another
+  closure captures) cannot be called from a goroutine. GBC syntax has thread-safe function
   types `func(sync, ...)` (M58 T1, Rust's `F: Fn + Sync`, 0048); they
   are borrowing only (no thread-safe owning closures, no Send-only
   variant), and a `*func`, a call result, a reassigned variable or a
-  `mut`-receiver method value does not convert to one. Go input cannot
-  write them yet (M58 T3).
+  `mut`-receiver method value does not convert to one. In Go input a
+  function-typed parameter captured by a `wg.Go` goroutine is inferred
+  thread-safe, or marked `//gbc:param work=sync` (M58 T3); not inferred
+  for functions used as values or methods implementing a program
+  interface (mark the interface method), nor for a plain `go` statement
+  without a `WaitGroup` (an owning goroutine cannot capture a borrowed
+  callback).
 * Go source mode (M47, 0040): Go input compiles only where the
   translator can lower it (the translator limits below apply); `-clone`
   and `-rc` are whole-program switches (the `//gbc:` directives are
@@ -616,7 +622,7 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Shared-callable closures are inferred (0032, M37): only a local bound
   once to a borrowing function literal whose captures are all shared can
   be called from several closures or goroutines; there is no type for
-  shared-callable `func` values other than the thread-safe `func(sync, ...)` (M58, 0048), so a plain `func` parameter stays
+  shared-callable `func` values other than the thread-safe `func(sync, ...)` (M58, 0048; Go input infers it for a parameter a `wg.Go` literal captures), so another plain `func` parameter stays
   exclusive. Recursive closures (`var f func(...); f = func(...) {...
   f(...)}`) must be assigned once; self-calls cannot return references,
   be deferred or spawned, and `f` cannot be used as a value inside its
