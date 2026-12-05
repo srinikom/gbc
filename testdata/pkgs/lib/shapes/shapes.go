@@ -15,25 +15,33 @@ type Shape struct {
 	tags []string
 }
 
-func New(name ref[string], w, h int) Shape {
-	return Shape{Name: clone(*name), W: w, H: h}
+//gbc:param name=ref
+func New(name string, w, h int) Shape {
+	return Shape{Name: name, W: w, H: h}
 }
 
-func (s mut[Shape]) Tag(t string) { s.tags = append(s.tags, t) }
+//gbc:recv mut
+//gbc:param t=own
+func (s *Shape) Tag(t string) { s.tags = append(s.tags, t) }
 
-func (s ref[Shape]) Area() int { return s.W * s.H }
+//gbc:recv ref
+func (s *Shape) Area() int { return s.W * s.H }
 
-func (s ref[Shape]) Label() string {
-	return strings.ToUpper(&s.Name) + " [" + strings.Join(&s.tags, &",") + "]"
+//gbc:recv ref
+func (s *Shape) Label() string {
+	return strings.ToUpper(s.Name) + " [" + strings.Join(s.tags, ",") + "]"
 }
 
-func (s mut[Shape]) Scale(by units.Scale) {
+//gbc:recv mut
+func (s *Shape) Scale(by units.Scale) {
 	s.W = by.Apply(s.W)
 	s.H = by.Apply(s.H)
 }
 
 // Largest returns a borrow of the largest shape (or false when empty).
-func Largest(xs view[Shape]) (int, bool) {
+//
+//gbc:param xs=view
+func Largest(xs []Shape) (int, bool) {
 	best := -1
 	for i := range xs {
 		if best < 0 || xs[i].Area() > xs[best].Area() {
@@ -43,7 +51,8 @@ func Largest(xs view[Shape]) (int, bool) {
 	return best, best >= 0
 }
 
-func Sum[T int | float64](xs view[T]) T {
+//gbc:param xs=view
+func Sum[T int | float64](xs []T) T {
 	var s T
 	for _, x := range xs {
 		s += x

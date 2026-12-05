@@ -4,7 +4,8 @@ import "fmt"
 
 type Res struct{ Name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.Name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.Name) }
 
 var A = Res{Name: "lib.A"}
 

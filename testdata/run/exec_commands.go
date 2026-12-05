@@ -16,41 +16,44 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 )
 
 // lineCounter counts the lines written to it (a Writer with interior
 // mutability: Write takes a shared receiver).
 type lineCounter struct {
-	n mutex[int]
+	mu sync.Mutex //gbc:guards n
+	n  int
 }
 
-func (w ref[lineCounter]) Write(p view[byte]) (int, error) {
-	g := w.n.Lock()
+func (w *lineCounter) Write(p []byte) (int, error) {
+	w.mu.Lock()
 	for i := range p {
 		if p[i] == '\n' {
-			*g++
+			w.n++
 		}
 	}
-	g.Unlock()
+	w.mu.Unlock()
 	return len(p), nil
 }
 
 // numbers produces "0\n1\n...\n" up to n lines.
 type numbers struct {
 	n    int
-	next mutex[int]
+	mu   sync.Mutex //gbc:guards next
+	next int
 }
 
-func (r ref[numbers]) Read(p mutview[byte]) (int, error) {
-	g := r.next.Lock()
-	if *g >= r.n {
-		g.Unlock()
+func (r *numbers) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	if r.next >= r.n {
+		r.mu.Unlock()
 		return 0, io.EOF
 	}
-	s := fmt.Sprintln(*g)
-	*g++
-	g.Unlock()
+	s := fmt.Sprintln(r.next)
+	r.next++
+	r.mu.Unlock()
 	n := 0
 	for n < len(s) && n < len(p) {
 		p[n] = s[n]
@@ -59,12 +62,13 @@ func (r ref[numbers]) Read(p mutview[byte]) (int, error) {
 	return n, nil
 }
 
-func show(label string, out []byte, err ref[error]) {
+func show(label string, out []byte, err error) {
 	fmt.Printf("%s: %q %v\n", label, string(out), err)
 }
 
-func exitInfo(err ref[error]) {
-	ee, ok := errors.As[*exec.ExitError](err)
+func exitInfo(err error) {
+	var ee *exec.ExitError
+	ok := errors.As(err, &ee)
 	if !ok {
 		fmt.Println("  not an ExitError")
 		return
@@ -82,54 +86,54 @@ func startAndDrop() int {
 
 func main() {
 	out, err := exec.Command("echo", "hello", "world").Output()
-	show("echo", out, &err)
+	show("echo", out, err)
 	out, err = exec.Command("sh", "-c", "echo out; echo err >&2; exit 3").CombinedOutput()
-	show("combined", out, &err)
-	exitInfo(&err)
+	show("combined", out, err)
+	exitInfo(err)
 	out, err = exec.Command("sh", "-c", "echo partial; echo oops >&2; exit 2").Output()
-	show("output", out, &err)
-	exitInfo(&err)
+	show("output", out, err)
+	exitInfo(err)
 	err = exec.Command("sh", "-c", "kill -9 $$").Run()
 	fmt.Println("killed:", err)
-	exitInfo(&err)
+	exitInfo(err)
 
 	_, err = exec.Command("nonexistent-command-xyz").Output()
 	fmt.Println(err)
-	fmt.Println(errors.Is(&err, &exec.ErrNotFound))
+	fmt.Println(errors.Is(err, exec.ErrNotFound))
 	err = exec.Command("/nonexistent/bin").Run()
 	fmt.Println(err)
-	p, err := exec.LookPath(&"sh")
-	fmt.Println(strings.HasSuffix(&p, &"/sh"), err)
+	p, err := exec.LookPath("sh")
+	fmt.Println(strings.HasSuffix(p, "/sh"), err)
 
 	grep := exec.Command("grep", "hello")
 	in, _ := grep.StdinPipe()
 	outp, _ := grep.StdoutPipe()
 	fmt.Println("start:", grep.Start())
-	in.Write([]byte("hello grep\ngoodbye grep\nhello again\n")[:])
+	in.Write([]byte("hello grep\ngoodbye grep\nhello again\n"))
 	in.Close()
-	b, _ := io.ReadAll(&outp)
+	b, _ := io.ReadAll(outp)
 	fmt.Printf("grep: %q %v\n", string(b), grep.Wait())
 
 	env := exec.Command("sh", "-c", "echo $FOO; pwd")
 	env.Env = []string{"FOO=bar"}
 	env.Dir = "/"
 	out, err = env.Output()
-	show("env and dir", out, &err)
+	show("env and dir", out, err)
 	bad := exec.Command("true")
 	bad.Dir = "/nonexistent-dir"
 	fmt.Println(bad.Run())
 
-	f, _ := os.Create(&"out.txt")
+	f, _ := os.Create("out.txt")
 	toFile := exec.Command("echo", "into a file")
 	toFile.Stdout = f
 	fmt.Println("to file:", toFile.Run())
-	data, _ := os.ReadFile(&"out.txt")
+	data, _ := os.ReadFile("out.txt")
 	fmt.Printf("  %q\n", string(data))
-	src, _ := os.Open(&"out.txt")
+	src, _ := os.Open("out.txt")
 	fromFile := exec.Command("tr", "a-z", "A-Z")
 	fromFile.Stdin = src
 	out, err = fromFile.Output()
-	show("from file", out, &err)
+	show("from file", out, err)
 
 	counted := exec.Command("cat")
 	counted.Stdin = &numbers{n: 20000}
@@ -137,9 +141,9 @@ func main() {
 	fmt.Println("copied:", counted.Run())
 	switch w := counted.Stdout.(type) {
 	case *lineCounter:
-		g := w.n.Lock()
-		fmt.Println("  lines:", *g)
-		g.Unlock()
+		w.mu.Lock()
+		fmt.Println("  lines:", w.n)
+		w.mu.Unlock()
 	}
 
 	c := exec.Command("true")

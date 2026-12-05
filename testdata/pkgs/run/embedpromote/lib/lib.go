@@ -10,14 +10,14 @@ type common struct {
 	logs  []string
 }
 
-func (c mut[common]) Log(s ref[string]) {
-	c.logs = append(c.logs, clone(*s))
+func (c *common) Log(s string) {
+	c.logs = append(c.logs, s)
 	c.Count++
 }
 
-func (c ref[common]) Name() string { return clone(c.name) }
+func (c *common) Name() string { return c.name }
 
-func (c ref[common]) Logs() string { return fmt.Sprint(c.logs) }
+func (c *common) Logs() string { return fmt.Sprint(c.logs) }
 
 type T struct {
 	common
@@ -33,8 +33,8 @@ func NewT(name string) T { return T{common: common{name: name}} }
 
 func NewB(name string, n int) B { return B{common: common{name: name}, N: n} }
 
-// Logger is satisfied by T and B through the promoted methods.
+// Logger is satisfied by *T and *B through the promoted methods.
 type Logger interface {
-	Log(mut, s ref[string])
+	Log(s string)
 	Name() string
 }

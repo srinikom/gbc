@@ -13,12 +13,12 @@ type Store struct {
 	closed bool
 }
 
-func (s ref[Store]) Get(k ref[string]) (int, error) {
+func (s *Store) Get(k string) (int, error) {
 	if s.closed {
 		return 0, ErrClosed
 	}
 	for i := range s.keys {
-		if s.keys[i] == *k {
+		if s.keys[i] == k {
 			return i, nil
 		}
 	}
@@ -27,4 +27,4 @@ func (s ref[Store]) Get(k ref[string]) (int, error) {
 
 func New(keys []string) Store { return Store{keys: keys} }
 
-func (s mut[Store]) Close() { s.closed = true }
+func (s *Store) Close() { s.closed = true }

@@ -16,7 +16,8 @@ import (
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
 var B = Res{"main.B"}
 var C = load()

@@ -1,3 +1,4 @@
+// gocompat
 package main
 
 // stderr: leak check skipped: 1 goroutine(s) still blocked
@@ -11,14 +12,15 @@ import "fmt"
 
 type Res struct{ name string }
 
-func (r mut[Res]) Drop() { fmt.Println("drop", r.name) }
+//gbc:drop
+func (r *Res) Drop() { fmt.Println("drop", r.name) }
 
 var Config = Res{"config"}
 
 func main() {
 	never := make(chan int)
 	ready := make(chan bool)
-	r, n := clone(ready), clone(never)
+	r, n := ready, never
 	go func() {
 		name := &Config.name
 		r <- true
