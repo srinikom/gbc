@@ -171,3 +171,6 @@ func Pow10(n int) float64 {
 	// n < -323
 	return 0
 }
+
+// Sincos returns Sin(x), Cos(x) (M69: math/cmplx calls it).
+func Sincos(x float64) (sin, cos float64) { return Sin(x), Cos(x) }

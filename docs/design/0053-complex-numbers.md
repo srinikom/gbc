@@ -111,10 +111,13 @@ the run-time representation and the library.
 11. **math and math/cmplx.** `math/cmplx` is lowered from Go 1.26's
     source unchanged except where GBC needs it (recorded in
     `docs/limitations.md`). The `math` functions it needs and GBC lacks
-    (`Sinh`, `Cosh`, `Tanh`, `Asinh`, `Acosh`, `Atanh`, `Sincos`, and
-    `Log1p`/`Expm1` for completeness) are libm externs like the rest of
-    GBC's `math`; like those, results may differ from Go's in the last
-    bit. Special values (infinities, NaN, signed zeros) match Go.
+    (`Sinh`, `Cosh`, `Tanh`, `Asinh`, `Acosh`, `Atanh`, and
+    `Log1p`/`Expm1` for completeness) are lowered from Go's source too
+    (amended in T5: libm's `sinh(710)` is finite where Go's overflows to
+    +Inf); `Sincos` is `Sin(x), Cos(x)`. They rest on GBC's libm-based
+    `Exp`, `Log`, `Sin`, ..., so results may differ from Go's in the
+    last bits, as for the rest of GBC's `math`. Special values
+    (infinities, NaN, signed zeros) match Go.
 
 12. **reflect.** A `complex128` reflects as `reflect.Complex128`.
     `reflect.Value.Complex`/`SetComplex` are not provided (limitation);

@@ -4,8 +4,8 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 52 of Go's 176 public packages (46 lowered library packages, 6 built into the compiler).
-* Functions and methods of the lowered packages: 1170 of 2104 (56%), not counting `syscall`.
+* Packages: GBC provides 53 of Go's 176 public packages (47 lowered library packages, 6 built into the compiler).
+* Functions and methods of the lowered packages: 1208 of 2131 (57%), not counting `syscall`.
 
 ## Lowered packages
 
@@ -29,8 +29,9 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
 | `maps` | 5 / 10 | 50% | 0 / 0 | 0 |
-| `math` | 33 / 67 | 49% | 0 / 0 | 0 |
+| `math` | 42 / 67 | 63% | 0 / 0 | 0 |
 | `math/bits` | 49 / 49 | 100% | 0 / 0 | 0 |
+| `math/cmplx` | 27 / 27 | 100% | 0 / 0 | 0 |
 | `math/rand` | 37 / 39 | 95% | 4 / 4 | 0 |
 | `math/rand/v2` | 45 / 54 | 83% | 5 / 5 | 0 |
 | `net` | 44 / 205 | 21% | 12 / 36 | 8 |
@@ -47,7 +48,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `runtime` | 3 / 51 | 6% | 0 / 12 | 0 |
 | `slices` | 11 / 40 | 28% | 0 / 0 | 0 |
 | `sort` | 18 / 36 | 50% | 1 / 4 | 0 |
-| `strconv` | 15 / 36 | 42% | 1 / 1 | 0 |
+| `strconv` | 17 / 36 | 47% | 1 / 1 | 0 |
 | `strings` | 71 / 79 | 90% | 3 / 3 | 0 |
 | `syscall` | 6 / 259 | 2% | 2 / 71 | 0 |
 | `testing` | 42 / 65 | 65% | 9 / 13 | 17 |
@@ -66,7 +67,7 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 
 ## Not provided
 
-125 packages:
+124 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
@@ -83,7 +84,7 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 * `index/suffixarray`
 * `io/ioutil`
 * `log/syslog`
-* `math/big`, `math/cmplx`
+* `math/big`
 * `mime`, `mime/multipart`, `mime/quotedprintable`
 * `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/http/pprof`, `net/mail`, `net/netip`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`, `net/textproto`
 * `os/user`
@@ -163,7 +164,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### math
 
-`Acosh`, `Asinh`, `Atanh`, `Cosh`, `Dim`, `Erf`, `Erfc`, `Erfcinv`, `Erfinv`, `Exp2`, `Expm1`, `FMA`, `Float32bits`, `Float32frombits`, `Frexp`, `Gamma`, `Ilogb`, `J0`, `J1`, `Jn`, `Ldexp`, `Lgamma`, `Log1p`, `Logb`, `Nextafter`, `Nextafter32`, `Remainder`, `RoundToEven`, `Sincos`, `Sinh`, `Tanh`, `Y0`, `Y1`, `Yn`
+`Dim`, `Erf`, `Erfc`, `Erfcinv`, `Erfinv`, `Exp2`, `FMA`, `Float32bits`, `Float32frombits`, `Frexp`, `Gamma`, `Ilogb`, `J0`, `J1`, `Jn`, `Ldexp`, `Lgamma`, `Logb`, `Nextafter`, `Nextafter32`, `Remainder`, `RoundToEven`, `Y0`, `Y1`, `Yn`
 
 ### math/rand
 
@@ -219,7 +220,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### strconv
 
-`AppendBool`, `AppendFloat`, `AppendInt`, `AppendQuote`, `AppendQuoteRune`, `AppendQuoteRuneToASCII`, `AppendQuoteRuneToGraphic`, `AppendQuoteToASCII`, `AppendQuoteToGraphic`, `AppendUint`, `CanBackquote`, `FormatComplex`, `IsGraphic`, `IsPrint`, `ParseComplex`, `QuoteRuneToASCII`, `QuoteRuneToGraphic`, `QuoteToASCII`, `QuoteToGraphic`, `QuotedPrefix`, `UnquoteChar`
+`AppendBool`, `AppendFloat`, `AppendInt`, `AppendQuote`, `AppendQuoteRune`, `AppendQuoteRuneToASCII`, `AppendQuoteRuneToGraphic`, `AppendQuoteToASCII`, `AppendQuoteToGraphic`, `AppendUint`, `CanBackquote`, `IsGraphic`, `IsPrint`, `QuoteRuneToASCII`, `QuoteRuneToGraphic`, `QuoteToASCII`, `QuoteToGraphic`, `QuotedPrefix`, `UnquoteChar`
 
 ### strings
 

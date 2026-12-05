@@ -140,3 +140,4 @@ formats; `reflect.Value.Complex`/`SetComplex`; bit-exact (non-libm)
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | T5: the hyperbolic functions, `Log1p` and `Expm1` are lowered from Go's source instead of libm externs (libm's `sinh(710)` is finite where Go's is +Inf; Go's `Log1p`/`Expm1` are self-contained, so bit-exact); 0053 decision 11 amended | delegated by the human (2026-12-05) |

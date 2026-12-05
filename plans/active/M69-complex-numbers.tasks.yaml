@@ -65,7 +65,14 @@ tasks:
       - "stdlib/gosrc/math/cmplx from Go 1.26's source, lowered (TestLoweredCurrent ok); divergences recorded in docs/limitations.md"
       - "differential test over the whole math/cmplx API (special values exact, finite values within a few ulps) and the new math functions"
       - "make sanitize for the differential tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/math/cmplx: Go 1.26.2's 14 source files copied unchanged; added to stdlib/lower Packages and the translator's stdPkgs; lowered into stdlib/_src/math/cmplx. math: sinh.go, tanh.go, asinh.go, acosh.go, atanh.go, log1p.go, expm1.go from Go's source with the haveArch dispatch removed (expm1.go: the shifted constant typed uint64, a GBC checker gap: an untyped constant in a non-constant shift gets type int, not its context's type), Sincos in math.go. Plan change (delegated): Go's source instead of the planned libm externs, after the differential test showed libm's sinh(710) finite where Go's is +Inf. TestLoweredCurrent: go test ./stdlib/lower ok"
+      - "TestComplexDifferentialCmplx (internal/driver/stdlib_godiff_cmplx_test.go): every math/cmplx function (Sqrt Exp Log Log10 Sin Cos Tan Cot Sinh Cosh Tanh Asin Acos Atan Asinh Acosh Atanh Conj Abs Phase Polar Rect IsNaN IsInf Inf NaN) over 256 values from 16 parts (±0, 0.5, ±1, 2.5, -3, 1e-10, 1e10, 710, -745, 1e300, π/2, ±Inf, NaN), Pow over 256 x 10 exponents, and the new math functions over the parts: 5640 of 7442 lines bit-identical to Go; the rest agree within 1e-12 relative to the larger of the part and the magnitude of the result or arguments (GBC's Exp/Log/Sin/Cos/Atan2/Pow are libm's; math/cmplx amplifies their last-bit differences: Tan(π/2) 11 ulps, a part of Asin(-745+0.5i) about 230 ulps); NaN, infinities and signs of zeros compared exactly. PASS"
+      - "testdata/run/cmplx.go (gocompat: results exact in both, special values, the new math functions incl. Sinh(710)=+Inf, strconv's complex forms): TestRunFixtures/cmplx and TestGoCompat/cmplx PASS"
+      - "make sanitize RUN='TestRunFixtures/cmplx|TestComplexDifferentialCmplx|TestGoCompat/cmplx': ok. docs/limitations.md (complex numbers entry), 0014 (math, math/cmplx rows), 0053 decision 11 amended. go test ./internal/translate -run 'TestStd|TestAPI|TestLowered' ok; go vet ./..., gofmt. Full make check: coordinator, on merge"
   - id: T6
     description: "Docs and coverage: docs/limitations.md, docs/gbc_vs_go.md, README, docs/testing.md counts, 0053 implemented, make stdcov; milestone acceptance"
     deps: [T4, T5]
