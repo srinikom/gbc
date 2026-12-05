@@ -59,6 +59,7 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
    | `*T` param | `ref[T]` | `mut[T]` | `*T` (moved box) |
    | `*T` receiver | `ref[T]` | `mut[T]` | — |
    | `T` receiver, T not Copy | `ref[T]` | (diagnostic) | — |
+   | `T` receiver, T a named slice type | `ref[T]` | `mut[T]` (elements written: Go's copied header shares them) | (diagnostic) |
    | `for _, x := range xs`, x not Copy | `x := &xs[i]` | `x := clone(xs[i])` when x is reassigned | — |
 
    "Mutated" includes assignments through the value (`p.f = v`,

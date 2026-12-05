@@ -39,7 +39,7 @@ README.md §Testing and `make help`. Fixture conventions:
   0040 "Fixtures in Go (M53 T6)"), 6 package fail modules with 52
   annotations (`cycle`, `resolve`, `access`, `globaltypes`,
   `initcycle`, and `globalborrow`'s read-only rules).
-* `testdata/run/` — 121 programs (all in Go but
+* `testdata/run/` — 122 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
   (including os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
   to self, Stop, Ignore, Reset, NotifyContext; leak check balanced with
@@ -181,7 +181,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 53 programs in Go, 258 `// ERROR category "message"`
+* `testdata/fail/` — 54 programs in Go, 261 `// ERROR category "message"`
   annotations (M53 T6: their annotations are at the Go lines, a move Go
   would copy is marked `//gbc:move`; the parts that have no Go form are
   in `testdata/gbcsyntax/fail`, which the list below also covers)

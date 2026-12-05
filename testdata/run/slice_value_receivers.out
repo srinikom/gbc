@@ -1,0 +1,6 @@
+4 false true
+bob:10, ann:30, cid:20, dee:25
+BOB:10, ann:30, cid:20, dee:25
+BOB:10, cid:20, dee:25, ann:30 true
+[a bb ccc dddd] 4
+0 true

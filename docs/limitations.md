@@ -106,9 +106,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
     is rejected; the zero value (`var c chan int`) is a nil channel;
-  * value receivers on a named slice type (`func (s byAge) Len() int`,
-    Go's `sort.Sort` idiom) lower to `view[...]` receivers, which GBC
-    rejects; pointer receivers work;
+  * Go's `sort.Sort(byAge(people))` with `people` a `[]P`: the
+    conversion moves `people` (Go copies the header and shares the
+    elements; a borrow cannot be converted to `ref[byAge]`), so a later
+    use of `people` is "used after it was moved". Declaring `people` as
+    a `byAge` works: value receivers on a named slice type are `ref[T]`,
+    or `mut[T]` when they write elements. A parameter of a named slice
+    type is still inferred `view`/`mutview[E]`, which has none of the
+    type's methods;
   * `for _, x := range xs` over `[]T` does not make `T` inferred
     `copyable` (`return xs[0]` does);
   * `%T` of a pointer prints the inferred `ref[main.P]` where Go prints

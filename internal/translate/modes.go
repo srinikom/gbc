@@ -175,6 +175,9 @@ func (t *translator) initialMode(v *types.Var) (mode, bool) {
 	case *types.Chan, *types.Signature:
 		return 0, false
 	case *types.Slice:
+		if t.isReceiver(v) {
+			return mRef, true // see modeFor
+		}
 		return mView, true
 	case *types.Pointer:
 		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] && (!t.isReceiver(v) || t.handleRecv(v)) {
@@ -193,6 +196,16 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 	ty := v.Type()
 	switch u := ty.Underlying().(type) {
 	case *types.Slice:
+		if t.isReceiver(v) {
+			// a value receiver of a named slice type: borrowed like
+			// other value receivers (a view has none of the type's
+			// methods); mut when it writes elements, which Go's copied
+			// header shares with the caller (sort.Interface's Swap)
+			if e&effMut != 0 {
+				return mMut
+			}
+			return mRef
+		}
 		if e&(effEscape|effReassign|effLocal) != 0 {
 			return mOwned
 		}
