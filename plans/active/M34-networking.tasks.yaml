@@ -66,6 +66,7 @@ tasks:
       - "make tsan RUN='TestStdDifferentialHTTPClient$' ok; make sanitize RUN='TestStdDifferentialHTTPClient$' ok"
       - "GBC_GOBYEXAMPLE=all go test ./internal/gosrc -run 'TestGoByExample/http-client$' ok (manifest: http-client network, compiles; https://gobyexample.com needs the network and TLS)"
       - "go test ./stdlib/lower -count=1 ok; gofmt clean; go vet ./stdlib/... ./internal/driver clean; roadmap check ok; full make check: coordinator, on merge"
+      - "commit 8317bf8"
   - id: T5
     description: "Milestone acceptance: Go by Example harness drives server examples (a serve mode: wait for the port, send requests, compare responses without Date, stop the program) and accepts a compile-only status for programs that need the network; http-server and tcp-server ok, url-parsing ok, http-client network; a fuzz target for the request parser with a seed corpus; a requests/s benchmark against Go; docs: 0050 implemented, 0014 package list, limitations, testing, performance."
     deps: [T1, T2, T3, T4]
@@ -74,4 +75,12 @@ tasks:
       - "the fuzz target's seed corpus runs in go test"
       - "docs/performance.md records requests/s for GBC and Go; docs/limitations.md and docs/testing.md updated; 0050 Status implemented"
       - "full make check: coordinator, on merge"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "make gobyexample: ok (all entries; tcp-server ok, http-server unordered (its /headers ranges over the header map, Go's order is random), context ok, all three run with serve=; url-parsing ok; http-client network, compiles)"
+      - "go test ./internal/driver -run FuzzHTTPRequest -count=1 ok (14 seeds); make sanitize RUN=FuzzHTTPRequest ok; go test ./internal/driver -run '^$' -fuzz FuzzHTTPRequest -fuzztime 60s ok (106k inputs)"
+      - "docs/performance.md: HTTP requests per second (bench/http/httphello.go, 80000 keep-alive requests: gbc 1.12/1.31/2.02 s, go 1.99/2.64/3.05 s); docs/limitations.md, docs/testing.md, 0014 updated; 0050 Status: implemented"
+      - "go test ./internal/translate -count=1 ok (callbacks.go fix: a function passed to HandleFunc several times); TestGBCSyntaxFailFixtures/http_ ok (new http_cell_gbc.go); go test ./stdlib/lower -count=1 ok; gofmt clean; roadmap check ok"
+      - "full make check: coordinator, on merge"

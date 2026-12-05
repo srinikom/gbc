@@ -541,8 +541,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
   `net/http` (M34 T3/T4): HTTP/1.1 without TLS, HTTP/2, compression,
-  cookies, multipart forms, `Flusher`, `Hijacker`, `Request.Context`,
-  server timeouts, `Shutdown` or `HandlerFunc` (register functions
+  cookies, multipart forms, `Flusher`, `Hijacker`, server timeouts, `Shutdown` or `HandlerFunc` (register functions
   with `HandleFunc`). Request bodies are read whole before the handler
   runs and bodies over 10 MiB are refused with 413; responses are
   buffered and sent when the handler returns (with `Content-Length`;
@@ -560,6 +559,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   scheme"); a nil `*Request` or `*Response` field cannot be used as Go
   allows (`Response.Request`, `Request.TLS`, `Request.Response` are not
   declared). Header maps iterate in insertion order (Go: random).
+  `Request.Context` is `context.Background()`: it is never cancelled
+  (a client that goes away is not noticed).
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

@@ -1,6 +1,7 @@
 # 0050 — Networking: `net`, `net/url` and a minimal `net/http`
 
-Status: accepted (delegated by the human, 2026-12-05). Builds on 0014/0015
+Status: implemented (M34, 2026-12-05; accepted under the human's
+delegation, 2026-12-05). Builds on 0014/0015
 (stdlib, I/O), 0017 (scheduler, blocking system calls), 0036 (blocking
 calls hand the processor over), 0010/0011 (goroutines, Send and Sync),
 0004 (closures), 0005/0051 (interfaces, borrowed interfaces), 0040 and
@@ -337,3 +338,11 @@ no deadlines; no network poller (a thread per blocked connection).
   chunked or until the connection closes) and closes the connection;
   errors are `*url.Error` values with Go's `Op` (`Get`, `Post`, ...).
   `Client.Timeout` is accepted and ignored.
+* **T5.** `FuzzHTTPRequest` (internal/driver) sends arbitrary bytes to a
+  GBC server and checks that every answer starts with a status line and
+  that the server still answers a valid request; Go by Example's
+  tcp-server, http-server and context run as servers in the harness,
+  url-parsing runs, http-client compiles (`network`). `Request.Context`
+  (context, which this design did not list) returns
+  `context.Background()`: GBC's server never cancels a request. A
+  requests-per-second benchmark is in docs/performance.md.

@@ -41,7 +41,7 @@ command-line-arguments ok flags=-clone args=a,b,c,d
 command-line-flags ok args=-word=opt,-numb=7,-fork,-svar=flag,a1,a2
 command-line-subcommands ok args=foo,-enable,-name=joe,a1,a2
 constants ok quick
-context rejected:M34-networking
+context ok serve=http:8090:/hello
 custom-errors ok
 defer ok quick
 directories ok

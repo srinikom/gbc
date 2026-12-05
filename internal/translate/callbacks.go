@@ -120,8 +120,8 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 	if !borrowed {
 		return false
 	}
-	if t.pinCallbackParams(fn, ms) {
-		return true
+	if handled, changed := t.pinCallbackParams(fn, ms); handled {
+		return changed
 	}
 	if t.funcAdapters == nil {
 		t.funcAdapters = map[*ast.Ident][]mode{}
@@ -139,9 +139,10 @@ func (t *translator) funcAdapterRepair(e ast.Expr, want []string) bool {
 // those (Go passes the same writer and request, not copies), so the
 // function's own parameters take the library's modes, as a literal's
 // do (M34, 0050 decision 5). Its direct calls then lend their
-// arguments. It reports whether a pin was added; false when no
-// borrowed parameter is an interface or a pointer (the adapter copies).
-func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) bool {
+// arguments. It reports whether it applies (a borrowed parameter is an
+// interface or a pointer; otherwise the adapter copies) and whether a
+// pin was added (the function may be passed several times).
+func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) (handled, changed bool) {
 	sig := fn.Type().(*types.Signature)
 	shared := false
 	for i, m := range ms {
@@ -154,9 +155,8 @@ func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) bool {
 		}
 	}
 	if !shared {
-		return false
+		return false, false
 	}
-	changed := false
 	for i, m := range ms {
 		if m != mRef && m != mMut {
 			continue
@@ -167,7 +167,7 @@ func (t *translator) pinCallbackParams(fn *types.Func, ms []mode) bool {
 			changed = true
 		}
 	}
-	return changed
+	return true, changed
 }
 
 // genFuncAdapters writes the adapter literals funcAdapterRepair planned.

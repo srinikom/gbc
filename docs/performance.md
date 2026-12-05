@@ -861,6 +861,28 @@ package-by-package run is about 30× the whole program (2.9× faster with
 8 jobs). That is why a cold build seeds the cache from one
 whole-program analysis (T6).
 
+## HTTP requests per second (M34 T5, 2026-12-05)
+
+`bench/http/httphello.go` (Go source, built by `gbc build` and `go
+build`): one program serves a hello handler on loopback and runs 4
+clients, each sending 20 000 GET requests on one keep-alive connection
+(80 000 requests). Three alternating runs each on a shared, loaded
+machine (x86-64 Linux, go1.26.2; commit 8317bf8 plus T5):
+
+| | run 1 (s) | run 2 (s) | run 3 (s) | max RSS (KB) |
+|---|---|---|---|---|
+| gbc | 1.12 | 1.31 | 2.02 | 1920-2048 |
+| go | 1.99 | 2.64 | 3.05 | 14080-15072 |
+
+About 60 000 requests/s for GBC against 30 000 for Go at the median.
+GBC's server has no network poller (0050 decision 3): each connection's
+goroutine blocks in `read` holding a thread, which suits a few busy
+connections (no poller round trip, no per-request allocation of a
+buffered reader and writer); with thousands of idle connections it
+would hold thousands of threads, where Go's netpoller holds none. The
+runs vary by up to 2x with the machine's load; the ratio held in all
+three.
+
 ## crypto/sha256 (M41 T5, 2026-12-05)
 
 `crypto/sha256` is Go's generic block function lowered from Go source.

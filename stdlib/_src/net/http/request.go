@@ -7,6 +7,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -110,6 +111,13 @@ var NoBody = noBody{}
 func (r ref[Request]) ProtoAtLeast(major, minor int) bool {
 	return r.ProtoMajor > major ||
 		r.ProtoMajor == major && r.ProtoMinor >= minor
+}
+
+// Context returns the request's context. GBC's server never cancels it
+// (it does not notice a client that went away, and has no timeouts), so
+// it is context.Background().
+func (r ref[Request]) Context() context.Context {
+	return context.Background()
 }
 
 // UserAgent returns the client's User-Agent, if sent in the request.
