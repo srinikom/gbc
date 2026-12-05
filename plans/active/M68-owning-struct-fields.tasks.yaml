@@ -61,7 +61,18 @@ tasks:
       - "GBC-syntax fail fixture: write through maybe, reassigning or moving the struct while a value read from the field lives, the borrowed state outliving its buffer, a copy of a struct with a maybe field"
       - "adversarial cases (adversarial_gbc.go): use after free through a value read from an owned field that is then reassigned; double free through a copy"
       - "make sanitize green for the new fixtures; docs/gbc-syntax.md rows"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "types: kinds Maybe/MutMaybe (maybe[T, a], mutmaybe[T, a]) only as the whole type of a field of a borrowing struct, elements without references or destructors; Coercible []T/mutview into both, view into maybe, field to view (and mutmaybe to mutview); v := s.f is a view; s.f = s.f[lo:hi] in place (Info.MaybeReslices). IR: Builtin maybe (conversion), Assign of Builtin reslice. Borrow checker: maybe elements read-only, no move/take out of a field (init.go), maybe fields mapped to their lifetime position (slots.go). Codegen: {ptr, len, own}, destructor frees own, in-place re-slice with the bounds check"
+      - "run fixture testdata/gbcsyntax/run/maybe_fields.go (+ .out): owned and borrowed states, re-slicing an owned and a borrowed field, reassignment (frees the old owned storage), a method view, early exit with an owned and a borrowed image live, a panic and a failed re-slice recovered (Tag destructors print; leak check on); golden equals the recorded equivalent Go program's go run output (diffed). go test ./internal/driver -run TestGBCSyntaxRunFixtures/maybe_fields ok"
+      - "fail fixtures testdata/gbcsyntax/fail/maybe_fields.go (write through maybe, reassign/re-slice/move while a value read from the field lives, the borrowed state outliving its buffer, the buffer borrowed while the struct lives, a copy is a move, move and take out of the field, a method view with lifetime a, writes and re-slices through a shared reference) and maybe_fields_types.go (mut of a maybe, a shared view into mutmaybe, &s.f, maybe(...), maybe as a local/plain-struct/nested type, elements needing destruction): go test ./internal/driver -run TestGBCSyntaxFailFixtures ok"
+      - "adversarial_gbc.go: maybeReassignUAF (view of an owned field, field reassigned), maybeMethodUAF (the same through methods), maybeDoubleFree (copy *p of a struct with a maybe field): all rejected"
+      - "make sanitize RUN='TestGBCSyntaxRunFixtures/maybe_fields' ok (ASan/UBSan, run with -v: PASS)"
+      - "go test ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures|TestGoCompat' ok (53.2s); -run 'TestRunFixtures|TestDocExamples|TestGBCSyntaxDocExamples' ok (259.6s); go test ./internal/translate -run 'Lang|Detect|GBCSyntax' ok (maybe/mutmaybe added to the GBC-only names); gofmt, go vet ./internal/... clean. Full make check: coordinator, on merge"
+      - "docs: docs/gbc-syntax.md row, 0052 status and T4 notes (the SubImage example and the rejected examples corrected: a view of a maybe field borrows the struct), docs/limitations.md, docs/testing.md (34 GBC-syntax run programs, 84 fail programs with 622 annotations)"
+      - "survey after T4 (translator unchanged): binary 82/0 (88 at T3; main's M69 meanwhile), flate 14/13, lzw 5/5, csv 7/0, base32 1/1, ascii85 1/1, image 36/35"
   - id: T5
     description: "Translator: a borrowing field stored owned and borrowed data where decision 4a does not apply becomes maybe/mutmaybe (decision 4b)"
     deps: [T3, T4]

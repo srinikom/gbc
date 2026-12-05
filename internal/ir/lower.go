@@ -936,6 +936,23 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 					return
 				}
 			}
+			if b.info.MaybeReslices[s] {
+				// s.f = s.f[lo:hi] on a maybe field: re-sliced in place,
+				// keeping its state (0052 decision 4b)
+				se := types.Unparen(r).(*ast.SliceExpr)
+				dst := b.mutPlace(l)
+				args := []Operand{{Kind: OpRead, Place: dst, Type: b.typeOf(l)}}
+				lo := constOp(constant.MakeInt64(0), types.TInt)
+				if se.Low != nil {
+					lo = b.expr(se.Low)
+				}
+				args = append(args, lo)
+				if se.High != nil {
+					args = append(args, b.expr(se.High))
+				}
+				b.assign(dst, &Builtin{Name: "reslice", Args: args, Type: b.typeOf(l)}, false, s.Pos())
+				return
+			}
 			if ix, mi := b.mapIndex(l); mi != nil {
 				b.mapStore(ix, mi, func() Operand { return b.exprTo(r, mi.Map.Elem) }, s.Pos())
 				return
@@ -1225,7 +1242,7 @@ func (b *builder) rangeStmt(s *ast.RangeStmt) {
 			bound = Operand{Kind: OpCopy, Place: Place{Local: n}, Type: xt}
 		default:
 			needBorrow := isIdent(s.Value) || types.IsString(u)
-			if !needBorrow && (u.Kind == types.Slice || types.IsView(u)) {
+			if !needBorrow && (u.Kind == types.Slice || types.IsView(u) || types.IsMaybe(u)) {
 				// index-only: evaluate len once, no borrow held
 				n := b.newLocal("", types.TInt, pos, LocalTemp)
 				b.assign(Place{Local: n}, &Builtin{Name: "len", Args: []Operand{b.exprRead(s.X)}, Type: types.TInt}, true, pos)

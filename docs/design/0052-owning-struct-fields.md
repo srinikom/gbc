@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
-and 4a implemented (M68 T1-T3). Plan:
+and 4a implemented (M68 T1-T3), 4b's GBC types (T4). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -205,7 +205,7 @@ func advance(c *cursor, n int) { c.pos += n }   // func advance(c mut[cursor], n
 c := newCursor(buf); advance(c, 2)               // c := newCursor(buf[:]); advance(mut(c), 2)
 
 func NewRGBA(n int) *RGBA { return &RGBA{Pix: make([]uint8, n)} } // decision 4b: Pix mutmaybe[uint8, a]
-func (p *RGBA) Sub(i int) Image { return &RGBA{Pix: p.Pix[i:]} }  // decision 6: func (p mut[RGBA[a]]) Sub(i int) Image[a]
+func (p *RGBA) Sub(i int) Image { return &RGBA{Pix: p.Pix[i:]} }  // decision 6: an interface result borrowing p (Pix may be owned by p, T4 notes)
 ```
 
 ## Rejected examples
@@ -224,7 +224,8 @@ d := c                  // CANNOT: newCursor returns a cursor by value in GBC: k
 GBC syntax (decisions 4b, 5, 6):
 
 ```go
-func (s ref[S[a]]) bad() { s.f[0] = 1 }         // error[type]: cannot assign through maybe[byte, a] (read-only; use mutmaybe)
+func (s mut[S[a]]) bad() { s.f[0] = 1 }         // f maybe[byte, a]: error[mutability]: cannot assign to s.f[_]: s.f is a read-only maybe[byte, a] (declare the field mutmaybe)
+func (s ref[S[a]]) pix() view[byte, a] { return s.f[:] } // error[lifetime]: the view borrows s (the owned state lives there), not only a
 v := s.f; s.f = make([]byte, 1); use(v)         // error[borrow]: cannot assign to s.f because it is borrowed
 xs := []*S{}; xs = append(xs, &S{...})          // error: borrowing structs cannot be stored in a slice (boxes too)
 var g io.Reader = r                              // r io.Reader[a]: error[type]: cannot convert io.Reader[a] to io.Reader: its value borrows for a
@@ -352,3 +353,48 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   package, is written with T's field list (`type encoder[a lifetime]
   struct { buf mutview[byte, a]; offset int }`); otherwise the T2
   rejection stands.
+
+## Implementation notes (M68 T4)
+
+* Types (`internal/types`): kinds `Maybe`, `MutMaybe` (`Elem`, `Life`),
+  spelled `maybe[T, a]` / `mutmaybe[T, a]` and resolved only as the
+  whole type of a field of a borrowing struct (`maybeType`, through
+  `checker.maybeField`); the lifetime is required and the element type
+  may neither hold references nor need destruction (the owned state
+  frees its allocation, not its elements; a re-sliced owned state could
+  not tell which elements are live). Borrows, needs drop, is zeroable
+  (the zero value is the owned empty slice), not Copy, not cloneable.
+* Conversions (`Coercible`): `[]T` and `mutview[T]` into either kind,
+  `view[T]` into `maybe` only; out of a field, `maybe`/`mutmaybe` to
+  `view[T]` and `mutmaybe` to `mutview[T]` (a reborrow of the field's
+  place, `SliceRef` in the IR). A variable initialized from a maybe
+  field (`v := s.f`) is a `view[T]`. `s.f[i]`, `s.f[i:j]`, `len`,
+  `range` work as on a slice; `cap`, `append`, `&s.f`, `mut(s.f)` and
+  calling `maybe(...)` are rejected. `s.f = s.f[lo:hi]` (the same path
+  of variables, selectors and `*`, recorded in `Info.MaybeReslices`)
+  is an in-place re-slice keeping the state; three-index slices are
+  rejected.
+* IR: the conversion into a field is `Builtin{Name: "maybe"}` (its
+  operand moved for a slice, copied or moved for a view: the loans flow
+  into the struct as for a view field); the re-slice is an `Assign` of
+  `Builtin{Name: "reslice", Args: [read s.f, lo, hi?]}` to `s.f`, a
+  write of the field for the borrow checker (rejected while a value
+  read from it lives or through a shared reference).
+* Borrow checker: a `maybe` field's elements are read-only
+  (`checkMutable`: writes, mutable borrows and takes through a
+  `ProjIndex` on a `maybe`, and mutable borrows of the field); no move
+  or take out of a field of either kind (a temporary holding a converted
+  value may move into its field). Everything else is the existing
+  analysis: a view of the field is a loan on the field's place that
+  also inherits the struct's loans (`rootLoans`), so the field cannot be
+  reassigned, re-sliced or the struct moved while it lives, and a
+  method's view of a field borrows the receiver, not only `a` (so
+  decision 3's last bullet holds for view fields only: a method result
+  built from a maybe field has an elided lifetime).
+* Codegen: `struct { T *ptr; int64_t len; T *own; }`, `own` the
+  allocation when owned and `NULL` when borrowed; the destructor frees
+  `own`; re-slicing moves `ptr`/`len` with the slice bounds check.
+* Fixtures: `gbcsyntax/run/maybe_fields.go` (both states, re-slicing,
+  reassignment, early exit, panic, leak-checked, golden equal to the
+  equivalent Go program's), `gbcsyntax/fail/maybe_fields.go` and
+  `maybe_fields_types.go`, three cases in `adversarial_gbc.go`.

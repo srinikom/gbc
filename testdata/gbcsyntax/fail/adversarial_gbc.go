@@ -171,4 +171,33 @@ func storeThroughCall() {
 	println(len(p.K()))
 }
 
+// Maybe-owned fields (0052 decision 4b, M68 T4).
+type mbuf[a lifetime] struct{ b mutmaybe[byte, a] }
+
+func (m mut[mbuf[a]]) reset()           { m.b = make([]byte, 1) }
+func (m ref[mbuf[a]]) head() view[byte] { return m.b[:1] }
+
+// a view read from an owned maybe field, then the field reassigned: the
+// owned storage would be freed under the view
+func maybeReassignUAF() byte {
+	m := mbuf{b: make([]byte, 4)}
+	v := m.b[1:]
+	m.b = make([]byte, 1) // ERROR borrow "cannot assign to m.b because it is borrowed"
+	return v[0]
+}
+
+// the same through methods: the view returned by head borrows m
+func maybeMethodUAF() byte {
+	m := mbuf{b: make([]byte, 4)}
+	v := m.head()
+	m.reset() // ERROR borrow "cannot borrow m as mutable because it is also borrowed as shared"
+	return v[0]
+}
+
+// a copy of a struct holding an owned maybe field: both would free it
+func maybeDoubleFree(p ref[mbuf]) {
+	q := *p // ERROR move "cannot move out of"
+	_ = q
+}
+
 func main() {}

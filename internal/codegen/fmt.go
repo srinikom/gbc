@@ -137,7 +137,7 @@ func (g *gen) fmtFn(t *types.Type) string {
 				b.WriteString("\t" + g.fmtValue("b", "p->"+fieldName(t, i), ft, "fe") + "\n")
 			}
 			b.WriteString("\tgbc_buf_byte(b, '}');\n")
-		case u.Kind == types.Slice || u.Kind == types.Array || types.IsView(u):
+		case u.Kind == types.Slice || u.Kind == types.Array || types.IsView(u) || types.IsMaybe(u):
 			n := "p->len"
 			elems := "p->ptr"
 			if u.Kind == types.Array {
@@ -383,7 +383,7 @@ func (f *fgen) fmtDyn(r *ir.Fmt) string {
 // map's entries.
 func ptrAddr(v string, t *types.Type) string {
 	switch types.Under(t).Kind {
-	case types.Slice, types.View, types.MutView:
+	case types.Slice, types.View, types.MutView, types.Maybe, types.MutMaybe:
 		return fmt.Sprintf("(uintptr_t)(%s).ptr", v)
 	case types.Map:
 		return fmt.Sprintf("(uintptr_t)(%s).ents", v)

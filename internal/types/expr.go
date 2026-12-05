@@ -165,7 +165,7 @@ func viewBase(t *Type) *Type {
 		return t.Elem
 	}
 	t, _, _ = derefAll(t)
-	if IsView(t) {
+	if IsView(t) || IsMaybe(t) {
 		return t.Elem
 	}
 	u := Under(t)
@@ -528,7 +528,7 @@ func (c *checker) index(e *ast.IndexExpr) TV {
 		return TV{Mode: Variable, Type: u.Elem}
 	}
 	idx := c.intIndex(e.Index)
-	if IsView(t) {
+	if IsView(t) || IsMaybe(t) {
 		return TV{Mode: Variable, Type: t.Elem}
 	}
 	u := Under(t)
@@ -685,6 +685,10 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 		}
 		if IsRef(x.Type) {
 			c.errorf(e.Pos(), diag.Unsupported, "cannot borrow reference variable %s: references to references are not supported (use %s directly, or &*%s to reborrow)", exprStr(e.X), exprStr(e.X), exprStr(e.X))
+			return invalid
+		}
+		if IsMaybe(x.Type) {
+			c.errorf(e.Pos(), diag.Type, "cannot borrow %s field %s itself; borrow its elements: %s[:]", x.Type, exprStr(e.X), exprStr(e.X))
 			return invalid
 		}
 		return TV{Mode: Value, Type: NewRef(x.Type)}
@@ -1293,6 +1297,12 @@ func Coercible(from, to *Type) bool {
 		return !to.SyncMark && Identical(from.Elem, to.Elem) // never to ref[I, sync] (0048 decision 5)
 	case from.Kind == MutView && to.Kind == View:
 		return Identical(from.Elem, to.Elem)
+	case IsMaybe(from) && IsView(to):
+		// reading a maybe field reborrows its elements (0052 decision 4b)
+		return (to.Kind == View || from.Kind == MutMaybe) && Identical(from.Elem, to.Elem)
+	case IsMaybe(to) && (from.Kind == Slice || IsView(from)):
+		// an owned []T (moved in) or a borrowed view (0052 decision 4b)
+		return (from.Kind != View || to.Kind == Maybe) && Identical(from.Elem, to.Elem)
 	case (from.Kind == Ref || from.Kind == MutRef) && IsView(to):
 		if to.Kind == MutView && from.Kind != MutRef {
 			return false

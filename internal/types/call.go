@@ -465,7 +465,7 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		t, _, _ := derefAll(x.Type)
-		if IsView(t) {
+		if IsView(t) || IsMaybe(t) {
 			if name == "cap" {
 				c.errorf(e.Args[0].Pos(), diag.Type, "invalid argument: views have no capacity (cap of %s)", exprStr(e.Args[0]))
 				return invalid
@@ -652,6 +652,10 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 				c.errorf(e.Pos(), diag.Type, "cannot borrow %s mutably: it is not an addressable place", exprStr(se))
 				return invalid
 			}
+			if bt, _, _ := derefAll(c.info.Types[se.X].Type); bt != nil && bt.Kind == Maybe {
+				c.errorf(e.Pos(), diag.Mutability, "cannot borrow elements of %s as mutable: it is a read-only %s (declare the field mutmaybe)", exprStr(se.X), bt)
+				return invalid
+			}
 			return TV{Mode: Value, Type: NewMutView(x.Type.Elem)}
 		}
 		x := c.expr(e.Args[0], nil)
@@ -666,9 +670,17 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			c.errorf(e.Pos(), diag.Unsupported, "cannot borrow reference variable %s: references to references are not supported (pass %s directly; mut references are reborrowed automatically)", exprStr(e.Args[0]), exprStr(e.Args[0]))
 			return invalid
 		}
+		if IsMaybe(x.Type) {
+			c.errorf(e.Pos(), diag.Type, "cannot borrow %s field %s itself; borrow its elements: mut(%s[:])", x.Type, exprStr(e.Args[0]), exprStr(e.Args[0]))
+			return invalid
+		}
 		return TV{Mode: Value, Type: NewMutRef(x.Type)}
 	case "ref":
 		c.errorf(e.Pos(), diag.Type, "ref[T] is a type; borrow a value with &x")
+		c.argsOnly(e)
+		return invalid
+	case "maybe", "mutmaybe":
+		c.errorf(e.Pos(), diag.Type, "%s[T, a] is a field type; assign an owned []T or a view to the field", name)
 		c.argsOnly(e)
 		return invalid
 	case "view", "mutview":

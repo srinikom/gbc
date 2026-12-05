@@ -73,6 +73,12 @@ const (
 	// defer in a loop (docs/design/0022-defer-loops.md): compiler-internal,
 	// it holds the loans of the recorded calls' arguments.
 	DeferList
+	// Maybe-owned slices (docs/design/0052-owning-struct-fields.md
+	// decision 4b): a field of a borrowing struct holding either an owned
+	// []T or a borrowed view (maybe[T, a], read-only) / mutview
+	// (mutmaybe[T, a]); Elem, Life.
+	Maybe
+	MutMaybe
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -157,7 +163,7 @@ func Borrows(t *Type) bool {
 		return false
 	}
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard, DeferList:
+	case Ref, MutRef, View, MutView, Fn, WaitGroup, Guard, DeferList, Maybe, MutMaybe:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
@@ -186,7 +192,7 @@ func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 		return false
 	}
 	switch t.Kind {
-	case Ref, MutRef, View, MutView:
+	case Ref, MutRef, View, MutView, Maybe, MutMaybe:
 		if t.Life != nil {
 			set[t.Life] = true
 		} else {
@@ -380,13 +386,26 @@ var (
 
 func basic(k Kind) *Type { t := &Type{Kind: k}; Typ[k] = t; return t }
 
-func NewSlice(e *Type) *Type           { return &Type{Kind: Slice, Elem: e} }
-func NewArray(e *Type, n int64) *Type  { return &Type{Kind: Array, Elem: e, Len: n} }
-func NewBox(e *Type) *Type             { return &Type{Kind: Box, Elem: e} }
-func NewRef(e *Type) *Type             { return &Type{Kind: Ref, Elem: e} }
-func NewMutRef(e *Type) *Type          { return &Type{Kind: MutRef, Elem: e} }
-func NewView(e *Type) *Type            { return &Type{Kind: View, Elem: e} }
-func NewMutView(e *Type) *Type         { return &Type{Kind: MutView, Elem: e} }
+func NewSlice(e *Type) *Type          { return &Type{Kind: Slice, Elem: e} }
+func NewArray(e *Type, n int64) *Type { return &Type{Kind: Array, Elem: e, Len: n} }
+func NewBox(e *Type) *Type            { return &Type{Kind: Box, Elem: e} }
+func NewRef(e *Type) *Type            { return &Type{Kind: Ref, Elem: e} }
+func NewMutRef(e *Type) *Type         { return &Type{Kind: MutRef, Elem: e} }
+func NewView(e *Type) *Type           { return &Type{Kind: View, Elem: e} }
+func NewMutView(e *Type) *Type        { return &Type{Kind: MutView, Elem: e} }
+
+// NewMaybe returns maybe[e] (mut: mutmaybe[e]) with lifetime l.
+func NewMaybe(e *Type, mut bool, l *Lifetime) *Type {
+	k := Maybe
+	if mut {
+		k = MutMaybe
+	}
+	return &Type{Kind: k, Elem: e, Life: l}
+}
+
+// IsMaybe reports whether t is maybe[T, a] or mutmaybe[T, a] (0052
+// decision 4b).
+func IsMaybe(t *Type) bool             { return t != nil && (t.Kind == Maybe || t.Kind == MutMaybe) }
 func NewMap(k, v *Type) *Type          { return &Type{Kind: Map, Key: k, Elem: v} }
 func NewChan(e *Type, d ChanDir) *Type { return &Type{Kind: Chan, Elem: e, Dir: d} }
 
@@ -477,6 +496,11 @@ func sendSync(t *Type, send bool, seen map[*TypeName]bool) bool {
 			return sendSync(t.Elem, send, seen)
 		}
 		return sendSync(t.Elem, false, seen)
+	case Maybe:
+		// owned or a shared view: shared access reads the elements
+		return sendSync(t.Elem, send, seen) && sendSync(t.Elem, false, seen)
+	case MutMaybe:
+		return sendSync(t.Elem, send, seen)
 	case Ref, View:
 		if IsIfaceRef(t) {
 			// a borrowed interface hides its dynamic type, so it is
@@ -573,7 +597,7 @@ func identical(a, b *Type, tags bool) bool {
 		return a.Len == b.Len && identical(a.Elem, b.Elem, tags)
 	case Ref:
 		return a.SyncMark == b.SyncMark && identical(a.Elem, b.Elem, tags) // ref[I, sync] (0048 decision 5)
-	case Slice, Box, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak:
+	case Slice, Box, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak, Maybe, MutMaybe:
 		return identical(a.Elem, b.Elem, tags)
 	case Guard:
 		return a.Excl == b.Excl && a.Src == b.Src && identical(a.Elem, b.Elem, tags)
@@ -732,8 +756,8 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "atomic.Uint64"
 	case Box:
 		return "*" + t.Elem.str(q)
-	case Ref, MutRef, View, MutView:
-		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview"}[t.Kind]
+	case Ref, MutRef, View, MutView, Maybe, MutMaybe:
+		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Maybe: "maybe", MutMaybe: "mutmaybe"}[t.Kind]
 		if t.Life != nil {
 			return ctor + "[" + t.Elem.str(q) + ", " + t.Life.Name + "]"
 		}
@@ -939,7 +963,7 @@ func NeedsDrop(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
-	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup, Guard, Rc, Arc, Weak:
+	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup, Guard, Rc, Arc, Weak, Maybe, MutMaybe:
 		return true
 	case Array, Mutex, RWMutex, Cell:
 		return NeedsDrop(t.Elem)
@@ -1007,7 +1031,7 @@ func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
 		}
 	case Fn, OwnFn:
 		return "it holds a func value"
-	case Tuple, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
+	case Tuple, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return "it holds a " + t.String()
 	case Array, Slice, Box, View, MutView:
 		return notCloneableWhy(t.Elem, seen)
@@ -1041,7 +1065,7 @@ func cloneable(t *Type, seen map[*TypeName]bool) bool {
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
 	case Iface:
 		return t.NeedCloneable // 0039: a cloneable interface's dynamic types are
-	case MutRef, Tuple, Fn, OwnFn, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic:
+	case MutRef, Tuple, Fn, OwnFn, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return false
 	case Chan, Rc, Arc, Weak:
 		return true // another handle to the same channel / shared value

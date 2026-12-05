@@ -134,6 +134,8 @@ func typeSize(t *types.Type, depth int) int64 {
 		return 24
 	case types.View, types.MutView:
 		return 16
+	case types.Maybe, types.MutMaybe:
+		return 24
 	case types.Atomic:
 		return typeSize(t.Elem, depth+1)
 	case types.Array:

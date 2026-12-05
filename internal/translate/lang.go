@@ -42,7 +42,7 @@ func (l Lang) String() string {
 // gbcOnlyNames are GBC's predeclared identifiers that Go does not have
 // (internal/types universe, plus the lifetime constraint).
 var gbcOnlyNames = map[string]bool{
-	"ref": true, "mut": true, "view": true, "mutview": true,
+	"ref": true, "mut": true, "view": true, "mutview": true, "maybe": true, "mutmaybe": true,
 	"take": true, "clone": true, "split": true,
 	"mutex": true, "rwmutex": true, "cell": true, "rc": true, "arc": true, "weak": true,
 	"copyable": true, "cloneable": true, "lifetime": true,

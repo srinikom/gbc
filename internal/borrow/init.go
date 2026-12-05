@@ -337,6 +337,12 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 		mt = ir.ProjType(mt, pr)
 	}
 	hint := moveHint(mt)
+	if types.IsMaybe(mt) && len(a.place.Proj) > 0 {
+		// (a temporary holding a converted value moves into its field)
+		name := c.placeName(a.place)
+		c.errorf(a.pos, diag.Move, "cannot move out of %s: a %s field cannot be moved out (borrow its elements with %s[:])", name, mt, name)
+		return
+	}
 	for _, pr := range a.place.Proj {
 		switch pr.Kind {
 		case ir.ProjDeref:
@@ -407,6 +413,21 @@ func (c *funcChecker) checkMutable(a access) {
 	}
 	t := c.fn.Locals[a.place.Local].Type
 	for i, pr := range a.place.Proj {
+		if pr.Kind == ir.ProjIndex && t.Kind == types.Maybe {
+			// a read-only maybe field (0052 decision 4b): its borrowed
+			// state may be a shared view
+			name := c.placeName(a.place)
+			fname := c.placeName(ir.Place{Local: a.place.Local, Proj: a.place.Proj[:i]})
+			switch a.kind {
+			case accBorrowMut:
+				c.errorf(a.pos, diag.Mutability, "cannot borrow %s as mutable: %s is a read-only %s (declare the field mutmaybe)", name, fname, t)
+			case accTake:
+				c.errorf(a.pos, diag.Mutability, "cannot take %s: %s is a read-only %s", name, fname, t)
+			default:
+				c.errorf(a.pos, diag.Mutability, "cannot assign to %s: %s is a read-only %s (declare the field mutmaybe)", name, fname, t)
+			}
+			return
+		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.View {
 			name := c.placeName(a.place)
 			vname := c.placeName(ir.Place{Local: a.place.Local, Proj: a.place.Proj[:i]})
@@ -460,6 +481,12 @@ func (c *funcChecker) checkMutable(a access) {
 			return
 		}
 		t = ir.ProjType(t, pr)
+	}
+	switch {
+	case types.IsMaybe(t) && a.kind == accTake:
+		c.errorf(a.pos, diag.Move, "cannot take %s: a %s field cannot be moved out (borrow its elements with %s[:])", c.placeName(a.place), t, c.placeName(a.place))
+	case t.Kind == types.Maybe && a.kind == accBorrowMut:
+		c.errorf(a.pos, diag.Mutability, "cannot borrow elements of %s as mutable: it is a read-only %s (declare the field mutmaybe)", c.placeName(a.place), t)
 	}
 }
 

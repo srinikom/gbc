@@ -319,7 +319,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   returned from functions with elided lifetimes since M68, a `*S` result
   or local box held as a value used through one variable, an owned
   buffer stored only at a construction of a local struct (hoisted into a
-  local, M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
+  local, M68; a GBC `maybe`/`mutmaybe` field, 0052 decision 4b, holds
+  owned or borrowed data at run time, elements without destructors
+  only, no `append` or `cap`), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of

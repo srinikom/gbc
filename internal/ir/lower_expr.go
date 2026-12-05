@@ -110,6 +110,14 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		b.assign(Place{Local: tmp}, &FuncValue{Func: b.info.FuncValue(e), Type: t}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
+	if t != nil && types.IsMaybe(t) && (et.Kind == types.Slice || types.IsView(et)) {
+		// an owned slice (moved in) or a borrowed view becomes a maybe
+		// field's value (0052 decision 4b)
+		op := b.expr(e)
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &Builtin{Name: "maybe", Args: []Operand{op}, Type: t}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
 	if t != nil && types.IsView(t) && !types.Identical(et, t) && types.Coercible(et, t) {
 		// mutview -> view, ref/mut of []T -> view/mutview: reborrow the target.
 		return b.viewTemp(&SliceRef{Mut: t.Kind == types.MutView, Place: b.derefAll(b.placeOrTemp(e)), Pos: e.Pos()}, t, e.Pos())

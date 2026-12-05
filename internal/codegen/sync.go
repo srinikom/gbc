@@ -31,7 +31,7 @@ func (g *gen) rcBlock(elem *types.Type) string {
 	}
 	var deps []string
 	switch u.Kind {
-	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
+	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell, types.Maybe, types.MutMaybe:
 		g.define(u)
 		deps = append(deps, c)
 	}

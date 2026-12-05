@@ -461,7 +461,7 @@ func (c *checker) varSpecWith(vs *ast.ValueSpec, declare func(i int, n *ast.Iden
 				vt = tvs[i].Type
 			default:
 				if c.isValue(vs.Values[i], tvs[i]) {
-					vt = c.defaultType(vs.Values[i], tvs[i]).Type
+					vt = maybeValue(c.defaultType(vs.Values[i], tvs[i]).Type)
 				}
 			}
 		}
@@ -515,7 +515,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 				if tuple {
 					vt = tvs[i].Type
 				} else if c.isValue(s.Rhs[i], tvs[i]) {
-					vt = c.defaultType(s.Rhs[i], tvs[i]).Type
+					vt = maybeValue(c.defaultType(s.Rhs[i], tvs[i]).Type)
 				}
 			}
 			id2, vt2 := id, vt
@@ -540,6 +540,9 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 			lts = append(lts, x.Type)
 		}
 		c.noteSelfAssign(s)
+		if c.maybeReslice(s, lts) {
+			return
+		}
 		c.blankFirst = isBlank(s.Lhs[0])
 		tvs, tuple := c.rhsTypes(len(s.Lhs), s.Rhs, lts)
 		c.blankFirst = false
@@ -618,7 +621,7 @@ func (c *checker) rangeStmt(s *ast.RangeStmt) {
 		case IsString(u):
 			c.defaultType(s.X, x)
 			kt, vt = TInt, TInt32
-		case u.Kind == Slice || u.Kind == Array || IsView(u):
+		case u.Kind == Slice || u.Kind == Array || IsView(u) || IsMaybe(u):
 			kt, vt = TInt, u.Elem
 			if s.Value != nil && !IsCopy(u.Elem) {
 				if id, ok := s.Value.(*ast.Ident); !ok || id.Name != "_" {
@@ -807,4 +810,59 @@ func hasBreak(s ast.Node, label string) bool {
 	}
 	walk(s, false)
 	return found
+}
+
+// maybeValue returns the type of a variable initialized from a value of
+// type t: reading a maybe field reborrows its elements as a view (0052
+// decision 4b; there is no move out of a maybe field).
+func maybeValue(t *Type) *Type {
+	if IsMaybe(t) {
+		return NewView(t.Elem)
+	}
+	return t
+}
+
+// maybeReslice checks s.f = s.f[lo:hi] on a maybe field: an in-place
+// re-slice that keeps the field's state (owned or borrowed) and its
+// allocation (0052 decision 4b).
+func (c *checker) maybeReslice(s *ast.AssignStmt, lts []*Type) bool {
+	if len(s.Lhs) != 1 || len(s.Rhs) != 1 || lts[0] == nil || !IsMaybe(lts[0]) {
+		return false
+	}
+	se, ok := unparen(s.Rhs[0]).(*ast.SliceExpr)
+	if !ok || !c.samePath(s.Lhs[0], se.X) {
+		return false
+	}
+	if se.Slice3 {
+		c.errorf(se.Pos(), diag.Unsupported, "3-index slices are not supported: re-slice %s with %s[lo:hi]", exprStr(se.X), exprStr(se.X))
+		return true
+	}
+	c.expr(se.X, nil)
+	for _, ix := range []ast.Expr{se.Low, se.High} {
+		if ix != nil {
+			c.intIndex(ix)
+		}
+	}
+	c.info.Types[se] = TV{Mode: Value, Type: lts[0]}
+	c.info.MaybeReslices[s] = true
+	return true
+}
+
+// samePath reports whether x and y are the same path of variables,
+// selectors and dereferences (no calls or indexing).
+func (c *checker) samePath(x, y ast.Expr) bool {
+	x, y = unparen(x), unparen(y)
+	switch x := x.(type) {
+	case *ast.Ident:
+		yi, ok := y.(*ast.Ident)
+		// y is not checked yet: resolve it in the current scope
+		return ok && c.info.Uses[x] != nil && c.info.Uses[x] == c.scope.Lookup(yi.Name)
+	case *ast.SelectorExpr:
+		ys, ok := y.(*ast.SelectorExpr)
+		return ok && x.Sel.Name == ys.Sel.Name && c.samePath(x.X, ys.X)
+	case *ast.StarExpr:
+		ys, ok := y.(*ast.StarExpr)
+		return ok && c.samePath(x.X, ys.X)
+	}
+	return false
 }

@@ -67,6 +67,7 @@ type checker struct {
 	lifes         map[string]*Lifetime // lifetimes in scope
 	implicitLifes bool                 // receiver type: undeclared lifetimes are introduced
 	borrowStruct  *TypeName            // resolving the fields of this borrowing struct
+	maybeField    ast.Expr             // the field type expression of a borrowing struct being resolved (maybe[T, a] is allowed only there)
 	noNamedLifes  string               // non-empty: naming lifetimes is not allowed here (what)
 
 	wgDecl bool // resolving the type of a local variable declaration (sync.WaitGroup allowed)
@@ -126,6 +127,8 @@ func newInfo() *Info {
 		LoopDefers:   map[*ast.DeferStmt]bool{},
 		FuncVals:     map[*ast.Ident]*Func{},
 		SyncConvs:    map[ast.Expr]bool{},
+
+		MaybeReslices: map[*ast.AssignStmt]bool{},
 	}
 }
 
@@ -678,6 +681,8 @@ func (c *checker) borrowField(tn *TypeName, ft *Type, pos token.Pos) {
 		} else if Borrows(ft.Elem) {
 			c.errorf(pos, diag.Unsupported, "reference field cannot point to %s, which itself holds references", ft.Elem)
 		}
+	case Maybe, MutMaybe:
+		// lifetime and element checked by maybeType
 	case Fn:
 		c.errorf(pos, diag.Unsupported, "func values cannot be stored in struct fields")
 	case Named:
@@ -706,7 +711,7 @@ func (c *checker) noRefInside(t *Type, pos token.Pos, where string) {
 
 func containsRef(t *Type) bool {
 	switch t.Kind {
-	case Ref, MutRef, View, MutView, Fn, Guard:
+	case Ref, MutRef, View, MutView, Fn, Guard, Maybe, MutMaybe:
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
@@ -849,6 +854,10 @@ func (c *checker) typ(e ast.Expr) *Type {
 			return t
 		}
 		if id, ok := e.X.(*ast.Ident); ok {
+			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isMaybeCtor(b.Name) {
+				c.errorf(e.Pos(), diag.Type, "%s takes an element type and a lifetime: %s[T, a]", b.Name, b.Name)
+				return TInvalid
+			}
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				return c.refType(b.Name, e.Index, nil)
 			}
@@ -864,7 +873,11 @@ func (c *checker) typ(e ast.Expr) *Type {
 		c.borrowStruct = nil // nested struct types are not borrowing structs
 		defer func() { c.borrowStruct = bs }()
 		for _, f := range e.Fields.List {
+			if bs != nil {
+				c.maybeField = f.Type
+			}
 			ft := c.typ(f.Type)
+			c.maybeField = nil
 			if bs != nil {
 				c.borrowField(bs, ft, f.Type.Pos())
 			} else if containsRef(ft) {
@@ -939,6 +952,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 			return t
 		}
 		if id, ok := e.X.(*ast.Ident); ok {
+			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isMaybeCtor(b.Name) {
+				return c.maybeType(e, b.Name, e.Indices)
+			}
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
 				if len(e.Indices) != 2 {
 					c.errorf(e.Pos(), diag.Type, "%s takes a type and an optional lifetime: %s[T, a]", b.Name, b.Name)
@@ -1241,6 +1257,42 @@ func exprStr(e ast.Expr) string {
 
 // ExprString renders an expression for diagnostics.
 func ExprString(e ast.Expr) string { return exprStr(e) }
+
+// isMaybeCtor reports whether name is maybe or mutmaybe (0052 decision 4b).
+func isMaybeCtor(name string) bool { return name == "maybe" || name == "mutmaybe" }
+
+// maybeType resolves maybe[T, a] / mutmaybe[T, a] (0052 decision 4b): an
+// owned []T or a borrowed view, only as the type of a field of a
+// borrowing struct naming one of its lifetimes, with an element type that
+// holds no references and has no destructor.
+func (c *checker) maybeType(e ast.Expr, ctor string, args []ast.Expr) *Type {
+	if c.maybeField != e {
+		c.errorf(e.Pos(), diag.Unsupported, "%s[T, a] can only be the type of a field of a borrowing struct (type S[a lifetime] struct{ f %s[T, a] })", ctor, ctor)
+		return TInvalid
+	}
+	c.maybeField = nil
+	if len(args) != 2 {
+		c.errorf(e.Pos(), diag.Type, "%s takes an element type and a lifetime: %s[T, a]", ctor, ctor)
+		return TInvalid
+	}
+	elem := c.typ(args[0])
+	if elem.Kind == Invalid {
+		return TInvalid
+	}
+	if containsRef(elem) {
+		c.errorf(args[0].Pos(), diag.Unsupported, "%s cannot hold %s, which holds references", ctor, elem)
+		return TInvalid
+	}
+	if NeedsDrop(elem) {
+		c.errorf(args[0].Pos(), diag.Unsupported, "%s[%s, ...]: the element type must not need destruction (an owned maybe frees its storage, not its elements)", ctor, elem)
+		return TInvalid
+	}
+	life := c.lifetime(args[1])
+	if life == nil {
+		return TInvalid
+	}
+	return NewMaybe(elem, ctor == "mutmaybe", life)
+}
 
 // isRefCtor reports whether name is a builtin reference type constructor.
 func isRefCtor(name string) bool {

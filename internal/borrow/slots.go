@@ -99,7 +99,7 @@ func slotMap(t *types.Type, path []ir.Proj, k int) (*types.Type, []uint64) {
 				return orMasks(masks)
 			}
 			switch {
-			case (f.Kind == types.Ref || f.Kind == types.MutRef || f.Kind == types.View || f.Kind == types.MutView) && f.Life != nil:
+			case (f.Kind == types.Ref || f.Kind == types.MutRef || f.Kind == types.View || f.Kind == types.MutView || types.IsMaybe(f)) && f.Life != nil:
 				masks = []uint64{at(f.Life)}
 			case f.Kind == types.Named && f.Name.IsBorrowing() && f.LifeArgs != nil:
 				n := typeSlots(f)

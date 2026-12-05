@@ -685,6 +685,8 @@ func key(t *types.Type) string {
 		return "map[" + key(t.Key) + "]" + key(t.Elem)
 	case types.View, types.MutView:
 		return "view:" + key(t.Elem)
+	case types.Maybe, types.MutMaybe:
+		return "maybe:" + key(t.Elem)
 	case types.Mutex, types.RWMutex, types.Cell, types.Rc, types.Arc, types.Weak:
 		return map[types.Kind]string{types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + key(t.Elem)
 	case types.Guard:
@@ -768,7 +770,7 @@ func (g *gen) ctype(t *types.Type) string {
 		return "gbc_dlist"
 	case types.Mutex, types.RWMutex:
 		g.threads = true
-	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Cell:
+	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Cell, types.Maybe, types.MutMaybe:
 	default:
 		if c, ok := basicC[t.Kind]; ok {
 			return c
@@ -817,7 +819,7 @@ func (g *gen) define(t *types.Type) {
 			u = u.Name.Underlying
 		}
 		switch u.Kind {
-		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell:
+		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell, types.Maybe, types.MutMaybe:
 			g.define(u)
 			deps = append(deps, c)
 		}
@@ -851,6 +853,10 @@ func (g *gen) define(t *types.Type) {
 	case types.View, types.MutView:
 		// same leading layout as a slice: ptr, len (no capacity)
 		fmt.Fprintf(&b, "\t%s *ptr;\n\tint64_t len;\n", g.ctype(t.Elem))
+	case types.Maybe, types.MutMaybe:
+		// a view's layout plus the owned allocation (NULL when borrowed;
+		// 0052 decision 4b): re-slicing moves ptr/len, never own
+		fmt.Fprintf(&b, "\t%s *ptr;\n\tint64_t len;\n\t%s *own;\n", g.ctype(t.Elem), g.ctype(t.Elem))
 	case types.Mutex:
 		fmt.Fprintf(&b, "\tgbc_mutex mu;\n\t%s v;\n", byValue(t.Elem))
 	case types.RWMutex:
@@ -1485,6 +1491,10 @@ func (f *fgen) stmt(s ir.Stmt) {
 	pre, s := f.materialize(s)
 	switch s := s.(type) {
 	case *ir.Assign:
+		if bi, ok := s.Src.(*ir.Builtin); ok && bi.Name == "reslice" {
+			f.reslice(s.Dst, bi, pre)
+			return
+		}
 		t := f.fn.PlaceType(s.Dst)
 		val := f.rvalue(s.Src, t)
 		ct := f.ctype(t)
@@ -2124,6 +2134,13 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return fmt.Sprintf("(%s == NULL)", arg(0))
 	case "conv":
 		return f.conv(r.Args[0], r.Type)
+	case "maybe":
+		// []T (owned, moved in) or a view (borrowed) -> maybe (0052 4b)
+		ct := f.ctype(r.Type)
+		if types.Under(r.Args[0].Type).Kind == types.Slice {
+			return fmt.Sprintf("({ __auto_type _ms = %s; (%s){ _ms.ptr, _ms.len, _ms.ptr }; })", arg(0), ct)
+		}
+		return fmt.Sprintf("({ __auto_type _mv = %s; (%s){ _mv.ptr, _mv.len, NULL }; })", arg(0), ct)
 	case "makechan", "chansend", "chanrecv", "chanrecv2", "close":
 		return f.chanBuiltin(r)
 	case "wrap", "rcnew", "arcnew", "weak", "lock", "lockchecked", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade":
@@ -2406,6 +2423,9 @@ func (g *gen) dropFn(t *types.Type) string {
 			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < %d; i++) %s(&p->a[i]);\n", u.Len, g.dropFn(u.Elem))
 		case u.Kind == types.Map:
 			g.mapDropBody(b, u)
+		case types.IsMaybe(u):
+			// only the owned state frees (its elements need no drop)
+			b.WriteString("\tgbc_free(p->own);\n")
 		}
 		b.WriteString("\tmemset(p, 0, sizeof *p);\n}\n")
 	})
@@ -2563,6 +2583,19 @@ func (f *fgen) sliceRef(r *ir.SliceRef, vt *types.Type) string {
 	}
 	return fmt.Sprintf("({ int64_t _n = %s; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); GBC_SLICE_CHK(_lo, _hi, _n, %s); %s *_p = %s; (%s){ _p ? _p + _lo : _p, _hi - _lo }; })",
 		n, lo, hi, f.fail, f.ctype(st.Elem), ptr, f.ctype(vt))
+}
+
+// reslice emits s.f = s.f[lo:hi] on a maybe field in place: the window
+// moves, the owned allocation (own) stays (0052 decision 4b).
+func (f *fgen) reslice(dst ir.Place, r *ir.Builtin, pre string) {
+	p := f.place(dst)
+	lo := f.operand(r.Args[1])
+	hi := "_n"
+	if len(r.Args) > 2 {
+		hi = f.operand(r.Args[2])
+	}
+	fmt.Fprintf(f.b, "\t{ %s__auto_type _rp = &%s; int64_t _n = _rp->len; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); GBC_SLICE_CHK(_lo, _hi, _n, %s); if (_rp->ptr) _rp->ptr += _lo; _rp->len = _hi - _lo; }\n",
+		pre, p, lo, hi, f.fail)
 }
 
 // viewCloneFn returns a function copying a view's elements into a new

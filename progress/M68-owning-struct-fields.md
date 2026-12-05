@@ -4,20 +4,23 @@
 - T1 done: empty views for unset view fields, definite initialization of `var s S` (0052 decisions 1, 2).
 - T2 done: borrowing structs as parameters and results with elided lifetimes, `*S` results and local boxes held as values, a parameter stored into a `*S` parameter with a named lifetime (decision 3); owned-only fields of a borrowing struct stay owned; `type S T` storing borrowed data rejected instead of crashing.
 - T3 done: owning stores at constructions of local structs hoisted into locals the fields borrow (decision 4a); `type S T` written with T's fields; parameters stored into mutview fields borrowed mutably. encoding/binary passes the borrowing-struct gate.
-- Next: T4 (maybe/mutmaybe in types, IR, borrow checker, codegen; no deps) or T6 (`*S[a]` boxes, deps T2). T5 needs T3 and T4.
+- T4 done: GBC types `maybe[T, a]` / `mutmaybe[T, a]` in types, IR, borrow checker and codegen (decision 4b).
+- Next: T5 (translator emits maybe fields), T6 (`*S[a]` boxes), T7, T8.
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 | T2 | T3 |
-|---|---|---|---|---|
-| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 |
-| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 |
-| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 |
-| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 |
-| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 |
-| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 |
-| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 |
+| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 |
+|---|---|---|---|---|---|
+| encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 |
+| compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
+| compress/lzw | 6 / 6 | 5 / 5 | 5 / 5 | 5 / 5 | 5 / 5 |
+| encoding/csv | 7 / 7 | 2 / 2 | 7 / 0 | 7 / 0 | 7 / 0 |
+| encoding/base32 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
+| encoding/ascii85 | 2 / 2 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
+| image | 77 / 76 | 60 / 59 | 36 / 35 | 36 / 35 | 36 / 35 |
+
+T4 notes: the translator is unchanged by T4; binary's 88 -> 82 comes from main (M69 merged in between).
 
 T2 notes: csv passes the borrowing-struct gate (its 7 are later-gate: missing `bufio.Reader.ReadSlice`, `lastRecord` aliasing, nil views); binary's 3 are `type decoder coder` (2) and the owned+borrowed `d.buf` (T3); image's 35 are `&RGBA{...}` boxes returned into `Image` interfaces (T6/T7) and `Pix` owned+borrowed (T5); base32/ascii85 `&decoder{...}` returned as `io.Reader` (T7; the self-referential `d.out` is behind it).
 
@@ -44,6 +47,11 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T3): a parameter stored into a mutview field is borrowed mutably everywhere the struct is built (the field mode is per struct), e.g. `func decode(buf mutview[byte], n int)`.
 - 2026-12-05 (T3): `type S T` gets T's field list only for a non-generic struct T of the same file, without embedded fields and with no S/T conversion written (a conversion would need T to carry S's lifetime).
 
+- 2026-12-05 (T4): maybe/mutmaybe only as the whole type of a field of a borrowing struct, with elements without references or destructors (an owned, re-sliced state cannot tell which elements are live); `cap`, `append`, `&s.f`, `mut(s.f)` rejected.
+- 2026-12-05 (T4): a variable initialized from a maybe field is a `view[T]` (shared reborrow of the field); `mut(s.f[i:j])` for a mutable one.
+- 2026-12-05 (T4): a view of a maybe field borrows the struct (rootLoans of the field place), so a method returning it cannot give it the struct's lifetime `a`: decision 3's "method result takes the struct's lifetime" applies to view fields only (0052 T4 notes; SubImage's example corrected).
+- 2026-12-05 (T4): writes through a read-only maybe are rejected by the borrow checker (mutability), not the type checker, so every write path (index assignment, mut borrow, take, mut methods on elements) is covered at one place.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
@@ -66,3 +74,6 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 
 ### Session: 2026-12-05, implementation (T3)
 - hoiststores.go (hoisted owning stores, `type S T` field lists), mutable borrow of parameters stored into mutview fields (modes.go); translate fixtures struct_hoist and fail/struct_hoist; borrowing.go and suggest/stored.go changed to a returned owned struct (the local one is now hoisted, soundly). Survey after T3 (table).
+
+### Session: 2026-12-05, implementation (T4)
+- maybe/mutmaybe kinds in types (resolution, coercions, re-slice), IR (conversion and re-slice builtins), borrow checker (read-only maybe elements, no move-out, lifetime positions) and codegen ({ptr, len, own}); GBC-syntax run fixture (equals the equivalent Go program), two fail fixtures, three adversarial cases; sanitize green. Survey after T4 (table).

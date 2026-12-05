@@ -269,7 +269,7 @@ func init() {
 	universe.Insert("false", &Const{Name: "false", Type: TUBool, Val: constant.MakeBool(false)})
 	universe.Insert("nil", &Const{Name: "nil", Type: TUNil})
 	for _, b := range []string{"len", "cap", "append", "make", "new", "panic", "print", "println",
-		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "delete", "split", "recover", "close", "clear",
+		"mut", "ref", "take", "clone", "min", "max", "copy", "view", "mutview", "maybe", "mutmaybe", "delete", "split", "recover", "close", "clear",
 		"mutex", "rwmutex", "cell", "rc", "arc", "weak", "complex", "real", "imag"} {
 		universe.Insert(b, &Builtin{Name: b})
 	}
@@ -463,6 +463,9 @@ type Info struct {
 	// thread-safe function type func(sync, ...) (0048 decision 3d); the
 	// borrow checker checks their environments.
 	SyncConvs map[ast.Expr]bool
+	// MaybeReslices: assignments s.f = s.f[lo:hi] re-slicing a maybe
+	// field in place, keeping its state (0052 decision 4b).
+	MaybeReslices map[*ast.AssignStmt]bool
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).
