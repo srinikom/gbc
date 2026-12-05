@@ -94,4 +94,3 @@ func TestGBCTaggedPlain(t *testing.T) {
 		t.Errorf("%s", res.Diags.String())
 	}
 }
-
