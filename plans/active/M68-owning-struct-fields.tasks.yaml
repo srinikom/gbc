@@ -172,4 +172,9 @@ tasks:
     deps: [T9]
     acceptance:
       - "0052 amendment with accepted and rejected examples and run/fail fixtures, or a recorded decision needed with the options"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "no 0052 rule: the outcome is recorded as 'decision needed (soundness)' with four options in progress/M68-owning-struct-fields.md Blockers (selector tag for sibling-only stores: sound but flate does not qualify and its f.huffSym(f.hl) aliases *f mutably with f.h1; nil as a tag: behaviour change or option type; the global target: needs a frozen-global rule; recommended: a stdlib/gosrc port of flate with an enum, an immutable fixed table and the bit reader split from the tables), and as 'Outcome of M68 T11' in docs/design/0052-owning-struct-fields.md"
+      - "compress/flate survey unchanged (14/13): the hl/hd sites and toRead = f.dict.readFlush() (a sub-slice of another struct's owned slice through a method, outside decision 7) keep their rejections; docs only, no code change; full make check: coordinator, on merge"

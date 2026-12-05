@@ -637,3 +637,20 @@ changes; `d.out = other.outbuf[:n]`; `d.out = d.outbuf[0:n:n]`.
   `struct_offsets_check.go` (a kept header, another value's array, a
   copy, a high bound, two aliasing calls),
   `struct_offsets_slice3.go` (three-index slice).
+
+## Outcome of M68 T11 (pointer fields to sibling fields)
+
+Not decided: no translator form is both clearly sound and useful for
+`compress/flate`, the only surveyed site, so pointer fields keep their
+borrowing-struct rejections. `decompressor.hl`/`hd` are assigned
+`&f.h1`/`&f.h2`, a package-level table written once under a
+`sync.Once`, and nil, and are used only as `f.huffSym(f.hl)`, where
+`huffSym` writes `f` while reading the table: a selector tag for
+sibling-only stores would be sound (a rewrite like decision 7's) but
+does not cover flate, whose call aliases `*f` mutably with `f.h1` anyway
+(Rust rejects it too); nil needs an option type or a behaviour change;
+a global target needs a rule for globals frozen after initialization.
+The options are recorded as "decision needed (soundness)" in
+progress/M68-owning-struct-fields.md (Blockers); the recommendation is a
+GBC port of flate in `stdlib/gosrc` (an enum, an immutable fixed table,
+the bit reader split from the tables), with no translator rule.

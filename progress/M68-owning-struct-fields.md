@@ -10,9 +10,10 @@
 - T7 done: `I[a]` / `I[_]` interface values in types and checker (destruction uses the loans); the translator emits `I[_]` for single interface results and `var x I` locals receiving `&S{...}`. Fixed a T6 use after free: a box's destruction was not a use of its loans.
 - T8 done: survey table complete for decisions 1-6; corpus re-run (logfmt past the gate; borrowing-struct 650 -> 281 errors), manifest rewritten, docs/ecosystem.md M68 section; `make ecosystem` green.
 - Plan change approved (delegated): self-referential slice fields as offsets (0052 decision 7).
-- T9 done: offsetfields.go rewrites qualifying slice fields into offset pairs (Go-to-Go, before planning; positions mapped back); lzw past the gate, base32/ascii85 decoders no longer borrow; a sub-slice written in place is mut(...). 
-- T10 done: survey column T9, corpus unchanged (make ecosystem green, blocker report identical, manifest not rewritten), 0052 decision 7 implemented, testing counts. Next: T11 (flate's pointer fields: decide or record).
-- Coordinator: full `make check` on merge; sanitize was run for the T7 fixtures (no codegen/runtime change in T7/T8).
+- T9 done: offsetfields.go rewrites qualifying slice fields into offset pairs (Go-to-Go, before planning; positions mapped back); lzw past the gate, base32/ascii85 decoders no longer borrow; a sub-slice written in place is mut(...).
+- T10 done: survey column T9, corpus unchanged (make ecosystem green, blocker report identical, manifest not rewritten), 0052 decision 7 implemented, testing counts.
+- T11 done (recorded): flate's pointer fields to sibling fields have no clearly sound and useful translator form; "decision needed (soundness)" with the options under Blockers (recommended: port flate in stdlib/gosrc, no translator rule). 0052 decision 7 notes record the outcome.
+- The plan is ready for close-out (coordinator: full `make check` on merge; sanitize was run for the T7 fixtures; no codegen/runtime/stdlib change in T9-T11, so no sanitize/tsan needed; `make ecosystem` run in T10, green).
 
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
@@ -88,6 +89,7 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - 2026-12-05 (T9): the offset rewrite is a Go-to-Go source rewrite after type checking (offsetfields.go); the rewritten sources are type-checked and translated as any input (the rest of the translator never sees the slice field), positions mapped back to the original (lines unchanged; inside a rewritten range, its start). Falls back to the original sources if the rewrite does not type-check.
 - 2026-12-05 (T9): `s.f = s.f[i:j]` and `s.f[i:j]` with a high bound keep the slice (rejected), unlike the amendment's "checking i <= j <= len": Go allows j up to the capacity, and offsets cannot tell nil (cap 0) from `g[k:k]` (cap len(g)-k), so a len check would panic where Go does not. Only `[i:]` re-slices are rewritten.
 - 2026-12-05 (T9): any copy of the struct value (a value use of `*p`, an S argument/result, a value receiver, S by value inside another type, a literal setting f, a positional literal) keeps the slice: Go's copy keeps pointing into the original's array.
+- 2026-12-05 (T11): no translator rule for pointer fields to sibling fields; flate's case recorded as "decision needed (soundness)" (Blockers), recommended a stdlib port instead.
 - 2026-12-05 (T9): general translator fix found on the way: a sub-slice written in place (`xs[a:b][i] = v`, `++`, `&`) is `mut(xs[a:b])` (planWrittenSubs), previously "cannot assign to temporary value".
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -98,7 +100,11 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - Self-referential fields (`compress/flate` `f.hl = &f.h1`, `f.toRead = f.dict.readFlush()`; `compress/lzw` `r.toRead = r.output[:]`; `encoding/base32`/`ascii85` `d.out = d.outbuf[0:n]`): not expressible with lifetimes, outside the trio. Proposed follow-up: an index rewrite (a slice field only ever assigned sub-slices of the same struct's array field becomes an offset range into it; a pointer field only ever assigned `&s.f`/`&s.g` of the same struct becomes a selector). Needs a design decision in a planning session.
 
 ## Blockers
-- (none)
+- DECISION NEEDED (soundness), M68 T11, 2026-12-05: compress/flate's pointer fields to sibling fields. `decompressor.hl`/`hd *huffmanDecoder` are assigned `&f.h1`/`&f.h2` (siblings), `&fixedHuffmanDecoder` (a package-level variable written once under `fixedOnce.Do` in `fixedHuffmanDecoderInit`) and nil (`f.hd = nil`, tested by `f.hd == nil`); their only value use is `f.huffSym(f.hl)` / `f.huffSym(f.hd)`, where `huffSym` takes `f` mutably (it writes `f.b`, `f.nb`, `f.err`) and reads `*h`. No translator option is both clearly sound and useful for it, so none was chosen. Options:
+  1. Selector tag (`hl` -> an int naming `h1`/`h2`, an accessor or inline switch at each use), only when every store is `&x.h` of a sibling field of the same value (no nil, no global), with T9's copy restrictions. Sound (a Go-to-Go rewrite the checkers verify), but flate does not qualify (nil and a global are stored), and even if it did, `f.huffSym(f.hl)` lends `*f` mutably and `f.h1` shared at once: the checker rejects the aliasing (Rust does too). No surveyed beneficiary: not implemented.
+  2. Nil as tag 0: value uses either panic at the use (differs from Go where the callee tests for nil) or need an option type GBC does not have. A semantics decision (behaviour), not taken.
+  3. The global as a target: a reference held in a struct to a package-level variable that is written after initialization. Sound only if the global is frozen after its once-initialization; GBC has no such rule (global-mutation class). Soundness decision, not taken.
+  4. (Recommended) No translator rule; port flate in `stdlib/gosrc` (a later stdlib plan): keep an enum for the selected table, make the fixed table an immutable value computed once, and split `huffSym`'s bit-reader state from the tables so the mutable borrow of the reader and the shared borrow of a table are disjoint. Also `f.toRead = f.dict.readFlush()` (a sub-slice of `f.dict.hist`, another struct's owned slice, returned by a method): outside decision 7 (not an array field of `f`); the port can return offsets from `readFlush`.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -128,3 +134,5 @@ Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report b
 - offsetfields.go (candidates, use classification, copy/containment checks, rendering, position remap), translateOnce re-translation, planWrittenSubs; translate run fixture struct_offsets and three fail fixtures (struct_offsets, struct_offsets_check, struct_offsets_slice3). Survey: lzw 5/5 -> 26/0; base32/ascii85 decoders no longer borrow.
 ### Session: 2026-12-05, implementation (T10)
 - make ecosystem green with no status change (report: borrowing-struct 15 / 281, owns-and-borrows 5 / 10, as after T7); docs (0052 status, testing counts).
+### Session: 2026-12-05, implementation (T11)
+- Read flate's stores and uses of `hl`/`hd` (`&f.h1`, `&f.h2`, `&fixedHuffmanDecoder`, nil; `f.huffSym(f.hl)` with `huffSym` writing `f`); recorded the options as "decision needed (soundness)"; 0052 amendment note.
