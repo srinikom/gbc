@@ -1073,6 +1073,8 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case param && t.Kind == MutRef && isEmptyIface(t.Elem): // mut[any]: a gbc_iface (0038 amendment A3)
 			return true
+		case param && isEmptyIface(t): // an owned any, consumed by the extern (A3: json sets an empty interface)
+			return true
 		case !param && (t.Kind == Ref || t.Kind == MutRef) && isEmptyIface(t.Elem):
 			// a borrowed any derived from a borrowed-any parameter (reflect,
 			// 0038 amendment A2/A3): its lifetime is the signature's, so the
@@ -1090,7 +1092,7 @@ func (c *checker) checkExtern(f *Func) {
 	}
 	for _, p := range f.Params {
 		if !ok(p.Type, true) {
-			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], ref[any], mut[any], ref[chan T], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
+			c.errorf(p.Pos, diag.Unsupported, "extern function %s: parameter type %s has no fixed C representation (allowed: scalars, string, ref[string], any, ref[any], mut[any], ref[chan T], []byte, view[byte], mutview[byte], *func())", f.Name, p.Type)
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {

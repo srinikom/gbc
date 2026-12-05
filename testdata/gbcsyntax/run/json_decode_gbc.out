@@ -1,0 +1,9 @@
+<nil> x 10 20
+json: cannot unmarshal into Go value of type *main.Res: GBC cannot create a value of this type
+y true 0
+json: cannot unmarshal number into Go struct field View.R of type ref[int]
+v 5 5
+json: Unmarshal(nil) true
+drop Res 0
+drop Res 10
+drop Res 20

@@ -134,6 +134,9 @@ func (g *gen) rtypeOf(t *types.Type) string {
 	if u.Kind == types.Iface && len(u.Methods) == 0 && !u.NeedCloneable {
 		flags |= 4
 	}
+	if u.Kind == types.Ref || u.Kind == types.MutRef {
+		flags |= 8 // a borrow: json never writes through it nor replaces it
+	}
 	str := g.goName(t)
 	tname, pkg := "", ""
 	switch {

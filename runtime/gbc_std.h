@@ -1231,4 +1231,149 @@ static gbc_iface gbc_std_reflect_vMapFind(gbc_iface v, gbc_iface k) {
 	return e ? (gbc_iface){e + r->voff, r->elem} : (gbc_iface){NULL, NULL};
 }
 
+/* ---- encoding/json's write path (docs/design/0038-type-descriptors.md,
+ * amendment A3) ----
+ * Package-private externs of encoding/json over the reflection data: v is
+ * a mut[any] the decoder was lent ({address, any method table}); every
+ * navigation result reborrows v (a place inside v's value), and nothing
+ * is kept after a call. A setter drops the old value first; a value is
+ * only created (a nil box's pointee, new slice elements, a new map entry)
+ * when its type's zero value is all zero bytes (GBC_RT_ZERO: no user
+ * Drop, no references); nothing is written through or replaces a
+ * reference (GBC_RT_REF). The GBC side checks kinds and bounds first. */
+static inline const gbc_rtype *gbc_jw_rt(gbc_iface v) { return v.vt->type->rt; }
+static inline const gbc_rtype *gbc_jw_ert(gbc_iface v) { return v.vt->type->rt->elem->type->rt; }
+/* the place's static type: kind, flags (GBC_RT_*), size, Type.String();
+ * its element's kind and flags, a map key's kind and size, an array's
+ * length; whether a box, slice, map or interface is nil */
+/* whether v holds a value (mut(a) of a nil interface variable lends
+ * nothing: GBC cannot replace the variable through it) */
+static inline bool gbc_std_encoding_json_wHolds(gbc_iface v) { return v.vt != NULL; }
+static inline int64_t gbc_std_encoding_json_wKind(gbc_iface v) { return gbc_jw_rt(v)->kind; }
+static inline int64_t gbc_std_encoding_json_wSize(gbc_iface v) { return gbc_jw_rt(v)->size; }
+static inline gbc_string gbc_std_encoding_json_wTypeStr(gbc_iface v) { return gbc_rf_cstr(gbc_jw_rt(v)->str); }
+static inline int64_t gbc_std_encoding_json_wElemKind(gbc_iface v) { return gbc_jw_ert(v)->kind; }
+static inline int64_t gbc_std_encoding_json_wKeyKind(gbc_iface v) { return gbc_jw_rt(v)->key->type->rt->kind; }
+static inline int64_t gbc_std_encoding_json_wKeySize(gbc_iface v) { return gbc_jw_rt(v)->key->type->rt->size; }
+static inline gbc_string gbc_std_encoding_json_wKeyStr(gbc_iface v) { return gbc_rf_cstr(gbc_jw_rt(v)->key->type->rt->str); }
+static inline int64_t gbc_std_encoding_json_wArrayLen(gbc_iface v) { return gbc_jw_rt(v)->len; }
+static inline bool gbc_std_encoding_json_wIsNil(gbc_iface v) { return gbc_std_reflect_vIsNil(v); }
+static inline int64_t gbc_std_encoding_json_wFlags(gbc_iface v) { return gbc_jw_rt(v)->flags; }
+static inline int64_t gbc_std_encoding_json_wElemFlags(gbc_iface v) { return gbc_jw_ert(v)->flags; }
+/* struct field i, array or slice element i (in range) */
+static inline gbc_iface gbc_std_encoding_json_wField(gbc_iface v, int64_t i) {
+	const gbc_rfield *f = &gbc_jw_rt(v)->fields[i];
+	return (gbc_iface){(char *)v.data + f->off, f->vt};
+}
+static inline gbc_iface gbc_std_encoding_json_wIndex(gbc_iface v, int64_t i) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	int64_t es = r->elem->type->rt->size;
+	char *base = r->kind == 23 ? *(char **)v.data : (char *)v.data;
+	return (gbc_iface){base + i * es, r->elem};
+}
+/* a box's pointee, allocating a zero value for a nil box (the caller
+ * checked: not a reference, a creatable element type) */
+static gbc_iface gbc_std_encoding_json_wElem(gbc_iface v) {
+	void **p = (void **)v.data;
+	if (!*p) *p = gbc_alloc(gbc_jw_ert(v)->size);
+	return (gbc_iface){*p, gbc_jw_rt(v)->elem};
+}
+/* drop the value and leave its zero value (nil for a box, slice, map or
+ * interface; the caller checked it is not a reference) */
+static void gbc_std_encoding_json_wZero(gbc_iface v) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (r->drop) r->drop(v.data);
+	memset(v.data, 0, (size_t)r->size);
+}
+/* a slice's length; set it: drop the tail, or append zero elements (the
+ * caller checked the element type is creatable) */
+static inline int64_t gbc_std_encoding_json_wLen(gbc_iface v) { return ((const gbc_sbytes *)v.data)->len; }
+static void gbc_std_encoding_json_wSetLen(gbc_iface v, int64_t n) {
+	const gbc_rtype *e = gbc_jw_ert(v);
+	gbc_sbytes *s = (gbc_sbytes *)v.data;
+	int64_t es = e->size;
+	if (n <= s->len) {
+		if (e->drop)
+			for (int64_t i = n; i < s->len; i++) e->drop(s->ptr + i * es);
+		if (s->len > n) memset(s->ptr + n * es, 0, (size_t)((s->len - n) * es));
+		s->len = n;
+		return;
+	}
+	if (n > s->cap) {
+		int64_t c = s->cap ? s->cap * 2 : 4;
+		while (c < n) c *= 2;
+		if (c > INT64_MAX / (es ? es : 1)) gbc_oom();
+		s->ptr = (uint8_t *)gbc_grow(s->ptr, s->cap * es, c * es);
+		s->cap = c;
+	}
+	memset(s->ptr + s->len * es, 0, (size_t)((n - s->len) * es));
+	s->len = n;
+}
+/* a map's value slot for a string or integer key, making the map if nil;
+ * an existing entry's value is dropped and zeroed (Go stores a freshly
+ * decoded value). The caller checked the value type is creatable. */
+static gbc_iface gbc_jw_slot(gbc_iface v, void *k, void (*kdrop)(void *)) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	gbc_map *m = (gbc_map *)v.data;
+	char *e = m->idx ? (char *)r->mfind(m, k) : NULL;
+	void *val;
+	if (e) {
+		if (kdrop) kdrop(k);
+		val = e + r->voff;
+		gbc_std_encoding_json_wZero((gbc_iface){val, r->elem});
+	} else {
+		val = r->mins(m, k);
+	}
+	return (gbc_iface){val, r->elem};
+}
+static void gbc_jw_strdrop(void *k) { gbc_str_drop((gbc_string *)k); }
+static gbc_iface gbc_std_encoding_json_wMapStr(gbc_iface v, gbc_string k) {
+	return gbc_jw_slot(v, &k, gbc_jw_strdrop);
+}
+static gbc_iface gbc_std_encoding_json_wMapInt(gbc_iface v, int64_t k) {
+	const gbc_rtype *kr = gbc_jw_rt(v)->key->type->rt;
+	union { int8_t i8; int16_t i16; int32_t i32; int64_t i64; } u;
+	switch (kr->size) {
+	case 1: u.i8 = (int8_t)k; break;
+	case 2: u.i16 = (int16_t)k; break;
+	case 4: u.i32 = (int32_t)k; break;
+	default: u.i64 = k;
+	}
+	return gbc_jw_slot(v, &u, NULL);
+}
+/* setters: integers and floats by the target's size */
+static void gbc_std_encoding_json_wSetInt(gbc_iface v, int64_t n) {
+	switch (gbc_jw_rt(v)->size) {
+	case 1: *(int8_t *)v.data = (int8_t)n; return;
+	case 2: *(int16_t *)v.data = (int16_t)n; return;
+	case 4: *(int32_t *)v.data = (int32_t)n; return;
+	}
+	*(int64_t *)v.data = n;
+}
+static void gbc_std_encoding_json_wSetUint(gbc_iface v, uint64_t n) {
+	switch (gbc_jw_rt(v)->size) {
+	case 1: *(uint8_t *)v.data = (uint8_t)n; return;
+	case 2: *(uint16_t *)v.data = (uint16_t)n; return;
+	case 4: *(uint32_t *)v.data = (uint32_t)n; return;
+	}
+	*(uint64_t *)v.data = n;
+}
+static inline void gbc_std_encoding_json_wSetFloat(gbc_iface v, double f) { *(double *)v.data = f; }
+static inline void gbc_std_encoding_json_wSetBool(gbc_iface v, bool b) { *(bool *)v.data = b; }
+/* a string (moved in) */
+static void gbc_std_encoding_json_wSetString(gbc_iface v, gbc_string s) {
+	gbc_str_drop((gbc_string *)v.data);
+	*(gbc_string *)v.data = s;
+}
+/* a []byte (moved in; the target's element kind is uint8) */
+static void gbc_std_encoding_json_wSetBytes(gbc_iface v, gbc_sbytes b) {
+	gbc_std_encoding_json_wZero(v);
+	*(gbc_sbytes *)v.data = b;
+}
+/* the empty interface v holds x (moved in) */
+static void gbc_std_encoding_json_wSetAny(gbc_iface v, gbc_iface x) {
+	gbc_iface_drop((gbc_iface *)v.data);
+	*(gbc_iface *)v.data = x;
+}
+
 #endif

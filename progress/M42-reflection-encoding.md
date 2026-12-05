@@ -2,8 +2,8 @@
 
 ## Current State  (rewritten each session)
 - Reactivated 2026-12-05 under the human's delegation: 0038 amended (A1-A5), plan in `plans/active/`, tasks T1-T9 rewritten.
-- T1 (struct tags), T2 (reflection data in descriptors), T3 (public read-only reflect), T4 (json encoding) done. Next: T5 (json decoding on the A3 write path: package-private externs over mut[any] in runtime/gbc_std.h — field/element/map-slot reborrows, slice growth, typed setters dropping the old value through the descriptor's drop thunk, and setting an empty interface, which needs the descriptors of float64, string, bool, []any and map[string]any emitted whenever encoding/json is linked). The scanner (scanner.go) and unquote (string.go) are already in the package. T6 (slog's JSON handler via json.Marshal, Go by Example json) waits on T5: the Go by Example program calls Unmarshal.
-- Public `reflect` setters are a "decision needed (soundness)" (Blockers); M42 ships the read-only subset and an internal write path for json.
+- T1 (struct tags), T2 (reflection data in descriptors), T3 (public read-only reflect), T4 (json encoding), T5 (json decoding on the A3 write path) done. Next: T6 (json/v2 core calls; slog's JSON handler encoding non-basic values with json.Marshal; Go by Example json), then T7 (xml) and T8 (text/template), which use only reads and the internal write path.
+- Public `reflect` setters are a "decision needed (soundness)" and the "empty slice is nil" divergence a "decision needed (semantics)" (Blockers); M42 ships the read-only subset and an internal write path for json.
 
 ## Decisions  (append-only, one line each)
 - 2026-11-21 (planning, human): approved with its design doc(s); M37-M42 implemented one at a time in priority order. Planning answers are listed in the plan's Design section.
@@ -17,6 +17,11 @@
 - 2026-12-05 (T4): json encoding is plain Go lowered by the translator (one recursive kind switch, no per-type encoder cache; field lists recomputed per struct value); only the Encoder (borrowing its writer) is GBC syntax. Map entries are encoded one at a time and sorted by key afterwards (a slice cannot hold the borrowing Values). UnsupportedValueError has no Value field.
 - 2026-12-05 (T4): GBC's reflect has no method sets, so a pointer-receiver MarshalJSON/MarshalText is called for every value of the type (Go only for addressable ones), and a named non-integer non-string map key type is accepted until a key lacks MarshalText (docs/limitations.md).
 - 2026-12-05 (T3): extern signatures may take mut[any] and return ref/mut[any] tied to a borrowed-any parameter (types.checkExtern); used only by reflect and json.
+- 2026-12-05 (T5): the write path is encoding/json's own externs (wField, wIndex, wElem, wMapStr/wMapInt, wSetLen, wZero, typed setters, wSetAny), not reflect's: nothing public can write. Every navigation extern returns mut[any, a] reborrowing its argument; nothing is retained after a call.
+- 2026-12-05 (T5): what may be created is decided by a descriptor flag, GBC_RT_ZERO (zero value all zero bytes, no user Drop); references carry GBC_RT_REF and are never written through, replaced or zeroed (an UnmarshalTypeError, as for a type mismatch). A value that cannot be created gives "GBC cannot create a value of this type" (saved like a type error; decoding continues).
+- 2026-12-05 (T5): an existing map entry's value is dropped and zeroed before decoding (Go stores a freshly decoded value); an existing slice element or box pointee is decoded in place (as Go).
+- 2026-12-05 (T5): mut(a) of an any variable lends the held value, so a nil any is refused with InvalidUnmarshalError ("json: Unmarshal(nil)") and a non-nil one is decoded into in place (Go replaces it); checkExtern now also accepts an owned any parameter (wSetAny consumes it).
+- 2026-12-05 (T5): Decoder keeps no sticky read error and has no Token API; it reads 512+len(buf) bytes per read through the borrowed reader.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -25,6 +30,7 @@
 - (none)
 
 ## Blockers
+- **Decision needed (semantics), 2026-12-05: empty non-nil slices.** json writes `[]` for an empty non-nil slice and `null` for a nil one; GBC has no empty non-nil slice (`[]int{}` and `make([]int, 0)` are nil, 0024 and docs/limitations.md "empty slices are nil"), so it writes `null`. The coordinator asked whether a non-nil empty marker for slices made by make/literals could fix it. It would change user-visible semantics (`s == nil` and `reflect.Value.IsNil` become false for those slices, as in Go), and the runtime: every slice and map path that tests `ptr == NULL` for "nil" or frees `ptr` (drop, grow, append, copy, clone, the C ABI of `[]byte`/`view[byte]` externs) would have to tell the marker from an allocation; maps have the same question (`{}` vs `null`). Not chosen under the delegation (it needs an accepted design change to 0024): options (a) a static non-NULL sentinel pointer with cap 0, never freed (gbc_free/gbc_grow skip it); (b) keep nil and document (today); (c) a json-only rule (`[]` for nil slices, as json/v2 does by default), which would diverge from Go v1 the other way.
 - **Decision needed (soundness), 2026-12-05: public reflect setters** (0038 amendment A4). Go's `Value.Set*`/`New`/`MakeMap`/`SetMapIndex`/`Addr` (used ~140 times by toml, yaml.v3, mapstructure) need a mutable Value. Options: (a) an affine `MutValue[a]` made from `mut[any, a]`, navigation by `mut` receiver returning reborrows, setters dropping the old value (the internal json write path made public; recommended); (b) Go's Copy `Value` with a run-time CanSet flag: rejected, copies alias a mutable place (`e := v.Index(0); v.Set(other)` leaves `e` dangling); (c) none. Not chosen under the delegation; the corpus decoders needing setters stay blocked until the human decides.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -46,3 +52,7 @@
 
 ### Session: 2026-12-05, implementation (T4)
 - encoding/json encoding (stdlib/gosrc/encoding/json: scanner, indent, string, tags, fields, encode in Go; stream_gbc.go); differential test (3 programs) and run fixture json_encode. Fixed on the way (separate `fix:` commit): a boxed map literal inside a composite literal crashed the IR. Found, not fixed: the translator names a struct-literal key `name:` as the variable `name` when cloning (fields.go works around it); a nil pointer passed as an `any` argument becomes `&*p` and panics; an empty slice is nil, so it encodes as null.
+
+### Session: 2026-12-05, implementation (rebase, T5)
+- Rebased onto main (M41, M56, M60, M61): descriptors now carry `value` and `rt`; the encoder needed no change for M61's implicit boxing. RawMessage.MarshalJSON lost its receiver nil check (main rejects it).
+- T5: encoding/json decoding (decode.go and stream.go in Go; decode_gbc.go: Unmarshal, the walk over mut[any], Decoder) on a package-private write path in runtime/gbc_std.h; differential test (3 programs), FuzzJSONUnmarshal 120 s clean (646k inputs), run fixture json_decode_gbc (GBC syntax: what json may not create or write), fail fixtures json_unmarshal_borrow and json_unmarshal_types. Found, not fixed: `p := s.P` followed by `s.P = nil` makes `p` a ref[*T] in the translator (`p != nil` then fails to type-check; `//gbc:take` works); `json.NewDecoder(nil)` type-checks in GBC syntax (a nil `ref[io.Reader]`).

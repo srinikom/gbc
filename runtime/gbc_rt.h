@@ -177,6 +177,7 @@ typedef struct gbc_rtype {
 #define GBC_RT_ZERO 1    /* the zero value is all zero bytes (no user Drop) */
 #define GBC_RT_RO 2      /* a shared reference: never written through */
 #define GBC_RT_EMPTYI 4  /* the empty interface */
+#define GBC_RT_REF 8     /* a reference (ref or mut): not written through or replaced */
 
 typedef struct gbc_vtable {
 	const gbc_type *type;

@@ -572,3 +572,9 @@ func (m RawMessage) MarshalJSON() ([]byte, error) {
 	}
 	return bytes.Clone(m), nil
 }
+
+// UnmarshalJSON sets *m to a copy of data.
+func (m *RawMessage) UnmarshalJSON(data []byte) error {
+	*m = append(RawMessage(nil), data...)
+	return nil
+}

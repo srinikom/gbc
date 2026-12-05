@@ -452,6 +452,8 @@ items: [ROADMAP.md](../ROADMAP.md).
 
   `encoding/json` (M42 T4): encoding only so far (`Unmarshal` and
   `Decoder`: T5). An empty slice is nil in GBC, so it is written as
+
+  `encoding/json` (M42 T4, T5). An empty slice is nil in GBC, so it is written as
   `null` where Go writes `[]`; a nil pointer passed directly as the
   `any` argument (`json.Marshal(p)` with `p == nil`) panics with a nil
   dereference (Go: `null`; a nil pointer field is `null`); a
@@ -462,7 +464,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   `MarshalText` is reported only when it has an entry (an empty one
   encodes as `{}`); an `Encoder` does not remember a write error for
   later `Encode` calls; field lists are recomputed on every struct value
-  (Go caches them per type).
+  (Go caches them per type). Decoding: the target is the value lent by
+  `&x`, so `json.Unmarshal(data, &a)` of an `any` variable decodes into
+  the value `a` holds (Go replaces it with a generic value) and a nil `a`
+  is refused (`json: Unmarshal(nil)`); an `any` field is replaced also
+  when it holds a pointer Go would decode through. A value GBC cannot
+  create from zero bytes (a nil box, new slice elements or a new map
+  value of a type with a `Drop`) is not created ("GBC cannot create a
+  value of this type", the rest decoded); a `ref`/`mut` field is never
+  written through (an `UnmarshalTypeError`). Map keys with
+  `UnmarshalText` are not supported (an `UnmarshalTypeError`); a
+  `Decoder` has no `Token`/`Buffered` and does not remember a read error
+  for later calls; an empty JSON array or object decodes to a nil slice
+  or map (empty ones are nil in GBC).
   `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
   it reflects (it cannot be stored in a slice or map, nor outlive the
   value, which cannot change while the `Value` is used); `Interface()`

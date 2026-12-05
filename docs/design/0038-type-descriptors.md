@@ -2,7 +2,8 @@
 
 Status: accepted (M42, 2026-11-21); amended 2026-12-05 (delegated by the
 human): a public read-only `reflect` (section "Amendment"). Implemented:
-decision 1 (M42 T1), A5 (T2), A1-A2 (T3). Builds on 0001, 0005 (interfaces and `any`),
+decision 1 (M42 T1), A5 (T2), A1-A2 (T3), decision 4 encoding (T4)
+and decoding on A3 (T5). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
 ## Motivation
@@ -242,6 +243,21 @@ value first; a slice shrinks by dropping its tail elements; only kinds
 whose zero value is all zero bytes (no user `Drop`, no references) are
 created (otherwise "json: cannot unmarshal into T: GBC cannot create a
 value of this type"). Nothing writes through a `ref` field.
+
+Implemented (M42 T5) as encoding/json's package-private externs
+(runtime/gbc_std.h, "encoding/json's write path"; decode_gbc.go):
+`wField`, `wIndex`, `wElem`, `wMapStr`/`wMapInt` (insert-or-find; an
+existing entry's value is dropped and zeroed, as Go stores a fresh
+value), `wSetLen`, `wZero`, `wSet{Int,Uint,Float,Bool,String,Bytes,Any}`
+and the static-type queries. Type flags in the descriptor decide what may
+be created (`GBC_RT_ZERO`: zero value all zero bytes, no user `Drop`) and
+what is never written through or replaced (`GBC_RT_REF`: `ref`/`mut`
+fields; json reports an `UnmarshalTypeError`). Two consequences of
+borrowing the target rather than taking a pointer: `mut(a)` of an `any`
+variable lends the value `a` holds, not the variable, so a nil `a` is
+refused (`InvalidUnmarshalError`) and a non-nil one is decoded into in
+place where Go replaces it; an `any` field is the empty interface itself
+and is replaced, also when it holds a box Go would decode through.
 
 ### A4. Decision needed (soundness): public setters
 

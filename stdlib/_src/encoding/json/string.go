@@ -54,8 +54,8 @@ func appendString(dst []byte, src ref[string], escapeHTML bool) []byte {
 			start = i
 			continue
 		}
-		_t10 := (*src)[i:]
-		c, size := utf8.DecodeRuneInString(&_t10)
+		_t13 := (*src)[i:]
+		c, size := utf8.DecodeRuneInString(&_t13)
 		if c == utf8.RuneError && size == 1 {
 			dst = append(dst, (*src)[start:i]...)
 			dst = append(dst, `\ufffd`...)

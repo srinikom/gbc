@@ -53,7 +53,7 @@ comparison with Rust). Section 11 covers directives and the escape hatch.
 | Generics | type parameters, dictionaries | monomorphized; a type parameter whose values are copied is inferred `copyable` |
 | `unsafe`, cgo, finalizers | yes | no (`//gbc:unsupported`, or a gbc-tagged twin) |
 | `reflect` | complete | read-only (M42): a `Value` borrows what it reflects; no setters |
-| `encoding/json` | complete | encoding (M42 T4): `Marshal`, `MarshalIndent`, `Encoder`, tags; an empty slice is written as `null` (empty slices are nil) |
+| `encoding/json` | complete | encoding (M42 T4): `Marshal`, `MarshalIndent`, `Encoder`, tags; an empty slice is written as `null` (empty slices are nil). Decoding (T5): `Unmarshal` into the value lent with `&x`, `Decoder` without `Token`; values GBC cannot create (a type with a `Drop`) and references are refused with an error; `&a` of an `any` variable decodes into the value `a` holds |
 | Standard library | complete | a subset (section 10) |
 | Goroutine scheduling | preemptive, growable stacks | cooperative, fixed-size stacks (256 KiB by default) |
 | Backend | Go's own compiler and linker | generated C, compiled by gcc or clang |

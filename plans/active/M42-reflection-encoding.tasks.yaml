@@ -64,8 +64,14 @@ tasks:
       - "differential tests vs Go (decode results and error texts) incl. decode errors part-way under -leakcheck"
       - "json.Unmarshal fuzz 120 s clean (no crash, no leak, same accept/reject as Go)"
       - "fail fixture: Unmarshal needs mut (decision 4 rejected example)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "differential: go test ./internal/driver -run TestStdDifferentialJSONDecode (struct, unmarshalers, values: decode results and error texts vs Go, type errors part-way, under -leakcheck): ok; also under make sanitize RUN='TestStdDifferentialJSON|TestGBCSyntaxRunFixtures/json_decode_gbc|FuzzJSONUnmarshal|TestRunFixtures/json_encode': ok (489.9 s)"
+      - "fuzz: go test ./internal/driver -run '^$' -fuzz FuzzJSONUnmarshal -fuzztime 120s: PASS, 645706 execs, 231 corpus entries, no difference from Go (values, errors, Valid); the 211 cached corpus inputs rerun through the program built with -leakcheck: exit 0"
+      - "fail fixtures: testdata/gbcsyntax/fail/json_unmarshal_types.go (decision 4 rejected example: Unmarshal(b[:], &r2) -> 'as mut[any]; borrow mutably with mut(...)', an owned target) and testdata/fail/json_unmarshal_borrow.go (a borrow of the target used across Unmarshal); run fixture testdata/gbcsyntax/run/json_decode_gbc.go (values with a Drop decoded in place but not created, a ref field never written, a nil any refused) under -leakcheck"
+      - "go vet ./..., make fmt-check roadmap-check, go test ./internal/types ./internal/translate ./stdlib/...: ok; go test ./internal/driver ./internal/gosrc: ok (1192.9 s, 268.3 s); full make check: coordinator, on merge"
   - id: T6
     description: "encoding/json/v2 core calls (Marshal, Unmarshal, MarshalWrite, UnmarshalRead) with v2's defaults; slog's JSON handler encodes non-basic values with json; Go by Example json"
     deps: [T5]

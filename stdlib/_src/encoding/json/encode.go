@@ -168,8 +168,8 @@ func (e mut[encodeState]) marshaler(v ref[reflect.Value]) (done bool, err error)
 			return true, &MarshalerError{v.Type(), err, "MarshalText"}
 		}
 		//gbc:take
-		_t1 := string(b)
-		e.b = appendString(take(e.b), &_t1, e.escapeHTML)
+		_t4 := string(b)
+		e.b = appendString(take(e.b), &_t4, e.escapeHTML)
 		return true, nil
 	}
 	return false, nil
@@ -234,15 +234,15 @@ func (e mut[encodeState]) value(v reflect.Value, quoted bool) error {
 		return e.float(v.Float(), quoted)
 	case reflect.String:
 		if quoted {
-			_t2 := v.String()
-			inner := appendString(nil, &_t2, e.escapeHTML)
+			_t5 := v.String()
+			inner := appendString(nil, &_t5, e.escapeHTML)
 			//gbc:take
-			_t3 := string(inner)
-			e.b = appendString(take(e.b), &_t3, false)
+			_t6 := string(inner)
+			e.b = appendString(take(e.b), &_t6, false)
 		} else {
 			//gbc:take
-			_t4 := v.String()
-			e.b = appendString(take(e.b), &_t4, e.escapeHTML)
+			_t7 := v.String()
+			e.b = appendString(take(e.b), &_t7, e.escapeHTML)
 		}
 	case reflect.Struct:
 		return e.structValue(v)
@@ -458,8 +458,8 @@ func (e mut[encodeState]) mapValue(v ref[reflect.Value]) error {
 	var entries []mapEntry
 	it := v.MapRange()
 	for it.Next() {
-		_t5 := it.Key()
-		key, ok, err := mapKey(&_t5)
+		_t8 := it.Key()
+		key, ok, err := mapKey(&_t8)
 		if err != nil {
 			return err
 		}
@@ -560,14 +560,14 @@ func (n ref[Number]) String() string { return string(clone(*n)) }
 
 // Float64 returns the number as a float64.
 func (n ref[Number]) Float64() (float64, error) {
-	_t6 := string(clone(*n))
-	return strconv.ParseFloat(&_t6, 64)
+	_t9 := string(clone(*n))
+	return strconv.ParseFloat(&_t9, 64)
 }
 
 // Int64 returns the number as an int64.
 func (n ref[Number]) Int64() (int64, error) {
-	_t7 := string(clone(*n))
-	return strconv.ParseInt(&_t7, 10, 64)
+	_t10 := string(clone(*n))
+	return strconv.ParseInt(&_t10, 10, 64)
 }
 
 // RawMessage is a raw encoded JSON value: it is written as is (compacted).
@@ -580,4 +580,10 @@ func (m ref[RawMessage]) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	return bytes.Clone((*m)[:]), nil
+}
+
+// UnmarshalJSON sets *m to a copy of data.
+func (m mut[RawMessage]) UnmarshalJSON(data view[byte]) error {
+	*m = append(RawMessage(nil), data...)
+	return nil
 }

@@ -56,3 +56,89 @@ func (enc mut[Encoder[a]]) SetIndent(prefix ref[string], indent ref[string]) {
 func (enc mut[Encoder[a]]) SetEscapeHTML(on bool) {
 	enc.escapeHTML = on
 }
+
+// A Decoder reads and decodes JSON values from a borrowed input stream.
+// Unlike Go's, it has no Token API and no Buffered, and a read error is
+// returned by the Decode that met it, not remembered for later calls.
+type Decoder[a lifetime] struct {
+	r  ref[io.Reader, a]
+	st decoderState
+}
+
+// NewDecoder returns a new decoder that reads from r. The decoder
+// introduces its own buffering and may read data from r beyond the JSON
+// values requested.
+func NewDecoder[a lifetime](r ref[io.Reader, a]) Decoder[a] {
+	return Decoder[a]{r: r}
+}
+
+// UseNumber causes the Decoder to unmarshal a number into an any as a
+// Number instead of as a float64.
+func (dec mut[Decoder[a]]) UseNumber() { dec.st.d.useNumber = true }
+
+// DisallowUnknownFields causes the Decoder to return an error when the
+// destination is a struct and the input contains object keys which do
+// not match any non-ignored, exported fields in the destination.
+func (dec mut[Decoder[a]]) DisallowUnknownFields() { dec.st.d.disallowUnknownFields = true }
+
+// read reads more input into the buffer.
+func (dec mut[Decoder[a]]) read() error {
+	dec.st.compact()
+	tmp := make([]byte, 512+len(dec.st.buf))
+	n, err := dec.r.Read(mut(tmp[:]))
+	dec.st.add(tmp[:n])
+	return err
+}
+
+// Decode reads the next JSON-encoded value from its input and stores it
+// in the value v borrows (Go input: dec.Decode(&x) lends x mutably).
+func (dec mut[Decoder[a]]) Decode(v mut[any]) error {
+	dec.st.startValue()
+	var pending error
+	n := 0
+	for {
+		m, done, err := dec.st.scanBuffered()
+		if err != nil {
+			return err
+		}
+		if done {
+			n = m
+			break
+		}
+		if pending != nil {
+			if pending != io.EOF {
+				return pending
+			}
+			m2, err2 := dec.st.atEOF()
+			if err2 != nil {
+				return err2
+			}
+			n = m2
+			break
+		}
+		pending = dec.read()
+	}
+	dec.st.load(n)
+	return dec.st.d.unmarshal(v)
+}
+
+// More reports whether there is another element in the current array or
+// object being parsed (or another value in the stream).
+func (dec mut[Decoder[a]]) More() bool {
+	for {
+		c, ok := dec.st.skipSpace()
+		if ok {
+			return c != ']' && c != '}'
+		}
+		if err := dec.read(); err != nil {
+			_, ok2 := dec.st.skipSpace()
+			return ok2
+		}
+	}
+}
+
+// InputOffset returns the input stream byte offset of the current
+// decoder position.
+func (dec ref[Decoder[a]]) InputOffset() int64 {
+	return dec.st.scanned + int64(dec.st.scanp)
+}

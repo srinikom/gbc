@@ -241,6 +241,19 @@ README.md §Testing and `make help`. Fixture conventions:
   ",string", Number, RawMessage, Compact/Indent/HTMLEscape and syntax
   errors with offsets; pointer- and value-receiver marshalers and
   MarshalText keys), under the leak check.
+  `TestStdDifferentialJSONDecode` (M42 T5): encoding/json decoding in
+  three programs (a struct with every field kind and tag option, type
+  and syntax errors with their field context, slice reuse, a Decoder
+  with DisallowUnknownFields and UseNumber; UnmarshalJSON/UnmarshalText,
+  boxes of boxes, ",string" misuse, RawMessage, embedded boxes, existing
+  map entries, UnmarshalTypeError and SyntaxError fields; integer and
+  float ranges, unicode escapes and invalid UTF-8, int- and uint-keyed
+  maps, every syntax error position, generic values and a Decoder's
+  More and InputOffset across reads), under the leak check.
+  `FuzzJSONUnmarshal`: arbitrary bytes decoded into a struct, a generic
+  map, a slice and an integer compared with Go's values and errors
+  through a `startCoproc` program; 120 s clean at M42 T5 (646k inputs;
+  the 211 corpus inputs also rerun under the leak check).
   `TestStdDifferentialReflect` (M42 T3): every read call of GBC's
   reflect over a types x values corpus (each integer size, floats with
   -0 and infinities, strings, named types, nil and non-nil slices and

@@ -675,8 +675,8 @@ func (s ref[scanner]) stateError(c byte) int {
 // error records an error and switches to the error state.
 func (s mut[scanner]) error(c byte, context ref[string]) int {
 	s.state = sError
-	_t8 := "invalid character " + quoteChar(c) + " " + (*context)
-	s.setErr(&_t8)
+	_t11 := "invalid character " + quoteChar(c) + " " + (*context)
+	s.setErr(&_t11)
 	return scanError
 }
 
@@ -691,7 +691,7 @@ func quoteChar(c byte) string {
 	}
 
 	// use quoted string with different quotation marks
-	_t9 := string(c)
-	s := strconv.Quote(&_t9)
+	_t12 := string(c)
+	s := strconv.Quote(&_t12)
 	return "'" + s[1:len(s)-1] + "'"
 }
