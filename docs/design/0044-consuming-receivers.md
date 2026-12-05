@@ -99,13 +99,15 @@ Three GBC constructs have no Go form (docs/limitations.md, M53 T6):
    the goroutine, which only `//gbc:shared sync` expresses.
 
 6. **Borrow conversions (GBC syntax)**: `ref[T](r)` and `mut[T](r)`
-   convert a reference `r` of type `ref[S]` (respectively `mut[S]`) to
-   a reference to `T`, when `S` and `T` have identical underlying types,
-   neither is an interface, a type parameter or a type with lifetime
-   parameters, and the kinds match (`mut` from `mut`, `ref` from `ref`).
-   The result borrows exactly what `r` borrows (the operand moves into
-   the conversion: a `mut` reference stays unique). It is a pointer cast
-   in C; `S` and `T` have one layout.
+   convert a reference `r` of type `ref[S]` or `mut[S]` (for `mut[T]`,
+   only `mut[S]`) to a reference to `T`, when `S` and `T` have identical
+   underlying types and neither is an interface, a type parameter or a
+   borrowing type. The operand is lowered as a call argument of its own
+   type: a `mut` variable is reborrowed (`mut[T](m)` twice in a row is
+   fine, using `m` while the result is live is not), a `mut` operand of
+   `ref[T]` is reborrowed shared. The result borrows exactly what that
+   operand borrows. It is a pointer cast in C; `S` and `T` have one
+   layout.
 
 7. **The translator uses borrow conversions for named slice
    conversions** that only lend: `T(x)`, `x` an owned slice place
@@ -190,7 +192,7 @@ GBC syntax:
 ```go
 mut[byAge](&people)      // a shared borrow does not become mutable
 ref[Other](&people)      // Other's underlying type differs
-ref[any](&x)             // interfaces: use the borrowed-interface coercion
+ref[byAge](s)            // s a ref[Shower]: interfaces do not convert
 r := mut[byAge](mut(people))
 fmt.Println(people)      // people is still borrowed mutably by r
 r.Swap(0, 1)
@@ -230,3 +232,16 @@ r.Swap(0, 1)
   differ when the callee writes).
 * `go v.M()` of a pointer-receiver method on a Copy `v` whose later
   uses could be checked like decision 4: left rejected.
+
+## Implementation notes
+
+* T1 (borrow conversions): `internal/types/call.go` `borrowConversion`
+  (type rule and messages); `internal/ir/lower_expr.go` lowers the
+  operand with `argTo` (implicit reborrow); the `conv` builtin carries
+  the operand's loans to its result like any builtin (`internal/borrow`
+  unchanged); `internal/codegen` casts the pointer. Fixtures:
+  `testdata/gbcsyntax/run/borrow_conversion.go`,
+  `testdata/gbcsyntax/fail/borrow_conversion.go` (the source used,
+  written or moved while the result is live, the result returned or
+  outliving its source, a reborrowed `mut` parameter written) and
+  `borrow_conversion_types.go` (each type-rule rejection).

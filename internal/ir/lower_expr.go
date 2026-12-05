@@ -616,6 +616,13 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		var op Operand
 		if types.IsBasic(from) && !types.IsString(from) || types.IsUntyped(from) {
 			op = b.expr(a)
+		} else if ci.Conv.Kind == types.Ref {
+			// a borrow conversion (ref[T](r), mut[T](r), 0044): r as an
+			// argument of its own type (a mut variable is reborrowed);
+			// the result keeps its loans
+			op = b.argTo(a, types.NewRef(from.Elem))
+		} else if ci.Conv.Kind == types.MutRef {
+			op = b.argTo(a, types.NewMutRef(from.Elem))
 		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
 			op = b.expr(a) // ownership transfers through the conversion
 		} else {

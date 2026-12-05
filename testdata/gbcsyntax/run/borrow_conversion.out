@@ -1,0 +1,7 @@
+[{bob 25} {alice 30} {carol 41}]
+bob 3
+alice
+[{alice 30} {bob 25} {carol 41}]
+[{bob 25} {alice 30} {carol 41}]
+[{amy 2} {zed 1}]
+21.5

@@ -2124,6 +2124,9 @@ func (f *fgen) conv(o ir.Operand, to *types.Type) string {
 	if f.ctype(from) == ct {
 		return x
 	}
+	if (fu.Kind == types.Ref || fu.Kind == types.MutRef) && (tu.Kind == types.Ref || tu.Kind == types.MutRef) {
+		return fmt.Sprintf("((%s)%s)", ct, x) // a borrow conversion (0044): one layout
+	}
 	return fmt.Sprintf("({ %s _cv = %s; %s _r; memcpy(&_r, &_cv, sizeof _r); _r; })", f.ctype(from), x, ct)
 }
 

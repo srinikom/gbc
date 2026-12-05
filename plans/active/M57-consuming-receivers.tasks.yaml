@@ -8,10 +8,15 @@ tasks:
       - "GBC-syntax fail fixture: mut from a shared borrow, different underlying types, interface target, the source used while the converted borrow is live (shared and mutable), the converted borrow outliving the source (returned / stored)"
       - "existing borrow, types and fixture tests unchanged (no rejection weakened)"
       - "docs/gbc-syntax.md documents the conversion; 0044 implementation notes"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types/call.go borrowConversion; internal/ir/lower_expr.go (operand lowered with argTo: implicit reborrow of a mut variable, shared reborrow for ref[T] of a mut); internal/codegen conv casts the pointer; internal/borrow unchanged (builtin operands' loans flow to the result). Refined decision 6 in 0044: ref[T] also accepts a mut operand (shared reborrow)"
+      - "run fixture testdata/gbcsyntax/run/borrow_conversion.go (+.out): sort.Sort(mut[byAge](mut(people))) sorts people in place, ref[byName](&people).First(), sortBoth(mut[[]P]) converts its mut parameter twice and once shared, a struct field t.Members, a named struct Reading lent as mut[Celsius]. TestGBCSyntaxRunFixtures/borrow_conversion PASS; make sanitize RUN='TestGBCSyntaxRunFixtures/borrow_conversion$' ok"
+      - "fail fixtures testdata/gbcsyntax/fail/borrow_conversion.go (people used while mut-converted, written while ref-converted, moved while converted, mut parameter written while its reborrow lives, returned reference to a local, stored past the source's death: 6 annotations) and borrow_conversion_types.go (shared to mut, different underlying types, value operand, interface source, borrowing struct, type parameter: 6 annotations). TestGBCSyntaxFailFixtures PASS"
+      - "no rejection weakened: go test ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestGBCSyntaxRunFixtures|TestRunFixtures|TestFailFixtures|TestGBCSyntaxDocExamples' ok (173.6 s); go vet ./... ok; gofmt clean. Full make check: coordinator, on merge"
+      - "docs/gbc-syntax.md (Built-ins table row), 0044 decision 6 and implementation notes, docs/testing.md (gbcsyntax counts 32 run, 71 fail, 542 annotations)"
   - id: T2
     description: "Translator (0044 decision 7): a conversion T(x) between slice types with identical underlying types, x an owned slice place, passed to a borrowed parameter or used as the receiver of a borrowed-receiver method, becomes mut[T](mut(x)) or ref[T](&x)"
     deps: [T1]

@@ -339,6 +339,9 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		}
 		return TV{Mode: Value, Type: t}
 	}
+	if (t.Kind == Ref || t.Kind == MutRef) && !t.Raw {
+		return c.borrowConversion(e, a, x, t)
+	}
 	tu := Under(t)
 	if x.Mode == Constant && IsBasic(tu) && (IsNumeric(x.Type) && IsNumeric(tu) || IsString(x.Type) && IsString(tu) || IsBoolean(x.Type) && IsBoolean(tu)) {
 		v := x.Val
@@ -384,6 +387,37 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 	default:
 		c.errorf(e.Pos(), diag.Type, "cannot convert %s (type %s) to type %s", exprStr(a), x.Type, t)
 		return invalid
+	}
+	return TV{Mode: Value, Type: t}
+}
+
+// borrowConversion checks ref[T](r) and mut[T](r)
+// (docs/design/0044-consuming-receivers.md decision 6): r is a reference
+// to a type with T's underlying type (mut[T] needs a mut r); the result
+// borrows what r borrows (a mut variable is reborrowed, as an argument).
+func (c *checker) borrowConversion(e *ast.CallExpr, a ast.Expr, x TV, t *Type) TV {
+	fail := func(why string) TV {
+		c.errorf(e.Pos(), diag.Type, "cannot convert %s (type %s) to type %s: %s", exprStr(a), x.Type, t, why)
+		return invalid
+	}
+	if x.Type.Kind != Ref && x.Type.Kind != MutRef || x.Type.Raw {
+		return fail("only a reference converts to a reference type")
+	}
+	if t.Kind == MutRef && x.Type.Kind != MutRef {
+		return fail("a shared reference does not convert to a mutable one")
+	}
+	from, to := x.Type.Elem, t.Elem
+	plain := func(t *Type) bool {
+		if t.Kind == Named && t.Name.Archetype || IsIface(t) || Borrows(t) || Borrows(Under(t)) {
+			return false
+		}
+		return true
+	}
+	if !plain(from) || !plain(to) {
+		return fail("borrow conversions apply to types that are not interfaces, type parameters or borrowing types")
+	}
+	if !Identical(Under(from), Under(to)) {
+		return fail(from.String() + " and " + to.String() + " have different underlying types")
 	}
 	return TV{Mode: Value, Type: t}
 }
