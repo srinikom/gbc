@@ -31,6 +31,11 @@ gbcsyntax fixtures that only need this convert to Go.
   interface whose method Go callers call through a borrowed value.
 - Owning method values: inference from escape, a directive on the
   expression, or both.
-- Value receivers on a named slice type (`func (s byAge) Len() int`)
-  lower to view receivers today; settle their mode here or as a
-  maintenance fix.
+- Value receivers on a named slice type: settled as `ref`/`mut`
+  receivers by a maintenance fix (61f1134). Left here (human, M53
+  close-out 2026-12-04): `sort.Sort(byAge(people))` with `people` a
+  `[]P` moves `people`, since the conversion moves; options were a
+  borrow conversion to a named slice type with the same underlying type
+  (like Go's `(*byAge)(&people)`, needs a design proposal) or a
+  move-and-restore lowering (differs from Go if the sort panics and is
+  recovered). Parameters of a named slice type are still inferred views.

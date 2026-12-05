@@ -1,8 +1,10 @@
 # 0040 — Go source mode: Go code as the source of truth, `//gbc:` directives
 
-Status: accepted (2026-12-02, human; planning branch
-`go-compatible-directives`): decisions 1, 2 and 5 with M47 (implemented, closed 2026-12-03), the
-rest with M48-M53.
+Status: implemented (M47-M53; closed 2026-12-03 and 2026-12-04).
+Accepted 2026-12-02 (human; planning branch `go-compatible-directives`):
+decisions 1, 2 and 5 with M47, the rest with M48-M53. Still open: making
+untagged GBC syntax an error by default (M53 T7 step 2, opt-in with
+`-strict`), and the directive gaps queued as M55-M60.
 Builds on 0016 (translator), 0025 (translator lifetimes), 0031 (modules),
 0013 (packages), 0014 (stdlib). Related: M36 (erase GBC to Go: the
 opposite direction, which this proposal would mostly replace), 0041 (C
@@ -146,7 +148,7 @@ translator already decides it; the directive only pins or overrides it.
 
 | Directive | Placement | Meaning | Today's translator |
 |---|---|---|---|
-| `//gbc:param x=MODE ...` | func/method | pin a parameter's mode: `own`, `ref`, `mut`, `view`, `mutview` | inferred (0016 table) |
+| `//gbc:param x=MODE ...` | func/method, interface method (M49 T4; confirmed by the human at the M49 close-out, 2026-12-04) | pin a parameter's mode: `own`, `ref`, `mut`, `view`, `mutview`; on an interface method every implementation, in any package, takes the mode | inferred (0016 table) |
 | `//gbc:recv ref\|mut` | method | pin the receiver mode | inferred |
 | `//gbc:result borrows(x)` | func/method | the result borrows from parameter `x` (`ref`/`view` result) | inferred in simple cases (0025) |
 | `//gbc:mut` | interface method | the method mutates its receiver | inferred within one package only |
@@ -1747,7 +1749,8 @@ error moves to the program's own use, with the stated reason
 (`call of lib.Equal, which is //gbc:unsupported: "uses reflect" (main
 → same → lib.Equal)`), where the programmer can remove the call. A
 reachable unsupported function is still an error (M48 T16); only
-unreachable ones build. A gbc-tagged twin replaces it with GBC code: for
+unreachable ones build (this reading of "a hint replaces the function"
+confirmed by the human at the M50 close-out, 2026-12-04). A gbc-tagged twin replaces it with GBC code: for
 a dependency, in a fork of the module used through `replace`.
 
 Fixture: `testdata/gosrc/unsup` (`lib` with `reflect.DeepEqual`;
@@ -2837,15 +2840,17 @@ while the cold build seeds the cache.
 ## Unresolved questions
 
 Q1-Q7, Q9 and Q10 were answered in the 2026-12-02 review (table at the
-top). Still open:
+top). Closed at the M49 and M50 close-outs (2026-12-04):
 
 8. Module dependencies need packages' inferred signatures before their
-   importers: per-package mode summaries, cached (M49). Can every current
-   whole-program inference be expressed per package? (M49: yes under
-   rules 1-3, with the limits listed in "Implementation notes (M49)";
-   all module fixtures translate identically bottom-up. Closing it is
-   for M49's close-out.)
-11. Hints file syntax details (M50 T5).
+   importers: per-package mode summaries, cached (M49). Answered: yes,
+   under rules 1-3, with the limits listed in "Implementation notes
+   (M49)"; all module fixtures translate identically bottom-up.
+11. Hints file syntax details: settled by M50 T5 (`gbc.hints`, see
+   docs/directives.md "Dependencies: `gbc.hints`").
+
+Still open: untagged GBC syntax as an error by default (M53 T7 step 2;
+opt-in with `-strict`), and the directive gaps queued as M55-M60.
 
 Answered in the second review (2026-12-02): the checker's own fixtures are
 converted to Go + directives, with new directives for anything not yet
