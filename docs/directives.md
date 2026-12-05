@@ -194,6 +194,12 @@ func main() {
 main.go:14:2: error[translate]: use of moved value: m (moved at line 13, //gbc:move)
 ```
 
+Without the pin, `m` would be a borrowed parameter, and a `//gbc:move`
+out of it in `send` is an error that names the pin, never a copy
+("//gbc:move cannot move m: it is a borrowed parameter of send
+(inferred, not owned); pin it owned with //gbc:param m=own on send to
+move it").
+
 ### Shared pointers: `//gbc:shared`, `//gbc:weak`
 
 ```go

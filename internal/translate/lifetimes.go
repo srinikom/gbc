@@ -795,6 +795,16 @@ func (t *translator) isParam(v *types.Var) bool {
 	return false
 }
 
+// paramFunc returns the declared function v is a parameter of, or nil.
+func (t *translator) paramFunc(v *types.Var) *ast.FuncDecl {
+	for _, fn := range t.funcList {
+		if fd := t.funcs[fn]; t.isParamOf(v, fd) {
+			return fd
+		}
+	}
+	return nil
+}
+
 // usedAfter reports whether variable v is used after the use id: later in
 // the source, or again in a later iteration of a loop around id that v
 // was declared outside of.

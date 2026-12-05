@@ -638,6 +638,10 @@ borrows a parameter the body only reads, so a move into a call needs
 cannot move from (a field behind a reference, a slice element, a
 package-level variable: `//gbc:move` above `return p.Name`) is GBC's
 `cannot move out of` error, not repaired with a copy (fixed in M53 T6).
+A marked move out of a parameter inferred borrowed is the translator's
+error, never a copy: `//gbc:move cannot move s: it is a borrowed
+parameter of f (inferred, not owned); pin it owned with //gbc:param
+s=own on f to move it`.
 The directive only rejects
 programs, and an accepted program behaves as under Go, so `-explain`
 does not list it. It is never reported stale, since it asserts the
@@ -648,7 +652,8 @@ T1) be written in Go.
 
 Fixtures: `testdata/translate/fail/move_sites.go` (a string, a struct,
 a slice, and arguments to pinned owned parameters, each used after the
-move) and `testdata/gosrc/move_sites.go` (`TestMoveSites`: moves with
+move), `testdata/translate/fail/move_borrowed.go` (moves out of borrowed
+parameters) and `testdata/gosrc/move_sites.go` (`TestMoveSites`: moves with
 no later use print what go run prints, with no stale warning).
 
 ### Split inference (M53 T2, proposal P2, 2026-12-04)

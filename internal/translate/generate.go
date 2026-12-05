@@ -497,6 +497,18 @@ func (t *translator) cloneBorrowed(id *ast.Ident, v *types.Var, e ast.Expr) bool
 	if isCopy(v.Type()) || !t.ownedContext(e) {
 		return false
 	}
+	if t.moveSite(id.Pos()) {
+		// //gbc:move asserts a move, and a borrowed variable cannot be
+		// moved from: never a silent copy. A borrowed parameter is the
+		// translator's error with the pin that makes it owned; another
+		// borrow is GBC's "cannot move out of" (//gbc:move).
+		if fd := t.paramFunc(v); fd != nil {
+			t.errorf(id.Pos(), "//gbc:move cannot move %s: it is a borrowed parameter of %s (inferred, not owned); pin it owned with //gbc:param %s=own on %s to move it", id.Name, fd.Name.Name, id.Name, fd.Name.Name)
+			t.handled[id] = true
+			return true
+		}
+		return false
+	}
 	if !t.exactClone(v.Type()) {
 		ok, warn := t.cloneOK(id.Pos())
 		if !ok {

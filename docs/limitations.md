@@ -119,9 +119,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   * `%T` of a pointer prints the inferred `ref[main.P]` where Go prints
     `*main.P`, with no directive acknowledging the difference;
   * `//gbc:clone` above `part := s[:2]` has no effect unless `part` is
-    appended to later, and is not reported stale; `//gbc:move` on `t :=
-    s` where `s` is a parameter inferred `ref` copies, without an error
-    or a stale warning (pin `//gbc:param s=own` to move);
+    appended to later: it is reported stale when the program otherwise
+    translates, but when the translation fails (`part[0] = 9` with `s`
+    used later) no stale check runs and the error does not mention it;
   * a `//gbc:guards` mutex that is never locked is reported as
     "sync.Mutex is not supported".
 
