@@ -242,6 +242,18 @@ decisions above change as follows; the rest stands.
   has exactly the owners that hold a count (the set and each handle);
   no borrow of it is ever handed out, so nothing can outlive it or
   observe a write during a read.
+  *As implemented (T8):* `Ptr[T valueType]`, where `valueType` is the
+  type set of the flag kinds (`~string | ~int | ~int64 | ~uint |
+  ~uint64 | ~bool | ~float64`: `Get` clones, which `T any` does not
+  allow); `NewPtr[T](v)`, `Get`, `Set` and `Share` (another count). The
+  translator lowers a variable initialised with `:=` or `var p =` from a
+  constructor, local or package-level; `p` itself, `&*p`, `*p += x` and
+  `(*p)++` are reported (write `*p = *p + x`); a bound `var a, b int`
+  must be declared on its own. `CommandLine` is not exported: the
+  command-line set is an unexported mutex global behind the top-level
+  functions, and `Usage`, `SetOutput`, `Lookup`, `Visit`/`VisitAll` and
+  the `Flag` type are not provided (usage text goes to standard error,
+  as Go's default).
 * **`log` and `log/slog`.** The standard logger is a mutex global
   (0013); `log.New(w, ...)` takes the writer as Go does, owning it when
   it is a value (`os.Stdout`, `os.Stderr` handles) and through a

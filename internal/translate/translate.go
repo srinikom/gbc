@@ -413,6 +413,9 @@ type translator struct {
 	sharedVars     map[*types.Var]*ast.Ident   // //gbc:shared on a variable: the variable and its aliases, with the directive's variable (sharedvars.go)
 	sharedInits    map[ast.Expr]bool           // the values wrapped in rc(cell(...))
 	sharedAliases  map[ast.Expr]bool           // x in y := x: a clone of the handle
+	flagPtrs       map[*types.Var]string       // results of flag.String and the other flag constructors, by the constructor name (flagptr.go)
+	flagBound      map[*types.Var]string       // variables flag.StringVar and the other XxxVar bind, by the function name
+	handledFlag    map[ast.Expr]bool           // initializers genFlagPtrs rewrote
 	closerDefers   map[*ast.DeferStmt]string   // defer x.Close() replaced by Drop
 	borrowsDir     map[*types.TypeName]int     // //gbc:borrows: directive index (borrowsdir.go)
 	borrowCtors    map[*types.Func]*borrowCtor // constructors of //gbc:borrows structs
@@ -594,6 +597,7 @@ func (t *translator) run() *Result {
 	t.freshTaken = map[string]bool{}
 	t.dirUsed = map[int]bool{}
 	t.planParallel() // parallel subtests, before any effects (parallel.go)
+	t.planFlagPtrs() // flag handles, before any effects (flagptr.go)
 	// clone sites only record positions; the borrowing-struct plan
 	// consults them (M48 T4)
 	t.planCloneSites()

@@ -357,6 +357,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `const` cannot be initialized from them). `strings.Replacer`
   searches the old strings at each position in turn (no trie):
   O(len(s) x total old length), slower than Go's for many pairs.
+  `flag`: a value from `flag.String` (and the other constructors) is
+  used only as `*p` (read, or `*p = v`); storing `p`, passing it to a
+  function or `*p += x` is reported. A variable bound by `XxxVar` is
+  a handle: its address cannot be taken elsewhere. `CommandLine`,
+  `Usage`, `SetOutput`, `Var`/`Func`/`TextVar` (custom `flag.Value`s),
+  `Lookup` and `Visit` are not provided.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

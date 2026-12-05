@@ -101,8 +101,16 @@ tasks:
       - "run fixtures (Go source) for each flag kind, -flag=value and -flag value forms, bool flags, --, FlagSet subcommands, -h usage output and parse errors matching go run"
       - "fail fixtures for a handle stored in a field and for &v of a bound variable"
       - "a handle read from a goroutine (run fixture; make tsan clean)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/flag (flag.go: Go's parsing rules, error texts and usage text; ptr_gbc.go: Ptr[T valueType]{arc[mutex[T]]} with NewPtr/Get/Set/Share; ptr.go: Go stand-in): String/Int/Int64/Uint/Uint64/Bool/Float64/Duration and Var forms, FlagSet (NewFlagSet, Init, Parse, Parsed, Args, NArg, Arg, NFlag, Set, PrintDefaults, Name, ErrorHandling), ErrHelp, ContinueOnError/ExitOnError/PanicOnError; the command-line set is an unexported mutex global (CommandLine, Usage, SetOutput, Var/Func/TextVar, Lookup/Visit not provided; 0037 amendment \"As implemented\"); lowered, TestLoweredCurrent ok"
+      - "translator (internal/translate/flagptr.go): planFlagPtrs/genFlagPtrs lower *p -> p.Get(), *p = v -> p.Set(v), bound var v declared flag.NewPtr[T](init), reads v.Get(), v = x -> v.Set(x), &v in XxxVar -> v.Share(); addressable() treats them as values (hoisted when borrowed); flag.FlagSet in stdBoxed"
+      - "TestStdDifferentialFlag (internal/driver/stdlib_godiff_flag_test.go): ok; every flag kind, package-level handle, XxxVar bindings, *p = v, FlagSet with ContinueOnError over 14 argument lists, 15 command lines (both forms, bool flags, --, -h/-help, bad syntax/values, unknown flags): stdout, stderr (errors, usage text) and exit status equal Go's; Go by Example command-line-flags and command-line-subcommands run as Go's"
+      - "run fixture testdata/run/std_flag (handle read from 4 goroutines while main sets another): make tsan RUN='TestRunFixtures/^std_flag$': PASS (user, threads); fail fixture testdata/translate/fail/flag_handles.go (handle stored in a field, passed, copied, *p += x, &*p, &v of a bound variable, v += x, two names in one bound declaration): TestTranslateFail/flag_handles ok"
+      - "make sanitize RUN='TestStdDifferentialFlag|TestRunFixtures/^std_flag$': ok; go test ./internal/translate ./stdlib/lower: ok; gofmt -l empty; go vet clean; roadmap check ok; full make check: coordinator, on merge"
+      - "docs: 0037 amendment decision 4 'As implemented (T8)', 0014 flag row, limitations (flag), testing.md (TestStdDifferentialFlag, run fixtures 127)"
   - id: T9
     description: "log: Logger (New, Print*, Fatal*, Panic*, SetFlags, SetPrefix, SetOutput, Flags, Prefix, Writer), the standard logger as a mutex global, flags Ldate/Ltime/Lmicroseconds/Llongfile/Lshortfile/LUTC/Lmsgprefix/LstdFlags"
     deps: [T1]

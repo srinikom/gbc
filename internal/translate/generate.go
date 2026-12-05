@@ -20,6 +20,7 @@ func (t *translator) generate() []*rendered {
 	t.tmp = 0
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
+	t.handledFlag = map[ast.Expr]bool{}
 	t.reportForeignMut()
 	t.reportForeignValues()
 	t.reportForeignParams()
@@ -40,6 +41,7 @@ func (t *translator) generate() []*rendered {
 		t.genIdxFuncs(f)
 		t.genPatterns(f)
 		t.genErrWrap(f)
+		t.genFlagPtrs(f)
 		t.genMutexes(f)
 		t.genGlobals(f)
 		t.genReportArgs(f)
@@ -225,6 +227,7 @@ var stdBoxed = map[string]bool{
 	"math/rand/v2.ChaCha8":     true, // NewChaCha8
 	"strings.Reader":           true, // NewReader
 	"strings.Replacer":         true, // NewReplacer
+	"flag.FlagSet":             true, // NewFlagSet
 	"os.File":                  true,
 	"os.ProcessState":          true,
 	"os/exec.Cmd":              true,
@@ -822,8 +825,8 @@ func (t *translator) isConstIdent(e ast.Expr) bool {
 func (t *translator) addressable(e ast.Expr) bool {
 	switch x := unparen(e).(type) {
 	case *ast.Ident:
-		_, ok := t.info.Uses[x].(*types.Var)
-		return ok
+		v, ok := t.info.Uses[x].(*types.Var)
+		return ok && t.flagBound[v] == "" // a bound flag variable reads as v.Get()
 	case *ast.SelectorExpr:
 		if sel := t.info.Selections[x]; sel != nil {
 			return sel.Kind() == types.FieldVal
@@ -833,6 +836,11 @@ func (t *translator) addressable(e ast.Expr) bool {
 	case *ast.IndexExpr:
 		return true
 	case *ast.StarExpr:
+		if id, ok := unparen(x.X).(*ast.Ident); ok {
+			if v, ok := t.info.Uses[id].(*types.Var); ok && t.flagPtrs[v] != "" {
+				return false // *p of a flag handle reads as p.Get()
+			}
+		}
 		return true
 	}
 	return false
