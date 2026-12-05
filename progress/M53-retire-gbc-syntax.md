@@ -1,10 +1,13 @@
 # Progress: M53-retire-gbc-syntax
 
 ## Current State  (rewritten each session)
-- Done: T1-T6. T6: fixtures in Go (waves 1, 2a, 2b); make check, sanitize and tsan green at 9249ed2.
-- T7 done (step 1: warning[gbc-syntax], -gbc-syntax). Decision needed (human): step 2, the warning becoming an error, and when.
-- T8 in progress: docs rewrite (two worktree agents: user-facing docs; design-doc examples).
-- Open for a planning session (candidates for directives or inference, docs/limitations.md): consuming value receivers (//gbc:recv own), function types with borrowed parameters/results, //gbc:borrows and //gbc:result on generics, borrows of map entries, reference variables declared before assignment, guards held across statements, a pointer into a package-level variable returned; GBC-syntax pkgs run harness for pkgs/run/ownership; import errors without position in Go input. Fail files went from 100 to 118 by splitting (annotations conserved): confirm this meets "fixture counts unchanged".
+- All tasks T1-T8 done (2026-12-04). Implementation complete; next: close-out in a planning session.
+- Decisions needed (human), for the close-out or a later plan:
+  1. T7 step 2: when untagged GBC syntax becomes an error.
+  2. T6 "fixture counts unchanged": met for annotations (756) and run/sched/pkgs counts; fail files went 100 -> 118 by splitting GBC-syntax-rule parts into gbcsyntax (confirm).
+  3. Directive candidates found by T6/T8 (docs/limitations.md): sharing a captured variable between closures (now rejected, no directive), consuming value receivers (//gbc:recv own), function types with borrowed parameters/results, //gbc:borrows and //gbc:result on generics, borrows of map entries, reference variables declared before assignment, guards held across statements.
+  4. Bugs left for maintenance (progress/maintenance.md, 2026-12-04 entries): //gbc:move silently ignored on a ref parameter, gbc run cannot pass program arguments, Go-input messages suggesting GBC syntax, and others.
+- Doc-example verification scripts (T8) are in the session scratchpad only (t8a/check.py, t8b/check.sh): not kept in the repo.
 
 ## Decisions needed (human)
 1. Approve, change or reject P1-P8. T2 is one sub-task per approved directive, as in M48.
@@ -45,3 +48,4 @@
 - T6 wave 1 (worktree agent; cherry-picked 61a70f0, 3043ca4, dbcaef5, 4f5a812): harness on gosrc.Compile, gbcsyntax tree, plain-Go fixtures through the Go path, 12 fail fixtures re-baselined (P8). The agent had re-labelled the 48 annotations `translate` (the shown category); d00bf27 keeps the checker's category as an unprinted cause and restores move/borrow/send/type, so the fixtures still assert categories (requirements: "Assert the expected diagnostic category").
 - T6 waves 2a (run, worktree agent) and 2b (fail, worktree agent) cherry-picked (b09b2f9..141649b, 3d0ad93-equivalents up to 3687dff); conflicts in 0040/limitations/testing.md and gobuild_test.go resolved; SHAs cited in 0040 remapped to this branch. make check at d00bf27 had timed out (driver at 30m under load 19); at 9249ed2 with the machine quiet: green, driver 616s. T6 done.
 - T7 (c06d85d): deprecation warning for GBC syntax outside gbc-tagged files, silenced by -gbc-syntax; make check green. Step 2 left to the human.
+- T8 (two worktree agents, cherry-picked): user-facing docs (README, directives.md, gbc_vs_go.md, gbc_vs_rust.md, 0001) and design docs 0002-0042 in Go + directives; 59 + 99 examples verified. The verification found a silent miscompilation (escaping closures and goroutine literals copied captured variables Go shares), fixed by rejecting it (df3736b, 338581a); plus d2025ec, 8a61038, 3b44a29/a6866c2. make check, sanitize and tsan green at ae040d5.
