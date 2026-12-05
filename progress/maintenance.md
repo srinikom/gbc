@@ -212,3 +212,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-04: advice for sort.Sort(byAge(people)) (human, M53 close-out: leave the conversion to M57, clearer error)
 - `byAge(people)` with `people` a `[]P` moves `people`; the error suggested `//gbc:clone`, which sorts a copy and leaves `people` unsorted (Go sorts it). The advice for a move into a conversion to a named type with the same underlying type now says to declare the variable with the named type (`namedConversionAt`, internal/translate/translate.go); the suggested program matches `go run`. Regression: testdata/translate/fail/named_conversion_move.go (fails before the change). The conversion itself is an open question of plans/queued/M57-consuming-receivers.md.
+
+### 2026-12-04: README said untagged GBC syntax is never an error
+- README's escape-hatch section said making untagged GBC syntax an error "is a later decision"; since 215784c `-strict` makes it an error (only the default is later). Doc fix; the behaviour's test is TestGBCSyntaxStrict (internal/gosrc).

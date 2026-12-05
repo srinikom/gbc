@@ -718,7 +718,9 @@ does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
   main.go:5:15: warning[gbc-syntax]: GBC syntax (ref) outside a //go:build gbc file is deprecated: write the file in Go with //gbc: directives (docs/directives.md), or tag it //go:build gbc beside a //go:build !gbc Go twin; -gbc-syntax silences this warning
   ```
 
-  Making it an error is a later decision (M53 T7, step 2). The standard
+  With `-strict` it is an error instead (`error[gbc-syntax]`; M53 T7
+  step 2), and `-gbc-syntax` allows it; making the error the default is
+  a later decision, once the directive gaps close. The standard
   library keeps GBC-syntax files where conversion was not possible
   (`maps`, `context`, `bufio`, the runtime-facing packages), and the
   checker's own tests of the dialect are in `testdata/gbcsyntax`.
