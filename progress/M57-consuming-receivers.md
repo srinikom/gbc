@@ -43,3 +43,4 @@
 - T2: lendconv.go; run (gocompat, with a recovered panic in Less), translate and translate/fail fixtures.
 - T3: //gbc:recv own (directive, pins, moving calls, interface wording, advice); run, drop, fail, translate/fail fixtures; two gbcsyntax fixtures converted.
 - T4: owning method values and go of value receivers/closures; run, fail, translate/fail fixtures; conc_scoped converted.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -41,3 +41,4 @@
 
 ### Session: 2026-12-05, implementation (T4)
 - Rescanned gbcsyntax; moved Zero and the generic source-append case to Go, added translate/fail/generic_borrows_storage.go, headers record why the rest stays; Recent (box element of a slice field) added to the map-entry fixtures; README and testing.md.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
