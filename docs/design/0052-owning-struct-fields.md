@@ -1,7 +1,7 @@
 # 0052 — Borrowing structs across functions, maybe-owned fields, definite initialization
 
 Status: accepted (delegated by the human, 2026-12-05); decisions 1-3
-implemented (M68 T1, T2). Plan:
+and 4a implemented (M68 T1-T3). Plan:
 M68-owning-struct-fields. Amends 0025 (translator lifetimes: decision 5's
 rejections of functions, boxes, zero values, unset fields and fields that
 both own and borrow), 0049 (per-field lifetimes: boxes hold positions) and
@@ -330,3 +330,25 @@ var g io.Reader = r                              // r io.Reader[a]: error[type]:
   data is rejected with its own message instead of crashing the
   translator ("is declared from another type ...; a borrowing struct
   needs its own field list").
+
+## Implementation notes (M68 T3)
+
+* `internal/translate/hoiststores.go`: an owning store (`make`, a
+  literal, `new`, `&T{...}`) into a field of a borrowing struct is
+  hoisted when it is an element of a literal that initializes a local
+  (`x := S{...}`, `x := &S{...}`) whose every use is `x.f`, `x.M()` or a
+  call argument outside closures, `go` and `defer`, the value calls
+  nothing but `make`/`new`/`len`/`cap` and conversions, and the elements
+  before it call nothing (hoisting evaluates the value first). It is
+  hoisted only when the field also stores borrowed data; otherwise the
+  field stays owned. The temporary is declared before the statement,
+  in the same block as `x`: `_t1 := make([]byte, n); d := decoder{buf:
+  mut(_t1[:])}`. The checker verifies that `x` does not outlive it.
+* A parameter stored into a mutview or mut field of a literal is borrowed
+  mutably (a field written through at one construction is a mutview at
+  all of them): `func decode(buf mutview[byte], n int)`.
+* `type S T`, T a non-generic struct of S's file without embedded fields,
+  with no conversion between S and T (or their pointers) written in the
+  package, is written with T's field list (`type encoder[a lifetime]
+  struct { buf mutview[byte, a]; offset int }`); otherwise the T2
+  rejection stands.

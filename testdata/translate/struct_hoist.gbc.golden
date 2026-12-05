@@ -1,0 +1,116 @@
+package main
+
+// Owning stores at constructions that stay local (M68 T3,
+// docs/design/0052-owning-struct-fields.md decision 4a), in the shape of
+// encoding/binary: one decoder is built over a fresh buffer it fills, one
+// over a caller's buffer; the fresh buffer is hoisted into a local the
+// field borrows. encoder is declared from coder, as in encoding/binary,
+// and gets coder's field list.
+
+import (
+	"fmt"
+	"strings"
+)
+
+type decoder[a lifetime] struct {
+	buf    mutview[byte, a]
+	offset int
+}
+
+func (d mut[decoder[a]]) uint16() uint16 {
+	x := uint16(d.buf[d.offset])<<8 | uint16(d.buf[d.offset+1])
+	d.offset += 2
+	return x
+}
+
+func fill(dst mutview[byte], src view[byte]) int { return copy(dst, src) }
+
+// read decodes n big-endian uint16s from r into a fresh buffer.
+func read(r view[byte], n int) []uint16 {
+	_t1 := make([]byte, 2*n)
+	d := decoder{buf: mut(_t1[:])}
+	fill(mut(d.buf[:]), r)
+	var out []uint16
+	for i := 0; i < n; i++ {
+		out = append(out, d.uint16())
+	}
+	return out
+}
+
+// decode decodes from the caller's buffer.
+func decode(buf mutview[byte], n int) (uint16, error) {
+	if len(buf) < 2*n {
+		return 0, fmt.Errorf("short buffer")
+	}
+	d := decoder{buf: mut(buf[:2*n])}
+	var sum uint16
+	for i := 0; i < n; i++ {
+		sum += d.uint16()
+	}
+	return sum, nil
+}
+
+type pair[a lifetime] struct {
+	a mut[[2]int, a]
+	n int
+}
+
+func (p ref[pair[a]]) sum() int { return p.a[0] + p.a[1] + p.n }
+
+// local builds one pair over a fresh array (hoisted) and one over a
+// local array.
+func local() int {
+	_t3 := [2]int{3, 4}
+	p := pair{a: mut(_t3), n: 2}
+	p.a[1] = 5
+	var arr [2]int
+	arr[0] = 7
+	q := pair{a: mut(arr), n: 1}
+	return p.sum() + q.sum()
+}
+
+type coder struct {
+	buf    []byte
+	offset int
+}
+
+type encoder[a lifetime] struct {
+	buf    mutview[byte, a]
+	offset int
+}
+
+func (e mut[encoder[a]]) uint16(x uint16) {
+	e.buf[e.offset] = byte(x >> 8)
+	e.buf[e.offset+1] = byte(x)
+	e.offset += 2
+}
+
+// encode writes into the caller's buffer, or into a fresh one.
+func encode(buf mutview[byte], xs view[uint16]) int {
+	e := encoder{buf: mut(buf[:])}
+	for _, x := range xs {
+		e.uint16(x)
+	}
+	_t4 := make([]byte, 2*len(xs))
+	f := encoder{buf: mut(_t4[:])}
+	for _, x := range xs {
+		f.uint16(x + 1)
+	}
+	return e.offset + int(f.buf[1])
+}
+
+func main() {
+	fmt.Println(read([]byte{0, 1, 1, 0}[:], 2))
+	s, err := decode(mut([]byte(strings.Repeat(&"\x00\x02", 3))[:]), 3)
+	fmt.Println(s, err)
+	fmt.Println(local())
+	out := make([]byte, 4)
+	n := encode(mut(out[:]), []uint16{258, 3}[:])
+	fmt.Println(n, out)
+	for i := 0; i < 2; i++ {
+		_t2 := make([]byte, 2)
+		d := decoder{buf: mut(_t2[:])}
+		d.buf[1] = byte(i)
+		fmt.Println(d.uint16())
+	}
+}

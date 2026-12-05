@@ -44,7 +44,15 @@ tasks:
       - "translate fixture (output equals go run): encoding/binary's shape (one owning and one borrowing construction of a local box, the owned buffer written through the field)"
       - "translate fail fixture: an owning store into an escaping struct stays rejected (until T5) with its message"
       - "survey table after the task (encoding/binary)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/struct_hoist.go (encoding/binary's shape: read builds a local box over make([]byte, n) and fills it through d.buf, decode over the caller's buf[:k]; a pointer field hoisted (&[2]int{...}); a loop construction; type encoder coder written with coder's fields): go test ./internal/translate -run 'TestTranslateRun/struct_hoist|TestTranslateReport/struct_hoist' ok (output equals go run)"
+      - "translate fail fixture testdata/translate/fail/struct_hoist.go: owning stores not hoisted keep \"both owns and borrows\" (a returned struct, a copied local, a call before the owned value) and type S T with a conversion keeps \"declared from another type\": TestTranslateFail ok; borrowing.go and suggest/stored.go now use a returned owned Buf (a local one is hoisted, soundly)"
+      - "survey after T3 (progress table): encoding/binary 88 / 0 (passes the borrowing-struct gate; later gates: float32, reflect setters, sync.Map, io.ByteReader); others unchanged from T2"
+      - "go test ./internal/translate -count=1: the two failures of the first run (struct_hoist report golden, stored.go gofmt stability) fixed and rerun ok (TestTranslateReport, TestTranslateWriteIdempotent, TestTranslateFail); go test ./internal/driver -run 'TestFailFixtures|TestGoCompat|TestRunFixtures|TestPkgRunFixtures|TestPkgFailFixtures' ok (256.1s); go test ./internal/gosrc ok (283.7s); gofmt, go vet clean"
+      - "full make check: coordinator, on merge"
   - id: T4
     description: "Types, IR, borrow checker and codegen: maybe[T, a] and mutmaybe[T, a] (decision 4b): conversion from []T (owned) and view/mutview (borrowed), reads, len, indexing, ranging, re-slicing in both states, writes through mutmaybe only, reads reborrow the field, assignment and destruction free only owned storage, no move-out, not Copy"
     deps: []

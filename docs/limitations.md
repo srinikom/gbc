@@ -317,8 +317,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   pointers or sub-slices into storage translate only in the shapes of
   0025 and 0052 (borrowing structs with one lifetime, passed to and
   returned from functions with elided lifetimes since M68, a `*S` result
-  or local box held as a value used through one variable, not stored in
-  containers; reference results; `&xs[i]`-or-`nil` results
+  or local box held as a value used through one variable, an owned
+  buffer stored only at a construction of a local struct (hoisted into a
+  local, M68), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
   results are rejected (no option type), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of

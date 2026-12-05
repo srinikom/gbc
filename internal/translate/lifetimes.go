@@ -26,6 +26,15 @@ type borrowStruct struct {
 	zeros []*ast.ValueSpec
 	// view fields given the empty view somewhere: gbcNone_S_f is declared
 	empty map[int]bool
+	// owning stores hoisted into a local the field borrows (0052
+	// decision 4a; hoiststores.go)
+	hoists []hoistStore
+}
+
+// hoistStore is an owning value e stored into field fi.
+type hoistStore struct {
+	e  ast.Expr
+	fi int
 }
 
 // lifeResult is a method result that carries the receiver's lifetime.
@@ -43,6 +52,7 @@ func (t *translator) planBorrowStructs() {
 	t.emptyFields = map[*ast.CompositeLit][]int{}
 	t.zeroDecls = map[*ast.ValueSpec]*borrowStruct{}
 	t.defInits = map[*ast.DeclStmt]*defInit{}
+	t.hoisted = map[ast.Expr]bool{}
 	var cands []*borrowStruct
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -415,9 +425,9 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		e  ast.Expr
 		fi int
 	}
-	var owns []owning
+	var owns, hoistable []owning
 	var problems []borrowProblem
-	bs.unset, bs.zeros = nil, nil
+	bs.unset, bs.zeros, bs.hoists = nil, nil, nil
 	add := func(pos token.Pos, slice bool, format string, args ...any) {
 		problems = append(problems, borrowProblem{pos: pos, slice: slice, msg: fmt.Sprintf(format, args...)})
 	}
@@ -437,7 +447,11 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 			}
 			a.borrows = append(a.borrows, v)
 		case storeOwns:
-			owns = append(owns, owning{v, fi})
+			if t.hoistableStore(v, bs) {
+				hoistable = append(hoistable, owning{v, fi})
+			} else {
+				owns = append(owns, owning{v, fi})
+			}
 		}
 	}
 	recvTypes := map[ast.Expr]bool{}
@@ -646,13 +660,24 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		known = known && fi >= 0
 		borrowed[fi] = true
 	}
+	// an owning store at a construction that stays local is hoisted when
+	// its field borrows elsewhere; otherwise it is an ordinary owning store
+	for _, o := range hoistable {
+		if known && borrowed[o.fi] {
+			bs.hoists = append(bs.hoists, hoistStore(o))
+		} else {
+			owns = append(owns, o)
+		}
+	}
 	for _, o := range owns {
 		if known && !borrowed[o.fi] && !slices.Contains(a.ownOnly, o.fi) {
 			a.ownOnly = append(a.ownOnly, o.fi)
 		}
 	}
-	if _, lit := bs.spec.Type.(*ast.StructType); !lit {
-		// type S T: the fields are T's, which cannot name S's lifetime
+	if _, lit := bs.spec.Type.(*ast.StructType); !lit && !t.aliasFieldsOK(bs) {
+		// type S T: S gets T's field list only when T is a struct of the
+		// same file without embedded fields and no conversion between S
+		// and T is written (aliasFieldsOK)
 		problems = append(problems, borrowProblem{pos: bs.spec.Pos(), slice: allSlices,
 			msg: fmt.Sprintf("%s stores borrowed data but is declared from another type (type %s %s); a borrowing struct needs its own field list", name, name, t.srcOf(bs.spec.Type))})
 	}
@@ -1239,7 +1264,13 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 			} else {
 				t.insertAt(ts.Name.End(), "["+t.lifeDecl(obj)+"]")
 			}
-			st := ts.Type.(*ast.StructType)
+			st, lit := ts.Type.(*ast.StructType)
+			if !lit {
+				// type S T: S is written with T's fields (0052, M68 T3)
+				t.replaceNode(ts.Type, t.aliasStructText(bs))
+				t.genEmptyArrays(gd, ts, bs)
+				continue
+			}
 			k := 0
 			for _, fl := range st.Fields.List {
 				n := len(fl.Names)
@@ -1253,21 +1284,7 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 					}
 				}
 				if isB {
-					var w string
-					life := t.fieldLife(obj, k)
-					switch u := t.typeOf(fl.Type).Underlying().(type) {
-					case *types.Slice:
-						w = "view[" + t.gbcType(u.Elem()) + ", " + life + "]"
-						if m == mMutView {
-							w = "mut" + w
-						}
-					case *types.Pointer:
-						w = "ref[" + t.gbcType(u.Elem()) + ", " + life + "]"
-						if m == mMut {
-							w = "mut[" + t.gbcType(u.Elem()) + ", " + life + "]"
-						}
-					}
-					t.replaceNode(fl.Type, w)
+					t.replaceNode(fl.Type, t.borrowFieldType(bs, k, m, t.typeOf(fl.Type)))
 				}
 				k += n
 			}
@@ -1276,6 +1293,7 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 	}
 	t.genZeroFields(f)
 	t.genValueVars(f)
+	t.genHoists(f)
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CompositeLit:
@@ -1313,6 +1331,9 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 // adaptStore makes a value stored into a borrowing field a view of the
 // right mutability.
 func (t *translator) adaptStore(v ast.Expr, m mode) {
+	if t.adaptHoistedStore(v, m) {
+		return
+	}
 	if m == mRef || m == mMut {
 		if u, ok := unparen(v).(*ast.UnaryExpr); ok && u.Op == token.AND && m == mMut {
 			t.replaceRange(u.Pos(), u.X.Pos(), "mut(")

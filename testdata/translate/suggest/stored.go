@@ -10,7 +10,10 @@ type Buf struct{ data []byte }
 
 func main() {
 	src := []byte("hello world")
-	own := Buf{data: make([]byte, 4)}
+	own := newBuf()
 	bor := Buf{data: src[2:]} // CANNOT "add //gbc:clone above line 14 to copy the stored slices"
 	fmt.Println(len(own.data), len(bor.data), len(src))
 }
+
+// newBuf returns the owned Buf: not hoisted (0052 decision 4a).
+func newBuf() Buf { return Buf{data: make([]byte, 4)} }

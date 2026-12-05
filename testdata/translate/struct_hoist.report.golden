@@ -1,0 +1,16 @@
+GBC decisions:
+  struct_hoist.go:15: type decoder[a lifetime] struct { buf mutview[byte, a]; offset int }
+  struct_hoist.go:20: func (d mut[decoder[a]]) uint16() uint16
+  struct_hoist.go:26: func fill(dst mutview[byte], src view[byte]) int
+  struct_hoist.go:29: func read(r view[byte], n int) []uint16
+  struct_hoist.go:40: func decode(buf mutview[byte], n int) (uint16, error)
+  struct_hoist.go:52: type pair[a lifetime] struct { a mut[[2]int, a]; n int }
+  struct_hoist.go:57: func (p ref[pair[a]]) sum() int
+  struct_hoist.go:61: func local() int
+  struct_hoist.go:70: type coder struct { buf []byte; offset int }
+  struct_hoist.go:75: type encoder[a lifetime] struct { buf mutview[byte, a]; offset int }
+  struct_hoist.go:77: func (e mut[encoder[a]]) uint16(x uint16)
+  struct_hoist.go:84: func encode(buf mutview[byte], xs view[uint16]) int
+  struct_hoist.go:96: func main()
+
+ok: translates with no directives needed

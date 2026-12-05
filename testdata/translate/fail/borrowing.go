@@ -41,7 +41,7 @@ func main() {
 	src := []byte("hello world")
 	nums := []int{1, 2, 3}
 
-	own := Buf{data: make([]byte, 4)}
+	own := newBuf()
 	bor := Buf{data: src[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 45"
 	fmt.Println(len(own.data), len(bor.data))
 
@@ -81,3 +81,6 @@ func main() {
 	ps := Parser{lx: &lx}
 	fmt.Println(len(ps.lx.src))
 }
+
+// newBuf returns the owned Buf: not hoisted (0052 decision 4a).
+func newBuf() Buf { return Buf{data: make([]byte, 4)} }

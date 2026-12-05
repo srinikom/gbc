@@ -561,10 +561,16 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 	case *ast.ValueSpec, *ast.ReturnStmt:
 		return escape()
 	case *ast.CompositeLit:
+		if t.mutFieldStore(n) {
+			return effMut // the field writes through n's elements or pointee
+		}
 		return escape()
 	case *ast.KeyValueExpr:
 		if p.Value == n {
 			if _, ok := t.parent[p].(*ast.CompositeLit); ok {
+				if t.mutFieldStore(n) {
+					return effMut
+				}
 				return escape()
 			}
 		}
@@ -1626,4 +1632,34 @@ func (t *translator) planIterRange(r *ast.RangeStmt) bool {
 	}
 	t.borrowed[v] = mRef
 	return true
+}
+
+// mutFieldStore reports whether n is stored into a mutview or mut field
+// of a borrowing struct literal (S{f: p[a:b]}): the field writes through
+// n, so n's variable is borrowed mutably (0052 decision 4a: a field
+// written through at one construction is a mutview at every one).
+func (t *translator) mutFieldStore(n ast.Expr) bool {
+	if t.borrowStructs == nil {
+		return false
+	}
+	var cl *ast.CompositeLit
+	switch p := t.parent[n].(type) {
+	case *ast.KeyValueExpr:
+		cl, _ = t.parent[p].(*ast.CompositeLit)
+	case *ast.CompositeLit:
+		cl = p
+	}
+	if cl == nil {
+		return false
+	}
+	nt, ok := t.typeOf(cl).(*types.Named)
+	if !ok {
+		return false
+	}
+	bs := t.borrowStructs[nt.Obj()]
+	if bs == nil {
+		return false
+	}
+	m := bs.fields[t.storeField(n, bs)]
+	return m == mMutView || m == mMut
 }
