@@ -39,7 +39,14 @@ tasks:
       - "Go unit tests of the parsing (last entry wins, entries without =, # bisect suffix, empty) and of Name/Undocumented/String/panics"
       - "a GBC end-to-end test reads settings through a library package with GODEBUG unset, set, and with repeated entries; output equals the Go-side expectation"
       - "make sanitize for that test; docs/limitations.md records the divergences (no go.mod defaults, Setenv ignored, no bisect, no metrics)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/internal/godebugs/table.go: Go's table; Lookup (a pointer into All, rejected as a global mutation) is //gbc:unsupported. stdlib/gosrc/internal/godebug: Go's API reimplemented; $GODEBUG read once into a package-level string through the extern getenv (env_gbc.go; runtime/gbc_std.h gbc_std_internal_godebug_getenv = the runtime's os.Getenv; Go twin env.go uses os.Getenv)"
+      - "Go tests (go test ./stdlib/gosrc/internal/godebug ok): TestLookup (16 cases: last entry wins, entries without =, values containing =, # suffix, empty name, stray commas), TestSetting, TestInfo (listed/opaque), TestPanics (Value of an unlisted name, IncNonDefault of unlisted and opaque settings, # names exempt)"
+      - "TestInternalGodebug (lands with T4's commit): a GBC program reads settings through the lowered library package gbcprobe with GODEBUG unset, empty, 'panicnil=1,http2client=0', 'panicnil=1,panicnil=2', 'http2client=0#abc,junk,=x,fips140=off,panicnil=a=b'; outputs equal the expected Go semantics (a mutated expectation fails); TestInternalGodebugPanics: Go's panic text for an unlisted setting. make sanitize RUN='TestInternal|...' ok"
+      - "docs/limitations.md (with T4's commit) and the 0014 amendment record the divergences. Full make check: coordinator, on merge"
   - id: T4
     description: "internal/saferio (Go's source; ReadDataAt Go-only, SliceCap unsupported) and the crypto switches: crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only"
     deps: [T3]

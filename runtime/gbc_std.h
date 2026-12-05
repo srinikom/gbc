@@ -776,6 +776,9 @@ static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return g
 static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sysClose(fd); }
 static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }
+/* internal/godebug (stdlib/_src/internal/godebug/env_gbc.go): $GODEBUG,
+ * read once at start-up; an owned string */
+static inline gbc_string gbc_std_internal_godebug_getenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline int64_t gbc_std_time_monoStart(void) { return gbc_time_startnano(); }
 /* context keys (stdlib/_src/context): borrowed any values, compared like
  * Go's == for the dynamic types GBC compares (basic types, empty structs) */
