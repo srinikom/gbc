@@ -9,8 +9,9 @@ system than Rust's. Most of the differences come from that trade.
 
 The GBC types named below (`ref[T]`, `mut[T]`, `view[T]`, `rc[T]`, ...)
 are what gbc infers, as `gbc translate` and `-explain` print them. They
-are written by hand only in the escape-hatch dialect (README.md, "GBC
-syntax: the escape-hatch dialect").
+are written by hand only in the escape-hatch dialect (`docs/gbc-syntax.md`).
+Both layers are mapped to Rust below: "Directives in Rust terms" and
+"The escape-hatch dialect in Rust terms".
 
 ## Where it matches Rust
 
@@ -27,6 +28,56 @@ syntax: the escape-hatch dialect").
 | Locks | `Mutex<T>` owns its data | a `sync.Mutex` or `sync.RWMutex` field owns the fields it guards (inferred from the lock regions, or `//gbc:guards`); the guard unlocks when dropped (`0011-sync.md`) |
 | Thread safety | `Send` / `Sync` | the same idea, inferred from types (not user-declared traits) |
 | Scoped threads | `thread::scope` | goroutines scoped by a `sync.WaitGroup` (`wg.Go`, or `wg.Add`/`go`/`wg.Done`) may borrow until `wg.Wait()` (`0010-concurrency.md`) |
+
+## Directives in Rust terms
+
+Where Rust writes an ownership decision in the type or the expression,
+Go code states it with a `//gbc:` comment, and only where gbc cannot
+infer it (`docs/directives.md`):
+
+| Directive | Rust equivalent |
+|---|---|
+| `//gbc:param x=ref\|mut\|own`, `//gbc:recv ref\|mut` | choosing `&T`, `&mut T` or `T` in a signature (`&self`, `&mut self`) |
+| `//gbc:result borrows(x)` | a lifetime tying the result to one argument: `fn f<'a>(x: &'a T, y: &U) -> &'a V` |
+| `//gbc:borrows` on a struct | a struct with a lifetime: `struct Tok<'a> { rest: &'a [u8] }` |
+| `//gbc:mut` on an interface method | a trait method taking `&mut self` |
+| `//gbc:clone` on a statement | `.clone()` |
+| `//gbc:take` on a statement | `std::mem::take` |
+| `//gbc:move` on a statement | a move (Rust's default for non-`Copy` values) |
+| `//gbc:shared` on a type | `Rc<RefCell<T>>` |
+| `//gbc:shared sync` on a type | `Arc<Mutex<T>>` |
+| `//gbc:weak` on a field | `Weak<RefCell<T>>` |
+| `//gbc:guards f g` on a `sync.Mutex` field | `Mutex<struct { f, g }>`: the lock owns the data |
+| `//gbc:drop`, `//gbc:closer` | `impl Drop` |
+| `//gbc:unsupported "why"` | no equivalent: the function is not compiled, and reaching it is an error with the reason |
+
+## The escape-hatch dialect in Rust terms
+
+What no directive expresses is written in GBC syntax in a
+`//go:build gbc` file beside a `//go:build !gbc` Go twin (format under
+"Escape hatches" below; reference `docs/gbc-syntax.md`). Its forms are
+close to Rust's:
+
+| GBC syntax | Rust |
+|---|---|
+| `ref[T]`, `mut[T]` | `&T`, `&mut T` |
+| `view[T]`, `mutview[T]` | `&[T]`, `&mut [T]` |
+| `*T` (owning, nil-able box) | `Option<Box<T>>` |
+| `ref[T, a]`, `func F[a lifetime](...)`, `type S[a lifetime] struct{...}` | `&'a T`, `fn f<'a>(...)`, `struct S<'a>` |
+| `&x`, `mut(x)`, `s[a:b]`, `mut(s[a:b])` | `&x`, `&mut x`, `&s[a..b]`, `&mut s[a..b]` |
+| `split(v, i)` | `split_at_mut(i)` |
+| `clone(x)`, `take(x)` | `x.clone()`, `std::mem::take(&mut x)` |
+| `func(P) R` (borrowing closure), `*func(P) R` made with `&func(...) {...}` (owning) | `&mut dyn FnMut(P) -> R`, `Box<dyn FnMut(P) -> R>` |
+| `rc[T]`, `cell[T]`, `weak[T]`, `arc[T]` | `Rc<T>`, `RefCell<T>`, `Weak<T>`, `Arc<T>` |
+| `mutex[T]`, `rwmutex[T]`, `g := m.Lock()` | `Mutex<T>`, `RwLock<T>`, a guard |
+| `func (r ref[T]) M()`, `func (r mut[T]) M()`, `func (v T) M()` | `&self`, `&mut self`, `self` |
+| `func (x mut[T]) Drop()` | `impl Drop for T` |
+| `[T copyable]`, `[T any]` | `T: Copy`, an unbounded `T` (may own resources, moves) |
+| `cloneable` (in an interface) | a `Clone` bound on a trait object |
+
+Unlike Rust, there are no references as type arguments (`Vec<&'a T>`),
+no `Option`/`Result` enums and no traits; a borrowing struct has one
+lifetime (two are queued as M55).
 
 ## Where it differs
 
@@ -112,10 +163,43 @@ anywhere a lifetime allows.
 
 * Rust has `unsafe` and FFI.
 * GBC rejects `unsafe`, cgo, reflection and finalizers with a
-  diagnostic; the C runtime is the only trusted code. Its escape hatch
-  is the GBC-syntax dialect in `//go:build gbc` files beside a Go twin,
-  for what no directive expresses. That dialect is still fully checked:
-  it is a way to write more borrows, not fewer checks.
+  diagnostic; the C runtime is the only trusted code (`//gbc:unsupported`
+  marks a function that uses them, so it is not compiled).
+* Its escape hatch is the GBC-syntax dialect, for what no directive
+  expresses. That dialect is still fully checked: it is a way to write
+  more borrows, not fewer checks. The format is a pair of files in one
+  package: the GBC version, tagged `//go:build gbc`, which gbc compiles,
+  and a Go twin tagged `//go:build !gbc`, which `go` compiles:
+
+  ```go
+  //go:build gbc
+
+  package main
+
+  func each(items mutview[Item], f func(it mut[Item])) { // like &mut [Item], &mut dyn FnMut(&mut Item)
+  	for i := range items {
+  		f(mut(items[i]))
+  	}
+  }
+  ```
+
+  ```go
+  //go:build !gbc
+
+  package main
+
+  func forEach(items []Item, f func(it *Item)) {
+  	for i := range items {
+  		f(&items[i])
+  	}
+  }
+  ```
+
+  A function declared in both files must declare, in the gbc file, the
+  signature its Go twin lowers to; `gbc vet` checks that each pair
+  exports the same API. GBC syntax outside such a file warns
+  (`-strict`: an error). The full example is `docs/gbc_vs_go.md`
+  section 11 and `docs/gbc-syntax.md` "A twin pair".
 
 ### Implementation and runtime
 

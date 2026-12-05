@@ -121,7 +121,7 @@ A Go package that GBC accepts:
      build flag is needed (review Q4), and `gbc build -explain` lists
      every such site.
   3. *limits*: fixed goroutine stacks, the goroutine count, no
-     preemption (gbc_vs_go.md). Documented, not per-site.
+     preemption (docs/gbc_vs_go.md). Documented, not per-site.
   Anything else is rejected with a diagnostic, never compiled with a
   silently different meaning. This is the translator's existing rule
   ("exact clones only") promoted to a guarantee.
@@ -459,7 +459,7 @@ and skips translation; `gbc build -x` prints `lowering cache hit` or
 cache key), so cold and warm builds produce identical binaries.
 
 **Docs (T13).** README "Compiling Go source" (a quick start whose
-commands and output were run on 2026-12-02), `gbc_vs_go.md` "Compiling
+commands and output were run on 2026-12-02), `docs/gbc_vs_go.md` "Compiling
 Go source directly", `docs/limitations.md` "Go source mode".
 
 **`-explain` (T14).** Errors in Go files show Go only. With

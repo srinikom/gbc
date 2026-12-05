@@ -11,8 +11,11 @@ comment states the decision; the files still build with `go`.
 
 **Not a drop-in Go compiler.** Go code that shares memory in ways one
 owner cannot express is rejected, at its Go line and with the reason.
-[`docs/design/gbc_vs_go.md`](docs/design/gbc_vs_go.md) lists the
-differences, [`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
+[`docs/gbc_vs_go.md`](docs/gbc_vs_go.md) lists the
+differences ([`docs/gbc_vs_rust.md`](docs/gbc_vs_rust.md) compares GBC
+with Rust; [`docs/directives.md`](docs/directives.md) and
+[`docs/gbc-syntax.md`](docs/gbc-syntax.md) are the directive and
+escape-hatch references), [`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
 the rules, and [`docs/design/0040-go-source-mode.md`](docs/design/0040-go-source-mode.md)
 how Go is compiled.
 

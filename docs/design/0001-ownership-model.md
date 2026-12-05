@@ -6,7 +6,7 @@ GBC gives Go programs Rust-style ownership semantics. Programs are
 compiled to C and linked against a tiny runtime with no garbage
 collector. **GBC is not a drop-in Go compiler**: aliasing, owning
 pointers and several library features behave differently, as documented
-below and in `gbc_vs_go.md`.
+below and in `docs/gbc_vs_go.md`.
 
 You write Go (since M53; `0040-go-source-mode.md`). gbc infers, for
 every value, who owns it and where it is borrowed, and lowers the
@@ -216,7 +216,7 @@ been added.
   not see their updates. Borrowing closures (`func`) share variables as in Go.
   (In Go source an escaping function literal becomes an owning closure;
   Go code that would observe the difference, a captured variable changed
-  while other code also uses it, is rejected: `gbc_vs_go.md` section 6.)
+  while other code also uses it, is rejected: `docs/gbc_vs_go.md` section 6.)
 * Owned interface values are made only from boxes (`&T{...}`), never from
   plain values (since M17 booleans, numbers and strings are boxed
   implicitly, 0019); type assertions borrow (`x.(T)` is a `ref[T]`), and

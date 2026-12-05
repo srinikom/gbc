@@ -24,8 +24,10 @@ holds the example. The GBC types in comments (`ref[T]`, `view[T]`, ...)
 are what gbc infers, as `gbc translate` lists them; you don't write
 them.
 
-Related documents: `0001-ownership-model.md` (the rules),
-`gbc_vs_rust.md` (the comparison with Rust).
+Related documents: `docs/directives.md` (every `//gbc:` directive),
+`docs/gbc-syntax.md` (the escape-hatch dialect),
+`design/0001-ownership-model.md` (the rules), `gbc_vs_rust.md` (the
+comparison with Rust). Section 11 covers directives and the escape hatch.
 
 ## At a glance
 
@@ -747,25 +749,108 @@ read is lent, a result is owned).
 
 ## 11. Directives, `gbc translate` and the escape hatch
 
+There are two ways to tell gbc what it cannot infer: `//gbc:`
+directives in ordinary Go files (the normal way), and GBC syntax in a
+gbc-tagged twin file (the escape hatch, for what no directive
+expresses).
+
+### Directives
+
+A directive is a comment on its own line above the declaration, field
+or statement it applies to (or trailing on that line), so `go` ignores
+it and the file still builds with Go. The full list, with an example
+each, is `docs/directives.md`:
+
+| Go code that gbc rejects or cannot decide | Directive | Section |
+|---|---|---|
+| two names use one slice, map or pointer | `//gbc:clone` on the statement (copy), or `//gbc:shared` on the type (`rc[cell[T]]`) | 1, 3 |
+| a field or element moved out while its container lives on | `//gbc:take` (leaves the zero value) | 1 |
+| a value Go would copy should move | `//gbc:move` | 1 |
+| exported API whose modes must not follow the body | `//gbc:param x=MODE`, `//gbc:recv ref\|mut` | 2 |
+| a result pointing into an argument | `//gbc:result borrows(x)` | 2 |
+| a struct holding a sub-slice or pointer of its input | `//gbc:borrows` | 3 |
+| back pointers (parent, prev) | `//gbc:weak` on the field | 2 |
+| an interface implemented by mutating methods in other packages | `//gbc:mut` on the interface method | 5 |
+| values shared between goroutines | `//gbc:shared sync` (`arc[mutex[T]]`) | 8 |
+| which fields a mutex protects | `//gbc:guards f g` on the `sync.Mutex` field | 8 |
+| a `Close` that must run on every path, or a `Drop` method | `//gbc:closer`, `//gbc:drop` | 7 |
+| code that uses `reflect`, `unsafe` or cgo | `//gbc:unsupported "why"` | 9 |
+
+A directive that changes behaviour from Go (`clone`, `take`, `shared`,
+`weak`, `closer`, `drop`) is listed by `gbc build -explain` as
+`note[divergence]`; one that changes nothing is a warning
+(`-strict`: an error). For code you cannot edit (dependencies), the
+same directives go in the main module's `gbc.hints` file.
+
 `gbc translate` reports what gbc decides for each function and type,
-and every `//gbc:` directive the package needs, with the line to put it
-above; `-w` inserts them, `-pin` also pins the inferred modes of
-exported API, and `-emit-gbc` prints the GBC translation, for
-inspection (`0040-go-source-mode.md` decision 7,
-`docs/directives.md`). The directives that change behaviour (`clone`,
-`take`, `shared`, `weak`, `closer`, `drop`) are listed by `gbc build
--explain` as `note[divergence]`.
+and every directive the package needs, with the line to put it above;
+`-w` inserts them, `-pin` also pins the inferred modes of exported API,
+and `-emit-gbc` prints the GBC translation, for inspection
+(`0040-go-source-mode.md` decision 7).
+
+### The escape hatch: a gbc-tagged twin
 
 What no directive expresses is written in GBC syntax, in a file tagged
-`//go:build gbc` beside a `//go:build !gbc` Go twin that `go`
-compiles instead (README.md, "GBC syntax: the escape-hatch dialect").
-That covers today: function types with borrowed parameters or results,
-methods that consume their receiver, borrows on generic functions and
-types, `rwmutex` values shared through `arc`, borrows of map entries,
-`cloneable` interfaces and structs with two independent lifetimes
-(`docs/limitations.md`). GBC syntax outside such a file still compiles,
-with a deprecation warning (`warning[gbc-syntax]`, silenced by
-`-gbc-syntax`).
+`//go:build gbc` beside a `//go:build !gbc` Go twin that `go` compiles
+instead. The syntax is documented in `docs/gbc-syntax.md` (every type,
+built-in and constraint, with its Go equivalent and tested examples).
+For example, no directive gives a function type a borrowed parameter:
+
+```go
+//go:build gbc
+
+package main
+
+// each lends f every item in turn: GBC syntax.
+func each(items mutview[Item], f func(it mut[Item])) {
+	for i := range items {
+		f(mut(items[i]))
+	}
+}
+
+func Restock(items mutview[Item], n int) {
+	each(items, func(it mut[Item]) { it.Qty += n })
+}
+```
+
+```go
+//go:build !gbc
+
+package main
+
+func forEach(items []Item, f func(it *Item)) {
+	for i := range items {
+		f(&items[i])
+	}
+}
+
+func Restock(items []Item, n int) {
+	forEach(items, func(it *Item) { it.Qty += n })
+}
+```
+
+The rest of the package (`Item`, the callers of `Restock`) is ordinary
+Go in untagged files; `gbc run .` and `go run .` both print
+`[{bolt 13} {nut 15}]`. The rules:
+
+* A function declared in both files declares, in the gbc file, the
+  signature its Go twin lowers to (`Restock(items mutview[Item], n
+  int)`); a mismatch is reported at the Go declaration with both
+  signatures. `gbc vet ./...` checks that each pair exports the same
+  API.
+* For a dependency, the twin goes in a fork of the module, used through
+  `replace` in `go.mod`.
+* GBC syntax outside a gbc-tagged file still compiles, with
+  `warning[gbc-syntax]`; `-strict` makes it an error, `-gbc-syntax`
+  silences it.
+
+What needs the escape hatch today: function types with borrowed
+parameters or results, methods that consume their receiver, borrows on
+generic functions and types, `rwmutex` values shared through `arc`,
+borrows of map entries, `cloneable` interfaces, reference variables
+declared before they are assigned, guards held across statements, and
+structs with two independent lifetimes (`docs/limitations.md`). Each is
+queued as a directive (plans M55-M60).
 
 ## 12. Runtime, tooling and performance
 
