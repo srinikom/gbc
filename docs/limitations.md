@@ -104,7 +104,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   not data of `s`.
 
   Found verifying the design docs' examples (M53 T8), not fixed:
-  * `[]int(nil)` is rejected ("use of untyped nil");
+  * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
+    is rejected; the zero value (`var c chan int`) is a nil channel;
   * value receivers on a named slice type (`func (s byAge) Len() int`,
     Go's `sort.Sort` idiom) lower to `view[...]` receivers, which GBC
     rejects; pointer receivers work;

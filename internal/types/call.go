@@ -360,7 +360,9 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 	if IsUntyped(x.Type) {
 		if IsString(tu) && IsInteger(x.Type) {
 			x = c.convert(a, x, TInt32)
-		} else if IsNumeric(tu) && IsNumeric(x.Type) || IsString(tu) && IsString(x.Type) {
+		} else if IsNumeric(tu) && IsNumeric(x.Type) || IsString(tu) && IsString(x.Type) || x.Type == TUNil {
+			// T(nil) is nil of T where nil may be assigned to T (Go's
+			// conversion of nil to a slice, map, box or func type)
 			x = c.convert(a, x, t)
 		} else {
 			x = c.defaultType(a, x)
