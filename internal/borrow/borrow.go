@@ -19,6 +19,7 @@
 package borrow
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"sort"
@@ -270,6 +271,99 @@ func (c *funcChecker) run() {
 	live := c.liveness()
 	c.borrowAnalysis(live)
 	c.checkSpawnEnvs()
+	c.checkSyncConvs()
+}
+
+// checkSyncConvs checks the function values converted to a thread-safe
+// function type func(sync, ...) (0048 decision 3d): a function literal
+// (MakeClosure.Sync) or a local variable bound once to one or to a named
+// function (Func.SyncChecks). Several goroutines may call the result at
+// once, so the closure must capture nothing exclusively (it never
+// assigns, mut-borrows, takes or exclusively calls a captured variable),
+// every captured place must be thread-safe (the predicate wg.Go literals
+// use, 0011, with 0051's rule for places reached through a borrowed
+// interface), and every captured function value must itself be known and
+// checked the same way, a named function, or thread-safe.
+func (c *funcChecker) checkSyncConvs() {
+	for _, b := range c.fn.Blocks {
+		for _, s := range b.Stmts {
+			as, ok := s.(*ir.Assign)
+			if !ok {
+				continue
+			}
+			if mc, ok := as.Src.(*ir.MakeClosure); ok && mc.Sync && !mc.Owned {
+				if why := c.syncEnvWhy(mc, map[*ir.MakeClosure]bool{}); why != "" {
+					c.errorf(mc.Pos, diag.Send, "cannot use this function literal as a thread-safe func (%s): %s", syncTypeOf(mc.Type), why)
+				}
+			}
+		}
+	}
+	for _, sc := range c.fn.SyncChecks {
+		q := sc.Place
+		l := c.fn.Locals[q.Local]
+		t := c.fn.PlaceType(q)
+		var why string
+		switch {
+		case len(q.Proj) == 0 && l.NoEnv:
+		case len(q.Proj) == 0 && l.Closure != nil:
+			why = c.syncEnvWhy(l.Closure, map[*ir.MakeClosure]bool{})
+		default:
+			why = "its captures are not known here, so it may not be safe to call from several goroutines (only a local bound once to a function literal or a named function can be converted)"
+		}
+		if why != "" {
+			c.errorf(sc.Pos, diag.Send, "cannot use %s (type %s) as a thread-safe func (%s): %s", c.placeName(q), t, syncTypeOf(t), why)
+		}
+	}
+}
+
+// syncTypeOf spells the thread-safe form of function type t.
+func syncTypeOf(t *types.Type) string {
+	if t == nil || t.Kind != types.Fn {
+		return "func(sync, ...)"
+	}
+	if t.SyncMark {
+		return t.String()
+	}
+	u := *t
+	u.SyncMark = true
+	return u.String()
+}
+
+// syncEnvWhy explains why the borrowing closure env cannot be called from
+// several goroutines at once, or returns "".
+func (c *funcChecker) syncEnvWhy(env *ir.MakeClosure, seen map[*ir.MakeClosure]bool) string {
+	if seen[env] {
+		return ""
+	}
+	seen[env] = true
+	for i, q := range env.Places {
+		t := c.fn.PlaceType(q)
+		if env.Mut[i] {
+			if types.IsFunc(t) {
+				return fmt.Sprintf("it calls %s, which is not thread-safe (its calls may update what it captures)", c.placeName(q))
+			}
+			return fmt.Sprintf("it changes %s, which the goroutines calling it would share (use a mutex or an atomic)", c.placeName(q))
+		}
+		if pq, ok := ifaceRefPrefix(c.fn, q); ok {
+			q, t = pq, c.fn.PlaceType(pq)
+		}
+		if !types.ThreadSafe(t) {
+			return fmt.Sprintf("it captures %s (type %s): %s", c.placeName(q), t, types.NotSyncWhy(t))
+		}
+		if ut := types.Under(t); ut != nil && ut.Kind == types.Fn && !ut.SyncMark {
+			l := c.fn.Locals[q.Local]
+			switch {
+			case len(q.Proj) == 0 && l.NoEnv:
+			case len(q.Proj) == 0 && l.Closure != nil:
+				if why := c.syncEnvWhy(l.Closure, seen); why != "" {
+					return fmt.Sprintf("it calls %s, and %s", c.placeName(q), why)
+				}
+			default:
+				return fmt.Sprintf("it calls %s (type %s), whose captures are not known here", c.placeName(q), t)
+			}
+		}
+	}
+	return ""
 }
 
 // checkSpawnEnvs checks the func values that wg.Go literals capture
@@ -300,6 +394,9 @@ func (c *funcChecker) checkSpawnEnvs() {
 			fnPlace := func(name string, q ir.Place) {
 				l := c.fn.Locals[q.Local]
 				switch {
+				case c.fn.PlaceType(q).SyncMark:
+					// a thread-safe function value: its captures were
+					// checked where it was made (0048 decision 3b)
 				case len(q.Proj) == 0 && l.Closure != nil:
 					walk(name, l.Closure)
 				case len(q.Proj) == 0 && l.NoEnv:
@@ -423,7 +520,11 @@ func rvalueAccesses(rv ir.Rvalue, pos token.Pos, out []access) []access {
 			out = operandAccess(a, pos, out)
 		}
 	case *ir.FnBorrow:
-		out = append(out, access{place: r.Place, kind: accBorrowMut, pos: pos})
+		k := accBorrowMut
+		if r.Shared {
+			k = accRead // a thread-safe function value (0048)
+		}
+		out = append(out, access{place: r.Place, kind: k, pos: pos})
 	case *ir.CallIface:
 		// A mutating method is an exclusive use of the interface value;
 		// a shared one reads it.
@@ -708,7 +809,7 @@ func (c *funcChecker) collectLoans() {
 				case *ir.MapRef:
 					add(r.Map, r.Mut, r.Pos)
 				case *ir.FnBorrow:
-					add(r.Place, true, r.Pos)
+					add(r.Place, !r.Shared, r.Pos)
 					c.loans[len(c.loans)-1].callee = true
 				case *ir.MakeClosure:
 					if !r.Owned {

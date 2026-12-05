@@ -455,6 +455,10 @@ type Info struct {
 	Main       *Func
 	// Packages of the program in initialization order (main last).
 	Packages []*Package
+	// SyncConvs: function literals and local variables converted to a
+	// thread-safe function type func(sync, ...) (0048 decision 3d); the
+	// borrow checker checks their environments.
+	SyncConvs map[ast.Expr]bool
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).

@@ -1148,6 +1148,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own
 	}
+	if t.Kind == Fn && t.SyncMark && (tv.Type.Kind == Fn || tv.Type.Kind == OwnFn) && SameSignature(tv.Type, t) {
+		return c.syncConv(e, tv, t, ctx)
+	}
 	if handled, ok := c.ifaceAssignable(e, tv.Type, t, ctx); handled {
 		return ok
 	}
@@ -1188,6 +1191,50 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	return false
 }
 
+// syncConv checks the conversion of a function value e of type func(P) R
+// (or *func(P) R) to the thread-safe func(sync, P) R (0048 decision 3d).
+// Only values whose environment can be inspected convert: a function
+// literal or a local variable (the borrow checker checks the closure it
+// is bound to, which must be known), a named function (no environment),
+// or a method value borrowing a thread-safe receiver shared.
+func (c *checker) syncConv(e ast.Expr, tv TV, t *Type, ctx string) bool {
+	if tv.Type.Kind == OwnFn {
+		c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: an owning closure may update its environment on every call, so it cannot be called from several goroutines (pass a function literal, a named function or a thread-safe func)", exprStr(e), tv.Type, t, ctx)
+		return false
+	}
+	switch x := unparen(e).(type) {
+	case *ast.FuncLit:
+		c.info.SyncConvs[x] = true
+		return true
+	case *ast.Ident:
+		if c.IsFuncName(x) {
+			return true
+		}
+		if v, ok := c.info.Uses[x].(*Var); ok && tv.Mode == Variable && !v.Global {
+			c.info.SyncConvs[x] = true
+			return true
+		}
+	case *ast.SelectorExpr:
+		if c.IsFuncName(x) {
+			return true
+		}
+		if mv := c.info.MethodVals[x]; mv != nil && !mv.Owned {
+			rt := c.info.TypeOf(x.X)
+			switch {
+			case mv.Mut || mv.Func != nil && mv.Func.RecvKind != RecvRef:
+				c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: the method value uses its receiver exclusively, so it cannot be called from several goroutines at once", exprStr(e), tv.Type, t, ctx)
+				return false
+			case rt != nil && !ThreadSafe(rt):
+				c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: its receiver %s (type %s) is not safe to share between goroutines: %s", exprStr(e), tv.Type, t, ctx, exprStr(x.X), rt, NotSyncWhy(rt))
+				return false
+			}
+			return true
+		}
+	}
+	c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: its captures are not known here, so it may not be safe to call from several goroutines (pass a function literal, a named function or a thread-safe func)", exprStr(e), tv.Type, t, ctx)
+	return false
+}
+
 // isValue reports whether tv denotes a value; reports an error otherwise.
 func (c *checker) isValue(e ast.Expr, tv TV) bool {
 	switch tv.Mode {
@@ -1219,7 +1266,9 @@ func (c *checker) isValue(e ast.Expr, tv TV) bool {
 func Coercible(from, to *Type) bool {
 	switch {
 	case from.Kind == OwnFn && to.Kind == Fn:
-		return SameSignature(from, to)
+		return !to.SyncMark && SameSignature(from, to)
+	case from.Kind == Fn && to.Kind == Fn && from.SyncMark && !to.SyncMark:
+		return SameSignature(from, to) // forgets the thread-safety (0048 decision 3c)
 	case from.Kind == MutRef && to.Kind == Ref:
 		return Identical(from.Elem, to.Elem)
 	case from.Kind == MutView && to.Kind == View:

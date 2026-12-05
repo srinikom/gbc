@@ -46,6 +46,9 @@ func (b *builder) bindFunc(dst Place, rv Rvalue) {
 // shared use: e names a variable bound once to a borrowing closure whose
 // captures are all shared.
 func (b *builder) sharedCall(e ast.Expr) bool {
+	if t := b.info.TypeOf(e); t != nil && t.Kind == types.Fn && t.SyncMark {
+		return true // a thread-safe function value (0048 decision 3a)
+	}
 	id, ok := types.Unparen(e).(*ast.Ident)
 	if !ok {
 		return false
@@ -73,6 +76,17 @@ func (p *Program) sharedCallable(v *types.Var) bool {
 		}
 	}
 	return true
+}
+
+// syncCheck records the conversion of the variable e to a thread-safe
+// function type for the borrow checker (0048 decision 3d); the type
+// checker accepted only literals, named functions, method values and
+// local variables, and only variables reach here.
+func (b *builder) syncCheck(e ast.Expr) {
+	if !b.info.SyncConvs[types.Unparen(e)] || b.tv(e).Mode != types.Variable {
+		return
+	}
+	b.fn.SyncChecks = append(b.fn.SyncChecks, SyncCheck{Place: b.place(e), Pos: e.Pos()})
 }
 
 // reassigned reports whether v is assigned, mutably borrowed or taken

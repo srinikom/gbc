@@ -113,6 +113,10 @@ type Type struct {
 	// Variadic marks a function type whose last parameter is ...T; the
 	// parameter's type is view[T] (docs/design/0019-variadics.md).
 	Variadic bool
+	// SyncMark marks a thread-safe borrowing function type func(sync,
+	// P...) R: shared-callable, with Sync captures
+	// (docs/design/0048-func-type-directives.md decision 3).
+	SyncMark bool
 }
 
 // ChanDir is the direction of a channel type.
@@ -559,7 +563,7 @@ func Identical(a, b *Type) bool {
 	case Chan:
 		return a.Dir == b.Dir && Identical(a.Elem, b.Elem)
 	case Fn, OwnFn:
-		return SameSignature(a, b)
+		return a.SyncMark == b.SyncMark && SameSignature(a, b)
 	case Iface:
 		if len(a.Methods) != len(b.Methods) || a.NeedCloneable != b.NeedCloneable {
 			return false
@@ -713,6 +717,9 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return ctor + "[" + t.Elem.str(q) + "]"
 	case Fn, OwnFn:
 		ps := paramStrings(t, q)
+		if t.SyncMark {
+			ps = append([]string{"sync"}, ps...)
+		}
 		s := "func(" + strings.Join(ps, ", ") + ")"
 		if t.Kind == OwnFn {
 			s = "*" + s
@@ -1085,5 +1092,6 @@ func paramStrings(t *Type, q func(*TypeName) string) []string {
 func WithOwned(t *Type, owned bool) *Type {
 	f := NewFunc(t.Params, t.Elem, owned)
 	f.Variadic = t.Variadic
+	f.SyncMark = t.SyncMark
 	return f
 }

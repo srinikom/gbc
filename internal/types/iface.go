@@ -119,18 +119,26 @@ func (c *checker) constraintName(tn *TypeName) bool {
 // splitMutMarker recognizes the mutating-method marker written as the first
 // parameter: M(mut), M(mut, x T) (parsed as names "mut", "x"), M(_ mut, ...).
 func splitMutMarker(fl *ast.FieldList) (bool, *ast.FieldList) {
+	return splitMarker(fl, "mut")
+}
+
+// splitMarker recognizes a marker parameter written first in a parameter
+// list: the mutating-method marker mut, and the thread-safe function
+// type marker sync (func(sync, x T), parsed as names "sync", "x";
+// func(sync, T); func(sync); 0048).
+func splitMarker(fl *ast.FieldList, marker string) (bool, *ast.FieldList) {
 	if fl == nil || len(fl.List) == 0 {
 		return false, fl
 	}
 	first := fl.List[0]
-	isMutIdent := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "mut" }
+	isMutIdent := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == marker }
 	rest := &ast.FieldList{Opening: fl.Opening, Closing: fl.Closing}
 	switch {
 	case len(first.Names) == 0 && isMutIdent(first.Type):
 		rest.List = fl.List[1:]
 	case len(first.Names) == 1 && isMutIdent(first.Type):
 		rest.List = fl.List[1:]
-	case len(first.Names) > 1 && first.Names[0].Name == "mut":
+	case len(first.Names) > 1 && first.Names[0].Name == marker:
 		nf := *first
 		nf.Names = first.Names[1:]
 		rest.List = append([]*ast.Field{&nf}, fl.List[1:]...)

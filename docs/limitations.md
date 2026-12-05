@@ -7,10 +7,14 @@ when a milestone lifts a limitation, update both. Planned work on these
 items: [ROADMAP.md](../ROADMAP.md).
 
 * A `wg.Go` literal can call a `func` value only when it is a local bound
-  once to a function literal (its captures are checked) or a named
-  function: a `func` parameter cannot be called from a goroutine, since
-  there is no type for thread-safe `func` values yet (Rust's `F: Fn +
-  Sync`; queued as M43).
+  once to a function literal (its captures are checked), a named
+  function, or a thread-safe function value: a plain `func` parameter
+  cannot be called from a goroutine. GBC syntax has thread-safe function
+  types `func(sync, ...)` (M58 T1, Rust's `F: Fn + Sync`, 0048); they
+  are borrowing only (no thread-safe owning closures, no Send-only
+  variant), and a `*func`, a call result, a reassigned variable or a
+  `mut`-receiver method value does not convert to one. Go input cannot
+  write them yet (M58 T3).
 * Go source mode (M47, 0040): Go input compiles only where the
   translator can lower it (the translator limits below apply); `-clone`
   and `-rc` are whole-program switches (the `//gbc:` directives are
@@ -607,7 +611,7 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Shared-callable closures are inferred (0032, M37): only a local bound
   once to a borrowing function literal whose captures are all shared can
   be called from several closures or goroutines; there is no type for
-  shared-callable `func` values (M43), so a `func` parameter stays
+  shared-callable `func` values other than the thread-safe `func(sync, ...)` (M58, 0048), so a plain `func` parameter stays
   exclusive. Recursive closures (`var f func(...); f = func(...) {...
   f(...)}`) must be assigned once; self-calls cannot return references,
   be deferred or spawned, and `f` cannot be used as a value inside its

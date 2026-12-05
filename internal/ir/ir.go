@@ -253,6 +253,10 @@ type MakeClosure struct {
 	// owns the block (gbc_fnval.drop), and whoever holds the value
 	// releases it (a func local at the end of its storage).
 	Escape bool
+	// Sync marks a borrowing literal converted to a thread-safe function
+	// type func(sync, ...) (0048 decision 3d): the borrow checker checks
+	// that it captures nothing exclusively and only thread-safe places.
+	Sync bool
 }
 
 // FuncValue is a named function used as a value (no environment).
@@ -275,10 +279,13 @@ type CallValue struct {
 }
 
 // FnBorrow borrows a function value (a func reborrow, or a *func viewed as
-// func) for the lifetime of the result; the borrow is exclusive.
+// func) for the lifetime of the result; the borrow is exclusive, except
+// for a thread-safe function value (Shared, 0048), which is only ever
+// called through shared uses.
 type FnBorrow struct {
-	Place Place
-	Pos   token.Pos
+	Place  Place
+	Pos    token.Pos
+	Shared bool
 }
 
 // Call calls a function or method; for methods Args[0] is the receiver.
@@ -611,6 +618,17 @@ type Func struct {
 	// Captures lists the capture parameters of a lifted function literal
 	// (a prefix of Params, in types.Func.Captures order).
 	Captures []LocalID
+	// SyncChecks: local variables converted to a thread-safe function
+	// type (0048 decision 3d); the borrow checker checks the closure each
+	// is bound to.
+	SyncChecks []SyncCheck
+}
+
+// SyncCheck is a conversion of the function value in Place (a user
+// variable) to a thread-safe function type at Pos.
+type SyncCheck struct {
+	Place Place
+	Pos   token.Pos
 }
 
 func (f *Func) Local(id LocalID) *Local { return f.Locals[id] }

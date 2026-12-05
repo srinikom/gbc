@@ -95,6 +95,9 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		b.assign(Place{Local: tmp}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvIface, Type: t.Elem, Value: value}}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
+	if t != nil && t.Kind == types.Fn && et.Kind == types.Fn && t.SyncMark && !et.SyncMark {
+		b.syncCheck(e)
+	}
 	if t != nil && t.Kind == types.Fn && et.Kind == types.OwnFn {
 		// borrow an owning closure as a func value
 		tmp := b.temp(t, e.Pos())
@@ -128,8 +131,11 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 		return b.exprTo(e, t)
 	}
 	if et.Kind == types.Fn && t.Kind == types.Fn && b.tv(e).Mode == types.Variable {
+		if t.SyncMark && !et.SyncMark {
+			b.syncCheck(e)
+		}
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.place(e), Pos: e.Pos()}, true, e.Pos())
+		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.place(e), Pos: e.Pos(), Shared: et.SyncMark}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if et.Kind == types.MutView && t.Kind == types.MutView && b.tv(e).Mode == types.Variable {

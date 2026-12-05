@@ -471,6 +471,35 @@ each(xs, k)                                          // error[send]: it calls cb
   parameter named `sync` as the first of a function type is read as the
   marker (as `mut` is in interface methods).
 
+## Implementation notes
+
+* **T1 (decision 3, GBC).** `types.Type.SyncMark` on `Fn` (part of
+  `Identical`; printed `func(sync, ...)`); the marker is parsed by
+  `splitMarker` (shared with the interface `mut` marker) in type
+  expressions only, so a literal's own signature never carries it;
+  `*func(sync, ...)` is rejected where the type is resolved.
+  `Coercible` forgets the marker; `checker.syncConv` (expr.go) accepts a
+  literal or a local variable (recorded in `Info.SyncConvs`), a named
+  function, or a `ref`-receiver method value whose receiver expression
+  is `ThreadSafe`, and rejects owning closures and every other
+  expression. The IR marks the literal (`MakeClosure.Sync`) and records
+  a variable conversion (`Func.SyncChecks`); calls of a thread-safe value
+  are `CallValue.Shared` (by type, `sharedCall`), `wg.Go` captures it by
+  shared reborrow (`spawnByVal`), and passing it on is a shared
+  `FnBorrow`. The borrow checker (`checkSyncConvs`, `syncEnvWhy`) rejects
+  an exclusive capture (`it changes n ...`, `it calls cb, which is not
+  thread-safe ...`), a captured place that is not `ThreadSafe` (0051's
+  rule for places behind a borrowed interface included), and a captured
+  function value that is neither a known closure (checked recursively), a
+  named function nor thread-safe; `checkSpawnEnvs` accepts thread-safe
+  places without walking them. Fixtures:
+  `testdata/gbcsyntax/run/sync_funcs.go` (literal, named function, local,
+  method value, passing on and forgetting, a borrowed result; Res values
+  destroyed on normal, early-return and panic paths; its Go twin in a
+  comment), `testdata/gbcsyntax/fail/sync_funcs.go` and
+  `sync_funcs_types.go` (every rejected source above, a recursive closure
+  writing its capture, a capture assigned while the value lives).
+
 ## Unresolved questions
 
 * Thread-safe owning closures (`*func(sync, ...)`), for handlers stored

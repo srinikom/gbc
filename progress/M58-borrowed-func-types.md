@@ -1,7 +1,9 @@
 # Progress: M58-borrowed-func-types
 
 ## Current State  (rewritten each session)
-- Planned and approved 2026-12-05 under the human's delegation (design 0048). No task started.
+- Planned and approved 2026-12-05 under the human's delegation (design 0048).
+- T1 done: GBC thread-safe function values func(sync, ...) (types, IR, borrow checker; gbcsyntax run/fail fixtures; tsan green).
+- Next: T2 (translator func specs for borrowed callback parameters).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one directive grammar, a func spec in //gbc:param f=func(M,...)R+sync or f=sync; named function types out of scope (they do not lower in GBC today).
@@ -10,6 +12,9 @@
 - 2026-12-05 (planning, delegated): the translator infers the marker for parameters captured by wg.Go (sound: every caller's argument is checked), not for functions used as values or interface methods.
 - 2026-12-05 (planning, delegated): M44's proposal accepted as ref[I, sync] (decision 5), lent only from checked sources.
 - 2026-12-05 (planning, delegated): M40's copying adapter kept only for ref positions; named functions whose value uses agree on a spec take its modes; mut positions through an adapter rejected.
+
+- 2026-12-05 (T1): a method value converts to func(sync, ...) when its method has a ref receiver and the receiver expression's type is ThreadSafe (checked by the type checker, not the closure walk); an interface method value through ref[I] is rejected (0051).
+- 2026-12-05 (T1): passing a thread-safe value on is a shared FnBorrow (a read), so goroutines may pass their shared capture to other functions.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -25,3 +30,6 @@
 ### Session: 2026-12-05, planning (delegated)
 - Reproduced both gaps with gbc run: forEach(items, f func(*Item)) ("cannot use &items[i] (type ref[Item]) as type *Item in argument to f") and parallel(n, work func(int)) (unknown captures, then "work is used after it was moved").
 - Wrote 0048, the plan and tasks; moved the plan to plans/active/.
+
+### Session: 2026-12-05, T1 (delegated)
+- T1: SyncMark on Fn types, syncConv in the type checker, MakeClosure.Sync / Func.SyncChecks in the IR, checkSyncConvs in the borrow checker; gbcsyntax/run/sync_funcs (Go twin in a comment), gbcsyntax/fail/sync_funcs{,_types}. Run/fail fixture suites, tsan and sanitize for the fixture green.

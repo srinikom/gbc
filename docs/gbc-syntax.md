@@ -86,6 +86,7 @@ read-only one").
 | `x.M` / `&x.M` | borrowing / owning method value | `x.M` (borrowing only) | [0006](design/0006-method-values.md) |
 | `func(ref[S]) ref[int]` | function types may return references (elided lifetime: from every reference argument and the closure) | no Go form | 0008 |
 | `var f *func(int) int; f = &func(n int) int { ... f(n-1) ... }` | a recursive closure (the `var` form, assigned once) | the same with `func` | [0032](design/0032-shared-closures.md) |
+| `func(sync, i int)`, `func(sync) R` | a **thread-safe** borrowing function value: shared-callable, with Sync captures, so `wg.Go` goroutines may all call it; made from a function literal or a local bound once to one (its captures checked), a named function, or a `ref`-receiver method value of a thread-safe receiver; converts to `func(i int)`; never owning | `//gbc:param f=sync` (M58) | [0048](design/0048-func-type-directives.md) |
 
 A local borrowing closure that only reads its captures is
 *shared-callable* (inferred, no syntax): several closures and `wg.Go`

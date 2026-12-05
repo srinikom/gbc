@@ -275,6 +275,9 @@ covering these are updated in the same commits.
 
 * Naming shared-callable function types (`ref[func(...)]`) so a
   parameter can be called from several goroutines: deferred (the human
-  chose inference only).
+  chose inference only). Answered by M58: `func(sync, ...)`
+  (0048 decision 3) names a shared-callable function type with Sync
+  captures, so a parameter of that type can be called from several
+  goroutines.
 * Function values of other built-ins (`len`, `append`, generic stdlib
   built-ins): not covered.

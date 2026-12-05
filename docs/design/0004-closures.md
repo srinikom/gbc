@@ -291,6 +291,8 @@ closures over the receiver; see 0006-method-values.md.
 ## Unresolved questions
 
 * Read-only callables as a type (`ref[func(...)]`) so parameters can be
-  shared-callable; since M37 only local variables are (0032).
+  shared-callable; since M37 only local variables are (0032). Since M58
+  the thread-safe `func(sync, ...)` is such a type (shared-callable and
+  Sync, 0048); a shared-callable type that is not Sync is not provided.
 * Owning closures that capture by reference within a scope (useful with
   scoped goroutines, M12).

@@ -103,7 +103,7 @@ func spawnByVal(mc *MakeClosure, lit *types.Func, shared func(*types.Var) bool) 
 		switch {
 		case types.IsCopy(vt):
 			out[i] = !mutCap
-		case vt.Kind == types.Fn && !mutCap && shared(lit.Captures[i]):
+		case vt.Kind == types.Fn && !mutCap && (vt.SyncMark || shared(lit.Captures[i])):
 			// called through a shared borrow: several goroutines may
 			// borrow it
 		case vt.Kind == types.MutRef || vt.Kind == types.MutView || vt.Kind == types.Fn:

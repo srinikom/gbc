@@ -122,6 +122,7 @@ func newInfo() *Info {
 		Lits:         map[*ast.FuncLit]*Func{},
 		LoopDefers:   map[*ast.DeferStmt]bool{},
 		FuncVals:     map[*ast.Ident]*Func{},
+		SyncConvs:    map[ast.Expr]bool{},
 	}
 }
 
@@ -777,6 +778,10 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.StarExpr:
 		elem := c.typ(e.X)
 		if elem.Kind == Fn {
+			if elem.SyncMark {
+				c.errorf(e.Pos(), diag.Unsupported, "*%s: an owning closure cannot be thread-safe yet (docs/design/0048-func-type-directives.md decision 3e); use a borrowing func(sync, ...) parameter", elem)
+				return TInvalid
+			}
 			return WithOwned(elem, true)
 		}
 		if IsIface(elem) {
@@ -875,6 +880,15 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.ChanType:
 		return c.chanType(e)
 	case *ast.FuncType:
+		if marked, params := splitMarker(e.Params, "sync"); marked {
+			// func(sync, P...) R: a thread-safe function type (0048)
+			ft := c.funcType(&ast.FuncType{Func: e.Func, Params: params, Results: e.Results})
+			if ft.Kind == Invalid {
+				return ft
+			}
+			ft.SyncMark = true
+			return ft
+		}
 		return c.funcType(e)
 	case *ast.InterfaceType:
 		return c.interfaceType(e)

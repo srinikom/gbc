@@ -315,7 +315,9 @@ func inferCaptureModes(fn *Func) {
 					mark(r.Map)
 				}
 			case *FnBorrow:
-				mark(r.Place)
+				if !r.Shared {
+					mark(r.Place)
+				}
 			case *CallValue:
 				if !r.Shared {
 					mark(r.Callee) // calling a closure may update its captures
@@ -401,7 +403,7 @@ func (b *builder) liftLit(lit *types.Func) *Func {
 func (b *builder) makeClosure(e *ast.FuncLit, owned bool, t *types.Type) *MakeClosure {
 	lit := b.info.Lits[e]
 	fn := b.liftLit(lit)
-	mc := &MakeClosure{Fn: fn, Owned: owned, Type: t, Pos: e.Pos()}
+	mc := &MakeClosure{Fn: fn, Owned: owned, Type: t, Pos: e.Pos(), Sync: b.info.SyncConvs[e]}
 	for i, v := range lit.Captures {
 		p := b.varPlaceOf(v)
 		if owned {
