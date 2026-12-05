@@ -1,0 +1,47 @@
+package main
+
+// Conversions that only lend (M57, docs/design/0044-consuming-receivers.md
+// decision 7): byAge(people) passed to sort.Sort becomes
+// mut[byAge](mut(people)), byName(people).First() becomes
+// ref[byName](&people).First(), and a receiver converted in its own
+// method is converted as it is (mut[byAge](s)).
+
+import (
+	"fmt"
+	"sort"
+)
+
+type P struct {
+	Name string
+	Age  int
+}
+
+type byAge []P
+
+func (s ref[byAge]) Len() int           { return len(s) }
+func (s ref[byAge]) Less(i, j int) bool { return s[i].Age < s[j].Age }
+func (s mut[byAge]) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+
+type byName []P
+
+func (s ref[byName]) Len() int           { return len(s) }
+func (s ref[byName]) Less(i, j int) bool { return s[i].Name < s[j].Name }
+func (s mut[byName]) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+func (s ref[byName]) First() string      { return clone(s[0].Name) }
+
+func (s mut[byName]) SortByAge() { sort.Sort(mut[byAge](s)) }
+
+type Team struct{ Members []P }
+
+func main() {
+	people := []P{{"carol", 41}, {"alice", 30}, {"bob", 25}}
+	sort.Sort(mut[byAge](mut(people)))
+	fmt.Println(people)
+	fmt.Println(ref[byName](&people).First())
+	sort.Sort(mut[byName](mut(people)))
+	mut[byName](mut(people)).SortByAge()
+	fmt.Println(people)
+	t := Team{Members: []P{{"zed", 1}, {"amy", 2}}}
+	sort.Sort(mut[byName](mut(t.Members)))
+	fmt.Println(t.Members, sort.IsSorted(ref[byName](&t.Members)))
+}

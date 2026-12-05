@@ -1,0 +1,16 @@
+GBC decisions:
+  lend_conversion.go:14: type P struct { Name string; Age int }
+  lend_conversion.go:19: type byAge []P
+  lend_conversion.go:21: func (s ref[byAge]) Len() int
+  lend_conversion.go:22: func (s ref[byAge]) Less(i, j int) bool
+  lend_conversion.go:23: func (s mut[byAge]) Swap(i, j int)
+  lend_conversion.go:25: type byName []P
+  lend_conversion.go:27: func (s ref[byName]) Len() int
+  lend_conversion.go:28: func (s ref[byName]) Less(i, j int) bool
+  lend_conversion.go:29: func (s mut[byName]) Swap(i, j int)
+  lend_conversion.go:30: func (s ref[byName]) First() string
+  lend_conversion.go:32: func (s mut[byName]) SortByAge()
+  lend_conversion.go:34: type Team struct{ Members []P }
+  lend_conversion.go:36: func main()
+
+ok: translates with no directives needed

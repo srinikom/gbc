@@ -25,10 +25,16 @@ tasks:
       - "translate fixture with golden showing mut[byAge](mut(people))"
       - "translate/fail: a stored conversion (b := byAge(people)) followed by a use of people keeps today's advice"
       - "docs/limitations.md entry for sort.Sort(byAge(people)) removed or reworded; 0044 notes"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/lendconv.go (convOperand, lendShape, lendConv, lendReceiver, lendConversion); generate.go adaptArg (borrowed parameter modes) and genCall (receivers); modes.go argEffect: the operand's effect is the conversion's effect in its context, so a named slice receiver converted for sort.Sort becomes mut (func (s mut[byName]) SortByAge() { sort.Sort(mut[byAge](s)) }); a slice parameter (not a receiver) converted so stays owned"
+      - "run fixture testdata/run/lend_conversion.go (gocompat): sort.Sort(byAge(people)) then people printed, byName(people).First()/Len(), sort.IsSorted on conversions, a receiver converted in its own method, a struct field, an owned parameter, and a Less that panics and is recovered (people stays partly sorted and usable, as in Go). Output equals go run (diff empty); TestRunFixtures/lend_conversion and TestGoCompat/lend_conversion PASS"
+      - "translate fixture testdata/translate/lend_conversion.go: golden shows sort.Sort(mut[byAge](mut(people))), ref[byName](&people).First(), mut[byName](mut(people)).SortByAge(), mut[byAge](s), mut(t.Members), ref[byName](&t.Members); TestTranslateRun/lend_conversion and TestTranslateReport PASS"
+      - "translate/fail/named_conversion_move.go now a stored conversion (b := byAge(people); sort.Sort(b)) with the same advice; TestTranslateFail PASS"
+      - "go test ./internal/translate ok (193 s, with T3's changes in the tree); go vet ./internal/translate ok; gofmt clean. Full make check: coordinator, on merge"
+      - "docs: limitations.md (entry reworded: lends to borrowed parameters and receivers, stored conversions still move), gbc-syntax.md (Go form of the borrow conversion), testing.md (128 run programs, 47 translate programs), 0044 T2 notes"
   - id: T3
     description: "//gbc:recv own (0044 decisions 1-3): directive validation (value receivers only), pin to an owned receiver, calls move the receiver, advice to add it where a body moves its receiver, Go-worded interface error"
     deps: []

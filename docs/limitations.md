@@ -111,12 +111,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
     is rejected; the zero value (`var c chan int`) is a nil channel;
-  * Go's `sort.Sort(byAge(people))` with `people` a `[]P`: the
-    conversion moves `people` (Go copies the header and shares the
-    elements; a borrow cannot be converted to `ref[byAge]`), so a later
-    use of `people` is "used after it was moved", whose advice is to
-    declare `people` as a `byAge` (left to M57). Declaring it so works: value receivers on a named slice type are `ref[T]`,
-    or `mut[T]` when they write elements. A parameter of a named slice
+  * a named slice conversion `byAge(people)` lends `people` only when
+    it is passed to a borrowed parameter (`sort.Sort`) or called as a
+    method's receiver (M57, 0044 decision 7); stored (`b :=
+    byAge(people)`) it still moves `people`, whose advice is to declare
+    `people` as a `byAge`, and a slice parameter converted so is
+    inferred owned (its caller moves it). A parameter of a named slice
     type is still inferred `view`/`mutview[E]`, which has none of the
     type's methods;
   * `for _, x := range xs` over `[]T` does not make `T` inferred

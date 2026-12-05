@@ -721,6 +721,13 @@ func (t *translator) argEffect(call *ast.CallExpr, n ast.Expr, escape func() eff
 		// conversion: same-representation conversions of non-Copy
 		// values move
 		if types.Identical(t.typeOf(n).Underlying(), tv.Type.Underlying()) {
+			if t.lendShape(call) {
+				// a conversion that only lends (lendconv.go): the use
+				// of the conversion is the use of n
+				if e := t.ctxEffect(call, false, indirect); e&(effEscape|effReassign) == 0 {
+					return e
+				}
+			}
 			return escape()
 		}
 		return effRead

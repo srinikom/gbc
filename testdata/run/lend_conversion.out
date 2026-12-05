@@ -1,0 +1,8 @@
+[{bob 25} {alice 30} {carol 41}]
+bob 3
+[{alice 30} {bob 25} {carol 41}] true false
+[{bob 25} {alice 30} {carol 41}]
+[{amy 2} {zed 1}]
+[{x 8} {y 9}]
+recovered: cannot compare boom
+3 dan

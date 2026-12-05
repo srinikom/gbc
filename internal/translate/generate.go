@@ -585,6 +585,7 @@ func (t *translator) genCall(call *ast.CallExpr) {
 		return
 	}
 	t.genVariadicCall(call)
+	t.lendReceiver(call) // byName(people).First() (lendconv.go)
 	ms := t.argModes(call)
 	if ms == nil {
 		return
@@ -735,6 +736,9 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 			return
 		}
 		if aBorrowed {
+			return
+		}
+		if t.lendConversion(x, m == mMut) {
 			return
 		}
 		if isCopy(ty) && !t.stdPtr(ty) && !t.tparamArg {

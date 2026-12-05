@@ -245,3 +245,16 @@ r.Swap(0, 1)
   written or moved while the result is live, the result returned or
   outliving its source, a reborrowed `mut` parameter written) and
   `borrow_conversion_types.go` (each type-rule rejection).
+* T2 (translator): `internal/translate/lendconv.go`. The effect of
+  `x` in a lending conversion is the effect of the conversion in its
+  context (`argEffect`), so a named slice receiver converted and
+  passed to `sort.Sort` becomes `mut` (`func (s mut[byName])
+  SortByAge() { sort.Sort(mut[byAge](s)) }`); a slice parameter (not a
+  receiver) converted so keeps its owned mode, since a view has no
+  header to lend. Arguments are rewritten in `adaptArg` (borrowed
+  parameter modes), receivers in `genCall` (`lendReceiver`). Fixtures:
+  `testdata/run/lend_conversion.go` (gocompat, including a `Less` that
+  panics and is recovered: `people` stays partly sorted and usable, as
+  in Go), `testdata/translate/lend_conversion.go`,
+  `testdata/translate/fail/named_conversion_move.go` (a stored
+  conversion still moves, with the old advice).

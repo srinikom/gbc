@@ -138,7 +138,7 @@ interfaces.
 | `take(place)` | moves a value out of a field, element or borrow and leaves the zero value (zeroable types only) | `//gbc:take` | 0001 §2 |
 | `&m[k]`, `r, ok := &m[k]`, `mut(m[k])` | borrow a map entry (a missing key: a shared zero value; `mut` panics) | no Go form | 0007 |
 | `copy(mut(dst[a:]), src)`, `copy(dst, src)` | the destination must be writable: a `mutview` or a slice variable (a plain `dst[a:]` is a shared view and is rejected) | `copy(dst[a:], src)` | 0003 |
-| `mut[T](r)`, `ref[T](r)` | a borrow conversion: `r` (a `mut[S]`, or for `ref[T]` a `ref[S]` or `mut[S]`) lent as a `T` with `S`'s underlying type; no interfaces, type parameters or borrowing types; the result borrows what `r` borrows (`sort.Sort(mut[byAge](mut(people)))`) | no Go form yet (M57 T2) | 0044 |
+| `mut[T](r)`, `ref[T](r)` | a borrow conversion: `r` (a `mut[S]`, or for `ref[T]` a `ref[S]` or `mut[S]`) lent as a `T` with `S`'s underlying type; no interfaces, type parameters or borrowing types; the result borrows what `r` borrows (`sort.Sort(mut[byAge](mut(people)))`) | `T(x)` of a slice passed to a borrowed parameter or called as a receiver (`sort.Sort(byAge(people))`) | 0044 |
 | `rc(v)`, `weak(r)`, `cell(v)`, `arc(v)`, `mutex(v)`, `rwmutex(v)` | constructors of the shared and lock types above | directives | 0011, 0012 |
 
 `ref`, `view` and `mutview` are types only: `view(b)` is rejected
