@@ -1,0 +1,121 @@
+package main
+
+// "Locked" helpers (docs/design/0047-deferred-references-and-held-
+// guards.md decision 5): //gbc:locked mu marks a method that runs with
+// its caller holding the receiver's mutex. It uses the caller's guard
+// (a hidden parameter), so it neither locks again (which deadlocked an
+// inferred mutex before M60) nor touches the data unlocked. Helpers of
+// a //gbc:guards mutex and of an inferred one, called from Lock/Unlock
+// and Lock/defer Unlock regions, from each other, and an RWMutex reader;
+// goroutines check the counts.
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+)
+
+type Stats struct {
+	name string
+	mu   mutex[StatsMuGuarded] //gbc:guards hits total
+}
+
+type StatsMuGuarded struct {
+	hits  map[string]int
+	total int
+}
+
+//gbc:locked mu
+func (s ref[Stats]) recordLocked(_g3 mut[StatsMuGuarded], page ref[string]) {
+	_g3.hits[clone(*page)]++
+	s.addLocked(mut(*_g3), 1)
+}
+
+//gbc:locked mu
+func (s ref[Stats]) addLocked(_g4 mut[StatsMuGuarded], n int) { _g4.total += n }
+
+//gbc:locked mu
+func (s ref[Stats]) totalLocked(_g5 ref[StatsMuGuarded]) int { return _g5.total }
+
+func (s ref[Stats]) Record(page ref[string]) {
+	_g := s.mu.Lock()
+	s.recordLocked(mut(*_g), page)
+}
+
+func (s ref[Stats]) Snapshot() (int, []string) {
+	_g2 := s.mu.Lock()
+	n := s.totalLocked(&*_g2)
+	var keys []string
+	for k := range _g2.hits {
+		keys = append(keys, fmt.Sprint(k, "=", _g2.hits[(*k)]))
+	}
+	_g2.Unlock()
+	sort.Strings(mut(keys[:]))
+	return n, keys
+}
+
+// An inferred mutex (no //gbc:guards): the helper used to lock again.
+type Counter struct {
+	mu mutex[CounterGuarded]
+}
+
+type CounterGuarded struct {
+	n int
+}
+
+//gbc:locked mu
+func (c ref[Counter]) valueLocked(_g7 ref[CounterGuarded]) int { return _g7.n }
+
+func (c ref[Counter]) Add(d int) int {
+	_g6 := c.mu.Lock()
+	_g6.n += d
+	return c.valueLocked(&*_g6)
+}
+
+// A reader helper under RLock.
+type Table struct {
+	rw rwmutex[TableRwGuarded] //gbc:guards rows
+}
+
+type TableRwGuarded struct {
+	rows []string
+}
+
+//gbc:locked rw
+func (t ref[Table]) lenLocked(_g10 ref[TableRwGuarded]) int { return len(_g10.rows) }
+
+func (t ref[Table]) Len() int {
+	_g8 := t.rw.RLock()
+	return t.lenLocked(&*_g8)
+}
+
+func (t ref[Table]) Add(r ref[string]) int {
+	_g9 := t.rw.Lock()
+	_g9.rows = append(_g9.rows, clone(*r))
+	n := t.lenLocked(&*_g9)
+	_g9.Unlock()
+	return n
+}
+
+func main() {
+	st := &Stats{name: "site", mu: mutex(StatsMuGuarded{hits: map[string]int{}})}
+	c := &Counter{}
+	tb := &Table{}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Go(func() {
+			id := i
+			for j := 0; j < 50; j++ {
+				_t1 := fmt.Sprintf("/p%d", (id+j)%3)
+				st.Record(&_t1)
+				c.Add(1)
+			}
+			_t2 := fmt.Sprint("row", id)
+			tb.Add(&_t2)
+		})
+	}
+	wg.Wait()
+	n, keys := st.Snapshot()
+	fmt.Println(st.name, n, keys)
+	fmt.Println(c.Add(0), tb.Len())
+}

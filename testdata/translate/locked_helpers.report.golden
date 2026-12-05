@@ -1,0 +1,20 @@
+GBC decisions:
+  locked_helpers.go:18: type Stats struct { name string; mu mutex[StatsMuGuarded] }
+  locked_helpers.go:23: type StatsMuGuarded struct { hits map[string]int; total int }
+  locked_helpers.go:26: func (s ref[Stats]) recordLocked(_g3 mut[StatsMuGuarded], page ref[string])
+  locked_helpers.go:32: func (s ref[Stats]) addLocked(_g4 mut[StatsMuGuarded], n int)
+  locked_helpers.go:35: func (s ref[Stats]) totalLocked(_g5 ref[StatsMuGuarded]) int
+  locked_helpers.go:37: func (s ref[Stats]) Record(page ref[string])
+  locked_helpers.go:43: func (s ref[Stats]) Snapshot() (int, []string)
+  locked_helpers.go:56: type Counter struct { mu mutex[CounterGuarded] }
+  locked_helpers.go:59: type CounterGuarded struct { n int }
+  locked_helpers.go:62: func (c ref[Counter]) valueLocked(_g7 ref[CounterGuarded]) int
+  locked_helpers.go:64: func (c ref[Counter]) Add(d int) int
+  locked_helpers.go:72: type Table struct { rw rwmutex[TableRwGuarded] }
+  locked_helpers.go:75: type TableRwGuarded struct { rows []string }
+  locked_helpers.go:78: func (t ref[Table]) lenLocked(_g10 ref[TableRwGuarded]) int
+  locked_helpers.go:80: func (t ref[Table]) Len() int
+  locked_helpers.go:86: func (t ref[Table]) Add(r ref[string]) int
+  locked_helpers.go:94: func main()
+
+ok: translates with no directives needed

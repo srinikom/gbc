@@ -31,6 +31,7 @@ var catalog = map[string]spec{
 	"borrows":     {[]Kind{TypeSpec}, borrowsArgs},
 	"lifetime":    {[]Kind{Field}, lifetimeArgs},
 	"guards":      {[]Kind{Field}, guardsArgs},
+	"locked":      {[]Kind{Func}, lockedArgs},
 	"closer":      {[]Kind{Func}, closerArgs},
 	"drop":        {[]Kind{Func}, dropArgs},
 	"unsupported": {[]Kind{Func}, unsupportedArgs},
@@ -412,6 +413,18 @@ func guardsArgs(d Directive) string {
 		if len(f.Names) > 0 && a == f.Names[0].Name {
 			return fmt.Sprintf("%s cannot guard itself", a)
 		}
+	}
+	return ""
+}
+
+// lockedArgs: //gbc:locked mu on a method (0047 decision 5); the
+// translator checks that mu is a mutex field of the receiver's struct.
+func lockedArgs(d Directive) string {
+	if len(d.Args) != 1 {
+		return "the mutex field expected"
+	}
+	if fd := d.Node.(*ast.FuncDecl); fd.Recv == nil {
+		return "applies to a method"
 	}
 	return ""
 }

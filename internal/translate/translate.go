@@ -441,6 +441,9 @@ type translator struct {
 	declRefRhs   map[ast.Expr]*declRef
 	declRefMixed [][3]ast.Node // variable, a borrow, an owned value
 	inDeclRef    map[*declRef]bool
+	// //gbc:locked helpers (locked.go, M60), planned once
+	lockedFuncs map[*types.Func]*lockedHelper
+	lockedOrder []*lockedHelper
 
 	// per generation round
 	ed        []*editor

@@ -4,8 +4,9 @@
 - Plan approved under the delegation (2026-12-05); design 0047 accepted.
 - T1 done (00d959d): references and views declared before assignment are inferred (declrefs.go).
 - T2 done (3ef332d): the gbcsyntax declared-without-value cases moved to Go fixtures.
-- T3 done: nested defer Unlock and inferred-mutex re-entry are errors; guard names out of messages.
-- Next: T4 (//gbc:locked), T5 (docs).
+- T3 done (9fc0a40): nested defer Unlock and inferred-mutex re-entry are errors; guard names out of messages.
+- T4 done: //gbc:locked mu helpers (locked.go).
+- Next: T5 (docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): inference from the assignments, no //gbc:ref directive; mixed borrow/owned paths are an error (0047 decisions 1-3).
@@ -40,3 +41,6 @@
 
 ### Session: 2026-12-05, implementation (T3)
 - mutex.go (nested defer Unlock), heldlocks.go (re-entry), guardnames.go (messages). Fixtures translate/fail/held_locks.go, fail/guards_borrow.go. Tests on the T3-only tree: translate ok (299 s), driver fixtures ok (184 s), gosrc ok (226 s; first run failed to link with the linuxbrew cc in PATH, passes with /usr/bin first).
+
+### Session: 2026-12-05, implementation (T4)
+- //gbc:locked (directive catalog, locked.go): hidden guard parameter, call-site checks. Fixtures run/locked_helpers, translate/locked_helpers, translate/fail/locked_bad, locked_result, two adversarial cases. directive, translate, driver fixture and gosrc tests ok. Limitation: a helper cannot return a borrow into guarded data.

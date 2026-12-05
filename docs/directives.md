@@ -45,6 +45,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:lifetime k` | borrowing field of a `//gbc:borrows k v` struct | The field borrows for lifetime `k` only: data read from it, and results of methods returning it, keep only `k`'s source borrowed. | no |
 
 | `//gbc:guards f g ...` | `sync.Mutex`/`RWMutex` field | The fields this mutex protects move into `mutex[...]`; accessing them unlocked is an error. | no |
+| `//gbc:locked mu` | method | A "Locked" helper: it runs with its caller holding the receiver's `mu` and uses the caller's lock (a hidden guard parameter) for the data `mu` guards. Callable only directly, on the receiver of an enclosing `mu` lock region or from another `//gbc:locked mu` method; never as a method value or in `go`/`defer` (0047). | no |
 | `//gbc:closer` | `Close` method | `Close` becomes the destructor: a value the program forgets to close is closed at the end of its scope; a second `Close` returns nil. | yes (second `Close`) |
 | `//gbc:drop` | `Drop` method | Acknowledges that a method named `Drop` is GBC's destructor: it runs when the value is destroyed (end of scope, early return, panic), where Go never calls it. A `Drop` method without it is an error. Needs a pointer receiver, no arguments, no results. | yes |
 | `//gbc:any T ...` | generic function or type | The named type parameters keep the constraint `any`: GBC does not infer `copyable` for them, so a copy, zero value or move out of a reference of `T` is an error at that statement (a type's methods included). An API pin: never stale on an exported declaration. Errors: no type parameters, an unknown name, a constraint other than `any`. | no (stricter) |
@@ -341,6 +342,73 @@ func main() {
 ```
 main.go:28:14: error[translate]: cannot translate: st.hits is guarded by mu (//gbc:guards); lock st.mu first
 ```
+
+### Helpers that run locked: `//gbc:locked`
+
+Go code often splits a locked operation into a helper that relies on
+its caller holding the mutex. `//gbc:locked mu` says so: the helper
+reads and writes the fields `mu` guards through its caller's lock
+(0047 decision 5).
+
+```go
+type Stats struct {
+	mu    sync.Mutex //gbc:guards total
+	total int
+}
+
+//gbc:locked mu
+func (s *Stats) addLocked(n int) { s.total += n }
+
+func (s *Stats) Add(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addLocked(n) // s.addLocked(mut(*_g), n): the caller's guard
+}
+```
+
+Without the directive the helper is an unlocked access (an error with
+`//gbc:guards`); for a mutex whose data the translator infers, the
+helper would lock again and deadlock, so the call is an error that
+names the directive:
+
+```
+main.go:16:9: error[translate]: cannot translate: s.mu is locked here and s.totalLocked would lock it again where it uses s.total (GBC locks each access outside a lock region; Go does not lock there): mark totalLocked //gbc:locked mu
+```
+
+A `//gbc:locked` method called without the lock, on another value, as
+a method value or in a `go` or `defer` statement, one that locks its
+own mutex, and a writing helper under `RLock` are errors; it cannot
+return a pointer or sub-slice into the data it guards. A `defer
+mu.Unlock()` must be in the function's top-level block: Go holds the
+lock until the function returns, GBC's guard only to the end of its
+block.
+
+### References declared before they are assigned
+
+No directive is needed for a pointer or slice variable declared without
+a value and assigned later, as long as every assignment borrows (`&x`,
+a sub-slice, a parameter, a call whose result borrows): it becomes a
+reference (`ref`, `mut`, `view`, `mutview`), and GBC checks that every
+path assigns it before a use and that what it refers to lives long
+enough (0047).
+
+```go
+func larger(a, b *Item) string {
+	var big *Item // ref[Item]
+	if a.count > b.count {
+		big = a
+	} else {
+		big = b
+	}
+	return big.name
+}
+```
+
+A variable assigned a borrow on one path and an owned value (`new`,
+`&T{...}`, `make`, ...) on another is an error naming both lines
+("q is assigned a borrow (&x, line 10) and an owned value here"); one
+that is returned, stored, compared with `nil` or used in a function
+literal stays an owning pointer.
 
 ### A shared local: `//gbc:shared` on a variable
 

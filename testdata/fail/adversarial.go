@@ -3,6 +3,8 @@ package main
 // Soundness regression cases: each would cause a use-after-free or aliasing
 // violation if accepted. Cases with cells: gbcsyntax/fail/adversarial_gbc.go.
 
+import "sync"
+
 type N struct {
 	V    int
 	Next *N
@@ -301,6 +303,38 @@ func declViewThenGrow() {
 	v = xs[:]
 	xs = append(xs, 2) // ERROR borrow "cannot assign to xs because it is borrowed"
 	println(len(v))
+}
+
+// //gbc:locked helpers (M60, 0047 decision 5) use the caller's guard: a
+// call captured by a closure or a goroutine written in the region still
+// borrows it, so the region cannot unlock while the call may run later
+// (it would touch the data unlocked).
+
+type LStats struct {
+	mu    sync.Mutex //gbc:guards total
+	total int
+}
+
+//gbc:locked mu
+func (s *LStats) addLocked(n int) { s.total += n }
+
+func (s *LStats) lockedClosureAfterUnlock() {
+	s.mu.Lock()
+	f := func() { s.addLocked(1) }
+	s.mu.Unlock() // ERROR borrow "cannot unlock s.mu while a reference into the data it guards is still used"
+	f()
+}
+
+func (s *LStats) lockedGoroutineInRegion() {
+	var wg sync.WaitGroup
+	s.mu.Lock()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		s.addLocked(1)
+	}()
+	s.mu.Unlock() // ERROR borrow "cannot unlock s.mu while a reference into the data it guards is still used"
+	wg.Wait()
 }
 
 func main() {}

@@ -55,7 +55,14 @@ tasks:
       - "translate fixture with golden showing the hidden guard parameter and the reborrows"
       - "fail fixture: a call outside any region, on another receiver, as a method value, in go and defer statements, a helper that locks mu, a writing helper under RLock, a reference returned by a helper used after Unlock"
       - "docs/directives.md lists //gbc:locked"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "//gbc:locked mu (internal/directive/validate.go catalog entry: methods only, one argument; internal/translate/locked.go): the helper's body is a lock region without Lock/Unlock; it gains a hidden guard parameter (mut[SMuGuarded], or ref[...] when it only reads, fixed point over helper-to-helper calls) and callers pass mut(*_g) / &*_g of their region's guard. testdata/run/locked_helpers.go (gocompat; //gbc:guards and inferred mutexes, Lock/Unlock and defer Unlock regions, helper-to-helper calls, an RWMutex reader, goroutines): output equals go run ('site 200 [/p0=67 /p1=67 /p2=66]', '200 4'); testdata/translate/locked_helpers.go golden (TestTranslateRun/locked_helpers, TestTranslateReport/locked_helpers PASS)"
+      - "errors: testdata/translate/fail/locked_bad.go (no such mutex field, mutex never locked, call outside a region, on another receiver, as a method value, in go and defer statements, receiver reassigned, a writing helper under RLock, a helper locking its mutex again) TestTranslateFail/locked_bad PASS; locked_result.go (a helper returning a pointer into guarded data is rejected: a limitation, 0047 unresolved questions) PASS"
+      - "adversarial (testdata/fail/adversarial.go lockedClosureAfterUnlock, lockedGoroutineInRegion): a helper call captured by a closure or goroutine written in the region keeps the guard borrowed, so the Unlock is 'cannot unlock s.mu while a reference into the data it guards is still used' (TestFailFixtures/adversarial PASS, 26 errors = 26 annotations)"
+      - "go test ./internal/directive ./internal/translate ok; go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat|TestGBCSyntaxRunFixtures|TestGBCSyntaxFailFixtures|TestPkgRunFixtures|TestPkgFailFixtures' ok; go test ./internal/gosrc ok; gofmt, go vet clean. make sanitize / make tsan for locked_helpers: coordinator (translator-only change). Full make check: coordinator, on merge"
   - id: T5
     description: "Docs: directives.md, limitations.md (Go input list, M53 findings), testing.md counts, 0016/0040 cross-references to 0047"
     deps: [T1, T2, T3, T4]

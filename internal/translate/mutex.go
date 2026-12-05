@@ -222,6 +222,7 @@ func (t *translator) planMutexes() {
 		t.mutexes[mu] = p
 		order = append(order, p)
 	}
+	t.planLocked() // //gbc:locked helpers (locked.go)
 	for _, p := range order {
 		t.planGuarded(p)
 	}
