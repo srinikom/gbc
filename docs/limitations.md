@@ -158,9 +158,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   two borrowed pointers; a function returning a pointer into a
   package-level variable is reported as writing it; `//gbc:clone`
   above `go func(ch chan T){...}(ch)` has no effect and `//gbc:clone`
-  of a package-level slice is reported as a write; `if
-  !errors.As(...)` (only `ok := errors.As(...)` or the whole condition
-  is accepted); a pointer parameter stored in a borrowing struct's
+  of a package-level slice is reported as a write; `errors.As`
+  inside another expression or after the first operand of `&&`/`||`
+  (M61 accepts it negated, first in a chain, in an `else if` and after
+  an init statement); a pointer parameter stored in a borrowing struct's
   field ("both owns and borrows"); a local func value deferred in a
   loop or started with `go` stays borrowing; a method value stored in
   a func-typed field.
@@ -261,8 +262,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   identity comparison, WaitGroups only in the `go func(){ defer
   wg.Done() }()` shape, `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, `errors.As` only right
-  after `var target T` as a whole `if` condition or `ok := ...` value
-  and `Unwrap` methods only returning a receiver field (0028);
+  after `var target T` (or an initializer without effects, used only
+  where the call succeeded) in an `if` condition (the whole condition,
+  negated, or the first operand of `&&`/`||`) or as an `ok := ...` value,
+  not with a target of interface type, and `Unwrap` methods only returning a receiver field (0028);
   modules with local packages translate (M35, 0031); a package's
   translation no longer depends on its importers (M49 rules, 0040
   "Implementation notes (M49)"), so an importer that uses a library

@@ -27,6 +27,7 @@ type edit struct {
 	key      int       // ordering among edits at the same offset
 	stmt     int       // hoist: offset of the statement the temporary precedes
 	skey     int       // hoist: key of the declaration at stmt (0: before the statement)
+	decl     string    // hoist: the declared names when not text ("t, ok" for errors.As)
 	seq      int       // insertion order (stable tiebreak)
 	pre      *rendered // prerendered insertion (hoisted declarations)
 	// copy: an insertion of src[clo:chi) rendered with the edits inside
@@ -114,6 +115,11 @@ func (e *editor) moveOut(off, end int) {
 // hoistAt is hoistExpr declaring the temporary at anchor off with key.
 func (e *editor) hoistAt(anchor, key, off, end int, name string) {
 	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: anchor, skey: key, key: (end-off)*8 + lvAdapt - 1})
+}
+
+// hoistDecl is hoistAt declaring decl (several names) instead of name.
+func (e *editor) hoistDecl(anchor, key, off, end int, name, decl string) {
+	e.add(edit{kind: hoist, off: off, end: end, text: name, decl: decl, stmt: anchor, skey: key, key: (end-off)*8 + lvAdapt - 1})
 }
 
 // hoistExpr moves src[off:end) (with its own edits) into "name := ...;"
@@ -277,7 +283,11 @@ func (e *editor) apply() *rendered {
 			}
 		}
 		pre := &rendered{}
-		pre.insert(h.text+" := ", h.off)
+		decl := h.text
+		if h.decl != "" {
+			decl = h.decl
+		}
+		pre.insert(decl+" := ", h.off)
 		pre.append(e.renderRange(h.off, h.end, inner))
 		pre.insert("; ", h.off)
 		k := 1<<40 + 1

@@ -78,7 +78,16 @@ tasks:
       - "translate fixture (output equals go run): !errors.As with the target used after the if, errors.As(...) && target.F, the := &T{} target, errors.As in an else-if"
       - "translate fail fixture: target used where the call failed with an initialized target; a target of interface type forwarded (pkg/errors's As); the call nested in another expression"
       - "corpus run after the task; 0028 updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "translate fixture testdata/translate/errorsas.go (goldens generated; output equals go run): !errors.As with the target used after the if, errors.As(...) && target.F, a leftmost && / || chain, the target := &T{} initialized form used only where the call succeeded, errors.As in an else-if and in an if with an init statement (hoistAnchor), the plain form unchanged (errwrap.go genErrorsAs, edit.go hoistDecl)"
+      - "translate fail fixtures: testdata/translate/fail/errorsas.go (target used where the call failed with an initialized target; a target of interface type forwarded, pkg/errors's As: 'errors.As with a target of interface type any is not supported: GBC's errors.As[T] needs the target's type T when it is compiled'; the call nested in another expression; not leftmost in a chain); testdata/translate/fail/errwrap.go lines updated to the forms that stay rejected"
+      - "go test ./internal/translate ./internal/gosrc -count=1: ok (TestTranslateFail/errwrap and TestGoSourceDiagPositions re-run after the fixture update); gofmt, go vet ./... ok; roadmap check ok"
+      - "corpus (after T1 vs after T1-T8, one run): errors-as 7 packages / 7 report errors (10 sites: toml error_test x5, toml-test runner, backoff retry_test, x/mod module.go, x/mod zip_test, pkg/errors) -> 0 in the class; the one remaining site, pkg/errors go113.go:31 (forwarding an interface{} target), now gets the precise interface-target message (other)"
+      - "docs: 0028, 0016, docs/limitations.md updated"
+      - "full make check: coordinator, on merge"
   - id: T6
     description: "string-bytes (0043 decision 6): []rune(string), string([]rune), string(view[rune]) and conversions of borrowed strings and byte slices"
     deps: []

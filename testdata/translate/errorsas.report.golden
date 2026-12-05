@@ -1,0 +1,16 @@
+GBC decisions:
+  errorsas.go:11: type pathErr struct { Op string; Path string }
+  errorsas.go:16: func (e ref[pathErr]) Error() string
+  errorsas.go:18: type codeErr struct{ Code int }
+  errorsas.go:20: func (e codeErr) Error() string
+  errorsas.go:22: func open(p ref[string]) error
+  errorsas.go:32: func negated(err ref[error]) string
+  errorsas.go:40: func chained(err ref[error], want ref[string]) bool
+  errorsas.go:48: func either(err ref[error], n int) bool
+  errorsas.go:56: func after(err ref[error]) int
+  errorsas.go:64: func initialized(err ref[error]) string
+  errorsas.go:72: func elseIf(err ref[error], n int) string
+  errorsas.go:82: func withInit(p ref[string]) string
+  errorsas.go:90: func main()
+
+ok: translates with no directives needed

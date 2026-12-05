@@ -45,7 +45,15 @@ which M10 (0008) has since allowed.
    `var target T` just before and used only afterwards is rewritten to
    `target, ok := errors.As[T](&err)` with the condition using `ok`;
    other shapes are rejected. `%w` and `errors.Unwrap` pass through
-   (with the borrows above).
+   (with the borrows above). *Extended by 0043 decision 5 (M61):* the
+   call negated or as the first operand of a chain of `&&`/`||` in an
+   `if` condition (also an `else if` or after an init statement) is
+   hoisted to `target, ok := errors.As[T](&err)` before the `if` and
+   replaced by `ok`; `target` may then be used after the `if` (a zero
+   `T` when the call failed, like Go's `var target T`); a target with an
+   initializer without effects (`pe := &T{}`) is accepted when it is used
+   only where the call succeeded. A target of interface type (forwarding
+   `target any`) is rejected with its own message.
 
 ## Accepted examples
 

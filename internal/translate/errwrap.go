@@ -175,13 +175,24 @@ func (t *translator) genUnwrapMethod(fd *ast.FuncDecl) {
 //
 //	if target, ok := errors.As[T](&err); ok {
 //
-// target must be used only inside the if (or after the assignment).
+// when target is used only inside the if (or after the assignment).
+// Otherwise (0043 decision 5) the call, negated or the leftmost operand
+// of a chain of && / || in an if condition (an else-if, or after an init
+// statement, too), is hoisted to "target, ok := errors.As[T](&err)"
+// before the if and replaced by ok. On failure GBC's target is a zero T,
+// like Go's "var target T", so target may be used after the if; a
+// target with an initializer ("target := &T{}") only where the call
+// succeeded.
 func (t *translator) genErrorsAs(call *ast.CallExpr) {
 	fail := func(why string) {
-		t.errorf(call.Pos(), "errors.As(err, &target) is translated only right after \"var target T\" as the whole if condition or the value of ok := ...; %s (GBC: target, ok := errors.As[T](&err))", why)
+		t.errorf(call.Pos(), "errors.As(err, &target) is translated only right after \"var target T\" in an if condition (the whole condition, negated, or the first operand of && / ||) or as the value of ok := ...; %s (GBC: target, ok := errors.As[T](&err))", why)
 	}
 	if len(call.Args) != 2 {
 		fail("wrong argument count")
+		return
+	}
+	if isIfaceType(t.typeOf(call.Args[1])) {
+		t.errorf(call.Pos(), "errors.As with a target of interface type %s is not supported: GBC's errors.As[T] needs the target's type T when it is compiled (call errors.As with &target of a concrete type)", t.gbcType(t.typeOf(call.Args[1])))
 		return
 	}
 	u, ok := unparen(call.Args[1]).(*ast.UnaryExpr)
@@ -199,28 +210,69 @@ func (t *translator) genErrorsAs(call *ast.CallExpr) {
 		fail("the target is not a local variable")
 		return
 	}
+	// the expression the call is in: parentheses and negations, then the
+	// leftmost operands of && / || up to an if condition
+	var top ast.Node = call
+	negated := false
+	for {
+		switch p := t.parent[top].(type) {
+		case *ast.ParenExpr:
+			top = p
+			continue
+		case *ast.UnaryExpr:
+			if p.Op == token.NOT {
+				negated = !negated
+				top = p
+				continue
+			}
+		}
+		break
+	}
+	allAnd := true
+	for {
+		p, ok := t.parent[top].(*ast.BinaryExpr)
+		if ok && (p.Op == token.LAND || p.Op == token.LOR) && p.X == top {
+			allAnd = allAnd && p.Op == token.LAND
+			top = p
+			for {
+				pp, ok := t.parent[top].(*ast.ParenExpr)
+				if !ok {
+					break
+				}
+				top = pp
+			}
+			continue
+		}
+		break
+	}
 	// the statement using the call, and the one before it
 	var stmt ast.Stmt
 	var ifs *ast.IfStmt
-	var okName string
-	switch p := t.parent[call].(type) {
+	switch p := t.parent[top].(type) {
 	case *ast.IfStmt:
-		if p.Cond != call || p.Init != nil {
-			fail("the if has an init statement or a larger condition")
+		if p.Cond != top {
+			fail("it is in the if's init statement")
 			return
 		}
-		stmt, ifs = p, p
+		ifs = p
+		stmt = p
+		for {
+			outer, ok := t.parent[stmt].(*ast.IfStmt)
+			if !ok || outer.Else != stmt {
+				break
+			}
+			stmt = outer // an else-if: the declaration precedes the first if
+		}
 	case *ast.AssignStmt:
-		if p.Tok != token.DEFINE || len(p.Lhs) != 1 || len(p.Rhs) != 1 {
+		if top != ast.Node(call) || p.Tok != token.DEFINE || len(p.Lhs) != 1 || len(p.Rhs) != 1 {
 			fail("not ok := errors.As(...)")
 			return
 		}
-		okID, _ := p.Lhs[0].(*ast.Ident)
-		if okID == nil {
+		if okID, _ := p.Lhs[0].(*ast.Ident); okID == nil {
 			fail("not ok := errors.As(...)")
 			return
 		}
-		stmt, okName = p, okID.Name
+		stmt = p
 	default:
 		fail("it is used inside a larger expression")
 		return
@@ -236,51 +288,125 @@ func (t *translator) genErrorsAs(call *ast.CallExpr) {
 			idx = i
 		}
 	}
-	var decl *ast.DeclStmt
+	var decl ast.Stmt
 	if idx > 0 {
-		decl, _ = block.List[idx-1].(*ast.DeclStmt)
+		decl = block.List[idx-1]
 	}
-	declares := false
-	if decl != nil {
-		if gd, ok := decl.Decl.(*ast.GenDecl); ok && gd.Tok == token.VAR && len(gd.Specs) == 1 {
-			vs := gd.Specs[0].(*ast.ValueSpec)
-			declares = len(vs.Names) == 1 && len(vs.Values) == 0 && t.info.Defs[vs.Names[0]] == tv
-		}
-	}
+	declares, inited := t.declaresTarget(decl, tv)
 	if !declares {
 		fail("the target is not declared by the statement just before")
 		return
 	}
-	// other uses of target: only inside the if body (if form) or after the
-	// assignment (assignment form)
-	bad := false
+	// where target may be used: the plain form inside the if body (or
+	// after the assignment); the hoisted form after the call, inside the
+	// if when it gets its own block (an else-if or an init statement); an
+	// initialized target only where the call succeeded
+	braced := ifs != nil && (ifs.Init != nil || ast.Stmt(ifs) != stmt)
+	inBody := func(x ast.Node) bool {
+		return ifs != nil && x.Pos() >= ifs.Body.Pos() && x.End() <= ifs.Body.End()
+	}
+	plainOK, hoistOK, initOK := true, true, true
 	ast.Inspect(block, func(n ast.Node) bool {
 		x, ok := n.(*ast.Ident)
 		if !ok || x == id || t.info.Uses[x] != tv {
 			return true
 		}
-		if ifs != nil && !(x.Pos() >= ifs.Body.Pos() && x.End() <= ifs.Body.End()) {
-			bad = true
+		if ifs != nil && !inBody(x) || ifs == nil && x.Pos() < stmt.End() {
+			plainOK = false
 		}
-		if ifs == nil && x.Pos() < stmt.End() {
-			bad = true
+		if x.Pos() < call.End() || braced && !(x.Pos() >= ifs.Pos() && x.End() <= ifs.End()) {
+			hoistOK = false
+		}
+		success := inBody(x) || x.Pos() > call.End() && ifs != nil && x.End() <= ifs.Cond.End() && allAnd
+		if negated || ifs == nil || !success {
+			initOK = false
 		}
 		return true
 	})
-	if bad {
-		fail("target is used outside the if body")
+	ty := t.gbcType(tv.Type())
+	plain := ifs != nil && ast.Node(call) == ifs.Cond && ifs.Init == nil && plainOK || ifs == nil && plainOK
+	switch {
+	case inited && !initOK:
+		fail("target has an initial value and is used where the call may have failed (GBC's target is then a zero value)")
+		return
+	case !plain && !hoistOK:
+		fail("target is used before the call or outside the if")
 		return
 	}
-	ty := t.gbcType(tv.Type())
+	at, ok := anchor{}, true
+	if !plain {
+		if at, ok = t.hoistAnchor(call); !ok {
+			fail("there is no place for it before the if")
+			return
+		}
+	}
 	t.replaceNode(decl, "")
 	t.replaceRange(call.Fun.End(), call.Lparen+1, "["+ty+"](")
 	t.replaceRange(call.Args[0].End(), call.Rparen, "")
-	if ifs != nil {
-		okName = t.freshName(call, "ok")
+	switch {
+	case !plain:
+		okName := t.freshName(call, "ok")
+		t.edFor(call).hoistDecl(t.off(at.pos), at.key, t.off(call.Pos()), t.off(call.End()), okName, id.Name+", "+okName)
+	case ifs != nil:
+		okName := t.freshName(call, "ok")
 		t.insertAt(call.Pos(), id.Name+", "+okName+" := ")
 		t.insertAt(call.End(), "; "+okName)
-	} else {
+	default:
 		t.insertAt(stmt.Pos(), id.Name+", ")
 	}
-	_ = okName
+}
+
+// declaresTarget reports whether statement d declares v alone, as
+// "var v T" or with an initializer without effects ("v := &T{}", "var v
+// = T{}", nil, a constant), and whether it has an initializer.
+func (t *translator) declaresTarget(d ast.Stmt, v *types.Var) (declares, inited bool) {
+	pure := func(e ast.Expr) bool {
+		e = unparen(e)
+		if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.AND {
+			e = unparen(u.X)
+		}
+		switch x := e.(type) {
+		case *ast.CompositeLit:
+			for _, el := range x.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok {
+					el = kv.Value
+				}
+				if tv, ok := t.info.Types[el]; !ok || tv.Value == nil {
+					return false
+				}
+			}
+			return true
+		case *ast.BasicLit:
+			return true
+		case *ast.Ident:
+			return isNilExpr(t, x) || t.isConstIdent(x)
+		}
+		return false
+	}
+	switch d := d.(type) {
+	case *ast.DeclStmt:
+		gd, ok := d.Decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR || len(gd.Specs) != 1 {
+			return false, false
+		}
+		vs := gd.Specs[0].(*ast.ValueSpec)
+		if len(vs.Names) != 1 || t.info.Defs[vs.Names[0]] != v {
+			return false, false
+		}
+		switch len(vs.Values) {
+		case 0:
+			return true, false
+		case 1:
+			return pure(vs.Values[0]), true
+		}
+	case *ast.AssignStmt:
+		if d.Tok != token.DEFINE || len(d.Lhs) != 1 || len(d.Rhs) != 1 {
+			return false, false
+		}
+		if id, ok := d.Lhs[0].(*ast.Ident); !ok || t.info.Defs[id] != v {
+			return false, false
+		}
+		return pure(d.Rhs[0]), true
+	}
+	return false, false
 }

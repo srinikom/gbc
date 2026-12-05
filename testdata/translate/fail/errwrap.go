@@ -23,16 +23,16 @@ func main() {
 	}
 
 	var pe2 *os.PathError
-	if errors.As(err, &pe2) && true { // CANNOT "it is used inside a larger expression"
+	if len(os.Args) > 0 && errors.As(err, &pe2) { // CANNOT "it is used inside a larger expression"
 		fmt.Println(pe2.Path)
 	}
 
-	var pe3 *os.PathError
-	if errors.As(err, &pe3) { // CANNOT "target is used outside the if body"
+	pe3 := &os.PathError{Op: "x"}
+	if errors.As(err, &pe3) { // CANNOT "target has an initial value and is used where the call may have failed"
 	}
-	fmt.Println(pe3 == nil)
+	fmt.Println(pe3.Op)
 
 	var pe4 *os.PathError
 	targets := []any{&pe4}
-	fmt.Println(errors.As(err, targets[0])) // CANNOT "the target is not &variable"
+	fmt.Println(errors.As(err, targets[0])) // CANNOT "errors.As with a target of interface type any is not supported"
 }

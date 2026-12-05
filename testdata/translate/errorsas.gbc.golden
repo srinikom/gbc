@@ -1,0 +1,100 @@
+// errors.As shapes (0043 decision 5): negated, the first operand of
+// && / ||, the target used after the if, an initialized target used only
+// where the call succeeded, and errors.As in an else-if.
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type pathErr struct {
+	Op   string
+	Path string
+}
+
+func (e ref[pathErr]) Error() string { return e.Op + " " + e.Path }
+
+type codeErr struct{ Code int }
+
+func (e codeErr) Error() string { return fmt.Sprint("code ", e.Code) }
+
+func open(p ref[string]) error {
+	switch *p {
+	case "":
+		return nil
+	case "code":
+		return fmt.Errorf("wrap: %w", codeErr{7})
+	}
+	return fmt.Errorf("open: %w", &pathErr{"open", clone(*p)})
+}
+
+func negated(err ref[error]) string {
+	pe, _ok := errors.As[*pathErr](err)
+	if !_ok {
+		return "not a path error"
+	}
+	return "path " + pe.Path
+}
+
+func chained(err ref[error], want ref[string]) bool {
+	pe, _ok2 := errors.As[*pathErr](err)
+	if _ok2 && pe.Path == (*want) {
+		return true
+	}
+	return false
+}
+
+func either(err ref[error], n int) bool {
+	ce, _ok3 := errors.As[codeErr](err)
+	if _ok3 || n == 0 {
+		return true
+	}
+	return false
+}
+
+func after(err ref[error]) int {
+	ce, _ok4 := errors.As[codeErr](err)
+	if _ok4 {
+		fmt.Println("matched")
+	}
+	return ce.Code // zero when the call failed, as in Go
+}
+
+func initialized(err ref[error]) string {
+	pe, _ok5 := errors.As[*pathErr](err)
+	if _ok5 && pe.Op == "open" {
+		return "opened " + pe.Path
+	}
+	return "other"
+}
+
+func elseIf(err ref[error], n int) string {
+	if n == 0 {
+		return "first"
+	} else if ce, _ok6 := errors.As[codeErr](err); _ok6 {
+		return fmt.Sprint("code ", ce.Code)
+	}
+	return "else"
+}
+
+func withInit(p ref[string]) string {
+	{
+		err := open(p)
+		pe, _ok7 := errors.As[*pathErr](&err)
+		if _ok7 {
+			return "init " + pe.Op
+		}
+	}
+	return "init none"
+}
+
+func main() {
+	_t1 := []string{"", "code", "/tmp/x"}
+	for i := range _t1 {
+		p := &_t1[i]
+		err := open(p)
+		fmt.Println(negated(&err), chained(&err, &"/tmp/x"), either(&err, i), after(&err))
+		fmt.Println(initialized(&err), elseIf(&err, i), withInit(p))
+	}
+}

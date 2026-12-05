@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0043 accepted (delegated).
-- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference) done. Next: T5 (errors-as).
+- T1 (not-addressable), T2 (fmt-interface), T3 (global-mutation), T4 (nil-reference), T5 (errors-as) done. Next: T6 (string-bytes).
 - Corpus measured once for T2-T8 together (they were implemented in one tree, committed one task at a time); each task's evidence quotes its class's numbers from that run (report after T1 vs after T1-T8).
 - Baseline corpus run (2026-12-05, before any task): matches `ecosystem/manifest.txt`; translator rejections as in docs/ecosystem.md (not-addressable 21 pkgs/43, fmt-interface 17/121, global-mutation 12/35, nil-reference 8/90, errors-as 7/7, string-bytes 6/58, waitgroup 6/18).
 
@@ -22,6 +22,7 @@
 
 - 2026-12-05 (T3, implementer): a combined initializer requires each variable declared alone (one name per spec) in the init's file; an init writing one variable keeps the M37 path unchanged.
 - 2026-12-05 (T4, implementer): a pointer receiver compared with nil stays rejected (folding changes Go behaviour; Blockers). A pointer parameter folds only when the function is unexported, used only by calls, and every call passes &x, new(T) or a never-nil field; otherwise it keeps the M37 nil-able box form.
+- 2026-12-05 (T5, implementer): errors.As is translated as the leftmost operand of an &&/|| chain in an if condition (negated or not), with the target's declaration hoisted before the if (hoistDecl, braced for else-if/init via hoistAnchor); other positions stay rejected with the existing messages.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -46,3 +47,4 @@
 - T2: implicit boxing of every value with a value descriptor; M37 printiface removed; pointer-receiver String of a stored value rejected; corpus: fmt-interface 17 packages/121 errors -> 0.
 - T3: combined initializer for an init writing several variables (globals.go combinedInit/genCombinedInit); corpus: global-mutation 35 -> 29 errors (semver, x/text cases, spew bypass).
 - T4: borrowing-struct pointer fields and never-nil parameters compared with nil fold to constants (nilfold.go); receivers stay rejected (Blockers); corpus: nil-reference 91 -> 15 errors.
+- T5: errors.As forms (negated, leftmost in a chain, initialized targets, else-if, if-init); corpus: errors-as 7 packages -> 0 (pkg/errors's interface-target forwarding gets a precise message).

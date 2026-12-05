@@ -208,7 +208,12 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   followed by `if errors.As(err, &target) {` (the whole condition, no
   init; `target` used only in the body) or `ok := errors.As(err,
   &target)` → `if target, _ok := errors.As[T](&err); _ok {` /
-  `target, ok := errors.As[T](&err)`; other shapes → diagnostic.
+  `target, ok := errors.As[T](&err)`. Since M61 (0043 decision 5) the
+  call negated or as the first operand of `&&`/`||` (also in an `else
+  if` or after an init) is hoisted to `target, _ok := errors.As[T](&err)`
+  before the `if` (the temporaries' anchors of decision 1) and replaced
+  by `_ok`, and `target` may be used after the `if`; other shapes →
+  diagnostic.
   Comparisons of any borrowed interface variable with nil become
   `(*x) == nil`. `errors.AsType[*T](err)` (Go 1.26) →
   `errors.AsType[T](&err)` (0033 decision 4).
