@@ -64,10 +64,6 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 		srcs[src] = true
 		order = append(order, src)
 	}
-	if fd.Type.TypeParams != nil {
-		t.dirErrorf(d, "not supported on generic functions")
-		return true
-	}
 	list := strings.Join(names, ", ")
 	t.resultDirs[fd] = srcs
 	sig := fn.Type().(*types.Signature)

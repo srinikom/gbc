@@ -394,17 +394,10 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 	recvTypes := map[ast.Expr]bool{}
 	for _, fn := range t.funcList {
 		if fd := t.funcs[fn]; fd.Recv != nil && len(fd.Recv.List) == 1 {
-			rt := fd.Recv.List[0].Type
-			if ix, ok := rt.(*ast.IndexExpr); ok {
-				rt = ix.X
-			}
+			rt := genericBase(fd.Recv.List[0].Type)
 			recvTypes[rt] = true
 			if s, isStar := rt.(*ast.StarExpr); isStar {
-				x := s.X
-				if ix, ok := x.(*ast.IndexExpr); ok {
-					x = ix.X
-				}
-				recvTypes[x] = true
+				recvTypes[genericBase(s.X)] = true
 			}
 		}
 	}
@@ -429,6 +422,8 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 				}
 				if ix, ok := t.parent[at].(*ast.IndexExpr); ok && ix.X == at {
 					at = ix // S[int]
+				} else if ix, ok := t.parent[at].(*ast.IndexListExpr); ok && ix.X == at {
+					at = ix // S[K, V]
 				}
 				switch p := t.parent[at].(type) {
 				case *ast.CompositeLit:
@@ -1130,6 +1125,18 @@ func (t *translator) exprWritten(e ast.Expr) bool {
 		}
 		return false
 	}
+}
+
+// genericBase: the generic type of an instantiation S[T] or S[K, V]
+// (e itself otherwise).
+func genericBase(e ast.Expr) ast.Expr {
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		return x.X
+	case *ast.IndexListExpr:
+		return x.X
+	}
+	return e
 }
 
 // genBorrowStructs rewrites the declarations, stores and method results

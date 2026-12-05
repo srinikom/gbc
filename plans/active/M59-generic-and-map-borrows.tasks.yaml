@@ -9,8 +9,17 @@ tasks:
       - "translate/fail fixture: a lifetime named like a type parameter (//gbc:borrows T); a generic //gbc:result returning data of the other parameter"
       - "fail fixture in Go and adversarial cases in testdata/fail/adversarial.go: a generic borrowing struct outliving its source, its source written while an element is used, a generic result's source written while it is used, a borrowing struct as a type argument"
       - "docs/directives.md (rows and section), 0026 amended"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/borrowsdir.go: //gbc:borrows accepted on generic types; generic constructors planned (result = declared instance Iter[T, a]); lifetimes named like a type parameter of the struct or constructor rejected at the directive. refresults.go: insertLifeParams puts lifetimes after type parameters (constructors and narrowed //gbc:result functions); narrowed names skip type parameters. resultborrows.go: generic functions accepted. lifetimes.go: multi-argument instances (Pair[K, V], ast.IndexListExpr) recognized by the struct-use check (they were 'cannot be used as a type here')"
+      - "translate fixture testdata/translate/generic_borrows.go: golden has type Iter[T any, a lifetime], func NewIter[T any, a lifetime](s view[T, a]) Iter[T, a], type Pair[K any, V any, k, v lifetime], NewPair[K any, V any, k, v lifetime], Key ref[K, k], func Larger[T cmp.Ordered, a lifetime](x ref[T, a], y ref[T]) ref[T, a], Last[T any, a lifetime]; report golden too. TestTranslateRun/generic_borrows and TestTranslateReport PASS"
+      - "run fixture testdata/run/generic_borrows.go (gocompat): elements valid while Next runs again, early return inside iteration, recovered panic in a generic //gbc:result, key kept while the value buffer is written, Larger's second argument changed while the result is used; output equals go run (diff empty); TestRunFixtures/generic_borrows and TestGoCompat/generic_borrows PASS"
+      - "translate/fail testdata/translate/fail/generic_borrows_bad.go (lifetime named like a type parameter; like a constructor's type parameter; generic //gbc:result returning the other parameter; Box[Tok] and Box[Iter[int]] with borrowing type arguments): 5 CANNOT, TestTranslateFail PASS"
+      - "fail fixtures testdata/fail/generic_borrows.go (source written, grown, moved; pair key source written; generic result source written, string source reassigned: 6 ERROR) and generic_borrows_types.go (element appended to an owned []*int); testdata/fail/adversarial.go genericElemThenGrow, genericResultThenFree. TestFailFixtures PASS"
+      - "go test ./internal/translate ok (179 s, after the report golden); go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestPkgFailFixtures|TestPkgRunFixtures' ok (196 s); go test ./internal/gosrc ok (TestLineASan needed the brief's PATH); go vet ./... ok; gofmt clean; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: directives.md (rows, 'Generic declarations' section), 0026 amendment, 0040 lists, 0045 implementation notes, limitations.md, gbc_vs_go.md, README.md, testing.md counts"
   - id: T2
     description: "Translator: //gbc:result borrows(x) results that are map entries holding a pointer or a slice (x[k], x.f[k], places inside them) and box fields of the source, lowered to &*e / mut(*e) / e[:] / mut(e[:]) (0045 decisions 6-8)"
     deps: []

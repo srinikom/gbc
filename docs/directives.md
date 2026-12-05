@@ -31,7 +31,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
-| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. | no |
+| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). | no |
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
 | `//gbc:clone` | statement | Copies where Go shares, for this statement only (the `-clone` flag, per site). | yes |
 | `//gbc:take` | statement | Moves out of a field, element or reused variable and leaves it zero. | yes |
@@ -40,7 +40,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:shared` | `x := ...` or `var x = ...` of a map or slice | The value becomes `rc[cell[...]]`, shared by `y := x` copies in the same function; each statement borrows it at run time (a conflicting write panics). Use it only by index, slice, range or as a call argument. | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
 | `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. | yes |
-| `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. | no |
+| `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. On a generic type the lifetimes follow the type parameters (0045). | no |
 | `//gbc:lifetime k` | borrowing field of a `//gbc:borrows k v` struct | The field borrows for lifetime `k` only: data read from it, and results of methods returning it, keep only `k`'s source borrowed. | no |
 
 | `//gbc:guards f g ...` | `sync.Mutex`/`RWMutex` field | The fields this mutex protects move into `mutex[...]`; accessing them unlocked is an error. | no |
@@ -416,6 +416,57 @@ with different lifetimes borrows the receiver. Errors: one name only
 field that holds no borrowed data, or with an unknown name, a borrowing
 field without `//gbc:lifetime`, and a lifetime named like a parameter
 of the constructor.
+
+### Generic declarations
+
+Both directives work on generic declarations (M59,
+docs/design/0045-generic-and-map-borrows.md); the lifetimes follow the
+type parameters, and callers never name them:
+
+```go
+//gbc:borrows
+type Iter[T any] struct {
+	s []T
+	i int
+}
+
+func NewIter[T any](s []T) *Iter[T] { return &Iter[T]{s: s} }
+
+func (it *Iter[T]) Next() (*T, bool) {
+	if it.i >= len(it.s) {
+		return &it.s[0], false
+	}
+	it.i++
+	return &it.s[it.i-1], true
+}
+
+//gbc:result borrows(x)
+func Larger[T cmp.Ordered](x, y *T) *T {
+	if *x >= *y {
+		return x
+	}
+	return x
+}
+
+func main() {
+	xs := []int{1, 2, 3}
+	it := NewIter(xs)
+	a, _ := it.Next()
+	b, _ := it.Next()
+	n, m := 7, 9
+	r := Larger(&n, &m)
+	m = 20 // r borrows n only
+	fmt.Println(*a, *b, *r, m) // 1 2 7 20
+}
+```
+
+`gbc translate -emit-gbc` prints `type Iter[T any, a lifetime] struct
+{ s view[T, a]; i int }`, `func NewIter[T any, a lifetime](s view[T,
+a]) Iter[T, a]` and `func Larger[T cmp.Ordered, a lifetime](x ref[T,
+a], y ref[T]) ref[T, a]`. A type argument is never a borrow: `Box[Tok]`
+with `Tok` a borrowing struct is rejected ("Tok borrows and cannot be
+used as a type here"), and a lifetime named like a type parameter is an
+error at the directive.
 
 ### Destructors: `//gbc:drop`, `//gbc:closer`
 

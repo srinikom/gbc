@@ -704,9 +704,9 @@ does; `gbc run .` and `go run .` both print `[{bolt 13} {nut 15}]`.
   mode"; 0040, "Fixtures in Go"): function types with borrowed
   parameters or results (callbacks over borrowed elements, iterators
   that lend elements, closures returning borrows);
-  `//gbc:result` and `//gbc:borrows` on generic functions and types,
-  and generic code that returns a borrow (`func First[T any](xs
-  view[T]) ref[T]`); `rwmutex` values shared through `arc`, and
+  generic code that returns a borrow without `//gbc:result` (`func
+  First[T any](xs view[T]) ref[T]`; with the directive it is Go since
+  M59); `rwmutex` values shared through `arc`, and
   `mutex[T]`/`cell` guards held across statements; borrows of map
   entries (`&m[k]`, `range mut(m)`); `cloneable` interfaces; a struct
   with two independent lifetimes (queued as M55); reference variables

@@ -1,6 +1,7 @@
 # 0045 — Generic borrows and map-entry borrows in Go source
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-5
+implemented (M59 T1). Plan:
 M59-generic-and-map-borrows. Builds on 0007 (maps), 0023 (generics),
 0025 (translator lifetimes), 0026 (borrowing generics), 0040 (Go source
 mode, directives) and 0049 (named lifetimes). Amends 0040's directive
@@ -240,6 +241,27 @@ Additive. Programs that were rejected ("not supported on generic
 types/functions", "not data of r") now translate when the directive is
 right, and are rejected by the checker otherwise. `//gbc:any` only
 turns an inferred `copyable` into the checker's error in the body.
+
+## Implementation notes
+
+* T1 (decisions 1-5): `internal/translate/borrowsdir.go` accepts
+  `//gbc:borrows` on generic types and generic constructors (the result
+  is the declared instance, `Iter[T, a]`, not the generic type);
+  `insertLifeParams` (refresults.go) puts a function's lifetimes after
+  its type parameters, for narrowed `//gbc:result` functions and
+  constructors; a narrowed lifetime skips type-parameter names; a
+  lifetime named like a type parameter of the struct or of a
+  constructor is an error at the directive. The struct-use check now
+  sees multi-argument instances (`Pair[K, V]`, an `ast.IndexListExpr`),
+  which it treated as a misplaced use before. Fixtures:
+  `testdata/translate/generic_borrows.go`, `testdata/run/generic_borrows.go`
+  (gocompat), `testdata/fail/generic_borrows.go`,
+  `generic_borrows_types.go`, two cases in `adversarial.go`,
+  `testdata/translate/fail/generic_borrows_bad.go`.
+* Found and left (a rejection, so safe; not generic-specific): a
+  `//gbc:borrows` constructor called with a parameter of the calling
+  function (`func f(ws []W) { it := NewIter(ws) ... }`) makes that
+  parameter owned, so the caller's slice is "used after it was moved".
 
 ## Unresolved questions
 

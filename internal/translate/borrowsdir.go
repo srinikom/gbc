@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -42,10 +43,6 @@ func (t *translator) planBorrowsDirs() {
 		if obj == nil {
 			continue
 		}
-		if ts.TypeParams != nil {
-			t.dirErrorf(d, "not supported on generic types")
-			continue
-		}
 		t.borrowsDir[obj] = i
 		t.dirUsed[i] = true
 	}
@@ -54,7 +51,7 @@ func (t *translator) planBorrowsDirs() {
 	}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
-		if fd.Recv != nil || fd.Type.TypeParams != nil || fd.Body == nil {
+		if fd.Recv != nil || fd.Body == nil {
 			continue
 		}
 		sig := fn.Type().(*types.Signature)
@@ -240,9 +237,15 @@ func (t *translator) genCtors(f *ast.File) {
 			continue // no longer a borrowing struct (an error was reported)
 		}
 		fd := c.decl
-		t.insertAt(fd.Name.End(), "["+t.lifeDecl(c.bs)+"]")
+		t.insertLifeParams(fd, t.lifeDecl(c.bs))
 		res := fd.Type.Results.List[0]
-		name, _ := t.borrowStructName(t.borrowStructs[c.bs].obj.Type().(*types.Named))
+		// the declared result (Iter[T] in a generic constructor), not the
+		// generic type itself
+		rt := fn.Type().(*types.Signature).Results().At(0).Type()
+		if p, ok := rt.(*types.Pointer); ok {
+			rt = p.Elem()
+		}
+		name, _ := t.borrowStructName(rt.(*types.Named))
 		t.replaceNode(res.Type, name)
 		if !c.ptr {
 			continue
@@ -349,6 +352,16 @@ func (t *translator) planFieldLifes() {
 		if len(d.Args) == 0 || bs == nil {
 			continue
 		}
+		if tps := obj.Type().(*types.Named).TypeParams(); tps != nil {
+			// lifetimes follow the type parameters in one list (0045 decision 1)
+			for i := 0; i < tps.Len(); i++ {
+				for _, l := range d.Args {
+					if tps.At(i).Obj().Name() == l {
+						t.dirErrorf(d, "lifetime %s is also a type parameter of %s: rename one", l, obj.Name())
+					}
+				}
+			}
+		}
 		st := obj.Type().Underlying().(*types.Struct)
 		for _, fi := range sortedFields(bs) {
 			if t.fieldLifes[obj][fi] == "" {
@@ -360,7 +373,11 @@ func (t *translator) planFieldLifes() {
 			if c == nil || c.bs != obj {
 				continue
 			}
-			for _, fl := range c.decl.Type.Params.List {
+			params := c.decl.Type.Params.List
+			if c.decl.Type.TypeParams != nil {
+				params = append(slices.Clone(c.decl.Type.TypeParams.List), params...)
+			}
+			for _, fl := range params {
 				for _, n := range fl.Names {
 					for _, l := range d.Args {
 						if n.Name == l {

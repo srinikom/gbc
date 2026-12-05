@@ -946,7 +946,8 @@ What stays in GBC syntax, and why:
   * a result borrowing variadic arguments;
   * references returned by closures, interface methods or `func`
     types;
-  * `//gbc:borrows` and `//gbc:result` on generic types and functions;
+  * `//gbc:borrows` and `//gbc:result` on generic types and functions
+    (since M59, 0045: lifetimes after the type parameters);
   * a borrowing struct inside another struct, or declared without a
     value;
   * a `*T` result borrowing nothing, which is an owning pointer in Go
@@ -1242,7 +1243,10 @@ value, so the result must be kept in one variable, `v := New(...)`,
 used only as `v.f` and `v.M(...)` (or used directly, `New(...).M()`):
 a copy or passing it on is an error, since GBC would copy the state Go
 shares. A slice result of a method cannot be `nil` (0025 decision 5):
-return an empty sub-slice. Not supported on generic types.
+return an empty sub-slice. On generic types since M59 (0045): the
+lifetimes follow the type parameters, and a generic constructor
+returns the declared instance (`func NewIter[T any, a lifetime](s
+view[T, a]) Iter[T, a]`).
 
 Fixtures: `testdata/gosrc/borrows_struct.go` (`TestBorrowsStruct`: a
 tokenizer over a sub-slice of its input with a constructor, `go run`'s

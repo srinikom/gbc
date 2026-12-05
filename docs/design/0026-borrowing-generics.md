@@ -119,7 +119,7 @@ non-copyable type E out of *s": the type set includes owned strings,
 docs/limitations.md.)
 
 A result borrowing one of several parameters of a generic function
-(`//gbc:result` is not supported on generic functions) and references
+is `//gbc:result borrows(x)` since M59 (amendment below); references
 in generic interface methods have no Go form; the escape-hatch dialect
 (a `//go:build gbc` file) writes them (docs/limitations.md, "Go input
 cannot state these GBC constructs"):
@@ -209,3 +209,17 @@ generic structs over borrowed data now compile or translate.
 * Generic function values (queued as M28) and generic `sort`/`slices`
   library code (queued as M29).
 * Generic methods (Go has none) and generic type aliases (rare in Go).
+
+## Amendment (2026-12-05, delegated): directives on generic declarations
+
+M59 (docs/design/0045-generic-and-map-borrows.md decisions 1-5) gives
+Go input decision 1's lifetimes: `//gbc:borrows` (and `//gbc:borrows k
+v`) on a generic type and `//gbc:result borrows(x)` on a generic
+function lower to lifetimes after the type parameters, including the
+generic constructor of a `//gbc:borrows` struct (`func NewIter[T any,
+a lifetime](s view[T, a]) Iter[T, a]`). Go callers never name lifetimes
+(decision 3). Decision 2 is unchanged: a borrowing struct as a type
+argument is rejected by the translator ("cannot be used as a type
+here") and by the checker. Fixtures: `testdata/translate/generic_borrows.go`,
+`testdata/run/generic_borrows.go`, `testdata/fail/generic_borrows.go`,
+`generic_borrows_types.go`, `testdata/translate/fail/generic_borrows_bad.go`.

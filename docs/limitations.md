@@ -81,8 +81,6 @@ items: [ROADMAP.md](../ROADMAP.md).
     goroutine);
   * a result borrowing a variadic parameter;
   * references returned by closures, interface methods or `func` types;
-  * `//gbc:borrows` on generic types, and `//gbc:result` on generic
-    functions;
   * a borrowing struct inside another struct, or declared without a
     value;
   * a `*T` result that borrows no parameter (an owning pointer in Go
@@ -137,8 +135,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   directive gives a function type borrowed
   parameters or results (`func(ref[T])`, iterators yielding
   references), so callbacks over borrowed elements and closures
-  returning borrows stay GBC; `//gbc:result borrows` and
-  `//gbc:borrows` are not supported on generic functions and types; a
+  returning borrows stay GBC (`//gbc:result borrows` and
+  `//gbc:borrows` work on generic functions and types since M59); a
   method's result always borrows its receiver (not a struct's own
   lifetime); `rwmutex` values shared by `arc` and the `mutex[T]` and
   `cell` guard APIs held across statements have no Go form. Translator

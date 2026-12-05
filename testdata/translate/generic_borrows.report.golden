@@ -1,0 +1,12 @@
+GBC decisions:
+  generic_borrows.go:15: type Iter[T any, a lifetime] struct { s view[T, a]; i int }
+  generic_borrows.go:20: func NewIter(s view[T, a]) Iter[T, a]
+  generic_borrows.go:22: func (it mut[Iter[T, a]]) Next() (ref[T, a], bool)
+  generic_borrows.go:33: type Pair[K any, V any, k, v lifetime] struct { keys view[K, k]; vals view[V, v] }
+  generic_borrows.go:38: func NewPair(keys view[K, k], vals view[V, v]) Pair[K, V, k, v]
+  generic_borrows.go:42: func (p mut[Pair[K, V, k, v]]) Key(i int) ref[K, k]
+  generic_borrows.go:45: func Larger(x ref[T, a], y ref[T]) ref[T, a]
+  generic_borrows.go:53: func Last(xs view[T, a]) ref[T, a]
+  generic_borrows.go:55: func main()
+
+ok: translates with no directives needed

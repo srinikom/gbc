@@ -170,4 +170,40 @@ func namedSetKey() {
 	println(len(k))
 }
 
+// Generic borrows (M59, 0045): an element of a generic //gbc:borrows
+// iterator, or the result of a generic //gbc:result function, keeps its
+// source alive and unchanged in the instance.
+
+//gbc:borrows
+type GIter[T any] struct {
+	s []T
+	i int
+}
+
+func NewGIter[T any](s []T) *GIter[T] { return &GIter[T]{s: s} }
+
+func (it *GIter[T]) Next() *T {
+	it.i++
+	return &it.s[it.i-1]
+}
+
+//gbc:result borrows(x)
+func gFirst[T any](x, y *T) *T { return x }
+
+func genericElemThenGrow() {
+	xs := []string{"a"}
+	it := NewGIter(xs)
+	e := it.Next()
+	xs = append(xs, "b") // ERROR borrow "cannot assign to xs because it is borrowed"
+	println(*e)
+}
+
+func genericResultThenFree() {
+	s1, s2 := "a", "b"
+	r := gFirst(&s1, &s2)
+	s2 = "c"
+	s1 = "d" // ERROR borrow "cannot assign to s1 because it is borrowed"
+	println(*r)
+}
+
 func main() {}

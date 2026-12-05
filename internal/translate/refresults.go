@@ -385,7 +385,7 @@ func (t *translator) genRefFuncs(f *ast.File) {
 		life := ""
 		if rf.narrowed {
 			life = rf.life
-			t.insertAt(fd.Name.End(), "["+life+" lifetime]")
+			t.insertLifeParams(fd, life+" lifetime")
 		}
 		k := 0
 		for _, fl := range fd.Type.Results.List {
@@ -506,6 +506,9 @@ func (t *translator) narrow(rf *refFunc) {
 	for i := 0; i < sig.Params().Len(); i++ {
 		taken[sig.Params().At(i).Name()] = true
 	}
+	for i := 0; i < sig.TypeParams().Len(); i++ {
+		taken[sig.TypeParams().At(i).Obj().Name()] = true
+	}
 	for c := 'a'; c <= 'z'; c++ {
 		if !taken[string(c)] {
 			rf.life = string(c)
@@ -513,6 +516,16 @@ func (t *translator) narrow(rf *refFunc) {
 		}
 	}
 	rf.narrowed = true
+}
+
+// insertLifeParams declares lifetimes on fd: after its type parameters
+// when it is generic (0026 decision 1), else in a list of their own.
+func (t *translator) insertLifeParams(fd *ast.FuncDecl, decl string) {
+	if fd.Type.TypeParams != nil {
+		t.insertAt(fd.Type.TypeParams.Closing, ", "+decl)
+		return
+	}
+	t.insertAt(fd.Name.End(), "["+decl+"]")
 }
 
 // narrowedParams lists, in parameter order, the parameters a narrowed
