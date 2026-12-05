@@ -85,7 +85,11 @@ items: [ROADMAP.md](../ROADMAP.md).
     value;
   * a `*T` result that borrows no parameter (an owning pointer in Go
     input);
-  * borrows of map entries;
+  * borrows of struct-valued map entries returned from a function, and
+    mutable borrows of struct-valued entries (`mut(m[k])`, `range
+    mut(m)`); entries holding pointers or slices are returned with
+    `//gbc:result borrows(m)` since M59 (0045), and local entry borrows
+    are inferred;
   * a mutable type-switch binding;
   * a type parameter that must stay `any` when there is no move to
     mark (it is inferred `copyable`);

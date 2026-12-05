@@ -29,8 +29,9 @@ Since M53, GBC syntax is an escape hatch
   (`error[gbc-syntax]`). `-lang=gbc` compiles a file as GBC whatever it
   contains.
 * What needs the hatch today: function types with borrowed parameters
-  or results, consuming receivers, borrows of map entries, generic code
-  that returns a borrow, `cell` without `rc`, guards held across
+  or results, consuming receivers, borrows of struct-valued map entries
+  (pointer and slice entries: `//gbc:result borrows(m)`, 0045), generic
+  code that returns a borrow without `//gbc:result`, `cell` without `rc`, guards held across
   statements, `rwmutex` shared through `arc`, `cloneable` interfaces.
   The full list is in
   [docs/limitations.md](limitations.md) ("Go input cannot state these
@@ -136,7 +137,7 @@ interfaces.
 | `split(v, i)` | two disjoint windows `v[:i]`, `v[i:]` of the same kind, both writable for a `mutview` | `lo, hi := s[:k], s[k:]` | 0008 |
 | `clone(x)` | an explicit deep copy (types without `Drop`); of a view, an owned `[]T`; of a handle (`rc`, `arc`, `chan`, `weak`), another handle; of a `ref[T]`, a `T` | inserted where Go copies exactly; `//gbc:clone` otherwise | 0001 §2 |
 | `take(place)` | moves a value out of a field, element or borrow and leaves the zero value (zeroable types only) | `//gbc:take` | 0001 §2 |
-| `&m[k]`, `r, ok := &m[k]`, `mut(m[k])` | borrow a map entry (a missing key: a shared zero value; `mut` panics) | no Go form | 0007 |
+| `&m[k]`, `r, ok := &m[k]`, `mut(m[k])` | borrow a map entry (a missing key: a shared zero value; `mut` panics) | locals: `v := m[k]` (inferred); results: `//gbc:result borrows(m)` returning `m[k]` of a pointer or slice entry (0045); struct entries: no Go form | 0007 |
 | `copy(mut(dst[a:]), src)`, `copy(dst, src)` | the destination must be writable: a `mutview` or a slice variable (a plain `dst[a:]` is a shared view and is rejected) | `copy(dst[a:], src)` | 0003 |
 | `mut[T](r)`, `ref[T](r)` | a borrow conversion: `r` (a `mut[S]`, or for `ref[T]` a `ref[S]` or `mut[S]`) lent as a `T` with `S`'s underlying type; no interfaces, type parameters or borrowing types; the result borrows what `r` borrows (`sort.Sort(mut[byAge](mut(people)))`) | `T(x)` of a slice passed to a borrowed parameter or called as a receiver (`sort.Sort(byAge(people))`) | 0044 |
 | `rc(v)`, `weak(r)`, `cell(v)`, `arc(v)`, `mutex(v)`, `rwmutex(v)` | constructors of the shared and lock types above | directives | 0011, 0012 |

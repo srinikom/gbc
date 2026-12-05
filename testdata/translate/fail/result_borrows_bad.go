@@ -38,7 +38,7 @@ func third(a, b, c []Item, k int) *Item {
 	return &c[0] // CANNOT "&c[0] is not data of a or b (//gbc:result borrows(a, b))"
 }
 
-//gbc:result borrows(inv) // CANNOT "//gbc:result borrows(inv): inv is not a pointer or slice"
+//gbc:result borrows(inv) // CANNOT "//gbc:result borrows(inv): inv is not a pointer, slice or map"
 func (inv Inventory) First() *Item { return &inv.items[0] }
 
 //gbc:result borrows(inv) // CANNOT "//gbc:result borrows(inv): inv is also stored or reassigned in Last"

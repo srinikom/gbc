@@ -29,8 +29,16 @@ tasks:
       - "fail fixture in Go and adversarial cases in testdata/fail/adversarial.go, each rejected while an entry result is live: insert, assign to an entry, ++ on an entry, delete, clear, move and reassign of the map; a mutable entry result while the map is read; a second mutable entry result of the same map"
       - "a missing key panics at the return (run fixture with recover, or a fixture comment documenting it), never reading freed memory"
       - "0007 amended (Go forms), docs/directives.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/resultborrows.go: a map source is accepted (mode ref, mut when written; message 'is not a pointer, slice or map'). refresults.go: paramDerived treats an element holding a pointer or slice of a map, slice or array of the //gbc:result source as its data (directive only); placeReturns lowers returned elements/fields holding a box to &*e / mut(*e) and holding a slice to e[:] / mut(e[:]); this also fixes 'return b.data' and 'return r.current' under //gbc:result (they failed with 'cannot use b.data (type []uint8) as type view[uint8]')"
+      - "run fixture testdata/run/map_entry_borrows.go (gocompat): Get returns a pointer entry of a map field written in place, Tags a slice entry, Current a box field, Order a slice field, lookup/firstTags through map parameters; early return from bump; a recovered panic (tagAt); a missing key recovered (countOf: GBC panics at the return, Go at the dereference, same output). Output equals go run (diff empty); TestRunFixtures/map_entry_borrows, TestGoCompat/map_entry_borrows PASS; GBC_SANITIZE=1 (make sanitize) TestRunFixtures/(map_entry_borrows|generic_borrows) PASS"
+      - "translate fixture testdata/translate/map_entry_borrows.go: golden shows func (r mut[Registry]) Get(...) mut[Counter] { return mut(*r.byName[(*name)]) }, Tags view[string] { return r.tags[(*name)][:] }, lookup[a lifetime](m mut[map[string]*Counter, a], ...) mut[Counter, a]; report golden. TestTranslateRun, TestTranslateReport PASS"
+      - "fail fixture testdata/fail/map_entry_borrows.go (13 ERROR, all from the checker while an entry result is live): insert, overwrite, delete, clear, move, reassign, append-insert, entry written (m[k].N++), read while a mutable entry is used, two mutable entries, a mutating method of the source, a write to the source's map field. testdata/fail/adversarial.go: entryThenDelete, entryThenOverwrite. TestFailFixtures PASS"
+      - "translate/fail/result_borrows_bad.go expectation updated to the new wording. go test ./internal/translate ok (221 s); go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestPkgFailFixtures|TestPkgRunFixtures' ok except T3's then-new generic_any.go (fixed in T3); gofmt clean, go vet ok, roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0007 amendment and Go-form note, 0045 implementation notes, directives.md (row, example), limitations.md, gbc-syntax.md (hatch list, table), gbc_vs_go.md, 0040 list, testing.md counts"
   - id: T3
     description: "Directive //gbc:any T [U ...] on generic functions and types: the named type parameters keep the constraint any (no copyable strengthening); validation errors (0045 decision 9)"
     deps: []

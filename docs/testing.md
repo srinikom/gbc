@@ -49,7 +49,7 @@ README.md §Testing and `make help`. Fixture conventions:
   run` (skipped with `-short`); every example must be gofmt-formatted.
 * `testdata/run/` — 133 programs (all in Go but
   `multi_value_args_drop`, M53 T6), golden stdout, built with the leak check
-  (a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
+  (a generic `//gbc:borrows` iterator, pair and `//gbc:result` functions (M59 `generic_borrows`, gocompat); map entries and box and slice fields returned by `//gbc:result` and written in place (M59 `map_entry_borrows`, gocompat, a missing key recovered); including consuming receivers and owning method values (M57 `recv_own`, `owning_method_values` gocompat, `recv_own_drop`; `cleanup_paths`, `conc_scoped` moved from gbcsyntax), conversions that only lend (M57 `lend_conversion` gocompat: `sort.Sort(byAge(people))` sorts `people` in place, also after a recovered panic in `Less`), values that are not thread-safe lent as interfaces (M44
   `iface_borrow_local` gocompat: `//gbc:shared` state behind io.Reader and
   io.Writer for bufio and a function taking an interface; early return and a
   panic in Read), os/signal (M40 `signal_notify`: Notify with SIGINT/SIGTERM sent
@@ -210,7 +210,10 @@ README.md §Testing and `make help`. Fixture conventions:
   covering: sources of generic borrowing structs and generic
   `//gbc:result` results written, grown or moved while borrowed, and
   their escape into owned storage (M59 `generic_borrows`,
-  `generic_borrows_types`, two cases in `adversarial`); borrowed interfaces reaching a `wg.Go` goroutine (M44
+  `generic_borrows_types`, two cases in `adversarial`); a map
+  inserted, overwritten, deleted from, cleared, moved, reassigned or read
+  while a `//gbc:result` entry borrow is used (M59 `map_entry_borrows`,
+  two cases in `adversarial`); borrowed interfaces reaching a `wg.Go` goroutine (M44
   `iface_borrow_send`, `iface_borrow_send_walk`; GBC-only paths in the
   gbcsyntax twins of the same names and `adversarial_gbc`), //go:embed placements and patterns (M40
   `embed_rejected`, `embed_noimport`), moved contexts (M39 `context_moved`), cloneable interfaces (non-cloneable
@@ -298,9 +301,9 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  47 Go programs in `testdata/translate/` (`lend_conversion`: borrow conversions, M57; `borrows_named`: two named
+  48 Go programs in `testdata/translate/` (`lend_conversion`: borrow conversions, M57; `borrows_named`: two named
   lifetimes, M55; `generic_borrows`: `//gbc:borrows` and `//gbc:result`
-  on generic declarations, M59; `go f(1, 2)` of a variadic
+  on generic declarations, and `map_entry_borrows`, M59; `go f(1, 2)` of a variadic
   `f`; range bodies redeclaring
   their variable, `v := v`; context and timers: clones of
   contexts, `AfterFunc` closures, timer channels given to goroutines,

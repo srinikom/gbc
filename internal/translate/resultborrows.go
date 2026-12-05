@@ -56,9 +56,10 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 			return true // reported by the directive check
 		}
 		switch src.Type().Underlying().(type) {
-		case *types.Slice, *types.Pointer:
+		case *types.Slice, *types.Pointer, *types.Map:
+			// a map source lends its entries (0045 decision 6)
 		default:
-			t.dirErrorf(d, "%s is not a pointer or slice: a result can only borrow through one", name)
+			t.dirErrorf(d, "%s is not a pointer, slice or map: a result can only borrow through one", name)
 			return true
 		}
 		srcs[src] = true
@@ -114,7 +115,8 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 				continue
 			}
 			m := mView
-			if _, isPtr := src.Type().Underlying().(*types.Pointer); isPtr {
+			switch src.Type().Underlying().(type) {
+			case *types.Pointer, *types.Map:
 				m = mRef
 			}
 			if rf.results[i] {

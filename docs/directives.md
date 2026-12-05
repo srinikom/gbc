@@ -31,7 +31,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
-| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). | no |
+| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). | no |
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
 | `//gbc:clone` | statement | Copies where Go shares, for this statement only (the `-clone` flag, per site). | yes |
 | `//gbc:take` | statement | Moves out of a field, element or reused variable and leaves it zero. | yes |
@@ -148,6 +148,28 @@ func Longer(a, b []int) []int {
 
 While the result is used, the borrowed values cannot change (below,
 `//gbc:borrows`).
+
+A result can borrow a map entry that holds a pointer or a slice
+(docs/design/0045-generic-and-map-borrows.md); the caller writes
+through it in place, and the map cannot change while it is used:
+
+```go
+type Registry struct{ byName map[string]*Counter }
+
+//gbc:result borrows(r)
+func (r *Registry) Get(name string) *Counter { return r.byName[name] }
+
+func main() {
+	r := Registry{byName: map[string]*Counter{"a": {}}}
+	c := r.Get("a")
+	c.N++                       // writes the entry
+	r.byName["b"] = &Counter{}  // rejected while c is used:
+	fmt.Println(c.N)            // "cannot insert into map r.byName because it is borrowed"
+}
+```
+
+GBC references are never nil, so a missing key panics in `Get` (Go
+returns nil, and panics where the caller dereferences it).
 
 ### Interface methods: `//gbc:mut`, `//gbc:param`
 

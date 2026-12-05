@@ -206,4 +206,26 @@ func genericResultThenFree() {
 	println(*r)
 }
 
+// Map-entry borrows (M59, 0045): an entry returned by a //gbc:result
+// function would dangle if the map could drop or replace it.
+
+type MBox struct{ V int }
+
+//gbc:result borrows(m)
+func mEntry(m map[string]*MBox, k string) *MBox { return m[k] }
+
+func entryThenDelete() {
+	m := map[string]*MBox{"a": {1}}
+	e := mEntry(m, "a")
+	delete(m, "a") // ERROR borrow "cannot delete from map m because it is borrowed"
+	println(e.V)
+}
+
+func entryThenOverwrite() {
+	m := map[string]*MBox{"a": {1}}
+	e := mEntry(m, "a")
+	m["a"] = &MBox{2} // ERROR borrow "cannot insert into map m because it is borrowed"
+	println(e.V)
+}
+
 func main() {}

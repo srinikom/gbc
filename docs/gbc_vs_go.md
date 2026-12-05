@@ -857,7 +857,7 @@ Go in untagged files; `gbc run .` and `go run .` both print
 
 What needs the escape hatch today: function types with borrowed
 parameters or results, `rwmutex` values shared through `arc`,
-borrows of map entries, `cloneable` interfaces, reference variables
+borrows of struct-valued map entries, `cloneable` interfaces, reference variables
 declared before they are assigned, and guards held across statements
 (`docs/limitations.md`). Each is queued as a directive (plans
 M56-M60); structs with two independent lifetimes have one since M55.

@@ -1,7 +1,7 @@
 # 0045 — Generic borrows and map-entry borrows in Go source
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1-5
-implemented (M59 T1). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1-8
+implemented (M59 T1, T2). Plan:
 M59-generic-and-map-borrows. Builds on 0007 (maps), 0023 (generics),
 0025 (translator lifetimes), 0026 (borrowing generics), 0040 (Go source
 mode, directives) and 0049 (named lifetimes). Amends 0040's directive
@@ -258,6 +258,18 @@ turns an inferred `copyable` into the checker's error in the body.
   (gocompat), `testdata/fail/generic_borrows.go`,
   `generic_borrows_types.go`, two cases in `adversarial.go`,
   `testdata/translate/fail/generic_borrows_bad.go`.
+* T2 (decisions 6-8): `//gbc:result borrows(x)` takes a map source
+  (mode `ref`, `mut` when a caller writes through the result);
+  `paramDerived` treats an element holding a pointer or slice of a map,
+  slice or array of the source as its data (with the directive only);
+  `placeReturns` lowers a returned element or field holding a box to
+  `&*e`/`mut(*e)` and one holding a slice to `e[:]`/`mut(e[:])`. The
+  last also fixes returning a box or slice field of the source (`return
+  r.current`, `return b.data`), which failed with "cannot use b.data
+  (type []uint8) as type view[uint8]". Fixtures:
+  `testdata/run/map_entry_borrows.go` (gocompat, missing key recovered),
+  `testdata/translate/map_entry_borrows.go`,
+  `testdata/fail/map_entry_borrows.go`, two cases in `adversarial.go`.
 * Found and left (a rejection, so safe; not generic-specific): a
   `//gbc:borrows` constructor called with a parameter of the calling
   function (`func f(ws []W) { it := NewIter(ws) ... }`) makes that

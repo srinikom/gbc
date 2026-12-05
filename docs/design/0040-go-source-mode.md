@@ -952,7 +952,8 @@ What stays in GBC syntax, and why:
     value;
   * a `*T` result borrowing nothing, which is an owning pointer in Go
     input;
-  * borrows of map entries and `range mut(m)`;
+  * borrows of struct-valued map entries and `range mut(m)` (pointer
+    and slice entries: `//gbc:result borrows(m)` since M59, 0045);
   * a mutable type-switch binding;
   * a type parameter that must stay `any` without a move;
   * `fmt` function values;

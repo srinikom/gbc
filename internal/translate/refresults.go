@@ -217,6 +217,28 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		}
 		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
 		return vs, true, ok
+	case *ast.IndexExpr:
+		// an element holding a pointer or a slice, of a map, slice or
+		// array of the //gbc:result source (x[k], x.byName[k]): data
+		// the source owns, lent in place (0045 decision 6; not inferred
+		// without the directive)
+		if len(t.resultDirs[fd]) == 0 || entryKind(t.typeOf(x)) == "" {
+			return nil, false, false
+		}
+		switch u := t.typeOf(x.X).Underlying().(type) {
+		case *types.Map, *types.Slice:
+		case *types.Array:
+			vs, ok := t.placeOfParam(fd, x.X, depth+1)
+			return vs, true, ok
+		case *types.Pointer:
+			if _, isArr := u.Elem().Underlying().(*types.Array); !isArr {
+				return nil, false, false
+			}
+		default:
+			return nil, false, false
+		}
+		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
+		return vs, true, ok
 	case *ast.UnaryExpr:
 		if x.Op != token.AND {
 			return nil, false, false
@@ -399,6 +421,7 @@ func (t *translator) genRefFuncs(f *ast.File) {
 				if mut {
 					t.mutRefReturns(fd, k)
 				}
+				t.placeReturns(fd, k, mut)
 			}
 			k += n
 		}
@@ -444,6 +467,66 @@ func (t *translator) mutRefReturns(fd *ast.FuncDecl, i int) {
 				}
 			case *ast.SliceExpr:
 				t.wrapNode(r, "mut(", ")", lvAdapt)
+			}
+		}
+		return true
+	})
+}
+
+// entryKind: "box" for a pointer an element or field owns (a box in
+// GBC), "slice" for a slice, "" otherwise.
+func entryKind(ty types.Type) string {
+	switch ty.Underlying().(type) {
+	case *types.Pointer:
+		return "box"
+	case *types.Slice:
+		return "slice"
+	}
+	return ""
+}
+
+// placeReturns lends the places returned as result i of a //gbc:result
+// function: an element or field holding a box is returned as &*e
+// (mut(*e)), one holding a slice as e[:] (mut(e[:])), so the result
+// borrows the data in place (0045 decision 6).
+func (t *translator) placeReturns(fd *ast.FuncDecl, i int, mut bool) {
+	if len(t.resultDirs[fd]) == 0 {
+		return
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			if i >= len(n.Results) {
+				return true
+			}
+			r := unparen(n.Results[i])
+			switch r := r.(type) {
+			case *ast.IndexExpr:
+			case *ast.SelectorExpr:
+				if s := t.info.Selections[r]; s == nil || s.Kind() != types.FieldVal {
+					return true
+				}
+			default:
+				return true
+			}
+			switch entryKind(t.typeOf(r)) {
+			case "box":
+				if !t.isBox(t.typeOf(r)) {
+					return true
+				}
+				if mut {
+					t.wrapNode(r, "mut(*", ")", lvAdapt)
+				} else {
+					t.wrapNode(r, "&*", "", lvAdapt)
+				}
+			case "slice":
+				if mut {
+					t.wrapNode(r, "mut(", "[:])", lvAdapt)
+				} else {
+					t.wrapNode(r, "", "[:]", lvAdapt)
+				}
 			}
 		}
 		return true
