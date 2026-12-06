@@ -9,6 +9,7 @@
 - 2026-12-05 (planning, delegated): dominance is syntactic plus a greatest fixed point over unexported functions used only by direct calls; calls through function values and interfaces are never followed.
 - 2026-12-05 (planning, delegated): flag.XxxVar(&global) becomes a global flag handle (0037's flag.Ptr), only when the program has no other write of the variable.
 - 2026-12-05 (planning, delegated): writes in main's prefix, sync.Once fields and once functions with effects stay rejected (they need a set-once cell; listed for the human, not a soundness risk).
+- 2026-12-05 (human): goroutines started during initialization → hold until main; registries filled by other packages' init → init-only //gbc:registry. Both queued as M90-package-init-order (Wave 2).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
