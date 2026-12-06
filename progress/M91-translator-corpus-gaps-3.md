@@ -5,7 +5,9 @@
 - **T1 committed** (re-slicing up to capacity, `M91-translator-corpus-gaps-3/T1`): the coordinator can merge it early for M73. `nat.make`'s `return z[:n]` and `z = z[:n]` translate for plain element types; stdlib re-lowered (20 files).
 - T2 (exact-clone appends), T3 (deferred method at exit), T5 (nil views), T6 (guards in literals, nested //gbc:take) committed.
 - Corpus measured after T6 (not written to the manifest): distinct error lines 588 -> 580; dirhash still blocked (DefaultHash function-typed global: decision needed; *os.File as io.ReadCloser; closures capturing borrowed dir/prefix; filepath.Walk (T4); map of *zip.File); go-diff now blocked only by view-vs-slice aliasing (sub-slices passed or returned as owned []T), out of scope.
-- Next: T4 (library members: slices.Clone, filepath.Walk, errors.ErrUnsupported (checker-built errors package), io.MultiWriter, io.WriteString, bufio.Reader.WriteTo, io.ReadAll growth; ioutil.Discard already exists), then T7-T10, T11 (corpus re-run, stdcov).
+- Rebased onto main c7c511bf (T1-T6 new SHAs sent to the coordinator).
+- T4 committed (Walk, slices.Clone, WriteString, Reader.WriteTo, ReadAll as Go 1.26); three members moved out by a plan change request.
+- Next: T7-T10, then T11 (corpus re-run, stdcov).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).
@@ -20,7 +22,7 @@
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-06 (T4): move errors.ErrUnsupported, io.MultiWriter and ioutil.Discard == io.Discard out of T4 into a follow-up. ErrUnsupported needs one sentinel identity per program in the compiler's errors prelude; MultiWriter keeps borrowed writers (a borrowing Writer type, design); Discard equality needs ioutil to share io's value. T4 is marked done with the other members.
 
 ## Blockers
 - **Decision needed (soundness): function-typed package-level variables** (`dirhash.DefaultHash = Hash1`, `semver`'s `constraintOps` map of named functions, getopt's `exit = os.Exit`). 0013 rejects them because calling a closure needs exclusive access. Options: (a) keep the rejection (current); (b) accept a global whose every stored value is a named function or a capture-free literal and that is never written after initialization, typed as a capture-free function pointer callable through a shared reference (Rust's `fn`); (c) (b) plus the translator rewriting such a global's uses to the named function. (b)/(c) relax 0013's rejection, so not chosen under the delegation.
@@ -36,3 +38,7 @@
 
 ### Session: 2026-12-06, implementation (T2, T3, T5, T6)
 - T2, T3, T5, T6 implemented with run/fail fixtures; stdlib re-lowered (no change); translate, types, borrow tests ok; driver fail/gbcsyntax/run/gocompat/pkgs ok (455 s); sanitize on the four new run fixtures ok.
+
+### Session: 2026-12-06, implementation (rebase, T4)
+- Rebased onto main c7c511bf (ROADMAP regenerated, docs/testing.md counts merged; full re-lowering unchanged); translate/types/borrow and driver fixture tests ok.
+- T4: library members; T6 follow-up fix (a guarded literal element inside a hoisted literal). TestStdDifferentialSyslog failed once in the full driver run and passed alone (flaky).

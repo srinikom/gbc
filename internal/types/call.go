@@ -38,6 +38,12 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 		return invalid
 	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "slices" && sel.Sel.Name == "Clone" {
+			// slices.Clone(s) is clone(s): an owned copy of a slice or
+			// view whose elements are cloneable (0066 decision 8)
+			c.info.Uses[id] = pk
+			return c.builtin(e, "clone", hint)
+		}
 		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && isGenericBuiltin(pk.Path+"."+sel.Sel.Name) {
 			c.info.Uses[id] = pk
 			return c.genericCall(e, pk.Path, sel.Sel)

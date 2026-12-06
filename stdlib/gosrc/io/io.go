@@ -72,32 +72,79 @@ var ErrShortWrite = errors.New("short write")
 var ErrNoProgress = errors.New("multiple Read calls return no data or error")
 
 // ReadAll reads from r until an error or EOF and returns the data it
-// read. A successful call returns err == nil, not EOF.
+// read. A successful call returns err == nil, not EOF. Ported from Go
+// 1.26: it reads into chunks of growing size (512 bytes, then 256 and
+// half as much again each time, rounded up to Go's allocation size
+// classes as append does there), so r sees Go's Read sizes, and copies
+// the chunks into one right-sized slice at the end. The free capacity
+// of a chunk is exposed by an in-place resize
+// (docs/design/0066-translator-corpus-gaps-3.md decision 1).
 //
 //gbc:param r=ref
 func ReadAll(r Reader) ([]byte, error) {
-	var b []byte
-	var chunk [4096]byte
-	empties := 0
+	b := make([]byte, 0, 512)
+	next := 256
+	var chunks [][]byte
+	finalSize := 0
 	for {
-		n, err := r.Read(chunk[:])
-		if n > 0 {
-			b = append(b, chunk[:n]...)
-			empties = 0
+		l := len(b)
+		b = b[:cap(b)]
+		n, err := r.Read(b[l:])
+		if n < 0 || n > len(b)-l {
+			n = 0
 		}
+		b = b[:l+n]
 		if err != nil {
 			if err == EOF {
-				return b, nil
+				err = nil
 			}
-			return b, err
+			if len(chunks) == 0 {
+				return b, err
+			}
+			finalSize += len(b)
+			final := make([]byte, 0, finalSize)
+			for _, c := range chunks {
+				final = append(final, c...)
+			}
+			final = append(final, b...)
+			return final, err
 		}
-		if n == 0 {
-			empties++
-			if empties > 100 {
-				return b, ErrNoProgress
-			}
+		if cap(b)-len(b) < cap(b)/16 {
+			finalSize += len(b)
+			chunks = append(chunks, b)
+			b = make([]byte, 0, roundupsize(next))
+			next += next / 2
 		}
 	}
+}
+
+// sizeClasses are Go's small allocation size classes (runtime/sizeclasses.go).
+var sizeClasses = []int{8, 16, 24, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640, 704, 768, 896, 1024, 1152, 1280, 1408, 1536, 1792, 2048, 2304, 2688, 3072, 3200, 3456, 4096, 4864, 5376, 6144, 6528, 6784, 6912, 8192, 9472, 9728, 10240, 10880, 12288, 13568, 14336, 16384, 18432, 19072, 20480, 21760, 24576, 27264, 28672, 32768}
+
+// roundupsize is the capacity Go's append gives a byte slice of n
+// elements made from nil: its size class, or whole 8 KiB pages above
+// 32 KiB.
+func roundupsize(n int) int {
+	for _, c := range sizeClasses {
+		if n <= c {
+			return c
+		}
+	}
+	return (n + 8191) / 8192 * 8192
+}
+
+// StringWriter is the interface that wraps the WriteString method.
+type StringWriter interface {
+	WriteString(s string) (n int, err error)
+}
+
+// WriteString writes the contents of the string s to w, which accepts
+// a slice of bytes (Go calls w's WriteString when it has one; the bytes
+// written are the same).
+//
+//gbc:param w=ref
+func WriteString(w Writer, s string) (n int, err error) {
+	return w.Write([]byte(s))
 }
 
 // Seek whence values.

@@ -1,0 +1,26 @@
+[.:true a:true a/c:true a/x.txt:false b:true b/y.txt:false z.txt:false] <nil>
+missing: true true
+<nil>
+[x y] [changed y] 1
+hello
+6 <nil>
+line one
+line two
+9 <nil>
+read 512
+read 256
+read 384
+read 576
+read 228
+1500 <nil>
+read 512
+read 256
+read 384
+read 576
+read 896
+read 1408
+read 2048
+read 3072
+read 2152
+7000 <nil>
+x boom

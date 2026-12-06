@@ -507,6 +507,42 @@ func (b mut[Reader[a]]) Read(p mutview[byte]) (int, error) {
 	return n, nil
 }
 
+// WriteTo writes the buffered data and then the rest of the underlying
+// reader's data to w until EOF (Go's io.WriterTo; Go also delegates to
+// the reader's own WriteTo, which writes the same bytes). It returns the
+// number of bytes written and the first error other than EOF.
+func (b mut[Reader[a]]) WriteTo(w ref[io.Writer]) (int64, error) {
+	b.lastByte = -1
+	b.lastRuneSize = -1
+	var n int64
+	for {
+		if b.rpos < b.wpos {
+			m, err := w.Write(b.buf[b.rpos:b.wpos])
+			if m < 0 || m > b.wpos-b.rpos {
+				panic("bufio: writer returned negative count from Write")
+			}
+			b.rpos += m
+			n += int64(m)
+			if err != nil {
+				return n, err
+			}
+			if b.rpos < b.wpos {
+				return n, io.ErrShortWrite
+			}
+		}
+		if b.err != nil {
+			err := b.readErr()
+			if err == io.EOF {
+				err = nil
+			}
+			return n, err
+		}
+		b.rpos = 0
+		b.wpos = 0
+		b.fill()
+	}
+}
+
 // Peek returns the next n bytes without advancing the reader. The view
 // borrows the Reader: it cannot be used after the next read. If Peek
 // returns fewer than n bytes, it also returns an error explaining why

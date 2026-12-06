@@ -54,7 +54,15 @@ tasks:
     acceptance:
       - "run fixture (gocompat) using each member with output equal to go run (Walk over a temporary tree in sorted order; ReadAll's Read sizes)"
       - "go test ./stdlib/... for touched packages; TestLoweredCurrent for the touched packages"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "provided: filepath.Walk (stdlib/gosrc/path/filepath/walk_gbc.go, Go's walk/readDirNames; callback func(path ref[string], info fs.FileInfo, err error) error, the WalkFunc name not declared: GBC has no type aliases), slices.Clone (checker: clone(s), elements cloneable), io.WriteString and io.StringWriter, bufio.Reader.WriteTo (stdlib/_src/bufio, GBC-written), io.ReadAll ported from Go 1.26 (chunks of 512, then 256 growing by half, rounded to Go's size classes as append does there; the free capacity exposed by T1's in-place resize)"
+      - "NOT provided (plan change request in progress): errors.ErrUnsupported (the errors package is the compiler's prelude: a shared sentinel needs a prelude global with one identity per program), io.MultiWriter (it stores borrowed writers: needs a borrowing Writer type, design), ioutil.Discard == io.Discard (a package-level interface is initialized from a concrete value of the package's own type; documented in ioutil)"
+      - "run fixture testdata/run/lib_members_m91.go (gocompat, .out equal to go run): Walk over a temporary tree in lexical order with SkipDir and a missing root, slices.Clone of a slice and a sub-slice, io.WriteString, bufio.Reader.WriteTo after ReadString, io.ReadAll of 1500 and 7000 bytes printing Go's Read sizes (512 256 384 576 896 1408 2048 3072 ...), a reader failing after one byte; TestRunFixtures/TestGoCompat PASS; GBC_SANITIZE=1 TestRunFixtures/lib_members_m91 ok"
+      - "go run ./stdlib/lower io path/filepath (TestLoweredCurrent's generator) clean; bench/go/sorting.go now translates (its expectation in TestTranslateCorpus updated)"
+      - "go test ./internal/translate ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs|TestStdDifferential' ok except TestStdDifferentialSyslog, which passed alone on re-run (flaky: local sockets); gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T5
     description: "0066 decision 3: an untyped nil passed or assigned where a view[T] or mutview[T] is expected is the empty view"
     deps: []

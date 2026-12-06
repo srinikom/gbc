@@ -312,7 +312,7 @@ func TestTranslateCorpus(t *testing.T) {
 		"spawn.go": {fail: "mutably borrowed"},
 		// the named comparison function byKey is passed through an
 		// adapter literal since M40 T7; slices.Clone is still missing
-		"sorting.go":    {fail: "slices.Clone is not provided by GBC's package slices"},
+		"sorting.go":    {}, // translates since M91 T4 (slices.Clone)
 		"textproc.go":   {},
 		"tokenize.go":   {}, // borrowing structs (M23, 0025)
 		"workerpool.go": {},
