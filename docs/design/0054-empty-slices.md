@@ -1,6 +1,7 @@
 # 0054 — Empty non-nil slices
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M65, 2026-12-05; accepted under the human's
+delegation, 2026-12-05). Plan:
 M65-empty-non-nil-slices. The human chose the representation (option
 (a) of the M42 question, progress/M42-reflection-encoding.md Blockers):
 a static non-NULL sentinel pointer with cap 0, never freed, for empty

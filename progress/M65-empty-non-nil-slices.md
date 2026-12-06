@@ -4,7 +4,9 @@
 - Plan approved 2026-12-05 under the human's delegation; design 0054 accepted (delegated); 0024 amended.
 - T1 done (runtime sentinel, codegen, translator nil for empty owned variadics; fixtures).
 - T2 done (json [] / {} decoding, RawMessage, bytes.Clone, xml; json/xml/reflect diff tests under sanitize).
-- Next: T3 (whole-corpus sanitize, tsan, bench, docs).
+- T3 done (whole run corpus under sanitize, tsan on the concurrency fixtures, benchmark A/B, docs; 0054 implemented).
+- All tasks done. Left for the coordinator: full make check on the merged result; close-out (retrospective, move to plans/done).
+- Follow-up candidates (not planned): views compared with nil in Go input (translator rejects; docs/limitations.md); C externs returning []byte keep returning nil for empty results where Go's functions may return empty non-nil slices.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): empty non-nil slices → option (a), a static non-NULL sentinel with cap 0, never freed (M42 Blockers).
@@ -33,3 +35,4 @@
 ### Session: 2026-12-05, implementation
 - T1: gbc_empty_slice/GBC_EMPTY in gbc_rt.h (gbc_free skips it, gbc_init mprotects its page), makeFn/empty literal/clone/vclone in codegen, translator nil for empty owned variadics; empty_slices (gocompat) and empty_slices_owned fixtures; run/fail/gocompat suites green; sanitize for the new fixtures.
 - T2: wMakeEmpty extern, decoder changes, RawMessage/bytes.Clone GBC twins, xml copyValue; empty_slices_json fixture; json godiff tests extended; sanitize of json/xml/reflect tests.
+- T3: whole run-fixture corpus under GBC_SANITIZE=1 green (753 s); tsan on 41 concurrency fixtures green; bench table (main + 2x M65, noisy) and interleaved A/B (within 4%) in docs/performance.md; 0054 implemented.

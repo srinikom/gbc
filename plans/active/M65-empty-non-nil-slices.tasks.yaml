@@ -41,4 +41,11 @@ tasks:
       - "make tsan on the concurrency fixtures green"
       - "bench/run.sh table with the M65 build against main recorded in docs/performance.md"
       - "docs/limitations.md and docs/gbc_vs_go.md no longer say empty slices are nil; docs/testing.md counts; 0054 Status implemented (M65)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "GBC_SANITIZE=1 go test -count=1 -timeout 90m ./internal/driver -run 'TestRunFixtures|TestGBCSyntaxRunFixtures|TestPkgRunFixtures' ok (753 s) at 966816a, with the sentinel's page read-only in every program"
+      - "GBC_SANITIZE=thread setarch -R go test -count=1 ./internal/driver -run 'TestRunFixtures/(<the 41 run fixtures with go statements or channels>|empty_slices)$' ok (162 s) at 966816a"
+      - "bench/run.sh with main (81c8336) and twice with M65: all 23 outputs match Go; times noise-dominated (load 20-30); interleaved best-of-7 A/B of nine slice-heavy -release programs within 4% (binarytrees +2%, tokenize +4%, generics -1%, others +-1%); recorded in docs/performance.md 'Empty non-nil slices (M65)'"
+      - "docs/limitations.md (fmt %#v and json entries) and docs/gbc_vs_go.md (json row) no longer say empty slices are nil (T1/T2 commits); docs/testing.md counts 171 run programs; 0054 Status: implemented (M65). Full make check: coordinator, on merge"

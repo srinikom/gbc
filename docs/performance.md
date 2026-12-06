@@ -1019,3 +1019,31 @@ of the same program: 2.8 MB / 67.5 KB). Templates are executed by
 walking the parse tree; every value read rebuilds its path from the
 root (a field chain costs one step per read), and method results are
 kept in a per-execution list until `Execute` returns. Not benchmarked.
+
+## Empty non-nil slices (M65, 2026-12-05)
+
+`docs/design/0054-empty-slices.md`: an empty slice made by `make` or a
+literal points at a static sentinel (no allocation, as before, when it
+was `NULL`), and `gbc_free` compares its argument with the sentinel. The
+cost is that comparison and one `mprotect` at start-up. Measured on a
+shared 8-CPU machine (load 20-30 from other jobs), so the full
+`bench/run.sh` table is noise-dominated: two M65 runs and one main
+(81c8336) run gave the same output for all 23 programs and run times
+varying up to 2x in both directions between runs. An interleaved A/B
+of the `-release` builds by the two compilers (best of 7, seconds):
+
+| benchmark | main | M65 |
+|---|---|---|
+| binarytrees | 1.998 | 2.040 |
+| mergesort | 0.486 | 0.487 |
+| sorting | 3.319 | 3.318 |
+| strings | 0.078 | 0.079 |
+| tokenize | 0.350 | 0.363 |
+| generics | 0.645 | 0.637 |
+| textproc | 0.175 | 0.175 |
+| maps | 0.386 | 0.390 |
+| sieve | 0.111 | 0.111 |
+
+Within 4% (binarytrees +2%, tokenize +4%, generics -1%), the spread of
+repeated runs on this machine; max RSS unchanged (the sentinel's 4 KB
+page is never touched).
