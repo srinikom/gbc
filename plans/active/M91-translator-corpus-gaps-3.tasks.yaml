@@ -109,7 +109,15 @@ tasks:
       - "run fixture (gocompat): import _ \"crypto/sha256\" then crypto.SHA256.New() / Available(); f := crypto.MD5.New; f() hashes; a method value on a call result"
       - "fail fixture: dot imports stay rejected"
       - "make sanitize on the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "types/pkg.go: import _ \"path\" adds the package to the program's imports (linked, initialized: its init registers hashes) and binds no name; dot imports keep their rejection, now worded 'dot import is not supported by GBC'"
+      - "translate/patterns.go ownedMethodValue: a method value x.M of a value-receiver method whose x is not a variable (a constant such as crypto.MD5.New, a call result, a literal) is emitted as &x.M, the owning method value (the closure owns a copy of the receiver); limited to receivers of number, string or bool type (docs/limitations.md)"
+      - "run fixture testdata/run/blank_imports.go (gocompat): import _ \"crypto/md5\" and _ \"crypto/sha256\", crypto.SHA256.Available()/New(), f := crypto.MD5.New; f() hashes, a method value on a call result (pick(3).String) called twice; TestRunFixtures/TestGoCompat PASS; GBC_SANITIZE=1 TestRunFixtures/blank_imports ok"
+      - "fail fixture testdata/fail/dot_import.go: . \"strings\" keeps 'dot import is not supported by GBC' (and its use is undefined); TestFailFixtures PASS"
+      - "go test ./internal/translate ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok (440 s); gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T9
     description: "0066 decision 6: methods on named function types are translated with mut[F] receivers when they call the closure and ref[F] otherwise; interface satisfaction by those modes"
     deps: []

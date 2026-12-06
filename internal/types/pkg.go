@@ -167,8 +167,16 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 		// package has no code; the driver sees it loaded
 		return
 	}
-	if name == "_" || name == "." {
-		c.unsupported(imp.Pos(), "blank or dot import")
+	if name == "_" {
+		// linked and initialized for its side effects (a hash or codec
+		// registering itself), no name bound (0066 decision 4)
+		if !slices.Contains(c.pkgObj.Imports, p) {
+			c.pkgObj.Imports = append(c.pkgObj.Imports, p)
+		}
+		return
+	}
+	if name == "." {
+		c.unsupported(imp.Pos(), "dot import")
 		return
 	}
 	if !slices.Contains(c.pkgObj.Imports, p) {

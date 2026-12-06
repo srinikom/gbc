@@ -7,7 +7,8 @@
 - Corpus measured after T6 (not written to the manifest): distinct error lines 588 -> 580; dirhash still blocked (DefaultHash function-typed global: decision needed; *os.File as io.ReadCloser; closures capturing borrowed dir/prefix; filepath.Walk (T4); map of *zip.File); go-diff now blocked only by view-vs-slice aliasing (sub-slices passed or returned as owned []T), out of scope.
 - Rebased onto main c7c511bf (T1-T6 new SHAs sent to the coordinator).
 - T4 committed (Walk, slices.Clone, WriteString, Reader.WriteTo, ReadAll as Go 1.26); three members moved out by a plan change request.
-- Next: T7-T10, then T11 (corpus re-run, stdcov).
+- T8 committed (blank imports; owning method values of non-variable receivers of basic type).
+- Next: T10 (map closure calls first), T7, T9, then T11 (corpus re-run, stdcov).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).

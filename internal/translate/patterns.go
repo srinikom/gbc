@@ -403,8 +403,56 @@ func (t *translator) genPatterns(f *ast.File) {
 		}
 		return true
 	})
+	// a method value of a receiver that is not a variable (crypto.MD5.New,
+	// a call's result) whose method takes a copyable receiver by value:
+	// the closure owns a copy of the receiver, as Go's does (0066
+	// decision 5), so it outlives the temporary
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && t.ownedMethodValue(sel) {
+			t.wrapNode(sel, "&", "", lvClone+2)
+		}
+		return true
+	})
 	t.genInterfaces(f)
 	_ = token.NoPos
+}
+
+// ownedMethodValue reports whether sel is a method value x.M, not
+// called, of a concrete method with a value receiver whose x is not a
+// variable or a field of one (a constant, a call, a literal).
+func (t *translator) ownedMethodValue(sel *ast.SelectorExpr) bool {
+	s := t.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || types.IsInterface(s.Recv()) {
+		return false
+	}
+	if c, ok := t.parent[sel].(*ast.CallExpr); ok && unparen(c.Fun) == sel {
+		return false
+	}
+	if u, ok := t.parent[sel].(*ast.UnaryExpr); ok && u.Op == token.AND {
+		return false
+	}
+	fn, _ := s.Obj().(*types.Func)
+	if fn == nil {
+		return false
+	}
+	if _, ptr := fn.Type().(*types.Signature).Recv().Type().(*types.Pointer); ptr {
+		return false
+	}
+	if _, ptr := s.Recv().(*types.Pointer); ptr {
+		return false
+	}
+	if _, basic := s.Recv().Underlying().(*types.Basic); !basic {
+		return false // copyable for certain: numbers, strings, bools
+	}
+	x := unparen(sel.X)
+	if tv, ok := t.info.Types[x]; ok && tv.Value != nil {
+		return true
+	}
+	switch x.(type) {
+	case *ast.CallExpr, *ast.CompositeLit, *ast.BasicLit:
+		return true
+	}
+	return false
 }
 
 // deferAtExit reports whether "defer g(args)" can run as "defer func()

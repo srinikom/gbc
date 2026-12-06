@@ -121,7 +121,11 @@ items: [ROADMAP.md](../ROADMAP.md).
     local closure too); a method value of a consuming method
     (`//gbc:recv own`) has no form at all (each call would consume the
     receiver); a pointer-receiver method value of a Copy variable that
-    escapes is rejected when Go's sharing would be observable;
+    escapes is rejected when Go's sharing would be observable; since
+    M91 a method value of a receiver that is not a variable (a constant
+    such as `crypto.MD5.New`, a call's result) owns a copy of it only
+    for receivers of number, string or bool type (a struct value
+    receiver there still borrows the temporary);
   * `go v.M()` of a pointer-receiver method (Go shares `*v` with the
     goroutine);
   * a result borrowing a variadic parameter;
@@ -986,7 +990,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   directories, and the zone database linked in by `import _
   "time/tzdata"` (M84, 0068 decision 4: Go 1.26.2's zoneinfo.zip, about
   450 KB in the executable); not Go's `$GOROOT/lib/time/zoneinfo.zip`;
-  a blank import is accepted for `time/tzdata` and `embed` only; a zone lookup takes a read lock (about
+  since M91 any package can be imported blank (linked and initialized, 0066 decision 4; dot imports stay rejected); a zone lookup takes a read lock (about
   5x Go's cost for a loaded zone, docs/performance.md); `Parse` of a
   value with an offset or abbreviation that is not the location's adds
   that zone to the table, as `FixedZone` does: the table grows with
