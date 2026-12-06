@@ -179,6 +179,14 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   is an unrecovered panic of the program. A panic escaping a global's
   destructor ends the program like any panic escaping `Drop` (0009).
 
+Amendment (M90, 0059): goroutines started during package
+initialization are held until `main` starts, so initialization is
+single-threaded; a `//gbc:registry` map or slice global is the one
+exception to "read-only after its initializer": registration functions
+of its package write it during initialization, and every read is
+proved to run after `main` starts
+(`docs/design/0059-package-init-order.md`).
+
 ## Compilation model
 
 The whole program — `main`, every imported package and the used parts of

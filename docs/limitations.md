@@ -756,15 +756,32 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Package-level variables written after initialization (M86, 0055):
   in Go input only one-time initialization the translator can prove is
   accepted (a package-level `sync.Once`/`OnceFunc`/`OnceValue`/
-  `OnceValues` whose function has no effects, an `init` that starts no
-  goroutine, `flag.XxxVar(&v)`). Not accepted, pending a set-once cell
+  `OnceValues` whose function has no effects, an `init` whose goroutines
+  do not use the variables it initializes (M90), `flag.XxxVar(&v)`). Not accepted, pending a set-once cell
   (decision needed, progress M86 Blockers): writes in `main` before its
   first `go` statement; a `sync.Once` field of a struct; a once function
   with effects (it assigns function values, reads CPU features or calls
   functions writing other variables: `hash/crc32`); returning a pointer
-  into a once-initialized table (`hash/crc64`'s `MakeTable`); a registry
-  in one package filled by its importers' `init` (`crypto.RegisterHash`,
-  `pkgs/fail/registry`).
+  into a once-initialized table (`hash/crc64`'s `MakeTable`).
+* Registries (M90, 0059, `//gbc:registry`): a package-level map or slice
+  filled by its importers' `init` functions is accepted when every
+  registration runs during package initialization and every read after
+  `main` starts, proved by a whole-program call graph that
+  over-approximates (an interface call reaches every method of that
+  name; a call of a function value, every function used as a value and
+  every function literal; package `reflect`, every method): a program
+  that only reads the registry from a function also reachable that way
+  from initialization is rejected although it is correct. Registration
+  statements are only `r[k] = v` and `r = append(r, ...)` (with
+  `len(r)` and `_, ok := r[k]`) in package-level functions of the
+  registry's package; methods, generic functions and function literals
+  cannot register. Inferred in Go input only for unexported variables
+  declared alone (`//gbc:registry` pins others); registries of function
+  values (`crypto.RegisterHash`'s `func() hash.Hash`) are still
+  rejected by the rule on function types in globals, and
+  `image.RegisterFormat`'s `atomic.Value` form is not a registry. A
+  library checked alone (`gbc check` without `main`) gets only the
+  statement rule.
 * Goroutines started during package initialization (M90, 0059): they
   are held and start when `main` starts (Go starts them at once), so
   initialization is single-threaded. An initializer or `init` that

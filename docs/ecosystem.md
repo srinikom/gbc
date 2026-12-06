@@ -181,7 +181,18 @@ copied to a module, `gbc check .`), before and after M86:
 | `hash/crc64` | 2 (global) | 2 (global, the rule named) | `MakeTable` returns `&slicing8TableISO[0]`: the address of a once-initialized table escapes |
 | `mime` | 4 (2 global) | 4 (2 global) | `extensionsMu` guards nothing written while locked; `mimeGlobs` and `typeFiles` are reassigned by `initMimeForTests`, a test hook in a non-test file; `once.Do(initMime)` itself has effects (it reads files and calls `osInitMime`, a function value) |
 | `html` | 3 (1 global: `sync.OnceValues`) | 2 (0 global) | `copy` from a string (`escape.go`), a translator gap |
-| `crypto` | 1 (global) | 1 (global) | `RegisterHash`: a registry filled by importers' `init` (decision needed, progress M86 Blockers) |
+| `crypto` | 1 (global) | 1 (global) | `RegisterHash`: a registry filled by importers' `init`; after M90 (0059) the registry shape is accepted, but `hashes` holds function values (`[]func() hash.Hash`), which 0013 rejects in globals |
+
+M90 survey (2026-12-05, upstream `crypto/crypto.go` and
+`image/format.go` copied to a module, `gbc check`): `crypto` still
+stops at `hashes`' element type (function values in a global; the
+registry rule itself is satisfied: `RegisterHash` writes `hashes[h] =
+f` only). `image.RegisterFormat` keeps its formats in an
+`atomic.Value` guarded by `formatsMu`: rejected first by the mutex rule
+("cannot tell what formatsMu protects"); it is not a registry in 0059's
+sense. The registration shapes themselves (map insert with a duplicate
+check as in `sql.Register`, slice append, store into a fixed-size
+slice) translate: `testdata/pkgs/run/registry`.
 
 ## M68 re-run (borrowing structs)
 

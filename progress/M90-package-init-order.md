@@ -1,7 +1,7 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go), T4 done (translator infers registries: internal/translate/registries.go). Next: T5 (survey, docs, sweep).
+- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go), T4 done (translator infers registries: internal/translate/registries.go), T5 done (survey, docs, tsan/sanitize sweep). All tasks done; the plan awaits a full make check (coordinator) and close-out in a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): goroutines started during initialization are held until main; registries filled by other packages' init get init-only //gbc:registry.
@@ -33,3 +33,4 @@
 - T2: initReason rejects only go statements referring to the variables; go targets are not helpers; movable go statements move to a new init (internal/translate/initgo.go). init_go_initializer (gocompat, tsan, sanitize), translate golden init_go, init_helpers fail cases updated.
 - T3: types (Var.Registry, Func.Registers, rule F in internal/types/registry.go), IR (Local.Registry: registration statements write through a mutable global place), borrow (registry note on the read-only error; whole-program rules W and R, internal/borrow/registry.go). Fixtures registry_gbc (run), registry_gbc and registry_forms_gbc (fail); tsan and sanitize green.
 - T4: translator registry inference and pinning (registries.go, directive catalog), pkgs/run/registry (was pkgs/fail/registry; GBC has no blank imports, so main calls png.Loaded()), pkgs/fail/registry (R and W at Go positions), translate/fail/registry; init_helpers' writing-helper case and unsupported's cache write adjusted (they became registries). Full translator tests PASS.
+- T5: survey of upstream crypto and image registration (docs/ecosystem.md), docs (0013, 0059 implemented, limitations, gbc_vs_go, testing counts), tsan and sanitize of the six M90 run fixtures.

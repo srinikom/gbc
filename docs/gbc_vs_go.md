@@ -701,7 +701,15 @@ func register(name string) { registry[name]++ }
 main.go:7:30: error[translate]: cannot translate: package-level variable registry is modified after initialization; GBC globals are read-only (guard it with a sync.Mutex declared just before it, or compute it in its initializer)
 ```
 
+A map or slice that other packages fill from their `init` functions
+(`image.RegisterFormat`'s shape: `formats = append(formats, f)` in an
+exported function) is a *registry* (`//gbc:registry`, inferred in Go
+input): it may be written only during package initialization and read
+only after `main` starts, both proved on the whole program
+(`docs/design/0059-package-init-order.md`).
+
 Initialization order (dependencies first, then `init()`) follows Go.
+Goroutines started during initialization are held until `main` starts.
 Globals are destroyed in reverse order after `main` returns.
 
 ### Scheduling

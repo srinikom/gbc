@@ -68,5 +68,11 @@ tasks:
       - "survey recorded in docs/ecosystem.md (crypto, image registration)"
       - "docs updated as listed"
       - "make tsan and make sanitize for every M90 run fixture recorded"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "docs/ecosystem.md: upstream crypto/crypto.go and image/format.go checked with gbc check: crypto stops at hashes' element type (function values in a global; RegisterHash itself has the registry shape), image's atomic.Value + formatsMu is rejected by the mutex rule and is not a 0059 registry"
+      - "docs: 0059 Status implemented; 0013 amendment; 0055 amendment (T2 commit); directives.md (//gbc:registry row and example, T4 commit); limitations.md (held goroutines, registries); gbc_vs_go.md (registries, held goroutines); testing.md counts recounted (run 181, gbcsyntax run 40, gbcsyntax fail 92/714, pkgs run 11, pkgs fail 2/4, translate 70)"
+      - "GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/(init_goroutine_gbc|registry_gbc)$|TestRunFixtures/init_go|TestPkgRunFixtures/registry$': ok (6 fixtures); GBC_SANITIZE=1 same -run: ok"
+      - "Full make check: coordinator, on merge"
