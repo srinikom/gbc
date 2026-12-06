@@ -250,3 +250,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-05: reflect's lowered source out of date after M89 (found in the merge check)
 - M89 T8 edited the comment on `reflect.Type` (Types compare with `==`, 0063 decision 6) in `stdlib/_src/reflect/value_gbc.go` only, so `TestLoweredCurrent` failed: lowering regenerated the old comment from `stdlib/gosrc`. The comment is now in the source and the lowered file regenerates unchanged. Regression: `TestLoweredCurrent` itself.
+
+### 2026-12-06: fmt printed plain strings through a named string type's Error method (found during M71 T3)
+- Codegen named its per-type `%v` formatters by the C representation (`key(t)`), which erases named non-struct types: once a program formatted a `ref[myErr]` (`type myErr string` with `Error`), a `ref[string]` (a range variable over `[]string`) used the same formatter and printed `my: 07`. Formatters of types containing a named non-struct type are now named by a hash of `fmtKey` (`key` keeping named types apart) and generated once per program. Regression: run fixture `fmt_named_string` (gocompat; the compiler before the fix prints `my: 07`). Run, gocompat, package, GBC-syntax, build-jobs and fmt differential suites green; sanitize on the fmt and errors fixtures.

@@ -1,6 +1,8 @@
 package codegen
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -88,11 +90,12 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 // marked nested; %#v (GBC_SHARPV) prints Go syntax
 // (docs/design/0024-go-compat-gaps.md decision 4).
 func (g *gen) fmtFn(t *types.Type) string {
-	name := "gbc_fmtv_" + g.id(t)
+	id := g.fmtID(t)
+	name := "gbc_fmtv_" + id
 	if k := types.Under(t).Kind; k == types.Ref || k == types.MutRef {
 		// a reference has the C type of a box of the same element but
 		// prints without '&' and is never nil
-		name = "gbc_fmtr_" + g.id(t)
+		name = "gbc_fmtr_" + id
 	}
 	if g.have[name] {
 		return name
@@ -393,4 +396,21 @@ func ptrAddr(v string, t *types.Type) string {
 		return fmt.Sprintf("(uintptr_t)(%s).ents", v)
 	}
 	return fmt.Sprintf("(uintptr_t)(%s)", v)
+}
+
+// fmtID names t's formatter: g.id(t), unless t contains a named
+// non-struct type, whose C representation it shares with its underlying
+// type but whose String/Error methods the formatter calls (type myErr
+// string must not print a []string's elements through myErr.Error).
+// Such formatters are named by a hash of fmtKey and generated once per
+// program (gbc/instances).
+func (g *gen) fmtID(t *types.Type) string {
+	fk := fmtKey(t)
+	if fk == key(t) {
+		return g.id(t)
+	}
+	sum := sha256.Sum256([]byte("fmt:" + fk))
+	id := "x" + hex.EncodeToString(sum[:8])
+	g.instIDs[id] = true
+	return id
 }

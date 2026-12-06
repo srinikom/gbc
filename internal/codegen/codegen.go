@@ -662,48 +662,56 @@ func localName(fn *ir.Func, id ir.LocalID) string {
 // ---- types ----
 
 // key returns a canonical key for the C representation of t.
-func key(t *types.Type) string {
+func key(t *types.Type) string { return keyx(t, false) }
+
+// fmtKey is key that keeps named non-struct types apart (type myErr
+// string is not string): fmt's formatters call their String/Error
+// methods, so two types with one C representation may print
+// differently.
+func fmtKey(t *types.Type) string { return keyx(t, true) }
+
+func keyx(t *types.Type, named bool) string {
 	if types.IsIface(t) || types.IsIfaceRef(t) {
 		return "iface"
 	}
 	switch t.Kind {
 	case types.Named:
-		if t.Name.Underlying.Kind == types.Struct {
+		if t.Name.Underlying.Kind == types.Struct || named {
 			return "N:" + typeNamePrefix(t.Name) + t.Name.PathName()
 		}
-		return key(t.Name.Underlying)
+		return keyx(t.Name.Underlying, named)
 	case types.Struct:
 		var parts []string
 		for _, f := range t.Fields {
-			parts = append(parts, f.Name+" "+key(f.Type))
+			parts = append(parts, f.Name+" "+keyx(f.Type, named))
 		}
 		return "struct{" + strings.Join(parts, ";") + "}"
 	case types.Tuple:
 		var parts []string
 		for _, e := range t.Elems {
-			parts = append(parts, key(e))
+			parts = append(parts, keyx(e, named))
 		}
 		return "(" + strings.Join(parts, ",") + ")"
 	case types.Array:
-		return fmt.Sprintf("[%d]%s", t.Len, key(t.Elem))
+		return fmt.Sprintf("[%d]%s", t.Len, keyx(t.Elem, named))
 	case types.Slice:
-		return "[]" + key(t.Elem)
+		return "[]" + keyx(t.Elem, named)
 	case types.Map:
-		return "map[" + key(t.Key) + "]" + key(t.Elem)
+		return "map[" + keyx(t.Key, named) + "]" + keyx(t.Elem, named)
 	case types.View, types.MutView:
-		return "view:" + key(t.Elem)
+		return "view:" + keyx(t.Elem, named)
 	case types.Maybe, types.MutMaybe:
-		return "maybe:" + key(t.Elem)
+		return "maybe:" + keyx(t.Elem, named)
 	case types.Mutex, types.RWMutex, types.Cell, types.Rc, types.Arc, types.Weak:
-		return map[types.Kind]string{types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + key(t.Elem)
+		return map[types.Kind]string{types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + keyx(t.Elem, named)
 	case types.Guard:
-		return fmt.Sprintf("guard%d%v:%s", t.Src, t.Excl, key(t.Elem))
+		return fmt.Sprintf("guard%d%v:%s", t.Src, t.Excl, keyx(t.Elem, named))
 	case types.Atomic:
-		return key(t.Elem)
+		return keyx(t.Elem, named)
 	case types.Fn, types.OwnFn:
 		return "fn"
 	case types.Box, types.Ref, types.MutRef:
-		return "*" + key(t.Elem)
+		return "*" + keyx(t.Elem, named)
 	case types.Chan:
 		return "chan"
 	case types.WaitGroup:
