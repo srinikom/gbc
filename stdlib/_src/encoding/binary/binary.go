@@ -430,7 +430,7 @@ func Append(buf []byte, order ref[ByteOrder], data ref[any]) ([]byte, error) {
 		return buf, nil
 	}
 
-	return appendReflect(buf[:], order, data)
+	return appendReflect(buf, order, data)
 }
 
 func encodeFast(bs mutview[byte], order ref[ByteOrder], data ref[any]) {

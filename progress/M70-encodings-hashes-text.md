@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main 4a7ab8e (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable); T8 done (hash/maphash, io/ioutil, io.Discard/NopCloser). Next: T9.
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main 4a7ab8e (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable); T8 done (hash/maphash, io/ioutil, io.Discard/NopCloser); T9 done (encoding/binary reflection fallbacks). Next: T10.
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -35,6 +35,8 @@
 - 2026-12-06 (T7): mime's tables are one mutex-guarded struct loaded on first use (the plan's design); quotedprintable.Reader keeps its state behind a mutex because GBC's io.Reader.Read is shared (a mutating Read cannot implement io.Reader), with //gbc:locked helpers.
 - 2026-12-06 (T8, delegated): maphash seeds come from crypto/rand as in Go's purego source, not math/rand/v2 as the plan allowed: M72 merged crypto/rand first, so no seed limitation remains.
 - 2026-12-06 (T8): ioutil.Discard is ioutil's own discard value (a package-level interface must be initialized from a concrete value); it is not == io.Discard (documented).
+- 2026-12-06 (T9): binary's coders take the byte order as a method parameter instead of a coder field: a struct holding the interface would either own it (Read/Write would take order by value, changing T3's signatures) or need //gbc:borrows, which coder/decoder/encoder (`type decoder coder`) cannot carry.
+- 2026-12-06 (T9): binary.Read/Decode of a *[]T with an invalid T names []T in the error (Go: *[]T): GBC's data lends the slice itself (documented).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -70,3 +72,4 @@
 - Rebased onto main 4a7ab8e (M72); T5-T6 verified at a9ee38b.
 - T7: mime and mime/quotedprintable lowered (no translator change); TestStdDifferentialMime, sanitize.
 - T8: hash/maphash (purego) and io/ioutil lowered, io.Discard/NopCloser added; TestStdDifferentialMaphash, sanitize.
+- T9: encoding/binary reflection fallbacks for structs and arrays (MutValue setters); TestStdDifferentialBinaryReflect, sanitize.

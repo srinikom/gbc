@@ -232,3 +232,140 @@ func FuzzVarint(f *testing.F) {
 		}
 	})
 }
+
+// TestStdDifferentialBinaryReflect: encoding/binary's reflection
+// fallbacks (M70 T9): structs with nested arrays, blank and complex
+// fields, arrays and slices of structs through Size, Write, Encode,
+// Append, Read and Decode in both byte orders, short buffers and input,
+// and the not-fixed-sized / invalid-type errors.
+func TestStdDifferentialBinaryReflect(t *testing.T) {
+	goDiffRun(t, binaryReflectProg)
+}
+
+const binaryReflectProg = `package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+)
+
+type Inner struct {
+	A uint16
+	B [3]int8
+}
+
+type Rec struct {
+	Flag  bool
+	_     [2]byte
+	N     int32
+	F     float64
+	In    Inner
+	Arr   [2]Inner
+	U     uint64
+	_     uint8
+	Small float32
+}
+
+type Plain struct {
+	X, Y int16
+}
+
+type Cplx struct {
+	C  complex64
+	D  complex128
+	Ok bool
+}
+
+type Bad struct {
+	S string
+}
+
+func enc(order binary.ByteOrder, name string) {
+	r := Rec{Flag: true, N: -7, F: 3.25, In: Inner{A: 0xBEEF, B: [3]int8{-1, 2, -3}},
+		Arr: [2]Inner{{A: 1, B: [3]int8{4, 5, 6}}, {A: 2}}, U: 1 << 60, Small: -0.5}
+	fmt.Println(name, "Size", binary.Size(r), binary.Size(&r), binary.Size([]Rec{r, r}), binary.Size([4]Plain{}), binary.Size(Bad{}))
+	var b bytes.Buffer
+	err := binary.Write(&b, order, r)
+	fmt.Printf("%v %x\n", err, b.Bytes())
+	b.Reset()
+	err = binary.Write(&b, order, &r)
+	fmt.Printf("%v %x\n", err, b.Bytes())
+	b.Reset()
+	err = binary.Write(&b, order, []Plain{{1, 2}, {-3, 4}})
+	fmt.Printf("%v %x\n", err, b.Bytes())
+	b.Reset()
+	err = binary.Write(&b, order, [2]Plain{{5, 6}, {7, 8}})
+	fmt.Printf("%v %x\n", err, b.Bytes())
+	err = binary.Write(&b, order, Bad{"x"})
+	fmt.Println(err)
+
+	buf := make([]byte, 80)
+	n, err := binary.Encode(buf, order, r)
+	fmt.Printf("%d %v %x\n", n, err, buf[:n])
+	n, err = binary.Encode(buf[:10], order, r)
+	fmt.Println(n, err)
+	n, err = binary.Encode(buf, order, Bad{})
+	fmt.Println(n, err)
+
+	out, err := binary.Append([]byte("hdr"), order, Plain{9, -9})
+	fmt.Printf("%x %v\n", out, err)
+	out, err = binary.Append(nil, order, &r)
+	fmt.Printf("%x %v\n", out, err)
+	out, err = binary.Append(nil, order, []Bad{{}})
+	fmt.Printf("%x %v\n", out, err)
+}
+
+func dec(order binary.ByteOrder, name string) {
+	r := Rec{Flag: true, N: 123456, F: -1e10, In: Inner{A: 7, B: [3]int8{1, -2, 3}},
+		Arr: [2]Inner{{A: 3}, {A: 4, B: [3]int8{9, 9, 9}}}, U: 42, Small: 1.5}
+	data, _ := binary.Append(nil, order, r)
+	var got Rec
+	err := binary.Read(bytes.NewReader(data), order, &got)
+	fmt.Println(name, err, got == r, got.N, got.F, got.In, got.Arr, got.U, got.Small)
+	var got2 Rec
+	n, err := binary.Decode(data, order, &got2)
+	fmt.Println(n, err, got2 == r)
+	n, err = binary.Decode(data[:5], order, &got2)
+	fmt.Println(n, err)
+	err = binary.Read(bytes.NewReader(data[:7]), order, &got2)
+	fmt.Println(err)
+	ps := make([]Plain, 3)
+	err = binary.Read(bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}), order, ps)
+	fmt.Println(err, ps)
+	var arr [2]Plain
+	n, err = binary.Decode([]byte{0xff, 0xfe, 0, 1, 2, 3, 4, 5}, order, &arr)
+	fmt.Println(n, err, arr)
+	var bad Bad
+	err = binary.Read(bytes.NewReader(data), order, &bad)
+	fmt.Println(err)
+	n, err = binary.Decode(data, order, &bad)
+	fmt.Println(n, err)
+	bads := []Bad{{}}
+	err = binary.Read(bytes.NewReader(data), order, bads)
+	fmt.Println(err)
+	c := Cplx{C: complex(1.5, -2), D: complex(-3.25, 4e100), Ok: true}
+	cb, err := binary.Append(nil, order, c)
+	fmt.Printf("%x %v %d\n", cb, err, binary.Size(c))
+	var c2 Cplx
+	n, err = binary.Decode(cb, order, &c2)
+	fmt.Println(n, err, c2 == c, c2)
+	// blank fields are skipped on decode: their bytes are ignored
+	raw := make([]byte, binary.Size(Rec{}))
+	for i := range raw {
+		raw[i] = byte(i)
+	}
+	var rr Rec
+	_, err = binary.Decode(raw, order, &rr)
+	fmt.Println(err, rr.Flag, rr.N, rr.In, rr.U)
+	back, _ := binary.Append(nil, order, rr)
+	fmt.Printf("%x\n", back)
+}
+
+func main() {
+	enc(binary.LittleEndian, "LE")
+	enc(binary.BigEndian, "BE")
+	dec(binary.LittleEndian, "LE")
+	dec(binary.BigEndian, "BE")
+}
+`

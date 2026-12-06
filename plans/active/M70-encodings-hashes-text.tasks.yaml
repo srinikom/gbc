@@ -126,7 +126,13 @@ tasks:
       - "differential test against Go for structs with nested arrays, blank fields and both byte orders"
       - "Read/Decode into structs pass the same test if M64 is on main; otherwise they stay //gbc:unsupported and the task records the block"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/encoding/binary/reflect.go is Go 1.26.2's reflection fallbacks (readReflect/decodeReflect/writeReflect/encodeReflect/appendReflect, dataSize, sizeof, decoder/encoder value walks) replacing the T3 stubs. Edits (package comment): Read/Decode take data mutably (//gbc:param data=mut) and decode through reflect.MutValue (0057 decision 9); the byte order is a parameter of the coder methods instead of a coder field (so Read/Write keep borrowing order as their fast paths do); Read fills its buffer before the decoder borrows it; blank fields recognized by name; complex values via Interface()/Set; no sync.Map size cache; named complex types are not fixed-sized (GBC reflect has no Complex); fieldSize helper (t.Field(i).Type is not addressable). Lowered signatures unchanged from T3. go test ./stdlib/... ok (TestLoweredCurrent, 150 s); go test ./internal/translate -run TestStdSummaries ok"
+      - "TestStdDifferentialBinaryReflect (internal/driver/stdlib_godiff_binary_test.go): output equal to Go's (50 lines): structs with nested arrays, blank fields (skipped on decode, zeroed on encode), complex64/complex128 fields, arrays and slices of structs through Size, Write, Encode (short buffer), Append, Read and Decode (short input) in both byte orders; not-fixed-sized and invalid-type errors. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (457 s)"
+      - "make sanitize RUN='TestStdDifferentialBinary': ok. gofmt clean, go vet ./... ok. Full make check: coordinator, on merge"
   - id: T10
     description: "Milestone wrap-up: gocompat fixtures, sanitize, stdcov, docs (limitations, gbc_vs_go §10, testing, performance), ecosystem re-run of packages blocked on these packages"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9]

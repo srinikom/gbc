@@ -706,9 +706,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   borrow `data` mutably (Go's `&x` or slice argument), the others
   borrow it; so a Go call that passes a non-pointer value to `Read`
   (an error in Go: "invalid type int32") decodes into the variable in
-  GBC. Structs, arrays and other named types are not supported yet:
-  they give Go's "invalid type" / "not fixed-sized" errors and `Size`
-  returns -1 (M70 T9). `ReadUvarint` and `ReadVarint` take the new
+  GBC. Structs, arrays and slices of them go through Go's reflection
+  fallbacks (T9; decoding sets fields through `reflect.MutValue`), with
+  two differences: a complex value of a named complex type is not
+  fixed-sized (GBC's reflect has no `Complex`/`SetComplex`; the
+  unnamed `complex64`/`complex128` work), and `Read`/`Decode` of a
+  `*[]T` with a bad `T` names `[]T` in the error (Go: `*[]T`), since
+  GBC lends the slice itself. `ReadUvarint` and `ReadVarint` take the new
   `io.ByteReader` (a mutating `ReadByte`; `bufio.Reader`,
   `bytes.Reader` and `strings.Reader` implement it).
   `encoding/base32`, `encoding/ascii85` and `encoding/pem` (T4) are

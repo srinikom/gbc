@@ -420,6 +420,11 @@ README.md §Testing and `make help`. Fixture conventions:
   errors. `FuzzVarint`: Uvarint/Varint/ReadUvarint/ReadVarint of
   arbitrary bytes and the encoders of their first eight bytes against
   Go's package through a coproc (`-fuzz FuzzVarint`).
+  `TestStdDifferentialBinaryReflect` (T9, same file): structs with
+  nested arrays, blank fields (skipped on decode, zeroed on encode),
+  complex fields, arrays and slices of structs through Size, Write,
+  Encode (short buffer), Append, Read and Decode (short input) in both
+  byte orders, and the not-fixed-sized and invalid-type errors.
   `TestStdDifferentialBaseN` (T4, `stdlib_godiff_basen_test.go`):
   base32 over five encodings (padding, none, custom padding, custom
   alphabet) and corrupt input, ascii85 Encode/Decode (flush or not)
