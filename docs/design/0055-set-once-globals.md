@@ -260,3 +260,27 @@ checker decision (progress M86 Blockers: decision needed (soundness)).
   MakeTable() *Table { o.Do(f); return t }`) fails for a separate
   reason: the translator does not infer a `ref` result for a returned
   global (0013 "a translator gap", docs/limitations.md).
+
+## Amendment (2026-12-05, delegated): goroutines and registries (M90)
+
+Design 0059 (plan M90-package-init-order) closes the two decisions this
+document left open:
+
+* **The pre-existing hole** (goroutines started during initialization):
+  the runtime holds them until `main` starts (0059 decision 1), so
+  initialization is single-threaded. Decision 4's first bullet is
+  relaxed accordingly (0059 decision 3): an `init` that starts
+  goroutines may become an initializer, and get helper twins, when no
+  `go` statement in it refers to the variables it initializes; the
+  function a `go` statement starts is not a helper (it runs after
+  initialization and reads the finished variables). Such `go`
+  statements at the top level of the init (a package function or a
+  literal using no local variable, constant arguments) move into an
+  `init` after the initializer, so a goroutine function reading the
+  variables does not make an initialization cycle. Rule P (decision 2:
+  a once function starts no goroutine) is unchanged.
+* **Cross-package registries** (decision 4's last bullet): a
+  `//gbc:registry` global, written only during initialization by its
+  package's registration functions and read only after `main` starts
+  (0059 decision 4); the translator infers it for Go input (0059
+  decision 6).

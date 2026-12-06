@@ -1,0 +1,74 @@
+package main
+
+// An init that fills package-level variables and starts goroutines
+// becomes their initializer (docs/design/0059-package-init-order.md
+// decision 3): the goroutines start when main starts (held until main),
+// so the package functions they run may read the finished variables.
+
+import (
+	"fmt"
+	"sort"
+)
+
+var results = make(chan string, 3)
+
+var table = initTable()
+
+func watch() {
+	keys := []string{}
+	for k := range table {
+		keys = append(keys, clone(*k))
+	}
+	sort.Strings(mut(keys[:]))
+	results <- fmt.Sprint("watch ", keys, " ", table["b"])
+}
+
+func initTable() map[string]int {
+	var table map[string]int
+	table = map[string]int{"a": 1, "b": 2}
+	table["c"] = 3
+
+	return table
+}
+
+// goroutines of the init above (held until main, 0059)
+func init() {
+	go watch()
+}
+
+// several variables, a helper, and a goroutine started with an argument
+var names, sizes = initNames()
+
+func _init_add(_gv_names mut[[]string], _gv_sizes mut[map[string]int], n ref[string]) {
+	(*_gv_names) = append((*_gv_names), clone(*n))
+	(*_gv_sizes)[clone(*n)] = len(n)
+}
+
+func report(prefix string) {
+	results <- fmt.Sprint(prefix, " ", names, " ", sizes["three"])
+}
+
+func initNames() ([]string, map[string]int) {
+	var names []string
+	var sizes map[string]int
+	sizes = map[string]int{}
+	_init_add(mut(names), mut(sizes), &"one")
+	_init_add(mut(names), mut(sizes), &"three")
+
+	return names, sizes
+}
+
+// goroutines of the init above (held until main, 0059)
+func init() {
+	go report("report")
+}
+
+func main() {
+	got := []string{<-results, <-results}
+	sort.Strings(mut(got[:]))
+	for _i := range got {
+		s := &got[_i]
+		fmt.Println(s)
+	}
+	fmt.Println(len(table), len(names))
+}

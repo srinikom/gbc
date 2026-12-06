@@ -25,8 +25,13 @@ tasks:
       - "run fixture (gocompat, output equals go run, leak check, tsan): an init that fills a map and starts a goroutine reading it"
       - "translate fail fixture: a go statement in such an init passing the variable or capturing it in a literal is rejected with the rule"
       - "go test ./internal/translate (affected tests) green"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/run/init_go_initializer.go (gocompat; .out from go run): an init filling a map and a slice and starting goroutines that read them becomes the initializer; its go statements move into a new init (testdata/translate/init_go.go, golden init_go.gbc.golden). TestRunFixtures/init_go_initializer and TestGoCompat/init_go_initializer ok; make tsan RUN=init_go_initializer ok; make sanitize RUN=init_go_initializer ok"
+      - "testdata/translate/fail/init_helpers.go: go watch(len(table)) and go func(){ fmt.Println(grid) }() in an init are rejected: 'the init function starts a goroutine (at 16:2) that uses table'; TestTranslateFail/init_helpers ok"
+      - "go test ./internal/translate (full package, -timeout 45m on the loaded machine): green but for TestTranslateReport/init_go (its report golden was missing: added with -update) and TestTranslateFail/registry (a T4 fixture, not in this commit); then the init tests rerun on the T2 tree: ok. gofmt -l clean, go vet ok, make roadmap check ok"
   - id: T3
     description: "//gbc:registry in GBC (0059 decisions 4-5): the directive on a package-level map/slice var, registration functions and rule F, mutable global access in registration statements, the whole-program reachability analysis on the IR for rules W and R (programs with main), diagnostics"
     deps: [T1]

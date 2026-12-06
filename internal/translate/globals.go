@@ -197,17 +197,34 @@ func (t *translator) combinedInit(fd *ast.FuncDecl, ws []*types.Var, writes map[
 }
 
 // initReason returns why init function fd cannot become the initializer
-// of the variables in (0043 decision 3, 0055 decision 4), or "": it
-// starts a goroutine (which would run while later variables are being
-// initialized), another package-level initializer reaches one of them,
-// or the body calls, or uses as a value, a package function that reaches
-// one (in Go it would see the partly built value).
+// of the variables in (0043 decision 3, 0055 decision 4), or "": a go
+// statement in it refers to one of them, another package-level
+// initializer reaches one of them, or the body calls, or uses as a
+// value, a package function that reaches one (in Go it would see the
+// partly built value). A goroutine the init starts runs once main
+// starts (0059 decision 3: held until main), so the package function a
+// go statement starts may read them.
 func (t *translator) initReason(fd *ast.FuncDecl, in map[*types.Var]bool) string {
 	why := ""
+	goFun := map[*ast.Ident]bool{}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
-		if g, ok := n.(*ast.GoStmt); ok && why == "" {
-			why = "the init function starts a goroutine (at " + t.origAt(g.Pos()) + ")"
+		g, ok := n.(*ast.GoStmt)
+		if !ok || why != "" {
+			return why == ""
 		}
+		if id, ok := unparen(g.Call.Fun).(*ast.Ident); ok {
+			if _, ok := t.info.Uses[id].(*types.Func); ok {
+				goFun[id] = true
+			}
+		}
+		ast.Inspect(g.Call, func(x ast.Node) bool {
+			if id, ok := x.(*ast.Ident); ok && why == "" {
+				if v, ok := t.info.Uses[id].(*types.Var); ok && in[v] {
+					why = "the init function starts a goroutine (at " + t.origAt(g.Pos()) + ") that uses " + v.Name() + " (pass it no part of the variables it initializes)"
+				}
+			}
+			return why == ""
+		})
 		return why == ""
 	})
 	if why != "" {
@@ -239,7 +256,7 @@ func (t *translator) initReason(fd *ast.FuncDecl, in map[*types.Var]bool) string
 	// package functions used as values that reach one
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
-		if !ok || why != "" {
+		if !ok || why != "" || goFun[id] {
 			return why == ""
 		}
 		fn, ok := t.info.Uses[id].(*types.Func)
@@ -409,6 +426,7 @@ func (t *translator) genGlobals(f *ast.File) {
 			continue
 		}
 		ip := t.inits[fd]
+		t.moveInitGos(fd)
 		if ip.vs != nil {
 			t.genCombinedInit(ip, fi)
 			continue

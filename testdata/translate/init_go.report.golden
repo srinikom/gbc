@@ -1,0 +1,11 @@
+GBC decisions:
+  init_go.go:17: func watch()
+  init_go.go:26: func initTable() map[string]int
+  init_go.go:30: func init()
+  init_go.go:39: func _init_add(_gv_names mut[[]string], _gv_sizes mut[map[string]int], n ref[string])
+  init_go.go:41: func report(prefix string)
+  init_go.go:45: func initNames() ([]string, map[string]int)
+  init_go.go:50: func init()
+  init_go.go:52: func main()
+
+ok: translates with no directives needed

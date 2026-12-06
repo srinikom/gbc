@@ -4,14 +4,23 @@ package main
 
 import "fmt"
 
-// an init that starts a goroutine reading the variable
+// an init that starts a goroutine using the variable it initializes
+// (a goroutine running a function that reads it is accepted: it is held
+// until main starts, docs/design/0059-package-init-order.md decision 3)
 var table []int
 
-func watch() { fmt.Println(len(table)) }
+func watch(n int) { fmt.Println(n) }
 
 func init() {
-	table = []int{1, 2} // CANNOT "cannot be proved: the init function starts a goroutine (at 14:2)"
-	go watch()
+	table = []int{1, 2} // CANNOT "cannot be proved: the init function starts a goroutine (at 16:2) that uses table"
+	go watch(len(table))
+}
+
+var grid []int
+
+func init() {
+	grid = []int{3} // CANNOT "cannot be proved: the init function starts a goroutine (at 23:2) that uses grid"
+	go func() { fmt.Println(grid) }()
 }
 
 // an init that starts a goroutine writing the variable
@@ -46,5 +55,5 @@ func init() {
 
 func main() {
 	add("b")
-	fmt.Println(len(table), len(cache), names, sizes)
+	fmt.Println(len(table), len(grid), len(cache), names, sizes)
 }

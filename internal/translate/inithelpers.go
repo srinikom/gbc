@@ -75,16 +75,23 @@ func (s *onceScan) initHelpers(fd *ast.FuncDecl, uses map[int][]offsetUse) {
 	t := s.t
 	fn := t.info.Defs[fd.Name].(*types.Func)
 	pkg := fn.Pkg()
-	// an init starting goroutines keeps its rejection (initReason)
-	goes := false
+	// goroutines the init starts run once main starts (0059 decision
+	// 3); the function a go statement starts is not a helper, and a go
+	// statement using the variables keeps the rejection (initReason)
+	var goCalls []*ast.CallExpr
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
-		if _, ok := n.(*ast.GoStmt); ok {
-			goes = true
+		if g, ok := n.(*ast.GoStmt); ok {
+			goCalls = append(goCalls, g.Call)
 		}
-		return !goes
+		return true
 	})
-	if goes {
-		return
+	isGoCall := func(c *ast.CallExpr) bool {
+		for _, g := range goCalls {
+			if g == c {
+				return true
+			}
+		}
+		return false
 	}
 	// helpers: package functions called directly in the init
 	type helper struct {
@@ -99,7 +106,7 @@ func (s *onceScan) initHelpers(fd *ast.FuncDecl, uses map[int][]offsetUse) {
 			return false
 		}
 		call, ok := n.(*ast.CallExpr)
-		if !ok {
+		if !ok || isGoCall(call) {
 			return true
 		}
 		id, ok := unparen(call.Fun).(*ast.Ident)
@@ -147,6 +154,11 @@ func (s *onceScan) initHelpers(fd *ast.FuncDecl, uses map[int][]offsetUse) {
 			return !found
 		})
 		return found
+	}
+	for _, c := range goCalls {
+		if refers(c) {
+			return
+		}
 	}
 	var twins []*helper
 	for _, h := range hs {

@@ -1,7 +1,7 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main). Next: T2 (translator: init with goroutines may become an initializer).
+- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer). Next: T3 (//gbc:registry in GBC).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): goroutines started during initialization are held until main; registries filled by other packages' init get init-only //gbc:registry.
@@ -10,6 +10,7 @@
 - 2026-12-05 (planning, delegated): registration statements are only r[k] = v and r = append(r, ...), with len(r) and _, ok := r[k] reads, so no borrow of a registry survives a statement during initialization.
 - 2026-12-05 (planning, delegated): the translator infers registries (unexported, unguarded, non-once map/slice written only by registration statements in non-init package functions); //gbc:registry in Go source pins one.
 - 2026-12-05 (planning, delegated): without main (library check) only rule F is checked.
+- 2026-12-05 (T2, delegated): movable go statements (package function or literal using no local, constant arguments) at the top level of an init that becomes an initializer move into a new init after it; otherwise 0013's order sees the goroutine's reads as an initialization cycle (0059 decision 3).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -27,3 +28,4 @@
 
 ### Session: 2026-12-05, implementation
 - T1: runtime hold until main (gbc_hold / gbc_main_start, both runtimes), deadlock rule line; init_goroutine (the M86 race: TSAN failed before, clean after), init_goroutine_gbc, init_goroutine_wait fixtures; TestSched and the concurrency fixtures green.
+- T2: initReason rejects only go statements referring to the variables; go targets are not helpers; movable go statements move to a new init (internal/translate/initgo.go). init_go_initializer (gocompat, tsan, sanitize), translate golden init_go, init_helpers fail cases updated.

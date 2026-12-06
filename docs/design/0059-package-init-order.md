@@ -95,7 +95,15 @@ functions get **init-only registration** (`//gbc:registry`). Builds on
    or literal body): the goroutine runs after `main` starts, so it can
    only see the finished value. A package function started by `go f()`
    may read them (it reads the global after initialization), so it is
-   not a "helper that reads the variable" and is not twinned. The other
+   not a "helper that reads the variable" and is not twinned. A `go`
+   statement at the top level of such an `init` that starts a package
+   function or a literal using no local variable, with constant
+   arguments, moves into a new `init` after the initializer (when it
+   ran during initialization is unobservable, the goroutine being
+   held): otherwise the initializer would refer to the goroutine's
+   function, which reads the variable, and 0013's order would report an
+   initialization cycle (Go ignores references from an `init`). Other
+   `go` statements stay in the initializer. The other
    conditions of 0043 decision 3 and 0055 decision 4 are unchanged.
    0055's rule P (a once function starts no goroutine) is unchanged: it
    is about running the once function early, not about races.
@@ -115,8 +123,9 @@ functions get **init-only registration** (`//gbc:registry`). Builds on
    all checked by the compiler:
 
    * **(F) Forms.** A *registration function* of the registry is a
-     package-level function (no receiver, no type parameters, not
-     `init`) of the registry's package whose body writes it. Writes are
+     package-level function (no receiver, no type parameters; an `init`
+     function included) of the registry's package whose body writes it.
+     Writes are
      only these statements in registration functions:
      `r[k] = v` (map insert, slice element store),
      `r = append(r, v, ...)`; their operands do not mention `r`
@@ -182,15 +191,18 @@ functions get **init-only registration** (`//gbc:registry`). Builds on
    (not exported, declared alone, not guarded by a mutex — the mutex
    pattern keeps priority — and not a 0055 once variable) all of whose
    writes are rule F's statements in package-level functions of its
-   package other than `init` (`crypto.RegisterHash`'s
+   package (`crypto.RegisterHash`'s
    `hashes[h] = f`, `sql.Register`'s `drivers[name] = driver` with its
    `if _, dup := drivers[name]; dup { panic(...) }`, the classic
    `formats = append(formats, format{...})` of `image.RegisterFormat`)
    becomes a registry: the translator writes `//gbc:registry` above it
    in the GBC it compiles and passes the writes through; W and R are
    checked by the compiler on the whole program, at the Go positions.
-   Writes in `init` itself stay with 0043/0055 (the `init` becomes the
-   initializer). A `//gbc:registry` written in Go source pins it: a
+   An `init` that alone writes a variable still becomes its initializer
+   (0043/0055: preferred, it needs no whole-program rule), and a helper
+   only its package's `init` calls is still twinned (0055 decision 4);
+   registries are what remains, typically registration functions other
+   packages call. A `//gbc:registry` written in Go source pins it: a
    variable it marks that does not have the shape is an error naming
    the write. `image.RegisterFormat`'s current form (an `atomic.Value`
    holding the slice) and `gob.Register` (a `sync.Map`) are not
