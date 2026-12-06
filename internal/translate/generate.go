@@ -309,6 +309,7 @@ var stdBoxed = map[string]bool{
 	"net/http/httputil.ProxyRequest":     true, // &ProxyRequest{In, Out}
 	"net/http/cookiejar.Jar":             true, // New
 	"net/http/cookiejar.Options":         true, // New(&Options{...})
+	"net/http/cgi.Handler":               true, // &cgi.Handler{...}
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -173,7 +173,15 @@ tasks:
       - "cgi lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: RequestFromMap over Go's test environments, a child program serving one request from its environment and stdin, a Handler running a child script behind a loopback server"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/http/cgi: child.go (Request, RequestFromMap, appendHeader), child_gbc.go (Serve and its response writer in GBC syntax: state behind a mutex, output to os.Stdout), host.go (Handler.ServeHTTP: environment, exec.Command, Cmd.Output, header parsing with Go's 1024-byte line limit, internal redirect); edits in the package comment; registered in stdlib/lower and stdsig; cgi.Handler boxed (generate.go)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent -timeout 120m -count=1: ok (2045.7s)"
+      - "TestStdDifferentialCGI (internal/driver/stdlib_godiff_cgi_test.go): equal to Go (stdout): 9 RequestFromMap cases (Go's TestRequest, WithTLS, WithoutHost, WithoutRequestURI, INCLUDED, and errors: no method, bad protocol, bad length, bad URI), the child side answering its own environment (Status, sniffed Content-Type, header, late WriteHeader on stderr, no environment), and a Handler running /bin/sh behind a loopback httptest server for 8 requests (variables, POST body via stdin, Status 404, Location 302, internal redirect to PathLocationHandler, no headers 500, no Content-Type 500, bogus lines skipped): ok (18.1s)"
+      - "make sanitize RUN='TestStdDifferentialCGI$': ok (60.7s); no tsan (the cgi code starts no goroutines of its own)"
+      - "go vet ./..., gofmt, go test ./internal/translate: ok (240.3s); make stdcov; docs: 0014 row, limitations, testing.md, README and gbc_vs_go (104 packages); full make check: coordinator, on merge"
   - id: T12
     description: "net/http/fcgi: Serve over a listener (one request in flight per connection), ProcessEnv, the record protocol (0069 decision 8)"
     deps: [T11]

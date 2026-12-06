@@ -670,6 +670,14 @@ README.md §Testing and `make help`. Fixture conventions:
   replacement and order, non-HTTP schemes, no list) and a client with a
   jar against a loopback server, with concurrent requests (scoped
   goroutines) setting and sending cookies.
+  `TestStdDifferentialCGI` (T11, `stdlib_godiff_cgi_test.go`):
+  `RequestFromMap` over Go's child-test environments and four bad ones,
+  `Serve` answering from the program's own environment (status,
+  sniffed type, a late `WriteHeader`, no environment), and a `Handler`
+  running `/bin/sh` scripts behind a loopback server (the CGI
+  variables, a POST body on stdin, `Status`, an external and an
+  internal `Location`, missing blank line, missing `Content-Type`,
+  bogus header lines).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

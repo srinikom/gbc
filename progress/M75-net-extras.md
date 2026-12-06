@@ -7,7 +7,8 @@ docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 (net/http additions, 0050 amendment), T7 (net/http/httptest) and T8
 (net/http/httputil, without ReverseProxy's function fields: decision
 needed below) and T9 (net/http/cookiejar) done; T10 (httptrace) is
-blocked on the same decision (Blockers); T11 (cgi) next.
+blocked on the same decision (Blockers); T11 (net/http/cgi) done; T12
+(fcgi) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -42,6 +43,8 @@ blocked on the same decision (Blockers); T11 (cgi) next.
 
 - 2026-12-06 (T9): cookiejar keeps one entries map keyed by jar key and entry id (Go: a map of maps, whose inner maps GBC would have to move out and back); PublicSuffixList.PublicSuffix borrows its argument (//gbc:param on the interface method) so user implementations translate.
 
+- 2026-12-06 (T11): cgi.Handler buffers the child's output (Cmd.Output) and builds the command with exec.Command (an exec.Cmd literal is not ready to run in GBC: bug below); no Logger or Stderr fields; the child's Serve writes unbuffered through a GBC-syntax response writer.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
@@ -64,3 +67,4 @@ blocked on the same decision (Blockers); T11 (cgi) next.
 - 2026-12-06 (T7): net/http/httptest lowered from Go's source (ResponseRecorder and Server in GBC syntax); differential test equal to Go's, sanitize and tsan.
 - 2026-12-06 (T8): net/http/httputil lowered from Go's source (dumps, chunked reader/writer, ProxyRequest, ReverseProxy without function fields); differential test equal to Go's, sanitize and tsan. Found: GBC's client does not validate header values (Go's Transport rejects a newline); httputil checks them for DumpRequestOut only.
 - 2026-12-06 (T9): net/http/cookiejar lowered from Go's source; differential test equal to Go's (jar cases and a loopback client with concurrent requests), sanitize and tsan.
+- 2026-12-06 (T11): net/http/cgi lowered from Go's source (child and host); differential test equal to Go's, sanitize. Bug found, not fixed (os/exec, outside this plan): an `&exec.Cmd{...}` literal panics at Start/Output with a nil dereference (its stdinW/stdoutR/stderrR/pipeFd are 0 instead of Command's -1).

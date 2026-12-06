@@ -1083,7 +1083,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   owned by one `http.Client` (its `Jar` field); goroutines share it by
   sharing the client (scoped goroutines, `wg.Go`) — two clients cannot
   hold one jar; a `PublicSuffixList` implementation's `PublicSuffix`
-  borrows its argument (`ref[string]` in GBC).
+  borrows its argument (`ref[string]` in GBC). `net/http/cgi` (M75
+  T11): `Handler` has no `Logger` (errors go to `log.Printf`) and no
+  `Stderr` (the child's stderr is the host's); the child's output is
+  read whole before its header is parsed (Go streams it), and the
+  internal redirect keeps the path as given (Go removes dot segments);
+  `Request` reads `CONTENT_LENGTH` bytes of stdin into memory; `Serve`
+  writes the response unbuffered and does not add the sniffed
+  `Content-Type` to the handler's header map; `HTTPS=on` only makes
+  the URL `https` (no TLS state).
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever
