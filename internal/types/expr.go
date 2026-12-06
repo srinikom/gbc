@@ -1181,7 +1181,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Rc || u.Kind == Arc || IsNilable(t)
+		ok = u.Kind == Box || u.Kind == Slice || IsView(u) || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Rc || u.Kind == Arc || IsNilable(t)
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:

@@ -62,7 +62,15 @@ tasks:
       - "run fixture (gocompat): u.UnmarshalBinary(nil), bytes.Equal(nil, b), subtle.XORBytes(d, nil, y), a user func taking a read-only []byte called with nil"
       - "fail fixture: a view compared with nil keeps its error"
       - "make sanitize on the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "types/expr.go convert: an untyped nil converts to view[T]/mutview[T] (the empty view, len 0, no storage); comparing a view with nil stays a type error"
+      - "run fixture testdata/run/nil_views.go (gocompat): UnmarshalBinary(nil), bytes.Equal(nil, b), bytes.HasPrefix(b, nil), subtle.XORBytes(d, nil, y), user read-only and written []int parameters called with nil; PASS; GBC_SANITIZE=1 ok"
+      - "fail fixture testdata/fail/nil_views.go: 'invalid operation: mismatched types view[int] and untyped nil' kept; PASS"
+      - "docs/limitations.md: the 'nil passed to an inferred view parameter' item removed"
+      - "go test ./internal/translate ./internal/types ./internal/borrow -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (455 s); gofmt, go vet ./..., roadmap check ok; full make check: coordinator, on merge"
   - id: T6
     description: "0066 decision 8: a guarded field read in a composite literal of its own type is read through the held guard; //gbc:take on a nested guarded field (return r.s.rerr) is honoured"
     deps: []

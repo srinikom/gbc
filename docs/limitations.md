@@ -153,7 +153,6 @@ items: [ROADMAP.md](../ROADMAP.md).
   Found in the same conversion and not fixed: the translator rejects
   some valid Go:
   * `nil` assigned to a local `func` variable;
-  * `nil` passed to an inferred view parameter;
   * comparing with `nil` a slice inferred as a view (a read-only
     parameter, a sub-slice): views are not compared with `nil` in GBC,
     although they carry Go's nil-ness since M65 (0054: `s[0:0]` of a
