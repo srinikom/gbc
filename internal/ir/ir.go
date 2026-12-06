@@ -52,8 +52,10 @@ type Local struct {
 	// points at, for diagnostics.
 	Entry string
 	// Global names the package-level variable a GlobalRef temporary
-	// points at, for diagnostics.
-	Global string
+	// points at, for diagnostics; Registry: it is a //gbc:registry
+	// (docs/design/0059-package-init-order.md).
+	Global   string
+	Registry bool
 	// Named marks a named result (docs/design/0020-named-results.md).
 	Named bool
 	// Closure is the borrowing closure a user variable is bound to when

@@ -375,6 +375,8 @@ func (c *checker) checkPackage(files []*ast.File) {
 	for _, f := range bodies {
 		c.funcBody(f)
 	}
+	// 6a. Registration functions of //gbc:registry globals (0059).
+	c.checkRegistrations(funcs)
 	// 6b. Generic definitions (with archetypes) and instance bodies.
 	c.archetypeChecks()
 	c.drainPending()

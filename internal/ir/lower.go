@@ -568,7 +568,9 @@ func (b *builder) varPlace(id *ast.Ident) Place {
 
 func (b *builder) varPlaceOf(v *types.Var) Place {
 	if v.Global {
-		return b.globalPlace(v, false, token.NoPos)
+		// a registration function writes its registries
+		// (docs/design/0059-package-init-order.md decision 4)
+		return b.globalPlace(v, v.Registry && b.fn.Src != nil && b.fn.Src.RegistersVar(v), token.NoPos)
 	}
 	p := Place{Local: b.vars[v]}
 	if b.capt[v] {

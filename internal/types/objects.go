@@ -26,6 +26,10 @@ type Var struct {
 	spec   *globalSpec
 	// NoValue: a local declared with var and no value (var f T).
 	NoValue bool
+	// Registry: a //gbc:registry global, written only during package
+	// initialization by its registration functions
+	// (docs/design/0059-package-init-order.md decision 4).
+	Registry bool
 	// Sentinel: a global of type error initialized by errors.New or
 	// fmt.Errorf; using it by value makes a copy with the same identity
 	// (docs/design/0014-stdlib.md).
@@ -90,9 +94,12 @@ type Func struct {
 	// (docs/design/0019-variadics.md).
 	Variadic bool
 
-	Pkg    *Package // declaring package
-	Init   bool     // a package's func init() or its variable initializer
-	Extern bool     // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
+	Pkg  *Package // declaring package
+	Init bool     // a package's func init() or its variable initializer
+	// Registers: the registries (Var.Registry) this registration
+	// function writes (0059 decision 4), in declaration order.
+	Registers []*Var
+	Extern    bool // stdlib function implemented in the C runtime (gbc_std_<pkg>_<name>)
 
 	// Call sites (M52 T3; 0040 "Call sites"): a CallSite function
 	// receives a hidden argument, the position ("file.go:line") of the

@@ -391,7 +391,10 @@ func (c *funcChecker) checkMovable(a access, whole bool) {
 // checkMutable rejects writes/exclusive access through shared references.
 func (c *funcChecker) checkMutable(a access) {
 	if l := c.fn.Locals[a.place.Local]; l.Global != "" && l.Type.Kind == types.Ref && len(a.place.Proj) > 0 && !c.throughOther(a.place) {
-		const why = "package-level variables are read-only after initialization; use an atomic, mutex[T] or rwmutex[T] for shared mutable state"
+		why := "package-level variables are read-only after initialization; use an atomic, mutex[T] or rwmutex[T] for shared mutable state"
+		if l.Registry {
+			why += " (" + l.Global + " is a registry: only registration functions of its package, run during package initialization, write it; docs/design/0059-package-init-order.md)"
+		}
 		name := c.placeName(a.place)
 		of := ""
 		if len(a.place.Proj) > 1 {

@@ -34,6 +34,7 @@ func (b *builder) globalPlace(v *types.Var, mut bool, pos token.Pos) Place {
 	if b.fn.Src != nil && b.fn.Src.Pkg == v.Pkg {
 		b.fn.Locals[t].Global = v.Name // as written in its own package
 	}
+	b.fn.Locals[t].Registry = v.Registry
 	b.assign(Place{Local: t}, &GlobalRef{Var: v, Mut: mut}, true, pos)
 	return Place{Local: t}.WithProj(Proj{Kind: ProjDeref})
 }

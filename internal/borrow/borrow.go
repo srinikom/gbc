@@ -66,6 +66,8 @@ func Check(prog *ir.Program, diags *diag.List) {
 			}
 		}
 	}
+	// whole-program rules of //gbc:registry globals (registry.go)
+	checkRegistries(prog, diags)
 }
 
 type accKind int

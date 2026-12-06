@@ -246,12 +246,13 @@ func (c *checker) declareGlobals(decls []*ast.GenDecl) {
 		for _, s := range d.Specs {
 			vs := s.(*ast.ValueSpec)
 			gs := &globalSpec{spec: vs, pos: vs.Pos()}
+			registry := registryDirective(vs.Doc) || registryDirective(vs.Comment) || len(d.Specs) == 1 && registryDirective(d.Doc)
 			for _, n := range vs.Names {
 				if n.Name == "_" {
 					gs.vars = append(gs.vars, nil)
 					continue
 				}
-				v := &Var{Name: n.Name, Type: TInvalid, Pos: n.Pos(), ID: c.id(), Global: true, Pkg: c.pkgObj, spec: gs}
+				v := &Var{Name: n.Name, Type: TInvalid, Pos: n.Pos(), ID: c.id(), Global: true, Pkg: c.pkgObj, spec: gs, Registry: registry}
 				gs.vars = append(gs.vars, v)
 				c.info.Defs[n] = v
 				if n.Name == "init" || n.Name == "main" && c.pkgObj.Main {
@@ -306,6 +307,9 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 			continue
 		}
 		t := v.Type
+		if v.Registry {
+			c.checkRegistryType(v)
+		}
 		switch {
 		case findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil:
 			c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): calling a closure needs exclusive access, which package-level variables never allow", v.Name, t)

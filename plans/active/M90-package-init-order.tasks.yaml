@@ -39,8 +39,13 @@ tasks:
       - "run fixture (GBC syntax, several packages or one): registries (map and slice) filled from init functions and initializers of several packages, read after main from goroutines; leak check, make sanitize, make tsan"
       - "fail fixtures: a read in an initializer, in init, in a function init calls, through an interface method and a function value reachable from init; a write after main, from a goroutine started in init, a registration function used as a value, called from a method or a literal; rule F violations (a borrow of the registry, a write outside a registration function, a method writing it)"
       - "go test ./internal/borrow ./internal/types ./internal/ir and the driver fixture tests for the new fixtures green"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/gbcsyntax/run/registry_gbc.go (+.out): a map and two slice registries filled by init functions and an initializer (registration function called from a function only init calls), read after main by goroutines and by a goroutine started in init (held until main); TestGBCSyntaxRunFixtures/registry_gbc ok on both runtimes (leak check); tsan (GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/registry_gbc$') ok; sanitize (GBC_SANITIZE=1, same -run) ok"
+      - "testdata/gbcsyntax/fail/registry_gbc.go: R in an initializer, from init through a helper, through an interface method, a function value, an Error method; W from main, a goroutine started in init, a registration function used as a value, called from a method, from a literal; a method writing a registry (0013 message plus the registry note). testdata/gbcsyntax/fail/registry_forms_gbc.go: rule F (a borrow &r, append mentioning r), a non-map/slice registry. TestGBCSyntaxFailFixtures/registry ok"
+      - "go test ./internal/types ./internal/ir ./internal/borrow ok; gofmt -l clean; go vet ./... ok"
   - id: T4
     description: "Translator registry inference (0059 decision 6): an unexported, unguarded, non-once package-level map or slice whose writes are all rule F statements in package-level non-init functions of its package becomes //gbc:registry in the compiled GBC; //gbc:registry in Go source pins it"
     deps: [T3]
