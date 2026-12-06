@@ -1,7 +1,7 @@
 # Progress: M86-set-once-globals
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0055 accepted (delegated). Tasks T1-T5 todo.
+- Plan approved 2026-12-05 under the human's delegation; design 0055 accepted (delegated). T1 done; T2-T5 todo.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): one-time initialization is a translator rewrite into initializers (0055 decision 1); GBC's read-only globals (0013) are unchanged and no set-once cell type is added in M86.
@@ -25,3 +25,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Corpus re-run with diagnostics on main 81c8336 (global-mutation sites read: uuid, toml fieldCache, xtime clock, tests write after initialization; norm recompMap under a Once; yaml tags via a helper in init; tomlv flags); the goroutine-during-initialization race reproduced under TSAN. Design 0055 written; plan approved and moved to plans/active; tasks T1-T5 written.
+
+### Session: 2026-12-05, implementation
+- T1: sync.Once rewrite (oncevars.go) with rules W/P/D; once_globals run (TSAN, sanitize) and fail fixtures.

@@ -7,7 +7,16 @@ tasks:
       - "run fixture (gocompat, output equals go run, leak check): a crc32-like table built under a Once with a named function, a literal given to Do in a getter, a map built under a Once and read by an unexported helper only called after Do (the norm shape), several variables written by one once function, reads from goroutines started after Do"
       - "fail fixture: a read before Do, a read in an exported function without Do, a write outside the once function, a second Once given the same function, Do with different functions, a function value given to Do, a goroutine in the once function, a call with effects, an interface method call, a read of an atomic global, the address of the variable escaping, a helper used as a value reading the variable; each with its message"
       - "make sanitize and make tsan (driver fixture run) green for the run fixture; go test ./internal/translate and the driver fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/oncevars.go (planOnce, run with offsetfields.go's Go-source rewrite: candidates, rules W/P/D, rewrite into f() (w T) initializers, unused sync imports dropped); globals.go reports the rule (onceReasons, onceErrs); offsetfields.go renderRewrites shared"
+      - "run fixture testdata/run/once_globals.go (gocompat; .out from go run): crc32-like table under a Once with a named function, a literal in a getter writing a map and a slice, norm's helper called only after Do, a once function using strings.Builder/fmt.Sprintf/sort.Slice with a literal, 4 goroutines reading after Do: go test ./internal/driver -run 'TestRunFixtures/once_globals|TestGoCompat/once_globals' PASS (user and threads)"
+      - "fail fixture testdata/translate/fail/once_globals.go (19 diagnostics): read before Do, exported reader, write elsewhere, two Onces with one function, Do with different functions, a function value given to Do (error at the Do), a goroutine, os.Getenv, an interface method, a read of an atomic global, an escaping address, a helper used as a value, a helper reading the variable, a read after another Once, a read before Do and in a goroutine started before Do, a function value passed to sort.Slice, a value whose String has effects: TestTranslateFail/once_globals PASS"
+      - "GBC_SANITIZE=thread setarch -R go test -count=1 -v ./internal/driver -run 'TestRunFixtures/once_globals': PASS (user, threads); make sanitize RUN='TestRunFixtures/once_globals$': ok"
+      - "go test ./internal/translate -count=1: ok (152 s); gofmt, go vet ./internal/translate ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0016 (variables a sync.Once initializes), docs/limitations.md (sync.Once in Go input; eager start-up), docs/testing.md"
   - id: T2
     description: "sync.OnceFunc, sync.OnceValue, sync.OnceValues at package level (0055 decision 3): OnceFunc as Do; OnceValue(s) become the initializer of their value(s), calls become reads"
     deps: [T1]

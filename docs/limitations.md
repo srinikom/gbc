@@ -751,7 +751,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   checker treats every call as a possible panic point (a deferred literal
   cannot use a value moved into any later call, even one that never
   panics) — the no-panic analysis is used only by codegen.
-* Synchronization (M12.1): no `TryLock`, `sync.Once`, `sync.Cond`,
+* Synchronization (M12.1): no `TryLock`, `sync.Once` (except in Go input: a
+  package-level Once initializing package-level variables, rewritten
+  into initializers, 0055; its function then runs during package
+  initialization, before `main`, so a panic in it happens at start-up,
+  and a package-level initializer that reaches its getter only through
+  an interface or a function value may see the variable before its
+  initializer ran), `sync.Cond`,
   `sync.Map`, atomic pointers; guard types cannot be written (no guard
   parameters); `rwmutex` and contended `mutex` paths park on a per-mutex
   wait-queue lock with the user-space scheduler (M25), on the global

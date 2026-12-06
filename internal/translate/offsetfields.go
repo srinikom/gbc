@@ -113,7 +113,9 @@ func (t *translator) planOffsetFields() *offsetRewrite {
 		}
 	}
 	if len(cands) == 0 {
-		return nil
+		uses := map[int][]offsetUse{}
+		t.planOnce(uses)
+		return t.renderRewrites(uses)
 	}
 	badStruct := func(obj *types.TypeName) {
 		for _, c := range byStruct[obj] {
@@ -255,7 +257,6 @@ func (t *translator) planOffsetFields() *offsetRewrite {
 			return true
 		})
 	}
-	var rw *offsetRewrite
 	uses := map[int][]offsetUse{}
 	for _, c := range order {
 		if c.bad || c.g == nil || !c.store {
@@ -271,6 +272,15 @@ func (t *translator) planOffsetFields() *offsetRewrite {
 			uses[fi] = append(uses[fi], u)
 		}
 	}
+	// one-time initialization of package-level variables (oncevars.go)
+	t.planOnce(uses)
+	return t.renderRewrites(uses)
+}
+
+// renderRewrites renders the rewritten sources of the files with uses;
+// nil when there are none.
+func (t *translator) renderRewrites(uses map[int][]offsetUse) *offsetRewrite {
+	var rw *offsetRewrite
 	for fi := range t.files {
 		us := uses[fi]
 		if len(us) == 0 {

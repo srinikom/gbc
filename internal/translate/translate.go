@@ -437,6 +437,11 @@ type translator struct {
 
 	atomics map[*types.Var]*atomicPlan
 	inits   map[*ast.FuncDecl]*initPlan
+	// one-time initialization (oncevars.go): why a variable a Once
+	// writes could not be proved; names given to once functions
+	onceReasons map[*types.Var]string
+	onceErrs    []Diag
+	onceNames   map[string]bool
 
 	ch condHoists // temporaries in conditions and initializers (condhoist.go)
 
@@ -588,6 +593,9 @@ func (t *translator) typecheck() error {
 		if t.offsetPlan = t.planOffsetFields(); t.offsetPlan != nil {
 			return nil
 		}
+	} else {
+		// the reasons of the Once shapes left (oncevars.go)
+		t.planOnce(nil)
 	}
 	// //gbc:unsupported bodies are dropped before anything walks them
 	t.stripUnsupported()

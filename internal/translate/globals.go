@@ -54,6 +54,9 @@ func (t *translator) planGlobals() {
 		}
 	}
 	sort.Slice(order, func(i, j int) bool { return order[i].Pos() < order[j].Pos() })
+	// Once shapes that cannot be proved and write no variable
+	// (oncevars.go)
+	t.errs = append(t.errs, t.onceErrs...)
 	// init functions that fill one variable, or several (0043 decision 3)
 	initOf := map[*types.Var]*ast.FuncDecl{}
 	combined := map[*types.Var]bool{}
@@ -125,6 +128,10 @@ func (t *translator) planGlobals() {
 			if !bad {
 				t.atomics[v] = ap
 			}
+			continue
+		}
+		if why := t.onceReasons[v]; why != "" {
+			t.errorf(ids[0].Pos(), "package-level variable %s is modified after initialization; GBC globals are read-only, and its one-time initialization cannot be proved: %s (docs/design/0055-set-once-globals.md)", v.Name(), why)
 			continue
 		}
 		t.errorf(ids[0].Pos(), "package-level variable %s is modified after initialization; GBC globals are read-only (guard it with a sync.Mutex declared just before it, or compute it in its initializer)", v.Name())

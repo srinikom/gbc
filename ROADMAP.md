@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M86-set-once-globals](plans/active/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected _(0/5 tasks done; approved 2026-12-05)_
+- [M86-set-once-globals](plans/active/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected _(1/5 tasks done; approved 2026-12-05)_
 
 ## Queued
 

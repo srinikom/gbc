@@ -146,6 +146,20 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   initializer reaches one, and the body neither calls a package function
   that reaches one nor uses a package function as a value. Otherwise the
   writes are rejected as before.
+* **Variables a `sync.Once` initializes** (M86, 0055 decision 2). A
+  package-level `var o sync.Once` used only as `o.Do(f)` statements and
+  the variables `f` writes are rewritten in the Go source, before
+  planning (with the offsets rewrite, `oncevars.go`): `o` and its `Do`
+  statements go, `var w T` becomes `var w = f()` and `f` becomes `func
+  f() (w T) { body; return }` (a literal given to `Do` becomes such a
+  function after the function containing it). Only when `w` is written
+  in `f` alone, `f` has no effects (no goroutines, channels, function
+  values, interface calls, calls outside a fixed list of packages,
+  reads of variables written later) and every read of `w` comes after
+  `o.Do` (dominated by it, or in an unexported function called only
+  after it). Otherwise the writes keep their rejection with the rule
+  named. `f` then runs during package initialization, not at the first
+  `Do`.
 * **Interface boxing.** Since M61 (0043 decision 2) a value converted
   to an interface is left as written: GBC boxes it and records that Go
   stored a `T`, so `fmt` and `%T` print it like Go, through `[]any`
@@ -271,7 +285,8 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
 
 ## Not translated (diagnostics)
 
-`unsafe`, `reflect`, cgo, `sync.Once`/`Cond`/`Map`/
+`unsafe`, `reflect`, cgo, `sync.Once` (except the package-level
+one-time initialization above), `sync.Cond`/`Map`/
 `Pool`, `errors.As` outside the shapes above, non-standard imports, and anything `gbc check`
 rejects after translation (reported at the Go position with GBC's
 message). Examples of programs the translator rejects without `-rc`:
