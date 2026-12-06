@@ -2,7 +2,7 @@
 id: M70-encodings-hashes-text
 title: Encodings, hashes and small text packages
 status: queued
-priority: 62
+priority: 61
 summary: encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
 ---
 

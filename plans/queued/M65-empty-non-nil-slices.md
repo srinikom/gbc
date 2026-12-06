@@ -2,7 +2,7 @@
 id: M65-empty-non-nil-slices
 title: Empty non-nil slices and maps
 status: queued
-priority: 57
+priority: 56
 summary: A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 ---
 

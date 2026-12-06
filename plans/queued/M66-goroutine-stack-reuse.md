@@ -2,7 +2,7 @@
 id: M66-goroutine-stack-reuse
 title: Cheaper goroutine stack setup and teardown
 status: queued
-priority: 58
+priority: 77
 summary: Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
 ---
 

@@ -2,7 +2,7 @@
 id: M87-nilable-receivers
 title: Methods on nil pointers (nil-able receivers)
 status: queued
-priority: 79
+priority: 58
 summary: A method whose body tests its receiver against nil gets a nil-able receiver form, so Go code that calls methods on nil pointers keeps its behaviour; dereferences checked
 ---
 

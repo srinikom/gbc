@@ -2,7 +2,7 @@
 id: M77-go-syntax-packages
 title: go/token, scanner, ast, parser, printer and format
 status: queued
-priority: 69
+priority: 75
 summary: Go's syntax packages (and build/constraint, constant, doc, version, importer, text/template/parse) for tools written in Go
 ---
 

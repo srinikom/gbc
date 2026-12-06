@@ -2,7 +2,7 @@
 id: M83-debug-formats
 title: Object-file and debug-info readers
 status: queued
-priority: 75
+priority: 74
 summary: debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
 ---
 

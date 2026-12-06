@@ -2,7 +2,7 @@
 id: M81-html-template-expvar-suffixarray
 title: html/template, expvar and index/suffixarray
 status: queued
-priority: 73
+priority: 72
 summary: html/template over M42's text/template, expvar, index/suffixarray
 ---
 

@@ -2,7 +2,7 @@
 id: M79-reflection-driven-packages
 title: gob, rpc and reflection-driven testing
 status: queued
-priority: 71
+priority: 70
 summary: encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
 ---
 

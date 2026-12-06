@@ -2,7 +2,7 @@
 id: M78-go-types
 title: go/types
 status: queued
-priority: 70
+priority: 76
 summary: Go's type checker: a large cyclic object graph (24 000 lines, 336 first-gate diagnostics)
 ---
 

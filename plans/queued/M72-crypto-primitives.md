@@ -2,7 +2,7 @@
 id: M72-crypto-primitives
 title: Hashes, ciphers and randomness of crypto
 status: queued
-priority: 64
+priority: 62
 summary: crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go
 ---
 

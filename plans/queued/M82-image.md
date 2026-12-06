@@ -2,7 +2,7 @@
 id: M82-image
 title: image, color, draw and the gif, jpeg and png codecs
 status: queued
-priority: 74
+priority: 73
 summary: The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs
 ---
 

@@ -2,7 +2,7 @@
 id: M86-set-once-globals
 title: Checked one-time initialization of package-level variables
 status: queued
-priority: 78
+priority: 55
 summary: Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected
 ---
 

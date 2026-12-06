@@ -2,7 +2,7 @@
 id: M88-float32-complex64
 title: float32 and complex64
 status: queued
-priority: 80
+priority: 54
 summary: float32 as a Copy type (C float) with conversions, constants, fmt, strconv and math's float32 functions, then complex64 over it
 ---
 

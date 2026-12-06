@@ -2,7 +2,7 @@
 id: M85-out-of-scope-packages
 title: Packages GBC will not provide: decide and diagnose
 status: queued
-priority: 77
+priority: 64
 summary: Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics
 ---
 

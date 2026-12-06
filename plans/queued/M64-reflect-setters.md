@@ -2,7 +2,7 @@
 id: M64-reflect-setters
 title: Public reflect setters through an affine MutValue
 status: queued
-priority: 56
+priority: 57
 summary: reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 ---
 

@@ -2,7 +2,7 @@
 id: M62-stacks-without-guard-regions
 title: Many goroutines on Linux 6.12 and older
 status: queued
-priority: 54
+priority: 78
 summary: Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
 ---
 

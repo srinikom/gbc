@@ -2,7 +2,7 @@
 id: M63-shared-waitgroup
 title: A counting WaitGroup shared through arc
 status: queued
-priority: 55
+priority: 59
 summary: Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow
 ---
 

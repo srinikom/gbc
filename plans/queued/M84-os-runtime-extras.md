@@ -2,7 +2,7 @@
 id: M84-os-runtime-extras
 title: os/user, log/syslog, time/tzdata and the useful parts of runtime/debug
 status: queued
-priority: 76
+priority: 68
 summary: Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls
 ---
 
