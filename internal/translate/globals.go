@@ -82,6 +82,20 @@ func (t *translator) planGlobals() {
 					}
 				}
 			}
+			if len(ws) > 0 {
+				in := map[*types.Var]bool{}
+				for _, v := range ws {
+					in[v] = true
+				}
+				if why := t.initReason(fd, in); why != "" {
+					// 0055 decision 4: the init cannot become their
+					// initializer
+					for _, v := range ws {
+						t.onceReasons[v] = why
+					}
+					continue
+				}
+			}
 			if !ok && t.combinedInit(fd, ws, writes) {
 				name := t.freshTypeName("init" + upperFirst(ws[0].Name()))
 				ip := &initPlan{fd: fd, v: ws[0], vs: ws, name: name}
@@ -113,8 +127,12 @@ func (t *translator) planGlobals() {
 				}
 			}
 			if only {
-				t.inits[fd] = &initPlan{fd: fd, v: v, name: t.freshTypeName("init" + upperFirst(v.Name()))}
-				continue
+				if why := t.initReason(fd, map[*types.Var]bool{v: true}); why != "" {
+					t.onceReasons[v] = why
+				} else {
+					t.inits[fd] = &initPlan{fd: fd, v: v, name: t.freshTypeName("init" + upperFirst(v.Name()))}
+					continue
+				}
 			}
 		}
 		if ap := atomicFor(v); ap != nil {
@@ -164,6 +182,26 @@ func (t *translator) combinedInit(fd *ast.FuncDecl, ws []*types.Var, writes map[
 			return false
 		}
 	}
+	return t.initReason(fd, in) == ""
+}
+
+// initReason returns why init function fd cannot become the initializer
+// of the variables in (0043 decision 3, 0055 decision 4), or "": it
+// starts a goroutine (which would run while later variables are being
+// initialized), another package-level initializer reaches one of them,
+// or the body calls, or uses as a value, a package function that reaches
+// one (in Go it would see the partly built value).
+func (t *translator) initReason(fd *ast.FuncDecl, in map[*types.Var]bool) string {
+	why := ""
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if g, ok := n.(*ast.GoStmt); ok && why == "" {
+			why = "the init function starts a goroutine (at " + t.origAt(g.Pos()) + ")"
+		}
+		return why == ""
+	})
+	if why != "" {
+		return why
+	}
 	// other package-level initializers
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -180,38 +218,29 @@ func (t *translator) combinedInit(fd *ast.FuncDecl, ws []*types.Var, writes map[
 				}
 				for _, val := range vs.Values {
 					if t.reaches(val, in, map[*types.Func]bool{}) {
-						return false
+						return "the initializer of " + vs.Names[0].Name + " (at " + t.origAt(val.Pos()) + ") reads it"
 					}
 				}
 			}
 		}
 	}
 	// the init body: calls of package functions that reach a variable,
-	// package functions used as values
-	bad := false
+	// package functions used as values that reach one
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
-		if !ok || bad {
-			return !bad
+		if !ok || why != "" {
+			return why == ""
 		}
 		fn, ok := t.info.Uses[id].(*types.Func)
 		if !ok || t.funcs[fn] == nil {
 			return true
 		}
-		var callee ast.Node = id
-		if sel, ok := t.parent[id].(*ast.SelectorExpr); ok && sel.Sel == id {
-			callee = sel
-		}
-		if call, ok := t.parent[callee].(*ast.CallExpr); !ok || call.Fun != callee {
-			bad = true // a package function or method used as a value
-			return false
-		}
 		if t.reaches(t.funcs[fn].Body, in, map[*types.Func]bool{}) {
-			bad = true
+			why = "the init function calls " + fn.Name() + ", which reads it"
 		}
-		return !bad
+		return why == ""
 	})
-	return !bad
+	return why
 }
 
 // inFuncLit reports whether n is inside a function literal within fd.

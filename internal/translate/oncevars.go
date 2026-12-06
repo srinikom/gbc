@@ -228,6 +228,9 @@ func (t *translator) planOnce(uses map[int][]offsetUse) {
 	if uses != nil && len(s.dropped) > 0 {
 		s.dropImports(uses)
 	}
+	if uses != nil {
+		s.planInitHelpers(uses) // inithelpers.go
+	}
 }
 
 // dropImports removes the imports of sync no longer used once the
@@ -593,8 +596,7 @@ func (s *onceScan) enclosing(n ast.Node) *ast.FuncDecl {
 }
 
 func (s *onceScan) at(p token.Pos) string {
-	pos := s.t.fset.Position(p)
-	return fmt.Sprintf("%d:%d", pos.Line, pos.Column)
+	return s.t.origAt(p)
 }
 
 // check applies rules W, P and D (0055 decision 2) to c; it returns the

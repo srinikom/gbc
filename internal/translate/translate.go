@@ -71,6 +71,8 @@ type Options struct {
 	// offsetsDone: the sources are already rewritten for self-referential
 	// slice fields, or the rewrite is not wanted (offsetfields.go)
 	offsetsDone bool
+	// rewritten: that rewrite, to name original positions in messages
+	rewritten *offsetRewrite
 }
 
 // Diag is a translator message at a Go source position.
@@ -306,6 +308,7 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 		// if they do not type-check (a bug), the original ones
 		sub := opts
 		sub.offsetsDone = true
+		sub.rewritten = rw
 		rw.all = make(map[string][]byte, len(srcs))
 		for k, v := range srcs {
 			rw.all[k] = v
@@ -1046,6 +1049,19 @@ func (t *translator) fileIndex(pos token.Pos) int {
 }
 
 func (t *translator) off(pos token.Pos) int { return t.fset.Position(pos).Offset }
+
+// origAt names pos as line:column of the original Go source (the
+// sources may be rewritten, offsetfields.go).
+func (t *translator) origAt(pos token.Pos) string {
+	p := t.fset.Position(pos)
+	if rw := t.opts.rewritten; rw != nil {
+		if regs, ok := rw.regions[p.Filename]; ok {
+			o, _ := mapOffset(regs, p.Offset)
+			p.Line, p.Column = lineCol(rw.orig[p.Filename], o)
+		}
+	}
+	return fmt.Sprintf("%d:%d", p.Line, p.Column)
+}
 
 func (t *translator) srcOf(n ast.Node) string {
 	i := t.fileIndex(n.Pos())

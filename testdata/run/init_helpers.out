@@ -1,0 +1,7 @@
+md5 16
+sha256 32
+sha512 64
+tag:yaml.org,2002:int tag:yaml.org,2002:bool x 2
+16tag:yaml.org,2002:str
+16tag:yaml.org,2002:str
+16tag:yaml.org,2002:str

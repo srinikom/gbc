@@ -41,7 +41,16 @@ tasks:
       - "run fixture (gocompat, output equals go run, leak check): a registry filled in init through register(name, v), a helper reading the map while init fills it, the helper also called after initialization"
       - "fail fixture: an init that starts a goroutine writing or reading the variable, a helper writing the variable also called after initialization, a helper used as a value, a cross-package registry (the importer's init calling the registry package's Register)"
       - "make sanitize and make tsan green for the run fixture; the M61 translate fixtures unchanged"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/globals.go: initReason (a go statement in the init, another initializer reading a variable, a package function the body calls or uses as a value that reaches one; a function value that reaches none is now allowed) for both the one-variable and the combined form, reasons named in the message; internal/translate/inithelpers.go: helpers an init calls directly that read or write its variables get twins with pointer parameters in the Go-source rewrite (originals dropped when the init was their only caller); positions in messages name the original source (translator.origAt)"
+      - "run fixture testdata/run/init_helpers.go (gocompat; .out from go run): a registry filled by register(name, v) from init, yaml's longTag reading longTags while the init fills it and also called after initialization, 3 goroutines reading: TestRunFixtures/init_helpers (user, threads), TestGoCompat/init_helpers PASS"
+      - "fail fixtures: testdata/translate/fail/init_helpers.go (an init starting a goroutine reading the variable, one whose goroutine writes it, a writing helper also called after initialization, a reading helper used as a value): TestTranslateFail/init_helpers PASS; testdata/pkgs/fail/registry (reg.Register called from an importer's init): TestPkgFailFixtures/registry PASS. M61's testdata/translate/fail/initmulti.go: its 'init calls a function that reads it' case now translates (a twin), so the case uses the helper as a value instead (deliberate, 0055 decision 4); TestTranslateRun/initmulti unchanged"
+      - "GBC_SANITIZE=thread setarch -R go test -count=1 -v ./internal/driver -run 'TestRunFixtures/init_helpers': PASS (user, threads); make sanitize RUN='TestRunFixtures/init_helpers$': ok"
+      - "go test ./internal/translate -count=1: ok (197 s); go test ./internal/driver -run 'TestGoCompat|TestPkgRunFixtures|TestPkgFailFixtures|TestRunFixtures/init_helpers': ok; gofmt, go vet ./internal/translate ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0016, 0043 (amendment), 0013 (func init), docs/testing.md"
   - id: T4
     description: "Flag-bound package-level variables (0055 decision 5): a global whose only writes are &v in flag.XxxVar calls becomes a flag handle (flag.NewPtr), reads v.Get(), &v v.Share()"
     deps: []

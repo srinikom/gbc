@@ -145,7 +145,16 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   variable is declared alone in its file, no other package-level
   initializer reaches one, and the body neither calls a package function
   that reaches one nor uses a package function as a value. Otherwise the
-  writes are rejected as before.
+  writes are rejected as before. Since M86 (0055 decision 4) both forms
+  require that the `init` starts no goroutine, that no other initializer
+  reads the variables and that the body neither calls nor uses as a value
+  a package function reaching them (a function value that does not reach
+  them is fine); a package function the `init` calls directly that reads
+  or writes them gets a twin with pointer parameters, `func
+  _init_h(_gv_v *T, …)`, called as `_init_h(&v, …)` (the original goes
+  when the `init` was its only caller), so registries filled through
+  `register(name, v)` and yaml's `longTag` helper translate. The
+  rejections name the rule.
 * **Variables a `sync.Once` initializes** (M86, 0055 decision 2). A
   package-level `var o sync.Once` used only as `o.Do(f)` statements and
   the variables `f` writes are rewritten in the Go source, before

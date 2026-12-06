@@ -159,7 +159,11 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   writes package-level variables becomes their initializer, 0016 "Maps
   filled in `init`"; since M61 for several variables too, 0043 decision
   3, so its effects happen while variables are initialized, in
-  dependency order, not after all of them.)
+  dependency order, not after all of them; since M86, 0055, helpers it
+  calls get twins, an `init` starting a goroutine stays rejected, and
+  variables a package-level `sync.Once`, `OnceFunc`, `OnceValue` or
+  `OnceValues` initializes become initializers too. The read-only rule
+  itself is unchanged.)
 * **Destruction.** After `main` returns, package-level variables are
   destroyed in reverse initialization order (main's last-initialized first,
   dependencies last), so a destructor may use variables of the packages it

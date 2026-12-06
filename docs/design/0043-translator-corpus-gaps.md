@@ -146,6 +146,12 @@ where
   function or method as a value (it would see the variable before the
   `init` finished in GBC, after in Go),
 
+(Amendment, 2026-12-05, delegated, M86: 0055 decision 4 adds that the
+`init` starts no goroutine, lets a package function that does not reach
+the variables be used as a value, applies the same conditions to the
+one-variable form, and gives helpers the `init` calls a twin with
+pointer parameters instead of rejecting them.)
+
 becomes one initializer: `var v1, …, vn = _initV1()` with
 `func _initV1() (T1, …, Tn) { var v1 T1 = <its initializer>; …; <the
 init body>; return v1, …, vn }` (a bare `return` in the body returns the

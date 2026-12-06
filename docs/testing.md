@@ -58,10 +58,12 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 170 programs (recounted 2026-12-05: M86 added
+* `testdata/run/` — 171 programs (recounted 2026-12-05: M86 added
   `once_globals` (gocompat: variables a package-level `sync.Once`
   initializes become initializers, 0055; also run under TSAN) and
-  `once_values` (gocompat: `sync.OnceValue`, `OnceValues`, `OnceFunc`);
+  `once_values` (gocompat: `sync.OnceValue`, `OnceValues`, `OnceFunc`)
+  and `init_helpers` (gocompat: a registry and yaml's tag maps filled
+  in `init` through helpers);
   `json_recursive`, a
   recursive type with reflection data (maintenance fix after M68 T6); M69 added
   `complex`, `complex_lib`, `complex_fmt` and `cmplx`, all gocompat:
@@ -399,8 +401,9 @@ README.md §Testing and `make help`. Fixture conventions:
   with `go run`, as `embedpromote` and `exitlive` are since M53 T6 wave 2a; in Go but
   `globals` and `ownership`; globals with atomics/mutexes and 'static borrows,
   cross-package ownership and lifetimes, exit with a blocked goroutine,
-  a panicking initializer) and 1 rejected program in Go with 2
-  annotations (`globalborrow`: moves out of package-level variables;
+  a panicking initializer) and 2 rejected programs in Go with 3
+  annotations (`registry`, M86: a registry filled from an importer's
+  `init`; `globalborrow`: moves out of package-level variables;
   unexported access, global type rules, writes and mutable borrows of
   globals, initialization cycles, import cycles and unresolvable
   imports moved to `testdata/gbcsyntax/pkgs/fail` in M53 T6).
@@ -558,7 +561,11 @@ README.md §Testing and `make help`. Fixture conventions:
   function value, a goroutine, effects, interface calls, an escaping
   address), and `translate/fail/once_values.go` (`OnceValue` used as a
   value, with effects, writing a variable, an `error` result; a read
-  before `OnceFunc`'s call), M86; M61's `initmulti` (an init writing several
+  before `OnceFunc`'s call), `translate/fail/init_helpers.go` (an `init`
+  starting a goroutine reading or writing the variable, a writing helper
+  called after initialization, a reading helper used as a value) and
+  `pkgs/fail/registry` (a registry in another package filled from an
+  importer's `init`), M86; M61's `initmulti` (an init writing several
   variables), `nilrefs` (nil comparisons that fold), `errorsas` and
   `wgshapes`; `shared_captures`: captured
   integers and bools shared as atomics, `shared_locked`: `//gbc:shared`

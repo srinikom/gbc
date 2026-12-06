@@ -1,7 +1,7 @@
 // Package-level variables an init function writes that cannot become
 // one initializer (0043 decision 3): a variable also written elsewhere,
 // read by another variable's initializer, or read by a function the init
-// calls; the writes keep their message.
+// uses as a value; the writes keep their message.
 package main
 
 import "fmt"
@@ -27,15 +27,18 @@ func init() {
 	d = []int{1}               // CANNOT "package-level variable d is modified after initialization"
 }
 
-// read by a function the init calls
+// read by a function the init uses as a value (a function it calls
+// directly gets a twin since M86, 0055 decision 4)
 var f map[string]int
 var g []int
 
 func sizeF() int { return len(f) }
 
+func call(fn func() int) int { return fn() }
+
 func init() {
 	f = map[string]int{"z": 3} // CANNOT "package-level variable f is modified after initialization"
-	g = []int{sizeF()}         // CANNOT "package-level variable g is modified after initialization"
+	g = []int{call(sizeF)}     // CANNOT "package-level variable g is modified after initialization"
 }
 
 func main() {
