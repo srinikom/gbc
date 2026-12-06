@@ -273,6 +273,10 @@ var stdBoxed = map[string]bool{
 	"hash/crc64.Table":         true, // MakeTable (M70)
 	"encoding/base32.Encoding": true, // StdEncoding, NewEncoding, WithPadding (M70)
 	"archive/tar.Header":       true, // Reader.Next, FileInfoHeader (M71)
+	"archive/zip.FileHeader":   true, // FileInfoHeader (M71)
+	"archive/zip.File":         true, // Reader.File
+	"archive/zip.Reader":       true, // NewReader
+	"archive/zip.ReadCloser":   true, // OpenReader
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

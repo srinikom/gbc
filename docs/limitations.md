@@ -827,6 +827,29 @@ items: [ROADMAP.md](../ROADMAP.md).
   link with a `readlink` `PathError` (GBC's `io/fs` has no `ReadLink`;
   Go archives the link). The reader skips unread file data by reading
   it (Go seeks when the stream is an `io.Seeker`; same results).
+  `archive/zip` (T7) is Go's source: `zip.NewReader(r, size)` reads
+  the central directory and every entry's compressed data into the
+  `Reader` when it is called (Go reads entries from `r` when they are
+  opened), so the archive is held in memory and `r` is not borrowed
+  afterwards; `OpenReader` reads the file whole and its `Close` closes
+  nothing (a second `Close` returns an "already closed" error, as Go's).
+  Only `Store` and `Deflate` entries: `RegisterCompressor`,
+  `RegisterDecompressor` (package and methods) are not provided (an
+  unknown method is `ErrAlgorithm`, as Go's without a registration);
+  neither are `Reader.Open` (the `fs.FS`), `Writer.AddFS`, or the
+  `FileInfo`'s `Info`/`String`. `zip.NewWriter(&buf)` borrows `buf`
+  (`Writer[a]`). `Create`, `CreateHeader` and `CreateRaw` return the
+  `Writer` itself, whose `Write` writes the current entry: write it
+  with `w.Write` (passing it as an `io.Writer`, e.g. to `io.Copy` or
+  `fmt.Fprintf`, is a translate error), a write after the next
+  `Create` goes to the new entry (Go: "write to closed file"), and on
+  an error the `Writer` is returned with it (Go: nil). They copy the
+  `FileHeader` (Go fills in the caller's: flags, versions, sizes,
+  CRC-32) and do not report a repeated `FileHeader`. Archive bytes
+  and errors are Go's otherwise; the underlying writer gets them in
+  4096-byte blocks as from Go's `bufio.Writer`, a Deflate entry's
+  compressed bytes after each `Write` (Go: as its compressor makes
+  them, the same bytes).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

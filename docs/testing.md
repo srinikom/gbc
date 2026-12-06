@@ -531,7 +531,19 @@ README.md §Testing and `make help`. Fixture conventions:
   headers, `.base64` and `.bz2` ones decoded) read with Go's headers,
   contents and errors. `FuzzTar`: arbitrary archives listed with
   Go's headers, contents and errors (also with `GBC_SANITIZE=1`).
-  The tar fuzz target is run with `-fuzzminimizetime 2s` (their inputs are kilobytes, and
+  `TestStdDifferentialZip` (T7, `stdlib_godiff_zip_test.go`): an
+  archive written by GBC (Deflate and Store entries over a corpus,
+  `Modified` times, comments, a directory, UTF-8 and non-UTF-8 names,
+  `Extra`, `CreateRaw`, `SetComment`, `Flush`; `ErrAlgorithm`, a long
+  name, `Close` twice) equals Go's bytes and lists back; `Writer.Copy`
+  after `SetOffset`; a failing writer; empty, garbage, truncated and
+  corrupted archives (`ErrFormat`, `ErrChecksum`, flate errors); every
+  archive of Go's `archive/zip` testdata (zip64, data descriptors,
+  prefixes, trailing junk, timestamps and names from several tools)
+  read with Go's headers, contents, offsets and errors; `OpenReader`.
+  `FuzzZip`: arbitrary archives listed with Go's headers, contents and
+  errors (also with `GBC_SANITIZE=1`). The tar and zip fuzz targets
+  are run with `-fuzzminimizetime 2s` (their inputs are kilobytes, and
   minimizing a new input for the default 60 s stalls the run).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered

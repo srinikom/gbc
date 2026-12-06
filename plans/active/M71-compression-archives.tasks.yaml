@@ -119,7 +119,16 @@ tasks:
       - "a differential test against Go: archives written by GBC equal Go's bytes (fixed Modified times), Go-produced archives read (names, comments, extra, zip64 records, data descriptors), errors (ErrFormat, ErrChecksum, ErrAlgorithm, ErrInsecurePath handling)"
       - "a fuzz target reading arbitrary archives against Go's zip, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "archive/zip lowered from Go 1.26.2 (reader.go, struct.go, writer.go, register.go; writer_gbc.go: Writer[a] borrows its writer, Go's state behind a mutex): edits in the package comment (NewReader reads the directory and entry data into an owning Reader, sectionReader with io.SectionReader semantics, Create* return the Writer, Store/Deflate only over internal/flatecore, no registries/Reader.Open/AddFS, readBuf/writeBuf cursors); compress/internal/flatecore moved to internal/flatecore (Go's internal rule); io.ReaderAt added; after the rebase onto main f831f34: go test ./stdlib/... -timeout 40m (TestLoweredCurrent) ok (299.2s), go vet ./... clean, go test ./internal/driver -run 'TestStdDifferential(Tar|Zip|Gzip|Zlib|Flate|LZW|Bzip2)|Fuzz(...)' ok (60.7s), go test ./internal/translate ok (its only failures were the uncommitted T8 run fixtures)"
+      - "TestStdDifferentialZip (internal/driver/stdlib_godiff_zip_test.go): archives written by GBC (Store and Deflate, fixed Modified times, comments, Extra, a directory, non-UTF-8 names, CreateRaw, Copy after SetOffset, Flush) equal Go's bytes and list back; ErrFormat, ErrChecksum, ErrAlgorithm, flate errors, a failing writer; every archive in Go's archive/zip testdata (zip64, data descriptors, prefixes, ErrInsecurePath names) read with Go's headers, contents, offsets and errors: 979 lines equal to Go's; go test ./internal/driver -run 'TestStdDifferential(Tar|Zip|Gzip|Zlib|Flate|LZW|Bzip2)|Fuzz(Tar|Zip|Gzip|Zlib|Flate)': ok (238.7s); go test ./internal/translate: ok (185.6s)"
+      - "go test ./internal/driver -run '^$' -fuzz FuzzZip -fuzztime 100s -fuzzminimizetime 2s: 3443 execs, PASS; GBC_SANITIZE=1, -fuzztime 150s: 62 s fuzzing after a 109 s baseline, 813 execs, PASS"
+      - "make sanitize RUN='TestStdDifferentialTar|TestStdDifferentialZip|FuzzTar|FuzzZip': ok (69.9s)"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; docs/stdlib-coverage.md regenerated; full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T7 (this commit)"
   - id: T8
     description: "Milestone wrap-up: gocompat run fixtures, bench program and docs/performance.md, stdcov, limitations, gbc_vs_go §10, testing counts, ecosystem re-run"
     deps: [T1, T2, T3, T4, T5, T6, T7]

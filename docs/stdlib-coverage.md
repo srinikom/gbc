@@ -4,15 +4,16 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 94 of Go's 176 public packages (89 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1538 of 2465 (62%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 72.
+* Packages: GBC provides 95 of Go's 176 public packages (90 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1559 of 2492 (63%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 71.
 
 ## Lowered packages
 
 | package | functions and methods | % | types | GBC-only names |
 |---|---|---|---|---|
 | `archive/tar` | 14 / 14 | 100% | 5 / 5 | 0 |
+| `archive/zip` | 21 / 27 | 78% | 7 / 7 | 1 |
 | `bufio` | 32 / 42 | 76% | 3 / 5 | 0 |
 | `bytes` | 82 / 95 | 86% | 2 / 2 | 0 |
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
@@ -132,9 +133,8 @@ Members of provided packages:
 
 ## Not provided
 
-72 packages:
+71 packages:
 
-* `archive/zip`
 * `container/list`, `container/ring`
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
@@ -158,6 +158,10 @@ Members of provided packages:
 ## Missing functions and methods
 
 Go's exported functions and methods each lowered package does not declare.
+
+### archive/zip
+
+`Reader.Open`, `Reader.RegisterDecompressor`, `RegisterCompressor`, `RegisterDecompressor`, `Writer.AddFS`, `Writer.RegisterCompressor`
 
 ### bufio
 
