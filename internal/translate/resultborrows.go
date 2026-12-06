@@ -30,12 +30,21 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 			idx = i
 		}
 	}
-	if idx < 0 {
+	var d directive.Directive
+	var names []string
+	switch {
+	case idx >= 0:
+		d = t.directives[idx]
+		t.dirUsed[idx] = true
+		names = directive.BorrowSources(d.Args)
+	case t.recvReturns[fn]:
+		// a receiver-returning method (0070 decision 2): as if it had
+		// //gbc:result borrows(z)
+		names = []string{fd.Recv.List[0].Names[0].Name}
+		d = directive.Directive{Name: "result", Args: names, Pos: fd.Pos()}
+	default:
 		return false
 	}
-	d := t.directives[idx]
-	t.dirUsed[idx] = true
-	names := directive.BorrowSources(d.Args)
 	var fields []*ast.Field
 	if fd.Recv != nil {
 		fields = append(fields, fd.Recv.List...)

@@ -69,7 +69,10 @@ func (t *translator) generate() []*rendered {
 				t.genCall(n)
 			case *ast.RangeStmt:
 				t.genRange(n)
+			case *ast.ReturnStmt, *ast.DeclStmt:
+				t.genTempRecv(n) // return new(T).M(...) (recvreturn.go)
 			case *ast.AssignStmt:
+				t.genTempRecv(n)
 				if m, ok := t.localBorrows[n]; ok {
 					if m {
 						t.wrapNode(n.Rhs[0], "mut(", ")", lvAdapt)

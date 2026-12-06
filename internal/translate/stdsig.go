@@ -27,6 +27,9 @@ type stdSig struct {
 	params []mode
 	recv   mode
 	ownFn  []bool // the parameter is an owning closure *func(...) (0004)
+	// recvResult: a method returning its receiver; recvBorrow: its first
+	// result borrows the receiver (0070 decision 2)
+	recvResult, recvBorrow bool
 }
 
 var (
@@ -57,6 +60,7 @@ func loadStdSigs() map[string]*stdSig {
 				if fs.Recv != "" {
 					s.recv = pinModes[fs.Recv]
 				}
+				s.recvResult, s.recvBorrow = fs.RecvResult, fs.RecvBorrow
 				stdSigs[path+"."+fs.Key] = s // keys by import path (0031 decision 7)
 			}
 		}

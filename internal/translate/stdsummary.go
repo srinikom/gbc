@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"sort"
+	"strings"
 	"sync"
 
 	"gbc/stdlib"
@@ -48,6 +49,7 @@ func stdSummary(path string) *Summary {
 	sort.Strings(names)
 	fset := token.NewFileSet()
 	at := map[string]int{}
+	recvDeps := map[string][]string{}
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, files[n], parser.SkipObjectResolution)
 		if err != nil {
@@ -62,6 +64,9 @@ func stdSummary(path string) *Summary {
 				key := funcKey(d)
 				fs := FuncSummary{Key: key, Sig: funcSig(d)}
 				fs.Params, fs.Recv = declModes(d)
+				var rdeps []string
+				fs.RecvResult, fs.RecvBorrow, rdeps = gbcRecvResult(d)
+				recvDeps[key] = rdeps
 				if i, dup := at[key]; dup {
 					s.Funcs[i] = fs // the last declaration wins, as stdsig did
 					continue
@@ -80,6 +85,7 @@ func stdSummary(path string) *Summary {
 			}
 		}
 	}
+	resolveRecvResults(s.Funcs, recvDeps)
 	s.Encode() // sorts and hashes; JSON encoding of these fields cannot fail
 	return s
 }
@@ -130,4 +136,108 @@ func ifaceMethodSummaries(name string, it *ast.InterfaceType) []FuncSummary {
 		}
 	}
 	return out
+}
+
+// gbcRecvResult reads from a GBC method declaration whether its first
+// result borrows its reference receiver (a ref[T] or mut[T] result of a
+// ref[T] or mut[T] receiver: recvBorrow) and whether every return
+// returns the receiver itself or a call on it of a method listed in
+// deps (recvResult, provided every method in deps is receiver-returning
+// too: resolveRecvResults) (0070 decision 2).
+func gbcRecvResult(fd *ast.FuncDecl) (recvResult, recvBorrow bool, deps []string) {
+	if fd.Recv == nil || len(fd.Recv.List) != 1 || len(fd.Recv.List[0].Names) != 1 || fd.Type.Results == nil || fd.Body == nil {
+		return false, false, nil
+	}
+	if m := typeMode(fd.Recv.List[0].Type); m != mRef && m != mMut {
+		return false, false, nil
+	}
+	rs := fd.Type.Results.List
+	if len(rs) == 0 {
+		return false, false, nil
+	}
+	if m := typeMode(rs[0].Type); m != mRef && m != mMut || baseTypeName(rs[0].Type) != baseTypeName(fd.Recv.List[0].Type) {
+		return false, false, nil // a borrow of another type (an Unwrap)
+	}
+	if len(rs) != 1 || len(rs[0].Names) > 1 {
+		return false, true, nil
+	}
+	z := fd.Recv.List[0].Names[0].Name
+	ok := true
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.AssignStmt:
+			for _, l := range n.Lhs {
+				if id, isID := l.(*ast.Ident); isID && id.Name == z {
+					ok = false
+				}
+			}
+		case *ast.ReturnStmt:
+			if len(n.Results) != 1 {
+				ok = false
+				break
+			}
+			ms, isRecv := gbcRecvCalls(n.Results[0], z)
+			if !isRecv {
+				ok = false
+			}
+			deps = append(deps, ms...)
+		}
+		return ok
+	})
+	if !ok {
+		return false, true, nil
+	}
+	return true, true, deps
+}
+
+// gbcRecvCalls: e is z, or a chain of method calls on z; it returns
+// the methods called.
+func gbcRecvCalls(e ast.Expr, z string) ([]string, bool) {
+	var ms []string
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+			continue
+		case *ast.Ident:
+			return ms, x.Name == z
+		case *ast.CallExpr:
+			if se, ok := x.Fun.(*ast.SelectorExpr); ok {
+				ms = append(ms, se.Sel.Name)
+				e = se.X
+				continue
+			}
+		}
+		return nil, false
+	}
+}
+
+// resolveRecvResults clears RecvResult of methods whose returns call a
+// method of the same type that is not receiver-returning (a greatest
+// fixed point over the package).
+func resolveRecvResults(funcs []FuncSummary, deps map[string][]string) {
+	at := map[string]int{}
+	for i, f := range funcs {
+		at[f.Key] = i
+	}
+	for changed := true; changed; {
+		changed = false
+		for i := range funcs {
+			f := &funcs[i]
+			if !f.RecvResult {
+				continue
+			}
+			typ, _, _ := strings.Cut(f.Key, ".")
+			for _, m := range deps[f.Key] {
+				j, ok := at[typ+"."+m]
+				if !ok || !funcs[j].RecvResult {
+					f.RecvResult = false
+					changed = true
+					break
+				}
+			}
+		}
+	}
 }

@@ -26,7 +26,14 @@ tasks:
       - "fail fixture: an append argument new(T).M(...) keeps the temporary error with the advice to bind it"
       - "summary tests: RecvResult in a module package's summary and in the standard library's (version 4)"
       - "go test ./internal/translate and the affected driver fixtures pass; full make check: coordinator, on merge"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "internal/translate/recvreturn.go (planRecvReturns, genTempRecv); testdata/run/recv_return.go (gocompat): a := new(Int).SetInt64(3), var b = new(Int).Set(a), c = new(Int).Add(a, b), d = new(Int).Neg(d) (names the variable: gbcRecvN), return new(Int).Neg(a).Double() (a chain, Double = return z.Add(z, z)), x, ok := new(Int).SetString(...) (//gbc:result borrows(z): hidden variable), a field assign, a return in a case clause; golden equal to go run's: TestRunFixtures/recv_return, TestGoCompat/recv_return, TestTranslateCorpus/run/recv_return PASS"
+      - "testdata/translate/fail/recv_return_temp.go: append(xs, new(Int).SetInt64(1)) and a composite-literal field, each 'bind new(Int) to a variable first': TestTranslateFail/recv_return_temp PASS"
+      - "TestRecvResultSummary (a module package's summary from Go source: Set/Twice recvResult, Parse with //gbc:result borrows(z) recvBorrow only, Other/Len neither; SummaryVersion 4), TestGBCRecvResult (GBC source), TestStdSummaries (text/scanner.Scanner.Init recvResult+recvBorrow from the standard library's GBC source; strconv.NumError.Unwrap neither): PASS"
+      - "go test ./internal/translate: ok (428 s); go vet, gofmt clean; go test ./internal/driver -run 'TestRunFixtures/recv_|TestGoCompat/recv_|TestFailFixtures/recv_|TestGBCSyntaxFailFixtures/recv_|TestTranslateFailFixtures/recv_': ok; TestLoweredCurrent: only text/tabwriter's //gbc:unsupported Init changed (a stripped body was read as returning its receiver; fixed by skipping unsupported functions), re-lowered: no diff. Full make check: coordinator, on merge"
   - id: T3
     description: "math/big nat and Int: Go 1.26.2's math_big_pure_go files (arith, nat, natconv, natdiv, natmul, prime, int, intconv, intmarsh and their dependencies) at stdlib/gosrc/math/big with GBC (M73) edits (allocating stack, Karatsuba in nats, in-place helpers, //gbc:recv own on nat, //gbc:take on field self-updates, cacheBase10 copies), lowered; Rat/Float files present only as far as Int needs"
     deps: [T1, T2]

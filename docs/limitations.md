@@ -186,6 +186,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   condition, a call before it that mentions a variable): split the
   statement.
 
+  A method that returns its receiver (`func (z *Int) Add(...) *Int {
+  ...; return z }`, M73, 0070 decision 2) returns a borrow of it, which
+  also borrows its other reference arguments. Called on a temporary
+  (`new(big.Int).SetInt64(5)`), the temporary is bound to a variable in
+  `x :=`, `var x =`, `x =` and `return`; as an `append` argument, a
+  composite-literal element or another call's owned argument the
+  result borrows a temporary and is rejected (bind it first). A method
+  whose first result borrows its receiver and may be nil (Go's
+  `SetString` returning `nil, false`) needs `//gbc:result borrows(z)`
+  and a non-nil result.
+
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
     is rejected; the zero value (`var c chan int`) is a nil channel;

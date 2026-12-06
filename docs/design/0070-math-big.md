@@ -284,3 +284,27 @@ z.Add(z, x)                // cannot borrow *z as shared because it is also borr
   call, a type with a channel), `testdata/fail/recv_alias_index.go`
   (index paths: borrow errors), `testdata/gbcsyntax/fail/
   recv_alias.go` (GBC syntax unchanged).
+* T2 (decision 2): `internal/translate/recvreturn.go`.
+  `planRecvReturns` (before `planRefFuncs`) finds the receiver-returning
+  methods (a greatest fixed point; a method with a `//gbc:result`
+  directive keeps it); `planResultBorrows` plans them as if they had
+  `//gbc:result borrows(z)`, and `paramDerived` treats a
+  receiver-returning call as data of its receiver. `genTempRecv` binds
+  temporary receivers: `x := R; x.M(...)`, or through a fresh
+  `gbcRecvN` when the call names the variable (`d = new(T).Neg(d)`) and
+  for `return`; `hiddenTemp` keeps a hidden variable for other methods
+  whose first result borrows the receiver (with `//gbc:result
+  borrows(z)`: methods are never inferred as reference-result functions,
+  and GBC references are never nil, so Go's `return nil, false` needs a
+  library change). A chained result that is the receiver of another
+  receiver-returning method is written (`mut`); `return z.Add(z, x)`
+  (decision 1 inside a receiver-returning return) becomes `z.Add(&copy,
+  x); return z`, since a method's result also borrows its reference
+  arguments. Summaries (version 4) carry `RecvResult` and `RecvBorrow`,
+  read from the GBC source (`gbcRecvResult`, `resolveRecvResults`) for
+  the standard library and modules. The advice "the method returns its
+  receiver, a temporary here (bind new(T) to a variable first)" is added
+  to GBC's borrow error elsewhere. Fixtures: `testdata/run/
+  recv_return.go` (gocompat), `testdata/translate/fail/
+  recv_return_temp.go` (`append` argument, struct literal field);
+  `TestRecvResultSummary`, `TestGBCRecvResult`.

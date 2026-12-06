@@ -524,6 +524,7 @@ type translator struct {
 	lifeParams       map[*types.Var]mode                // view[T, a] / mutview[T, a] parameters
 	lifeParamNames   map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)
 	fieldLifes       map[*types.TypeName]map[int]string // //gbc:lifetime on borrowing fields (borrowsdir.go)
+	recvReturns      map[*types.Func]bool               // receiver-returning methods (recvreturn.go)
 	refFuncs         map[*types.Func]*refFunc
 	resultDirs       map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
 	idxFuncs         map[*types.Func]*idxFunc
@@ -740,6 +741,7 @@ func (t *translator) run() *Result {
 	t.planBorrowsDirs()
 	t.planAnyDirs()
 	t.planBorrowStructs()
+	t.planRecvReturns()
 	t.planRefFuncs()
 	t.planIdxFuncs()
 	t.planPins()
@@ -982,7 +984,9 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	} else if d.cat != "send" && (strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[")) {
 		// (a send diagnostic about a borrow is about goroutines, not
 		// lifetimes: GBC's message stands, 0051)
-		if h, f := t.funcSpecHint(pos, d.msg); h != "" {
+		if r := t.tempRecvAt(pos); r != "" {
+			msg += "; the method returns its receiver, a temporary here (bind " + r + " to a variable first)"
+		} else if h, f := t.funcSpecHint(pos, d.msg); h != "" {
 			msg, fix = msg+"; "+h, f
 		} else if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; Go pointers into a value's storage cannot outlive a borrow in GBC ("+h+")", f

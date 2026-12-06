@@ -52,6 +52,16 @@ func (t *translator) pathOf(e ast.Expr) (placePath, bool) {
 			fields = append([]string{x.Sel.Name}, fields...)
 			e = x.X
 			continue
+		case *ast.CallExpr:
+			// t.Mul(&t, &t).Mod(...): a receiver-returning call has its
+			// receiver's path (0070 decision 2)
+			if len(fields) == 0 {
+				if r := t.recvReturnRecv(x); r != nil {
+					e = r
+					continue
+				}
+			}
+			return placePath{}, false
 		case *ast.Ident:
 			v, ok := t.info.Uses[x].(*types.Var)
 			if !ok || v.IsField() || v.Parent() == nil || v.Parent() == v.Pkg().Scope() {
@@ -148,6 +158,13 @@ func (t *translator) genRecvAlias(call *ast.CallExpr, ms []mode) map[int]bool {
 	}
 	done := map[int]bool{}
 	copies := map[string]string{}
+	if ret, ok := st.(*ast.ReturnStmt); ok && len(ret.Results) == 1 && unparen(ret.Results[0]) == ast.Expr(call) && t.recvReturnRecv(call) != nil {
+		// return z.Add(z, x): the result would borrow the copy too (a
+		// method's result borrows every reference argument), so call
+		// and return the receiver: z.Add(&gbcAliasN, x); return z
+		t.replaceRange(ret.Pos(), call.Pos(), "")
+		t.insertAt(ret.End(), "; return "+t.srcOf(se.X))
+	}
 	for _, i := range idx {
 		a := call.Args[i]
 		ty := t.typeOf(a)

@@ -26,7 +26,7 @@ import (
 
 // SummaryVersion changes whenever the summary's content or encoding
 // changes; a summary of another version is not read.
-const SummaryVersion = 3
+const SummaryVersion = 4
 
 // Summary is one package's summary.
 type Summary struct {
@@ -65,6 +65,11 @@ type FuncSummary struct {
 	// lower their arguments by).
 	Params []string `json:"params,omitempty"`
 	Recv   string   `json:"recv,omitempty"`
+	// RecvResult: a method returning its receiver; RecvBorrow: a
+	// method whose first result borrows its receiver (0070 decision 2,
+	// version 4)
+	RecvResult bool `json:"recvResult,omitempty"`
+	RecvBorrow bool `json:"recvBorrow,omitempty"`
 }
 
 // TypeSummary is an exported type.
@@ -132,6 +137,7 @@ func (t *translator) summaries(res *Result) []*Summary {
 	var out []*Summary
 	for pi, sp := range t.srcPkgs {
 		s := &Summary{Version: SummaryVersion, Package: sp.path}
+		recvDeps := map[string][]string{}
 		pkg := t.pkgs[pi]
 		for _, l := range res.Lowered {
 			if l.Pkg != sp.path {
@@ -157,6 +163,9 @@ func (t *translator) summaries(res *Result) []*Summary {
 					}
 					fs := FuncSummary{Key: key, Sig: funcSig(d)}
 					fs.Params, fs.Recv = declModes(d)
+					var rdeps []string
+					fs.RecvResult, fs.RecvBorrow, rdeps = gbcRecvResult(d)
+					recvDeps[key] = rdeps
 					if fn := t.lookupFunc(pkg, key); fn != nil {
 						fs.Modes = t.summaryModes(fn)
 						fs.Value = t.valueFuncs[fn]
@@ -221,6 +230,7 @@ func (t *translator) summaries(res *Result) []*Summary {
 				}
 			}
 		}
+		resolveRecvResults(s.Funcs, recvDeps)
 		s.sort()
 		out = append(out, s)
 	}

@@ -248,6 +248,13 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		}
 		vs, ok := t.placeOfParam(fd, x.X, depth+1)
 		return vs, true, ok
+	case *ast.CallExpr:
+		// z.Set(x) of a receiver-returning method: data of z
+		// (0070 decision 2)
+		if r := t.recvReturnRecv(x); r != nil {
+			return t.paramDerived(fd, r, depth+1)
+		}
+		return nil, false, false
 	case *ast.StarExpr:
 		// the slice or pointer a pointer source points to ((*xs)[i]
 		// with xs *[]T): data of the //gbc:result source (not inferred
@@ -369,8 +376,13 @@ func (t *translator) forcedMode(v *types.Var) (mode, bool) {
 func (t *translator) refParamEffects(v *types.Var) effect {
 	var e effect
 	for _, id := range t.uses[v] {
-		inReturn := false
+		inReturn, called := false, false
 		for n := t.parent[id]; n != nil; n = t.parent[n] {
+			if se, ok := n.(*ast.SelectorExpr); ok {
+				if c, ok := t.parent[se].(*ast.CallExpr); ok && c.Fun == ast.Expr(se) && t.recvReturnRecv(c) != nil {
+					called = true // return z.Add(x, y): the call's effect on z (0070)
+				}
+			}
 			if _, ok := n.(*ast.ReturnStmt); ok {
 				inReturn = true
 				break
@@ -379,7 +391,7 @@ func (t *translator) refParamEffects(v *types.Var) effect {
 				break
 			}
 		}
-		if inReturn {
+		if inReturn && !called {
 			e |= effRead
 			continue
 		}

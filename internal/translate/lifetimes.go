@@ -1214,6 +1214,15 @@ func (t *translator) resultWritten(fn *types.Func, i int) bool {
 			if call, ok := n.(*ast.CallExpr); ok && i == 0 && t.calleeFunc(call) == fn && t.exprWritten(call) {
 				written = true // *x.M() = v
 			}
+			if call, ok := n.(*ast.CallExpr); ok && i == 0 && t.recvReturns[fn] && t.calleeFunc(call) == fn {
+				// new(T).SetInt64(2).Double(): the result is the receiver
+				// of a receiver-returning method, which writes it (0070)
+				if se, ok := t.parent[call].(*ast.SelectorExpr); ok {
+					if outer, ok := t.parent[se].(*ast.CallExpr); ok && outer.Fun == ast.Expr(se) && t.recvReturns[t.calleeFunc(outer)] {
+						written = true
+					}
+				}
+			}
 			as, ok := n.(*ast.AssignStmt)
 			if !ok || len(as.Rhs) != 1 || i >= len(as.Lhs) {
 				return true
