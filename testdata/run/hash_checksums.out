@@ -1,0 +1,20 @@
+crc32 ieee b0664ae6
+crc32c     6797c08e
+crc32c inc 6797c08e
+crc64 iso  33c76d737ef7be82
+adler32    47a5431c
+crc32    size=4 block=1 73756d3ab0664ae6
+crc32    reset 00000000
+crc64    size=8 block=1 73756d3aaf939c726abd47c5
+crc64    reset 0000000000000000
+adler32  size=4 block=4 73756d3a47a5431c
+adler32  reset 00000001
+fnv32    size=4 block=1 73756d3a702d19e9
+fnv32    reset 811c9dc5
+fnv32a   size=4 block=1 73756d3a161da011
+fnv32a   reset 811c9dc5
+fnv64a   size=8 block=1 73756d3acf2c0ddf35a44cb1
+fnv64a   reset cbf29ce484222325
+fnv128a  size=16 block=1 73756d3a11ab5e4a970a653867779f99d24e3ba9
+fnv128a  reset 6c62272e07bb014262b821756295c58d
+maphash table: 10 words, 10 found

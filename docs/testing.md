@@ -79,7 +79,17 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 199 programs (`fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M72 added `crypto_usage` (gocompat: a
+* `testdata/run/` — 203 programs (`fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M70 added four gocompat programs of
+  everyday use: `hash_checksums` (CRC-32/Castagnoli/CRC-64/Adler-32/FNV
+  through `hash.Hash` in chunks, `Sum` appending, `Reset`, a maphash
+  bucket table), `encodings_misc` (a struct header through
+  `binary.Write`/`Read`/`Append` with a blank field, varints, CSV read
+  and written back, PEM with headers, base32 and ascii85 round trips,
+  UTF-16), `text_tools` (a tabwriter report with `AlignRight|Debug`, a
+  `text/scanner` tokenizer with positions and comments skipped, a
+  container/heap top-k) and `mail_mime` (`ParseMediaType`,
+  `FormatMediaType`, `TypeByExtension`, an encoded-word Subject,
+  quoted-printable encode and decode, HTML escaping); M72 added `crypto_usage` (gocompat: a
   stream hashed through `io.Copy` and a read loop, HMAC sign and verify,
   an HKDF key and an AES-GCM round trip with tampering), `crypto_rand` (gocompat: random tokens,
   `rand.Text`, a random-nonce AES-GCM round trip; also in
@@ -809,7 +819,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `func_specs_syntax.go`: invalid func specs, M58),
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 139 `// gocompat` fixtures (recounted at M63) and the 12 Go
+  (`TestTranslateFail`); the 163 `// gocompat` fixtures (recounted at M70) and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice, `sorting` because

@@ -946,6 +946,32 @@ would hold thousands of threads, where Go's netpoller holds none. The
 runs vary by up to 2x with the machine's load; the ratio held in all
 three.
 
+## Start-up cost of package tables (M70 T10, 2026-12-06, 30253ba)
+
+Go builds `html`'s entity maps, the CRC tables and `mime`'s type tables
+lazily (`sync.Once`); GBC builds the `Once`-guarded ones before `main`
+(0055), so a program pays for them whether or not it calls the
+function. Measured with a one-line program per package (`gbc build
+-release`, go1.26.2 `go build`), 400 interleaved runs each, median
+wall time including process creation (x86-64 Linux, 8 CPUs, a shared
+machine at load ~15, so absolute numbers are noisy; the deltas against
+`hello` are what matter):
+
+| program | GBC | Go |
+|---|---|---|
+| `hello` (`fmt.Println`) | 0.62 ms | 1.35 ms |
+| `html.UnescapeString` (2 231-entry entity maps) | 0.78 ms (+0.16) | 1.47 ms (+0.12) |
+| `crc32.ChecksumIEEE`, `crc64.MakeTable(ISO)` | 0.64 ms (+0.02) | 1.40 ms (+0.05) |
+| `mime.TypeByExtension` (reads the system `mime.types` files) | 3.28 ms (+2.7) | 3.12 ms (+1.8) |
+
+The entity maps cost GBC about 0.16 ms at start-up for every program
+importing `html`; the CRC tables are negligible. `mime`'s tables are
+built on the first call in both (`initMime` under the package lock in
+GBC), dominated by reading and parsing the system files. Compiling a
+program that imports `html` takes about 13 s (cached library, debug
+build) because the entity table is one large initializer; `mime` about
+4 s.
+
 ## crypto hashes and ciphers (M72 T6, 2026-12-05)
 
 Program: SHA-256 and SHA-512 over 4 x 16 MiB through `New`/`Write`/`Sum`,

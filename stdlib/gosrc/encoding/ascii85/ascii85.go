@@ -28,6 +28,10 @@ import (
 //
 // Often, ascii85-encoded data is wrapped in <~ and ~> symbols.
 // Encode does not add these.
+//
+// GBC: src is borrowed (it is re-sliced as it is consumed).
+//
+//gbc:param src=view
 func Encode(dst, src []byte) int {
 	if len(src) == 0 {
 		return 0
@@ -76,7 +80,7 @@ func Encode(dst, src []byte) int {
 		m := 5
 		if len(src) < 4 {
 			m -= 4 - len(src)
-			src = nil
+			src = src[len(src):] // GBC: a view has no nil (Go: src = nil)
 		} else {
 			src = src[4:]
 		}

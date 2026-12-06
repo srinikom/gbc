@@ -30,7 +30,11 @@ import (
 //
 // Often, ascii85-encoded data is wrapped in <~ and ~> symbols.
 // Encode does not add these.
-func Encode(dst mutview[byte], src []byte) int {
+//
+// GBC: src is borrowed (it is re-sliced as it is consumed).
+//
+//gbc:param src=view
+func Encode(dst mutview[byte], src view[byte]) int {
 	if len(src) == 0 {
 		return 0
 	}
@@ -63,7 +67,7 @@ func Encode(dst mutview[byte], src []byte) int {
 		if v == 0 && len(src) >= 4 {
 			dst[0] = 'z'
 			dst = mut(dst[1:])
-			src = clone(src[4:])
+			src = src[4:]
 			n++
 			continue
 		}
@@ -78,9 +82,9 @@ func Encode(dst mutview[byte], src []byte) int {
 		m := 5
 		if len(src) < 4 {
 			m -= 4 - len(src)
-			src = nil
+			src = src[len(src):] // GBC: a view has no nil (Go: src = nil)
 		} else {
-			src = clone(src[4:])
+			src = src[4:]
 		}
 		dst = mut(dst[m:])
 		n += m

@@ -1,0 +1,21 @@
+header 20 bytes: 4742433100038001001000003f40000000000000
+true GBC1 3 1048576 0.75
+little endian: 4742433103000180000010000000403f00000000
+varints: 000201d804dfc508808080808040
+0 1 -1 300 -70000 1099511627776 
+3 <nil>
+["name" "qty" "note"]
+["Widget, large" "3" "says \"hi\""]
+["Gadget" "10" ""]
+name,qty,note,0
+"Widget, large",3,"says ""hi""",1
+Gadget,10,,2
+GBC keeps its memory without a GC <nil>
+7m]QcCLq'rF!,1=F!,=2D/XH?+EqOABQ&$8+CQB_6N GBC keeps its memory without a G <nil>
+-----BEGIN NOTE-----
+Base32: I5BEGIDLMVSXA4ZANF2HGIDNMVWW64TZEB3WS5DIN52XIIDBEBDUG===
+
+R0JDIGtlZXBzIGl0cyBtZW1vcnkgd2l0aG91dCBhIEdD
+-----END NOTE-----
+NOTE 56 GBC keeps its memory without a GC 0
+[104 233 108 108 111 32 55357 56898] héllo 🙂 true

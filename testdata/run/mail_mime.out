@@ -1,0 +1,14 @@
+multipart/mixed [boundary charset] ==b0und== <nil>
+attachment; filename="report 2026.pdf"
+index.html: "text/html; charset=utf-8"
+logo.PNG: "image/png"
+data.json: "application/json"
+notes.unknownext: ""
+Subject: =?utf-8?q?Gr=C3=BC=C3=9Fe_aus_Z=C3=BCrich?=
+Subject: Grüße aus Zürich <nil>
+Price: 10=E2=82=AC =3D ten euros.
+A long line xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxx end.
+"Price: 10€ = ten euros.\r\nA long line xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end.\r\n" <nil>
+&lt;a href=&#34;x?a=1&amp;b=2&#34;&gt;Tom&#39;s &amp; Jerry&#39;s&lt;/a&gt;
+<a href="x?a=1&b=2">Tom's & Jerry's</a> éé©
