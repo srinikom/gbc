@@ -60,7 +60,16 @@ tasks:
       - "testdata/fail/crypto_inplace.go rejects Encrypt(b, b), XORKeyStream(b, b), CryptBlocks(b, b), Seal(nonce, nonce, ...) with the borrow diagnostics"
       - "a gocompat run fixture with the accepted two-buffer forms"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "TestStdDifferentialCiphers (internal/driver/stdlib_godiff_cipher_test.go): FIPS 197 C.1, FIPS 81 DES, SP 800-38A F.2.1 (CBC) and F.5.1 (CTR), GCM spec test case 2, RC4 'Key'/'Plaintext'; 72 pseudo-random keys/IVs/inputs in random chunks through CBC, CTR, OFB, CFB and GCM (standard, other nonce and tag sizes) over AES-128/192/256, DES, 3DES and a user-defined cipher.Block; tampered and short GCM Open; RC4 in chunks and Reset; StreamReader/StreamWriter; key-size errors and the mode panics (bad IV, partial blocks, short dst, AES-CTR's 'bad IV length' and 'crypto/aes: len(dst) < len(src)') with Go's messages: PASS"
+      - "testdata/fail/crypto_inplace.go: Encrypt(buf, buf), Decrypt, XORKeyStream(buf, buf), CryptBlocks(ct, ct) ('cannot borrow buf as shared because it is also borrowed as mutable') and Seal(nonce, nonce, ...) ('cannot move out of nonce because it is borrowed'); testdata/fail/crypto_open_inplace.go: Open(ct[:0], ...) ('a sub-slice borrows its slice in GBC'): TestFailFixtures/crypto_ PASS"
+      - "testdata/run/crypto_cipher.go (gocompat): Encrypt/Decrypt into a second buffer, CBC, CTR in two calls, GCM Seal(bytes.Clone(nonce), ...) and Open(nil, ...), a tampered Open, 3DES, RC4; golden equal to go run's output; TestRunFixtures/crypto_cipher and TestGoCompat/crypto_cipher PASS"
+      - "make sanitize RUN='TestStdDifferentialCiphers|TestRunFixtures/crypto_cipher': ok (117 s)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent: ok; go test ./internal/translate -run 'Std|Summary|Lowered': ok; go test ./internal/driver -run 'TestNoGCDependencies|TestRunFixtures/std|TestFailFixtures|TestGoCompat/crypto': ok; gofmt -l and go vet ./stdlib/... ./internal/driver/: clean"
+      - "full make check: coordinator, on merge"
   - id: T5
     description: "crypto/rand: crypto/internal/sysrand over getrandom(2) (extern via syscall(2)), Reader, Read, Text; Int and Prime //gbc:unsupported until math/big (M73)"
     deps: [T1]

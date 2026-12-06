@@ -1,0 +1,8 @@
+block c18a50e8a2b1f20b8056e460db41f03b sixteen byte msg
+cbc 1b98cc5c33d1bf5e4b30c4bf443cde14be1b67ef64f53d1c6ce112cf92ece8f6224b716f81e6ebb35dacbcbfd1fe2823 true
+ctr 2a1377ed8fbc5ad0579756827d378d3c37b5edcf3fb697c2d9f6c86cdbab54687c3bab35794abdba71382534810f52ac
+gcm 76 9e2340fce10e2f7c8bb00a73e59b3f3a
+sixteen byte msg and then some more bytes to mak <nil>
+0 cipher: message authentication failed
+3des 9d4546d71c5633ef
+rc4 653fd0c0c6c6b2551fac81ef

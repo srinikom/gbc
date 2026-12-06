@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). Next: T4 (ciphers).
+- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). Next: T5 (crypto/rand; also NewGCMWithRandomNonce).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): constant time — constanttime rewritten with arithmetic only; machine-code check for constanttime and crypto/subtle; no promise beyond (0062 decision 4).
@@ -17,6 +17,10 @@
 - 2026-12-05 (T2): public hashes wrap the internal digest by value (`wrap(d)`: new, lock, assign) behind `mu sync.Mutex //gbc:guards`; the internal Digests lose Clone (their Reset is mut, so they are not hash.Cloner); md5/sha1 keep Go's code in a `state` type under the same wrapper.
 - 2026-12-05 (T3): hkdf.*, pbkdf2.Key and the internal hmac.New take `h func() hash.Hash` (Go: generic `func() H`): a type parameter's value cannot become an interface value (it is not a heap box). Callers with constructors of concrete types (sha3.New256) wrap them; documented in limitations.
 - 2026-12-05 (T3): GBC's HMAC resets and rewrites its pads instead of restoring marshaled states, and drops Go's "same value twice" check (owned results are distinct); Clone's error has Go's message but does not wrap errors.ErrUnsupported (GBC's errors has none); HMAC over SHA-3 is a hash.Cloner (Go's is not); crypto/internal/fips140hash is not ported (its only role is unwrapping *sha3.SHA3).
+- 2026-12-05 (T4): a mode stores the cipher.Block it is given, so the Block moves into it (an owned interface value); one Block per mode. Borrowing modes (lifetime-parameterized Stream/BlockMode values) were not attempted: more machinery for no safety gain.
+- 2026-12-05 (T4): every cipher, AES included, runs Go's generic mode code over the Block interface (same output); Go's AES-specific CBC/CTR/GCM are not ported (copying a borrowed *aes.Block into a struct gives "invalid indirect" in the translator, see Bugs); internal aes/gcm keeps only GHASH. AES-CTR keeps crypto/aes's panic messages.
+- 2026-12-05 (T4): cipher.StreamWriter.Close is on *StreamWriter (//gbc:recv mut) and closes through a helper taking the Writer `mut` (a type switch on a mutable interface reference lends the closer mutable); StreamReader.Read decrypts from a copy of the bytes read.
+- 2026-12-05 (T4): NewGCMWithRandomNonce is //gbc:unsupported until T5 (it needs random nonces); T5 provides it.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -29,6 +33,8 @@
 
 ## Bugs found, not fixed
 - A `[]*sha3.SHAKE` composite literal, and a helper returning `*sha3.SHAKE`, were typed as SHAKE values by the translator (test worked around with an inline switch); not minimized.
+- `*p` of a pointer parameter (`func New(cipher *aes.Block) { g.cipher = *cipher }`, also through a local) is "invalid indirect of (*cipher) (type aes.Block)": the translator dereferences the parameter once already. Receivers work (`c.s = *d`). Not minimized; worked around in T4 by not porting Go's AES-specific GCM.
+- `slices.Clone` is not provided (bytes.Clone is).
 - `errors.ErrUnsupported` is missing from GBC's errors package (Go 1.21); a sentinel also cannot be held in an Unwrap field ("errors.ErrUnsupported can only be called directly").
 - Passing untyped nil where a library function takes a view (`subtle.XORBytes(nil, nil, y)`) is "cannot use nil (untyped nil) as mutview[uint8] value" (known for bytes, docs/limitations.md); Go accepts it.
 
@@ -45,3 +51,6 @@
 
 ### Session 4: 2026-12-05, implementation (T3)
 - T3: crypto/hmac, crypto/hkdf, crypto/pbkdf2 over GBC's internal hmac (simplified, non-generic); TestStdDifferentialMACs. hkdf.Extract's nil-salt substitution dropped (HMAC zero-pads the key, same output).
+
+### Session 5: 2026-12-05, implementation (T4)
+- T4: crypto/cipher (CBC, CTR, OFB, CFB, GCM, StreamReader/Writer), crypto/aes, crypto/des, crypto/rc4, internal aes Block and GHASH; TestStdDifferentialCiphers, fail fixtures crypto_inplace and crypto_open_inplace, run fixture crypto_cipher (gocompat).

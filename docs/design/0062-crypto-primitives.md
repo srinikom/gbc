@@ -63,7 +63,7 @@ constant-time code.
    block.Encrypt(buf, buf)          // rejected: cannot borrow buf as shared because it is also borrowed as mutable
    stream.XORKeyStream(buf, buf)    // rejected (same)
    mode.CryptBlocks(ct, ct)         // rejected (same)
-   aead.Seal(nonce, nonce, pt, nil) // rejected: nonce moves into dst and is lent as the nonce
+   aead.Seal(nonce, nonce, pt, ad)  // rejected: nonce moves into dst and is lent as the nonce
    aead.Open(ct[:0], nonce, ct, ad) // rejected: dst is owned (append's rule), ct[:0] is not
    ```
 
@@ -73,7 +73,7 @@ constant-time code.
    out := make([]byte, len(buf))
    block.Encrypt(out, buf)
    stream.XORKeyStream(out, buf)
-   ct := aead.Seal(slices.Clone(nonce), nonce, pt, nil) // nonce || ciphertext, Go's idiom
+   ct := aead.Seal(bytes.Clone(nonce), nonce, pt, ad) // nonce || ciphertext, Go's idiom
    pt, err := aead.Open(nil, nonce, ct, ad)
    ```
 
@@ -85,6 +85,17 @@ constant-time code.
    keeps the views apart. Inside the library, Go's in-place steps
    (`XORBytes(d, d, x)`, `encryptBlock(b, d, d)`) become explicit
    in-place helpers over one `mutview`.
+
+   A mode (`NewCBCEncrypter`, `NewCTR`, `NewGCM`, ...) stores the
+   `cipher.Block` it is given, so the Block moves into it (an interface
+   value owns its dynamic value); a program using one key in two modes
+   makes two Blocks. As implemented (T4), every block cipher, AES
+   included, runs Go's generic mode code over the `Block` interface
+   (Go's AES-specific CBC, CTR and GCM in `crypto/internal/fips140/aes`
+   give the same output; GBC ports only Go's generic GHASH from
+   `aes/gcm`); AES-CTR keeps Go's `crypto/aes` panic messages.
+   `cipher.StreamWriter.Close` has a pointer receiver (closing mutates
+   the Writer). `NewGCMWithRandomNonce` needs crypto/rand (T5).
 
 4. **Constant time.** Go's `crypto/internal/constanttime` relies on a
    compiler intrinsic (`boolToUint8`, SETcc/CMOV). GBC has none: its

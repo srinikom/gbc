@@ -477,7 +477,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   hash is not a `hash.Cloner` fails `Clone` with Go's message but not
   wrapping `errors.ErrUnsupported` (GBC's `errors` has none); HMAC
   rewrites its pads on `Reset` instead of restoring marshaled states
-  (same output). An HMAC over SHA-3 is a `hash.Cloner` (Go's is not).
+  (same output). An HMAC over SHA-3 is a `hash.Cloner` (Go's is not). The ciphers (M72 T4): `crypto/cipher`'s
+  `dst` and `src` cannot be one buffer (`stream.XORKeyStream(buf, buf)`,
+  `block.Encrypt(b, b)`, `aead.Open(ct[:0], ...)` are rejected; encrypt
+  into a second buffer, `Open(nil, ...)`); a mode owns the
+  `cipher.Block` it is given (one Block per mode); AES and GCM are Go's
+  generic code (no AES-NI, not constant time, as Go's generic AES);
+  `StreamWriter.Close` is on `*StreamWriter`;
+  `NewGCMWithRandomNonce` is not provided yet (M72 T5).
   Internal library packages (M67, 0014 amendment of 2026-12-05):
   GBC's library has no FIPS 140-3 mode and no BoringCrypto, ever:
   `crypto/internal/fips140.Enabled` and `boring.Enabled` are false,
