@@ -44,6 +44,7 @@ func (t *translator) generate() []*rendered {
 		t.genCountingWG(f)
 		t.genPatterns(f)
 		t.genListHandles(f)
+		t.genRingValues(f)
 		t.genErrWrap(f)
 		t.genFlagPtrs(f)
 		t.genMutexes(f)

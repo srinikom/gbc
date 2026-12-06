@@ -1025,6 +1025,10 @@ func (t *translator) shareAdvice(ty types.Type, moved, diag token.Position) (str
 	case *types.Map:
 		return "Go maps are shared, GBC maps have one owner (" + clone + " to copy here, which changes behavior if a copy is modified)", fix
 	case *types.Pointer:
+		if isRingType(ty) {
+			// a second pointer into one ring (0067 decision 9)
+			return "Go's *ring.Ring pointers alias one ring, a GBC ring.Ring owns its ring and Next, Prev, Move and Link move it (write r = r.Next(), walk the ring with r.Do)", Fix{}
+		}
 		if tn := t.sharedType(ty); tn != nil {
 			at := t.fset.Position(tn.Pos())
 			return fmt.Sprintf("Go pointers alias, GBC boxes have one owner (add //gbc:shared above type %s (%s) to share them through rc[cell[%s]], or //gbc:clone %s to copy)", tn.Name(), lineRef(at, diag), tn.Name(), above(moved, diag)),

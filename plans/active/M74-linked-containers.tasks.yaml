@@ -48,7 +48,17 @@ tasks:
       - "a differential test against Go (outputs equal) over New, Next, Prev, Move, Value, Len, Do, Link, Unlink and the zero Ring"
       - "a gocompat run fixture over container/ring; a fail fixture for a second live pointer into a ring"
       - "make sanitize for the new tests and fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/container/ring (ring.go: an owned arena with a cursor, consuming Next/Prev/Move/Link, Unlink into a new ring with compaction, nil ring; value_gbc.go: Value/ValueMut/Do(func(ref[any])) GBC syntax only) lowered to stdlib/_src/container/ring; go test -timeout 60m ./stdlib/... (TestLoweredCurrent): ok (1185s)"
+      - "internal/translate/ringvalues.go: r.Value as r.Value()/r.ValueMut(), r.Value = x as r.SetValue(x), nil comparisons IsNil, a nil *ring.Ring as ring.New(0), x.f = x.f.Next() through a reference with take(x.f); a moved ring's diagnostic names the ring rule"
+      - "TestStdDifferentialRing (internal/driver/stdlib_godiff_ring_test.go): New (and 0), Next, Prev, Move (negative, past the length), Value read/written through/assigned, Len, Do with a closure, Link (and of a nil ring), Unlink (0, all but one, wrapping), the zero Ring, nil comparisons: output equal to Go's: PASS"
+      - "testdata/run/container_ring.go (gocompat: a moving-average window in a struct, two rings linked and split): TestRunFixtures/container_ring, TestGoCompat/container_ring, TestTranslateCorpus/run/container_ring: PASS; testdata/fail/container_ring.go (a second pointer into a ring: r is used after it was moved): TestFailFixtures/container_ring: PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferential(List|Ring)$|...|TestRunFixtures/container_': PASS"
+      - "gofmt -l, go vet, genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M74-linked-containers/T3 (this commit)"
   - id: T4
     description: "Wrap-up: sanitize over the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts, 0014's table, 0067 status implemented"
     deps: [T1, T2, T3]
