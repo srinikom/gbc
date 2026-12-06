@@ -4,10 +4,13 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
+## Active
+
+- [M86-set-once-globals](plans/active/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected _(0/5 tasks done; approved 2026-12-05)_
+
 ## Queued
 
 - [M88-float32-complex64](plans/queued/M88-float32-complex64.md): float32 and complex64. float32 as a Copy type (C float) with conversions, constants, fmt, strconv and math's float32 functions, then complex64 over it
-- [M86-set-once-globals](plans/queued/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected
 - [M65-empty-non-nil-slices](plans/queued/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
 - [M87-nilable-receivers](plans/queued/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver form, so Go code that calls methods on nil pointers keeps its behaviour; dereferences checked

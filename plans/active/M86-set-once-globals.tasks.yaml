@@ -1,0 +1,42 @@
+plan: M86-set-once-globals
+tasks:
+  - id: T1
+    description: "sync.Once (0055 decision 2): a package-level sync.Once used only as o.Do(f) statements and the package-level variables f writes are rewritten, in the Go source before planning, into an initializer f() (w1 T1, ..., wn Tn) when rules W (writes only in f), P (f and its callees without effects) and D (every read dominated by o.Do, directly or through unexported functions called only after it) hold; otherwise the writes keep the rejection with the rule named (decision 7)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, output equals go run, leak check): a crc32-like table built under a Once with a named function, a literal given to Do in a getter, a map built under a Once and read by an unexported helper only called after Do (the norm shape), several variables written by one once function, reads from goroutines started after Do"
+      - "fail fixture: a read before Do, a read in an exported function without Do, a write outside the once function, a second Once given the same function, Do with different functions, a function value given to Do, a goroutine in the once function, a call with effects, an interface method call, a read of an atomic global, the address of the variable escaping, a helper used as a value reading the variable; each with its message"
+      - "make sanitize and make tsan (driver fixture run) green for the run fixture; go test ./internal/translate and the driver fixtures"
+    status: todo
+  - id: T2
+    description: "sync.OnceFunc, sync.OnceValue, sync.OnceValues at package level (0055 decision 3): OnceFunc as Do; OnceValue(s) become the initializer of their value(s), calls become reads"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, output equals go run, leak check): OnceValue of a map and a slice, OnceValues with two results, OnceFunc writing a variable read after its call; goroutines reading after the call"
+      - "fail fixture: OnceValue used as a value, its function with effects, OnceFunc's variable read before the call"
+      - "make sanitize and make tsan green for the run fixture"
+    status: todo
+  - id: T3
+    description: "init (0055 decision 4): an init that becomes an initializer must not contain a go statement; the one-variable form gets the several-variable conditions; package functions an init calls that read or write its variables get twins with pointer parameters (a registry filled in init through a helper, yaml's longTag shape)"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, output equals go run, leak check): a registry filled in init through register(name, v), a helper reading the map while init fills it, the helper also called after initialization"
+      - "fail fixture: an init that starts a goroutine writing or reading the variable, a helper writing the variable also called after initialization, a helper used as a value, a cross-package registry (the importer's init calling the registry package's Register)"
+      - "make sanitize and make tsan green for the run fixture; the M61 translate fixtures unchanged"
+    status: todo
+  - id: T4
+    description: "Flag-bound package-level variables (0055 decision 5): a global whose only writes are &v in flag.XxxVar calls becomes a flag handle (flag.NewPtr), reads v.Get(), &v v.Share()"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, output equals go run): flag.BoolVar/StringVar/IntVar(&global) in main and in init, flag.Parse, reads in functions and a goroutine"
+      - "fail fixture: a flag-bound global also assigned by the program keeps the rejection"
+      - "make sanitize and make tsan green for the run fixture"
+    status: todo
+  - id: T5
+    description: "Measure and document: corpus re-run (global-mutation class), stdlib survey of hash/crc32, hash/crc64, mime, html, crypto; 0055 implemented; 0013, 0016, 0043 amended; docs/limitations.md, docs/testing.md, docs/ecosystem.md, ecosystem/manifest.txt"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "corpus run (GBC_ECOSYSTEM=1) with the global-mutation errors before and after and the packages that moved; manifest rewritten"
+      - "survey table: per package, errors before and after, the first remaining blocker"
+      - "docs updated in the same commit"
+    status: todo
