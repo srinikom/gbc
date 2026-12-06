@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 97 of Go's 176 public packages (92 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1583 of 2518 (63%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 69.
+* Packages: GBC provides 101 of Go's 176 public packages (96 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1628 of 2547 (64%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 65.
 
 ## Lowered packages
 
@@ -67,6 +67,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
+| `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
 | `maps` | 5 / 10 | 50% | 0 / 0 | 0 |
 | `math` | 44 / 67 | 66% | 0 / 0 | 0 |
 | `math/bits` | 49 / 49 | 100% | 0 / 0 | 0 |
@@ -78,22 +79,24 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net` | 44 / 205 | 21% | 12 / 36 | 8 |
 | `net/http` | 45 / 150 | 30% | 8 / 30 | 0 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
-| `os` | 59 / 131 | 45% | 10 / 12 | 4 |
+| `os` | 66 / 131 | 50% | 10 / 12 | 4 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 1 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
+| `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
 | `path` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `path/filepath` | 16 / 21 | 76% | 0 / 1 | 0 |
 | `reflect` | 49 / 158 | 31% | 6 / 13 | 44 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
 | `runtime` | 4 / 51 | 8% | 0 / 12 | 0 |
-| `runtime/debug` | 2 / 15 | 13% | 0 / 5 | 0 |
+| `runtime/debug` | 12 / 15 | 80% | 4 / 5 | 0 |
+| `runtime/metrics` | 6 / 6 | 100% | 5 / 5 | 0 |
 | `slices` | 11 / 40 | 28% | 0 / 0 | 0 |
 | `sort` | 18 / 36 | 50% | 1 / 4 | 0 |
 | `strconv` | 18 / 36 | 50% | 1 / 1 | 0 |
 | `strings` | 71 / 79 | 90% | 3 / 3 | 0 |
 | `structs` | 0 / 0 | – | 1 / 1 | 0 |
-| `syscall` | 6 / 259 | 2% | 2 / 71 | 0 |
+| `syscall` | 17 / 259 | 7% | 2 / 71 | 0 |
 | `testing` | 42 / 65 | 65% | 9 / 13 | 17 |
 | `testing/fstest` | 5 / 9 | 56% | 2 / 2 | 0 |
 | `testing/iotest` | 7 / 9 | 78% | 0 / 0 | 6 |
@@ -101,6 +104,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `text/tabwriter` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `text/template` | 12 / 31 | 39% | 2 / 3 | 0 |
 | `time` | 74 / 84 | 88% | 8 / 8 | 2 |
+| `time/tzdata` | 0 / 0 | – | 0 / 0 | 0 |
 | `unicode` | 18 / 24 | 75% | 3 / 5 | 0 |
 | `unicode/utf16` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `unicode/utf8` | 15 / 15 | 100% | 0 / 0 | 2 |
@@ -132,10 +136,14 @@ Members of provided packages:
 * `runtime.AddCleanup`: GBC frees a value when its owner goes away, with no garbage collector to run cleanups; put the cleanup in a method (Close) and defer it.
 * `runtime.KeepAlive`: a value lives until its owner's scope ends, so there is nothing to keep alive; delete the call.
 * `runtime.SetFinalizer`: GBC frees a value when its owner goes away, with no garbage collector to run finalizers; put the cleanup in a method (Close) and defer it.
+* `runtime/debug.CrashOptions`: it configures SetCrashOutput, which GBC does not provide; redirect the program's standard error.
+* `runtime/debug.SetCrashOutput`: it sends Go's crash reports with every goroutine's stack, and a GBC program prints only the panic value; redirect the program's standard error.
+* `runtime/debug.SetPanicOnFault`: it turns memory faults into recoverable panics, and GBC's safe code has none to recover; delete the call.
+* `runtime/debug.WriteHeapDump`: it writes the heap of Go's garbage collector in a format Go's tools read; inspect the native executable with a debugger or heap profiler.
 
 ## Not provided
 
-69 packages:
+65 packages:
 
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
@@ -146,15 +154,11 @@ Members of provided packages:
 * `html/template`
 * `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
-* `log/syslog`
 * `math/big`
 * `mime/multipart`
 * `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/mail`, `net/netip`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`, `net/textproto`
-* `os/user`
-* `runtime/metrics`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`
 * `text/template/parse`
-* `time/tzdata`
 
 ## Missing functions and methods
 
@@ -232,6 +236,10 @@ Go's exported functions and methods each lowered package does not declare.
 
 `Attr.Equal`, `Attr.String`, `DebugContext`, `Default`, `ErrorContext`, `GroupAttrs`, `GroupValue`, `Handler.Handle`, `InfoContext`, `JSONHandler.Enabled`, `JSONHandler.Handle`, `JSONHandler.WithAttrs`, `JSONHandler.WithGroup`, `Level.AppendText`, `Level.MarshalJSON`, `Level.MarshalText`, `Level.UnmarshalJSON`, `Level.UnmarshalText`, `LevelVar.AppendText`, `LevelVar.Level`, `LevelVar.MarshalText`, `LevelVar.Set`, `LevelVar.String`, `LevelVar.UnmarshalText`, `LogValuer.LogValue`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `MultiHandler.Enabled`, `MultiHandler.Handle`, `MultiHandler.WithAttrs`, `MultiHandler.WithGroup`, `NewLogLogger`, `NewMultiHandler`, `NewRecord`, `Record.Add`, `Record.AddAttrs`, `Record.Attrs`, `Record.Clone`, `Record.NumAttrs`, `Record.Source`, `SetDefault`, `TextHandler.Enabled`, `TextHandler.Handle`, `TextHandler.WithAttrs`, `TextHandler.WithGroup`, `Value.Any`, `Value.Bool`, `Value.Duration`, `Value.Equal`, `Value.Float64`, `Value.Group`, `Value.Int64`, `Value.LogValuer`, `Value.Resolve`, `Value.Time`, `Value.Uint64`, `WarnContext`, `With`
 
+### log/syslog
+
+`NewLogger`
+
 ### maps
 
 `Clone`, `Copy`, `DeleteFunc`, `EqualFunc`, `Insert`
@@ -262,7 +270,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### os
 
-`Chmod`, `Chown`, `Chtimes`, `Clearenv`, `CopyFS`, `DirFS`, `Expand`, `ExpandEnv`, `File.Chdir`, `File.Chmod`, `File.Chown`, `File.ReadFrom`, `File.Readdir`, `File.Readdirnames`, `File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `File.WriteTo`, `FindProcess`, `Getegid`, `Geteuid`, `Getgid`, `Getgroups`, `Getpagesize`, `Getppid`, `Getuid`, `IsPathSeparator`, `IsTimeout`, `Lchown`, `Link`, `NewSyscallError`, `OpenInRoot`, `OpenRoot`, `Pipe`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Readlink`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `SameFile`, `StartProcess`, `Symlink`, `SyscallError.Timeout`, `UserCacheDir`, `UserConfigDir`
+`Chmod`, `Chown`, `Chtimes`, `Clearenv`, `CopyFS`, `DirFS`, `Expand`, `ExpandEnv`, `File.Chdir`, `File.Chmod`, `File.Chown`, `File.ReadFrom`, `File.Readdir`, `File.Readdirnames`, `File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `File.WriteTo`, `FindProcess`, `IsPathSeparator`, `IsTimeout`, `Lchown`, `Link`, `NewSyscallError`, `OpenInRoot`, `OpenRoot`, `Pipe`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Readlink`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `SameFile`, `StartProcess`, `Symlink`, `SyscallError.Timeout`, `UserCacheDir`, `UserConfigDir`
 
 ### os/exec
 
@@ -286,7 +294,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### runtime/debug
 
-`BuildInfo.String`, `ParseBuildInfo`, `PrintStack`, `ReadBuildInfo`, `ReadGCStats`, `SetCrashOutput`, `SetMaxStack`, `SetMaxThreads`, `SetMemoryLimit`, `SetPanicOnFault`, `SetTraceback`, `Stack`, `WriteHeapDump`
+`SetCrashOutput`, `SetPanicOnFault`, `WriteHeapDump`
 
 ### slices
 

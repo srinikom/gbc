@@ -79,7 +79,7 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 207 programs (M74 added `container_list` (gocompat: a word LRU keeping `*list.Element` in a map and reading the evicted element after `Remove`, a queue, a list filtered while walked) and `container_ring` (gocompat: a moving-average window moved with `r = r.Next()` inside a struct, two rings linked and split); M71 added `std_compress` (gocompat: a gzip log file with a name, comment and mtime written and read back, zlib with a preset dictionary, flate at four levels, a corrupted stream's `ErrChecksum`) and `std_archive` (gocompat: a bundle written as a PAX tar and as a Store/Deflate zip with a comment, listed and read back, a truncated zip's `ErrFormat`); `fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M70 added four gocompat programs of
+* `testdata/run/` — 208 programs (M84 added `os_runtime_extras` (gocompat: os/user root lookup and errors, runtime/debug knobs, runtime/metrics kinds, a time/tzdata zone, syscall identity calls); M74 added `container_list` (gocompat: a word LRU keeping `*list.Element` in a map and reading the evicted element after `Remove`, a queue, a list filtered while walked) and `container_ring` (gocompat: a moving-average window moved with `r = r.Next()` inside a struct, two rings linked and split); M71 added `std_compress` (gocompat: a gzip log file with a name, comment and mtime written and read back, zlib with a preset dictionary, flate at four levels, a corrupted stream's `ErrChecksum`) and `std_archive` (gocompat: a bundle written as a PAX tar and as a Store/Deflate zip with a comment, listed and read back, a truncated zip's `ErrFormat`); `fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M70 added four gocompat programs of
   everyday use: `hash_checksums` (CRC-32/Castagnoli/CRC-64/Adler-32/FNV
   through `hash.Hash` in chunks, `Sum` appending, `Reset`, a maphash
   bucket table), `encodings_misc` (a struct header through
@@ -563,6 +563,21 @@ README.md §Testing and `make help`. Fixture conventions:
   errors (also with `GBC_SANITIZE=1`). The tar and zip fuzz targets
   are run with `-fuzzminimizetime 2s` (their inputs are kilobytes, and
   minimizing a new input for the default 60 s stalls the run).
+* System packages (M84, docs/design/0068-os-runtime-extras.md), each
+  against Go: `TestStdDifferentialSyscall` (identity calls, `Errno`
+  0-134, constants); `TestStdDifferentialDebug` and
+  `TestStdDifferentialDebugDeps` (`ReadBuildInfo` in a module with a
+  replaced dep and with a required module from the module cache;
+  `goDiffModule` builds both in a module directory),
+  `TestModinfoOnlyWithDebug` (no build information or zone data in
+  programs that do not import them); `TestStdDifferentialMetrics`;
+  `TestStdDifferentialTZData` and `TestStdDifferentialZoneinfoZip` (the
+  system zone directories hidden by `unshare -rm` and a tmpfs; skipped
+  where user namespaces are unavailable); `TestStdDifferentialUser`
+  (Go built with `-tags osusergo`, on this machine's /etc/passwd);
+  `TestStdDifferentialSyslog` (both programs log to the test's
+  unixgram, unix and TCP listeners; arrivals compared with timestamps
+  and pids normalized).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

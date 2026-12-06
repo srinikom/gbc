@@ -1,7 +1,7 @@
 # Progress: M84-os-runtime-extras
 
 ## Current State  (rewritten each session)
-T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 (os/user), T6 (log/syslog) done. Next: T7 (wrap-up: gocompat fixture, stdcov, docs).
+T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), All tasks T1-T7 done (2026-12-06). Not closed out: a planning session closes M84 after the coordinator's full make check (TestLoweredCurrent included) and make tsan on merge.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): runtime/debug: Stack/PrintStack honest text without frames; ReadBuildInfo from driver-embedded modinfo; Set* knobs recorded without effect, returning Go's values; WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0064 table).
@@ -17,7 +17,7 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 
 - 2026-12-06 (T2): build information is recorded only for programs that load runtime/debug (no cost elsewhere).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none)
+- When a commit carries runtime C for a later task, run TestNoGCDependencies after the C is added, not before (M84: T2's evidence predated the syslog headers).
 
 ## Plan change requests
 - (none)
@@ -33,3 +33,5 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 
 - 2026-12-06: T4 time/tzdata (embedded zip, ZONEINFO zip archives, hidden-zoneinfo differential tests).
 - 2026-12-06: T5 os/user (pure Go, differential test against -tags osusergo).
 - 2026-12-06: T6 log/syslog (own Unix-socket externs, net for TCP; listener-based differential test).
+- 2026-12-06: T7 gocompat fixture os_runtime_extras, stdcov, docs; fixed TestNoGCDependencies (syslog's C headers from T2's commit).
+- 2026-12-06: rebased onto main 23030a97 (scheduler fix, M74 container/list+ring); the TestNoGCDependencies fix folded into T2's commit; stdcov regenerated (101 of 176).

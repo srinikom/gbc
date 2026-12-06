@@ -575,16 +575,17 @@ func bump() { counter.Add(1) }
 ### Standard library
 
 A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md),
-[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 97 of
+[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 101 of
 Go's 176 public packages, each a subset, with Go's behaviour
 (differentially tested against Go): text and data (`fmt`, `errors`,
 `strings`, `bytes`, `strconv`, `unicode`, `regexp`, `text/template`,
 `encoding/json`, `xml`, `base64`, `hex`), `math`, `math/cmplx` and `math/rand`,
 collections (`slices`, `maps`, `sort`, `cmp`, `iter`, `container/heap`,
 `container/list`, `container/ring`), the OS (`os`,
-`io`, `bufio`, `path/filepath`, `time`, `os/exec`, `os/signal`),
+`io`, `bufio`, `path/filepath`, `time`, `time/tzdata`, `os/exec`, `os/signal`,
+`os/user`, `syscall`, `runtime/debug`, `runtime/metrics`),
 networking (`net`, `net/url`, `net/http`), concurrency (`context`,
-`sync`, `sync/atomic`), `log`, `log/slog`, `reflect` (read-only),
+`sync`, `sync/atomic`), `log`, `log/slog`, `log/syslog`, `reflect` (read-only),
 `flag`, `testing`, compression and archives (`compress/*`, `archive/tar`,
 `archive/zip`). Per-package and per-function coverage, and what is
 missing (`math/big`, public-key `crypto`, `database/sql`,

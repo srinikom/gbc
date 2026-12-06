@@ -508,7 +508,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   whatever the main module's go.mod `go` line or `//go:debug` lines
   (Go applies older defaults for older modules), bisect patterns
   (`name=value#pattern`) are ignored and non-default behaviour is not
-  counted (no `runtime/metrics`). `internal/saferio` has no
+  counted (`runtime/metrics` has no `/godebug/` metrics). `internal/saferio` has no
   `ReadDataAt` (no `io.ReaderAt` yet) and its `SliceCap` is
   `//gbc:unsupported` (it needs `unsafe.Sizeof` of a type parameter;
   use `SliceCapWithSize`); `internal/godebugs.Lookup` is unsupported
