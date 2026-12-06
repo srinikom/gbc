@@ -1,0 +1,5 @@
+[Retries: 300 overflows int8]
+server 8080 0 0.25 true [a b c] 3
+map[cpu:4 keep:1] {in 1.5} {next 0} anything 7
+[Name: want string, got int Port: 70000 overflows uint16 Ratio: want float, got string Inner: want object] true 8080 server
+[Config: want object] [decode: want a non-nil pointer]

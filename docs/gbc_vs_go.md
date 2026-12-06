@@ -784,7 +784,7 @@ Each of these is rejected with a diagnostic, not miscompiled:
 | Pointer map keys | `invalid map key type *Node (keys must be booleans, numbers, strings, or arrays/structs of them)` | an id field |
 | Method expressions `T.M` | `method expression is not supported by GBC` | method values (`x.M`) or literals |
 | A generic function that copies an unconstrained `T` instantiated with an owning type | `string does not satisfy copyable (type argument for T of First)` | borrow instead of copying, or a gbc-tagged twin |
-| `unsafe`, cgo, `runtime.SetFinalizer`, the parts of `reflect` GBC does not provide | `main uses package reflect (reflect.DeepEqual), which GBC's read-only reflect does not provide` | `//gbc:unsupported` on the function, or a gbc-tagged twin without it |
+| `unsafe`, cgo, `runtime.SetFinalizer`, the parts of `reflect` GBC does not provide | `main uses package reflect (reflect.DeepEqual), which GBC's reflect does not provide` | `//gbc:unsupported` on the function, or a gbc-tagged twin without it |
 
 Third-party modules are compiled from source (M50; `docs/ecosystem.md`
 measures how much of the ecosystem compiles).

@@ -58,6 +58,7 @@ func (t *translator) generate() []*rendered {
 		t.genSharedVars(f)
 		t.genCapRenames(f)
 		t.genDeclRefs(f)
+		t.genReflectMut(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:

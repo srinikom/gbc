@@ -99,9 +99,10 @@ func (t *translator) unsupportedUse(n ast.Node) string {
 	case "C":
 		return "cgo (C." + sel.Sel.Name + "), which GBC does not support"
 	case "reflect":
-		// GBC's reflect is a read-only subset (docs/design/0038, amendment)
+		// GBC's reflect is a subset (docs/design/0038 amendment; setters
+		// and constructors: 0057, reflectmut.go)
 		if !gbcReflect[sel.Sel.Name] {
-			return "package reflect (" + id.Name + "." + sel.Sel.Name + "), which GBC's read-only reflect does not provide"
+			return "package reflect (" + id.Name + "." + sel.Sel.Name + "), which GBC's reflect does not provide"
 		}
 	}
 	return ""
@@ -164,4 +165,5 @@ var gbcReflect = map[string]bool{
 	"Float32": true, "Float64": true, "Complex64": true, "Complex128": true, "Array": true, "Chan": true,
 	"Func": true, "Interface": true, "Map": true, "Pointer": true, "Slice": true, "String": true,
 	"Struct": true, "UnsafePointer": true,
+	"New": true, "Zero": true, "MakeSlice": true, "MakeMap": true, "MakeMapWithSize": true, "Append": true,
 }

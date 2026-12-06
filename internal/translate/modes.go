@@ -169,8 +169,8 @@ func (t *translator) infer() {
 // functions, rc types).
 func (t *translator) initialMode(v *types.Var) (mode, bool) {
 	ty := v.Type()
-	if isCopy(ty) {
-		return 0, false
+	if isCopy(ty) || t.rmVars[v] {
+		return 0, false // a settable reflect.Value: a MutValue, moved or reborrowed (reflectmut.go)
 	}
 	switch u := ty.Underlying().(type) {
 	case *types.Chan, *types.Signature:
@@ -885,6 +885,14 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 		return nil
 	}
 	name := qualifiedName(fn)
+	switch recv, m := t.reflMethod(call); {
+	case t.rmValueOf[call]:
+		name = "reflect.MutValueOf" // a Value that is set (reflectmut.go)
+	case t.rmOwnArg[call]:
+		return []mode{mOwned} // Set(reflect.ValueOf(x)): GBC's Set(x) takes x
+	case recv != nil && t.reflMutExpr(recv):
+		name = "reflect.MutValue." + m
+	}
 	if s := stdSigFor(name); s != nil {
 		return s.params
 	}

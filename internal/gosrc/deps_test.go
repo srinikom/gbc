@@ -172,7 +172,7 @@ func TestPruneUnreachable(t *testing.T) {
 func TestUnsupportedReached(t *testing.T) {
 	const fixture = "../../testdata/gosrc/unsup"
 	res := Compile([]string{fixture + "/app"}, Options{Cache: "off"})
-	want := `example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which GBC's read-only reflect does not provide (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)`
+	want := `example.com/ulib@v0.4.0/lib.go:9:38: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which GBC's reflect does not provide (main → same → lib.Equal); replace it with a gbc-tagged twin in a fork of its module (a replace directive)`
 	if got := strings.TrimSpace(res.Diags.String()); got != want {
 		t.Errorf("rejected:\n got %s\nwant %s", got, want)
 	}

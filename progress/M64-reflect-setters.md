@@ -3,7 +3,8 @@
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0057 accepted (delegated); 0038 A4 points to it.
 - T1 done: gbc_rtype gains vt/mdel/clone/ovt; runtime write-path externs in gbc_std.h; stdlib reflect has MutValue (stdlib/gosrc/reflect/mutvalue_gbc.go), Type with a pointer level; three run fixtures (two match go run), two fail fixtures; docs 0014, limitations, gbc_vs_go, testing counts updated.
-- Next: T2 (translator rule). A draft (data-flow groups by union-find, MutValue retyping, Reborrow insertion, Set/SetMapIndex/Append argument rewrites, reports for other shapes) is parked outside the repo; the gocompat decoder fixture is drafted and its go run output recorded.
+- T2 done: internal/translate/reflectmut.go groups Go reflect.Values by data flow and rewrites the settable ones to MutValue (0057 decision 9 updated); fixtures run/reflect_setters (gocompat), translate/reflect_setters, translate/fail/reflect_setters, fail/reflect_setters_alias.
+- Next: T3 (ecosystem re-run for toml, mapstructure, go-querystring; docs/ecosystem.md; stdcov; 0057 Status implemented).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): public reflect setters → option (a), an affine MutValue (M42 Blockers, 0038 A4).
@@ -15,6 +16,9 @@
 - 2026-12-05 (T1): checkExtern accepts owned `any` results (reflect's constructors); the clone thunk and the owned any table (ovt) are emitted only when the program calls SetFrom.
 - 2026-12-05 (T1): SetMapIndex(k, nil) deletes, so a nil interface element cannot be stored with it (documented in limitations); MakeSlice needs a creatable element only when len > 0.
 - 2026-12-05 (T1): a refused setter drops the owned argument during unwinding (fixture `set mismatch`).
+- 2026-12-05 (T2): Go's `v.Set(w)` from a read-only Value becomes `SetFrom` only under //gbc:clone or -clone (Go shares slices/maps/pointers, SetFrom copies; a Value's static type cannot prove the copy exact); otherwise reported.
+- 2026-12-05 (T2): the "uses package reflect (...)" diagnostic says "GBC's reflect" instead of "GBC's read-only reflect"; New, Zero, MakeSlice, MakeMap(WithSize) and Append left the unsupported list.
+- 2026-12-05 (T2): a borrowed x in an unwrapped reflect.ValueOf(x) is cloned by the repair loop only when the clone is exact (strings, scalars), as Go copies it into the Value.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -33,3 +37,7 @@
 ### Session: 2026-12-05, implementation T1
 - Reflection data, runtime externs and reflect.MutValue; fixtures reflect_mutvalue{,_panics,_gbc} (run) and reflect_mutvalue{,_types} (fail); reflect/json/xml/template fixtures, differential tests and sanitize green; docs updated.
 - Noted, not changed: Go input `reflect.ValueOf(&t)` gives a struct Value today (the read path lends the pointee), so `.Elem()` on it panics where Go returns the struct; T2's MutValueOf follows Go.
+
+### Session: 2026-12-05, implementation T2
+- Translator rule for Go reflect setters (reflectmut.go; hooks in modes.go argModes/initialMode, repair.go, uses.go); fixtures and docs (0057, limitations, testing counts).
+- Bugs found, not fixed (pre-existing translator gaps, worked around in the fixture): a comma-ok assertion on a borrowed `any` to a Copy type gives `ref[int]` (`int64(n)` and `n < 0` fail to translate); ranging over a slice or map asserted from a borrowed `any` fails ("cannot range over reference items"); passing such an asserted map to a borrowing parameter gives `&sub` ("references to references"). Also: TestGoStillBuilds fails on M65's testdata/run/empty_slices.go (`go vet`: append with no values).

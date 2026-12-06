@@ -1,0 +1,6 @@
+GBC decisions:
+  reflect_setters.go:16: type Point struct { X, Y int; Name string; Tags []string; Opt *Point; Meta map[string]string }
+  reflect_setters.go:25: func bump(v reflect.MutValue, d int64)
+  reflect_setters.go:33: func main()
+
+ok: translates with no directives needed

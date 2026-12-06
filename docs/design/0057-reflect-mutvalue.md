@@ -149,14 +149,34 @@ write path public with the same rules.
      `reflect.ValueOf(p)` (`p` a pointer, or an interface holding one)
      is `reflect.MutValueOf(p)` with `p` lent mutably (an `any`
      parameter becomes `mut[any]`, as for a json.Unmarshal target),
-     navigation on a variable used again is `v.Reborrow().Field(i)`,
-     `v = v.Elem()` stays a move, `v.Set(reflect.ValueOf(e))` is
-     `v.Set(e)` (an owned `any`), and `v.Set(w)` with `w` a read-only
-     `Value` is `v.SetFrom(w)`.
+     navigation on a variable used again is `v.Reborrow().Field(i)`
+     (also a variable passed to a function or copied, `w := v`),
+     `v = v.Elem()` and `return v.Field(i)` stay moves,
+     `v.Set(reflect.ValueOf(e))` is `v.Set(e)` (an owned `any`; `e` is
+     copied where Go copies it and the copy is exact, a string or a
+     scalar), `v.Set(reflect.Zero(t))` is `v.SetZero()`,
+     `v.Set(reflect.Append(v, reflect.ValueOf(e)))` is `v.Append(e)`
+     (the same variable or side-effect-free navigation),
+     `v.Set(reflect.New(t))`/`MakeSlice`/`MakeMap` pass the owned `any`
+     on, `v.SetMapIndex(reflect.ValueOf(k), reflect.ValueOf(e))` is
+     `v.SetMapIndex(k, e)` and `reflect.Value{}` as the element is
+     `nil` (delete), and `reflect.Indirect` of a settable Value is
+     `reflect.IndirectMut`.
+   * `v.Set(w)` with `w` a read-only `Value` is `v.SetFrom(w)` only where
+     the copy is acknowledged (`//gbc:clone` on the statement, or
+     `-clone`, which warns): Go's `Set` shares the slices, maps and
+     pointers `w` holds, `SetFrom` copies them, and the static type does
+     not tell whether `w` holds any (implemented M64 T2).
    * Shapes outside these are reported by the translator with the
-     reason (for example a settable `Value` stored in a slice, map or
-     struct field, or made from a non-pointer), never translated into
-     something weaker.
+     reason, never translated into something weaker: a setter on a
+     Value stored in a field, element or map; a function returning a
+     settable Value; `reflect.ValueOf` of a non-pointer that is set; a
+     constructor's result navigated and set, or used outside `Set`;
+     `reflect.Append` of another Value or of several values; `Set` from
+     a Value that is also set; a `SetMapIndex` argument that is not
+     `reflect.ValueOf(x)`, `reflect.Value{}` or a constructor; settable
+     and read-only Values declared in one declaration
+     (testdata/translate/fail/reflect_setters.go).
 
 ## Ownership invariants
 

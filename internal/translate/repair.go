@@ -73,6 +73,19 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				changed = true
 			}
 			continue
+		case strings.Contains(d.msg, "an owned interface value cannot be made from a reference"):
+			// reflect.ValueOf(x) unwrapped into a setter's owned any
+			// (reflectmut.go): Go copies x into the Value; copy it when
+			// the copy is exact
+			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
+			if e == nil || t.clones[e] || !t.reflOwnedArg(e) {
+				continue
+			}
+			if ty := t.typeOf(e); isCopy(ty) || t.exactClone(ty) {
+				t.clones[e] = true
+				changed = true
+			}
+			continue
 		case appendViewRe.MatchString(d.msg):
 			// append to a local defined by a sub-slice (part :=
 			// s[a:b]; part = append(part, v)): copied at its definition

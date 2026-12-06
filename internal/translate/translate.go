@@ -398,10 +398,17 @@ type translator struct {
 	pkgOfFile []int
 	curFile   int
 
-	parent   map[ast.Node]ast.Node
-	uses     map[*types.Var][]*ast.Ident
-	funcs    map[*types.Func]*ast.FuncDecl
-	neverNil map[*types.Var]bool // pointer parameters no call passes nil (nilfold.go)
+	parent map[ast.Node]ast.Node
+	// reflect.Values that are set (reflectmut.go, 0057 decision 9): the
+	// variables that become reflect.MutValue, the reflect.ValueOf calls
+	// that become MutValueOf, the setter calls whose arguments change
+	rmVars    map[*types.Var]bool
+	rmValueOf map[*ast.CallExpr]bool
+	rmArgs    map[*ast.CallExpr]bool
+	rmOwnArg  map[*ast.CallExpr]bool // reflect.ValueOf(x) unwrapped to an owned x
+	uses      map[*types.Var][]*ast.Ident
+	funcs     map[*types.Func]*ast.FuncDecl
+	neverNil  map[*types.Var]bool // pointer parameters no call passes nil (nilfold.go)
 	// nilable: receivers and parameters lowered to ref[T, nil] /
 	// mut[T, nil] (nilrecv.go, 0058); nilArg: the argument adaptArg is
 	// adapting is passed for one
@@ -737,6 +744,7 @@ func (t *translator) run() *Result {
 	t.planCaptureCopies()
 	t.planSyncCaptures()
 	t.planDeclRefs()
+	t.planReflectMut()
 	if len(t.errs) > 0 {
 		// report the rewrites that fail too, without checking
 		pre := t.errs

@@ -27,7 +27,16 @@ tasks:
       - "translate fixture(s) with goldens for the rewrites, and translate/fail fixture(s) for the reported shapes"
       - "fail fixture in Go syntax: aliasing through translated MutValues rejected by the checker"
       - "go test ./internal/translate and the affected driver tests green; make sanitize for the new fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/run/reflect_setters.go (gocompat): a map-to-struct decoder (int8, uint16, float64, float32, bool, string, []string via MakeSlice and Append, map[string]int64 via MakeMap and SetMapIndex incl. delete, a nested struct, a *Inner via New and Zero, an interface field, overflow errors, a nil target) through Go's reflect setters; TestRunFixtures/reflect_setters ok, output equals go run (recorded .out); internal/translate/reflectmut.go does the rewrite"
+      - "testdata/translate/reflect_setters.go with .gbc.golden and .report.golden (MutValue params and var declarations, MutValueOf(mut(p)), IndirectMut, Reborrow on navigation, arguments and copies, Append, SetZero, Set of New/MakeMap, SetMapIndex with nil, SetFrom under //gbc:clone); TestTranslateRun/reflect_setters ok (runs, equals go run, second translation identical). testdata/translate/fail/reflect_setters.go: 11 CANNOT (field-stored Value, returned Value, non-pointer, constructor navigated, constructor outside Set, Set from a constructor variable, Append of another Value, Set from a settable Value, Set from a read-only Value without //gbc:clone, SetMapIndex argument, mixed declaration); TestTranslateFail/reflect_setters ok"
+      - "testdata/fail/reflect_setters_alias.go (Go syntax, 5 borrow errors: two settable Values of one variable, a child and its parent, the target read, SetLen under a live element, a read-only Value while one is set); TestFailFixtures/reflect_setters_alias ok"
+      - "go test -timeout 30m ./internal/translate: ok (296s); go test ./internal/gosrc: ok except TestGoStillBuilds/empty_slices (go vet 'append with no values' in M65's testdata/run/empty_slices.go, untouched here); go test ./internal/driver -run 'TestFailFixtures/reflect|TestRunFixtures/reflect': ok"
+      - "make sanitize RUN='TestRunFixtures/reflect_setters|TestFailFixtures/reflect_setters': ok; GBC_SANITIZE=1 go test ./internal/translate -run TestTranslateRun/reflect_setters: ok"
+      - "gofmt clean; go vet ./... clean; make roadmap-check ok; full make check: coordinator, on merge"
   - id: T3
     description: "Corpus and docs: re-run the ecosystem corpus for the reflect-blocked packages (toml, mapstructure, go-querystring) and record what still blocks them; docs/limitations.md, docs/gbc_vs_go.md reflect section, docs/testing.md counts, stdcov, 0014 listing; 0057 Status implemented"
     deps: [T1, T2]

@@ -576,7 +576,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SetMapIndex(k, nil)` deletes (so a nil interface cannot be stored
   with it), a non-empty interface is not set from an `any`, and
   `MutValueOf(mut(a))` of an `any` variable lends its value (the
-  variable itself cannot be replaced). No `Addr`, `MapKeys` (use
+  variable itself cannot be replaced). Go input: a `reflect.Value` that
+  is set is translated to a `MutValue` (0057 decision 9) when it lives
+  in variables and parameters, is made by `reflect.ValueOf` of a
+  pointer and is not returned; constructors and `reflect.Append` only
+  as `Set`'s argument; `Set` from another `Value` copies, so it needs
+  `//gbc:clone` or `-clone`; other shapes are reported. No `Addr`, `MapKeys` (use
   `MapRange`), `DeepEqual`, `Convert`, `Implements`, methods (`Method`,
   `Call`, `NumMethod`) or type constructors. `reflect.Type` is not comparable with `==` (Go source
   comparing types is reported). `reflect.ValueOf(p)` of a pointer
