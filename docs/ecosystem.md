@@ -145,6 +145,44 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M86 re-run (set-once globals)
+
+Run of 2026-12-05, after M86 T1-T4 (docs/design/0055: package-level
+`sync.Once`, `OnceFunc`, `OnceValue` and `OnceValues`, `init` through
+helpers, flag-bound globals), 57 packages in 28 modules;
+`ecosystem/manifest.txt` was rewritten from it (`-update-ecosystem`).
+Against the run before M86 (main 81c8336), the distinct
+global-mutation errors went from 49 to 43:
+
+| Moved | Before | After |
+|---|---|---|
+| `BurntSushi/toml/cmd/tomlv` | 3 (`flag.BoolVar(&flagTypes)` and two more) | 0; status `blocked:global-mutation` to `blocked:reflect` (its dependency `toml`) |
+| `gopkg.in/yaml.v3` | 2 (`longTags`, `shortTags` filled by `init` through `longTag`'s helpers) | 0; status unchanged (`blocked:borrowing-struct`) |
+| `golang.org/x/text/unicode/norm` (a dependency) | 1 (`recompMap` under `recompMapOnce.Do`) | 0 |
+
+`blocked:global-mutation` is now 4 packages (`Masterminds/semver/v3`,
+`samber/lo`, `samber/lo/it`, `samber/lo/internal/xtime`). The
+remaining 43 are writes after initialization that 0055 keeps
+rejected: globals assigned by tests and benchmarks (25 in `_test.go`
+files), caches and state written at run time (`uuid`'s node and clock
+state, `toml`'s `fieldCache`, `xtime`'s clock, `pflag`'s exported
+test hooks), and `semver`'s five variables, which its `init` fills.
+The last are a translator bug, not a 0055 rule: a call of a function
+value read from a package-level map (`constraintOps[op](...)`) is
+counted as a write of the map, so even `var ops = map[string]f{...}`
+is rejected (recorded in progress M86, Bugs found).
+
+Standard-library survey (`go list -tags purego` files of each package
+copied to a module, `gbc check .`), before and after M86:
+
+| Package | Errors before | After | First remaining blocker |
+|---|---|---|---|
+| `hash/crc32` | 9 (8 global) | 9 (8 global, the rule named) | the `OnceFunc` functions have effects: they assign function values, read `cpu.X86`, and `archInitCastagnoli` writes the tables outside them |
+| `hash/crc64` | 2 (global) | 2 (global, the rule named) | `MakeTable` returns `&slicing8TableISO[0]`: the address of a once-initialized table escapes |
+| `mime` | 4 (2 global) | 4 (2 global) | `extensionsMu` guards nothing written while locked; `mimeGlobs` and `typeFiles` are reassigned by `initMimeForTests`, a test hook in a non-test file; `once.Do(initMime)` itself has effects (it reads files and calls `osInitMime`, a function value) |
+| `html` | 3 (1 global: `sync.OnceValues`) | 2 (0 global) | `copy` from a string (`escape.go`), a translator gap |
+| `crypto` | 1 (global) | 1 (global) | `RegisterHash`: a registry filled by importers' `init` (decision needed, progress M86 Blockers) |
+
 ## M68 re-run (borrowing structs)
 
 Run of 2026-12-05, after M68 T1-T7 (docs/design/0052: empty views,

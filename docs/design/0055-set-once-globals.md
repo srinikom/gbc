@@ -1,7 +1,7 @@
 # 0055 — Checked one-time initialization of package-level variables
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
-M86-set-once-globals. The human decided (2026-12-05, progress
+Status: implemented (M86, 2026-12-05; accepted under the human's
+delegation, 2026-12-05). Plan: M86-set-once-globals. The human decided (2026-12-05, progress
 M61-translator-corpus-gaps "Decisions"): package-level variables
 written after initialization stay rejected, as in safe Rust (0043
 decision 3, option (a)); a checked one-time initialization, in the

@@ -25,7 +25,7 @@ github.com/spf13/pflag blocked:translate tests:blocked:translate
 github.com/BurntSushi/toml blocked:reflect tests:blocked:reflect
 github.com/BurntSushi/toml/cmd/toml-test-decoder blocked:reflect tests:none
 github.com/BurntSushi/toml/cmd/toml-test-encoder blocked:reflect tests:none
-github.com/BurntSushi/toml/cmd/tomlv blocked:global-mutation tests:none
+github.com/BurntSushi/toml/cmd/tomlv blocked:reflect tests:none
 github.com/BurntSushi/toml/internal ok tests:none
 github.com/BurntSushi/toml/internal/tag blocked:translate tests:none
 github.com/BurntSushi/toml/internal/toml-test blocked:reflect tests:none

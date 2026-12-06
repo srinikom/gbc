@@ -752,6 +752,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   checker treats every call as a possible panic point (a deferred literal
   cannot use a value moved into any later call, even one that never
   panics) — the no-panic analysis is used only by codegen.
+* Package-level variables written after initialization (M86, 0055):
+  in Go input only one-time initialization the translator can prove is
+  accepted (a package-level `sync.Once`/`OnceFunc`/`OnceValue`/
+  `OnceValues` whose function has no effects, an `init` that starts no
+  goroutine, `flag.XxxVar(&v)`). Not accepted, pending a set-once cell
+  (decision needed, progress M86 Blockers): writes in `main` before its
+  first `go` statement; a `sync.Once` field of a struct; a once function
+  with effects (it assigns function values, reads CPU features or calls
+  functions writing other variables: `hash/crc32`); returning a pointer
+  into a once-initialized table (`hash/crc64`'s `MakeTable`); a registry
+  in one package filled by its importers' `init` (`crypto.RegisterHash`,
+  `pkgs/fail/registry`). A goroutine started during package
+  initialization (from an initializer or an `init`) can race with later
+  initializers; the translator rejects an `init` that starts one, but a
+  GBC program that does so is not rejected (decision needed
+  (soundness), progress M86 Blockers).
 * Synchronization (M12.1): no `TryLock`, `sync.Once` (except in Go input: a
   package-level Once, `OnceFunc`, `OnceValue` or `OnceValues` initializing
   package-level variables, rewritten
