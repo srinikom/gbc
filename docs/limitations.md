@@ -632,6 +632,21 @@ items: [ROADMAP.md](../ROADMAP.md).
   lends it (`&{...}` from `print`, pointer methods callable, `*T` in
   errors). A `strings.Builder` cannot be the writer: GBC rejects `&sb`
   as an `io.Writer` argument (its `Write` needs a `mut` receiver).
+* Encodings, hashes and small text packages (M70, lowered from Go
+  1.26.2's source; edits listed in each package comment): the hashes
+  of `hash/adler32`, `hash/crc32`, `hash/crc64` and `hash/fnv` lock a
+  mutex per call (`Write` takes a shared receiver in GBC), as
+  `crypto/sha256`'s do. GBC has no pointer identity: `crc32.MakeTable`
+  and `crc64.MakeTable` return a new table on every call (Go returns
+  the same `*Table` for IEEE and Castagnoli), the fast slicing-by-8
+  tables are chosen by comparing table contents, and `New` copies the
+  table into the hash (1 KiB, 2 KiB for crc64); no SSE4.2/CLMUL
+  assembly. Their tables are built at program start-up (0055).
+  `encoding.BinaryUnmarshaler` and `TextUnmarshaler` take a shared
+  receiver (like `io.Writer`): a type with a mutating
+  `UnmarshalBinary` does not implement them (`encoding/json` uses its
+  own interface). `hash.XOF` and `hash.Cloner` are declared; no
+  library hash implements `XOF` yet.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

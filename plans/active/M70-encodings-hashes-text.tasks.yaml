@@ -8,7 +8,14 @@ tasks:
       - "a differential test against Go covers every exported function and method (Checksum/Update/MakeTable/New*, Write/Sum/Sum32/Sum64/Reset/Size/BlockSize, MarshalBinary/AppendBinary/UnmarshalBinary, Clone) on known vectors and pseudo-random inputs"
       - "fuzz targets for crc32 and crc64 against Go's packages, each run at least 60 s without a difference"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/hash/{adler32,crc32,crc64,fnv} are Go 1.26.2's files with the edits listed in each package comment (digest state behind //gbc:guards mutexes; fnv's sum types renamed state32..state128a with wrappers in digest.go; crc32/crc64: no arch code, MakeTable returns a new table, tables matched by contents since GBC has no pointer identity, digests copy their table; crc32 keeps Go's sync.OnceFunc tables, crc64's once function no longer takes &slicing8TableISO[0]); encoding (Go's file, unmarshalers borrow their data) joins for BinaryMarshaler/Unmarshaler/Appender; hash gains Go's Cloner and XOF. Translator: internal/byteorder is effect-free for 0055 once functions (oncevars.go); hash/crc32.Table and hash/crc64.Table are boxed library pointers (stdBoxed, as unicode.RangeTable). go test ./stdlib/... ok (TestLoweredCurrent, 337 s)"
+      - "TestStdDifferentialHashes (internal/driver/stdlib_godiff_hash_test.go): 1719 output lines equal Go's: vectors through every Checksum/ChecksumIEEE/Update, all polynomial constants and a custom one, 13 hash constructors over 17 lengths around the slicing cutoffs written in pseudo-random chunks with midway Sums, Sum32/Sum64, MarshalBinary/AppendBinary/UnmarshalBinary (resume, bad id, bad size, short, mismatched tables), Clone, Fprintf, io.Copy. PASS (27 s)"
+      - "FuzzCRC (crc32 IEEE/Castagnoli/Koopman and crc64 ISO/ECMA in one target, Checksum and a two-part digest each): go test ./internal/driver -run '^$' -fuzz FuzzCRC -fuzztime 65s: PASS, 12238 execs, no difference"
+      - "make sanitize RUN='TestStdDifferentialHashes' ok (34 s); go test ./internal/driver -run 'TestStdDifferentialSHA256|TestFailFixtures|TestNoGCDependencies' ok; go test ./internal/translate ok; go run ./scripts/stdcov refreshed. Full make check: coordinator, on merge"
   - id: T2
     description: "encoding, structs, unicode/utf16, container/heap and html lowered from Go's source"
     deps: []

@@ -1,7 +1,9 @@
 # Progress: M70-encodings-hashes-text
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014). Next: T1.
+- Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv). Next: T2.
+- Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): lazily built tables keep Go's sync.Once/OnceFunc/OnceValues shapes, turned into initializers by 0055 (built at start-up); rejected shapes get the smallest rewrite, recorded.
@@ -11,6 +13,10 @@
 - 2026-12-05 (planning, delegated): NewEncoder/NewDecoder returning interfaces that hold the caller's stream are unsupported in M70; concrete-pointer wrappers (csv, tabwriter, scanner, quotedprintable) are borrowing structs like bufio.
 - 2026-12-05 (planning, delegated): encoding/binary's struct Read/Decode wait for M64's reflect setters (T9, last).
 - 2026-12-05 (planning, delegated): mime's registries are mutex-guarded maps loaded on first use under the lock.
+
+- 2026-12-05 (T1): encoding.BinaryUnmarshaler/TextUnmarshaler take a shared receiver (no //gbc:mut) and borrow their data: //gbc:mut made h.(encoding.BinaryUnmarshaler).UnmarshalBinary(st) untranslatable (an asserted interface is a shared borrow); mutating implementers need a lock, as for io.Writer.
+- 2026-12-05 (T1): hash/crc32.Table and hash/crc64.Table are boxed library pointers (stdBoxed): MakeTable returns *Table and New/Checksum borrow it.
+- 2026-12-05 (T1): internal/byteorder added to 0055's effect-free packages (pure functions), so crc32's OnceFunc tables are provable.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -22,9 +28,13 @@
 - (none)
 
 ## Bugs found, not fixed
-- (none)
+- Translator: under a //gbc:guards lock, a guarded field read inside a composite literal of the same type (return &digest{s: d.s}) is not rewritten through the guard ("d.s undefined (type ref[digest])"); worked around with a local (adler32 Clone).
+- Translator: an untyped nil argument for a view parameter (u.UnmarshalBinary(nil)) is not translated ("cannot use nil as view[uint8]"); limitations already list it for bytes.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session 1: 2026-12-05, planning (delegated)
 - Re-surveyed by lowering Go 1.26.2's sources on main (8408acb); wrote decisions, design, acceptance and tasks T1-T10.
+
+### Session 2: 2026-12-05, implementation (T1)
+- T1: hash Cloner/XOF; encoding; adler32, crc32, crc64, fnv lowered; differential test, FuzzCRC 65 s, sanitize.

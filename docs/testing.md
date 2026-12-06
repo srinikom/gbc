@@ -376,6 +376,16 @@ README.md §Testing and `make help`. Fixture conventions:
   -0 and infinities, strings, named types, nil and non-nil slices and
   maps, arrays, nested and embedded structs with tags and unexported
   fields, pointers, interface fields), map entries in sorted order.
+* Encodings, hashes and text packages lowered from Go's source (M70,
+  `internal/driver/stdlib_godiff_hash_test.go`, ...):
+  `TestStdDifferentialHashes` (T1): hash/adler32, crc32, crc64 and fnv
+  on test vectors and pseudo-random inputs around the slicing-by-8
+  cutoffs, written in chunks with midway sums, every polynomial
+  constant and a custom one, binary marshaling (resume and errors),
+  `Clone`, `fmt.Fprintf` and `io.Copy` into a hash. `FuzzCRC`:
+  crc32 (IEEE, Castagnoli, Koopman) and crc64 (ISO, ECMA) of arbitrary
+  bytes, one call and a two-part digest, through a coproc; run with
+  `go test ./internal/driver -run '^$' -fuzz FuzzCRC`.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

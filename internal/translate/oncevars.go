@@ -79,7 +79,7 @@ var effectFree = map[string]bool{
 	"math/bits": true, "sort": true, "slices": true, "maps": true,
 	"cmp": true, "errors": true, "encoding/binary": true,
 	"encoding/hex": true, "encoding/base64": true, "regexp": true,
-	"path": true, "html": true,
+	"path": true, "html": true, "internal/byteorder": true,
 }
 
 // fmtEffectFree are fmt's functions without effects.

@@ -4,7 +4,7 @@
 
 // Package hash: GBC standard library (docs/design/0037-utility-packages.md,
 // M41 T5), written in Go and lowered by go run ./stdlib/lower. The
-// interfaces of Go's hash package; Cloner and XOF are left out.
+// interfaces of Go's hash package (Cloner and XOF since M70).
 //
 // Write is io.Writer's (a shared receiver in GBC): implementations keep
 // their state behind a mutex, so a Hash is also an io.Writer for
@@ -47,4 +47,37 @@ type Hash32 interface {
 type Hash64 interface {
 	Hash
 	Sum64() uint64
+}
+
+// A Cloner is a hash function whose state can be cloned, returning a
+// value with equivalent and independent state.
+//
+// If a hash can only determine at runtime if it can be cloned (e.g. if
+// it wraps another hash), Clone may return an error wrapping
+// [errors.ErrUnsupported]. Otherwise, Clone must always return a nil
+// error.
+type Cloner interface {
+	Hash
+	Clone() (Cloner, error)
+}
+
+// XOF (extendable output function) is a hash function with arbitrary
+// or unlimited output length.
+type XOF interface {
+	// Write absorbs more data into the XOF's state. It panics if called
+	// after Read.
+	io.Writer
+
+	// Read reads more output from the XOF. It may return io.EOF if there
+	// is a limit to the XOF output length.
+	io.Reader
+
+	// Reset resets the XOF to its initial state.
+	Reset()
+
+	// BlockSize returns the XOF's underlying block size.
+	// The Write method must be able to accept any amount
+	// of data, but it may operate more efficiently if all writes
+	// are a multiple of the block size.
+	BlockSize() int
 }
