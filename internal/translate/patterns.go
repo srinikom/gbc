@@ -422,8 +422,8 @@ func (t *translator) genPatterns(f *ast.File) {
 // variable or a field of one (a constant, a call, a literal).
 func (t *translator) ownedMethodValue(sel *ast.SelectorExpr) bool {
 	s := t.info.Selections[sel]
-	if s == nil || s.Kind() != types.MethodVal || types.IsInterface(s.Recv()) {
-		return false
+	if s == nil || s.Kind() != types.MethodVal || types.IsInterface(s.Recv()) || t.owningMethodValue(sel) {
+		return false // (an escaping one is made owning by genTypes)
 	}
 	if c, ok := t.parent[sel].(*ast.CallExpr); ok && unparen(c.Fun) == sel {
 		return false
