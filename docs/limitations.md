@@ -462,8 +462,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   translated (globals cannot be moved into a slice); pass each
   `*base64.Encoding` directly.
   `crypto/sha256` is Go's generic block function (no SHA-NI or AVX2
-  assembly): about half Go's throughput on long inputs
-  (docs/performance.md). Since M72 the hashes (`crypto/md5`, `sha1`,
+  assembly): about half Go's throughput on long inputs, SHA-512 about
+  60% (docs/performance.md, M72 T6). Since M72 the hashes (`crypto/md5`, `sha1`,
   `sha256`, `sha512`, `sha3`) are Go's generic code; each `hash.Hash`
   keeps its state behind a mutex (safe for concurrent use; Go's is
   not), and its dynamic type is an unexported wrapper, not Go's
@@ -482,7 +482,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   `block.Encrypt(b, b)`, `aead.Open(ct[:0], ...)` are rejected; encrypt
   into a second buffer, `Open(nil, ...)`); a mode owns the
   `cipher.Block` it is given (one Block per mode); AES and GCM are Go's
-  generic code (no AES-NI, not constant time, as Go's generic AES);
+  generic code (no AES-NI, not constant time, as Go's generic AES;
+  AES-CTR and AES-GCM run 15-30x slower than Go's assembly, on par with
+  Go's `purego` build, docs/performance.md);
   `StreamWriter.Close` is on `*StreamWriter`;
   `crypto/rand` (M72 T5) reads getrandom(2) directly (Go: its DRBG
   seeded from it), panics if the kernel cannot provide bytes (Go: a

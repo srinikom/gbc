@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T5 done (crypto/rand over getrandom, NewGCMWithRandomNonce). Next: T6 (fuzz, fixtures, docs, perf, ecosystem), then T7 (registry; see Plan change requests).
+- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T6 done (fuzz, crypto_usage, docs, performance, ecosystem). Next: T7 (crypto.RegisterHash over //gbc:registry).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): constant time — constanttime rewritten with arithmetic only; machine-code check for constanttime and crypto/subtle; no promise beyond (0062 decision 4).
@@ -22,6 +22,7 @@
 - 2026-12-05 (T4): cipher.StreamWriter.Close is on *StreamWriter (//gbc:recv mut) and closes through a helper taking the Writer `mut` (a type switch on a mutable interface reference lends the closer mutable); StreamReader.Read decrypts from a copy of the bytes read.
 - 2026-12-05 (T4): NewGCMWithRandomNonce is //gbc:unsupported until T5 (it needs random nonces); T5 provides it.
 - 2026-12-05 (T5): rand.Int and rand.Prime are absent rather than //gbc:unsupported (their signatures need math/big); rand.Reader is a read-only global; sysrand.Read panics on getrandom failure.
+- 2026-12-05 (T6): fuzz targets run with -fuzztime 150s: each fuzz worker builds the gbc program (~30-55 s) inside the fuzz time, so 60 s gave as few as 0 inputs for FuzzCryptoCiphers.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -59,3 +60,7 @@
 ### Session 6: 2026-12-05, implementation (T5)
 - The crypto/rand test first overwrote M41's stdlib_godiff_rand_test.go (math/rand); restored before committing, the new test is stdlib_godiff_cryptorand_test.go and both pass under sanitize (24 s).
 - T5: crypto/internal/sysrand (getrandom extern from T1), crypto/rand (Read, Reader, Text), cipher.NewGCMWithRandomNonce; TestStdDifferentialCryptoRand, run/crypto_rand (gocompat, GC-free), fail/crypto_rand_int.
+
+### Session 7: 2026-12-05, implementation (rebase, T6)
+- Rebased onto d9efb41 (M85, M89): package lists merged keeping both sides, testing.md counts recounted, relowered (the only other change: main's stdlib/_src/reflect/value_gbc.go, edited by M89 T8 without stdlib/gosrc, would be regenerated; left as main has it, reported), stdcov refreshed.
+- T6: FuzzCrypto{Hashes,MACs,Ciphers,GCM}, run/crypto_usage, performance, gbc_vs_go section 10, ecosystem re-run.

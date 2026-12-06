@@ -79,7 +79,9 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 197 programs (M72 added `crypto_rand` (gocompat: random tokens,
+* `testdata/run/` — 198 programs (M72 added `crypto_usage` (gocompat: a
+  stream hashed through `io.Copy` and a read loop, HMAC sign and verify,
+  an HKDF key and an AES-GCM round trip with tampering), `crypto_rand` (gocompat: random tokens,
   `rand.Text`, a random-nonce AES-GCM round trip; also in
   `TestNoGCDependencies`) and `crypto_cipher` (gocompat: the accepted
   two-buffer forms of crypto/cipher, AES, 3DES and RC4); M89 added `const_order`,
@@ -293,6 +295,21 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestStdDifferentialSHA256` (M41 T5): SHA-256/224 test vectors, a
   million `a`s, every length 0..300 written in random chunks with `Sum`
   between writes, `fmt.Fprintf` and `io.Copy` into a hash.
+  The crypto packages (M72, internal/driver/stdlib_godiff_crypto*_test.go,
+  `_mac_`, `_cipher_`): `TestStdDifferentialSubtle` and
+  `TestConstantTimeNoBranches` (the constant-time functions compile to
+  machine code without conditional branches on secret data),
+  `TestStdDifferentialHashes` (every hash, RFC/NIST vectors, random
+  chunked writes, `Clone`, marshaling), `TestStdDifferentialMACs` (RFC
+  4231, 5869 and 6070 vectors and 280 random cases), `TestStdDifferentialCiphers`
+  (SP 800-38A, FIPS 197 and 81, GCM vectors, Go's panics),
+  `TestStdDifferentialCryptoRand` (lengths, distinctness, concurrent
+  readers, random-nonce GCM); fuzz targets through coprocs built by gbc
+  and by go (internal/driver/stdlib_godiff_cryptofuzz_test.go):
+  `FuzzCryptoHashes`, `FuzzCryptoMACs`, `FuzzCryptoCiphers` and
+  `FuzzCryptoGCM`, each `go test ./internal/driver -run '^$' -fuzz
+  FuzzCryptoX -fuzztime 150s` (the first ~50 s build the program in each
+  worker); M72 T6, clean: 152k, 327k, 48k and 89k inputs.
   `TestStdDifferentialRand` (M41 T6): `math/rand` sources for five
   seeds through every `Rand` method (bounds around 2^31 and 2^63,
   `Perm`, `Shuffle`, `Read`, `NormFloat64`, `ExpFloat64`, `Zipf`), and

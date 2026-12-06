@@ -97,7 +97,17 @@ tasks:
       - "make stdcov refreshed; docs updated in the same commit"
       - "performance numbers recorded (informational)"
       - "ecosystem: crypto-blocked corpus packages re-run, results in docs/ecosystem.md / manifest if changed"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "fuzz (internal/driver/stdlib_godiff_cryptofuzz_test.go, gbc and go coprocs, outputs compared): go test ./internal/driver -run '^$' -fuzz '^FuzzCryptoX$' -fuzztime 150s -parallel 4, one at a time (the first ~30-55 s build the program in each worker, so >= 95 s of fuzzing each): FuzzCryptoHashes 152113 inputs, FuzzCryptoMACs 326930, FuzzCryptoCiphers 47655, FuzzCryptoGCM 88647; all PASS, no difference"
+      - "gocompat run fixtures: run/crypto_usage (hash a stream, HMAC sign/verify, HKDF, AES-GCM round trip and tampering; new), run/crypto_rand (random token, T5), run/crypto_cipher (T4); TestGoCompat/crypto_usage and TestRunFixtures/crypto_usage PASS; make sanitize RUN='TestRunFixtures/crypto_usage' ok"
+      - "go run ./scripts/stdcov: docs/stdlib-coverage.md 68 of 176 packages, 1333 of 2259 functions (59%); gbc_vs_go section 10, limitations, testing (198 run, 101 fail programs / 445 annotations, M72 tests and fuzz paragraph) updated in the same commit"
+      - "docs/performance.md 'crypto hashes and ciphers (M72 T6)': SHA-256 109-135 MB/s (Go 152-262, Go purego 68-80), SHA-512 190-216 (325-390, 86-123), AES-128-CTR 100-125 (1883-2279, 64-104), AES-128-GCM 42-70 (895-1243, 32-54); informational"
+      - "ecosystem: modules importing crypto (google/uuid, golang.org/x/mod, oklog/ulid/v2) re-run with GBC_ECOSYSTEM=1 -run 'TestEcosystem$/modules/...': only oklog/ulid/v2/cmd/ulid changed (blocked:pkg:crypto/rand -> blocked:nil-value); manifest and docs/ecosystem.md 'M72 re-run' updated"
+      - "post-rebase on d9efb41: go test ./internal/translate ok; go test ./internal/driver -run 'TestStdDifferential(Hashes|SHA256|MACs|Ciphers|CryptoRand|Subtle)|TestNoGCDependencies|TestRunFixtures/(std|crypto)|TestFailFixtures|TestGoCompat/crypto' ok; TestLoweredCurrent fails only on stdlib/_src/reflect/value_gbc.go, which main (M89 T8) edited without its stdlib/gosrc source (not M72; reported)"
+      - "full make check: coordinator, on merge"
   - id: T7
     description: "crypto.RegisterHash over M90's //gbc:registry: the hash packages register at init, Hash.New and Available as Go"
     deps: [T2]

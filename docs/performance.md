@@ -946,6 +946,27 @@ would hold thousands of threads, where Go's netpoller holds none. The
 runs vary by up to 2x with the machine's load; the ratio held in all
 three.
 
+## crypto hashes and ciphers (M72 T6, 2026-12-05)
+
+Program: SHA-256 and SHA-512 over 4 x 16 MiB through `New`/`Write`/`Sum`,
+AES-128-CTR `XORKeyStream` and AES-128-GCM `Seal` of 4 x 16 MiB; `gbc
+build -release` against `go build` (assembly: AES-NI, SHA-NI/AVX2,
+PCLMULQDQ) and `go build -tags purego` (Go's portable code, what GBC
+lowers), go1.26.2, three runs each on a loaded machine (load average
+10-25), so only the order of magnitude is meaningful. MB/s:
+
+| | GBC | Go | Go `purego` |
+|---|---|---|---|
+| SHA-256 | 109-135 | 152-262 | 68-80 |
+| SHA-512 | 190-216 | 325-390 | 86-123 |
+| AES-128-CTR | 100-125 | 1883-2279 | 64-104 |
+| AES-128-GCM | 42-70 | 895-1243 | 32-54 |
+
+GBC compiles Go's generic code (0062 decision 7): it is on par with or
+faster than Go's portable build, and 15-30x slower than Go's AES-NI path.
+GCM uses the generic table GHASH for every cipher (Go's AES-specific GCM
+is not ported, 0062). Same outputs in every run.
+
 ## crypto/sha256 (M41 T5, 2026-12-05)
 
 `crypto/sha256` is Go's generic block function lowered from Go source.

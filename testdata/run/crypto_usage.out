@@ -1,0 +1,12 @@
+stream 43000 d973e3e91867c5bb8a034ae01428013d50405ee2315750ad534af12cb5e41822
+md5 46f5752a4aaf3873962e212bc1f00961
+sha1 c2cc9749dbf29924d1af334780d15d2d4eaf04e2
+mac 84d43b5f39c8b61d889ab408ebd9fd81bd29f8b218bc93c559614a75acc380de
+verify true
+forged false
+truncated false
+hkdf 7ab4645a9589f9a3ba8bb2de0b9312916cc22464f0fcd720fc167d6f312c8cbc
+sealed abee0238a075ad29d5233e78398d372005a82f9a53c14cd6a742e409
+opened balance=1024 <nil>
+wrong header cipher: message authentication failed
+tampered cipher: message authentication failed

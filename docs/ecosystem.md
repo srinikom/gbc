@@ -146,6 +146,25 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M72 re-run (crypto primitives, 2026-12-05)
+
+M72 added the hashes, `hmac`, `hkdf`, `pbkdf2`, `subtle`, `aes`,
+`cipher`, `des`, `rc4` and `rand` (0062). The corpus modules importing
+them (`google/uuid`: `crypto/md5`, `sha1`, `rand`; `golang.org/x/mod`:
+`crypto/sha256`, `ed25519`; `oklog/ulid/v2`: `crypto/rand`) were re-run
+(`GBC_ECOSYSTEM=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(github.com_google_uuid|golang.org_x_mod|github.com_oklog_ulid_v2)$'`):
+
+| Package | Before | After |
+|---|---|---|
+| `oklog/ulid/v2/cmd/ulid` | `blocked:pkg:crypto/rand` | `blocked:nil-value` (its import of `ulid`, blocked on `database/sql/driver`, `encoding/binary` and borrows) |
+
+No other status changed. Their crypto imports now resolve; what still
+blocks them is outside M72: `google/uuid` assigns `rand.Reader` to a
+package-level variable later replaced by `SetRand` (a global modified
+after initialization), `x/mod/sumdb/note` needs `crypto/ed25519`, and
+`sumdb/dirhash` `archive/zip`.
+
 ## M89 re-run (translator corpus gaps, round 2, 2026-12-05)
 
 M89 classified the corpus's translator rejections on main 06f1de1
