@@ -7,10 +7,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M91-translator-corpus-gaps-3](plans/active/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(5/11 tasks done; approved 2026-12-06)_
+- [M73-math-big](plans/active/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic) _(0/6 tasks done; approved 2026-12-06)_
 
 ## Queued
 
-- [M73-math-big](plans/queued/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic)
 - [M75-net-extras](plans/queued/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi
 - [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)

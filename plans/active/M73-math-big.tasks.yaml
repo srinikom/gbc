@@ -1,0 +1,54 @@
+plan: M73-math-big
+tasks:
+  - id: T1
+    description: "Translator: an argument that is the call's receiver (same variable or parameter, same or overlapping field path, after &, * and parentheses) is copied into a fresh local before the statement (0070 decision 1); positions where the copy would not be exact, and types clone rejects, are translate errors; undetected aliasing stays a borrow error"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat) with user-defined types: z.Add(z, x), z.Mul(z, z), a field path (p.a.Add(&p.a, &p.b)), a slice receiver consumed (z = z.add(z, y)), an overlapping path, an if init and a return; output equal to go run's"
+      - "translate fail fixture: for post statement, else-if condition, an earlier call that mentions a variable, a type clone rejects; each with the 0070 message"
+      - "fail fixture: index paths (xs[i].Add(xs[i], y)) and a global path stay borrow errors (category annotated)"
+      - "GBC-syntax fail fixture: z.Add(z, x) is still rejected by the checker (the rule is the translator's)"
+      - "go test ./internal/translate and the affected driver fixtures pass; full make check: coordinator, on merge"
+    status: todo
+  - id: T2
+    description: "Translator: receiver-returning methods (every return is the pointer receiver or a receiver-returning call on it) are inferred, their result borrows the receiver; temporary receivers (new(T), &T{}, an owned *T call) are bound to a variable in x :=, var x =, x = and return (0070 decision 2), other borrowed-result methods (z or nil) to a hidden variable in definitions; summaries record RecvResult (version 4), the standard library's from the GBC source"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat): x := new(T).Set(...), var x = new(T).M(...), x = new(T).M(...), return new(T).M(...), a chain, x, ok := new(T).SetString-like method; output equal to go run's"
+      - "fail fixture: an append argument new(T).M(...) keeps the temporary error with the advice to bind it"
+      - "summary tests: RecvResult in a module package's summary and in the standard library's (version 4)"
+      - "go test ./internal/translate and the affected driver fixtures pass; full make check: coordinator, on merge"
+    status: todo
+  - id: T3
+    description: "math/big nat and Int: Go 1.26.2's math_big_pure_go files (arith, nat, natconv, natdiv, natmul, prime, int, intconv, intmarsh and their dependencies) at stdlib/gosrc/math/big with GBC (M73) edits (allocating stack, Karatsuba in nats, in-place helpers, //gbc:recv own on nat, //gbc:take on field self-updates, cacheBase10 copies), lowered; Rat/Float files present only as far as Int needs"
+    deps: [T1, T2]
+    acceptance:
+      - "go run ./stdlib/lower math/big succeeds; TestLoweredCurrent (math/big) passes; every change marked GBC (M73)"
+      - "TestStdDifferentialBigInt: arithmetic (Add, Sub, Mul, Quo/Rem, Div/Mod, QuoRem, DivMod), aliased forms, Exp (with and without modulus), GCD (with x, y), ModInverse, ModSqrt, Sqrt, ProbablyPrime, Binomial, MulRange, bit operations (Lsh, Rsh, And, Or, Xor, Not, AndNot, Bit, SetBit, BitLen, TrailingZeroBits), Cmp/CmpAbs, Int64/Uint64/IsInt64, String/Text/Append for bases 2..62, SetString with prefixes and underscores, Bytes/SetBytes/FillBytes, MarshalText/JSON round trips, operands up to several thousand bits (Karatsuba): output equal to go run's"
+      - "make sanitize for the new test"
+    status: todo
+  - id: T4
+    description: "math/big Rat and Float: rat, ratconv, ratmarsh, float, floatconv, floatmarsh, ftoa, decimal, sqrt, accuracy/rounding strings lowered with GBC (M73) edits"
+    deps: [T3]
+    acceptance:
+      - "TestStdDifferentialBigRat: arithmetic, Cmp, SetString (fractions, decimals, exponents), RatString/FloatString/String, Float64/Float32 with exactness, SetFloat64, Num/Denom, marshaling: equal to go run's"
+      - "TestStdDifferentialBigFloat: arithmetic at precisions 0..1000 and every rounding mode, Sqrt, SetString/Parse, Text with every format and precision, Int/Int64/Uint64/Float64/Rat conversions with Accuracy, MinPrec, Mode, special values (Inf, ErrNaN panics), marshaling: equal to go run's"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T5
+    description: "crypto/rand.Int and rand.Prime from Go's source over math/big (M72 left them //gbc:unsupported)"
+    deps: [T3]
+    acceptance:
+      - "a test draws rand.Int below several bounds (1, 2, 255, 256, 2^64, a 2048-bit value): every result in range; rand.Prime of 2..512 bits: right bit length and ProbablyPrime; Go's errors for bits < 2"
+      - "testdata/fail/crypto_rand_int.go updated (no longer unsupported) or removed; TestNoGCDependencies green"
+      - "make sanitize for the new test"
+    status: todo
+  - id: T6
+    description: "Fuzzing, fixtures, performance, docs: differential fuzz targets, gocompat fixtures, aliasing-copy cost, performance against Go's pure-Go and assembly builds, make stdcov, limitations, gbc_vs_go, testing counts"
+    deps: [T3, T4, T5]
+    acceptance:
+      - "fuzz targets (Int arithmetic and Exp/ModInverse/GCD/ProbablyPrime/Sqrt, Int String/SetString/Text, Rat arithmetic and conversions, Float arithmetic, Text and Parse) run >= 60 s each with no difference from Go (commands and counts recorded)"
+      - "gocompat run fixtures: factorial and Fibonacci with *big.Int, Rat arithmetic, Float digits of a constant"
+      - "docs/performance.md: Mul/Exp/String of large Ints and Float Sqrt against Go purego and Go default; the copy of decision 1 measured"
+      - "make stdcov refreshed; docs/limitations.md, gbc_vs_go, docs/testing.md counts, 0070 implementation notes updated in the same commit"
+    status: todo
