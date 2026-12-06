@@ -29,11 +29,19 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 40 run
-  programs (`init_goroutine_gbc` and `registry_gbc` (M90: goroutines started during initialization held until main; registries filled by init functions and initializers, read after main), `float32_gbc`, `complex64_gbc` (M88: float32 and complex64 arithmetic, constants, conversions, maps, interfaces, borrows), `iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 44 run
+  programs (`reflect_mutvalue`, `reflect_mutvalue_panics`, `reflect_mutvalue_gbc` (M64 T1: reflect.MutValue setters, Drop and free counts, Go's panics, GBC-only refusals; the first two record the equivalent Go program), `nilable_refs` (M87 T1: nil-able receivers and parameters called on nil boxes, boxes, values and references; narrowing shapes, closures and goroutines capturing a tested reference, method values of a nil box, a recovered panic of an ordinary method), `init_goroutine_gbc` and `registry_gbc` (M90: goroutines started during initialization held until main; registries filled by init functions and initializers, read after main), `float32_gbc`, `complex64_gbc` (M88: float32 and complex64 arithmetic, constants, conversions, maps, interfaces, borrows), `iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 92 fail programs with 714 annotations (recounted
-  2026-12-05 after M90: `registry_gbc` and `registry_forms_gbc`, the
+  "Fixtures in Go"), 96 fail programs with 759 annotations (recounted
+  2026-12-05 after merging M64 and M87: M64 T1 added `reflect_mutvalue` and
+  `reflect_mutvalue_types` (two MutValues of a place, copies, use after
+  navigation, setters while a child, `Value`, `Interface()` or map entry
+  borrow lives, the target used or moved, escaping, made from a shared
+  borrow, `Value` setters, slices of MutValues); M87 T1 added
+  `nilable_refs` (every use through a nil-able reference not dominated
+  by its test) and `nilable_refs_types` (where it may be written, what it
+  refers to, conversions, comparisons) and two `adversarial_gbc` cases;
+  after M90: `registry_gbc` and `registry_forms_gbc`, the
   registry rules F, W and R, reads through an interface, a function
   value or an `Error` method, writes from main, a goroutine, a method,
   a literal or a function value; before that after M88 and M65: M88 added `float32` and `complex64`, mixed operands,
@@ -63,7 +71,15 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 181 programs (recounted 2026-12-05: M90 added
+* `testdata/run/` — 184 programs (recounted 2026-12-05: M64 T2 added
+  `reflect_setters` (gocompat: a map-to-struct decoder through Go's
+  reflect setters, translated to `reflect.MutValue`); M87 added
+  `nil_receivers` (gocompat: methods called on nil pointers, the shapes
+  of fatih/color, semver, shlex and mapstructure, method values of a nil
+  pointer, a list walked by reassigning the receiver, nil-compared
+  parameters taking `&x` and `nil`); the method-value environment fix
+  added `method_value_sites` (gocompat: two borrowing method values of
+  one method live at once); M90 added
   `init_goroutine` (the M86 initialization race, clean under TSAN),
   `init_goroutine_wait` (initialization waiting for a held goroutine:
   the deadlock error) and `init_go_initializer` (gocompat: an `init`
@@ -434,8 +450,13 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 91 programs in Go, 405 `// ERROR category "message"`
-  annotations (recounted after M88 and M65, 2026-12-05: `float32` and `complex64`,
+* `testdata/fail/` — 93 programs in Go, 420 `// ERROR category "message"`
+  annotations (recounted after merging M64 and M87, 2026-12-05:
+  `reflect_setters_alias` (M64 T2: two settable Values of one variable,
+  a child and its parent, the target read, a slice shrunk under an
+  element, a read-only Value while one is set); `nil_receivers` (M87:
+  uses of a nil-able receiver or parameter its nil test does not cover);
+  after M88 and M65: `float32` and `complex64`,
   go/types' errors for mixed operands, conversions and overflow; M68 T7: `struct_ifaces` and
   `struct_ifaces_borrow`, a translated `Source[_]` result never becoming a
   lifetime-free interface value and keeping its buffer borrowed; M68 T6: `struct_boxes`, a box
@@ -574,7 +595,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  70 Go programs in `testdata/translate/` (`init_go`: an `init` starting goroutines becomes the initializer, its `go` statements moved into a new `init`, M90; `struct_offsets`: self-referential slice fields as offsets into the struct's array (base32's decoder, lzw's reader, out-of-range stores, re-slices and indexes panicking as in Go, a sub-slice written in place), M68 T9; `struct_ifaces`: interface results of boxes of borrowing structs `I[_]` (image's `SubImage` shape, a constructor returning a `Source`, a local), M68 T7; `struct_boxes`: box fields `*S[a]` (a parser owning a box of a lexer, a driver owning a box of the parser), M68 T6; `struct_maybe`: maybe-owned fields, image's shape (an owning constructor, a sub-image borrowing its receiver's pixels, writes through both) and a reader re-slicing a field filled from a returned fresh local or a caller's buffer, M68 T5; `struct_hoist`: owned buffers stored at constructions of local structs hoisted into locals the fields borrow, `type encoder coder` written with coder's fields, M68; `struct_args`: borrowing structs as parameters and results, local boxes held as values, a parameter stored into a `*S` parameter's field with a named lifetime, M68; `zero_fields`: empty views for unset slice fields and `var s S` filled by the field assignments after it, M68; `func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
+  71 Go programs in `testdata/translate/` (`reflect_setters`: Go's reflect setters as `reflect.MutValue`, M64 T2; `init_go`: an `init` starting goroutines becomes the initializer, its `go` statements moved into a new `init`, M90; `struct_offsets`: self-referential slice fields as offsets into the struct's array (base32's decoder, lzw's reader, out-of-range stores, re-slices and indexes panicking as in Go, a sub-slice written in place), M68 T9; `struct_ifaces`: interface results of boxes of borrowing structs `I[_]` (image's `SubImage` shape, a constructor returning a `Source`, a local), M68 T7; `struct_boxes`: box fields `*S[a]` (a parser owning a box of a lexer, a driver owning a box of the parser), M68 T6; `struct_maybe`: maybe-owned fields, image's shape (an owning constructor, a sub-image borrowing its receiver's pixels, writes through both) and a reader re-slicing a field filled from a returned fresh local or a caller's buffer, M68 T5; `struct_hoist`: owned buffers stored at constructions of local structs hoisted into locals the fields borrow, `type encoder coder` written with coder's fields, M68; `struct_args`: borrowing structs as parameters and results, local boxes held as values, a parameter stored into a `*S` parameter's field with a named lifetime, M68; `zero_fields`: empty views for unset slice fields and `var s S` filled by the field assignments after it, M68; `func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
   `//gbc:locked` helpers with their hidden guard parameter, M60;
   `declrefs`: pointers and
   slices declared without a value and assigned borrows become
@@ -631,9 +652,12 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 76 reject
-  programs with 326 `// CANNOT "message"` annotations at Go positions
-  (recounted at M68 T10: `struct_offsets.go`, `struct_offsets_check.go`, `struct_offsets_slice3.go`: self-referential slice fields that stay slices (append, nil comparison, a kept header, another value's array, a struct copy, a high bound, a three-index slice) and aliasing calls through the offset views, M68 T9; `struct_ifaces.go`: a box of a borrowing struct as one of two results, assigned to an interface variable, passed as an interface argument, returned by a function literal, M68 T7; M68 T6: `struct_boxes.go`: a `*S` field assigned after construction or left unset, a box in a slice, M68 T6; `struct_maybe.go`: a copy of a struct with a maybe field, a field appended to, of strings, or declared with another field, M68 T5; `struct_hoist.go`: a copied local and
+  identical; also under ASan/UBSan); 81 reject
+  programs with 369 `// CANNOT "message"` annotations at Go positions
+  (recounted after merging M90, M87 and M64: `reflect_setters.go`, the
+  reflect setter shapes the translator reports, M64 T2; M90 and M87
+  changed `init_helpers.go`, `unsupported.go`, removed `nilarg.go`;
+  recounted at M68 T10: `struct_offsets.go`, `struct_offsets_check.go`, `struct_offsets_slice3.go`: self-referential slice fields that stay slices (append, nil comparison, a kept header, another value's array, a struct copy, a high bound, a three-index slice) and aliasing calls through the offset views, M68 T9; `struct_ifaces.go`: a box of a borrowing struct as one of two results, assigned to an interface variable, passed as an interface argument, returned by a function literal, M68 T7; M68 T6: `struct_boxes.go`: a `*S` field assigned after construction or left unset, a box in a slice, M68 T6; `struct_maybe.go`: a copy of a struct with a maybe field, a field appended to, of strings, or declared with another field, M68 T5; `struct_hoist.go`: a copied local and
   `type S T` with a conversion (its returned struct and call-before-owned cases became maybe fields in T5), M68; `struct_values.go`: copies and comparisons of a
   value held where Go holds `*S`, a value result used in place, a `*S`
   parameter returned, M68; `zero_fields.go`: unset written or pointer fields, `var s S` used before its pointer field is set, M68; `complex64.go`, M69; earlier M60: `held_locks.go`: a nested `defer Unlock` and an
