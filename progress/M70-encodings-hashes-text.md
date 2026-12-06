@@ -75,3 +75,4 @@
 - T8: hash/maphash (purego) and io/ioutil lowered, io.Discard/NopCloser added; TestStdDifferentialMaphash, sanitize.
 - T9: encoding/binary reflection fallbacks for structs and arrays (MutValue setters); TestStdDifferentialBinaryReflect, sanitize.
 - T10: four gocompat fixtures, ascii85.Encode borrows src, docs (gbc_vs_go section 10, testing, performance), ecosystem re-run (go-diff past pkg:html).
+- Rebased T5-T10 onto main 95bc5c7 (M71 T1-T4, M72 close-out): package lists merged, docs combined, stdcov/roadmap regenerated; gbc_vs_go section 10 counts now 91/176, 62%. Verified: go vet ok; go test ./internal/translate ok (194 s); ./stdlib/... ok (TestLoweredCurrent, 135 s); driver set ok except TestRunFixtures/time_timer_deadlock/threads once under load (goroutine print order; passes -count=3 alone; not M70's). gofmt -l reports testdata/run/generic_func_infer.go, sched_migrate.go, shift_context.go, which are on main as committed (not M70's).
