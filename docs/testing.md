@@ -518,6 +518,21 @@ README.md §Testing and `make help`. Fixture conventions:
   `FuzzGzip`, `FuzzZlib`: arbitrary streams (gzip: multistream off
   and a non-`io.ByteReader` source; zlib: a dictionary), header,
   output and error equal Go's (also with `GBC_SANITIZE=1`).
+  `TestStdDifferentialTar` (T6, `stdlib_godiff_tar_test.go`): archives
+  written in USTAR, PAX (long names, sub-second times, records,
+  xattrs, a global header) and GNU (long names and links, base-256
+  numbers, times before the epoch) equal Go's bytes and list back;
+  header errors (`ErrFieldTooLong`, `ErrWriteTooLong`, formats that
+  cannot encode a field, missed bytes), `Flush`, writes after `Close`,
+  a failing writer; `AddFS` over an `fstest.MapFS`; `FileInfoHeader`
+  and `Header.FileInfo`; truncations and a flipped byte in each header
+  field (`ErrHeader`, `io.ErrUnexpectedEOF`); every archive of Go's
+  `archive/tar` testdata (sparse formats, STAR, V7, incremental, bad
+  headers, `.base64` and `.bz2` ones decoded) read with Go's headers,
+  contents and errors. `FuzzTar`: arbitrary archives listed with
+  Go's headers, contents and errors (also with `GBC_SANITIZE=1`).
+  The tar fuzz target is run with `-fuzzminimizetime 2s` (their inputs are kilobytes, and
+  minimizing a new input for the default 60 s stalls the run).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

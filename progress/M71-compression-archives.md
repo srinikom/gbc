@@ -1,7 +1,7 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
-- T1-T5 done (lzw, bzip2, flate reader and writer over the GBC-only compress/internal/flatecore, gzip and zlib). Next: T6 tar (drafted: gosrc/archive/tar lowers), T7 zip, T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, ecosystem re-run).
+- T1-T6 done (lzw, bzip2, flate reader and writer over the GBC-only compress/internal/flatecore, gzip, zlib, tar). Next: T7 zip (shape below, Decisions 2026-12-06 T7), T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, ecosystem re-run).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): zip.Reader borrows its io.ReaderAt (lifetime, as bufio); File.Open buffers the compressed entry and returns an owning reader.
@@ -20,6 +20,8 @@
 - 2026-12-06 (T5): gzip.Reader's Header sits outside its mutex (set by NewReader and Reset only, which take the Reader whole); NewReader with a bad header returns its error and a Reader (Go: nil).
 - 2026-12-06 (T5): gzip.NewWriterLevel/zlib.NewWriterLevelDict with a bad level return Go's error and a Writer that fails every call (as flate.NewWriter, T4).
 - 2026-12-06 (T5): zlib treats an empty dictionary as none (GBC views are never nil): NewWriterLevelDict(w, l, []byte{}) writes no FDICT (Go: FDICT with an empty dictionary's Adler-32); a reader Reset(r, dict) resets the decompressor with the dictionary only when the stream asks for one or on a later reset.
+- 2026-12-06 (T6): tar.Reader.Next returns a new owned *Header; FileInfoHeader fills only what fs.FileInfo gives (GBC's os has no Stat_t); Header.FileInfo holds a copy of the Header; AddFS fails on a symbolic link (no fs.ReadLink); unread data is skipped by reading (no io.Seeker).
+- 2026-12-06 (T7 probe): a struct cannot hold a reference to a type that itself holds references ("reference field cannot point to Writer[a], which itself holds references"), and methods cannot name lifetimes, so zip's per-entry writer cannot borrow the zip.Writer[a].
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -50,3 +52,6 @@
 
 ### Session: 2026-12-06, implementation T5
 - compress/gzip and compress/zlib over flatecore: Go's code as state methods taking the stream (//gbc:param src=ref), GBC-syntax Reader[a]/Writer[a] borrowing it; zlib.NewReader owns its stream. Differential tests equal Go's (gzip 457 lines, zlib 688); FuzzGzip/FuzzZlib 65 s plain and 260/330 s sanitized (the sanitized baseline takes ~100 s). Test-program workarounds: no `switch err`, views not nil, `var src io.Reader` before NewReader. Drafted tar (T6) alongside.
+
+### Session: 2026-12-06, implementation T6
+- archive/tar from Go's source with GBC-syntax Reader[a]/Writer[a]; the lowerer needed: header views as block methods with //gbc:result borrows(b) and //gbc:recv mut, the writer filling block ranges directly, allowedFormats' three closures (shared mutable captures) as formatCheck methods, copy-from-string loops, a PAXRecords lookup as its own statement. TestStdDifferentialTar equal to Go's incl. Go's testdata archives; FuzzTar plain and sanitized (the first harness read up to 1 MiB per entry for 64 entries and ran ~75 execs/s; a 256 KiB total read budget fixed it). The lowering takes ~1-4 min under load and go test ./stdlib/... over 10 min when the machine is busy (rerun with -timeout 40m).

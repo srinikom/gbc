@@ -248,7 +248,7 @@ type modImporter struct {
 	// gosrc is the library's Go source root (root/stdlib/gosrc) when
 	// lib: a GoSrcPrefix import naming a library package Go does not
 	// have (an internal package of GBC's library, M71's
-	// compress/internal/flatecore) is type-checked from its directory
+	// internal/flatecore) is type-checked from its directory
 	// there, with this importer, as a library package of the path
 	// without the prefix
 	gosrc string

@@ -15,7 +15,7 @@
 // fields, readState and writeState here) is behind a mutex, so Read and
 // Write take a shared receiver and the types are io.Reader/io.Writer
 // (docs/design/0015-stdlib-io.md, amendment of 2026-12-05). The
-// DEFLATE decompressor and compressor are compress/internal/flatecore's
+// DEFLATE decompressor and compressor are internal/flatecore's
 // (flate's own NewReader result owns its stream), over the reader's own
 // input buffer (Go's bufio.Reader: one byte per Read when the stream is
 // an io.ByteReader, else 4096-byte reads); the compressor's bytes are
@@ -28,10 +28,10 @@ package gzip
 
 import (
 	"compress/flate"
-	"compress/internal/flatecore"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
+	"internal/flatecore"
 	"io"
 	"time"
 )

@@ -15,7 +15,7 @@ package flate
 // invalid level returns a Writer whose every call fails (Go: nil).
 
 import (
-	"compress/internal/flatecore"
+	"internal/flatecore"
 	"io"
 	"sync"
 )

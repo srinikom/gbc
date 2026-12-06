@@ -790,7 +790,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   stream) is returned itself once, then as an error with the same
   message. `lzw` (T1) is Go's otherwise; its writer's output and
   underlying write calls are Go's. `bzip2` (T2) is Go's otherwise.
-  `flate` (T3, T4) is a hand port of Go's (`compress/internal/flatecore`)
+  `flate` (T3, T4) is a hand port of Go's (`internal/flatecore`)
   with Go's output bytes; `flate.NewWriter(&buf, level)` borrows
   `buf` (`Writer[a]`, as `bufio.Writer`), so `buf` is read after the
   writer's last use. The writer compresses into its own buffer and
@@ -815,6 +815,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Write`/`Flush`/`Close`, as in Go. `zlib.NewWriterLevelDict` with an
   empty dictionary writes no dictionary (a GBC view is never nil; Go
   writes the FDICT flag for an empty non-nil dictionary).
+  `archive/tar` (T6) is Go's source: `tar.NewReader` and
+  `tar.NewWriter` borrow their stream (`Reader[a]`, `Writer[a]`), and
+  `Next` returns a new `*Header` the caller owns. Go's bytes, headers
+  and errors otherwise, with these differences: `FileInfoHeader` fills
+  only what `fs.FileInfo` gives (name, size, mode, modification time,
+  or the fields of a `Header` from `Header.FileInfo`); Go also reads
+  the owner, group, device numbers and access/change times from a
+  Unix `Stat_t`, which GBC's `os` does not provide. `Header.FileInfo`
+  holds a copy of the `Header` (GBC's `fs.FileInfo` has no `Sys`). `Writer.AddFS` fails on a symbolic
+  link with a `readlink` `PathError` (GBC's `io/fs` has no `ReadLink`;
+  Go archives the link). The reader skips unread file data by reading
+  it (Go seeks when the stream is an `io.Seeker`; same results).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

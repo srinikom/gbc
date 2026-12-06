@@ -814,6 +814,18 @@ func (c *Compressor) Drain(dst io.Writer) error {
 	return nil
 }
 
+// Take returns the compressed bytes produced so far and empties the
+// buffer, for a caller that writes them itself (archive/zip); after a
+// write error nothing is returned, as Drain writes nothing.
+func (c *Compressor) Take() []byte {
+	var out []byte
+	if c.d.w.bw.err == nil {
+		out = append(out, c.d.w.bw.out...)
+	}
+	c.d.w.bw.out = c.d.w.bw.out[:0]
+	return out
+}
+
 // stickyErr returns d.err again (dupErr).
 func (d *compressor) stickyErr() error {
 	//gbc:take

@@ -101,7 +101,16 @@ tasks:
       - "a differential test against Go: archives written by GBC equal Go's bytes, Go-produced archives (incl. Go's testdata formats) read with the same headers and contents, errors (ErrHeader, ErrWriteTooLong, ErrFieldTooLong)"
       - "a fuzz target reading arbitrary archives against Go's tar, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "archive/tar lowered from Go 1.26.2 (common.go, format.go, reader.go, strconv.go, writer.go; reader_gbc.go/writer_gbc.go: Reader[a]/Writer[a] borrow their stream, state behind a mutex; addfs.go): edits in the package comment (header views as block methods, reflect.DeepEqual replaced by the field comparison it stands for (onlyGlobalFields), maps.Clone by Header.clone, allowedFormats' closures as formatCheck methods, no Stat_t, no seeking); go test ./stdlib/... ok (TestLoweredCurrent)"
+      - "TestStdDifferentialTar (internal/driver/stdlib_godiff_tar_test.go): USTAR, PAX and GNU archives written by GBC equal Go's bytes (checksums and header blocks printed) and list back; ErrFieldTooLong, ErrWriteTooLong, format errors, missed bytes, Flush, ErrWriteAfterClose, a failing writer; AddFS over fstest.MapFS; FileInfoHeader/FileInfo; truncations and flipped header bytes (ErrHeader, ErrUnexpectedEOF); every archive in Go's archive/tar testdata (incl. sparse formats, .base64 and .bz2) read with Go's headers, contents and errors: 331 lines equal to Go's; go test ./internal/driver -run 'TestStdDifferentialTar|FuzzTar': ok"
+      - "go test ./internal/driver -run '^$' -fuzz FuzzTar -fuzztime 90s -fuzzminimizetime 2s: 62 s fuzzing after the baseline, 909 execs, PASS; GBC_SANITIZE=1, -fuzztime 300s: 225 s after the baseline, 4982 execs, PASS (each input is listed by a GBC coproc and compared with Go)"
+      - "make sanitize RUN='TestStdDifferentialTar|TestStdDifferentialZip|FuzzTar|FuzzZip': ok (69.9s) (the test program reads the first 16 MiB of gnu-sparse-big's 60 GB of zeros; reading all of it timed the sanitized test out at 30 min)"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; docs/stdlib-coverage.md regenerated (go run ./scripts/stdcov); full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T6 (this commit)"
   - id: T7
     description: "archive/zip lowered from Go's source: Reader over a borrowed io.ReaderAt, OpenReader, File.Open (owned buffer), Writer (Create, CreateHeader, CreateRaw, Copy, SetComment, Flush), Store and Deflate"
     deps: [T5]

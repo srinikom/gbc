@@ -48,6 +48,14 @@ type ByteReader interface {
 	ReadByte() (byte, error)
 }
 
+// ReaderAt reads len(p) bytes into p starting at offset off in the
+// underlying input source (bytes.Reader, os.File; M71 for archive/zip).
+// When it returns n < len(p), it returns a non-nil error.
+type ReaderAt interface {
+	//gbc:param p=mutview
+	ReadAt(p []byte, off int64) (n int, err error)
+}
+
 // EOF is returned by Read when no more input is available.
 var EOF = errors.New("EOF")
 

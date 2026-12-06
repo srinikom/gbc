@@ -6,7 +6,7 @@
 
 package flate
 
-// The compressor is compress/internal/flatecore's (GBC, M71); the Writer
+// The compressor is internal/flatecore's (GBC, M71); the Writer
 // that wraps it is in writer_gbc.go (GBC syntax: it borrows its writer;
 // no Go file of the library refers to it, so it has no Go twin, as
 // log's Logger).

@@ -3,7 +3,7 @@ package driver_test
 import "testing"
 
 // TestStdDifferentialFlateWriter: compress/flate's Writer (M71 T4,
-// hand-ported compressor in compress/internal/flatecore) at levels
+// hand-ported compressor in internal/flatecore) at levels
 // -2..9 over a deterministic corpus (empty, short, text around the
 // 64 KiB block limit, random, runs, skewed, mixed, zeros) written whole
 // or in chunks, with a Flush point and a dictionary: the compressed

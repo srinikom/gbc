@@ -10,7 +10,7 @@ import (
 )
 
 // TestStdDifferentialFlateReader: compress/flate's decompressor (M71
-// T3, hand-ported into compress/internal/flatecore) decodes streams Go
+// T3, hand-ported into internal/flatecore) decodes streams Go
 // produced (embedded as hex: empty, short, text, zeros, random, runs at
 // levels -2, 0, 1, 6 and 9 — stored, fixed and dynamic blocks — sync
 // flushes, a dictionary) in reads of several sizes and from a source

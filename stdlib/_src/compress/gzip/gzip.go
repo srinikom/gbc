@@ -8,10 +8,10 @@ package gzip
 
 import (
 	"compress/flate"
-	"compress/internal/flatecore"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
+	"internal/flatecore"
 	"io"
 	"strconv"
 	"time"

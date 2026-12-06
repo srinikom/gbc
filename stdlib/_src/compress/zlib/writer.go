@@ -8,11 +8,11 @@ package zlib
 
 import (
 	"compress/flate"
-	"compress/internal/flatecore"
 	"encoding/binary"
 	"errors"
 	"hash"
 	"hash/adler32"
+	"internal/flatecore"
 	"io"
 	"strconv"
 )

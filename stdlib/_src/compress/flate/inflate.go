@@ -9,7 +9,7 @@
 // to DEFLATE-based file formats.
 //
 // GBC standard library (M71): Go 1.26.2's API over a hand port of its
-// implementation in compress/internal/flatecore (the decompressor's
+// implementation in internal/flatecore (the decompressor's
 // pointers to sibling tables have no GBC form: M68 T11), with Go's
 // algorithms, so the bytes are Go's. io.Reader's Read takes a shared
 // receiver in GBC, so the reader keeps its state behind a mutex;
@@ -19,7 +19,7 @@
 package flate
 
 import (
-	"compress/internal/flatecore"
+	"internal/flatecore"
 	"io"
 	"strconv"
 	"sync"

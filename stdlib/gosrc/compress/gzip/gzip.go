@@ -8,7 +8,7 @@ import (
 	"compress/flate"
 	"encoding/binary"
 	"errors"
-	"gbc/stdlib/gosrc/compress/internal/flatecore"
+	"gbc/stdlib/gosrc/internal/flatecore"
 	"hash/crc32"
 	"io"
 	"strconv"

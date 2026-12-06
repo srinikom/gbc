@@ -31,7 +31,7 @@ Writer borrows its writer, as bufio.Writer does, and is declared in GBC
 syntax (writer_gbc.go; no Go file refers to it). Both keep their state
 behind a mutex, so Read and Write take a shared receiver
 (docs/design/0015-stdlib-io.md, amendment of 2026-12-05). The DEFLATE
-decompressor and compressor are compress/internal/flatecore's, over the
+decompressor and compressor are internal/flatecore's, over the
 reader's own input buffer (Go's bufio.Reader: one byte per Read when the
 stream is an io.ByteReader, else 4096-byte reads); the compressor's
 bytes are written to the stream after each call (Go's bytes; the number
@@ -47,11 +47,11 @@ package zlib
 
 import (
 	"compress/flate"
-	"compress/internal/flatecore"
 	"encoding/binary"
 	"errors"
 	"hash"
 	"hash/adler32"
+	"internal/flatecore"
 	"io"
 	"sync"
 )

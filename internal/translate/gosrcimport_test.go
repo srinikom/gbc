@@ -9,7 +9,7 @@ import (
 
 // TestGoSrcOnlyImport: lowering a library package (Options.StdPath)
 // whose gosrc import names a library package Go does not have (a
-// GBC-only internal package, M71's compress/internal/flatecore)
+// GBC-only internal package, M71's internal/flatecore)
 // type-checks that package from stdlib/gosrc and translates the
 // importer, with the import spelled as written.
 func TestGoSrcOnlyImport(t *testing.T) {
