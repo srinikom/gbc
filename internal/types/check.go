@@ -833,8 +833,7 @@ func (c *checker) checkCycle(tn *TypeName, path []*TypeName) {
 
 // missingBasic explains Go's predeclared types GBC does not have.
 var missingBasic = map[string]string{
-	"float32":   "GBC has no float32 (use float64)",
-	"complex64": "its parts are float32, which GBC does not have (use complex128; docs/design/0053-complex-numbers.md)",
+	"complex64": "not implemented yet (use complex128; plan M88-float32-complex64 T5)",
 }
 
 // typ resolves a type expression.

@@ -42,6 +42,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+/* float32 arithmetic is rounded to float32 after each operation, as Go
+ * requires (docs/design/0056-float32.md decision 2): the compiler's
+ * FLT_EVAL_METHOD (predefined, so float.h is not needed) must be 0 */
+#if !defined(__FLT_EVAL_METHOD__) || __FLT_EVAL_METHOD__ != 0
+#error "GBC needs FLT_EVAL_METHOD == 0 (no excess float precision)"
+#endif
 #include <stdarg.h>
 #include <time.h> /* the time values of timer channels; clocks */
 #ifdef GBC_THREADS
@@ -841,15 +847,45 @@ static void gbc_fmt_int(gbc_buf *b, int64_t v, bool is_unsigned, const gbc_fmt *
 	if (f->minus) gbc_padding(b, pad, ' ');
 }
 
-/* Shortest digits that round-trip, as strconv's 'g' with precision -1,
- * for a >= 0 */
-static int gbc_float_shortest(char *out, size_t size, double a) {
-	int prec;
-	char digits[64];
-	for (prec = 1; prec <= 17; prec++) {
-		snprintf(digits, sizeof digits, "%.*e", prec - 1, a);
-		if (strtod(digits, NULL) == a) break;
+/* Whether the decimal d reads back as a at bits 64 (float64) or 32
+ * (float32, rounded once from the decimal) */
+static bool gbc_float_reads_as(const char *d, double a, int bits) {
+	return bits == 32 ? strtof(d, NULL) == (float)a : strtod(d, NULL) == a;
+}
+
+/* Shortest decimal that reads back as a (finite, >= 0) at bits 64 or 32,
+ * written in %.*e form ("1.25e-01") to out (size >= 32); returns its
+ * number of digits. For each length, the correctly rounded decimal is
+ * the closest; when it lies below a and does not read back (at a power
+ * of two the gap below a is half the gap above), the next decimal up
+ * may (docs/design/0056-float32.md decision 7). */
+static int gbc_float_digits(char *out, size_t size, double a, int bits) {
+	int maxp = bits == 32 ? 9 : 17;
+	for (int prec = 1; prec <= maxp; prec++) {
+		snprintf(out, size, "%.*e", prec - 1, a);
+		if (gbc_float_reads_as(out, a, bits)) return prec;
+		if (strtod(out, NULL) >= a) continue;
+		/* the next decimal up: add one in the last digit */
+		char *e = strchr(out, 'e');
+		int exp = atoi(e + 1);
+		char *p = e - 1;
+		for (;; p--) {
+			if (*p == '.') continue;
+			if (*p != '9') { (*p)++; break; }
+			*p = '0';
+			if (p == out) { *p = '1'; exp++; break; }
+		}
+		snprintf(e, size - (size_t)(e - out), "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
+		if (gbc_float_reads_as(out, a, bits)) return prec;
 	}
+	return maxp; /* not reached: maxp digits always read back */
+}
+
+/* Shortest digits that round-trip, as strconv's 'g' with precision -1,
+ * for a >= 0, at bits 64 or 32 */
+static int gbc_float_shortest(char *out, size_t size, double a, int bits) {
+	char digits[64];
+	int prec = gbc_float_digits(digits, sizeof digits, a, bits);
 	/* digits like "1.2345e+05" */
 	char *e = strchr(digits, 'e');
 	int exp = atoi(e + 1);
@@ -863,13 +899,37 @@ static int gbc_float_shortest(char *out, size_t size, double a) {
 		memcpy(out, digits, (size_t)ml);
 		return ml + snprintf(out + ml, size - (size_t)ml, "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
 	}
-	int dec = prec - 1 - exp;
-	if (dec < 0) dec = 0;
-	return snprintf(out, size, "%.*f", dec, a);
+	/* the digits in positional form, exactly (not %f of a, whose
+	 * rounding to the digits' precision may differ) */
+	char m[32];
+	int nd = 0;
+	for (char *q = digits; q < e; q++)
+		if (*q != '.') m[nd++] = *q;
+	int n = 0;
+	if (exp < 0) {
+		out[n++] = '0';
+		out[n++] = '.';
+		for (int i = 0; i < -exp - 1; i++) out[n++] = '0';
+		memcpy(out + n, m, (size_t)nd);
+		n += nd;
+	} else if (exp + 1 >= nd) {
+		memcpy(out + n, m, (size_t)nd);
+		n += nd;
+		for (int i = 0; i < exp + 1 - nd; i++) out[n++] = '0';
+	} else {
+		memcpy(out + n, m, (size_t)(exp + 1));
+		n += exp + 1;
+		out[n++] = '.';
+		memcpy(out + n, m + exp + 1, (size_t)(nd - exp - 1));
+		n += nd - exp - 1;
+	}
+	out[n] = 0;
+	return n;
 }
 
-/* Go's fmt.fmtFloat for %v %g %f %e %E %G */
-static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
+/* Go's fmt.fmtFloat for %v %g %f %e %E %G at bits 64 or 32 (a float32
+ * value held in v: shortest digits read back as float32) */
+static void gbc_fmt_floatn(gbc_buf *b, double v, const gbc_fmt *f, int bits) {
 	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : f->verb == 'F' ? 'f' : 'g';
 	bool upper = f->verb == 'E' || f->verb == 'G';
 	int prec = verb == 'g' ? -1 : 6;
@@ -881,7 +941,7 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 	num[0] = signbit(v) && !isnan(v) ? '-' : '+';
 	if (isnan(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "NaN");
 	else if (isinf(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "Inf");
-	else if (prec < 0) n = 1 + gbc_float_shortest(num + 1, sizeof num - 1, fabs(v));
+	else if (prec < 0) n = 1 + gbc_float_shortest(num + 1, sizeof num - 1, fabs(v), bits);
 	else {
 		char spec[8];
 		snprintf(spec, sizeof spec, "%%.*%c", verb);
@@ -934,6 +994,9 @@ static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) {
 	}
 	gbc_pad(b, num + 1, n - 1, f, true);
 }
+
+static void gbc_fmt_float(gbc_buf *b, double v, const gbc_fmt *f) { gbc_fmt_floatn(b, v, f, 64); }
+static void gbc_fmt_float32(gbc_buf *b, float v, const gbc_fmt *f) { gbc_fmt_floatn(b, v, f, 32); }
 
 /* Go's fmtComplex (docs/design/0053-complex-numbers.md decision 9):
  * (re+imi), each part formatted as a float with the directive's flags,

@@ -30,6 +30,7 @@ const (
 	Uint16
 	Uint32
 	Uint64
+	Float32 // docs/design/0056-float32.md
 	Float64
 	Complex128 // docs/design/0053-complex-numbers.md
 	String
@@ -393,6 +394,7 @@ var (
 	TUint16     = basic(Uint16)
 	TUint32     = basic(Uint32)
 	TUint64     = basic(Uint64)
+	TFloat32    = basic(Float32)
 	TFloat64    = basic(Float64)
 	TComplex128 = basic(Complex128)
 	TString     = basic(String)
@@ -711,6 +713,8 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "uint32"
 	case Uint64:
 		return "uint64"
+	case Float32:
+		return "float32"
 	case Float64:
 		return "float64"
 	case Complex128:
@@ -875,7 +879,7 @@ func IsUnsigned(t *Type) bool {
 }
 func IsFloat(t *Type) bool {
 	t = Under(t)
-	return t != nil && (t.Kind == Float64 || t.Kind == UntypedFloat)
+	return t != nil && (t.Kind == Float32 || t.Kind == Float64 || t.Kind == UntypedFloat)
 }
 
 // IsComplex reports whether t is complex128 or an untyped complex
@@ -944,7 +948,7 @@ func IsCopy(t *Type) bool {
 			return false
 		}
 		return IsCopy(t.Name.Underlying)
-	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float64, Complex128,
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex128,
 		UntypedInt, UntypedFloat, UntypedComplex, UntypedRune, UntypedBool:
 		return true
 	case Ref, View:

@@ -1,0 +1,11 @@
+0.1 0.3 0.10000000149011612 true 0.10000000149011612 true false
++Inf -Inf NaN -0 0.033333335 NaN false true
+true true true false true
+0.36428574
+7.35 7.35 F 7.35 float32 0.1 float64 0.1 other
+1 true +Inf 0 -0
+4.611686e+18 1.8446744e+19 1.6777216e+07 30 255 -100000000
+4 zero half
+1.3000001 0.1 0.3 NaN 0
+1.5 2 6.25 p
+0.1 0.100 3.000000e-01 0.3 float32 main.F     0.10|0.1     |-Inf

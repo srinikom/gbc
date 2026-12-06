@@ -718,11 +718,13 @@ func (c *checker) unary(e *ast.UnaryExpr, hint *Type) TV {
 			prec = uint(sizeOf(Under(x.Type)) * 8)
 		}
 		v := constant.UnaryOp(e.Op, x.Val, prec)
-		r := TV{Mode: Constant, Type: x.Type, Val: v}
-		if !IsUntyped(x.Type) && !c.representable(e, v, x.Type) {
-			return invalid
+		if !IsUntyped(x.Type) {
+			if !c.representable(e, v, x.Type) {
+				return invalid
+			}
+			v = roundConst(v, x.Type)
 		}
-		return r
+		return TV{Mode: Constant, Type: x.Type, Val: v}
 	}
 	return TV{Mode: Value, Type: x.Type}
 }
@@ -863,8 +865,11 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 		if IsInteger(t) && !IsUntyped(t) {
 			v = wrapConst(v, Under(t))
 		}
-		if !IsUntyped(t) && !c.representable(e, v, t) {
-			return invalid
+		if !IsUntyped(t) {
+			if !c.representable(e, v, t) {
+				return invalid
+			}
+			v = roundConst(v, t)
 		}
 		return TV{Mode: Constant, Type: t, Val: v}
 	}
@@ -987,6 +992,10 @@ func (c *checker) representable(e ast.Expr, v constant.Value, t *Type) bool {
 			return bad("truncated") // a nonzero imaginary part
 		}
 		f, _ := constant.Float64Val(fv)
+		if u.Kind == Float32 {
+			f32, _ := constant.Float32Val(fv) // rounded once, from the exact value
+			f = float64(f32)
+		}
 		if math.IsInf(f, 0) {
 			return bad("overflows")
 		}
@@ -1012,6 +1021,30 @@ func (c *checker) representable(e ast.Expr, v constant.Value, t *Type) bool {
 		return bad("type has no constants")
 	}
 	return true
+}
+
+// roundConst rounds the value of a constant of type t to t's precision
+// when t is a float or complex type, as go/types does: a typed float32
+// constant holds a float32 value, rounded once from the exact value
+// (docs/design/0056-float32.md decision 3). v is representable in t.
+func roundConst(v constant.Value, t *Type) constant.Value {
+	part := func(x constant.Value, k Kind) constant.Value {
+		if k == Float32 {
+			f, _ := constant.Float32Val(constant.ToFloat(x))
+			return constant.MakeFloat64(float64(f))
+		}
+		f, _ := constant.Float64Val(constant.ToFloat(x))
+		return constant.MakeFloat64(f)
+	}
+	switch u := Under(t); u.Kind {
+	case Float32, Float64:
+		return part(v, u.Kind)
+	case Complex128:
+		cv := constant.ToComplex(v)
+		re, im := part(constant.Real(cv), Float64), part(constant.Imag(cv), Float64)
+		return constant.BinaryOp(re, token.ADD, constant.MakeImag(im))
+	}
+	return v
 }
 
 // convert converts an untyped operand to type t (recording the new type), or
@@ -1062,6 +1095,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 		} else if IsComplex(u) {
 			tv.Val = constant.ToComplex(tv.Val)
 		}
+		tv.Val = roundConst(tv.Val, t)
 	}
 	tv.Type = t
 	c.setType(e, tv)

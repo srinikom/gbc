@@ -368,6 +368,7 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		if !c.representable(a, v, t) {
 			return invalid
 		}
+		v = roundConst(v, t)
 		c.info.Types[a] = TV{Mode: Constant, Type: t, Val: v}
 		return TV{Mode: Constant, Type: t, Val: v}
 	}
@@ -1413,6 +1414,10 @@ func (c *checker) complexBuiltin(e *ast.CallExpr) TV {
 	}
 	if !IsFloat(x.Type) {
 		c.errorf(e.Pos(), diag.Type, "invalid argument: arguments have type %s, expected floating-point", x.Type)
+		return invalid
+	}
+	if Under(x.Type).Kind == Float32 {
+		c.errorf(e.Pos(), diag.Unsupported, "complex of float32 values (complex64) is not supported by GBC yet (M88-float32-complex64 T5)")
 		return invalid
 	}
 	if x.Mode == Constant && y.Mode == Constant {

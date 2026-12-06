@@ -736,7 +736,7 @@ func (g *gen) id(t *types.Type) string {
 var basicC = map[types.Kind]string{
 	types.Bool: "bool", types.Int: "int64_t", types.Int8: "int8_t", types.Int16: "int16_t", types.Int32: "int32_t",
 	types.Int64: "int64_t", types.Uint: "uint64_t", types.Uint8: "uint8_t", types.Uint16: "uint16_t",
-	types.Uint32: "uint32_t", types.Uint64: "uint64_t", types.Float64: "double", types.String: "gbc_string",
+	types.Uint32: "uint32_t", types.Uint64: "uint64_t", types.Float32: "float", types.Float64: "double", types.String: "gbc_string",
 	types.Complex128: "gbc_complex128", types.UntypedComplex: "gbc_complex128",
 	types.UntypedBool: "bool", types.UntypedInt: "int64_t", types.UntypedRune: "int32_t", types.UntypedFloat: "double",
 	types.UntypedString: "gbc_string",
@@ -1730,6 +1730,13 @@ func (f *fgen) constant(v constant.Value, t *types.Type) string {
 		}
 		if types.IsFloat(t) {
 			fv, _ := constant.Float64Val(constant.ToFloat(v))
+			cty := "double"
+			if types.Under(t).Kind == types.Float32 {
+				// rounded once from the exact value; the double literal
+				// spells the float32 value exactly (0056 decision 3)
+				f32, _ := constant.Float32Val(constant.ToFloat(v))
+				fv, cty = float64(f32), "float"
+			}
 			if math.IsInf(fv, 0) || math.IsNaN(fv) {
 				return "(0.0/0.0)"
 			}
@@ -1737,7 +1744,7 @@ func (f *fgen) constant(v constant.Value, t *types.Type) string {
 			if !strings.ContainsAny(s, ".eE") {
 				s += ".0"
 			}
-			return fmt.Sprintf("((double)%s)", s)
+			return fmt.Sprintf("((%s)%s)", cty, s)
 		}
 		iv := constant.ToInt(v)
 		if types.IsUnsigned(t) {
@@ -2085,6 +2092,18 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 			op = ">"
 		}
 		acc := arg(0)
+		if types.IsFloat(r.Type) {
+			// Go's rules: a NaN argument makes the result NaN; min
+			// prefers -0 to 0 and max 0 to -0
+			sign := "!signbit(_b)"
+			if r.Name == "min" {
+				sign = "signbit(_b)"
+			}
+			for i := 1; i < len(r.Args); i++ {
+				acc = fmt.Sprintf("({ %s _a = %s, _b = %s; (_a != _a || _b != _b) ? (%s)(_a + _b) : (_b %s _a || (_b == _a && %s)) ? _b : _a; })", ct, acc, arg(i), ct, op, sign)
+			}
+			return acc
+		}
 		for i := 1; i < len(r.Args); i++ {
 			acc = fmt.Sprintf("({ %s _a = %s, _b = %s; _b %s _a ? _b : _a; })", ct, acc, arg(i), op)
 		}

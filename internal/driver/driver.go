@@ -370,7 +370,9 @@ func compileFlags(c *codegen.Output, opts BuildOptions) (string, []string) {
 	if opt == "" {
 		opt = "-O2"
 	}
-	flags := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-w"}
+	// -ffp-contract=off: no fused multiply-add, each float operation is
+	// rounded as Go rounds it (docs/design/0056-float32.md decision 2)
+	flags := []string{opt, "-std=gnu11", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-w"}
 	if opts.Debug {
 		flags = append(flags, "-g")
 	}

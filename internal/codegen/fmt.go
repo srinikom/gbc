@@ -69,6 +69,8 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 			return fmt.Sprintf("gbc_fmt_int_v(%s, (int64_t)%s, %v);", buf, v, types.IsUnsigned(u))
 		}
 		return fmt.Sprintf("gbc_fmt_int(%s, (int64_t)%s, %v, %s);", buf, v, types.IsUnsigned(u), fmtp)
+	case u.Kind == types.Float32:
+		return fmt.Sprintf("gbc_fmt_float32(%s, %s, %s);", buf, v, fmtp)
 	case types.IsFloat(u):
 		return fmt.Sprintf("gbc_fmt_float(%s, %s, %s);", buf, v, fmtp)
 	case types.IsComplex(u):

@@ -93,6 +93,8 @@ static inline double gbc_std_math_Hypot(double p, double q) { return hypot(p, q)
 static inline double gbc_std_math_Cbrt(double x) { return cbrt(x); }
 static inline uint64_t gbc_std_math_Float64bits(double f) { uint64_t b; memcpy(&b, &f, 8); return b; }
 static inline double gbc_std_math_Float64frombits(uint64_t b) { double f; memcpy(&f, &b, 8); return f; }
+static inline uint32_t gbc_std_math_Float32bits(float f) { uint32_t b; memcpy(&b, &f, 4); return b; }
+static inline float gbc_std_math_Float32frombits(uint32_t b) { float f; memcpy(&f, &b, 4); return f; }
 
 /* ---- strconv ---- */
 
@@ -101,14 +103,9 @@ static inline double gbc_std_math_Float64frombits(uint64_t b) { double f; memcpy
  * the decimal exponent of the first digit (v = 0.d * 10^(exp+1)). */
 static int gbc_std_shortest(double v, int bits, char *d, int *nd) {
 	char tmp[64];
-	int prec;
-	for (prec = 1; prec <= 17; prec++) {
-		snprintf(tmp, sizeof tmp, "%.*e", prec - 1, v);
-		if (bits == 32 ? (float)strtod(tmp, NULL) == (float)v : strtod(tmp, NULL) == v) break;
-	}
+	gbc_float_digits(tmp, sizeof tmp, fabs(v), bits == 32 ? 32 : 64);
 	int n = 0;
 	char *p = tmp;
-	if (*p == '-') p++;
 	for (; *p && *p != 'e'; p++)
 		if (*p != '.') d[n++] = *p;
 	d[n] = 0;
@@ -1187,7 +1184,7 @@ static uint64_t gbc_std_reflect_vUint(gbc_iface v) {
 	}
 	return *(const uint64_t *)v.data;
 }
-static inline double gbc_std_reflect_vFloat(gbc_iface v) { return *(const double *)v.data; }
+static inline double gbc_std_reflect_vFloat(gbc_iface v) { return v.vt->type->rt->size == 4 ? *(const float *)v.data : *(const double *)v.data; }
 static inline bool gbc_std_reflect_vBool(gbc_iface v) { return *(const bool *)v.data; }
 static inline gbc_string gbc_std_reflect_vString(gbc_iface v) { return gbc_str_clone((const gbc_string *)v.data); }
 /* Go's Value.IsZero */
@@ -1361,7 +1358,10 @@ static void gbc_std_encoding_json_wSetUint(gbc_iface v, uint64_t n) {
 	}
 	*(uint64_t *)v.data = n;
 }
-static inline void gbc_std_encoding_json_wSetFloat(gbc_iface v, double f) { *(double *)v.data = f; }
+static void gbc_std_encoding_json_wSetFloat(gbc_iface v, double f) {
+	if (gbc_jw_rt(v)->size == 4) *(float *)v.data = (float)f; /* a float32 */
+	else *(double *)v.data = f;
+}
 static inline void gbc_std_encoding_json_wSetBool(gbc_iface v, bool b) { *(bool *)v.data = b; }
 /* a string (moved in) */
 static void gbc_std_encoding_json_wSetString(gbc_iface v, gbc_string s) {
