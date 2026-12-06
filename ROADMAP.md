@@ -27,6 +27,9 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M83-debug-formats](plans/queued/M83-debug-formats.md): Object-file and debug-info readers. debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
 - [M84-os-runtime-extras](plans/queued/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls
 - [M85-out-of-scope-packages](plans/queued/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics
+- [M86-set-once-globals](plans/queued/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected
+- [M87-nilable-receivers](plans/queued/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver form, so Go code that calls methods on nil pointers keeps its behaviour; dereferences checked
+- [M88-float32-complex64](plans/queued/M88-float32-complex64.md): float32 and complex64. float32 as a Copy type (C float) with conversions, constants, fmt, strconv and math's float32 functions, then complex64 over it
 
 ## Done
 

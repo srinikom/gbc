@@ -28,6 +28,8 @@
 - 2026-12-05 (T6, implementer): the runtime's new rune helpers are gbc_runes_count/gbc_runes_decode/gbc_str_from_runes (gbc_rune_count already existed with another meaning); a borrowed string or slice converts through the borrow and copies.
 - 2026-12-05 (T7, implementer): wg.Add is removed only when it is provably matched (Add(1) right before the go statements it counts, or Add(n) right before a loop with exactly one top-level go per iteration and no break/continue/goto/return); every other Add of a rewritten WaitGroup is now rejected instead of silently dropped.
 - 2026-12-05 (human): waitgroup (0043 decision 7) → option (b), a counting WaitGroup shared through arc whose goroutines may not borrow; queued as M63-shared-waitgroup.
+- 2026-12-05 (human): global-mutation (0043 decision 3) → keep rejecting plain writes (as safe Rust), and queue checked one-time initialization (Rust's OnceLock): M86-set-once-globals.
+- 2026-12-05 (human): nil receivers (0043 decision 4) → nil-able receiver form, queued as M87-nilable-receivers; rejected until it ships.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

@@ -20,6 +20,7 @@
 - 2026-12-05 (T1, implementer): float32 and complex64 get a 'not supported by GBC' diagnostic (category unsupported) instead of 'undefined type', in GBC syntax and Go input.
 - 2026-12-05 (T5, implementer, plan change approved under delegation): Sinh, Cosh, Tanh, Asinh, Acosh, Atanh, Log1p, Expm1 lowered from Go's source instead of libm externs: libm's sinh(710) is finite where Go's is +Inf, and Go's Log1p/Expm1 are self-contained (bit-exact). Sincos is Sin(x), Cos(x).
 - 2026-12-05 (T5, implementer): the cmplx differential test compares finite results within 1e-12 relative to the larger of the part and the result's (or arguments') magnitude; libm's last-bit differences are amplified by math/cmplx (Tan(pi/2): 11 ulps; a part of Asin(-745+0.5i): ~230 ulps). Special values compared exactly.
+- 2026-12-05 (human): float32 and complex64 queued as M88-float32-complex64 (M69 shipped complex128 only).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
