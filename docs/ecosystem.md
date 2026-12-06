@@ -179,6 +179,51 @@ rejected: `types.Package.Scope` and similar getters returning a
 pointer field (`return p.scope`), which would move the box out of a
 borrow (a reference result, outside M87).
 
+## M64 re-run (reflect setters, 2026-12-05)
+
+M64 added `reflect.MutValue` (0057): the setters, `New`, `Zero`,
+`MakeSlice`, `MakeMap` and `Append`, and the translator rule that turns
+a Go `reflect.Value` that is set into a `MutValue` (0057 decision 9).
+Re-run of the reflect-blocked modules (`-run
+'TestEcosystem$/modules/github.com_(BurntSushi_toml|mitchellh_mapstructure|google_go-querystring)$'`,
+and the six modules whose tests were `blocked:reflect`, unchanged):
+
+| Package | Before | After |
+|---|---|---|
+| `BurntSushi/toml` and five of its packages | `blocked:reflect` | `blocked:reflect-setter` |
+| `mitchellh/mapstructure` | `blocked:reflect` | `blocked:reflect-setter` |
+| `google/go-querystring/query` | `blocked:reflect` | `blocked:reflect-setter` |
+
+`blocked:reflect-setter` (a new kind of TestEcosystem's blocker report)
+is a reflect setter shape the translator reports instead of
+translating. No missing setter or constructor blocks them any more; what
+does, by package (errors in the package, not its tests):
+
+* `mapstructure` (94 errors): the build-then-store pattern, a value made
+  by `reflect.New`/`MakeMap`/`MakeSlice`, filled through its own
+  `Value` and then stored with `Set` (28 "Set from a Value that is also
+  set", 24 "result is navigated and set", 6 constructors outside `Set`);
+  `SetMapIndex` with keys and elements that are `Value`s from elsewhere
+  (8); `Set` from a read-only `Value` (6, copies where Go shares);
+  helpers returning a settable `Value` (2); type constructors `MapOf`,
+  `SliceOf`, `ArrayOf` (8). Its tests: `reflect.DeepEqual` (about 40
+  uses) and borrowing-struct errors in `DecoderConfig`.
+* `go-querystring/query` (2): `reflect.New(t)` used read-only (an
+  encoder's zero value, `New(t).Interface().(Encoder)`) and, behind it,
+  `Type.Implements`.
+* `toml` (217 over 7 packages, the same errors in each): mostly
+  borrowing structs (the parser and its fields: 84), then reflect setter
+  shapes (`New` navigated and set 14, helpers `rvalue`/`indirect`
+  returning settable `Value`s 14, `SetMapIndex` arguments 7, a mixed
+  declaration 7, `Zero` outside `Set` 7, a `Value` made by a call and
+  set 7) and a mutated package-level cache.
+
+The next steps are a design question, not missing API: storing a
+constructor's value after filling it (an owned `any` lent to a
+`MutValue`, then moved into the target: Go keeps using the filled
+`Value` after `Set`, which shares) and settable `Value`s returned by
+helpers (a `MutValue` result tied to a parameter's lifetime).
+
 ## M86 re-run (set-once globals)
 
 Run of 2026-12-05, after M86 T1-T4 (docs/design/0055: package-level

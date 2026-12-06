@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M64-reflect-setters](plans/active/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation consumes or reborrows, setters drop the old value) for Set*, New, Zero, MakeSlice, MakeMap, SetMapIndex _(2/3 tasks done; approved 2026-12-05)_
+- [M64-reflect-setters](plans/active/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation consumes or reborrows, setters drop the old value) for Set*, New, Zero, MakeSlice, MakeMap, SetMapIndex _(3/3 tasks done; approved 2026-12-05)_
 - [M87-nilable-receivers](plans/active/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver (ref[T, nil]), so Go code that calls methods on nil pointers keeps its behaviour; every use through it must be dominated by the nil test (checked) _(3/3 tasks done; approved 2026-12-05)_
 - [M90-package-init-order](plans/active/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(5/5 tasks done; approved 2026-12-05)_
 

@@ -1002,6 +1002,18 @@ bytes. A program that links `reflect` pays for the data:
 `testdata/run/reflect_read.go` (13-field structs, maps, slices) is 163
 KB of text and 8.9 KB of data.
 
+M64 T1 (0057): each reflection descriptor gains four pointers (`vt`,
+`mdel`, `clone`, `ovt`; the clone thunk and owned table only when the
+program calls `MutValue.SetFrom`), and map types a delete thunk.
+Measured with `size` against main before M64 (497c705):
+`testdata/run/reflect_read.go` 169.8 KB text / 9.4 KB data before,
+172.2 KB / 10.4 KB after (the descriptors now also reference each
+type's `any` method table, so more of those tables are emitted);
+`bench/shapes.go`, which does not link `reflect`, is unchanged but for
+20 bytes of `#line` numbers (the runtime header grew).
+`testdata/run/reflect_setters.go` (the translated setter decoder) is
+182.3 KB text / 8.6 KB data.
+
 M42 T6: `log/slog` imports `encoding/json` (its JSON handler writes
 values of other types with `json.Marshal`), so every program using slog
 links json and reflect. A text-handler hello world (`slog.New(

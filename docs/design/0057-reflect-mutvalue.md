@@ -1,6 +1,9 @@
 # 0057 — Public reflect setters through an affine MutValue
 
-Status: accepted (delegated by the human, 2026-12-05). The human chose
+Status: implemented (M64, 2026-12-05: T1 the library and reflection
+data, T2 the translator rule; docs/ecosystem.md "M64 re-run" for what
+still blocks the corpus decoders); accepted (delegated by the human,
+2026-12-05). The human chose
 option (a) of 0038 amendment A4 (2026-12-05): an affine `MutValue`
 made from a mutable borrow; this document records the rest under the
 delegation. Plan: M64-reflect-setters. Builds on 0005 (interfaces and

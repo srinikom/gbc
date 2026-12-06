@@ -22,14 +22,14 @@ github.com/pmezard/go-difflib/difflib blocked:translate tests:blocked:reflect
 github.com/spf13/pflag blocked:translate tests:blocked:translate
 
 # github.com/BurntSushi/toml v1.6.0
-github.com/BurntSushi/toml blocked:reflect tests:blocked:reflect
-github.com/BurntSushi/toml/cmd/toml-test-decoder blocked:reflect tests:none
-github.com/BurntSushi/toml/cmd/toml-test-encoder blocked:reflect tests:none
-github.com/BurntSushi/toml/cmd/tomlv blocked:reflect tests:none
+github.com/BurntSushi/toml blocked:reflect-setter tests:blocked:reflect-setter
+github.com/BurntSushi/toml/cmd/toml-test-decoder blocked:reflect-setter tests:none
+github.com/BurntSushi/toml/cmd/toml-test-encoder blocked:reflect-setter tests:none
+github.com/BurntSushi/toml/cmd/tomlv blocked:reflect-setter tests:none
 github.com/BurntSushi/toml/internal ok tests:none
 github.com/BurntSushi/toml/internal/tag blocked:translate tests:none
-github.com/BurntSushi/toml/internal/toml-test blocked:reflect tests:none
-github.com/BurntSushi/toml/ossfuzz blocked:reflect tests:none
+github.com/BurntSushi/toml/internal/toml-test blocked:reflect-setter tests:none
+github.com/BurntSushi/toml/ossfuzz blocked:reflect-setter tests:none
 
 # gopkg.in/yaml.v3 v3.0.1
 gopkg.in/yaml.v3 blocked:borrowing-struct tests:blocked:borrowing-struct
@@ -95,7 +95,7 @@ golang.org/x/sync/singleflight blocked:translate tests:blocked:translate
 golang.org/x/sync/syncmap blocked:translate tests:blocked:translate
 
 # github.com/mitchellh/mapstructure v1.5.0
-github.com/mitchellh/mapstructure blocked:reflect tests:blocked:reflect
+github.com/mitchellh/mapstructure blocked:reflect-setter tests:blocked:reflect-setter
 
 # github.com/samber/lo v1.53.0
 github.com/samber/lo blocked:global-mutation tests:go-build-failed
@@ -120,4 +120,4 @@ github.com/go-logfmt/logfmt needs-hints tests:blocked:borrowing-struct
 github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:global-mutation
 
 # github.com/google/go-querystring v1.2.0
-github.com/google/go-querystring/query blocked:reflect tests:blocked:reflect
+github.com/google/go-querystring/query blocked:reflect-setter tests:blocked:reflect-setter

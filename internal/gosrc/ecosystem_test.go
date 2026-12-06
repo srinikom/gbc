@@ -171,6 +171,8 @@ var ecoKinds = []struct {
 	name string
 	re   *regexp.Regexp
 }{
+	// a reflect setter shape GBC's MutValue does not express (0057 decision 9)
+	{"reflect-setter", regexp.MustCompile(`cannot translate: (reflect\.(Value\.Set|Value\.SetMapIndex|\w+'s result|\w+ outside reflect\.Value\.Set|Append of a Value|ValueOf of a non-pointer)|settable and read-only reflect|a reflect\.Value made by this call|\w+ returns a reflect\.Value that is set)`)},
 	{"borrowing-struct", regexp.MustCompile(` borrows and cannot |literal leaves \w+ unset; a borrowing field|has no zero value \(var \w+\): set|has a zero value here \(var|is declared from another type|holds a \w+ by value in GBC|returns a \w+ by value in GBC`)},
 	{"fmt-interface", regexp.MustCompile(`cannot translate: printing `)},
 	{"nil-reference", regexp.MustCompile(`GBC references are never nil|mismatched types ref\[.*\] and untyped nil`)},
@@ -226,6 +228,8 @@ func TestEcoStatus(t *testing.T) {
 	for _, c := range []struct{ diags, want string }{
 		{"a.go:1:2: error[translate]: cannot translate: s is used after it was moved (at line 1); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 1 to copy here)", "needs-hints"},
 		{`m@v1/a.go:1:2: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which ...`, "blocked:reflect"},
+		{"a.go:1:2: error[translate]: cannot translate: reflect.New's result is navigated and set: in GBC it is an owned any", "blocked:reflect-setter"},
+		{"a.go:1:2: error[translate]: cannot translate: indirect returns a reflect.Value that is set: GBC's settable reflect.MutValue borrows its target", "blocked:reflect-setter"},
 		{"a.go:1:2: error[translate]: cannot translate: strings.Title is not provided by GBC's package strings (docs/design/0014-stdlib.md)", "blocked:stdlib:strings.Title"},
 		{"a.go:1:2: error[translate]: cannot translate: package unsafe is not supported: GBC has no unchecked pointer operations in safe code", "blocked:unsafe"},
 		{"a.go:1:2: error[translate]: cannot translate: cgo is not supported", "blocked:cgo"},
