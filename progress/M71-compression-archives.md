@@ -13,6 +13,7 @@
 - 2026-12-05 (T1): a stored error returned again (Go returns the same value each call) goes through dupErr: sentinels and typed errors are returned as themselves, another error is returned once and a same-message copy is kept (GBC errors cannot be cloned).
 - 2026-12-05 (T1): readers buffer their stream in an owned inBuf (bufio semantics, 4 KiB) or read one byte at a time when it is an io.ByteReader; writers buffer in an owned outBuf (bufio.Writer semantics).
 - 2026-12-05 (T1): translator findPlace skips struct-literal field keys (fixes `&w{ch: ch}` lowering to `clone(ch): ch`; fixture struct_key_clone).
+- 2026-12-05 (T2): fuzz harnesses read with a fixed 512-byte buffer instead of io.ReadAll: GBC's io.ReadAll reads 4096 bytes per Read and Go's 512 at first, so a reader that returns data with an error (bzip2 on a truncated block) gives each a different amount (an io difference, not bzip2's; reported, not fixed here).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -30,3 +31,6 @@
 
 ### Session: 2026-12-05, implementation T1
 - compress/lzw from Go 1.26.2: Reader/Writer state behind a mutex (shared Read/Write), owned stream with inBuf/outBuf, order enum for the read/write method values, copy within output as a loop, dupErr for sticky errors. Translator: modImporter falls back to type-checking stdlib/gosrc/<path> for a library import Go lacks (TestGoSrcOnlyImport); findPlace fix for field keys. TestStdDifferentialLZW equal to Go; FuzzLZW 65 s plain and sanitized; make sanitize ok. Drafted bzip2 (T2) and the flatecore decompressor and compressor (T3/T4) alongside.
+
+### Session: 2026-12-05/06, implementation T2 (with T3/T4 drafted alongside)
+- compress/bzip2 lowered from Go's source; TestStdDifferentialBzip2 equal to Go; FuzzBzip2 plain and sanitized. Rebased onto 4a7ab8e (M72) before committing: package-list conflicts resolved keeping both sides, ROADMAP regenerated, stdcov taken from main and regenerated at T4.

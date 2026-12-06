@@ -28,7 +28,16 @@ tasks:
       - "a differential test against Go decoding bzip2 streams produced by the bzip2 tool (embedded as hex: empty, small, multi-block, multi-stream, random data) and corrupt/truncated ones (Go's StructuralError messages)"
       - "a fuzz target against Go's bzip2, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/compress/bzip2 (Go 1.26.2; edits in its package comment: owned stream with inBuf, mutex-locked reader, preRLE as a length, trees by index, moveToFront copy as a loop, dupErr) lowered to stdlib/_src/compress/bzip2; after rebasing onto 4a7ab8e: go test ./stdlib/... ok (gbc/stdlib/lower 155.4s, TestLoweredCurrent; run with the flate packages of T3/T4 also present)"
+      - "TestStdDifferentialBzip2 (internal/driver/stdlib_godiff_bzip2_test.go): streams made by libbzip2 (Python's bz2, the library behind the bzip2 tool) embedded as hex: empty, short, runs, random, zeros, two blocks at block size 1, two concatenated streams; read sizes 1/100/65536, a non-ByteReader source, truncated and corrupted copies, trailing junk/header (StructuralError messages, io.ErrUnexpectedEOF): output equal to Go's (139 lines); go test ./internal/driver: ok"
+      - "FuzzBzip2: go test -run '^$' -fuzz FuzzBzip2 -fuzztime 65s ./internal/driver: PASS (51509 execs); with GBC_SANITIZE=1, -fuzztime 180s (baseline took ~2 min): PASS (25747 execs). The first run found a harness difference (GBC's io.ReadAll reads 4096 bytes per Read, Go's 512 at first), kept as seed testdata/fuzz/FuzzBzip2/4ac2399f33610478; both sides now read 512 bytes at a time"
+      - "make sanitize RUN='TestStdDifferential(LZW|Bzip2|FlateReader|FlateWriter)|FuzzLZW|FuzzBzip2|FuzzFlate': ok (62.7s)"
+      - "gofmt -l, go vet ./..., go run ./scripts/genroadmap -check: clean; go test ./internal/translate: ok; docs/stdlib-coverage.md regenerated in the T4 commit; full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T2 (this commit)"
   - id: T3
     description: "compress/internal/flatecore decompressor (hand port of Go's inflate.go and dict_decoder.go: table selector, immutable fixed table, bit reader split from the tables, offsets from readFlush) and compress/flate's NewReader, NewReaderDict, Resetter, errors"
     deps: [T1]

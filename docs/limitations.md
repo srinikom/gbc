@@ -727,7 +727,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   and lock it per call. Constructors that Go declares with an
   interface result take ownership of their stream, since a GBC
   interface value cannot hold a borrowed one: `lzw.NewReader`,
-  `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`). Pass a value
+  `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`), `bzip2.NewReader`. Pass a value
   the reader or writer can own (`bytes.NewReader(b)`,
   `strings.NewReader(s)`, a file or a writer of your own); `&buf` is
   a translate error ("an owned interface value cannot be made from a
@@ -743,7 +743,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   sentinels and typed errors; another error (from the underlying
   stream) is returned itself once, then as an error with the same
   message. `lzw` (T1) is Go's otherwise; its writer's output and
-  underlying write calls are Go's.
+  underlying write calls are Go's. `bzip2` (T2) is Go's otherwise.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

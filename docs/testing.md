@@ -438,6 +438,13 @@ README.md §Testing and `make help`. Fixture conventions:
   ./internal/driver -run '^$' -fuzz FuzzLZW` (also with
   `GBC_SANITIZE=1`). `TestGoSrcOnlyImport` (internal/translate): a
   GBC-only library package imported by a lowered one.
+  `TestStdDifferentialBzip2` (T2): compress/bzip2 decoding libbzip2
+  streams (empty, short, runs, random, zeros, two blocks, two
+  concatenated streams) in reads of several sizes and from a source
+  that is not an `io.ByteReader`, truncated and corrupted copies and
+  trailing data (Go's `StructuralError` messages and
+  `io.ErrUnexpectedEOF`). `FuzzBzip2`: arbitrary streams, output and
+  error equal Go's (also with `GBC_SANITIZE=1`).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
