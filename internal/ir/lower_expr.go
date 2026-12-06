@@ -654,7 +654,15 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
 		return &Call{Func: ci.Func, Args: append(ops, args...), Self: len(ops)}
 	case types.CallValue:
-		callee := b.placeOrTemp(e.Fun)
+		var callee Place
+		if b.mapEntryCall(e.Fun) {
+			// m[k](x): the entry is borrowed mutably for the call (calling
+			// a closure may update its captures; 0066 decision 7); a
+			// missing key panics, as Go's nil function call does
+			callee = b.placeOrTempM(e.Fun, pmMut)
+		} else {
+			callee = b.placeOrTemp(e.Fun)
+		}
 		args := b.lowerArgs(e, ci.Sig.Params, ci.Sig.Variadic, ci.Spread)
 		return &CallValue{Callee: callee, Args: args, Sig: ci.Sig, Pos: e.Pos(), Shared: b.sharedCall(e.Fun)}
 	case types.CallIface:
@@ -965,4 +973,18 @@ func (b *builder) spreadSource(e *ast.CallExpr) (Operand, bool) {
 		return b.readDeref(cl.Args[0]), true
 	}
 	return b.readDeref(e.Args[1]), false
+}
+
+// mapEntryCall reports whether the called function value e is a map
+// entry m[k] that is not shared-callable.
+func (b *builder) mapEntryCall(e ast.Expr) bool {
+	ix, ok := types.Unparen(e).(*ast.IndexExpr)
+	if !ok || b.sharedCall(e) {
+		return false
+	}
+	t := b.info.TypeOf(ix.X)
+	for t != nil && (t.Kind == types.Ref || t.Kind == types.MutRef) {
+		t = t.Elem
+	}
+	return t != nil && types.Under(t) != nil && types.Under(t).Kind == types.Map
 }

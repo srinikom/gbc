@@ -447,17 +447,28 @@ func (t *translator) matchPlace(pos token.Pos, name string) ast.Expr {
 	if stmt == nil {
 		return nil
 	}
-	var best ast.Expr
+	// a place not cloned yet first: the statement may move two
+	// (pair := [2]V{vs[0], vs[1]}, both reported at the literal; 0066
+	// decision 8)
+	var best, fresh ast.Expr
 	ast.Inspect(stmt, func(n ast.Node) bool {
 		switch e := n.(type) {
 		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
 			ex := e.(ast.Expr)
-			if (placeMatches(t.srcOf(ex), name) || t.guardedPlace(ex, name)) && (best == nil || ex.Pos() >= pos && best.Pos() < pos) {
-				best = ex
+			if placeMatches(t.srcOf(ex), name) || t.guardedPlace(ex, name) {
+				if best == nil || ex.Pos() >= pos && best.Pos() < pos {
+					best = ex
+				}
+				if !t.clones[ex] && (fresh == nil || ex.Pos() >= pos && fresh.Pos() < pos) {
+					fresh = ex
+				}
 			}
 		}
 		return true
 	})
+	if fresh != nil {
+		return fresh
+	}
 	return best
 }
 

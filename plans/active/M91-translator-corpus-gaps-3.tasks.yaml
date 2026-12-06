@@ -133,7 +133,17 @@ tasks:
       - "run fixture (gocompat): a map of counters closures called twice, a missing key panics as Go; a Group.Go(f) running f in a goroutine; [2]V{vs[0], vs[1]} under //gbc:clone"
       - "fail fixture: calling m[k] while another borrow of m is live is a borrow error; a goroutine-captured parameter used after the go statement is a use after move"
       - "make sanitize and make tsan on the run fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "ir/lower_expr.go mapEntryCall: m[k](x) of a map entry that is not shared-callable borrows the entry mutably for the call (mutable lookup; the map's other borrows conflict as before)"
+      - "translate/generate.go goCapturedParam: a function parameter used by a go statement's literal outside a loop is an owning closure *func(...) (its declared type), and a function literal passed for it is &func...; in a loop the existing sync-parameter rule applies (testdata/run/sync_callbacks unchanged)"
+      - "translate/repair.go matchPlace: with several places of the reported name in one statement, the one not cloned yet is cloned next, so //gbc:clone above [2]V{vs[0], vs[1]} clones both"
+      - "run fixtures (gocompat): testdata/run/map_closure_call.go (a local map of counter closures called twice in one statement, closures returned in a map), testdata/run/go_func_param.go (Group.Go(f) running f in a goroutine with a WaitGroup, run(f, done) sending f's result, [2]V{vs[0], vs[1]} under //gbc:clone); PASS; GBC_SANITIZE=1 and GBC_SANITIZE=thread setarch -R (make tsan) on both ok"
+      - "fail fixtures: testdata/fail/map_closure_call.go (m[k]() inside a range over m: 'cannot borrow m as mutable because it is also borrowed as shared'), testdata/fail/go_func_param.go (f called after the go statement captured it: 'f is used after it was moved'); PASS"
+      - "not done: a missing key's call panics in GBC's mutable lookup (Go: nil function call); no fixture compares the two messages. errgroup's 'var g Group' with goroutines sharing g still needs arc[Group] at the declaration (g := &Group{} works); errgroup's sync.Once is not provided"
+      - "go test ./internal/translate ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok (435 s); stdlib re-lowered; gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T11
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem), docs/ecosystem.md 'M91 re-run' (error lines before/after per bug-list row, packages moved); make stdcov refreshed; docs/limitations.md, docs/testing.md counts; 0066 Status: implemented"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]

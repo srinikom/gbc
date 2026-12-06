@@ -1245,6 +1245,16 @@ func (t *translator) owningFuncType(ft *ast.FuncType) bool {
 		fl, _ := t.parent[p].(*ast.FieldList)
 		switch q := t.parent[fl].(type) {
 		case *ast.FuncType:
+			if q.Params == fl {
+				// a function parameter a goroutine's literal captures
+				// is owned: the goroutine may outlive the call (0066
+				// decision 7, errgroup's Go(f))
+				for _, id := range p.Names {
+					if v, _ := t.info.Defs[id].(*types.Var); v != nil && t.goCapturedParam(v) {
+						return true
+					}
+				}
+			}
 			return q.Results == fl
 		case *ast.StructType:
 			return true
@@ -1297,6 +1307,14 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 		}
 		if lit, ok := e.(*ast.FuncLit); ok && t.parallelRuns[lit] == p {
 			return true // T.RunOwned's owning closure (parallel.go)
+		}
+		// a parameter a goroutine captures owns its closure (0066
+		// decision 7)
+		if fn := t.calleeFunc(p); fn != nil && t.funcs[fn] != nil {
+			sig := fn.Type().(*types.Signature)
+			if i := argIndex(p, e); i >= 0 && i < sig.Params().Len() && t.goCapturedParam(sig.Params().At(i)) {
+				return true
+			}
 		}
 		// a standard-library parameter of type *func(...) owns its
 		// closure (time.AfterFunc, context.AfterFunc)
@@ -1524,4 +1542,38 @@ func (t *translator) copiesElems(ty types.Type) bool {
 		return isCopy(u.Elem())
 	}
 	return false
+}
+
+// goCapturedParam reports whether v is a parameter of function type
+// that a function literal started by a go statement outside a loop uses
+// (go func() { ... v() ... }()): it becomes an owning closure *func(...), which the
+// literal moves into the goroutine (0066 decision 7).
+func (t *translator) goCapturedParam(v *types.Var) bool {
+	if t.goParams == nil {
+		t.goParams = map[*types.Var]bool{}
+		for _, f := range t.files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				g, ok := n.(*ast.GoStmt)
+				if !ok {
+					return true
+				}
+				lit, ok := unparen(g.Call.Fun).(*ast.FuncLit)
+				if !ok || t.inLoop(g) {
+					return true // in a loop: several goroutines share it (a sync parameter)
+				}
+				ast.Inspect(lit.Body, func(m ast.Node) bool {
+					if id, ok := m.(*ast.Ident); ok {
+						if u, _ := t.info.Uses[id].(*types.Var); u != nil && t.isParam(u) {
+							if _, fn := u.Type().Underlying().(*types.Signature); fn && u.Pos() < lit.Pos() {
+								t.goParams[u] = true
+							}
+						}
+					}
+					return true
+				})
+				return true
+			})
+		}
+	}
+	return t.goParams[v]
 }

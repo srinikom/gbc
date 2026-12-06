@@ -338,6 +338,7 @@ func translateOnce(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Optio
 }
 
 type translator struct {
+	goParams map[*types.Var]bool // function parameters captured by goroutines (goCapturedParam)
 	// offsetPlan: the rewrite of self-referential slice fields this
 	// translation's sources need; offsets: the rewrite the translated
 	// sources came from, to map positions back (offsetfields.go)
