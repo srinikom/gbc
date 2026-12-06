@@ -15,7 +15,10 @@ import (
 // source includes only these headers, and the linked binary has no
 // garbage-collector or Go runtime symbols.
 func TestNoGCDependencies(t *testing.T) {
-	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "gbcsyntax/run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "gbcsyntax/run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go", "run/exec_commands.go", "run/signal_notify.go", "run/net_echo.go"} {
+	for _, prog := range []string{"run/boxes.go", "run/conc_channels.go", "gbcsyntax/run/sync_mutex.go", "run/shared.go", "pkgs/run/globals", "run/std_math.go", "run/std_strings.go", "run/std_strconv.go", "run/std_sort.go", "run/std_unicode.go", "run/std_os.go", "gbcsyntax/run/std_bufio.go", "run/sched_sleep.go", "run/os_files.go", "run/exec_commands.go", "run/signal_notify.go", "run/net_echo.go",
+		// crypto/rand (M72 T5): getrandom(2) through syscall(2), already
+		// allowed for the scheduler; no new symbol or header
+		"run/crypto_rand.go"} {
 		t.Run(prog, func(t *testing.T) { checkGCFree(t, prog) })
 	}
 }

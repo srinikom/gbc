@@ -78,7 +78,16 @@ tasks:
       - "TestNoGCDependencies covers a crypto/rand program (no new dynamic symbol)"
       - "Int/Prime report the unsupported diagnostic naming math/big"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "TestStdDifferentialCryptoRand (internal/driver/stdlib_godiff_cryptorand_test.go): lengths 0, 1, 31, 32, 33, 4096, 1<<20 through rand.Read, io.ReadFull(rand.Reader) and rand.Reader.Read: right counts, nil errors, reads differing and not all zero (n >= 31); 64 KiB containing every byte value; Text: 26 characters of the base32 alphabet, two calls differ; 4 goroutines reading Reader; cipher.NewGCMWithRandomNonce (NonceSize 0, Overhead 28, distinct seals, Open round trip, short and tampered input, non-empty nonce panic, non-AES error): output equal to go run's, PASS"
+      - "TestNoGCDependencies/run/crypto_rand.go: PASS (getrandom through syscall(2), already allowed; no new symbol or header); testdata/run/crypto_rand.go is gocompat (TestGoCompat/crypto_rand PASS)"
+      - "Int/Prime: not declarable without math/big's types; testdata/fail/crypto_rand_int.go expects the unsupported diagnostics naming math/big ('cannot find package \"math/big\"') and 'rand.Int is not provided by GBC's package crypto/rand': PASS"
+      - "make sanitize RUN='TestStdDifferentialCryptoRand|TestRunFixtures/crypto_rand|TestStdDifferentialCiphers': ok (35 s)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent: ok; go test ./internal/translate -run 'Std|Summary|Lowered': ok; go test ./internal/driver -run 'TestNoGCDependencies|TestRunFixtures/std|TestFailFixtures|TestGoCompat/crypto': ok; gofmt and go vet clean"
+      - "full make check: coordinator, on merge"
   - id: T6
     description: "Fuzzing, fixtures, docs, performance, ecosystem: fuzz targets for hashes and ciphers (>= 60 s each), gocompat run fixtures, make stdcov, docs/limitations.md, gbc_vs_go §10, docs/testing.md counts, docs/performance.md (sha256, sha512, aes-ctr, aes-gcm throughput vs Go), corpus packages blocked on crypto re-run"
     deps: [T2, T3, T4, T5]

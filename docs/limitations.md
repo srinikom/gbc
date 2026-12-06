@@ -484,7 +484,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `cipher.Block` it is given (one Block per mode); AES and GCM are Go's
   generic code (no AES-NI, not constant time, as Go's generic AES);
   `StreamWriter.Close` is on `*StreamWriter`;
-  `NewGCMWithRandomNonce` is not provided yet (M72 T5).
+  `crypto/rand` (M72 T5) reads getrandom(2) directly (Go: its DRBG
+  seeded from it), panics if the kernel cannot provide bytes (Go: a
+  fatal error; no /dev/urandom fallback for Linux before 3.17), and
+  `rand.Reader` cannot be replaced; `rand.Int` and `rand.Prime` are
+  not provided until math/big (M73).
   Internal library packages (M67, 0014 amendment of 2026-12-05):
   GBC's library has no FIPS 140-3 mode and no BoringCrypto, ever:
   `crypto/internal/fips140.Enabled` and `boring.Enabled` are false,

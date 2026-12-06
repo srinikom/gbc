@@ -95,7 +95,8 @@ constant-time code.
    give the same output; GBC ports only Go's generic GHASH from
    `aes/gcm`); AES-CTR keeps Go's `crypto/aes` panic messages.
    `cipher.StreamWriter.Close` has a pointer receiver (closing mutates
-   the Writer). `NewGCMWithRandomNonce` needs crypto/rand (T5).
+   the Writer). `NewGCMWithRandomNonce` draws its nonces from
+   `crypto/internal/sysrand` (T5).
 
 4. **Constant time.** Go's `crypto/internal/constanttime` relies on a
    compiler intrinsic (`boolToUint8`, SETcc/CMOV). GBC has none: its
@@ -121,8 +122,11 @@ constant-time code.
    ..."), where Go crashes irrecoverably (a GBC panic still runs
    deferred cleanup). `Reader` is a value of an unexported type whose
    `Read` is the same. `Text` is provided. `Int` and `Prime` need
-   `math/big` (M73) and are `//gbc:unsupported` until it lands. No
-   DRBG: FIPS mode is never on.
+   `math/big` (M73) and are not provided until it lands (as
+   implemented, T5: they cannot be declared without math/big's types,
+   so a program using them is rejected at its math/big import and at
+   the call, `testdata/fail/crypto_rand_int.go`). No DRBG: FIPS mode
+   is never on.
 
 6. **`crypto.RegisterHash`** writes a package-level table during other
    packages' `init`: an init-only registry (M90). Until M90's

@@ -7,9 +7,11 @@
 package cipher
 
 import (
+	"crypto/internal/fips140/aes"
 	"crypto/internal/fips140/aes/gcm"
 	"crypto/internal/fips140/alias"
 	"crypto/internal/fips140only"
+	"crypto/internal/sysrand"
 	"crypto/subtle"
 	"errors"
 	"internal/byteorder"
@@ -72,11 +74,55 @@ func newGCM(cipher Block, nonceSize, tagSize int) (AEAD, error) {
 }
 
 // NewGCMWithRandomNonce returns the given cipher wrapped in Galois Counter
-// Mode, with randomly-generated nonces: since M72 T5, with crypto/rand.
+// Mode, with randomly-generated nonces. The cipher must have been created
+// by [crypto/aes.NewCipher].
 //
-//gbc:unsupported "cipher.NewGCMWithRandomNonce needs crypto/rand (M72 T5)"
-func NewGCMWithRandomNonce(cipher ref[Block]) (AEAD, error) {
-	panic("NewGCMWithRandomNonce is //gbc:unsupported: cipher.NewGCMWithRandomNonce needs crypto/rand (M72 T5)")
+// It generates a random 96-bit nonce, which is prepended to the ciphertext by Seal,
+// and is extracted from the ciphertext by Open. The NonceSize of the AEAD is zero,
+// while the Overhead is 28 bytes (the combination of nonce size and tag size).
+//
+// A given key MUST NOT be used to encrypt more than 2^32 messages, to limit the
+// risk of a random nonce collision to negligible levels.
+//
+// GBC (M72 T5): the nonce comes from crypto/internal/sysrand (getrandom(2)).
+func NewGCMWithRandomNonce(cipher Block) (AEAD, error) {
+	if _, ok := cipher.(aes.Block); !ok {
+		return nil, errors.New("cipher: NewGCMWithRandomNonce requires aes.Block")
+	}
+	return &gcmWithRandomNonce{g: &gcmFallback{cipher: cipher, nonceSize: gcmStandardNonceSize, tagSize: gcmTagSize}}, nil
+}
+
+type gcmWithRandomNonce struct {
+	g *gcmFallback
+}
+
+func (g ref[gcmWithRandomNonce]) NonceSize() int {
+	return 0
+}
+
+func (g ref[gcmWithRandomNonce]) Overhead() int {
+	return gcmStandardNonceSize + gcmTagSize
+}
+
+//gbc:param dst=own
+func (g ref[gcmWithRandomNonce]) Seal(dst []byte, nonce view[byte], plaintext view[byte], additionalData view[byte]) []byte {
+	if len(nonce) != 0 {
+		panic("crypto/cipher: non-empty nonce passed to GCMWithRandomNonce")
+	}
+	var n [gcmStandardNonceSize]byte
+	sysrand.Read(mut(n[:]))
+	return g.g.Seal(append(dst, n[:]...), n[:], plaintext, additionalData)
+}
+
+//gbc:param dst=own
+func (g ref[gcmWithRandomNonce]) Open(dst []byte, nonce view[byte], ciphertext view[byte], additionalData view[byte]) ([]byte, error) {
+	if len(nonce) != 0 {
+		panic("crypto/cipher: non-empty nonce passed to GCMWithRandomNonce")
+	}
+	if len(ciphertext) < gcmStandardNonceSize+gcmTagSize {
+		return nil, errOpen
+	}
+	return g.g.Open(dst, ciphertext[:gcmStandardNonceSize], ciphertext[gcmStandardNonceSize:], additionalData)
 }
 
 // gcmFallback is Go's generic GCM over a Block (GBC: for every cipher).

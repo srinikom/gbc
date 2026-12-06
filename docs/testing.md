@@ -79,7 +79,9 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 196 programs (M72 added `crypto_cipher` (gocompat: the accepted
+* `testdata/run/` — 197 programs (M72 added `crypto_rand` (gocompat: random tokens,
+  `rand.Text`, a random-nonce AES-GCM round trip; also in
+  `TestNoGCDependencies`) and `crypto_cipher` (gocompat: the accepted
   two-buffer forms of crypto/cipher, AES, 3DES and RC4); M89 added `const_order`,
   `shift_context`, `assert_borrowed`, `clone_guarded_return`,
   `global_call_read`, `named_func_types` and `struct_equality`, all
@@ -494,8 +496,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 100 programs in Go, 443 `// ERROR category "message"`
-  annotations (M72 added `crypto_inplace` (the in-place `Encrypt`,
+* `testdata/fail/` — 101 programs in Go, 445 `// ERROR category "message"`
+  annotations (M72 added `crypto_rand_int` (`rand.Int` without
+  math/big), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)
   and `crypto_open_inplace` (`Open(ct[:0], ...)`); M89 added `assert_borrowed`, `assert_borrowed_copy` and
   `clone_guarded_return`, 4 annotations; M85 added `out_of_scope_packages` (ten packages rejected

@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). Next: T5 (crypto/rand; also NewGCMWithRandomNonce).
+- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T5 done (crypto/rand over getrandom, NewGCMWithRandomNonce). Next: T6 (fuzz, fixtures, docs, perf, ecosystem), then T7 (registry; see Plan change requests).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): constant time — constanttime rewritten with arithmetic only; machine-code check for constanttime and crypto/subtle; no promise beyond (0062 decision 4).
@@ -21,6 +21,7 @@
 - 2026-12-05 (T4): every cipher, AES included, runs Go's generic mode code over the Block interface (same output); Go's AES-specific CBC/CTR/GCM are not ported (copying a borrowed *aes.Block into a struct gives "invalid indirect" in the translator, see Bugs); internal aes/gcm keeps only GHASH. AES-CTR keeps crypto/aes's panic messages.
 - 2026-12-05 (T4): cipher.StreamWriter.Close is on *StreamWriter (//gbc:recv mut) and closes through a helper taking the Writer `mut` (a type switch on a mutable interface reference lends the closer mutable); StreamReader.Read decrypts from a copy of the bytes read.
 - 2026-12-05 (T4): NewGCMWithRandomNonce is //gbc:unsupported until T5 (it needs random nonces); T5 provides it.
+- 2026-12-05 (T5): rand.Int and rand.Prime are absent rather than //gbc:unsupported (their signatures need math/big); rand.Reader is a read-only global; sysrand.Read panics on getrandom failure.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -54,3 +55,7 @@
 
 ### Session 5: 2026-12-05, implementation (T4)
 - T4: crypto/cipher (CBC, CTR, OFB, CFB, GCM, StreamReader/Writer), crypto/aes, crypto/des, crypto/rc4, internal aes Block and GHASH; TestStdDifferentialCiphers, fail fixtures crypto_inplace and crypto_open_inplace, run fixture crypto_cipher (gocompat).
+
+### Session 6: 2026-12-05, implementation (T5)
+- The crypto/rand test first overwrote M41's stdlib_godiff_rand_test.go (math/rand); restored before committing, the new test is stdlib_godiff_cryptorand_test.go and both pass under sanitize (24 s).
+- T5: crypto/internal/sysrand (getrandom extern from T1), crypto/rand (Read, Reader, Text), cipher.NewGCMWithRandomNonce; TestStdDifferentialCryptoRand, run/crypto_rand (gocompat, GC-free), fail/crypto_rand_int.
