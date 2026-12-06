@@ -44,7 +44,7 @@ type set, `comparable` or `copyable` is a *constraint*: it cannot be the
 type of a variable, field or parameter (`cannot use Number as a type`).
 
 `cmp` (new stdlib package) provides `Ordered` (the integer types, float64
-and string — GBC has no float32), `Less` and `Compare`.
+and string; float32 since M88, 0056), `Less` and `Compare`.
 
 ### Type arguments
 
