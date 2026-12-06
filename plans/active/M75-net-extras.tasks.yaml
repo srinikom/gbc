@@ -46,7 +46,15 @@ tasks:
       - "mail lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: messages with folded headers and bodies, addresses (quoted, encoded words, groups, comments, invalid), dates in every accepted layout and invalid ones"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/mail/message.go (Go 1.26.2; edits in the package comment: ReadMessage reads the body into memory, the word decoder is a parameter of the address parser's methods, debug prints of errors removed) lowered to stdlib/_src/net/mail; mime.WordDecoder, mail.Address and mail.Message boxed in the translator (stdBoxed) so Go's pointers stay pointers; go test ./stdlib/lower -run TestLoweredCurrent -timeout 60m: ok (1649.7s, the run cited by T2, with net/mail registered); go test ./internal/translate: run on the T4 tree (see T4's evidence)"
+      - "TestStdDifferentialMail (internal/driver/stdlib_godiff_mail_test.go): 11 messages (folded headers, bodies, no body, empty, malformed), 34 addresses (quoted, encoded words in known and unknown charsets, comments, domain literals, groups, invalid), 11 address lists, AddressParser with and without a CharsetReader, Address.String quoting, 17 dates in every layout and invalid ones: output equal to Go's; ok (14.2s)"
+      - "make sanitize RUN='TestStdDifferentialTextproto|TestStdDifferentialMail|FuzzTextproto|TestFailFixtures/net_textproto|TestGBCSyntaxRunFixtures/std_bufio_field': ok (63.0s)"
+      - "make fmt-check, go vet ./..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M75-net-extras/T3 (this commit)"
   - id: T4
     description: "mime/multipart: Reader[a] borrowing its source, NextPart/NextRawPart returning parts that own their bytes, Part (FormName, FileName, Header, Read, Close), ReadForm in memory with Go's limits and errors, Form/FileHeader.Open; Writer[a] borrowing its stream with buffered part writers (0069 decisions 3, 4)"
     deps: [T2]

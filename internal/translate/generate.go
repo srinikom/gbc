@@ -290,6 +290,11 @@ var stdBoxed = map[string]bool{
 	"os/user.User":             true, // Current, Lookup, LookupId (M84)
 	"os/user.Group":            true, // LookupGroup, LookupGroupId
 	"log/syslog.Writer":        true, // New, Dial (M84)
+
+	// M75
+	"mime.WordDecoder": true, // mail.AddressParser.WordDecoder
+	"net/mail.Address": true, // ParseAddress, ParseAddressList
+	"net/mail.Message": true, // ReadMessage
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

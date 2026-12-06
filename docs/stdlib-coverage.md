@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 103 of Go's 176 public packages (98 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1743 of 2657 (66%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 63.
+* Packages: GBC provides 104 of Go's 176 public packages (99 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1753 of 2667 (66%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 62.
 
 ## Lowered packages
 
@@ -78,6 +78,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `net` | 44 / 205 | 21% | 12 / 36 | 8 |
 | `net/http` | 45 / 150 | 30% | 8 / 30 | 0 |
+| `net/mail` | 10 / 10 | 100% | 4 / 4 | 0 |
 | `net/netip` | 77 / 77 | 100% | 3 / 3 | 0 |
 | `net/textproto` | 28 / 33 | 85% | 6 / 7 | 0 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
@@ -145,7 +146,7 @@ Members of provided packages:
 
 ## Not provided
 
-63 packages:
+62 packages:
 
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
@@ -158,7 +159,7 @@ Members of provided packages:
 * `index/suffixarray`
 * `math/big`
 * `mime/multipart`
-* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/mail`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`
+* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`
 * `text/template/parse`
 

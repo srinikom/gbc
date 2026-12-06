@@ -602,6 +602,13 @@ README.md §Testing and `make help`. Fixture conventions:
   `textproto.NewReader` took it, a `textproto.Reader` outliving its
   source. `gbcsyntax/run/std_bufio_field`: another package's borrowing
   struct as a field (`bufio.Reader[a]`).
+  `TestStdDifferentialMail` (T3, `stdlib_godiff_mail_test.go`):
+  `ReadMessage` over well-formed, folded, body-less, empty and
+  malformed messages (headers, bodies, `Get`, `Date`, `AddressList`);
+  34 single addresses (quoted and encoded names in known and unknown
+  charsets, comments, domain literals, groups, malformed forms), 11
+  address lists, an `AddressParser` with a `CharsetReader` and one
+  without, `Address.String` quoting, 17 dates.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

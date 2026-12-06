@@ -2,8 +2,8 @@
 
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
-docs/design/0069-net-extras.md). T1 (net/netip) and T2 (net/textproto)
-done; T3 (net/mail) next.
+docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto) and
+T3 (net/mail) done; T4 (mime/multipart) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -16,6 +16,7 @@ done; T3 (net/mail) next.
 - 2026-12-06 (T2): textproto.Reader[a]/Writer[a] are GBC syntax holding a bufio.Reader[a]/bufio.Writer[a] field; the reading logic stays Go source as functions over *bufio.Reader, called with mut(r.R).
 - 2026-12-06 (T2): DotReader reads the dot-encoded block when it is called (an owned io.Reader); Writer.DotWriter is not provided (its writer would have to borrow the Writer, a borrowing struct; docs/limitations.md). See Plan change requests.
 - 2026-12-06 (T2): bufio gains Go's ReadSlice, ReadLine, ReadBytes and Discard on Reader[a]; the checker accepts pkg.Borrowing[a] (another package's borrowing struct instantiated with a lifetime).
+- 2026-12-06 (T3): mail.ReadMessage reads the body into memory (Message.Body owns it); the address parser takes the mime.WordDecoder as a parameter (Go keeps a possibly nil pointer in the parser); mime.WordDecoder, mail.Address and mail.Message are boxed by the translator so Go's *T stay pointers.
 - 2026-12-06 (T1): translator: outermostPlaceAt skips a composite literal's type name (T{f: g}, g moved out of a package-level variable, was repaired to clone(T){f: g}); the diagnostic now names the variable.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -32,3 +33,4 @@ done; T3 (net/mail) next.
 - 2026-12-06 (planning, delegated): plan, tasks and design 0069 written; plan moved to plans/active.
 - 2026-12-06 (T1): net/netip lowered from Go's source; differential test and fuzz equal to Go; translator repair fix with a fail fixture.
 - 2026-12-06 (T2): net/textproto lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); bufio additions; checker support for pkg.Borrowing[a]; differential test, fuzz, fail fixture and a gbcsyntax run fixture.
+- 2026-12-06 (T3): net/mail lowered from Go's source; differential test equal to Go's.

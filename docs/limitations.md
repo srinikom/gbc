@@ -1043,6 +1043,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   caller reads), so its reader holds the block in memory;
   `Writer.DotWriter` is not provided (its writer would have to borrow
   the `Writer`); `MIMEHeader.Values` returns a copy.
+  `net/mail` (M75 T3): `ReadMessage` reads the whole body after the
+  header when it is called (Go's `Body` reads on from the caller's
+  reader), so a message is held in memory and a read error after the
+  header is returned by `Body.Read` after the bytes before it.
   `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
