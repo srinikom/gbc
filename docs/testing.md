@@ -29,10 +29,12 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 36 run
-  programs (`iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 38 run
+  programs (`float32_gbc`, `complex64_gbc` (M88: float32 and complex64 arithmetic, constants, conversions, maps, interfaces, borrows), `iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 88 fail programs with 672 annotations (recounted
+  "Fixtures in Go"), 90 fail programs with 704 annotations (recounted
+  2026-12-05 after M88 and M65: M88 added `float32` and `complex64`, mixed operands,
+  conversions, constant overflow, ordering of complex64; earlier recounted
   M68 T7, 2026-12-05: `iface_lifes` and `iface_lifes_types`, where an
   `I[a]` may not go and the loans it keeps, four `adversarial_gbc` cases
   (destruction of a box and of an `I[a]` using its loans, an assertion
@@ -58,7 +60,13 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 172 programs (recounted 2026-12-05: M86 added
+* `testdata/run/` — 178 programs (recounted 2026-12-05: M88 added
+  `float32`, `float32_lib` and `complex64`, all gocompat: float32
+  arithmetic and conversions, reflect/json/xml/cmp/slices of float32,
+  complex64 arithmetic and fmt; M65 added
+  `empty_slices`, `empty_slices_json` (gocompat) and
+  `empty_slices_owned`: empty non-nil slices in the language, fmt,
+  reflect, json and xml, 0054; M86 added
   `once_globals` (gocompat: variables a package-level `sync.Once`
   initializes become initializers, 0055; also run under TSAN) and
   `once_values` (gocompat: `sync.OnceValue`, `OnceValues`, `OnceFunc`)
@@ -365,6 +373,7 @@ README.md §Testing and `make help`. Fixture conventions:
   the hyperbolic functions, `Log1p`, `Expm1`, `Sincos`: special values
   exactly, finite results within 1e-12 relative, because GBC's `math`
   is libm's; about 76% of the lines are bit-identical).
+* float32 and complex64 (M88, 0056; `internal/driver/stdlib_godiff_float32_test.go`,
 * Standard-library differential tests (`internal/driver/stdlib_diff_test.go`):
   one generated GBC program per package group applies `strings`/`utf8`,
   `strconv` and `sort`/`slices` (every sort, including `sort.Interface`
@@ -414,8 +423,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 89 programs in Go, 391 `// ERROR category "message"`
-  annotations (recounted at M68 T7, 2026-12-05: `struct_ifaces` and
+* `testdata/fail/` — 91 programs in Go, 405 `// ERROR category "message"`
+  annotations (recounted after M88 and M65, 2026-12-05: `float32` and `complex64`,
+  go/types' errors for mixed operands, conversions and overflow; M68 T7: `struct_ifaces` and
   `struct_ifaces_borrow`, a translated `Source[_]` result never becoming a
   lifetime-free interface value and keeping its buffer borrowed; M68 T6: `struct_boxes`, a box
   field keeping its lexer's buffer borrowed; M68 T5: `struct_maybe`, the
@@ -427,8 +437,10 @@ README.md §Testing and `make help`. Fixture conventions:
   local box is now checked by the borrow checker; M69's
   `complex`: go/types' errors for ordered comparisons, `%`, mixed types,
   conversions and constant overflow on complex values (GBC syntax:
-  `gbcsyntax/fail/complex.go`; `translate/fail/complex64.go`:
-  `complex64` and `float32` rejected); M67's `internal_import`: user
+  `gbcsyntax/fail/complex.go`; M88 removed `translate/fail/complex64.go`
+  and added `float32.go` and `complex64.go`, Go input and GBC syntax:
+  mixed float32/float64 and complex64/complex128 operands, conversions,
+  constant overflow of float32 values and complex64 parts); M67's `internal_import`: user
   code importing an internal library package, provided or not;
   M42 T7 added `reflect_borrow`,
   `json_unmarshal_borrow` and `xml_unmarshal_borrow`; M53 T6: their annotations are at the Go lines, a move Go
