@@ -1,6 +1,8 @@
 # Progress: M85-out-of-scope-packages
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (d9efb41) plus the lowered-reflect fix (7bc40a0); plan in plans/done/ with a retrospective.
+
 All tasks T1-T3 done (2026-12-05); design 0064 implemented. Left for
 the coordinator: full `make check` on the merged tree (stdlib/lower and
 stdPkgs lists also touched by M70/M72: re-run `go run ./stdlib/lower`
@@ -33,3 +35,4 @@ and `go run ./scripts/stdcov` after merging), and the close-out.
 - T1 (3f300dd): internal/stdscope, loader and checker diagnostics, fail fixtures (Go and GBC syntax), corpus classifier.
 - T2 (4601bbc): runtime.GC, runtime/debug (FreeOSMemory, SetGCPercent), crypto/fips140; run fixtures; lowered; sanitize.
 - T3: stdcov "Out of scope by design" section and tests; stdlib-coverage.md regenerated; gbc_vs_go §10, testing counts, 0064 implemented.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

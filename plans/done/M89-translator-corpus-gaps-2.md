@@ -1,8 +1,9 @@
 ---
 id: M89-translator-corpus-gaps-2
 title: Translator corpus gaps, round 2
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 60
 summary: Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write)
@@ -14,6 +15,15 @@ Queued 2026-12-05 as part of Wave 2 of the sequence the human approved
 (goal "implement Wave 1, 2 and 3"). Planned and approved 2026-12-05
 under the human's delegation (design 0063, tasks below), after M63,
 M64, M65, M68, M86, M87, M88 and M90 merged (main 06f1de1).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation).
+- **Shipped (0063):** corpus baseline classified with new report kinds (T1); constants in dependency order and the oklog/ulid checker crash (T2); untyped constants in non-constant shifts typed from context (T3); comma-ok assertions on a borrowed interface bind a borrow (T4); `//gbc:clone` on a mutex-guarded field return (T5); calls through function values read from package-level containers are reads (T6); named function types as owning closure types (T7); == and != on comparable structs and arrays (T8); corpus re-run (T9).
+- **Results:** corpus error lines 2363 -> 2064; named-function-type errors 65 -> 1; struct == 59 -> 0; all seven bugs other plans found are fixed. No package became ok: the unblocked packages stop next at methods on named function types (34 errors in 5 packages).
+- **Surprises:** T8 edited a lowered stdlib file but not its source (TestLoweredCurrent failed in the merge check; fixed in 7bc40a0).
+- **Follow-ups:** methods on named function types; calling an owning closure stored in a map; named-function-type parameters passed on in loops (moved); F callbacks capturing borrows; `//gbc:clone` on two moves in one statement.
+- Commits: `git log --grep '^M89'`.
 
 ## Goal
 Most blocked corpus packages are blocked by general translator

@@ -1,8 +1,9 @@
 ---
 id: M63-shared-waitgroup
 title: A counting WaitGroup shared through arc
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 59
 summary: Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow
@@ -15,6 +16,15 @@ design 0043 decision 7 (progress/M61-translator-corpus-gaps.md Blockers):
 a counting WaitGroup type whose goroutines may not borrow, shared through
 `arc`. Planned and approved 2026-12-05 under the human's delegation
 (design [0060](../../docs/design/0060-shared-waitgroup.md), tasks below).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose the counting WaitGroup).
+- **Shipped (0060):** `sync.CountingWaitGroup` (Add/Done/Wait, `defer wg.Done()`, Go's negative-counter panic) in checker, IR, codegen and runtime (T1); the translator turns WaitGroups that are struct fields, pointer parameters or package-level into counting WaitGroups shared through arc, goroutines on them may not borrow (T2); corpus re-run (T3).
+- **Results:** no corpus package blocked by WaitGroups: x/sync/errgroup and the semaphore tests moved on to translator errors.
+- **Surprises:** a type-checker crash on oklog/ulid's command surfaced in the corpus run (fixed by M89 T2).
+- **Follow-ups:** errgroup's `Go(f func() error)` (a goroutine capturing a borrowed function value); embedded WaitGroups; Go's misuse panics other than the negative counter; `//gbc:clone` ignored on a mutex-guarded field return (fixed by M89 T5).
+- Commits: `git log --grep '^M63'`.
 
 ## Goal
 A `sync.WaitGroup` stored in a struct field, passed by pointer or

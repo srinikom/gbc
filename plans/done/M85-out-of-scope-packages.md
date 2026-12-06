@@ -1,8 +1,9 @@
 ---
 id: M85-out-of-scope-packages
 title: Packages GBC will not provide: decide and diagnose
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 64
 summary: Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics
@@ -28,6 +29,14 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 4 (no GBC equivalent by design)
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation).
+- **Shipped (0064):** one table (`internal/stdscope`) of packages GBC never provides, read by the loader, checker and stdcov; importing any of them (runtime/cgo, race, coverage, pprof, trace, net/http/pprof, plugin, unique, weak, testing/synctest) is an error naming why and the GBC alternative; SetFinalizer/AddCleanup/KeepAlive likewise (T1); honest stubs runtime.GC, runtime/debug FreeOSMemory/SetGCPercent, crypto/fips140 (T2); stdcov reports "out of scope by design" apart from missing (T3).
+- **Results:** coverage now 54 of 176 provided, 11 out of scope, 112 not provided yet; corpus classifier labels `blocked:by-design:<pkg>`.
+- **Follow-ups:** `unique` via an owned copy (a later plan); a `weak.Pointer` over rc needs the human's soundness decision; SetGCPercent returns -1 where Go returns 100.
+- Commits: `git log --grep '^M85'`.
 
 ## Goal
 These packages talk to Go's GC, scheduler or toolchain, or need

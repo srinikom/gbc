@@ -4,12 +4,6 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
-## Active
-
-- [M63-shared-waitgroup](plans/active/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow _(3/3 tasks done; approved 2026-12-05)_
-- [M89-translator-corpus-gaps-2](plans/active/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(9/9 tasks done; approved 2026-12-05)_
-- [M85-out-of-scope-packages](plans/active/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; approved 2026-12-05)_
-
 ## Queued
 
 - [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
@@ -99,10 +93,13 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M65-empty-non-nil-slices](plans/done/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go _(3/3 tasks done; shipped 2026-12-05)_
 - [M64-reflect-setters](plans/done/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation consumes or reborrows, setters drop the old value) for Set*, New, Zero, MakeSlice, MakeMap, SetMapIndex _(3/3 tasks done; shipped 2026-12-05)_
 - [M87-nilable-receivers](plans/done/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver (ref[T, nil]), so Go code that calls methods on nil pointers keeps its behaviour; every use through it must be dominated by the nil test (checked) _(3/3 tasks done; shipped 2026-12-05)_
+- [M63-shared-waitgroup](plans/done/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow _(3/3 tasks done; shipped 2026-12-05)_
 - [M67-internal-std-packages](plans/done/M67-internal-std-packages.md): Go's internal standard-library packages. Go's internal-import rule for the embedded library, the gosrc spelling of internal imports, and the small shared internal packages (internal/byteorder, internal/saferio, internal/godebug with internal/godebugs, crypto/internal/boring, crypto/internal/fips140, crypto/internal/fips140only) _(5/5 tasks done; shipped 2026-12-05)_
 - [M68-owning-struct-fields](plans/done/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(11/11 tasks done; shipped 2026-12-05)_
+- [M89-translator-corpus-gaps-2](plans/done/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(9/9 tasks done; shipped 2026-12-05)_
 - [M90-package-init-order](plans/done/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(5/5 tasks done; shipped 2026-12-05)_
 - [M69-complex-numbers](plans/done/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; shipped 2026-12-05)_
+- [M85-out-of-scope-packages](plans/done/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; shipped 2026-12-05)_
 
 ## Dropped
 

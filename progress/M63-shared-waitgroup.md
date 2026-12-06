@@ -1,6 +1,8 @@
 # Progress: M63-shared-waitgroup
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (d9efb41) plus the lowered-reflect fix (7bc40a0); plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation; design 0060 accepted (delegated). T1, T2, T3 done (sync.CountingWaitGroup; translator for field, pointer and package-level WaitGroups; corpus re-run: no package blocked:waitgroup). On main 8c94cce. All tasks done; next: close-out in a planning session (full make check: coordinator, on merge).
 
 ## Decisions  (append-only, one line each)
@@ -38,3 +40,4 @@
 - Rebased onto main 8c94cce (M90/M64/M87): conflicts in ROADMAP.md (regenerated) and docs/testing.md (recounted: 46 run, 98 fail, 775 annotations).
 - T2: translator countingwg.go; gocompat fixtures counting_wg_pointer/fields; translate golden countingwg; five translate fail fixtures; sanitize/tsan green.
 - T3: corpus re-run; errgroup and semaphore tests move from waitgroup to translate (no package blocked:waitgroup); syncmap tests to reflect-setter (M64 drift); manifest and docs/ecosystem.md updated; re-run green.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -1,6 +1,8 @@
 # Progress: M89-translator-corpus-gaps-2
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (d9efb41) plus the lowered-reflect fix (7bc40a0); plan in plans/done/ with a retrospective.
+
 - T1-T9 done (rebased onto main e0fba05). Named function types are owning closure types; struct/array equality; constants in any order (ulid checker crash fixed); contextual shift types; comma-ok assertions on borrowed interfaces; //gbc:clone on guarded returns; calls of function values in package-level containers are reads. Corpus re-run: manifest rewritten, docs/ecosystem.md "M89 re-run". No package became ok: the packages the two classes blocked now stop at methods on named function types (0063 unresolved). Close-out (planning) remains: retrospective, move to plans/done; full make check by the coordinator.
 
 ## Decisions  (append-only, one line each)
@@ -38,3 +40,4 @@
 - T8: struct/array ==/!= via keyEq; NotComparableWhy; sanitize on all new run fixtures green. Commit d40a7f7.
 - T9: rebased onto main (ROADMAP conflicts regenerated); corpus re-run 103 s against the rewritten manifest PASS; named-function-type errors 65 -> 1 (not ours), struct == 59 -> 0, methods on named function types now 34 (5 packages); all error lines 2363 -> 2064; docs (ecosystem, limitations, testing counts), 0063 implemented.
 - Bugs found, not fixed: calling an owning closure stored in a map (GBC map lookups lend shared); an F parameter passed on in a loop/recursion is moved and the hint suggests //gbc:clone, which cannot clone a closure; //gbc:clone above a statement moving two slice elements (`[2]V{vs[0], vs[1]}`) still reports the move of the second.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).
