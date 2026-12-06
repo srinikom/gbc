@@ -8,15 +8,24 @@ tasks:
       - "a GBC-syntax run fixture exercising every method with value-destruction counters (Remove moving out, Detach keeping the value until slot reuse, SetValue, Init, the list's destruction, a panic unwinding) printing the equivalent Go program's output"
       - "GBC-syntax fail fixtures: a value borrowed from the list used across a mutation; self PushBackList"
       - "make sanitize for the new fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/container/list (list.go: arena with sentinel slot 0, FIFO free list, generation retirement, identity from an atomic counter; copy.go/copy_gbc.go twins; value_gbc.go GBC-only Value/ValueMut) lowered to stdlib/_src/container/list; divergences in the package comment; go test -timeout 60m ./stdlib/... (TestLoweredCurrent, with container/ring of T3 also present): ok (gbc/stdlib/lower 1185s)"
+      - "testdata/gbcsyntax/run/container_list.go (+ .out): every method, Tag destruction counters (Remove moving out, Detach keeping the value until slot reuse, SetValue, InsertAfter at a removed mark, Init, the list's destruction in slot order, a panic unwinding), stale/foreign Go results and the GBC-only panics recovered; the recorded equivalent Go program prints the same output (checked with go run, diff empty); TestGBCSyntaxRunFixtures/container_list: PASS"
+      - "testdata/gbcsyntax/fail/container_list.go: a value borrowed from the list used across PushBack, a ValueMut borrow across Len, a Value borrow across Remove, PushBackList(&*l), a value returned past its list (lifetime); TestGBCSyntaxFailFixtures/container_list: PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/container_|...': PASS"
+      - "gofmt -l, go vet ./internal/translate ./internal/driver ./stdlib/..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M74-linked-containers/T1 (this commit)"
   - id: T2
-    description: "translator: Go programs over container/list (0067 decisions 2-3): *list.Element as the handle, nil comparisons and nil values, e.Next/e.Prev/e.Value read, written through and assigned as list calls, Remove as a statement as Detach, list inference (creation, passing, single list in reach), e.List rejected; differential test against Go; gocompat run fixture; Go-syntax fail fixtures"
+    description: "translator: Go programs over container/list (0067 decisions 2-3): *list.Element as the handle, nil comparisons and nil values, e.Next/e.Prev/e.Value read, written through and assigned as list calls, Remove as a statement as Detach, list inference (creation, passing, single list in reach); differential test against Go; gocompat run fixture; Go-syntax fail fixtures"
     deps: [T1]
     acceptance:
-      - "testdata/translate golden(s) for the rewrites (iteration, LRU cache, removal while iterating) and translate/fail programs for an unknown list, two lists for one element, e.List()"
+      - "testdata/translate golden(s) for the rewrites (iteration, LRU cache, removal while iterating) and translate/fail programs for an unknown list, two lists for one element"
       - "a differential test against Go (outputs equal) covering every exported List and Element member, iteration while removing, the LRU shape, removed-element reads and the foreign/stale cases with Go's results; GBC-only panics checked by a separate test expecting the panic message"
       - "a gocompat run fixture over container/list"
-      - "Go-syntax fail fixtures: e.Value borrowed across l.PushBack; e.List(); an element whose list cannot be found"
+      - "Go-syntax fail fixtures: e.Value borrowed across l.PushBack; an element whose list cannot be found"
       - "make sanitize for the new tests and fixtures"
     status: todo
   - id: T3

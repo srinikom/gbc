@@ -1,0 +1,43 @@
+[ c a d b e ] back: e b d a c len 5
+[ a b e c d ] back: d c e b a len 5
+a b true
+removed d
+drop d
+detached a true true
+[ b e c ] back: c e b len 3
+drop x
+true
+[ b e c ] back: c e b len 3
+pushed f a
+drop a
+pushed g
+true true
+Value panic: list: element used after its slot was reused
+Remove panic: list: element used after its slot was reused
+[ b e c f g ] back: g f c e b len 5
+drop b
+[ b3 e c f g ] back: g f c e b3 len 5
+drop y
+true true
+foreign panic: list: element of another list
+7 1
+[ 1.5 7 s b3 e c f g 1.5 7 s ] back: s 7 1.5 g f c e b3 s 7 1.5 len 11
+PushBackList panic: list: PushBackList and PushFrontList copy only booleans, numbers and strings
+[ 1.5 7 s ] back: s 7 1.5 len 3
+0 true true
+drop z1
+drop z2
+init 0 true
+after Init panic: list: element of another list
+[ z3 ] back: z3 len 1
+drop u1
+drop u2
+unwind panic: boom
+end
+drop z3
+drop t
+drop g
+drop b3
+drop c
+drop f
+drop e
