@@ -66,4 +66,13 @@ tasks:
       - "make sanitize RUN=... green for every new test and fixture"
       - "docs/stdlib-coverage.md regenerated (make stdcov) with container/list and container/ring"
       - "docs updated in one commit; go run ./scripts/genroadmap -check clean"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferential(List|Ring)$|TestListHandlePanics|TestRunFixtures/container_|TestGBCSyntaxRunFixtures/container_' -count=1: PASS (27s; every new run fixture and differential test)"
+      - "make stdcov: docs/stdlib-coverage.md regenerated: 97 of 176 packages; container/list 16/18 (Element.Next/Prev are reached through the list: the translator maps them), container/ring 8/8; go test ./scripts/stdcov: ok"
+      - "docs: limitations.md (container/list and container/ring), gbc_vs_go.md §10 (linked containers), README (97 packages, container/* in collections), testing.md (fixture, translate and differential test counts and entries), 0014's package table, 0067 status implemented"
+      - "go run ./scripts/genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M74-linked-containers/T4 (this commit)"
+

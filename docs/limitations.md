@@ -700,6 +700,36 @@ items: [ROADMAP.md](../ROADMAP.md).
   them, is not expressible (keep indexes or values instead). `html`'s
   entity maps are two `sync.OnceValue`s built at start-up (2 231
   entries). `unicode/utf16` and `structs` are Go's.
+  `container/list` and `container/ring` (M74, 0067) are not Go's
+  source: the list owns its nodes in an arena and a `*list.Element` is
+  a handle (the list's identity, a slot, a generation), so Go's
+  `e.Next()`, `e.Prev()` and `e.Value` go through the list the element
+  belongs to, which the translator must find in the function (where
+  the element was made, the list methods it is passed to, or the only
+  list in reach); a function that only has the element (a helper
+  taking a `*list.Element`) is rejected ("cannot tell which list e
+  belongs to"). Reading `e.Value` borrows the list: the list cannot
+  change while the value (or a `*T` asserted from it) is used, a
+  function cannot return `e.Value` as an owned `any`, and `e.Value ==
+  nil` is rejected (a borrowed interface is never nil). A removed
+  element keeps its value, as in Go, until its slot is reused (oldest
+  freed slot first) or the list is `Init`ed or destroyed; then reading
+  it, setting it or `v := l.Remove(e)` panics (`list: element used
+  after its slot was reused`), where Go still has the value; the value
+  of an element of another list panics too (`list: element of another
+  list`, a wrong choice of list). Moves, removals and insertions at
+  such elements are Go's no-ops and nils. Values of removed elements
+  stay in memory until their slot is reused. `Init` returns nothing
+  and makes old elements foreign (Go leaves them linked into the reset
+  list); `PushBackList`/`PushFrontList` copy only booleans, numbers
+  and strings (other values panic) and cannot take the list itself (a
+  borrow error). A `ring.Ring` owns its ring and a cursor:
+  `Next`/`Prev`/`Move`/`Link` consume it (`r = r.Next()`), so two live
+  pointers into one ring (`p := r.Next()` with `r` used later,
+  `for p := r.Next(); p != r; ...`) are rejected; walk with `Do`
+  (whose callback borrows each value). `Link` joins two distinct rings
+  only; `Unlink` of a multiple of the length returns the nil ring (Go:
+  `r.Next()`); a nil `*ring.Ring` is `ring.New(0)`.
   `encoding/binary` (T3): byte orders, varints and `Read`, `Write`,
   `Size`, `Encode`, `Decode` and `Append` of fixed-size basic values,
   pointers to them and slices of them are Go's. `Read` and `Decode`

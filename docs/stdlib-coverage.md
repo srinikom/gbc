@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 95 of Go's 176 public packages (90 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1559 of 2492 (63%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 71.
+* Packages: GBC provides 97 of Go's 176 public packages (92 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1583 of 2518 (63%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 69.
 
 ## Lowered packages
 
@@ -23,6 +23,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `compress/lzw` | 8 / 8 | 100% | 3 / 3 | 0 |
 | `compress/zlib` | 10 / 10 | 100% | 2 / 2 | 0 |
 | `container/heap` | 7 / 7 | 100% | 1 / 1 | 0 |
+| `container/list` | 16 / 18 | 89% | 2 / 2 | 8 |
+| `container/ring` | 8 / 8 | 100% | 1 / 1 | 4 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
 | `crypto` | 17 / 17 | 100% | 10 / 10 | 0 |
 | `crypto/aes` | 2 / 2 | 100% | 1 / 1 | 0 |
@@ -133,9 +135,8 @@ Members of provided packages:
 
 ## Not provided
 
-71 packages:
+69 packages:
 
-* `container/list`, `container/ring`
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
@@ -174,6 +175,10 @@ Go's exported functions and methods each lowered package does not declare.
 ### cmp
 
 `Or`
+
+### container/list
+
+`Element.Next`, `Element.Prev`
 
 ### crypto/rand
 

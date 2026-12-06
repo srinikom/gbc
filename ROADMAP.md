@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M74-linked-containers](plans/active/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API _(0/4 tasks done; approved 2026-12-06)_
+- [M74-linked-containers](plans/active/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API _(4/4 tasks done; approved 2026-12-06)_
 
 ## Queued
 

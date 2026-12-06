@@ -873,6 +873,18 @@ read is lent, a result is owned).
   `Create` returns the `Writer` itself, to be written with `Write`
   (not through `io.Writer`); no `zip` compressor registries, `fs.FS`
   view or `AddFS`, no `tar` `Stat_t` fields; see docs/limitations.md.
+* Linked containers (M74, `0067-linked-containers.md`):
+  `container/list` and `container/ring`. A list owns its nodes and a
+  `*list.Element` is a handle (copied freely, compared, a map key):
+  `e.Next()`, `e.Prev()` and `e.Value` go through the element's list,
+  which gbc finds where the element was made or used (a function
+  holding only an element is rejected); reading `e.Value` borrows the
+  list, so the list cannot change while the value is used; a removed
+  element's value stays readable until its slot is reused, after which
+  reading it panics (Go keeps it); `PushBackList` copies only basic
+  values. A `ring.Ring` owns its ring and a cursor: `r = r.Next()`
+  works, a second pointer into one ring is rejected (use `r.Do`); see
+  docs/limitations.md.
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
   (`0024-go-compat-gaps.md`). `%#v` prints nested boxes as
