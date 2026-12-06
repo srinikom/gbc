@@ -186,7 +186,10 @@ func (t *translator) specOf(e ast.Expr) *fnSpec {
 	if v == nil {
 		return nil
 	}
-	return t.fnSpecs[v]
+	if sp := t.fnSpecs[v]; sp != nil {
+		return sp
+	}
+	return t.namedSpec(v.Type())
 }
 
 // specArgModes returns the argument modes of a call of a parameter with
@@ -194,6 +197,9 @@ func (t *translator) specOf(e ast.Expr) *fnSpec {
 func (t *translator) specArgModes(call *ast.CallExpr) []mode {
 	if sp := t.specOf(call.Fun); sp != nil {
 		return sp.params
+	}
+	if sp := t.namedSpec(t.typeOf(call.Fun)); sp != nil {
+		return sp.params // a value of a defined function type (0063 decision 7)
 	}
 	return nil
 }

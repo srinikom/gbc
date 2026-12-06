@@ -1314,6 +1314,12 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own
 	}
+	if ownFnAssignable(tv.Type, t) {
+		return true // a defined owning closure type (0063 decision 7)
+	}
+	if t.Kind == Named && Under(t).Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, Under(t)) && c.IsFuncName(e) {
+		return true // a named function as a defined owning closure type
+	}
 	if t.Kind == Fn && t.SyncMark && (tv.Type.Kind == Fn || tv.Type.Kind == OwnFn) && SameSignature(tv.Type, t) {
 		return c.syncConv(e, tv, t, ctx)
 	}
@@ -1424,6 +1430,21 @@ func (c *checker) isValue(e ast.Expr, tv TV) bool {
 		c.errorf(e.Pos(), diag.Type, "use of package %s without selector", exprStr(e))
 	}
 	return false
+}
+
+// ownFnAssignable is Go's assignability between an unnamed owning
+// closure type *func(...) and a defined type with that underlying type
+// (type F *func(...), 0063 decision 7): identical underlying types, one
+// of the two not named.
+func ownFnAssignable(from, to *Type) bool {
+	if from.Kind == Named && to.Kind == Named {
+		return false
+	}
+	if from.Kind != Named && to.Kind != Named {
+		return false
+	}
+	fu, tu := Under(from), Under(to)
+	return fu != nil && tu != nil && fu.Kind == OwnFn && tu.Kind == OwnFn && Identical(fu, tu)
 }
 
 // Coercible reports whether a value of type from is implicitly converted to

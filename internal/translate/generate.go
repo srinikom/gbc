@@ -450,6 +450,16 @@ func (t *translator) genFields(fl *ast.FieldList) {
 func (t *translator) genTypes(f *ast.File) {
 	ast.Inspect(f, func(n ast.Node) bool {
 		if ft, ok := n.(*ast.FuncType); ok && t.owningFuncType(ft) {
+			if ts, ok := t.parent[ft].(*ast.TypeSpec); ok {
+				// type F func(...): *func with the borrowed parameters
+				// of its spec (0063 decision 7, namedfuncs.go)
+				if tn, ok := t.info.Defs[ts.Name].(*types.TypeName); ok {
+					if sp := t.namedSpec(tn.Type()); sp != nil {
+						t.replaceNode(ft, "*"+t.specType(tn.Type().Underlying().(*types.Signature), sp))
+						return false
+					}
+				}
+			}
 			t.wrapNode(ft, "*", "", lvAdapt)
 		}
 		if lit, ok := n.(*ast.FuncLit); ok && t.escapingLit(lit) {
@@ -1134,6 +1144,9 @@ func (t *translator) owningFuncType(ft *ast.FuncType) bool {
 		return false
 	}
 	switch p := t.parent[ft].(type) {
+	case *ast.TypeSpec:
+		// type F func(...): an owning closure type (0063 decision 7)
+		return p.Type == ast.Expr(ft) && p.TypeParams == nil
 	case *ast.Field:
 		fl, _ := t.parent[p].(*ast.FieldList)
 		switch q := t.parent[fl].(type) {
@@ -1172,6 +1185,9 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 		break
 	}
 	e := n.(ast.Expr)
+	if t.namedFuncType(t.contextType(e)) {
+		return true // a value of a defined function type owns its closure (0063 decision 7)
+	}
 	switch p := t.parent[n].(type) {
 	case *ast.ReturnStmt:
 		// an iterator stays a borrowing closure: GBC copies its Copy

@@ -348,6 +348,10 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		return c.borrowConversion(e, a, x, t)
 	}
 	c.resolveEarly(t) // a conversion in a constant (0063 decision 1)
+	if u, xu := Under(t), Under(x.Type); u != nil && xu != nil && u.Kind == OwnFn &&
+		(xu.Kind == OwnFn && Identical(xu, u) || x.Type.Kind == Fn && SameSignature(x.Type, u) && c.IsFuncName(a)) {
+		return TV{Mode: Value, Type: t} // F(f): a defined owning closure type (0063 decision 7)
+	}
 	tu := Under(t)
 	if tu == nil {
 		// a defined type whose underlying type is not resolved yet

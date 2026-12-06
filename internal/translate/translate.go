@@ -361,6 +361,7 @@ type translator struct {
 	directives   []directive.Directive       // the files' //gbc: directives, in file and source order
 	pins         map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	fnSpecs      map[*types.Var]*fnSpec      // func specs of function-typed parameters (funcspecs.go)
+	namedSpecs   map[*types.TypeName]*fnSpec // borrowed parameters of defined function types (namedfuncs.go)
 	specFuncs    map[*types.Func]bool        // named functions given a func spec's modes (funcspecs.go)
 	syncIfaces   map[*types.Var]bool         // interface parameters lent as ref[I, sync] (funcspecs.go)
 	iterFuncs    map[*types.Func]*iterBorrow // iterators yielding borrows (iterborrows.go)
@@ -731,6 +732,7 @@ func (t *translator) run() *Result {
 	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()
+	t.checkNamedFuncMethods() // namedfuncs.go
 	t.planBorrowsDirs()
 	t.planAnyDirs()
 	t.planBorrowStructs()

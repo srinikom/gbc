@@ -96,7 +96,10 @@ not become its initializer, M61 0043 decision 3). Calling a closure
 still needs exclusive access to the closure (0004); 0013's rule on
 function types in package-level variables is unchanged (see Unresolved
 questions), so such a global is still rejected, now by that rule and
-its own message.
+its own message. The same holds for a function value copied out of
+such a variable and called (`f := ops[k]; f(x)`): for a package-level
+variable whose type holds function values, uses that only need
+exclusive access to an element are not writes of the variable.
 
 ### 6. Struct and array equality
 
@@ -140,7 +143,16 @@ that the callee keeps, which a borrowed parameter could not.
   are a nil box, as for `*func` fields.
 * Calling an `F` value is a call of a closure: it needs exclusive
   access (0004), so a range over `[]F` borrows each element mutably
-  (`for i := range opts { opts[i](g) }`).
+  (`for _, opt := range opts { opt(g) }`), and a callee calling a
+  field of type `F` takes its receiver mutably.
+* The parameters of `F` follow Go's sharing as library callbacks do
+  (0048 decision 2): a pointer parameter is lent mutably (`type
+  GlobOption func(*glob)` becomes `*func(mut[glob])`), an interface
+  parameter is shared (`ref[error]`); other parameters keep Go's modes.
+  Function literals of type `F` take these modes for their parameters.
+* What an `F` literal captures moves into it (a parameter it captures
+  is owned by its function, `func WithPrefix(p string) GlobOption`); a
+  Copy local it changes is shared as for goroutines (0046).
 * Methods on a named function type (`func (f HandlerFunc)
   ServeHTTP(...)`) are not translated: rejected with "methods on a
   named function type are not supported", unchanged otherwise.
@@ -150,22 +162,26 @@ that the callee keeps, which a borrowed parameter could not.
 Rejected:
 
 ```go
-type Visit func(n *Node)
+type Getter func() string
 
-func walk(n *Node, v Visit) { ... }
+func (s *store) getter(i int) Getter {
+	p := &s.names[i]
+	return func() string { return *p } // error: owning closure cannot capture p
+}
 
-func count(root *Node) int {
-	total := 0
-	walk(root, func(n *Node) { total++ }) // error: owning closure cannot capture total
-	return total
+type Handle func(n int) int
+
+func register(r *Router, h Handle) {
+	r.Add(h)
+	r.Add(h) // error: h is used after it was moved
 }
 ```
 
-A literal capturing a local by reference cannot be an owning closure.
-Go programs that pass a literal capturing locals to a named function
-type parameter must restructure (or use an unnamed `func` parameter,
-which borrows): a regression for such call sites, which were already
-rejected before this decision (the type declaration itself was).
+A literal capturing a borrow cannot be an owning closure, and an `F`
+value has one owner: Go code that stores or passes one `F` value twice
+(including a recursive walker passing its visitor on in a loop) must
+restructure. Calling an `F` stored in a map is not supported yet (a map
+lookup lends its value shared; see Unresolved questions).
 
 ## Examples
 
@@ -228,7 +244,16 @@ its GBC type (as for owning closures in fields today).
   values are all named functions or capture-free literals could be
   callable through a shared reference (Rust's `fn` pointers). Not
   decided here; `Masterminds/semver`'s `constraintOps` needs it.
-* Methods on named function types (`http.HandlerFunc`-style adapters).
+* Methods on named function types (`http.HandlerFunc`-style adapters;
+  `gorilla/mux`'s `MiddlewareFunc` and `MatcherFunc`, `backoff`'s
+  `Operation`).
+* Calling an owning closure stored in a map (`handlers[k](x)`): a map
+  lookup lends its value shared and calling needs exclusive access;
+  needs a mutable map lookup in GBC.
+* Lending an `F` value: a parameter of a named function type is owned,
+  so a recursive walker passing its visitor on in a loop moves it; a
+  `mut[F]` parameter mode for callees that only call and pass it on
+  would lend it instead.
 * `borrowing-struct` (218 errors): owns-and-borrows fields fixed by a
   `//gbc:clone` hint (`x/mod/modfile`'s `Line.Token`), linked nodes
   (`blackfriday.Node`, M74) and shared copy-on-write pointers

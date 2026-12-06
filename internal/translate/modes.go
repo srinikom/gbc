@@ -18,6 +18,7 @@ const (
 	effReassign        // assigns the variable itself
 	effEscape          // moves the value somewhere (stored, returned, sent, ...)
 	effNil             // compared with nil
+	effCapture         // captured by an owning closure of a defined function type (0063 decision 7)
 )
 
 // rangePlan describes a range loop over a slice/array whose element
@@ -147,9 +148,10 @@ func (t *translator) infer() {
 	for v, m := range t.lifeParams {
 		t.modes[v] = m // stored into a borrowing field (0025)
 	}
-	t.fuzzLitModes()     // f.Fuzz's literals (fuzz.go)
-	t.parallelLitModes() // parallel subtests (parallel.go)
-	t.planNilable()      // nil-able receivers and parameters (nilrecv.go)
+	t.fuzzLitModes()      // f.Fuzz's literals (fuzz.go)
+	t.parallelLitModes()  // parallel subtests (parallel.go)
+	t.planNilable()       // nil-able receivers and parameters (nilrecv.go)
+	t.planNamedFuncLits() // literals of defined function types (namedfuncs.go)
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
 	}
@@ -254,7 +256,7 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 	if e&(effReassign|effLocal) != 0 {
 		return mOwned
 	}
-	if e&effEscape != 0 && !t.exactClone(ty) {
+	if e&effEscape != 0 && (!t.exactClone(ty) || e&effCapture != 0) {
 		return mOwned
 	}
 	if e&effMut != 0 {
@@ -424,6 +426,11 @@ func isPointer(ty types.Type) bool {
 // the goroutine takes what it uses.
 func (t *translator) inGo(id *ast.Ident, e effect) effect {
 	for n := t.parent[ast.Node(id)]; n != nil; n = t.parent[n] {
+		if fl, ok := n.(*ast.FuncLit); ok && t.ownsCaptureOf(fl, id) {
+			// a value of a defined function type owns its closure,
+			// which takes what it captures (0063 decision 7)
+			return e | effEscape | effCapture
+		}
 		if fl, ok := n.(*ast.FuncLit); ok {
 			if call, ok := t.parent[fl].(*ast.CallExpr); ok && call.Fun == fl {
 				if _, ok := t.parent[call].(*ast.GoStmt); ok && !t.isWGGo(call) {
@@ -586,8 +593,11 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		return effRead
 	case *ast.CallExpr:
 		if unparen(p.Fun) == n {
-			if proj {
-				return effMut // calling a closure stored in a field needs exclusive access
+			if proj || t.namedFuncType(t.typeOf(n)) {
+				// calling a closure stored in a field, or an owning
+				// closure of a defined function type (0063 decision 7),
+				// needs exclusive access
+				return effMut
 			}
 			if _, g := t.parent[p].(*ast.GoStmt); g {
 				// go f(...): the goroutine takes the closure, which
