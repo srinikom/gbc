@@ -398,7 +398,7 @@ func (t *translator) genPatterns(f *ast.File) {
 	// §5), so the call moves into a deferred literal, which borrows p
 	// only at exit and sees the same value Go evaluated (M40 T7)
 	ast.Inspect(f, func(n ast.Node) bool {
-		if d, ok := n.(*ast.DeferStmt); ok && (t.deferAtExit(d) || t.deferIfaceAtExit(d)) {
+		if d, ok := n.(*ast.DeferStmt); ok && (t.deferAtExit(d) || t.deferIfaceAtExit(d) || t.deferMethodAtExit(d)) {
 			t.wrapNode(d.Call, "func() { ", " }()", lvClone+2)
 		}
 		return true
@@ -546,6 +546,54 @@ func (t *translator) deferIfaceAtExit(d *ast.DeferStmt) bool {
 	}
 	v, _ := t.info.Uses[id].(*types.Var)
 	return t.unchangedLocal(v, encl)
+}
+
+// deferMethodAtExit reports whether "defer x.M(consts)", M a method of
+// a concrete type taking a pointer receiver and x a local pointer the
+// function never changes, can run as "defer func() { x.M() }()" with
+// Go's meaning (the receiver at exit is the pointer Go evaluated), so
+// x is borrowed only at exit: defer z.Close() on a *zip.ReadCloser
+// followed by a range over z.File (0066 decision 8).
+func (t *translator) deferMethodAtExit(d *ast.DeferStmt) bool {
+	if d.Call.Ellipsis.IsValid() || t.inLoop(d) || t.deferWraps[d] != nil {
+		return false
+	}
+	sel, ok := unparen(d.Call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	s := t.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || types.IsInterface(s.Recv()) {
+		return false
+	}
+	fn, _ := s.Obj().(*types.Func)
+	if fn == nil {
+		return false
+	}
+	if _, ptrRecv := fn.Type().(*types.Signature).Recv().Type().(*types.Pointer); !ptrRecv {
+		return false
+	}
+	for _, a := range d.Call.Args {
+		if tv, ok := t.info.Types[a]; !ok || tv.Value == nil {
+			return false
+		}
+	}
+	id, ok := unparen(sel.X).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	if v == nil || !isPointer(v.Type()) || t.isParam(v) {
+		return false
+	}
+	var encl ast.Node
+	for p := t.parent[d]; p != nil && encl == nil; p = t.parent[p] {
+		switch p.(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			encl = p
+		}
+	}
+	return encl != nil && t.unchangedLocal(v, encl)
 }
 
 // isStdType reports whether ty is pkg.name or *pkg.name.

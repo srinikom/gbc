@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M91-translator-corpus-gaps-3](plans/active/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(2/11 tasks done; approved 2026-12-06)_
+- [M91-translator-corpus-gaps-3](plans/active/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(3/11 tasks done; approved 2026-12-06)_
 
 ## Queued
 
