@@ -43,7 +43,16 @@ tasks:
     acceptance:
       - "a differential test against Go: the four metrics' kinds and values (goroutines while some run, gomaxprocs, gomemlimit after SetMemoryLimit; gc cycles compared only by kind: Go's collector may run), an unknown name's KindBad, Value accessors panicking as Go's for the wrong kind"
       - "make sanitize for the new test; docs"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/runtime/metrics/metrics.go (Go's API from description.go/histogram.go/sample.go/value.go with Go's names, descriptions, kinds and panic messages; Read takes //gbc:param m=mutview); lowered with go run ./stdlib/lower runtime/metrics; added to stdlib/lower Packages and the translator's stdPkgs"
+      - "TestStdDifferentialMetrics (internal/driver/stdlib_godiff_metrics_test.go): All's four descriptions, kinds and values (goroutines while three are blocked: >= NumGoroutine, which equals Go's; Go's metric also counts its runtime's goroutines, recorded in the package doc and limitations), gomaxprocs, gomemlimit after SetMemoryLimit and restored, gc cycles by kind only, unknown and empty names KindBad, Float64/Float64Histogram/Uint64 panics with Go's messages: ok (9.2s)"
+      - "make sanitize RUN='TestStdDifferentialMetrics': ok (15.2s)"
+      - "go test ./internal/translate -run TestStdSummaries: ok; gofmt, go vet ./...: clean; TestLoweredCurrent: covered by the T2 run (runtime/metrics was lowered then); full make check: coordinator, on merge"
+      - "docs: 0014 runtime/metrics row, limitations.md"
+      - "commit: M84-os-runtime-extras/T3 (this commit)"
   - id: T4
     description: "time/tzdata: Go's zoneinfo.zip embedded by the compiler, emitted as a C unit for programs importing time/tzdata; time reads it through copy-out externs with Go's zip reader (also ZONEINFO=<file>.zip); lookup order ZONEINFO, system directories, embedded (0068 decision 4)"
     deps: []

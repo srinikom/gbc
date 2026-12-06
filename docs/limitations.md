@@ -560,7 +560,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SetPanicOnFault`, `SetCrashOutput` and `CrashOptions` are rejected
   by design. A program compiled with `gbc emit-c`/`CompileSource`
   from one file outside `gbc build` has no build information
-  (`ReadBuildInfo` reports false). `crypto/fips140` reports the
+  (`ReadBuildInfo` reports false). `runtime/metrics` (M84) has four
+  metrics: `/gc/cycles/total:gc-cycles` (always 0),
+  `/gc/gomemlimit:bytes`, `/sched/gomaxprocs:threads` and
+  `/sched/goroutines:goroutines` (the program's goroutines; Go's also
+  counts its runtime's); every other name reads as `KindBad`, and no
+  value is a histogram. `crypto/fips140` reports the
   mode off (`Enabled`, `Enforced` false, `Version` "latest",
   `WithoutEnforcement` calls its function). `strings.Replacer`
   searches the old strings at each position in turn (no trie):

@@ -1,7 +1,7 @@
 # Progress: M84-os-runtime-extras
 
 ## Current State  (rewritten each session)
-T1 (syscall/os) and T2 (runtime/debug) done. Next: T3 (runtime/metrics); T4-T6 have uncommitted drafts in the worktree.
+T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics) done. Next: T4 (time/tzdata); T4-T6 have uncommitted drafts in the worktree.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): runtime/debug: Stack/PrintStack honest text without frames; ReadBuildInfo from driver-embedded modinfo; Set* knobs recorded without effect, returning Go's values; WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0064 table).
@@ -11,6 +11,7 @@ T1 (syscall/os) and T2 (runtime/debug) done. Next: T3 (runtime/metrics); T4-T6 h
 - 2026-12-06 (planning, delegated): os/user pure-Go only; log/syslog with its own Unix-socket connection, no UDP, no NewLogger.
 - 2026-12-06 (T1): syscall.Getgroups's extern fills a byte buffer of 4-byte ids (an extern cannot take mutview[int]).
 - 2026-12-06 (T2): ReadBuildInfo's main module version is "(devel)" (no VCS stamping); dir replacements get "(devel)" as Go's do; CrashOptions is rejected with SetCrashOutput (it only configures it).
+- 2026-12-06 (T3): /sched/goroutines:goroutines is NumGoroutine (Go's also counts its runtime's goroutines); compared as >= in the differential test.
 - 2026-12-06 (T2): build information is recorded only for programs that load runtime/debug (no cost elsewhere).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -26,3 +27,4 @@ T1 (syscall/os) and T2 (runtime/debug) done. Next: T3 (runtime/metrics); T4-T6 h
 - 2026-12-06: planning under delegation: design 0068, plan moved to plans/active, tasks T1-T7.
 - 2026-12-06: T1 syscall/os process identity calls, Exit, Errno table (commit 415aa75).
 - 2026-12-06: T2 runtime/debug (driver modinfo, Stack, Set*, ReadGCStats, rejected members; 0064 amendment).
+- 2026-12-06: T3 runtime/metrics (four metrics, differential test).
