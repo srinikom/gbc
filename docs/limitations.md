@@ -654,6 +654,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   them, is not expressible (keep indexes or values instead). `html`'s
   entity maps are two `sync.OnceValue`s built at start-up (2 231
   entries). `unicode/utf16` and `structs` are Go's.
+  `encoding/binary` (T3): byte orders, varints and `Read`, `Write`,
+  `Size`, `Encode`, `Decode` and `Append` of fixed-size basic values,
+  pointers to them and slices of them are Go's. `Read` and `Decode`
+  borrow `data` mutably (Go's `&x` or slice argument), the others
+  borrow it; so a Go call that passes a non-pointer value to `Read`
+  (an error in Go: "invalid type int32") decodes into the variable in
+  GBC. Structs, arrays and other named types are not supported yet:
+  they give Go's "invalid type" / "not fixed-sized" errors and `Size`
+  returns -1 (M70 T9). `ReadUvarint` and `ReadVarint` take the new
+  `io.ByteReader` (a mutating `ReadByte`; `bufio.Reader`,
+  `bytes.Reader` and `strings.Reader` implement it).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

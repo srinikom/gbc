@@ -39,7 +39,14 @@ tasks:
       - "differential test against Go over the non-reflect API, errors included"
       - "a varint fuzz target against Go's package, run at least 60 s"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/encoding/binary is Go 1.26.2's binary.go, varint.go and native_endian_little.go with the edits in the package comment: the reflection fallbacks of Read/Decode/Write/Encode/Append/Size moved to reflect.go (readReflect ... sizeReflect), which until T9 return Go's invalid-type / not-fixed-sized errors and -1; Size's pointer cases lose their nil tests (a GBC interface never holds a nil pointer); ensure grows with append; intDataSize returns no borrowed []byte; Read/Decode/decodeFast pin data=mut. io gains ByteReader (//gbc:mut ReadByte) for ReadUvarint/ReadVarint. Translator: the variable of a single-type type switch case is a borrowed variable (modes.go planTypeSwitch: *d, range *d), testdata/translate/typeswitch.go + goldens. go test ./stdlib/... ok (TestLoweredCurrent, 429 s); go test ./internal/translate -timeout 90m ok (505 s)"
+      - "TestStdDifferentialBinary (internal/driver/stdlib_godiff_binary_test.go): 100 lines equal Go's: byte orders (Put/Uint/Append, String, %#v), varints over 13 unsigned and 9 signed boundaries and 6 malformed inputs (truncated, overflow at byte 10), ReadUvarint/ReadVarint over bytes.Reader, bufio.Reader and strings.Reader; Write then Read of all 11 basic types and 11 slice types in both orders, short reads (ErrUnexpectedEOF, EOF), Size, Encode/Decode with short buffers, Append, and the not-fixed-size errors for string and int. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (485 s)"
+      - "FuzzVarint: go test ./internal/driver -run '^$' -fuzz FuzzVarint -fuzztime 65s -parallel 4: PASS, 284009 execs, no difference"
+      - "make sanitize RUN='TestStdDifferentialBinary': ok (28 s). gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T4
     description: "encoding/base32, encoding/ascii85 and encoding/pem lowered from Go's source (NewEncoder/NewDecoder unsupported; pem.Encode without base64.NewEncoder)"
     deps: []

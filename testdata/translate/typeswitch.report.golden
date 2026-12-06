@@ -1,0 +1,8 @@
+GBC decisions:
+  typeswitch.go:9: func size(v ref[any]) int
+  typeswitch.go:32: type stringer interface{ String() string }
+  typeswitch.go:34: type name string
+  typeswitch.go:36: func (n ref[name]) String() string
+  typeswitch.go:38: func main()
+
+ok: translates with no directives needed

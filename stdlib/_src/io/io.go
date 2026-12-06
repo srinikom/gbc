@@ -43,6 +43,13 @@ type WriteCloser interface {
 	Closer
 }
 
+// ByteReader reads and returns the next byte (bufio.Reader,
+// bytes.Reader, strings.Reader); the method is mutating (M70).
+type ByteReader interface {
+	//gbc:mut
+	ReadByte(mut) (byte, error)
+}
+
 // EOF is returned by Read when no more input is available.
 var EOF = errors.New("EOF")
 

@@ -4,8 +4,8 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 62 of Go's 176 public packages (56 lowered library packages, 6 built into the compiler).
-* Functions and methods of the lowered packages: 1259 of 2171 (58%), not counting `syscall`.
+* Packages: GBC provides 63 of Go's 176 public packages (57 lowered library packages, 6 built into the compiler).
+* Functions and methods of the lowered packages: 1285 of 2196 (59%), not counting `syscall`.
 
 ## Lowered packages
 
@@ -20,6 +20,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding` | 6 / 6 | 100% | 6 / 6 | 0 |
 | `encoding/base64` | 12 / 14 | 86% | 2 / 2 | 0 |
+| `encoding/binary` | 25 / 25 | 100% | 2 / 2 | 0 |
 | `encoding/hex` | 10 / 13 | 77% | 1 / 1 | 0 |
 | `encoding/json` | 31 / 36 | 86% | 12 / 16 | 0 |
 | `encoding/json/v2` | 4 / 31 | 13% | 0 / 8 | 0 |
@@ -31,7 +32,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/crc64` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 7 / 44 | 16% | 5 / 27 | 0 |
+| `io` | 8 / 44 | 18% | 6 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
@@ -76,7 +77,7 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 
 ## Not provided
 
-115 packages:
+114 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
@@ -84,7 +85,7 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 * `crypto`, `crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/fips140`, `crypto/hkdf`, `crypto/hmac`, `crypto/hpke`, `crypto/md5`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/pbkdf2`, `crypto/rand`, `crypto/rc4`, `crypto/rsa`, `crypto/sha1`, `crypto/sha3`, `crypto/sha512`, `crypto/subtle`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
-* `encoding/ascii85`, `encoding/asn1`, `encoding/base32`, `encoding/binary`, `encoding/csv`, `encoding/gob`, `encoding/pem`
+* `encoding/ascii85`, `encoding/asn1`, `encoding/base32`, `encoding/csv`, `encoding/gob`, `encoding/pem`
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
 * `hash/maphash`
@@ -147,7 +148,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io
 
-`ByteReader.ReadByte`, `ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `NopCloser`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderAt.ReadAt`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `StringWriter.WriteString`, `TeeReader`, `WriteString`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
+`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `NopCloser`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderAt.ReadAt`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `StringWriter.WriteString`, `TeeReader`, `WriteString`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
 
 ### io/fs
 

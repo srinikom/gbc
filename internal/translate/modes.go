@@ -1264,6 +1264,8 @@ func (t *translator) planLocals() {
 			case *ast.AssignStmt:
 				t.planLocalBorrow(n)
 				t.planAssertOK(n)
+			case *ast.TypeSwitchStmt:
+				t.planTypeSwitch(n)
 			}
 			return true
 		})
@@ -1298,6 +1300,33 @@ func (t *translator) planAssertOK(as *ast.AssignStmt) {
 		return
 	}
 	t.borrowed[v] = mRef
+}
+
+// planTypeSwitch makes the variable of switch v := x.(type) in a case
+// with one type (not an interface or a pointer) a borrowed variable:
+// GBC binds it as ref[T]/mut[T] (0005), so a Copy value is read through
+// it (*v) and a slice is ranged as *v (genUse), as Go's copy would be.
+// A case whose variable is assigned, or a Copy one mutated, keeps Go's
+// form (GBC then reports it).
+func (t *translator) planTypeSwitch(ts *ast.TypeSwitchStmt) {
+	for _, st := range ts.Body.List {
+		cc := st.(*ast.CaseClause)
+		if len(cc.List) != 1 || isNilExpr(t, cc.List[0]) {
+			continue
+		}
+		v, _ := t.info.Implicits[cc].(*types.Var)
+		if v == nil || isIfaceType(v.Type()) {
+			continue
+		}
+		if _, ptr := v.Type().Underlying().(*types.Pointer); ptr {
+			continue
+		}
+		e := t.effects(v)
+		if e&effReassign != 0 || (isCopy(v.Type()) && e&effMut != 0) {
+			continue
+		}
+		t.borrowed[v] = mRef
+	}
 }
 
 // mutBorrows reports whether a local initialized from (or ranging over)

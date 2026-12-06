@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins). Next: T3.
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables). Next: T4.
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -23,6 +23,10 @@
 - 2026-12-05 (T2): html's sync.OnceValues(entityMaps) split into two OnceValues read in place (two results bound to locals would move the global maps); unescapeEntity copies within b with a loop (GBC's copy takes no two borrows of one slice).
 - 2026-12-05 (T2): unicode/utf16.Encode counts only valid supplementary runes as two units (Go's count over-allocates for runes > U+10FFFF and returns a[:n]); it allocates the exact length and returns a.
 - 2026-12-05 (T2): structs is lowered but not in the translator's stdPkgs (no functions: TestStdSummaries requires a summary with functions).
+- 2026-12-05 (T3): encoding/binary's Read/Decode borrow data mutably (//gbc:param data=mut; Go's &x and slices), Write/Encode/Append/Size borrow it; Go's pointer cases stay (0005: x.(*T) is x.(T)). A Go call passing a non-pointer to Read errors in Go and decodes into the variable in GBC (docs/limitations.md).
+- 2026-12-05 (T3): binary's reflection fallbacks are split into reflect.go (stubs with Go's errors until T9) so binary.go stays Go's.
+- 2026-12-05 (T3): io gains Go's ByteReader with a mutating ReadByte (bufio.Reader's is mut; bytes/strings Readers' shared methods satisfy it).
+- 2026-12-05 (T3): the translator makes the variable of a single-type type switch case (not an interface or pointer) a borrowed variable, as for comma-ok assertions (T2).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -47,3 +51,4 @@
 
 ### Session 3: 2026-12-05, implementation (T2)
 - Rebased onto main 8c94cce after T1. T2: unicode/utf16, structs, container/heap, html lowered; translator fixes for assertions as values and named-slice truncation (testdata/translate/assertions.go); TestStdDifferentialSmall.
+- T3: encoding/binary (non-reflect) lowered; io.ByteReader; translator type switch case variables; TestStdDifferentialBinary, FuzzVarint 65 s, sanitize.
