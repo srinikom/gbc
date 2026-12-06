@@ -1,8 +1,9 @@
 ---
 id: M84-os-runtime-extras
 title: os/user, log/syslog, time/tzdata and the useful parts of runtime/debug
-status: active
+status: done
 approved: 2026-12-06
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-06)
 priority: 68
 summary: Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls
@@ -29,6 +30,16 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 3 (Linux-only by design)
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** syscall/os process identity calls, Exit, Go's Errno table (T1); runtime/debug: ReadBuildInfo from driver-recorded build info, Stack, Set* knobs with Go's return values, ReadGCStats, FreeOSMemory via malloc_trim, WriteHeapDump/SetPanicOnFault/SetCrashOutput/CrashOptions rejected by design (amendment to 0064) (T2); runtime/metrics over four metrics (T3); time/tzdata linking Go's zone database and ZONEINFO zip support (T4); os/user from Go's pure-Go implementation (T5); log/syslog over Unix sockets and TCP (T6); fixture, stdcov, docs (T7).
+- **Results:** differential tests equal to Go for every package; stdlib coverage 101/176 packages (64% of functions).
+- **Surprises:** a mid-branch TestNoGCDependencies failure (syslog's C pulled in stddef.h and sys/un.h), folded into T2 on rebase; the branch conflicted with M74 and was rebased by the agent.
+- **Follow-ups:** syslog UDP and NewLogger; `errors.As` inside larger expressions; `have[d.Name] = d` partial move; strconv.QuotedPrefix; metrics' goroutine count excludes Go's runtime goroutines.
+- Full check, sanitize and tsan green on c7c511bf.
+- Commits: `git log --grep '^M84'`.
 
 ## Goal
 Small Linux-facing packages: `os/user` (pure-Go `/etc/passwd` and

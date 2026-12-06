@@ -1,8 +1,9 @@
 ---
 id: M74-linked-containers
 title: container/list and container/ring
-status: active
+status: done
 approved: 2026-12-06
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-06); representation decided by the human (2026-12-06, soundness)
 priority: 66
 summary: Doubly linked list and ring with an ownership-compatible representation and Go's API
@@ -29,6 +30,17 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 2
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** container/list as an arena of nodes with `*Element` as a copyable handle (list identity, slot, generation) (T1); the translator rewrites Go's `e.Next()`, `e.Value`, `e == nil`, `l.Remove(e)` into calls on the element's list (T2, `internal/translate/listhandles.go`); container/ring as an owned ring with a cursor (T3); sanitize, stdcov, docs (T4). Design 0067.
+- **Results:** differential tests equal to Go over the whole API, including the LRU pattern, removal while walking, removed/foreign/reused-slot handles; stdlib coverage 97/176 at merge (101 with M84).
+- **Decisions (delegated):** stale or foreign handles give Go's own result where Go does not need the removed value (`Next`/`Prev` nil, moves no-ops, inserts nil) and panic only where Go would return a value GBC no longer holds: a refinement of the human's "stale handle panics" rule, never unchecked; `l.Remove(e)` as a statement detaches (the value stays readable until the slot is reused, as Go's LRU idiom needs); `Init` gives the list a new identity; `PushBackList` copies only numbers, booleans and strings.
+- **Plan change:** the planned rejection of `e.List()` was dropped (Go's Element has no such method).
+- **Follow-ups:** `e.Value == nil` rejected; returning `e.Value` as an owned `any`; helpers that receive only a `*list.Element`.
+- Full check, sanitize and tsan green on c7c511bf (with M84).
+- Commits: `git log --grep '^M74'`.
 
 ## Goal
 `container/list` and `container/ring` are doubly linked: every element
