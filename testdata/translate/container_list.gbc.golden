@@ -1,0 +1,98 @@
+package main
+
+// container/list elements as handles (M74,
+// docs/design/0067-linked-containers.md): e.Next(), e.Prev() and
+// e.Value become calls on the list the element belongs to (made by it,
+// passed to it, or the receiver's only list), nil comparisons IsNil,
+// handle comparisons Equal, a Remove whose result is unused Detach.
+
+import (
+	"container/list"
+	"fmt"
+)
+
+type entry struct {
+	key   string
+	value int
+}
+
+type Cache struct {
+	max   int
+	ll    *list.List
+	items map[string]list.Element
+}
+
+func (c mut[Cache]) Get(key ref[string]) (int, bool) {
+	if e, ok := c.items[(*key)]; ok {
+		c.ll.MoveToFront(e)
+		return c.ll.Value(e).(*entry).value, true
+	}
+	return 0, false
+}
+
+func (c mut[Cache]) Add(key ref[string], value int) {
+	if e, ok := c.items[(*key)]; ok {
+		c.ll.MoveToFront(e)
+		c.ll.ValueMut(e).(*entry).value = value
+		return
+	}
+	c.items[clone(*key)] = c.ll.PushFront(&entry{clone(*key), value})
+	if c.ll.Len() > c.max {
+		last := c.ll.Back()
+		c.ll.Detach(last)
+		delete(c.items, c.ll.Value(last).(*entry).key)
+	}
+}
+
+func (c ref[Cache]) Keys() []string {
+	var keys []string
+	for e := c.ll.Front(); !e.IsNil(); e = c.ll.Next(e) {
+		keys = append(keys, clone(c.ll.Value(e).(*entry).key))
+	}
+	return keys
+}
+
+func find(l ref[list.List], s ref[string]) list.Element {
+	for e := l.Front(); !e.IsNil(); e = l.Next(e) {
+		if (*l.Value(e).(string)) == (*s) {
+			return e
+		}
+	}
+	return list.Element{}
+}
+
+func main() {
+	l := list.New()
+	for i := 0; i < 6; i++ {
+		l.PushBack(i)
+	}
+	for e := l.Front(); !e.IsNil(); {
+		next := l.Next(e)
+		if (*l.Value(e).(int))%2 == 0 {
+			l.Detach(e)
+		}
+		e = next
+	}
+	for e := l.Back(); !e.IsNil(); e = l.Prev(e) {
+		fmt.Print(l.Value(e), " ")
+	}
+	fmt.Println(l.Len())
+	first := l.Front()
+	l.SetValue(first, 10)
+	v := l.Remove(first)
+	fmt.Println(v, l.Next(first).IsNil(), first.Equal(l.Front()))
+
+	c := &Cache{max: 2, ll: list.New(), items: map[string]list.Element{}}
+	c.Add(&"a", 1)
+	c.Add(&"b", 2)
+	c.Get(&"a")
+	c.Add(&"c", 3)
+	c.Add(&"a", 4)
+	fmt.Println(c.Keys())
+	fmt.Println(c.Get(&"a"))
+
+	words := list.New()
+	words.PushBack("x")
+	words.PushBack("y")
+	fmt.Println(!find(&*words, &"y").IsNil(), find(&*words, &"z").IsNil())
+}

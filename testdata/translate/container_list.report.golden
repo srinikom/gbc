@@ -1,0 +1,10 @@
+GBC decisions:
+  container_list.go:14: type entry struct { key string; value int }
+  container_list.go:19: type Cache struct { max int; ll *list.List; items map[string]list.Element }
+  container_list.go:25: func (c mut[Cache]) Get(key ref[string]) (int, bool)
+  container_list.go:33: func (c mut[Cache]) Add(key ref[string], value int)
+  container_list.go:47: func (c ref[Cache]) Keys() []string
+  container_list.go:55: func find(l ref[list.List], s ref[string]) list.Element
+  container_list.go:64: func main()
+
+ok: translates with no directives needed

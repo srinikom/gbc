@@ -43,6 +43,7 @@ func (t *translator) generate() []*rendered {
 		t.genIdxFuncs(f)
 		t.genCountingWG(f)
 		t.genPatterns(f)
+		t.genListHandles(f)
 		t.genErrWrap(f)
 		t.genFlagPtrs(f)
 		t.genMutexes(f)
@@ -277,6 +278,7 @@ var stdBoxed = map[string]bool{
 	"archive/zip.File":         true, // Reader.File
 	"archive/zip.Reader":       true, // NewReader
 	"archive/zip.ReadCloser":   true, // OpenReader
+	"container/list.List":      true, // New (M74)
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.
@@ -638,6 +640,14 @@ func (t *translator) genAssert(e *ast.TypeAssertExpr) {
 	}
 	if p, ok := t.parent[n].(*ast.AssignStmt); ok && len(p.Lhs) == 2 && len(p.Rhs) == 1 {
 		return // v, ok := x.(T)
+	}
+	if b, ok := ty.Underlying().(*types.Basic); ok && b.Info()&types.IsString != 0 {
+		if _, ok := t.parent[n].(*ast.BinaryExpr); ok {
+			// x.(string) == s, x.(string) + s: GBC's operators take the
+			// string, which a dereference reads in place (M74)
+			t.wrapNode(e, "(*", ")", lvDeref)
+			return
+		}
 	}
 	if !isCopy(ty) {
 		// an owned use of a value that copies exactly (a struct with a

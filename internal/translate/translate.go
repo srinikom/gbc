@@ -1136,6 +1136,9 @@ func isCopy(ty types.Type) bool {
 		// type set is (docs/design/0023-generics.md)
 		return typeSetAll(tp.Constraint(), isCopy)
 	}
+	if isListElem(ty) {
+		return true // a container/list handle (listhandles.go)
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return u.Info()&types.IsString == 0 && u.Kind() != types.UntypedNil

@@ -1,0 +1,8 @@
+evict the(1)
+evict cat(1)
+evict sat(1)
+evict on(1)
+evict mat(1)
+ran:1 cat:1 the:2
+1 4 9 16 25 0
+keep3 keep2 keep 3

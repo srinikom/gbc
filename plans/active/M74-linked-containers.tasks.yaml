@@ -27,7 +27,19 @@ tasks:
       - "a gocompat run fixture over container/list"
       - "Go-syntax fail fixtures: e.Value borrowed across l.PushBack; an element whose list cannot be found"
       - "make sanitize for the new tests and fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "internal/translate/listhandles.go (genListHandles: IsNil/Equal, nil as list.Element{}, L.Next/L.Prev/L.Value/L.ValueMut/L.SetValue, Remove statements as Detach, list.New().Init(), list inference per function: maker, then lists passed to, then the only list in reach); container/list.List stdBoxed, *list.Element Copy (isCopy); genAssert reads x.(string) through in binary operators (a general fix)"
+      - "testdata/translate/container_list.go (+ .gbc.golden, .report.golden: LRU, removal while iterating, find returning nil, Equal, SetValue, Init) and testdata/translate/fail/container_list.go (no list, two lists, Init's result); go test ./internal/translate -run 'TestTranslate(Run|Fail|Report|Corpus)/.*container': PASS; full go test -timeout 60m ./internal/translate: only the then-missing report golden and the ring corpus entry (added after the binary was built) failed, both pass since"
+      - "TestStdDifferentialList (internal/driver/stdlib_godiff_list_test.go): every List method and Element member, zero List, New().Init(), nil and handle comparisons, iteration both ways, removal while iterating and the loop that stops after one removal, an LRU cache, handles in slices and map keys, removed/foreign/reused-slot elements with Go's results, PushBackList/PushFrontList of basic values: output equal to Go's: PASS. TestListHandlePanics: the GBC-only panics (reused slot Value/Remove/SetValue, a foreign element read through the receiver's only list, PushBackList of a box) with their messages: PASS"
+      - "testdata/run/container_list.go (gocompat: word LRU, queue, filter while walking): TestRunFixtures/container_list and TestGoCompat/container_list: PASS"
+      - "testdata/fail/container_list.go (a value read through an element used across PushBack: borrow) and container_list_unknown.go (cannot tell which list e belongs to): TestFailFixtures: PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferential(List|Ring)$|TestListHandlePanics|TestRunFixtures/container_|TestGBCSyntaxRunFixtures/container_': PASS"
+      - "plan change (delegated): the e.List() items dropped (Go's Element has no List method)"
+      - "gofmt -l, go vet ./internal/translate ./internal/driver ./stdlib/..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M74-linked-containers/T2 (this commit)"
   - id: T3
     description: "container/ring (0067 decision 9): the Ring owns its arena and a cursor; Next/Prev/Move consume it; Value/ValueMut/SetValue, Len, Do with a borrowing callback, Link of two rings, Unlink into a new ring, the nil ring; the translator's rewrites of r.Value and nil; differential test; gocompat and fail fixtures"
     deps: [T2]

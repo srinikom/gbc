@@ -84,8 +84,7 @@ over a representation GBC accepts: an index arena owned by the list
 - **Iteration while mutating** works unchanged (handles are copied).
 - **`PushBackList`/`PushFrontList`** copy values whose dynamic type is
   a boolean, number or string and panic on others (`any` cannot be
-  cloned); self-insertion is a borrow error. **`e.List()`** is not
-  provided (translate error). **`Init`** gives the list a new
+  cloned); self-insertion is a borrow error. **`Init`** gives the list a new
   identity (old handles become foreign; Go silently keeps old
   elements linked into the reset list) and returns nothing.
 - **Ring** (0067 decision 9): the `ring.Ring` value owns its arena and
@@ -117,7 +116,7 @@ foreign handle table, ring as an owner with a consuming cursor.
 - Elements used in a function that cannot name their list (a helper
   taking only `*list.Element`): rejected; a `//gbc:list` directive is
   an unresolved question of 0067.
-- `e.List()`; several live pointers into one ring; `PushBackList` of
+- Several live pointers into one ring; `PushBackList` of
   non-basic values (panics).
 
 ## Acceptance (milestone)
@@ -129,7 +128,7 @@ foreign handle table, ring as an owner with a consuming cursor.
   cases where GBC panics (expected panics compared as such).
 - A gocompat run fixture per package; GBC-syntax run fixtures with
   value-destruction counters; fail fixtures for the ownership
-  rejections (value borrow across a mutation, `e.List()`, unknown
+  rejections (value borrow across a mutation, unknown
   list, self `PushBackList`, a second ring pointer).
 - `make sanitize` green for the new tests and fixtures; `make stdcov`
   refreshed; docs/gbc_vs_go.md §10, README package list,
@@ -148,3 +147,4 @@ foreign handle table, ring as an owner with a consuming cursor.
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-06 | `e.List()` dropped from decisions, out of scope, acceptance and T2's acceptance: Go's `*list.Element` has no `List` method (its `list` field is unexported), so there is nothing to reject; found in T2 | delegated (the human's delegation of 2026-12-05) |

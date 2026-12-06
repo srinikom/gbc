@@ -1,6 +1,8 @@
 # 0067 — Linked containers: list elements as handles
 
-Status: accepted (delegated by the human, 2026-12-06). Plan:
+Status: implemented (M74, 2026-12-06; accepted under the human's
+delegation the same day): container/list in T1-T2, container/ring in
+T3. Plan:
 M74-linked-containers. The human decided the soundness question
 (2026-12-06, recorded in the plan): the List and the Ring own their
 nodes in an arena; `*list.Element` becomes a handle (an index, a
@@ -78,6 +80,7 @@ them onto the GBC package:
 | `*list.List`, `list.New()` | `list.List` (an owned value; a pointer parameter borrows it, as other library pointers, 0016) |
 | `*list.Element` | `list.Element` (a Copy handle) |
 | `e == nil`, `e != nil` | `e.IsNil()`, `!e.IsNil()` |
+| `e == f`, `e != f` | `e.Equal(f)`, `!e.Equal(f)` |
 | `nil` as a `*list.Element` | `list.Element{}` |
 | `e.Next()`, `e.Prev()` | `L.Next(e)`, `L.Prev(e)` |
 | `e.Value` read | `L.Value(e)` (`ref[any]`, a shared borrow of `L`) |
@@ -85,7 +88,6 @@ them onto the GBC package:
 | `e.Value = x` | `L.SetValue(e, x)` (moves `x` in, destroys the old value) |
 | `l.Remove(e)` as a statement | `l.Detach(e)` (decision 4) |
 | `v := l.Remove(e)` (result used) | `l.Remove(e)` (moves the value out) |
-| `e.List()` | rejected (decision 8) |
 
 `L` is the list the element belongs to. A handle cannot reach its list
 (it holds no pointer), so the translator finds `L` in the function
@@ -99,10 +101,13 @@ is used, the translator looks for its list in the enclosing function:
 1. `x` is `L.Front()`, `L.Back()`, `L.PushBack(..)`, `L.PushFront(..)`,
    `L.InsertBefore(..)`, `L.InsertAfter(..)`: `L`.
 2. `x` is `y.Next()` or `y.Prev()`: `y`'s list.
-3. `x` is a local variable or parameter: every value assigned to it
-   (rules 1-2; `v = v.Next()` adds nothing) and every list method it is
-   passed to (`L.Remove(v)`, `L.MoveToFront(v)`, `L.InsertBefore(x,
-   v)`, ...) name a list. All must name the same `L`.
+3. `x` is a local variable or parameter: the values assigned to it
+   (rules 1-2; `v = v.Next()` adds nothing) name its list; when none
+   does (a map element, a parameter), the list methods it is passed to
+   (`L.Remove(v)`, `L.MoveToFront(v)`, `L.InsertBefore(x, v)`, ...)
+   do. Where it was made wins: passing an element of `m` to `l`'s
+   methods is Go's no-op and does not make it `l`'s. All must name the
+   same `L`.
 4. Otherwise (a map element, a field, a parameter never passed to a
    list method): the only list in reach, a receiver's single
    `*list.List`/`list.List` field (`c.ll` for a method of `c` whose type
@@ -200,10 +205,9 @@ first element, as in Go.
 * `Init()` returns nothing in GBC (Go returns `l` for chaining); the
   translator keeps `l.Init()` as a statement and `list.New().Init()` as
   `list.New()`; another use of its result is rejected.
-* `e.List()` is not provided: a handle cannot name its list (a second
-  pointer to the list would need shared ownership); the translator
-  rejects it with "(*list.Element).List is not provided by GBC: keep
-  the list in a variable".
+* Go's `Element` exports no way to reach its list (its `list` field
+  is unexported), so nothing else of Go's API needs the list from a
+  handle.
 
 ### 9. Ring
 
@@ -311,10 +315,6 @@ func show(e *list.Element) { fmt.Println(e.Value) } // error: cannot tell which 
 ```
 
 ```go
-fmt.Println(e.List().Len()) // error: (*list.Element).List is not provided by GBC
-```
-
-```go
 l.PushBackList(l) // error: cannot borrow l as shared because it is also borrowed as mutable
 ```
 
@@ -355,7 +355,7 @@ fmt.Println(e.Value) // panic: list: element used after its slot was reused
 * Go programs using `container/list` translate when each element's
   list can be found (decision 3); the diagnostics name the element
   otherwise. Programs reading a removed element's value after its slot
-  was reused, or `e.List()`, `PushBackList` of non-basic values,
+  was reused, `PushBackList` of non-basic values,
   aliasing ring pointers, differ or are rejected (docs/limitations.md).
 * A removed (detached) element's value lives until its slot is reused,
   `Init` or the list's destruction (Go: until the program drops the
