@@ -41,7 +41,11 @@ tasks:
       - "stdcov test: an out-of-scope package is listed in its section and not under Not provided; every table package is one of Go's public std packages"
       - "go run ./scripts/stdcov -check green after regeneration"
       - "docs updated in the same commit"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "scripts/stdcov reads internal/stdscope: an 'Out of scope by design' section (each package with its reason and alternative, then the rejected runtime members), those packages left out of 'Not provided', a summary line (11 packages out of scope, 112 not provided yet); unsafe moved from 'built into the compiler' to out of scope. TestOutOfScope (render: unique/unsafe/weak in their section, not under Not provided; math/big still missing; members and summary) and TestOutOfScopeAreStd (every table package is in go list std) PASS"
+      - "docs/stdlib-coverage.md regenerated (54 of 176 packages, 1223 of 2150 functions); go run ./scripts/stdcov -check green; go test ./scripts/stdcov -count=1 ok (incl. TestStdCoverageUpToDate)"
+      - "docs: gbc_vs_go.md section 10 (the by-design list with alternatives, stubs, 54 packages), limitations.md count, testing.md counts (fail 95 programs/433 annotations, gbcsyntax fail 99/778, run 188), 0064 Status: implemented"
+      - "gofmt clean; go vet ./... ok; go test ./internal/stdscope ./internal/gosrc ./internal/translate -count=1 ok (gosrc 275 s, translate 357 s); full make check: coordinator, on merge"

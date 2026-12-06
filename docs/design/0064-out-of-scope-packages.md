@@ -1,6 +1,6 @@
 # 0064 — Packages GBC will not provide
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M85, 2026-12-05; accepted under the human's delegation the same day). Plan:
 M85-out-of-scope-packages. Builds on 0014 (standard library), 0012
 (`rc`/`weak`), 0040 (Go-source mode, `//gbc:weak`), M67 (the internal
 crypto switches, `crypto/internal/fips140`).

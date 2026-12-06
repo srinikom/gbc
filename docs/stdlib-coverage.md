@@ -4,8 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 53 of Go's 176 public packages (47 lowered library packages, 6 built into the compiler).
-* Functions and methods of the lowered packages: 1216 of 2131 (57%), not counting `syscall`.
+* Packages: GBC provides 54 of Go's 176 public packages (49 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1223 of 2150 (57%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 112.
 
 ## Lowered packages
 
@@ -15,6 +16,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `bytes` | 82 / 95 | 86% | 2 / 2 | 0 |
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
+| `crypto/fips140` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `crypto/sha256` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding/base64` | 12 / 14 | 86% | 2 / 2 | 0 |
@@ -45,7 +47,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `reflect` | 49 / 158 | 31% | 6 / 13 | 44 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
-| `runtime` | 3 / 51 | 6% | 0 / 12 | 0 |
+| `runtime` | 4 / 51 | 8% | 0 / 12 | 0 |
+| `runtime/debug` | 2 / 15 | 13% | 0 / 5 | 0 |
 | `slices` | 11 / 40 | 28% | 0 / 0 | 0 |
 | `sort` | 18 / 36 | 50% | 1 / 4 | 0 |
 | `strconv` | 18 / 36 | 50% | 1 / 1 | 0 |
@@ -63,16 +66,38 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 
 ## Built into the compiler
 
-Not measured (their members are not declared in source; docs/gbc_vs_go.md section 10): `errors`, `fmt`, `iter`, `sync`, `sync/atomic`, `unsafe`.
+Not measured (their members are not declared in source; docs/gbc_vs_go.md section 10): `errors`, `fmt`, `iter`, `sync`, `sync/atomic`.
+
+## Out of scope by design
+
+Rejected with this reason and alternative (docs/design/0064-out-of-scope-packages.md); never "missing":
+
+* `net/http/pprof`: it serves runtime/pprof's profiles, which GBC does not provide; profile the native executable with perf or another native profiler.
+* `plugin`: it loads Go code built with -buildmode=plugin at run time, and GBC compiles the whole program ahead of time; link the code into the program.
+* `runtime/cgo`: GBC programs do not call C through cgo (they link only libc and pthreads); there is no cgo: C is reached only through the standard library's externs.
+* `runtime/coverage`: its counters are written by Go's toolchain (go build -cover), which GBC does not use; measure coverage of the Go source with go test -cover.
+* `runtime/pprof`: it samples Go's runtime (goroutine stacks, the garbage-collected heap); profile the native executable with perf or another native profiler.
+* `runtime/race`: Go's race detector instruments Go's runtime, and GBC's ownership rules reject data races in safe code; build with gbc build -tsan to run the program under ThreadSanitizer.
+* `runtime/trace`: it records the events of Go's runtime and scheduler; trace the native executable with perf or another native tracer.
+* `testing/synctest`: it needs Go's runtime support for goroutine bubbles and a fake clock, and GBC's scheduler has neither; test with real time, channels and sync.WaitGroup.
+* `unique`: unique.Make interns values in a table that Go's garbage collector prunes, and GBC has no tracing GC; compare the values themselves, or intern them in a map the program owns.
+* `unsafe`: GBC has no unchecked pointer operations in safe code; use the standard library's safe APIs.
+* `weak`: weak.Pointer observes Go's garbage collector, and GBC has no tracing GC; mark back pointers //gbc:weak (a weak reference to an rc-shared value, docs/directives.md).
+
+Members of provided packages:
+
+* `runtime.AddCleanup`: GBC frees a value when its owner goes away, with no garbage collector to run cleanups; put the cleanup in a method (Close) and defer it.
+* `runtime.KeepAlive`: a value lives until its owner's scope ends, so there is nothing to keep alive; delete the call.
+* `runtime.SetFinalizer`: GBC frees a value when its owner goes away, with no garbage collector to run finalizers; put the cleanup in a method (Close) and defer it.
 
 ## Not provided
 
-124 packages:
+112 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
 * `container/heap`, `container/list`, `container/ring`
-* `crypto`, `crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/fips140`, `crypto/hkdf`, `crypto/hmac`, `crypto/hpke`, `crypto/md5`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/pbkdf2`, `crypto/rand`, `crypto/rc4`, `crypto/rsa`, `crypto/sha1`, `crypto/sha3`, `crypto/sha512`, `crypto/subtle`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
+* `crypto`, `crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hkdf`, `crypto/hmac`, `crypto/hpke`, `crypto/md5`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/pbkdf2`, `crypto/rand`, `crypto/rc4`, `crypto/rsa`, `crypto/sha1`, `crypto/sha3`, `crypto/sha512`, `crypto/subtle`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding`, `encoding/ascii85`, `encoding/asn1`, `encoding/base32`, `encoding/binary`, `encoding/csv`, `encoding/gob`, `encoding/pem`
@@ -86,17 +111,14 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 * `log/syslog`
 * `math/big`
 * `mime`, `mime/multipart`, `mime/quotedprintable`
-* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/http/pprof`, `net/mail`, `net/netip`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`, `net/textproto`
+* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/mail`, `net/netip`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`, `net/textproto`
 * `os/user`
-* `plugin`
-* `runtime/cgo`, `runtime/coverage`, `runtime/debug`, `runtime/metrics`, `runtime/pprof`, `runtime/race`, `runtime/trace`
+* `runtime/metrics`
 * `structs`
-* `testing/cryptotest`, `testing/quick`, `testing/slogtest`, `testing/synctest`
+* `testing/cryptotest`, `testing/quick`, `testing/slogtest`
 * `text/scanner`, `text/tabwriter`, `text/template/parse`
 * `time/tzdata`
 * `unicode/utf16`
-* `unique`
-* `weak`
 
 ## Missing functions and methods
 
@@ -208,7 +230,11 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### runtime
 
-`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Caller`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `Func.Entry`, `Func.FileLine`, `Func.Name`, `FuncForPC`, `GC`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadMemStats`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
+`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Caller`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `Func.Entry`, `Func.FileLine`, `Func.Name`, `FuncForPC`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadMemStats`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
+
+### runtime/debug
+
+`BuildInfo.String`, `ParseBuildInfo`, `PrintStack`, `ReadBuildInfo`, `ReadGCStats`, `SetCrashOutput`, `SetMaxStack`, `SetMaxThreads`, `SetMemoryLimit`, `SetPanicOnFault`, `SetTraceback`, `Stack`, `WriteHeapDump`
 
 ### slices
 
