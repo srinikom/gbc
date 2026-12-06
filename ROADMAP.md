@@ -7,7 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M74-linked-containers](plans/active/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API _(4/4 tasks done; approved 2026-12-06)_
-- [M84-os-runtime-extras](plans/active/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls _(0/7 tasks done; approved 2026-12-06)_
+- [M84-os-runtime-extras](plans/active/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls _(1/7 tasks done; approved 2026-12-06)_
 
 ## Queued
 

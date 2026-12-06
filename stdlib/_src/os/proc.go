@@ -91,3 +91,31 @@ func (p ref[ProcessState]) String() string {
 	}
 	return "stop signal: " + syscall.Signal((p.status>>8)&0xff).String()
 }
+
+// Getppid returns the process id of the caller's parent.
+func Getppid() int { return syscall.Getppid() }
+
+// Getuid returns the numeric user id of the caller.
+func Getuid() int { return syscall.Getuid() }
+
+// Geteuid returns the numeric effective user id of the caller.
+func Geteuid() int { return syscall.Geteuid() }
+
+// Getgid returns the numeric group id of the caller.
+func Getgid() int { return syscall.Getgid() }
+
+// Getegid returns the numeric effective group id of the caller.
+func Getegid() int { return syscall.Getegid() }
+
+// Getpagesize returns the underlying system's memory page size.
+func Getpagesize() int { return syscall.Getpagesize() }
+
+// Getgroups returns a list of the numeric ids of groups that the caller
+// belongs to.
+func Getgroups() ([]int, error) {
+	gids, err := syscall.Getgroups()
+	if err != nil {
+		return nil, &SyscallError{Syscall: "getgroups", Err: err}
+	}
+	return gids, nil
+}

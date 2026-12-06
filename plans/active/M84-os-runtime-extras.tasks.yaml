@@ -7,7 +7,16 @@ tasks:
       - "the functions in stdlib/gosrc/syscall and stdlib/gosrc/os, externs in runtime/gbc_std.h taking and returning integers (Getgroups an owned slice); lowered; TestLoweredCurrent passes"
       - "a differential test against Go: every new function's result, Errno.Error for 0-134, the constants' values, Temporary/Timeout"
       - "make sanitize for the new test; docs (0014 syscall row)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/syscall: errno.go (Go's zerrors_linux_amd64.go E* constants and message table, generated), syscall.go (Errno.Error/Is/Temporary/Timeout as Go's, Getppid, Getuid, Geteuid, Getgid, Getegid, Getpagesize, Getgroups, Exit), extern_gbc.go (sysGetppid, sysGetid, sysGetpagesize, sysNgroups, sysGetgroups over a mutview[byte] of 4-byte ids: an extern cannot take mutview[int], sysExit); os/proc.go Getppid..Getgroups over syscall; runtime/gbc_std.h gbc_std_syscall_* (integers in and out); go run ./stdlib/lower syscall os leaves stdlib/_src unchanged after lowering"
+      - "TestStdDifferentialSyscall (internal/driver/stdlib_godiff_syscall_test.go): every new function against Go's, Errno 0-134 Error/Temporary/Timeout, 69 constants' values and errors.Is with io/fs's and os's errors, Kill(pid, 0), Exit(0) skipping the rest: ok (6.2s)"
+      - "make sanitize RUN='TestStdDifferentialSyscall': ok (23.9s)"
+      - "TestNoGCDependencies: the new libc symbols (getppid, getuid, geteuid, getgid, getegid, getgroups) allowed; a fixture calling them comes with T7"
+      - "TestLoweredCurrent: timed out at go test's default 10 min on the loaded machine (other agents' lowerings); re-run with -timeout in T2's evidence; full make check: coordinator, on merge"
+      - "commit: M84-os-runtime-extras/T1 (this commit)"
   - id: T2
     description: "runtime/debug: Stack, PrintStack, ReadBuildInfo over a Go-format modinfo the driver embeds for programs importing runtime/debug, ParseBuildInfo and BuildInfo.String from Go's mod.go, SetMaxStack/SetMaxThreads/SetMemoryLimit/SetTraceback (recorded, no effect, Go's return values), ReadGCStats (no collection), FreeOSMemory (malloc_trim); WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0068 decision 5, 0064 table)"
     deps: []

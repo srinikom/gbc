@@ -638,6 +638,46 @@ static int64_t gbc_std_syscall_sysKill(int64_t pid, int64_t sig) {
 	return kill((pid_t)pid, (int)sig) < 0 ? -errno : 0;
 }
 static inline int64_t gbc_std_syscall_sysGetpid(void) { return (int64_t)getpid(); }
+/* the process's identity (M84 T1, docs/design/0068-os-runtime-extras.md
+ * decision 1): integers in, integers out */
+static inline int64_t gbc_std_syscall_sysGetppid(void) { return (int64_t)getppid(); }
+static int64_t gbc_std_syscall_sysGetid(int64_t which) {
+	switch (which) {
+	case 0: return (int64_t)getuid();
+	case 1: return (int64_t)geteuid();
+	case 2: return (int64_t)getgid();
+	default: return (int64_t)getegid();
+	}
+}
+static inline int64_t gbc_std_syscall_sysGetpagesize(void) { return (int64_t)sysconf(_SC_PAGESIZE); }
+static int64_t gbc_std_syscall_sysNgroups(void) {
+	int n = getgroups(0, NULL);
+	return n < 0 ? -errno : n;
+}
+/* fills the caller's bytes with at most p.len/4 group ids, each 4 bytes
+ * little-endian: the number of ids */
+static int64_t gbc_std_syscall_sysGetgroups(gbc_sbview p) {
+	int64_t max = p.len / 4;
+	if (max <= 0) return -EINVAL;
+	gid_t *g = (gid_t *)gbc_alloc(max * (int64_t)sizeof(gid_t));
+	int n = getgroups((int)max, g);
+	if (n < 0) {
+		int e = errno;
+		gbc_free(g);
+		return -e;
+	}
+	for (int i = 0; i < n; i++) {
+		uint32_t v = (uint32_t)g[i];
+		p.ptr[4 * i] = (uint8_t)v;
+		p.ptr[4 * i + 1] = (uint8_t)(v >> 8);
+		p.ptr[4 * i + 2] = (uint8_t)(v >> 16);
+		p.ptr[4 * i + 3] = (uint8_t)(v >> 24);
+	}
+	gbc_free(g);
+	return n;
+}
+static inline void gbc_std_syscall_sysExit(int64_t code) { gbc_exit(code); }
+
 
 /* ---- os/signal (docs/design/0036-files-processes.md decision 7) ----
  * A notified signal's handler writes its number to a self-pipe (async-

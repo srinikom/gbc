@@ -17,3 +17,16 @@ func sysKill(pid int, sig int) int {
 func sysGetpid() int {
 	panic("syscall: sysGetpid is implemented by the GBC runtime")
 }
+
+func sysGetppid() int { panic("syscall: sysGetppid is implemented by the GBC runtime") }
+
+func sysGetid(which int) int { panic("syscall: sysGetid is implemented by the GBC runtime") }
+
+func sysGetpagesize() int { panic("syscall: sysGetpagesize is implemented by the GBC runtime") }
+
+func sysNgroups() int { panic("syscall: sysNgroups is implemented by the GBC runtime") }
+
+//gbc:param p=mutview
+func sysGetgroups(p []byte) int { panic("syscall: sysGetgroups is implemented by the GBC runtime") }
+
+func sysExit(code int) { panic("syscall: sysExit is implemented by the GBC runtime") }
