@@ -30,6 +30,13 @@ type Var struct {
 	// initialization by its registration functions
 	// (docs/design/0059-package-init-order.md decision 4).
 	Registry bool
+	// FnPtr: a package-level variable of function type (or holding
+	// function values) whose initializer stores only named functions and
+	// capture-free literals: every function value in it is a plain code
+	// pointer with no environment, callable through a shared reference
+	// (docs/design/0013-packages.md, M91 amendment; the human's decision,
+	// 2026-12-06).
+	FnPtr bool
 	// Sentinel: a global of type error initialized by errors.New or
 	// fmt.Errorf; using it by value makes a copy with the same identity
 	// (docs/design/0014-stdlib.md).

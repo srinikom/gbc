@@ -32,8 +32,12 @@ func view() {
 	p(s[:1]) // ERROR type "cannot use s[:1] (type view[int]) as type ref[any] in argument to p"
 }
 
-// a package-level variable cannot hold a func value (as for any closure)
-var gp = fmt.Println // ERROR unsupported "package-level variable gp has a function type"
+// a package-level variable may hold a named function, a plain function
+// pointer (0013, M91 amendment), but not a closure made by a call
+var gp = fmt.Println
+var gq = printer() // ERROR unsupported "package-level variable gq has a function type"
+
+func printer() func(...ref[any]) (int, error) { return fmt.Println }
 
 func main() {
 	builtins()

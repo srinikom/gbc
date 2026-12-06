@@ -1140,7 +1140,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   cannot register. Inferred in Go input only for unexported variables
   declared alone (`//gbc:registry` pins others); registries of function
   values (`crypto.RegisterHash`'s `func() hash.Hash`) are still
-  rejected by the rule on function types in globals, and
+  rejected (a registry is written after its initializer, and a
+  function-typed global must be a read-only function pointer, M91 T12),
+  and
   `image.RegisterFormat`'s `atomic.Value` form is not a registry. A
   library checked alone (`gbc check` without `main`) gets only the
   statement rule.
@@ -1279,3 +1281,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   keys; no hash seed (no hash-flooding protection); the `maps` benchmark's
   peak RSS is ~1.8× Go's (dense entry array plus index table, doubled on
   growth).
+* Package-level variables holding function values (M91 T12, 0013
+  amendment): accepted only when every function value the initializer
+  stores is a named function or a capture-free function literal and the
+  variable is never written (`var DefaultHash Hash = Hash1`, a map of
+  named functions, `var exit = os.Exit`). A closure returned by a call
+  (`var next = counter()`), and a test hook replaced after
+  initialization (`exit = func(int) {}` in a test), are rejected, and
+  so are registries of function values written by registration
+  functions (`crypto.RegisterHash`); extending M90's `//gbc:registry`
+  (init-only registration) to function values is a follow-up after M91.

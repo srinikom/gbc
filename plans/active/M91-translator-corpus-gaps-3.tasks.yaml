@@ -160,7 +160,16 @@ tasks:
       - "run fixtures (gocompat): a dirhash-like DefaultHash = Hash1 called through the variable, a map of named functions (semver's constraintOps), exit = os.Exit"
       - "fail fixtures: a capture-holding closure stored in such a global; a write after initialization; calling through it where it is not a function pointer"
       - "make sanitize on the run fixtures; corpus delta recorded (dirhash, semver, getopt)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "design: docs/design/0013-packages.md 'Amendment (2026-12-06, M91 T12)': accepted (DefaultHash = Hash1, a map of named functions plus a capture-free literal, exit = os.Exit, a struct-slice field) and rejected examples (a call returning a closure, no initializer/nil, a write after init, a write through the address), ownership invariants; 0055 unchanged (no set-once form: the variable is never written); docs/limitations.md updated (registries of function values stay rejected; //gbc:registry for them is a follow-up after M91, the coordinator's answer)"
+      - "checker internal/types/pkg.go: checkGlobalSpec accepts a global holding function values when fnPtrInit finds only named functions and capture-free literals (no nil, no omitted struct function field, no short array literal) and nothing else borrows; Var.FnPtr set. IR internal/ir/shared.go: sharedCall is true for a call rooted at an FnPtr global (V, V[k], V.f, *V, &V) or at a local defined once from one (f := ops[k]; for _, r := range rules). translate/fnptrglobals.go mirrors the rule; modes.go treats a call through such a value as a read"
+      - "run fixture testdata/run/fn_globals.go (gocompat, exit 3): dirhash-like Hash type with DefaultHash = Hash1 called with a closure argument, semver-like constraintOps map of eq/lt and a capture-free literal, f := constraintOps[k], exit = os.Exit (deferred call skipped), upper = strings.ToUpper, a slice of structs with function fields, a slice and a struct of named functions (testdata/translate/fail/func_global_call.go removed: it now translates); PASS; GBC_SANITIZE=1 ok"
+      - "fail fixtures: testdata/fail/fn_globals.go (var next = counter(); a map holding pick(true): 'package-level variable ... has a function type'), testdata/fail/fn_globals_write.go (scale = triple in another function: 'modified after initialization'), testdata/fail/fn_globals_addr.go (p := &scale; *p = triple: 'modified after initialization'); a write from a goroutine (go func() { ops[k] = triple }()) is 'cannot insert into map ops' (checked with gbc check, scratch program; existing rule). gbcsyntax: unsupported.go (var global func()) and globaltypes (Callback, Owning with no initializer) stay rejected as nil functions; fmt_values.go: var gp = fmt.Println is now accepted, var gq = printer() rejected"
+      - "corpus delta: measured in T11's re-run (dirhash, semver, getopt rows)"
+      - "go test ./internal/translate ./internal/types ./internal/borrow ./internal/ir ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok; gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T11
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem), docs/ecosystem.md 'M91 re-run' (error lines before/after per bug-list row, packages moved); make stdcov refreshed; docs/limitations.md, docs/testing.md counts; 0066 Status: implemented"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T12]

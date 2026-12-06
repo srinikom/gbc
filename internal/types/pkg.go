@@ -328,9 +328,28 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 		if v.Registry {
 			c.checkRegistryType(v)
 		}
+		if findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil {
+			// function values: accepted when each one the initializer
+			// stores is a plain code pointer (a named function or a
+			// capture-free literal; the human's decision, 2026-12-06,
+			// 0013 M91 amendment); the global is read-only, so no other
+			// value is ever stored
+			var val ast.Expr
+			if len(gs.spec.Values) == len(gs.vars) {
+				val = gs.spec.Values[i]
+			}
+			if why := c.fnPtrInit(val); why != "" {
+				c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): %s; a package-level function value must be a named function or a function literal that captures nothing (calling a closure with captures needs exclusive access, which package-level variables never allow)", v.Name, t, why)
+				continue
+			}
+			if fnBorrowsBesides(t, map[*TypeName]bool{}) {
+				c.errorf(v.Pos, diag.Lifetime, "package-level variable %s cannot hold a borrow (type %s): globals cannot borrow other values", v.Name, t)
+				continue
+			}
+			v.FnPtr = true
+			continue
+		}
 		switch {
-		case findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil:
-			c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): calling a closure needs exclusive access, which package-level variables never allow", v.Name, t)
 		case Borrows(t):
 			c.errorf(v.Pos, diag.Lifetime, "package-level variable %s cannot hold a borrow (type %s): globals cannot borrow other values", v.Name, t)
 		case !Sync(t):
@@ -561,3 +580,147 @@ func (c *checker) initOrder() {
 }
 
 func (*globalSpec) objName() string { return "" }
+
+// fnPtrInit explains why initializer e of a package-level variable of
+// function type may store a function value with an environment, or
+// returns "" when every function value it stores is a named function or
+// a function literal that captures nothing (composite literals are
+// looked into; nil and a missing initializer store none).
+func (c *checker) fnPtrInit(e ast.Expr) string {
+	const nilFn = "its value would be a nil function"
+	if e == nil {
+		return "it has no initializer, so " + nilFn
+	}
+	switch x := unparen(e).(type) {
+	case *ast.Ident:
+		if x.Name == "nil" && c.info.Uses[x] == nil || isNilConst(c.info.Uses[x]) {
+			return nilFn
+		}
+		if _, ok := c.info.Uses[x].(*Func); ok {
+			return ""
+		}
+	case *ast.SelectorExpr:
+		if _, ok := c.info.Uses[x.Sel].(*Func); ok && c.info.MethodVals[x] == nil {
+			return "" // pkg.F
+		}
+	case *ast.FuncLit:
+		if c.captures(x) {
+			return "the function literal captures variables"
+		}
+		return ""
+	case *ast.CompositeLit:
+		if why := c.fnLitComplete(x); why != "" {
+			return why
+		}
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
+			}
+			if t := c.info.Types[el].Type; t != nil && findKind(t, map[*TypeName]bool{}, Fn, OwnFn) == nil {
+				continue
+			}
+			if why := c.fnPtrInit(el); why != "" {
+				return why
+			}
+		}
+		return ""
+	case *ast.CallExpr:
+		// a conversion F(f) to a function type
+		if tv, ok := c.info.Types[x.Fun]; ok && tv.Mode == TypeExpr && len(x.Args) == 1 {
+			return c.fnPtrInit(x.Args[0])
+		}
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			if _, ok := unparen(x.X).(*ast.FuncLit); ok {
+				return c.fnPtrInit(x.X) // &func(...) {...}: an owning closure literal
+			}
+		}
+	}
+	return "its initializer is not a named function or a capture-free function literal"
+}
+
+// captures reports whether function literal lit names a local variable
+// declared outside it.
+func (c *checker) captures(lit *ast.FuncLit) bool {
+	found := false
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || found {
+			return !found
+		}
+		v, ok := c.info.Uses[id].(*Var)
+		if ok && !v.Global && (v.Pos < lit.Pos() || v.Pos >= lit.End()) {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// fnBorrowsBesides reports whether t holds a borrow other than its
+// function values.
+func fnBorrowsBesides(t *Type, seen map[*TypeName]bool) bool {
+	switch t.Kind {
+	case Fn, OwnFn:
+		return false
+	case Named:
+		if seen[t.Name] {
+			return false
+		}
+		seen[t.Name] = true
+		return fnBorrowsBesides(t.Name.Underlying, seen)
+	case Array, Slice, Box:
+		return fnBorrowsBesides(t.Elem, seen)
+	case Map:
+		return fnBorrowsBesides(t.Key, seen) || fnBorrowsBesides(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if fnBorrowsBesides(f.Type, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return Borrows(t) || !Sync(t)
+}
+
+func isNilConst(o Object) bool {
+	k, ok := o.(*Const)
+	return ok && k.Name == "nil"
+}
+
+// fnLitComplete explains why composite literal x would leave a function
+// value nil: a struct literal omitting a field that holds functions, or
+// an array literal with fewer elements than its length.
+func (c *checker) fnLitComplete(x *ast.CompositeLit) string {
+	t := c.info.Types[x].Type
+	for t != nil && t.Kind == Named {
+		t = t.Name.Underlying
+	}
+	if t == nil {
+		return ""
+	}
+	switch t.Kind {
+	case Struct:
+		given := map[string]bool{}
+		for i, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if id, ok := kv.Key.(*ast.Ident); ok {
+					given[id.Name] = true
+				}
+			} else if i < len(t.Fields) {
+				given[t.Fields[i].Name] = true
+			}
+		}
+		for _, f := range t.Fields {
+			if !given[f.Name] && findKind(f.Type, map[*TypeName]bool{}, Fn, OwnFn) != nil {
+				return "the literal leaves field " + f.Name + " a nil function"
+			}
+		}
+	case Array:
+		if findKind(t.Elem, map[*TypeName]bool{}, Fn, OwnFn) != nil && int64(len(x.Elts)) < t.Len {
+			return "the array literal leaves elements as nil functions"
+		}
+	}
+	return ""
+}

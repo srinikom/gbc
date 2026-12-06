@@ -4,7 +4,8 @@ package main
 
 // Type rules for package-level variables (docs/design/0013-packages.md):
 // they must be shareable between goroutines (Sync), hold no borrows and no
-// closures, and interface values must come from known-shareable values.
+// closures (function values must be named functions or capture-free
+// literals, never nil: the M91 amendment), and interface values must come from known-shareable values.
 
 import (
 	"errors"

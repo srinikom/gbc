@@ -690,6 +690,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		return effRead
 	case *ast.CallExpr:
 		if unparen(p.Fun) == n {
+			if t.fnPtrRooted(n) {
+				return effRead // a function pointer of a package-level variable (fnptrglobals.go)
+			}
 			if proj || t.namedFuncType(t.typeOf(n)) {
 				// calling a closure stored in a field, or an owning
 				// closure of a defined function type (0063 decision 7),

@@ -134,7 +134,8 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   must be Sync (0011): `rc`, `weak`, `cell` and types containing them are
   rejected with the usual explanation. Function types are rejected too:
   calling a closure is an exclusive use (it may update its captured
-  state), which a global never allows. Interface types do not say whether
+  state), which a global never allows — except function pointers (M91
+  amendment below). Interface types do not say whether
   the value they hold is Sync, so an interface-typed global's initializer
   must show it: a conversion of a concrete Sync value
   (`var E error = &MyErr{...}`), `errors.New(...)` / `fmt.Errorf(...)`,
@@ -280,3 +281,63 @@ become initializer functions (`var table = buildTable()`). Everything else
   "no goroutines" proof or a `cell`-like checked wrapper that is Sync).
 * Separate compilation and caching of packages.
 * Third-party modules (`require`) and vendoring.
+
+## Amendment (2026-12-06, M91 T12): function-pointer package-level variables
+
+The human decided (2026-12-06, progress M91 "Blockers", option (b)): a
+package-level variable whose type holds function values (`func(...)`,
+an owning closure type `*func(...)` such as a translated `type Hash
+func(...)`, or maps, slices, arrays and structs of them) is accepted
+when every function value its initializer stores is a **named
+function** or a **function literal that captures nothing** (it may name
+other package-level variables and functions, which are not captures).
+Such a variable is still read-only after its initializer (the rule
+above; a Go write after initialization stays "modified after
+initialization", 0055 has no set-once form for it), so every value it
+ever holds is a plain code pointer with no environment, like Rust's
+`fn`: calling it, or a function value read out of it, is a **shared
+use** of the variable, from any goroutine. Closures with captures stay
+rejected, and so does any other initializer (a call returning a
+closure), because nothing would show that the value has no state. A
+nil function is not a code pointer either: a missing initializer,
+`nil`, a struct literal omitting a function field or an array literal
+shorter than its length is rejected (a map lookup of a missing key
+panics, as for any GBC map lookup). Writes that do not name the
+variable on the left (`p := &DefaultHash; *p = Hash2`, `ops[k] = f`
+from a goroutine) are the existing "modified after initialization" and
+"cannot insert into map" errors. Registries of function values filled
+by registration functions (`crypto.RegisterHash`) stay rejected; M90's
+`//gbc:registry` is the route for them, a follow-up after M91. Uses
+are not rewritten into direct calls (option (c) was not chosen; the
+older function-alias rewrite of 0032 decision 7 for a single named
+function bound in the same file is unchanged).
+
+Accepted:
+
+```go
+type Hash func(files []string, open func(string) (string, error)) (string, error)
+var DefaultHash Hash = Hash1                       // x/mod/sumdb/dirhash
+var constraintOps = map[string]func(v, w string) bool{"": eq, "<": lt,
+	">": func(v, w string) bool { return v > w }}  // semver
+var exit = os.Exit                                  // getopt
+var rules = []rule{{"long", isLong}}               // a struct field of function type
+```
+
+Rejected:
+
+```go
+var next = counter()                 // a call: the closure may capture state
+var Callback func()                  // no initializer: a nil function
+func swap() { p := &scale; *p = triple } // a write through its address
+var ops = map[string]func(int) int{"double": pick(true)}
+func useTriple() { scale = triple }  // written after initialization
+```
+
+Ownership invariants: the variable owns no environment, so there is
+nothing to drop, move or borrow mutably; a call through it reads only
+the code pointer; a local read out of it (`f := ops[k]`, `for _, r :=
+range rules`) is a shared borrow of the global and is called as one.
+The checker records the property on the variable (`types.Var.FnPtr`);
+the IR marks calls rooted at such a variable, or at a local declared
+once from one, as shared calls (`CallValue.Shared`), which the borrow
+checker treats as reads.

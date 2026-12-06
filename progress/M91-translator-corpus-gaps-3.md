@@ -10,6 +10,7 @@
 - T8 committed (blank imports; owning method values of non-variable receivers of basic type).
 - T10 committed (map closure calls, goroutine-captured function parameters, //gbc:clone of two moves).
 - T9 committed (methods on defined function types).
+- T12 committed (function-pointer package-level variables, 0013 amendment).
 - Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then T11 (depends on T7).
 
 ## Decisions  (append-only, one line each)
@@ -29,6 +30,7 @@
 - 2026-12-06 (T4): move errors.ErrUnsupported, io.MultiWriter and ioutil.Discard == io.Discard out of T4 into a follow-up. ErrUnsupported needs one sentinel identity per program in the compiler's errors prelude; MultiWriter keeps borrowed writers (a borrowing Writer type, design); Discard equality needs ioutil to share io's value. T4 is marked done with the other members.
 
 ## Blockers
+- Follow-up after M91 (the coordinator's answer, 2026-12-06): registries of function values (crypto.RegisterHash) stay rejected under option (b); //gbc:registry for function values is the route.
 - ~~Decision needed (soundness): function-typed package-level variables~~ decided by the human 2026-12-06: option (b), a function-pointer global (task T12, plan change).
 - Reflect build-then-store: moved to M92 (queued by the coordinator, the human's decision 2026-12-06).
 

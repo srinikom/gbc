@@ -49,6 +49,9 @@ func (b *builder) sharedCall(e ast.Expr) bool {
 	if t := b.info.TypeOf(e); t != nil && t.Kind == types.Fn && t.SyncMark {
 		return true // a thread-safe function value (0048 decision 3a)
 	}
+	if v := b.prog.fnPtrRoot(e, 0); v != nil {
+		return true // a function pointer read from a package-level variable (0013, M91)
+	}
 	id, ok := types.Unparen(e).(*ast.Ident)
 	if !ok {
 		return false
@@ -141,4 +144,86 @@ func (p *Program) scanAssigns(body *ast.BlockStmt) {
 		}
 		return true
 	})
+}
+
+// fnPtrRoot returns the package-level variable e reads a function value
+// from when every function value in it is a plain code pointer
+// (types.Var.FnPtr): DefaultHash, ops[k], table.f, or a local defined
+// once from one (f := ops[k], for _, r := range rules).
+func (p *Program) fnPtrRoot(e ast.Expr, depth int) *types.Var {
+	if depth > 8 {
+		return nil
+	}
+	for {
+		switch x := types.Unparen(e).(type) {
+		case *ast.Ident:
+			v, _ := p.Info.Uses[x].(*types.Var)
+			if v == nil {
+				return nil
+			}
+			if v.Global {
+				if v.FnPtr {
+					return v
+				}
+				return nil
+			}
+			if src := p.definedFrom(v); src != nil && !p.reassigned(v) {
+				return p.fnPtrRoot(src, depth+1)
+			}
+			return nil
+		case *ast.SelectorExpr:
+			if v, _ := p.Info.Uses[x.Sel].(*types.Var); v != nil && v.Global {
+				if v.FnPtr {
+					return v // pkg.V
+				}
+				return nil
+			}
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.UnaryExpr:
+			if x.Op != token.AND {
+				return nil
+			}
+			e = x.X
+		default:
+			return nil
+		}
+	}
+}
+
+// definedFrom returns the expression local v is declared from: the
+// value of v := e, or the ranged expression of for _, v := range e.
+func (p *Program) definedFrom(v *types.Var) ast.Expr {
+	if v.Owner == nil || v.Owner.Body() == nil {
+		return nil
+	}
+	var src ast.Expr
+	defines := func(e ast.Expr) bool {
+		id, ok := e.(*ast.Ident)
+		return ok && p.Info.Defs[id] == v
+	}
+	ast.Inspect(v.Owner.Body(), func(n ast.Node) bool {
+		if src != nil {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if n.Tok == token.DEFINE && len(n.Lhs) == len(n.Rhs) {
+				for i, l := range n.Lhs {
+					if defines(l) {
+						src = n.Rhs[i]
+					}
+				}
+			}
+		case *ast.RangeStmt:
+			if n.Tok == token.DEFINE && n.Value != nil && defines(n.Value) {
+				src = n.X
+			}
+		}
+		return true
+	})
+	return src
 }
