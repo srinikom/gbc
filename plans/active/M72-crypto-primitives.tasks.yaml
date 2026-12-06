@@ -115,4 +115,12 @@ tasks:
       - "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)"
       - "differential test: Available and New for every hash constant with the packages imported (and not imported) as Go"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "acceptance 1 changed by the plan change request of 2026-12-05 in progress/M72-crypto-primitives.md (delegated; no soundness option): M90's //gbc:registry is in main and was tried first: with RegisterHash calling f, 0059 rule R rejects any program where a function literal or a function value calls crypto.Hash.New (TestStdDifferentialHashRegistry/some: 'registry hashes is read by crypto.Hash.New, which may run during package initialization ... crypto.RegisterHash calls a function value, which may be a function literal in main'); the table is a sync.Mutex-guarded global instead (lowered to mutex[[]hash.Hash]), written by RegisterHash from the hash packages' init functions (md5, sha1, sha256, sha512, sha3: Go's registrations)"
+      - "TestStdDifferentialHashRegistry (internal/driver/stdlib_godiff_hashreg_test.go): 'none' (only crypto imported: Available false and New's panic message for every constant 0..BLAKE2b_512+1) and 'some' (md5, sha256, sha512, sha3 imported: Available, New's digests, independent New results, Reset, a registered hash in an HMAC function literal, RegisterHash from main, a method value as constructor): output equal to go run's, PASS; TestStdDifferentialHashes prints Available and a New digest for every constant with all hash packages imported: PASS"
+      - "make sanitize RUN='TestStdDifferentialHashRegistry|TestStdDifferentialHashes': ok (16 s)"
+      - "go test ./internal/translate: ok; go test ./internal/driver -run 'TestStdDifferential(Hash|SHA256|MACs|Ciphers|CryptoRand|Subtle)|TestConstantTimeNoBranches|TestNoGCDependencies|TestRunFixtures|TestFailFixtures|TestGoCompat/crypto|FuzzCrypto': ok; TestLoweredCurrent: only main's stdlib/_src/reflect/value_gbc.go (M89 T8, see Bugs); stdcov re-run (no change); gofmt and go vet clean"
+      - "full make check: coordinator, on merge"

@@ -7,15 +7,23 @@
 //
 // GBC (M72, docs/design/0062-crypto-primitives.md): Go's package over
 // crypto/internal/fips140/sha3 (generic code); SHA3 and SHAKE keep their
-// state behind a mutex (decision 2), and crypto.RegisterHash waits for
-// the registry (decision 6).
+// state behind a mutex (decision 2), and the hashes register with
+// crypto.RegisterHash at init (decision 6, T7).
 package sha3
 
 import (
+	"gbc/stdlib/gosrc/crypto"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/sha3"
 	"hash"
 	"sync"
 )
+
+func init() {
+	crypto.RegisterHash(crypto.SHA3_224, func() hash.Hash { return New224() })
+	crypto.RegisterHash(crypto.SHA3_256, func() hash.Hash { return New256() })
+	crypto.RegisterHash(crypto.SHA3_384, func() hash.Hash { return New384() })
+	crypto.RegisterHash(crypto.SHA3_512, func() hash.Hash { return New512() })
+}
 
 // Sum224 returns the SHA3-224 hash of data.
 func Sum224(data []byte) [28]byte {

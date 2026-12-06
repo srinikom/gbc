@@ -10,6 +10,7 @@ package sha1
 
 import (
 	"errors"
+	"gbc/stdlib/gosrc/crypto"
 	"gbc/stdlib/gosrc/crypto/internal/boring"
 	"gbc/stdlib/gosrc/crypto/internal/fips140only"
 	"gbc/stdlib/gosrc/internal/byteorder"
@@ -45,6 +46,10 @@ const (
 	magic         = "sha\x01"
 	marshaledSize = len(magic) + 5*4 + chunk + 8
 )
+
+func init() {
+	crypto.RegisterHash(crypto.SHA1, New)
+}
 
 func (d *state) MarshalBinary() ([]byte, error) {
 	return d.AppendBinary(make([]byte, 0, marshaledSize))

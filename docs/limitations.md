@@ -468,8 +468,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   keeps its state behind a mutex (safe for concurrent use; Go's is
   not), and its dynamic type is an unexported wrapper, not Go's
   `*sha256.Digest` of the internal package; `Clone` and the binary
-  marshaling are provided. `crypto.Hash.Available` is false and `New`
-  panics until the registry lands (M72 T7). `hkdf.Extract`/`Expand`/`Key` and
+  marshaling are provided. `crypto.RegisterHash` (M72 T7) calls its
+  constructor once and keeps that hash as a prototype that `Hash.New`
+  clones (Go calls the constructor at each `New`): a registered hash
+  must implement `hash.Cloner` (the standard library's do), and a
+  constructor with side effects runs once. A hash package registers
+  only when it is imported by name (GBC rejects `import _
+  "crypto/sha256"`). `hkdf.Extract`/`Expand`/`Key` and
   `pbkdf2.Key` take `h func() hash.Hash` where Go's are generic over
   the hash type (`hkdf.Key(sha3.New256, ...)`, whose constructor
   returns `*sha3.SHA3`, needs a `func() hash.Hash` wrapper): a value

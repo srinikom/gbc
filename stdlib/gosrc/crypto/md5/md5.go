@@ -12,6 +12,7 @@ package md5
 
 import (
 	"errors"
+	"gbc/stdlib/gosrc/crypto"
 	"gbc/stdlib/gosrc/crypto/internal/fips140only"
 	"gbc/stdlib/gosrc/internal/byteorder"
 	"hash"
@@ -34,6 +35,10 @@ const (
 	init2 = 0x98BADCFE
 	init3 = 0x10325476
 )
+
+func init() {
+	crypto.RegisterHash(crypto.MD5, New)
+}
 
 // digest represents the partial evaluation of a checksum.
 // state is the running hash; digest (locked.go) is

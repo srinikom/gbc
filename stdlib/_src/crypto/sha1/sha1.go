@@ -11,6 +11,7 @@
 package sha1
 
 import (
+	"crypto"
 	"crypto/internal/boring"
 	"crypto/internal/fips140only"
 	"errors"
@@ -47,6 +48,10 @@ const (
 	magic         = "sha\x01"
 	marshaledSize = len(magic) + 5*4 + chunk + 8
 )
+
+func init() {
+	crypto.RegisterHash(crypto.SHA1, New)
+}
 
 func (d ref[state]) MarshalBinary() ([]byte, error) {
 	return d.AppendBinary(make([]byte, 0, marshaledSize))

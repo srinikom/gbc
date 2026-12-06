@@ -14,10 +14,11 @@
 // GBC (M72, docs/design/0062-crypto-primitives.md): Go's package over
 // crypto/internal/fips140/sha512 (generic code, no assembly); the
 // hash.Hash values keep the internal Digest behind a mutex (decision 2),
-// and crypto.RegisterHash waits for the registry (decision 6).
+// and the hashes register with crypto.RegisterHash at init (decision 6, T7).
 package sha512
 
 import (
+	"crypto"
 	"crypto/internal/fips140/sha512"
 	"hash"
 	"sync"
@@ -40,6 +41,13 @@ const (
 	// SHA-512/256, SHA-384 and SHA-512 hash functions.
 	BlockSize = 128
 )
+
+func init() {
+	crypto.RegisterHash(crypto.SHA384, New384)
+	crypto.RegisterHash(crypto.SHA512, New)
+	crypto.RegisterHash(crypto.SHA512_224, New512_224)
+	crypto.RegisterHash(crypto.SHA512_256, New512_256)
+}
 
 // digest is the hash.Hash of this package: the internal Digest, whose
 // methods mutate it, behind a mutex (hash.Hash lends its receiver

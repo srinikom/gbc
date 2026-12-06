@@ -365,7 +365,8 @@ M90 survey (2026-12-05, upstream `crypto/crypto.go` and
 `image/format.go` copied to a module, `gbc check`): `crypto` still
 stops at `hashes`' element type (function values in a global; the
 registry rule itself is satisfied: `RegisterHash` writes `hashes[h] =
-f` only). `image.RegisterFormat` keeps its formats in an
+f` only). M72 T7 ports `crypto` with a `sync.Mutex`-guarded table of
+prototype hashes instead (0062 decision 6). `image.RegisterFormat` keeps its formats in an
 `atomic.Value` guarded by `formatsMu`: rejected first by the mutex rule
 ("cannot tell what formatsMu protects"); it is not a registry in 0059's
 sense. The registration shapes themselves (map insert with a duplicate

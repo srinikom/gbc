@@ -135,6 +135,24 @@ constant-time code.
    panics with Go's message for an unavailable hash; the hash packages
    register themselves once the registry exists (task T7).
 
+   *As implemented (T7, 2026-12-05, delegated).* Globals cannot hold
+   function values (0013), so the table holds one prototype hash per
+   constant: `RegisterHash(h, f)` calls `f` once and stores the result;
+   `Hash.New` returns the prototype's `Clone()` (never written, so a
+   clone is a fresh hash). The table is a `sync.Mutex`-guarded global
+   (0013's `mutex[...]` form), not an M90 `//gbc:registry`: because
+   `RegisterHash` calls a function value, 0059's rule R treats every
+   function literal and function used as a value as reachable from
+   initialization, so a program calling `crypto.SHA256.New` in a
+   function literal, or passing `h.New` as a value
+   (`hmac.New(h.New, key)`), would be rejected as reading the registry
+   during initialization. The mutex keeps Go's behavior in those
+   programs, and in programs that register after `main` starts, at the
+   cost of a lock per `New` and `Available`. Differences from Go: a
+   registered hash must implement `hash.Cloner` (else `New` panics as
+   for an unavailable hash; every standard-library hash does), and the
+   constructor runs once, at registration.
+
 7. **Performance** is informational: pure Go without AES-NI or SHA-NI
    is several times slower than Go's assembly (docs/performance.md).
 

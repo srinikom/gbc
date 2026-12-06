@@ -408,7 +408,12 @@ func main() {
 		fmt.Printf(" %x\n", out)
 	}
 	for c := crypto.MD4; c <= crypto.BLAKE2b_512; c++ {
-		fmt.Println(int(c), c, c.Size(), c.HashFunc() == c) // Available: T7
+		fmt.Println(int(c), c, c.Size(), c.HashFunc() == c, c.Available())
+		if c.Available() {
+			x := c.New()
+			x.Write([]byte("registered"))
+			fmt.Printf("%x %d\n", x.Sum(nil), x.BlockSize())
+		}
 	}
 	fmt.Println(crypto.Hash(99))
 }

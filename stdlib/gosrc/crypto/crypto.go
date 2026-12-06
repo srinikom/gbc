@@ -4,16 +4,18 @@
 
 // Package crypto collects common cryptographic constants.
 //
-// GBC (M72, docs/design/0062-crypto-primitives.md decision 6): the hash
-// registry waits for init-only registries (task T7): until then no hash
-// is registered, Available reports false and New panics as Go's does
-// for an unavailable hash.
+// GBC (M72 T7, docs/design/0062-crypto-primitives.md decision 6): the
+// hash registry holds prototype hashes, not constructors (globals cannot
+// hold function values), behind a mutex: RegisterHash, called from the
+// hash packages' init functions as in Go, stores one fresh hash, and New
+// returns a clone of it.
 package crypto
 
 import (
 	"hash"
 	"io"
 	"strconv"
+	"sync"
 )
 
 // Hash identifies a cryptographic hash function that is implemented in another
@@ -128,23 +130,53 @@ func (h Hash) Size() int {
 // New returns a new hash.Hash calculating the given hash function. New panics
 // if the hash function is not linked into the binary.
 func (h Hash) New() hash.Hash {
+	if h > 0 && h < maxHash {
+		hashesMu.Lock()
+		var c hash.Cloner
+		var err error
+		switch p := hashes[h].(type) {
+		case hash.Cloner:
+			c, err = p.Clone()
+		}
+		hashesMu.Unlock()
+		if c != nil && err == nil {
+			return c
+		}
+	}
 	panic("crypto: requested hash function #" + strconv.Itoa(int(h)) + " is unavailable")
 }
 
 // Available reports whether the given hash function is linked into the binary.
 func (h Hash) Available() bool {
-	return false
+	if h >= maxHash {
+		return false
+	}
+	hashesMu.Lock()
+	ok := hashes[h] != nil
+	hashesMu.Unlock()
+	return ok
 }
+
+// hashesMu guards hashes, which holds one fresh hash per registered
+// function: New clones it (it is never written, so a clone is a new hash).
+var hashesMu sync.Mutex
+var hashes = make([]hash.Hash, maxHash)
 
 // RegisterHash registers a function that returns a new instance of the given
 // hash function. This is intended to be called from the init function in
 // packages that implement hash functions.
 //
-//gbc:unsupported "crypto.RegisterHash: the hash registry is not provided yet (M72 T7)"
+// GBC: RegisterHash calls f once and keeps the hash as the prototype New
+// clones, so f's hashes must implement hash.Cloner (every hash of the
+// standard library does).
 func RegisterHash(h Hash, f func() hash.Hash) {
 	if h >= maxHash {
 		panic("crypto: RegisterHash of unknown hash function")
 	}
+	p := f()
+	hashesMu.Lock()
+	hashes[h] = p
+	hashesMu.Unlock()
 }
 
 // PublicKey represents a public key using an unspecified algorithm.

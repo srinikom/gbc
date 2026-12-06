@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T6 done (fuzz, crypto_usage, docs, performance, ecosystem). Next: T7 (crypto.RegisterHash over //gbc:registry).
+- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T6 done (fuzz, crypto_usage, docs, performance, ecosystem). T7 done (crypto.RegisterHash over a mutex-guarded table of prototype hashes; plan change request below). All tasks done; close-out is the coordinator's (planning session).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): constant time — constanttime rewritten with arithmetic only; machine-code check for constanttime and crypto/subtle; no promise beyond (0062 decision 4).
@@ -23,12 +23,13 @@
 - 2026-12-05 (T4): NewGCMWithRandomNonce is //gbc:unsupported until T5 (it needs random nonces); T5 provides it.
 - 2026-12-05 (T5): rand.Int and rand.Prime are absent rather than //gbc:unsupported (their signatures need math/big); rand.Reader is a read-only global; sysrand.Read panics on getrandom failure.
 - 2026-12-05 (T6): fuzz targets run with -fuzztime 150s: each fuzz worker builds the gbc program (~30-55 s) inside the fuzz time, so 60 s gave as few as 0 inputs for FuzzCryptoCiphers.
+- 2026-12-05 (T7): crypto's hash table is a sync.Mutex-guarded global of prototype hash.Hash values (New clones), not M90's //gbc:registry: RegisterHash calls a function value, and 0059 rule R then rejects every program whose function literals or function values call Hash.New. A registered hash must be a hash.Cloner; its constructor runs once.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-05 (T7, decided under delegation; not a soundness option): T7 acceptance 1 "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)" becomes "crypto.RegisterHash writes a sync.Mutex-guarded table of prototype hashes (0062 decision 6 as implemented)". With //gbc:registry, RegisterHash calls a function value, and 0059 rule R then rejects any program in which a function literal or function value calls crypto.Hash.New. To record in the plan's Plan changes table at close-out.
 
 ## Blockers
 - (none)
@@ -38,6 +39,8 @@
 - `*p` of a pointer parameter (`func New(cipher *aes.Block) { g.cipher = *cipher }`, also through a local) is "invalid indirect of (*cipher) (type aes.Block)": the translator dereferences the parameter once already. Receivers work (`c.s = *d`). Not minimized; worked around in T4 by not porting Go's AES-specific GCM.
 - `slices.Clone` is not provided (bytes.Clone is).
 - `errors.ErrUnsupported` is missing from GBC's errors package (Go 1.21); a sentinel also cannot be held in an Unwrap field ("errors.ErrUnsupported can only be called directly").
+- `crypto.MD5.New` as a method value of a constant is "temporary value dropped while borrowed" (`h := crypto.MD5; f := h.New` works).
+- M89 T8 edited stdlib/_src/reflect/value_gbc.go without stdlib/gosrc/reflect/value_gbc.go: `go run ./stdlib/lower` reverts the comment and TestLoweredCurrent fails on main (d9efb41). Not M72's; left as main has it.
 - Passing untyped nil where a library function takes a view (`subtle.XORBytes(nil, nil, y)`) is "cannot use nil (untyped nil) as mutview[uint8] value" (known for bytes, docs/limitations.md); Go accepts it.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -64,3 +67,8 @@
 ### Session 7: 2026-12-05, implementation (rebase, T6)
 - Rebased onto d9efb41 (M85, M89): package lists merged keeping both sides, testing.md counts recounted, relowered (the only other change: main's stdlib/_src/reflect/value_gbc.go, edited by M89 T8 without stdlib/gosrc, would be regenerated; left as main has it, reported), stdcov refreshed.
 - T6: FuzzCrypto{Hashes,MACs,Ciphers,GCM}, run/crypto_usage, performance, gbc_vs_go section 10, ecosystem re-run.
+
+### Session 8: 2026-12-05, implementation (T7)
+- T7: crypto.RegisterHash, Hash.New/Available over a mutex-guarded prototype table; hash packages register at init; TestStdDifferentialHashRegistry; Available restored in TestStdDifferentialHashes.
+- Plan change request (T7 acceptance 1, decided under delegation, not a soundness option: the mutex is checked by the compiler): replace "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)" with "crypto.RegisterHash writes a sync.Mutex-guarded table of prototype hashes (0062 decision 6 as implemented)". Reason: with //gbc:registry, rule R's over-approximation of function-value calls rejects `crypto.SHA256.New` used in any function literal or as a function value. The coordinator's planning session should record it in the plan's Plan changes table.
+- Found: `crypto.MD5.New` as a method value of a constant gives "temporary value dropped while borrowed" (translator; `h := crypto.MD5; h.New` works). Blank imports (`import _ "crypto/sha256"`) are rejected, so a hash registers only when imported by name.

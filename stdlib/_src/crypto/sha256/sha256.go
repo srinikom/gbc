@@ -10,15 +10,21 @@
 // GBC (M72, docs/design/0062-crypto-primitives.md; M41 T5 before):
 // Go's package over crypto/internal/fips140/sha256 (generic code, no
 // assembly); the hash.Hash values keep the internal Digest behind a
-// mutex (decision 2), and crypto.RegisterHash waits for the registry
-// (decision 6).
+// mutex (decision 2), and they register with crypto.RegisterHash at
+// init (decision 6, T7).
 package sha256
 
 import (
+	"crypto"
 	"crypto/internal/fips140/sha256"
 	"hash"
 	"sync"
 )
+
+func init() {
+	crypto.RegisterHash(crypto.SHA224, New224)
+	crypto.RegisterHash(crypto.SHA256, New)
+}
 
 // The size of a SHA256 checksum in bytes.
 const Size = 32

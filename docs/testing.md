@@ -304,7 +304,9 @@ README.md §Testing and `make help`. Fixture conventions:
   4231, 5869 and 6070 vectors and 280 random cases), `TestStdDifferentialCiphers`
   (SP 800-38A, FIPS 197 and 81, GCM vectors, Go's panics),
   `TestStdDifferentialCryptoRand` (lengths, distinctness, concurrent
-  readers, random-nonce GCM); fuzz targets through coprocs built by gbc
+  readers, random-nonce GCM), `TestStdDifferentialHashRegistry`
+  (`crypto.Hash.Available` and `New` for every constant with no hash
+  package imported and with some, registration from `main`); fuzz targets through coprocs built by gbc
   and by go (internal/driver/stdlib_godiff_cryptofuzz_test.go):
   `FuzzCryptoHashes`, `FuzzCryptoMACs`, `FuzzCryptoCiphers` and
   `FuzzCryptoGCM`, each `go test ./internal/driver -run '^$' -fuzz
