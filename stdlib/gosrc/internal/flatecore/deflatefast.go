@@ -193,10 +193,8 @@ emitRemainder:
 		dst = emitLiteral(dst, src[nextEmit:])
 	}
 	e.cur += int32(len(src))
-	// (GBC: an append; Go re-slices into the capacity, which a GBC
-	// slice does not reach)
-	e.prev = e.prev[:0]
-	e.prev = append(e.prev, src...)
+	e.prev = e.prev[:len(src)]
+	copy(e.prev, src)
 	return dst
 }
 

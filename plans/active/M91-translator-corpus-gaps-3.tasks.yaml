@@ -18,6 +18,7 @@ tasks:
       - "stdlib re-lowered (go run ./stdlib/lower, 20 files: self re-slices of byte/int buffers in bytes, encoding/*, regexp/syntax, text/template, tabwriter, flatecore, pem, http, pbkdf2, sha3 now in place instead of copied); go test ./internal/driver -run 'TestStdDifferential|TestRunFixtures|TestGoCompat' -count=1 ok (1748 s, after lowering); before lowering go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok (except the fixture annotation category, fixed)"
       - "make sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/reslice_cap$' -count=1 ok"
       - "go test ./internal/types ./internal/borrow -count=1 ok; go test ./internal/translate -count=1 (TestTranslateReport, TestTranslateRun, TestLoweredPositionMap/refs ok after the refs.go regression fix: a parameter only re-sliced stays a borrow); gofmt, go vet ./..., roadmap check ok; full make check: coordinator, on merge"
+      - "follow-up (the coordinator's request): the M71 flatecore workaround reverted to Go's e.prev = e.prev[:len(src)]; copy(e.prev, src) (stdlib/gosrc/internal/flatecore/deflatefast.go, re-lowered); TestStdDifferential(Flate|Gzip|Zlib|Zip), run/gocompat std_compress and std_archive ok; GBC_SANITIZE=1 std_compress, std_archive ok"
   - id: T2
     description: "0066 decision 2: append(dst, src...) whose element type has an exact copy (strings, structs and arrays of strings and Copy values) clones each element; other non-Copy element types keep the error"
     deps: []

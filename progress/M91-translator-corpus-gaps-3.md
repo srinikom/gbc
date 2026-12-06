@@ -11,7 +11,7 @@
 - T10 committed (map closure calls, goroutine-captured function parameters, //gbc:clone of two moves).
 - T9 committed (methods on defined function types).
 - T12 committed (function-pointer package-level variables, 0013 amendment).
-- Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then the M71 flatecore revert if cheap, then T11 (depends on T7 and T12; its corpus re-run gives T12's delta).
+- Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then T11 (depends on T7 and T12; its corpus re-run gives T12's delta).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).
@@ -26,6 +26,7 @@
 - (none)
 
 ## Plan change requests
+- 2026-12-06: **T7 out of M91, to a follow-up plan; drop T7 from T11's deps** (needs a planning decision). Sizing on 68175d1a: the shapes need a new borrowing-field kind in translate/lifetimes.go (a field of a *library* borrowing struct, by value or by pointer: `input bufio.Reader` becomes `bufio.Reader[a]` in `Tokenizer[a lifetime]`, its constructor `NewTokenizer[a](r ref[io.Reader, a]) *Tokenizer[a]`, and Go's `*bufio.NewReader(r)` one dereference of GBC's value result), plus analyzeBorrowing recognising a library constructor's result as borrowed data; 0052 has no such field kind today. Corpus payoff is one module: shlex (which has three other blockers: Tokenizer/Lexer pointer conversions at shlex.go:147/154 and a test copy); ulid's shape (bufio.NewReader stored in an io.Reader field) is rejected correctly (a borrowing value in a sendable interface); quotedprintable and csv are stdlib packages already hand-adapted (M70). Repro: scratchpad m91/r/shlex.go.
 - 2026-12-06: T12 (function-pointer package-level variables) added under the human's decision, before T11 (approved by the human; plan's Plan changes table).
 - 2026-12-06 (T4): move errors.ErrUnsupported, io.MultiWriter and ioutil.Discard == io.Discard out of T4 into a follow-up. ErrUnsupported needs one sentinel identity per program in the compiler's errors prelude; MultiWriter keeps borrowed writers (a borrowing Writer type, design); Discard equality needs ioutil to share io's value. T4 is marked done with the other members.
 
@@ -52,3 +53,4 @@
 ### Session: 2026-12-06, implementation (T9, T12)
 - Rebased onto main c63696eb (only ROADMAP.md conflicts, regenerated). T9 committed (e4efe557). Plan change T12 recorded under the human's decision (7f4ce193; T11 now depends on T12). T12 committed (65de2284): function-pointer globals in the checker (Var.FnPtr), IR shared calls, translator mirror; nil function values rejected too (a missing initializer, nil, an omitted struct function field, a short array literal), found when GBC-syntax fixtures for `var f func()` turned green; translate/fail/func_global_call.go retired into run/fn_globals.go.
 - Coordinator's answers: writes past the rule (through the address, from a goroutine) are caught by existing errors (fixture fn_globals_addr.go); registries of function values stay rejected, //gbc:registry for them is a follow-up.
+- Flatecore workaround reverted (T1 follow-up). T7 sized and filed as a plan change request (above); not started.
