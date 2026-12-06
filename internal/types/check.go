@@ -746,6 +746,11 @@ func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
 			if ok && c.ifaceName(tn) {
 				return c.ifaceInstance(e, tn, args)
 			}
+			if ok && tn.IsBorrowing() {
+				// another package's borrowing struct (a field of type
+				// bufio.Reader[a]: textproto.Reader, M75)
+				return c.borrowingInstance(e, tn, args)
+			}
 		}
 	}
 	id, ok := x.(*ast.Ident)
@@ -771,6 +776,11 @@ func (c *checker) instance(e ast.Expr, x ast.Expr, args []ast.Expr) *Type {
 		return TInvalid
 	}
 	c.info.Uses[id] = tn
+	return c.borrowingInstance(e, tn, args)
+}
+
+// borrowingInstance resolves N[a, ...] for a borrowing struct N.
+func (c *checker) borrowingInstance(e ast.Expr, tn *TypeName, args []ast.Expr) *Type {
 	if len(args) != len(tn.LifeParams) {
 		c.errorf(e.Pos(), diag.Type, "%s has %d lifetime parameter(s), got %d", tn.Name, len(tn.LifeParams), len(args))
 		return TInvalid

@@ -588,6 +588,20 @@ README.md §Testing and `make help`. Fixture conventions:
   text and binary encodings with round trips. `FuzzNetip`: arbitrary
   strings parsed as an address, an address and port and a prefix to
   Go's values and errors (also with `GBC_SANITIZE=1`).
+  `TestStdDifferentialTextproto` (T2, `stdlib_godiff_textproto_test.go`):
+  bufio's `ReadLine`/`ReadSlice`/`ReadBytes`/`Discard` around a
+  16-byte buffer; textproto lines, long lines, continued lines, code
+  lines and multi-line responses with expectations and errors,
+  dot-encoded blocks (bytes, lines, `DotReader` in small reads,
+  unterminated), MIME headers (continuations, malformed lines, bad keys
+  and values, unterminated), `MIMEHeader`'s methods,
+  `CanonicalMIMEHeaderKey`, `PrintfLine` and a `Pipeline` ordering
+  five goroutines started in reverse. `FuzzTextproto`: arbitrary input
+  read as a header, a response, continued lines and dot blocks.
+  `fail/net_textproto.go`: a `bufio.Reader` used after
+  `textproto.NewReader` took it, a `textproto.Reader` outliving its
+  source. `gbcsyntax/run/std_bufio_field`: another package's borrowing
+  struct as a field (`bufio.Reader[a]`).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

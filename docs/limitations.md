@@ -1036,6 +1036,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   in a package-level table that is never released (Go's `unique` drops
   zones no `Addr` uses), so a program parsing unboundedly many
   distinct zones grows.
+  `net/textproto` (M75 T2): `NewReader` and `NewWriter` take
+  ownership of the `bufio` value (using it afterwards is "use of moved
+  value"; Go shares the pointer); lines are owned copies; `DotReader`
+  reads and decodes the whole block when it is called (Go decodes as the
+  caller reads), so its reader holds the block in memory;
+  `Writer.DotWriter` is not provided (its writer would have to borrow
+  the `Writer`); `MIMEHeader.Values` returns a copy.
   `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.

@@ -2,8 +2,8 @@
 
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
-docs/design/0069-net-extras.md). T1 (net/netip) done; T2 (textproto)
-next.
+docs/design/0069-net-extras.md). T1 (net/netip) and T2 (net/textproto)
+done; T3 (net/mail) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -13,13 +13,17 @@ next.
 - 2026-12-06 (planning, delegated): self-contained packages first (netip, textproto, mail, multipart, smtp), then net/http additions, then httptest, httputil, cookiejar, httptrace, cgi, fcgi.
 - 2026-12-06 (T1): netip zones are interned in a package-level table (an addrKind index past z6noz) instead of stored as a string field: a string field makes Addr non-plain data, so ranging over []netip.Addr and using Addr as a map key needed //gbc:clone in user code; interned zones are never released (docs/limitations.md).
 - 2026-12-06 (T1): strconv gains Go's AppendInt and AppendUint (netip's AddrPort.String).
+- 2026-12-06 (T2): textproto.Reader[a]/Writer[a] are GBC syntax holding a bufio.Reader[a]/bufio.Writer[a] field; the reading logic stays Go source as functions over *bufio.Reader, called with mut(r.R).
+- 2026-12-06 (T2): DotReader reads the dot-encoded block when it is called (an owned io.Reader); Writer.DotWriter is not provided (its writer would have to borrow the Writer, a borrowing struct; docs/limitations.md). See Plan change requests.
+- 2026-12-06 (T2): bufio gains Go's ReadSlice, ReadLine, ReadBytes and Discard on Reader[a]; the checker accepts pkg.Borrowing[a] (another package's borrowing struct instantiated with a lifetime).
 - 2026-12-06 (T1): translator: outermostPlaceAt skips a composite literal's type name (T{f: g}, g moved out of a package-level variable, was repaired to clone(T){f: g}); the diagnostic now names the variable.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-06 (T1): the plan's Decided section says netip stores the zone as an owned string; T1 interns zones instead (Decisions above, 0069 decision 1 updated). Request: update the plan text to match.
+- 2026-12-06 (T2): T2's description and acceptance list Writer.DotWriter; it is not provided (a struct cannot hold a reference to a borrowing struct). Request: drop DotWriter from T2, or approve a GBC-only alternative (for example Writer.WriteDot(b []byte) error) as a later task.
 
 ## Blockers
 - (none)
@@ -27,3 +31,4 @@ next.
 ## Log
 - 2026-12-06 (planning, delegated): plan, tasks and design 0069 written; plan moved to plans/active.
 - 2026-12-06 (T1): net/netip lowered from Go's source; differential test and fuzz equal to Go; translator repair fix with a fail fixture.
+- 2026-12-06 (T2): net/textproto lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); bufio additions; checker support for pkg.Borrowing[a]; differential test, fuzz, fail fixture and a gbcsyntax run fixture.

@@ -28,7 +28,17 @@ tasks:
       - "a fail fixture: a bufio.Reader used after it was handed to textproto.NewReader (use of moved value)"
       - "a fuzz target reading MIME headers from arbitrary input against Go, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests; make tsan for the Pipeline test"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/textproto (Go 1.26.2 header.go, pipeline.go, reader.go, textproto.go; edits in the package comment) plus reader_gbc.go/writer_gbc.go (Reader[a] and Writer[a] own a bufio.Reader[a]/bufio.Writer[a]) lowered to stdlib/_src/net/textproto; go test ./stdlib/lower -run TestLoweredCurrent -timeout 60m: ok (1649.7s on a loaded machine; the default 10m timeout expired once); go test ./internal/types: ok"
+      - "TestStdDifferentialTextproto (internal/driver/stdlib_godiff_textproto_test.go): bufio additions, ReadLine/ReadLineBytes, ReadContinuedLine(Bytes), ReadCodeLine/ReadResponse (multi-line, mismatched codes, malformed), ReadMIMEHeader (continuations, invalid keys and values, leading space, limits), ReadDotLines/ReadDotBytes/DotReader, Writer.PrintfLine, CanonicalMIMEHeaderKey, MIMEHeader methods, Pipeline across goroutines: output equal to Go's; ok. Writer.DotWriter is not provided (docs/limitations.md; plan change request in progress/M75-net-extras.md)"
+      - "testdata/fail/net_textproto.go (bufio.Reader used after it was moved into textproto.NewReader: move; a Reader over a local returned: lifetime) and testdata/gbcsyntax/run/std_bufio_field.go (a struct with a bufio.Reader[a] field): pass"
+      - "FuzzTextproto (MIME headers and dot blocks against Go): -fuzztime 90s: PASS (45418 execs); GBC_SANITIZE=1 -fuzztime 200s: PASS (25249 execs); regression seed testdata/fuzz/FuzzTextproto/48b464639cb2ec7e (in-place key canonicalization)"
+      - "make sanitize RUN='TestStdDifferentialTextproto|TestStdDifferentialMail|FuzzTextproto|TestFailFixtures/net_textproto|TestGBCSyntaxRunFixtures/std_bufio_field': ok (63.0s); GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestStdDifferentialTextproto$' (Pipeline): ok (10.6s)"
+      - "make fmt-check, go vet ./..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M75-net-extras/T2 (this commit)"
   - id: T3
     description: "net/mail lowered from Go's source: ReadMessage (Message.Body owns the rest of the input, 0069 decision 3), Header.Get/Date/AddressList, ParseAddress, ParseAddressList, AddressParser, Address.String, ParseDate"
     deps: [T2]

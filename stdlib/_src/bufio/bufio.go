@@ -663,6 +663,135 @@ func (b mut[Reader[a]]) ReadString(delim byte) (string, error) {
 	return string(out), nil
 }
 
+// readSlice is ReadSlice returning the line as a range of the buffer.
+func (b mut[Reader[a]]) readSlice(delim byte) (int, int, error) {
+	s := 0 // search start index
+	start, end := 0, 0
+	var err error
+	for {
+		if i := indexByte(b.buf[b.rpos+s:b.wpos], delim); i >= 0 {
+			i += s
+			start, end = b.rpos, b.rpos+i+1
+			b.rpos += i + 1
+			break
+		}
+		if b.err != nil {
+			start, end = b.rpos, b.wpos
+			b.rpos = b.wpos
+			err = b.readErr()
+			break
+		}
+		if b.Buffered() >= len(b.buf) {
+			b.rpos = b.wpos
+			start, end = 0, len(b.buf)
+			err = ErrBufferFull
+			break
+		}
+		s = b.wpos - b.rpos // do not rescan area we scanned before
+		b.fill()            // buffer is not full
+	}
+	if end > start {
+		b.lastByte = int(b.buf[end-1])
+		b.lastRuneSize = -1
+	}
+	return start, end, err
+}
+
+// ReadSlice reads until the first occurrence of delim in the input,
+// returning a view of the bytes in the buffer (M75). The view borrows
+// the Reader: it cannot be used after the next read. If ReadSlice
+// encounters an error before finding a delimiter, it returns all the
+// data in the buffer and the error itself (often io.EOF); it fails
+// with ErrBufferFull if the buffer fills without a delim.
+func (b mut[Reader[a]]) ReadSlice(delim byte) (view[byte], error) {
+	start, end, err := b.readSlice(delim)
+	return b.buf[start:end], err
+}
+
+// ReadLine is a low-level line-reading primitive, as Go's (M75): it
+// returns a line without its end-of-line bytes ("\n" or "\r\n"),
+// isPrefix when the line was too long for the buffer (the rest comes
+// in later calls), and a nil error together with a non-empty line.
+// The view borrows the Reader.
+func (b mut[Reader[a]]) ReadLine() (view[byte], bool, error) {
+	start, end, err := b.readSlice('\n')
+	if err == ErrBufferFull {
+		// Handle the case where "\r\n" straddles the buffer.
+		if end > start && b.buf[end-1] == '\r' {
+			// Put the '\r' back on buf and drop it from line.
+			// Let the next call to ReadLine check for "\r\n".
+			if b.rpos == 0 {
+				// should be unreachable
+				panic("bufio: tried to rewind past start of buffer")
+			}
+			b.rpos--
+			end--
+		}
+		return b.buf[start:end], true, nil
+	}
+	if end == start {
+		return b.buf[start:end], false, err
+	}
+	err = nil
+	if b.buf[end-1] == '\n' {
+		drop := 1
+		if end-start > 1 && b.buf[end-2] == '\r' {
+			drop = 2
+		}
+		end -= drop
+	}
+	return b.buf[start:end], false, err
+}
+
+// ReadBytes reads until the first occurrence of delim in the input,
+// returning an owned slice of the data up to and including the
+// delimiter (M75). If it hits an error first it returns the data read
+// before the error and the error (often io.EOF).
+func (b mut[Reader[a]]) ReadBytes(delim byte) ([]byte, error) {
+	var out []byte
+	for {
+		start, end, err := b.readSlice(delim)
+		out = append(out, b.buf[start:end]...)
+		if err == ErrBufferFull {
+			continue
+		}
+		return out, err
+	}
+}
+
+// Discard skips the next n bytes, returning the number of bytes
+// discarded (M75). If Discard skips fewer than n bytes, it also returns
+// an error.
+func (b mut[Reader[a]]) Discard(n int) (int, error) {
+	if n < 0 {
+		return 0, ErrNegativeCount
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	b.lastByte = -1
+	b.lastRuneSize = -1
+	remain := n
+	for {
+		skip := b.wpos - b.rpos
+		if skip == 0 {
+			b.fill()
+			skip = b.wpos - b.rpos
+		}
+		if skip > remain {
+			skip = remain
+		}
+		b.rpos += skip
+		remain -= skip
+		if remain == 0 {
+			return n, nil
+		}
+		if b.err != nil {
+			return n - remain, b.readErr()
+		}
+	}
+}
+
 // Writer buffers writes to a borrowed io.Writer. Call Flush to write the
 // buffered data: a Writer does not flush when it is destroyed.
 type Writer[a lifetime] struct {
