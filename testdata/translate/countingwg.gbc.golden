@@ -1,0 +1,134 @@
+// Counting WaitGroups (docs/design/0060-shared-waitgroup.md): structs
+// holding a WaitGroup become arc[T], go p.worker() a goroutine literal
+// owning a clone of the handle, methods whose receiver a goroutine keeps
+// functions taking the handle.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// a worker pool: the WaitGroup is a field, workers are methods
+type Pool struct {
+	wg      sync.CountingWaitGroup
+	jobs    chan int
+	results chan int
+}
+
+func NewPool(n int) arc[Pool] {
+	return arc(Pool{jobs: make(chan int, n), results: make(chan int, n)})
+}
+
+func (p ref[Pool]) worker() {
+	defer p.wg.Done()
+	for j := range p.jobs {
+		p.results <- j * 2
+	}
+}
+
+func Pool_Start(p arc[Pool], n int) {
+	for i := 0; i < n; i++ {
+		p.wg.Add(1)
+		go func(_gh arc[Pool]) { _gh.worker() }(clone(p))
+	}
+}
+
+func (p ref[Pool]) Close() {
+	close(p.jobs)
+	p.wg.Wait()
+	close(p.results)
+}
+
+// an errgroup-like group: the first error, under a mutex
+type Group struct {
+	wg sync.CountingWaitGroup
+	mu mutex[GroupGuarded]
+	// the first error's message
+}
+
+type GroupGuarded struct {
+	msg string
+}
+
+// A Task is one unit of work of a Group.
+type Task interface {
+	Run() error
+}
+
+type step struct{ n int }
+
+func (s step) Run() error {
+	if s.n == 2 {
+		return errors.New("task 2 failed")
+	}
+	return nil
+}
+
+func Group_Go(g arc[Group], t Task) {
+	g.wg.Add(1)
+	go func() {
+		defer g.wg.Done()
+		if err := t.Run(); err != nil {
+			_g := g.mu.Lock()
+			if _g.msg == "" {
+				_g.msg = err.Error()
+			}
+			_g.Unlock()
+		}
+	}()
+}
+
+func (g ref[Group]) Wait() error {
+	g.wg.Wait()
+	_g2 := g.mu.Lock()
+	if _g2.msg == "" {
+		return nil
+	}
+	return fmt.Errorf("%s", _g2.msg)
+}
+
+// a singleflight-like call: several goroutines wait for one result
+type call struct {
+	wg  sync.CountingWaitGroup
+	val int
+}
+
+func waitFor(c arc[call], out chan<- int) {
+	c.wg.Wait()
+	out <- c.val
+}
+
+func main() {
+	p := NewPool(10)
+	Pool_Start(clone(p), 3)
+	for i := 1; i <= 5; i++ {
+		p.jobs <- i
+	}
+	p.Close()
+	sum := 0
+	for r := range p.results {
+		sum += r
+	}
+	fmt.Println("pool", sum)
+
+	g := arc(Group{})
+	for i := 0; i < 4; i++ {
+		Group_Go(clone(g), step{i})
+	}
+	fmt.Println("group:", g.Wait())
+
+	c := arc(call{val: 7})
+	c.wg.Add(1)
+	out := make(chan int, 3)
+	for i := 0; i < 3; i++ {
+		go waitFor(clone(c), clone(out))
+	}
+	c.wg.Done()
+	total := 0
+	for i := 0; i < 3; i++ {
+		total += <-out
+	}
+	fmt.Println("waiters", total)
+}

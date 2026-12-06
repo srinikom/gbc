@@ -1,0 +1,18 @@
+GBC decisions:
+  countingwg.go:14: type Pool struct { wg sync.CountingWaitGroup; jobs chan int; results chan int }
+  countingwg.go:20: func NewPool(n int) arc[Pool]
+  countingwg.go:24: func (p ref[Pool]) worker()
+  countingwg.go:31: func Pool_Start(p arc[Pool], n int)
+  countingwg.go:38: func (p ref[Pool]) Close()
+  countingwg.go:45: type Group struct { wg sync.CountingWaitGroup; mu mutex[GroupGuarded] }
+  countingwg.go:49: type GroupGuarded struct { msg string }
+  countingwg.go:52: type Task interface { Run() error }
+  countingwg.go:56: type step struct{ n int }
+  countingwg.go:58: func (s step) Run() error
+  countingwg.go:65: func Group_Go(g arc[Group], t Task)
+  countingwg.go:79: func (g ref[Group]) Wait() error
+  countingwg.go:90: type call struct { wg sync.CountingWaitGroup; val int }
+  countingwg.go:95: func waitFor(c arc[call], out chan<- int)
+  countingwg.go:100: func main()
+
+ok: translates with no directives needed

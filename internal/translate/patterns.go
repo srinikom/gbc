@@ -118,7 +118,7 @@ func (t *translator) isWGGo(call *ast.CallExpr) bool {
 		return false
 	}
 	v, _ := t.info.Uses[id].(*types.Var)
-	return v != nil && !t.global(v) && !isPointer(v.Type())
+	return v != nil && !t.global(v) && !isPointer(v.Type()) && !t.arcLocals[v]
 }
 
 // wgAddOK reports whether the statement es, wg.Add(n) of WaitGroup v,
@@ -307,6 +307,9 @@ func (t *translator) genPatterns(f *ast.File) {
 		se, ok := unparen(call.Fun).(*ast.SelectorExpr)
 		if !ok || !isWaitGroup(t.typeOf(se.X)) || (se.Sel.Name != "Add" && se.Sel.Name != "Done") {
 			return true
+		}
+		if t.countingWGExpr(se.X) {
+			return true // a counting WaitGroup (0060): Add/Done as written
 		}
 		v := t.varOf(se.X)
 		if se.Sel.Name == "Add" && wgs[v] {

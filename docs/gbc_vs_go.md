@@ -690,6 +690,19 @@ main.go:12:9: error[translate]: cannot translate: cannot borrow n as mutable mor
 
 Go accepts this program; `go run -race` reports `WARNING: DATA RACE`.
 
+### WaitGroups in structs, behind pointers, at package level
+
+A WaitGroup that is not a plain local (`go worker(i, &wg)`, a field of
+an errgroup-like struct, a package-level `var wg sync.WaitGroup`) is a
+counting WaitGroup (`0060-shared-waitgroup.md`): `Add`, `Done` and
+`Wait` behave as in Go, but `Wait` bounds no borrow, so the goroutines
+it counts own what they use. `*sync.WaitGroup` and a pointer to a
+struct holding a WaitGroup become `arc` handles; each goroutine gets
+its own clone, and the struct's fields are read-only through the
+handle (guard changing fields with a mutex). Go's "WaitGroup misuse"
+panics (`Add` racing with `Wait`) are not detected; a negative counter
+panics with Go's message.
+
 ### Locks own their data
 
 A `sync.Mutex` owns the fields it protects: gbc infers them from the

@@ -41,6 +41,7 @@ func (t *translator) generate() []*rendered {
 		t.genCtors(f)
 		t.genCloser(f)
 		t.genIdxFuncs(f)
+		t.genCountingWG(f)
 		t.genPatterns(f)
 		t.genErrWrap(f)
 		t.genFlagPtrs(f)
@@ -217,7 +218,7 @@ func (t *translator) stdPtr(ty types.Type) bool {
 		return false
 	}
 	n, ok := p.Elem().(*types.Named)
-	return ok && n.Obj().Pkg() != nil && !t.local(n.Obj().Pkg()) && !stdBoxed[n.Obj().Pkg().Path()+"."+n.Obj().Name()]
+	return ok && n.Obj().Pkg() != nil && !t.local(n.Obj().Pkg()) && !stdBoxed[n.Obj().Pkg().Path()+"."+n.Obj().Name()] && !t.arcTypes[n.Obj()]
 }
 
 // stdBoxed are the standard-library types GBC's library hands out as
@@ -278,6 +279,9 @@ func (t *translator) gbcType(ty types.Type) string {
 			return t.gbcType(u.Elem())
 		}
 		if n, ok := u.Elem().(*types.Named); ok && t.rcTypes[n.Obj()] {
+			if t.arcTypes[n.Obj()] {
+				return "arc[" + t.gbcType(n) + "]" // 0060 decision 5
+			}
 			if t.syncTypes[n.Obj()] {
 				return "arc[mutex[" + t.gbcType(n) + "]]"
 			}
@@ -299,6 +303,9 @@ func (t *translator) gbcType(ty types.Type) string {
 		}
 		return "chan " + t.gbcType(u.Elem())
 	case *types.Named:
+		if isWGNamed(u) && t.arcTypes[u.Obj()] {
+			return countingWG // outside plain locals (0060 decision 4)
+		}
 		if t.elideLifes && t.borrowStructs[u.Obj()] != nil {
 			return t.typeString(ty) // elided lifetimes (0052 decision 3)
 		}

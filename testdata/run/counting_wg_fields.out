@@ -1,0 +1,3 @@
+pool 30
+group: task 2 failed
+waiters 21

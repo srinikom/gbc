@@ -369,6 +369,8 @@ type translator struct {
 	moveSites    []takeSite                  // statements marked //gbc:move (movesites.go)
 	weakFields   map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
 	syncTypes    map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
+	arcTypes     map[*types.TypeName]bool    // sync.WaitGroup and structs holding one: arc[T] (countingwg.go)
+	arcLocals    map[*types.Var]bool         // local WaitGroups whose address is taken: arc handles
 	relock       *relockGraph                // re-lock check of sync types (relock.go)
 	weakTypes    map[ast.Expr]bool           // their type expressions
 	takes        map[ast.Expr]bool           // places moved with take() at //gbc:take sites

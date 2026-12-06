@@ -272,6 +272,11 @@ accepting `Add`/`Done` there needs a new type (for example an
 `arc`-shared counting WaitGroup whose goroutines may not borrow), which
 is a language decision.
 
+**Amendment (2026-12-05, delegated): decided.** The human chose the
+counting WaitGroup shared through `arc` (M63); design
+[0060](0060-shared-waitgroup.md) translates these shapes. The local
+shapes above are unchanged.
+
 ### 8. Sentinel re-exports in user packages (was M45)
 
 M40 let the standard library declare `var ErrNotExist = fs.ErrNotExist`,

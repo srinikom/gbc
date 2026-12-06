@@ -60,10 +60,21 @@ func (t *translator) syncElem(ty types.Type) bool {
 // rcCtor is the constructor prefix of a shared *T: rc(cell( or, for
 // //gbc:shared sync, arc(mutex(.
 func (t *translator) rcCtor(ty types.Type) string {
+	if t.arcElem(ty) {
+		return "arc("
+	}
 	if t.syncElem(ty) {
 		return "arc(mutex("
 	}
 	return "rc(cell("
+}
+
+// rcClose closes rcCtor.
+func (t *translator) rcClose(ty types.Type) string {
+	if t.arcElem(ty) {
+		return ")"
+	}
+	return "))"
 }
 
 // rcFieldMove: se reads a non-Copy field through a handle in a context
@@ -119,8 +130,8 @@ func (t *translator) genRC(f *ast.File) {
 		var x ast.Expr
 		switch e := n.(type) {
 		case *ast.SelectorExpr:
-			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) {
-				return true
+			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) || t.arcElem(t.typeOf(e.X)) {
+				return true // arc types: no guard, the handle derefs shared (0060)
 			}
 			sel := t.info.Selections[e]
 			if sel == nil {
@@ -145,7 +156,7 @@ func (t *translator) genRC(f *ast.File) {
 			writes[k] = writes[k] || w
 			accesses = append(accesses, e)
 		case *ast.StarExpr:
-			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) {
+			if t.rcElem(t.typeOf(e.X)) == nil || t.rcRecv(e.X) || t.arcElem(t.typeOf(e.X)) {
 				return true
 			}
 			if tv, ok := t.info.Types[e]; ok && tv.IsType() {
@@ -277,17 +288,25 @@ func (t *translator) genRC(f *ast.File) {
 			if e.Op != token.AND || t.rcElem(t.typeOf(e)) == nil {
 				return true
 			}
+			if id, ok := unparen(e.X).(*ast.Ident); ok && t.arcLocals[t.varOf(id)] {
+				t.replaceNode(e, id.Name) // the handle (0060 decision 4)
+				return false
+			}
 			if _, ok := unparen(e.X).(*ast.CompositeLit); ok {
 				t.replaceRange(e.Pos(), e.X.Pos(), t.rcCtor(t.typeOf(e)))
 				// a closing suffix of e (not a statement insertion), so
 				// text inserted after the statement stays outside it
-				t.wrapNode(e, "", "))", lvAdapt-1)
+				t.wrapNode(e, "", t.rcClose(t.typeOf(e)), lvAdapt-1)
 			} else {
 				t.errorf(e.Pos(), "-rc: cannot share the address of %s; allocate the object with &%s{...}", t.srcOf(e.X), t.rcElem(t.typeOf(e)).Obj().Name())
 			}
 		case *ast.CallExpr:
 			if b, ok := t.builtinName(e); ok && b == "new" && t.rcElem(t.typeOf(e)) != nil {
-				t.replaceNode(e, t.rcCtor(t.typeOf(e))+t.srcOf(e.Args[0])+"{}))")
+				elem := t.srcOf(e.Args[0])
+				if t.arcElem(t.typeOf(e)) {
+					elem = t.gbcType(t.typeOf(e).(*types.Pointer).Elem())
+				}
+				t.replaceNode(e, t.rcCtor(t.typeOf(e))+elem+"{}"+t.rcClose(t.typeOf(e)))
 				return false
 			}
 		}

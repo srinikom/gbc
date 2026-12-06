@@ -120,7 +120,8 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   one goroutine per iteration (`range x` with `len(x)`, `range n`, `for i
   := 0; i < n; i++`; the go statement a statement of the body; no
   `break`, `continue`, `return` or `goto`). `wg.Add`/`wg.Done` anywhere
-  else, and WaitGroups in structs or behind pointers → diagnostic.
+  else on a plain local → diagnostic. WaitGroups in structs, behind
+  pointers or at package level are counting WaitGroups (0060, M63).
 * **Mutexes.** A struct with a field `mu sync.Mutex` (or `RWMutex`) and
   the fields after it (Go's convention for "fields guarded by mu") is
   rewritten to hold `mu mutex[structNameGuarded]` with those fields moved

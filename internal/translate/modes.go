@@ -370,6 +370,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 						if _, g := t.parent[call].(*ast.GoStmt); g && !proj && !isPointer(t.typeOf(p.X)) && t.goOwnsReceiver(p) {
 							return effEscape // go (&v.M)(...) (ownmethodvalues.go)
 						}
+						if _, g := t.parent[call].(*ast.GoStmt); g && !proj && t.goHandleMethod(p) {
+							return effEscape // go h.M(...) on an arc handle (countingwg.go)
+						}
 						return t.inGo(id, t.methodEffect(p, sel, indirect || isPointer(t.typeOf(p.X))))
 					}
 					return effEscape

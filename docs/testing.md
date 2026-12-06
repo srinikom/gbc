@@ -74,7 +74,10 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 184 programs (recounted 2026-12-05: M64 T2 added
+* `testdata/run/` — 186 programs (M63 added `counting_wg_pointer` and
+  `counting_wg_fields` (gocompat: WaitGroups passed by pointer, at package
+  level and in struct fields, translated to counting WaitGroups behind
+  `arc`); recounted 2026-12-05: M64 T2 added
   `reflect_setters` (gocompat: a map-to-struct decoder through Go's
   reflect setters, translated to `reflect.MutValue`); M87 added
   `nil_receivers` (gocompat: methods called on nil pointers, the shapes
@@ -598,7 +601,7 @@ README.md §Testing and `make help`. Fixture conventions:
   file, `Bytes()` across `Scan`, writes/moves of `os` globals, wrapping a
   writer whose `Write` is mutating, `fmt.Fprint*` writer errors).
 * Translator (M14, `internal/translate`, docs/design/0016-translator.md):
-  71 Go programs in `testdata/translate/` (`reflect_setters`: Go's reflect setters as `reflect.MutValue`, M64 T2; `init_go`: an `init` starting goroutines becomes the initializer, its `go` statements moved into a new `init`, M90; `struct_offsets`: self-referential slice fields as offsets into the struct's array (base32's decoder, lzw's reader, out-of-range stores, re-slices and indexes panicking as in Go, a sub-slice written in place), M68 T9; `struct_ifaces`: interface results of boxes of borrowing structs `I[_]` (image's `SubImage` shape, a constructor returning a `Source`, a local), M68 T7; `struct_boxes`: box fields `*S[a]` (a parser owning a box of a lexer, a driver owning a box of the parser), M68 T6; `struct_maybe`: maybe-owned fields, image's shape (an owning constructor, a sub-image borrowing its receiver's pixels, writes through both) and a reader re-slicing a field filled from a returned fresh local or a caller's buffer, M68 T5; `struct_hoist`: owned buffers stored at constructions of local structs hoisted into locals the fields borrow, `type encoder coder` written with coder's fields, M68; `struct_args`: borrowing structs as parameters and results, local boxes held as values, a parameter stored into a `*S` parameter's field with a named lifetime, M68; `zero_fields`: empty views for unset slice fields and `var s S` filled by the field assignments after it, M68; `func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
+  72 Go programs in `testdata/translate/` (`countingwg`: structs holding a WaitGroup as `arc[T]`, `go p.worker()` as a goroutine literal taking the handle, M63; `reflect_setters`: Go's reflect setters as `reflect.MutValue`, M64 T2; `init_go`: an `init` starting goroutines becomes the initializer, its `go` statements moved into a new `init`, M90; `struct_offsets`: self-referential slice fields as offsets into the struct's array (base32's decoder, lzw's reader, out-of-range stores, re-slices and indexes panicking as in Go, a sub-slice written in place), M68 T9; `struct_ifaces`: interface results of boxes of borrowing structs `I[_]` (image's `SubImage` shape, a constructor returning a `Source`, a local), M68 T7; `struct_boxes`: box fields `*S[a]` (a parser owning a box of a lexer, a driver owning a box of the parser), M68 T6; `struct_maybe`: maybe-owned fields, image's shape (an owning constructor, a sub-image borrowing its receiver's pixels, writes through both) and a reader re-slicing a field filled from a returned fresh local or a caller's buffer, M68 T5; `struct_hoist`: owned buffers stored at constructions of local structs hoisted into locals the fields borrow, `type encoder coder` written with coder's fields, M68; `struct_args`: borrowing structs as parameters and results, local boxes held as values, a parameter stored into a `*S` parameter's field with a named lifetime, M68; `zero_fields`: empty views for unset slice fields and `var s S` filled by the field assignments after it, M68; `func_specs`, `sync_callbacks`: func specs and inferred `func(sync, ...)`, M58; `locked_helpers`:
   `//gbc:locked` helpers with their hidden guard parameter, M60;
   `declrefs`: pointers and
   slices declared without a value and assigned borrows become
@@ -655,9 +658,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 81 reject
-  programs with 369 `// CANNOT "message"` annotations at Go positions
-  (recounted after merging M90, M87 and M64: `reflect_setters.go`, the
+  identical; also under ASan/UBSan); 86 reject
+  programs with 366 `// CANNOT "message"` annotations at Go positions
+  (M63: `counting_wg_{embedded,directive,write,gocall,borrow}.go`, and
+  `unsupported.go`/`wgshapes.go` lose the WaitGroup-by-pointer and
+  WaitGroup-field rejections, which now translate; recounted after merging M90, M87 and M64: `reflect_setters.go`, the
   reflect setter shapes the translator reports, M64 T2; M90 and M87
   changed `init_helpers.go`, `unsupported.go`, removed `nilarg.go`;
   recounted at M68 T10: `struct_offsets.go`, `struct_offsets_check.go`, `struct_offsets_slice3.go`: self-referential slice fields that stay slices (append, nil comparison, a kept header, another value's array, a struct copy, a high bound, a three-index slice) and aliasing calls through the offset views, M68 T9; `struct_ifaces.go`: a box of a borrowing struct as one of two results, assigned to an interface variable, passed as an interface argument, returned by a function literal, M68 T7; M68 T6: `struct_boxes.go`: a `*S` field assigned after construction or left unset, a box in a slice, M68 T6; `struct_maybe.go`: a copy of a struct with a maybe field, a field appended to, of strings, or declared with another field, M68 T5; `struct_hoist.go`: a copied local and
@@ -672,7 +677,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `func_specs_syntax.go`: invalid func specs, M58),
   including every reason a struct cannot become a borrowing struct and
   every use of an element-pointer result an index cannot express
-  (`TestTranslateFail`); the 33 `// gocompat` fixtures and the 12 Go
+  (`TestTranslateFail`); the 139 `// gocompat` fixtures (recounted at M63) and the 12 Go
   benchmark twins (`TestTranslateCorpus`: 10 translate without flags,
   including `tokenize` since M23, `rctree` with `-rc`, `spawn` rejected
   because every goroutine writes one shared slice, `sorting` because

@@ -130,6 +130,13 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		default:
 			continue
 		}
+		if id, ok := e.(*ast.Ident); ok && t.arcLocals[t.varOf(id)] {
+			// &wg of a WaitGroup shared through an arc handle is the
+			// handle (countingwg.go): clone it there
+			if u, ok := t.parent[id].(*ast.UnaryExpr); ok && u.Op == token.AND {
+				e = u
+			}
+		}
 		if e == nil || t.clones[e] || t.takes[e] {
 			continue
 		}
@@ -139,6 +146,9 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			continue
 		}
 		ty := t.typeOf(e)
+		if id, ok := e.(*ast.Ident); ok && t.arcLocals[t.varOf(id)] {
+			ty = types.NewPointer(ty) // the arc handle a goroutine literal captures
+		}
 		if tp, ok := ty.(*types.TypeParam); ok && t.markCopyable(tp) {
 			changed = true // a moved or moved-out value of type T: any -> copyable
 			continue

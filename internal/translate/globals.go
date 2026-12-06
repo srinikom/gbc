@@ -42,6 +42,9 @@ func (t *translator) planGlobals() {
 		if v == nil || !t.global(v) || t.guardedBy[v] != nil {
 			continue
 		}
+		if isWGNamed(v.Type()) {
+			continue // a counting WaitGroup: shared operations (0060)
+		}
 		if _, ok := t.mutexes[v]; ok {
 			continue
 		}

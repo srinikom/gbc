@@ -238,7 +238,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`bytes`, `math/bits`, `encoding/base64`, `regexp`, ...), `reflect`,
   and the translator rejections the report names (after M61:
   borrowing structs, package variables written after initialization,
-  shared WaitGroups, slice fields and pointer receivers compared with
+  shared WaitGroups (translated since M63), slice fields and pointer receivers compared with
   nil, and the 19 packages whose first error is another translator
   message). No corpus program compiles, so the
   differential runs have compared none.
@@ -345,9 +345,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   it is nil, a nil `*T` converted to an interface is a nil interface
   (Go: a non-nil interface holding a nil pointer, whose methods run with
   a nil receiver; GBC panics calling them, 0058 decision 5), no pointer
-  identity comparison, WaitGroups only in the `wg.Go` shapes of
-  0016 (a local WaitGroup; `Add` counting exactly the goroutines that
-  follow; `Done` deferred, last, or in a deferred literal; M61), `f(g())` when `f`'s variadic parameter must
+  identity comparison, local WaitGroups only in the `wg.Go` shapes of
+  0016 (`Add` counting exactly the goroutines that
+  follow; `Done` deferred, last, or in a deferred literal; M61; a
+  WaitGroup in a field, behind a pointer or at package level is a
+  counting WaitGroup since M63, 0060: its struct becomes `arc[T]` with
+  read-only fields, `go p.M(args)` needs constant, variable or field
+  arguments, embedded WaitGroups and value locals of such structs
+  (`var g Group; g.Go(...)`) are rejected, and a function parameter a
+  goroutine calls, as in errgroup's `Go(f func() error)`, cannot be
+  owned yet), `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, `errors.As` only right
   after `var target T` (or an initializer without effects, used only
   where the call succeeded) in an `if` condition (the whole condition,

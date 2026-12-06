@@ -47,16 +47,17 @@ func doneEarly() {
 	wg.Wait()
 }
 
-// a WaitGroup in a struct (shared with goroutines)
+// a WaitGroup in a struct (shared with goroutines): a counting
+// WaitGroup since M63 (0060), translated by countingwg.go
 type group struct {
 	wg sync.WaitGroup
 	n  int
 }
 
 func (g *group) run(f func()) {
-	g.wg.Add(1) // CANNOT "g.wg.Add: GBC WaitGroups only run goroutines with wg.Go"
+	g.wg.Add(1)
 	go func() {
-		defer g.wg.Done() // CANNOT "g.wg.Done: GBC WaitGroups only run goroutines with wg.Go"
+		defer g.wg.Done()
 		f()
 	}()
 }

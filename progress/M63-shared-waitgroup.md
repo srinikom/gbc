@@ -1,7 +1,7 @@
 # Progress: M63-shared-waitgroup
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0060 accepted (delegated). T1 done (sync.CountingWaitGroup in checker, IR, codegen, runtime). Next: T2 (translator).
+- Plan approved 2026-12-05 under the human's delegation; design 0060 accepted (delegated). T1, T2 done (sync.CountingWaitGroup; translator for field, pointer and package-level WaitGroups). Rebased onto main 8c94cce (M90, M64, M87). Next: T3 (corpus re-run, final docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): a new type sync.CountingWaitGroup rather than a position-dependent second mode of sync.WaitGroup (0060 decision 1).
@@ -12,6 +12,8 @@
 - 2026-12-05 (T1, implementer): defer of a counting WaitGroup's methods is supported (defer wg.Done() is Go's idiom): the receiver is borrowed at the defer statement; other sync methods stay non-deferrable.
 - 2026-12-05 (T1, implementer): a go statement calling a sync method (go wg.Wait(), go mu.Lock()) is now an error[unsupported] ("wrap the call in a function literal") instead of reaching the IR.
 - 2026-12-05 (T1, implementer): the adversarial cases live in gbcsyntax/fail/counting_waitgroup_types.go, not adversarial_gbc.go: they are type-phase (lifetime) errors, which would stop that file's borrow-phase cases.
+- 2026-12-05 (T2, implementer): go h.M(args) becomes go func(_gh arc[T], _ga1_ A1, ...) { _gh.M(_ga1_, ...) }(h, args...) (receiver and arguments as parameters, evaluated at the go statement, cloned by the repair), not a capturing literal: the repair cannot see captures of a literal that only exists in the output.
+- 2026-12-05 (T2, implementer): sync.WaitGroup itself is an arc type (rcTypes + arcTypes), so *sync.WaitGroup reuses the -rc handle machinery; arc types are excluded from stdPtr (library pointers by value).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -22,6 +24,9 @@
 ## Blockers
 - (none)
 
+## Bugs found (not fixed)
+- Translator (pre-existing): `//gbc:clone` above `return errors.New(g.msg)` (or `return g.err`) where the field is guarded by a mutex (`g.mu.Lock(); defer g.mu.Unlock()`) is not applied: the error still says "cannot move out of g.msg, which is behind a lock guard ... add //gbc:clone above line N". Reproduced without WaitGroups (a plain mutex-guarded struct). Maintenance fix candidate.
+
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session: 2026-12-05, planning (delegated)
@@ -29,3 +34,5 @@
 
 ### Session: 2026-12-05, implementation
 - T1: sync.CountingWaitGroup (Kind CountWG; cwg.* builtins; gbc_cwg runtime); GBC-syntax run fixtures (pool behind arc, global, waiters, reuse, negative counter) and fail fixtures; sanitize/tsan/stress green.
+- Rebased onto main 8c94cce (M90/M64/M87): conflicts in ROADMAP.md (regenerated) and docs/testing.md (recounted: 46 run, 98 fail, 775 annotations).
+- T2: translator countingwg.go; gocompat fixtures counting_wg_pointer/fields; translate golden countingwg; five translate fail fixtures; sanitize/tsan green.

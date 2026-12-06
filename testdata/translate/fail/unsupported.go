@@ -20,7 +20,7 @@ func remember(k string) {
 
 func main() {
 	var wg sync.WaitGroup
-	wg.Add(1) // CANNOT "GBC WaitGroups only run goroutines with wg.Go"
+	wg.Add(1) // a counting WaitGroup since M63 (0060): &wg is an arc handle
 	go work(&wg)
 	wg.Wait()
 	i := 0
@@ -34,7 +34,7 @@ loop:
 }
 
 func work(wg *sync.WaitGroup) {
-	defer wg.Done() // CANNOT "GBC WaitGroups only run goroutines with wg.Go"
+	defer wg.Done()
 }
 
 func pairOfInts() (int, int) { return 1, 2 }

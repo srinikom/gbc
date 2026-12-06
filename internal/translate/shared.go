@@ -18,6 +18,7 @@ import (
 // instead of deadlocking.
 func (t *translator) planShared() {
 	t.syncTypes = map[*types.TypeName]bool{}
+	t.planArcTypes() // countingwg.go
 	for i, d := range t.directives {
 		if d.Name != "shared" {
 			continue
@@ -32,6 +33,11 @@ func (t *translator) planShared() {
 		}
 		if _, isIface := tn.Type().Underlying().(*types.Interface); isIface {
 			t.dirErrorf(d, "%s is an interface; mark the types that implement it", tn.Name())
+			continue
+		}
+		if t.arcTypes[tn] {
+			t.dirErrorf(d, "%s has a sync.WaitGroup field, so it is shared through arc[%s] without a lock (Wait under a lock would block its goroutines' Done); remove the directive (docs/design/0060-shared-waitgroup.md)", tn.Name(), tn.Name())
+			t.dirUsed[i] = true
 			continue
 		}
 		t.rcTypes[tn] = true

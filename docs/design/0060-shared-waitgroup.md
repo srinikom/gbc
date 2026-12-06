@@ -1,6 +1,6 @@
 # 0060 — A counting WaitGroup shared through arc
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M63, 2026-12-05; accepted under the human's delegation the same day). Plan:
 M63-shared-waitgroup. The human decided (2026-12-05, progress
 M61-translator-corpus-gaps "Decisions"): option (b) of 0043 decision 7,
 a counting WaitGroup whose goroutines may not borrow, shared through
@@ -174,11 +174,11 @@ var wg sync.CountingWaitGroup
 xs := []int{1, 2, 3}
 wg.Add(1)
 go sum(xs[:], &wg)   // error[lifetime]: go statement: argument xs[:] (type view[int]) holds a borrow; ...
-go func() { _ = len(r) }() // r a ref parameter: error: the goroutine captures a reference ...
+go func() { _ = *r }() // r a ref parameter: error[lifetime]: owning closure cannot capture r (type ref[int]) ...
 wg.Wait()            // ends no borrow
 
-w2 := clone(wg)      // error: cannot clone value of type sync.CountingWaitGroup: it holds a sync.CountingWaitGroup
-wg.Go(func() {})     // error: wg.Go undefined (type sync.CountingWaitGroup has methods Add, Done and Wait)
+w2 := clone(wg)      // error[type]: cannot clone value of type sync.CountingWaitGroup
+wg.Go(func() {})     // error[type]: wg.Go undefined (type sync.CountingWaitGroup has methods Add, Done and Wait)
 var s sync.WaitGroup
 s.Add(1)             // unchanged (0010): s.Add is not supported ...
 ```
@@ -219,3 +219,21 @@ WaitGroup counter`.
   (`errgroup.Group.err`): need `&T{}` allocation inference and a mutex
   (M86's set-once cell, or `//gbc:guards`).
 * Go's misuse panics (decision 2) are not reproduced.
+* A function parameter that a counted goroutine calls (errgroup's
+  `Go(f func() error)`) stays a borrowing `func` value: owning function
+  parameters are a separate translator gap (the fixtures use an
+  interface value instead).
+
+## Implementation (M63, 2026-12-05)
+
+Checker: kind `CountWG` (internal/types), methods through `syncCall`,
+`defer wg.Done()` of a counting WaitGroup (its receiver is borrowed at
+the `defer`), `go wg.Wait()` rejected as `go` of any sync method. IR
+builtins `cwg.Add`/`cwg.Done` (panic points) and `cwg.Wait`; runtime
+`gbc_cwg_add`/`gbc_cwg_wait` (runtime/gbc_rt.h). Translator:
+internal/translate/countingwg.go (arc types join the `-rc` machinery
+of rc.go without guards; `&wg` of an address-taken local is its handle,
+cloned by the repair). Fixtures: testdata/gbcsyntax/run/counting_waitgroup*.go,
+testdata/gbcsyntax/fail/counting_waitgroup_{types,move}.go,
+testdata/run/counting_wg_{pointer,fields}.go (gocompat),
+testdata/translate/countingwg.go, testdata/translate/fail/counting_wg_*.go.
