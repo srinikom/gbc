@@ -1065,7 +1065,21 @@ items: [ROADMAP.md](../ROADMAP.md).
   `rr.Flushed` right after a `Write` or `Flush` without one of those
   calls shows the earlier value); `Result` returns a new `Response`
   each call; `NewRequest` with `http.NoBody` is recognized by its type
-  name.
+  name. `net/http/httputil` (M75 T8): `ReverseProxy` has no `Rewrite`,
+  `Director`, `ModifyResponse` or `ErrorHandler` (an owning closure in
+  a field cannot be called from the shared `Handler`; decision needed,
+  docs/design/0069-net-extras.md decision 7): it forwards to the target
+  of `NewSingleHostReverseProxy` (a `ReverseProxy{}` answers 502 as
+  Go's does without a `Director`), logs errors with `log.Printf` and
+  answers 502; the response body is read whole before it is written
+  (`FlushInterval` is ignored, `BufferPool` unused), protocol upgrades
+  are answered 502, there is no connection reuse to the backend and no
+  cancellation when the client goes away; `X-Forwarded-Proto` is always
+  `http`. `DumpRequestOut` shows what GBC's client sends (no
+  `Accept-Encoding: gzip`) and reads the body even when `body` is
+  false; `DumpRequest` of a chunked request shows the body unchunked
+  and no `Transfer-Encoding` (GBC's `Request` has no
+  `TransferEncoding` field).
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever

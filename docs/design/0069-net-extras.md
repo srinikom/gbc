@@ -90,7 +90,16 @@ values behind a `sync.Mutex`, owned interfaces).
    request through its `Transport` (default: a new connection per
    request), with `Rewrite`/`Director`/`ModifyResponse`/
    `ErrorHandler` as owning function fields called under the proxy's
-   lock where they are closures (0050 decision 8); the response body
+   lock where they are closures (0050 decision 8). **Amended (T8,
+   2026-12-06):** the lock cannot be had: Go input assigns the fields
+   directly (`p.ModifyResponse = f`), so they cannot live inside a
+   `mutex`, and a `ref` receiver (a `Handler` is shared) cannot call an
+   owning closure; the fields are not provided until thread-safe owning
+   closures (0048's unresolved question) or a translator rule that
+   locks closure fields exist (decision needed, progress).
+   `NewSingleHostReverseProxy` keeps its target in an unexported field
+   (Go's `Director` closure), errors are logged and answered 502; the
+   response body
    is buffered, not streamed (`FlushInterval` is accepted and
    ignored); protocol upgrades (`101 Switching Protocols`) are not
    proxied. Go's deprecated `ClientConn`/`ServerConn` are not provided.

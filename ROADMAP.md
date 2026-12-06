@@ -7,7 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M73-math-big](plans/active/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic) _(2/6 tasks done; approved 2026-12-06)_
-- [M75-net-extras](plans/active/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi _(7/13 tasks done; approved 2026-12-06)_
+- [M75-net-extras](plans/active/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi _(8/13 tasks done; approved 2026-12-06)_
 
 ## Queued
 

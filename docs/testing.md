@@ -652,6 +652,16 @@ README.md §Testing and `make help`. Fixture conventions:
   requests, eight concurrent clients, `CloseClientConnections`,
   `NewUnstartedServer`, `Close` twice, `Close` while a request is in
   its handler).
+  `TestStdDifferentialHTTPUtil` (T8, `stdlib_godiff_httputil_test.go`):
+  `DumpRequest`/`DumpRequestOut`/`DumpRequest` of built and parsed
+  requests (with and without bodies, an invalid header value),
+  `DumpResponse` with and without bodies (length, 204, read to the
+  end, empty), the chunked writer and reader (round trip, extensions,
+  small reads, eight malformed inputs), `ProxyRequest`, and a reverse
+  proxy before a loopback backend (path and query joining,
+  `X-Forwarded-For`, hop-by-hop headers removed both ways, `Te:
+  trailers`, a body, four concurrent clients, a dead backend and an
+  empty `ReverseProxy` answered 502).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

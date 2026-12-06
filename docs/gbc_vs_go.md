@@ -898,7 +898,8 @@ read is lent, a result is owned).
   docs/limitations.md.
 * Networking extras (M75, [0069](design/0069-net-extras.md)):
   `net/netip`, `net/textproto`, `net/mail`, `net/smtp`,
-  `mime/multipart` and `net/http/httptest`, from Go's source with Go's values and errors.
+  `mime/multipart`, `net/http/httptest` and `net/http/httputil`
+  (a `ReverseProxy` without function fields), from Go's source with Go's values and errors.
   Differences:
   `textproto.NewReader`/`NewWriter` take the `bufio` value you pass
   (using it afterwards is "use of moved value"); `multipart.NewReader`

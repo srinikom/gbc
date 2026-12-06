@@ -132,7 +132,16 @@ tasks:
       - "httputil lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: dump bytes for requests and responses with and without bodies, chunked round trips and malformed chunks, a reverse proxy in front of a loopback backend (headers, X-Forwarded-For, hop-by-hop removal, ModifyResponse, ErrorHandler on a dead backend)"
       - "make sanitize and make tsan for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/http/httputil: httputil.go (Go's NewChunkedReader/NewChunkedWriter with net/http/internal's chunked.go; edits: the reader owns its source and buffers it itself, state behind a mutex, errors kept as kinds), dump.go (DumpRequest, DumpRequestOut via Request.Write with the Transport's header validation, DumpResponse via Response.Write), reverseproxy.go (ProxyRequest.SetURL/SetXForwarded, ReverseProxy{Transport, FlushInterval, BufferPool} with ServeHTTP buffering the response, NewSingleHostReverseProxy keeping its target in an unexported field, BufferPool); registered in stdlib/lower and stdsig; ReverseProxy and ProxyRequest boxed (generate.go)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent -timeout 120m -count=1: ok (1227.9s)"
+      - "TestStdDifferentialHTTPUtil (internal/driver/stdlib_godiff_httputil_test.go): equal to Go: DumpRequest/DumpRequestOut of built requests (body/no body, an invalid header value rejected as Go's Transport does, https, Close) and of a parsed request (twice: the body is given back), DumpResponse of four responses (length, 204, to EOF, empty) with and without bodies and the body read afterwards; chunked writer; chunked reader on 12 inputs (round trip, extension, trailing OWS, short body, missing CRLF, bad hex, bare LF, CR inside, empty size, too large, line too long, no terminator, empty) and 2-byte reads; ProxyRequest.SetURL/SetXForwarded; a reverse proxy before a loopback backend (path/query joining, X-Forwarded-For appended, Connection-listed and hop-by-hop headers removed both ways, Te: trailers, POST body, four concurrent clients, a dead backend and an empty ReverseProxy answered 502): ok (13.1s). Accept-Encoding: gzip, which Go's transport adds, is removed from Go's dumps in the program (GBC's client sends none; docs/limitations.md)"
+      - "make sanitize RUN='TestStdDifferentialHTTPUtil$': ok (39.8s); make tsan RUN='TestStdDifferentialHTTPUtil$': ok (17.6s)"
+      - "go vet ./..., gofmt, go test ./internal/translate: ok (142.3s); make stdcov: httputil 11/25 (ReverseProxy's function fields and the deprecated ClientConn/ServerConn not provided), overall 1778/2695 (66%); docs: 0014 row, 0069 decision 7 amended, limitations, testing.md, README and gbc_vs_go (102 packages); full make check: coordinator, on merge"
+      - "NOT done (decision needed, Plan change requests in progress): ReverseProxy.Rewrite, Director, ModifyResponse and ErrorHandler; acceptance's ModifyResponse and ErrorHandler items are covered only as the default behaviour (502 on a dead backend)"
   - id: T9
     description: "net/http/cookiejar lowered from Go's source (jar.go, punycode.go): New, Options, PublicSuffixList, Jar.Cookies/SetCookies; entries behind the jar's mutex; net/http/internal/ascii if Go's code needs it"
     deps: [T1, T6]

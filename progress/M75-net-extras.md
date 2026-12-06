@@ -4,8 +4,9 @@
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 (net/mail), T4 (mime/multipart), T5 (textproto.Conn, net/smtp) and T6
-(net/http additions, 0050 amendment) and T7 (net/http/httptest) done;
-T8 (httputil) next.
+(net/http additions, 0050 amendment), T7 (net/http/httptest) and T8
+(net/http/httputil, without ReverseProxy's function fields: decision
+needed below) done; T9 (cookiejar) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -35,12 +36,16 @@ T8 (httputil) next.
 - 2026-12-06 (T7): httptest.Server shares its http.Server config and listener with the serving goroutine (arc); a tracking listener records connections as active (reading a request) or idle so Close waits for handlers and CloseClientConnections closes them; Client returns a plain client; no TLS.
 - 2026-12-06 (T7): GBC's Header.Clone returns nil for an empty header (Go's only for a nil one); httptest and Request.copyWith work around it rather than change Clone (other users rely on it).
 
+- 2026-12-06 (T8): httputil's chunked reader owns its source and buffers it itself (a bufio.Reader would borrow it); dumps read bodies into memory and write through Request.Write/Response.Write (no Transport and pipe); DumpRequestOut applies the Transport's header validation and shows what GBC's client sends (no Accept-Encoding).
+- 2026-12-06 (T8): ReverseProxy has no Rewrite/Director/ModifyResponse/ErrorHandler: Go input assigns the fields directly, so they cannot sit inside a mutex, and the Handler's ref receiver cannot call an owning closure (0004, 0048 decision 3e); NewSingleHostReverseProxy keeps the target in an unexported field; 0069 decision 7 amended.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
 ## Plan change requests
 - 2026-12-06 (T1): the plan's Decided section says netip stores the zone as an owned string; T1 interns zones instead (Decisions above, 0069 decision 1 updated). Request: update the plan text to match.
 - 2026-12-06 (T2): T2's description and acceptance list Writer.DotWriter; it is not provided (a struct cannot hold a reference to a borrowing struct). Request: drop DotWriter from T2, or approve a GBC-only alternative (for example Writer.WriteDot(b []byte) error) as a later task.
+- 2026-12-06 (T8): decision needed (not soundness): ReverseProxy's Rewrite, Director, ModifyResponse and ErrorHandler (T8 description and acceptance) and httptrace's ClientTrace hooks are owning closures stored in fields and called from shared code (a Handler, a context). Options: (a) thread-safe owning closures (`*func(sync, ...)`, 0048's unresolved question); (b) a translator rule that wraps a closure assigned to such a std field in a mutex (`mutex[*func(...)]`, calls serialized, as HandleFunc's routes are). Request: choose, and move the fields to a follow-up task; T8 ships without them.
 
 ## Blockers
 - (none)
@@ -54,3 +59,4 @@ T8 (httputil) next.
 - 2026-12-06 (T5): textproto.Conn and net/smtp; loopback differential test equal to Go's, sanitize and tsan. Translator bug found, not fixed (outside this plan): a Go function returning &wg (a *sync.WaitGroup it declared) made the translator print GBC that does not parse ("expected '==', found '='"); the SMTP test avoids it.
 - 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (c35133a1) and stdcov's nil-able receivers.
 - 2026-12-06 (T7): net/http/httptest lowered from Go's source (ResponseRecorder and Server in GBC syntax); differential test equal to Go's, sanitize and tsan.
+- 2026-12-06 (T8): net/http/httputil lowered from Go's source (dumps, chunked reader/writer, ProxyRequest, ReverseProxy without function fields); differential test equal to Go's, sanitize and tsan. Found: GBC's client does not validate header values (Go's Transport rejects a newline); httputil checks them for DumpRequestOut only.
