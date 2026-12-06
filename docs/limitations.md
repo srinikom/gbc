@@ -469,7 +469,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   not), and its dynamic type is an unexported wrapper, not Go's
   `*sha256.Digest` of the internal package; `Clone` and the binary
   marshaling are provided. `crypto.Hash.Available` is false and `New`
-  panics until the registry lands (M72 T7).
+  panics until the registry lands (M72 T7). `hkdf.Extract`/`Expand`/`Key` and
+  `pbkdf2.Key` take `h func() hash.Hash` where Go's are generic over
+  the hash type (`hkdf.Key(sha3.New256, ...)`, whose constructor
+  returns `*sha3.SHA3`, needs a `func() hash.Hash` wrapper): a value
+  of a type parameter cannot become an interface value. An HMAC whose
+  hash is not a `hash.Cloner` fails `Clone` with Go's message but not
+  wrapping `errors.ErrUnsupported` (GBC's `errors` has none); HMAC
+  rewrites its pads on `Reset` instead of restoring marshaled states
+  (same output). An HMAC over SHA-3 is a `hash.Cloner` (Go's is not).
   Internal library packages (M67, 0014 amendment of 2026-12-05):
   GBC's library has no FIPS 140-3 mode and no BoringCrypto, ever:
   `crypto/internal/fips140.Enabled` and `boring.Enabled` are false,

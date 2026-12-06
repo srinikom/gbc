@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). Next: T3 (hmac, hkdf, pbkdf2).
+- Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). Next: T4 (ciphers).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): constant time — constanttime rewritten with arithmetic only; machine-code check for constanttime and crypto/subtle; no promise beyond (0062 decision 4).
@@ -15,6 +15,8 @@
 - 2026-12-05 (T7 shape, from M90's finding): registries cannot hold func values; crypto's registry will keep one hash.Hash made by the registered constructor at init and New will Clone and Reset it (every library hash is a hash.Cloner).
 - 2026-12-05 (T2): XORBytesInPlace removed again: internal packages are type-checked against Go's real package of the same path, so GBC cannot add exports to them; in-place steps use package-local helpers (sha3's xorInPlace).
 - 2026-12-05 (T2): public hashes wrap the internal digest by value (`wrap(d)`: new, lock, assign) behind `mu sync.Mutex //gbc:guards`; the internal Digests lose Clone (their Reset is mut, so they are not hash.Cloner); md5/sha1 keep Go's code in a `state` type under the same wrapper.
+- 2026-12-05 (T3): hkdf.*, pbkdf2.Key and the internal hmac.New take `h func() hash.Hash` (Go: generic `func() H`): a type parameter's value cannot become an interface value (it is not a heap box). Callers with constructors of concrete types (sha3.New256) wrap them; documented in limitations.
+- 2026-12-05 (T3): GBC's HMAC resets and rewrites its pads instead of restoring marshaled states, and drops Go's "same value twice" check (owned results are distinct); Clone's error has Go's message but does not wrap errors.ErrUnsupported (GBC's errors has none); HMAC over SHA-3 is a hash.Cloner (Go's is not); crypto/internal/fips140hash is not ported (its only role is unwrapping *sha3.SHA3).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -27,6 +29,7 @@
 
 ## Bugs found, not fixed
 - A `[]*sha3.SHAKE` composite literal, and a helper returning `*sha3.SHAKE`, were typed as SHAKE values by the translator (test worked around with an inline switch); not minimized.
+- `errors.ErrUnsupported` is missing from GBC's errors package (Go 1.21); a sentinel also cannot be held in an Unwrap field ("errors.ErrUnsupported can only be called directly").
 - Passing untyped nil where a library function takes a view (`subtle.XORBytes(nil, nil, y)`) is "cannot use nil (untyped nil) as mutview[uint8] value" (known for bytes, docs/limitations.md); Go accepts it.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -39,3 +42,6 @@
 
 ### Session 3: 2026-12-05, implementation (T2)
 - T2: fips140 sha256/sha512/sha3 internals, crypto (no registry), sha1, md5, sha256 (re-lowered), sha512, sha3; TestStdDifferentialHashes. Lowered only the touched packages; TestLoweredCurrent ~590 s under load.
+
+### Session 4: 2026-12-05, implementation (T3)
+- T3: crypto/hmac, crypto/hkdf, crypto/pbkdf2 over GBC's internal hmac (simplified, non-generic); TestStdDifferentialMACs. hkdf.Extract's nil-salt substitution dropped (HMAC zero-pads the key, same output).

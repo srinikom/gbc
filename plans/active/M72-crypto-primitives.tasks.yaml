@@ -43,7 +43,15 @@ tasks:
       - "differential tests against Go: RFC 4231 / 5869 / 6070 vectors and random keys, salts, info and lengths with sha1, sha256, sha512, sha3 and md5; errors as Go's (hkdf and pbkdf2 key length limits)"
       - "hmac.New with a user-defined hash.Hash type works (run fixture or test)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "TestStdDifferentialMACs (internal/driver/stdlib_godiff_mac_test.go): RFC 4231 cases 2 and 6, RFC 5869 case 1, RFC 6070 (1, 2, 4096 iterations, 25-byte key) and 280 pseudo-random keys, salts, infos and lengths through hmac (mid Sum, Clone, Reset, Equal), hkdf.Extract/Expand/Key and pbkdf2.Key over md5, sha1, sha256, sha512, sha384, sha3-256 and a user-defined hash.Hash; errors 'hkdf: requested key length too large' and 'pkbdf2: keyLength must be larger than 0' as Go's: PASS"
+      - "hmac.New with the user-defined hash.Hash type (upper) in the same test, including Clone's 'crypto/hmac: hash does not support hash.Cloner' error: PASS"
+      - "make sanitize RUN='TestStdDifferentialMACs': ok (31 s)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent: ok; go test ./internal/translate -run 'Std|Summary|Lowered': ok; go test ./internal/driver -run 'TestNoGCDependencies|TestRunFixtures/std': ok; gofmt -l and go vet ./stdlib/... ./internal/driver/: clean"
+      - "full make check: coordinator, on merge"
   - id: T4
     description: "Ciphers: crypto/internal/fips140/aes and aes/gcm lowered; crypto/cipher (Block, Stream, BlockMode, AEAD; CBC, CFB, CTR, OFB, GCM with nonce/tag sizes, StreamReader/StreamWriter), crypto/aes, crypto/des (DES, 3DES), crypto/rc4; in-place forms rejected per 0062 decision 3"
     deps: [T1]
