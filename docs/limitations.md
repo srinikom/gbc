@@ -751,6 +751,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   (bufio's 4096-byte `ReadSlice`, `ErrBufferFull` included) and
   returns a read error once (Go's stays sticky; a later `Read` reads
   again).
+  `hash/maphash` (T8): Go's purego implementation (wyhash in Go, seeds
+  from `crypto/rand`), so hash values differ from Go's runtime hash
+  (both are random per process); a `Hash` keeps its state behind a
+  mutex. `Comparable`/`WriteComparable` take GBC's comparable types
+  (booleans, numbers, strings), hashed through reflect as Go's purego
+  code does. `io/ioutil` (T8): Go's wrappers; `ioutil.Discard` is a
+  writer of ioutil's own (it behaves as `io.Discard` but is not `==`
+  to it). `io.NopCloser` (new with `io.Discard`) owns the reader it
+  wraps and does not implement `WriterTo` (GBC's io has none).
 * Compression and archives (M71, lowered from Go 1.26.2's source;
   edits listed in each package comment; reader and writer shapes in
   0015's amendment of 2026-12-05): the readers and writers keep their

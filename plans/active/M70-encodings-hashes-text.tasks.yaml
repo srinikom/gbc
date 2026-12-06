@@ -112,7 +112,13 @@ tasks:
       - "lowered from Go's source with recorded edits; Comparable/WriteComparable lowered or unsupported with the reason recorded"
       - "differential test: maphash values depend on random seeds, so properties are compared with Go's (Bytes/String/Hash agree for equal input under one seed, Sum64 after Reset, chunked writes equal one write, Seed/SetSeed); ioutil functions differential"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/hash/maphash is Go 1.26.2's maphash.go and maphash_purego.go with the edits in the package comment: the Hash state (hashState) behind a //gbc:guards mutex (io.Writer's Write is shared), Hash methods lock and call hashState's; seeds from crypto/rand as Go's purego code (M72 put crypto/rand on main; the plan's math/rand/v2 fallback was not needed); view pins on rthash/wyhash/r3/r4/r8; copyString for copy from a string; Bytes drops its 3-index reslice. Comparable/WriteComparable are lowered: T is GBC's comparable (booleans, numbers, strings) and the purego reflect walk works on them (complex of named types and pointer kinds, unreachable, hash by type). stdlib/gosrc/io/ioutil is Go's with ReadDir over os.ReadDir+Info and its own Discard value; io gains Go's Discard and NopCloser. go test ./stdlib/... ok (TestLoweredCurrent); go test ./internal/translate -run TestStdSummaries ok"
+      - "TestStdDifferentialMaphash (internal/driver/stdlib_godiff_maphash_test.go): output equal to Go's (35 lines): Bytes/String/WriteString/chunked Write/WriteByte agree under one seed for 8 inputs around the 128-byte buffer, Sum64 after Reset, Sum's bytes, Seed/SetSeed, a zero Hash's own seed, Clone (independent), hash.Hash64 use, Comparable/WriteComparable of numbers, floats (+0/-0), complex, bools and strings, the uninitialized-seed panic; ioutil TempDir, WriteFile, ReadFile (missing file), ReadDir (sorted; missing dir), ReadAll, NopCloser, Discard (Write, Fprintf, io.Copy into io.Discard), TempFile. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (566 s)"
+      - "make sanitize RUN='TestStdDifferentialMaphash': ok. gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T9
     description: "encoding/binary reflection paths: Size/Write/Append/Encode of structs and arrays (read-only reflect); Read/Decode into structs with M64's setters"
     deps: [T3]

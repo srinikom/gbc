@@ -171,3 +171,36 @@ func ReadFull(r ref[Reader], buf mutview[byte]) (n int, err error) {
 	min := len(buf) // read before buf is lent to ReadAtLeast
 	return ReadAtLeast(r, buf, min)
 }
+
+// NopCloser returns a ReadCloser with a no-op Close method wrapping
+// the provided Reader r (Go's; since M70). The ReadCloser owns r. Go
+// returns a value that also implements WriterTo when r does; GBC's io
+// has no WriterTo.
+func NopCloser(r Reader) ReadCloser {
+	return nopCloser{r}
+}
+
+type nopCloser struct {
+	r Reader
+}
+
+//gbc:param p=mutview
+func (c ref[nopCloser] /*gbc:value*/) Read(p mutview[byte]) (int, error) { return c.r.Read(p) }
+
+func (ref[nopCloser] /*gbc:value*/) Close() error { return nil }
+
+// Discard is a Writer on which all Write calls succeed without doing
+// anything (Go's; since M70).
+var Discard Writer = discard{}
+
+type discard struct{}
+
+//gbc:param p=view
+func (discard) Write(p view[byte]) (int, error) {
+	return len(p), nil
+}
+
+// WriteString is Write of a string (io.StringWriter's method in Go).
+func (discard) WriteString(s ref[string]) (int, error) {
+	return len(s), nil
+}

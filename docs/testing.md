@@ -446,6 +446,12 @@ README.md §Testing and `make help`. Fixture conventions:
   word encoding and decoding, quotedprintable Reader over 20 inputs
   and four readers (lines past 4096 bytes included), Writer text and
   binary modes and failing writers.
+  `TestStdDifferentialMaphash` (T8, `stdlib_godiff_maphash_test.go`):
+  maphash properties (seeds are random): Bytes/String/Write/WriteByte
+  agree under one seed around the 128-byte buffer, Reset, Sum,
+  Seed/SetSeed, Clone, hash.Hash64, Comparable/WriteComparable, the
+  uninitialized-seed panic; ioutil TempDir/TempFile, WriteFile,
+  ReadFile, ReadDir, ReadAll, NopCloser, Discard.
 * Compression and archives lowered from Go's source (M71,
   `internal/driver/stdlib_godiff_lzw_test.go`, ...):
   `TestStdDifferentialLZW` (T1): compress/lzw at both orders and every

@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 89 of Go's 176 public packages (84 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1478 of 2407 (61%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 77.
+* Packages: GBC provides 91 of Go's 176 public packages (86 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1502 of 2430 (62%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 75.
 
 ## Lowered packages
 
@@ -54,9 +54,11 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/crc32` | 6 / 6 | 100% | 1 / 1 | 0 |
 | `hash/crc64` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
+| `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 8 / 44 | 18% | 6 / 27 | 0 |
+| `io` | 9 / 44 | 20% | 6 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
+| `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
 | `maps` | 5 / 10 | 50% | 0 / 0 | 0 |
@@ -127,7 +129,7 @@ Members of provided packages:
 
 ## Not provided
 
-77 packages:
+75 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/gzip`, `compress/zlib`
@@ -138,11 +140,9 @@ Members of provided packages:
 * `encoding/asn1`, `encoding/gob`
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
-* `hash/maphash`
 * `html/template`
 * `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
-* `io/ioutil`
 * `log/syslog`
 * `math/big`
 * `mime/multipart`
@@ -207,7 +207,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io
 
-`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `NopCloser`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderAt.ReadAt`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `StringWriter.WriteString`, `TeeReader`, `WriteString`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
+`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderAt.ReadAt`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `StringWriter.WriteString`, `TeeReader`, `WriteString`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
 
 ### io/fs
 
