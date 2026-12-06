@@ -609,6 +609,17 @@ README.md §Testing and `make help`. Fixture conventions:
   charsets, comments, domain literals, groups, malformed forms), 11
   address lists, an `AddressParser` with a `CharsetReader` and one
   without, `Address.String` quoting, 17 dates.
+  `TestStdDifferentialMultipart` (T4,
+  `stdlib_godiff_multipart_test.go`): `Writer` output equal to Go's
+  (`SetBoundary` and its errors, quoted boundaries, fields, files,
+  `CreatePart` headers, a write to a finished part, `Close` with no
+  parts), the body read back part by part and raw, 22 hand-written
+  bodies (preamble and epilogue, LF line ends, quoted-printable,
+  truncated and malformed boundaries, an empty boundary, bodies larger
+  than the buffer) and `ReadForm` (values, files with `Open`,
+  `Read`/`ReadAt`/`Seek`, memory and part limits); `FuzzMultipart`
+  (`stdlib_fuzz_multipart_test.go`) reads arbitrary bodies part by
+  part and as a form against Go; `testdata/fail/mime_multipart.go`.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

@@ -1043,6 +1043,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   caller reads), so its reader holds the block in memory;
   `Writer.DotWriter` is not provided (its writer would have to borrow
   the `Writer`); `MIMEHeader.Values` returns a copy.
+  `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
+  whole part when they are called (one part in memory at a time; Go
+  streams it); `ReadForm` keeps file parts in memory whatever
+  `maxMemory` says (Go writes the ones that do not fit to temporary
+  files, so `FileHeader.Open` never returns an `*os.File`); a part
+  writer's bytes reach the stream at the next `CreatePart` or `Close`,
+  so a stream error is returned there (Go: from the part's `Write`);
+  the source is read again after it returned an error (Go wraps it so
+  that it is not); GODEBUG `multipartmaxheaders`, `multipartmaxparts`
+  and `multipartfiles` are not read.
   `net/mail` (M75 T3): `ReadMessage` reads the whole body after the
   header when it is called (Go's `Body` reads on from the caller's
   reader), so a message is held in memory and a read error after the

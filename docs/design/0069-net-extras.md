@@ -155,8 +155,8 @@ br.ReadString('\n') // rejected: use of moved value br (tp owns it)
 
 ```go
 mw := multipart.NewWriter(&buf)
-w, _ := mw.CreateFormField("a")
-buf.Reset() // rejected: buf is borrowed by mw until mw's last use
+mw.WriteField("a", "1")
+saved := buf // rejected: cannot move out of buf because it is borrowed (by mw, until its last use)
 mw.Close()
 ```
 

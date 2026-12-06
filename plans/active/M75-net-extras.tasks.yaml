@@ -64,7 +64,17 @@ tasks:
       - "a fail fixture: the writer's stream used while a multipart.Writer still borrows it"
       - "a fuzz target reading arbitrary multipart bodies against Go, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/mime/multipart (Go 1.26.2 multipart.go, formdata.go, writer.go with edits in the package comment; readmimeheader.go copies textproto's header reader; reader_gbc.go and writer_gbc.go hold Reader[a] and Writer[a]) lowered to stdlib/_src/mime/multipart; multipart.Part, Form and FileHeader boxed in the translator; go run ./stdlib/lower mime/multipart net/mail leaves stdlib/_src as generated (the packages this task's lowering and translator change touch); the full TestLoweredCurrent: run on the T5 tree (see T5's evidence)"
+      - "TestStdDifferentialMultipart (internal/driver/stdlib_godiff_multipart_test.go): Writer bytes equal to Go's (SetBoundary and its errors, quoted boundary, WriteField, CreateFormFile, CreatePart with sorted multi-value headers, a write to a finished part, Close with no parts and CreatePart after Close), the body read back part by part and raw, 22 hand-written bodies (preamble/epilogue, LF, quoted-printable, truncated and malformed boundaries, empty boundary, bodies larger than the 4096-byte buffer), ReadForm values and files (FileHeader.Open Read/ReadAt/Seek, maxMemory 1<<20, 0, -1, the 10 MB value limit, a truncated form, 1001 parts): ok (61.2s)"
+      - "testdata/fail/mime_multipart.go: the stream moved while a multipart.Writer borrows it (borrow), a multipart.Reader returned over a local source (lifetime): pass; 0069's rejected example corrected (bytes.Buffer.Reset takes a shared receiver, so it is accepted while the Writer borrows the buffer)"
+      - "FuzzMultipart (internal/driver/stdlib_fuzz_multipart_test.go; bodies part by part, raw, and ReadForm(8) against Go): found ReadForm ignoring a part's unexpected EOF (fixed; seed testdata/fuzz/FuzzMultipart/8aca6859a77af239); -fuzztime 75s: PASS (278625 execs); GBC_SANITIZE=1 -fuzztime 300s: PASS (387269 execs)"
+      - "make sanitize RUN='TestStdDifferentialMultipart|FuzzMultipart|TestFailFixtures/mime_multipart': ok (43.6s)"
+      - "make fmt-check, go vet ./..., genroadmap -check: clean; go test ./internal/translate (with T3's and T4's stdBoxed entries): ok (341.3s); make stdcov: docs/stdlib-coverage.md regenerated (T1-T4 packages); full make check: coordinator, on merge"
+      - "commit: M75-net-extras/T4 (this commit)"
   - id: T5
     description: "textproto.Conn and Dial (owning the connection, a buffered reader owning its source) and net/smtp (Client, Dial, NewClient, Hello, Mail, Rcpt, Data, Verify, Reset, Noop, Quit, Close, Extension, Auth with PlainAuth/CRAMMD5Auth, SendMail; no TLS)"
     deps: [T2]

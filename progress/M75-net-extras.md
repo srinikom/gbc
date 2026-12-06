@@ -2,8 +2,9 @@
 
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
-docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto) and
-T3 (net/mail) done; T4 (mime/multipart) next.
+docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
+(net/mail) and T4 (mime/multipart) done; T5 (textproto.Conn, net/smtp)
+next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -17,6 +18,9 @@ T3 (net/mail) done; T4 (mime/multipart) next.
 - 2026-12-06 (T2): DotReader reads the dot-encoded block when it is called (an owned io.Reader); Writer.DotWriter is not provided (its writer would have to borrow the Writer, a borrowing struct; docs/limitations.md). See Plan change requests.
 - 2026-12-06 (T2): bufio gains Go's ReadSlice, ReadLine, ReadBytes and Discard on Reader[a]; the checker accepts pkg.Borrowing[a] (another package's borrowing struct instantiated with a lifetime).
 - 2026-12-06 (T3): mail.ReadMessage reads the body into memory (Message.Body owns it); the address parser takes the mime.WordDecoder as a parameter (Go keeps a possibly nil pointer in the parser); mime.WordDecoder, mail.Address and mail.Message are boxed by the translator so Go's *T stay pointers.
+- 2026-12-06 (T4): multipart.Reader[a] holds a bufio.Reader[a] over its source (no stickyErrorReader: the source is read again after an error, as Go's bufio does); the Go logic is readerCore's methods taking the *bufio.Reader; textproto's header reader is copied (Go uses go:linkname).
+- 2026-12-06 (T4): multipart part writers are arc[mutex[partBuf]] shared with the Writer, flushed to the stream at the next CreatePart or Close; ReadForm keeps every file in memory but counts memory as Go does (files Go would spill do not count).
+- 2026-12-06 (T4): multipart.File lists Seek directly (io has no Seeker); FileHeader.Open returns an in-memory section reader.
 - 2026-12-06 (T1): translator: outermostPlaceAt skips a composite literal's type name (T{f: g}, g moved out of a package-level variable, was repaired to clone(T){f: g}); the diagnostic now names the variable.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -34,3 +38,4 @@ T3 (net/mail) done; T4 (mime/multipart) next.
 - 2026-12-06 (T1): net/netip lowered from Go's source; differential test and fuzz equal to Go; translator repair fix with a fail fixture.
 - 2026-12-06 (T2): net/textproto lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); bufio additions; checker support for pkg.Borrowing[a]; differential test, fuzz, fail fixture and a gbcsyntax run fixture.
 - 2026-12-06 (T3): net/mail lowered from Go's source; differential test equal to Go's.
+- 2026-12-06 (T4): mime/multipart lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); differential test, fuzz (found and fixed a ReadForm error case), fail fixture; 0069's rejected example corrected.
