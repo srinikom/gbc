@@ -1,0 +1,38 @@
+plan: M74-linked-containers
+tasks:
+  - id: T1
+    description: "container/list GBC library (0067 decisions 1, 4-8): the list owns an arena of nodes, Element is a Copy handle (list identity, slot, generation), Go's exported API plus IsNil, Next/Prev/Value/ValueMut/SetValue/Detach on the list, identity/bounds/generation checks with Go's results or a panic; written in stdlib/gosrc and lowered"
+    deps: []
+    acceptance:
+      - "stdlib/gosrc/container/list lowered by go run ./stdlib/lower; TestLoweredCurrent passes; the divergence from Go's source recorded in the package comment"
+      - "a GBC-syntax run fixture exercising every method with value-destruction counters (Remove moving out, Detach keeping the value until slot reuse, SetValue, Init, the list's destruction, a panic unwinding) printing the equivalent Go program's output"
+      - "GBC-syntax fail fixtures: a value borrowed from the list used across a mutation; self PushBackList"
+      - "make sanitize for the new fixtures"
+    status: todo
+  - id: T2
+    description: "translator: Go programs over container/list (0067 decisions 2-3): *list.Element as the handle, nil comparisons and nil values, e.Next/e.Prev/e.Value read, written through and assigned as list calls, Remove as a statement as Detach, list inference (creation, passing, single list in reach), e.List rejected; differential test against Go; gocompat run fixture; Go-syntax fail fixtures"
+    deps: [T1]
+    acceptance:
+      - "testdata/translate golden(s) for the rewrites (iteration, LRU cache, removal while iterating) and translate/fail programs for an unknown list, two lists for one element, e.List()"
+      - "a differential test against Go (outputs equal) covering every exported List and Element member, iteration while removing, the LRU shape, removed-element reads and the foreign/stale cases with Go's results; GBC-only panics checked by a separate test expecting the panic message"
+      - "a gocompat run fixture over container/list"
+      - "Go-syntax fail fixtures: e.Value borrowed across l.PushBack; e.List(); an element whose list cannot be found"
+      - "make sanitize for the new tests and fixtures"
+    status: todo
+  - id: T3
+    description: "container/ring (0067 decision 9): the Ring owns its arena and a cursor; Next/Prev/Move consume it; Value/ValueMut/SetValue, Len, Do with a borrowing callback, Link of two rings, Unlink into a new ring, the nil ring; the translator's rewrites of r.Value and nil; differential test; gocompat and fail fixtures"
+    deps: [T2]
+    acceptance:
+      - "stdlib/gosrc/container/ring lowered; TestLoweredCurrent passes"
+      - "a differential test against Go (outputs equal) over New, Next, Prev, Move, Value, Len, Do, Link, Unlink and the zero Ring"
+      - "a gocompat run fixture over container/ring; a fail fixture for a second live pointer into a ring"
+      - "make sanitize for the new tests and fixtures"
+    status: todo
+  - id: T4
+    description: "Wrap-up: sanitize over the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts, 0014's table, 0067 status implemented"
+    deps: [T1, T2, T3]
+    acceptance:
+      - "make sanitize RUN=... green for every new test and fixture"
+      - "docs/stdlib-coverage.md regenerated (make stdcov) with container/list and container/ring"
+      - "docs updated in one commit; go run ./scripts/genroadmap -check clean"
+    status: todo
