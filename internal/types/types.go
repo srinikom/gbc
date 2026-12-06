@@ -1001,6 +1001,29 @@ func IsCopy(t *Type) bool {
 	return false
 }
 
+// OwnsNothing reports whether values of t own nothing and borrow
+// nothing: Copy types without references (numbers, bools, and structs
+// and arrays of them). A slice of such elements can be resized up to
+// its capacity (0066 decision 1).
+func OwnsNothing(t *Type) bool {
+	switch t.Kind {
+	case Named:
+		return !t.Name.HasDrop() && OwnsNothing(t.Name.Underlying)
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128:
+		return true
+	case Array:
+		return OwnsNothing(t.Elem)
+	case Struct:
+		for _, f := range t.Fields {
+			if !OwnsNothing(f.Type) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // HasUserDrop reports whether destroying a value of t runs a user Drop
 // method (of t or of a field/element).
 func HasUserDrop(t *Type) bool { return hasUserDrop(t, nil) }

@@ -141,12 +141,12 @@ func (b mut[Writer[a]]) addLine(flushed bool) {
 
 // Reset the current state.
 func (b mut[Writer[a]]) reset() {
-	b.buf = clone(b.buf[:0])
+	b.buf = b.buf[:0]
 	b.pos = 0
 	b.cell = cell{}
 	b.endChar = 0
 	b.lines = clone(b.lines[0:0])
-	b.widths = clone(b.widths[0:0])
+	b.widths = b.widths[0:0]
 	b.addLine(true)
 }
 
@@ -435,7 +435,7 @@ func (b mut[Writer[a]]) format(pos0 int, line0, line1 int) (pos int) {
 		if b.err != nil {
 			return pos // GBC: Go's osError panic unwinds from here (the width stays pushed)
 		}
-		b.widths = clone(b.widths[0 : len(b.widths)-1]) // pop width
+		b.widths = b.widths[0 : len(b.widths)-1] // pop width
 		line0 = this
 	}
 

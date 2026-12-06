@@ -233,7 +233,7 @@ func (s mut[scanner]) step(c byte) int {
 // It must be called before calling s.step.
 func (s mut[scanner]) reset() {
 	s.state = sBeginValue
-	s.parseState = clone(s.parseState[0:0])
+	s.parseState = s.parseState[0:0]
 	s.failed = false
 	s.errMsg = ""
 	s.endTop = false
@@ -272,7 +272,7 @@ func (s mut[scanner]) pushParseState(c byte, newParseState int, successState int
 // and updates the state accordingly.
 func (s mut[scanner]) popParseState() {
 	n := len(s.parseState) - 1
-	s.parseState = clone(s.parseState[0:n])
+	s.parseState = s.parseState[0:n]
 	if n == 0 {
 		s.state = sEndTop
 		s.endTop = true

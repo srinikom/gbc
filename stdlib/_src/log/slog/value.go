@@ -331,7 +331,7 @@ func appendJSONFloat(buf []byte, f float64) []byte {
 		n := len(b)
 		if n >= 4 && b[n-4] == 'e' && b[n-3] == '-' && b[n-2] == '0' {
 			b[n-2] = b[n-1]
-			b = clone(b[:n-1])
+			b = b[:n-1]
 		}
 	}
 	for _, c := range b {

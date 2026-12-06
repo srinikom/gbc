@@ -227,3 +227,13 @@ parameters where Go would take `[]T`. Programs that rely on aliasing after
   hide a borrow in what looks like a move).
 * Byte views of strings (`view[byte]` from a `string`) for zero-copy
   parsing.
+
+## Amendment (2026-12-06, M91, 0066 decision 1)
+
+`s = s[:hi]` and `return s[:hi]` (low bound absent or 0) on an owned
+slice `[]T` whose elements own nothing (numbers, bools, structs and
+arrays of them) are not views: they resize `s` in place up to
+`cap(s)`, zeroing the slots between the old length and `hi`
+(`runtime error: slice bounds out of range [:hi] with capacity c`
+beyond it). Views keep the rules above (bounded by the length); slices
+of owning elements keep the view rule (docs/design/0066-translator-corpus-gaps-3.md).

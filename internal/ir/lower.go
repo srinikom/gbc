@@ -938,6 +938,12 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 					return
 				}
 			}
+			if se, ok := types.Unparen(r).(*ast.SliceExpr); ok && b.info.Resizes[se] {
+				// s = s[:hi] on plain elements: resized in place up to
+				// the capacity (0066 decision 1)
+				b.resize(b.mutPlace(l), se, s.Pos())
+				return
+			}
 			if b.info.MaybeReslices[s] {
 				// s.f = s.f[lo:hi] on a maybe field: re-sliced in place,
 				// keeping its state (0052 decision 4b)
@@ -1118,6 +1124,13 @@ func (b *builder) returnStmt(s *ast.ReturnStmt) {
 				b.assign(ret, mc, true, s.Pos())
 				break
 			}
+			if se, ok := types.Unparen(s.Results[0]).(*ast.SliceExpr); ok && b.info.Resizes[se] {
+				// return s[:hi]: s resized in place, then moved (0066
+				// decision 1)
+				b.resize(b.mutPlace(se.X), se, s.Pos())
+				b.assignExpr(ret, se.X, res[0], true)
+				break
+			}
 			b.assignExpr(ret, s.Results[0], res[0], true)
 		case len(s.Results) == 1:
 			b.assign(ret, b.rvalue(s.Results[0]), true, s.Pos())
@@ -1130,6 +1143,17 @@ func (b *builder) returnStmt(s *ast.ReturnStmt) {
 		}
 	})
 	b.exit(s.Pos())
+}
+
+// resize emits the in-place resize dst = dst[:hi] of an owned slice of
+// elements that own nothing (0066 decision 1).
+func (b *builder) resize(dst Place, se *ast.SliceExpr, pos token.Pos) {
+	t := b.fn.PlaceType(dst)
+	args := []Operand{{Kind: OpRead, Place: dst, Type: t}}
+	if se.High != nil {
+		args = append(args, b.expr(se.High))
+	}
+	b.assign(dst, &Builtin{Name: "resize", Args: args, Type: t}, false, pos)
 }
 
 func (b *builder) cond(e ast.Expr) Operand {

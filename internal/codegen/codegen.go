@@ -1524,6 +1524,10 @@ func (f *fgen) stmt(s ir.Stmt) {
 			f.reslice(s.Dst, bi, pre)
 			return
 		}
+		if bi, ok := s.Src.(*ir.Builtin); ok && bi.Name == "resize" {
+			f.resize(s.Dst, bi, pre)
+			return
+		}
 		t := f.fn.PlaceType(s.Dst)
 		val := f.rvalue(s.Src, t)
 		ct := f.ctype(t)
@@ -2681,6 +2685,19 @@ func (f *fgen) reslice(dst ir.Place, r *ir.Builtin, pre string) {
 	}
 	fmt.Fprintf(f.b, "\t{ %s__auto_type _rp = &%s; int64_t _n = _rp->len; int64_t _lo = (int64_t)(%s), _hi = (int64_t)(%s); GBC_SLICE_CHK(_lo, _hi, _n, %s); if (_rp->ptr) _rp->ptr += _lo; _rp->len = _hi - _lo; }\n",
 		pre, p, lo, hi, f.fail)
+}
+
+// resize emits s = s[:hi] on an owned slice of elements that own
+// nothing: 0 <= hi <= cap is checked (Go's message), new slots are
+// zeroed, the allocation is kept (0066 decision 1).
+func (f *fgen) resize(dst ir.Place, r *ir.Builtin, pre string) {
+	p := f.place(dst)
+	hi := "_rp->len"
+	if len(r.Args) > 1 {
+		hi = f.operand(r.Args[1])
+	}
+	fmt.Fprintf(f.b, "\t{ %s__auto_type _rp = &%s; int64_t _hi = (int64_t)(%s); if (__builtin_expect(_hi < 0 || _hi > _rp->cap, 0)) { gbc_raise_slicecap(_hi, _rp->cap); %s; } if (_hi > _rp->len) memset(_rp->ptr + _rp->len, 0, (size_t)(_hi - _rp->len) * sizeof(*_rp->ptr)); _rp->len = _hi; }\n",
+		pre, p, hi, f.fail)
 }
 
 // viewCloneFn returns a function copying a view's elements into a new

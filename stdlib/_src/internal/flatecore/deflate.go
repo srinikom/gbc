@@ -397,7 +397,7 @@ func (d mut[compressor]) encSpeed() {
 
 	}
 	// Encode the block.
-	d.tokens = clone(d.tokens[:0])
+	d.tokens = d.tokens[:0]
 	//gbc:take
 	d.tokens = d.bestSpeed.encode(take(d.tokens), d.window[:d.windowEnd])
 
@@ -456,7 +456,7 @@ Loop:
 					if d.err = d.writeBlock(blockEnd); d.err != nil {
 						return
 					}
-					d.tokens = clone(d.tokens[:0])
+					d.tokens = d.tokens[:0]
 				}
 				break Loop
 			}
@@ -535,7 +535,7 @@ Loop:
 				if d.err = d.writeBlock(blockEnd); d.err != nil {
 					return
 				}
-				d.tokens = clone(d.tokens[:0])
+				d.tokens = d.tokens[:0]
 			}
 		} else {
 			if d.fastSkipHashing != skipNever || d.byteAvailable {
@@ -548,7 +548,7 @@ Loop:
 					if d.err = d.writeBlock(i + 1); d.err != nil {
 						return
 					}
-					d.tokens = clone(d.tokens[:0])
+					d.tokens = d.tokens[:0]
 				}
 			}
 			d.index++
@@ -657,7 +657,7 @@ func (d mut[compressor]) reset() {
 		d.windowEnd = 0
 	case BestSpeed:
 		d.windowEnd = 0
-		d.tokens = clone(d.tokens[:0])
+		d.tokens = d.tokens[:0]
 		d.bestSpeed.reset()
 	default:
 		d.chainHead = -1
@@ -666,7 +666,7 @@ func (d mut[compressor]) reset() {
 		d.hashOffset = 1
 		d.index, d.windowEnd = 0, 0
 		d.blockStart, d.byteAvailable = 0, false
-		d.tokens = clone(d.tokens[:0])
+		d.tokens = d.tokens[:0]
 		d.length = minMatchLength - 1
 		d.offset = 0
 		d.maxInsertIndex = 0
@@ -800,11 +800,11 @@ func (c mut[Compressor]) Drain(dst ref[io.Writer]) error {
 		return nil
 	}
 	if c.d.w.bw.err != nil {
-		c.d.w.bw.out = clone(c.d.w.bw.out[:0])
+		c.d.w.bw.out = c.d.w.bw.out[:0]
 		return nil
 	}
 	_, err := dst.Write(c.d.w.bw.out[:])
-	c.d.w.bw.out = clone(c.d.w.bw.out[:0])
+	c.d.w.bw.out = c.d.w.bw.out[:0]
 	if err != nil {
 		msg := err.Error()
 		c.d.w.bw.err = errors.New(clone(msg))
@@ -824,7 +824,7 @@ func (c mut[Compressor]) Take() []byte {
 	if c.d.w.bw.err == nil {
 		out = append(out, c.d.w.bw.out...)
 	}
-	c.d.w.bw.out = clone(c.d.w.bw.out[:0])
+	c.d.w.bw.out = c.d.w.bw.out[:0]
 	return out
 }
 

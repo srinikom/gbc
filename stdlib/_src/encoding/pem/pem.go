@@ -85,7 +85,7 @@ func removeSpacesAndTabs(data view[byte]) []byte {
 		n++
 	}
 
-	result = clone(result[0:n])
+	result = result[0:n]
 	return result
 }
 
@@ -150,7 +150,7 @@ func decode(data view[byte]) (p *Block, off int) {
 		if !bytes.HasSuffix(typeLine[:], pemEndOfLine[:]) {
 			continue
 		}
-		typeLine = clone(typeLine[0 : len(typeLine)-len(pemEndOfLine)])
+		typeLine = typeLine[0 : len(typeLine)-len(pemEndOfLine)]
 
 		p = &Block{
 			Headers: make(map[string]string),
@@ -213,7 +213,7 @@ func decode(data view[byte]) (p *Block, off int) {
 			if err != nil {
 				continue
 			}
-			p.Bytes = clone(p.Bytes[:n])
+			p.Bytes = p.Bytes[:n]
 		}
 
 		// the -1 is because we might have only matched pemEnd without the

@@ -78,7 +78,7 @@ func (e mut[deflateFast]) encode(dst []token, src view[byte]) []token {
 	// instead of the callee handles this case.
 	if len(src) < minNonLiteralBlockSize {
 		e.cur += maxStoreBlockSize
-		e.prev = clone(e.prev[:0])
+		e.prev = e.prev[:0]
 		return emitLiteral(dst, src)
 	}
 
@@ -197,7 +197,7 @@ emitRemainder:
 	e.cur += int32(len(src))
 	// (GBC: an append; Go re-slices into the capacity, which a GBC
 	// slice does not reach)
-	e.prev = clone(e.prev[:0])
+	e.prev = e.prev[:0]
 	e.prev = append(e.prev, src...)
 	return dst
 }
@@ -272,7 +272,7 @@ func (e ref[deflateFast]) matchLen(s, t int32, src view[byte]) int32 {
 // Reset resets the encoding history.
 // This ensures that no matches are made to the previous block.
 func (e mut[deflateFast]) reset() {
-	e.prev = clone(e.prev[:0])
+	e.prev = e.prev[:0]
 	// Bump the offset, so all matches will fail distance check.
 	// Nothing should be >= e.cur in the table.
 	e.cur += maxMatchOffset

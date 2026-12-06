@@ -64,7 +64,8 @@ types keep the current rejection.
   parameter owned (callers move it in, as `z = z.make(n)` does).
 * **Rejected.** An element type that owns memory (`[]string`, `[]*T`,
   slices of slices, maps or interfaces) keeps the current rejection:
-  GBC syntax `s = s[:hi]` is an error naming the element type; Go's
+  GBC syntax `s = s[:hi]` is still "cannot use s[:hi] (type view[T]) as
+  type []T"; Go's
   `s = s[:hi]` still copies the window (bounded by the length), and
   `return p[:hi]` of such a parameter still needs `//gbc:result
   borrows(p)` or `//gbc:clone`. A view (`v := s[:cap(s)]`, a sub-slice
@@ -218,8 +219,7 @@ Go programs: more translate. `s = s[:hi]` on plain slices now keeps the
 capacity (Go's behaviour) where it was copied. GBC syntax: in-place
 re-slice of an owned slice of plain elements, `nil` as an empty view,
 blank imports and methods on named function types are new accepted
-forms; nothing accepted before is rejected (the error for `s = s[:hi]`
-on owning elements changes its words).
+forms; nothing accepted before is rejected.
 
 ## Unresolved questions
 

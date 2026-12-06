@@ -139,7 +139,7 @@ func EncodeToString(src view[byte]) string {
 func DecodeString(s ref[string]) ([]byte, error) {
 	dst := make([]byte, DecodedLen(len(s)))
 	n, err := Decode(mut(dst[:]), []byte(clone(*s))[:])
-	dst = clone(dst[:n])
+	dst = dst[:n]
 	return dst, err
 }
 

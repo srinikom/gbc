@@ -403,6 +403,10 @@ GBC_RAISE static void gbc_raise_slice(int64_t lo, int64_t hi, int64_t n) {
 	gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [%lld:%lld] with length %lld", (long long)lo, (long long)hi, (long long)n));
 }
 
+GBC_RAISE static void gbc_raise_slicecap(int64_t hi, int64_t cap) {
+	gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [:%lld] with capacity %lld", (long long)hi, (long long)cap));
+}
+
 GBC_RAISE static void gbc_raise_nil(void) { gbc_raise_cstr("runtime error: invalid memory address or nil pointer dereference"); }
 GBC_RAISE static void gbc_raise_div(void) { gbc_raise_cstr("runtime error: integer divide by zero"); }
 

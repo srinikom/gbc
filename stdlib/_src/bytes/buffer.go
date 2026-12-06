@@ -100,12 +100,12 @@ func (b mut[buffer]) Truncate(n int) {
 	if n < 0 || n > b.Len() {
 		panic("bytes.Buffer: truncation out of range")
 	}
-	b.buf = clone(b.buf[:b.off+n])
+	b.buf = b.buf[:b.off+n]
 }
 
 // Reset resets the buffer to be empty, keeping its storage.
 func (b mut[buffer]) Reset() {
-	b.buf = clone(b.buf[:0])
+	b.buf = b.buf[:0]
 	b.off = 0
 	b.lastRead = opInvalid
 }
@@ -128,7 +128,7 @@ func (b mut[buffer]) grow(n int) {
 		for i := 0; i < m; i++ {
 			b.buf[i] = b.buf[b.off+i]
 		}
-		b.buf = clone(b.buf[:m])
+		b.buf = b.buf[:m]
 		b.off = 0
 		return
 	}

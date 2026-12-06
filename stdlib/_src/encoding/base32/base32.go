@@ -368,7 +368,7 @@ func (enc ref[Encoding]) DecodeString(s ref[string]) ([]byte, error) {
 	}
 	buf := make([]byte, len(src))
 	n, _, err := enc.decode(mut(buf[:]), src[:])
-	buf = clone(buf[:n])
+	buf = buf[:n]
 	return buf, err
 }
 

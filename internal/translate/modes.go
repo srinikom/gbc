@@ -200,6 +200,9 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 	switch u := ty.Underlying().(type) {
 	case *types.Slice:
 		if t.isReceiver(v) {
+			if t.returnsResize(v) {
+				return mOwned // return z[:n]: consumed and resized (0066 decision 1)
+			}
 			// a value receiver of a named slice type: borrowed like
 			// other value receivers (a view has none of the type's
 			// methods); mut when it writes elements, which Go's copied
@@ -404,6 +407,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 					return effRead // substring: a copy
 				}
 				if _, ok := t.typeOf(p.X).Underlying().(*types.Slice); ok {
+					if !proj && t.resizes(p) {
+						return effEscape // return s[:hi]: s moved and resized (0066 decision 1)
+					}
 					indirect = true
 				}
 				proj = true
@@ -415,6 +421,83 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 		break
 	}
 	return t.inGo(id, t.ctxEffect(n.(ast.Expr), proj, indirect))
+}
+
+// resizeReturn reports return s[:hi] (or s[0:hi]), the only result of
+// a function returning s's type, where s's elements own nothing: GBC
+// moves s and resizes it up to its capacity (0066 decision 1).
+func (t *translator) resizeReturn(se *ast.SliceExpr) bool {
+	ret, ok := t.parent[se].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 || se.Slice3 {
+		return false
+	}
+	if se.Low != nil {
+		if lit, ok := unparen(se.Low).(*ast.BasicLit); !ok || lit.Value != "0" {
+			return false
+		}
+	}
+	st, ok := t.typeOf(se.X).Underlying().(*types.Slice)
+	if !ok || !ownsNothing(st.Elem()) {
+		return false
+	}
+	return types.Identical(t.typeOf(se.X), t.typeOf(se))
+}
+
+// returnsResize reports a slice variable v returned as v[:hi] with
+// resizeReturn (0066 decision 1): every returned re-slice of v has
+// that shape, and v is a receiver (math/big's z.make(n)) or its
+// capacity is used (a parameter only re-sliced stays a borrow, 0025).
+func (t *translator) returnsResize(v *types.Var) bool {
+	found, capUsed := false, false
+	for _, id := range t.uses[v] {
+		par := t.parent[ast.Node(id)]
+		if call, ok := par.(*ast.CallExpr); ok && len(call.Args) == 1 {
+			if f, ok := unparen(call.Fun).(*ast.Ident); ok && f.Name == "cap" {
+				capUsed = true
+			}
+		}
+		se, ok := par.(*ast.SliceExpr)
+		if !ok || se.X != ast.Expr(id) {
+			continue
+		}
+		if _, ret := t.parent[se].(*ast.ReturnStmt); !ret {
+			continue
+		}
+		if !t.resizeReturn(se) {
+			return false
+		}
+		found = true
+	}
+	return found && (capUsed || t.isReceiver(v))
+}
+
+// resizes reports return s[:hi] that moves and resizes s.
+func (t *translator) resizes(se *ast.SliceExpr) bool {
+	id, ok := unparen(se.X).(*ast.Ident)
+	if !ok || !t.resizeReturn(se) {
+		return false
+	}
+	v := t.varOf(id)
+	return v != nil && t.returnsResize(v)
+}
+
+// ownsNothing reports an element type that owns nothing: numbers,
+// bools, and structs and arrays of them (0066 decision 1).
+func ownsNothing(ty types.Type) bool {
+	switch u := ty.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&(types.IsNumeric|types.IsBoolean) != 0
+	case *types.Array:
+		return ownsNothing(u.Elem())
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if !ownsNothing(u.Field(i).Type()) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func isPointer(ty types.Type) bool {

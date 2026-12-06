@@ -234,7 +234,7 @@ func (cr mut[connReader]) fill(c ref[net.Conn]) bool {
 		for i := 0; i < n; i++ {
 			cr.buf[i] = cr.buf[cr.pos+i]
 		}
-		cr.buf = clone(cr.buf[:n])
+		cr.buf = cr.buf[:n]
 		cr.pos = 0
 	}
 	var chunk [4096]byte

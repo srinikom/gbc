@@ -28,7 +28,7 @@ func (l mut[lineWriter[a]]) add(s ref[string]) {
 
 func (l mut[lineWriter[a]]) flush() error {
 	_, err := l.out.Write(l.buf[:])
-	l.buf = clone(l.buf[:0])
+	l.buf = l.buf[:0]
 	return err
 }
 

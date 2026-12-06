@@ -106,7 +106,7 @@ func newHuffmanBitWriter() *huffmanBitWriter {
 }
 
 func (w mut[huffmanBitWriter]) reset() {
-	w.bw.out = clone(w.bw.out[:0])
+	w.bw.out = w.bw.out[:0]
 	w.bw.bits, w.bw.nbits, w.bw.nbytes, w.bw.err = 0, 0, 0, nil
 }
 

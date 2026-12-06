@@ -271,7 +271,7 @@ func (r mut[Reader[a]]) readLine() ([]byte, error) {
 		err = nil
 		// For backwards compatibility, drop trailing \r before EOF.
 		if line[readSize-1] == '\r' {
-			line = clone(line[:readSize-1])
+			line = line[:readSize-1]
 		}
 	}
 	r.numLine++
@@ -279,7 +279,7 @@ func (r mut[Reader[a]]) readLine() ([]byte, error) {
 	// Normalize \r\n to \n on all input lines.
 	if n := len(line); n >= 2 && line[n-2] == '\r' && line[n-1] == '\n' {
 		line[n-2] = '\n'
-		line = clone(line[:n-1])
+		line = line[:n-1]
 	}
 	return line, err
 }
@@ -327,9 +327,9 @@ func (r mut[Reader[a]]) readRecord(dst []string) ([]string, error) {
 	const quoteLen = len(`"`)
 	commaLen := utf8.RuneLen(r.Comma)
 	recLine := r.numLine // Starting line for record
-	r.recordBuffer = clone(r.recordBuffer[:0])
-	r.fieldIndexes = clone(r.fieldIndexes[:0])
-	r.fieldPositions = clone(r.fieldPositions[:0])
+	r.recordBuffer = r.recordBuffer[:0]
+	r.fieldIndexes = r.fieldIndexes[:0]
+	r.fieldPositions = r.fieldPositions[:0]
 	pos := position{line: r.numLine, col: 1}
 parseField:
 	for {

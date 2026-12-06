@@ -309,7 +309,7 @@ func (p mut[parser]) push(re *Regexp) {
 			return
 		}
 		re.Op = OpLiteral
-		re.Rune = clone(re.Rune[:1])
+		re.Rune = re.Rune[:1]
 		re.Flags = p.flags &^ FoldCase
 	} else if re.Op == OpCharClass && len(re.Rune) == 4 &&
 		re.Rune[0] == re.Rune[1] && re.Rune[2] == re.Rune[3] &&
@@ -326,7 +326,7 @@ func (p mut[parser]) push(re *Regexp) {
 
 		// Rewrite as (case-insensitive) literal.
 		re.Op = OpLiteral
-		re.Rune = clone(re.Rune[:1])
+		re.Rune = re.Rune[:1]
 		re.Flags = p.flags | FoldCase
 	} else {
 		// Incremental concatenation.
@@ -664,7 +664,7 @@ func (p mut[parser]) factor(sub []*Regexp) []*Regexp {
 				if same > 0 {
 					// Matches at least one rune in current range.
 					// Keep going around.
-					str = clone(str[:same])
+					str = str[:same]
 					continue
 				}
 			}
@@ -2099,7 +2099,7 @@ func cleanClass(r []rune) []rune {
 		w += 2
 	}
 
-	r = clone(r[:w])
+	r = r[:w]
 	return r
 }
 
@@ -2308,7 +2308,7 @@ func negateClass(r []rune) []rune {
 		}
 		nextLo = hi + 1
 	}
-	r = clone(r[:w])
+	r = r[:w]
 	if nextLo <= unicode.MaxRune {
 		// It's possible for the negation to have one more
 		// range - this one - than the original class, so use append.

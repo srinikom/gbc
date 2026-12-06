@@ -136,6 +136,7 @@ func newInfo() *Info {
 		SyncConvs:    map[ast.Expr]bool{},
 
 		MaybeReslices: map[*ast.AssignStmt]bool{},
+		Resizes:       map[*ast.SliceExpr]bool{},
 	}
 }
 

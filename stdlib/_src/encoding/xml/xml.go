@@ -342,7 +342,7 @@ func (d mut[decoder]) rawToken() (token, bool) {
 			return t, false
 		}
 		d.space()
-		d.buf = clone(d.buf[:0])
+		d.buf = d.buf[:0]
 		var b0 byte
 		for {
 			if b, ok = d.mustgetc(); !ok {
@@ -390,7 +390,7 @@ func (d mut[decoder]) rawToken() (token, bool) {
 				return t, false
 			}
 			// Look for terminator.
-			d.buf = clone(d.buf[:0])
+			d.buf = d.buf[:0]
 			var b0, b1 byte
 			for {
 				if b, ok = d.mustgetc(); !ok {
@@ -435,7 +435,7 @@ func (d mut[decoder]) rawToken() (token, bool) {
 		// Probably a directive: <!DOCTYPE ...>, <!ENTITY ...>, etc.
 		// We don't care, but accumulate for caller. Quoted angle
 		// brackets do not count for nesting.
-		d.buf = clone(d.buf[:0])
+		d.buf = d.buf[:0]
 		d.buf = append(d.buf, b)
 		inquote := uint8(0)
 		depth := 0
@@ -562,7 +562,7 @@ func (d mut[decoder]) directiveByte(b byte, inquote mut[uint8], depth mut[int]) 
 				continue
 			}
 			// Remove < that was written above.
-			d.buf = clone(d.buf[:len(d.buf)-1])
+			d.buf = d.buf[:len(d.buf)-1]
 			// Look for terminator.
 			var b0, b1 byte
 			for {
@@ -671,7 +671,7 @@ var entity = map[string]rune{
 func (d mut[decoder]) text(quote int, cdata bool) []byte {
 	var b0, b1 byte
 	trunc := 0
-	d.buf = clone(d.buf[:0])
+	d.buf = d.buf[:0]
 	for {
 		b, ok := d.getc()
 		if !ok {
@@ -822,7 +822,7 @@ func (d mut[decoder]) entity() bool {
 	}
 
 	if haveText {
-		d.buf = clone(d.buf[:before])
+		d.buf = d.buf[:before]
 		d.buf = append(d.buf, text...)
 		return true
 	}
@@ -880,7 +880,7 @@ func (d mut[decoder]) nsname() (Name, bool) {
 // Do not set d.err if the name is missing (unless unexpected EOF is received):
 // let the caller provide better context.
 func (d mut[decoder]) name() (string, bool) {
-	d.buf = clone(d.buf[:0])
+	d.buf = d.buf[:0]
 	if !d.readName() {
 		return "", false
 	}

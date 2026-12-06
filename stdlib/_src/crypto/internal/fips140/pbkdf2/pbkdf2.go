@@ -64,7 +64,7 @@ func Key(h func() hash.Hash, password ref[string], salt view[byte], iter, keyLen
 		for n := 2; n <= iter; n++ {
 			prf.Reset()
 			prf.Write(U[:])
-			U = clone(U[:0])
+			U = U[:0]
 			U = prf.Sum(U)
 			for x := range U {
 				T[x] ^= U[x]

@@ -75,7 +75,7 @@ func sumSHAKE128(out []byte, data view[byte], length int) []byte {
 	if len(out) < length {
 		out = make([]byte, length)
 	} else {
-		out = clone(out[:length])
+		out = out[:length]
 	}
 	h := sha3.NewShake128()
 	h.Write(data)
@@ -95,7 +95,7 @@ func sumSHAKE256(out []byte, data view[byte], length int) []byte {
 	if len(out) < length {
 		out = make([]byte, length)
 	} else {
-		out = clone(out[:length])
+		out = out[:length]
 	}
 	h := sha3.NewShake256()
 	h.Write(data)

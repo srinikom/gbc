@@ -215,6 +215,9 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		if _, isStr := t.typeOf(x.X).Underlying().(*types.Basic); isStr {
 			return nil, false, false
 		}
+		if len(t.resultDirs[fd]) == 0 && t.resizes(x) {
+			return nil, false, false // return s[:hi]: moved and resized (0066 decision 1)
+		}
 		vs, _, ok := t.paramDerived(fd, x.X, depth+1)
 		return vs, true, ok
 	case *ast.IndexExpr:

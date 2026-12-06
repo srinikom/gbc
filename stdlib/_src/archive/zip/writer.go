@@ -636,7 +636,7 @@ func (w mut[countWriter]) flushBuf(out ref[io.Writer]) {
 		w.err = err
 		return
 	}
-	w.buf = clone(w.buf[:0])
+	w.buf = w.buf[:0]
 }
 
 // writeBuf is Go's writeBuf as a cursor (GBC: a view cannot be

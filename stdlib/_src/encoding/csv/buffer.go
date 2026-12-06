@@ -71,7 +71,7 @@ func (w mut[Writer[a]]) flush() {
 		w.err = err
 		return
 	}
-	w.buf = clone(w.buf[:0])
+	w.buf = w.buf[:0]
 }
 
 // The writes are buffered: their errors are reported by Error and

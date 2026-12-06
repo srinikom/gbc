@@ -165,6 +165,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   Also, `//gbc:result borrows(s)` with `s *[]int` reports that `*s` is
   not data of `s`.
 
+  Re-slicing past the length up to the capacity (M91, 0066 decision 1)
+  works only as an in-place resize of an owned slice whose elements own
+  nothing (numbers, bools, structs and arrays of them): `s = s[:hi]`
+  and `return s[:hi]` (low bound absent or 0). Newly exposed slots read
+  as zero, where Go shows a value written before a shrink (`s = s[:1];
+  s = s[:2]`). A view (`v := s[:cap(s)]`) and a slice of strings,
+  pointers, slices, maps or interfaces stay bounded by the length (a
+  run-time panic past it); `s = s[lo:hi]` with `lo > 0` still copies
+  the window.
+
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
     is rejected; the zero value (`var c chan int`) is a nil channel;

@@ -473,6 +473,10 @@ type Info struct {
 	// MaybeReslices: assignments s.f = s.f[lo:hi] re-slicing a maybe
 	// field in place, keeping its state (0052 decision 4b).
 	MaybeReslices map[*ast.AssignStmt]bool
+	// Resizes: re-slices s[:hi] of an owned slice of plain elements that
+	// resize s in place up to its capacity (s = s[:hi], return s[:hi];
+	// docs/design/0066-translator-corpus-gaps-3.md decision 1).
+	Resizes map[*ast.SliceExpr]bool
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).

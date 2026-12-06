@@ -360,7 +360,7 @@ func (enc ref[Encoding]) AppendDecode(dst []byte, src view[byte]) ([]byte, error
 func (enc ref[Encoding]) DecodeString(s ref[string]) ([]byte, error) {
 	dbuf := make([]byte, enc.DecodedLen(len(s)))
 	n, err := enc.Decode(mut(dbuf[:]), []byte(clone(*s))[:])
-	dbuf = clone(dbuf[:n])
+	dbuf = dbuf[:n]
 	return dbuf, err
 }
 

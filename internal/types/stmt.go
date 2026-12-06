@@ -244,6 +244,9 @@ func (c *checker) stmt(s ast.Stmt) {
 			c.argsOnly(&ast.CallExpr{Args: s.Results})
 			return
 		}
+		if len(res) == 1 && len(s.Results) == 1 && c.resizeReturn(s.Results[0], res[0]) {
+			return
+		}
 		c.inReturn = true
 		tvs, tuple := c.rhsTypes(len(res), s.Results, res)
 		c.inReturn = false
@@ -547,7 +550,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 			lts = append(lts, x.Type)
 		}
 		c.noteSelfAssign(s)
-		if c.maybeReslice(s, lts) {
+		if c.maybeReslice(s, lts) || c.ownedResize(s, lts) {
 			return
 		}
 		c.blankFirst = isBlank(s.Lhs[0])
@@ -852,6 +855,73 @@ func (c *checker) maybeReslice(s *ast.AssignStmt, lts []*Type) bool {
 	}
 	c.info.Types[se] = TV{Mode: Value, Type: lts[0]}
 	c.info.MaybeReslices[s] = true
+	return true
+}
+
+// resizable returns the slice expression of s[:hi] (or s[0:hi]) when t
+// is an owned slice type whose elements own nothing, or nil (0066
+// decision 1).
+func (c *checker) resizable(e ast.Expr, t *Type) *ast.SliceExpr {
+	se, ok := unparen(e).(*ast.SliceExpr)
+	if !ok || se.Slice3 || t == nil {
+		return nil
+	}
+	u := Under(t)
+	if u.Kind != Slice || !OwnsNothing(u.Elem) {
+		return nil
+	}
+	if se.Low != nil {
+		if lit, ok := unparen(se.Low).(*ast.BasicLit); !ok || lit.Value != "0" {
+			return nil
+		}
+	}
+	return se
+}
+
+// checkResize types the bounds of a resize se of type t.
+func (c *checker) checkResize(se *ast.SliceExpr, t *Type) {
+	c.expr(se.X, nil)
+	for _, ix := range []ast.Expr{se.Low, se.High} {
+		if ix != nil {
+			c.intIndex(ix)
+		}
+	}
+	c.info.Types[se] = TV{Mode: Value, Type: t}
+	c.info.Resizes[se] = true
+}
+
+// ownedResize checks s = s[:hi] on an owned slice of elements that own
+// nothing: an in-place resize up to the capacity, zeroing new slots
+// (0066 decision 1). Other element types keep the view rules.
+func (c *checker) ownedResize(s *ast.AssignStmt, lts []*Type) bool {
+	if len(s.Lhs) != 1 || len(s.Rhs) != 1 || lts[0] == nil {
+		return false
+	}
+	se := c.resizable(s.Rhs[0], lts[0])
+	if se == nil || !c.samePath(s.Lhs[0], se.X) {
+		return false
+	}
+	c.checkResize(se, lts[0])
+	return true
+}
+
+// resizeReturn checks return s[:hi] with s an owned local slice variable
+// of the result type and elements that own nothing: s is moved and
+// resized (0066 decision 1).
+func (c *checker) resizeReturn(e ast.Expr, res *Type) bool {
+	se := c.resizable(e, res)
+	if se == nil {
+		return false
+	}
+	id, ok := unparen(se.X).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := c.scope.Lookup(id.Name).(*Var)
+	if !ok || v.Global || !Identical(v.Type, res) {
+		return false
+	}
+	c.checkResize(se, res)
 	return true
 }
 

@@ -32,7 +32,7 @@ func (h mut[IntHeap]) Push(x any) { *h = append(*h, (*x.(int))) }
 func (h mut[IntHeap]) Pop() any {
 	n := len(*h)
 	x := (*h)[n-1]
-	*h = IntHeap(clone((*h)[:n-1]))
+	*h = (*h)[:n-1]
 	return x
 }
 

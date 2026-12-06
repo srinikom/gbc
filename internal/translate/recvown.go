@@ -22,8 +22,11 @@ func (t *translator) consumesRecv(fn *types.Func) bool {
 	if v == nil || isCopy(v.Type()) {
 		return false
 	}
-	m, ok := t.pins[v]
-	return ok && m == mOwned
+	if m, ok := t.pins[v]; ok {
+		return m == mOwned
+	}
+	_, slice := v.Type().Underlying().(*types.Slice)
+	return slice && t.returnsResize(v) // return z[:n] (0066 decision 1)
 }
 
 // recvOwnAdvice is the advice for a move out of the borrowed value

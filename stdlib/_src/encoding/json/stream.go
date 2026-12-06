@@ -77,7 +77,7 @@ func (s mut[decoderState]) compact() {
 		for i := 0; i < n; i++ {
 			s.buf[i] = s.buf[s.scanp+i]
 		}
-		s.buf = clone(s.buf[:n])
+		s.buf = s.buf[:n]
 		s.pos -= s.scanp
 		s.scanp = 0
 	}
