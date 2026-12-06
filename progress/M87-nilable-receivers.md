@@ -1,7 +1,7 @@
 # Progress: M87-nilable-receivers
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0058 accepted (delegated). T1 done (ref[T, nil]/mut[T, nil] and the nil-test analysis). T2 done (translator: nil-able receivers and parameters, nilrecv.go). Next: T3 (ecosystem corpus, stdlib survey, docs).
+- Plan approved 2026-12-05 under the human's delegation; design 0058 accepted (delegated). T1 done (ref[T, nil]/mut[T, nil] and the nil-test analysis). T2 done (translator: nil-able receivers and parameters, nilrecv.go). T3 done (ecosystem re-run, stdlib survey, docs). All tasks done; next: close-out (planning session) after the coordinator's full make check on merge.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): a nil-able reference type ref[T, nil]/mut[T, nil] (0058 decision 1) rather than ref[*T]: a borrow of a box variable cannot take &local, a ref or nil.
@@ -31,3 +31,4 @@
 ### Session: 2026-12-05, implementation
 - T1: nil-able references in types/ir/codegen and borrow/nilable.go; gbcsyntax run (sanitize, tsan) and fail fixtures. Found and fixed a pre-existing codegen bug (maintenance f02bedf): borrowing method values of one method shared one closure environment.
 - T2: translator (nilrecv.go): nil-able receivers and parameters, call-site and assignment adaptation; run fixture nil_receivers (gocompat, sanitize), fail fixture nil_receivers (10 cases). Pre-existing failure seen, not fixed: TestGoStillBuilds/run/empty_slices.go (M65 fixture, go vet "append with no values").
+- T3: ecosystem re-run (fatih/color: translate -> unsafe), manifest rewritten; stdlib survey (72 nil-receiver methods; the go/ast, x509, regexp/syntax, ring, tls shapes translate); 0058 implemented.

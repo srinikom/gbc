@@ -145,6 +145,40 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M87 re-run (methods on nil pointers)
+
+Run of 2026-12-05 after M87 T2 (docs/design/0058: a pointer receiver
+or parameter compared with nil becomes a nil-able reference `ref[T,
+nil]`), 57 packages in 28 modules; `ecosystem/manifest.txt` was
+rewritten from it (`-update-ecosystem`). One status moved:
+
+| Package | Before | After |
+|---|---|---|
+| `fatih/color` | `blocked:translate` (`Color.Equals`: a pointer receiver compared with nil) | `blocked:unsafe` (`isatty` through `x/sys/unix`); its own code translates. Tests: `blocked:global-mutation` (`color_test.go` assigns `Output`) |
+
+`google/shlex`'s `Token.Equal` translates now; the package stays
+`blocked:translate` on its next errors (`NewLexer` converts a
+`*Tokenizer` to a `*Lexer`, a `bufio.Reader` kept in a struct field).
+`Masterminds/semver`'s `Version.Equal` and `mapstructure`'s
+`Error.WrappedErrors` shapes no longer produce errors; those packages
+stay blocked first by `global-mutation` and `reflect`. The
+`nil-reference` class is unchanged (3 packages, 15 errors): it counts
+pointer fields and results, which M87 does not cover.
+
+Standard-library survey (Go 1.26 sources of `go/ast`, `go/types`,
+`go/token`, `crypto/...`, `encoding/...`, `container/...`,
+`math/big`, `net/url`, `regexp/syntax`, `text/template/parse`; internal packages excluded): 72
+methods compare their pointer receiver with nil; `crypto/cipher` has
+none. The shapes of `ast.CommentGroup.Text`, `ast.FieldList.NumFields`,
+`ast.Ident.String`, `x509.Certificate.Equal` (`c == nil || other ==
+nil { return c == other }`), `syntax.Regexp.Equal` (recursive over
+`Sub`), `ring.Ring.Len` and `tls.Config.Clone` (returns a new box or
+nil) translate and print what Go prints (checked with copies of
+them; GBC's own lowered `stdlib/gosrc` has no such method). Still
+rejected: `types.Package.Scope` and similar getters returning a
+pointer field (`return p.scope`), which would move the box out of a
+borrow (a reference result, outside M87).
+
 ## M86 re-run (set-once globals)
 
 Run of 2026-12-05, after M86 T1-T4 (docs/design/0055: package-level

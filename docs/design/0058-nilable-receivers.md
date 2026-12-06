@@ -1,7 +1,8 @@
 # 0058 — Nil-able references: methods on nil pointers
 
-Status: accepted (delegated by the human, 2026-12-05); decisions 1 and 3
-implemented (M87 T1, 2026-12-05). Plan:
+Status: implemented (M87, 2026-12-05; accepted under the human's
+delegation the same day): decisions 1 and 3 in T1, 2 and 4 in T2;
+decision 5 keeps interfaces holding a nil `*T` out of scope. Plan:
 M87-nilable-receivers. The human decided (2026-12-05, progress
 M61-translator-corpus-gaps "Decisions"): nil receivers (0043 decision 4)
 get a nil-able receiver form; until it ships such code stays rejected.

@@ -40,7 +40,10 @@ tasks:
       - "make ecosystem (or its TestEcosystem run) re-run and the manifest rewritten, the nil-reference class's change recorded in docs/ecosystem.md"
       - "stdlib survey recorded (sites translated, sites still rejected and why)"
       - "0058 Status: implemented; docs updated; roadmap check green"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-05
-    evidence: []
+    evidence:
+      - "GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$' -update-ecosystem (with GBC_ECOSYSTEM_REPORT): ok; manifest rewritten: fatih/color blocked:translate -> blocked:unsafe (tests: global-mutation); shlex's Token.Equal, semver's Version.Equal, mapstructure's WrappedErrors no longer rejected (their packages stay blocked on other errors); nil-reference class unchanged (3 packages, 15 errors: pointer fields and results). Recorded in docs/ecosystem.md 'M87 re-run'"
+      - "stdlib survey in docs/ecosystem.md 'M87 re-run': 72 methods in Go 1.26's go/*, crypto/*, encoding/*, container/*, math/big, net/url, regexp/syntax, text/template/parse compare their receiver with nil (crypto/cipher: none); copies of the ast.CommentGroup.Text, FieldList.NumFields, Ident.String, x509.Certificate.Equal, syntax.Regexp.Equal, ring.Len and tls.Config.Clone shapes translate and print what go run prints; types.Package.Scope-style getters returning a pointer field stay rejected (moving a box out of a borrow: reference results, outside M87); stdlib/gosrc has no such method (go test ./stdlib/lower ok, T2)"
+      - "0058 Status: implemented; 0016 and 0043 amended, docs/limitations.md, docs/gbc_vs_go.md (T2 commit), docs/gbc-syntax.md (T1), docs/testing.md (T1, T2); go run ./scripts/genroadmap -check ok; go test ./scripts/... ok. Full make check: coordinator, on merge"
