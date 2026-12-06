@@ -7,6 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M63-shared-waitgroup](plans/active/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow _(3/3 tasks done; approved 2026-12-05)_
+- [M85-out-of-scope-packages](plans/active/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(0/3 tasks done; approved 2026-12-05)_
 
 ## Queued
 
@@ -14,7 +15,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
 - [M72-crypto-primitives](plans/queued/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go
 - [M71-compression-archives](plans/queued/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip
-- [M85-out-of-scope-packages](plans/queued/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics
 - [M73-math-big](plans/queued/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic)
 - [M74-linked-containers](plans/queued/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API
 - [M75-net-extras](plans/queued/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi

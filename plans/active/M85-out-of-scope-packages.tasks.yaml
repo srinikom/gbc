@@ -1,0 +1,36 @@
+plan: M85-out-of-scope-packages
+tasks:
+  - id: T1
+    description: "internal/stdscope: the table of packages and members out of scope by design (0064 decisions 1-3), each with its reason and alternative; the loader rejects imports of the packages (Missing reason), the checker rejects the members of provided packages, with 0064's message"
+    deps: []
+    acceptance:
+      - "fail fixtures (Go input) with the exact message for every rejected package: runtime/cgo, runtime/race, runtime/coverage, runtime/pprof, runtime/trace, net/http/pprof, plugin, unique, weak, testing/synctest; a blank import rejected too"
+      - "fail fixture for runtime.SetFinalizer, runtime.AddCleanup and runtime.KeepAlive with the by-design message"
+      - "a GBC-syntax fail fixture for a rejected import; unsafe and C keep their diagnostics"
+      - "unit test: every table entry has a reason and an alternative, paths sorted, members' packages provided by GBC"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T2
+    description: "Stubs (0064 decision 4): runtime.GC (no-op), runtime/debug.FreeOSMemory (no-op) and SetGCPercent (returns -1), crypto/fips140 (Enabled/Enforced false, Version \"latest\", WithoutEnforcement calls f); lowered from stdlib/gosrc; translator stdPkgs entries only"
+    deps: []
+    acceptance:
+      - "gocompat run fixture calling runtime.GC, debug.FreeOSMemory, debug.SetGCPercent (result not printed) and all of crypto/fips140, output equals go run"
+      - "run fixture (not gocompat, divergence documented) printing SetGCPercent's -1"
+      - "TestLoweredCurrent passes; make sanitize for the fixtures; TestNoGCDependencies passes"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T3
+    description: "scripts/stdcov: an \"Out of scope by design\" section from internal/stdscope (reasons), those packages left out of \"Not provided\"; docs/stdlib-coverage.md regenerated; docs: gbc_vs_go.md section 10, limitations.md, testing.md counts, 0014 pointer, 0064 implemented"
+    deps: [T1, T2]
+    acceptance:
+      - "stdcov test: an out-of-scope package is listed in its section and not under Not provided; every table package is one of Go's public std packages"
+      - "go run ./scripts/stdcov -check green after regeneration"
+      - "docs updated in the same commit"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
