@@ -1,0 +1,85 @@
+plan: M70-encodings-hashes-text
+tasks:
+  - id: T1
+    description: "hash gains Go's Cloner and XOF; hash/adler32, hash/fnv, hash/crc32, hash/crc64 lowered from Go's source (digests behind a sync.Mutex; Go's once-built tables via 0055)"
+    deps: []
+    acceptance:
+      - "the four packages are Go 1.26.2's source with recorded edits, lowered by go run ./stdlib/lower; TestLoweredCurrent passes"
+      - "a differential test against Go covers every exported function and method (Checksum/Update/MakeTable/New*, Write/Sum/Sum32/Sum64/Reset/Size/BlockSize, MarshalBinary/AppendBinary/UnmarshalBinary, Clone) on known vectors and pseudo-random inputs"
+      - "fuzz targets for crc32 and crc64 against Go's packages, each run at least 60 s without a difference"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T2
+    description: "encoding, structs, unicode/utf16, container/heap and html lowered from Go's source"
+    deps: []
+    acceptance:
+      - "each package lowered from Go's source with recorded edits; TestLoweredCurrent passes"
+      - "differential tests against Go: utf16 (Encode/Decode/EncodeRune/DecodeRune/AppendRune/IsSurrogate/RuneLen over edge cases), heap (Init/Push/Pop/Fix/Remove on an IntHeap and a priority queue), html (EscapeString/UnescapeString over entities, numeric references, malformed input)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T3
+    description: "encoding/binary without reflection: ByteOrder/AppendByteOrder (LittleEndian, BigEndian, NativeEndian), varints, and Read/Write/Size/Append/Encode/Decode of fixed-size basic values and slices"
+    deps: []
+    acceptance:
+      - "lowered from Go's source; the reflection paths are left for T9 (unsupported until then, recorded)"
+      - "differential test against Go over the non-reflect API, errors included"
+      - "a varint fuzz target against Go's package, run at least 60 s"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T4
+    description: "encoding/base32, encoding/ascii85 and encoding/pem lowered from Go's source (NewEncoder/NewDecoder unsupported; pem.Encode without base64.NewEncoder)"
+    deps: []
+    acceptance:
+      - "lowered from Go's source with recorded edits; TestLoweredCurrent passes"
+      - "differential tests against Go: encodings with and without padding, Strict, corrupt input errors, Append*, pem Decode/Encode/EncodeToMemory with headers"
+      - "make sanitize for the new tests; unsupported functions listed in docs/limitations.md"
+    status: todo
+  - id: T5
+    description: "encoding/csv: Reader and Writer as borrowing structs over the caller's reader and writer"
+    deps: []
+    acceptance:
+      - "lowered from Go's source with recorded edits"
+      - "differential test against Go: quoting, LazyQuotes, Comma/Comment, FieldsPerRecord, TrimLeadingSpace, ReuseRecord, ParseError texts, FieldPos/InputOffset, Writer with UseCRLF"
+      - "a fuzz target against Go's package (parse then write), run at least 60 s"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T6
+    description: "text/tabwriter and text/scanner lowered from Go's source"
+    deps: []
+    acceptance:
+      - "lowered from Go's source with recorded edits"
+      - "differential tests against Go: tabwriter flags (AlignRight, Debug, DiscardEmptyColumns, FilterHTML, StripEscape, TabIndent), cells and escapes; scanner tokens, modes, positions, errors"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T7
+    description: "mime and mime/quotedprintable lowered from Go's source (mutex-guarded extension tables)"
+    deps: []
+    acceptance:
+      - "lowered from Go's source with recorded edits"
+      - "differential tests against Go: TypeByExtension/ExtensionsByType/AddExtensionType on the built-in table, ParseMediaType/FormatMediaType, WordEncoder/WordDecoder, quotedprintable Reader/Writer"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T8
+    description: "hash/maphash (Go's purego implementation, seeds from math/rand/v2) and io/ioutil (io gains Go's Discard and NopCloser)"
+    deps: [T1]
+    acceptance:
+      - "lowered from Go's source with recorded edits; Comparable/WriteComparable lowered or unsupported with the reason recorded"
+      - "differential test: maphash values depend on random seeds, so properties are compared with Go's (Bytes/String/Hash agree for equal input under one seed, Sum64 after Reset, chunked writes equal one write, Seed/SetSeed); ioutil functions differential"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T9
+    description: "encoding/binary reflection paths: Size/Write/Append/Encode of structs and arrays (read-only reflect); Read/Decode into structs with M64's setters"
+    deps: [T3]
+    acceptance:
+      - "differential test against Go for structs with nested arrays, blank fields and both byte orders"
+      - "Read/Decode into structs pass the same test if M64 is on main; otherwise they stay //gbc:unsupported and the task records the block"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T10
+    description: "Milestone wrap-up: gocompat fixtures, sanitize, stdcov, docs (limitations, gbc_vs_go §10, testing, performance), ecosystem re-run of packages blocked on these packages"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9]
+    acceptance:
+      - "gocompat run fixtures for hashes, encodings, text and html/mime"
+      - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md, docs/performance.md updated"
+      - "corpus packages blocked on these packages re-run (ecosystem/manifest.txt) or the reason recorded"
+    status: todo
