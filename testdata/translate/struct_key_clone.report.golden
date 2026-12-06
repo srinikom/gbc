@@ -1,0 +1,6 @@
+GBC decisions:
+  struct_key_clone.go:8: type w struct { ch chan int; name string }
+  struct_key_clone.go:13: func (x ref[w]) send(v int)
+  struct_key_clone.go:15: func main()
+
+ok: translates with no directives needed

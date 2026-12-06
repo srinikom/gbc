@@ -72,6 +72,7 @@ programs (and the M14 translator) map onto them directly.
 | `encoding`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` (M70) | Go 1.26.2's packages lowered from its source, every exported name (`hash` gains Go's `Cloner` and `XOF`): digests behind a mutex, tables copied into the hash and matched by contents (no pointer identity), once-built tables made at start-up (0055); `encoding`'s unmarshalers borrow their data (docs/limitations.md) |
 | `unicode/utf16`, `container/heap`, `html`, `structs` (M70) | Go 1.26.2's packages lowered from its source, every exported name: heap's `Push`/`Pop` are `//gbc:mut` and `Push` owns `x` (the translator pins implementations' `Push(x any)` owned); html's entity maps are built at start-up (0055) |
 | `encoding/binary` (M70) | Go 1.26.2's package lowered from its source: byte orders, varints, the fast paths of `Read`/`Write`/`Size`/`Encode`/`Decode`/`Append` (`Read`/`Decode` borrow `data` mutably); the reflection fallbacks for structs and arrays are pending (docs/limitations.md). `io` gains `ByteReader` (mutating `ReadByte`) |
+| `compress/lzw` (M71) | Go 1.26.2's package lowered from its source, every exported name: `Reader`/`Writer` state behind a mutex; `NewReader`/`NewWriter` (interface results) own their stream (0015 amendment of 2026-12-05; docs/limitations.md) |
 | `encoding/base32`, `encoding/ascii85`, `encoding/pem` (M70) | Go 1.26.2's packages lowered from its source without `NewEncoder`/`NewDecoder` (stream wrappers returned as interfaces); `pem.Decode` copies its rest (docs/limitations.md) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
@@ -438,7 +439,11 @@ User-visible semantics are Go's: no new rule beyond Go's own.
   import block), and the checker of the lowered package loads it as the
   library package itself (`frontend.Loader.StdRoot`), so its internal
   imports are allowed. Gbc-tagged files, which `go vet` does not see,
-  write the library path directly.
+  write the library path directly. A GBC-only library package (one
+  Go does not have, such as M71's `compress/internal/flatecore`) is
+  type-checked, when a library package being lowered imports it, from
+  its `stdlib/gosrc` directory with the same importer, as the library
+  package of the path without the prefix (`TestGoSrcOnlyImport`).
 * **Packages (M67).** `internal/byteorder` (Go's file as written;
   `encoding/base64` and `crypto/sha256` use it instead of their local
   copies, as Go's sources do), `internal/saferio` (Go's file;

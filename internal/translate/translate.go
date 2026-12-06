@@ -572,7 +572,10 @@ func (t *translator) typecheck() error {
 	var errs []string
 	var terrs []types.Error
 	check := func(std types.Importer) {
-		imp := &modImporter{local: map[string]*types.Package{}, std: std, lib: t.opts.StdPath != ""}
+		imp := &modImporter{local: map[string]*types.Package{}, std: std, lib: t.opts.StdPath != "", fset: t.fset}
+		if imp.lib && t.mod.root != "" {
+			imp.gosrc = filepath.Join(t.mod.root, "stdlib", "gosrc")
+		}
 		t.pkgs, t.localPkgs = nil, map[*types.Package]bool{}
 		start := 0
 		for _, sp := range t.srcPkgs {

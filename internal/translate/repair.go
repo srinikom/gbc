@@ -234,7 +234,10 @@ func (t *translator) findPlace(pos token.Pos, name string) ast.Expr {
 			return true
 		}
 		if id, ok := e.(*ast.Ident); ok {
-			if _, isVar := t.info.Uses[id].(*types.Var); !isVar {
+			v, isVar := t.info.Uses[id].(*types.Var)
+			if !isVar || v.IsField() {
+				// a field name (the key of S{ch: ch}) is not the
+				// moved variable (M71)
 				return true
 			}
 		}

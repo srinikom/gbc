@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -244,6 +245,14 @@ type modImporter struct {
 	// imports of frontend.GoSrcPrefix+P are Go's library package P
 	// (an internal one: M67, 0014 amendment of 2026-12-05)
 	lib bool
+	// gosrc is the library's Go source root (root/stdlib/gosrc) when
+	// lib: a GoSrcPrefix import naming a library package Go does not
+	// have (an internal package of GBC's library, M71's
+	// compress/internal/flatecore) is type-checked from its directory
+	// there, with this importer, as a library package of the path
+	// without the prefix
+	gosrc string
+	fset  *token.FileSet
 }
 
 func (m *modImporter) Import(path string) (*types.Package, error) {
@@ -251,9 +260,46 @@ func (m *modImporter) Import(path string) (*types.Package, error) {
 		return p, nil
 	}
 	if m.lib {
+		gosrcPath := strings.HasPrefix(path, frontend.GoSrcPrefix)
 		path = strings.TrimPrefix(path, frontend.GoSrcPrefix)
+		p, err := m.std.Import(path)
+		if err != nil && gosrcPath && m.gosrc != "" {
+			if gp, gerr := m.importGoSrc(path); gerr == nil {
+				return gp, nil
+			}
+		}
+		return p, err
 	}
 	return m.std.Import(path)
+}
+
+// importGoSrc type-checks the Go files (without gbc-tagged ones) of the
+// library package path from m.gosrc.
+func (m *modImporter) importGoSrc(path string) (*types.Package, error) {
+	key := frontend.GoSrcPrefix + path
+	if p, ok := m.local[key]; ok {
+		return p, nil
+	}
+	dir := filepath.Join(m.gosrc, filepath.FromSlash(path))
+	names := goFilesIn(dir)
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no Go files in %s", dir)
+	}
+	var files []*ast.File
+	for _, n := range names {
+		f, err := parser.ParseFile(m.fset, n, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	conf := types.Config{Importer: m}
+	p, err := conf.Check(path, m.fset, files, nil)
+	if err != nil {
+		return nil, err
+	}
+	m.local[key] = p
+	return p, nil
 }
 
 // outName is the key of an output file: its path relative to the module

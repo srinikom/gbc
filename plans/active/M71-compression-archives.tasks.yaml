@@ -9,7 +9,17 @@ tasks:
       - "a differential test against Go: LSB/MSB at literal widths 2-8, round trips, GBC output equal to Go's bytes, Go-produced streams decoded, Reset, errors (bad code, wrong width, read after close)"
       - "a fuzz target decoding arbitrary input against Go's lzw, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/compress/lzw (Go 1.26.2 reader.go/writer.go, edits in the package comment; errors.go dupErr/stickyErr) lowered to stdlib/_src/compress/lzw; go test ./stdlib/... (TestLoweredCurrent): ok (gbc/stdlib/lower 397.7s)"
+      - "TestGoSrcOnlyImport (internal/translate/gosrcimport_test.go): a library package imports a gosrc-only internal package; go test ./internal/translate: ok (also struct_key_clone fixture for the findPlace field-key fix)"
+      - "TestStdDifferentialLZW (internal/driver/stdlib_godiff_lzw_test.go): LSB/MSB widths 2-8, round trips, GBC bytes and underlying write counts equal Go's, Go streams decoded, Reset, errors; output equal to Go's (468 lines): ok"
+      - "FuzzLZW: go test -run '^$' -fuzz FuzzLZW -fuzztime 65s ./internal/driver: PASS (91938 execs); with GBC_SANITIZE=1: PASS (107243 execs)"
+      - "make sanitize RUN=TestStdDifferentialLZW: ok (9.8s)"
+      - "gofmt -l, go vet ./..., go run ./scripts/genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T1 (this commit)"
   - id: T2
     description: "compress/bzip2 lowered from Go's source (NewReader owns its stream)"
     deps: [T1]

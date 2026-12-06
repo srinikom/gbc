@@ -720,6 +720,30 @@ items: [ROADMAP.md](../ROADMAP.md).
   returns a sub-slice), and `pem.Encode` writes the same bytes as Go's
   but reports an error from any line's write (Go ignores errors while
   flushing the last line).
+* Compression and archives (M71, lowered from Go 1.26.2's source;
+  edits listed in each package comment; reader and writer shapes in
+  0015's amendment of 2026-12-05): the readers and writers keep their
+  state behind a mutex (`Read`/`Write` take a shared receiver in GBC)
+  and lock it per call. Constructors that Go declares with an
+  interface result take ownership of their stream, since a GBC
+  interface value cannot hold a borrowed one: `lzw.NewReader`,
+  `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`). Pass a value
+  the reader or writer can own (`bytes.NewReader(b)`,
+  `strings.NewReader(s)`, a file or a writer of your own); `&buf` is
+  a translate error ("an owned interface value cannot be made from a
+  reference"), so a writer's output cannot be read back from a
+  `bytes.Buffer` the program keeps (send it on a channel, as
+  `stdlib_godiff_lzw_test.go` does). Readers buffer their input
+  themselves: a stream that is an `io.ByteReader` (bytes.Reader,
+  strings.Reader, bytes.Buffer) is read with one-byte `Read` calls,
+  so nothing past the compressed data is consumed, as in Go; other
+  streams in 4096-byte blocks, as Go's `bufio.Reader`. A stored error
+  returned again by a later `Read`/`Write` (Go returns the same error
+  each time) is the same value only for io's and the package's
+  sentinels and typed errors; another error (from the underlying
+  stream) is returned itself once, then as an error with the same
+  message. `lzw` (T1) is Go's otherwise; its writer's output and
+  underlying write calls are Go's.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers
