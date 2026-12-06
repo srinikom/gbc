@@ -445,6 +445,21 @@ README.md §Testing and `make help`. Fixture conventions:
   trailing data (Go's `StructuralError` messages and
   `io.ErrUnexpectedEOF`). `FuzzBzip2`: arbitrary streams, output and
   error equal Go's (also with `GBC_SANITIZE=1`).
+  `TestStdDifferentialFlateReader` (T3): compress/flate decoding
+  Go-produced streams (levels -2, 0, 1, 6, 9; stored, fixed and
+  dynamic blocks; sync flushes; a dictionary) in reads of several
+  sizes and from a source that is not an `io.ByteReader`, truncated,
+  corrupted and hand-made streams (Go's `CorruptInputError` offsets,
+  `io.ErrUnexpectedEOF`), Reset through `Resetter`. `FuzzFlate`:
+  arbitrary streams, with or without a dictionary, at a read size the
+  first byte picks (also with `GBC_SANITIZE=1`).
+  `TestStdDifferentialFlateWriter` (T4): compress/flate's `Writer` at
+  levels -2..9 over a deterministic corpus (empty, short, text around
+  the 64 KiB block limit, random, runs, skewed, mixed, zeros) written
+  whole or in chunks, with a `Flush` point and a dictionary: the
+  compressed bytes equal Go's and decode back; invalid levels,
+  repeated flushes, Reset with and without a dictionary, a failing
+  writer, use after Close, `io.Copy` into a `Writer`.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

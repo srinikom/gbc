@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 81 of Go's 176 public packages (76 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1417 of 2346 (60%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 85.
+* Packages: GBC provides 84 of Go's 176 public packages (79 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1440 of 2369 (61%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 82.
 
 ## Lowered packages
 
@@ -15,6 +15,9 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `bufio` | 32 / 42 | 76% | 3 / 5 | 0 |
 | `bytes` | 82 / 95 | 86% | 2 / 2 | 0 |
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
+| `compress/bzip2` | 2 / 2 | 100% | 1 / 1 | 0 |
+| `compress/flate` | 13 / 13 | 100% | 7 / 7 | 0 |
+| `compress/lzw` | 8 / 8 | 100% | 3 / 3 | 0 |
 | `container/heap` | 7 / 7 | 100% | 1 / 1 | 0 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
 | `crypto` | 17 / 17 | 100% | 10 / 10 | 0 |
@@ -119,10 +122,10 @@ Members of provided packages:
 
 ## Not provided
 
-85 packages:
+82 packages:
 
 * `archive/tar`, `archive/zip`
-* `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
+* `compress/gzip`, `compress/zlib`
 * `container/list`, `container/ring`
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`

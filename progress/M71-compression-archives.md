@@ -1,7 +1,7 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
-- T1 done (compress/lzw; translator gosrc-only library imports). Next: T2 (bzip2, edits drafted), T3/T4 flatecore (inflate and deflate hand ports lower with 0 errors; deflate's Go build is byte-exact with compress/flate), then T5 gzip/zlib (M70's hashes are on main; rebased onto 9c911ab).
+- T1-T4 done (lzw, bzip2, flate reader and writer over the GBC-only compress/internal/flatecore); rebased onto 4a7ab8e (M72). Next: T5 gzip/zlib (hash/crc32 and adler32 are on main), then T6 tar, T7 zip, T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, ecosystem re-run).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): zip.Reader borrows its io.ReaderAt (lifetime, as bufio); File.Open buffers the compressed entry and returns an owning reader.
@@ -15,6 +15,9 @@
 - 2026-12-05 (T1): translator findPlace skips struct-literal field keys (fixes `&w{ch: ch}` lowering to `clone(ch): ch`; fixture struct_key_clone).
 - 2026-12-05 (T2): fuzz harnesses read with a fixed 512-byte buffer instead of io.ReadAll: GBC's io.ReadAll reads 4096 bytes per Read and Go's 512 at first, so a reader that returns data with an error (bzip2 on a truncated block) gives each a different amount (an io difference, not bzip2's; reported, not fixed here).
 
+- 2026-12-06 (T4): flate.Writer is GBC syntax only (writer_gbc.go, no Go twin, as log's Logger): the lowerer requires a twin to lower to the gbc declaration, which a borrowing struct's cannot. The compressor drains its owned output buffer to the borrowed writer after each call (Go's bytes, fewer underlying Writes); NewWriter with a bad level returns Go's error and a Writer that fails every call (Go: nil).
+- 2026-12-06 (T4): the compressor's hashHead/hashPrev are slices allocated by initDeflate (Go: arrays inside a heap-allocated Writer; a GBC Writer is a value, and the 640 KiB of arrays overflowed the stack); deflateFast.prev is refilled by append (a GBC slice cannot be re-sliced into its capacity).
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
@@ -23,6 +26,10 @@
 
 ## Blockers
 - (none)
+
+## Bugs found, not fixed (outside M71)
+- codegen: per-type %v formatters are named by key(t), which erases named non-struct types, so the formatter for ref[T] with `type T string` (calling T's Error/String) is reused for ref[string]. Repro: a type switch `case myErr:` (type myErr string with Error) anywhere, then `for _, h := range []string{"07"} { fmt.Println(h) }` prints "my: 07". Seen in the flate test program (worked around by printing bytes); internal/codegen/fmt.go fmtFn.
+- io.ReadAll reads 4096 bytes per Read (Go: 512 at first, growing): a reader returning data with a non-EOF error gives a different amount (seen with bzip2; fuzz harnesses read 512 at a time).
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -34,3 +41,6 @@
 
 ### Session: 2026-12-05/06, implementation T2 (with T3/T4 drafted alongside)
 - compress/bzip2 lowered from Go's source; TestStdDifferentialBzip2 equal to Go; FuzzBzip2 plain and sanitized. Rebased onto 4a7ab8e (M72) before committing: package-list conflicts resolved keeping both sides, ROADMAP regenerated, stdcov taken from main and regenerated at T4.
+
+### Session: 2026-12-06, implementation T3, T4
+- flatecore decompressor + flate reader (T3) and compressor + flate.Writer (T4). The compressor's Go build was first checked byte-exact against compress/flate in a throwaway Go test; GBC then needed the hash tables on the heap (stack overflow) and an append for deflateFast.prev (re-slice into capacity). Differential tests equal Go's (reader 482 lines, writer 688 lines); FuzzFlate 70 s plain and 180 s sanitized. Committed T2, T3, T4 separately after the rebase (T3 carried a temporary consts.go so its tree builds alone; T4 removes it). Worked T3/T4 while T2 was still open (one task in_progress in the file at a time, but drafting overlapped).

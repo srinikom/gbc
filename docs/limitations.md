@@ -727,7 +727,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   and lock it per call. Constructors that Go declares with an
   interface result take ownership of their stream, since a GBC
   interface value cannot hold a borrowed one: `lzw.NewReader`,
-  `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`), `bzip2.NewReader`. Pass a value
+  `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`), `bzip2.NewReader`,
+  `flate.NewReader`/`NewReaderDict` (and `Resetter.Reset`). Pass a value
   the reader or writer can own (`bytes.NewReader(b)`,
   `strings.NewReader(s)`, a file or a writer of your own); `&buf` is
   a translate error ("an owned interface value cannot be made from a
@@ -744,6 +745,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   stream) is returned itself once, then as an error with the same
   message. `lzw` (T1) is Go's otherwise; its writer's output and
   underlying write calls are Go's. `bzip2` (T2) is Go's otherwise.
+  `flate` (T3, T4) is a hand port of Go's (`compress/internal/flatecore`)
+  with Go's output bytes; `flate.NewWriter(&buf, level)` borrows
+  `buf` (`Writer[a]`, as `bufio.Writer`), so `buf` is read after the
+  writer's last use. The writer compresses into its own buffer and
+  writes it to the underlying writer before each
+  `Write`/`Flush`/`Close` returns: Go's bytes, in fewer `Write`
+  calls (Go writes in pieces of up to 240 bytes as it goes); a
+  `Write` that fails on the underlying writer returns 0 (Go: 0 when
+  the failure is inside the compressor's step, as it nearly always
+  is). `NewWriter` with an invalid level returns Go's error and a
+  `Writer` whose every call returns an error (Go returns nil).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

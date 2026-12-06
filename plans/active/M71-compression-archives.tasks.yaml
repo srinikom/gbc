@@ -63,7 +63,17 @@ tasks:
       - "GBC's compressed output equals Go's bytes at levels -2..9 over a deterministic corpus (text, random, runs, empty, sizes around window and block limits), with Flush points and dictionaries"
       - "round trips through GBC's and Go's decompressors (the differential program prints the bytes)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "flatecore's compressor (deflate.go, deflatefast.go, huffman_bit_writer.go, huffman_code.go, token.go; restructuring listed in deflate.go) and flate.Writer (writer_gbc.go, GBC syntax: Writer[a] borrows its writer, the compressor behind a mutex) lowered; go test ./stdlib/... ok after rebasing onto 4a7ab8e (TestLoweredCurrent)"
+      - "the compressor's Go build was first compared with compress/flate in a throwaway Go test: equal bytes at levels -2..9 over 7 inputs, 3 chunkings, with and without a dictionary, with a Flush"
+      - "TestStdDifferentialFlateWriter (internal/driver/stdlib_godiff_flatew_test.go): levels -2..9 over 15 inputs (empty, short, text at 65535/65536/65537 bytes and 200 KB, random 16 B to 150 KB, runs, skewed, mixed, 140 KB of zeros), whole, in 4096-byte chunks with a Flush and with a dictionary, in 1000-byte chunks: compressed bytes (in full up to 64 bytes, else length and checksum) equal Go's, each decoded back by flate's reader; invalid levels, repeated flushes, Reset with/without dictionary, a failing writer at four limits and levels, writes after Close, io.Copy into a Writer: output equal to Go's (688 lines); go test ./internal/driver: ok"
+      - "Go decodes GBC's streams: the differential test prints GBC's bytes, which equal Go's own"
+      - "make sanitize RUN='TestStdDifferential(LZW|Bzip2|FlateReader|FlateWriter)|FuzzLZW|FuzzBzip2|FuzzFlate': ok (62.7s)"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; go test ./internal/translate: ok; docs/stdlib-coverage.md regenerated (go run ./scripts/stdcov); full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T4 (this commit)"
   - id: T5
     description: "compress/gzip and compress/zlib lowered from Go's source over flatecore: gzip.Reader/Writer and zlib.Writer borrow their stream, zlib.NewReader owns it"
     deps: [T4]
