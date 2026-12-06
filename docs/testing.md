@@ -398,6 +398,11 @@ README.md §Testing and `make help`. Fixture conventions:
   errors. `FuzzVarint`: Uvarint/Varint/ReadUvarint/ReadVarint of
   arbitrary bytes and the encoders of their first eight bytes against
   Go's package through a coproc (`-fuzz FuzzVarint`).
+  `TestStdDifferentialBaseN` (T4, `stdlib_godiff_basen_test.go`):
+  base32 over five encodings (padding, none, custom padding, custom
+  alphabet) and corrupt input, ascii85 Encode/Decode (flush or not)
+  over malformed input, pem Encode/EncodeToMemory with headers and
+  Decode of consecutive, malformed and CRLF blocks.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

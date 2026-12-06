@@ -665,6 +665,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   returns -1 (M70 T9). `ReadUvarint` and `ReadVarint` take the new
   `io.ByteReader` (a mutating `ReadByte`; `bufio.Reader`,
   `bytes.Reader` and `strings.Reader` implement it).
+  `encoding/base32`, `encoding/ascii85` and `encoding/pem` (T4) are
+  Go's without the stream wrappers: `base32.NewEncoder`/`NewDecoder`
+  and `ascii85.NewEncoder`/`NewDecoder` are not provided (they return
+  interfaces holding the caller's stream; encode or decode the whole
+  buffer instead). `base32.Encoding` values are library boxes, as
+  `base64`'s. `pem.Decode` returns a copy of the rest of its input (Go
+  returns a sub-slice), and `pem.Encode` writes the same bytes as Go's
+  but reports an error from any line's write (Go ignores errors while
+  flushing the last line).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

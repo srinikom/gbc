@@ -54,7 +54,13 @@ tasks:
       - "lowered from Go's source with recorded edits; TestLoweredCurrent passes"
       - "differential tests against Go: encodings with and without padding, Strict, corrupt input errors, Append*, pem Decode/Encode/EncodeToMemory with headers"
       - "make sanitize for the new tests; unsupported functions listed in docs/limitations.md"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/encoding/{base32,ascii85,pem} are Go 1.26.2's files with the edits in each package comment: NewEncoder/NewDecoder and their stream types left out (base32, ascii85); base32 as base64 (NewEncoding/WithPadding build their Encoding, AppendEncode/AppendDecode append a new buffer, DecodeString strips newlines into a new source instead of decoding in place); pem: Encode writes the base64 body in 64-byte lines itself (no base64.NewEncoder/lineBreaker), Decode returns a copy of its rest (decode works over views of data and returns the offset; getLine returns the consumed count), removeSpacesAndTabs always copies. Translator: encoding/base32.Encoding is a boxed library pointer (stdBoxed, as base64's). go test ./stdlib/... ok (TestLoweredCurrent, 428 s); go test ./internal/translate -timeout 90m ok (386 s)"
+      - "TestStdDifferentialBaseN (internal/driver/stdlib_godiff_basen_test.go): 132 lines equal Go's: base32 Std/Hex/no padding/'*' padding/custom alphabet over 8 inputs (Encode, EncodeToString, Decode, DecodeString, AppendEncode, AppendDecode) and 12 corrupt inputs on 3 encodings (bad and short padding, data after padding, invalid symbols, newlines); ascii85 Encode/Decode of 9 inputs incl. 'z' groups and 12 malformed inputs with and without flush; pem EncodeToMemory/Encode of 5 blocks (headers sorted with Proc-Type first, empty, invalid header key), Decode of consecutive blocks with junk and of 9 malformed or CRLF inputs. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (461 s)"
+      - "make sanitize RUN='TestStdDifferentialBaseN': ok (28 s); unsupported functions (NewEncoder/NewDecoder) listed in docs/limitations.md. gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T5
     description: "encoding/csv: Reader and Writer as borrowing structs over the caller's reader and writer"
     deps: []

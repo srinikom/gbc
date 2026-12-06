@@ -271,6 +271,7 @@ var stdBoxed = map[string]bool{
 	"text/template.Template":   true, // New, Parse, Must (M42 T8)
 	"hash/crc32.Table":         true, // MakeTable, IEEETable (M70)
 	"hash/crc64.Table":         true, // MakeTable (M70)
+	"encoding/base32.Encoding": true, // StdEncoding, NewEncoding, WithPadding (M70)
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables). Next: T4.
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem). Next: T5 (after rebasing onto main d9efb41).
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -27,6 +27,7 @@
 - 2026-12-05 (T3): binary's reflection fallbacks are split into reflect.go (stubs with Go's errors until T9) so binary.go stays Go's.
 - 2026-12-05 (T3): io gains Go's ByteReader with a mutating ReadByte (bufio.Reader's is mut; bytes/strings Readers' shared methods satisfy it).
 - 2026-12-05 (T3): the translator makes the variable of a single-type type switch case (not an interface or pointer) a borrowed variable, as for comma-ok assertions (T2).
+- 2026-12-05 (T4): base32/ascii85 leave out NewEncoder/NewDecoder (plan decision); pem.Encode encodes the body at once in 64-byte lines; pem.Decode returns a copy of its rest (a result pair of a box and a borrow of the input has no //gbc:result form: borrows applies to every result).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -52,3 +53,4 @@
 ### Session 3: 2026-12-05, implementation (T2)
 - Rebased onto main 8c94cce after T1. T2: unicode/utf16, structs, container/heap, html lowered; translator fixes for assertions as values and named-slice truncation (testdata/translate/assertions.go); TestStdDifferentialSmall.
 - T3: encoding/binary (non-reflect) lowered; io.ByteReader; translator type switch case variables; TestStdDifferentialBinary, FuzzVarint 65 s, sanitize.
+- T4: base32, ascii85, pem lowered; base32.Encoding boxed; TestStdDifferentialBaseN, sanitize.

@@ -64,6 +64,7 @@ programs (and the M14 translator) map onto them directly.
 | `encoding`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv` (M70) | Go 1.26.2's packages lowered from its source, every exported name (`hash` gains Go's `Cloner` and `XOF`): digests behind a mutex, tables copied into the hash and matched by contents (no pointer identity), once-built tables made at start-up (0055); `encoding`'s unmarshalers borrow their data (docs/limitations.md) |
 | `unicode/utf16`, `container/heap`, `html`, `structs` (M70) | Go 1.26.2's packages lowered from its source, every exported name: heap's `Push`/`Pop` are `//gbc:mut` and `Push` owns `x` (the translator pins implementations' `Push(x any)` owned); html's entity maps are built at start-up (0055) |
 | `encoding/binary` (M70) | Go 1.26.2's package lowered from its source: byte orders, varints, the fast paths of `Read`/`Write`/`Size`/`Encode`/`Decode`/`Append` (`Read`/`Decode` borrow `data` mutably); the reflection fallbacks for structs and arrays are pending (docs/limitations.md). `io` gains `ByteReader` (mutating `ReadByte`) |
+| `encoding/base32`, `encoding/ascii85`, `encoding/pem` (M70) | Go 1.26.2's packages lowered from its source without `NewEncoder`/`NewDecoder` (stream wrappers returned as interfaces); `pem.Decode` copies its rest (docs/limitations.md) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
 `slices.Insert is not provided by GBC's package slices` for a package
