@@ -381,6 +381,12 @@ func (c *checker) compositeLit(e *ast.CompositeLit, hint *Type) *Type {
 			}
 			c.assign(kv.Value, c.expr(kv.Value, u.Elem), u.Elem, "map literal")
 		}
+	case CountWG:
+		// sync.CountingWaitGroup{}: its zero value (0060 decision 1)
+		if len(e.Elts) > 0 {
+			c.errorf(e.Elts[0].Pos(), diag.Type, "too many values in %s{...} (it has no fields; use %s{})", t, t)
+			return TInvalid
+		}
 	default:
 		c.errorf(e.Pos(), diag.Type, "invalid composite literal type %s", t)
 		return TInvalid

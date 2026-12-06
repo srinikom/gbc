@@ -20,7 +20,7 @@ func isWrapCtor(name string) bool { _, ok := wrapKinds[name]; return ok }
 
 // isSyncKind reports whether values of kind k have builtin methods.
 func isSyncKind(k Kind) bool {
-	return k == Mutex || k == RWMutex || k == Cell || k == Atomic || k == Weak
+	return k == Mutex || k == RWMutex || k == Cell || k == Atomic || k == Weak || k == CountWG
 }
 
 func (c *checker) wrapType(name string, elemX ast.Expr) *Type {
@@ -128,6 +128,10 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 		params, result = []*Type{u.Elem, u.Elem}, TBool
 	case u.Kind == Atomic && name == "Add" && u.Elem.Kind != Bool:
 		params, result = []*Type{u.Elem}, u.Elem
+	case u.Kind == CountWG && name == "Add":
+		// a counting WaitGroup (0060): shared access, no loans held
+		params = []*Type{TInt}
+	case u.Kind == CountWG && (name == "Done" || name == "Wait"):
 	default:
 		hint := map[Kind]string{
 			Mutex:   "Lock and LockChecked (unlock by destroying the guard, or with g.Unlock())",
@@ -135,6 +139,7 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 			Cell:    "Borrow and BorrowMut",
 			Weak:    "Upgrade",
 			Atomic:  "Load, Store, Swap, CompareAndSwap and (integers) Add",
+			CountWG: "Add, Done and Wait",
 		}[u.Kind]
 		c.errorf(sel.Sel.Pos(), diag.Type, "%s.%s undefined (type %s has methods %s)", exprStr(sel.X), name, u, hint)
 		c.argsOnly(e)

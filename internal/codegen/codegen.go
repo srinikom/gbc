@@ -773,6 +773,9 @@ func (g *gen) ctype(t *types.Type) string {
 	case types.WaitGroup:
 		g.threads = true
 		return "gbc_wg"
+	case types.CountWG:
+		g.threads = true
+		return "gbc_cwg"
 	case types.DeferList:
 		return "gbc_dlist"
 	case types.Mutex, types.RWMutex:
@@ -2202,6 +2205,9 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 	}
 	if strings.HasPrefix(r.Name, "atomic.") {
 		return f.atomicBuiltin(r)
+	}
+	if strings.HasPrefix(r.Name, "cwg.") {
+		return f.cwgBuiltin(r)
 	}
 	panic("codegen: unknown builtin " + r.Name)
 }

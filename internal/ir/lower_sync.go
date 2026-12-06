@@ -59,6 +59,15 @@ func (b *builder) syncCall(e *ast.CallExpr, ci *types.CallInfo) Rvalue {
 	case "Upgrade":
 		return &Builtin{Name: "upgrade", Args: []Operand{{Kind: OpRead, Place: recv, Type: u}}, Type: t}
 	}
+	if u.Kind == types.CountWG {
+		// Add/Done/Wait of a counting WaitGroup (0060): a shared read of
+		// the receiver for the call
+		args := []Operand{{Kind: OpRead, Place: recv, Type: u}}
+		for _, a := range e.Args {
+			args = append(args, b.exprTo(a, types.TInt))
+		}
+		return &Builtin{Name: "cwg." + ci.Name, Args: args, Type: types.TVoid}
+	}
 	args := []Operand{{Kind: OpRead, Place: recv, Type: u}}
 	for _, a := range e.Args {
 		args = append(args, b.exprTo(a, u.Elem))

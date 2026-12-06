@@ -156,6 +156,8 @@ func typeSize(t *types.Type, depth int) int64 {
 		return 16 + typeSize(t.Elem, depth+1)
 	case types.Map, types.WaitGroup:
 		return 32
+	case types.CountWG:
+		return 16
 	}
 	return 8 // pointers, handles, int, float64
 }

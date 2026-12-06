@@ -525,6 +525,8 @@ func (b *builder) litValue(e *ast.CompositeLit, t *types.Type) Rvalue {
 func (b *builder) compositeLit(e *ast.CompositeLit, t *types.Type) Rvalue {
 	u := types.Under(t)
 	switch u.Kind {
+	case types.CountWG:
+		return &Use{Op: zeroOp(t)} // sync.CountingWaitGroup{} (0060)
 	case types.Struct:
 		ops := make([]Operand, len(u.Fields))
 		set := make([]bool, len(u.Fields))

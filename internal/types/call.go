@@ -949,7 +949,7 @@ func printable(t *Type, seen map[*TypeName]bool) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Rc, Arc, Weak:
+	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Rc, Arc, Weak:
 		return false
 	}
 	return true

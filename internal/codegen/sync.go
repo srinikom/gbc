@@ -208,3 +208,20 @@ func (f *fgen) atomicBuiltin(r *ir.Builtin) string {
 	}
 	panic("codegen: unknown atomic builtin " + r.Name)
 }
+
+// cwgBuiltin generates Add/Done/Wait of a counting WaitGroup (0060).
+func (f *fgen) cwgBuiltin(r *ir.Builtin) string {
+	f.threads = true
+	addr := "&" + f.place(r.Args[0].Place)
+	switch strings.TrimPrefix(r.Name, "cwg.") {
+	case "Add", "Done":
+		delta := "-1"
+		if len(r.Args) > 1 {
+			delta = "(int64_t)" + f.operand(r.Args[1])
+		}
+		return fmt.Sprintf("({ if (__builtin_expect(!gbc_cwg_add(%s, %s), 0)) { gbc_raise_cstr(\"sync: negative WaitGroup counter\"); %s; } })", addr, delta, f.fail)
+	case "Wait":
+		return fmt.Sprintf("gbc_cwg_wait(%s)", addr)
+	}
+	panic("codegen: unknown WaitGroup builtin " + r.Name)
+}

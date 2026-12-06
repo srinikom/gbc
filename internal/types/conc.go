@@ -65,12 +65,15 @@ func (c *checker) qualifiedType(e *ast.SelectorExpr) *Type {
 				}
 				return TWaitGroup
 			}
+			if pk.Path == "sync" && e.Sel.Name == "CountingWaitGroup" {
+				return TCountWG // docs/design/0060-shared-waitgroup.md
+			}
 			if pk.Path == "sync" && (e.Sel.Name == "Mutex" || e.Sel.Name == "RWMutex") {
 				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported: use %s[T], which owns the data it protects (docs/design/0011-sync.md)", e.Sel.Name, strings.ToLower(e.Sel.Name))
 				return TInvalid
 			}
 			if pk.Path == "sync" {
-				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported (package sync provides WaitGroup; use mutex[T]/rwmutex[T] for locks)", e.Sel.Name)
+				c.errorf(e.Pos(), diag.Unsupported, "sync.%s is not supported (package sync provides WaitGroup and CountingWaitGroup; use mutex[T]/rwmutex[T] for locks)", e.Sel.Name)
 				return TInvalid
 			}
 			if pk.Path == "sync/atomic" {
@@ -238,6 +241,8 @@ func (c *checker) goStmt(s *ast.GoStmt) {
 		c.errorf(call.Pos(), diag.Unsupported, "go statement with an interface method call is not supported; wrap the call in a function literal: go func() { ... }()")
 	case CallWG:
 		c.errorf(call.Pos(), diag.Type, "go statement with %s is not supported", exprStr(call.Fun))
+	case CallSync:
+		c.errorf(call.Pos(), diag.Unsupported, "go statement with %s is not supported; wrap the call in a function literal: go func() { ... }()", exprStr(call.Fun))
 	case CallConversion:
 		c.errorf(call.Pos(), diag.Type, "go requires a function call, not a conversion")
 	}

@@ -579,6 +579,37 @@ func main() {
 2 3
 ```
 
+A `sync.WaitGroup` is scoped: a local whose `wg.Go` goroutines may
+borrow. A WaitGroup kept in a struct, behind an `arc` handle or at
+package level is a `sync.CountingWaitGroup` (0060): `Add`, `Done` and
+`Wait` through any shared access, `defer wg.Done()`, Go's counter rules
+(a negative counter panics). It holds no loans, so the goroutines it
+counts are ordinary `go` statements and own what they use:
+
+```go
+type Pool struct {
+	wg   sync.CountingWaitGroup
+	jobs chan int
+}
+
+func (p ref[Pool]) work() {
+	defer p.wg.Done()
+	for j := range p.jobs {
+		fmt.Println(j)
+	}
+}
+
+func run() {
+	p := arc(Pool{jobs: make(chan int, 4)})
+	p.wg.Add(1)
+	q := clone(p) // the goroutine owns a handle
+	go func() { q.work() }()
+	p.jobs <- 1
+	close(p.jobs)
+	p.wg.Wait()
+}
+```
+
 ### Generics: `copyable`, lifetimes, `cloneable`
 
 ```go

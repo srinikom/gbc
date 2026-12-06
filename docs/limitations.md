@@ -868,7 +868,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.
 * Concurrency (M12): with `-sched=threads` channels share one lock; no `context`;
-  `sync.WaitGroup` has only `Go`/`Wait` and must be a local; channels are
+  `sync.WaitGroup` has only `Go`/`Wait` and must be a local (a WaitGroup
+  in a struct, behind a handle or at package level is a
+  `sync.CountingWaitGroup`, M63: `Add`/`Done`/`Wait`, no `Go`, its
+  goroutines cannot borrow, Go's misuse panics are not detected); channels are
   shared only through explicit `clone` (or `ref[chan T]`); a goroutine
   that neither blocks nor exits keeps a `-leakcheck` build from finishing;
   the leak check is skipped when goroutines are still blocked at exit.

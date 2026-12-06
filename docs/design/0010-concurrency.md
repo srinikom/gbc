@@ -223,6 +223,11 @@ func sum(xs []int) int {
   `wg.Wait()`. `wg.Add`/`wg.Done` are not provided: they cannot tie a
   goroutine's borrows to the WaitGroup. `defer wg.Wait()` is rejected as
   unnecessary (destruction waits).
+* A WaitGroup kept in a struct, passed by handle or declared at package
+  level is the separate counting kind `sync.CountingWaitGroup`
+  (docs/design/0060-shared-waitgroup.md, M63): `Add`/`Done`/`Wait`, no
+  loans, and its goroutines are plain `go` statements, which may not
+  borrow.
 * Why this is sound: the WaitGroup's destruction is the join point, and
   destruction is guaranteed on every exit path, including unwinding
   (landing blocks destroy borrowing values with `Drop` — WaitGroups —

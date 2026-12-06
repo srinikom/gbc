@@ -366,7 +366,8 @@ func (c *checker) stmt(s ast.Stmt) {
 		} else if ci != nil && (ci.Kind == CallIface || ci.Kind == CallFmt && (ci.Name == "Errorf" || strings.HasPrefix(ci.Name, "F"))) {
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		} else if ci != nil && ci.Kind != CallFunc && ci.Kind != CallMethod && ci.Kind != CallFmt && ci.Kind != CallValue &&
-			!(ci.Kind == CallBuiltin && (ci.Name == "print" || ci.Name == "println")) {
+			!(ci.Kind == CallBuiltin && (ci.Name == "print" || ci.Name == "println")) &&
+			!(ci.Kind == CallSync && ci.ElemTyp.Kind == CountWG) { // defer wg.Done() (0060)
 			c.errorf(s.Pos(), diag.Unsupported, "defer of %s is not supported", exprStr(s.Call.Fun))
 		}
 	case *ast.GoStmt:

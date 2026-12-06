@@ -81,6 +81,10 @@ const (
 	// (mutmaybe[T, a]); Elem, Life.
 	Maybe
 	MutMaybe
+	// CountWG is sync.CountingWaitGroup: a counter with Add/Done/Wait
+	// through shared access, holding no loans
+	// (docs/design/0060-shared-waitgroup.md).
+	CountWG
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -451,6 +455,9 @@ func NewChan(e *Type, d ChanDir) *Type { return &Type{Kind: Chan, Elem: e, Dir: 
 // TWaitGroup is sync.WaitGroup.
 var TWaitGroup = &Type{Kind: WaitGroup}
 
+// TCountWG is sync.CountingWaitGroup (0060).
+var TCountWG = &Type{Kind: CountWG}
+
 // NewGuard returns the guard type of a mutex, rwmutex or cell of e.
 func NewGuard(e *Type, src Kind, excl bool) *Type {
 	return &Type{Kind: Guard, Elem: e, Src: src, Excl: excl}
@@ -784,6 +791,8 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "chan " + t.Elem.str(q)
 	case WaitGroup:
 		return "sync.WaitGroup"
+	case CountWG:
+		return "sync.CountingWaitGroup"
 	case DeferList:
 		return "deferred calls"
 	case Mutex, RWMutex, Cell, Rc, Arc, Weak:
@@ -1117,7 +1126,7 @@ func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
 		}
 	case Fn, OwnFn:
 		return "it holds a func value"
-	case Tuple, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
+	case Tuple, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return "it holds a " + t.String()
 	case Array, Slice, Box, View, MutView:
 		return notCloneableWhy(t.Elem, seen)
@@ -1154,7 +1163,7 @@ func cloneable(t *Type, seen map[*TypeName]bool) bool {
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
 	case Iface:
 		return t.NeedCloneable // 0039: a cloneable interface's dynamic types are
-	case MutRef, Tuple, Fn, OwnFn, WaitGroup, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
+	case MutRef, Tuple, Fn, OwnFn, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return false
 	case Chan, Rc, Arc, Weak:
 		return true // another handle to the same channel / shared value

@@ -1523,6 +1523,13 @@ func (b *builder) collectDefers(body *ast.BlockStmt) {
 				for _, p := range ci.Func.Params {
 					add(p.Type)
 				}
+			case types.CallSync:
+				// defer wg.Done() of a counting WaitGroup (0060): the
+				// receiver is borrowed at the defer statement
+				add(types.NewRef(types.TCountWG))
+				if ci.Name == "Add" {
+					add(types.TInt)
+				}
 			default: // fmt / print; a run-time format gets a slot like an operand
 				args := b.info.CallArgs(n.Call)
 				if ci.Name == "Printf" && !ci.DynFormat {
@@ -1566,6 +1573,12 @@ func (b *builder) deferStmt(s *ast.DeferStmt) {
 			ops := b.callArgs(s.Call, rec.ci)
 			for i, op := range ops {
 				b.assign(Place{Local: rec.args[i]}, &Use{Op: op}, false, s.Pos())
+			}
+		case types.CallSync:
+			recv := b.derefAll(b.placeOrTemp(rec.ci.Recv))
+			b.assign(Place{Local: rec.args[0]}, &Ref{Place: recv, Pos: s.Pos()}, false, s.Pos())
+			if rec.ci.Name == "Add" {
+				b.assign(Place{Local: rec.args[1]}, &Use{Op: b.exprTo(s.Call.Args[0], types.TInt)}, false, s.Pos())
 			}
 		default:
 			args := b.operands(s.Call)
@@ -1683,6 +1696,14 @@ func (b *builder) deferCall(rec *deferRec, pos token.Pos, unwinding bool) {
 			for _, d := range dead {
 				b.emit(&StorageDead{Local: d, P: rec.pos})
 			}
+		case types.CallSync:
+			// a counting WaitGroup's method (0060)
+			wt := b.fn.Locals[rec.args[0]].Type.Elem
+			args := []Operand{{Kind: OpRead, Place: Place{Local: rec.args[0]}.WithProj(Proj{Kind: ProjDeref}), Type: wt}}
+			if len(rec.args) > 1 {
+				args = append(args, Operand{Kind: OpCopy, Place: Place{Local: rec.args[1]}, Type: types.TInt})
+			}
+			b.emit(&Eval{Src: &Builtin{Name: "cwg." + rec.ci.Name, Args: args, Type: types.TVoid}, P: rec.pos})
 		default:
 			args := b.info.CallArgs(rec.call)
 			f := &Fmt{Name: rec.ci.Name}

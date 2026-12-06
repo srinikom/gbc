@@ -3126,6 +3126,17 @@ typedef struct gbc_wg {
 	gbc_g *waiter;  /* the goroutine parked in Wait (under the lock) */
 } gbc_wg;
 
+/* sync.CountingWaitGroup (docs/design/0060-shared-waitgroup.md). */
+typedef struct gbc_cwg_waiter {
+	gbc_g *g;
+	struct gbc_cwg_waiter *next;
+} gbc_cwg_waiter;
+
+typedef struct gbc_cwg {
+	uint64_t state;           /* counter << 32 | goroutines registered in Wait (atomic), as Go */
+	gbc_cwg_waiter *waiters;  /* the registered goroutines (under the scheduler lock) */
+} gbc_cwg;
+
 __attribute__((noreturn, cold)) static void gbc_deadlock(void) {
 	gbc_flush();
 	fprintf(stderr, "fatal error: all goroutines are asleep - deadlock!\n");
@@ -3869,6 +3880,55 @@ static void gbc_wg_wait(gbc_wg *wg) {
 
 /* Destroying a WaitGroup waits for its goroutines. */
 static inline void gbc_wg_drop(gbc_wg *wg) { gbc_wg_wait(wg); }
+
+/* Counting WaitGroup (0060): Add/Done change the counter with one atomic
+ * operation; the scheduler lock is taken only when the counter reaches
+ * zero while goroutines are registered in Wait, which are all readied.
+ * Every caller holds a borrow of the WaitGroup (through a handle it owns
+ * or a global), so it stays alive across the wake-up. Returns false when
+ * the counter became negative (the caller panics, as Go). */
+static bool gbc_cwg_add(gbc_cwg *wg, int64_t delta) {
+	uint64_t s = __atomic_add_fetch(&wg->state, (uint64_t)delta << 32, __ATOMIC_SEQ_CST);
+	int32_t v = (int32_t)(s >> 32);
+	if (v < 0) return false;
+	if (v > 0 || (uint32_t)s == 0) return true;
+	gbc_lock();
+	gbc_cwg_waiter *l = wg->waiters;
+	wg->waiters = NULL;
+	uint64_t n = 0;
+	for (gbc_cwg_waiter *p = l; p; p = p->next) n++;
+	__atomic_sub_fetch(&wg->state, n, __ATOMIC_SEQ_CST);
+	while (l) {
+		gbc_cwg_waiter *next = l->next; /* l is on the waiter's stack: read it before readying */
+		gbc_ready(l->g);
+		l = next;
+	}
+	gbc_unlock();
+	return true;
+}
+
+/* Wait until the counter is zero. Registering (the waiter count and the
+ * list entry) happens under the scheduler lock, which the Add that
+ * reaches zero takes before reading the list. */
+static void gbc_cwg_wait(gbc_cwg *wg) {
+	uint64_t s = __atomic_load_n(&wg->state, __ATOMIC_SEQ_CST);
+	if ((int32_t)(s >> 32) == 0) return;
+	gbc_g *me = gbc_me();
+	gbc_cwg_waiter self = {me, NULL};
+	gbc_lock();
+	for (;;) {
+		if ((int32_t)(s >> 32) == 0) {
+			gbc_unlock();
+			return;
+		}
+		if (__atomic_compare_exchange_n(&wg->state, &s, s + 1, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+			self.next = wg->waiters;
+			wg->waiters = &self;
+			gbc_park(me); /* releases the lock; readied by gbc_cwg_add */
+			return;
+		}
+	}
+}
 
 /* Goroutines other than the current one that are still alive. */
 static int64_t gbc_others(void) {
