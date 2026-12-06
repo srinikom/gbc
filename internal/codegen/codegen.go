@@ -899,6 +899,7 @@ type fgen struct {
 	b        *strings.Builder
 	tmp      int
 	envs     map[string]bool // closure environments declared in this frame
+	siteEnv  map[*ir.MakeClosure]string
 	decl     strings.Builder
 
 	// Panics (docs/design/0009-panics.md). fail is the C statement run
@@ -920,7 +921,7 @@ func (g *gen) function(fn *ir.Func) {
 	cp := *fn
 	cp.Locals = append([]*ir.Local(nil), fn.Locals...)
 	fn = &cp
-	f := &fgen{gen: g, fn: fn, b: &body, envs: map[string]bool{}}
+	f := &fgen{gen: g, fn: fn, b: &body, envs: map[string]bool{}, siteEnv: map[*ir.MakeClosure]string{}}
 	isParam := map[ir.LocalID]bool{}
 	for _, p := range fn.Params {
 		isParam[p] = true
@@ -2838,9 +2839,17 @@ func (f *fgen) makeClosure(r *ir.MakeClosure) string {
 		return b.String()
 	}
 	// The environment of a borrowing closure lives in the creating frame;
-	// its contents (addresses of frame variables) are the same every time.
-	v := "_" + env
-	if !f.envs[v] {
+	// its contents (addresses of frame variables) are the same every time
+	// the same site runs. Each site has its own: a method value's thunk
+	// is shared by every x.M of the function, and two of them may be
+	// live at once (f := a.M; g := b.M).
+	v := f.siteEnv[r]
+	if v == "" {
+		v = "_" + env
+		for i := 2; f.envs[v]; i++ {
+			v = fmt.Sprintf("_%s_%d", env, i)
+		}
+		f.siteEnv[r] = v
 		f.envs[v] = true
 		fmt.Fprintf(&f.decl, "\t%s %s;\n", env, v)
 	}
