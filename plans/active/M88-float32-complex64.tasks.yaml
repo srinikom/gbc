@@ -1,0 +1,53 @@
+plan: M88-float32-complex64
+tasks:
+  - id: T1
+    description: "float32 language core (0056 decisions 1-5, 7 print/%v hooks, 10): Float32 kind in the checker (predeclared, Copy, comparable, ordered, map key; constants rounded to float32 from the exact value with overflow errors; typed float64 constants rounded to float64; operators, conversions, generics type sets, min/max), codegen (C float, exact float32 constants, conversions incl. float->int saturation, map key hash/order, interface descriptors, reflect kind Float32, fmt %v and print/println hooks), runtime (float32 formatting with a bit size), driver -ffp-contract=off and a FLT_EVAL_METHOD check in the runtime header"
+    deps: []
+    acceptance:
+      - "gbcsyntax run fixture: float32 constants incl. rounding (0.1, 1<<24+1, typed constant folding), arithmetic incl. division by zero, comparisons, ++/--, compound assignment, conversions to and from every integer type and float64, map keys incl. -0 and NaN, any boxing and type switch, generic ordered function, min/max, print/println, %v; golden equals the equivalent Go program's go run output"
+      - "gbcsyntax fail fixture: mixed float32/float64 operands and assignment, constant overflow (1e39, -3.5e38), float32 % float32, shifts of a float32, conversion of a non-numeric value"
+      - "make sanitize for the new fixtures; go test ./internal/types ./internal/codegen ./internal/ir and the affected driver fixtures"
+    status: todo
+  - id: T2
+    description: "Go input (0056 decision 12): the float32 rejection removed (translate/fail/complex64.go keeps only complex64 until T5); fuzz targets may take float32 arguments (translator and gbc test corpus values); gocompat run fixtures; Go-input fail fixtures; differential test of arithmetic, conversions and constant folding"
+    deps: [T1]
+    acceptance:
+      - "gocompat run fixture(s) of float32 arithmetic, constants, conversions, maps, interfaces, generics, struct fields and slices printing exactly what go run prints"
+      - "Go-input fail fixture: go/types errors for float32 misuse (type category)"
+      - "a fuzz test with a float32 argument runs its seed corpus under gbc test (fixture or driver test)"
+      - "differential test against Go, bit-exact (math.Float32bits): + - * / == < over a grid of float32 values (±0, ±1, subnormals, ±MaxFloat32, ±Inf, NaN, values whose results round to even), conversions float64->float32 around rounding ties and the overflow/underflow thresholds, int64/uint64/int32->float32 rounding, float32->integer for in-range values, constant-folded vs run-time results"
+    status: todo
+  - id: T3
+    description: "fmt, strconv, math (0056 decisions 7-9): exact float32 shortest-digit search in the runtime (fmt and strconv); fmt verbs on float32; strconv FormatFloat/AppendFloat/ParseFloat with bitSize 32; math.Float32bits, Float32frombits, MaxFloat32, SmallestNonzeroFloat32"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go: fmt verbs v g G e E f F with flags, widths and precisions over float32 values incl. special values, static and run-time formats, Println, %T, %#v, bad verbs"
+      - "differential test against Go: FormatFloat/AppendFloat bitSize 32 over formats and precisions, ParseFloat(s, 32) values and errors (ErrRange, ErrSyntax) over valid and invalid inputs, round trips; math.Float32bits/Float32frombits and the constants"
+      - "FuzzFloat32Strconv (ParseFloat 32 of arbitrary text and FormatFloat 32 of arbitrary float32 bits, compared with Go) run >= 120 s without failure"
+      - "make sanitize for the differential tests"
+    status: todo
+  - id: T4
+    description: "reflect, json, xml, cmp, rand (0056 decisions 10, 11, 13): reflect.Float32 kind and Value.Float of a float32; json encode (Go's floatEncoder(32)) and decode (ParseFloat 32, range errors) of float32 values and fields; xml marshal/unmarshal of float32; cmp.Ordered with ~float32; math/rand and math/rand/v2 f32 as float64(float32(x))"
+    deps: [T2, T3]
+    acceptance:
+      - "gocompat run fixture: reflect kind/Float of float32, json.Marshal/Unmarshal of float32 fields, values and slices incl. out-of-range numbers, xml.Marshal/Unmarshal of float32 fields, cmp.Compare/slices.Sort of float32, printing exactly what go run prints"
+      - "the math/rand and math/rand/v2 differential tests still pass (ExpFloat64/NormFloat64 sequences unchanged)"
+      - "make sanitize for the new fixture; go test of the affected stdlib driver tests"
+    status: todo
+  - id: T5
+    description: "complex64 (0056 decision 6, 0053 amendment): Complex64 kind (predeclared, Copy, comparable), complex(float32, float32), real/imag -> float32, constants with parts rounded to float32, conversions complex64<->complex128; codegen float _Complex, Go's * (widened to float64, narrowed) and / (complex128div on widened operands, narrowed), ==, map keys, interface descriptors, reflect.Complex64, fmt (bitSize-32 parts) and print; the complex64 rejection and translate/fail/complex64.go removed"
+    deps: [T2, T3]
+    acceptance:
+      - "gbcsyntax run fixture and gocompat run fixture of complex64 arithmetic, constants, built-ins, conversions, maps, interfaces and fmt, printing exactly what go run prints"
+      - "fail fixtures (GBC syntax and Go input): mixed complex64/complex128 and complex64/float32, complex(float32, float64), ordering, float32<->complex64 conversion, constant overflow of a part"
+      - "differential test against Go, bit-exact: complex64 * / + - == over a grid of parts (±0, ±1, subnormals, ±MaxFloat32, ±Inf, NaN), constant-folded vs run-time; fmt verbs over complex64 values; strconv.FormatComplex(complex128(c), ..., 64) round trips"
+      - "make sanitize for the new fixtures and differential tests"
+    status: todo
+  - id: T6
+    description: "Docs and coverage: docs/limitations.md, docs/gbc_vs_go.md, README, docs/testing.md counts, 0053 and 0056 implemented, 0014/0038 where they list types, make stdcov; milestone acceptance"
+    deps: [T4, T5]
+    acceptance:
+      - "docs updated (no remaining 'GBC has no float32' statements except history); 0056 Status implemented with implementation notes"
+      - "make stdcov refreshed; go test ./scripts/stdcov passes"
+      - "milestone acceptance items each pointed to evidence"
+    status: todo

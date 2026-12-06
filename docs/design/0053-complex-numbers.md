@@ -180,6 +180,16 @@ setters (decision 12).
   libm for bit-exact results (affects every `math` function, not only
   `math/cmplx`; out of scope here).
 
+## Amendment (2026-12-05, delegated): complex64
+
+Decision 2 is superseded by
+[0056-float32](0056-float32.md) (plan M88-float32-complex64): GBC gains
+`float32`, and with it `complex64` (C `float _Complex`), whose
+`real`/`imag` are `float32`. Its multiplication is Go's formula computed
+in float64 and narrowed, its division Go's `complex128div` on the
+widened operands, narrowed (0056 decision 6). The "complex64 is not
+supported by GBC" diagnostic is removed.
+
 ## Implementation notes (M69)
 
 - Types: kinds `Complex128` and `UntypedComplex` (internal/types);
