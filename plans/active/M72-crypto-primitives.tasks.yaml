@@ -1,0 +1,65 @@
+plan: M72-crypto-primitives
+tasks:
+  - id: T1
+    description: "Internals and crypto/subtle: crypto/internal/{constanttime (branch-free rewrite), fips140/alias (extern), fips140deps/byteorder, fips140/subtle}, the fips140 service-indicator stubs, hash.Cloner and hash.XOF, public crypto/subtle; the constant-time machine-code check"
+    deps: []
+    acceptance:
+      - "the packages lower from Go 1.26.2's purego sources, each change marked GBC (M72); TestLoweredCurrent passes"
+      - "a Go test compares constanttime's functions with Go's comparisons on edge and random inputs (0 differences)"
+      - "TestConstantTimeNoBranches: no conditional jump in the machine code of constanttime's functions and crypto/subtle's ConstantTimeByteEq, ConstantTimeEq, ConstantTimeSelect, ConstantTimeLessOrEq, ConstantTimeCopy (gcc -O2)"
+      - "differential test of crypto/subtle against Go (every function, XORBytes panics included)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T2
+    description: "Hashes: crypto/internal/fips140/{sha256,sha512,sha3} lowered; public crypto (Hash enum without the registry), crypto/sha1, crypto/md5, crypto/sha256 (re-lowered over the internal package), crypto/sha512, crypto/sha3 (SHA3, SHAKE, cSHAKE), each hash behind a mutex with Clone and binary marshaling"
+    deps: [T1]
+    acceptance:
+      - "differential tests against Go for each package: Go's test vectors, pseudo-random lengths 0..300 written in random chunks, Sum midway, Reset, Clone, MarshalBinary/UnmarshalBinary round trips, SHAKE reads in chunks"
+      - "TestStdDifferentialSHA256 still passes"
+      - "crypto.Hash: Size, String, HashFunc, Available (false without the registry) against Go's values for every constant"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T3
+    description: "crypto/hmac (New, Equal), crypto/hkdf (Extract, Expand, Key), crypto/pbkdf2 (Key) over the public hashes, with crypto/internal/fips140hash's role folded in"
+    deps: [T2]
+    acceptance:
+      - "differential tests against Go: RFC 4231 / 5869 / 6070 vectors and random keys, salts, info and lengths with sha1, sha256, sha512, sha3 and md5; errors as Go's (hkdf and pbkdf2 key length limits)"
+      - "hmac.New with a user-defined hash.Hash type works (run fixture or test)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T4
+    description: "Ciphers: crypto/internal/fips140/aes and aes/gcm lowered; crypto/cipher (Block, Stream, BlockMode, AEAD; CBC, CFB, CTR, OFB, GCM with nonce/tag sizes, StreamReader/StreamWriter), crypto/aes, crypto/des (DES, 3DES), crypto/rc4; in-place forms rejected per 0062 decision 3"
+    deps: [T1]
+    acceptance:
+      - "differential tests against Go: FIPS 197 / SP 800-38A / GCM test vectors, random keys, IVs, nonces and lengths through every mode, Open failures (wrong tag) and panics (bad key size, short dst, bad IV length) with Go's messages"
+      - "testdata/fail/crypto_inplace.go rejects Encrypt(b, b), XORKeyStream(b, b), CryptBlocks(b, b), Seal(nonce, nonce, ...) with the borrow diagnostics"
+      - "a gocompat run fixture with the accepted two-buffer forms"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T5
+    description: "crypto/rand: crypto/internal/sysrand over getrandom(2) (extern via syscall(2)), Reader, Read, Text; Int and Prime //gbc:unsupported until math/big (M73)"
+    deps: [T1]
+    acceptance:
+      - "a test reads random bytes of many lengths (0, 1, 31, 32, 33, 4096, 1<<20) through Read and Reader: right lengths, no error, not all equal across calls; Text has Go's length and alphabet"
+      - "TestNoGCDependencies covers a crypto/rand program (no new dynamic symbol)"
+      - "Int/Prime report the unsupported diagnostic naming math/big"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T6
+    description: "Fuzzing, fixtures, docs, performance, ecosystem: fuzz targets for hashes and ciphers (>= 60 s each), gocompat run fixtures, make stdcov, docs/limitations.md, gbc_vs_go §10, docs/testing.md counts, docs/performance.md (sha256, sha512, aes-ctr, aes-gcm throughput vs Go), corpus packages blocked on crypto re-run"
+    deps: [T2, T3, T4, T5]
+    acceptance:
+      - "fuzz targets (hash, hmac, cipher modes, GCM) run >= 60 s each with no difference from Go (commands and counts recorded)"
+      - "gocompat run fixtures: hash a stream, HMAC verify, AES-GCM round trip, random token"
+      - "make stdcov refreshed; docs updated in the same commit"
+      - "performance numbers recorded (informational)"
+      - "ecosystem: crypto-blocked corpus packages re-run, results in docs/ecosystem.md / manifest if changed"
+    status: todo
+  - id: T7
+    description: "crypto.RegisterHash over M90's //gbc:registry: the hash packages register at init, Hash.New and Available as Go"
+    deps: [T2]
+    acceptance:
+      - "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)"
+      - "differential test: Available and New for every hash constant with the packages imported (and not imported) as Go"
+      - "make sanitize for the new tests"
+    status: todo
