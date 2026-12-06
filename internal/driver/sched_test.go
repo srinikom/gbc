@@ -173,6 +173,45 @@ func TestSchedNetExit(t *testing.T) {
 	}
 }
 
+// TestSchedNetSleep: main sleeping in time.Sleep wakes up although the
+// only worker then blocks in Accept with GBC_MAXPROCS=1: the worker
+// giving its processor up starts another to run the pending timers. Before
+// the fix (maintenance 2026-12-06) the program hung every run, and
+// TestSchedNetExit hung when main's exit path slept the same way.
+func TestSchedNetSleep(t *testing.T) {
+	for _, sched := range []string{"user", "threads"} {
+		opts := driver.BuildOptions{Sched: sched}
+		if sched == "user" && !opts.UserSched() {
+			continue
+		}
+		exe := buildSched(t, "netsleep.go", &opts)
+		cmd := schedCmd(exe, opts)
+		cmd.Env = append(os.Environ(), "GBC_MAXPROCS=1")
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", sched, err, stderr.String())
+			}
+		case <-time.After(30 * time.Second):
+			cmd.Process.Kill()
+			t.Fatalf("%s: the program did not exit (stdout %q)", sched, stdout.String())
+		}
+		if stdout.String() != "main woke\n" {
+			t.Errorf("%s: stdout %q", sched, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "leak check skipped: 1 goroutine(s) still blocked") {
+			t.Errorf("%s: stderr %q", sched, stderr.String())
+		}
+	}
+}
+
 // TestSchedBlockingFIFO: a goroutine blocked in open and then read of a
 // named pipe does not stop the others on GBC_MAXPROCS=1, while main's
 // reads of a regular file take the direct path (docs/design/0036-files-

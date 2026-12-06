@@ -3743,7 +3743,15 @@ static void gbc_entersyscall(void) {
 	}
 	m->hasp = false;
 	int64_t act = __atomic_sub_fetch(&gbc_nactive, 1, __ATOMIC_SEQ_CST);
-	if (__atomic_load_n(&gbc_runqn, __ATOMIC_RELAXED) > 0) gbc_wakep();
+	/* Pending timers need a worker too: only workers looking for work
+	 * (gbc_findrunnable) or idle (gbc_idle, gbc_timerm) run them, and a
+	 * goroutine sleeping until one fires is in no queue. Without a timer
+	 * worker the spinner started here finds nothing, goes idle and
+	 * becomes it (maintenance 2026-12-06: main asleep in time.Sleep
+	 * while the only worker blocked in Accept never woke). */
+	if (__atomic_load_n(&gbc_runqn, __ATOMIC_RELAXED) > 0 ||
+	    (__atomic_load_n(&gbc_tnext, __ATOMIC_RELAXED) != INT64_MAX && !__atomic_load_n(&gbc_timerm, __ATOMIC_RELAXED)))
+		gbc_wakep();
 	else if (act == 0) fflush(stdout); /* idle flush (0015) */
 }
 

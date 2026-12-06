@@ -414,7 +414,12 @@ Where it differs from the design above:
   them without a global lock.
 * **System calls.** `gbc_entersyscall` gives up the P immediately (its
   local queue goes to the global queue, waking a worker) instead of a
-  monitor thread retaking it after 20 µs. Simpler, and correct for every
+  monitor thread retaking it after 20 µs. It also wakes a worker when
+  timers are pending and no idle worker is the timer worker: a goroutine
+  asleep on the timer heap is in no queue, and only a worker looking for
+  work or idle runs the timers (before this fix, main in `time.Sleep`
+  never woke once the only worker blocked in `Accept` with
+  `GBC_MAXPROCS=1`; `TestSchedNetSleep`, maintenance 2026-12-06). Simpler, and correct for every
   blocking call; `gbc_exitsyscall` takes a free P with one CAS. Wrapped: `os` open/read/write. Since M40
   (0036 decision 4) reads and writes of a regular file take the direct
   path (no handoff: they cannot block indefinitely, and the handoff moves
