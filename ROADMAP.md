@@ -6,12 +6,12 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
+- [M87-nilable-receivers](plans/active/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver (ref[T, nil]), so Go code that calls methods on nil pointers keeps its behaviour; every use through it must be dominated by the nil test (checked) _(0/3 tasks done; approved 2026-12-05)_
 - [M90-package-init-order](plans/active/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(5/5 tasks done; approved 2026-12-05)_
 
 ## Queued
 
 - [M64-reflect-setters](plans/queued/M64-reflect-setters.md): Public reflect setters through an affine MutValue. reflect.MutValue made from a mutable borrow (navigation reborrows, setters drop the old value) for Set*, New, MakeMap, SetMapIndex, Addr
-- [M87-nilable-receivers](plans/queued/M87-nilable-receivers.md): Methods on nil pointers (nil-able receivers). A method whose body tests its receiver against nil gets a nil-able receiver form, so Go code that calls methods on nil pointers keeps its behaviour; dereferences checked
 - [M63-shared-waitgroup](plans/queued/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow
 - [M89-translator-corpus-gaps-2](plans/queued/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections (blocked:translate and the 281 borrowing-struct errors left after M68) and fix the largest classes, as M61 did
 - [M70-encodings-hashes-text](plans/queued/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages

@@ -1,0 +1,29 @@
+plan: M87-nilable-receivers
+tasks:
+  - id: T1
+    description: "GBC language (0058 decisions 1-3): nil-able references ref[T, nil] / mut[T, nil] in the type checker (spelling, allowed only as receiver, parameter or local of a struct type, conversions of decision 1, comparisons with nil and between nil-able references, nil-able receivers), the IR (conversions, receiver borrows and method values that pass a nil box through), codegen (null pointer, comparisons, Go's nil check on every dereference), and the nil-test must-analysis in internal/borrow"
+    deps: []
+    acceptance:
+      - "run fixture under testdata/gbcsyntax/run (Go equivalent recorded, output equal to it, leak check): nil-able receivers called on a nil box, a box, a value, a ref; narrowing by if r == nil { return }, if r != nil { ... }, r == nil || r.x, r != nil && r.x, loops; conversions from nil, &x, ref[*T]/mut[*T]; pointer identity r1 == r2; a narrowed reference passed to a ref[T] parameter; nil *T fields walked by a nil-able method; a borrowing method value of a nil box; a closure capturing a tested reference"
+      - "fail fixture under testdata/gbcsyntax/fail: a use before the test, a test of a copy then a use of the original, an assignment after the test, an exclusive borrow after the test, a closure assigning it, a closure capturing it untested, a wg.Go goroutine capturing it untested, printing it, passing it untested to a ref[T] parameter, an ordinary method called untested, a field, a result, a slice element, a non-struct T, comparing it with a ref[T]"
+      - "go test ./internal/types ./internal/ir ./internal/borrow ./internal/codegen and the driver's gbcsyntax fixtures pass; make sanitize for the run fixture"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Translator (0058 decisions 2 and 4): a pointer receiver compared with nil in its method's body becomes ref[T, nil] (mut[T, nil] when written through), replacing the 'receiver compared with nil' rejection; M37's nil-compared pointer parameters become nil-able references instead of ref[*T]/mut[*T]; call sites pass &x, references, nil and boxes"
+    deps: [T1]
+    acceptance:
+      - "run fixtures (gocompat, output equals go run, leak check): fatih/color Equals, semver Equal (v == o), shlex Token.Equal, mapstructure WrappedErrors shapes; a nil-able method walking nil *T fields; method values of a nil pointer; label(&x) and label(nil) for a nil-compared parameter (testdata/translate/fail/nilarg.go's case moves to a run fixture)"
+      - "fail fixtures (testdata/translate/fail or testdata/fail, Go syntax): a field read before the test, a test of a copy then a use of the receiver, an assignment to the receiver after the test, a closure and a goroutine using it untested, a nil-compared parameter dereferenced before its test"
+      - "go test ./internal/translate and the driver fixture tests for the new fixtures pass; translate goldens reviewed; make sanitize for the run fixtures"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Corpus re-run and docs: the ecosystem corpus (nil-reference class) with docs/ecosystem.md and ecosystem/manifest.txt updated; a brief stdlib survey of nil-receiver sites (go/ast, crypto/cipher shapes); 0058 implemented; 0016 and 0043 amended; docs/gbc-syntax.md, docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md"
+    deps: [T2]
+    acceptance:
+      - "make ecosystem (or its TestEcosystem run) re-run and the manifest rewritten, the nil-reference class's change recorded in docs/ecosystem.md"
+      - "stdlib survey recorded (sites translated, sites still rejected and why)"
+      - "0058 Status: implemented; docs updated; roadmap check green"
+    status: todo
+    evidence: []
