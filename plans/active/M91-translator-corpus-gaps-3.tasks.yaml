@@ -1,0 +1,84 @@
+plan: M91-translator-corpus-gaps-3
+tasks:
+  - id: T1
+    description: "0066 decision 1 (the human's soundness rule): s = s[:hi] (or s[0:hi]) on an owned slice whose element type owns nothing resizes it in place up to its capacity, zeroing newly exposed slots; return s[:hi] of an owned local or parameter moves and resizes it; the translator emits Go's self re-slice as is and makes a parameter whose re-slice is returned owned; owning element types keep the rejection"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): []byte buffer grown to cap(buf) and shrunk, a []uint64 nat.make-style method returning z[:n] (z = z.make(n)), a slice of a struct of plain fields and of an array type, exposed slots read as zero after growth; hi > cap panics with Go's message"
+      - "fail fixtures: GBC syntax s = s[:hi] on []string and []*T rejected naming the element type; Go input return ps[:n] of a []*T / []string parameter keeps its error; a resize while a view of the slice is live is a borrow error"
+      - "make sanitize on the run fixture"
+    status: todo
+  - id: T2
+    description: "0066 decision 2: append(dst, src...) whose element type has an exact copy (strings, structs and arrays of strings and Copy values) clones each element; other non-Copy element types keep the error"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): append([]string(nil), files...), append of a struct {int8; string} slice (go-diff's Diff), of a sub-slice, of a struct of two strings; source unchanged and usable after"
+      - "fail fixture: append of a slice of structs holding a slice / pointer / map keeps 'copies the elements' error"
+    status: todo
+  - id: T3
+    description: "0066 decision 8: for _, x := range p.F with F a []*T field reached through an embedded struct (zip.ReadCloser.File, user types) borrows each element as for a direct field"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): range over zip.OpenReader's z.File by value, and over a user type's embedded []*T field, appending names"
+      - "fail fixture: storing the range variable past the container's lifetime keeps a borrow error"
+    status: todo
+  - id: T4
+    description: "Library members (0066 decision 8): filepath.Walk and WalkFunc, slices.Clone, errors.ErrUnsupported (usable as a value), io.MultiWriter, io.WriteString, bufio.Reader.WriteTo, ioutil.Discard as io.Discard, io.ReadAll growing its buffer as Go's (512 bytes first); in stdlib/gosrc, lowered"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat) using each member with output equal to go run (Walk over a temporary tree in sorted order; ReadAll's Read sizes)"
+      - "go test ./stdlib/... for touched packages; TestLoweredCurrent for the touched packages"
+    status: todo
+  - id: T5
+    description: "0066 decision 3: an untyped nil passed or assigned where a view[T] or mutview[T] is expected is the empty view"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): u.UnmarshalBinary(nil), bytes.Equal(nil, b), subtle.XORBytes(d, nil, y), a user func taking a read-only []byte called with nil"
+      - "fail fixture: a view compared with nil keeps its error"
+      - "make sanitize on the run fixture"
+    status: todo
+  - id: T6
+    description: "0066 decision 8: a guarded field read in a composite literal of its own type is read through the held guard; //gbc:take on a nested guarded field (return r.s.rerr) is honoured"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): Clone returning &digest{s: d.s} under //gbc:guards; //gbc:take on return r.s.err"
+      - "fail fixture: the nested field return without //gbc:take keeps its error and hint"
+    status: todo
+  - id: T7
+    description: "0066 decision 8: a borrowed interface field passed to an interface parameter is passed as the borrow; a library borrowing struct (*bufio.Reader) field of a //gbc:borrows struct takes its lifetime; *p of a library pointer parameter or borrowing type is one dereference; a []*T literal of a library pointer type is typed as boxes"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat) per shape (quotedprintable-style reader field, csv-style bufio field, ulid-style e error field passed on, shlex-style *input)"
+      - "fail fixture: storing the borrowed interface field beyond the struct keeps a borrow error"
+    status: todo
+  - id: T8
+    description: "0066 decisions 4 and 5: import _ \"path\" links and initializes the package without binding names (library registration works); a method value of a non-addressable receiver (crypto.MD5.New) owns a copy or the temporary"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): import _ \"crypto/sha256\" then crypto.SHA256.New() / Available(); f := crypto.MD5.New; f() hashes; a method value on a call result"
+      - "fail fixture: dot imports stay rejected"
+      - "make sanitize on the run fixture"
+    status: todo
+  - id: T9
+    description: "0066 decision 6: methods on named function types are translated with mut[F] receivers when they call the closure and ref[F] otherwise; interface satisfaction by those modes"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): pflag-style funcValue Set/Type/String through a package interface, a HandlerFunc-style adapter, a method that does not call the closure"
+      - "fail fixture: a shared interface method implemented by calling the closure keeps the mode-mismatch error"
+      - "make sanitize on the run fixture"
+    status: todo
+  - id: T10
+    description: "0066 decisions 7 and 8: m[k](x) on a local map of owning closures borrows the entry mutably; a func parameter captured by a go statement's literal is owned (errgroup.Go); //gbc:clone above a statement moving two slice elements clones both"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): a map of counters closures called twice, a missing key panics as Go; a Group.Go(f) running f in a goroutine; [2]V{vs[0], vs[1]} under //gbc:clone"
+      - "fail fixture: calling m[k] while another borrow of m is live is a borrow error; a goroutine-captured parameter used after the go statement is a use after move"
+      - "make sanitize and make tsan on the run fixtures"
+    status: todo
+  - id: T11
+    description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem), docs/ecosystem.md 'M91 re-run' (error lines before/after per bug-list row, packages moved); make stdcov refreshed; docs/limitations.md, docs/testing.md counts; 0066 Status: implemented"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]
+    acceptance:
+      - "make ecosystem green against the rewritten manifest; before/after table in docs/ecosystem.md"
+      - "make stdcov output committed; 0066 Status: implemented (M91); docs/limitations.md, docs/testing.md updated"
+    status: todo
