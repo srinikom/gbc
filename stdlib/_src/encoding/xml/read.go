@@ -114,10 +114,10 @@ func parseUint(src view[byte], bits int) (uint64, error) {
 	return strconv.ParseUint(&_t11, 10, bits)
 }
 
-func parseFloat(src view[byte]) (float64, error) {
+func parseFloat(src view[byte], bitSize int) (float64, error) {
 	_t14 := string(src)
 	_t13 := strings.TrimSpace(&_t14)
-	return strconv.ParseFloat(&_t13, 64)
+	return strconv.ParseFloat(&_t13, bitSize)
 }
 
 func parseBool(src view[byte]) (bool, error) {

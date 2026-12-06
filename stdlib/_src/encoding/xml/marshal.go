@@ -509,7 +509,7 @@ func marshalSimple(typ reflect.Type, val ref[reflect.Value]) (string, []byte, bo
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return strconv.FormatUint(val.Uint(), 10), nil, false, nil
 	case reflect.Float32, reflect.Float64:
-		return strconv.FormatFloat(val.Float(), 'g', -1, 64), nil, false, nil
+		return strconv.FormatFloat(val.Float(), 'g', -1, floatBits(val.Kind())), nil, false, nil
 	case reflect.String:
 		return val.String(), nil, false, nil
 	case reflect.Bool:
@@ -617,7 +617,7 @@ func (p mut[printer]) marshalStruct(tinfo ref[typeInfo], val reflect.Value) erro
 			case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 				p.emitText([]byte(strconv.FormatUint(vf.Uint(), 10))[:], cdata)
 			case reflect.Float32, reflect.Float64:
-				p.emitText([]byte(strconv.FormatFloat(vf.Float(), 'g', -1, 64))[:], cdata)
+				p.emitText([]byte(strconv.FormatFloat(vf.Float(), 'g', -1, floatBits(vf.Kind())))[:], cdata)
 			case reflect.Bool:
 				p.emitText([]byte(strconv.FormatBool(vf.Bool()))[:], cdata)
 			case reflect.String:
@@ -798,4 +798,13 @@ func isEmptyValue(v ref[reflect.Value]) bool {
 		return v.IsZero()
 	}
 	return false
+}
+
+// floatBits is the size in bits of a float kind (Go's
+// reflect.Type.Bits, which GBC's reflect does not have).
+func floatBits(k reflect.Kind) int {
+	if k == reflect.Float32 {
+		return 32
+	}
+	return 64
 }

@@ -54,6 +54,7 @@ const (
 	kUint      = 7
 	kUint8     = 8
 	kUint64    = 11
+	kFloat32   = 13
 	kFloat64   = 14
 	kArray     = 17
 	kInterface = 20
@@ -659,8 +660,8 @@ func (d mut[decodeState]) literalStore(item view[byte], v mut[any], fromQuoted b
 				break
 			}
 			wSetUint(v, n)
-		case k == kFloat64:
-			n, err := strconv.ParseFloat(&s, 64)
+		case k == kFloat32 || k == kFloat64:
+			n, err := strconv.ParseFloat(&s, size*8) // a float32 out of range: ErrRange
 			if err != nil {
 				off := d.readIndex()
 				d.typeErr(&desc, v, off)

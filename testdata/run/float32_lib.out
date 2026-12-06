@@ -1,0 +1,12 @@
+float32 0.10000000149011612 float32 2.5 float32 complex64
+{"x":0.1,"s":"1e-7","w":0.1} <nil>
+[1e+21,100000000000000000000,0.000001,1e-7,3.4028235e+38,-0.33333334,16777216] <nil>
+{0.1 1e-45 2.5 0.1} <nil> true 0.10000000149011612
+0.1 json: cannot unmarshal number 3.5e38 into Go struct field Point.x of type float32
+[1.5 0.3 0 1.6777216e+07] <nil>
+<Point x="0.1"><y>1e-07</y><S>2</S><W>0</W></Point> <nil>
+0.3 1e-07 <nil>
+0.3 true
+[-1 0 0.5 2.25 3] 3 -1 -1 true
+2 true 3 false
+[18 20.5 22.25] 20.5

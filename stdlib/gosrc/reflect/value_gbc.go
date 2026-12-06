@@ -368,10 +368,13 @@ func (v Value[a]) Uint() uint64 {
 	panic("reflect: call of reflect.Value.Uint on " + v.kindName() + " Value")
 }
 
-// Float returns v's value (a float kind).
+// Float returns v's value (a float kind; a float32 is widened exactly).
 func (v Value[a]) Float() float64 {
-	v.mustBe(&"Float", Float64)
-	return vFloat(v.v)
+	switch vKind(v.v) {
+	case Float32, Float64:
+		return vFloat(v.v)
+	}
+	panic("reflect: call of reflect.Value.Float on " + v.kindName() + " Value")
 }
 
 // Bool returns v's value (a bool).

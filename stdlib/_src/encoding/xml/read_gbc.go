@@ -496,7 +496,7 @@ func copyElem(dst mut[any], src view[byte], ts string) error {
 			wSetFloat(dst, 0)
 			return nil
 		}
-		ftmp, err := parseFloat(src)
+		ftmp, err := parseFloat(src, wSize(dst)*8)
 		if err != nil {
 			return err
 		}

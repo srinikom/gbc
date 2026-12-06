@@ -109,7 +109,7 @@ func isEmptyValue(v ref[reflect.Value]) bool {
 	case reflect.Bool,
 		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
-		reflect.Float64,
+		reflect.Float32, reflect.Float64,
 		reflect.Interface, reflect.Pointer:
 		return v.IsZero()
 	}
@@ -230,8 +230,10 @@ func (e mut[encodeState]) value(v reflect.Value, quoted bool) error {
 		if quoted {
 			e.b = append(e.b, '"')
 		}
+	case reflect.Float32:
+		return e.float(v.Float(), 32, quoted)
 	case reflect.Float64:
-		return e.float(v.Float(), quoted)
+		return e.float(v.Float(), 64, quoted)
 	case reflect.String:
 		if quoted {
 			_t5 := v.String()
@@ -292,10 +294,11 @@ func (e ref[numberError]) Error() string {
 	return "json: invalid number literal " + strconv.Quote(&e.n)
 }
 
-// float appends f as Go's floatEncoder does (ES6 number format).
-func (e mut[encodeState]) float(f float64, quoted bool) error {
+// float appends f, a float64 or (bits 32) a float32 value, as Go's
+// floatEncoder does (ES6 number format).
+func (e mut[encodeState]) float(f float64, bits int, quoted bool) error {
 	if math.IsInf(f, 0) || math.IsNaN(f) {
-		return &UnsupportedValueError{strconv.FormatFloat(f, 'g', -1, 64)}
+		return &UnsupportedValueError{strconv.FormatFloat(f, 'g', -1, bits)}
 	}
 	if quoted {
 		e.b = append(e.b, '"')
@@ -306,10 +309,12 @@ func (e mut[encodeState]) float(f float64, quoted bool) error {
 	// and exponents themselves are not padded to two digits.
 	abs := math.Abs(f)
 	fmt := byte('f')
-	if abs != 0 && (abs < 1e-6 || abs >= 1e21) {
-		fmt = 'e'
+	if abs != 0 {
+		if bits == 64 && (abs < 1e-6 || abs >= 1e21) || bits == 32 && (float32(abs) < 1e-6 || float32(abs) >= 1e21) {
+			fmt = 'e'
+		}
 	}
-	s := strconv.FormatFloat(f, fmt, -1, 64)
+	s := strconv.FormatFloat(f, fmt, -1, bits)
 	if fmt == 'e' {
 		// clean up e-09 to e-9
 		n := len(s)

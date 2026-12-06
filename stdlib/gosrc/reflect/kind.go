@@ -17,8 +17,8 @@ package reflect
 import "strconv"
 
 // A Kind represents the specific kind of type that a Type represents.
-// GBC has no uintptr, float32, complex or unsafe.Pointer types: those
-// kinds exist for compatibility and are never reported.
+// GBC has no uintptr or unsafe.Pointer types: those kinds exist for
+// compatibility and are never reported.
 type Kind uint
 
 // The kinds of types.

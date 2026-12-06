@@ -1,7 +1,7 @@
 // Package cmp: GBC standard library (docs/design/0014-stdlib.md,
-// docs/design/0023-generics.md). GBC has no float32, so Ordered lists the
-// integer types, float64 and string. The parameters are pinned own: an
-// Ordered value is copied, as in Go.
+// docs/design/0023-generics.md). Ordered lists the integer types,
+// float32, float64 and string (GBC has no uintptr). The parameters are
+// pinned own: an Ordered value is copied, as in Go.
 package cmp
 
 // Ordered is a constraint that permits any ordered type: any type that
@@ -9,7 +9,7 @@ package cmp
 type Ordered interface {
 	~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 |
-		~float64 |
+		~float32 | ~float64 |
 		~string
 }
 

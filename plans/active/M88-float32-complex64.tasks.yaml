@@ -54,7 +54,14 @@ tasks:
       - "gocompat run fixture: reflect kind/Float of float32, json.Marshal/Unmarshal of float32 fields, values and slices incl. out-of-range numbers, xml.Marshal/Unmarshal of float32 fields, cmp.Compare/slices.Sort of float32, printing exactly what go run prints"
       - "the math/rand and math/rand/v2 differential tests still pass (ExpFloat64/NormFloat64 sequences unchanged)"
       - "make sanitize for the new fixture; go test of the affected stdlib driver tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc: reflect Value.Float of a float32 (kind 13, read by descriptor size); encoding/json encode with Go's floatEncoder(32) rules (bitSize 32 format and the 'e' cut-offs) for values, fields, string option and omitempty, decode with ParseFloat(s, 32) and Go's range error; encoding/xml marshal with FormatFloat bitSize 32, unmarshal with ParseFloat(s, 32) for attributes and elements; cmp.Ordered gains ~float32; math/rand and math/rand/v2 f32 is float64(float32(x)) (Go's rounding, previously an emulation through math)"
+      - "testdata/run/float32_lib.go (gocompat): reflect Kind/Float of float32 and a named float32, json.Marshal/Unmarshal of float32 fields (string option, omitempty), slices (1e21, 1e-7, MaxFloat32, 2^24), out-of-range 3.5e38 (Go's UnmarshalTypeError text), underflow to 0 and rounding of 16777217, xml.Marshal/Unmarshal of float32 attributes and elements incl. a range error, slices.Sort/Max/Min/BinarySearch/Index/Contains, cmp.Compare/Less and max of a named float32: go test ./internal/driver -run 'TestRunFixtures/float32_lib$|TestGoCompat/float32_lib$': PASS, output equals go run"
+      - "go test -count=1 ./internal/driver -run 'TestStdDifferential(Rand|Cmp|JSONDecode|JSONEncode|JSONv2|Reflect|SlogJSONValues|XML)$|TestRunFixtures/.*(rand|json|xml|reflect).*': PASS (rand sequences unchanged)"
+      - "GBC_SANITIZE=1 go test -count=1 -v ./internal/driver -run 'TestRunFixtures/float32_lib$|TestGoCompat/float32_lib$': PASS (user and threads). go vet, gofmt. Full make check: coordinator, on merge"
   - id: T5
     description: "complex64 (0056 decision 6, 0053 amendment): Complex64 kind (predeclared, Copy, comparable), complex(float32, float32), real/imag -> float32, constants with parts rounded to float32, conversions complex64<->complex128; codegen float _Complex, Go's * (widened to float64, narrowed) and / (complex128div on widened operands, narrowed), ==, map keys, interface descriptors, reflect.Complex64, fmt (bitSize-32 parts) and print; the complex64 rejection and translate/fail/complex64.go removed"
     deps: [T2, T3]
