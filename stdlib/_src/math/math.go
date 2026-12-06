@@ -21,6 +21,9 @@ const (
 	Ln10   = 2.30258509299404568401799145468436420760110148862877297603332790
 	Log10E = 1 / Ln10
 
+	MaxFloat32             = 0x1p127 * (1 + (1 - 0x1p-23))
+	SmallestNonzeroFloat32 = 0x1p-126 * 0x1p-23
+
 	MaxFloat64             = 0x1p1023 * (1 + (1 - 0x1p-52))
 	SmallestNonzeroFloat64 = 0x1p-1022 * 0x1p-52
 

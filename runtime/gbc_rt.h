@@ -853,29 +853,60 @@ static bool gbc_float_reads_as(const char *d, double a, int bits) {
 	return bits == 32 ? strtof(d, NULL) == (float)a : strtod(d, NULL) == a;
 }
 
+/* Adds one in the last digit of the %.*e form decimal in out */
+static void gbc_dec_inc(char *out, size_t size) {
+	char *e = strchr(out, 'e');
+	int exp = atoi(e + 1);
+	char *p = e - 1;
+	for (;; p--) {
+		if (*p == '.') continue;
+		if (*p != '9') { (*p)++; break; }
+		*p = '0';
+		if (p == out) { *p = '1'; exp++; break; }
+	}
+	snprintf(e, size - (size_t)(e - out), "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
+}
+
+/* Whether a (> 0) lies exactly halfway between two decimals of prec
+ * digits: its exact expansion has a 5 then only zeros after them */
+static bool gbc_float_tie(double a, int prec) {
+	static GBC_TLS char x[1200];
+	snprintf(x, sizeof x, "%.1100e", a);
+	int d = 0;
+	for (char *p = x; *p && *p != 'e'; p++) {
+		if (*p == '.') continue;
+		if (d == prec && *p != '5') return false;
+		if (d > prec && *p != '0') return false;
+		d++;
+	}
+	return d > prec;
+}
+
 /* Shortest decimal that reads back as a (finite, >= 0) at bits 64 or 32,
  * written in %.*e form ("1.25e-01") to out (size >= 32); returns its
- * number of digits. For each length, the correctly rounded decimal is
- * the closest; when it lies below a and does not read back (at a power
- * of two the gap below a is half the gap above), the next decimal up
- * may (docs/design/0056-float32.md decision 7). */
+ * number of digits; the digits Go's Dragonbox algorithm chooses
+ * (docs/design/0056-float32.md decision 7). For each length, the
+ * correctly rounded decimal (ties to even) is the closest; when it lies
+ * below a and does not read back (at a power of two the gap below a is
+ * half the gap above), the next decimal up may. At a normal power of two
+ * an exact tie rounds up (Dragonbox's y^(ru)), except at 2^-54 (bits 32)
+ * and 2^-25 (bits 64), where Go keeps the even digit. */
 static int gbc_float_digits(char *out, size_t size, double a, int bits) {
 	int maxp = bits == 32 ? 9 : 17;
+	int ex;
+	bool pow2 = a > 0 && frexp(a, &ex) == 0.5 && (bits == 32 ? a >= 0x1p-126 : a >= 0x1p-1022);
+	bool evenTie = a == (bits == 32 ? 0x1p-54 : 0x1p-25);
 	for (int prec = 1; prec <= maxp; prec++) {
 		snprintf(out, size, "%.*e", prec - 1, a);
-		if (gbc_float_reads_as(out, a, bits)) return prec;
-		if (strtod(out, NULL) >= a) continue;
-		/* the next decimal up: add one in the last digit */
-		char *e = strchr(out, 'e');
-		int exp = atoi(e + 1);
-		char *p = e - 1;
-		for (;; p--) {
-			if (*p == '.') continue;
-			if (*p != '9') { (*p)++; break; }
-			*p = '0';
-			if (p == out) { *p = '1'; exp++; break; }
+		if (gbc_float_reads_as(out, a, bits)) {
+			if (pow2 && !evenTie && strtod(out, NULL) < a && gbc_float_tie(a, prec)) {
+				gbc_dec_inc(out, size); /* the tie rounded down to even: Go rounds up */
+				if (!gbc_float_reads_as(out, a, bits)) snprintf(out, size, "%.*e", prec - 1, a);
+			}
+			return prec;
 		}
-		snprintf(e, size - (size_t)(e - out), "e%c%02d", exp < 0 ? '-' : '+', exp < 0 ? -exp : exp);
+		if (strtod(out, NULL) >= a) continue;
+		gbc_dec_inc(out, size); /* the next decimal up */
 		if (gbc_float_reads_as(out, a, bits)) return prec;
 	}
 	return maxp; /* not reached: maxp digits always read back */

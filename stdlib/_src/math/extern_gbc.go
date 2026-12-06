@@ -24,3 +24,5 @@ func Hypot(p, q float64) float64
 func Cbrt(x float64) float64
 func Float64bits(f float64) uint64
 func Float64frombits(b uint64) float64
+func Float32bits(f float32) uint32
+func Float32frombits(b uint32) float32
