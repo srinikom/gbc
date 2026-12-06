@@ -1,0 +1,26 @@
+plan: M63-shared-waitgroup
+tasks:
+  - id: T1
+    description: "sync.CountingWaitGroup (0060 decisions 1-3): a builtin type with Add(int)/Done()/Wait() through shared access, zero value and empty literal, Send and Sync, not Copy/cloneable/comparable/printable; IR builtins, codegen and runtime (one atomic word plus a waiter list; negative counter panics with Go's message; all waiters woken; reuse after Wait)"
+    deps: []
+    acceptance:
+      - "GBC-syntax run fixture: a pool struct with a CountingWaitGroup field behind arc, goroutines owning clones of the handle; a package-level CountingWaitGroup; several goroutines waiting at once; reuse after Wait; leak check; golden equals the equivalent Go program"
+      - "run fixture: a negative counter panics with 'sync: negative WaitGroup counter' (exit status 2), as Go"
+      - "fail fixtures: a go statement passing a borrow while a counting WaitGroup counts it, a goroutine literal capturing a reference, clone, wg.Go on a counting WaitGroup, unknown method; the scoped sync.WaitGroup keeps its Add/Done rejection; adversarial entries"
+      - "make sanitize and make tsan green on the run fixtures; go test ./internal/driver -run TestSched; go test of types, ir, borrow, codegen"
+    status: todo
+  - id: T2
+    description: "Translator (0060 decisions 4-6): package-level and field sync.WaitGroup become sync.CountingWaitGroup; *sync.WaitGroup becomes arc[sync.CountingWaitGroup] (a local whose address is taken becomes an arc handle); struct types with a WaitGroup field are shared through arc[T] (no lock, inferred, same in every package); go p.M(args) on such a handle becomes a goroutine literal owning a clone; directive conflicts and embedded WaitGroups rejected"
+    deps: [T1]
+    acceptance:
+      - "run fixtures (gocompat, output equals go run): worker pool with *sync.WaitGroup parameters; a package-level WaitGroup; a pool struct with a WaitGroup field started with go p.worker(); an errgroup-like group (mutex-guarded first error); a singleflight-like call waited on by several goroutines"
+      - "translate fail fixtures: an embedded WaitGroup, //gbc:shared sync on a type with a WaitGroup field, an unsynchronized field written through the handle (GBC's error), a go statement whose argument is a call; M61's local WaitGroup messages unchanged"
+      - "translate goldens (-emit-gbc) for the shapes; go test ./internal/translate; make sanitize and make tsan on the run fixtures"
+    status: todo
+  - id: T3
+    description: "Corpus re-run and docs: 0060 implemented; 0010, 0016 and 0043 decision 7 amended; docs/limitations.md, docs/gbc_vs_go.md, docs/gbc-syntax.md, docs/testing.md; docs/ecosystem.md and ecosystem/manifest.txt if blockers move"
+    deps: [T2]
+    acceptance:
+      - "make ecosystem (or the corpus run with -update-ecosystem) re-run; where errgroup and the semaphore tests moved recorded"
+      - "docs updated in the same commit; roadmap check green"
+    status: todo
