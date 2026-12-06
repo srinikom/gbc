@@ -1,6 +1,8 @@
 # Progress: M86-set-once-globals
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check green after the Wave 1 merge fixes (8408acb); plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation; design 0055 accepted (delegated). T1-T5 done (0055 implemented). Remaining for the coordinator: full make check, make sanitize/tsan across fixtures, make ecosystem on merge. Not closed out (planning session).
 
 ## Decisions  (append-only, one line each)
@@ -36,3 +38,4 @@
 - T3: init: initReason (no goroutines; same conditions for one variable), helper twins; init_helpers run (TSAN, sanitize), init_helpers and pkgs/fail/registry fail fixtures; M61 initmulti fail case adjusted (now translated).
 - T4: flag-bound package-level variables become flag handles when their only writes are &v in XxxVar calls; other writes rejected naming the binding; flag_globals run (TSAN, sanitize) and fail fixtures.
 - T5: corpus re-run (global-mutation errors 49 to 43: tomlv flags, yaml longTags/shortTags, x/text norm recompMap; tomlv to blocked:reflect), manifest rewritten; stdlib survey (crc32, crc64, mime, html, crypto) in docs/ecosystem.md; 0055 implemented; limitations updated.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

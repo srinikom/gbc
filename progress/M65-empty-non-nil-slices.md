@@ -1,6 +1,8 @@
 # Progress: M65-empty-non-nil-slices
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check green after the Wave 1 merge fixes (8408acb); plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation; design 0054 accepted (delegated); 0024 amended.
 - T1 done (runtime sentinel, codegen, translator nil for empty owned variadics; fixtures).
 - T2 done (json [] / {} decoding, RawMessage, bytes.Clone, xml; json/xml/reflect diff tests under sanitize).
@@ -36,3 +38,4 @@
 - T1: gbc_empty_slice/GBC_EMPTY in gbc_rt.h (gbc_free skips it, gbc_init mprotects its page), makeFn/empty literal/clone/vclone in codegen, translator nil for empty owned variadics; empty_slices (gocompat) and empty_slices_owned fixtures; run/fail/gocompat suites green; sanitize for the new fixtures.
 - T2: wMakeEmpty extern, decoder changes, RawMessage/bytes.Clone GBC twins, xml copyValue; empty_slices_json fixture; json godiff tests extended; sanitize of json/xml/reflect tests.
 - T3: whole run-fixture corpus under GBC_SANITIZE=1 green (753 s); tsan on 41 concurrency fixtures green; bench table (main + 2x M65, noisy) and interleaved A/B (within 4%) in docs/performance.md; 0054 implemented.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

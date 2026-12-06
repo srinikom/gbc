@@ -1,6 +1,8 @@
 # Progress: M88-float32-complex64
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check green after the Wave 1 merge fixes (8408acb); plan in plans/done/ with a retrospective.
+
 - T1-T6 done (2026-12-05): float32 and complex64 are GBC types with Go's semantics, from Go input and GBC syntax; fmt, strconv (bitSize 32), math, reflect, json, xml, cmp, math/rand use them; docs and stdcov updated; 0056 implemented.
 - Next: the coordinator's full `make check` on merge, then close-out (planning session).
 - Known limits (docs/limitations.md): a verb that does not fit a float (`%d`) formats the value instead of `%!d(float32=...)` (all types); print/println use Go's pre-1.25 float format; math/rand has no Float32; reflect has no Value.Complex.
@@ -40,4 +42,4 @@
 - T6: docs (limitations, gbc_vs_go, testing counts, 0014, 0023, 0038, 0053, 0056 implemented), stdcov, roadmap.
 - Bugs found, not fixed (outside scope): the translator types a comma-ok assertion result as ref[float64] (`g, ok := a.(float64); g*2` fails: "cannot use 2 (untyped int) as ref[float64]"); an untyped constant shift `1<<k` with a variable k is typed int by the translator. Under heavy load TestRunFixtures/time_timer_deadlock hit the 10-minute package timeout once (passes alone in 32 s).
 - Full make check not run here (coordinator, on merge).
-
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

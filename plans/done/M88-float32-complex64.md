@@ -1,8 +1,9 @@
 ---
 id: M88-float32-complex64
 title: float32 and complex64
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 54
 summary: float32 as a Copy type (C float) with conversions, constants, fmt, strconv and math's float32 functions, then complex64 over it
@@ -14,6 +15,15 @@ Queued 2026-12-05. **Decided by the human (2026-12-05):** queue
 `float32` and `complex64` (M69 shipped only `complex128` because GBC
 has no `float32`; plans/done/M69-complex-numbers.md). Planned and
 approved under the human's delegation on 2026-12-05.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose to queue float32 + complex64).
+- **Shipped (0056, 0053 amendment):** float32 as C `float` with no excess precision (`__FLT_EVAL_METHOD__ == 0` asserted, `-ffp-contract=off`), typed constants rounded to their type, overflow errors (T1); Go input and fuzz arguments (T2); fmt shortest float32 output, strconv bitSize 32, `math.Float32bits`/`frombits` (T3); reflect, json, xml, cmp, math/rand (T4); complex64 as `float _Complex` with Go's widened `*` and `/` (T5); docs and stdcov (T6).
+- **Results:** bit-for-bit differential tests against Go for arithmetic, conversions, fmt and strconv; `FuzzFloat32Strconv` 130 s clean; 1.5M shortest-format samples equal to Go.
+- **Surprises:** fixed two existing float64 bugs on the way (shortest formatting ties at powers of two; `min`/`max` with NaN and -0); typed float64 constants now rounded (a few accepted programs change output). The full check caught a libm `frexp` dependency in the formatter (TestNoGCDependencies): fixed in 8408acb.
+- **Follow-ups:** `print`/`println` float format; `math/rand.Float32`; `reflect.Value.Complex`; translator bugs found: comma-ok assertion result typed as `ref[float64]`, untyped constant shift `1<<k` typed as int.
+- Commits: `git log --grep '^M88'`.
 
 ## Goal
 Add `float32` as a Copy type mapped to C `float`: conversions (with

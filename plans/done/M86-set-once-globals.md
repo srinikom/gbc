@@ -1,8 +1,9 @@
 ---
 id: M86-set-once-globals
 title: Checked one-time initialization of package-level variables
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 55
 summary: Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected
@@ -16,6 +17,16 @@ variables written after initialization stay rejected, as in safe Rust
 and a checked one-time initialization, Rust's `OnceLock`, is queued.
 Planned and approved 2026-12-05 under the human's delegation (design
 [0055](../../docs/design/0055-set-once-globals.md), tasks below).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose "reject plain writes + checked set-once").
+- **Shipped (0055):** package-level variables initialized by a package-level `sync.Once` become initializers (T1); `sync.OnceFunc`/`OnceValue`/`OnceValues` at package level (T2); `init` writing globals directly or through helpers it calls, with no goroutines in `init` (T3); flag-bound globals (`flag.XxxVar(&v, ...)`) become flag handles (T4); corpus and stdlib re-measured (T5). Every other write stays rejected with a message naming the rule.
+- **Results:** corpus distinct global-mutation errors 49 -> 43 (tomlv now blocked:reflect; yaml's tag maps, x/text norm's recompMap accepted); stdlib survey: html 3 -> 2, crc32/crc64/mime/crypto unchanged (side-effecting once functions, address of a once table, a test hook, cross-package registries).
+- **Surprises:** a soundness hole that predates M86: goroutines started during package initialization race with later initializers (reproduced under TSAN). The human decided hold-until-main and init-only registries: queued as M90 (Wave 2).
+- **Follow-ups:** a set-once cell for struct fields and writes in main before its first go; `ops[k](x)` on a package-level map of funcs counted as a write (false rejection, blocks Masterminds/semver); once functions with side effects; addresses of once-initialized tables.
+- Merged at 68b661e; full check green after the Wave 1 fixes (8408acb).
+- Commits: `git log --grep '^M86'`.
 
 ## Goal
 Go builds many package-level tables once: `hash/crc32`'s
