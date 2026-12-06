@@ -1399,7 +1399,7 @@ func (b *builder) switchStmt(s *ast.SwitchStmt) {
 			if hasTag {
 				b.withTemps(e.End(), func() {
 					var y Operand
-					if types.IsString(tag.Type) {
+					if types.IsString(tag.Type) || types.IsAggregate(tag.Type) {
 						y = b.exprRead(e)
 					} else {
 						y = b.expr(e)

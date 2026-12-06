@@ -112,7 +112,16 @@ tasks:
       - "run fixture (gocompat): [32]byte arrays, a struct of int and an array field, nested structs, strings in structs, NaN elements, comparison through a reference, a switch on a struct value, == against a composite literal"
       - "fail fixture: structs holding a box, a slice, a map, an interface or a function compared with ==, with the new message; a type with Drop"
       - "make sanitize on the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types: == and != on arrays and structs in the map-key set (ComparableValue: Hashable aggregates without Drop; type parameters excluded); other aggregates get 'invalid operation: a == b (type T is not comparable: field f has type []int)' (NotComparableWhy names the field or element, nested, or 'T has a destructor'); switch on such a value follows the same rule. internal/ir: aggregate operands (and switch case values) are read in place (exprRead). internal/codegen binop: element-by-element comparison through the map-key equality gbc_meq_* (keyEq), on copies of the operands in a statement expression"
+      - "run fixture testdata/run/struct_equality.go (gocompat, .out from go run): [32]byte arrays (tlog Hash) and IsZero against Hash{}, a struct of int64 and an array field (Tree), nested structs and arrays of strings (module.Version in [2]Version), NaN fields and -0 elements, comparison through pointers (*a == *b), a switch on a struct value with composite literal cases, == and != against composite literals; TestRunFixtures/struct_equality, TestGoCompat/struct_equality PASS"
+      - "fail fixtures: testdata/gbcsyntax/fail/struct_equality.go (structs with a slice, a map, an owning closure, a type with Drop, a field of a Drop type, a switch on a non-comparable struct: each names the field/element), testdata/translate/fail/struct_equality.go (Go input: a struct with a pointer field (a GBC box), an array of structs with an interface field); TestGBCSyntaxFailFixtures, internal/translate TestTranslateFail PASS"
+      - "existing fixture testdata/gbcsyntax/fail/reflect_value_types.go: reflect.Type == reflect.Type is now accepted (a struct of two numbers, the same as Type.Equal), so its annotation was removed; Go input comparing reflect.Types translates (scratch: reflect.TypeOf(a) == reflect.TypeOf(b) prints true true); stdlib reflect comment and docs/limitations.md updated; the generics_types annotation (== on a type parameter) keeps its message"
+      - "make sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/(struct_equality|named_func_types|shift_context|assert_borrowed|clone_guarded_return|global_call_read|const_order)$|TestGBCSyntaxRunFixtures/named_owning_closure$' PASS"
+      - "go test ./internal/types ./internal/borrow ./internal/translate -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (two fixture failures found and fixed: generics_types (type parameters excluded), reflect_value_types (now accepted); rerun of TestGBCSyntax|TestFailFixtures ok); gofmt, go vet ok; full make check: coordinator, on merge"
   - id: T9
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem) and docs/ecosystem.md ('M89 re-run': classes before and after, packages moved); docs/limitations.md, docs/testing.md; 0063 Status: implemented"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8]

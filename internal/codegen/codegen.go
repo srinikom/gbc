@@ -1949,6 +1949,15 @@ func (f *fgen) binop(r *ir.BinOp) string {
 		}
 		return fmt.Sprintf("(%sgbc_err_eq(%s, %s, %s, %s))", neg, x, y, es, ws)
 	}
+	if types.IsAggregate(xt) && (r.Op == token.EQL || r.Op == token.NEQ) {
+		// element by element, as map keys (0063 decision 6)
+		neg := ""
+		if r.Op == token.NEQ {
+			neg = "!"
+		}
+		ct := f.ctype(xt)
+		return fmt.Sprintf("({ %s _eqa = %s, _eqb = %s; %s%s(&_eqa, &_eqb); })", ct, x, y, neg, f.keyEq(xt))
+	}
 	if types.IsString(xt) {
 		switch r.Op {
 		case token.ADD:

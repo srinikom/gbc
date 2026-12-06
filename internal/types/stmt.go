@@ -302,8 +302,12 @@ func (c *checker) stmt(s ast.Stmt) {
 			tag = c.expr(s.Tag, nil)
 			if c.isValue(s.Tag, tag) {
 				tag = c.defaultType(s.Tag, tag)
-				if tag.Type.Kind != Invalid && !Comparable(tag.Type) {
-					c.errorf(s.Tag.Pos(), diag.Type, "cannot switch on %s (type %s is not comparable)", exprStr(s.Tag), tag.Type)
+				if tag.Type.Kind != Invalid && !ComparableValue(tag.Type) {
+					if IsAggregate(tag.Type) {
+						c.errorf(s.Tag.Pos(), diag.Type, "cannot switch on %s (type %s is not comparable: %s)", exprStr(s.Tag), tag.Type, NotComparableWhy(tag.Type))
+					} else {
+						c.errorf(s.Tag.Pos(), diag.Type, "cannot switch on %s (type %s is not comparable)", exprStr(s.Tag), tag.Type)
+					}
 				}
 			}
 		}

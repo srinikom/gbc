@@ -865,7 +865,11 @@ func (c *checker) binaryHint(e *ast.BinaryExpr, hint *Type) TV {
 	case token.LAND, token.LOR:
 		ok = IsBoolean(t)
 	case token.EQL, token.NEQ:
-		ok = Comparable(t)
+		ok = ComparableValue(t)
+		if !ok && IsAggregate(t) {
+			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (type %s is not comparable: %s)", exprStr(e), t, NotComparableWhy(t))
+			return invalid
+		}
 	case token.LSS, token.LEQ, token.GTR, token.GEQ:
 		ok = IsOrdered(t)
 	case token.ADD:

@@ -32,7 +32,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   near poles and cancellations: `cmplx.Tan(π/2)` by 11 ulps); special
   values match. One source change: `expm1.go` types the constant of a
   non-constant shift (`uint64(0x20000000000000) >> uint(k)`), which
-  GBC's checker would otherwise give type `int`. `fmt`'s `%b`, `%x`,
+  GBC's checker gave type `int` before M89 (0063 decision 2). `fmt`'s `%b`, `%x`,
   `%X` format each part as `%g` (GBC's float formatting has no binary
   or hexadecimal forms, as for `float64`). `print`/`println` print
   complex and float values in Go's pre-1.25 format
@@ -196,7 +196,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   (Go cannot address a map element, so `maps.Values`/`All` stay GBC),
   a range over a generic map parameter pinned `ref` (`maps.Keys`) fails
   to translate ("invalid indirect of k"), and named function types
-  (`type Visitor func(...)`) have no GBC form; a named function used as a value both for a
+  (`type Visitor func(...)`) become owning closure types (M89, 0063
+  decision 7): a value of one has one owner (storing or passing the
+  same value twice, as a recursive walker passing its visitor on in a
+  loop does, is rejected), one stored in a map cannot be called (a map
+  lookup lends it shared), and methods on them are rejected
+  (`http.HandlerFunc`-style adapters); a named function used as a value both for a
   `func(mut)` parameter (or a `ref` position of a pointer) and elsewhere
   is rejected rather than adapted (it would get a copy)
   (`//gbc:result borrows` and
@@ -601,8 +606,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   as `Set`'s argument; `Set` from another `Value` copies, so it needs
   `//gbc:clone` or `-clone`; other shapes are reported. No `Addr`, `MapKeys` (use
   `MapRange`), `DeepEqual`, `Convert`, `Implements`, methods (`Method`,
-  `Call`, `NumMethod`) or type constructors. `reflect.Type` is not comparable with `==` (Go source
-  comparing types is reported). `reflect.ValueOf(p)` of a pointer
+  `Call`, `NumMethod`) or type constructors. `reflect.Type` compares with `==` as with `Equal` (M89, struct equality; Go source
+  comparing types translates). `reflect.ValueOf(p)` of a pointer
   reflects the pointee (an interface never holds a box, 0005), and
   error values reflect GBC's own error types. Through `rc`, `arc`,
   `cell`, mutexes, atomics and closures reflection sees an opaque value
@@ -934,6 +939,15 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`, inferred in Go input where the method value escapes, M57) likewise own their receiver (moved or copied; a Copy receiver bound by a pointer method is rejected when Go's sharing would show); method expressions (`T.M`) are unsupported.
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
+* Equality (M89, 0063 decision 6): `==`/`!=` on arrays and structs
+  only when every element and field is a boolean, number, string, or
+  such an array or struct, without `Drop`; structs holding pointers,
+  interfaces, slices, maps or closures do not compare (Go compares
+  pointers and interface values by identity; the error names the
+  field). Blank (`_`) fields take part in the comparison (Go skips
+  them). A comma-ok assertion on a borrowed interface (M89, 0063
+  decision 3) binds a borrow of the dynamic value: changing the result
+  (`n++`) is rejected where Go changes a copy.
 * Interfaces: any value boxes implicitly and the interface records that
   it holds a `T`, not a `*T` (M61, 0043), except a type parameter's value
   and a value that holds borrowed references; only

@@ -1188,6 +1188,61 @@ func Comparable(t *Type) bool {
 	return IsBasic(u) || IsUntyped(u)
 }
 
+// ComparableValue reports whether == and != are defined on values of
+// type t: booleans, numbers and strings, and arrays and structs of
+// those without Drop (the map-key set; docs/design/0063-translator-
+// corpus-gaps-2.md decision 6).
+func ComparableValue(t *Type) bool {
+	return Comparable(t) || IsAggregate(t) && Hashable(t)
+}
+
+// IsAggregate reports whether t's underlying type is an array or a
+// struct.
+func IsAggregate(t *Type) bool {
+	if t.Kind == Named && t.Name.Archetype {
+		return false // a type parameter
+	}
+	u := Under(t)
+	return u != nil && (u.Kind == Array || u.Kind == Struct)
+}
+
+// NotComparableWhy names the part of array or struct type t that is not
+// comparable: "field f has type []int", "element type map[K]V", "T has
+// a destructor"; "" when t is comparable.
+func NotComparableWhy(t *Type) string {
+	if t.Kind == Named && t.Name.HasDrop() {
+		return t.String() + " has a destructor"
+	}
+	u := Under(t)
+	switch {
+	case u == nil:
+		return ""
+	case u.Kind == Array:
+		if Hashable(u.Elem) {
+			return ""
+		}
+		if IsAggregate(u.Elem) {
+			if why := NotComparableWhy(u.Elem); why != "" {
+				return "element type " + u.Elem.String() + ": " + why
+			}
+		}
+		return "element type " + u.Elem.String()
+	case u.Kind == Struct:
+		for _, f := range u.Fields {
+			if Hashable(f.Type) {
+				continue
+			}
+			if IsAggregate(f.Type) {
+				if why := NotComparableWhy(f.Type); why != "" {
+					return "field " + f.Name + " (type " + f.Type.String() + "): " + why
+				}
+			}
+			return "field " + f.Name + " has type " + f.Type.String()
+		}
+	}
+	return ""
+}
+
 // Hashable reports whether t can be a map key: booleans, numbers, strings,
 // and arrays/structs of hashable types without Drop.
 func Hashable(t *Type) bool {
