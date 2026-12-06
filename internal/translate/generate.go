@@ -18,6 +18,7 @@ func (t *translator) generate() []*rendered {
 	}
 	t.handled = map[*ast.Ident]bool{}
 	t.tmp = 0
+	t.aliasTmp = 0
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
 	t.handledFlag = map[ast.Expr]bool{}
@@ -775,9 +776,13 @@ func (t *translator) genCall(call *ast.CallExpr) {
 		}
 	}
 	vs := t.variadicStart(call)
+	aliased := t.genRecvAlias(call, ms) // z.Add(z, x) (recvalias.go)
 	for i, a := range call.Args {
 		if i >= len(ms) || (vs >= 0 && i >= vs) {
 			break // variadic arguments: genVariadicCall
+		}
+		if aliased[i] {
+			continue
 		}
 		if call.Ellipsis.IsValid() && i == len(call.Args)-1 {
 			if b, ok := t.builtinName(call); ok && b == "append" {

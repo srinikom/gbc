@@ -541,6 +541,7 @@ type translator struct {
 	ed        []*editor
 	handled   map[*ast.Ident]bool
 	tmp       int
+	aliasTmp  int                       // gbcAliasN copies of arguments aliasing the receiver (recvalias.go)
 	boxes     map[int]map[string]string // generated helpers per file
 	outGuards map[outKey]string
 	errs      []Diag

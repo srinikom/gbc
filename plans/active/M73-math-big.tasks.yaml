@@ -9,7 +9,15 @@ tasks:
       - "fail fixture: index paths (xs[i].Add(xs[i], y)) and a global path stay borrow errors (category annotated)"
       - "GBC-syntax fail fixture: z.Add(z, x) is still rejected by the checker (the rule is the translator's)"
       - "go test ./internal/translate and the affected driver fixtures pass; full make check: coordinator, on merge"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "internal/translate/recvalias.go (genRecvAlias from genCall): testdata/run/recv_alias.go (gocompat): z.Add(z, x), z.Mul(z, z) (one copy passed twice), double(z) through a mut parameter, p.a.Add(&p.a, &p.b), s = s.add(s, s) on a //gbc:recv own nat, z.AddAbs(z.abs) (overlapping path), if and switch init statements, a return, z.Add(z, NewInt(5)); golden equal to go run's: TestRunFixtures/recv_alias and TestGoCompat/recv_alias PASS"
+      - "testdata/translate/fail/recv_alias.go: for post statement, else-if condition, size(z) running before the call, a struct with a channel (cannot be copied), each with 0070's message: TestTranslateFail/recv_alias PASS"
+      - "testdata/fail/recv_alias_index.go: xs[i].Add(&xs[i], y), xs[i].Add(&xs[j], y), v.xs[0].Add(&v.xs[1], y) stay borrow errors (category borrow): TestFailFixtures/recv_alias_index PASS. A global path cannot reach the call (GBC globals are read-only: 'modified after initialization')"
+      - "testdata/gbcsyntax/fail/recv_alias.go: z.Add(&*z, &*x) still 'cannot borrow *z as mutable because it is also borrowed as shared': TestGBCSyntaxFailFixtures/recv_alias PASS"
+      - "go test ./internal/translate: ok (355 s); go vet ./internal/translate, gofmt clean; go test ./internal/driver -run 'TestFailFixtures/recv_alias|TestGBCSyntaxFailFixtures/recv_alias|TestRunFixtures/recv_alias|TestGoCompat/recv_alias': ok. Translator-only (no codegen/runtime/stdlib change; stdlib sources have no receiver aliasing, TestLoweredCurrent re-run with T2). Full make check: coordinator, on merge"
   - id: T2
     description: "Translator: receiver-returning methods (every return is the pointer receiver or a receiver-returning call on it) are inferred, their result borrows the receiver; temporary receivers (new(T), &T{}, an owned *T call) are bound to a variable in x :=, var x =, x = and return (0070 decision 2), other borrowed-result methods (z or nil) to a hidden variable in definitions; summaries record RecvResult (version 4), the standard library's from the GBC source"
     deps: [T1]

@@ -174,6 +174,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   run-time panic past it); `s = s[lo:hi]` with `lo > 0` still copies
   the window.
 
+  An argument that is the call's receiver (`z.Add(z, x)`, M73, 0070
+  decision 1) is passed as a copy made before the statement: one
+  allocation per call, and a method that writes its receiver and then
+  reads the aliased argument expecting to see the write computes from
+  the old value (Go's result differs; math/big's methods do not rely on
+  it). Only a local variable or parameter and field selections from it
+  are recognised; through an index (`xs[i].Add(&xs[i], y)`) the call is
+  a borrow error. The copy is refused where it could miss an earlier
+  effect of the statement (a `for` post statement, an `else if`
+  condition, a call before it that mentions a variable): split the
+  statement.
+
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
     is rejected; the zero value (`var c chan int`) is a nil channel;

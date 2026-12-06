@@ -265,3 +265,22 @@ z.Add(z, x)                // cannot borrow *z as shared because it is also borr
   (an `append` argument, a composite literal element) could be bound
   the same way when the statement has no earlier effect; not done.
 * `fmt.Formatter`/`fmt.Scanner` support in GBC's `fmt`.
+
+## Implementation notes
+
+* T1 (decision 1): `internal/translate/recvalias.go`. `genCall` asks
+  `genRecvAlias` for the arguments lent `ref` or `view` whose place path
+  (`pathOf`: a local variable or parameter and field selections,
+  parentheses, `&` and `*` removed) overlaps the receiver's, when the
+  receiver is lent `mut` or moved (a non-Copy value receiver); each
+  place is copied once per call (`gbcAliasN := clone(*z)`, or
+  `clone(p)` for a slice or struct place) before the statement found
+  by `recvAliasStmt`, and the argument becomes `&gbcAliasN` or
+  `gbcAliasN[:]`. `earlierEffect` refuses the copy when a call to the
+  left of the aliasing call, or inside it, mentions a variable or a
+  function literal (conversions and builtins aside). Fixtures:
+  `testdata/run/recv_alias.go` (gocompat), `testdata/translate/fail/
+  recv_alias.go` (for post statement, else-if condition, an earlier
+  call, a type with a channel), `testdata/fail/recv_alias_index.go`
+  (index paths: borrow errors), `testdata/gbcsyntax/fail/
+  recv_alias.go` (GBC syntax unchanged).

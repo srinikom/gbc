@@ -1,0 +1,9 @@
+add [7]
+mul [49]
+double [98]
+shift [0 98]
+pair [11 22]
+nat [6 2]
+overlap [0 98]
+const arg [0 9 98] 2 3
+return 1 [8]
