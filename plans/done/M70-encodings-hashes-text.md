@@ -1,8 +1,9 @@
 ---
 id: M70-encodings-hashes-text
 title: Encodings, hashes and small text packages
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-05)
 priority: 61
 summary: encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages
@@ -28,6 +29,16 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 1
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv (T1); unicode/utf16, structs, container/heap, html (T2); encoding/binary without reflection, io.ByteReader (T3); base32, ascii85, pem (T4); encoding/csv as borrowing structs over the caller's reader and writer (T5); text/tabwriter, text/scanner (T6); mime, mime/quotedprintable (T7); hash/maphash (purego), io/ioutil (T8); encoding/binary reflection fallbacks through reflect.MutValue (T9); gocompat fixtures, start-up costs, docs, corpus (T10). Translator fixes on the way: type assertions used as values, named-slice truncation, type switch case variables.
+- **Results:** stdlib coverage 91/176 packages (62%); differential tests per package equal to Go; FuzzCRC, FuzzVarint and the csv target >= 60 s clean; html's entity maps add ~0.16 ms to start-up; sergi/go-diff moved blocked:pkg:html -> blocked:append-copy.
+- **Surprises:** T1-T4 were merged early (9c911ab) so M71 could use crc32/adler32; `ascii85.Encode` took ownership of its source (fixed: it borrows).
+- **Follow-ups:** tabwriter `Init`; text/scanner `Error` field; `ioutil.Discard` is not `io.Discard`; translator bugs (a library borrowing struct as a field of a `//gbc:borrows` struct, a borrowed interface field passed to an interface parameter, `//gbc:take` on nested guarded fields).
+- Full check and sanitize green on the merge (f831f34).
+- Commits: `git log --grep '^M70'`.
 
 ## Goal
 Small, value-oriented packages lowered from Go's source. Their blockers

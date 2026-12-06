@@ -1,6 +1,8 @@
 # Progress: M70-encodings-hashes-text
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (f831f34); plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
 - T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main 4a7ab8e (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable); T8 done (hash/maphash, io/ioutil, io.Discard/NopCloser); T9 done (encoding/binary reflection fallbacks); T10 done (gocompat fixtures, docs, start-up measurements, ecosystem re-run). All tasks done; the plan awaits close-out in a planning session (full make check by the coordinator on merge).
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
@@ -76,3 +78,4 @@
 - T9: encoding/binary reflection fallbacks for structs and arrays (MutValue setters); TestStdDifferentialBinaryReflect, sanitize.
 - T10: four gocompat fixtures, ascii85.Encode borrows src, docs (gbc_vs_go section 10, testing, performance), ecosystem re-run (go-diff past pkg:html).
 - Rebased T5-T10 onto main 95bc5c7 (M71 T1-T4, M72 close-out): package lists merged, docs combined, stdcov/roadmap regenerated; gbc_vs_go section 10 counts now 91/176, 62%. Verified: go vet ok; go test ./internal/translate ok (194 s); ./stdlib/... ok (TestLoweredCurrent, 135 s); driver set ok except TestRunFixtures/time_timer_deadlock/threads once under load (goroutine print order; passes -count=3 alone; not M70's). gofmt -l reports testdata/run/generic_func_infer.go, sched_migrate.go, shift_context.go, which are on main as committed (not M70's).
+- 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).
