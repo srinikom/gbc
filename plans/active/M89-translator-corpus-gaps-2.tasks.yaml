@@ -21,7 +21,15 @@ tasks:
       - "run fixture (gocompat): constants referring to later constants (also in iota blocks, typed and untyped, across files of a package), ErrorCode(iota) blocks with implicit repetition"
       - "fail fixture: a constant cycle (initialization cycle) and an undefined name, with stable messages"
       - "go test ./internal/types; the ulid cmd package no longer crashes (corpus or a copy of its getopt constants)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types/check.go: package-level constants checked through pkgConsts: every spec is pending (constSpec with its iota and implicit repetition), and ident (expr.go) checks a pending one on demand when a name is not yet declared; a spec reached while being checked is 'initialization cycle: constant X refers to itself'. resolveEarly resolves a defined type's underlying type on demand for typed constants and for conversions in constants (call.go conversion), any defined type now (constants it needs are checked on demand); a still unresolved type is an error, not a nil dereference"
+      - "run fixture testdata/run/const_order.go (gocompat, .out from go run): constants naming later ones (also across const blocks, strings, iota with a later constant), ErrorCode(iota) blocks with implicit repetition (pborman/getopt's shape), a defined type whose underlying type is another defined type declared later, array lengths from later constants; TestRunFixtures/const_order, TestGoCompat/const_order PASS"
+      - "fail fixture testdata/gbcsyntax/fail/const_order.go (GBC syntax: Go's own type check rejects these in Go input): a two-constant cycle, a self cycle, an undefined name; TestGBCSyntaxFailFixtures/const_order PASS"
+      - "the crash: const (A = E(iota); B) reproduced and fixed (scratch program); oklog/ulid/v2/cmd/ulid re-checked in the T9 corpus run"
+      - "go test ./internal/types ./internal/borrow ./internal/gosrc -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (427 s); gofmt, go vet ok; full make check: coordinator, on merge; docs/testing.md counts recounted in T9"
   - id: T3
     description: "0063 decision 2: an untyped constant left operand of a non-constant shift takes the type of its context (assignment target, conversion, typed operand of a binary expression), int otherwise"
     deps: []

@@ -347,7 +347,15 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 	if (t.Kind == Ref || t.Kind == MutRef) && !t.Raw {
 		return c.borrowConversion(e, a, x, t)
 	}
+	c.resolveEarly(t) // a conversion in a constant (0063 decision 1)
 	tu := Under(t)
+	if tu == nil {
+		// a defined type whose underlying type is not resolved yet
+		// (a constant converting to a type not defined by a
+		// predeclared type)
+		c.errorf(e.Pos(), diag.Unsupported, "a constant cannot convert to %s here: its underlying type is not known yet (declare it from a predeclared type)", t)
+		return invalid
+	}
 	if x.Mode == Constant && IsBasic(tu) && (IsNumeric(x.Type) && IsNumeric(tu) || IsString(x.Type) && IsString(tu) || IsBoolean(x.Type) && IsBoolean(tu)) {
 		v := x.Val
 		if IsInteger(tu) {

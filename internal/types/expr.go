@@ -210,6 +210,13 @@ func (c *checker) ident(e *ast.Ident) TV {
 		return TV{Mode: Variable, Type: v.Type}
 	}
 	o := c.scope.Lookup(e.Name)
+	if o == nil && c.pendingConsts[e.Name] != nil {
+		// a package-level constant declared later (0063 decision 1)
+		c.pendingConst(e)
+		if o = c.scope.Lookup(e.Name); o == nil {
+			return invalid // a cycle or an error in it, reported
+		}
+	}
 	if o == nil {
 		c.errorf(e.Pos(), diag.Type, "undefined: %s", e.Name)
 		return invalid

@@ -58,10 +58,13 @@ type checker struct {
 	switchDepth int
 	ids         *int // shared by the packages of a program
 	iotaStack   []int64
-	litCount    map[*Func]int
-	deferLit    *ast.FuncLit // literal of the defer statement being checked
-	inReturn    bool
-	blankFirst  bool // the first destination of the assignment being checked is _
+	// package-level constants not checked yet (pkgConsts, 0063
+	// decision 1)
+	pendingConsts map[string]*constSpec
+	litCount      map[*Func]int
+	deferLit      *ast.FuncLit // literal of the defer statement being checked
+	inReturn      bool
+	blankFirst    bool // the first destination of the assignment being checked is _
 
 	// lifetimes (docs/design/0008-lifetimes.md)
 	lifes         map[string]*Lifetime // lifetimes in scope
@@ -300,9 +303,7 @@ func (c *checker) checkPackage(files []*ast.File) {
 	}
 	funcs = plain
 	// 2. Constants (may be used in array lengths), package-level variables.
-	for _, d := range consts {
-		c.constDecl(d)
-	}
+	c.pkgConsts(consts)
 	c.declareGlobals(vars)
 	// 2b. Constraints of generic declarations.
 	c.resolveAllBounds()
@@ -438,7 +439,19 @@ func (c *checker) validateTypes(tns []*TypeName) {
 	}
 }
 
-func (c *checker) constDecl(d *ast.GenDecl) {
+// constSpec is one constant specification with the values and type it
+// declares (an implicit repetition takes the previous ones).
+type constSpec struct {
+	vs     *ast.ValueSpec
+	values []ast.Expr
+	typ    ast.Expr
+	iota   int
+	state  uint8 // 0 not checked, 1 being checked, 2 done
+}
+
+// constSpecs splits a const declaration into its specifications.
+func constSpecs(d *ast.GenDecl) []*constSpec {
+	var out []*constSpec
 	var last *ast.ValueSpec
 	for iota, s := range d.Specs {
 		vs := s.(*ast.ValueSpec)
@@ -448,28 +461,78 @@ func (c *checker) constDecl(d *ast.GenDecl) {
 		} else {
 			last = vs
 		}
-		_ = iota
+		out = append(out, &constSpec{vs: vs, values: values, typ: typ, iota: iota})
+	}
+	return out
+}
+
+func (c *checker) constDecl(d *ast.GenDecl) {
+	for _, cs := range constSpecs(d) {
+		c.constSpec(cs)
+	}
+}
+
+// pkgConsts checks the package-level constant declarations. Go declares
+// them in dependency order (0063 decision 1): a constant naming one
+// declared later checks that one first (ident, pendingConst).
+func (c *checker) pkgConsts(decls []*ast.GenDecl) {
+	var all []*constSpec
+	c.pendingConsts = map[string]*constSpec{}
+	for _, d := range decls {
+		for _, cs := range constSpecs(d) {
+			all = append(all, cs)
+			for _, n := range cs.vs.Names {
+				if n.Name != "_" && c.pendingConsts[n.Name] == nil {
+					c.pendingConsts[n.Name] = cs
+				}
+			}
+		}
+	}
+	for _, cs := range all {
+		c.constSpec(cs)
+	}
+	c.pendingConsts = nil
+}
+
+// pendingConst checks the package-level constant spec declaring id
+// when it has not been checked yet; a spec reached again while being
+// checked is an initialization cycle.
+func (c *checker) pendingConst(id *ast.Ident) {
+	cs := c.pendingConsts[id.Name]
+	switch cs.state {
+	case 1:
+		c.errorf(id.Pos(), diag.Type, "initialization cycle: constant %s refers to itself", id.Name)
+		cs.state = 2 // reported once
+	case 0:
+		save, saveIota := c.scope, c.iotaStack
+		c.scope, c.iotaStack = c.pkg, nil
+		c.constSpec(cs)
+		c.scope, c.iotaStack = save, saveIota
+	}
+}
+
+func (c *checker) constSpec(cs *constSpec) {
+	if cs.state != 0 {
+		return
+	}
+	cs.state = 1
+	defer func() { cs.state = 2 }()
+	vs, values, typ := cs.vs, cs.values, cs.typ
+	{
 		var t *Type
 		if typ != nil {
 			t = c.typ(typ)
-			// constants are declared before underlying types are
-			// resolved (array lengths may use them); a constant of a
-			// defined type (type Mode uint32; const P Mode = 7) needs
-			// its underlying type now. Type names are resolved on
-			// demand when defined by a predeclared type, whose
-			// resolution cannot depend on constants.
-			if t.Kind == Named && t.Name.Spec != nil && !t.Name.resolved {
-				if id, ok := t.Name.Spec.Type.(*ast.Ident); ok && c.pkg.Lookup(id.Name) == universe.Lookup(id.Name) {
-					c.resolveNamed(t.Name) // a predeclared underlying type
-				}
-			}
+			c.resolveEarly(t)
 		}
 		for i, name := range vs.Names {
 			if i >= len(values) {
 				c.errorf(name.Pos(), diag.Type, "missing init expr for const declaration")
 				break
 			}
-			tv := c.withIota(int64(iota), func() TV { return c.expr(values[i], t) })
+			tv := c.withIota(int64(cs.iota), func() TV { return c.expr(values[i], t) })
+			if cs.state == 2 {
+				return // a cycle, reported
+			}
 			if tv.Mode != Constant {
 				if tv.Type.Kind != Invalid { // else already reported
 					c.errorf(values[i].Pos(), diag.Type, "%s is not constant", exprStr(values[i]))
@@ -488,6 +551,19 @@ func (c *checker) constDecl(d *ast.GenDecl) {
 			}
 			c.info.Defs[name] = k
 		}
+	}
+}
+
+// resolveEarly resolves the underlying type of a defined type used by a
+// constant (a typed constant or a conversion in one): constants are
+// checked before the other underlying types are resolved (array lengths
+// may use them), so a constant of a defined type (type Mode uint32;
+// const P Mode = 7; const Q = Mode(iota)) resolves its type on demand.
+// A constant the type's definition needs is checked on demand too
+// (pendingConst).
+func (c *checker) resolveEarly(t *Type) {
+	if t != nil && t.Kind == Named && t.Name.Spec != nil && !t.Name.resolved && t.Name.Generic == nil {
+		c.resolveNamed(t.Name)
 	}
 }
 
