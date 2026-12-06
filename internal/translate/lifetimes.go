@@ -92,6 +92,11 @@ func (t *translator) planBorrowStructs() {
 						bs.fields[i] = mView
 					} else if _, isPtr := fty.(*types.Pointer); isPtr && t.isBox(fty) {
 						bs.fields[i] = mRef // a pointer to a value owned elsewhere
+					} else if isIfaceType(fty) && t.hasBorrowsDir(obj) {
+						// an interface the caller lends (csv.Reader's
+						// io.Reader, M70): ref[I, a] when a constructor
+						// stores its parameter; //gbc:borrows only
+						bs.fields[i] = mRef
 					}
 				}
 				if len(bs.fields) > 0 {

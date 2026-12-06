@@ -69,7 +69,14 @@ tasks:
       - "differential test against Go: quoting, LazyQuotes, Comma/Comment, FieldsPerRecord, TrimLeadingSpace, ReuseRecord, ParseError texts, FieldPos/InputOffset, Writer with UseCRLF"
       - "a fuzz target against Go's package (parse then write), run at least 60 s"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/encoding/csv is Go 1.26.2's reader.go and writer.go with the edits in their comments plus buffer.go: Reader and Writer are //gbc:borrows structs over the caller's io.Reader/io.Writer and buffer it themselves (readString as bufio.Reader.ReadString, a 4096-byte write buffer; a field of GBC's bufio borrowing struct inside a borrowing struct has no translation); Read always returns a new slice (ReuseRecord accepted); a non-quoted field is a view of the line; the write error is reported once by Error/WriteAll and the reader's error once. Translator: an interface field of a //gbc:borrows struct is a borrowing field (lifetimes.go, hoiststores.go: ref[io.Writer, a]); testdata/translate/borrows_iface.go + goldens and testdata/translate/fail/borrows_iface.go; 0040 updated. go test ./internal/translate -timeout 90m ok (455 s); go test ./stdlib/... ok (TestLoweredCurrent, 223 s)"
+      - "TestStdDifferentialCSV (internal/driver/stdlib_godiff_csv_test.go): output equal to Go's: 22 inputs (quoting, CRLF, multi-line, bare and extraneous quotes, comments, empty lines, UTF-8, trailing spaces) under four option sets (Comma/Comment, FieldsPerRecord 0/-1/2, LazyQuotes, TrimLeadingSpace, ReuseRecord): records, FieldPos, InputOffset, ParseError StartLine/Line/Column/Err and texts; ReadAll; invalid Comma; 10000-byte fields; OneByteReader, DataErrReader, TimeoutReader; Writer quoting, UseCRLF with ';', WriteAll, a 47 KB output, invalid delimiter; ParseError.Error/Unwrap. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (827 s)"
+      - "FuzzCSV (three Reader configurations and a Writer round trip per input): go test ./internal/driver -run '^$' -fuzz FuzzCSV -fuzztime 65s -parallel 4: PASS, 78894 execs, no difference"
+      - "make sanitize RUN='TestStdDifferentialCSV': ok. gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T6
     description: "text/tabwriter and text/scanner lowered from Go's source"
     deps: []

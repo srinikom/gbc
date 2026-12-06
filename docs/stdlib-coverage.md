@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 84 of Go's 176 public packages (79 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1440 of 2369 (61%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 82.
+* Packages: GBC provides 85 of Go's 176 public packages (80 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1452 of 2381 (61%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 81.
 
 ## Lowered packages
 
@@ -42,6 +42,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `encoding/base32` | 11 / 13 | 85% | 2 / 2 | 0 |
 | `encoding/base64` | 12 / 14 | 86% | 2 / 2 | 0 |
 | `encoding/binary` | 25 / 25 | 100% | 2 / 2 | 0 |
+| `encoding/csv` | 12 / 12 | 100% | 3 / 3 | 0 |
 | `encoding/hex` | 10 / 13 | 77% | 1 / 1 | 0 |
 | `encoding/json` | 31 / 36 | 86% | 12 / 16 | 0 |
 | `encoding/json/v2` | 4 / 31 | 13% | 0 / 8 | 0 |
@@ -122,7 +123,7 @@ Members of provided packages:
 
 ## Not provided
 
-82 packages:
+81 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/gzip`, `compress/zlib`
@@ -130,7 +131,7 @@ Members of provided packages:
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
-* `encoding/asn1`, `encoding/csv`, `encoding/gob`
+* `encoding/asn1`, `encoding/gob`
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
 * `hash/maphash`

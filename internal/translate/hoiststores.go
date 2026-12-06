@@ -273,6 +273,11 @@ func (t *translator) borrowFieldType(bs *borrowStruct, i int, m mode, ty types.T
 			return "mut[" + t.gbcType(u.Elem()) + ", " + life + "]"
 		}
 		return "ref[" + t.gbcType(u.Elem()) + ", " + life + "]"
+	case *types.Interface:
+		if m == mMut {
+			return "mut[" + t.gbcType(ty) + ", " + life + "]"
+		}
+		return "ref[" + t.gbcType(ty) + ", " + life + "]"
 	}
 	return t.gbcType(ty)
 }

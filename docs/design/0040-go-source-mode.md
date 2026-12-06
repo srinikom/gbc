@@ -1244,7 +1244,12 @@ directives), `testdata/translate/fail/result_borrows_bad.go`.
 
 `//gbc:borrows` on a struct type fixes what 0025 infers: the struct is a
 borrowing struct `S[a lifetime]`, and it is an error (at the directive)
-if no slice or pointer field ever stores borrowed data. Every rejection
+if no slice or pointer field ever stores borrowed data. Since M70 T5 an
+interface field of a `//gbc:borrows` struct is a borrowing field too:
+a constructor storing its interface parameter (`csv.NewReader(r
+io.Reader)`) makes the field `ref[io.Reader, a]` and the parameter
+`ref[io.Reader, a]`, as GBC's `bufio` writes by hand (without the
+directive, interface fields stay owned). Every rejection
 of 0025 decision 5 still applies, with one exception the directive
 adds: constructors. A function returning `S` or `*S` whose every
 return is an `S` literal (`return &Tokenizer{src: src}`) becomes

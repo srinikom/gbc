@@ -76,6 +76,7 @@ programs (and the M14 translator) map onto them directly.
 | `compress/bzip2` (M71) | Go 1.26.2's package lowered from its source, every exported name: the reader's state behind a mutex; `NewReader` (an interface result) owns its stream (0015 amendment of 2026-12-05) |
 | `compress/flate` (M71) | Go 1.26.2's API, every exported name, over a hand port of its implementation in the GBC-only `compress/internal/flatecore` (restructuring in its package comment and deflate.go): `NewReader`/`NewReaderDict` (interface results) own their stream; `Writer` borrows its writer (`Writer[a]`, GBC syntax in writer_gbc.go) and writes Go's bytes |
 | `encoding/base32`, `encoding/ascii85`, `encoding/pem` (M70) | Go 1.26.2's packages lowered from its source without `NewEncoder`/`NewDecoder` (stream wrappers returned as interfaces); `pem.Decode` copies its rest (docs/limitations.md) |
+| `encoding/csv` (M70) | Go 1.26.2's package lowered from its source: `Reader` and `Writer` are borrowing structs over the caller's `io.Reader`/`io.Writer` (`ref[io.Reader, a]`), buffering it themselves instead of holding a `bufio` value (docs/limitations.md) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
 `slices.Insert is not provided by GBC's package slices` for a package

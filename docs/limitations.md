@@ -720,6 +720,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   returns a sub-slice), and `pem.Encode` writes the same bytes as Go's
   but reports an error from any line's write (Go ignores errors while
   flushing the last line).
+  `encoding/csv` (T5): `Reader` and `Writer` borrow the caller's reader
+  and writer (`csv.NewReader(r)` keeps a borrow of `r`, as `bufio`) and
+  buffer them themselves. `ReuseRecord` is accepted but every `Read`
+  returns a new slice; a write error is reported once (`Error` or
+  `WriteAll`; Go's stays sticky), and a reader error is returned once,
+  then the reader is read again (as GBC's `bufio`).
 * Compression and archives (M71, lowered from Go 1.26.2's source;
   edits listed in each package comment; reader and writer shapes in
   0015's amendment of 2026-12-05): the readers and writers keep their

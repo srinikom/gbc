@@ -1,0 +1,8 @@
+GBC decisions:
+  borrows_iface.go:13: type lineWriter[a lifetime] struct { out ref[io.Writer, a]; buf []byte; lines int }
+  borrows_iface.go:19: func newLineWriter(w ref[io.Writer, a]) lineWriter[a]
+  borrows_iface.go:23: func (l mut[lineWriter[a]]) add(s ref[string])
+  borrows_iface.go:29: func (l mut[lineWriter[a]]) flush() error
+  borrows_iface.go:35: func main()
+
+ok: translates with no directives needed
