@@ -146,6 +146,56 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M89 re-run (translator corpus gaps, round 2, 2026-12-05)
+
+M89 classified the corpus's translator rejections on main 06f1de1
+(818 distinct package-code errors, 356 in tests; plan "Baseline") and
+fixed two classes and seven bugs (docs/design/0063): named function
+types become owning closure types (`type F *func(...)`), `==`/`!=` on
+structs and arrays of comparable fields, constants in any order (and
+the checker crash on `const (A = E(iota); B)` in `oklog/ulid/cmd/ulid`),
+untyped constants in non-constant shifts typed from their context,
+comma-ok assertions on a borrowed interface, `//gbc:clone` on a return
+of a guarded field, and calls of function values read from
+package-level containers. Full corpus run (`GBC_ECOSYSTEM=1`,
+diagnostics on) on main e0fba05 plus M89; `ecosystem/manifest.txt`
+updated to it. Error lines in the run's output, by class:
+
+| Class | Before | After |
+|---|---|---|
+| named function types (type definition, `&func` literal as `F`, `F` vs `nil`) | 65 | 1 (`time.Location` vs nil, not a function type) |
+| methods on a named function type (0063: rejected, unresolved) | 0 (hidden behind the above) | 34 |
+| struct/array `==` (`tlog.Hash`, `tlog.Tile`, `tlog.Tree`, `note.Signature`, `time.Time`) | 59 | 0 |
+| all error lines | 2363 | 2064 |
+
+No package became `ok`: every package the two classes blocked now
+stops at a blocker 0063 leaves open. Packages whose status changed:
+
+| Package | Before | After |
+|---|---|---|
+| `x/mod/sumdb/tlog` | `blocked:struct-equality` (own and tests) | `blocked:named-func-type`: `HashReaderFunc.ReadHashes`, a method on a function type |
+| `x/mod/sumdb` | `blocked:translate` (own and tests) | `blocked:named-func-type` (tlog's `HashReaderFunc`) |
+| `x/mod/gosumcheck` | `blocked:stdlib:flag.Usage` | `blocked:named-func-type` |
+| `spf13/pflag` | `blocked:translate` (own and tests) | `blocked:named-func-type`: `funcValue`, `boolfuncValue` (`flag.Value` implemented by function types) |
+| `cenkalti/backoff/v4` tests | `tests:blocked:translate` | `tests:blocked:named-func-type` (`Operation.withEmptyData`; the package's own status was already that kind) |
+| `gorilla/mux` tests | `tests:blocked:reflect` | `tests:blocked:named-func-type` (`MiddlewareFunc.Middleware`, `MatcherFunc.Match`) |
+| `Masterminds/semver/v3` | `blocked:global-mutation` | `blocked:translate`: `constraintOps` is now rejected by 0013's rule on function-typed globals (0063 decision 5), not as a write |
+| `oklog/ulid/v2/cmd/ulid` | `blocked:translate` (the checker crash) | `blocked:pkg:crypto/rand` |
+
+The named-function-type kind now means methods on such types (the
+`ecoKinds` pattern matches both messages). Other effects: `httprouter`'s
+`Handle` values translate (its blocker is now its tree's `*node`
+children borrowed as `ref`); `doublestar`'s options translate, and its
+walk callbacks of type `GlobWalkFunc` are rejected because a literal of
+a named function type is an owning closure and cannot capture the
+borrowed receiver (`g`) — Go code passing such callbacks down for the
+duration of a call needs a borrowing form of `F` (0063 "Unresolved
+questions": lending an `F` value). `BurntSushi/toml`'s lexer
+(`stateFn.String`) also declares methods on a function type
+(its status stays `reflect-setter`). The struct-equality kind is left
+with `go-difflib`'s `&a == &b` on two `ref[[]string]` (pointer
+identity, unchanged).
+
 ## M63 re-run (shared WaitGroups, 2026-12-05)
 
 M63 added `sync.CountingWaitGroup` (0060): a WaitGroup that is a struct

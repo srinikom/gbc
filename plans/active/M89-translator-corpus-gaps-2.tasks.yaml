@@ -128,4 +128,12 @@ tasks:
     acceptance:
       - "make ecosystem green against the rewritten manifest; per-class before/after table and packages moved in docs/ecosystem.md"
       - "0063 Status: implemented (M89); docs/limitations.md and docs/testing.md counts updated"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "rebased onto main e0fba05 (M85 T1-T3, M64/M87/M90 close-out); ROADMAP.md conflicts resolved by regenerating it"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -update-ecosystem (109 s) rewrote ecosystem/manifest.txt (10 status changes); check run against it with -v (103 s) PASS"
+      - "docs/ecosystem.md 'M89 re-run': error lines by class before/after (named function types 65 -> 1, the one left a time.Location nil comparison; methods on named function types 0 -> 34 in 5 packages; struct/array == 59 -> 0; all error lines 2363 -> 2064) and the packages whose status moved (tlog, sumdb, gosumcheck, pflag, backoff tests, mux tests, semver, ulid/cmd/ulid); no package became ok"
+      - "0063 Status: implemented (M89); docs/limitations.md (named function types, equality, comma-ok on borrowed interfaces, reflect.Type ==, shifts); docs/testing.md counts recounted (run 195, fail 98/437, gbcsyntax run 47, gbcsyntax fail 104/794)"
+      - "go test ./internal/types ./internal/borrow ./internal/translate ./internal/gosrc -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (259 s) on the rebased tree; gofmt, go vet ./internal/... ok; make roadmap; full make check: coordinator, on merge"

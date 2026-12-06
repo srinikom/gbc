@@ -1,6 +1,6 @@
 # 0063 — Translator corpus gaps, round 2
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M89; accepted under the human's delegation, 2026-12-05). Plan:
 M89-translator-corpus-gaps-2. Builds on 0043 (round 1, the method),
 0004 (closures, owning closures `*func(...)`), 0005 (interfaces), 0013
 (package-level variables), 0016 (translator), 0032 (shared-callable
@@ -251,9 +251,11 @@ its GBC type (as for owning closures in fields today).
   lookup lends its value shared and calling needs exclusive access;
   needs a mutable map lookup in GBC.
 * Lending an `F` value: a parameter of a named function type is owned,
-  so a recursive walker passing its visitor on in a loop moves it; a
-  `mut[F]` parameter mode for callees that only call and pass it on
-  would lend it instead.
+  so a recursive walker passing its visitor on in a loop moves it, and
+  a literal passed down for the duration of a call cannot capture
+  borrows (`doublestar`'s `GlobWalkFunc` callbacks capturing the
+  receiver); a borrowing form of `F` for callees that only call it and
+  pass it on would lend it instead.
 * `borrowing-struct` (218 errors): owns-and-borrows fields fixed by a
   `//gbc:clone` hint (`x/mod/modfile`'s `Line.Token`), linked nodes
   (`blackfriday.Node`, M74) and shared copy-on-write pointers

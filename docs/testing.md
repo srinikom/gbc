@@ -29,10 +29,13 @@ README.md §Testing and `make help`. Fixture conventions:
   itself (go/types reports it first for Go input), and the GBC loader's
   import-resolution errors. Every file starts with `//go:build gbc`
   and is compiled with `-lang=gbc` (`TestGBCSyntaxRunFixtures`,
-  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 46 run
-  programs (`counting_waitgroup` and `counting_waitgroup_negative` (M63: a counting WaitGroup in a field behind arc, at package level, many waiters, reuse after Wait, a negative counter panic), `reflect_mutvalue`, `reflect_mutvalue_panics`, `reflect_mutvalue_gbc` (M64 T1: reflect.MutValue setters, Drop and free counts, Go's panics, GBC-only refusals; the first two record the equivalent Go program), `nilable_refs` (M87 T1: nil-able receivers and parameters called on nil boxes, boxes, values and references; narrowing shapes, closures and goroutines capturing a tested reference, method values of a nil box, a recovered panic of an ordinary method), `init_goroutine_gbc` and `registry_gbc` (M90: goroutines started during initialization held until main; registries filled by init functions and initializers, read after main), `float32_gbc`, `complex64_gbc` (M88: float32 and complex64 arithmetic, constants, conversions, maps, interfaces, borrows), `iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
+  `TestGBCSyntaxFailFixtures`, `TestGBCSyntaxPkgFailFixtures`): 47 run
+  programs (`named_owning_closure` (M89: Go's assignability between `*func(...)` and a defined type, both ways, conversions, nil), `counting_waitgroup` and `counting_waitgroup_negative` (M63: a counting WaitGroup in a field behind arc, at package level, many waiters, reuse after Wait, a negative counter panic), `reflect_mutvalue`, `reflect_mutvalue_panics`, `reflect_mutvalue_gbc` (M64 T1: reflect.MutValue setters, Drop and free counts, Go's panics, GBC-only refusals; the first two record the equivalent Go program), `nilable_refs` (M87 T1: nil-able receivers and parameters called on nil boxes, boxes, values and references; narrowing shapes, closures and goroutines capturing a tested reference, method values of a nil box, a recovered panic of an ordinary method), `init_goroutine_gbc` and `registry_gbc` (M90: goroutines started during initialization held until main; registries filled by init functions and initializers, read after main), `float32_gbc`, `complex64_gbc` (M88: float32 and complex64 arithmetic, constants, conversions, maps, interfaces, borrows), `iface_lifes` (M68 T7: interface values carrying a lifetime, made from boxes and a lifetime-free value, assertions, a parameter and a field; early exit, panic), `borrow_boxes` (M68 T6: boxes of borrowing structs as local, moved, parameter and field; early exit, panic), `maybe_fields` (M68 T4: maybe-owned fields in both states, early exit, panic), `panic_mapkey`, `per_field_lifetimes` (M55), `borrow_conversion` (M57), `sync_funcs` (M58, thread-safe function values), `json_decode_gbc` (M42 T5: what json may not create or write); since M53 T6 wave 2a the `*_gbc` twins and
   23 fixtures whose subject no directive expresses, listed in 0040
-  "Fixtures in Go"), 99 fail programs with 778 annotations (M85:
+  "Fixtures in Go"), 104 fail programs with 794 annotations (M89:
+  `const_order`, `shift_context`, `named_owning_closure`,
+  `named_owning_closure_call`, `struct_equality`; `reflect_value_types`
+  lost its `==` annotation (reflect.Type compares now); M85:
   `out_of_scope_import`, a package rejected by design next to unsafe
   and cgo; M63:
   `counting_waitgroup_types` and `counting_waitgroup_move`, goroutines
@@ -76,7 +79,10 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 188 programs (M85 added `gc_stubs` (gocompat:
+* `testdata/run/` — 195 programs (M89 added `const_order`,
+  `shift_context`, `assert_borrowed`, `clone_guarded_return`,
+  `global_call_read`, `named_func_types` and `struct_equality`, all
+  gocompat; M85 added `gc_stubs` (gocompat:
   `runtime.GC`, `debug.FreeOSMemory`, `crypto/fips140`) and `gc_percent`
   (`debug.SetGCPercent`'s -1, not gocompat); M63 added `counting_wg_pointer` and
   `counting_wg_fields` (gocompat: WaitGroups passed by pointer, at package
@@ -460,8 +466,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 95 programs in Go, 433 `// ERROR category "message"`
-  annotations (M85 added `out_of_scope_packages` (ten packages rejected
+* `testdata/fail/` — 98 programs in Go, 437 `// ERROR category "message"`
+  annotations (M89 added `assert_borrowed`, `assert_borrowed_copy` and
+  `clone_guarded_return`, 4 annotations; M85 added `out_of_scope_packages` (ten packages rejected
   by design, blank imports included) and `out_of_scope_runtime`
   (`runtime.SetFinalizer`, `AddCleanup`, `KeepAlive`), 13 annotations; recounted after merging M64 and M87, 2026-12-05:
   `reflect_setters_alias` (M64 T2: two settable Values of one variable,
