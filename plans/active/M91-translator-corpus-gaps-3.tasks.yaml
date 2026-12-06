@@ -77,7 +77,16 @@ tasks:
     acceptance:
       - "run fixture (gocompat): Clone returning &digest{s: d.s} under //gbc:guards; //gbc:take on return r.s.err"
       - "fail fixture: the nested field return without //gbc:take keeps its error and hint"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "translate/mutex.go: a guarded field moved into the mutex's struct in a composite literal is moved as a copy of its source range (editor.insertCopy + moveOut), so the guard edits inside it (d.s -> _g.s) move with it; edit.go: non-owning copies skip moved-out edits"
+      - "translate/repair.go guardedPlace: a field nested in a guarded field (r.s.rerr, GBC _g.s.rerr) matches the diagnostic's place, so //gbc:take on 'return r.s.rerr' is honoured"
+      - "run fixture testdata/run/guards_literal.go (gocompat): Clone returning &digest{s: d.s} under //gbc:guards and //gbc:take on return r.s.rerr; PASS; GBC_SANITIZE=1 ok"
+      - "fail fixture testdata/fail/guards_literal.go: the nested return without //gbc:take keeps 'cannot move out of r.s.rerr, which is behind a lock guard (//gbc:take ...)' and its //gbc:clone hint; PASS"
+      - "stdlib packages with //gbc:guards re-lowered (math/rand, math/rand/v2, strings, mime/quotedprintable, compress/lzw, flag, mime, compress/gzip): no _src change"
+      - "go test ./internal/translate ./internal/types ./internal/borrow -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (455 s); gofmt, go vet ./..., roadmap check ok; full make check: coordinator, on merge"
   - id: T7
     description: "0066 decision 8: a borrowed interface field passed to an interface parameter is passed as the borrow; a library borrowing struct (*bufio.Reader) field of a //gbc:borrows struct takes its lifetime; *p of a library pointer parameter or borrowing type is one dereference; a []*T literal of a library pointer type is typed as boxes"
     deps: []

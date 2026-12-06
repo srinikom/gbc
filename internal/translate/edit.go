@@ -328,7 +328,7 @@ func (e *editor) apply() *rendered {
 			}
 		} else {
 			for _, y := range es {
-				if !y.copy && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
+				if !y.copy && !y.moved && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
 					inner = append(inner, y)
 				}
 			}

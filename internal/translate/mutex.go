@@ -780,14 +780,14 @@ func (t *translator) genMutexStruct(p *mutexPlan, fi int) {
 		if !ok || nt.Obj() != p.strct {
 			return true
 		}
-		moved := map[*mutexPlan][]string{}
+		moved := map[*mutexPlan][]ast.Expr{}
 		for _, el := range cl.Elts {
 			if _, ok := el.(*ast.KeyValueExpr); !ok {
 				t.errorf(cl.Pos(), "use field names in this %s literal (its guarded fields move into %s)", p.strct.Name(), p.tname)
 				return true
 			}
 			if q := planOf(el); q != nil {
-				moved[q] = append(moved[q], t.srcOf(el))
+				moved[q] = append(moved[q], el)
 			}
 		}
 		if len(moved) == 0 {
@@ -804,25 +804,39 @@ func (t *translator) genMutexStruct(p *mutexPlan, fi int) {
 			for _, e2 := range cl.Elts[i+1:] {
 				laterKept = laterKept || planOf(e2) == nil
 			}
+			// the element moves (its own edits move with it: a guarded
+			// field read in it, 0066 decision 8); the separators go
+			ed := t.ed[fi]
 			switch {
 			case laterKept:
-				t.replaceRange(el.Pos(), cl.Elts[i+1].Pos(), "")
+				ed.moveOut(t.off(el.Pos()), t.off(el.End()))
+				t.replaceRange(el.End(), cl.Elts[i+1].Pos(), "")
 			case i > 0:
-				t.replaceRange(cl.Elts[i-1].End(), el.End(), "")
+				t.replaceRange(cl.Elts[i-1].End(), el.Pos(), "")
+				ed.moveOut(t.off(el.Pos()), t.off(el.End()))
 			default:
-				t.replaceRange(cl.Lbrace+1, el.End(), "")
+				t.replaceRange(cl.Lbrace+1, el.Pos(), "")
+				ed.moveOut(t.off(el.Pos()), t.off(el.End()))
 			}
 		}
-		var kvs []string
-		for _, q := range plans {
-			if len(moved[q]) > 0 {
-				kvs = append(kvs, fmt.Sprintf("%s: %s(%s{%s})", q.mu.Name(), t.mutexWord(q), q.tname, strings.Join(moved[q], ", ")))
-			}
-		}
+		at := cl.Lbrace + 1
+		sep := ""
 		if lastKept != nil {
-			t.insertAt(lastKept.End(), ", "+strings.Join(kvs, ", "))
-		} else {
-			t.insertAt(cl.Lbrace+1, strings.Join(kvs, ", "))
+			at, sep = lastKept.End(), ", "
+		}
+		for _, q := range plans {
+			els := moved[q]
+			for k, el := range els {
+				pre, post := ", ", ""
+				if k == 0 {
+					pre = sep + fmt.Sprintf("%s: %s(%s{", q.mu.Name(), t.mutexWord(q), q.tname)
+				}
+				if k == len(els)-1 {
+					post = "})"
+				}
+				t.ed[fi].insertCopy(t.off(at), pre, t.off(el.Pos()), t.off(el.End()), post)
+				sep = ", "
+			}
 		}
 		return true
 	})

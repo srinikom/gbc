@@ -3,13 +3,17 @@
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-06 under the human's delegation (0066, tasks T1-T11).
 - **T1 committed** (re-slicing up to capacity, `M91-translator-corpus-gaps-3/T1`): the coordinator can merge it early for M73. `nat.make`'s `return z[:n]` and `z = z[:n]` translate for plain element types; stdlib re-lowered (20 files).
-- Next: T2 (exact-clone appends; drafted), T3 (deferred method at exit; drafted).
+- T2 (exact-clone appends), T3 (deferred method at exit), T5 (nil views), T6 (guards in literals, nested //gbc:take) committed.
+- Next: T4 (library members: slices.Clone, filepath.Walk, errors.ErrUnsupported (checker-built errors package), io.MultiWriter, io.WriteString, bufio.Reader.WriteTo, io.ReadAll growth; ioutil.Discard already exists), then T7-T10, T11 (corpus re-run, stdcov).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).
 - 2026-12-06 (planning, the human's rule): re-slicing up to capacity is an in-place resize of an owned slice (`s = s[:hi]`, `return s[:hi]` of an owned variable) for element types that own nothing; new slots zeroed; views stay bounded by the length (zeroing through a shared view would be a write); owning element types keep their rejection (0066 decision 1).
 - 2026-12-06 (planning, delegated): `append(dst, src...)` clones elements only where the clone is exact (strings and structs/arrays of strings and Copy values), as the repair loop already does for reflect arguments (0066 decision 2).
 - 2026-12-06 (T1): only a receiver, or a parameter whose capacity is used, is made owned by a returned `v[:hi]` (a parameter only re-sliced, `tail(xs) = xs[1:]`, stays a borrowed view: translate/refs.go regression); a resize needs the same place on both sides and low bound absent or literal 0; the GBC-syntax error for owning elements is unchanged (the translator's clone repair keys on it).
+
+- 2026-12-06 (T3): the dirhash 'range over z.File' failure was the deferred z.Close() borrowing z until exit, not the range; fixed there (deferMethodAtExit) under T3's acceptance.
+- 2026-12-06 (T6): guarded fields moved into the mutex's struct in a literal move as copies of their source range (editor.insertCopy + moveOut), so the guard rewrites inside them move too.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -28,3 +32,6 @@
 
 ### Session: 2026-12-06, implementation (T1)
 - T1: in-place resize (types, ir, codegen, runtime panic message), translator modes for returned re-slices; run/fail fixtures; stdlib re-lowered (20 min under load); driver std differential + run + gocompat ok (29 min). The M71 flatecore workaround (deflateFast.prev refilled by append) can now be reverted; left as is.
+
+### Session: 2026-12-06, implementation (T2, T3, T5, T6)
+- T2, T3, T5, T6 implemented with run/fail fixtures; stdlib re-lowered (no change); translate, types, borrow tests ok; driver fail/gbcsyntax/run/gocompat/pkgs ok (455 s); sanitize on the four new run fixtures ok.

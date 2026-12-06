@@ -471,11 +471,25 @@ func (t *translator) guardedPlace(e ast.Expr, name string) bool {
 		return false
 	}
 	fv, _ := t.info.Uses[se.Sel].(*types.Var)
-	if fv == nil || t.guardedBy[fv] == nil {
-		return false
+	if fv != nil && t.guardedBy[fv] != nil {
+		i := strings.LastIndex(name, ".")
+		return i > 0 && name[i+1:] == se.Sel.Name
 	}
-	i := strings.LastIndex(name, ".")
-	return i > 0 && name[i+1:] == se.Sel.Name
+	// a field nested in a guarded field (r.s.rerr with r.s guarded,
+	// GBC's _g.s.rerr; 0066 decision 8): the paths below the root agree
+	for x := ast.Expr(se); ; {
+		xs, ok := unparen(x).(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if v, _ := t.info.Uses[xs.Sel].(*types.Var); v != nil && t.guardedBy[v] != nil {
+			break
+		}
+		x = xs.X
+	}
+	src := t.srcOf(e)
+	i, j := strings.Index(src, "."), strings.Index(name, ".")
+	return i > 0 && j > 0 && src[i:] == name[j:]
 }
 
 // spreadArgAt returns the spread argument src of append(dst, src...)
