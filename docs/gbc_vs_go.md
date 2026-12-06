@@ -909,7 +909,11 @@ read is lent, a result is owned).
   writer's bytes reach the stream at the next part or `Close`; no
   `textproto` `DotWriter`; netip zones are interned for the life of
   the program; `smtp` has no TLS (`SendMail` fails when the server
-  offers STARTTLS); see docs/limitations.md.
+  offers STARTTLS). `net/http` gained cookies, `CookieJar`,
+  `RoundTripper`, `ReadRequest`/`ReadResponse`, `Request.Write`/
+  `Response.Write`, `WithContext`/`Clone` (the body moves to the copy),
+  multipart forms (`MultipartReader` borrows the request),
+  `MaxBytesReader` and a no-op `Flusher`; see docs/limitations.md.
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
   (`0024-go-compat-gaps.md`). `%#v` prints nested boxes as

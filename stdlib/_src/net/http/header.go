@@ -52,8 +52,8 @@ func (h ref[Header] /*gbc:value*/) Values(key ref[string]) []string {
 		return nil
 	}
 	out := make([]string, 0, len(v))
-	for _i := range *v {
-		s := clone((*v)[_i])
+	for _i4 := range *v {
+		s := clone((*v)[_i4])
 		out = append(out, s)
 	}
 	return out
@@ -83,8 +83,8 @@ func (h ref[Header] /*gbc:value*/) Clone() Header {
 	h2 := make(Header, len(h))
 	for k, vv := range *h {
 		vv2 := make([]string, 0, len(vv))
-		for _i2 := range *vv {
-			s := clone((*vv)[_i2])
+		for _i5 := range *vv {
+			s := clone((*vv)[_i5])
 			vv2 = append(vv2, s)
 		}
 		h2[clone(*k)] = vv2
@@ -107,14 +107,14 @@ func (h ref[Header] /*gbc:value*/) sortedKeys() []string {
 // removed (Go's Header.Write), skipping the keys in skip.
 func appendHeader(b []byte, h ref[Header], skip view[string]) []byte {
 	keys := h.sortedKeys()
-	for _i3 := range keys {
-		k := &keys[_i3]
+	for _i6 := range keys {
+		k := &keys[_i6]
 		if contains(skip, k) {
 			continue
 		}
 		vv := &h[(*k)]
-		for _i4 := range *vv {
-			v := &(*vv)[_i4]
+		for _i7 := range *vv {
+			v := &(*vv)[_i7]
 			s := strings.ReplaceAll(v, &"\r", &" ")
 			s = strings.ReplaceAll(&s, &"\n", &" ")
 			s = strings.TrimSpace(&s)

@@ -350,3 +350,56 @@ no deadlines; no network poller (a thread per blocked connection).
   (context, which this design did not list) returns
   `context.Background()`: GBC's server never cancels a request. A
   requests-per-second benchmark is in docs/performance.md.
+
+## Amendment (M75 T6, 2026-12-06): members for the helper packages
+
+Accepted under the human's delegation with docs/design/0069-net-extras.md
+(decision 5). `net/http` gains, in Go's shapes and mostly Go's code:
+
+* **Cookies** (`cookie.go`, Go's): `Cookie`, `SameSite`, `ParseCookie`,
+  `ParseSetCookie`, `Cookie.String`/`Valid`, `SetCookie` (in
+  `server_gbc.go`: it takes the borrowed `ResponseWriter`),
+  `Request.Cookie`/`Cookies`/`CookiesNamed`/`AddCookie`,
+  `Response.Cookies`, `ErrNoCookie`. GODEBUG `httpcookiemaxnum` is not
+  read (Go's default limit of 3000 applies). `*Cookie` stays a box in
+  user code (translator `stdBoxed`).
+* **Client hooks**: `CookieJar` and `Client.Jar` (the jar's cookies are
+  added before the request is sent and the response's cookies stored
+  after it, as Go's `send`), `RoundTripper`, `Client.Transport`,
+  `Transport` (no fields; one connection per request, decision 11) and
+  `DefaultTransport`. `RoundTrip` borrows the request.
+* **Wire format**: `ReadRequest` and `ReadResponse` read from a
+  `*bufio.Reader` without reading past the message (the rest stays in
+  the reader, so pipelined messages can be read in turn); the body is
+  read into memory, and an error inside the body (a short body, a bad
+  chunk) is returned by the body's `Read` after the bytes that arrived,
+  as Go's lazily read body does (the client's responses get the same).
+  `ReadRequest` keeps Go's error texts and drops `Host` from the header.
+  `ReadResponse`'s request must not be nil (a borrowed `*Request`;
+  `Response` has no `Request` field). `Request.Write` writes Go's bytes
+  (request line, `Host`, `User-Agent`, `Connection: close` when `Close`,
+  `Content-Length`, the header sorted, the body); the client now writes
+  the same (`User-Agent` right after `Host`, as Go's transport).
+  `Response.Write` writes Go's bytes for a body of known length, for an
+  unknown one (`ContentLength` -1, or 0 with a non-empty body: Go's
+  probe) and for a length mismatch (Go's error after the bytes).
+  `Request.Trailer`/`Response.Trailer` hold a chunked body's trailer
+  (before M75 the trailer was added to the header). `Response.ProtoAtLeast`.
+* **Requests**: `Request.WithContext`/`Clone` copy the request (header,
+  URL, forms) with the new context; the body moves to the copy (Go
+  shares the reader: GBC's original reads as empty afterwards), and
+  `Context` returns that context. `ParseMultipartForm`, `FormFile`
+  (returns a copy of the form's `*FileHeader`), `MultipartForm`,
+  `MultipartReader` (GBC syntax: the `multipart.Reader` borrows the
+  request), `ErrNotMultipart`/`ErrMissingBoundary` (`errors.New`
+  sentinels instead of `*ProtocolError`, so they keep their identity),
+  `ErrMissingFile`, `ProtocolError`; `FormValue`/`PostFormValue` parse
+  multipart forms as Go's do. Files stay in memory (0069 decision 4).
+* **Server helpers**: `MaxBytesReader` (the writer is borrowed for the
+  call and not kept; GBC's server already answers from a buffered
+  response), `MaxBytesError`, `Flusher` (`response.Flush` does nothing:
+  the response is sent when the handler returns, decision 7).
+
+Not added: connection reuse, request cancellation and timeouts (0069
+decision 9), `Transport`'s fields, `Request.Response`, declared
+trailers (`Trailer` header keys before the body).

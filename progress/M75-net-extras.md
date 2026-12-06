@@ -3,8 +3,8 @@
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
-(net/mail), T4 (mime/multipart) and T5 (textproto.Conn, net/smtp)
-done; T6 (net/http additions) next.
+(net/mail), T4 (mime/multipart), T5 (textproto.Conn, net/smtp) and T6
+(net/http additions, 0050 amendment) done; T7 (httptest) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -24,9 +24,14 @@ done; T6 (net/http additions) next.
 - 2026-12-06 (T5): textproto.Conn owns its connection and the bytes read ahead: each read builds a bufio.Reader over a source that returns the read-ahead bytes and then borrows the connection for the call, and keeps what that reader buffered (no self-referential struct). It has the Reader/Writer/Pipeline methods, not Go's R and W fields.
 - 2026-12-06 (T5): smtp.Client is arc[mutex[client]] shared with the Data writer, which dot-encodes into a buffer and sends at Close; no TLS (SendMail errors when STARTTLS is offered); io gains ReadWriter and ReadWriteCloser.
 - 2026-12-06 (T1): translator: outermostPlaceAt skips a composite literal's type name (T{f: g}, g moved out of a package-level variable, was repaired to clone(T){f: g}); the diagnostic now names the variable.
+- 2026-12-06 (T6): net/http's connReader reads through a func(n int) ([]byte, error) (bufio.Reader's Read is a mutating method, so it is not an io.Reader in GBC); ReadRequest/ReadResponse read without passing the message's end; a body cut short (or a bad chunk) is returned with the request/response and its Read returns the bytes then the error, as Go's lazy body; the client's responses do the same.
+- 2026-12-06 (T6): Request.WithContext/Clone copy header, URL and forms and move the body to the copy (Go shares them); Request.ctx holds the context; ReadResponse's req must be non-nil (a borrowed *Request); ErrNotMultipart/ErrMissingBoundary are errors.New sentinels (a *ProtocolError package variable cannot be returned without moving it); CookieJar.SetCookies borrows its cookies (view); FormFile returns a copy of the *FileHeader.
+- 2026-12-06 (T6): trailers of chunked bodies go to Request.Trailer/Response.Trailer (before, the server and client added them to the header); Response.Write and Request.Write follow Go's transferWriter (length probe, Connection: close, mismatch error; User-Agent after Host).
+- 2026-12-06 (T6): translator: funcKey (internal/translate/twins.go) keyed a ref[T, nil] receiver (M87) as "ref.M" in the std summaries; fixed (first std package with a nil-able receiver: Cookie.String/Valid); TestStdSummaries covers it.
+- 2026-12-06 (T6): scripts/stdcov's recvName counts ref[T, nil] receivers (M87 nil-able receivers were not counted: Cookie.String/Valid); small tooling fix in the T6 commit with TestRecvName cases.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none)
+- 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
 ## Plan change requests
 - 2026-12-06 (T1): the plan's Decided section says netip stores the zone as an owned string; T1 interns zones instead (Decisions above, 0069 decision 1 updated). Request: update the plan text to match.
@@ -42,3 +47,4 @@ done; T6 (net/http additions) next.
 - 2026-12-06 (T3): net/mail lowered from Go's source; differential test equal to Go's.
 - 2026-12-06 (T4): mime/multipart lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); differential test, fuzz (found and fixed a ReadForm error case), fail fixture; 0069's rejected example corrected.
 - 2026-12-06 (T5): textproto.Conn and net/smtp; loopback differential test equal to Go's, sanitize and tsan. Translator bug found, not fixed (outside this plan): a Go function returning &wg (a *sync.WaitGroup it declared) made the translator print GBC that does not parse ("expected '==', found '='"); the SMTP test avoids it.
+- 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (c35133a1) and stdcov's nil-able receivers.

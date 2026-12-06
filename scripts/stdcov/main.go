@@ -266,7 +266,12 @@ func recvName(e ast.Expr) string {
 				e = x.X
 			}
 		case *ast.IndexListExpr:
-			e = x.X
+			// ref[T, nil] (a nil-able receiver, M87) or T[K, V]
+			if id, ok := x.X.(*ast.Ident); ok && (id.Name == "ref" || id.Name == "mut" || id.Name == "own") {
+				e = x.Indices[0]
+			} else {
+				e = x.X
+			}
 		case *ast.ParenExpr:
 			e = x.X
 		case *ast.Ident:

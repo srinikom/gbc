@@ -147,8 +147,8 @@ func parsePattern(pattern ref[string]) (string, string, string) {
 	p := clone(*pattern)
 	if i := strings.IndexAny(pattern, &" \t"); i >= 0 {
 		method = (*pattern)[:i]
-		_t2 := (*pattern)[i+1:]
-		p = strings.TrimLeft(&_t2, &" \t")
+		_t10 := (*pattern)[i+1:]
+		p = strings.TrimLeft(&_t10, &" \t")
 		if !validMethod(&method) {
 			return "", "", "invalid method " + strconv.Quote(&method)
 		}
@@ -187,11 +187,11 @@ func sortStrings(s mutview[string]) { sort.Strings(s) }
 // hasToken reports whether token is one of the comma-separated values
 // of v, ignoring case.
 func hasToken(v ref[string], token ref[string]) bool {
-	_t3 := strings.Split(v, &",")
-	for _i5 := range _t3 {
-		t := &_t3[_i5]
-		_t4 := strings.TrimSpace(t)
-		if strings.EqualFold(&_t4, token) {
+	_t11 := strings.Split(v, &",")
+	for _i8 := range _t11 {
+		t := &_t11[_i8]
+		_t12 := strings.TrimSpace(t)
+		if strings.EqualFold(&_t12, token) {
 			return true
 		}
 	}

@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
+	"mime/multipart"
 	"net/url"
 	"strconv"
 	"strings"
@@ -54,6 +54,18 @@ type Request struct {
 	PostForm      url.Values
 	RemoteAddr    string
 	RequestURI    string
+
+	// MultipartForm is the parsed multipart form, including file
+	// uploads. This field is only available after ParseMultipartForm
+	// is called.
+	MultipartForm *multipart.Form
+
+	// Trailer holds the trailer of a chunked request body, read with
+	// the body (GBC reads bodies whole; Go fills it at the body's EOF).
+	Trailer Header
+
+	ctx     context.Context // nil: context.Background() (WithContext, Clone)
+	mpState int             // mpNone, mpByReader or mpByParse (wire.go)
 }
 
 // body is a request or response body: the bytes, read once into
@@ -70,10 +82,33 @@ type bodyState struct {
 	data   []byte
 	pos    int
 	closed bool
+
+	// The error after the bytes (a body cut short: Go's body returns
+	// it when it is read; GBC reads it ahead), else io.EOF.
+	errSet        bool
+	errUnexpected bool // io.ErrUnexpectedEOF
+	errMsg        string
 }
 
 func newBody(data []byte) *body {
 	return &body{mu: mutex(bodyMuGuarded{s: bodyState{data: data}})}
+}
+
+// newBodyErr is a body whose reads return data and then err.
+//
+//gbc:param err=ref
+func newBodyErr(data []byte, err ref[error]) *body {
+	return &body{mu: mutex(bodyMuGuarded{s: bodyState{data: data, errSet: true, errUnexpected: err == io.ErrUnexpectedEOF, errMsg: err.Error()}})}
+}
+
+func (s ref[bodyState]) endErr() error {
+	if !s.errSet {
+		return io.EOF
+	}
+	if s.errUnexpected {
+		return io.ErrUnexpectedEOF
+	}
+	return errors.New(clone(s.errMsg))
 }
 
 // Read reads from the body; after Close it fails as Go's does.
@@ -83,7 +118,7 @@ func (b ref[body]) Read(p mutview[byte]) (int, error) {
 		return 0, errors.New("http: invalid Read on closed Body")
 	}
 	if _g.s.pos >= len(_g.s.data) {
-		return 0, io.EOF
+		return 0, _g.s.endErr()
 	}
 	n := copy(p, _g.s.data[_g.s.pos:])
 	_g.s.pos += n
@@ -113,10 +148,15 @@ func (r ref[Request]) ProtoAtLeast(major, minor int) bool {
 		r.ProtoMajor == major && r.ProtoMinor >= minor
 }
 
-// Context returns the request's context. GBC's server never cancels it
-// (it does not notice a client that went away, and has no timeouts), so
-// it is context.Background().
+// Context returns the request's context: the one given to WithContext
+// or Clone, else context.Background(). GBC's server never cancels it
+// (it does not notice a client that went away, and has no timeouts).
 func (r ref[Request]) Context() context.Context {
+	if r.ctx != nil {
+		//gbc:clone
+		ctx := clone(r.ctx)
+		return ctx
+	}
 	return context.Background()
 }
 
@@ -147,8 +187,8 @@ func (r mut[Request]) ParseForm() error {
 		if len(r.PostForm) > 0 {
 			r.Form = make(url.Values)
 			for k, vs := range r.PostForm {
-				for _i6 := range *vs {
-					v := &(*vs)[_i6]
+				for _i9 := range *vs {
+					v := &(*vs)[_i9]
 					r.Form.Add(k, v)
 				}
 			}
@@ -164,8 +204,8 @@ func (r mut[Request]) ParseForm() error {
 			r.Form = newValues
 		} else {
 			for k, vs := range newValues {
-				for _i7 := range *vs {
-					v := &(*vs)[_i7]
+				for _i10 := range *vs {
+					v := &(*vs)[_i10]
 					r.Form.Add(k, v)
 				}
 			}
@@ -185,8 +225,8 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if i := strings.IndexByte(&ct, ';'); i >= 0 {
 		ct = ct[:i]
 	}
-	_t5 := strings.TrimSpace(&ct)
-	ct = strings.ToLower(&_t5)
+	_t13 := strings.TrimSpace(&ct)
+	ct = strings.ToLower(&_t13)
 	if ct != "application/x-www-form-urlencoded" {
 		return nil, nil
 	}
@@ -194,15 +234,15 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
-	_t6 := string(b)
-	return url.ParseQuery(&_t6)
+	_t14 := string(b)
+	return url.ParseQuery(&_t14)
 }
 
 // FormValue returns the first value for the named component of the
 // query or the form body, calling ParseForm if necessary; "" if absent.
 func (r mut[Request]) FormValue(key ref[string]) string {
 	if r.Form == nil {
-		r.ParseForm()
+		r.ParseMultipartForm(defaultMaxMemory)
 	}
 	return r.Form.Get(key)
 }
@@ -211,7 +251,7 @@ func (r mut[Request]) FormValue(key ref[string]) string {
 // the POST, PUT or PATCH body.
 func (r mut[Request]) PostFormValue(key ref[string]) string {
 	if r.PostForm == nil {
-		r.ParseForm()
+		r.ParseMultipartForm(defaultMaxMemory)
 	}
 	return r.PostForm.Get(key)
 }
@@ -222,10 +262,17 @@ type connReader struct {
 	pos  int
 	err  error // sticky read error
 	read int   // bytes taken since the last reset (header limit)
+
+	// exact: read no byte past what is asked for (ReadRequest and
+	// ReadResponse leave the rest in their bufio.Reader, as Go's).
+	exact bool
+	need  int // exact: the bytes the caller asks for (1 for a line)
+
+	bodyStarted bool // readBody began reading the body's bytes
 }
 
 // fill reads more bytes from c; false at end of input or on an error.
-func (cr mut[connReader]) fill(c ref[net.Conn]) bool {
+func (cr mut[connReader]) fill(c func(n int) ([]byte, error)) bool {
 	if cr.err != nil {
 		return false
 	}
@@ -237,9 +284,16 @@ func (cr mut[connReader]) fill(c ref[net.Conn]) bool {
 		cr.buf = cr.buf[:n]
 		cr.pos = 0
 	}
-	var chunk [4096]byte
-	n, err := c.Read(mut(chunk[:]))
-	cr.buf = append(cr.buf, chunk[:n]...)
+	size := 4096
+	if cr.exact && cr.need < size {
+		size = cr.need
+		if size < 1 {
+			size = 1
+		}
+	}
+	data, err := c(size)
+	n := len(data)
+	cr.buf = append(cr.buf, data...)
 	if err != nil {
 		cr.err = err
 	}
@@ -252,7 +306,7 @@ var errUnsupportedTE = errors.New("unsupported transfer encoding")
 var errTooLarge = errors.New("http: request body too large")
 
 // readLine returns the next line without its CRLF or LF.
-func (cr mut[connReader]) readLine(c ref[net.Conn]) (string, error) {
+func (cr mut[connReader]) readLine(c func(n int) ([]byte, error)) (string, error) {
 	for {
 		if i := indexByteFrom(cr.buf[:], cr.pos, '\n'); i >= 0 {
 			line := cr.buf[cr.pos:i]
@@ -269,8 +323,17 @@ func (cr mut[connReader]) readLine(c ref[net.Conn]) (string, error) {
 		if len(cr.buf)-cr.pos > maxHeaderBytes {
 			return "", errHeaderTooLarge
 		}
+		cr.need = 1
 		if !cr.fill(c) {
 			if cr.err == nil || cr.err == io.EOF {
+				if len(cr.buf) > cr.pos && cr.exact {
+					// bufio.Reader.ReadLine returns a last line
+					// without its newline (ReadRequest, ReadResponse)
+					line := cr.buf[cr.pos:]
+					cr.read += len(line)
+					cr.pos = len(cr.buf)
+					return string(line), nil
+				}
 				if len(cr.buf) > cr.pos {
 					return "", io.ErrUnexpectedEOF
 				}
@@ -292,14 +355,18 @@ func indexByteFrom(b view[byte], from int, c byte) int {
 }
 
 // readFull reads exactly n bytes.
-func (cr mut[connReader]) readFull(c ref[net.Conn], n int) ([]byte, error) {
+func (cr mut[connReader]) readFull(c func(n int) ([]byte, error), n int) ([]byte, error) {
 	for len(cr.buf)-cr.pos < n {
+		cr.need = n - (len(cr.buf) - cr.pos)
 		if !cr.fill(c) {
+			part := make([]byte, len(cr.buf)-cr.pos)
+			copy(part, cr.buf[cr.pos:])
+			cr.pos = len(cr.buf)
 			if cr.err == nil || cr.err == io.EOF {
-				return nil, io.ErrUnexpectedEOF
+				return part, io.ErrUnexpectedEOF
 			}
 			//gbc:take
-			return nil, take(cr.err)
+			return part, take(cr.err)
 		}
 	}
 	out := make([]byte, n)
@@ -309,7 +376,8 @@ func (cr mut[connReader]) readFull(c ref[net.Conn], n int) ([]byte, error) {
 }
 
 // readToEOF reads the rest of the connection (a close-delimited body).
-func (cr mut[connReader]) readToEOF(c ref[net.Conn]) ([]byte, error) {
+func (cr mut[connReader]) readToEOF(c func(n int) ([]byte, error)) ([]byte, error) {
+	cr.need = 4096
 	for cr.fill(c) {
 		if len(cr.buf)-cr.pos > maxBodySize {
 			return nil, errTooLarge
@@ -326,7 +394,7 @@ func (cr mut[connReader]) readToEOF(c ref[net.Conn]) ([]byte, error) {
 }
 
 // readHeader reads header lines up to the blank line.
-func (cr mut[connReader]) readHeader(c ref[net.Conn]) (Header, error) {
+func (cr mut[connReader]) readHeader(c func(n int) ([]byte, error)) (Header, error) {
 	h := make(Header)
 	for {
 		line, err := cr.readLine(c)
@@ -354,54 +422,56 @@ func (cr mut[connReader]) readHeader(c ref[net.Conn]) (Header, error) {
 				return nil, errInvalidHeaderName
 			}
 		}
-		_t7 := strings.Trim(&v, &" \t")
-		h.Add(&k, &_t7)
+		_t15 := strings.Trim(&v, &" \t")
+		h.Add(&k, &_t15)
 	}
 }
 
 // readBody reads a message body framed by the header: chunked, a
 // Content-Length, or (closeDelim) the rest of the connection.
 //
-//gbc:param h=mut
-func (cr mut[connReader]) readBody(c ref[net.Conn], h mut[Header], closeDelim bool) ([]byte, int64, error) {
+//gbc:param h=ref
+func (cr mut[connReader]) readBody(c func(n int) ([]byte, error), h ref[Header], closeDelim bool) ([]byte, int64, Header, error) {
 	if te := h.Get(&"Transfer-Encoding"); te != "" {
 		if !strings.EqualFold(&te, &"chunked") {
-			return nil, -1, errUnsupportedTE
+			return nil, -1, nil, errUnsupportedTE
 		}
-		b, err := cr.readChunked(c, h)
-		return b, -1, err
+		cr.bodyStarted = true
+		b, trailer, err := cr.readChunked(c)
+		return b, -1, trailer, err
 	}
 	if cl := h.Values(&"Content-Length"); len(cl) > 0 {
-		_t8 := cl[1:]
-		for _i8 := range _t8 {
-			v := &_t8[_i8]
+		_t16 := cl[1:]
+		for _i11 := range _t16 {
+			v := &_t16[_i11]
 			if (*v) != cl[0] {
-				_t9 := strings.Join(cl[:], &", ")
-				return nil, 0, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t9))
+				_t17 := strings.Join(cl[:], &", ")
+				return nil, 0, nil, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t17))
 			}
 		}
-		_t10 := strings.TrimSpace(&cl[0])
-		n, err := strconv.ParseUint(&_t10, 10, 63)
+		_t18 := strings.TrimSpace(&cl[0])
+		n, err := strconv.ParseUint(&_t18, 10, 63)
 		if err != nil {
-			return nil, 0, errors.New("bad Content-Length " + strconv.Quote(&cl[0]))
+			return nil, 0, nil, errors.New("bad Content-Length " + strconv.Quote(&cl[0]))
 		}
 		if n > maxBodySize {
-			return nil, int64(n), errTooLarge
+			return nil, int64(n), nil, errTooLarge
 		}
+		cr.bodyStarted = true
 		b, err := cr.readFull(c, int(n))
-		return b, int64(n), err
+		return b, int64(n), nil, err
 	}
 	if closeDelim {
+		cr.bodyStarted = true
 		b, err := cr.readToEOF(c)
-		return b, -1, err
+		return b, -1, nil, err
 	}
-	return nil, 0, nil
+	return nil, 0, nil, nil
 }
 
-// readChunked reads a chunked body and its trailer (added to h).
-//
-//gbc:param h=mut
-func (cr mut[connReader]) readChunked(c ref[net.Conn], h mut[Header]) ([]byte, error) {
+// readChunked reads a chunked body and its trailer (for the message's
+// Trailer field, as Go's; nil when empty).
+func (cr mut[connReader]) readChunked(c func(n int) ([]byte, error)) ([]byte, Header, error) {
 	var out []byte
 	for {
 		line, err := cr.readLine(c)
@@ -409,7 +479,7 @@ func (cr mut[connReader]) readChunked(c ref[net.Conn], h mut[Header]) ([]byte, e
 			if err == io.EOF {
 				err = io.ErrUnexpectedEOF
 			}
-			return nil, err
+			return out, nil, err
 		}
 		if i := strings.IndexByte(&line, ';'); i >= 0 {
 			line = line[:i]
@@ -417,38 +487,38 @@ func (cr mut[connReader]) readChunked(c ref[net.Conn], h mut[Header]) ([]byte, e
 		line = strings.TrimSpace(&line)
 		n, err := strconv.ParseUint(&line, 16, 63)
 		if err != nil || line == "" {
-			return nil, errors.New("invalid byte in chunk length")
+			return out, nil, errors.New("invalid byte in chunk length")
 		}
 		if n == 0 {
 			break
 		}
 		if uint64(len(out))+n > maxBodySize {
-			return nil, errTooLarge
+			return nil, nil, errTooLarge
 		}
 		b, err := cr.readFull(c, int(n))
-		if err != nil {
-			return nil, err
-		}
 		out = append(out, b...)
+		if err != nil {
+			return out, nil, err
+		}
 		crlf, err := cr.readLine(c)
 		if err != nil {
-			return nil, err
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return out, nil, err
 		}
 		if crlf != "" {
-			return nil, errors.New("malformed chunked encoding")
+			return out, nil, errors.New("malformed chunked encoding")
 		}
 	}
 	trailer, err := cr.readHeader(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	for k, vs := range trailer {
-		for _i9 := range *vs {
-			v := &(*vs)[_i9]
-			h.Add(k, v)
-		}
+	if len(trailer) == 0 {
+		return out, nil, nil
 	}
-	return out, nil
+	return out, trailer, nil
 }
 
 // ParseHTTPVersion parses an HTTP version string ("HTTP/1.0" returns
@@ -469,13 +539,13 @@ func ParseHTTPVersion(vers ref[string]) (major, minor int, ok bool) {
 	if vers[6] != '.' {
 		return 0, 0, false
 	}
-	_t11 := (*vers)[5:6]
-	maj, err := strconv.ParseUint(&_t11, 10, 0)
+	_t19 := (*vers)[5:6]
+	maj, err := strconv.ParseUint(&_t19, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
-	_t12 := (*vers)[7:8]
-	min, err := strconv.ParseUint(&_t12, 10, 0)
+	_t20 := (*vers)[7:8]
+	min, err := strconv.ParseUint(&_t20, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -493,7 +563,7 @@ func (e ref[badRequestError]) Error() string { return clone(e.what) }
 
 // readRequest reads and parses one request from c: request line,
 // header, and the whole body (0050 decision 6).
-func readRequest(cr mut[connReader], c ref[net.Conn]) (*Request, error) {
+func readRequest(cr mut[connReader], c func(n int) ([]byte, error)) (*Request, error) {
 	cr.read = 0
 	line, err := cr.readLine(c)
 	if err != nil {
@@ -548,7 +618,8 @@ func readRequest(cr mut[connReader], c ref[net.Conn]) (*Request, error) {
 	}
 	req.Header.Del(&"Host")
 	req.Close = shouldClose(req.ProtoMajor, req.ProtoMinor, &req.Header)
-	b, n, err := cr.readBody(c, mut(req.Header), false)
+	b, n, trailer, err := cr.readBody(c, &req.Header, false)
+	req.Trailer = trailer
 	if err != nil {
 		if err == errTooLarge {
 			return nil, &badRequestError{413, ""}
@@ -577,8 +648,8 @@ func readRequest(cr mut[connReader], c ref[net.Conn]) (*Request, error) {
 // shouldClose reports whether the connection closes after this
 // message (Connection: close, or HTTP/1.0 without keep-alive).
 func shouldClose(major, minor int, h ref[Header]) bool {
-	_t13 := h.Get(&"Connection")
-	conn := strings.ToLower(&_t13)
+	_t21 := h.Get(&"Connection")
+	conn := strings.ToLower(&_t21)
 	if major < 1 || major == 1 && minor == 0 {
 		return !strings.Contains(&conn, &"keep-alive")
 	}

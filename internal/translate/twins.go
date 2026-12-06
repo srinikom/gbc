@@ -129,6 +129,10 @@ func funcKey(fd *ast.FuncDecl) string {
 			e = x.X // a generic receiver T[P]
 			continue
 		case *ast.IndexListExpr:
+			if id, ok := x.X.(*ast.Ident); ok && (id.Name == "ref" || id.Name == "mut") {
+				e = x.Indices[0] // ref[T, nil]: a nil-able receiver (M87)
+				continue
+			}
 			e = x.X
 			continue
 		}

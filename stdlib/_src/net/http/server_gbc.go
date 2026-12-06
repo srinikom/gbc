@@ -84,6 +84,26 @@ func Error(w mut[ResponseWriter], error ref[string], code int) {
 	fmt.Fprintln(w, *error)
 }
 
+// SetCookie adds a Set-Cookie header to the provided [ResponseWriter]'s headers.
+// The provided cookie must have a valid Name. Invalid cookies may be
+// silently dropped.
+func SetCookie(w mut[ResponseWriter], cookie ref[Cookie]) {
+	v := cookie.String()
+	if v != "" {
+		h := w.Header()
+		h.Add(&"Set-Cookie", &v)
+	}
+}
+
+// The Flusher interface is implemented by ResponseWriters that allow
+// an HTTP handler to flush buffered data to the client. GBC's server
+// sends the response when the handler returns (0050 decision 7), so
+// its Flush does nothing.
+type Flusher interface {
+	// Flush sends any buffered data to the client.
+	Flush()
+}
+
 // NotFound replies to the request with an HTTP 404 not found error.
 func NotFound(w mut[ResponseWriter], r mut[Request]) {
 	Error(w, &"404 page not found", StatusNotFound)
@@ -399,7 +419,12 @@ func (s ref[Server]) serveConn(c net.Conn) {
 	remote := ac.RemoteAddr().String()
 	var cr connReader
 	for {
-		req, err := readRequest(mut(cr), &*ac)
+		req, err := readRequest(mut(cr), func(n int) ([]byte, error) {
+			p := make([]byte, n)
+			k, err := ac.Read(mut(p[:]))
+			p = clone(p[:k])
+			return p, err
+		})
 		if err != nil {
 			if be, ok := errors.As[*badRequestError](&err); ok {
 				writeBadRequest(&*ac, (*be).code, &(*be).what)
@@ -499,6 +524,10 @@ func (w ref[response]) Write(p view[byte]) (int, error) {
 	g.body = append(g.body, p...) // a HEAD response's body is measured, not sent
 	return len(p), nil
 }
+
+// Flush implements [Flusher]: the response is sent when the handler
+// returns (0050 decision 7).
+func (w ref[response]) Flush() {}
 
 func (w ref[response]) closeAfter() bool {
 	g := w.state.Lock()

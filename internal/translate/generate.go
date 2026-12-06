@@ -302,6 +302,7 @@ var stdBoxed = map[string]bool{
 
 	"net/textproto.Conn": true, // NewConn, Dial
 	"net/smtp.Client":    true, // Dial, NewClient
+	"net/http.Cookie":    true, // ParseSetCookie, Request.Cookie
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -59,6 +59,7 @@ func TestRecvName(t *testing.T) {
 	for src, want := range map[string]string{
 		"T": "T", "*T": "T", "ref[T]": "T", "mut[T[a]]": "T", "T[K, V]": "T",
 		"mut[common]": "common", "ref[parser]": "", "own[*T]": "T",
+		"ref[T, nil]": "T", "mut[T[a], nil]": "T", "ref[parser, nil]": "",
 	} {
 		e, err := parseExpr(src)
 		if err != nil {

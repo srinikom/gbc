@@ -28,12 +28,31 @@ type Response struct {
 	ContentLength int64
 	Close         bool
 	Uncompressed  bool
+
+	// Trailer holds the trailer of a chunked body, read with the body
+	// (GBC reads bodies whole; Go fills it at the body's EOF).
+	Trailer Header
 }
 
 // A Client is an HTTP client. GBC's opens one connection per request
 // and follows no redirects; Timeout is not enforced (no deadlines,
 // docs/limitations.md).
 type Client struct {
+	// Transport specifies the mechanism by which individual
+	// HTTP requests are made.
+	// If nil, DefaultTransport is used.
+	Transport RoundTripper
+
+	// Jar specifies the cookie jar.
+	//
+	// The Jar is used to insert relevant cookies into every
+	// outbound Request and is updated with the cookie values
+	// of every inbound Response.
+	//
+	// If Jar is nil, cookies are only sent if they are explicitly
+	// set on the Request.
+	Jar CookieJar
+
 	Timeout time.Duration
 }
 
@@ -114,7 +133,24 @@ func (c *Client) Post(url, contentType string, body io.Reader) (*Response, error
 // Do sends an HTTP request and returns an HTTP response. Errors are
 // *url.Error values, as in Go.
 func (c *Client) Do(req *Request) (*Response, error) {
-	resp, err := req.send()
+	if c.Jar != nil {
+		cookies := c.Jar.Cookies(req.URL)
+		for i := range cookies {
+			req.AddCookie(cookies[i])
+		}
+	}
+	var resp *Response
+	var err error
+	if c.Transport != nil {
+		resp, err = c.Transport.RoundTrip(req)
+	} else {
+		resp, err = req.send()
+	}
+	if err == nil && c.Jar != nil {
+		if rc := resp.Cookies(); len(rc) > 0 {
+			c.Jar.SetCookies(req.URL, rc)
+		}
+	}
 	if err != nil {
 		op := req.Method[:1] + strings.ToLower(req.Method[1:])
 		return nil, &url.Error{Op: op, URL: req.URL.String(), Err: err}
@@ -146,7 +182,12 @@ func (req *Request) send() (*Response, error) {
 		return nil, err
 	}
 	var cr connReader
-	return readResponse(&cr, conn, req.Method)
+	return readResponse(&cr, func(n int) ([]byte, error) {
+		p := make([]byte, n)
+		k, err := conn.Read(p)
+		p = p[:k]
+		return p, err
+	}, req.Method)
 }
 
 // wireBytes formats req as Go's transport does: request line, Host,
@@ -159,8 +200,18 @@ func (req *Request) wireBytes() []byte {
 		host = req.URL.Host
 	}
 	b := []byte(req.Method + " " + uri + " HTTP/1.1\r\nHost: " + host + "\r\n")
-	if !req.Header.has("User-Agent") {
-		b = append(b, "User-Agent: Go-http-client/1.1\r\n"...)
+	userAgent := "Go-http-client/1.1"
+	if req.Header.has("User-Agent") {
+		userAgent = req.Header.Get("User-Agent")
+	}
+	if userAgent != "" {
+		userAgent = strings.ReplaceAll(userAgent, "\n", " ")
+		b = append(b, "User-Agent: "...)
+		b = append(b, userAgent...)
+		b = append(b, "\r\n"...)
+	}
+	if req.Close && !strings.Contains(strings.ToLower(req.Header.Get("Connection")), "close") {
+		b = append(b, "Connection: close\r\n"...)
 	}
 	var body []byte
 	if req.Body != nil {
@@ -171,7 +222,7 @@ func (req *Request) wireBytes() []byte {
 		b = append(b, strconv.Itoa(len(body))...)
 		b = append(b, "\r\n"...)
 	}
-	b = appendHeader(b, req.Header, []string{"Host", "Content-Length"})
+	b = appendHeader(b, req.Header, []string{"Host", "User-Agent", "Content-Length", "Transfer-Encoding", "Trailer"})
 	b = append(b, "\r\n"...)
 	b = append(b, body...)
 	return b
@@ -179,7 +230,7 @@ func (req *Request) wireBytes() []byte {
 
 // readResponse reads a response: status line, header and the whole
 // body (Content-Length, chunked, or up to the end of the connection).
-func readResponse(cr *connReader, c net.Conn, method string) (*Response, error) {
+func readResponse(cr *connReader, c func(n int) ([]byte, error), method string) (*Response, error) {
 	line, err := cr.readLine(c)
 	if err != nil {
 		if err == io.EOF {
@@ -191,6 +242,7 @@ func readResponse(cr *connReader, c net.Conn, method string) (*Response, error) 
 	if !ok {
 		return nil, errors.New("malformed HTTP response " + strconv.Quote(line))
 	}
+	status = strings.TrimLeft(status, " ")
 	statusCode, _, _ := strings.Cut(status, " ")
 	if len(statusCode) != 3 {
 		return nil, errors.New("malformed HTTP status code " + strconv.Quote(statusCode))
@@ -222,14 +274,24 @@ func readResponse(cr *connReader, c net.Conn, method string) (*Response, error) 
 		resp.Body = NoBody
 		return resp, nil
 	}
-	b, n, err := cr.readBody(c, resp.Header, true)
-	if err != nil {
+	chunked := resp.Header.Get("Transfer-Encoding") != ""
+	b, n, trailer, err := cr.readBody(c, resp.Header, true)
+	if err != nil && (!cr.bodyStarted || err == errTooLarge) {
 		return nil, err
 	}
+	resp.Trailer = trailer
+
 	resp.ContentLength = n
 	if n == -1 {
 		resp.Header.Del("Transfer-Encoding")
+		if !chunked {
+			resp.Close = true // an unbounded body (Go's readTransfer)
+		}
 	}
-	resp.Body = newBody(b)
+	if err != nil {
+		resp.Body = newBodyErr(b, err) // Go reports it when the body is read
+	} else {
+		resp.Body = newBody(b)
+	}
 	return resp, nil
 }

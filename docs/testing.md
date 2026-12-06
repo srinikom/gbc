@@ -631,6 +631,19 @@ README.md §Testing and `make help`. Fixture conventions:
   `Quit`), a server without EHLO, and `SendMail` (with and without
   auth, a rejected recipient, CR/LF in addresses, a server offering
   STARTTLS, a refused connection).
+  `stdlib_godiff_httpextra_test.go` (T6): `TestStdDifferentialHTTPCookies`
+  (`Cookie.String`/`Valid` over every attribute, `ParseCookie`,
+  `ParseSetCookie` with valid and invalid input, request and response
+  cookies), `TestStdDifferentialHTTPWire` (`ReadRequest` and
+  `ReadResponse` over raw bytes: valid, pipelined, truncated and
+  malformed messages, chunked bodies with trailers, HEAD;
+  `Request.Write` and `Response.Write` bytes including Go's length
+  probe and mismatch error; `WithContext`/`Clone`;
+  `ParseMultipartForm`, `FormFile`, `MultipartReader` and their
+  errors) and `TestStdDifferentialHTTPLoopback` (a loopback server and
+  client: `SetCookie` and request cookies, a `CookieJar`, a custom
+  `RoundTripper`, multipart uploads read both ways, `MaxBytesReader`,
+  `Flusher`).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
