@@ -6,6 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Queued
 
+- [M91-translator-corpus-gaps-3](plans/queued/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages
 - [M73-math-big](plans/queued/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic)
 - [M74-linked-containers](plans/queued/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API
 - [M75-net-extras](plans/queued/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi

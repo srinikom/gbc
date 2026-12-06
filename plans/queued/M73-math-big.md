@@ -51,6 +51,15 @@ Sampling shows `math/big`'s 155 borrowing-struct sites are not borrows:
 the receiver moves in and the result moves out) rather than M68's
 rules. Plan with 0044 extended to slice receivers.
 
+## Decided by the human (2026-12-06, soundness)
+- **Receiver aliasing an argument** (`z.Mul(z, z)`, `z.Add(z, x)`): the
+  translator copies each argument that is the receiver before the call
+  (`t := z.Clone(); z.Mul(t, t)`), so the call holds one `mut` and only
+  distinct `ref`s. The borrow rule is unchanged; GBC-syntax code writes
+  the copy itself. Cost: one allocation per aliased call (measure it).
+- Re-slicing `nat` up to capacity relies on M91's rule (plain-data
+  element types only; `Word` qualifies): M73 depends on that M91 task.
+
 ## Open questions (planning)
 - Go's API lets the receiver alias an argument (`z.Mul(z, z)`): GBC forbids a `mut` and a `ref` of one value at once. Copy-on-alias inside the library, or a different call shape at the translator level?
 - Assembly (arith_amd64.s) versus pure Go: use `math_big_pure_go`; measure against Go.

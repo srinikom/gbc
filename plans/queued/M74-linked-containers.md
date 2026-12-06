@@ -41,6 +41,15 @@ over a representation GBC accepts: an index arena owned by the list
 | `container/ring` | 136 | 2 | translate 2 |
 | **total** | 371 | 30 | |
 
+## Decided by the human (2026-12-06, soundness)
+- **Representation:** the List (and Ring) owns its nodes in an arena;
+  `*Element` becomes a handle (index plus generation counter, plus the
+  owning list's identity). Using a handle after its element was removed,
+  or with another list, is a run-time panic, never memory unsafety. No
+  rc/weak; no runtime changes needed.
+- Go's "`e.Next()` after `Remove(e)` returns nil" behaviour should be
+  kept if the handle design allows it; otherwise record the divergence.
+
 ## Open questions (planning)
 - Representation: arena of nodes with `*Element` as an index handle (stale handles detected at run time), or rc/weak (needs weak references in the runtime)?
 - `Element.Value any` and moving values in and out; iteration while mutating (`e.Next()` after `Remove(e)` is valid in Go).
