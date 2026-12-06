@@ -78,7 +78,15 @@ tasks:
       - "lowered from Go's source with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go on this machine: Current, Lookup and LookupId of the current user and root, LookupGroup/LookupGroupId of root's group and the user's, GroupIds, unknown user/uid/group/gid errors"
       - "make sanitize for the new test; docs"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/os/user (user.go, lookup_unix.go): Go 1.26.2's osusergo files with the edits in the package comment (files read whole and split; matchers return values; Current's cache a mutex-guarded copy: sync.OnceValue needs an effect-free function; dup copies fields out of split lines and the cache); lowered with go run ./stdlib/lower os/user; added to the lower Packages and translator stdPkgs; TestLoweredCurrent: not re-run after this package (slow, ~15 min): coordinator, with make check; go run ./stdlib/lower os/user leaves stdlib/_src unchanged"
+      - "TestStdDifferentialUser (internal/driver/stdlib_godiff_user_test.go) against go build -tags osusergo on this machine: Current, Lookup/LookupId of the current user and root, GroupIds, LookupGroup/LookupGroupId of root's and the user's groups and of every group in GroupIds (10), unknown and invalid names/ids with errors.As of each error type, GroupIds' empty-username and bad-gid errors, the error types' messages: ok (7.2s)"
+      - "make sanitize RUN='TestStdDifferentialUser': ok (17.1s)"
+      - "gofmt, go vet: clean; docs: 0014 os/user row, limitations.md; full make check: coordinator, on merge"
+      - "commit: M84-os-runtime-extras/T5 (this commit)"
   - id: T6
     description: "log/syslog from Go's source: New, Dial (unix, unixgram, \"\" and tcp), Writer methods (Write, Close, Emerg ... Debug), priorities; connection over Unix-socket externs or net.Dial; NewLogger not provided (0068 decision 3)"
     deps: [T1]

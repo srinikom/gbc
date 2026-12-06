@@ -560,7 +560,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SetPanicOnFault`, `SetCrashOutput` and `CrashOptions` are rejected
   by design. A program compiled with `gbc emit-c`/`CompileSource`
   from one file outside `gbc build` has no build information
-  (`ReadBuildInfo` reports false). `runtime/metrics` (M84) has four
+  (`ReadBuildInfo` reports false). `os/user` (M84) is Go's pure-Go
+  implementation (as with `CGO_ENABLED=0` or `-tags osusergo`): it
+  reads /etc/passwd and /etc/group only, so users and groups known only
+  through NSS (LDAP, systemd-homed, SSSD) are unknown. `runtime/metrics` (M84) has four
   metrics: `/gc/cycles/total:gc-cycles` (always 0),
   `/gc/gomemlimit:bytes`, `/sched/gomaxprocs:threads` and
   `/sched/goroutines:goroutines` (the program's goroutines; Go's also
