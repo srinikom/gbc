@@ -1393,6 +1393,146 @@ static void gbc_std_encoding_json_wSetAny(gbc_iface v, gbc_iface x) {
 	*(gbc_iface *)v.data = x;
 }
 
+/* ---- reflect's write path (docs/design/0057-reflect-mutvalue.md) ----
+ * Externs of reflect.MutValue: v is a mut[any] ({address, any method
+ * table}) the MutValue holds; every navigation result reborrows v. The
+ * GBC side (stdlib/_src/reflect) checks validity, settability, kinds,
+ * types (descriptor identity), bounds, nil and creatability first, as
+ * Go's reflect does, so none of these fails. Owned anys passed in (x,
+ * k, e) are consumed: their value is moved out and their box freed
+ * without destroying it. */
+static inline void gbc_mw_take(void *dst, gbc_iface x, int64_t size) {
+	memcpy(dst, x.data, (size_t)size);
+	gbc_free(x.data);
+}
+static inline int64_t gbc_std_reflect_tFlags(uint64_t p) { return gbc_rf_tp(p)->flags; }
+static inline gbc_iface gbc_std_reflect_mNil(gbc_iface v) { (void)v; return (gbc_iface){NULL, NULL}; }
+/* v itself, reborrowed (MutValue.Reborrow) */
+static inline gbc_iface gbc_std_reflect_mRe(gbc_iface v) { return v; }
+static inline gbc_iface gbc_std_reflect_mIface(gbc_iface v) { return gbc_std_reflect_vIface(v); }
+static inline gbc_iface gbc_std_reflect_mField(gbc_iface v, int64_t i) { return gbc_std_reflect_vField(v, i); }
+static inline gbc_iface gbc_std_reflect_mIndex(gbc_iface v, int64_t i) { return gbc_std_reflect_vIndex(v, i); }
+/* a non-nil box's pointee (never allocates: Go's Elem of nil is invalid) */
+static inline gbc_iface gbc_std_reflect_mElem(gbc_iface v) { return gbc_std_reflect_vElem(v); }
+static inline void gbc_std_reflect_mSetInt(gbc_iface v, int64_t n) { gbc_std_encoding_json_wSetInt(v, n); }
+static inline void gbc_std_reflect_mSetUint(gbc_iface v, uint64_t n) { gbc_std_encoding_json_wSetUint(v, n); }
+static inline void gbc_std_reflect_mSetFloat(gbc_iface v, double f) { gbc_std_encoding_json_wSetFloat(v, f); }
+static inline void gbc_std_reflect_mSetBool(gbc_iface v, bool b) { *(bool *)v.data = b; }
+static inline void gbc_std_reflect_mSetString(gbc_iface v, gbc_string s) { gbc_std_encoding_json_wSetString(v, s); }
+static inline void gbc_std_reflect_mSetBytes(gbc_iface v, gbc_sbytes b) { gbc_std_encoding_json_wSetBytes(v, b); }
+/* destroy the value (its Drop runs) and store the zero value (the caller
+ * checked: creatable, or a box/slice/map/interface, whose zero is nil) */
+static inline void gbc_std_reflect_mZero(gbc_iface v) { gbc_std_encoding_json_wZero(v); }
+/* a slice's length within its capacity (checked): the dropped tail is
+ * destroyed; elements revealed are zeroed (a creatable element type) */
+static inline void gbc_std_reflect_mSetLen(gbc_iface v, int64_t n) { gbc_std_encoding_json_wSetLen(v, n); }
+/* a slice's capacity, len <= n <= cap (checked): the storage is kept;
+ * gbc_grow copies only the first cap elements when it next grows */
+static inline void gbc_std_reflect_mSetCap(gbc_iface v, int64_t n) { ((gbc_sbytes *)v.data)->cap = n; }
+/* x (an any holding v's type) moved into v; the old value destroyed */
+static void gbc_std_reflect_mMove(gbc_iface v, gbc_iface x) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (r->drop) r->drop(v.data);
+	gbc_mw_take(v.data, x, r->size);
+}
+/* x (an any holding T, i.e. GBC's *T) becomes the box v (a *T); the old
+ * box destroyed */
+static void gbc_std_reflect_mSetBox(gbc_iface v, gbc_iface x) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (r->drop) r->drop(v.data);
+	*(void **)v.data = x.data;
+}
+/* the empty interface v holds x (moved in; nil for a nil x) */
+static inline void gbc_std_reflect_mSetIface(gbc_iface v, gbc_iface x) { gbc_std_encoding_json_wSetAny(v, x); }
+/* v = clone(x), x of v's type with a clone thunk (checked) */
+static void gbc_std_reflect_mClone(gbc_iface v, gbc_iface x) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (r->drop) r->drop(v.data);
+	r->clone(v.data, x.data);
+}
+/* the empty interface v holds a clone of x (not an interface, with a
+ * clone thunk: checked), boxed under x's any method table */
+static void gbc_std_reflect_mCloneIface(gbc_iface v, gbc_iface x) {
+	const gbc_rtype *xr = x.vt->type->rt;
+	void *b = gbc_alloc(xr->size);
+	xr->clone(b, x.data);
+	gbc_iface_drop((gbc_iface *)v.data);
+	/* as the value Go stores (fmt prints it as T, not *T: 0043) */
+	*(gbc_iface *)v.data = (gbc_iface){b, xr->ovt ? xr->ovt : x.vt};
+}
+/* append x to the slice v: x holds the element type, or (iface) is the
+ * element itself, an empty interface */
+static void gbc_std_reflect_mAppend(gbc_iface v, gbc_iface x, bool iface) {
+	const gbc_rtype *e = gbc_jw_ert(v);
+	gbc_sbytes *s = (gbc_sbytes *)v.data;
+	int64_t es = e->size;
+	if (s->len == s->cap) {
+		int64_t c = s->cap ? s->cap * 2 : 4;
+		if (c > INT64_MAX / (es ? es : 1)) gbc_oom();
+		s->ptr = (uint8_t *)gbc_grow(s->ptr, s->cap * es, c * es);
+		s->cap = c;
+	}
+	if (iface) *(gbc_iface *)(s->ptr + s->len * es) = x;
+	else gbc_mw_take(s->ptr + s->len * es, x, es);
+	s->len++;
+}
+/* m[k] = e, k and e anys holding the key and value types, or (iface) e
+ * the value itself, an empty interface (checked; the map is not nil): a
+ * new key is moved in, an existing entry keeps its key (k is destroyed)
+ * and its old value is destroyed */
+static void gbc_std_reflect_mSetMap(gbc_iface v, gbc_iface k, gbc_iface e, bool iface) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	const gbc_rtype *er = r->elem->type->rt;
+	gbc_map *m = (gbc_map *)v.data;
+	char *ent = (char *)r->mfind(m, k.data);
+	void *val;
+	if (ent) {
+		val = ent + r->voff;
+		gbc_iface_drop(&k);
+		if (er->drop) er->drop(val);
+	} else {
+		/* mins moves the key in: copy it out of its box first */
+		void *kb = k.data;
+		val = r->mins(m, kb);
+		gbc_free(kb);
+	}
+	if (iface) *(gbc_iface *)val = e;
+	else gbc_mw_take(val, e, er->size);
+}
+/* delete(m, k), k an any holding the key type (checked; consumed) */
+static void gbc_std_reflect_mDelMap(gbc_iface v, gbc_iface k) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (((gbc_map *)v.data)->idx) r->mdel((gbc_map *)v.data, k.data);
+	gbc_iface_drop(&k);
+}
+/* constructors: owned anys of type p (creatable, checked) */
+static gbc_iface gbc_std_reflect_newZero(uint64_t p) {
+	const gbc_rtype *r = gbc_rf_tp(p);
+	return (gbc_iface){gbc_alloc(r->size), r->vt};
+}
+static gbc_iface gbc_std_reflect_newSlice(uint64_t p, int64_t len, int64_t cap) {
+	const gbc_rtype *r = gbc_rf_tp(p);
+	int64_t es = r->elem->type->rt->size;
+	gbc_sbytes *s = (gbc_sbytes *)gbc_alloc(sizeof(gbc_sbytes));
+	if (cap == 0) s->ptr = (uint8_t *)GBC_EMPTY; /* Go's MakeSlice is never nil (0054) */
+	else {
+		if (cap > INT64_MAX / (es ? es : 1)) gbc_oom();
+		s->ptr = (uint8_t *)gbc_alloc(cap * es);
+	}
+	s->len = len;
+	s->cap = cap;
+	return (gbc_iface){s, r->vt};
+}
+static gbc_iface gbc_std_reflect_newMap(uint64_t p, int64_t n) {
+	const gbc_rtype *r = gbc_rf_tp(p);
+	gbc_map *m = (gbc_map *)gbc_alloc(sizeof(gbc_map));
+	*m = gbc_map_make(n, (size_t)r->esize);
+	return (gbc_iface){m, r->vt};
+}
+/* whether the type has a clone thunk (SetFrom) and a constructor table */
+static inline bool gbc_std_reflect_tCanClone(uint64_t p) { return gbc_rf_tp(p)->clone != NULL; }
+static inline bool gbc_std_reflect_tHasVt(uint64_t p) { const gbc_rtype *r = gbc_rf_tp(p); return r->vt && r->vt->type->drop; }
+
 /* ---- encoding/xml's write path ----
  * Package-private externs of encoding/xml: the same operations, with the
  * same rules, as encoding/json's write path above (the GBC side checks

@@ -1220,6 +1220,8 @@ func (c *checker) checkExtern(f *Func) {
 			return true
 		case param && isEmptyIface(t): // an owned any, consumed by the extern (A3: json sets an empty interface)
 			return true
+		case !param && isEmptyIface(t): // an owned any the extern made (reflect's New, Zero, MakeSlice, MakeMap: 0057 decision 7)
+			return true
 		case !param && (t.Kind == Ref || t.Kind == MutRef) && isEmptyIface(t.Elem):
 			// a borrowed any derived from a borrowed-any parameter (reflect,
 			// 0038 amendment A2/A3): its lifetime is the signature's, so the
@@ -1241,7 +1243,7 @@ func (c *checker) checkExtern(f *Func) {
 		}
 	}
 	if len(f.Results) > 1 || len(f.Results) == 1 && !ok(f.Results[0], false) {
-		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string, []byte or channel", f.Name)
+		c.errorf(f.Pos, diag.Unsupported, "extern function %s: results are limited to one scalar, string, []byte, channel, any or borrowed any", f.Name)
 	}
 }
 

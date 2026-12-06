@@ -46,9 +46,12 @@ func vMapFind[a lifetime](v ref[any, a], k ref[any]) ref[any, a]
 // A Type describes a GBC type: a handle to the static descriptor the
 // compiler emits. Unlike Go's, it is a struct, not an interface: the zero
 // Type is the nil Type, and Types are compared with Equal (GBC structs
-// have no ==).
+// have no ==). ptr counts pointer levels above the descriptor: the
+// pointer MutValueOf makes (Go's reflect.ValueOf(&x)) has type *T with
+// no *T descriptor (docs/design/0057-reflect-mutvalue.md decision 2).
 type Type struct {
-	p uint64
+	p   uint64
+	ptr int
 }
 
 func (t Type) check(m ref[string]) uint64 {
@@ -60,50 +63,83 @@ func (t Type) check(m ref[string]) uint64 {
 
 func (t Type) mustBe(m ref[string], k Kind) uint64 {
 	p := t.check(m)
-	if tKind(p) != k {
-		panic("reflect: " + *m + " of non-" + k.String() + " type " + tString(p))
+	if t.Kind() != k {
+		panic("reflect: " + *m + " of non-" + k.String() + " type " + t.String())
 	}
 	return p
 }
 
 // TypeOf returns the dynamic type of i (the nil Type for a nil any).
-func TypeOf(i ref[any]) Type { return Type{typeOf(i)} }
+func TypeOf(i ref[any]) Type { return Type{p: typeOf(i)} }
 
 // IsNil reports whether t is the nil Type (Go: t == nil).
 func (t Type) IsNil() bool { return t.p == 0 }
 
 // Equal reports whether t and u are the same type (Go: t == u).
-func (t Type) Equal(u Type) bool { return t.p == u.p }
+func (t Type) Equal(u Type) bool { return t.p == u.p && t.ptr == u.ptr }
 
 // Kind returns the specific kind of this type.
-func (t Type) Kind() Kind { return tKind(t.check(&"Kind")) }
+func (t Type) Kind() Kind {
+	p := t.check(&"Kind")
+	if t.ptr > 0 {
+		return Pointer
+	}
+	return tKind(p)
+}
 
 // Name returns the type's name within its package for a defined type
 // ("" for other types).
-func (t Type) Name() string { return tName(t.check(&"Name")) }
+func (t Type) Name() string {
+	p := t.check(&"Name")
+	if t.ptr > 0 {
+		return ""
+	}
+	return tName(p)
+}
 
 // PkgPath returns a defined type's package path ("" for other types).
-func (t Type) PkgPath() string { return tPkg(t.check(&"PkgPath")) }
+func (t Type) PkgPath() string {
+	p := t.check(&"PkgPath")
+	if t.ptr > 0 {
+		return ""
+	}
+	return tPkg(p)
+}
 
 // String returns a string representation of the type.
-func (t Type) String() string { return tString(t.check(&"String")) }
+func (t Type) String() string {
+	s := tString(t.check(&"String"))
+	for i := 0; i < t.ptr; i++ {
+		s = "*" + s
+	}
+	return s
+}
 
 // Size returns the number of bytes a value of the type occupies.
-func (t Type) Size() int { return tSize(t.check(&"Size")) }
+func (t Type) Size() int {
+	p := t.check(&"Size")
+	if t.ptr > 0 {
+		return 8
+	}
+	return tSize(p)
+}
 
 // Elem returns an array, slice or pointer type's element type, or a map
 // type's value type.
 func (t Type) Elem() Type {
 	p := t.check(&"Elem")
+	if t.ptr > 0 {
+		return Type{p: p, ptr: t.ptr - 1}
+	}
 	switch tKind(p) {
 	case Array, Slice, Pointer, Map:
-		return Type{tElem(p)}
+		return Type{p: tElem(p)}
 	}
 	panic("reflect: Elem of invalid type " + tString(p))
 }
 
 // Key returns a map type's key type.
-func (t Type) Key() Type { return Type{tKey(t.mustBe(&"Key", Map))} }
+func (t Type) Key() Type { return Type{p: tKey(t.mustBe(&"Key", Map))} }
 
 // Len returns an array type's length.
 func (t Type) Len() int { return tLen(t.mustBe(&"Len", Array)) }
@@ -136,7 +172,7 @@ func (t Type) Field(i int) StructField {
 	if fl&1 == 0 {
 		pkg = tPkg(p)
 	}
-	return StructField{Name: tFieldName(p, i), PkgPath: pkg, Type: Type{tFieldType(p, i)}, Tag: StructTag(tFieldTag(p, i)), Offset: tFieldOffset(p, i), Index: []int{i}, Anonymous: fl&2 != 0}
+	return StructField{Name: tFieldName(p, i), PkgPath: pkg, Type: Type{p: tFieldType(p, i)}, Tag: StructTag(tFieldTag(p, i)), Offset: tFieldOffset(p, i), Index: []int{i}, Anonymous: fl&2 != 0}
 }
 
 // FieldByName returns the struct field with the given name (fields of
@@ -216,7 +252,7 @@ func (v Value[a]) Type() Type {
 	if vKind(v.v) == Invalid {
 		panic("reflect: call of reflect.Value.Type on zero Value")
 	}
-	return Type{vType(v.v)}
+	return Type{p: vType(v.v)}
 }
 
 // CanSet reports false: a Value is read-only.

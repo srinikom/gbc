@@ -97,9 +97,12 @@ type gen struct {
 	// template: the program links text/template, so named types'
 	// reflection data carries method tables (reflect.go, 0038 A6)
 	template bool
-	rts      map[string]string
-	ifaceRT  map[string]string
-	nGo      int // go statements emitted (entry function names)
+	// reflectClone: the program uses reflect's SetFrom, so cloneable
+	// types' reflection data carries a clone thunk (0057 decision 6)
+	reflectClone bool
+	rts          map[string]string
+	ifaceRT      map[string]string
+	nGo          int // go statements emitted (entry function names)
 }
 
 // computeNoPanic finds the functions that can never raise a panic: no
@@ -228,6 +231,7 @@ func Generate(prog *ir.Program) *Output {
 	g.computeNoPanic()
 	g.reflect = g.usesReflect()
 	g.template = g.reflect && g.usesTemplate()
+	g.reflectClone = g.reflect && g.usesReflectClone()
 	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}
 	funcs := reachable(prog)
 	for _, fn := range funcs {

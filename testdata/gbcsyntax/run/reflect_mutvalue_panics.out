@@ -1,0 +1,27 @@
+unexported: reflect: reflect.Value.SetInt using value obtained using unexported field
+unaddressable: reflect: reflect.Value.SetInt using unaddressable value
+interface elem: reflect: reflect.Value.SetInt using unaddressable value
+kind: reflect: call of reflect.Value.SetString on int Value
+uint kind: reflect: call of reflect.Value.SetUint on int Value
+float kind: reflect: call of reflect.Value.SetFloat on string Value
+bool kind: reflect: call of reflect.Value.SetBool on string Value
+type: reflect.Set: value of type string is not assignable to type int
+zero value: reflect: call of reflect.Value.Set on zero Value
+invalid: reflect: call of reflect.Value.SetInt on zero Value
+setlen: reflect: slice length out of range in SetLen
+setcap: reflect: slice capacity out of range in SetCap
+setbytes: reflect.Value.SetBytes of non-byte slice
+nil map: assignment to entry in nil map
+delete nil map: <nil>
+map key: reflect.Value.SetMapIndex: value of type int is not assignable to type string
+map kind: reflect: call of reflect.Value.SetMapIndex on int Value
+elem: reflect: call of reflect.Value.Elem on struct Value
+field: reflect: Field index out of range
+index: reflect: slice index out of range
+index kind: reflect: call of reflect.Value.Index on int Value
+makeslice: reflect.MakeSlice of non-slice type
+makeslice len: reflect.MakeSlice: len > cap
+makemap: reflect.MakeMapWithSize of non-map type
+new nil: reflect: New(nil)
+ok: <nil>
+0  [0 0 0] true

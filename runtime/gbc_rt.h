@@ -259,6 +259,16 @@ typedef struct gbc_rtype {
 	/* text/template: the any method table of a struct, array or slice
 	 * value that fmt prints as the value Go stores ({...}, not &{...}) */
 	const struct gbc_vtable *vvt;
+	/* the type's own any method table: reflect's New, Zero, MakeSlice
+	 * and MakeMap build owned anys with it (docs/design/0057-reflect-mutvalue.md) */
+	const struct gbc_vtable *vt;
+	void (*mdel)(struct gbc_map *, const void *); /* map: delete(m, *key) */
+	/* *dst = clone(*src) for a cloneable type, in programs that use
+	 * reflect's MutValue.SetFrom (NULL otherwise) */
+	void (*clone)(void *, const void *);
+	/* with clone: the any method table of an owned box holding a value
+	 * Go stores as T (struct, array, slice), for SetFrom into an interface */
+	const struct gbc_vtable *ovt;
 } gbc_rtype;
 #define GBC_RT_ZERO 1    /* the zero value is all zero bytes (no user Drop) */
 #define GBC_RT_RO 2      /* a shared reference: never written through */

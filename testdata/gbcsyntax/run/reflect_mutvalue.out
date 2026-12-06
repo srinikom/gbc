@@ -1,0 +1,51 @@
+int8 -64 true
+int16 -3393 false
+int32 -200002 false
+int64 -200003 false
+int -200004 false
+uint8 117 true
+uint16 4470 false
+uint32 70007 false
+uint64 70008 false
+uint 70009 false
+float32 1.100000023841858 true
+float64 1.1 false
+main.Celsius 1.1 false
+bool true
+string SECOND!
+-64 -3393 117 4470 1.1 1.1 1.1 true SECOND!
+ptr ptr *main.Point true main.Point Point false false true
+true true false
+false {0 5}
+4 true
+2 NEW! [A! B!]
+3 3
+4 true
+true true
+2 5 false
+0 false
+[{0 9} {0 0} {7 0} {1 1}] bye [0 4]
+["" "X!"]
+true
+1 10
+map[A!:10] 1.5 true [1 two]
+true false
+true {3 4}
+{0 0}
+slice false false
+[1 20]
+NOW A STRING!
+true
+drop first
+drop b1
+drop B1
+drop b2
+drop r1
+drop r1b
+drop owner1
+second 2 b0 b3 0 true
+end of drops
+drop second
+drop b0
+drop b3
+SRC! [T!] 5 1 [T!]

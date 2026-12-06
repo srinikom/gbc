@@ -7,8 +7,10 @@
 // Value made from it (a field, element, map entry, pointee) has the same
 // lifetime. Nothing in this package writes through a Value or hands out
 // an owned copy of what it reflects: Interface returns a borrowed any.
-// Setters (Set, SetInt, New, MakeMap, ...) are not provided (the amendment's
-// "decision needed").
+// Writes go through a MutValue (mutvalue_gbc.go,
+// docs/design/0057-reflect-mutvalue.md): an affine, exclusive borrow
+// made by MutValueOf(mut(x)); New, Zero, MakeSlice and MakeMap return
+// owned anys.
 //
 // Kind, StructTag (adapted from Go's reflect, BSD licence, Copyright 2009
 // The Go Authors) are plain Go.

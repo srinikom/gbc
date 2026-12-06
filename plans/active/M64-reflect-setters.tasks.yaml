@@ -8,7 +8,17 @@ tasks:
       - "run fixture of run-time refusals (recovered panics with Go's messages: unexported, unaddressable, kind and type mismatches, nil map, SetLen/SetCap range, not creatable, through a reference)"
       - "fail fixture (gbcsyntax/fail): two MutValues of one place, a copy then use, parent used while a child lives, a setter while a Value or Interface() borrow lives, the borrowed variable used while borrowed, a MutValue outliving its target, a setter on a Value"
       - "existing reflect/json/xml/template fixtures and differential tests green; make sanitize for the new and the reflect/json/xml fixtures"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/gbcsyntax/run/reflect_mutvalue.go: scalars, the pointer view, strings, slices (SetLen/SetCap/Append/Index), maps (SetMapIndex insert/replace/delete, MakeMap), boxes (New, Set of an owned any, nil pointer Elem), interfaces, a Drop type (drop counts), SetFrom clones; leak check clean; golden equals go run of the Go program recorded at its end (diffed identical)"
+      - "testdata/gbcsyntax/run/reflect_mutvalue_panics.go: 26 recovered panics with Go's messages and order (invalid, unexported, unaddressable, kind and type mismatches, overflow-free conversions, nil map, SetLen/SetCap range, interface Elem not addressable); golden equals go run of the recorded Go program; reflect_mutvalue_gbc.go: GBC-only refusals (not creatable Drop types, through/replacing ref and mut fields, non-empty interface, SetFrom of a non-cloneable type, nil any) with the unwound argument dropped"
+      - "testdata/gbcsyntax/fail/reflect_mutvalue.go (12 borrow/move/lifetime cases: two reborrows, copy then use, navigation consumes, parent while child, SetLen while an element lives, setters while Value/Interface()/MapIndex borrows live, target used or moved while borrowed, escaping return and scope) and reflect_mutvalue_types.go (MutValueOf of a shared borrow, SetInt on a Value, MutValue in a slice)"
+      - "go test ./internal/driver -run 'TestGBCSyntaxFailFixtures/reflect|TestGBCSyntaxRunFixtures/(reflect|json|xml)|TestRunFixtures/(reflect|json|xml|struct_tags|text_template|empty_slices_json|float32_lib|complex_lib)|TestFailFixtures/reflect|TestStdDifferential(Reflect|JSON|XML|Template)': ok (316s)"
+      - "make sanitize RUN='TestGBCSyntaxRunFixtures/(reflect|json|xml)|TestRunFixtures/(reflect|json|xml|struct_tags|empty_slices_json|text_template)' (GBC_SANITIZE=1 go test ./internal/driver): ok (301s)"
+      - "go test -timeout 30m ./internal/types ./internal/codegen ./stdlib/...: ok (codegen has no test files; stdlib/lower TestLoweredCurrent 322s); gofmt clean; go vet ./internal/codegen ./internal/types ./internal/translate clean; make roadmap-check ok"
+      - "full make check: coordinator, on merge"
   - id: T2
     description: "Translator (0057 decision 9): Go reflect.Value groups (by assignment, parameters, results, navigation) with a setter become reflect.MutValue; ValueOf(p) in them becomes MutValueOf(p) with p lent mutably; Reborrow inserted for navigation on variables used again; Set(ValueOf(e)) becomes Set(e), Set(w) of a read-only Value SetFrom(w); New/Zero/MakeSlice/MakeMap results as owned any; other shapes reported with the reason"
     deps: [T1]

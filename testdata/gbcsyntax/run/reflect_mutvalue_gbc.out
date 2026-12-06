@@ -1,0 +1,27 @@
+new: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+zero: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+makeslice: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+4
+makeslice cap: <nil>
+new pointer: reflect: GBC cannot create a value of type *main.Holder (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+setzero: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+setlen: <nil>
+drop b1
+setlen grow: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+drop unwound
+set mismatch: reflect.Set: value of type main.Res is not assignable to type int
+set interface: reflect.Set: GBC cannot convert a value to the non-empty interface type error
+drop other
+setfrom: reflect: reflect.Value.Set: GBC cannot copy a value of type main.Res
+int false true 1
+through ref: reflect: reflect.Value.SetInt using a value reached through a reference (GBC does not write through borrows)
+through mut: reflect: reflect.Value.SetInt using a value reached through a reference (GBC does not write through borrows)
+replace ref: reflect: reflect.Value.SetZero: GBC cannot replace a reference
+plain field: <nil>
+1 2 30
+nil any: false invalid
+map[y:two]
+0 kept 1 b0
+drop probe
+drop kept
+drop b0

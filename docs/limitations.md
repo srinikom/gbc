@@ -561,14 +561,24 @@ items: [ROADMAP.md](../ROADMAP.md).
   embedded struct's `XMLName` field is found at its own path (Go
   looks it up at the inner index in the outer struct). Type
   information is recomputed for every value (Go caches it per type).
-  `reflect` (M42, 0038 amendment): read-only. A `Value` borrows what
-  it reflects (it cannot be stored in a slice or map, nor outlive the
-  value, which cannot change while the `Value` is used); `Interface()`
-  returns a borrow (assert and clone to own a copy). No setters, `New`,
-  `MakeSlice`/`MakeMap`, `SetMapIndex`, `Addr` (a decision on a mutable
-  value is pending), `MapKeys` (use `MapRange`), `DeepEqual`,
-  `Implements`, methods (`Method`, `Call`, `NumMethod`) or type
-  constructors. `reflect.Type` is not comparable with `==` (Go source
+  `reflect` (M42, 0038 amendment): a `Value` is read-only. It borrows
+  what it reflects (it cannot be stored in a slice or map, nor outlive
+  the value, which cannot change while the `Value` is used);
+  `Interface()` returns a borrow (assert and clone to own a copy).
+  Writes go through `MutValue` (M64, 0057), made by
+  `MutValueOf(mut(x))` (Go's `ValueOf(&x)`): it is not Copy (navigation
+  consumes it; `Reborrow()` keeps the parent), `Set` takes an owned
+  `any`, `SetFrom` clones a `Value` deeply (Go's `Set` shares slices,
+  maps and pointers), `New`/`Zero`/`MakeSlice`/`MakeMap` return owned
+  `any`s and only create types whose zero value is all zero bytes
+  without a `Drop` (otherwise they panic), nothing is written through a
+  `ref`/`mut` field (`CanSet` false where Go says true),
+  `SetMapIndex(k, nil)` deletes (so a nil interface cannot be stored
+  with it), a non-empty interface is not set from an `any`, and
+  `MutValueOf(mut(a))` of an `any` variable lends its value (the
+  variable itself cannot be replaced). No `Addr`, `MapKeys` (use
+  `MapRange`), `DeepEqual`, `Convert`, `Implements`, methods (`Method`,
+  `Call`, `NumMethod`) or type constructors. `reflect.Type` is not comparable with `==` (Go source
   comparing types is reported). `reflect.ValueOf(p)` of a pointer
   reflects the pointee (an interface never holds a box, 0005), and
   error values reflect GBC's own error types. Through `rc`, `arc`,

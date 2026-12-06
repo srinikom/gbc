@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"gbc/internal/ir"
 	"gbc/internal/types"
 )
 
@@ -173,7 +174,7 @@ func (g *gen) rtypeOf(t *types.Type) string {
 	elem, key, fields := "NULL", "NULL", "NULL"
 	var n int64
 	esize, koff, voff := "0", "0", "0"
-	drop, mfind, mins := "NULL", "NULL", "NULL"
+	drop, mfind, mins, mdel := "NULL", "NULL", "NULL", "NULL"
 	switch u.Kind {
 	case types.Array, types.Slice, types.Box, types.Ref, types.MutRef:
 		elem = "&" + g.anyTable(u.Elem)
@@ -192,6 +193,9 @@ func (g *gen) rtypeOf(t *types.Type) string {
 		})
 		mins = g.helper("gbc_rmins_"+tag, func(b *strings.Builder) {
 			fmt.Fprintf(b, "static void *gbc_rmins_%s(gbc_map *m, void *k) {\n\tif (!m->idx) *m = gbc_map_make(0, sizeof(%s));\n\treturn gbc_mins_%s(m, *(%s *)k);\n}\n", tag, ent, id, kt)
+		})
+		mdel = g.helper("gbc_rmdel_"+tag, func(b *strings.Builder) {
+			fmt.Fprintf(b, "static void gbc_rmdel_%s(gbc_map *m, const void *k) { gbc_mdel_%s(m, (const %s *)k); }\n", tag, id, kt)
 		})
 	case types.Struct:
 		n = int64(len(u.Fields))
@@ -230,9 +234,49 @@ func (g *gen) rtypeOf(t *types.Type) string {
 	if g.template && valuePrinted(t) && !types.IsIface(t) && u.Kind != types.Map {
 		vvt = "&" + g.valueVtable(t, anyType)
 	}
-	fmt.Fprintf(&g.data, "const gbc_rtype %s = { %d, %d, sizeof(%s), %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s };\n",
-		name, kind, flags, ct, cString(tname), cString(pkg), cString(str), elem, key, n, fields, esize, koff, voff, drop, mfind, mins, methods, nm, vvt)
+	// the type's own any method table (reflect's constructors, 0057
+	// decision 7) and, in programs using reflect's SetFrom, a clone thunk
+	self := "&" + g.anyTable(t)
+	clone, ovt := "NULL", "NULL"
+	if g.reflectClone && !types.IsIface(t) && types.Cloneable(t) {
+		clone = g.helper("gbc_rclone_"+tag, func(b *strings.Builder) {
+			fmt.Fprintf(b, "static void gbc_rclone_%s(void *dst, const void *src) { *(%s *)dst = %s((%s *)src); }\n", tag, ct, g.cloneFn(t), ct)
+		})
+		if valuePrinted(t) && u.Kind != types.Map {
+			// SetFrom into an interface stores the value Go stores
+			ovt = "&" + g.ownedValueVtable(t, anyType)
+		}
+	}
+	fmt.Fprintf(&g.data, "const gbc_rtype %s = { %d, %d, sizeof(%s), %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %s, %s };\n",
+		name, kind, flags, ct, cString(tname), cString(pkg), cString(str), elem, key, n, fields, esize, koff, voff, drop, mfind, mins, methods, nm, vvt, self, mdel, clone, ovt)
 	return "&" + name
+}
+
+// usesReflectClone reports whether code outside package reflect calls
+// MutValue.SetFrom, which clones through the reflection data's clone
+// thunks (docs/design/0057-reflect-mutvalue.md decision 6). Methods are
+// always compiled, so the call sites decide, not reachability.
+func (g *gen) usesReflectClone() bool {
+	for _, fn := range g.prog.Funcs {
+		if fn.Src != nil && fn.Src.Pkg != nil && fn.Src.Pkg.Path == "reflect" {
+			continue
+		}
+		for _, b := range fn.Blocks {
+			for _, s := range b.Stmts {
+				var rv ir.Rvalue
+				switch s := s.(type) {
+				case *ir.Assign:
+					rv = s.Src
+				case *ir.Eval:
+					rv = s.Src
+				}
+				if c, ok := rv.(*ir.Call); ok && c.Func != nil && c.Func.Name == "SetFrom" && c.Func.Pkg != nil && c.Func.Pkg.Path == "reflect" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // usesTemplate reports whether the program links package text/template:
