@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs). Next: T6.
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr). Next: T7 (after rebasing onto main 4a7ab8e).
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -30,6 +30,8 @@
 - 2026-12-05 (T4): base32/ascii85 leave out NewEncoder/NewDecoder (plan decision); pem.Encode encodes the body at once in 64-byte lines; pem.Decode returns a copy of its rest (a result pair of a box and a borrow of the input has no //gbc:result form: borrows applies to every result).
 - 2026-12-05 (T5): csv's Reader/Writer buffer the caller's reader/writer themselves (no bufio field: a library borrowing struct as a field of a Go-source borrowing struct has no translation); Read returns a new slice even with ReuseRecord; write errors are reported once.
 - 2026-12-05 (T5): the translator treats interface fields of //gbc:borrows structs as borrowing fields (ref[I, a]), only under the directive, so inference for other structs is unchanged.
+- 2026-12-06 (T6): tabwriter's internal panic/recover becomes an error field with early returns at the points Go's panic unwinds (keeping Go's n and leftover state, the pushed width included); Init is unsupported (NewWriter only).
+- 2026-12-06 (T6): scanner.Scanner owns its source and has no Error field (a func field taking *Scanner needs func specs for fields, 0048 unresolved); errors always go to stderr. The differential harness gains goDiffRunStderr to compare them.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -59,3 +61,4 @@
 - T4: base32, ascii85, pem lowered; base32.Encoding boxed; TestStdDifferentialBaseN, sanitize.
 - Rebased onto main (d9efb41, then 3954531); T1-T4 verified there and merged by the coordinator (9c911ab).
 - T5: encoding/csv lowered with its own buffering; interface borrowing fields; TestStdDifferentialCSV, FuzzCSV 65 s, sanitize.
+- T6: text/tabwriter and text/scanner lowered (no translator change); TestStdDifferentialText (stdout and stderr), sanitize.

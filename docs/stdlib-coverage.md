@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 85 of Go's 176 public packages (80 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1452 of 2381 (61%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 81.
+* Packages: GBC provides 87 of Go's 176 public packages (82 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1465 of 2394 (61%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 79.
 
 ## Lowered packages
 
@@ -87,6 +87,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `testing` | 42 / 65 | 65% | 9 / 13 | 17 |
 | `testing/fstest` | 5 / 9 | 56% | 2 / 2 | 0 |
 | `testing/iotest` | 7 / 9 | 78% | 0 / 0 | 6 |
+| `text/scanner` | 9 / 9 | 100% | 2 / 2 | 0 |
+| `text/tabwriter` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `text/template` | 12 / 31 | 39% | 2 / 3 | 0 |
 | `time` | 74 / 84 | 88% | 8 / 8 | 2 |
 | `unicode` | 18 / 24 | 75% | 3 / 5 | 0 |
@@ -123,7 +125,7 @@ Members of provided packages:
 
 ## Not provided
 
-81 packages:
+79 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/gzip`, `compress/zlib`
@@ -146,7 +148,7 @@ Members of provided packages:
 * `os/user`
 * `runtime/metrics`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`
-* `text/scanner`, `text/tabwriter`, `text/template/parse`
+* `text/template/parse`
 * `time/tzdata`
 
 ## Missing functions and methods

@@ -31,8 +31,8 @@ import (
 //
 //gbc:borrows
 type Writer struct {
-	Comma   rune // Field delimiter (set to ',' by NewWriter)
-	UseCRLF bool // True to use \r\n as the line terminator
+	Comma   rune      // Field delimiter (set to ',' by NewWriter)
+	UseCRLF bool      // True to use \r\n as the line terminator
 	w       io.Writer // GBC: the caller's writer, written through buf (Go: a *bufio.Writer)
 	buf     []byte
 	err     error // the first write error, as bufio.Writer's

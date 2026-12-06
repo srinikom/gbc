@@ -25,6 +25,14 @@ import (
 // both with args and compares their standard output.
 func goDiffRun(t *testing.T, src string, args ...string) {
 	t.Helper()
+	goDiffRunStderr(t, src, false, args...)
+}
+
+// goDiffRunStderr is goDiffRun that, with stderr set, also compares the
+// standard error streams (compared separately: the interleaving of the
+// two streams is not part of the comparison).
+func goDiffRunStderr(t *testing.T, src string, stderr bool, args ...string) {
+	t.Helper()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "main.go")
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
@@ -45,7 +53,7 @@ func goDiffRun(t *testing.T, src string, args ...string) {
 	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize, TSan: tsan}); err != nil {
 		t.Fatal(err)
 	}
-	got := runProg(t, exe, dir, args)
+	got, gotErr := runProgErr(t, exe, dir, args)
 	goExe := filepath.Join(dir, "goprog")
 	build := exec.Command("go", "build", "-o", goExe, file)
 	build.Dir = dir
@@ -53,9 +61,13 @@ func goDiffRun(t *testing.T, src string, args ...string) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	want := runProg(t, goExe, dir, args)
+	want, wantErr := runProgErr(t, goExe, dir, args)
 	if want == "" {
 		t.Fatal("the program printed nothing")
+	}
+	if stderr {
+		got += "\n--- stderr\n" + gotErr
+		want += "\n--- stderr\n" + wantErr
 	}
 	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
 	bad := 0
@@ -78,6 +90,13 @@ func goDiffRun(t *testing.T, src string, args ...string) {
 
 func runProg(t *testing.T, exe, dir string, args []string) string {
 	t.Helper()
+	out, _ := runProgErr(t, exe, dir, args)
+	return out
+}
+
+// runProgErr runs exe and returns its standard output and error.
+func runProgErr(t *testing.T, exe, dir string, args []string) (string, string) {
+	t.Helper()
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
@@ -85,7 +104,7 @@ func runProg(t *testing.T, exe, dir string, args []string) string {
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("%s: %v\nstderr:\n%s", filepath.Base(exe), err, stderr.String())
 	}
-	return stdout.String()
+	return stdout.String(), stderr.String()
 }
 
 // goStrings returns edge-case strings plus n seeded random ones (ASCII,

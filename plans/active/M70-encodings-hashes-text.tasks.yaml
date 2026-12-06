@@ -84,7 +84,13 @@ tasks:
       - "lowered from Go's source with recorded edits"
       - "differential tests against Go: tabwriter flags (AlignRight, Debug, DiscardEmptyColumns, FilterHTML, StripEscape, TabIndent), cells and escapes; scanner tokens, modes, positions, errors"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/text/tabwriter and text/scanner are Go 1.26.2's source with the edits in their package comments: tabwriter.Writer is a //gbc:borrows struct over its output, output errors are kept in a field and Write/Flush return early where Go's osError panic unwinds (same n, same state left), NewWriter returns a literal and Init is //gbc:unsupported (a zero Writer has nothing to borrow), cells read by index and widths read before mutating calls, addLine always appends (GBC slicing is bounded by the length, 0003); scanner.Scanner owns its source reader, Init is //gbc:result borrows(s), no Error callback field (func fields cannot take a borrow, 0048 future work), the buffer compaction is a loop, TokenString's comma-ok read is a statement. No translator change. go test ./stdlib/... ok (TestLoweredCurrent, 627 s); go test ./internal/translate -run TestStdSummaries ok"
+      - "TestStdDifferentialText (internal/driver/stdlib_godiff_text_test.go): stdout and stderr equal to Go's (goDiffRunStderr, new in stdlib_godiff_test.go): tabwriter over 12 texts x AlignRight, Debug, DiscardEmptyColumns, FilterHTML|StripEscape, TabIndent, AlignRight|Debug, minwidth/'.' and '\\t' padding, escapes, \\v/\\f, UTF-8, repeated Flush, writers failing after 0/3/10/1000 bytes and a short writer; scanner over 8 sources x three Mode/Whitespace sets (tokens, TokenText, Position, ErrorCount, Pos, the error messages on stderr), Peek/Next, TokenString, Position. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (452 s)"
+      - "make sanitize RUN='TestStdDifferentialText': ok. gofmt clean (also csv/writer.go's comment alignment from T5), go vet ok. Full make check: coordinator, on merge"
   - id: T7
     description: "mime and mime/quotedprintable lowered from Go's source (mutex-guarded extension tables)"
     deps: []

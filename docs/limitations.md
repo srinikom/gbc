@@ -725,7 +725,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   buffer them themselves. `ReuseRecord` is accepted but every `Read`
   returns a new slice; a write error is reported once (`Error` or
   `WriteAll`; Go's stays sticky), and a reader error is returned once,
-  then the reader is read again (as GBC's `bufio`).
+  then the reader is read again (as GBC's `bufio`). The borrowed
+  writer is a shared `io.Writer`: a user type whose `Write` mutates its
+  receiver (Go's `*T` method that updates fields) is rejected ("method
+  Write has receiver mut[T] but io.Writer declares it shared", also
+  for `strings.Builder`); `bytes.Buffer`, `os.File` and types with a
+  shared `Write` work. The same holds for `text/tabwriter`.
+  `text/tabwriter` (T6): `Writer` borrows its output; `Init` is not
+  provided (a zero `Writer` has nothing to borrow; use `NewWriter`),
+  and output errors are returned by the `Write` or `Flush` that met
+  them as in Go (Go panics and recovers internally; GBC returns early
+  at the same points, leaving the same state). `text/scanner` (T6):
+  the `Scanner` owns its source (`s.Init(strings.NewReader(text))`;
+  passing a reader that the caller keeps using is rejected), and there
+  is no `Error` callback field (a function field cannot take a borrow
+  of the scanner, docs/design/0048-func-type-directives.md): errors are
+  always printed to standard error and counted in `ErrorCount`.
 * Compression and archives (M71, lowered from Go 1.26.2's source;
   edits listed in each package comment; reader and writer shapes in
   0015's amendment of 2026-12-05): the readers and writers keep their

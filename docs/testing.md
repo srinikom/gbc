@@ -432,6 +432,12 @@ README.md §Testing and `make help`. Fixture conventions:
   the buffer. `FuzzCSV`: arbitrary input through three Reader
   configurations and back through a Writer against Go's package
   (`-fuzz FuzzCSV`).
+  `TestStdDifferentialText` (T6, `stdlib_godiff_text_test.go`, the
+  first to compare standard error too, `goDiffRunStderr`): tabwriter
+  over 12 texts and every flag, padding characters, repeated Flush,
+  writers failing after 0-1000 bytes and a short writer; scanner over 8
+  sources under three modes (tokens, text, positions, error messages
+  and counts), Peek/Next, TokenString and Position.
 * Compression and archives lowered from Go's source (M71,
   `internal/driver/stdlib_godiff_lzw_test.go`, ...):
   `TestStdDifferentialLZW` (T1): compress/lzw at both orders and every
