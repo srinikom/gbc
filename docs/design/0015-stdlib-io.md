@@ -314,3 +314,48 @@ closes them only with `Close` or the finalizer).
   overloads or separate constructor names.
 * A writer abstraction over `mut` receivers (wrapping a
   `strings.Builder`) needs `mut[io.Writer]` in borrowing structs.
+
+## Amendment (2026-12-05, delegated): compression and archive wrappers (M71)
+
+Planned under the human's delegation of 2026-12-05 (M71). No new
+language rule: the shapes below follow from bufio's borrowing structs,
+0052 decision 6 (`I[a]` interface values, which may not hold a borrowed
+interface: "error[send]") and 0011 (a `mutex[T]` holds no borrow).
+
+* A constructor that Go declares with a **concrete pointer** result
+  (`gzip.NewReader`, `gzip.NewWriter`, `zlib.NewWriter`,
+  `flate.NewWriter`, `tar.NewReader`/`NewWriter`,
+  `zip.NewReader`/`NewWriter`) returns a borrowing struct holding a
+  shared borrow of the caller's stream (`ref[io.Reader, a]`,
+  `ref[io.Writer, a]`, `ref[io.ReaderAt, a]`), written in a gbc-tagged
+  file: `gzip.NewReader(f)` borrows `f`, which outlives the reader.
+* A constructor that Go declares with an **interface** result
+  (`flate.NewReader`, `flate.NewReaderDict`, `zlib.NewReader`,
+  `lzw.NewReader`, `lzw.NewWriter`, `bzip2.NewReader`) takes
+  ownership of its stream: `flate.NewReader(bytes.NewReader(b))`
+  compiles, `flate.NewReader(&buf)` is "an owned interface value
+  cannot be made from a reference".
+* Either way the mutable state is behind a `sync.Mutex`
+  (`//gbc:guards`), so `Read`/`Write` take a shared receiver and the
+  types implement `io.Reader`/`io.Writer`; the borrowed stream stays
+  outside the mutex and is passed to the state's methods.
+* Readers read a stream that is an `io.ByteReader` one byte at a time
+  (nothing past the compressed data is consumed, as in Go) and other
+  streams in 4 KiB blocks (Go's bufio). Writers compress into an owned
+  buffer and write it out before each `Write`/`Flush`/`Close` returns:
+  the bytes are Go's, the number of underlying `Write` calls may differ.
+
+Accepted (Go source, unchanged):
+
+```go
+zr, err := gzip.NewReader(f) // borrows f
+data, err := io.ReadAll(zr)
+r := flate.NewReader(bytes.NewReader(comp)) // owns the bytes.Reader
+var buf bytes.Buffer
+zw := gzip.NewWriter(&buf) // borrows buf
+zw.Write(data)
+zw.Close()
+```
+
+Rejected: `flate.NewReader(&buf)` (an owned interface from a borrow);
+using `buf` mutably while `zw` is alive (borrow error, as for bufio).

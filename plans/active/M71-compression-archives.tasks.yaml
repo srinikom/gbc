@@ -1,0 +1,74 @@
+plan: M71-compression-archives
+tasks:
+  - id: T1
+    description: "compress/lzw lowered from Go's source: NewReader/NewWriter own their stream, Reader/Writer state behind a sync.Mutex (shared Read/Write), io.ByteWriter; translator: a library package may import a library-only internal package from stdlib/gosrc"
+    deps: []
+    acceptance:
+      - "lzw is Go 1.26.2's source with recorded edits, lowered by go run ./stdlib/lower; TestLoweredCurrent passes"
+      - "the translator type-checks a gosrc import of a library package Go lacks from stdlib/gosrc (a translate test)"
+      - "a differential test against Go: LSB/MSB at literal widths 2-8, round trips, GBC output equal to Go's bytes, Go-produced streams decoded, Reset, errors (bad code, wrong width, read after close)"
+      - "a fuzz target decoding arbitrary input against Go's lzw, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T2
+    description: "compress/bzip2 lowered from Go's source (NewReader owns its stream)"
+    deps: [T1]
+    acceptance:
+      - "lowered from Go's source with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go decoding bzip2 streams produced by the bzip2 tool (embedded as hex: empty, small, multi-block, multi-stream, random data) and corrupt/truncated ones (Go's StructuralError messages)"
+      - "a fuzz target against Go's bzip2, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T3
+    description: "compress/internal/flatecore decompressor (hand port of Go's inflate.go and dict_decoder.go: table selector, immutable fixed table, bit reader split from the tables, offsets from readFlush) and compress/flate's NewReader, NewReaderDict, Resetter, errors"
+    deps: [T1]
+    acceptance:
+      - "flatecore and flate lowered; the restructuring recorded in flatecore's package comment; TestLoweredCurrent passes"
+      - "a differential test against Go decoding Go-produced streams of every level (stored, fixed, dynamic blocks, dictionaries, sync flushes) and corrupt/truncated input (CorruptInputError offsets, io.ErrUnexpectedEOF), Reset"
+      - "a fuzz target decoding arbitrary input against Go's flate, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T4
+    description: "flatecore compressor (hand port of deflate.go, deflatefast.go, huffman_bit_writer.go, huffman_code.go, token.go; output into an owned buffer) and flate.Writer: NewWriter, NewWriterDict, Write, Flush, Close, Reset, every level"
+    deps: [T3]
+    acceptance:
+      - "GBC's compressed output equals Go's bytes at levels -2..9 over a deterministic corpus (text, random, runs, empty, sizes around window and block limits), with Flush points and dictionaries"
+      - "round trips through GBC's and Go's decompressors (the differential program prints the bytes)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T5
+    description: "compress/gzip and compress/zlib lowered from Go's source over flatecore: gzip.Reader/Writer and zlib.Writer borrow their stream, zlib.NewReader owns it"
+    deps: [T4]
+    acceptance:
+      - "lowered with recorded edits; TestLoweredCurrent passes"
+      - "differential tests against Go: headers (Name, Comment, Extra, ModTime, OS), multistream on/off, levels, dictionaries, Flush, Reset, output equal to Go's bytes, checksum and header errors"
+      - "fuzz targets for gzip and zlib readers against Go, each run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T6
+    description: "archive/tar lowered from Go's source: Reader/Writer borrowing their stream (USTAR, PAX, GNU formats, sparse files, long names), FileInfoHeader"
+    deps: [T1]
+    acceptance:
+      - "lowered with recorded edits (the reflect site replaced); TestLoweredCurrent passes"
+      - "a differential test against Go: archives written by GBC equal Go's bytes, Go-produced archives (incl. Go's testdata formats) read with the same headers and contents, errors (ErrHeader, ErrWriteTooLong, ErrFieldTooLong)"
+      - "a fuzz target reading arbitrary archives against Go's tar, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T7
+    description: "archive/zip lowered from Go's source: Reader over a borrowed io.ReaderAt, OpenReader, File.Open (owned buffer), Writer (Create, CreateHeader, CreateRaw, Copy, SetComment, Flush), Store and Deflate"
+    deps: [T5]
+    acceptance:
+      - "lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: archives written by GBC equal Go's bytes (fixed Modified times), Go-produced archives read (names, comments, extra, zip64 records, data descriptors), errors (ErrFormat, ErrChecksum, ErrAlgorithm, ErrInsecurePath handling)"
+      - "a fuzz target reading arbitrary archives against Go's zip, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T8
+    description: "Milestone wrap-up: gocompat run fixtures, bench program and docs/performance.md, stdcov, limitations, gbc_vs_go §10, testing counts, ecosystem re-run"
+    deps: [T1, T2, T3, T4, T5, T6, T7]
+    acceptance:
+      - "at least one gocompat run fixture for compress and one for archive"
+      - "bench program (flate levels 1/6/9 compress and decompress, gzip round trip) run under GBC and Go; times in docs/performance.md"
+      - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts updated"
+      - "corpus packages blocked on these packages re-run (make ecosystem or the documented subset), results recorded"
+    status: todo
