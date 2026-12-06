@@ -1,19 +1,22 @@
 package main
 
-// A registry in another package filled from this package's init
-// (docs/design/0055-set-once-globals.md decision 4): rejected in reg.
+// A registry read during package initialization (png's init) and
+// written after main starts (docs/design/0059-package-init-order.md
+// rules R and W): both rejected. (testdata/pkgs/run/registry is the
+// accepted form.)
 
 import (
 	"fmt"
 
+	"example.com/registry/png"
 	"example.com/registry/reg"
 )
 
 func init() {
-	reg.Register("png")
 	reg.Register("gif")
 }
 
 func main() {
-	fmt.Println(reg.Count())
+	reg.Register("bmp") // ERROR mutability "registration function reg.Register writes registry formats, but it may run after main starts: main calls reg.Register"
+	fmt.Println(png.Loaded(), reg.Names())
 }

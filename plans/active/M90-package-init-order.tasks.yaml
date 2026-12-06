@@ -53,8 +53,14 @@ tasks:
       - "testdata/pkgs/fail/registry becomes testdata/pkgs/run/registry (Go, output equals go run): RegisterHash-, RegisterFormat- and sql.Register-like shapes filled from init functions of other packages"
       - "Go fail fixtures: a read during init, a write after main (error at the Go positions), a pinned variable without the shape"
       - "make sanitize and make tsan green for the run fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/pkgs/run/registry (gocompat, registry.out from go run): reg's formats (append, RegisterFormat), hashSizes (store into a fixed-size slice, RegisterHash) and drivers (map insert with a duplicate check, sql.Register) inferred as //gbc:registry, filled by png's and gif's init and gif's initializer and main's init, read after main also by goroutines; TestPkgRunFixtures/registry ok (both runtimes), TestGoCompat/pkgs/registry ok"
+      - "testdata/pkgs/fail/registry (Go): reg.Count read in png's init (R, reg/reg.go:14) and reg.Register called from main (W, main.go:20), errors at the Go positions; testdata/translate/fail/registry.go: pinned variables written by a method and of type int are errors naming the write/type, an unpinned map used by range in its registration function keeps 0055's rejection. TestPkgFailFixtures ok, TestTranslateFail ok"
+      - "GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestPkgRunFixtures/registry$': ok; GBC_SANITIZE=1 (same -run): ok"
+      - "go test ./internal/translate (full package, compiled test binary, -timeout 45m): PASS; go vet ok; gofmt -l clean on changed files"
   - id: T5
     description: "Stdlib survey (crypto.RegisterHash, image.RegisterFormat), docs: 0059 implemented, 0013 and 0055 amended, docs/directives.md (//gbc:registry), docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md counts; tsan/sanitize sweep of the milestone's fixtures"
     deps: [T2, T4]

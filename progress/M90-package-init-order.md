@@ -1,7 +1,7 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go). Next: T4 (translator registry inference).
+- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go), T4 done (translator infers registries: internal/translate/registries.go). Next: T5 (survey, docs, sweep).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): goroutines started during initialization are held until main; registries filled by other packages' init get init-only //gbc:registry.
@@ -12,6 +12,7 @@
 - 2026-12-05 (planning, delegated): without main (library check) only rule F is checked.
 - 2026-12-05 (T2, delegated): movable go statements (package function or literal using no local, constant arguments) at the top level of an init that becomes an initializer move into a new init after it; otherwise 0013's order sees the goroutine's reads as an initialization cycle (0059 decision 3).
 - 2026-12-05 (T3, delegated): an init function may be a registration function (0059 decision 4 amended); a C-runtime function without function-typed parameters calls no function value (it still reaches the methods of interface parameters); reads/writes are reported once per variable per function, at the statement.
+- 2026-12-05 (T4, delegated): the translator does not infer a registry for a variable an init writes itself or a once function writes (0043/0055 keep those, with their messages); //gbc:registry pins those too. A registry-shaped variable written after main now gets GBC's rule-W message (with the call chain) instead of the translator's 'modified after initialization'.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -31,3 +32,4 @@
 - T1: runtime hold until main (gbc_hold / gbc_main_start, both runtimes), deadlock rule line; init_goroutine (the M86 race: TSAN failed before, clean after), init_goroutine_gbc, init_goroutine_wait fixtures; TestSched and the concurrency fixtures green.
 - T2: initReason rejects only go statements referring to the variables; go targets are not helpers; movable go statements move to a new init (internal/translate/initgo.go). init_go_initializer (gocompat, tsan, sanitize), translate golden init_go, init_helpers fail cases updated.
 - T3: types (Var.Registry, Func.Registers, rule F in internal/types/registry.go), IR (Local.Registry: registration statements write through a mutable global place), borrow (registry note on the read-only error; whole-program rules W and R, internal/borrow/registry.go). Fixtures registry_gbc (run), registry_gbc and registry_forms_gbc (fail); tsan and sanitize green.
+- T4: translator registry inference and pinning (registries.go, directive catalog), pkgs/run/registry (was pkgs/fail/registry; GBC has no blank imports, so main calls png.Loaded()), pkgs/fail/registry (R and W at Go positions), translate/fail/registry; init_helpers' writing-helper case and unsupported's cache write adjusted (they became registries). Full translator tests PASS.

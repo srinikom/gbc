@@ -32,14 +32,9 @@ func init() {
 	}()
 }
 
-// a helper writing the variable, also called after initialization
-var names []string
-
-func add(n string) { names = append(names, n) } // CANNOT "package-level variable names is modified after initialization"
-
-func init() {
-	add("a")
-}
+// (a helper writing the variable, also called after initialization,
+// makes it a registry since M90, rejected by GBC's rule W:
+// testdata/pkgs/fail/registry)
 
 // a helper reading the variable, used as a value by the init
 var sizes map[string]int
@@ -54,6 +49,5 @@ func init() {
 }
 
 func main() {
-	add("b")
-	fmt.Println(len(table), len(grid), len(cache), names, sizes)
+	fmt.Println(len(table), len(grid), len(cache), sizes)
 }

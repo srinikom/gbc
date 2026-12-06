@@ -1,6 +1,7 @@
 # 0059 — Goroutines started during initialization; init-only registries
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: implemented (M90, 2026-12-05; accepted under the human's
+delegation, 2026-12-05). Plan:
 M90-package-init-order. The human decided (2026-12-05, progress
 M86-set-once-globals "Decisions") the two points this design works
 out: goroutines started during package initialization are **held until
@@ -191,18 +192,20 @@ functions get **init-only registration** (`//gbc:registry`). Builds on
    (not exported, declared alone, not guarded by a mutex — the mutex
    pattern keeps priority — and not a 0055 once variable) all of whose
    writes are rule F's statements in package-level functions of its
-   package (`crypto.RegisterHash`'s
+   package other than `init` (`crypto.RegisterHash`'s
    `hashes[h] = f`, `sql.Register`'s `drivers[name] = driver` with its
    `if _, dup := drivers[name]; dup { panic(...) }`, the classic
    `formats = append(formats, format{...})` of `image.RegisterFormat`)
    becomes a registry: the translator writes `//gbc:registry` above it
    in the GBC it compiles and passes the writes through; W and R are
    checked by the compiler on the whole program, at the Go positions.
-   An `init` that alone writes a variable still becomes its initializer
-   (0043/0055: preferred, it needs no whole-program rule), and a helper
-   only its package's `init` calls is still twinned (0055 decision 4);
-   registries are what remains, typically registration functions other
-   packages call. A `//gbc:registry` written in Go source pins it: a
+   A variable an `init` writes stays with 0043/0055 (the `init` becomes
+   its initializer, preferred since it needs no whole-program rule, or
+   the rejection says why it cannot), and a helper only its package's
+   `init` calls is still twinned (0055 decision 4); registries are what
+   remains, typically registration functions other packages call. A
+   `//gbc:registry` written in Go source pins it (then an `init` may
+   register too): a
    variable it marks that does not have the shape is an error naming
    the write. `image.RegisterFormat`'s current form (an `atomic.Value`
    holding the slice) and `gob.Register` (a `sync.Map`) are not

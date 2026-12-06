@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M90-package-init-order](plans/active/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(3/5 tasks done; approved 2026-12-05)_
+- [M90-package-init-order](plans/active/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(4/5 tasks done; approved 2026-12-05)_
 
 ## Queued
 

@@ -49,6 +49,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:closer` | `Close` method | `Close` becomes the destructor: a value the program forgets to close is closed at the end of its scope; a second `Close` returns nil. | yes (second `Close`) |
 | `//gbc:drop` | `Drop` method | Acknowledges that a method named `Drop` is GBC's destructor: it runs when the value is destroyed (end of scope, early return, panic), where Go never calls it. A `Drop` method without it is an error. Needs a pointer receiver, no arguments, no results. | yes |
 | `//gbc:any T ...` | generic function or type | The named type parameters keep the constraint `any`: GBC does not infer `copyable` for them, so a copy, zero value or move out of a reference of `T` is an error at that statement (a type's methods included). An API pin: never stale on an exported declaration. Errors: no type parameters, an unknown name, a constraint other than `any`. | no (stricter) |
+| `//gbc:registry` | package-level map or slice variable | A registry (0059): written only during package initialization, by registration statements (`r[k] = v`, `r = append(r, ...)`) in package-level functions of its package that only `init` functions and initializers (of any package) call; read only by code that runs after `main` starts. Inferred for an unexported variable with that shape that no `init` writes itself (`crypto.RegisterHash`, `image.RegisterFormat`, `sql.Register`); the directive pins it (an exported one too, or one an `init` writes), and a pinned variable without the shape is an error. | no (stricter) |
 | `//gbc:unsupported "why"` | function, method | GBC does not compile the body; reaching it is an error naming the reason, an unused one is allowed. | no (never runs) |
 
 "Differs from Go" is class 2 of 0040: the directive is the
@@ -744,6 +745,42 @@ close late
 $ go run .
 close late
 ```
+
+### Registries: `//gbc:registry`
+
+A table that importers fill from their `init` functions, as
+`crypto.RegisterHash` and `image.RegisterFormat` are, needs no
+directive when it has the registry shape: the translator infers it
+(`docs/design/0059-package-init-order.md`).
+
+```go
+package reg
+
+var formats []string // inferred: //gbc:registry
+
+func Register(name string) { formats = append(formats, name) }
+
+func Count() int { return len(formats) }
+```
+
+```go
+package png
+
+func init() { reg.Register("png") }
+```
+
+GBC proves on the whole program that every registration runs during
+package initialization and every read after `main` starts. Reading it
+during initialization (say `fmt.Println(reg.Count())` in png's `init`)
+or registering from `main` is an error naming the call chain:
+
+```
+reg/reg.go:7:27: error[translate]: cannot translate: registry formats is read by reg.Count, which may run during package initialization (before every registration is done): an init function of package example.com/m/png calls reg.Count; read it only after main starts (docs/design/0059-package-init-order.md)
+main.go:12:2: error[translate]: cannot translate: registration function reg.Register writes registry formats, but it may run after main starts: main calls reg.Register; call it only during package initialization (docs/design/0059-package-init-order.md)
+```
+
+Write `//gbc:registry` above the variable to pin it (an exported
+registry, or to get an error naming the write that breaks the shape).
 
 ### `//gbc:unsupported`
 

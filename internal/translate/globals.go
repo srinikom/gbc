@@ -35,6 +35,7 @@ type initPlan struct {
 func (t *translator) planGlobals() {
 	t.atomics = map[*types.Var]*atomicPlan{}
 	t.inits = map[*ast.FuncDecl]*initPlan{}
+	t.registries = map[*types.Var]bool{}
 	writes := map[*types.Var][]*ast.Ident{}
 	var order []*types.Var
 	for v, ids := range t.uses {
@@ -125,12 +126,19 @@ func (t *translator) planGlobals() {
 			initOf[w] = fd
 		}
 	}
+	// registries (0059 decision 6, registries.go)
+	regs, pinnedReg := t.planRegistries(order, writes)
+	for v := range pinnedReg {
+		if len(writes[v]) == 0 {
+			t.registries[v] = true
+		}
+	}
 	for _, v := range order {
 		ids := writes[v]
-		if combined[v] {
+		if combined[v] && !pinnedReg[v] {
 			continue
 		}
-		if fd := initOf[v]; fd != nil {
+		if fd := initOf[v]; fd != nil && !pinnedReg[v] {
 			only := true
 			for _, id := range ids {
 				if !(fd.Pos() <= id.Pos() && id.Pos() < fd.End()) {
@@ -145,6 +153,10 @@ func (t *translator) planGlobals() {
 					continue
 				}
 			}
+		}
+		if regs[v] {
+			t.registries[v] = true
+			continue
 		}
 		if ap := atomicFor(v); ap != nil {
 			bad := false
@@ -379,6 +391,7 @@ func atomicFor(v *types.Var) *atomicPlan {
 // genGlobals rewrites atomic globals and init functions in one file.
 func (t *translator) genGlobals(f *ast.File) {
 	fi := t.fileIndex(f.Pos())
+	t.genRegistries(f)
 	usesAtomic := false
 	var avs []*types.Var
 	for v := range t.atomics {

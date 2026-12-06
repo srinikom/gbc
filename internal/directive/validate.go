@@ -36,6 +36,7 @@ var catalog = map[string]spec{
 	"drop":        {[]Kind{Func}, dropArgs},
 	"unsupported": {[]Kind{Func}, unsupportedArgs},
 	"any":         {[]Kind{Func, TypeSpec}, anyArgs},
+	"registry":    {[]Kind{ValueSpec}, noArgs},
 }
 
 // Applies reports whether directive name may be placed on a target of

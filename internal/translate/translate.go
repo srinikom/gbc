@@ -440,6 +440,9 @@ type translator struct {
 
 	atomics map[*types.Var]*atomicPlan
 	inits   map[*ast.FuncDecl]*initPlan
+	// registries: package-level variables that become //gbc:registry
+	// (registries.go, docs/design/0059-package-init-order.md)
+	registries map[*types.Var]bool
 	// one-time initialization (oncevars.go): why a variable a Once
 	// writes could not be proved; names given to once functions
 	onceReasons map[*types.Var]string

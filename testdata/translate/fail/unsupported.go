@@ -15,7 +15,7 @@ func Map[T any](xs []T, f func(T) T) []T { // ok since M21 (generics)
 var cache = map[string]int{}
 
 func remember(k string) {
-	cache[k] = len(k) // CANNOT "package-level variable cache is modified after initialization"
+	cache[k] += len(k) // CANNOT "package-level variable cache is modified after initialization"
 }
 
 func main() {
