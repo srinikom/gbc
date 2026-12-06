@@ -1,0 +1,47 @@
+plan: M90-package-init-order
+tasks:
+  - id: T1
+    description: "Hold until main (0059 decisions 1-2): goroutines started before main starts are queued by the runtime (user-space scheduler and -sched=threads) and started in order just before main's first statement; they count for NumGoroutine and their WaitGroup but not as live for deadlock detection; an initialization waiting for one stops with the deadlock fatal error and a line naming the rule"
+    deps: []
+    acceptance:
+      - "run fixtures: the M86 race (an initializer starts a goroutine through an interface that reads a later-initialized global) in GBC syntax and in Go input (gocompat), clean under make tsan on both runtimes"
+      - "run fixture: an init waiting on a channel for a goroutine it started exits with status 2 and the message naming the rule"
+      - "go test ./internal/driver -run TestSched green; make sanitize for the new fixtures"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Translator (0059 decision 3): an init that starts goroutines may become the initializer of the variables it writes (and get helper twins) when no go statement in it refers to those variables directly; a package function started by go is not a helper"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, output equals go run, leak check, tsan): an init that fills a map and starts a goroutine reading it"
+      - "translate fail fixture: a go statement in such an init passing the variable or capturing it in a literal is rejected with the rule"
+      - "go test ./internal/translate (affected tests) green"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "//gbc:registry in GBC (0059 decisions 4-5): the directive on a package-level map/slice var, registration functions and rule F, mutable global access in registration statements, the whole-program reachability analysis on the IR for rules W and R (programs with main), diagnostics"
+    deps: [T1]
+    acceptance:
+      - "run fixture (GBC syntax, several packages or one): registries (map and slice) filled from init functions and initializers of several packages, read after main from goroutines; leak check, make sanitize, make tsan"
+      - "fail fixtures: a read in an initializer, in init, in a function init calls, through an interface method and a function value reachable from init; a write after main, from a goroutine started in init, a registration function used as a value, called from a method or a literal; rule F violations (a borrow of the registry, a write outside a registration function, a method writing it)"
+      - "go test ./internal/borrow ./internal/types ./internal/ir and the driver fixture tests for the new fixtures green"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Translator registry inference (0059 decision 6): an unexported, unguarded, non-once package-level map or slice whose writes are all rule F statements in package-level non-init functions of its package becomes //gbc:registry in the compiled GBC; //gbc:registry in Go source pins it"
+    deps: [T3]
+    acceptance:
+      - "testdata/pkgs/fail/registry becomes testdata/pkgs/run/registry (Go, output equals go run): RegisterHash-, RegisterFormat- and sql.Register-like shapes filled from init functions of other packages"
+      - "Go fail fixtures: a read during init, a write after main (error at the Go positions), a pinned variable without the shape"
+      - "make sanitize and make tsan green for the run fixture"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Stdlib survey (crypto.RegisterHash, image.RegisterFormat), docs: 0059 implemented, 0013 and 0055 amended, docs/directives.md (//gbc:registry), docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md counts; tsan/sanitize sweep of the milestone's fixtures"
+    deps: [T2, T4]
+    acceptance:
+      - "survey recorded in docs/ecosystem.md (crypto, image registration)"
+      - "docs updated as listed"
+      - "make tsan and make sanitize for every M90 run fixture recorded"
+    status: todo
+    evidence: []

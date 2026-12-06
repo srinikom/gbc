@@ -1,0 +1,26 @@
+# Progress: M90-package-init-order
+
+## Current State  (rewritten each session)
+- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). Next: T1 (runtime hold until main).
+
+## Decisions  (append-only, one line each)
+- 2026-12-05 (human): goroutines started during initialization are held until main; registries filled by other packages' init get init-only //gbc:registry.
+- 2026-12-05 (planning, delegated): an initialization waiting for a held goroutine is reported by the deadlock detector (Go's message plus a line naming the rule, exit 2); undetectable waits hang (0059 decision 2).
+- 2026-12-05 (planning, delegated): "read only after main" is proved by an over-approximating whole-program call graph on the IR (interface calls by name, function values/literals on any dynamic call, Drop/Error/String always, every method once reflect is reached, go statements not followed); writes by registration functions unreachable from main, goroutines, methods, function values, literals, Drop.
+- 2026-12-05 (planning, delegated): registration statements are only r[k] = v and r = append(r, ...), with len(r) and _, ok := r[k] reads, so no borrow of a registry survives a statement during initialization.
+- 2026-12-05 (planning, delegated): the translator infers registries (unexported, unguarded, non-once map/slice written only by registration statements in non-init package functions); //gbc:registry in Go source pins one.
+- 2026-12-05 (planning, delegated): without main (library check) only rule F is checked.
+
+## Proposed AGENTS.md changes  (human reviews, then edits)
+- (none)
+
+## Plan change requests
+- (none)
+
+## Blockers
+- (none)
+
+## Log  (append-only; compact entries older than ~10 sessions into a summary)
+
+### Session: 2026-12-05, planning (delegated)
+- Read 0055, M86 progress (Blockers: the init-goroutine race, cross-package registries), the runtime's gbc_go/deadlock paths, codegen's main, the checker's read-only global rule and the IR. Design 0059 written; plan approved and moved to plans/active; tasks T1-T5 written.
