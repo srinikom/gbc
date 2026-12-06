@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 67 of Go's 176 public packages (62 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1310 of 2237 (59%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 99.
+* Packages: GBC provides 81 of Go's 176 public packages (76 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1417 of 2346 (60%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 85.
 
 ## Lowered packages
 
@@ -17,8 +17,22 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
 | `container/heap` | 7 / 7 | 100% | 1 / 1 | 0 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
+| `crypto` | 17 / 17 | 100% | 10 / 10 | 0 |
+| `crypto/aes` | 2 / 2 | 100% | 1 / 1 | 0 |
+| `crypto/cipher` | 23 / 23 | 100% | 6 / 6 | 0 |
+| `crypto/des` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `crypto/fips140` | 4 / 4 | 100% | 0 / 0 | 0 |
+| `crypto/hkdf` | 3 / 3 | 100% | 0 / 0 | 0 |
+| `crypto/hmac` | 2 / 2 | 100% | 0 / 0 | 0 |
+| `crypto/md5` | 2 / 2 | 100% | 0 / 0 | 0 |
+| `crypto/pbkdf2` | 1 / 1 | 100% | 0 / 0 | 0 |
+| `crypto/rand` | 2 / 4 | 50% | 0 / 0 | 0 |
+| `crypto/rc4` | 4 / 4 | 100% | 2 / 2 | 0 |
+| `crypto/sha1` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/sha256` | 4 / 4 | 100% | 0 / 0 | 0 |
+| `crypto/sha3` | 30 / 30 | 100% | 2 / 2 | 0 |
+| `crypto/sha512` | 8 / 8 | 100% | 0 / 0 | 0 |
+| `crypto/subtle` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding` | 6 / 6 | 100% | 6 / 6 | 0 |
 | `encoding/ascii85` | 4 / 6 | 67% | 1 / 1 | 0 |
@@ -105,12 +119,12 @@ Members of provided packages:
 
 ## Not provided
 
-99 packages:
+85 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
 * `container/list`, `container/ring`
-* `crypto`, `crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hkdf`, `crypto/hmac`, `crypto/hpke`, `crypto/md5`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/pbkdf2`, `crypto/rand`, `crypto/rc4`, `crypto/rsa`, `crypto/sha1`, `crypto/sha3`, `crypto/sha512`, `crypto/subtle`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
+* `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/csv`, `encoding/gob`
@@ -146,6 +160,10 @@ Go's exported functions and methods each lowered package does not declare.
 ### cmp
 
 `Or`
+
+### crypto/rand
+
+`Int`, `Prime`
 
 ### encoding/ascii85
 

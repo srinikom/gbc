@@ -40,7 +40,7 @@
 - `slices.Clone` is not provided (bytes.Clone is).
 - `errors.ErrUnsupported` is missing from GBC's errors package (Go 1.21); a sentinel also cannot be held in an Unwrap field ("errors.ErrUnsupported can only be called directly").
 - `crypto.MD5.New` as a method value of a constant is "temporary value dropped while borrowed" (`h := crypto.MD5; f := h.New` works).
-- M89 T8 edited stdlib/_src/reflect/value_gbc.go without stdlib/gosrc/reflect/value_gbc.go: `go run ./stdlib/lower` reverts the comment and TestLoweredCurrent fails on main (d9efb41). Not M72's; left as main has it.
+- (fixed on main by 9c911ab) M89 T8 had edited stdlib/_src/reflect/value_gbc.go without its stdlib/gosrc source, so TestLoweredCurrent failed on d9efb41.
 - Passing untyped nil where a library function takes a view (`subtle.XORBytes(nil, nil, y)`) is "cannot use nil (untyped nil) as mutview[uint8] value" (known for bytes, docs/limitations.md); Go accepts it.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -52,7 +52,7 @@
 - Rebased onto main 8c94cce (M90, M64, M87). T1: internals and crypto/subtle, TestConstantTimeNoBranches, TestStdDifferentialSubtle. A full `go run ./stdlib/lower` takes ~10 min per pass here; lower only the touched packages.
 
 ### Session 3: 2026-12-05, implementation (T2)
-- T2: fips140 sha256/sha512/sha3 internals, crypto (no registry), sha1, md5, sha256 (re-lowered), sha512, sha3; TestStdDifferentialHashes. Lowered only the touched packages; TestLoweredCurrent ~590 s under load.
+- T2: fips140 sha256/sha512/sha3 internals, crypto (no registry), sha1, md5, sha256 (re-lowered), sha512, sha3; TestStdDifferentialCryptoHashes. Lowered only the touched packages; TestLoweredCurrent ~590 s under load.
 
 ### Session 4: 2026-12-05, implementation (T3)
 - T3: crypto/hmac, crypto/hkdf, crypto/pbkdf2 over GBC's internal hmac (simplified, non-generic); TestStdDifferentialMACs. hkdf.Extract's nil-salt substitution dropped (HMAC zero-pads the key, same output).
@@ -69,6 +69,11 @@
 - T6: FuzzCrypto{Hashes,MACs,Ciphers,GCM}, run/crypto_usage, performance, gbc_vs_go section 10, ecosystem re-run.
 
 ### Session 8: 2026-12-05, implementation (T7)
-- T7: crypto.RegisterHash, Hash.New/Available over a mutex-guarded prototype table; hash packages register at init; TestStdDifferentialHashRegistry; Available restored in TestStdDifferentialHashes.
+- T7: crypto.RegisterHash, Hash.New/Available over a mutex-guarded prototype table; hash packages register at init; TestStdDifferentialHashRegistry; Available restored in TestStdDifferentialCryptoHashes.
 - Plan change request (T7 acceptance 1, decided under delegation, not a soundness option: the mutex is checked by the compiler): replace "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)" with "crypto.RegisterHash writes a sync.Mutex-guarded table of prototype hashes (0062 decision 6 as implemented)". Reason: with //gbc:registry, rule R's over-approximation of function-value calls rejects `crypto.SHA256.New` used in any function literal or as a function value. The coordinator's planning session should record it in the plan's Plan changes table.
 - Found: `crypto.MD5.New` as a method value of a constant gives "temporary value dropped while borrowed" (translator; `h := crypto.MD5; h.New` works). Blank imports (`import _ "crypto/sha256"`) are rejected, so a hash registers only when imported by name.
+
+### Session 9: 2026-12-06, rebase onto 9c911ab (M70)
+- Rebased: hash.go conflict was comments only (took M70's); package lists merged; relowered everything (no diff), stdcov refreshed (81 of 176 packages, 60%), gbc_vs_go section 10 updated.
+- M70 added its own TestStdDifferentialHashes (hash/crc32 etc.): M72's is renamed TestStdDifferentialCryptoHashes (evidence and docs updated).
+- After the rebase: TestLoweredCurrent ok, go test ./internal/translate ok, driver subset ok except time_timer_deadlock/threads under load average ~40 (passes alone; not crypto).

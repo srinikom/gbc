@@ -299,7 +299,7 @@ README.md §Testing and `make help`. Fixture conventions:
   `_mac_`, `_cipher_`): `TestStdDifferentialSubtle` and
   `TestConstantTimeNoBranches` (the constant-time functions compile to
   machine code without conditional branches on secret data),
-  `TestStdDifferentialHashes` (every hash, RFC/NIST vectors, random
+  `TestStdDifferentialCryptoHashes` (every hash, RFC/NIST vectors, random
   chunked writes, `Clone`, marshaling), `TestStdDifferentialMACs` (RFC
   4231, 5869 and 6070 vectors and 280 random cases), `TestStdDifferentialCiphers`
   (SP 800-38A, FIPS 197 and 81, GCM vectors, Go's panics),

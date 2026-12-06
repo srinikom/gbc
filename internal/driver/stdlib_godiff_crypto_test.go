@@ -233,13 +233,13 @@ func canonReg(r string) string {
 	return r
 }
 
-// TestStdDifferentialHashes: crypto/sha1, md5, sha256, sha512 and sha3
+// TestStdDifferentialCryptoHashes: crypto/sha1, md5, sha256, sha512 and sha3
 // (M72 T2) on the FIPS and RFC test strings and pseudo-random inputs of
 // every length up to 300 written in pseudo-random chunks, summed midway,
 // reset, cloned (hash.Cloner) and marshaled and unmarshaled midway; the
 // one-shot Sum functions; SHAKE and cSHAKE read in chunks; crypto.Hash's
 // sizes and names.
-func TestStdDifferentialHashes(t *testing.T) {
+func TestStdDifferentialCryptoHashes(t *testing.T) {
 	src := `package main
 
 import (
