@@ -83,6 +83,8 @@ func cloneFuzzValue(v ref[any]) (any, bool) {
 		return p, true
 	case bool:
 		return *x, true
+	case float32:
+		return *x, true
 	case float64:
 		return *x, true
 	case int:
@@ -206,10 +208,10 @@ func (f mut[F]) Fuzz(ff func(mut[T], ref[[]any]), types ...string) {
 }
 
 // fuzzSupported reports whether fuzzing supports the type named name
-// (Go's list, without float32, which GBC does not have).
+// (Go's list).
 func fuzzSupported(name ref[string]) bool {
 	switch *name {
-	case "[]uint8", "string", "bool", "float64", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
+	case "[]uint8", "string", "bool", "float32", "float64", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
 		return true
 	}
 	return false

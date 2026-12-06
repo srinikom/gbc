@@ -207,7 +207,7 @@ func (t *translator) genFuzzAdapter(f *ast.File, lit *ast.FuncLit) {
 		p := sig.Params().At(i)
 		a, ok := fuzzArgOf(p.Type())
 		if !ok {
-			t.errorf(p.Pos(), "fuzz argument %s of type %s: GBC fuzzes []byte, string, bool, float64 and the integer types (Go also allows float32, which GBC does not have)", p.Name(), types.TypeString(p.Type(), types.RelativeTo(t.pkg)))
+			t.errorf(p.Pos(), "fuzz argument %s of type %s: GBC fuzzes []byte, string, bool, float32, float64 and the integer types", p.Name(), types.TypeString(p.Type(), types.RelativeTo(t.pkg)))
 			return
 		}
 		args = append(args, a)
@@ -247,6 +247,8 @@ func fuzzArgOf(ty types.Type) (fuzzArg, bool) {
 		return fuzzArg{gbc: "string", goName: "string", clone: true}, true
 	case types.Bool:
 		name = "bool"
+	case types.Float32:
+		name = "float32"
 	case types.Float64:
 		name = "float64"
 	case types.Int:

@@ -17,11 +17,11 @@ func FuzzVar(f *testing.F) {
 }
 
 func FuzzNamed(f *testing.F) {
-	f.Fuzz(func(t *testing.T, n name) {}) // CANNOT "fuzz argument n of type name: GBC fuzzes []byte, string, bool, float64 and the integer types"
+	f.Fuzz(func(t *testing.T, n name) {}) // CANNOT "fuzz argument n of type name: GBC fuzzes []byte, string, bool, float32, float64 and the integer types"
 }
 
-func FuzzFloat32(f *testing.F) {
-	f.Fuzz(func(t *testing.T, x float32) {}) // CANNOT "fuzz argument x of type float32"
+func FuzzComplex(f *testing.F) {
+	f.Fuzz(func(t *testing.T, x complex128) {}) // CANNOT "fuzz argument x of type complex128"
 }
 
 func FuzzNoT(f *testing.F) {

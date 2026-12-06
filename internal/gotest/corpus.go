@@ -325,8 +325,9 @@ func parseCorpusUint(val, typ string) (any, error) {
 
 // gbcValue writes v as a GBC expression of its type, for the runner: a
 // []byte is a box (&[]byte{...}), as the any holds it. ok is false for
-// a float32, which GBC does not have. math reports whether the
-// expression calls math.Float64frombits (a NaN, an infinity or -0).
+// a type fuzzing does not support. math reports whether the expression
+// calls math.Float64frombits or Float32frombits (a NaN, an infinity or
+// -0).
 func gbcValue(v any) (expr string, math bool, ok bool) {
 	switch x := v.(type) {
 	case string:
@@ -349,6 +350,11 @@ func gbcValue(v any) (expr string, math bool, ok bool) {
 			return fmt.Sprintf("gbctestmath.Float64frombits(0x%x)", floatBits(x)), true, true
 		}
 		return "float64(" + strconv.FormatFloat(x, 'g', -1, 64) + ")", false, true
+	case float32:
+		if isSpecialFloat(float64(x)) {
+			return fmt.Sprintf("gbctestmath.Float32frombits(0x%x)", float32Bits(x)), true, true
+		}
+		return "float32(" + strconv.FormatFloat(float64(x), 'g', -1, 32) + ")", false, true
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprintf("%T(%d)", x, x), false, true
 	}
@@ -360,3 +366,5 @@ func isSpecialFloat(x float64) bool {
 }
 
 func floatBits(x float64) uint64 { return math.Float64bits(x) }
+
+func float32Bits(x float32) uint32 { return math.Float32bits(x) }

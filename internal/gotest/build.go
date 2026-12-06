@@ -376,7 +376,7 @@ func (l *Layout) fuzzTable(qual func(Func) string) (string, bool) {
 			for _, v := range cf.Values {
 				e, m, ok := gbcValue(v)
 				if !ok {
-					// GBC has no float32
+					// a type fuzzing does not support
 					msg = fmt.Sprintf("gbc test: a %T value is not supported", v)
 					break
 				}
