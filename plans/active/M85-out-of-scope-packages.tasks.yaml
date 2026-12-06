@@ -8,10 +8,16 @@ tasks:
       - "fail fixture for runtime.SetFinalizer, runtime.AddCleanup and runtime.KeepAlive with the by-design message"
       - "a GBC-syntax fail fixture for a rejected import; unsafe and C keep their diagnostics"
       - "unit test: every table entry has a reason and an alternative, paths sorted, members' packages provided by GBC"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/stdscope (new): Packages (10, sorted), Compiler (unsafe, report only), Members (runtime.AddCleanup/KeepAlive/SetFinalizer); Package/Member build 0064's message. internal/frontend/load.go: an import of a table package records stdscope.Package as its Missing reason (before the module-resolution cases); internal/types/pkg.go pkgObject reports stdscope.Member for a provided std package's member before the generic 'is not provided by GBC's package' message"
+      - "fail fixture testdata/fail/out_of_scope_packages.go (Go input): the full message of all ten packages, nine as blank imports and unique as a named import whose use reports nothing more; testdata/fail/out_of_scope_runtime.go: SetFinalizer, AddCleanup, KeepAlive with the full by-design message; TestFailFixtures/out_of_scope_packages and /out_of_scope_runtime PASS"
+      - "testdata/gbcsyntax/fail/out_of_scope_import.go: weak rejected with the same message in GBC syntax; C ('cgo is not supported') and unsafe ('package unsafe is not supported: ...') unchanged; TestGBCSyntaxFailFixtures/out_of_scope_import PASS"
+      - "internal/stdscope TestTable (reason and alternative present, no trailing period, tables sorted, exact message shape, provided names not reported) and TestProvided (no rejected package in stdlib/_src; members' packages are) PASS"
+      - "corpus classifier: internal/gosrc ecoStatus maps the by-design messages to blocked:by-design:<pkg or member> (TestEcoStatus PASS with two new cases)"
+      - "go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntaxFailFixtures|TestPkgsFail' ok (22 s); go test ./internal/stdscope ./internal/types ./internal/gosrc -run . ok; go vet of the changed packages ok; gofmt clean; full make check: coordinator, on merge"
   - id: T2
     description: "Stubs (0064 decision 4): runtime.GC (no-op), runtime/debug.FreeOSMemory (no-op) and SetGCPercent (returns -1), crypto/fips140 (Enabled/Enforced false, Version \"latest\", WithoutEnforcement calls f); lowered from stdlib/gosrc; translator stdPkgs entries only"
     deps: []

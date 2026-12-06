@@ -15,6 +15,7 @@ import (
 	"gbc/internal/diag"
 	"gbc/internal/gofiles"
 	"gbc/internal/gomod"
+	"gbc/internal/stdscope"
 )
 
 // Package loading (docs/design/0013-packages.md): the main package's
@@ -281,6 +282,10 @@ func (l *Loader) load(importer *LoadedPackage, path string, pos token.Pos) {
 		switch {
 		case l.modPath != "" && (path == l.modPath || strings.HasPrefix(path, l.modPath+"/")):
 			dir = filepath.Join(l.modRoot, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(path, l.modPath), "/")))
+		case stdscope.Package(path) != "":
+			l.Missing[path] = stdscope.Package(path) // 0064
+			l.state[path] = 2
+			return
 		case l.modPath == "":
 			l.Missing[path] = fmt.Sprintf("cannot find package %q: it is not a GBC standard-library package, and there is no go.mod to resolve it against", path)
 			l.state[path] = 2

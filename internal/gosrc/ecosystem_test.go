@@ -162,6 +162,7 @@ var (
 	ecoReflectRe = regexp.MustCompile(`uses package (reflect|unsafe) |uses cgo |package (reflect|unsafe) |cgo is not supported`)
 	ecoStdRe     = regexp.MustCompile(`(\w+)\.(\w+) is not provided by GBC's package (\S+)`)
 	ecoPkgRe     = regexp.MustCompile(`package ([\w./-]+) (?:is not|depends on|is not provided)|(?:import|cannot find package) "([^"]+)": (?:not a standard|it is neither)`)
+	ecoDesignRe  = regexp.MustCompile(`package "([^"]+)" is not provided by GBC by design|(\w+\.\w+) is not provided by GBC by design`) // 0064
 	ecoFixRe     = regexp.MustCompile(`add //gbc:|to gbc\.hints under`)
 	ecoCatRe     = regexp.MustCompile(`: error\[(\w+)\]: `)
 )
@@ -202,6 +203,9 @@ func ecoStatus(diags string) string {
 		case m != nil:
 			return "blocked:cgo"
 		}
+		if m := ecoDesignRe.FindStringSubmatch(l); m != nil {
+			return "blocked:by-design:" + m[1] + m[2]
+		}
 		if m := ecoStdRe.FindStringSubmatch(l); m != nil {
 			return "blocked:stdlib:" + m[3] + "." + m[2]
 		}
@@ -238,6 +242,8 @@ func TestEcoStatus(t *testing.T) {
 		{"a.go:1:2: error[translate]: cannot translate: Node.Next is compared with nil; GBC references are never nil", "blocked:nil-reference"},
 		{"a.go:1:2: error[translate]: cannot translate: buf.WriteString undefined", "blocked:translate"},
 		{`a.go:1:2: error[translate]: cannot translate: cannot find package "math/big": it is neither in module m nor a GBC standard-library package`, "blocked:pkg:math/big"},
+		{`a.go:1:2: error[translate]: cannot translate: package "unique" is not provided by GBC by design: unique.Make interns values ...`, "blocked:by-design:unique"},
+		{`a.go:1:2: error[translate]: cannot translate: runtime.KeepAlive is not provided by GBC by design: a value lives ...`, "blocked:by-design:runtime.KeepAlive"},
 	} {
 		if got := ecoStatus(c.diags); got != c.want {
 			t.Errorf("ecoStatus(%q) = %s, want %s", c.diags, got, c.want)

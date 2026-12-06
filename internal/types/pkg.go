@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"gbc/internal/diag"
+	"gbc/internal/stdscope"
 )
 
 // Packages, package-level variables and initialization order
@@ -183,6 +184,10 @@ func (c *checker) pkgObject(sel *ast.SelectorExpr, id *ast.Ident, pk *PkgName) O
 		return nil
 	}
 	if o == nil {
+		if why := stdscope.Member(pk.Pkg.Path, id.Name, sel.Sel.Name); pk.Pkg.Std && why != "" {
+			c.errorf(sel.Sel.Pos(), diag.Unsupported, "%s", why) // 0064
+			return nil
+		}
 		if pk.Pkg.Std && IsExported(sel.Sel.Name) {
 			c.errorf(sel.Sel.Pos(), diag.Unsupported, "%s.%s is not provided by GBC's package %s (docs/design/0014-stdlib.md)", id.Name, sel.Sel.Name, pk.Pkg.Path)
 			return nil
