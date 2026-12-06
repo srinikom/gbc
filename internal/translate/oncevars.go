@@ -47,9 +47,11 @@ type onceCand struct {
 	sites []*ast.CallExpr // o.Do(f) or o()
 	fn    *types.Func     // f, a package function
 	fd    *ast.FuncDecl
-	lit   *ast.FuncLit // f, a function literal
-	ws    []*types.Var // the variables f writes, by position
-	bad   string       // why the variables cannot be proved
+	lit   *ast.FuncLit  // f, a function literal
+	ws    []*types.Var  // the variables f writes, by position
+	value *ast.CallExpr // sync.OnceFunc/OnceValue/OnceValues(f)
+	badAt token.Pos     // where to report bad when no variable carries it
+	bad   string        // why the variables cannot be proved
 }
 
 // onceScan holds what the rules look at: parents, uses, declarations
@@ -143,7 +145,11 @@ func (t *translator) planOnce(uses map[int][]offsetUse) {
 				s.writes[v] = append(s.writes[v], id)
 			}
 		}
-		if c := s.candidate(v); c != nil {
+		c := s.candidate(v)
+		if c == nil {
+			c = s.candidateFunc(v)
+		}
+		if c != nil {
 			cands = append(cands, c)
 			if c.lit != nil {
 				s.onceBodies = append(s.onceBodies, c.lit.Body)
@@ -185,13 +191,26 @@ func (t *translator) planOnce(uses map[int][]offsetUse) {
 	// rewrite the rest
 	t.onceErrs = nil
 	for _, c := range cands {
-		if c.bad == "" && len(c.ws) == 0 {
+		if (c.kind == onceValue || c.kind == onceValues) && len(c.ws) > 0 {
+			c.setBad("the function given to " + c.doName() + " writes package-level variable " + c.ws[0].Name())
+		}
+		if c.bad == "" && len(c.ws) == 0 && (c.kind == onceDo || c.kind == onceFunc) {
 			// the function writes nothing: it runs for its effects, which
 			// the rewrite would drop; GBC rejects the Once
 			continue
 		}
-		if c.bad != "" && len(c.ws) == 0 {
-			t.onceErrs = append(t.onceErrs, Diag{Pos: t.fset.Position(c.sites[0].Pos()), Msg: "cannot translate: the one-time initialization by " + c.doName() + " cannot be proved: " + c.bad + " (docs/design/0055-set-once-globals.md)"})
+		if c.bad != "" && (len(c.ws) == 0 || c.kind == onceValue || c.kind == onceValues) {
+			at := c.badAt
+			if !at.IsValid() && c.value != nil {
+				at = c.value.Pos()
+			}
+			if !at.IsValid() && len(c.sites) > 0 {
+				at = c.sites[0].Pos()
+			}
+			if !at.IsValid() {
+				at = c.spec.Pos()
+			}
+			t.onceErrs = append(t.onceErrs, Diag{Pos: t.fset.Position(at), Msg: "cannot translate: the one-time initialization by " + c.doName() + " cannot be proved: " + c.bad + " (docs/design/0055-set-once-globals.md)"})
 			continue
 		}
 		if c.bad != "" {
@@ -265,10 +284,110 @@ func (c *onceCand) body() *ast.BlockStmt {
 }
 
 func (c *onceCand) doName() string {
-	if c.kind == onceDo {
+	switch c.kind {
+	case onceDo:
 		return c.o.Name() + ".Do"
+	case onceFunc:
+		return "sync.OnceFunc"
+	case onceValue:
+		return "sync.OnceValue"
 	}
-	return c.o.Name()
+	return "sync.OnceValues"
+}
+
+// candidateFunc reports a package-level variable holding the result of
+// sync.OnceFunc, OnceValue or OnceValues (0055 decision 3), or nil.
+func (s *onceScan) candidateFunc(v *types.Var) *onceCand {
+	spec := s.gvars[v]
+	if spec == nil || len(spec.Values) == 0 {
+		return nil
+	}
+	idx := -1
+	for i, nm := range spec.Names {
+		if s.t.info.Defs[nm] == v {
+			idx = i
+		}
+	}
+	if idx < 0 || idx >= len(spec.Values) {
+		return nil
+	}
+	call, ok := unparen(spec.Values[idx]).(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	fn := s.t.calleeFunc(call)
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "sync" {
+		return nil
+	}
+	c := &onceCand{o: v, spec: spec, pkg: v.Pkg(), value: call}
+	switch fn.Name() {
+	case "OnceFunc":
+		c.kind = onceFunc
+	case "OnceValue":
+		c.kind = onceValue
+	case "OnceValues":
+		c.kind = onceValues
+	default:
+		return nil
+	}
+	switch {
+	case len(spec.Names) != 1:
+		c.bad = "declare " + v.Name() + " on its own"
+	case v.Exported():
+		c.bad = v.Name() + " is exported"
+	}
+	if sig, ok := v.Type().Underlying().(*types.Signature); ok {
+		for i := 0; i < sig.Results().Len(); i++ {
+			if rt := sig.Results().At(i).Type(); types.IsInterface(rt) {
+				// a package-level interface value must come from a
+				// concrete value (0013)
+				c.setBad("its result of interface type " + types.TypeString(rt, nil) + " cannot be held by a package-level variable")
+			}
+		}
+	}
+	for _, id := range s.uses[v] {
+		call, ok := s.par[id].(*ast.CallExpr)
+		if !ok || call.Fun != ast.Expr(id) || len(call.Args) != 0 {
+			if c.bad == "" {
+				c.badAt = id.Pos()
+			}
+			c.setBad(v.Name() + " is used other than in calls " + v.Name() + "()")
+			continue
+		}
+		if _, stmt := s.par[call].(*ast.ExprStmt); c.kind == onceFunc && !stmt {
+			c.setBad(v.Name() + " is used other than in " + v.Name() + "() statements")
+		}
+		c.sites = append(c.sites, call)
+	}
+	if len(call.Args) != 1 {
+		return nil
+	}
+	switch a := unparen(call.Args[0]).(type) {
+	case *ast.FuncLit:
+		c.lit = a
+		if lv := s.capture(a); lv != "" {
+			c.setBad("the function literal given to " + c.doName() + " uses local variable " + lv)
+		}
+	case *ast.Ident:
+		f, _ := s.t.info.Uses[a].(*types.Func)
+		fd := s.decls[f]
+		if f == nil || fd == nil || fd.Recv != nil || fd.Type.TypeParams != nil || f.Pkg() != v.Pkg() {
+			c.setBad("a function value is given to " + c.doName() + " (only a package function or a function literal is followed)")
+			break
+		}
+		c.fn, c.fd = f, fd
+		for _, u := range s.uses[f] {
+			if u != a {
+				c.setBad(f.Name() + " is also used outside " + c.doName())
+			}
+		}
+	default:
+		c.setBad("a function value is given to " + c.doName() + " (only a package function or a function literal is followed)")
+	}
+	if len(c.sites) == 0 {
+		c.sites = nil
+	}
+	return c
 }
 
 // candidate reports a package-level sync.Once, or nil.
@@ -485,6 +604,12 @@ func (s *onceScan) check(c *onceCand) string {
 	if body == nil {
 		return "no function is given to " + c.doName()
 	}
+	if c.kind == onceValue || c.kind == onceValues {
+		if why := s.effects(body, map[*types.Var]bool{}, c); why != "" {
+			return "the function given to " + c.doName() + " " + why
+		}
+		return ""
+	}
 	if len(c.ws) == 0 {
 		return ""
 	}
@@ -562,7 +687,11 @@ func (s *onceScan) check(c *onceCand) string {
 				continue // the once function's own reads: its named results
 			}
 			if !s.dominated(id, c) && !after[s.enclosing(id)] {
-				return "the read at " + s.at(id.Pos()) + " is not after " + c.doName()
+				site := c.doName()
+				if c.kind == onceFunc {
+					site = c.o.Name() + "()"
+				}
+				return "the read at " + s.at(id.Pos()) + " is not after " + site
 			}
 		}
 	}
@@ -923,6 +1052,10 @@ func (s *onceScan) rewrite(c *onceCand, uses map[int][]offsetUse) {
 		}
 		add(spec, empty)
 	}
+	if c.kind == onceValue || c.kind == onceValues {
+		s.rewriteValue(c, add)
+		return
+	}
 	drop(c.spec)
 	for _, call := range c.sites {
 		st := s.par[call].(*ast.ExprStmt)
@@ -958,11 +1091,42 @@ func (s *onceScan) rewrite(c *onceCand, uses map[int][]offsetUse) {
 		add(c.fd.Type, func(*offsetRender) string { return header })
 		return
 	}
-	encl := s.enclosing(c.lit)
+	var after token.Pos
+	if encl := s.enclosing(c.lit); encl != nil {
+		after = encl.End()
+	} else {
+		after = s.gdecl[c.spec].End() // sync.OnceFunc(func() { ... })
+	}
 	lit := c.lit
-	add(posNode(encl.End()), func(r *offsetRender) string {
+	add(posNode(after), func(r *offsetRender) string {
 		return "\n\n" + header + " " + r.node(lit.Body)
 	})
+}
+
+// rewriteValue rewrites var g = sync.OnceValue(f) into var g = f() and
+// every call g() into g (OnceValues: g_0, g_1 = f() and g_0, g_1).
+func (s *onceScan) rewriteValue(c *onceCand, add func(ast.Node, func(*offsetRender) string)) {
+	names := []string{c.o.Name()}
+	if c.kind == onceValues {
+		names = []string{s.freshName(c.o.Name() + "_0"), s.freshName(c.o.Name() + "_1")}
+	}
+	list := strings.Join(names, ", ")
+	fname := ""
+	if c.fd != nil {
+		fname = c.fd.Name.Name
+	} else {
+		fname = s.freshName("_once" + upperFirst(c.o.Name()))
+		lit := c.lit
+		add(posNode(s.gdecl[c.spec].End()), func(r *offsetRender) string {
+			return "\n\nfunc " + fname + strings.TrimPrefix(s.t.srcOf(lit.Type), "func") + " " + r.node(lit.Body)
+		})
+	}
+	s.dropped = append(s.dropped, c.value)
+	spec := c.spec
+	add(spec, func(*offsetRender) string { return list + " = " + fname + "()" })
+	for _, call := range c.sites {
+		add(call, func(*offsetRender) string { return list })
+	}
 }
 
 // freshName returns a package-level name not declared in any local

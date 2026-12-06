@@ -159,7 +159,11 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   `o.Do` (dominated by it, or in an unexported function called only
   after it). Otherwise the writes keep their rejection with the rule
   named. `f` then runs during package initialization, not at the first
-  `Do`.
+  `Do`. `var o = sync.OnceFunc(f)` is handled the same way (its calls
+  `o()` are the `Do` statements); `var g = sync.OnceValue(f)` (or
+  `OnceValues`) becomes `var g = f()` (`g_0, g_1 = f()`) and each call
+  `g()` becomes `g`, when `f` has no effects, writes no package-level
+  variable and returns no interface value (0055 decision 3).
 * **Interface boxing.** Since M61 (0043 decision 2) a value converted
   to an interface is left as written: GBC boxes it and records that Go
   stored a `T`, so `fmt` and `%T` print it like Go, through `[]any`

@@ -752,7 +752,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   cannot use a value moved into any later call, even one that never
   panics) — the no-panic analysis is used only by codegen.
 * Synchronization (M12.1): no `TryLock`, `sync.Once` (except in Go input: a
-  package-level Once initializing package-level variables, rewritten
+  package-level Once, `OnceFunc`, `OnceValue` or `OnceValues` initializing
+  package-level variables, rewritten
   into initializers, 0055; its function then runs during package
   initialization, before `main`, so a panic in it happens at start-up,
   and a package-level initializer that reaches its getter only through

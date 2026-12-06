@@ -24,7 +24,16 @@ tasks:
       - "run fixture (gocompat, output equals go run, leak check): OnceValue of a map and a slice, OnceValues with two results, OnceFunc writing a variable read after its call; goroutines reading after the call"
       - "fail fixture: OnceValue used as a value, its function with effects, OnceFunc's variable read before the call"
       - "make sanitize and make tsan green for the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/oncevars.go: candidateFunc (package-level var g = sync.OnceFunc/OnceValue/OnceValues(f), g used only as g()); OnceFunc follows the Do rules with its calls as sites; OnceValue(s) rewriteValue: var g = f() (g_0, g_1 = f()), calls g() -> g (g_0, g_1); rule P on f, no writes of package-level variables, no interface results (0013's interface-global rule)"
+      - "run fixture testdata/run/once_values.go (gocompat; .out from go run): OnceValue of a map (literal) and a slice (package function), OnceValues (int, bool), OnceFunc writing a slice read after its call, 3 goroutines reading: TestRunFixtures/once_values (user, threads) and TestGoCompat/once_values PASS"
+      - "fail fixture testdata/translate/fail/once_values.go: OnceValue used as a value, os.Getenv in its function, OnceValues returning error, a function writing a variable, a read before OnceFunc's call: TestTranslateFail/once_values PASS"
+      - "GBC_SANITIZE=thread setarch -R go test -count=1 -v ./internal/driver -run 'TestRunFixtures/once_values': PASS (user, threads); make sanitize RUN='TestRunFixtures/once_values$': ok"
+      - "go test ./internal/translate -count=1: ok (136 s); gofmt, go vet ./internal/translate ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0016, docs/limitations.md, docs/testing.md"
   - id: T3
     description: "init (0055 decision 4): an init that becomes an initializer must not contain a go statement; the one-variable form gets the several-variable conditions; package functions an init calls that read or write its variables get twins with pointer parameters (a registry filled in init through a helper, yaml's longTag shape)"
     deps: [T1]
