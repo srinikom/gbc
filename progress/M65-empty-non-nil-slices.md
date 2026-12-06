@@ -3,7 +3,8 @@
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation; design 0054 accepted (delegated); 0024 amended.
 - T1 done (runtime sentinel, codegen, translator nil for empty owned variadics; fixtures).
-- Next: T2 (json/xml/bytes library changes), then T3 (whole-corpus sanitize, tsan, bench, docs).
+- T2 done (json [] / {} decoding, RawMessage, bytes.Clone, xml; json/xml/reflect diff tests under sanitize).
+- Next: T3 (whole-corpus sanitize, tsan, bench, docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): empty non-nil slices → option (a), a static non-NULL sentinel with cap 0, never freed (M42 Blockers).
@@ -13,6 +14,7 @@
 
 - 2026-12-05 (T1): Go input calling a variadic whose parameter became an owned []T with no arguments now passes nil (the translator wrote []T{}, which became non-nil with the sentinel).
 - 2026-12-05 (T1): views stay incomparable with nil (comparing a slice inferred as a view with nil is still rejected by the translator; listed in docs/limitations.md); bytes.Clone and RawMessage.MarshalJSON use GBC-syntax twins instead (T2).
+- 2026-12-05 (T2): one write-path extern wMakeEmpty serves both json cases (a slice: dropped then {GBC_EMPTY,0,0}; a nil map: made); xml needs no extern (its empty []byte comes from append([]byte{}, ...)).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -30,3 +32,4 @@
 
 ### Session: 2026-12-05, implementation
 - T1: gbc_empty_slice/GBC_EMPTY in gbc_rt.h (gbc_free skips it, gbc_init mprotects its page), makeFn/empty literal/clone/vclone in codegen, translator nil for empty owned variadics; empty_slices (gocompat) and empty_slices_owned fixtures; run/fail/gocompat suites green; sanitize for the new fixtures.
+- T2: wMakeEmpty extern, decoder changes, RawMessage/bytes.Clone GBC twins, xml copyValue; empty_slices_json fixture; json godiff tests extended; sanitize of json/xml/reflect tests.

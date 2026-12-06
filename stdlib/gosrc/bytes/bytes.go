@@ -26,10 +26,6 @@ func dup(b []byte) []byte {
 	return append([]byte(nil), b...)
 }
 
-// Clone returns a copy of b[:len(b)]. (GBC's empty slices are nil, so
-// the result is nil for an empty b.)
-func Clone(b []byte) []byte { return dup(b) }
-
 // equalAt reports whether p occurs in s at index at.
 func equalAt(s, p []byte, at int) bool {
 	if at < 0 || at+len(p) > len(s) {

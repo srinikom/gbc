@@ -11,7 +11,6 @@ package json
 // (a GBC slice cannot hold the borrowing reflect.Values).
 
 import (
-	"bytes"
 	"encoding/base64"
 	"math"
 	"reflect"
@@ -568,15 +567,6 @@ func (n Number) Int64() (int64, error) {
 
 // RawMessage is a raw encoded JSON value: it is written as is (compacted).
 type RawMessage []byte
-
-// MarshalJSON returns m as the JSON encoding of m ("null" for an empty
-// m: GBC's empty slices are nil).
-func (m RawMessage) MarshalJSON() ([]byte, error) {
-	if len(m) == 0 {
-		return []byte("null"), nil
-	}
-	return bytes.Clone(m), nil
-}
 
 // UnmarshalJSON sets *m to a copy of data.
 func (m *RawMessage) UnmarshalJSON(data []byte) error {

@@ -1309,6 +1309,20 @@ static void gbc_std_encoding_json_wSetLen(gbc_iface v, int64_t n) {
 	memset(s->ptr + s->len * es, 0, (size_t)((n - s->len) * es));
 	s->len = n;
 }
+/* an empty, non-nil value (docs/design/0054-empty-slices.md decision 5):
+ * a slice is destroyed and becomes {GBC_EMPTY, 0, 0} (Go's
+ * MakeSlice(t, 0, 0)); a nil map becomes an empty map (Go's MakeMap), a
+ * non-nil one is kept. The caller checked the kind (slice or map). */
+static void gbc_std_encoding_json_wMakeEmpty(gbc_iface v) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	if (r->kind == 21) {
+		gbc_map *m = (gbc_map *)v.data;
+		if (!m->idx) *m = gbc_map_make(0, (size_t)r->esize);
+		return;
+	}
+	gbc_std_encoding_json_wZero(v);
+	((gbc_sbytes *)v.data)->ptr = (uint8_t *)GBC_EMPTY;
+}
 /* a map's value slot for a string or integer key, making the map if nil;
  * an existing entry's value is dropped and zeroed (Go stores a freshly
  * decoded value). The caller checked the value type is creatable. */

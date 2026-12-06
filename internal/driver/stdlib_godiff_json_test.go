@@ -7,15 +7,15 @@ import "testing"
 // kind and tag option, MarshalIndent, an Encoder with SetIndent and
 // SetEscapeHTML, Indent and Valid. "values": scalars, floats at the
 // format cutoffs, NaN/Inf errors, strings needing escapes and invalid
-// UTF-8, nil and non-nil slices and maps, int-keyed and unsupported
+// UTF-8, nil, empty (non-nil, M65) and non-empty slices and maps,
+// int-keyed and unsupported
 // maps, Marshaler errors and invalid output, embedded field conflicts
 // and promotion, unexported embedded structs, omitempty/omitzero (an
 // IsZero method too), ",string", unusual tag names, Number, RawMessage,
 // Compact/Indent/HTMLEscape and syntax errors with offsets.
 // "marshalers": MarshalJSON on pointer and value receivers, through
 // pointers and interfaces, and MarshalText values and map keys.
-// Left out (docs/limitations.md): empty non-nil slices (nil in GBC, so
-// null where Go writes []), a nil pointer passed as the any argument,
+// Left out (docs/limitations.md): a nil pointer passed as the any argument,
 // and pointer-receiver marshalers of values Go cannot address.
 func TestStdDifferentialJSONEncode(t *testing.T) {
 	t.Run("struct", func(t *testing.T) { goDiffRun(t, jsonEncStruct) })
@@ -269,6 +269,12 @@ func main() {
 	show([0]int{})
 	var nb []byte
 	show(nb)
+	show([]int{})
+	show(make([]string, 0))
+	show([]byte{})
+	show(map[string]int{})
+	show([][]int{{}, nil, {1}})
+	show(json.RawMessage{})
 	show([]byte{0, 255, 1})
 	show(map[int64]string{-5: "neg", 3: "three", 10: "ten"})
 	show(map[uint8]int{200: 1, 7: 2})

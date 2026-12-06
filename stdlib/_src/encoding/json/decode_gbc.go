@@ -34,6 +34,7 @@ func wField[a lifetime](v mut[any, a], i int) mut[any, a]
 func wIndex[a lifetime](v mut[any, a], i int) mut[any, a]
 func wElem[a lifetime](v mut[any, a]) mut[any, a]
 func wZero(v mut[any])
+func wMakeEmpty(v mut[any])
 func wLen(v mut[any]) int
 func wSetLen(v mut[any], n int)
 func wMapStr[a lifetime](v mut[any, a], k string) mut[any, a]
@@ -289,7 +290,7 @@ func (d mut[decodeState]) array(v mut[any]) error {
 			}
 		}
 	} else if i == 0 {
-		wZero(v) // an empty slice is nil in GBC
+		wMakeEmpty(v) // Go: v.Set(reflect.MakeSlice(v.Type(), 0, 0))
 	} else if i < wLen(v) {
 		wSetLen(v, i) // truncate the slice
 	}
@@ -319,6 +320,9 @@ func (d mut[decodeState]) object(v mut[any]) error {
 			d.saveError(&createError{wTypeStr(v)})
 			d.skip()
 			return nil
+		}
+		if wIsNil(v) {
+			wMakeEmpty(v) // Go: v.Set(reflect.MakeMap(t))
 		}
 	case kStruct:
 		st = reflect.TypeOf(v)

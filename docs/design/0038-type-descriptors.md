@@ -266,6 +266,10 @@ variable lends the value `a` holds, not the variable, so a nil `a` is
 refused (`InvalidUnmarshalError`) and a non-nil one is decoded into in
 place where Go replaces it; an `any` field is the empty interface itself
 and is replaced, also when it holds a box Go would decode through.
+Since M65 (0054 decision 5) `wMakeEmpty` stores an empty non-nil value:
+decoding `[]` replaces a slice with `{GBC_EMPTY, 0, 0}` (Go's
+`MakeSlice(t, 0, 0)`; the old elements are dropped) and an object
+decoded into a nil map makes the map first (Go's `MakeMap`).
 
 encoding/xml (M42 T7, decision 5) has its own package-private externs
 (runtime/gbc_std.h, "encoding/xml's write path"; read_gbc.go) with the

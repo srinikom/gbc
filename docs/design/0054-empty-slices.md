@@ -79,7 +79,12 @@ into a nil map differs.
    nil map it stores an empty map (`gbc_map_make(0, esize)`). Like the
    other write-path externs it writes only through the `mut[any]` it is
    lent and keeps nothing. `bytes.Clone` returns `nil` for `nil` and an
-   empty non-nil slice for an empty one (Go).
+   empty non-nil slice for an empty one (Go). As implemented (M65 T2):
+   both `bytes.Clone` and `RawMessage.MarshalJSON` are GBC-syntax twins
+   (`clone(b)` of the view; `*m == nil`), because Go input cannot
+   compare a view or a method's receiver with nil; encoding/xml stores
+   an empty element's bytes as an empty non-nil slice (Go's "non-nil to
+   flag presence").
 
 6. **Maps are in scope only where they differ** (decision 5's decoder):
    `make(map[K]V)` and `map[K]V{}` already allocate a table (0007), so

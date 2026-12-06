@@ -8,7 +8,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 - [M88-float32-complex64](plans/active/M88-float32-complex64.md): float32 and complex64. float32 as a Copy type (C float) with conversions, constants, fmt, strconv and math's float32 functions, then complex64 over it _(6/6 tasks done; approved 2026-12-05)_
 - [M86-set-once-globals](plans/active/M86-set-once-globals.md): Checked one-time initialization of package-level variables. Accept package-level variables written only during one-time initialization (init, sync.Once/OnceValue, main before the first go statement) and read only after it, like Rust's OnceLock; plain writes stay rejected _(5/5 tasks done; approved 2026-12-05)_
-- [M65-empty-non-nil-slices](plans/active/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go _(1/3 tasks done; approved 2026-12-05)_
+- [M65-empty-non-nil-slices](plans/active/M65-empty-non-nil-slices.md): Empty non-nil slices and maps. A static non-NULL sentinel with cap 0 for empty slices made by make or literals, so s == nil and json's [] / {} match Go _(2/3 tasks done; approved 2026-12-05)_
 
 ## Queued
 

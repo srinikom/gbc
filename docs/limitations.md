@@ -508,8 +508,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   searches are slower than Go's (docs/performance.md). `regexp/syntax`'s
   `Regexp` has no `Rune0`/`Sub0`, `Simplify` always returns a new tree,
   and `Equal` takes two non-nil trees.
-  `encoding/json` (M42 T4, T5). An empty slice is nil in GBC, so it is written as
-  `null` where Go writes `[]`; a nil pointer passed directly as the
+  `encoding/json` (M42 T4, T5): a nil pointer passed directly as the
   `any` argument (`json.Marshal(p)` with `p == nil`) panics with a nil
   dereference (Go: `null`; a nil pointer field is `null`); a
   `MarshalJSON`/`MarshalText` with a pointer receiver is also called for
@@ -530,8 +529,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   written through (an `UnmarshalTypeError`). Map keys with
   `UnmarshalText` are not supported (an `UnmarshalTypeError`); a
   `Decoder` has no `Token`/`Buffered` and does not remember a read error
-  for later calls; an empty JSON array or object decodes to a nil slice
-  or map (empty ones are nil in GBC).
+  for later calls.
   `encoding/json/v2` (M42 T6): `Marshal`, `MarshalWrite`, `Unmarshal`
   and `UnmarshalRead` only, without `Options`, built on encoding/json:
   of v2's defaults only the unescaped HTML characters and U+2028/U+2029

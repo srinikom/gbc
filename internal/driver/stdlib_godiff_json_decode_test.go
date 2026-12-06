@@ -7,7 +7,8 @@ import "testing"
 // kind and tag option (embedded, maps with string and int keys, boxes,
 // any, []byte as base64, ",string", time.Time, Number, "-"), case-
 // insensitive keys, type errors with their field context, syntax
-// errors, slice reuse and truncation, and a Decoder over a stream with
+// errors, slice reuse and truncation, [] and {} decoded to empty
+// non-nil values (M65), and a Decoder over a stream with
 // DisallowUnknownFields and UseNumber. "unmarshalers": UnmarshalJSON
 // and UnmarshalText (also as map values), boxes of boxes, slices of
 // boxes, null, ",string" misuse, RawMessage, embedded boxes, existing
@@ -88,6 +89,10 @@ func main() {
 	fmt.Println(json.Unmarshal([]byte(` + "`" + `[1, 2, 3]` + "`" + `), &xs), xs)
 	fmt.Println(json.Unmarshal([]byte(` + "`" + `[4]` + "`" + `), &xs), xs)
 	fmt.Println(json.Unmarshal([]byte(` + "`" + `null` + "`" + `), &xs), xs == nil)
+	fmt.Println(json.Unmarshal([]byte(` + "`" + `[]` + "`" + `), &xs), xs == nil, len(xs))
+	var es map[string][]string
+	fmt.Println(json.Unmarshal([]byte(` + "`" + `{}` + "`" + `), &es), es == nil, len(es))
+	fmt.Println(json.Unmarshal([]byte(` + "`" + `{"a": [], "b": ["x"]}` + "`" + `), &es), es["a"] == nil, es["b"])
 	var m map[string]any
 	fmt.Println(json.Unmarshal([]byte(` + "`" + `{"a": 1, "b": [true]}` + "`" + `), &m), len(m), m["a"])
 	var a any = map[string]any{}

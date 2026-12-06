@@ -514,7 +514,8 @@ func copyElem(dst mut[any], src view[byte], ts string) error {
 	case k == kString:
 		wSetString(dst, string(src))
 	case k == kSlice && wElemKind(dst) == kUint8:
-		wSetBytes(dst, append([]byte(nil), src...))
+		// non-nil to flag presence (Go)
+		wSetBytes(dst, append([]byte{}, src...))
 	default:
 		return &decodeErr{"cannot unmarshal into " + ts}
 	}

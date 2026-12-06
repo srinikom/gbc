@@ -1,0 +1,30 @@
+{"nil":null,"empty":[],"names":[],"raw":null,"rawEmpty":"","m":null,"mEmpty":{},"nested":[[],null,[1]]}
+[] {} null
+{
+ "nil": null,
+ "empty": [],
+ "names": null,
+ "raw": null,
+ "rawEmpty": null,
+ "m": null,
+ "mEmpty": null,
+ "nested": null
+}
+<nil> false 0 [x] false 0 false true
+{"A":[],"B":["x"],"M":{},"N":{"k":[]},"C":null}
+<nil> false false 0 false 1
+<nil> false 0
+<nil> false 0
+<nil> true
+null
+error: json: error calling MarshalJSON for type json.RawMessage: unexpected end of JSON input
+slice true true 0
+slice false false 0
+slice false false 0
+map true true 0
+map false false 0
+0 3
+[] [] []string{} []string(nil) [] []
+<nil> n false 0 true
+<Item><name>m</name><data></data><other></other></Item>
+true false ab
