@@ -247,3 +247,6 @@ retrospective (moved there from the old PROGRESS.md log).
 - M65's `empty_slices` run fixture called `append(s)` with no values, which `go vet` rejects (`TestGoStillBuilds`): it appends an empty variadic slice instead (same output).
 ### 2026-12-05: borrowing method values of one method shared their environment (found during M87 T1)
 - Codegen keyed a borrowing closure's frame-local environment on its lifted function, and every `x.M` of one method shares the method's thunk: `f := a.Get; g := b.Get` made `f()` call `b.Get` (prints `2 2`, Go `1 2`), and a method value from an inner block left `f`'s environment pointing at the dead variable. Each MakeClosure site now has its own environment variable (codegen makeClosure, siteEnv). Regression: run fixture `method_value_sites` (gocompat; the compiler before the fix prints `2 2`).
+
+### 2026-12-05: reflect's lowered source out of date after M89 (found in the merge check)
+- M89 T8 edited the comment on `reflect.Type` (Types compare with `==`, 0063 decision 6) in `stdlib/_src/reflect/value_gbc.go` only, so `TestLoweredCurrent` failed: lowering regenerated the old comment from `stdlib/gosrc`. The comment is now in the source and the lowered file regenerates unchanged. Regression: `TestLoweredCurrent` itself.

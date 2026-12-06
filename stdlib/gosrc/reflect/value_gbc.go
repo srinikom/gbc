@@ -45,8 +45,9 @@ func vMapFind[a lifetime](v ref[any, a], k ref[any]) ref[any, a]
 
 // A Type describes a GBC type: a handle to the static descriptor the
 // compiler emits. Unlike Go's, it is a struct, not an interface: the zero
-// Type is the nil Type, and Types are compared with Equal (GBC structs
-// have no ==). ptr counts pointer levels above the descriptor: the
+// Type is the nil Type, and Types are compared with Equal or == (the
+// same: a struct of numbers, docs/design/0063-translator-corpus-gaps-2.md
+// decision 6). ptr counts pointer levels above the descriptor: the
 // pointer MutValueOf makes (Go's reflect.ValueOf(&x)) has type *T with
 // no *T descriptor (docs/design/0057-reflect-mutvalue.md decision 2).
 type Type struct {
