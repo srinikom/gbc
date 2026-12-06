@@ -1,0 +1,69 @@
+plan: M89-translator-corpus-gaps-2
+tasks:
+  - id: T1
+    description: "Baseline: the corpus re-run on main with diagnostics, every distinct error classified (table in the plan, 'Baseline'); TestEcosystem's blocker report and statuses name the new classes (named-func-type, struct-equality) so later runs measure them"
+    deps: []
+    acceptance:
+      - "the plan's Baseline table (classes, errors, packages, decision per class) from the run on main 06f1de1"
+      - "ecoKinds in internal/gosrc/ecosystem_test.go: named-func-type and struct-equality; TestEcoStatus covers them; make ecosystem green (manifest rewritten)"
+    status: todo
+  - id: T2
+    description: "0063 decision 1: package-level constants checked in dependency order (on demand, with their iota and implicit repetition; cycles are an initialization-cycle error); a conversion to a defined type in a constant resolves the type's underlying type (the nil dereference in types.conversion, oklog/ulid/v2/cmd/ulid through pborman/getopt)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): constants referring to later constants (also in iota blocks, typed and untyped, across files of a package), ErrorCode(iota) blocks with implicit repetition"
+      - "fail fixture: a constant cycle (initialization cycle) and an undefined name, with stable messages"
+      - "go test ./internal/types; the ulid cmd package no longer crashes (corpus or a copy of its getopt constants)"
+    status: todo
+  - id: T3
+    description: "0063 decision 2: an untyped constant left operand of a non-constant shift takes the type of its context (assignment target, conversion, typed operand of a binary expression), int otherwise"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): var u uint64 = 1 << k, uint8(1<<k), 1<<k < n with n int64, x |= 1 << k with x uint32, a result of a function returning uint16, shifts beyond 32 bits"
+      - "fail fixture: an untyped float constant shifted (Go's 'shifted operand ... must be integer'), a shift that overflows the context type keeps Go's behaviour (no error, wraps)"
+    status: todo
+  - id: T4
+    description: "0063 decision 3: comma-ok type assertions on a borrowed interface: a Copy T result is an owned copy; a non-Copy result (slice, map, string, struct) is dereferenced where Go uses it as a value (range, index, len) and passed as is where a borrowing parameter takes it (no reference to a reference)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): g, ok := a.(float64); g*2; n < 0 and int64(n) for an int; ranging over an asserted slice and map; passing an asserted map and slice to a borrowing helper; a string result compared and switched on"
+      - "fail fixture: mutating through a non-Copy result of an assertion on a ref[any] stays rejected; the existing comma-ok rejections keep their messages"
+    status: todo
+  - id: T5
+    description: "0063 decision 4: //gbc:clone above a return of a mutex-guarded field (return g.names, return errors.New(g.msg)) copies the field under the held guard instead of being ignored"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, //gbc:clone directive): a mutex-guarded slice field and string field returned with //gbc:clone, the copy independent of later writes"
+      - "fail fixture: the same return without the directive keeps its error and hint"
+    status: todo
+  - id: T6
+    description: "0063 decision 5: calling a function value read from a package-level map or slice (ops[k](x)) is a read of the variable, not a write; 0013's function-type rule then reports such a global with its own message"
+    deps: []
+    acceptance:
+      - "translate fail fixture: a package-level map of function values called through ops[k](x) is rejected by the function-type rule, not 'modified after initialization'; a call through a field of a package-level struct likewise"
+      - "run fixture (gocompat): an init that fills several variables and a function that reads one of them through an index and calls a method on the element still becomes their combined initializer (0043 decision 3)"
+    status: todo
+  - id: T7
+    description: "0063 decision 7: a Go defined function type type F func(...) becomes the owning closure type type F *func(...); literals, named functions and method values used as F become owning closures; GBC's checker accepts Go's assignability and conversion between *func(...) and a defined type with that underlying type; nil, comparisons with nil and zero values as for *func fields; calls of F values need exclusive access; methods on named function types rejected with a precise message"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): the options pattern (type Option func(*T), variadic options applied in a loop), a handler table map[string]Handler, a callback field of a named type set, tested with nil and called, a named function converted to F, F(lit) conversions, an F returned from a constructor capturing an owned value; leak check"
+      - "fail fixtures: a literal assigned to F capturing a borrowed local (owning closure cannot capture), methods on a named function type, calling an F through a shared reference where exclusive access is needed"
+      - "GBC-syntax fixture: *func assignability to a defined type both ways and the conversion; make sanitize on the run fixtures"
+      - "corpus: the named-func-type errors of the baseline, before and after"
+    status: todo
+  - id: T8
+    description: "0063 decision 6: == and != on arrays and structs whose elements and fields are comparable (booleans, numbers, strings, nested arrays and structs of those; no Drop), element by element as Go; codegen reuses map key equality; the error for other structs/arrays names the field or element type that is not comparable; switch on such values follows the rule"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): [32]byte arrays, a struct of int and an array field, nested structs, strings in structs, NaN elements, comparison through a reference, a switch on a struct value, == against a composite literal"
+      - "fail fixture: structs holding a box, a slice, a map, an interface or a function compared with ==, with the new message; a type with Drop"
+      - "make sanitize on the run fixture"
+    status: todo
+  - id: T9
+    description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem) and docs/ecosystem.md ('M89 re-run': classes before and after, packages moved); docs/limitations.md, docs/testing.md; 0063 Status: implemented"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8]
+    acceptance:
+      - "make ecosystem green against the rewritten manifest; per-class before/after table and packages moved in docs/ecosystem.md"
+      - "0063 Status: implemented (M89); docs/limitations.md and docs/testing.md counts updated"
+    status: todo
