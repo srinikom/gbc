@@ -7,7 +7,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M70-encodings-hashes-text](plans/active/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages _(4/10 tasks done; approved 2026-12-05)_
-- [M72-crypto-primitives](plans/active/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go _(7/7 tasks done; approved 2026-12-05)_
 - [M71-compression-archives](plans/active/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip _(4/8 tasks done; approved 2026-12-05)_
 
 ## Queued
@@ -102,6 +101,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M89-translator-corpus-gaps-2](plans/done/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(9/9 tasks done; shipped 2026-12-05)_
 - [M90-package-init-order](plans/done/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(5/5 tasks done; shipped 2026-12-05)_
 - [M69-complex-numbers](plans/done/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; shipped 2026-12-05)_
+- [M72-crypto-primitives](plans/done/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go _(7/7 tasks done; shipped 2026-12-06)_
 - [M85-out-of-scope-packages](plans/done/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; shipped 2026-12-05)_
 
 ## Dropped

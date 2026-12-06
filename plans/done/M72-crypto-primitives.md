@@ -1,8 +1,9 @@
 ---
 id: M72-crypto-primitives
 title: Hashes, ciphers and randomness of crypto
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-05)
 priority: 62
 summary: crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go
@@ -28,6 +29,16 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 1
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** crypto/subtle and the constant-time internals with a machine-code branch check (T1); md5, sha1, sha256, sha512, sha3 and crypto.Hash over the fips140 internals (T2); hmac, hkdf, pbkdf2 (T3); cipher, aes, des, rc4 (T4); crypto/rand over getrandom(2) through syscall, NewGCMWithRandomNonce (T5); fuzz targets, crypto_usage fixture, performance, docs, corpus (T6); crypto.RegisterHash (T7).
+- **Results:** differential tests equal to Go; four fuzz targets 150 s each with no difference; stdlib coverage 81/176 packages (60%); SHA-256 on par with Go's purego build, AES-128-CTR 15-30x slower than Go's AES-NI path.
+- **Plan change (delegated, recorded below):** T7 uses a mutex-guarded table of prototype hashes instead of M90's `//gbc:registry`: with the registry, `hmac.New(h.New, key)` (Hash.New as a function value) was rejected by the reachability rule. Sound: the compiler checks the mutex.
+- **Surprises:** fuzz workers spend 30-55 s building the program inside the fuzz time (60 s ran zero cipher inputs); the full check on the merge hit TestSchedNetExit, a pre-existing load-dependent failure (progress/maintenance.md, open).
+- **Follow-ups:** `rand.Int`/`Prime` (need math/big, M73); blank imports to register hashes; `crypto.MD5.New` as a method value on a constant; `errors.ErrUnsupported`, `slices.Clone`, `io.MultiWriter`/`WriteString`, `bufio.Reader.WriteTo`; translator bugs listed in progress.
+- Commits: `git log --grep '^M72'`.
 
 ## Goal
 Lower the symmetric half of `crypto` from Go's source with the
@@ -150,3 +161,4 @@ T2 hashes; T3 HMAC, HKDF, PBKDF2; T4 AES, cipher modes, DES, RC4; T5
 ## Plan changes
 | date | change | approved |
 |---|---|---|
+| 2026-12-06 | T7 acceptance: crypto.RegisterHash over a mutex-guarded table instead of M90's //gbc:registry (Hash.New used as a function value was rejected by the registry's reachability rule) | approved under the human's delegation at close-out |

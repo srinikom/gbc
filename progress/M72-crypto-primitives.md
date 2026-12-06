@@ -1,6 +1,8 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (4a7ab8e) except the pre-existing load-dependent TestSchedNetExit (0/8 failures at low load); T7 plan change recorded in the plan; plan in plans/done/.
+
 - Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T6 done (fuzz, crypto_usage, docs, performance, ecosystem). T7 done (crypto.RegisterHash over a mutex-guarded table of prototype hashes; plan change request below). All tasks done; close-out is the coordinator's (planning session).
 
 ## Decisions  (append-only, one line each)
@@ -77,3 +79,4 @@
 - Rebased: hash.go conflict was comments only (took M70's); package lists merged; relowered everything (no diff), stdcov refreshed (81 of 176 packages, 60%), gbc_vs_go section 10 updated.
 - M70 added its own TestStdDifferentialHashes (hash/crc32 etc.): M72's is renamed TestStdDifferentialCryptoHashes (evidence and docs updated).
 - After the rebase: TestLoweredCurrent ok, go test ./internal/translate ok, driver subset ok except time_timer_deadlock/threads under load average ~40 (passes alone; not crypto).
+- 2026-12-06 — close-out: plan change for T7 recorded, plan moved to plans/done/, retrospective written (coordinator).
