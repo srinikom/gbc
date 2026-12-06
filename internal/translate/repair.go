@@ -45,7 +45,7 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			}
 			e = t.outermostPlaceAt(pos)
 			if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" {
-				if e == nil || !placeMatches(t.srcOf(e), m[1]) {
+				if e == nil || !placeMatches(t.srcOf(e), m[1]) && !t.guardedPlace(e, m[1]) {
 					e = t.matchPlace(pos, m[1])
 				}
 			}
@@ -437,11 +437,28 @@ func (t *translator) matchPlace(pos token.Pos, name string) ast.Expr {
 		switch e := n.(type) {
 		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
 			ex := e.(ast.Expr)
-			if placeMatches(t.srcOf(ex), name) && (best == nil || ex.Pos() >= pos && best.Pos() < pos) {
+			if (placeMatches(t.srcOf(ex), name) || t.guardedPlace(ex, name)) && (best == nil || ex.Pos() >= pos && best.Pos() < pos) {
 				best = ex
 			}
 		}
 		return true
 	})
 	return best
+}
+
+// guardedPlace reports whether Go place e (x.f, f guarded by a mutex)
+// is GBC's place name, which names the field through the lock guard
+// the mutex rewrite introduced (_g.f, mutex.go): //gbc:clone and
+// //gbc:take apply to it (0063 decision 4).
+func (t *translator) guardedPlace(e ast.Expr, name string) bool {
+	se, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	fv, _ := t.info.Uses[se.Sel].(*types.Var)
+	if fv == nil || t.guardedBy[fv] == nil {
+		return false
+	}
+	i := strings.LastIndex(name, ".")
+	return i > 0 && name[i+1:] == se.Sel.Name
 }

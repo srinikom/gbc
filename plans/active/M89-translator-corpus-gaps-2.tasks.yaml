@@ -64,7 +64,14 @@ tasks:
     acceptance:
       - "run fixture (gocompat, //gbc:clone directive): a mutex-guarded slice field and string field returned with //gbc:clone, the copy independent of later writes"
       - "fail fixture: the same return without the directive keeps its error and hint"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/repair.go guardedPlace: GBC names a guarded field through its guard (_g.names) where Go writes r.names, so the clone repair's place match (the 'cannot move out of' case and matchPlace) also accepts a selector of a guarded field with the same field name; //gbc:clone above return r.names now clones under the held guard instead of being ignored"
+      - "run fixture testdata/run/clone_guarded_return.go (gocompat, //gbc:clone directive): a mutex-guarded slice field returned with //gbc:clone, the copy independent of later appends; a guarded string field returned through errors.New (a string copy is exact: no directive needed); TestRunFixtures/clone_guarded_return, TestGoCompat/clone_guarded_return PASS"
+      - "fail fixture testdata/fail/clone_guarded_return.go: the same return without the directive keeps 'cannot move out of r.names, which is behind a lock guard (...)' and the hint 'add //gbc:clone above line 26'; TestFailFixtures/clone_guarded_return PASS"
+      - "go test ./internal/types ./internal/borrow ./internal/translate -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (302 s, with T3 and T4); gofmt, go vet ok; full make check: coordinator, on merge"
   - id: T6
     description: "0063 decision 5: calling a function value read from a package-level map or slice (ops[k](x)) is a read of the variable, not a write; 0013's function-type rule then reports such a global with its own message"
     deps: []
