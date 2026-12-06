@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 91 of Go's 176 public packages (86 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1502 of 2430 (62%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 75.
+* Packages: GBC provides 93 of Go's 176 public packages (88 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1523 of 2451 (62%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 73.
 
 ## Lowered packages
 
@@ -17,7 +17,9 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
 | `compress/bzip2` | 2 / 2 | 100% | 1 / 1 | 0 |
 | `compress/flate` | 13 / 13 | 100% | 7 / 7 | 0 |
+| `compress/gzip` | 11 / 11 | 100% | 3 / 3 | 0 |
 | `compress/lzw` | 8 / 8 | 100% | 3 / 3 | 0 |
+| `compress/zlib` | 10 / 10 | 100% | 2 / 2 | 0 |
 | `container/heap` | 7 / 7 | 100% | 1 / 1 | 0 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
 | `crypto` | 17 / 17 | 100% | 10 / 10 | 0 |
@@ -129,10 +131,9 @@ Members of provided packages:
 
 ## Not provided
 
-75 packages:
+73 packages:
 
 * `archive/tar`, `archive/zip`
-* `compress/gzip`, `compress/zlib`
 * `container/list`, `container/ring`
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`

@@ -82,7 +82,17 @@ tasks:
       - "differential tests against Go: headers (Name, Comment, Extra, ModTime, OS), multistream on/off, levels, dictionaries, Flush, Reset, output equal to Go's bytes, checksum and header errors"
       - "fuzz targets for gzip and zlib readers against Go, each run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "compress/gzip (gunzip.go, gzip.go: Go's code as readState/writeState methods taking the stream; reader_gbc.go/writer_gbc.go: Reader[a] and Writer[a] borrow their stream, state behind a mutex) and compress/zlib (reader.go: NewReader/NewReaderDict own their stream, as flate's; writer.go + writer_gbc.go: Writer[a] borrows) lowered over flatecore, edits listed in each package comment; go test ./stdlib/... ok (TestLoweredCurrent)"
+      - "TestStdDifferentialGzip (internal/driver/stdlib_godiff_gzip_test.go): levels -2..9 over a corpus, whole and chunked with Flush; header Name/Comment/Extra/ModTime/OS incl. Latin-1, NUL and size errors, mtimes before the epoch; streams from the gzip tool and Python; FHCRC right/wrong; multistream on/off, trailing junk; every truncation and a corrupted byte at each offset; Reset, Close twice, a failing writer, io.Copy: 457 lines equal to Go's (bytes printed, so Go decodes GBC's streams and the reverse)"
+      - "TestStdDifferentialZlib: levels, dictionaries (right, wrong, missing: ErrDictionary), Flush, Reset with and without a dictionary, ErrChecksum/ErrHeader, truncations and corruptions, a failing writer: 688 lines equal to Go's"
+      - "FuzzGzip 65 s plain (154850 execs) and sanitized 260 s (412021 execs, 164 s after the baseline); FuzzZlib 65 s plain (144000 execs) and sanitized 330 s (977649 execs, 226 s after the baseline): PASS"
+      - "make sanitize RUN='TestStdDifferential(Gzip|Zlib)|FuzzGzip|FuzzZlib': ok (221.1s)"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; docs/stdlib-coverage.md regenerated (go run ./scripts/stdcov); full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T5 (this commit)"
   - id: T6
     description: "archive/tar lowered from Go's source: Reader/Writer borrowing their stream (USTAR, PAX, GNU formats, sparse files, long names), FileInfoHeader"
     deps: [T1]

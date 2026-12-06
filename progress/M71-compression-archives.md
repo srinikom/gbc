@@ -1,7 +1,7 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
-- T1-T4 done (lzw, bzip2, flate reader and writer over the GBC-only compress/internal/flatecore); rebased onto 4a7ab8e (M72). Next: T5 gzip/zlib (hash/crc32 and adler32 are on main), then T6 tar, T7 zip, T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, ecosystem re-run).
+- T1-T5 done (lzw, bzip2, flate reader and writer over the GBC-only compress/internal/flatecore, gzip and zlib). Next: T6 tar (drafted: gosrc/archive/tar lowers), T7 zip, T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, ecosystem re-run).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): zip.Reader borrows its io.ReaderAt (lifetime, as bufio); File.Open buffers the compressed entry and returns an owning reader.
@@ -17,6 +17,9 @@
 
 - 2026-12-06 (T4): flate.Writer is GBC syntax only (writer_gbc.go, no Go twin, as log's Logger): the lowerer requires a twin to lower to the gbc declaration, which a borrowing struct's cannot. The compressor drains its owned output buffer to the borrowed writer after each call (Go's bytes, fewer underlying Writes); NewWriter with a bad level returns Go's error and a Writer that fails every call (Go: nil).
 - 2026-12-06 (T4): the compressor's hashHead/hashPrev are slices allocated by initDeflate (Go: arrays inside a heap-allocated Writer; a GBC Writer is a value, and the 640 KiB of arrays overflowed the stack); deflateFast.prev is refilled by append (a GBC slice cannot be re-sliced into its capacity).
+- 2026-12-06 (T5): gzip.Reader's Header sits outside its mutex (set by NewReader and Reset only, which take the Reader whole); NewReader with a bad header returns its error and a Reader (Go: nil).
+- 2026-12-06 (T5): gzip.NewWriterLevel/zlib.NewWriterLevelDict with a bad level return Go's error and a Writer that fails every call (as flate.NewWriter, T4).
+- 2026-12-06 (T5): zlib treats an empty dictionary as none (GBC views are never nil): NewWriterLevelDict(w, l, []byte{}) writes no FDICT (Go: FDICT with an empty dictionary's Adler-32); a reader Reset(r, dict) resets the decompressor with the dictionary only when the stream asks for one or on a later reset.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -44,3 +47,6 @@
 
 ### Session: 2026-12-06, implementation T3, T4
 - flatecore decompressor + flate reader (T3) and compressor + flate.Writer (T4). The compressor's Go build was first checked byte-exact against compress/flate in a throwaway Go test; GBC then needed the hash tables on the heap (stack overflow) and an append for deflateFast.prev (re-slice into capacity). Differential tests equal Go's (reader 482 lines, writer 688 lines); FuzzFlate 70 s plain and 180 s sanitized. Committed T2, T3, T4 separately after the rebase (T3 carried a temporary consts.go so its tree builds alone; T4 removes it). Worked T3/T4 while T2 was still open (one task in_progress in the file at a time, but drafting overlapped).
+
+### Session: 2026-12-06, implementation T5
+- compress/gzip and compress/zlib over flatecore: Go's code as state methods taking the stream (//gbc:param src=ref), GBC-syntax Reader[a]/Writer[a] borrowing it; zlib.NewReader owns its stream. Differential tests equal Go's (gzip 457 lines, zlib 688); FuzzGzip/FuzzZlib 65 s plain and 260/330 s sanitized (the sanitized baseline takes ~100 s). Test-program workarounds: no `switch err`, views not nil, `var src io.Reader` before NewReader. Drafted tar (T6) alongside.

@@ -772,7 +772,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   interface result take ownership of their stream, since a GBC
   interface value cannot hold a borrowed one: `lzw.NewReader`,
   `lzw.NewWriter` (and `Reader.Reset`/`Writer.Reset`), `bzip2.NewReader`,
-  `flate.NewReader`/`NewReaderDict` (and `Resetter.Reset`). Pass a value
+  `flate.NewReader`/`NewReaderDict` (and `Resetter.Reset`),
+  `zlib.NewReader`/`NewReaderDict` (and `Resetter.Reset`). Pass a value
   the reader or writer can own (`bytes.NewReader(b)`,
   `strings.NewReader(s)`, a file or a writer of your own); `&buf` is
   a translate error ("an owned interface value cannot be made from a
@@ -800,6 +801,20 @@ items: [ROADMAP.md](../ROADMAP.md).
   the failure is inside the compressor's step, as it nearly always
   is). `NewWriter` with an invalid level returns Go's error and a
   `Writer` whose every call returns an error (Go returns nil).
+  `gzip` and `zlib` (T5) are Go's source over flatecore:
+  `gzip.NewReader`, `gzip.NewWriter`/`NewWriterLevel` and
+  `zlib.NewWriter`/`NewWriterLevel`/`NewWriterLevelDict` borrow their
+  stream as `flate.Writer` does (`Reader[a]`, `Writer[a]`), with the
+  same write pattern; `zlib.NewReader`/`NewReaderDict` (interface
+  results) own theirs. `gzip.NewReader` returns the `Reader` with its
+  error, and `NewWriterLevel` with an invalid level a `Writer` that
+  fails every call (Go returns nil). The `Header` fields of a
+  `gzip.Reader` are set by `NewReader` and `Reset` only (as in Go,
+  where `Read` does not record later members' headers); a
+  `gzip.Writer`'s `Header` is read at its first
+  `Write`/`Flush`/`Close`, as in Go. `zlib.NewWriterLevelDict` with an
+  empty dictionary writes no dictionary (a GBC view is never nil; Go
+  writes the FDICT flag for an empty non-nil dictionary).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

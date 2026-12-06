@@ -502,6 +502,22 @@ README.md §Testing and `make help`. Fixture conventions:
   compressed bytes equal Go's and decode back; invalid levels,
   repeated flushes, Reset with and without a dictionary, a failing
   writer, use after Close, `io.Copy` into a `Writer`.
+  `TestStdDifferentialGzip` and `TestStdDifferentialZlib` (T5,
+  `stdlib_godiff_gzip_test.go`): levels -2..9 over a deterministic
+  corpus (with and without a zlib dictionary), whole and in chunks
+  with a `Flush`: bytes equal Go's (gzip headers with name, comment,
+  mtime and OS) and decode back; gzip header variants (Latin-1,
+  non-Latin-1 and NUL errors, empty and oversized `Extra`, mtimes),
+  FHCRC headers, multistream on and off with `Reset` per member;
+  streams made by the gzip tool and Python's gzip and zlib (levels,
+  a dictionary, a small window) in reads of several sizes and from a
+  source that is not an `io.ByteReader`; every truncation and a
+  corrupted copy at each byte (`ErrChecksum`, `ErrHeader`,
+  `ErrDictionary`, `CorruptInputError`, `io.ErrUnexpectedEOF`);
+  `Resetter`, writer `Reset`, a failing writer, `io.Copy`.
+  `FuzzGzip`, `FuzzZlib`: arbitrary streams (gzip: multistream off
+  and a non-`io.ByteReader` source; zlib: a dictionary), header,
+  output and error equal Go's (also with `GBC_SANITIZE=1`).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
