@@ -4,6 +4,7 @@
 - Plan approved 2026-12-06 under the human's delegation (0066, tasks T1-T11).
 - **T1 committed** (re-slicing up to capacity, `M91-translator-corpus-gaps-3/T1`): the coordinator can merge it early for M73. `nat.make`'s `return z[:n]` and `z = z[:n]` translate for plain element types; stdlib re-lowered (20 files).
 - T2 (exact-clone appends), T3 (deferred method at exit), T5 (nil views), T6 (guards in literals, nested //gbc:take) committed.
+- Corpus measured after T6 (not written to the manifest): distinct error lines 588 -> 580; dirhash still blocked (DefaultHash function-typed global: decision needed; *os.File as io.ReadCloser; closures capturing borrowed dir/prefix; filepath.Walk (T4); map of *zip.File); go-diff now blocked only by view-vs-slice aliasing (sub-slices passed or returned as owned []T), out of scope.
 - Next: T4 (library members: slices.Clone, filepath.Walk, errors.ErrUnsupported (checker-built errors package), io.MultiWriter, io.WriteString, bufio.Reader.WriteTo, io.ReadAll growth; ioutil.Discard already exists), then T7-T10, T11 (corpus re-run, stdcov).
 
 ## Decisions  (append-only, one line each)
@@ -12,7 +13,7 @@
 - 2026-12-06 (planning, delegated): `append(dst, src...)` clones elements only where the clone is exact (strings and structs/arrays of strings and Copy values), as the repair loop already does for reflect arguments (0066 decision 2).
 - 2026-12-06 (T1): only a receiver, or a parameter whose capacity is used, is made owned by a returned `v[:hi]` (a parameter only re-sliced, `tail(xs) = xs[1:]`, stays a borrowed view: translate/refs.go regression); a resize needs the same place on both sides and low bound absent or literal 0; the GBC-syntax error for owning elements is unchanged (the translator's clone repair keys on it).
 
-- 2026-12-06 (T3): the dirhash 'range over z.File' failure was the deferred z.Close() borrowing z until exit, not the range; fixed there (deferMethodAtExit) under T3's acceptance.
+- 2026-12-06 (T3): the range over z.File by value works when elements are only read; the deferred z.Close() borrowing z until exit was the blocker in that shape, fixed (deferMethodAtExit). dirhash still fails at hash.go:123 because it stores each *zip.File in a map (zfiles[file.Name] = file): a map of borrowed pointers, needs a design (not done).
 - 2026-12-06 (T6): guarded fields moved into the mutex's struct in a literal move as copies of their source range (editor.insertCopy + moveOut), so the guard rewrites inside them move too.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
