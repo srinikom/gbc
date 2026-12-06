@@ -116,7 +116,15 @@ tasks:
       - "httptest lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: handlers run against recorders (codes, headers, bodies, Result, trailers), NewRequest forms, a test server answering a client (several requests, concurrent clients), Close with idle and active clients"
       - "make sanitize and make tsan for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/http/httptest: httptest.go (Go 1.26.2's NewRequest/NewRequestWithContext, DefaultRemoteAddr; edits: no TLS state, http.NoBody recognized by its type name, Result's trailer and content-length helpers), recorder_gbc.go (ResponseRecorder in GBC syntax: Write/Flush state behind a mutex, copied into Code/HeaderMap/Flushed by Header, WriteHeader and Result), server_gbc.go (Server in GBC syntax over arc'd listener and config, trackingListener for CloseClientConnections and Close; NewTLSServer/StartTLS panic); registered in stdlib/lower and stdsig after net/http (net/http now listed after mime/multipart); httptest.ResponseRecorder and Server boxed (generate.go stdBoxed); net/http gains TrailerPrefix and copyWith keeps a non-nil Header"
+      - "go test ./stdlib/lower -run TestLoweredCurrent -timeout 120m -count=1: ok (725.2s)"
+      - "TestStdDifferentialHTTPTest (internal/driver/stdlib_godiff_httptest_test.go): equal to Go: recorders for five handlers (codes, header snapshot vs live header, sniffed Content-Type, body refused for 204, trailers from Trailer and Trailer:-prefixed keys, Flush, WriteString, untouched recorder, Result), NewRequest targets/bodies/forms (empty method, absolute URL, NopCloser, NoBody), test server with three paths, eight concurrent clients, CloseClientConnections, Close twice, NewUnstartedServer + Start, Close of a never-started server, Close while a request is in its handler (active client), all over loopback without sleeps: ok (9.6s); TestStdDifferentialHTTP(Wire|Cookies) regression ok (16.2s)"
+      - "make sanitize RUN='TestStdDifferentialHTTPTest': ok (61.0s); make tsan RUN='TestStdDifferentialHTTPTest': ok (12.8s)"
+      - "go vet ./..., gofmt, go test ./internal/translate: ok; make stdcov: httptest 17/18, overall 1767/2670 (66%); docs: 0014 row, limitations, testing.md, README and gbc_vs_go (101 packages); full make check: coordinator, on merge"
   - id: T8
     description: "net/http/httputil: DumpRequest, DumpRequestOut, DumpResponse, NewChunkedReader/NewChunkedWriter (owning their stream), ReverseProxy (Rewrite, Director, ModifyResponse, ErrorHandler, Transport, buffered bodies), NewSingleHostReverseProxy, ProxyRequest.SetURL/SetXForwarded, BufferPool (0069 decision 7)"
     deps: [T7]

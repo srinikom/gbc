@@ -279,6 +279,9 @@ func (r *Request) copyWith(ctx context.Context) *Request {
 		RequestURI:    r.RequestURI + "",
 		ctx:           ctx,
 	}
+	if r2.Header == nil && r.Header != nil {
+		r2.Header = make(Header) // GBC's Clone returns nil for an empty header
+	}
 	if r.URL != nil {
 		r2.URL = cloneURL(r.URL)
 	}
@@ -518,3 +521,8 @@ func (r *Request) multipartBoundary(allowMixed bool) (string, error) {
 	}
 	return boundary, nil
 }
+
+// TrailerPrefix is a magic prefix for [ResponseWriter.Header] map keys
+// that, if present, signals that the map entry is actually for
+// the response trailers, and not the response headers.
+const TrailerPrefix = "Trailer:"

@@ -4,7 +4,8 @@
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 (net/mail), T4 (mime/multipart), T5 (textproto.Conn, net/smtp) and T6
-(net/http additions, 0050 amendment) done; T7 (httptest) next.
+(net/http additions, 0050 amendment) and T7 (net/http/httptest) done;
+T8 (httputil) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -30,6 +31,10 @@ docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 - 2026-12-06 (T6): translator: funcKey (internal/translate/twins.go) keyed a ref[T, nil] receiver (M87) as "ref.M" in the std summaries; fixed (first std package with a nil-able receiver: Cookie.String/Valid); TestStdSummaries covers it.
 - 2026-12-06 (T6): scripts/stdcov's recvName counts ref[T, nil] receivers (M87 nil-able receivers were not counted: Cookie.String/Valid); small tooling fix in the T6 commit with TestRecvName cases.
 
+- 2026-12-06 (T7): httptest.ResponseRecorder keeps what Write and Flush change behind a mutex (they take a shared receiver through http.ResponseWriter) and copies it into Code, HeaderMap and Flushed at the next Header, WriteHeader or Result call; Result returns a new Response each call.
+- 2026-12-06 (T7): httptest.Server shares its http.Server config and listener with the serving goroutine (arc); a tracking listener records connections as active (reading a request) or idle so Close waits for handlers and CloseClientConnections closes them; Client returns a plain client; no TLS.
+- 2026-12-06 (T7): GBC's Header.Clone returns nil for an empty header (Go's only for a nil one); httptest and Request.copyWith work around it rather than change Clone (other users rely on it).
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
@@ -48,3 +53,4 @@ docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 - 2026-12-06 (T4): mime/multipart lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); differential test, fuzz (found and fixed a ReadForm error case), fail fixture; 0069's rejected example corrected.
 - 2026-12-06 (T5): textproto.Conn and net/smtp; loopback differential test equal to Go's, sanitize and tsan. Translator bug found, not fixed (outside this plan): a Go function returning &wg (a *sync.WaitGroup it declared) made the translator print GBC that does not parse ("expected '==', found '='"); the SMTP test avoids it.
 - 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (c35133a1) and stdcov's nil-able receivers.
+- 2026-12-06 (T7): net/http/httptest lowered from Go's source (ResponseRecorder and Server in GBC syntax); differential test equal to Go's, sanitize and tsan.

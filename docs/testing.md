@@ -644,6 +644,14 @@ README.md §Testing and `make help`. Fixture conventions:
   client: `SetCookie` and request cookies, a `CookieJar`, a custom
   `RoundTripper`, multipart uploads read both ways, `MaxBytesReader`,
   `Flusher`).
+  `TestStdDifferentialHTTPTest` (T7, `stdlib_godiff_httptest_test.go`):
+  handlers against `ResponseRecorder`s (codes, the header snapshot, a
+  sniffed `Content-Type`, a body refused for 204, trailers from
+  `Trailer` and `Trailer:`-prefixed keys, `Flush`, `WriteString`,
+  `Result`), `NewRequest` targets and bodies, and test servers (several
+  requests, eight concurrent clients, `CloseClientConnections`,
+  `NewUnstartedServer`, `Close` twice, `Close` while a request is in
+  its handler).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

@@ -897,8 +897,8 @@ read is lent, a result is owned).
   works, a second pointer into one ring is rejected (use `r.Do`); see
   docs/limitations.md.
 * Networking extras (M75, [0069](design/0069-net-extras.md)):
-  `net/netip`, `net/textproto`, `net/mail`, `net/smtp` and
-  `mime/multipart`, from Go's source with Go's values and errors.
+  `net/netip`, `net/textproto`, `net/mail`, `net/smtp`,
+  `mime/multipart` and `net/http/httptest`, from Go's source with Go's values and errors.
   Differences:
   `textproto.NewReader`/`NewWriter` take the `bufio` value you pass
   (using it afterwards is "use of moved value"); `multipart.NewReader`

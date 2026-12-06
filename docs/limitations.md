@@ -1054,7 +1054,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Client.Text` is not exported; the writer `Data` returns buffers the
   message and sends it at `Close` (Go writes through); `Client` methods
   hold a lock, so a `Data` writer must be closed before the next call
-  as in Go.
+  as in Go. `net/http/httptest` (M75 T7): no TLS (`NewTLSServer` and
+  `StartTLS` panic, `Certificate` is not provided); `Server.Config` is
+  shared with the serving goroutine, so it cannot be changed (Go
+  allows it before `Start`); `Client` returns a new plain client
+  (Go's sends `example.com` to the server); a `ResponseRecorder`'s
+  `Code`, `Flushed` and the `Content-Type` its first `Write` sniffs
+  reach the fields at the next `Header`, `WriteHeader` or `Result` call
+  (`Result` and `Header().Get` see them; reading `rr.Code` or
+  `rr.Flushed` right after a `Write` or `Flush` without one of those
+  calls shows the earlier value); `Result` returns a new `Response`
+  each call; `NewRequest` with `http.NoBody` is recognized by its type
+  name.
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever

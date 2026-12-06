@@ -300,9 +300,11 @@ var stdBoxed = map[string]bool{
 	"mime/multipart.Form":       true, // Reader.ReadForm
 	"mime/multipart.FileHeader": true, // Form.File
 
-	"net/textproto.Conn": true, // NewConn, Dial
-	"net/smtp.Client":    true, // Dial, NewClient
-	"net/http.Cookie":    true, // ParseSetCookie, Request.Cookie
+	"net/textproto.Conn":                 true, // NewConn, Dial
+	"net/smtp.Client":                    true, // Dial, NewClient
+	"net/http.Cookie":                    true, // ParseSetCookie, Request.Cookie
+	"net/http/httptest.ResponseRecorder": true, // NewRecorder
+	"net/http/httptest.Server":           true, // NewServer, NewUnstartedServer
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.
