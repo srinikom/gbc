@@ -279,6 +279,12 @@ func (e *editor) apply() *rendered {
 		var inner []edit
 		for _, x := range es {
 			if within(x, h) {
+				if x.copy && !x.owns && x.pre == nil {
+					// a copy inside the hoisted range (a guarded field
+					// moved within a literal, 0066 decision 8) renders
+					// its source with the edits inside it
+					x.pre = e.renderCopy(x, es)
+				}
 				inner = append(inner, x)
 			}
 		}
@@ -327,11 +333,8 @@ func (e *editor) apply() *rendered {
 				inner = append(inner, y)
 			}
 		} else {
-			for _, y := range es {
-				if !y.copy && !y.moved && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
-					inner = append(inner, y)
-				}
-			}
+			top[i].pre = e.renderCopy(x, es)
+			continue
 		}
 		if x.owns {
 			for j, y := range top {
@@ -359,6 +362,23 @@ func (e *editor) apply() *rendered {
 	}
 	sort.SliceStable(top, func(i, j int) bool { return lessEdit(top[i], top[j]) })
 	return e.renderRange(0, len(e.src), top)
+}
+
+// renderCopy renders a non-owning copy x: its text, src[x.clo:x.chi)
+// with the edits inside (moved-out deletions and other copies aside),
+// and its post.
+func (e *editor) renderCopy(x edit, es []edit) *rendered {
+	var inner []edit
+	for _, y := range es {
+		if !y.copy && !y.moved && y.kind != hoist && y.off >= x.clo && y.end <= x.chi {
+			inner = append(inner, y)
+		}
+	}
+	pre := &rendered{}
+	pre.insert(x.text, x.off)
+	pre.append(e.renderRange(x.clo, x.chi, inner))
+	pre.insert(x.post, x.off)
+	return pre
 }
 
 // renderRange renders src[lo:hi) with the given (sorted) edits.
