@@ -563,7 +563,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`ReadBuildInfo` reports false). `os/user` (M84) is Go's pure-Go
   implementation (as with `CGO_ENABLED=0` or `-tags osusergo`): it
   reads /etc/passwd and /etc/group only, so users and groups known only
-  through NSS (LDAP, systemd-homed, SSSD) are unknown. `runtime/metrics` (M84) has four
+  through NSS (LDAP, systemd-homed, SSSD) are unknown. `log/syslog`
+  (M84): `Dial` takes `unix`, `unixgram` and `tcp`/`tcp4`/`tcp6` (no
+  `udp`: GBC's net has no UDP); `NewLogger` is not provided (a
+  `log.Logger` borrows its writer: call `New`, then `log.New`).
+  `runtime/metrics` (M84) has four
   metrics: `/gc/cycles/total:gc-cycles` (always 0),
   `/gc/gomemlimit:bytes`, `/sched/gomaxprocs:threads` and
   `/sched/goroutines:goroutines` (the program's goroutines; Go's also

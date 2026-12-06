@@ -1,7 +1,7 @@
 # Progress: M84-os-runtime-extras
 
 ## Current State  (rewritten each session)
-T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 (os/user) done. Next: T6 (log/syslog); T4-T6 have uncommitted drafts in the worktree.
+T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 (os/user), T6 (log/syslog) done. Next: T7 (wrap-up: gocompat fixture, stdcov, docs).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): runtime/debug: Stack/PrintStack honest text without frames; ReadBuildInfo from driver-embedded modinfo; Set* knobs recorded without effect, returning Go's values; WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0064 table).
@@ -32,3 +32,4 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), T5 
 - 2026-12-06: T3 runtime/metrics (four metrics, differential test).
 - 2026-12-06: T4 time/tzdata (embedded zip, ZONEINFO zip archives, hidden-zoneinfo differential tests).
 - 2026-12-06: T5 os/user (pure Go, differential test against -tags osusergo).
+- 2026-12-06: T6 log/syslog (own Unix-socket externs, net for TCP; listener-based differential test).

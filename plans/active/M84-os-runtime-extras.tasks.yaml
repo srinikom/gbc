@@ -94,7 +94,15 @@ tasks:
       - "lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test: a Unix datagram listener in the test process receives the GBC and Go programs' messages (every severity method, Write, a tag, multi-line text), compared after normalizing timestamp, pid and hostname; Dial errors (bad priority, missing socket)"
       - "make sanitize for the new test; docs"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/log/syslog (syslog.go: Go 1.26.2's syslog.go and syslog_unix.go with the edits in the package comment; extern_gbc.go/extern.go: sysDialUnix, sysWrite, sysClose); runtime/gbc_std.h gbc_std_log_syslog_* (AF_UNIX SOCK_DGRAM/SOCK_STREAM with SOCK_CLOEXEC, connect, counted in gbc_fds_open for the leak check; writes and closes through net's) landed with T2's commit; lowered with go run ./stdlib/lower log/syslog; added to lower Packages and translator stdPkgs"
+      - "TestStdDifferentialSyslog (internal/driver/stdlib_godiff_syslog_test.go): GBC and Go programs log to the test's unixgram socket, unix stream listener and TCP listener; every priority method, Write with and without a newline, Fprintf, log.New over the Writer, Close then reconnect, invalid priorities, missing paths and a stream dial to a datagram socket (Go's net errors); arrivals equal with timestamps and pids normalized, and checked non-empty: ok (14.8s)"
+      - "make sanitize RUN='TestStdDifferentialSyslog': ok (20.5s) (with the leak check counting descriptors)"
+      - "gofmt, go vet: clean; docs: 0014 log/syslog row, limitations.md (no udp, no NewLogger); New (the local /dev/log or /var/run/syslog) is not exercised by a test: it would write to the machine's syslog; full make check and TestLoweredCurrent: coordinator, on merge"
+      - "commit: M84-os-runtime-extras/T6 (this commit)"
   - id: T7
     description: "Wrap-up: gocompat run fixture(s) over the new packages, make sanitize for the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts"
     deps: [T1, T2, T3, T4, T5, T6]
