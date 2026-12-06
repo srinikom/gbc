@@ -6,7 +6,8 @@ docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
 (net/mail), T4 (mime/multipart), T5 (textproto.Conn, net/smtp) and T6
 (net/http additions, 0050 amendment), T7 (net/http/httptest) and T8
 (net/http/httputil, without ReverseProxy's function fields: decision
-needed below) done; T9 (cookiejar) next.
+needed below) and T9 (net/http/cookiejar) done; T10 (httptrace) is
+blocked on the same decision (Blockers); T11 (cgi) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -39,6 +40,8 @@ needed below) done; T9 (cookiejar) next.
 - 2026-12-06 (T8): httputil's chunked reader owns its source and buffers it itself (a bufio.Reader would borrow it); dumps read bodies into memory and write through Request.Write/Response.Write (no Transport and pipe); DumpRequestOut applies the Transport's header validation and shows what GBC's client sends (no Accept-Encoding).
 - 2026-12-06 (T8): ReverseProxy has no Rewrite/Director/ModifyResponse/ErrorHandler: Go input assigns the fields directly, so they cannot sit inside a mutex, and the Handler's ref receiver cannot call an owning closure (0004, 0048 decision 3e); NewSingleHostReverseProxy keeps the target in an unexported field; 0069 decision 7 amended.
 
+- 2026-12-06 (T9): cookiejar keeps one entries map keyed by jar key and entry id (Go: a map of maps, whose inner maps GBC would have to move out and back); PublicSuffixList.PublicSuffix borrows its argument (//gbc:param on the interface method) so user implementations translate.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
@@ -48,7 +51,7 @@ needed below) done; T9 (cookiejar) next.
 - 2026-12-06 (T8): decision needed (not soundness): ReverseProxy's Rewrite, Director, ModifyResponse and ErrorHandler (T8 description and acceptance) and httptrace's ClientTrace hooks are owning closures stored in fields and called from shared code (a Handler, a context). Options: (a) thread-safe owning closures (`*func(sync, ...)`, 0048's unresolved question); (b) a translator rule that wraps a closure assigned to such a std field in a mutex (`mutex[*func(...)]`, calls serialized, as HandleFunc's routes are). Request: choose, and move the fields to a follow-up task; T8 ships without them.
 
 ## Blockers
-- (none)
+- 2026-12-06 (T10, not started): httptrace's ClientTrace hooks are owning closures in a struct that WithClientTrace stores in a context; the client would call them through the shared context (a Context is Send+Sync and shared), which needs exclusive access to an owning closure (0004, 0048 decision 3e). Same decision as the ReverseProxy request under Plan change requests (thread-safe owning closures, or locked closure fields). T10 stays todo; T11 and T12 do not depend on it, T13 does.
 
 ## Log
 - 2026-12-06 (planning, delegated): plan, tasks and design 0069 written; plan moved to plans/active.
@@ -60,3 +63,4 @@ needed below) done; T9 (cookiejar) next.
 - 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (c35133a1) and stdcov's nil-able receivers.
 - 2026-12-06 (T7): net/http/httptest lowered from Go's source (ResponseRecorder and Server in GBC syntax); differential test equal to Go's, sanitize and tsan.
 - 2026-12-06 (T8): net/http/httputil lowered from Go's source (dumps, chunked reader/writer, ProxyRequest, ReverseProxy without function fields); differential test equal to Go's, sanitize and tsan. Found: GBC's client does not validate header values (Go's Transport rejects a newline); httputil checks them for DumpRequestOut only.
+- 2026-12-06 (T9): net/http/cookiejar lowered from Go's source; differential test equal to Go's (jar cases and a loopback client with concurrent requests), sanitize and tsan.

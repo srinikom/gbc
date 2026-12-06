@@ -575,7 +575,7 @@ func bump() { counter.Add(1) }
 ### Standard library
 
 A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md),
-[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 102 of
+[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 103 of
 Go's 176 public packages, each a subset, with Go's behaviour
 (differentially tested against Go): text and data (`fmt`, `errors`,
 `strings`, `bytes`, `strconv`, `unicode`, `regexp`, `text/template`,

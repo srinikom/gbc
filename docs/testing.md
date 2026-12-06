@@ -662,6 +662,14 @@ README.md §Testing and `make help`. Fixture conventions:
   `X-Forwarded-For`, hop-by-hop headers removed both ways, `Te:
   trailers`, a body, four concurrent clients, a dead backend and an
   empty `ReverseProxy` answered 502).
+  `TestStdDifferentialCookieJar` (T9, `stdlib_godiff_cookiejar_test.go`):
+  cases after Go's jar tests with its test public suffix list (host-only
+  and domain cookies, illegal and malformed domains, public suffixes, a
+  buggy list, paths, expiry by `Max-Age` and `Expires`, Secure over
+  http/https/localhost/loopback, IPv4 and IPv6 hosts, punycode,
+  replacement and order, non-HTTP schemes, no list) and a client with a
+  jar against a loopback server, with concurrent requests (scoped
+  goroutines) setting and sending cookies.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

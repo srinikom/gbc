@@ -1079,7 +1079,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Accept-Encoding: gzip`) and reads the body even when `body` is
   false; `DumpRequest` of a chunked request shows the body unchunked
   and no `Transfer-Encoding` (GBC's `Request` has no
-  `TransferEncoding` field).
+  `TransferEncoding` field). `net/http/cookiejar` (M75 T9): a jar is
+  owned by one `http.Client` (its `Jar` field); goroutines share it by
+  sharing the client (scoped goroutines, `wg.Go`) — two clients cannot
+  hold one jar; a `PublicSuffixList` implementation's `PublicSuffix`
+  borrows its argument (`ref[string]` in GBC).
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever

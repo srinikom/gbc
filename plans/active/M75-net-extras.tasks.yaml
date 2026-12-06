@@ -149,7 +149,15 @@ tasks:
       - "cookiejar lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: Go's jar test cases (domains, paths, expiry, host-only, secure, IP hosts, punycode) and a client with a jar against a loopback server"
       - "make sanitize for the new tests; make tsan with concurrent clients sharing a jar"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/http/cookiejar: jar.go and punycode.go (Go 1.26.2's; edits in the package comment: one entries map keyed by jar key and id instead of a map of maps, behind the mutex via //gbc:guards; entries copied out with getEntry; an insertion sort over indices; local ascii helpers; PublicSuffix pinned to borrow its argument); registered in stdlib/lower and stdsig; Jar and Options boxed (generate.go)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent -timeout 120m -count=1: ok (1610.3s)"
+      - "TestStdDifferentialCookieJar (internal/driver/stdlib_godiff_cookiejar_test.go): equal to Go: 50 jar queries after Go's jar tests (domains with the test PSL incl. buggy entries, paths, expiry, secure, IP hosts, punycode, replacement/order, schemes, nil list) and a client with a jar against a loopback httptest server (Set-Cookie, path-scoped cookie, deletion; six concurrent setters and three concurrent readers sharing the client through wg.Go): ok (71.0s)"
+      - "make sanitize RUN='TestStdDifferentialCookieJar$': ok (37.7s); make tsan RUN='TestStdDifferentialCookieJar$' (concurrent requests sharing the jar): ok (23.7s)"
+      - "go vet ./..., gofmt, go test ./internal/translate: ok (204.5s); make stdcov; docs: 0014 row, limitations, testing.md, README and gbc_vs_go (103 packages); full make check: coordinator, on merge"
   - id: T10
     description: "net/http/httptrace: ClientTrace, WithClientTrace (compose written per field instead of reflect), ContextClientTrace, the info types; GBC's client calls GetConn, GotConn, ConnectStart, ConnectDone, WroteHeaders, WroteRequest, GotFirstResponseByte (0069 decision 8)"
     deps: [T6]
