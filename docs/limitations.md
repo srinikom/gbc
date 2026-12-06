@@ -764,11 +764,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   functions writing other variables: `hash/crc32`); returning a pointer
   into a once-initialized table (`hash/crc64`'s `MakeTable`); a registry
   in one package filled by its importers' `init` (`crypto.RegisterHash`,
-  `pkgs/fail/registry`). A goroutine started during package
-  initialization (from an initializer or an `init`) can race with later
-  initializers; the translator rejects an `init` that starts one, but a
-  GBC program that does so is not rejected (decision needed
-  (soundness), progress M86 Blockers).
+  `pkgs/fail/registry`).
+* Goroutines started during package initialization (M90, 0059): they
+  are held and start when `main` starts (Go starts them at once), so
+  initialization is single-threaded. An initializer or `init` that
+  waits for one (a channel, `WaitGroup.Wait`, a lock) stops with
+  `fatal error: all goroutines are asleep - deadlock!` and a line naming
+  the rule (exit status 2), where Go runs; a wait the deadlock detector
+  cannot see (polling with `time.Sleep`, a network read) hangs.
 * Synchronization (M12.1): no `TryLock`, `sync.Once` (except in Go input: a
   package-level Once, `OnceFunc`, `OnceValue` or `OnceValues` initializing
   package-level variables, rewritten

@@ -1,7 +1,7 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). Next: T1 (runtime hold until main).
+- Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main). Next: T2 (translator: init with goroutines may become an initializer).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (human): goroutines started during initialization are held until main; registries filled by other packages' init get init-only //gbc:registry.
@@ -24,3 +24,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Read 0055, M86 progress (Blockers: the init-goroutine race, cross-package registries), the runtime's gbc_go/deadlock paths, codegen's main, the checker's read-only global rule and the IR. Design 0059 written; plan approved and moved to plans/active; tasks T1-T5 written.
+
+### Session: 2026-12-05, implementation
+- T1: runtime hold until main (gbc_hold / gbc_main_start, both runtimes), deadlock rule line; init_goroutine (the M86 race: TSAN failed before, clean after), init_goroutine_gbc, init_goroutine_wait fixtures; TestSched and the concurrency fixtures green.

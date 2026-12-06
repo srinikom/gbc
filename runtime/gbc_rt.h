@@ -1910,6 +1910,25 @@ static int gbc_idle_flush_want;
 /* goroutines in time.Sleep (not counted as parked, for the deadlock
  * check, but waiting) */
 static int64_t gbc_nsleep;
+/* Hold until main (docs/design/0059-package-init-order.md decision 1):
+ * a goroutine started before main starts (by an initializer, an init, a
+ * timer callback) is queued, not run, so package initialization is
+ * single-threaded; gbc_main_start starts the queue in order. A held
+ * goroutine counts for NumGoroutine and its WaitGroup, not as live for
+ * deadlock detection (an initialization waiting for one deadlocks,
+ * decision 2). gbc_main_started is set under gbc_held_mu: a gbc_go on
+ * another thread (the timer thread) queues before the hand-over or
+ * starts its goroutine itself. */
+typedef struct gbc_held {
+	void (*entry)(void *);
+	void *arg;
+	struct gbc_wg *wg;
+	struct gbc_held *next;
+} gbc_held;
+static pthread_mutex_t gbc_held_mu = PTHREAD_MUTEX_INITIALIZER;
+static int gbc_main_started;
+static gbc_held *gbc_held_first, *gbc_held_last;
+static int64_t gbc_nheld;
 static inline void gbc_idle_check(uint64_t v) {
 	/* v: live goroutines << 32 | parked ones (gbc_gcount) */
 	int64_t live = (int64_t)(v >> 32), parked = (int64_t)(v & 0xffffffffu);
@@ -3100,6 +3119,8 @@ typedef struct gbc_wg {
 __attribute__((noreturn, cold)) static void gbc_deadlock(void) {
 	gbc_flush();
 	fprintf(stderr, "fatal error: all goroutines are asleep - deadlock!\n");
+	if (!__atomic_load_n(&gbc_main_started, __ATOMIC_SEQ_CST) && __atomic_load_n(&gbc_nheld, __ATOMIC_SEQ_CST) > 0)
+		fprintf(stderr, "package initialization is waiting for a goroutine started during initialization; such goroutines start only when main starts (GBC)\n");
 	fflush(stderr);
 	_Exit(2);
 }
@@ -3120,6 +3141,26 @@ static void gbc_wg_done(gbc_wg *wg) {
 	wg->waiter = NULL;
 	gbc_ready(w);
 	gbc_unlock();
+}
+
+/* Before main starts: queue the goroutine (true), counted for
+ * NumGoroutine and wg; false once main has started. */
+static bool gbc_hold(void (*entry)(void *), void *arg, gbc_wg *wg) {
+	pthread_mutex_lock(&gbc_held_mu);
+	if (__atomic_load_n(&gbc_main_started, __ATOMIC_RELAXED)) {
+		pthread_mutex_unlock(&gbc_held_mu);
+		return false;
+	}
+	gbc_held *h = (gbc_held *)malloc(sizeof(gbc_held));
+	if (!h) gbc_oom();
+	*h = (gbc_held){entry, arg, wg, NULL};
+	if (gbc_held_last) gbc_held_last->next = h; else gbc_held_first = h;
+	gbc_held_last = h;
+	__atomic_add_fetch(&gbc_nheld, 1, __ATOMIC_SEQ_CST);
+	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
+	if (wg) gbc_wg_add(wg);
+	pthread_mutex_unlock(&gbc_held_mu);
+	return true;
 }
 
 /* Block forever (operations on nil channels, empty select). */
@@ -3611,8 +3652,10 @@ static void gbc_gstart(void) {
 	gbc_goexit(g);
 }
 
-/* Start a goroutine running entry(arg); with wg, wg.Wait waits for it. */
-static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
+/* Start a goroutine running entry(arg); with wg, wg.Wait waits for it.
+ * held: a goroutine gbc_hold queued, already counted for NumGoroutine
+ * and wg. */
+static void gbc_go_start(void (*entry)(void *), void *arg, gbc_wg *wg, bool held) {
 	if (!gbc_sched_on) gbc_sched_init();
 	gbc_g *g = gbc_galloc();
 	g->entry = entry;
@@ -3622,8 +3665,10 @@ static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
 	g->rng = (__atomic_add_fetch(&gbc_gseq, 1, __ATOMIC_RELAXED) * 0x9E3779B97F4A7C15ull) ^ (uint64_t)(uintptr_t)g;
 	g->rng |= 1;
 	__atomic_add_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST);
-	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
-	if (wg) gbc_wg_add(wg);
+	if (!held) {
+		__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
+		if (wg) gbc_wg_add(wg);
+	}
 	gbc_runq_put(g);
 }
 
@@ -3726,14 +3771,18 @@ static void *gbc_thread_main(void *p) {
 	return NULL;
 }
 
-/* Start a goroutine running entry(arg); with wg, wg.Wait waits for it. */
-static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
+/* Start a goroutine running entry(arg); with wg, wg.Wait waits for it.
+ * held: a goroutine gbc_hold queued, already counted for NumGoroutine
+ * and wg. */
+static void gbc_go_start(void (*entry)(void *), void *arg, gbc_wg *wg, bool held) {
 	gbc_gostart *st = (gbc_gostart *)malloc(sizeof(gbc_gostart));
 	if (!st) gbc_oom();
 	*st = (gbc_gostart){entry, arg, wg};
 	__atomic_add_fetch(&gbc_gcount, GBC_G1, __ATOMIC_SEQ_CST);
-	__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
-	if (wg) gbc_wg_add(wg);
+	if (!held) {
+		__atomic_add_fetch(&gbc_nlive, 1, __ATOMIC_SEQ_CST);
+		if (wg) gbc_wg_add(wg);
+	}
 	pthread_attr_t a;
 	pthread_attr_init(&a);
 	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
@@ -3762,6 +3811,30 @@ static int64_t gbc_gomaxprocs(void) {
 }
 #endif
 
+/* Start a goroutine running entry(arg) (held until main starts, 0059). */
+static void gbc_go(void (*entry)(void *), void *arg, gbc_wg *wg) {
+	if (!__atomic_load_n(&gbc_main_started, __ATOMIC_ACQUIRE) && gbc_hold(entry, arg, wg)) return;
+	gbc_go_start(entry, arg, wg, false);
+}
+
+/* Called by main after package initialization, before main's first
+ * statement: from now on goroutines start at once; the held ones start
+ * in the order they were started (0059 decision 1). */
+static void gbc_main_start(void) {
+	pthread_mutex_lock(&gbc_held_mu);
+	__atomic_store_n(&gbc_main_started, 1, __ATOMIC_SEQ_CST);
+	gbc_held *h = gbc_held_first;
+	gbc_held_first = gbc_held_last = NULL;
+	pthread_mutex_unlock(&gbc_held_mu);
+	while (h) {
+		gbc_held *n = h->next;
+		gbc_go_start(h->entry, h->arg, h->wg, true);
+		__atomic_sub_fetch(&gbc_nheld, 1, __ATOMIC_SEQ_CST);
+		free(h);
+		h = n;
+	}
+}
+
 static void gbc_wg_wait(gbc_wg *wg) {
 	uint64_t s = __atomic_load_n(&wg->state, __ATOMIC_SEQ_CST);
 	if (s == 0) return;
@@ -3789,7 +3862,8 @@ static inline void gbc_wg_drop(gbc_wg *wg) { gbc_wg_wait(wg); }
 
 /* Goroutines other than the current one that are still alive. */
 static int64_t gbc_others(void) {
-	return gbc_ngor_of(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST)) - 1 - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST);
+	/* held goroutines (a panic during initialization) hold values too */
+	return gbc_ngor_of(__atomic_load_n(&gbc_gcount, __ATOMIC_SEQ_CST)) - 1 - __atomic_load_n(&gbc_sysg, __ATOMIC_SEQ_CST) + __atomic_load_n(&gbc_nheld, __ATOMIC_SEQ_CST);
 }
 
 /* Before the leak check at the end of main: wait until every other

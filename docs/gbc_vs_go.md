@@ -718,6 +718,7 @@ ways:
 | Platforms | everywhere | x86-64 Linux; elsewhere one OS thread per goroutine (`-sched=threads`) |
 | `runtime.GOMAXPROCS(n)` | changes the worker count | only `GOMAXPROCS(0)`; the count is fixed at start-up |
 | Deadlock detection | `fatal error: all goroutines are asleep - deadlock!` | the same message and exit status 2 |
+| Goroutines started during package initialization | run at once | **held** until `main` starts (initialization is single-threaded, `0059-package-init-order.md`); an `init` waiting for one is a deadlock, reported with a line naming the rule |
 
 Because scheduling is cooperative, a goroutine that never blocks keeps
 its worker thread. This program prints `1` with the default worker count

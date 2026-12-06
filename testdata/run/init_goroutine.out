@@ -1,0 +1,3 @@
+init: goroutines 3
+main starts 1
+3 6

@@ -280,6 +280,9 @@ func Generate(prog *ir.Program) *Output {
 		for _, fn := range prog.Inits {
 			fmt.Fprintf(&g.body, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n", funcName(fn.Src))
 		}
+		// goroutines started during initialization start now
+		// (docs/design/0059-package-init-order.md decision 1)
+		g.body.WriteString("#ifdef GBC_THREADS\n\tgbc_main_start();\n#endif\n")
 		fmt.Fprintf(&g.body, "\t%s();\n\tif (GBC_PANICKING) gbc_die();\n\tgbc_finish();\n\treturn 0;\n}\n", funcName(prog.Main.Src))
 	}
 	// the helpers of named types and instances the program names

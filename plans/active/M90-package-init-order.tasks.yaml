@@ -7,8 +7,17 @@ tasks:
       - "run fixtures: the M86 race (an initializer starts a goroutine through an interface that reads a later-initialized global) in GBC syntax and in Go input (gocompat), clean under make tsan on both runtimes"
       - "run fixture: an init waiting on a channel for a goroutine it started exits with status 2 and the message naming the rule"
       - "go test ./internal/driver -run TestSched green; make sanitize for the new fixtures"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "runtime/gbc_rt.h: gbc_hold queues goroutines started before main (gbc_held list under gbc_held_mu, gbc_nheld; counted in gbc_nlive and their WaitGroup, not in gbc_gcount); gbc_go wraps gbc_go_start (both runtimes); gbc_main_start hands the queue over; gbc_deadlock adds the rule line while held goroutines wait; gbc_others counts held goroutines (leak check after a panic during initialization). internal/codegen/codegen.go: main calls gbc_main_start (under #ifdef GBC_THREADS) after the last initializer"
+      - "before the change: GBC_SANITIZE=thread setarch -R go test -count=1 ./internal/driver -run 'TestRunFixtures/init_goroutine$' FAIL (ThreadSanitizer: data race in M_R__Run on b, 3 warnings)"
+      - "run fixtures testdata/run/init_goroutine.go (Go input; not gocompat: Go may run the goroutine before b's initializer, a race in Go) and testdata/gbcsyntax/run/init_goroutine_gbc.go (hand-written GBC): GBC_SANITIZE=thread setarch -R go test -count=1 ./internal/driver -run 'TestRunFixtures/init_goroutine|TestGBCSyntaxRunFixtures/init_goroutine': ok (user and threads)"
+      - "testdata/run/init_goroutine_wait.go (exit: 2, stderr names the rule): TestRunFixtures/init_goroutine_wait PASS (user and threads)"
+      - "make sanitize (GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/init_goroutine|TestGBCSyntaxRunFixtures/init_goroutine'): ok"
+      - "go test -count=1 ./internal/driver -run TestSched: ok (195 s); concurrency fixtures go test ./internal/driver -run 'TestRunFixtures/(.*go.*|.*chan.*|.*timer.*|.*signal.*|.*sync.*|.*wait.*|.*sched.*|.*select.*|.*time.*)': ok (89 s); go test ./runtime: ok; gofmt, go vet ok. Full make check: coordinator, on merge"
+      - "docs: docs/limitations.md (goroutines started during initialization), docs/gbc_vs_go.md (scheduling table)"
   - id: T2
     description: "Translator (0059 decision 3): an init that starts goroutines may become the initializer of the variables it writes (and get helper twins) when no go statement in it refers to those variables directly; a package function started by go is not a helper"
     deps: [T1]
