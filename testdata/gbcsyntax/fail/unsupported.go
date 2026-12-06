@@ -3,7 +3,7 @@
 package main
 
 import (
-	"net/smtp" // ERROR unsupported "cannot find package \"net/smtp\""
+	"net/nosuchpkg" // ERROR unsupported "cannot find package \"net/nosuchpkg\""
 	"unsafe"   // ERROR unsupported "package unsafe is not supported"
 )
 
