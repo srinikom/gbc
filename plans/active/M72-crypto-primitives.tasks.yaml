@@ -9,7 +9,15 @@ tasks:
       - "TestConstantTimeNoBranches: no conditional jump in the machine code of constanttime's functions and crypto/subtle's ConstantTimeByteEq, ConstantTimeEq, ConstantTimeSelect, ConstantTimeLessOrEq, ConstantTimeCopy (gcc -O2)"
       - "differential test of crypto/subtle against Go (every function, XORBytes panics included)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/crypto/internal/{constanttime,fips140/alias,fips140deps/byteorder,fips140/subtle} and crypto/subtle are Go 1.26.2's purego files (port with go:build purego dropped, internal imports spelled gbc/stdlib/gosrc/...); GBC (M72) edits: constanttime's boolToUint8 replaced by arithmetic (nonZero, less), alias.go !gbc with alias_gbc.go externs (runtime/gbc_std.h gbc_std_crypto_internal_fips140_alias_*), xorBytes a byte loop, XORBytesInPlace added, subtle.WithDataIndependentTiming calls f; fips140 RecordApproved/RecordNonApproved/ResetServiceIndicator/ServiceIndicator stubs; hash.Cloner and hash.XOF. crypto/internal/fips140/sha512 lowered here too (used by T2). go run ./stdlib/lower (full, twice) and per package; go test ./stdlib/lower -run TestLoweredCurrent ok (441 s)"
+      - "constanttime TestBranchFree (stdlib/gosrc/crypto/internal/constanttime/constant_time_test.go): LessOrEq, Eq, Select on ~1500 edge and random ints squared, ByteEq on all 65536 pairs, against Go's comparisons: go test ./stdlib/gosrc/crypto/... ok"
+      - "TestConstantTimeNoBranches (internal/driver/stdlib_godiff_crypto_test.go): objdump of the -O2 objects; no conditional jump in constanttime.{Select,ByteEq,Eq,LessOrEq} or crypto/subtle.{ConstantTimeSelect,ConstantTimeByteEq,ConstantTimeEq,ConstantTimeLessOrEq}; in fips140/subtle.ConstantTimeCompare and ConstantTimeCopy every conditional jump tests registers never loaded from memory (taint check) and no memory operand. PASS. Negative check: an early-exit compare in the lowered fips140/subtle made it fail ('conditional jump on data'); a branchy ByteEq was turned into SETcc by gcc (no jump), so the check is of machine code, not source"
+      - "TestStdDifferentialSubtle: every crypto/subtle function on 13 edge + 80 random ints (all pairs), compares and copies of lengths 0..69, XORBytes with short operands, both panics, WithDataIndependentTiming: PASS; TestStdDifferentialSHA256, TestNoGCDependencies PASS"
+      - "make sanitize RUN='TestStdDifferentialSubtle|TestStdDifferentialSHA256' ok; go vet ./stdlib/... ./internal/driver/ clean; gofmt clean; go test ./internal/translate -run 'Std|Summary|Lowered' ok. Full make check: coordinator, on merge"
   - id: T2
     description: "Hashes: crypto/internal/fips140/{sha256,sha512,sha3} lowered; public crypto (Hash enum without the registry), crypto/sha1, crypto/md5, crypto/sha256 (re-lowered over the internal package), crypto/sha512, crypto/sha3 (SHA3, SHAKE, cSHAKE), each hash behind a mutex with Clone and binary marshaling"
     deps: [T1]

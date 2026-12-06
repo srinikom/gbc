@@ -19,6 +19,7 @@
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <sys/syscall.h> /* getrandom(2) for crypto/internal/sysrand (M72) */
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -750,6 +751,34 @@ static int64_t gbc_rand_seed64(void) {
 }
 static inline int64_t gbc_std_math_rand_sysSeed(void) { return gbc_rand_seed64(); }
 static inline int64_t gbc_std_math_rand_v2_sysSeed(void) { return gbc_rand_seed64(); }
+/* crypto/internal/fips140/alias (M72): Go's address comparisons (package
+   unsafe there); they read the views' addresses and lengths only */
+static inline bool gbc_std_crypto_internal_fips140_alias_AnyOverlap(gbc_sbview x, gbc_sbview y) {
+	return x.len > 0 && y.len > 0 &&
+	       (uintptr_t)x.ptr <= (uintptr_t)(y.ptr + (y.len - 1)) &&
+	       (uintptr_t)y.ptr <= (uintptr_t)(x.ptr + (x.len - 1));
+}
+static inline bool gbc_std_crypto_internal_fips140_alias_InexactOverlap(gbc_sbview x, gbc_sbview y) {
+	if (x.len == 0 || y.len == 0 || x.ptr == y.ptr) return false;
+	return gbc_std_crypto_internal_fips140_alias_AnyOverlap(x, y);
+}
+/* crypto/internal/sysrand (M72): fills p from getrandom(2) through
+   syscall(2) (no new libc symbol), retrying on EINTR and short reads;
+   0, or -errno (ENOSYS on kernels before 3.17) */
+static int64_t gbc_std_crypto_internal_sysrand_getrandom(gbc_sbview p) {
+	int64_t done = 0;
+	while (done < p.len) {
+		size_t n = (size_t)(p.len - done);
+		if (n > 33554431) n = 33554431; /* getrandom's per-call limit for large reads */
+		long r = syscall(SYS_getrandom, p.ptr + done, n, 0);
+		if (r < 0) {
+			if (errno == EINTR) continue;
+			return -errno;
+		}
+		done += r;
+	}
+	return 0;
+}
 static inline int64_t gbc_std_os_sysArgc(void) { return gbc_argc; }
 static gbc_string gbc_std_os_sysArg(int64_t i) {
 	gbc_buf b = {0};

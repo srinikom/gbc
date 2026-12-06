@@ -483,6 +483,20 @@ items: [ROADMAP.md](../ROADMAP.md).
   (it returns a pointer into a package-level table). Go's internal
   rule is enforced for library packages only, not for the internal
   packages of user modules.
+  `crypto` packages (M72, docs/design/0062-crypto-primitives.md):
+  constant time is promised only where it is checked:
+  `crypto/internal/constanttime` (an intrinsic in Go, arithmetic and
+  shifts in GBC) and `crypto/subtle`'s scalar functions compile to
+  machine code without conditional jumps, and the loops of
+  `ConstantTimeCompare` and `ConstantTimeCopy` jump on lengths only
+  (`TestConstantTimeNoBranches`, gcc -O2 on x86-64); neither C nor gcc
+  promises it for other code or other compilers, and GBC adds no
+  optimization barrier. `subtle.WithDataIndependentTiming` just calls
+  `f` (as Go on amd64: no DIT). `crypto/internal/fips140/alias`'s
+  overlap tests are externs comparing addresses; the FIPS self-tests
+  are left out (FIPS mode is never on) and the service indicator never
+  reports approval. `crypto/internal/fips140/subtle`'s `xorBytes` is a
+  byte loop (Go's generic code reinterprets words through `unsafe`).
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

@@ -49,3 +49,21 @@ func Name() string {
 func Version() string {
 	return "latest"
 }
+
+// RecordApproved is an internal function that records the use of an
+// approved service: a no-op in GBC, whose service indicator never
+// reports approval (M72).
+func RecordApproved() {}
+
+// RecordNonApproved is an internal function that records the use of a
+// non-approved service: a no-op in GBC (M72).
+func RecordNonApproved() {}
+
+// ResetServiceIndicator clears the service indicator for the running
+// goroutine: a no-op in GBC (M72).
+func ResetServiceIndicator() {}
+
+// ServiceIndicator reports whether the last service used by the running
+// goroutine was approved: never in GBC, which is not a validated module
+// (M72).
+func ServiceIndicator() bool { return false }
