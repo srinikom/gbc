@@ -406,6 +406,8 @@ func (c *checker) cond(e ast.Expr) {
 }
 
 func (c *checker) varSpec(vs *ast.ValueSpec) {
+	c.nilableAt = vs.Type // a local may be nil-able (0058 decision 1)
+	defer func() { c.nilableAt = nil }()
 	c.varSpecWith(vs, func(_ int, n *ast.Ident, t *Type) {
 		v := c.declareVar(n, t)
 		v.NoValue = len(vs.Values) == 0

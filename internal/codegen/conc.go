@@ -218,7 +218,7 @@ func (f *fgen) heapClosure(r *ir.MakeClosure, env, tramp, prefix string) string 
 			// Copy values and references (no destructor): a bitwise copy
 			fmt.Fprintf(&b, "_s->v%d = %s; _s->e.c%d = &_s->v%d; ", i, f.place(p), i, i)
 		default:
-			fmt.Fprintf(&b, "_s->e.c%d = &%s; ", i, f.place(p))
+			fmt.Fprintf(&b, "_s->e.c%d = %s; ", i, f.addrOf(p, i < len(r.NilOK) && r.NilOK[i]))
 		}
 	}
 	fmt.Fprintf(&b, "(gbc_fnval){ (void (*)(void))%s, &_s->e, %s }; })", tramp, drop)

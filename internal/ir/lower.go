@@ -1852,6 +1852,9 @@ func (b *builder) methodValue(e *ast.SelectorExpr, mv *types.MethodVal, t *types
 	} else {
 		mc.Places = []Place{p}
 		mc.Mut = []bool{mv.Mut}
+		if mv.Func != nil && types.IsNilable(mv.Func.Recv.Type) && endsDeref(p) {
+			mc.NilOK = []bool{true} // a nil box's method value (0058 decision 2)
+		}
 	}
 	return mc
 }
@@ -1932,7 +1935,7 @@ func (b *builder) methodThunk(mv *types.MethodVal, rt *types.Type, pos token.Pos
 			op = Operand{Kind: OpCopy, Place: recv, Type: rt}
 		default:
 			r := nb.temp(m.Recv.Type, pos)
-			nb.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: recv, Pos: pos}, true, pos)
+			nb.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: recv, Pos: pos, NilOK: types.IsNilable(m.Recv.Type)}, true, pos)
 			op = placeOp(Place{Local: r}, m.Recv.Type)
 		}
 		args = append([]Operand{op}, args...)

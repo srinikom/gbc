@@ -1660,7 +1660,9 @@ func (f *fgen) place(p ir.Place) string {
 			} else if types.IsIfaceRef(t) {
 				// a borrowed interface is a copy of the {data, vt} pair:
 				// *r denotes the same interface value.
-			} else if t.Kind == types.Box || types.IsShared(t) {
+			} else if t.Kind == types.Box || types.IsShared(t) || types.IsNilable(t) {
+				// a nil-able reference is checked too, as defence in depth:
+				// the nil-test analysis proved it non-nil (0058 decision 3)
 				s = fmt.Sprintf("(*GBC_NN(%s, %s))", s, f.fail)
 			} else {
 				s = fmt.Sprintf("(*%s)", s)
@@ -1677,6 +1679,17 @@ func (f *fgen) place(p ir.Place) string {
 		t = ir.ProjType(t, pr)
 	}
 	return s
+}
+
+// addrOf is the address of place p; with nilOK and p a dereference
+// (*q), the pointer q itself, nil passing through unchecked (0058: a
+// nil-able reference made from a box or another reference).
+func (f *fgen) addrOf(p ir.Place, nilOK bool) string {
+	if n := len(p.Proj); nilOK && n > 0 && p.Proj[n-1].Kind == ir.ProjDeref {
+		q := ir.Place{Local: p.Local, Proj: p.Proj[:n-1]}
+		return "(" + f.place(q) + ")"
+	}
+	return "(&" + f.place(p) + ")"
 }
 
 func (f *fgen) operand(o ir.Operand) string {
@@ -1842,7 +1855,7 @@ func (f *fgen) rvalue(rv ir.Rvalue, dst *types.Type) string {
 		if types.IsIface(f.fn.PlaceType(r.Place)) {
 			return f.place(r.Place) // borrowed interface: copy of the pair
 		}
-		return "(&" + f.place(r.Place) + ")"
+		return f.addrOf(r.Place, r.NilOK)
 	case *ir.SliceRef:
 		return f.sliceRef(r, dst)
 	case *ir.MakeClosure:
@@ -2859,7 +2872,7 @@ func (f *fgen) makeClosure(r *ir.MakeClosure) string {
 			parts = append(parts, f.place(p))
 			continue
 		}
-		parts = append(parts, "&"+f.place(p))
+		parts = append(parts, f.addrOf(p, i < len(r.NilOK) && r.NilOK[i]))
 	}
 	return fmt.Sprintf("({ %s = (%s){ %s }; (gbc_fnval){ (void (*)(void))%s, &%s, NULL }; })", v, env, strings.Join(parts, ", "), tramp, v)
 }

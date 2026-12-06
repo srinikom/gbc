@@ -133,6 +133,16 @@ type Type struct {
 	// P...) R: shared-callable, with Sync captures
 	// (docs/design/0048-func-type-directives.md decision 3).
 	SyncMark bool
+	// Nilable marks a nil-able reference ref[T, nil] / mut[T, nil]
+	// (docs/design/0058-nilable-receivers.md decision 1): a borrow that
+	// may be nil; every use through it must be dominated by a nil test
+	// (borrow/nilable.go).
+	Nilable bool
+}
+
+// IsNilable reports whether t is a nil-able reference (0058).
+func IsNilable(t *Type) bool {
+	return t != nil && (t.Kind == Ref || t.Kind == MutRef) && t.Nilable
 }
 
 // ChanDir is the direction of a channel type.
@@ -627,8 +637,10 @@ func identical(a, b *Type, tags bool) bool {
 	case Array:
 		return a.Len == b.Len && identical(a.Elem, b.Elem, tags)
 	case Ref:
-		return a.SyncMark == b.SyncMark && identical(a.Elem, b.Elem, tags) // ref[I, sync] (0048 decision 5)
-	case Slice, Box, MutRef, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak, Maybe, MutMaybe:
+		return a.SyncMark == b.SyncMark && a.Nilable == b.Nilable && identical(a.Elem, b.Elem, tags) // ref[I, sync] (0048 decision 5)
+	case MutRef:
+		return a.Nilable == b.Nilable && identical(a.Elem, b.Elem, tags) // mut[T, nil] (0058)
+	case Slice, Box, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak, Maybe, MutMaybe:
 		return identical(a.Elem, b.Elem, tags)
 	case Guard:
 		return a.Excl == b.Excl && a.Src == b.Src && identical(a.Elem, b.Elem, tags)
@@ -808,6 +820,9 @@ func (t *Type) str(q func(*TypeName) string) string {
 		}
 		if t.SyncMark {
 			return ctor + "[" + t.Elem.str(q) + ", sync]"
+		}
+		if t.Nilable {
+			return ctor + "[" + t.Elem.str(q) + ", nil]"
 		}
 		return ctor + "[" + t.Elem.str(q) + "]"
 	case Fn, OwnFn:
@@ -1051,6 +1066,9 @@ func NeedsDrop(t *Type) bool {
 // Zeroable reports whether t has a zero value (used by var declarations,
 // make, new and take). References and types with Drop have none.
 func Zeroable(t *Type) bool {
+	if IsNilable(t) {
+		return true // nil (0058)
+	}
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)

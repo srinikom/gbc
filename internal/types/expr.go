@@ -779,7 +779,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan && u.Kind != Rc && u.Kind != Arc {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan && u.Kind != Rc && u.Kind != Arc && !IsNilable(other.Type) {
 			if IsIfaceRef(other.Type) {
 				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
 				return invalid
@@ -820,6 +820,9 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 	}
 	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
 		return invalid
+	}
+	if (e.Op == token.EQL || e.Op == token.NEQ) && IsNilable(x.Type) && IsNilable(y.Type) && Identical(x.Type.Elem, y.Type.Elem) {
+		return TV{Mode: Value, Type: TBool} // pointer identity (0058 decision 1)
 	}
 	if !Identical(x.Type, y.Type) {
 		c.errorf(e.Pos(), diag.Type, "invalid operation: %s (mismatched types %s and %s)", exprStr(e), x.Type, y.Type)
@@ -1081,7 +1084,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Rc || u.Kind == Arc
+		ok = u.Kind == Box || u.Kind == Slice || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Rc || u.Kind == Arc || IsNilable(t)
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:
@@ -1208,6 +1211,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	}
 	if Coercible(tv.Type, t) {
 		return true
+	}
+	if NilableConv(tv.Type, t) {
+		return true // 0058 decision 1
 	}
 	if tv.Type.Kind == Chan && t.Kind == Chan && tv.Type.Dir == ChanBoth && Identical(tv.Type.Elem, t.Elem) {
 		return true // chan T -> chan<- T / <-chan T (moves the handle)
@@ -1352,6 +1358,29 @@ func Coercible(from, to *Type) bool {
 		}
 		u := Under(from.Elem)
 		return u.Kind == Slice && Identical(u.Elem, to.Elem)
+	}
+	return false
+}
+
+// NilableConv reports whether a value of type from converts implicitly to
+// type to by 0058 decision 1's rules: into a nil-able reference from a
+// reference, a borrow of a box (its pointee, nil when the box is nil) or
+// another nil-able reference (mut only from mut); out of a nil-able
+// reference into ref[T]/mut[T] (lowered as a reborrow of *r, which the
+// nil-test analysis checks).
+func NilableConv(from, to *Type) bool {
+	if from == nil || to == nil || from.Kind != Ref && from.Kind != MutRef || to.Kind != Ref && to.Kind != MutRef || to.SyncMark || from.SyncMark {
+		return false
+	}
+	if to.Kind == MutRef && from.Kind != MutRef {
+		return false
+	}
+	switch {
+	case to.Nilable && from.Nilable, to.Nilable && !from.Nilable && Identical(from.Elem, to.Elem), !to.Nilable && from.Nilable:
+		return Identical(from.Elem, to.Elem)
+	case to.Nilable:
+		// ref[*T] / mut[*T]: the pointee of the borrowed box
+		return from.Elem.Kind == Box && Identical(from.Elem.Elem, to.Elem)
 	}
 	return false
 }

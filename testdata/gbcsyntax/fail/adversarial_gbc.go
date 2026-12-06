@@ -271,4 +271,28 @@ func ifaceEscape[a lifetime](h mut[ihold[a]]) {
 	h.r = &bcur[a]{src: buf[:]} // ERROR lifetime "cannot store a reference to local variable buf behind parameter h"
 }
 
+// a nil-able receiver tested, then set to nil by a closure that
+// captured it exclusively: the test no longer holds (0058 decision 3)
+type nnode struct{ v int }
+
+func (n ref[nnode, nil]) nilAfterClosure() int {
+	if n == nil {
+		return 0
+	}
+	clear := func() { n = nil }
+	clear()
+	return n.v // ERROR borrow "n may be nil here"
+}
+
+// a test kept in a boolean overwritten through a borrow before the use
+func (n ref[nnode, nil]) staleCondition() int {
+	ok := n != nil
+	q := mut(ok)
+	*q = true
+	if ok {
+		return n.v // ERROR borrow "n may be nil here"
+	}
+	return 0
+}
+
 func main() {}

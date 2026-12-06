@@ -122,6 +122,9 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		// mutview -> view, ref/mut of []T -> view/mutview: reborrow the target.
 		return b.viewTemp(&SliceRef{Mut: t.Kind == types.MutView, Place: b.derefAll(b.placeOrTemp(e)), Pos: e.Pos()}, t, e.Pos())
 	}
+	if t != nil && et != nil && !types.Identical(et, t) && types.NilableConv(et, t) {
+		return b.nilableConv(e, et, t)
+	}
 	if t != nil && t.Kind == types.Ref && et.Kind == types.MutRef {
 		p := b.placeOrTemp(e).WithProj(Proj{Kind: ProjDeref})
 		r := b.temp(t, e.Pos())
@@ -150,13 +153,40 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
 		return b.viewTemp(&SliceRef{Mut: true, Place: p, Pos: e.Pos()}, t, e.Pos())
 	}
-	if et.Kind == types.MutRef && t.Kind == types.MutRef && b.tv(e).Mode == types.Variable {
+	if et.Kind == types.MutRef && t.Kind == types.MutRef && b.tv(e).Mode == types.Variable && types.Identical(et, t) {
 		p := b.place(e).WithProj(Proj{Kind: ProjDeref})
 		r := b.temp(t, e.Pos())
-		b.assign(Place{Local: r}, &Ref{Mut: true, Place: p, Pos: e.Pos()}, true, e.Pos())
+		b.assign(Place{Local: r}, &Ref{Mut: true, Place: p, Pos: e.Pos(), NilOK: types.IsNilable(t)}, true, e.Pos())
 		return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}
 	}
 	return b.exprTo(e, t)
+}
+
+// endsDeref reports whether p's last projection is a dereference.
+func endsDeref(p Place) bool {
+	return len(p.Proj) > 0 && p.Proj[len(p.Proj)-1].Kind == ProjDeref
+}
+
+// nilableConv lowers the implicit conversions of nil-able references
+// (0058 decision 1) as borrows: into ref[T, nil] a reborrow of *e (of
+// **e for a borrow of a box) that passes nil through; out of one a
+// reborrow of *e, which the nil-test analysis (borrow/nilable.go)
+// requires to be dominated by a test.
+func (b *builder) nilableConv(e ast.Expr, et, t *types.Type) Operand {
+	p := b.placeOrTemp(e).WithProj(Proj{Kind: ProjDeref})
+	if t.Nilable && !et.Nilable {
+		p = p.WithProj(Proj{Kind: ProjDeref}) // ref[*T]: the box's pointee
+		if et.Elem.Kind != types.Box {
+			p.Proj = p.Proj[:len(p.Proj)-1]
+		}
+	}
+	r := b.temp(t, e.Pos())
+	b.assign(Place{Local: r}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), NilOK: t.Nilable}, true, e.Pos())
+	kind := OpCopy
+	if t.Kind == types.MutRef {
+		kind = OpMove
+	}
+	return Operand{Kind: kind, Place: Place{Local: r}, Type: t}
 }
 
 // refSource returns the place a reference expression designates, with
@@ -591,7 +621,7 @@ func (b *builder) recv(x ast.Expr, m *types.Func) func() Operand {
 		rt := m.Recv.Type
 		return func() Operand {
 			r := b.temp(rt, x.Pos())
-			b.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: p, Pos: x.Pos()}, true, x.Pos())
+			b.assign(Place{Local: r}, &Ref{Mut: m.RecvKind == types.RecvMut, Place: p, Pos: x.Pos(), NilOK: types.IsNilable(rt) && endsDeref(p)}, true, x.Pos())
 			return placeOp(Place{Local: r}, rt)
 		}
 	default:

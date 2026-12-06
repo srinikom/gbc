@@ -7,8 +7,16 @@ tasks:
       - "run fixture under testdata/gbcsyntax/run (Go equivalent recorded, output equal to it, leak check): nil-able receivers called on a nil box, a box, a value, a ref; narrowing by if r == nil { return }, if r != nil { ... }, r == nil || r.x, r != nil && r.x, loops; conversions from nil, &x, ref[*T]/mut[*T]; pointer identity r1 == r2; a narrowed reference passed to a ref[T] parameter; nil *T fields walked by a nil-able method; a borrowing method value of a nil box; a closure capturing a tested reference"
       - "fail fixture under testdata/gbcsyntax/fail: a use before the test, a test of a copy then a use of the original, an assignment after the test, an exclusive borrow after the test, a closure assigning it, a closure capturing it untested, a wg.Go goroutine capturing it untested, printing it, passing it untested to a ref[T] parameter, an ordinary method called untested, a field, a result, a slice element, a non-struct T, comparing it with a ref[T]"
       - "go test ./internal/types ./internal/ir ./internal/borrow ./internal/codegen and the driver's gbcsyntax fixtures pass; make sanitize for the run fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types: Type.Nilable, IsNilable, ref[T, nil]/mut[T, nil] spelled only as a receiver, parameter or local variable type (checker.nilableAt) of a struct T; NilableConv (nil, ref/mut, ref[*T]/mut[*T], nil-able to nil-able, narrowing out); comparisons with nil and identity between nil-able references; Zeroable. internal/ir: Ref.NilOK, MakeClosure.NilOK, nilableConv, receiver borrows and method values of nil-able methods pass a nil box through. internal/codegen: addrOf (nil passes through), GBC_NN on every nil-able dereference (defence in depth). internal/borrow/nilable.go: the must-analysis (conditional facts for short circuits and boolean temporaries, kills on assignment, exclusive borrow, move; closure seeds as a greatest fixed point)"
+      - "run fixture testdata/gbcsyntax/run/nilable_refs.go (Go equivalent recorded; output equals its go run output, checked when written): TestGBCSyntaxRunFixtures/nilable_refs PASS (user, threads); make sanitize RUN='TestGBCSyntaxRunFixtures/nilable_refs$': ok; GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/nilable_refs$': ok"
+      - "fail fixtures testdata/gbcsyntax/fail/nilable_refs.go (17 uses not dominated by a test), nilable_refs_types.go (7 type errors: field, result, slice element, non-struct, view, comparison with ref[T], mut from ref), two adversarial_gbc cases (a closure clearing a tested reference, a stale boolean test): TestGBCSyntaxFailFixtures PASS"
+      - "go test ./internal/types ./internal/borrow: ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures|TestGBCSyntaxDocExamples': ok; -run 'TestRunFixtures|TestPkgRunFixtures|TestPkgFailFixtures': ok (320 s); gofmt, go vet ./internal/... ok. Full make check: coordinator, on merge"
+      - "found and fixed separately (f02bedf, maintenance): borrowing method values of one method shared their closure environment"
+      - "docs: docs/gbc-syntax.md (ref[T, nil] row), docs/testing.md (gbcsyntax counts), 0058 status"
   - id: T2
     description: "Translator (0058 decisions 2 and 4): a pointer receiver compared with nil in its method's body becomes ref[T, nil] (mut[T, nil] when written through), replacing the 'receiver compared with nil' rejection; M37's nil-compared pointer parameters become nil-able references instead of ref[*T]/mut[*T]; call sites pass &x, references, nil and boxes"
     deps: [T1]
@@ -16,7 +24,9 @@ tasks:
       - "run fixtures (gocompat, output equals go run, leak check): fatih/color Equals, semver Equal (v == o), shlex Token.Equal, mapstructure WrappedErrors shapes; a nil-able method walking nil *T fields; method values of a nil pointer; label(&x) and label(nil) for a nil-compared parameter (testdata/translate/fail/nilarg.go's case moves to a run fixture)"
       - "fail fixtures (testdata/translate/fail or testdata/fail, Go syntax): a field read before the test, a test of a copy then a use of the receiver, an assignment to the receiver after the test, a closure and a goroutine using it untested, a nil-compared parameter dereferenced before its test"
       - "go test ./internal/translate and the driver fixture tests for the new fixtures pass; translate goldens reviewed; make sanitize for the run fixtures"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-05
     evidence: []
   - id: T3
     description: "Corpus re-run and docs: the ecosystem corpus (nil-reference class) with docs/ecosystem.md and ecosystem/manifest.txt updated; a brief stdlib survey of nil-receiver sites (go/ast, crypto/cipher shapes); 0058 implemented; 0016 and 0043 amended; docs/gbc-syntax.md, docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md"

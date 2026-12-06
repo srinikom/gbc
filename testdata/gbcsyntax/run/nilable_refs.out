@@ -1,0 +1,10 @@
+0 4 1 0
+0 6 9
+11 12 13 4 109
+true true false false false
+<none> 109 <none> 11 4
+0 33 -1 109 0 22
+0 33 0 109
+0 4
+recovered: runtime error: invalid memory address or nil pointer dereference
+drops 4

@@ -1,6 +1,7 @@
 # 0058 — Nil-able references: methods on nil pointers
 
-Status: accepted (delegated by the human, 2026-12-05). Plan:
+Status: accepted (delegated by the human, 2026-12-05); decisions 1 and 3
+implemented (M87 T1, 2026-12-05). Plan:
 M87-nilable-receivers. The human decided (2026-12-05, progress
 M61-translator-corpus-gaps "Decisions"): nil receivers (0043 decision 4)
 get a nil-able receiver form; until it ships such code stays rejected.
@@ -163,7 +164,7 @@ func (t ref[Tree, nil]) Len() int {
 func main() {
 	var p *Color
 	x := Color{}
-	fmt.Println(p.Equals(nil), x.Equals(p), label(&x), label(nil))
+	fmt.Println(p.Equals(nil), x.Equals(&p), label(&x), label(nil)) // &p: the box's pointee or nil
 }
 ```
 

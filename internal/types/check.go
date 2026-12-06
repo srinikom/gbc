@@ -69,6 +69,10 @@ type checker struct {
 	borrowStruct  *TypeName            // resolving the fields of this borrowing struct
 	maybeField    ast.Expr             // the field type expression of a borrowing struct being resolved (maybe[T, a] is allowed only there)
 	noNamedLifes  string               // non-empty: naming lifetimes is not allowed here (what)
+	// nilableAt is the type expression of the receiver, parameter or
+	// local variable being resolved: the only place a nil-able
+	// reference ref[T, nil] may be written (0058 decision 1).
+	nilableAt ast.Expr
 
 	wgDecl bool // resolving the type of a local variable declaration (sync.WaitGroup allowed)
 
@@ -590,13 +594,36 @@ func (c *checker) lifetime(e ast.Expr) *Lifetime {
 }
 
 // refType builds ref/mut/view/mutview[elem] (with an optional lifetime).
-func (c *checker) refType(ctor string, elemX, lifeX ast.Expr) *Type {
+func (c *checker) refType(ctor string, elemX, lifeX, whole ast.Expr) *Type {
 	elem := c.typ(elemX)
 	if IsRef(elem) {
 		c.errorf(elemX.Pos(), diag.Unsupported, "references to references are not supported")
 		return TInvalid
 	}
 	var life *Lifetime
+	if id, ok := lifeX.(*ast.Ident); ok && id.Name == "nil" {
+		// ref[T, nil] / mut[T, nil]: a nil-able reference (0058 decision 1)
+		if ctor != "ref" && ctor != "mut" {
+			c.errorf(lifeX.Pos(), diag.Type, "%s[%s, nil]: only ref and mut references can be nil-able", ctor, elem)
+			return TInvalid
+		}
+		if whole == nil || whole != c.nilableAt {
+			c.errorf(lifeX.Pos(), diag.Type, "%s[%s, nil]: a nil-able reference can only be the type of a receiver, a parameter or a local variable", ctor, elem)
+			return TInvalid
+		}
+		if u := Under(elem); u == nil || u.Kind != Struct {
+			if elem.Kind != Invalid {
+				c.errorf(elemX.Pos(), diag.Type, "%s[%s, nil]: a nil-able reference must refer to a struct type", ctor, elem)
+			}
+			return TInvalid
+		}
+		t := NewRef(elem)
+		if ctor == "mut" {
+			t = NewMutRef(elem)
+		}
+		t.Nilable = true
+		return t
+	}
 	if id, ok := lifeX.(*ast.Ident); ok && id.Name == "sync" {
 		// ref[I, sync]: a thread-safe borrowed interface (0048 decision 5)
 		if ctor != "ref" || !IsIface(elem) {
@@ -914,7 +941,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 				return TInvalid
 			}
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isRefCtor(b.Name) {
-				return c.refType(b.Name, e.Index, nil)
+				return c.refType(b.Name, e.Index, nil, e)
 			}
 			if b, ok := c.scope.Lookup(id.Name).(*Builtin); ok && isWrapCtor(b.Name) {
 				return c.wrapType(b.Name, e.Index)
@@ -1015,7 +1042,7 @@ func (c *checker) typ(e ast.Expr) *Type {
 					c.errorf(e.Pos(), diag.Type, "%s takes a type and an optional lifetime: %s[T, a]", b.Name, b.Name)
 					return TInvalid
 				}
-				return c.refType(b.Name, e.Indices[0], e.Indices[1])
+				return c.refType(b.Name, e.Indices[0], e.Indices[1], e)
 			}
 		}
 		return c.instance(e, e.X, e.Indices)
@@ -1090,7 +1117,9 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		}
 		r := fd.Recv.List[0]
 		c.implicitLifes = true
+		c.nilableAt = r.Type
 		rt := c.typ(r.Type)
+		c.nilableAt = nil
 		c.implicitLifes = false
 		base := rt
 		switch rt.Kind {
@@ -1148,7 +1177,9 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 	}
 	c.info.Defs[fd.Name] = f
 	for i, p := range fd.Type.Params.List {
+		c.nilableAt = p.Type
 		pt, vd := c.paramType(p, i == len(fd.Type.Params.List)-1)
+		c.nilableAt = nil
 		f.Variadic = f.Variadic || vd
 		if len(p.Names) == 0 {
 			f.Params = append(f.Params, &Var{Name: "_", Type: pt, Pos: p.Pos(), ID: c.id(), Param: true, Owner: f})

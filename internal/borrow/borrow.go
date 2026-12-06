@@ -31,6 +31,7 @@ import (
 
 // Check runs all ownership analyses on every function of prog.
 func Check(prog *ir.Program, diags *diag.List) {
+	checkNilable(prog, diags) // nil-able references (0058 decision 3)
 	// Generics (docs/design/0023-generics.md): archetype instances are
 	// checked first; when one has errors, the other instances of the same
 	// generic declaration are not checked (they would repeat the errors

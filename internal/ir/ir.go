@@ -144,6 +144,11 @@ type Ref struct {
 	Place Place
 	Pos   token.Pos
 	Conv  *RefConv
+	// NilOK: the result is a nil-able reference (0058) and the last
+	// projection of Place, a dereference, passes a nil pointer through
+	// instead of panicking (&*p of a nil box or nil-able reference is
+	// nil).
+	NilOK bool
 }
 
 type RefConvKind int
@@ -259,6 +264,10 @@ type MakeClosure struct {
 	// type func(sync, ...) (0048 decision 3d): the borrow checker checks
 	// that it captures nothing exclusively and only thread-safe places.
 	Sync bool
+	// NilOK[i] (when set): Places[i] ends with a dereference that passes
+	// a nil pointer through (a borrowing method value of a nil-able
+	// receiver method on a nil box, 0058 decision 2).
+	NilOK []bool
 }
 
 // FuncValue is a named function used as a value (no environment).

@@ -1,13 +1,17 @@
 # Progress: M87-nilable-receivers
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0058 accepted (delegated). Next: T1 (GBC language: ref[T, nil], the nil-test analysis).
+- Plan approved 2026-12-05 under the human's delegation; design 0058 accepted (delegated). T1 done (ref[T, nil]/mut[T, nil] and the nil-test analysis). Next: T2 (translator).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): a nil-able reference type ref[T, nil]/mut[T, nil] (0058 decision 1) rather than ref[*T]: a borrow of a box variable cannot take &local, a ref or nil.
 - 2026-12-05 (planning, delegated): the nil test must dominate every use (static must-analysis on the IR, borrow/nilable.go); codegen keeps Go's nil check as defence in depth.
 - 2026-12-05 (planning, delegated): inferred for pointer receivers compared with nil; M37's nil-compared parameters also become nil-able (fixes the M61 &local/nil argument bug).
 - 2026-12-05 (planning, delegated): interfaces holding a nil *T are out of scope (0058 decision 5): GBC keeps converting a nil box to a nil interface; Go's behaviour needs null-data interface values everywhere (later plan).
+
+- 2026-12-05 (T1, implementer): ref[T, nil] is allowed only where checker.nilableAt points (receiver, declared parameter, local var type); function literal parameters and function types cannot spell it.
+- 2026-12-05 (T1, implementer): a box passed for a nil-able parameter is written &p / mut(p) (a borrow of the box variable converts to its pointee, nil passing through); a box is never converted implicitly.
+- 2026-12-05 (T1, implementer): the analysis keeps conditional facts per boolean local (facts when true / when false) so the value-producing lowering of || and && narrows; a landing block knows nothing.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -22,3 +26,6 @@
 
 ### Session: 2026-12-05, planning (delegated)
 - Read 0043 decision 4, M61 Blockers, M37's nil-able box parameters; corpus sites read (fatih/color Equals, shlex Token.Equal, semver Version.Equal, mapstructure Error.WrappedErrors). Design 0058 written; plan approved and moved to plans/active; tasks T1-T3 written.
+
+### Session: 2026-12-05, implementation
+- T1: nil-able references in types/ir/codegen and borrow/nilable.go; gbcsyntax run (sanitize, tsan) and fail fixtures. Found and fixed a pre-existing codegen bug (maintenance f02bedf): borrowing method values of one method shared one closure environment.
