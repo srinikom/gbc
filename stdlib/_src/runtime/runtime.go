@@ -2,9 +2,10 @@
 
 // Package runtime: GBC standard library (docs/design/0017-scheduler.md).
 //
-// Scheduler queries and Gosched. Everything else in Go's runtime package
-// (GC control, stack traces, finalizers, LockOSThread) has no GBC
-// equivalent and is not provided.
+// Scheduler queries, Gosched and GC. Everything else in Go's runtime
+// package (GC control, stack traces, finalizers, LockOSThread) has no
+// GBC equivalent and is not provided; SetFinalizer, AddCleanup and
+// KeepAlive are rejected by design (docs/design/0064-out-of-scope-packages.md).
 //
 // Written in Go and lowered by go run ./stdlib/lower (M53 T5); the
 // externs are in extern_gbc.go.
@@ -14,6 +15,12 @@ package runtime
 // schedules cooperatively: a goroutine that loops without blocking
 // should call Gosched so others on the same worker thread can run.
 func Gosched() { gosched() }
+
+// GC returns at once. Go runs a garbage collection and blocks until it
+// finishes; GBC has no garbage collector: a value is freed when its
+// owner goes away, so there is nothing to collect
+// (docs/design/0064-out-of-scope-packages.md).
+func GC() {}
 
 // NumGoroutine returns the number of goroutines that currently exist.
 func NumGoroutine() int { return int(numGoroutine()) }

@@ -25,10 +25,15 @@ tasks:
       - "gocompat run fixture calling runtime.GC, debug.FreeOSMemory, debug.SetGCPercent (result not printed) and all of crypto/fips140, output equals go run"
       - "run fixture (not gocompat, divergence documented) printing SetGCPercent's -1"
       - "TestLoweredCurrent passes; make sanitize for the fixtures; TestNoGCDependencies passes"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/runtime/runtime.go: func GC() {}; new stdlib/gosrc/runtime/debug/debug.go (FreeOSMemory no-op, SetGCPercent returns -1) and stdlib/gosrc/crypto/fips140/fips140.go (Enabled = crypto/internal/fips140.Enabled, Enforced false, Version \"latest\", WithoutEnforcement calls f); both added to stdlib/lower Packages and translate stdPkgs; lowered with go run ./stdlib/lower (twice)"
+      - "testdata/run/gc_stubs.go (gocompat: runtime.GC in a loop of allocations, debug.FreeOSMemory, SetGCPercent saved and restored, all four crypto/fips140 functions incl. nested WithoutEnforcement): TestRunFixtures/gc_stubs (user and threads runtimes) and TestGoCompat/gc_stubs PASS; golden equals go run's output"
+      - "testdata/run/gc_percent.go (not gocompat; comment records Go's 100, 10, -1, false): prints -1, -1, -1, true; TestRunFixtures/gc_percent PASS"
+      - "go test ./stdlib/lower -run TestLoweredCurrent -count=1 ok (435 s); TestNoGCDependencies PASS (140 s); make sanitize RUN='TestRunFixtures/gc_' ok"
+      - "docs: 0014 table rows (runtime GC, runtime/debug, crypto/fips140) and pointer to 0064; limitations.md (SetGCPercent's -1, the rest of runtime/debug missing, fips140 off). Full make check: coordinator, on merge"
   - id: T3
     description: "scripts/stdcov: an \"Out of scope by design\" section from internal/stdscope (reasons), those packages left out of \"Not provided\"; docs/stdlib-coverage.md regenerated; docs: gbc_vs_go.md section 10, limitations.md, testing.md counts, 0014 pointer, 0064 implemented"
     deps: [T1, T2]

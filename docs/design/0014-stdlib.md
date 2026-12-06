@@ -39,7 +39,9 @@ programs (and the M14 translator) map onto them directly.
 | `strconv` | `Itoa`, `Atoi`, `ParseInt`, `ParseUint`, `ParseFloat`, `ParseBool`, `FormatInt`, `FormatUint`, `FormatFloat`, `FormatBool`, `Quote`, `QuoteRune`, `Unquote`, `NumError`, `ErrSyntax`, `ErrRange`; since M69 (0053 decision 10): `FormatComplex`, `ParseComplex` (Go's ctoa/atoc over `FormatFloat`/`ParseFloat`, with Go's readFloat prefix scanner); since M88 (0056 decision 8): `AppendFloat`, and bitSize 32 formats Go's float32 shortest digits |
 | `math` | constants (`Pi`, `E`, `MaxInt64`, `MinInt64`, `MaxInt32`, ..., `MaxFloat64`, `SmallestNonzeroFloat64`), `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log2`, `Log10`, `Floor`, `Ceil`, `Trunc`, `Round`, `Mod`, `Max`, `Min`, `Inf`, `NaN`, `IsNaN`, `IsInf`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Hypot`, `Cbrt`, `Signbit`, `Copysign`, `Float64bits`, `Float64frombits`; since M41 (T7): `Modf`, `Pow10` (Go's source); since M69: `Sinh`, `Cosh`, `Tanh`, `Asinh`, `Acosh`, `Atanh`, `Log1p`, `Expm1` (Go's source), `Sincos`; since M88 (0056 decision 9): `Float32bits`, `Float32frombits`, `MaxFloat32`, `SmallestNonzeroFloat32` |
 | `math/cmplx` | M69, 0053 decision 11: Go's package, lowered from its source: `Abs`, `Phase`, `Polar`, `Rect`, `Conj`, `Inf`, `NaN`, `IsInf`, `IsNaN`, `Sqrt`, `Exp`, `Log`, `Log10`, `Pow`, `Sin`, `Cos`, `Tan`, `Cot`, `Sinh`, `Cosh`, `Tanh`, `Asin`, `Acos`, `Atan`, `Asinh`, `Acosh`, `Atanh`; results rest on GBC's libm-based `math` (last-bit differences from Go, docs/limitations.md) |
-| `runtime` | `Gosched`, `NumGoroutine`, `GOMAXPROCS(0)` (0017); since M41 (T7): `GOOS`, `GOARCH` (variables read from the C compiler's target, not constants) |
+| `runtime` | `Gosched`, `NumGoroutine`, `GOMAXPROCS(0)` (0017); since M41 (T7): `GOOS`, `GOARCH` (variables read from the C compiler's target, not constants); since M85: `GC` (returns at once; 0064) |
+| `runtime/debug` | `FreeOSMemory` (returns at once), `SetGCPercent` (returns -1: GBC never collects) (M85, 0064) |
+| `crypto/fips140` | `Enabled`, `Enforced` (false), `Version` (`"latest"`), `WithoutEnforcement` (calls f) (M85, 0064; over M67's `crypto/internal/fips140`) |
 | `unicode/utf8` | `RuneError`, `RuneSelf`, `UTFMax`, `MaxRune`, `RuneLen`, `ValidRune`, `DecodeRuneInString`, `DecodeLastRuneInString`, `RuneCountInString`, `ValidString`, `DecodeRune`, `RuneCount`, `Valid`, `AppendRune`, `EncodeRune` |
 | `unicode` | `IsLetter`, `IsDigit`, `IsNumber`, `IsSpace`, `IsUpper`, `IsLower`, `IsTitle`, `IsPunct`, `IsControl`, `IsPrint`, `IsGraphic`, `IsSymbol`, `IsMark`, `ToUpper`, `ToLower`, `ToTitle`, `SimpleFold`, `MaxRune`, `ReplacementChar` — with tables generated from Go's `unicode` package (same Unicode version as the host Go); since M41 (T4): `RangeTable`, `Range16`, `Range32`, `Is` (Go's types; the category and script tables are not exported: `regexp/syntax` decodes the ones a pattern names from packed strings) |
 | `sort` | `Ints`, `Strings`, `Float64s`, `IntsAreSorted`, `StringsAreSorted`, `Float64sAreSorted`, `Slice`, `SliceStable`, `SliceIsSorted`, `Search`, `SearchInts`, `SearchStrings`, `SearchFloat64s`, `Interface`, `Sort`, `Stable`, `IsSorted` (since M29) |
@@ -63,6 +65,10 @@ programs (and the M14 translator) map onto them directly.
 Everything else in these packages is rejected (`undefined: strings.Title`;
 `slices.Insert is not provided by GBC's package slices` for a package
 written in GBC).
+Packages and members GBC will never provide (`weak`, `unique`,
+`runtime/pprof`, `runtime.SetFinalizer`, ...) are rejected with why
+and an alternative instead
+([0064](0064-out-of-scope-packages.md)).
 
 ## Signatures: what is borrowed, consumed and returned
 

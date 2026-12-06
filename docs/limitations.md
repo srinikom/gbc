@@ -487,7 +487,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   through it). The top-level functions lock one mutex per call;
   `Seed` is a no-op (Go 1.24's default; GODEBUG is not read).
   `runtime.GOOS` and `GOARCH` are variables, not constants (a
-  `const` cannot be initialized from them). `strings.Replacer`
+  `const` cannot be initialized from them). Out of scope by design
+  (M85, docs/design/0064-out-of-scope-packages.md): `runtime/cgo`,
+  `runtime/race`, `runtime/coverage`, `runtime/pprof`,
+  `runtime/trace`, `net/http/pprof`, `plugin`, `unique`, `weak` and
+  `testing/synctest` are rejected at the import (blank imports too),
+  and `runtime.SetFinalizer`, `AddCleanup` and `KeepAlive` at the
+  call. `runtime.GC` and `runtime/debug.FreeOSMemory` return at once;
+  `debug.SetGCPercent` ignores its argument and returns -1 where Go
+  returns the previous setting (100 by default); the rest of
+  `runtime/debug` is not provided yet. `crypto/fips140` reports the
+  mode off (`Enabled`, `Enforced` false, `Version` "latest",
+  `WithoutEnforcement` calls its function). `strings.Replacer`
   searches the old strings at each position in turn (no trie):
   O(len(s) x total old length), slower than Go's for many pairs.
   `flag`: a value from `flag.String` (and the other constructors) is
