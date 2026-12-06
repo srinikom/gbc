@@ -5,9 +5,9 @@ Status: implemented (M42, 2026-12-05); accepted 2026-11-21, amended
 (section "Amendment"). Implemented: decision 1 (M42 T1), A5 (T2), A1-A2
 (T3), decision 4 encoding (T4) and decoding on A3 (T5), json/v2 and
 slog's JSON values (T6), decision 5 `encoding/xml` (T7), decision 6
-`text/template` with A6 (T8). Not provided: A4 (public setters,
-"decision needed (soundness)", progress/M42-reflection-encoding.md
-Blockers), `Funcs` and the `call` builtin of decision 6 (no reflective
+`text/template` with A6 (T8). A4 (public setters) decided by the human
+(2026-12-05): an affine `MutValue`, design 0057 (plan M64). Not
+provided: `Funcs` and the `call` builtin of decision 6 (no reflective
 calls; docs/limitations.md). Builds on 0001, 0005 (interfaces and `any`),
 0023 (generics), 0037 (utility packages).
 
@@ -289,6 +289,11 @@ the old value (A3's API, public; recommended); (b) Go's single `Value`
 with a run-time `CanSet` flag (rejected: see A2, copies alias a mutable
 place); (c) none. Until the human decides, the corpus decoders that need
 `Set*`/`New`/`MakeMap` stay blocked.
+
+**Decided (human, 2026-12-05): option (a).** The design is
+[0057-reflect-mutvalue](0057-reflect-mutvalue.md) (accepted under the
+delegation; plan M64-reflect-setters). `Value` stays the read-only Copy
+handle of A2.
 
 ### A5. Descriptor granularity (unresolved question settled)
 

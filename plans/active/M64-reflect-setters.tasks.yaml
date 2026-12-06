@@ -1,0 +1,27 @@
+plan: M64-reflect-setters
+tasks:
+  - id: T1
+    description: "Reflection data and the public write path (0057 decisions 1-8): gbc_rtype gains vt (the type's any table), mdel (map delete) and clone (cloneable types, programs using SetFrom); runtime externs for reflect's write path; stdlib reflect: Type pointer level, MutValue, MutValueOf, Reborrow, Value, reads, Elem/Field/FieldByName/Index, setters Set/SetFrom/SetInt/SetUint/SetFloat/SetBool/SetString/SetBytes/SetZero/SetLen/SetCap/Append/SetMapIndex, New/Zero/MakeSlice/MakeMap/MakeMapWithSize"
+    deps: []
+    acceptance:
+      - "run fixture (GBC syntax) setting fields, elements, map entries, boxes and interfaces of structs with strings, slices, maps, boxes and a Drop type through MutValue; New/Zero/MakeSlice/MakeMap; allocation and Drop counters; leak check clean; golden equals the equivalent Go program recorded at its end"
+      - "run fixture of run-time refusals (recovered panics with Go's messages: unexported, unaddressable, kind and type mismatches, nil map, SetLen/SetCap range, not creatable, through a reference)"
+      - "fail fixture (gbcsyntax/fail): two MutValues of one place, a copy then use, parent used while a child lives, a setter while a Value or Interface() borrow lives, the borrowed variable used while borrowed, a MutValue outliving its target, a setter on a Value"
+      - "existing reflect/json/xml/template fixtures and differential tests green; make sanitize for the new and the reflect/json/xml fixtures"
+    status: todo
+  - id: T2
+    description: "Translator (0057 decision 9): Go reflect.Value groups (by assignment, parameters, results, navigation) with a setter become reflect.MutValue; ValueOf(p) in them becomes MutValueOf(p) with p lent mutably; Reborrow inserted for navigation on variables used again; Set(ValueOf(e)) becomes Set(e), Set(w) of a read-only Value SetFrom(w); New/Zero/MakeSlice/MakeMap results as owned any; other shapes reported with the reason"
+    deps: [T1]
+    acceptance:
+      - "gocompat run fixture: a Go decoder filling a struct (ints of every size, floats incl. float32, bools, strings, slices, maps, nested structs and pointers) from a map[string]any through reflect setters; output equals go run"
+      - "translate fixture(s) with goldens for the rewrites, and translate/fail fixture(s) for the reported shapes"
+      - "fail fixture in Go syntax: aliasing through translated MutValues rejected by the checker"
+      - "go test ./internal/translate and the affected driver tests green; make sanitize for the new fixtures"
+    status: todo
+  - id: T3
+    description: "Corpus and docs: re-run the ecosystem corpus for the reflect-blocked packages (toml, mapstructure, go-querystring) and record what still blocks them; docs/limitations.md, docs/gbc_vs_go.md reflect section, docs/testing.md counts, stdcov, 0014 listing; 0057 Status implemented"
+    deps: [T1, T2]
+    acceptance:
+      - "ecosystem re-run for the reflect-blocked packages; docs/ecosystem.md section with before/after and the remaining blockers; manifest updated only if statuses change"
+      - "docs updated: limitations, gbc_vs_go, testing counts, stdcov, 0014; 0057 Status implemented (M64)"
+    status: todo
