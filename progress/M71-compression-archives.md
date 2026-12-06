@@ -1,7 +1,7 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
-- T1-T7 done (lzw, bzip2, flate reader and writer over the GBC-only internal/flatecore, gzip, zlib, tar, zip). Next: T8 wrap-up (gocompat fixtures, bench + docs/performance.md, gbc_vs_go §10, testing counts, ecosystem re-run of golang.org/x/mod (sumdb/dirhash needs archive/zip)).
+- T1-T8 done (lzw, bzip2, flate, gzip, zlib over internal/flatecore; tar; zip; wrap-up). The plan is ready for close-out in a planning session (retrospective, status done). Rebased onto main f831f34 (M70).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): zip.Reader borrows its io.ReaderAt (lifetime, as bufio); File.Open buffers the compressed entry and returns an owning reader.
@@ -62,3 +62,6 @@
 
 ### Session: 2026-12-06, implementation T7
 - archive/zip from Go's source: an eager, owning Reader (Decisions T7) and a GBC-syntax Writer[a] whose Create* return the Writer; flatecore moved to internal/flatecore for Go's internal rule. Lowering fixes: readBuf as an owned cursor, checksumReader/sectionReader state behind a mutex, headers appended to the directory after writing them (a box has one owner), a stored-body sectionReader for Go's SectionReader EOF behavior (found by the coproc comparison: a stored entry reaching past the archive returned 0 bytes). TestStdDifferentialZip equal to Go's (979 lines) incl. all of Go's testdata; FuzzZip plain and sanitized. The tar test program now reads only the first 16 MiB of gnu-sparse-big's 60 GB sparse entry: the full read timed the sanitized test out at 30 min. The translator's stdBoxed gained tar.Header and the zip types (Go programs passing *tar.Header to a *Header parameter failed before).
+
+### Session: 2026-12-06, implementation T8 (after the rebase onto f831f34)
+- Rebase: package-list conflicts in lower.go/stdsig.go (M70's packages kept, M71's appended), stdcov and ROADMAP regenerated per commit; zip's struct.go re-lowered (its package comment had changed after lowering; TestLoweredCurrent caught it). gocompat run fixtures std_compress and std_archive; bench/compress (decompression 4x slower than Go through a bytes.Reader, see docs/performance.md); gbc_vs_go §10, README, testing counts; x/mod/sumdb/dirhash now past its archive/zip import (blocked:translate on other features).

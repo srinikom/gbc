@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M71-compression-archives](plans/active/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip _(7/8 tasks done; approved 2026-12-05)_
+- [M71-compression-archives](plans/active/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip _(8/8 tasks done; approved 2026-12-05)_
 
 ## Queued
 

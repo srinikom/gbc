@@ -946,6 +946,37 @@ would hold thousands of threads, where Go's netpoller holds none. The
 runs vary by up to 2x with the machine's load; the ratio held in all
 three.
 
+## compress/flate and gzip (M71 T8, 2026-12-06)
+
+Program: bench/compress/compress.go, an 8 MiB generated text corpus
+compressed by `flate.NewWriter` at levels 1, 6 and 9 (32 KiB writes)
+and decompressed by `flate.NewReader` from a `bytes.Reader` (32 KiB
+reads), then a `gzip` round trip at the default level; `gbc build
+-release` against `go build`, go1.26.2, three runs each (load average
+4-8). MB/s of uncompressed data:
+
+| | GBC | Go |
+|---|---|---|
+| level 1 compress | 116-117 | 127-129 |
+| level 6 compress | 12.7-13.0 | 13.1-13.2 |
+| level 9 compress | 6.4-6.6 | 6.5-6.7 |
+| level 1 decompress | 49-50 | 160-186 |
+| level 6 decompress | 74-75 | 303-309 |
+| level 9 decompress | 76 | 307-309 |
+| gzip round trip | 10.8-10.9 | 12.6-12.7 |
+
+Compressed sizes and checksums are equal in every run. Compression is
+within 10% of Go's (the same matcher and Huffman code, from Go's
+source). Decompression is about 4x slower: a `bytes.Reader` is an
+`io.ByteReader`, so the decompressor reads its input one byte at a
+time through the interface (T1 decision: Go does too, but its calls are
+devirtualized and inlined), and each `Read` locks the reader's state
+(0014: readers keep state behind a mutex so `Read` is shared). The
+same stream behind a type with only a `Read` method, which the
+decompressor buffers in 4 KiB as Go's `bufio`, decompresses at 78
+(level 1) and 125 MB/s (levels 6, 9) under GBC, Go at 182 and 297:
+about 2.4x slower (the rest is not profiled yet).
+
 ## Start-up cost of package tables (M70 T10, 2026-12-06, 30253ba)
 
 Go builds `html`'s entity maps, the CRC tables and `mime`'s type tables

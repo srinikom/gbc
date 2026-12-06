@@ -1,0 +1,10 @@
+tar bytes: 4096
+tar README.md 644 7 "# demo\n"
+tar bin/tool 644 20 "#!/bin/sh\necho tool\n"
+tar docs/notes.txt 644 30 "notes notes notes notes notes\n"
+zip bytes: 473
+zip comment: release 1.0
+zip README.md method 0 7->7 crc 4660e9f0 "# demo\n"
+zip bin/tool method 8 20->26 crc 7233fbdb "#!/bin/sh\necho tool\n"
+zip docs/notes.txt method 8 30->15 crc e120add9 "notes notes notes notes notes\n"
+truncated: zip: not a valid zip file true

@@ -137,4 +137,13 @@ tasks:
       - "bench program (flate levels 1/6/9 compress and decompress, gzip round trip) run under GBC and Go; times in docs/performance.md"
       - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts updated"
       - "corpus packages blocked on these packages re-run (make ecosystem or the documented subset), results recorded"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "testdata/run/std_compress.go (gocompat: gzip with header fields, zlib with a dictionary, flate levels, ErrChecksum) and std_archive.go (gocompat: PAX tar and Store/Deflate zip written and read back, ErrFormat); goldens are go run's output; go test ./internal/driver -run 'TestRunFixtures/std_(compress|archive)$': ok; go test ./internal/translate -run 'TestTranslateCorpus/run/std_(compress|archive)$': ok; make sanitize RUN='TestRunFixtures/std_(compress|archive)': ok (70.9s)"
+      - "bench/compress/compress.go under gbc build -release and go build, three runs each, same sizes and checksums: compression within 10% of Go's (level 6: 12.7-13.0 vs 13.1-13.2 MB/s), decompression about 4x slower from a bytes.Reader (byte-at-a-time io.ByteReader path; 2.4x through a Read-only stream); docs/performance.md 'compress/flate and gzip (M71 T8)'"
+      - "go run ./scripts/stdcov: 95 of 176 packages, 63% of functions; docs/gbc_vs_go.md §10 (counts, compress/archive removed from the missing list, an M71 paragraph), README.md package list, docs/testing.md run-fixture count (205); docs/limitations.md entries were added per task (T1-T7)"
+      - "ecosystem: GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$': golang.org/x/mod/sumdb/dirhash blocked:pkg:archive/zip -> blocked:translate (function-typed global, filepath.Walk, closures over borrows, ranging over *zip.File by value); no other x/mod status changed; ecosystem/manifest.txt and docs/ecosystem.md 'M71 re-run'"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T8 (this commit)"

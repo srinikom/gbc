@@ -1,0 +1,13 @@
+gzip: 82 bytes, magic 1f8b
+name: app.log comment: rotated mtime: 2024-03-01T12:00:00Z
+info: started
+warn: disk 91% full
+info: stopped
+err: <nil>
+zlib: 78 f9 1e 88 04 7d c2 cf 4e 4f 4a 06 04 00 00 ff ff d4 f4 0c 59
+"hello world hello world hello gbc" <nil>
+flate level 0 1810 true <nil>
+flate level 1 42 true <nil>
+flate level -1 25 true <nil>
+flate level -2 494 true <nil>
+corrupt: gzip: invalid checksum true

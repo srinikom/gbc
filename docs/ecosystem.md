@@ -146,6 +146,24 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M71 re-run (compression and archives, 2026-12-06)
+
+M71 added `compress/*`, `archive/tar` and `archive/zip`. The one corpus
+package blocked on them, `golang.org/x/mod/sumdb/dirhash`
+(`archive/zip`), was re-run (`GBC_ECOSYSTEM=1 go test ./internal/gosrc
+-run 'TestEcosystem$/modules/golang.org_x_mod$'`):
+
+| Package | Before | After |
+|---|---|---|
+| `x/mod/sumdb/dirhash` | `blocked:pkg:archive/zip` | `blocked:translate` |
+
+Its `archive/zip` import now resolves; what still blocks it is outside
+M71: `DefaultHash`, a package-level variable of function type; an
+`append` of strings; `filepath.Walk`, not provided; closures capturing
+borrowed parameters; and `for _, file := range z.File`, which copies
+the `*zip.File` boxes (index them instead). No other status in
+`golang.org/x/mod` changed.
+
 ## M72 re-run (crypto primitives, 2026-12-05)
 
 M72 added the hashes, `hmac`, `hkdf`, `pbkdf2`, `subtle`, `aes`,

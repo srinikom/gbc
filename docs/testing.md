@@ -79,7 +79,7 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 203 programs (`fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M70 added four gocompat programs of
+* `testdata/run/` — 205 programs (M71 added `std_compress` (gocompat: a gzip log file with a name, comment and mtime written and read back, zlib with a preset dictionary, flate at four levels, a corrupted stream's `ErrChecksum`) and `std_archive` (gocompat: a bundle written as a PAX tar and as a Store/Deflate zip with a comment, listed and read back, a truncated zip's `ErrFormat`); `fmt_named_string`, gocompat: a named string type with an Error method no longer shares its fmt formatter with string, maintenance fix found in M71 T3; M70 added four gocompat programs of
   everyday use: `hash_checksums` (CRC-32/Castagnoli/CRC-64/Adler-32/FNV
   through `hash.Hash` in chunks, `Sum` appending, `Reset`, a maphash
   bucket table), `encodings_misc` (a struct header through
