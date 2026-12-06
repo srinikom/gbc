@@ -1,6 +1,8 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): T1-T8 done; full check green at 9785b40, sanitize green at 9137018 apart from a load-related sched_daisy thread-creation failure (3/3 re-runs green); plan in plans/done/ with a retrospective.
+
 - T1-T8 done (lzw, bzip2, flate, gzip, zlib over internal/flatecore; tar; zip; wrap-up). The plan is ready for close-out in a planning session (retrospective, status done). Rebased onto main f831f34 (M70).
 
 ## Decisions  (append-only, one line each)
@@ -65,3 +67,4 @@
 
 ### Session: 2026-12-06, implementation T8 (after the rebase onto f831f34)
 - Rebase: package-list conflicts in lower.go/stdsig.go (M70's packages kept, M71's appended), stdcov and ROADMAP regenerated per commit; zip's struct.go re-lowered (its package comment had changed after lowering; TestLoweredCurrent caught it). gocompat run fixtures std_compress and std_archive; bench/compress (decompression 4x slower than Go through a bytes.Reader, see docs/performance.md); gbc_vs_go §10, README, testing counts; x/mod/sumdb/dirhash now past its archive/zip import (blocked:translate on other features).
+- 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

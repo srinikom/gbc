@@ -1,8 +1,9 @@
 ---
 id: M71-compression-archives
 title: Compression and archives
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-05)
 priority: 63
 summary: compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip
@@ -30,6 +31,17 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 1
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** compress/lzw (T1) and compress/bzip2 (T2) from Go's source; flate by hand (M68 T11 decision): the decompressor (T3) and compressor with flate.Writer (T4) in `internal/flatecore`; gzip and zlib over it (T5); archive/tar (T6); archive/zip (T7); fixtures, bench, docs, corpus (T8).
+- **Results:** differential tests equal to Go (flate output byte-exact at levels -2..9; tar and zip read every archive in Go's testdata like Go); fuzz targets for every reader clean plain and under GBC_SANITIZE=1; compression within 10% of Go, decompression from a bytes.Reader ~4x slower (byte-at-a-time io.ByteReader through a locked interface); stdlib coverage 95/176 packages.
+- **Plan changes (delegated):** `compress/internal/flatecore` moved to `internal/flatecore` (Go's internal rule keeps archive/zip out of compress/internal); zip.NewReader reads eagerly into owned data instead of borrowing its io.ReaderAt (a borrowing Reader would make OpenReader borrow its own file); zip's Create returns the Writer itself.
+- **Surprises:** the first agent stopped after T4 and a second finished T5-T8; tar's test read 60 GB of zeros from Go's gnu-sparse-big testdata until capped; a codegen fmt bug found in T3 (fixed on main, 0422ee2); the merge check found a gofmt issue (9785b40) and a sanitize-only `sched_daisy` thread-creation failure under load (3/3 re-runs pass).
+- **Follow-ups:** zip compressor registration, Reader.Open (fs.FS), AddFS, methods other than Store/Deflate; writes after the next Create; re-slicing past len up to cap; ranging over []*zip.File by value; decompression speed; fuzz workers rebuilding the program.
+- Full check green at 9785b40; sanitize over all run fixtures and the compress/archive differential tests at 9137018 (the one sched_daisy failure re-run 3/3 green).
+- Commits: `git log --grep '^M71'`.
 
 ## Goal
 Lower Go's compressors and archive formats, with Go's API and Go's
