@@ -1,0 +1,39 @@
+zero: nil=true len=0 cap=0 [] []int(nil)
+literal: nil=false len=0 cap=0 [] []int{}
+make: nil=false len=0 cap=0 [] []int{}
+make 0 0: nil=false len=0 cap=0 [] []int{}
+make 0 5: nil=false len=0 cap=5 [] []int{}
+nil: nil=true len=0 cap=0 [] []int(nil)
+make n: nil=false len=0 cap=0 [] []int{}
+bytes false 0 runes false 0
+"" "" ""
+struct true false
+main.holder{S:[]int(nil), N:0} main.holder{S:[]int{}, N:0} {[] 0} {[] 0}
+variadic true false
+append nothing true false
+append empty spread true false true
+grown [1 2 3] 3 true
+grown nil [4] false
+self empty false 0
+self [7 7]
+slice true false 0 0
+[] [] []
+copy 0 0 0 [1 2 3]
+clear false true
+clones true true false false
+sub-slice clone false 0
+nil sub-slice clone true
+[9] [1]
+index: runtime error: index out of range [0] with length 0
+[] []int{} [] []int(nil)
+chan false true
+map false true true
+[a] 1
+[]string{} false
+nested 0 false 0
+nested 1 true 0
+nested 2 false 1
+[][]int{[]int{}, []int(nil), []int{1}}
+maps true false false
+map[string]int(nil) map[string]int{} map[string]int{}
+cleared map false

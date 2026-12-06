@@ -2021,7 +2021,8 @@ func (f *fgen) aggregate(r *ir.Aggregate) string {
 		return fmt.Sprintf("((%s){ .a = { %s } })", ct, strings.Join(parts, ", "))
 	default: // slice
 		if len(r.Ops) == 0 {
-			return fmt.Sprintf("((%s){0})", ct)
+			// empty, not nil (docs/design/0054-empty-slices.md)
+			return fmt.Sprintf("((%s){ .ptr = (%s *)GBC_EMPTY })", ct, f.ctype(u.Elem))
 		}
 		for _, o := range r.Ops {
 			parts = append(parts, f.operand(o))
@@ -2506,7 +2507,8 @@ func (g *gen) cloneFn(t *types.Type) string {
 			b.WriteString("\t}\n")
 		case u.Kind == types.Slice:
 			et := g.ctype(u.Elem)
-			fmt.Fprintf(b, "\tr.cap = r.len; r.ptr = NULL;\n\tif (r.len) { r.ptr = (%s *)gbc_alloc(r.len * (int64_t)sizeof(%s)); memcpy(r.ptr, p->ptr, (size_t)r.len * sizeof(%s));\n", et, et, et)
+			// an empty slice's copy is empty, a nil one's nil (0054)
+			fmt.Fprintf(b, "\tr.cap = r.len; r.ptr = p->ptr ? (%s *)GBC_EMPTY : NULL;\n\tif (r.len) { r.ptr = (%s *)gbc_alloc(r.len * (int64_t)sizeof(%s)); memcpy(r.ptr, p->ptr, (size_t)r.len * sizeof(%s));\n", et, et, et, et)
 			if types.NeedsDrop(u.Elem) {
 				fmt.Fprintf(b, "\tfor (int64_t i = 0; i < r.len; i++) r.ptr[i] = %s(&p->ptr[i]);\n", g.cloneFn(u.Elem))
 			}
@@ -2559,7 +2561,8 @@ func (g *gen) makeFn(st *types.Type) string {
 		fmt.Fprintf(b, "static %s %s(int64_t len, int64_t cap) {\n", ct, name)
 		b.WriteString("\tif (len < 0 || cap < len) gbc_panic_cstr(\"runtime error: makeslice: len out of range\");\n")
 		fmt.Fprintf(b, "\tif (cap > INT64_MAX / (int64_t)sizeof(%s)) gbc_panic_cstr(\"runtime error: makeslice: cap out of range\");\n", et)
-		fmt.Fprintf(b, "\t%s s = {0};\n\tif (cap > 0) s.ptr = (%s *)gbc_alloc(cap * (int64_t)sizeof(%s));\n\ts.len = len;\n\ts.cap = cap;\n\treturn s;\n}\n", ct, et, et)
+		// cap 0: the empty sentinel, never nil (docs/design/0054-empty-slices.md)
+		fmt.Fprintf(b, "\t%s s = { .ptr = (%s *)GBC_EMPTY };\n\tif (cap > 0) s.ptr = (%s *)gbc_alloc(cap * (int64_t)sizeof(%s));\n\ts.len = len;\n\ts.cap = cap;\n\treturn s;\n}\n", ct, et, et, et)
 	})
 }
 
@@ -2634,7 +2637,8 @@ func (g *gen) viewCloneFn(st *types.Type) string {
 	name := "gbc_vclone_" + g.id(st)
 	ct, vct, et, mk := g.ctype(st), g.ctype(vt), g.ctype(elem), g.makeFn(st)
 	return g.helper(name, func(b *strings.Builder) {
-		fmt.Fprintf(b, "static %s %s(%s v) {\n\t%s r = %s(v.len, v.len);\n", ct, name, vct, ct, mk)
+		// a nil view's copy is nil, an empty one's empty (0054)
+		fmt.Fprintf(b, "static %s %s(%s v) {\n\tif (!v.ptr) return (%s){0};\n\t%s r = %s(v.len, v.len);\n", ct, name, vct, ct, ct, mk)
 		if types.NeedsDrop(elem) {
 			fmt.Fprintf(b, "\tfor (int64_t i = 0; i < v.len; i++) r.ptr[i] = %s(&v.ptr[i]);\n", g.cloneFn(elem))
 		} else {

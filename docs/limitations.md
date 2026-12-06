@@ -154,6 +154,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   some valid Go:
   * `nil` assigned to a local `func` variable;
   * `nil` passed to an inferred view parameter;
+  * comparing with `nil` a slice inferred as a view (a read-only
+    parameter, a sub-slice): views are not compared with `nil` in GBC,
+    although they carry Go's nil-ness since M65 (0054: `s[0:0]` of a
+    nil slice is nil, of an empty one not);
   * a local sub-slice that is reassigned and then written through (it
     is inferred as a shared view);
   * `&(*e).next` borrowed mutably in a linked list.
@@ -843,7 +847,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   `%!z(T=value)` once for a composite where Go applies it to each
   element. `%#v` prints nested boxes as
   `&main.P{…}` and boxes of basic values as `&5` where Go prints
-  addresses, and an empty slice as `[]int(nil)` (empty slices are nil).
+  addresses.
 * Printing a box prints `&value`; Go prints an address for nested pointers.
 * `fmt` function values (`p := fmt.Println`, 0014): `%w` through the
   `fmt.Errorf` value wraps nothing; the `Fprint*` values take a shared

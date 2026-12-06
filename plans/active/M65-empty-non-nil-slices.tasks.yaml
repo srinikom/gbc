@@ -8,7 +8,14 @@ tasks:
       - "run fixture testdata/run/empty_slices_owned.go: owned elements (strings, a type with Drop), allocation/free counters, moved-from slices, a maybe field from []T{}, a panic while an empty slice is live; leak check clean; golden equals the equivalent Go program"
       - "existing goldens that change are read and match go run (gocompat) or Go's semantics"
       - "make sanitize for the new and changed fixtures; runtime split test green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "testdata/run/empty_slices.go (gocompat): make/literal/conversions non-nil, zero/nil/variadic-without-arguments nil, append of nothing/one/many/self from nil and empty, sub-slices appended and cloned (//gbc:clone of s[1:1] non-nil, of nil[0:0] nil: vclone), copy, clear, recovered index panic, any/channel/map values, %v/%#v, nested, maps; output equals go run (diffed by hand, TestGoCompat/empty_slices and TestRunFixtures/empty_slices PASS on both runtimes). Found and fixed: the translator passed []T{} for an owned variadic called without arguments (now nil, as Go; testdata/translate/go_variadic.gbc.golden updated, TestTranslateRun/go_variadic PASS)"
+      - "testdata/run/empty_slices_owned.go: a type with Drop, strings, bag fields from []*Res{} and make, replace/move/grow, nested owned elements, a maybe field (reader.buf, inferred maybe[byte, a]) from []byte{} re-sliced, a panic with empty slices live; leak check clean (GBC_STATS: allocs=22 frees=22); golden equals the Go program in its trailing comment (go run diffed). Allocation counters are the leak check's (no allocation or free for the sentinel)"
+      - "existing goldens: none changed: go test ./internal/driver -run 'TestRunFixtures|TestGBCSyntaxRunFixtures|TestPkgRunFixtures|TestGoCompat|TestFailFixtures' ok (227 s); go test ./internal/translate ok after the go_variadic golden; go test ./runtime ok (split test)"
+      - "write guard: a program poking gbc_empty_slice after gbc_init faults (SIGSEGV, exit 139), without the poke prints false/exit 0 (emit-c by hand). GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/empty_slices|TestGoCompat/empty_slices' PASS (user and threads). gofmt, go vet ./internal/codegen ./internal/translate ./runtime, roadmap check ok. Full make check: coordinator, on merge"
   - id: T2
     description: "Library (0054 decision 5): json decodes [] to an empty non-nil slice and {} into a nil map as an empty map (write-path extern wMakeEmpty), RawMessage.MarshalJSON and bytes.Clone follow Go; reflect IsNil/IsZero, fmt and xml checked"
     deps: [T1]

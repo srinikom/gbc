@@ -1242,7 +1242,9 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		if n > 0 {
 			sep = ", "
 		}
-		t.insertAt(call.Rparen, sep+st+"{}")
+		// no variadic arguments: Go passes nil, not an empty slice
+		// (docs/design/0054-empty-slices.md)
+		t.insertAt(call.Rparen, sep+"nil")
 		return
 	}
 	t.wrapRange(call.Args[n].Pos(), call.Args[len(call.Args)-1].End(), st+"{", "}")

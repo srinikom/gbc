@@ -50,6 +50,10 @@
 #endif
 #include <stdarg.h>
 #include <time.h> /* the time values of timer channels; clocks */
+#if defined(__unix__)
+#include <unistd.h>   /* sysconf: the empty-slice guard */
+#include <sys/mman.h> /* mprotect: the empty-slice guard */
+#endif
 #ifdef GBC_THREADS
 #include <pthread.h>
 #define GBC_TLS _Thread_local
@@ -401,13 +405,24 @@ static inline void *gbc_alloc(int64_t size) {
 	return p;
 }
 
+/* The storage of every empty non-nil slice (docs/design/0054-empty-slices.md):
+ * {GBC_EMPTY, 0, 0}, while a nil slice is {NULL, 0, 0}. One object for
+ * the whole program (a non-const static: the runtime splitter makes it a
+ * single definition, so every unit sees the same address). It is never
+ * freed (gbc_free skips it), never grown in place (its cap is 0, so
+ * growth allocates) and never written (gbc_init makes its page
+ * read-only where pages are 4 KB). */
+static unsigned char gbc_empty_slice[4096] __attribute__((aligned(4096)));
+#define GBC_EMPTY ((void *)gbc_empty_slice)
+
 static inline void gbc_free(void *p) {
-	if (!p) return;
+	if (!p || p == GBC_EMPTY) return;
 	gbc_frees++;
 	free(p);
 }
 
-/* Grow a heap buffer; old must come from gbc_alloc (or be NULL). */
+/* Grow a heap buffer; old must come from gbc_alloc (or be NULL or
+ * GBC_EMPTY, with oldsize 0). */
 static inline void *gbc_grow(void *old, int64_t oldsize, int64_t newsize) {
 	void *p = gbc_alloc(newsize);
 	if (old) {
@@ -4338,7 +4353,14 @@ static inline void gbc_entersyscall(void) {}
 static inline void gbc_exitsyscall(void) {}
 #endif
 
-static void gbc_init(void) {}
+static void gbc_init(void) {
+#if defined(__unix__)
+	/* the empty-slice sentinel is never written: make a write fault
+	 * (0054 decision 4); only where it fills exactly one page */
+	if (sysconf(_SC_PAGESIZE) == (long)sizeof gbc_empty_slice)
+		mprotect(gbc_empty_slice, sizeof gbc_empty_slice, PROT_READ);
+#endif
+}
 
 static bool gbc_leakcheck_on(void) {
 	bool check = false;

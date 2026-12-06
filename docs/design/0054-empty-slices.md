@@ -104,7 +104,7 @@ check with owned elements.
 | empty literal | codegen `aggregate` (slice, no operands) | `{GBC_EMPTY, 0, 0}` | empty_slices |
 | `[]byte(s)`, `[]rune(s)` | codegen `conv` → `makeFn` | `""` → `GBC_EMPTY` (Go: non-nil) | empty_slices |
 | zero value, `nil`, move | `{0}`, `GBC_MOVE` | `NULL`, unchanged | empty_slices (zero values, struct fields), empty_slices_owned (moved-from) |
-| variadic without arguments | IR `zeroOp` view | `NULL`, unchanged (Go: nil) | empty_slices |
+| variadic without arguments | IR `zeroOp` view; Go input whose variadic became an owned `[]T`: the translator passes `nil` (was `[]T{}`) | `NULL` (Go: nil) | empty_slices, translate/go_variadic |
 | `s == nil` | builtin `isnil`: `ptr == NULL` | false for the sentinel | empty_slices |
 | `len`, `cap` | fields | 0, 0 | empty_slices |
 | destroy | `gbc_drop_T`: element loop over `len`, `gbc_free(ptr)` | loop runs 0 times; `gbc_free` skips `GBC_EMPTY` | empty_slices_owned (leak check, frees counted), sanitize |
