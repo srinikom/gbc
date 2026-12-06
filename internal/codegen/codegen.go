@@ -737,7 +737,7 @@ var basicC = map[types.Kind]string{
 	types.Bool: "bool", types.Int: "int64_t", types.Int8: "int8_t", types.Int16: "int16_t", types.Int32: "int32_t",
 	types.Int64: "int64_t", types.Uint: "uint64_t", types.Uint8: "uint8_t", types.Uint16: "uint16_t",
 	types.Uint32: "uint32_t", types.Uint64: "uint64_t", types.Float32: "float", types.Float64: "double", types.String: "gbc_string",
-	types.Complex128: "gbc_complex128", types.UntypedComplex: "gbc_complex128",
+	types.Complex64: "gbc_complex64", types.Complex128: "gbc_complex128", types.UntypedComplex: "gbc_complex128",
 	types.UntypedBool: "bool", types.UntypedInt: "int64_t", types.UntypedRune: "int32_t", types.UntypedFloat: "double",
 	types.UntypedString: "gbc_string",
 }
@@ -1726,6 +1726,11 @@ func (f *fgen) constant(v constant.Value, t *types.Type) string {
 			cv := constant.ToComplex(v)
 			re, _ := constant.Float64Val(constant.ToFloat(constant.Real(cv)))
 			im, _ := constant.Float64Val(constant.ToFloat(constant.Imag(cv)))
+			if types.Under(t).Kind == types.Complex64 {
+				re32, _ := constant.Float32Val(constant.ToFloat(constant.Real(cv)))
+				im32, _ := constant.Float32Val(constant.ToFloat(constant.Imag(cv)))
+				return fmt.Sprintf("GBC_CMPLX64(%s, %s)", cDouble(float64(re32)), cDouble(float64(im32)))
+			}
 			return fmt.Sprintf("GBC_CMPLX(%s, %s)", cDouble(re), cDouble(im))
 		}
 		if types.IsFloat(t) {
@@ -1938,8 +1943,9 @@ func (f *fgen) binop(r *ir.BinOp) string {
 		return fmt.Sprintf("(%s %s %s)", x, cOps[r.Op], y)
 	case token.QUO, token.REM:
 		if types.IsComplex(xt) {
-			// Go's complex128div, not C's division (0053 decision 5)
-			return fmt.Sprintf("gbc_c128_div(%s, %s)", x, y)
+			// Go's complex128div, not C's division (0053 decision 5;
+			// complex64: on the widened operands, 0056 decision 6)
+			return fmt.Sprintf("gbc_c%s_div(%s, %s)", cbits(xt), x, y)
 		}
 		if types.IsFloat(xt) {
 			if r.Op == token.REM {
@@ -1973,7 +1979,7 @@ func (f *fgen) binop(r *ir.BinOp) string {
 	}
 	if types.IsComplex(xt) && r.Op == token.MUL {
 		// Go's formula, not C's Annex G multiplication (0053 decision 5)
-		return fmt.Sprintf("gbc_c128_mul(%s, %s)", x, y)
+		return fmt.Sprintf("gbc_c%s_mul(%s, %s)", cbits(xt), x, y)
 	}
 	if types.IsInteger(xt) && (r.Op == token.ADD || r.Op == token.SUB || r.Op == token.MUL) {
 		// wrap-around arithmetic via unsigned types (no signed overflow UB)
@@ -2080,11 +2086,14 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		}
 		return fmt.Sprintf("({ %s _cl = %s; %s(&_cl); })", ct, arg(0), f.cloneFn(t))
 	case "complex":
+		if types.Under(r.Type).Kind == types.Complex64 {
+			return fmt.Sprintf("GBC_CMPLX64(%s, %s)", arg(0), arg(1))
+		}
 		return fmt.Sprintf("GBC_CMPLX(%s, %s)", arg(0), arg(1))
 	case "real":
-		return fmt.Sprintf("({ gbc_complex128 _cx = %s; __real__ _cx; })", arg(0))
+		return fmt.Sprintf("({ %s _cx = %s; __real__ _cx; })", f.ctype(r.Args[0].Type), arg(0))
 	case "imag":
-		return fmt.Sprintf("({ gbc_complex128 _cx = %s; __imag__ _cx; })", arg(0))
+		return fmt.Sprintf("({ %s _cx = %s; __imag__ _cx; })", f.ctype(r.Args[0].Type), arg(0))
 	case "min", "max":
 		ct := f.ctype(r.Type)
 		op := "<"
@@ -2993,6 +3002,15 @@ func (g *gen) siteRef(p token.Pos) string {
 		}
 	}
 	return fmt.Sprintf("({ static gbc_string _k = {(uint8_t *)%s, %d, 0}; &_k; })", cString(str), len(str))
+}
+
+// cbits is "64" for a complex64 type, "128" for complex128 (the runtime's
+// gbc_c64_* and gbc_c128_* helpers).
+func cbits(t *types.Type) string {
+	if types.Under(t).Kind == types.Complex64 {
+		return "64"
+	}
+	return "128"
 }
 
 // cDouble spells a finite float64 as a C double literal.

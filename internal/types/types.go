@@ -32,6 +32,7 @@ const (
 	Uint64
 	Float32 // docs/design/0056-float32.md
 	Float64
+	Complex64  // docs/design/0056-float32.md
 	Complex128 // docs/design/0053-complex-numbers.md
 	String
 	UntypedInt
@@ -396,6 +397,7 @@ var (
 	TUint64     = basic(Uint64)
 	TFloat32    = basic(Float32)
 	TFloat64    = basic(Float64)
+	TComplex64  = basic(Complex64)
 	TComplex128 = basic(Complex128)
 	TString     = basic(String)
 	TUInt       = basic(UntypedInt)
@@ -717,6 +719,8 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "float32"
 	case Float64:
 		return "float64"
+	case Complex64:
+		return "complex64"
 	case Complex128:
 		return "complex128"
 	case String:
@@ -882,11 +886,11 @@ func IsFloat(t *Type) bool {
 	return t != nil && (t.Kind == Float32 || t.Kind == Float64 || t.Kind == UntypedFloat)
 }
 
-// IsComplex reports whether t is complex128 or an untyped complex
+// IsComplex reports whether t is complex64, complex128 or an untyped complex
 // constant (docs/design/0053-complex-numbers.md).
 func IsComplex(t *Type) bool {
 	t = Under(t)
-	return t != nil && (t.Kind == Complex128 || t.Kind == UntypedComplex)
+	return t != nil && (t.Kind == Complex64 || t.Kind == Complex128 || t.Kind == UntypedComplex)
 }
 func IsNumeric(t *Type) bool { return IsInteger(t) || IsFloat(t) || IsComplex(t) }
 func IsString(t *Type) bool {
@@ -948,7 +952,7 @@ func IsCopy(t *Type) bool {
 			return false
 		}
 		return IsCopy(t.Name.Underlying)
-	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex128,
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128,
 		UntypedInt, UntypedFloat, UntypedComplex, UntypedRune, UntypedBool:
 		return true
 	case Ref, View:

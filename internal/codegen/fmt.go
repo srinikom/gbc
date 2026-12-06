@@ -73,6 +73,8 @@ func (g *gen) fmtPlain(buf, v string, t *types.Type, fmtp string) string {
 		return fmt.Sprintf("gbc_fmt_float32(%s, %s, %s);", buf, v, fmtp)
 	case types.IsFloat(u):
 		return fmt.Sprintf("gbc_fmt_float(%s, %s, %s);", buf, v, fmtp)
+	case u.Kind == types.Complex64:
+		return fmt.Sprintf("gbc_fmt_complex64(%s, %s, %s, %s);", buf, v, fmtp, cString(g.goName(t)))
 	case types.IsComplex(u):
 		return fmt.Sprintf("gbc_fmt_complex(%s, %s, %s, %s);", buf, v, fmtp, cString(g.goName(t)))
 	case types.IsString(u):

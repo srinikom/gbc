@@ -1006,6 +1006,11 @@ func (c *checker) representable(e ast.Expr, v constant.Value, t *Type) bool {
 		}
 		re, _ := constant.Float64Val(constant.Real(cv))
 		im, _ := constant.Float64Val(constant.Imag(cv))
+		if u.Kind == Complex64 {
+			re32, _ := constant.Float32Val(constant.ToFloat(constant.Real(cv)))
+			im32, _ := constant.Float32Val(constant.ToFloat(constant.Imag(cv)))
+			re, im = float64(re32), float64(im32)
+		}
 		if math.IsInf(re, 0) || math.IsInf(im, 0) {
 			return bad("overflows")
 		}
@@ -1039,9 +1044,13 @@ func roundConst(v constant.Value, t *Type) constant.Value {
 	switch u := Under(t); u.Kind {
 	case Float32, Float64:
 		return part(v, u.Kind)
-	case Complex128:
+	case Complex64, Complex128:
+		k := Float64
+		if u.Kind == Complex64 {
+			k = Float32
+		}
 		cv := constant.ToComplex(v)
-		re, im := part(constant.Real(cv), Float64), part(constant.Imag(cv), Float64)
+		re, im := part(constant.Real(cv), k), part(constant.Imag(cv), k)
 		return constant.BinaryOp(re, token.ADD, constant.MakeImag(im))
 	}
 	return v

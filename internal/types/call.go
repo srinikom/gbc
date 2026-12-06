@@ -1371,7 +1371,8 @@ func (c *checker) noteHelper(callee *Func) {
 }
 
 // complexBuiltin checks complex(r, i) (docs/design/0053-complex-numbers.md
-// decision 4): two float64 operands make a complex128; two untyped
+// decision 4): two float64 operands make a complex128, two float32 a
+// complex64 (0056 decision 6); two untyped
 // constants make an untyped complex constant; an untyped operand takes
 // the other operand's type.
 func (c *checker) complexBuiltin(e *ast.CallExpr) TV {
@@ -1416,19 +1417,19 @@ func (c *checker) complexBuiltin(e *ast.CallExpr) TV {
 		c.errorf(e.Pos(), diag.Type, "invalid argument: arguments have type %s, expected floating-point", x.Type)
 		return invalid
 	}
+	ct := TComplex128
 	if Under(x.Type).Kind == Float32 {
-		c.errorf(e.Pos(), diag.Unsupported, "complex of float32 values (complex64) is not supported by GBC yet (M88-float32-complex64 T5)")
-		return invalid
+		ct = TComplex64 // docs/design/0056-float32.md decision 6
 	}
 	if x.Mode == Constant && y.Mode == Constant {
 		v := constant.BinaryOp(constant.ToFloat(x.Val), token.ADD, constant.MakeImag(constant.ToFloat(y.Val)))
-		return TV{Mode: Constant, Type: TComplex128, Val: v}
+		return TV{Mode: Constant, Type: ct, Val: v}
 	}
-	return TV{Mode: Value, Type: TComplex128}
+	return TV{Mode: Value, Type: ct}
 }
 
 // realImag checks real(c) and imag(c): the parts of a complex128 are
-// float64 values; of an untyped numeric constant, untyped float
+// float64 values, of a complex64 float32 values; of an untyped numeric constant, untyped float
 // constants (0053 decision 4).
 func (c *checker) realImag(e *ast.CallExpr, name string) TV {
 	if !c.nargs(e, name, 1, 1) {
@@ -1459,8 +1460,12 @@ func (c *checker) realImag(e *ast.CallExpr, name string) TV {
 		c.errorf(a.Pos(), diag.Type, "invalid argument: %s (type %s) is not a complex number", exprStr(a), x.Type)
 		return invalid
 	}
-	if x.Mode == Constant {
-		return TV{Mode: Constant, Type: TFloat64, Val: part(x.Val)}
+	ft := TFloat64
+	if Under(x.Type).Kind == Complex64 {
+		ft = TFloat32 // docs/design/0056-float32.md decision 6
 	}
-	return TV{Mode: Value, Type: TFloat64}
+	if x.Mode == Constant {
+		return TV{Mode: Constant, Type: ft, Val: part(x.Val)}
+	}
+	return TV{Mode: Value, Type: ft}
 }

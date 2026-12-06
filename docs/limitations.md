@@ -21,10 +21,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   interface (mark the interface method), nor for a plain `go` statement
   without a `WaitGroup` (an owning goroutine cannot capture a borrowed
   callback).
-* Complex numbers (M69, 0053): `complex128` only. GBC has no `float32`,
-  so no `complex64` either (Go input using either is rejected: "complex64
-  is not supported by GBC"); `strconv.FormatComplex`/`ParseComplex`
-  with bitSize 64 work (float32 rounding of the parts). `math/cmplx` is
+* Complex numbers (M69, 0053; `complex64` since M88, 0056):
+  `strconv.FormatComplex`/`ParseComplex` with bitSize 64 work (float32
+  rounding of the parts). `reflect` reports `Complex64` and has no
+  `Value.Complex` (as for `complex128`). `math/cmplx` is
   Go's source, and the `math` functions it adds (`Sinh`, `Cosh`,
   `Tanh`, `Asinh`, `Acosh`, `Atanh`, `Log1p`, `Expm1`) are too, but they
   rest on GBC's libm-based `Exp`, `Log`, `Sin`, `Cos`, `Atan2`, `Pow`,
@@ -60,8 +60,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   two call arguments are rejected); `_test.go` files are
   ignored by build/run (`gbc test` runs them, M52: `-run` patterns
   and `-bench` patterns with `/` are rejected, fuzz targets run over
-  their seed corpus only (`-fuzz` is rejected; no `float32` fuzz
-  arguments or corpus values; the fuzz function must be a literal in
+  their seed corpus only (`-fuzz` is rejected; the fuzz function must be a literal in
   the `f.Fuzz` call; the `F` cannot be used inside it, `f.Name` and
   `f.Failed` included, M52 T8; parallel subtests, M52 T6: a `t.Run`
   literal reaching `t.Parallel` only through a helper or a nested
@@ -459,8 +458,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   (it returns a pointer into a package-level table). Go's internal
   rule is enforced for library packages only, not for the internal
   packages of user modules.
-  `math/rand` and `math/rand/v2` have no `Float32` (GBC has no
-  `float32`) and v2 has no generic `N` (GBC generics cannot convert a
+  `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
+  their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be
   marshaled. A `Rand` built on a `Source64` other than
   `NewSource`'s draws `Uint64` from two `Int63` calls (a type
@@ -833,7 +832,10 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Destroying very long box chains (e.g. a 10⁶-node linked list) recurses in
   the generated destructor and can overflow the C stack.
 * Float `%v` formatting follows Go's shortest-representation rules via
-  C's `%e`/`%f`; `%g` with explicit precision uses C semantics.
+  C's `%e`/`%f` (for `float32` too, read back with `strtof`, M88);
+  `%g` with explicit precision uses C semantics. `print`/`println` print
+  `float32` and `complex64` values in Go's pre-1.25 format, like
+  `float64` (`+1.000000e-001`).
 * `fmt`: `%p` of a function value (other operands: M41 T11), `%x` of floats, argument indexes (`%[1]d`) and
   `GoString` methods are not supported; a verb that does not fit its
   operand (`%d` of a string) formats the operand anyway instead of

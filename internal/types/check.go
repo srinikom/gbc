@@ -831,11 +831,6 @@ func (c *checker) checkCycle(tn *TypeName, path []*TypeName) {
 	walk(tn.Underlying)
 }
 
-// missingBasic explains Go's predeclared types GBC does not have.
-var missingBasic = map[string]string{
-	"complex64": "not implemented yet (use complex128; plan M88-float32-complex64 T5)",
-}
-
 // typ resolves a type expression.
 func (c *checker) typ(e ast.Expr) *Type {
 	switch e := e.(type) {
@@ -845,10 +840,6 @@ func (c *checker) typ(e ast.Expr) *Type {
 		}
 		o := c.scope.Lookup(e.Name)
 		if o == nil {
-			if why := missingBasic[e.Name]; why != "" {
-				c.errorf(e.Pos(), diag.Unsupported, "%s is not supported by GBC: %s", e.Name, why)
-				return TInvalid
-			}
 			c.errorf(e.Pos(), diag.Type, "undefined type: %s", e.Name)
 			return TInvalid
 		}

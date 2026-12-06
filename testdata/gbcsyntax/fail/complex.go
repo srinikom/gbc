@@ -28,8 +28,8 @@ func uses(c, d complex128, x float64, n int, e C) {
 	_ = min(c, d)      // ERROR type "complex128 values cannot be ordered (argument to min)"
 	_ = -"s"           // ERROR type "operator - not defined"
 	_ = ^c             // ERROR type "operator ^ not defined on c (type complex128)"
-	var w complex64    // ERROR unsupported "complex64 is not supported by GBC: not implemented yet"
-	_ = w
+	var w complex64
+	_ = c + w // ERROR type "mismatched types complex128 and complex64"
 }
 
 const (

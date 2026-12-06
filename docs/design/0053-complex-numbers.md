@@ -160,7 +160,6 @@ c + x                      // mismatched types complex128 and float64
 var f float64 = 1 + 1i     // constant 1+1i truncated (imaginary part)
 const z = 1i / 0           // division by zero
 complex128(1e400)          // overflows
-var w complex64            // complex64 not supported (needs float32)
 min(c, d)                  // min requires ordered arguments
 ```
 
@@ -188,12 +187,15 @@ Decision 2 is superseded by
 `real`/`imag` are `float32`. Its multiplication is Go's formula computed
 in float64 and narrowed, its division Go's `complex128div` on the
 widened operands, narrowed (0056 decision 6). The "complex64 is not
-supported by GBC" diagnostic is removed.
+supported by GBC" diagnostic is removed. Implemented in M88 T5:
+`gbc_complex64`, `GBC_CMPLX64`, `gbc_c64_mul`, `gbc_c64_div` and
+`gbc_fmt_complex64` (runtime/gbc_rt.h).
 
 ## Implementation notes (M69)
 
 - Types: kinds `Complex128` and `UntypedComplex` (internal/types);
-  `complex64` and `float32` are "not supported by GBC" diagnostics.
+  `complex64` and `float32` were "not supported by GBC" diagnostics
+  until M88 (kinds `Float32`, `Complex64`; the amendment above).
 - Codegen and runtime: `gbc_complex128` (`double _Complex`),
   `GBC_CMPLX` (`__builtin_complex`), `gbc_c128_mul`, `gbc_c128_div`
   (Go's `complex128div`), `gbc_fmt_complex`, `gbc_print_complex`

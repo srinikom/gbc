@@ -90,6 +90,11 @@
 typedef double _Complex gbc_complex128;
 #define GBC_CMPLX(re, im) __builtin_complex((double)(re), (double)(im))
 
+/* complex64 (docs/design/0056-float32.md decision 6): two floats, real
+ * part first */
+typedef float _Complex gbc_complex64;
+#define GBC_CMPLX64(re, im) __builtin_complex((float)(re), (float)(im))
+
 /* Go's complex multiplication: (ac-bd) + (ad+bc)i, not C's Annex G
  * product (GCC's __muldc3 recovers infinities where Go yields NaN). */
 /* @unit-inline */
@@ -133,6 +138,20 @@ static gbc_complex128 gbc_c128_div(gbc_complex128 n, gbc_complex128 m) {
 		}
 	}
 	return GBC_CMPLX(e, f);
+}
+
+/* complex64 * and / as Go's compiler does them: the product of the
+ * parts widened to float64, each part narrowed (SSA); the quotient by
+ * complex128div of the widened operands, narrowed (walk) */
+/* @unit-inline */
+static inline gbc_complex64 gbc_c64_mul(gbc_complex64 x, gbc_complex64 y) {
+	double a = __real__ x, b = __imag__ x, c = __real__ y, d = __imag__ y;
+	return GBC_CMPLX64((float)(a * c - b * d), (float)(a * d + b * c));
+}
+/* @unit-inline */
+static inline gbc_complex64 gbc_c64_div(gbc_complex64 n, gbc_complex64 m) {
+	gbc_complex128 q = gbc_c128_div(GBC_CMPLX(__real__ n, __imag__ n), GBC_CMPLX(__real__ m, __imag__ m));
+	return GBC_CMPLX64((float)__real__ q, (float)__imag__ q);
 }
 
 typedef struct gbc_string {
@@ -1033,7 +1052,7 @@ static void gbc_fmt_float32(gbc_buf *b, float v, const gbc_fmt *f) { gbc_fmt_flo
  * (re+imi), each part formatted as a float with the directive's flags,
  * the imaginary part always signed; tname is the operand's type for a
  * bad verb's %!d(complex128=(1+2i)). */
-static void gbc_fmt_complex(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, const char *tname) {
+static void gbc_fmt_complexn(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, const char *tname, int bits) {
 	gbc_fmt g = *f;
 	if (!f->verb || !strchr("vbgGxXfFeE", f->verb)) {
 		/* Go's badVerb: the operand as %v with the directive's flags,
@@ -1044,7 +1063,7 @@ static void gbc_fmt_complex(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, cons
 		gbc_buf_cstr(b, tname);
 		gbc_buf_byte(b, '=');
 		g.verb = 'g';
-		gbc_fmt_complex(b, v, &g, tname);
+		gbc_fmt_complexn(b, v, &g, tname, bits);
 		gbc_buf_byte(b, ')');
 		return;
 	}
@@ -1055,10 +1074,15 @@ static void gbc_fmt_complex(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, cons
 		g.sharp = false;
 	}
 	gbc_buf_byte(b, '(');
-	gbc_fmt_float(b, __real__ v, &g);
+	gbc_fmt_floatn(b, __real__ v, &g, bits);
 	g.plus = true;
-	gbc_fmt_float(b, __imag__ v, &g);
+	gbc_fmt_floatn(b, __imag__ v, &g, bits);
 	gbc_buf_cstr(b, "i)");
+}
+static void gbc_fmt_complex(gbc_buf *b, gbc_complex128 v, const gbc_fmt *f, const char *tname) { gbc_fmt_complexn(b, v, f, tname, 64); }
+/* complex64: float32 parts (shortest digits read back as float32) */
+static void gbc_fmt_complex64(gbc_buf *b, gbc_complex64 v, const gbc_fmt *f, const char *tname) {
+	gbc_fmt_complexn(b, GBC_CMPLX(__real__ v, __imag__ v), f, tname, 32);
 }
 
 /* %p (Go's fmtPointer): the address in hexadecimal, 0x-prefixed unless

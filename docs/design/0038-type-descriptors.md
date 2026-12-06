@@ -184,9 +184,11 @@ Counting the `reflect` calls of the corpus decoders and encoders
 | Write a value | `Set` (46), `SetString/SetInt/SetUint/SetFloat/SetBool` (36), `New` (38), `MakeMap/MakeSlice/SetMapIndex/SetLen/Append/Zero`, `Addr`, `CanSet/CanAddr` | **decision needed (soundness)**: not public in M42; the stdlib's encoders use an internal write path (below) |
 | Other | `Implements`, `NumMethod`, `Convert`, `DeepEqual`, `MapOf/SliceOf/PtrTo`, `Method/Call`, `Pointer` | not provided (later, by corpus need) |
 
-GBC has no `float32`, `complex64`, `uintptr` or `unsafe.Pointer`: their
-`Kind` constants exist and are never reported. `complex128` (M69,
-0053) reports `Complex128`; `Value.Complex` is not provided.
+GBC has no `uintptr` or `unsafe.Pointer`: their `Kind` constants exist
+and are never reported. `complex128` (M69, 0053) reports `Complex128`,
+`float32` and `complex64` (M88, 0056) report `Float32` and
+`Complex64`; `Value.Float` reads a `float32`; `Value.Complex` is not
+provided.
 
 ### A1. `Type`: a handle to a static descriptor
 
