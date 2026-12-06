@@ -6,7 +6,14 @@ tasks:
     acceptance:
       - "the plan's Baseline table (classes, errors, packages, decision per class) from the run on main 06f1de1"
       - "ecoKinds in internal/gosrc/ecosystem_test.go: named-func-type and struct-equality; TestEcoStatus covers them; make ecosystem green (manifest rewritten)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "baseline: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -v on main 06f1de1 (ok, 54 s); 2363 error lines, 1454 distinct by file position; 818 in package code and 356 in tests (samber/lo's go-build-failed tests excluded) classified by message into the plan's Baseline table (planning commit fb25de7)"
+      - "internal/gosrc/ecosystem_test.go: ecoKinds named-func-type (type definitions of function types, &func literals as a named type, a named type compared with nil, methods on named function types) and struct-equality (== on structs/arrays, old and new message), before borrowing-struct and nil-value; TestEcoStatus has four new cases: go test ./internal/gosrc -run TestEco -count=1 ok"
+      - "GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -update-ecosystem: ok (166 s); manifest: x/mod/sumdb/tlog blocked:translate -> blocked:struct-equality (and its tests); cenkalti/backoff/v4 and gorilla/mux blocked:translate -> blocked:named-func-type (renames only, no code change)"
+      - "gofmt, go vet ./..., roadmap check ok; full make check: coordinator, on merge"
   - id: T2
     description: "0063 decision 1: package-level constants checked in dependency order (on demand, with their iota and implicit repetition; cycles are an initialization-cycle error); a conversion to a defined type in a constant resolves the type's underlying type (the nil dereference in types.conversion, oklog/ulid/v2/cmd/ulid through pborman/getopt)"
     deps: []

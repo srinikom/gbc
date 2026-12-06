@@ -109,8 +109,9 @@ difference fails the run. `-update-ecosystem` rewrites the manifest.
   * `pkg:PATH`, a package GBC does not provide;
   * `stdlib:PKG.NAME`, a missing function;
   * a common translator rejection: `borrowing-struct`, `fmt-interface`,
-    `nil-reference`, `move`, `not-addressable`, `waitgroup` or
-    `global-mutation`;
+    `nil-reference`, `move`, `not-addressable`, `waitgroup`,
+    `global-mutation`, `reflect-setter`, `named-func-type` or
+    `struct-equality` (the last two since M89 T1);
   * otherwise the diagnostic category (`translate`).
 
 Run of 2026-12-04 (after the three fixes below), 57 packages in 28

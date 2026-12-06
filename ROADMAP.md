@@ -7,7 +7,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M63-shared-waitgroup](plans/active/M63-shared-waitgroup.md): A counting WaitGroup shared through arc. Accept a sync.WaitGroup stored in a struct or passed by pointer (errgroup, singleflight) as a counting WaitGroup shared through arc whose goroutines may not borrow _(3/3 tasks done; approved 2026-12-05)_
-- [M89-translator-corpus-gaps-2](plans/active/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(0/9 tasks done; approved 2026-12-05)_
+- [M89-translator-corpus-gaps-2](plans/active/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(1/9 tasks done; approved 2026-12-05)_
 - [M85-out-of-scope-packages](plans/active/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; approved 2026-12-05)_
 
 ## Queued

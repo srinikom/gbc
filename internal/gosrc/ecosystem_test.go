@@ -45,7 +45,8 @@ import (
 //	                a common translator rejection (ecoKinds:
 //	                borrowing-struct, fmt-interface, nil-reference,
 //	                move, not-addressable, waitgroup, global-mutation,
-//	                owns-and-borrows, string-bytes,
+//	                owns-and-borrows, string-bytes, named-func-type,
+//	                struct-equality, reflect-setter,
 //	                missing-package-cascade, append-copy, mutex-region,
 //	                errors-as, nil-value),
 //	                or the diagnostic category (translate, borrow, ...)
@@ -174,6 +175,10 @@ var ecoKinds = []struct {
 }{
 	// a reflect setter shape GBC's MutValue does not express (0057 decision 9)
 	{"reflect-setter", regexp.MustCompile(`cannot translate: (reflect\.(Value\.Set|Value\.SetMapIndex|\w+'s result|\w+ outside reflect\.Value\.Set|Append of a Value|ValueOf of a non-pointer)|settable and read-only reflect|a reflect\.Value made by this call|\w+ returns a reflect\.Value that is set)`)},
+	// a Go defined function type (0063 decision 7)
+	{"named-func-type", regexp.MustCompile(`cannot be stored in a type definition|cannot use &func literal \(type \*func\(.*\) as type [\w.]+ in|mismatched types [\w.]+ and untyped nil|methods on a named function type`)},
+	// == on a struct or array (0063 decision 6)
+	{"struct-equality", regexp.MustCompile(`operator [!=]= not defined on .*; GBC has no pointer identity|is not comparable: `)},
 	{"borrowing-struct", regexp.MustCompile(` borrows and cannot |literal leaves \w+ unset; a borrowing field|has no zero value \(var \w+\): set|has a zero value here \(var|is declared from another type|holds a \w+ by value in GBC|returns a \w+ by value in GBC`)},
 	{"fmt-interface", regexp.MustCompile(`cannot translate: printing `)},
 	{"nil-reference", regexp.MustCompile(`GBC references are never nil|mismatched types ref\[.*\] and untyped nil`)},
@@ -240,6 +245,10 @@ func TestEcoStatus(t *testing.T) {
 		{`a.go:1:2: error[borrow]: use of moved value x`, "blocked:borrow"},
 		{"a.go:1:2: error[translate]: cannot translate: Node borrows and cannot be passed to or returned from a function", "blocked:borrowing-struct"},
 		{"a.go:1:2: error[translate]: cannot translate: Node.Next is compared with nil; GBC references are never nil", "blocked:nil-reference"},
+		{"a.go:1:2: error[translate]: cannot translate: reference types (ref/mut/view/mutview/func) and borrowing structs cannot be stored in a type definition; references may only be ...", "blocked:named-func-type"},
+		{"a.go:1:2: error[translate]: cannot translate: invalid operation: mismatched types httprouter.Handle and untyped nil", "blocked:named-func-type"},
+		{"a.go:1:2: error[translate]: cannot translate: invalid operation: operator == not defined on h (type tlog.Hash); GBC has no pointer identity comparison (compare a key field instead)", "blocked:struct-equality"},
+		{"a.go:1:2: error[translate]: cannot translate: invalid operation: a == b (struct T is not comparable: field p has type *U)", "blocked:struct-equality"},
 		{"a.go:1:2: error[translate]: cannot translate: buf.WriteString undefined", "blocked:translate"},
 		{`a.go:1:2: error[translate]: cannot translate: cannot find package "math/big": it is neither in module m nor a GBC standard-library package`, "blocked:pkg:math/big"},
 		{`a.go:1:2: error[translate]: cannot translate: package "unique" is not provided by GBC by design: unique.Make interns values ...`, "blocked:by-design:unique"},
