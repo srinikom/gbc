@@ -1620,7 +1620,11 @@ func (f *fgen) stmt(s ir.Stmt) {
 		b := fmt.Sprintf("\t{ %s%s *%s = &%s; ", pre, f.ctype(t), p, f.place(s.Place))
 		if s.Spread {
 			src := f.newTmp()
-			f.b.WriteString(b + fmt.Sprintf("__auto_type %s = %s; %s(%s, (const void *)%s.ptr, %s.len); }\n", src, f.operand(s.Elems[0]), f.pushNFn(t), p, src, src))
+			push := f.pushNFn(t)
+			if s.Clone {
+				push = f.pushNCloneFn(t)
+			}
+			f.b.WriteString(b + fmt.Sprintf("__auto_type %s = %s; %s(%s, (const void *)%s.ptr, %s.len); }\n", src, f.operand(s.Elems[0]), push, p, src, src))
 			return
 		}
 		for _, e := range s.Elems {
@@ -2112,10 +2116,14 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		}
 		b.WriteString("_ap; })")
 		return b.String()
-	case "appendn":
+	case "appendn", "appendnclone":
 		src := f.newTmp()
+		push := f.pushNFn(r.Type)
+		if r.Name == "appendnclone" {
+			push = f.pushNCloneFn(r.Type)
+		}
 		return fmt.Sprintf("({ %s _ap = %s; __auto_type %s = %s; %s(&_ap, (const void *)%s.ptr, %s.len); _ap; })",
-			f.ctype(r.Type), arg(0), src, arg(1), f.pushNFn(r.Type), src, src)
+			f.ctype(r.Type), arg(0), src, arg(1), push, src, src)
 	case "make":
 		if types.IsMap(r.Type) {
 			return fmt.Sprintf("({ int64_t _mh = (int64_t)(%s); if (__builtin_expect(_mh < 0 || _mh > GBC_MAP_MAXHINT, 0)) { gbc_raise_cstr(\"runtime error: makemap: size out of range\"); %s; } gbc_map_make(_mh, sizeof(%s)); })",
@@ -2609,6 +2617,24 @@ func (g *gen) pushNFn(st *types.Type) string {
 		fmt.Fprintf(b, "\t\ts->ptr = (%s *)gbc_grow(s->ptr, s->cap * (int64_t)sizeof(%s), nc * (int64_t)sizeof(%s));\n\t\ts->cap = nc;\n", et, et, et)
 		b.WriteString("\t\tif (self) src = (const char *)s->ptr + off;\n\t}\n")
 		fmt.Fprintf(b, "\tmemmove(s->ptr + s->len, src, (size_t)n * sizeof(%s));\n\ts->len += n;\n}\n", et)
+	})
+}
+
+// pushNCloneFn returns append(s, clone(src)...) for elements that are
+// not Copy: room is made first (src may lie in s), then each element is
+// cloned into place (0066 decision 2).
+func (g *gen) pushNCloneFn(st *types.Type) string {
+	name := "gbc_pushnclone_" + g.id(st)
+	ct := g.ctype(st)
+	grow := g.pushNFn(st)
+	cl := g.cloneFn(types.Under(st).Elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s *s, const void *src, int64_t n) {\n", name, ct)
+		b.WriteString("\tif (n <= 0) return;\n")
+		// grow with the copying push of zero elements' worth of room:
+		// reserve by pushing, then overwrite the copies with clones
+		fmt.Fprintf(b, "\tint64_t at = s->len;\n\t%s(s, src, n);\n", grow)
+		fmt.Fprintf(b, "\tfor (int64_t i = 0; i < n; i++) s->ptr[at + i] = %s(&s->ptr[at + i]);\n}\n", cl)
 	})
 }
 

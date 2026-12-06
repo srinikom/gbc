@@ -30,6 +30,17 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // any -> copyable (constraints.go)
 			continue
 		}
+		if strings.HasPrefix(d.msg, "append(dst, ") && strings.Contains(d.msg, "copies the elements") {
+			// append(dst, src...) of elements whose copy is exact:
+			// append(dst, clone(src)...) (0066 decision 2)
+			if a := t.spreadArgAt(t.goPos(outs, d.file, d.off)); a != nil && !t.clones[a] {
+				if st, ok := t.typeOf(a).Underlying().(*types.Slice); ok && t.exactClone(st.Elem()) {
+					t.clones[a] = true
+					changed = true
+				}
+			}
+			continue
+		}
 		var e ast.Expr
 		switch {
 		case movedRe.MatchString(d.msg):
@@ -465,4 +476,23 @@ func (t *translator) guardedPlace(e ast.Expr, name string) bool {
 	}
 	i := strings.LastIndex(name, ".")
 	return i > 0 && name[i+1:] == se.Sel.Name
+}
+
+// spreadArgAt returns the spread argument src of append(dst, src...)
+// starting at pos, or nil.
+func (t *translator) spreadArgAt(pos token.Pos) ast.Expr {
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return nil
+	}
+	var arg ast.Expr
+	ast.Inspect(t.files[fi], func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok && c.Ellipsis.IsValid() && len(c.Args) == 2 && c.Args[1].Pos() == pos {
+			if id, ok := unparen(c.Fun).(*ast.Ident); ok && id.Name == "append" {
+				arg = c.Args[1]
+			}
+		}
+		return n == nil || n.Pos() <= pos && pos < n.End()
+	})
+	return arg
 }

@@ -24,7 +24,16 @@ tasks:
     acceptance:
       - "run fixture (gocompat): append([]string(nil), files...), append of a struct {int8; string} slice (go-diff's Diff), of a sub-slice, of a struct of two strings; source unchanged and usable after"
       - "fail fixture: append of a slice of structs holding a slice / pointer / map keeps 'copies the elements' error"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "types: append(dst, clone(src)...) accepted when the element is not Copy (Info.SpreadClones); ir AppendInPlace.Clone / builtin appendnclone; codegen gbc_pushnclone_*: room made first (src may lie in dst), then each pushed slot cloned in place"
+      - "translator repair: on 'append(dst, ...) copies the elements' the spread argument is wrapped in clone(...) when the element's clone is exact (strings, structs/arrays of strings and Copy values: exactClone); other element types keep the error"
+      - "run fixture testdata/run/append_clone.go (gocompat, .out equal to go run): append([]string(nil), files...) with the copy modified and the source unchanged, go-diff's Diff {int8; string} including a sub-slice source, a struct of two strings, nested appends; TestRunFixtures/TestGoCompat append_clone PASS; GBC_SANITIZE=1 TestRunFixtures/append_clone ok"
+      - "fail fixture testdata/fail/append_clone.go: element structs holding a slice (Patch), a pointer (ref), a map (index) keep 'append(dst, xs...) copies the elements, but ... is not copyable'; TestFailFixtures PASS"
+      - "stdlib re-lowered with T2+T3 (go run ./stdlib/lower): no _src change"
+      - "go test ./internal/translate ./internal/types ./internal/borrow -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (455 s); gofmt, go vet ./..., roadmap check ok; full make check: coordinator, on merge"
   - id: T3
     description: "0066 decision 8: for _, x := range p.F with F a []*T field reached through an embedded struct (zip.ReadCloser.File, user types) borrows each element as for a direct field"
     deps: []

@@ -137,6 +137,7 @@ func newInfo() *Info {
 
 		MaybeReslices: map[*ast.AssignStmt]bool{},
 		Resizes:       map[*ast.SliceExpr]bool{},
+		SpreadClones:  map[*ast.CallExpr]bool{},
 	}
 }
 

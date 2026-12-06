@@ -1363,7 +1363,11 @@ func (c *checker) appendSpread(e *ast.CallExpr, elem *Type) {
 	switch {
 	case IsString(u) && Identical(Under(elem), TUint8):
 	case (u.Kind == Slice || IsView(u)) && Identical(u.Elem, elem):
-		if !IsCopy(elem) {
+		if cl, ok := unparen(a).(*ast.CallExpr); !IsCopy(elem) && ok && len(cl.Args) == 1 && c.isBuiltin(cl.Fun, "clone") {
+			// append(dst, clone(src)...): the elements are cloned one by
+			// one into dst, src only read (0066 decision 2)
+			c.info.SpreadClones[e] = true
+		} else if !IsCopy(elem) {
 			c.errorf(a.Pos(), diag.Move, "append(dst, %s...) copies the elements, but %s is not copyable; append them one at a time (moving or cloning each)", exprStr(a), elem)
 		}
 	case u.Kind == Array && Identical(u.Elem, elem):

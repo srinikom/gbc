@@ -761,7 +761,11 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		elemT := types.Under(t).Elem
 		if e.Ellipsis.IsValid() {
 			dst := b.expr(e.Args[0])
-			return &Builtin{Name: "appendn", Args: []Operand{dst, b.readDeref(e.Args[1])}, Type: t}
+			src, cl := b.spreadSource(e)
+			if cl {
+				return &Builtin{Name: "appendnclone", Args: []Operand{dst, src}, Type: t}
+			}
+			return &Builtin{Name: "appendn", Args: []Operand{dst, src}, Type: t}
 		}
 		args := []Operand{b.expr(e.Args[0])}
 		for _, a := range e.Args[1:] {
@@ -950,4 +954,15 @@ func (b *builder) borrowTemp(e *ast.UnaryExpr, t *types.Type) Place {
 	tmp := b.temp(t, e.Pos())
 	b.assign(Place{Local: tmp}, &Use{Op: b.argTo(e.X, t)}, true, e.Pos())
 	return Place{Local: tmp}
+}
+
+// spreadSource lowers the source of append(dst, src...): for
+// append(dst, clone(src)...) of non-Copy elements, src itself, read, and
+// true (each element is cloned into dst, 0066 decision 2).
+func (b *builder) spreadSource(e *ast.CallExpr) (Operand, bool) {
+	if b.info.SpreadClones[e] {
+		cl := types.Unparen(e.Args[1]).(*ast.CallExpr)
+		return b.readDeref(cl.Args[0]), true
+	}
+	return b.readDeref(e.Args[1]), false
 }

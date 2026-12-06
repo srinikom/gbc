@@ -477,6 +477,10 @@ type Info struct {
 	// resize s in place up to its capacity (s = s[:hi], return s[:hi];
 	// docs/design/0066-translator-corpus-gaps-3.md decision 1).
 	Resizes map[*ast.SliceExpr]bool
+	// SpreadClones: append(dst, clone(src)...) of elements that are not
+	// Copy: each element of src is cloned into dst, src is only read
+	// (0066 decision 2).
+	SpreadClones map[*ast.CallExpr]bool
 }
 
 // MapIndex describes a map index expression m[k] (docs/design/0007-maps.md).

@@ -488,6 +488,7 @@ type AppendInPlace struct {
 	Place  Place
 	Elems  []Operand
 	Spread bool // append(p, src...): Elems is the one source (slice, view or string), read
+	Clone  bool // append(p, clone(src)...): each element of the source cloned (0066 decision 2)
 	P      token.Pos
 }
 
