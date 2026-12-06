@@ -11,7 +11,7 @@
 - T10 committed (map closure calls, goroutine-captured function parameters, //gbc:clone of two moves).
 - T9 committed (methods on defined function types).
 - T12 committed (function-pointer package-level variables, 0013 amendment).
-- Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then T11 (depends on T7).
+- Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then the M71 flatecore revert if cheap, then T11 (depends on T7 and T12; its corpus re-run gives T12's delta).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).
@@ -48,3 +48,7 @@
 ### Session: 2026-12-06, implementation (rebase, T4)
 - Rebased onto main c7c511bf (ROADMAP regenerated, docs/testing.md counts merged; full re-lowering unchanged); translate/types/borrow and driver fixture tests ok.
 - T4: library members; T6 follow-up fix (a guarded literal element inside a hoisted literal). TestStdDifferentialSyslog failed once in the full driver run and passed alone (flaky).
+
+### Session: 2026-12-06, implementation (T9, T12)
+- Rebased onto main c63696eb (only ROADMAP.md conflicts, regenerated). T9 committed (e4efe557). Plan change T12 recorded under the human's decision (7f4ce193; T11 now depends on T12). T12 committed (65de2284): function-pointer globals in the checker (Var.FnPtr), IR shared calls, translator mirror; nil function values rejected too (a missing initializer, nil, an omitted struct function field, a short array literal), found when GBC-syntax fixtures for `var f func()` turned green; translate/fail/func_global_call.go retired into run/fn_globals.go.
+- Coordinator's answers: writes past the rule (through the address, from a goroutine) are caught by existing errors (fixture fn_globals_addr.go); registries of function values stay rejected, //gbc:registry for them is a follow-up.
