@@ -1,0 +1,57 @@
+plan: M84-os-runtime-extras
+tasks:
+  - id: T1
+    description: "syscall: Getuid, Geteuid, Getgid, Getegid, Getppid, Getpagesize, Getgroups, Exit, Go's common Errno constants with Go's message table (1-133), Errno.Temporary/Timeout; os: Getuid, Geteuid, Getgid, Getegid, Getppid, Getpagesize, Getgroups (0068 decision 1)"
+    deps: []
+    acceptance:
+      - "the functions in stdlib/gosrc/syscall and stdlib/gosrc/os, externs in runtime/gbc_std.h taking and returning integers (Getgroups an owned slice); lowered; TestLoweredCurrent passes"
+      - "a differential test against Go: every new function's result, Errno.Error for 0-134, the constants' values, Temporary/Timeout"
+      - "make sanitize for the new test; docs (0014 syscall row)"
+    status: todo
+  - id: T2
+    description: "runtime/debug: Stack, PrintStack, ReadBuildInfo over a Go-format modinfo the driver embeds for programs importing runtime/debug, ParseBuildInfo and BuildInfo.String from Go's mod.go, SetMaxStack/SetMaxThreads/SetMemoryLimit/SetTraceback (recorded, no effect, Go's return values), ReadGCStats (no collection), FreeOSMemory (malloc_trim); WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0068 decision 5, 0064 table)"
+    deps: []
+    acceptance:
+      - "a differential test against Go in a module: ReadBuildInfo's Path, Main, GoVersion, the GOOS/GOARCH/-buildmode settings, ParseBuildInfo round trips of String, the Set* return values, ReadGCStats; Stack's first-line prefix"
+      - "a driver test: a program with a required module lists the dep with its version (and a replacement) in Go's format"
+      - "a fail fixture for the three rejected members with the by-design message"
+      - "programs not importing runtime/debug get no modinfo; make sanitize for the new tests; docs (0014 row, 0064 table, limitations)"
+    status: todo
+  - id: T3
+    description: "runtime/metrics: All, Read, Sample, Value, ValueKind, Description, Float64Histogram with /sched/goroutines:goroutines, /sched/gomaxprocs:threads, /gc/cycles/total:gc-cycles, /gc/gomemlimit:bytes; other names KindBad (0068 decision 6)"
+    deps: [T2]
+    acceptance:
+      - "a differential test against Go: the four metrics' kinds and values (goroutines while some run, gomaxprocs, gomemlimit after SetMemoryLimit; gc cycles compared only by kind: Go's collector may run), an unknown name's KindBad, Value accessors panicking as Go's for the wrong kind"
+      - "make sanitize for the new test; docs"
+    status: todo
+  - id: T4
+    description: "time/tzdata: Go's zoneinfo.zip embedded by the compiler, emitted as a C unit for programs importing time/tzdata; time reads it through copy-out externs with Go's zip reader (also ZONEINFO=<file>.zip); lookup order ZONEINFO, system directories, embedded (0068 decision 4)"
+    deps: []
+    acceptance:
+      - "a differential test against Go with time/tzdata imported and the system zoneinfo hidden (unshare -rm; skipped where unavailable): several zones' offsets and abbreviations over past and future instants, TZ=<zone> for Local; without the import both fail with Go's error"
+      - "a differential test with ZONEINFO pointing to Go's zoneinfo.zip and to an empty directory"
+      - "programs not importing time/tzdata link no zone data; make sanitize for the new tests; docs"
+    status: todo
+  - id: T5
+    description: "os/user from Go's pure-Go source (lookup_unix.go, listgroups_unix.go, lookup_stubs.go, lookup.go, user.go): Current, Lookup, LookupId, LookupGroup, LookupGroupId, User.GroupIds, the error types (0068 decision 2)"
+    deps: [T1]
+    acceptance:
+      - "lowered from Go's source with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go on this machine: Current, Lookup and LookupId of the current user and root, LookupGroup/LookupGroupId of root's group and the user's, GroupIds, unknown user/uid/group/gid errors"
+      - "make sanitize for the new test; docs"
+    status: todo
+  - id: T6
+    description: "log/syslog from Go's source: New, Dial (unix, unixgram, \"\" and tcp), Writer methods (Write, Close, Emerg ... Debug), priorities; connection over Unix-socket externs or net.Dial; NewLogger not provided (0068 decision 3)"
+    deps: [T1]
+    acceptance:
+      - "lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test: a Unix datagram listener in the test process receives the GBC and Go programs' messages (every severity method, Write, a tag, multi-line text), compared after normalizing timestamp, pid and hostname; Dial errors (bad priority, missing socket)"
+      - "make sanitize for the new test; docs"
+    status: todo
+  - id: T7
+    description: "Wrap-up: gocompat run fixture(s) over the new packages, make sanitize for the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts"
+    deps: [T1, T2, T3, T4, T5, T6]
+    acceptance:
+      - "a gocompat run fixture over the new packages (user lookup of root, debug knobs, metrics kinds, a tzdata zone)"
+      - "make stdcov refreshed; docs updated in the same commit"
+    status: todo
