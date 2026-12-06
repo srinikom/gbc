@@ -46,7 +46,16 @@ tasks:
       - "a differential test against Go decoding Go-produced streams of every level (stored, fixed, dynamic blocks, dictionaries, sync flushes) and corrupt/truncated input (CorruptInputError offsets, io.ErrUnexpectedEOF), Reset"
       - "a fuzz target decoding arbitrary input against Go's flate, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/compress/internal/flatecore (inflate.go, dict_decoder.go, input.go, errors.go: hand port of Go 1.26.2's inflate.go and dict_decoder.go, restructuring in the package comment) and compress/flate (inflate.go: Go's API, reader state behind a mutex, owned stream) lowered; after rebasing onto 4a7ab8e: go test ./stdlib/... ok (TestLoweredCurrent, run on the T4 tree: the compressor files and flate's writer also present)"
+      - "TestStdDifferentialFlateReader (internal/driver/stdlib_godiff_flate_test.go): Go-produced streams (empty, hello, zeros, text, random, runs at levels -2/0/1/6/9: stored, fixed, dynamic blocks; sync flushes; a dictionary) in reads of 1/7/4096/100000 and from a non-ByteReader source with trailing data, truncated and corrupted copies, hand-made streams (reserved block type, bad stored length, bad code lengths, distance too far), Reset through Resetter, the error types' messages: output equal to Go's (482 lines); go test ./internal/driver: ok"
+      - "FuzzFlate: go test -run '^$' -fuzz FuzzFlate -fuzztime 70s ./internal/driver: PASS (147340 execs); with GBC_SANITIZE=1, -fuzztime 180s: PASS (139688 execs)"
+      - "make sanitize RUN='TestStdDifferential(LZW|Bzip2|FlateReader|FlateWriter)|FuzzLZW|FuzzBzip2|FuzzFlate': ok (62.7s)"
+      - "gofmt -l, go vet ./..., genroadmap -check: clean; go test ./internal/translate: ok; flate's docs (0014 row, limitations, testing) land with T4's writer; full make check: coordinator, on merge"
+      - "commit: M71-compression-archives/T3 (this commit)"
   - id: T4
     description: "flatecore compressor (hand port of deflate.go, deflatefast.go, huffman_bit_writer.go, huffman_code.go, token.go; output into an owned buffer) and flate.Writer: NewWriter, NewWriterDict, Write, Flush, Close, Reset, every level"
     deps: [T3]
