@@ -1,0 +1,111 @@
+plan: M75-net-extras
+tasks:
+  - id: T1
+    description: "net/netip lowered from Go's source: Addr keeps a family tag and the zone as an owned string instead of unique.Handle (0069 decision 1); internal/bytealg calls replaced by strings"
+    deps: []
+    acceptance:
+      - "netip is Go 1.26.2's source with the edits recorded in its package comment, lowered by go run ./stdlib/lower; TestLoweredCurrent passes"
+      - "a differential test against Go: ParseAddr/ParseAddrPort/ParsePrefix (valid and invalid, zones, 4in6), AddrFrom4/16/Slice, the predicates, Compare/Less/==, map keys, Next/Prev, Prefix Masked/Contains/Overlaps, String/StringExpanded, Marshal/Unmarshal Text and Binary, AppendTo"
+      - "a fuzz target parsing arbitrary strings with ParseAddr, ParseAddrPort and ParsePrefix against Go, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T2
+    description: "net/textproto: Reader[a] owning a bufio.Reader[a] and Writer[a] owning a bufio.Writer[a] (0069 decision 2), MIMEHeader, CanonicalMIMEHeaderKey, TrimString, Error, ProtocolError, Pipeline, DotReader/DotWriter; bufio additions the port needs (Go's API)"
+    deps: []
+    acceptance:
+      - "textproto lowered from Go's source with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: ReadLine, ReadContinuedLine, ReadCodeLine, ReadResponse (multi-line, errors), ReadMIMEHeader (continuations, invalid keys, limits), ReadDotLines/ReadDotBytes/DotReader, Writer.PrintfLine/DotWriter, CanonicalMIMEHeaderKey, Pipeline sequencing across goroutines"
+      - "a fail fixture: a bufio.Reader used after it was handed to textproto.NewReader (use of moved value)"
+      - "a fuzz target reading MIME headers from arbitrary input against Go, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests; make tsan for the Pipeline test"
+    status: todo
+  - id: T3
+    description: "net/mail lowered from Go's source: ReadMessage (Message.Body owns the rest of the input, 0069 decision 3), Header.Get/Date/AddressList, ParseAddress, ParseAddressList, AddressParser, Address.String, ParseDate"
+    deps: [T2]
+    acceptance:
+      - "mail lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: messages with folded headers and bodies, addresses (quoted, encoded words, groups, comments, invalid), dates in every accepted layout and invalid ones"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T4
+    description: "mime/multipart: Reader[a] borrowing its source, NextPart/NextRawPart returning parts that own their bytes, Part (FormName, FileName, Header, Read, Close), ReadForm in memory with Go's limits and errors, Form/FileHeader.Open; Writer[a] borrowing its stream with buffered part writers (0069 decisions 3, 4)"
+    deps: [T2]
+    acceptance:
+      - "multipart lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: Writer output bytes equal to Go's (SetBoundary, fields, files, CreatePart headers, Close), Reader over Go-written and hand-written bodies (quoted-printable parts, preamble/epilogue, malformed boundaries, ErrMessageTooLarge), ReadForm values and files"
+      - "a fail fixture: the writer's stream used while a multipart.Writer still borrows it"
+      - "a fuzz target reading arbitrary multipart bodies against Go, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T5
+    description: "textproto.Conn and Dial (owning the connection, a buffered reader owning its source) and net/smtp (Client, Dial, NewClient, Hello, Mail, Rcpt, Data, Verify, Reset, Noop, Quit, Close, Extension, Auth with PlainAuth/CRAMMD5Auth, SendMail; no TLS)"
+    deps: [T2]
+    acceptance:
+      - "textproto.Conn and smtp lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: a loopback SMTP server in the program (scripted replies) driven by smtp.Client and SendMail, auth exchanges, error replies (textproto.Error), StartTLS reported unsupported"
+      - "make sanitize for the new tests; make tsan for the server test"
+    status: todo
+  - id: T6
+    description: "net/http additions used by the helper packages, in Go's shapes (0069 decision 5): Cookie, SetCookie, ParseCookie, ParseSetCookie, Request.Cookie/Cookies/AddCookie, Response.Cookies, CookieJar and Client.Jar, ReadRequest, ReadResponse, Request.Write, Response.Write, Request.WithContext/Clone, Request.MultipartReader/ParseMultipartForm/FormFile, MaxBytesReader, Flusher, RoundTripper with Client.Transport and a per-request Transport"
+    deps: [T4]
+    acceptance:
+      - "the additions are in stdlib/gosrc/net/http (Go's code where it lowers), lowered; TestLoweredCurrent passes; 0050 has an amendment listing them"
+      - "differential tests against Go: cookie parsing and formatting, ReadRequest/ReadResponse over raw bytes (valid and malformed), Request.Write/Response.Write bytes, a loopback server and client using cookies, a jar, a custom RoundTripper, multipart form uploads, MaxBytesReader"
+      - "make sanitize for the new tests; make tsan for the server tests"
+    status: todo
+  - id: T7
+    description: "net/http/httptest: ResponseRecorder (Header, Write, WriteString, WriteHeader, Flush, Result), NewRecorder, NewRequest/NewRequestWithContext, Server (NewServer, NewUnstartedServer, Start, Close, CloseClientConnections, Client, URL, Listener, Config); no TLS (0069 decision 6)"
+    deps: [T6]
+    acceptance:
+      - "httptest lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: handlers run against recorders (codes, headers, bodies, Result, trailers), NewRequest forms, a test server answering a client (several requests, concurrent clients), Close with idle and active clients"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+  - id: T8
+    description: "net/http/httputil: DumpRequest, DumpRequestOut, DumpResponse, NewChunkedReader/NewChunkedWriter (owning their stream), ReverseProxy (Rewrite, Director, ModifyResponse, ErrorHandler, Transport, buffered bodies), NewSingleHostReverseProxy, ProxyRequest.SetURL/SetXForwarded, BufferPool (0069 decision 7)"
+    deps: [T7]
+    acceptance:
+      - "httputil lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: dump bytes for requests and responses with and without bodies, chunked round trips and malformed chunks, a reverse proxy in front of a loopback backend (headers, X-Forwarded-For, hop-by-hop removal, ModifyResponse, ErrorHandler on a dead backend)"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+  - id: T9
+    description: "net/http/cookiejar lowered from Go's source (jar.go, punycode.go): New, Options, PublicSuffixList, Jar.Cookies/SetCookies; entries behind the jar's mutex; net/http/internal/ascii if Go's code needs it"
+    deps: [T1, T6]
+    acceptance:
+      - "cookiejar lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: Go's jar test cases (domains, paths, expiry, host-only, secure, IP hosts, punycode) and a client with a jar against a loopback server"
+      - "make sanitize for the new tests; make tsan with concurrent clients sharing a jar"
+    status: todo
+  - id: T10
+    description: "net/http/httptrace: ClientTrace, WithClientTrace (compose written per field instead of reflect), ContextClientTrace, the info types; GBC's client calls GetConn, GotConn, ConnectStart, ConnectDone, WroteHeaders, WroteRequest, GotFirstResponseByte (0069 decision 8)"
+    deps: [T6]
+    acceptance:
+      - "httptrace lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: the hooks GBC calls fire in Go's order for a loopback request (DNS/TLS hooks not printed), composition of two traces"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T11
+    description: "net/http/cgi: child side (Request, RequestFromMap, Serve) and Handler running a child process with os/exec (0069 decision 8)"
+    deps: [T6]
+    acceptance:
+      - "cgi lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: RequestFromMap over Go's test environments, a child program serving one request from its environment and stdin, a Handler running a child script behind a loopback server"
+      - "make sanitize for the new tests"
+    status: todo
+  - id: T12
+    description: "net/http/fcgi: Serve over a listener (one request in flight per connection), ProcessEnv, the record protocol (0069 decision 8)"
+    deps: [T11]
+    acceptance:
+      - "fcgi lowered with recorded edits; TestLoweredCurrent passes"
+      - "a differential test against Go: a FastCGI client in the program speaking the record protocol to fcgi.Serve on loopback (params, stdin, stdout, end request, keep-conn, abort)"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+  - id: T13
+    description: "Wrap-up: fail fixtures for 0069's rejected examples, gocompat fixtures (netip/textproto/mail, multipart, httptest/httputil), sanitize and tsan over the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]
+    acceptance:
+      - "the fail fixtures match their diagnostics; gocompat fixtures run equal to Go"
+      - "make sanitize and make tsan green for the new tests; make stdcov refreshed"
+      - "docs updated (limitations, gbc_vs_go §10, README, testing counts)"
+    status: todo

@@ -7,10 +7,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M73-math-big](plans/active/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic) _(2/6 tasks done; approved 2026-12-06)_
+- [M75-net-extras](plans/active/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi _(0/13 tasks done; approved 2026-12-06)_
 
 ## Queued
 
-- [M75-net-extras](plans/queued/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi
 - [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
 - [M79-reflection-driven-packages](plans/queued/M79-reflection-driven-packages.md): gob, rpc and reflection-driven testing. encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
