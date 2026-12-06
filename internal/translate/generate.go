@@ -280,6 +280,12 @@ var stdBoxed = map[string]bool{
 	"archive/zip.Reader":       true, // NewReader
 	"archive/zip.ReadCloser":   true, // OpenReader
 	"container/list.List":      true, // New (M74)
+	"runtime/debug.BuildInfo":  true, // ReadBuildInfo, ParseBuildInfo (M84)
+	"runtime/debug.Module":     true, // BuildInfo.Deps, Module.Replace
+	"runtime/debug.GCStats":    true, // ReadGCStats(&stats)
+	"os/user.User":             true, // Current, Lookup, LookupId (M84)
+	"os/user.Group":            true, // LookupGroup, LookupGroupId
+	"log/syslog.Writer":        true, // New, Dial (M84)
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

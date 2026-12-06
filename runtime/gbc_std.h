@@ -19,7 +19,11 @@
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <sys/un.h> /* log/syslog: Unix sockets (M84) */
 #include <sys/syscall.h> /* getrandom(2) for crypto/internal/sysrand (M72) */
+#ifdef __GLIBC__
+#include <malloc.h> /* malloc_trim for runtime/debug.FreeOSMemory (M84) */
+#endif
 
 /* ---- strings ---- */
 static int64_t gbc_std_strings_indexAt(const gbc_string *s, const gbc_string *sub, int64_t from) {
@@ -678,7 +682,6 @@ static int64_t gbc_std_syscall_sysGetgroups(gbc_sbview p) {
 }
 static inline void gbc_std_syscall_sysExit(int64_t code) { gbc_exit(code); }
 
-
 /* ---- os/signal (docs/design/0036-files-processes.md decision 7) ----
  * A notified signal's handler writes its number to a self-pipe (async-
  * signal-safe); a dispatcher goroutine (stdlib/_src/os/signal) reads it
@@ -842,6 +845,15 @@ static inline int64_t gbc_std_time_zoneRead(int64_t fd, gbc_sbview p) { return g
 static inline int64_t gbc_std_time_zoneClose(int64_t fd) { return gbc_std_os_sysClose(fd); }
 static inline gbc_string gbc_std_time_zoneGetenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
 static inline bool gbc_std_time_zoneHasenv(const gbc_string *key) { return gbc_std_os_sysHasenv(key); }
+/* time/tzdata's archive (M84 T4, docs/design/0068 decision 4): its
+ * length (0 when the program does not import time/tzdata), and a copy
+ * of p.len bytes from offset off (the number copied: 0 if out of range) */
+static inline int64_t gbc_std_time_tzdataLen(void) { return gbc_tzdata ? gbc_tzdata_len : 0; }
+static int64_t gbc_std_time_tzdataRead(int64_t off, gbc_sbview p) {
+	if (!gbc_tzdata || off < 0 || p.len < 0 || off > gbc_tzdata_len || p.len > gbc_tzdata_len - off) return 0;
+	if (p.len) memcpy(p.ptr, gbc_tzdata + off, (size_t)p.len);
+	return p.len;
+}
 /* internal/godebug (stdlib/_src/internal/godebug/env_gbc.go): $GODEBUG,
  * read once at start-up; an owned string */
 static inline gbc_string gbc_std_internal_godebug_getenv(const gbc_string *key) { return gbc_std_os_sysGetenv(key); }
@@ -886,6 +898,20 @@ static int64_t gbc_std_runtime_gomaxprocs(void) {
 	return n > 0 ? n : 1;
 }
 #endif
+
+/* ---- runtime/debug (M84 T2, docs/design/0068-os-runtime-extras.md
+ * decision 5) ---- */
+/* the build information main recorded (owned copy; "" if none) */
+static gbc_string gbc_std_runtime_debug_modinfo(void) {
+	const char *s = gbc_modinfo ? gbc_modinfo : "";
+	return gbc_str_from_bytes((const uint8_t *)s, (int64_t)strlen(s));
+}
+/* FreeOSMemory: give the C allocator's free heap pages back to the OS */
+static void gbc_std_runtime_debug_freeOSMemory(void) {
+#if defined(__GLIBC__) && !defined(GBC_ASAN) && !defined(__SANITIZE_ADDRESS__)
+	malloc_trim(0);
+#endif
+}
 
 /* ---- bufio ---- */
 static int64_t gbc_std_bufio_indexByte(gbc_sbview p, uint8_t c) {
@@ -1119,6 +1145,32 @@ static int64_t gbc_std_net_sysClose(int64_t fd) {
 	__atomic_sub_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
 	return r < 0 ? -errno : 0;
 }
+
+/* ---- log/syslog (M84 T6, docs/design/0068-os-runtime-extras.md
+ * decision 3): a Unix socket connected to a path, written whole ---- */
+static int64_t gbc_std_log_syslog_sysDialUnix(const gbc_string *path, bool stream) {
+	struct sockaddr_un sa;
+	memset(&sa, 0, sizeof sa);
+	sa.sun_family = AF_UNIX;
+	if (path->len <= 0 || path->len >= (int64_t)sizeof sa.sun_path) return -EINVAL;
+	memcpy(sa.sun_path, path->ptr, (size_t)path->len);
+	int fd = socket(AF_UNIX, (stream ? SOCK_STREAM : SOCK_DGRAM) | SOCK_CLOEXEC, 0);
+	if (fd < 0) return -errno;
+	int r;
+	GBC_NET_ENTER();
+	do r = connect(fd, (struct sockaddr *)&sa, (socklen_t)(sizeof sa.sun_family + path->len));
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	GBC_NET_EXIT();
+	if (r < 0) {
+		close(fd);
+		return -e;
+	}
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return fd;
+}
+static int64_t gbc_std_log_syslog_sysWrite(int64_t fd, gbc_sbview p) { return gbc_std_net_sysWrite(fd, p); }
+static inline int64_t gbc_std_log_syslog_sysClose(int64_t fd) { return gbc_std_net_sysClose(fd); }
 /* the local (or, with peer, remote) address: [port hi, port lo, ip...]
  * with a 4- or 16-byte IP, or [] on error */
 static gbc_sbytes gbc_std_net_sysAddr(int64_t fd, bool peer) {

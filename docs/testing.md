@@ -653,14 +653,14 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 104 programs in Go, 448 `// ERROR category "message"`
+* `testdata/fail/` — 105 programs in Go, 452 `// ERROR category "message"`
   annotations (M74 added `container_list` (a value read through an element used across a change of its list), `container_list_unknown` (an element whose list the function cannot name) and `container_ring` (a second pointer into a ring); M72 added `crypto_rand_int` (`rand.Int` without
   math/big), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)
   and `crypto_open_inplace` (`Open(ct[:0], ...)`); M89 added `assert_borrowed`, `assert_borrowed_copy` and
   `clone_guarded_return`, 4 annotations; M85 added `out_of_scope_packages` (ten packages rejected
   by design, blank imports included) and `out_of_scope_runtime`
-  (`runtime.SetFinalizer`, `AddCleanup`, `KeepAlive`), 13 annotations; recounted after merging M64 and M87, 2026-12-05:
+  (`runtime.SetFinalizer`, `AddCleanup`, `KeepAlive`), 13 annotations; M84 added `out_of_scope_debug` (`debug.WriteHeapDump`, `SetPanicOnFault`, `SetCrashOutput`, `CrashOptions`), 4 annotations; recounted after merging M64 and M87, 2026-12-05:
   `reflect_setters_alias` (M64 T2: two settable Values of one variable,
   a child and its parent, the target read, a slice shrunk under an
   element, a read-only Value while one is set); `nil_receivers` (M87:

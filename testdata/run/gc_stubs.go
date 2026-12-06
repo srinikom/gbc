@@ -5,7 +5,8 @@ package main
 // Calls Go programs make into the garbage collector and FIPS 140-3
 // mode, which GBC provides with their meaning in a program without a
 // tracing GC (M85, docs/design/0064-out-of-scope-packages.md decision
-// 4): runtime.GC and debug.FreeOSMemory return at once, the FIPS mode
+// 4): runtime.GC returns at once, debug.FreeOSMemory only trims
+// malloc's free memory (M84, 0068 decision 5), the FIPS mode
 // is off. Output equals go run's (GODEBUG unset).
 
 import (

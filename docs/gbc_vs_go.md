@@ -833,8 +833,12 @@ read is lent, a result is owned).
   `runtime.SetFinalizer`, `runtime.AddCleanup` and `runtime.KeepAlive`.
   `reflect.MakeFunc` and `unsafe.Pointer` arithmetic have no equivalent
   either. Stubs with Go's meaning in a program without a GC:
-  `runtime.GC()` and `runtime/debug.FreeOSMemory()` return at once,
-  `debug.SetGCPercent` returns -1 (collection disabled), and
+  `runtime.GC()` returns at once, `runtime/debug.FreeOSMemory()` only
+  trims malloc's free memory, `debug.SetGCPercent` returns -1
+  (collection disabled), `debug.Stack` has no call frames,
+  `debug.ReadBuildInfo` reports the build the driver recorded
+  (`-compiler=gbc`, no VCS settings), the other `debug.Set*` knobs are
+  recorded without effect, and
   `crypto/fips140` reports the mode off. docs/stdlib-coverage.md lists
   these packages apart from the missing ones.
 * `crypto` (M72, [0062](design/0062-crypto-primitives.md)): the hashes

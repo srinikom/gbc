@@ -153,3 +153,22 @@ change.
   `ReadBuildInfo`, `SetMemoryLimit`, `SetMaxStack`) and
   `runtime.ReadMemStats`: candidates for a later plan, not decided here.
 * A real `unique` equivalent (decision 5).
+
+## Amendment (2026-12-06, delegated): runtime/debug (M84)
+
+docs/design/0068-os-runtime-extras.md decision 5 decides the
+`runtime/debug` members this document left open (Unresolved
+questions): `Stack`, `PrintStack`, `ReadBuildInfo`, `ParseBuildInfo`,
+`SetMaxStack`, `SetMaxThreads`, `SetMemoryLimit`, `SetTraceback` and
+`ReadGCStats` are provided (with GBC's meaning), `FreeOSMemory` now
+calls `malloc_trim`, and four members join decision 3's table, with
+the same message shape:
+
+| member | WHY; ALTERNATIVE |
+|---|---|
+| `runtime/debug.CrashOptions` | it configures SetCrashOutput, which GBC does not provide; redirect the program's standard error |
+| `runtime/debug.SetCrashOutput` | it sends Go's crash reports with every goroutine's stack, and a GBC program prints only the panic value; redirect the program's standard error |
+| `runtime/debug.SetPanicOnFault` | it turns memory faults into recoverable panics, and GBC's safe code has none to recover; delete the call |
+| `runtime/debug.WriteHeapDump` | it writes the heap of Go's garbage collector in a format Go's tools read; inspect the native executable with a debugger or heap profiler |
+
+Fail fixture: `testdata/fail/out_of_scope_debug.go`.

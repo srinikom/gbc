@@ -544,10 +544,23 @@ items: [ROADMAP.md](../ROADMAP.md).
   `runtime/trace`, `net/http/pprof`, `plugin`, `unique`, `weak` and
   `testing/synctest` are rejected at the import (blank imports too),
   and `runtime.SetFinalizer`, `AddCleanup` and `KeepAlive` at the
-  call. `runtime.GC` and `runtime/debug.FreeOSMemory` return at once;
+  call. `runtime.GC` returns at once and
+  `runtime/debug.FreeOSMemory` only calls glibc's `malloc_trim`;
   `debug.SetGCPercent` ignores its argument and returns -1 where Go
-  returns the previous setting (100 by default); the rest of
-  `runtime/debug` is not provided yet. `crypto/fips140` reports the
+  returns the previous setting (100 by default). `runtime/debug`
+  (M84, docs/design/0068-os-runtime-extras.md): `Stack` and
+  `PrintStack` give `goroutine [running]:` and a line saying call
+  frames are not recorded (no goroutine number, no frames);
+  `ReadBuildInfo` records `-compiler=gbc` and `CGO_ENABLED=0`, no VCS
+  or `CGO_*FLAGS` settings, `GoVersion` "go1.26.2", and the main
+  module's version "(devel)" (Go derives one from VCS tags);
+  `SetMaxStack`, `SetMaxThreads`, `SetMemoryLimit` and `SetTraceback`
+  record their value and return the previous one without effect;
+  `ReadGCStats` reports no collection; `WriteHeapDump`,
+  `SetPanicOnFault`, `SetCrashOutput` and `CrashOptions` are rejected
+  by design. A program compiled with `gbc emit-c`/`CompileSource`
+  from one file outside `gbc build` has no build information
+  (`ReadBuildInfo` reports false). `crypto/fips140` reports the
   mode off (`Enabled`, `Enforced` false, `Version` "latest",
   `WithoutEnforcement` calls its function). `strings.Replacer`
   searches the old strings at each position in turn (no trie):

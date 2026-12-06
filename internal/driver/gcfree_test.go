@@ -49,6 +49,11 @@ func checkGCFree(t *testing.T, prog string) {
 		"spawn.h": true, "poll.h": true, "sys/wait.h": true,
 		// net (docs/design/0050-networking.md): TCP sockets
 		"sys/socket.h": true, "netinet/in.h": true,
+		// runtime/debug.FreeOSMemory (docs/design/0068 decision 5):
+		// glibc's malloc_trim, part of the C library's allocator
+		"malloc.h": true,
+		// log/syslog's Unix sockets (0068 decision 3)
+		"sys/un.h": true,
 		// user-space scheduler (docs/design/0017-scheduler.md): mmap'd
 		// goroutine stacks, futexes, the stack-overflow signal handler
 		"sched.h": true, "signal.h": true, "sys/mman.h": true, "sys/syscall.h": true, "linux/futex.h": true}
@@ -70,8 +75,8 @@ func checkGCFree(t *testing.T, prog string) {
 	// mappings, futexes and signals for the scheduler (0017; madvise for
 	// stack guard regions, M33 amendment), POSIX files,
 	// directories, the environment and process information (0036),
-	// TCP sockets (0050)
-	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|madvise|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|getppid|getuid|geteuid|getgid|getegid|getgroups|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|pipe2|fcntl|fcntl64|access|posix_spawn|posix_spawn_file_actions_[a-z0-9_]+|posix_spawnattr_[a-z_]+|sigfillset|waitpid|poll|execve|kill|pause|socket|bind|listen|accept4|connect|shutdown|setsockopt|getsockopt|getsockname|getpeername|send|__.*|_.*)$`)
+	// TCP sockets (0050), the process's identity and malloc_trim (0068)
+	allowedSyms := regexp.MustCompile(`^(malloc|calloc|realloc|free|memcpy|memmove|memset|memcmp|memchr|strlen|strchr|strtod|strtof|strtol|atoi|sqrt|pow|exp|log|log2|log10|floor|ceil|trunc|round|sin|cos|tan|asin|acos|atan|atan2|hypot|cbrt|snprintf|vsnprintf|fprintf|fputs|fwrite|fflush|exit|getenv|fmod|printf|puts|putchar|stdout|stderr|pthread_[a-z_]+|nanosleep|open|open64|read|write|close|unlink|clock_gettime|rand|mmap|mmap64|munmap|mprotect|madvise|syscall|sigaction|sigaltstack|sigemptyset|signal|sysconf|sched_yield|strtoull|rmdir|mkdir|rename|chdir|getcwd|lseek|lseek64|fsync|ftruncate|ftruncate64|truncate|truncate64|pread|pread64|pwrite|pwrite64|setenv|unsetenv|environ|getpid|getppid|getuid|geteuid|getgid|getegid|getgroups|malloc_trim|gethostname|readlink|stat|stat64|lstat|lstat64|fstat|fstat64|fstatat|fstatat64|opendir|fdopendir|readdir|readdir64|closedir|rewinddir|dirfd|dup|pipe2|fcntl|fcntl64|access|posix_spawn|posix_spawn_file_actions_[a-z0-9_]+|posix_spawnattr_[a-z_]+|sigfillset|waitpid|poll|execve|kill|pause|socket|bind|listen|accept4|connect|shutdown|setsockopt|getsockopt|getsockname|getpeername|send|__.*|_.*)$`)
 	for _, line := range strings.Split(string(nm), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {

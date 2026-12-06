@@ -79,6 +79,8 @@ type Result struct {
 
 	lines   func(token.Position) (string, int) // CompileOptions.Lines
 	goInput bool                               // CompileOptions.GoInput
+	modinfo string                             // the build information, for programs importing runtime/debug
+	tzdata  bool                               // the program imports time/tzdata
 }
 
 func (r *Result) OK() bool { return !r.Diags.HasErrors() }
@@ -138,6 +140,14 @@ func Compile(paths []string, o CompileOptions) *Result {
 	r.Timing["parse"] = time.Since(start)
 	if diags.HasErrors() {
 		return r
+	}
+	for _, p := range pkgs {
+		if p.Path == "runtime/debug" && p.Std {
+			r.modinfo = l.ModInfo() // debug.ReadBuildInfo (docs/design/0068 decision 5)
+		}
+		if p.Path == "time/tzdata" && p.Std {
+			r.tzdata = true
+		}
 	}
 	return compilePackages(r, pkgs, l.Missing)
 }
@@ -267,6 +277,8 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 		fset := r.Fset
 		r.Prog.Lines = func(p token.Pos) (string, int) { return lines(fset.Position(p)) }
 		r.Prog.GoNames = r.goInput
+		r.Prog.ModInfo = r.modinfo
+		r.Prog.TZData = r.tzdata
 		r.Out = codegen.Generate(r.Prog)
 		r.C = r.Out.C
 	})

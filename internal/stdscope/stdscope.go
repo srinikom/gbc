@@ -43,6 +43,11 @@ var Members = []Entry{
 	{Path: "runtime", Name: "AddCleanup", Why: "GBC frees a value when its owner goes away, with no garbage collector to run cleanups", Alt: "put the cleanup in a method (Close) and defer it"},
 	{Path: "runtime", Name: "KeepAlive", Why: "a value lives until its owner's scope ends, so there is nothing to keep alive", Alt: "delete the call"},
 	{Path: "runtime", Name: "SetFinalizer", Why: "GBC frees a value when its owner goes away, with no garbage collector to run finalizers", Alt: "put the cleanup in a method (Close) and defer it"},
+	// runtime/debug (docs/design/0068-os-runtime-extras.md decision 5)
+	{Path: "runtime/debug", Name: "CrashOptions", Why: "it configures SetCrashOutput, which GBC does not provide", Alt: "redirect the program's standard error"},
+	{Path: "runtime/debug", Name: "SetCrashOutput", Why: "it sends Go's crash reports with every goroutine's stack, and a GBC program prints only the panic value", Alt: "redirect the program's standard error"},
+	{Path: "runtime/debug", Name: "SetPanicOnFault", Why: "it turns memory faults into recoverable panics, and GBC's safe code has none to recover", Alt: "delete the call"},
+	{Path: "runtime/debug", Name: "WriteHeapDump", Why: "it writes the heap of Go's garbage collector in a format Go's tools read", Alt: "inspect the native executable with a debugger or heap profiler"},
 }
 
 // Package returns the diagnostic for an import of path, or "" if path is

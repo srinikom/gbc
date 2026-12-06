@@ -278,6 +278,12 @@ func Generate(prog *ir.Program) *Output {
 	g.drainTypes()
 	if prog.Main != nil {
 		g.body.WriteString("\nint main(int argc, char **argv) {\n\tgbc_argc = argc;\n\tgbc_argv = argv;\n\tgbc_init();\n")
+		if prog.ModInfo != "" { // runtime/debug.ReadBuildInfo (docs/design/0068 decision 5)
+			fmt.Fprintf(&g.body, "\tgbc_modinfo = %s;\n", cString(prog.ModInfo))
+		}
+		if prog.TZData { // time/tzdata (docs/design/0068 decision 4)
+			g.body.WriteString(tzdataMain())
+		}
 		if dropGlobals {
 			g.body.WriteString("\tgbc_globals_drop = gbc_drop_globals_fn;\n")
 		}
@@ -512,6 +518,10 @@ func Generate(prog *ir.Program) *Output {
 			name := unitName(k, part)
 			out.Units = append(out.Units, Unit{Name: name, Src: resetLines(unitHeader(k.pkg, body)+body, name), Std: k.pkg != nil && k.pkg.Std})
 		}
+	}
+	if prog.TZData {
+		out.Units = append(out.Units, Unit{Name: TZDataUnit, Src: tzdataC(), Std: true})
+		all.WriteString(tzdataC())
 	}
 	// the helpers of composite types and generic type instances, one
 	// file each (docs/design/0041 decision 4), compiled in batches split

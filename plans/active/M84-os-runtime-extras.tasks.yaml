@@ -25,7 +25,18 @@ tasks:
       - "a driver test: a program with a required module lists the dep with its version (and a replacement) in Go's format"
       - "a fail fixture for the three rejected members with the by-design message"
       - "programs not importing runtime/debug get no modinfo; make sanitize for the new tests; docs (0014 row, 0064 table, limitations)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/runtime/debug: debug.go (Stack/PrintStack: 'goroutine [running]:' and a line saying frames are not recorded; SetMaxStack/SetMaxThreads/SetMemoryLimit/SetTraceback recorded under a mutex with Go's defaults and return values; SetGCPercent -1; GCStats/ReadGCStats with no collection; FreeOSMemory -> malloc_trim(0) under glibc, not under ASan), mod.go (Go's ReadBuildInfo/ParseBuildInfo/String/Module/BuildSetting, adapted), extern_gbc.go (modinfo, freeOSMemory); lowered (go run ./stdlib/lower runtime/debug)"
+      - "driver: internal/frontend/modinfo.go Loader.ModInfo builds Go's modinfo text (path, main mod (devel), deps sorted with go.sum hashes, replacements, -buildmode=exe -compiler=gbc CGO_ENABLED=0 GOARCH GOOS); driver records it only when runtime/debug is loaded; codegen sets gbc_modinfo in main"
+      - "TestStdDifferentialDebug (internal/driver/stdlib_godiff_debug_test.go, module with a replaced dep): ReadBuildInfo Path/Main/Deps/GoVersion/settings, String/ParseBuildInfo round trip and malformed inputs, Set* returns, ReadGCStats shape, Stack prefix: ok; TestStdDifferentialDebugDeps (a required module from the module cache with go.sum, Go's dep line and hash): ok; TestModinfoOnlyWithDebug: ok"
+      - "testdata/fail/out_of_scope_debug.go (WriteHeapDump, SetPanicOnFault, SetCrashOutput, CrashOptions; internal/stdscope entries; 0064 amendment): TestFailFixtures ok; go test ./internal/stdscope ok"
+      - "go test ./internal/driver -run 'TestRunFixtures/(gc_stubs|gc_percent)|TestNoGCDependencies|TestGoCompat/gc_': ok (83.9s); make sanitize RUN='TestStdDifferentialDebug|TestRunFixtures/gc_': ok (67.0s)"
+      - "gofmt, go vet ./...: clean; go test ./internal/frontend ./internal/codegen ./internal/translate ./internal/stdscope ./internal/ir ./runtime: ok (translate with -timeout 60m: 870s, TestLoweredCurrent included)"
+      - "docs: 0014 runtime/debug row, 0064 amendment (rejected members), limitations.md runtime/debug; full make check: coordinator, on merge"
+      - "commit: M84-os-runtime-extras/T2 (this commit)"
   - id: T3
     description: "runtime/metrics: All, Read, Sample, Value, ValueKind, Description, Float64Histogram with /sched/goroutines:goroutines, /sched/gomaxprocs:threads, /gc/cycles/total:gc-cycles, /gc/gomemlimit:bytes; other names KindBad (0068 decision 6)"
     deps: [T2]

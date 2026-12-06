@@ -686,7 +686,14 @@ type Program struct {
 	// run-time type names use Go's spelling of inferred types
 	// (types.GoSourceName, docs/design/0024-go-compat-gaps.md).
 	GoNames bool
-	Main    *Func
+	// ModInfo is the build information runtime/debug.ReadBuildInfo
+	// parses (Go's modinfo text), set by the driver for programs that
+	// import runtime/debug; "" otherwise (docs/design/0068 decision 5).
+	ModInfo string
+	// TZData: the program imports time/tzdata; the code generator links
+	// in the time-zone database (docs/design/0068 decision 4).
+	TZData bool
+	Main   *Func
 	// Inits are the packages' initialization functions in order
 	// (docs/design/0013-packages.md); Globals the package-level variables
 	// in initialization order.

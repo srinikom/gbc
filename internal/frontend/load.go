@@ -60,8 +60,9 @@ type Loader struct {
 	Missing map[string]string
 
 	modPath, modRoot string
-	modRequires      bool           // go.mod requires modules: resolved with gomod (M50 T1)
-	state            map[string]int // 1 loading, 2 loaded
+	modRequires      bool                     // go.mod requires modules: resolved with gomod (M50 T1)
+	depMods          map[string]*gomod.Module // the module of each loaded package of a required module
+	state            map[string]int           // 1 loading, 2 loaded
 	byPath           map[string]*LoadedPackage
 	order            []*LoadedPackage
 	stack            []string
@@ -306,6 +307,12 @@ func (l *Loader) load(importer *LoadedPackage, path string, pos token.Pos) {
 				return
 			}
 			dir = dp.Dir
+			if dp.Module != nil {
+				if l.depMods == nil {
+					l.depMods = map[string]*gomod.Module{}
+				}
+				l.depMods[path] = dp.Module
+			}
 		default:
 			l.Missing[path] = fmt.Sprintf("cannot find package %q: it is neither in module %s nor a GBC standard-library package (go.mod requires no module)", path, l.modPath)
 			l.state[path] = 2

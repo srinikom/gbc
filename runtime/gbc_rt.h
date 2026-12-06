@@ -178,6 +178,13 @@ static void gbc_flush(void) { fflush(stdout); }
  * that were opened and never closed. */
 static int gbc_argc;
 static char **gbc_argv;
+/* runtime/debug.ReadBuildInfo's text, and time/tzdata's zip archive and
+ * its length, set by main in programs that import those packages
+ * (docs/design/0068-os-runtime-extras.md decisions 4 and 5); written
+ * "char const" so that the runtime split keeps one shared variable */
+static char const *gbc_modinfo;
+static uint8_t const *gbc_tzdata;
+static int64_t gbc_tzdata_len;
 static int64_t gbc_fds_open;
 
 /* Owned []byte and view[byte] arguments/results of externs: the same
