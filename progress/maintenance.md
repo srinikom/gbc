@@ -241,3 +241,7 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-05: TestTranslateInputsAsGo compares exit status (found merging M68 T9)
 - M68 T9's translate input `struct_offsets.go` ends in a deliberate out-of-range index (bounds checks through rewritten offset fields must panic where Go does), so it exits 2 under both Go and GBC; `TestTranslateRun` compares exit codes, but `TestTranslateInputsAsGo` (internal/gosrc) required exit 0 and used `go run`, which reports 1 for any failure. The test now builds the Go program with `go build` and requires stdout and exit status to equal Go's (a signal or a failure to start still fails it). Regression: the `struct_offsets.go` subtest itself (exit 2 on both sides).
+
+### 2026-12-05: merged Wave 1 (M86, M88, M65) — two test failures in the full check
+- M88's shortest float formatting tested for a power of two with libm's `frexp`, a dynamic symbol `TestNoGCDependencies` does not allow (std_math, std_strconv, std_sort failed): the runtime now tests the zero mantissa bits. Regression: `TestNoGCDependencies` itself; float32/complex64/strconv/fmt differential tests and sanitize on the float fixtures re-run green.
+- M65's `empty_slices` run fixture called `append(s)` with no values, which `go vet` rejects (`TestGoStillBuilds`): it appends an empty variadic slice instead (same output).

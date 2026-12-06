@@ -61,8 +61,9 @@ func main() {
 	fmt.Println("variadic", variadic() == nil, variadic(1) == nil)
 
 	// append: nothing keeps nil/empty, elements grow from either
-	a1 := append(none())
-	a2 := append(empty())
+	var nothing []int // append of no values (go vet rejects a literal append(s))
+	a1 := append(none(), nothing...)
+	a2 := append(empty(), nothing...)
 	fmt.Println("append nothing", a1 == nil, a2 == nil)
 	a3 := append(none(), none()...)
 	a4 := append(empty(), empty()...)

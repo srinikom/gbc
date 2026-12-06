@@ -927,8 +927,11 @@ static bool gbc_float_tie(double a, int prec) {
  * and 2^-25 (bits 64), where Go keeps the even digit. */
 static int gbc_float_digits(char *out, size_t size, double a, int bits) {
 	int maxp = bits == 32 ? 9 : 17;
-	int ex;
-	bool pow2 = a > 0 && frexp(a, &ex) == 0.5 && (bits == 32 ? a >= 0x1p-126 : a >= 0x1p-1022);
+	/* a normal power of two: zero mantissa bits (no libm frexp: the
+	 * program links only the symbols TestNoGCDependencies allows) */
+	uint64_t abits;
+	memcpy(&abits, &a, sizeof abits);
+	bool pow2 = a > 0 && (abits & 0xFFFFFFFFFFFFFull) == 0 && (bits == 32 ? a >= 0x1p-126 : a >= 0x1p-1022);
 	bool evenTie = a == (bits == 32 ? 0x1p-54 : 0x1p-25);
 	for (int prec = 1; prec <= maxp; prec++) {
 		snprintf(out, size, "%.*e", prec - 1, a);
