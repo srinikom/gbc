@@ -60,7 +60,17 @@ func (t *translator) planGlobals() {
 			continue
 		}
 		for _, id := range ids {
-			if t.useEffect(id)&(effMut|effLocal|effReassign) != 0 || t.isAddrOf(id) {
+			if t.closureCall(id) {
+				continue // a call of a stored function value reads v
+			}
+			eff := t.useEffect(id)
+			if eff&(effLocal|effReassign) == 0 && !t.isAddrOf(id) && hasFuncType(v.Type(), map[types.Type]bool{}) {
+				// f := ops[k]; f(x): the exclusive access a call of a
+				// stored closure needs is not a write of v; GBC rejects
+				// v's function type itself (0013, 0063 decision 5)
+				continue
+			}
+			if eff&(effMut|effLocal|effReassign) != 0 || t.isAddrOf(id) {
 				if len(writes[v]) == 0 {
 					order = append(order, v)
 				}
@@ -602,4 +612,61 @@ func (t *translator) ensureImport(f *ast.File, path string) {
 		return
 	}
 	t.insertAt(f.Name.End(), "\n\nimport "+quote(path)+"\n")
+}
+
+// closureCall reports whether id roots the callee of a call through an
+// element or field (ops[k](x), t.cb(x)): the call needs exclusive
+// access to the closure (0004), but it does not write the package-level
+// variable (0063 decision 5), whose function type 0013 rejects on its
+// own.
+func (t *translator) closureCall(id *ast.Ident) bool {
+	var n ast.Node = id
+	proj := false
+	for {
+		switch q := t.parent[n].(type) {
+		case *ast.ParenExpr:
+			n = q
+			continue
+		case *ast.IndexExpr:
+			if q.X == n {
+				n, proj = q, true
+				continue
+			}
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[q]; q.X == n && sel != nil && sel.Kind() == types.FieldVal {
+				n, proj = q, true
+				continue
+			}
+		case *ast.CallExpr:
+			return proj && unparen(q.Fun) == n
+		}
+		return false
+	}
+}
+
+// hasFuncType reports whether values of ty hold a function value: a
+// function type, or a container or struct of one (0013's rule on
+// package-level variables).
+func hasFuncType(ty types.Type, seen map[types.Type]bool) bool {
+	if seen[ty] {
+		return false
+	}
+	seen[ty] = true
+	switch u := ty.Underlying().(type) {
+	case *types.Signature:
+		return true
+	case *types.Map:
+		return hasFuncType(u.Key(), seen) || hasFuncType(u.Elem(), seen)
+	case *types.Slice:
+		return hasFuncType(u.Elem(), seen)
+	case *types.Array:
+		return hasFuncType(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if hasFuncType(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }

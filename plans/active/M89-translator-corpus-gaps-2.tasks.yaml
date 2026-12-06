@@ -78,7 +78,14 @@ tasks:
     acceptance:
       - "translate fail fixture: a package-level map of function values called through ops[k](x) is rejected by the function-type rule, not 'modified after initialization'; a call through a field of a package-level struct likewise"
       - "run fixture (gocompat): an init that fills several variables and a function that reads one of them through an index and calls a method on the element still becomes their combined initializer (0043 decision 3)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/globals.go: a call of a function value stored in a package-level variable's element or field (ops[k](x), table[0](x), cfg.cmp(x); closureCall) is a read of the variable; for a variable whose type holds function values (hasFuncType), a use needing only exclusive access to an element (f := ops[k]; f(x)) is not a write either; GBC's 0013 rule then reports such a global with 'package-level variable ops has a function type (...)' instead of 'modified after initialization'. 0063 decision 5 text extended for the copied-out call (committed with T7)"
+      - "translate fail fixture testdata/translate/fail/func_global_call.go: a package-level map, slice and struct of function values called through ops[k](x), f := ops[k]; f(x), table[0](x) and cfg.cmp(x): each rejected by the function-type rule; the Masterminds/semver reproduction (scratch) likewise; internal/translate TestTranslateFail PASS"
+      - "run fixture testdata/run/global_call_read.go (gocompat, .out from go run): an init filling three package-level variables (a slice, a map built from it, a joined string) stays their combined initializer while functions index one and call a method on the element; TestRunFixtures/global_call_read, TestGoCompat/global_call_read PASS"
+      - "go test ./internal/types ./internal/borrow ./internal/translate -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs|TestTranslate' -count=1 ok (snapshot without T7); gofmt, go vet ok; full make check: coordinator, on merge"
   - id: T7
     description: "0063 decision 7: a Go defined function type type F func(...) becomes the owning closure type type F *func(...); literals, named functions and method values used as F become owning closures; GBC's checker accepts Go's assignability and conversion between *func(...) and a defined type with that underlying type; nil, comparisons with nil and zero values as for *func fields; calls of F values need exclusive access; methods on named function types rejected with a precise message"
     deps: []
