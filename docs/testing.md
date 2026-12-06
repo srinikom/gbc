@@ -438,6 +438,14 @@ README.md §Testing and `make help`. Fixture conventions:
   writers failing after 0-1000 bytes and a short writer; scanner over 8
   sources under three modes (tokens, text, positions, error messages
   and counts), Peek/Next, TokenString and Position.
+  `TestStdDifferentialMime` (T7, `stdlib_godiff_mime_test.go`):
+  TypeByExtension/ExtensionsByType over the built-in table and the
+  machine's MIME database (both programs read the same files),
+  AddExtensionType, ParseMediaType over 21 values (RFC 2231
+  continuations, duplicates, malformed input), FormatMediaType, Q/B
+  word encoding and decoding, quotedprintable Reader over 20 inputs
+  and four readers (lines past 4096 bytes included), Writer text and
+  binary modes and failing writers.
 * Compression and archives lowered from Go's source (M71,
   `internal/driver/stdlib_godiff_lzw_test.go`, ...):
   `TestStdDifferentialLZW` (T1): compress/lzw at both orders and every

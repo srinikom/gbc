@@ -78,6 +78,7 @@ programs (and the M14 translator) map onto them directly.
 | `encoding/base32`, `encoding/ascii85`, `encoding/pem` (M70) | Go 1.26.2's packages lowered from its source without `NewEncoder`/`NewDecoder` (stream wrappers returned as interfaces); `pem.Decode` copies its rest (docs/limitations.md) |
 | `encoding/csv` (M70) | Go 1.26.2's package lowered from its source: `Reader` and `Writer` are borrowing structs over the caller's `io.Reader`/`io.Writer` (`ref[io.Reader, a]`), buffering it themselves instead of holding a `bufio` value (docs/limitations.md) |
 | `text/tabwriter`, `text/scanner` (M70) | Go 1.26.2's packages lowered from its source: `tabwriter.Writer` borrows its output and returns output errors where Go recovers its internal panic (no `Init`); `scanner.Scanner` owns its source reader and has no `Error` callback (docs/limitations.md) |
+| `mime`, `mime/quotedprintable` (M70) | Go 1.26.2's packages lowered from its source: mime's extension tables are one mutex-guarded struct loaded on first use from the system's MIME database (as Go on unix); quotedprintable's `Reader`/`Writer` borrow the caller's stream, the `Reader` buffering it itself with its state behind a mutex (docs/limitations.md) |
 
 Everything else in these packages is rejected (`undefined: strings.Title`;
 `slices.Insert is not provided by GBC's package slices` for a package

@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr). Next: T7 (after rebasing onto main 4a7ab8e).
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main 4a7ab8e (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable). Next: T8.
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -32,6 +32,7 @@
 - 2026-12-05 (T5): the translator treats interface fields of //gbc:borrows structs as borrowing fields (ref[I, a]), only under the directive, so inference for other structs is unchanged.
 - 2026-12-06 (T6): tabwriter's internal panic/recover becomes an error field with early returns at the points Go's panic unwinds (keeping Go's n and leftover state, the pushed width included); Init is unsupported (NewWriter only).
 - 2026-12-06 (T6): scanner.Scanner owns its source and has no Error field (a func field taking *Scanner needs func specs for fields, 0048 unresolved); errors always go to stderr. The differential harness gains goDiffRunStderr to compare them.
+- 2026-12-06 (T7): mime's tables are one mutex-guarded struct loaded on first use (the plan's design); quotedprintable.Reader keeps its state behind a mutex because GBC's io.Reader.Read is shared (a mutating Read cannot implement io.Reader), with //gbc:locked helpers.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -43,6 +44,8 @@
 - (none)
 
 ## Bugs found, not fixed
+- Translator: passing a borrowed interface field (`r.r`, ref[io.Reader, a] in a //gbc:borrows struct) to an io.Reader parameter fails with "cannot borrow reference variable r.r: references to references are not supported" (it adds &); quotedprintable calls r.r.Read from a //gbc:locked method instead.
+- Translator: //gbc:take on a nested guarded field (`return r.s.rerr`, r.s behind //gbc:guards) is not honored ("cannot move out of r.s.rerr, which is behind a lock guard"); a method on the inner struct with //gbc:take works.
 - Translator: a field of a library borrowing struct type (*bufio.Reader, *bufio.Writer) in a Go-source //gbc:borrows struct is emitted without its lifetime ("field of borrowing type Reader must name its lifetimes"), and //gbc:lifetime cannot name the single lifetime; csv, quotedprintable buffer themselves instead.
 - Translator: under a //gbc:guards lock, a guarded field read inside a composite literal of the same type (return &digest{s: d.s}) is not rewritten through the guard ("d.s undefined (type ref[digest])"); worked around with a local (adler32 Clone).
 - Translator: an untyped nil argument for a view parameter (u.UnmarshalBinary(nil)) is not translated ("cannot use nil as view[uint8]"); limitations already list it for bytes.
@@ -62,3 +65,5 @@
 - Rebased onto main (d9efb41, then 3954531); T1-T4 verified there and merged by the coordinator (9c911ab).
 - T5: encoding/csv lowered with its own buffering; interface borrowing fields; TestStdDifferentialCSV, FuzzCSV 65 s, sanitize.
 - T6: text/tabwriter and text/scanner lowered (no translator change); TestStdDifferentialText (stdout and stderr), sanitize.
+- Rebased onto main 4a7ab8e (M72); T5-T6 verified at a9ee38b.
+- T7: mime and mime/quotedprintable lowered (no translator change); TestStdDifferentialMime, sanitize.

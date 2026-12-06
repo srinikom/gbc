@@ -741,6 +741,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   is no `Error` callback field (a function field cannot take a borrow
   of the scanner, docs/design/0048-func-type-directives.md): errors are
   always printed to standard error and counted in `ErrorCount`.
+  `mime` (T7): the extension tables are loaded on first use under one
+  mutex (Go: `sync.Map`s and a `sync.Once`), so concurrent lookups
+  serialize; no Windows registry or plan9 tables. `WordDecoder`'s
+  `CharsetReader` output is read whole before it is written (Go copies
+  it; the result and errors are the same).
+  `mime/quotedprintable` (T7): `Reader` and `Writer` borrow the
+  caller's reader and writer; the `Reader` buffers the reader itself
+  (bufio's 4096-byte `ReadSlice`, `ErrBufferFull` included) and
+  returns a read error once (Go's stays sticky; a later `Read` reads
+  again).
 * Compression and archives (M71, lowered from Go 1.26.2's source;
   edits listed in each package comment; reader and writer shapes in
   0015's amendment of 2026-12-05): the readers and writers keep their

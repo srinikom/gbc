@@ -98,7 +98,13 @@ tasks:
       - "lowered from Go's source with recorded edits"
       - "differential tests against Go: TypeByExtension/ExtensionsByType/AddExtensionType on the built-in table, ParseMediaType/FormatMediaType, WordEncoder/WordDecoder, quotedprintable Reader/Writer"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/mime and mime/quotedprintable are Go 1.26.2's source (unix file set) with the edits in their package comments: mime's tables (Go: three sync.Maps, a mutex and a sync.Once) are one //gbc:guards struct loaded on first use, the loaders its methods, no test hooks; comma-ok map reads as statements and ParseMediaType's pmap alias written out per map; bEncode encodes each part with EncodeToString (base64.NewEncoder is not provided; same text); CharsetReader output read whole; qDecode's result cloned. quotedprintable: Reader and Writer are //gbc:borrows; the Reader buffers the caller's reader itself (buffer.go: bufio.ReadSlice's behavior with 4096 bytes and ErrBufferFull) and keeps its state behind a mutex (io.Reader's Read is shared in GBC) with //gbc:locked helpers; read errors are returned once. No translator change. go test ./stdlib/... ok (TestLoweredCurrent, 630 s)"
+      - "TestStdDifferentialMime (internal/driver/stdlib_godiff_mime_test.go): output equal to Go's (187 lines): TypeByExtension over 28 extensions incl. the machine's MIME database, ExtensionsByType, AddExtensionType; ParseMediaType over 21 values and FormatMediaType; Q/B WordEncoder and WordDecoder Decode/DecodeHeader; quotedprintable Reader over 20 inputs x plain/one-byte readers, DataErrReader, TimeoutReader; Writer text/binary, chunked writes, failing writers. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential|TestNoGCDependencies' -timeout 90m ok (698 s)"
+      - "make sanitize RUN='TestStdDifferentialMime': ok. gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T8
     description: "hash/maphash (Go's purego implementation, seeds from math/rand/v2) and io/ioutil (io gains Go's Discard and NopCloser)"
     deps: [T1]

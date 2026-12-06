@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 87 of Go's 176 public packages (82 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1465 of 2394 (61%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 79.
+* Packages: GBC provides 89 of Go's 176 public packages (84 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1478 of 2407 (61%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 77.
 
 ## Lowered packages
 
@@ -65,6 +65,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `math/cmplx` | 27 / 27 | 100% | 0 / 0 | 0 |
 | `math/rand` | 37 / 39 | 95% | 4 / 4 | 0 |
 | `math/rand/v2` | 45 / 54 | 83% | 5 / 5 | 0 |
+| `mime` | 8 / 8 | 100% | 2 / 2 | 0 |
+| `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `net` | 44 / 205 | 21% | 12 / 36 | 8 |
 | `net/http` | 45 / 150 | 30% | 8 / 30 | 0 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
@@ -125,7 +127,7 @@ Members of provided packages:
 
 ## Not provided
 
-79 packages:
+77 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/gzip`, `compress/zlib`
@@ -143,7 +145,7 @@ Members of provided packages:
 * `io/ioutil`
 * `log/syslog`
 * `math/big`
-* `mime`, `mime/multipart`, `mime/quotedprintable`
+* `mime/multipart`
 * `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/mail`, `net/netip`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`, `net/textproto`
 * `os/user`
 * `runtime/metrics`
