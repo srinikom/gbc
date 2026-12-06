@@ -198,10 +198,15 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   is a pointer parameter of an unexported function, used only by calls,
   that every call passes `&x`, `new(T)` or such a field: it becomes
   `ref[T]`/`mut[T]` instead of a borrow of a nil-able box. A call passing
-  `nil` or another pointer keeps the nil-able form. A pointer receiver
-  compared with `nil` is rejected ("the receiver a is
-  compared with nil": Go calls a method on a nil pointer, GBC panics
-  borrowing it).
+  `nil` or another pointer keeps the nil-able form, since M87 a nil-able
+  reference `ref[T, nil]`/`mut[T, nil]` when the parameter itself is
+  compared with nil and points to a struct (0058 decision 4; callers
+  pass `&x`, references, `nil`, or `&p`/`mut(p)` for a box `p`), else
+  M37's `ref[*T]`. A pointer receiver compared with `nil` is a nil-able
+  receiver since M87 (0058 decision 2; before, it was rejected: "the
+  receiver a is compared with nil"); a box assigned to it (`t = t.next`)
+  is lent (`t = &t.next`), and GBC requires a nil test before every use
+  through it.
 * **Heap locals (M37).** `p := T{...}` / `var p T` whose address is
   returned (`return &p`) and otherwise only used through fields and
   methods → an owned box (`p := &T{...}`, `var p = new(T)`, `return

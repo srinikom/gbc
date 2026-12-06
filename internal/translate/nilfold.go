@@ -129,7 +129,7 @@ func (t *translator) genNilFolds(f *ast.File) {
 		}
 		if !t.nilFoldOperand(other) {
 			if id, ok := unparen(other).(*ast.Ident); ok {
-				if v, _ := t.info.Uses[id].(*types.Var); v != nil && t.isReceiver(v) {
+				if v, _ := t.info.Uses[id].(*types.Var); v != nil && t.isReceiver(v) && !t.nilable[v] {
 					if m, ok := t.borrowMode(v); ok && (m == mRef || m == mMut) {
 						t.errorf(b.Pos(), "the receiver %s is compared with nil: GBC borrows a method's receiver, which is never nil, and calling a method on a nil pointer panics in GBC where Go calls it", id.Name)
 					}

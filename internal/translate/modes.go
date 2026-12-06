@@ -149,6 +149,7 @@ func (t *translator) infer() {
 	}
 	t.fuzzLitModes()     // f.Fuzz's literals (fuzz.go)
 	t.parallelLitModes() // parallel subtests (parallel.go)
+	t.planNilable()      // nil-able receivers and parameters (nilrecv.go)
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
 	}

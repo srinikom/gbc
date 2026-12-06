@@ -335,7 +335,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   ranges, is two offsets into that array, 0052 decision 7, M68; a
   pointer field to a sibling field is rejected), not stored in containers; reference results; `&xs[i]`-or-`nil` results
   used as `r != nil`/`*r`), nil-able pointer fields and other nil-able
-  results are rejected (no option type), no pointer
+  results are rejected (a nil-able reference `ref[T, nil]` exists since
+  M87 but only for receivers, parameters and locals, 0058; the
+  translator infers it only for a pointer receiver or parameter that is
+  itself compared with nil, and only for a pointer to a struct), a
+  nil-able receiver or parameter used before its nil test (or after an
+  assignment, through a tested copy, in a closure created before the
+  test) is rejected ("t may be nil here") where Go would panic only when
+  it is nil, a nil `*T` converted to an interface is a nil interface
+  (Go: a non-nil interface holding a nil pointer, whose methods run with
+  a nil receiver; GBC panics calling them, 0058 decision 5), no pointer
   identity comparison, WaitGroups only in the `wg.Go` shapes of
   0016 (a local WaitGroup; `Add` counting exactly the goroutines that
   follow; `Done` deferred, last, or in a deferred literal; M61), `f(g())` when `f`'s variadic parameter must

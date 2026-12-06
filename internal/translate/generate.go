@@ -36,6 +36,7 @@ func (t *translator) generate() []*rendered {
 		t.genFuncAliases(f)
 		t.genBorrowStructs(f)
 		t.genNilFolds(f)
+		t.genNilAssigns(f)
 		t.genRefFuncs(f)
 		t.genCtors(f)
 		t.genCloser(f)
@@ -356,6 +357,9 @@ func (t *translator) genSignatures(f *ast.File) {
 			}
 			if ok && m != mOwned {
 				text := t.paramType(m, ty)
+				if len(fl.Names) > 0 && t.nilable[t.info.Defs[fl.Names[0]].(*types.Var)] {
+					text = nilableType(text) // 0058 decision 2
+				}
 				if _, ptr := ty.(*types.Pointer); !ptr && m == mRef {
 					// a Go value receiver: in the value's method set for
 					// fmt's String and Error (types.Func.GoValue)
@@ -416,6 +420,9 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			}
 			t.elideLifes = !t.lifeStructParams[v]
 			pt := t.paramType(m, ty)
+			if t.nilable[v] {
+				pt = nilableType(pt) // 0058 decision 4
+			}
 			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
 			} else if m == mRef && t.syncIfaces[v] && strings.HasSuffix(pt, "]") {
@@ -676,8 +683,9 @@ func (t *translator) genCall(call *ast.CallExpr) {
 		}
 		if ms[i] != mOwned {
 			t.tparamArg = t.typeParamParam(call, i) || t.ifaceParam(call, i)
+			t.nilArg = t.nilableParam(call, i)
 			t.adaptArg(a, ms[i])
-			t.tparamArg = false
+			t.tparamArg, t.nilArg = false, false
 		}
 	}
 }
@@ -759,6 +767,9 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 			t.wrapNode(a, pre, post+"[:]", lvAdapt)
 		}
 	case mRef, mMut:
+		if t.nilArg && t.adaptNilArg(a, m) {
+			return // a nil-able parameter (nilrecv.go)
+		}
 		pre := "&"
 		if m == mMut {
 			pre = "mut("

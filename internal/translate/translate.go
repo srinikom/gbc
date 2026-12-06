@@ -402,7 +402,12 @@ type translator struct {
 	uses     map[*types.Var][]*ast.Ident
 	funcs    map[*types.Func]*ast.FuncDecl
 	neverNil map[*types.Var]bool // pointer parameters no call passes nil (nilfold.go)
-	funcList []*types.Func       // the keys of funcs in source order
+	// nilable: receivers and parameters lowered to ref[T, nil] /
+	// mut[T, nil] (nilrecv.go, 0058); nilArg: the argument adaptArg is
+	// adapting is passed for one
+	nilable  map[*types.Var]bool
+	nilArg   bool
+	funcList []*types.Func // the keys of funcs in source order
 	// valueFuncs are the functions and methods used as function values
 	// (F, F[T], x.M not called): their parameters keep Go's owned modes,
 	// so the GBC signature still matches the func type (0029)

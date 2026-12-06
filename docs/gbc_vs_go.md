@@ -238,6 +238,33 @@ on back pointers (`Weak`), `//gbc:shared sync` for values that reach
 goroutines (`Arc<Mutex<T>>`; `0012-shared-ownership.md`). GBC never
 adds reference counting on its own.
 
+### Methods on nil pointers
+
+A method whose body compares its receiver with nil may be called on a
+nil pointer, as in Go (M87, `0058-nilable-receivers.md`): gbc lowers
+the receiver to a nil-able borrow `ref[T, nil]` (Rust's
+`Option<&T>`), and so a pointer parameter compared with nil, which
+callers may pass `&x`, a reference, a box or `nil`:
+
+```go
+func (t *Tree) Len() int {
+	if t == nil {
+		return 0
+	}
+	return 1 + t.left.Len() + t.right.Len()
+}
+```
+
+The test must come first: every field access, dereference or ordinary
+method call through such a receiver needs a nil test that holds there
+(`if t == nil { return }`, `t != nil && t.x`, a loop `for t != nil`),
+otherwise `t may be nil here`. A test of a copy says nothing about the
+original, and an assignment to the receiver undoes the test. Methods
+that do not test their receiver keep Go's nil-dereference panic, raised
+when the receiver is borrowed. A nil `*T` stored in an interface is still
+a nil interface in GBC (`var i I = p` with `p == nil` gives `i == nil`),
+so calling a method through it panics.
+
 ## 3. Aliasing is checked
 
 GBC enforces Rust's rule: any number of shared borrows, **or** one

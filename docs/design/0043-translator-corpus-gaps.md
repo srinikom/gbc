@@ -351,3 +351,12 @@ var ErrX = newErr()                        // package-level variable ErrX of int
   WaitGroups (decision 7): soundness decisions for the human.
 * Nil-able references (`Option<&T>`), for pointer fields that may be nil.
 * `x.(*T)` on an interface holding a `T` (decision 2) still succeeds.
+
+## Amendment (2026-12-05, delegated): nil receivers (M87)
+
+Decision 4's rejection of a pointer receiver compared with nil is
+replaced by a nil-able receiver (`ref[T, nil]`, design 0058, decided by
+the human 2026-12-05): the method runs on a nil pointer as in Go, and
+GBC checks that a nil test dominates every use through it. M37's
+nil-able parameters (`ref[*T]`) compared with nil themselves become
+`ref[T, nil]` too, so callers may pass `&x` and `nil`.

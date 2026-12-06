@@ -24,10 +24,15 @@ tasks:
       - "run fixtures (gocompat, output equals go run, leak check): fatih/color Equals, semver Equal (v == o), shlex Token.Equal, mapstructure WrappedErrors shapes; a nil-able method walking nil *T fields; method values of a nil pointer; label(&x) and label(nil) for a nil-compared parameter (testdata/translate/fail/nilarg.go's case moves to a run fixture)"
       - "fail fixtures (testdata/translate/fail or testdata/fail, Go syntax): a field read before the test, a test of a copy then a use of the receiver, an assignment to the receiver after the test, a closure and a goroutine using it untested, a nil-compared parameter dereferenced before its test"
       - "go test ./internal/translate and the driver fixture tests for the new fixtures pass; translate goldens reviewed; make sanitize for the run fixtures"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-05
-    evidence: []
+    evidence:
+      - "internal/translate/nilrecv.go (new): planNilable (pointer receivers and M37 parameters themselves compared with nil, pointing to a non-rc struct, outside lifeParams, become ref[T, nil]/mut[T, nil]), adaptNilArg (nil, &x and references pass as they are, a box p becomes &p / mut(p), other values are hoisted), genNilAssigns (t = o / t = t.next lend the box: t = &o); nilfold.go no longer rejects them; generate.go/modes.go/translate.go hooks only"
+      - "run fixture testdata/run/nil_receivers.go (gocompat: Color.Equals, Version.Equal, Token.Equal, Error.WrappedErrors, a tree walked through nil fields, Config defaults, method values of a nil pointer, a list walked by reassigning the receiver, describe(nil), describe(&c), describe(box)); .out from go run; TestRunFixtures/nil_receivers (user, threads) and TestGoCompat/nil_receivers PASS; make sanitize RUN='TestRunFixtures/nil_receivers$': ok (ASan/LSan/UBSan)"
+      - "fail fixture testdata/fail/nil_receivers.go (10 annotations: read before the test, a tested copy, assignment after the test, a closure clearing it, a closure and a goroutine created before the test, an ordinary method call after a non-returning test, the wrong branch, a parameter read before its test): TestFailFixtures/nil_receivers PASS. testdata/translate/fail/nilarg.go removed (its case runs in nil_receivers); nilrefs.go's receiver case removed"
+      - "go test ./internal/translate: ok after TestModes' M37 case was updated to ref[T, nil] (plus ref[*int], a field-only test keeping ref[*T], and a nil-able receiver case); no golden changed. go test ./stdlib/lower (TestLoweredCurrent): ok (428 s; regexp/syntax's copyTree is no longer inferred nil-able: only a receiver itself compared with nil is). go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat|TestPkgRunFixtures|TestPkgFailFixtures': ok (244 s). go test ./internal/gosrc: ok but TestGoStillBuilds/run/empty_slices.go (pre-existing on main, M65's fixture: go vet 'append with no values'; not M87's). gofmt, go vet ./internal/translate ok. Full make check: coordinator, on merge"
+      - "docs (same commit): 0016 nil-comparisons bullet, 0043 amendment, docs/limitations.md, docs/gbc_vs_go.md (Methods on nil pointers), docs/testing.md (run 180, fail 92 programs / 415 annotations)"
   - id: T3
     description: "Corpus re-run and docs: the ecosystem corpus (nil-reference class) with docs/ecosystem.md and ecosystem/manifest.txt updated; a brief stdlib survey of nil-receiver sites (go/ast, crypto/cipher shapes); 0058 implemented; 0016 and 0043 amended; docs/gbc-syntax.md, docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md"
     deps: [T2]
@@ -35,5 +40,7 @@ tasks:
       - "make ecosystem (or its TestEcosystem run) re-run and the manifest rewritten, the nil-reference class's change recorded in docs/ecosystem.md"
       - "stdlib survey recorded (sites translated, sites still rejected and why)"
       - "0058 Status: implemented; docs updated; roadmap check green"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-05
     evidence: []
