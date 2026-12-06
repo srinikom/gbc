@@ -1,7 +1,7 @@
 # Progress: M63-shared-waitgroup
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-05 under the human's delegation; design 0060 accepted (delegated). T1, T2 done (sync.CountingWaitGroup; translator for field, pointer and package-level WaitGroups). Rebased onto main 8c94cce (M90, M64, M87). Next: T3 (corpus re-run, final docs).
+- Plan approved 2026-12-05 under the human's delegation; design 0060 accepted (delegated). T1, T2, T3 done (sync.CountingWaitGroup; translator for field, pointer and package-level WaitGroups; corpus re-run: no package blocked:waitgroup). On main 8c94cce. All tasks done; next: close-out in a planning session (full make check: coordinator, on merge).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): a new type sync.CountingWaitGroup rather than a position-dependent second mode of sync.WaitGroup (0060 decision 1).
@@ -25,6 +25,7 @@
 - (none)
 
 ## Bugs found (not fixed)
+- Checker (found by the T3 corpus run, not M63 code): internal compiler error, nil pointer dereference in types.(*checker).conversion (internal/types/call.go:406) while checking a const declaration, during translation of github.com/oklog/ulid/v2/cmd/ulid (gbcCheck of the translated ulid package). Caught and reported as error[translate]; the manifest status (blocked:translate) is unchanged. Not reproduced in isolation.
 - Translator (pre-existing): `//gbc:clone` above `return errors.New(g.msg)` (or `return g.err`) where the field is guarded by a mutex (`g.mu.Lock(); defer g.mu.Unlock()`) is not applied: the error still says "cannot move out of g.msg, which is behind a lock guard ... add //gbc:clone above line N". Reproduced without WaitGroups (a plain mutex-guarded struct). Maintenance fix candidate.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -36,3 +37,4 @@
 - T1: sync.CountingWaitGroup (Kind CountWG; cwg.* builtins; gbc_cwg runtime); GBC-syntax run fixtures (pool behind arc, global, waiters, reuse, negative counter) and fail fixtures; sanitize/tsan/stress green.
 - Rebased onto main 8c94cce (M90/M64/M87): conflicts in ROADMAP.md (regenerated) and docs/testing.md (recounted: 46 run, 98 fail, 775 annotations).
 - T2: translator countingwg.go; gocompat fixtures counting_wg_pointer/fields; translate golden countingwg; five translate fail fixtures; sanitize/tsan green.
+- T3: corpus re-run; errgroup and semaphore tests move from waitgroup to translate (no package blocked:waitgroup); syncmap tests to reflect-setter (M64 drift); manifest and docs/ecosystem.md updated; re-run green.

@@ -41,4 +41,9 @@ tasks:
     acceptance:
       - "make ecosystem (or the corpus run with -update-ecosystem) re-run; where errgroup and the semaphore tests moved recorded"
       - "docs updated in the same commit; roadmap check green"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "corpus run GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' (57 packages, 28 modules): 4 status changes, all in x/sync: errgroup blocked:waitgroup -> blocked:translate (sync.Once, CancelCauseFunc field, Go/TryGo capturing f func() error, nil channel), tests waitgroup -> translate; semaphore tests waitgroup -> translate (notifyWaiters needs //gbc:locked mu); syncmap tests translate -> reflect-setter (M64 drift, not M63). No package is blocked:waitgroup any more. ecosystem/manifest.txt updated; docs/ecosystem.md section 'M63 re-run'. Re-run against the updated manifest: GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -> ok (156s)"
+      - "docs: 0060 (Status implemented, Implementation section), 0010, 0016, 0043 amendment, docs/limitations.md, docs/gbc_vs_go.md, docs/gbc-syntax.md, docs/testing.md updated in the T1/T2 commits with the code they describe (17212f8, c61a79f); docs/ecosystem.md and ecosystem/manifest.txt in the T3 commit; make roadmap-check green; full make check: coordinator, on merge"

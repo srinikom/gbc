@@ -89,10 +89,10 @@ github.com/google/shlex blocked:translate tests:blocked:translate
 github.com/cenkalti/backoff/v4 blocked:translate tests:blocked:translate
 
 # golang.org/x/sync v0.25.0
-golang.org/x/sync/errgroup blocked:waitgroup tests:blocked:waitgroup
-golang.org/x/sync/semaphore blocked:translate tests:blocked:waitgroup
+golang.org/x/sync/errgroup blocked:translate tests:blocked:translate
+golang.org/x/sync/semaphore blocked:translate tests:blocked:translate
 golang.org/x/sync/singleflight blocked:translate tests:blocked:translate
-golang.org/x/sync/syncmap blocked:translate tests:blocked:translate
+golang.org/x/sync/syncmap blocked:translate tests:blocked:reflect-setter
 
 # github.com/mitchellh/mapstructure v1.5.0
 github.com/mitchellh/mapstructure blocked:reflect-setter tests:blocked:reflect-setter

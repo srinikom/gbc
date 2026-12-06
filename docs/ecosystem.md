@@ -145,6 +145,35 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M63 re-run (shared WaitGroups, 2026-12-05)
+
+M63 added `sync.CountingWaitGroup` (0060): a WaitGroup that is a struct
+field, passed by pointer or declared at package level is translated to
+a counting WaitGroup shared through `arc`, whose goroutines may not
+borrow. Full corpus run (`GBC_ECOSYSTEM=1`), 57 packages in 28 modules;
+`ecosystem/manifest.txt` updated to it. No package is
+`blocked:waitgroup` any more (its own code or its tests):
+
+| Package | Before | After |
+|---|---|---|
+| `x/sync/errgroup` | `blocked:waitgroup`, tests `blocked:waitgroup` | `blocked:translate`, tests `blocked:translate` |
+| `x/sync/semaphore` tests | `tests:blocked:waitgroup` | `tests:blocked:translate` |
+| `x/sync/syncmap` tests | `tests:blocked:translate` | `tests:blocked:reflect-setter` (M64's kind; the manifest had not been rewritten for it) |
+
+`errgroup`'s `Group.wg` translates; what blocks it now: `sync.Once`
+(`errOnce`), `context.CancelCauseFunc` stored as a `*func(error)`
+field, `Go` and `TryGo` capturing `f func() error` in the goroutine (an
+owning closure cannot capture a borrowed function value: 0060
+decision 3, goroutines of a shared WaitGroup may not borrow; the M63
+gocompat fixture `counting_wg_fields.go` takes an owned `Task`
+interface instead) and a `nil` assigned to the `sem` channel. Its tests
+fail on those cascaded errors (`undefined: Group_Go`), on formatting an
+`arc[errgroup.Group]`, on `SetLimit` through a shared handle and on
+`atomic.AddInt32`. `semaphore`'s tests: `semaphore.go` needs
+`//gbc:locked mu` on `notifyWaiters`, and one test's `wg.Add(int(n))`
+is not directly before the goroutines it counts (a local WaitGroup,
+so 0010's scoped rule applies).
+
 ## M87 re-run (methods on nil pointers)
 
 Run of 2026-12-05 after M87 T2 (docs/design/0058: a pointer receiver
