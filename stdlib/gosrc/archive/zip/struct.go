@@ -17,8 +17,6 @@ for normal archives both fields will be the same. For files requiring
 the ZIP64 format the 32 bit fields will be 0xffffffff and the 64 bit
 fields must be used instead.
 
-[ZIP specification]: https://support.pkware.com/pkzip/appnote
-
 GBC standard library (M71): Go 1.26.2's source, lowered by go run
 ./stdlib/lower. Edits: NewReader reads the central directory and each
 entry's local header, compressed body and data descriptor into the
@@ -40,6 +38,8 @@ fs.FS of Reader.Open, AddFS, the FileHeader duplicate check and the
 FileInfo's String and Info are not provided. readBuf and writeBuf are
 cursors over owned bytes. Stored errors returned again go through
 dupErr.
+
+[ZIP specification]: https://support.pkware.com/pkzip/appnote
 */
 package zip
 

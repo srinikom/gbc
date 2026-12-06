@@ -256,3 +256,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-06: open — TestSchedNetExit fails under heavy load (not fixed)
 - `TestSchedNetExit` (user scheduler, GBC_MAXPROCS=1): main prints "main done 1000 tcp" but the program has not exited within the test's 30 s. Measured on 2026-12-06 at load average 30-90 (other agents' builds): 2/8 failures at 497c705 (before M90), 1/8 at M90's first commit, 0/8 at ee4b5eb and 8c94cce, 2/5 at 4a7ab8e; 0/8 at ab1f5e5 with load average 8. Pre-existing and load-dependent; whether the exit path can be starved (a real hang) or is only slow is not yet known. Next step: reproduce with `stress` at a fixed load and capture where the exiting thread waits.
+
+### 2026-12-06: gofmt on archive/zip's source (found in the M71 merge check)
+- `stdlib/gosrc/archive/zip/struct.go` had a doc-comment link definition before the GBC note, which gofmt moves to the end; `make fmt-check` failed on the merge. Formatted; the lowered output is unchanged. Regression: `make fmt-check` itself.
