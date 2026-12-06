@@ -1,7 +1,7 @@
 # Progress: M84-os-runtime-extras
 
 ## Current State  (rewritten each session)
-T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics) done. Next: T4 (time/tzdata); T4-T6 have uncommitted drafts in the worktree.
+T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata) done. Next: T5 (os/user); T4-T6 have uncommitted drafts in the worktree.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): runtime/debug: Stack/PrintStack honest text without frames; ReadBuildInfo from driver-embedded modinfo; Set* knobs recorded without effect, returning Go's values; WriteHeapDump, SetPanicOnFault, SetCrashOutput rejected by design (0064 table).
@@ -12,6 +12,7 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics) done. Next: T4 (time/t
 - 2026-12-06 (T1): syscall.Getgroups's extern fills a byte buffer of 4-byte ids (an extern cannot take mutview[int]).
 - 2026-12-06 (T2): ReadBuildInfo's main module version is "(devel)" (no VCS stamping); dir replacements get "(devel)" as Go's do; CrashOptions is rejected with SetCrashOutput (it only configures it).
 - 2026-12-06 (T3): /sched/goroutines:goroutines is NumGoroutine (Go's also counts its runtime's goroutines); compared as >= in the differential test.
+- 2026-12-06 (T4): import _ "time/tzdata" is accepted like _ "embed" (the package has no code; other blank imports stay unsupported).
 - 2026-12-06 (T2): build information is recorded only for programs that load runtime/debug (no cost elsewhere).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -28,3 +29,4 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics) done. Next: T4 (time/t
 - 2026-12-06: T1 syscall/os process identity calls, Exit, Errno table (commit 415aa75).
 - 2026-12-06: T2 runtime/debug (driver modinfo, Stack, Set*, ReadGCStats, rejected members; 0064 amendment).
 - 2026-12-06: T3 runtime/metrics (four metrics, differential test).
+- 2026-12-06: T4 time/tzdata (embedded zip, ZONEINFO zip archives, hidden-zoneinfo differential tests).

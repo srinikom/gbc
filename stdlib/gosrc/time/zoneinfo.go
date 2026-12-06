@@ -549,9 +549,10 @@ var errBadData = errors.New("malformed time zone information")
 // "Local", LoadLocation returns Local. Otherwise, the name is taken to be
 // a location name corresponding to a file in the IANA Time Zone database,
 // such as "America/New_York", looked for in the directory named by the
-// ZONEINFO environment variable, then in the system's standard
-// locations. (Go also reads zip files and its own copy of the database;
-// GBC does not.)
+// ZONEINFO environment variable (a directory or a zip archive), then
+// in the system's standard locations, then in the copy of the database
+// linked in by importing time/tzdata. (Go also looks in its GOROOT's
+// zoneinfo.zip; GBC does not.)
 func LoadLocation(name string) (Location, error) {
 	if name == "" || name == "UTC" {
 		return UTC, nil
@@ -567,16 +568,12 @@ func LoadLocation(name string) (Location, error) {
 	var firstErr error
 	zKey := "ZONEINFO"
 	if dir := zoneGetenv(zKey); dir != "" {
-		path := dir + "/" + name
-		data, errno := readZoneFile(path)
-		if errno == 0 {
-			d, err := parseTZData(name, data)
-			if err == nil {
-				return intern(d), nil
-			}
+		d, err := loadLocation(name, dir)
+		if err == nil {
+			return intern(d), nil
+		}
+		if !isNotFound(err) {
 			firstErr = err
-		} else if errno != eNOENT {
-			firstErr = errnoError(errno)
 		}
 	}
 	d, err := loadPlatform(name)
@@ -622,6 +619,14 @@ func loadPlatform(name string) (locData, error) {
 			firstErr = err
 		}
 	}
+	// the archive time/tzdata links in (docs/design/0068 decision 4)
+	d, err := loadEmbedded(name)
+	if err == nil {
+		return d, nil
+	}
+	if firstErr == nil && !isNotFound(err) {
+		firstErr = err
+	}
 	if firstErr != nil {
 		return locData{}, firstErr
 	}
@@ -633,8 +638,13 @@ var notFound = errors.New("no such file or directory")
 
 func isNotFound(err error) bool { return errors.Is(err, notFound) }
 
-// loadLocation reads name from the directory dir ("" for a path).
+// loadLocation reads name from the directory dir ("" for a path), or
+// from the zip archive dir if its name ends in ".zip" (Go's
+// loadTzinfoFromDirOrZip).
 func loadLocation(name string, dir string) (locData, error) {
+	if len(dir) > 4 && dir[len(dir)-4:] == ".zip" {
+		return loadZipLocation(name, dir)
+	}
 	path := name
 	if dir != "" {
 		path = dir + "/" + name

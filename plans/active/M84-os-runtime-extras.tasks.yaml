@@ -60,7 +60,17 @@ tasks:
       - "a differential test against Go with time/tzdata imported and the system zoneinfo hidden (unshare -rm; skipped where unavailable): several zones' offsets and abbreviations over past and future instants, TZ=<zone> for Local; without the import both fail with Go's error"
       - "a differential test with ZONEINFO pointing to Go's zoneinfo.zip and to an empty directory"
       - "programs not importing time/tzdata link no zone data; make sanitize for the new tests; docs"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/tzdata (Go 1.26.2's lib/time/zoneinfo.zip, go:embed) and internal/codegen/tzdata.go (a C unit gbc/tzdata/zoneinfo.c with the archive, emitted only when time/tzdata is loaded; main sets gbc_tzdata/gbc_tzdata_len) landed with T2's commit; runtime/gbc_std.h tzdataLen/tzdataRead copy out of it"
+      - "stdlib/gosrc/time/zip.go (Go's loadTzinfoFromZip over a byte slice or the embedded archive, Go's errors), zoneinfo.go (ZONEINFO through loadLocation, which reads a .zip; the embedded archive after the system dirs), extern_gbc.go; stdlib/gosrc/time/tzdata (doc only); lowered; internal/types/pkg.go accepts import _ \"time/tzdata\" as it does _ \"embed\""
+      - "TestStdDifferentialTZData (internal/driver/stdlib_godiff_tzdata_test.go; system zone dirs hidden by unshare -rm and tmpfs, GOROOT=/nonexistent, TZ=Asia/Kolkata): embedded (11 names incl. unknown and ../etc/passwd, 7 instants each, DST-gap dates, Local) and none (Go's errors): ok; TestStdDifferentialZoneinfoZip: zip, missing, emptydir, zip-hidden, corrupt: ok (15.2s)"
+      - "TestModinfoOnlyWithDebug checks a program without time/tzdata has no gbc_tzdata_zip; TestStdDifferentialZones, TestRunFixtures/TestGoCompat time fixtures: ok (28.6s); go test ./internal/types: ok"
+      - "make sanitize RUN='TestStdDifferentialTZData|TestStdDifferentialZoneinfoZip|TestStdDifferentialZones': ok (25.9s)"
+      - "gofmt, go vet: clean; docs: 0014 time/tzdata row, limitations.md time zones; full make check: coordinator, on merge"
+      - "commit: M84-os-runtime-extras/T4 (this commit)"
   - id: T5
     description: "os/user from Go's pure-Go source (lookup_unix.go, listgroups_unix.go, lookup_stubs.go, lookup.go, user.go): Current, Lookup, LookupId, LookupGroup, LookupGroupId, User.GroupIds, the error types (0068 decision 2)"
     deps: [T1]

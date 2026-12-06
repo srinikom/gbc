@@ -942,9 +942,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   owning-closure types are not assignable to their underlying type);
   `WithDeadline`/`WithValue` contexts print less than Go's. Time zones (M39, 0035): `*time.Location` is
   spelled `time.Location` (a Copy handle to an interned zone; zones are
-  never freed, each name loaded once); `LoadLocation` reads only the
-  system zoneinfo directories and `$ZONEINFO` as a directory (no zip
-  files, no embedded tzdata); a zone lookup takes a read lock (about
+  never freed, each name loaded once); `LoadLocation` reads `$ZONEINFO` (a
+  directory or, since M84, a zip archive), the system zoneinfo
+  directories, and the zone database linked in by `import _
+  "time/tzdata"` (M84, 0068 decision 4: Go 1.26.2's zoneinfo.zip, about
+  450 KB in the executable); not Go's `$GOROOT/lib/time/zoneinfo.zip`;
+  a blank import is accepted for `time/tzdata` and `embed` only; a zone lookup takes a read lock (about
   5x Go's cost for a loaded zone, docs/performance.md); `Parse` of a
   value with an offset or abbreviation that is not the location's adds
   that zone to the table, as `FixedZone` does: the table grows with

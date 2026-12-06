@@ -27,3 +27,8 @@ func zoneGetenv(key string) string { panic("time: zoneGetenv is implemented by t
 
 //gbc:param key=ref
 func zoneHasenv(key string) bool { panic("time: zoneHasenv is implemented by the GBC runtime") }
+
+func tzdataLen() int { panic("time: tzdataLen is implemented by the GBC runtime") }
+
+//gbc:param p=mutview
+func tzdataRead(off int, p []byte) int { panic("time: tzdataRead is implemented by the GBC runtime") }

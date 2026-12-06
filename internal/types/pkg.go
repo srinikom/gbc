@@ -162,6 +162,11 @@ func (c *checker) importPackage(imp *ast.ImportSpec, path string) {
 	if name == "_" && path == "embed" {
 		return // Go's form for //go:embed into string and []byte (0036)
 	}
+	if name == "_" && path == "time/tzdata" {
+		// Go's form for linking the zone database (0068 decision 4): the
+		// package has no code; the driver sees it loaded
+		return
+	}
 	if name == "_" || name == "." {
 		c.unsupported(imp.Pos(), "blank or dot import")
 		return

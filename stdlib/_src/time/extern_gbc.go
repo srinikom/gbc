@@ -16,3 +16,10 @@ func zoneRead(fd int, p mutview[byte]) int
 func zoneClose(fd int) int
 func zoneGetenv(key ref[string]) string
 func zoneHasenv(key ref[string]) bool
+
+// time/tzdata's archive (docs/design/0068 decision 4): its length (0 when
+// the program does not import time/tzdata), and a copy of len(p) bytes
+// from offset off (the number copied; 0 out of range).
+
+func tzdataLen() int
+func tzdataRead(off int, p mutview[byte]) int
