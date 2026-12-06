@@ -44,6 +44,17 @@ func (t *translator) planGlobals() {
 		if _, ok := t.mutexes[v]; ok {
 			continue
 		}
+		if t.flagBound[v] != "" {
+			// a flag handle (0055 decision 5): only its flag set
+			// writes it, through &v in flag.XxxVar calls
+			for _, id := range ids {
+				if (t.useEffect(id)&(effMut|effLocal|effReassign) != 0 || t.isAddrOf(id)) && !t.flagVarArg(id) {
+					t.errorf(id.Pos(), "package-level variable %s is modified after initialization; GBC globals are read-only, and %s is bound by flag.%s, so only its flag set may write it (docs/design/0055-set-once-globals.md)", v.Name(), v.Name(), t.flagBound[v])
+					break
+				}
+			}
+			continue
+		}
 		for _, id := range ids {
 			if t.useEffect(id)&(effMut|effLocal|effReassign) != 0 || t.isAddrOf(id) {
 				if len(writes[v]) == 0 {
@@ -283,6 +294,27 @@ func upperFirst(s string) string {
 	r := []rune(s)
 	r[0] = unicode.ToUpper(r[0])
 	return string(r)
+}
+
+// flagVarArg reports whether id is x in &x, the first argument of a
+// flag.XxxVar call.
+func (t *translator) flagVarArg(id *ast.Ident) bool {
+	up := func(n ast.Node) ast.Node {
+		for {
+			p, ok := t.parent[n].(*ast.ParenExpr)
+			if !ok {
+				return n
+			}
+			n = p
+		}
+	}
+	u, ok := t.parent[up(id)].(*ast.UnaryExpr)
+	if !ok || u.Op != token.AND {
+		return false
+	}
+	a := up(u)
+	call, ok := t.parent[a].(*ast.CallExpr)
+	return ok && len(call.Args) > 0 && call.Args[0] == a && t.flagCall(call, true)
 }
 
 func (t *translator) isAddrOf(id *ast.Ident) bool {

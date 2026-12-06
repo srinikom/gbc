@@ -474,7 +474,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `flag`: a value from `flag.String` (and the other constructors) is
   used only as `*p` (read, or `*p = v`); storing `p`, passing it to a
   function or `*p += x` is reported. A variable bound by `XxxVar` is
-  a handle: its address cannot be taken elsewhere. `CommandLine`,
+  a handle: its address cannot be taken elsewhere, and a package-level
+  one cannot be assigned by the program (only its flag set writes it). `CommandLine`,
   `Usage`, `SetOutput`, `Var`/`Func`/`TextVar` (custom `flag.Value`s),
   `Lookup` and `Visit` are not provided.
   `log`: the standard logger writes to standard error only

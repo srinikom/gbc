@@ -58,7 +58,16 @@ tasks:
       - "run fixture (gocompat, output equals go run): flag.BoolVar/StringVar/IntVar(&global) in main and in init, flag.Parse, reads in functions and a goroutine"
       - "fail fixture: a flag-bound global also assigned by the program keeps the rejection"
       - "make sanitize and make tsan green for the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/globals.go: planGlobals no longer counts the &v of flag.XxxVar calls as writes of a flag-bound package-level variable (flagVarArg); such a variable becomes a flag handle through the existing flagptr.go lowering (var v = flag.NewPtr[T](initial), reads v.Get(), &v v.Share()); any other write is rejected with \"package-level variable V is modified after initialization; GBC globals are read-only, and V is bound by flag.XxxVar, so only its flag set may write it (docs/design/0055-set-once-globals.md)\""
+      - "run fixture testdata/run/flag_globals.go (gocompat; .out from go run): flag.BoolVar/StringVar/IntVar(&global) in main, IntVar in init, flag.Parse, flag.Set, reads in a function and in 3 goroutines: TestRunFixtures/flag_globals (user, threads) PASS, TestGoCompat/flag_globals PASS"
+      - "fail fixture testdata/translate/fail/flag_globals.go (a bound global assigned in a function, passed by address, incremented): TestTranslateFail/flag_globals PASS"
+      - "GBC_SANITIZE=thread setarch -R go test -count=1 -v ./internal/driver -run 'TestRunFixtures/flag_globals$': PASS (user, threads); make sanitize RUN='TestRunFixtures/flag_globals$': ok"
+      - "go test ./internal/translate -count=1: ok; go test ./internal/driver -run 'TestGoCompat|TestStdDifferentialFlag|TestRunFixtures/(std_flag|flag_globals)$': ok; gofmt, go vet ./internal/translate ok; roadmap check ok. Full make check: coordinator, on merge"
+      - "docs: 0016 (flag-bound bullet), 0037 (dated amendment), docs/limitations.md (flag line), docs/testing.md (run count 172, fixtures)"
   - id: T5
     description: "Measure and document: corpus re-run (global-mutation class), stdlib survey of hash/crc32, hash/crc64, mime, html, crypto; 0055 implemented; 0013, 0016, 0043 amended; docs/limitations.md, docs/testing.md, docs/ecosystem.md, ecosystem/manifest.txt"
     deps: [T1, T2, T3, T4]

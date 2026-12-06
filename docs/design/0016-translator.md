@@ -173,6 +173,14 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
   `OnceValues`) becomes `var g = f()` (`g_0, g_1 = f()`) and each call
   `g()` becomes `g`, when `f` has no effects, writes no package-level
   variable and returns no interface value (0055 decision 3).
+* **Flag-bound package-level variables** (M86, 0055 decision 5). A
+  package-level variable whose only writes are `&v` in `flag.XxxVar`
+  calls (in `main`, an `init` or anywhere) is not a global modified
+  after initialization: it becomes a flag handle, `var v =
+  flag.NewPtr[T](initial)`, as a local does (0037). Any other write
+  (an assignment, `v++`, `&v` elsewhere) keeps the rejection, naming
+  the binding (`v is bound by flag.BoolVar, so only its flag set may
+  write it`).
 * **Interface boxing.** Since M61 (0043 decision 2) a value converted
   to an interface is left as written: GBC boxes it and records that Go
   stored a `T`, so `fmt` and `%T` print it like Go, through `[]any`

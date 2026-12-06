@@ -58,12 +58,14 @@ README.md §Testing and `make help`. Fixture conventions:
   and its stdout must equal the `text` block right after it, which must
   exist; a `//go:build !gbc` Go twin (1) must print the same with `go
   run` (skipped with `-short`); every example must be gofmt-formatted.
-* `testdata/run/` — 171 programs (recounted 2026-12-05: M86 added
+* `testdata/run/` — 172 programs (recounted 2026-12-05: M86 added
   `once_globals` (gocompat: variables a package-level `sync.Once`
   initializes become initializers, 0055; also run under TSAN) and
   `once_values` (gocompat: `sync.OnceValue`, `OnceValues`, `OnceFunc`)
   and `init_helpers` (gocompat: a registry and yaml's tag maps filled
-  in `init` through helpers);
+  in `init` through helpers) and `flag_globals` (gocompat:
+  package-level variables bound by `flag.BoolVar`/`StringVar`/`IntVar`
+  in `main` and `init`, set, read in goroutines; TSAN);
   `json_recursive`, a
   recursive type with reflection data (maintenance fix after M68 T6); M69 added
   `complex`, `complex_lib`, `complex_fmt` and `cmplx`, all gocompat:
@@ -563,7 +565,9 @@ README.md §Testing and `make help`. Fixture conventions:
   value, with effects, writing a variable, an `error` result; a read
   before `OnceFunc`'s call), `translate/fail/init_helpers.go` (an `init`
   starting a goroutine reading or writing the variable, a writing helper
-  called after initialization, a reading helper used as a value) and
+  called after initialization, a reading helper used as a value),
+  `translate/fail/flag_globals.go` (flag-bound package-level variables
+  also assigned, incremented or passed by address) and
   `pkgs/fail/registry` (a registry in another package filled from an
   importer's `init`), M86; M61's `initmulti` (an init writing several
   variables), `nilrefs` (nil comparisons that fold), `errorsas` and

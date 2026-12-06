@@ -253,7 +253,12 @@ decisions above change as follows; the rest stands.
   local or package variable: `v` becomes a handle created by
   `flag.NewPtr(initial)` before the call, and its later reads and writes
   are `Get`/`Set` in the same way; a `v` whose address is taken
-  elsewhere, or that is a struct field, is reported. The values are
+  elsewhere, or that is a struct field, is reported. (Amendment,
+  2026-12-05, M86: until then the global rules rejected a package
+  variable bound this way as modified after initialization; since 0055
+  decision 5 they accept it when its only writes are the `&v` of
+  `XxxVar` calls, and a package variable the program also assigns is
+  rejected with the binding named.) The values are
   behind a mutex, so reading a flag from several goroutines is sound
   (Go reads them unsynchronised after `Parse`); there is no
   run-time borrow conflict to panic on (`Get`/`Set` hold the lock for
