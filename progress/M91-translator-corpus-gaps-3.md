@@ -9,7 +9,8 @@
 - T4 committed (Walk, slices.Clone, WriteString, Reader.WriteTo, ReadAll as Go 1.26); three members moved out by a plan change request.
 - T8 committed (blank imports; owning method values of non-variable receivers of basic type).
 - T10 committed (map closure calls, goroutine-captured function parameters, //gbc:clone of two moves).
-- Next: T9 (GBC syntax already accepts methods on *func types with mut/ref receivers; the translator's rejection in namedfuncs.go is what remains), T7, then T11.
+- T9 committed (methods on defined function types).
+- Next: T7 (borrowing-struct and indirection shapes; the ptrparam shape already translates on main; a *bufio.Reader field of a //gbc:borrows struct and an interface field still fail), then T11 (depends on T7).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): bug list collected from progress M64/M65/M70/M71/M72/M86/M87/M88/M89/M90, the plans' retrospectives and maintenance.md, re-checked on main 6c5a97a (plan "Bug list"); ordered corpus blockers first (T1 for M73, then T2-T4), workaround bugs next (T5-T8), larger design items last (T9, T10).

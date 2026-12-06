@@ -11,7 +11,8 @@ import (
 // (owningFuncType), so a function literal whose context is F becomes an
 // owning closure &func(...) {...} (escapingLit). Named functions,
 // conversions F(f) and nil are accepted by GBC's checker as they are.
-// Methods on such a type are rejected (checkNamedFuncMethods).
+// Methods on such a type take a mut[F] receiver when they call the
+// closure and ref[F] otherwise (0066 decision 6, modes.go modeFor).
 
 // namedFuncType reports whether ty is a defined function type of a
 // translated package.
@@ -128,28 +129,6 @@ func (t *translator) contextType(e ast.Expr) types.Type {
 		}
 	}
 	return nil
-}
-
-// checkNamedFuncMethods rejects methods declared on a defined function
-// type (http.HandlerFunc-style adapters): a method would receive the
-// owning closure, which has no GBC receiver form yet (0063 decision 7).
-func (t *translator) checkNamedFuncMethods() {
-	for _, f := range t.files {
-		for _, d := range f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Recv == nil || len(fd.Recv.List) == 0 {
-				continue
-			}
-			rt := t.typeOf(fd.Recv.List[0].Type)
-			if p, ok := rt.(*types.Pointer); ok {
-				rt = p.Elem()
-			}
-			if t.namedFuncType(rt) {
-				name := rt.(*types.Named).Obj().Name()
-				t.errorf(fd.Name.Pos(), "methods on a named function type are not supported: %s.%s (%s becomes an owning closure type, docs/design/0063-translator-corpus-gaps-2.md decision 7)", name, fd.Name.Name, name)
-			}
-		}
-	}
 }
 
 // ownsCaptureOf reports whether function literal fl, whose context is a

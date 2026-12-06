@@ -235,9 +235,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`type Visitor func(...)`) become owning closure types (M89, 0063
   decision 7): a value of one has one owner (storing or passing the
   same value twice, as a recursive walker passing its visitor on in a
-  loop does, is rejected), one stored in a map cannot be called (a map
-  lookup lends it shared), and methods on them are rejected
-  (`http.HandlerFunc`-style adapters); a named function used as a value both for a
+  loop does, is rejected); since M91 one stored in a map is called
+  through a mutable lookup (`m[k](x)`, not while the map is otherwise
+  borrowed), and methods on them take `mut[F]` when they call the
+  closure, `ref[F]` otherwise (`http.HandlerFunc`-style adapters; such
+  a method cannot implement a shared library interface method such as
+  `Error`, 0066 decisions 6 and 7); a named function used as a value both for a
   `func(mut)` parameter (or a `ref` position of a pointer) and elsewhere
   is rejected rather than adapted (it would get a copy)
   (`//gbc:result borrows` and

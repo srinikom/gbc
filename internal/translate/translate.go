@@ -738,7 +738,6 @@ func (t *translator) run() *Result {
 	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()
-	t.checkNamedFuncMethods() // namedfuncs.go
 	t.planBorrowsDirs()
 	t.planAnyDirs()
 	t.planBorrowStructs()

@@ -175,7 +175,12 @@ func (t *translator) initialMode(v *types.Var) (mode, bool) {
 		return 0, false // a settable reflect.Value: a MutValue, moved or reborrowed (reflectmut.go)
 	}
 	switch u := ty.Underlying().(type) {
-	case *types.Chan, *types.Signature:
+	case *types.Signature:
+		if t.isReceiver(v) && t.namedFuncType(ty) {
+			return mRef, true // a method of a defined function type (modeFor)
+		}
+		return 0, false
+	case *types.Chan:
 		return 0, false
 	case *types.Slice:
 		if t.isReceiver(v) {
@@ -248,6 +253,15 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 			return mRefBox
 		}
 		if e&(effMut|effLocal) != 0 {
+			return mMut
+		}
+		return mRef
+	}
+	if _, fn := ty.Underlying().(*types.Signature); fn && t.isReceiver(v) {
+		// a method of a defined function type (an owning closure type,
+		// 0063 decision 7): mut[F] when it calls the closure, which may
+		// update its captures, ref[F] otherwise (0066 decision 6)
+		if e&effMut != 0 {
 			return mMut
 		}
 		return mRef

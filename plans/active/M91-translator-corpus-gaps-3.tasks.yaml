@@ -125,7 +125,15 @@ tasks:
       - "run fixture (gocompat): pflag-style funcValue Set/Type/String through a package interface, a HandlerFunc-style adapter, a method that does not call the closure"
       - "fail fixture: a shared interface method implemented by calling the closure keeps the mode-mismatch error"
       - "make sanitize on the run fixture"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "translate: the rejection of methods on defined function types (namedfuncs.go checkNamedFuncMethods) removed; modes.go gives such a receiver a mode: mut[F] when the method calls the closure (effMut), ref[F] otherwise; calls become (*f)(x); a package interface implemented by such a method gets its method marked mutating by the existing inference (Set(mut, ...))"
+      - "run fixture testdata/run/func_type_methods.go (gocompat): pflag's funcValue Set/Type/String through a package Value interface (Set called three times, an error on the second, the closure counting calls), an http.HandlerFunc-style adapter through a Handler interface, sumdb/tlog's HashReaderFunc.ReadHashes; PASS; GBC_SANITIZE=1 ok"
+      - "fail fixture testdata/fail/func_type_methods.go: a method calling the closure cannot implement error's shared Error ('errFunc does not implement error (method Error has receiver mut[errFunc] but error declares it shared ...)'); PASS. testdata/translate/fail/named_func_method.go removed: that program now translates and prints Go's output (6)"
+      - "docs: 0063's 'still rejected' list and docs/limitations.md updated (0066 decisions 6 and 7)"
+      - "go test ./internal/translate ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok; stdlib re-lowered; gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T10
     description: "0066 decisions 7 and 8: m[k](x) on a local map of owning closures borrows the entry mutably; a func parameter captured by a go statement's literal is owned (errgroup.Go); //gbc:clone above a statement moving two slice elements clones both"
     deps: []

@@ -209,7 +209,8 @@ func f(a any) float64 {
 ```
 
 Still rejected: a struct with a pointer field compared with `==`;
-methods on a named function type; a named function type's literal
+methods on a named function type (accepted since M91: 0066 decision 6,
+`mut[F]` receivers when they call the closure); a named function type's literal
 capturing a borrowed local; a package-level variable of function type
 (0013).
 
