@@ -36,7 +36,14 @@ tasks:
     acceptance:
       - "run fixture (gocompat): var u uint64 = 1 << k, uint8(1<<k), 1<<k < n with n int64, x |= 1 << k with x uint32, a result of a function returning uint16, shifts beyond 32 bits"
       - "fail fixture: an untyped float constant shifted (Go's 'shifted operand ... must be integer'), a shift that overflows the context type keeps Go's behaviour (no error, wraps)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/types/expr.go: binary passes its context type down (binaryHint): an untyped constant shifted by a non-constant count (1<<k, alone or in untyped arithmetic like 1<<k - 1) takes the type of the other operand of a binary expression, or of the assignment target, conversion, return or argument; int without one; a non-integer constant shifted is 'invalid operation: shifted operand X must be integer'"
+      - "run fixture testdata/run/shift_context.go (gocompat, .out from go run): var u uint64 = 1 << k, uint8(1<<k), 1<<k < n with n int64, x |= 1 << k with x uint32, a uint16 result, shifts beyond 32 bits (1<<40 in uint64), a shift overflowing uint8 that wraps as in Go; TestRunFixtures/shift_context, TestGoCompat/shift_context PASS"
+      - "fail fixture testdata/gbcsyntax/fail/shift_context.go (Go's type check rejects these in Go input): 1 << k in a float64 context, 1.5 << k; TestGBCSyntaxFailFixtures/shift_context PASS"
+      - "go test ./internal/types ./internal/borrow ./internal/translate -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (302 s, with T4 and T5); gofmt, go vet ok; full make check: coordinator, on merge"
   - id: T4
     description: "0063 decision 3: comma-ok type assertions on a borrowed interface: a Copy T result is an owned copy; a non-Copy result (slice, map, string, struct) is dereferenced where Go uses it as a value (range, index, len) and passed as is where a borrowing parameter takes it (no reference to a reference)"
     deps: []

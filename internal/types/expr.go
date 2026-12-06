@@ -129,7 +129,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 	case *ast.UnaryExpr:
 		return c.unary(e, hint)
 	case *ast.BinaryExpr:
-		return c.binary(e)
+		return c.binaryHint(e, hint)
 	case *ast.CallExpr:
 		return c.call(e, hint)
 	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.InterfaceType, *ast.StructType:
@@ -764,12 +764,30 @@ func untypedRank(t *Type) int {
 	return 0
 }
 
-func (c *checker) binary(e *ast.BinaryExpr) TV {
+func (c *checker) binary(e *ast.BinaryExpr) TV { return c.binaryHint(e, nil) }
+
+// binaryHint checks e; hint is the type of e's context, which a
+// non-constant shift of an untyped constant takes (0063 decision 2).
+func (c *checker) binaryHint(e *ast.BinaryExpr, hint *Type) TV {
 	if tv, ok := c.ifaceRefNil(e); ok {
 		return tv
 	}
-	x := c.expr(e.X, nil)
-	y := c.expr(e.Y, nil)
+	var x, y TV
+	sx, sy := c.untypedShift(e.X), c.untypedShift(e.Y)
+	switch {
+	case e.Op == token.SHL || e.Op == token.SHR:
+		x, y = c.expr(e.X, nil), c.expr(e.Y, nil)
+	case sx && !sy:
+		y = c.expr(e.Y, nil)
+		x = c.expr(e.X, shiftHint(e.Op, y, hint))
+	case sy && !sx:
+		x = c.expr(e.X, nil)
+		y = c.expr(e.Y, shiftHint(e.Op, x, hint))
+	case sx && sy && !isComparison(e.Op):
+		x, y = c.expr(e.X, hint), c.expr(e.Y, hint)
+	default:
+		x, y = c.expr(e.X, nil), c.expr(e.Y, nil)
+	}
 	if x.Type.Kind == Invalid || y.Type.Kind == Invalid {
 		return invalid
 	}
@@ -779,7 +797,7 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 		return invalid
 	}
 	if e.Op == token.SHL || e.Op == token.SHR {
-		return c.shift(e, x, y)
+		return c.shift(e, x, y, hint)
 	}
 	// nil comparisons for boxes and slices.
 	if (e.Op == token.EQL || e.Op == token.NEQ) && (x.Type == TUNil || y.Type == TUNil) {
@@ -906,7 +924,60 @@ func (c *checker) binary(e *ast.BinaryExpr) TV {
 // representable, matching Go.
 func wrapConst(v constant.Value, _ *Type) constant.Value { return v }
 
-func (c *checker) shift(e *ast.BinaryExpr, x, y TV) TV {
+// shiftHint is the context type of the operand of a binary operation
+// whose other operand is other (Go: an untyped constant in a
+// non-constant shift takes the type it would have without the shift).
+func shiftHint(op token.Token, other TV, hint *Type) *Type {
+	if other.Type != nil && !IsUntyped(other.Type) {
+		return other.Type
+	}
+	if isComparison(op) {
+		return nil
+	}
+	return hint
+}
+
+// untypedShift reports whether e may be a non-constant shift of an
+// untyped constant (1 << k), alone or in arithmetic with untyped
+// constants (1<<k - 1), whose type comes from its context.
+func (c *checker) untypedShift(e ast.Expr) bool {
+	switch e := unparen(e).(type) {
+	case *ast.BinaryExpr:
+		switch e.Op {
+		case token.SHL, token.SHR:
+			return c.untypedConstSyntax(e.X) && !c.untypedConstSyntax(e.Y)
+		case token.ADD, token.SUB, token.MUL, token.QUO, token.REM, token.AND, token.OR, token.XOR, token.AND_NOT:
+			return c.untypedShift(e.X) && (c.untypedShift(e.Y) || c.untypedConstSyntax(e.Y)) ||
+				c.untypedShift(e.Y) && c.untypedConstSyntax(e.X)
+		}
+	case *ast.UnaryExpr:
+		return (e.Op == token.SUB || e.Op == token.ADD || e.Op == token.XOR) && c.untypedShift(e.X)
+	}
+	return false
+}
+
+// untypedConstSyntax reports whether e is an untyped constant
+// expression by its syntax: literals, untyped constants and operations
+// on them.
+func (c *checker) untypedConstSyntax(e ast.Expr) bool {
+	switch e := unparen(e).(type) {
+	case *ast.BasicLit:
+		return e.Kind == token.INT || e.Kind == token.CHAR || e.Kind == token.FLOAT
+	case *ast.Ident:
+		if e.Name == "iota" && len(c.iotaStack) > 0 {
+			return true
+		}
+		k, ok := c.scope.Lookup(e.Name).(*Const)
+		return ok && IsUntyped(k.Type)
+	case *ast.BinaryExpr:
+		return !isComparison(e.Op) && c.untypedConstSyntax(e.X) && c.untypedConstSyntax(e.Y)
+	case *ast.UnaryExpr:
+		return c.untypedConstSyntax(e.X)
+	}
+	return false
+}
+
+func (c *checker) shift(e *ast.BinaryExpr, x, y TV, hint *Type) TV {
 	if !IsInteger(y.Type) && !(y.Mode == Constant && isIntegral(y.Val)) {
 		c.errorf(e.Y.Pos(), diag.Type, "invalid shift count %s", exprStr(e.Y))
 		return invalid
@@ -939,7 +1010,16 @@ func (c *checker) shift(e *ast.BinaryExpr, x, y TV) TV {
 		return TV{Mode: Constant, Type: t, Val: v}
 	}
 	if IsUntyped(x.Type) {
-		x = c.convert(e.X, x, TInt)
+		// the type of the context (0063 decision 2), int without one
+		if x.Mode == Constant && !isIntegral(x.Val) {
+			c.errorf(e.X.Pos(), diag.Type, "invalid operation: shifted operand %s must be integer", exprStr(e.X))
+			return invalid
+		}
+		t := TInt
+		if hint != nil && !IsUntyped(hint) && IsInteger(hint) {
+			t = hint
+		}
+		x = c.convert(e.X, x, t)
 	}
 	if !IsInteger(x.Type) {
 		c.errorf(e.X.Pos(), diag.Type, "invalid operation: shifted operand %s (type %s) must be integer", exprStr(e.X), x.Type)
