@@ -1,0 +1,29 @@
+plan: M65-empty-non-nil-slices
+tasks:
+  - id: T1
+    description: "Runtime sentinel and codegen (0054 decisions 1-4): gbc_empty_slice/GBC_EMPTY, gbc_free skips it, read-only guard in gbc_init; make with cap 0, empty slice literals and []byte/[]rune of \"\" produce it; clone and vclone keep nil and empty apart"
+    deps: []
+    acceptance:
+      - "run fixture testdata/run/empty_slices.go (gocompat): == nil, len/cap, append (one, many, nothing, self), copy, clear, slicing s[0:0] and s[:] of nil and empty, clone, conversions, %v/%#v, any, channel and map values, variadic without arguments, zero values; equal to go run"
+      - "run fixture testdata/run/empty_slices_owned.go: owned elements (strings, a type with Drop), allocation/free counters, moved-from slices, a maybe field from []T{}, a panic while an empty slice is live; leak check clean; golden equals the equivalent Go program"
+      - "existing goldens that change are read and match go run (gocompat) or Go's semantics"
+      - "make sanitize for the new and changed fixtures; runtime split test green"
+    status: todo
+  - id: T2
+    description: "Library (0054 decision 5): json decodes [] to an empty non-nil slice and {} into a nil map as an empty map (write-path extern wMakeEmpty), RawMessage.MarshalJSON and bytes.Clone follow Go; reflect IsNil/IsZero, fmt and xml checked"
+    deps: [T1]
+    acceptance:
+      - "run fixture testdata/run/empty_slices_json.go (gocompat): json Marshal of nil/empty slices and maps (fields, top level, nested, []byte), Unmarshal of [] and {} into nil and non-nil targets, RawMessage nil vs empty, reflect IsNil/IsZero/Len/Cap, xml round trip of slice fields, bytes.Clone; equal to go run"
+      - "decoding [] into a slice of owned elements frees them (leak check)"
+      - "0038 (A3 write path) and 0007 updated; json's 'empty slice encodes as null' limitation removed"
+      - "make sanitize for the json/xml/reflect fixtures; stdlib lowered and TestLoweredCurrent green"
+    status: todo
+  - id: T3
+    description: "Whole-corpus verification, cost and docs"
+    deps: [T1, T2]
+    acceptance:
+      - "GBC_SANITIZE=1 go test -count=1 -timeout 90m ./internal/driver -run 'TestRunFixtures|TestGBCSyntaxRunFixtures|TestPkgRunFixtures' green"
+      - "make tsan on the concurrency fixtures green"
+      - "bench/run.sh table with the M65 build against main recorded in docs/performance.md"
+      - "docs/limitations.md and docs/gbc_vs_go.md no longer say empty slices are nil; docs/testing.md counts; 0054 Status implemented (M65)"
+    status: todo

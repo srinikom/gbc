@@ -208,3 +208,15 @@ programs and translated programs compile. `%T` of GBC-only types in GBC syntax a
   (Resolved by 0037 decision 5, M41 T11: `%p` of reference-like values.)
 * `...mut[T]` lists of exclusive references are not provided; no use case
   so far needs them.
+
+## Amendment (2026-12-05, delegated): empty slices are not nil
+
+Accepted under the human's delegation with
+[0054-empty-slices](0054-empty-slices.md) (plan M65; the human chose
+the representation). Slices made by `make`, a literal without elements
+or a conversion of an empty string are empty and non-nil, as in Go, so
+decision 4's "Because an empty slice is nil in GBC, `[]int{}` prints
+`[]int(nil)`" no longer holds: `%#v` prints `[]int{}` for them and
+`[]int(nil)` only for a nil slice. The zero value, `nil` and a moved-from
+slice stay nil. Representation, the inventory of runtime paths and the
+tests: 0054.
