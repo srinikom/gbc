@@ -2,7 +2,7 @@
 
 ## Current State  (rewritten each session)
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv). Next: T2.
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins). Next: T3.
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -17,6 +17,12 @@
 - 2026-12-05 (T1): encoding.BinaryUnmarshaler/TextUnmarshaler take a shared receiver (no //gbc:mut) and borrow their data: //gbc:mut made h.(encoding.BinaryUnmarshaler).UnmarshalBinary(st) untranslatable (an asserted interface is a shared borrow); mutating implementers need a lock, as for io.Writer.
 - 2026-12-05 (T1): hash/crc32.Table and hash/crc64.Table are boxed library pointers (stdBoxed): MakeTable returns *Table and New/Checksum borrow it.
 - 2026-12-05 (T1): internal/byteorder added to 0055's effect-free packages (pure functions), so crc32's OnceFunc tables are provable.
+- 2026-12-05 (T2): GBC's x.(T) lends the dynamic value; the translator now reads a single-valued assertion to a Copy type through it (*x.(T)), clones one that copies exactly where an owned value is needed (clone(*x.(T))), and makes v of v, ok := x.(T) a borrowed variable. Interfaces and pointers keep the borrow.
+- 2026-12-05 (T2): *h = (*h)[:n] of a named slice type (heap's Pop) is a self-reslice copied to the type: IntHeap(clone((*h)[:n])).
+- 2026-12-05 (T2): container/heap.Interface: Push/Pop //gbc:mut, Push owns x; the translator pins implementations' Push(x any) owned (as Read/Write by name, checked with types.Implements).
+- 2026-12-05 (T2): html's sync.OnceValues(entityMaps) split into two OnceValues read in place (two results bound to locals would move the global maps); unescapeEntity copies within b with a loop (GBC's copy takes no two borrows of one slice).
+- 2026-12-05 (T2): unicode/utf16.Encode counts only valid supplementary runes as two units (Go's count over-allocates for runes > U+10FFFF and returns a[:n]); it allocates the exact length and returns a.
+- 2026-12-05 (T2): structs is lowered but not in the translator's stdPkgs (no functions: TestStdSummaries requires a summary with functions).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -38,3 +44,6 @@
 
 ### Session 2: 2026-12-05, implementation (T1)
 - T1: hash Cloner/XOF; encoding; adler32, crc32, crc64, fnv lowered; differential test, FuzzCRC 65 s, sanitize.
+
+### Session 3: 2026-12-05, implementation (T2)
+- Rebased onto main 8c94cce after T1. T2: unicode/utf16, structs, container/heap, html lowered; translator fixes for assertions as values and named-slice truncation (testdata/translate/assertions.go); TestStdDifferentialSmall.

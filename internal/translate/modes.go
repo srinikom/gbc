@@ -1142,6 +1142,15 @@ func (t *translator) unifyMethods() bool {
 				changed = true
 			}
 		}
+		// container/heap.Interface implementations: Push owns its
+		// element (heap's //gbc:param x=own; M70)
+		if fn.Name() == "Push" && len(ps) == 1 && ps[0] != nil && implementsHeap(fn) {
+			if p, ok := t.pins[ps[0]]; !ok || p != mOwned {
+				t.pins[ps[0]] = mOwned
+				t.modes[ps[0]] = mOwned
+				changed = true
+			}
+		}
 		// http.Handler implementations: ServeHTTP borrows the writer and
 		// the request mutably (0050 decision 5, M34)
 		if fn.Name() == "ServeHTTP" && len(ps) == 2 && ps[0] != nil && ps[1] != nil && isHTTPHandlerParams(ps[0].Type(), ps[1].Type()) {
@@ -1155,6 +1164,33 @@ func (t *translator) unifyMethods() bool {
 		}
 	}
 	return changed
+}
+
+// implementsHeap reports whether method fn's receiver type implements
+// container/heap.Interface, imported by fn's package.
+func implementsHeap(fn *types.Func) bool {
+	if fn.Pkg() == nil {
+		return false
+	}
+	for _, p := range fn.Pkg().Imports() {
+		if p.Path() != "container/heap" {
+			continue
+		}
+		tn, ok := p.Scope().Lookup("Interface").(*types.TypeName)
+		if !ok {
+			return false
+		}
+		it, ok := tn.Type().Underlying().(*types.Interface)
+		if !ok {
+			return false
+		}
+		recv := fn.Type().(*types.Signature).Recv().Type()
+		if ptr, ok := recv.(*types.Pointer); ok {
+			recv = ptr.Elem()
+		}
+		return types.Implements(recv, it) || types.Implements(types.NewPointer(recv), it)
+	}
+	return false
 }
 
 // isHTTPHandlerParams reports whether w and r are http.ResponseWriter
@@ -1227,11 +1263,41 @@ func (t *translator) planLocals() {
 				t.planComparator(n)
 			case *ast.AssignStmt:
 				t.planLocalBorrow(n)
+				t.planAssertOK(n)
 			}
 			return true
 		})
 	}
 	t.declRefModes()
+}
+
+// planAssertOK makes v of v, ok := x.(T) (T a Copy type, not an
+// interface or a pointer) a borrowed variable: GBC's assertion lends the
+// dynamic value (ref[T], 0005), so its uses read *v (genUse), as Go's
+// copy would.
+func (t *translator) planAssertOK(as *ast.AssignStmt) {
+	if as.Tok != token.DEFINE || len(as.Lhs) != 2 || len(as.Rhs) != 1 {
+		return
+	}
+	ta, ok := unparen(as.Rhs[0]).(*ast.TypeAssertExpr)
+	if !ok || ta.Type == nil {
+		return
+	}
+	id, ok := as.Lhs[0].(*ast.Ident)
+	if !ok || isBlank(id) {
+		return
+	}
+	v, _ := t.info.Defs[id].(*types.Var)
+	if v == nil || !isCopy(v.Type()) || isIfaceType(v.Type()) {
+		return
+	}
+	if _, ptr := v.Type().Underlying().(*types.Pointer); ptr {
+		return
+	}
+	if t.effects(v)&(effMut|effReassign) != 0 {
+		return
+	}
+	t.borrowed[v] = mRef
 }
 
 // mutBorrows reports whether a local initialized from (or ranging over)

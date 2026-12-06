@@ -647,6 +647,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   `UnmarshalBinary` does not implement them (`encoding/json` uses its
   own interface). `hash.XOF` and `hash.Cloner` are declared; no
   library hash implements `XOF` yet.
+  `container/heap`: `Interface`'s `Push` owns its element and `Push`/
+  `Pop` mutate the collection, so an implementation's `Push(x any)`
+  owns `x`; Go's priority-queue example, whose `Pop` moves a `*Item`
+  out of the slice and whose callers keep `*Item` pointers to update
+  them, is not expressible (keep indexes or values instead). `html`'s
+  entity maps are two `sync.OnceValue`s built at start-up (2 231
+  entries). `unicode/utf16` and `structs` are Go's.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

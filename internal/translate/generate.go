@@ -89,6 +89,8 @@ func (t *translator) generate() []*rendered {
 			switch n := n.(type) {
 			case *ast.Ident:
 				t.genUse(n)
+			case *ast.TypeAssertExpr:
+				t.genAssert(n)
 			case *ast.AssignStmt:
 				t.genReslice(n)
 			}
@@ -134,6 +136,16 @@ func (t *translator) generate() []*rendered {
 				t.wrapNode(e, "&", "", lvClone)
 				t.insertAt(as.End(), "; "+t.srcOf(as.Lhs[0])+" := clone(*"+r+")")
 				continue
+			}
+			if se, ok := unparen(e).(*ast.SliceExpr); ok {
+				if n, ok := t.typeOf(se).(*types.Named); ok {
+					if _, sl := n.Underlying().(*types.Slice); sl {
+						// a sub-slice of a named slice type copies to
+						// the named type: IntHeap(clone((*h)[:n])) (M70)
+						t.wrapNode(e, t.gbcType(n)+"(clone(", "))", lvClone)
+						continue
+					}
+				}
 			}
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}
@@ -581,6 +593,55 @@ func (t *translator) genUse(id *ast.Ident) {
 		}
 	}
 	t.wrapNode(id, "(*", ")", lvDeref)
+}
+
+// genAssert dereferences a single-valued assertion to a Copy type that
+// is not an interface or a pointer: GBC's x.(T) borrows the dynamic
+// value (ref[T], 0005), Go's copies it (x.(int) + 1 -> *x.(int) + 1);
+// a type that copies exactly is cloned where an owned value is needed.
+// A selector keeps the borrow (x.(T).f, x.(T).M()); comma-ok results
+// are borrowed variables (planLocals).
+func (t *translator) genAssert(e *ast.TypeAssertExpr) {
+	if e.Type == nil {
+		return // x.(type)
+	}
+	tv, ok := t.info.Types[e]
+	if !ok || tv.Type == nil {
+		return
+	}
+	if _, tuple := tv.Type.(*types.Tuple); tuple {
+		return
+	}
+	ty := tv.Type
+	if isIfaceType(ty) {
+		return
+	}
+	if _, ptr := ty.Underlying().(*types.Pointer); ptr {
+		return
+	}
+	var n ast.Node = e
+	for {
+		if p, ok := t.parent[n].(*ast.ParenExpr); ok {
+			n = p
+			continue
+		}
+		break
+	}
+	if p, ok := t.parent[n].(*ast.SelectorExpr); ok && p.X == n {
+		return
+	}
+	if p, ok := t.parent[n].(*ast.AssignStmt); ok && len(p.Lhs) == 2 && len(p.Rhs) == 1 {
+		return // v, ok := x.(T)
+	}
+	if !isCopy(ty) {
+		// an owned use of a value that copies exactly (a struct with a
+		// string): clone(*x.(T)); other uses keep the borrow
+		if t.exactClone(ty) && t.ownedContext(n.(ast.Expr)) {
+			t.wrapNode(e, "clone(*", ")", lvDeref)
+		}
+		return
+	}
+	t.wrapNode(e, "(*", ")", lvDeref)
 }
 
 // cloneBorrowed writes clone(*x) for a borrowed variable used where an

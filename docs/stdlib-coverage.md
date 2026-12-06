@@ -4,8 +4,8 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 58 of Go's 176 public packages (52 lowered library packages, 6 built into the compiler).
-* Functions and methods of the lowered packages: 1243 of 2155 (58%), not counting `syscall`.
+* Packages: GBC provides 62 of Go's 176 public packages (56 lowered library packages, 6 built into the compiler).
+* Functions and methods of the lowered packages: 1259 of 2171 (58%), not counting `syscall`.
 
 ## Lowered packages
 
@@ -14,6 +14,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `bufio` | 32 / 42 | 76% | 3 / 5 | 0 |
 | `bytes` | 82 / 95 | 86% | 2 / 2 | 0 |
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
+| `container/heap` | 7 / 7 | 100% | 1 / 1 | 0 |
 | `context` | 16 / 16 | 100% | 3 / 3 | 0 |
 | `crypto/sha256` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
@@ -29,6 +30,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/crc32` | 6 / 6 | 100% | 1 / 1 | 0 |
 | `hash/crc64` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
+| `html` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `io` | 7 / 44 | 16% | 5 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
@@ -55,6 +57,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `sort` | 18 / 36 | 50% | 1 / 4 | 0 |
 | `strconv` | 18 / 36 | 50% | 1 / 1 | 0 |
 | `strings` | 71 / 79 | 90% | 3 / 3 | 0 |
+| `structs` | 0 / 0 | – | 1 / 1 | 0 |
 | `syscall` | 6 / 259 | 2% | 2 / 71 | 0 |
 | `testing` | 42 / 65 | 65% | 9 / 13 | 17 |
 | `testing/fstest` | 5 / 9 | 56% | 2 / 2 | 0 |
@@ -62,6 +65,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `text/template` | 12 / 31 | 39% | 2 / 3 | 0 |
 | `time` | 74 / 84 | 88% | 8 / 8 | 2 |
 | `unicode` | 18 / 24 | 75% | 3 / 5 | 0 |
+| `unicode/utf16` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `unicode/utf8` | 15 / 15 | 100% | 0 / 0 | 2 |
 
 "GBC-only names" are exported functions and methods Go does not have under that name (GBC-specific API, or a method declared on a different type than Go's).
@@ -72,11 +76,11 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 
 ## Not provided
 
-119 packages:
+115 packages:
 
 * `archive/tar`, `archive/zip`
 * `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`
-* `container/heap`, `container/list`, `container/ring`
+* `container/list`, `container/ring`
 * `crypto`, `crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/fips140`, `crypto/hkdf`, `crypto/hmac`, `crypto/hpke`, `crypto/md5`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/pbkdf2`, `crypto/rand`, `crypto/rc4`, `crypto/rsa`, `crypto/sha1`, `crypto/sha3`, `crypto/sha512`, `crypto/subtle`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
@@ -84,7 +88,7 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
 * `hash/maphash`
-* `html`, `html/template`
+* `html/template`
 * `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
 * `io/ioutil`
@@ -95,11 +99,9 @@ Not measured (their members are not declared in source; docs/gbc_vs_go.md sectio
 * `os/user`
 * `plugin`
 * `runtime/cgo`, `runtime/coverage`, `runtime/debug`, `runtime/metrics`, `runtime/pprof`, `runtime/race`, `runtime/trace`
-* `structs`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`, `testing/synctest`
 * `text/scanner`, `text/tabwriter`, `text/template/parse`
 * `time/tzdata`
-* `unicode/utf16`
 * `unique`
 * `weak`
 

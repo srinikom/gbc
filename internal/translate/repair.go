@@ -269,7 +269,8 @@ func (t *translator) outermostPlaceAt(pos token.Pos) ast.Expr {
 	return best
 }
 
-var viewRe = regexp.MustCompile(`^cannot use .* \(type (mut)?view\[.*\]\) as type \[\]`)
+// (a named slice type too: *h = (*h)[:n] of a type IntHeap []int, M70)
+var viewRe = regexp.MustCompile(`^cannot use .* \(type (mut)?view\[.*\]\) as type (\[\]|[A-Za-z_][\w.]*( |$))`)
 
 // appendViewRe: GBC's error for append to a view variable.
 var appendViewRe = regexp.MustCompile(`^cannot append to a view: (\w+) borrows`)
@@ -297,7 +298,7 @@ func (t *translator) selfReslice(se *ast.SliceExpr) bool {
 	if !ok || as.Tok != token.ASSIGN || len(as.Lhs) != 1 || len(as.Rhs) != 1 || as.Rhs[0] != ast.Expr(se) {
 		return false
 	}
-	return t.srcOf(as.Lhs[0]) == t.srcOf(se.X)
+	return t.srcOf(unparen(as.Lhs[0])) == t.srcOf(unparen(se.X))
 }
 
 // timerChanOnly reports whether ty is *time.Timer or *time.Ticker and

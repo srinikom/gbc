@@ -23,7 +23,14 @@ tasks:
       - "each package lowered from Go's source with recorded edits; TestLoweredCurrent passes"
       - "differential tests against Go: utf16 (Encode/Decode/EncodeRune/DecodeRune/AppendRune/IsSurrogate/RuneLen over edge cases), heap (Init/Push/Pop/Fix/Remove on an IntHeap and a priority queue), html (EscapeString/UnescapeString over entities, numeric references, malformed input)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "stdlib/gosrc/{unicode/utf16,structs,container/heap,html} are Go 1.26.2's files with the edits in each package comment (utf16.Encode counts only valid supplementary runes and returns its exact-length slice; heap: Push/Pop //gbc:mut, Push owns x, every function's h a mutable borrow, h.Len() hoisted where it is an argument of a call that mutates h; html: UnescapeString copies with helpers (GBC's copy takes slices only, not two borrows of one slice), Go's sync.OnceValues entity maps split into two OnceValues read in place). encoding was T1's. go test ./stdlib/... ok (TestLoweredCurrent, 322 s)"
+      - "Translator (general fixes found by the heap example): single-valued x.(T) of a Copy type is read through the borrow (*x.(T)), a value that copies exactly is cloned where owned, v of v, ok := x.(T) is a borrowed variable (generate.go genAssert, modes.go planAssertOK); *h = (*h)[:n] of a named slice type is a self-reslice copied to the type (repair.go viewRe/selfReslice, generate.go); implementations of container/heap.Interface get Push(x any) owned (modes.go). testdata/translate/assertions.go + goldens; go test ./internal/translate -timeout 90m ok (261 s)"
+      - "TestStdDifferentialSmall (internal/driver/stdlib_godiff_small_test.go): 57 lines equal Go's: Go's IntHeap example (Init/Push/Pop/Fix/Remove), 200 pseudo-random pushes popped in order, a priority queue with Fix; utf16 EncodeRune/DecodeRune/AppendRune/IsSurrogate/RuneLen over 19 runes incl. surrogates, U+10FFFF, U+110000 and -1, Encode/Decode with unpaired surrogates; html EscapeString/UnescapeString over 26 inputs (named with and without ';', two-rune entities, numeric decimal/hex incl. 0, C1 controls, surrogates, out of range, malformed); structs.HostLayout field. go test ./internal/driver -run 'TestRunFixtures|TestGoCompat|TestFailFixtures|TestGBCSyntax|TestStdDifferential' -timeout 90m ok (744 s)"
+      - "make sanitize RUN='TestStdDifferentialSmall': ok (19 s). gofmt clean, go vet ok. Full make check: coordinator, on merge"
   - id: T3
     description: "encoding/binary without reflection: ByteOrder/AppendByteOrder (LittleEndian, BigEndian, NativeEndian), varints, and Read/Write/Size/Append/Encode/Decode of fixed-size basic values and slices"
     deps: []

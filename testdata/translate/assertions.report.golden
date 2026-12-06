@@ -1,0 +1,13 @@
+GBC decisions:
+  assertions.go:14: type pair struct { name string; n int }
+  assertions.go:19: func keep(s []int, x ref[any]) []int
+  assertions.go:21: func names(ps []pair, x ref[any]) []pair
+  assertions.go:24: type IntHeap []int
+  assertions.go:26: func (h ref[IntHeap]) Len() int
+  assertions.go:27: func (h ref[IntHeap]) Less(i, j int) bool
+  assertions.go:28: func (h mut[IntHeap]) Swap(i, j int)
+  assertions.go:30: func (h mut[IntHeap]) Push(x any)
+  assertions.go:32: func (h mut[IntHeap]) Pop() any
+  assertions.go:39: func main()
+
+ok: translates with no directives needed
