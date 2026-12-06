@@ -82,7 +82,16 @@ tasks:
       - "textproto.Conn and smtp lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: a loopback SMTP server in the program (scripted replies) driven by smtp.Client and SendMail, auth exchanges, error replies (textproto.Error), StartTLS reported unsupported"
       - "make sanitize for the new tests; make tsan for the server test"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/textproto/conn_gbc.go (Conn owns its io.ReadWriteCloser and the bytes read ahead; each read runs reader.go's functions over a bufio.Reader borrowing the connection for the call) and stdlib/gosrc/net/smtp (Go 1.26.2 smtp.go/auth.go with edits in the package comment; client_gbc.go: Client shares its state with the Data writer through arc[mutex[client]]) lowered; io gains Go's ReadWriter and ReadWriteCloser; textproto.Conn and smtp.Client boxed in the translator; go test ./stdlib/lower -run TestLoweredCurrent -timeout 90m -count=1: ok (1099.5s), on the T5 tree, so it also covers T4's packages"
+      - "TestStdDifferentialSMTP (internal/driver/stdlib_godiff_smtp_test.go): a scripted SMTP server on loopback driven by textproto.Dial (Cmd, StartResponse/EndResponse, ReadCodeLine, ReadResponse multi-line and *textproto.Error, ReadDotLines, ReadMIMEHeader, ReadLine, PrintfLine) and smtp.Client (Hello errors, Extension, Verify, PLAIN and CRAM-MD5 Auth, failed Auth quitting, Mail/Rcpt error replies as *textproto.Error, CR/LF arguments, Data with dot encoding, Reset, Noop, Quit), a HELO-only server, SendMail (plain, auth, rejected recipient, CR/LF, bad auth host, STARTTLS offered: error in both, refused connection): output equal to Go's; ok"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run TestStdDifferentialSMTP: ok (40.7s); GBC_SANITIZE=thread setarch -R go test ./internal/driver -run TestStdDifferentialSMTP: ok (23.8s)"
+      - "no TLS: StartTLS/TLSConnectionState not provided, SendMail fails when STARTTLS is offered (docs/limitations.md)"
+      - "make fmt-check, go vet ./..., genroadmap -check: clean; make stdcov regenerated; full make check: coordinator, on merge"
+      - "commit: M75-net-extras/T5 (this commit)"
   - id: T6
     description: "net/http additions used by the helper packages, in Go's shapes (0069 decision 5): Cookie, SetCookie, ParseCookie, ParseSetCookie, Request.Cookie/Cookies/AddCookie, Response.Cookies, CookieJar and Client.Jar, ReadRequest, ReadResponse, Request.Write, Response.Write, Request.WithContext/Clone, Request.MultipartReader/ParseMultipartForm/FormFile, MaxBytesReader, Flusher, RoundTripper with Client.Transport and a per-request Transport"
     deps: [T4]

@@ -3,8 +3,8 @@
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
-(net/mail) and T4 (mime/multipart) done; T5 (textproto.Conn, net/smtp)
-next.
+(net/mail), T4 (mime/multipart) and T5 (textproto.Conn, net/smtp)
+done; T6 (net/http additions) next.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -21,6 +21,8 @@ next.
 - 2026-12-06 (T4): multipart.Reader[a] holds a bufio.Reader[a] over its source (no stickyErrorReader: the source is read again after an error, as Go's bufio does); the Go logic is readerCore's methods taking the *bufio.Reader; textproto's header reader is copied (Go uses go:linkname).
 - 2026-12-06 (T4): multipart part writers are arc[mutex[partBuf]] shared with the Writer, flushed to the stream at the next CreatePart or Close; ReadForm keeps every file in memory but counts memory as Go does (files Go would spill do not count).
 - 2026-12-06 (T4): multipart.File lists Seek directly (io has no Seeker); FileHeader.Open returns an in-memory section reader.
+- 2026-12-06 (T5): textproto.Conn owns its connection and the bytes read ahead: each read builds a bufio.Reader over a source that returns the read-ahead bytes and then borrows the connection for the call, and keeps what that reader buffered (no self-referential struct). It has the Reader/Writer/Pipeline methods, not Go's R and W fields.
+- 2026-12-06 (T5): smtp.Client is arc[mutex[client]] shared with the Data writer, which dot-encodes into a buffer and sends at Close; no TLS (SendMail errors when STARTTLS is offered); io gains ReadWriter and ReadWriteCloser.
 - 2026-12-06 (T1): translator: outermostPlaceAt skips a composite literal's type name (T{f: g}, g moved out of a package-level variable, was repaired to clone(T){f: g}); the diagnostic now names the variable.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
@@ -39,3 +41,4 @@ next.
 - 2026-12-06 (T2): net/textproto lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); bufio additions; checker support for pkg.Borrowing[a]; differential test, fuzz, fail fixture and a gbcsyntax run fixture.
 - 2026-12-06 (T3): net/mail lowered from Go's source; differential test equal to Go's.
 - 2026-12-06 (T4): mime/multipart lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); differential test, fuzz (found and fixed a ReadForm error case), fail fixture; 0069's rejected example corrected.
+- 2026-12-06 (T5): textproto.Conn and net/smtp; loopback differential test equal to Go's, sanitize and tsan. Translator bug found, not fixed (outside this plan): a Go function returning &wg (a *sync.WaitGroup it declared) made the translator print GBC that does not parse ("expected '==', found '='"); the SMTP test avoids it.

@@ -41,6 +41,20 @@ type WriteCloser interface {
 	Closer
 }
 
+// ReadWriter groups Read and Write.
+type ReadWriter interface {
+	Reader
+	Writer
+}
+
+// ReadWriteCloser groups Read, Write and Close (net.Conn;
+// textproto.NewConn, M75).
+type ReadWriteCloser interface {
+	Reader
+	Writer
+	Closer
+}
+
 // ByteReader reads and returns the next byte (bufio.Reader,
 // bytes.Reader, strings.Reader); the method is mutating (M70).
 type ByteReader interface {

@@ -1043,6 +1043,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   caller reads), so its reader holds the block in memory;
   `Writer.DotWriter` is not provided (its writer would have to borrow
   the `Writer`); `MIMEHeader.Values` returns a copy.
+  `net/textproto.Conn` (M75 T5): it has the `Reader`, `Writer` and
+  `Pipeline` methods but not Go's embedded `Reader`/`Writer` fields
+  (`c.R`, `c.W`); each read borrows the connection for the call
+  through a fresh buffer (the bytes read ahead are kept for the next
+  call). `net/smtp` (M75 T5): no TLS (`StartTLS` and
+  `TLSConnectionState` are not provided; `SendMail` returns an error
+  when the server offers STARTTLS, where Go switches to TLS;
+  `ServerInfo.TLS` is false, so `PlainAuth` works only with localhost);
+  `Client.Text` is not exported; the writer `Data` returns buffers the
+  message and sends it at `Close` (Go writes through); `Client` methods
+  hold a lock, so a `Data` writer must be closed before the next call
+  as in Go.
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever

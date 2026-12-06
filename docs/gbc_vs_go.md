@@ -897,8 +897,9 @@ read is lent, a result is owned).
   works, a second pointer into one ring is rejected (use `r.Do`); see
   docs/limitations.md.
 * Networking extras (M75, [0069](design/0069-net-extras.md)):
-  `net/netip`, `net/textproto`, `net/mail` and `mime/multipart`, from
-  Go's source with Go's values and errors. Differences:
+  `net/netip`, `net/textproto`, `net/mail`, `net/smtp` and
+  `mime/multipart`, from Go's source with Go's values and errors.
+  Differences:
   `textproto.NewReader`/`NewWriter` take the `bufio` value you pass
   (using it afterwards is "use of moved value"); `multipart.NewReader`
   and `NewWriter` borrow the source or stream, so it must outlive them;
@@ -907,7 +908,8 @@ read is lent, a result is owned).
   `multipart.ReadForm` keeps files in memory; a multipart part
   writer's bytes reach the stream at the next part or `Close`; no
   `textproto` `DotWriter`; netip zones are interned for the life of
-  the program; see docs/limitations.md.
+  the program; `smtp` has no TLS (`SendMail` fails when the server
+  offers STARTTLS); see docs/limitations.md.
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
   (`0024-go-compat-gaps.md`). `%#v` prints nested boxes as

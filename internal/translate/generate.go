@@ -299,6 +299,9 @@ var stdBoxed = map[string]bool{
 	"mime/multipart.Part":       true, // Reader.NextPart
 	"mime/multipart.Form":       true, // Reader.ReadForm
 	"mime/multipart.FileHeader": true, // Form.File
+
+	"net/textproto.Conn": true, // NewConn, Dial
+	"net/smtp.Client":    true, // Dial, NewClient
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

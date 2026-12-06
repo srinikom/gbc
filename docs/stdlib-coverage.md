@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 105 of Go's 176 public packages (100 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1773 of 2687 (66%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 61.
+* Packages: GBC provides 106 of Go's 176 public packages (101 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 1795 of 2707 (66%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 60.
 
 ## Lowered packages
 
@@ -62,7 +62,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 12 / 44 | 27% | 8 / 27 | 0 |
+| `io` | 12 / 44 | 27% | 10 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
@@ -81,7 +81,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/http` | 45 / 150 | 30% | 8 / 30 | 0 |
 | `net/mail` | 10 / 10 | 100% | 4 / 4 | 0 |
 | `net/netip` | 77 / 77 | 100% | 3 / 3 | 0 |
-| `net/textproto` | 28 / 33 | 85% | 6 / 7 | 0 |
+| `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
+| `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
 | `os` | 66 / 131 | 50% | 10 / 12 | 4 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 1 |
@@ -147,7 +148,7 @@ Members of provided packages:
 
 ## Not provided
 
-61 packages:
+60 packages:
 
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
@@ -159,7 +160,7 @@ Members of provided packages:
 * `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
 * `math/big`
-* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/rpc`, `net/rpc/jsonrpc`, `net/smtp`
+* `net/http/cgi`, `net/http/cookiejar`, `net/http/fcgi`, `net/http/httptest`, `net/http/httptrace`, `net/http/httputil`, `net/rpc`, `net/rpc/jsonrpc`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`
 * `text/template/parse`
 
@@ -267,9 +268,13 @@ Go's exported functions and methods each lowered package does not declare.
 
 `AllowQuerySemicolons`, `Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `ConnState.String`, `Cookie.String`, `Cookie.Valid`, `CookieJar.Cookies`, `CookieJar.SetCookies`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Dir.Open`, `FS`, `File.Readdir`, `File.Stat`, `FileServer`, `FileServerFS`, `FileSystem.Open`, `Flusher.Flush`, `HandlerFunc.ServeHTTP`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `MaxBytesError.Error`, `MaxBytesHandler`, `MaxBytesReader`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `ParseCookie`, `ParseSetCookie`, `ParseTime`, `PostForm`, `ProtocolError.Error`, `ProtocolError.Is`, `Protocols.HTTP1`, `Protocols.HTTP2`, `Protocols.SetHTTP1`, `Protocols.SetHTTP2`, `Protocols.SetUnencryptedHTTP2`, `Protocols.String`, `Protocols.UnencryptedHTTP2`, `ProxyFromEnvironment`, `ProxyURL`, `Pusher.Push`, `ReadRequest`, `ReadResponse`, `Request.AddCookie`, `Request.BasicAuth`, `Request.Clone`, `Request.Cookie`, `Request.Cookies`, `Request.CookiesNamed`, `Request.FormFile`, `Request.MultipartReader`, `Request.ParseMultipartForm`, `Request.PathValue`, `Request.SetBasicAuth`, `Request.SetPathValue`, `Request.WithContext`, `Request.Write`, `Request.WriteProxy`, `Response.Cookies`, `Response.Location`, `Response.ProtoAtLeast`, `Response.Write`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `RoundTripper.RoundTrip`, `ServeContent`, `ServeFile`, `ServeFileFS`, `ServeMux.Handler`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.RegisterOnShutdown`, `Server.ServeTLS`, `Server.SetKeepAlivesEnabled`, `Server.Shutdown`, `SetCookie`, `StripPrefix`, `TimeoutHandler`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`, `Transport.RoundTrip`
 
+### net/smtp
+
+`Client.StartTLS`, `Client.TLSConnectionState`
+
 ### net/textproto
 
-`Conn.Close`, `Conn.Cmd`, `Dial`, `NewConn`, `Writer.DotWriter`
+`Writer.DotWriter`
 
 ### net/url
 

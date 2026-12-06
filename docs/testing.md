@@ -620,6 +620,17 @@ README.md §Testing and `make help`. Fixture conventions:
   `Read`/`ReadAt`/`Seek`, memory and part limits); `FuzzMultipart`
   (`stdlib_fuzz_multipart_test.go`) reads arbitrary bodies part by
   part and as a form against Go; `testdata/fail/mime_multipart.go`.
+  `TestStdDifferentialSMTP` (T5, `stdlib_godiff_smtp_test.go`): a
+  scripted SMTP server on loopback (one goroutine per connection, the
+  commands it received printed after each exchange) driven by
+  `textproto.Dial` (`Cmd`, pipelined responses, code lines,
+  multi-line responses and their errors, dot lines, a MIME header) and
+  by `smtp.Client` (`Hello` and its errors, `Extension`, `Verify`,
+  PLAIN and CRAM-MD5 `Auth`, a failed `Auth` that quits, `Mail`, `Rcpt`
+  and their error replies, `Data` with dot encoding, `Reset`, `Noop`,
+  `Quit`), a server without EHLO, and `SendMail` (with and without
+  auth, a rejected recipient, CR/LF in addresses, a server offering
+  STARTTLS, a refused connection).
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
