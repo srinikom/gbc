@@ -272,6 +272,13 @@ func (t *translator) outermostPlaceAt(pos token.Pos) ast.Expr {
 		if !ok || e.Pos() != pos {
 			return n != nil
 		}
+		if id, ok := e.(*ast.Ident); ok {
+			if _, isType := t.info.Uses[id].(*types.TypeName); isType {
+				// the type of a composite literal (T{f: g} with g
+				// moved out of, M75): not a place
+				return true
+			}
+		}
 		switch e.(type) {
 		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
 			if best == nil || e.End() > best.End() {

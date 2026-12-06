@@ -8,7 +8,17 @@ tasks:
       - "a differential test against Go: ParseAddr/ParseAddrPort/ParsePrefix (valid and invalid, zones, 4in6), AddrFrom4/16/Slice, the predicates, Compare/Less/==, map keys, Next/Prev, Prefix Masked/Contains/Overlaps, String/StringExpanded, Marshal/Unmarshal Text and Binary, AppendTo"
       - "a fuzz target parsing arbitrary strings with ParseAddr, ParseAddrPort and ParsePrefix against Go, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/netip (Go 1.26.2 netip.go/uint128.go; edits in the package comment: the family and zone are an addrKind number, zones interned in a mutex-guarded package table so Addr stays plain data; strings.IndexByte for bytealg; array4/array16 copies; halves by value; AsSlice makes its slice) lowered to stdlib/_src/net/netip; strconv gains Go's AppendInt/AppendUint; TestLoweredCurrent: run on the T2 tree (see T2's evidence)"
+      - "TestStdDifferentialNetip (internal/driver/stdlib_godiff_netip_test.go): 42 address strings through every predicate, Next/Prev, Prefix, encodings and round trips; AddrFrom*, Less-sorted list, map keys and == with zones, AddrPort and Prefix parsing/encodings/Contains/Overlaps: output equal to Go's; go test ./internal/driver -run TestStdDifferentialNetip: ok (7.3s)"
+      - "FuzzNetip: go test -run '^$' -fuzz FuzzNetip -fuzztime 70s ./internal/driver: PASS (143229 execs); with GBC_SANITIZE=1 -fuzztime 200s: PASS (72703 execs)"
+      - "make sanitize RUN='TestStdDifferentialNetip|FuzzNetip': ok (51.9s)"
+      - "translator fix found by the port: outermostPlaceAt no longer takes a composite literal's type name for a moved place (T{f: g} with g a package-level struct produced clone(T){f: g}, unparsable); testdata/translate/fail/global_struct_in_literal.go; go test ./internal/translate: ok (507.8s)"
+      - "make fmt-check, go vet ./..., genroadmap -check: clean; full make check: coordinator, on merge"
+      - "commit: M75-net-extras/T1 (this commit)"
   - id: T2
     description: "net/textproto: Reader[a] owning a bufio.Reader[a] and Writer[a] owning a bufio.Writer[a] (0069 decision 2), MIMEHeader, CanonicalMIMEHeaderKey, TrimString, Error, ProtocolError, Pipeline, DotReader/DotWriter; bufio additions the port needs (Go's API)"
     deps: []

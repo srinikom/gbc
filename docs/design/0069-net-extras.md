@@ -23,15 +23,19 @@ values behind a `sync.Mutex`, owned interfaces).
 
 ## Decisions
 
-1. **`net/netip`: the zone is an owned string.** Go's `Addr` keeps its
-   address family and IPv6 zone in a `unique.Handle[addrDetail]`
-   (`unique` is out of scope, 0064). GBC's `Addr` keeps a family tag
-   (`0`, `4`, `6`) and the zone as a `string` field; `Addr`, `AddrPort`
-   and `Prefix` stay values copied implicitly (strings copy, gbc_vs_go
-   §"copies"), comparable with `==` and usable as map keys, and two
-   `Addr`s are equal when Go's are (same family, bits and zone text).
-   The cost is a string copy per `Addr` copy with a zone (none without
-   one). `internal/bytealg` calls become `strings` calls.
+1. **`net/netip`: zones are interned, not `unique.Handle`s.** Go's
+   `Addr` keeps its address family and IPv6 zone in a
+   `unique.Handle[addrDetail]` (`unique` is out of scope, 0064). GBC's
+   `Addr` keeps a number: Go's three sentinels (invalid, IPv4, IPv6
+   without a zone) and, for a zone, its index in a package-level intern
+   table behind a mutex. `Addr`, `AddrPort` and `Prefix` stay plain
+   data (copied implicitly, comparable with `==`, usable as map keys)
+   and two `Addr`s are equal when Go's are. (T1 first stored the zone
+   as a string field, as planned; that made `Addr` a non-plain value
+   whose copies out of slices and into map keys needed `//gbc:clone` in
+   user code, so the table replaced it.) Interned zones are never
+   released, where Go's `unique` drops unused ones.
+   `internal/bytealg` calls become `strings` calls.
 2. **`net/textproto` readers and writers own their `bufio` value.**
    Go's `NewReader(r *bufio.Reader)` keeps the pointer. A GBC
    `bufio.Reader[a]` is a borrowing struct, and a struct cannot hold a
@@ -174,8 +178,8 @@ global, captures it in a goroutine) is rejected as in 0050.
 ## Compatibility impact
 
 New packages and new `net/http` members only; no existing program
-changes meaning. Differences from Go (docs/limitations.md): no
-`unique.Handle` in netip; owned `bufio` values in textproto; bodies
+changes meaning. Differences from Go (docs/limitations.md): netip
+zones interned for the program's life; owned `bufio` values in textproto; bodies
 and parts held in memory; multipart part writers flushed at the next
 part; no TLS test servers; no connection reuse or cancellation in the
 proxy; the httptrace hooks GBC's client can call; fcgi one request at a

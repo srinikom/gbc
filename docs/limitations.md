@@ -1032,6 +1032,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   `*OpError` are `*net.SyscallError` values (Go: `*os.SyscallError`
   wrapping a `syscall.Errno`, so `errors.Is(err, syscall.ECONNREFUSED)`
   does not work).
+  `net/netip` (M75 T1): Go's package; an `Addr`'s IPv6 zone is interned
+  in a package-level table that is never released (Go's `unique` drops
+  zones no `Addr` uses), so a program parsing unboundedly many
+  distinct zones grows.
   `net/url` (M34 T2): a nil `*Userinfo` has no methods (Go's return
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
