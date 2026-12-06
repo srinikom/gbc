@@ -66,13 +66,20 @@ operand), and to `int` otherwise, as Go does.
 
 ### 3. Comma-ok assertions on a borrowed interface
 
-`v, ok := a.(T)` where `a` is a borrowed interface (`ref[any]`): for a
-Copy `T` (numbers, bools) `v` is a copy, an owned `T` (Go's `v` is a
-copy too); for a non-Copy `T` (a slice, map, string or struct) `v`
-borrows the interface's dynamic value as today, and the translator
-dereferences it where Go uses it as a value (`range v`, `v[i]`,
-`len(v)`) and passes it on unchanged where a borrowing parameter takes
-it (no `&v`: a reference to a reference). Go semantics; translator only.
+`v, ok := a.(T)` (or `v := a.(T)`) where `a` is a borrowed interface
+(`ref[any]`): GBC types `v` as `ref[T]`, a borrow of the interface's
+dynamic value (a static zero value when the assertion fails). The
+translator now treats `v` as a borrowed variable, like a borrowed
+parameter: it dereferences `v` where Go uses it as a value (`*v * 2`,
+`int64(*v)`, `range *v`, `switch *v`) and passes it on unchanged where
+a parameter borrows it (no `&v`, a reference to a reference). Go copies
+a Copy `T` into `v`; reading through the borrow gives the same value,
+since nothing can change the interface while it is borrowed. Still
+rejected: changing `v` (`n++` on a Copy result: the reference stays,
+GBC rejects the increment) and changing what a non-Copy result refers
+to (`xs[0] = 0`, `m[k] = v`: the interface is borrowed shared). A
+mutably borrowed interface (`mut[any]`) gives `mut[T]`. Translator
+only.
 
 ### 4. `//gbc:clone` on a return of a guarded field
 
@@ -195,8 +202,9 @@ capturing a borrowed local; a package-level variable of function type
 * Decisions 1, 2 and 6 are type rules with no ownership effect:
   comparison reads both operands (shared borrows); constants have no
   storage.
-* Decision 3 copies only Copy values; non-Copy values stay borrows of
-  the interface's dynamic value, checked by the borrow checker.
+* Decision 3 adds no copy: the asserted value stays the borrow GBC
+  gives it (`ref[T]`), checked by the borrow checker; the translator
+  only inserts the dereferences Go's value uses need.
 * Decision 4 inserts the clone the directive asks for, under the held
   guard (0047); the guarded field is only read.
 * Decision 5 changes a translator effect from "write" to "read" for a

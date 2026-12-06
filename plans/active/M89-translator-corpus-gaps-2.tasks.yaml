@@ -50,7 +50,14 @@ tasks:
     acceptance:
       - "run fixture (gocompat): g, ok := a.(float64); g*2; n < 0 and int64(n) for an int; ranging over an asserted slice and map; passing an asserted map and slice to a borrowing helper; a string result compared and switched on"
       - "fail fixture: mutating through a non-Copy result of an assertion on a ref[any] stays rejected; the existing comma-ok rejections keep their messages"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "internal/translate/modes.go planAssertBorrow: v, ok := a.(T) with a borrowed interface a (ref[any]/mut[any]) makes v a borrowed variable (ref[T]/mut[T]): dereferenced where Go uses it as a value (arithmetic, comparisons, conversions, range, index, len, library calls), passed on as is to borrowing parameters (no &sub, no reference to a reference); not for v reassigned, mutated through a shared borrow or with its address taken (GBC types those and reports the conflict). Plan change row (0063 decision 3 refined: Copy results are read through the borrow, not copied)"
+      - "run fixture testdata/run/assert_borrowed.go (gocompat, .out from go run): g, ok := a.(float64); g*2; n < 0 and int64(n) for an int; ranging over an asserted slice and map; passing the asserted slice and map to borrowing helpers; a string result compared, switched on and passed to strings functions; a bool; TestRunFixtures/assert_borrowed, TestGoCompat/assert_borrowed PASS"
+      - "fail fixtures: testdata/fail/assert_borrowed.go (xs[0] = 0 and m[\"k\"] = 1 through results of assertions on a ref[any]: 'cannot assign to xs[_], which is behind a shared reference', 'cannot insert into map *m, which is behind a shared reference'), testdata/fail/assert_borrowed_copy.go (n++ on an asserted int: 'non-numeric type ref[int]', changing it stays rejected); TestFailFixtures PASS; the existing comma-ok fixtures keep their messages (TestFailFixtures, TestGBCSyntax PASS)"
+      - "go test ./internal/types ./internal/borrow ./internal/translate -count=1 ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' -count=1 ok (302 s, with T3 and T5); gofmt, go vet ok; full make check: coordinator, on merge"
   - id: T5
     description: "0063 decision 4: //gbc:clone above a return of a mutex-guarded field (return g.names, return errors.New(g.msg)) copies the field under the held guard instead of being ignored"
     deps: []

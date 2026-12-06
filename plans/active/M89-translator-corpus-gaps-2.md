@@ -66,8 +66,8 @@ or directives, not translator rules (0063 "Unresolved questions").
 1. constants in any order; conversions to a defined type in a constant
    (the crash);
 2. untyped constants in non-constant shifts take the context's type;
-3. comma-ok assertions on a borrowed interface (Copy results are
-   copies; non-Copy results are dereferenced where used as values);
+3. comma-ok assertions on a borrowed interface (the result is a
+   borrowed variable, dereferenced where used as a value);
 4. `//gbc:clone` on a return of a guarded field;
 5. calling a function value read from a package-level container is a
    read;
@@ -137,3 +137,4 @@ questions"); missing standard-library packages (M70-M85).
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-05 | 0063 decision 3 refined during T4: a Copy result of an assertion on a borrowed interface is read through the borrow (dereferenced), not copied; changing it stays rejected (T4's description says "an owned copy") | delegated (human, 2026-12-05) |

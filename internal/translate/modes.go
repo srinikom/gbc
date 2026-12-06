@@ -1258,6 +1258,10 @@ func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 	}
 	rhs := unparen(as.Rhs[0])
 	commaOk := len(as.Lhs) == 2
+	if ta, ok := rhs.(*ast.TypeAssertExpr); ok {
+		t.planAssertBorrow(as, ta)
+		return
+	}
 	switch x := rhs.(type) {
 	case *ast.IndexExpr:
 		switch t.typeOf(x.X).Underlying().(type) {
@@ -1298,6 +1302,43 @@ func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 	}
 	t.localBorrows[as] = false
 	t.borrowed[v] = t.elemBorrow(v, mRef)
+}
+
+// planAssertBorrow: v, ok := a.(T) where a is a borrowed interface
+// (ref[any] in GBC) makes v a borrow of a's dynamic value, ref[T] (0063
+// decision 3): v is then a borrowed variable, dereferenced where Go
+// uses it as a value and passed on as is where a parameter borrows it.
+// A v that is reassigned or whose address is taken stays as GBC types
+// it (GBC reports the conflict).
+func (t *translator) planAssertBorrow(as *ast.AssignStmt, ta *ast.TypeAssertExpr) {
+	if ta.Type == nil {
+		return // a type switch
+	}
+	x, ok := unparen(ta.X).(*ast.Ident)
+	if !ok {
+		return
+	}
+	xm, ok := t.borrowMode(t.varOf(x))
+	if !ok || !isIfaceType(t.typeOf(x)) || (xm != mRef && xm != mMut) {
+		return
+	}
+	id, ok := as.Lhs[0].(*ast.Ident)
+	if !ok || id.Name == "_" {
+		return
+	}
+	v, _ := t.info.Defs[id].(*types.Var)
+	if v == nil || isIfaceType(v.Type()) || t.isBox(v.Type()) {
+		return
+	}
+	if e := t.effects(v); e&(effReassign|effLocal|effMut) != 0 && xm == mRef {
+		return
+	}
+	for _, u := range t.uses[v] {
+		if t.isAddrOf(u) {
+			return
+		}
+	}
+	t.borrowed[v] = xm
 }
 
 // elemBorrow is the mode of a local bound to an element or field in
