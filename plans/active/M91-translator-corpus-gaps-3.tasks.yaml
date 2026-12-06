@@ -152,9 +152,18 @@ tasks:
       - "fail fixtures: testdata/fail/map_closure_call.go (m[k]() inside a range over m: 'cannot borrow m as mutable because it is also borrowed as shared'), testdata/fail/go_func_param.go (f called after the go statement captured it: 'f is used after it was moved'); PASS"
       - "not done: a missing key's call panics in GBC's mutable lookup (Go: nil function call); no fixture compares the two messages. errgroup's 'var g Group' with goroutines sharing g still needs arc[Group] at the declaration (g := &Group{} works); errgroup's sync.Once is not provided"
       - "go test ./internal/translate ./internal/types ./internal/borrow ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok (435 s); stdlib re-lowered; gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
+  - id: T12
+    description: "The human's decision (2026-12-06, option (b)): a package-level variable of function type is accepted when every value stored in it is a named function or a capture-free function literal and it is never written after initialization (0055's set-once rule); it is a plain function pointer, callable through a shared reference (Rust's fn); closures with captures stay rejected; no rewrite of its uses to direct calls"
+    deps: []
+    acceptance:
+      - "design amendment to 0013 (and 0055 where set-once is involved): accepted and rejected examples, ownership invariants"
+      - "run fixtures (gocompat): a dirhash-like DefaultHash = Hash1 called through the variable, a map of named functions (semver's constraintOps), exit = os.Exit"
+      - "fail fixtures: a capture-holding closure stored in such a global; a write after initialization; calling through it where it is not a function pointer"
+      - "make sanitize on the run fixtures; corpus delta recorded (dirhash, semver, getopt)"
+    status: todo
   - id: T11
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem), docs/ecosystem.md 'M91 re-run' (error lines before/after per bug-list row, packages moved); make stdcov refreshed; docs/limitations.md, docs/testing.md counts; 0066 Status: implemented"
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10]
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T12]
     acceptance:
       - "make ecosystem green against the rewritten manifest; before/after table in docs/ecosystem.md"
       - "make stdcov output committed; 0066 Status: implemented (M91); docs/limitations.md, docs/testing.md updated"

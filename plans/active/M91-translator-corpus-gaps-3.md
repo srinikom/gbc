@@ -135,3 +135,4 @@ view-vs-slice aliasing and mode-mismatch classes (0063 unresolved).
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-06 | T12 added: fn-pointer package-level variables, the human's decision | approved by the human 2026-12-06 |

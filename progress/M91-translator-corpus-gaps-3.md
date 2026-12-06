@@ -25,11 +25,12 @@
 - (none)
 
 ## Plan change requests
+- 2026-12-06: T12 (function-pointer package-level variables) added under the human's decision, before T11 (approved by the human; plan's Plan changes table).
 - 2026-12-06 (T4): move errors.ErrUnsupported, io.MultiWriter and ioutil.Discard == io.Discard out of T4 into a follow-up. ErrUnsupported needs one sentinel identity per program in the compiler's errors prelude; MultiWriter keeps borrowed writers (a borrowing Writer type, design); Discard equality needs ioutil to share io's value. T4 is marked done with the other members.
 
 ## Blockers
-- **Decision needed (soundness): function-typed package-level variables** (`dirhash.DefaultHash = Hash1`, `semver`'s `constraintOps` map of named functions, getopt's `exit = os.Exit`). 0013 rejects them because calling a closure needs exclusive access. Options: (a) keep the rejection (current); (b) accept a global whose every stored value is a named function or a capture-free literal and that is never written after initialization, typed as a capture-free function pointer callable through a shared reference (Rust's `fn`); (c) (b) plus the translator rewriting such a global's uses to the named function. (b)/(c) relax 0013's rejection, so not chosen under the delegation.
-- **Decision needed (soundness): reflect build-then-store** (M64 follow-up; toml, yaml, mapstructure): storing a reflect.Value built from a new value into another Value's field needs an ownership rule for the built value (0057); unchanged.
+- ~~Decision needed (soundness): function-typed package-level variables~~ decided by the human 2026-12-06: option (b), a function-pointer global (task T12, plan change).
+- Reflect build-then-store: moved to M92 (queued by the coordinator, the human's decision 2026-12-06).
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
