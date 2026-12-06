@@ -1,8 +1,9 @@
 ---
 id: M90-package-init-order
 title: Goroutines started during initialization; init-only registries
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 60
 summary: Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register)
@@ -24,6 +25,15 @@ Queued 2026-12-05 in Wave 2. **Decided by the human (2026-12-05):**
 
 Planned and approved 2026-12-05 under the human's delegation (design
 [0059](../../docs/design/0059-package-init-order.md), tasks below).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose hold-until-main and init-only registries).
+- **Shipped (0059):** goroutines started during package initialization are queued and start when main starts, on both schedulers; init waiting on one fails with Go's deadlock message plus the rule (T1); an init starting goroutines may still become an initializer when they do not use its variables, simple go statements moved into a new init (T2); `//gbc:registry`: writes only by `r[k] = v` / `append` in the registry package's functions reachable only from initialization, reads only unreachable from initialization, whole-program reachability that rejects when unsure (T3); translator infers the directive for registration-shaped globals; pkgs/registry runs (T4); stdlib survey and docs (T5).
+- **Results:** the M86 TSAN race reproduction is clean; RegisterHash/RegisterFormat/sql.Register shapes run equal to go run.
+- **Surprises:** upstream crypto's `hashes` holds function values (not allowed in globals) and image.RegisterFormat uses atomic.Value + mutex, so neither stdlib registry is a plain registry yet.
+- **Follow-ups:** registries of function values; the conservative reachability can reject correct programs.
+- Commits: `git log --grep '^M90'`.
 
 ## Goal
 Make package initialization single-threaded (goroutines it starts run

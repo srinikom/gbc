@@ -1,8 +1,9 @@
 ---
 id: M64-reflect-setters
 title: Public reflect setters through an affine MutValue
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 57
 summary: reflect.MutValue made from a mutable borrow (navigation consumes or reborrows, setters drop the old value) for Set*, New, Zero, MakeSlice, MakeMap, SetMapIndex
@@ -15,6 +16,15 @@ design 0038 amendment A4 (progress/M42-reflection-encoding.md Blockers):
 an affine `MutValue[a]`. Go's copyable `Value` with a run-time `CanSet`
 flag is rejected (copies alias a mutable place). Planned 2026-12-05
 under the human's delegation.
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose the affine MutValue).
+- **Shipped (0057, pointer in 0038 A4):** `reflect.MutValue` made only from a mutable borrow, not copyable; navigation consumes it, `Reborrow()` keeps the parent; setters and `New`/`Zero`/`MakeSlice`/`MakeMap` with Go's panics and messages (T1); the translator turns a Go `reflect.Value` that is set into a MutValue, reporting shapes it cannot express safely (T2); corpus re-run with a new blocker kind `blocked:reflect-setter` (T3).
+- **Results:** toml (6 packages), mapstructure and go-querystring no longer blocked by missing reflect; now by setter shapes the translator reports (build-then-store, helpers returning settable Values) and, for toml, borrowing structs.
+- **Surprises:** Go's `Set(w)` from a read-only Value shares data where GBC copies; translated only under `//gbc:clone`.
+- **Follow-ups:** the build-then-store pattern (would need a soundness decision), MapOf/SliceOf/ArrayOf, DeepEqual; translator bugs on comma-ok assertions of borrowed `any` (handed to M89).
+- Commits: `git log --grep '^M64'`.
 
 ## Goal
 Go's `Value.Set*`, `New`, `MakeMap`, `MakeSlice`, `Zero` and

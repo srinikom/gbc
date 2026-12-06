@@ -1,6 +1,8 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the Wave 2 merge (8c94cce); plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go), T4 done (translator infers registries: internal/translate/registries.go), T5 done (survey, docs, tsan/sanitize sweep). All tasks done; the plan awaits a full make check (coordinator) and close-out in a planning session.
 
 ## Decisions  (append-only, one line each)
@@ -34,3 +36,4 @@
 - T3: types (Var.Registry, Func.Registers, rule F in internal/types/registry.go), IR (Local.Registry: registration statements write through a mutable global place), borrow (registry note on the read-only error; whole-program rules W and R, internal/borrow/registry.go). Fixtures registry_gbc (run), registry_gbc and registry_forms_gbc (fail); tsan and sanitize green.
 - T4: translator registry inference and pinning (registries.go, directive catalog), pkgs/run/registry (was pkgs/fail/registry; GBC has no blank imports, so main calls png.Loaded()), pkgs/fail/registry (R and W at Go positions), translate/fail/registry; init_helpers' writing-helper case and unsupported's cache write adjusted (they became registries). Full translator tests PASS.
 - T5: survey of upstream crypto and image registration (docs/ecosystem.md), docs (0013, 0059 implemented, limitations, gbc_vs_go, testing counts), tsan and sanitize of the six M90 run fixtures.
+- 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

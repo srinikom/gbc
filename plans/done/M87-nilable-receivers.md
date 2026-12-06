@@ -1,8 +1,9 @@
 ---
 id: M87-nilable-receivers
 title: Methods on nil pointers (nil-able receivers)
-status: active
+status: done
 approved: 2026-12-05
+shipped: 2026-12-05
 approval: delegated by the human (2026-12-05)
 priority: 58
 summary: A method whose body tests its receiver against nil gets a nil-able receiver (ref[T, nil]), so Go code that calls methods on nil pointers keeps its behaviour; every use through it must be dominated by the nil test (checked)
@@ -16,6 +17,15 @@ Blockers) get a nil-able receiver form; until it ships, such code stays
 rejected. Planned and approved 2026-12-05 under the human's delegation
 (design [0058](../../docs/design/0058-nilable-receivers.md), tasks
 below).
+
+
+## Retrospective
+Closed 2026-12-05 (close-out under the human's delegation; the human chose the nil-able receiver form).
+- **Shipped (0058, 0016/0043 amendments):** `ref[T, nil]` / `mut[T, nil]` on receivers, parameters and locals of struct type; a nil test must dominate every use (narrowing after `if r == nil { return }`, `!= nil`, `||`, `for t != nil`; invalidated by assignment, mutable borrow, move); generated code keeps Go's nil-dereference panic (T1); the translator infers nil-able receivers and parameters compared with nil, callers pass `&x`, references, nil or boxes; M37/M61's pinned nil-able parameter bug fixed (T2); corpus and stdlib survey (T3).
+- **Results:** fatih/color moved blocked:translate -> blocked:unsafe (its own code translates); shlex/semver/mapstructure receiver errors gone; 72 stdlib methods compare their receiver with nil, the surveyed shapes translate.
+- **Surprises:** found and fixed a codegen bug: borrowing method values of one method shared one closure environment (`f := a.Get; g := b.Get` called b twice).
+- **Follow-ups:** interfaces holding a nil *T (method calls panic where Go runs them); getters returning pointer fields (reference results); the type cannot be written on function-literal parameters or func types.
+- Commits: `git log --grep '^M87'`.
 
 ## Goal
 Go runs a method called on a nil pointer, and code relies on it:
