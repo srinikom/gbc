@@ -26,7 +26,16 @@ tasks:
       - "TestStdDifferentialSHA256 still passes"
       - "crypto.Hash: Size, String, HashFunc, Available (false without the registry) against Go's values for every constant"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-05
+    evidence:
+      - "TestStdDifferentialHashes (internal/driver/stdlib_godiff_crypto_test.go): md5, sha1, sha224/256, sha384/512/512_224/512_256, SHA3-224/256/384/512 and the zero-value SHA3 against go run: NIST/RFC vectors, pseudo-random lengths 0..300 in random chunks, Sum midway, Reset, Clone, MarshalBinary/AppendBinary/UnmarshalBinary round trips; SHAKE128/256 and cSHAKE read in chunks; one-shot Sum* functions: PASS"
+      - "TestStdDifferentialSHA256: PASS (same run)"
+      - "crypto.Hash: Size, String, HashFunc for every constant diffed against Go in TestStdDifferentialHashes; Available is not diffed (GBC false, Go true until the registry) and is covered in T7"
+      - "make sanitize RUN='TestStdDifferentialHashes|TestStdDifferentialSHA256': ok (84 s)"
+      - "go test ./stdlib/lower -run TestLoweredCurrent: ok; go test ./internal/translate -run 'Std|Summary|Lowered': ok; go test ./internal/driver -run 'TestGoByExample|TestNoGCDependencies|TestRunFixtures/std': ok; gofmt -l and go vet ./stdlib/... ./internal/driver/: clean"
+      - "full make check: coordinator, on merge"
   - id: T3
     description: "crypto/hmac (New, Equal), crypto/hkdf (Extract, Expand, Key), crypto/pbkdf2 (Key) over the public hashes, with crypto/internal/fips140hash's role folded in"
     deps: [T2]

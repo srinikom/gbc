@@ -30,26 +30,3 @@ func XORBytes(dst mutview[byte], x view[byte], y view[byte]) int {
 	xorBytes(mut(dst[:n]), x[:n], y[:n])
 	return n
 }
-
-// XORBytesInPlace sets dst[i] ^= y[i] for all i < n = min(len(dst), len(y)),
-// returning n: Go's XORBytes(dst, dst, y). It panics if y overlaps dst
-// inexactly.
-//
-// GBC (M72, docs/design/0062-crypto-primitives.md decision 3): the
-// library's in-place steps cannot lend one buffer as XORBytes's dst and
-// x at once.
-func XORBytesInPlace(dst mutview[byte], y view[byte]) int {
-	n := min(len(dst), len(y))
-	if n == 0 {
-		return 0
-	}
-	if alias.InexactOverlap(dst[:n], y[:n]) {
-		panic("subtle.XORBytes: invalid overlap")
-	}
-	dst = mut(dst[:n])
-	y = y[:n]
-	for i := range dst {
-		dst[i] ^= y[i]
-	}
-	return n
-}

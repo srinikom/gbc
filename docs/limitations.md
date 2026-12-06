@@ -463,7 +463,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   `*base64.Encoding` directly.
   `crypto/sha256` is Go's generic block function (no SHA-NI or AVX2
   assembly): about half Go's throughput on long inputs
-  (docs/performance.md); its digest has no `MarshalBinary`.
+  (docs/performance.md). Since M72 the hashes (`crypto/md5`, `sha1`,
+  `sha256`, `sha512`, `sha3`) are Go's generic code; each `hash.Hash`
+  keeps its state behind a mutex (safe for concurrent use; Go's is
+  not), and its dynamic type is an unexported wrapper, not Go's
+  `*sha256.Digest` of the internal package; `Clone` and the binary
+  marshaling are provided. `crypto.Hash.Available` is false and `New`
+  panics until the registry lands (M72 T7).
   Internal library packages (M67, 0014 amendment of 2026-12-05):
   GBC's library has no FIPS 140-3 mode and no BoringCrypto, ever:
   `crypto/internal/fips140.Enabled` and `boring.Enabled` are false,

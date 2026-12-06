@@ -232,3 +232,186 @@ func canonReg(r string) string {
 	}
 	return r
 }
+
+// TestStdDifferentialHashes: crypto/sha1, md5, sha256, sha512 and sha3
+// (M72 T2) on the FIPS and RFC test strings and pseudo-random inputs of
+// every length up to 300 written in pseudo-random chunks, summed midway,
+// reset, cloned (hash.Cloner) and marshaled and unmarshaled midway; the
+// one-shot Sum functions; SHAKE and cSHAKE read in chunks; crypto.Hash's
+// sizes and names.
+func TestStdDifferentialHashes(t *testing.T) {
+	src := `package main
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/md5"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/sha3"
+	"crypto/sha512"
+	"fmt"
+	"hash"
+	"io"
+	"strings"
+)
+
+type rng struct{ s uint64 }
+
+func (r *rng) next() uint64 {
+	r.s ^= r.s << 13
+	r.s ^= r.s >> 7
+	r.s ^= r.s << 17
+	return r.s
+}
+
+type marshaler interface {
+	MarshalBinary() ([]byte, error)
+	//gbc:param b=view
+	UnmarshalBinary(b []byte) error
+}
+
+var vectors = []string{"", "a", "abc", "message digest", "abcdefghijklmnopqrstuvwxyz",
+	"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+	"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrst",
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+	"The quick brown fox jumps over the lazy dog"}
+
+const nHashes = 13
+
+func mk(i int) hash.Hash {
+	switch i {
+	case 0:
+		return md5.New()
+	case 1:
+		return sha1.New()
+	case 2:
+		return sha256.New()
+	case 3:
+		return sha256.New224()
+	case 4:
+		return sha512.New()
+	case 5:
+		return sha512.New384()
+	case 6:
+		return sha512.New512_224()
+	case 7:
+		return sha512.New512_256()
+	case 8:
+		return sha3.New224()
+	case 9:
+		return sha3.New256()
+	case 10:
+		return sha3.New384()
+	case 11:
+		return sha3.New512()
+	}
+	return new(sha3.SHA3) // the zero value: SHA3-256
+}
+
+func feed(h hash.Hash, data []byte, r *rng) {
+	for len(data) > 0 {
+		n := int(r.next()%150) + 1
+		if n > len(data) {
+			n = len(data)
+		}
+		h.Write(data[:n])
+		data = data[n:]
+		switch r.next() % 7 {
+		case 0:
+			fmt.Printf(" mid %x", h.Sum(nil))
+		case 1:
+			c, err := h.(hash.Cloner).Clone()
+			c.Write([]byte("clone"))
+			fmt.Printf(" clone %v %x", err, c.Sum(nil))
+		case 2:
+			m := h.(marshaler)
+			st, err := m.MarshalBinary()
+			fmt.Printf(" state %d %v", len(st), err)
+			if err := m.UnmarshalBinary(st); err != nil {
+				fmt.Print(" unmarshal error ", err)
+			}
+		}
+	}
+}
+
+func oneShot(data []byte) {
+	fmt.Printf("%x %x %x %x\n", md5.Sum(data), sha1.Sum(data), sha256.Sum256(data), sha256.Sum224(data))
+	fmt.Printf("%x %x %x %x\n", sha512.Sum512(data), sha512.Sum384(data), sha512.Sum512_224(data), sha512.Sum512_256(data))
+	fmt.Printf("%x %x %x %x\n", sha3.Sum224(data), sha3.Sum256(data), sha3.Sum384(data), sha3.Sum512(data))
+	fmt.Printf("%x %x\n", sha3.SumSHAKE128(data, 40), sha3.SumSHAKE256(data, 100))
+}
+
+func main() {
+	for _, v := range vectors {
+		oneShot([]byte(v))
+	}
+	oneShot(bytes.Repeat([]byte("a"), 1000000))
+	r := rng{88172645463325252}
+	for i := 0; i < nHashes; i++ {
+		h := mk(i)
+		fmt.Println(i, h.Size(), h.BlockSize())
+		for n := 0; n <= 300; n += int(r.next()%7) + 1 {
+			data := make([]byte, n)
+			for j := range data {
+				data[j] = byte(r.next())
+			}
+			h.Reset()
+			fmt.Print(n)
+			feed(h, data, &r)
+			fmt.Printf(" = %x\n", h.Sum([]byte("prefix")))
+		}
+		h.Reset()
+		fmt.Fprintf(h, "%d bottles", 99)
+		k, err := io.Copy(h, strings.NewReader(strings.Repeat("xyz", 5000)))
+		fmt.Printf("%d %v %x\n", k, err, h.Sum(nil))
+		err = h.(marshaler).UnmarshalBinary([]byte("bad state"))
+		fmt.Println(err)
+	}
+	// marshaled state carried to a new hash
+	h := sha512.New()
+	h.Write([]byte("hello, "))
+	st, _ := h.(marshaler).MarshalBinary()
+	h2 := sha512.New()
+	fmt.Println(h2.(marshaler).UnmarshalBinary(st))
+	h2.Write([]byte("world"))
+	fmt.Printf("%x\n", h2.Sum(nil))
+	fmt.Println(sha256.New224().(marshaler).UnmarshalBinary(st))
+	// SHAKE and cSHAKE
+	for i := 0; i < 6; i++ {
+		x := new(sha3.SHAKE) // the zero value: SHAKE256
+		switch i {
+		case 0:
+			x = sha3.NewSHAKE128()
+		case 1:
+			x = sha3.NewSHAKE256()
+		case 2:
+			x = sha3.NewCSHAKE128([]byte("N"), []byte("S"))
+		case 3:
+			x = sha3.NewCSHAKE256([]byte{}, []byte("custom"))
+		case 4:
+			x = sha3.NewCSHAKE128([]byte{}, []byte{})
+		}
+		fmt.Print(x.BlockSize())
+		x.Write([]byte("shake it"))
+		st, err := x.MarshalBinary()
+		fmt.Print(" ", len(st), err)
+		for k := 1; k < 300; k *= 3 {
+			out := make([]byte, k)
+			x.Read(out)
+			fmt.Printf(" %x", out)
+		}
+		x.Reset()
+		x.Write([]byte("again"))
+		out := make([]byte, 16)
+		x.Read(out)
+		fmt.Printf(" %x\n", out)
+	}
+	for c := crypto.MD4; c <= crypto.BLAKE2b_512; c++ {
+		fmt.Println(int(c), c, c.Size(), c.HashFunc() == c) // Available: T7
+	}
+	fmt.Println(crypto.Hash(99))
+}
+`
+	goDiffRun(t, src)
+}

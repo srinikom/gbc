@@ -2,21 +2,19 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package sha256: GBC standard library (docs/design/0037-utility-packages.md,
-// M41 T5), written in Go and lowered by go run ./stdlib/lower. SHA-224
-// and SHA-256 as defined in FIPS 180-4, adapted from Go's
-// crypto/internal/fips140/sha256 (the generic block function, no
-// assembly; no constant-time claims, no FIPS mode, no
-// MarshalBinary/Clone).
+// Package sha256 implements the SHA224 and SHA256 hash algorithms as defined
+// in FIPS 180-4.
 //
-// The digest keeps its state behind a mutex: hash.Hash's Write is
-// io.Writer's, which takes a shared receiver in GBC.
+// GBC (M72, docs/design/0062-crypto-primitives.md; M41 T5 before):
+// Go's package over crypto/internal/fips140/sha256 (generic code, no
+// assembly); the hash.Hash values keep the internal Digest behind a
+// mutex (decision 2), and crypto.RegisterHash waits for the registry
+// (decision 6).
 package sha256
 
 import (
-	"gbc/stdlib/gosrc/internal/byteorder"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/sha256"
 	"hash"
-	"math/bits"
 	"sync"
 )
 
@@ -29,240 +27,103 @@ const Size224 = 28
 // The blocksize of SHA256 and SHA224 in bytes.
 const BlockSize = 64
 
-const (
-	chunk     = 64
-	init0     = 0x6A09E667
-	init1     = 0xBB67AE85
-	init2     = 0x3C6EF372
-	init3     = 0xA54FF53A
-	init4     = 0x510E527F
-	init5     = 0x9B05688C
-	init6     = 0x1F83D9AB
-	init7     = 0x5BE0CD19
-	init0_224 = 0xC1059ED8
-	init1_224 = 0x367CD507
-	init2_224 = 0x3070DD17
-	init3_224 = 0xF70E5939
-	init4_224 = 0xFFC00B31
-	init5_224 = 0x68581511
-	init6_224 = 0x64F98FA7
-	init7_224 = 0xBEFA4FA4
-)
-
-// state is a digest's running state.
-type state struct {
-	h     [8]uint32
-	x     [chunk]byte
-	nx    int
-	len   uint64
-	is224 bool // mark if this digest is SHA-224
-}
-
-// digest is the hash.Hash New and New224 return.
+// digest is the hash.Hash of this package: the internal Digest, whose
+// methods mutate it, behind a mutex (hash.Hash lends its receiver
+// shared).
 type digest struct {
-	mu sync.Mutex //gbc:guards s
-	s  state
+	mu sync.Mutex //gbc:guards d
+	d  sha256.Digest
 }
 
-func (d *state) reset() {
-	if !d.is224 {
-		d.h[0] = init0
-		d.h[1] = init1
-		d.h[2] = init2
-		d.h[3] = init3
-		d.h[4] = init4
-		d.h[5] = init5
-		d.h[6] = init6
-		d.h[7] = init7
-	} else {
-		d.h[0] = init0_224
-		d.h[1] = init1_224
-		d.h[2] = init2_224
-		d.h[3] = init3_224
-		d.h[4] = init4_224
-		d.h[5] = init5_224
-		d.h[6] = init6_224
-		d.h[7] = init7_224
-	}
-	d.nx = 0
-	d.len = 0
+func wrap(d sha256.Digest) *digest {
+	h := new(digest)
+	h.mu.Lock()
+	h.d = d
+	h.mu.Unlock()
+	return h
 }
 
-// New returns a new hash.Hash computing the SHA256 checksum.
+func (h *digest) Write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.Write(p)
+}
+
+func (h *digest) Sum(b []byte) []byte {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.Sum(b)
+}
+
+func (h *digest) Reset() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.d.Reset()
+}
+
+func (h *digest) Size() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.Size()
+}
+
+func (h *digest) BlockSize() int { return BlockSize }
+
+// Clone implements [hash.Cloner].
+func (h *digest) Clone() (hash.Cloner, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return wrap(h.d), nil
+}
+
+func (h *digest) MarshalBinary() ([]byte, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.MarshalBinary()
+}
+
+func (h *digest) AppendBinary(b []byte) ([]byte, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.AppendBinary(b)
+}
+
+func (h *digest) UnmarshalBinary(b []byte) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.d.UnmarshalBinary(b)
+}
+
+// New returns a new [hash.Hash] computing the SHA256 checksum. The Hash
+// also implements [encoding.BinaryMarshaler], [encoding.BinaryAppender] and
+// [encoding.BinaryUnmarshaler] to marshal and unmarshal the internal
+// state of the hash.
 func New() hash.Hash {
-	d := &digest{}
-	d.Reset()
-	return d
+	return wrap(*sha256.New())
 }
 
-// New224 returns a new hash.Hash computing the SHA224 checksum.
+// New224 returns a new [hash.Hash] computing the SHA224 checksum. The Hash
+// also implements [encoding.BinaryMarshaler], [encoding.BinaryAppender] and
+// [encoding.BinaryUnmarshaler] to marshal and unmarshal the internal
+// state of the hash.
 func New224() hash.Hash {
-	d := &digest{s: state{is224: true}}
-	d.Reset()
-	return d
-}
-
-func (d *digest) Reset() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.s.reset()
-}
-
-func (d *digest) Size() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if !d.s.is224 {
-		return Size
-	}
-	return Size224
-}
-
-func (d *digest) BlockSize() int { return BlockSize }
-
-func (d *digest) Write(p []byte) (nn int, err error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.s.write(p)
-	return len(p), nil
-}
-
-func (d *state) write(p []byte) {
-	d.len += uint64(len(p))
-	if d.nx > 0 {
-		n := copy(d.x[d.nx:], p)
-		d.nx += n
-		if d.nx == chunk {
-			block(&d.h, d.x[:])
-			d.nx = 0
-		}
-		p = p[n:]
-	}
-	if len(p) >= chunk {
-		n := len(p) &^ (chunk - 1)
-		block(&d.h, p[:n])
-		p = p[n:]
-	}
-	if len(p) > 0 {
-		d.nx = copy(d.x[:], p)
-	}
-}
-
-func (d *digest) Sum(in []byte) []byte {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	// make a copy of the state so that the caller can keep writing and
-	// summing
-	d0 := d.s
-	hash := d0.checkSum()
-	if d0.is224 {
-		return append(in, hash[:Size224]...)
-	}
-	return append(in, hash[:]...)
-}
-
-func (d *state) checkSum() [Size]byte {
-	len := d.len
-	// Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
-	var tmp [64 + 8]byte // padding + length buffer
-	tmp[0] = 0x80
-	var t uint64
-	if len%64 < 56 {
-		t = 56 - len%64
-	} else {
-		t = 64 + 56 - len%64
-	}
-
-	// Length in bits.
-	len <<= 3
-	byteorder.BEPutUint64(tmp[t:t+8], len)
-	d.write(tmp[:t+8])
-
-	if d.nx != 0 {
-		panic("d.nx != 0")
-	}
-
-	var digest [Size]byte
-	for i := 0; i < 8; i++ {
-		byteorder.BEPutUint32(digest[i*4:i*4+4], d.h[i])
-	}
-	return digest
+	return wrap(*sha256.New224())
 }
 
 // Sum256 returns the SHA256 checksum of the data.
 func Sum256(data []byte) [Size]byte {
-	var d state
-	d.reset()
-	d.write(data)
-	return d.checkSum()
+	h := sha256.New()
+	h.Write(data)
+	var sum [Size]byte
+	copy(sum[:], h.Sum(nil))
+	return sum
 }
 
 // Sum224 returns the SHA224 checksum of the data.
 func Sum224(data []byte) [Size224]byte {
-	var d state
-	d.is224 = true
-	d.reset()
-	d.write(data)
-	sum := d.checkSum()
-	var ap [Size224]byte
-	copy(ap[:], sum[:Size224])
-	return ap
-}
-
-var _K = [...]uint32{
-	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-}
-
-// block is Go's blockGeneric.
-func block(dh *[8]uint32, p []byte) {
-	var w [64]uint32
-	h0, h1, h2, h3, h4, h5, h6, h7 := dh[0], dh[1], dh[2], dh[3], dh[4], dh[5], dh[6], dh[7]
-	for len(p) >= chunk {
-		a, b, c, d, e, f, g, h := h0, h1, h2, h3, h4, h5, h6, h7
-
-		for i := 0; i < 64; i++ {
-			if i < 16 {
-				j := i * 4
-				w[i] = uint32(p[j])<<24 | uint32(p[j+1])<<16 | uint32(p[j+2])<<8 | uint32(p[j+3])
-			} else {
-				v1 := w[i-2]
-				t1 := (bits.RotateLeft32(v1, -17)) ^ (bits.RotateLeft32(v1, -19)) ^ (v1 >> 10)
-				v2 := w[i-15]
-				t2 := (bits.RotateLeft32(v2, -7)) ^ (bits.RotateLeft32(v2, -18)) ^ (v2 >> 3)
-				w[i] = t1 + w[i-7] + t2 + w[i-16]
-			}
-
-			t1 := h + ((bits.RotateLeft32(e, -6)) ^ (bits.RotateLeft32(e, -11)) ^ (bits.RotateLeft32(e, -25))) + ((e & f) ^ (^e & g)) + _K[i] + w[i]
-
-			t2 := ((bits.RotateLeft32(a, -2)) ^ (bits.RotateLeft32(a, -13)) ^ (bits.RotateLeft32(a, -22))) + ((a & b) ^ (a & c) ^ (b & c))
-
-			h = g
-			g = f
-			f = e
-			e = d + t1
-			d = c
-			c = b
-			b = a
-			a = t1 + t2
-		}
-
-		h0 += a
-		h1 += b
-		h2 += c
-		h3 += d
-		h4 += e
-		h5 += f
-		h6 += g
-		h7 += h
-
-		p = p[chunk:]
-	}
-
-	dh[0], dh[1], dh[2], dh[3], dh[4], dh[5], dh[6], dh[7] = h0, h1, h2, h3, h4, h5, h6, h7
+	h := sha256.New224()
+	h.Write(data)
+	var sum [Size224]byte
+	copy(sum[:], h.Sum(nil))
+	return sum
 }
