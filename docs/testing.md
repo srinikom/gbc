@@ -567,7 +567,9 @@ README.md §Testing and `make help`. Fixture conventions:
   starting a goroutine reading or writing the variable, a writing helper
   called after initialization, a reading helper used as a value),
   `translate/fail/flag_globals.go` (flag-bound package-level variables
-  also assigned, incremented or passed by address) and
+  also assigned, incremented or passed by address),
+  `translate/fail/main_writes.go` (writes in `main` before and after
+  its first `go` statement) and
   `pkgs/fail/registry` (a registry in another package filled from an
   importer's `init`), M86; M61's `initmulti` (an init writing several
   variables), `nilrefs` (nil comparisons that fold), `errorsas` and
