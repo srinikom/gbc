@@ -136,3 +136,4 @@ view-vs-slice aliasing and mode-mismatch classes (0063 unresolved).
 | Date | Change | Approved by |
 |------|--------|-------------|
 | 2026-12-06 | T12 added: fn-pointer package-level variables, the human's decision | approved by the human 2026-12-06 |
+| 2026-12-06 | T7 moved to a follow-up plan (library borrowing structs as fields of //gbc:borrows structs; needs a new 0052 field kind); T11 no longer depends on T7 | approved under delegation by the coordinator |

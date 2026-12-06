@@ -103,6 +103,8 @@ tasks:
       - "run fixture (gocompat) per shape (quotedprintable-style reader field, csv-style bufio field, ulid-style e error field passed on, shlex-style *input)"
       - "fail fixture: storing the borrowed interface field beyond the struct keeps a borrow error"
     status: todo
+    evidence:
+      - "moved to follow-up plan, see Plan changes (2026-12-06; the roadmap tooling has no cancelled status)"
   - id: T8
     description: "0066 decisions 4 and 5: import _ \"path\" links and initializes the package without binding names (library registration works); a method value of a non-addressable receiver (crypto.MD5.New) owns a copy or the temporary"
     deps: []
@@ -173,7 +175,7 @@ tasks:
       - "go test ./internal/translate ./internal/types ./internal/borrow ./internal/ir ok; go test ./internal/driver -run 'TestFailFixtures|TestGBCSyntax|TestRunFixtures|TestGoCompat|TestPkgs' ok; gofmt, go vet, roadmap check ok; full make check: coordinator, on merge"
   - id: T11
     description: "Corpus re-run: ecosystem/manifest.txt (-update-ecosystem), docs/ecosystem.md 'M91 re-run' (error lines before/after per bug-list row, packages moved); make stdcov refreshed; docs/limitations.md, docs/testing.md counts; 0066 Status: implemented"
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T12]
+    deps: [T1, T2, T3, T4, T5, T6, T8, T9, T10, T12]
     acceptance:
       - "make ecosystem green against the rewritten manifest; before/after table in docs/ecosystem.md"
       - "make stdcov output committed; 0066 Status: implemented (M91); docs/limitations.md, docs/testing.md updated"
