@@ -385,10 +385,22 @@ func (e *editor) renderCopy(x edit, es []edit) *rendered {
 func (e *editor) renderRange(lo, hi int, es []edit) *rendered {
 	r := &rendered{}
 	cur := lo
+	// the replacement ending at cur, if the last edit rendered was one
+	replFrom, replKey := -1, 0
 	for _, x := range es {
 		if x.off < lo || x.end > hi || x.off < cur {
 			continue // outside, or inside a replaced range
 		}
+		if x.kind == insSuffix && x.off == cur && replFrom >= 0 && x.key < 1<<39 {
+			// the closing of a wrapping whose opening the replacement
+			// dropped (a node ending where the replaced range ends: a
+			// deleted "defer f.Close() // comment" that a defer rewrite
+			// also wrapped)
+			if start := x.off - x.key/8; start > replFrom || start == replFrom && x.key < replKey {
+				continue
+			}
+		}
+		replFrom = -1
 		r.copyIn(e.src, cur, x.off)
 		cur = x.off
 		switch x.kind {
@@ -401,6 +413,9 @@ func (e *editor) renderRange(lo, hi int, es []edit) *rendered {
 		case replace, hoist:
 			r.insert(x.text, x.off)
 			cur = x.end
+			if x.kind == replace && x.end > x.off {
+				replFrom, replKey = x.off, x.key
+			}
 		}
 	}
 	r.copyIn(e.src, cur, hi)
