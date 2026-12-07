@@ -1088,7 +1088,8 @@ func (s *onceScan) rewrite(c *onceCand, uses map[int][]offsetUse) {
 		drop(s.gvars[w])
 	}
 	body := c.body()
-	add(posNode(body.Rbrace), func(*offsetRender) string { return "\treturn\n" })
+	ret := t.beforeRbrace(body) + "\treturn\n"
+	add(posNode(body.Rbrace), func(*offsetRender) string { return ret })
 	if c.fd != nil {
 		add(c.fd.Type, func(*offsetRender) string { return header })
 		return

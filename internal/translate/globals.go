@@ -469,9 +469,9 @@ func (t *translator) genGlobals(f *ast.File) {
 			start += " = " + t.srcOf(init)
 		}
 		t.replaceRange(spec.Names[0].End(), spec.End(), " = "+ip.name+"()")
-		t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() "+ty+" {\n\t"+start)
+		t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() "+ty+" {\n\t"+start+t.afterLbrace(fd.Body))
 		t.bareReturns(fd, ip.v.Name())
-		t.insertAt(fd.Body.Rbrace, "\treturn "+ip.v.Name()+"\n")
+		t.insertAt(fd.Body.Rbrace, t.beforeRbrace(fd.Body)+"\treturn "+ip.v.Name()+"\n")
 	}
 }
 
@@ -519,9 +519,9 @@ func (t *translator) genCombinedInit(ip *initPlan, fi int) {
 	spec := first.(*ast.ValueSpec)
 	list := strings.Join(names, ", ")
 	t.replaceRange(spec.Names[0].End(), spec.End(), ", "+strings.Join(names[1:], ", ")+" = "+ip.name+"()")
-	t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() ("+strings.Join(tys, ", ")+") {\n\t"+strings.Join(decls, "\n\t"))
+	t.replaceRange(fd.Name.Pos(), fd.Body.Lbrace+1, ip.name+"() ("+strings.Join(tys, ", ")+") {\n\t"+strings.Join(decls, "\n\t")+t.afterLbrace(fd.Body))
 	t.bareReturns(fd, list)
-	t.insertAt(fd.Body.Rbrace, "\treturn "+list+"\n")
+	t.insertAt(fd.Body.Rbrace, t.beforeRbrace(fd.Body)+"\treturn "+list+"\n")
 }
 
 // genAtomicUse rewrites one use of an atomic global or shared capture

@@ -393,7 +393,7 @@ func (t *translator) genPatterns(f *ast.File) {
 				continue
 			}
 			if _, ok := body.List[len(body.List)-1].(*ast.ReturnStmt); !ok {
-				t.insertAt(body.Rbrace, "\t"+call+"\n")
+				t.insertAt(body.Rbrace, t.beforeRbrace(body)+"\t"+call+"\n")
 			}
 		}
 		return true

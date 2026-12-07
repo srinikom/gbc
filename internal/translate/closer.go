@@ -207,7 +207,7 @@ func (t *translator) genCloser(f *ast.File) {
 			ret = "return nil"
 		}
 		r := c.recv
-		t.insertAt(c.close.Body.Lbrace+1, fmt.Sprintf("\n\tif %s.%s {\n\t\t%s\n\t}\n\t%s.%s = true", r, c.field, ret, r, c.field))
+		t.insertAt(c.close.Body.Lbrace+1, fmt.Sprintf("\n\tif %s.%s {\n\t\t%s\n\t}\n\t%s.%s = true", r, c.field, ret, r, c.field)+t.afterLbrace(c.close.Body))
 		name := c.typ.Name()
 		if bs, ok := t.borrowStructName(c.typ.Type().(*types.Named)); ok {
 			name = bs

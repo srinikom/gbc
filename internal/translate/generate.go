@@ -227,6 +227,37 @@ func (t *translator) insertAt(pos token.Pos, text string) {
 	t.ed[t.fileIndex(pos)].insertStmt(t.off(pos), text)
 }
 
+// afterLbrace is what text inserted as statements right after b's {
+// must end with: a newline when the body's first statement is on the
+// brace's line (func f() { x() } written on one line), so the inserted
+// statement does not run into it.
+func (t *translator) afterLbrace(b *ast.BlockStmt) string {
+	src := t.srcs[t.fileIndex(b.Lbrace)]
+	i := t.off(b.Lbrace) + 1
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t') {
+		i++
+	}
+	if i >= len(src) || src[i] == '\n' || src[i] == '\r' || src[i] == '}' || (i+1 < len(src) && src[i] == '/' && src[i+1] == '/') {
+		return ""
+	}
+	return "\n"
+}
+
+// beforeRbrace is what text inserted as statements right before b's }
+// must start with: a newline when the } shares its line with the last
+// statement (or the {), so the inserted statement starts a line.
+func (t *translator) beforeRbrace(b *ast.BlockStmt) string {
+	src := t.srcs[t.fileIndex(b.Rbrace)]
+	i := t.off(b.Rbrace)
+	for i > 0 && (src[i-1] == ' ' || src[i-1] == '\t') {
+		i--
+	}
+	if i == 0 || src[i-1] == '\n' {
+		return ""
+	}
+	return "\n"
+}
+
 // ---- types ----
 
 // stdPtr reports whether ty is a pointer to a named type of another
