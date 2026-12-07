@@ -122,3 +122,22 @@ func addMulVVWWip(z, y []Word, m, a Word) (c Word) {
 	}
 	return
 }
+
+// shiftDown moves buf[i:] to the front of buf and returns its length
+// (GBC (M73): Go returns buf[i:], a sub-slice that would borrow buf).
+func shiftDown(buf []byte, i int) int {
+	n := len(buf) - i
+	for j := 0; j < n; j++ {
+		buf[j] = buf[i+j]
+	}
+	return n
+}
+
+// shiftDownWords moves z[i:] to the front of z (GBC (M73): Go's
+// copy(z, z[i:]), two overlapping windows of one slice).
+func shiftDownWords(z []Word, i int) {
+	n := len(z) - i
+	for j := 0; j < n; j++ {
+		z[j] = z[i+j]
+	}
+}

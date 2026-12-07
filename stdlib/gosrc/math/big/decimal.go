@@ -63,24 +63,27 @@ func (x *decimal) init(m nat, shift int) {
 	// Optimization: If we need to shift right, first remove any trailing
 	// zero bits from m to reduce shift amount that needs to be done in
 	// decimal format (since that is likely slower).
+	// GBC (M73): Go reassigns m to the shifted words; here mm holds them
+	// (a copy of m when there is no shift)
+	var mm nat
 	if shift < 0 {
-		ntz := m.trailingZeroBits()
+		ntz := natTrailingZeroBits(m)
 		s := uint(-shift)
 		if s >= ntz {
 			s = ntz // shift at most ntz bits
 		}
-		m = nat(nil).rsh(m, s)
+		mm = nat(nil).rsh(m, s)
 		shift += int(s)
-	}
-
-	// Do any shift left in binary representation.
-	if shift > 0 {
-		m = nat(nil).lsh(m, uint(shift))
+	} else if shift > 0 {
+		// Do any shift left in binary representation.
+		mm = nat(nil).lsh(m, uint(shift))
 		shift = 0
+	} else {
+		mm = nat(nil).set(m)
 	}
 
 	// Convert mantissa into decimal representation.
-	s := m.utoa(10)
+	s := mm.utoa(10)
 	n := len(s)
 	x.exp = n
 	// Trim trailing zeros; instead the exponent is tracking
@@ -88,7 +91,12 @@ func (x *decimal) init(m nat, shift int) {
 	for n > 0 && s[n-1] == '0' {
 		n--
 	}
-	x.mant = append(x.mant[:0], s[:n]...)
+	// GBC (M73): x.mant[:0] would be a view; reuse the storage through a local
+	//gbc:take
+	mant := x.mant
+	mant = mant[:0]
+	mant = append(mant, s[:n]...)
+	x.mant = mant
 
 	// Do any (remaining) shift right in decimal representation.
 	if shift < 0 {

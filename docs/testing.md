@@ -325,6 +325,11 @@ README.md §Testing and `make help`. Fixture conventions:
   `FuzzCryptoGCM`, each `go test ./internal/driver -run '^$' -fuzz
   FuzzCryptoX -fuzztime 150s` (the first ~50 s build the program in each
   worker); M72 T6, clean: 152k, 327k, 48k and 89k inputs.
+  math/big (M73, internal/driver/stdlib_godiff_big*_test.go):
+  `TestStdDifferentialBigInt` (arithmetic on operands up to 6000 bits,
+  aliased forms, bit operations, GCD, ModInverse, Exp, Sqrt, Text and
+  SetString in bases 2..62, bytes, marshaling, Jacobi, ModSqrt,
+  ProbablyPrime, Binomial, MulRange; 3803 lines of output).
   `TestStdDifferentialRand` (M41 T6): `math/rand` sources for five
   seeds through every `Rand` method (bounds around 2^31 and 2^63,
   `Perm`, `Shuffle`, `Read`, `NormFloat64`, `ExpFloat64`, `Zipf`), and
@@ -793,7 +798,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 122 programs in Go (M75: `net_textproto`, `mime_multipart`; M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 478 `// ERROR category "message"`
+* `testdata/fail/` — 123 programs in Go (M75: `net_textproto`, `mime_multipart`; M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; `big_quorem_borrow`, `QuoRem`/`DivMod` results borrowing `z` and the remainder argument, 0070 decision 6; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 480 `// ERROR category "message"`
   annotations (M74 added `container_list` (a value read through an element used across a change of its list), `container_list_unknown` (an element whose list the function cannot name) and `container_ring` (a second pointer into a ring); M72 added `crypto_rand_int` (`rand.Int` without
   math/big), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)

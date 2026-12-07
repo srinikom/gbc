@@ -76,7 +76,7 @@ func (x *Int) ProbablyPrime(n int) bool {
 	}
 
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 	return x.abs.probablyPrimeMillerRabin(stk, n+1, true) && x.abs.probablyPrimeLucas(stk)
 }
 
@@ -94,7 +94,7 @@ func (n nat) probablyPrimeMillerRabin(stk *stack, reps int, force2 bool) bool {
 	nm3 := nat(nil).sub(nm1, natTwo)
 	rand := rand.New(rand.NewSource(int64(n[0])))
 
-	var x, y, quotient nat
+	var x, y, quotient, r nat // GBC (M73): r holds y²
 	nm3Len := nm3.bitLen()
 
 NextRandom:
@@ -110,8 +110,10 @@ NextRandom:
 			continue
 		}
 		for j := uint(1); j < k; j++ {
-			y = y.sqr(stk, y)
-			quotient, y = quotient.div(stk, y, y, n)
+			// GBC (M73): Go's y = y.sqr(stk, y); quotient, y =
+			// quotient.div(stk, y, y, n), with r as the square
+			r = r.sqr(stk, y)
+			quotient, y = quotient.div(stk, y, r, n)
 			if y.cmp(nm1) == 0 {
 				continue NextRandom
 			}
@@ -257,23 +259,25 @@ func (n nat) probablyPrimeLucas(stk *stack) bool {
 			// k' = 2k+1
 			// V(k') = V(2k+1) = V(k) V(k+1) - P.
 			t1 = t1.mul(stk, vk, vk1)
-			t1 = t1.add(t1, n)
-			t1 = t1.sub(t1, natP)
+			// GBC (M73): t2 holds each sum (Go's t1 = t1.add(t1, ...))
+			t2 = t2.add(t1, n)
+			t1 = t1.sub(t2, natP)
 			t2, vk = t2.div(stk, vk, t1, n)
 			// V(k'+1) = V(2k+2) = V(k+1)² - 2.
-			t1 = t1.sqr(stk, vk1)
-			t1 = t1.add(t1, nm2)
+			t2 = t2.sqr(stk, vk1)
+			t1 = t1.add(t2, nm2)
 			t2, vk1 = t2.div(stk, vk1, t1, n)
 		} else {
 			// k' = 2k
 			// V(k'+1) = V(2k+1) = V(k) V(k+1) - P.
 			t1 = t1.mul(stk, vk, vk1)
-			t1 = t1.add(t1, n)
-			t1 = t1.sub(t1, natP)
+			// GBC (M73): t2 holds each sum (Go's t1 = t1.add(t1, ...))
+			t2 = t2.add(t1, n)
+			t1 = t1.sub(t2, natP)
 			t2, vk1 = t2.div(stk, vk1, t1, n)
 			// V(k') = V(2k) = V(k)² - 2
-			t1 = t1.sqr(stk, vk)
-			t1 = t1.add(t1, nm2)
+			t2 = t2.sqr(stk, vk)
+			t1 = t1.add(t2, nm2)
 			t2, vk = t2.div(stk, vk, t1, n)
 		}
 	}
@@ -287,8 +291,8 @@ func (n nat) probablyPrimeLucas(stk *stack) bool {
 		//
 		// Since we are checking for U(k) == 0 it suffices to check 2 V(k+1) == P V(k) mod n,
 		// or P V(k) - 2 V(k+1) == 0 mod n.
-		t1 := t1.mul(stk, vk, natP)
-		t2 := t2.lsh(vk1, 1)
+		t1 = t1.mul(stk, vk, natP) // GBC (M73): Go declares new t1, t2 here
+		t2 = t2.lsh(vk1, 1)
 		if t1.cmp(t2) < 0 {
 			t1, t2 = t2, t1
 		}
@@ -314,8 +318,8 @@ func (n nat) probablyPrimeLucas(stk *stack) bool {
 		}
 		// k' = 2k
 		// V(k') = V(2k) = V(k)² - 2
-		t1 = t1.sqr(stk, vk)
-		t1 = t1.sub(t1, natTwo)
+		t2 = t2.sqr(stk, vk) // GBC (M73): Go's t1 = t1.sqr(...); t1 = t1.sub(t1, ...)
+		t1 = t1.sub(t2, natTwo)
 		t2, vk = t2.div(stk, vk, t1, n)
 	}
 	return false

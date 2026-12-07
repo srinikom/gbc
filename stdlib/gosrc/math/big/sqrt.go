@@ -34,7 +34,7 @@ func (z *Float) Sqrt(x *Float) *Float {
 
 	if x.Sign() == -1 {
 		// following IEEE754-2008 (section 7.2)
-		panic(ErrNaN{"square root of negative operand"})
+		panic(error(ErrNaN{"square root of negative operand"})) // GBC (M73): an interface panic value
 	}
 
 	// handle ±0 and +∞
@@ -89,28 +89,32 @@ func (z *Float) sqrtInverse(x *Float) {
 	u := newFloat(z.prec)
 	v := newFloat(z.prec)
 	three := three()
-	ng := func(t *Float) *Float {
-		u.prec = t.prec
-		v.prec = t.prec
-		u.Mul(t, t)     // u = t²
-		u.Mul(x, u)     //   = xt²
-		v.Sub(three, u) // v = 3 - xt²
-		u.Mul(t, v)     // u = t(3 - xt²)
-		u.exp--         //   = ½t(3 - xt²)
-		return t.Set(u)
-	}
 
 	xf, _ := x.Float64()
 	sqi := newFloat(z.prec)
 	sqi.SetFloat64(1 / math.Sqrt(xf))
 	for prec := z.prec + 32; sqi.prec < prec; {
 		sqi.prec *= 2
-		sqi = ng(sqi)
+		sqrtNewtonStep(sqi, u, v, x, three) // GBC (M73): Go's sqi = ng(sqi)
 	}
 	// sqi = 1/√x
 
 	// x/√x = √x
 	z.Mul(x, sqi)
+}
+
+// sqrtNewtonStep is Go's closure ng in sqrtInverse: it sets t to
+// ½t(3 - xt²), with u and v as temporaries (GBC (M73): a function, so
+// that t is borrowed rather than moved into the closure's parameter).
+func sqrtNewtonStep(t, u, v, x, three *Float) {
+	u.prec = t.prec
+	v.prec = t.prec
+	u.Mul(t, t)     // u = t²
+	u.Mul(x, u)     //   = xt²
+	v.Sub(three, u) // v = 3 - xt²
+	u.Mul(t, v)     // u = t(3 - xt²)
+	u.exp--         //   = ½t(3 - xt²)
+	t.Set(u)
 }
 
 // newFloat returns a new *Float with space for twice the given

@@ -517,6 +517,8 @@ func (z nat) rem(stk *stack, u, v nat) (r nat) {
 // div returns q, r such that q = ⌊u/v⌋ and r = u%v = u - q·v.
 // It uses z and z2 as the storage for q and r.
 // The caller may pass stk == nil to request that div obtain and release one itself.
+//
+//gbc:recv own
 func (z nat) div(stk *stack, z2, u, v nat) (q, r nat) {
 	if len(v) == 0 {
 		panic("division by zero")
@@ -532,15 +534,13 @@ func (z nat) div(stk *stack, z2, u, v nat) (q, r nat) {
 	}
 
 	if natCmp(u, v) < 0 { // GBC (M73): view (natNorm etc.)
-		q = z[:0]
+		z = z[:0] // GBC (M73): a sub-slice assigned to a result is a view
+		q = z
 		r = z2.set(u)
 		return
 	}
 
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 
 	q, r = z.divLarge(stk, z2, u, v)
 	return
@@ -560,7 +560,8 @@ func (z nat) divW(x nat, y Word) (q nat, r Word) {
 		q = z.set(x) // result is x
 		return
 	case m == 0:
-		q = z[:0] // result is 0
+		z = z[:0] // result is 0 (GBC (M73): a sub-slice assigned to a result is a view)
+		q = z
 		return
 	}
 	// m > 0
@@ -598,6 +599,8 @@ func divWVW(z []Word, xn Word, x []Word, y Word) (r Word) {
 // It uses z and u as the storage for q and r.
 // The caller must ensure that len(vIn) ≥ 2 (use divW otherwise)
 // and that len(uIn) ≥ len(vIn) (the answer is 0, uIn otherwise).
+//
+//gbc:recv own
 func (z nat) divLarge(stk *stack, u, uIn, vIn nat) (q, r nat) {
 	n := len(vIn)
 	m := len(uIn) - n
@@ -628,9 +631,9 @@ func (z nat) divLarge(stk *stack, u, uIn, vIn nat) (q, r nat) {
 
 	// Use basic or recursive long division depending on size.
 	if n < divRecursiveThreshold {
-		q.divBasic(stk, u, v)
+		divBasic(q, stk, u, v) // GBC (M73): free functions over []Word (sub-slices are views)
 	} else {
-		q.divRecursive(stk, u, v)
+		divRecursive(q, stk, u, v)
 	}
 
 	q = q.norm()
@@ -647,7 +650,9 @@ func (z nat) divLarge(stk *stack, u, uIn, vIn nat) (q, r nat) {
 // divBasic implements long division as described above.
 // It overwrites q with ⌊u/v⌋ and overwrites u with the remainder r.
 // q must be large enough to hold ⌊u/v⌋.
-func (q nat) divBasic(stk *stack, u, v nat) {
+// GBC (M73): a function over []Word (Go's method on nat), so that
+// sub-slices (views) can be passed.
+func divBasic(q []Word, stk *stack, u, v []Word) {
 	n := len(v)
 	m := len(u) - n
 
@@ -741,9 +746,10 @@ var divRecursiveThreshold = 40 // see calibrate_test.go
 // z must be large enough to hold ⌊u/v⌋.
 // This function is just for allocating and freeing temporaries
 // around divRecursiveStep, the real implementation.
-func (z nat) divRecursive(stk *stack, u, v nat) {
+// GBC (M73): a function over []Word (Go's method on nat).
+func divRecursive(z []Word, stk *stack, u, v []Word) {
 	clear(z)
-	z.divRecursiveStep(stk, u, v, 0)
+	divRecursiveStep(z, stk, u, v, 0)
 }
 
 // divRecursiveStep is the actual implementation of recursive division.
@@ -751,12 +757,15 @@ func (z nat) divRecursive(stk *stack, u, v nat) {
 // z must be large enough to hold ⌊u/v⌋.
 // It uses temps[depth] (allocating if needed) as a temporary live across
 // the recursive call. It also uses tmp, but not live across the recursion.
-func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
+//
+// GBC (M73): a function over []Word (Go's method on nat), so that
+// sub-slices (views) can be passed.
+func divRecursiveStep(z []Word, stk *stack, u, v []Word, depth int) {
 	// u is a subsection of the original and may have leading zeros.
 	// TODO(rsc): The v = v.norm() is useless and should be removed.
 	// We know (and require) that v's top digit is ≥ B/2.
-	u = u.norm()
-	v = v.norm()
+	u = u[:len(natNorm(u))] // GBC (M73): Go's u.norm()
+	v = v[:len(natNorm(v))] // GBC (M73): Go's v.norm()
 	if len(u) == 0 {
 		clear(z)
 		return
@@ -765,7 +774,7 @@ func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
 	// Fall back to basic division if the problem is now small enough.
 	n := len(v)
 	if n < divRecursiveThreshold {
-		z.divBasic(stk, u, v)
+		divBasic(z, stk, u, v)
 		return
 	}
 
@@ -812,10 +821,10 @@ func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
 		uu := u[j-B:]
 
 		// Compute the 2-by-1 guess q̂, leaving r̂ in uu[s:B+n].
-		qhat := qhat0
-		clear(qhat)
-		qhat.divRecursiveStep(stk, uu[s:B+n], v[s:], depth+1)
-		qhat = qhat.norm()
+		// GBC (M73): qhat is a window of qhat0 (Go copies the slice header)
+		clear(qhat0)
+		divRecursiveStep(qhat0, stk, uu[s:B+n], v[s:], depth+1)
+		qhat := qhat0[:len(natNorm(qhat0))]
 
 		// Extend to a 3-by-2 quotient and remainder.
 		// Because divRecursiveStep overwrote the top part of uu with
@@ -862,16 +871,17 @@ func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
 	// Now u < (v<<B), compute lower bits in the same way.
 	// Choose shift = B-1 again.
 	s := B - 1
-	qhat := qhat0
-	clear(qhat)
-	qhat.divRecursiveStep(stk, natNorm(u[s:]), v[s:], depth+1) // GBC (M73): view (natNorm etc.)
-	qhat = qhat.norm()
+	// GBC (M73): qhat is a window of qhat0 (Go copies the slice header)
+	clear(qhat0)
+	us := u[s:]
+	divRecursiveStep(qhat0, stk, us[:len(natNorm(us))], v[s:], depth+1)
+	qhat := qhat0[:len(natNorm(qhat0))]
 	qhatv := stk.nat(3 * n)
 	clear(qhatv)
 	qhatv = qhatv.mul(stk, qhat, v[:s])
 	// Set the correct remainder as before.
 	for i := 0; i < 2; i++ {
-		if e := qhatv.cmp(u.norm()); e > 0 {
+		if e := natCmp(qhatv, natNorm(u)); e > 0 { // GBC (M73): view (natNorm etc.)
 			subVWip(qhat, 1)
 			c := subVVip(qhatv[:s], v[:s])
 			if len(qhatv) > s {
@@ -880,7 +890,7 @@ func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
 			addTo(u[s:], v[s:])
 		}
 	}
-	if qhatv.cmp(u.norm()) > 0 {
+	if natCmp(qhatv, natNorm(u)) > 0 { // GBC (M73): view (natNorm etc.)
 		panic("impossible")
 	}
 	c := subVVip(u[:len(qhatv)], qhatv)
@@ -892,5 +902,5 @@ func (z nat) divRecursiveStep(stk *stack, u, v nat, depth int) {
 	}
 
 	// Done!
-	addTo(z, qhat.norm())
+	addTo(z, natNorm(qhat)) // GBC (M73): view (natNorm etc.)
 }

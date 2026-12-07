@@ -229,10 +229,11 @@ func (z nat) montgomery(x, y, m nat, k Word, n int) nat {
 			c = 0
 		}
 	}
+	lo, hi := z[:n], z[n:] // GBC (M73): two windows of z (a split)
 	if c != 0 {
-		subVV(z[:n], z[n:], m)
+		subVV(lo, hi, m)
 	} else {
-		copy(z[:n], z[n:])
+		copy(lo, hi)
 	}
 	return z[:n]
 }
@@ -280,10 +281,7 @@ func (z nat) mulRange(stk *stack, a, b uint64) nat {
 		return z.mul(stk, nat(nil).setUint64(a), nat(nil).setUint64(b))
 	}
 
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 
 	m := a + (b-a)/2 // avoid overflow
 	return z.mul(stk, nat(nil).mulRange(stk, a, m), nat(nil).mulRange(stk, m+1, b))
@@ -556,6 +554,22 @@ func (z nat) trunc(x nat, n uint) nat {
 	return z.norm()
 }
 
+// truncSelf returns z mod 2ⁿ in z's storage (GBC (M73): Go's
+// z.trunc(z, n), whose receiver is also its argument).
+//
+//gbc:recv own
+func (z nat) truncSelf(n uint) nat {
+	w := (n + _W - 1) / _W
+	if uint(len(z)) < w {
+		return z
+	}
+	z = z[:w]
+	if n%_W != 0 {
+		z[len(z)-1] &= 1<<(n%_W) - 1
+	}
+	return z.norm()
+}
+
 //gbc:recv own
 func (z nat) andNot(x, y nat) nat {
 	m := len(x)
@@ -578,10 +592,8 @@ func (z nat) andNot(x, y nat) nat {
 func (z nat) or(x, y nat) nat {
 	m := len(x)
 	n := len(y)
-	s := x
 	if m < n {
 		n, m = m, n
-		s = y
 	}
 	// m >= n
 
@@ -589,7 +601,12 @@ func (z nat) or(x, y nat) nat {
 	for i := 0; i < n; i++ {
 		z[i] = x[i] | y[i]
 	}
-	copy(z[n:m], s[n:m])
+	// GBC (M73): Go copies from s, the longer of x and y
+	if len(x) >= len(y) {
+		copy(z[n:m], x[n:m])
+	} else {
+		copy(z[n:m], y[n:m])
+	}
 
 	return z.norm()
 }
@@ -598,10 +615,8 @@ func (z nat) or(x, y nat) nat {
 func (z nat) xor(x, y nat) nat {
 	m := len(x)
 	n := len(y)
-	s := x
 	if m < n {
 		n, m = m, n
-		s = y
 	}
 	// m >= n
 
@@ -609,7 +624,12 @@ func (z nat) xor(x, y nat) nat {
 	for i := 0; i < n; i++ {
 		z[i] = x[i] ^ y[i]
 	}
-	copy(z[n:m], s[n:m])
+	// GBC (M73): Go copies from s, the longer of x and y
+	if len(x) >= len(y) {
+		copy(z[n:m], x[n:m])
+	} else {
+		copy(z[n:m], y[n:m])
+	}
 
 	return z.norm()
 }
@@ -691,10 +711,7 @@ func (z nat) expNN(stk *stack, x, y, m nat, slow bool) nat {
 	if len(y) == 1 && y[0] == 1 && len(m) == 0 {
 		return z.set(x)
 	}
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 	if len(y) == 1 && y[0] == 1 { // len(m) > 0
 		return z.rem(stk, x, m)
 	}
@@ -821,7 +838,7 @@ func (z nat) expNNMontgomeryEven(stk *stack, x, y, m nat) nat {
 	// Reuse z2 for p = (z₁ - z₂) [in z1] * m2⁻¹ (mod m₁ [= 2ⁿ]).
 	m2inv := nat(nil).modInverse(m2, m1)
 	z2 = z2.mul(stk, z1, m2inv)
-	z2 = z2.trunc(z2, n)
+	z2 = z2.truncSelf(n) // GBC (M73): Go's z2.trunc(z2, n)
 
 	// Reuse z1 for p * m2.
 	z1 = z1.mul(stk, z2, m2) // GBC (M73): in its own statement (0070 decision 1)
@@ -859,14 +876,24 @@ func (z nat) expNNWindowed(stk *stack, x, y nat, logM uint) nat {
 	for i := range powers {
 		powers[i] = stk.nat(w)
 	}
+	// GBC (M73): the elements are moved out and stored back
+	//gbc:take
 	powers[0] = powers[0].set(natOne)
+	//gbc:take
 	powers[1] = powers[1].trunc(x, logM)
 	for i := 2; i < 1<<n; i += 2 {
-		p2, p, p1 := &powers[i/2], &powers[i], &powers[i+1]
-		*p = p.sqr(stk, *p2)
-		*p = p.trunc(*p, logM)
-		*p1 = p1.mul(stk, *p, x)
-		*p1 = p1.trunc(*p1, logM)
+		// GBC (M73): Go updates the elements through pointers; here they
+		// are moved out and stored back
+		//gbc:take
+		p := powers[i]
+		p = p.sqr(stk, powers[i/2])
+		p = p.truncSelf(logM)
+		//gbc:take
+		p1 := powers[i+1]
+		p1 = p1.mul(stk, p, x)
+		p1 = p1.truncSelf(logM)
+		powers[i] = p
+		powers[i+1] = p1
 	}
 
 	// Because phi(2**logM) = 2**(logM-1), x**(2**(logM-1)) = 1,
@@ -898,24 +925,24 @@ func (z nat) expNNWindowed(stk *stack, x, y nat, logM uint) nat {
 				// to check performance before making changes.
 				zz = zz.sqr(stk, z)
 				zz, z = z, zz
-				z = z.trunc(z, logM)
+				z = z.truncSelf(logM) // GBC (M73): Go's z.trunc(z, logM)
 
 				zz = zz.sqr(stk, z)
 				zz, z = z, zz
-				z = z.trunc(z, logM)
+				z = z.truncSelf(logM) // GBC (M73): Go's z.trunc(z, logM)
 
 				zz = zz.sqr(stk, z)
 				zz, z = z, zz
-				z = z.trunc(z, logM)
+				z = z.truncSelf(logM) // GBC (M73): Go's z.trunc(z, logM)
 
 				zz = zz.sqr(stk, z)
 				zz, z = z, zz
-				z = z.trunc(z, logM)
+				z = z.truncSelf(logM) // GBC (M73): Go's z.trunc(z, logM)
 			}
 
 			zz = zz.mul(stk, z, powers[yi>>(_W-n)])
 			zz, z = z, zz
-			z = z.trunc(z, logM)
+			z = z.truncSelf(logM) // GBC (M73): Go's z.trunc(z, logM)
 
 			yi <<= n
 			advance = true
@@ -934,14 +961,18 @@ func (z nat) expNNMontgomery(stk *stack, x, y, m nat) nat {
 
 	// We want the lengths of x and m to be equal.
 	// It is OK if x >= m as long as len(x) == len(m).
+	// GBC (M73): Go reassigns x; here xx is a reduced or padded copy
+	var xx nat
 	if len(x) > numWords {
-		_, x = nat(nil).div(stk, nil, x, m)
+		_, xx = nat(nil).div(stk, nil, x, m)
 		// Note: now len(x) <= numWords, not guaranteed ==.
+	} else {
+		xx = nat(nil).set(x)
 	}
-	if len(x) < numWords {
+	if len(xx) < numWords {
 		rr := make(nat, numWords)
-		copy(rr, x)
-		x = rr
+		copy(rr, xx)
+		xx = rr
 	}
 
 	// Ideally the precomputations would be performed outside, and reused
@@ -971,17 +1002,24 @@ func (z nat) expNNMontgomery(stk *stack, x, y, m nat) nat {
 	const n = 4
 	// powers[i] contains x^i
 	var powers [1 << n]nat
+	// GBC (M73): the elements are moved out and stored back
+	//gbc:take
 	powers[0] = powers[0].montgomery(one, RR, m, k0, numWords)
-	powers[1] = powers[1].montgomery(x, RR, m, k0, numWords)
+	//gbc:take
+	powers[1] = powers[1].montgomery(xx, RR, m, k0, numWords)
 	for i := 2; i < 1<<n; i++ {
-		powers[i] = powers[i].montgomery(powers[i-1], powers[1], m, k0, numWords)
+		// GBC (M73): the element is moved out and stored back
+		//gbc:take
+		p := powers[i]
+		p = p.montgomery(powers[i-1], powers[1], m, k0, numWords)
+		powers[i] = p
 	}
 
 	// initialize z = 1 (Montgomery 1)
 	z = z.make(numWords)
 	copy(z, powers[0])
 
-	zz = zz.make(numWords)
+	zz = nat(nil).make(numWords) // GBC (M73): zz may have moved to RR
 
 	// same windowed exponent, but with Montgomery multiplications
 	for i := len(y) - 1; i >= 0; i-- {
@@ -1101,10 +1139,7 @@ func (z nat) sqrt(stk *stack, x nat) nat {
 		z = nil
 	}
 
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 
 	// Start with value known to be too large and repeat "z = ⌊(z + ⌊x/z⌋)/2⌋" until it stops getting smaller.
 	// See Brent and Zimmermann, Modern Computer Arithmetic, Algorithm 1.13 (SqrtInt).
@@ -1126,7 +1161,7 @@ func (z nat) sqrt(stk *stack, x nat) nat {
 			if n&1 == 0 {
 				return z1
 			}
-			return z.set(z1)
+			return z2.set(z1) // GBC (M73): Go's z.set(z1); z2 holds z's storage here
 		}
 		z1, z2 = z2, z1
 	}
@@ -1136,33 +1171,21 @@ func (z nat) sqrt(stk *stack, x nat) nat {
 //
 //gbc:recv own
 func (z nat) subMod2N(x, y nat, n uint) nat {
-	if uint(x.bitLen()) > n {
-		if alias(z, x) {
-			// ok to overwrite x in place
-			x = x.trunc(x, n)
-		} else {
-			x = nat(nil).trunc(x, n)
-		}
-	}
-	if uint(y.bitLen()) > n {
-		if alias(z, y) {
-			// ok to overwrite y in place
-			y = y.trunc(y, n)
-		} else {
-			y = nat(nil).trunc(y, n)
-		}
-	}
-	if x.cmp(y) >= 0 {
-		return z.sub(x, y)
+	// GBC (M73): x and y are truncated into new nats (Go truncates them in
+	// place, or reassigns them to truncated copies)
+	xt := nat(nil).trunc(x, n)
+	yt := nat(nil).trunc(y, n)
+	if xt.cmp(yt) >= 0 {
+		return z.sub(xt, yt)
 	}
 	// x - y < 0; x - y mod 2ⁿ = x - y + 2ⁿ = 2ⁿ - (y - x) = 1 + 2ⁿ-1 - (y - x) = 1 + ^(y - x).
-	z = z.sub(y, x)
+	z = z.sub(yt, xt)
 	for uint(len(z))*_W < n {
 		z = append(z, 0)
 	}
 	for i := range z {
 		z[i] = ^z[i]
 	}
-	z = z.trunc(z, n)
+	z = z.truncSelf(n) // GBC (M73): Go's z.trunc(z, n)
 	return z.add(z, natOne)
 }

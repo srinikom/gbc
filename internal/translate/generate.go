@@ -312,6 +312,11 @@ var stdBoxed = map[string]bool{
 	"net/http/cookiejar.Options":         true, // New(&Options{...})
 	"net/http/cgi.Handler":               true, // &cgi.Handler{...}
 	"net/http/httptrace.ClientTrace":     true, // WithClientTrace(ctx, &ClientTrace{...})
+
+	// M73
+	"math/big.Int":   true, // NewInt, new(big.Int) (M73)
+	"math/big.Rat":   true, // NewRat
+	"math/big.Float": true, // NewFloat, ParseFloat
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.
@@ -942,6 +947,13 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 			}
 			if t.addressable(x) {
 				t.wrapNode(a, pre+"*", post, lvAdapt)
+				return
+			}
+			if call, ok := x.(*ast.CallExpr); ok && t.recvReturnRecv(call) != nil {
+				// a receiver-returning call is already a borrow of its
+				// receiver, a temporary living for the statement (0070
+				// decision 2): pass it as it is, not through a hoisted
+				// variable that would outlive the temporary
 				return
 			}
 			if name := t.hoist(a); name != "" {

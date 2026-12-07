@@ -87,7 +87,7 @@ func (err ErrNaN) Error() string {
 // NewFloat panics with [ErrNaN] if x is a NaN.
 func NewFloat(x float64) *Float {
 	if math.IsNaN(x) {
-		panic(ErrNaN{"NewFloat(NaN)"})
+		panic(error(ErrNaN{"NewFloat(NaN)"})) // GBC (M73): an interface panic value
 	}
 	return new(Float).SetFloat64(x)
 }
@@ -441,7 +441,7 @@ func (z *Float) round(sbit uint) {
 	// cut off extra words
 	n := (z.prec + (_W - 1)) / _W // mantissa length in words for desired precision
 	if m > n {
-		copy(z.mant, z.mant[m-n:]) // move n last words to front
+		shiftDownWords(z.mant, int(m-n)) // move n last words to front (GBC (M73): Go's copy(z.mant, z.mant[m-n:]))
 		z.mant = z.mant[:n]
 	}
 
@@ -517,6 +517,7 @@ func (z *Float) setBits64(neg bool, x uint64) *Float {
 	// x != 0
 	z.form = finite
 	s := bits.LeadingZeros64(x)
+	//gbc:take
 	z.mant = z.mant.setUint64(x << uint(s))
 	z.exp = int32(64 - s) // always fits
 	if z.prec < 64 {
@@ -553,7 +554,7 @@ func (z *Float) SetFloat64(x float64) *Float {
 		z.prec = 53
 	}
 	if math.IsNaN(x) {
-		panic(ErrNaN{"Float.SetFloat64(NaN)"})
+		panic(error(ErrNaN{"Float.SetFloat64(NaN)"})) // GBC (M73): an interface panic value
 	}
 	z.acc = Exact
 	z.neg = math.Signbit(x) // handle -0, -Inf correctly
@@ -568,6 +569,7 @@ func (z *Float) SetFloat64(x float64) *Float {
 	// normalized x != 0
 	z.form = finite
 	fmant, exp := math.Frexp(x) // get normalized mantissa
+	//gbc:take
 	z.mant = z.mant.setUint64(1<<63 | math.Float64bits(fmant)<<11)
 	z.exp = int32(exp) // always fits
 	if z.prec < 53 {
@@ -611,6 +613,7 @@ func (z *Float) SetInt(x *Int) *Float {
 		return z
 	}
 	// x != 0
+	//gbc:take
 	z.mant = z.mant.set(x.abs)
 	fnorm(z.mant)
 	z.setExpAndRound(int64(bits), 0)
@@ -626,11 +629,12 @@ func (z *Float) SetRat(x *Rat) *Float {
 	}
 	var a, b Float
 	a.SetInt(x.Num())
-	b.SetInt(x.Denom())
+	b.SetInt(&x.b) // GBC (M73): Go's x.Denom(); x is not an integer, so x.b is not 0
 	if z.prec == 0 {
 		z.prec = max(a.prec, b.prec)
 	}
-	return z.Quo(&a, &b)
+	z.Quo(&a, &b) // GBC (M73): Quo's result also borrows a and b
+	return z
 }
 
 // SetInf sets z to the infinite Float -Inf if signbit is
@@ -660,6 +664,7 @@ func (z *Float) Set(x *Float) *Float {
 		z.neg = x.neg
 		if x.form == finite {
 			z.exp = x.exp
+			//gbc:take
 			z.mant = z.mant.set(x.mant)
 		}
 		if z.prec == 0 {
@@ -684,6 +689,7 @@ func (z *Float) Copy(x *Float) *Float {
 		z.form = x.form
 		z.neg = x.neg
 		if z.form == finite {
+			//gbc:take
 			z.mant = z.mant.set(x.mant)
 			z.exp = x.exp
 		}
@@ -1078,12 +1084,24 @@ func (x *Float) Float64() (float64, Accuracy) {
 // If a non-nil *[Int] argument z is provided, [Int] stores
 // the result in z instead of allocating a new [Int].
 func (x *Float) Int(z *Int) (*Int, Accuracy) {
+	// GBC (M73): the result is always a new Int (Go returns z when it is
+	// not nil); z, when not nil, is set to the same value.
+	if x.form == inf {
+		return nil, makeAcc(x.neg)
+	}
+	res := new(Int)
+	acc := x.intTo(res)
+	if z != nil {
+		z.Set(res)
+	}
+	return res, acc
+}
+
+// intTo stores Int's result in z (GBC (M73): Go's Int body with a
+// non-nil z).
+func (x *Float) intTo(z *Int) Accuracy {
 	if debugFloat {
 		x.validate()
-	}
-
-	if z == nil && x.form <= finite {
-		z = new(Int)
 	}
 
 	switch x.form {
@@ -1092,7 +1110,8 @@ func (x *Float) Int(z *Int) (*Int, Accuracy) {
 		acc := makeAcc(x.neg)
 		if x.exp <= 0 {
 			// 0 < |x| < 1
-			return z.SetInt64(0), acc
+			z.SetInt64(0)
+			return acc
 		}
 		// x.exp > 0
 
@@ -1104,25 +1123,26 @@ func (x *Float) Int(z *Int) (*Int, Accuracy) {
 			acc = Exact
 		}
 		// shift mantissa as needed
-		if z == nil {
-			z = new(Int)
-		}
 		z.neg = x.neg
 		switch {
 		case exp > allBits:
+			//gbc:take
 			z.abs = z.abs.lsh(x.mant, exp-allBits)
 		default:
+			//gbc:take
 			z.abs = z.abs.set(x.mant)
 		case exp < allBits:
+			//gbc:take
 			z.abs = z.abs.rsh(x.mant, allBits-exp)
 		}
-		return z, acc
+		return acc
 
 	case zero:
-		return z.SetInt64(0), Exact
+		z.SetInt64(0)
+		return Exact
 
 	case inf:
-		return nil, makeAcc(x.neg)
+		return makeAcc(x.neg)
 	}
 
 	panic("unreachable")
@@ -1134,12 +1154,24 @@ func (x *Float) Int(z *Int) (*Int, Accuracy) {
 // If a non-nil *[Rat] argument z is provided, [Rat] stores
 // the result in z instead of allocating a new [Rat].
 func (x *Float) Rat(z *Rat) (*Rat, Accuracy) {
+	// GBC (M73): the result is always a new Rat (Go returns z when it is
+	// not nil); z, when not nil, is set to the same value.
+	if x.form == inf {
+		return nil, makeAcc(x.neg)
+	}
+	res := new(Rat)
+	acc := x.ratTo(res)
+	if z != nil {
+		z.Set(res)
+	}
+	return res, acc
+}
+
+// ratTo stores Rat's result in z (GBC (M73): Go's Rat body with a
+// non-nil z).
+func (x *Float) ratTo(z *Rat) Accuracy {
 	if debugFloat {
 		x.validate()
-	}
-
-	if z == nil && x.form <= finite {
-		z = new(Rat)
 	}
 
 	switch x.form {
@@ -1150,26 +1182,31 @@ func (x *Float) Rat(z *Rat) (*Rat, Accuracy) {
 		z.a.neg = x.neg
 		switch {
 		case x.exp > allBits:
+			//gbc:take
 			z.a.abs = z.a.abs.lsh(x.mant, uint(x.exp-allBits))
 			z.b.abs = z.b.abs[:0] // == 1 (see Rat)
 			// z already in normal form
 		default:
+			//gbc:take
 			z.a.abs = z.a.abs.set(x.mant)
 			z.b.abs = z.b.abs[:0] // == 1 (see Rat)
 			// z already in normal form
 		case x.exp < allBits:
+			//gbc:take
 			z.a.abs = z.a.abs.set(x.mant)
+			//gbc:take
 			t := z.b.abs.setUint64(1)
 			z.b.abs = t.lsh(t, uint(allBits-x.exp))
 			z.norm()
 		}
-		return z, Exact
+		return Exact
 
 	case zero:
-		return z.SetInt64(0), Exact
+		z.SetInt64(0)
+		return Exact
 
 	case inf:
-		return nil, makeAcc(x.neg)
+		return makeAcc(x.neg)
 	}
 
 	panic("unreachable")
@@ -1235,20 +1272,27 @@ func (z *Float) uadd(x, y *Float) {
 	case ex < ey:
 		if al {
 			t := nat(nil).lsh(y.mant, uint(ey-ex))
+			//gbc:take
 			z.mant = z.mant.add(x.mant, t)
 		} else {
+			//gbc:take
 			z.mant = z.mant.lsh(y.mant, uint(ey-ex))
+			//gbc:take
 			z.mant = z.mant.add(x.mant, z.mant)
 		}
 	default:
 		// ex == ey, no shift needed
+		//gbc:take
 		z.mant = z.mant.add(x.mant, y.mant)
 	case ex > ey:
 		if al {
 			t := nat(nil).lsh(x.mant, uint(ex-ey))
+			//gbc:take
 			z.mant = z.mant.add(t, y.mant)
 		} else {
+			//gbc:take
 			z.mant = z.mant.lsh(x.mant, uint(ex-ey))
+			//gbc:take
 			z.mant = z.mant.add(z.mant, y.mant)
 		}
 		ex = ey
@@ -1282,18 +1326,23 @@ func (z *Float) usub(x, y *Float) {
 			t := nat(nil).lsh(y.mant, uint(ey-ex))
 			z.mant = t.sub(x.mant, t)
 		} else {
+			//gbc:take
 			z.mant = z.mant.lsh(y.mant, uint(ey-ex))
+			//gbc:take
 			z.mant = z.mant.sub(x.mant, z.mant)
 		}
 	default:
 		// ex == ey, no shift needed
+		//gbc:take
 		z.mant = z.mant.sub(x.mant, y.mant)
 	case ex > ey:
 		if al {
 			t := nat(nil).lsh(x.mant, uint(ex-ey))
 			z.mant = t.sub(t, y.mant)
 		} else {
+			//gbc:take
 			z.mant = z.mant.lsh(x.mant, uint(ex-ey))
+			//gbc:take
 			z.mant = z.mant.sub(z.mant, y.mant)
 		}
 		ex = ey
@@ -1327,9 +1376,11 @@ func (z *Float) umul(x, y *Float) {
 
 	e := int64(x.exp) + int64(y.exp)
 	if false { // GBC (M73): Go's x == y (pointer identity); mul gives the same result
-		z.mant = z.mant.sqr(nil, x.mant)
+		//gbc:take
+		z.mant = z.mant.sqr(getStack(), x.mant) // GBC (M73): Go passes a nil stack
 	} else {
-		z.mant = z.mant.mul(nil, x.mant, y.mant)
+		//gbc:take
+		z.mant = z.mant.mul(getStack(), x.mant, y.mant) // GBC (M73): Go passes a nil stack
 	}
 	z.setExpAndRound(e-fnorm(z.mant), 0)
 }
@@ -1348,25 +1399,30 @@ func (z *Float) uquo(x, y *Float) {
 	n := int(z.prec/_W) + 1
 
 	// compute adjusted x.mant such that we get enough result precision
-	xadj := x.mant
-	if d := n - len(x.mant) + len(y.mant); d > 0 {
-		// d extra words needed => add d "0 digits" to x
-		xadj = make(nat, len(x.mant)+d)
-		copy(xadj[d:], x.mant)
-	}
-	// TODO(gri): If we have too many digits (d < 0), we should be able
-	// to shorten x for faster division. But we must be extra careful
-	// with rounding in that case.
-
+	// GBC (M73): Go's xadj is x.mant or a padded copy; a local cannot be
+	// either a borrow or an owned nat, so each case divides on its own.
 	// Compute d before division since there may be aliasing of x.mant
 	// (via xadj) or y.mant with z.mant.
-	d := len(xadj) - len(y.mant)
+	var d int
 
 	// divide
 	stk := getStack()
-	defer stk.free()
 	var r nat
-	z.mant, r = z.mant.div(stk, nil, xadj, y.mant)
+	if dd := n - len(x.mant) + len(y.mant); dd > 0 {
+		// d extra words needed => add d "0 digits" to x
+		xadj := make(nat, len(x.mant)+dd)
+		copy(xadj[dd:], x.mant)
+		d = len(xadj) - len(y.mant)
+		//gbc:take
+		z.mant, r = z.mant.div(stk, nil, xadj, y.mant)
+	} else {
+		// TODO(gri): If we have too many digits (d < 0), we should be able
+		// to shorten x for faster division. But we must be extra careful
+		// with rounding in that case.
+		d = len(x.mant) - len(y.mant)
+		//gbc:take
+		z.mant, r = z.mant.div(stk, nil, x.mant, y.mant)
+	}
 	e := int64(x.exp) - int64(y.exp) - int64(d-len(z.mant))*_W
 
 	// The result is long enough to include (at least) the rounding bit.
@@ -1494,7 +1550,7 @@ func (z *Float) Add(x, y *Float) *Float {
 		z.acc = Exact
 		z.form = zero
 		z.neg = false
-		panic(ErrNaN{"addition of infinities with opposite signs"})
+		panic(error(ErrNaN{"addition of infinities with opposite signs"})) // GBC (M73): an interface panic value
 	}
 
 	if x.form == zero && y.form == zero {
@@ -1561,7 +1617,7 @@ func (z *Float) Sub(x, y *Float) *Float {
 		z.acc = Exact
 		z.form = zero
 		z.neg = false
-		panic(ErrNaN{"subtraction of infinities with equal signs"})
+		panic(error(ErrNaN{"subtraction of infinities with equal signs"})) // GBC (M73): an interface panic value
 	}
 
 	if x.form == zero && y.form == zero {
@@ -1612,7 +1668,7 @@ func (z *Float) Mul(x, y *Float) *Float {
 		// value of z is undefined but make sure it's valid
 		z.form = zero
 		z.neg = false
-		panic(ErrNaN{"multiplication of zero with infinity"})
+		panic(error(ErrNaN{"multiplication of zero with infinity"})) // GBC (M73): an interface panic value
 	}
 
 	if x.form == inf || y.form == inf {
@@ -1657,7 +1713,7 @@ func (z *Float) Quo(x, y *Float) *Float {
 		// value of z is undefined but make sure it's valid
 		z.form = zero
 		z.neg = false
-		panic(ErrNaN{"division of zero by zero or infinity by infinity"})
+		panic(error(ErrNaN{"division of zero by zero or infinity by infinity"})) // GBC (M73): an interface panic value
 	}
 
 	if x.form == zero || y.form == inf {

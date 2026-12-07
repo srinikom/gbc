@@ -1,8 +1,8 @@
 # Progress: M73-math-big
 
 ## Current State  (rewritten each session)
-- T1, T2 done. T3 in progress (uncommitted in the worktree): Go 1.26.2's math/big in stdlib/gosrc/math/big with GBC (M73) edits (allocating stack, Karatsuba in nats, prime.go Ints owning words, arith_inplace.go helpers, cacheBase10 per conversion, no threeOnce/floatZero/ratZero, fmt.Formatter/Scanner in fmt_go.go (!gbc), //gbc:recv own on nat methods returning nat, alias/same false, pointer-identity tests removed, aliasing chains split); io.ByteScanner added to GBC io; translator: temporaries in if/switch/for init bound before the header (initHost), a receiver-returning call returned from a receiver-returning method whose result is written is written (resultWritten).
-- After the view helpers (natCmp, natNorm, natBitLen, ... over []Word): `go run ./stdlib/lower math/big` reports 74 errors (37 in nat/Int, the rest Float/Rat); earlier count ~90, classes: (1) read-only nat methods (cmp, bitLen, norm, isPow2, trailingZeroBits, bytes) called on views (sub-slices, view parameters) — plan: free functions over []Word at those call sites; (2) multi-result or nil-returning methods returning z (QuoRem, DivMod, Exp, ModInverse, ModSqrt, setFromScanner, scan) — need //gbc:result borrows(z) and nilable results; (3) `p = p.sqr(stk, p)`-style moves and `return z[:0]` of non-owned nats; (4) Float/Rat (T4): ErrNaN panic values, math.Frexp/Ldexp and strconv.AppendInt missing from GBC's stdlib, Rat.Num/Denom returning &x.a.
+- T1, T2, T3 done. math/big (Int, Rat, Float) lowers from stdlib/gosrc/math/big (209 `GBC (M73)` marks; fmt.go (Format/Scan) skipped with `//go:build !gbc`); math.Frexp/Ldexp and strconv.AppendInt/AppendUint added; TestStdDifferentialBigInt equals go run's.
+- Next: T4 (Rat/Float differential tests: internal/driver/stdlib_godiff_bigrat_test.go is written and its programs match go run's in scratch), T5 (crypto/rand util.go written and lowered; TestStdDifferentialCryptoRandInt), T6 (fuzz targets in stdlib_godiff_bigfuzz_test.go, gocompat big_factorial/big_rat/big_float_consts, performance section).
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): first-gate survey on main c63696e with Go's sources in stdlib/gosrc/math/big: 120 errors, all but 4 from `Int` being inferred a borrowing struct, caused only by Karatsuba wrapping sub-slices of `z` in `&Int{abs: ...}` (natmul.go) and prime.go's `&Int{abs: n}`; the other 4 are globals (floatZero/ratZero assertions, threeOnce) and natconv's cacheBase10 table.
 - 2026-12-06 (planning, delegated): `x := new(T).M()` with M returning its receiver fails today ("temporary value dropped while borrowed") and `p.f = p.f.M()` with a consuming M fails ("cannot move out of ... behind a reference"): 0070 decision 2 (bind temporary receivers) and decision 3 (`//gbc:take` in the library).
@@ -11,6 +11,13 @@
 - 2026-12-06 (T2): methods are never inferred as reference-result functions, so a method whose first result borrows the receiver but is not the receiver alone (SetString's (z, bool)) needs //gbc:result borrows(z); GBC references are never nil, so Go's nil-on-failure needs a library change (T3).
 - 2026-12-06 (T2): recvBorrow in summaries is only a ref/mut result of the receiver's own type (an Unwrap returning ref[error] does not count): the receiver-result facts are about receiver-returning methods only.
 - 2026-12-06 (T2): //gbc:unsupported methods are never inferred receiver-returning (their stripped body would vacuously qualify).
+- 2026-12-06 (T3, delegated, 0070 decision 6): QuoRem/DivMod use `//gbc:result borrows(z, r)`: both results borrow both sources, as strict as the checker's single-source rule (testdata/fail/big_quorem_borrow.go); no per-result directive needed.
+- 2026-12-06 (T3, delegated): Go's nil-on-failure results return the receiver (SetString, Float.Parse, ModInverse, Exp without inverse, ModSqrt, Rat.SetFloat64); `== nil` checks are type errors; Float.Int/Rat return a new value; Rat.Denom of a zero Rat sets the denominator (mut receiver).
+- 2026-12-06 (T3): big.Int/Rat/Float are stdBoxed (a Go *big.Int is a box, as *os.File), so NewInt's result and a user's *big.Int parameter agree.
+- 2026-12-06 (T3): a receiver-returning call passed to a borrowed parameter is passed as the borrow it is (no hoisted temporary); unexported methods count when resolving receiver-returning summaries (return z.norm()); nil-able receivers ref[T, nil] are keyed by T in summaries (funcKey) and stdcov.
+- 2026-12-06 (T3, delegated, amends 0070 decision 1): calls before an aliasing call may mention variables of basic types (f.Mul(f, big.NewInt(i))): they cannot reach the receiver; pointers, slices, structs, func values and closures still refuse the copy.
+- 2026-12-06 (T3): lowering skips the stale-directive re-translation (translatePkgs, StdPath): math/big's ~170 directives made lowering take over 10 minutes.
+- 2026-12-06 (T3): Num/Denom results stay mutable borrows (exported pointer results are written-through results); reading both in one statement is a borrow error (documented).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
@@ -19,7 +26,7 @@
 - (none)
 
 ## Blockers
-- Open design point (not soundness; to decide in T3): `QuoRem(x, y, r) (*Int, *Int)` and `DivMod(x, y, m) (*Int, *Int)` return two pointers, one borrowing the receiver and one borrowing the parameter r/m. `//gbc:result borrows(z, r)` makes each result borrow both sources (two mut borrows of each), which the checker is expected to reject; per-result sources (`borrows(z), borrows(r)`) would need a directive extension. Next session: try borrows(z, r) first; if rejected, propose per-result sources in 0070 (a translator/directive change) rather than changing the API.
+- (none; the QuoRem/DivMod point was settled in T3 with borrows(z, r), see Decisions)
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -34,3 +41,6 @@
 
 ### Session: 2026-12-06, implementation (T3, in progress)
 - WIP commit: math/big sources with GBC (M73) edits in stdlib/gosrc/math/big (not yet in lower.Packages, not lowered); io.ByteScanner; translator initHost and resultWritten through returns; recv_return extended (if/switch init). go test ./internal/translate ok (243 s), TestLoweredCurrent ok (708 s), recv driver fixtures ok. Remaining errors: see Current State.
+
+### Session: 2026-12-06, implementation (T3, continued)
+- Rebased onto main 794d0c7e (only docs/testing.md conflicted). math/big lowered completely after library edits (nat methods over views as free functions, own receivers for div/convertWords, //gbc:take on self-updates, nil results returning z, And/Or/Xor without swapping parameters, Exp with a nil-able m) and translator fixes (stdBoxed big types, receiver-returning calls as borrowed arguments, unexported receiver-returning methods in summaries, nil-able receiver keys, basic-typed variables in earlier calls, no stale check while lowering). TestStdDifferentialBigInt, fail fixture big_quorem_borrow, recv_return extended; translate (318 s) and lower (46 s) tests ok.

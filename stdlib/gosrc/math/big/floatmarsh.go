@@ -91,6 +91,7 @@ func (z *Float) GobDecode(buf []byte) error {
 			return errors.New("Float.GobDecode: buffer too small for finite form float")
 		}
 		z.exp = int32(byteorder.BEUint32(buf[6:]))
+		//gbc:take
 		z.mant = z.mant.setBytes(buf[10:])
 	}
 
@@ -129,7 +130,7 @@ func (x *Float) MarshalText() (text []byte, err error) {
 // effect.
 func (z *Float) UnmarshalText(text []byte) error {
 	// TODO(gri): get rid of the []byte/string conversion
-	_, _, err := z.Parse(string(text), 0)
+	_, err := z.parse(string(text), 0) // GBC (M73): parse returns no result
 	if err != nil {
 		err = fmt.Errorf("math/big: cannot unmarshal %q into a *big.Float (%v)", text, err)
 	}

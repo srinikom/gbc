@@ -5,7 +5,8 @@
 // result borrows it; a temporary receiver (new(Int), &Int{}) is bound to
 // the variable first (x := new(Int); x.SetInt64(3)), to a fresh one in
 // a return or when the call names the variable (d = new(Int).Neg(d)),
-// and SetString's borrowed result keeps a hidden variable alive.
+// SetString's borrowed result keeps a hidden variable alive, and one
+// passed to a borrowed parameter borrows its temporary for the call.
 package main
 
 import (
@@ -73,6 +74,12 @@ func sum(a, b *Int) *Int {
 
 type Holder struct{ v *Int }
 
+// show borrows x: a receiver-returning call passed to it is passed as
+// the borrow of its temporary receiver, which lives for the call.
+func show(name string, x *Int) {
+	fmt.Println(name, x)
+}
+
 func pick(k int, a, b *Int) *Int {
 	switch k {
 	case 0:
@@ -109,4 +116,6 @@ func main() {
 	var w *Int = new(Int).Set(h.v)
 	w.Add(w, w)
 	fmt.Println(h.v, w, pick(0, a, b), pick(1, a, b))
+	show("arg", new(Int).Add(a, b))
+	show("chain", new(Int).Neg(a).Double())
 }

@@ -395,7 +395,12 @@ func (t *translator) earlierEffect(scope ast.Node, call *ast.CallExpr) string {
 	return why
 }
 
-// callMentionsVar: call's callee, receiver or arguments name a variable.
+// callMentionsVar: call's callee, receiver or arguments name a variable
+// other than one of a basic type (big.NewInt(i)): a number, string or
+// bool, read or even written by the call, gives it no way to reach the
+// receiver's storage; a variable of any other type might (a pointer,
+// slice, map, struct holding one, or a func value), and so does a
+// function literal (0070 decision 1, amended 2026-12-06).
 func (t *translator) callMentionsVar(c *ast.CallExpr) bool {
 	found := false
 	ast.Inspect(c, func(n ast.Node) bool {
@@ -404,7 +409,9 @@ func (t *translator) callMentionsVar(c *ast.CallExpr) bool {
 		}
 		if id, ok := n.(*ast.Ident); ok {
 			if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() {
-				found = true
+				if b, basic := v.Type().Underlying().(*types.Basic); !basic || b.Kind() == types.UnsafePointer || b.Kind() == types.UntypedNil {
+					found = true
+				}
 			}
 		}
 		if _, ok := n.(*ast.FuncLit); ok {

@@ -81,8 +81,10 @@ writes the copy itself (`t := clone(*z); z.Add(&t, x)`).
   other call evaluated before it in that statement (to its left, in its
   receiver chain, or in its arguments) is a call of a package-level
   function or method whose receiver and arguments mention no variable
-  other than constants (`big.NewInt(3)`, `p.pow5(uint64(-exp5))` is not
-  such a call: `p` is a variable). Otherwise: "cannot translate: z is
+  other than constants and variables of basic types (`big.NewInt(3)`,
+  `big.NewInt(i)` with `i` an `int` (amendment of 2026-12-06: a
+  number, string or bool gives the call no way to reach the receiver);
+  `p.pow5(uint64(-exp5))` is not such a call: `p` is a pointer). Otherwise: "cannot translate: z is
   both the receiver and an argument of Add; GBC copies the argument
   before the statement, which is only exact when the call is the
   statement's first effect (move the call into its own statement)".
@@ -199,6 +201,62 @@ docs/limitations.md:
 Go's source over `math/big` once it lowers (M72 left them
 `//gbc:unsupported`).
 
+### 6. Two borrowed results, nil results (amendment, 2026-12-06, delegated)
+
+Decided in T3 under the human's delegation (the coordinator's ruling on
+the T3 blocker):
+
+* **Two pointer results** (`QuoRem(x, y, r) (*Int, *Int)`,
+  `DivMod(x, y, m) (*Int, *Int)`, returning `z, r`): the existing
+  directive `//gbc:result borrows(z, r)` is used; no per-result form is
+  added. Both results borrow both sources (and, as for every method,
+  the reference arguments: method lifetimes are elided, 0008), so
+  holding either result keeps `z` *and* `r` borrowed. This is the
+  checker's existing rule for a multi-source result, so it is exactly as
+  strict as before; a per-result directive would only accept more
+  programs (reading `r` while holding the quotient), which Go programs
+  rarely need: they ignore the results (`q.QuoRem(a, b, r)`) or bind
+  fresh values (`q, m := new(big.Int).QuoRem(a, b, new(big.Int))`,
+  both temporaries bound to hidden variables by decision 2). Rejected
+  (fail fixture `testdata/fail/big_quorem_borrow.go`): `q, m :=
+  z.QuoRem(a, b, r); fmt.Println(r); use(q, m)` ("cannot use r because
+  it is mutably borrowed").
+* **Nil results.** GBC references are never nil (0058: a nil-able
+  reference is never a result), so methods that return `z` or nil
+  return `z` where Go returns nil, documented per method:
+  `Int.SetString`, `Rat.SetString`, `Float.SetString`, `Float.Parse`
+  (the bool or error reports the failure), `Int.ModInverse`,
+  `Int.ModSqrt`, `Int.Exp` with a negative exponent and no inverse
+  (z unchanged), `Rat.SetFloat64` of a non-finite value (z
+  unchanged). A Go program that compares such a result with nil is
+  rejected by the translator ("mismatched types ref[Int] and untyped
+  nil"), never silently changed. `Float.Int(z)` and `Float.Rat(z)`
+  (Go: `z` when not nil, else a new value; nil for an infinity) always
+  return a new value, and set `z` too when it is not nil. `ParseFloat`
+  returns a new `*Float` (nil on error), as Go.
+* `Rat.Denom` of an uninitialized `Rat` sets its denominator to 1 (the
+  value is unchanged) and returns a borrow of it, where Go returns a new
+  `Int`; its receiver is therefore `mut`. `Num` and `Denom` return
+  mutable borrows (an exported method's pointer result may be written
+  through), so `fmt.Println(r.Num(), r.Denom())` is a borrow error:
+  read them in separate statements.
+* Go's `fmt.go` (`Format`, `Scan`) is not lowered (amending decision 4,
+  which kept the methods): it needs `fmt.State`/`fmt.ScanState`, which
+  GBC's `fmt` does not have. `fmt` uses `String` for `%v`/`%s`.
+* A receiver-returning call passed straight to a borrowed parameter
+  (`show(new(big.Int).Add(a, b))`) is passed as the borrow it is, not
+  hoisted into a variable: the temporary receiver lives for the call
+  (decision 2). Unexported methods count when deciding that an
+  exported method returns its receiver (`return z.norm()`).
+* Decision 1's earlier calls may mention variables of basic types
+  (`f.Mul(f, big.NewInt(i))`, the factorial loop, was rejected): such a
+  call gets copies of numbers, strings or bools and cannot reach the
+  receiver, which only a borrow, a pointer-holding variable or a
+  closure could give it; those are still refused.
+* `big.Int`, `big.Rat` and `big.Float` are library boxes (`*big.Int` is
+  a box `*Int`, as `*os.File`), so `NewInt`'s result and a user's
+  `*big.Int` parameter are the same type.
+
 ## Accepted examples (Go)
 
 ```go
@@ -277,8 +335,8 @@ z.Add(z, x)                // cannot borrow *z as shared because it is also borr
   `clone(p)` for a slice or struct place) before the statement found
   by `recvAliasStmt`, and the argument becomes `&gbcAliasN` or
   `gbcAliasN[:]`. `earlierEffect` refuses the copy when a call to the
-  left of the aliasing call, or inside it, mentions a variable or a
-  function literal (conversions and builtins aside). Fixtures:
+  left of the aliasing call, or inside it, mentions a variable not of a
+  basic type or a function literal (conversions and builtins aside). Fixtures:
   `testdata/run/recv_alias.go` (gocompat), `testdata/translate/fail/
   recv_alias.go` (for post statement, else-if condition, an earlier
   call, a type with a channel), `testdata/fail/recv_alias_index.go`

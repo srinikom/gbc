@@ -51,21 +51,24 @@ func (x *Int) String() string {
 // “0b” or “0B” selects base 2; a “0”, “0o”, or “0O” prefix selects
 // base 8, and a “0x” or “0X” prefix selects base 16. Otherwise the selected
 // base is 10.
-func (z *Int) scan(r io.ByteScanner, base int) (*Int, int, error) {
+//
+// GBC (M73): Go also returns z (or nil on error), which no caller uses.
+func (z *Int) scan(r io.ByteScanner, base int) (int, error) {
 	// determine sign
 	neg, err := scanSign(r)
 	if err != nil {
-		return nil, 0, err
+		return 0, err
 	}
 
 	// determine mantissa
+	//gbc:take
 	z.abs, base, _, err = z.abs.scan(r, base, false)
 	if err != nil {
-		return nil, base, err
+		return base, err
 	}
 	z.neg = len(z.abs) > 0 && neg // 0 has no sign
 
-	return z, base, nil
+	return base, nil
 }
 
 func scanSign(r io.ByteScanner) (neg bool, err error) {

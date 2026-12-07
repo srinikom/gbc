@@ -4,3 +4,5 @@ if 7
 switch -3
 parse false 0 false
 9 18 7 -6
+arg 7
+chain -6

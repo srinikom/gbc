@@ -253,7 +253,11 @@ const virtualRoot = "/gbc-translate-sources"
 // which the GBC check of the output loads again through an overlay.
 func translatePkgs(mod module, pkgs []srcPkg, srcs map[string][]byte, opts Options, roots []string) (*Result, error) {
 	res, t, err := translateOnce(mod, pkgs, srcs, opts, roots)
-	if err != nil || opts.noStale || !res.OK() || len(t.directives) == 0 {
+	// lowering the standard library (StdPath) reports no warnings, so the
+	// stale check (one re-translation per directive) is skipped unless
+	// Strict makes stale directives errors (M73: math/big has ~170)
+	lib := opts.StdPath != "" && !opts.Strict
+	if err != nil || opts.noStale || lib || !res.OK() || len(t.directives) == 0 {
 		if err == nil && t.offsets != nil {
 			t.offsets.remap(res)
 		}

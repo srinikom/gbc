@@ -1,14 +1,13 @@
 package main
 
-// crypto/rand's Int and Prime take and return *big.Int; GBC has no
-// math/big yet (M73), so they are not provided (M72 T5,
-// docs/design/0062-crypto-primitives.md decision 5): a program using them
-// is rejected at its math/big import and at the call.
+// crypto/rand's Int and Prime take and return *big.Int; they are not
+// provided until M73 T5 (M72 T5, docs/design/0062-crypto-primitives.md
+// decision 5): a program using them is rejected at the call.
 
 import (
 	"crypto/rand"
 	"fmt"
-	"math/big" // ERROR unsupported "cannot find package \"math/big\": it is neither in module gbc nor a GBC standard-library package"
+	"math/big"
 )
 
 func main() {

@@ -187,8 +187,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   are recognised; through an index (`xs[i].Add(&xs[i], y)`) the call is
   a borrow error. The copy is refused where it could miss an earlier
   effect of the statement (a `for` post statement, an `else if`
-  condition, a call before it that mentions a variable): split the
-  statement.
+  condition, a call before it that mentions a variable other than a
+  number, string or bool, as `size(z)`): split the statement.
 
   A method that returns its receiver (`func (z *Int) Add(...) *Int {
   ...; return z }`, M73, 0070 decision 2) returns a borrow of it, which
@@ -199,7 +199,25 @@ items: [ROADMAP.md](../ROADMAP.md).
   result borrows a temporary and is rejected (bind it first). A method
   whose first result borrows its receiver and may be nil (Go's
   `SetString` returning `nil, false`) needs `//gbc:result borrows(z)`
-  and a non-nil result.
+  and a non-nil result. A receiver-returning call passed straight to a
+  borrowed parameter (`show(new(big.Int).Add(a, b))`) borrows the
+  temporary for that call only.
+
+  math/big (M73, 0070 decision 6) is Go's source with marked `GBC
+  (M73)` edits. Where Go returns nil the methods return their receiver
+  (`SetString`, `Float.Parse`, `ModInverse` and `Exp` with no inverse,
+  `ModSqrt` of a non-square, `Rat.SetFloat64` of a non-finite value):
+  check the `ok`/`bool` result or the value, not `== nil` (a comparison
+  with nil is a type error). `QuoRem` and `DivMod` return two results
+  that both borrow both `z` and the remainder argument. `Float.Int`
+  and `Float.Rat` always return a new value (they also set a non-nil
+  argument). `big.ErrNaN` is a panic value of type `error`
+  (`recover().(big.ErrNaN)` works). Arithmetic is Go's pure-Go code (no
+  assembly: docs/performance.md). `fmt` prints `*Int`, `*Rat` and
+  `*Float` with their `String` method for `%v`/`%s` only: other verbs
+  and flags (`%x`, `%08d`, `%.3f`) print the struct's fields (Go
+  calls `Format`), and the `Format`/`Scan` methods (Go's fmt.go) are
+  not provided; use `Text`, `Append` or `String`.
 
   Found verifying the design docs' examples (M53 T8), not fixed:
   * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)

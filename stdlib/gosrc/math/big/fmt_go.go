@@ -1,8 +1,8 @@
+//go:build !gbc
+
 // Copyright 2009 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
-
-//go:build !gbc
 
 package big
 
@@ -180,7 +180,7 @@ func (z *Int) Scan(s fmt.ScanState, ch rune) error {
 	default:
 		return errors.New("Int.Scan: invalid verb")
 	}
-	_, _, err := z.scan(byteReader{s}, base)
+	_, err := z.scan(byteReader{s}, base)
 	return err
 }
 
@@ -273,7 +273,7 @@ func (x *Float) Format(s fmt.State, format rune) {
 // Scan doesn't handle ±Inf.
 func (z *Float) Scan(s fmt.ScanState, ch rune) error {
 	s.SkipSpace()
-	_, _, err := z.scan(byteReader{s}, 0)
+	_, err := z.scan(byteReader{s}, 0)
 	return err
 }
 

@@ -35,7 +35,7 @@ type Int struct {
 	abs nat  // absolute value of the integer
 }
 
-var intOne = &Int{false, natOne}
+var intOne = &Int{false, nat{1}} // GBC (M73): Go shares natOne
 
 // Sign returns:
 //   - -1 if x < 0;
@@ -61,6 +61,7 @@ func (z *Int) SetInt64(x int64) *Int {
 		neg = true
 		x = -x
 	}
+	//gbc:take
 	z.abs = z.abs.setUint64(uint64(x))
 	z.neg = neg
 	return z
@@ -68,6 +69,7 @@ func (z *Int) SetInt64(x int64) *Int {
 
 // SetUint64 sets z to x and returns z.
 func (z *Int) SetUint64(x uint64) *Int {
+	//gbc:take
 	z.abs = z.abs.setUint64(x)
 	z.neg = false
 	return z
@@ -81,12 +83,12 @@ func NewInt(x int64) *Int {
 	if x < 0 {
 		u = -u
 	}
-	var abs []Word
+	var abs nat // GBC (M73): Go's []Word, assignable to nat
 	if x == 0 {
 	} else if _W == 32 && u>>32 != 0 {
-		abs = []Word{Word(u), Word(u >> 32)}
+		abs = nat{Word(u), Word(u >> 32)} // GBC (M73): nat literal
 	} else {
-		abs = []Word{Word(u)}
+		abs = nat{Word(u)} // GBC (M73): nat literal
 	}
 	return &Int{neg: x < 0, abs: abs}
 }
@@ -94,6 +96,7 @@ func NewInt(x int64) *Int {
 // Set sets z to x and returns z.
 func (z *Int) Set(x *Int) *Int {
 	// GBC (M73, 0070 decision 1): Go's pointer comparison; in GBC a mutable and a shared borrow never overlap (the translator copies an argument that is the receiver), so z is never x
+	//gbc:take
 	z.abs = z.abs.set(x.abs)
 	z.neg = x.neg
 	return z
@@ -104,6 +107,8 @@ func (z *Int) Set(x *Int) *Int {
 // the same underlying array.
 // Bits is intended to support implementation of missing low-level [Int]
 // functionality outside this package; it should be avoided otherwise.
+//
+//gbc:result borrows(x)
 func (x *Int) Bits() []Word {
 	// This function is used in cryptographic operations. It must not leak
 	// anything but the Int's sign and bit size through side-channels. Any
@@ -142,14 +147,17 @@ func (z *Int) Add(x, y *Int) *Int {
 	if x.neg == y.neg {
 		// x + y == x + y
 		// (-x) + (-y) == -(x + y)
+		//gbc:take
 		z.abs = z.abs.add(x.abs, y.abs)
 	} else {
 		// x + (-y) == x - y == -(y - x)
 		// (-x) + y == y - x == -(x - y)
 		if x.abs.cmp(y.abs) >= 0 {
+			//gbc:take
 			z.abs = z.abs.sub(x.abs, y.abs)
 		} else {
 			neg = !neg
+			//gbc:take
 			z.abs = z.abs.sub(y.abs, x.abs)
 		}
 	}
@@ -163,14 +171,17 @@ func (z *Int) Sub(x, y *Int) *Int {
 	if x.neg != y.neg {
 		// x - (-y) == x + y
 		// (-x) - y == -(x + y)
+		//gbc:take
 		z.abs = z.abs.add(x.abs, y.abs)
 	} else {
 		// x - y == x - y == -(y - x)
 		// (-x) - (-y) == y - x == -(x - y)
 		if x.abs.cmp(y.abs) >= 0 {
+			//gbc:take
 			z.abs = z.abs.sub(x.abs, y.abs)
 		} else {
 			neg = !neg
+			//gbc:take
 			z.abs = z.abs.sub(y.abs, x.abs)
 		}
 	}
@@ -180,7 +191,7 @@ func (z *Int) Sub(x, y *Int) *Int {
 
 // Mul sets z to the product x*y and returns z.
 func (z *Int) Mul(x, y *Int) *Int {
-	z.mul(nil, x, y)
+	z.mul(getStack(), x, y) // GBC (M73): Go passes a nil stack
 	return z
 }
 
@@ -193,10 +204,12 @@ func (z *Int) mul(stk *stack, x, y *Int) {
 	// (-x) * y == -(x * y)
 	// (-x) * (-y) == x * y
 	if false { // GBC (M73): Go's x == y (pointer identity); mul gives the same result
+		//gbc:take
 		z.abs = z.abs.sqr(stk, x.abs)
 		z.neg = false
 		return
 	}
+	//gbc:take
 	z.abs = z.abs.mul(stk, x.abs, y.abs)
 	z.neg = len(z.abs) > 0 && x.neg != y.neg // 0 has no sign
 }
@@ -219,7 +232,8 @@ func (z *Int) MulRange(a, b int64) *Int {
 		a, b = -b, -a
 	}
 
-	z.abs = z.abs.mulRange(nil, uint64(a), uint64(b))
+	//gbc:take
+	z.abs = z.abs.mulRange(getStack(), uint64(a), uint64(b)) // GBC (M73): Go passes a nil stack
 	z.neg = neg
 	return z
 }
@@ -271,8 +285,9 @@ func (z *Int) Binomial(n, k int64) *Int {
 // If y == 0, a division-by-zero run-time panic occurs.
 // Quo implements truncated division (like Go); see [Int.QuoRem] for more details.
 func (z *Int) Quo(x, y *Int) *Int {
-	z.abs, _ = z.abs.div(nil, nil, x.abs, y.abs)
-	z.neg = len(z.abs) > 0 && x.neg != y.neg // 0 has no sign
+	//gbc:take
+	z.abs, _ = z.abs.div(getStack(), nil, x.abs, y.abs) // GBC (M73): Go passes a nil stack
+	z.neg = len(z.abs) > 0 && x.neg != y.neg            // 0 has no sign
 	return z
 }
 
@@ -280,8 +295,9 @@ func (z *Int) Quo(x, y *Int) *Int {
 // If y == 0, a division-by-zero run-time panic occurs.
 // Rem implements truncated modulus (like Go); see [Int.QuoRem] for more details.
 func (z *Int) Rem(x, y *Int) *Int {
-	_, z.abs = nat(nil).div(nil, z.abs, x.abs, y.abs)
-	z.neg = len(z.abs) > 0 && x.neg // 0 has no sign
+	//gbc:take
+	_, z.abs = nat(nil).div(getStack(), z.abs, x.abs, y.abs) // GBC (M73): Go passes a nil stack
+	z.neg = len(z.abs) > 0 && x.neg                          // 0 has no sign
 	return z
 }
 
@@ -296,8 +312,12 @@ func (z *Int) Rem(x, y *Int) *Int {
 //
 // (See Daan Leijen, “Division and Modulus for Computer Scientists”.)
 // See [Int.DivMod] for Euclidean division and modulus (unlike Go).
+// GBC (M73): both results borrow z and r (0070 decision 6).
+//
+//gbc:result borrows(z, r)
 func (z *Int) QuoRem(x, y, r *Int) (*Int, *Int) {
-	z.abs, r.abs = z.abs.div(nil, r.abs, x.abs, y.abs)
+	//gbc:take
+	z.abs, r.abs = z.abs.div(getStack(), r.abs, x.abs, y.abs)                // GBC (M73): Go passes a nil stack
 	z.neg, r.neg = len(z.abs) > 0 && x.neg != y.neg, len(r.abs) > 0 && x.neg // 0 has no sign
 	return z, r
 }
@@ -323,17 +343,14 @@ func (z *Int) Div(x, y *Int) *Int {
 // If y == 0, a division-by-zero run-time panic occurs.
 // Mod implements Euclidean modulus (unlike Go); see [Int.DivMod] for more details.
 func (z *Int) Mod(x, y *Int) *Int {
-	y0 := y                  // save y
-	if alias(z.abs, y.abs) { // GBC (M73): Go's z == y (see alias)
-		y0 = new(Int).Set(y)
-	}
+	// GBC (M73): Go copies y when z == y; z is never y in GBC (see alias)
 	var q Int
 	q.QuoRem(x, y, z)
 	if z.neg {
-		if y0.neg {
-			z.Sub(z, y0)
+		if y.neg {
+			z.Sub(z, y)
 		} else {
-			z.Add(z, y0)
+			z.Add(z, y)
 		}
 	}
 	return z
@@ -353,19 +370,19 @@ func (z *Int) Mod(x, y *Int) *Int {
 // Systems (TOPLAS), 14(2):127-144, New York, NY, USA, 4/1992.
 // ACM press.)
 // See [Int.QuoRem] for T-division and modulus (like Go).
+// GBC (M73): both results borrow z and m (0070 decision 6).
+//
+//gbc:result borrows(z, m)
 func (z *Int) DivMod(x, y, m *Int) (*Int, *Int) {
-	y0 := y                  // save y
-	if alias(z.abs, y.abs) { // GBC (M73): Go's z == y (see alias)
-		y0 = new(Int).Set(y)
-	}
+	// GBC (M73): Go copies y when z == y; z is never y in GBC (see alias)
 	z.QuoRem(x, y, m)
 	if m.neg {
-		if y0.neg {
+		if y.neg {
 			z.Add(z, intOne)
-			m.Sub(m, y0)
+			m.Sub(m, y)
 		} else {
 			z.Sub(z, intOne)
-			m.Add(m, y0)
+			m.Add(m, y)
 		}
 	}
 	return z, m
@@ -496,26 +513,33 @@ func (x *Int) Float64() (float64, Accuracy) {
 // Incorrect placement of underscores is reported as an error if there
 // are no other errors. If base != 0, underscores are not recognized
 // and act like any other character that is not a valid digit.
+//
+// GBC (M73): on failure the result is z (unspecified value), not nil.
+//
+//gbc:result borrows(z)
 func (z *Int) SetString(s string, base int) (*Int, bool) {
-	return z.setFromScanner(strings.NewReader(s), base)
+	ok := z.setFromScanner(strings.NewReader(s), base)
+	return z, ok
 }
 
 // setFromScanner implements SetString given an io.ByteScanner.
 // For documentation see comments of SetString.
-func (z *Int) setFromScanner(r io.ByteScanner, base int) (*Int, bool) {
-	if _, _, err := z.scan(r, base); err != nil {
-		return nil, false
+// GBC (M73): it reports only success; Go also returns z or nil.
+func (z *Int) setFromScanner(r io.ByteScanner, base int) bool {
+	if _, err := z.scan(r, base); err != nil {
+		return false
 	}
 	// entire content must have been consumed
 	if _, err := r.ReadByte(); err != io.EOF {
-		return nil, false
+		return false
 	}
-	return z, true // err == io.EOF => scan consumed all content of r
+	return true // err == io.EOF => scan consumed all content of r
 }
 
 // SetBytes interprets buf as the bytes of a big-endian unsigned
 // integer, sets z to that value, and returns z.
 func (z *Int) SetBytes(buf []byte) *Int {
+	//gbc:take
 	z.abs = z.abs.setBytes(buf)
 	z.neg = false
 	return z
@@ -529,7 +553,10 @@ func (x *Int) Bytes() []byte {
 	// anything but the Int's sign and bit size through side-channels. Any
 	// changes must be reviewed by a security expert.
 	buf := make([]byte, len(x.abs)*_S)
-	return buf[x.abs.bytes(buf):]
+	// GBC (M73): a sub-slice borrows buf; move the digits to the front
+	i := x.abs.bytes(buf)
+	n := shiftDown(buf, i)
+	return buf[:n]
 }
 
 // FillBytes sets buf to the absolute value of x, storing it as a zero-extended
@@ -565,46 +592,56 @@ func (x *Int) TrailingZeroBits() uint {
 // Modular exponentiation of inputs of a particular size is not a
 // cryptographically constant-time operation.
 func (z *Int) Exp(x, y, m *Int) *Int {
+	if m == nil { // GBC (M73): m may be nil (a nil-able parameter)
+		return z.exp(x, y, nil, false)
+	}
 	return z.exp(x, y, m, false)
 }
 
 func (z *Int) expSlow(x, y, m *Int) *Int {
+	if m == nil { // GBC (M73): m may be nil (a nil-able parameter)
+		return z.exp(x, y, nil, true)
+	}
 	return z.exp(x, y, m, true)
 }
 
 func (z *Int) exp(x, y, m *Int, slow bool) *Int {
 	// See Knuth, volume 2, section 4.6.3.
-	xWords := x.abs
+	// GBC (M73): the words of x and m are passed to expWords (Go
+	// reassigns local nats that would mix views and owned values)
 	if y.neg {
 		if m == nil || len(m.abs) == 0 {
 			return z.SetInt64(1)
 		}
 		// for y < 0: x**y mod m == (x**(-1))**|y| mod m
-		inverse := new(Int).ModInverse(x, m)
-		if inverse == nil {
-			return nil
+		// GBC (M73): Go returns nil when x has no inverse; z is returned unchanged
+		var inverse Int
+		if !inverse.modInverse(x, m) {
+			return z
 		}
-		xWords = inverse.abs
+		z.expWords(x.neg, inverse.abs, y.abs, m.abs, slow)
+		return z
 	}
-	yWords := y.abs
-
-	var mWords nat
 	if m != nil {
-		if alias(z.abs, m.abs) { // GBC (M73): Go's z == m (see alias)
-			m = new(Int).Set(m)
-		}
-		mWords = m.abs // m.abs may be nil for m == 0
+		// GBC (M73): Go copies m when z == m; z is never m in GBC (see alias)
+		z.expWords(x.neg, x.abs, y.abs, m.abs, slow) // m.abs may be nil for m == 0
+		return z
 	}
+	z.expWords(x.neg, x.abs, y.abs, nil, slow)
+	return z
+}
 
-	z.abs = z.abs.expNN(nil, xWords, yWords, mWords, slow)
-	z.neg = len(z.abs) > 0 && x.neg && len(yWords) > 0 && yWords[0]&1 == 1 // 0 has no sign
+// expWords is the rest of exp (GBC (M73)).
+func (z *Int) expWords(xNeg bool, xWords, yWords, mWords nat, slow bool) {
+	//gbc:take
+	z.abs = z.abs.expNN(getStack(), xWords, yWords, mWords, slow)         // GBC (M73): Go passes a nil stack
+	z.neg = len(z.abs) > 0 && xNeg && len(yWords) > 0 && yWords[0]&1 == 1 // 0 has no sign
 	if z.neg && len(mWords) > 0 {
 		// make modulus result positive
+		//gbc:take
 		z.abs = z.abs.sub(mWords, z.abs) // z == x**y mod |m| && 0 <= z < |m|
 		z.neg = false
 	}
-
-	return z
 }
 
 // GCD sets z to the greatest common divisor of a and b and returns z.
@@ -717,8 +754,8 @@ func lehmerSimulate(A, B *Int) (u0, u1, v0, v1 Word, even bool) {
 func lehmerUpdate(A, B, q, r *Int, u0, u1, v0, v1 Word, even bool) {
 	mulW(q, B, even, v0)
 	mulW(r, A, even, u1)
-	mulW(A, A, !even, u0)
-	mulW(B, B, !even, v1)
+	mulWSelf(A, !even, u0) // GBC (M73): Go's mulW(A, A, ...)
+	mulWSelf(B, !even, v1)
 	A.Add(A, q)
 	B.Add(B, r)
 }
@@ -726,8 +763,16 @@ func lehmerUpdate(A, B, q, r *Int, u0, u1, v0, v1 Word, even bool) {
 // mulW sets z = x * (-?)w
 // where the minus sign is present when neg is true.
 func mulW(z, x *Int, neg bool, w Word) {
+	//gbc:take
 	z.abs = z.abs.mulAddWW(x.abs, w, 0)
 	z.neg = x.neg != neg
+}
+
+// mulWSelf sets z = z * (-?)w (GBC (M73): Go's mulW(z, z, neg, w)).
+func mulWSelf(z *Int, neg bool, w Word) {
+	//gbc:take
+	z.abs = z.abs.mulAddWWSelf(w, 0)
+	z.neg = z.neg != neg
 }
 
 // euclidUpdate performs a single step of the Euclidean GCD algorithm
@@ -827,8 +872,8 @@ func (z *Int) lehmerGCD(x, y, a, b *Int) *Int {
 					even = !even
 				}
 
-				mulW(Ua, Ua, !even, ua)
-				mulW(Ub, Ub, even, va)
+				mulWSelf(Ua, !even, ua) // GBC (M73): Go's mulW(Ua, Ua, ...)
+				mulWSelf(Ub, even, va)
 				Ua.Add(Ua, Ub)
 			} else {
 				for bWord != 0 {
@@ -841,11 +886,8 @@ func (z *Int) lehmerGCD(x, y, a, b *Int) *Int {
 	negA := a.neg
 	if y != nil {
 		// avoid aliasing b needed in the division below
-		if y == b {
-			B.Set(b)
-		} else {
-			B = b
-		}
+		// GBC (M73): Go shares b when y is not b; B is an owned box, so b is copied
+		B.Set(b)
 		// y = (z - a*x)/b
 		y.Mul(a, Ua) // y can safely alias a
 		if negA {
@@ -879,6 +921,7 @@ func (z *Int) Rand(rnd *rand.Rand, n *Int) *Int {
 		return z
 	}
 	z.neg = false
+	//gbc:take
 	z.abs = z.abs.random(rnd, n.abs, n.abs.bitLen())
 	return z
 }
@@ -887,38 +930,53 @@ func (z *Int) Rand(rnd *rand.Rand, n *Int) *Int {
 // and returns z. If g and n are not relatively prime, g has no multiplicative
 // inverse in the ring ℤ/nℤ.  In this case, z is unchanged and the return value
 // is nil. If n == 0, a division-by-zero run-time panic occurs.
+//
+// GBC (M73): GBC references are never nil, so when g has no inverse z is
+// returned unchanged; comparing the result with nil does not translate.
 func (z *Int) ModInverse(g, n *Int) *Int {
+	z.modInverse(g, n)
+	return z
+}
+
+// modInverse is ModInverse reporting whether the inverse exists (GBC
+// (M73): Go reassigns g and n to new Ints; here they are copied).
+func (z *Int) modInverse(g, n *Int) bool {
 	// GCD expects parameters a and b to be > 0.
-	if n.neg {
-		var n2 Int
-		n = n2.Neg(n)
-	}
+	var n2, g2 Int
+	n2.Abs(n)
 	if g.neg {
-		var g2 Int
-		g = g2.Mod(g, n)
+		g2.Mod(g, &n2)
+	} else {
+		g2.Set(g)
 	}
 	var d, x Int
-	d.GCD(&x, nil, g, n)
+	d.GCD(&x, nil, &g2, &n2)
 
 	// if and only if d==1, g and n are relatively prime
 	if d.Cmp(intOne) != 0 {
-		return nil
+		return false
 	}
 
 	// x and y are such that g*x + n*y = 1, therefore x is the inverse element,
 	// but it may be negative, so convert to the range 0 <= z < |n|
 	if x.neg {
-		z.Add(&x, n)
+		z.Add(&x, &n2)
 	} else {
 		z.Set(&x)
 	}
-	return z
+	return true
 }
 
 //gbc:recv own
 func (z nat) modInverse(g, n nat) nat {
 	// TODO(rsc): ModInverse should be implemented in terms of this function.
-	return (&Int{abs: z}).ModInverse(&Int{abs: g}, &Int{abs: n}).abs
+	// GBC (M73): g and n are copied into Ints (Go wraps them)
+	var gi, ni Int
+	gi.abs = nat(nil).set(g)
+	ni.abs = nat(nil).set(n)
+	zi := Int{abs: z}
+	zi.ModInverse(&gi, &ni)
+	return zi.abs
 }
 
 // Jacobi returns the Jacobi symbol (x/y), either +1, -1, or 0.
@@ -1055,7 +1113,8 @@ func (z *Int) modSqrtTonelliShanks(x, p *Int) *Int {
 		}
 
 		if m == 0 {
-			return z.Set(&y)
+			z.Set(&y) // GBC (M73): Set's result also borrows y
+			return z
 		}
 
 		t.SetInt64(0) // GBC (M73): in its own statement (0070 decision 1)
@@ -1080,16 +1139,24 @@ func (z *Int) modSqrtTonelliShanks(x, p *Int) *Int {
 func (z *Int) ModSqrt(x, p *Int) *Int {
 	switch Jacobi(x, p) {
 	case -1:
-		return nil // x is not a square mod p
+		return z // x is not a square mod p (GBC (M73): Go returns nil)
 	case 0:
 		return z.SetInt64(0) // sqrt(0) mod p = 0
 	case 1:
 		break
 	}
 	if x.neg || x.Cmp(p) >= 0 { // ensure 0 <= x < p
-		x = new(Int).Mod(x, p)
+		// GBC (M73): Go reassigns x to a new Int
+		var xm Int
+		xm.Mod(x, p)
+		z.modSqrtPrime(&xm, p) // the result would also borrow xm
+		return z
 	}
+	return z.modSqrtPrime(x, p)
+}
 
+// modSqrtPrime is ModSqrt for 0 <= x < p (GBC (M73): split from ModSqrt).
+func (z *Int) modSqrtPrime(x, p *Int) *Int {
 	switch {
 	case p.abs[0]%4 == 3:
 		// Check whether p is 3 mod 4, and if so, use the faster algorithm.
@@ -1105,6 +1172,7 @@ func (z *Int) ModSqrt(x, p *Int) *Int {
 
 // Lsh sets z = x << n and returns z.
 func (z *Int) Lsh(x *Int, n uint) *Int {
+	//gbc:take
 	z.abs = z.abs.lsh(x.abs, n)
 	z.neg = x.neg
 	return z
@@ -1114,6 +1182,7 @@ func (z *Int) Lsh(x *Int, n uint) *Int {
 func (z *Int) Rsh(x *Int, n uint) *Int {
 	if x.neg {
 		// (-x) >> s == ^(x-1) >> s == ^((x-1) >> s) == -(((x-1) >> s) + 1)
+		//gbc:take
 		t := z.abs.sub(x.abs, natOne) // no underflow because |x| > 0
 		t = t.rsh(t, n)
 		z.abs = t.add(t, natOne)
@@ -1121,6 +1190,7 @@ func (z *Int) Rsh(x *Int, n uint) *Int {
 		return z
 	}
 
+	//gbc:take
 	z.abs = z.abs.rsh(x.abs, n)
 	z.neg = false
 	return z
@@ -1157,12 +1227,14 @@ func (z *Int) SetBit(x *Int, i int, b uint) *Int {
 		panic("negative bit index")
 	}
 	if x.neg {
+		//gbc:take
 		t := z.abs.sub(x.abs, natOne)
 		t = t.setBit(t, uint(i), b^1)
 		z.abs = t.add(t, natOne)
 		z.neg = len(z.abs) > 0
 		return z
 	}
+	//gbc:take
 	z.abs = z.abs.setBit(x.abs, uint(i), b)
 	z.neg = false
 	return z
@@ -1175,12 +1247,14 @@ func (z *Int) And(x, y *Int) *Int {
 			// (-x) & (-y) == ^(x-1) & ^(y-1) == ^((x-1) | (y-1)) == -(((x-1) | (y-1)) + 1)
 			x1 := nat(nil).sub(x.abs, natOne)
 			y1 := nat(nil).sub(y.abs, natOne)
+			//gbc:take
 			z.abs = z.abs.add(z.abs.or(x1, y1), natOne)
 			z.neg = true // z cannot be zero if x and y are negative
 			return z
 		}
 
 		// x & y == x & y
+		//gbc:take
 		z.abs = z.abs.and(x.abs, y.abs)
 		z.neg = false
 		return z
@@ -1188,14 +1262,20 @@ func (z *Int) And(x, y *Int) *Int {
 
 	// x.neg != y.neg
 	if x.neg {
-		x, y = y, x // & is symmetric
+		z.andMixed(y, x) // GBC (M73): Go swaps the parameters x and y (& is symmetric)
+		return z
 	}
+	z.andMixed(x, y)
+	return z
+}
 
+// andMixed is the end of And for x >= 0 > y (GBC (M73)).
+func (z *Int) andMixed(x, y *Int) {
 	// x & (-y) == x & ^(y-1) == x &^ (y-1)
 	y1 := nat(nil).sub(y.abs, natOne)
+	//gbc:take
 	z.abs = z.abs.andNot(x.abs, y1)
 	z.neg = false
-	return z
 }
 
 // AndNot sets z = x &^ y and returns z.
@@ -1205,12 +1285,14 @@ func (z *Int) AndNot(x, y *Int) *Int {
 			// (-x) &^ (-y) == ^(x-1) &^ ^(y-1) == ^(x-1) & (y-1) == (y-1) &^ (x-1)
 			x1 := nat(nil).sub(x.abs, natOne)
 			y1 := nat(nil).sub(y.abs, natOne)
+			//gbc:take
 			z.abs = z.abs.andNot(y1, x1)
 			z.neg = false
 			return z
 		}
 
 		// x &^ y == x &^ y
+		//gbc:take
 		z.abs = z.abs.andNot(x.abs, y.abs)
 		z.neg = false
 		return z
@@ -1219,6 +1301,7 @@ func (z *Int) AndNot(x, y *Int) *Int {
 	if x.neg {
 		// (-x) &^ y == ^(x-1) &^ y == ^(x-1) & ^y == ^((x-1) | y) == -(((x-1) | y) + 1)
 		x1 := nat(nil).sub(x.abs, natOne)
+		//gbc:take
 		z.abs = z.abs.add(z.abs.or(x1, y.abs), natOne)
 		z.neg = true // z cannot be zero if x is negative and y is positive
 		return z
@@ -1226,6 +1309,7 @@ func (z *Int) AndNot(x, y *Int) *Int {
 
 	// x &^ (-y) == x &^ ^(y-1) == x & (y-1)
 	y1 := nat(nil).sub(y.abs, natOne)
+	//gbc:take
 	z.abs = z.abs.and(x.abs, y1)
 	z.neg = false
 	return z
@@ -1238,12 +1322,14 @@ func (z *Int) Or(x, y *Int) *Int {
 			// (-x) | (-y) == ^(x-1) | ^(y-1) == ^((x-1) & (y-1)) == -(((x-1) & (y-1)) + 1)
 			x1 := nat(nil).sub(x.abs, natOne)
 			y1 := nat(nil).sub(y.abs, natOne)
+			//gbc:take
 			z.abs = z.abs.add(z.abs.and(x1, y1), natOne)
 			z.neg = true // z cannot be zero if x and y are negative
 			return z
 		}
 
 		// x | y == x | y
+		//gbc:take
 		z.abs = z.abs.or(x.abs, y.abs)
 		z.neg = false
 		return z
@@ -1251,14 +1337,20 @@ func (z *Int) Or(x, y *Int) *Int {
 
 	// x.neg != y.neg
 	if x.neg {
-		x, y = y, x // | is symmetric
+		z.orMixed(y, x) // GBC (M73): Go swaps the parameters x and y (| is symmetric)
+		return z
 	}
+	z.orMixed(x, y)
+	return z
+}
 
+// orMixed is the end of Or for x >= 0 > y (GBC (M73)).
+func (z *Int) orMixed(x, y *Int) {
 	// x | (-y) == x | ^(y-1) == ^((y-1) &^ x) == -(^((y-1) &^ x) + 1)
 	y1 := nat(nil).sub(y.abs, natOne)
+	//gbc:take
 	z.abs = z.abs.add(z.abs.andNot(y1, x.abs), natOne)
 	z.neg = true // z cannot be zero if one of x or y is negative
-	return z
 }
 
 // Xor sets z = x ^ y and returns z.
@@ -1268,12 +1360,14 @@ func (z *Int) Xor(x, y *Int) *Int {
 			// (-x) ^ (-y) == ^(x-1) ^ ^(y-1) == (x-1) ^ (y-1)
 			x1 := nat(nil).sub(x.abs, natOne)
 			y1 := nat(nil).sub(y.abs, natOne)
+			//gbc:take
 			z.abs = z.abs.xor(x1, y1)
 			z.neg = false
 			return z
 		}
 
 		// x ^ y == x ^ y
+		//gbc:take
 		z.abs = z.abs.xor(x.abs, y.abs)
 		z.neg = false
 		return z
@@ -1281,26 +1375,34 @@ func (z *Int) Xor(x, y *Int) *Int {
 
 	// x.neg != y.neg
 	if x.neg {
-		x, y = y, x // ^ is symmetric
+		z.xorMixed(y, x) // GBC (M73): Go swaps the parameters x and y (^ is symmetric)
+		return z
 	}
+	z.xorMixed(x, y)
+	return z
+}
 
+// xorMixed is the end of Xor for x >= 0 > y (GBC (M73)).
+func (z *Int) xorMixed(x, y *Int) {
 	// x ^ (-y) == x ^ ^(y-1) == ^(x ^ (y-1)) == -((x ^ (y-1)) + 1)
 	y1 := nat(nil).sub(y.abs, natOne)
+	//gbc:take
 	z.abs = z.abs.add(z.abs.xor(x.abs, y1), natOne)
 	z.neg = true // z cannot be zero if only one of x or y is negative
-	return z
 }
 
 // Not sets z = ^x and returns z.
 func (z *Int) Not(x *Int) *Int {
 	if x.neg {
 		// ^(-x) == ^(^(x-1)) == x-1
+		//gbc:take
 		z.abs = z.abs.sub(x.abs, natOne)
 		z.neg = false
 		return z
 	}
 
 	// ^x == -x-1 == -(x+1)
+	//gbc:take
 	z.abs = z.abs.add(x.abs, natOne)
 	z.neg = true // z cannot be zero if x is positive
 	return z
@@ -1313,6 +1415,7 @@ func (z *Int) Sqrt(x *Int) *Int {
 		panic("square root of negative number")
 	}
 	z.neg = false
-	z.abs = z.abs.sqrt(nil, x.abs)
+	//gbc:take
+	z.abs = z.abs.sqrt(getStack(), x.abs) // GBC (M73): Go passes a nil stack
 	return z
 }

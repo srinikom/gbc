@@ -36,28 +36,33 @@ func ratTok(ch rune) bool {
 // is too large, the operation may fail.
 // The entire string, not just a prefix, must be valid for success. If the
 // operation failed, the value of z is undefined but the returned value is nil.
+//
+// GBC (M73): on failure the result is z, not nil.
+//
+//gbc:result borrows(z)
 func (z *Rat) SetString(s string) (*Rat, bool) {
 	if len(s) == 0 {
-		return nil, false
+		return z, false
 	}
 	// len(s) > 0
 
 	// parse fraction a/b, if any
 	if sep := strings.Index(s, "/"); sep >= 0 {
 		if _, ok := z.a.SetString(s[:sep], 0); !ok {
-			return nil, false
+			return z, false
 		}
 		r := strings.NewReader(s[sep+1:])
 		var err error
+		//gbc:take
 		if z.b.abs, _, _, err = z.b.abs.scan(r, 0, false); err != nil {
-			return nil, false
+			return z, false
 		}
 		// entire string must have been consumed
 		if _, err = r.ReadByte(); err != io.EOF {
-			return nil, false
+			return z, false
 		}
 		if len(z.b.abs) == 0 {
-			return nil, false
+			return z, false
 		}
 		return z.norm(), true
 	}
@@ -68,15 +73,16 @@ func (z *Rat) SetString(s string) (*Rat, bool) {
 	// sign
 	neg, err := scanSign(r)
 	if err != nil {
-		return nil, false
+		return z, false
 	}
 
 	// mantissa
 	var base int
 	var fcount int // fractional digit count; valid if <= 0
+	//gbc:take
 	z.a.abs, base, fcount, err = z.a.abs.scan(r, 0, true)
 	if err != nil {
-		return nil, false
+		return z, false
 	}
 
 	// exponent
@@ -84,12 +90,12 @@ func (z *Rat) SetString(s string) (*Rat, bool) {
 	var ebase int
 	exp, ebase, err = scanExponent(r, true, true)
 	if err != nil {
-		return nil, false
+		return z, false
 	}
 
 	// there should be no unread characters left
 	if _, err = r.ReadByte(); err != io.EOF {
-		return nil, false
+		return z, false
 	}
 
 	// special-case 0 (see also issue #16176)
@@ -145,7 +151,7 @@ func (z *Rat) SetString(s string) (*Rat, bool) {
 	// exp consumed - not needed anymore
 
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	// apply exp5 contributions
 	// (start with exp5 so the numbers to multiply are smaller)
@@ -156,30 +162,38 @@ func (z *Rat) SetString(s string) (*Rat, bool) {
 			if n < 0 {
 				// This can occur if -n overflows. -(-1 << 63) would become
 				// -1 << 63, which is still negative.
-				return nil, false
+				return z, false
 			}
 		}
 		if n > 1e6 {
-			return nil, false // avoid excessively large exponents
+			return z, false // avoid excessively large exponents
 		}
-		pow5 := z.b.abs.expNN(stk, natFive, nat(nil).setWord(Word(n)), nil, false) // use underlying array of z.b.abs
+		// GBC (M73): z.b.abs is moved out first
+		//gbc:take
+		pow5 := z.b.abs
+		pow5 = pow5.expNN(stk, natFive, nat(nil).setWord(Word(n)), nil, false) // use underlying array of z.b.abs
 		if exp5 > 0 {
+			//gbc:take
 			z.a.abs = z.a.abs.mul(stk, z.a.abs, pow5)
+			//gbc:take
 			z.b.abs = z.b.abs.setWord(1)
 		} else {
 			z.b.abs = pow5
 		}
 	} else {
+		//gbc:take
 		z.b.abs = z.b.abs.setWord(1)
 	}
 
 	// apply exp2 contributions
 	if exp2 < -1e7 || exp2 > 1e7 {
-		return nil, false // avoid excessively large exponents
+		return z, false // avoid excessively large exponents
 	}
 	if exp2 > 0 {
+		//gbc:take
 		z.a.abs = z.a.abs.lsh(z.a.abs, uint(exp2))
 	} else if exp2 < 0 {
+		//gbc:take
 		z.b.abs = z.b.abs.lsh(z.b.abs, uint(-exp2))
 	}
 
@@ -328,12 +342,14 @@ func (x *Rat) FloatString(prec int) string {
 	// x.b.abs != 0
 
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 	q, r := nat(nil).div(stk, nat(nil), x.a.abs, x.b.abs)
 
-	p := natOne
+	var p nat // GBC (M73): Go's p := natOne, then maybe a new nat
 	if prec > 0 {
 		p = nat(nil).expNN(stk, natTen, nat(nil).setUint64(uint64(prec)), nil, false)
+	} else {
+		p = nat{1}
 	}
 
 	r = r.mul(stk, r, p)
@@ -385,7 +401,7 @@ func (x *Rat) FloatString(prec int) string {
 //	1/6    1    false    0.2     (0.166... rounded)
 func (x *Rat) FloatPrec() (n int, exact bool) {
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	// Determine q and largest p2, p5 such that d = q·2^p2·5^p5.
 	// The results n, exact are:
@@ -395,7 +411,11 @@ func (x *Rat) FloatPrec() (n int, exact bool) {
 	//
 	// For details see:
 	// https://en.wikipedia.org/wiki/Repeating_decimal#Reciprocals_of_integers_not_coprime_to_10
-	d := x.Denom().abs // d >= 1
+	// GBC (M73): x.b rather than x.Denom(), which writes x when x.b is 0
+	if len(x.b.abs) == 0 {
+		return 0, true // d == 1
+	}
+	d := x.b.abs // d >= 1
 
 	// Determine p2 by counting factors of 2.
 	// p2 corresponds to the trailing zero bits in d.
@@ -414,11 +434,12 @@ func (x *Rat) FloatPrec() (n int, exact bool) {
 	f := nat{1220703125} // == 5^fp (must fit into a uint32 Word)
 	var t, r nat         // temporaries
 	for {
-		if _, r = t.div(stk, r, q, f); len(r) != 0 {
+		if t, r = t.div(stk, r, q, f); len(r) != 0 { // GBC (M73): Go discards the quotient (t's storage)
 			break // f doesn't divide q evenly
 		}
-		tab = append(tab, f)
-		f = nat(nil).sqr(stk, f) // nat(nil) to ensure a new f for each table entry
+		f2 := nat(nil).sqr(stk, f) // nat(nil) to ensure a new f for each table entry
+		tab = append(tab, f)       // GBC (M73): f moves into tab, so f² is computed first
+		f = f2
 	}
 
 	// Factor q using the table entries, if any.

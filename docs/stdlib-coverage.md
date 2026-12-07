@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 112 of Go's 176 public packages (107 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1866 of 2763 (68%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 54.
+* Packages: GBC provides 113 of Go's 176 public packages (108 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2010 of 2909 (69%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 53.
 
 ## Lowered packages
 
@@ -62,14 +62,15 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 12 / 44 | 27% | 10 / 27 | 0 |
+| `io` | 13 / 44 | 30% | 11 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
 | `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
 | `maps` | 5 / 10 | 50% | 0 / 0 | 0 |
-| `math` | 44 / 67 | 66% | 0 / 0 | 0 |
+| `math` | 46 / 67 | 69% | 0 / 0 | 0 |
+| `math/big` | 141 / 146 | 97% | 7 / 7 | 0 |
 | `math/bits` | 49 / 49 | 100% | 0 / 0 | 0 |
 | `math/cmplx` | 27 / 27 | 100% | 0 / 0 | 0 |
 | `math/rand` | 37 / 39 | 95% | 4 / 4 | 0 |
@@ -154,7 +155,7 @@ Members of provided packages:
 
 ## Not provided
 
-54 packages:
+53 packages:
 
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `database/sql`, `database/sql/driver`
@@ -165,7 +166,6 @@ Members of provided packages:
 * `html/template`
 * `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
-* `math/big`
 * `net/rpc`, `net/rpc/jsonrpc`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`
 * `text/template/parse`
@@ -232,7 +232,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io
 
-`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `TeeReader`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
+`ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `TeeReader`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
 
 ### io/fs
 
@@ -256,7 +256,11 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### math
 
-`Dim`, `Erf`, `Erfc`, `Erfcinv`, `Erfinv`, `Exp2`, `FMA`, `Frexp`, `Gamma`, `Ilogb`, `J0`, `J1`, `Jn`, `Ldexp`, `Lgamma`, `Logb`, `Nextafter`, `Nextafter32`, `Remainder`, `RoundToEven`, `Y0`, `Y1`, `Yn`
+`Dim`, `Erf`, `Erfc`, `Erfcinv`, `Erfinv`, `Exp2`, `FMA`, `Gamma`, `Ilogb`, `J0`, `J1`, `Jn`, `Lgamma`, `Logb`, `Nextafter`, `Nextafter32`, `Remainder`, `RoundToEven`, `Y0`, `Y1`, `Yn`
+
+### math/big
+
+`Float.Format`, `Float.Scan`, `Int.Format`, `Int.Scan`, `Rat.Scan`
 
 ### math/rand
 

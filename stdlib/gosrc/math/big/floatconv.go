@@ -17,18 +17,24 @@ import (
 // by [Float.Parse], with base argument 0. The entire string (not just a prefix) must
 // be valid for success. If the operation failed, the value of z is undefined
 // but the returned value is nil.
+//
+// GBC (M73): on failure the result is z, not nil.
+//
+//gbc:result borrows(z)
 func (z *Float) SetString(s string) (*Float, bool) {
-	if f, _, err := z.Parse(s, 0); err == nil {
-		return f, true
+	if _, err := z.parse(s, 0); err == nil {
+		return z, true
 	}
-	return nil, false
+	return z, false
 }
 
 // scan is like Parse but reads the longest possible prefix representing a valid
 // floating point number from an io.ByteScanner rather than a string. It serves
 // as the implementation of Parse. It does not recognize ±Inf and does not expect
 // EOF at the end.
-func (z *Float) scan(r io.ByteScanner, base int) (f *Float, b int, err error) {
+//
+// GBC (M73): Go also returns f, z or nil; z is the result.
+func (z *Float) scan(r io.ByteScanner, base int) (b int, err error) {
 	prec := z.prec
 	if prec == 0 {
 		prec = 64
@@ -45,6 +51,7 @@ func (z *Float) scan(r io.ByteScanner, base int) (f *Float, b int, err error) {
 
 	// mantissa
 	var fcount int // fractional digit count; valid if <= 0
+	//gbc:take
 	z.mant, b, fcount, err = z.mant.scan(r, base, true)
 	if err != nil {
 		return
@@ -63,7 +70,6 @@ func (z *Float) scan(r io.ByteScanner, base int) (f *Float, b int, err error) {
 		z.prec = prec
 		z.acc = Exact
 		z.form = zero
-		f = z
 		return
 	}
 	// len(z.mant) > 0
@@ -122,7 +128,6 @@ func (z *Float) scan(r io.ByteScanner, base int) (f *Float, b int, err error) {
 		z.prec = prec
 		z.form = finite
 		z.exp = int32(exp2)
-		f = z
 	} else {
 		err = fmt.Errorf("exponent overflow")
 		return
@@ -258,19 +263,29 @@ func (z *Float) pow5(n uint64) *Float {
 //
 // The returned *Float f is nil and the value of z is valid but not
 // defined if an error is reported.
+//
+// GBC (M73): when an error is reported the result is z, not nil.
+//
+//gbc:result borrows(z)
 func (z *Float) Parse(s string, base int) (f *Float, b int, err error) {
+	b, err = z.parse(s, base)
+	return z, b, err
+}
+
+// parse is Parse without its first result (GBC (M73)).
+func (z *Float) parse(s string, base int) (b int, err error) {
 	// scan doesn't handle ±Inf
 	if len(s) == 3 && (s == "Inf" || s == "inf") {
-		f = z.SetInf(false)
+		z.SetInf(false)
 		return
 	}
 	if len(s) == 4 && (s[0] == '+' || s[0] == '-') && (s[1:] == "Inf" || s[1:] == "inf") {
-		f = z.SetInf(s[0] == '-')
+		z.SetInf(s[0] == '-')
 		return
 	}
 
 	r := strings.NewReader(s)
-	if f, b, err = z.scan(r, base); err != nil {
+	if b, err = z.scan(r, base); err != nil {
 		return
 	}
 
@@ -287,7 +302,14 @@ func (z *Float) Parse(s string, base int) (f *Float, b int, err error) {
 // ParseFloat is like f.Parse(s, base) with f set to the given precision
 // and rounding mode.
 func ParseFloat(s string, base int, prec uint, mode RoundingMode) (f *Float, b int, err error) {
-	return new(Float).SetPrec(prec).SetMode(mode).Parse(s, base)
+	// GBC (M73): f is a new Float, not a borrow of a temporary
+	f = new(Float)
+	f.SetPrec(prec)
+	f.SetMode(mode)
+	if b, err = f.parse(s, base); err != nil {
+		return nil, b, err
+	}
+	return f, b, nil
 }
 
 // GBC (M73): no interface assertion (GBC's fmt has no Scanner).

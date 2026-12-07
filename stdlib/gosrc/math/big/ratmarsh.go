@@ -36,7 +36,10 @@ func (x *Rat) GobEncode() ([]byte, error) {
 		b |= 1
 	}
 	buf[j] = b
-	return buf[j:], nil
+	// GBC (M73): a sub-slice borrows buf; move the bytes to the front
+	n = shiftDown(buf, j)
+	buf = buf[:n]
+	return buf, nil
 }
 
 // GobDecode implements the [encoding/gob.GobDecoder] interface.
@@ -63,7 +66,9 @@ func (z *Rat) GobDecode(buf []byte) error {
 		return errors.New("Rat.GobDecode: buffer too small")
 	}
 	z.a.neg = b&1 != 0
+	//gbc:take
 	z.a.abs = z.a.abs.setBytes(buf[j:i])
+	//gbc:take
 	z.b.abs = z.b.abs.setBytes(buf[i:])
 	return nil
 }

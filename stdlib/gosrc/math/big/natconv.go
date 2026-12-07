@@ -255,7 +255,8 @@ func (z nat) scan(r io.ByteScanner, base int, fracOk bool) (res nat, b, count in
 		if prefix == '0' {
 			// there was only the octal prefix 0 (possibly followed by separators and digits > 7);
 			// interpret as decimal 0
-			return z[:0], 10, 1, err
+			z = z[:0] // GBC (M73): a sub-slice in a return is a view
+			return z, 10, 1, err
 		}
 		err = errNoDigits // fall through; result will be 0
 	}
@@ -358,7 +359,7 @@ func (x nat) itoa(neg bool, base int) []byte {
 
 	} else {
 		stk := getStack()
-		defer stk.free()
+		// GBC (M73): no defer stk.free() (free does nothing)
 
 		bb, ndigits := maxPow(b)
 
@@ -386,7 +387,9 @@ func (x nat) itoa(neg bool, base int) []byte {
 		s[i] = '-'
 	}
 
-	return s[i:]
+	// GBC (M73): a sub-slice borrows s; move the digits to the front
+	n := shiftDown(s, i)
+	return s[:n]
 }
 
 // Convert words of q to base b digits in s. If q is large, it is recursively "split in half"
@@ -404,9 +407,14 @@ func (x nat) itoa(neg bool, base int) []byte {
 // range 2..64 shows that values of 8 and 16 work well, with a 4x speedup at medium lengths and
 // ~30x for 20000 digits. Use nat_test.go's BenchmarkLeafSize tests to optimize leafSize for
 // specific hardware.
-func (q nat) convertWords(stk *stack, s []byte, b Word, ndigits int, bb Word, table []divisor) {
+//
+// GBC (M73): q is consumed (its words are divided in place) and its
+// storage returned, for reuse by the caller.
+//
+//gbc:recv own
+func (q nat) convertWords(stk *stack, s []byte, b Word, ndigits int, bb Word, table []divisor) nat {
 	// split larger blocks recursively
-	if table != nil {
+	if len(table) > 0 { // GBC (M73): Go's table != nil (a view is never nil; divisors returns nil or a non-empty table)
 		// len(q) > leafSize > 0
 		var r nat
 		index := len(table) - 1
@@ -429,8 +437,8 @@ func (q nat) convertWords(stk *stack, s []byte, b Word, ndigits int, bb Word, ta
 
 			// convert subblocks and collect results in s[:h] and s[h:]
 			h := len(s) - table[index].ndigits
-			r.convertWords(stk, s[h:], b, ndigits, bb, table[0:index])
-			s = s[:h] // == q.convertWords(stk, s, b, ndigits, bb, table[0:index+1])
+			r = r.convertWords(stk, s[h:], b, ndigits, bb, table[0:index]) // GBC (M73): r's storage comes back
+			s = s[:h]                                                      // == q.convertWords(stk, s, b, ndigits, bb, table[0:index+1])
 		}
 	}
 
@@ -469,6 +477,7 @@ func (q nat) convertWords(stk *stack, s []byte, b Word, ndigits int, bb Word, ta
 		i--
 		s[i] = '0'
 	}
+	return q // GBC (M73)
 }
 
 // Split blocks greater than leafSize Words (or set to 0 to disable recursive conversion)
@@ -529,6 +538,7 @@ func divisors(stk *stack, m int, b Word, ndigits int, bb Word) []divisor {
 				// optimization: exploit aggregated extra bits in macro blocks
 				larger = nat(nil).set(table[i].bbb)
 				for mulAddVWWip(larger, b, 0) == 0 {
+					//gbc:take
 					table[i].bbb = table[i].bbb.set(larger)
 					table[i].ndigits++
 				}

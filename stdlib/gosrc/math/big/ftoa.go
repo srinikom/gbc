@@ -197,11 +197,13 @@ func roundShortest(d *decimal, x *Float) {
 	// 2) Compute lower bound by subtracting 1/2 ulp.
 	var lower decimal
 	var tmp nat
-	lower.init(tmp.sub(mant, natOne), exp)
+	tmp = tmp.sub(mant, natOne) // GBC (M73): in its own statement (tmp is reused)
+	lower.init(tmp, exp)
 
 	// 3) Compute upper bound by adding 1/2 ulp.
 	var upper decimal
-	upper.init(tmp.add(mant, natOne), exp)
+	tmp = tmp.add(mant, natOne)
+	upper.init(tmp, exp)
 
 	// The upper and lower bounds are possible outputs only if
 	// the original mantissa is even, so that ToNearestEven rounding
@@ -325,12 +327,15 @@ func (x *Float) fmtB(buf []byte) []byte {
 	// x != 0
 
 	// adjust mantissa to use exactly x.prec bits
-	m := x.mant
+	// GBC (M73): m is a shifted copy or a copy of x.mant (Go shares it)
+	var m nat
 	switch w := uint32(len(x.mant)) * _W; {
 	case w < x.prec:
-		m = nat(nil).lsh(m, uint(x.prec-w))
+		m = nat(nil).lsh(x.mant, uint(x.prec-w))
 	case w > x.prec:
-		m = nat(nil).rsh(m, uint(w-x.prec))
+		m = nat(nil).rsh(x.mant, uint(w-x.prec))
+	default:
+		m = nat(nil).set(x.mant)
 	}
 
 	buf = append(buf, m.utoa(10)...)
@@ -373,15 +378,26 @@ func (x *Float) fmtX(buf []byte, prec int) []byte {
 		n = 1 + 4*uint(prec)
 	}
 	// n%4 == 1
-	x = new(Float).SetPrec(n).SetMode(x.mode).Set(x)
+	// GBC (M73): Go reassigns x to a new Float; the rest is fmtXn on it
+	xr := new(Float)
+	xr.SetPrec(n)
+	xr.SetMode(x.mode)
+	xr.Set(x)
+	return xr.fmtXn(buf, n)
+}
 
+// fmtXn is the rest of fmtX for x rounded to n bits (GBC (M73)).
+func (x *Float) fmtXn(buf []byte, n uint) []byte {
 	// adjust mantissa to use exactly n bits
-	m := x.mant
+	// GBC (M73): m is a shifted copy or a copy of x.mant (Go shares it)
+	var m nat
 	switch w := uint(len(x.mant)) * _W; {
 	case w < n:
-		m = nat(nil).lsh(m, n-w)
+		m = nat(nil).lsh(x.mant, n-w)
 	case w > n:
-		m = nat(nil).rsh(m, w-n)
+		m = nat(nil).rsh(x.mant, w-n)
+	default:
+		m = nat(nil).set(x.mant)
 	}
 	exp64 := int64(x.exp) - 1 // avoid wrap-around
 
@@ -427,12 +443,11 @@ func (x *Float) fmtP(buf []byte) []byte {
 
 	// remove trailing 0 words early
 	// (no need to convert to hex 0's and trim later)
-	m := x.mant
 	i := 0
-	for i < len(m) && m[i] == 0 {
+	for i < len(x.mant) && x.mant[i] == 0 {
 		i++
 	}
-	m = m[i:]
+	m := nat(nil).set(x.mant[i:]) // GBC (M73): a copy (Go's m is a window of x.mant)
 
 	buf = append(buf, "0x."...)
 	buf = append(buf, bytes.TrimRight(m.utoa(16), "0")...)

@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -50,6 +51,7 @@ func stdSummary(path string) *Summary {
 	fset := token.NewFileSet()
 	at := map[string]int{}
 	recvDeps := map[string][]string{}
+	var hidden []FuncSummary // unexported methods (recvResult only)
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, files[n], parser.SkipObjectResolution)
 		if err != nil {
@@ -59,6 +61,16 @@ func stdSummary(path string) *Summary {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
 				if !d.Name.IsExported() {
+					if d.Recv != nil {
+						// an unexported method: only for the receiver
+						// results of exported methods calling it
+						// (math/big's return z.norm(), M73)
+						key := funcKey(d)
+						var h FuncSummary
+						h.Key = key
+						h.RecvResult, h.RecvBorrow, recvDeps[key] = gbcRecvResult(d)
+						hidden = append(hidden, h)
+					}
 					continue
 				}
 				key := funcKey(d)
@@ -85,7 +97,11 @@ func stdSummary(path string) *Summary {
 			}
 		}
 	}
-	resolveRecvResults(s.Funcs, recvDeps)
+	all := append(slices.Clone(s.Funcs), hidden...)
+	resolveRecvResults(all, recvDeps)
+	for i := range s.Funcs {
+		s.Funcs[i].RecvResult = all[i].RecvResult
+	}
 	s.Encode() // sorts and hashes; JSON encoding of these fields cannot fail
 	return s
 }

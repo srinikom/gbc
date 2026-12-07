@@ -26,7 +26,10 @@ func (x *Int) GobEncode() ([]byte, error) {
 		b |= 1
 	}
 	buf[i] = b
-	return buf[i:], nil
+	// GBC (M73): a sub-slice borrows buf; move the bytes to the front
+	n := shiftDown(buf, i)
+	buf = buf[:n]
+	return buf, nil
 }
 
 // GobDecode implements the [encoding/gob.GobDecoder] interface.
@@ -41,6 +44,7 @@ func (z *Int) GobDecode(buf []byte) error {
 		return fmt.Errorf("Int.GobDecode: encoding version %d not supported", b>>1)
 	}
 	z.neg = b&1 != 0
+	//gbc:take
 	z.abs = z.abs.setBytes(buf[1:])
 	return nil
 }
@@ -57,7 +61,7 @@ func (x *Int) MarshalText() (text []byte, err error) {
 
 // UnmarshalText implements the [encoding.TextUnmarshaler] interface.
 func (z *Int) UnmarshalText(text []byte) error {
-	if _, ok := z.setFromScanner(bytes.NewReader(text), 0); !ok {
+	if ok := z.setFromScanner(bytes.NewReader(text), 0); !ok { // GBC (M73): setFromScanner returns ok only
 		return fmt.Errorf("math/big: cannot unmarshal %q into a *big.Int", text)
 	}
 	return nil

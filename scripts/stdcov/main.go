@@ -253,7 +253,8 @@ func gbcAPI(dir string) (map[string]*api, error) {
 }
 
 // recvName returns the type name of a receiver: GBC's ref[T], mut[T],
-// lifetime and type parameters (T[a]) and pointers are stripped.
+// ref[T, nil], lifetime and type parameters (T[a]) and pointers are
+// stripped.
 func recvName(e ast.Expr) string {
 	for {
 		switch x := e.(type) {

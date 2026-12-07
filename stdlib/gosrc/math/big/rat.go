@@ -36,6 +36,8 @@ func NewRat(a, b int64) *Rat {
 
 // SetFloat64 sets z to exactly f and returns z.
 // If f is not finite, SetFloat returns nil.
+// GBC (M73): GBC references are never nil: a non-finite f leaves z
+// unchanged and returns z; comparing the result with nil does not translate.
 func (z *Rat) SetFloat64(f float64) *Rat {
 	const expMask = 1<<11 - 1
 	bits := math.Float64bits(f)
@@ -43,7 +45,7 @@ func (z *Rat) SetFloat64(f float64) *Rat {
 	exp := int((bits >> 52) & expMask)
 	switch exp {
 	case expMask: // non-finite
-		return nil
+		return z // GBC (M73): Go returns nil
 	case 0: // denormal
 		exp -= 1022
 	default: // normal
@@ -121,7 +123,7 @@ func quotToFloat32(stk *stack, a, b nat) (f float32, exact bool) {
 	// extra shift, the low-order bit of q is logically the
 	// high-order bit of r.
 	var q nat
-	q, r := q.div(stk, a2, a2, b2) // (recycle a2)
+	q, r := q.div(stk, nil, a2, b2) // GBC (M73): Go recycles a2 as r's storage (a2 is also the dividend)
 	mantissa := low32(q)
 	haveRem := len(r) > 0 // mantissa&1 && !haveRem => remainder is exactly half
 
@@ -219,7 +221,7 @@ func quotToFloat64(stk *stack, a, b nat) (f float64, exact bool) {
 	// extra shift, the low-order bit of q is logically the
 	// high-order bit of r.
 	var q nat
-	q, r := q.div(stk, a2, a2, b2) // (recycle a2)
+	q, r := q.div(stk, nil, a2, b2) // GBC (M73): Go recycles a2 as r's storage (a2 is also the dividend)
 	mantissa := low64(q)
 	haveRem := len(r) > 0 // mantissa&1 && !haveRem => remainder is exactly half
 
@@ -271,13 +273,14 @@ func quotToFloat64(stk *stack, a, b nat) (f float64, exact bool) {
 // be represented by a float32, f is an infinity and exact is false.
 // The sign of f always matches the sign of x, even if f == 0.
 func (x *Rat) Float32() (f float32, exact bool) {
-	b := x.b.abs
-	if len(b) == 0 {
-		b = natOne
-	}
 	stk := getStack()
-	defer stk.free()
-	f, exact = quotToFloat32(stk, x.a.abs, b)
+	// GBC (M73): no defer stk.free() (free does nothing)
+	// GBC (M73): Go's local b is x.b.abs or natOne
+	if len(x.b.abs) == 0 {
+		f, exact = quotToFloat32(stk, x.a.abs, natOne)
+	} else {
+		f, exact = quotToFloat32(stk, x.a.abs, x.b.abs)
+	}
 	if x.a.neg {
 		f = -f
 	}
@@ -289,13 +292,14 @@ func (x *Rat) Float32() (f float32, exact bool) {
 // be represented by a float64, f is an infinity and exact is false.
 // The sign of f always matches the sign of x, even if f == 0.
 func (x *Rat) Float64() (f float64, exact bool) {
-	b := x.b.abs
-	if len(b) == 0 {
-		b = natOne
-	}
 	stk := getStack()
-	defer stk.free()
-	f, exact = quotToFloat64(stk, x.a.abs, b)
+	// GBC (M73): no defer stk.free() (free does nothing)
+	// GBC (M73): Go's local b is x.b.abs or natOne
+	if len(x.b.abs) == 0 {
+		f, exact = quotToFloat64(stk, x.a.abs, natOne)
+	} else {
+		f, exact = quotToFloat64(stk, x.a.abs, x.b.abs)
+	}
 	if x.a.neg {
 		f = -f
 	}
@@ -306,15 +310,15 @@ func (x *Rat) Float64() (f float64, exact bool) {
 // If b == 0, SetFrac panics.
 func (z *Rat) SetFrac(a, b *Int) *Rat {
 	z.a.neg = a.neg != b.neg
-	babs := b.abs
-	if len(babs) == 0 {
+	if len(b.abs) == 0 {
 		panic("division by zero")
 	}
-	if alias(z.a.abs, babs) { // GBC (M73): Go's &z.a == b (see alias)
-		babs = nat(nil).set(babs) // make a copy
-	}
+	// GBC (M73): Go copies b.abs when b is &z.a; b is never part of z in
+	// GBC (the translator copies an argument that overlaps the receiver)
+	//gbc:take
 	z.a.abs = z.a.abs.set(a.abs)
-	z.b.abs = z.b.abs.set(babs)
+	//gbc:take
+	z.b.abs = z.b.abs.set(b.abs)
 	return z.norm()
 }
 
@@ -329,6 +333,7 @@ func (z *Rat) SetFrac64(a, b int64) *Rat {
 		b = -b
 		z.a.neg = !z.a.neg
 	}
+	//gbc:take
 	z.b.abs = z.b.abs.setUint64(uint64(b))
 	return z.norm()
 }
@@ -336,6 +341,7 @@ func (z *Rat) SetFrac64(a, b int64) *Rat {
 // SetInt sets z to x (by making a copy of x) and returns z.
 func (z *Rat) SetInt(x *Int) *Rat {
 	z.a.Set(x)
+	//gbc:take
 	z.b.abs = z.b.abs.setWord(1)
 	return z
 }
@@ -343,6 +349,7 @@ func (z *Rat) SetInt(x *Int) *Rat {
 // SetInt64 sets z to x and returns z.
 func (z *Rat) SetInt64(x int64) *Rat {
 	z.a.SetInt64(x)
+	//gbc:take
 	z.b.abs = z.b.abs.setWord(1)
 	return z
 }
@@ -350,6 +357,7 @@ func (z *Rat) SetInt64(x int64) *Rat {
 // SetUint64 sets z to x and returns z.
 func (z *Rat) SetUint64(x uint64) *Rat {
 	z.a.SetUint64(x)
+	//gbc:take
 	z.b.abs = z.b.abs.setWord(1)
 	return z
 }
@@ -361,6 +369,7 @@ func (z *Rat) Set(x *Rat) *Rat {
 		z.b.Set(&x.b)
 	}
 	if len(z.b.abs) == 0 {
+		//gbc:take
 		z.b.abs = z.b.abs.setWord(1)
 	}
 	return z
@@ -408,6 +417,8 @@ func (x *Rat) IsInt() bool {
 // The result is a reference to x's numerator; it
 // may change if a new value is assigned to x, and vice versa.
 // The sign of the numerator corresponds to the sign of x.
+//
+//gbc:result borrows(x)
 func (x *Rat) Num() *Int {
 	return &x.a
 }
@@ -419,13 +430,19 @@ func (x *Rat) Num() *Int {
 // any operation that sets x will do, including x.Set(x).)
 // If the result is a reference to x's denominator it
 // may change if a new value is assigned to x, and vice versa.
+//
+// GBC (M73): for an uninitialized x, x's denominator is set to 1 (x's
+// value does not change) and the result borrows it; Go returns a new Int.
+//
+//gbc:result borrows(x)
 func (x *Rat) Denom() *Int {
 	// Note that x.b.neg is guaranteed false.
 	if len(x.b.abs) == 0 {
 		// Note: If this proves problematic, we could
 		//       panic instead and require the Rat to
 		//       be explicitly initialized.
-		return &Int{abs: nat{1}}
+		//gbc:take
+		x.b.abs = x.b.abs.setWord(1) // GBC (M73): Go returns &Int{abs: nat{1}}
 	}
 	return &x.b
 }
@@ -438,16 +455,22 @@ func (z *Rat) norm() *Rat {
 		fallthrough
 	case len(z.b.abs) == 0:
 		// z is integer; normalize denominator
+		//gbc:take
 		z.b.abs = z.b.abs.setWord(1)
 	default:
 		// z is fraction; normalize numerator and denominator
 		stk := getStack()
-		defer stk.free()
+		// GBC (M73): no defer stk.free() (free does nothing)
 		neg := z.a.neg
 		z.a.neg = false
 		z.b.neg = false
-		if f := NewInt(0).lehmerGCD(nil, nil, &z.a, &z.b); f.Cmp(intOne) != 0 {
+		// GBC (M73): f is a local Int (lehmerGCD's result would also borrow z)
+		var f Int
+		f.lehmerGCD(nil, nil, &z.a, &z.b)
+		if f.Cmp(intOne) != 0 {
+			//gbc:take
 			z.a.abs, _ = z.a.abs.div(stk, nil, z.a.abs, f.abs)
+			//gbc:take
 			z.b.abs, _ = z.b.abs.div(stk, nil, z.b.abs, f.abs)
 		}
 		z.a.neg = neg
@@ -477,6 +500,7 @@ func (z *Int) scaleDenom(stk *stack, x *Int, f nat) {
 		z.Set(x)
 		return
 	}
+	//gbc:take
 	z.abs = z.abs.mul(stk, x.abs, f)
 	z.neg = x.neg
 }
@@ -488,7 +512,7 @@ func (z *Int) scaleDenom(stk *stack, x *Int, f nat) {
 func (x *Rat) Cmp(y *Rat) int {
 	var a, b Int
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 	a.scaleDenom(stk, &x.a, y.b.abs)
 	b.scaleDenom(stk, &y.a, x.b.abs)
 	return a.Cmp(&b)
@@ -497,12 +521,13 @@ func (x *Rat) Cmp(y *Rat) int {
 // Add sets z to the sum x+y and returns z.
 func (z *Rat) Add(x, y *Rat) *Rat {
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	var a1, a2 Int
 	a1.scaleDenom(stk, &x.a, y.b.abs)
 	a2.scaleDenom(stk, &y.a, x.b.abs)
 	z.a.Add(&a1, &a2)
+	//gbc:take
 	z.b.abs = mulDenom(stk, z.b.abs, x.b.abs, y.b.abs)
 	return z.norm()
 }
@@ -510,12 +535,13 @@ func (z *Rat) Add(x, y *Rat) *Rat {
 // Sub sets z to the difference x-y and returns z.
 func (z *Rat) Sub(x, y *Rat) *Rat {
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	var a1, a2 Int
 	a1.scaleDenom(stk, &x.a, y.b.abs)
 	a2.scaleDenom(stk, &y.a, x.b.abs)
 	z.a.Sub(&a1, &a2)
+	//gbc:take
 	z.b.abs = mulDenom(stk, z.b.abs, x.b.abs, y.b.abs)
 	return z.norm()
 }
@@ -523,21 +549,25 @@ func (z *Rat) Sub(x, y *Rat) *Rat {
 // Mul sets z to the product x*y and returns z.
 func (z *Rat) Mul(x, y *Rat) *Rat {
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	if false { // GBC (M73): Go's x == y (pointer identity); the general product is equal
 		// a squared Rat is positive and can't be reduced (no need to call norm())
 		z.a.neg = false
+		//gbc:take
 		z.a.abs = z.a.abs.sqr(stk, x.a.abs)
 		if len(x.b.abs) == 0 {
+			//gbc:take
 			z.b.abs = z.b.abs.setWord(1)
 		} else {
+			//gbc:take
 			z.b.abs = z.b.abs.sqr(stk, x.b.abs)
 		}
 		return z
 	}
 
 	z.a.mul(stk, &x.a, &y.a)
+	//gbc:take
 	z.b.abs = mulDenom(stk, z.b.abs, x.b.abs, y.b.abs)
 	return z.norm()
 }
@@ -546,7 +576,7 @@ func (z *Rat) Mul(x, y *Rat) *Rat {
 // If y == 0, Quo panics.
 func (z *Rat) Quo(x, y *Rat) *Rat {
 	stk := getStack()
-	defer stk.free()
+	// GBC (M73): no defer stk.free() (free does nothing)
 
 	if len(y.a.abs) == 0 {
 		panic("division by zero")

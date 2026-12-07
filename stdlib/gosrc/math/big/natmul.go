@@ -41,10 +41,7 @@ func (z nat) mul(stk *stack, x, y nat) nat {
 		return z.norm()
 	}
 
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 
 	// Let x = x1:x0 where x0 is the same length as y.
 	// Compute z = x0*y and then add in x1*y in sections
@@ -96,10 +93,7 @@ func (z nat) sqr(stk *stack, x nat) nat {
 		return z.norm()
 	}
 
-	if stk == nil {
-		stk = getStack()
-		defer stk.free()
-	}
+	// GBC (M73): callers pass a stack (Go's nil asks for one here)
 
 	if n < karatsubaSqrThreshold {
 		basicSqr(stk, z, x)
@@ -149,6 +143,19 @@ func (z nat) mulAddWW(x nat, y, r Word) nat {
 	z = z.make(m + 1)
 	z[m] = mulAddVWW(z[0:m], x, y, r)
 
+	return z.norm()
+}
+
+// mulAddWWSelf returns z*y + r in z's storage (GBC (M73): Go's
+// z.mulAddWW(z, y, r), whose receiver is also its argument).
+//
+//gbc:recv own
+func (z nat) mulAddWWSelf(y, r Word) nat {
+	if len(z) == 0 || y == 0 {
+		return z.setWord(r) // result is r
+	}
+	c := mulAddVWWip(z, y, r)
+	z = append(z, c)
 	return z.norm()
 }
 
