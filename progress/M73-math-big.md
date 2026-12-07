@@ -1,8 +1,8 @@
 # Progress: M73-math-big
 
 ## Current State  (rewritten each session)
-- T1-T4 done. math/big (Int, Rat, Float) lowers from stdlib/gosrc/math/big; Int, Rat and Float differential tests equal go run's (also under ASan/UBSan).
-- Next: T5 (crypto/rand util.go: Go's Int/Prime over math/big; scratch copy in the session scratchpad; TestStdDifferentialCryptoRandInt), T6 (fuzz targets in stdlib_godiff_bigfuzz_test.go, gocompat big_factorial/big_rat/big_float_consts, performance section).
+- T1-T5 done. math/big (Int, Rat, Float) and crypto/rand.Int/Prime; differential tests equal go run's (also under ASan/UBSan).
+- Next: T6 (fuzz targets in internal/driver/stdlib_godiff_bigfuzz_test.go, gocompat big_factorial/big_rat/big_float_consts, docs/performance.md section, docs).
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): first-gate survey on main c63696e with Go's sources in stdlib/gosrc/math/big: 120 errors, all but 4 from `Int` being inferred a borrowing struct, caused only by Karatsuba wrapping sub-slices of `z` in `&Int{abs: ...}` (natmul.go) and prime.go's `&Int{abs: n}`; the other 4 are globals (floatZero/ratZero assertions, threeOnce) and natconv's cacheBase10 table.
 - 2026-12-06 (planning, delegated): `x := new(T).M()` with M returning its receiver fails today ("temporary value dropped while borrowed") and `p.f = p.f.M()` with a consuming M fails ("cannot move out of ... behind a reference"): 0070 decision 2 (bind temporary receivers) and decision 3 (`//gbc:take` in the library).
@@ -45,3 +45,4 @@
 ### Session: 2026-12-06, implementation (T3, continued)
 - Rebased onto main 794d0c7e (only docs/testing.md conflicted). math/big lowered completely after library edits (nat methods over views as free functions, own receivers for div/convertWords, //gbc:take on self-updates, nil results returning z, And/Or/Xor without swapping parameters, Exp with a nil-able m) and translator fixes (stdBoxed big types, receiver-returning calls as borrowed arguments, unexported receiver-returning methods in summaries, nil-able receiver keys, basic-typed variables in earlier calls, no stale check while lowering). TestStdDifferentialBigInt, fail fixture big_quorem_borrow, recv_return extended; translate (318 s) and lower (46 s) tests ok.
 - T4: Rat/Float lowered with T3; TestStdDifferentialBigRat and TestStdDifferentialBigFloat (precisions 0..1000, six modes) equal go run's, sanitize ok. Num/Denom stay mutable borrows (documented in limitations).
+- T5: crypto/rand util.go (Go's Int/Prime over math/big), TestStdDifferentialCryptoRandInt; fail/crypto_rand_int removed.

@@ -122,10 +122,9 @@ constant-time code.
    ..."), where Go crashes irrecoverably (a GBC panic still runs
    deferred cleanup). `Reader` is a value of an unexported type whose
    `Read` is the same. `Text` is provided. `Int` and `Prime` need
-   `math/big` (M73) and are not provided until it lands (as
-   implemented, T5: they cannot be declared without math/big's types,
-   so a program using them is rejected at its math/big import and at
-   the call, `testdata/fail/crypto_rand_int.go`). No DRBG: FIPS mode
+   `math/big` (M73) and were not provided until it landed (M72 T5:
+   a program using them was rejected at the call); M73 T5 added Go's
+   util.go over GBC's math/big (`TestStdDifferentialCryptoRandInt`). No DRBG: FIPS mode
    is never on.
 
 6. **`crypto.RegisterHash`** writes a package-level table during other

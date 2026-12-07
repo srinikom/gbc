@@ -72,7 +72,13 @@ tasks:
       - "a test draws rand.Int below several bounds (1, 2, 255, 256, 2^64, a 2048-bit value): every result in range; rand.Prime of 2..512 bits: right bit length and ProbablyPrime; Go's errors for bits < 2"
       - "testdata/fail/crypto_rand_int.go updated (no longer unsupported) or removed; TestNoGCDependencies green"
       - "make sanitize for the new test"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/crypto/rand/util.go: Go 1.26.2's Prime and Int over GBC's math/big (fips140only and CustomReader dropped; n.Sub(max, big.NewInt(1)) for Go's n.Sub(max, n.SetUint64(1))); TestStdDifferentialCryptoRandInt (internal/driver/stdlib_godiff_cryptorandint_test.go): rand.Int below 1, 2, 255, 256, 2^64 and a 2048-bit bound, 50 draws each in range; rand.Prime of 2, 3, 7, 8, 9, 16, 17, 64, 65, 128, 256, 512 bits with that BitLen and ProbablyPrime(20); Go's error for bits -1, 0, 1 and panic for max 0: output equal to go run's, PASS"
+      - "testdata/fail/crypto_rand_int.go removed (Int/Prime provided); TestNoGCDependencies PASS; TestStdDifferentialCryptoRand, TestRunFixtures/crypto_rand PASS; go test ./stdlib/lower ok; stdcov: crypto/rand 4/4"
+      - "make sanitize RUN='TestStdDifferentialBig|TestStdDifferentialCryptoRandInt|TestRunFixtures/(big_|recv_return)': ok (139 s, util.go included)"
   - id: T6
     description: "Fuzzing, fixtures, performance, docs: differential fuzz targets, gocompat fixtures, aliasing-copy cost, performance against Go's pure-Go and assembly builds, make stdcov, limitations, gbc_vs_go, testing counts"
     deps: [T3, T4, T5]

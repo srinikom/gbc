@@ -317,7 +317,9 @@ README.md §Testing and `make help`. Fixture conventions:
   4231, 5869 and 6070 vectors and 280 random cases), `TestStdDifferentialCiphers`
   (SP 800-38A, FIPS 197 and 81, GCM vectors, Go's panics),
   `TestStdDifferentialCryptoRand` (lengths, distinctness, concurrent
-  readers, random-nonce GCM), `TestStdDifferentialHashRegistry`
+  readers, random-nonce GCM), `TestStdDifferentialCryptoRandInt` (M73
+  T5: `rand.Int` below six bounds up to 2048 bits in range, `rand.Prime`
+  of 2..512 bits of that length and prime, Go's errors and panic), `TestStdDifferentialHashRegistry`
   (`crypto.Hash.Available` and `New` for every constant with no hash
   package imported and with some, registration from `main`); fuzz targets through coprocs built by gbc
   and by go (internal/driver/stdlib_godiff_cryptofuzz_test.go):
@@ -805,9 +807,9 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 123 programs in Go (M75: `net_textproto`, `mime_multipart`; M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; `big_quorem_borrow`, `QuoRem`/`DivMod` results borrowing `z` and the remainder argument, 0070 decision 6; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 480 `// ERROR category "message"`
+* `testdata/fail/` — 122 programs in Go (M75: `net_textproto`, `mime_multipart`; M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; `big_quorem_borrow`, `QuoRem`/`DivMod` results borrowing `z` and the remainder argument, 0070 decision 6; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 478 `// ERROR category "message"`
   annotations (M74 added `container_list` (a value read through an element used across a change of its list), `container_list_unknown` (an element whose list the function cannot name) and `container_ring` (a second pointer into a ring); M72 added `crypto_rand_int` (`rand.Int` without
-  math/big), `crypto_inplace` (the in-place `Encrypt`,
+  math/big; removed in M73 T5, when they were provided), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)
   and `crypto_open_inplace` (`Open(ct[:0], ...)`); M89 added `assert_borrowed`, `assert_borrowed_copy` and
   `clone_guarded_return`, 4 annotations; M85 added `out_of_scope_packages` (ten packages rejected

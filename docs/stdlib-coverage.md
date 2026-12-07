@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 113 of Go's 176 public packages (108 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2010 of 2909 (69%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2012 of 2909 (69%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 53.
 
 ## Lowered packages
@@ -35,7 +35,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/hmac` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/md5` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/pbkdf2` | 1 / 1 | 100% | 0 / 0 | 0 |
-| `crypto/rand` | 2 / 4 | 50% | 0 / 0 | 0 |
+| `crypto/rand` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `crypto/rc4` | 4 / 4 | 100% | 2 / 2 | 0 |
 | `crypto/sha1` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/sha256` | 4 / 4 | 100% | 0 / 0 | 0 |
@@ -193,10 +193,6 @@ Go's exported functions and methods each lowered package does not declare.
 ### container/list
 
 `Element.Next`, `Element.Prev`
-
-### crypto/rand
-
-`Int`, `Prime`
 
 ### encoding/ascii85
 

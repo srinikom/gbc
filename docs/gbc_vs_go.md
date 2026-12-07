@@ -857,7 +857,7 @@ read is lent, a result is owned).
   errors (use two buffers, as `crypto_inplace` shows); `hmac.New`,
   `hkdf` and `pbkdf2` take a `func() hash.Hash`; no AES-NI or SHA-NI, so
   AES is 15-30x slower than Go's assembly (docs/performance.md);
-  `rand.Int`/`rand.Prime` wait for `math/big`; see
+  `rand.Int`/`rand.Prime` are Go's over GBC's `math/big` (M73); see
   docs/limitations.md.
 * Encodings, hashes and text (M70): `container/heap`, `hash/*`
   (`crc32`, `crc64`, `adler32`, `fnv`, `maphash`), `encoding/binary`

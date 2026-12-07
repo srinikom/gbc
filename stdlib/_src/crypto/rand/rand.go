@@ -9,8 +9,8 @@
 //
 // GBC (M72, docs/design/0062-crypto-primitives.md decision 5): Read and
 // Reader read getrandom(2) directly (Go's go through its DRBG, seeded from
-// the same source); Reader cannot be replaced (GBC globals are read-only);
-// Int and Prime wait for math/big (M73).
+// the same source); Reader cannot be replaced (GBC globals are read-only).
+// Int and Prime (util.go) are Go's over GBC's math/big (M73).
 package rand
 
 import (
