@@ -2,10 +2,10 @@
 
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
-docs/design/0069-net-extras.md). T1-T11 done: T8's function fields and
-T10 (httptrace) landed after the plan change of 2026-12-06 (option b:
-lock-guarded closure fields declared by the library, the translator
-wraps Go programs' uses). T12 (fcgi) next, then T13 (wrap-up).
+docs/design/0069-net-extras.md). T1-T12 done (T8's function fields and
+T10 after the plan change of 2026-12-06, option b); branch rebased onto
+main 794d0c7e (full re-lowering: no diff). T13 (wrap-up) next; the full make check is the coordinator's,
+on merge. Close-out is a planning session's.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -46,6 +46,8 @@ wraps Go programs' uses). T12 (fcgi) next, then T13 (wrap-up).
 - 2026-12-06 (T8): Rewrite setting ProxyRequest.Out to nil is an error answered by ErrorHandler (Go would panic); ServeHTTP's Go logic is split into helpers (newOutRequest, prepareOutRequest, setForwardedFor, finishOutRequest, writeResponse) called from GBC-syntax ServeHTTP.
 - 2026-12-06 (T10): ContextClientTrace is unsupported (it returns a pointer into the context); VisitClientTrace(ctx, f) is a GBC-only export used by net/http and by composition; errors passed to hooks are errors.New copies of the message; GotConnInfo.Conn is a snapshot of the addresses (I/O fails); net gains IPAddr (DNSDoneInfo.Addrs).
 
+- 2026-12-06 (T12): fcgi reads a connection's records on one goroutine; child.handleRecord (Go) returns the records to send and the request whose stdin ended (moved out of the map with //gbc:take), and serveConn (GBC syntax) runs the handler then and sends the buffered response; Serve needs a listener and waits for its connections; Date and the 304 removals are applied to the sent header copy.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
@@ -70,3 +72,5 @@ wraps Go programs' uses). T12 (fcgi) next, then T13 (wrap-up).
 - 2026-12-06 (T9): net/http/cookiejar lowered from Go's source; differential test equal to Go's (jar cases and a loopback client with concurrent requests), sanitize and tsan.
 - 2026-12-06 (T11): net/http/cgi lowered from Go's source (child and host); differential test equal to Go's, sanitize. Bug found, not fixed (os/exec, outside this plan): an `&exec.Cmd{...}` literal panics at Start/Output with a nil dereference (its stdinW/stdoutR/stderrR/pipeFd are 0 instead of Command's -1).
 - 2026-12-06 (T8 rest, T10): plan change option b implemented: locked closure fields for ReverseProxy and httptrace.ClientTrace, translator table and rewrites, proxy_hooks fail fixture, TestStdDifferentialHTTPUtilHooks and TestStdDifferentialHTTPTrace equal to Go, sanitize/tsan ok; committed together (the table and the fail fixture cover both packages).
+- 2026-12-06: rebased onto main 794d0c7e (M91 rest, M73 T1-T2): conflicts in ROADMAP, stdsig/lower lists (3-way list merge), 0015's io/bufio rows (both sides' additions), testing.md counts (recounted: testdata/fail 122 programs, 478 annotations); `go run ./stdlib/lower` of every package: no diff.
+- 2026-12-06 (T12): net/http/fcgi lowered from Go's source (record handling in Go, connection loop and response writer in GBC syntax); TestStdDifferentialFCGI equal to Go's, sanitize and tsan.

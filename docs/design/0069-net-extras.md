@@ -139,7 +139,9 @@ values behind a `sync.Mutex`, owned interfaces).
    `fcgi.Serve` serves each connection on its own goroutine and keeps
    one request in flight per connection where Go multiplexes (records
    are read in order; a web server that multiplexes still gets every
-   answer).
+   answer). T12: a request's handler runs once its stdin stream has
+   ended, with the body in memory, and its response is sent when the
+   handler returns; `Serve` needs a listener.
 9. **Connection reuse and request cancellation are not added.** M34's
    client opens one connection per request and its server never
    cancels a request (`Request.Context` is `context.Background()`).

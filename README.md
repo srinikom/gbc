@@ -575,7 +575,7 @@ func bump() { counter.Add(1) }
 ### Standard library
 
 A GC-free standard library ([`0014-stdlib.md`](docs/design/0014-stdlib.md),
-[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 111 of
+[`0015-stdlib-io.md`](docs/design/0015-stdlib-io.md)) provides 112 of
 Go's 176 public packages, each a subset, with Go's behaviour
 (differentially tested against Go): text and data (`fmt`, `errors`,
 `strings`, `bytes`, `strconv`, `unicode`, `regexp`, `text/template`,
@@ -587,7 +587,7 @@ collections (`slices`, `maps`, `sort`, `cmp`, `iter`, `container/heap`,
 networking (`net`, `net/url`, `net/http`, `net/netip`,
 `net/textproto`, `net/mail`, `net/smtp`, `mime/multipart`,
 `net/http/httptest`, `net/http/httputil`, `net/http/cookiejar`,
-`net/http/httptrace`, `net/http/cgi`), concurrency (`context`,
+`net/http/httptrace`, `net/http/cgi`, `net/http/fcgi`), concurrency (`context`,
 `sync`, `sync/atomic`), `log`, `log/slog`, `log/syslog`, `reflect` (read-only),
 `flag`, `testing`, compression and archives (`compress/*`, `archive/tar`,
 `archive/zip`). Per-package and per-function coverage, and what is

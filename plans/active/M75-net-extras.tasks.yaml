@@ -199,7 +199,14 @@ tasks:
       - "fcgi lowered with recorded edits; TestLoweredCurrent passes"
       - "a differential test against Go: a FastCGI client in the program speaking the record protocol to fcgi.Serve on loopback (params, stdin, stdout, end request, keep-conn, abort)"
       - "make sanitize and make tsan for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "stdlib/gosrc/net/http/fcgi: fcgi.go (Go 1.26.2's fcgi.go and child.go; edits in the package comment: records parsed and built as bytes, child.handleRecord returning the records to send and the request whose stdin ended (moved out of the map with //gbc:take), GetValues pairs sorted, the CGI header built on a copy with Date and the 304 removals) and child_gbc.go (GBC syntax: Serve over a listener with one wg.Go goroutine per connection, serveConn reading records in order, serveRequest running the handler through cgi.RequestFromMap with ProcessEnv's map in the context, the response writer behind a mutex, ProcessEnv); registered in stdlib/lower and stdsig"
+      - "TestStdDifferentialFCGI (internal/driver/stdlib_godiff_fcgi_test.go): a FastCGI client in the program speaking the record protocol to fcgi.Serve on loopback: params split across records, stdin in 7-byte records, stdout (Date line removed), stderr and end-request records for ProcessEnv (REMOTE_USER, DOCUMENT_ROOT), a POST body, a handler's status and header, an empty response, a sniffed type, the mux's 404, no REQUEST_METHOD (500 and stderr), a 70000-byte body, two requests on a kept connection, FCGI_GET_VALUES, an unknown role, an abort closing the connection, four concurrent connections: ok, equal to Go (61.0s)"
+      - "make sanitize RUN='TestStdDifferentialFCGI$': ok (177.5s); make tsan RUN='TestStdDifferentialFCGI$': ok (109.6s)"
+      - "docs: 0069 decision 8 (T12 sentence), 0014 row, limitations, testing.md, README and gbc_vs_go (112 packages, 68%); make stdcov: fcgi 2/2, overall 1866/2763; full make check: coordinator, on merge"
   - id: T13
     description: "Wrap-up: fail fixtures for 0069's rejected examples, gocompat fixtures (netip/textproto/mail, multipart, httptest/httputil), sanitize and tsan over the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]

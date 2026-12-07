@@ -695,6 +695,14 @@ README.md §Testing and `make help`. Fixture conventions:
   (the newer hook first, hooks assigned after the struct is built), an
   untraced request, a dead server's `ConnectDone` error, and three
   concurrent traced requests.
+  `TestStdDifferentialFCGI` (T12, `stdlib_godiff_fcgi_test.go`): a
+  FastCGI client in the program against `fcgi.Serve` on loopback
+  (params split across records, stdin in small records): `ProcessEnv`,
+  a POST body, a handler's status and header, an empty response, a
+  sniffed type, the mux's 404, a request without `REQUEST_METHOD`
+  (500 and stderr), a body over one record, two requests on a kept
+  connection, `FCGI_GET_VALUES`, an unknown role, an abort, and
+  concurrent connections.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and
@@ -785,7 +793,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 120 programs in Go (M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 474 `// ERROR category "message"`
+* `testdata/fail/` — 122 programs in Go (M75: `net_textproto`, `mime_multipart`; M73: `recv_alias_index`, a receiver lent mutably and an element of the same slice as an argument, left to the borrow checker, 0070 decision 1; M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 478 `// ERROR category "message"`
   annotations (M74 added `container_list` (a value read through an element used across a change of its list), `container_list_unknown` (an element whose list the function cannot name) and `container_ring` (a second pointer into a ring); M72 added `crypto_rand_int` (`rand.Int` without
   math/big), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)

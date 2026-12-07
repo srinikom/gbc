@@ -1115,7 +1115,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   to a hook (and, in a composed trace, to the older hook) is a copy
   with the same message (`errors.Is` against the client's error fails);
   `ContextClientTrace` is unsupported (the trace stays in the context;
-  GBC code can use `VisitClientTrace`).
+  GBC code can use `VisitClientTrace`). `net/http/fcgi` (M75 T12):
+  `Serve` needs a listener (Go's nil serves standard input) and returns
+  only once the connections it accepted are served; a connection's
+  records are read by one goroutine and a request's handler runs when
+  its stdin stream has ended (Go starts it at the first stdin record
+  and streams the body), so the handlers of one connection run one at
+  a time and the body is in memory; an abort before then ends the
+  request without running the handler (`ErrRequestAborted` and
+  `ErrConnClosed` are never returned); the response is sent when the
+  handler returns (`Flush` sends nothing early); the `Date` header and
+  the 304 header removals are applied to the sent copy, not to the
+  handler's header map; `FCGI_GET_VALUES_RESULT` pairs are sorted.
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever
