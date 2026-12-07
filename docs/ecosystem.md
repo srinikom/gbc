@@ -146,6 +146,64 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M91 re-run (translator corpus gaps, round 3, 2026-12-06)
+
+M91 (0066) fixed the bugs collected from M64-M90 (T1-T6, T8-T10) and
+accepted function-pointer package-level variables (T12, 0013
+amendment; the human's decision); T7 (library borrowing structs as
+fields) moved to a follow-up plan. Full corpus run (`GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
+-update-ecosystem`), 57 packages in 28 modules; `ecosystem/manifest.txt`
+rewritten from it:
+
+| Package | Before | After |
+|---|---|---|
+| `x/mod/semver` | `needs-hints`, tests `needs-hints` | `ok`, tests `same` |
+| `spf13/pflag` | `blocked:named-func-type` (own and tests) | `blocked:translate` (own and tests) |
+| `x/mod/sumdb` | `blocked:named-func-type` (own and tests) | `blocked:translate` (own and tests) |
+| `x/mod/sumdb/tlog` | `blocked:named-func-type` (own and tests) | `blocked:translate` (own and tests) |
+| `x/mod/gosumcheck` | `blocked:named-func-type` | `blocked:stdlib:flag.Usage` |
+| `gorilla/mux` | `blocked:named-func-type` (own and tests) | `blocked:translate`, tests `blocked:reflect` |
+| `cenkalti/backoff/v4` tests | `tests:blocked:named-func-type` | `tests:blocked:translate` |
+
+Distinct error lines (file, line, message; `GBC_ECOSYSTEM_DIAGS=1`),
+before M91, after T6 and at the end:
+
+| Run | All | Outside tests |
+|---|---|---|
+| before M91 (main 6c5a97a) | 893 | 483 |
+| after T1-T6 | 886 | 476 |
+| after M91 | 928 | 550 |
+
+The total grows because packages blocked by methods on defined
+function types (T9) and function globals (T12) now translate further:
+every increase is in a file that reported nothing before (gorilla/mux
+`mux.go` 0 -> 21, `route.go` 1 -> 21; x/mod `sumdb/client.go` 0 -> 12,
+`sumdb/tlog/tlog.go` 1 -> 8; backoff `ticker.go` 0 -> 6). Files reached
+before went down: x/sync errgroup's tests 42 -> 2 and its examples
+6 -> 0 (T10), pflag's `func.go` and `bool_func.go` 7 -> 0 (T9),
+dirhash 8 -> 4 (T4's `filepath.Walk`, T12's `DefaultHash`), go-diff
+22 -> 16 (T2), homedir 7 -> 4, toml 56 -> 54. Every "package-level
+variable ... has a function type" error is gone but getopt's
+`CommandLine` (its `New` stores a capturing literal: still rejected, as
+decided) and errgroup's test `Search` variables, now accepted.
+
+What blocks the packages M91 aimed at:
+
+* dirhash: `*os.File` as `io.ReadCloser`, closures capturing the
+  borrowed `dir`/`prefix`, and the copy of `*zip.File` boxes in
+  `for _, file := range z.Reader.File`.
+* Masterminds/semver: `constraintOps` is accepted (filled by `init`
+  with named functions); its functions take pointer parameters, which
+  the translator turns into borrowed parameters, so they no longer
+  match the defined type `cfunc` (a follow-up), and `database/sql/driver`.
+* getopt: `CommandLine` (above); `exit = os.Exit` is accepted.
+* errgroup: `sync.Once` and the owning-closure field
+  `context.CancelCauseFunc`.
+* shlex: T7's shapes (moved), plus `Tokenizer`/`Lexer` pointer
+  conversions.
+* go-diff: view-versus-slice aliasing (out of M91's scope).
+
 ## M71 re-run (compression and archives, 2026-12-06)
 
 M71 added `compress/*`, `archive/tar` and `archive/zip`. The one corpus

@@ -182,6 +182,12 @@ tasks:
     acceptance:
       - "make ecosystem green against the rewritten manifest; before/after table in docs/ecosystem.md"
       - "make stdcov output committed; 0066 Status: implemented (M91); docs/limitations.md, docs/testing.md updated"
-    status: in_progress
+    status: done
     owner: agent
     since: 2026-12-06
+    evidence:
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -v -count=1 -update-ecosystem ok (after T12's follow-up); ecosystem/manifest.txt rewritten (7 rows: x/mod/semver needs-hints -> ok tests same; pflag, sumdb, sumdb/tlog, gorilla/mux blocked:named-func-type -> blocked:translate; gosumcheck -> blocked:stdlib:flag.Usage; backoff tests -> blocked:translate); re-run against the rewritten manifest green"
+      - "docs/ecosystem.md 'M91 re-run': before/after status table, distinct error lines 893 (before M91) / 886 (after T6) / 928 (after M91; every increase in files that reported nothing before, reached files down), per-package remaining blockers (dirhash, Masterminds/semver, getopt, errgroup, shlex, go-diff); T12's corpus delta: every 'has a function type' error gone but getopt's CommandLine (a capturing literal, rejected as decided)"
+      - "make stdcov: docs/stdlib-coverage.md regenerated (T4's members); go test ./scripts/stdcov ok"
+      - "0066 Status: implemented (M91) with the T7 and T4 exceptions named; docs/limitations.md and docs/testing.md updated in the task commits (T12: 219 run, 119 fail with 471 annotations)"
+      - "T7 moved to a follow-up plan (plan change 2026-12-06), not a dependency; full make check: coordinator, on merge"

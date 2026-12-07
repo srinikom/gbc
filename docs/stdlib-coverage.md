@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 101 of Go's 176 public packages (96 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 1628 of 2547 (64%), not counting `syscall`.
+* Functions and methods of the lowered packages: 1632 of 2547 (64%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 65.
 
 ## Lowered packages
@@ -14,7 +14,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 |---|---|---|---|---|
 | `archive/tar` | 14 / 14 | 100% | 5 / 5 | 0 |
 | `archive/zip` | 21 / 27 | 78% | 7 / 7 | 1 |
-| `bufio` | 32 / 42 | 76% | 3 / 5 | 0 |
+| `bufio` | 33 / 42 | 79% | 3 / 5 | 0 |
 | `bytes` | 82 / 95 | 86% | 2 / 2 | 0 |
 | `cmp` | 2 / 3 | 67% | 1 / 1 | 0 |
 | `compress/bzip2` | 2 / 2 | 100% | 1 / 1 | 0 |
@@ -62,7 +62,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 10 / 44 | 23% | 7 / 27 | 0 |
+| `io` | 12 / 44 | 27% | 8 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
@@ -84,7 +84,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
 | `path` | 8 / 8 | 100% | 0 / 0 | 0 |
-| `path/filepath` | 16 / 21 | 76% | 0 / 1 | 0 |
+| `path/filepath` | 17 / 21 | 81% | 0 / 1 | 0 |
 | `reflect` | 49 / 158 | 31% | 6 / 13 | 44 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
@@ -170,7 +170,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### bufio
 
-`NewReadWriter`, `Reader.Discard`, `Reader.ReadBytes`, `Reader.ReadLine`, `Reader.ReadSlice`, `Reader.Reset`, `Reader.WriteTo`, `Writer.AvailableBuffer`, `Writer.ReadFrom`, `Writer.Reset`
+`NewReadWriter`, `Reader.Discard`, `Reader.ReadBytes`, `Reader.ReadLine`, `Reader.ReadSlice`, `Reader.Reset`, `Writer.AvailableBuffer`, `Writer.ReadFrom`, `Writer.Reset`
 
 ### bytes
 
@@ -222,7 +222,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io
 
-`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `StringWriter.WriteString`, `TeeReader`, `WriteString`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
+`ByteScanner.UnreadByte`, `ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `TeeReader`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
 
 ### io/fs
 
@@ -278,7 +278,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### path/filepath
 
-`EvalSymlinks`, `HasPrefix`, `IsLocal`, `Localize`, `Walk`
+`EvalSymlinks`, `HasPrefix`, `IsLocal`, `Localize`
 
 ### reflect
 

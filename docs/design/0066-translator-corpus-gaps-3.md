@@ -1,7 +1,10 @@
 # 0066 — Translator corpus gaps, round 3
 
-Status: accepted (delegated by the human, 2026-12-06; decision 1's
-soundness rule decided by the human, 2026-12-06). Plan:
+Status: implemented (M91), except decision 8's borrowing-struct shapes
+(moved to a follow-up plan, M91 T7) and the library members
+`errors.ErrUnsupported`, `io.MultiWriter` and `ioutil.Discard` (a
+follow-up, M91 T4). Accepted (delegated by the human, 2026-12-06;
+decision 1's soundness rule decided by the human, 2026-12-06). Plan:
 M91-translator-corpus-gaps-3. Builds on 0003 (slice views), 0004
 (closures), 0013 (package-level variables), 0016 (translator), 0043 and
 0063 (rounds 1 and 2), 0047 (held guards), 0052 (borrowing structs),
