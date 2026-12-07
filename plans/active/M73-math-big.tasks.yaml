@@ -87,4 +87,11 @@ tasks:
       - "gocompat run fixtures: factorial and Fibonacci with *big.Int, Rat arithmetic, Float digits of a constant"
       - "docs/performance.md: Mul/Exp/String of large Ints and Float Sqrt against Go purego and Go default; the copy of decision 1 measured"
       - "make stdcov refreshed; docs/limitations.md, gbc_vs_go, docs/testing.md counts, 0070 implementation notes updated in the same commit"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "internal/driver/stdlib_godiff_bigfuzz_test.go: FuzzBigInt (arithmetic, QuoRem/DivMod, bit ops, GCD, Exp, ModInverse, ProbablyPrime, Sqrt), FuzzBigIntText (SetString bases 0, 2..62, Text round trips), FuzzBigRat, FuzzBigFloat (arithmetic, Text, ParseFloat); each 'go test ./internal/driver -run ^$ -fuzz ^FuzzBigX$ -fuzztime 150s -parallel 4': clean, 331,835 / 287,879 / 4,832 / 28,032 execs (loaded machine; workers build both programs first). A first run stopped on a 4 KB input with a 32,000-bit Exp modulus (GBC 4.3 s, Go 0.77 s: a fuzz deadline, outputs equal) and hung on exponents like 1e9999999 (slow in Go too); both are skipped by the program"
+      - "gocompat run fixtures testdata/run/big_factorial.go (100!, Fibonacci, QuoRem), big_rat.go (harmonic numbers, continued fraction, SetString), big_float_consts.go (e, sqrt(2), phi, pi by Machin to 150 places): TestRunFixtures/big_*, TestGoCompat/big_* PASS; make sanitize RUN=TestRunFixtures/big_ ok"
+      - "docs/performance.md 'math/big (M73 T6)': Mul/String/Exp of large Ints and Float Sqrt against Go default and math_big_pure_go; the decision-1 copy measured (a.Add(a, one) 1.5-2.5x an Add into another Int)"
+      - "make stdcov refreshed in T3/T5 (math/big 141/146, crypto/rand 4/4); docs/limitations.md, gbc_vs_go (math/big bullet, package counts), docs/testing.md (run 224, fail 120/474, big tests and fuzz counts), 0070 implementation notes T3-T6 updated. go vet, gofmt, genroadmap -check clean; go test -run FuzzBig (seeds) ok. Full make check: coordinator"

@@ -366,10 +366,31 @@ z.Add(z, x)                // cannot borrow *z as shared because it is also borr
   recv_return.go` (gocompat), `testdata/translate/fail/
   recv_return_temp.go` (`append` argument, struct literal field);
   `TestRecvResultSummary`, `TestGBCRecvResult`.
-* T3 (in progress): temporaries in the init statement of an if, switch
+* T3: temporaries in the init statement of an if, switch
   or for statement are bound just before that statement (`initHost`:
   the receiver is the header's first evaluation, so the order is Go's);
   a receiver-returning call returned from a receiver-returning method
   whose result is written is written too (`resultWritten`), so
   `return z.norm()` keeps `mut`. GBC's `io` gains `ByteScanner`
   (`ReadByte`, `UnreadByte`, both mutating) for math/big's scanners.
+  The library (stdlib/gosrc/math/big, 209 `GBC (M73)` marks): read-only
+  nat methods called on views became free functions over `[]Word`
+  (`natCmp`, `natNorm`, `divBasic`, ...); nat methods that resize
+  their receiver take it owned (`//gbc:recv own`: `div`,
+  `convertWords`); self-updates of fields and table entries use
+  `//gbc:take`; `And`/`Or`/`Xor` call a helper instead of swapping
+  their parameters (a swap would make them owned); the stack is the
+  allocating one; decision 6 for results. Translator: `stdBoxed` big
+  types, receiver-returning calls as borrowed arguments
+  (`genArgAdapt`), unexported methods in `resolveRecvResults`,
+  `funcKey` of `ref[T, nil]`, basic-typed variables in
+  `callMentionsVar`, no stale check while lowering. Tests:
+  `TestStdDifferentialBigInt`, `testdata/fail/big_quorem_borrow.go`.
+* T4: Rat and Float lowered with T3; `TestStdDifferentialBigRat`,
+  `TestStdDifferentialBigFloat`.
+* T5: crypto/rand's util.go over math/big;
+  `TestStdDifferentialCryptoRandInt`.
+* T6: fuzz targets `FuzzBigInt`, `FuzzBigIntText`, `FuzzBigRat`,
+  `FuzzBigFloat` (internal/driver/stdlib_godiff_bigfuzz_test.go);
+  gocompat `big_factorial`, `big_rat`, `big_float_consts`;
+  docs/performance.md "math/big".

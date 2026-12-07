@@ -1003,6 +1003,34 @@ program that imports `html` takes about 13 s (cached library, debug
 build) because the entity table is one large initializer; `mime` about
 4 s.
 
+## math/big (M73 T6, 2026-12-06)
+
+Program: 20 `Mul`s of two 100,000-bit `Int`s, 5 `String`s of one
+(31,269 digits), 20 2048-bit modular `Exp`s, 20 `Float.Sqrt(2)` at
+20,000 bits, and 200,000 `a.Add(a, one)` of a 13,873-bit `Int` (the
+receiver is an argument: 0070 decision 1 copies it each call) against
+200,000 `Add`s of distinct `Int`s. `gbc build -release` against `go
+build` (assembly `arith_amd64.s`) and `go build -tags math_big_pure_go`
+(Go's pure-Go code, what GBC lowers), go1.26.2, two runs each on a
+loaded machine (load average 15-35), so only ratios are meaningful. ms:
+
+| | GBC | Go | Go `math_big_pure_go` |
+|---|---|---|---|
+| Mul 100k bits x 20 | 82-95 | 29-33 | 35-43 |
+| String 31k digits x 5 | 39-59 | 10-20 | 12-25 |
+| Exp 2048 bits x 20 | 752-894 | 215-268 | 316-329 |
+| Float Sqrt 20k bits x 20 | 29-43 | 20-21 | 19-22 |
+| `a.Add(a, one)` x 200k | 54-103 | 4 | 5-6 |
+| `d.Add(c, one)` x 200k | 29-40 | 9-15 | 16-20 |
+
+GBC runs Go's pure-Go code 1.5-3x slower than Go's own pure-Go build:
+likely causes (not profiled) are the allocating stack (no reuse of
+scratch nats, 0070), bounds checks in the word loops and the copies
+the GBC (M73) edits add. The aliasing copy of decision 1 (`gbcAliasN := clone(*a)`, one
+allocation and a copy of the 217 words per call) makes `a.Add(a, one)`
+1.5-2.5x slower than an `Add` into another `Int`; Go's in-place add
+is 10-20x faster still. Same outputs in every run.
+
 ## crypto hashes and ciphers (M72 T6, 2026-12-05)
 
 Program: SHA-256 and SHA-512 over 4 x 16 MiB through `New`/`Write`/`Sum`,
