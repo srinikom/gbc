@@ -34,7 +34,7 @@ func (t *translator) divergences() []Diag {
 		case "drop":
 			msg = "Drop is the destructor: it runs when the value is destroyed (at the end of its scope, on an early return, while a panic unwinds), where Go never calls it"
 		case "weak":
-			msg = "the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object"
+			msg = "the field does not keep its object alive: it reads nil once no strong pointer is left (a local variable holds one only until its last use), where Go keeps the object"
 		default:
 			continue
 		}

@@ -1118,6 +1118,13 @@ Behaviour difference (class 2): an object referenced only through weak
 fields is destroyed, and reading the field then gives nil where Go's
 pointer kept the object alive. Back pointers of trees and lists always
 have a strong owner elsewhere, so the usual programs print the same.
+A local variable is a strong owner only until its last use: a call
+there receives its handle (`docs := root.Add("docs")` with no later use
+of `root` is `Node_Add(root, ...)`, a move), and the object is destroyed
+when the call returns, so a tree built from a root the function never
+uses again loses its root and `parent` reads nil (the blog example
+`path(post)` prints `post.md`, where Go prints `home/docs/post.md`).
+`-explain`'s note says so; the workaround is a later use of the root.
 
 Building such structures needs methods that store their receiver
 (`kid.parent = n` in `func (n *Node) Add`). A method of a shared type

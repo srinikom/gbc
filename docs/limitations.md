@@ -319,7 +319,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   handles cannot be compared with `==`; a method that keeps its
   receiver as a handle becomes a function, so it cannot be a method
   value or satisfy an interface; an object referenced only through
-  `//gbc:weak` fields is destroyed (Go keeps it alive); a
+  `//gbc:weak` fields is destroyed (Go keeps it alive), and a local
+  variable is a strong owner only until its last use, where its handle
+  is handed to the call: `root := &Node{}; docs := root.Add("docs")`
+  with no later use of `root` frees the root after the call, so
+  `docs.parent` reads nil (keep a strong owner, e.g. use `root` after
+  the tree is read; whether locals should stay owners to the end of
+  their scope is a recorded decision, progress/maintenance.md); a
   `//gbc:shared sync` value is locked for each statement that touches it
   (reads too: no concurrent readers), cannot also be guarded by a
   `sync.Mutex`, and has no weak handles; a statement that locks one

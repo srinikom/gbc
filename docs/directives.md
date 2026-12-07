@@ -40,7 +40,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:shared` | `x := ...` or `var x = ...` of a map or slice | The value becomes `rc[cell[...]]`, shared by `y := x` copies in the same function; each statement borrows it at run time (a conflicting write panics). Use it only by index, slice, range or as a call argument. | yes |
 | `//gbc:shared` | `x := ...` or `var x T` of another Copy type (float, struct, array) | The variable becomes `arc[mutex[T]]`, shared with the closures and goroutines that capture it (each owning closure gets a handle); a statement that changes it locks it, reads copy it under the lock (re-locking in the same goroutine panics). Integers and bools need no directive: they are shared as atomics. | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
-| `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. | yes |
+| `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. The field reads nil once no strong pointer is left; a local variable is one only until its last use (`docs := root.Add("docs")` with no later use of `root` frees the root). | yes |
 | `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. On a generic type the lifetimes follow the type parameters (0045). | no |
 | `//gbc:lifetime k` | borrowing field of a `//gbc:borrows k v` struct | The field borrows for lifetime `k` only: data read from it, and results of methods returning it, keep only `k`'s source borrowed. | no |
 
@@ -364,7 +364,7 @@ true true
 root 1
 $ gbc build -explain .
 main.go:7:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
-main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once the other owners are gone, where Go keeps the object
+main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (a local variable holds one only until its last use), where Go keeps the object
 ```
 
 ### Across goroutines and locks: `//gbc:shared sync`, `//gbc:guards`
