@@ -329,7 +329,14 @@ README.md §Testing and `make help`. Fixture conventions:
   `TestStdDifferentialBigInt` (arithmetic on operands up to 6000 bits,
   aliased forms, bit operations, GCD, ModInverse, Exp, Sqrt, Text and
   SetString in bases 2..62, bytes, marshaling, Jacobi, ModSqrt,
-  ProbablyPrime, Binomial, MulRange; 3803 lines of output).
+  ProbablyPrime, Binomial, MulRange; 3803 lines of output),
+  `TestStdDifferentialBigRat` (arithmetic on fractions up to 1000 bits,
+  string forms, Float64/Float32 exactness, FloatPrec, Num/Denom,
+  SetString, SetFloat64, marshaling; 512 lines) and
+  `TestStdDifferentialBigFloat` (arithmetic and Sqrt at precisions
+  0..1000 in all six rounding modes with Accuracy, Text in nine formats,
+  conversions, MantExp, SetString/ParseFloat, Inf, ErrNaN recovered,
+  marshaling; 1498 lines).
   `TestStdDifferentialRand` (M41 T6): `math/rand` sources for five
   seeds through every `Rand` method (bounds around 2^31 and 2^63,
   `Perm`, `Shuffle`, `Read`, `NormFloat64`, `ExpFloat64`, `Zipf`), and

@@ -57,7 +57,14 @@ tasks:
       - "TestStdDifferentialBigRat: arithmetic, Cmp, SetString (fractions, decimals, exponents), RatString/FloatString/String, Float64/Float32 with exactness, SetFloat64, Num/Denom, marshaling: equal to go run's"
       - "TestStdDifferentialBigFloat: arithmetic at precisions 0..1000 and every rounding mode, Sqrt, SetString/Parse, Text with every format and precision, Int/Int64/Uint64/Float64/Rat conversions with Accuracy, MinPrec, Mode, special values (Inf, ErrNaN panics), marshaling: equal to go run's"
       - "make sanitize for the new tests"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "math/big's rat, ratconv, ratmarsh, float, floatconv, floatmarsh, ftoa, decimal, sqrt, accuracy/rounding strings lowered in T3's commit 70ccebda (one package); ErrNaN panics as an error value (recovered as big.ErrNaN); math.Frexp/Ldexp, strconv.AppendInt added"
+      - "TestStdDifferentialBigRat (internal/driver/stdlib_godiff_bigrat_test.go; arithmetic, Cmp, SetString with fractions/decimals/exponents, RatString/FloatString/String, Float64/Float32 with exactness, SetFloat64, Num/Denom, marshaling; 512 lines): PASS"
+      - "TestStdDifferentialBigFloat (precisions 0..1000 x six rounding modes, Sqrt, SetString/ParseFloat, Text in e/E/f/g/G/b/p/x/X at fixed and shortest precision, Int/Int64/Uint64/Float64/Float32/Rat with Accuracy, MinPrec, Mode, Inf, an ErrNaN panic, marshaling; 1498 lines): PASS"
+      - "make sanitize RUN='TestStdDifferentialBig(Rat|Float)': ok (34 s)"
   - id: T5
     description: "crypto/rand.Int and rand.Prime from Go's source over math/big (M72 left them //gbc:unsupported)"
     deps: [T3]

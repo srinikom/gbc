@@ -209,7 +209,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `ModSqrt` of a non-square, `Rat.SetFloat64` of a non-finite value):
   check the `ok`/`bool` result or the value, not `== nil` (a comparison
   with nil is a type error). `QuoRem` and `DivMod` return two results
-  that both borrow both `z` and the remainder argument. `Float.Int`
+  that both borrow both `z` and the remainder argument. `Rat.Num` and
+  `Rat.Denom` borrow their `Rat` mutably (Go's results can be written
+  through; `Denom` of a zero `Rat` sets its denominator to 1), so
+  `fmt.Println(r.Num(), r.Denom())` is a borrow error: one per
+  statement. `Float.Int`
   and `Float.Rat` always return a new value (they also set a non-nil
   argument). `big.ErrNaN` is a panic value of type `error`
   (`recover().(big.ErrNaN)` works). Arithmetic is Go's pure-Go code (no
