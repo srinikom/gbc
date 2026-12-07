@@ -1,6 +1,8 @@
 # Progress: M73-math-big
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on 15a51852; plan in plans/done/ with a retrospective.
+
 - T1-T6 done (all tasks). math/big (Int, Rat, Float) and crypto/rand.Int/Prime ship with differential tests, fuzz targets, gocompat fixtures and a performance section. Remaining: full make check (coordinator) and close-out (planning session).
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): first-gate survey on main c63696e with Go's sources in stdlib/gosrc/math/big: 120 errors, all but 4 from `Int` being inferred a borrowing struct, caused only by Karatsuba wrapping sub-slices of `z` in `&Int{abs: ...}` (natmul.go) and prime.go's `&Int{abs: n}`; the other 4 are globals (floatZero/ratZero assertions, threeOnce) and natconv's cacheBase10 table.
@@ -47,3 +49,4 @@
 - T5: crypto/rand util.go (Go's Int/Prime over math/big), TestStdDifferentialCryptoRandInt; fail/crypto_rand_int removed.
 - T6: fuzz targets FuzzBigInt/IntText/Rat/Float (clean; inputs with huge exponents or Exp moduli over 4096 bits skipped: slow, not wrong), gocompat big_factorial/big_rat/big_float_consts, docs/performance.md (GBC 1.5-3x Go's pure-Go build), docs.
 - Rebased T3-T6 onto main 0703c248 (M75): conflicts in lower.go/stdsig.go package lists, stdBoxed, twins.go and stdcov (main's M87 already keyed ref[T, nil]; kept main's), docs/testing.md counts (run 227, fail 122/478), gbc_vs_go, stdlib-coverage (regenerated: 113 packages), ROADMAP (regenerated). Main already had strconv.AppendInt/AppendUint: M73's copies dropped. After the rebase: full re-lowering unchanged except strconv; go test ./internal/translate ok (296 s), ./stdlib/lower ok, ./scripts/stdcov ok; the M73 driver tests, fixtures, FuzzBig seeds and TestNoGCDependencies pass; make sanitize (big tests, crypto rand int, big_ and recv_return fixtures) ok (211 s).
+- 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -1,8 +1,9 @@
 ---
 id: M73-math-big
 title: math/big
-status: active
+status: done
 approved: 2026-12-06
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-06); the receiver-aliasing rule decided by the human (2026-12-06, soundness)
 priority: 65
 summary: Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic)
@@ -29,6 +30,17 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 2
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** the translator copies an argument that is the receiver (`z.Add(z, x)`, `z.Mul(z, z)`), the human's decision (T1); receiver-returning methods and temporary receivers (T2); math/big lowered from Go 1.26.2's purego source, nat/Int/Rat/Float, 209 `GBC (M73)` edits (T3); Rat and Float differential tests (T4); crypto/rand.Int and Prime over math/big (T5); fuzz targets, gocompat fixtures, performance, docs (T6). Design 0070.
+- **Results:** BigInt differential equal to Go on 3803 lines; Float at precisions 0..1000 in all six rounding modes; four fuzz targets 150 s each, about 650,000 inputs, no difference; 1.5-3x slower than Go's purego build (modular Exp with a huge modulus about 5x).
+- **Decisions (delegated):** QuoRem/DivMod use `//gbc:result borrows(z, r)` (both results borrow both sources: as strict as the single-source rule, no new directive); Go's nil-on-failure returns the receiver instead (a nil comparison is a type error); fmt.go (Format/Scan) not lowered; Rat.Num/Denom stay mutable borrows. Decision 1 amended: an earlier call in the statement may mention variables of basic types (the factorial loop `f.Mul(f, big.NewInt(i))`); only the translator's copy decision changed, the borrow checker still checks every call, and package-level values cannot be written after initialization.
+- **Surprises:** the first agent ran out of room in T3 and a second finished; both re-based onto a main that moved three times. Inputs like `1e9999999` take minutes in Go too (fuzz skips them).
+- **Follow-ups (M94):** fmt verbs other than %v/%s on big numbers print raw fields; `fmt.Println(r.Num(), r.Denom())` rejected; performance.
+- Full check and sanitize green on 15a51852.
+- Commits: `git log --grep '^M73'`.
 
 ## Goal
 The most requested missing package in the corpus (4 packages blocked:
