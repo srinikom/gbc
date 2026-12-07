@@ -75,6 +75,10 @@ type watch struct {
 	r *Res
 }
 
+// The locals a and b keep their handles to the end of the function, also
+// at their last use (consume gets a clone: *Res is a //gbc:weak target,
+// the human's decision 2026-12-06, 0040 T10 amendment), so r1 is
+// destroyed when lastHandle returns.
 func lastHandle() {
 	fmt.Println("last handle:")
 	a := &Res{"r1"}

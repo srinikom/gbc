@@ -14,8 +14,8 @@ shared_config.go:11:1: note[divergence]: //gbc:shared: pointers are counted with
 == shared_sync.go
 shared_sync.go:12:1: note[divergence]: //gbc:shared sync: pointers are counted and locked (arc[mutex[T]]): a statement that locks the value again panics, where Go does not lock
 == weak_links.go
-weak_links.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (a local variable holds one only until its last use), where Go keeps the object
-weak_links.go:39:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (a local variable holds one only until its last use), where Go keeps the object
+weak_links.go:16:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (locals hold theirs to the end of their scope), where Go keeps the object
+weak_links.go:39:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (locals hold theirs to the end of their scope), where Go keeps the object
 == shared_vars.go
 shared_vars.go:22:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes
 shared_vars.go:39:2: note[divergence]: //gbc:shared: the value is shared through a counted handle with run-time borrow checks (rc[cell[...]]): a statement that writes it while another borrows it panics, where Go reads or writes

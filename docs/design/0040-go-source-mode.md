@@ -1118,13 +1118,33 @@ Behaviour difference (class 2): an object referenced only through weak
 fields is destroyed, and reading the field then gives nil where Go's
 pointer kept the object alive. Back pointers of trees and lists always
 have a strong owner elsewhere, so the usual programs print the same.
-A local variable is a strong owner only until its last use: a call
-there receives its handle (`docs := root.Add("docs")` with no later use
-of `root` is `Node_Add(root, ...)`, a move), and the object is destroyed
-when the call returns, so a tree built from a root the function never
-uses again loses its root and `parent` reads nil (the blog example
-`path(post)` prints `post.md`, where Go prints `home/docs/post.md`).
-`-explain`'s note says so; the workaround is a later use of the root.
+
+**Amendment (2026-12-06, the human's decision): weak targets held by a
+local live to the end of its scope.** Before it, a local was a strong
+owner only until its last use: a call there received its handle
+(`docs := root.Add("docs")` with no later use of `root` was
+`Node_Add(root, ...)`, a move) and destroyed the object when it
+returned, so a tree built from a root the function never used again lost
+its root (`path(post)` printed `post.md`, where Go prints
+`home/docs/post.md`). Now, for a type that is the target of a
+`//gbc:weak` field, a local or parameter keeps its strong handle until
+the end of its scope: a call that takes the handle (a handle method's
+receiver, an owned `*T` parameter of a function of the program) gets
+`clone(x)` instead of the moved handle; calls that only borrow the value
+are unchanged. The object then lives as long as the local's scope, as an
+`Rc` local does in Rust, and the tree prints what Go prints. Drop order
+changes for these types only: the object is destroyed at the end of the
+scope (or later, if other strong pointers hold it), no longer when the
+call at the last use returns. Assignments and stores (`x.f = root`,
+`append(s, root)`) still move at the last use: the new owner keeps the
+object alive. The remaining difference: once the scope has ended, an
+object reachable only through weak fields is destroyed (a function that
+builds a tree and returns only a leaf: the leaf's `parent` reads nil).
+Fixtures: `testdata/run/weak_tree_local_root.go` (gocompat, the blog
+tree), `testdata/run/weak_tree_scope_end.go` (Drop order: freed at the
+end of the scope, and the returned leaf's parent then nil); the `last
+handle` part of `testdata/run/shared.go` changed accordingly (r1 is
+destroyed when the function returns, after `alive true`).
 
 Building such structures needs methods that store their receiver
 (`kid.parent = n` in `func (n *Node) Add`). A method of a shared type

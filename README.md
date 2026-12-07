@@ -104,7 +104,7 @@ main.go:9:2: error[translate]: cannot translate: a is used after it was moved (a
 
   ```
   $ gbc build -explain .
-  main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (a local variable holds one only until its last use), where Go keeps the object
+  main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (locals hold theirs to the end of their scope), where Go keeps the object
   ```
 
 ### Tests

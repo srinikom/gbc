@@ -169,3 +169,68 @@ func (t *translator) weakZeroHelper(n *types.Named) string {
 	t.addHelper(name, fmt.Sprintf("func %s() weak[%s] {\n\tvar w weak[%s]\n\treturn w\n}\n", name, ct, ct))
 	return name
 }
+
+// keepWeakTargets: a local (or parameter) holding a handle to an object
+// of a //gbc:weak target type keeps it until the end of its scope (the
+// human's decision, 2026-12-06; docs/design/0040-go-source-mode.md T10
+// amendment). A call that takes the handle (a handle method's receiver,
+// an owned *T parameter of a function of the program) gets a clone of
+// it instead of the moved handle, so the object outlives the call even
+// at the variable's last use and weak links to it still read it, as
+// Go's pointers do. Calls that borrow the value need nothing.
+func (t *translator) keepWeakTargets() {
+	if len(t.weakFields) == 0 {
+		return
+	}
+	targets := map[*types.TypeName]bool{}
+	for _, n := range t.weakFields {
+		targets[n.Obj()] = true
+	}
+	keep := func(e ast.Expr) {
+		e = unparen(e)
+		v := t.varOf(e)
+		if v == nil || t.global(v) || t.clones[e] {
+			return
+		}
+		if n := t.rcElem(v.Type()); n == nil || !targets[n.Obj()] {
+			return
+		}
+		if _, borrowed := t.borrowMode(v); borrowed {
+			return
+		}
+		t.clones[e] = true
+	}
+	for _, f := range t.files {
+		ast.Inspect(f, func(nd ast.Node) bool {
+			call, ok := nd.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if se, ok := unparen(call.Fun).(*ast.SelectorExpr); ok {
+				if sel := t.info.Selections[se]; sel != nil && sel.Kind() == types.MethodVal {
+					if fn, _ := sel.Obj().(*types.Func); fn != nil && t.handleMethod(fn) != "" {
+						keep(se.X)
+					}
+				}
+			}
+			fn := t.funcOf(call.Fun)
+			if fn == nil || call.Ellipsis.IsValid() {
+				return true
+			}
+			fd := t.funcs[fn.Origin()]
+			if fd == nil {
+				return true
+			}
+			ps := t.paramVars(fd)
+			for i, a := range call.Args {
+				if i >= len(ps) || ps[i] == nil {
+					break
+				}
+				if _, borrowed := t.borrowMode(ps[i]); !borrowed && t.rcElem(ps[i].Type()) != nil {
+					keep(a)
+				}
+			}
+			return true
+		})
+	}
+}

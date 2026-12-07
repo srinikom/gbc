@@ -26,6 +26,7 @@ func (t *translator) generate() []*rendered {
 	t.reportForeignMut()
 	t.reportForeignValues()
 	t.reportForeignParams()
+	t.keepWeakTargets()
 	for fi, f := range t.files {
 		t.curFile = fi
 		t.genSignatures(f)

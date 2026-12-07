@@ -7,8 +7,8 @@ last handle:
   consume r1
   after first handle: alive true
   consume r1
+  after last handle: alive true
   destroy r1
-  after last handle: alive false
 tree:
   root/usr/bin
   children of root: 1
