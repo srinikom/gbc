@@ -668,7 +668,7 @@ README.md §Testing and `make help`. Fixture conventions:
   generics, borrowed results; in Go with its API modes pinned, M53 T6) that checks without `func main` and that
   `gbc build` still rejects; `pkgs/libfail/` — 1 library in Go with 2
   annotations (borrow errors in the library and its sub-package).
-* `testdata/fail/` — 118 programs in Go (M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`), 470 `// ERROR category "message"`
+* `testdata/fail/` — 119 programs in Go (M91: `reslice_cap`, `reslice_cap_borrow`, `append_clone`, `defer_method_exit`, `nil_views`, `guards_literal`, `dot_import`, `map_closure_call`, `go_func_param`, `func_type_methods`, `fn_globals`, `fn_globals_write`, `fn_globals_addr`, `fn_globals_init`), 471 `// ERROR category "message"`
   annotations (M74 added `container_list` (a value read through an element used across a change of its list), `container_list_unknown` (an element whose list the function cannot name) and `container_ring` (a second pointer into a ring); M72 added `crypto_rand_int` (`rand.Int` without
   math/big), `crypto_inplace` (the in-place `Encrypt`,
   `Decrypt`, `XORKeyStream`, `CryptBlocks` and `Seal(nonce, nonce, ...)`)

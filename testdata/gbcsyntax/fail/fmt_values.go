@@ -33,11 +33,11 @@ func view() {
 }
 
 // a package-level variable may hold a named function, a plain function
-// pointer (0013, M91 amendment), but not a closure made by a call
+// pointer (0013, M91 amendment), but not a value a call with arguments makes
 var gp = fmt.Println
-var gq = printer() // ERROR unsupported "package-level variable gq has a function type"
+var gq = printer(true) // ERROR unsupported "package-level variable gq has a function type"
 
-func printer() func(...ref[any]) (int, error) { return fmt.Println }
+func printer(ln bool) func(...ref[any]) (int, error) { return fmt.Println }
 
 func main() {
 	builtins()

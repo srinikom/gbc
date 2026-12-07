@@ -299,10 +299,25 @@ ever holds is a plain code pointer with no environment, like Rust's
 use** of the variable, from any goroutine. Closures with captures stay
 rejected, and so does any other initializer (a call returning a
 closure), because nothing would show that the value has no state. A
-nil function is not a code pointer either: a missing initializer,
-`nil`, a struct literal omitting a function field or an array literal
-shorter than its length is rejected (a map lookup of a missing key
-panics, as for any GBC map lookup). Writes that do not name the
+nil function is not a code pointer either: when the zero value itself
+holds one (a function type, a struct or array of one), a missing
+initializer, `nil`, a struct literal omitting a function field or an
+array literal shorter than its length is rejected; a map, slice or
+pointer without an initializer is empty and accepted (a missing key's
+call panics, as a nil owning closure's call does in GBC, through a
+checked nil dereference).
+
+Set-once initialization (0055, M86's rule) counts as initialization: a
+variable without a value that one `init` fills becomes `var w =
+initW()` (0043 decision 3), and is accepted when that initializer
+function can only produce named functions and capture-free literals:
+every function literal in its body captures nothing, it takes no method
+values, receives no function values from a channel or an interface,
+reads no other function-holding package-level variable that is not a
+function pointer, and calls nothing but builtins and conversions that
+takes or returns function values (semver's `init` filling
+`constraintOps` with its named functions). The checker decides it once
+bodies are typed. Writes that do not name the
 variable on the left (`p := &DefaultHash; *p = Hash2`, `ops[k] = f`
 from a goroutine) are the existing "modified after initialization" and
 "cannot insert into map" errors. Registries of function values filled
@@ -321,6 +336,8 @@ var constraintOps = map[string]func(v, w string) bool{"": eq, "<": lt,
 	">": func(v, w string) bool { return v > w }}  // semver
 var exit = os.Exit                                  // getopt
 var rules = []rule{{"long", isLong}}               // a struct field of function type
+var initOps map[string]func(v, w string) bool       // filled by init with named functions
+func init() { initOps = map[string]func(v, w string) bool{"<": lt} }
 ```
 
 Rejected:
@@ -328,6 +345,8 @@ Rejected:
 ```go
 var next = counter()                 // a call: the closure may capture state
 var Callback func()                  // no initializer: a nil function
+var ops map[string]func(int) int     // filled by init with scaler(2): a call
+func init() { ops = map[string]func(int) int{"double": scaler(2)} }
 func swap() { p := &scale; *p = triple } // a write through its address
 var ops = map[string]func(int) int{"double": pick(true)}
 func useTriple() { scale = triple }  // written after initialization

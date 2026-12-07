@@ -74,6 +74,23 @@ type config struct {
 
 var cfg = config{name: "lt", cmp: lt}
 
+// initOps is semver's shape (Masterminds/semver constraints.go): a map
+// declared without a value and filled once by init, which becomes its
+// initializer (0055); init stores only named functions.
+var initOps map[string]func(v, w string) bool
+var opNames []string
+
+func init() {
+	initOps = map[string]func(v, w string) bool{
+		"==": eq,
+		"<":  lt,
+	}
+	for k := range initOps {
+		opNames = append(opNames, k)
+	}
+	sort.Strings(opNames)
+}
+
 func check(k, v, w string) bool {
 	f := constraintOps[k]
 	return f(v, w) || table[1](v, w) || cfg.cmp(v, w)
@@ -93,6 +110,9 @@ func main() {
 	fmt.Println(f("a", "b"), upper("go"))
 	for _, r := range rules {
 		fmt.Println(r.name, r.check("word"), r.check(""))
+	}
+	for _, k := range opNames {
+		fmt.Println(k, initOps[k]("a", "b"))
 	}
 	fmt.Println(check(">", "a", "b"), check("<", "a", "b"), check("", "b", "a"), cfg.name)
 	defer fmt.Println("not printed: os.Exit skips deferred calls")

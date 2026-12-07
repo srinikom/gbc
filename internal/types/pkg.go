@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -337,6 +338,21 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 			var val ast.Expr
 			if len(gs.spec.Values) == len(gs.vars) {
 				val = gs.spec.Values[i]
+			} else if len(gs.spec.Values) == 1 {
+				val = gs.spec.Values[0] // var a, b = f()
+			}
+			if f := c.initFunc(val); f != nil {
+				// an initializer function (a Go init made the
+				// initializer, 0055): its body is checked once
+				// bodies are typed (checkFnPtrBodies)
+				c.fnPtrPending = append(c.fnPtrPending, fnPtrCheck{v: v, f: f})
+				continue
+			}
+			if val == nil && !fnZero(t, map[*TypeName]bool{}) {
+				val = nil // a map, slice or pointer: its zero value holds no function
+			} else if val == nil {
+				c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): it has no initializer, so its value would be a nil function; a package-level function value must be a named function or a function literal that captures nothing (calling a closure with captures needs exclusive access, which package-level variables never allow)", v.Name, t)
+				continue
 			}
 			if why := c.fnPtrInit(val); why != "" {
 				c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): %s; a package-level function value must be a named function or a function literal that captures nothing (calling a closure with captures needs exclusive access, which package-level variables never allow)", v.Name, t, why)
@@ -589,7 +605,7 @@ func (*globalSpec) objName() string { return "" }
 func (c *checker) fnPtrInit(e ast.Expr) string {
 	const nilFn = "its value would be a nil function"
 	if e == nil {
-		return "it has no initializer, so " + nilFn
+		return ""
 	}
 	switch x := unparen(e).(type) {
 	case *ast.Ident:
@@ -723,4 +739,157 @@ func (c *checker) fnLitComplete(x *ast.CompositeLit) string {
 		}
 	}
 	return ""
+}
+
+// fnPtrCheck is a function-typed package-level variable initialized by a
+// call of a package function, checked after bodies (checkFnPtrBodies).
+type fnPtrCheck struct {
+	v *Var
+	f *Func
+}
+
+// initFunc returns the package function e calls without arguments
+// (var w = initW(), var a, b = initAB()).
+func (c *checker) initFunc(e ast.Expr) *Func {
+	call, ok := unparen0(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 0 {
+		return nil
+	}
+	id, ok := unparen0(call.Fun).(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	f, _ := c.info.Uses[id].(*Func)
+	if f == nil || f.Decl == nil || f.Decl.Body == nil || f.Recv != nil || len(f.Params) != 0 || f.Decl.Type.TypeParams != nil {
+		return nil
+	}
+	return f
+}
+
+func unparen0(e ast.Expr) ast.Expr {
+	if e == nil {
+		return nil
+	}
+	return unparen(e)
+}
+
+// fnZero reports whether the zero value of t holds a function value (a
+// function type, or a struct or array of one): a nil function. Maps,
+// slices and pointers hold none.
+func fnZero(t *Type, seen map[*TypeName]bool) bool {
+	switch t.Kind {
+	case Fn, OwnFn:
+		return true
+	case Named:
+		if seen[t.Name] {
+			return false
+		}
+		seen[t.Name] = true
+		return fnZero(t.Name.Underlying, seen)
+	case Array:
+		return t.Len > 0 && fnZero(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if fnZero(f.Type, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkFnPtrBodies decides the function-typed package-level variables
+// initialized by a package function: accepted when that function can
+// only produce named functions and capture-free literals (0013 M91
+// amendment).
+func (c *checker) checkFnPtrBodies() {
+	for _, p := range c.fnPtrPending {
+		if why := c.fnPtrBody(p.f); why != "" {
+			c.errorf(p.v.Pos, diag.Unsupported, "package-level variable %s has a function type (%s): its initializer %s %s; a package-level function value must be a named function or a function literal that captures nothing (calling a closure with captures needs exclusive access, which package-level variables never allow)", p.v.Name, p.v.Type, p.f.Name, why)
+			continue
+		}
+		if fnBorrowsBesides(p.v.Type, map[*TypeName]bool{}) {
+			c.errorf(p.v.Pos, diag.Lifetime, "package-level variable %s cannot hold a borrow (type %s): globals cannot borrow other values", p.v.Name, p.v.Type)
+			continue
+		}
+		p.v.FnPtr = true
+	}
+	c.fnPtrPending = nil
+}
+
+// fnPtrBody explains how the body of initializer function f may produce
+// a function value with an environment, or returns "": every function
+// literal in it captures nothing, it takes no method values, and it
+// calls nothing (but builtins and conversions) that takes or returns
+// function values, receives them from a channel, asserts them out of an
+// interface or reads them from another package-level variable that is
+// not a function pointer.
+func (c *checker) fnPtrBody(f *Func) string {
+	holds := func(t *Type) bool { return t != nil && findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil }
+	why := ""
+	at := func(n ast.Node, s string) {
+		if why == "" {
+			why = s + " (line " + strconv.Itoa(c.fset.Position(n.Pos()).Line) + ")"
+		}
+	}
+	ast.Inspect(f.Decl.Body, func(n ast.Node) bool {
+		if why != "" {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			if c.captures(x) {
+				at(x, "has a function literal that captures variables")
+			}
+			return false
+		case *ast.SelectorExpr:
+			if c.info.MethodVals[x] != nil {
+				at(x, "takes a method value")
+			}
+		case *ast.Ident:
+			if v, ok := c.info.Uses[x].(*Var); ok && v.Global && !v.FnPtr && holds(v.Type) {
+				at(x, "reads package-level variable "+v.Name)
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.ARROW && holds(c.info.Types[x].Type) {
+				at(x, "receives function values from a channel")
+			}
+		case *ast.TypeAssertExpr:
+			if holds(c.info.Types[x].Type) {
+				at(x, "asserts a function value out of an interface")
+			}
+		case *ast.CallExpr:
+			if tv, ok := c.info.Types[x.Fun]; ok && tv.Mode == TypeExpr {
+				return true // a conversion
+			}
+			if id, ok := unparen(x.Fun).(*ast.Ident); ok {
+				if _, ok := c.info.Uses[id].(*Builtin); ok {
+					return true
+				}
+			}
+			if holds(c.info.Types[x].Type) {
+				at(x, "calls a function returning function values")
+				return false
+			}
+			args := x.Args
+			if sel, ok := unparen(x.Fun).(*ast.SelectorExpr); ok {
+				if _, isPkg := c.info.Uses[identOf(sel.X)].(*PkgName); !isPkg {
+					args = append([]ast.Expr{sel.X}, args...) // the receiver
+				}
+			}
+			for _, a := range args {
+				if holds(c.info.Types[a].Type) {
+					at(a, "passes function values to a call")
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return why
+}
+
+func identOf(e ast.Expr) *ast.Ident {
+	id, _ := unparen(e).(*ast.Ident)
+	return id
 }

@@ -1285,7 +1285,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   amendment): accepted only when every function value the initializer
   stores is a named function or a capture-free function literal and the
   variable is never written (`var DefaultHash Hash = Hash1`, a map of
-  named functions, `var exit = os.Exit`). A closure returned by a call
+  named functions, `var exit = os.Exit`), or one `init` fills it with
+  them (semver's `constraintOps`; 0055). An init that calls a function
+  taking or returning function values (`sort.Slice` with a capturing
+  literal, a helper building the map) keeps the variable rejected,
+  even when the values it stores would be plain functions. A closure returned by a call
   (`var next = counter()`), and a test hook replaced after
   initialization (`exit = func(int) {}` in a test), are rejected, and
   so are registries of function values written by registration

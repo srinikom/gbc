@@ -457,7 +457,7 @@ func (t *translator) genGlobals(f *ast.File) {
 			t.genCombinedInit(ip, fi)
 			continue
 		}
-		ty := t.gbcType(ip.v.Type())
+		ty := t.globalGbcType(ip.v.Type())
 		node, _, init := t.declOf(ip.v)
 		spec, ok := node.(*ast.ValueSpec)
 		if !ok || len(spec.Names) != 1 || t.fileIndex(spec.Pos()) != fi {
@@ -498,7 +498,7 @@ func (t *translator) genCombinedInit(ip *initPlan, fi int) {
 	for i, v := range ip.vs {
 		node, _, init := t.declOf(v)
 		spec := node.(*ast.ValueSpec)
-		ty := t.gbcType(v.Type())
+		ty := t.globalGbcType(v.Type())
 		names = append(names, v.Name())
 		tys = append(tys, ty)
 		d := "var " + v.Name() + " " + ty
@@ -669,4 +669,26 @@ func hasFuncType(ty types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// globalGbcType renders the type of a package-level variable as its
+// declaration is translated: a function type in an owning position (the
+// variable itself, a slice or array element, a map value) is an owning
+// closure *func(...) (generate.go owningFuncType), so the initializer
+// function made of an init (0043 decision 3) returns the variable's type.
+func (t *translator) globalGbcType(ty types.Type) string {
+	if _, named := ty.(*types.Named); named {
+		return t.gbcType(ty)
+	}
+	switch u := ty.(type) {
+	case *types.Signature:
+		return "*" + t.gbcType(u)
+	case *types.Slice:
+		return "[]" + t.globalGbcType(u.Elem())
+	case *types.Array:
+		return fmt.Sprintf("[%d]%s", u.Len(), t.globalGbcType(u.Elem()))
+	case *types.Map:
+		return "map[" + t.gbcType(u.Key()) + "]" + t.globalGbcType(u.Elem())
+	}
+	return t.gbcType(ty)
 }

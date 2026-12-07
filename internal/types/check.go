@@ -11,6 +11,7 @@ import (
 )
 
 type checker struct {
+	fnPtrPending []fnPtrCheck // function-pointer globals set by initializer functions (pkg.go)
 	// goValue holds the methods whose ref receiver carries the
 	// /*gbc:value*/ marker (a Go value receiver the translator borrows).
 	goValue map[*ast.FuncDecl]bool
@@ -384,6 +385,8 @@ func (c *checker) checkPackage(files []*ast.File) {
 	}
 	// 6a. Registration functions of //gbc:registry globals (0059).
 	c.checkRegistrations(funcs)
+	// 6a'. Function pointers set by initializer functions (0013 M91).
+	c.checkFnPtrBodies()
 	// 6b. Generic definitions (with archetypes) and instance bodies.
 	c.archetypeChecks()
 	c.drainPending()

@@ -739,6 +739,7 @@ func (t *translator) run() *Result {
 	t.planHeapLocals()
 	t.planMutexes()
 	t.planGlobals()
+	t.fnPtrVars = nil // decided again with the init plans (fnptrglobals.go)
 	t.planBorrowsDirs()
 	t.planAnyDirs()
 	t.planBorrowStructs()

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // Function-pointer package-level variables (docs/design/0013-packages.md,
@@ -47,6 +48,18 @@ func (t *translator) planFnPtrVars() {
 					if len(vs.Values) == len(vs.Names) {
 						val = vs.Values[i]
 					} else if len(vs.Values) != 0 {
+						continue
+					}
+					if val == nil {
+						// filled by an init that becomes its
+						// initializer (0055), or its zero value
+						if fd := t.initFilling(v); fd != nil {
+							if t.fnPtrBody(fd, v) && !t.writtenGlobalOutside(v, fd) {
+								t.fnPtrVars[v] = true
+							}
+						} else if !zeroHoldsFunc(v.Type(), map[types.Type]bool{}) && !t.writtenGlobal(v) {
+							t.fnPtrVars[v] = true
+						}
 						continue
 					}
 					if t.fnPtrInit(val) && !t.writtenGlobal(v) {
@@ -165,7 +178,15 @@ func (t *translator) litCaptures(lit *ast.FuncLit) bool {
 // writtenGlobal reports whether global v, or a part of it, is assigned,
 // incremented or has its address taken anywhere.
 func (t *translator) writtenGlobal(v *types.Var) bool {
+	return t.writtenGlobalOutside(v, nil)
+}
+
+// writtenGlobalOutside is writtenGlobal, not counting writes inside fd.
+func (t *translator) writtenGlobalOutside(v *types.Var, fd *ast.FuncDecl) bool {
 	for _, id := range t.uses[v] {
+		if fd != nil && fd.Pos() <= id.Pos() && id.Pos() < fd.End() {
+			continue
+		}
 		var n ast.Node = id
 		for {
 			p := t.parent[n]
@@ -279,4 +300,106 @@ func (t *translator) declaredFrom(v *types.Var) ast.Expr {
 		})
 	}
 	return src
+}
+
+// initFilling returns the init function that becomes v's initializer
+// (globals.go, 0055 decision 4), if any.
+func (t *translator) initFilling(v *types.Var) *ast.FuncDecl {
+	for fd, ip := range t.inits {
+		if ip.v == v || slices.Contains(ip.vs, v) {
+			return fd
+		}
+	}
+	return nil
+}
+
+// zeroHoldsFunc reports whether the zero value of ty holds a function
+// value (a nil function): a function type, or a struct or array of one.
+func zeroHoldsFunc(ty types.Type, seen map[types.Type]bool) bool {
+	if seen[ty] {
+		return false
+	}
+	seen[ty] = true
+	switch u := ty.Underlying().(type) {
+	case *types.Signature:
+		return true
+	case *types.Array:
+		return u.Len() > 0 && zeroHoldsFunc(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if zeroHoldsFunc(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fnPtrBody reports whether init function fd, filling global v, can only
+// store named functions and capture-free literals: the rule the GBC
+// checker applies to the initializer function it becomes
+// (types.checker.fnPtrBody).
+func (t *translator) fnPtrBody(fd *ast.FuncDecl, v *types.Var) bool {
+	ip := t.inits[fd]
+	own := map[*types.Var]bool{v: true}
+	if ip != nil {
+		own[ip.v] = true
+		for _, w := range ip.vs {
+			own[w] = true
+		}
+	}
+	holds := func(ty types.Type) bool { return ty != nil && holdsFunc(ty, map[types.Type]bool{}) }
+	ok := true
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if !ok {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			if t.litCaptures(x) {
+				ok = false
+			}
+			return false
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
+				if call, isCall := t.parent[x].(*ast.CallExpr); !isCall || call.Fun != ast.Expr(x) {
+					ok = false // a method value
+				}
+			}
+		case *ast.Ident:
+			if w, isVar := t.info.Uses[x].(*types.Var); isVar && t.global(w) && !own[w] && holds(w.Type()) && !t.fnPtrVar(w) {
+				ok = false
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.ARROW && holds(t.typeOf(x)) {
+				ok = false
+			}
+		case *ast.TypeAssertExpr:
+			if holds(t.typeOf(x)) {
+				ok = false
+			}
+		case *ast.CallExpr:
+			if tv, has := t.info.Types[x.Fun]; has && (tv.IsType() || tv.IsBuiltin()) {
+				return true
+			}
+			if holds(t.typeOf(x)) {
+				ok = false
+				return false
+			}
+			args := x.Args
+			if sel, isSel := unparen(x.Fun).(*ast.SelectorExpr); isSel {
+				if s := t.info.Selections[sel]; s != nil {
+					args = append([]ast.Expr{sel.X}, args...)
+				}
+			}
+			for _, a := range args {
+				if holds(t.typeOf(a)) {
+					ok = false
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return ok
 }

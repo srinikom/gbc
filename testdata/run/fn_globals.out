@@ -6,4 +6,6 @@ h1:6a5df6bc8625fca3 <nil>
 true GO
 empty false true
 long true false
+< true
+== false
 true true false lt
