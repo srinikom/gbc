@@ -144,6 +144,7 @@ tasks:
       - "Function fields (plan change 2026-12-06, option b, 0069 decision 7 amended): Rewrite, Director, ModifyResponse and ErrorHandler are mutex[*func(...)] fields declared in GBC syntax (stdlib/gosrc/net/http/httputil/reverseproxy_gbc.go; Go helpers in reverseproxy.go); the translator wraps a Go program's assignments, calls, nil comparisons and the orig := p.Director; p.Director = func(...){ orig(...) } pattern (internal/translate/lockedfuncs.go, table checked against the library by TestStdLockedFuncs); a use of the field inside its own closure (deadlock) and any other copy are rejected (testdata/translate/fail/proxy_hooks.go, TestTranslateFail/proxy_hooks: ok); captures follow the existing rules"
       - "TestStdDifferentialHTTPUtilHooks (internal/driver/stdlib_godiff_httputilhooks_test.go): equal to Go: NewSingleHostReverseProxy's Director wrapped by the program, ModifyResponse changing the response and failing on one path into ErrorHandler (503), concurrent clients through the hooks, a Rewrite proxy (SetURL, SetXForwarded), both or neither of Director and Rewrite set (ErrorHandler 418), nil checks of the fields, a dead backend (ErrorHandler 504): ok"
       - "make sanitize RUN='TestStdDifferentialHTTPUtilHooks$': ok (67.6s); make tsan RUN='TestStdDifferentialHTTPUtilHooks$': ok (22.7s); go test ./internal/translate: ok (246.7s); go vet ./..., gofmt: clean"
+      - "after the rebase onto main 794d0c7e: go test ./stdlib/lower -run TestLoweredCurrent -count=1: ok (637.3s); go test ./stdlib/...: ok; go test ./internal/translate: ok (436.3s)"
   - id: T9
     description: "net/http/cookiejar lowered from Go's source (jar.go, punycode.go): New, Options, PublicSuffixList, Jar.Cookies/SetCookies; entries behind the jar's mutex; net/http/internal/ascii if Go's code needs it"
     deps: [T1, T6]
@@ -176,6 +177,7 @@ tasks:
       - "a re-entrant hook is rejected (testdata/translate/fail/proxy_hooks.go, TestTranslateFail/proxy_hooks: ok)"
       - "go test ./internal/driver -run TestStdDifferentialHTTPTrace: ok (9.9s); make sanitize RUN=TestStdDifferentialHTTPTrace$: ok (31.8s); make tsan RUN=TestStdDifferentialHTTPTrace$: ok (17.1s)"
       - "go test ./internal/translate: ok (246.7s); go vet ./..., gofmt: clean; docs: 0069 decision 8, 0014 rows (httptrace, net.IPAddr), limitations, testing.md, README and gbc_vs_go"
+      - "after the rebase onto main 794d0c7e: go test ./stdlib/lower -run TestLoweredCurrent -count=1: ok (637.3s); go test ./stdlib/...: ok; go test ./internal/translate: ok (436.3s)"
   - id: T11
     description: "net/http/cgi: child side (Request, RequestFromMap, Serve) and Handler running a child process with os/exec (0069 decision 8)"
     deps: [T6]
@@ -207,6 +209,7 @@ tasks:
       - "TestStdDifferentialFCGI (internal/driver/stdlib_godiff_fcgi_test.go): a FastCGI client in the program speaking the record protocol to fcgi.Serve on loopback: params split across records, stdin in 7-byte records, stdout (Date line removed), stderr and end-request records for ProcessEnv (REMOTE_USER, DOCUMENT_ROOT), a POST body, a handler's status and header, an empty response, a sniffed type, the mux's 404, no REQUEST_METHOD (500 and stderr), a 70000-byte body, two requests on a kept connection, FCGI_GET_VALUES, an unknown role, an abort closing the connection, four concurrent connections: ok, equal to Go (61.0s)"
       - "make sanitize RUN='TestStdDifferentialFCGI$': ok (177.5s); make tsan RUN='TestStdDifferentialFCGI$': ok (109.6s)"
       - "docs: 0069 decision 8 (T12 sentence), 0014 row, limitations, testing.md, README and gbc_vs_go (112 packages, 68%); make stdcov: fcgi 2/2, overall 1866/2763; full make check: coordinator, on merge"
+      - "after the rebase onto main 794d0c7e: go test ./stdlib/lower -run TestLoweredCurrent -count=1: ok (637.3s); go test ./stdlib/...: ok; go test ./internal/translate: ok (436.3s)"
   - id: T13
     description: "Wrap-up: fail fixtures for 0069's rejected examples, gocompat fixtures (netip/textproto/mail, multipart, httptest/httputil), sanitize and tsan over the new tests, make stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, README package list, docs/testing.md counts"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]
@@ -214,4 +217,13 @@ tasks:
       - "the fail fixtures match their diagnostics; gocompat fixtures run equal to Go"
       - "make sanitize and make tsan green for the new tests; make stdcov refreshed"
       - "docs updated (limitations, gbc_vs_go §10, README, testing counts)"
-    status: todo
+    status: done
+    owner: agent
+    since: 2026-12-06
+    evidence:
+      - "fail fixtures for 0069's rejected examples: testdata/fail/net_textproto.go (bufio reader used after textproto owns it) and testdata/fail/mime_multipart.go (buffer moved while the writer borrows it): TestFailFixtures/net_textproto, TestFailFixtures/mime_multipart: ok; testdata/translate/fail/proxy_hooks.go (a hook using its own field, a copy of a field): TestTranslateFail/proxy_hooks: ok (go test ./internal/translate: ok, 436.3s); a handler keeping the recorder or request is rejected as in 0050 (testdata/translate/fail/http_handler.go, unchanged)"
+      - "gocompat run fixtures testdata/run/net_text_extras (netip allow list, textproto MIME header, mail addresses/date/body), mime_multipart_form (an upload form written, read part by part and with ReadForm), http_test_proxy (httptest recorder, httptest backend behind an httputil reverse proxy with a wrapped Director and a counting ModifyResponse, DumpResponse, parallel clients): go test ./internal/driver -run 'TestRunFixtures/(net_text_extras|mime_multipart_form|http_test_proxy)$|TestGoCompat': ok (220.8s; goldens are go run's output)"
+      - "make sanitize RUN='TestRunFixtures/(net_text_extras|mime_multipart_form|http_test_proxy)$': ok (302.1s); make tsan RUN='TestRunFixtures/http_test_proxy$': ok (35.4s); the M75 differential tests each passed make sanitize (and make tsan for the concurrent ones) in their tasks"
+      - "make stdcov refreshed (112 packages, 1866/2763 functions, 68%); docs: limitations (httptrace, fcgi), gbc_vs_go §10 (112 packages, list), README (112, networking list), testing.md counts (testdata/run 224, testdata/fail 122/478)"
+      - "after the rebase: the 15 M75 differential tests (TestStdDifferential{CGI,CookieJar,FCGI,HTTPCookies,HTTPWire,HTTPLoopback,HTTPTest,HTTPTrace,HTTPUtil,HTTPUtilHooks,Mail,Multipart,Netip,SMTP,Textproto}): ok (114.2s)"
+      - "make gobyexample: ok (89.2s); go vet ./..., gofmt, genroadmap -check: ok; full make check: coordinator, on merge"

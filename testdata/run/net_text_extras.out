@@ -1,0 +1,14 @@
+skip: netip.ParsePrefix("bogus/99"): ParseAddr("bogus"): unable to parse IP
+10.1.2.3             allowed by 10.0.0.0/8
+192.168.2.1          denied
+::ffff:192.168.1.7   allowed by 192.168.1.0/24
+2001:db8::1          allowed by 2001:db8::/32
+fe80::1%eth0         denied
+300.1.1.1            bad address: ParseAddr("300.1.1.1"): IPv4 field has value >255
+2001:db8::1 8080 true 2001:db8::2
+[10.0.0.1 10.0.0.2 ::1]
+text/plain [a b] long line <nil>
+X-Forwarded-For hi
+Ann ann@example.com 2 Carl C 2006-01-02 22:04:05 +0000 UTC
+"Hello,\r\nBob.\r\n"
+mail: no angle-addr

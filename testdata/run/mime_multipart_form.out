@@ -1,0 +1,9 @@
+multipart/form-data; boundary=upload-boundary-42 521
+part title file="" type="" "Holiday photos"
+part tags file="" type="" "beach"
+part tags file="" type="" "sun"
+part file file="notes.txt" type="application/octet-stream" "line one\nline two\n"
+part meta file="" type="application/json" "{\"n\":1}"
+[Holiday photos] [beach sun] [{"n":1}]
+notes.txt 18 2
+true

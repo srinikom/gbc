@@ -1,0 +1,10 @@
+200 hello, unit (/greet)
+400 missing name text/plain; charset=utf-8
+"HTTP/1.1 200 OK"
+"Content-Length: 25"
+"Content-Type: text/plain; charset=utf-8"
+"X-Proxied: yes"
+"X-Seen-Via: proxy"
+""
+"hello, world (/api/greet)"
+proxied: 5
