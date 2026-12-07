@@ -1,10 +1,8 @@
 # Progress: M73-math-big
 
 ## Current State  (rewritten each session)
-- Plan approved 2026-12-06 under the human's delegation (0070, tasks T1-T6); the receiver-aliasing rule is the human's.
-- T1 done (receiver-aliasing copies, recvalias.go); T2 done (receiver-returning methods, temporary receivers, summary version 4).
-- Next: T3 (nat and Int). Prepared in scratch, not yet in the tree: Go 1.26.2's math/big with the stack allocating, Karatsuba in nats, prime.go's Ints owning their words, in-place arith helpers (arith_inplace.go), cacheBase10 rebuilt per conversion, threeOnce/floatZero/ratZero removed, fmt.Formatter/Scanner methods in a !gbc file, //gbc:recv own on nat methods returning nat.
-
+- T1, T2 done. T3 in progress (uncommitted in the worktree): Go 1.26.2's math/big in stdlib/gosrc/math/big with GBC (M73) edits (allocating stack, Karatsuba in nats, prime.go Ints owning words, arith_inplace.go helpers, cacheBase10 per conversion, no threeOnce/floatZero/ratZero, fmt.Formatter/Scanner in fmt_go.go (!gbc), //gbc:recv own on nat methods returning nat, alias/same false, pointer-identity tests removed, aliasing chains split); io.ByteScanner added to GBC io; translator: temporaries in if/switch/for init bound before the header (initHost), a receiver-returning call returned from a receiver-returning method whose result is written is written (resultWritten).
+- After the view helpers (natCmp, natNorm, natBitLen, ... over []Word): `go run ./stdlib/lower math/big` reports 74 errors (37 in nat/Int, the rest Float/Rat); earlier count ~90, classes: (1) read-only nat methods (cmp, bitLen, norm, isPow2, trailingZeroBits, bytes) called on views (sub-slices, view parameters) — plan: free functions over []Word at those call sites; (2) multi-result or nil-returning methods returning z (QuoRem, DivMod, Exp, ModInverse, ModSqrt, setFromScanner, scan) — need //gbc:result borrows(z) and nilable results; (3) `p = p.sqr(stk, p)`-style moves and `return z[:0]` of non-owned nats; (4) Float/Rat (T4): ErrNaN panic values, math.Frexp/Ldexp and strconv.AppendInt missing from GBC's stdlib, Rat.Num/Denom returning &x.a.
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): first-gate survey on main c63696e with Go's sources in stdlib/gosrc/math/big: 120 errors, all but 4 from `Int` being inferred a borrowing struct, caused only by Karatsuba wrapping sub-slices of `z` in `&Int{abs: ...}` (natmul.go) and prime.go's `&Int{abs: n}`; the other 4 are globals (floatZero/ratZero assertions, threeOnce) and natconv's cacheBase10 table.
 - 2026-12-06 (planning, delegated): `x := new(T).M()` with M returning its receiver fails today ("temporary value dropped while borrowed") and `p.f = p.f.M()` with a consuming M fails ("cannot move out of ... behind a reference"): 0070 decision 2 (bind temporary receivers) and decision 3 (`//gbc:take` in the library).
@@ -21,7 +19,7 @@
 - (none)
 
 ## Blockers
-- (none)
+- Open design point (not soundness; to decide in T3): `QuoRem(x, y, r) (*Int, *Int)` and `DivMod(x, y, m) (*Int, *Int)` return two pointers, one borrowing the receiver and one borrowing the parameter r/m. `//gbc:result borrows(z, r)` makes each result borrow both sources (two mut borrows of each), which the checker is expected to reject; per-result sources (`borrows(z), borrows(r)`) would need a directive extension. Next session: try borrows(z, r) first; if rejected, propose per-result sources in 0070 (a translator/directive change) rather than changing the API.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
@@ -33,3 +31,6 @@
 
 ### Session: 2026-12-06, implementation (T2)
 - T2: recvreturn.go, summary RecvResult/RecvBorrow (version 4), gocompat and translate-fail fixtures. TestLoweredCurrent (27 min) found tabwriter's unsupported Init inferred receiver-returning; fixed. T3 prep in scratch (see Current State).
+
+### Session: 2026-12-06, implementation (T3, in progress)
+- WIP commit: math/big sources with GBC (M73) edits in stdlib/gosrc/math/big (not yet in lower.Packages, not lowered); io.ByteScanner; translator initHost and resultWritten through returns; recv_return extended (if/switch init). go test ./internal/translate ok (243 s), TestLoweredCurrent ok (708 s), recv driver fixtures ok. Remaining errors: see Current State.

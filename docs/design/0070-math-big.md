@@ -308,3 +308,10 @@ z.Add(z, x)                // cannot borrow *z as shared because it is also borr
   recv_return.go` (gocompat), `testdata/translate/fail/
   recv_return_temp.go` (`append` argument, struct literal field);
   `TestRecvResultSummary`, `TestGBCRecvResult`.
+* T3 (in progress): temporaries in the init statement of an if, switch
+  or for statement are bound just before that statement (`initHost`:
+  the receiver is the header's first evaluation, so the order is Go's);
+  a receiver-returning call returned from a receiver-returning method
+  whose result is written is written too (`resultWritten`), so
+  `return z.norm()` keeps `mut`. GBC's `io` gains `ByteScanner`
+  (`ReadByte`, `UnreadByte`, both mutating) for math/big's scanners.

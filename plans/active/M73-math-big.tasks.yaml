@@ -41,7 +41,9 @@ tasks:
       - "go run ./stdlib/lower math/big succeeds; TestLoweredCurrent (math/big) passes; every change marked GBC (M73)"
       - "TestStdDifferentialBigInt: arithmetic (Add, Sub, Mul, Quo/Rem, Div/Mod, QuoRem, DivMod), aliased forms, Exp (with and without modulus), GCD (with x, y), ModInverse, ModSqrt, Sqrt, ProbablyPrime, Binomial, MulRange, bit operations (Lsh, Rsh, And, Or, Xor, Not, AndNot, Bit, SetBit, BitLen, TrailingZeroBits), Cmp/CmpAbs, Int64/Uint64/IsInt64, String/Text/Append for bases 2..62, SetString with prefixes and underscores, Bytes/SetBytes/FillBytes, MarshalText/JSON round trips, operands up to several thousand bits (Karatsuba): output equal to go run's"
       - "make sanitize for the new test"
-    status: todo
+    status: in_progress
+    owner: agent
+    since: 2026-12-06
   - id: T4
     description: "math/big Rat and Float: rat, ratconv, ratmarsh, float, floatconv, floatmarsh, ftoa, decimal, sqrt, accuracy/rounding strings lowered with GBC (M73) edits"
     deps: [T3]

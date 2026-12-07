@@ -265,6 +265,16 @@ func (t *translator) genTempRecv(n ast.Node) {
 		if !ok {
 			return
 		}
+		if host := t.initHost(s); host != nil {
+			// if x := new(T).M(); ...: R is the header's first effect,
+			// so it is bound just before the header statement
+			if r, tmp := t.chainTemp(call); tmp {
+				t.edFor(host).hoistAt(t.off(host.Pos()), keyHoist, t.off(r.Pos()), t.off(r.End()), t.recvTempName())
+			} else if s.Tok == token.DEFINE {
+				t.hiddenTempAt(host, call)
+			}
+			return
+		}
 		if len(s.Lhs) == 1 && (s.Tok == token.DEFINE || s.Tok == token.ASSIGN) && !isBlank(s.Lhs[0]) {
 			if _, isID := s.Lhs[0].(*ast.Ident); s.Tok == token.ASSIGN && !t.isPath(s.Lhs[0]) || s.Tok == token.DEFINE && !isID {
 				return
@@ -365,6 +375,46 @@ func (t *translator) bindTempVia(stmt ast.Stmt, r ast.Expr) {
 // hiddenTemp: x, ok := R.M(...) with M's first result borrowing its
 // temporary receiver R becomes gbcRecvN := R; x, ok := gbcRecvN.M(...).
 func (t *translator) hiddenTemp(stmt ast.Stmt, call *ast.CallExpr) {
+	t.hiddenTempAt(stmt, call)
+}
+
+// initHost: s is the init statement of an if, switch or for statement
+// that is itself in a block or case clause (not an else-if); it returns
+// that statement, before which the init's temporary receiver is bound
+// (the receiver is the header's first evaluation).
+func (t *translator) initHost(s ast.Stmt) ast.Stmt {
+	var host ast.Stmt
+	switch h := t.parent[s].(type) {
+	case *ast.IfStmt:
+		if h.Init == s {
+			host = h
+		}
+	case *ast.SwitchStmt:
+		if h.Init == s {
+			host = h
+		}
+	case *ast.TypeSwitchStmt:
+		if h.Init == s {
+			host = h
+		}
+	case *ast.ForStmt:
+		if h.Init == s {
+			host = h
+		}
+	}
+	if host == nil {
+		return nil
+	}
+	switch t.parent[host].(type) {
+	case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
+		return host
+	}
+	return nil
+}
+
+// hiddenTempAt binds call's temporary receiver to a hidden variable
+// declared before stmt.
+func (t *translator) hiddenTempAt(stmt ast.Stmt, call *ast.CallExpr) {
 	se, ok := unparen(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return

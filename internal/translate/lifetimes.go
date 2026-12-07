@@ -1222,6 +1222,20 @@ func (t *translator) resultWritten(fn *types.Func, i int) bool {
 						written = true
 					}
 				}
+				// return z.norm() in a receiver-returning method whose
+				// result is written: so is this one (the same receiver)
+				if ret, ok := t.parent[call].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+					if g := t.enclosingFuncObj(ret); g != nil && g != fn && t.recvReturns[g] && !t.recvWriting[g] {
+						if t.recvWriting == nil {
+							t.recvWriting = map[*types.Func]bool{}
+						}
+						t.recvWriting[g] = true
+						if t.resultWritten(g, 0) {
+							written = true
+						}
+						delete(t.recvWriting, g)
+					}
+				}
 			}
 			as, ok := n.(*ast.AssignStmt)
 			if !ok || len(as.Rhs) != 1 || i >= len(as.Lhs) {

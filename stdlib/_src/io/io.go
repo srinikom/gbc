@@ -64,6 +64,14 @@ type ByteReader interface {
 	ReadByte(mut) (byte, error)
 }
 
+// ByteScanner adds UnreadByte to ByteReader (bufio.Reader,
+// bytes.Reader, strings.Reader; M73 for math/big's scanners).
+type ByteScanner interface {
+	ByteReader
+	//gbc:mut
+	UnreadByte(mut) error
+}
+
 // ReaderAt reads len(p) bytes into p starting at offset off in the
 // underlying input source (bytes.Reader, os.File; M71 for archive/zip).
 // When it returns n < len(p), it returns a non-nil error.

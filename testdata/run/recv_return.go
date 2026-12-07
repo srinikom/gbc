@@ -93,6 +93,17 @@ func main() {
 	g, ok := new(Int).SetString("42")
 	fmt.Println(a, b, c, d, e, f, g, ok)
 	fmt.Println(new(Int).Add(a, b))
+	// temporaries in header init statements, bound before the header
+	if s := new(Int).Add(a, b); s.String() != "" {
+		fmt.Println("if", s)
+	}
+	switch n := new(Int).Neg(a); n.String() {
+	case "-3":
+		fmt.Println("switch", n)
+	}
+	if p, ok := new(Int).SetString("x"); !ok {
+		fmt.Println("parse", p.neg, len(p.abs), ok)
+	}
 	var h Holder
 	h.v = new(Int).SetInt64(9)
 	var w *Int = new(Int).Set(h.v)

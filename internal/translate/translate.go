@@ -528,6 +528,7 @@ type translator struct {
 	lifeParamNames   map[*types.Var]string              // their lifetime when the struct names several (//gbc:borrows k v)
 	fieldLifes       map[*types.TypeName]map[int]string // //gbc:lifetime on borrowing fields (borrowsdir.go)
 	recvReturns      map[*types.Func]bool               // receiver-returning methods (recvreturn.go)
+	recvWriting      map[*types.Func]bool               // resultWritten's receiver-returning callers in progress
 	refFuncs         map[*types.Func]*refFunc
 	resultDirs       map[*ast.FuncDecl]map[*types.Var]bool // //gbc:result borrows(x, ...): the sources (resultborrows.go)
 	idxFuncs         map[*types.Func]*idxFunc

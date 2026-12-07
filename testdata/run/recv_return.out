@@ -1,3 +1,6 @@
 3 4 7 -10 4 10 42 true
 7
+if 7
+switch -3
+parse false 0 false
 9 18 7 -6
