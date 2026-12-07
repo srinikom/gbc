@@ -1065,13 +1065,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   `rr.Flushed` right after a `Write` or `Flush` without one of those
   calls shows the earlier value); `Result` returns a new `Response`
   each call; `NewRequest` with `http.NoBody` is recognized by its type
-  name. `net/http/httputil` (M75 T8): `ReverseProxy` has no `Rewrite`,
-  `Director`, `ModifyResponse` or `ErrorHandler` (an owning closure in
-  a field cannot be called from the shared `Handler`; decision needed,
-  docs/design/0069-net-extras.md decision 7): it forwards to the target
-  of `NewSingleHostReverseProxy` (a `ReverseProxy{}` answers 502 as
-  Go's does without a `Director`), logs errors with `log.Printf` and
-  answers 502; the response body is read whole before it is written
+  name. `net/http/httputil` (M75 T8): `ReverseProxy`'s `Rewrite`,
+  `Director`, `ModifyResponse` and `ErrorHandler` are lock-guarded
+  closures (docs/design/0069-net-extras.md decision 7, amended
+  2026-12-06): the calls of one field are serialized by its lock, so a
+  slow `Director` serializes all proxying through that proxy; a hook
+  that uses its own field is rejected by the translator, and one that
+  reaches it another way (a helper calling `p.Director`) deadlocks; a
+  copy of a field is rejected except Go's wrap pattern (`orig :=
+  p.Director` followed by an assignment of `p.Director` in the same
+  function), which moves the old closure out (the field is nil until
+  reassigned); a named function assigned to `Director`, `Rewrite`,
+  `ModifyResponse` or `ErrorHandler` is rejected where its parameters
+  keep Go's owned modes (use a function literal); no `ErrorLog` field.
+  Without `ErrorHandler`, errors are logged with `log.Printf` and
+  answered 502; a `Rewrite` that sets `Out` to nil is answered as an
+  error (Go panics); the response body is read whole before it is written
   (`FlushInterval` is ignored, `BufferPool` unused), protocol upgrades
   are answered 502, there is no connection reuse to the backend and no
   cancellation when the client goes away; `X-Forwarded-Proto` is always
@@ -1091,7 +1100,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Request` reads `CONTENT_LENGTH` bytes of stdin into memory; `Serve`
   writes the response unbuffered and does not add the sniffed
   `Content-Type` to the handler's header map; `HTTPS=on` only makes
-  the URL `https` (no TLS state).
+  the URL `https` (no TLS state). `net/http/httptrace` (M75 T10): the
+  hooks are lock-guarded closures, as `ReverseProxy`'s fields (the
+  calls of one hook are serialized; a hook using its own field is
+  rejected); GBC's client calls `GetConn`, `ConnectStart`,
+  `ConnectDone`, `GotConn`, `WroteHeaders`, `WroteRequest` (both after
+  the whole request is written) and `GotFirstResponseByte`, never
+  `PutIdleConn`, `DNSStart`/`DNSDone` (no resolver hooks),
+  `Got100Continue`, `Got1xxResponse`, `Wait100Continue`,
+  `WroteHeaderField` or `TLSHandshakeStart`; there is no
+  `TLSHandshakeDone` field (no `crypto/tls`); `GotConnInfo.Conn` is a
+  snapshot of the connection's addresses (reading, writing or closing
+  it fails), `Reused` and `WasIdle` are always false; an error passed
+  to a hook (and, in a composed trace, to the older hook) is a copy
+  with the same message (`errors.Is` against the client's error fails);
+  `ContextClientTrace` is unsupported (the trace stays in the context;
+  GBC code can use `VisitClientTrace`).
   `mime/multipart` (M75 T4): `NextPart` and `NextRawPart` read the
   whole part when they are called (one part in memory at a time; Go
   streams it); `ReadForm` keeps file parts in memory whatever

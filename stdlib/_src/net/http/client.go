@@ -176,19 +176,32 @@ func (req ref[Request]) send() (*Response, error) {
 	if req.URL.Port() == "" {
 		addr = strings.TrimSuffix(&addr, &":") + ":80"
 	}
+	// httptrace hooks of the request's context (M75 T10, trace_gbc.go)
+	traceGetConn(req, &addr)
+	traceConnectStart(req, &"tcp", &addr)
 	conn, err := net.Dial(&"tcp", &addr)
+	traceConnectDone(req, &"tcp", &addr, &err)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { conn.Close() }()
-	if _, err := conn.Write(req.wireBytes()[:]); err != nil {
-		return nil, err
+	traceGotConn(req, &conn)
+	_, werr := conn.Write(req.wireBytes()[:])
+	traceWroteHeaders(req)
+	traceWroteRequest(req, &werr)
+	if werr != nil {
+		return nil, werr
 	}
 	var cr connReader
+	first := true
 	return readResponse(mut(cr), func(n int) ([]byte, error) {
 		p := make([]byte, n)
 		k, err := conn.Read(mut(p[:]))
 		p = p[:k]
+		if first && k > 0 {
+			first = false
+			traceGotFirstResponseByte(req)
+		}
 		return p, err
 	}, &req.Method)
 }

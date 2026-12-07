@@ -18,7 +18,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // A ProxyRequest contains a request to be rewritten by a [ReverseProxy].
@@ -89,38 +88,6 @@ func (r mut[ProxyRequest]) SetXForwarded() {
 	r.Out.Header.Set(&"X-Forwarded-Proto", &"http")
 }
 
-// ReverseProxy is an HTTP Handler that takes an incoming request and
-// sends it to another server, proxying the response back to the
-// client.
-//
-// GBC: a ReverseProxy forwards to the target of
-// [NewSingleHostReverseProxy]; Go's Rewrite, Director, ModifyResponse
-// and ErrorHandler function fields are not provided (an owning closure
-// stored in a field is called exclusively, and a Handler is shared by
-// the connections; docs/limitations.md). Errors are logged with
-// log.Printf and answered with 502 Bad Gateway. The response body is
-// read whole before it is written (FlushInterval is ignored), and
-// protocol upgrades are answered with 502.
-type ReverseProxy struct {
-	// The transport used to perform proxy requests.
-	// If nil, http.DefaultTransport is used.
-	Transport http.RoundTripper
-
-	// FlushInterval specifies the flush interval
-	// to flush to the client while copying the
-	// response body. GBC: ignored (the body is buffered).
-	FlushInterval time.Duration
-
-	// BufferPool optionally specifies a buffer pool to
-	// get byte slices for use by io.CopyBuffer when
-	// copying HTTP response bodies. GBC: not used.
-	BufferPool BufferPool
-
-	// target is NewSingleHostReverseProxy's target (Go keeps it in the
-	// Director closure).
-	target *url.URL
-}
-
 // A BufferPool is an interface for getting and returning temporary
 // byte slices for use by [io.CopyBuffer].
 type BufferPool interface {
@@ -160,16 +127,6 @@ func joinURLPath(a ref[url.URL], b ref[url.URL]) (path, rawpath string) {
 		return a.Path + "/" + b.Path, apath + "/" + bpath
 	}
 	return a.Path + b.Path, apath + bpath
-}
-
-// NewSingleHostReverseProxy returns a new [ReverseProxy] that routes
-// URLs to the scheme, host, and base path provided in target. If the
-// target's path is "/base" and the incoming request was for "/dir",
-// the target request will be for /base/dir.
-//
-// NewSingleHostReverseProxy does not rewrite the Host header.
-func NewSingleHostReverseProxy(target *url.URL) *ReverseProxy {
-	return &ReverseProxy{target: target}
 }
 
 //gbc:param req=mut target=ref
@@ -252,129 +209,18 @@ func isPrint(s ref[string]) bool {
 	return true
 }
 
-func (p ref[ReverseProxy]) ServeHTTP(rw mut[http.ResponseWriter], req mut[http.Request]) {
-	contentLength := req.ContentLength
-	outreq := req.Clone(req.Context())
-	if contentLength == 0 {
-		outreq.Body = nil // Issue 16036: nil Body for http.Transport retries
-	}
-	if outreq.Header == nil {
-		outreq.Header = make(http.Header) // Issue 33142: historical behavior was to always allocate
-	}
-
-	if p.target == nil {
-		proxyError(rw, errors.New("ReverseProxy must have exactly one of Director or Rewrite set"))
-		return
-	}
-	rewriteRequestURL(mut(*outreq), &*p.target)
-	if outreq.Form != nil {
-		outreq.URL.RawQuery = cleanQueryParams(&outreq.URL.RawQuery)
-	}
-	outreq.Close = false
-
-	reqUpType := upgradeType(&outreq.Header)
-	if !isPrint(&reqUpType) {
-		proxyError(rw, errors.New("client tried to switch to invalid protocol "+strconv.Quote(&reqUpType)))
-		return
-	}
-	removeHopByHopHeaders(mut(outreq.Header))
-
-	// Issue 21096: tell backend applications that care about trailer support
-	// that we support trailers. (We do, but we don't go out of our way to
-	// advertise that unless the incoming client request thought it was worth
-	// mentioning.) Note that we look at req.Header, not outreq.Header, since
-	// the latter has passed through removeHopByHopHeaders.
-	if headerValuesContainsToken(req.Header.Values(&"Te")[:], &"trailers") {
-		outreq.Header.Set(&"Te", &"trailers")
-	}
-
-	// After stripping all the hop-by-hop connection headers above, add back any
-	// necessary for protocol upgrades, such as for websockets.
-	if reqUpType != "" {
-		outreq.Header.Set(&"Connection", &"Upgrade")
-		outreq.Header.Set(&"Upgrade", &reqUpType)
-	}
-
-	if clientIP, _, err := net.SplitHostPort(&req.RemoteAddr); err == nil {
-		// If we aren't the first proxy retain prior
-		// X-Forwarded-For information as a comma+space
-		// separated list and fold multiple headers into one.
-		prior, ok := &outreq.Header["X-Forwarded-For"]
-		omit := ok && (*prior) == nil // Issue 38079: nil now means don't populate the header
-		if len(prior) > 0 {
-			clientIP = strings.Join((*prior)[:], &", ") + ", " + clientIP
-		}
-		if !omit {
-			outreq.Header.Set(&"X-Forwarded-For", &clientIP)
-		}
-	}
-
-	if _, ok := outreq.Header["User-Agent"]; !ok {
-		// If the outbound request doesn't have a User-Agent header set,
-		// don't send the default Go HTTP client User-Agent.
-		outreq.Header.Set(&"User-Agent", &"")
-	}
-
-	var res *http.Response
-	var err error
-	if p.Transport != nil {
-		res, err = p.Transport.RoundTrip(&*outreq)
-	} else {
-		res, err = http.DefaultTransport.RoundTrip(&*outreq)
-	}
-	if err != nil {
-		proxyError(rw, err)
-		return
-	}
-
-	if res.StatusCode == http.StatusSwitchingProtocols {
-		res.Body.Close()
-		proxyError(rw, errors.New("protocol upgrades are not supported"))
-		return
-	}
-
-	removeHopByHopHeaders(mut(res.Header))
-
-	addHeader(rw, &res.Header)
-
-	// The "Trailer" header isn't included in the Transport's response,
-	// at least for *http.Transport. Build it up from Trailer.
-	announcedTrailers := len(res.Trailer)
-	if announcedTrailers > 0 {
-		trailerKeys := make([]string, 0, len(res.Trailer))
-		for k := range res.Trailer {
-			trailerKeys = append(trailerKeys, clone(*k))
-		}
-		sort.Strings(mut(trailerKeys[:]))
-		_t3 := strings.Join(trailerKeys[:], &", ")
-		rw.Header().Add(&"Trailer", &_t3)
-	}
-
-	rw.WriteHeader(res.StatusCode)
-
-	body, err := io.ReadAll(&res.Body)
-	res.Body.Close()
-	if err != nil {
-		log.Printf(&"httputil: ReverseProxy read error during body copy: %v", err)
-		return
-	}
-	rw.Write(body[:])
-
-	addHeader(rw, &res.Trailer)
-}
-
 // removeHopByHopHeaders removes hop-by-hop headers.
 //
 //gbc:param h=mut
 func removeHopByHopHeaders(h mut[http.Header]) {
 	// RFC 7230, section 6.1: Remove headers listed in the "Connection" header.
 	var names []string
-	_t4 := h.Values(&"Connection")
-	for _i7 := range _t4 {
-		f := &_t4[_i7]
-		_t5 := strings.Split(f, &",")
-		for _i8 := range _t5 {
-			sf := clone(_t5[_i8])
+	_t3 := h.Values(&"Connection")
+	for _i7 := range _t3 {
+		f := &_t3[_i7]
+		_t4 := strings.Split(f, &",")
+		for _i8 := range _t4 {
+			sf := clone(_t4[_i8])
 			if sf = strings.Trim(&sf, &" \t"); sf != "" {
 				names = append(names, sf)
 			}
@@ -430,4 +276,137 @@ func ishex(c byte) bool {
 		return true
 	}
 	return false
+}
+
+// The ReverseProxy type, NewSingleHostReverseProxy and ServeHTTP are GBC
+// syntax (reverseproxy_gbc.go): the function fields are lock-guarded
+// closures. The steps of ServeHTTP that do not call them are here.
+
+// newOutRequest is the outbound copy of req (the body moves to it).
+//
+//gbc:param req=mut
+func newOutRequest(req mut[http.Request]) *http.Request {
+	contentLength := req.ContentLength
+	outreq := req.Clone(req.Context())
+	if contentLength == 0 {
+		outreq.Body = nil // Issue 16036: nil Body for http.Transport retries
+	}
+	if outreq.Header == nil {
+		outreq.Header = make(http.Header) // Issue 33142: historical behavior was to always allocate
+	}
+	return outreq
+}
+
+// prepareOutRequest is ServeHTTP's work between the Director and the
+// Rewrite hook: hop-by-hop headers removed, Te and upgrade headers
+// restored; for a Rewrite proxy, the forwarding headers removed and the
+// query cleaned.
+//
+//gbc:param req=ref outreq=mut
+func prepareOutRequest(req ref[http.Request], outreq mut[http.Request], director bool) error {
+	if director && outreq.Form != nil {
+		outreq.URL.RawQuery = cleanQueryParams(&outreq.URL.RawQuery)
+	}
+	outreq.Close = false
+
+	reqUpType := upgradeType(&outreq.Header)
+	if !isPrint(&reqUpType) {
+		return errors.New("client tried to switch to invalid protocol " + strconv.Quote(&reqUpType))
+	}
+	removeHopByHopHeaders(mut(outreq.Header))
+
+	// Issue 21096: tell backend applications that care about trailer support
+	// that we support trailers. (We do, but we don't go out of our way to
+	// advertise that unless the incoming client request thought it was worth
+	// mentioning.) Note that we look at req.Header, not outreq.Header, since
+	// the latter has passed through removeHopByHopHeaders.
+	if headerValuesContainsToken(req.Header.Values(&"Te")[:], &"trailers") {
+		outreq.Header.Set(&"Te", &"trailers")
+	}
+
+	// After stripping all the hop-by-hop connection headers above, add back any
+	// necessary for protocol upgrades, such as for websockets.
+	if reqUpType != "" {
+		outreq.Header.Set(&"Connection", &"Upgrade")
+		outreq.Header.Set(&"Upgrade", &reqUpType)
+	}
+
+	if !director {
+		// Strip client-provided forwarding headers.
+		// The Rewrite func may use SetXForwarded to set new values
+		// for these or copy the previous values from the inbound request.
+		outreq.Header.Del(&"Forwarded")
+		outreq.Header.Del(&"X-Forwarded-For")
+		outreq.Header.Del(&"X-Forwarded-Host")
+		outreq.Header.Del(&"X-Forwarded-Proto")
+
+		// Remove unparsable query parameters from the outbound request.
+		outreq.URL.RawQuery = cleanQueryParams(&outreq.URL.RawQuery)
+	}
+	return nil
+}
+
+// setForwardedFor appends the client's address to X-Forwarded-For (a
+// Director proxy).
+//
+//gbc:param req=ref outreq=mut
+func setForwardedFor(req ref[http.Request], outreq mut[http.Request]) {
+	if clientIP, _, err := net.SplitHostPort(&req.RemoteAddr); err == nil {
+		// If we aren't the first proxy retain prior
+		// X-Forwarded-For information as a comma+space
+		// separated list and fold multiple headers into one.
+		prior, ok := &outreq.Header["X-Forwarded-For"]
+		omit := ok && (*prior) == nil // Issue 38079: nil now means don't populate the header
+		if len(prior) > 0 {
+			clientIP = strings.Join((*prior)[:], &", ") + ", " + clientIP
+		}
+		if !omit {
+			outreq.Header.Set(&"X-Forwarded-For", &clientIP)
+		}
+	}
+}
+
+// finishOutRequest sets an empty User-Agent unless the request has one:
+// the backend does not see Go's default.
+//
+//gbc:param outreq=mut
+func finishOutRequest(outreq mut[http.Request]) {
+	if _, ok := outreq.Header["User-Agent"]; !ok {
+		// If the outbound request doesn't have a User-Agent header set,
+		// don't send the default Go HTTP client User-Agent.
+		outreq.Header.Set(&"User-Agent", &"")
+	}
+}
+
+// writeResponse writes res to rw: the header, the announced trailers,
+// the status, the body read whole and the trailers.
+//
+//gbc:param rw=mut res=mut
+func writeResponse(rw mut[http.ResponseWriter], res mut[http.Response]) {
+	addHeader(rw, &res.Header)
+
+	// The "Trailer" header isn't included in the Transport's response,
+	// at least for *http.Transport. Build it up from Trailer.
+	announcedTrailers := len(res.Trailer)
+	if announcedTrailers > 0 {
+		trailerKeys := make([]string, 0, len(res.Trailer))
+		for k := range res.Trailer {
+			trailerKeys = append(trailerKeys, clone(*k))
+		}
+		sort.Strings(mut(trailerKeys[:]))
+		_t5 := strings.Join(trailerKeys[:], &", ")
+		rw.Header().Add(&"Trailer", &_t5)
+	}
+
+	rw.WriteHeader(res.StatusCode)
+
+	body, err := io.ReadAll(&res.Body)
+	res.Body.Close()
+	if err != nil {
+		log.Printf(&"httputil: ReverseProxy read error during body copy: %v", err)
+		return
+	}
+	rw.Write(body[:])
+
+	addHeader(rw, &res.Trailer)
 }

@@ -813,7 +813,7 @@ read is lent, a result is owned).
 * Results are always owned copies; there are no zero-copy substrings.
 * `bufio.NewScanner(f)` borrows `f`, so the file must outlive the
   scanner.
-* Packages: 110 of Go's 176 public packages, each a subset; about 67% of
+* Packages: 111 of Go's 176 public packages, each a subset; about 67% of
   the functions and methods of the packages GBC lowers (not counting
   `syscall`). The per-package table, the missing functions and the
   missing packages (`math/big`, public-key `crypto` and `crypto/tls`, `database/sql`, `html/template`,
@@ -899,8 +899,9 @@ read is lent, a result is owned).
 * Networking extras (M75, [0069](design/0069-net-extras.md)):
   `net/netip`, `net/textproto`, `net/mail`, `net/smtp`,
   `mime/multipart`, `net/http/httptest`, `net/http/httputil`
-  (a `ReverseProxy` without function fields), `net/http/cookiejar` and
-  `net/http/cgi`, from Go's source with Go's values and errors.
+  (`ReverseProxy`'s function fields are lock-guarded closures: calls of one field are serialized), `net/http/cookiejar`,
+  `net/http/httptrace` (hooks as lock-guarded closures; the client
+  calls seven of them) and `net/http/cgi`, from Go's source with Go's values and errors.
   Differences:
   `textproto.NewReader`/`NewWriter` take the `bufio` value you pass
   (using it afterwards is "use of moved value"); `multipart.NewReader`

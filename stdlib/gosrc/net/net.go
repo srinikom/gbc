@@ -240,6 +240,31 @@ func (a *TCPAddr) String() string {
 	return JoinHostPort(ip, itoa(a.Port))
 }
 
+// IPAddr represents the address of an IP end point (M75 T10:
+// httptrace.DNSDoneInfo's addresses).
+type IPAddr struct {
+	IP   IP
+	Zone string // IPv6 scoped addressing zone
+}
+
+// Network returns the address's network name, "ip".
+func (a *IPAddr) Network() string { return "ip" }
+
+// String returns the address's IP, with "%zone" when it has one.
+func (a *IPAddr) String() string {
+	if a == nil {
+		return "<nil>"
+	}
+	ip := ""
+	if len(a.IP) != 0 {
+		ip = a.IP.String()
+	}
+	if a.Zone != "" {
+		return ip + "%" + a.Zone
+	}
+	return ip
+}
+
 // AddrPort-free copy of a.
 func (a *TCPAddr) dup() *TCPAddr {
 	var ip IP

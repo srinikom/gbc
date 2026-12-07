@@ -2,13 +2,10 @@
 
 ## Current State  (rewritten each session)
 Planned and approved 2026-12-06 under the human's delegation (design
-docs/design/0069-net-extras.md). T1 (net/netip), T2 (net/textproto), T3
-(net/mail), T4 (mime/multipart), T5 (textproto.Conn, net/smtp) and T6
-(net/http additions, 0050 amendment), T7 (net/http/httptest) and T8
-(net/http/httputil, without ReverseProxy's function fields: decision
-needed below) and T9 (net/http/cookiejar) done; T10 (httptrace) is
-blocked on the same decision (Blockers); T11 (net/http/cgi) done; T12
-(fcgi) next.
+docs/design/0069-net-extras.md). T1-T11 done: T8's function fields and
+T10 (httptrace) landed after the plan change of 2026-12-06 (option b:
+lock-guarded closure fields declared by the library, the translator
+wraps Go programs' uses). T12 (fcgi) next, then T13 (wrap-up).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-06 (planning, delegated): netip.Addr keeps a family tag and the zone as an owned string instead of unique.Handle; comparisons by value.
@@ -45,16 +42,20 @@ blocked on the same decision (Blockers); T11 (net/http/cgi) done; T12
 
 - 2026-12-06 (T11): cgi.Handler buffers the child's output (Cmd.Output) and builds the command with exec.Command (an exec.Cmd literal is not ready to run in GBC: bug below); no Logger or Stderr fields; the child's Serve writes unbuffered through a GBC-syntax response writer.
 
+- 2026-12-06 (T8/T10, plan change option b): the library declares ReverseProxy's Rewrite/Director/ModifyResponse/ErrorHandler and ClientTrace's hooks as mutex[*func(...)]; the translator's table (internal/translate/lockedfuncs.go, checked against the library by TestStdLockedFuncs) wraps assignments (mutex(&func...)), calls ((*p.F.Lock())(...)), nil comparisons and the wrap pattern orig := p.F; p.F = func(...){ orig(...) } (orig := take(*p.F.Lock())); other copies are rejected; a use of the field inside its own closure is rejected as a deadlock (cheap syntactic check); captures follow the existing owning-closure rules.
+- 2026-12-06 (T8): Rewrite setting ProxyRequest.Out to nil is an error answered by ErrorHandler (Go would panic); ServeHTTP's Go logic is split into helpers (newOutRequest, prepareOutRequest, setForwardedFor, finishOutRequest, writeResponse) called from GBC-syntax ServeHTTP.
+- 2026-12-06 (T10): ContextClientTrace is unsupported (it returns a pointer into the context); VisitClientTrace(ctx, f) is a GBC-only export used by net/http and by composition; errors passed to hooks are errors.New copies of the message; GotConnInfo.Conn is a snapshot of the addresses (I/O fails); net gains IPAddr (DNSDoneInfo.Addrs).
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - 2026-12-06 (T6): when a standard package is added, grep testdata for `cannot find package \"<path>\"`: fixtures use not-yet-provided packages as examples of missing imports (T5 broke testdata/gbcsyntax/fail/unsupported.go this way). Better as a test: fail fixtures should name a package that can never exist.
 
 ## Plan change requests
 - 2026-12-06 (T1): the plan's Decided section says netip stores the zone as an owned string; T1 interns zones instead (Decisions above, 0069 decision 1 updated). Request: update the plan text to match.
 - 2026-12-06 (T2): T2's description and acceptance list Writer.DotWriter; it is not provided (a struct cannot hold a reference to a borrowing struct). Request: drop DotWriter from T2, or approve a GBC-only alternative (for example Writer.WriteDot(b []byte) error) as a later task.
-- 2026-12-06 (T8): decision needed (not soundness): ReverseProxy's Rewrite, Director, ModifyResponse and ErrorHandler (T8 description and acceptance) and httptrace's ClientTrace hooks are owning closures stored in fields and called from shared code (a Handler, a context). Options: (a) thread-safe owning closures (`*func(sync, ...)`, 0048's unresolved question); (b) a translator rule that wraps a closure assigned to such a std field in a mutex (`mutex[*func(...)]`, calls serialized, as HandleFunc's routes are). Request: choose, and move the fields to a follow-up task; T8 ships without them.
+- 2026-12-06 (T8): resolved 2026-12-06 (option b, approved under the human's delegation by the coordinator; plan "Plan changes" row): decision needed (not soundness): ReverseProxy's Rewrite, Director, ModifyResponse and ErrorHandler (T8 description and acceptance) and httptrace's ClientTrace hooks are owning closures stored in fields and called from shared code (a Handler, a context). Options: (a) thread-safe owning closures (`*func(sync, ...)`, 0048's unresolved question); (b) a translator rule that wraps a closure assigned to such a std field in a mutex (`mutex[*func(...)]`, calls serialized, as HandleFunc's routes are). Request: choose, and move the fields to a follow-up task; T8 ships without them.
 
 ## Blockers
-- 2026-12-06 (T10, not started): httptrace's ClientTrace hooks are owning closures in a struct that WithClientTrace stores in a context; the client would call them through the shared context (a Context is Send+Sync and shared), which needs exclusive access to an owning closure (0004, 0048 decision 3e). Same decision as the ReverseProxy request under Plan change requests (thread-safe owning closures, or locked closure fields). T10 stays todo; T11 and T12 do not depend on it, T13 does.
+- resolved 2026-12-06 (option b; T10 done): 2026-12-06 (T10, not started): httptrace's ClientTrace hooks are owning closures in a struct that WithClientTrace stores in a context; the client would call them through the shared context (a Context is Send+Sync and shared), which needs exclusive access to an owning closure (0004, 0048 decision 3e). Same decision as the ReverseProxy request under Plan change requests (thread-safe owning closures, or locked closure fields). T10 stays todo; T11 and T12 do not depend on it, T13 does.
 
 ## Log
 - 2026-12-06 (planning, delegated): plan, tasks and design 0069 written; plan moved to plans/active.
@@ -68,3 +69,4 @@ blocked on the same decision (Blockers); T11 (net/http/cgi) done; T12
 - 2026-12-06 (T8): net/http/httputil lowered from Go's source (dumps, chunked reader/writer, ProxyRequest, ReverseProxy without function fields); differential test equal to Go's, sanitize and tsan. Found: GBC's client does not validate header values (Go's Transport rejects a newline); httputil checks them for DumpRequestOut only.
 - 2026-12-06 (T9): net/http/cookiejar lowered from Go's source; differential test equal to Go's (jar cases and a loopback client with concurrent requests), sanitize and tsan.
 - 2026-12-06 (T11): net/http/cgi lowered from Go's source (child and host); differential test equal to Go's, sanitize. Bug found, not fixed (os/exec, outside this plan): an `&exec.Cmd{...}` literal panics at Start/Output with a nil dereference (its stdinW/stdoutR/stderrR/pipeFd are 0 instead of Command's -1).
+- 2026-12-06 (T8 rest, T10): plan change option b implemented: locked closure fields for ReverseProxy and httptrace.ClientTrace, translator table and rewrites, proxy_hooks fail fixture, TestStdDifferentialHTTPUtilHooks and TestStdDifferentialHTTPTrace equal to Go, sanitize/tsan ok; committed together (the table and the fail fixture cover both packages).

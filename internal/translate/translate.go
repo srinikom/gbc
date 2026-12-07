@@ -350,6 +350,7 @@ type translator struct {
 	funcAliases         map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
 	heapLocals          map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
 	litModes            map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
+	lockedLocals        map[*types.Var][]mode     // locals taken out of lock-guarded closure fields (lockedfuncs.go)
 	// named functions passed as library callbacks: adapter literals with
 	// these parameter modes (callbacks.go)
 	funcAdapters map[*ast.Ident][]mode

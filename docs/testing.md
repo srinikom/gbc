@@ -662,6 +662,16 @@ README.md §Testing and `make help`. Fixture conventions:
   `X-Forwarded-For`, hop-by-hop headers removed both ways, `Te:
   trailers`, a body, four concurrent clients, a dead backend and an
   empty `ReverseProxy` answered 502).
+  `TestStdDifferentialHTTPUtilHooks` (T8, the function fields as
+  lock-guarded closures, `stdlib_godiff_httputilhooks_test.go`): a
+  `Director` wrapping `NewSingleHostReverseProxy`'s, `ModifyResponse`
+  changing the response and failing into `ErrorHandler`, four
+  concurrent clients through the hooks, a `Rewrite` proxy
+  (`SetURL`, `SetXForwarded`, forwarding headers stripped), both hooks
+  set, `ErrorHandler` for a dead backend; `TestStdLockedFuncs`
+  (`internal/translate`): the translator's table of lock-guarded
+  closure fields agrees with the library; `translate/fail/proxy_hooks.go`:
+  a hook using its own field, a copy of a field.
   `TestStdDifferentialCookieJar` (T9, `stdlib_godiff_cookiejar_test.go`):
   cases after Go's jar tests with its test public suffix list (host-only
   and domain cookies, illegal and malformed domains, public suffixes, a
@@ -678,6 +688,13 @@ README.md §Testing and `make help`. Fixture conventions:
   variables, a POST body on stdin, `Status`, an external and an
   internal `Location`, missing blank line, missing `Content-Type`,
   bogus header lines).
+  `TestStdDifferentialHTTPTrace` (T10, `stdlib_godiff_httptrace_test.go`):
+  the hooks GBC's client calls, in Go's order, for a loopback request
+  (requests set `Close`, so Go's transport also dials per request),
+  `GotConnInfo` and its connection's addresses, two composed traces
+  (the newer hook first, hooks assigned after the struct is built), an
+  untraced request, a dead server's `ConnectDone` error, and three
+  concurrent traced requests.
 * Internal library packages (M67, `internal/driver/internalpkg_test.go`):
   test library packages written in Go (`testdata/stdprobe`) are lowered
   as library packages (`gbcprobe`, `crypto/gbcprobe`, `gbcoutside`) and

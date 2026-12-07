@@ -152,6 +152,8 @@ func (t *translator) infer() {
 	t.parallelLitModes()  // parallel subtests (parallel.go)
 	t.planNilable()       // nil-able receivers and parameters (nilrecv.go)
 	t.planNamedFuncLits() // literals of defined function types (namedfuncs.go)
+	t.planLockedFuncs()   // literals stored in lock-guarded closure fields (lockedfuncs.go)
+	t.planLockedFuncs()   // literals stored in lock-guarded closure fields (lockedfuncs.go)
 	for v, m := range t.litModes {
 		t.modes[v] = m // a literal passed as a library callback (callbacks.go)
 	}
@@ -970,6 +972,9 @@ func (t *translator) argModes(call *ast.CallExpr) []mode {
 	}
 	fn := t.calleeFunc(call)
 	if fn == nil {
+		if ms := t.lockedCallModes(call); ms != nil {
+			return ms // a lock-guarded closure field (lockedfuncs.go)
+		}
 		if ms := t.specArgModes(call); ms != nil {
 			return ms // a parameter with a func spec (0048)
 		}
@@ -1481,6 +1486,9 @@ func (t *translator) planLocalBorrow(as *ast.AssignStmt) {
 	case *ast.SelectorExpr:
 		if sel := t.info.Selections[x]; sel == nil || sel.Kind() != types.FieldVal || commaOk {
 			return
+		}
+		if _, ms := t.lockedFuncField(x); ms != nil {
+			return // a lock-guarded closure field moves out (lockedfuncs.go)
 		}
 	default:
 		return

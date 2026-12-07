@@ -97,16 +97,41 @@ values behind a `sync.Mutex`, owned interfaces).
    owning closure; the fields are not provided until thread-safe owning
    closures (0048's unresolved question) or a translator rule that
    locks closure fields exist (decision needed, progress).
-   `NewSingleHostReverseProxy` keeps its target in an unexported field
-   (Go's `Director` closure), errors are logged and answered 502; the
-   response body
+   **Amended (2026-12-06, approved under the human's delegation by the
+   coordinator): option (b), scoped narrowly.** The library declares
+   these fields, and `httptrace.ClientTrace`'s hooks, as
+   **lock-guarded closures**: `Director mutex[*func(req
+   mut[http.Request])]`, an owning closure behind the field's own lock.
+   A call takes that lock, so it is exclusive (as `HandleFunc`'s
+   routes, `mutex[*func(...)]` in 0050); `ServeHTTP` keeps its shared
+   receiver. The translator rewrites Go's uses of exactly these fields
+   (a table in `internal/translate/lockedfuncs.go`, checked against the
+   library's summaries): `p.Director = f` → `*p.Director.Lock() = f`,
+   `&ReverseProxy{Director: f}` → `Director: mutex(f)`, `p.Director(r)`
+   → `(*p.Director.Lock())(mut(*r))`, `p.Director == nil` →
+   `(*p.Director.Lock()) == nil`, and Go's wrap pattern `orig :=
+   p.Director` followed by an assignment of `p.Director` in the same
+   function → `orig := take(*p.Director.Lock())` (the old closure moves
+   into the new one); any other copy of the field is rejected. A
+   function literal stored in such a field gets the closure's parameter
+   modes. Captures follow the rules of every owning closure (moved into
+   its environment and Send, as a `HandleFunc` closure's): no rule is
+   loosened. Costs, documented: calls of one field are serialized (a
+   slow `Director` serializes proxying through that proxy); a hook that
+   uses the field it is stored in would wait for its own lock — the
+   translator rejects such a use inside the literal ("... would wait for
+   itself (deadlock)"); a re-entry through another path (a helper
+   calling the field) deadlocks at run time.
+   `NewSingleHostReverseProxy` sets `Director` to a closure owning its
+   target, as Go; errors go to `ErrorHandler`, or are logged and
+   answered 502; the response body
    is buffered, not streamed (`FlushInterval` is accepted and
    ignored); protocol upgrades (`101 Switching Protocols`) are not
    proxied. Go's deprecated `ClientConn`/`ServerConn` are not provided.
 8. **`cookiejar`, `httptrace`, `cgi`, `fcgi`** are Go's code with the
    edits recorded in each package comment: the jar's entries behind its
    mutex; `httptrace.ClientTrace` hooks are owning function fields, and
-   `compose` is written out per field (Go uses `reflect`); GBC's client
+   `compose` is written out per field (Go uses `reflect`): a composed hook calls the new one, then looks the older trace up in a handle of the parent context and calls its hook, with copied arguments (errors as `errors.New` of the message, a connection as a snapshot of its addresses); `ContextClientTrace` is unsupported (it returns a pointer into the context) and GBC code uses `VisitClientTrace(ctx, f)` (amended 2026-12-06, T10); GBC's client
    calls `GetConn`, `GotConn`, `ConnectStart`, `ConnectDone`,
    `WroteHeaders`, `WroteRequest` and `GotFirstResponseByte`, not the
    DNS, TLS, `Got100Continue` or `Wait100Continue` hooks (no resolver,
@@ -171,6 +196,19 @@ mw.Close()
 
 A handler that keeps the recorder or the request (stores it in a
 global, captures it in a goroutine) is rejected as in 0050.
+
+```go
+p := httputil.NewSingleHostReverseProxy(target)
+p.Director = func(r *http.Request) {
+	p.Director(r) // rejected: p.Director is used inside the closure stored in it (deadlock)
+}
+d := p.Director // rejected unless p.Director is assigned afterwards (the wrap pattern)
+hooks = append(hooks, d)
+```
+
+A closure stored in such a field that captures a borrowed value or
+a non-thread-safe handle is rejected as every owning closure stored
+for a server is (0004, 0050).
 
 ## Ownership invariants
 

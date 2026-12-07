@@ -12,9 +12,10 @@
 // mutex (io.Reader takes a shared receiver) with errors kept as kinds;
 // dumps read the body into memory and use Request.Write and
 // Response.Write (no Transport and pipe); ReverseProxy buffers the
-// response and has no Rewrite, Director, ModifyResponse or
-// ErrorHandler (decision needed: owning closures in fields cannot be
-// called from a shared Handler); see docs/limitations.md.
+// response, and its Rewrite, Director, ModifyResponse and ErrorHandler
+// are lock-guarded closures (reverseproxy_gbc.go, GBC syntax, with
+// ServeHTTP; the steps that call no hook stay Go in reverseproxy.go);
+// see docs/limitations.md.
 package httputil
 
 import (

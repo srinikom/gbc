@@ -49,6 +49,7 @@ func (t *translator) generate() []*rendered {
 		t.genErrWrap(f)
 		t.genFlagPtrs(f)
 		t.genMutexes(f)
+		t.genLockedFuncs(f)
 		t.genLocked(f)
 		t.genGlobals(f)
 		t.genSharedCaptures(f)
@@ -310,6 +311,7 @@ var stdBoxed = map[string]bool{
 	"net/http/cookiejar.Jar":             true, // New
 	"net/http/cookiejar.Options":         true, // New(&Options{...})
 	"net/http/cgi.Handler":               true, // &cgi.Handler{...}
+	"net/http/httptrace.ClientTrace":     true, // WithClientTrace(ctx, &ClientTrace{...})
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

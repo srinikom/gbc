@@ -153,3 +153,4 @@ upgrades through `ReverseProxy`, `httputil.ClientConn`/`ServerConn`
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-06 | T8/T10: function fields as lock-guarded closures declared by the library (option b) | approved under the human's delegation by the coordinator |
