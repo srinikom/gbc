@@ -64,7 +64,7 @@ func ReadRequest(b mut[bufio.Reader]) (*Request, error) {
 	req, err := readRequestFrom(mut(cr), func(n int) ([]byte, error) {
 		p := make([]byte, n)
 		k, err := b.Read(mut(p[:]))
-		p = clone(p[:k])
+		p = p[:k]
 		return p, err
 	})
 	if err == io.EOF && cr.read > 0 {
@@ -169,7 +169,7 @@ func ReadResponse(r mut[bufio.Reader], req ref[Request]) (*Response, error) {
 	return readResponse(mut(cr), func(n int) ([]byte, error) {
 		p := make([]byte, n)
 		k, err := r.Read(mut(p[:]))
-		p = clone(p[:k])
+		p = p[:k]
 		return p, err
 	}, &method)
 }

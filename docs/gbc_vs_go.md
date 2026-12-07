@@ -813,7 +813,7 @@ read is lent, a result is owned).
 * Results are always owned copies; there are no zero-copy substrings.
 * `bufio.NewScanner(f)` borrows `f`, so the file must outlive the
   scanner.
-* Packages: 101 of Go's 176 public packages, each a subset; about 64% of
+* Packages: 110 of Go's 176 public packages, each a subset; about 67% of
   the functions and methods of the packages GBC lowers (not counting
   `syscall`). The per-package table, the missing functions and the
   missing packages (`math/big`, public-key `crypto` and `crypto/tls`, `database/sql`, `html/template`,

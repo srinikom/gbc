@@ -86,7 +86,7 @@ func DumpRequestOut(req mut[http.Request], body bool) ([]byte, error) {
 	// If the body is not wanted, cut it off.
 	if !body {
 		if i := bytes.Index(dump[:], []byte("\r\n\r\n")[:]); i >= 0 {
-			dump = clone(dump[:i+4])
+			dump = dump[:i+4]
 		}
 	}
 	return dump, nil

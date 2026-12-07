@@ -82,7 +82,7 @@ func TrimBytes(b []byte) []byte {
 		b = clone(b[1:])
 	}
 	for len(b) > 0 && isASCIISpace(b[len(b)-1]) {
-		b = clone(b[:len(b)-1])
+		b = b[:len(b)-1]
 	}
 	return b
 }

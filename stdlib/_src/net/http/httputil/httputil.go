@@ -305,7 +305,7 @@ func (cr ref[chunkedReader]) Read(b mutview[uint8]) (n int, err error) {
 
 func trimTrailingWhitespace(b []byte) []byte {
 	for len(b) > 0 && isOWS(b[len(b)-1]) {
-		b = clone(b[:len(b)-1])
+		b = b[:len(b)-1]
 	}
 	return b
 }

@@ -188,7 +188,7 @@ func (req ref[Request]) send() (*Response, error) {
 	return readResponse(mut(cr), func(n int) ([]byte, error) {
 		p := make([]byte, n)
 		k, err := conn.Read(mut(p[:]))
-		p = clone(p[:k])
+		p = p[:k]
 		return p, err
 	}, &req.Method)
 }
