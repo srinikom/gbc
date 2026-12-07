@@ -6,7 +6,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M91-translator-corpus-gaps-3](plans/active/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(11/12 tasks done; approved 2026-12-06)_
 - [M73-math-big](plans/active/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic) _(2/6 tasks done; approved 2026-12-06)_
 
 ## Queued
@@ -15,7 +14,9 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
 - [M79-reflection-driven-packages](plans/queued/M79-reflection-driven-packages.md): gob, rpc and reflection-driven testing. encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
+- [M93-borrowing-library-struct-fields](plans/queued/M93-borrowing-library-struct-fields.md): Borrowing library structs as fields. Let a struct that borrows hold a library value that itself borrows (bufio.Reader[a] inside Tokenizer[a]), moved out of M91 (its T7)
 - [M80-database-sql](plans/queued/M80-database-sql.md): database/sql. database/sql and database/sql/driver: connection pool, Rows scanning into any
+- [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, starting with corpus blockers
 - [M81-html-template-expvar-suffixarray](plans/queued/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray
 - [M82-image](plans/queued/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs
 - [M83-debug-formats](plans/queued/M83-debug-formats.md): Object-file and debug-info readers. debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
@@ -103,6 +104,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M72-crypto-primitives](plans/done/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go _(7/7 tasks done; shipped 2026-12-06)_
 - [M71-compression-archives](plans/done/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip _(8/8 tasks done; shipped 2026-12-06)_
 - [M85-out-of-scope-packages](plans/done/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; shipped 2026-12-05)_
+- [M91-translator-corpus-gaps-3](plans/done/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(11/12 tasks done; shipped 2026-12-06)_
 - [M74-linked-containers](plans/done/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API _(4/4 tasks done; shipped 2026-12-06)_
 - [M84-os-runtime-extras](plans/done/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls _(7/7 tasks done; shipped 2026-12-06)_
 

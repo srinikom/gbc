@@ -1,8 +1,9 @@
 ---
 id: M91-translator-corpus-gaps-3
 title: Translator corpus gaps 3
-status: active
+status: done
 approved: 2026-12-06
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-06); decision 1's soundness rule decided by the human (2026-12-06)
 priority: 64
 summary: Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages
@@ -14,6 +15,18 @@ Queued 2026-12-06 (the human asked for a third gaps plan after Waves
 1-3, under the extended delegation). Planned and approved 2026-12-06
 under the human's delegation (design 0066, tasks below), on main
 6c5a97a.
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** re-slicing owned plain-data slices in place up to capacity (T1, the human's rule: newly exposed slots zeroed, owning element types still rejected); spread appends that clone exactly-copyable elements (T2); a deferred method on an unchanged local pointer borrows it at exit (T3); filepath.Walk, slices.Clone, io.WriteString, bufio.Reader.WriteTo, Go's io.ReadAll sizes (T4); nil as the empty view (T5); guarded fields in their own literal and `//gbc:take` of nested guarded fields (T6); blank imports and owning method values of constants and call results (T8); methods on defined function types (T9); map closure calls, goroutine-captured function parameters (T10); function-pointer package-level variables (T12, the human's decision), including globals filled once by init; corpus re-run, stdcov (T11). The M71 flatecore workaround was reverted.
+- **Results:** x/mod/semver went from needs-hints to ok; pflag, sumdb, tlog, gorilla/mux get past named function types; distinct corpus error lines 893 -> 928, every increase in files that were not reached before (reached files went down: errgroup tests 42 -> 2, dirhash 8 -> 4).
+- **Plan changes:** T12 added (the human's decision on function globals); T7 (library borrowing structs as fields of `//gbc:borrows` structs) moved to follow-up plan M93 (approved under delegation): it needs a new 0052 field kind for one corpus module.
+- **Decisions beyond the brief:** nil function values are rejected wherever the zero value is itself a function (a nil code pointer cannot be called safely); empty map/slice/pointer globals accepted; function registries stay rejected (`//gbc:registry` is their route).
+- **Surprises:** the first T12 corpus run showed the main human-named case (semver's init-filled map) still rejected; fixed in a follow-up commit. dirhash is still blocked: it keeps borrowed `*zip.File` values in a map.
+- **Follow-ups (queued as M93, M94):** borrowing library structs as fields; semver's pointer-parameter functions vs a defined function type; `errors.ErrUnsupported`, `io.MultiWriter`, `ioutil.Discard` as `io.Discard`; a map-of-closures missing key's panic message; errgroup's `sync.Once`/`var g Group`; borrowed pointers stored in maps (dirhash); reflect build-then-store moved to M92.
+- Full check and sanitize green on 794d0c7e (sanitize at c63696eb: one load-dependent `sched_sleep/threads` ordering failure, 3/3 re-runs green).
+- Commits: `git log --grep '^M91'`.
 
 ## Goal
 The Wave 1-3 agents recorded translator and library bugs that they

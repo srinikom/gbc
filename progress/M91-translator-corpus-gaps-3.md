@@ -1,6 +1,8 @@
 # Progress: M91-translator-corpus-gaps-3
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done except T7 (moved to M93); full check and sanitize green on 794d0c7e; plan in plans/done/ with a retrospective.
+
 - Plan approved 2026-12-06 under the human's delegation (0066, tasks T1-T11).
 - **T1 committed** (re-slicing up to capacity, `M91-translator-corpus-gaps-3/T1`): the coordinator can merge it early for M73. `nat.make`'s `return z[:n]` and `z = z[:n]` translate for plain element types; stdlib re-lowered (20 files).
 - T2 (exact-clone appends), T3 (deferred method at exit), T5 (nil views), T6 (guards in literals, nested //gbc:take) committed.
@@ -56,3 +58,4 @@
 - Coordinator's answers: writes past the rule (through the address, from a goroutine) are caught by existing errors (fixture fn_globals_addr.go); registries of function values stay rejected, //gbc:registry for them is a follow-up.
 - Flatecore workaround reverted (T1 follow-up). T7 sized and filed as a plan change request (above); not started.
 - T12 follow-up (e149f25d): set-once init-filled function globals (semver's constraintOps) and empty containers accepted; found by T11's first corpus run. T11: corpus re-run, ecosystem.md section, stdcov, 0066 Status.
+- 2026-12-06 — close-out: plan moved to plans/done/, retrospective written; follow-ups queued as M93 and M94 (coordinator).
