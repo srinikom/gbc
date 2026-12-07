@@ -1,8 +1,9 @@
 ---
 id: M75-net-extras
 title: Networking extras
-status: active
+status: done
 approved: 2026-12-06
+shipped: 2026-12-06
 approval: delegated by the human (2026-12-06)
 priority: 67
 summary: net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi
@@ -29,6 +30,18 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 2
+
+
+## Retrospective
+Closed 2026-12-06 (close-out under the human's delegation).
+- **Shipped:** net/netip with interned zones (T1); net/textproto (T2); net/mail (T3); mime/multipart (T4); textproto.Conn and net/smtp, no TLS (T5); net/http additions: cookies, CookieJar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher (T6); httptest, no TLS (T7); httputil incl. ReverseProxy's function fields (T8); cookiejar (T9); httptrace, seven client hooks (T10); cgi (T11); fcgi (T12); fixtures and docs (T13). Design 0069.
+- **Results:** 15 differential tests equal to Go; sanitize and tsan green for the concurrent packages; stdlib coverage 112/176 packages (68% of functions).
+- **Plan change (delegated):** function fields that Go assigns closures into and the library calls from shared code (ReverseProxy's Rewrite/Director/ModifyResponse/ErrorHandler, httptrace's hooks) are library-declared lock-guarded closures (0069 decision 7, option b): calls of one field are serialized; a field used inside its own closure is rejected (it would deadlock); no capture rule loosened.
+- **Surprises:** the first agent stopped after T11 for want of room; a second rebased 12 commits onto a main that had moved twice and finished. A `stdlib/lower` pass is the slowest step of every rebase (10-35 min under load).
+- **Divergences:** ContextClientTrace unsupported (GBC code uses VisitClientTrace); trace hook errors are copies (`errors.Is` against the client's error fails); GotConnInfo.Conn is an address snapshot; a Rewrite that clears Out gets an error response where Go panics; bodies read into memory in mail/smtp/cgi.
+- **Follow-ups (in M94):** `&exec.Cmd{...}` literals, `Header.Clone` of an empty header, client header-value validation, `&wg` returns printing unparsable GBC, `x, ok := v.(T)` on a mutable interface reference; connection reuse and request cancellation in net/http.
+- Full check, sanitize and tsan green on 0703c248.
+- Commits: `git log --grep '^M75'`.
 
 ## Goal
 The rest of the networking stack around M34's `net/http`. Blockers

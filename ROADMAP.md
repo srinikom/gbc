@@ -7,7 +7,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 ## Active
 
 - [M73-math-big](plans/active/M73-math-big.md): math/big. Arbitrary-precision Int, Rat and Float from Go's source (pure Go arithmetic) _(6/6 tasks done; approved 2026-12-06)_
-- [M75-net-extras](plans/active/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi _(13/13 tasks done; approved 2026-12-06)_
 
 ## Queued
 
@@ -106,6 +105,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M85-out-of-scope-packages](plans/done/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; shipped 2026-12-05)_
 - [M91-translator-corpus-gaps-3](plans/done/M91-translator-corpus-gaps-3.md): Translator corpus gaps 3. Fix the translator and library bugs that Waves 1-3 recorded and worked around, starting with those that block packages _(11/12 tasks done; shipped 2026-12-06)_
 - [M74-linked-containers](plans/done/M74-linked-containers.md): container/list and container/ring. Doubly linked list and ring with an ownership-compatible representation and Go's API _(4/4 tasks done; shipped 2026-12-06)_
+- [M75-net-extras](plans/done/M75-net-extras.md): Networking extras. net/netip, textproto, mail, smtp, mime/multipart and net/http/httptest, httputil, cookiejar, httptrace, cgi, fcgi _(13/13 tasks done; shipped 2026-12-06)_
 - [M84-os-runtime-extras](plans/done/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls _(7/7 tasks done; shipped 2026-12-06)_
 
 ## Dropped

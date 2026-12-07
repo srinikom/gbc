@@ -1,6 +1,8 @@
 # Progress: M75-net-extras
 
 ## Current State  (rewritten each session)
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on 0703c248; plan in plans/done/ with a retrospective.
+
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1-T12 done (T8's function fields and
 T10 after the plan change of 2026-12-06, option b); branch rebased onto
@@ -77,3 +79,4 @@ session's.
 - 2026-12-06: rebased onto main 794d0c7e (M91 rest, M73 T1-T2): conflicts in ROADMAP, stdsig/lower lists (3-way list merge), 0015's io/bufio rows (both sides' additions), testing.md counts (recounted: testdata/fail 122 programs, 478 annotations); `go run ./stdlib/lower` of every package: no diff.
 - 2026-12-06 (T12): net/http/fcgi lowered from Go's source (record handling in Go, connection loop and response writer in GBC syntax); TestStdDifferentialFCGI equal to Go's, sanitize and tsan.
 - 2026-12-06 (T13): wrap-up: gocompat run fixtures net_text_extras, mime_multipart_form, http_test_proxy (equal to go run, sanitize, tsan); 0069's rejected examples covered by fail fixtures (net_textproto, mime_multipart, translate/fail/proxy_hooks, 0050's http_handler); stdcov, docs and counts; the 15 M75 differential tests pass after the rebase. Bugs still open (outside this plan, not fixed): an `&exec.Cmd{...}` literal panics at Output (nil dereference; re-checked); Header.Clone returns nil for an empty header (Go: only for nil; re-checked).
+- 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).
