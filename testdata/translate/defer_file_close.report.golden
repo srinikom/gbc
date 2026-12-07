@@ -1,0 +1,9 @@
+GBC decisions:
+  defer_file_close.go:17: func writeHeader(f mut[os.File]) error
+  defer_file_close.go:25: func closeInLiteral(f mut[os.File])
+  defer_file_close.go:36: func capturedOwned(dir ref[string])
+  defer_file_close.go:50: func borrowed(dir ref[string])
+  defer_file_close.go:63: func owned(dir ref[string]) string
+  defer_file_close.go:78: func main()
+
+ok: translates with no directives needed

@@ -330,7 +330,12 @@ func (t *translator) genPatterns(f *ast.File) {
 		t.errorf(call.Pos(), "%s.%s: GBC WaitGroups only run goroutines with wg.Go(func() { ... }); write the goroutine as go func() { defer %s.Done(); ... }() right after the Add (wg.Done() may also be the literal's last statement or in a literal it defers)", t.srcOf(se.X), se.Sel.Name, t.srcOf(se.X))
 		return true
 	})
-	// defer f.Close() of an *os.File: GBC files close when dropped
+	// defer f.Close() of an *os.File: GBC files close when dropped, so
+	// the defer is dropped only where the destructor closes the same file
+	// when Go's deferred call would: f an owning local of the function
+	// the defer is in. A parameter (or a borrowing local) only borrows
+	// the caller's file, and a variable a function literal captures is
+	// dropped after the literal returns: their deferred Close stays.
 	ast.Inspect(f, func(n ast.Node) bool {
 		d, ok := n.(*ast.DeferStmt)
 		if !ok || len(d.Call.Args) != 0 {
@@ -342,7 +347,7 @@ func (t *translator) genPatterns(f *ast.File) {
 		}
 		if p, ok := t.typeOf(se.X).(*types.Pointer); ok {
 			if nt, ok := p.Elem().(*types.Named); ok && nt.Obj().Pkg() != nil && nt.Obj().Pkg().Path() == "os" && nt.Obj().Name() == "File" {
-				if v := t.varOf(se.X); v != nil && !t.global(v) {
+				if v := t.varOf(se.X); v != nil && !t.global(v) && t.bodyLocal(v, d) {
 					t.replaceNode(d, "")
 				}
 			}
@@ -544,6 +549,24 @@ func (t *translator) unchangedLocal(v *types.Var, encl ast.Node) bool {
 	return true
 }
 
+// bodyLocal reports whether v is an owning local declared in the body
+// of the function (declaration or literal) n is in: not a parameter or
+// result, not a variable of an enclosing function, not a borrow.
+func (t *translator) bodyLocal(v *types.Var, n ast.Node) bool {
+	var body *ast.BlockStmt
+	switch fn := t.enclosingUnit(n).(type) {
+	case *ast.FuncDecl:
+		body = fn.Body
+	case *ast.FuncLit:
+		body = fn.Body
+	}
+	if body == nil || v.Pos() < body.Lbrace || v.Pos() >= body.Rbrace {
+		return false
+	}
+	_, borrowed := t.borrowMode(v)
+	return !borrowed
+}
+
 // deferIfaceAtExit reports whether "defer x.M()" or "defer x.f.M()",
 // M an interface method (GBC cannot defer a call through an interface),
 // can run as "defer func() { x.M() }()" with Go's meaning: no arguments
@@ -631,14 +654,24 @@ func (t *translator) deferMethodAtExit(d *ast.DeferStmt) bool {
 		return false
 	}
 	v, _ := t.info.Uses[id].(*types.Var)
-	if v == nil || !isPointer(v.Type()) || t.isParam(v) {
+	if v == nil || !isPointer(v.Type()) {
+		return false
+	}
+	// an *os.File's Close also on a parameter or on a variable a function
+	// literal captures: the file a helper (or the literal) borrows closes
+	// when it returns, as in Go (the defer of a file owned by the
+	// deferring function is dropped instead, genPatterns)
+	fileClose := sel.Sel.Name == "Close" && isStdType(v.Type(), "os", "File")
+	if t.isParam(v) && !fileClose {
 		return false
 	}
 	var encl ast.Node
 	for p := t.parent[d]; p != nil && encl == nil; p = t.parent[p] {
 		switch p.(type) {
 		case *ast.FuncDecl, *ast.FuncLit:
-			encl = p
+			if !fileClose || v.Pos() >= p.Pos() && v.Pos() < p.End() {
+				encl = p // unchangedLocal checks every use of v
+			}
 		}
 	}
 	return encl != nil && t.unchangedLocal(v, encl)

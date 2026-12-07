@@ -449,7 +449,10 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
   library's value types; `defer f.Close()` of an `*os.File` is dropped
-  (files close on destruction); `defer w.Flush()` of a `bufio.Writer`
+  when `f` is an owning local of the function the defer is in (files
+  close on destruction); on a parameter, which only borrows the caller's
+  file, it becomes `defer func() { f.Close() }()` and closes the file
+  when the function returns, as in Go (fix 2026-12-06); `defer w.Flush()` of a `bufio.Writer`
   moves to every return and the end of the function (a deferred call
   would keep `w` borrowed; **difference**: the flush no longer runs while
   a panic unwinds); a value converted to an interface is boxed

@@ -1,0 +1,8 @@
+borrowed: write error: true
+borrowed: second close error: true
+owned: write error: false
+owned: "name,score\nada,98\n" <nil>
+literal write error: false
+after literal write error: true
+captured write error: false
+after captured write error: true
