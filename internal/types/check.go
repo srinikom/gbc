@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"strconv"
+	"strings"
 
 	"gbc/internal/diag"
 )
@@ -1430,6 +1431,19 @@ func exprStr(e ast.Expr) string {
 			return "[]" + exprStr(e.Elt)
 		}
 		return "[" + exprStr(e.Len) + "]" + exprStr(e.Elt)
+	case *ast.InterfaceType:
+		var parts []string
+		for _, f := range e.Methods.List {
+			if len(f.Names) > 0 {
+				parts = append(parts, f.Names[0].Name+"(...)")
+			} else {
+				parts = append(parts, exprStr(f.Type))
+			}
+		}
+		if len(parts) == 0 {
+			return "interface{}"
+		}
+		return "interface{ " + strings.Join(parts, "; ") + " }"
 	}
 	return "expression"
 }

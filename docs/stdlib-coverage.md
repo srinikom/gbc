@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 113 of Go's 176 public packages (108 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2012 of 2909 (69%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2017 of 2909 (69%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 53.
 
 ## Lowered packages
@@ -68,7 +68,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
 | `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
-| `maps` | 5 / 10 | 50% | 0 / 0 | 0 |
+| `maps` | 10 / 10 | 100% | 0 / 0 | 0 |
 | `math` | 46 / 67 | 69% | 0 / 0 | 0 |
 | `math/big` | 141 / 146 | 97% | 7 / 7 | 0 |
 | `math/bits` | 49 / 49 | 100% | 0 / 0 | 0 |
@@ -245,10 +245,6 @@ Go's exported functions and methods each lowered package does not declare.
 ### log/syslog
 
 `NewLogger`
-
-### maps
-
-`Clone`, `Copy`, `DeleteFunc`, `EqualFunc`, `Insert`
 
 ### math
 

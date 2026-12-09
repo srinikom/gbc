@@ -1170,6 +1170,16 @@ func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
 
 func Cloneable(t *Type) bool { return cloneable(t, map[*TypeName]bool{}) }
 
+// stdCloneableParam reports whether tn is a type parameter of the
+// standard library constrained by an interface that embeds cloneable:
+// clone(x) is allowed on it there (every type argument is checked to be
+// cloneable), so maps.Copy and maps.Insert can clone values of any
+// cloneable type (docs/design/0071-maps-rest.md decisions 2-3). User code
+// keeps 0039's rule (an open question there): T is not cloneable.
+func stdCloneableParam(tn *TypeName) bool {
+	return tn.Archetype && tn.Bound != nil && tn.Bound.Cloneable && tn.Pkg != nil && tn.Pkg.Std
+}
+
 // cloneable is Cloneable with a guard for types that contain themselves
 // through slices, boxes or maps (a revisited type is assumed cloneable:
 // whether it is depends only on its other components).
@@ -1183,6 +1193,9 @@ func cloneable(t *Type, seen map[*TypeName]bool) bool {
 			return true
 		}
 		seen[t.Name] = true
+		if stdCloneableParam(t.Name) {
+			return true
+		}
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
 	case Iface:
 		return t.NeedCloneable // 0039: a cloneable interface's dynamic types are

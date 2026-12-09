@@ -1,0 +1,24 @@
+map[a:1 b:2 z:0] map[a:10 b:2 z:0]
+map[1:one 2:two] map[1:one 2:two 3:three]
+map[x:[1 2] y:[3]] map[x:[99 2] y:[3]]
+true
+true 0
+map[w:[7] x:[1 2] y:[3 4]] map[x:[1 2] y:[3]]
+map[o:{0 0} u:{1 2}]
+map[a:1 b:2 z:0]
+drop 100
+3 1
+map[p:{p [a]}]
+map[a:1 b:2 q:5 z:0]
+map[a:1 b:2]
+map[y:[3]]
+drop 1
+drop 3
+1 3
+recovered: boom 1
+true
+false
+false
+true
+end 3
+drop 2

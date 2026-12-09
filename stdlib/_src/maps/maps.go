@@ -98,3 +98,95 @@ func Equal[K, V comparable](m1, m2 ref[map[K]V]) bool {
 	}
 	return true
 }
+
+// Clone returns a copy of *m: maps.Clone(m) is the clone built-in (the
+// checker routes calls to it, docs/design/0071-maps-rest.md decision 1),
+// so the values must be cloneable and are copied deeply, where Go's
+// Clone is shallow. A nil map clones to nil.
+func Clone[K comparable, V interface{ cloneable }](m ref[map[K]V]) map[K]V {
+	return clone(*m)
+}
+
+// Copy stores a clone of every key-value pair of *src in *dst (0071
+// decision 2; Go stores the values themselves). Copy(&m, &m) is rejected:
+// m cannot be borrowed mutably and shared at once.
+func Copy[K comparable, V interface{ cloneable }](dst mut[map[K]V], src ref[map[K]V]) {
+	for k := range *src {
+		(*dst)[clone(k)] = clone((*src)[k])
+	}
+}
+
+// Insert adds the key-value pairs of seq to *m, taking ownership of the
+// yielded values (0071 decision 3).
+func Insert[K comparable, V any](m mut[map[K]V], seq iter.Seq2[K, V]) {
+	for k, v := range seq {
+		(*m)[k] = v
+	}
+}
+
+// insertRef inserts pairs whose values are borrowed (maps.All of a map
+// with non-Copy values), cloning each value.
+func insertRef[K comparable, V interface{ cloneable }](m mut[map[K]V], seq iter.Seq2[K, ref[V]]) {
+	for k, v := range seq {
+		(*m)[k] = clone(*v)
+	}
+}
+
+// DeleteFunc deletes the pairs of *m for which del returns true. del
+// receives a copy of the key and a borrow of the value (0071 decision 4);
+// the keys to delete are collected first and deleted after the walk, so
+// no value is destroyed while it is lent.
+func DeleteFunc[K comparable, V any](m mut[map[K]V], del func(K, ref[V]) bool) {
+	var dels []K
+	for k := range *m {
+		if del(clone(k), &(*m)[k]) {
+			dels = append(dels, clone(k))
+		}
+	}
+	for i := range dels {
+		delete(*m, clone(dels[i]))
+	}
+}
+
+func deleteFuncCopy[K comparable, V copyable](m mut[map[K]V], del func(K, V) bool) {
+	var dels []K
+	for k, v := range *m {
+		if del(clone(k), v) {
+			dels = append(dels, clone(k))
+		}
+	}
+	for i := range dels {
+		delete(*m, clone(dels[i]))
+	}
+}
+
+// EqualFunc reports whether *m1 and *m2 have the same keys with values
+// that eq reports equal. eq receives borrows of the two values (0071
+// decision 4).
+func EqualFunc[K comparable, V1, V2 any](m1 ref[map[K]V1], m2 ref[map[K]V2], eq func(ref[V1], ref[V2]) bool) bool {
+	if len(*m1) != len(*m2) {
+		return false
+	}
+	for k := range *m1 {
+		if _, ok := &(*m2)[k]; !ok {
+			return false
+		}
+		if !eq(&(*m1)[k], &(*m2)[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFuncCopy[K comparable, V1, V2 copyable](m1 ref[map[K]V1], m2 ref[map[K]V2], eq func(V1, V2) bool) bool {
+	if len(*m1) != len(*m2) {
+		return false
+	}
+	for k, v1 := range *m1 {
+		v2, ok := (*m2)[k]
+		if !ok || !eq(v1, v2) {
+			return false
+		}
+	}
+	return true
+}

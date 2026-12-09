@@ -2030,9 +2030,13 @@ func (c *checker) refVariant(e *ast.CallExpr, g *Func, explicit []ast.Expr) *Fun
 	if v == nil {
 		return nil
 	}
+	i := iterParam(g)
+	if i >= len(e.Args) {
+		return nil
+	}
 	save := c.diags
 	c.diags = diag.NewList(save.Fset)
-	t := c.exprProbe(e.Args[0])
+	t := c.exprProbe(e.Args[i])
 	c.diags = save
 	if t == nil {
 		return nil
@@ -2047,6 +2051,36 @@ func (c *checker) refVariant(e *ast.CallExpr, g *Func, explicit []ast.Expr) *Fun
 		}
 	}
 	return nil
+}
+
+// iterParam returns the index of g's first parameter declared as an
+// iterator (iter.Seq or iter.Seq2: the seq of maps.Insert(m, seq), 0071
+// decision 3), or 0.
+func iterParam(g *Func) int {
+	if g.Decl == nil {
+		return 0
+	}
+	i := 0
+	for _, f := range g.Decl.Type.Params.List {
+		t := f.Type
+		switch x := t.(type) {
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		}
+		if sel, ok := t.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "iter" && (sel.Sel.Name == "Seq" || sel.Sel.Name == "Seq2") {
+				return i
+			}
+		}
+		n := len(f.Names)
+		if n == 0 {
+			n = 1
+		}
+		i += n
+	}
+	return 0
 }
 
 // lookupForUnify resolves a name in the scope of the declaration being

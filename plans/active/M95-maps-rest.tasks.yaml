@@ -8,10 +8,15 @@ tasks:
       - "a GBC-syntax run fixture exercising every new function with copyable and non-copyable values (strings, slices, structs), nil maps, and destruction counters showing each value destroyed exactly once"
       - "GBC-syntax fail fixtures: Clone of a map with non-cloneable values; Copy(m, m); DeleteFunc whose callback uses m; a value borrowed from m held across DeleteFunc"
       - "make sanitize for the new fixtures"
-    status: todo
-    owner: ""
-    since: ""
-    evidence: []
+    status: done
+    owner: "agent (implementation session)"
+    since: "2026-12-09"
+    evidence:
+      - "stdlib/_src/maps/maps.go: Clone (declared as clone(*m) for its signature; calls are routed to the clone built-in in internal/types/call.go, with a map-argument check), Copy, Insert/insertRef, DeleteFunc/deleteFuncCopy, EqualFunc/equalFuncCopy; refVariant now probes the iterator parameter wherever it is (Insert's second); the standard library may clone a type parameter constrained by interface{ cloneable } (types.stdCloneableParam; user code keeps 0039's rule)"
+      - "run fixture testdata/gbcsyntax/run/maps_rest.go: every new function over int, string, []int, struct (Pt, Rec) and Res-with-Drop values, nil maps, Insert moving owned Res values, destruction counters (each Res destroyed once: overwrite, DeleteFunc, end of main; recovered panic in a callback deletes nothing); golden equals go run of the equivalent Go program in its trailing comment (checked by hand); go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/maps' ok"
+      - "fail fixtures testdata/gbcsyntax/fail/maps_rest_types.go (Clone of map[string]Res and map[string]mutex[int], Copy/insertRef of Drop values, Clone of a slice, a by-ref callback where the copy variant takes values, a user generic still unable to clone a cloneable T) and maps_rest.go (Copy(mut(m), &m), DeleteFunc callbacks deleting from or reading m, an entry borrow and a slice-value borrow held across DeleteFunc, Insert(mut(s), maps.All(&s))); go test ./internal/driver -run 'TestGBCSyntaxFailFixtures/maps' ok"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/maps_rest' ok (PATH without /home/linuxbrew: the linuxbrew gcc's libstdc++ fails to link ASan binaries against this glibc, an environment issue)"
+      - "full check: gofmt check, go vet ./..., roadmap check and go test -timeout 90m ./... all ok (driver 2206s); plain make check's 30m package timeout is exceeded on this thermally throttled machine (baseline main also timed out, see progress Blockers)"
   - id: T2
     description: "Go programs over the new maps functions (0071): the translator maps Go callbacks func(K, V) bool / func(V1, V2) bool to the borrowed or copy variants (0058); maps.Clone and maps.Copy of pointer values reported by -explain as class 2; differential test against Go; gocompat run fixture; Go-syntax fail fixtures; docs/design/0014-stdlib.md (maps complete, M41 pointer removed), docs/limitations.md, stdcov"
     deps: [T1]

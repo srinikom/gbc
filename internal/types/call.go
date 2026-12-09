@@ -38,10 +38,15 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 		return invalid
 	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
-		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "slices" && sel.Sel.Name == "Clone" {
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && (pk.Path == "slices" || pk.Path == "maps") && sel.Sel.Name == "Clone" {
 			// slices.Clone(s) is clone(s): an owned copy of a slice or
-			// view whose elements are cloneable (0066 decision 8)
+			// view whose elements are cloneable (0066 decision 8);
+			// maps.Clone(m) is clone(m), a deep copy of the map (0071
+			// decision 1)
 			c.info.Uses[id] = pk
+			if pk.Path == "maps" && !c.mapsCloneArg(e) {
+				return invalid
+			}
 			return c.builtin(e, "clone", hint)
 		}
 		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && isGenericBuiltin(pk.Path+"."+sel.Sel.Name) {
@@ -1490,4 +1495,28 @@ func (c *checker) realImag(e *ast.CallExpr, name string) TV {
 		return TV{Mode: Constant, Type: ft, Val: part(x.Val)}
 	}
 	return TV{Mode: Value, Type: ft}
+}
+
+// mapsCloneArg checks that maps.Clone's argument is a map (or a borrow
+// of one), as Go's signature requires; clone accepts any cloneable value.
+func (c *checker) mapsCloneArg(e *ast.CallExpr) bool {
+	if len(e.Args) != 1 {
+		return true // clone reports the count
+	}
+	save := c.diags
+	c.diags = diag.NewList(save.Fset)
+	t := c.exprProbe(e.Args[0])
+	c.diags = save
+	if t == nil {
+		return true // clone reports the argument's errors
+	}
+	if t.Kind == Ref || t.Kind == MutRef {
+		t = t.Elem
+	}
+	if u := Under(t); u == nil || u.Kind != Map {
+		c.errorf(e.Args[0].Pos(), diag.Type, "cannot use %s (type %s) as a map in argument to maps.Clone", exprStr(e.Args[0]), t)
+		c.argsOnly(e)
+		return false
+	}
+	return true
 }

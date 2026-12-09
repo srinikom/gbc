@@ -73,6 +73,17 @@ M53 T3 kept `maps` in GBC syntax because its iterators lend
 `ref[V]`). The variant selection extends the existing `xCopy`/`xRef`
 mechanism.
 
+Implementation (M95 T1): `Copy` and `insertRef` take
+`V interface{ cloneable }` and call `clone` on it. 0039 leaves open
+whether `clone` applies to such a type parameter; the checker allows it
+in the standard library only (every type argument is checked to be
+cloneable at the call), and user generic code keeps 0039's rule
+(`gbcsyntax/fail/maps_rest_types.go`). The `xRef` variant is picked by
+the iterator argument wherever it is (`Insert`'s second). `Clone` is
+also declared in the package (`clone(*m)`) so its signature is listed;
+calls never reach it. A non-map argument of `maps.Clone` is rejected
+("cannot use xs (type []int) as a map in argument to maps.Clone").
+
 ## Ownership invariants
 
 * No function hands out a borrow of a map value that outlives the call.
