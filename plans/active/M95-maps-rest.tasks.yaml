@@ -1,0 +1,28 @@
+plan: M95-maps-rest
+tasks:
+  - id: T1
+    description: "maps library (0071 decisions 1-5): maps.Clone as the clone built-in (borrowed argument, owned result, nil stays nil, values must be cloneable); Copy (mut dst, ref src, values cloned); Insert (moves pairs in) and insertRef (clones borrowed values); DeleteFunc (callback gets K and ref[V], keys collected before deleting) and deleteFuncCopy; EqualFunc (ref[V1], ref[V2]) and equalFuncCopy; the checker picks the variants as it does for xCopy/xRef"
+    deps: []
+    acceptance:
+      - "stdlib/_src/maps/maps.go provides Copy, Insert, DeleteFunc, EqualFunc and their variants; maps.Clone resolves to clone(m)"
+      - "a GBC-syntax run fixture exercising every new function with copyable and non-copyable values (strings, slices, structs), nil maps, and destruction counters showing each value destroyed exactly once"
+      - "GBC-syntax fail fixtures: Clone of a map with non-cloneable values; Copy(m, m); DeleteFunc whose callback uses m; a value borrowed from m held across DeleteFunc"
+      - "make sanitize for the new fixtures"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []
+  - id: T2
+    description: "Go programs over the new maps functions (0071): the translator maps Go callbacks func(K, V) bool / func(V1, V2) bool to the borrowed or copy variants (0058); maps.Clone and maps.Copy of pointer values reported by -explain as class 2; differential test against Go; gocompat run fixture; Go-syntax fail fixtures; docs/design/0014-stdlib.md (maps complete, M41 pointer removed), docs/limitations.md, stdcov"
+    deps: [T1]
+    acceptance:
+      - "a differential test against Go (outputs equal) covering Keys, Values, All, Collect, Equal, Clone, Copy, Insert, DeleteFunc, EqualFunc with basic, string, slice and struct values and nil maps"
+      - "a gocompat run fixture using maps.Clone to return a copy of a locked map (the blog's Stats.Get) and DeleteFunc/Insert/Copy"
+      - "Go-syntax fail fixtures: maps.Clone of map[string]sync.Mutex; maps.Copy(m, m); a DeleteFunc callback that deletes from m"
+      - "gbc build -explain lists maps.Clone/maps.Copy of a map with pointer values"
+      - "docs/design/0014-stdlib.md and docs/limitations.md updated; the stdcov report shows maps complete"
+      - "make sanitize for the new tests and fixtures"
+    status: todo
+    owner: ""
+    since: ""
+    evidence: []

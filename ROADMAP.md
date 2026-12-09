@@ -4,6 +4,10 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
+## Active
+
+- [M95-maps-rest](plans/active/M95-maps-rest.md): The rest of package maps. maps.Clone, Copy, Insert, DeleteFunc and EqualFunc for GBC and for Go programs _(0/2 tasks done; approved 2026-12-08)_
+
 ## Queued
 
 - [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
