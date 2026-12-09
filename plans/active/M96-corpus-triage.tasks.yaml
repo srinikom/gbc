@@ -1,0 +1,21 @@
+plan: M96-corpus-triage
+tasks:
+  - id: T1
+    description: "Re-run the ecosystem corpus (57 packages, 28 modules) on main with diagnostics (GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc -run 'TestEcosystem$' -update-ecosystem); rewrite ecosystem/manifest.txt; add an 'M96 re-run' section to docs/ecosystem.md with a before/after status table against the 2026-12-06 run and a triage table: for every blocked package, its first error no directive fixes (file:line, message), a cause class, and the owning plan (M94, M97, M92, M98, M76, M80, out of scope) or 'no plan'."
+    deps: []
+    acceptance:
+      - "ecosystem/manifest.txt rewritten from the run; TestEcosystem passes against it"
+      - "docs/ecosystem.md 'M96 re-run' section: before/after table and triage table covering every blocked package"
+      - "every blocked:translate package has a specific cause class, not 'translate'"
+      - "go-humanize's status after math/big (M73) recorded"
+      - "no translator, checker or library change in the commit"
+    status: todo
+  - id: T2
+    description: "From T1's triage: a minimal Go repro (in progress/M96-corpus-triage.md or testdata/translate/fail when it is a stable rejection) for each borrowing-struct shape behind the M97 packages and for each translate cause no queued plan owns; the list of missing standard-library functions the corpus reaches; plan change requests in Progress re-scoping M94 (task list ordered by packages unblocked) and M97 (shapes), and naming causes that need a new plan."
+    deps: [T1]
+    acceptance:
+      - "one repro per borrowing-struct shape, each naming the corpus packages it blocks"
+      - "one repro per cause with no owning plan"
+      - "missing stdlib functions listed with the packages that reach them"
+      - "plan change requests for M94 and M97 recorded in progress/M96-corpus-triage.md"
+    status: todo

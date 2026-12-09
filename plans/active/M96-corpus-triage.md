@@ -1,15 +1,19 @@
 ---
 id: M96-corpus-triage
 title: Ecosystem corpus re-run and blocker triage
-status: queued
+status: active
 priority: 61
+approved: 2026-12-09
+approval: delegated by the human (2026-12-09: "yes go ahead" to the corpus-first sequence)
 summary: Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data
 ---
 
 # M96: Ecosystem corpus re-run and blocker triage
 
 Queued 2026-12-09 (the human agreed the sequence M96, M94, M97, M92,
-M98, M80/M99, M76, M100, then M77-M83). Not planned or approved yet.
+M98, M80/M99, M76, M100, then M77-M83). Approved 2026-12-09 under the
+human's delegation, on main 2495c41d. Measurement only: no design doc
+(no semantics change).
 
 ## Goal
 The last full corpus run (docs/ecosystem.md "M91 re-run", 2026-12-06)
@@ -35,6 +39,16 @@ M76, M80, out of scope) or "no plan".
 ## Constraints
 - Measurement only: no translator or checker changes (bugs found go
   to M94's list). Network needed for `make ecosystem`.
+
+## Tasks
+| ID | Summary | Deps |
+|----|---------|------|
+| T1 | Corpus re-run on main: manifest, "M96 re-run" section, triage table of every blocked package's first cause and owning plan | — |
+| T2 | Repros: a minimal program per borrowing-struct shape (M97) and per uncovered translate cause; the missing stdlib functions list (M94); plan change requests re-scoping M94 and M97 | T1 |
+
+## Plan changes
+| Date | Change | By |
+|------|--------|----|
 
 ## Out of scope
 - Fixing anything; adding modules to the corpus (M100).

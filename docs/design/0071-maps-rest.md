@@ -1,6 +1,7 @@
 # 0071 — The rest of package maps
 
-Status: accepted (delegated, 2026-12-08). Plan: M95-maps-rest. Builds
+Status: implemented (M95, 2026-12-09; accepted under the human's
+delegation 2026-12-08). Plan: M95-maps-rest. Builds
 on 0014 (standard library), 0034 decision 6 (map iterators), 0058
 (borrowed function types), 0066 decision 8 (`slices.Clone` as the
 `clone` built-in).

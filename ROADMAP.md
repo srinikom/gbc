@@ -6,11 +6,10 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M95-maps-rest](plans/active/M95-maps-rest.md): The rest of package maps. maps.Clone, Copy, Insert, DeleteFunc and EqualFunc for GBC and for Go programs _(2/2 tasks done; approved 2026-12-08)_
+- [M96-corpus-triage](plans/active/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data _(0/2 tasks done; approved 2026-12-09)_
 
 ## Queued
 
-- [M96-corpus-triage](plans/queued/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data
 - [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 - [M97-borrowing-struct-shapes](plans/queued/M97-borrowing-struct-shapes.md): Borrowing-struct shapes in real modules. Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2man and x/mod (modfile, zip), and library borrowing structs as fields (absorbs M93)
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
@@ -102,6 +101,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M68-owning-struct-fields](plans/done/M68-owning-struct-fields.md): Structs that own the pointers and slices Go code stores in them. Borrowing structs cross functions with elided lifetimes, unset view fields are empty views, `var s S` is initialized field by field, and fields that both own and borrow become maybe-owned (statically hoisted, or a run-time Cow); boxes and interface values carry the lifetime _(11/11 tasks done; shipped 2026-12-05)_
 - [M89-translator-corpus-gaps-2](plans/done/M89-translator-corpus-gaps-2.md): Translator corpus gaps, round 2. Classify the corpus's remaining translator rejections on current main and fix the largest classes Go code needs (named function types, struct and array equality) plus seven bugs found by other agents (checker crash, constant order, shifts, comma-ok assertions on borrowed interfaces, a //gbc:clone ignored, a false global write) _(9/9 tasks done; shipped 2026-12-05)_
 - [M90-package-init-order](plans/done/M90-package-init-order.md): Goroutines started during initialization; init-only registries. Hold goroutines started during package initialization until main starts (closes a soundness hole found in M86), then allow //gbc:registry globals written only during initialization (crypto.RegisterHash, image.RegisterFormat, sql.Register) _(5/5 tasks done; shipped 2026-12-05)_
+- [M95-maps-rest](plans/done/M95-maps-rest.md): The rest of package maps. maps.Clone, Copy, Insert, DeleteFunc and EqualFunc for GBC and for Go programs _(2/2 tasks done; shipped 2026-12-09)_
 - [M69-complex-numbers](plans/done/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; shipped 2026-12-05)_
 - [M70-encodings-hashes-text](plans/done/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages _(10/10 tasks done; shipped 2026-12-06)_
 - [M72-crypto-primitives](plans/done/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go _(7/7 tasks done; shipped 2026-12-06)_
