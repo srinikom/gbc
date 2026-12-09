@@ -84,6 +84,17 @@ also declared in the package (`clone(*m)`) so its signature is listed;
 calls never reach it. A non-map argument of `maps.Clone` is rejected
 ("cannot use xs (type []int) as a map in argument to maps.Clone").
 
+Go programs (M95 T2): a Go callback over slice values
+(`func(k string, xs []int) bool`) reaches the translator's callback
+repair as other callbacks do: type inference no longer reads a `ref[V]`
+parameter against a slice argument as a borrow of its elements, so the
+mismatch is reported as an argument type ("cannot use func literal ...
+as type func(string, ref[[]int]) bool") and the literal gets borrowed
+parameters (0058). `-explain` lists `maps.Clone`, `maps.Copy` and
+`maps.Insert(m, maps.All(x))` calls whose values hold a pointer, slice,
+map or interface (Go shares what they point to); calls over basic,
+string or plain struct values are not listed.
+
 ## Ownership invariants
 
 * No function hands out a borrow of a map value that outlives the call.

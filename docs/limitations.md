@@ -1433,7 +1433,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   `m[k] = append(m[k], ...)` form is not recognized for call-expression
   keys; no hash seed (no hash-flooding protection); the `maps` benchmark's
   peak RSS is ~1.8× Go's (dense entry array plus index table, doubled on
-  growth).
+  growth). Package maps (M95, 0071): `maps.Clone`, `maps.Copy` and
+  `maps.Insert(m, maps.All(x))` clone the values, where Go's copies are
+  shallow: a write through a pointer, slice or map value of one map is
+  not seen through the other (class 2; `gbc build -explain` lists those
+  calls); their values must be cloneable (no mutexes, files or types
+  with a destructor; borrowing structs neither, 0071 unresolved);
+  `maps.Copy(m, m)` is rejected (Go: a no-op); a `DeleteFunc` or
+  `EqualFunc` callback cannot use the map it is called on.
 * Package-level variables holding function values (M91 T12, 0013
   amendment): accepted only when every function value the initializer
   stores is a named function or a capture-free function literal and the

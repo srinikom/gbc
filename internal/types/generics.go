@@ -1646,6 +1646,14 @@ func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[str
 				case Ref, MutRef, View, MutView, Box:
 					return at.Elem
 				}
+				if o.Name == "ref" || o.Name == "mut" {
+					// ref[V] against a slice: the argument is not a
+					// borrow (a Go callback over []int values passed
+					// to maps.DeleteFunc); V is not its element type,
+					// and the argument check reports the mismatch the
+					// translator repairs (0058)
+					return nil
+				}
 				if u := Under(at); u.Kind == Slice || u.Kind == Array {
 					return u.Elem
 				}

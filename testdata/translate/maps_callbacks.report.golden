@@ -1,0 +1,6 @@
+GBC decisions:
+  maps_callbacks.go:14: type pair struct{ a, b int }
+  maps_callbacks.go:16: type tagged struct { name string; tags []string }
+  maps_callbacks.go:21: func main()
+
+ok: translates with no directives needed

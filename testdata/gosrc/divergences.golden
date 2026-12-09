@@ -26,6 +26,10 @@ shared_capture_locked.go:47:2: note[divergence]: //gbc:shared: the variable is s
 shared_capture_locked.go:70:2: note[divergence]: //gbc:shared: the variable is shared through a counted, locked handle (arc[mutex[T]]): a statement that changes it holds the lock, so code it calls that uses the variable again panics and other goroutines wait, where Go does not lock
 == drop_sites.go
 drop_sites.go:14:1: note[divergence]: //gbc:drop: Drop is the destructor: it runs when the value is destroyed (at the end of its scope, on an early return, while a panic unwinds), where Go never calls it
+== maps_clone_sites.go
+maps_clone_sites.go:32:8: note[divergence]: maps.Clone: copies the map's values where Go shares what they point to: a write through a value of one map is not seen through the other
+maps_clone_sites.go:37:2: note[divergence]: maps.Copy: copies the map's values where Go shares what they point to: a write through a value of one map is not seen through the other
+maps_clone_sites.go:42:2: note[divergence]: maps.Insert: copies the map's values where Go shares what they point to: a write through a value of one map is not seen through the other
 == move_sites.go
 == split_sites.go
 == result_borrows.go

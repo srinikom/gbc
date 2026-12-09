@@ -2377,3 +2377,208 @@ func main() {
 `
 	diffRun(t, src, w.String())
 }
+
+// diffRec is the struct value type of TestStdDifferentialMaps.
+type diffRec struct {
+	Name string
+	N    int
+}
+
+// TestStdDifferentialMaps: package maps (docs/design/0071-maps-rest.md):
+// Keys, Values, All, Collect, Equal, Clone, Copy, Insert, DeleteFunc and
+// EqualFunc over seeded random maps of int, string, []int and struct
+// values, some of them nil.
+func TestStdDifferentialMaps(t *testing.T) {
+	r := rand.New(rand.NewSource(11))
+	keys := []string{"a", "b", "c", "d", "e", "f", "g"}
+	type mcase struct {
+		a, b map[string]int
+		w    map[string]string
+		s, u map[string][]int
+		rs   map[string]diffRec
+	}
+	nilOr := func(n int) bool { return r.Intn(6) == 0 }
+	var cases []mcase
+	for i := 0; i < 40; i++ {
+		var c mcase
+		if !nilOr(i) {
+			c.a = map[string]int{}
+			for k := r.Intn(6); k > 0; k-- {
+				c.a[keys[r.Intn(len(keys))]] = r.Intn(5)
+			}
+		}
+		if i%3 == 0 {
+			c.b = maps.Clone(c.a)
+		} else if !nilOr(i) {
+			c.b = map[string]int{}
+			for k := r.Intn(6); k > 0; k-- {
+				c.b[keys[r.Intn(len(keys))]] = r.Intn(5)
+			}
+		}
+		if !nilOr(i) {
+			c.w = map[string]string{}
+			for k := r.Intn(5); k > 0; k-- {
+				c.w[keys[r.Intn(len(keys))]] = keys[r.Intn(len(keys))] + "x"
+			}
+		}
+		for _, p := range []*map[string][]int{&c.s, &c.u} {
+			if nilOr(i) {
+				continue
+			}
+			*p = map[string][]int{}
+			for k := r.Intn(5); k > 0; k-- {
+				var xs []int
+				for j := r.Intn(4); j > 0; j-- {
+					xs = append(xs, r.Intn(4))
+				}
+				(*p)[keys[r.Intn(len(keys))]] = xs
+			}
+		}
+		if i%4 == 1 {
+			c.u = maps.Clone(c.s)
+		}
+		if !nilOr(i) {
+			c.rs = map[string]diffRec{}
+			for k := r.Intn(5); k > 0; k-- {
+				c.rs[keys[r.Intn(len(keys))]] = diffRec{keys[r.Intn(len(keys))], r.Intn(3)}
+			}
+		}
+		cases = append(cases, c)
+	}
+	lit := func(m any) string {
+		s := fmt.Sprintf("%#v", m)
+		s = strings.ReplaceAll(s, "driver.diffRec", "Rec")
+		return s
+	}
+	var calls strings.Builder
+	for _, c := range cases {
+		fmt.Fprintf(&calls, "\trun(%s, %s, %s, %s, %s, %s)\n", lit(c.a), lit(c.b), lit(c.w), lit(c.s), lit(c.u), lit(c.rs))
+	}
+	src := `package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+type Rec struct {
+	Name string
+	N    int
+}
+
+func run(a, b map[string]int, w map[string]string, s, u map[string][]int, rs map[string]Rec) {
+	fmt.Println(slices.Sorted(maps.Keys(&a)), slices.Sorted(maps.Values(&a)), slices.Sorted(maps.Values(&w)))
+	sum := 0
+	for k, v := range maps.All(&a) {
+		sum += len(k) * v
+	}
+	n := 0
+	for _, xs := range maps.All(&s) {
+		n += len(*xs)
+	}
+	fmt.Println(sum, n)
+	c := maps.Collect(maps.All(&a))
+	fmt.Println(c, maps.Equal(&a, &c), maps.Equal(&a, &b), maps.Equal(&w, &w))
+
+	ac := maps.Clone(&a)
+	if ac == nil {
+		ac = map[string]int{}
+	}
+	ac["z"] = 9
+	wc := maps.Clone(&w)
+	sc := maps.Clone(&s)
+	rc := maps.Clone(&rs)
+	fmt.Println(a, ac, a == nil, maps.Clone(&a) == nil, wc, sc, rc, maps.Clone(&s) == nil)
+
+	d := map[string]int{"q": 1}
+	maps.Copy(mut(d), &b)
+	maps.Copy(mut(d), &a)
+	ds := map[string][]int{"q": {7}}
+	maps.Copy(mut(ds), &u)
+	maps.Copy(mut(ds), &s)
+	dr := map[string]Rec{}
+	maps.Copy(mut(dr), &rs)
+	fmt.Println(d, ds, dr)
+
+	e := map[string]int{"q": 2}
+	maps.Insert(mut(e), maps.All(&b))
+	es := map[string][]int{}
+	maps.Insert(mut(es), maps.All(&s))
+	ew := map[string]string{}
+	maps.Insert(mut(ew), maps.All(&w))
+	fmt.Println(e, es, ew)
+
+	maps.DeleteFunc(mut(ac), func(k string, v int) bool { return v%2 == 0 })
+	maps.DeleteFunc(mut(wc), func(k string, v ref[string]) bool { return k < "c" || *v > "dx" })
+	maps.DeleteFunc(mut(sc), func(k string, v ref[[]int]) bool { return len(*v) > 1 })
+	maps.DeleteFunc(mut(rc), func(k string, v ref[Rec]) bool { return v.N > 0 })
+	maps.DeleteFunc(mut(a), func(k string, v int) bool { return true })
+	fmt.Println(ac, wc, sc, rc, a, len(a))
+
+	fmt.Println(maps.EqualFunc(&b, &c, func(x int, y int) bool { return x == y }),
+		maps.EqualFunc(&b, &c, func(x int, y int) bool { return x%2 == y%2 }),
+		maps.EqualFunc(&s, &u, func(x ref[[]int], y ref[[]int]) bool { return slices.Equal(x[:], y[:]) }),
+		maps.EqualFunc(&b, &rs, func(x ref[int], y ref[Rec]) bool { return *x == y.N }),
+		maps.EqualFunc(&w, &wc, func(x ref[string], y ref[string]) bool { return *x == *y }))
+}
+
+func main() {
+` + calls.String() + `}
+`
+	var out strings.Builder
+	for _, c := range cases {
+		a, b, w, s, u, rs := maps.Clone(c.a), maps.Clone(c.b), maps.Clone(c.w), maps.Clone(c.s), maps.Clone(c.u), maps.Clone(c.rs)
+		fmt.Fprintln(&out, slices.Sorted(maps.Keys(a)), slices.Sorted(maps.Values(a)), slices.Sorted(maps.Values(w)))
+		sum, n := 0, 0
+		for k, v := range maps.All(a) {
+			sum += len(k) * v
+		}
+		for _, xs := range maps.All(s) {
+			n += len(xs)
+		}
+		fmt.Fprintln(&out, sum, n)
+		cc := maps.Collect(maps.All(a))
+		fmt.Fprintln(&out, cc, maps.Equal(a, cc), maps.Equal(a, b), maps.Equal(w, w))
+
+		ac := maps.Clone(a)
+		if ac == nil {
+			ac = map[string]int{}
+		}
+		ac["z"] = 9
+		wc, sc, rc := maps.Clone(w), maps.Clone(s), maps.Clone(rs)
+		fmt.Fprintln(&out, a, ac, a == nil, maps.Clone(a) == nil, wc, sc, rc, maps.Clone(s) == nil)
+
+		d := map[string]int{"q": 1}
+		maps.Copy(d, b)
+		maps.Copy(d, a)
+		ds := map[string][]int{"q": {7}}
+		maps.Copy(ds, u)
+		maps.Copy(ds, s)
+		dr := map[string]diffRec{}
+		maps.Copy(dr, rs)
+		fmt.Fprintln(&out, d, ds, strings.ReplaceAll(fmt.Sprint(dr), "driver.", ""))
+
+		e := map[string]int{"q": 2}
+		maps.Insert(e, maps.All(b))
+		es := map[string][]int{}
+		maps.Insert(es, maps.All(s))
+		ew := map[string]string{}
+		maps.Insert(ew, maps.All(w))
+		fmt.Fprintln(&out, e, es, ew)
+
+		maps.DeleteFunc(ac, func(k string, v int) bool { return v%2 == 0 })
+		maps.DeleteFunc(wc, func(k string, v string) bool { return k < "c" || v > "dx" })
+		maps.DeleteFunc(sc, func(k string, v []int) bool { return len(v) > 1 })
+		maps.DeleteFunc(rc, func(k string, v diffRec) bool { return v.N > 0 })
+		maps.DeleteFunc(a, func(k string, v int) bool { return true })
+		fmt.Fprintln(&out, ac, wc, sc, rc, a, len(a))
+
+		fmt.Fprintln(&out, maps.EqualFunc(b, cc, func(x, y int) bool { return x == y }),
+			maps.EqualFunc(b, cc, func(x, y int) bool { return x%2 == y%2 }),
+			maps.EqualFunc(s, u, func(x, y []int) bool { return slices.Equal(x, y) }),
+			maps.EqualFunc(b, rs, func(x int, y diffRec) bool { return x == y.N }),
+			maps.EqualFunc(w, wc, func(x, y string) bool { return x == y }))
+	}
+	diffRun(t, src, out.String())
+}

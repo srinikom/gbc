@@ -1,0 +1,10 @@
+map[a:3 b:1 c:1 z:100] map[a:3 b:1 c:1]
+true
+map[kiwi:3 lime:1]
+2 [a b]
+map[x:{pen 2} z:{pad 3}]
+map[kiwi:3 lime:1 q:1]
+map[a:[apple avocado] b:[banana]] true
+false
+true
+recovered: no deletes 2

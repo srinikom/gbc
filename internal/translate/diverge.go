@@ -2,6 +2,8 @@ package translate
 
 import (
 	"go/ast"
+	"go/types"
+	"sort"
 	"strings"
 )
 
@@ -40,5 +42,89 @@ func (t *translator) divergences() []Diag {
 		}
 		out = append(out, Diag{Pos: t.fset.Position(d.Pos), Msg: d.String() + ": " + msg})
 	}
+	if mc := t.mapsCloneSites(); len(mc) > 0 {
+		out = append(out, mc...)
+		sort.SliceStable(out, func(i, j int) bool { return lessPos(out[i].Pos, out[j].Pos) })
+	}
 	return out
+}
+
+// mapsCloneSites returns the calls of maps.Clone and maps.Copy, and of
+// maps.Insert(m, maps.All(x)), whose map values share something in Go
+// (a pointer, slice, map or interface inside): Go's copy is shallow,
+// GBC's clones the values (insertRef clones the borrowed values
+// maps.All lends), so a write through a value of one map is not seen
+// through the other (docs/design/0071-maps-rest.md decisions 1-3), in
+// file and source order.
+func (t *translator) mapsCloneSites() []Diag {
+	var out []Diag
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			fn := t.calleeFunc(call)
+			if !isMapsFunc(fn, "Clone", "Copy", "Insert") {
+				return true
+			}
+			arg := call.Args[len(call.Args)-1] // Clone(m), Copy(dst, src)
+			if fn.Name() == "Insert" {
+				// Insert(m, maps.All(x)): the values of x
+				all, ok := unparen(arg).(*ast.CallExpr)
+				if !ok || len(all.Args) != 1 || !isMapsFunc(t.calleeFunc(all), "All") {
+					return true
+				}
+				arg = all.Args[0]
+			}
+			tv, ok := t.info.Types[arg]
+			if !ok {
+				return true
+			}
+			m, ok := tv.Type.Underlying().(*types.Map)
+			if !ok || !sharesInGo(m.Elem(), map[types.Type]bool{}) {
+				return true
+			}
+			out = append(out, Diag{Pos: t.fset.Position(call.Pos()), Msg: "maps." + fn.Name() + ": copies the map's values where Go shares what they point to: a write through a value of one map is not seen through the other"})
+			return true
+		})
+	}
+	return out
+}
+
+// isMapsFunc reports whether fn is one of the named functions of
+// package maps.
+func isMapsFunc(fn *types.Func, names ...string) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "maps" {
+		return false
+	}
+	for _, n := range names {
+		if fn.Name() == n {
+			return true
+		}
+	}
+	return false
+}
+
+// sharesInGo reports whether a Go copy of a value of type ty shares
+// memory with the original: it holds a pointer, slice, map or interface
+// (strings are immutable, channels are shared handles in GBC too).
+func sharesInGo(ty types.Type, seen map[types.Type]bool) bool {
+	if seen[ty] {
+		return false
+	}
+	seen[ty] = true
+	switch u := ty.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Interface:
+		return true
+	case *types.Array:
+		return sharesInGo(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if sharesInGo(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
