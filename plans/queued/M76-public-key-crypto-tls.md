@@ -2,7 +2,7 @@
 id: M76-public-key-crypto-tls
 title: Public-key crypto, X.509 and TLS
 status: queued
-priority: 69
+priority: 68
 summary: ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
 ---
 

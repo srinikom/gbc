@@ -1,12 +1,14 @@
 ---
 id: M93-borrowing-library-struct-fields
 title: Borrowing library structs as fields
-status: queued
+status: dropped
 priority: 70
 summary: Let a struct that borrows hold a library value that itself borrows (bufio.Reader[a] inside Tokenizer[a]), moved out of M91 (its T7)
 ---
 
 # M93: Borrowing library structs as fields
+
+Dropped 2026-12-09 (planning, delegated): folded into [M97](../queued/M97-borrowing-struct-shapes.md) with the other borrowing-struct shapes the corpus needs; the goal and open questions below move there.
 
 Queued 2026-12-06 from M91's close-out (its T7, moved out under the
 human's delegation). Not planned or approved yet.

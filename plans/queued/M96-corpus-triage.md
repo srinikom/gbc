@@ -1,0 +1,40 @@
+---
+id: M96-corpus-triage
+title: Ecosystem corpus re-run and blocker triage
+status: queued
+priority: 61
+summary: Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data
+---
+
+# M96: Ecosystem corpus re-run and blocker triage
+
+Queued 2026-12-09 (the human agreed the sequence M96, M94, M97, M92,
+M98, M80/M99, M76, M100, then M77-M83). Not planned or approved yet.
+
+## Goal
+The last full corpus run (docs/ecosystem.md "M91 re-run", 2026-12-06)
+predates M73 (math/big), M74, M75, M84, M95 and several fixes. 24 of
+the 51 blocked packages are `blocked:translate`, a catch-all whose
+causes were never broken down. Re-run the corpus on main and, for
+every blocked package, record the first error no directive fixes,
+classified by cause, and the plan that owns it (M94, M97, M92, M98,
+M76, M80, out of scope) or "no plan".
+
+## Deliverables
+- `ecosystem/manifest.txt` rewritten from the run; docs/ecosystem.md
+  gains an "M96 re-run" section: before/after table, and a triage
+  table (package, first cause, file:line, owning plan).
+- Confirm whether math/big unblocked dustin/go-humanize (2 packages).
+- For each `blocked:borrowing-struct` package (btree, yaml.v3,
+  blackfriday, go-md2man x2, x/mod modfile and zip), the struct shape
+  that is rejected, with a minimal repro, as M97's input.
+- The missing standard-library functions the corpus reaches (os, io,
+  flag, ...), as M94's library list.
+- Proposed re-scoping of M94 and M97 (plan change requests in Progress).
+
+## Constraints
+- Measurement only: no translator or checker changes (bugs found go
+  to M94's list). Network needed for `make ecosystem`.
+
+## Out of scope
+- Fixing anything; adding modules to the corpus (M100).

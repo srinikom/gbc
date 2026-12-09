@@ -10,12 +10,16 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Queued
 
-- [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
+- [M96-corpus-triage](plans/queued/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data
+- [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
+- [M97-borrowing-struct-shapes](plans/queued/M97-borrowing-struct-shapes.md): Borrowing-struct shapes in real modules. Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2man and x/mod (modfile, zip), and library borrowing structs as fields (absorbs M93)
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
-- [M79-reflection-driven-packages](plans/queued/M79-reflection-driven-packages.md): gob, rpc and reflection-driven testing. encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
-- [M93-borrowing-library-struct-fields](plans/queued/M93-borrowing-library-struct-fields.md): Borrowing library structs as fields. Let a struct that borrows hold a library value that itself borrows (bufio.Reader[a] inside Tokenizer[a]), moved out of M91 (its T7)
+- [M98-globals-written-after-start](plans/queued/M98-globals-written-after-start.md): Package-level variables written after start-up. Package variables that real modules write after init (samber/lo's three packages), within a rule the human approves
 - [M80-database-sql](plans/queued/M80-database-sql.md): database/sql. database/sql and database/sql/driver: connection pool, Rows scanning into any
-- [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, starting with corpus blockers
+- [M99-os-net-http-slog-coverage](plans/queued/M99-os-net-http-slog-coverage.md): Fill out os, net, net/http and log/slog. Provide the missing functions of the packages real programs use most (about 360 in os, net, net/http and log/slog by stdcov, 2026-12-09)
+- [M76-public-key-crypto-tls](plans/queued/M76-public-key-crypto-tls.md): Public-key crypto, X.509 and TLS. ecdh, ecdsa, ed25519, elliptic, rsa, dsa, mlkem, hpke, encoding/asn1, x509, pkix and crypto/tls
+- [M100-application-corpus](plans/queued/M100-application-corpus.md): A real application in the corpus. Add one or two multi-package Go applications (a cobra/pflag CLI) to the ecosystem corpus to measure whole programs, not just libraries
+- [M79-reflection-driven-packages](plans/queued/M79-reflection-driven-packages.md): gob, rpc and reflection-driven testing. encoding/gob, net/rpc, net/rpc/jsonrpc, testing/quick and testing/slogtest over reflect setters
 - [M81-html-template-expvar-suffixarray](plans/queued/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray
 - [M82-image](plans/queued/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs
 - [M83-debug-formats](plans/queued/M83-debug-formats.md): Object-file and debug-info readers. debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
@@ -115,3 +119,4 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M36-erase-to-go](plans/dropped/M36-erase-to-go.md): Erase GBC to Go. A gbc command that strips ownership annotations from a checked GBC program and emits an equivalent Go program, so GBC code can be the source of truth and still build, test and race-check with Go tooling
 - [M43-thread-safe-func-types](plans/dropped/M43-thread-safe-func-types.md): Thread-safe func types. A func type that only accepts closures whose captures are safe to share between goroutines (Rust's F: Fn + Sync), so func parameters can be called from wg.Go
 - [M45-sentinel-reexport](plans/dropped/M45-sentinel-reexport.md): Error globals from other sentinels. User packages may initialize an error global from another package-level sentinel (var ErrX = io.EOF), keeping its identity, as the standard library does since M40
+- [M93-borrowing-library-struct-fields](plans/dropped/M93-borrowing-library-struct-fields.md): Borrowing library structs as fields. Let a struct that borrows hold a library value that itself borrows (bufio.Reader[a] inside Tokenizer[a]), moved out of M91 (its T7)

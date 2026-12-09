@@ -2,7 +2,7 @@
 id: M80-database-sql
 title: database/sql
 status: queued
-priority: 71
+priority: 66
 summary: database/sql and database/sql/driver: connection pool, Rows scanning into any
 ---
 

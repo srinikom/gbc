@@ -2,13 +2,22 @@
 id: M94-translator-corpus-gaps-4
 title: Translator corpus gaps 4
 status: queued
-priority: 71
-summary: Bugs left by M91, M73, M74, M75 and M84, starting with corpus blockers
+priority: 62
+summary: Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 ---
 
 # M94: Translator corpus gaps 4
 
 Queued 2026-12-06 from M91's close-out. Not planned or approved yet.
+Re-scoped 2026-12-09 (sequence agreed with the human: after M96): the
+task list is built from M96's triage of the 24 `blocked:translate`
+packages (uuid, pflag, gorilla/mux, httprouter, pkg/errors, difflib,
+levenshtein, homedir, x/sync's errgroup, semaphore, singleflight and
+syncmap, x/mod's module, sumdb, tlog, dirhash and storage, ...),
+ordered by packages unblocked, plus the missing os/io/flag functions
+the corpus reaches (`flag.Usage` for gosumcheck, ...). Shapes that need
+a design (dirhash's borrowed pointers in a map, go-diff's view of a
+slice it changes) get their own task with a design decision first.
 
 ## Goal
 Fix the translator and library bugs recorded but not fixed by M91 and

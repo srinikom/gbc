@@ -2,7 +2,7 @@
 id: M92-reflect-build-then-store
 title: reflect build-then-store
 status: queued
-priority: 69
+priority: 64
 summary: An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
 ---
 
