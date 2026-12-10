@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T11 done 2026-12-10 (lane a). T11: generic defined function types, inference through them, named functions as a defined function type with inferred pointer parameter modes. Next: T12 onward (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T12 done 2026-12-10 (lane a). T12: defined arrays, pointer conversions (moved boxes, lent borrowed pointers), Unwrap through a comma-ok assertion, assertions moving out of call results. Next: T13 onward (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -27,6 +27,8 @@ T1-T11 done 2026-12-10 (lane a). T11: generic defined function types, inference 
 - 2026-12-10 (T9, implementation): `io.LimitReader` returns the borrowing `LimitedReader` (`R ref[Reader]`, `N` behind a lock), not an `io.Reader`: an owned interface cannot hold a borrowed interface (0051), and `io.ReadAll(io.LimitReader(r, n))` needs none. The translator's capture test (`litCaptures`) no longer counts other packages' package-level variables (`os.Stderr`) as captures, as the checker already did.
 - 2026-12-10 (T10, implementation): a function parameter is owning when compared with nil, given nil by a caller, or stored by its function (composite literal, assignment to a field, element, dereference or package-level variable); assigning it to a local does not count (the local's own uses decide, as before).
 - 2026-12-10 (T11, implementation): a defined function type's pointer parameter is ref[T] only when every named function converted to it reads it only and no function literal is given the type; otherwise mut[T] as before, and a function with other modes is rejected (no adapter). Only pointer parameters of such functions are inferred; other parameters keep Go's modes (0029). A method of a defined function type whose result closure captures the receiver consumes it.
+- 2026-12-10 (T12, implementation): 7j is done without new GBC syntax: the translator spills the call to a variable and writes take(*mut(v).(T)) (a checked assertion moving the value out, the zero T left behind). A failed x.(T) now names T as written (Go's message; x.(*T) keeps *T), which changes GBC-syntax messages for x.(T) of structs from *T to T.
+- 2026-12-10 (T12, implementation): (*T)(p) of a borrowed pointer parameter or receiver becomes the 0044 borrow conversion mut[T](p)/ref[T](p) (shlex's (*Tokenizer)(l).Next()), beyond 7h's owned-box case.
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -58,6 +60,8 @@ T1-T11 done 2026-12-10 (lane a). T11: generic defined function types, inference 
 - 2026-12-10: T10 done (lane a). generate.go planNilableFuncParams, escapingLit. Fixtures run/nil_func_params (gocompat, exit 2), fail/nil_func_params_borrow. Corpus: difflib -> blocked:struct-equality (difflib.go:130/141 pointer identity, no plan); cmd/ulid -> blocked:translate (main.go:45-51 formatFunc reassigned, main.go:70 *rand.Rand as io.Reader; ulid and getopt v2 errors; no plan; runtime.Caller T17 not reached).
 
 - 2026-12-10: T11 done (lane a). types/generics.go (inference through generic defined function types, &func literal arguments), translate namedfuncs.go (planNamedTypeFuncs, refineNamedSpecs), modes.go (consumed receiver, inferred pointer parameters), generate.go (generic owning closure types). Fixtures run/named_func_generic (gocompat), gbcsyntax/run/generic_func_type, fail/named_func_mode_mismatch, fail/named_func_generic_borrow. Corpus: semver/v3 -> ok (tests reflect); backoff/v4 -> blocked:translate (ticker.go:49 go t.run borrowed receiver, ticker.go:60 defer close; no plan).
+
+- 2026-12-10: T12 done (lane a). checker expr.go/call.go, IR lower_expr.go, codegen iface.go, translator asserttake.go, errwrap.go, lendconv.go, modes.go. Fixtures run/defined_conversions (gocompat), fail/unwrap_other, fail/pointer_conversion. Corpus: toml/internal/tag -> blocked:nil-value; tlog, shlex, singleflight next blockers recorded. The T9 code's full make check (11a7f8ba, before the override) is green: all packages ok, exit 0.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

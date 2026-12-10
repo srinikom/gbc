@@ -281,6 +281,19 @@ the two changed lines edited in `ecosystem/manifest.txt`.
 | `Masterminds/semver/v3` | blocked:translate | ok, tests blocked:reflect | `constraintOps` (`map[string]cfunc` of named functions, `ref` pointer parameters) translates; `version.go`'s `database/sql/driver` use translates (M80). Tests: `collection_test.go:43` `reflect.DeepEqual` | no plan (tests) |
 | `cenkalti/backoff/v4` | blocked:named-func-type | blocked:translate, tests blocked:translate | `OperationWithData[T]`, `RetryWithData`'s inference and `withEmptyData` translate; `ticker.go:49` `go t.run(...)` with a borrowed receiver, `ticker.go:60` `defer close(...)`. Tests: `context_test.go:16` interface `!=`, `exponential_test.go:158` `Clock != SystemClock`, `retry_test.go:133` an owning closure capturing a borrowed `func` parameter, `retry_test.go:203`/`217` borrowed errors into `t.Errorf` | no plan |
 
+**T12, defined arrays, pointer conversions, `Unwrap` assertions, moving
+assertions (0072 decision 7g-j, 2026-12-10).** Re-run of four modules
+(same command, `-run
+'TestEcosystem$/modules/(golang.org_x_mod|github.com_google_shlex|golang.org_x_sync|github.com_BurntSushi_toml)$'`);
+the changed line edited in `ecosystem/manifest.txt`.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb/tlog` | blocked:translate | unchanged | `tlog.go:104` (`[32]byte` as `Hash`) translates; `note.go:38`/`90` `fmt.Appendf`, `note.go:133` `msg[:i+1]` stored | no plan |
+| `google/shlex` | blocked:translate | unchanged | `NewLexer`'s `(*Lexer)(NewTokenizer(r))` translates; `shlex.go:154` `(*Tokenizer)(l)` of a borrowing type (`Tokenizer` keeps the `bufio.Reader` of a borrowed reader, `shlex.go:171`/`180`) | no plan (borrowing struct) |
+| `x/sync/singleflight` | blocked:translate | unchanged | `panicError.Unwrap` translates; `singleflight.go:96`/`127` `c, ok := g.m[key]` (a map entry copied, "write ... as a statement of its own"), tests: `wg.Add`/`Done` shapes, captured counters | no plan |
+| `BurntSushi/toml/internal/tag` | blocked:translate | blocked:nil-value | `typed[i] = Add(...).(map[string]any)` translates; `rm.go:82`/`107` `nil` as a `time.Location` value | no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

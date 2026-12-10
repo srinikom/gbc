@@ -452,7 +452,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   after `var target T` (or an initializer without effects, used only
   where the call succeeded) in an `if` condition (the whole condition,
   negated, or the first operand of `&&`/`||`) or as an `ok := ...` value,
-  not with a target of interface type, and `Unwrap` methods only returning a receiver field (0028);
+  not with a target of interface type, and `Unwrap` methods only returning a receiver field or the result of one
+  `v, ok := recv.F.(error)` (nil through `if !ok { return nil }`, M94 T12) (0028);
   modules with local packages translate (M35, 0031); a package's
   translation no longer depends on its importers (M49 rules, 0040
   "Implementation notes (M49)"), so an importer that uses a library
@@ -1620,7 +1621,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   it holds a `T`, not a `*T` (M61, 0043), except a type parameter's value
   and a value that holds borrowed references; only
   `error` values compare (by identity, M13.2); no consuming assertions
-  (moving the dynamic value out); comma-ok assertions are shared-only and need a
+  (moving the dynamic value out) in GBC syntax other than
+  `take(*mut(x).(T))` (the translator writes it for `f().(T)` assigned
+  or returned, 0072 decision 7j; other uses of an asserted call result
+  borrow it); comma-ok assertions are shared-only and need a
   zeroable target; nested
   values inside interfaces print as `&{...}` where Go prints addresses.
 * Maps: the borrow checker treats a whole map as one place (two entry

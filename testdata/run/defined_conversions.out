@@ -1,0 +1,8 @@
+a673db4d
+a 1
+b 3
+c 4
+true true base
+true 42
+2 1
+recovered: interface conversion: interface {} is int, not map[string]interface {}

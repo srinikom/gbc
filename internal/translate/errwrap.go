@@ -100,7 +100,7 @@ func (t *translator) genErrWrap(f *ast.File) {
 		case *ast.BinaryExpr:
 			// errors.Unwrap(x) == nil: compare what the borrow designates
 			for _, side := range []ast.Expr{n.X, n.Y} {
-				if call, ok := unparen(side).(*ast.CallExpr); ok && t.isErrorsFunc(call, "Unwrap") && (n.Op == token.EQL || n.Op == token.NEQ) {
+				if call, ok := unparen(side).(*ast.CallExpr); ok && (t.isErrorsFunc(call, "Unwrap") || t.unwrapMethodCall(call) && (isNilExpr(t, n.X) || isNilExpr(t, n.Y))) && (n.Op == token.EQL || n.Op == token.NEQ) {
 					t.wrapNode(side, "(*", ")", lvDeref)
 				}
 			}
@@ -146,6 +146,7 @@ func (t *translator) genUnwrapMethod(fd *ast.FuncDecl) {
 		recv, _ = t.info.Defs[names[0]].(*types.Var)
 	}
 	t.replaceNode(fd.Type.Results.List[0].Type, "ref[error]")
+	asserted, okVar := t.unwrapAssert(fd, recv)
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
 			return false
@@ -158,6 +159,14 @@ func (t *translator) genUnwrapMethod(fd *ast.FuncDecl) {
 			if se, ok := unparen(r.Results[0]).(*ast.SelectorExpr); ok && recv != nil && t.varOf(se.X) == recv {
 				t.wrapNode(r.Results[0], "&", "", lvAdapt)
 				t.markHandled(se.X)
+				return true
+			}
+			if asserted != nil && t.varOf(r.Results[0]) == asserted {
+				return true // the borrowing assertion's result (0072 decision 7i)
+			}
+			if asserted != nil && isNilExpr(t, r.Results[0]) && t.failReturn(r, okVar) {
+				// the assertion failed: its result refers to a nil error
+				t.replaceNode(r.Results[0], asserted.Name())
 				return true
 			}
 		}
@@ -409,4 +418,88 @@ func (t *translator) declaresTarget(d ast.Stmt, v *types.Var) (declares, inited 
 		return pure(d.Rhs[0]), true
 	}
 	return false, false
+}
+
+// unwrapAssert finds, in an Unwrap method's body, the one statement
+// `v, ok := recv.F.(error)` (a borrowing comma-ok assertion on a field
+// of the receiver, 0005; singleflight's panicError) whose v and ok are
+// not assigned again: v refers to the field's error, or to a nil error
+// when the assertion fails (0072 decision 7i).
+func (t *translator) unwrapAssert(fd *ast.FuncDecl, recv *types.Var) (v, ok *types.Var) {
+	if recv == nil {
+		return nil, nil
+	}
+	count := 0
+	for _, st := range fd.Body.List {
+		as, isAs := st.(*ast.AssignStmt)
+		if !isAs || as.Tok != token.DEFINE || len(as.Lhs) != 2 || len(as.Rhs) != 1 {
+			continue
+		}
+		ta, isTA := unparen(as.Rhs[0]).(*ast.TypeAssertExpr)
+		if !isTA || ta.Type == nil || !isErrorType(t.info.TypeOf(ta.Type)) {
+			continue
+		}
+		se, isSel := unparen(ta.X).(*ast.SelectorExpr)
+		if !isSel || t.varOf(se.X) != recv {
+			continue
+		}
+		v, _ = t.info.Defs[as.Lhs[0].(*ast.Ident)].(*types.Var)
+		ok, _ = t.info.Defs[as.Lhs[1].(*ast.Ident)].(*types.Var)
+		count++
+	}
+	if count != 1 || v == nil || ok == nil {
+		return nil, nil
+	}
+	again := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		as, isAs := n.(*ast.AssignStmt)
+		if !isAs || as.Tok == token.DEFINE {
+			return true
+		}
+		for _, l := range as.Lhs {
+			if w := t.varOf(l); w == v || w == ok {
+				again = true
+			}
+		}
+		return true
+	})
+	if again {
+		return nil, nil
+	}
+	return v, ok
+}
+
+// failReturn reports whether r is the only statement of `if !ok { ... }`
+// (no else), so it runs only when the assertion failed.
+func (t *translator) failReturn(r *ast.ReturnStmt, ok *types.Var) bool {
+	blk, isBlk := t.parent[r].(*ast.BlockStmt)
+	if !isBlk || len(blk.List) != 1 {
+		return false
+	}
+	is, isIf := t.parent[blk].(*ast.IfStmt)
+	if !isIf || is.Else != nil || is.Body != blk {
+		return false
+	}
+	u, isNot := unparen(is.Cond).(*ast.UnaryExpr)
+	return isNot && u.Op == token.NOT && t.varOf(u.X) == ok
+}
+
+// unwrapMethodCall reports whether call is x.Unwrap() of a method
+// genUnwrapMethod rewrites to return ref[error] (a declared Unwrap()
+// error of an error type of the program).
+func (t *translator) unwrapMethodCall(call *ast.CallExpr) bool {
+	sel, ok := unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Unwrap" || len(call.Args) != 0 {
+		return false
+	}
+	fn, ok := t.info.Uses[sel.Sel].(*types.Func)
+	if !ok || t.funcs[fn] == nil {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Recv() == nil || sig.Results().Len() != 1 || !isErrorType(sig.Results().At(0).Type()) {
+		return false
+	}
+	obj, _, _ := types.LookupFieldOrMethod(sig.Recv().Type(), true, fn.Pkg(), "Error")
+	return obj != nil
 }

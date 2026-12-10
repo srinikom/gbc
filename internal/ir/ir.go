@@ -181,6 +181,9 @@ type RefConv struct {
 	Type  *types.Type // target interface (ConvIface) or asserted type (ConvAssert)
 	Iface *types.Type // ConvAssert: static interface type of the place (messages)
 	Mode  AssertMode
+	// Plain: ConvAssert written x.(T), not x.(*T): a failure names T as
+	// Go does (0072 decision 7j)
+	Plain bool
 	// Value: an argument borrowed implicitly for a ...ref[any] parameter
 	// (0032 decision 6): formatted like the value, not like a box.
 	Value bool

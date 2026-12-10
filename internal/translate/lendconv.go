@@ -29,7 +29,18 @@ func (t *translator) convOperand(e ast.Expr) ast.Expr {
 	}
 	x := unparen(call.Args[0])
 	to, from := tv.Type, t.typeOf(x)
-	if from == nil || types.Identical(to, from) || !types.Identical(to.Underlying(), from.Underlying()) {
+	if from == nil || types.Identical(to, from) {
+		return nil
+	}
+	if ptrConv(to, from) {
+		// (*T)(p) with p a borrowed pointer: ref[T](p) / mut[T](p)
+		// (0072 decision 7h)
+		if v := t.varOf(x); v != nil && (t.isParam(v) || t.isReceiver(v)) {
+			return x
+		}
+		return nil
+	}
+	if !types.Identical(to.Underlying(), from.Underlying()) {
 		return nil
 	}
 	if _, ok := to.Underlying().(*types.Slice); !ok {
@@ -55,7 +66,7 @@ func (t *translator) lendShape(e ast.Expr) bool {
 	if x == nil {
 		return false
 	}
-	if v := t.varOf(x); v != nil && t.isParam(v) && !t.isReceiver(v) {
+	if v := t.varOf(x); v != nil && t.isParam(v) && !t.isReceiver(v) && !ptrConv(t.typeOf(e), t.typeOf(x)) {
 		return false
 	}
 	return true
@@ -110,6 +121,19 @@ func (t *translator) lendConversion(e ast.Expr, mut bool) bool {
 	if mut {
 		kind = "mut"
 	}
+	if ptrConv(t.typeOf(e), t.typeOf(x)) {
+		m, b := t.borrowMode(t.varOf(x))
+		if !b {
+			return false // an owned box: the conversion moves it
+		}
+		if m == mRef {
+			kind = "ref" // a shared receiver lends only what it has
+		}
+		elem := t.typeOf(e).Underlying().(*types.Pointer).Elem()
+		t.replaceNode(call.Fun, kind+"["+t.gbcType(elem)+"]")
+		t.markHandled(x)
+		return true
+	}
 	t.wrapNode(call.Fun, kind+"[", "]", lvAdapt)
 	if _, b := t.borrowMode(t.varOf(x)); b {
 		t.markHandled(x)
@@ -121,4 +145,13 @@ func (t *translator) lendConversion(e ast.Expr, mut bool) bool {
 		t.wrapNode(call.Args[0], "&", "", lvAdapt)
 	}
 	return true
+}
+
+// ptrConv reports whether to and from are pointer types to different
+// types with identical underlying types ((*Lexer)(t) for type Lexer
+// Tokenizer, 0072 decision 7h).
+func ptrConv(to, from types.Type) bool {
+	tp, ok1 := to.Underlying().(*types.Pointer)
+	fp, ok2 := from.Underlying().(*types.Pointer)
+	return ok1 && ok2 && !types.Identical(tp.Elem(), fp.Elem()) && types.Identical(tp.Elem().Underlying(), fp.Elem().Underlying())
 }

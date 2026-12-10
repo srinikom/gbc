@@ -454,7 +454,7 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.vtable(pt, c.Type))
 	}
 	want := cString(f.goName(c.Type))
-	if !types.IsIface(c.Type) {
+	if !types.IsIface(c.Type) && !c.Plain {
 		want = cString("*" + f.goName(c.Type))
 	}
 	have := cString(f.goName(c.Iface))

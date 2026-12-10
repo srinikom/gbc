@@ -745,6 +745,12 @@ func (t *translator) genAssert(e *ast.TypeAssertExpr) {
 			return
 		}
 	}
+	if !isCopy(ty) && t.takeAssertVar(e.X) {
+		// an assertion moving out of a spilled call result (asserttake.go)
+		t.wrapNode(e.X, "mut(", ")", lvDeref)
+		t.wrapNode(e, "take(*", ")", lvDeref)
+		return
+	}
 	if !isCopy(ty) {
 		// an owned use of a value that copies exactly (a struct with a
 		// string): clone(*x.(T)); other uses keep the borrow

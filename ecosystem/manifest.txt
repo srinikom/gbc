@@ -27,7 +27,7 @@ github.com/BurntSushi/toml/cmd/toml-test-decoder blocked:reflect-setter tests:no
 github.com/BurntSushi/toml/cmd/toml-test-encoder blocked:reflect-setter tests:none
 github.com/BurntSushi/toml/cmd/tomlv blocked:reflect-setter tests:none
 github.com/BurntSushi/toml/internal ok tests:none
-github.com/BurntSushi/toml/internal/tag blocked:translate tests:none
+github.com/BurntSushi/toml/internal/tag blocked:nil-value tests:none
 github.com/BurntSushi/toml/internal/toml-test blocked:reflect-setter tests:none
 github.com/BurntSushi/toml/ossfuzz blocked:reflect-setter tests:none
 

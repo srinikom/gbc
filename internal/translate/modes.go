@@ -900,6 +900,16 @@ func (t *translator) argEffect(call *ast.CallExpr, n ast.Expr, escape func() eff
 	if tv, ok := t.info.Types[call.Fun]; ok && tv.IsType() {
 		// conversion: same-representation conversions of non-Copy
 		// values move
+		if ptrConv(tv.Type, t.typeOf(n)) {
+			// (*T)(p) of a borrowed pointer lends p (lendconv.go): the
+			// conversion's uses are p's, through the pointer
+			if id, ok := unparen(n).(*ast.Ident); ok && t.lendShape(call) {
+				if e := t.placeEffect(call, id); e&(effEscape|effReassign) == 0 {
+					return e
+				}
+			}
+			return escape()
+		}
 		if types.Identical(t.typeOf(n).Underlying(), tv.Type.Underlying()) {
 			if t.lendShape(call) {
 				// a conversion that only lends (lendconv.go): the use

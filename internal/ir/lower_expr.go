@@ -494,7 +494,8 @@ func (b *builder) rvalue(e ast.Expr) Rvalue {
 	case *ast.TypeAssertExpr:
 		ai := b.info.Asserts[e]
 		p := b.ifacePlace(e.X)
-		return &Ref{Mut: ai.Mut, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvAssert, Type: ai.Target, Iface: ai.Iface, Mode: AssertPanic}}
+		_, star := types.Unparen(e.Type).(*ast.StarExpr)
+		return &Ref{Mut: ai.Mut, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvAssert, Type: ai.Target, Iface: ai.Iface, Mode: AssertPanic, Plain: !star}}
 	case *ast.SliceExpr:
 		if !types.IsString(b.typeOf(e.X)) {
 			return b.sliceRef(e, false)
@@ -742,6 +743,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			op = b.argTo(a, types.NewMutRef(from.Elem))
 		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
 			op = b.expr(a) // ownership transfers through the conversion
+		} else if fu, tu := types.Under(from), types.Under(ci.Conv); fu.Kind == types.Box && tu.Kind == types.Box {
+			op = b.expr(a) // (*L)(p): the box moves and is retyped (0072 decision 7h)
 		} else if from.Kind == types.Ref || from.Kind == types.MutRef {
 			// through a borrow (0043 decision 6): the conversion copies
 			if types.Identical(types.Under(from.Elem), types.Under(ci.Conv)) && !types.IsCopy(from.Elem) {

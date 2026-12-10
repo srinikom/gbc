@@ -428,6 +428,9 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		// string(view[rune]): copies
 	case tu.Kind == Slice && (Identical(tu.Elem, TUint8) || Identical(tu.Elem, TInt32)) && IsString(xu):
 		// []byte(string), []rune(string): copies
+	case xu.Kind == Box && tu.Kind == Box && xu.Elem != nil && tu.Elem != nil && IdenticalIgnoreTags(Under(xu.Elem), Under(tu.Elem)):
+		// (*Lexer)(p) with identical underlying types: Go's conversion
+		// moves the box and retypes it (0072 decision 7h)
 	default:
 		c.errorf(e.Pos(), diag.Type, "cannot convert %s (type %s) to type %s", exprStr(a), x.Type, t)
 		return invalid

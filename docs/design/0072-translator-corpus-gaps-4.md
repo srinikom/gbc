@@ -778,6 +778,36 @@ then differ from the spec's (one writes what the others read, or keeps
 it) is rejected by the checker (`cannot use f (...) as type cfunc`); no
 adapter is generated.
 
+**Implementation (M94 T12: g, h, i, j).**
+
+* g: the checker's assignability between an unnamed and a defined type
+  with identical underlying types (0063's rule for `*func`) covers
+  arrays: the value is copied as any array.
+* h: `(*L)(p)` between boxes whose element types have identical
+  underlying types moves the box and retypes it (the IR lowers it as an
+  ownership transfer, as conversions between identical underlying
+  types already were). Of a borrowed pointer parameter or receiver
+  (shlex's `(*Tokenizer)(l).Next()`), the translator writes the borrow
+  conversion `mut[Tokenizer](l)` or `ref[Tokenizer](l)` (0044), and the
+  conversion's uses are the parameter's (lendconv.go).
+* i: an `Unwrap` method may return the result `v` of the one statement
+  `v, ok := recv.F.(error)` (a borrowing comma-ok assertion on a field
+  of the receiver; `v`, `ok` not assigned again), and `return nil` as
+  the only statement of `if !ok { ... }`, which returns `v` (it refers
+  to a nil error when the assertion fails, 0005). `x.Unwrap() == nil` on
+  such a method compares what the borrow designates, as
+  `errors.Unwrap(x) == nil` does.
+* j: a pre-pass on the Go source (asserttake.go) spills `f()` of
+  `lhs = f().(T)`, `v := f().(T)` and `return f().(T)` (one value, `T`
+  neither an interface, a pointer nor implicitly copyable, nothing else
+  in the statement calling a function) to a variable `_gbctakeN`, and
+  the assertion on it is written `take(*mut(_gbctakeN).(T))`: checked
+  (Go's panic), the value moved out, the zero `T` left in the interface
+  dropped with it. GBC syntax gains nothing new. A failed assertion
+  names the asserted type as written (`x.(T)` fails with "not T", Go's
+  message; `x.(*T)` with "not *T"); before, every non-interface target
+  was named `*T`.
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

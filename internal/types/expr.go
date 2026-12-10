@@ -1454,6 +1454,11 @@ func ownFnAssignable(from, to *Type) bool {
 		return false
 	}
 	fu, tu := Under(from), Under(to)
+	if fu != nil && tu != nil && fu.Kind == Array && tu.Kind == Array {
+		// an unnamed array value to a defined array type ([32]byte as
+		// tlog.Hash, 0072 decision 7g): Go's rule, the value is copied
+		return Identical(fu, tu)
+	}
 	return fu != nil && tu != nil && fu.Kind == OwnFn && tu.Kind == OwnFn && Identical(fu, tu)
 }
 
