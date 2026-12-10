@@ -1,7 +1,7 @@
 # Progress: M80-database-sql
 
 ## Current State  (rewritten each session)
-T1 done (2026-12-10, lane b): database/sql/driver lowered from Go 1.26.2's source with its differential test and the ulid/semver-shaped run fixture; oklog/ulid/v2 moved to blocked:translate (next blockers in Log). Next ready task: T2 (T3 is also ready; T4 needs T1 and T3).
+T1 done (2026-12-10, lane b, 616b543f). T2 back to todo: decision needed (below, Blockers) on an `any` variable as a Scan destination; everything else of T2 is implemented and verified on branch `lane-b-t2` (not landed). T3 in progress/landing in lane b. T4 needs T3; T5 needs T2 and T4.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0076 decision 1 (A): Scan destinations are a ...mut[any] variadic of exclusive borrows, each argument checked as its own borrow, the list never stored, copied or returned; element type any only.
@@ -15,14 +15,15 @@ T1 done (2026-12-10, lane b): database/sql/driver lowered from Go 1.26.2's sourc
 - 2026-12-10 (T1): decimalDecompose.Decompose's buf is pinned view (//gbc:param buf=view): an implementation that ignores buf infers view[byte] and would otherwise not implement the unexported interface.
 
 ## Blockers
-- (none)
+- 2026-12-10 (T2, lane b): DECISION NEEDED — an `any` variable as a `...mut[any]` destination (T2 acceptance: "an any variable" in both run fixtures; T5's `rows.Scan(&v)` with `var v any`). 0076 decision 1 says a `*any` destination is "a `mut[any]` whose dynamic value is the interface variable itself (0038 A3's kInterface case)", but GBC's `mut(v)` of `v any` lends the variable's dynamic value, not the variable (0057 "Unresolved"; json.Unmarshal(&v) of a nil `any` is Unmarshal(nil) today): the callee cannot replace the value, a nil `any` lends nothing, the dynamic type is kept, and Go's `case *any: *d = x` does not translate ("pointer to interface type any is not supported"). Options: (A) for `...mut[any]` arguments (and `mut[any]` parameters) lend the interface slot itself when the argument is an `any` place, so the callee's type switch sees `mut[any]` and can replace it (changes json/xml Unmarshal(&v) too; needs a rule for how a callee distinguishes "an any slot" from "a value"); (B) keep lending the value (nil `any` rejected at run time; differs from Go); (C) reject `&v` with `v any` as a destination at compile time (restrictive, sound, T5's `Scan(&v)` stays unsupported). Not picked: (A) makes GBC accept more and touches 0057's open question. Work done on `lane-b-t2` (commit "M80-database-sql/T2: WIP"): types (`...mut[any]` = mutview[mut[any]], `IsMutList`, no reference results), borrow checker (no element replacement), translator (`//gbc:param dest=mut` on `...any`, `mut(x)` arguments, list/element escape errors), fixtures gbcsyntax run/fail `mut_variadic*`, Go run `scan_dest` (gocompat) and fail `scan_dest*`, adversarial cases, docs (0024, 0076 implementation note, directives.md, gbc_vs_go.md, limitations.md, testing.md); passing: those fixtures, `go test ./internal/types ./internal/borrow ./internal/translate`, GBC_SANITIZE=1 on both run fixtures. Not run for T2: full make check.
 
 ## Log
 - 2026-12-09: approved; design 0076 accepted, tasks written.
 - 2026-12-10 (T1, lane b): database/sql/driver from Go's source (stdlib/gosrc/database/sql/driver; 21 //gbc:mut interface methods; IsValue borrows; ConvertValue's reflect fallback recurses on the Value and copies named []byte; a *time.Time box converts to a copy). TestStdDifferentialSQLDriver, run fixture sql_driver_valuer (gocompat), make sanitize on both. Corpus: oklog/ulid/v2 blocked:pkg:database/sql/driver -> blocked:translate; its next blockers, none owned by a plan: ulid.go:110 a mutating MonotonicRead through a type-switched borrowed io.Reader; ulid.go:135 a package-level io.Reader made by a func literal; ulid.go:137/606 LockedMonotonicReader's embedded interface beside its mutex; ulid.go:270 id[:] returned as []byte; ulid.go:555 return id.MarshalBinary() returned as (driver.Value, error) (GBC's type check wants identical tuple types: a translator split into temporaries would fix it; candidate for M94's successor); ulid.go:579/588 a bufio.Reader over a borrowed reader in an owned interface field. Masterminds/semver/v3 unchanged (constraints.go:208, M94); its version.go/collection.go, which use driver, check clean alone.
+- 2026-12-10 (T2, lane b): implemented ...mut[any] (types, borrow checker, translator pin) with its fixtures on branch lane-b-t2; stopped on the any-variable destination (decision needed, Blockers); T2 set back to todo, not landed.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-10 (T2, lane b): depending on the decision above, drop "an any variable" from T2's two run-fixture acceptance items (option B or C) or add a task for lending an `any` slot (option A, also resolving 0057's open question).
