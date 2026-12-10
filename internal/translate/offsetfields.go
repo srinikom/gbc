@@ -114,6 +114,7 @@ func (t *translator) planOffsetFields() *offsetRewrite {
 	}
 	if len(cands) == 0 {
 		uses := map[int][]offsetUse{}
+		t.planAliases(uses)
 		t.planOnce(uses)
 		return t.renderRewrites(uses)
 	}
@@ -272,6 +273,8 @@ func (t *translator) planOffsetFields() *offsetRewrite {
 			uses[fi] = append(uses[fi], u)
 		}
 	}
+	// type aliases (aliases.go)
+	t.planAliases(uses)
 	// one-time initialization of package-level variables (oncevars.go)
 	t.planOnce(uses)
 	return t.renderRewrites(uses)

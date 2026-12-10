@@ -760,7 +760,7 @@ func (g *gen) id(t *types.Type) string {
 
 var basicC = map[types.Kind]string{
 	types.Bool: "bool", types.Int: "int64_t", types.Int8: "int8_t", types.Int16: "int16_t", types.Int32: "int32_t",
-	types.Int64: "int64_t", types.Uint: "uint64_t", types.Uint8: "uint8_t", types.Uint16: "uint16_t",
+	types.Int64: "int64_t", types.Uint: "uint64_t", types.Uintptr: "uint64_t", types.Uint8: "uint8_t", types.Uint16: "uint16_t",
 	types.Uint32: "uint32_t", types.Uint64: "uint64_t", types.Float32: "float", types.Float64: "double", types.String: "gbc_string",
 	types.Complex64: "gbc_complex64", types.Complex128: "gbc_complex128", types.UntypedComplex: "gbc_complex128",
 	types.UntypedBool: "bool", types.UntypedInt: "int64_t", types.UntypedRune: "int32_t", types.UntypedFloat: "double",

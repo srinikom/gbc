@@ -322,7 +322,7 @@ func intKind(t *types.Type) int {
 		return 0
 	}
 	size := map[types.Kind]int{types.Int: 8, types.Int8: 1, types.Int16: 2, types.Int32: 4, types.Int64: 8,
-		types.Uint: 8, types.Uint8: 1, types.Uint16: 2, types.Uint32: 4, types.Uint64: 8}[u.Kind]
+		types.Uint: 8, types.Uintptr: 8, types.Uint8: 1, types.Uint16: 2, types.Uint32: 4, types.Uint64: 8}[u.Kind]
 	if types.IsUnsigned(u) {
 		return -size
 	}

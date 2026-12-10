@@ -1201,12 +1201,20 @@ func typeSetAll(c types.Type, p func(types.Type) bool) bool {
 		switch e := iface.EmbeddedType(i).(type) {
 		case *types.Union:
 			for j := 0; j < e.Len(); j++ {
-				if !p(e.Term(j).Type()) {
+				tt := e.Term(j).Type()
+				if _, isIface := tt.Underlying().(*types.Interface); isIface {
+					// Signed | Unsigned: the union of their type sets
+					if !typeSetAll(tt, p) {
+						return false
+					}
+					continue
+				}
+				if !p(tt) {
 					return false
 				}
 			}
 			has = true
-		case *types.Interface, *types.Named:
+		case *types.Interface, *types.Named, *types.Alias:
 			if _, isIface := e.Underlying().(*types.Interface); isIface {
 				if typeSetAll(e, p) {
 					has = true

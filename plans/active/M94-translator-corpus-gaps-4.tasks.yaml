@@ -97,8 +97,15 @@ tasks:
       - "run fixture (gocompat): repro N3 with a local type (alias of a struct with methods, of a generic instance), repro N4 (Sum over Signed | Unsigned with ~uintptr), an alias exported by a pkgs/run module and used by its importer; output equal to go run"
       - "fail fixtures: unsafe.Pointer to uintptr conversion keeps its unsafe error; a method declared on an alias of a type from another package keeps go/types' error"
       - "re-run samber/lo/internal/constraints and x/sync/syncmap (syncmap's next blocker expected: sync.Map, T7) and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "types: Kind Uintptr (uint64_t in C, reflect kind 12, an unsigned integer kind in fmt and range checks), universe uintptr; generics.go terms(): a union term that is a constraint interface with a type set and no methods contributes its terms; translator typeSetAll flattens interface union terms; aliases.go planAliases: a Go-source pre-pass (offsetfields' rewrite) writing every alias use as its target (generic aliases, aliases of aliases, of another package's types with the import added), the alias declarations removed with imports only they used; docs/design/0072 'Implementation (M94 T6)'; commit 7128799d on lane-a"
+      - "run fixture testdata/run/type_aliases.go (gocompat): N3 with an alias of a struct with methods (a method declared through the alias), of a generic instance, a generic alias, nested aliases, a local alias, N4 Sum over Signed | Unsigned with ~uintptr, uintptr arithmetic/formatting/map keys; testdata/pkgs/run/aliases (kv exports Celsius = units.Temp, List[T] = units.Vec[T], Table, used by main); output equal to go run; go test ./internal/driver -run 'TestRunFixtures/type_aliases$|TestPkgRunFixtures/aliases$|TestGoCompat/(type_aliases|pkgs/aliases)$' ok (both runtimes); GBC_SANITIZE=1 (same run fixtures) ok"
+      - "fail fixtures testdata/fail/uintptr_unsafe.go (unsafe.Pointer to uintptr keeps the unsafe error) and testdata/fail/alias_foreign_method.go (go/types' 'cannot define new methods on non-local type'); go test ./internal/driver -run 'TestFailFixtures/(uintptr_unsafe|alias_foreign_method)$' ok; translate fixture testdata/translate/type_aliases (+ .gbc.golden, .report.golden)"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(golang.org_x_sync|github.com_samber_lo)$' -count=1 -v: x/sync/syncmap blocked:translate -> ok (tests blocked:reflect-setter: map_bench_test.go:24 reflect.New, map_reference_test.go:100 //gbc:locked mu), samber/lo/internal/constraints -> ok; lo/it unchanged (seq.go:688, T8), lo/parallel unchanged (T15); ecosystem/manifest.txt and docs/ecosystem.md 'M94 re-runs' T6"
+      - "checks: full make check (flock, lane a at 7128799d) exit 0 (driver 2912 s, translate 450 s, gosrc, gotest, stdlib/lower ok); go vet ./... ok; genroadmap -check ok; gofmt -l lists only pre-existing testdata files"
   - id: T7
     description: "0072 decision 5: sync.Map. First the human's soundness decision on what Load hands back (A immutable values, B shared handles of Sync values, C clone on Load; recommended B). Then the library type (Load, Store, LoadOrStore, LoadAndDelete, Delete, Swap, CompareAndSwap, CompareAndDelete, Range over a key snapshot, Clear) with the chosen value rule"
     deps: [T6]

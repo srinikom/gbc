@@ -26,6 +26,7 @@ const (
 	Int32
 	Int64
 	Uint
+	Uintptr // docs/design/0072 decision 6: an unsigned integer of pointer size
 	Uint8
 	Uint16
 	Uint32
@@ -410,6 +411,7 @@ var (
 	TInt32      = basic(Int32)
 	TInt64      = basic(Int64)
 	TUint       = basic(Uint)
+	TUintptr    = basic(Uintptr)
 	TUint8      = basic(Uint8)
 	TUint16     = basic(Uint16)
 	TUint32     = basic(Uint32)
@@ -735,6 +737,8 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "int64"
 	case Uint:
 		return "uint"
+	case Uintptr:
+		return "uintptr"
 	case Uint8:
 		return "uint8"
 	case Uint16:
@@ -990,7 +994,7 @@ func IsCopy(t *Type) bool {
 			return false
 		}
 		return IsCopy(t.Name.Underlying)
-	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128,
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uintptr, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128,
 		UntypedInt, UntypedFloat, UntypedComplex, UntypedRune, UntypedBool:
 		return true
 	case Ref, View:
@@ -1023,7 +1027,7 @@ func OwnsNothing(t *Type) bool {
 	switch t.Kind {
 	case Named:
 		return !t.Name.HasDrop() && OwnsNothing(t.Name.Underlying)
-	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128:
+	case Bool, Int, Int8, Int16, Int32, Int64, Uint, Uintptr, Uint8, Uint16, Uint32, Uint64, Float32, Float64, Complex64, Complex128:
 		return true
 	case Array:
 		return OwnsNothing(t.Elem)

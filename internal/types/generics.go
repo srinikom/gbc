@@ -349,8 +349,17 @@ func (c *checker) terms(e ast.Expr) ([]*Term, bool) {
 	if t.Kind == Invalid {
 		return nil, false
 	}
+	if t.Kind == Named && !t.Name.resolved {
+		c.resolveNamed(t.Name)
+	}
 	if IsIface(t) {
-		c.errorf(e.Pos(), diag.Unsupported, "interfaces in type unions are not supported")
+		// a constraint interface with a type set and nothing else
+		// (Signed | Unsigned) contributes its terms, as in Go (0072
+		// decision 6)
+		if u := Under(t); u.HasTerms && len(u.Methods) == 0 && !u.NeedComparable && !u.NeedCopyable && !u.NeedCloneable {
+			return u.Terms, true
+		}
+		c.errorf(e.Pos(), diag.Unsupported, "interfaces in type unions are supported only when they have a type set and no methods")
 		return nil, false
 	}
 	return []*Term{{Type: t}}, true

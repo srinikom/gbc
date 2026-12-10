@@ -480,7 +480,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   arguments must be owned (no `ref`/`view` type arguments; borrowing is
   written in generic code with lifetimes after the type parameters,
   `Iter[T any, a lifetime]`); lifetimes are never inferred from type
-  arguments; no generic methods or generic aliases. A generic function
+  arguments; no generic methods. Type aliases (generic ones included) are
+  accepted in Go input only, where the translator writes each use as its
+  target (0072 decision 6); GBC syntax has no alias declarations, and an
+  alias embedded as a struct field or naming an unexported type of
+  another package is still rejected. A generic function
   value needs its type arguments written or a target function type to
   infer them from, as in Go (0029); a generic function with lifetime
   parameters cannot be a value. Code over an unconstrained `T` (and over

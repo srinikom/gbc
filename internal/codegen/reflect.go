@@ -42,6 +42,7 @@ const (
 	rkUint16     = 9
 	rkUint32     = 10
 	rkUint64     = 11
+	rkUintptr    = 12
 	rkFloat32    = 13
 	rkFloat64    = 14
 	rkComplex64  = 15
@@ -84,6 +85,8 @@ func reflectKind(t *types.Type) int {
 		return rkUint32
 	case types.Uint64:
 		return rkUint64
+	case types.Uintptr:
+		return rkUintptr
 	case types.Float32:
 		return rkFloat32
 	case types.Float64:

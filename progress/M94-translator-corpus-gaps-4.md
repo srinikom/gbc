@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T3, T4, T5 done 2026-12-09 (lane a). T5 (0072 decision 4): container/list element accesses name a guarded list through the guard in lock regions and `//gbc:locked` helpers; x/sync/semaphore checks clean with `//gbc:locked mu` (corpus status stays needs-hints: the run applies no directives). T4: mux 35 errors, first middleware.go:25 (no plan). T3: go-humanize needs-hints (fmt.Sscanf). T1-T5 translator changes still need the milestone's full `make check` (batched). Next ready: T6 onward per the tasks file; T23/T24 after their deps.
+T6 done 2026-12-10 (lane a): type aliases rewritten to their targets in the Go source, `uintptr` a GBC integer kind, constraint interfaces in unions flattened; full make check green on it (it also covers T1-T5's batched translator changes). syncmap and lo/internal/constraints now ok. Next: T7 (sync.Map), then T8 (lane a).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -18,6 +18,8 @@ T3, T4, T5 done 2026-12-09 (lane a). T5 (0072 decision 4): container/list elemen
 - 2026-12-09 (planning, delegated): T2's sumdb request becomes T24 (helpers take the group as a `ref[G]` parameter, translator only); `c.tileReader.c = c` (a self-reference) stays out of M94 and is recorded as a blocker when reached.
 
 - 2026-12-09 (T3, implementation): the clone of a global in another global's initializer is limited to literal elements/values and whole initializers (never call arguments) and to globals no code writes, addresses or calls a mutating method on, both the cloned one and the one initialized; the clone is deep (`clone(G)` of the box), which is unobservable because both stay read-only. Recorded in 0072's implementation notes.
+
+- 2026-12-10 (T6, implementation): aliases are removed by a Go-source pre-pass (as offsetfields' rewrites) instead of being recorded in package summaries: importers are type-checked from source with the alias's package, so they resolve exported aliases as Go does, and every use (local or imported) is written as its target; no summary entry is needed. An alias used as an embedded field, or naming an unexported type of another package, abandons the rewrite (GBC then rejects the alias declaration). `uintptr` is a new GBC Kind (uint64_t), not a named uint64.
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -37,6 +39,8 @@ T3, T4, T5 done 2026-12-09 (lane a). T5 (0072 decision 4): container/list elemen
 - 2026-12-09: T4 done (lane a). recvreturn.go `planRecvReturns` skips receivers that `escapesOtherwise`. Fixture translate/fail/recv_return_store. Corpus (full run): no status change; gorilla/mux 1 -> 35 package errors, first middleware.go:25 (owning `MiddlewareFunc` copied by `range`, no plan), Route.Name now "cannot use r (type mut[Route]) as type *Route" at route.go:156/158.
 
 - 2026-12-09: T5 done (lane a). listhandles.go `guardedListText`. Fixtures run/semaphore_locked (gocompat, both runtimes, sanitize + tsan), fail/semaphore_locked, translate/list_guarded. Corpus (full run): no status change; semaphore ok with the directive (gbc check on a copy); its tests: errgroup (T23), a `//gbc:param ctx=ref` pin, `wg.Add(int(n))` (no plan). The same fix covers ordinary lock regions (`e.Value` with `q.items` guarded), which failed the same way.
+
+- 2026-12-10: T6 done (lane a). aliases.go (planAliases, before planOnce in planOffsetFields), types Kind Uintptr, generics.go union terms of constraint interfaces, translator typeSetAll. Fixtures: run/type_aliases (gocompat), pkgs/run/aliases, fail/uintptr_unsafe, fail/alias_foreign_method, translate/type_aliases. Corpus (x/sync, samber/lo subset): syncmap blocked:translate -> ok (tests: reflect.New, //gbc:locked mu in map_reference_test, no plan), lo/internal/constraints -> ok; lo/it (T8) and lo/parallel (T15) unchanged. Full make check exit 0.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

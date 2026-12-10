@@ -1,0 +1,51 @@
+package main
+
+// Type aliases (docs/design/0072-translator-corpus-gaps-4.md decision 6):
+// every use is written as the target and the declarations are removed;
+// an import only an alias used goes, one a target needs is kept.
+
+import (
+	"cmp"
+	"fmt"
+
+	"strings"
+)
+
+type point struct{ x, y int }
+
+func (p point) sum() int { return p.x + p.y }
+
+type pair[T any] struct{ a, b T }
+
+// never used: io goes with it
+
+func (p mut[point]) scale(k int) { p.x, p.y = p.x*k, p.y*k }
+
+func biggest[T cmp.Ordered](xs view[T]) T {
+	m := clone(xs[0])
+	_t1 := xs[1:]
+	for _i := range _t1 {
+		x := clone(_t1[_i])
+		if x > m {
+			m = x
+		}
+	}
+	return m
+}
+
+func total(ps mutview[point]) int {
+	s := 0
+	for i := range ps {
+		ps[i].scale(2)
+		s += ps[i].sum()
+	}
+	return s
+}
+
+func main() {
+	ps := []point{{1, 2}, point{3, 4}}
+	fmt.Println(total(mut(ps[:])), biggest([]int{4, 8, 1}[:]))
+	var b strings.Builder
+	b.WriteString(&"ok")
+	fmt.Println(b.String(), pair[int]{5, 6}.a)
+}

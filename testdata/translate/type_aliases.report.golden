@@ -1,0 +1,10 @@
+GBC decisions:
+  type_aliases.go:14: type point struct{ x, y int }
+  type_aliases.go:16: func (p point) sum() int
+  type_aliases.go:25: type pair[T any] struct{ a, b T }
+  type_aliases.go:31: func (p mut[point]) scale(k int)
+  type_aliases.go:33: func biggest(xs view[T]) T
+  type_aliases.go:43: func total(ps mutview[point]) int
+  type_aliases.go:52: func main()
+
+ok: translates with no directives needed

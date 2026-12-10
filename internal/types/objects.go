@@ -265,7 +265,7 @@ func init() {
 	universe = NewScope(nil)
 	for name, t := range map[string]*Type{
 		"bool": TBool, "int": TInt, "int8": TInt8, "int16": TInt16, "int32": TInt32, "int64": TInt64,
-		"uint": TUint, "uint8": TUint8, "uint16": TUint16, "uint32": TUint32, "uint64": TUint64,
+		"uint": TUint, "uintptr": TUintptr, "uint8": TUint8, "uint16": TUint16, "uint32": TUint32, "uint64": TUint64,
 		"float32": TFloat32, "float64": TFloat64, "complex64": TComplex64, "complex128": TComplex128, "string": TString, "byte": TUint8, "rune": TInt32,
 	} {
 		universe.Insert(name, &TypeName{Name: name, Underlying: t, typ: t, resolved: true})

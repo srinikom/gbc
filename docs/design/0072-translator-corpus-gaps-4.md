@@ -562,6 +562,28 @@ supported".) No ownership content:
   the union of their type sets, as Go does; the body is checked per
   class of underlying type (0023).
 
+**Implementation (M94 T6).** Aliases are rewritten away in the Go
+source before anything else is planned, by the pre-pass that rewrites
+self-referential slice fields (offsetfields.go; aliases.go): each use
+(`A`, `pkg.A`, `A[args]`) becomes its target as go/types instantiates
+it, with the aliases of translated packages removed at any depth; the
+declarations (and a `type ( ... )` group of only aliases) are removed;
+an import only removed code used is removed and one a target needs is
+added. The rest of the translator and GBC's checkers never see an
+alias. No summary entry is needed: an importer is type-checked with the
+alias's package from source, so it resolves the alias as Go does
+(`kv.Celsius` -> `units.Temp`). Not rewritten (GBC then rejects the
+declaration as before): an alias embedded as a struct field (the field
+name would change), an alias whose target names an unexported type or
+field of another package, and the standard library's own aliases
+(`os.FileMode`, declared by GBC's library) or any alias while lowering
+the library. GBC syntax itself still has no alias declaration. `uintptr`
+is a new basic kind (C `uint64_t`, `reflect.Uintptr`, `%T` `uintptr`),
+in GBC syntax too. A union term that is a constraint interface with a
+type set and no methods contributes its terms (checker `terms`, and the
+translator's `typeSetAll`); an interface with methods, `comparable`,
+`copyable` or no type set in a union stays rejected.
+
 ### 7. One-package fixes (no new semantics)
 
 Each is a bug or a missing library member; none removes a checker

@@ -212,6 +212,20 @@ T23 and errgroup's func field), `semaphore_bench_test.go:118` (a
 (`wg.Add(int(n))` not just before the go statements it counts; no
 plan).
 
+**T6, type aliases, `uintptr`, constraint interfaces in unions (0072
+decision 6, 2026-12-10).** Re-run of the two modules (`GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(golang.org_x_sync|github.com_samber_lo)$'
+-count=1 -v`); the two changed lines edited in `ecosystem/manifest.txt`
+(a subset run does not rewrite it).
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/sync/syncmap` | blocked:translate | ok, tests blocked:reflect-setter | the package is only `type Map = sync.Map`, removed with its import; `sync.Map` itself is reached by importers (M94 T7). Tests: `map_bench_test.go:24` `reflect.New` outside `Value.Set`; `map_reference_test.go:100` `m.dirty` relocking `m.mu` (suggests `//gbc:locked mu`) | M94 T7 for importers; tests no plan |
+| `samber/lo/internal/constraints` | blocked:translate | ok (tests: none) | — | — |
+| `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` `buf = buf[:0]` owned and re-sliced | M94 T8 |
+| `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)` of a type parameter (N5) | M94 T15 (0072 decision 9) |
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,
