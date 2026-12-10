@@ -1,0 +1,207 @@
+package errors
+
+import "fmt"
+
+// sync.Map (docs/design/0072-translator-corpus-gaps-4.md decision 5 (B)):
+// keys and values are held in arc handles, in buckets by the key's hash,
+// under one mutex. Load hands out another handle to the value, so a value
+// outlives its deletion while a loader holds it; a loaded value is shared,
+// read through shared borrows (a mutex or atomics in it for changes).
+// Range calls f on a snapshot of the entries, without the lock.
+type __gbc_syncMapEntry struct {
+	key arc[any]
+	val arc[any]
+}
+
+type __gbc_syncMap struct {
+	mu mutex[map[uint64][]__gbc_syncMapEntry]
+}
+
+// __gbc_syncMapNone is what a load of a missing key hands out: a handle
+// to a nil any (so the result can always be borrowed, and compares equal
+// to nil as Go's nil result does).
+var __gbc_syncMapNone = __gbc_syncMapNil()
+
+func __gbc_syncMapNil() arc[any] {
+	var z any
+	return arc(z)
+}
+
+// __gbc_anyHash hashes a key by its dynamic type and, for integers and
+// strings, its value; __gbc_anyEqual is Go's == of two interfaces whose
+// dynamic types GBC compares; __gbc_anyComparable reports whether the
+// dynamic type has == in GBC (gbc_rt.h).
+func __gbc_anyHash(k ref[any]) uint64
+
+func __gbc_anyEqual(a ref[any], b ref[any]) bool
+
+func __gbc_anyComparable(k ref[any]) bool
+
+func __gbc_syncMapHash(k ref[any]) uint64 {
+	if !__gbc_anyComparable(k) {
+		panic(fmt.Sprintf("runtime error: hash of unhashable type %T", k))
+	}
+	return __gbc_anyHash(k)
+}
+
+// __gbc_syncMapFind returns the index of key in bucket es, or -1.
+func __gbc_syncMapFind(es view[__gbc_syncMapEntry], key ref[any]) int {
+	for i := range es {
+		if __gbc_anyEqual(&*es[i].key, key) {
+			return i
+		}
+	}
+	return -1
+}
+
+// __gbc_syncMapWithout returns es without entry i, which it drops.
+func __gbc_syncMapWithout(es []__gbc_syncMapEntry, i int) []__gbc_syncMapEntry {
+	var out []__gbc_syncMapEntry
+	for j := range es {
+		if j != i {
+			out = append(out, take(es[j]))
+		}
+	}
+	return out
+}
+
+func (m ref[__gbc_syncMap]) Load(key ref[any]) (arc[any], bool) {
+	h := __gbc_syncMapHash(key)
+	g := m.mu.Lock()
+	if i := __gbc_syncMapFind(g[h][:], key); i >= 0 {
+		return clone(g[h][i].val), true
+	}
+	return clone(__gbc_syncMapNone), false
+}
+
+// __put stores val under key (both moved in) unless keep and the key is
+// present; it returns the value under key before the call (nil and false
+// if none) and the value under key after it.
+func (m ref[__gbc_syncMap]) __put(key any, val any, keep bool) (arc[any], bool, arc[any]) {
+	h := __gbc_syncMapHash(&key)
+	g := m.mu.Lock()
+	if *g == nil {
+		*g = map[uint64][]__gbc_syncMapEntry{}
+	}
+	var es []__gbc_syncMapEntry
+	if len(g[h]) > 0 {
+		es = take(g[h])
+	}
+	if i := __gbc_syncMapFind(es[:], &key); i >= 0 {
+		old := clone(es[i].val)
+		if !keep {
+			es[i].val = arc(val)
+		}
+		now := clone(es[i].val)
+		g[h] = es
+		return old, true, now
+	}
+	v := arc(val)
+	now := clone(v)
+	es = append(es, __gbc_syncMapEntry{key: arc(key), val: v})
+	g[h] = es
+	return clone(__gbc_syncMapNone), false, now
+}
+
+func (m ref[__gbc_syncMap]) Store(key any, value any) {
+	m.__put(key, value, false)
+}
+
+func (m ref[__gbc_syncMap]) LoadOrStore(key any, value any) (arc[any], bool) {
+	_, loaded, actual := m.__put(key, value, true)
+	return actual, loaded
+}
+
+func (m ref[__gbc_syncMap]) Swap(key any, value any) (arc[any], bool) {
+	prev, loaded, _ := m.__put(key, value, false)
+	return prev, loaded
+}
+
+// __del deletes key if present (and, with old, only if its value equals
+// *old), returning the value it held.
+func (m ref[__gbc_syncMap]) __del(key ref[any], old ref[any], cmp bool) (arc[any], bool) {
+	h := __gbc_syncMapHash(key)
+	if cmp {
+		__gbc_syncMapOld(old)
+	}
+	g := m.mu.Lock()
+	if len(g[h]) == 0 {
+		return clone(__gbc_syncMapNone), false
+	}
+	es := take(g[h])
+	i := __gbc_syncMapFind(es[:], key)
+	if i < 0 || cmp && !__gbc_anyEqual(&*es[i].val, old) {
+		g[h] = es
+		return clone(__gbc_syncMapNone), false
+	}
+	v := clone(es[i].val)
+	es = __gbc_syncMapWithout(es, i)
+	if len(es) > 0 {
+		g[h] = es
+	} else {
+		delete(*g, h)
+	}
+	return v, true
+}
+
+// __gbc_syncMapOld panics, as Go does, when the old value of a compare
+// is not comparable.
+func __gbc_syncMapOld(old ref[any]) {
+	if !__gbc_anyComparable(old) {
+		panic(fmt.Sprintf("runtime error: comparing uncomparable type %T", old))
+	}
+}
+
+func (m ref[__gbc_syncMap]) LoadAndDelete(key ref[any]) (arc[any], bool) {
+	return m.__del(key, key, false)
+}
+
+func (m ref[__gbc_syncMap]) Delete(key ref[any]) {
+	m.__del(key, key, false)
+}
+
+func (m ref[__gbc_syncMap]) CompareAndDelete(key ref[any], old ref[any]) bool {
+	_, ok := m.__del(key, old, true)
+	return ok
+}
+
+func (m ref[__gbc_syncMap]) CompareAndSwap(key ref[any], old ref[any], new any) bool {
+	h := __gbc_syncMapHash(key)
+	__gbc_syncMapOld(old)
+	g := m.mu.Lock()
+	if len(g[h]) == 0 {
+		return false
+	}
+	es := take(g[h])
+	i := __gbc_syncMapFind(es[:], key)
+	ok := i >= 0 && __gbc_anyEqual(&*es[i].val, old)
+	if ok {
+		es[i].val = arc(new)
+	}
+	g[h] = es
+	return ok
+}
+
+// Range calls f for each entry of a snapshot taken under the lock (Go's
+// Range need not be a consistent snapshot); f may use the map.
+func (m ref[__gbc_syncMap]) Range(f func(ref[any], ref[any]) bool) {
+	var snap []__gbc_syncMapEntry
+	{
+		g := m.mu.Lock()
+		for h := range *g {
+			for i := range g[h] {
+				snap = append(snap, __gbc_syncMapEntry{key: clone(g[h][i].key), val: clone(g[h][i].val)})
+			}
+		}
+	}
+	for i := range snap {
+		if !f(&*snap[i].key, &*snap[i].val) {
+			return
+		}
+	}
+}
+
+func (m ref[__gbc_syncMap]) Clear() {
+	g := m.mu.Lock()
+	*g = nil
+}

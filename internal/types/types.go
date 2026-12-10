@@ -384,7 +384,12 @@ type TypeName struct {
 }
 
 // QualName is the type's name, qualified by its package outside main.
-func (tn *TypeName) QualName() string { return qualify(tn.Pkg, tn.Name) }
+func (tn *TypeName) QualName() string {
+	if tn.Name == "__gbc_syncMap" && tn.Pkg != nil && tn.Pkg.Hidden {
+		return "sync.Map" // the prelude's (0072 decision 5)
+	}
+	return qualify(tn.Pkg, tn.Name)
+}
 
 func (tn *TypeName) Type() *Type {
 	if tn.Alias != nil {

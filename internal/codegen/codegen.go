@@ -97,6 +97,9 @@ type gen struct {
 	// template: the program links text/template, so named types'
 	// reflection data carries method tables (reflect.go, 0038 A6)
 	template bool
+	// anyKeys: the program uses sync.Map, whose keys are interfaces
+	// compared with their descriptors' == (0072 decision 5)
+	anyKeys bool
 	// reflectClone: the program uses reflect's SetFrom, so cloneable
 	// types' reflection data carries a clone thunk (0057 decision 6)
 	reflectClone bool
@@ -231,6 +234,7 @@ func Generate(prog *ir.Program) *Output {
 	g.computeNoPanic()
 	g.reflect = g.usesReflect()
 	g.template = g.reflect && g.usesTemplate()
+	g.anyKeys = prog.Info.SyncMapUsed
 	g.reflectClone = g.reflect && g.usesReflectClone()
 	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}
 	funcs := reachable(prog)

@@ -1,0 +1,8 @@
+GBC decisions:
+  sync_map.go:13: type entry struct { mu mutex[entryGuarded] }
+  sync_map.go:16: type entryGuarded struct { n int }
+  sync_map.go:18: type cache struct{ m sync.Map }
+  sync_map.go:20: func (c ref[cache]) hit(key ref[string]) int
+  sync_map.go:32: func main()
+
+ok: translates with no directives needed

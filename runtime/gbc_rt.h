@@ -1602,6 +1602,36 @@ static inline uint64_t gbc_hash_f64(double d) {
 /* final key hash: never 0 (0 marks deleted entries) */
 static inline uint64_t gbc_hash_fin(uint64_t h) { return h | (UINT64_C(1) << 63); }
 
+/* sync.Map keys and values (runtime/prelude.go.txt, docs/design/0072-
+ * translator-corpus-gaps-4.md decision 5): Go's == of interfaces for the
+ * dynamic types GBC compares (basic types, empty structs; nil), and a
+ * hash of the dynamic type and, for integers and strings, the value. */
+/* @unit-inline */
+static inline bool gbc_anyComparable(gbc_iface k) { return !k.vt || k.vt->type->eq; }
+/* @unit-inline */
+static inline bool gbc_anyEqual(gbc_iface a, gbc_iface b) {
+	if (!a.vt || !b.vt) return !a.vt && !b.vt;
+	if (a.vt->type->id != b.vt->type->id || !a.vt->type->eq) return false;
+	return a.vt->type->eq(a.data, b.data);
+}
+/* @unit-inline */
+static inline uint64_t gbc_anyHash(gbc_iface k) {
+	if (!k.vt) return 0;
+	const gbc_type *t = k.vt->type;
+	uint64_t h = gbc_hash64((uint64_t)t->id);
+	if (t->str) {
+		const gbc_string *s = (const gbc_string *)k.data;
+		return gbc_hash_mix(h, gbc_hash_bytes(s->ptr, s->len));
+	}
+	int n = t->ik < 0 ? -t->ik : t->ik;
+	if (n > 0) {
+		uint64_t v = 0;
+		memcpy(&v, k.data, (size_t)n);
+		return gbc_hash_mix(h, v);
+	}
+	return h;
+}
+
 static void gbc_map_index(gbc_map *m, size_t esize) {
 	uint64_t mask = (uint64_t)m->cap * 2 - 1;
 	memset(m->idx, 0, (size_t)m->cap * 2 * sizeof(int32_t));

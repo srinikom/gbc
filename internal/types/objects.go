@@ -437,6 +437,8 @@ type Info struct {
 	ErrorsAsWalk *Func     // the chain walk of errors.As[T] (0028)
 	ErrorString  *TypeName // dynamic type of errors.New values
 	WrapError    *TypeName // dynamic type of fmt.Errorf values with %w (0028)
+	SyncMap      *TypeName // sync.Map, declared by the prelude (0072 decision 5)
+	SyncMapUsed  bool      // a package names sync.Map: keys of more types get == (codegen)
 	// RuntimeErrorNew makes the error recovered from a runtime error.
 	RuntimeErrorNew *Func
 	// fmt.Fprint* (docs/design/0015-stdlib-io.md): write the formatted

@@ -350,6 +350,9 @@ func (c *checker) checkPackage(files []*ast.File) {
 	if tn, ok := c.pkg.objs["__gbc_errorString"].(*TypeName); ok {
 		c.info.ErrorString = tn
 	}
+	if tn, ok := c.pkg.objs["__gbc_syncMap"].(*TypeName); ok {
+		c.info.SyncMap = tn
+	}
 	if tn, ok := c.pkg.objs["__gbc_wrapError"].(*TypeName); ok {
 		c.info.WrapError = tn
 	}

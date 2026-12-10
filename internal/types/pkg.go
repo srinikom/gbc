@@ -388,7 +388,13 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 		// (os/signal's registry of chan<- os.Signal): since M39 every owned
 		// interface value's dynamic value is Send and Sync (0039), checked
 		// where it is created
-		if findKind(t, map[*TypeName]bool{}, Iface) != nil && !c.pkgObj.Std {
+		seen := map[*TypeName]bool{}
+		if c.info.SyncMap != nil {
+			// sync.Map's keys and values are arc handles of owned
+			// interface values (0072 decision 5)
+			seen[c.info.SyncMap] = true
+		}
+		if findKind(t, seen, Iface) != nil && !c.pkgObj.Std {
 			c.errorf(v.Pos, diag.Send, "package-level variable %s of type %s holds interface values, whose dynamic types might not be safe to share between goroutines", v.Name, t)
 		}
 		return

@@ -514,6 +514,16 @@ its output; the compilation proper still runs. Debug builds (Go input,
 (`-fdebug-prefix-map`), so cold, warm and cache-off builds are
 byte-identical.
 
+### sync.Map (M94 T7, 2026-12-10): not measured
+
+GBC's `sync.Map` (prelude, 0072 decision 5) is a Go map of hash
+buckets under one mutex: every operation takes the lock, a store or
+delete rebuilds its key's bucket (usually one entry), a load clones an
+`arc` handle (an atomic increment, and a decrement when it is dropped),
+a miss clones a shared nil handle, and keys converted to `any` allocate.
+Go's `sync.Map` reads without a lock; read-mostly maps loaded by many
+goroutines will contend here. No benchmark yet.
+
 ### Scheduler scaling (M25, 2026-11-16)
 
 Per-worker run queues with work stealing, WaitGroup and timers off the

@@ -40,3 +40,11 @@ var Std string
 //
 //go:embed prelude.go.txt
 var Prelude string
+
+// PreludeSyncMap is the prelude's second file, sync.Map (docs/design/
+// 0072-translator-corpus-gaps-4.md decision 5), compiled only into
+// programs that name sync.Map (its mutex and arc handles would otherwise
+// make every program using the prelude a threaded one).
+//
+//go:embed prelude_syncmap.go.txt
+var PreludeSyncMap string

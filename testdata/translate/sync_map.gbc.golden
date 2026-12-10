@@ -1,0 +1,50 @@
+package main
+
+// sync.Map (docs/design/0072-translator-corpus-gaps-4.md decision 5 (B)):
+// a loaded value is a borrow of a hidden handle; reassigned by
+// LoadOrStore (x/mod/sumdb's parCache shape), in an if statement's init, a Range callback's borrowed
+// parameters.
+
+import (
+	"fmt"
+	"sync"
+)
+
+type entry struct {
+	mu mutex[entryGuarded]
+}
+
+type entryGuarded struct {
+	n int
+}
+
+type cache struct{ m sync.Map }
+
+func (c ref[cache]) hit(key ref[string]) int {
+	_h, ok := c.m.Load(clone(*key))
+	e := &*_h
+	if !ok {
+		_h, _ = c.m.LoadOrStore(clone(*key), &entry{})
+		e = &*_h
+	}
+	x := e.(*entry)
+	_g := x.mu.Lock()
+	_g.n++
+	return _g.n
+}
+
+func main() {
+	var c cache
+	c.hit(&"a")
+	fmt.Println(c.hit(&"a"))
+	if _h2, ok := c.m.Load("a"); ok {
+		v := &*_h2
+		_g2 := v.(*entry).mu.Lock()
+		fmt.Println(_g2.n)
+		_g2.Unlock()
+	}
+	c.m.Range(func(k ref[any], v ref[any]) bool {
+		fmt.Println(k)
+		return true
+	})
+}

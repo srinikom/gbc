@@ -226,6 +226,17 @@ GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 | `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` `buf = buf[:0]` owned and re-sliced | M94 T8 |
 | `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)` of a type parameter (N5) | M94 T15 (0072 decision 9) |
 
+**T7, `sync.Map` (0072 decision 5 (B), 2026-12-10).** Re-run of
+x/sync and x/mod (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test
+./internal/gosrc -run
+'TestEcosystem$/modules/(golang.org_x_sync|golang.org_x_mod)$' -count=1
+-v`): no status changed, and no `sync.Map` diagnostic is left in either
+module.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/sync/syncmap` | ok, tests blocked:reflect-setter | unchanged | tests: `map_bench_test.go:24` `reflect.New` outside `Value.Set`; `map_reference_test.go:100` `m.dirty` relocking `m.mu` (`//gbc:locked mu`) | no plan |
+| `x/mod/sumdb` | blocked:translate | unchanged | `client.go:179` `c.tileHeight` written outside `Do` (`SetTileHeight`), then `c.name`/`c.verifiers`/`c.tileReader` read in helpers `Do`'s function calls (`client.go:321`-`487`); `cache.go`'s `parCache` (`sync.Map` of `*cacheEntry`) reports nothing at this stage | M94 T22, T24 |
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

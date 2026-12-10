@@ -54,6 +54,9 @@ func needsPrelude(files []*ast.File) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Errorf" || strings.HasPrefix(sel.Sel.Name, "Fprint")) {
 				found = true
 			}
+			if usesSyncMap(n) {
+				found = true // sync.Map is the prelude's (0072 decision 5)
+			}
 			if sel, ok := n.(*ast.SelectorExpr); ok && !called[sel] {
 				if x, ok := sel.X.(*ast.Ident); ok && x.Name == "fmt" {
 					found = true // a fmt function value (0032)
@@ -62,6 +65,29 @@ func needsPrelude(files []*ast.File) bool {
 			if id, ok := n.(*ast.Ident); ok && id.Name == "recover" {
 				found = true
 			}
+			return !found
+		})
+	}
+	return found
+}
+
+// usesSyncMap reports n is the selector sync.Map.
+func usesSyncMap(n ast.Node) bool {
+	sel, ok := n.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Map" {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	return ok && x.Name == "sync"
+}
+
+// needsSyncMap reports whether a file names sync.Map: the prelude's
+// sync.Map file is then compiled in too.
+func needsSyncMap(files []*ast.File) bool {
+	found := false
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			found = found || usesSyncMap(n)
 			return !found
 		})
 	}
@@ -252,7 +278,13 @@ func checkPackages(r *Result, pkgs []*frontend.LoadedPackage, missing map[string
 	}
 	if needsPrelude(all) {
 		if f := frontend.ParseSource(r.Fset, "gbc_prelude.go", []byte(gbcrt.Prelude), r.Diags); f != nil {
-			srcs = append(srcs, &types.PackageSrc{Path: "gbc/prelude", Files: []*ast.File{f}, Hidden: true})
+			files := []*ast.File{f}
+			if needsSyncMap(all) {
+				if g := frontend.ParseSource(r.Fset, "gbc_prelude_syncmap.go", []byte(gbcrt.PreludeSyncMap), r.Diags); g != nil {
+					files = append(files, g)
+				}
+			}
+			srcs = append(srcs, &types.PackageSrc{Path: "gbc/prelude", Files: files, Hidden: true})
 		}
 	}
 	for _, p := range pkgs {

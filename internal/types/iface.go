@@ -182,6 +182,9 @@ func goName(t *Type, src bool) string {
 		if tn.Name == "__gbc_wrapError" && tn.Pkg != nil && tn.Pkg.Hidden {
 			return "fmt.wrapError" // Go's name for fmt.Errorf with %w
 		}
+		if tn.Name == "__gbc_syncMap" && tn.Pkg != nil && tn.Pkg.Hidden {
+			return "sync.Map"
+		}
 		if tn.Origin != nil {
 			name = tn.Origin.Name + "[" + goNames(tn.TArgs, ",", src) + "]"
 		}

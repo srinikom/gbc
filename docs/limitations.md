@@ -1362,6 +1362,25 @@ items: [ROADMAP.md](../ROADMAP.md).
   `fatal error: all goroutines are asleep - deadlock!` and a line naming
   the rule (exit status 2), where Go runs; a wait the deadlock detector
   cannot see (polling with `time.Sleep`, a network read) hangs.
+* `sync.Map` (M94 T7, 0072 decision 5 (B)): values are held in
+  thread-safe shared handles; `Load`, `LoadOrStore`, `LoadAndDelete` and
+  `Swap` hand out a handle, so a value outlives its deletion while a
+  loader holds it. A loaded value is shared: it is read through a shared
+  borrow (type assertions borrow it; plain values are copied out), and
+  changed only through a mutex or atomics inside it (a write through a
+  loaded `*T` without one is rejected); it cannot be returned or stored
+  as an owned value (a loaded `*T` returned from a function is
+  rejected). A variable holding a loaded
+  value is assigned only such loads, each a statement of its own or an
+  `if` initializer whose `else` does not use it. A value that is not
+  thread-safe (an `rc` handle) cannot be stored. Keys compare with Go's
+  `==` for basic types, empty structs, and structs and arrays of
+  comparable fields; pointer, channel and interface-typed key fields
+  have no `==` in GBC and panic as unhashable keys (Go compares them).
+  `Range` calls its function on a snapshot taken under the lock (Go's
+  `Range` need not be a snapshot either). One mutex guards the whole
+  map (Go's is lock-free for reads): see docs/performance.md. In GBC
+  syntax, a load of a missing key returns a handle to a nil `any`.
 * Synchronization (M12.1): no `TryLock`, `sync.Once` (except a local or
   struct-field `Once`, M94 T1, above, and in Go input a
   package-level Once, `OnceFunc`, `OnceValue` or `OnceValues` initializing
@@ -1371,7 +1390,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   and a package-level initializer that reaches its getter only through
   an interface or a function value may see the variable before its
   initializer ran), `sync.Cond`,
-  `sync.Map`, atomic pointers; guard types cannot be written (no guard
+  atomic pointers; guard types cannot be written (no guard
   parameters); `rwmutex` and contended `mutex` paths park on a per-mutex
   wait-queue lock with the user-space scheduler (M25), on the global
   lock with `-sched=threads`; `wg.Go` captures must be Send and Sync even when only

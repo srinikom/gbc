@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T6 done 2026-12-10 (lane a): type aliases rewritten to their targets in the Go source, `uintptr` a GBC integer kind, constraint interfaces in unions flattened; full make check green on it (it also covers T1-T5's batched translator changes). syncmap and lo/internal/constraints now ok. Next: T7 (sync.Map), then T8 (lane a).
+T7 done 2026-12-10 (lane a): `sync.Map` as a prelude type with values in arc handles (0072 5 (B)); loads are borrows of hidden handles in the translator. Corpus: no status change (syncmap ok, sumdb blocked first by T22/T24). Next: T8 (lane a).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -20,6 +20,8 @@ T6 done 2026-12-10 (lane a): type aliases rewritten to their targets in the Go s
 - 2026-12-09 (T3, implementation): the clone of a global in another global's initializer is limited to literal elements/values and whole initializers (never call arguments) and to globals no code writes, addresses or calls a mutating method on, both the cloned one and the one initialized; the clone is deep (`clone(G)` of the box), which is unobservable because both stay read-only. Recorded in 0072's implementation notes.
 
 - 2026-12-10 (T6, implementation): aliases are removed by a Go-source pre-pass (as offsetfields' rewrites) instead of being recorded in package summaries: importers are type-checked from source with the alias's package, so they resolve exported aliases as Go does, and every use (local or imported) is written as its target; no summary entry is needed. An alias used as an embedded field, or naming an unexported type of another package, abandons the rewrite (GBC then rejects the alias declaration). `uintptr` is a new GBC Kind (uint64_t), not a named uint64.
+- 2026-12-10 (T7, implementation): `sync.Map` is written in GBC (the prelude) over one `mutex` and `arc[any]` entries rather than a lock-free C runtime map: every rule (values Send+Sync where converted to `any`, shared borrows of loaded values) is the checker's existing one, so no new checker rule; a miss returns a handle to a shared nil `any` so a load's result is always borrowable. Keys use the descriptors' `==`; structs/arrays get one only in programs that name `sync.Map` (and template programs, as before), to keep other programs' C unchanged. Loaded variables must be assigned only loads, each a statement of its own or an `if` initializer whose `else` does not use them (else CANNOT).
+- 2026-12-10 (T7, implementation): sync.Map lives in a second prelude file (runtime/prelude_syncmap.go.txt) parsed only when a file names `sync.Map`: in the main prelude its mutex made every prelude-using program a threaded build (-pthread, hardening flags), which the first full make check caught as TestConstantTimeNoBranches failing (a conditional jump in ConstantTimeCopy under the other flags).
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -41,6 +43,8 @@ T6 done 2026-12-10 (lane a): type aliases rewritten to their targets in the Go s
 - 2026-12-09: T5 done (lane a). listhandles.go `guardedListText`. Fixtures run/semaphore_locked (gocompat, both runtimes, sanitize + tsan), fail/semaphore_locked, translate/list_guarded. Corpus (full run): no status change; semaphore ok with the directive (gbc check on a copy); its tests: errgroup (T23), a `//gbc:param ctx=ref` pin, `wg.Add(int(n))` (no plan). The same fix covers ordinary lock regions (`e.Value` with `q.items` guarded), which failed the same way.
 
 - 2026-12-10: T6 done (lane a). aliases.go (planAliases, before planOnce in planOffsetFields), types Kind Uintptr, generics.go union terms of constraint interfaces, translator typeSetAll. Fixtures: run/type_aliases (gocompat), pkgs/run/aliases, fail/uintptr_unsafe, fail/alias_foreign_method, translate/type_aliases. Corpus (x/sync, samber/lo subset): syncmap blocked:translate -> ok (tests: reflect.New, //gbc:locked mu in map_reference_test, no plan), lo/internal/constraints -> ok; lo/it (T8) and lo/parallel (T15) unchanged. Full make check exit 0.
+
+- 2026-12-10: T7 done (lane a). prelude `__gbc_syncMap` + gbc_rt.h any hash/equal, checker sync.Map, codegen struct/array == for map keys, translator syncmap.go. Fixtures run/sync_map (gocompat, both runtimes, sanitize + tsan), fail/sync_map_shared, fail/sync_map_write, translate/sync_map, translate/fail/sync_map_loads. Corpus (x/sync, x/mod): no status change; sumdb's first blockers are T22/T24.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

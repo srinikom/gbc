@@ -536,6 +536,35 @@ human prefers no shared containers yet. `Range(f)` takes a borrowed
 closure and iterates a snapshot of the keys (Go allows concurrent
 modification during `Range`).
 
+**Implementation (M94 T7, (B) with (A) as the fallback).** `sync.Map`
+is a type of the GBC prelude (GBC source, `runtime/prelude_syncmap.go.txt`,
+a second prelude file compiled only into programs that name `sync.Map`),
+named `sync.Map` by the checker: one `mutex` over a Go map of hash
+buckets whose entries hold the key and the value in `arc[any]`
+handles. `Store(k, v any)`, `LoadOrStore`, `Swap` take the key and value
+(moved in, so their dynamic types are Send and Sync, as for every owned
+interface value since 0039: the (B) rule needs no new check; an `rc`
+handle is rejected where it is converted); `Load`, `LoadAndDelete`,
+`Delete`, `CompareAndDelete` and `CompareAndSwap` borrow the key and the
+old value (`ref[any]`); the four loads return `(arc[any], bool)`, a
+miss a handle to a shared nil `any`. `Range(f func(ref[any], ref[any])
+bool)` calls `f` without the lock on handles cloned under it. Keys hash
+by dynamic type and, for integers and strings, value; they compare with
+the type descriptors' `==` (basic types, empty structs, and, in programs
+that name `sync.Map`, structs and arrays of comparable fields, as
+text/template's); a key type without one panics as Go's unhashable keys
+do. The (A) fallback is how loaded values are read: the translator makes
+a variable holding a load's result a borrow of a hidden handle (`_h, ok
+:= m.Load(k); v := &*_h`, `v = &*_h` after a later load), so type
+assertions borrow the shared value and a plain value (a number, a
+string) is copied out of it; the checker rejects writes through it
+other than through a mutex or atomics in it, and returning or storing
+it as an owned value. A package-level `sync.Map` is not "a global
+holding interface values" (its interfaces are behind arc handles).
+The borrow-past-`Delete` fail fixture of (A)/(C) does not apply: a
+deleted value lives while a handle does (the run fixture reads a
+counter after deleting it).
+
 ### 6. Type aliases, `uintptr`, interfaces in constraint unions
 
 Reaches: x/sync/syncmap (`type Map = sync.Map`), samber/lo/internal/constraints.

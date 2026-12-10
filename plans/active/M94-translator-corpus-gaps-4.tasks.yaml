@@ -115,8 +115,17 @@ tasks:
       - "fail fixtures: a value whose type the chosen rule excludes (under B a non-Sync value; under A any value owning mutable data); a borrow of a loaded value kept past a Delete (under A/C)"
       - "make sanitize and make tsan on the run fixture"
       - "re-run x/sync/syncmap and x/mod/sumdb and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "checks: full make check (flock, lane a at 0fa2b305 on main 616b543f) exit 0 (driver 2153 s, translate 419 s, gosrc, gotest, stdlib/lower, cmd/gbc ok); a first run had failed TestConstantTimeNoBranches because sync.Map in the main prelude made every prelude-using program threaded (other C flags), fixed by the separate prelude_syncmap.go.txt; go vet ./... ok; genroadmap -check ok"
+      - "decision: the human's 0072 decision 5 (B), (A) as the fallback (2026-12-09) is in progress/M94 Decisions and 0072's status header; implementation recorded in 0072 'Implementation (M94 T7)'"
+      - "library: sync.Map is a GBC-source type of the prelude (runtime/prelude_syncmap.go.txt, a second prelude file parsed only for programs naming sync.Map, so other programs' C and build flags are unchanged; __gbc_syncMap: one mutex over a map of hash buckets of arc[any] key/value entries; Load, Store, LoadOrStore, LoadAndDelete, Delete, Swap, CompareAndSwap, CompareAndDelete, Range over a snapshot of cloned handles, Clear); runtime/gbc_rt.h gbc_anyHash/gbc_anyEqual/gbc_anyComparable; checker: sync.Map resolves to it (conc.go), named sync.Map in diagnostics and %T, a package-level Map is not a global holding interfaces; codegen gives structs/arrays == in programs naming sync.Map; translator syncmap.go: a variable holding a load is a borrow of a hidden handle (_h, ok := m.Load(k); v := &*_h), in statements or if initializers"
+      - "run fixture testdata/run/sync_map.go (gocompat): N6, 8 goroutines Store/LoadOrStore/Delete/Load with string and int keys and values, every method, Range, Clear, a *counter with a mutex updated through loaded handles by two goroutines (2000) and read after Delete, struct/array keys, an unhashable key's panic; output equal to go run; go test ./internal/driver -run 'TestRunFixtures/sync_map$|TestGoCompat/sync_map$' ok (user and threads runtimes)"
+      - "fail fixtures testdata/fail/sync_map_shared.go (an rc handle of a //gbc:shared type stored: 'rc handles are not thread-safe'), testdata/fail/sync_map_write.go (a write through a loaded *T without a mutex: 'behind a shared reference'); translate fixtures testdata/translate/sync_map (+ goldens) and testdata/translate/fail/sync_map_loads.go; the borrow-past-Delete fixture of (A)/(C) does not apply under (B): a deleted value lives while a handle does (the run fixture reads it)"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/sync_map$' ok (ASan+LeakSanitizer, both runtimes); GBC_SANITIZE=thread (same run) ok (the commands make sanitize / make tsan run, narrowed)"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(golang.org_x_sync|golang.org_x_mod)$' -count=1 -v: no status change, no sync.Map diagnostic left; syncmap tests: reflect.New, //gbc:locked mu (no plan); sumdb: client.go:179 SetTileHeight (T22), helpers reading the group (T24); docs/ecosystem.md 'M94 re-runs' T7"
   - id: T8
     description: "0072 decision 8: a variable that is owned and then assigned a re-slice of itself (x = x[:hi] with plain elements: 0066's in-place resize; otherwise, or through a function result borrowing it, the variable is split into a hidden owner and a view from that assignment on, when the owner is not used afterwards except through the view and the view is not moved, returned or stored as owned)"
     deps: []
