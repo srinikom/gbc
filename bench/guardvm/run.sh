@@ -46,6 +46,7 @@ gbc -o "$b/manyg.gbc" "$here/manyg.go"
 CGO_ENABLED=0 go build -o "$b/manyg.go" "$here/manyg.go"
 gbc -o "$b/stackguard.gbc" testdata/sched/stackguard.go
 gbc -o "$b/sched_overflow.gbc" testdata/run/sched_overflow.go
+gbc -o "$b/sched_overflow_reuse.gbc" testdata/run/sched_overflow_reuse.go
 CGO_ENABLED=0 go build -o "$b/tm" "$here/tm.go"
 
 cp /usr/bin/busybox "$work/root/bin/busybox"

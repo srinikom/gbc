@@ -1545,9 +1545,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `MADV_GUARD_INSTALL` guard regions instead (M33), measured only in a
   KVM guest (Linux 6.15.11 on the 6.8 reference machine; no 6.13+
   machine without virtualisation yet): `daisy` 27–32% faster than with
-  `mprotect` but still ~9% (−2% to +16%) slower than Go there, above
-  M33's 5% bar (one `madvise` and the first touch of a 256 KiB stack
-  per new goroutine remain); goroutine stacks are never unmapped while
+  `mprotect`; since M66 T3 a new chunk's guards are installed with one
+  vectored `process_madvise` per 16 stacks and each stack's top page is
+  prefaulted in the same way, and `daisy` runs at 0.89x Go there
+  (2 vCPUs, 2026-12-10; the M33 measurement of ~9% slower than Go was on
+  8 vCPUs before M66); goroutine stacks are never unmapped while
   the program runs (M66, 0085): after a burst of goroutines ends the
   program keeps its peak stack address space (`MAP_NORESERVE`, resident
   memory released with `MADV_DONTNEED`), so under strict overcommit

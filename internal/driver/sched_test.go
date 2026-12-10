@@ -445,7 +445,11 @@ func TestSchedStackGuard(t *testing.T) {
 		if code != 0 || stdout != "total 5050\n" {
 			t.Errorf("GBC_STACKGUARD=%q: exit %d, stdout %q, stderr %q", c.mode, code, stdout, stderr)
 		}
-		if want := "gbc: stackguard=" + c.want + "\n"; !strings.Contains(stderr, want) {
+		want := "gbc: stackguard=" + c.want + "\n"
+		// M66 T3: where the probe finds guard regions, auto may install a
+		// new chunk's guards with one vectored process_madvise
+		vec := "gbc: stackguard=madvise-vectored\n"
+		if !strings.Contains(stderr, want) && !(c.want == "madvise" && c.mode != "madvise" && strings.Contains(stderr, vec)) {
 			t.Errorf("GBC_STACKGUARD=%q: stderr %q does not report %q", c.mode, stderr, want)
 		}
 		// M66: the stacks line follows the stackguard line; every

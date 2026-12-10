@@ -1,14 +1,12 @@
 # Progress: M66-goroutine-stack-reuse
 
 ## Current State  (rewritten each session)
-T1 and T2 done 2026-12-10 (lane d). T2: cold tier with batched
-MADV_DONTNEED, guards kept, no munmap while running; goexit and manyg
-100000 improved 3.7x but their 1.25x bars are not met (plan change
-request below; T2 marked done under the human's delegation of
-2026-12-10, pending review). Next ready task: T3 (vectored guard install,
-prefault variant). Guest runs: `GUEST=bench/guardvm/m66.sh DOCKER_KVM=1
-bench/guardvm/run.sh <vmlinuz-6.15.11>`; CPU budget from 2026-12-10:
-SMP=2 for the guest.
+T1-T3 done 2026-12-10 (lane d). All tasks done; the plan awaits
+close-out in a planning session, including the T2 plan change request
+(goexit and manyg 100000 bars not met). T3: vectored guard install and
+top-page prefault kept (daisy 0.89x Go in the guest, 2 vCPUs).
+Guest runs: `GUEST=bench/guardvm/m66.sh` or `GUEST=bench/guardvm/m66t3.sh`
+with `DOCKER_KVM=1 SMP=2 bench/guardvm/run.sh <vmlinuz-6.15.11>`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0085 decision 1 (A): surplus stacks stay mapped with their guard on a cold list; address space returned only at exit; memory released with `MADV_DONTNEED`; whole-chunk unmapping is the fallback by plan change.
@@ -23,6 +21,9 @@ SMP=2 for the guest.
 - 2026-12-10 (T2): MADV_FREE measured as the flush variant: goexit guest 2.26x Go vs MADV_DONTNEED 2.69x, host 2.77x vs 3.53x; manyg 100000 guest 1.42x vs 1.32x; RSS stays at the peak with MADV_FREE. Kept MADV_DONTNEED (0085 decision 2: deterministic RSS and zeroed cold stacks; the gain is not large and not uniform); the measurement knob removed.
 - 2026-12-10 (T2): no exit-time drain exists in the runtime (0085 §1 assumed one): stacks are unmapped by process exit; release lists are not flushed at exit.
 - 2026-12-10 (T2): goexit/manyg bars not met; default taken under the human's delegation of 2026-12-10 (pending review): T2 marked done with the measured ratios recorded and a plan change request (below), as M33 T2 did for its bar.
+- 2026-12-10 (T3): probe result: process_madvise(pidfd, MADV_GUARD_INSTALL) on the calling process accepted in the 6.15.11 guest (stackguard=madvise-vectored).
+- 2026-12-10 (T3): daisy in the guest, 2 vCPUs/2 workers (CPU budget), 30 runs x 3 rounds, vs one madvise per stack: (a) vectored -6.3% (-13.8%..-4.5%) kept; (a)+(b) -9.5% (-16.6%..-6.1%), (b) over (a) -3.5/-3.4/-1.8% (median -3.4%, at the 3% bar) kept. daisy/Go: per stack 0.985, (a) 0.924, (a)+(b) 0.892 (median); <= 1.05 met. spawn +0.1%, goexit -2.5% (10 runs). Measured on 2 vCPUs, not the 8 of the T1 baseline (coordinator's CPU budget).
+- 2026-12-10 (T3): GBC_STACKGUARD=madvise keeps one madvise per stack (for comparison and as an escape hatch); auto picks the vectored install when the probe passes.
 
 ## Blockers
 - (none)
@@ -32,6 +33,7 @@ SMP=2 for the guest.
 
 - 2026-12-10 (lane d, T1): goexit benchmark, stacks line, TestSchedStackGuard check; bench/guardvm/run.sh GUEST= and m66.sh; baselines host and guest; sanitize/tsan for sched_/conc_ fixtures ok.
 - 2026-12-10 (lane d, T2): cold tier, release lists, LSan roots for live stacks only; fixtures sched_overflow_reuse(_mprotect), sched_stack_reuse; TestSchedStackReuse; guest (8 vCPUs, before the CPU budget) and host measurements; MADV_FREE measured and dropped.
+- 2026-12-10 (lane d, T3): vectored guard install per chunk and top-page prefault on 6.13+, probe, stats name madvise-vectored; bench/guardvm/m66t3.sh; guest checks of every guard path incl. overflow on recycled cold stacks; host tests and sanitizers green.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

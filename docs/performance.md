@@ -595,6 +595,25 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
+### Guard install per chunk (M66 T3, 2026-12-10): KVM guest
+
+On Linux 6.13+ (guard regions) a new 8 MiB chunk's stack guards are
+installed with one vectored `process_madvise` per 16 slots, and the
+slots' top pages prefaulted with `MADV_POPULATE_WRITE` the same way
+(0085 decision 3 (a) and (b)). Guest Linux 6.15.11, 2 vCPUs and 2
+workers (CPU budget while four lanes shared the host), `tm.go` 30 runs
+per variant, 3 rounds; ratio to Go of the median, per round:
+
+| variant | daisy / Go | vs one `madvise` per stack |
+|---|---|---|
+| one `madvise` per stack (`GBC_STACKGUARD=madvise`) | 0.99 / 1.16 / 0.84 | |
+| vectored guards | 0.92 / 1.00 / 0.80 | −6.3% / −13.8% / −4.5% |
+| vectored guards + top-page prefault (kept, the default) | 0.89 / 0.97 / 0.79 | −9.5% / −16.6% / −6.1% |
+
+spawn (vectored vs per stack, 10 runs): +0.1% median; goexit −2.5%.
+The host (Linux 6.8, `mprotect`) is unchanged: the probe fails before
+the vectored path is tried.
+
 ### Goroutine stack reuse (M66 T2, 2026-12-10)
 
 Since M66 an exited goroutine's stack is never unmapped: beyond the warm

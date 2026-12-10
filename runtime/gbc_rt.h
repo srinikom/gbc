@@ -2107,6 +2107,7 @@ typedef struct gbc_m {
 	int nrel;
 	char *stknext;          /* unused part of this worker's stack chunk */
 	size_t stkleft;
+	bool stkvec;            /* its slots' guards are installed (gbc_guard_chunk) */
 	/* stacks served by tier (GBC_STATS "stacks" line, 0085): carved,
 	 * from a warm cache, from the cold list; released to the cold list */
 	uint64_t stk_new, stk_warm, stk_cold, stk_released;
@@ -2346,6 +2347,63 @@ static char *gbc_stack_map(size_t n) {
 static bool gbc_guard_madv;             /* guard regions in use */
 static const char *gbc_stackguard_name; /* for GBC_STATS; NULL: no scheduler */
 
+/* M66 T3 (0085 decision 3 (a)): on the guard-region path, the guards of
+ * a new chunk's slots are installed with one vectored process_madvise
+ * on the calling process (Linux 6.13 accepts any advice for it) when the
+ * start-up probe finds it works; gbc_guard_pidfd is then a pidfd of this
+ * process. Otherwise one madvise per stack. Raw system calls: no libc
+ * wrapper (glibc 2.36+) and no new symbol (TestNoGCDependencies). */
+#ifndef SYS_pidfd_open
+#define SYS_pidfd_open 434
+#endif
+#ifndef SYS_process_madvise
+#define SYS_process_madvise 440
+#endif
+#ifndef MADV_POPULATE_WRITE
+#define MADV_POPULATE_WRITE 23
+#endif
+static int gbc_guard_pidfd = -1;
+typedef struct { void *base; size_t len; } gbc_iovec; /* struct iovec */
+
+static bool gbc_guard_vec_works(void) {
+	long fd = syscall(SYS_pidfd_open, (long)getpid(), 0L);
+	if (fd < 0) return false;
+	size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	char *p = (char *)mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+	bool ok = false;
+	if (p != MAP_FAILED) {
+		gbc_iovec v = {p, page};
+		ok = syscall(SYS_process_madvise, fd, &v, 1L, (long)MADV_GUARD_INSTALL, 0L) == (long)page;
+		munmap(p, 2 * page);
+	}
+	if (ok) gbc_guard_pidfd = (int)fd;
+	else close((int)fd);
+	return ok;
+}
+
+/* Install the guards of the slots of a new chunk (n bytes at p, slots of
+ * `need` bytes, each starting with its guard), a batch of slots per
+ * system call, and prefault each slot's top page (where its stack starts)
+ * with MADV_POPULATE_WRITE in one more call per batch (0085 decision 3
+ * (b): daisy 3.4% faster in the guest; a failure only leaves the fault
+ * to the first touch). False if a guard call failed or was partial: the
+ * slots then get their guard one by one (installing a guard twice is
+ * harmless). */
+static bool gbc_guard_chunk(char *p, size_t n, size_t need) {
+	enum { B = 16 }; /* small frame: it may run on a goroutine's stack */
+	gbc_iovec v[B];
+	size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	for (size_t off = 0; off < n;) {
+		int k = 0;
+		for (; k < B && off < n; k++, off += need) v[k] = (gbc_iovec){p + off, GBC_GUARD};
+		if (syscall(SYS_process_madvise, (long)gbc_guard_pidfd, v, (long)k, (long)MADV_GUARD_INSTALL, 0L) != (long)(k * GBC_GUARD))
+			return false;
+		for (int i = 0; i < k; i++) v[i].base = (char *)v[i].base + need - page, v[i].len = page;
+		(void)syscall(SYS_process_madvise, (long)gbc_guard_pidfd, v, (long)k, (long)MADV_POPULATE_WRITE, 0L);
+	}
+	return true;
+}
+
 /* Whether madvise(MADV_GUARD_INSTALL) works here (EINVAL before 6.13). */
 static bool gbc_guard_madv_works(void) {
 	size_t page = (size_t)sysconf(_SC_PAGESIZE);
@@ -2370,13 +2428,16 @@ static void gbc_stackguard_probe(void) {
 		gbc_guard_madv = gbc_guard_madv_works();
 		if (!gbc_guard_madv && mode && gbc_cstr_eq(mode, "madvise"))
 			gbc_fatal("runtime: GBC_STACKGUARD=madvise: MADV_GUARD_INSTALL is not available (needs Linux 6.13 or later)");
+		/* GBC_STACKGUARD=madvise keeps one madvise per stack */
+		if (gbc_guard_madv && !(mode && gbc_cstr_eq(mode, "madvise"))) (void)gbc_guard_vec_works();
 	}
-	gbc_stackguard_name = gbc_guard_madv ? "madvise" : "mprotect";
+	gbc_stackguard_name = !gbc_guard_madv ? "mprotect" : gbc_guard_pidfd >= 0 ? "madvise-vectored" : "madvise";
 }
 
-/* Make p (GBC_GUARD bytes, then size bytes) g's stack. */
-static void gbc_stack_set(gbc_g *g, char *p, size_t size) {
-	if (!(gbc_guard_madv && madvise(p, GBC_GUARD, MADV_GUARD_INSTALL) == 0) &&
+/* Make p (GBC_GUARD bytes, then size bytes) g's stack; guarded: its
+ * guard is already installed (gbc_guard_chunk). */
+static void gbc_stack_set(gbc_g *g, char *p, size_t size, bool guarded) {
+	if (!guarded && !(gbc_guard_madv && madvise(p, GBC_GUARD, MADV_GUARD_INSTALL) == 0) &&
 	    mprotect(p, GBC_GUARD, PROT_NONE) != 0)
 		gbc_fatal(GBC_STACK_NOMEM);
 	g->stk = p;
@@ -2390,7 +2451,7 @@ static void gbc_stack_set(gbc_g *g, char *p, size_t size) {
 
 /* A stack in a mapping of its own (worker g0s, large stacks). */
 static void gbc_stack_alloc(gbc_g *g, size_t size) {
-	gbc_stack_set(g, gbc_stack_map(size + GBC_GUARD), size);
+	gbc_stack_set(g, gbc_stack_map(size + GBC_GUARD), size, false);
 }
 
 /* Goroutine stacks are carved from worker-local chunks of about
@@ -2412,11 +2473,12 @@ static void gbc_stack_carve(gbc_m *m, gbc_g *g, size_t size) {
 	if (m->stkleft < need) {
 		m->stkleft = GBC_STACK_CHUNK / need * need;
 		m->stknext = gbc_stack_map(m->stkleft);
+		m->stkvec = gbc_guard_pidfd >= 0 && gbc_guard_chunk(m->stknext, m->stkleft, need);
 	}
 	char *p = m->stknext;
 	m->stknext += need;
 	m->stkleft -= need;
-	gbc_stack_set(g, p, size);
+	gbc_stack_set(g, p, size, m->stkvec);
 }
 
 static void gbc_postswitch(gbc_m *m);

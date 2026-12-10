@@ -49,5 +49,13 @@ tasks:
       - "TestNoGCDependencies green; any allow-list addition (process_madvise, pidfd_open) documented there"
       - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; make check green"
       - "docs/performance.md and 0085 updated with the result; docs/limitations.md's daisy note updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "kept: (a) vectored process_madvise guard install per chunk (16 slots per call) and (b) MADV_POPULATE_WRITE of each slot's top page in the same way; numbers and choices in progress/M66 Decisions and 0085 'Implementation notes (M66 T3)'; the measurement knob for (b) removed"
+      - "probe in the guest (Linux 6.15.11): process_madvise(pidfd_open(getpid()), MADV_GUARD_INSTALL) on the calling process accepted; GBC_STATS reports stackguard=madvise-vectored (auto), madvise (GBC_STACKGUARD=madvise), mprotect; stackguard overflow, sched_overflow and sched_overflow_reuse exit 2 with the overflow error on all three paths (bench/guardvm/m66t3.sh, tmp log of the final code); TestSchedStackGuard accepts madvise-vectored for auto on 6.13+; on the host (6.8) only mprotect exists and the test passes"
+      - "daisy in the guest (2 vCPUs, 2 workers: CPU budget of 2026-12-10; 30 runs per variant, 3 rounds): per-stack madvise 0.99/1.16/0.84 x Go, vectored 0.92/1.00/0.80 (median -6.3% vs per stack), vectored + prefault 0.89/0.97/0.79 (median -9.5%; prefault alone -3.4% over vectored); daisy 0.89x Go <= 1.05 met"
+      - "TestNoGCDependencies ok (no new symbol: pidfd_open and process_madvise through syscall, close and getpid already allowed); allow-list unchanged"
+      - "GOFLAGS=-p=2 go test -parallel 2 ./internal/driver -run 'TestSched|TestRunFixtures/(sched_|conc_)|TestNoGCDependencies' ok (216 s); GOFLAGS=-p=2 GBC_SANITIZE=1 go test -parallel 2 ./internal/driver -run 'TestRunFixtures/(sched_|conc_)|TestSchedStackGuard|TestSchedStackReuse' ok (241 s); the same with GBC_SANITIZE=thread setarch -R ok (165 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "docs/performance.md 'Guard install per chunk (M66 T3)', 0085 implementation notes and unresolved question answered, docs/limitations.md daisy note updated"

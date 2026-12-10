@@ -263,6 +263,8 @@ docs/limitations.md and docs/performance.md:
 
 * Whether `process_madvise` accepts `MADV_GUARD_INSTALL` for the calling
   process on 6.13 (T3 probes it in the guest; if not, §3 (a) is dropped).
+  Answered by T3: accepted on Linux 6.15.11 (the guest); not checked on
+  6.13 or 6.14 themselves (the probe decides at run time).
 * Whether the guest numbers carry over to a bare-metal 6.13+ machine
   (none available; M33's open item).
 * If T2 shows the retained mappings matter (mprotect path), whole-chunk
@@ -292,4 +294,27 @@ docs/limitations.md and docs/performance.md:
 * The bars of goexit and manyg 100000 (1.25x Go) are not met (guest 2.69
   and 1.32, from 9.90 and 4.91); recorded as a plan change request in
   progress/M66.
+
+## Implementation notes (M66 T3, 2026-12-10)
+
+* Probe: on the guard-region path (`GBC_STACKGUARD` unset or `auto`),
+  `pidfd_open(getpid())` and one `process_madvise(pidfd, iov[1],
+  MADV_GUARD_INSTALL)` on a scratch mapping, through `syscall` (no libc
+  wrapper, no new symbol: `TestNoGCDependencies` unchanged). Accepted in
+  the 6.15.11 guest; `GBC_STATS=1` then reports
+  `gbc: stackguard=madvise-vectored`. `GBC_STACKGUARD=madvise` keeps one
+  `madvise` per stack (`stackguard=madvise`); before 6.13 nothing changes
+  (`mprotect`).
+* `gbc_guard_chunk` installs a new chunk's guards 16 slots per call (a
+  256-byte `iovec` array: it may run on a goroutine's stack), then
+  prefaults those slots' top pages with `MADV_POPULATE_WRITE` in one
+  more call. A failed or partial guard call falls back to one `madvise`
+  per stack for that chunk (a guard installed twice is harmless).
+* Measured in the guest (Linux 6.15.11, 2 vCPUs and 2 workers under the
+  CPU budget of 2026-12-10; `bench/guardvm/m66t3.sh`, 30 interleaved
+  runs per variant, 3 rounds), `daisy` against one `madvise` per stack:
+  (a) vectored −6.3% (−13.8% to −4.5%), kept; (a)+(b) prefault −9.5%
+  (−16.6% to −6.1%), i.e. (b) alone −3.4% over (a) (−3.5%, −3.4%,
+  −1.8%), kept (at the 3% bar). `daisy` 0.89x Go (0.79-0.97); spawn and
+  goexit unchanged within noise (+0.1%, −2.5%).
 
