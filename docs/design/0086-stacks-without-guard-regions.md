@@ -314,7 +314,11 @@ fixtures and bench programs; 5 017 distinct functions):
   `std_compress`, which starts no goroutine (they run on the main
   goroutine's native stack). `newDeflateFast`'s 393 KiB frame would
   overflow a default 256 KiB goroutine stack today, guarded or not
-  (found here; outside this plan). Under checked stacks a
+  (found here; outside this plan; fixed 2026-12-10 by a maintenance
+  fix: the 128 KiB match table is allocated, the function's frame is
+  now negligible, run fixture `flate_goroutine`; that fixture's
+  goroutine function holding a `gzip.Reader` and `gzip.Writer` by
+  value measures 77 KiB, above `H`, which T3 must account for). Under checked stacks a
   goroutine-reachable function above `H` fails the build (decision 3);
   for `-stack` sizes other than 256 KiB, `H` is ¼ of the stack size,
   at least 64 KiB. Decision 3 (a) can bound every frame found (no plan

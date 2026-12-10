@@ -1,0 +1,6 @@
+level 0: 90000 bytes in, 90015 compressed, equal true
+level 1: 90000 bytes in, 759 compressed, equal true
+level -1: 90000 bytes in, 325 compressed, equal true
+level 9: 90000 bytes in, 325 compressed, equal true
+level -2: 90000 bytes in, 50550 compressed, equal true
+gzip: equal true

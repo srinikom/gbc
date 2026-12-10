@@ -57,13 +57,13 @@ type tableEntry struct {
 // deflateFast maintains the table for matches,
 // and the previous byte block for cross block matching.
 type deflateFast struct {
-	table [tableSize]tableEntry
-	prev  []byte // Previous block, zero length if unknown.
-	cur   int32  // Current match offset.
+	table []tableEntry // tableSize entries (Go: an array; GBC: allocated, so newDeflateFast's frame stays small)
+	prev  []byte       // Previous block, zero length if unknown.
+	cur   int32        // Current match offset.
 }
 
 func newDeflateFast() *deflateFast {
-	return &deflateFast{cur: maxStoreBlockSize, prev: make([]byte, 0, maxStoreBlockSize)}
+	return &deflateFast{table: make([]tableEntry, tableSize), cur: maxStoreBlockSize, prev: make([]byte, 0, maxStoreBlockSize)}
 }
 
 // encode encodes a block given in src and appends tokens
@@ -288,13 +288,13 @@ func (e mut[deflateFast]) reset() {
 func (e mut[deflateFast]) shiftOffsets() {
 	if len(e.prev) == 0 {
 		// We have no history; just clear the table.
-		clear(mut(e.table[:]))
+		clear(mut(e.table))
 		e.cur = maxMatchOffset + 1
 		return
 	}
 
 	// Shift down everything in the table that isn't already too far away.
-	for i := range e.table[:] {
+	for i := range e.table {
 		v := e.table[i].offset - e.cur + maxMatchOffset + 1
 		if v < 0 {
 			// We want to reset e.cur to maxMatchOffset + 1, so we need to shift

@@ -27,7 +27,9 @@ package flatecore
 //     Writer is a value) and updated by index (Go: pointers into
 //     them); copies within the window are loops; load32/load64 index
 //     instead of re-slicing with a capacity, and deflateFast's prev is
-//     refilled by an append; bitCounts and
+//     refilled by an append; deflateFast.table is a slice allocated by
+//     newDeflateFast (Go: an array, 128 KiB, which as a value made
+//     newDeflateFast's C frame larger than a goroutine stack); bitCounts and
 //     assignEncodingAndSize are functions of the tables they fill, and
 //     the literal sorts use slices.SortFunc (total orders, so Go's
 //     results).
