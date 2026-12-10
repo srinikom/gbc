@@ -2,7 +2,8 @@
 // them, GBC only moves them unless the parameter is copyable, so the
 // translator constrains exactly those parameters with copyable (on the
 // declaration, also for a method's receiver type parameters and for one
-// name of a grouped [K, V any]).
+// name of a grouped [K, V any]); a parameter only zero-initialized
+// (Zero's var z T) gets zeroable instead (0072 decision 9).
 package main
 
 import "fmt"

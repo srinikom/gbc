@@ -282,6 +282,8 @@ func init() {
 	universe.Insert("comparable", &TypeName{Name: "comparable", Underlying: cmpIface, typ: cmpIface, resolved: true})
 	copyIface := &Type{Kind: Iface, NeedCopyable: true}
 	universe.Insert("copyable", &TypeName{Name: "copyable", Underlying: copyIface, typ: copyIface, resolved: true})
+	zeroIface := &Type{Kind: Iface, NeedZeroable: true}
+	universe.Insert("zeroable", &TypeName{Name: "zeroable", Underlying: zeroIface, typ: zeroIface, resolved: true})
 	cloneIface := &Type{Kind: Iface, NeedCloneable: true}
 	universe.Insert("cloneable", &TypeName{Name: "cloneable", Underlying: cloneIface, typ: cloneIface, resolved: true})
 	universe.Insert("true", &Const{Name: "true", Type: TUBool, Val: constant.MakeBool(true)})

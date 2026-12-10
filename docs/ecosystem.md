@@ -315,6 +315,15 @@ changed.
 |---|---|---|---|---|
 | `bmatcuk/doublestar/v4` | blocked:translate | unchanged | `globwalk.go:118` (a `GlobWalkFunc` literal capturing `g`) translates; `glob.go:176` `sortAndRemoveDups(...)` returns a view assigned to a `[]string`, `globwalk.go:221` `d` (`ref[fs.DirEntry]`) stored as an owned `fs.DirEntry`, `utils.go:121` `os.DirFS` not provided (M99) | no plan; M99 |
 
+**T15, zero values and copies of a type parameter (0072 decision 9
+(B), `zeroable`, 2026-12-10).** Re-run of samber/lo (same command,
+`-run 'TestEcosystem$/modules/github.com_samber_lo$'`): no status
+changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)`, `var z T` and the range copies of `T` translate (`R zeroable`, `T copyable`); `slice.go:15`/`56` goroutines writing `result[_i]` ("cannot borrow result as mutable more than once at a time": disjoint elements written from goroutines), then `slice.go:76`/`96` `GroupBy`/`PartitionBy` calling that `Map` ("func literal does not match inferred type"; not seen with a `Map` without goroutines, so tied to its `go` statement) | no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

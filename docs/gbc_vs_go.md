@@ -50,7 +50,7 @@ comparison with Rust). Section 11 covers directives and the escape hatch.
 | `sync.Mutex` | sits next to the data | owns the fields it guards (inferred, or `//gbc:guards`) |
 | Package-level variables | mutable | an integer becomes an atomic; anything else needs a `sync.Mutex` declared before it |
 | Data races | detected at run time (`-race`), if at all | compile errors |
-| Generics | type parameters, dictionaries | monomorphized; a type parameter whose values are copied is inferred `copyable` |
+| Generics | type parameters, dictionaries | monomorphized; a type parameter whose values are copied is inferred `copyable`, one only zero-initialized `zeroable` |
 | `unsafe`, cgo, finalizers | yes | no (`//gbc:unsupported`, or a gbc-tagged twin) |
 | `reflect` | complete | a `Value` borrows what it reflects, read-only (M42); setters, `New`, `Zero`, `MakeSlice`, `MakeMap`, `SetMapIndex` through an affine `MutValue` made from a mutable borrow (M64, 0057) |
 | `encoding/xml` | partial | M42 T7: `Marshal`, `MarshalIndent`, `Unmarshal` (into the value lent with `&x`) with Go's tags and output byte for byte; no `Encoder`/`Decoder`, no `Marshaler`/`Unmarshaler` (`MarshalText`/`UnmarshalText` are used) |

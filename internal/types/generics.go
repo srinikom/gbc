@@ -35,6 +35,7 @@ type Constraint struct {
 	Terms      []*Term //
 	Comparable bool    // == and != (GBC: basic types)
 	Copyable   bool    // implicitly copyable
+	Zeroable   bool    // has a zero value (zeroable, 0072 decision 9)
 	Cloneable  bool    // an interface constraint that embeds cloneable (0039)
 	Methods    []*IMethod
 }
@@ -356,7 +357,7 @@ func (c *checker) terms(e ast.Expr) ([]*Term, bool) {
 		// a constraint interface with a type set and nothing else
 		// (Signed | Unsigned) contributes its terms, as in Go (0072
 		// decision 6)
-		if u := Under(t); u.HasTerms && len(u.Methods) == 0 && !u.NeedComparable && !u.NeedCopyable && !u.NeedCloneable {
+		if u := Under(t); u.HasTerms && len(u.Methods) == 0 && !u.NeedComparable && !u.NeedCopyable && !u.NeedZeroable && !u.NeedCloneable {
 			return u.Terms, true
 		}
 		c.errorf(e.Pos(), diag.Unsupported, "interfaces in type unions are supported only when they have a type set and no methods")
@@ -386,16 +387,16 @@ func (c *checker) constraint(e ast.Expr) *Constraint {
 	}
 	u := Under(t)
 	if u.Kind == Iface {
-		return &Constraint{HasTerms: u.HasTerms, Terms: u.Terms, Comparable: u.NeedComparable, Copyable: u.NeedCopyable, Cloneable: u.NeedCloneable, Methods: u.Methods}
+		return &Constraint{HasTerms: u.HasTerms, Terms: u.Terms, Comparable: u.NeedComparable, Copyable: u.NeedCopyable, Zeroable: u.NeedZeroable, Cloneable: u.NeedCloneable, Methods: u.Methods}
 	}
 	return &Constraint{HasTerms: true, Terms: []*Term{{Type: t}}}
 }
 
 // IsConstraintIface reports whether t is an interface that may only be used
-// as a constraint (it has a type set, comparable or copyable).
+// as a constraint (it has a type set, comparable, copyable or zeroable).
 func IsConstraintIface(t *Type) bool {
 	u := Under(t)
-	return u != nil && u.Kind == Iface && (u.HasTerms || u.NeedComparable || u.NeedCopyable)
+	return u != nil && u.Kind == Iface && (u.HasTerms || u.NeedComparable || u.NeedCopyable || u.NeedZeroable)
 }
 
 // addTypeElem merges a type-set element of an interface literal (a union
@@ -495,6 +496,9 @@ func (c *checker) satisfies(targ *Type, tp *TParam, b *Constraint, pos token.Pos
 	if b.Copyable && !IsCopy(targ) {
 		return fail(fmt.Sprintf("%s is not implicitly copyable", targ))
 	}
+	if b.Zeroable && !Zeroable(targ) {
+		return fail(fmt.Sprintf("%s has no zero value", targ))
+	}
 	if len(b.Methods) > 0 || b.Cloneable {
 		if ok, why := Implements(targ, &Type{Kind: Iface, Methods: b.Methods, NeedCloneable: b.Cloneable}); !ok {
 			return fail(why)
@@ -538,6 +542,12 @@ func (c *checker) implies(a, b *Constraint, fail func(string) bool) bool {
 	}
 	if b.Copyable && !a.Copyable && !all(IsCopy) {
 		return fail("it is not constrained to be copyable")
+	}
+	// type arguments are owned types, and an owned copyable or
+	// comparable type (numbers, booleans, strings, structs and arrays of
+	// numbers; no Drop) always has a zero value
+	if b.Zeroable && !a.Zeroable && !a.Copyable && !a.Comparable && !all(Zeroable) {
+		return fail("it is not constrained to have a zero value")
 	}
 	for _, m := range b.Methods {
 		var have *IMethod

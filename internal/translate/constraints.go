@@ -17,19 +17,38 @@ import (
 // method's receiver type parameters are the receiver type's). This keeps
 // the program's meaning: if the program instantiates the generic with a
 // type that is not copyable, GBC rejects that instantiation.
+//
+// A type parameter whose values are only zero-initialized (make([]T,
+// n), var z T) is constrained with zeroable instead (0072 decision 9
+// (B)): strings, slices and maps then stay valid type arguments. A copy
+// of an element out of a []T by a range loop makes T copyable.
 
 var (
 	tparamDropRe     = regexp.MustCompile(`type parameter (\w+) may stand for a type with a destructor`)
 	tparamCopyableRe = regexp.MustCompile(`^(\w+) does not satisfy copyable`)
+	// a type parameter's name may be qualified by its package (pkg.T)
+	tparamRangeRe    = regexp.MustCompile(`^cannot copy element of non-copyable type (?:\w+\.)?(\w+) out of `)
+	tparamUninitRe   = regexp.MustCompile(`^use of possibly uninitialized \w+ \(type parameter (?:\w+\.)?(\w+) may stand for a type with a destructor, which has no zero value`)
+	tparamMakeRe     = regexp.MustCompile(`^make\(\[\](?:\w+\.)?(\w+), n\) needs zero values but element type (?:\w+\.)?(\w+) has none`)
+	tparamZeroableRe = regexp.MustCompile(`^(?:\w+\.)?(\w+) does not satisfy zeroable`)
 )
 
 // copyableRepair handles a GBC diagnostic about the type parameter name at
 // pos; it reports whether a constraint changed.
 func (t *translator) copyableRepair(pos token.Pos, msg string) bool {
 	var name string
-	if m := tparamDropRe.FindStringSubmatch(msg); m != nil {
+	zero := false
+	if m := tparamUninitRe.FindStringSubmatch(msg); m != nil {
+		name, zero = m[1], true
+	} else if m := tparamMakeRe.FindStringSubmatch(msg); m != nil && m[1] == m[2] {
+		name, zero = m[1], true
+	} else if m := tparamZeroableRe.FindStringSubmatch(msg); m != nil {
+		name, zero = m[1], true
+	} else if m := tparamDropRe.FindStringSubmatch(msg); m != nil {
 		name = m[1]
 	} else if m := tparamCopyableRe.FindStringSubmatch(msg); m != nil {
+		name = m[1]
+	} else if m := tparamRangeRe.FindStringSubmatch(msg); m != nil {
 		name = m[1]
 	} else {
 		return false
@@ -38,7 +57,29 @@ func (t *translator) copyableRepair(pos token.Pos, msg string) bool {
 	if tp == nil || t.moveSite(pos) {
 		return false // //gbc:move: the move stands, T stays any
 	}
+	if zero {
+		return t.markZeroable(tp)
+	}
 	return t.markCopyable(tp)
+}
+
+// markZeroable constrains tp's declaration with zeroable if it is
+// constrained by any (copyable archetypes already have a zero value);
+// it reports whether that changed anything.
+func (t *translator) markZeroable(tp *types.TypeParam) bool {
+	tp = t.declTParam(tp)
+	if t.copyableTP[tp.Obj()] || t.zeroableTP[tp.Obj()] || t.anyTP[tp.Obj()] {
+		return false
+	}
+	iface, ok := tp.Constraint().Underlying().(*types.Interface)
+	if !ok || !iface.Empty() {
+		return false
+	}
+	if t.zeroableTP == nil {
+		t.zeroableTP = map[*types.TypeName]bool{}
+	}
+	t.zeroableTP[tp.Obj()] = true
+	return true
 }
 
 // markCopyable constrains tp's declaration with copyable if it is
@@ -112,34 +153,45 @@ func (t *translator) declTParam(tp *types.TypeParam) *types.TypeParam {
 	return tp
 }
 
-// genConstraints writes copyable for the type parameters marked by
-// copyableRepair.
+// genConstraints writes copyable (or zeroable) for the type parameters
+// marked by copyableRepair.
 func (t *translator) genConstraints(f *ast.File) {
-	if len(t.copyableTP) == 0 {
+	if len(t.copyableTP) == 0 && len(t.zeroableTP) == 0 {
 		return
+	}
+	marked := func(tn *types.TypeName) string {
+		switch {
+		case t.copyableTP[tn]:
+			return "copyable"
+		case t.zeroableTP[tn]:
+			return "zeroable"
+		}
+		return ""
 	}
 	rewrite := func(fl *ast.FieldList) {
 		if fl == nil {
 			return
 		}
 		for _, field := range fl.List {
-			marked := 0
-			for _, n := range field.Names {
-				if tn, ok := t.info.Defs[n].(*types.TypeName); ok && t.copyableTP[tn] {
-					marked++
+			cons := make([]string, len(field.Names))
+			same := true
+			for i, n := range field.Names {
+				if tn, ok := t.info.Defs[n].(*types.TypeName); ok {
+					cons[i] = marked(tn)
 				}
+				same = same && cons[i] == cons[0]
 			}
 			switch {
-			case marked == 0:
-			case marked == len(field.Names):
-				t.replaceNode(field.Type, "copyable")
+			case len(cons) == 0 || same && cons[0] == "":
+			case same:
+				t.replaceNode(field.Type, cons[0])
 			default:
 				// [A, B any] with only B copied: [A any, B copyable]
 				parts := make([]string, len(field.Names))
 				for i, n := range field.Names {
-					c := t.srcOf(field.Type)
-					if tn, ok := t.info.Defs[n].(*types.TypeName); ok && t.copyableTP[tn] {
-						c = "copyable"
+					c := cons[i]
+					if c == "" {
+						c = t.srcOf(field.Type)
 					}
 					parts[i] = n.Name + " " + c
 				}

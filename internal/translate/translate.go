@@ -354,6 +354,7 @@ type translator struct {
 	tparamArg           bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
 	libValueArg         bool                      // adapting a value argument for an interface parameter of a library function
 	copyableTP          map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
+	zeroableTP          map[*types.TypeName]bool  // type parameters constrained with zeroable (constraints.go, 0072 decision 9)
 	anyTP               map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
 	funcAliases         map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
 	heapLocals          map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)

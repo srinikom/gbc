@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T14 done 2026-12-10 (lane a). T14: parameters of defined function types that are only called borrow their closure (lentfuncs.go). Next: T15 (decision 9: default B under the delegation), T16-T19, T21-T24 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T15 done 2026-12-10 (lane a). T15: predeclared `zeroable` constraint, inferred for zero-initialized type parameters. Next: T16 (decision 10 (A)), T17-T19, T21-T24, then T20 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -31,6 +31,7 @@ T1-T14 done 2026-12-10 (lane a). T14: parameters of defined function types that 
 - 2026-12-10 (T12, implementation): (*T)(p) of a borrowed pointer parameter or receiver becomes the 0044 borrow conversion mut[T](p)/ref[T](p) (shlex's (*Tokenizer)(l).Next()), beyond 7h's owned-box case.
 - 2026-12-10 (T13, default taken under the human's delegation of 2026-12-10, pending review): 7l is done with interface fields carrying the Cmd's lifetime (Cmd[a] with io.Writer[a]) and a GBC-only exec.Lend for a bytes.Buffer, not with 0052 decision 4's maybe-owned fields (those cover slices). The buffer must be declared before the Cmd (drop check). Other borrowed writers (strings.Builder, a borrowed io.Writer) stay rejected.
 - 2026-12-10 (T13, implementation): 7n: a stored T has Go's value method set in fmt and in interface conversions (assertions, type switches) at run time; only a promoted pointer-receiver String/Error/GoString stays rejected by the translator.
+- 2026-12-10 (T15, default taken under the human's delegation of 2026-12-10, pending review): 0072 decision 9 (B), as planning recorded and 0072 recommends: `zeroable` is a predeclared constraint; a copyable or comparable type parameter implies it (owned copyable and comparable types always have a zero value). A range copy of a `T` infers `copyable` even when the element is only passed to a borrowed parameter (the borrow rewrite 0072 mentions is not done; limitations.md).
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -68,6 +69,8 @@ T1-T14 done 2026-12-10 (lane a). T14: parameters of defined function types that 
 - 2026-12-10: T13 done (lane a). os/exec Cmd[a] + Lend, translator cmdstreams.go, codegen value method set, planValueIfaces narrowed. Fixtures run/cmd_streams (gocompat), fail/cmd_stdout_borrow, fail/copy_into_string, translate/fail/iface_values updated. Corpus: pflag -> blocked:reflect-setter; homedir, httprouter next blockers recorded. Found: `%s` of a struct value prints int fields as %v (Go: %!s(int=3)), pre-existing, recorded in limitations.
 
 - 2026-12-10: T14 done (lane a). translator lentfuncs.go, checker Coercible (defined owning closure type lent to func), IR FnBorrow. Fixtures run/lent_named_func (gocompat), fail/lent_named_func_{kept,go,method}. Corpus: doublestar unchanged, globwalk.go:118 translates, next glob.go:176, globwalk.go:221, utils.go:121 os.DirFS.
+
+- 2026-12-10: T15 done (lane a). types zeroable (NeedZeroable, Constraint.Zeroable, archetype zero value), translator constraints.go (zeroable and range-copy inference, package-qualified names). Fixtures run/generic_zero (gocompat), fail/generic_zero, fail/generic_zero_make, gbcsyntax/run/zeroable, gbcsyntax/fail/zeroable, zeroable_copy; translate/copyable goldens (Zero[T zeroable]). Corpus: lo/parallel unchanged (blocked:translate), next slice.go:15/56 goroutines writing result[_i] (no plan). Surprise: the first go test ./internal/translate run timed out at 60 m: a TestTranslateCorpus program (run/semaphore_locked) spun for 45 min under load average ~60; another orphaned semaphore_locked program from an earlier run had spun for 12 h (8 h CPU) and was killed; 42 repeated runs of the fixture (plain and -leakcheck) did not reproduce it. Worth a look (T5's fixture or the runtime's list/semaphore wake-up under contention).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

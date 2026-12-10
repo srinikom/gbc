@@ -45,7 +45,7 @@ var gbcOnlyNames = map[string]bool{
 	"ref": true, "mut": true, "view": true, "mutview": true, "maybe": true, "mutmaybe": true,
 	"take": true, "clone": true, "split": true,
 	"mutex": true, "rwmutex": true, "cell": true, "rc": true, "arc": true, "weak": true,
-	"copyable": true, "cloneable": true, "lifetime": true,
+	"copyable": true, "cloneable": true, "zeroable": true, "lifetime": true,
 }
 
 // DetectLang reports the input language of one package's files and, for

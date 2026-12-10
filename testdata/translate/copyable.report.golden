@@ -1,9 +1,9 @@
 GBC decisions:
-  copyable.go:10: func Dup(x T) (T, T)
-  copyable.go:12: func Zero() T
-  copyable.go:17: type Pair[K any, V copyable] struct { k K; v V }
-  copyable.go:22: func (p mut[Pair[K, V]]) Swap(v V) V
-  copyable.go:28: func Last(xs view[T]) T
-  copyable.go:30: func main()
+  copyable.go:11: func Dup(x T) (T, T)
+  copyable.go:13: func Zero() T
+  copyable.go:18: type Pair[K any, V copyable] struct { k K; v V }
+  copyable.go:23: func (p mut[Pair[K, V]]) Swap(v V) V
+  copyable.go:29: func Last(xs view[T]) T
+  copyable.go:31: func main()
 
 ok: translates with no directives needed

@@ -249,8 +249,12 @@ items: [ROADMAP.md](../ROADMAP.md).
     inferred owned (its caller moves it). A parameter of a named slice
     type is still inferred `view`/`mutview[E]`, which has none of the
     type's methods;
-  * `for _, x := range xs` over `[]T` does not make `T` inferred
-    `copyable` (`return xs[0]` does);
+  * `for _, x := range xs` over `[]T` makes `T` inferred `copyable`
+    even when `x` is only passed to a borrowed parameter (0072 decision
+    9 suggests a borrow there; M94 T15 left it): callers with string
+    elements are rejected at the call. A type parameter only
+    zero-initialized (`var z T`, `make([]T, n)`) is inferred `zeroable`
+    since M94 T15;
   * `//gbc:clone` above `part := s[:2]` has no effect unless `part` is
     appended to later: it is reported stale when the program otherwise
     translates, but when the translation fails (`part[0] = 9` with `s`

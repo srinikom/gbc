@@ -111,6 +111,9 @@ type Type struct {
 	HasTerms       bool
 	NeedComparable bool
 	NeedCopyable   bool
+	// NeedZeroable: the predeclared zeroable (0072 decision 9 (B)):
+	// every type argument has a zero value (types.Zeroable).
+	NeedZeroable bool
 	// NeedCloneable marks an interface that embeds cloneable: its dynamic
 	// types are cloneable and clone(i) is defined (0039). Unlike the
 	// constraint markers it is an ordinary interface type.
@@ -288,7 +291,7 @@ func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 // not its dynamic value (docs/design/0076-database-sql.md decision 1
 // (A)). A named empty interface or an any[a] keeps lending its value.
 func IsSlotAny(t *Type) bool {
-	return t != nil && t.Kind == Iface && len(t.Methods) == 0 && !t.NeedCloneable && !t.HasTerms && !t.NeedComparable && !t.NeedCopyable && !t.LifeIface
+	return t != nil && t.Kind == Iface && len(t.Methods) == 0 && !t.NeedCloneable && !t.HasTerms && !t.NeedComparable && !t.NeedCopyable && !t.NeedZeroable && !t.LifeIface
 }
 
 // NewSlotRef returns the type of a borrow of an any variable itself
@@ -1146,6 +1149,9 @@ func Zeroable(t *Type) bool {
 	}
 	switch t.Kind {
 	case Named:
+		if t.Name.Archetype && t.Name.Bound != nil && t.Name.Bound.Zeroable {
+			return true // a type parameter constrained by zeroable (0072 decision 9)
+		}
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)
 	case Ref, MutRef, View, MutView, Fn, Tuple, Guard:
 		return false

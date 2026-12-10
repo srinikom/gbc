@@ -68,6 +68,7 @@ func (c *checker) interfaceType(e *ast.InterfaceType) *Type {
 			c.intersectTerms(t, u.Terms, u.HasTerms)
 			t.NeedComparable = t.NeedComparable || u.NeedComparable
 			t.NeedCopyable = t.NeedCopyable || u.NeedCopyable
+			t.NeedZeroable = t.NeedZeroable || u.NeedZeroable
 			t.NeedCloneable = t.NeedCloneable || u.NeedCloneable
 			continue
 		}

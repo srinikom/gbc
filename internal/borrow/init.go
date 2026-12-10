@@ -284,7 +284,7 @@ func (c *funcChecker) checkInit(st bitset, p ir.Place, pos token.Pos, deep bool,
 	}
 	if t := c.fn.Locals[p.Local].Type; u == mp && len(p.Proj) == 0 && c.paths[u].parent < 0 && !types.Zeroable(t) && c.fn.Locals[p.Local].Kind != ir.LocalTemp {
 		if t.Kind == types.Named && t.Name.Archetype {
-			c.errorf(pos, diag.Init, "use of possibly uninitialized %s (type parameter %s may stand for a type with a destructor, which has no zero value, so var %s %s does not initialize it; constrain %s with copyable or a type set, or take the value as a parameter)", name, t, name, t, t)
+			c.errorf(pos, diag.Init, "use of possibly uninitialized %s (type parameter %s may stand for a type with a destructor, which has no zero value, so var %s %s does not initialize it; constrain %s with zeroable, copyable or a type set, or take the value as a parameter)", name, t, name, t, t)
 			return
 		}
 		c.errorf(pos, diag.Init, "use of possibly uninitialized %s (type %s has no zero value, so var %s %s does not initialize it; assign a value on every path first)", name, t, name, t)

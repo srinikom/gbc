@@ -34,13 +34,14 @@ refused generic Go programs.
 | `any` | every owned type |
 | `comparable` | booleans, numbers, strings and named types of them (GBC's `==`: 0005) |
 | `copyable` (new, predeclared) | implicitly copyable types (`IsCopy`: no destructor, no owned storage) |
+| `zeroable` (predeclared, M94, 0072 decision 9) | types with a zero value (`Zeroable`: no destructor, no reference; strings, slices, maps, nil-able boxes and closures, structs and arrays of them) |
 | `~int \| float64 \| ...` | the listed types (`~T`: every type whose underlying type is `T`) |
 | interface with methods | types implementing the methods (with GBC's receiver rules: a `mut[T]` method needs a `mut`-marked interface method) |
 
 Interfaces may combine elements (`interface{ ~int; String() string }`),
 embed constraints (`interface{ Number; comparable }`, intersecting their
 type sets), and appear inline (`[T ~int | ~float64]`). An interface with a
-type set, `comparable` or `copyable` is a *constraint*: it cannot be the
+type set, `comparable`, `copyable` or `zeroable` is a *constraint*: it cannot be the
 type of a variable, field or parameter (`cannot use Number as a type`).
 
 `cmp` (new stdlib package) provides `Ordered` (the integer types, float64
@@ -75,6 +76,9 @@ code, not at a use. Checking uses *archetypes*:
   cloneable, not comparable. Values of type `T` move; `var z T` does not
   initialize `z`; `take` and `clone` are unavailable.
 * `copyable` makes `T` copyable (and zeroable).
+* `zeroable` gives `T` a zero value (`var z T`, `make([]T, n)`, `take`,
+  `new(T)`) without making it copyable: values still move, and `clone`
+  stays unavailable (0072 decision 9 (B), M94).
 * For a type set, the body is checked once per class of underlying type
   in the set (boolean, signed, unsigned, float, string, other), so
   `[T ~int | ~string]` code must be valid both for an integer type and
@@ -109,8 +113,11 @@ func Sum[T ~int | ~float64](xs []T) T {             // ok: both classes are Copy
 The block above is the GBC form (the escape-hatch dialect, a `//go:build
 gbc` file, writes it). Go input (since M53) writes `any`, and the
 translator infers `copyable` for a type parameter whose values the body
-copies, so the same functions are accepted, and a non-copyable type
-argument is rejected at the call:
+copies (a range loop copying `T` elements out of a slice included), and
+`zeroable` for one whose values it only zero-initializes (`var z T`,
+`make([]T, n)`; since M94, 0072 decision 9 (B)), so the same functions
+are accepted, and a type argument outside the inferred constraint is
+rejected at the call:
 
 ```go
 func Dup[T any](x T) (T, T) { return x, x } // copies x: T is inferred copyable
@@ -148,7 +155,7 @@ func main() {
 ```
 
 `gbc translate -emit-gbc` prints `func Dup[T copyable](x T) (T, T)`,
-`func Zero[T copyable]() T`, `func First[T copyable](xs view[T]) T`,
+`func Zero[T zeroable]() T` (`Zero[string]()` is accepted), `func First[T copyable](xs view[T]) T`,
 `func Sum[T Number](xs view[T]) T` and `func (s mut[Stack[T]]) Push(x
 T)`. With `type Res struct{ b []byte }`, `Dup(Res{})` is rejected:
 

@@ -168,6 +168,7 @@ interfaces.
 |---|---|---|---|
 | `[T any]` | `T` may own resources: values move, no zero value, no `clone` or `take` | `any` when the body moves | [0023](design/0023-generics.md) |
 | `[T copyable]` | `T` is implicitly copyable (and zeroable) | inferred where the body copies | 0023 |
+| `[T zeroable]` | `T` has a zero value (`var z T`, `make([]T, n)`, `take`); values still move | inferred where the body only zero-initializes | 0023, [0072](design/0072-translator-corpus-gaps-4.md) 9 |
 | `[T comparable]`, `[T ~int \| ~string]`, `cmp.Ordered` | as Go; a type set is checked once per class of underlying type (an owned string included) | the same | 0023 |
 | `[S ~[]E, E cmp.Ordered]`, `[T Lesser[T]]` | constraints may refer to the declaration's type parameters | the same | 0026 |
 | `[T C, a lifetime]` | lifetimes after the type parameters; type arguments are always owned types | no Go form | 0026 |

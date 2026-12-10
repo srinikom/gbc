@@ -955,6 +955,25 @@ in lo/parallel's `Map` is passed by value to `f`, so `T` is inferred
 `copyable` there (callers with string elements are rejected at the
 call, with 0023's message).
 
+**Implementation (M94 T15).** Decision: (B), recorded in planning
+(2026-12-09) and confirmed as the default taken under the human's
+delegation of 2026-12-10 (pending review). `zeroable` is a predeclared
+constraint (`types.Zeroable`: no destructor, no reference); its
+archetype keeps the opaque destructor (values move, no `clone`) but has
+a zero value, so `var z T`, `make([]T, n)`, `take` and `new(T)` check in
+the body. Instantiation reports `X does not satisfy zeroable (type
+argument for T of F): X has no zero value`. The translator constrains
+an `any` type parameter with `zeroable` on GBC's `make([]T, n) needs
+zero values`, `use of possibly uninitialized z (type parameter T ...)`
+and `does not satisfy zeroable` (in a generic caller), and with
+`copyable` on `cannot copy element of non-copyable type T out of xs` (a
+range copy) as on other copies; `copyable` wins when both apply (its
+archetype already has a zero value). Not done: rewriting a range copy
+to a borrow when the element is only passed to a `ref`/view parameter
+(no corpus package needs it; the copy still infers `copyable`).
+lo/parallel's `Map` writes `result[_i]` from goroutines, a borrow error
+(its next blocker, no plan).
+
 ### 10. `errors.As` with an `interface{}` target
 
 Reaches: pkg/errors (N1).
