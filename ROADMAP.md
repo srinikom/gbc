@@ -4,9 +4,12 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
+## Active
+
+- [M94-translator-corpus-gaps-4](plans/active/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages _(0/20 tasks done; approved 2026-12-09)_
+
 ## Queued
 
-- [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 - [M97-borrowing-struct-shapes](plans/queued/M97-borrowing-struct-shapes.md): Borrowing-struct shapes in real modules. Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2man and x/mod (modfile, zip), and library borrowing structs as fields (absorbs M93)
 - [M92-reflect-build-then-store](plans/queued/M92-reflect-build-then-store.md): reflect build-then-store. An ownership rule for storing a reflect-built value into another Value's field (toml, yaml, mapstructure)
 - [M98-globals-written-after-start](plans/queued/M98-globals-written-after-start.md): Package-level variables written after start-up. Package variables that real modules write after init (samber/lo's three packages), within a rule the human approves

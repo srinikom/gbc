@@ -1,0 +1,198 @@
+plan: M94-translator-corpus-gaps-4
+tasks:
+  - id: T1
+    description: "0072 decision 1: sync.Once. First the human's soundness decision on once-guarded fields (options A/B/C, recommended C). Then 1a (library sync.Once with Do taking a borrowed closure; local Onces and Do functions that write no field; local OnceFunc/OnceValue/OnceValues) and 1b (fields written in a Once field's Do functions form a guarded group in a once[G] cell; writes only in Do or during construction; reads dominated by x.o.Do or by a method whose every path starts with it; method values on the same receiver such as r.build as Do functions)"
+    deps: []
+    acceptance:
+      - "the human's decision on 0072 decision 1 (A, B or C) recorded in progress/M94 Decisions and in 0072; if A, only 1a is implemented and the task notes the packages left blocked"
+      - "run fixture (gocompat): a local Once called in a loop, a Once whose Do closes a channel (backoff's ticker shape), lazyregexp's Regexp in a package-level variable used from several goroutines (Do with a method value), a Do function that panics (later Do returns, Go's output); destructor/allocation counters for the group (normal return, early exit, panic)"
+      - "fail fixtures: a write of a guarded field outside Do after construction, a read not dominated by Do of a field the constructor set, a borrow of a guarded field held across Do, a Do function that calls the same Once's Do (compile-time error, Go deadlocks), a goroutine started inside the Do function; each with its message"
+      - "make sanitize and make tsan on the run fixture"
+      - "re-run x/mod internal/lazyregexp, x/mod/module, x/mod/sumdb and record each one's next blocker (cause, owning plan) in progress/M94 and docs/ecosystem.md"
+    status: blocked
+    evidence: []
+  - id: T2
+    description: "0072 decision 1c (only if the human chose C in T1) and the rest of the corpus's Once shapes: a read of a zero-initialized group field not dominated by Do reads the done word and yields the zero value before Do finished (errgroup's g.err after g.wg.Wait()); errgroup's nil channel value for its sem field (g.sem = nil) as a nil-able channel; sumdb's initOnce.Do(c.initWork) writing several fields"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): an errgroup-shaped Group whose goroutines report errors through errOnce.Do and whose Wait returns the first error after wg.Wait(); a Group with no error returns nil; SetLimit-style nil channel field; output equal to go run"
+      - "fail fixtures: a non-dominated read of a field the constructor set, a non-dominated borrow kept past the statement"
+      - "make sanitize and make tsan on the run fixture"
+      - "re-run x/sync/errgroup, x/mod/sumdb and cenkalti/backoff/v4 and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: blocked
+    evidence: []
+  - id: T3
+    description: "0072 decision 2: a package-level variable initialized by a receiver-returning method on a temporary receiver ((&big.Int{}).Mul(...), new(T).M(...), chains) gets an initializer function that binds the temporary, so the global owns its box; a package-level initializer naming another read-only package-level pointer variable where an owned value is needed clones it when the clone is exact (no directive)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): go-humanize's BigByte/BigKiByte/BigMiByte chain, a map[string]*big.Int of them (one global twice), new(big.Int).SetInt64(5).Lsh(...) chain, values printed equal to go run; leak check clean"
+      - "fail fixtures: a global initialized from a method whose result borrows a variable receiver (not a temporary) keeps 'cannot hold a borrow'; a map literal of a global of a type whose clone is not exact keeps 'cannot move out of package-level variable'; a write to the cloned global after initialization keeps 0013's error"
+      - "re-run dustin/go-humanize and go-humanize/english and record each one's next blocker (expected: fmt.Sscanf with its //gbc:unsupported suggestion) in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0072 decision 3 (bug): a method that stores or reassigns its receiver is not receiver-returning, so the translator no longer infers a //gbc:result r that its directive check rejects (gorilla/mux Route.Name storing r in r.namedRoutes)"
+    deps: []
+    acceptance:
+      - "translate fail fixture (testdata/translate/fail): Route.Name's shape reports the store in the checker's or the borrowing-struct rules' words, not '//gbc:result r: r is also stored or reassigned'"
+      - "run fixture (gocompat): a receiver-returning method that does not store its receiver keeps working (0070's recv_return shapes unchanged)"
+      - "re-run gorilla/mux; record its error count and the first error by cause and owning plan in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0072 decision 4 (bug): inside a //gbc:locked helper, container/list's lowered element accesses (next.Value, s.waiters.Remove(next)) name the guarded list through the helper's guard parameter, not s.waiters"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): a semaphore-shaped Weighted with a mutex-guarded list.List of waiters and a //gbc:locked mu notifyWaiters helper; Acquire/Release from several goroutines; output equal to go run"
+      - "fail fixture: the same helper called outside a lock region keeps 0047's error"
+      - "make sanitize and make tsan on the run fixture"
+      - "re-run x/sync/semaphore (with //gbc:locked mu as its errors suggest) and record its status (expected ok) and any next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "0072 decision 6: type aliases (resolved to their target, generic aliases included, exported aliases recorded in package summaries); uintptr as an unsigned integer type (pointer conversions stay rejected); constraint interfaces in type unions flattened to their type sets"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): repro N3 with a local type (alias of a struct with methods, of a generic instance), repro N4 (Sum over Signed | Unsigned with ~uintptr), an alias exported by a pkgs/run module and used by its importer; output equal to go run"
+      - "fail fixtures: unsafe.Pointer to uintptr conversion keeps its unsafe error; a method declared on an alias of a type from another package keeps go/types' error"
+      - "re-run samber/lo/internal/constraints and x/sync/syncmap (syncmap's next blocker expected: sync.Map, T7) and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "0072 decision 5: sync.Map. First the human's soundness decision on what Load hands back (A immutable values, B shared handles of Sync values, C clone on Load; recommended B). Then the library type (Load, Store, LoadOrStore, LoadAndDelete, Delete, Swap, CompareAndSwap, CompareAndDelete, Range over a key snapshot, Clear) with the chosen value rule"
+    deps: [T6]
+    acceptance:
+      - "the human's decision on 0072 decision 5 recorded in progress/M94 Decisions and in 0072"
+      - "run fixture (gocompat, both goroutine runtimes): repro N6, Store/Load/LoadOrStore/Delete/Range from several goroutines with string and int values; under B, a *T value with a mutex field loaded and updated through the handle by two goroutines; output equal to go run; leak check clean"
+      - "fail fixtures: a value whose type the chosen rule excludes (under B a non-Sync value; under A any value owning mutable data); a borrow of a loaded value kept past a Delete (under A/C)"
+      - "make sanitize and make tsan on the run fixture"
+      - "re-run x/sync/syncmap and x/mod/sumdb and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: blocked
+    evidence: []
+  - id: T8
+    description: "0072 decision 8: a variable that is owned and then assigned a re-slice of itself (x = x[:hi] with plain elements: 0066's in-place resize; otherwise, or through a function result borrowing it, the variable is split into a hidden owner and a view from that assignment on, when the owner is not used afterwards except through the view and the view is not moved, returned or stored as owned)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): repro N2 (resize), levenshtein's row of a type parameter, s1, s2 = trimSuffix(s1, s2) with views read afterwards, tlog's hash, hashes := subTreeHash(0, n, hashes) loop, lo/it's buf = buf[:0] on a []T; output equal to go run"
+      - "fail fixtures: the split variable returned as owned, the owner used after the split, a variable owned on one path and a view of another variable on the other (x/text's resizeRange) keeps its error"
+      - "re-run agnivade/levenshtein, samber/lo/it and x/mod/sumdb/tlog and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "0072 decision 7a-b and 7k (library): flag.Usage and FlagSet.Usage as mutex-guarded function-pointer values (named functions or capture-free literals), called by Parse on errors; io.LimitReader and io.LimitedReader as a borrowing struct; a multi-value call returned into interface results (return os.Open(name) as (io.ReadCloser, error)) spilled to temporaries"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): flag.Usage replaced and called by flag.Parse on an unknown flag (exit status and stderr as Go), FlagSet.Usage, io.ReadAll(io.LimitReader(r, n)) with n smaller and larger than the input, return os.Open(name) as io.ReadCloser read and closed; output equal to go run"
+      - "fail fixtures: flag.Usage assigned a closure with captures (the human's 2026-12-06 rule), a LimitedReader kept past its reader"
+      - "go test ./stdlib/... for touched packages; go run ./stdlib/lower for them; TestLoweredCurrent"
+      - "re-run x/mod/gosumcheck and x/mod/sumdb/dirhash and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "0072 decision 7c-d: a function parameter compared with nil or given nil by a caller is a nil-able owning closure (*func); a function parameter stored in a field is owning; calling a nil one panics with Go's message"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): getopt's Getopt(args, nil) shape with the callee's fn == nil default, difflib's NewMatcherWithJunk storing isJunk and testing m.IsJunk != nil, a nil function parameter called (Go's panic message and exit status); output equal to go run"
+      - "fail fixtures: a closure capturing a borrowed local passed where the parameter is now owning keeps 'owning closure cannot capture'"
+      - "make sanitize on the run fixture"
+      - "re-run oklog/ulid/v2/cmd/ulid (next expected: getopt's runtime.Caller, T17) and pmezard/go-difflib/difflib and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "0072 decision 7e-f: generic defined function types are owning closure types (0063 decision 7) with inference through them; the parameter modes of a defined function type are inferred from the functions assigned to it (semver's cfunc with *Version, *constraint parameters)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): backoff's OperationWithData[T] with RetryWithData inferring T from a literal and from Operation.withEmptyData(); semver's map[string]cfunc of named functions with pointer parameters filled in init and called; output equal to go run"
+      - "fail fixtures: a function assigned to cfunc that writes a parameter the others only read keeps a mode-mismatch error; a closure capturing a borrow converted to OperationWithData[T] keeps 'owning closure cannot capture'"
+      - "make sanitize on the run fixture"
+      - "re-run cenkalti/backoff/v4 and Masterminds/semver/v3 (next expected: database/sql/driver, M80) and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "0072 decision 7g-j: assignability of an unnamed array type to a defined array type ([32]byte as tlog.Hash); conversion between pointers to defined struct types with identical underlying types ((*Lexer)(p)); Unwrap returning a borrowing assertion on a field or the static nil error (singleflight); a type assertion on an owned call result moves out of it (toml/internal/tag)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): tlog's NodeHash returning sha256.Sum256 as Hash; shlex's NewLexer converting *Tokenizer to *Lexer and calling Lexer methods; singleflight's panicError Unwrap with errors.Is through it and an Unwrap of a non-error value returning nil; toml's typed[i] = Add(...).(map[string]any) including a failing assertion's panic message; output equal to go run"
+      - "fail fixtures: an Unwrap returning a field of another value keeps its error; a conversion between pointer types with different underlying types keeps go/types' error"
+      - "re-run x/mod/sumdb/tlog, google/shlex, x/sync/singleflight and BurntSushi/toml/internal/tag and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "0072 decision 7l-n: exec.Cmd's Stdin/Stdout/Stderr as maybe-owned fields (0052 decision 4) so cmd.Stdout = &buf borrows buf for the Cmd's life; copy([]byte, string); a value whose type has a pointer-receiver String stored in an interface keeps Go's method set (fmt prints its fields)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): homedir's exec.Command with Stdout = &stdout and stdout.String() after Run, an owned writer moved into Stdout; httprouter's bufApp with copy(*buf, s[:w]); pflag's ipNetConv returning a net.IPNet-like value as interface{} printed with fmt and asserted back; output equal to go run"
+      - "fail fixtures: buf written while the Cmd holding &buf is live keeps a borrow error; copy into a string keeps go/types' error"
+      - "go test ./stdlib/... for os/exec; go run ./stdlib/lower os/exec; TestLoweredCurrent; make sanitize on the run fixture"
+      - "re-run mitchellh/go-homedir, julienschmidt/httprouter and spf13/pflag and record each one's next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "0072 decision 7o: a parameter of a named function type that the function only calls, or only passes on to parameters that are only called, has the borrowed underlying type func(...) (owning values coerce to it), so a literal capturing borrowed variables can be passed (doublestar's GlobWalkFunc callbacks capturing g)"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): doublestar's doGlobWalk shape (a callback capturing a borrowed receiver, passed through two levels and to fs.WalkDir), an owning value of the named type passed to the same parameter; output equal to go run"
+      - "fail fixtures: a parameter that is stored, sent, captured by a goroutine or has a method called keeps the owning type and the 'owning closure cannot capture' error at its callers"
+      - "re-run bmatcuk/doublestar/v4 (next expected: fs.DirEntry as an owned interface, then os.DirFS, M99) and record its next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T15
+    description: "0072 decision 9: zero values and copies of a type parameter. First the human's (language) decision between A (infer copyable) and B (new predeclared zeroable constraint inferred for make([]R, n) and var z R; copyable only where an element is copied; recommended B). Then the inference and the constraint"
+    deps: []
+    acceptance:
+      - "the human's decision on 0072 decision 9 recorded in progress/M94 Decisions and in 0072"
+      - "run fixture (gocompat): repro N5 instantiated with int and with string results, a generic Zero[T] returning var z T for string, lo/parallel's Map shape; output equal to go run"
+      - "fail fixtures: instantiating with a type that has no zero value (a type argument the chosen constraint excludes) reports the constraint at the call with 0023's wording"
+      - "re-run samber/lo/parallel and record its next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T16
+    description: "0072 decision 10: errors.As with an interface{} target. First the human's (design) decision (recommended A: a function whose interface{} parameter is only errors.As's target becomes a generic forwarder As[T](err ref[error]) (ref[T], bool) in its package summary, and callers' As(err, &target) are rewritten as 0028 decision 6 rewrites errors.As; C: suggest //gbc:unsupported for forwarders A cannot handle). Option B (run-time target) would need a soundness decision and is not part of this task"
+    deps: []
+    acceptance:
+      - "the human's decision on 0072 decision 10 recorded in progress/M94 Decisions and in 0072"
+      - "run fixture (gocompat): repro N1 with the forwarder in a pkgs/run module used by its importer (true x), a failing match leaving target nil; output equal to go run"
+      - "fail fixtures: an interface{} target that is also used otherwise (stored, printed) keeps the error, now with the //gbc:unsupported suggestion"
+      - "re-run github.com/pkg/errors and record its next blocker (measured in planning: errors.go:127 fmt.State, no plan) in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T17
+    description: "0072 decision 11: runtime.Caller(0) resolved to a per-program table of call sites, runtime.FuncForPC and *runtime.Func (Name, FileLine, Entry) reading it; runtime.Caller(skip > 0) returns ok == false; the difference listed by -explain and in docs/limitations.md"
+    deps: [T10]
+    acceptance:
+      - "run fixture (gocompat): getopt's init computing its package name from Caller(0) and FuncForPC(pc).Name(), file and line of a Caller(0) site; output equal to go run"
+      - "run fixture (not gocompat, Go program in a comment): Caller(1) reports ok == false; -explain lists it"
+      - "make sanitize on the run fixture"
+      - "re-run oklog/ulid/v2/cmd/ulid and record its next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T18
+    description: "0072 decision 12 (go-diff): first the human's soundness decision (A keep rejecting, B in-place delete/insert/truncate of an owned slice with owning elements, C copy; recommended B). If B: s = append(s[:i], s[j:]...) with j >= i evident is a delete dropping [i, j); s = append(s[:i], append([]T{v...}, s[i:]...)...) an insert moving v in; s = s[:hi] and return s[:hi] with hi <= len on owning elements a truncation dropping the tail; Go's bounds messages"
+    deps: []
+    acceptance:
+      - "the human's decision on 0072 decision 12 recorded in progress/M94 Decisions and in 0072; if A or C, the task records go-diff's status and stops there"
+      - "run fixture (gocompat): go-diff's delete (diff.go:852, 1050), insert (patch.go:548) and splice truncation (diff.go:65) on []Diff and []Patch; destructor counters show every removed element dropped once (normal return, early exit, panic); out-of-range bounds panic with Go's message"
+      - "fail fixtures: the delete form with j < i keeps 'cannot append to a view'; a live view of the slice during the statement is a borrow error; growing an owning-element slice past its length keeps the rejection"
+      - "make sanitize on the run fixture"
+      - "re-run sergi/go-diff/diffmatchpatch and record its next blocker in progress/M94 and docs/ecosystem.md"
+    status: blocked
+    evidence: []
+  - id: T19
+    description: "0072 decision 13 (dirhash): first the human's decision (A index map plus borrowed open parameter, B borrowing maps (needs a soundness review), C keep rejecting; recommended A). If A: a local map[K]*T whose values are elements of one slice the function does not change while the map lives becomes a map of indexes, each read &s[index]; the open parameter of a function inside a named function type is borrowed when every function of that type in the package only calls it"
+    deps: [T9, T14]
+    acceptance:
+      - "the human's decision on 0072 decision 13 recorded in progress/M94 Decisions and in 0072"
+      - "run fixture (gocompat): dirhash's HashZip shape over a zip written to a temporary file (zfiles lookups, a missing name's error) and HashDir's osOpen closure capturing dir and prefix, through a Hash-typed parameter; output equal to go run"
+      - "fail fixtures: the slice changed while the index map is live keeps a borrow error; a Hash implementation that stores open keeps an error"
+      - "re-run x/mod/sumdb/dirhash and record its next blocker in progress/M94 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T20
+    description: "Close the round: full corpus re-run, docs/ecosystem.md section for M94 (before/after per package, distinct error lines), ecosystem/manifest.txt rewritten, docs/limitations.md and docs/testing.md updated for the round, full make check"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19]
+    acceptance:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem, then make ecosystem against the rewritten manifest: both ok, cited"
+      - "docs/ecosystem.md: every package M94 targets with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"
+      - "full make check green, cited in the evidence of every task whose per-task check was batched"
+    status: todo
+    evidence: []

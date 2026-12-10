@@ -1,0 +1,769 @@
+# 0072 — Translator corpus gaps, round 4
+
+Status: accepted (delegated, 2026-12-09), except the three soundness
+decisions left to the human: 1b/1c (`sync.Once` fields), 5 (`sync.Map`
+values) and 12 (go-diff); their tasks (M94 T1's field part, T2, T7,
+T18) start only after the human decides. Decided under the delegation:
+9 (B), a `zeroable` constraint; 10 (A), generic forwarders; 13 (A),
+indexes instead of pointers in dirhash's map; every "no decision
+needed" item as written. Plan: M94-translator-corpus-gaps-4. Builds on 0004
+(closures), 0005 (interfaces), 0007 (maps), 0011 (sync), 0013
+(package-level variables), 0016 (translator), 0023 (generics), 0028
+(error wrapping), 0039 (cloneable interfaces), 0047 (held guards and
+`//gbc:locked`), 0052 (borrowing structs, `maybe` slices), 0055
+(set-once globals), 0063 and 0066 (rounds 2 and 3), 0067 (linked
+containers), 0068 (os/runtime extras), 0070 (math/big).
+
+Items marked **decision needed (soundness, the human)** would make GBC
+accept something it rejects today on ownership, aliasing or
+concurrency grounds; they list options and a recommendation, and are not
+decided here. Every other item adds no new checker rule: what the
+translator emits is checked again by GBC's checkers, as in 0043, 0063
+and 0066.
+
+## Motivation
+
+M96 triaged the 51 blocked corpus packages (docs/ecosystem.md "M96
+re-run"). 23 are blocked first by a translator or library gap owned by
+M94, and five more by causes no plan owned (folded into M94,
+2026-12-09; repros N1-N7 in progress/M96-corpus-triage.md "T2
+findings"). This round fixes them in the order of packages unblocked.
+
+Every diagnostic below was re-checked for this proposal on main
+de3b67c4 (`gbc check`, built from that commit) against a scratch repro
+or a scratch copy of the corpus package; each repro also ran under `go
+run` with the output given in its comment.
+
+## Decisions
+
+### 1. `sync.Once`
+
+Reaches: x/mod internal/lazyregexp, x/mod/module and x/mod/sumdb
+(through lazyregexp; sumdb's `Client.initOnce` too), x/sync/errgroup;
+later cenkalti/backoff (`ticker.go:20`).
+
+```go
+type Regexp struct {
+	str  string
+	once sync.Once
+	rx   *regexp.Regexp
+}
+
+func (r *Regexp) re() *regexp.Regexp {
+	r.once.Do(r.build)
+	return r.rx
+}
+
+func (r *Regexp) build() {
+	r.rx = regexp.MustCompile(r.str)
+	r.str = ""
+}
+
+var digits = New(`^[0-9]+$`) // New returns &Regexp{str: str}
+```
+
+Today:
+
+```
+lazyre.go:20:7: error[translate]: cannot translate: sync.Once is not supported (package sync provides WaitGroup and CountingWaitGroup; use mutex[T]/rwmutex[T] for locks)
+lazyre.go:25:12: error[translate]: cannot translate: cannot use mutating method lazyregexp.Regexp.build as a value through a shared reference r
+errgroup.go:32:10: error[translate]: cannot translate: sync.Once is not supported (...)
+```
+
+0055 rewrote package-level `sync.Once` into initializers and left
+`sync.Once` *fields* (decision 6) for a set-once cell. The corpus uses
+three shapes:
+
+* **(a) a local `Once`**, or a `Once` whose `Do` functions write no
+  field (backoff: `t.stopOnce.Do(func() { close(t.stop) })`): only
+  "at most once" is needed.
+* **(b) lazy fields** (lazyregexp, sumdb's `initOnce.Do(c.initWork)`):
+  the `Do` function writes fields of the struct that holds the `Once`,
+  through a shared receiver, and every read of them comes after a `Do`
+  on the same receiver.
+* **(c) a first-error slot** (errgroup): goroutines call
+  `g.errOnce.Do(func() { g.err = err })`; `Wait` reads `g.err` after
+  `g.wg.Wait()`, not after a `Do`.
+
+**1a (no decision needed).** `sync.Once` becomes a library type
+(`sync.Once`: a mutex and a done word, Go's algorithm). `Do(f)` takes a
+borrowed closure (`func()`), runs it at most once, and every return of
+`Do` happens after `f` returned (release/acquire on the done word). A
+local `Once`, or one whose `Do` functions write nothing through the
+receiver, needs nothing else: the closures' captures are checked as
+for any borrowed closure (a local `n++` in the closure is a `mut`
+capture; a goroutine sharing the `Once` needs it `Sync`, which it is).
+`sync.OnceFunc`, `OnceValue` and `OnceValues` on locals follow
+(0055 decision 3 covers package level).
+
+**1b, 1c: decision needed (soundness, the human).** Writing fields
+through a shared receiver inside `Do` is interior mutability, which GBC
+rejects today ("cannot use mutating method ... through a shared
+reference"). It is sound only if the fields are written nowhere else
+after construction, the writes happen once, and every read happens
+after the write (or reads a value no write can change concurrently).
+Options:
+
+* **(A) Keep rejecting.** lazyregexp, module, sumdb, errgroup stay
+  blocked; 0055 decision 6's cell waits for a language plan.
+* **(B) Once-guarded fields (Rust's `OnceLock` used as a guard).** The
+  fields written in the `Do` functions of a `Once` field `o` (directly,
+  or in methods on the same receiver called only from them, as
+  `r.build` is) form `o`'s guarded group, as 0047 forms a mutex's
+  group. The struct is lowered as for a mutex: the group lives in a
+  `once[G]` cell (a mutex, a done word, `G`).
+  * **Writes** of the group: only inside `o.Do`'s function (it runs
+    under the cell's lock, at most once, with a `mut[G]`), or while the
+    struct is owned and unshared (its composite literal, a constructor
+    before the value is returned or stored).
+  * **Reads** outside the `Do` function: only where *dominated* by
+    `x.o.Do(...)` on the same receiver variable, with 0055 rule D's
+    dominance (a statement before, in an enclosing block) extended to
+    methods: a method whose every path starts with such a `Do` (sumdb's
+    `c.init()`) counts as a `Do` for its callers on the same receiver.
+    `Do` returns a `ref[G]` after the done word's acquire, and dominated
+    reads go through it: the group is immutable from then on, so any
+    number of goroutines may read it.
+  * The `Do` function is a closure literal or a method value on the
+    same receiver (`r.build`); it may not start goroutines or call
+    `o.Do` again (Go deadlocks; GBC: compile-time error).
+* **(C) = (B), plus first-error slots.** A read of a group field that
+  is *not* dominated by `Do` is accepted when the field's value before
+  `Do` is its zero value (never set by the literal or the constructor)
+  and the field is read, not borrowed past the statement: it reads the
+  done word (acquire) and yields the zero value while `Do` has not
+  finished. errgroup's `Wait` reads `g.err` after `g.wg.Wait()`; every
+  `Do` has finished by then, so the program prints what Go prints. A
+  program that reads before `Do` finished sees the zero value, where Go
+  has a data race.
+
+**Recommendation: (C).** The cell is sound by construction (one
+writer, under a lock, before the done word is published; readers see
+either the zero state or the finished group, never a partial write);
+the translator only decides where reads go through the cell, and the
+checker verifies the `mut[G]`/`ref[G]` borrows. (B) alone leaves
+errgroup blocked. Rejected under every option: a write of a group field
+outside the `Do` function after construction (`r.rx = nil` in another
+method), a borrow of a group field held across a `Do` call, a `Do`
+function that writes fields of another struct, a `Once` copied after
+first use (Go vet's copylocks), a non-dominated read of a field the
+constructor set (lazyregexp's `r.str` outside `build`).
+
+Accepted (under (C)), rejected under every option:
+
+```go
+func (r *Regexp) MatchString(s string) bool { return r.re().MatchString(s) } // ok: re() reads rx after Do
+func (g *Group) Wait() error { g.wg.Wait(); return g.err }                    // ok under (C): zero before Do
+func (r *Regexp) Reset() { r.rx = nil }                                       // rejected: write outside Do
+func (r *Regexp) Pattern() string { return r.str }                            // rejected: str set by New, read without Do
+```
+
+**Ownership invariants.** The group is written by exactly one call of
+the `Do` function, holding the cell's lock and a `mut[G]`; the done
+word is stored (release) after it returns; every reader holds a
+`ref[G]` obtained after an acquire of the done word, or (C) reads the
+zero value without touching `G`. No `mut[G]` exists after `Do`
+returned, so no reference can see a later write. A panic in `f` leaves
+the `Once` done, as in Go (later `Do`s return; the group keeps what `f`
+wrote, which `f`'s own drops left consistent).
+
+**Compatibility.** Programs Go runs without a data race behave as in
+Go. Class 2 difference (listed by `gbc build -explain`): under (C) a
+racy read before `Do` finished sees the zero value. `errgroup.Group`'s
+`var g Group` zero value and `WithContext` are unchanged.
+
+**Unresolved.** A `Once` inside a struct that is copied (Go forbids it
+by convention only); `sync.Once` in a generic struct; sumdb's
+`initWork` writing several groups (one `Once`, several fields: one
+group).
+
+### 2. Package-level `*big.Int` values built by receiver-returning methods
+
+Reaches: dustin/go-humanize, go-humanize/english.
+
+```go
+var (
+	BigByte   = big.NewInt(1)
+	BigKiByte = (&big.Int{}).Mul(BigByte, bigIECExp)
+	BigMiByte = (&big.Int{}).Mul(BigKiByte, bigIECExp)
+)
+
+var bigBytesSizeTable = map[string]*big.Int{"kib": BigKiByte, "ki": BigKiByte}
+```
+
+Today (package mode, `bigbytes.go`):
+
+```
+bigbytes.go:16:2: error[translate]: cannot translate: package-level variable BigKiByte cannot hold a borrow (type mut[big.Int]): globals cannot borrow other values; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
+bigbytes.go:100:8: error[translate]: cannot translate: cannot use BigZByte (type mut[big.Int]) as type *big.Int in map literal; ...
+```
+
+(in a main package the first is worded "cannot use (&big.Int{...}).Mul(...)
+(type mut[big.Int]) as type *big.Int in return statement; the method
+returns its receiver, a temporary here (bind (&big.Int{}) to a variable
+first)", the initializer being lowered to a function).
+
+**Rule (no decision needed).** 0070 decision 2 binds a temporary
+receiver of a receiver-returning method to a variable in statements;
+at package level the initializer becomes an initializer function doing
+the same: `var BigKiByte = func() *big.Int { r := &big.Int{}; r.Mul(BigByte,
+bigIECExp); return r }()` (chains bind the innermost temporary). The
+global then holds an owned box, not a borrow; it is read-only (0013),
+and the arguments borrow other read-only globals only during
+initialization (0059 order).
+
+A package-level initializer that names another package-level pointer
+variable where an owned value is needed (the map values above; today
+"cannot move out of package-level variable BigByte (//gbc:clone on the
+statement copies it)") clones it, without a directive, when the type's
+clone is exact (`big.Int`: a sign and a `nat`). This changes no
+observable behaviour: both globals are read-only after initialization
+(0013) and GBC has no pointer identity comparison ("GBC has no pointer
+identity comparison"), so no program can tell the copy from the
+original. Types whose clone is not exact, or that are not read-only
+(atomic, guarded, flag handles), keep the error.
+
+*Not proposed:* letting a global hold a `'static` borrow of another
+global (`map[string]ref[big.Int]`); that relaxes "globals cannot borrow
+other values" and would need the human's decision.
+
+### 3. gorilla/mux: an inferred `//gbc:result` that its own check rejects
+
+```go
+func (r *Route) Name(name string) *Route {
+	if r.err == nil {
+		r.name = name
+		r.namedRoutes[name] = r
+	}
+	return r
+}
+```
+
+```
+main.go:11:1: error[translate]: //gbc:result r: r is also stored or reassigned in Name: it cannot be borrowed by the result
+```
+
+(corpus: `route.go:149`, the package's only error.) A bug, no new
+semantics: 0070's receiver-returning inference (every `return` returns
+the receiver) does not exclude a method that also stores the receiver.
+The fix: a method that stores or reassigns its receiver is not
+receiver-returning; the store is then reported by the checker or the
+borrowing-struct rules in its own words (expected: a pointer to the
+receiver stored in a map it reaches, M97's or 0040's shared-handle
+territory). No rejection is removed; mux stays blocked and the task
+records the errors behind it (the M91 run saw 42).
+
+### 4. x/sync/semaphore: a guarded field in a `//gbc:locked` helper
+
+With `//gbc:locked mu` on `notifyWaiters` (the directive both errors
+suggest):
+
+```
+semaphore.go:153:8: error[translate]: cannot translate: s.waiters undefined (type ref[semaphore.Weighted] has no field or method waiters); Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
+```
+
+at `w := next.Value.(waiter)` with `next := s.waiters.Front()`. A bug:
+0067 lowers `*list.Element` to a handle and `next.Value` to an access
+through its list, written as `s.waiters`; inside a `//gbc:locked`
+helper the guarded field lives in the guard (0047 decision 5, `_g`),
+so the access must name `_g.waiters`. No new semantics: the helper
+already holds the caller's guard. semaphore is `needs-hints` today; the
+fix lets it reach `ok` with the directive.
+
+### 5. `sync.Map`
+
+Reaches: x/sync/syncmap (with decision 6's alias); x/mod/sumdb later
+(`cache.go:17`, a `parCache` of `*cacheEntry` values with a mutex and an
+atomic each).
+
+```go
+var cache sync.Map // sync.Map is not supported (package sync provides WaitGroup and CountingWaitGroup; use mutex[T]/rwmutex[T] for locks)
+cache.Store("a", 1)
+v, ok := cache.Load("a")
+```
+
+**Decision needed (soundness, the human): what `Load` hands back.**
+A `sync.Map` is shared by goroutines; a value loaded by one may be
+deleted or replaced by another. Options:
+
+* **(A) Immutable values only.** `Store`/`LoadOrStore` accept values
+  whose copy is exact and that own nothing mutable (numbers, strings,
+  structs and arrays of them); `Load` returns a copy. Sound with no new
+  rule; syncmap translates (it has no code of its own); sumdb's
+  `*cacheEntry` values stay rejected.
+* **(B) Shared handles.** The map stores each value as a shared,
+  reference-counted handle (0012 `arc`); `Store` requires the value's
+  static type to be `Sync` (a mutex, atomics, immutable data);
+  `Load`/`Range` return another handle, so a value outlives its
+  deletion while a loader holds it; a type assertion
+  (`entryIface.(*cacheEntry)`) yields a shared reference. Covers
+  sumdb's cache (its fields are a mutex and an atomic; `e.result` is
+  written under the mutex, read after an atomic load: sumdb's later
+  blockers, M98-like). Every rule is the checker's existing `arc`/Sync
+  rule; it is a decision because it is the first library container
+  whose values are shared between goroutines by handle.
+* **(C) Clone on `Load`.** Values must be cloneable (0039); `Load`
+  returns a clone. Breaks Go's sharing for pointer values (a write
+  through a loaded `*T` is not seen by the next `Load`): a class 2
+  difference, and wrong for sumdb's cache.
+
+**Recommendation: (B)**, with (A)'s value rule as the fallback if the
+human prefers no shared containers yet. `Range(f)` takes a borrowed
+closure and iterates a snapshot of the keys (Go allows concurrent
+modification during `Range`).
+
+### 6. Type aliases, `uintptr`, interfaces in constraint unions
+
+Reaches: x/sync/syncmap (`type Map = sync.Map`), samber/lo/internal/constraints.
+
+```
+main.go:8:6: error[translate]: cannot translate: type alias is not supported by GBC (see docs/design/0001-ownership-model.md)
+main.go:7:50: error[translate]: cannot translate: undefined type: uintptr
+main.go:13:20: error[translate]: cannot translate: cannot clone value of interface type Signed: its dynamic types may not be cloneable (an interface that embeds cloneable can be cloned)
+main.go:19:27: error[translate]: cannot translate: int does not satisfy Integer (type argument for T of Sum): int is not in the type set
+```
+
+(repros N3, N4; in lo itself "interfaces in type unions are not
+supported".) No ownership content:
+
+* **Aliases.** `type A = T` (also generic aliases, Go 1.24) names `T`:
+  the translator resolves every use to `T` (`types.Unalias`) and emits
+  no declaration; an exported alias in a library is recorded in the
+  package summary so importers resolve it. Methods, modes and
+  directives belong to `T`.
+* **`uintptr`** is an unsigned integer type of pointer size (Copy,
+  comparable, in `~uintptr` type sets). Conversions between `uintptr`
+  and pointers stay rejected (`unsafe`, out of scope, 0064).
+* **Constraint interfaces in unions** (`Signed | Unsigned`) flatten to
+  the union of their type sets, as Go does; the body is checked per
+  class of underlying type (0023).
+
+### 7. One-package fixes (no new semantics)
+
+Each is a bug or a missing library member; none removes a checker
+rejection. Each says why no soundness decision is needed.
+
+* **a. `flag.Usage` and `FlagSet.Usage`** (x/mod/gosumcheck):
+  `flag.Usage is not provided by GBC's package flag`. Provided as a
+  mutex-guarded package variable of plain function-pointer type, as
+  0047 guards a package variable written after initialization; the
+  values stored are named functions or capture-free literals (the
+  human's 2026-12-06 rule for function values in globals); `Parse`
+  and callers read the pointer under the lock and call it after
+  unlocking (so `Usage` may call `flag` functions). No borrow can
+  dangle (no captures) and every access is synchronized.
+* **b. `io.LimitReader`/`io.LimitedReader`** (gosumcheck): `io.LimitReader
+  is not provided by GBC's package io`. A borrowing struct (0052): `R`
+  borrows the reader (`mut[Reader]`), `N` counts down; the result is
+  used where a `Reader` is borrowed (`io.ReadAll(io.LimitReader(r, n))`).
+  The borrow is the checker's.
+* **c. `nil` for a function parameter** (oklog/ulid/cmd/ulid calling
+  getopt's `Getopt(args, nil)`): `cannot use nil (untyped nil) as
+  func(getopt.Option) bool value` (repro: "invalid operation:
+  mismatched types func(string) bool and untyped nil" in the callee).
+  A function parameter that the callee compares with `nil` (or that a
+  caller passes `nil`) is an owning, nil-able closure (`*func`, 0004),
+  as fields already are; calling a nil one panics with Go's nil
+  dereference message (the call is checked). No new rule: `*func` and
+  its nil exist.
+* **d. A function parameter stored in a field** (pmezard/go-difflib):
+  `cannot use isJunk (type func(string) bool) as type *func(string)
+  bool in struct literal`. The parameter becomes owning (`*func`), as
+  0066 decision 7 made goroutine-captured parameters owning; callers
+  pass owning closures (a named function becomes one, 0063).
+* **e. Generic defined function types** (cenkalti/backoff): `reference
+  types (ref/mut/view/mutview/func) and borrowing structs cannot be
+  stored in a type definition` at `type OperationWithData[T any] func()
+  (T, error)`. 0063 decision 7 applies to generic defined function types
+  (`type OperationWithData[T any] *func() (T, error)`), with inference
+  through it (`cannot infer T` today at `RetryWithData(func() (int,
+  error) {...})`).
+* **f. Functions with pointer parameters as a defined function type**
+  (Masterminds/semver): `cannot use constraintTildeOrEqual (type
+  func(*semver.Version, ...)) as type semver.cfunc in map literal`. The
+  parameter modes of `cfunc` are inferred from the functions assigned to
+  it (`ref[Version]` for a parameter none of them writes or keeps), as
+  0048 lets a directive set them; a function whose modes differ is
+  wrapped or rejected by the checker.
+* **g. Unnamed array to a defined array type** (x/mod/sumdb/tlog):
+  `cannot use sha256.Sum256(...) (type [32]uint8) as type tlog.Hash in
+  return statement`. Go's assignability (identical underlying types,
+  one side unnamed) for arrays, as GBC has it for `*func` (0063).
+* **h. Conversion between pointers to defined struct types**
+  (google/shlex): `cannot convert NewTokenizer(...) (type
+  *shlex.Tokenizer) to type *shlex.Lexer`. `(*Lexer)(p)` with identical
+  underlying struct types moves the box and retypes it (Go's
+  conversion); `ref`/`mut` likewise keep their mode.
+* **i. `Unwrap` returning a value derived from a field**
+  (x/sync/singleflight): `Unwrap must return a field of its receiver`.
+  `err, ok := p.value.(error); if !ok { return nil }; return err`
+  becomes a borrowing assertion on the field (0005), returning the
+  borrow or the static nil error (0028 decision 2). The result still
+  borrows the receiver, checked by the checker.
+* **j. A type assertion on an owned call result**
+  (BurntSushi/toml/internal/tag): `cannot use expression (type
+  ref[map[string]any]) as type map[string]any in assignment` at
+  `typed[i] = Add("", v).(map[string]any)`. The asserted value is an
+  owned temporary, so the assertion moves out of it (panicking on
+  failure, as Go does) instead of borrowing it.
+* **k. A multi-value call returned into an interface result**
+  (x/mod/sumdb/dirhash): `cannot use *os.File value as io.ReadCloser in
+  return statement` at `return os.Open(name)`; the same code with
+  `f, err := os.Open(name); ...; return f, nil` is accepted today. The
+  translator spills the call's results to temporaries before converting.
+* **l. A borrowed writer as `exec.Cmd.Stdout`** (mitchellh/go-homedir):
+  `cannot use &stdout (type ref[bytes.Buffer]) as io.Writer value in
+  assignment: an owned interface value cannot be made from a
+  reference`. `Cmd.Stdout`/`Stderr`/`Stdin` become maybe-owned fields
+  (0052 decision 4): owned when given an owned writer, borrowed (with
+  the `Cmd`'s lifetime) when given `&buf`; the checker keeps `buf`
+  borrowed until the `Cmd` is dead.
+* **m. `copy([]byte, string)`** (julienschmidt/httprouter): `invalid
+  argument: copy source (*s)[:w] (type string) is not a slice, array or
+  view`. Go's special case of `copy`: bytes of a string into a
+  `mutview[byte]`.
+* **n. A value with a pointer-receiver `String` in an interface**
+  (spf13/pflag): `storing a IPNet value in an interface is not
+  supported: IPNet has a pointer-receiver String method, which Go does
+  not call on the stored value but GBC does (store a *IPNet)`. The
+  stored value's dynamic method set is Go's (value-receiver methods
+  only), so `fmt` prints it as Go does (fields, not `String()`); a
+  gocompat fixture fixes the output.
+* **o. Lending a closure to a callee that only calls it**
+  (bmatcuk/doublestar): `globwalk.go:118:13: owning closure cannot
+  capture g (type ref[doublestar.glob])`; the closure is passed as a
+  `GlobWalkFunc` parameter that `doGlobWalk` only calls or passes on to
+  parameters that are only called. Such a parameter of a named function
+  type is given the borrowed underlying type `func(...)` (an owning
+  `*func` value still coerces to it, 0004), so the literal can borrow.
+  The callee cannot keep it: the checker rejects a store of a borrowed
+  closure. Methods called on the parameter keep it owning.
+
+### 8. A variable that is owned and then a re-slice of itself
+
+Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),
+x/mod/sumdb/tlog (`tlog.go:262`, after 7g).
+
+```go
+var x []int
+if n > 4 {
+	x = make([]int, n)
+} else {
+	x = make([]int, 4)
+	x = x[:n]
+}
+```
+
+```
+main.go:8:7: error[translate]: cannot translate: x is assigned a borrow (x[:n], line 11) and an owned value here: a variable declared without a value is a reference only when every assignment borrows (use two variables)
+tlog.go:262:8: error[translate]: cannot translate: cannot assign view[tlog.Hash] to []tlog.Hash   (hash, hashes := subTreeHash(0, n, hashes))
+levenshtein.go:46:2: error[translate]: cannot translate: cannot assign view[int32] to []int32   (s1, s2 = trimLongestCommonSuffix(s1, s2), after N2)
+```
+
+**Rule (no decision needed).** An assignment `x = x[i:j]`, or `x, ... =
+f(..., x, ...)` whose result borrows `x`, to a variable that is
+otherwise owned:
+
+* `x = x[:hi]` (or `x[0:hi]`) with elements that own nothing is 0066
+  decision 1's in-place resize (the human's rule): `x` stays owned.
+* Otherwise the translator splits the variable: the owned value keeps
+  a hidden name (`x_own`) that lives to the end of `x`'s scope, and `x`
+  becomes a view of it from that assignment on (a `mutview` when
+  written through). This applies only when `x_own` is not used after
+  the split except through `x` and `x` is not moved, returned or stored
+  as owned afterwards; the checker verifies the borrow.
+
+Still rejected: a variable that is a new slice on one path and a
+re-slice of *another* variable on the other (x/text's
+`resizeRange`: `b = s.b[:n]` or `b = make(...)`, then `s.b = b`): it
+needs a maybe-owned local (0052's `maybe` type for locals), an
+unresolved question here.
+
+### 9. Zero values and copies of a type parameter
+
+Reaches: samber/lo/parallel (N5).
+
+```go
+func Map[T any, R any](xs []T, f func(T, int) R) []R {
+	out := make([]R, len(xs))
+	for i, x := range xs {
+		out[i] = f(x, i)
+	}
+	return out
+}
+```
+
+```
+main.go:6:9: error[translate]: cannot translate: make([]R, n) needs zero values but element type R has none; start empty and append
+main.go:7:9: error[translate]: cannot translate: cannot copy element of non-copyable type T out of xs; use `for i := range xs` and borrow &xs[i]
+```
+
+**Decision needed (language, not soundness).** Instantiation is
+checked at the call, so no option weakens a rejection:
+
+* **(A)** infer `copyable` for both (0023 already infers it from
+  copies): accepted, but `Map[string, string]` is then rejected at the
+  call (strings are not Copy).
+* **(B)** add a predeclared constraint `zeroable` (every owned type
+  with a zero value: numbers, strings, slices, maps, nil-able boxes and
+  closures, structs and arrays of them) inferred for `make([]R, n)` and
+  `var z R`; infer `copyable` for a range copy only when the element is
+  copied, and otherwise rewrite the copy to a borrow when the value is
+  only passed to a `ref`/view parameter.
+
+**Recommendation: (B)**: `zeroable` keeps strings usable as `R`; `T`
+in lo/parallel's `Map` is passed by value to `f`, so `T` is inferred
+`copyable` there (callers with string elements are rejected at the
+call, with 0023's message).
+
+### 10. `errors.As` with an `interface{}` target
+
+Reaches: pkg/errors (N1).
+
+```go
+func As(err error, target interface{}) bool { return errors.As(err, target) }
+```
+
+```
+main.go:9:54: error[translate]: cannot translate: errors.As with a target of interface type interface{} is not supported: GBC's errors.As[T] needs the target's type T when it is compiled (call errors.As with &target of a concrete type)
+```
+
+**Decision needed (design; not soundness under the recommendation).**
+
+* **(A) Generic forwarders.** A function whose `interface{}` parameter
+  is used only as `errors.As`'s target becomes a generic forwarder:
+  `func As[T any](err ref[error]) (ref[T], bool)`, recorded in the
+  package summary; callers' `pkgerrors.As(err, &target)` are rewritten
+  as 0028 decision 6 rewrites `errors.As`. No new checker rule
+  (`errors.As[T]` is unchanged).
+* **(B) Run-time target.** `errors.As(err, target any)` finds the
+  dynamic type through type descriptors (0038) and writes into
+  `*target`: a write through a pointer held in an interface (0057's
+  reflect-setter question) and, for a borrowed chain element, a borrow
+  stored in the caller's variable. **That option would need the
+  human's soundness decision**; not recommended.
+* **(C) A `//gbc:unsupported` suggestion** in the error (the function
+  is a pure forwarder): the package then counts as `needs-hints`.
+
+**Recommendation: (A), with (C)'s suggestion added to the message for
+forwarders (A) cannot handle.** Measured: with the forwarder marked
+`//gbc:unsupported` (scratch copy), pkg/errors' next errors are
+`errors.go:127:30: qualified type fmt.State is not supported by GBC`
+(its `Format(s fmt.State, verb rune)` methods; `fmt.Formatter`, 0070
+unresolved, no plan): pkg/errors stays blocked after this item.
+
+### 11. `runtime.Caller` and `runtime.FuncForPC`
+
+Reaches: pborman/getopt (behind oklog/ulid/cmd/ulid, after 7c), N7.
+
+```
+main.go:9:26: error[translate]: cannot translate: runtime.Caller is not provided by GBC's package runtime (docs/design/0014-stdlib.md); reached (main → where)
+main.go:13:17: error[translate]: cannot translate: runtime.FuncForPC is not provided by GBC's package runtime (...)
+```
+
+**Rule (library, no ownership content).** GBC records no call frames
+(0068). `runtime.Caller(0)` is resolved at compile time: the pc is an
+index into a per-program table of call sites (function name in Go's
+`path/pkg.Func` form, file, line); `FuncForPC(pc)` returns a `*Func`
+whose `Name`, `FileLine` and `Entry` read the table, nil for an unknown
+pc. `runtime.Caller(skip)` for `skip > 0` returns `ok == false` (Go
+allows it), so getopt's `init` takes its `!ok` path for callers.
+**Compatibility:** class 2 (listed by `-explain`): `Caller(n)` with
+`n > 0` reports no caller; `Callers` and stack traces stay unsupported.
+
+### 12. go-diff: changing a slice through a window of itself
+
+Reaches: sergi/go-diff/diffmatchpatch (`diff.go:852`, `1050`,
+`patch.go:460`, `548`).
+
+```go
+diffs = append(diffs[:pointer+1], diffs[pointer+2:]...)          // delete one element
+diffs = append(diffs[:pointer], diffs[pointer+1:]...)            // delete one element
+patches = append(patches[:x], append([]Patch{patch}, patches[x:]...)...) // insert
+return slice[:end]                                               // splice's truncation (diff.go:65)
+```
+
+```
+diff.go:852:21: error[translate]: cannot translate: cannot append to a view: diffs[:pointer + 1] borrows a fixed window of a slice; append to the owning slice, or copy it first (//gbc:clone on the statement that makes it)
+patch.go:548:22: error[translate]: cannot translate: cannot append to a view: patches[:x] borrows a fixed window of a slice; append to the owning slice, or copy it first (...)
+patch.go:548:58: error[translate]: cannot translate: append(dst, patches[x:]...) copies the elements, but diffmatchpatch.Patch is not copyable; append them one at a time (moving or cloning each)
+diff.go:65:10: error[translate]: cannot translate: cannot use slice[:end] (type view[diffmatchpatch.Diff]) as type []diffmatchpatch.Diff in return statement; a sub-slice borrows its slice in GBC (add //gbc:clone above line 65 ...)
+```
+
+(`Diff` holds a string, `Patch` a `[]Diff`: both element types own
+memory.)
+
+**Decision needed (soundness, the human).** These idioms change an
+owned slice through a window of itself. The human's 2026-12-06 rule
+(0066 decision 1) allowed in-place re-slicing only for elements that
+own nothing and kept the rejection for owning elements; accepting these
+forms for `Diff` and `Patch` goes beyond it. Options:
+
+* **(A) Keep rejecting.** go-diff stays blocked (no directive fixes
+  `append` to a view).
+* **(B) In-place operations on an owned slice.** The translator
+  recognizes, on an owned slice `s` (the same place on both sides, no
+  live view of it):
+  * `s = append(s[:i], s[j:]...)` with `j >= i` evident (`j` is `i`
+    plus a non-negative constant, or the same expression) is a
+    *delete*: the elements `[i, j)` are dropped, the tail moves down,
+    the length is `len - (j-i)`, the capacity stays (Go's
+    `slices.Delete`);
+  * `s = append(s[:i], append([]T{v...}, s[i:]...)...)` is an
+    *insert*: the `v` are moved in at `i` (Go's `slices.Insert`);
+  * `s = s[:hi]` / `return s[:hi]` with `hi <= len(s)` on owning
+    elements is a *truncation*: the elements `[hi, len)` are dropped.
+  Bounds are checked with Go's messages. Slots past the length are
+  never exposed for owning elements: growing up to the capacity stays
+  rejected for them (0066 decision 1), so the dropped elements can never
+  be read.
+* **(C) Copy instead.** Rewrite to fresh slices (`clone(s[:i])` plus
+  clones of `s[j:]`), dropping the old: needs exact clones (`Diff` yes,
+  `Patch` no), costs an allocation per delete, still rejects
+  `patch.go:548`.
+
+**Recommendation: (B).** It is sound by construction: `s` is owned and
+exclusively borrowed for the statement, each element is dropped or
+moved exactly once, and nothing beyond the length is readable. **What
+differs from Go** (class 2, `-explain`): Go leaves the removed or
+duplicated elements in the backing array, visible through another slice
+header of the same array; GBC has no second header (a live view makes
+the statement a borrow error), so only a program that re-slices past
+the length could notice, and that stays rejected for owning elements.
+For `j < i` in the delete form (Go duplicates elements), the statement
+keeps today's error.
+
+### 13. dirhash: borrowed pointers kept in a map
+
+Reaches: x/mod/sumdb/dirhash (after 7k), `hash.go:123`:
+
+```go
+z, err := zip.OpenReader(zipfile)
+defer z.Close()
+zfiles := make(map[string]*zip.File)
+for _, file := range z.File {
+	files = append(files, file.Name)
+	zfiles[file.Name] = file
+}
+zipOpen := func(name string) (io.ReadCloser, error) {
+	f := zfiles[name]
+	if f == nil {
+		return nil, fmt.Errorf("file %q not found in zip", name)
+	}
+	return f.Open()
+}
+return hash(files, zipOpen) // hash Hash: func(files []string, open func(string) (io.ReadCloser, error)) (string, error)
+```
+
+```
+hash.go:123:9: error[translate]: cannot translate: cannot copy element of non-copyable type *zip.File out of z.Reader.File; use `for i := range z.Reader.File` and borrow &z.Reader.File[i]
+hash.go:76:32: error[translate]: cannot translate: owning closure cannot capture dir (type ref[string]): the closure may outlive the borrowed data; ...
+```
+
+Two parts: the map of pointers into `z.File`, and the closures
+(`zipOpen`, `osOpen` capturing `dir`/`prefix`) passed as the `open`
+parameter of the `Hash` function type.
+
+**Decision needed (design; soundness only under option (B)).**
+
+* **(A) Index map.** A local `map[K]*T` whose values are only elements
+  of one slice (a range by value over it, or `&s[i]`), which the
+  function does not change while the map lives, becomes `map[K]int`
+  (the index); each read `m[k]` becomes `&s[m[k]]` (a missing key
+  yields nil as before: the map stores `index+1`, 0 meaning absent). No
+  new type: the map owns ints, the borrow of `s` at each use is the
+  checker's. Plus 7o for the closures: the `open` parameter of `Hash`
+  (a function type inside a named function type) is borrowed when
+  every function of type `Hash` in the package only calls it (0048 may
+  state it with a directive for exported types other packages
+  implement).
+* **(B) Borrowing maps.** A new map type whose values are references
+  (`map[K]ref[T]` with a lifetime), Rust's `HashMap<K, &T>`: general,
+  but a new lifetime-carrying container type in the checker, so **a
+  soundness review by the human**.
+* **(C) Keep rejecting** (dirhash stays blocked).
+
+**Recommendation: (A)**: sound by construction, translator-only; (B)
+left for a plan that needs borrowing containers more broadly.
+
+## Examples
+
+Accepted after M94 (subject to the decisions above):
+
+```go
+var once sync.Once
+once.Do(func() { n++ })                              // 1a
+
+func (r *Regexp) re() *regexp.Regexp { r.once.Do(r.build); return r.rx } // 1b
+
+var BigKiByte = (&big.Int{}).Mul(BigByte, bigIECExp) // 2: owned initializer
+var table = map[string]*big.Int{"ki": BigKiByte}     // 2: exact clone of a read-only global
+
+type Map = sync.Map                                  // 6
+type Unsigned interface{ ~uint | ~uintptr }          // 6
+
+flag.Usage = usage                                   // 7a
+data, err := io.ReadAll(io.LimitReader(body, 1<<20)) // 7b
+fs.Getopt(os.Args, nil)                              // 7c
+type OperationWithData[T any] func() (T, error)      // 7e
+return sha256.Sum256(buf[:])                         // 7g: [32]byte as Hash
+return (*Lexer)(NewTokenizer(r))                     // 7h
+cmd.Stdout = &stdout                                 // 7l
+copy(*buf, s[:w])                                    // 7m
+
+x = make([]T, 32); x = x[:n]                         // 8 (plain elements: resize)
+hash, hashes := subTreeHash(0, n, hashes)            // 8 (split: hashes is a view from here)
+
+diffs = append(diffs[:p], diffs[p+1:]...)            // 12 under (B)
+```
+
+Still rejected:
+
+```go
+func (r *Regexp) Reset() { r.rx = nil }             // 1: write of a once-guarded field outside Do
+var p = &BigByte                                    // 2: a global borrowing a global
+func run(f func()) { stored = f }                   // 7o: a borrowed closure parameter kept
+b = s.b[:n] /* or */ b = make([]byte, n)            // 8: owned or a view of another variable
+diffs = append(diffs[:i+1], diffs[i:]...)           // 12: j < i (Go duplicates elements)
+patches = patches[:cap(patches)]                    // 12: owning elements never grow past len
+errors.As(err, target) // target interface{} not a pure forwarder parameter (10)
+```
+
+## Ownership invariants
+
+* 1: one write of the guarded group, under the cell's lock, before the
+  done word is published; readers hold `ref[G]` after an acquire, or
+  (C) read a zero value without touching `G`; no `mut[G]` after `Do`.
+* 2: globals hold owned boxes and are read-only after initialization;
+  clones in initializers are exact copies of read-only values.
+* 5 (B): shared handles of `Sync` values; a deleted value lives while a
+  loader holds a handle.
+* 7, 8, 10 (A), 11, 13 (A): rewrites into forms the checker already
+  verifies (borrowing structs, `*func`, views, maybe fields, index maps).
+* 12 (B): the slice is owned and exclusively borrowed by the statement;
+  each removed element is dropped once, each inserted element moved
+  once; no slot past the length is readable for owning elements.
+
+## Compatibility impact
+
+More Go programs translate; nothing accepted before is rejected. Class
+2 differences, each listed by `gbc build -explain` and in
+docs/limitations.md: 1 (C) a racy read before `Do` finished sees the
+zero value; 5 (C) only, if chosen; 11 `Caller(n > 0)` reports no
+caller; 12 (B) removed elements are not left in the backing array. GBC
+syntax gains `sync.Once`, `sync.Map`, `uintptr`, type aliases (as names
+only) and `zeroable` (9 (B)).
+
+## Unresolved questions
+
+* A maybe-owned local slice (8, x/text's `resizeRange`), reusing 0052's
+  `maybe` type.
+* Borrowing containers (13 (B)); `'static` borrows between globals (2).
+* `fmt.Formatter`/`fmt.State` (pkg/errors' next blocker; no plan).
+* sumdb's double-checked `cacheEntry.result` (written under a mutex,
+  read after an atomic load) after 5 (B): a guarded-field question for
+  M98.
+* gorilla/mux's routes stored in a map they reach (3): M97 or shared
+  handles.
+* Known bugs no corpus package reaches first (M74, M75, M84 lists in
+  the plan) stay out of this round.

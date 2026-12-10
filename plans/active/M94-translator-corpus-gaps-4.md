@@ -1,14 +1,17 @@
 ---
 id: M94-translator-corpus-gaps-4
 title: Translator corpus gaps 4
-status: queued
+status: active
 priority: 62
+approved: 2026-12-09
+approval: delegated by the human (2026-12-09: "let's go ahead with 1-5"); soundness decisions 1b/1c, 5 and 12 of design 0072 left to the human
 summary: Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 ---
 
 # M94: Translator corpus gaps 4
 
-Queued 2026-12-06 from M91's close-out. Not planned or approved yet.
+Queued 2026-12-06 from M91's close-out. Approved 2026-12-09 under the
+human's delegation (design 0072), on main de3b67c4.
 Re-scoped 2026-12-09 (sequence agreed with the human: after M96): the
 task list is built from M96's triage of the 24 `blocked:translate`
 packages (uuid, pflag, gorilla/mux, httprouter, pkg/errors, difflib,
@@ -71,3 +74,36 @@ unblocked only when it reaches `ok` or `needs-hints`.
 ## Constraints
 - Never weaken a borrow-checker rejection; soundness choices go to the
   human. Run and fail fixtures for ownership fixes; corpus re-run.
+
+## Tasks
+[M94-translator-corpus-gaps-4.tasks.yaml](M94-translator-corpus-gaps-4.tasks.yaml)
+(proposed, draft: not approved). Design: [0072](../../docs/design/0072-translator-corpus-gaps-4.md)
+(`Status: proposed`). "Human" marks a task whose first acceptance item
+is the human's decision.
+
+| ID | Task | Packages | Deps |
+|------|--------|----------|-------------|
+| T1 | `sync.Once` (0072 d1a, d1b; human: soundness) | lazyregexp, x/mod module, sumdb | — |
+| T2 | Once first-error slots (d1c), nil channel field, sumdb's `initOnce` | errgroup, sumdb; backoff | T1 |
+| T3 | `*big.Int` globals from receiver-returning methods; exact clones of read-only globals (d2) | go-humanize, go-humanize/english | — |
+| T4 | mux's self-rejected inferred `//gbc:result` (d3, bug) | gorilla/mux (re-measure) | — |
+| T5 | container/list accesses in a `//gbc:locked` helper (d4, bug) | x/sync/semaphore | — |
+| T6 | Type aliases, `uintptr`, constraint interfaces in unions (d6) | lo/internal/constraints; syncmap | — |
+| T7 | `sync.Map` (d5; human: soundness) | x/sync/syncmap; sumdb | T6 |
+| T8 | Owned variable re-sliced from itself: resize or owner/view split (d8) | levenshtein; lo/it, tlog | — |
+| T9 | `flag.Usage`, `io.LimitReader`, multi-value return into interfaces (d7a, b, k) | x/mod/gosumcheck; dirhash | — |
+| T10 | `nil` and stored function parameters (d7c, d) | ulid/cmd/ulid, difflib | — |
+| T11 | Generic defined function types; modes of a defined function type (d7e, f) | backoff, semver | — |
+| T12 | Array assignability, pointer conversions, derived `Unwrap`, assertion on an owned result (d7g-j) | tlog, shlex, singleflight, toml/internal/tag | — |
+| T13 | `exec.Cmd` writer fields, `copy([]byte, string)`, pointer-receiver `String` in interfaces (d7l-n) | go-homedir, httprouter, pflag | — |
+| T14 | Lending a closure to a callee that only calls it (d7o) | doublestar | — |
+| T15 | Generic zero values and copies (d9; human: language) | lo/parallel | — |
+| T16 | `errors.As` forwarders (d10; human: design) | pkg/errors | — |
+| T17 | `runtime.Caller`/`FuncForPC` (d11) | ulid/cmd/ulid (getopt) | T10 |
+| T18 | go-diff in-place delete/insert/truncate (d12; human: soundness) | go-diff | — |
+| T19 | dirhash index maps and borrowed `open` (d13; human: design) | x/mod/sumdb/dirhash | T9, T14 |
+| T20 | Corpus re-run, docs, full `make check` | all | T1-T19 |
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|
