@@ -12,7 +12,8 @@ import (
 // receiver z whose every return returns z, or a call of a
 // receiver-returning method on z, and that never assigns z, returns its
 // receiver: its result borrows the receiver (as with //gbc:result
-// borrows(z)). A call of such a method on a temporary box (new(T),
+// borrows(z)); one that also stores z (escapesOtherwise) does not. A
+// call of such a method on a temporary box (new(T),
 // &T{...}, a call returning an owned *T) would leave the result
 // borrowing a value dropped at the end of the statement; in the
 // statement forms x := R.M(...), var x = R.M(...), x = R.M(...) and
@@ -40,7 +41,11 @@ func (t *translator) planRecvReturns() {
 			continue
 		}
 		z, _ := t.info.Defs[fd.Recv.List[0].Names[0]].(*types.Var)
-		if z == nil || t.assignsVar(fd.Body, z) {
+		// a method that also stores its receiver (r.byName[n] = r) or
+		// reassigns it does not just return it: its result is not a
+		// borrow of the receiver, and the store is the checker's to
+		// report (0072 decision 3)
+		if z == nil || t.assignsVar(fd.Body, z) || t.escapesOtherwise(fd, z) {
 			continue
 		}
 		cands[fn] = z

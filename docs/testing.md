@@ -978,7 +978,7 @@ README.md §Testing and `make help`. Fixture conventions:
   slices declared without a value and assigned borrows become
   `ref`/`mut`/`view`/`mutview`, M60; temporaries in `&&`/`||`
   operands, `else if` and `for` conditions and package-level
-  initializers, M61; `translate/fail/once_globals.go`: every rule of
+  initializers, M61; `translate/fail/recv_return_store.go` (M94 T4: a method returning its receiver that also stores it in a map, gorilla/mux's `Route.Name`, is not receiver-returning; the store is the checker's error); `translate/fail/once_globals.go`: every rule of
   0055 decision 2 that keeps a `sync.Once`-initialized variable
   rejected (a read before `Do`, a write elsewhere, two Onces, a
   function value, a goroutine, effects, interface calls, an escaping

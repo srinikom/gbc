@@ -185,6 +185,20 @@ go-humanize's two packages changed.
 | `dustin/go-humanize` | blocked:translate, tests blocked:translate | needs-hints, tests blocked:translate | `bigbytes.go:174`: `fmt.Sscanf` is not supported (suggests `//gbc:unsupported "uses fmt.Sscanf"` on `ParseBigBytes`); tests: `comma_test.go:157` `value = value.Mul(...)` assigns a borrow of `value` to itself, `ftoa_test.go:11` imports `testing/quick` | no plan (fmt scanning; testing/quick) |
 | `dustin/go-humanize/english` | blocked:translate, tests blocked:translate | needs-hints, tests needs-hints | go-humanize's `fmt.Sscanf` (it imports go-humanize) | as go-humanize |
 
+**T4, gorilla/mux's inferred `//gbc:result` (0072 decision 3,
+2026-12-09).** Full corpus run (same command, `-update-ecosystem`): no
+status changed. `gorilla/mux` stays blocked:translate (tests
+blocked:reflect), now with 35 errors in the package instead of the one
+`route.go:149` directive error. `Route.Name` reports its store in the
+checker's words (`route.go:156`, `158`: cannot use r (type mut[Route])
+as type *Route in assignment / return statement). First error:
+`middleware.go:25`, an owning `MiddlewareFunc` copied out of a slice by
+`for _, mw := range mwf` (no plan); then `http.HandlerFunc` (M99 T3),
+`*http.Request` borrows passed to `Route.Match` (`middleware.go:63`,
+`mux.go:198`), non-cloneable `[]*Route` and `matcher` copies
+(`mux.go:117`, `376`-`400`), routes stored in maps they reach (0072
+"Unresolved questions": M97 or shared handles).
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

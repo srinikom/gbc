@@ -455,6 +455,17 @@ receiver stored in a map it reaches, M97's or 0040's shared-handle
 territory). No rejection is removed; mux stays blocked and the task
 records the errors behind it (the M91 run saw 42).
 
+**Implementation (M94 T4).** The receiver-returning inference
+(`planRecvReturns`) now leaves out a method whose receiver is stored,
+appended, sent, given to a goroutine or reassigned anywhere but its
+returns: the same test (`escapesOtherwise`) the `//gbc:result` check
+applies, so an inferred directive can no longer fail it. An explicit
+`//gbc:result r` on such a method keeps its error. mux's `Name` is now
+reported as "cannot use r (type mut[Route]) as type *Route in
+assignment" and "... in return statement"; the package reports 35
+errors, the first `middleware.go:25` (an owning `MiddlewareFunc` copied
+out of a slice by `range`).
+
 ### 4. x/sync/semaphore: a guarded field in a `//gbc:locked` helper
 
 With `//gbc:locked mu` on `notifyWaiters` (the directive both errors

@@ -63,8 +63,15 @@ tasks:
       - "translate fail fixture (testdata/translate/fail): Route.Name's shape reports the store in the checker's or the borrowing-struct rules' words, not '//gbc:result r: r is also stored or reassigned'"
       - "run fixture (gocompat): a receiver-returning method that does not store its receiver keeps working (0070's recv_return shapes unchanged)"
       - "re-run gorilla/mux; record its error count and the first error by cause and owning plan in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-09"
+    evidence:
+      - "translator (recvreturn.go planRecvReturns): a method whose receiver escapes otherwise (escapesOtherwise: stored, appended, sent, given to go or reassigned outside its returns, the //gbc:result check's own test) is not receiver-returning; docs/design/0072 'Implementation (M94 T4)'"
+      - "translate fail fixture testdata/translate/fail/recv_return_store.go (Route.Name's shape): 'cannot use r (type mut[Route]) as type *Route in assignment' at the map store, '... in return statement' at return r; no '//gbc:result r: r is also stored or reassigned'; go test ./internal/translate -run 'TestTranslateFail/recv_return_store' ok; an explicit //gbc:result on such a method keeps its error (translate/fail/result_borrows_bad.go, in the package run)"
+      - "run fixtures unchanged: go test ./internal/driver -run 'TestRunFixtures/(recv_return|recv_alias|big_globals|big_factorial|big_rat|big_float_consts)$|TestGoCompat/(recv_return|recv_alias)$' ok (0070's recv_return shapes, user and threads runtimes)"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem ok, manifest unchanged; gorilla/mux blocked:translate (tests blocked:reflect) with 35 package errors (was 1); first middleware.go:25 (an owning MiddlewareFunc copied out of a slice by range, no plan); then http.HandlerFunc (M99 T3), *http.Request borrows, []*Route copies, routes stored in maps they reach (docs/ecosystem.md 'M94 re-runs' T4)"
+      - "checks (translator-only, batched per AGENTS.md): gofmt -l clean; go vet ./... ok; genroadmap -check ok; go test ./internal/translate ok (170 s); full make check at the milestone's close"
   - id: T5
     description: "0072 decision 4 (bug): inside a //gbc:locked helper, container/list's lowered element accesses (next.Value, s.waiters.Remove(next)) name the guarded list through the helper's guard parameter, not s.waiters"
     deps: []
