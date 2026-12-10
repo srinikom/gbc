@@ -32,7 +32,13 @@ func (a *UDPAddr) AddrPort() netip.AddrPort {
 }
 
 // Network returns the address's network name, "udp".
-func (a *UDPAddr) Network() string { return "udp" }
+func (a *UDPAddr) Network() string {
+	// Go's Network does not dereference a: a nil-able receiver (0058).
+	if a == nil {
+		return "udp"
+	}
+	return "udp"
+}
 
 func (a *UDPAddr) String() string {
 	if a == nil {

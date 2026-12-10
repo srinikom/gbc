@@ -17,6 +17,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   of `&&`/`||`, and a call inside text another rewrite replaces or
   moves (a guarded field moved into its mutex's literal). Assign such
   a call to a variable first when its side effects must come first.
+* Nil library pointers in translated Go: most Go pointers to library
+  types (`*bufio.Writer`, `*strings.Builder`, `*log.Logger`) are the
+  library's values in GBC, never nil (0016). A local declared without a
+  value is accepted only when it is assigned on every path before its
+  first use (the scan is conservative: an assignment in a loop body or
+  inside a closure does not count, a `goto` target is entered
+  unassigned); otherwise it is rejected ("x may be nil here"). A
+  struct field or package-level variable of such a type left nil and
+  then used, where Go would panic with a nil dereference, is not
+  detected: GBC uses a zero value there (fix 2026-12-10; types whose
+  methods accept a nil receiver, as `*net.UDPAddr`, stay boxes, so
+  Go's `<nil>` results hold for them everywhere).
 * A `wg.Go` literal can call a `func` value only when it is a local bound
   once to a function literal (its captures are checked), a named
   function, or a thread-safe function value: a plain `func` value of

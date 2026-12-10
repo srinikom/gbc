@@ -766,6 +766,7 @@ func (t *translator) run() *Result {
 	t.planWeak()
 	t.planGuardsDirs()
 	t.unprintable()
+	t.checkNilStdLocals() // nil library pointers (nilstdptr.go)
 	t.planFuncAliases()
 	t.planValueIfaces()
 	t.planHeapLocals()

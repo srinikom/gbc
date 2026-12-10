@@ -1,0 +1,11 @@
+<nil> true udp invalid AddrPort
+<nil> true ip+net
+<nil> <nil> ip <nil> tcp true true
+127.0.0.1:53 <nil>
+127.0.0.1:53 false udp 127.0.0.1:53
+true <nil>
+10.1.0.0/16 false <nil>
+ip+net 10.1.0.0/16
+[::1]:80 false
+buffered
+log: assigned in every clause

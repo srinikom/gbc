@@ -245,10 +245,19 @@ type TCPAddr struct {
 }
 
 // Network returns the address's network name, "tcp".
-func (a ref[TCPAddr]) Network() string { return "tcp" }
+func (a ref[TCPAddr, nil]) Network() string {
+	// Go's Network does not dereference a: a nil-able receiver (0058).
+	if a == nil {
+		return "tcp"
+	}
+	return "tcp"
+}
 
 // String returns the address as host:port ("[::1]:80" for IPv6).
-func (a ref[TCPAddr]) String() string {
+func (a ref[TCPAddr, nil]) String() string {
+	if a == nil {
+		return "<nil>"
+	}
 	ip := ""
 	if len(a.IP) != 0 {
 		ip = a.IP.String()
@@ -268,7 +277,13 @@ type IPAddr struct {
 }
 
 // Network returns the address's network name, "ip".
-func (a ref[IPAddr]) Network() string { return "ip" }
+func (a ref[IPAddr, nil]) Network() string {
+	// Go's Network does not dereference a: a nil-able receiver (0058).
+	if a == nil {
+		return "ip"
+	}
+	return "ip"
+}
 
 // String returns the address's IP, with "%zone" when it has one.
 func (a ref[IPAddr, nil]) String() string {

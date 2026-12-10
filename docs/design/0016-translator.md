@@ -455,7 +455,12 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   against every instantiation (M37); escaping function
   literals → owning closures (`&func`, `*func` result/field/element
   types, 0004); `*bufio.Writer`/`*os.File`/`*strings.Builder` → the
-  library's value types; `defer f.Close()` of an `*os.File` is dropped
+  library's value types (a value is never nil: a local of such a type
+  declared without a value must be assigned on every path before its
+  first use, else it is rejected, "x may be nil here"; a library type
+  whose methods accept a nil receiver, `ref[T, nil]`, stays a box `*T`
+  that can be nil, as `*net.UDPAddr`, `*net.IPNet`, `*big.Int`;
+  `TestNilableStdTypesBoxed`; fix 2026-12-10); `defer f.Close()` of an `*os.File` is dropped
   when `f` is an owning local of the function the defer is in (files
   close on destruction); on a parameter, which only borrows the caller's
   file, it becomes `defer func() { f.Close() }()` and closes the file
