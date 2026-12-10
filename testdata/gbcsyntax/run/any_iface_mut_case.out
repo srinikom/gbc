@@ -1,0 +1,14 @@
+plain: counter 2
+plain: counter 11
+plain: counter 21
+plain: other
+plain: counter 41
+slot: counter 3
+slot: variable
+list: counter 4
+list: counter 12
+list: other
+shared: counter 6
+shared: counter 23
+shared: other
+{6} {s 12} &{23} {30} &{41}
