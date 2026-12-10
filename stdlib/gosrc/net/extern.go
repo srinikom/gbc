@@ -53,3 +53,7 @@ func sysAddr(fd int, peer bool) []byte {
 func sysHasIPv6() bool {
 	panic("net: sysHasIPv6 is implemented by the GBC runtime")
 }
+
+func sysInterfaces() []byte {
+	panic("net: sysInterfaces is implemented by the GBC runtime")
+}

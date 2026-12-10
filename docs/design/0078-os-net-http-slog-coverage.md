@@ -198,6 +198,20 @@ copies Go makes).
 order (by index) and addresses are the same. No pointer crosses the
 extern. google/uuid's `getHardwareInterface` is the target.
 
+**Implemented (M99 T2, 2026-12-10).** `stdlib/gosrc/net/interface.go`;
+the extern `sysInterfaces` (runtime/gbc_std.h) encodes getifaddrs'
+link entries (`AF_PACKET`: index, `IFF_*` flags, hardware type, name,
+link address) and IPv4/IPv6 entries (label, family, prefix length,
+address) in getifaddrs' order, which is Go's netlink order; an address
+belongs to the link its label names (`eth0:1` → `eth0`). The MTU is
+read from `/sys/class/net/<name>/mtu` (getifaddrs has none). Go's
+`newLink` rules hold: an all-zero link address and the IP-shaped
+addresses of IP tunnels are dropped. `*Interface` is a box
+(`stdBoxed`) since `Addrs`/`MulticastAddrs` take a nil receiver. Not
+done: Go's IPv6 zone cache (`zoneCache.update`; GBC resolves no
+zones). `TestNoGCDependencies` allows `getifaddrs`, `freeifaddrs`,
+`<ifaddrs.h>`, `<netpacket/packet.h>`.
+
 ### 3. `http.HandlerFunc` and thread-safe owning closures — **Decided (the human, 2026-12-09): (C)**
 
 **Decided (the human, 2026-12-09): (C) — thread-safe owning closures

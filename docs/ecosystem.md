@@ -404,6 +404,16 @@ the manifest is not edited.
 | `spf13/pflag` | blocked:reflect-setter, tests blocked:global-mutation | unchanged | `text.go:24` `reflect.Value.Set` from another `Value` (the only error in its own code); tests: `export_test.go:18`/`23` `CommandLine` and `Usage` written after initialization, `reflect.DeepEqual` in the flag, ipmask and string-to-string tests, `golangflag_test.go:158` a `flag.String` handle used other than as `*got` | M92 (reflect setters); tests: M98 (globals written after start), M79 (`reflect.DeepEqual`) |
 | `mitchellh/mapstructure` | blocked:reflect-setter (own and tests) | unchanged | `decode_hooks.go:83` settable and read-only `reflect.Value`s declared together, then `reflect.New`/`MakeMap`/`MakeSlice` results navigated and set, `reflect.MapOf`/`SliceOf`/`ArrayOf` | M92 (reflect build-then-store), M106 (`MapOf`/`SliceOf`/`ArrayOf`) |
 
+**T2 (net.Interfaces, 2026-12-10).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_google_uuid$'`: `node_net.go` no
+longer reports a `net` error (`net.Interfaces`, `Interface.HardwareAddr`
+resolve); the status is unchanged and the manifest is not edited.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `google/uuid` | blocked:translate, tests blocked:reflect | unchanged | `node.go:12` cannot tell what `nodeMu` protects (package variables `ifname`, `nodeID`, `interfaces`, `clockSeq`, `rander` written in callees under `nodeMu`/`timeMu`); behind it, `node_net.go:29` returns `ifs.HardwareAddr` (a `net.HardwareAddr`) as a `[]byte` result: Go's assignability of a named slice type to its unnamed underlying type is not translated (the translation must write `[]byte(...)`; no plan yet, a translator maintenance candidate) | M98 |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

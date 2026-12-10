@@ -31,8 +31,17 @@ tasks:
       - "run fixture (gocompat): google/uuid's getHardwareInterface shape (the first interface with a 6-byte hardware address)"
       - "make sanitize for the new tests"
       - "re-run google/uuid and record its next blocker in progress/M99 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "extern sysInterfaces in runtime/gbc_std.h (getifaddrs encoded into one owned byte slice the caller frees, no pointer crosses; contract in its comment and 0078 decision 2 Implemented); TestNoGCDependencies passes with run/net_hardware_interface.go added (getifaddrs, freeifaddrs, <ifaddrs.h>, <netpacket/packet.h> allowed)"
+      - "TestStdDifferentialNetInterfaces (internal/driver/stdlib_godiff_net_test.go): names, indexes, MTUs, Flags.String, hardware addresses, Addrs/MulticastAddrs/InterfaceAddrs (sorted), InterfaceByName/ByIndex of the loopback, unknown name and index, index 0/-1, empty name, nil *Interface: PASS (equal to go run)"
+      - "run fixture net_hardware_interface (gocompat): uuid's getHardwareInterface over a mutex-guarded cache; TestRunFixtures/net_hardware_interface$ and TestGoCompat/net_hardware_interface$ PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialNetInterfaces$|TestRunFixtures/net_hardware_interface$': ok"
+      - "google/uuid re-run: no net error left; still blocked:translate at node.go:12 (nodeMu, M98); next after it node_net.go:29 named slice type returned as []byte (translator, no plan); recorded in progress/M99 and docs/ecosystem.md M99 re-runs"
+      - "also: go test ./stdlib/lower ok, TestNilableStdTypesBoxed ok (net.Interface stdBoxed), TestStdDifferentialNet and TestStdDifferentialNetAddrs ok, TestRunFixtures/(net_echo|net_ipnet_text|nil_lib_pointer)$ ok, make fmt-check, go vet, roadmap check ok, go run ./scripts/stdcov (refreshed)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "0078 decision 3 (C), the human's decision of 2026-12-09: thread-safe owning closures *func(sync, ...) (the owning form of 0048's borrowing func(sync, ...)); http.HandlerFunc is one when its literal is thread-safe and falls back to a per-closure lock otherwise. HandlerFunc and its ServeHTTP, conversions and calls of HandlerFunc values in Go input, HandleFunc under the same rule, StripPrefix, MaxBytesHandler, AllowQuerySemicolons, ServeMux.Handler, TimeoutHandler"
     deps: []

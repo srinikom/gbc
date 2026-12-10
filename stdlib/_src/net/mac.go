@@ -56,8 +56,8 @@ func ParseMAC(s ref[string]) (hw HardwareAddr, err error) {
 		}
 		hw = make(HardwareAddr, n)
 		for x, i := 0, 0; i < n; i++ {
-			_t7 := (*s)[x:]
-			b, ok := xtoi2(&_t7, s[2])
+			_t11 := (*s)[x:]
+			b, ok := xtoi2(&_t11, s[2])
 			if !ok {
 				return nil, &AddrError{Err: "invalid MAC address", Addr: clone(*s)}
 			}
@@ -74,14 +74,14 @@ func ParseMAC(s ref[string]) (hw HardwareAddr, err error) {
 		}
 		hw = make(HardwareAddr, n)
 		for x, i := 0, 0; i < n; i += 2 {
-			_t8 := (*s)[x : x+2]
-			b, ok := xtoi2(&_t8, 0)
+			_t12 := (*s)[x : x+2]
+			b, ok := xtoi2(&_t12, 0)
 			if !ok {
 				return nil, &AddrError{Err: "invalid MAC address", Addr: clone(*s)}
 			}
 			hw[i] = b
-			_t9 := (*s)[x+2:]
-			b, ok = xtoi2(&_t9, s[4])
+			_t13 := (*s)[x+2:]
+			b, ok = xtoi2(&_t13, s[4])
 			if !ok {
 				return nil, &AddrError{Err: "invalid MAC address", Addr: clone(*s)}
 			}
@@ -98,8 +98,8 @@ func ParseMAC(s ref[string]) (hw HardwareAddr, err error) {
 		}
 		hw = make(HardwareAddr, len(s)/2)
 		for x, i := 0, 0; i < n; i++ {
-			_t10 := (*s)[x : x+2]
-			b, ok := xtoi2(&_t10, 0)
+			_t14 := (*s)[x : x+2]
+			b, ok := xtoi2(&_t14, 0)
 			if !ok {
 				return nil, &AddrError{Err: "invalid MAC address", Addr: clone(*s)}
 			}

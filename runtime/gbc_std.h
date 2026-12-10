@@ -20,6 +20,8 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <sys/un.h> /* log/syslog: Unix sockets (M84) */
+#include <ifaddrs.h> /* net.Interfaces: getifaddrs (M99 T2) */
+#include <netpacket/packet.h> /* net.Interfaces: link addresses */
 #include <sys/syscall.h> /* getrandom(2) for crypto/internal/sysrand (M72) */
 #ifdef __GLIBC__
 #include <malloc.h> /* malloc_trim for runtime/debug.FreeOSMemory (M84) */
@@ -1197,6 +1199,85 @@ static gbc_sbytes gbc_std_net_sysAddr(int64_t fd, bool peer) {
 	b.ptr = (uint8_t *)gbc_alloc(len);
 	memcpy(b.ptr, buf, (size_t)len);
 	b.len = b.cap = len;
+	return b;
+}
+/* ---- net.Interfaces (docs/design/0078-os-net-http-slog-coverage.md
+ * decision 2): getifaddrs(3) encoded into one owned byte slice, which the
+ * caller frees; no pointer crosses. Records in getifaddrs' order (the
+ * links by index, then the IPv4 and IPv6 addresses, the order of Go's
+ * netlink dumps), integers big-endian:
+ *   'L' index[4] flags[4] hatype[2] namelen[1] name halen[1] hw
+ *   'A' namelen[1] name family[1] (4 or 6) prefixlen[1] ip[4 or 16]
+ * flags are the IFF_* bits; an address names its interface (or label,
+ * "eth0:1"). On failure the slice is 'E' errno[4]. ---- */
+static void gbc_ifa_put(gbc_sbytes *b, const void *p, int64_t n) {
+	if (b->len + n > b->cap) {
+		int64_t c = b->cap ? b->cap * 2 : 512;
+		while (c < b->len + n) c *= 2;
+		uint8_t *q = (uint8_t *)gbc_alloc(c);
+		if (b->len) memcpy(q, b->ptr, (size_t)b->len);
+		gbc_free(b->ptr);
+		b->ptr = q;
+		b->cap = c;
+	}
+	memcpy(b->ptr + b->len, p, (size_t)n);
+	b->len += n;
+}
+static void gbc_ifa_u32(gbc_sbytes *b, uint32_t v) {
+	uint8_t x[4] = {(uint8_t)(v >> 24), (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v};
+	gbc_ifa_put(b, x, 4);
+}
+static void gbc_ifa_name(gbc_sbytes *b, const char *name) {
+	size_t n = strlen(name);
+	uint8_t n8 = n > 255 ? 255 : (uint8_t)n;
+	gbc_ifa_put(b, &n8, 1);
+	gbc_ifa_put(b, name, n8);
+}
+static gbc_sbytes gbc_std_net_sysInterfaces(void) {
+	gbc_sbytes b = {0};
+	struct ifaddrs *list;
+	if (getifaddrs(&list) < 0) {
+		int e = errno;
+		uint8_t k = 'E';
+		gbc_ifa_put(&b, &k, 1);
+		gbc_ifa_u32(&b, (uint32_t)e);
+		return b;
+	}
+	for (struct ifaddrs *a = list; a != NULL; a = a->ifa_next) {
+		if (a->ifa_addr == NULL || a->ifa_name == NULL) continue;
+		int fam = a->ifa_addr->sa_family;
+		if (fam == AF_PACKET) {
+			const struct sockaddr_ll *ll = (const struct sockaddr_ll *)a->ifa_addr;
+			uint8_t k = 'L';
+			gbc_ifa_put(&b, &k, 1);
+			gbc_ifa_u32(&b, (uint32_t)ll->sll_ifindex);
+			gbc_ifa_u32(&b, (uint32_t)a->ifa_flags);
+			uint8_t ht[2] = {(uint8_t)(ll->sll_hatype >> 8), (uint8_t)ll->sll_hatype};
+			gbc_ifa_put(&b, ht, 2);
+			gbc_ifa_name(&b, a->ifa_name);
+			/* glibc and musl store link addresses of up to 24 bytes
+			 * (sockaddr_ll_max); sll_addr declares 8 */
+			uint8_t hl = ll->sll_halen > 24 ? 24 : ll->sll_halen;
+			gbc_ifa_put(&b, &hl, 1);
+			gbc_ifa_put(&b, ll->sll_addr, hl);
+		} else if (fam == AF_INET || fam == AF_INET6) {
+			int n = fam == AF_INET ? 4 : 16;
+			const uint8_t *ip = fam == AF_INET ? (const uint8_t *)&((const struct sockaddr_in *)a->ifa_addr)->sin_addr : (const uint8_t *)&((const struct sockaddr_in6 *)a->ifa_addr)->sin6_addr;
+			int ones = 8 * n;
+			if (a->ifa_netmask != NULL && a->ifa_netmask->sa_family == fam) {
+				const uint8_t *m = fam == AF_INET ? (const uint8_t *)&((const struct sockaddr_in *)a->ifa_netmask)->sin_addr : (const uint8_t *)&((const struct sockaddr_in6 *)a->ifa_netmask)->sin6_addr;
+				ones = 0;
+				for (int i = 0; i < n; i++) ones += __builtin_popcount(m[i]);
+			}
+			uint8_t k = 'A', f = (uint8_t)(fam == AF_INET ? 4 : 6), pl = (uint8_t)ones;
+			gbc_ifa_put(&b, &k, 1);
+			gbc_ifa_name(&b, a->ifa_name);
+			gbc_ifa_put(&b, &f, 1);
+			gbc_ifa_put(&b, &pl, 1);
+			gbc_ifa_put(&b, ip, n);
+		}
+	}
+	freeifaddrs(list);
 	return b;
 }
 /* whether IPv6 sockets can be made (Go's dual-stack listeners) */

@@ -1424,7 +1424,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`Listen`, `Dial`, `Accept`, `Conn`, `Listener`, `TCPAddr`, `IP`,
   `SplitHostPort`, `JoinHostPort`, `ParseIP`, `ResolveTCPAddr`; since
   M99 T1 the address values `IPNet`, `IPMask`, `HardwareAddr`,
-  `UDPAddr`, `UnixAddr` and `Resolve{UDP,IP,Unix}Addr`, whose ports are
+  `UDPAddr`, `UnixAddr` and `Resolve{UDP,IP,Unix}Addr`; since M99 T2
+  `Interfaces`, `InterfaceBy{Index,Name}`, `InterfaceAddrs` and
+  `Interface.{Addrs,MulticastAddrs}` over getifaddrs (Linux; no zone
+  cache: an IPv6 zone is not resolved to an index); ports are
   numbers or `http`/`https` (no `/etc/services`) and whose `ip:proto`
   protocol must be a number (no `/etc/protocols`)); no UDP or
   Unix sockets (M101), `Dialer`, `ListenConfig`, `DialTimeout` or deadlines

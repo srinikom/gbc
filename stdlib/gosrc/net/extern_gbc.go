@@ -17,3 +17,7 @@ func sysShutdown(fd int) int
 func sysClose(fd int) int
 func sysAddr(fd int, peer bool) []byte // [port hi, port lo, ip...], or empty
 func sysHasIPv6() bool
+
+// getifaddrs(3) encoded (interface.go): an owned byte slice, no pointer
+// crosses (0078 decision 2)
+func sysInterfaces() []byte

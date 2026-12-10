@@ -446,8 +446,8 @@ func xtoi2(s ref[string], e byte) (byte, bool) {
 	if len(s) > 2 && s[2] != e {
 		return 0, false
 	}
-	_t6 := (*s)[:2]
-	n, ei, ok := xtoi(&_t6)
+	_t10 := (*s)[:2]
+	n, ei, ok := xtoi(&_t10)
 	return byte(n), ok && ei == 2
 }
 

@@ -533,3 +533,66 @@ func main() {
 	}
 }
 `
+
+// TestStdDifferentialNetInterfaces: net's interfaces (M99 T2, 0078
+// decision 2) on the test machine: Interfaces (index, name, MTU,
+// Flags.String, hardware address, in Go's order), each interface's
+// Addrs and MulticastAddrs and InterfaceAddrs (sorted: the kernel may
+// reorder IPv6 addresses between the two runs), InterfaceByName and
+// InterfaceByIndex of the loopback, an unknown name and index, index 0,
+// an empty name, and a nil *Interface's Addrs and MulticastAddrs.
+func TestStdDifferentialNetInterfaces(t *testing.T) {
+	goDiffRun(t, netInterfacesProg)
+}
+
+const netInterfacesProg = `
+package main
+
+import (
+	"fmt"
+	"net"
+	"sort"
+)
+
+func show(addrs []net.Addr, err error) string {
+	var ss []string
+	for _, a := range addrs {
+		ss = append(ss, a.Network()+" "+a.String())
+	}
+	sort.Strings(ss)
+	return fmt.Sprint(len(ss), ss, err)
+}
+
+func main() {
+	ift, err := net.Interfaces()
+	fmt.Println(len(ift) > 0, err)
+	loopback := ""
+	for _, ifi := range ift {
+		fmt.Println(ifi.Index, ifi.Name, ifi.MTU, ifi.Flags, ifi.HardwareAddr, len(ifi.HardwareAddr))
+		fmt.Println("  addrs", show(ifi.Addrs()))
+		fmt.Println("  multicast", show(ifi.MulticastAddrs()))
+		if ifi.Flags&net.FlagLoopback != 0 && loopback == "" {
+			loopback = ifi.Name
+		}
+	}
+	fmt.Println("all", show(net.InterfaceAddrs()))
+	lo, err := net.InterfaceByName(loopback)
+	fmt.Println(lo, err)
+	if lo != nil {
+		byIndex, err := net.InterfaceByIndex(lo.Index)
+		fmt.Println(byIndex, err)
+		fmt.Println(show(byIndex.Addrs()))
+	}
+	for _, name := range []string{"", "nosuch0"} {
+		ifi, err := net.InterfaceByName(name)
+		fmt.Println(ifi == nil, err)
+	}
+	for _, index := range []int{0, -1, 99999} {
+		ifi, err := net.InterfaceByIndex(index)
+		fmt.Println(ifi == nil, err)
+	}
+	var none *net.Interface
+	fmt.Println(show(none.Addrs()))
+	fmt.Println(show(none.MulticastAddrs()))
+}
+`

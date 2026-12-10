@@ -265,8 +265,8 @@ func (a ref[TCPAddr, nil]) String() string {
 	if a.Zone != "" {
 		ip += "%" + a.Zone
 	}
-	_t11 := itoa(a.Port)
-	return JoinHostPort(&ip, &_t11)
+	_t15 := itoa(a.Port)
+	return JoinHostPort(&ip, &_t15)
 }
 
 // IPAddr represents the address of an IP end point (M75 T10:
@@ -346,12 +346,12 @@ func SplitHostPort(hostport ref[string]) (host, port string, err error) {
 			return "", "", &AddrError{Err: tooManyColons, Addr: clone(*hostport)}
 		}
 	}
-	_t12 := (*hostport)[j:]
-	if byteIndex(&_t12, '[') >= 0 {
+	_t16 := (*hostport)[j:]
+	if byteIndex(&_t16, '[') >= 0 {
 		return "", "", &AddrError{Err: "unexpected '[' in address", Addr: clone(*hostport)}
 	}
-	_t13 := (*hostport)[k:]
-	if byteIndex(&_t13, ']') >= 0 {
+	_t17 := (*hostport)[k:]
+	if byteIndex(&_t17, ']') >= 0 {
 		return "", "", &AddrError{Err: "unexpected ']' in address", Addr: clone(*hostport)}
 	}
 	port = (*hostport)[i+1:]
