@@ -40,6 +40,7 @@ every directive; the design and its rationale are in 0040
 | `//gbc:shared` | `x := ...` or `var x = ...` of a map or slice | The value becomes `rc[cell[...]]`, shared by `y := x` copies in the same function; each statement borrows it at run time (a conflicting write panics). Use it only by index, slice, range or as a call argument. | yes |
 | `//gbc:shared` | `x := ...` or `var x T` of another Copy type (float, struct, array) | The variable becomes `arc[mutex[T]]`, shared with the closures and goroutines that capture it (each owning closure gets a handle); a statement that changes it locks it, reads copy it under the lock (re-locking in the same goroutine panics). Integers and bools need no directive: they are shared as atomics. | yes |
 | `//gbc:shared sync` | type | `*T` becomes `arc[mutex[T]]` for values that reach goroutines; each statement locks. | yes |
+| `//gbc:shared arc` | type (library packages) | `*T` becomes `arc[T]` in the package and every importer (recorded in the package summary): copies clone the handle, goroutines get their own, the value is freed when the last handle drops (a `//gbc:closer` Close then runs), `==` on handles is rejected. The type must pass the check `gbc vet` also runs: unexported fields, pointer receivers that only share the value (a field a method changes is `//gbc:guards`-guarded, or an atomic or a channel). M80, 0076 decision 8. | no |
 | `//gbc:weak` | `*T` field | A back pointer (parent, prev): `weak[cell[T]]`, so cycles don't leak; makes `T` shared if it is not marked. The field reads nil once no strong pointer is left. A local (or parameter) holding a `T` keeps it to the end of its scope, also when its last use passes it to a call (the call gets a clone of the handle), so a tree built from `root := &Node{}` reads its root until `root` goes out of scope; after that only other strong pointers keep it (a leaf returned from the function that built the tree loses its parent). | yes |
 | `//gbc:borrows` | struct type | The struct borrows (a lifetime struct, 0025); constructors returning its literal take the lifetime. `//gbc:borrows k v` names two or more lifetimes, tracked separately (0049): each borrowing field then picks one with `//gbc:lifetime`. On a generic type the lifetimes follow the type parameters (0045). | no |
 | `//gbc:lifetime k` | borrowing field of a `//gbc:borrows k v` struct | The field borrows for lifetime `k` only: data read from it, and results of methods returning it, keep only `k`'s source borrowed. | no |
@@ -366,6 +367,40 @@ $ gbc build -explain .
 main.go:7:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
 main.go:19:2: note[divergence]: //gbc:weak: the field does not keep its object alive: it reads nil once no strong pointer is left (locals hold theirs to the end of their scope), where Go keeps the object
 ```
+
+### Library handles: `//gbc:shared arc`
+
+A library type whose values many goroutines use through one pointer
+(`*sql.DB`, a pool, a registry) is marked `//gbc:shared arc`. Its
+methods share the receiver: what they change sits behind a
+`//gbc:guards` mutex, in atomics or in channels.
+
+```go
+package pool
+
+//gbc:shared arc
+type Pool struct {
+	name string
+	mu   sync.Mutex //gbc:guards st
+	st   state
+	hits atomic.Int64
+}
+
+func (p *Pool) Take() int { ... } // locks p.mu, p.hits.Add(1)
+
+//gbc:closer
+func (p *Pool) Close() error { ... }
+```
+
+`*pool.Pool` is `arc[pool.Pool]` in the package and in every importer:
+`q := p`, `go worker(p)`, a goroutine literal and a struct field each
+hold a handle, and the pool's `Close` runs once: when called, or when
+the last handle drops. A method that writes an unguarded field
+(`p.n++`), calls a mutating method on one, or has a value receiver, and
+an exported field, are errors at the directive; `gbc vet` reports the
+same. Outside the methods, a write through a handle is GBC's error
+("cannot assign to s.name, which is shared by an arc handle"), and
+handles do not compare with `==`.
 
 ### Across goroutines and locks: `//gbc:shared sync`, `//gbc:guards`
 
@@ -853,7 +888,7 @@ itself.
 | `gbc translate -emit-gbc PATH` | Prints the GBC translation (the old output). |
 | `gbc build\|run\|check -explain` | Adds the inferred GBC to each error, and lists every class-2 directive site as `note[divergence]`. |
 | `-strict` | A stale directive (one whose removal changes nothing) is an error, not a warning. Pins of exported API are never stale. |
-| `gbc vet` | Checks `//go:build gbc` / `!gbc` twin files declare the same API. |
+| `gbc vet` | Checks `//go:build gbc` / `!gbc` twin files declare the same API, and that the types marked `//gbc:shared arc` can be shared through arc handles (M80). |
 
 ## Dependencies: `gbc.hints`
 

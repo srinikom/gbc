@@ -31,7 +31,17 @@ func (f Finding) String() string { return fmt.Sprintf("%s: %s", f.Pos, f.Msg) }
 // Vet checks the package directories named by args: a directory, or
 // dir/... for it and every directory below (testdata, vendor and
 // hidden directories skipped).
-func Vet(args []string) ([]Finding, error) {
+func Vet(args []string) ([]Finding, error) { return VetWith(args, nil) }
+
+// SharedArcCheck checks the package in dir, whose Go files declare a
+// type marked //gbc:shared arc (docs/design/0076-database-sql.md
+// decision 8, M80 T3): the type is shareable through arc handles. gbc
+// vet passes the translator's check (gbcvet cannot import it).
+type SharedArcCheck func(dir string) ([]Finding, error)
+
+// VetWith is Vet, also running arc over every directory whose Go files
+// mark a type //gbc:shared arc.
+func VetWith(args []string, arc SharedArcCheck) ([]Finding, error) {
 	var dirs []string
 	for _, a := range args {
 		if strings.HasSuffix(a, "/...") || a == "..." {
@@ -66,6 +76,20 @@ func Vet(args []string) ([]Finding, error) {
 			return nil, err
 		}
 		out = append(out, fs...)
+		if arc == nil {
+			continue
+		}
+		marked, err := marksSharedArc(d)
+		if err != nil {
+			return nil, err
+		}
+		if marked {
+			fs, err := arc(d)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, fs...)
+		}
 	}
 	return out, nil
 }
@@ -320,4 +344,25 @@ func exprString(e ast.Expr) string {
 		return exprString(x.X)
 	}
 	return fmt.Sprintf("%T", e)
+}
+
+// marksSharedArc reports whether a Go file of dir (the files the go
+// command selects) has a //gbc:shared arc line.
+func marksSharedArc(dir string) (bool, error) {
+	files, err := gofiles.List(dir, false)
+	if err != nil {
+		return false, err
+	}
+	for _, n := range files {
+		b, err := os.ReadFile(n)
+		if err != nil {
+			return false, err
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(l); len(f) >= 2 && f[0] == "//gbc:shared" && f[1] == "arc" {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

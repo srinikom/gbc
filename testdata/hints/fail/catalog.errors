@@ -5,4 +5,4 @@ gbc.hints:5: //gbc:weak applies to a field, not a type
 gbc.hints:6: //gbc:param applies to a function or an interface method, not a field
 gbc.hints:7: //gbc:shared applies to a type, not an interface method
 gbc.hints:8: unknown directive //gbc:frobnicate
-gbc.hints:9: //gbc:shared: no argument or sync expected
+gbc.hints:9: //gbc:shared: no argument, sync or arc expected

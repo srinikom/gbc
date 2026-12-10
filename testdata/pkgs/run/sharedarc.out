@@ -1,0 +1,7 @@
+main 200 20100 after main
+closes before scope end: 0 200
+close main 200 20100
+closes after run: 1
+close explicit 1 1
+closes after Close: 2
+closes after explicit: 2

@@ -471,7 +471,14 @@ func vetCmd(args []string) {
 	if len(args) == 0 {
 		args = []string{"."}
 	}
-	fs, err := gbcvet.Vet(args)
+	fs, err := gbcvet.VetWith(args, func(dir string) ([]gbcvet.Finding, error) {
+		ds, err := translate.VetSharedArc(dir)
+		var out []gbcvet.Finding
+		for _, d := range ds {
+			out = append(out, gbcvet.Finding{Pos: d.Pos, Msg: d.Msg})
+		}
+		return out, err
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gbc vet:", err)
 		os.Exit(2)

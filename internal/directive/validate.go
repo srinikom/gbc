@@ -306,8 +306,8 @@ func sharedArgs(d Directive) string {
 		}
 		return ""
 	}
-	if len(d.Args) > 1 || len(d.Args) == 1 && d.Args[0] != "sync" {
-		return "no argument or sync expected"
+	if len(d.Args) > 1 || len(d.Args) == 1 && d.Args[0] != "sync" && d.Args[0] != "arc" {
+		return "no argument, sync or arc expected"
 	}
 	return ""
 }

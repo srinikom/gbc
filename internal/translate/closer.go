@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 )
 
 // //gbc:closer on a Close method (M48 T15, docs/design/0040-go-source-mode.md
@@ -22,6 +23,11 @@ type closerPlan struct {
 	close *ast.FuncDecl
 	recv  string // the receiver's name
 	field string // the hidden closed flag
+	// arc: the type is shared through arc handles (//gbc:shared arc,
+	// sharedarc.go; a WaitGroup struct, countingwg.go): Close takes a
+	// shared receiver, the flag is an atomic.Bool, and Drop runs when
+	// the last handle drops (M80 T3)
+	arc bool
 }
 
 // planCloser runs after planPins (it pins Close's receiver mutable).
@@ -92,7 +98,8 @@ func (t *translator) planCloser() {
 			}
 			field = fmt.Sprintf("closed%d_", k)
 		}
-		if v, _ := t.info.Defs[rf.Names[0]].(*types.Var); v != nil {
+		arc := t.arcTypes[obj]
+		if v, _ := t.info.Defs[rf.Names[0]].(*types.Var); v != nil && !arc {
 			t.pins[v] = mMut // Close sets the flag
 		}
 		// positional literals would miss the hidden field
@@ -110,7 +117,7 @@ func (t *translator) planCloser() {
 				return true
 			})
 		}
-		t.closers = append(t.closers, &closerPlan{typ: obj, spec: spec, close: fd, recv: rf.Names[0].Name, field: field})
+		t.closers = append(t.closers, &closerPlan{typ: obj, spec: spec, close: fd, recv: rf.Names[0].Name, field: field, arc: arc})
 		t.planCloserDefers(obj)
 	}
 }
@@ -193,6 +200,9 @@ func (t *translator) genCloser(f *ast.File) {
 		if t.fileIndex(c.spec.Pos()) == fi {
 			st := c.spec.Type.(*ast.StructType)
 			fieldLine := "\t" + c.field + " bool // //gbc:closer: Close has run\n"
+			if c.arc {
+				fieldLine = "\t" + c.field + " " + t.importName(f, "sync/atomic") + ".Bool // //gbc:closer: Close has run (an arc type: set through shared handles)\n"
+			}
 			if t.fset.Position(st.Fields.Closing).Column > 1 {
 				// struct{ name string } on one line: the field needs its own
 				fieldLine = "\n" + fieldLine
@@ -207,12 +217,35 @@ func (t *translator) genCloser(f *ast.File) {
 			ret = "return nil"
 		}
 		r := c.recv
-		t.insertAt(c.close.Body.Lbrace+1, fmt.Sprintf("\n\tif %s.%s {\n\t\t%s\n\t}\n\t%s.%s = true", r, c.field, ret, r, c.field)+t.afterLbrace(c.close.Body))
 		name := c.typ.Name()
 		if bs, ok := t.borrowStructName(c.typ.Type().(*types.Named)); ok {
 			name = bs
 		}
+		if c.arc {
+			t.insertAt(c.close.Body.Lbrace+1, fmt.Sprintf("\n\tif %s.%s.Swap(true) {\n\t\t%s\n\t}", r, c.field, ret)+t.afterLbrace(c.close.Body))
+			drop := fmt.Sprintf("\n\n// Drop closes a %s the program did not close when its last handle drops (//gbc:closer).\nfunc (%s mut[%s]) Drop() {\n\tif !%s.%s.Load() {\n\t\t%s.Close()\n\t}\n}", c.typ.Name(), r, name, r, c.field, r)
+			t.insertAt(c.close.End(), drop)
+			continue
+		}
+		t.insertAt(c.close.Body.Lbrace+1, fmt.Sprintf("\n\tif %s.%s {\n\t\t%s\n\t}\n\t%s.%s = true", r, c.field, ret, r, c.field)+t.afterLbrace(c.close.Body))
 		drop := fmt.Sprintf("\n\n// Drop closes a %s the program did not close (//gbc:closer).\nfunc (%s mut[%s]) Drop() {\n\tif !%s.%s {\n\t\t%s.Close()\n\t}\n}", c.typ.Name(), r, name, r, c.field, r)
 		t.insertAt(c.close.End(), drop)
 	}
+}
+
+// importName returns the name file f refers to package path by,
+// importing it if f does not.
+func (t *translator) importName(f *ast.File, path string) string {
+	for _, imp := range f.Imports {
+		if strings.Trim(imp.Path.Value, `"`) == path {
+			if imp.Name != nil && imp.Name.Name != "_" && imp.Name.Name != "." {
+				return imp.Name.Name
+			}
+			if imp.Name == nil {
+				return path[strings.LastIndex(path, "/")+1:]
+			}
+		}
+	}
+	t.ensureImport(f, path)
+	return path[strings.LastIndex(path, "/")+1:]
 }

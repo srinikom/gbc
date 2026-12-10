@@ -26,7 +26,7 @@ type Config struct {
 //gbc:shared sync // CANNOT "conflicting //gbc:shared and //gbc:shared sync on one type"
 type Config2 struct{ N int }
 
-//gbc:shared fast // CANNOT "//gbc:shared: no argument or sync expected"
+//gbc:shared fast // CANNOT "//gbc:shared: no argument, sync or arc expected"
 type Config3 struct{ N int }
 
 //gbc:borrows // CANNOT "//gbc:borrows: the type is not a struct"

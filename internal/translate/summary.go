@@ -26,7 +26,7 @@ import (
 
 // SummaryVersion changes whenever the summary's content or encoding
 // changes; a summary of another version is not read.
-const SummaryVersion = 4
+const SummaryVersion = 5 // 5: Shared "arc" (M80 T3)
 
 // Summary is one package's summary.
 type Summary struct {
@@ -76,7 +76,9 @@ type FuncSummary struct {
 type TypeSummary struct {
 	Name string `json:"name"`
 	Decl string `json:"decl"`
-	// Shared is "rc" (//gbc:shared or -rc) or "sync" (//gbc:shared sync).
+	// Shared is "rc" (//gbc:shared or -rc), "sync" (//gbc:shared sync)
+	// or "arc" (//gbc:shared arc: *T is an arc[T] handle in every
+	// importer, 0076 decision 8, version 5).
 	Shared string `json:"shared,omitempty"`
 	// Closer: //gbc:closer, Close is its destructor.
 	Closer bool `json:"closer,omitempty"`
@@ -183,7 +185,10 @@ func (t *translator) summaries(res *Result) []*Summary {
 							}
 							ts := TypeSummary{Name: sp.Name.Name, Decl: types.ExprString(sp.Type)}
 							if tn, ok := pkg.Scope().Lookup(sp.Name.Name).(*types.TypeName); ok {
+								_, arc := t.sharedArc[tn]
 								switch {
+								case arc:
+									ts.Shared = "arc"
 								case t.syncTypes[tn]:
 									ts.Shared = "sync"
 								case t.rcTypes[tn]:

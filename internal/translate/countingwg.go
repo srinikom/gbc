@@ -56,7 +56,7 @@ func (t *translator) planArcTypes() {
 		seen[ty] = true
 		switch u := ty.(type) {
 		case *types.Named:
-			if isWGNamed(u) || wgStruct(u) {
+			if isWGNamed(u) || wgStruct(u) || t.stdSharedArc(u) {
 				t.arcTypes[u.Obj()] = true
 				t.rcTypes[u.Obj()] = true
 			}
@@ -267,6 +267,27 @@ func simpleArg(e ast.Expr) bool {
 		return true
 	case *ast.SelectorExpr:
 		return simpleArg(x.X)
+	}
+	return false
+}
+
+// stdSharedArc reports whether n is a standard-library type marked
+// //gbc:shared arc (its package summary's Shared "arc", 0076 decision
+// 8): *T is an arc[T] handle in every importer. A package being
+// translated decides it from its own directive (sharedarc.go).
+func (t *translator) stdSharedArc(n *types.Named) bool {
+	p := n.Obj().Pkg()
+	if p == nil || t.localPkgs[p] {
+		return false
+	}
+	s := StdSummaries()[p.Path()]
+	if s == nil {
+		return false
+	}
+	for _, ts := range s.Types {
+		if ts.Name == n.Obj().Name() {
+			return ts.Shared == "arc"
+		}
 	}
 	return false
 }

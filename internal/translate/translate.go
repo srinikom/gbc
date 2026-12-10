@@ -58,6 +58,8 @@ type Options struct {
 	StdPath string
 	// noStale skips the stale-directive check (its own re-translations)
 	noStale bool
+	// vetArc stops after the //gbc:shared arc check (VetSharedArc)
+	vetArc bool
 	// imports are the summaries of already analysed imports, by import
 	// path (the bottom-up driver, bottomup.go, M49 T3)
 	imports map[string]*Summary
@@ -378,6 +380,7 @@ type translator struct {
 	weakFields   map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
 	syncTypes    map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
 	arcTypes     map[*types.TypeName]bool    // sync.WaitGroup and structs holding one: arc[T] (countingwg.go)
+	sharedArc    map[*types.TypeName]int     // //gbc:shared arc types: arc[T], by directive index (sharedarc.go)
 	arcLocals    map[*types.Var]bool         // local WaitGroups whose address is taken: arc handles
 	relock       *relockGraph                // re-lock check of sync types (relock.go)
 	weakTypes    map[ast.Expr]bool           // their type expressions
@@ -789,6 +792,12 @@ func (t *translator) run() *Result {
 	for round := 0; round < maxRounds; round++ {
 		t.infer()
 		t.errs = nil
+		if round == 0 {
+			t.checkSharedArc() // needs the inferred receiver modes (sharedarc.go)
+			if t.opts.vetArc {
+				return &Result{Errors: t.errs, Packages: len(t.srcPkgs)}
+			}
+		}
 		outs = t.generate()
 		if len(t.errs) > 0 {
 			return &Result{Errors: t.errs, Packages: len(t.srcPkgs)}

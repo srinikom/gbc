@@ -38,8 +38,16 @@ tasks:
       - "pkgs run fixture (a module with a library package declaring a pool-shaped type with the directive and a main package using it from 4 goroutines through go f(p), a goroutine literal and a struct field; Close as destructor run once when the last clone drops; output equal to go run; both goroutine runtimes)"
       - "fail fixtures: an unguarded write through the handle ('cannot assign ... through a shared reference'), the directive on a type with a mut-receiver method or an unguarded changing field (directive error), the directive outside the standard library without passing vet, comparing handles with =="
       - "make sanitize and make tsan on the run fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane b)"
+    since: 2026-12-10
+    evidence:
+      - "pkgs run fixture testdata/pkgs/run/sharedarc (lib package pool with a //gbc:shared arc Pool: //gbc:guards mutex, atomics, //gbc:closer Close; main uses it from 4 goroutines through go worker(p), a goroutine literal and go serve(server{p: p}); run's pool is closed by its last handle's drop, explicit's by Close and not again): golden equal to go run of the program with defer p.Close() added (diffed); TestPkgRunFixtures/sharedarc passes on user and threads runtimes"
+      - "fail fixtures: testdata/pkgs/fail/sharedarc (unguarded write through a handle: 'cannot assign to s.name, which is shared by an arc handle'), testdata/pkgs/fail/sharedarc_check (directive errors: a method changing an unguarded field, a method with a mut receiver, an exported field, a value receiver), testdata/fail/shared_arc_eq (== on handles: 'GBC has no pointer identity comparison'); the check runs in every package, so the directive is accepted outside the standard library only when it passes; go test ./internal/driver -run 'TestPkgFailFixtures/sharedarc|TestFailFixtures/shared_arc_eq' ok"
+      - "gbc vet runs the same check over directories whose Go files use the directive (translate.VetSharedArc via gbcvet.VetWith): TestVetSharedArc, TestVetWithSharedArc ok; gbc vet testdata/pkgs/fail/sharedarc_check/store exits 1 with the 4 findings, gbc vet testdata/pkgs/run/sharedarc/pool exits 0"
+      - "summaries: Shared arc recorded (SummaryVersion 5) and read from GBC library sources (sharedArcDoc, stdSharedArc for importers): TestSharedArcSummary ok"
+      - "make sanitize RUN='TestPkgRunFixtures/sharedarc$': ok; make tsan RUN='TestPkgRunFixtures/sharedarc$': ok (both runtimes)"
+      - "make check (flock, full): EXIT=0 on e478690a, 2026-12-10 (a first run failed TestGoStillBuilds: go vet's copylocks on the fixture's value-receiver type with a mutex; the fixture type dropped the mutex)"
   - id: T4
     description: "database/sql core lowered from Go 1.26.2 (0076 decisions 2-6): DB as an arc-shared Sync type, Open/OpenDB/Register (driversMu map), the connection pool (driverConn arc handles, free list, connRequests, maxOpen/maxIdle, opener per decision 3), Ping, Exec/Query/QueryRow and their Context forms without Stmt/Tx, Result, Conn, Stats; the lock hand-offs restructured; the test driver fakedb lowered as a test-only package"
     deps: [T1, T3]

@@ -1,6 +1,7 @@
 package gbcvet
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,21 @@ func TestVetPairs(t *testing.T) {
 		if !strings.HasSuffix(got[i], want[i]) {
 			t.Errorf("finding %d: %s\nwant suffix %s", i, got[i], want[i])
 		}
+	}
+}
+
+// TestVetWithSharedArc (M80 T3): VetWith runs the //gbc:shared arc
+// check over exactly the directories whose Go files use the directive.
+func TestVetWithSharedArc(t *testing.T) {
+	var seen []string
+	_, err := VetWith([]string{"../../testdata/pkgs/run/sharedarc/...", "../../testdata/pkgs/run/privmutex/..."}, func(dir string) ([]Finding, error) {
+		seen = append(seen, filepath.ToSlash(dir))
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || !strings.HasSuffix(seen[0], "sharedarc/pool") {
+		t.Errorf("checked %v, want only sharedarc/pool", seen)
 	}
 }

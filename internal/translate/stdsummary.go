@@ -88,7 +88,11 @@ func stdSummary(path string) *Summary {
 			case *ast.GenDecl:
 				for _, sp := range d.Specs {
 					if ts, ok := sp.(*ast.TypeSpec); ok && ts.Name.IsExported() {
-						s.Types = append(s.Types, TypeSummary{Name: ts.Name.Name, Decl: types.ExprString(ts.Type)})
+						tsum := TypeSummary{Name: ts.Name.Name, Decl: types.ExprString(ts.Type)}
+						if sharedArcDoc(d, ts) {
+							tsum.Shared = "arc"
+						}
+						s.Types = append(s.Types, tsum)
 						if it, ok := ts.Type.(*ast.InterfaceType); ok {
 							s.Funcs = append(s.Funcs, ifaceMethodSummaries(ts.Name.Name, it)...)
 						}
@@ -256,4 +260,25 @@ func resolveRecvResults(funcs []FuncSummary, deps map[string][]string) {
 			}
 		}
 	}
+}
+
+// sharedArcDoc reports whether a GBC library type declaration carries
+// //gbc:shared arc (0076 decision 8): its doc comment, or the GenDecl's
+// for a single spec.
+func sharedArcDoc(gd *ast.GenDecl, ts *ast.TypeSpec) bool {
+	docs := []*ast.CommentGroup{ts.Doc}
+	if len(gd.Specs) == 1 {
+		docs = append(docs, gd.Doc)
+	}
+	for _, cg := range docs {
+		if cg == nil {
+			continue
+		}
+		for _, c := range cg.List {
+			if f := strings.Fields(c.Text); len(f) >= 2 && f[0] == "//gbc:shared" && f[1] == "arc" {
+				return true
+			}
+		}
+	}
+	return false
 }

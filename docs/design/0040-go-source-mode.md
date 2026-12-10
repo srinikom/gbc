@@ -516,7 +516,7 @@ directive's Go line (category `translate`), and translation stops there:
 |---|---|
 | unknown name | `unknown directive //gbc:parm (did you mean //gbc:param?)` (edit distance ≤ 2) |
 | wrong placement | `//gbc:clone applies to a statement, not a function` |
-| malformed arguments | `//gbc:param: name=MODE expected, not "a"`, `//gbc:recv: ref or mut expected`, `//gbc:shared: no argument or sync expected`, `//gbc:unsupported: one "reason" expected`, `//gbc:mut: takes no arguments` |
+| malformed arguments | `//gbc:param: name=MODE expected, not "a"`, `//gbc:recv: ref or mut expected`, `//gbc:shared: no argument, sync or arc expected`, `//gbc:unsupported: one "reason" expected`, `//gbc:mut: takes no arguments` |
 | missing parameter or field | `//gbc:param: C has no parameter c`, `//gbc:result: E has no parameter or receiver x`, `//gbc:guards: the struct has no field Missing` |
 | wrong target type | `//gbc:weak: the field is not a pointer`, `//gbc:borrows: the type is not a struct`, `//gbc:guards: the field is not a sync.Mutex or sync.RWMutex`, `//gbc:closer: applies to a Close method`, `//gbc:recv: E is not a method` |
 | duplicate | `duplicate //gbc:clone`, `//gbc:param: parameter a pinned twice` |

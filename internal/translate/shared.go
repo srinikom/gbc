@@ -18,6 +18,7 @@ import (
 // instead of deadlocking.
 func (t *translator) planShared() {
 	t.syncTypes = map[*types.TypeName]bool{}
+	t.sharedArc = map[*types.TypeName]int{}
 	t.planArcTypes() // countingwg.go
 	for i, d := range t.directives {
 		if d.Name != "shared" {
@@ -33,6 +34,10 @@ func (t *translator) planShared() {
 		}
 		if _, isIface := tn.Type().Underlying().(*types.Interface); isIface {
 			t.dirErrorf(d, "%s is an interface; mark the types that implement it", tn.Name())
+			continue
+		}
+		if len(d.Args) > 0 && d.Args[0] == "arc" {
+			t.planSharedArc(i, d, tn) // sharedarc.go
 			continue
 		}
 		if t.arcTypes[tn] {

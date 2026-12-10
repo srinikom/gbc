@@ -355,6 +355,30 @@ statement of the rule; other designs cite it.
   later M76's split plans (M102 keys and certificates, M103 TLS
   configurations and connections), each in its own design.
 
+**Implementation (M80 T3, 2026-12-10).** Translator
+(internal/translate/sharedarc.go): the directive's argument `arc`
+joins `sync`; the type becomes an arc type of 0060's machinery
+(`*T` → `arc[T]`, `&T{...}` → `arc(T{...})`, copies clone, `go f(p)`
+and goroutine literals get their own clones). The check runs after the
+receivers' modes are inferred and reports at the directive: an
+exported field; a method with a value receiver; a method that writes a
+field of `T` not guarded by a `//gbc:guards` mutex (also through an
+element, `p.f[i] = v`); a method GBC would give a `mut` receiver. A
+write through a handle outside the methods is the checker's ("cannot
+assign to s.name, which is shared by an arc handle"); `==` on handles
+is the existing "GBC has no pointer identity comparison". It is run in
+every package, the standard library's too, so "accepted outside the
+standard library only if it passes" holds by construction; `gbc vet`
+runs the same check over the packages whose Go files use the
+directive (`translate.VetSharedArc`). Summaries record `Shared: "arc"`
+(version 5); a standard-library type is recognised from its GBC
+source's `//gbc:shared arc` comment (`stdSharedArc`). `//gbc:closer`
+on an arc type keeps Close's shared receiver: the closed flag is an
+`atomic.Bool` (`Swap(true)` at Close's start) and the generated
+`Drop`, run when the last handle drops, calls Close if it has not
+run. The type's own `Sync`-ness is left to the checker (`arc[T]`
+crossing a `go` statement requires it).
+
 ## Ownership invariants
 
 * Every connection, statement and transaction is reachable only through

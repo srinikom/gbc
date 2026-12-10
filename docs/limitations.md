@@ -986,6 +986,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   4096-byte blocks as from Go's `bufio.Writer`, a Deflate entry's
   compressed bytes after each `Write` (Go: as its compressor makes
   them, the same bytes).
+* `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
+  with `==` (no pointer identity); the type's methods may change only
+  `//gbc:guards`-guarded fields, atomics and channels, and its fields
+  stay unexported. The check reads the methods' writes and inferred
+  receiver modes; a write through a handle elsewhere is GBC's error.
+  Closing does not free: a closed value lives until its last handle
+  drops.
 * `database/sql/driver` (M80 T1) is Go 1.26.2's source, every name,
   with these `GBC (M80)` edits: the driver interface methods that
   change their implementation (`Conn.Prepare`/`Close`/`Begin`,
