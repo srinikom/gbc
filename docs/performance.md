@@ -1055,6 +1055,21 @@ program that imports `html` takes about 13 s (cached library, debug
 build) because the entity table is one large initializer; `mime` about
 4 s.
 
+## Edwards25519 base-point tables (M76 T1, 2026-12-10)
+
+`crypto/internal/fips140/edwards25519` has two base-point tables (32
+affine lookup tables of 8 points, and a 64-point NAF table: about 320
+point conversions with a field inversion each). Computed in their
+initializers (0077 decision 4's fallback), they cost every program
+importing the package about 18 ms at start-up: best of 200 runs of a
+program that links the package but never calls it, 19.2 ms against
+0.8 ms for an empty program (gbc -O2, x86-64 Linux, a machine shared
+with three other builds). They are therefore built on first use, as
+Go does, in `once[T]` cells (basepoint_gbc.go): the same program then
+starts in 0.98 ms against 0.61 ms (the other package initializers),
+and the first `ScalarBaseMult` or `VarTimeDoubleScalarBaseMult` pays
+for the build.
+
 ## math/big (M73 T6, 2026-12-06)
 
 Program: 20 `Mul`s of two 100,000-bit `Int`s, 5 `String`s of one

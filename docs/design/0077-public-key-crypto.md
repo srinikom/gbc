@@ -336,3 +336,52 @@ Design questions for its planning session:
 2. Whether HPKE's hybrid KEMs (ML-KEM + X25519) need anything beyond
    decisions 3-7; Go 1.26's `crypto/hpke` is new and its first-gate
    count (1) hides the rest.
+
+## Implementation notes
+
+**T1 (edwards25519, field; 2026-12-10).** Lowered from Go 1.26.2
+`purego` with the edits of decision 3 and these found on the way (each
+marked `GBC (M76)`, listed in docs/limitations.md):
+
+* *Tables (unresolved question 1).* Neither base-point table fits 0072
+  1b: Go's `basepointTablePrecomp` is a package-level struct whose
+  `Once` closure writes it and whose getter returns a pointer into it,
+  and 0072 1b covers `Once` fields of variables, not package-level
+  groups. Computed in their initializers they cost ~18 ms at start-up
+  (docs/performance.md), so each is a package-level `once[T]` cell
+  (0072's cell type, GBC syntax in `basepoint_gbc.go`, Go twin in
+  `basepoint.go`): `basepointSelectInto(dest, i, x)` and
+  `basepointNafSelectInto(dest, x)` call `Do` (which builds the table
+  under the cell's lock, at most once) and select from `Get()`. No new
+  rule: a `once[T]` needs only a shared borrow, so a read-only global
+  may hold one.
+* *Results.* `SetBytes`-style methods return the receiver with the
+  error (`//gbc:result borrows(v)`; Go returns nil), as math/big's
+  `SetString` (M73). A `ref` result elides to a borrow of every
+  reference argument, so `return v.Multiply(&t, x)` with a local `t`,
+  and chains passing a result as the next call's argument while the
+  argument's owner is written (`v.points[i+1].FromP3(...(&v.points[i]))`),
+  are split into statements returning or passing `v`.
+* *Package-level pointers.* `var d, _ = new(field.Element).SetBytes(...)`
+  and `var identity, _ = new(Point).SetBytes(...)` hold a borrow of a
+  temporary; they become owned boxes built by small initializer
+  functions (`newElementConst`, `newPointConst`).
+* *Pointer conversions.* The fiat scalar code converts `&s.s` between
+  `*[4]uint64` and the two named limb types; GBC converts the values
+  instead (`setRawBytes`, `bytes`, `Equal`).
+* *Variadic pointers.* `checkInitialized(points ...*Point)` checks one
+  point per call (GBC cannot hold references in a slice).
+* *Translator.* The packages join the translator's standard-library
+  summaries (`stdPkgs`), `field.Element`, `Point` and `Scalar` are boxes
+  for other packages (`stdBoxed`, as `big.Int`), and a zero-length
+  array counts as cloneable (Go's `incomparable` field of the types
+  other packages see through Go's own sources).
+* `crypto/internal/fips140/drbg` has only `Read` (sysrand). Go's
+  `crypto/ed25519.GenerateKey` reads a non-nil `random` (only `nil`
+  means the internal source); decision 6's "a non-nil rand is ignored"
+  applies to `ecdh` and the other `rand.CustomReader` callers.
+* Tests: `TestStdDifferentialEdwards25519` runs one probe program,
+  lowered as a library package under `crypto/`, through GBC and through
+  Go's own sources of the two packages (`goDiffInternal`); the
+  constant-time check reaches the internal functions through a probe
+  the same way.

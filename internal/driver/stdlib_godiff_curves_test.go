@@ -1,0 +1,392 @@
+package driver_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gbc/internal/driver"
+)
+
+// Curve-based public-key crypto (M76, docs/design/0077-public-key-crypto.md):
+// differential tests of the internal packages against Go's own sources.
+
+// goDiffInternal runs a probe of internal library packages with GBC and
+// with Go and compares the outputs. src is a Go package named name with
+// a func Main(), importing library packages spelled
+// gbc/stdlib/gosrc/<path> (the stdlib/gosrc spelling). GBC lowers it as
+// the library package crypto/<name> (under crypto/, so it may import
+// crypto/internal/...) and runs it from a main package. Go builds the
+// same source in a module gbc holding Go's sources of the packages in
+// goroot (from $GOROOT, with the purego tag, their imports of each other
+// and of shims respelled, the FIPS check import dropped) and the shims
+// (import path to source: small stand-ins for Go's internal helpers,
+// written over Go's public API).
+func goDiffInternal(t *testing.T, name, src string, goroot []string, shims map[string]string) {
+	t.Helper()
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go unavailable")
+	}
+	dir := t.TempDir()
+	path := "crypto/" + name
+
+	// GBC: the probe as a library package
+	pdir := filepath.Join(dir, "gbcprobe")
+	if err := os.MkdirAll(pdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pdir, name+".go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registerProbe(t, pdir, path)
+	res := driver.CompileSource("main.go", []byte("package main\n\nimport \""+path+"\"\n\nfunc main() {\n\t"+name+".Main()\n}\n"))
+	if !res.OK() {
+		t.Fatalf("compile errors:\n%s", res.Diags.String())
+	}
+	exe := filepath.Join(dir, "prog")
+	sanitize := os.Getenv("GBC_SANITIZE") == "1"
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize}); err != nil {
+		t.Fatal(err)
+	}
+	got := runProg(t, exe, dir, nil)
+
+	// Go: Go's sources in a module gbc
+	mod := filepath.Join(dir, "gomod")
+	write := func(rel string, data []byte) {
+		t.Helper()
+		p := filepath.Join(mod, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", []byte("module gbc\n\ngo 1.26\n"))
+	respell := func(s string) string {
+		s = strings.ReplaceAll(s, "\t_ \"crypto/internal/fips140/check\"\n", "")
+		s = strings.ReplaceAll(s, "import _ \"crypto/internal/fips140/check\"\n", "")
+		for _, p := range goroot {
+			s = strings.ReplaceAll(s, "\""+p+"\"", "\"gbc/stdlib/gosrc/"+p+"\"")
+		}
+		for p := range shims {
+			s = strings.ReplaceAll(s, "\""+p+"\"", "\"gbc/stdlib/gosrc/"+p+"\"")
+		}
+		return s
+	}
+	for _, p := range goroot {
+		out, err := exec.Command("go", "list", "-tags", "purego", "-f", "{{.Dir}}\n{{range .GoFiles}}{{.}}\n{{end}}", p).Output()
+		if err != nil {
+			t.Fatalf("go list %s: %v", p, err)
+		}
+		lines := strings.Fields(string(out))
+		for _, f := range lines[1:] {
+			data, err := os.ReadFile(filepath.Join(lines[0], f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			write("stdlib/gosrc/"+p+"/"+f, []byte(respell(string(data))))
+		}
+	}
+	for p, s := range shims {
+		write("stdlib/gosrc/"+p+"/shim.go", []byte(s))
+	}
+	write("stdlib/gosrc/"+path+"/"+name+".go", []byte(src))
+	write("main.go", []byte("package main\n\nimport \"gbc/stdlib/gosrc/"+path+"\"\n\nfunc main() {\n\t"+name+".Main()\n}\n"))
+	goExe := filepath.Join(dir, "goprog")
+	build := exec.Command("go", "build", "-tags", "purego", "-o", goExe, ".")
+	build.Dir = mod
+	build.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	want := runProg(t, goExe, dir, nil)
+	t.Logf("%d lines compared", strings.Count(want, "\n"))
+	compareLines(t, got, want)
+}
+
+// Shims of Go's internal helpers for the Go side of goDiffInternal.
+const (
+	shimByteorder = `package byteorder
+
+import "encoding/binary"
+
+func LEUint16(b []byte) uint16        { return binary.LittleEndian.Uint16(b) }
+func LEUint32(b []byte) uint32        { return binary.LittleEndian.Uint32(b) }
+func LEUint64(b []byte) uint64        { return binary.LittleEndian.Uint64(b) }
+func LEPutUint16(b []byte, v uint16)  { binary.LittleEndian.PutUint16(b, v) }
+func LEPutUint32(b []byte, v uint32)  { binary.LittleEndian.PutUint32(b, v) }
+func LEPutUint64(b []byte, v uint64)  { binary.LittleEndian.PutUint64(b, v) }
+func BEUint16(b []byte) uint16        { return binary.BigEndian.Uint16(b) }
+func BEUint32(b []byte) uint32        { return binary.BigEndian.Uint32(b) }
+func BEUint64(b []byte) uint64        { return binary.BigEndian.Uint64(b) }
+func BEPutUint16(b []byte, v uint16)  { binary.BigEndian.PutUint16(b, v) }
+func BEPutUint32(b []byte, v uint32)  { binary.BigEndian.PutUint32(b, v) }
+func BEPutUint64(b []byte, v uint64)  { binary.BigEndian.PutUint64(b, v) }
+func BEAppendUint16(b []byte, v uint16) []byte { return binary.BigEndian.AppendUint16(b, v) }
+func BEAppendUint32(b []byte, v uint32) []byte { return binary.BigEndian.AppendUint32(b, v) }
+func BEAppendUint64(b []byte, v uint64) []byte { return binary.BigEndian.AppendUint64(b, v) }
+func LEAppendUint64(b []byte, v uint64) []byte { return binary.LittleEndian.AppendUint64(b, v) }
+`
+	shimSubtle = `package subtle
+
+import "crypto/subtle"
+
+func ConstantTimeCompare(x, y []byte) int { return subtle.ConstantTimeCompare(x, y) }
+func ConstantTimeLessOrEq(x, y int) int   { return subtle.ConstantTimeLessOrEq(x, y) }
+func ConstantTimeCopy(v int, x, y []byte) { subtle.ConstantTimeCopy(v, x, y) }
+func XORBytes(dst, x, y []byte) int       { return subtle.XORBytes(dst, x, y) }
+`
+	shimConstanttime = `package constanttime
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func Select(v, x, y int) int  { return ^(v-1)&x | (v-1)&y }
+func ByteEq(x, y uint8) int   { return b2i(x == y) }
+func Eq(x, y int32) int       { return b2i(x == y) }
+func LessOrEq(x, y int) int   { return b2i(x <= y) }
+`
+)
+
+// TestStdDifferentialEdwards25519 (M76 T1): the lowered
+// crypto/internal/fips140/edwards25519 and its field package against Go's
+// on Go's test vectors and pseudo-random inputs: field.Element
+// arithmetic, inversion, square roots, encodings, Scalar arithmetic and
+// encodings, point addition, doubling, negation, encodings,
+// ScalarBaseMult, ScalarMult and VarTimeDoubleScalarBaseMult, the
+// arguments aliasing the receiver as Go allows.
+func TestStdDifferentialEdwards25519(t *testing.T) {
+	goDiffInternal(t, "edprobe", edwardsProbe,
+		[]string{"crypto/internal/fips140/edwards25519", "crypto/internal/fips140/edwards25519/field"},
+		map[string]string{
+			"crypto/internal/fips140deps/byteorder": shimByteorder,
+			"crypto/internal/fips140/subtle":        shimSubtle,
+			"crypto/internal/constanttime":          shimConstanttime,
+		})
+}
+
+const edwardsProbe = `package edprobe
+
+import (
+	"encoding/hex"
+	"fmt"
+
+	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519/field"
+)
+
+type rng struct{ s uint64 }
+
+func (r *rng) next() uint64 {
+	r.s ^= r.s << 13
+	r.s ^= r.s >> 7
+	r.s ^= r.s << 17
+	return r.s
+}
+
+func (r *rng) bytes(n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(r.next())
+	}
+	return b
+}
+
+func show(name string, b []byte) {
+	fmt.Println(name, hex.EncodeToString(b))
+}
+
+func element(r *rng) *field.Element {
+	e := new(field.Element)
+	if _, err := e.SetBytes(r.bytes(32)); err != nil {
+		panic(err)
+	}
+	return e
+}
+
+func fieldOps(r *rng) {
+	fmt.Println("field")
+	edge := [][]byte{make([]byte, 32), {1}, {2}}
+	ff := make([]byte, 32)
+	for i := range ff {
+		ff[i] = 0xff
+	}
+	edge = append(edge, ff)
+	p := make([]byte, 32) // 2^255-19, non-canonical zero
+	for i := range p {
+		p[i] = 0xff
+	}
+	p[0] = 0xed
+	p[31] = 0x7f
+	edge = append(edge, p)
+	for _, b := range edge {
+		full := make([]byte, 32)
+		copy(full, b)
+		e := new(field.Element)
+		e.SetBytes(full)
+		show("edge", e.Bytes())
+		inv := new(field.Element)
+		inv.Invert(e)
+		show(" inv", inv.Bytes())
+		fmt.Println(" neg", e.IsNegative())
+	}
+	if _, err := new(field.Element).SetBytes(make([]byte, 31)); err != nil {
+		fmt.Println("err", err)
+	}
+	for i := 0; i < 60; i++ {
+		a, b := element(r), element(r)
+		var x field.Element
+		show("add", x.Add(a, b).Bytes())
+		show("sub", x.Subtract(a, b).Bytes())
+		show("neg", x.Negate(a).Bytes())
+		show("mul", x.Multiply(a, b).Bytes())
+		show("sqr", x.Square(a).Bytes())
+		show("m32", x.Mult32(a, uint32(r.next())).Bytes())
+		show("inv", x.Invert(a).Bytes())
+		show("p22", x.Pow22523(a).Bytes())
+		show("abs", x.Absolute(a).Bytes())
+		fmt.Println("eq", a.Equal(b), a.Equal(a), a.IsNegative())
+		show("sel1", x.Select(a, b, 1).Bytes())
+		show("sel0", x.Select(a, b, 0).Bytes())
+		c := new(field.Element).Set(a)
+		d := new(field.Element).Set(b)
+		c.Swap(d, int(r.next()&1))
+		show("swap", c.Bytes())
+		show("swap", d.Bytes())
+		sq := new(field.Element)
+		sq.Square(a)
+		rr := new(field.Element)
+		_, was := rr.SqrtRatio(sq, b)
+		show("sqrt", rr.Bytes())
+		fmt.Println("was", was)
+		_, was = rr.SqrtRatio(a, b)
+		show("sqrt", rr.Bytes())
+		fmt.Println("was", was)
+		// arguments aliasing the receiver
+		a.Multiply(a, a)
+		a.Add(a, b)
+		a.Subtract(b, a)
+		a.Invert(a)
+		show("alias", a.Bytes())
+	}
+}
+
+func scalar(r *rng) *edwards25519.Scalar {
+	s := edwards25519.NewScalar()
+	if _, err := s.SetUniformBytes(r.bytes(64)); err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func scalarOps(r *rng) {
+	fmt.Println("scalar")
+	for _, n := range []int{0, 31, 33, 63, 65} {
+		_, err1 := edwards25519.NewScalar().SetUniformBytes(make([]byte, n))
+		_, err2 := edwards25519.NewScalar().SetCanonicalBytes(make([]byte, n))
+		_, err3 := edwards25519.NewScalar().SetBytesWithClamping(make([]byte, n))
+		fmt.Println(n, err1, err2, err3)
+	}
+	nc := make([]byte, 32)
+	for i := range nc {
+		nc[i] = 0xff
+	}
+	_, err := edwards25519.NewScalar().SetCanonicalBytes(nc)
+	fmt.Println("noncanonical", err)
+	for i := 0; i < 60; i++ {
+		a, b, c := scalar(r), scalar(r), scalar(r)
+		x := edwards25519.NewScalar()
+		show("add", x.Add(a, b).Bytes())
+		show("sub", x.Subtract(a, b).Bytes())
+		show("neg", x.Negate(a).Bytes())
+		show("mul", x.Multiply(a, b).Bytes())
+		show("mad", x.MultiplyAdd(a, b, c).Bytes())
+		fmt.Println("eq", a.Equal(b), a.Equal(a))
+		cb := r.bytes(32)
+		cb[31] &= 0x0f
+		y := edwards25519.NewScalar()
+		if _, err := y.SetCanonicalBytes(cb); err != nil {
+			fmt.Println("canon", err)
+		} else {
+			show("canon", y.Bytes())
+		}
+		z := edwards25519.NewScalar()
+		if _, err := z.SetBytesWithClamping(r.bytes(32)); err != nil {
+			panic(err)
+		}
+		show("clamp", z.Bytes())
+		a.MultiplyAdd(a, a, a)
+		a.Add(a, a)
+		a.Multiply(a, b)
+		show("alias", a.Bytes())
+	}
+}
+
+func pointOps(r *rng) {
+	fmt.Println("point")
+	dalekScalar := edwards25519.NewScalar()
+	dalekScalar.SetCanonicalBytes([]byte{219, 106, 114, 9, 174, 249, 155, 89, 69, 203, 201, 93, 92, 116, 234, 187, 78, 115, 103, 172, 182, 98, 62, 103, 187, 136, 13, 100, 248, 110, 12, 4})
+	B := edwards25519.NewGeneratorPoint()
+	I := edwards25519.NewIdentityPoint()
+	show("B", B.Bytes())
+	show("I", I.Bytes())
+	p := edwards25519.NewIdentityPoint()
+	show("dalek sbm", p.ScalarBaseMult(dalekScalar).Bytes())
+	show("dalek sm", p.ScalarMult(dalekScalar, B).Bytes())
+	zero := edwards25519.NewScalar()
+	show("dalek vt", p.VarTimeDoubleScalarBaseMult(dalekScalar, B, zero).Bytes())
+	show("dalek vt", p.VarTimeDoubleScalarBaseMult(zero, B, dalekScalar).Bytes())
+	invalid := 0
+	for i := 0; i < 40; i++ {
+		q := edwards25519.NewIdentityPoint()
+		if _, err := q.SetBytes(r.bytes(32)); err != nil {
+			invalid++
+			fmt.Println("setbytes", err)
+			continue
+		}
+		show("q", q.Bytes())
+		a, b := scalar(r), scalar(r)
+		v := edwards25519.NewIdentityPoint()
+		show("add", v.Add(q, B).Bytes())
+		show("sub", v.Subtract(q, B).Bytes())
+		show("neg", v.Negate(q).Bytes())
+		show("dbl", v.Add(q, q).Bytes())
+		fmt.Println("eq", v.Equal(q), q.Equal(q))
+		show("sbm", v.ScalarBaseMult(a).Bytes())
+		show("sm", v.ScalarMult(a, q).Bytes())
+		show("vt", v.VarTimeDoubleScalarBaseMult(a, q, b).Bytes())
+		// a*q + b*B two ways
+		w1 := edwards25519.NewIdentityPoint().ScalarMult(a, q)
+		w2 := edwards25519.NewIdentityPoint().ScalarBaseMult(b)
+		w1.Add(w1, w2)
+		fmt.Println("vt eq", w1.Equal(v))
+		q.Add(q, q)
+		q.Subtract(q, B)
+		q.ScalarMult(a, q)
+		show("alias", q.Bytes())
+	}
+	fmt.Println("invalid", invalid)
+	if _, err := edwards25519.NewIdentityPoint().SetBytes(make([]byte, 31)); err != nil {
+		fmt.Println("short", err)
+	}
+	func() {
+		defer func() { fmt.Println("recovered", recover()) }()
+		var u edwards25519.Point
+		u.Bytes()
+	}()
+}
+
+func Main() {
+	r := &rng{88172645463325252}
+	fieldOps(r)
+	scalarOps(r)
+	pointOps(r)
+}
+`

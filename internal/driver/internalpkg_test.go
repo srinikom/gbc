@@ -69,10 +69,37 @@ func lowerProbe(dir, path string) (map[string][]byte, string) {
 func probeFiles(path string) map[string][]byte {
 	p := probes[path]
 	if p == nil {
-		return nil
+		dynProbesMu.Lock()
+		defer dynProbesMu.Unlock()
+		return dynProbes[path]
 	}
 	p.once.Do(func() { p.files, p.err = lowerProbe(probeDirs[path], path) })
 	return p.files
+}
+
+// dynProbes are test library packages lowered by a test itself
+// (registerProbe: the curve differential tests, M76).
+var (
+	dynProbesMu sync.Mutex
+	dynProbes   = map[string]map[string][]byte{}
+)
+
+// registerProbe lowers the Go package in dir as library package path
+// and serves it to the loader until the test ends.
+func registerProbe(t *testing.T, dir, path string) {
+	t.Helper()
+	files, errs := lowerProbe(dir, path)
+	if files == nil {
+		t.Fatalf("lowering %s:\n%s", path, errs)
+	}
+	dynProbesMu.Lock()
+	dynProbes[path] = files
+	dynProbesMu.Unlock()
+	t.Cleanup(func() {
+		dynProbesMu.Lock()
+		delete(dynProbes, path)
+		dynProbesMu.Unlock()
+	})
 }
 
 // needProbe fails the test if a test library package does not lower.

@@ -96,7 +96,10 @@ func main() {
 // the loops of ConstantTimeCompare and ConstantTimeCopy every
 // conditional jump tests registers that never held data loaded from
 // memory (lengths and counters only; a conservative check: a register
-// stays suspect once it held loaded data).
+// stays suspect once it held loaded data). M76 (0077 decision 5) adds
+// the curve code's selects and conditional moves (curveCTFuncs); the
+// panic check after a call and the stack protector's check read no
+// secret and are allowed everywhere.
 func TestConstantTimeNoBranches(t *testing.T) {
 	if _, err := exec.LookPath("objdump"); err != nil {
 		t.Skip("objdump unavailable")
@@ -138,23 +141,107 @@ func main() {
 		"std/crypto/internal/fips140/subtle/constant_time.o": {
 			"F_Pcrypto_internal_fips140_subtle__ConstantTimeCompare": true, "F_Pcrypto_internal_fips140_subtle__ConstantTimeCopy": true},
 	}
+	noBranches(t, work, funcs)
+
+	// the curve code (M76, 0077 decision 5), through a probe library
+	// package under crypto/ (the internal packages have no public API
+	// of their own yet)
+	pdir := filepath.Join(dir, "ctprobe")
+	if err := os.MkdirAll(pdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pdir, "ctprobe.go"), []byte(ctProbe), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registerProbe(t, pdir, "crypto/ctprobe")
+	res2 := driver.CompileSource("main.go", []byte("package main\n\nimport \"crypto/ctprobe\"\n\nfunc main() {\n\tctprobe.Main()\n}\n"))
+	if !res2.OK() {
+		t.Fatal(res2.Diags)
+	}
+	work2 := filepath.Join(dir, "work2")
+	if err := driver.BuildBinary(res2.Out, filepath.Join(dir, "prog2"), driver.BuildOptions{Opt: "-O2", Work: work2}); err != nil {
+		t.Fatal(err)
+	}
+	noBranches(t, work2, curveCTFuncs)
+}
+
+// curveCTFuncs are the curve code's constant-time functions (0077
+// decision 5): object -> function -> loop (length-only jumps allowed).
+var curveCTFuncs = map[string]map[string]bool{
+	"std/crypto/internal/fips140/edwards25519/field/fe.o": {
+		"M_Pcrypto_internal_fips140_edwards25519_field__Element__Select": false,
+		"M_Pcrypto_internal_fips140_edwards25519_field__Element__Swap":   false},
+	"std/crypto/internal/fips140/edwards25519/tables.o": {
+		"M_Pcrypto_internal_fips140_edwards25519__projLookupTable__SelectInto":   true,
+		"M_Pcrypto_internal_fips140_edwards25519__affineLookupTable__SelectInto": true},
+	// fiatScalarCmovznzU64 is static and inlined into its callers, the
+	// straight-line fiat functions
+	"std/crypto/internal/fips140/edwards25519/scalar_fiat.o": {
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarAdd":            false,
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarSub":            false,
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarOpp":            false,
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarMul":            false,
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarFromMontgomery": false,
+		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarToMontgomery":   false},
+}
+
+// ctProbe calls the curve code's constant-time functions.
+const ctProbe = `package ctprobe
+
+import (
+	"fmt"
+
+	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519/field"
+)
+
+func Main() {
+	a := new(field.Element).One()
+	b := new(field.Element).Zero()
+	c := new(field.Element)
+	c.Select(a, b, 1)
+	a.Swap(b, 1)
+	fmt.Println(c.Equal(b))
+	s := edwards25519.NewScalar()
+	s.SetUniformBytes(make([]byte, 64))
+	s.Add(s, s)
+	s.Subtract(s, s)
+	s.Negate(s)
+	s.Multiply(s, s)
+	fmt.Println(len(s.Bytes()))
+	p := edwards25519.NewGeneratorPoint()
+	q := edwards25519.NewIdentityPoint()
+	q.ScalarBaseMult(s)
+	q.ScalarMult(s, p)
+	fmt.Println(q.Equal(p))
+}
+`
+
+// noBranches checks the machine code of funcs (object -> function ->
+// loop) in the build directory work: no conditional jump at all, or in
+// a loop, conditional jumps only on registers that never held data
+// loaded from memory.
+func noBranches(t *testing.T, work string, funcs map[string]map[string]bool) {
+	t.Helper()
 	header := regexp.MustCompile(`^[0-9a-f]+ <([^>]+)>:$`)
 	insn := regexp.MustCompile(`^\s*[0-9a-f]+:\s+(\S+)\s*(.*)$`)
 	reg := regexp.MustCompile(`%([a-z0-9]+)`)
 	for obj, want := range funcs {
-		out, err := exec.Command("objdump", "-d", "--no-show-raw-insn", filepath.Join(work, filepath.FromSlash(obj))).Output()
+		out, err := exec.Command("objdump", "-dr", "--no-show-raw-insn", filepath.Join(work, filepath.FromSlash(obj))).Output()
 		if err != nil {
 			t.Fatalf("objdump %s: %v", obj, err)
 		}
 		seen := map[string]bool{}
 		fn := ""
 		var tainted map[string]bool
-		var lastFlags string // the last flag-setting instruction
+		var lastFlags string        // the last flag-setting instruction
+		var lastInsn string         // the last instruction
+		gsRegs := map[string]bool{} // registers holding gbc_curgs (the goroutine state)
 		for _, line := range strings.Split(string(out), "\n") {
 			if m := header.FindStringSubmatch(line); m != nil {
 				fn = strings.TrimSuffix(m[1], ".cold")
 				seen[fn] = true
-				tainted, lastFlags = map[string]bool{}, ""
+				tainted, lastFlags, lastInsn, gsRegs = map[string]bool{}, "", "", map[string]bool{}
 				continue
 			}
 			loop, ok := want[fn]
@@ -163,7 +250,24 @@ func main() {
 				continue
 			}
 			op, args := m[1], m[2]
+			if strings.HasPrefix(op, "R_X86_64_") {
+				// a relocation: the flag test of a call's panic check
+				// (cmpb $0x0,gbc_panicking_, or through the goroutine
+				// state gbc_curgs when the program has goroutines)
+				// reads no secret
+				if strings.HasPrefix(args, "gbc_panicking_") && strings.HasPrefix(lastFlags, "cmpb $0x0,0x0(%rip)") {
+					lastFlags = "panicking"
+				}
+				if strings.HasPrefix(args, "gbc_curgs") && strings.HasPrefix(lastInsn, "mov %fs:0x0,%") {
+					gsRegs[canonReg(strings.TrimPrefix(lastInsn, "mov %fs:0x0,%"))] = true
+				}
+				continue
+			}
+			lastInsn = op + " " + args
 			if strings.HasPrefix(op, "j") && op != "jmp" {
+				if lastFlags == "panicking" || strings.HasPrefix(lastFlags, "sub %fs:0x28,") {
+					continue // the panic check after a call; the stack protector's
+				}
 				if !loop {
 					t.Errorf("%s: conditional jump: %s", fn, strings.TrimSpace(line))
 					continue
@@ -183,6 +287,9 @@ func main() {
 			}
 			if strings.HasPrefix(op, "cmp") || strings.HasPrefix(op, "test") || op == "add" || op == "sub" || strings.HasPrefix(op, "xor") || strings.HasPrefix(op, "or") || strings.HasPrefix(op, "and") {
 				lastFlags = op + " " + args
+				if r := strings.TrimPrefix(args, "$0x0,(%"); op == "cmpb" && r != args && gsRegs[canonReg(strings.TrimSuffix(r, ")"))] {
+					lastFlags = "panicking" // the panicking flag, first in gbc_curgs
+				}
 			}
 			// the destination (AT&T: last operand) is tainted if any
 			// source is memory or tainted
@@ -191,6 +298,9 @@ func main() {
 				continue // no register destination (stores, jumps)
 			}
 			dst := canonReg(regs[len(regs)-1][1])
+			if !strings.HasPrefix(op, "cmp") && !strings.HasPrefix(op, "test") {
+				delete(gsRegs, dst)
+			}
 			src := strings.Contains(args, "(")
 			for _, r := range regs[:len(regs)-1] {
 				src = src || tainted[canonReg(r[1])]

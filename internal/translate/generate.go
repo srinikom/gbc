@@ -364,6 +364,11 @@ var stdBoxed = map[string]bool{
 	"math/big.Int":   true, // NewInt, new(big.Int) (M73)
 	"math/big.Rat":   true, // NewRat
 	"math/big.Float": true, // NewFloat, ParseFloat
+
+	// M76: new(field.Element), NewIdentityPoint, NewScalar
+	"crypto/internal/fips140/edwards25519/field.Element": true,
+	"crypto/internal/fips140/edwards25519.Point":         true,
+	"crypto/internal/fips140/edwards25519.Scalar":        true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -9,8 +9,16 @@ tasks:
       - "TestConstantTimeNoBranches extended to field.Element.Select and Swap, the SelectInto table lookups and fiatScalarCmovznzU64: PASS (and a deliberately branchy variant fails, as M72's negative check)"
       - "start-up cost of any table computed in its initializer measured and recorded (docs/performance.md)"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: stdlib/gosrc/crypto/internal/fips140/edwards25519{,/field} (Go 1.26.2 purego; every edit marked GBC (M76), listed in docs/limitations.md 'Curve internals' and design 0077 'Implementation notes') and crypto/internal/fips140/drbg (Read over sysrand); go run ./stdlib/lower: ok; go test ./stdlib/lower (TestLoweredCurrent): ok (228 s)"
+      - "TestStdDifferentialEdwards25519 (internal/driver/stdlib_godiff_curves_test.go, goDiffInternal: the probe lowered as library package crypto/edprobe vs the same probe built by Go over GOROOT's own edwards25519 and field sources): 1934 lines, 0 differences: PASS. Covers Element Add/Subtract/Negate/Multiply/Square/Mult32/Invert/Pow22523/Absolute/Equal/IsNegative/Select/Swap/SqrtRatio, SetBytes edge cases (0, 1, 2, 2^256-1, p) and length error, receiver aliasing; Scalar arithmetic, MultiplyAdd, canonical/uniform/clamped encodings and their errors; points: dalek vectors for ScalarBaseMult/ScalarMult/VarTimeDoubleScalarBaseMult, random encodings (valid and invalid), Add/Subtract/Negate/double/Equal, aliasing, the uninitialized-point panic"
+      - "TestConstantTimeNoBranches extended (curveCTFuncs through probe crypto/ctprobe): field Element.Select and Swap (no conditional jump), projLookupTable/affineLookupTable.SelectInto (loop: counter-only jumps), fiatScalarCmovznzU64 checked in its callers fiatScalarAdd/Sub/Opp/Mul/FromMontgomery/ToMontgomery (it is static and inlined): PASS. The panic check after calls and the stack protector are recognised as non-secret jumps. Negative check: a branchy Element.Select (if cond == 1 { *v = *a; return v }) made it fail ('conditional jump: je'); reverted"
+      - "tables: computed in initializers they cost ~18 ms start-up (19.2 ms vs 0.8 ms empty program, best of 200), so both are once[T] cells built on first use (basepoint_gbc.go): 0.98 ms vs 0.61 ms; recorded in docs/performance.md 'Edwards25519 base-point tables'"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialEdwards25519$': PASS"
+      - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (1123 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T2
     description: "crypto/ed25519 and crypto/internal/fips140/ed25519 (0077 decisions 6-7): GenerateKey, NewKeyFromSeed, Sign, Verify, VerifyWithOptions, Ed25519ph and Ed25519ctx, PrivateKey.Sign/Public/Seed/Equal, Options as SignerOpts; rand parameters //gbc:param rand=ref across crypto (Signer, MessageSigner, SignMessage); no fips140cache"
     deps: [T1]

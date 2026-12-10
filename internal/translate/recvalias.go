@@ -240,7 +240,9 @@ func (t *translator) cloneable(ty types.Type) bool {
 		case *types.Slice:
 			return ok(u.Elem())
 		case *types.Array:
-			return ok(u.Elem())
+			// a zero-length array holds no value (Go's incomparable
+			// [0]func() field, which GBC's library drops: M76)
+			return u.Len() == 0 || ok(u.Elem())
 		case *types.Pointer:
 			return t.isBox(ty) && ok(u.Elem())
 		case *types.Struct:

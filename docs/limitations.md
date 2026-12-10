@@ -621,6 +621,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   are left out (FIPS mode is never on) and the service indicator never
   reports approval. `crypto/internal/fips140/subtle`'s `xorBytes` is a
   byte loop (Go's generic code reinterprets words through `unsafe`).
+  Curve internals (M76, docs/design/0077-public-key-crypto.md; every
+  edit marked `GBC (M76)` in `stdlib/gosrc`):
+  `crypto/internal/fips140/edwards25519` and its `field` package are
+  Go 1.26.2's `purego` code with these differences: the `SetBytes`,
+  `SetCanonicalBytes`, `SetUniformBytes` and `SetBytesWithClamping`
+  methods return their receiver (unchanged) with the error where Go
+  returns nil; `Point` has no `incomparable` field (Go only forbids
+  `==` with it); `Bytes` returns a new 32-byte slice (Go's outlined
+  array, same result); calls whose receiver is also an argument after
+  an earlier call are split into two statements (same evaluation
+  order); package-level constants (`d`, `d2`, the identity and
+  generator points) are computed by initializer functions; the
+  base-point tables are built on first use in `once[T]` cells
+  (basepoint_gbc.go; Go: package-level structs behind a `sync.Once`).
+  `crypto/internal/fips140/drbg` only has `Read`, which reads
+  `crypto/internal/sysrand` (Go's behaviour with FIPS mode off; no
+  CTR_DRBG). Constant time: `field.Element.Select` and `Swap`, the
+  fiat scalar functions with their inlined `fiatScalarCmovznzU64` and
+  the lookup tables' `SelectInto` are checked by
+  `TestConstantTimeNoBranches`, with M72's limits.
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be
