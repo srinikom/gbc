@@ -404,7 +404,7 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 			// interface values (0072 decision 5)
 			seen[c.info.SyncMap] = true
 		}
-		if findKind(t, seen, Iface) != nil && !c.pkgObj.Std {
+		if findKind(t, seen, Iface) != nil && !c.pkgObj.Std && !(len(gs.spec.Values) == len(gs.vars) && c.concreteLit(gs.spec.Values[i])) {
 			c.errorf(v.Pos, diag.Send, "package-level variable %s of type %s holds interface values, whose dynamic types might not be safe to share between goroutines", v.Name, t)
 		}
 		return
@@ -458,6 +458,50 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 		}
 	}
 	c.errorf(e.Pos(), diag.Send, "package-level variable %s of interface type %s must be initialized from a concrete value (or errors.New/fmt.Errorf), so that it is known to be safe to share between goroutines", v.Name, t)
+}
+
+// concreteLit reports whether e is a slice, array or map literal whose
+// elements (and keys) are, recursively, such literals or values of
+// non-interface Sync types: 0081 decision 3 applies the rule for an
+// interface global ("initialized from a concrete value") to each element
+// (var Plan9 = []color.Color{color.RGBA{...}, ...}).
+func (c *checker) concreteLit(e ast.Expr) bool {
+	cl, ok := Unparen(e).(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	t := c.info.Types[cl].Type
+	if t == nil {
+		return false
+	}
+	switch Under(t).Kind {
+	case Slice, Array, Map:
+	default:
+		return false
+	}
+	elem := func(x ast.Expr) bool {
+		x = Unparen(x)
+		xt := c.info.Types[x].Type
+		if _, ok := x.(*ast.CompositeLit); ok && xt != nil {
+			switch Under(xt).Kind {
+			case Slice, Array, Map:
+				return c.concreteLit(x) // [][]color.Color{{...}}
+			}
+		}
+		return xt != nil && xt != TUNil && !IsIface(xt) && Sync(xt) && findKind(xt, map[*TypeName]bool{}, Iface) == nil
+	}
+	for _, el := range cl.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			if Under(t).Kind == Map && !elem(kv.Key) {
+				return false
+			}
+			el = kv.Value
+		}
+		if !elem(el) {
+			return false
+		}
+	}
+	return true
 }
 
 // sentinelOperand reports whether e, the %w operand of a package-level

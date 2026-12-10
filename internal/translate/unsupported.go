@@ -404,3 +404,27 @@ func exportedRecv(fn *types.Func) bool {
 	n, ok := rt.(*types.Named)
 	return ok && n.Obj().Exported()
 }
+
+// genStdUnsupported reports a use of a standard-library function marked
+// //gbc:unsupported in GBC's library (its lowered body panics): a call
+// or function value in translated code is an error naming the reason,
+// as for the program's own unsupported functions (M82 T1:
+// color.ModelFunc until static function parameters).
+func (t *translator) genStdUnsupported(id *ast.Ident) {
+	fn, ok := t.info.Uses[id].(*types.Func)
+	if !ok || fn.Pkg() == nil || t.local(fn.Pkg()) {
+		return
+	}
+	s := stdSigFor(qualifiedName(fn))
+	if s == nil || s.unsupported == "" {
+		return
+	}
+	name := fn.Pkg().Name() + "." + fn.Name()
+	if sel, ok := t.parent[id].(*ast.SelectorExpr); ok && sel.Sel == id {
+		if c, ok := t.parent[sel].(*ast.CallExpr); ok && c.Fun == ast.Expr(sel) {
+			t.errorf(c.Pos(), "call of %s, which is //gbc:unsupported: %s", name, strconv.Quote(s.unsupported))
+			return
+		}
+	}
+	t.errorf(id.Pos(), "%s is used as a function value, but it is //gbc:unsupported: %s", name, strconv.Quote(s.unsupported))
+}

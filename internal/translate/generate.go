@@ -74,6 +74,7 @@ func (t *translator) generate() []*rendered {
 		t.genCapRenames(f)
 		t.genDeclRefs(f)
 		t.genReflectMut(f)
+		t.genSubImages(f)
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:
@@ -118,8 +119,10 @@ func (t *translator) generate() []*rendered {
 			case *ast.Ident:
 				t.genUse(n)
 				t.genGlobalClone(n)
+				t.genStdUnsupported(n)
 			case *ast.TypeAssertExpr:
 				t.genAssert(n)
+				t.genAssertMut(n)
 			case *ast.AssignStmt:
 				t.genReslice(n)
 			}
@@ -402,6 +405,20 @@ var stdBoxed = map[string]bool{
 	"crypto/internal/fips140/nistec.P256Point":        true,
 	"crypto/internal/fips140/nistec.P384Point":        true,
 	"crypto/internal/fips140/nistec.P521Point":        true,
+	// M82 T1: image's New* constructors and SubImage hand out boxes
+	"image.RGBA":     true,
+	"image.RGBA64":   true,
+	"image.NRGBA":    true,
+	"image.NRGBA64":  true,
+	"image.Alpha":    true,
+	"image.Alpha16":  true,
+	"image.Gray":     true,
+	"image.Gray16":   true,
+	"image.CMYK":     true,
+	"image.Paletted": true,
+	"image.YCbCr":    true,
+	"image.NYCbCrA":  true,
+	"image.Uniform":  true,
 	// M76 T4: the ECDH curves and keys
 	"crypto/internal/fips140/ecdh.Curve":      true,
 	"crypto/internal/fips140/ecdh.PrivateKey": true,

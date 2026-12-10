@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -76,6 +77,7 @@ func stdSummary(path string) *Summary {
 				key := funcKey(d)
 				fs := FuncSummary{Key: key, Sig: funcSig(d)}
 				fs.Params, fs.Recv = declModes(d)
+				fs.Unsupported = unsupportedDoc(d)
 				var rdeps []string
 				fs.RecvResult, fs.RecvBorrow, rdeps = gbcRecvResult(d)
 				recvDeps[key] = rdeps
@@ -290,4 +292,20 @@ func sharedArcDoc(gd *ast.GenDecl, ts *ast.TypeSpec) bool {
 		}
 	}
 	return false
+}
+
+// unsupportedDoc is the reason of a //gbc:unsupported "reason" line in
+// fd's doc comment, or "".
+func unsupportedDoc(fd *ast.FuncDecl) string {
+	if fd.Doc == nil {
+		return ""
+	}
+	for _, c := range fd.Doc.List {
+		if rest, ok := strings.CutPrefix(c.Text, "//gbc:unsupported "); ok {
+			if r, err := strconv.Unquote(strings.TrimSpace(rest)); err == nil {
+				return r
+			}
+		}
+	}
+	return ""
 }

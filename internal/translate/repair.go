@@ -67,7 +67,14 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				continue // //gbc:move: the move stands, moving out is an error
 			}
 			e = t.outermostPlaceAt(pos)
-			if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" {
+			palette := false
+			if m := globalOutRe.FindStringSubmatch(d.msg); m != nil {
+				// a palette global (0081 decision 5): the place named
+				if g := t.matchPlace(pos, m[1]); g != nil && t.paletteGlobal(g) {
+					e, palette = g, true
+				}
+			}
+			if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" && !palette {
 				key := fmt.Sprintf("%d %s", pos, m[1])
 				if moveOuts[key] {
 					continue
@@ -219,7 +226,7 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			}
 			continue
 		}
-		if !t.exactClone(ty) {
+		if !t.exactClone(ty) && !t.paletteGlobal(e) {
 			ok, warn := t.cloneOK(e.Pos())
 			if !ok {
 				continue
@@ -446,6 +453,8 @@ var derefRe = regexp.MustCompile(`\(\*(\w+)\)`)
 
 var capMoveRe = regexp.MustCompile(`^cannot move captured variable (\S+) out of`)
 
+var globalOutRe = regexp.MustCompile(`^cannot move out of package-level variable (\S+?) `)
+
 var moveOutRe = regexp.MustCompile(`^cannot move out of (?:element |map entry |field )?(\S+?)(?:,| of | because|;|:|$)`)
 
 // placeMatches compares a source expression with a place name from a GBC
@@ -586,4 +595,27 @@ func (t *translator) resizeForm(se *ast.SliceExpr) bool {
 		return ok && tv.Value != nil && tv.Value.String() == "0"
 	}
 	return true
+}
+
+// paletteGlobal reports whether e names a package-level variable of
+// image/color or image/color/palette (the predefined models and colors,
+// Plan9, WebSafe): moving one is a copy (docs/design/0081-image.md
+// decisions 3 and 5: the models are empty structs; NewPaletted owns its
+// palette, and the read-only global is cloned where Go shares it).
+func (t *translator) paletteGlobal(e ast.Expr) bool {
+	var id *ast.Ident
+	x := unparen(e)
+	if c, ok := x.(*ast.CallExpr); ok && len(c.Args) == 1 && t.info.Types[c.Fun].IsType() {
+		x = unparen(c.Args[0]) // color.Palette(palette.Plan9)
+	}
+	switch x := x.(type) {
+	case *ast.SelectorExpr:
+		id = x.Sel
+	case *ast.Ident:
+		id = x
+	default:
+		return false
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	return v != nil && v.Pkg() != nil && (v.Pkg().Path() == "image/color/palette" || v.Pkg().Path() == "image/color") && v.Parent() == v.Pkg().Scope()
 }

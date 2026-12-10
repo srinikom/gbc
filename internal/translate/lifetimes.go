@@ -1338,6 +1338,7 @@ func genericBase(e ast.Expr) ast.Expr {
 // of borrowing structs.
 func (t *translator) genBorrowStructs(f *ast.File) {
 	if len(t.borrowStructs) == 0 {
+		t.genIfaceLifes(f) // //gbc:result borrows(x) on an interface result
 		return
 	}
 	t.upgradeMutCalls()

@@ -72,13 +72,17 @@ func TestStdSummaries(t *testing.T) {
 		g := got[k]
 		if g != nil {
 			// the oracle predates the receiver-result facts (M73 T2)
+			// and the //gbc:unsupported reasons (M82 T1)
 			c := *g
-			c.recvResult, c.recvBorrow = false, false
+			c.recvResult, c.recvBorrow, c.unsupported = false, false, ""
 			g = &c
 		}
 		if !reflect.DeepEqual(g, want[k]) {
 			t.Errorf("%s: %+v, want %+v", k, g, want[k])
 		}
+	}
+	if s := got["text/tabwriter.Writer.Init"]; s == nil || s.unsupported == "" {
+		t.Errorf("text/tabwriter.Writer.Init is //gbc:unsupported: %+v", s)
 	}
 	if s := got["text/scanner.Scanner.Init"]; s == nil || !s.recvResult || !s.recvBorrow {
 		t.Errorf("text/scanner.Scanner.Init returns its receiver: %+v", s)

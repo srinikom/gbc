@@ -420,3 +420,59 @@ no gate.
   instead of copy (an optimization; same results).
 * Parallel drawing into disjoint bands (a `split`-style API, Rust's
   `chunks_mut`) is left to a later design if a program needs it.
+
+## Implementation notes
+
+### T1 (2026-12-10): image, image/color, image/color/palette
+
+* Go 1.26.2's source in `stdlib/gosrc/image{,/color,/color/palette}`,
+  edits in each package comment. `SubImage` copies the tail Go would
+  share (`subPix`) and carries `//gbc:result borrows(p)`: the
+  translator now gives a function whose single result is a named
+  interface `I[_]` under that directive (`ifaceresults.go`), also in a
+  package without borrowing structs. `image.Owned` (GBC only,
+  `owned_gbc.go`) makes the independent copy of a sub-image.
+* The translator (`subimage.go`): `v := m.SubImage(r)` and
+  `s := m.SubImage(r).(*image.T)` (the sub-image spilled to a variable
+  of its own) get `v = nil` after the last statement of their block
+  that uses them or a variable derived from them, which ends the
+  borrow there (an `I[a]`'s destruction uses its loans; the copy has
+  no destructor, so dropping it early is unobservable); drawing into a
+  sub-image is the translate error of decision 1; `//gbc:clone` on a
+  statement wraps its SubImage calls in `image.Owned`; an interface
+  declaring `SubImage(image.Rectangle) image.Image` is a translate
+  error (no GBC image type implements it, so Go's subImager assertion
+  would fail silently). An owned interface variable asserted to a
+  pointer type whose result receives a `mut` method call is lent
+  mutably (`mut(x).(*T)`, `assertmut.go`). The image types are boxes
+  (`stdBoxed`).
+* Defaults taken under the human's delegation of 2026-12-10 (pending
+  review):
+  * `color.Color` and `color.Model` embed `cloneable` (0039; declared
+    in `color/iface_gbc.go`): `Palette.Convert`, `Paletted.At`,
+    `Uniform.At`/`Convert` and the `ColorModel` methods return copies,
+    which owned interface results need. Every color and model type
+    must be cloneable (stricter than Go; no unsafety). The translator
+    treats a `color.Color` copy as exact (the library's colors are
+    values; `Color` has only a read method), and moving a
+    package-level variable of `image/color` or `image/color/palette`
+    copies it (the predefined models are empty structs; the palettes
+    per decision 5).
+  * `Paletted.Set` takes its color owned, as the other image types'
+    `Set` (one mode for `draw.Image.Set`).
+  * Go's assignability between an unnamed and a defined type with
+    identical underlying types (0072 decision 7g for arrays, 0063 for
+    `*func`) covers slices (`[]color.Color` as `color.Palette`): the
+    slice moves.
+  * Decision 3's element-wise rule: a package-level slice, array or
+    map literal of interface element type is accepted when each
+    element (and key) is a value of a non-interface Sync type with no
+    interface inside, or such a literal.
+  * A use of a library function marked `//gbc:unsupported` is a
+    translate error at the use (`color.ModelFunc` until T4); it was a
+    run-time panic. This also applies to the library's other
+    unsupported functions (`tabwriter.Writer.Init`,
+    `httptrace.ContextClientTrace`, `godebugs.Lookup`,
+    `saferio.SliceCap`).
+* Not in T1: `format.go` (`Decode`, `DecodeConfig`, `RegisterFormat`,
+  `ErrFormat`) comes with T3.

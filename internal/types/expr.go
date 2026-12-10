@@ -1459,6 +1459,12 @@ func ownFnAssignable(from, to *Type) bool {
 		// tlog.Hash, 0072 decision 7g): Go's rule, the value is copied
 		return Identical(fu, tu)
 	}
+	if fu != nil && tu != nil && fu.Kind == Slice && tu.Kind == Slice {
+		// an owned unnamed slice to a defined slice type ([]color.Color
+		// as color.Palette, M82 T1, the rule of 0072 7g): Go's rule, the
+		// slice moves
+		return Identical(fu, tu)
+	}
 	return fu != nil && tu != nil && fu.Kind == OwnFn && tu.Kind == OwnFn && Identical(fu, tu)
 }
 

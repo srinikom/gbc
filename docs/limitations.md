@@ -1130,6 +1130,49 @@ items: [ROADMAP.md](../ROADMAP.md).
   4096-byte blocks as from Go's `bufio.Writer`, a Deflate entry's
   compressed bytes after each `Write` (Go: as its compressor makes
   them, the same bytes).
+* Images (M82, lowered from Go 1.26.2's source; edits in each package
+  comment; docs/design/0081-image.md). `image`, `image/color` and
+  `image/color/palette` (T1): a sub-image is an owned copy of the
+  pixels Go's would share (`SubImage` returns `image.Image[_]`, every
+  `At`, `Pix` byte, stride and length equal to Go's) that keeps its
+  parent shared-borrowed while it lives: writing the parent before
+  the sub-image's last use is a borrow error, storing a sub-image in a
+  field, slice, map or global is "cannot convert image.Image[_] to
+  image.Image" (decision 1 (A)). The translator ends a local
+  sub-image (or the one asserted in `s := m.SubImage(r).(*image.T)`)
+  after the last statement of its block that uses it or a value
+  derived from it; a sub-image used in a function literal, whose
+  address is taken, or whose last use leaves the block keeps the
+  borrow to the end of the block. Drawing into a sub-image (an
+  assertion to an interface with a `Set` method, such as
+  `draw.Image`, or a `Set`/`Pix` write through the asserted
+  `*image.T`) is a translate error naming the fix: draw into the
+  parent with the rectangle, or `//gbc:clone` on the statement, which
+  makes an independent copy (through the GBC-only `image.Owned`) that
+  may be stored and written but whose writes do not reach the parent
+  (Go's do). An interface declaring `SubImage(image.Rectangle)
+  image.Image` (Go's subImager idiom) is a translate error, since GBC's
+  image types (whose result borrows) do not implement it: assert to
+  the concrete type. `color.Color` and `color.Model` are
+  cloneable interfaces (0039): every color and model type must be
+  cloneable (no `Drop`), and a color copied where Go shares it
+  (`Palette.Convert`, `Paletted.At`, `Uniform.At`, a `Color` moved out
+  of a variable that is used again) is a copy, which differs from Go
+  only for a color type with pointer identity written through an
+  assertion. The predefined models (`RGBAModel`, ..., `CMYKModel`)
+  are values of empty struct types instead of `ModelFunc` values;
+  models and colors cannot be compared with `==` (GBC compares only
+  error interface values). `Paletted.ColorModel` returns a copy of the
+  palette and `Uniform.ColorModel` a new `Uniform` of the same color
+  (Go returns the palette and the receiver). `color.ModelFunc` is
+  `//gbc:unsupported` until static function parameters (T4): declare
+  a type with a `Convert` method. `NewPaletted` owns its palette;
+  passing `palette.Plan9`/`WebSafe` (or a predefined model) where an
+  owned value is needed copies it. `NewYCbCr`/`NewNYCbCrA` allocate
+  each plane separately (Go slices them from one allocation; no
+  program can tell, since Go caps each plane). A use of any library
+  function marked `//gbc:unsupported` is now a translate error at the
+  call (it was a panic at run time).
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
   with `==` (no pointer identity); the type's methods may change only
   `//gbc:guards`-guarded fields, atomics and channels, and its fields

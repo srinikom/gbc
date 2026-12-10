@@ -1289,6 +1289,12 @@ func (t *translator) exactClone(ty types.Type) bool {
 	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "context" && n.Obj().Name() == "Context" {
 		return true // a cloneable interface of handles: the same context (0035, 0039)
 	}
+	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "image/color" && n.Obj().Name() == "Color" {
+		// a cloneable interface of color values (M82, 0081 decision 3):
+		// the library's colors are values, and Color has only a read
+		// method
+		return true
+	}
 	switch u := ty.Underlying().(type) {
 	case *types.Basic:
 		return true

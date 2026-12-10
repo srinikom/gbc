@@ -97,7 +97,7 @@ func (t *translator) genIfaceLifes(f *ast.File) {
 			if field == nil {
 				return true
 			}
-			found := false
+			found := t.resultDirs[n] != nil
 			ast.Inspect(n.Body, func(x ast.Node) bool {
 				switch r := x.(type) {
 				case *ast.FuncLit:
