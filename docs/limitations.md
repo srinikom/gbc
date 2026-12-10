@@ -1226,7 +1226,15 @@ items: [ROADMAP.md](../ROADMAP.md).
   each plane separately (Go slices them from one allocation; no
   program can tell, since Go caps each plane). A use of any library
   function marked `//gbc:unsupported` is now a translate error at the
-  call (it was a panic at run time).
+  call (it was a panic at run time). `image/draw` (T2): `dst` is lent
+  mutably and `src`/`mask` shared, so drawing an image onto itself
+  (`draw.Draw(m, r, m, sp, op)`) is a borrow error whose advice is to
+  draw from a `//gbc:clone` sub-image (Go draws as if from a copy);
+  parallel drawing into one image from several goroutines is
+  rejected (draw each band into its own image, then `draw.Draw` them
+  together). Storing `image.Black`, `White`, `Transparent` or
+  `Opaque` (in a slice, a field) needs `//gbc:clone`. Go's copies
+  within one pixel slice are loops in GBC's `draw` (no `memmove`).
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
   with `==` (no pointer identity); the type's methods may change only
   `//gbc:guards`-guarded fields, atomics and channels, and its fields

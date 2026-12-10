@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 123 of Go's 176 public packages (118 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2501 of 3339 (75%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 43.
+* Packages: GBC provides 124 of Go's 176 public packages (119 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2509 of 3347 (75%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 42.
 
 ## Lowered packages
 
@@ -72,6 +72,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `image` | 178 / 181 | 98% | 20 / 20 | 1 |
 | `image/color` | 20 / 20 | 100% | 14 / 14 | 0 |
 | `image/color/palette` | 0 / 0 | – | 0 / 0 | 0 |
+| `image/draw` | 8 / 8 | 100% | 5 / 5 | 0 |
 | `io` | 15 / 44 | 34% | 12 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
@@ -165,7 +166,7 @@ Members of provided packages:
 
 ## Not provided
 
-43 packages:
+42 packages:
 
 * `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
@@ -173,7 +174,7 @@ Members of provided packages:
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
 * `html/template`
-* `image/draw`, `image/gif`, `image/jpeg`, `image/png`
+* `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
 * `net/rpc`, `net/rpc/jsonrpc`
 * `testing/cryptotest`, `testing/quick`, `testing/slogtest`

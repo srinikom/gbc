@@ -944,6 +944,7 @@ func (t *translator) genCall(call *ast.CallExpr) {
 	}
 	vs := t.variadicStart(call)
 	aliased := t.genRecvAlias(call, ms) // z.Add(z, x) (recvalias.go)
+	t.hoistAfterMutLend(call, ms, vs)
 	for i, a := range call.Args {
 		if i >= len(ms) || (vs >= 0 && i >= vs) {
 			break // variadic arguments: genVariadicCall
@@ -963,6 +964,87 @@ func (t *translator) genCall(call *ast.CallExpr) {
 			t.nilArg = t.nilableParam(call, i)
 			t.adaptArg(a, ms[i])
 			t.tparamArg, t.libValueArg, t.nilArg = false, false, false
+		}
+	}
+}
+
+// hoistAfterMutLend: an argument passed by value (a Copy value) that
+// reads a variable an earlier argument lends mutably,
+// draw.Draw(m, m.Bounds(), src, sp, op) or f(t, t.Get()), is evaluated
+// into a temporary before the call (M82 T2). Go evaluates it before the
+// call too, after the earlier argument, which here is a place whose
+// evaluation calls nothing (v, v.f, ds[i]: no side effect to reorder);
+// the temporary holds a copy, so the mutable
+// borrow no longer overlaps the read. A value that still borrows the
+// variable keeps GBC's error.
+func (t *translator) hoistAfterMutLend(call *ast.CallExpr, ms []mode, vs int) {
+	lent := map[*types.Var]bool{}
+	for i, a := range call.Args {
+		if i >= len(ms) || (vs >= 0 && i >= vs) {
+			break
+		}
+		x := unparen(a)
+		if ms[i] == mMut {
+			if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				x = unparen(u.X)
+			}
+			if v := t.placeRoot(x); v != nil {
+				lent[v] = true
+			}
+			continue
+		}
+		if ms[i] != mOwned || len(lent) == 0 || !isCopy(t.typeOf(a)) || t.stdPtr(t.typeOf(a)) {
+			continue
+		}
+		if _, ok := t.typeOf(a).Underlying().(*types.Pointer); ok {
+			continue
+		}
+		if tv, ok := t.info.Types[a]; ok && tv.Value != nil {
+			continue
+		}
+		reads := false
+		ast.Inspect(a, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := t.info.Uses[id].(*types.Var); ok && lent[v] {
+					reads = true
+				}
+			}
+			return !reads
+		})
+		if reads {
+			t.hoist(a)
+		}
+	}
+}
+
+// placeRoot is the variable at the root of place x (v, v.f, v[i], *v,
+// ds[di].f) when evaluating x calls nothing, else nil.
+func (t *translator) placeRoot(x ast.Expr) *types.Var {
+	calls := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		if _, ok := n.(*ast.CallExpr); ok {
+			calls = true
+		}
+		return !calls
+	})
+	if calls {
+		return nil
+	}
+	for {
+		switch e := unparen(x).(type) {
+		case *ast.Ident:
+			return t.varOf(e)
+		case *ast.SelectorExpr:
+			if s := t.info.Selections[e]; s == nil || s.Kind() != types.FieldVal {
+				return nil
+			}
+			x = e.X
+		case *ast.IndexExpr:
+			x = e.X
+		case *ast.StarExpr:
+			x = e.X
+		default:
+			return nil
 		}
 	}
 }

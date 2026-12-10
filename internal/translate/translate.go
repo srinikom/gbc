@@ -1021,6 +1021,8 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			adv, f := t.shareAdvice(t.typeOf(e), t.fset.Position(pos), t.fset.Position(pos))
 			msg, fix = msg+"; "+adv, f
 		}
+	} else if a := t.selfLendAdvice(pos, d.msg); a != "" {
+		msg += "; " + a
 	} else if strings.Contains(d.msg, "as mutable more than once") && t.sliceExprAt(pos) != nil {
 		msg += "; two mutable sub-slices of one slice: define them as adjacent halves in one statement (lo, hi := s[:i], s[i:]), which becomes split"
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
@@ -1071,6 +1073,60 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 		}
 	}
 	return Diag{Pos: t.fset.Position(pos), Msg: msg, Fix: fix, Cause: d.cat}
+}
+
+// selfLendAdvice: GBC's "cannot borrow *m as shared because it is also
+// borrowed as mutable" at an argument of a call that lends the same
+// variable mutably in another argument, draw.Draw(m, r, m, sp, op)
+// (docs/design/0081-image.md decision 2): Go's draw handles an image
+// drawn onto itself as if from a copy, so the advice is to draw from
+// one. "" when the error is not of that shape.
+func (t *translator) selfLendAdvice(pos token.Pos, msg string) string {
+	if !strings.Contains(msg, "as shared because it is also borrowed as mutable") {
+		return ""
+	}
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return ""
+	}
+	var call *ast.CallExpr
+	ast.Inspect(t.files[fi], func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || pos >= n.End() {
+			return n == nil
+		}
+		if c, ok := n.(*ast.CallExpr); ok && pos > c.Lparen {
+			call = c
+		}
+		return true
+	})
+	if call == nil {
+		return ""
+	}
+	ms := t.argModes(call)
+	var lent *types.Var
+	var shared ast.Expr
+	for i, a := range call.Args {
+		x := unparen(a)
+		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.AND {
+			x = unparen(u.X)
+		}
+		if i < len(ms) && ms[i] == mMut {
+			if v := t.varOf(x); v != nil {
+				lent = v
+			}
+		}
+		if a.Pos() <= pos && pos < a.End() {
+			shared = x
+		}
+	}
+	if lent == nil || shared == nil || t.varOf(shared) != lent {
+		return ""
+	}
+	n := lent.Name()
+	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "image/draw" {
+		return fmt.Sprintf("%s is lent mutably and shared in one call (Go draws an image onto itself as if from a copy): draw from a copy (//gbc:clone above src := %s.SubImage(%s.Bounds()), then pass src)", n, n, n)
+	}
+	return fmt.Sprintf("%s is lent mutably and shared in one call: pass a copy as the shared argument", n)
 }
 
 // shareAdvice explains a move of a value of type ty and suggests the

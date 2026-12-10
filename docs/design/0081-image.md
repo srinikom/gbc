@@ -476,3 +476,43 @@ no gate.
     `saferio.SliceCap`).
 * Not in T1: `format.go` (`Decode`, `DecodeConfig`, `RegisterFormat`,
   `ErrFormat`) comes with T3.
+
+### T2 (2026-12-10): image/internal/imageutil and image/draw
+
+* Go 1.26.2's source in `stdlib/gosrc/image/internal/imageutil` (one
+  edit: 2-index slices for the 3-index ones) and
+  `stdlib/gosrc/image/draw` (edits in its package comment). `Draw`,
+  `DrawMask` and the `Drawer`s lend `dst` mutably and `src`, `mask`
+  shared; `processBackward` and `drawRGBA`'s overlap test are false
+  (the same image as `dst` and `src` is the checker's error, so Go's
+  backward copy is unreachable). `DrawMask` lends `mask`
+  (`//gbc:param mask=ref`): GBC passes Go's nil mask to the
+  `ref[image.Image]` as it is and compares it with `(*mask) == nil`
+  (0028), and `drawMask` carries Go's `mask != nil`
+  as a flag; `Draw` passes `src` for the absent mask with the flag
+  false. Go's copies within one pixel slice, the four element
+  pointers of `drawFillOver` and the `pxRGBA` closures over a
+  type-switched `src` are loops, indexing and a function.
+* The translator:
+  * a by-value Copy argument that reads a variable an earlier
+    argument of the call lends mutably is evaluated into a temporary
+    before the call: `draw.Draw(m, m.Bounds(), src, sp, op)`,
+    `f(c, c.Get())` (`hoistAfterMutLend`; Go evaluates it before the
+    call too, and the earlier argument is a place whose evaluation
+    calls nothing (`m`, `ds[i]`, `s.img`), so no call is reordered). An argument that still borrows the variable keeps
+    GBC's error.
+  * The variable of a type switch case with an interface type is the
+    borrow GBC binds (`ref[J]`/`mut[J]`, 0005) and is passed on as it
+    is (`case image.RGBA64Image: f(src0)` was `f(&src0)`, "references
+    to references are not supported").
+  * The checker's "cannot borrow *m as shared because it is also
+    borrowed as mutable" at an argument of a call that lends the same
+    variable mutably gets advice; for `image/draw` (decision 2): "draw
+    from a copy (//gbc:clone above src := m.SubImage(m.Bounds()), then
+    pass src)". (Go-source errors are one message, so the advice
+    decision 2 calls a note is the message's suffix.)
+* Default taken under the human's delegation of 2026-12-10 (pending
+  review): none beyond decision 2. `image.Black`, `White`,
+  `Transparent` and `Opaque` (`*Uniform` boxes) are not copied
+  implicitly as the color globals are: storing one needs
+  `//gbc:clone` (passing one to `draw` lends it).

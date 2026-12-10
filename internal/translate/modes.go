@@ -1525,7 +1525,7 @@ func (t *translator) planAssertOK(as *ast.AssignStmt) {
 }
 
 // planTypeSwitch makes the variable of switch v := x.(type) in a case
-// with one type (not an interface or a pointer) a borrowed variable:
+// with one type (not a pointer) a borrowed variable:
 // GBC binds it as ref[T]/mut[T] (0005), so a Copy value is read through
 // it (*v) and a slice is ranged as *v (genUse), as Go's copy would be.
 // A case whose variable is assigned, or a Copy one mutated, keeps Go's
@@ -1537,7 +1537,21 @@ func (t *translator) planTypeSwitch(ts *ast.TypeSwitchStmt) {
 			continue
 		}
 		v, _ := t.info.Implicits[cc].(*types.Var)
-		if v == nil || isIfaceType(v.Type()) {
+		if v == nil {
+			continue
+		}
+		if isIfaceType(v.Type()) {
+			// case image.RGBA64Image: GBC binds an interface reference
+			// (ref[J]/mut[J], 0005) as for a borrowed interface
+			// parameter, so it is passed on as it is, not borrowed again
+			// (M82 T2: draw's src0 lent to an interface parameter)
+			if e := t.effects(v); e&effReassign == 0 {
+				if e&effMut != 0 {
+					t.borrowed[v] = mMut
+				} else {
+					t.borrowed[v] = mRef
+				}
+			}
 			continue
 		}
 		if _, ptr := v.Type().Underlying().(*types.Pointer); ptr {

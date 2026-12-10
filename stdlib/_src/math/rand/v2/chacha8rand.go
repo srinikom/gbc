@@ -68,7 +68,8 @@ func (s mut[chachaState]) refill() {
 		s.seed[3] = s.buf[len(s.buf)-reseed+3]
 		s.c = 0
 	}
-	block(&s.seed, mut(s.buf), s.c)
+	_t1 := s.c
+	block(&s.seed, mut(s.buf), _t1)
 	s.i = 0
 	s.n = uint32(len(s.buf))
 	if s.c == ctrMax-ctrInc {
