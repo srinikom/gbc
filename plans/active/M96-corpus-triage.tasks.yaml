@@ -9,7 +9,16 @@ tasks:
       - "every blocked:translate package has a specific cause class, not 'translate'"
       - "go-humanize's status after math/big (M73) recorded"
       - "no translator, checker or library change in the commit"
-    status: todo
+    status: done
+    owner: "agent (implementation session)"
+    since: "2026-12-09"
+    evidence:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem on main 4dc27029: ok (116 s); ecosystem/manifest.txt rewritten (only dustin/go-humanize and go-humanize/english changed: blocked:pkg:math/big -> blocked:translate, own and tests); then make ecosystem against the rewritten manifest: ok (95 s)"
+      - "docs/ecosystem.md 'M96 re-run (corpus triage, 2026-12-09)': before/after status table and a triage table of all 51 blocked packages (first error no directive fixes with file:line and message, cause class, owner): M94 23, M92 8, M97 8, M98 4, M80 1, M76 1, out of scope (unsafe) 1, no plan 5"
+      - "each of the 26 blocked:translate packages has a specific cause class (e.g. sync.Once, *big.Int globals holding a borrow, inferred //gbc:result rejected, type alias, make([]T, n) of a type parameter); x/sync/semaphore's directive suggestion checked by hand in a scratch copy (next error recorded)"
+      - "go-humanize after M73: math/big is found; both packages are now blocked:translate by bigbytes.go:16 (package variable BigKiByte cannot hold a borrow (type mut[big.Int])), owner M94"
+      - "the commit changes only ecosystem/manifest.txt, docs/ecosystem.md, this tasks file and progress/M96-corpus-triage.md (no translator, checker or library file)"
+      - "make check (gofmt, go vet ./..., roadmap check, go test -timeout 60m ./...) green at 4dc27029 before the change (driver 2251 s); after it (docs, manifest and plan files only): make fmt-check ok, go vet ./... ok, make roadmap then go run ./scripts/genroadmap -check ok, go test ./internal/gosrc -run 'TestEco' -count=1 ok"
   - id: T2
     description: "From T1's triage: a minimal Go repro (in progress/M96-corpus-triage.md or testdata/translate/fail when it is a stable rejection) for each borrowing-struct shape behind the M97 packages and for each translate cause no queued plan owns; the list of missing standard-library functions the corpus reaches; plan change requests in Progress re-scoping M94 (task list ordered by packages unblocked) and M97 (shapes), and naming causes that need a new plan."
     deps: [T1]

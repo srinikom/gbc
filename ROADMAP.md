@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M96-corpus-triage](plans/active/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data _(0/2 tasks done; approved 2026-12-09)_
+- [M96-corpus-triage](plans/active/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data _(1/2 tasks done; approved 2026-12-09)_
 
 ## Queued
 

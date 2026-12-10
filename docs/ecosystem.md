@@ -146,6 +146,128 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M96 re-run (corpus triage, 2026-12-09)
+
+Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,
+M95 and the fixes since the M91 re-run): `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc
+-run 'TestEcosystem$' -count=1 -v -update-ecosystem`, 57 packages in 28
+modules; `ecosystem/manifest.txt` rewritten from it, and `make
+ecosystem` passes against it. Measurement only: no compiler change.
+
+Only go-humanize changed:
+
+| Package | Before (2026-12-06) | After |
+|---|---|---|
+| `dustin/go-humanize` | `blocked:pkg:math/big`, tests `blocked:pkg:math/big` | `blocked:translate`, tests `blocked:translate` |
+| `dustin/go-humanize/english` | `blocked:pkg:math/big`, tests `blocked:pkg:math/big` | `blocked:translate`, tests `blocked:translate` |
+
+math/big (M73) is now found, but it does not unblock go-humanize: its
+20 package variables `BigKiByte = new(big.Int).Mul(...)` (and the
+`bigSIExp` map of them) hold the result of a `*big.Int` method, which
+GBC types as a borrow of the receiver (`mut[big.Int]`), and a global
+cannot hold a borrow (`bigbytes.go:16`). `english` imports go-humanize.
+
+Statuses, before and after:
+
+| Status | 2026-12-06 | 2026-12-09 |
+|---|---|---|
+| ok | 4 | 4 |
+| needs-hints | 2 | 2 |
+| blocked:translate | 24 | 26 |
+| blocked:reflect-setter | 8 | 8 |
+| blocked:borrowing-struct | 7 | 7 |
+| blocked:global-mutation | 3 | 3 |
+| blocked:pkg:math/big | 2 | 0 |
+| blocked:unsafe, stdlib:flag.Usage, pkg:database/sql/driver, pkg:crypto/ed25519, nil-value, named-func-type, append-copy | 1 each | 1 each |
+
+The run reports 1249 distinct error lines (file, line, message), 748
+outside tests (counted with `sort -u` over the `-v` output; M91's 928 and
+550 may have been counted differently). The growth is mostly math/big's
+packages now reaching translation (go-humanize: 61 errors per package).
+
+### Triage of every blocked package
+
+For each blocked package, the first error no directive fixes (the one
+its status comes from), a cause class, and the plan that owns it.
+"Later" names the next distinct causes behind it where they belong to
+another plan. Paths are relative to the module.
+
+| Package | First error (file:line) | Cause class | Owner |
+|---|---|---|---|
+| `google/uuid` | `node.go:12`: cannot tell what nodeMu protects: no variable is written while it is locked | package variables guarded by a mutex but written in callees (`setNodeInterface`), and read-modify-write of `nodeID`, `clockSeq`, `rander` | M98 |
+| `pkg/errors` | `go113.go:31`: errors.As with a target of interface type interface{} is not supported | `errors.As` forwarded with an `any` target (needs the target type at run time) | no plan |
+| `pmezard/go-difflib/difflib` | `difflib.go:109`: cannot use isJunk (type func(string) bool) as type *func(string) bool in struct literal | a func value stored in a nil-able func field (`IsJunk`); later: `&a == &m.a` pointer identity (0063, by design) | M94 |
+| `spf13/pflag` | `ipnet.go:38`: storing a net.IPNet value in an interface is not supported (pointer-receiver String) | value with a pointer-receiver `String` stored in an interface; later: `reflect.Value.Set` from another Value (M92) | M94 |
+| `BurntSushi/toml/internal/tag` | `add.go:33`: cannot use expression (type ref[map[string]any]) as type map[string]any in assignment | a type assertion on an owned call result (`Add(...).(map[string]any)`) yields a borrow; later: `time.Time` as `any`, `*time.Location` compared with nil | M94 |
+| `mitchellh/go-homedir` | `homedir.go:106`: cannot use &stdout (type ref[bytes.Buffer]) as io.Writer value | a borrowed `*bytes.Buffer` as `exec.Cmd.Stdout` (owned interface field) | M94 |
+| `julienschmidt/httprouter` | `path.go:120`: copy source (*s)[:w] (type string) is not a slice, array or view | `copy([]byte, string)`; later: `*node` children as shared pointers, `http.HandlerFunc`, `FileSystem`, `FileServer` (M99), `recover` in a named deferred function | M94 |
+| `Masterminds/semver/v3` | `constraints.go:208`: cannot use constraintTildeOrEqual (type func(*semver.Version, ...)) as type semver.cfunc in map literal | functions with pointer parameters do not match a defined function type; later: `database/sql/driver` (M80) | M94 |
+| `x/mod/internal/lazyregexp` | `lazyre.go:20`: sync.Once is not supported | `sync.Once`; then a mutating method value through a shared reference (`r.build`) | M94 |
+| `x/mod/module` | `internal/lazyregexp/lazyre.go:20`: sync.Once is not supported | `sync.Once` (through lazyregexp) | M94 |
+| `x/mod/sumdb` | `internal/lazyregexp/lazyre.go:20`: sync.Once is not supported | `sync.Once`; later: `sync.Map` (no plan), `&c.tileReader` as an owned interface, `crypto/ed25519` (M76) | M94 |
+| `x/mod/sumdb/dirhash` | `hash.go:76`: cannot use *os.File value as io.ReadCloser in return statement | `*os.File` as `io.ReadCloser`; later: owning closures capturing borrowed `dir`/`prefix`, `*zip.File` copied out of a range (borrowed pointers in a slice: needs a design) | M94 |
+| `x/mod/sumdb/storage` | `mem.go:35`: cannot use m (type ref[storage.Mem]) as type *storage.Mem in struct literal | a struct holding a pointer back to the receiver (`&memTx{m: m}`), a borrowing struct | M97 |
+| `x/mod/sumdb/tlog` | `tlog.go:104`: cannot use sha256.Sum256(...) (type [32]uint8) as type tlog.Hash in return statement | assignability of an unnamed array to a defined array type; later: `view[Hash]` assigned to `[]Hash` | M94 |
+| `dustin/go-humanize` | `bigbytes.go:16`: package-level variable BigKiByte cannot hold a borrow (type mut[big.Int]) | a global initialized from a `*big.Int` method whose result borrows its receiver | M94 |
+| `dustin/go-humanize/english` | `bigbytes.go:16` (go-humanize): same | same (imports go-humanize) | M94 |
+| `agnivade/levenshtein` | `levenshtein.go:65`: x is assigned a borrow (x[:lenS1+1], line 72) and an owned value | a variable that is either a new slice or a re-slice of one (owned or borrowed by path) | no plan |
+| `google/shlex` | `shlex.go:147`: cannot convert NewTokenizer(...) (type *shlex.Tokenizer) to type *shlex.Lexer | pointer conversion between defined struct types; later: `bufio.Reader` as a field (M97, from M93) | M94 |
+| `x/sync/errgroup` | `errgroup.go:32`: sync.Once is not supported | `sync.Once`; then `nil` as a channel value | M94 |
+| `x/sync/semaphore` | `semaphore.go:88`: s.mu is locked here and s.notifyWaiters would lock it again ...: mark notifyWaiters //gbc:locked mu | a directive suggestion the harness does not count as one (its pattern wants "add //gbc:"). With `//gbc:locked mu` added by hand, the next error is `semaphore.go:153`: s.waiters undefined (type ref[semaphore.Weighted] ...) inside the locked helper | M94 (the harness pattern: a maintenance fix) |
+| `x/sync/singleflight` | `singleflight.go:37`: Unwrap must return a field of its receiver | an `Unwrap` that returns a value computed from a field (`p.value.(error)`) | M94 |
+| `x/sync/syncmap` | `map.go:18`: type alias is not supported by GBC | a type alias (`type Map = sync.Map`), and `sync.Map` | no plan |
+| `samber/lo/internal/constraints` | `constraints.go:20`: undefined type: uintptr | `uintptr` in a constraint union; later: interfaces in unions, a type alias | no plan |
+| `samber/lo/parallel` | `slice.go:9`: make([]parallel.R, n) needs zero values but element type parallel.R has none | `make([]T, n)` of a type parameter (no zero value); copies of non-copyable `T` out of a slice | no plan |
+| `gorilla/mux` | `route.go:149`: //gbc:result r: r is also stored or reassigned in Name: it cannot be borrowed by the result | the translator infers `//gbc:result r` for a method that also stores its receiver in a map (`r.namedRoutes[name] = r`) and then rejects it; it is the only error reported for the package, so it hides the 42 errors the M91 run found in `mux.go` and `route.go` | M94 |
+| `bmatcuk/doublestar/v4` | `globwalk.go:118`: owning closure cannot capture g (type ref[doublestar.glob]) | a callback closure (`fs.WalkDir`) capturing a borrowed receiver; later: `fs.DirEntry` reference as an owned interface, `os.DirFS` (M99) | M94 |
+| `BurntSushi/toml` and 5 more (`cmd/toml-test-decoder`, `cmd/toml-test-encoder`, `cmd/tomlv`, `internal/toml-test`, `ossfuzz`) | `decode.go:364`: reflect.New's result is navigated and set | reflect build-then-store | M92 |
+| `mitchellh/mapstructure` | `decode_hooks.go:83`: settable and read-only reflect.Values declared together | reflect setter shapes (then build-then-store) | M92 |
+| `google/go-querystring/query` | `encode.go:193`: reflect.New outside reflect.Value.Set | reflect build-then-store | M92 |
+| `gopkg.in/yaml.v3` | `apic.go:110`: yaml_event_t borrows and cannot be stored in a slice or array | borrowing struct in a slice | M97 |
+| `russross/blackfriday/v2` | `block.go:200`: Node borrows and cannot be passed to or returned from a function | borrowing struct (`*Node` tree) passed to and returned from functions | M97 |
+| `cpuguy83/go-md2man/v2`, `.../md2man` | `md2man/roff.go:75`: Node borrows and cannot be captured by an owning closure | borrowing struct (blackfriday `*Node`) captured by a callback closure | M97 |
+| `x/mod/modfile`, `x/mod/zip` | `modfile/print.go:160`: Line borrows and cannot be stored in an interface | borrowing struct (`*Line`) stored in an interface (`Expr`) | M97 |
+| `google/btree` | `btree_generic.go:140`: BTreeG borrows and cannot be passed to or returned from a function | borrowing generic struct passed to and returned from functions | M97 |
+| `samber/lo`, `lo/internal/xtime`, `lo/it` | `internal/xtime/time.go:9`: package-level variable clock is modified after initialization | a package variable (`clock`) replaced after start-up (`SetClock`) | M98 |
+| `fatih/color` | `x/sys/unix/ioctl_unsigned.go:72` (via `go-isatty`): unix.IoctlGetTermios uses package unsafe | `unsafe.Pointer` in `golang.org/x/sys/unix` | out of scope (unsafe) |
+| `x/mod/gosumcheck` | `main.go:64`: flag.Usage is not provided by GBC's package flag | missing library variable `flag.Usage` | M94 |
+| `oklog/ulid/v2` | `ulid.go:19`: cannot find package "database/sql/driver" | missing package | M80 |
+| `x/mod/sumdb/note` | `note.go:178`: cannot find package "crypto/ed25519" | missing package | M76 |
+| `oklog/ulid/v2/cmd/ulid` | `main.go:33`: cannot use nil (untyped nil) as func(getopt.Option) bool value | `nil` passed for a func parameter | M94 |
+| `cenkalti/backoff/v4` | `retry.go:10`: reference types ... cannot be stored in a type definition | a generic defined function type (`OperationWithData[T any] func() (T, error)`); later: `sync.Once`, `defer close(c)`, `nil` channels | M94 |
+| `sergi/go-diff/diffmatchpatch` | `diff.go:852`: cannot append to a view: diffs[:pointer + 1] borrows a fixed window | appending to a re-slice of a slice the function also changes (needs a design) | M94 |
+
+Per owner (51 blocked packages):
+
+| Owner | Packages |
+|---|---|
+| M94 (translator gaps) | 23: difflib, pflag, toml/internal/tag, homedir, httprouter, semver, lazyregexp, x/mod module, sumdb, dirhash, tlog, go-humanize (2), shlex, errgroup, semaphore, singleflight, gorilla/mux, doublestar, gosumcheck, ulid/cmd/ulid, backoff, go-diff |
+| M92 (reflect build-then-store) | 8: toml (6), mapstructure, go-querystring |
+| M97 (borrowing-struct shapes) | 8: yaml.v3, blackfriday, go-md2man (2), modfile, zip, btree, sumdb/storage |
+| M98 (globals written after start-up) | 4: samber/lo (3), uuid |
+| M80 (database/sql) | 1: oklog/ulid |
+| M76 (crypto/TLS) | 1: sumdb/note |
+| out of scope (unsafe) | 1: fatih/color |
+| no plan | 5: pkg/errors, levenshtein, syncmap, lo/internal/constraints, lo/parallel |
+
+Inside M94, `sync.Once` is the first cause of 4 packages (lazyregexp,
+x/mod module, sumdb, errgroup; backoff reaches it later) and
+go-humanize's borrowing `*big.Int` globals of 2; every other M94 cause
+blocks one package first. M99 (os, net/http) owns no first cause, but
+appears later in httprouter (`http.HandlerFunc`, `FileSystem`,
+`FileServer`), doublestar (`os.DirFS`) and dirhash (`*os.File`).
+
+Causes with no plan:
+
+* `errors.As` with an `any` target (pkg/errors' forwarding `As`);
+* a variable that is owned on one path and a re-slice on another
+  (levenshtein; the same shape appears later in samber/lo/it `seq.go:688` and in golang.org/x/text `internal/language/parse.go:138`);
+* type aliases and `sync.Map` (syncmap; lo/internal/constraints also
+  has an alias);
+* `uintptr` and interfaces in constraint unions (lo/internal/constraints);
+* `make([]T, n)` of a type parameter without zero values (lo/parallel).
+
 ## M91 re-run (translator corpus gaps, round 3, 2026-12-06)
 
 M91 (0066) fixed the bugs collected from M64-M90 (T1-T6, T8-T10) and
