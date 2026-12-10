@@ -320,6 +320,19 @@ touch is behind a mutex or atomic (Send: 0010's `go` rule, checked).
   its connection at the end of its scope (Go leaks the connection until
   GC finalization, which never happens for `Rows`).
 
+* Implemented (M80 T6): `Tx` and `Rows` `awaitDone` goroutines each own
+  a handle of their state (`txAwaitDone`, `rowsAwaitDone`); Go's
+  `tx.cancel` and `rs.cancel` are channels closed by `Commit`/`Rollback`
+  and `Rows.close`; `closemu` of `Tx` and `Stmt` is a count of
+  operations in progress, as `Conn`'s. Defaults taken under the human's
+  delegation of 2026-12-10 (pending review): a `Tx` has no destructor
+  (one neither committed nor rolled back is rolled back when its
+  context is done, as in Go); a closed `Stmt` closes its driver
+  statements once its last running call or open `Rows` ends
+  (`Stmt.Close` does not wait); `Conn.Raw` is not provided (its
+  function would need a borrowed `any` parameter, which no rule gives a
+  function-typed argument). Listed in docs/limitations.md.
+
 ### 4. Driver interfaces — Decided (delegated, 2026-12-09)
 
 * Interface methods that implementations mutate through are

@@ -450,3 +450,275 @@ func main() {
 	fmt.Println("open after all:", db.Stats().InUse)
 }
 `
+
+// TestStdDifferentialSQLTx: database/sql's Stmt, Tx and contexts (M80
+// T6, part 3) over fakedb: a prepared statement reused from 4
+// goroutines with MaxOpenConns 2 and re-prepared on another connection
+// while a Conn holds one, Stmt.QueryRow and argument errors, a Tx with
+// Exec, Tx.Stmt of a DB statement, QueryRow, Prepare and Query, Commit,
+// ErrTxDone after it (Commit, Rollback, Exec, the Tx's statements
+// closed), Rollback, unsupported TxOptions, a Tx's Rows closed by
+// Commit (Rows.Err = context.Canceled), a Tx rolled back by its
+// canceled context, a context canceled during a query, before Next and
+// between rows, deadlines, and closed statements.
+func TestStdDifferentialSQLTx(t *testing.T) {
+	fakedb, err := os.ReadFile(filepath.Join(repoRoot(t), "stdlib", "gosrc", "database", "sql", "internal", "fakedb", "fakedb.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	goDiffModule(t, map[string]string{
+		"go.mod":           "module example.com/sqldiff\n\ngo 1.26\n",
+		"fakedb/fakedb.go": string(fakedb),
+		"main.go":          sqlTxDiffProg,
+	}, nil, nil)
+}
+
+const sqlTxDiffProg = `package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"example.com/sqldiff/fakedb"
+)
+
+func stats(label string, db *sql.DB) {
+	s := db.Stats()
+	fmt.Printf("%s: inuse=%d\n", label, s.InUse)
+}
+
+func count(db *sql.DB, label string) {
+	var n int
+	rows, err := db.Query("SELECT|people|name|")
+	if err != nil {
+		fmt.Println(label, "count error:", err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		n++
+	}
+	fmt.Println(label, "rows:", n, rows.Err())
+}
+
+func names(q *sql.Tx, label string) {
+	rows, err := q.Query("SELECT|people|name,age|")
+	if err != nil {
+		fmt.Println(label, "error:", err)
+		return
+	}
+	defer rows.Close()
+	var all []string
+	for rows.Next() {
+		var name string
+		var age int
+		if err := rows.Scan(&name, &age); err != nil {
+			fmt.Println(label, "scan:", err)
+			return
+		}
+		all = append(all, fmt.Sprint(name, "/", age))
+	}
+	sort.Strings(all)
+	fmt.Println(label, len(all), all[:3], rows.Err())
+}
+
+func main() {
+	sql.Register("fakedb", &fakedb.Driver{})
+	db, err := sql.Open("fakedb", "txdb")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(2)
+	_, err = db.Exec("WIPE")
+	fmt.Println("wipe:", err)
+	_, err = db.Exec("CREATE|people|name=string,age=int32")
+	fmt.Println("create:", err)
+
+	// a prepared statement reused from several goroutines
+	ins, err := db.Prepare("INSERT|people|name=?,age=?")
+	if err != nil {
+		fmt.Println("prepare:", err)
+		return
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	affected := int64(0)
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 5; i++ {
+				res, err := ins.Exec(fmt.Sprint("g", g, "-", i), g*10+i)
+				if err != nil {
+					fmt.Println("exec:", err)
+					return
+				}
+				n, _ := res.RowsAffected()
+				mu.Lock()
+				affected += n
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Println("affected:", affected)
+	count(db, "after goroutines")
+	stats("after goroutines", db)
+
+	// the statement re-prepared on another connection: a Conn holds one
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		fmt.Println("conn:", err)
+		return
+	}
+	_, err = ins.Exec("held", 99)
+	fmt.Println("exec while a Conn is held:", err)
+	_, err = conn.ExecContext(context.Background(), "INSERT|people|name=?,age=?", "onconn", 98)
+	fmt.Println("exec on conn:", err)
+	fmt.Println("conn close:", conn.Close())
+	count(db, "after conn")
+
+	sel, err := db.Prepare("SELECT|people|age|name=?")
+	if err != nil {
+		fmt.Println("prepare select:", err)
+		return
+	}
+	var age int
+	fmt.Println("stmt queryrow:", sel.QueryRow("g2-3").Scan(&age), age)
+	fmt.Println("stmt queryrow none:", sel.QueryRow("nobody").Scan(&age), age)
+	_, err = sel.Exec()
+	fmt.Println("stmt wrong args:", err)
+
+	// a transaction that commits
+	tx, err := db.Begin()
+	if err != nil {
+		fmt.Println("begin:", err)
+		return
+	}
+	_, err = tx.Exec("INSERT|people|name=?,age=?", "intx", 1)
+	fmt.Println("tx exec:", err)
+	txIns := tx.Stmt(ins)
+	_, err = txIns.Exec("txstmt", 2)
+	fmt.Println("tx stmt exec:", err)
+	err = tx.QueryRow("SELECT|people|age|name=?", "intx").Scan(&age)
+	fmt.Println("tx queryrow:", err, age)
+	p, err := tx.Prepare("SELECT|people|name|age=?")
+	if err != nil {
+		fmt.Println("tx prepare:", err)
+		return
+	}
+	var name string
+	fmt.Println("tx prepared:", p.QueryRow(2).Scan(&name), name)
+	names(tx, "tx names")
+	stats("in tx", db)
+	fmt.Println("commit:", tx.Commit())
+	fmt.Println("commit again:", tx.Commit(), errors.Is(tx.Commit(), sql.ErrTxDone))
+	fmt.Println("rollback after commit:", tx.Rollback())
+	_, err = tx.Exec("INSERT|people|name=?,age=?", "late", 3)
+	fmt.Println("exec after commit:", err)
+	_, err = txIns.Exec("late", 4)
+	fmt.Println("tx stmt after commit:", err)
+	fmt.Println("tx prepared after commit:", p.QueryRow(2).Scan(&name))
+	stats("after commit", db)
+	count(db, "after commit")
+
+	// a transaction that rolls back (fakedb writes at once)
+	tx, err = db.BeginTx(context.Background(), &sql.TxOptions{})
+	if err != nil {
+		fmt.Println("begin:", err)
+		return
+	}
+	_, err = tx.Exec("INSERT|people|name=?,age=?", "rolled", 5)
+	fmt.Println("tx2 exec:", err)
+	fmt.Println("rollback:", tx.Rollback())
+	fmt.Println("rollback again:", tx.Rollback())
+	fmt.Println("commit after rollback:", tx.Commit())
+	_, err = db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	fmt.Println("isolation:", err)
+	_, err = db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	fmt.Println("read only:", err)
+	stats("after rollback", db)
+
+	// rows of a tx still open at Commit
+	tx, _ = db.Begin()
+	rows, err := tx.Query("SELECT|people|name|")
+	fmt.Println("tx query:", err, rows.Next())
+	fmt.Println("commit with rows:", tx.Commit())
+	time.Sleep(50 * time.Millisecond)
+	fmt.Println("rows after commit:", rows.Next(), rows.Err())
+	rows.Close()
+	stats("after rows commit", db)
+
+	// a context cancelled before the tx ends rolls it back
+	ctx, cancel := context.WithCancel(context.Background())
+	tx, err = db.BeginTx(ctx, nil)
+	fmt.Println("begin ctx:", err)
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	fmt.Println("commit cancelled:", tx.Commit())
+	_, err = tx.Exec("INSERT|people|name=?,age=?", "x", 1)
+	fmt.Println("exec cancelled tx:", err)
+	stats("after cancelled tx", db)
+
+	// a context cancelled during a query
+	ctx, cancel = context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		cancel()
+	}()
+	_, err = db.QueryContext(ctx, "WAIT|2s|SELECT|people|name|")
+	fmt.Println("cancelled during query:", err)
+
+	// cancelled before Next
+	ctx, cancel = context.WithCancel(context.Background())
+	rows, err = db.QueryContext(ctx, "SELECT|people|name|")
+	fmt.Println("query:", err)
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	fmt.Println("next after cancel:", rows.Next(), rows.Err(), errors.Is(rows.Err(), context.Canceled))
+	fmt.Println("close:", rows.Close())
+
+	// cancelled between rows
+	ctx, cancel = context.WithCancel(context.Background())
+	rows, err = db.QueryContext(ctx, "SELECT|people|name|")
+	fmt.Println("query:", err)
+	n := 0
+	for rows.Next() {
+		n++
+		if n == 2 {
+			cancel()
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	fmt.Println("rows before cancel:", n, rows.Err())
+	rows.Close()
+
+	// a deadline
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Millisecond)
+	_, err = db.ExecContext(ctx, "WAIT|2s|INSERT|people|name=?,age=?", "slow", 1)
+	fmt.Println("deadline exec:", err, errors.Is(err, context.DeadlineExceeded))
+	cancel()
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Millisecond)
+	err = sel.QueryRowContext(ctx, "g1-1").Scan(&age)
+	fmt.Println("deadline not reached:", err, age)
+	cancel()
+	err = sel.QueryRowContext(ctx, "g1-1").Scan(&age)
+	fmt.Println("expired ctx:", err)
+	stats("after contexts", db)
+
+	// closed statements
+	fmt.Println("close stmt:", ins.Close(), ins.Close())
+	_, err = ins.Exec("closed", 1)
+	fmt.Println("exec closed stmt:", err)
+	fmt.Println("close select:", sel.Close(), p.Close())
+	count(db, "end")
+	stats("end", db)
+}
+`

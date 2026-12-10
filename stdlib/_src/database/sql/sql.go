@@ -18,14 +18,14 @@
 //
 // GBC (M80, docs/design/0076-database-sql.md): Go 1.26.2's source with
 // the edits marked GBC (M80), listed in docs/limitations.md. *DB and
-// *Conn are thread-safe shared handles (//gbc:shared arc, decision 8)
-// over their state (dbState, connState), which the package's own
-// handles reach: a method cannot clone the handle of its receiver, and
-// the Rows, Conns and goroutines of a DB each hold one. Connections are
-// arc handles (driverConn) without a pointer back to their DB (an arc
-// cycle): the code that releases one names the pool. Close is the
-// destructor of DB, Conn and Rows (//gbc:closer). Prepared statements
-// and transactions are M80 T6.
+// *Conn, *Stmt and *Tx are thread-safe shared handles (//gbc:shared
+// arc, decision 8) over their state (dbState, connState, stmtState,
+// txState), which the package's own handles reach: a method cannot
+// clone the handle of its receiver, and the Rows, Conns, Stmts and
+// goroutines of a DB each hold one. Connections are arc handles
+// (driverConn) without a pointer back to their DB (an arc cycle): the
+// code that releases one names the pool. Close is the destructor of DB,
+// Conn, Stmt and Rows (//gbc:closer). Handles are compared by id.
 package sql
 
 import (
@@ -521,10 +521,18 @@ type DB struct {
 	closed_ atomic.Bool // //gbc:closer: Close has run (an arc type: set through shared handles)
 }
 
+// lastID numbers DBs, connections and driver statements (GBC (M80):
+// handles are compared by id, not by ==).
+var lastID atomic.Uint64
+
+func newID() uint64 { return lastID.Add(1) }
+
 // dbState is Go's DB (GBC (M80)).
 //
 //gbc:shared arc
 type dbState struct {
+	id uint64 // GBC (M80): Tx.Stmt compares the statement's DB by id
+
 	// Total time waited for new connections.
 	waitDuration atomic.Int64
 
@@ -609,11 +617,14 @@ const (
 //
 //gbc:shared arc
 type driverConn struct {
+	id        uint64
 	createdAt time.Time
 
-	mu mutex[driverConnMuGuarded] //gbc:guards ci needReset closed finalClosed
+	mu mutex[driverConnMuGuarded] //gbc:guards ci needReset closed finalClosed openStmt onPut
 	// The connection session should be reset before use if true.
 	// ci.Close has been called
+	// the statements of DB Stmts prepared on it (Go: a set)
+	// closed when the connection is returned (Go: funcs)
 
 	// guarded by db.mu in Go
 	inUse      atomic.Bool
@@ -627,6 +638,8 @@ type driverConnMuGuarded struct {
 	needReset   bool
 	closed      bool
 	finalClosed bool
+	openStmt    []arc[driverStmt]
+	onPut       []arc[driverStmt]
 }
 
 type driverConnRmuGuarded struct {
@@ -635,7 +648,7 @@ type driverConnRmuGuarded struct {
 
 func newDriverConn(ci driver.Conn, inUse bool) arc[driverConn] {
 	now := nowFunc()
-	dc := arc(driverConn{createdAt: now, mu: mutex(driverConnMuGuarded{ci: ci}), rmu: mutex(driverConnRmuGuarded{returnedAt: now})})
+	dc := arc(driverConn{id: newID(), createdAt: now, mu: mutex(driverConnMuGuarded{ci: ci}), rmu: mutex(driverConnRmuGuarded{returnedAt: now})})
 	dc.inUse.Store(inUse)
 	return dc
 }
@@ -714,13 +727,59 @@ func (dc ref[driverConn]) markClosed() bool {
 	return true
 }
 
+// prepare prepares query on dc; a statement of a DB's Stmt (owned
+// false: Go's cg nil) is recorded in dc.openStmt, closed with dc (GBC
+// (M80): Go's prepareLocked, which runs with dc's lock held, takes it).
+func driverConn_prepare(dc arc[driverConn], ctx ref[context.Context], owned bool, query ref[string]) (arc[driverStmt], error) {
+	_g9 := dc.mu.Lock()
+	si, err := ctxDriverPrepare(ctx, mut(_g9.ci), query)
+	_g9.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	ds := newDriverStmt(clone(dc), si)
+	// No need to manage open statements if there is a single connection grabber.
+	if owned {
+		return ds, nil
+	}
+	_g10 := dc.mu.Lock()
+	_g10.openStmt = append(_g10.openStmt, clone(ds))
+	_g10.Unlock()
+	return ds, nil
+}
+
+// removeOpenStmt removes ds from dc.openStmt (GBC (M80): by id).
+func (dc ref[driverConn]) removeOpenStmt(ds arc[driverStmt]) {
+	_g11 := dc.mu.Lock()
+	_g11.openStmt = removeStmt(_g11.openStmt[:], ds.id)
+}
+
+// removeStmt returns s without the statement whose id is id.
+func removeStmt(s view[arc[driverStmt]], id uint64) []arc[driverStmt] {
+	out := make([]arc[driverStmt], 0, len(s))
+	for j := range s {
+		if s[j].id != id {
+			out = append(out, clone(s[j]))
+		}
+	}
+	return out
+}
+
+// takeOnPut returns the statements to close when dc is returned.
+func (dc ref[driverConn]) takeOnPut() []arc[driverStmt] {
+	_g12 := dc.mu.Lock()
+	//gbc:take
+	out := take(_g12.onPut)
+	return out
+}
+
 var errDupClose = errors.New("sql: duplicate driverConn close")
 
 // closeConn is Go's driverConn.Close.
 //
 // GBC (M80): a method of the pool, which dc does not point to; a
-// connection depends only on itself until prepared statements (M80 T6),
-// so its final close runs at once (Go's removeDep(dc, dc)).
+// connection depends only on itself, so its final close runs at once
+// (Go's removeDep(dc, dc)).
 func dbState_closeConn(db arc[dbState], dc arc[driverConn]) error {
 	if !dc.markClosed() {
 		return errDupClose
@@ -732,16 +791,31 @@ func dbState_closeConn(db arc[dbState], dc arc[driverConn]) error {
 // finalClose is Go's driverConn.finalClose.
 func dbState_finalClose(db arc[dbState], dc arc[driverConn]) error {
 	var err error
-	_g9 := dc.mu.Lock()
-	_g9.finalClosed = true
-	err = _g9.ci.Close()
-	_g9.ci = nil
-	_g9.Unlock()
+	_g13 := dc.mu.Lock()
+	//gbc:take
+	openStmt := take(_g13.openStmt)
+	//gbc:take
+	onPut := take(_g13.onPut)
+	_g13.Unlock()
+	for _i := range openStmt {
+		ds := &openStmt[_i]
+		ds.Close()
+	}
+	for _i2 := range onPut {
+		ds := &onPut[_i2]
+		ds.Close()
+	}
 
-	_g27 := db.mu.Lock()
-	_g27.numOpen--
-	db.maybeOpenNewConnections(mut(*_g27))
-	_g27.Unlock()
+	_g14 := dc.mu.Lock()
+	_g14.finalClosed = true
+	err = _g14.ci.Close()
+	_g14.ci = nil
+	_g14.Unlock()
+
+	_g37 := db.mu.Lock()
+	_g37.numOpen--
+	db.maybeOpenNewConnections(mut(*_g37))
+	_g37.Unlock()
 	dbState_runPending(clone(db))
 
 	db.numClosed.Add(1)
@@ -757,6 +831,7 @@ func dbState_finalClose(db arc[dbState], dc arc[driverConn]) error {
 //
 //gbc:shared arc
 type driverStmt struct {
+	id uint64
 	dc arc[driverConn]
 	mu mutex[driverStmtMuGuarded] //gbc:guards si closed closeErr
 	// return value of previous Close call
@@ -768,17 +843,21 @@ type driverStmtMuGuarded struct {
 	closeErr error
 }
 
+func newDriverStmt(dc arc[driverConn], si driver.Stmt) arc[driverStmt] {
+	return arc(driverStmt{id: newID(), dc: dc, mu: mutex(driverStmtMuGuarded{si: si})})
+}
+
 // Close ensures driver.Stmt is only closed once and always returns the same
 // result.
 func (ds ref[driverStmt]) Close() error {
-	_g10 := ds.dc.mu.Lock()
-	_g49 := ds.mu.Lock()
-	if _g49.closed {
-		return cloneErr(&_g49.closeErr)
+	_g15 := ds.dc.mu.Lock()
+	_g59 := ds.mu.Lock()
+	if _g59.closed {
+		return cloneErr(&_g59.closeErr)
 	}
-	_g49.closed = true
-	_g49.closeErr = _g49.si.Close()
-	return cloneErr(&_g49.closeErr)
+	_g59.closed = true
+	_g59.closeErr = _g59.si.Close()
+	return cloneErr(&_g59.closeErr)
 }
 
 // cloneErr returns err again (GBC (M80): Go returns the same error
@@ -792,6 +871,12 @@ func cloneErr(err ref[error]) error {
 		return nil
 	case errors.Is(err, &driver.ErrBadConn):
 		return driver.ErrBadConn
+	case errors.Is(err, &context.Canceled):
+		return context.Canceled
+	case errors.Is(err, &context.DeadlineExceeded):
+		return context.DeadlineExceeded
+	case errors.Is(err, &ErrTxDone):
+		return ErrTxDone
 	}
 	return errors.New(err.Error())
 }
@@ -837,7 +922,7 @@ func (t ref[dsnConnector] /*gbc:value*/) Driver() driver.Driver {
 //
 // GBC (M80): no opener goroutine is started (0076 decision 3).
 func OpenDB(c driver.Connector) arc[DB] {
-	return arc(DB{s: arc(dbState{cmu: rwmutex(dbStateCmuGuarded{connector: c})})})
+	return arc(DB{s: arc(dbState{id: newID(), cmu: rwmutex(dbStateCmuGuarded{connector: c})})})
 }
 
 // Open opens a database specified by its database driver name and a
@@ -879,11 +964,11 @@ func Open(driverName ref[string], dataSourceName ref[string]) (arc[DB], error) {
 
 func (db ref[dbState]) pingDC(ctx ref[context.Context], dc arc[driverConn], rel ref[releaser]) error {
 	var err error
-	_g11 := dc.mu.Lock()
-	if pinger, ok := _g11.ci.(driver.Pinger); ok {
+	_g16 := dc.mu.Lock()
+	if pinger, ok := _g16.ci.(driver.Pinger); ok {
 		err = pinger.Ping(ctx)
 	}
-	_g11.Unlock()
+	_g16.Unlock()
 	rel.release(dc, &err)
 	return err
 }
@@ -960,37 +1045,37 @@ func (db mut[DB]) Drop() {
 }
 
 func dbState_close(db arc[dbState]) error {
-	_g28 := db.mu.Lock()
-	if _g28.closed { // Make DB.Close idempotent
-		_g28.Unlock()
+	_g38 := db.mu.Lock()
+	if _g38.closed { // Make DB.Close idempotent
+		_g38.Unlock()
 		return nil
 	}
-	if _g28.cleanerCh != nil {
-		close(_g28.cleanerCh)
+	if _g38.cleanerCh != nil {
+		close(_g38.cleanerCh)
 	}
 	var err error
 	var closing []arc[driverConn]
-	for _i := range _g28.freeConn {
-		dc := clone(_g28.freeConn[_i])
+	for _i3 := range _g38.freeConn {
+		dc := clone(_g38.freeConn[_i3])
 		if dc.markClosed() {
 			closing = append(closing, dc)
 		}
 	}
-	_g28.freeConn = nil
-	_g28.closed = true
-	_g28.connRequests.CloseAndRemoveAll()
-	_g28.Unlock()
-	for _i2 := range closing {
-		dc := clone(closing[_i2])
+	_g38.freeConn = nil
+	_g38.closed = true
+	_g38.connRequests.CloseAndRemoveAll()
+	_g38.Unlock()
+	for _i4 := range closing {
+		dc := clone(closing[_i4])
 		dc.dbmuClosed.Store(true)
 		err1 := dbState_finalClose(clone(db), dc)
 		if err1 != nil {
 			err = err1
 		}
 	}
-	_g52 := db.cmu.Lock()
-	err1 := closeConnector(mut(_g52.connector))
-	_g52.Unlock()
+	_g62 := db.cmu.Lock()
+	err1 := closeConnector(mut(_g62.connector))
+	_g62.Unlock()
 	if err1 != nil {
 		err = err1
 	}
@@ -1011,8 +1096,8 @@ func closeConnector(c mut[driver.Connector]) error {
 const defaultMaxIdleConns = 2
 
 //gbc:locked mu
-func (db ref[dbState]) maxIdleConnsLocked(_g43 ref[dbStateMuGuarded]) int {
-	n := _g43.maxIdleCount
+func (db ref[dbState]) maxIdleConnsLocked(_g53 ref[dbStateMuGuarded]) int {
+	n := _g53.maxIdleCount
 	switch {
 	case n == 0:
 		// TODO(bradfitz): ask driver, if supported, for its default preference
@@ -1025,14 +1110,14 @@ func (db ref[dbState]) maxIdleConnsLocked(_g43 ref[dbStateMuGuarded]) int {
 }
 
 //gbc:locked mu
-func (db ref[dbState]) shortestIdleTimeLocked(_g44 ref[dbStateMuGuarded]) time.Duration {
-	if _g44.maxIdleTime <= 0 {
-		return _g44.maxLifetime
+func (db ref[dbState]) shortestIdleTimeLocked(_g54 ref[dbStateMuGuarded]) time.Duration {
+	if _g54.maxIdleTime <= 0 {
+		return _g54.maxLifetime
 	}
-	if _g44.maxLifetime <= 0 {
-		return _g44.maxIdleTime
+	if _g54.maxLifetime <= 0 {
+		return _g54.maxIdleTime
 	}
-	return min(_g44.maxIdleTime, _g44.maxLifetime)
+	return min(_g54.maxIdleTime, _g54.maxLifetime)
 }
 
 // SetMaxIdleConns sets the maximum number of connections in the idle
@@ -1050,33 +1135,33 @@ func (db ref[DB]) SetMaxIdleConns(n int) {
 }
 
 func dbState_SetMaxIdleConns(db arc[dbState], n int) {
-	_g29 := db.mu.Lock()
+	_g39 := db.mu.Lock()
 	if n > 0 {
-		_g29.maxIdleCount = n
+		_g39.maxIdleCount = n
 	} else {
 		// No idle connections.
-		_g29.maxIdleCount = -1
+		_g39.maxIdleCount = -1
 	}
 	// Make sure maxIdle doesn't exceed maxOpen
-	if _g29.maxOpen > 0 && db.maxIdleConnsLocked(&*_g29) > _g29.maxOpen {
-		_g29.maxIdleCount = _g29.maxOpen
+	if _g39.maxOpen > 0 && db.maxIdleConnsLocked(&*_g39) > _g39.maxOpen {
+		_g39.maxIdleCount = _g39.maxOpen
 	}
 	var closing []arc[driverConn]
-	idleCount := len(_g29.freeConn)
-	maxIdle := db.maxIdleConnsLocked(&*_g29)
+	idleCount := len(_g39.freeConn)
+	maxIdle := db.maxIdleConnsLocked(&*_g39)
 	if idleCount > maxIdle {
 		// GBC (M80): the handles move out of the tail of freeConn
-		for len(_g29.freeConn) > maxIdle {
-			last := len(_g29.freeConn) - 1
-			closing = append(closing, clone(_g29.freeConn[last]))
-			_g29.freeConn = removeConn(_g29.freeConn[:], last)
+		for len(_g39.freeConn) > maxIdle {
+			last := len(_g39.freeConn) - 1
+			closing = append(closing, clone(_g39.freeConn[last]))
+			_g39.freeConn = removeConn(_g39.freeConn[:], last)
 		}
 		slices.Reverse(mut(closing[:]))
 	}
-	_g29.maxIdleClosed += int64(len(closing))
-	_g29.Unlock()
-	for _i3 := range closing {
-		c := clone(closing[_i3])
+	_g39.maxIdleClosed += int64(len(closing))
+	_g39.Unlock()
+	for _i5 := range closing {
+		c := clone(closing[_i5])
 		dbState_closeConn(clone(db), c)
 	}
 }
@@ -1094,13 +1179,13 @@ func (db ref[DB]) SetMaxOpenConns(n int) {
 }
 
 func dbState_SetMaxOpenConns(db arc[dbState], n int) {
-	_g30 := db.mu.Lock()
-	_g30.maxOpen = n
+	_g40 := db.mu.Lock()
+	_g40.maxOpen = n
 	if n < 0 {
-		_g30.maxOpen = 0
+		_g40.maxOpen = 0
 	}
-	syncMaxIdle := _g30.maxOpen > 0 && db.maxIdleConnsLocked(&*_g30) > _g30.maxOpen
-	_g30.Unlock()
+	syncMaxIdle := _g40.maxOpen > 0 && db.maxIdleConnsLocked(&*_g40) > _g40.maxOpen
+	_g40.Unlock()
 	if syncMaxIdle {
 		dbState_SetMaxIdleConns(db, n)
 	}
@@ -1119,17 +1204,17 @@ func dbState_SetConnMaxLifetime(db arc[dbState], d time.Duration) {
 	if d < 0 {
 		d = 0
 	}
-	_g31 := db.mu.Lock()
+	_g41 := db.mu.Lock()
 	// Wake cleaner up when lifetime is shortened.
-	if d > 0 && d < db.shortestIdleTimeLocked(&*_g31) && _g31.cleanerCh != nil {
+	if d > 0 && d < db.shortestIdleTimeLocked(&*_g41) && _g41.cleanerCh != nil {
 		select {
-		case _g31.cleanerCh <- struct{}{}:
+		case _g41.cleanerCh <- struct{}{}:
 		default:
 		}
 	}
-	_g31.maxLifetime = d
-	db.startCleanerLocked(mut(*_g31))
-	_g31.Unlock()
+	_g41.maxLifetime = d
+	db.startCleanerLocked(mut(*_g41))
+	_g41.Unlock()
 	dbState_runPending(db)
 }
 
@@ -1146,17 +1231,17 @@ func dbState_SetConnMaxIdleTime(db arc[dbState], d time.Duration) {
 	if d < 0 {
 		d = 0
 	}
-	_g32 := db.mu.Lock()
+	_g42 := db.mu.Lock()
 	// Wake cleaner up when idle time is shortened.
-	if d > 0 && d < db.shortestIdleTimeLocked(&*_g32) && _g32.cleanerCh != nil {
+	if d > 0 && d < db.shortestIdleTimeLocked(&*_g42) && _g42.cleanerCh != nil {
 		select {
-		case _g32.cleanerCh <- struct{}{}:
+		case _g42.cleanerCh <- struct{}{}:
 		default:
 		}
 	}
-	_g32.maxIdleTime = d
-	db.startCleanerLocked(mut(*_g32))
-	_g32.Unlock()
+	_g42.maxIdleTime = d
+	db.startCleanerLocked(mut(*_g42))
+	_g42.Unlock()
 	dbState_runPending(db)
 }
 
@@ -1165,21 +1250,21 @@ func dbState_SetConnMaxIdleTime(db arc[dbState], d time.Duration) {
 // GBC (M80): it asks runPending to start it.
 //
 //gbc:locked mu
-func (db ref[dbState]) startCleanerLocked(_g45 mut[dbStateMuGuarded]) {
-	if (_g45.maxLifetime > 0 || _g45.maxIdleTime > 0) && _g45.numOpen > 0 && _g45.cleanerCh == nil {
-		_g45.cleanerCh = make(chan struct{}, 1)
-		_g45.pending.cleaner = true
-		_g45.pending.cleanD = db.shortestIdleTimeLocked(&*_g45)
+func (db ref[dbState]) startCleanerLocked(_g55 mut[dbStateMuGuarded]) {
+	if (_g55.maxLifetime > 0 || _g55.maxIdleTime > 0) && _g55.numOpen > 0 && _g55.cleanerCh == nil {
+		_g55.cleanerCh = make(chan struct{}, 1)
+		_g55.pending.cleaner = true
+		_g55.pending.cleanD = db.shortestIdleTimeLocked(&*_g55)
 	}
 }
 
 // runPending starts the goroutines that code holding db.mu asked for
 // (GBC (M80)); each holds its own handle of the pool.
 func dbState_runPending(db arc[dbState]) {
-	_g33 := db.mu.Lock()
-	p := _g33.pending
-	_g33.pending = pendingWork{}
-	_g33.Unlock()
+	_g43 := db.mu.Lock()
+	p := _g43.pending
+	_g43.pending = pendingWork{}
+	_g43.Unlock()
 	for range p.openers {
 		go dbState_openNewConnection(clone(db))
 	}
@@ -1199,28 +1284,28 @@ func dbState_connectionCleaner(db arc[dbState], d time.Duration) {
 	for {
 		// GBC (M80): the channel is read under the lock and waited on
 		// outside it.
-		_g34 := db.mu.Lock()
-		cleanerCh := clone(_g34.cleanerCh)
-		_g34.Unlock()
+		_g44 := db.mu.Lock()
+		cleanerCh := clone(_g44.cleanerCh)
+		_g44.Unlock()
 		select {
 		case <-t.C:
 		case <-cleanerCh: // maxLifetime was changed or db was closed.
 		}
 
-		_g35 := db.mu.Lock()
+		_g45 := db.mu.Lock()
 
-		d = db.shortestIdleTimeLocked(&*_g35)
-		if _g35.closed || _g35.numOpen == 0 || d <= 0 {
-			_g35.cleanerCh = nil
-			_g35.Unlock()
+		d = db.shortestIdleTimeLocked(&*_g45)
+		if _g45.closed || _g45.numOpen == 0 || d <= 0 {
+			_g45.cleanerCh = nil
+			_g45.Unlock()
 			return
 		}
 
-		d2, closing := db.connectionCleanerRunLocked(mut(*_g35), d)
+		d2, closing := db.connectionCleanerRunLocked(mut(*_g45), d)
 		d = d2
-		_g35.Unlock()
-		for _i4 := range closing {
-			c := clone(closing[_i4])
+		_g45.Unlock()
+		for _i6 := range closing {
+			c := clone(closing[_i6])
 			dbState_closeConn(clone(db), c)
 		}
 
@@ -1243,30 +1328,30 @@ func dbState_connectionCleaner(db arc[dbState], d time.Duration) {
 // if a quicker check is required to ensure connections are checked appropriately.
 //
 //gbc:locked mu
-func (db ref[dbState]) connectionCleanerRunLocked(_g46 mut[dbStateMuGuarded], d time.Duration) (time.Duration, []arc[driverConn]) {
+func (db ref[dbState]) connectionCleanerRunLocked(_g56 mut[dbStateMuGuarded], d time.Duration) (time.Duration, []arc[driverConn]) {
 	var idleClosing int64
 	var closing []arc[driverConn]
-	if _g46.maxIdleTime > 0 {
+	if _g56.maxIdleTime > 0 {
 		// As freeConn is ordered by returnedAt process
 		// in reverse order to minimise the work needed.
-		idleSince := nowFunc().Add(-_g46.maxIdleTime)
-		last := len(_g46.freeConn) - 1
+		idleSince := nowFunc().Add(-_g56.maxIdleTime)
+		last := len(_g56.freeConn) - 1
 		for i := last; i >= 0; i-- {
-			if _g46.freeConn[i].lastReturned().Before(idleSince) {
+			if _g56.freeConn[i].lastReturned().Before(idleSince) {
 				i++
 				// GBC (M80): the handles move out of the head of freeConn
 				for range i {
-					closing = append(closing, clone(_g46.freeConn[0]))
-					_g46.freeConn = removeConn(_g46.freeConn[:], 0)
+					closing = append(closing, clone(_g56.freeConn[0]))
+					_g56.freeConn = removeConn(_g56.freeConn[:], 0)
 				}
 				idleClosing = int64(len(closing))
-				_g46.maxIdleTimeClosed += idleClosing
+				_g56.maxIdleTimeClosed += idleClosing
 				break
 			}
 		}
 
-		if len(_g46.freeConn) > 0 {
-			if d2 := _g46.freeConn[0].lastReturned().Sub(idleSince); d2 < d {
+		if len(_g56.freeConn) > 0 {
+			if d2 := _g56.freeConn[0].lastReturned().Sub(idleSince); d2 < d {
 				// Ensure idle connections are cleaned up as soon as
 				// possible.
 				d = d2
@@ -1274,16 +1359,16 @@ func (db ref[dbState]) connectionCleanerRunLocked(_g46 mut[dbStateMuGuarded], d 
 		}
 	}
 
-	if _g46.maxLifetime > 0 {
-		expiredSince := nowFunc().Add(-_g46.maxLifetime)
-		for i := 0; i < len(_g46.freeConn); i++ {
-			createdAt := &_g46.freeConn[i].createdAt
+	if _g56.maxLifetime > 0 {
+		expiredSince := nowFunc().Add(-_g56.maxLifetime)
+		for i := 0; i < len(_g56.freeConn); i++ {
+			createdAt := &_g56.freeConn[i].createdAt
 			if createdAt.Before(expiredSince) {
-				closing = append(closing, clone(_g46.freeConn[i]))
+				closing = append(closing, clone(_g56.freeConn[i]))
 
 				// Use slow delete as order is required to ensure
 				// connections are reused least idle time first.
-				_g46.freeConn = removeConn(_g46.freeConn[:], i)
+				_g56.freeConn = removeConn(_g56.freeConn[:], i)
 				i--
 			} else if d2 := createdAt.Sub(expiredSince); d2 < d {
 				// Prevent connections sitting the freeConn when they
@@ -1291,7 +1376,7 @@ func (db ref[dbState]) connectionCleanerRunLocked(_g46 mut[dbStateMuGuarded], d 
 				d = d2
 			}
 		}
-		_g46.maxLifetimeClosed += int64(len(closing)) - idleClosing
+		_g56.maxLifetimeClosed += int64(len(closing)) - idleClosing
 	}
 
 	return d, closing
@@ -1334,20 +1419,20 @@ func (db ref[DB]) Stats() DBStats {
 func (db ref[dbState]) Stats() DBStats {
 	wait := db.waitDuration.Load()
 
-	_g36 := db.mu.Lock()
+	_g46 := db.mu.Lock()
 
 	stats := DBStats{
-		MaxOpenConnections: _g36.maxOpen,
+		MaxOpenConnections: _g46.maxOpen,
 
-		Idle:            len(_g36.freeConn),
-		OpenConnections: _g36.numOpen,
-		InUse:           _g36.numOpen - len(_g36.freeConn),
+		Idle:            len(_g46.freeConn),
+		OpenConnections: _g46.numOpen,
+		InUse:           _g46.numOpen - len(_g46.freeConn),
 
-		WaitCount:         _g36.waitCount,
+		WaitCount:         _g46.waitCount,
 		WaitDuration:      time.Duration(wait),
-		MaxIdleClosed:     _g36.maxIdleClosed,
-		MaxIdleTimeClosed: _g36.maxIdleTimeClosed,
-		MaxLifetimeClosed: _g36.maxLifetimeClosed,
+		MaxIdleClosed:     _g46.maxIdleClosed,
+		MaxIdleTimeClosed: _g46.maxIdleTimeClosed,
+		MaxLifetimeClosed: _g46.maxLifetimeClosed,
 	}
 	return stats
 }
@@ -1359,21 +1444,21 @@ func (db ref[dbState]) Stats() DBStats {
 // GBC (M80): runPending starts a goroutine per connection to open.
 //
 //gbc:locked mu
-func (db ref[dbState]) maybeOpenNewConnections(_g47 mut[dbStateMuGuarded]) {
-	numRequests := _g47.connRequests.Len()
-	if _g47.maxOpen > 0 {
-		numCanOpen := _g47.maxOpen - _g47.numOpen
+func (db ref[dbState]) maybeOpenNewConnections(_g57 mut[dbStateMuGuarded]) {
+	numRequests := _g57.connRequests.Len()
+	if _g57.maxOpen > 0 {
+		numCanOpen := _g57.maxOpen - _g57.numOpen
 		if numRequests > numCanOpen {
 			numRequests = numCanOpen
 		}
 	}
 	for numRequests > 0 {
-		_g47.numOpen++ // optimistically
+		_g57.numOpen++ // optimistically
 		numRequests--
-		if _g47.closed {
+		if _g57.closed {
 			return
 		}
-		_g47.pending.openers++
+		_g57.pending.openers++
 	}
 }
 
@@ -1384,42 +1469,42 @@ func dbState_openNewConnection(db arc[dbState]) {
 	// connection fails or is closed before returning.
 	_t3 := context.Background()
 	ci, err := db.connect(&_t3)
-	_g37 := db.mu.Lock()
-	if _g37.closed {
-		_g37.numOpen--
-		_g37.Unlock()
+	_g47 := db.mu.Lock()
+	if _g47.closed {
+		_g47.numOpen--
+		_g47.Unlock()
 		if err == nil {
 			ci.Close()
 		}
 		return
 	}
 	if err != nil {
-		_g37.numOpen--
-		db.putConnDBLocked(mut(*_g37), nil, err)
-		db.maybeOpenNewConnections(mut(*_g37))
-		_g37.Unlock()
+		_g47.numOpen--
+		db.putConnDBLocked(mut(*_g47), nil, err)
+		db.maybeOpenNewConnections(mut(*_g47))
+		_g47.Unlock()
 		dbState_runPending(db)
 		return
 	}
 	dc := newDriverConn(ci, false)
-	if db.putConnDBLocked(mut(*_g37), clone(dc), nil) {
-		_g37.Unlock()
+	if db.putConnDBLocked(mut(*_g47), clone(dc), nil) {
+		_g47.Unlock()
 		dbState_runPending(db)
 		return
 	}
-	_g37.numOpen--
-	_g37.Unlock()
+	_g47.numOpen--
+	_g47.Unlock()
 	dbState_runPending(db)
-	_g12 := dc.mu.Lock()
-	_g12.ci.Close()
-	_g12.Unlock()
+	_g17 := dc.mu.Lock()
+	_g17.ci.Close()
+	_g17.Unlock()
 }
 
 // connect opens a connection through the connector (GBC (M80): under
 // cmu's read lock).
 func (db ref[dbState]) connect(ctx ref[context.Context]) (driver.Conn, error) {
-	_g53 := db.cmu.RLock()
-	return _g53.connector.Connect(ctx)
+	_g63 := db.cmu.RLock()
+	return _g63.connector.Connect(ctx)
 }
 
 // connRequest represents one request for a new connection
@@ -1444,34 +1529,34 @@ func ctxDone(ctx ref[context.Context]) bool {
 
 // conn returns a newly-opened or cached *driverConn.
 func dbState_conn(db arc[dbState], ctx ref[context.Context], strategy connReuseStrategy) (arc[driverConn], error) {
-	_g38 := db.mu.Lock()
-	if _g38.closed {
-		_g38.Unlock()
+	_g48 := db.mu.Lock()
+	if _g48.closed {
+		_g48.Unlock()
 		return nil, errDBClosed
 	}
 	// Check if the context is expired.
 	// GBC (M80): tested by ctxDone (an unlock in a select case).
 	if ctxDone(ctx) {
-		_g38.Unlock()
+		_g48.Unlock()
 		return nil, ctx.Err()
 	}
-	lifetime := _g38.maxLifetime
+	lifetime := _g48.maxLifetime
 
 	// Prefer a free connection, if possible.
-	last := len(_g38.freeConn) - 1
+	last := len(_g48.freeConn) - 1
 	if strategy == cachedOrNewConn && last >= 0 {
 		// Reuse the lowest idle time connection so we can close
 		// connections which remain idle as soon as possible.
-		conn := clone(_g38.freeConn[last])
-		_g38.freeConn = removeConn(_g38.freeConn[:], last)
+		conn := clone(_g48.freeConn[last])
+		_g48.freeConn = removeConn(_g48.freeConn[:], last)
 		conn.inUse.Store(true)
 		if conn.expired(lifetime) {
-			_g38.maxLifetimeClosed++
-			_g38.Unlock()
+			_g48.maxLifetimeClosed++
+			_g48.Unlock()
 			dbState_closeConn(db, conn)
 			return nil, driver.ErrBadConn
 		}
-		_g38.Unlock()
+		_g48.Unlock()
 
 		// Reset the session if required.
 		if err := conn.resetSession(ctx); errors.Is(&err, &driver.ErrBadConn) {
@@ -1484,27 +1569,27 @@ func dbState_conn(db arc[dbState], ctx ref[context.Context], strategy connReuseS
 
 	// Out of free connections or we were asked not to use one. If we're not
 	// allowed to open any more connections, make a request and wait.
-	if _g38.maxOpen > 0 && _g38.numOpen >= _g38.maxOpen {
+	if _g48.maxOpen > 0 && _g48.numOpen >= _g48.maxOpen {
 		// Make the connRequest channel. It's buffered so that the
 		// connectionOpener doesn't block while waiting for the req to be read.
 		req := make(chan connRequest, 1)
-		delHandle := _g38.connRequests.Add(clone(req))
-		_g38.waitCount++
-		_g38.Unlock()
+		delHandle := _g48.connRequests.Add(clone(req))
+		_g48.waitCount++
+		_g48.Unlock()
 
 		// GBC (M80): the wait is waitConn (the checker does not see
 		// that the select, whose cases all return, ends the branch).
 		return dbState_waitConn(db, ctx, req, delHandle, strategy, lifetime)
 	}
 
-	_g38.numOpen++ // optimistically
-	_g38.Unlock()
+	_g48.numOpen++ // optimistically
+	_g48.Unlock()
 	ci, err := db.connect(ctx)
 	if err != nil {
-		_g39 := db.mu.Lock()
-		_g39.numOpen-- // correct for earlier optimism
-		db.maybeOpenNewConnections(mut(*_g39))
-		_g39.Unlock()
+		_g49 := db.mu.Lock()
+		_g49.numOpen-- // correct for earlier optimism
+		db.maybeOpenNewConnections(mut(*_g49))
+		_g49.Unlock()
 		dbState_runPending(db)
 		return nil, err
 	}
@@ -1521,9 +1606,9 @@ func dbState_waitConn(db arc[dbState], ctx ref[context.Context], req chan connRe
 	case <-ctx.Done():
 		// Remove the connection request and ensure no value has been sent
 		// on it after removing.
-		_g40 := db.mu.Lock()
-		deleted := _g40.connRequests.Delete(delHandle)
-		_g40.Unlock()
+		_g50 := db.mu.Lock()
+		deleted := _g50.connRequests.Delete(delHandle)
+		_g50.Unlock()
 
 		db.waitDuration.Add(int64(time.Since(waitStart)))
 
@@ -1558,9 +1643,9 @@ func dbState_waitConn(db arc[dbState], ctx ref[context.Context], req chan connRe
 		// This prioritizes giving a valid connection to a client over the exact connection
 		// lifetime, which could expire exactly after this point anyway.
 		if strategy == cachedOrNewConn && ret.err == nil && ret.conn.expired(lifetime) {
-			_g41 := db.mu.Lock()
-			_g41.maxLifetimeClosed++
-			_g41.Unlock()
+			_g51 := db.mu.Lock()
+			_g51.maxLifetimeClosed++
+			_g51.Unlock()
 			dbState_closeConn(db, ret.conn)
 			return nil, driver.ErrBadConn
 		}
@@ -1589,20 +1674,28 @@ const debugGetPut = false
 //
 //gbc:param err=ref
 func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetSession bool) {
+	// GBC (M80): Go runs dc.onPut once dc is marked free, under db.mu;
+	// the statements are closed here, before (the caller is done
+	// with the connection).
+	_t4 := dc.takeOnPut()
+	for _i7 := range _t4 {
+		ds := &_t4[_i7]
+		ds.Close()
+	}
 	bad := errors.Is(err, &driver.ErrBadConn)
 	if !bad {
 		if !dc.validateConnection(resetSession) {
 			bad = true
 		}
 	}
-	_g42 := db.mu.Lock()
+	_g52 := db.mu.Lock()
 	if !dc.inUse.Load() {
-		_g42.Unlock()
+		_g52.Unlock()
 		panic("sql: connection returned that was never out")
 	}
 
-	if !bad && dc.expired(_g42.maxLifetime) {
-		_g42.maxLifetimeClosed++
+	if !bad && dc.expired(_g52.maxLifetime) {
+		_g52.maxLifetimeClosed++
 		bad = true
 	}
 	dc.inUse.Store(false)
@@ -1613,14 +1706,14 @@ func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetS
 		// Since the conn is considered bad and is being discarded, treat it
 		// as closed. Don't decrement the open count here, finalClose will
 		// take care of that.
-		db.maybeOpenNewConnections(mut(*_g42))
-		_g42.Unlock()
+		db.maybeOpenNewConnections(mut(*_g52))
+		_g52.Unlock()
 		dbState_runPending(clone(db))
 		dbState_closeConn(db, dc)
 		return
 	}
-	added := db.putConnDBLocked(mut(*_g42), clone(dc), nil)
-	_g42.Unlock()
+	added := db.putConnDBLocked(mut(*_g52), clone(dc), nil)
+	_g52.Unlock()
 	dbState_runPending(clone(db))
 
 	if !added {
@@ -1644,14 +1737,14 @@ func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetS
 // keep one when they need it after a false result).
 //
 //gbc:locked mu
-func (db ref[dbState]) putConnDBLocked(_g48 mut[dbStateMuGuarded], dc arc[driverConn], err error) bool {
-	if _g48.closed {
+func (db ref[dbState]) putConnDBLocked(_g58 mut[dbStateMuGuarded], dc arc[driverConn], err error) bool {
+	if _g58.closed {
 		return false
 	}
-	if _g48.maxOpen > 0 && _g48.numOpen > _g48.maxOpen {
+	if _g58.maxOpen > 0 && _g58.numOpen > _g58.maxOpen {
 		return false
 	}
-	if req, ok := _g48.connRequests.TakeRandom(); ok {
+	if req, ok := _g58.connRequests.TakeRandom(); ok {
 		if err == nil {
 			dc.inUse.Store(true)
 		}
@@ -1660,13 +1753,13 @@ func (db ref[dbState]) putConnDBLocked(_g48 mut[dbStateMuGuarded], dc arc[driver
 			err:  err,
 		}
 		return true
-	} else if err == nil && !_g48.closed {
-		if db.maxIdleConnsLocked(&*_g48) > len(_g48.freeConn) {
-			_g48.freeConn = append(_g48.freeConn, dc)
-			db.startCleanerLocked(mut(*_g48))
+	} else if err == nil && !_g58.closed {
+		if db.maxIdleConnsLocked(&*_g58) > len(_g58.freeConn) {
+			_g58.freeConn = append(_g58.freeConn, dc)
+			db.startCleanerLocked(mut(*_g58))
 			return true
 		}
-		_g48.maxIdleClosed++
+		_g58.maxIdleClosed++
 	}
 	return false
 }
@@ -1703,8 +1796,8 @@ func dbState_ExecContext(db arc[dbState], ctx ref[context.Context], query ref[st
 // Exec uses [context.Background] internally; to specify the context, use
 // [DB.ExecContext].
 func (db ref[DB]) Exec(query ref[string], args ...any) (Result, error) {
-	_t4 := context.Background()
-	return dbState_ExecContext(clone(db.s), &_t4, query, args)
+	_t5 := context.Background()
+	return dbState_ExecContext(clone(db.s), &_t5, query, args)
 }
 
 func dbState_exec(db arc[dbState], ctx ref[context.Context], query ref[string], args view[any], strategy connReuseStrategy) (Result, error) {
@@ -1712,8 +1805,8 @@ func dbState_exec(db arc[dbState], ctx ref[context.Context], query ref[string], 
 	if err != nil {
 		return nil, err
 	}
-	_t5 := releaser{db: clone(db)}
-	return db.execDC(ctx, dc, &_t5, query, args)
+	_t6 := releaser{db: clone(db)}
+	return db.execDC(ctx, dc, &_t6, query, args)
 }
 
 // execDC runs query on dc and releases it.
@@ -1727,9 +1820,9 @@ func (db ref[dbState]) execDC(ctx ref[context.Context], dc arc[driverConn], rel 
 }
 
 func execConn(ctx ref[context.Context], dc arc[driverConn], query ref[string], args view[any]) (Result, error) {
-	_g13 := dc.mu.Lock()
-	resi, err := ctxDriverExec(ctx, mut(_g13.ci), query, args)
-	_g13.Unlock()
+	_g18 := dc.mu.Lock()
+	resi, err := ctxDriverExec(ctx, mut(_g18.ci), query, args)
+	_g18.Unlock()
 	if err != driver.ErrSkip {
 		if err != nil {
 			return nil, err
@@ -1737,32 +1830,32 @@ func execConn(ctx ref[context.Context], dc arc[driverConn], query ref[string], a
 		return driverResult{dc, resi}, nil
 	}
 
-	_g14 := dc.mu.Lock()
-	si, err := ctxDriverPrepare(ctx, mut(_g14.ci), query)
-	_g14.Unlock()
+	_g19 := dc.mu.Lock()
+	si, err := ctxDriverPrepare(ctx, mut(_g19.ci), query)
+	_g19.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	ds := arc(driverStmt{dc: dc, mu: mutex(driverStmtMuGuarded{si: si})})
+	ds := newDriverStmt(dc, si)
 	defer func() { ds.Close() }()
 	return resultFromStatement(ctx, clone(ds), args)
 }
 
 // QueryContext executes a query that returns rows, typically a SELECT.
 // The args are for any placeholder parameters in the query.
-func (db ref[DB]) QueryContext(ctx ref[context.Context], query ref[string], args ...any) (arc[Rows], error) {
+func (db ref[DB]) QueryContext(ctx context.Context, query ref[string], args ...any) (arc[Rows], error) {
 	return dbState_QueryContext(clone(db.s), ctx, query, args)
 }
 
 // QueryContext is Go's DB.QueryContext with its retry loop unrolled
 // (GBC (M80)).
-func dbState_QueryContext(db arc[dbState], ctx ref[context.Context], query ref[string], args view[any]) (arc[Rows], error) {
+func dbState_QueryContext(db arc[dbState], ctx context.Context, query ref[string], args view[any]) (arc[Rows], error) {
 	for i := int64(0); ; i++ {
 		strategy := cachedOrNewConn
 		if i == maxBadConnRetries {
 			strategy = alwaysNewConn
 		}
-		rows, err := dbState_query(clone(db), ctx, query, args, strategy)
+		rows, err := dbState_query(clone(db), clone(ctx), query, args, strategy)
 		if err == nil || !errors.Is(&err, &driver.ErrBadConn) || i == maxBadConnRetries {
 			return rows, err
 		}
@@ -1775,18 +1868,17 @@ func dbState_QueryContext(db arc[dbState], ctx ref[context.Context], query ref[s
 // Query uses [context.Background] internally; to specify the context, use
 // [DB.QueryContext].
 func (db ref[DB]) Query(query ref[string], args ...any) (arc[Rows], error) {
-	_t6 := context.Background()
-	return dbState_QueryContext(clone(db.s), &_t6, query, args)
+	return dbState_QueryContext(clone(db.s), context.Background(), query, args)
 }
 
-func dbState_query(db arc[dbState], ctx ref[context.Context], query ref[string], args view[any], strategy connReuseStrategy) (arc[Rows], error) {
-	dc, err := dbState_conn(clone(db), ctx, strategy)
+func dbState_query(db arc[dbState], ctx context.Context, query ref[string], args view[any], strategy connReuseStrategy) (arc[Rows], error) {
+	dc, err := dbState_conn(clone(db), &ctx, strategy)
 	if err != nil {
 		return nil, err
 	}
 
 	_t7 := releaser{db: db}
-	return queryDC(ctx, dc, &_t7, query, args)
+	return queryDC(ctx, nil, dc, &_t7, query, args)
 }
 
 // queryDC executes a query on the given connection.
@@ -1794,12 +1886,11 @@ func dbState_query(db arc[dbState], ctx ref[context.Context], query ref[string],
 // The ctx context is from a query method and the txctx context is from an
 // optional transaction context.
 //
-// GBC (M80): no txctx until transactions (M80 T6); the Rows are not
-// closed by the context (awaitDone, M80 T6).
-func queryDC(ctx ref[context.Context], dc arc[driverConn], rel ref[releaser], query ref[string], args view[any]) (arc[Rows], error) {
-	_g15 := dc.mu.Lock()
-	rowsi, err := ctxDriverQuery(ctx, mut(_g15.ci), query, args)
-	_g15.Unlock()
+// GBC (M80): tx is the transaction whose context is Go's txctx, or nil.
+func queryDC(ctx context.Context, tx arc[txState], dc arc[driverConn], rel ref[releaser], query ref[string], args view[any]) (arc[Rows], error) {
+	_g20 := dc.mu.Lock()
+	rowsi, err := ctxDriverQuery(&ctx, mut(_g20.ci), query, args)
+	_g20.Unlock()
 	if err != driver.ErrSkip {
 		if err != nil {
 			rel.release(dc, &err)
@@ -1807,23 +1898,19 @@ func queryDC(ctx ref[context.Context], dc arc[driverConn], rel ref[releaser], qu
 		}
 		// Note: ownership of dc passes to the *Rows, to be freed
 		// with releaseConn.
-		rows := arc(Rows{
-			dc:  dc,
-			rel: clone(*rel), closemu: mutex(RowsClosemuGuarded{rowsi: rowsi}),
-		})
-		return rows, nil
+		return newRows(ctx, tx, dc, rel, rowsi, nil, nil), nil
 	}
 
-	_g16 := dc.mu.Lock()
-	si, err := ctxDriverPrepare(ctx, mut(_g16.ci), query)
-	_g16.Unlock()
+	_g21 := dc.mu.Lock()
+	si, err := ctxDriverPrepare(&ctx, mut(_g21.ci), query)
+	_g21.Unlock()
 	if err != nil {
 		rel.release(dc, &err)
 		return nil, err
 	}
 
-	ds := arc(driverStmt{dc: clone(dc), mu: mutex(driverStmtMuGuarded{si: si})})
-	rowsi, err = rowsiFromStatement(ctx, clone(ds), args)
+	ds := newDriverStmt(clone(dc), si)
+	rowsi, err = rowsiFromStatement(&ctx, clone(ds), args)
 	if err != nil {
 		ds.Close()
 		rel.release(dc, &err)
@@ -1832,11 +1919,7 @@ func queryDC(ctx ref[context.Context], dc arc[driverConn], rel ref[releaser], qu
 
 	// Note: ownership of ci passes to the *Rows, to be freed
 	// with releaseConn.
-	rows := arc(Rows{
-		dc:  dc,
-		rel: clone(*rel), closemu: mutex(RowsClosemuGuarded{rowsi: rowsi, closeStmt: ds}),
-	})
-	return rows, nil
+	return newRows(ctx, tx, dc, rel, rowsi, ds, nil), nil
 }
 
 // QueryRowContext executes a query that is expected to return at most one row.
@@ -1845,7 +1928,7 @@ func queryDC(ctx ref[context.Context], dc arc[driverConn], rel ref[releaser], qu
 // If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
 // Otherwise, [*Row.Scan] scans the first selected row and discards
 // the rest.
-func (db ref[DB]) QueryRowContext(ctx ref[context.Context], query ref[string], args ...any) *Row {
+func (db ref[DB]) QueryRowContext(ctx context.Context, query ref[string], args ...any) *Row {
 	rows, err := dbState_QueryContext(clone(db.s), ctx, query, args)
 	return &Row{rows: rows, err: err}
 }
@@ -1860,8 +1943,7 @@ func (db ref[DB]) QueryRowContext(ctx ref[context.Context], query ref[string], a
 // QueryRow uses [context.Background] internally; to specify the context, use
 // [DB.QueryRowContext].
 func (db ref[DB]) QueryRow(query ref[string], args ...any) *Row {
-	_t8 := context.Background()
-	rows, err := dbState_QueryContext(clone(db.s), &_t8, query, args)
+	rows, err := dbState_QueryContext(clone(db.s), context.Background(), query, args)
 	return &Row{rows: rows, err: err}
 }
 
@@ -1870,8 +1952,8 @@ func (db ref[DB]) QueryRow(query ref[string], args ...any) *Row {
 // GBC (M80): a handle of the driver (a value of an unexported type
 // that calls the driver's Open), not the driver itself.
 func (db ref[DB]) Driver() driver.Driver {
-	_g54 := db.s.cmu.RLock()
-	return _g54.connector.Driver()
+	_g64 := db.s.cmu.RLock()
+	return _g64.connector.Driver()
 }
 
 // ErrConnDone is returned by any operation that is performed on a connection
@@ -1908,11 +1990,16 @@ func dbState_Conn(db arc[dbState], ctx ref[context.Context]) (arc[Conn], error) 
 type releaser struct {
 	db arc[dbState]   // dc.releaseConn: db.putConn(dc, err, true)
 	c  arc[connState] // Conn.closemuRUnlockCondReleaseConn, when not nil
+	tx arc[txState]   // Tx.closemuRUnlockRelease, when not nil
 }
 
 //
 //gbc:param err=ref
 func (r ref[releaser]) release(dc arc[driverConn], err ref[error]) {
+	if r.tx != nil {
+		r.tx.closemuRUnlockRelease()
+		return
+	}
 	if r.c != nil {
 		r.c.closemuRUnlockCondReleaseConn(err)
 		return
@@ -1972,13 +2059,13 @@ func (c ref[connState]) grabConn() (arc[driverConn], error) {
 	if c.done.Load() {
 		return nil, ErrConnDone
 	}
-	_g55 := c.mu.Lock()
-	if _g55.closing {
-		_g55.Unlock()
+	_g65 := c.mu.Lock()
+	if _g65.closing {
+		_g65.Unlock()
 		return nil, ErrConnDone
 	}
-	_g55.users++
-	_g55.Unlock()
+	_g65.users++
+	_g65.Unlock()
 	return clone(c.dc), nil
 }
 
@@ -1988,8 +2075,8 @@ func (c ref[Conn]) PingContext(ctx ref[context.Context]) error {
 	if err != nil {
 		return err
 	}
-	_t9 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
-	return c.s.db.pingDC(ctx, dc, &_t9)
+	_t8 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+	return c.s.db.pingDC(ctx, dc, &_t8)
 }
 
 // ExecContext executes a query without returning any rows.
@@ -1999,23 +2086,23 @@ func (c ref[Conn]) ExecContext(ctx ref[context.Context], query ref[string], args
 	if err != nil {
 		return nil, err
 	}
-	_t10 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
-	return c.s.db.execDC(ctx, dc, &_t10, query, args)
+	_t9 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+	return c.s.db.execDC(ctx, dc, &_t9, query, args)
 }
 
 // QueryContext executes a query that returns rows, typically a SELECT.
 // The args are for any placeholder parameters in the query.
-func (c ref[Conn]) QueryContext(ctx ref[context.Context], query ref[string], args ...any) (arc[Rows], error) {
+func (c ref[Conn]) QueryContext(ctx context.Context, query ref[string], args ...any) (arc[Rows], error) {
 	return c.queryContext(ctx, query, args)
 }
 
-func (c ref[Conn]) queryContext(ctx ref[context.Context], query ref[string], args view[any]) (arc[Rows], error) {
+func (c ref[Conn]) queryContext(ctx context.Context, query ref[string], args view[any]) (arc[Rows], error) {
 	dc, err := c.s.grabConn()
 	if err != nil {
 		return nil, err
 	}
-	_t11 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
-	return queryDC(ctx, dc, &_t11, query, args)
+	_t10 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+	return queryDC(ctx, nil, dc, &_t10, query, args)
 }
 
 // QueryRowContext executes a query that is expected to return at most one row.
@@ -2024,7 +2111,7 @@ func (c ref[Conn]) queryContext(ctx ref[context.Context], query ref[string], arg
 // If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
 // Otherwise, the [*Row.Scan] scans the first selected row and discards
 // the rest.
-func (c ref[Conn]) QueryRowContext(ctx ref[context.Context], query ref[string], args ...any) *Row {
+func (c ref[Conn]) QueryRowContext(ctx context.Context, query ref[string], args ...any) *Row {
 	rows, err := c.queryContext(ctx, query, args)
 	return &Row{rows: rows, err: err}
 }
@@ -2034,10 +2121,10 @@ func (c ref[Conn]) QueryRowContext(ctx ref[context.Context], query ref[string], 
 //
 //gbc:param err=ref
 func (c ref[connState]) closemuRUnlockCondReleaseConn(err ref[error]) {
-	_g56 := c.mu.Lock()
-	_g56.users--
-	wake := _g56.closing && _g56.users == 0
-	_g56.Unlock()
+	_g66 := c.mu.Lock()
+	_g66.users--
+	wake := _g66.closing && _g66.users == 0
+	_g66.Unlock()
 	if wake {
 		c.idle <- struct{}{}
 	}
@@ -2056,10 +2143,10 @@ func (c ref[connState]) close(err ref[error]) error {
 
 	// Lock around releasing the driver connection
 	// to ensure all queries have been stopped before doing so.
-	_g57 := c.mu.Lock()
-	_g57.closing = true
-	wait := _g57.users > 0
-	_g57.Unlock()
+	_g67 := c.mu.Lock()
+	_g67.closing = true
+	wait := _g67.users > 0
+	_g67.Unlock()
 	if wait {
 		<-c.idle
 	}
@@ -2093,14 +2180,14 @@ func (c mut[Conn]) Drop() {
 }
 
 func resultFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view[any]) (Result, error) {
-	_g17 := ds.dc.mu.Lock()
-	_g50 := ds.mu.Lock()
-	nvdargs, err := driverArgsConnLocked(&_g17.ci, &_g50.si, args)
+	_g22 := ds.dc.mu.Lock()
+	_g60 := ds.mu.Lock()
+	nvdargs, err := driverArgsConnLocked(&_g22.ci, &_g60.si, args)
 	if err != nil {
 		return nil, err
 	}
 
-	resi, err := ctxDriverStmtExec(ctx, mut(_g50.si), nvdargs)
+	resi, err := ctxDriverStmtExec(ctx, mut(_g60.si), nvdargs)
 	if err != nil {
 		return nil, err
 	}
@@ -2108,13 +2195,13 @@ func resultFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view
 }
 
 func rowsiFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view[any]) (driver.Rows, error) {
-	_g18 := ds.dc.mu.Lock()
-	_g51 := ds.mu.Lock()
-	driverArgs, err := driverArgsConnLocked(&_g18.ci, &_g51.si, args)
+	_g23 := ds.dc.mu.Lock()
+	_g61 := ds.mu.Lock()
+	driverArgs, err := driverArgsConnLocked(&_g23.ci, &_g61.si, args)
 	if err != nil {
 		return nil, err
 	}
-	return ctxDriverStmtQuery(ctx, mut(_g51.si), driverArgs)
+	return ctxDriverStmtQuery(ctx, mut(_g61.si), driverArgs)
 }
 
 // Rows is the result of a query. Its cursor starts before the first row
@@ -2125,19 +2212,22 @@ func rowsiFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view[
 // until it is closed); Close is its destructor, so Rows the program
 // forgets to close return their connection when the last handle is
 // dropped. Go's closemu is a mutex that Next, Err, Columns and Close
-// take exclusively (0076 decision 3).
+// take exclusively (0076 decision 3). A Rows whose query context can be
+// canceled, or of a Tx, has an awaitDone goroutine, which holds a
+// handle until the context is done or the Rows are closed.
 //
 //gbc:shared arc
 type Rows struct {
-	dc  arc[driverConn] // owned; must call releaseConn when closed to release
-	rel releaser        // GBC (M80): Go's releaseConn func(error)
+	dc   arc[driverConn] // owned; must call releaseConn when closed to release
+	rel  releaser        // GBC (M80): Go's releaseConn func(error)
+	stmt arc[stmtState]  // GBC (M80): the Stmt whose query this is (Go's dep), or nil
 
 	// closemu prevents Rows from closing while there
 	// is an active streaming result. It is held for read during non-close operations
 	// and exclusively during close.
 	//
 	// closemu guards lasterr and closed.
-	closemu mutex[RowsClosemuGuarded] //gbc:guards rowsi closeStmt lasterr closed hitEOF lastcols
+	closemu mutex[RowsClosemuGuarded] //gbc:guards rowsi closeStmt lasterr closed hitEOF lastcols contextDone closech
 	// if non-nil, statement to Close on close
 	// non-nil only if closed is true
 
@@ -2148,25 +2238,76 @@ type Rows struct {
 
 	// lastcols is only used in Scan, Next, and NextResultSet which are expected
 	// not to be called concurrently.
+
+	// error that awaitDone saw; set before close attempt
+	// GBC (M80): closed by close, ends awaitDone (Go's cancel); nil without it
 	closed_ atomic.Bool // //gbc:closer: Close has run (an arc type: set through shared handles)
 }
 
 type RowsClosemuGuarded struct {
-	rowsi     driver.Rows
-	closeStmt arc[driverStmt]
-	lasterr   error
-	closed    bool
-	hitEOF    bool
-	lastcols  []driver.Value
+	rowsi       driver.Rows
+	closeStmt   arc[driverStmt]
+	lasterr     error
+	closed      bool
+	hitEOF      bool
+	lastcols    []driver.Value
+	contextDone error
+	closech     chan struct{}
+}
+
+// newRows returns the Rows of rowsi and starts their awaitDone
+// goroutine if ctx can be canceled or tx is not nil (Go's
+// initContextClose; GBC (M80): tx's donech is Go's canceled txctx).
+func newRows(ctx context.Context, tx arc[txState], dc arc[driverConn], rel ref[releaser], rowsi driver.Rows, closeStmt arc[driverStmt], stmt arc[stmtState]) arc[Rows] {
+	if ctx.Done() == nil && tx == nil {
+		return arc(Rows{dc: dc, rel: clone(*rel), stmt: stmt, closemu: mutex(RowsClosemuGuarded{rowsi: rowsi, closeStmt: closeStmt})})
+	}
+	closech := make(chan struct{})
+	rs := arc(Rows{dc: dc, rel: clone(*rel), stmt: stmt, closemu: mutex(RowsClosemuGuarded{rowsi: rowsi, closeStmt: closeStmt, closech: clone(closech)})})
+	if tx == nil {
+		go rowsAwaitDone(clone(rs), ctx, context.Background(), nil, closech)
+	} else {
+		go rowsAwaitDone(clone(rs), ctx, clone(tx.ctx), tx.doneChan(), closech)
+	}
+	return rs
+}
+
+// awaitDone blocks until ctx, txctx, or closectx is canceled.
+// The ctx is provided from the query context.
+// If the query was issued in a transaction, the transaction's context
+// is also provided in txctx, to ensure Rows is closed if the Tx is closed.
+// The closectx is closed by an explicit call to rs.Close.
+//
+// GBC (M80): Go's rs.awaitDone; the goroutine owns its handle. txdone
+// is closed when the Tx ends (Go cancels txctx) and closech by close
+// (Go's closectx).
+func rowsAwaitDone(rs arc[Rows], ctx, txctx context.Context, txdone, closech chan struct{}) {
+	select {
+	case <-ctx.Done():
+		rs.setContextDone(ctx.Err())
+	case <-txctx.Done():
+		rs.setContextDone(txctx.Err())
+	case <-txdone:
+		rs.setContextDone(context.Canceled)
+	case <-closech:
+		// rs.cancel was called via Close(); don't store this into contextDone
+		// to ensure Err() is unaffected.
+	}
+	rs.close(ctx.Err())
+}
+
+func (rs ref[Rows]) setContextDone(err error) {
+	_g68 := rs.closemu.Lock()
+	_g68.contextDone = err
 }
 
 // lasterrOrErrLocked returns either lasterr or the provided err.
 // rs.closemu must be read-locked.
 //
 //gbc:locked closemu
-func (rs ref[Rows]) lasterrOrErrLocked(_g66 ref[RowsClosemuGuarded], err error) error {
-	if _g66.lasterr != nil && _g66.lasterr != io.EOF {
-		return cloneErr(&_g66.lasterr)
+func (rs ref[Rows]) lasterrOrErrLocked(_g77 ref[RowsClosemuGuarded], err error) error {
+	if _g77.lasterr != nil && _g77.lasterr != io.EOF {
+		return cloneErr(&_g77.lasterr)
 	}
 	return err
 }
@@ -2178,41 +2319,45 @@ func (rs ref[Rows]) lasterrOrErrLocked(_g66 ref[RowsClosemuGuarded], err error) 
 //
 // Every call to [Rows.Scan], even the first one, must be preceded by a call to [Rows.Next].
 func (rs ref[Rows]) Next() bool {
-	_g58 := rs.closemu.Lock()
-	doClose, ok := rs.nextLocked(mut(*_g58))
-	_g58.Unlock()
+	_g69 := rs.closemu.Lock()
+	if _g69.contextDone != nil {
+		_g69.Unlock()
+		return false
+	}
+	doClose, ok := rs.nextLocked(mut(*_g69))
+	_g69.Unlock()
 	if doClose {
 		rs.Close()
 	}
 	if doClose && !ok {
-		_g59 := rs.closemu.Lock()
-		_g59.hitEOF = true
-		_g59.Unlock()
+		_g70 := rs.closemu.Lock()
+		_g70.hitEOF = true
+		_g70.Unlock()
 	}
 	return ok
 }
 
 //gbc:locked closemu
-func (rs ref[Rows]) nextLocked(_g67 mut[RowsClosemuGuarded]) (doClose, ok bool) {
-	if _g67.closed {
+func (rs ref[Rows]) nextLocked(_g78 mut[RowsClosemuGuarded]) (doClose, ok bool) {
+	if _g78.closed {
 		return false, false
 	}
 
 	// Lock the driver connection before calling the driver interface
 	// rowsi to prevent a Tx from rolling back the connection at the same time.
-	_g19 := rs.dc.mu.Lock()
+	_g24 := rs.dc.mu.Lock()
 
-	if _g67.lastcols == nil {
-		_g67.lastcols = make([]driver.Value, len(_g67.rowsi.Columns()))
+	if _g78.lastcols == nil {
+		_g78.lastcols = make([]driver.Value, len(_g78.rowsi.Columns()))
 	}
 
-	_g67.lasterr = _g67.rowsi.Next(mut(_g67.lastcols[:]))
-	if _g67.lasterr != nil {
+	_g78.lasterr = _g78.rowsi.Next(mut(_g78.lastcols[:]))
+	if _g78.lasterr != nil {
 		// Close the connection if there is a driver error.
-		if _g67.lasterr != io.EOF {
+		if _g78.lasterr != io.EOF {
 			return true, false
 		}
-		nextResultSet, ok := _g67.rowsi.(driver.RowsNextResultSet)
+		nextResultSet, ok := _g78.rowsi.(driver.RowsNextResultSet)
 		if !ok {
 			return true, false
 		}
@@ -2236,9 +2381,9 @@ func (rs ref[Rows]) nextLocked(_g67 mut[RowsClosemuGuarded]) (doClose, ok bool) 
 // scanning. If there are further result sets they may not have rows in the result
 // set.
 func (rs ref[Rows]) NextResultSet() bool {
-	_g60 := rs.closemu.Lock()
-	doClose, ok := rs.nextResultSetLocked(mut(*_g60))
-	_g60.Unlock()
+	_g71 := rs.closemu.Lock()
+	doClose, ok := rs.nextResultSetLocked(mut(*_g71))
+	_g71.Unlock()
 	if doClose {
 		rs.Close()
 	}
@@ -2246,22 +2391,22 @@ func (rs ref[Rows]) NextResultSet() bool {
 }
 
 //gbc:locked closemu
-func (rs ref[Rows]) nextResultSetLocked(_g68 mut[RowsClosemuGuarded]) (doClose, ok bool) {
-	if _g68.closed {
+func (rs ref[Rows]) nextResultSetLocked(_g79 mut[RowsClosemuGuarded]) (doClose, ok bool) {
+	if _g79.closed {
 		return false, false
 	}
 
-	_g68.lastcols = nil
-	if _, ok := _g68.rowsi.(driver.RowsNextResultSet); !ok {
+	_g79.lastcols = nil
+	if _, ok := _g79.rowsi.(driver.RowsNextResultSet); !ok {
 		return true, false
 	}
 
 	// Lock the driver connection before calling the driver interface
 	// rowsi to prevent a Tx from rolling back the connection at the same time.
-	_g20 := rs.dc.mu.Lock()
+	_g25 := rs.dc.mu.Lock()
 
-	_g68.lasterr = nextResultSetOf(mut(_g68.rowsi))
-	if _g68.lasterr != nil {
+	_g79.lasterr = nextResultSetOf(mut(_g79.rowsi))
+	if _g79.lasterr != nil {
 		return true, false
 	}
 	return false, true
@@ -2282,8 +2427,15 @@ func nextResultSetOf(rowsi mut[driver.Rows]) error {
 // Err returns the error, if any, that was encountered during iteration.
 // Err may be called after an explicit or implicit [Rows.Close].
 func (rs ref[Rows]) Err() error {
-	_g61 := rs.closemu.Lock()
-	return rs.lasterrOrErrLocked(&*_g61, nil)
+	_g72 := rs.closemu.Lock()
+	// Return any context error that might've happened during row iteration,
+	// but only if we haven't reported the final Next() = false after rows
+	// are done, in which case the user might've canceled their own context
+	// before calling Rows.Err.
+	if !_g72.hitEOF && _g72.contextDone != nil {
+		return cloneErr(&_g72.contextDone)
+	}
+	return rs.lasterrOrErrLocked(&*_g72, nil)
 }
 
 var errRowsClosed = errors.New("sql: Rows are closed")
@@ -2292,31 +2444,31 @@ var errNoRows = errors.New("sql: no Rows available")
 // Columns returns the column names.
 // Columns returns an error if the rows are closed.
 func (rs ref[Rows]) Columns() ([]string, error) {
-	_g62 := rs.closemu.Lock()
-	if _g62.closed {
-		return nil, rs.lasterrOrErrLocked(&*_g62, errRowsClosed)
+	_g73 := rs.closemu.Lock()
+	if _g73.closed {
+		return nil, rs.lasterrOrErrLocked(&*_g73, errRowsClosed)
 	}
-	if _g62.rowsi == nil {
-		return nil, rs.lasterrOrErrLocked(&*_g62, errNoRows)
+	if _g73.rowsi == nil {
+		return nil, rs.lasterrOrErrLocked(&*_g73, errNoRows)
 	}
-	_g21 := rs.dc.mu.Lock()
+	_g26 := rs.dc.mu.Lock()
 
-	return _g62.rowsi.Columns(), nil
+	return _g73.rowsi.Columns(), nil
 }
 
 // ColumnTypes returns column information such as column type, length,
 // and nullable. Some information may not be available from some drivers.
 func (rs ref[Rows]) ColumnTypes() ([]*ColumnType, error) {
-	_g63 := rs.closemu.Lock()
-	if _g63.closed {
-		return nil, rs.lasterrOrErrLocked(&*_g63, errRowsClosed)
+	_g74 := rs.closemu.Lock()
+	if _g74.closed {
+		return nil, rs.lasterrOrErrLocked(&*_g74, errRowsClosed)
 	}
-	if _g63.rowsi == nil {
-		return nil, rs.lasterrOrErrLocked(&*_g63, errNoRows)
+	if _g74.rowsi == nil {
+		return nil, rs.lasterrOrErrLocked(&*_g74, errNoRows)
 	}
-	_g22 := rs.dc.mu.Lock()
+	_g27 := rs.dc.mu.Lock()
 
-	return rowsColumnInfoSetupConnLocked(&_g63.rowsi), nil
+	return rowsColumnInfoSetupConnLocked(&_g74.rowsi), nil
 }
 
 // ColumnType contains the name and type of a column.
@@ -2429,27 +2581,27 @@ func rowsColumnInfoSetupConnLocked(rowsi ref[driver.Rows]) []*ColumnType {
 //
 //gbc:param dest=mut
 func (rs ref[Rows]) Scan(dest ...mut[any]) error {
-	_g64 := rs.closemu.Lock()
-	if _g64.lasterr != nil && _g64.lasterr != io.EOF {
-		return cloneErr(&_g64.lasterr)
+	_g75 := rs.closemu.Lock()
+	if _g75.lasterr != nil && _g75.lasterr != io.EOF {
+		return cloneErr(&_g75.lasterr)
 	}
-	if _g64.closed {
-		return rs.lasterrOrErrLocked(&*_g64, errRowsClosed)
+	if _g75.closed {
+		return rs.lasterrOrErrLocked(&*_g75, errRowsClosed)
 	}
 
-	if _g64.lastcols == nil {
+	if _g75.lastcols == nil {
 		return errors.New("sql: Scan called without calling Next")
 	}
-	if len(dest) != len(_g64.lastcols) {
-		return fmt.Errorf("sql: expected %d destination arguments in Scan, not %d", len(_g64.lastcols), len(dest))
+	if len(dest) != len(_g75.lastcols) {
+		return fmt.Errorf("sql: expected %d destination arguments in Scan, not %d", len(_g75.lastcols), len(dest))
 	}
 
-	for i := range _g64.lastcols {
-		err := convertAssignRows(dest[i], &_g64.lastcols[i])
+	for i := range _g75.lastcols {
+		err := convertAssignRows(dest[i], &_g75.lastcols[i])
 		if err != nil {
-			_g23 := rs.dc.mu.Lock()
-			name := clone(_g64.rowsi.Columns()[i])
-			_g23.Unlock()
+			_g28 := rs.dc.mu.Lock()
+			name := clone(_g75.rowsi.Columns()[i])
+			_g28.Unlock()
 			return fmt.Errorf(`sql: Scan error on column index %d, name %q: %w`, i, name, err)
 		}
 	}
@@ -2493,27 +2645,33 @@ func (rs mut[Rows]) Drop() {
 }
 
 func (rs ref[Rows]) close(err error) error {
-	_g65 := rs.closemu.Lock()
+	_g76 := rs.closemu.Lock()
 
-	if _g65.closed {
+	if _g76.closed {
 		return nil
 	}
-	_g65.closed = true
+	_g76.closed = true
 
-	if _g65.lasterr == nil {
-		_g65.lasterr = cloneErr(&err)
+	if _g76.lasterr == nil {
+		_g76.lasterr = cloneErr(&err)
 	}
 
-	_g24 := rs.dc.mu.Lock()
-	err = _g65.rowsi.Close()
-	_g24.Unlock()
+	_g29 := rs.dc.mu.Lock()
+	err = _g76.rowsi.Close()
+	_g29.Unlock()
+	if _g76.closech != nil {
+		close(_g76.closech)
+	}
 
-	if _g65.closeStmt != nil {
-		_g65.closeStmt.Close()
+	if _g76.closeStmt != nil {
+		_g76.closeStmt.Close()
 	}
 	rs.rel.release(clone(rs.dc), &err)
+	if rs.stmt != nil {
+		rs.stmt.release()
+	}
 
-	_g65.lasterr = rs.lasterrOrErrLocked(&*_g65, cloneErr(&err))
+	_g76.lasterr = rs.lasterrOrErrLocked(&*_g76, cloneErr(&err))
 	return err
 }
 
@@ -2586,12 +2744,12 @@ type driverResult struct {
 }
 
 func (dr ref[driverResult] /*gbc:value*/) LastInsertId() (int64, error) {
-	_g25 := dr.dc.mu.Lock()
+	_g30 := dr.dc.mu.Lock()
 	return dr.resi.LastInsertId()
 }
 
 func (dr ref[driverResult] /*gbc:value*/) RowsAffected() (int64, error) {
-	_g26 := dr.dc.mu.Lock()
+	_g31 := dr.dc.mu.Lock()
 	return dr.resi.RowsAffected()
 }
 
@@ -2625,8 +2783,8 @@ type connRequestAndIndex struct {
 // CloseAndRemoveAll closes all channels in the set
 // and clears the set.
 func (s mut[connRequestSet]) CloseAndRemoveAll() {
-	for _i5 := range s.s {
-		v := &s.s[_i5]
+	for _i8 := range s.s {
+		v := &s.s[_i8]
 		close(v.req)
 	}
 	s.s = nil
@@ -2756,8 +2914,8 @@ func copyArg(v ref[any]) (any, error) {
 		}
 		return sv, nil
 	}
-	_t12 := reflect.ValueOf(v)
-	return convertArgReflect(&_t12)
+	_t11 := reflect.ValueOf(v)
+	return convertArgReflect(&_t11)
 }
 
 // convertArgReflect is driver.DefaultParameterConverter's conversion of
@@ -2769,8 +2927,8 @@ func convertArgReflect(rv ref[reflect.Value]) (any, error) {
 		if rv.IsNil() {
 			return nil, nil
 		}
-		_t13 := rv.Elem()
-		return convertArgReflect(&_t13)
+		_t12 := rv.Elem()
+		return convertArgReflect(&_t12)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return rv.Int(), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32:
@@ -2799,4 +2957,1094 @@ func convertArgReflect(rv ref[reflect.Value]) (any, error) {
 		return rv.String(), nil
 	}
 	return nil, fmt.Errorf("unsupported type %s, a %s", rv.Type().String(), rv.Kind())
+}
+
+// BeginTx starts a transaction.
+//
+// The provided context is used until the transaction is committed or rolled back.
+// If the context is canceled, the sql package will roll back
+// the transaction. [Tx.Commit] will return an error if the context provided to
+// BeginTx is canceled.
+//
+// The provided [TxOptions] is optional and may be nil if defaults should be used.
+// If a non-default isolation level is used that the driver doesn't support,
+// an error will be returned.
+//
+// GBC (M80): opts is a nil-able reference, copied (Go keeps the pointer).
+func (db ref[DB]) BeginTx(ctx context.Context, opts ref[TxOptions, nil]) (arc[Tx], error) {
+	if opts == nil {
+		return dbState_BeginTx(clone(db.s), ctx, TxOptions{}, false)
+	}
+	return dbState_BeginTx(clone(db.s), ctx, TxOptions{Isolation: opts.Isolation, ReadOnly: opts.ReadOnly}, true)
+}
+
+// BeginTx is Go's DB.BeginTx with its retry loop unrolled (GBC (M80):
+// hasOpts is Go's opts != nil).
+func dbState_BeginTx(db arc[dbState], ctx context.Context, opts TxOptions, hasOpts bool) (arc[Tx], error) {
+	for i := int64(0); ; i++ {
+		strategy := cachedOrNewConn
+		if i == maxBadConnRetries {
+			strategy = alwaysNewConn
+		}
+		tx, err := dbState_begin(clone(db), clone(ctx), opts, hasOpts, strategy)
+		if err == nil || !errors.Is(&err, &driver.ErrBadConn) || i == maxBadConnRetries {
+			return tx, err
+		}
+	}
+}
+
+// Begin starts a transaction. The default isolation level is dependent on
+// the driver.
+//
+// Begin uses [context.Background] internally; to specify the context, use
+// [DB.BeginTx].
+func (db ref[DB]) Begin() (arc[Tx], error) {
+	return dbState_BeginTx(clone(db.s), context.Background(), TxOptions{}, false)
+}
+
+func dbState_begin(db arc[dbState], ctx context.Context, opts TxOptions, hasOpts bool, strategy connReuseStrategy) (arc[Tx], error) {
+	dc, err := dbState_conn(clone(db), &ctx, strategy)
+	if err != nil {
+		return nil, err
+	}
+	_t13 := releaser{db: clone(db)}
+	return dbState_beginDC(db, ctx, dc, &_t13, opts, hasOpts)
+}
+
+// beginDC starts a transaction. The provided dc must be valid and ready to use.
+func dbState_beginDC(db arc[dbState], ctx context.Context, dc arc[driverConn], rel ref[releaser], opts TxOptions, hasOpts bool) (arc[Tx], error) {
+	_g32 := dc.mu.Lock()
+	keep := keepConnOnRollback(mut(_g32.ci))
+	txi, err := ctxDriverBegin(&ctx, opts, hasOpts, mut(_g32.ci))
+	_g32.Unlock()
+	if err != nil {
+		rel.release(dc, &err)
+		return nil, err
+	}
+
+	// Schedule the transaction to rollback when the context is canceled.
+	// The cancel function in Tx will be called after done is set to true.
+	// GBC (M80): Go's cancel of a child context is donech, closed once
+	// done is set.
+	tx := arc(txState{
+		db:                 db,
+		dc:                 dc,
+		rel:                clone(*rel),
+		keepConnOnRollback: keep,
+		ctx:                ctx,
+		idle:               make(chan struct{}, 1), tmu: mutex(txStateTmuGuarded{txi: txi}), mu: mutex(txStateMuGuarded{donech: make(chan struct{})}),
+	})
+	go txAwaitDone(clone(tx))
+	return arc(Tx{s: tx}), nil
+}
+
+// keepConnOnRollback reports whether ci is a driver.SessionResetter and
+// a driver.Validator (GBC (M80): type switches on a mutable borrow).
+//
+//gbc:param ci=mut
+func keepConnOnRollback(ci mut[driver.Conn]) bool {
+	resetter, validator := false, false
+	switch ci.(type) {
+	case driver.SessionResetter:
+		resetter = true
+	}
+	switch ci.(type) {
+	case driver.Validator:
+		validator = true
+	}
+	return resetter && validator
+}
+
+// PrepareContext creates a prepared statement for later queries or executions.
+// Multiple queries or executions may be run concurrently from the
+// returned statement.
+// The caller must call the statement's [*Stmt.Close] method
+// when the statement is no longer needed.
+//
+// The provided context is used for the preparation of the statement, not for the
+// execution of the statement.
+func (db ref[DB]) PrepareContext(ctx ref[context.Context], query ref[string]) (arc[Stmt], error) {
+	return dbState_PrepareContext(clone(db.s), ctx, query)
+}
+
+// PrepareContext is Go's DB.PrepareContext with its retry loop unrolled
+// (GBC (M80)).
+func dbState_PrepareContext(db arc[dbState], ctx ref[context.Context], query ref[string]) (arc[Stmt], error) {
+	for i := int64(0); ; i++ {
+		strategy := cachedOrNewConn
+		if i == maxBadConnRetries {
+			strategy = alwaysNewConn
+		}
+		stmt, err := dbState_prepare(clone(db), ctx, query, strategy)
+		if err == nil || !errors.Is(&err, &driver.ErrBadConn) || i == maxBadConnRetries {
+			return stmt, err
+		}
+	}
+}
+
+// Prepare creates a prepared statement for later queries or executions.
+// Multiple queries or executions may be run concurrently from the
+// returned statement.
+// The caller must call the statement's [*Stmt.Close] method
+// when the statement is no longer needed.
+//
+// Prepare uses [context.Background] internally; to specify the context, use
+// [DB.PrepareContext].
+func (db ref[DB]) Prepare(query ref[string]) (arc[Stmt], error) {
+	_t14 := context.Background()
+	return dbState_PrepareContext(clone(db.s), &_t14, query)
+}
+
+func dbState_prepare(db arc[dbState], ctx ref[context.Context], query ref[string], strategy connReuseStrategy) (arc[Stmt], error) {
+	// TODO: check if db.driver supports an optional
+	// driver.Preparer interface and call that instead, if so,
+	// otherwise we make a prepared statement that's bound
+	// to a connection, and to execute this prepared statement
+	// we either need to use this connection (if it's free), else
+	// get a new connection + re-prepare + execute on that one.
+	dc, err := dbState_conn(clone(db), ctx, strategy)
+	if err != nil {
+		return nil, err
+	}
+	_t15 := releaser{db: clone(db)}
+	return dbState_prepareDC(db, ctx, dc, &_t15, nil, nil, query)
+}
+
+// prepareDC prepares a query on the driverConn and calls release before
+// returning. When cg == nil it implies that a connection pool is used, and
+// when cg != nil only a single driver connection is used.
+//
+// GBC (M80): Go's cg is tx or conn (both nil: the pool's).
+func dbState_prepareDC(db arc[dbState], ctx ref[context.Context], dc arc[driverConn], rel ref[releaser], tx arc[txState], conn arc[connState], query ref[string]) (arc[Stmt], error) {
+	owned := tx != nil || conn != nil
+	ds, err := driverConn_prepare(clone(dc), ctx, owned, query)
+	if err != nil {
+		rel.release(dc, &err)
+		return nil, err
+	}
+	var st arc[stmtState]
+	if owned {
+		st = arc(stmtState{db: db, text: clone(*query), tx: tx, conn: conn, cgds: ds})
+	} else {
+		// When cg == nil this statement will need to keep track of various
+		// connections they are prepared on and record the stmt dependency on
+		// the DB.
+		st = arc(stmtState{db: db, text: clone(*query), mu: mutex(stmtStateMuGuarded{cssDC: []arc[driverConn]{clone(dc)}, cssDS: []arc[driverStmt]{ds}, lastNumClosed: db.numClosed.Load()})})
+	}
+	rel.release(dc, nil)
+	return arc(Stmt{s: st}), nil
+}
+
+// PrepareContext creates a prepared statement for later queries or executions.
+// Multiple queries or executions may be run concurrently from the
+// returned statement.
+// The caller must call the statement's [*Stmt.Close] method
+// when the statement is no longer needed.
+//
+// The provided context is used for the preparation of the statement, not for the
+// execution of the statement.
+func (c ref[Conn]) PrepareContext(ctx ref[context.Context], query ref[string]) (arc[Stmt], error) {
+	dc, err := c.s.grabConn()
+	if err != nil {
+		return nil, err
+	}
+	_t16 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+	return dbState_prepareDC(clone(clone(c.s).db), ctx, dc, &_t16, nil, clone(c.s), query)
+}
+
+// BeginTx starts a transaction.
+//
+// The provided context is used until the transaction is committed or rolled back.
+// If the context is canceled, the sql package will roll back
+// the transaction. [Tx.Commit] will return an error if the context provided to
+// BeginTx is canceled.
+//
+// The provided [TxOptions] is optional and may be nil if defaults should be used.
+// If a non-default isolation level is used that the driver doesn't support,
+// an error will be returned.
+func (c ref[Conn]) BeginTx(ctx context.Context, opts ref[TxOptions, nil]) (arc[Tx], error) {
+	dc, err := c.s.grabConn()
+	if err != nil {
+		return nil, err
+	}
+	if opts == nil {
+		_t17 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+		return dbState_beginDC(clone(c.s.db), ctx, dc, &_t17, TxOptions{}, false)
+	}
+	_t18 := releaser{db: clone(clone(c.s).db), c: clone(c.s)}
+	return dbState_beginDC(clone(c.s.db), ctx, dc, &_t18, TxOptions{Isolation: opts.Isolation, ReadOnly: opts.ReadOnly}, true)
+}
+
+// Tx is an in-progress database transaction.
+//
+// A transaction must end with a call to [Tx.Commit] or [Tx.Rollback].
+//
+// After a call to [Tx.Commit] or [Tx.Rollback], all operations on the
+// transaction fail with [ErrTxDone].
+//
+// The statements prepared for a transaction by calling
+// the transaction's [Tx.Prepare] or [Tx.Stmt] methods
+// are closed by the call to [Tx.Commit] or [Tx.Rollback].
+//
+// GBC (M80): a shared handle. A Tx that is neither committed nor rolled
+// back keeps its connection until its context is done, as in Go (its
+// awaitDone goroutine holds the state).
+//
+//gbc:shared arc
+type Tx struct {
+	s arc[txState]
+}
+
+// txState is Go's Tx (GBC (M80)). Go's closemu, held for read by each
+// operation until it releases the connection (by a Rows, until it is
+// closed) and for write by Commit and Rollback, is a count of the
+// operations in progress, as Conn's.
+//
+//gbc:shared arc
+type txState struct {
+	db arc[dbState]
+
+	// dc is owned exclusively until Commit or Rollback, at which point
+	// it's returned with putConn.
+	dc  arc[driverConn]
+	rel releaser // GBC (M80): Go's releaseConn func(error)
+
+	// ctx lives for the life of the transaction (GBC (M80): the context
+	// BeginTx was given; Go's is a child that Commit and Rollback cancel,
+	// whose Done is donech here).
+	ctx context.Context
+
+	// keepConnOnRollback is true if the driver knows
+	// how to reset the connection's session and if need be discard
+	// the connection.
+	keepConnOnRollback bool
+
+	// done transitions from false to true exactly once, on Commit
+	// or Rollback. once done, all operations fail with
+	// ErrTxDone.
+	done atomic.Bool
+
+	tmu mutex[txStateTmuGuarded] //gbc:guards txi
+
+	mu mutex[txStateMuGuarded] //gbc:guards users closing donech stmts
+	// operations holding the connection
+	// Commit or Rollback waits for users to drop to zero
+	// closed when done is set (Go's cancel)
+	// All Stmts prepared for this transaction. These will be closed after the
+	// transaction has been committed or rolled back.
+	idle chan struct{}
+}
+
+type txStateTmuGuarded struct {
+	txi driver.Tx
+}
+
+type txStateMuGuarded struct {
+	users   int
+	closing bool
+	donech  chan struct{}
+	stmts   []arc[stmtState]
+}
+
+// txAwaitDone blocks until the context in Tx is canceled and rolls back
+// the transaction if it's not already done (GBC (M80): Go's
+// tx.awaitDone; the goroutine owns its handle).
+func txAwaitDone(tx arc[txState]) {
+	// Wait for either the transaction to be committed or rolled
+	// back, or for the associated context to be closed.
+	donech := tx.doneChan()
+	select {
+	case <-tx.ctx.Done():
+	case <-donech:
+	}
+
+	// Discard and close the connection used to ensure the
+	// transaction is closed and the resources are released.  This
+	// rollback does nothing if the transaction has already been
+	// committed or rolled back.
+	// Do not discard the connection if the connection knows
+	// how to reset the session.
+	discardConnection := !tx.keepConnOnRollback
+	tx.rollback(discardConnection)
+}
+
+// doneChan returns the channel closed when the transaction ends (GBC
+// (M80)).
+func (tx ref[txState]) doneChan() chan struct{} {
+	_g80 := tx.mu.Lock()
+	return clone(_g80.donech)
+}
+
+// ErrTxDone is returned by any operation that is performed on a transaction
+// that has already been committed or rolled back.
+var ErrTxDone = errors.New("sql: transaction has already been committed or rolled back")
+
+// grabConn takes a context to implement stmtConnGrabber
+// but the context is not used.
+func (tx ref[txState]) grabConn(ctx ref[context.Context]) (arc[driverConn], error) {
+	if ctxDone(ctx) {
+		return nil, ctx.Err()
+	}
+
+	// closemu.RLock must come before the check for isDone to prevent the Tx from
+	// closing while a query is executing.
+	_g81 := tx.mu.Lock()
+	if tx.done.Load() || _g81.closing {
+		_g81.Unlock()
+		return nil, ErrTxDone
+	}
+	_g81.users++
+	_g81.Unlock()
+	return clone(tx.dc), nil
+}
+
+// closemuRUnlockRelease is used as a func(error) method value in
+// [DB.ExecContext] and [DB.QueryContext]. Unlocking in the releaseConn keeps
+// the driver conn from being returned to the connection pool until
+// the Rows has been closed.
+func (tx ref[txState]) closemuRUnlockRelease() {
+	_g82 := tx.mu.Lock()
+	_g82.users--
+	wake := _g82.closing && _g82.users == 0
+	_g82.Unlock()
+	if wake {
+		tx.idle <- struct{}{}
+	}
+}
+
+// closemuLock is Go's tx.cancel() and closemu.Lock(): it closes donech
+// (the Tx's Rows close) and waits until no operation holds the
+// connection (GBC (M80)).
+func (tx ref[txState]) closemuLock() {
+	_g83 := tx.mu.Lock()
+	close(_g83.donech)
+	_g83.closing = true
+	wait := _g83.users > 0
+	_g83.Unlock()
+	if wait {
+		<-tx.idle
+	}
+}
+
+// Closes all Stmts prepared for this transaction.
+//
+// GBC (M80): the list is emptied even when the statements are not
+// closed (it would keep the Stmts and the Tx alive in a cycle).
+func (tx ref[txState]) closePrepared(closeThem bool) {
+	_g84 := tx.mu.Lock()
+	//gbc:take
+	stmts := take(_g84.stmts)
+	_g84.Unlock()
+	if !closeThem {
+		return
+	}
+	for _i9 := range stmts {
+		stmt := clone(stmts[_i9])
+		stmtState_close(stmt)
+	}
+}
+
+// Commit commits the transaction.
+func (tx ref[Tx]) Commit() error {
+	return tx.s.commit()
+}
+
+func (tx ref[txState]) commit() error {
+	// Check context first to avoid transaction leak.
+	// If put it behind tx.done CompareAndSwap statement, we can't ensure
+	// the consistency between tx.done and the real COMMIT operation.
+	if ctxDone(&tx.ctx) {
+		if tx.done.Load() {
+			return ErrTxDone
+		}
+		return tx.ctx.Err()
+	}
+
+	if !tx.done.CompareAndSwap(false, true) {
+		return ErrTxDone
+	}
+
+	// Cancel the Tx to release any active R-closemu locks.
+	// This is safe to do because tx.done has already transitioned
+	// from 0 to 1. Hold the W-closemu lock prior to rollback
+	// to ensure no other connection has an active query.
+	tx.closemuLock()
+
+	_g33 := tx.dc.mu.Lock()
+	_g88 := tx.tmu.Lock()
+	err := _g88.txi.Commit()
+	_g88.Unlock()
+	_g33.Unlock()
+
+	tx.closePrepared(!errors.Is(&err, &driver.ErrBadConn))
+	tx.rel.release(clone(tx.dc), &err)
+	return err
+}
+
+// rollback aborts the transaction and optionally forces the pool to discard
+// the connection.
+func (tx ref[txState]) rollback(discardConn bool) error {
+	if !tx.done.CompareAndSwap(false, true) {
+		return ErrTxDone
+	}
+
+	// Cancel the Tx to release any active R-closemu locks.
+	// This is safe to do because tx.done has already transitioned
+	// from 0 to 1. Hold the W-closemu lock prior to rollback
+	// to ensure no other connection has an active query.
+	tx.closemuLock()
+
+	_g34 := tx.dc.mu.Lock()
+	_g89 := tx.tmu.Lock()
+	err := _g89.txi.Rollback()
+	_g89.Unlock()
+	_g34.Unlock()
+
+	tx.closePrepared(!errors.Is(&err, &driver.ErrBadConn))
+	if discardConn {
+		err = driver.ErrBadConn
+	}
+	tx.rel.release(clone(tx.dc), &err)
+	return err
+}
+
+// Rollback aborts the transaction.
+func (tx ref[Tx]) Rollback() error {
+	return tx.s.rollback(false)
+}
+
+// PrepareContext creates a prepared statement for use within a transaction.
+//
+// The returned statement operates within the transaction and will be closed
+// when the transaction has been committed or rolled back.
+//
+// To use an existing prepared statement on this transaction, see [Tx.Stmt].
+//
+// The provided context will be used for the preparation of the context, not
+// for the execution of the returned statement. The returned statement
+// will run in the transaction context.
+func (tx ref[Tx]) PrepareContext(ctx ref[context.Context], query ref[string]) (arc[Stmt], error) {
+	return txState_prepareContext(clone(tx.s), ctx, query)
+}
+
+func txState_prepareContext(tx arc[txState], ctx ref[context.Context], query ref[string]) (arc[Stmt], error) {
+	dc, err := tx.grabConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	//gbc:clone
+	h := clone(tx)
+	//gbc:clone
+	h2 := clone(tx)
+	_t19 := releaser{db: clone(tx.db), tx: h}
+	stmt, err := dbState_prepareDC(clone(tx.db), ctx, dc, &_t19, h2, nil, query)
+	if err != nil {
+		return nil, err
+	}
+	_g85 := tx.mu.Lock()
+	_g85.stmts = append(_g85.stmts, clone(stmt.s))
+	_g85.Unlock()
+	return stmt, nil
+}
+
+// Prepare creates a prepared statement for use within a transaction.
+//
+// The returned statement operates within the transaction and will be closed
+// when the transaction has been committed or rolled back.
+//
+// To use an existing prepared statement on this transaction, see [Tx.Stmt].
+//
+// Prepare uses [context.Background] internally; to specify the context, use
+// [Tx.PrepareContext].
+func (tx ref[Tx]) Prepare(query ref[string]) (arc[Stmt], error) {
+	_t20 := context.Background()
+	return txState_prepareContext(clone(tx.s), &_t20, query)
+}
+
+// StmtContext returns a transaction-specific prepared statement from
+// an existing statement.
+//
+// Example:
+//
+//	updateMoney, err := db.Prepare("UPDATE balance SET money=money+? WHERE id=?")
+//	...
+//	tx, err := db.Begin()
+//	...
+//	res, err := tx.StmtContext(ctx, updateMoney).Exec(123.45, 98293203)
+//
+// The provided context is used for the preparation of the statement, not for the
+// execution of the statement.
+//
+// The returned statement operates within the transaction and will be closed
+// when the transaction has been committed or rolled back.
+func (tx ref[Tx]) StmtContext(ctx ref[context.Context], stmt arc[Stmt]) arc[Stmt] {
+	return txState_stmtContext(clone(tx.s), ctx, clone(stmt.s))
+}
+
+// stickyStmt returns a Stmt whose every use fails with err.
+func stickyStmt(db arc[dbState], err error) arc[Stmt] {
+	return arc(Stmt{s: arc(stmtState{db: db, stickyErr: err})})
+}
+
+func txState_stmtContext(tx arc[txState], ctx ref[context.Context], stmt arc[stmtState]) arc[Stmt] {
+	dc, err := tx.grabConn(ctx)
+	if err != nil {
+		return stickyStmt(clone(tx.db), err)
+	}
+	defer func() { tx.closemuRUnlockRelease() }()
+
+	if tx.db.id != stmt.db.id {
+		return stickyStmt(clone(tx.db), errors.New("sql: Tx.Stmt: statement from different database used"))
+	}
+	// GBC (M80): the parent's driver statement is shared by its handle
+	// (Go wraps the same driver.Stmt in a second driverStmt); the
+	// parent cannot be closed in between (Go's addDep comes first).
+	var ds arc[driverStmt]
+	if stmt.tx == nil && stmt.conn == nil && stmt.tryAddUser() {
+		stmt.removeClosedStmt()
+		ds = stmt.find(dc.id)
+		if ds == nil {
+			ds, err = stmt.prepareOnConn(ctx, dc)
+			if err != nil {
+				stmt.release()
+				return stickyStmt(clone(tx.db), err)
+			}
+		}
+		//gbc:clone
+		h := clone(tx)
+		txs := arc(stmtState{db: clone(tx.db), tx: h, cgds: ds, parent: stmt, text: clone(stmt.text)})
+		_g87 := tx.mu.Lock()
+		_g87.stmts = append(_g87.stmts, clone(txs))
+		_g87.Unlock()
+		return arc(Stmt{s: txs})
+	}
+	ds, err = driverConn_prepare(dc, ctx, true, &stmt.text)
+	if err != nil {
+		return stickyStmt(clone(tx.db), err)
+	}
+	//gbc:clone
+	h := clone(tx)
+	txs := arc(stmtState{db: clone(tx.db), tx: h, cgds: ds, text: clone(stmt.text)})
+	_g86 := tx.mu.Lock()
+	_g86.stmts = append(_g86.stmts, clone(txs))
+	_g86.Unlock()
+	return arc(Stmt{s: txs})
+}
+
+// Stmt returns a transaction-specific prepared statement from
+// an existing statement.
+//
+// Example:
+//
+//	updateMoney, err := db.Prepare("UPDATE balance SET money=money+? WHERE id=?")
+//	...
+//	tx, err := db.Begin()
+//	...
+//	res, err := tx.Stmt(updateMoney).Exec(123.45, 98293203)
+//
+// The returned statement operates within the transaction and will be closed
+// when the transaction has been committed or rolled back.
+//
+// Stmt uses [context.Background] internally; to specify the context, use
+// [Tx.StmtContext].
+func (tx ref[Tx]) Stmt(stmt arc[Stmt]) arc[Stmt] {
+	_t21 := context.Background()
+	return txState_stmtContext(clone(tx.s), &_t21, clone(stmt.s))
+}
+
+// ExecContext executes a query that doesn't return rows.
+// For example: an INSERT and UPDATE.
+func (tx ref[Tx]) ExecContext(ctx ref[context.Context], query ref[string], args ...any) (Result, error) {
+	return txState_execContext(clone(tx.s), ctx, query, args)
+}
+
+func txState_execContext(tx arc[txState], ctx ref[context.Context], query ref[string], args view[any]) (Result, error) {
+	dc, err := tx.grabConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	//gbc:clone
+	h := clone(tx)
+	_t22 := releaser{db: clone(tx.db), tx: h}
+	return tx.db.execDC(ctx, dc, &_t22, query, args)
+}
+
+// Exec executes a query that doesn't return rows.
+// For example: an INSERT and UPDATE.
+//
+// Exec uses [context.Background] internally; to specify the context, use
+// [Tx.ExecContext].
+func (tx ref[Tx]) Exec(query ref[string], args ...any) (Result, error) {
+	_t23 := context.Background()
+	return txState_execContext(clone(tx.s), &_t23, query, args)
+}
+
+// QueryContext executes a query that returns rows, typically a SELECT.
+func (tx ref[Tx]) QueryContext(ctx context.Context, query ref[string], args ...any) (arc[Rows], error) {
+	return txState_queryContext(clone(tx.s), ctx, query, args)
+}
+
+func txState_queryContext(tx arc[txState], ctx context.Context, query ref[string], args view[any]) (arc[Rows], error) {
+	dc, err := tx.grabConn(&ctx)
+	if err != nil {
+		return nil, err
+	}
+	//gbc:clone
+	h := clone(tx)
+	_t24 := releaser{db: clone(tx.db), tx: h}
+	return queryDC(ctx, tx, dc, &_t24, query, args)
+}
+
+// Query executes a query that returns rows, typically a SELECT.
+//
+// Query uses [context.Background] internally; to specify the context, use
+// [Tx.QueryContext].
+func (tx ref[Tx]) Query(query ref[string], args ...any) (arc[Rows], error) {
+	return txState_queryContext(clone(tx.s), context.Background(), query, args)
+}
+
+// QueryRowContext executes a query that is expected to return at most one row.
+// QueryRowContext always returns a non-nil value. Errors are deferred until
+// [Row]'s Scan method is called.
+// If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
+// Otherwise, the [*Row.Scan] scans the first selected row and discards
+// the rest.
+func (tx ref[Tx]) QueryRowContext(ctx context.Context, query ref[string], args ...any) *Row {
+	rows, err := txState_queryContext(clone(tx.s), ctx, query, args)
+	return &Row{rows: rows, err: err}
+}
+
+// QueryRow executes a query that is expected to return at most one row.
+// QueryRow always returns a non-nil value. Errors are deferred until
+// [Row]'s Scan method is called.
+// If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
+// Otherwise, the [*Row.Scan] scans the first selected row and discards
+// the rest.
+//
+// QueryRow uses [context.Background] internally; to specify the context, use
+// [Tx.QueryRowContext].
+func (tx ref[Tx]) QueryRow(query ref[string], args ...any) *Row {
+	rows, err := txState_queryContext(clone(tx.s), context.Background(), query, args)
+	return &Row{rows: rows, err: err}
+}
+
+// Stmt is a prepared statement.
+// A Stmt is safe for concurrent use by multiple goroutines.
+//
+// If a Stmt is prepared on a [Tx] or [Conn], it will be bound to a single
+// underlying connection forever. If the [Tx] or [Conn] closes, the Stmt will
+// become unusable and all operations will return an error.
+// If a Stmt is prepared on a [DB], it will remain usable for the lifetime of the
+// [DB]. When the Stmt needs to execute on a new underlying connection, it will
+// prepare itself on the new connection automatically.
+//
+// GBC (M80): a shared handle; Close is its destructor.
+//
+//gbc:shared arc
+type Stmt struct {
+	s       arc[stmtState]
+	closed_ atomic.Bool // //gbc:closer: Close has run (an arc type: set through shared handles)
+}
+
+// stmtState is Go's Stmt (GBC (M80)). Go's closemu and its dependency
+// count (the statement's open Rows, and the statements of a Tx made
+// from it by Tx.Stmt) are users: the driver statements are closed once
+// the Stmt is closed and users drops to zero.
+//
+//gbc:shared arc
+type stmtState struct {
+	// Immutable:
+	db        arc[dbState] // where we came from
+	text      string       // that created the Stmt (GBC (M80): Go's query)
+	stickyErr error        // if non-nil, this error is returned for all operations
+
+	// If Stmt is prepared on a Tx or Conn then cg is present and will
+	// only ever grab a connection from cg.
+	// If cg is nil then the Stmt must grab an arbitrary connection
+	// from db and determine if it must prepare the stmt again by
+	// inspecting css.
+	// GBC (M80): Go's cg is tx or conn.
+	tx   arc[txState]
+	conn arc[connState]
+	cgds arc[driverStmt]
+
+	// parentStmt is set when a transaction-specific statement
+	// is requested from an identical statement prepared on the same
+	// conn. parentStmt is used to track the dependency of this statement
+	// on its originating ("parent") statement so that parentStmt may
+	// be closed by the user without them having to know whether or not
+	// any transactions are still using it.
+	parent arc[stmtState]
+
+	mu mutex[stmtStateMuGuarded] //gbc:guards closed cssDC cssDS lastNumClosed users finalized
+
+	// css is a list of underlying driver statement interfaces
+	// that are valid on particular connections. This is only
+	// used if cg == nil and one is found that has idle
+	// connections. If cg != nil, cgds is always used.
+	// GBC (M80): Go's []connStmt as two slices, cssDS[i] prepared on
+	// cssDC[i].
+
+	// lastNumClosed is copied from db.numClosed when Stmt is created
+	// without tx and closed connections in css are removed.
+
+	// GBC (M80): operations in progress, open Rows, Tx.Stmt children
+	// GBC (M80): finalClose has run
+}
+
+type stmtStateMuGuarded struct {
+	closed        bool
+	cssDC         []arc[driverConn]
+	cssDS         []arc[driverStmt]
+	lastNumClosed uint64
+	users         int
+	finalized     bool
+}
+
+// acquire is Go's closemu.RLock and its check of stickyErr and closed
+// (GBC (M80)).
+func stmtState_acquire(s arc[stmtState]) error {
+	if s.stickyErr != nil {
+		return cloneErr(&s.stickyErr)
+	}
+	_g90 := s.mu.Lock()
+	if _g90.closed {
+		return errors.New("sql: statement is closed")
+	}
+	_g90.users++
+	return nil
+}
+
+// tryAddUser adds a user unless s is closed (GBC (M80)).
+func (s ref[stmtState]) tryAddUser() bool {
+	_g91 := s.mu.Lock()
+	if _g91.closed {
+		return false
+	}
+	_g91.users++
+	return true
+}
+
+// addUser adds a user to s, which has one (GBC (M80)).
+func (s ref[stmtState]) addUser() {
+	_g92 := s.mu.Lock()
+	_g92.users++
+	_g92.Unlock()
+}
+
+// release drops a user; the last one of a closed Stmt closes it (GBC
+// (M80): Go's removeDep).
+func (s ref[stmtState]) release() {
+	_g93 := s.mu.Lock()
+	_g93.users--
+	fin := _g93.closed && _g93.users == 0 && !_g93.finalized
+	if fin {
+		_g93.finalized = true
+	}
+	_g93.Unlock()
+	if fin {
+		s.finalClose()
+	}
+}
+
+// removeClosedStmt removes closed conns in s.css.
+//
+// To avoid lock contention on DB.mu, we do it only when
+// s.db.numClosed - s.lastNum is large enough.
+func (s ref[stmtState]) removeClosedStmt() {
+	_g94 := s.mu.Lock()
+	t := len(_g94.cssDC)/2 + 1
+	if t > 10 {
+		t = 10
+	}
+	dbClosed := s.db.numClosed.Load()
+	if dbClosed-_g94.lastNumClosed < uint64(t) {
+		return
+	}
+
+	var keepDC []arc[driverConn]
+	var keepDS []arc[driverStmt]
+	for i := range _g94.cssDC {
+		if !_g94.cssDC[i].dbmuClosed.Load() {
+			keepDC = append(keepDC, clone(_g94.cssDC[i]))
+			keepDS = append(keepDS, clone(_g94.cssDS[i]))
+		}
+	}
+	_g94.cssDC = keepDC
+	_g94.cssDS = keepDS
+	_g94.lastNumClosed = dbClosed
+}
+
+// find returns the statement prepared on the connection whose id is
+// id, or nil (GBC (M80)).
+func (s ref[stmtState]) find(id uint64) arc[driverStmt] {
+	_g95 := s.mu.Lock()
+	for i := range _g95.cssDC {
+		if _g95.cssDC[i].id == id {
+			//gbc:clone
+			return clone(_g95.cssDS[i])
+		}
+	}
+	return nil
+}
+
+// prepareOnConn prepares s on dc and records it in css (Go's
+// prepareOnConnLocked, which runs with dc's lock held).
+func (s ref[stmtState]) prepareOnConn(ctx ref[context.Context], dc arc[driverConn]) (arc[driverStmt], error) {
+	ds, err := driverConn_prepare(clone(dc), ctx, false, &s.text)
+	if err != nil {
+		return nil, err
+	}
+	_g96 := s.mu.Lock()
+	_g96.cssDC = append(_g96.cssDC, clone(dc))
+	_g96.cssDS = append(_g96.cssDS, ds)
+	_g96.Unlock()
+	return s.find(dc.id), nil
+}
+
+// connStmt returns a free driver connection on which to execute the
+// statement, a releaser to call to release the connection, and a
+// statement bound to that connection.
+func (s ref[stmtState]) connStmt(ctx ref[context.Context], strategy connReuseStrategy) (arc[driverConn], releaser, arc[driverStmt], error) {
+	// In a transaction or connection, we always use the connection that the
+	// stmt was created on.
+	if s.tx != nil {
+		dc, err := s.tx.grabConn(ctx) // blocks, waiting for the connection.
+		if err != nil {
+			return nil, releaser{db: clone(s.db)}, nil, err
+		}
+		return dc, releaser{db: clone(s.db), tx: clone(s.tx)}, clone(s.cgds), nil
+	}
+	if s.conn != nil {
+		dc, err := s.conn.grabConn()
+		if err != nil {
+			return nil, releaser{db: clone(s.db)}, nil, err
+		}
+		return dc, releaser{db: clone(s.db), c: clone(s.conn)}, clone(s.cgds), nil
+	}
+
+	s.removeClosedStmt()
+	dc, err := dbState_conn(clone(s.db), ctx, strategy)
+	if err != nil {
+		return nil, releaser{db: clone(s.db)}, nil, err
+	}
+
+	if ds := s.find(dc.id); ds != nil {
+		return dc, releaser{db: clone(s.db)}, ds, nil
+	}
+
+	// No luck; we need to prepare the statement on this connection
+	ds, err := s.prepareOnConn(ctx, clone(dc))
+	if err != nil {
+		dbState_putConn(clone(s.db), dc, &err, true)
+		return nil, releaser{db: clone(s.db)}, nil, err
+	}
+
+	return dc, releaser{db: clone(s.db)}, ds, nil
+}
+
+// ExecContext executes a prepared statement with the given arguments and
+// returns a [Result] summarizing the effect of the statement.
+func (s ref[Stmt]) ExecContext(ctx ref[context.Context], args ...any) (Result, error) {
+	return stmtState_execContext(clone(s.s), ctx, args)
+}
+
+func stmtState_execContext(s arc[stmtState], ctx ref[context.Context], args view[any]) (Result, error) {
+	if err := stmtState_acquire(clone(s)); err != nil {
+		return nil, err
+	}
+	defer func() { s.release() }()
+
+	for i := int64(0); ; i++ {
+		strategy := cachedOrNewConn
+		if i == maxBadConnRetries {
+			strategy = alwaysNewConn
+		}
+		res, err := s.exec(ctx, args, strategy)
+		if err == nil || !errors.Is(&err, &driver.ErrBadConn) || i == maxBadConnRetries {
+			return res, err
+		}
+	}
+}
+
+func (s ref[stmtState]) exec(ctx ref[context.Context], args view[any], strategy connReuseStrategy) (Result, error) {
+	dc, rel, ds, err := s.connStmt(ctx, strategy)
+	if err != nil {
+		return nil, err
+	}
+	res, err := resultFromStatement(ctx, ds, args)
+	rel.release(dc, &err)
+	return res, err
+}
+
+// Exec executes a prepared statement with the given arguments and
+// returns a [Result] summarizing the effect of the statement.
+//
+// Exec uses [context.Background] internally; to specify the context, use
+// [Stmt.ExecContext].
+func (s ref[Stmt]) Exec(args ...any) (Result, error) {
+	_t25 := context.Background()
+	return stmtState_execContext(clone(s.s), &_t25, args)
+}
+
+// QueryContext executes a prepared query statement with the given arguments
+// and returns the query results as a [*Rows].
+func (s ref[Stmt]) QueryContext(ctx context.Context, args ...any) (arc[Rows], error) {
+	return stmtState_queryContext(clone(s.s), ctx, args)
+}
+
+func stmtState_queryContext(s arc[stmtState], ctx context.Context, args view[any]) (arc[Rows], error) {
+	if err := stmtState_acquire(clone(s)); err != nil {
+		return nil, err
+	}
+	defer func() { s.release() }()
+
+	for i := int64(0); ; i++ {
+		strategy := cachedOrNewConn
+		if i == maxBadConnRetries {
+			strategy = alwaysNewConn
+		}
+		rows, err := stmtState_query(clone(s), clone(ctx), args, strategy)
+		if err == nil || !errors.Is(&err, &driver.ErrBadConn) || i == maxBadConnRetries {
+			return rows, err
+		}
+	}
+}
+
+func stmtState_query(s arc[stmtState], ctx context.Context, args view[any], strategy connReuseStrategy) (arc[Rows], error) {
+	dc, rel, ds, err := s.connStmt(&ctx, strategy)
+	if err != nil {
+		return nil, err
+	}
+
+	rowsi, err := rowsiFromStatement(&ctx, ds, args)
+	if err != nil {
+		rel.release(dc, &err)
+		return nil, err
+	}
+	// Note: ownership of ci passes to the *Rows, to be freed
+	// with releaseConn.
+	// GBC (M80): the Rows are a user of s until they are closed (Go's
+	// addDep(s, rows)).
+	s.addUser()
+	return newRows(ctx, clone(s.tx), dc, &rel, rowsi, nil, s), nil
+}
+
+// Query executes a prepared query statement with the given arguments
+// and returns the query results as a *Rows.
+//
+// Query uses [context.Background] internally; to specify the context, use
+// [Stmt.QueryContext].
+func (s ref[Stmt]) Query(args ...any) (arc[Rows], error) {
+	return stmtState_queryContext(clone(s.s), context.Background(), args)
+}
+
+// QueryRowContext executes a prepared query statement with the given arguments.
+// If an error occurs during the execution of the statement, that error will
+// be returned by a call to Scan on the returned [*Row], which is always non-nil.
+// If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
+// Otherwise, the [*Row.Scan] scans the first selected row and discards
+// the rest.
+func (s ref[Stmt]) QueryRowContext(ctx context.Context, args ...any) *Row {
+	rows, err := stmtState_queryContext(clone(s.s), ctx, args)
+	return &Row{rows: rows, err: err}
+}
+
+// QueryRow executes a prepared query statement with the given arguments.
+// If an error occurs during the execution of the statement, that error will
+// be returned by a call to Scan on the returned [*Row], which is always non-nil.
+// If the query selects no rows, the [*Row.Scan] will return [ErrNoRows].
+// Otherwise, the [*Row.Scan] scans the first selected row and discards
+// the rest.
+//
+// QueryRow uses [context.Background] internally; to specify the context, use
+// [Stmt.QueryRowContext].
+func (s ref[Stmt]) QueryRow(args ...any) *Row {
+	rows, err := stmtState_queryContext(clone(s.s), context.Background(), args)
+	return &Row{rows: rows, err: err}
+}
+
+// Close closes the statement.
+//
+// GBC (M80): the destructor of Stmt.
+//
+//gbc:closer
+func (s ref[Stmt]) Close() error {
+	if s.closed_.Swap(true) {
+		return nil
+	}
+	return stmtState_close(clone(s.s))
+}
+
+// Drop closes a Stmt the program did not close when its last handle drops (//gbc:closer).
+func (s mut[Stmt]) Drop() {
+	if !s.closed_.Load() {
+		s.Close()
+	}
+}
+
+func stmtState_close(s arc[stmtState]) error {
+	if s.stickyErr != nil {
+		return cloneErr(&s.stickyErr)
+	}
+	_g97 := s.mu.Lock()
+	if _g97.closed {
+		_g97.Unlock()
+		return nil
+	}
+	_g97.closed = true
+	fin := _g97.users == 0 && !_g97.finalized
+	if fin {
+		_g97.finalized = true
+	}
+	_g97.Unlock()
+	if fin {
+		return s.finalClose()
+	}
+	return nil
+}
+
+// finalClose closes the driver statements of s once it is closed and
+// unused (GBC (M80): it also does Go's Close's part for a statement
+// of a Tx or Conn).
+func (s ref[stmtState]) finalClose() error {
+	if s.tx != nil || s.conn != nil {
+		if s.parent != nil {
+			// If parentStmt is set, we must not close s.txds since it's stored
+			// in the css array of the parentStmt.
+			s.parent.release()
+			return nil
+		}
+		return s.cgds.Close()
+	}
+	_g98 := s.mu.Lock()
+	//gbc:take
+	cssDC := take(_g98.cssDC)
+	//gbc:take
+	cssDS := take(_g98.cssDS)
+	_g98.Unlock()
+	for i := range cssDC {
+		cssDC[i].removeOpenStmt(clone(cssDS[i]))
+		s.db.noteUnusedDriverStatement(clone(cssDC[i]), clone(cssDS[i]))
+	}
+	return nil
+}
+
+// noteUnusedDriverStatement notes that ds is no longer used and should
+// be closed whenever possible (when c is next not in use), unless c is
+// already closed.
+func (db ref[dbState]) noteUnusedDriverStatement(c arc[driverConn], ds arc[driverStmt]) {
+	if c.inUse.Load() {
+		_g36 := c.mu.Lock()
+		_g36.onPut = append(_g36.onPut, ds)
+		_g36.Unlock()
+		return
+	}
+	_g35 := c.mu.Lock()
+	fc := _g35.finalClosed
+	_g35.Unlock()
+	if !fc {
+		ds.Close()
+	}
 }

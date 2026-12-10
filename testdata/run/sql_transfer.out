@@ -1,0 +1,10 @@
+before: 1000 1000 total: 2000 <nil> <nil>
+commits: 28 rollbacks: 12
+after: 1140 860 total: 2000 <nil> <nil>
+in use: 0
+in tx: 1135 <nil> <nil>
+outside: 1140 860 total: 2000 <nil> <nil>
+rollback: <nil>
+again: sql: transaction has already been committed or rolled back true
+end: 1140 860 total: 2000 <nil> <nil>
+in use: 0

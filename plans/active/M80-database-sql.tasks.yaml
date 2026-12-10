@@ -104,8 +104,16 @@ tasks:
       - "differential test against Go over fakedb (part 3): prepared statements reused from several goroutines, statements re-prepared on another connection, Tx commit and rollback, ErrTxDone, a context cancelled during a query, before Next and between rows (Rows.Err = context.Canceled), a deadline; output equal to go run"
       - "run fixture (gocompat, both goroutine runtimes): a transfer between two rows in a Tx from 4 goroutines with a prepared statement; final balances equal to go run; leak check clean"
       - "make sanitize and make tsan on the test and the fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "TestStdDifferentialSQLTx (internal/driver/stdlib_godiff_sql_test.go, part 3, over fakedb with transactions): a prepared INSERT reused from 4 goroutines (MaxOpenConns 2) and re-prepared on another connection while a Conn holds one, Stmt.QueryRow/argument errors, Tx Exec, Tx.Stmt of a DB statement, Tx QueryRow/Prepare/Query, Commit and Rollback, ErrTxDone (Commit/Rollback/Exec after, the Tx's statements closed), unsupported TxOptions, a Tx's Rows closed by Commit (Rows.Err = context canceled), a Tx rolled back by its canceled context, a context canceled during a query, before Next and between rows (Rows.Err = context.Canceled), deadlines (context deadline exceeded), closed statements; output equal to go run: ok"
+      - "run fixture testdata/run/sql_transfer.go (gocompat, run on both goroutine runtimes by TestRunFixtures): transfers in a Tx through tx.Stmt of one prepared statement from 4 goroutines, every third rolled back; final balances equal to go run; leak check clean: TestRunFixtures/sql_transfer and TestGoCompat/sql_transfer ok"
+      - "make sanitize RUN='TestStdDifferentialSQLTx$|TestRunFixtures/sql_transfer$': ok (251s); make tsan RUN=same: ok (259s)"
+      - "go test ./internal/driver -run 'TestStdDifferentialSQL(Scan|Tx|Driver)?$|TestRunFixtures/(sql_.*|scan_dest)$|TestGoCompat/(sql_.*|scan_dest)$|TestFailFixtures/(sql_.*|scan_dest.*)$': ok (878s); go test ./internal/translate ./stdlib/lower: ok (607s, 139s); make fmt-check, go vet ./..., genroadmap -check: ok"
+      - "not provided: Conn.Raw (default under the delegation of 2026-12-10, pending review; Progress Decisions)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "Fixtures, docs and corpus: an in-memory example driver module for fixtures (testdata/pkgs/run/sqlmem), docs/limitations.md (every GBC (M80) edit, RawBytes copy, destructors, Send/Sync drivers), docs/gbc_vs_go.md, docs/testing.md counts, docs/performance.md (queries per second over fakedb vs Go, informational), make stdcov, corpus re-run"
     deps: [T6]

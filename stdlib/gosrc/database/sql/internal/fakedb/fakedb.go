@@ -15,7 +15,8 @@
 // (fakeDB), a connection's state that its statements also change is in
 // its own shared handle (connState), the stored values are copied
 // (copyValue) where Go shares them, the test hooks are counters
-// (FailOpens, ...), and there are no transactions yet (M80 T6).
+// (FailOpens, ...), and a transaction is a flag of the connection's
+// state (Go's currTx).
 //
 // Supported commands, as in Go's file:
 //
@@ -130,7 +131,8 @@ type row struct {
 //
 //gbc:shared arc
 type connState struct {
-	mu          sync.Mutex //gbc:guards stmtsMade stmtsClosed numPrepare bad stickyBad dirtySession
+	mu          sync.Mutex //gbc:guards stmtsMade stmtsClosed numPrepare bad stickyBad dirtySession inTx
+	inTx        bool       // Go's currTx != nil
 	stmtsMade   int
 	stmtsClosed int
 	numPrepare  int
@@ -288,6 +290,10 @@ func (c *fakeConn) isBad() bool {
 func (st *connState) isDirtyAndMark() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if st.inTx {
+		st.dirtySession = true
+		return false
+	}
 	if st.dirtySession {
 		return true
 	}
@@ -302,12 +308,42 @@ func (st *connState) isStickyBad() bool {
 }
 
 func (c *fakeConn) Begin() (driver.Tx, error) {
-	return nil, errors.New("fakedb: transactions are not supported yet (M80 T6)")
+	if c.isBad() {
+		return nil, fakeError{Wrapped: driver.ErrBadConn}
+	}
+	c.st.mu.Lock()
+	defer c.st.mu.Unlock()
+	if c.st.inTx {
+		return nil, errors.New("fakedb: already in a transaction")
+	}
+	c.st.inTx = true
+	return &fakeTx{st: c.st}, nil
+}
+
+// fakeTx is a transaction: Commit and Rollback end it (fakedb writes
+// at once, as Go's; GBC (M80): it holds the connection's state).
+type fakeTx struct {
+	st *connState
+}
+
+func (tx *fakeTx) Commit() error {
+	tx.st.mu.Lock()
+	tx.st.inTx = false
+	tx.st.mu.Unlock()
+	return nil
+}
+
+func (tx *fakeTx) Rollback() error {
+	tx.st.mu.Lock()
+	tx.st.inTx = false
+	tx.st.mu.Unlock()
+	return nil
 }
 
 func (c *fakeConn) ResetSession(ctx context.Context) error {
 	c.st.mu.Lock()
 	c.st.dirtySession = false
+	c.st.inTx = false
 	c.st.mu.Unlock()
 	if c.isBad() {
 		return fakeError{Message: "Reset Session: bad conn", Wrapped: driver.ErrBadConn}
@@ -324,8 +360,12 @@ func (c *fakeConn) Close() error {
 		return errors.New("fakedb: can't close fakeConn; already closed")
 	}
 	c.st.mu.Lock()
+	inTx := c.st.inTx
 	dangling := c.st.stmtsMade > c.st.stmtsClosed
 	c.st.mu.Unlock()
+	if inTx {
+		return errors.New("fakedb: can't close fakeConn; in a Transaction")
+	}
 	if dangling {
 		return errors.New("fakedb: can't close; dangling statement(s)")
 	}

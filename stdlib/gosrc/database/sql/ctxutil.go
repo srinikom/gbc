@@ -229,3 +229,47 @@ func namedValueToValue(named []driver.NamedValue) ([]driver.Value, error) {
 	}
 	return dargs, nil
 }
+
+// GBC (M80): as ctxDriverPrepare; hasOpts is Go's opts != nil.
+//
+//gbc:param ci=mut
+func ctxDriverBegin(ctx context.Context, opts TxOptions, hasOpts bool, ci driver.Conn) (driver.Tx, error) {
+	switch ciCtx := ci.(type) {
+	case driver.ConnBeginTx:
+		dopts := driver.TxOptions{}
+		if hasOpts {
+			dopts.Isolation = driver.IsolationLevel(opts.Isolation)
+			dopts.ReadOnly = opts.ReadOnly
+		}
+		return ciCtx.BeginTx(ctx, dopts)
+	}
+
+	if hasOpts {
+		// Check the transaction level. If the transaction level is non-default
+		// then return an error here as the BeginTx driver value is not supported.
+		if opts.Isolation != LevelDefault {
+			return nil, errors.New("sql: driver does not support non-default isolation level")
+		}
+
+		// If a read-only transaction is requested return an error as the
+		// BeginTx driver value is not supported.
+		if opts.ReadOnly {
+			return nil, errors.New("sql: driver does not support read-only transactions")
+		}
+	}
+
+	if ctx.Done() == nil {
+		return ci.Begin()
+	}
+
+	txi, err := ci.Begin()
+	if err == nil {
+		select {
+		default:
+		case <-ctx.Done():
+			txi.Rollback()
+			return nil, ctx.Err()
+		}
+	}
+	return txi, err
+}

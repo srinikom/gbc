@@ -1130,8 +1130,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   A `decimalDecompose` behind a pointer is returned as the pointer
   (Go: the pointee).
 * `database/sql` core (M80 T4) is Go 1.26.2's `sql.go`, `convert.go`
-  (the argument conversions; `Scan`'s are T5) and `ctxutil.go`, without
-  `Stmt`, `Tx` and `Scan` (T5, T6), with these `GBC (M80)` edits.
+  (the argument conversions; `Scan`'s are T5) and `ctxutil.go` (`Stmt`
+  and `Tx`: T6, below), with these `GBC (M80)` edits.
   Sharing: `*DB` and `*Conn` are `//gbc:shared arc` handles of their
   state (`dbState`, `connState`); a connection (`driverConn`), a
   registered driver (`sharedDriver`) and a driver statement
@@ -1159,11 +1159,40 @@ items: [ROADMAP.md](../ROADMAP.md).
   exactly); an error kept for a second call is returned as a new error
   with the same message, or the same sentinel; a `releaser` value
   replaces Go's `releaseConn` function values and the column checkers
-  are constants instead of function values; `nowFunc` is a function. No
-  `Rows` is closed by its context yet (`awaitDone`, T6). The test
+  are constants instead of function values; `nowFunc` is a function. The test
   driver `fakedb` (`stdlib/gosrc/database/sql/internal/fakedb`, not
-  embedded) is Go's `fakedb_test.go` adapted: no transactions, the test
-  hooks are counters, stored values are copied.
+  embedded) is Go's `fakedb_test.go` adapted: a transaction is a flag
+  of the connection (writes are immediate, as Go's), the test hooks are
+  counters, stored values are copied.
+* `database/sql` Stmt, Tx and contexts (M80 T6): `DB.Prepare`,
+  `Conn.PrepareContext`, `Stmt` (`Exec`, `Query`, `QueryRow` and their
+  `Context` forms, `Close`), `DB.Begin`/`BeginTx`, `Conn.BeginTx`,
+  `Tx` (`Commit`, `Rollback`, `Prepare`, `Stmt`, `Exec`, `Query`,
+  `QueryRow`, `Context` forms), and the `awaitDone` goroutines of a
+  `Tx` and of a `Rows` with a cancelable context or of a `Tx`, with
+  these `GBC (M80)` edits. `*Stmt` and `*Tx` are `//gbc:shared arc`
+  handles of `stmtState`/`txState`; `Stmt.Close` is its destructor;
+  a `Tx` has none: one neither committed nor rolled back keeps its
+  connection until its context is done, as in Go. Go's `closemu` of a
+  `Tx` and of a `Stmt` and Go's dependency graph (`addDep`) are counts
+  of the operations in progress and open `Rows` (and, for a `Stmt`,
+  the statements `Tx.Stmt` made from it): `Commit`/`Rollback` wait for
+  the `Tx`'s to drop to zero after closing its `Rows` (as Go), a
+  closed `Stmt` closes its driver statements when its count does, and
+  `Stmt.Close` returns at once (Go's waits for running calls) and
+  returns nil when the close is deferred. Go's cancel functions are
+  channels: `Tx`'s `donech` (Go's canceled child context; `Rows` of
+  the `Tx` see `context.Canceled`) and each `Rows`' `closech`. A
+  statement `Tx.Stmt` makes from a DB `Stmt` shares the parent's
+  driver statement handle (Go wraps the driver statement again);
+  connections and statements are compared by id (`==` on handles is
+  rejected, 0076 decision 8); a connection's open statements and the
+  ones to close when it is returned (Go's `onPut` functions) are lists
+  of handles, closed before it is put back (Go: after, under the
+  pool's lock). `TxOptions` are copied when a `Tx` begins (Go keeps the
+  pointer). Context errors and `ErrTxDone` kept for a later call are
+  returned as the same sentinels. Not supported: `Conn.Raw` (its
+  function would get the driver connection as an owned `any`).
 * `database/sql` Rows and Row (M80 T5): `Rows.Scan`, `Row.Scan`,
   `ColumnTypes`, the Null types, `sql.Null[T]`, `Scanner` and Go's
   `convertAssign`, with these `GBC (M80)` edits. Destinations are a
