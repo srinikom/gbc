@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 118 of Go's 176 public packages (113 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2184 of 3075 (71%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 48.
+* Packages: GBC provides 119 of Go's 176 public packages (114 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2203 of 3094 (71%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 47.
 
 ## Lowered packages
 
@@ -30,6 +30,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/aes` | 2 / 2 | 100% | 1 / 1 | 0 |
 | `crypto/cipher` | 23 / 23 | 100% | 6 / 6 | 0 |
 | `crypto/des` | 3 / 3 | 100% | 1 / 1 | 0 |
+| `crypto/ecdh` | 19 / 19 | 100% | 4 / 4 | 0 |
 | `crypto/ed25519` | 11 / 11 | 100% | 3 / 3 | 0 |
 | `crypto/fips140` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `crypto/hkdf` | 3 / 3 | 100% | 0 / 0 | 0 |
@@ -160,9 +161,9 @@ Members of provided packages:
 
 ## Not provided
 
-48 packages:
+47 packages:
 
-* `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/hpke`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
+* `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/hpke`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
 * `expvar`
