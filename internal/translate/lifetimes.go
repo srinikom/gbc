@@ -1200,6 +1200,9 @@ func (t *translator) derivedFrom(e ast.Expr, recv *types.Var, body *ast.BlockStm
 // of fn's exported API in an importable package is written (mut), since
 // an importer may write through it.
 func (t *translator) resultWritten(fn *types.Func, i int) bool {
+	if t.resultShared(fn) {
+		return false // //gbc:result ref borrows(...): a shared borrow
+	}
 	if t.exportedAPI(fn) {
 		if _, ptr := fn.Type().(*types.Signature).Results().At(i).Type().(*types.Pointer); ptr {
 			return true

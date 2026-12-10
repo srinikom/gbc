@@ -1,0 +1,10 @@
+GBC decisions:
+  result_ref.go:10: type Public struct{ N int }
+  result_ref.go:12: type Key struct { pub *Public; tags []string }
+  result_ref.go:17: type Exchanger interface { PublicKey() ref[Public]; Tags() view[string] }
+  result_ref.go:25: func (k ref[Key]) PublicKey() ref[Public]
+  result_ref.go:28: func (k ref[Key]) Tags() view[string]
+  result_ref.go:30: func (k ref[Key]) Agree(p ref[Public]) int
+  result_ref.go:32: func main()
+
+ok: translates with no directives needed

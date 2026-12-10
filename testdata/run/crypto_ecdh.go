@@ -6,6 +6,9 @@ package main
 // travel as bytes (Bytes, then NewPublicKey on the other side); the
 // private keys round-tripped through Bytes and NewPrivateKey; the
 // curves' names; a mismatched curve and a low-order X25519 point.
+// PublicKey() is a shared borrow of its key (//gbc:result ref
+// borrows(k)), so a key agrees with itself (k.ECDH(k.PublicKey())) and
+// *PrivateKey is a KeyExchanger.
 
 import (
 	"bytes"
@@ -54,6 +57,19 @@ func agree(curve ecdh.Curve) {
 	s3, _ := again.ECDH(bobPub)
 	same := alicePub.Equal(alice.PublicKey()) // the borrow of alice ends here
 	fmt.Println(curve, "round trip:", again.Equal(alice), bytes.Equal(s1, s3), same)
+
+	// a key agreement with oneself, directly and through KeyExchanger
+	own, err := alice.ECDH(alice.PublicKey())
+	if err != nil {
+		panic(err)
+	}
+	var kx ecdh.KeyExchanger = again
+	viaKX, err := selfAgree(kx)
+	fmt.Println(curve, "self:", len(own), bytes.Equal(own, viaKX), err, kx.Curve(), len(kx.PublicKey().Bytes()))
+}
+
+func selfAgree(kx ecdh.KeyExchanger) ([]byte, error) {
+	return kx.ECDH(kx.PublicKey())
 }
 
 func main() {

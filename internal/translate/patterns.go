@@ -7,6 +7,8 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"gbc/internal/directive"
 )
 
 // isWaitGroup reports whether ty is sync.WaitGroup (or a pointer to it).
@@ -753,7 +755,35 @@ func (t *translator) genInterfaces(f *ast.File) {
 			if changed {
 				t.replaceRange(ft.Params.Opening, ft.Params.Closing+1, "("+strings.Join(parts, ", ")+")")
 			}
+			if d := t.ifaceResultRef(m); d != nil {
+				t.genIfaceResultRef(*d, ft)
+			}
 		}
 		return true
 	})
+}
+
+// genIfaceResultRef rewrites the pointer and slice results of an
+// interface method marked //gbc:result ref as shared borrows of the
+// receiver: ref[T] and view[T] (elided to the receiver, as a method's
+// borrowed result is).
+func (t *translator) genIfaceResultRef(d directive.Directive, ft *ast.FuncType) {
+	n := 0
+	for _, fl := range ft.Results.List {
+		ty := t.typeOf(fl.Type)
+		md := mOwned
+		switch ty.Underlying().(type) {
+		case *types.Pointer:
+			md = mRef
+		case *types.Slice:
+			md = mView
+		default:
+			continue
+		}
+		n++
+		t.replaceRange(fl.Type.Pos(), fl.Type.End(), t.paramType(md, ty))
+	}
+	if n == 0 {
+		t.dirErrorf(d, "the method has no pointer or slice result: a result can only borrow through one")
+	}
 }

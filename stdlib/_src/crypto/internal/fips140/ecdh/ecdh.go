@@ -41,9 +41,11 @@ func (priv ref[PrivateKey]) Bytes() view[byte] {
 	return priv.d[:]
 }
 
-//gbc:result borrows(priv)
-func (priv mut[PrivateKey]) PublicKey() mut[PublicKey] {
-	return mut(priv.pub)
+// GBC (M76): a shared borrow of priv (Go returns a pointer into it).
+//
+//gbc:result ref borrows(priv)
+func (priv ref[PrivateKey]) PublicKey() ref[PublicKey] {
+	return &priv.pub
 }
 
 type PublicKey struct {

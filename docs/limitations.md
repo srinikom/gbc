@@ -698,12 +698,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   ECDH (M76 T4): `crypto/ecdh`'s curves are values (Go: pointers to
   singletons) and cannot be compared with `==` in GBC (interface
   values compare only with nil): compare `c.String()`s.
-  `PrivateKey.PublicKey()` returns a mutable borrow of the private key:
-  a public key kept past its private key is rejected (keep
-  `PublicKey().Bytes()`), and the private key cannot be used otherwise
-  while the borrow lives (`k.ECDH(k.PublicKey())` is rejected; Go
-  accepts it). `*PrivateKey` does not implement `KeyExchanger`;
-  `Public()` returns a new `*PublicKey` (Go: the same pointer as
+  `PrivateKey.PublicKey()` (and `KeyExchanger.PublicKey()`) returns a
+  shared borrow of the private key (`//gbc:result ref borrows(k)`): a
+  public key kept past its private key is rejected (keep
+  `PublicKey().Bytes()`), and the key cannot be moved while the borrow
+  lives; `k.ECDH(k.PublicKey())` works and `*PrivateKey` implements
+  `KeyExchanger`, as in Go. `Public()` returns a new `*PublicKey` (Go: the same pointer as
   `PublicKey()`). `GenerateKey` always reads the internal random source
   (Go 1.26's default; `GODEBUG=cryptocustomrand=1` cannot be set). The
   NIST curves' `ECDH` decodes the peer's public key again (Go keeps it

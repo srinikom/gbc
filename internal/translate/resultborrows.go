@@ -168,3 +168,37 @@ func orList(names []string) string {
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
+
+// resultShared reports whether fn has the shared form of the directive,
+// //gbc:result ref borrows(...) (M76, 0077 decision 7): its borrowed
+// results are shared (ref[T], view[T]) also when fn is exported, where
+// an exported pointer result is otherwise mutable (resultWritten). The
+// checker then rejects writes through the result, and a mutable use of
+// the source while it is held, as for any shared borrow.
+func (t *translator) resultShared(fn *types.Func) bool {
+	fd := t.funcs[fn]
+	if fd == nil {
+		return false
+	}
+	for _, d := range t.directives {
+		if d.Name == "result" && d.Node == ast.Node(fd) {
+			return directive.ResultShared(d.Args)
+		}
+	}
+	return false
+}
+
+// ifaceResultRef is the //gbc:result ref directive on interface method
+// field f, or nil: the method's pointer and slice results are shared
+// borrows of the receiver (ref[T], view[T]), so an implementation whose
+// result is //gbc:result ref borrows(recv) implements it (M76,
+// ecdh.KeyExchanger.PublicKey).
+func (t *translator) ifaceResultRef(f *ast.Field) *directive.Directive {
+	for i, d := range t.directives {
+		if d.Name == "result" && d.Node == ast.Node(f) {
+			t.dirUsed[i] = true
+			return &t.directives[i]
+		}
+	}
+	return nil
+}

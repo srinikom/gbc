@@ -21,7 +21,7 @@ var Modes = []string{"own", "ref", "mut", "view", "mutview"}
 var catalog = map[string]spec{
 	"param":       {[]Kind{Func, Method}, paramArgs},
 	"recv":        {[]Kind{Func}, recvArgs},
-	"result":      {[]Kind{Func}, resultArgs},
+	"result":      {[]Kind{Func, Method}, resultArgs},
 	"mut":         {[]Kind{Method}, noArgs},
 	"clone":       {[]Kind{Stmt}, noArgs},
 	"take":        {[]Kind{Stmt}, noArgs},
@@ -258,9 +258,20 @@ func recvArgs(d Directive) string {
 	return ""
 }
 
+// ResultShared reports whether //gbc:result's arguments start with the
+// shared form "ref" ("ref borrows(x)" on a function or method, "ref" on
+// an interface method): the borrowed results are shared borrows
+// (ref[T], view[T]), never written through (M76, 0077 decision 7).
+func ResultShared(args []string) bool {
+	return len(args) > 0 && args[0] == "ref"
+}
+
 // BorrowSources parses the arguments of //gbc:result: "borrows(x)" or
-// "borrows(x, y)" (M53 P4); nil if malformed.
+// "borrows(x, y)" (M53 P4), optionally after "ref"; nil if malformed.
 func BorrowSources(args []string) []string {
+	if ResultShared(args) {
+		args = args[1:]
+	}
 	a := strings.Join(args, " ")
 	if !strings.HasPrefix(a, "borrows(") || !strings.HasSuffix(a, ")") {
 		return nil
@@ -277,10 +288,22 @@ func BorrowSources(args []string) []string {
 }
 
 func resultArgs(d Directive) string {
+	if d.Kind == Method {
+		// an interface method's result can borrow only its receiver:
+		// the shared form names no source
+		if len(d.Args) != 1 || !ResultShared(d.Args) {
+			return "ref expected on an interface method (its result is a shared borrow of the receiver)"
+		}
+		f := d.Node.(*ast.Field)
+		if ft, ok := f.Type.(*ast.FuncType); !ok || ft.Results == nil {
+			return "the method has no result"
+		}
+		return ""
+	}
 	fd := d.Node.(*ast.FuncDecl)
 	srcs := BorrowSources(d.Args)
 	if srcs == nil {
-		return "borrows(name) or borrows(name, name, ...) expected"
+		return "borrows(name) or borrows(name, name, ...) expected (ref borrows(...) for a shared borrow)"
 	}
 	names, recv := params(fd)
 	seen := map[string]bool{}

@@ -31,7 +31,8 @@ every directive; the design and its rationale are in 0040
 | `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices); `mut` on a variadic `...any` makes it a list of exclusive borrows, `...mut[any]` (Scan destinations, M80, 0076 decision 1 (A)). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one), and `f=sync` (or `+sync`) makes it thread-safe (M58, 0048). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
-| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). | no |
+| `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). `ref borrows(x)` makes the borrowed results shared borrows (`ref[T]`, `view[T]`) even where GBC would make them mutable (an exported method's pointer result): the source can be read while the result is held, the result cannot be written through (M76, 0077 decision 7). | no |
+| `//gbc:result ref` | interface method | The method's pointer and slice results are shared borrows of the receiver (`ref[T]`, `view[T]`), so an implementation marked `//gbc:result ref borrows(recv)` implements it; the result cannot outlive the interface value (M76). | no |
 | `//gbc:mut` | interface method | The method mutates its receiver, so implementations in other packages may take `mut`. | no |
 | `//gbc:clone` | statement | Copies where Go shares, for this statement only (the `-clone` flag, per site). | yes |
 | `//gbc:take` | statement | Moves out of a field, element or reused variable and leaves it zero. | yes |
@@ -284,6 +285,36 @@ func main() {
 
 GBC references are never nil, so a missing key panics in `Get` (Go
 returns nil, and panics where the caller dereferences it).
+
+An exported method's pointer result borrowed this way is a *mutable*
+borrow (callers in other packages may write through it), so the
+receiver cannot be used otherwise while it is held. `ref` before
+`borrows` makes it a shared borrow: the receiver can still be read, the
+result cannot be written through, and it still cannot outlive its
+source. On an interface method, `//gbc:result ref` (no source: the
+result can borrow only the receiver) makes its results shared borrows
+of the receiver, so such methods implement it (M76,
+docs/design/0077-public-key-crypto.md decision 7; crypto/ecdh's
+`PrivateKey.PublicKey` and `KeyExchanger`):
+
+```go
+type Exchanger interface {
+	//gbc:result ref
+	Public() *Public
+	Agree(remote *Public) int
+}
+
+//gbc:result ref borrows(k)
+func (k *Key) Public() *Public { return k.pub }
+
+func main() {
+	k := keys.New("alice", 5)
+	fmt.Println(k.Agree(k.Public())) // two shared uses of k
+	p := k.Public()
+	k.Rotate()  // rejected while p is used: "cannot borrow *k as mutable because it is also borrowed as shared"
+	p.N = 0     // rejected: "cannot assign to ..., which is behind a shared reference"
+}
+```
 
 ### Interface methods: `//gbc:mut`, `//gbc:param`
 

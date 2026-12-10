@@ -39,7 +39,9 @@ func (priv *PrivateKey) Bytes() []byte {
 	return priv.d
 }
 
-//gbc:result borrows(priv)
+// GBC (M76): a shared borrow of priv (Go returns a pointer into it).
+//
+//gbc:result ref borrows(priv)
 func (priv *PrivateKey) PublicKey() *PublicKey {
 	return &priv.pub
 }

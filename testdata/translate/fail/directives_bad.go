@@ -39,6 +39,10 @@ type Store interface {
 	//gbc:param k=ref
 	Has(k string) bool
 	Del(k string) //gbc:param x=ref // CANNOT "//gbc:param: Del has no parameter x"
+	//gbc:result borrows(k) // CANNOT "//gbc:result: ref expected on an interface method (its result is a shared borrow of the receiver)"
+	Find(k string) *string
+	//gbc:result ref // CANNOT "//gbc:result: the method has no result"
+	Clear()
 }
 
 //gbc:parm a=ref // CANNOT "unknown directive //gbc:parm (did you mean //gbc:param?)"
@@ -65,6 +69,12 @@ func E2(a []int) []int { return a }
 
 //gbc:result borrows() // CANNOT "//gbc:result: borrows(name) or borrows(name, name, ...) expected"
 func E3(a []int) []int { return a }
+
+//gbc:result ref // CANNOT "//gbc:result: borrows(name) or borrows(name, name, ...) expected (ref borrows(...) for a shared borrow)"
+func E4(a []int) []int { return a }
+
+//gbc:result mut borrows(a) // CANNOT "//gbc:result: borrows(name) or borrows(name, name, ...) expected"
+func E5(a []int) []int { return a }
 
 //gbc:recv own // CANNOT "//gbc:recv: own needs a value receiver (func (v T) Self), which Go copies; a pointer receiver shares the caller's value"
 //gbc:result borrows(c)

@@ -208,6 +208,22 @@ gcc promises constant time, and GBC adds no barrier.
   considered: return an owned copy (Go-incompatible only in pointer
   identity); the borrow is chosen because it costs nothing and the
   corpus has no case that outlives the key.
+  *Shared result directive (2026-12-10; default taken under the human's
+  delegation of 2026-12-10, pending review).* The translator makes an
+  exported method's pointer result a mutable borrow, so this decision
+  needs a way to declare the borrow shared: `//gbc:result ref
+  borrows(k)` (the existing directive with the mode word `ref` of
+  `//gbc:recv` and `//gbc:param` in front) makes the borrowed results
+  `ref[T]`/`view[T]`, and `//gbc:result ref` on an interface method
+  (no source: an interface method's result can borrow only its
+  receiver) makes its results shared borrows of the receiver, so
+  `KeyExchanger.PublicKey` is implemented by `*PrivateKey`. Sound
+  because the result is checked as any shared borrow: other shared uses
+  of the source are allowed, writes through the result, mutable uses
+  and moves of the source while it is held, and outliving the source are
+  rejected (fixtures `pkgs/run/sharedresult`, `pkgs/fail/sharedresult`,
+  `fail/crypto_ecdh_exchanger_kept`). A same-package caller that writes
+  through the result is rejected by the checker, never repaired.
 * `crypto.Signer`, `MessageSigner`, `Decrypter`, `Encapsulator`,
   `Decapsulator` (already in GBC's `crypto`) are implemented by
   `ed25519.PrivateKey`, `ecdh` and `mlkem` keys with Go's method sets;
@@ -530,7 +546,15 @@ GBC always uses the pure-Go P-256):
   (`curveByID`: an interface value is not cloned). User code cannot
   write `key.Curve() == ecdh.P256()` (the translator's interface
   comparison error); comparing `String()`s works.
-* *Keys.* `PrivateKey.PublicKey()` is `//gbc:result borrows(k)`. Being
+* *Keys (amended after T4, 2026-12-10).* `PrivateKey.PublicKey()` is
+  now `//gbc:result ref borrows(k)` and `KeyExchanger.PublicKey`
+  `//gbc:result ref` (decision 7's shared result directive): the
+  result is a shared borrow, `k.ECDH(k.PublicKey())` works and
+  `*PrivateKey` implements `KeyExchanger` (run fixture `crypto_ecdh`;
+  `crypto_ecdh_self_agree` removed, `crypto_ecdh_exchanger_kept`
+  added; the FIPS `PrivateKey.PublicKey` is `ref borrows(priv)` too).
+  The rest of this item records T4 as first landed.
+  T4: `PrivateKey.PublicKey()` was `//gbc:result borrows(k)`. Being
   the pointer result of an exported method, the borrow is *mutable*
   (the translator's rule for exported pointer results, `resultWritten`),
   not the shared borrow decision 7 describes: while the public key is

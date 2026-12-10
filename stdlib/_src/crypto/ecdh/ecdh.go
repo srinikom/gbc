@@ -139,15 +139,19 @@ func (k ref[PublicKey]) Curve() Curve {
 // key exchange operations. For example, an ECDH key kept in a hardware module.
 //
 // It is implemented by [PrivateKey].
+//
+// GBC (M76): PublicKey's result is a shared borrow of the receiver
+// (//gbc:result ref), as PrivateKey.PublicKey's is, so *PrivateKey
+// implements it.
 type KeyExchanger interface {
-	PublicKey(mut) *PublicKey
+	//gbc:result ref
+	PublicKey() ref[PublicKey]
 	Curve() Curve
 	ECDH(ref[PublicKey]) ([]byte, error)
 }
 
-// GBC (M76): *PrivateKey does not implement KeyExchanger in GBC: its
-// PublicKey returns a borrow of the key, and an interface method's result
-// cannot borrow its receiver. Go: var _ KeyExchanger = (*PrivateKey)(nil).
+// GBC (M76): Go's var _ KeyExchanger = (*PrivateKey)(nil) is left out
+// (a GBC box is never nil); *PrivateKey implements KeyExchanger.
 
 // PrivateKey is an ECDH private key, usually kept secret.
 //
@@ -207,15 +211,14 @@ func (k ref[PrivateKey]) Curve() Curve {
 	return curveByID(k.curve.curveID()) // GBC (M76): see curveByID
 }
 
-// GBC (M76): the result is a borrow of k (Go returns the pointer k
-// holds); to keep the public key longer than k, keep its Bytes() or
-// NewPublicKey of them. Being the pointer result of an exported method,
-// it is a mutable borrow: k cannot be used otherwise while it is held
-// (k.ECDH(k.PublicKey()) is rejected).
+// GBC (M76): the result is a shared borrow of k (Go returns the pointer
+// k holds): k can be read while it is held (k.ECDH(k.PublicKey())), not
+// changed; to keep the public key longer than k, keep its Bytes() or
+// NewPublicKey of them.
 //
-//gbc:result borrows(k)
-func (k mut[PrivateKey]) PublicKey() mut[PublicKey] {
-	return mut(*k.publicKey)
+//gbc:result ref borrows(k)
+func (k ref[PrivateKey]) PublicKey() ref[PublicKey] {
+	return &*k.publicKey
 }
 
 // Public implements the implicit interface of all standard library private
