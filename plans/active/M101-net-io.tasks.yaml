@@ -1,0 +1,95 @@
+plan: M101-net-io
+tasks:
+  - id: T1
+    description: "0078 decision 9 (a), decided (delegated, 2026-12-09): poll-based deadlines: Conn.SetDeadline/SetReadDeadline/SetWriteDeadline (the net.Conn interface gains them), TCPListener.SetDeadline, os.File deadlines on pipes and terminals (ErrNoDeadline for regular files), os.ErrDeadlineExceeded inside *OpError with Timeout() true, a wake eventfd per descriptor with a deadline so a deadline moved earlier or Close wakes a blocked call"
+    deps: []
+    acceptance:
+      - "docs/limitations.md: deadlines are poll-based without a network poller (a goroutine blocked on a socket holds a thread, as today); 0050's 'deadlines: a later plan' note points to 0078 decision 9"
+      - "differential test against Go: read and write deadlines in the past, future and reset (zero), a deadline moved earlier while a read is blocked, Close while blocked, Accept with a deadline, pipe deadlines, os.IsTimeout and errors.Is(err, os.ErrDeadlineExceeded)"
+      - "make sanitize and make tsan for the new tests; TestSchedNetExit still passes"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0078 decision 9 (dialing): DialTimeout, Dialer (Dial, DialContext, DialTCP; Timeout, Deadline, LocalAddr, KeepAlive, KeepAliveConfig), ListenConfig.Listen, TCPConn SetKeepAlive/SetKeepAlivePeriod/SetKeepAliveConfig/SetLinger/SetNoDelay/CloseRead/CloseWrite/ReadFrom/WriteTo, MultipathTCP members (plain TCP)"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go: a dial to a closed port, a dial that times out (a listener with a full backlog), DialContext cancelled, half-close with CloseWrite then reading the peer's answer, socket options read back with getsockopt where Go exposes them, MultipathTCP() false"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0078 decision 10 (a), decided (delegated, 2026-12-09) (hosts): getaddrinfo/getnameinfo for LookupHost, LookupIP, LookupPort, LookupAddr, LookupCNAME, the Resolver methods (LookupHost, LookupIP, LookupIPAddr, LookupNetIP, LookupAddr, LookupPort, LookupCNAME), Dial/Listen/Resolve*/http.Client with host names; DNSError.Unwrap and IsNotFound. Needs M99 T1 done (Resolve*Addr and the address values it extends to host names); that dependency is on another plan and is not in deps"
+    deps: [T2]
+    acceptance:
+      - "M99 T1 is done (its evidence cited)"
+      - "docs/limitations.md: a context does not interrupt a getaddrinfo call already running (as Go's cgo resolver); Resolver.PreferGo and Dial select the pure-Go client for record lookups only (T7)"
+      - "differential test against Go with a hosts file only (no network): localhost, names from /etc/hosts, an unknown name's *DNSError (IsNotFound), LookupPort of service names, LookupAddr of 127.0.0.1; http.Get of http://localhost:PORT/"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0078 decision 11 (UDP): UDPConn (Read, Write, ReadFrom, ReadFromUDP, ReadFromUDPAddrPort, WriteTo, WriteToUDP, WriteToUDPAddrPort, ReadMsgUDP, WriteMsgUDP and the AddrPort forms), ListenUDP, DialUDP, ListenPacket, PacketConn, ListenConfig.ListenPacket, Dialer.DialUDP, ListenMulticastUDP; log/syslog over udp. Needs M99 T1 done (UDPAddr values); that dependency is on another plan and is not in deps"
+    deps: [T1]
+    acceptance:
+      - "M99 T1 is done (its evidence cited)"
+      - "differential test against Go: loopback echo over UDP v4 and v6, truncated datagrams, connected and unconnected sockets, deadlines, a multicast join on the loopback where the kernel allows it (skipped otherwise, as Go's tests), syslog.Dial(\"udp\", ...) to a local listener"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0078 decision 11 (Unix, pipe, buffers): UnixConn (ReadFromUnix, WriteToUnix, ReadFrom, WriteTo, CloseRead, CloseWrite), UnixListener (Accept, AcceptUnix, Addr, Close, SetDeadline, SetUnlinkOnClose), ListenUnix, DialUnix, ListenUnixgram, Dialer.DialUnix; net.Pipe (Go's pipe.go: two owned ends sharing an arc of their state); Buffers.Read and WriteTo. Needs M99 T1 done (UnixAddr values); that dependency is on another plan and is not in deps"
+    deps: [T1]
+    acceptance:
+      - "M99 T1 is done (its evidence cited)"
+      - "differential test against Go: stream and datagram Unix sockets in a temporary directory, abstract names (@...), unlink on Close and SetUnlinkOnClose(false), net.Pipe with deadlines and Close from the other end, Buffers.WriteTo over a socket and a bytes.Buffer, Buffers.Read consuming"
+      - "fail fixture: one net.Pipe end used after it moved to a goroutine"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "0078 decision 12: FileConn, FileListener, FilePacketConn, TCPListener.File, UnixListener.File and the connections' File (dup with close-on-exec; the new value owns the copy)"
+    deps: [T4, T5]
+    acceptance:
+      - "differential test against Go: a listener handed to a child process through exec.Cmd.ExtraFiles and served there; FileListener(os.NewFile(fd, ...)) of an inherited socket; closing the original and the copy independently"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "0078 decision 10 (a) (records): LookupMX, LookupNS, LookupSRV, LookupTXT and their Resolver forms through Go's pure-Go DNS client (dnsclient_unix.go, dnsconfig_unix.go and the vendored dnsmessage, lowered); DNSConfigError"
+    deps: [T3, T4]
+    acceptance:
+      - "the code is Go 1.26.2's with the edits recorded in the package comment, lowered by go run ./stdlib/lower; TestLoweredCurrent passes"
+      - "differential test against Go with a local DNS server on loopback (a small UDP and TCP server in the test, resolv.conf pointed at it through Go's and GBC's test hooks): MX, NS, SRV, TXT answers, truncation and TCP fallback, NXDOMAIN, timeouts"
+      - "a fuzz target parsing DNS messages against Go, at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "HTTP timeouts on 0078 decision 9: Server ReadTimeout, ReadHeaderTimeout, WriteTimeout, IdleTimeout; Client.Timeout honoured; client requests cancelled by their context (NewRequestWithContext)"
+    deps: [T1, T2]
+    acceptance:
+      - "differential test against Go: a slow client cut off by ReadHeaderTimeout, an idle keep-alive connection closed after IdleTimeout, a slow server cut off by Client.Timeout (Go's error text), a request cancelled by its context"
+      - "docs/limitations.md: 'ignores Client.Timeout' and 'no server timeouts' removed"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "0078 decision 13, decided (delegated, 2026-12-09): Hijacker (Hijack, reached by a type assertion of the borrowed ResponseWriter, untracks the connection and returns an owned net.Conn holding the connection's arc and a bufio.ReadWriter owning any pipelined bytes; ErrHijacked afterwards), NewResponseController and ResponseController (a borrowing struct over the ResponseWriter: Flush, Hijack, SetReadDeadline, SetWriteDeadline, EnableFullDuplex), Transport.NewClientConn and ClientConn (Available, Close, Err, InFlight, Release, Reserve, RoundTrip, SetStateHook). Needs M99 T3 done (handlers in 0078 decision 3 (C)'s form, used by the fixtures); that dependency is on another plan and is not in deps"
+    deps: [T1, T8]
+    acceptance:
+      - "M99 T3 is done (its evidence cited)"
+      - "differential test against Go: a handler that hijacks and speaks a line protocol, pipelined bytes handed over in the ReadWriter, Write after Hijack (ErrHijacked), Server.Close not closing hijacked connections, ResponseController deadlines, ClientConn reuse across requests"
+      - "run fixture (gocompat): a hijacked connection kept by a goroutine after the handler returns, used and closed by it; output equal to go run, and the server never touches the connection again (no write after the handler returns, one close)"
+      - "fail fixtures: a hijacked connection used through the ResponseWriter's borrow after the handler returned; a ResponseController kept past the handler"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "Close-out: docs (0050 amended: deadlines, DNS, UDP and Unix sockets), docs/limitations.md, docs/performance.md (a server with deadlines against Go; many blocked connections, a thread each), stdcov, Go by Example, full make check"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9]
+    acceptance:
+      - "docs and make stdcov updated; net's count recorded in progress"
+      - "docs/performance.md: a server with deadlines and one with many idle keep-alive connections, against Go"
+      - "make gobyexample unchanged; make check, make sanitize and make tsan green for the plan's tests"
+    status: todo
+    evidence: []

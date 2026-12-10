@@ -1,7 +1,7 @@
 # 0083 — Go's syntax packages: the AST as an owned tree
 
-Status: proposed (plan kept queued: no corpus demand). The design
-decisions were taken under the delegation on 2026-12-09: 1 (A), the AST
+Status: accepted (delegated, 2026-12-09). The design decisions were
+taken under the delegation on 2026-12-09: 1 (A), the AST
 as an owned tree; 2 (a), comment copies with writes through them
 rejected; 3; 4 (a), no object resolution; 5, internal identity maps
 re-keyed and `ast.CommentMap` unsupported until 0084 decides node

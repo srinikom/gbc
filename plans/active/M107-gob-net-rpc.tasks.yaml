@@ -1,0 +1,62 @@
+plan: M107-gob-net-rpc
+tasks:
+  - id: T1
+    description: "0079 decision 5 (encoding side): encoding/gob encoder and wire format lowered from Go 1.26.2's source (encode.go, encoder.go, enc_helpers.go, type.go, error.go): Encoder[a] borrowing its io.Writer, Encode/EncodeValue, GobEncoder/BinaryMarshaler/TextMarshaler, Register/RegisterName in a mutex-guarded registry, a mutex-guarded type-info cache; edits recorded in the package comment"
+    deps: []
+    acceptance:
+      - "gob lowered by go run ./stdlib/lower with edits in its package comment; TestLoweredCurrent passes"
+      - "differential test against Go: encoded bytes equal to Go's for a corpus of types and values (scalars, strings, slices, arrays, maps, nested and recursive structs through boxes, unexported fields skipped, GobEncoder and BinaryMarshaler types, interface fields of registered types, several values on one stream with type definitions sent once)"
+      - "run fixture (gocompat): Register called from main and from init, RegisterName, duplicate registration panics with Go's text"
+      - "fail fixture: the writer used while an Encoder borrows it"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0079 decisions 2 and 5 (decoding side): encoding/gob Decoder[a] in GBC syntax over MutValue: Decode(mut[any]) / DecodeValue, Go's wire parsing and error texts, building slices, maps, boxes and registered interface values (creatable types), GobDecoder/BinaryUnmarshaler/TextUnmarshaler, field matching by name, type compatibility rules"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go: streams encoded by Go decoded by GBC into the same and into compatible types (missing and extra fields, int widths, interface values), values printed equal to Go's; GBC-encoded streams decoded by Go; Go's errors for corrupt and incompatible input"
+      - "fuzz target decoding arbitrary bytes into a fixed set of types against Go (same value or an error, no crash), at least 120 s, also with GBC_SANITIZE=1"
+      - "run fixture (gocompat): round trip through bytes.Buffer, Decode(nil) discarding, decoding into a struct whose slice field already holds values; destructor counters show replaced values dropped once"
+      - "fail fixtures: the decoding target used while Decode borrows it; the reader used while a Decoder borrows it; run-time error for a type with a Drop (decision 2's message)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0079 decision 6: net/rpc server: method tables for rpc-shaped methods (call thunks from M79 T2, receiver lent shared), Server/NewServer/DefaultServer (service map behind a mutex), Register/RegisterName with the translator's check of mut-receiver methods, ServeConn/ServeCodec/ServeRequest/Accept over the GBC-only rpc.Conn interface (shared Read/Write/Close; decided, delegated, 2026-12-09), gob server codec with package-private owning gob streams; HandleHTTP and the debug page not in this task (T6). Needs M79 T2 done (reflective-call thunks, reflect.Func); that dependency is on another plan and is not in deps"
+    deps: [T2]
+    acceptance:
+      - "M79 T2 is done (its evidence cited)"
+      - "differential test against Go: a GBC server answering a Go client and a Go server answering a GBC client on loopback (byte streams compatible), errors for unknown services and methods, methods returning errors, Go's log lines for methods of the wrong shape"
+      - "fail fixtures: Register of a type whose rpc-shaped method writes its receiver (message of decision 6); ServeConn of a value whose Read writes its receiver (the interface message); a receiver type that is not Send and Sync"
+      - "make sanitize and make tsan on the server tests (concurrent requests on one connection and on several)"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0079 decision 7: net/rpc client: Call with reply mut[any] filled on the caller's goroutine from an owned value built by the reader goroutine; Go with the reply moved into a shared *Call (Reply/Error set once before Done); NewClient, NewClientWithCodec, Dial, Close, ErrShutdown, ServerError; translator reports &local passed as Go's reply"
+    deps: [T3]
+    acceptance:
+      - "run fixtures (gocompat, both goroutine runtimes): Go's net/rpc example (Arith Multiply and Divide) with Call and with Go/Done, concurrent Calls from several goroutines, a server shut down mid-call (ErrShutdown), reading call.Error and call.Reply after <-call.Done; output equal to go run"
+      - "fail fixtures: &local as Go's reply (message with the new(T) suggestion); the reply variable used while Call borrows it"
+      - "make sanitize and make tsan on the client tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0079 decision 8: net/rpc/jsonrpc lowered from Go's source over encoding/json (var null as a constant-valued function): NewClientCodec, NewServerCodec, NewClient, Dial, ServeConn over rpc.Conn"
+    deps: [T4]
+    acceptance:
+      - "jsonrpc lowered with recorded edits; TestLoweredCurrent passes"
+      - "differential test against Go: the JSON-RPC 1.0 byte stream of requests and responses (params, results, errors, missing params) equal to Go's; a GBC client against a Go server and the reverse"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Close-out: rpc.HandleHTTP, Server.HandleHTTP, ServeHTTP and DialHTTP/DialHTTPPath over net/http's Hijacker (0079 decision 6, 0078 decision 13); the debug page stays not provided; docs (limitations, gbc_vs_go, testing, 0014 package list, docs/ecosystem.md), make stdcov, 0079 decisions 5-8 marked implemented, full make check. Needs M101 T9 done (Hijacker); that dependency is on another plan and is not in deps"
+    deps: [T1, T2, T3, T4, T5]
+    acceptance:
+      - "M101 T9 is done (its evidence cited)"
+      - "differential test against Go: a GBC server behind HandleHTTP answering a Go DialHTTP client and the reverse; the CONNECT handshake bytes equal to Go's"
+      - "docs/limitations.md lists every divergence of 0079 decisions 5-8 (gob's refused kinds, rpc.Conn, mutating receivers reported, Go's reply owned, the debug page not provided); docs/testing.md lists the new differential and fuzz tests; docs/stdlib-coverage.md regenerated (encoding/gob, net/rpc, net/rpc/jsonrpc provided)"
+      - "full make check green, cited in the evidence of every task it covers"
+    status: todo
+    evidence: []

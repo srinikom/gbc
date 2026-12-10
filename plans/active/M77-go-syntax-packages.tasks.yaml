@@ -1,0 +1,92 @@
+plan: M77-go-syntax-packages
+tasks:
+  - id: T1
+    description: "go/token and go/scanner from Go 1.26.2's purego source at stdlib/gosrc/go/{token,scanner} with GBC (M77) edits (0083 decisions 7, 8): FileSet owned, AddFile/File(p) results borrow the set, the AVL file tree replaced by a sorted []*File with binary search, the last-file cache as an index, Read/Write //gbc:unsupported; go/internal/scannerhooks.StringEnd as a named function returning NoPos; ErrorList without element copies; slices.BinarySearchFunc added to GBC's slices if still missing"
+    deps: []
+    acceptance:
+      - "go run ./stdlib/lower go/token go/scanner succeeds; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "differential test (TestStdDifferentialGoToken): FileSet with several files (AddFile, AddLine, SetLines, SetLinesForContent, MergeLine, AddLineColumnInfo, //line directives), Position/PositionFor/File/Base/Iterate/RemoveFile/AddExistingFiles, token.Lookup/IsKeyword/IsIdentifier/IsExported, Token.String/Precedence: output equal to go run's"
+      - "differential test (TestStdDifferentialGoScanner): every token with position and literal for a corpus of Go files (Go 1.26.2's src/go/scanner, src/fmt and files with //line directives, raw strings with CR, BOMs, illegal characters), ScanComments on and off, ErrorList sorting and Error(): output equal to go run's"
+      - "fail fixture: a *token.File from fset.File(p) used after fset.AddFile (borrow error, category annotated); goroutines sharing one FileSet rejected"
+      - "make sanitize for the new tests; make stdcov refreshed"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "go/ast core as an owned tree (0083 decisions 1, 4, 6 library side): ast.go node types and methods, scope.go (Object/Scope types usable on program-built values; NewPackage //gbc:unsupported), directive.go (strconv.QuotedPrefix added if missing), walk.go with Inspect (ref), InspectMut (mut), Preorder (iter.Seq[ref[Node]], 0034) and Walk with mut visitor and node plus the VisitorSelf marker; walkList's generic constraint gap fixed in the translator or replaced by per-type loops"
+    deps: [T1]
+    acceptance:
+      - "go run ./stdlib/lower go/ast succeeds for these files; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "run fixture (gocompat): a program building an AST by hand with composite literals, Inspect counting node kinds and printing positions, Preorder with an early break, Walk with a visitor that returns a new visitor per function and nil for literals, Ident.IsExported/String, FieldList.NumFields, CommentGroup.Text with directives, ast.IsGenerated on a hand-built file; output equal to go run's; destructor/allocation counters on the tree (normal return, early exit, panic)"
+      - "fail fixtures: moving a child out of a node still used (use of partially moved value), storing a node lent by Inspect in a slice (with 0083's hint), using the root inside an InspectMut callback (borrow error)"
+      - "make sanitize for the new fixtures"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Translator (0083 decision 6): an ast.Inspect callback literal that writes through its parameter makes the call ast.InspectMut; return <receiver> in a method satisfying ast.Visitor becomes return ast.VisitorSelf(); a Visit method's node parameter is mut; the AST hint on a lent node stored past the callback"
+    deps: [T2]
+    acceptance:
+      - "run fixture (gocompat): a rename rewriter through Inspect (writes Ident.Name), gofmt -s's composite-literal simplification shape through Walk with a visitor returning itself, a counting visitor returning itself then reading its count after Walk; output equal to go run's"
+      - "translate golden (testdata/translate): the InspectMut and VisitorSelf rewrites shown in the .gbc.golden"
+      - "fail fixtures: Visit returning a visitor borrowed from a field (the owned-interface error), an InspectMut callback using the root, a lent node appended to a slice (the hint text)"
+      - "go test ./internal/translate and the affected driver fixtures pass"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "Leaf packages (0083 decision 8): go/build/constraint (errors panicked as error values, structural comparison instead of interface ==), go/version with internal/gover added under stdlib/gosrc/internal, go/doc/comment (0072 decision 8 for buf[:0], implemented by M94 T8; if M94 T8 is not done, the library is edited instead and the edit recorded), go/constant over math/big (one-block locking, emptyString in its initializer). The M94 T8 dependency is on another plan and is not in deps"
+    deps: [T1]
+    acceptance:
+      - "go run ./stdlib/lower succeeds for the four packages and internal/gover; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "differential tests: constraint.Parse/Eval/PlusBuildLines/IsGoBuild/IsPlusBuild/GoVersion on Go 1.26.2's constraint test inputs; version.Compare/Lang/IsValid on a table; doc/comment Parser and Printer (Text, Markdown, HTML, Comment) over the doc comments of src/go/... and src/fmt; constant MakeFromLiteral/BinaryOp/UnaryOp/Shift/Compare/ToInt/ToFloat/Val/String/ExactString over a table including big values: output equal to go run's"
+      - "make sanitize for the new tests; make stdcov refreshed"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "go/parser (0083 decisions 2, 3, 4, 8): parser as a borrowing struct over the token.File and scanner; Doc/Comment groups and File.Imports stored as copies; no object resolution (Ident.Obj, File.Scope, File.Unresolved nil; resolver.go not lowered); ParseFile (src as string, []byte, io.Reader), ParseExpr, ParseExprFrom, every Mode; ParseDir lowered or //gbc:unsupported"
+    deps: [T2, T4]
+    acceptance:
+      - "go run ./stdlib/lower go/parser succeeds; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "differential test (TestStdDifferentialGoParser): a node dump (type switch in the test program, positions resolved through the FileSet, comments with their Doc/Comment attachment) of every .go file under Go 1.26.2's src/go/... and src/fmt, plus error lists for a set of malformed files (Go's first errors and AllErrors): output equal to go run's"
+      - "run fixture (gocompat): ParseFile with ParseComments then reading fn.Doc.Text(), f.Imports paths, f.Comments; ParseExpr of an expression; a file parsed with SkipObjectResolution prints id.Obj == nil (Go prints true too); output equal to go run's"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "go/ast helpers (0083 decision 5): filter.go (FileExports, PackageExports, FilterDecl, FilterFile, MergePackageFiles) with 0072 decision 12's in-place idioms (M94 T18; if M94 T18 is not done, rebuilt slices, recorded as a GBC (M77) edit); SortImports with specs indexed by position; ast.Print/Fprint as a type switch without reflection, or //gbc:unsupported with a message; CommentMap and its methods //gbc:unsupported"
+    deps: [T2, T5]
+    acceptance:
+      - "go run ./stdlib/lower go/ast succeeds with all files; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "differential tests: FileExports/FilterFile on parsed packages, SortImports on files with grouped, duplicated and commented imports printed with go/printer (after T7) or dumped (before), ast.Print output if implemented: equal to go run's"
+      - "fail fixture: ast.NewCommentMap and ast.NewPackage use rejected with their unsupported messages"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "go/printer and go/format (0083 decisions 5, 8, 9): printer borrowing the node and File.Comments, a fresh printer per call instead of sync.Pool, nodeSizes keyed by node kind and span (invalid positions not cached), Fprint/CommentedNode with node as a borrowed any; format.Node, format.Source"
+    deps: [T4, T5, T6]
+    acceptance:
+      - "go run ./stdlib/lower go/printer go/format succeeds; TestLoweredCurrent passes; every change marked GBC (M77)"
+      - "differential test (TestStdDifferentialGoFormat): format.Source of every .go file under Go 1.26.2's src/go/..., src/fmt, src/strings, src/net/http and the repo's internal/ byte-equal to Go's; printer.Config with each Mode and Tabwidth on a subset; malformed inputs give Go's error"
+      - "differential fuzz target: mutated Go sources through format.Source, gbc against go coprocesses, >= 60 s without a difference"
+      - "performance: format.Source throughput on the differential corpus against Go, recorded in docs/performance.md"
+      - "make sanitize for the new tests; make stdcov refreshed"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "Translator (0083 decisions 2, 3, 4): a write into a CommentGroup reached through a node's Doc or Comment field, or into an ImportSpec reached through File.Imports, is a translate error naming the owner to edit (assigning the field itself stays allowed); -explain reports reads of Ident.Obj, File.Scope and File.Unresolved as note[divergence]"
+    deps: [T3, T5]
+    acceptance:
+      - "fail fixtures: fn.Doc.List[0].Text = ..., spec.Comment.List = nil, f.Imports[0].Path.Value = ...; each with its message"
+      - "run fixture (gocompat): fn.Doc = nil and fn.Doc = &ast.CommentGroup{...} then format.Node, editing an import through the GenDecl's Specs then format.Node; output equal to go run's"
+      - "-explain test: an Ident.Obj read reported as note[divergence]"
+      - "go test ./internal/translate and the affected driver fixtures pass"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "Close the milestone: tool-shaped gocompat programs (a gofmt -l clone over a directory, a linter reporting unused results and positions, a rewriter renaming a function and printing, a doc-comment checker using go/doc/comment), docs (docs/limitations.md go/* sections, docs/gbc_vs_go.md, docs/testing.md counts, 0083 implementation notes), stdcov"
+    deps: [T7, T8]
+    acceptance:
+      - "pkgs run fixtures (gocompat, modules): the four tools over fixed inputs; output equal to go run's"
+      - "docs/limitations.md lists every 0083 divergence (decisions 2-7) and every GBC (M77) library edit with an observable effect; docs/stdlib-coverage.md regenerated (make stdcov) shows the M77 packages provided"
+      - "make sanitize for the fixtures; full make check green (cited in T1-T8 evidence where they batched it)"
+    status: todo
+    evidence: []

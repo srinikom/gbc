@@ -17,21 +17,21 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M66-goroutine-stack-reuse](plans/active/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them _(0/3 tasks done; approved 2026-12-09)_
 - [M82-image](plans/active/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs _(0/7 tasks done; approved 2026-12-09)_
 - [M81-html-template-expvar-suffixarray](plans/active/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray _(0/7 tasks done; approved 2026-12-09)_
+- [M101-net-io](plans/active/M101-net-io.md): Network I/O. Deadlines, dialers, DNS, UDP and Unix sockets, net.Pipe, descriptor hand-off, HTTP timeouts, Hijacker/ResponseController and ClientConn (0078 decisions 9-13) _(0/10 tasks done; approved 2026-12-09)_
+- [M77-go-syntax-packages](plans/active/M77-go-syntax-packages.md): go/token, scanner, ast, parser, printer and format. Go's syntax packages (token, scanner, ast as an owned tree, parser, printer, format; build/constraint, version, doc/comment, constant) for tools written in Go _(0/9 tasks done; approved 2026-12-09)_
+- [M62-stacks-without-guard-regions](plans/active/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection _(0/5 tasks done; approved 2026-12-09)_
+- [M107-gob-net-rpc](plans/active/M107-gob-net-rpc.md): gob, net/rpc and jsonrpc. encoding/gob (Go's wire format; a GBC-syntax decoder over MutValue), net/rpc server and client, net/rpc/jsonrpc (0079 decisions 5-8) _(0/6 tasks done; approved 2026-12-09)_
 
 ## Queued
 
 - [M100-application-corpus](plans/queued/M100-application-corpus.md): A real application in the corpus. Add one or two multi-package Go applications (a cobra/pflag CLI) to the ecosystem corpus to measure whole programs, not just libraries
-- [M101-net-io](plans/queued/M101-net-io.md): Network I/O. Deadlines, dialers, DNS, UDP and Unix sockets, net.Pipe, descriptor hand-off, HTTP timeouts, Hijacker/ResponseController and ClientConn (0078 decisions 9-13)
 - [M102-rsa-ecdsa-x509](plans/queued/M102-rsa-ecdsa-x509.md): RSA, ECDSA, DSA, elliptic, asn1 and X.509. crypto/rsa, ecdsa, dsa, elliptic, encoding/asn1, crypto/x509 and pkix over math/big and the M76 curves; split from M76
 - [M103-crypto-tls](plans/queued/M103-crypto-tls.md): crypto/tls. crypto/tls (connections, Config sharing, session caches) and HTTPS in net/http; split from M76
 - [M104-go-doc-build-template-parse](plans/queued/M104-go-doc-build-template-parse.md): go/doc, go/build and text/template/parse. go/doc (doc.New taking ownership of the AST), go/build (GOROOT and the go command at run time) and the public text/template/parse tree; split from M77
-- [M77-go-syntax-packages](plans/queued/M77-go-syntax-packages.md): go/token, scanner, ast, parser, printer and format. Go's syntax packages (token, scanner, ast as an owned tree, parser, printer, format; build/constraint, version, doc/comment, constant) for tools written in Go
 - [M78-go-types](plans/queued/M78-go-types.md): go/types. Go's type checker (a large cyclic object graph, 24 000 lines) and go/importer, behind handles into arenas if the human chooses so; a feasibility spike first
 - [M83-debug-formats](plans/queued/M83-debug-formats.md): Object-file and debug-info readers. debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
-- [M62-stacks-without-guard-regions](plans/queued/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
 - [M105-cli-program-state](plans/queued/M105-cli-program-state.md): Command-line program state. Package-level state a command-line program writes from main and init (cobra's flag variables, a version set from main, command trees), within a rule the human approves
 - [M106-reflect-api-gaps](plans/queued/M106-reflect-api-gaps.md): reflect API gaps for decoders. The reflect API the corpus decoders reach after M92 (MapKeys, Implements, NumMethod, MapOf/SliceOf/ArrayOf, AssignableTo, Convert, FieldByIndex, Comparable), and a design for Value.Addr with pointer-method calls
-- [M107-gob-net-rpc](plans/queued/M107-gob-net-rpc.md): gob, net/rpc and jsonrpc. encoding/gob (Go's wire format; a GBC-syntax decoder over MutValue), net/rpc server and client, net/rpc/jsonrpc (0079 decisions 5-8)
 
 ## Done
 

@@ -1,8 +1,8 @@
 # 0086 — Goroutine stacks without guard regions (Linux 6.12 and older)
 
-Status: proposed (the plan stays queued until M66). The human decided
-the soundness question on 2026-12-09: decision 2, **S4 with S2's strict
-switch** (guard pages while the mapping budget lasts, always on 6.13+;
+Status: accepted (delegated, 2026-12-09; decision 2 the human's). The
+human decided the soundness question on 2026-12-09: decision 2, **S4
+with S2's strict switch** (guard pages while the mapping budget lasts, always on 6.13+;
 beyond it checked stacks whose every C-library call switches to a
 guarded per-worker stack); S3 rejected. Decided under the delegation:
 1 (clearer failure), 3 (a) (GBC-emitted checks verified with

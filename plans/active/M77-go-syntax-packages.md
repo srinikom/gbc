@@ -1,8 +1,10 @@
 ---
 id: M77-go-syntax-packages
 title: go/token, scanner, ast, parser, printer and format
-status: queued
+status: active
 priority: 78
+approved: 2026-12-09
+approval: delegated by the human (2026-12-09; the human: "activate all four"); no soundness decisions (design 0083)
 summary: Go's syntax packages (token, scanner, ast as an owned tree, parser, printer, format; build/constraint, version, doc/comment, constant) for tools written in Go
 ---
 
@@ -11,11 +13,12 @@ summary: Go's syntax packages (token, scanner, ast as an owned tree, parser, pri
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
 Design drafted 2026-12-09 ([0083](../../docs/design/0083-go-syntax-packages.md),
-`Status: proposed`, its design decisions taken under the delegation);
-kept queued: no corpus demand (no `blocked:pkg:go/...` in
-ecosystem/manifest.txt). Not approved yet. Split 2026-12-09 (0083
+accepted under the delegation the same day). Split 2026-12-09 (0083
 decision 10): go/doc, go/build and text/template/parse moved to
-M104-go-doc-build-template-parse; go/importer to M78.
+M104-go-doc-build-template-parse; go/importer to M78. Approved
+2026-12-09 under the human's delegation (the human: "activate all
+four"), on main 852f9104, without corpus demand (no
+`blocked:pkg:go/...` in ecosystem/manifest.txt).
 
 **Tier:** 2
 
@@ -66,30 +69,31 @@ Delegated, 2026-12-09 (0083; no soundness decision needed):
 - **Split:** decision 10 (above).
 
 ## Open questions (planning)
-- When to activate: on corpus or user demand (a tool in the corpus, or
-  M100's application needing go/parser).
 - The alternatives that would be the human's are not proposed: arena or
   shared AST handles, shared comment groups, a goroutine-shared
   `FileSet` (0083 "Unresolved questions").
 
-## Draft tasks (not approved)
-From the 2026-12-09 draft; to be written as `.tasks.yaml` at approval.
+## Tasks
+[M77-go-syntax-packages.tasks.yaml](M77-go-syntax-packages.tasks.yaml).
+Design: [0083](../../docs/design/0083-go-syntax-packages.md).
 
 | ID | Task | Deps |
 |----|------|------|
 | T1 | go/token and go/scanner (FileSet owned, files borrowed, sorted file index) | — |
 | T2 | go/ast core as an owned tree; Inspect, InspectMut, Preorder, Walk with VisitorSelf | T1 |
 | T3 | Translator: InspectMut for writing callbacks, `return <receiver>` in Visit, lent-node hint | T2 |
-| T4 | go/build/constraint, go/version (+ internal/gover), go/doc/comment, go/constant | T1 |
+| T4 | go/build/constraint, go/version (+ internal/gover), go/doc/comment, go/constant | T1 (and M94 T8, or a library edit) |
 | T5 | go/parser: comment and import copies, no object resolution | T2, T4 |
-| T6 | go/ast helpers: filters, SortImports, Print; CommentMap and NewPackage unsupported | T2, T5 |
+| T6 | go/ast helpers: filters, SortImports, Print; CommentMap and NewPackage unsupported | T2, T5 (and M94 T18, or a library edit) |
 | T7 | go/printer and go/format; format.Source differential over real Go files, fuzz, performance | T4, T5, T6 |
 | T8 | Translator: writes through Doc/Comment/File.Imports rejected; -explain for Ident.Obj reads | T3, T5 |
 | T9 | Tool-shaped gocompat programs, docs, stdcov, close | T7, T8 |
 
 ## Depends on
-- M94-translator-corpus-gaps-4 (0072 decisions 8 and 12, for T4 and
-  T6 only; the library can be edited instead if M94 slips).
+- M94-translator-corpus-gaps-4: T8 (0072 decision 8) for T4 and T18
+  (0072 decision 12) for T6 only; the library can be edited instead if
+  M94 slips (stated in the task text; deps name only this plan's
+  tasks).
 - M67, M68, M73 (done). `internal/gover` is not in GBC yet: T4 adds it.
 
 ## Constraints
@@ -106,3 +110,7 @@ From the 2026-12-09 draft; to be written as `.tasks.yaml` at approval.
 go/types and go/importer (M78). go/doc, go/build and
 text/template/parse (M104). `ast.CommentMap`, `ast.Object` resolution,
 goroutine-shared `FileSet`, x/tools' `astutil`.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

@@ -1,8 +1,10 @@
 ---
 id: M62-stacks-without-guard-regions
 title: Many goroutines on Linux 6.12 and older
-status: queued
+status: active
 priority: 81
+approved: 2026-12-09
+approval: delegated by the human (2026-12-09; the human: "activate all four"); soundness decision of design 0086 by the human (2026-12-09): 2 (S4 with S2's strict switch)
 summary: Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
 ---
 
@@ -11,10 +13,14 @@ summary: Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INS
 Queued 2026-12-05 at the human's request ("lets queue plan for cases
 where we have 6.12 or lower. Even it means lower perf."). Design drafted
 2026-12-09 ([0086](../../docs/design/0086-stacks-without-guard-regions.md),
-Status: proposed); its soundness decision is taken (below). Kept queued
-until M66 closes: unguarded stacks are recycled through M66's tiers, and
-M66 keeps retained mprotect stacks' mappings at the peak, which the
-mapping budget must count. T1 (clearer failure) does not depend on M66.
+accepted the same day: decision 2 the human's, the rest under the
+delegation). Approved 2026-12-09 under the human's delegation (the
+human: "activate all four"), on main 852f9104, while M66 is active:
+unguarded stacks are recycled through M66's tiers, and M66 keeps
+retained mprotect stacks' mappings at the peak, which the mapping
+budget must count, so T3 and T5 wait for M66 to be done (stated in
+their text). T1 (clearer failure) and T2 (measurement) do not depend
+on M66.
 
 ## Goal
 Before Linux 6.13, every goroutine stack's guard page is set with
@@ -64,22 +70,32 @@ software; the human decided how (0086 decision 2, below).
 
 ## Open questions (planning)
 - Size: T3-T4 are large (prologue checks in codegen and the runtime;
-  every C library call through a stack switch). At activation, consider
-  splitting T4-T5 into a follow-up plan after T3's numbers.
+  every C library call through a stack switch). After T3's numbers, a
+  plan change may split T4-T5 into a follow-up plan.
+- S2-leaf (an allow-list of C functions left on the goroutine stack):
+  not in this plan; only later and separately decided by the human if
+  T4's switch cost proves to matter.
 
-## Draft tasks (not approved)
-Written 2026-12-09; the tasks file is written when the plan is activated.
+## Tasks
+[M62-stacks-without-guard-regions.tasks.yaml](M62-stacks-without-guard-regions.tasks.yaml).
+Design: [0086](../../docs/design/0086-stacks-without-guard-regions.md).
 
 | ID | Task | Deps |
 |----|------|------|
 | T1 | Clearer fatal error at the `vm.max_map_count` cap (reads the limit; tells it from out-of-memory) | — |
 | T2 | Prototype prologue check: cost on call-heavy benchmarks and the M25 table, frame bound `H`; decision 4's gate | T1 |
-| T3 | Checked stacks: prologue checks in generated and runtime C, `-fstack-usage` verification, `GBC_STACKGUARD=check`, overflow fixtures | T2 |
+| T3 | Checked stacks: prologue checks in generated and runtime C, `-fstack-usage` verification, `GBC_STACKGUARD=check`, overflow fixtures | T2 (and M66) |
 | T4 | C library calls from checked stacks on a guarded per-worker C stack (S2's strict switch), callback audit, switch cost | T3 |
-| T5 | Hybrid `auto` (guarded until the mapping budget, then checked), 200 000 goroutines on 6.8, docs | T4 |
+| T5 | Hybrid `auto` (guarded until the mapping budget, then checked), 200 000 goroutines on 6.8, docs | T4 (and M66) |
 
 ## Depends on
-- M66 (stack reuse tiers and retained mappings); T1 does not.
+- M66-goroutine-stack-reuse (active; stack reuse tiers and retained
+  mappings) for T3 and T5, stated in their text (deps name only this
+  plan's tasks); T1 and T2 do not.
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|
 
 ## Constraints
 - Runtime and codegen only: libc and pthreads, no new dependencies

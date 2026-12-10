@@ -1,0 +1,57 @@
+plan: M62-stacks-without-guard-regions
+tasks:
+  - id: T1
+    description: "0086 decision 1: on the mprotect path read vm.max_map_count at scheduler start-up; when a goroutine stack cannot be mapped or guarded, tell the mapping limit from memory exhaustion and print the message naming the limit, its value and how to raise it (exit status 2 unchanged). Independent of M66"
+    deps: []
+    acceptance:
+      - "TestSched test (Linux <= 6.12 or GBC_STACKGUARD=mprotect): a program keeping 40 000 goroutines alive stops with exit status 2 and stderr equal to 'fatal error: runtime: too many live goroutines for vm.max_map_count (N; each goroutine stack takes two memory mappings before Linux 6.13): raise it (sysctl -w vm.max_map_count=262144) or use Linux 6.13 or later' with N the running value; 30 000 still run"
+      - "the out-of-memory case keeps a message without the vm.max_map_count clause (test with a stack size large enough to exhaust address space or memory under a ulimit -v, or a documented reason why it cannot be tested)"
+      - "TestNoGCDependencies green (any new libc symbol on the allow-list with its reason)"
+      - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; make check green"
+      - "docs/limitations.md and 0017 'Stacks' quote the new message"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "Measurement spike under 0086 decision 2 as the human decided it (2026-12-09: S4 with S2's strict switch) and decision 3 (a) (delegated: GBC-emitted prologue checks in C, the frame bound verified with -fstack-usage): a prototype prologue check behind a hidden build flag to measure its cost and the frame bound H; decision 4's gate (always on at <= 3% on call-heavy benchmarks and <= 5% on the M25 table, else gbc build -stackcheck) applied to the numbers"
+    deps: [T1]
+    acceptance:
+      - "cost of the prototype check: median GBC/Go ratio change over at least 3 interleaved rounds (bench/guardvm/tm.go, 30 runs per variant) for fib, binarytrees, mergesort, sorting, closures and the M25 table, recorded in progress/M62; decision 4's outcome (always on, or -stackcheck) recorded in progress/M62 Decisions and in 0086"
+      - "largest static frame of generated and runtime functions (-fstack-usage over the run fixtures and bench programs) recorded, with the chosen H (0086 'Unresolved questions'); dynamic frames in the runtime listed"
+      - "if the prototype shows decision 3 (a) cannot bound frames (a frame -fstack-usage cannot size on a goroutine-reachable path), a plan change request in progress/M62 instead of T3 (not -fsplit-stack, rejected by decision 3)"
+      - "the prototype removed or kept behind the hidden flag with no effect on default builds; make check green"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "Checked stacks (0086 decisions 3 (a) and 6): prologue checks in generated and runtime C, the per-goroutine limit, the overflow report, -fstack-usage verification of H, GBC_STACKGUARD=check giving every goroutine an unguarded checked stack carved from its own chunks and recycled through M66's reuse tiers only as a checked stack; C library calls stay on the goroutine stack only under GBC_STACKGUARD=check in tests until T4 (no default path uses unguarded stacks yet). Needs M66 done (T1-T3: stack reuse tiers and retained mappings); that dependency is on another plan and is not in deps"
+    deps: [T2]
+    acceptance:
+      - "M66 is done (its close-out evidence cited)"
+      - "run fixtures sched_overflow_check (env GBC_STACKGUARD=check): recursion in generated code, a large frame and recursion through runtime C each report 'fatal error: goroutine stack overflow (stack size 256 KiB; build with -stack or set GBC_STACK)' with exit status 2; the existing sched_overflow and sched_overflow_mprotect unchanged"
+      - "the whole run-fixture suite passes with GBC_STACKGUARD=check on the user scheduler (a test mode or a one-off run recorded in evidence)"
+      - "build-time check: a goroutine-reachable function with a static frame over the bound fails the build with an error naming it and -stack (driver test); default builds without checks (if decision 4 chose -stackcheck) unchanged"
+      - "M66 tiers recycle checked stacks only as checked stacks (a test or fixture with GBC_STATS)"
+      - "make sanitize and make tsan for the scheduler fixtures and the check fixtures; TestSchedStress on 1, 2 and 8 workers; make check green"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0086 decision 2, S2's strict switch (the human's decision, 2026-12-09): every call from checked code into the C library runs on a per-worker guarded C stack, with no allow-list (S2-leaf is not part of this plan; only later and separately decided if the switch cost proves to matter); audit of callbacks from the C library into GBC code"
+    deps: [T3]
+    acceptance:
+      - "the list of C library entry points reached from generated and runtime code, each routed through the switch, recorded in 0086; a test fails if a new C library call bypasses the switch (symbol check of the emitted C or object, like TestNoGCDependencies)"
+      - "run fixture: a goroutine on a checked stack recursing to just above its limit then calling fmt.Println, os file I/O and a name lookup works (output equal to go run where Go has an equivalent); with GBC_STACKGUARD=check a deep recursion in a C library callback (if any exists) is reported, not silent"
+      - "cost of the switch measured on the M25 table and fmt- and I/O-heavy benchmarks (textproc, fileio, strings) as GBC/Go ratios against T2's baseline, recorded in progress/M62 and docs/performance.md"
+      - "make sanitize and make tsan for the scheduler and check fixtures; make check green"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0086 decisions 5 and 6: GBC_STACKGUARD=auto on the mprotect path uses guarded stacks until the mappings it has created (including M66's retained guarded stacks) reach the budget (80% of vm.max_map_count minus the mappings present at start-up), then checked stacks; GBC_STATS reports both; measured target and docs. Needs M66 done (its retained mappings are part of the budget); that dependency is on another plan and is not in deps"
+    deps: [T4]
+    acceptance:
+      - "on the reference machine (Linux 6.8, default vm.max_map_count): manyg 200000 runs with output equal to go run; GBC_STATS reports stackguard=mprotect+check"
+      - "a test that ends and restarts many goroutines past the budget (M66's retained stacks at their peak) never exceeds vm.max_map_count"
+      - "the M25 table within 5% of its pre-M62 GBC/Go ratios (median of at least 3 interleaved rounds), and in the 6.13+ guest (bench/guardvm/run.sh) unchanged within the same bar"
+      - "overflow fixtures pass on every path the machine has (mprotect, check, mixed: an overflow on a stack created past the budget)"
+      - "make sanitize and make tsan for the scheduler fixtures; TestSchedStress; make check green"
+      - "docs: 0017 'Stacks' and its unresolved question on vm.max_map_count, docs/limitations.md (the ~32 000 cap replaced), docs/performance.md (the check and switch costs, manyg on 6.8), docs/testing.md (the check fixtures and test mode)"
+    status: todo
+    evidence: []

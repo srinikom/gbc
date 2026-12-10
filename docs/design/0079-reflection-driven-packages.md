@@ -10,7 +10,7 @@ mutating receiver reported at `Register`; every "decided, delegated"
 item as written; the split below. Plans: M79-reflection-driven-packages
 (decisions 1-4 and 9: `DeepEqual`, reflective calls, `testing/quick`,
 `testing/slogtest`) and M107-gob-net-rpc (decisions 5-8: `encoding/gob`,
-`net/rpc`, `net/rpc/jsonrpc`; queued). Builds on 0005 (interfaces and `any`),
+`net/rpc`, `net/rpc/jsonrpc`). Builds on 0005 (interfaces and `any`),
 0014/0015 (standard library; the 0015 amendment on stream-holding
 constructors), 0038 (type descriptors; A5 whole-program reflection
 data, A6 method tables for `text/template`), 0050 (networking: handlers

@@ -97,7 +97,7 @@ patterns, graceful `Shutdown`, deadlines, DNS), then the rest.
 (Decision 0 below): **M99** keeps os, the `net` address values and
 interfaces, `net/http` handlers, files, mux, server lifecycle and
 helpers, and `log/slog` (decisions 1-8, about 210 members, 15 tasks);
-**M101-net-io** (queued) takes deadlines, dialers, DNS, UDP, Unix
+**M101-net-io** takes deadlines, dialers, DNS, UDP, Unix
 sockets, `net.Pipe`, descriptor hand-off, HTTP timeouts and
 `Hijacker`/`ResponseController` (decisions 9-13, about 150 members,
 10 draft tasks). Both are written below so the decisions are made once.
