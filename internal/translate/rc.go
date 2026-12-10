@@ -216,8 +216,10 @@ func (t *translator) genRC(f *ast.File) {
 			t.checkRelock(k.stmt, k.root, t.rcElem(t.typeOf(x)).Obj())
 		}
 		if !ok {
-			if st, ok2 := t.hoistPoint(a); ok2 && ast.Node(st) == k.stmt && isStable(x) {
-				g = t.freshName(st, "r")
+			if st, ok2 := t.hoistPoint(a); ok2 && ast.Node(st) == k.stmt && isStable(x) && !t.rcThrough(x) {
+				// named after the access: a statement may hold guards
+				// of several handles
+				g = t.freshName(a, "r")
 				t.insertAt(st.Pos(), g+" := "+k.root+lock+"; ")
 				switch st.(type) {
 				case *ast.ReturnStmt, *ast.BranchStmt:
@@ -329,6 +331,27 @@ func (t *translator) stmtOf(n ast.Node) ast.Node {
 
 // isStable reports whether evaluating e twice gives the same place (no
 // calls).
+// rcThrough reports whether e reads through a shared handle (p.f with
+// p rc): the hoisted guard's text would not have that access rewritten,
+// so the guard of such a root is taken in place.
+func (t *translator) rcThrough(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		var x ast.Expr
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			x = n.X
+		case *ast.StarExpr:
+			x = n.X
+		}
+		if x != nil && t.rcElem(t.typeOf(x)) != nil {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
 func isStable(e ast.Expr) bool {
 	ok := true
 	ast.Inspect(e, func(n ast.Node) bool {
