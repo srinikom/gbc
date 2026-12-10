@@ -176,7 +176,24 @@ items: [ROADMAP.md](../ROADMAP.md).
   s = s[:2]`). A view (`v := s[:cap(s)]`) and a slice of strings,
   pointers, slices, maps or interfaces stay bounded by the length (a
   run-time panic past it); `s = s[lo:hi]` with `lo > 0` still copies
-  the window.
+  the window when the elements' copy is exact.
+  A `[]T` of a type parameter resized so (samber/lo/it's `buf =
+  buf[:0]`) makes `T` copyable (M94 T8, 0072 decision 8): callers with
+  string or pointer elements are rejected (the truncation of owning
+  elements, 0072 decision 12, is M94 T18).
+  An owned local slice assigned a view of itself that is neither
+  resized nor copied (`x = x[1:]` of elements whose copy is not exact,
+  `s1, s2 = trim(s1, s2)` with results borrowing the arguments) is
+  split into a hidden owner, alive to the end of the block, and a view
+  from that assignment on (M94 T8): only when the assignment is a
+  statement of the block declaring the variable (not in a nested `if`
+  or loop), no function literal uses it and its address is not taken;
+  the view cannot then be returned, stored as owned or appended to. A
+  variable that is a new slice on one path and a re-slice of another
+  variable on the other (x/text's `resizeRange`) is still rejected. A
+  slice parameter reassigned only to views of itself (`th, hashes =
+  subTreeHash(lo, hi, hashes)`, `p = p[1:]`) stays a view, and a
+  function returning it returns a view of its argument.
 
   An argument that is the call's receiver (`z.Add(z, x)`, M73, 0070
   decision 1) is passed as a copy made before the statement: one

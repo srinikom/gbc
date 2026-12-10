@@ -483,9 +483,12 @@ type translator struct {
 	freshTaken map[string]bool
 
 	// repair decisions (persist across rounds)
-	clones   map[ast.Expr]bool
-	mutSubs  map[*ast.SliceExpr]bool  // sub-slices defining a variable written through (splits.go)
-	goClones map[*ast.GoStmt][]string // variables a goroutine literal captures as clones
+	clones  map[ast.Expr]bool
+	mutSubs map[*ast.SliceExpr]bool // sub-slices defining a variable written through (splits.go)
+	// ownerSplits: owned slice variables that become views of a hidden
+	// owner from an assignment on (ownersplit.go)
+	ownerSplits map[*types.Var]*ast.AssignStmt
+	goClones    map[*ast.GoStmt][]string // variables a goroutine literal captures as clones
 	// deferWraps: temporaries a defer in a loop passes to a wrapping
 	// literal ("name T"), so the deferred call owns them (0022)
 	deferWraps map[*ast.DeferStmt][]string
@@ -728,6 +731,7 @@ const maxRounds = 60
 func (t *translator) run() *Result {
 	t.clones = map[ast.Expr]bool{}
 	t.mutSubs = map[*ast.SliceExpr]bool{}
+	t.ownerSplits = map[*types.Var]*ast.AssignStmt{}
 	t.goClones = map[*ast.GoStmt][]string{}
 	t.deferWraps = map[*ast.DeferStmt][]string{}
 	t.rcTypes = map[*types.TypeName]bool{}

@@ -662,6 +662,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 						return effRead // v = rest, rest a sub-slice of v: narrowed too
 					}
 				}
+				if _, isSlice := t.typeOf(n).Underlying().(*types.Slice); isSlice && len(p.Rhs) == 1 && len(p.Lhs) > 1 && t.resultOfOwnArg(p, i) {
+					return effRead // h, v = f(v): a view of v narrowed (0072 decision 8)
+				}
 				return effReassign
 			}
 		}
@@ -1931,4 +1934,42 @@ func (t *translator) mutFieldStore(n ast.Expr) bool {
 	}
 	m := bs.fields[t.storeField(n, bs)]
 	return m == mMutView || m == mMut
+}
+
+// resultOfOwnArg reports "..., v, ... = f(..., v, ...)" (one call, Lhs[i]
+// the variable v) where f's result i borrows from the parameter v is
+// passed for (refresults.go): v narrowed to a view of itself (0072
+// decision 8, tlog's "th, hashes = subTreeHash(lo, hi, hashes)").
+func (t *translator) resultOfOwnArg(as *ast.AssignStmt, i int) bool {
+	call, ok := unparen(as.Rhs[0]).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return false
+	}
+	rf := t.refFuncs[fn]
+	if rf == nil || rf.narrowed {
+		return false
+	}
+	if _, ok := rf.results[i]; !ok {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Results().Len() != len(as.Lhs) || sig.Variadic() {
+		return false
+	}
+	v := t.varOf(as.Lhs[i])
+	if v == nil {
+		return false
+	}
+	for j, a := range call.Args {
+		if j < sig.Params().Len() && t.varOf(a) == v && rf.sources[sig.Params().At(j)] {
+			if id, ok := unparen(a).(*ast.Ident); ok && t.info.Uses[id] == types.Object(v) {
+				return true
+			}
+		}
+	}
+	return false
 }

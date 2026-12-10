@@ -22,6 +22,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // lo := mut(xs[a:b]), or split (splits.go)
 			continue
 		}
+		if t.ownerSplitRepair(t.goPos(outs, d.file, d.off), d.msg) {
+			changed = true // x = x[a:b] / x, y = f(x, y): owner and view (ownersplit.go)
+			continue
+		}
 		if t.callbackRepair(t.goPos(outs, d.file, d.off), d.msg) {
 			changed = true
 			continue
@@ -125,6 +129,18 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			se := t.sliceExprAt(t.goPos(outs, d.file, d.off))
 			if se == nil || t.clones[se] {
 				continue
+			}
+			if st, ok := t.typeOf(se).Underlying().(*types.Slice); ok && t.selfReslice(se) && !t.exactClone(st.Elem()) {
+				if tp, ok := st.Elem().(*types.TypeParam); ok && t.resizeForm(se) {
+					// x = x[:hi] of a []T: an in-place resize of elements
+					// that own nothing (0066 decision 1, 0072 decision
+					// 8), so T is inferred copyable (T's clone is not
+					// available in user code)
+					if t.markCopyable(tp) {
+						changed = true
+					}
+					continue
+				}
 			}
 			if !t.selfReslice(se) {
 				ok, warn := t.cloneOK(se.Pos())
@@ -527,4 +543,16 @@ func (t *translator) spreadArgAt(pos token.Pos) ast.Expr {
 		return n == nil || n.Pos() <= pos && pos < n.End()
 	})
 	return arg
+}
+
+// resizeForm: x[:hi] or x[0:hi] (0066 decision 1's in-place resize).
+func (t *translator) resizeForm(se *ast.SliceExpr) bool {
+	if se.Slice3 || se.High == nil {
+		return false
+	}
+	if se.Low != nil {
+		tv, ok := t.info.Types[se.Low]
+		return ok && tv.Value != nil && tv.Value.String() == "0"
+	}
+	return true
 }

@@ -96,6 +96,9 @@ func (t *translator) planDeclRef(v *types.Var, vs *ast.ValueSpec) {
 			}
 			r := as.Rhs[i]
 			switch {
+			case dr.slice && t.selfResliceOf(v, r):
+				// x = x[:hi]: resized in place when x is owned (0072
+				// decision 8), a narrower view when it is a reference
 			case t.cloneSite(r.Pos()) || t.moveSite(r.Pos()):
 				owned = r // //gbc:clone / //gbc:move: an owned value
 			case t.borrowExpr(r, dr.slice):
@@ -307,4 +310,15 @@ func sortedVars[V any](m map[*types.Var]V) []*types.Var {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Pos() < out[j].Pos() })
 	return out
+}
+
+// selfResliceOf reports r is v[:hi] or v[0:hi]: 0066 decision 1's
+// in-place resize when v is owned.
+func (t *translator) selfResliceOf(v *types.Var, r ast.Expr) bool {
+	se, ok := unparen(r).(*ast.SliceExpr)
+	if !ok || !t.resizeForm(se) {
+		return false
+	}
+	id, ok := unparen(se.X).(*ast.Ident)
+	return ok && t.info.Uses[id] == types.Object(v)
 }

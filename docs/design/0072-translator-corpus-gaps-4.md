@@ -754,6 +754,26 @@ re-slice of *another* variable on the other (x/text's
 needs a maybe-owned local (0052's `maybe` type for locals), an
 unresolved question here.
 
+**Implementation (M94 T8).** `x = x[:hi]` (or `x[0:hi]`) no longer
+counts as a borrow among the assignments of a variable declared without
+a value, so N2's `x` is owned and resized. For a `[]T` of a type
+parameter the resize needs `T` to own nothing: `T` is inferred
+`copyable` (the truncation of owning elements is decision 12, T18). A
+slice parameter whose every reassignment is a view of itself (`p =
+p[a:b]`, or a call result borrowing the parameter it is passed for,
+recursion included) stays a view, and a function returning it, or a
+local assigned such a call's borrowing result (`th, hashes :=
+subTreeHash(lo, hi, hashes)` in a nested block), borrows it (tlog's
+`leafProof` and `treeProof`). The split is a repair: when
+GBC rejects a view assigned to an owned local (`cannot assign view[T]
+to []T`, or a self re-slice whose copy is not exact), the variable is
+renamed `_x` in its declaration, its uses before the assignment and the
+assignment's right-hand side, and the assignment declares the view
+(`x, y := f(_x, _y)`); only for an assignment in the declaring block
+whose other targets are blank or declared in that block, with no
+function literal using `x` and no `&x`. The existing exact copy of
+`x = x[a:b]` (`clone`) is kept where it applies.
+
 ### 9. Zero values and copies of a type parameter
 
 Reaches: samber/lo/parallel (N5).

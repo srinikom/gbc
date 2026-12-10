@@ -1,0 +1,12 @@
+GBC decisions:
+  owner_split.go:10: type Hash [4]byte
+  owner_split.go:12: func trimSuffix(a view[rune], b view[rune]) (view[rune], view[rune])
+  owner_split.go:22: func trimPrefix(a view[rune], b view[rune]) (view[rune], view[rune])
+  owner_split.go:29: func lev(a ref[string], b ref[string]) int
+  owner_split.go:40: func subTreeHash(n int, hashes mutview[Hash]) (Hash, mutview[Hash])
+  owner_split.go:48: func treeHash(hashes mutview[Hash]) Hash
+  owner_split.go:58: func treeHash2(n int) Hash
+  owner_split.go:70: func dropLast(xs view[T], pred func(T) bool) []T
+  owner_split.go:87: func main()
+
+ok: translates with no directives needed

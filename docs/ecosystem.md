@@ -237,6 +237,17 @@ module.
 |---|---|---|---|---|
 | `x/sync/syncmap` | ok, tests blocked:reflect-setter | unchanged | tests: `map_bench_test.go:24` `reflect.New` outside `Value.Set`; `map_reference_test.go:100` `m.dirty` relocking `m.mu` (`//gbc:locked mu`) | no plan |
 | `x/mod/sumdb` | blocked:translate | unchanged | `client.go:179` `c.tileHeight` written outside `Do` (`SetTileHeight`), then `c.name`/`c.verifiers`/`c.tileReader` read in helpers `Do`'s function calls (`client.go:321`-`487`); `cache.go`'s `parCache` (`sync.Map` of `*cacheEntry`) reports nothing at this stage | M94 T22, T24 |
+**T8, slices re-sliced from themselves (0072 decision 8, 2026-12-10).**
+Re-run of levenshtein, samber/lo and x/mod (same command, `-run
+'TestEcosystem$/modules/(github.com_agnivade_levenshtein|github.com_samber_lo|golang.org_x_mod)$'`):
+no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `agnivade/levenshtein` | blocked:translate | unchanged | N2 and `trimLongestCommonSuffix` translate; `levenshtein.go:92`/`95` write `x[j]` while `y := x[1:]` (an overlapping view) is still used | no plan |
+| `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` translates; `lo/internal/xtime`'s `clock` global modified after initialization, then `lo.IsNotEmpty`/`HasKey`/`FromPtr` used as function values (`//gbc:param ... own` hints, `seq.go:929`) | no plan (M98 for globals) |
+| `x/mod/sumdb/tlog` | blocked:translate | unchanged | `subTreeHash`, `leafProof`, `treeProof` translate; `note.go:38` `fmt.Appendf`, `note.go:133` sub-slices of `msg` stored, `tlog.go:90` `h1[:0]` passed to `hash.Hash.Sum`, `tlog.go:104` `[32]byte` as `Hash` | M94 T12 (7g); others no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

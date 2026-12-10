@@ -34,12 +34,28 @@ type refFunc struct {
 func (t *translator) planRefFuncs() {
 	t.refFuncs = map[*types.Func]*refFunc{}
 	t.resultDirs = map[*ast.FuncDecl]map[*types.Var]bool{}
+	directed := map[*types.Func]bool{}
+	for _, fn := range t.funcList {
+		if fd := t.funcs[fn]; fd.Body != nil && t.planResultBorrows(fn, fd) {
+			directed[fn] = true
+		}
+	}
+	// a parameter narrowed by a call of a function planned later
+	// (narrowedParam) is seen on the next round
+	for round := 0; round < 4; round++ {
+		before := len(t.refFuncs)
+		t.planRefFuncsRound(directed)
+		if len(t.refFuncs) == before {
+			break
+		}
+	}
+}
+
+func (t *translator) planRefFuncsRound(directed map[*types.Func]bool) {
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
-		if fd.Body != nil {
-			if t.planResultBorrows(fn, fd) {
-				continue
-			}
+		if directed[fn] || t.refFuncs[fn] != nil {
+			continue
 		}
 		if fd.Recv != nil || fd.Type.Results == nil || fd.Type.TypeParams != nil || fd.Body == nil {
 			continue
@@ -153,7 +169,9 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 		if t.isParamOf(v, fd) {
 			switch v.Type().Underlying().(type) {
 			case *types.Slice:
-				return []*types.Var{v}, false, true
+				// a parameter narrowed only to views of itself is an
+				// interior part (0072 decision 8: tlog's leafProof)
+				return []*types.Var{v}, t.narrowedParam(fd, v), true
 			case *types.Pointer:
 				if t.isBox(v.Type()) {
 					return []*types.Var{v}, false, true
@@ -176,7 +194,13 @@ func (t *translator) paramDerived(fd *ast.FuncDecl, e ast.Expr, depth int) ([]*t
 						continue
 					}
 					if len(as.Lhs) != len(as.Rhs) {
-						ok = false
+						// th, rest := f(lo, hi, p): a result borrowing
+						// a derived argument (0072 decision 8)
+						vs, good := t.callDerived(fd, as, k, depth+1)
+						ok = ok && good
+						interior = interior || good
+						out = append(out, vs...)
+						n++
 						continue
 					}
 					vs, in, good := t.paramDerived(fd, as.Rhs[k], depth+1)
@@ -337,7 +361,7 @@ func (t *translator) escapesOtherwise(fd *ast.FuncDecl, v *types.Var) bool {
 				}
 			}
 			for _, l := range p.Lhs {
-				if l == ast.Expr(u) {
+				if l == ast.Expr(u) && !t.narrowedParam(fd, v) {
 					return true // the parameter is reassigned
 				}
 			}
@@ -662,4 +686,135 @@ func (t *translator) callArgAt(pos token.Pos) (*ast.CallExpr, int) {
 		return true
 	})
 	return best, idx
+}
+
+// narrowedParam reports whether slice parameter v of fd is reassigned,
+// and only to views of itself: v = v[a:b], or "..., v, ... = f(..., v,
+// ...)" with f's result borrowing the parameter v is passed for (a
+// refFunc, or fd itself: recursion, verified by the checker).
+func (t *translator) narrowedParam(fd *ast.FuncDecl, v *types.Var) bool {
+	n, ok := 0, true
+	ast.Inspect(fd.Body, func(nd ast.Node) bool {
+		as, isAs := nd.(*ast.AssignStmt)
+		if !isAs || !ok {
+			return ok
+		}
+		for k, l := range as.Lhs {
+			id, isID := unparen(l).(*ast.Ident)
+			if !isID || t.info.Uses[id] != types.Object(v) {
+				continue
+			}
+			n++
+			switch {
+			case as.Tok != token.ASSIGN && as.Tok != token.DEFINE:
+				ok = false
+			case len(as.Lhs) == len(as.Rhs):
+				se, isSE := unparen(as.Rhs[k]).(*ast.SliceExpr)
+				x, isX := ast.Expr(nil), false
+				if isSE {
+					x = unparen(se.X)
+					_, isX = x.(*ast.Ident)
+				}
+				if !isX || t.info.Uses[x.(*ast.Ident)] != types.Object(v) {
+					ok = false
+				}
+			case len(as.Rhs) == 1:
+				if !t.callNarrows(fd, as, k, v) {
+					ok = false
+				}
+			default:
+				ok = false
+			}
+		}
+		return ok
+	})
+	return ok && n > 0
+}
+
+// callNarrows: as is "... = f(...)", Lhs[k] is v, f's result k borrows
+// the parameter v is passed for.
+func (t *translator) callNarrows(fd *ast.FuncDecl, as *ast.AssignStmt, k int, v *types.Var) bool {
+	call, ok := unparen(as.Rhs[0]).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Results().Len() != len(as.Lhs) || sig.Variadic() {
+		return false
+	}
+	rf := t.refFuncs[fn]
+	self := t.funcs[fn] == fd
+	if !self && (rf == nil || rf.narrowed) {
+		return false
+	}
+	if rf != nil {
+		if _, ok := rf.results[k]; !ok {
+			return false
+		}
+	}
+	for j, a := range call.Args {
+		id, ok := unparen(a).(*ast.Ident)
+		if !ok || t.info.Uses[id] != types.Object(v) || j >= sig.Params().Len() {
+			continue
+		}
+		if self || rf.sources[sig.Params().At(j)] {
+			return true
+		}
+	}
+	return false
+}
+
+// callDerived: as is "... = f(...)" with Lhs[k] taking a result of f that
+// borrows its source parameters (a refFunc, or fd itself), and the
+// arguments passed for them are data of fd's parameters.
+func (t *translator) callDerived(fd *ast.FuncDecl, as *ast.AssignStmt, k, depth int) ([]*types.Var, bool) {
+	if len(as.Rhs) != 1 {
+		return nil, false
+	}
+	call, ok := unparen(as.Rhs[0]).(*ast.CallExpr)
+	if !ok {
+		return nil, false
+	}
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return nil, false
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Results().Len() != len(as.Lhs) || sig.Variadic() {
+		return nil, false
+	}
+	rf := t.refFuncs[fn]
+	self := t.funcs[fn] == fd
+	if !self && (rf == nil || rf.narrowed) {
+		return nil, false
+	}
+	if rf != nil {
+		if _, ok := rf.results[k]; !ok {
+			return nil, false
+		}
+	}
+	var out []*types.Var
+	for j, a := range call.Args {
+		if j >= sig.Params().Len() {
+			return nil, false
+		}
+		p := sig.Params().At(j)
+		if self {
+			if _, isSlice := p.Type().Underlying().(*types.Slice); !isSlice {
+				continue
+			}
+		} else if !rf.sources[p] {
+			continue
+		}
+		vs, _, good := t.paramDerived(fd, a, depth)
+		if !good {
+			return nil, false
+		}
+		out = append(out, vs...)
+	}
+	return out, len(out) > 0
 }
