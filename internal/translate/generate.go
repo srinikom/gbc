@@ -18,6 +18,8 @@ func (t *translator) generate() []*rendered {
 	}
 	t.handled = map[*ast.Ident]bool{}
 	t.tmp = 0
+	t.hoistNames = map[ast.Expr]string{}
+	t.ordering = map[ast.Expr]bool{}
 	t.aliasTmp = 0
 	t.boxes = nil
 	t.outGuards = map[outKey]string{}
@@ -1195,12 +1197,15 @@ func (t *translator) hoist(e ast.Expr) string {
 		t.errorf(e.Pos(), "%s must be borrowed but is not addressable here; assign it to a variable first", t.srcOf(e))
 		return ""
 	}
-	t.tmp++
-	name := fmt.Sprintf("_t%d", t.tmp)
-	for t.usedName(name) {
-		t.tmp++
-		name = fmt.Sprintf("_t%d", t.tmp)
+	if name := t.hoistNames[e]; name != "" {
+		// hoisted already, for the order of calls (callorder.go): the
+		// temporary is now needed, never dropped
+		t.edFor(e).keepHoist(t.off(e.Pos()), t.off(e.End()))
+		return name
 	}
+	t.orderBefore(e, at)
+	name := t.newTemp()
+	t.hoistNames[e] = name
 	t.edFor(e).hoistAt(t.off(at.pos), at.key, t.off(e.Pos()), t.off(e.End()), name)
 	if d, ok := at.stmt.(*ast.DeferStmt); ok && t.inLoop(d) {
 		// the temporary dies with the iteration, but the deferred call

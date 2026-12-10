@@ -138,9 +138,9 @@ func structFieldInfo(typ ref[reflect.Type], f ref[reflect.StructField]) (fieldIn
 		finfo.flags = fElement
 	} else {
 		tag = clone(tokens[0])
-		_t17 := tokens[1:]
-		for _i2 := range _t17 {
-			flag := &_t17[_i2]
+		_t19 := tokens[1:]
+		for _i2 := range _t19 {
+			flag := &_t19[_i2]
 			switch *flag {
 			case "attr":
 				finfo.flags |= fAttr
@@ -179,15 +179,17 @@ func structFieldInfo(typ ref[reflect.Type], f ref[reflect.StructField]) (fieldIn
 			valid = false
 		}
 		if !valid {
-			_t18 := f.Tag.Get(&"xml")
-			return finfo, &decodeErr{"xml: invalid tag in field " + f.Name + " of type " + typ.String() + ": " + quote(&_t18)}
+			_t20 := typ.String()
+			_t21 := f.Tag.Get(&"xml")
+			return finfo, &decodeErr{"xml: invalid tag in field " + f.Name + " of type " + _t20 + ": " + quote(&_t21)}
 		}
 	}
 
 	// Use of xmlns without a name is not allowed.
 	if finfo.xmlns != "" && tag == "" {
-		_t19 := f.Tag.Get(&"xml")
-		return finfo, &decodeErr{"xml: namespace without name in field " + f.Name + " of type " + typ.String() + ": " + quote(&_t19)}
+		_t22 := typ.String()
+		_t23 := f.Tag.Get(&"xml")
+		return finfo, &decodeErr{"xml: namespace without name in field " + f.Name + " of type " + _t22 + ": " + quote(&_t23)}
 	}
 
 	if f.Name == xmlName {

@@ -355,6 +355,7 @@ func (t *translator) genErrorsAs(call *ast.CallExpr) {
 	switch {
 	case !plain:
 		okName := t.freshName(call, "ok")
+		t.orderBefore(call, at)
 		t.edFor(call).hoistDecl(t.off(at.pos), at.key, t.off(call.Pos()), t.off(call.End()), okName, id.Name+", "+okName)
 	case ifs != nil:
 		okName := t.freshName(call, "ok")

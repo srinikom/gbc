@@ -30,8 +30,9 @@ const (
 // omitempty and a>b parent chains; XMLName; slices as repeated elements).
 func Marshal(v ref[any]) ([]byte, error) {
 	var p printer
-	_t1 := fieldRef{}
-	if err := p.marshalValue(reflect.ValueOf(v), &_t1); err != nil {
+	_t1 := reflect.ValueOf(v)
+	_t2 := fieldRef{}
+	if err := p.marshalValue(_t1, &_t2); err != nil {
 		return nil, err
 	}
 	return p.b, nil
@@ -44,8 +45,9 @@ func MarshalIndent(v ref[any], prefix ref[string], indent ref[string]) ([]byte, 
 	var p printer
 	p.prefix = clone(*prefix)
 	p.indent = clone(*indent)
-	_t2 := fieldRef{}
-	if err := p.marshalValue(reflect.ValueOf(v), &_t2); err != nil {
+	_t3 := reflect.ValueOf(v)
+	_t4 := fieldRef{}
+	if err := p.marshalValue(_t3, &_t4); err != nil {
 		return nil, err
 	}
 	return p.b, nil
@@ -119,8 +121,8 @@ func (p mut[printer]) createAttrPrefix(url ref[string]) string {
 	// See Section 2.3 of https://www.w3.org/TR/REC-xml/
 	_c := len(prefix) >= 3
 	if _c {
-		_t3 := prefix[:3]
-		_c = strings.EqualFold(&_t3, &"xml")
+		_t5 := prefix[:3]
+		_c = strings.EqualFold(&_t5, &"xml")
 	}
 	if _c {
 		prefix = "_" + prefix
@@ -255,8 +257,8 @@ func (p mut[printer]) marshalValue(val reflect.Value, finfo ref[fieldRef]) error
 			fv, ok := fieldValue(val, xmlname.idx[:])
 			_c2 := ok
 			if _c2 {
-				_t4 := fv.Type()
-				_c2 = isNameType(&_t4)
+				_t6 := fv.Type()
+				_c2 = isNameType(&_t6)
 			}
 			if _c2 {
 				if local := fv.Field(1).String(); local != "" {
@@ -369,8 +371,8 @@ func (p ref[printer]) marshalAttr(start mut[StartElement], name ref[Name], val r
 		return nil
 	}
 
-	_t5 := val.Type()
-	if isAttrType(&_t5) {
+	_t7 := val.Type()
+	if isAttrType(&_t7) {
 		an := val.Field(0)
 		start.Attr = append(start.Attr, Attr{Name{an.Field(0).String(), an.Field(1).String()}, val.Field(1).String()})
 		return nil
@@ -623,8 +625,8 @@ func (p mut[printer]) marshalStruct(tinfo ref[typeInfo], val reflect.Value) erro
 			case reflect.String:
 				p.emitText([]byte(vf.String())[:], cdata)
 			case reflect.Slice:
-				_t6 := vf.Type()
-				if isByteSlice(&_t6) {
+				_t8 := vf.Type()
+				if isByteSlice(&_t8) {
 					p.emitText(valueBytes(&vf)[:], cdata)
 				}
 			}
@@ -673,8 +675,8 @@ func (p mut[printer]) marshalStruct(tinfo ref[typeInfo], val reflect.Value) erro
 				p.b = append(p.b, vf.String()...)
 				continue
 			}
-			_t7 := vf.Type()
-			if isByteSlice(&_t7) {
+			_t9 := vf.Type()
+			if isByteSlice(&_t9) {
 				p.b = append(p.b, valueBytes(&vf)...)
 				continue
 			}
@@ -694,8 +696,8 @@ func (p mut[printer]) marshalStruct(tinfo ref[typeInfo], val reflect.Value) erro
 				}
 			}
 		}
-		_t8 := refOf(finfo)
-		if err := p.marshalValue(vf, &_t8); err != nil {
+		_t10 := refOf(finfo)
+		if err := p.marshalValue(vf, &_t10); err != nil {
 			return err
 		}
 	}

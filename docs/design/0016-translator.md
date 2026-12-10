@@ -82,7 +82,14 @@ prog.go:14:2: cannot translate: p is used after it was moved (at line 12);
    initializer), the translator makes one, keeping short-circuit
    evaluation (M61, 0043 decision 1); a `switch` case expression and a
    `for` post statement are still rejected. Nested temporaries are
-   declared innermost first.
+   declared innermost first. Go evaluates the calls and receives of a
+   statement left to right, so the calls written before a hoisted
+   expression are hoisted ahead of it into temporaries of their own
+   (`fmt.Println(t.A(), errors.Is(t.B(), e))` → `_t1 := t.A(); _t2 :=
+   t.B(); fmt.Println(_t1, errors.Is(&_t2, &e))`; maintenance
+   2026-12-10, `internal/translate/callorder.go`). A call whose result
+   borrows its receiver or arguments, the right operand of `&&`/`||`
+   and a call inside text another rewrite replaces stay in place.
 4. **Check and repair.** The result is checked with GBC's own type and
    borrow checker. Diagnostics that a rewrite can fix *without changing
    the program's meaning* are repaired and the program is checked again:

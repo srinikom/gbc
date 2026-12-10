@@ -28,6 +28,10 @@ type anchor struct {
 	pos  token.Pos
 	key  int
 	stmt ast.Stmt // the statement the temporary precedes, if any
+	// region: the statement or expression the temporaries at this anchor
+	// are evaluated for; calls in it before the hoisted expression are
+	// hoisted ahead of it (callorder.go)
+	region ast.Node
 }
 
 const (
@@ -88,7 +92,7 @@ func (t *translator) hoistAnchor(e ast.Node) (anchor, bool) {
 			}
 			if prev == s.Cond && s.Cond != nil {
 				t.ch.conds[s] = true
-				return anchor{pos: s.Body.Lbrace + 1, key: keyHoist}, true
+				return anchor{pos: s.Body.Lbrace + 1, key: keyHoist, region: s.Cond}, true
 			}
 		case *ast.IfStmt:
 			if prev == s.Cond || (prev == s.Init && s.Init != nil) {
@@ -99,31 +103,31 @@ func (t *translator) hoistAnchor(e ast.Node) (anchor, bool) {
 				if s.Init != nil && prev == s.Cond {
 					t.ch.braced[s] = true
 					t.ch.inits[s] = true
-					return anchor{pos: s.Pos(), key: keyIfCond}, true
+					return anchor{pos: s.Pos(), key: keyIfCond, region: prev}, true
 				}
 				if elseIf {
-					return anchor{pos: s.Pos(), key: keyHoist, stmt: s}, true
+					return anchor{pos: s.Pos(), key: keyHoist, stmt: s, region: prev}, true
 				}
 			}
 		case *ast.SwitchStmt:
 			if prev == s.Tag && s.Tag != nil && s.Init != nil {
 				t.ch.braced[s] = true
 				t.ch.inits[s] = true
-				return anchor{pos: s.Pos(), key: keyIfCond}, true
+				return anchor{pos: s.Pos(), key: keyIfCond, region: s.Tag}, true
 			}
 		case *ast.BinaryExpr:
 			if (s.Op == token.LAND || s.Op == token.LOR) && prev == s.Y {
 				if !t.planCond(s) {
 					return anchor{}, false
 				}
-				return anchor{pos: s.Y.Pos(), key: keyY}, true
+				return anchor{pos: s.Y.Pos(), key: keyY, region: s.Y}, true
 			}
 		case *ast.ValueSpec:
 			if gd, ok := t.parent[s].(*ast.GenDecl); ok {
 				if _, top := t.parent[gd].(*ast.File); top && len(s.Values) == len(s.Names) {
 					if v, ok := prev.(ast.Expr); ok {
 						t.ch.vinits[v] = s.Pos()
-						return anchor{pos: v.Pos(), key: keyHoist}, true
+						return anchor{pos: v.Pos(), key: keyHoist, region: v}, true
 					}
 					return anchor{}, false
 				}
@@ -133,7 +137,7 @@ func (t *translator) hoistAnchor(e ast.Node) (anchor, bool) {
 			switch t.parent[n].(type) {
 			case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
 				if _, isCase := n.(*ast.CaseClause); !isCase {
-					return anchor{pos: st.Pos(), key: keyHoist, stmt: st}, true
+					return anchor{pos: st.Pos(), key: keyHoist, stmt: st, region: st}, true
 				}
 			}
 		}

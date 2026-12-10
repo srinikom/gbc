@@ -42,6 +42,9 @@ type edit struct {
 	// moved: a deletion of text an owning copy renders elsewhere; copies
 	// ignore it
 	moved bool
+	// order: a hoist for the order of calls (callorder.go), dropped
+	// when a larger replacement or a non-owning copy takes its text
+	order bool
 }
 
 // Wrapping levels: at one node, higher levels wrap lower ones.
@@ -115,6 +118,21 @@ func (e *editor) moveOut(off, end int) {
 // hoistAt is hoistExpr declaring the temporary at anchor off with key.
 func (e *editor) hoistAt(anchor, key, off, end int, name string) {
 	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: anchor, skey: key, key: (end-off)*8 + lvAdapt - 1})
+}
+
+// hoistOrder is hoistAt for the order of calls.
+func (e *editor) hoistOrder(anchor, key, off, end int, name string) {
+	e.add(edit{kind: hoist, off: off, end: end, text: name, stmt: anchor, skey: key, key: (end-off)*8 + lvAdapt - 1, order: true})
+}
+
+// keepHoist makes the hoist for the order of calls of [off, end) an
+// ordinary one.
+func (e *editor) keepHoist(off, end int) {
+	for i := range e.edits {
+		if x := &e.edits[i]; x.kind == hoist && x.order && x.off == off && x.end == end {
+			x.order = false
+		}
+	}
 }
 
 // hoistDecl is hoistAt declaring decl (several names) instead of name.
@@ -234,7 +252,7 @@ func movedWith(x, m edit) bool {
 // dropped; edits inside a hoisted range are rendered into the hoisted
 // declaration.
 func (e *editor) apply() *rendered {
-	es := e.sorted()
+	es := dropOrderHoists(e.sorted())
 	var top []edit
 	for _, x := range es {
 		inside := false
@@ -426,4 +444,30 @@ func (e *editor) renderRange(lo, hi int, es []edit) *rendered {
 func (r *rendered) inOffset(out int) int {
 	off, _ := (&Lowered{r: r}).GoOffset(out)
 	return off
+}
+
+// dropOrderHoists removes the hoists for the order of calls whose text a
+// larger replacement drops or a non-owning copy repeats: the call stays
+// where it is rather than run twice.
+func dropOrderHoists(es []edit) []edit {
+	var out []edit
+	for _, h := range es {
+		drop := false
+		if h.kind == hoist && h.order {
+			for _, x := range es {
+				switch {
+				case x.kind == replace && !x.moved && x.off <= h.off && h.end <= x.end && x.end-x.off > h.end-h.off:
+					drop = true
+				case x.kind == replace && x.moved && x.off <= h.off && h.end <= x.end:
+					drop = true
+				case x.copy && !x.owns && x.clo <= h.off && h.end <= x.chi:
+					drop = true
+				}
+			}
+		}
+		if !drop {
+			out = append(out, h)
+		}
+	}
+	return out
 }

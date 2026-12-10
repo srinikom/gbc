@@ -394,8 +394,9 @@ func writeResponse(rw mut[http.ResponseWriter], res mut[http.Response]) {
 			trailerKeys = append(trailerKeys, clone(*k))
 		}
 		sort.Strings(mut(trailerKeys[:]))
-		_t5 := strings.Join(trailerKeys[:], &", ")
-		rw.Header().Add(&"Trailer", &_t5)
+		_t5 := rw.Header()
+		_t6 := strings.Join(trailerKeys[:], &", ")
+		_t5.Add(&"Trailer", &_t6)
 	}
 
 	rw.WriteHeader(res.StatusCode)

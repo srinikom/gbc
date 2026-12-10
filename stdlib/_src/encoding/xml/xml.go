@@ -223,25 +223,25 @@ func (d ref[decoder]) syntaxError(msg ref[string]) error {
 func (d mut[decoder]) popElement(name mut[Name]) bool {
 	n := len(d.stk)
 	if n == 0 || !d.stk[n-1].start {
-		_t20 := "unexpected end element </" + name.Local + ">"
-		d.err = d.syntaxError(&_t20)
+		_t24 := "unexpected end element </" + name.Local + ">"
+		d.err = d.syntaxError(&_t24)
 		return false
 	}
 	s := clone(d.stk[n-1])
 	d.stk = clone(d.stk[:n-1])
 	switch {
 	case s.name.Local != name.Local:
-		_t21 := "element <" + s.name.Local + "> closed by </" + name.Local + ">"
-		d.err = d.syntaxError(&_t21)
+		_t25 := "element <" + s.name.Local + "> closed by </" + name.Local + ">"
+		d.err = d.syntaxError(&_t25)
 		return false
 	case s.name.Space != name.Space:
 		ns := clone(name.Space)
 		if name.Space == "" {
 			ns = `""`
 		}
-		_t22 := "element <" + s.name.Local + "> in space " + s.name.Space +
+		_t26 := "element <" + s.name.Local + "> in space " + s.name.Space +
 			" closed by </" + name.Local + "> in space " + ns
-		d.err = d.syntaxError(&_t22)
+		d.err = d.syntaxError(&_t26)
 		return false
 	}
 	d.translate(name, true)
@@ -324,8 +324,8 @@ func (d mut[decoder]) rawToken() (token, bool) {
 			return t, false
 		}
 		if b != '>' {
-			_t23 := "invalid characters between </" + name.Local + " and >"
-			d.err = d.syntaxError(&_t23)
+			_t27 := "invalid characters between </" + name.Local + " and >"
+			d.err = d.syntaxError(&_t27)
 			return t, false
 		}
 		t.kind = tokEnd
@@ -738,8 +738,8 @@ func (d mut[decoder]) text(quote int, cdata bool) []byte {
 		}
 		i += size
 		if !isInCharacterRange(r) {
-			_t24 := "illegal character code " + unicodeCode(r)
-			d.err = d.syntaxError(&_t24)
+			_t28 := "illegal character code " + unicodeCode(r)
+			d.err = d.syntaxError(&_t28)
 			return nil
 		}
 	}
@@ -830,15 +830,15 @@ func (d mut[decoder]) entity() bool {
 	if ent[len(ent)-1] != ';' {
 		ent += " (no semicolon)"
 	}
-	_t25 := "invalid character entity " + ent
-	d.err = d.syntaxError(&_t25)
+	_t29 := "invalid character entity " + ent
+	d.err = d.syntaxError(&_t29)
 	return false
 }
 
 // unicodeCode formats r as fmt's %U does.
 func unicodeCode(r rune) string {
-	_t26 := strconv.FormatInt(int64(r), 16)
-	s := strings.ToUpper(&_t26)
+	_t30 := strconv.FormatInt(int64(r), 16)
+	s := strings.ToUpper(&_t30)
 	for len(s) < 4 {
 		s = "0" + s
 	}
@@ -888,8 +888,8 @@ func (d mut[decoder]) name() (string, bool) {
 	// Now we check the characters.
 	b := append([]byte(nil), d.buf...)
 	if !isName(b[:]) {
-		_t27 := "invalid XML name: " + string(b)
-		d.err = d.syntaxError(&_t27)
+		_t31 := "invalid XML name: " + string(b)
+		d.err = d.syntaxError(&_t31)
 		return "", false
 	}
 	return string(b), true
@@ -946,8 +946,8 @@ func procInst(param string, s ref[string]) string {
 	if sep == 0 {
 		return ""
 	}
-	_t28 := (*s)[i:]
-	j := strings.IndexByte(&_t28, sep)
+	_t32 := (*s)[i:]
+	j := strings.IndexByte(&_t32, sep)
 	if j < 0 {
 		return ""
 	}

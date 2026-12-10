@@ -47,6 +47,8 @@ func main() {
 	} else if n := len(c.prev.name); true {
 		fmt.Println("prev", c.prev.name, n)
 	}
-	_t1 := new(node)
-	fmt.Println(b.hits, label(&a), label(&*c.cur), label(&*_t1))
+	_t1 := label(&a)
+	_t2 := label(&*c.cur)
+	_t3 := new(node)
+	fmt.Println(b.hits, _t1, _t2, label(&*_t3))
 }

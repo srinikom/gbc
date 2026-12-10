@@ -1112,8 +1112,9 @@ func (ip mut[Addr]) UnmarshalBinary(b view[byte]) error {
 		*ip = AddrFrom16(array16(b))
 		return nil
 	case n > 16:
-		_t2 := string(b[16:])
-		*ip = AddrFrom16(array16(b[:16])).WithZone(&_t2)
+		_t2 := AddrFrom16(array16(b[:16]))
+		_t3 := string(b[16:])
+		*ip = _t2.WithZone(&_t3)
 		return nil
 	}
 	return errors.New("unexpected slice size")
@@ -1298,8 +1299,8 @@ func (p mut[AddrPort]) UnmarshalText(text view[byte]) error {
 		return nil
 	}
 	var err error
-	_t3 := string(text)
-	*p, err = ParseAddrPort(&_t3)
+	_t4 := string(text)
+	*p, err = ParseAddrPort(&_t4)
 	return err
 }
 
@@ -1426,8 +1427,8 @@ func ParsePrefix(s ref[string]) (Prefix, error) {
 	if i < 0 {
 		return Prefix{}, parsePrefixError{in: clone(*s), msg: "no '/'"}
 	}
-	_t4 := (*s)[:i]
-	ip, err := ParseAddr(&_t4)
+	_t5 := (*s)[:i]
+	ip, err := ParseAddr(&_t5)
 	if err != nil {
 		return Prefix{}, parsePrefixError{in: clone(*s), msg: err.Error()}
 	}
@@ -1606,8 +1607,8 @@ func (p mut[Prefix]) UnmarshalText(text view[byte]) error {
 		return nil
 	}
 	var err error
-	_t5 := string(text)
-	*p, err = ParsePrefix(&_t5)
+	_t6 := string(text)
+	*p, err = ParsePrefix(&_t6)
 	return err
 }
 

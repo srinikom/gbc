@@ -6,6 +6,17 @@ authoritative "Unresolved questions"/"Limitations" section for its feature;
 when a milestone lifts a limitation, update both. Planned work on these
 items: [ROADMAP.md](../ROADMAP.md).
 
+* Order of calls in translated Go: a call GBC must borrow the result of
+  (`errors.Is(t.B(), e)`, `f(&T{...})`) is hoisted into a temporary
+  before its statement, and the calls written before it are hoisted
+  ahead of it so Go's left-to-right order holds (maintenance
+  2026-12-10, 0016). Three kinds of earlier call stay in place and so
+  still run after the hoisted one: a call whose result borrows its
+  receiver or arguments (a receiver-returning method, a function
+  returning a sub-slice of a parameter), a call in the right operand
+  of `&&`/`||`, and a call inside text another rewrite replaces or
+  moves (a guarded field moved into its mutex's literal). Assign such
+  a call to a variable first when its side effects must come first.
 * A `wg.Go` literal can call a `func` value only when it is a local bound
   once to a function literal (its captures are checked), a named
   function, or a thread-safe function value: a plain `func` value of

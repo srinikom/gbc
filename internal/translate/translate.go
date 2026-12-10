@@ -566,15 +566,19 @@ type translator struct {
 	lockedOrder []*lockedHelper
 
 	// per generation round
-	ed        []*editor
-	handled   map[*ast.Ident]bool
-	tmp       int
-	aliasTmp  int                       // gbcAliasN copies of arguments aliasing the receiver (recvalias.go)
-	boxes     map[int]map[string]string // generated helpers per file
-	outGuards map[outKey]string
-	errs      []Diag
-	warns     []Diag
-	warnSeen  map[string]bool
+	ed      []*editor
+	handled map[*ast.Ident]bool
+	tmp     int
+	// the temporaries hoisted by hoist and for the order of calls, and
+	// the expressions orderBefore ran for (callorder.go)
+	hoistNames map[ast.Expr]string
+	ordering   map[ast.Expr]bool
+	aliasTmp   int                       // gbcAliasN copies of arguments aliasing the receiver (recvalias.go)
+	boxes      map[int]map[string]string // generated helpers per file
+	outGuards  map[outKey]string
+	errs       []Diag
+	warns      []Diag
+	warnSeen   map[string]bool
 }
 
 // GoTypeError is the Go type check's failure: the input is not a valid

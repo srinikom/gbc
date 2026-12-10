@@ -103,27 +103,27 @@ func firstField(tinfo ref[typeInfo], mode1, mode2 fieldFlags) int {
 }
 
 func parseInt(src view[byte], bits int) (int64, error) {
-	_t10 := string(src)
-	_t9 := strings.TrimSpace(&_t10)
-	return strconv.ParseInt(&_t9, 10, bits)
+	_t12 := string(src)
+	_t11 := strings.TrimSpace(&_t12)
+	return strconv.ParseInt(&_t11, 10, bits)
 }
 
 func parseUint(src view[byte], bits int) (uint64, error) {
-	_t12 := string(src)
-	_t11 := strings.TrimSpace(&_t12)
-	return strconv.ParseUint(&_t11, 10, bits)
+	_t14 := string(src)
+	_t13 := strings.TrimSpace(&_t14)
+	return strconv.ParseUint(&_t13, 10, bits)
 }
 
 func parseFloat(src view[byte], bitSize int) (float64, error) {
-	_t14 := string(src)
-	_t13 := strings.TrimSpace(&_t14)
-	return strconv.ParseFloat(&_t13, bitSize)
+	_t16 := string(src)
+	_t15 := strings.TrimSpace(&_t16)
+	return strconv.ParseFloat(&_t15, bitSize)
 }
 
 func parseBool(src view[byte]) (bool, error) {
-	_t16 := string(src)
-	_t15 := strings.TrimSpace(&_t16)
-	return strconv.ParseBool(&_t15)
+	_t18 := string(src)
+	_t17 := strings.TrimSpace(&_t18)
+	return strconv.ParseBool(&_t17)
 }
 
 // GBC's limits on the write path: a value it cannot create (a type whose

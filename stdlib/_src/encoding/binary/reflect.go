@@ -41,11 +41,13 @@ func readReflect(r ref[io.Reader], order ref[ByteOrder], data mut[any]) error {
 			n = v.Len()
 			name = v.Type().String() // GBC: data lends the slice itself
 		}
-		_t1 := v.Type()
-		size = typeDataSize(v.Kind(), &_t1, n)
-	case reflect.Slice:
+		_t1 := v.Kind()
 		_t2 := v.Type()
-		size = typeDataSize(v.Kind(), &_t2, v.Len())
+		size = typeDataSize(_t1, &_t2, n)
+	case reflect.Slice:
+		_t3 := v.Kind()
+		_t4 := v.Type()
+		size = typeDataSize(_t3, &_t4, v.Len())
 	}
 	if size < 0 {
 		return errors.New("binary.Read: invalid type " + name)
@@ -74,11 +76,13 @@ func decodeReflect(buf view[byte], order ref[ByteOrder], data mut[any]) (int, er
 			n = v.Len()
 			name = v.Type().String() // GBC: data lends the slice itself
 		}
-		_t3 := v.Type()
-		size = typeDataSize(v.Kind(), &_t3, n)
+		_t5 := v.Kind()
+		_t6 := v.Type()
+		size = typeDataSize(_t5, &_t6, n)
 	case reflect.Slice:
-		_t4 := v.Type()
-		size = typeDataSize(v.Kind(), &_t4, v.Len())
+		_t7 := v.Kind()
+		_t8 := v.Type()
+		size = typeDataSize(_t7, &_t8, v.Len())
 	}
 	if size < 0 {
 		return 0, errors.New("binary.Decode: invalid type " + name)
@@ -139,8 +143,8 @@ func appendReflect(buf []byte, order ref[ByteOrder], data ref[any]) ([]byte, err
 }
 
 func sizeReflect(v ref[any]) int {
-	_t5 := reflect.Indirect(reflect.ValueOf(v))
-	return dataSize(&_t5)
+	_t9 := reflect.Indirect(reflect.ValueOf(v))
+	return dataSize(&_t9)
 }
 
 // dataSize returns the number of bytes the actual data represented by v occupies in memory.
@@ -157,13 +161,13 @@ func dataSize(v ref[reflect.Value]) int {
 		}
 
 	case reflect.Struct:
-		_t6 := v.Type()
-		return sizeof(&_t6)
+		_t10 := v.Type()
+		return sizeof(&_t10)
 
 	default:
 		if v.IsValid() {
-			_t7 := v.Type()
-			return sizeof(&_t7)
+			_t11 := v.Type()
+			return sizeof(&_t11)
 		}
 	}
 
@@ -175,8 +179,8 @@ func dataSize(v ref[reflect.Value]) int {
 func typeDataSize(k reflect.Kind, t ref[reflect.Type], n int) int {
 	switch k {
 	case reflect.Slice:
-		_t8 := t.Elem()
-		if s := sizeof(&_t8); s >= 0 {
+		_t12 := t.Elem()
+		if s := sizeof(&_t12); s >= 0 {
 			return s * n
 		}
 		return -1
@@ -190,8 +194,8 @@ func typeDataSize(k reflect.Kind, t ref[reflect.Type], n int) int {
 func sizeof(t ref[reflect.Type]) int {
 	switch t.Kind() {
 	case reflect.Array:
-		_t9 := t.Elem()
-		if s := sizeof(&_t9); s >= 0 {
+		_t13 := t.Elem()
+		if s := sizeof(&_t13); s >= 0 {
 			return s * t.Len()
 		}
 
@@ -384,8 +388,8 @@ func (e mut[encoder[a]]) value(order ref[ByteOrder], v ref[reflect.Value]) {
 	case reflect.Array:
 		l := v.Len()
 		for i := 0; i < l; i++ {
-			_t10 := v.Index(i)
-			e.value(order, &_t10)
+			_t14 := v.Index(i)
+			e.value(order, &_t14)
 		}
 
 	case reflect.Struct:
@@ -394,8 +398,8 @@ func (e mut[encoder[a]]) value(order ref[ByteOrder], v ref[reflect.Value]) {
 		for i := 0; i < l; i++ {
 			// see comment for corresponding code in decoder.value()
 			if t.Field(i).Name != "_" {
-				_t11 := v.Field(i)
-				e.value(order, &_t11)
+				_t15 := v.Field(i)
+				e.value(order, &_t15)
 			} else {
 				e.skip(fieldSize(&t, i))
 			}
@@ -404,8 +408,8 @@ func (e mut[encoder[a]]) value(order ref[ByteOrder], v ref[reflect.Value]) {
 	case reflect.Slice:
 		l := v.Len()
 		for i := 0; i < l; i++ {
-			_t12 := v.Index(i)
-			e.value(order, &_t12)
+			_t16 := v.Index(i)
+			e.value(order, &_t16)
 		}
 
 	case reflect.Bool:
