@@ -1010,6 +1010,26 @@ forwarders (A) cannot handle.** Measured: with the forwarder marked
 (its `Format(s fmt.State, verb rune)` methods; `fmt.Formatter`, 0070
 unresolved, no plan): pkg/errors stays blocked after this item.
 
+**Implementation (M94 T16).** Decision: (A) with (C)'s suggestion,
+recorded in planning (2026-12-09) and confirmed as the default taken
+under the human's delegation of 2026-12-10 (pending review). A function
+`F(err error, target interface{}) bool` whose whole body is `return
+errors.As(err, target)` is written `func F[T interface{ zeroable;
+Error() string }](err ref[error]) (ref[T], bool) { r, ok :=
+errors.As[T](err); return r, ok }` (asforward.go); `zeroable` (decision
+9) gives `errors.As[T]` its static zero, `Error()` makes the type
+switch on `T` possible. Callers' `F(err, &target)`, in its package or an
+importer (the decision reads only `F`'s own declaration, M49), are
+rewritten as `errors.As` calls are (0028 decision 6, same placement
+rules); a pointer target's type argument is the pointed-to type (`x.(*T)`
+is `x.(T)` in GBC), so a pointer-receiver `Error` satisfies the
+constraint. Any other `interface{}` target keeps the error, now naming
+the forwarder form and suggesting `//gbc:unsupported "uses errors.As
+with an interface target"` above the function (not in `main`/`init`).
+Not covered: interface-typed targets of a forwarder that do not embed
+`error`, and a target compared with nil after a failed match (as for
+`errors.As`).
+
 ### 11. `runtime.Caller` and `runtime.FuncForPC`
 
 Reaches: pborman/getopt (behind oklog/ulid/cmd/ulid, after 7c), N7.

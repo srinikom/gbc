@@ -226,6 +226,14 @@ GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 | `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` `buf = buf[:0]` owned and re-sliced | M94 T8 |
 | `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)` of a type parameter (N5) | M94 T15 (0072 decision 9) |
 
+**T16, `errors.As` forwarders (0072 decision 10 (A), 2026-12-10).**
+Re-run of pkg/errors (same command, `-run
+'TestEcosystem$/modules/github.com_pkg_errors$'`): no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `pkg/errors` | blocked:translate | unchanged | `go113.go:31` `As` translates (a generic forwarder); `errors.go:127`+ `fmt.State` in its `Format` methods (`fmt.Formatter`, 0070 unresolved), `go113.go:37` `Unwrap` returning `stderrors.Unwrap(err)` (a borrow) as an owned `error` | no plan |
+
 **T7, `sync.Map` (0072 decision 5 (B), 2026-12-10).** Re-run of
 x/sync and x/mod (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test
 ./internal/gosrc -run

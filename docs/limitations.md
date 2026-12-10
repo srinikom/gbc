@@ -470,7 +470,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   after `var target T` (or an initializer without effects, used only
   where the call succeeded) in an `if` condition (the whole condition,
   negated, or the first operand of `&&`/`||`) or as an `ok := ...` value,
-  not with a target of interface type, and `Unwrap` methods only returning a receiver field or the result of one
+  not with a target of interface type (except in a function whose
+  whole body is `return errors.As(err, target)`, which becomes a
+  generic forwarder whose callers follow the same rules, M94 T16), and `Unwrap` methods only returning a receiver field or the result of one
   `v, ok := recv.F.(error)` (nil through `if !ok { return nil }`, M94 T12) (0028);
   modules with local packages translate (M35, 0031); a package's
   translation no longer depends on its importers (M49 rules, 0040

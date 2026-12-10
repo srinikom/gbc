@@ -276,8 +276,16 @@ tasks:
       - "run fixture (gocompat): repro N1 with the forwarder in a pkgs/run module used by its importer (true x), a failing match leaving target nil; output equal to go run"
       - "fail fixtures: an interface{} target that is also used otherwise (stored, printed) keeps the error, now with the //gbc:unsupported suggestion"
       - "re-run github.com/pkg/errors and record its next blocker (measured in planning: errors.go:127 fmt.State, no plan) in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "decision: (A) with (C)'s suggestion, recorded in planning 2026-12-09 and confirmed against 0072 decision 10's recommendation as the default taken under the human's delegation of 2026-12-10 (pending review); 0072 'Implementation (M94 T16)'"
+      - "translator asforward.go: F(err error, target interface{}) bool { return errors.As(err, target) } becomes func F[T interface{ zeroable; Error() string }](err ref[error]) (ref[T], bool) (uses T15's zeroable); callers' F(err, &target), in its package or an importer, go through genErrorsAs (pointer targets: the pointed-to type as T); errwrap.go: the interface-target error names the forwarder form and suggests //gbc:unsupported \"uses errors.As with an interface target\" above the function (Fix attached)"
+      - "run fixture testdata/pkgs/run/errforward (gocompat output from go run): perrors.As (pkg/errors' shape, std errors imported as stderrors) used by main: a wrapped *fs.PathError found (true x), a plain error (false), a *perrors.Code with a pointer-receiver Error two wraps deep (7) and a failed match (-1); go test ./internal/driver -run 'TestPkgRunFixtures/errforward$' ok (user, threads), also with GBC_SANITIZE=1; Go's 'target nil after a failed match' is not observable: as for errors.As, the target is only used where the call succeeded"
+      - "fail fixture testdata/fail/errors_as_forward.go: a target also printed (AsLogged) and also stored in a struct (AsKept) keep 'errors.As with a target of interface type interface{} is not supported' with the suggestion 'add //gbc:unsupported \"uses errors.As with an interface target\" above line 21'; TestFailFixtures/errors_as_forward ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_pkg_errors$' -count=1 -v: no status change; go113.go:31 translates; next errors.go:127 fmt.State (no plan), go113.go:37 Unwrap forwarder returning a borrow as an owned error (no plan); docs/ecosystem.md 'M94 re-runs' T16"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/translate ok (420 s), ./stdlib/lower ok (111 s); driver fixtures above ok; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T17
     description: "0072 decision 11: runtime.Caller(0) resolved to a per-program table of call sites, runtime.FuncForPC and *runtime.Func (Name, FileLine, Entry) reading it; runtime.Caller(skip > 0) returns ok == false; the difference listed by -explain and in docs/limitations.md"
     deps: [T10]

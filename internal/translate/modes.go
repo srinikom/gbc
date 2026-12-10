@@ -81,6 +81,7 @@ func (t *translator) infer() {
 	t.borrowed = map[*types.Var]mode{}
 	var params []*types.Var
 	t.planNamedTypeFuncs()
+	t.planAsForwarders()
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fd.Recv != nil {

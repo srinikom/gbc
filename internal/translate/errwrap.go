@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -36,6 +37,7 @@ func (t *translator) genErrWrap(f *ast.File) {
 	for _, d := range f.Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok {
 			t.genUnwrapMethod(fd)
+			t.genAsForwarder(fd)
 		}
 	}
 	// variables holding errors.Unwrap results are borrows
@@ -105,7 +107,7 @@ func (t *translator) genErrWrap(f *ast.File) {
 				}
 			}
 		case *ast.CallExpr:
-			if t.isErrorsFunc(n, "As") {
+			if t.isErrorsFunc(n, "As") && !t.inAsForwarder(n) || t.asForwarderCall(n) {
 				t.genErrorsAs(n)
 			}
 			if t.isErrorsFunc(n, "AsType") {
@@ -201,7 +203,14 @@ func (t *translator) genErrorsAs(call *ast.CallExpr) {
 		return
 	}
 	if isIfaceType(t.typeOf(call.Args[1])) {
-		t.errorf(call.Pos(), "errors.As with a target of interface type %s is not supported: GBC's errors.As[T] needs the target's type T when it is compiled (call errors.As with &target of a concrete type)", t.gbcType(t.typeOf(call.Args[1])))
+		msg := fmt.Sprintf("errors.As with a target of interface type %s is not supported: GBC's errors.As[T] needs the target's type T when it is compiled (call errors.As with &target of a concrete type; a function whose whole body is return errors.As(err, target) becomes a generic forwarder, 0072 decision 10)", t.gbcType(t.typeOf(call.Args[1])))
+		var fix Fix
+		if fd := t.enclosingFunc(call); fd != nil && !(fd.Recv == nil && (fd.Name.Name == "main" || fd.Name.Name == "init")) {
+			at := t.fset.Position(fd.Pos())
+			fix = Fix{File: at.Filename, Line: at.Line, Directive: fmt.Sprintf("//gbc:unsupported %q", "uses errors.As with an interface target")}
+			msg += "; if the program never calls " + fd.Name.Name + ", " + fix.add(t.fset.Position(call.Pos()))
+		}
+		t.errs = append(t.errs, Diag{Pos: t.fset.Position(call.Pos()), Msg: "cannot translate: " + msg, Fix: fix})
 		return
 	}
 	u, ok := unparen(call.Args[1]).(*ast.UnaryExpr)
@@ -333,6 +342,11 @@ func (t *translator) genErrorsAs(call *ast.CallExpr) {
 		return true
 	})
 	ty := t.gbcType(tv.Type())
+	if p, ok := tv.Type().(*types.Pointer); ok && t.asForwarderCall(call) && !isIfaceType(p.Elem()) {
+		// a forwarder's T must have Error() as a type argument: the boxed
+		// type (an interface holds the value; x.(*T) is x.(T) in GBC)
+		ty = t.gbcType(p.Elem())
+	}
 	plain := ifs != nil && ast.Node(call) == ifs.Cond && ifs.Init == nil && plainOK || ifs == nil && plainOK
 	switch {
 	case inited && !initOK:

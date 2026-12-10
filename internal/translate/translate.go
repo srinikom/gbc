@@ -351,15 +351,16 @@ type translator struct {
 	// translation's sources need; offsets: the rewrite the translated
 	// sources came from, to map positions back (offsetfields.go)
 	offsetPlan, offsets *offsetRewrite
-	tparamArg           bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
-	libValueArg         bool                      // adapting a value argument for an interface parameter of a library function
-	copyableTP          map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
-	zeroableTP          map[*types.TypeName]bool  // type parameters constrained with zeroable (constraints.go, 0072 decision 9)
-	anyTP               map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
-	funcAliases         map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
-	heapLocals          map[*types.Var]bool       // locals whose address is returned: boxes (heaplocals.go)
-	litModes            map[*types.Var]mode       // parameters of literals passed as library callbacks (callbacks.go)
-	lockedLocals        map[*types.Var][]mode     // locals taken out of lock-guarded closure fields (lockedfuncs.go)
+	tparamArg           bool                         // adapting an argument borrowed even when Copy (type parameter or interface parameter)
+	libValueArg         bool                         // adapting a value argument for an interface parameter of a library function
+	copyableTP          map[*types.TypeName]bool     // type parameters constrained with copyable (constraints.go)
+	zeroableTP          map[*types.TypeName]bool     // type parameters constrained with zeroable (constraints.go, 0072 decision 9)
+	asForwarders        map[*types.Func]*asForwarder // errors.As forwarders (asforward.go, 0072 decision 10)
+	anyTP               map[*types.TypeName]bool     // type parameters pinned any by //gbc:any (constraints.go)
+	funcAliases         map[*types.Var]*funcAlias    // package-level aliases of named functions (funcaliases.go)
+	heapLocals          map[*types.Var]bool          // locals whose address is returned: boxes (heaplocals.go)
+	litModes            map[*types.Var]mode          // parameters of literals passed as library callbacks (callbacks.go)
+	lockedLocals        map[*types.Var][]mode        // locals taken out of lock-guarded closure fields (lockedfuncs.go)
 	// named functions passed as library callbacks: adapter literals with
 	// these parameter modes (callbacks.go)
 	funcAdapters map[*ast.Ident][]mode
