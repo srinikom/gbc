@@ -4,10 +4,6 @@
 
 Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.md.
 
-## Active
-
-- [M96-corpus-triage](plans/active/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data _(2/2 tasks done; approved 2026-12-09)_
-
 ## Queued
 
 - [M94-translator-corpus-gaps-4](plans/queued/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
@@ -104,6 +100,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M95-maps-rest](plans/done/M95-maps-rest.md): The rest of package maps. maps.Clone, Copy, Insert, DeleteFunc and EqualFunc for GBC and for Go programs _(2/2 tasks done; shipped 2026-12-09)_
 - [M69-complex-numbers](plans/done/M69-complex-numbers.md): Complex numbers and math/cmplx. complex128, the complex/real/imag built-ins, imaginary literals, fmt and strconv support, and math/cmplx _(6/6 tasks done; shipped 2026-12-05)_
 - [M70-encodings-hashes-text](plans/done/M70-encodings-hashes-text.md): Encodings, hashes and small text packages. encoding/binary, csv, base32, ascii85, pem, hash/crc32, crc64, adler32, fnv, maphash, unicode/utf16, text/tabwriter, text/scanner, mime, html, container/heap and the other small value-oriented packages _(10/10 tasks done; shipped 2026-12-06)_
+- [M96-corpus-triage](plans/done/M96-corpus-triage.md): Ecosystem corpus re-run and blocker triage. Re-run the 57-package corpus on current main and record each blocked package's first real cause, so M94, M97, M92 and M98 are scoped by data _(2/2 tasks done; shipped 2026-12-09)_
 - [M72-crypto-primitives](plans/done/M72-crypto-primitives.md): Hashes, ciphers and randomness of crypto. crypto, subtle, sha1, sha512, sha3, md5, hmac, hkdf, pbkdf2, aes, cipher, des, rc4 and crypto/rand, over the fips140 internals, pure Go _(7/7 tasks done; shipped 2026-12-06)_
 - [M71-compression-archives](plans/done/M71-compression-archives.md): Compression and archives. compress/flate, gzip, zlib, lzw, bzip2 and archive/tar, archive/zip _(8/8 tasks done; shipped 2026-12-06)_
 - [M85-out-of-scope-packages](plans/done/M85-out-of-scope-packages.md): Packages GBC will not provide: decide and diagnose. Decide per package (stub, GBC-specific equivalent, or rejected) for runtime/cgo, race, coverage, pprof, trace, plugin, unique, weak, testing/synctest, crypto/fips140, net/http/pprof, and give precise diagnostics _(3/3 tasks done; shipped 2026-12-05)_

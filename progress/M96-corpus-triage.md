@@ -1,7 +1,7 @@
 # Progress: M96-corpus-triage
 
 ## Current State  (rewritten each session)
-T1 (b11a3d21) and T2 done (2026-12-09): all tasks done; the plan is ready for close-out in a planning session. The triage is in docs/ecosystem.md "M96 re-run"; repros B1-B7 (M97 shapes) and N1-N7 (causes with no plan) and the missing library members are under "T2 findings" below; plan change requests for M94 and M97, a list of causes needing a new plan, and a harness maintenance fix are under "Plan change requests". Nothing was fixed (measurement only).
+**Closed 2026-12-09** (close-out under the human's delegation): T1 (b11a3d21) and T2 (024011ad) done; plan in plans/done/ with a retrospective. The plan change requests below were applied to M94 and M97 (queued); the harness fix is 1b6f9fe5. The triage lives in docs/ecosystem.md "M96 re-run"; the repros stay under "T2 findings" as M94's and M97's input.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): measurement only; no design doc. Order of the following plans agreed with the human: M94, M97, M92, M98, M80, M99, M76, M100.
@@ -19,6 +19,7 @@ T1 (b11a3d21) and T2 done (2026-12-09): all tasks done; the plan is ready for cl
   - go-humanize: math/big's fluent methods type their result as a borrow of the receiver (`mut[big.Int]`), so `var BigKiByte = new(big.Int).Mul(...)` cannot be a global (20 globals, plus `*big.Int` map values).
 
 - 2026-12-09: T2 — 14 repros (B1-B7, N1-N7), each a Go program checked with `go run` (output in its comments) and `gbc check` (error quoted; built from b11a3d21) by extracting the code blocks of "T2 findings" into scratch files; missing library members from the T1 report; plan change requests for M94, M97, new plans and the harness. Repros kept here, not as fixtures (each is a gap the owning plan closes, with its own fixtures). Checks: make roadmap then the roadmap check ok, make fmt-check ok (no Go file changed).
+- 2026-12-09: close-out: retrospective; M94 and M97 re-scoped from the requests; harness fix 1b6f9fe5.
 
 ## T2 findings: repros, missing library members (2026-12-09)
 
@@ -442,5 +443,6 @@ report counts as translator messages). Own code and tests.
   Drop from M94's Goal the items no corpus package reaches first (they stay as known bugs for later): the M74/M75/M84 list, unless the planning session wants them kept.
 - 2026-12-09 (T2) **M97 re-scope**. M97's packages and shapes (repros B1-B7 under "T2 findings"): B1 a boxed borrowing struct returned from a function (blackfriday; go-md2man); B2 a borrowing struct as a callback parameter (go-md2man; blackfriday); B3 in a slice or as a field of another struct (yaml.v3; modfile's `Comments`); B4 in an interface (x/mod modfile, zip); B5 a pointer field set to `&local` that Go moves to the heap (btree); B6 a struct literal storing the receiver pointer (x/mod/sumdb/storage, new to M97); B7 a library borrowing struct as a field (shlex, M93). Every corpus case of B1-B4 starts from a slice field set to a sub-slice of the input (blackfriday `Literal = data[a:b]`, yaml.v3 event values, modfile tokens); the planning session should decide first whether those fields may instead own a copy (a `//gbc:clone`-like rule for fields, which changes Go's sharing) or must carry a lifetime, since that choice decides B1-B4 together. B5 and B6 are pointer-field shapes and may reduce to 0040 shared handles. Add x/mod/sumdb/storage to M97's package list.
 - 2026-12-09 (T2) **Causes that need a new plan** (no queued plan owns them; repros N1-N7): `errors.As` with an `interface{}` target (pkg/errors); a variable that is owned on one path and a re-slice on another (levenshtein; also lo/it, x/text); type aliases and `sync.Map` (x/sync/syncmap, x/mod/sumdb, lo/internal/constraints); `uintptr` and interfaces in constraint unions (lo/internal/constraints); `make([]T, n)` of a type parameter and copies of a `T` out of a slice (lo/parallel); `runtime.Caller`/`runtime.FuncForPC` (getopt). Suggested grouping: one "Go language gaps" plan (aliases, uintptr, unions, generic zero values, owned-or-borrowed variables) and `sync.Map` with M94's `sync.Once`; `errors.As` with a run-time target type needs a design decision (soundness: no, but it changes errors.As[T]).
+- Outcome 2026-12-09 (close-out): all four requests applied (M94 and M97 rewritten; the unowned causes folded into M94 item 6; harness fixed in 1b6f9fe5).
 - 2026-12-09 (T2) **Harness (maintenance fix, not a plan)**: `ecoFixRe` in internal/gosrc/ecosystem_test.go should also match "mark ... //gbc:" suggestions (x/sync/semaphore).
 
