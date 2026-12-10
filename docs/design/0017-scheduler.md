@@ -518,7 +518,10 @@ the guard below each goroutine stack.
   exit status 2). Any other value is treated as `auto`. With
   `GBC_STATS=1` the runtime reports the path in use at exit
   (`gbc: stackguard=madvise` or `gbc: stackguard=mprotect`) when the
-  user-space scheduler ran.
+  user-space scheduler ran, followed by the stacks line of M66
+  (`gbc: stacks new=N warm=N cold=N released=N`: goroutine stacks carved,
+  served from a warm cache, served from the cold list, and released to
+  it; docs/design/0085-goroutine-stack-reuse.md).
 * **Overflow.** A guard region faults with `SIGSEGV` at the touched
   address exactly as a `PROT_NONE` page does, so the handler (an address
   check against `g->stk .. g->stk + GBC_GUARD`) and the fatal error

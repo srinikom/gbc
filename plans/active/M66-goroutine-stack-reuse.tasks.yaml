@@ -8,8 +8,15 @@ tasks:
       - "GBC_STATS=1 prints the stacks line after the stackguard line; a TestSched* test checks the line's presence and that new+warm equals the number of goroutines started for a small program"
       - "baseline recorded in progress/M66: per benchmark the GBC/Go ratio of at least 3 interleaved rounds (bench/guardvm/tm.go, 30 runs per variant) on the host and in the guest, median and range; strace -c of goexit on the host (munmap count and share)"
       - "make sanitize and make tsan for the scheduler fixtures (RUN pattern for sched_ and conc_ fixtures and TestSchedStackGuard); go test ./internal/driver -run TestSched green"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "bench/goexit.go (3 rounds of 30 000 goroutines blocking on one channel, released, exiting): builds with gbc build -lang=gbc -gbc-syntax -release and go build; both print 'goroutines 30000 rounds 3 total 449985' (output match yes; leak check clean, allocs=frees=180009); added to bench/guardvm/run.sh's list (run.sh also takes GUEST=, new guest script bench/guardvm/m66.sh)"
+      - "GBC_STATS=1 prints 'gbc: stacks new=N warm=N cold=N released=N' after the stackguard line (runtime/gbc_rt.h, per-worker counters); TestSchedStackGuard checks the line and new+warm = 100 (goroutines started by testdata/sched/stackguard.go) on every guard path: go test ./internal/driver -run 'TestSchedStackGuard$' ok"
+      - "baseline in progress/M66 Decisions/Log (2026-12-10): host (Linux 6.8, mprotect, 8 workers, load 10-66) and guest (bench/guardvm/run.sh with GUEST=bench/guardvm/m66.sh, Linux 6.15.11, madvise), tm.go 30 runs per variant, 3 rounds; goexit host 6.72x Go (6.37-7.85), guest 9.90x (9.08-10.38); manyg 100000 guest 4.91x (4.90-5.04); daisy host 1.62x, guest 0.74x; strace -f -c of goexit on the host: 86 600 munmap (32.8% of system-call time, 88% excluding futex idle waits), 87 906 mprotect, 2 955 mmap; goexit max RSS median of 5: 145 140 KB"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/(sched_|conc_)|TestSchedStackGuard': ok (266 s); GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestRunFixtures/(sched_|conc_)|TestSchedStackGuard': ok (261 s); go test ./internal/driver -run TestSched: ok (112 s)"
+      - "gofmt (make fmt-check) ok, go vet over all packages ok, go run ./scripts/genroadmap -check ok; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T2
     description: "0085 decisions 1, 2 and 4: surplus stacks kept with their guard on a global cold list instead of munmap; per-worker release lists flushed in batches (64 stacks, before the worker idles, at exit) with one madvise(MADV_DONTNEED) per merged address range; gbc_galloc takes warm, then cold, then carves; LSan root regions unregistered while a stack is cached and registered on reuse; the exit-time drain covers the cold list"
     deps: [T1]

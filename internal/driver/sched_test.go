@@ -448,6 +448,22 @@ func TestSchedStackGuard(t *testing.T) {
 		if want := "gbc: stackguard=" + c.want + "\n"; !strings.Contains(stderr, want) {
 			t.Errorf("GBC_STACKGUARD=%q: stderr %q does not report %q", c.mode, stderr, want)
 		}
+		// M66: the stacks line follows the stackguard line; every
+		// goroutine started (100) got a new or a warm stack
+		var nw, wm, cd, rl int
+		i := strings.Index(stderr, "gbc: stackguard=")
+		if i < 0 {
+			continue
+		}
+		rest := stderr[i:]
+		if j := strings.IndexByte(rest, '\n'); j >= 0 {
+			rest = rest[j+1:]
+		}
+		if _, err := fmt.Sscanf(rest, "gbc: stacks new=%d warm=%d cold=%d released=%d\n", &nw, &wm, &cd, &rl); err != nil {
+			t.Errorf("GBC_STACKGUARD=%q: no stacks line after the stackguard line in %q: %v", c.mode, stderr, err)
+		} else if nw+wm != 100 {
+			t.Errorf("GBC_STACKGUARD=%q: stacks new=%d warm=%d, want new+warm=100 (goroutines started)", c.mode, nw, wm)
+		}
 	}
 	if opts.Sanitize || opts.TSan {
 		return // the sanitizers report faults (stack overflow) themselves

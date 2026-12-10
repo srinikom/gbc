@@ -17,6 +17,8 @@
 # /dev/kvm; set DOCKER_KVM=1 to run qemu in an ubuntu:24.04 container
 # given the device when the user cannot open /dev/kvm directly but may
 # run docker. QEMU (default qemu-system-x86_64), MEM (6G), SMP (8).
+# GUEST: the script run in the guest (default bench/guardvm/guest.sh, M33;
+# bench/guardvm/m66.sh measures M66's stack reuse).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 kernel=$(realpath "$1")
@@ -35,7 +37,7 @@ chmod +x "$work/ccstatic"
 cd "$root"
 go build -o "$work/gbc" ./cmd/gbc
 gbc() { "$work/gbc" build -release -cc "$work/ccstatic" "$@"; }
-for n in spawn daisy pingpong workerpool mutexcount atomiccount parsum fanin; do
+for n in spawn daisy pingpong workerpool mutexcount atomiccount parsum fanin goexit; do
 	gbc -lang=gbc -gbc-syntax -o "$b/$n.gbc" "bench/$n.go"
 	src=bench/$n.go; [ -f "bench/go/$n.go" ] && src=bench/go/$n.go
 	CGO_ENABLED=0 go build -o "$b/$n.go" "$src"
@@ -48,7 +50,7 @@ CGO_ENABLED=0 go build -o "$b/tm" "$here/tm.go"
 
 cp /usr/bin/busybox "$work/root/bin/busybox"
 for c in sh mount uname cat echo poweroff grep head nproc; do ln -s busybox "$work/root/bin/$c"; done
-cp "$here/guest.sh" "$work/root/guest.sh"
+cp "${GUEST:-$here/guest.sh}" "$work/root/guest.sh"
 cat > "$work/root/init" <<'EOF'
 #!/bin/sh
 export PATH=/bin
@@ -81,4 +83,4 @@ if [ "${DOCKER_KVM:-}" = 1 ]; then
 else
 	"${boot[@]}" > "$log" 2>&1 < /dev/null
 fi
-grep -E '^(===|---|RESULT|goroutines|exit|gbc: stackguard|fatal|sched_overflow|total)' "$log" | tr -d '\r'
+grep -E "^(===|---|RESULT|goroutines|exit|gbc: stack|fatal|sched_overflow|total)" "$log" | tr -d "\r"

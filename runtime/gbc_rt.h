@@ -2104,6 +2104,9 @@ typedef struct gbc_m {
 	int ngfree;
 	char *stknext;          /* unused part of this worker's stack chunk */
 	size_t stkleft;
+	/* stacks served by tier (GBC_STATS "stacks" line, 0085): carved,
+	 * from a warm cache, from the cold list; released to the cold list */
+	uint64_t stk_new, stk_warm, stk_cold, stk_released;
 	struct gbc_m *idlenext; /* idle list (gbc_qmu) */
 	struct gbc_m *allnext;  /* all workers (append-only) */
 	uint32_t wake;          /* futex word: 0 asleep, 1 handed a P, 2 recheck timers */
@@ -3596,6 +3599,7 @@ static gbc_g *gbc_galloc(void) {
 	if (g) {
 		m->gfree = g->next;
 		m->ngfree--;
+		__atomic_store_n(&m->stk_warm, m->stk_warm + 1, __ATOMIC_RELAXED);
 		gbc_g keep = *g;
 		memset(g, 0, sizeof *g);
 		g->stk = keep.stk;
@@ -3615,6 +3619,7 @@ static gbc_g *gbc_galloc(void) {
 	if (!g) gbc_oom();
 	g->st = &g->own;
 	gbc_stack_carve(m, g, gbc_stacksize);
+	__atomic_store_n(&m->stk_new, m->stk_new + 1, __ATOMIC_RELAXED);
 #ifdef GBC_TSAN
 	g->tsan_fiber = __tsan_create_fiber(0);
 #endif
@@ -4576,8 +4581,20 @@ static bool gbc_leaked(void) {
 	if (stats && *stats && *stats != '0')
 		fprintf(stderr, "gbc: allocs=%lld frees=%lld bytes=%lld\n", (long long)allocs, (long long)frees, (long long)bytes);
 #ifdef GBC_USCHED
-	if (stats && *stats && *stats != '0' && gbc_stackguard_name)
+	if (stats && *stats && *stats != '0' && gbc_stackguard_name) {
 		fprintf(stderr, "gbc: stackguard=%s\n", gbc_stackguard_name);
+		/* per-worker counts, read without a lock: exact once the other
+		 * goroutines have ended */
+		uint64_t nw = 0, wm = 0, cd = 0, rl = 0;
+		for (gbc_m *o = __atomic_load_n(&gbc_allm, __ATOMIC_ACQUIRE); o; o = o->allnext) {
+			nw += __atomic_load_n(&o->stk_new, __ATOMIC_RELAXED);
+			wm += __atomic_load_n(&o->stk_warm, __ATOMIC_RELAXED);
+			cd += __atomic_load_n(&o->stk_cold, __ATOMIC_RELAXED);
+			rl += __atomic_load_n(&o->stk_released, __ATOMIC_RELAXED);
+		}
+		fprintf(stderr, "gbc: stacks new=%llu warm=%llu cold=%llu released=%llu\n", (unsigned long long)nw,
+		        (unsigned long long)wm, (unsigned long long)cd, (unsigned long long)rl);
+	}
 #endif
 	if (!gbc_leakcheck_on())
 		return false;
