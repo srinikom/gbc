@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M94-translator-corpus-gaps-4](plans/active/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages _(1/21 tasks done; approved 2026-12-09)_
+- [M94-translator-corpus-gaps-4](plans/active/M94-translator-corpus-gaps-4.md): Translator corpus gaps 4. Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages _(2/21 tasks done; approved 2026-12-09)_
 
 ## Queued
 

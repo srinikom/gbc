@@ -1,0 +1,67 @@
+package main
+
+// sync.Once (docs/design/0072-translator-corpus-gaps-4.md decision 1c):
+// a field the Once's Do sets and no literal sets is read where no Do
+// dominates through Peek (its zero value until Do finishes); a channel
+// field is set to nil.
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+)
+
+type Group struct {
+	wg      sync.CountingWaitGroup
+	sem     chan int
+	errOnce once[GroupErrOnce]
+}
+
+type GroupErrOnce struct {
+	err error
+	who int
+}
+
+func Group_Go(g arc[Group], id int, fail bool) {
+	g.wg.Add(1)
+	go func() {
+		defer func() { g.wg.Done() }()
+		if fail {
+			g.errOnce.Do(func(_g mut[GroupErrOnce]) {
+				_g.err = errors.New("failed")
+				_g.who = id
+			})
+		}
+	}()
+}
+
+func (g ref[Group]) Wait() string {
+	g.wg.Wait()
+	if g.errOnce.Peek().err != nil {
+		return fmt.Sprint(g.errOnce.Peek().err, " by ", g.errOnce.Peek().who)
+	}
+	return "ok"
+}
+
+type limiter struct{ sem chan int }
+
+func (l mut[limiter]) SetLimit(n int) {
+	if n < 0 {
+		l.sem = nil
+		return
+	}
+	l.sem = make(chan int, n)
+}
+
+func main() {
+	g := arc(Group{})
+	fmt.Println(g.errOnce.Peek().err == nil, g.errOnce.Peek().who)
+	Group_Go(clone(g), 1, false)
+	Group_Go(clone(g), 2, true)
+	fmt.Println(g.Wait())
+	var l limiter
+	l.SetLimit(2)
+	fmt.Println(cap(l.sem))
+	l.SetLimit(-1)
+	fmt.Println(l.sem == nil)
+}

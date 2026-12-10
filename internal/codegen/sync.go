@@ -205,6 +205,19 @@ func (f *fgen) syncBuiltin(r *ir.Builtin) string {
 	case "onceget":
 		own := types.Under(r.Args[0].Type).Elem // ref[once[T]]
 		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(!__atomic_load_n(&_o->done, __ATOMIC_ACQUIRE), 0)) { gbc_raise_cstr(\"sync: once value read before Do finished\"); %s; } &_o->v; })", f.ctype(own), arg(0), f.fail)
+	case "oncepeek":
+		// Peek (0072 decision 1c): the value once the done word is set
+		// (acquire: Do's writes happened before), else a static zero
+		// value; the cell's value is never read while Do may write it.
+		// Before done, a Peek from Do's own function (the goroutine
+		// holding the cell's checked lock) panics: Go reads what the
+		// function wrote so far there, not a zero value
+		own := types.Under(r.Args[0].Type).Elem // ref[once[T]]
+		et := types.Under(own).Elem
+		f.threads = true
+		return fmt.Sprintf("({ %s *_o = %s; %s *_p = &_o->v; if (!__atomic_load_n(&_o->done, __ATOMIC_ACQUIRE)) { "+
+			"if (__builtin_expect(__atomic_load_n(&_o->mu.owner, __ATOMIC_RELAXED) == gbc_me(), 0)) { gbc_raise_cstr(\"sync: once value read from its own Do function before it returned\"); %s; } "+
+			"_p = &%s; } _p; })", f.ctype(own), arg(0), f.ctype(et), f.fail, f.mapZero(et))
 	case "unguard":
 		t := r.Args[0].Type
 		return fmt.Sprintf("({ %s _g = %s; %s(&_g); })", f.ctype(t), arg(0), f.dropFn(t))

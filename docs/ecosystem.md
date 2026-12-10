@@ -161,6 +161,20 @@ report.
 | `x/sync/errgroup` | blocked:translate | blocked:translate | `errgroup.go:57`: `Wait` reads `g.cancel` and `g.err` after `g.wg.Wait()`, not after a `Do` (`cancel` joins the group: the `Do` literal calls it) | M94 T2 (0072 1c) |
 | `cenkalti/backoff/v4` | blocked:named-func-type | unchanged | `OperationWithData[T]` first; its `stopOnce.Do(func() { close(t.stop) })` shape now translates (fixture `once_fields`) | M94 T11 |
 
+**T2, reads before `Do` (0072 1c) and nil channels (2026-12-09).**
+Re-run of the three modules (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go
+test ./internal/gosrc -run
+'TestEcosystem$/modules/(golang.org_x_sync|golang.org_x_mod|github.com_cenkalti_backoff_v4)$'
+-count=1 -v`) and a full run against the manifest: no status changed.
+
+| Package | Status | Next blocker (first error) | Owner |
+|---|---|---|---|
+| `x/sync/errgroup` | blocked:translate | `errgroup.go:57`/`58`: `Wait` calls `g.cancel`, which joins the once group (the `Do` literal calls it) and which `WithContext`'s literal sets, so it is not zero before `Do`; `60`: `return g.err` is a pre-`Do` read kept past the statement (`g.cancel(g.err)` at 58 now goes through `Peek`): 0072's example accepts it under (C), but GBC can return it only as a borrow of the group or as a clone, and `error` is not cloneable (decision needed, progress M94). After them: `cancel func(error)` holds a `context.CancelCauseFunc` (an owning closure) in a field shared by goroutines; `g.err = err` in the `Do` literal moves a captured variable (`//gbc:take`); `defer g.done()` in the goroutine moves the arc handle `g` | no plan (func-typed fields shared across goroutines; error values returned from a shared struct) |
+| `x/mod/sumdb` | blocked:translate | `client.go:179`: `SetTileHeight` writes `c.tileHeight` before the first `Do` (its read at 176 now goes through `Peek`) | the human's decision (plan "Plan changes", 2026-12-09) |
+| | | then `mergeLatest`, `mergeLatestMem`, `checkTrees`, called from `initWork` (the `Do` function), read `c.name`, `c.verifiers`, `c.tileReader`: rejected (they run before `Do` returns; passing the group to such helpers is not done), and `checkRecord` passes `&c.tileReader`, a borrow past the statement, to `tlog.TileHashReader`; `initWork` sets `c.tileReader.c = c` (a pointer back to the client) | no plan |
+| `x/mod/gosumcheck` | blocked:translate | sumdb's errors above | as sumdb |
+| `cenkalti/backoff/v4` | blocked:named-func-type | unchanged: `OperationWithData[T]` first | M94 T11 |
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

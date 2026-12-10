@@ -144,6 +144,22 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 	case u.Kind == Once && name == "Get" && !onceEmpty(u):
 		// the value, after Do returned (it panics before)
 		result = NewRef(u.Elem)
+	case u.Kind == Once && name == "Peek" && !onceEmpty(u):
+		// the value after Do returned, T's zero value before (0072
+		// decision 1c): a reference to a static zero T until the done
+		// word is set, so T needs a zero value and nothing a shared
+		// reference could change
+		if !Zeroable(u.Elem) {
+			c.errorf(sel.Sel.Pos(), diag.Type, "%s.Peek: %s has no zero value", exprStr(sel.X), u.Elem)
+			c.argsOnly(e)
+			return invalid
+		}
+		if w := onceInterior(u.Elem, map[*TypeName]bool{}); w != "" {
+			c.errorf(sel.Sel.Pos(), diag.Type, "%s.Peek: %s holds a %s, which a shared reference to the zero value could change (use Get after Do)", exprStr(sel.X), u.Elem, w)
+			c.argsOnly(e)
+			return invalid
+		}
+		result = NewRef(u.Elem)
 	default:
 		hint := map[Kind]string{
 			Mutex:   "Lock and LockChecked (unlock by destroying the guard, or with g.Unlock())",
@@ -152,7 +168,7 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 			Weak:    "Upgrade",
 			Atomic:  "Load, Store, Swap, CompareAndSwap and (integers) Add",
 			CountWG: "Add, Done and Wait",
-			Once:    "Do and Get",
+			Once:    "Do, Get and Peek",
 		}[u.Kind]
 		if onceEmpty(u) {
 			hint = "Do"
@@ -177,6 +193,41 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 		return none
 	}
 	return TV{Mode: Value, Type: result}
+}
+
+// onceInterior names a type held by value in t whose value a shared
+// reference can change (a lock, once cell, cell, atomic or WaitGroup,
+// or a type parameter, which may be one), or returns "": Peek's static
+// zero value must stay zero.
+func onceInterior(t *Type, seen map[*TypeName]bool) string {
+	switch t.Kind {
+	case Named:
+		if t.Name.Archetype {
+			return "type parameter " + t.String() // could be any of them
+		}
+		if seen[t.Name] {
+			return ""
+		}
+		seen[t.Name] = true
+		return onceInterior(t.Name.Underlying, seen)
+	case Mutex, RWMutex, Once, Cell, Atomic, WaitGroup, CountWG:
+		return t.String()
+	case Array:
+		return onceInterior(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if w := onceInterior(f.Type, seen); w != "" {
+				return w
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if w := onceInterior(e, seen); w != "" {
+				return w
+			}
+		}
+	}
+	return ""
 }
 
 // onceEmpty reports whether once type u is sync.Once (once[struct{}]),

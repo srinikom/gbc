@@ -247,6 +247,66 @@ which needs that `any` value kept and cloned; no T1 package uses them;
 progress M94 records the request); a struct whose literal sets both a
 mutex's guarded fields and a group (rejected as unsupported).
 
+**Implementation (M94 T2: 1c).** `once[T]` gains `o.Peek()`: a
+`ref[T]` borrowing the cell like `Get`'s, to the cell's value when the
+done word is set and to a static zero `T` otherwise. The
+synchronization: Peek loads the done word with acquire ordering; only
+when it reads 1 does it hand out `&o.v`, and `Do` stores 1 with release
+ordering after its function returned (under the cell's lock), so every
+write of `f` happens before the read, and no write follows it (`mut[T]`
+exists only inside that one call of `f`). When it reads 0, the
+reference is to a process-wide static zero value of `T` (the static map
+lookups of missing keys already use), never to `o.v`, so a reader racing
+with a running `Do` touches none of the memory `f` writes: it sees the
+zero value or the finished value, never a partial write (ThreadSanitizer
+run of `once_zero_reads` and `once_cell`, whose readers race with
+`Do`; with the zero-value branch replaced by `&o.v`, it reports a data
+race in `once_cell`'s readers). The static zero must stay zero: `Peek` is defined only when `T`
+has a zero value (`Zeroable`) and holds no mutex, rwmutex, once cell,
+cell, atomic or WaitGroup by value (a shared reference could change
+those; a type parameter counts as one); otherwise it is a type error. Before the done word is set, a
+`Peek` from the goroutine running `f` (the owner of the cell's checked
+lock, read with a relaxed atomic as `LockChecked` does) panics (`sync:
+once value read from its own Do function before it returned`): Go reads
+what `f` wrote so far there, not a zero value. `Peek` on `sync.Once` is
+undefined, as `Get` is. Checker, IR (`oncepeek`), codegen.
+
+The translator reads a group field through `x.o.Peek().f` where no `Do`
+dominates the read (any receiver expression, also `r.c.f`) when (1) no
+composite literal of the struct sets the field (so it is its zero value
+until `Do`; T1 already rejects every other write before `Do`), (2) the
+read is used in its statement: not addressed (`&x.f`, slicing an array
+field, a method value of it), and returned, bound, stored, sent or
+passed to a `go` or `defer` call only as a boolean, number or string:
+GBC may keep anything else read through a reference as a borrow of what
+`Peek` returned (`e := g.err` becomes `&g.errOnce.Peek().err`), which
+would outlive the statement (projections, method calls and calls with
+other arguments are followed to the value that leaves the expression; a
+comparison, arithmetic, or a boolean, number or string argument ends
+it); a borrow held across a
+later `Do` on the same variable keeps T1's "held across it" message,
+other borrows get `x.f is set once by x.o.Do and read before it: it is
+its zero value until Do finishes, so it cannot be borrowed past this
+statement`; (3) the enclosing function is not one a `Do` function of
+the group calls, transitively (`x.f is set once by x.o.Do and read in
+m, which the function passed to Do calls`): those run before `Do`
+returns, where Go reads the partial value (the run-time panic above
+covers calls the translator cannot see, through interfaces or func
+values). A read of a field the literal sets keeps T1's "read it only
+after" error. Each `Peek` read is a class 2 difference listed by `gbc
+build -explain` (a read racing with `Do` sees the zero value or `Do`'s
+whole result, where Go races). Not changed: calling a func field inside
+`Do` still makes it a group field (errgroup's `cancel`, set by
+`WithContext`'s literal, so `Wait`'s `g.cancel(g.err)` stays rejected);
+helpers called both from a `Do` function and after `Do` (sumdb's
+`mergeLatest`) are not passed the group; errgroup's `return g.err` is a
+borrow past the statement (and an owned copy would need a clone of
+`error`, which is not cloneable).
+
+Also in T2 (errgroup's `SetLimit`): `nil` is assignable to a channel
+type (`g.sem = nil`, `(chan T)(nil)`), the nil channel that is already
+the zero value (0010).
+
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 
 Reaches: dustin/go-humanize, go-humanize/english.

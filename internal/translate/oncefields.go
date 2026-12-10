@@ -33,6 +33,16 @@ import (
 // except in the composite literal that builds the value; so are reads
 // before Do, goroutines started in a Do function and a Do function that
 // calls the same Once's Do again (Go deadlocks).
+//
+// A read not dominated by a Do (decision 1c: errgroup's g.err after
+// g.wg.Wait()) of a field no composite literal sets goes through
+// r.once.Peek(): the group once Do finished (an acquire load of the
+// done word), T's zero value before, so it reads the zero value Go's
+// field has until Do writes it, never the cell while Do runs. It is
+// accepted only where its value is used, not borrowed past the
+// statement (bound only as a boolean, number or string), and outside
+// the functions a Do function calls (they run
+// before Do returns, when Go reads what it wrote so far).
 
 type oncePlan struct {
 	o       *types.Var // the sync.Once field
@@ -45,6 +55,11 @@ type oncePlan struct {
 	// doMethods: methods whose body starts with a Do of o on their
 	// receiver; a call of one dominates like the Do itself
 	doMethods map[*types.Func]bool
+	// litSet: group fields a composite literal sets (not zero before
+	// Do, decision 1c); fromDo: functions a Do function calls
+	// (transitively), which may run before Do returns
+	litSet map[*types.Var]bool
+	fromDo map[*ast.FuncDecl]bool
 }
 
 type onceSite struct {
@@ -120,6 +135,7 @@ func (t *translator) structOfField(fv *types.Var) *types.TypeName {
 func (t *translator) planOnceFields() {
 	t.onces = map[*types.Var]*oncePlan{}
 	t.onceGroup = map[*types.Var]*oncePlan{}
+	t.oncePeeks = map[token.Pos]string{}
 	var order []*oncePlan
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -282,7 +298,145 @@ func (t *translator) planOnceGroup(p *oncePlan) {
 			}
 		}
 	}
+	p.litSet = map[*types.Var]bool{}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			cl, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			if nt, ok := t.typeOf(cl).(*types.Named); !ok || nt.Obj() != p.strct {
+				return true
+			}
+			for _, el := range cl.Elts {
+				kv, ok := el.(*ast.KeyValueExpr)
+				if !ok {
+					for _, v := range p.group {
+						p.litSet[v] = true
+					}
+					break
+				}
+				if id, ok := kv.Key.(*ast.Ident); ok {
+					if fv, _ := t.info.Uses[id].(*types.Var); p.gset[fv] {
+						p.litSet[fv] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	p.fromDo = map[*ast.FuncDecl]bool{}
+	var work []ast.Node
+	for _, r := range p.regions() {
+		work = append(work, r.body)
+	}
+	for len(work) > 0 {
+		n := work[0]
+		work = work[1:]
+		ast.Inspect(n, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if fn := t.calleeFunc(call); fn != nil {
+					if fd := t.funcs[fn]; fd != nil && fd.Body != nil && !p.fromDo[fd] {
+						p.fromDo[fd] = true
+						work = append(work, fd.Body)
+					}
+				}
+			}
+			return true
+		})
+	}
 	t.checkOnceFuncs(p)
+}
+
+// oncePeekUse reports whether the read se of a group field is used
+// within its statement (decision 1c): not addressed, not a method
+// value, and not bound, returned, stored, sent or passed to a go or
+// defer call unless it is a boolean, number or string, since GBC may
+// keep anything else as a borrow of the value Peek returns past the
+// statement (a borrow held across a later Do, or a pointer through
+// which Go would see Do's writes).
+func (t *translator) oncePeekUse(se *ast.SelectorExpr) bool {
+	var cur ast.Expr = se
+	for {
+		switch p := t.parent[cur].(type) {
+		case *ast.ParenExpr:
+			cur = p
+			continue
+		case *ast.SelectorExpr:
+			if sel := t.info.Selections[p]; sel != nil && sel.Kind() == types.MethodVal {
+				call, ok := t.parent[p].(*ast.CallExpr)
+				if !ok || unparen(call.Fun) != ast.Expr(p) {
+					return false // a method value bound to the field
+				}
+				cur = call
+				continue
+			}
+			cur = p
+			continue
+		case *ast.IndexExpr:
+			if p.X != cur {
+				return true // an index: a value
+			}
+			cur = p
+			continue
+		case *ast.StarExpr, *ast.TypeAssertExpr:
+			cur = p.(ast.Expr)
+			continue
+		case *ast.SliceExpr:
+			if p.X != cur {
+				return true
+			}
+			if _, ok := t.typeOf(cur).Underlying().(*types.Array); ok {
+				return false // slicing the field's array: its address
+			}
+			cur = p
+			continue
+		case *ast.UnaryExpr:
+			if p.Op == token.AND {
+				return false
+			}
+			return true
+		case *ast.BinaryExpr:
+			return true
+		case *ast.CallExpr:
+			if unparen(p.Fun) != cur && !onceBorrowType(t.typeOf(cur)) {
+				return true // a boolean, number or string argument: a value
+			}
+			switch t.parent[p].(type) {
+			case *ast.GoStmt, *ast.DeferStmt:
+				if onceBorrowType(t.typeOf(cur)) {
+					return false // kept until the deferred call or the goroutine runs
+				}
+			}
+			cur = p // an argument or the called func: the result follows
+			continue
+		case *ast.ExprStmt, *ast.IfStmt, *ast.SwitchStmt, *ast.ForStmt, *ast.CaseClause, *ast.IncDecStmt:
+			return true
+		}
+		break
+	}
+	return !onceBorrowType(t.typeOf(cur))
+}
+
+// onceBorrowType reports whether a value of Go type ty read through a
+// shared reference may be kept as a borrow of it in GBC: anything but
+// a boolean, number or string (which are copied or cloned; an
+// interface, struct or pointer read into a variable becomes a
+// reference to it).
+func onceBorrowType(ty types.Type) bool {
+	if ty == nil {
+		return false
+	}
+	if tu, ok := ty.(*types.Tuple); ok {
+		for i := 0; i < tu.Len(); i++ {
+			if onceBorrowType(tu.At(i).Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	b, ok := ty.Underlying().(*types.Basic)
+	return !ok || b.Kind() == types.UnsafePointer
 }
 
 // recvOf reports whether method fn has a receiver of type tn or *tn.
@@ -694,10 +848,23 @@ func (t *translator) genOnceFields(f *ast.File) {
 			return true
 		}
 		if v == nil || !t.onceDominated(p, se, v) {
-			if fd := t.enclosingFunc(se); v != nil && fd != nil && t.laterDo(p, fd, se.End(), v) {
-				t.errorf(se.Pos(), "%s is used before %s.%s.Do, which sets it, and held across it: read it after the Do", name, t.srcOf(se.X), p.o.Name())
-			} else {
-				t.errorf(se.Pos(), "%s is set once by %s.%s.Do: read it only after %s.%s.Do(...) (or a method that starts with it) on the same variable", name, t.srcOf(se.X), p.o.Name(), t.srcOf(se.X), p.o.Name())
+			// decision 1c: a field zero until Do, read in place
+			fd := t.enclosingFunc(se)
+			x := t.srcOf(se.X)
+			switch {
+			case p.litSet[fv]:
+				t.errorf(se.Pos(), "%s is set once by %s.%s.Do: read it only after %s.%s.Do(...) (or a method that starts with it) on the same variable", name, x, p.o.Name(), x, p.o.Name())
+			case fd != nil && p.fromDo[fd]:
+				t.errorf(se.Pos(), "%s is set once by %s.%s.Do and read in %s, which the function passed to Do calls: it would read the zero value before Do returns, where Go reads what Do's function wrote (pass the value as a parameter)", name, x, p.o.Name(), fd.Name.Name)
+			case !t.oncePeekUse(se):
+				if v != nil && fd != nil && t.laterDo(p, fd, se.End(), v) {
+					t.errorf(se.Pos(), "%s is used before %s.%s.Do, which sets it, and held across it: read it after the Do", name, x, p.o.Name())
+				} else {
+					t.errorf(se.Pos(), "%s is set once by %s.%s.Do and read before it: it is its zero value until Do finishes, so it cannot be borrowed past this statement (read it after %s.%s.Do(...), or copy the value)", name, x, p.o.Name(), x, p.o.Name())
+				}
+			default:
+				t.replaceRange(se.X.End(), se.Sel.Pos(), "."+p.o.Name()+".Peek().")
+				t.oncePeeks[se.Pos()] = fmt.Sprintf("%s: reads the zero value until %s.%s.Do finishes; a read racing with Do sees the zero value or Do's whole result, where Go races", name, x, p.o.Name())
 			}
 			return true
 		}

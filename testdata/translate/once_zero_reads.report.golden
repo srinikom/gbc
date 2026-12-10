@@ -1,0 +1,10 @@
+GBC decisions:
+  once_zero_reads.go:14: type Group struct { wg sync.CountingWaitGroup; sem chan int; errOnce once[GroupErrOnce] }
+  once_zero_reads.go:20: type GroupErrOnce struct { err error; who int }
+  once_zero_reads.go:22: func Group_Go(g arc[Group], id int, fail bool)
+  once_zero_reads.go:35: func (g ref[Group]) Wait() string
+  once_zero_reads.go:43: type limiter struct{ sem chan int }
+  once_zero_reads.go:45: func (l mut[limiter]) SetLimit(n int)
+  once_zero_reads.go:53: func main()
+
+ok: translates with no directives needed

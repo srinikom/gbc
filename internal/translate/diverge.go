@@ -42,7 +42,12 @@ func (t *translator) divergences() []Diag {
 		}
 		out = append(out, Diag{Pos: t.fset.Position(d.Pos), Msg: d.String() + ": " + msg})
 	}
-	if mc := t.mapsCloneSites(); len(mc) > 0 {
+	mc := t.mapsCloneSites()
+	// reads of once-set fields before Do (0072 decision 1c, oncefields.go)
+	for pos, msg := range t.oncePeeks {
+		mc = append(mc, Diag{Pos: t.fset.Position(pos), Msg: msg})
+	}
+	if len(mc) > 0 {
 		out = append(out, mc...)
 		sort.SliceStable(out, func(i, j int) bool { return lessPos(out[i].Pos, out[j].Pos) })
 	}

@@ -1,0 +1,15 @@
+before: false true 0
+failed by 2 holding res2
+wait: task 2 failed true
+drops: 0
+before: false true 0
+wait: <nil> false
+before: false true 0
+failed by 3 holding res3
+wait: task 3 failed true
+failed by 1 holding res1
+true true
+0 []
+recovered: fill failed
+recovered: <nil>
+7 []

@@ -20,6 +20,7 @@ import (
 //   upgrade(w)         (rc, ok) from a weak handle (reads w)
 //   once.do(o, f)      runs f at most once (reads the once cell o)
 //   onceget(ref)       a reference to a once cell's value
+//   oncepeek(ref)      the same, or a static zero value before Do finished
 //   atomic.<M>(a, ...) atomic methods (read the atomic place a)
 
 func (b *builder) wrapCtor(e *ast.CallExpr, name string, t *types.Type) Rvalue {
@@ -58,13 +59,14 @@ func (b *builder) syncCall(e *ast.CallExpr, ci *types.CallInfo) Rvalue {
 		tmp := b.temp(rt, e.Pos())
 		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())
 		return &Builtin{Name: name, Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
-	case "Get":
-		// once[T].Get(): a reference to the value, holding the loan on
+	case "Get", "Peek":
+		// once[T].Get(), Peek(): a reference to the value (Peek: or to
+		// a static zero value before Do finished), holding the loan on
 		// the once cell (0072 decision 1)
 		rt := types.NewRef(u)
 		tmp := b.temp(rt, e.Pos())
 		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())
-		return &Builtin{Name: "onceget", Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
+		return &Builtin{Name: map[string]string{"Get": "onceget", "Peek": "oncepeek"}[ci.Name], Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
 	case "Do":
 		// once[T].Do(f): a shared read of the cell for the call; f is
 		// borrowed for the call

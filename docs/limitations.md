@@ -224,8 +224,6 @@ items: [ROADMAP.md](../ROADMAP.md).
   not provided; use `Text`, `Append` or `String`.
 
   Found verifying the design docs' examples (M53 T8), not fixed:
-  * `nil` as a channel value (`var c chan int = nil`, `(chan int)(nil)`)
-    is rejected; the zero value (`var c chan int`) is a nil channel;
   * a named slice conversion `byAge(people)` lends `people` only when
     it is passed to a borrowed parameter (`sort.Sort`) or called as a
     method's receiver (M57, 0044 decision 7); stored (`b :=
@@ -1284,21 +1282,35 @@ items: [ROADMAP.md](../ROADMAP.md).
   functions write move into a `once[G]` cell: they are written only in
   the function passed to `Do` (a literal or a method value on the same
   variable, `r.once.Do(r.build)`) or in the composite literal that
-  builds the value, and read only after a `Do` on the same variable (a
+  builds the value, and read after a `Do` on the same variable (a
   statement before the read in an enclosing block, an `if`/`switch`/`for`
   initializer, or a call of a method whose body starts with the `Do`).
-  Rejected: any other write (a setter called before the first `Do`,
-  x/mod/sumdb's `SetTileHeight`; a constructor writing the field after
-  the literal), a read before `Do` (also of a zero-initialized field,
-  until M94 T2: errgroup's `g.err` after `g.wg.Wait()`), a method
-  called from a `Do` function that reads or writes the fields on the
-  same receiver (sumdb's `mergeLatest`), a goroutine started in a `Do`
-  function, `Do` called again from its own function (Go deadlocks), a
-  `Do` on a receiver that is not a variable. Local `sync.OnceFunc`,
+  A field no composite literal sets may also be read elsewhere (M94 T2,
+  decision 1c: errgroup's `g.err` after `g.wg.Wait()`): it reads its
+  zero value until `Do` finishes (`Peek`); a racy Go read during `Do`
+  sees the zero value or the whole group here (class 2). Such a read
+  must be used in its statement: returning, binding, storing or
+  passing it to a `go` or `defer` call as anything but a boolean,
+  number or string (errgroup's `return g.err`), or taking its address,
+  is rejected, as is a read in a function the `Do` function
+  calls (sumdb's `mergeLatest`: Go reads what `Do` wrote so far; GBC
+  would read zero; passing the group to such helpers is not done), and
+  a read of a field the literal sets. Rejected: any other write (a
+  setter called before the first `Do`, x/mod/sumdb's `SetTileHeight`,
+  awaiting a decision; a constructor writing the field after the
+  literal), a goroutine started in a `Do` function, `Do` called again
+  from its own function (Go deadlocks), a `Do` on a receiver that is
+  not a variable. Calling a func field inside `Do`
+  counts as writing it (it joins the group: errgroup's `cancel`, which
+  `WithContext`'s literal sets, so `Wait`'s call of it is rejected).
+  Local `sync.OnceFunc`,
   `OnceValue` and `OnceValues` are not supported (Go re-panics with the
   first panic's value on every call; package-level ones: 0055). In GBC
-  syntax, `Get` before `Do` finished panics, and `Do` called again from
-  its own function panics instead of deadlocking.
+  syntax, `Get` before `Do` finished panics, `Peek` from `Do`'s own
+  function before it returned panics, and `Do` called again from its
+  own function panics instead of deadlocking; `Peek` needs a value type
+  with a zero value and no lock, once, cell, atomic or WaitGroup held by
+  value.
 * Registries (M90, 0059, `//gbc:registry`): a package-level map or slice
   filled by its importers' `init` functions is accepted when every
   registration runs during package initialization and every read after

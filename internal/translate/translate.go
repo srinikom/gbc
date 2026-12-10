@@ -460,6 +460,8 @@ type translator struct {
 	// functions write fields, and those fields
 	onces     map[*types.Var]*oncePlan
 	onceGroup map[*types.Var]*oncePlan
+	// oncePeeks: reads of once-set fields before Do (Peek), for -explain
+	oncePeeks map[token.Pos]string
 	typeNames map[string]bool // names freshTypeName handed out
 	muRegions map[*ast.ExprStmt]*muRegion
 	muStmts   map[ast.Stmt]bool

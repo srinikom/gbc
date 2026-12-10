@@ -7,12 +7,17 @@ package main
 // mut[T]; Get() is a ref[T] after Do returned, from any goroutine. A
 // panicking f leaves the cell done with what it wrote; Do called again
 // from its own function and Get before Do panic (Go deadlocks, or
-// races). The leak check covers the value's destruction.
+// races). Peek() (decision 1c) is the value once Do finished and T's
+// zero value before, never the cell's value while Do may write it
+// (also not a once(v) literal's value), from any goroutine; Peek from
+// Do's own function panics (Go reads the partial value there). The
+// leak check covers the value's destruction.
 
 import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 type Lazy struct {
@@ -58,7 +63,51 @@ func early(o ref[once[LazyVal]]) {
 	fmt.Println(o.Get().runs)
 }
 
+func peekOwn(o ref[once[LazyVal]]) {
+	defer func() { fmt.Println("recovered:", recover()) }()
+	o.Do(func(g mut[LazyVal]) {
+		g.runs = 1
+		fmt.Println(o.Peek().runs)
+	})
+}
+
+func peeks() {
+	var z once[LazyVal]
+	fmt.Println(z.Peek().runs, z.Peek().up == "", len(z.Peek().parts))
+	lit := once(LazyVal{up: "lit", runs: 9})
+	fmt.Println(lit.Peek().runs, lit.Peek().up == "")
+	lit.Do(func(g mut[LazyVal]) { g.runs++ })
+	fmt.Println(lit.Peek().runs, lit.Peek().up)
+	var own once[LazyVal]
+	peekOwn(&own)
+	fmt.Println(own.Peek().runs)
+
+	// readers racing with Do see the zero value or the whole value
+	c := arc(once(LazyVal{}))
+	var torn atomic.Int64
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Go(func() {
+			if i == 3 {
+				c.Do(func(g mut[LazyVal]) {
+					g.up = "UP"
+					g.parts = append(g.parts, "a", "b")
+					g.runs = 2
+				})
+				return
+			}
+			v := c.Peek()
+			if v.runs != 0 && (v.up != "UP" || len(v.parts) != 2) {
+				torn.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	fmt.Println(c.Peek().runs, c.Peek().parts, torn.Load())
+}
+
 func main() {
+	peeks()
 	var o sync.Once
 	n := 0
 	for i := 0; i < 3; i++ {

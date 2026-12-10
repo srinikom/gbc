@@ -1,3 +1,9 @@
+0 true 0
+0 true
+10 lit
+recovered: sync: once value read from its own Do function before it returned
+1
+2 [a b] 0
 1
 A,B,C
 A,B,C
