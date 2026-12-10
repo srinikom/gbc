@@ -196,9 +196,18 @@ tasks:
       - "re-run x/mod/sumdb/dirhash and record its next blocker in progress/M94 and docs/ecosystem.md"
     status: todo
     evidence: []
+  - id: T21
+    description: "x/mod/module's deferred closure that wraps a named error result: `defer func() { if err != nil { err = &E{Err: err} } }()` is rejected with \"cannot move captured variable err out of a borrowing closure\" (repro: progress/M94 T1, scratch m94-t1/m1; the same shape as M18's named-results deferred closures). Lower it so the closure moves the result out and back (or rewrite the defer at the function's exits as M91 T3 does), without weakening any rejection of a closure that keeps the moved value."
+    deps: []
+    acceptance:
+      - "a gocompat run fixture: a function with a named error result wrapped by a deferred closure on success and error paths, output equal to go run; the leak check passes"
+      - "a fail fixture: a deferred closure that moves the named result and does not put a value back on every path stays rejected, with its message"
+      - "re-run x/mod/module (and x/mod/gosumcheck, which reaches it) and record each package's next blocker and owning plan in Progress and docs/ecosystem.md"
+    status: todo
+    evidence: []
   - id: T20
     description: "Close the round: full corpus re-run, docs/ecosystem.md section for M94 (before/after per package, distinct error lines), ecosystem/manifest.txt rewritten, docs/limitations.md and docs/testing.md updated for the round, full make check"
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19]
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T21]
     acceptance:
       - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem, then make ecosystem against the rewritten manifest: both ok, cited"
       - "docs/ecosystem.md: every package M94 targets with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"

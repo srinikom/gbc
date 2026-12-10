@@ -24,6 +24,7 @@ T1 (`sync.Once`, 0072 1a/1b) done 2026-12-09: GBC type `once[T]` (`sync.Once` = 
 - (none)
 
 ## Plan change requests
+- Outcome 2026-12-09 (planning, delegated): the three T1 requests below are recorded in the plan's "Plan changes": OnceFunc family moved out (limitation), T21 added, sumdb's pre-Do setters await the human's soundness decision.
 - 2026-12-09 (T1): move "local OnceFunc/OnceValue/OnceValues" out of T1 (to a later task or a limitation). Go's `OnceFunc`/`OnceValue` re-panic with the first panic's value on every later call; keeping it needs the `any` panic value stored and cloned, which GBC cannot do for arbitrary values; no T1/T2 corpus package uses them on locals. T1 leaves them rejected with an updated message.
 - 2026-12-09 (T1): new cause without a plan: x/mod/module's deferred closure wrapping a named error result (`defer func() { if err != nil { err = &E{Err: err} } }()`): "cannot move captured variable err out of a borrowing closure". Repro: scratch m94-t1/m1 (same shape as the M18 named-results deferred closures).
 - 2026-12-09 (T1): sumdb's `SetTileHeight`/pre-`Do` setters of a once-set field are rejected under every option of 0072 1; unblocking sumdb needs a design decision (a setter allowed while no `Do` has run is a run-time state check, not a static rule).

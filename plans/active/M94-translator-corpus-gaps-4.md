@@ -102,8 +102,12 @@ is the human's decision.
 | T17 | `runtime.Caller`/`FuncForPC` (d11) | ulid/cmd/ulid (getopt) | T10 |
 | T18 | go-diff in-place delete/insert/truncate (d12; human: soundness) | go-diff | — |
 | T19 | dirhash index maps and borrowed `open` (d13; human: design) | x/mod/sumdb/dirhash | T9, T14 |
+| T21 | A deferred closure that rewrites a named error result (x/mod/module) | — |
 | T20 | Corpus re-run, docs, full `make check` | all | T1-T19 |
 
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-09 | T1: local `sync.OnceFunc`/`OnceValue`/`OnceValues` moved out of M94 (no target package uses them; Go re-panics with the first panic's value, which GBC cannot keep for arbitrary values): they stay rejected and are listed in docs/limitations.md | planning, delegated (the human: "yes go ahead") |
+| 2026-12-09 | T21 added: x/mod/module's deferred closure that rewrites a named error result (`defer func() { if err != nil { err = &E{Err: err} } }()`) | planning, delegated |
+| 2026-12-09 | sumdb's setters that write a once-guarded field before the first `Do` (`SetTileHeight`): a soundness decision for the human; T2 does not cover them | planning, delegated |

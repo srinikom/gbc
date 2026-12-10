@@ -1327,7 +1327,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `fatal error: all goroutines are asleep - deadlock!` and a line naming
   the rule (exit status 2), where Go runs; a wait the deadlock detector
   cannot see (polling with `time.Sleep`, a network read) hangs.
-* Synchronization (M12.1): no `TryLock`, `sync.Once` (except in Go input: a
+* Synchronization (M12.1): no `TryLock`, `sync.Once` (except a local or
+  struct-field `Once`, M94 T1, above, and in Go input a
   package-level Once, `OnceFunc`, `OnceValue` or `OnceValues` initializing
   package-level variables, rewritten
   into initializers, 0055; its function then runs during package
