@@ -90,7 +90,7 @@ github.com/cenkalti/backoff/v4 blocked:named-func-type tests:blocked:translate
 
 # golang.org/x/sync v0.25.0
 golang.org/x/sync/errgroup blocked:translate tests:blocked:translate
-golang.org/x/sync/semaphore blocked:translate tests:blocked:translate
+golang.org/x/sync/semaphore needs-hints tests:blocked:translate
 golang.org/x/sync/singleflight blocked:translate tests:blocked:translate
 golang.org/x/sync/syncmap blocked:translate tests:blocked:reflect-setter
 

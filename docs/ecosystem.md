@@ -268,6 +268,8 @@ Causes with no plan:
 * `uintptr` and interfaces in constraint unions (lo/internal/constraints);
 * `make([]T, n)` of a type parameter without zero values (lo/parallel).
 
+Harness fix (2026-12-09, maintenance): a suggestion worded "mark NAME //gbc:..." now counts as a directive fix, as "add //gbc:" does; `x/sync/semaphore` is `needs-hints` (its two errors both suggest `//gbc:locked mu`; with it added, the next error is the M94 bug above).
+
 ## M91 re-run (translator corpus gaps, round 3, 2026-12-06)
 
 M91 (0066) fixed the bugs collected from M64-M90 (T1-T6, T8-T10) and

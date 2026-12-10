@@ -164,7 +164,7 @@ var (
 	ecoStdRe     = regexp.MustCompile(`(\w+)\.(\w+) is not provided by GBC's package (\S+)`)
 	ecoPkgRe     = regexp.MustCompile(`package ([\w./-]+) (?:is not|depends on|is not provided)|(?:import|cannot find package) "([^"]+)": (?:not a standard|it is neither)`)
 	ecoDesignRe  = regexp.MustCompile(`package "([^"]+)" is not provided by GBC by design|(\w+\.\w+) is not provided by GBC by design`) // 0064
-	ecoFixRe     = regexp.MustCompile(`add //gbc:|to gbc\.hints under`)
+	ecoFixRe     = regexp.MustCompile(`add //gbc:|mark [\w.]+(?: \w+)? //gbc:|to gbc\.hints under`)
 	ecoCatRe     = regexp.MustCompile(`: error\[(\w+)\]: `)
 )
 
@@ -236,6 +236,8 @@ func ecoStatus(diags string) string {
 func TestEcoStatus(t *testing.T) {
 	for _, c := range []struct{ diags, want string }{
 		{"a.go:1:2: error[translate]: cannot translate: s is used after it was moved (at line 1); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 1 to copy here)", "needs-hints"},
+		{"semaphore.go:88:3: error[translate]: cannot translate: s.mu is locked here and s.notifyWaiters would lock it again where it uses s.waiters (GBC locks each access outside a lock region; Go does not lock there): mark notifyWaiters //gbc:locked mu", "needs-hints"},
+		{"a.go:1:2: error[translate]: cannot translate: n is shared: mark the variable //gbc:shared", "needs-hints"},
 		{`m@v1/a.go:1:2: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which ...`, "blocked:reflect"},
 		{"a.go:1:2: error[translate]: cannot translate: reflect.New's result is navigated and set: in GBC it is an owned any", "blocked:reflect-setter"},
 		{"a.go:1:2: error[translate]: cannot translate: indirect returns a reflect.Value that is set: GBC's settable reflect.MutValue borrows its target", "blocked:reflect-setter"},
