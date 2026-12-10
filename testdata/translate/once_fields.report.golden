@@ -1,0 +1,16 @@
+GBC decisions:
+  once_fields.go:15: type Ticker struct { stop  chan struct{}; stopOnce sync.Once }
+  once_fields.go:20: func (t ref[Ticker]) Stop()
+  once_fields.go:22: type Regexp struct { once once[RegexpOnce] }
+  once_fields.go:26: type RegexpOnce struct { str string; rx *regexp.Regexp }
+  once_fields.go:28: func (r ref[Regexp]) re() ref[regexp.Regexp]
+  once_fields.go:33: func (r ref[Regexp]) build(_g mut[RegexpOnce])
+  once_fields.go:38: func (r ref[Regexp]) MatchString(s ref[string]) bool
+  once_fields.go:40: func New(str ref[string]) *Regexp
+  once_fields.go:44: type Config struct { name string; once once[ConfigOnce] }
+  once_fields.go:49: type ConfigOnce struct { failed bool; fields []string }
+  once_fields.go:51: func (c ref[Config]) init() bool
+  once_fields.go:62: func (c ref[Config]) Count() int
+  once_fields.go:69: func main()
+
+ok: translates with no directives needed

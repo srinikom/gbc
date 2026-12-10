@@ -852,7 +852,7 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 		return &Builtin{Name: "recover", Type: t}
 	case "close":
 		return &Builtin{Name: "close", Args: []Operand{b.readDeref(e.Args[0])}, Type: types.TVoid}
-	case "mutex", "rwmutex", "cell", "rc", "arc", "weak":
+	case "mutex", "rwmutex", "once", "cell", "rc", "arc", "weak":
 		return b.wrapCtor(e, ci.Name, t)
 	case "min", "max":
 		var args []Operand

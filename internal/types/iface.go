@@ -217,7 +217,7 @@ func goName(t *Type, src bool) string {
 		return "chan " + goName(t.Elem, src)
 	case Box:
 		return "*" + goName(t.Elem, src)
-	case Ref, MutRef, View, MutView, Mutex, RWMutex, Cell, Rc, Arc, Weak:
+	case Ref, MutRef, View, MutView, Mutex, RWMutex, Once, Cell, Rc, Arc, Weak:
 		if src {
 			switch t.Kind {
 			case Ref, MutRef:
@@ -230,7 +230,7 @@ func goName(t *Type, src bool) string {
 				}
 			}
 		}
-		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind]
+		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Mutex: "mutex", RWMutex: "rwmutex", Once: "once", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind]
 		return ctor + "[" + goName(t.Elem, src) + "]"
 	case Fn, OwnFn:
 		s := "func" + goSig(t, src)

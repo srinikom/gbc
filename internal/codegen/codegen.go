@@ -712,8 +712,8 @@ func keyx(t *types.Type, named bool) string {
 		return "view:" + keyx(t.Elem, named)
 	case types.Maybe, types.MutMaybe:
 		return "maybe:" + keyx(t.Elem, named)
-	case types.Mutex, types.RWMutex, types.Cell, types.Rc, types.Arc, types.Weak:
-		return map[types.Kind]string{types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + keyx(t.Elem, named)
+	case types.Mutex, types.RWMutex, types.Once, types.Cell, types.Rc, types.Arc, types.Weak:
+		return map[types.Kind]string{types.Once: "once:", types.Mutex: "mutex:", types.RWMutex: "rwmutex:", types.Cell: "cell:", types.Rc: "rc:", types.Arc: "arc:", types.Weak: "weak:"}[t.Kind] + keyx(t.Elem, named)
 	case types.Guard:
 		return fmt.Sprintf("guard%d%v:%s", t.Src, t.Excl, keyx(t.Elem, named))
 	case types.Atomic:
@@ -796,7 +796,7 @@ func (g *gen) ctype(t *types.Type) string {
 		return "gbc_cwg"
 	case types.DeferList:
 		return "gbc_dlist"
-	case types.Mutex, types.RWMutex:
+	case types.Mutex, types.RWMutex, types.Once:
 		g.threads = true
 	case types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Cell, types.Maybe, types.MutMaybe:
 	default:
@@ -847,7 +847,7 @@ func (g *gen) define(t *types.Type) {
 			u = u.Name.Underlying
 		}
 		switch u.Kind {
-		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell, types.Maybe, types.MutMaybe:
+		case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Once, types.Cell, types.Maybe, types.MutMaybe:
 			g.define(u)
 			deps = append(deps, c)
 		}
@@ -891,6 +891,10 @@ func (g *gen) define(t *types.Type) {
 		fmt.Fprintf(&b, "\tgbc_rwmutex mu;\n\t%s v;\n", byValue(t.Elem))
 	case types.Cell:
 		fmt.Fprintf(&b, "\tint64_t flag;\n\t%s v;\n", byValue(t.Elem))
+	case types.Once:
+		// done: 0 until Do's function returned (or panicked); stored
+		// with release under mu, loaded with acquire (0072 decision 1)
+		fmt.Fprintf(&b, "\tgbc_mutex mu;\n\tuint32_t done;\n\t%s v;\n", byValue(t.Elem))
 	}
 	b.WriteString("};\n")
 	g.defs.WriteString(b.String())
@@ -1279,7 +1283,7 @@ func (f *fgen) callMayPanic(rv ir.Rvalue) bool {
 	if c, ok := rv.(*ir.Call); ok {
 		return !f.nopanic[c.Func]
 	}
-	if b, ok := rv.(*ir.Builtin); ok && ir.GenericCalls(b.Name) {
+	if b, ok := rv.(*ir.Builtin); ok && (ir.GenericCalls(b.Name) || b.Name == "once.do") {
 		return true
 	}
 	return callLike(rv)
@@ -2235,7 +2239,7 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return fmt.Sprintf("({ __auto_type _mv = %s; (%s){ _mv.ptr, _mv.len, NULL }; })", arg(0), ct)
 	case "makechan", "chansend", "chanrecv", "chanrecv2", "close":
 		return f.chanBuiltin(r)
-	case "wrap", "rcnew", "arcnew", "weak", "lock", "lockchecked", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade":
+	case "wrap", "rcnew", "arcnew", "weak", "lock", "lockchecked", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade", "once.do", "onceget":
 		return f.syncBuiltin(r)
 	case "mapnext":
 		return fmt.Sprintf("gbc_map_next(&%s, %s, sizeof(%s))", arg(0), arg(1), f.mapEnt(r.Args[0].Type))

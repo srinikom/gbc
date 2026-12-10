@@ -1,0 +1,82 @@
+package main
+
+// sync.Once (docs/design/0072-translator-corpus-gaps-4.md decision 1):
+// a Once whose Do writes no field stays a sync.Once; the fields a Once
+// field's Do functions write move into a once[G] cell, the Do functions
+// get the group as mut[G], and the reads after Do go through Get.
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+type Ticker struct {
+	stop     chan struct{}
+	stopOnce sync.Once
+}
+
+func (t ref[Ticker]) Stop() { t.stopOnce.Do(func() { close(t.stop) }) }
+
+type Regexp struct {
+	once once[RegexpOnce]
+}
+
+type RegexpOnce struct {
+	str string
+	rx  *regexp.Regexp
+}
+
+func (r ref[Regexp]) re() ref[regexp.Regexp] {
+	r.once.Do(func(_g3 mut[RegexpOnce]) { r.build(_g3) })
+	return &*r.once.Get().rx
+}
+
+func (r ref[Regexp]) build(_g mut[RegexpOnce]) {
+	_g.rx = regexp.MustCompile(&_g.str)
+	_g.str = ""
+}
+
+func (r ref[Regexp]) MatchString(s ref[string]) bool { return r.re().MatchString(s) }
+
+func New(str ref[string]) *Regexp { return &Regexp{once: once(RegexpOnce{str: clone(*str)})} }
+
+var word = New(&`^[a-z]+$`)
+
+type Config struct {
+	name string
+	once once[ConfigOnce]
+}
+
+type ConfigOnce struct {
+	failed bool
+	fields []string
+}
+
+func (c ref[Config]) init() bool {
+	c.once.Do(func(_g2 mut[ConfigOnce]) {
+		if c.name == "" {
+			_g2.failed = true
+			return
+		}
+		_g2.fields = strings.Split(&c.name, &",")
+	})
+	return !c.once.Get().failed
+}
+
+func (c ref[Config]) Count() int {
+	if !c.init() {
+		return -1
+	}
+	return len(c.once.Get().fields)
+}
+
+func main() {
+	t := &Ticker{stop: make(chan struct{})}
+	t.Stop()
+	t.Stop()
+	fmt.Println(word.MatchString(&"abc"), word.MatchString(&"a1"))
+	c := &Config{name: "a,b,c"}
+	fmt.Println(c.Count(), c.Count(), (&Config{}).Count())
+}

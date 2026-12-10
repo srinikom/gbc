@@ -11,7 +11,7 @@ import (
 // type constructors and constructor builtins, methods of these types and
 // of atomics, and guard methods.
 
-var wrapKinds = map[string]Kind{"mutex": Mutex, "rwmutex": RWMutex, "cell": Cell, "rc": Rc, "arc": Arc, "weak": Weak}
+var wrapKinds = map[string]Kind{"mutex": Mutex, "rwmutex": RWMutex, "once": Once, "cell": Cell, "rc": Rc, "arc": Arc, "weak": Weak}
 
 var atomicTypes = map[string]*Type{"Int32": TInt32, "Int64": TInt64, "Uint32": TUint32, "Uint64": TUint64, "Bool": TBool}
 
@@ -20,7 +20,7 @@ func isWrapCtor(name string) bool { _, ok := wrapKinds[name]; return ok }
 
 // isSyncKind reports whether values of kind k have builtin methods.
 func isSyncKind(k Kind) bool {
-	return k == Mutex || k == RWMutex || k == Cell || k == Atomic || k == Weak || k == CountWG
+	return k == Mutex || k == RWMutex || k == Once || k == Cell || k == Atomic || k == Weak || k == CountWG
 }
 
 func (c *checker) wrapType(name string, elemX ast.Expr) *Type {
@@ -132,6 +132,18 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 		// a counting WaitGroup (0060): shared access, no loans held
 		params = []*Type{TInt}
 	case u.Kind == CountWG && (name == "Done" || name == "Wait"):
+	case u.Kind == Once && name == "Do":
+		// Do(f): f is func(), or func(mut[T]) writing the value
+		// (0072 decision 1); a borrowed callable, run at most once
+		params = []*Type{NewFunc(nil, TVoid, false)}
+		if len(e.Args) == 1 && !onceEmpty(u) {
+			if lit, ok := e.Args[0].(*ast.FuncLit); !ok || lit.Type.Params.NumFields() > 0 {
+				params = []*Type{NewFunc([]*Type{NewMutRef(u.Elem)}, TVoid, false)}
+			}
+		}
+	case u.Kind == Once && name == "Get" && !onceEmpty(u):
+		// the value, after Do returned (it panics before)
+		result = NewRef(u.Elem)
 	default:
 		hint := map[Kind]string{
 			Mutex:   "Lock and LockChecked (unlock by destroying the guard, or with g.Unlock())",
@@ -140,7 +152,11 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 			Weak:    "Upgrade",
 			Atomic:  "Load, Store, Swap, CompareAndSwap and (integers) Add",
 			CountWG: "Add, Done and Wait",
+			Once:    "Do and Get",
 		}[u.Kind]
+		if onceEmpty(u) {
+			hint = "Do"
+		}
 		c.errorf(sel.Sel.Pos(), diag.Type, "%s.%s undefined (type %s has methods %s)", exprStr(sel.X), name, u, hint)
 		c.argsOnly(e)
 		return invalid
@@ -154,10 +170,19 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 	for i, a := range e.Args {
 		c.assign(a, c.expr(a, params[i]), params[i], "argument to "+name)
 	}
+	if u.Kind == Once && name == "Do" {
+		ci.Sig = params[0]
+	}
 	if result == nil {
 		return none
 	}
 	return TV{Mode: Value, Type: result}
+}
+
+// onceEmpty reports whether once type u is sync.Once (once[struct{}]),
+// whose Do takes a func().
+func onceEmpty(u *Type) bool {
+	return u.Kind == Once && u.Elem.Kind == Struct && len(u.Elem.Fields) == 0
 }
 
 // guardCall checks g.Unlock() (exclusive lock guards), g.RUnlock() (read

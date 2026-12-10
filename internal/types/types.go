@@ -85,6 +85,11 @@ const (
 	// through shared access, holding no loans
 	// (docs/design/0060-shared-waitgroup.md).
 	CountWG
+	// Once is once[T] (sync.Once is once[struct{}]): a value of T set at
+	// most once, by the function given to Do, under a lock; read after
+	// Do through Get (docs/design/0072-translator-corpus-gaps-4.md
+	// decision 1).
+	Once
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -455,6 +460,9 @@ func NewChan(e *Type, d ChanDir) *Type { return &Type{Kind: Chan, Elem: e, Dir: 
 // TWaitGroup is sync.WaitGroup.
 var TWaitGroup = &Type{Kind: WaitGroup}
 
+// TSyncOnce is sync.Once: once[struct{}] (0072 decision 1).
+var TSyncOnce = &Type{Kind: Once, Elem: &Type{Kind: Struct}}
+
 // TCountWG is sync.CountingWaitGroup (0060).
 var TCountWG = &Type{Kind: CountWG}
 
@@ -534,7 +542,8 @@ func sendSync(t *Type, send bool, seen map[*TypeName]bool) bool {
 		return sendSync(t.Elem, true, seen) && sendSync(t.Elem, false, seen)
 	case Mutex:
 		return sendSync(t.Elem, true, seen)
-	case RWMutex:
+	case RWMutex, Once:
+		// a once cell is written by one goroutine and read by many
 		return sendSync(t.Elem, true, seen) && sendSync(t.Elem, false, seen)
 	case Guard:
 		// a guard is a reference to the protected value
@@ -647,7 +656,7 @@ func identical(a, b *Type, tags bool) bool {
 		return a.SyncMark == b.SyncMark && a.Nilable == b.Nilable && identical(a.Elem, b.Elem, tags) // ref[I, sync] (0048 decision 5)
 	case MutRef:
 		return a.Nilable == b.Nilable && identical(a.Elem, b.Elem, tags) // mut[T, nil] (0058)
-	case Slice, Box, View, MutView, Mutex, RWMutex, Cell, Atomic, Rc, Arc, Weak, Maybe, MutMaybe:
+	case Slice, Box, View, MutView, Mutex, RWMutex, Once, Cell, Atomic, Rc, Arc, Weak, Maybe, MutMaybe:
 		return identical(a.Elem, b.Elem, tags)
 	case Guard:
 		return a.Excl == b.Excl && a.Src == b.Src && identical(a.Elem, b.Elem, tags)
@@ -795,6 +804,11 @@ func (t *Type) str(q func(*TypeName) string) string {
 		return "sync.CountingWaitGroup"
 	case DeferList:
 		return "deferred calls"
+	case Once:
+		if u := t.Elem; u != nil && u.Kind == Struct && len(u.Fields) == 0 {
+			return "sync.Once"
+		}
+		return "once[" + t.Elem.str(q) + "]"
 	case Mutex, RWMutex, Cell, Rc, Arc, Weak:
 		return map[Kind]string{Mutex: "mutex", RWMutex: "rwmutex", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind] + "[" + t.Elem.str(q) + "]"
 	case Guard:
@@ -1051,7 +1065,7 @@ func hasUserDrop(t *Type, seen map[*TypeName]bool) bool {
 		}
 		seen[t.Name] = true
 		return hasUserDrop(t.Name.Underlying, seen)
-	case Array, Mutex, RWMutex, Cell, Box:
+	case Array, Mutex, RWMutex, Once, Cell, Box:
 		// a box of a borrowing struct destroys it (0052 decision 5)
 		return hasUserDrop(t.Elem, seen)
 	case Struct:
@@ -1077,7 +1091,7 @@ func NeedsDrop(t *Type) bool {
 		return t.Name.HasDrop() || NeedsDrop(t.Name.Underlying)
 	case String, Slice, Box, OwnFn, Iface, Map, Chan, WaitGroup, Guard, Rc, Arc, Weak, Maybe, MutMaybe:
 		return true
-	case Array, Mutex, RWMutex, Cell:
+	case Array, Mutex, RWMutex, Once, Cell:
 		return NeedsDrop(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -1106,7 +1120,7 @@ func Zeroable(t *Type) bool {
 		return !t.Name.HasDrop() && Zeroable(t.Name.Underlying)
 	case Ref, MutRef, View, MutView, Fn, Tuple, Guard:
 		return false
-	case Array, Mutex, RWMutex, Cell:
+	case Array, Mutex, RWMutex, Once, Cell:
 		return Zeroable(t.Elem)
 	case Struct:
 		for _, f := range t.Fields {
@@ -1149,7 +1163,7 @@ func notCloneableWhy(t *Type, seen map[*TypeName]bool) string {
 		}
 	case Fn, OwnFn:
 		return "it holds a func value"
-	case Tuple, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
+	case Tuple, WaitGroup, CountWG, Mutex, RWMutex, Once, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return "it holds a " + t.String()
 	case Array, Slice, Box, View, MutView:
 		return notCloneableWhy(t.Elem, seen)
@@ -1199,7 +1213,7 @@ func cloneable(t *Type, seen map[*TypeName]bool) bool {
 		return !t.Name.HasDrop() && !t.Name.IsBorrowing() && cloneable(t.Name.Underlying, seen)
 	case Iface:
 		return t.NeedCloneable // 0039: a cloneable interface's dynamic types are
-	case MutRef, Tuple, Fn, OwnFn, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Maybe, MutMaybe:
+	case MutRef, Tuple, Fn, OwnFn, WaitGroup, CountWG, Mutex, RWMutex, Once, Cell, Guard, Atomic, Maybe, MutMaybe:
 		return false
 	case Chan, Rc, Arc, Weak:
 		return true // another handle to the same channel / shared value

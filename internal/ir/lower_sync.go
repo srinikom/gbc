@@ -18,6 +18,8 @@ import (
 //                      mutex/cell, so a guard holds the loan on it
 //   unguard(g)         destroys the moved guard g (Unlock/RUnlock/Release)
 //   upgrade(w)         (rc, ok) from a weak handle (reads w)
+//   once.do(o, f)      runs f at most once (reads the once cell o)
+//   onceget(ref)       a reference to a once cell's value
 //   atomic.<M>(a, ...) atomic methods (read the atomic place a)
 
 func (b *builder) wrapCtor(e *ast.CallExpr, name string, t *types.Type) Rvalue {
@@ -56,6 +58,17 @@ func (b *builder) syncCall(e *ast.CallExpr, ci *types.CallInfo) Rvalue {
 		tmp := b.temp(rt, e.Pos())
 		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())
 		return &Builtin{Name: name, Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
+	case "Get":
+		// once[T].Get(): a reference to the value, holding the loan on
+		// the once cell (0072 decision 1)
+		rt := types.NewRef(u)
+		tmp := b.temp(rt, e.Pos())
+		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())
+		return &Builtin{Name: "onceget", Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
+	case "Do":
+		// once[T].Do(f): a shared read of the cell for the call; f is
+		// borrowed for the call
+		return &Builtin{Name: "once.do", Args: []Operand{{Kind: OpRead, Place: recv, Type: u}, b.argTo(e.Args[0], ci.Sig)}, Type: types.TVoid}
 	case "Upgrade":
 		return &Builtin{Name: "upgrade", Args: []Operand{{Kind: OpRead, Place: recv, Type: u}}, Type: t}
 	}

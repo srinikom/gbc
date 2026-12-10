@@ -77,7 +77,7 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 					return c.errorsCall(e, sel.Sel)
 				}
 				if pk.Path == "sync" {
-					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported (package sync provides only WaitGroup)", id.Name, sel.Sel.Name)
+					c.errorf(sel.Pos(), diag.Unsupported, "%s.%s is not supported (package sync provides the types WaitGroup, CountingWaitGroup and Once; sync.OnceFunc, OnceValue and OnceValues initialize package-level variables only, docs/design/0055-set-once-globals.md)", id.Name, sel.Sel.Name)
 					c.argsOnly(e)
 					return invalid
 				}
@@ -816,7 +816,7 @@ func (c *checker) builtin(e *ast.CallExpr, name string, hint *Type) TV {
 			return invalid
 		}
 		return TV{Mode: Value, Type: t}
-	case "mutex", "rwmutex", "cell", "rc", "arc", "weak":
+	case "mutex", "rwmutex", "once", "cell", "rc", "arc", "weak":
 		return c.wrapCtorCall(e, name, hint)
 	case "close":
 		if !c.nargs(e, name, 1, 1) {
@@ -972,7 +972,7 @@ func printable(t *Type, seen map[*TypeName]bool) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, CountWG, Mutex, RWMutex, Cell, Guard, Atomic, Rc, Arc, Weak:
+	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, CountWG, Mutex, RWMutex, Once, Cell, Guard, Atomic, Rc, Arc, Weak:
 		return false
 	}
 	return true

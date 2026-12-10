@@ -456,6 +456,10 @@ type translator struct {
 	guardedBy map[*types.Var]*mutexPlan
 	// //gbc:guards (guards.go): guarded field -> its mutex field
 	guardsDir map[*types.Var]*types.Var
+	// once-guarded fields (oncefields.go): Once fields whose Do
+	// functions write fields, and those fields
+	onces     map[*types.Var]*oncePlan
+	onceGroup map[*types.Var]*oncePlan
 	typeNames map[string]bool // names freshTypeName handed out
 	muRegions map[*ast.ExprStmt]*muRegion
 	muStmts   map[ast.Stmt]bool
@@ -744,6 +748,7 @@ func (t *translator) run() *Result {
 	t.planValueIfaces()
 	t.planHeapLocals()
 	t.planMutexes()
+	t.planOnceFields()
 	t.planGlobals()
 	t.fnPtrVars = nil // decided again with the init plans (fnptrglobals.go)
 	t.planBorrowsDirs()

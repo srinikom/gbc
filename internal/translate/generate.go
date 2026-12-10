@@ -50,6 +50,7 @@ func (t *translator) generate() []*rendered {
 		t.genErrWrap(f)
 		t.genFlagPtrs(f)
 		t.genMutexes(f)
+		t.genOnceFields(f)
 		t.genLockedFuncs(f)
 		t.genLocked(f)
 		t.genGlobals(f)

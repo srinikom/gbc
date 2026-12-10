@@ -146,6 +146,21 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M94 re-runs (translator corpus gaps, round 4)
+
+**T1, `sync.Once` (2026-12-09).** Full corpus run
+(`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$' -count=1 -v -update-ecosystem`): two statuses changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/internal/lazyregexp` | blocked:translate | ok | (none; tests:none) | — |
+| `x/mod/module` | blocked:translate | blocked:translate | `module.go:313`: cannot move captured variable err out of a borrowing closure: a deferred closure wrapping the named result (`err = &InvalidPathError{..., Err: err}`) | no plan |
+| `x/mod/sumdb` | blocked:translate | blocked:translate | `client.go:176`/`179`: `SetTileHeight` reads and writes `c.tileHeight`, which `initOnce.Do(c.initWork)` sets, before the first `Do` (rejected by 0072 1 under every option); then helpers called both from `initWork` and after `init()` (`mergeLatest`, `checkTrees`, `checkRecord`, `tileCacheKey`) read the group, and `tileReader` points back to the client | M94 T2 (sumdb's `initWork`); the pre-`Do` setter needs a design decision |
+| `x/mod/gosumcheck` | blocked:stdlib:flag.Usage | blocked:translate | sumdb's errors above now come first (translation of the dependency); `flag.Usage` (M94 T9) after them | M94 T2, T9 |
+| `x/sync/errgroup` | blocked:translate | blocked:translate | `errgroup.go:57`: `Wait` reads `g.cancel` and `g.err` after `g.wg.Wait()`, not after a `Do` (`cancel` joins the group: the `Do` literal calls it) | M94 T2 (0072 1c) |
+| `cenkalti/backoff/v4` | blocked:named-func-type | unchanged | `OperationWithData[T]` first; its `stopOnce.Do(func() { close(t.stop) })` shape now translates (fixture `once_fields`) | M94 T11 |
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

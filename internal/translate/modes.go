@@ -373,6 +373,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 					if fv, _ := sel.Obj().(*types.Var); t.guardedBy[fv] != nil {
 						return effRead // guarded data: reached through a shared borrow of the mutex
 					}
+					if fv, _ := sel.Obj().(*types.Var); t.onceGroup[fv] != nil {
+						return effRead // set once by a Once's Do: through its group parameter or Get (oncefields.go)
+					}
 					if sel.Indirect() || isPointer(t.typeOf(p.X)) {
 						indirect = true
 					}

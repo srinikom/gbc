@@ -31,7 +31,7 @@ func (g *gen) rcBlock(elem *types.Type) string {
 	}
 	var deps []string
 	switch u.Kind {
-	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Cell, types.Maybe, types.MutMaybe:
+	case types.Named, types.Struct, types.Tuple, types.Array, types.Slice, types.View, types.MutView, types.Mutex, types.RWMutex, types.Once, types.Cell, types.Maybe, types.MutMaybe:
 		g.define(u)
 		deps = append(deps, c)
 	}
@@ -58,7 +58,7 @@ func (g *gen) guardOwner(t *types.Type) string {
 func (g *gen) syncDropFn(t *types.Type) string {
 	u := types.Under(t)
 	switch u.Kind {
-	case types.Rc, types.Arc, types.Weak, types.Guard, types.Mutex, types.RWMutex, types.Cell:
+	case types.Rc, types.Arc, types.Weak, types.Guard, types.Mutex, types.RWMutex, types.Once, types.Cell:
 	default:
 		return ""
 	}
@@ -71,7 +71,7 @@ func (g *gen) syncDropFn(t *types.Type) string {
 	return g.helper(name, func(b *strings.Builder) {
 		fmt.Fprintf(b, "static void %s(%s *p) {\n", name, ct)
 		switch u.Kind {
-		case types.Mutex, types.RWMutex, types.Cell:
+		case types.Mutex, types.RWMutex, types.Once, types.Cell:
 			if types.NeedsDrop(u.Elem) {
 				fmt.Fprintf(b, "\t%s(&p->v);\n", g.dropFn(u.Elem))
 			}
@@ -182,6 +182,29 @@ func (f *fgen) syncBuiltin(r *ir.Builtin) string {
 	case "cborrowmut":
 		own := types.Under(r.Args[0].Type).Elem
 		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(_o->flag != 0, 0)) { gbc_raise_cstr(\"cell already borrowed\"); %s; } _o->flag = -1; &_o->v; })", f.ctype(own), arg(0), f.fail)
+	case "once.do":
+		// once[T].Do(f) (0072 decision 1): Go's algorithm, a fast path on
+		// the done word, then f under the lock; done is set (release)
+		// when f returns or panics, so later calls return at once. A
+		// Do from f's own call on the same goroutine panics (Go
+		// deadlocks); the panic flag is tested after the statement
+		// (callMayPanic).
+		own := types.Under(r.Args[0].Type)
+		f.threads = true
+		ft := types.Under(r.Args[1].Type)
+		call := "((void (*)(void *))_c.fn)(_c.env)"
+		if len(ft.Params) == 1 {
+			_, ps := f.sigC(ft)
+			call = fmt.Sprintf("((void (*)(void *, %s))_c.fn)(_c.env, (%s)&_o->v)", ps[0], ps[0])
+		}
+		return fmt.Sprintf("({ %s *_o = &%s; gbc_fnval _c = %s; if (!__atomic_load_n(&_o->done, __ATOMIC_ACQUIRE)) { "+
+			"if (__builtin_expect(!gbc_mutex_lock_checked(&_o->mu), 0)) { gbc_raise_cstr(\"sync: Once.Do called again from its own function\"); %s; } "+
+			"if (!_o->done) { if (__builtin_expect(!_c.fn, 0)) { __atomic_store_n(&_o->done, 1, __ATOMIC_RELEASE); gbc_mutex_unlock(&_o->mu); gbc_raise_nil(); %s; } "+
+			"%s; __atomic_store_n(&_o->done, 1, __ATOMIC_RELEASE); } gbc_mutex_unlock(&_o->mu); } })",
+			f.ctype(own), f.place(r.Args[0].Place), arg(1), f.fail, f.fail, call)
+	case "onceget":
+		own := types.Under(r.Args[0].Type).Elem // ref[once[T]]
+		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(!__atomic_load_n(&_o->done, __ATOMIC_ACQUIRE), 0)) { gbc_raise_cstr(\"sync: once value read before Do finished\"); %s; } &_o->v; })", f.ctype(own), arg(0), f.fail)
 	case "unguard":
 		t := r.Args[0].Type
 		return fmt.Sprintf("({ %s _g = %s; %s(&_g); })", f.ctype(t), arg(0), f.dropFn(t))

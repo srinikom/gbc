@@ -181,6 +181,72 @@ by convention only); `sync.Once` in a generic struct; sumdb's
 `initWork` writing several groups (one `Once`, several fields: one
 group).
 
+**Implementation (M94 T1: 1a, 1b).** The cell is a new GBC type,
+`once[T]` (constructor `once(v)`, zero value: `T`'s), and `sync.Once`
+is `once[struct{}]`. Layout: a mutex, a done word and `T`. `o.Do(f)`
+takes a borrowed `func()` (always for `sync.Once`, and for a `once[T]`
+literal without parameters) or `func(mut[T])`; it is Go's algorithm
+(an acquire load of the done word, then the lock, `f`, a release store
+of the done word, the unlock), with the lock taken as `LockChecked`
+does, so a `Do` from `f`'s own call on the same goroutine panics
+(`sync: Once.Do called again from its own function`) where Go
+deadlocks. `f` panicking still sets the done word (Go's `defer`), and
+a nil `f` panics as Go's call does. Instead of `Do` returning the
+`ref[G]` (as proposed above), the reads use a second method,
+`o.Get()`: a `ref[T]` borrowing the cell, after an acquire load of the
+done word, which panics (`sync: once value read before Do finished`)
+when the word is not set. The translator calls `Get` only where a `Do`
+on the same variable dominates the read, so the check never fails in
+translated code; it makes `once[T]` sound in GBC syntax without that
+analysis. Both methods need only a shared borrow of the cell; `once[T]`
+is Send and Sync when `T` is both, holds no references, is not
+copyable or cloneable. Checker, IR (`once.do`, `onceget`), codegen and
+`gbcsyntax/{run,fail}/once_cell*` fixtures.
+
+The translator (`internal/translate/oncefields.go`) keeps `sync.Once`
+where no `Do` function writes a field of the struct holding the Once
+(1a: locals, backoff's `close(t.stop)`). Otherwise the fields the `Do`
+functions write through the site's variable (a literal's, or the
+receiver of a method passed as a value on the same variable) form the
+group, `S<Once>` (`RegexpOnce`), declared after the struct; the Once
+field becomes `once[S<Once>]`; keyed composite literals move the group's
+elements into `once: once(S<Once>{...})`. A `Do` literal gets the
+parameter `_g mut[S<Once>]`, a method value becomes
+`func(_g mut[G]) { r.build(_g) }` and the method gets `_g` as its first
+parameter; inside them the group is reached through `_g`. A read
+elsewhere becomes `x.o.Get().f` when dominated: a statement before it in
+an enclosing block, an enclosing `if`/`switch`/`for` initializer (or an
+`if` condition) calls `x.o.Do(...)` or a method whose first statement is
+that `Do` on its receiver (`c.init()`), outside a function literal and
+the right operand of `&&`/`||`; `x` is a variable the function never
+reassigns, and the function has no `goto`. A method whose pointer and
+slice results all return data of a group field of its receiver
+(`return r.rx`) borrows the receiver, as with `//gbc:result borrows(r)`.
+Group fields are reads for the mode inference (the receiver of `re()`
+and `build()` is `ref`). Diagnostics: `x.f is set once by x.o.Do: it
+cannot be changed outside the function passed to Do (or the composite
+literal that builds the value)`; `... read it only after x.o.Do(...)
+(or a method that starts with it) on the same variable`; `x.f is used
+before x.o.Do, which sets it, and held across it: read it after the
+Do` (a non-dominated read with a later `Do` on the same variable in
+the function: 1b's "borrow held across Do"); `x.o.Do called from the
+function passed to x.o.Do` and `x.m calls x.o.Do, from the function
+passed to x.o.Do: ... (Go deadlocks)`; `a goroutine started in the
+function passed to x.o.Do`; a method used as a `Do` function used any
+other way; a `Do` on something other than a variable.
+
+Not done in T1 (stricter than the decision, never more permissive):
+writes in a constructor after the literal (only the literal is
+construction); methods called from a `Do` function that read or write
+the group on the same receiver (the decision's "methods called only
+from them"; sumdb's `mergeLatest` is also called after `Do`, so it
+would need the group passed both ways); 1c's zero-value reads (T2);
+local `sync.OnceFunc`, `OnceValue` and `OnceValues` (1a's last item:
+Go re-panics with the first call's panic value on every later call,
+which needs that `any` value kept and cloned; no T1 package uses them;
+progress M94 records the request); a struct whose literal sets both a
+mutex's guarded fields and a group (rejected as unsupported).
+
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 
 Reaches: dustin/go-humanize, go-humanize/english.

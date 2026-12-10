@@ -897,7 +897,7 @@ func containsRef(t *Type) bool {
 		return true
 	case Named:
 		return t.Name.IsBorrowing()
-	case Array, Slice, Box, Chan, Mutex, RWMutex, Cell, Rc, Arc, Weak:
+	case Array, Slice, Box, Chan, Mutex, RWMutex, Once, Cell, Rc, Arc, Weak:
 		return containsRef(t.Elem)
 	case Map:
 		return containsRef(t.Key) || containsRef(t.Elem)

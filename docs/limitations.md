@@ -1274,10 +1274,31 @@ items: [ROADMAP.md](../ROADMAP.md).
   `OnceValues` whose function has no effects, an `init` whose goroutines
   do not use the variables it initializes (M90), `flag.XxxVar(&v)`). Not accepted, pending a set-once cell
   (decision needed, progress M86 Blockers): writes in `main` before its
-  first `go` statement; a `sync.Once` field of a struct; a once function
+  first `go` statement; a once function
   with effects (it assigns function values, reads CPU features or calls
   functions writing other variables: `hash/crc32`); returning a pointer
   into a once-initialized table (`hash/crc64`'s `MakeTable`).
+* `sync.Once` (M94 T1, 0072 decision 1): a local `Once`, and a `Once`
+  field whose `Do` functions write no field, run as in Go (GBC's
+  `sync.Once`, `once[struct{}]`). The fields a `Once` field's `Do`
+  functions write move into a `once[G]` cell: they are written only in
+  the function passed to `Do` (a literal or a method value on the same
+  variable, `r.once.Do(r.build)`) or in the composite literal that
+  builds the value, and read only after a `Do` on the same variable (a
+  statement before the read in an enclosing block, an `if`/`switch`/`for`
+  initializer, or a call of a method whose body starts with the `Do`).
+  Rejected: any other write (a setter called before the first `Do`,
+  x/mod/sumdb's `SetTileHeight`; a constructor writing the field after
+  the literal), a read before `Do` (also of a zero-initialized field,
+  until M94 T2: errgroup's `g.err` after `g.wg.Wait()`), a method
+  called from a `Do` function that reads or writes the fields on the
+  same receiver (sumdb's `mergeLatest`), a goroutine started in a `Do`
+  function, `Do` called again from its own function (Go deadlocks), a
+  `Do` on a receiver that is not a variable. Local `sync.OnceFunc`,
+  `OnceValue` and `OnceValues` are not supported (Go re-panics with the
+  first panic's value on every call; package-level ones: 0055). In GBC
+  syntax, `Get` before `Do` finished panics, and `Do` called again from
+  its own function panics instead of deadlocking.
 * Registries (M90, 0059, `//gbc:registry`): a package-level map or slice
   filled by its importers' `init` functions is accepted when every
   registration runs during package initialization and every read after

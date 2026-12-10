@@ -42,6 +42,11 @@ func (t *translator) planResultBorrows(fn *types.Func, fd *ast.FuncDecl) bool {
 		// //gbc:result borrows(z)
 		names = []string{fd.Recv.List[0].Names[0].Name}
 		d = directive.Directive{Name: "result", Args: names, Pos: fd.Pos()}
+	case t.onceResult(fd):
+		// returns data of fields a Once's Do sets (oncefields.go): read
+		// through Get, which borrows the receiver
+		names = []string{fd.Recv.List[0].Names[0].Name}
+		d = directive.Directive{Name: "result", Args: names, Pos: fd.Pos()}
 	default:
 		return false
 	}

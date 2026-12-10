@@ -17,7 +17,7 @@ func (c mut[Counter]) Inc() { c.n++ }
 type Old struct {
 	mu   sync.Mutex     // ERROR unsupported "sync.Mutex is not supported: use mutex[T], which owns the data it protects"
 	rw   sync.RWMutex   // ERROR unsupported "sync.RWMutex is not supported: use rwmutex[T]"
-	once sync.Once      // ERROR unsupported "sync.Once is not supported"
+	cond sync.Cond      // ERROR unsupported "sync.Cond is not supported"
 	p    atomic.Pointer // ERROR unsupported "atomic.Pointer is not supported"
 }
 
