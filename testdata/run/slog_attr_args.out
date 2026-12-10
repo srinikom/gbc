@@ -1,0 +1,6 @@
+level=INFO msg=text n=1 k=v s="a b"
+level=WARN msg=group req.method=GET req.status=200
+level=INFO msg=with b=true f=1.5
+level=ERROR msg=log n=3 d=1.5s
+{"level":"INFO","msg":"json","n":1,"g":{"a":1,"b":"two"}}
+{"level":"INFO","msg":"nested","svc":"api","h":{"code":7}}

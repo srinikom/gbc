@@ -655,11 +655,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `...any` parameter of a function other than fmt's (`l.Printf("%v",
   []int{1})`) is not translated ("interface values own a heap
   value"): format it with `fmt.Sprint` first.
-  `log/slog`: an `Attr` (`slog.Int(...)`, `slog.Group(...)`) cannot be
-  passed among the `...any` arguments of `Info`, `With` and the others
-  from Go source (the same struct-to-interface limit; use `LogAttrs`).
-  No `Handler` interface or custom handlers, `ReplaceAttr`, `AddSource`,
-  `Default`/`SetDefault` or `LogValuer`; values of other types are
+  `log/slog`: no `Handler` interface or custom handlers, `ReplaceAttr`,
+  `AddSource`, `Default`/`SetDefault` or `LogValuer`; values of other types are
   formatted with `%+v` (the JSON handler writes them with
   `json.Marshal`, M42 T6, encoded when the attribute is made rather than
   when it is logged, so also for a text handler: a `MarshalJSON` method
