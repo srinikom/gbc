@@ -10,8 +10,18 @@ tasks:
       - "run fixture (gocompat): *net.IP as an encoding.TextUnmarshaler (mapstructure's hook shape) and an IPNet value printed through %v"
       - "make sanitize for the new tests"
       - "re-run spf13/pflag and mitchellh/mapstructure (code and tests) and record each one's next blocker (cause, owning plan) in progress/M99 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "stdlib/gosrc/net/ipnet.go, mac.go, addrs.go (Go 1.26.2's ip.go, parse.go, mac.go and address pieces; edits listed in the package comment of net.go), lowered by go run ./stdlib/lower; encoding.TextUnmarshaler.UnmarshalText marked //gbc:mut so *net.IP satisfies it (default taken under the human's delegation of 2026-12-10, pending review); go test ./stdlib/lower ok (TestLoweredCurrent)"
+      - "TestStdDifferentialNetAddrs (internal/driver/stdlib_godiff_net_test.go) PASS: ParseCIDR valid/invalid (v4, v6, 4in6, prefix lengths, zones), Contains, Network/String, CIDRMask/IPv4Mask/Size/String incl. non-canonical masks, IP.Mask, DefaultMask, every predicate over 29 addresses in 16- and 4-byte form, Marshal/Unmarshal/AppendText round trips, ParseMAC (EUI-48/64, IPoIB, separators, 9 error forms), Flags.String, AddrPort conversions, Resolve{TCP,UDP,IP,Unix}Addr numeric forms and errors; TestStdDifferentialNet still PASS"
+      - "FuzzNetParse (ParseCIDR, ParseMAC, IP.UnmarshalText against Go): go test ./internal/driver -run '^$' -fuzz '^FuzzNetParse$' -fuzztime 60s PASS (58891 execs), and the same with GBC_SANITIZE=1 PASS"
+      - "run fixture net_ipnet_text (gocompat): TestRunFixtures/net_ipnet_text and TestGoCompat/net_ipnet_text PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialNetAddrs$|TestRunFixtures/net_ipnet_text$' PASS (no goroutines in the new tests: tsan not needed)"
+      - "GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_(spf13_pflag|mitchellh_mapstructure)$': no net errors left in either; pflag still blocked:reflect-setter (text.go:24, M92; tests global-mutation M98, reflect.DeepEqual M79), mapstructure still blocked:reflect-setter (decode_hooks.go:83, M92/M106); recorded in progress/M99 and docs/ecosystem.md 'M99 re-runs'"
+      - "also: TestRunFixtures/sql_driver_valuer, TestGoCompat/sql_driver_valuer, TestPkgRunFixtures/sqlmem PASS (UnmarshalText implementations); make fmt-check, go vet ./..., roadmap check ok; go run ./scripts/stdcov (net 46 -> 85 of 205)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T2
     description: "0078 decision 2: Interfaces, InterfaceByIndex, InterfaceByName, Interface.Addrs, Interface.MulticastAddrs, InterfaceAddrs over getifaddrs (one extern returning an owned encoded []byte) and /proc/net/igmp{,6}"
     deps: [T1]

@@ -272,8 +272,8 @@ func parseIPv6(s ref[string]) IP {
 			if ellipsis < 0 && j != IPv6len-IPv4len || j+IPv4len > IPv6len {
 				return nil
 			}
-			_t1 := (*s)[start:]
-			v4 := parseIPv4(&_t1)
+			_t5 := (*s)[start:]
+			v4 := parseIPv4(&_t5)
 			if v4 == nil {
 				return nil
 			}

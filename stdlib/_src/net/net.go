@@ -15,6 +15,21 @@
 // connection may be read by one goroutine and closed by another. Hosts
 // are numeric addresses, "localhost" or empty (no DNS resolver).
 //
+// Address values (M99 T1, docs/design/0078-os-net-http-slog-coverage.md
+// decision 1): ipnet.go, mac.go and addrs.go are Go 1.26.2's ip.go,
+// parse.go, mac.go, udpsock.go, unixsock.go, iprawsock.go and ipsock.go
+// pieces with these edits: an IP, IPMask or HardwareAddr owns its bytes,
+// so where Go returns a sub-slice of an argument (To4, the network
+// number and mask in IPNet.String and Contains) GBC copies the bytes or
+// indexes into the argument; the predicates index ip through is4/v4
+// instead of calling To4 on a parameter (a view has no methods);
+// DefaultMask returns a new mask instead of a shared global; ParseMAC
+// returns its error at each failure instead of through goto;
+// AppendText appends String's text (Go's netip.AppendTo produces the
+// same); Resolve{TCP,UDP,IP}Addr resolve numeric hosts and "localhost"
+// only, a protocol in "ip:proto" must be a number, and a port is a
+// number or http/https (no /etc/services).
+//
 // Written in Go and lowered by go run ./stdlib/lower; the externs are
 // in extern_gbc.go.
 package net
@@ -241,8 +256,8 @@ func (a ref[TCPAddr]) String() string {
 	if a.Zone != "" {
 		ip += "%" + a.Zone
 	}
-	_t2 := itoa(a.Port)
-	return JoinHostPort(&ip, &_t2)
+	_t11 := itoa(a.Port)
+	return JoinHostPort(&ip, &_t11)
 }
 
 // IPAddr represents the address of an IP end point (M75 T10:
@@ -316,12 +331,12 @@ func SplitHostPort(hostport ref[string]) (host, port string, err error) {
 			return "", "", &AddrError{Err: tooManyColons, Addr: clone(*hostport)}
 		}
 	}
-	_t3 := (*hostport)[j:]
-	if byteIndex(&_t3, '[') >= 0 {
+	_t12 := (*hostport)[j:]
+	if byteIndex(&_t12, '[') >= 0 {
 		return "", "", &AddrError{Err: "unexpected '[' in address", Addr: clone(*hostport)}
 	}
-	_t4 := (*hostport)[k:]
-	if byteIndex(&_t4, ']') >= 0 {
+	_t13 := (*hostport)[k:]
+	if byteIndex(&_t13, ']') >= 0 {
 		return "", "", &AddrError{Err: "unexpected ']' in address", Addr: clone(*hostport)}
 	}
 	port = (*hostport)[i+1:]
@@ -447,12 +462,19 @@ func parsePort(network ref[string], port ref[string]) (int, error) {
 
 // ResolveTCPAddr returns an address of TCP end point (numeric hosts and
 // localhost only).
-func ResolveTCPAddr(network ref[string], address ref[string]) (*TCPAddr, error) {
-	ep, err := resolve(network, address, true)
+func ResolveTCPAddr(network string, address ref[string]) (*TCPAddr, error) {
+	switch network {
+	case "tcp", "tcp4", "tcp6":
+	case "": // a hint wildcard for Go 1.0 undocumented behavior
+		network = "tcp"
+	default:
+		return nil, UnknownNetworkError(network)
+	}
+	ip, zone, port, err := resolveInet(&network, address)
 	if err != nil {
 		return nil, err
 	}
-	return ep.addr, nil
+	return &TCPAddr{IP: ip, Port: port, Zone: zone}, nil
 }
 
 // addrOf returns the local (or peer) address of the socket fd.

@@ -169,6 +169,19 @@ m := net.IPv4Mask(255, 255, 0, 0)
 ones, bits := m.Size()                               // 16 32
 ```
 
+**Implemented (M99 T1, 2026-12-10).** `encoding.TextUnmarshaler`'s
+`UnmarshalText` is marked `//gbc:mut` (it took a shared receiver since
+M70), so `*net.IP` and other packages' pointer-receiver
+`UnmarshalText` implement it; a call through the interface lends it
+mutably (default taken under the human's delegation of 2026-12-10,
+pending review: the most conservative sound option that meets the
+mapstructure-hook acceptance; `BinaryUnmarshaler` is unchanged). The
+predicates and `IPNet` methods index their argument instead of taking
+sub-slices (the edits are listed in net's package comment).
+`Resolve{TCP,UDP,IP}Addr` follow Go's `internetAddrList`/`forResolve`
+for numeric hosts and `localhost`; ports are numbers or `http`/`https`
+and an `ip:proto` protocol must be a number.
+
 Rejected (as any owned slice): `a := n.IP; b := n.IP` keeps 0001's
 "use of moved value" unless the copy is exact and the translator
 inserts `clone` (an `IP` is plain bytes: it does, as for `[]byte`

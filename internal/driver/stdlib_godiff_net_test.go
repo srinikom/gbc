@@ -1,6 +1,12 @@
 package driver_test
 
-import "testing"
+import (
+	"encoding/hex"
+	"fmt"
+	"net"
+	"strings"
+	"testing"
+)
 
 // TestStdDifferentialNet: package net (M34 T1, docs/design/0050-
 // networking.md) against Go's: one program, run by Go and by GBC with
@@ -247,3 +253,283 @@ func main() {
 }
 `)
 }
+
+// TestStdDifferentialNetAddrs: net's address values (M99 T1, 0078
+// decision 1): ParseCIDR (v4, v6, 4in6, prefix lengths, invalid forms),
+// Contains, Network/String, masks (CIDRMask, IPv4Mask, Size, String,
+// non-canonical masks), IP.Mask, DefaultMask, every predicate over a
+// table of addresses in 16- and 4-byte form, MarshalText/UnmarshalText/
+// AppendText, ParseMAC (EUI-48/64, IPoIB, the three separators,
+// errors), Flags.String, ParseError and InvalidAddrError, the AddrPort
+// conversions of TCPAddr and UDPAddr, ResolveUDPAddr/ResolveIPAddr/
+// ResolveUnixAddr with numeric hosts and localhost and their errors,
+// the well-known addresses, and IPNet, UDPAddr and UnixAddr as Addrs.
+func TestStdDifferentialNetAddrs(t *testing.T) {
+	goDiffRun(t, netAddrsProg)
+}
+
+const netAddrsProg = `
+package main
+
+import (
+	"fmt"
+	"net"
+	"net/netip"
+)
+
+func cidr(s string) {
+	ip, n, err := net.ParseCIDR(s)
+	if err != nil {
+		fmt.Println("cidr", s, "error", err)
+		return
+	}
+	ones, bits := n.Mask.Size()
+	fmt.Println("cidr", s, ip, len(ip), n, n.IP, len(n.IP), n.Mask, ones, bits, n.Network())
+	fmt.Println("  contains", n.Contains(ip), n.Contains(net.ParseIP("10.1.2.3")), n.Contains(net.ParseIP("2001:db8::1")), n.Contains(net.IPv4(192, 168, 1, 7).To4()))
+}
+
+func predicates(s string) {
+	ip := net.ParseIP(s)
+	if ip == nil {
+		fmt.Println("pred", s, "nil")
+		return
+	}
+	for _, x := range []net.IP{ip, ip.To4()} {
+		if x == nil {
+			continue
+		}
+		fmt.Println("pred", s, len(x), x.IsUnspecified(), x.IsLoopback(), x.IsPrivate(), x.IsMulticast(),
+			x.IsInterfaceLocalMulticast(), x.IsLinkLocalMulticast(), x.IsLinkLocalUnicast(), x.IsGlobalUnicast(),
+			x.DefaultMask(), x.Mask(net.CIDRMask(20, 32)), x.Mask(net.CIDRMask(64, 128)), x.Mask(net.IPv4Mask(255, 0, 255, 0)))
+	}
+}
+
+func text(s string) {
+	var ip net.IP
+	err := ip.UnmarshalText([]byte(s))
+	b, err2 := ip.MarshalText()
+	a, err3 := ip.AppendText([]byte("ip="))
+	fmt.Printf("text %q: %v %v %q %v %q %v\n", s, ip, err, b, err2, a, err3)
+}
+
+func mac(s string) {
+	hw, err := net.ParseMAC(s)
+	fmt.Printf("mac %q: %v %d %v\n", s, hw, len(hw), err)
+}
+
+func main() {
+	for _, s := range []string{
+		"10.0.0.0/8", "192.168.1.7/24", "192.0.2.1/32", "0.0.0.0/0", "10.1.2.3/33",
+		"2001:db8::1/48", "2001:db8::/32", "::/0", "::1/128", "::ffff:1.2.3.4/120", "::ffff:1.2.3.4/96",
+		"fe80::1%eth0/64", "1.2.3.4", "1.2.3.4/", "1.2.3.4/-1", "1.2.3.4/08", "1.2.3.4/ 8", "1.2.3.4/16777216",
+		"01.2.3.4/8", "300.1.1.1/8", "/8", "", "::ffff:/8",
+	} {
+		cidr(s)
+	}
+	for _, m := range []net.IPMask{
+		net.CIDRMask(0, 32), net.CIDRMask(8, 32), net.CIDRMask(31, 32), net.CIDRMask(32, 32),
+		net.CIDRMask(33, 32), net.CIDRMask(-1, 32), net.CIDRMask(64, 128), net.CIDRMask(127, 128), net.CIDRMask(8, 64),
+		net.IPv4Mask(255, 255, 0, 0), net.IPv4Mask(255, 0, 255, 0), net.IPv4Mask(0, 255, 255, 255), nil, {0xff, 0xf0},
+	} {
+		ones, bits := m.Size()
+		fmt.Println("mask", m, len(m), ones, bits)
+	}
+	nets := []*net.IPNet{
+		{IP: net.IPv4(10, 1, 0, 0), Mask: net.CIDRMask(16, 32)},
+		{IP: net.IPv4(10, 1, 0, 0).To4(), Mask: net.CIDRMask(112, 128)},
+		{IP: net.IPv4(198, 51, 100, 0), Mask: net.IPv4Mask(0xc0, 0, 0xff, 0)},
+		{IP: net.ParseIP("2001:db8::"), Mask: net.CIDRMask(16, 32)},
+		{IP: net.IP{1, 2, 3}, Mask: net.CIDRMask(8, 32)},
+		{IP: net.ParseIP("2001:db8::"), Mask: net.CIDRMask(32, 128)},
+		{IP: net.ParseIP("2001:db8::"), Mask: net.IPMask{1, 2, 3}},
+	}
+	var nn *net.IPNet
+	fmt.Println("net", nn.String())
+	for _, n := range nets {
+		fmt.Println("net", n, n.Contains(net.ParseIP("10.1.200.3")), n.Contains(net.IP{10, 1, 2, 3}), n.Contains(net.ParseIP("2001:db8:ff::1")), n.Contains(net.IP{1, 2, 3}))
+	}
+	for _, s := range []string{
+		"0.0.0.0", "127.0.0.1", "10.2.3.4", "172.16.0.1", "172.32.0.1", "192.168.0.1", "192.169.0.1",
+		"224.0.0.1", "224.0.1.1", "239.255.255.255", "169.254.1.1", "255.255.255.255", "8.8.8.8", "100.64.0.1",
+		"::", "::1", "fc00::1", "fd12:3456::1", "fe80::1", "febf::1", "fec0::1", "ff01::1", "ff02::2", "ff05::1",
+		"2001:db8::1", "::ffff:10.0.0.1", "::ffff:224.0.0.1", "128.0.0.1", "192.0.0.1",
+	} {
+		predicates(s)
+	}
+	for _, ip := range []net.IP{nil, {1, 2, 3}, net.IPv4(1, 2, 3, 4), net.IPv4(1, 2, 3, 4).To4(), net.ParseIP("2001:db8::1")} {
+		fmt.Println("short", len(ip), ip.IsGlobalUnicast(), ip.IsPrivate(), ip.DefaultMask(), ip.Mask(net.CIDRMask(8, 32)), ip.Mask(net.CIDRMask(104, 128)))
+		b, err := ip.MarshalText()
+		a, err2 := ip.AppendText(nil)
+		fmt.Printf("  marshal %q %v %q %v\n", b, err, a, err2)
+	}
+	for _, s := range []string{"", "1.2.3.4", "::1", "::ffff:1.2.3.4", "1.2.3", "fe80::1%eth0", "x"} {
+		text(s)
+	}
+	for _, s := range []string{
+		"00:00:5e:00:53:01", "02:00:5e:10:00:00:00:01", "00:00:00:00:fe:80:00:00:00:00:00:00:02:00:5e:10:00:00:00:01",
+		"00-00-5e-00-53-01", "02-00-5e-10-00-00-00-01", "0000.5e00.5301", "0200.5e10.0000.0001",
+		"0000.0000.fe80.0000.0000.0000.0200.5e10.0000.0001", "00005e005301", "AB:CD:EF:01:23:45",
+		"00:00:5e:00:53", "00:00:5e:00:53:01:02", "00-00-5e:00-53-01", "0000.5e00.530", "00005e00530",
+		"0g:00:5e:00:53:01", "00:00:5e:00:53:1", "", "01.02.03.04.05.06", "000.5e00.53011",
+	} {
+		mac(s)
+	}
+	for _, f := range []net.Flags{0, net.FlagUp, net.FlagUp | net.FlagLoopback | net.FlagRunning, net.FlagBroadcast | net.FlagMulticast | net.FlagPointToPoint, 1 << 7} {
+		fmt.Println("flags", uint(f), f)
+	}
+	var e error = &net.ParseError{Type: "IP address", Text: "x"}
+	fmt.Println(e)
+	var ae error = net.InvalidAddrError("bad addr")
+	fmt.Println(ae, ae.(net.Error).Timeout())
+	// AddrPort conversions
+	for _, s := range []string{"1.2.3.4:80", "[::1]:443", "[fe80::1%eth0]:8080", "[::ffff:1.2.3.4]:1"} {
+		ap := netip.MustParseAddrPort(s)
+		t := net.TCPAddrFromAddrPort(ap)
+		u := net.UDPAddrFromAddrPort(ap)
+		fmt.Println("addrport", s, t, len(t.IP), t.Zone, t.Network(), u, len(u.IP), u.Network(), t.AddrPort(), u.AddrPort())
+	}
+	var zt *net.TCPAddr
+	var zu *net.UDPAddr
+	fmt.Println("nil addrport", zt.AddrPort(), zu.AddrPort(), net.TCPAddrFromAddrPort(netip.AddrPort{}), net.UDPAddrFromAddrPort(netip.AddrPort{}))
+	fmt.Println("udp big port", (&net.UDPAddr{IP: net.IPv4(1, 2, 3, 4), Port: 70000}).AddrPort())
+	for _, c := range [][2]string{
+		{"udp", "1.2.3.4:53"}, {"udp4", "1.2.3.4:53"}, {"udp6", "1.2.3.4:53"}, {"udp", "[::1]:53"}, {"udp4", "[::1]:53"},
+		{"udp6", "[fe80::1%lo]:53"}, {"udp", ":53"}, {"", "127.0.0.1:9"}, {"udp", "localhost:9"}, {"udp4", "localhost:9"}, {"tcp", "1.2.3.4:5"}, {"udp", "1.2.3.4"}, {"udp", "1.2.3.4:99999"}, {"udp", "[::]:5"}, {"udp4", "[::]:5"}, {"udp", ""}, {"udp", "[::ffff:1.2.3.4]:5"}, {"udp6", "[::ffff:1.2.3.4]:5"},
+	} {
+		nw, addr := c[0], c[1]
+		a, err := net.ResolveUDPAddr(nw, addr)
+		if err != nil {
+			fmt.Println("resolve udp", c, "error", err)
+			continue
+		}
+		fmt.Println("resolve udp", c, a, len(a.IP), a.Port, a.Zone)
+	}
+	for _, c := range [][2]string{
+		{"tcp", "1.2.3.4:80"}, {"tcp4", "[::1]:80"}, {"tcp6", "[::1]:80"}, {"", "[fe80::1%lo]:1"}, {"tcp", ":0"}, {"tcp", ""},
+		{"tcp", "localhost:22"}, {"udp", "1.2.3.4:5"}, {"tcp", "[::]:7"}, {"tcp4", "[::]:7"}, {"tcp", "1.2.3.4:70000"},
+	} {
+		nw, addr := c[0], c[1]
+		a, err := net.ResolveTCPAddr(nw, addr)
+		if err != nil {
+			fmt.Println("resolve tcp", c, "error", err)
+			continue
+		}
+		fmt.Println("resolve tcp", c, a, len(a.IP), a.Port, a.Zone, a.AddrPort())
+	}
+	for _, c := range [][2]string{
+		{"ip", "1.2.3.4"}, {"ip4", "1.2.3.4"}, {"ip6", "1.2.3.4"}, {"ip", "::1"}, {"ip", "fe80::1%eth0"}, {"ip4", "::1"},
+		{"", "10.0.0.1"}, {"ip", ""}, {"ip", "localhost"}, {"ip:1", "1.2.3.4"}, {"ip4:6", "1.2.3.4"},
+		{"tcp", "1.2.3.4"}, {"ip", "::"}, {"ip4", "::"},
+	} {
+		nw, addr := c[0], c[1]
+		a, err := net.ResolveIPAddr(nw, addr)
+		if err != nil {
+			fmt.Println("resolve ip", c, "error", err)
+			continue
+		}
+		fmt.Println("resolve ip", c, a, len(a.IP), a.Zone, a.Network())
+	}
+	for _, c := range [][2]string{{"unix", "/tmp/sock"}, {"unixgram", "@abstract"}, {"unixpacket", ""}, {"tcp", "/x"}} {
+		nw, addr := c[0], c[1]
+		a, err := net.ResolveUnixAddr(nw, addr)
+		if err != nil {
+			fmt.Println("resolve unix", c, "error", err)
+			continue
+		}
+		fmt.Println("resolve unix", c, a, a.Network())
+	}
+	fmt.Println(net.IPv4bcast, net.IPv4allsys, net.IPv4allrouter, net.IPv4zero, net.IPv6zero, net.IPv6unspecified, net.IPv6loopback,
+		net.IPv6interfacelocalallnodes, net.IPv6linklocalallnodes, net.IPv6linklocalallrouters)
+	var a net.Addr = &net.IPNet{IP: net.IPv4(1, 2, 3, 0), Mask: net.CIDRMask(24, 32)}
+	fmt.Println(a.Network(), a.String())
+	a = &net.UDPAddr{IP: net.ParseIP("::1"), Port: 5, Zone: "lo"}
+	fmt.Println(a.Network(), a.String())
+	a = &net.UnixAddr{Name: "/run/x.sock", Net: "unix"}
+	fmt.Println(a.Network(), a.String())
+}
+`
+
+// FuzzNetParse: net.ParseCIDR and net.ParseMAC on arbitrary strings
+// against Go's values and errors (M99 T1). Run with go test
+// ./internal/driver -run '^$' -fuzz FuzzNetParse.
+func FuzzNetParse(f *testing.F) {
+	for _, s := range []string{"10.0.0.0/8", "::ffff:1.2.3.4/120", "2001:db8::/32", "1.2.3.4/33", "00:00:5e:00:53:01", "0000.5e00.5301", "00005e005301", "02-00-5e-10-00-00-00-01", ""} {
+		f.Add(s)
+	}
+	c := startCoproc(f, "netparse", netParseFuzzProg)
+	f.Fuzz(func(t *testing.T, s string) {
+		if strings.ContainsAny(s, "\n") {
+			return
+		}
+		got := c.ask(t, hex.EncodeToString([]byte(s)))
+		if want := netParseAnswer(s); got != want {
+			t.Errorf("input %q:\ngbc:\n%s\ngo:\n%s", s, got, want)
+		}
+	})
+}
+
+// netParseAnswer is the fuzz program's answer, computed by Go (the same
+// code as answer in netParseFuzzProg).
+func netParseAnswer(s string) string {
+	out := ""
+	if ip, n, err := net.ParseCIDR(s); err != nil {
+		out += fmt.Sprintln("cidr error", err)
+	} else {
+		ones, bits := n.Mask.Size()
+		out += fmt.Sprintln("cidr", ip, n, n.IP, n.Mask, ones, bits, n.Contains(ip))
+	}
+	if hw, err := net.ParseMAC(s); err != nil {
+		out += fmt.Sprintln("mac error", err)
+	} else {
+		out += fmt.Sprintln("mac", hw, len(hw))
+	}
+	var ip net.IP
+	err := ip.UnmarshalText([]byte(s))
+	out += fmt.Sprintln("text", ip, err, ip.IsPrivate(), ip.IsGlobalUnicast(), ip.DefaultMask())
+	return out
+}
+
+const netParseFuzzProg = `package main
+
+import (
+	"bufio"
+	"encoding/hex"
+	"fmt"
+	"net"
+	"os"
+)
+
+func answer(s string) string {
+	out := ""
+	if ip, n, err := net.ParseCIDR(s); err != nil {
+		out += fmt.Sprintln("cidr error", err)
+	} else {
+		ones, bits := n.Mask.Size()
+		out += fmt.Sprintln("cidr", ip, n, n.IP, n.Mask, ones, bits, n.Contains(ip))
+	}
+	if hw, err := net.ParseMAC(s); err != nil {
+		out += fmt.Sprintln("mac error", err)
+	} else {
+		out += fmt.Sprintln("mac", hw, len(hw))
+	}
+	var ip net.IP
+	err := ip.UnmarshalText([]byte(s))
+	out += fmt.Sprintln("text", ip, err, ip.IsPrivate(), ip.IsGlobalUnicast(), ip.DefaultMask())
+	return out
+}
+
+func main() {
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 0, 1<<16), 1<<22)
+	for sc.Scan() {
+		data, err := hex.DecodeString(sc.Text())
+		if err != nil {
+			fmt.Println("bad query")
+			fmt.Println(".")
+			continue
+		}
+		fmt.Print(answer(string(data)))
+		fmt.Println(".")
+	}
+}
+`

@@ -1,0 +1,12 @@
+"192.168.10.1" -> 192.168.10.1 (len 16) err=<nil>
+"2001:db8::68" -> 2001:db8::68 (len 16) err=<nil>
+"not-an-ip" -> 2001:db8::68 (len 16) err=invalid IP address: not-an-ip
+"" -> <nil> (len 0) err=<nil>
+10.0.0.1 <nil>
+{10.16.0.0 fff00000}
+10.16.0.0/12 10.16.0.0/12
+10.16.0.0 fff00000 12 32 true false
+set: 192.0.2.0/24
+set: 2001:db8::/32
+set: invalid CIDR address: 1.2.3.4
+172.16.5.0 ffffff00 fffff000

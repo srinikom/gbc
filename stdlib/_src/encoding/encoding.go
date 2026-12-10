@@ -20,8 +20,13 @@
 //
 // GBC standard library (M70): Go 1.26.2's source, lowered by go run
 // ./stdlib/lower. UnmarshalBinary and UnmarshalText borrow their data
-// (//gbc:param); like io.Writer's Write they take a shared receiver,
-// so implementations keep mutable state behind a lock (the hashes).
+// (//gbc:param). UnmarshalBinary, like io.Writer's Write, takes a
+// shared receiver, so implementations keep mutable state behind a lock
+// (the hashes). UnmarshalText mutates its receiver (//gbc:mut, M99 T1,
+// docs/design/0078-os-net-http-slog-coverage.md decision 1): *net.IP,
+// whose UnmarshalText replaces the slice, and the pointer-receiver
+// implementations of other packages are TextUnmarshalers; a call
+// through the interface lends it mutably.
 package encoding
 
 // BinaryMarshaler is the interface implemented by an object that can
@@ -70,8 +75,9 @@ type TextMarshaler interface {
 // UnmarshalText must copy the text if it wishes to retain the text
 // after returning.
 type TextUnmarshaler interface {
+	//gbc:mut
 	//gbc:param text=view
-	UnmarshalText(text view[byte]) error
+	UnmarshalText(mut, text view[byte]) error
 }
 
 // TextAppender is the interface implemented by an object

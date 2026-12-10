@@ -354,6 +354,21 @@ changed.
 | `oklog/ulid/v2/cmd/ulid` | blocked:translate | unchanged | `main.go:45`-`51`: `formatFunc` assigned in each `switch` case ("a recursive closure must be assigned once"); `main.go:70` `mathrand.New(...)` as an `io.Reader`; then ulid's own errors and getopt v2's (`var.go:99` `option` missing `Count`) | no plan |
 | `Masterminds/semver/v3` | ok, tests blocked:reflect | unchanged | tests: `collection_test.go:43` `reflect.DeepEqual`; its `Version.Value`/`Version.Scan` translate against the full `database/sql` | no plan (tests) |
 
+## M99 re-runs (os, net, net/http, log/slog coverage)
+
+**T1 (net address values, 2026-12-10).** `GBC_ECOSYSTEM=1 go test
+./internal/gosrc -run
+'TestEcosystem$/modules/github.com_(spf13_pflag|mitchellh_mapstructure)$'`
+(with `GBC_ECOSYSTEM_DIAGS=1`). Neither package reports a `net` error
+any more (`ParseCIDR`, `IPNet`, `IPv4Mask`, `IP.UnmarshalText` through
+`encoding.TextUnmarshaler` resolve); both statuses are unchanged and
+the manifest is not edited.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `spf13/pflag` | blocked:reflect-setter, tests blocked:global-mutation | unchanged | `text.go:24` `reflect.Value.Set` from another `Value` (the only error in its own code); tests: `export_test.go:18`/`23` `CommandLine` and `Usage` written after initialization, `reflect.DeepEqual` in the flag, ipmask and string-to-string tests, `golangflag_test.go:158` a `flag.String` handle used other than as `*got` | M92 (reflect setters); tests: M98 (globals written after start), M79 (`reflect.DeepEqual`) |
+| `mitchellh/mapstructure` | blocked:reflect-setter (own and tests) | unchanged | `decode_hooks.go:83` settable and read-only `reflect.Value`s declared together, then `reflect.New`/`MakeMap`/`MakeSlice` results navigated and set, `reflect.MapOf`/`SliceOf`/`ArrayOf` | M92 (reflect build-then-store), M106 (`MapOf`/`SliceOf`/`ArrayOf`) |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

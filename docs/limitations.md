@@ -1339,8 +1339,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `Seek`/`ReadAt` checks.
 * Networking (M34, docs/design/0050-networking.md): `net` has TCP only
   (`Listen`, `Dial`, `Accept`, `Conn`, `Listener`, `TCPAddr`, `IP`,
-  `SplitHostPort`, `JoinHostPort`, `ParseIP`, `ResolveTCPAddr`); no UDP,
-  Unix sockets, `Dialer`, `ListenConfig`, `DialTimeout` or deadlines
+  `SplitHostPort`, `JoinHostPort`, `ParseIP`, `ResolveTCPAddr`; since
+  M99 T1 the address values `IPNet`, `IPMask`, `HardwareAddr`,
+  `UDPAddr`, `UnixAddr` and `Resolve{UDP,IP,Unix}Addr`, whose ports are
+  numbers or `http`/`https` (no `/etc/services`) and whose `ip:proto`
+  protocol must be a number (no `/etc/protocols`)); no UDP or
+  Unix sockets (M101), `Dialer`, `ListenConfig`, `DialTimeout` or deadlines
   (`SetDeadline` and its kin are not declared), no DNS resolver (hosts are
   numeric addresses, `localhost` or empty; other names fail with a
   `lookup` error). There is no network poller: a goroutine waiting in
