@@ -1,0 +1,7 @@
+encapsulation key: 1184 bytes
+seed: 64 bytes
+ciphertext: 1088 bytes
+shared key: 32 bytes
+same shared key: true
+from seed: true <nil>
+mlkem: invalid ciphertext length

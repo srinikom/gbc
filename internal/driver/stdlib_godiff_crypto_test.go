@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,35 @@ func main() {
 		t.Fatal(err)
 	}
 	noBranches(t, work2, curveCTFuncs)
+
+	// ML-KEM's fieldReduceOnce and compress (M76 T5) are static and
+	// inlined at -O2 into callers whose appends and bounds checks
+	// branch on lengths; a third build of the probe with the C
+	// compiler's inlining off keeps them as functions to check
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "cc"
+	}
+	wrapper := filepath.Join(dir, "cc-noinline")
+	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nexec "+cc+" \"$@\" -fno-inline\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	work3 := filepath.Join(dir, "work3")
+	if err := driver.BuildBinary(res2.Out, filepath.Join(dir, "prog3"), driver.BuildOptions{Opt: "-O2", Work: work3, CC: wrapper}); err != nil {
+		t.Fatal(err)
+	}
+	// compress and decompress check their public shift count d (the
+	// second argument, %sil; d-1 in %cl in decompress) against the
+	// width, as Go's shift semantics require; with inlining d is a
+	// constant
+	noBranches(t, work3, map[string]map[string]bool{
+		"std/crypto/internal/fips140/mlkem/field.o": {
+			"F_Pcrypto_internal_fips140_mlkem__fieldReduceOnce": false,
+			"F_Pcrypto_internal_fips140_mlkem__fieldAdd":        false,
+			"F_Pcrypto_internal_fips140_mlkem__fieldSub":        false,
+			"F_Pcrypto_internal_fips140_mlkem__compress":        false,
+			"F_Pcrypto_internal_fips140_mlkem__decompress":      false},
+	}, "cmp $0x1f,%sil", "cmp $0x1f,%cl")
 }
 
 // curveCTFuncs are the curve code's constant-time functions (0077
@@ -183,9 +213,15 @@ var curveCTFuncs = map[string]map[string]bool{
 		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarMul":            false,
 		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarFromMontgomery": false,
 		"F_Pcrypto_internal_fips140_edwards25519__fiatScalarToMontgomery":   false},
+	// ML-KEM (M76 T5): additions and subtractions of secret polynomials
+	// (fieldReduceOnce inlined); fieldReduceOnce and compress themselves
+	// are checked in a build without inlining (below)
+	"std/crypto/internal/fips140/mlkem/field.o": {
+		"F_Pcrypto_internal_fips140_mlkem__polyAdd_u005bcrypto_u002finternal_u002ffips140_u002fmlkem_u002eringElement_u005d": true,
+		"F_Pcrypto_internal_fips140_mlkem__polySub_u005bcrypto_u002finternal_u002ffips140_u002fmlkem_u002eringElement_u005d": true},
 }
 
-// ctProbe calls the curve code's constant-time functions.
+// ctProbe calls the curve code's and ML-KEM's constant-time functions.
 const ctProbe = `package ctprobe
 
 import (
@@ -193,6 +229,7 @@ import (
 
 	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519/field"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/mlkem"
 )
 
 func Main() {
@@ -214,6 +251,12 @@ func Main() {
 	q.ScalarBaseMult(s)
 	q.ScalarMult(s, p)
 	fmt.Println(q.Equal(p))
+	var d, z [32]byte
+	dk := mlkem.GenerateKeyInternal768(&d, &z)
+	ek := dk.EncapsulationKey()
+	k, ct := ek.EncapsulateInternal(&d)
+	k2, err := dk.Decapsulate(ct)
+	fmt.Println(len(k), len(k2), err)
 }
 `
 
@@ -221,7 +264,10 @@ func Main() {
 // loop) in the build directory work: no conditional jump at all, or in
 // a loop, conditional jumps only on registers that never held data
 // loaded from memory.
-func noBranches(t *testing.T, work string, funcs map[string]map[string]bool) {
+//
+// public lists flag-setting instructions that read only public values
+// (exactly as objdump prints them); a jump after one is allowed.
+func noBranches(t *testing.T, work string, funcs map[string]map[string]bool, public ...string) {
 	t.Helper()
 	header := regexp.MustCompile(`^[0-9a-f]+ <([^>]+)>:$`)
 	insn := regexp.MustCompile(`^\s*[0-9a-f]+:\s+(\S+)\s*(.*)$`)
@@ -267,6 +313,9 @@ func noBranches(t *testing.T, work string, funcs map[string]map[string]bool) {
 			if strings.HasPrefix(op, "j") && op != "jmp" {
 				if lastFlags == "panicking" || strings.HasPrefix(lastFlags, "sub %fs:0x28,") {
 					continue // the panic check after a call; the stack protector's
+				}
+				if slices.Contains(public, lastFlags) {
+					continue
 				}
 				if !loop {
 					t.Errorf("%s: conditional jump: %s", fn, strings.TrimSpace(line))

@@ -291,7 +291,10 @@ func SignMessage(signer ref[Signer], rand io.Reader, msg []byte, opts SignerOpts
 // It is implemented, for example, by [crypto/mlkem.DecapsulationKey768].
 type Decapsulator interface {
 	Encapsulator() Encapsulator
-	Decapsulate(ciphertext []byte) (sharedKey []byte, err error)
+	// GBC (M76): implementations only read the ciphertext.
+	//
+	//gbc:param ciphertext=view
+	Decapsulate(ciphertext view[byte]) (sharedKey []byte, err error)
 }
 
 // Encapsulator is an interface for a public KEM key that can be used for

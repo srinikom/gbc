@@ -642,6 +642,24 @@ items: [ROADMAP.md](../ROADMAP.md).
   fiat scalar functions with their inlined `fiatScalarCmovznzU64` and
   the lookup tables' `SelectInto` are checked by
   `TestConstantTimeNoBranches`, with M72's limits.
+  ML-KEM (M76 T5): `crypto/internal/fips140/mlkem`, `crypto/mlkem` and
+  `crypto/mlkem/mlkemtest` are Go 1.26.2's code without the FIPS
+  self-test and pairwise consistency test; encapsulation builds the
+  ciphertext in a new slice and copies the shared key out of the hash
+  output (Go writes into an outlined array and returns subslices: same
+  bytes), the decoders take slices of the ciphertext where Go converts
+  them to array pointers, the encoders grow their output with a byte
+  loop (`growZero`, Go's `sliceForAppend`), and `ntt`/`inverseNTT`
+  index one array where Go takes two subslices of it.
+  `crypto.Decapsulator.Decapsulate` borrows its ciphertext
+  (`//gbc:param ciphertext=view`). Constant time:
+  `TestConstantTimeNoBranches` checks `polyAdd`/`polySub` (with
+  `fieldReduceOnce` inlined) in the -O2 build and `fieldReduceOnce`,
+  `fieldAdd`, `fieldSub`, `compress` and `decompress` in a build with
+  the C compiler's inlining off (their one jump there is on the public
+  shift count; inlined, the count is a constant). The encoders and
+  decoders themselves are not checked: their bounds checks and appends
+  branch on lengths, which the check cannot tell from data.
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

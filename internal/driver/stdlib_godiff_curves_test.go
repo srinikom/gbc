@@ -390,3 +390,179 @@ func Main() {
 	pointOps(r)
 }
 `
+
+// TestStdDifferentialMLKEM (M76 T5): crypto/mlkem and mlkemtest against
+// Go: Go's accumulated vector test (a SHAKE-128 stream of 10 000 seeds
+// and messages through NewDecapsulationKey768, EncapsulationKey,
+// mlkemtest.Encapsulate768, Decapsulate and the implicit rejection of
+// a random ciphertext, all hashed, with Go's expected hash), the same
+// over 1024 (300 rounds, hash compared with Go's run), the encodings of
+// a few keys, every invalid key, seed and ciphertext length, a
+// tampered ciphertext, random-key round trips and the error messages.
+func TestStdDifferentialMLKEM(t *testing.T) {
+	goDiffRun(t, `package main
+
+import (
+	"bytes"
+	"crypto/mlkem"
+	"crypto/mlkem/mlkemtest"
+	"crypto/sha3"
+	"encoding/hex"
+	"fmt"
+)
+
+func acc768(n int) string {
+	s := sha3.NewSHAKE128()
+	o := sha3.NewSHAKE128()
+	seed := make([]byte, mlkem.SeedSize)
+	msg := make([]byte, 32)
+	ct1 := make([]byte, mlkem.CiphertextSize768)
+	for i := 0; i < n; i++ {
+		s.Read(seed)
+		dk, err := mlkem.NewDecapsulationKey768(seed)
+		if err != nil {
+			panic(err)
+		}
+		ek := dk.EncapsulationKey()
+		o.Write(ek.Bytes())
+		s.Read(msg)
+		k, ct, err := mlkemtest.Encapsulate768(ek, msg)
+		if err != nil {
+			panic(err)
+		}
+		o.Write(ct)
+		o.Write(k)
+		kk, err := dk.Decapsulate(ct)
+		if err != nil {
+			panic(err)
+		}
+		if !bytes.Equal(kk, k) {
+			panic("mismatch")
+		}
+		s.Read(ct1)
+		k1, err := dk.Decapsulate(ct1)
+		if err != nil {
+			panic(err)
+		}
+		o.Write(k1)
+	}
+	out := make([]byte, 32)
+	o.Read(out)
+	return hex.EncodeToString(out)
+}
+
+func acc1024(n int) string {
+	s := sha3.NewSHAKE128()
+	o := sha3.NewSHAKE128()
+	seed := make([]byte, mlkem.SeedSize)
+	msg := make([]byte, 32)
+	ct1 := make([]byte, mlkem.CiphertextSize1024)
+	for i := 0; i < n; i++ {
+		s.Read(seed)
+		dk, err := mlkem.NewDecapsulationKey1024(seed)
+		if err != nil {
+			panic(err)
+		}
+		ek := dk.EncapsulationKey()
+		o.Write(ek.Bytes())
+		s.Read(msg)
+		k, ct, err := mlkemtest.Encapsulate1024(ek, msg)
+		if err != nil {
+			panic(err)
+		}
+		o.Write(ct)
+		o.Write(k)
+		kk, err := dk.Decapsulate(ct)
+		if err != nil {
+			panic(err)
+		}
+		if !bytes.Equal(kk, k) {
+			panic("mismatch")
+		}
+		s.Read(ct1)
+		k1, err := dk.Decapsulate(ct1)
+		if err != nil {
+			panic(err)
+		}
+		o.Write(k1)
+	}
+	out := make([]byte, 32)
+	o.Read(out)
+	return hex.EncodeToString(out)
+}
+
+func main() {
+	fmt.Println("acc768 100", acc768(100))
+	h := acc768(10000)
+	fmt.Println("acc768 10000", h, h == "8a518cc63da366322a8e7a818c7a0d63483cb3528d34a4cf42f35d5ad73f22fc")
+	fmt.Println("acc1024 300", acc1024(300))
+
+	seed := make([]byte, mlkem.SeedSize)
+	for i := range seed {
+		seed[i] = byte(i * 7)
+	}
+	dk, _ := mlkem.NewDecapsulationKey768(seed)
+	fmt.Println(bytes.Equal(dk.Bytes(), seed), len(dk.EncapsulationKey().Bytes()))
+	fmt.Println(hex.EncodeToString(dk.EncapsulationKey().Bytes()[:64]))
+	dk2, _ := mlkem.NewDecapsulationKey1024(seed)
+	fmt.Println(bytes.Equal(dk2.Bytes(), seed), len(dk2.EncapsulationKey().Bytes()))
+	fmt.Println(hex.EncodeToString(dk2.EncapsulationKey().Bytes()[:64]))
+
+	m := make([]byte, 32)
+	k, ct, err := mlkemtest.Encapsulate768(dk.EncapsulationKey(), m)
+	fmt.Println(hex.EncodeToString(k), len(ct), err)
+	ct[5] ^= 1
+	k2, err := dk.Decapsulate(ct)
+	fmt.Println(hex.EncodeToString(k2), bytes.Equal(k, k2), err)
+	_, _, err = mlkemtest.Encapsulate768(dk.EncapsulationKey(), m[:31])
+	fmt.Println(err)
+	_, _, err = mlkemtest.Encapsulate1024(dk2.EncapsulationKey(), m[:3])
+	fmt.Println(err)
+
+	for _, n := range []int{0, 1, 63, 65, 128} {
+		_, err := mlkem.NewDecapsulationKey768(make([]byte, n))
+		_, err2 := mlkem.NewDecapsulationKey1024(make([]byte, n))
+		fmt.Println("seed", n, err, err2)
+	}
+	ekb := dk.EncapsulationKey().Bytes()
+	for _, n := range []int{0, 1, len(ekb) - 1, len(ekb) + 1} {
+		b := make([]byte, n)
+		copy(b, ekb)
+		_, err := mlkem.NewEncapsulationKey768(b)
+		_, err2 := mlkem.NewEncapsulationKey1024(b)
+		fmt.Println("ek", n, err, err2)
+	}
+	bad := make([]byte, len(ekb))
+	copy(bad, ekb)
+	bad[0], bad[1] = 0xff, 0xff // an unreduced coefficient
+	_, err = mlkem.NewEncapsulationKey768(bad)
+	fmt.Println("unreduced", err)
+	for _, n := range []int{0, 1, mlkem.CiphertextSize768 - 1, mlkem.CiphertextSize768 + 1} {
+		_, err := dk.Decapsulate(make([]byte, n))
+		_, err2 := dk2.Decapsulate(make([]byte, n))
+		fmt.Println("ct", n, err, err2)
+	}
+
+	// random keys: the round trips agree (values differ from Go's)
+	for i := 0; i < 20; i++ {
+		d, err := mlkem.GenerateKey768()
+		if err != nil {
+			panic(err)
+		}
+		e, err := mlkem.NewEncapsulationKey768(d.EncapsulationKey().Bytes())
+		if err != nil {
+			panic(err)
+		}
+		k, c := e.Encapsulate()
+		k2, err := d.Decapsulate(c)
+		d2, _ := mlkem.NewDecapsulationKey768(d.Bytes())
+		k3, _ := d2.Decapsulate(c)
+		fmt.Print(bytes.Equal(k, k2), bytes.Equal(k, k3), len(c), err, " ")
+		D, _ := mlkem.GenerateKey1024()
+		K, C := D.EncapsulationKey().Encapsulate()
+		K2, err := D.Decapsulate(C)
+		fmt.Println(bytes.Equal(K, K2), len(C), err)
+	}
+}
+`)
+}

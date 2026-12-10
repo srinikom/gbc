@@ -59,8 +59,16 @@ tasks:
       - "gocompat run fixture: a 768 key exchange round trip with sizes printed; output equal to go run"
       - "TestConstantTimeNoBranches covers fieldReduceOnce and compress: PASS"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: stdlib/gosrc/crypto/internal/fips140/mlkem (field.go, mlkem768.go, mlkem1024.go edited alike), crypto/mlkem, crypto/mlkem/mlkemtest from Go 1.26.2; edits marked GBC (M76), listed in docs/limitations.md and design 0077 'Implementation notes' T5; crypto.Decapsulator.Decapsulate pinned //gbc:param ciphertext=view; stdBoxed += the eight key types; go test ./stdlib/lower: ok (116 s)"
+      - "TestStdDifferentialMLKEM (internal/driver/stdlib_godiff_curves_test.go): GBC output equal to Go's, including Go's accumulated 10 000-vector hash (8a518cc6..., printed true in both), 1024 over 300 rounds, encodings, mlkemtest Encapsulate768/1024 and their errors, invalid seed/key/ciphertext lengths, unreduced key, tampered ciphertext, random round trips: PASS"
+      - "run fixture testdata/run/crypto_mlkem.go (gocompat): TestRunFixtures/crypto_mlkem (user, threads) and TestGoCompat/crypto_mlkem: PASS"
+      - "TestConstantTimeNoBranches: polyAdd/polySub[ringElement] (fieldReduceOnce inlined) in the -O2 build; fieldReduceOnce, fieldAdd, fieldSub, compress, decompress in a third build with -fno-inline (only the public shift-count jump on d allowed): PASS; a branchy fieldReduceOnce fails it (fieldReduceOnce, polySub reported), reverted"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialMLKEM$|TestRunFixtures/crypto_mlkem$|TestGoCompat/crypto_mlkem$': PASS"
+      - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (450 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "HPKE: x/crypto chacha20, internal/poly1305 and chacha20poly1305 from Go's vendor copy as standard-library internal packages; crypto/hpke (KEMs over ecdh and mlkem including the hybrid ones, KDFs over hkdf/sha3, AEADs over aes-gcm and chacha20poly1305; Sender, Recipient, Seal, Open, Export); 0062 decision 3 for buffers"
     deps: [T4, T5]

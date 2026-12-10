@@ -385,3 +385,45 @@ marked `GBC (M76)`, listed in docs/limitations.md):
   Go's own sources of the two packages (`goDiffInternal`); the
   constant-time check reaches the internal functions through a probe
   the same way.
+
+**T5 (ML-KEM; 2026-12-10).** `crypto/internal/fips140/mlkem` (768 and
+the generated 1024 file, edited alike), `crypto/mlkem` and
+`crypto/mlkem/mlkemtest` lowered from Go 1.26.2:
+
+* *Outlined arrays.* Go's `encapsulate(cc *[N]byte)` and
+  `pkeEncrypt(cc, ...)` write the ciphertext into a caller's array and
+  return a subslice of it, and `kemEncaps` returns a subslice of the
+  hash output; GBC returns a new ciphertext slice and a copy of the
+  key. `DecapsulationKey.Bytes` returns a new slice.
+* *Array-pointer conversions.* `(*[N]byte)(slice)` of the seed halves,
+  the ciphertext and its parts become copies into arrays (seed,
+  `mlkemtest`'s random) or slices passed to decoders that take slices
+  (`//gbc:param ...=view` where inference needs it).
+* *Helpers returning their argument.* `generateKey`, `newKeyFromSeed`
+  and `parseEK` fill the key and return only the error; the exported
+  constructors return the key (a helper returning its pointer
+  argument would borrow it).
+* *Aliasing subslices.* `ntt` and `inverseNTT` index one array
+  (`f[j]`, `f[j+len]`) where Go takes two subslices of it;
+  `sliceForAppend` (a slice and a view into it) becomes `growZero`
+  plus indices; `kemKeyGen` writes `dk.a`, `dk.s`, `dk.t` directly
+  instead of through local pointers.
+* *Left out.* The FIPS CAST (`fipsSelfTest`) and the pairwise
+  consistency test (`fips140.PCT`): FIPS mode is never on.
+* *Interface.* `crypto.Decapsulator.Decapsulate` borrows its
+  ciphertext (`//gbc:param ciphertext=view`): the implementations only
+  read it, and an owned parameter would move every caller's
+  ciphertext. Default taken under the human's delegation of
+  2026-12-10 (pending review).
+* *Constant time.* Both functions of decision 5 are static and inlined
+  at -O2 into encoders whose appends and bounds checks branch on
+  lengths; `TestConstantTimeNoBranches` checks the inlined
+  `fieldReduceOnce` in `polyAdd`/`polySub` of the real build, and
+  `fieldReduceOnce`, `fieldAdd`, `fieldSub`, `compress` and
+  `decompress` as functions in a build of the same probe with the C
+  compiler's `-fno-inline`, allowing only the jump on the public shift
+  count `d` (Go's shift semantics; a constant once inlined).
+* Tests: `TestStdDifferentialMLKEM` (Go's accumulated 10 000-vector
+  hash, with Go's expected value, 1024 over 300 rounds, encodings,
+  invalid lengths, a tampered ciphertext, random round trips, errors);
+  run fixture `crypto_mlkem` (gocompat).
