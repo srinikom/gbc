@@ -7,6 +7,7 @@ GBC decisions:
   owner_split.go:48: func treeHash(hashes mutview[Hash]) Hash
   owner_split.go:58: func treeHash2(n int) Hash
   owner_split.go:70: func dropLast(xs view[T], pred func(T) bool) []T
-  owner_split.go:87: func main()
+  owner_split.go:89: func clean(r []int) []int
+  owner_split.go:101: func main()
 
 ok: translates with no directives needed

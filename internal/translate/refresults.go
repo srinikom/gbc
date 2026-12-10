@@ -691,9 +691,12 @@ func (t *translator) callArgAt(pos token.Pos) (*ast.CallExpr, int) {
 // narrowedParam reports whether slice parameter v of fd is reassigned,
 // and only to views of itself: v = v[a:b], or "..., v, ... = f(..., v,
 // ...)" with f's result borrowing the parameter v is passed for (a
-// refFunc, or fd itself: recursion, verified by the checker).
+// refFunc, or fd itself: recursion, verified by the checker). A
+// parameter only ever resized (v = v[:hi], 0066 decision 1's in-place
+// resize of an owned slice, regexp/syntax's cleanClass) is not narrowed:
+// it stays owned, and so does a result returning it.
 func (t *translator) narrowedParam(fd *ast.FuncDecl, v *types.Var) bool {
-	n, ok := 0, true
+	n, ok, resizes := 0, true, 0
 	ast.Inspect(fd.Body, func(nd ast.Node) bool {
 		as, isAs := nd.(*ast.AssignStmt)
 		if !isAs || !ok {
@@ -717,6 +720,8 @@ func (t *translator) narrowedParam(fd *ast.FuncDecl, v *types.Var) bool {
 				}
 				if !isX || t.info.Uses[x.(*ast.Ident)] != types.Object(v) {
 					ok = false
+				} else if t.resizeForm(se) {
+					resizes++
 				}
 			case len(as.Rhs) == 1:
 				if !t.callNarrows(fd, as, k, v) {
@@ -728,7 +733,7 @@ func (t *translator) narrowedParam(fd *ast.FuncDecl, v *types.Var) bool {
 		}
 		return ok
 	})
-	return ok && n > 0
+	return ok && n > resizes
 }
 
 // callNarrows: as is "... = f(...)", Lhs[k] is v, f's result k borrows

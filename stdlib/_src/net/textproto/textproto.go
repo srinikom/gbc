@@ -77,9 +77,9 @@ func TrimString(s string) string {
 }
 
 // TrimBytes returns b without leading and trailing ASCII space.
-func TrimBytes(b []byte) []byte {
+func TrimBytes(b view[byte]) view[byte] {
 	for len(b) > 0 && isASCIISpace(b[0]) {
-		b = clone(b[1:])
+		b = b[1:]
 	}
 	for len(b) > 0 && isASCIISpace(b[len(b)-1]) {
 		b = b[:len(b)-1]
