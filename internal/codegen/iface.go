@@ -467,6 +467,9 @@ func (f *fgen) refConv(r *ir.Ref) string {
 		}
 		return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.vtable(pt, c.Type))
 	}
+	if !c.Slots && c.Iface != nil && types.IsIface(c.Iface) && len(types.Under(c.Iface).Methods) == 0 && !(types.IsIface(c.Type) && len(types.Under(c.Type).Methods) == 0) {
+		src = f.unslot(src)
+	}
 	want := cString(f.goName(c.Type))
 	if !types.IsIface(c.Type) && !c.Plain {
 		want = cString("*" + f.goName(c.Type))
@@ -493,11 +496,23 @@ func (f *fgen) refConv(r *ir.Ref) string {
 	return fmt.Sprintf("((%s *)(%s).data)", ct, src)
 }
 
+// unslot reads an empty interface x through a lent any variable (0076
+// decision 1 (A): a borrow whose dynamic type is any and whose data is
+// the variable): every case and assertion but case *any refers to the
+// variable's value, as before slots were lent (maintenance 2026-12-10).
+func (f *fgen) unslot(x string) string {
+	return fmt.Sprintf("({ gbc_iface _s = %s; _s.vt == &%s ? *(gbc_iface *)_s.data : _s; })", x, f.anyTable(anyType))
+}
+
 func (f *fgen) typeTest(r *ir.TypeTest) string {
 	x := f.operand(r.Op)
 	if r.Target.AnySlot {
 		// case *any over a mut[any]: an any variable lent itself
 		return fmt.Sprintf("((%s).vt == &%s)", x, f.anyTable(anyType))
+	}
+	if ot := r.Op.Type; !r.Slots && ot != nil && types.IsIface(ot) && len(types.Under(ot).Methods) == 0 && !(types.IsIface(r.Target) && len(types.Under(r.Target).Methods) == 0) {
+		// (case any matches the lent variable itself, a non-nil *any in Go)
+		x = f.unslot(x)
 	}
 	if types.IsIface(r.Target) {
 		if len(types.Under(r.Target).Methods) == 0 {

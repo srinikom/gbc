@@ -209,7 +209,17 @@ Implemented (M80 T2, 2026-12-10):
   owned value, dropping the old one, and `*d` reads it. No other case
   matches a lent variable (`case int:` does not, as Go's `*any` is not
   `*int`), and `case *any` over a `ref[any]` or a non-`any` interface
-  keeps the error; `v.(*any)` assertions are not supported. A
+  keeps the error; `v.(*any)` assertions are not supported. A switch
+  without a `case *any`, and an assertion `x.(T)`, read a lent
+  variable's value: their cases to a concrete type or a non-empty
+  interface match what the variable holds and bind an exclusive borrow
+  of it, as before slots were lent (`func modify(x mut[any]) { switch v
+  := x.(type) { case C: v.N = 100 } }` called with `mut(v)` of an `any`
+  holding a `C` writes the caller's value; maintenance 2026-12-10,
+  default taken under the human's delegation of 2026-12-10, pending
+  review). In a switch with a `case *any` no other case matches a lent
+  variable (Go's `*any` is no other pointer type). `case any` matches a
+  lent variable itself. A
   `mut[any]` without the mark cannot be assigned to a variable with it
   ("cannot use ... as a borrow of an any variable"), so `*d` is only
   ever a lent variable; `d` passed on as a `mut[any]` stays the

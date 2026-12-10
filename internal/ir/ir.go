@@ -184,6 +184,9 @@ type RefConv struct {
 	// Plain: ConvAssert written x.(T), not x.(*T): a failure names T as
 	// Go does (0072 decision 7j)
 	Plain bool
+	// Slots: ConvAssert binding a case of a type switch that has a case
+	// *any (TypeTest.Slots)
+	Slots bool
 	// Value: an argument borrowed implicitly for a ...ref[any] parameter
 	// (0032 decision 6): formatted like the value, not like a box.
 	Value bool
@@ -207,6 +210,10 @@ type CallIface struct {
 type TypeTest struct {
 	Op     Operand
 	Target *types.Type
+	// Slots: a case of a type switch that has a case *any, which alone
+	// matches a lent any variable (0076 decision 1 (A)); elsewhere a test
+	// of an empty interface reads through a lent variable to its value.
+	Slots bool
 }
 
 // SliceRef borrows the elements Lo..Hi of a slice or array place (or of a

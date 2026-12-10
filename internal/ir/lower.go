@@ -1834,6 +1834,12 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 		bodies[i] = b.newBlock()
 	}
 	var defaultBody *Block
+	slots := false // a case *any: only it matches a lent any variable
+	for _, cs := range info.Cases {
+		for _, t := range cs {
+			slots = slots || t != nil && t.AnySlot
+		}
+	}
 	for i, cl := range clauses {
 		cc := cl.(*ast.CaseClause)
 		if cc.List == nil {
@@ -1845,7 +1851,7 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 			if t == nil {
 				b.assign(Place{Local: c}, &Builtin{Name: "isnil", Args: []Operand{read}, Type: types.TBool}, true, cc.Pos())
 			} else {
-				b.assign(Place{Local: c}, &TypeTest{Op: read, Target: t}, true, cc.Pos())
+				b.assign(Place{Local: c}, &TypeTest{Op: read, Target: t, Slots: slots}, true, cc.Pos())
 			}
 			next := b.newBlock()
 			b.terminate(&If{Cond: Operand{Kind: OpCopy, Place: Place{Local: c}, Type: types.TBool}, Then: bodies[i].ID, Else: next.ID})
@@ -1867,7 +1873,7 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 			b.vars[v] = id
 			conv := &RefConv{Kind: ConvIface, Type: it}
 			if cs := info.Cases[i]; len(cs) == 1 && cs[0] != nil && !cs[0].AnySlot {
-				conv = &RefConv{Kind: ConvAssert, Type: cs[0], Iface: it, Mode: AssertUnchecked}
+				conv = &RefConv{Kind: ConvAssert, Type: cs[0], Iface: it, Mode: AssertUnchecked, Slots: slots}
 			}
 			b.assign(Place{Local: id}, &Ref{Mut: info.Mut, Place: subj, Pos: v.Pos, Conv: conv}, true, v.Pos)
 		}
