@@ -279,9 +279,11 @@ decisions above change as follows; the rest stands.
   `(*p)++` are reported (write `*p = *p + x`); a bound `var a, b int`
   must be declared on its own. `CommandLine` is not exported: the
   command-line set is an unexported mutex global behind the top-level
-  functions, and `Usage`, `SetOutput`, `Lookup`, `Visit`/`VisitAll` and
+  functions, and `SetOutput`, `Lookup`, `Visit`/`VisitAll` and
   the `Flag` type are not provided (usage text goes to standard error,
-  as Go's default).
+  as Go's default). `flag.Usage` and `FlagSet.Usage` (M94, 0072
+  decision 7a) are functions behind their own lock; `Parse` calls
+  `flag.Usage` after releasing the command line's lock.
 * **`log` and `log/slog`.** The standard logger is a mutex global
   (0013); `log.New(w, ...)` takes the writer as Go does, owning it when
   it is a value (`os.Stdout`, `os.Stderr` handles) and through a

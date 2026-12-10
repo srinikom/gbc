@@ -329,7 +329,17 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 		if v.Registry {
 			c.checkRegistryType(v)
 		}
-		if findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil {
+		if c.pkgObj.Std && findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil && fnOutsideLocks(t, map[*TypeName]bool{}) == nil {
+			// function values only behind a lock, in the standard
+			// library (flag.Usage, the command line's FlagSet.Usage;
+			// docs/design/0072-translator-corpus-gaps-4.md decision 7a):
+			// every access is exclusive, so they are checked as the
+			// other locked globals below; an exported mutex of them
+			// is a hook other packages set (lockedFnGlobal)
+			if !c.lockedFnGlobal(gs, i, v) {
+				continue
+			}
+		} else if findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil {
 			// function values: accepted when each one the initializer
 			// stores is a plain code pointer (a named function or a
 			// capture-free literal; the human's decision, 2026-12-06,
@@ -898,4 +908,173 @@ func (c *checker) fnPtrBody(f *Func) string {
 func identOf(e ast.Expr) *ast.Ident {
 	id, _ := unparen(e).(*ast.Ident)
 	return id
+}
+
+// fnOutsideLocks finds a function type in t that is not behind a
+// mutex[T] or rwmutex[T].
+func fnOutsideLocks(t *Type, seen map[*TypeName]bool) *Type {
+	if t == nil {
+		return nil
+	}
+	switch t.Kind {
+	case Fn, OwnFn:
+		return t
+	case Mutex, RWMutex:
+		return nil
+	case Named:
+		if seen[t.Name] {
+			return nil
+		}
+		seen[t.Name] = true
+		return fnOutsideLocks(t.Name.Underlying, seen)
+	case Map:
+		if r := fnOutsideLocks(t.Key, seen); r != nil {
+			return r
+		}
+		return fnOutsideLocks(t.Elem, seen)
+	case Struct:
+		for _, f := range t.Fields {
+			if r := fnOutsideLocks(f.Type, seen); r != nil {
+				return r
+			}
+		}
+	case Tuple:
+		for _, e := range t.Elems {
+			if r := fnOutsideLocks(e, seen); r != nil {
+				return r
+			}
+		}
+	default:
+		return fnOutsideLocks(t.Elem, seen)
+	}
+	return nil
+}
+
+// lockedFnGlobal checks an exported standard-library global mutex[F], F
+// a function type (flag.Usage, docs/design/0072-translator-corpus-
+// gaps-4.md decision 7a): its initializer is mutex(f) with f a named
+// function or a function literal that captures nothing, and other
+// packages use it only in the forms checkLockedFnUses allows, so it
+// only ever holds plain code pointers (the human's 2026-12-06 rule for
+// function values in globals, 0013 M91 amendment). It reports whether
+// the global's other checks still apply.
+func (c *checker) lockedFnGlobal(gs *globalSpec, i int, v *Var) bool {
+	if !IsExported(v.Name) {
+		return true
+	}
+	u := Under(v.Type)
+	if u == nil || u.Kind != Mutex || u.Elem == nil || (u.Elem.Kind != Fn && u.Elem.Kind != OwnFn) {
+		c.errorf(v.Pos, diag.Unsupported, "package-level variable %s has a function type behind a lock (%s): an exported one must be a mutex of a function type", v.Name, v.Type)
+		return false
+	}
+	var val ast.Expr
+	if len(gs.spec.Values) == len(gs.vars) {
+		val = gs.spec.Values[i]
+	}
+	call, ok := unparen0(val).(*ast.CallExpr)
+	why := "it has no initializer"
+	if ok && len(call.Args) == 1 {
+		if id, ok := unparen(call.Fun).(*ast.Ident); ok && id.Name == "mutex" {
+			why = c.fnPtrInit(call.Args[0])
+		}
+	} else if val != nil {
+		why = "its initializer is not mutex(f)"
+	}
+	if why != "" {
+		c.errorf(v.Pos, diag.Unsupported, "package-level variable %s holds a function behind a lock (%s): %s; it must start as mutex(f) with f a named function or a function literal that captures nothing", v.Name, v.Type, why)
+		return false
+	}
+	v.LockedFn = true
+	return true
+}
+
+// checkLockedFnUses checks the uses of LockedFn globals of other
+// packages: only *G.Lock() = f (f a named function or a function
+// literal that captures nothing), (*G.Lock())(...) and *G.Lock() == nil
+// (or !=), so every value the global holds is a plain code pointer and
+// no guard outlives its statement.
+func (c *checker) checkLockedFnUses(files []*ast.File) {
+	for _, f := range files {
+		var stack []ast.Node
+		ast.Inspect(f, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			stack = append(stack, n)
+			id, ok := n.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			v, ok := c.info.Uses[id].(*Var)
+			if !ok || !v.LockedFn || v.Pkg == c.pkgObj {
+				return true
+			}
+			if why := c.lockedFnUse(stack); why != "" {
+				name := v.Name
+				if v.Pkg != nil {
+					name = v.Pkg.Path + "." + name
+				}
+				c.errorf(id.Pos(), diag.Unsupported, "%s is a function value behind its own lock (docs/design/0072-translator-corpus-gaps-4.md decision 7a): %s; it can only be assigned a named function or a function literal that captures nothing (*G.Lock() = f), called ((*G.Lock())(...)) or compared with nil", name, why)
+			}
+			return true
+		})
+	}
+}
+
+// lockedFnUse explains why the use of a LockedFn global at the top of
+// stack (its identifier) is not one of the allowed forms, or returns "".
+func (c *checker) lockedFnUse(stack []ast.Node) string {
+	const bad = "this use is not one of its forms"
+	k := len(stack) - 1
+	up := func() ast.Node {
+		for k--; k >= 0; k-- {
+			if _, ok := stack[k].(*ast.ParenExpr); !ok {
+				return stack[k]
+			}
+		}
+		return nil
+	}
+	cur := stack[k]
+	p := up()
+	if sel, ok := p.(*ast.SelectorExpr); ok && sel.Sel == cur {
+		cur, p = sel, up() // pkg.G
+	}
+	sel, ok := p.(*ast.SelectorExpr)
+	if !ok || sel.X != cur && unparen(sel.X) != cur || sel.Sel.Name != "Lock" {
+		return bad
+	}
+	call, ok := up().(*ast.CallExpr)
+	if !ok || len(call.Args) != 0 {
+		return bad
+	}
+	star, ok := up().(*ast.StarExpr)
+	if !ok {
+		return bad
+	}
+	switch x := up().(type) {
+	case *ast.AssignStmt:
+		if x.Tok != token.ASSIGN || len(x.Lhs) != 1 || len(x.Rhs) != 1 || unparen(x.Lhs[0]) != ast.Expr(star) {
+			return bad
+		}
+		if why := c.fnPtrInit(x.Rhs[0]); why != "" {
+			return "the value assigned is not a plain code pointer: " + why
+		}
+		return ""
+	case *ast.CallExpr:
+		if unparen(x.Fun) == ast.Expr(star) {
+			return ""
+		}
+	case *ast.BinaryExpr:
+		if x.Op == token.EQL || x.Op == token.NEQ {
+			other := x.Y
+			if unparen(x.Y) == ast.Expr(star) {
+				other = x.X
+			}
+			if id, ok := unparen(other).(*ast.Ident); ok && (id.Name == "nil" && c.info.Uses[id] == nil || isNilConst(c.info.Uses[id])) {
+				return ""
+			}
+		}
+	}
+	return bad
 }

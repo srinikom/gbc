@@ -166,13 +166,19 @@ func (t *translator) litCaptures(lit *ast.FuncLit) bool {
 	found := false
 	ast.Inspect(lit.Body, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && !found {
-			if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() && !t.global(v) && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
+			if v, ok := t.info.Uses[id].(*types.Var); ok && !v.IsField() && !t.global(v) && !pkgLevel(v) && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
 				found = true
 			}
 		}
 		return !found
 	})
 	return found
+}
+
+// pkgLevel reports whether v is a package-level variable of any package
+// (os.Stderr is not a capture).
+func pkgLevel(v *types.Var) bool {
+	return v.Pkg() != nil && v.Parent() == v.Pkg().Scope()
 }
 
 // writtenGlobal reports whether global v, or a part of it, is assigned,

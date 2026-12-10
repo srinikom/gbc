@@ -7,7 +7,9 @@
 // returns a *T: the translator lowers *p to p.Get(). The flag kinds are
 // Go's built-in ones (string, int, int64, uint, uint64, bool, float64,
 // time.Duration); Var, Func, BoolFunc, TextVar, Visit, Lookup, the Flag
-// type, the Usage variables and CommandLine are not provided.
+// type and CommandLine are not provided. flag.Usage and FlagSet.Usage
+// are functions behind their own lock (usage_gbc.go; docs/design/0072-
+// translator-corpus-gaps-4.md decision 7a).
 package flag
 
 import (
@@ -151,19 +153,7 @@ const (
 	PanicOnError                         // Call panic with a descriptive error.
 )
 
-// A FlagSet represents a set of defined flags. The zero value of a FlagSet
-// has no name and has ContinueOnError error handling.
-//
-// Flag names must be unique within a FlagSet. An attempt to define a flag whose
-// name is already in use will cause a panic.
-type FlagSet struct {
-	name          string
-	parsed        bool
-	formal        []flagDef // in definition order
-	actual        []string  // names of the flags set, in order
-	args          []string  // arguments after flags
-	errorHandling ErrorHandling
-}
+// FlagSet is declared in usage_gbc.go (usage.go for Go).
 
 // NewFlagSet returns a new, empty flag set with the specified name and
 // error handling property.
@@ -472,8 +462,19 @@ func (f *FlagSet) Args() []string {
 // returns the error.
 func (f *FlagSet) failf(msg string) error {
 	fmt.Fprintln(os.Stderr, msg)
-	f.defaultUsage()
+	f.usageOrPending()
 	return errors.New(msg)
+}
+
+// usageOrPending calls the set's usage function, or, for the command
+// line, records that Parse calls flag.Usage once it has released the
+// command line's lock (Usage may call the package's functions).
+func (f *FlagSet) usageOrPending() {
+	if f.cmdline {
+		f.usagePending = true
+		return
+	}
+	f.usage()
 }
 
 // parseOne parses one flag. It reports whether a flag was seen.
@@ -514,7 +515,7 @@ func (f *FlagSet) parseOne() (bool, error) {
 	k := f.lookup(name)
 	if k < 0 {
 		if name == "help" || name == "h" { // special case for nice help message.
-			f.defaultUsage()
+			f.usageOrPending()
 			return false, ErrHelp
 		}
 		return false, f.failf(fmt.Sprintf("flag provided but not defined: -%s", name))
@@ -554,6 +555,16 @@ func (f *FlagSet) parseOne() (bool, error) {
 // are defined and before flags are accessed by the program.
 // The return value will be ErrHelp if -help or -h were set but not defined.
 func (f *FlagSet) Parse(arguments []string) error {
+	err := f.parse(arguments)
+	if err == nil {
+		return nil
+	}
+	return f.handle(err)
+}
+
+// parse parses the arguments and returns the first error, without
+// acting on the set's error handling.
+func (f *FlagSet) parse(arguments []string) error {
 	f.parsed = true
 	f.args = nil
 	for _, a := range arguments {
@@ -564,22 +575,22 @@ func (f *FlagSet) Parse(arguments []string) error {
 		if seen {
 			continue
 		}
-		if err == nil {
-			break
-		}
-		switch f.errorHandling {
-		case ContinueOnError:
-			return err
-		case ExitOnError:
-			if err == ErrHelp {
-				os.Exit(0)
-			}
-			os.Exit(2)
-		case PanicOnError:
-			panic(err)
-		}
+		return err
 	}
-	return nil
+}
+
+// handle acts on a parse error as the set's error handling says.
+func (f *FlagSet) handle(err error) error {
+	switch f.errorHandling {
+	case ExitOnError:
+		if err == ErrHelp {
+			os.Exit(0)
+		}
+		os.Exit(2)
+	case PanicOnError:
+		panic(err)
+	}
+	return err
 }
 
 // Parsed reports whether f.Parse has been called.
@@ -597,7 +608,7 @@ var commandLine = newCommandLine()
 func newCommandLine() lockedSet {
 	//gbc:clone
 	name := os.Args[0]
-	return lockedSet{s: FlagSet{name: name, errorHandling: ExitOnError}}
+	return lockedSet{s: FlagSet{name: name, errorHandling: ExitOnError, cmdline: true}}
 }
 
 // String defines a string flag with specified name, default value, and usage string.
@@ -731,11 +742,31 @@ func DurationVar(p Ptr[time.Duration], name string, value time.Duration, usage s
 
 // Parse parses the command-line flags from os.Args[1:]. Must be called
 // after all flags are defined and before flags are accessed by the program.
+// On an error it prints the error, calls Usage (after releasing the
+// command line's lock, so Usage may call this package's functions) and
+// exits with status 2 (0 for -h or -help).
 func Parse() {
+	err, usage := parseCommandLine()
+	if usage {
+		callUsage()
+	}
+	if err != nil {
+		if err == ErrHelp {
+			os.Exit(0)
+		}
+		os.Exit(2)
+	}
+}
+
+// parseCommandLine parses os.Args[1:] under the command line's lock and
+// reports whether Usage is to be called.
+func parseCommandLine() (error, bool) {
 	commandLine.mu.Lock()
 	defer commandLine.mu.Unlock()
-	// Ignore errors; CommandLine is set for ExitOnError.
-	commandLine.s.Parse(os.Args[1:])
+	err := commandLine.s.parse(os.Args[1:])
+	usage := commandLine.s.usagePending
+	commandLine.s.usagePending = false
+	return err, usage
 }
 
 // Parsed reports whether the command-line flags have been parsed.

@@ -714,6 +714,39 @@ rejection. Each says why no soundness decision is needed.
   The callee cannot keep it: the checker rejects a store of a borrowed
   closure. Methods called on the parameter keep it owning.
 
+**Implementation (M94 T9: a, b, k).**
+
+* a: `flag.Usage` is `mutex[*func()]` in GBC's flag (usage_gbc.go), and
+  `FlagSet.Usage` a field of the same type (the translator's table of
+  lock-guarded closures, as 0069 decision 7's hooks: `*flag.Usage.Lock()
+  = f`, `(*flag.Usage.Lock())()`, `(*fs.Usage.Lock()) == nil`). The
+  translator rejects any other value than a named function or a
+  capture-free literal for both (a package-level variable of another
+  package is not a capture). The checker gives an exported
+  standard-library global `mutex[F]` (`F` a function type) the flag
+  `LockedFn`: its initializer is `mutex(f)` with `f` a code pointer,
+  and other packages may use it only in those three forms, with a code
+  pointer assigned, so GBC syntax cannot store a closure with captures
+  or keep a guard either; function values behind a lock in other
+  standard-library globals (the command line's `FlagSet`) are not
+  function-pointer globals. `Parse` calls `flag.Usage` after releasing
+  the command line's lock (the parse records that usage is due); the
+  call holds `Usage`'s own lock, so a `Usage` that uses `flag.Usage`
+  panics (checked lock) rather than reading the pointer and unlocking
+  first, which a `*func` (not copyable) does not allow. `NewFlagSet`
+  leaves `Usage` nil (Go: its default-usage method value), which prints
+  the same default message.
+* b: `LimitReader` returns the `LimitedReader` (a `//gbc:borrows`
+  struct; `R` is a `ref[Reader]`, as `io.Reader`'s `Read` takes a
+  shared receiver in GBC, and `N` is behind a lock), not an `io.Reader`:
+  an owned interface value cannot hold a borrowed interface (0051), and
+  Go code that passes the result on (`io.ReadAll(io.LimitReader(r, n))`)
+  needs no interface.
+* k: a pre-pass on the Go source (returnspill.go, beside aliases.go)
+  rewrites `return f()` whose result types differ from the function's
+  into `{ _r1, _r2 := f(); return _r1, _r2 }`, function literals
+  included.
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),
@@ -764,7 +797,9 @@ p[a:b]`, or a call result borrowing the parameter it is passed for,
 recursion included) stays a view, and a function returning it, or a
 local assigned such a call's borrowing result (`th, hashes :=
 subTreeHash(lo, hi, hashes)` in a nested block), borrows it (tlog's
-`leafProof` and `treeProof`). The split is a repair: when
+`leafProof` and `treeProof`); a parameter only ever resized (`r =
+r[:w]`) is not narrowed and stays owned with its result (regexp/syntax's
+`cleanClass`; fixed 2026-12-10, progress/maintenance.md). The split is a repair: when
 GBC rejects a view assigned to an owned local (`cannot assign view[T]
 to []T`, or a self re-slice whose copy is not exact), the variable is
 renamed `_x` in its declaration, its uses before the assignment and the

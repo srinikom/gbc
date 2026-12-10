@@ -248,6 +248,18 @@ no status changed.
 | `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` translates; `lo/internal/xtime`'s `clock` global modified after initialization, then `lo.IsNotEmpty`/`HasKey`/`FromPtr` used as function values (`//gbc:param ... own` hints, `seq.go:929`) | no plan (M98 for globals) |
 | `x/mod/sumdb/tlog` | blocked:translate | unchanged | `subTreeHash`, `leafProof`, `treeProof` translate; `note.go:38` `fmt.Appendf`, `note.go:133` sub-slices of `msg` stored, `tlog.go:90` `h1[:0]` passed to `hash.Hash.Sum`, `tlog.go:104` `[32]byte` as `Hash` | M94 T12 (7g); others no plan |
 
+**T9, `flag.Usage`, `io.LimitReader`, tuple returns into interfaces
+(0072 decision 7a, b, k, 2026-12-10).** Re-run of x/mod (same command,
+`-run 'TestEcosystem$/modules/golang.org_x_mod$'`): no status changed.
+gosumcheck's own `main.go`, checked against a stub `sumdb` (its real
+dependencies fail first), no longer reports `flag.Usage` or
+`io.LimitReader`.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/gosumcheck` | blocked:translate | unchanged | its dependencies first: sumdb (`client.go:179`, then `321`-`487`: M94 T22, T24) and modfile (`print.go:150`, `read.go:48`: `Line`/`Comments` borrowing structs, no plan); then its own `main.go:79`/`81` (`out` used after it is moved into `log.Fatalf`'s arguments), `main.go:106` (a goroutine literal capturing the loop's `line` and `errs`), `main.go:182` (`http.DefaultClient.Timeout` written, a package-level variable of `net/http`) | M94 T22, T24; others no plan |
+| `x/mod/sumdb/dirhash` | blocked:translate | unchanged | `hash.go:76`'s `return os.Open(...)` into `io.ReadCloser` translates; next `hash.go:76` (`osOpen` captures `dir` and `prefix` as an owning closure) and `hash.go:123` (`*zip.File` copied out of `z.Reader.File`) | M94 T19 (0072 decision 13, after T14) |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

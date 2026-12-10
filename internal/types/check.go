@@ -391,6 +391,8 @@ func (c *checker) checkPackage(files []*ast.File) {
 	c.checkRegistrations(funcs)
 	// 6a'. Function pointers set by initializer functions (0013 M91).
 	c.checkFnPtrBodies()
+	// 6a''. Hooks behind a lock set by other packages (0072 7a).
+	c.checkLockedFnUses(files)
 	// 6b. Generic definitions (with archetypes) and instance bodies.
 	c.archetypeChecks()
 	c.drainPending()

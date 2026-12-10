@@ -666,8 +666,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   function or `*p += x` is reported. A variable bound by `XxxVar` is
   a handle: its address cannot be taken elsewhere, and a package-level
   one cannot be assigned by the program (only its flag set writes it). `CommandLine`,
-  `Usage`, `SetOutput`, `Var`/`Func`/`TextVar` (custom `flag.Value`s),
-  `Lookup` and `Visit` are not provided.
+  `SetOutput`, `Var`/`Func`/`TextVar` (custom `flag.Value`s),
+  `Lookup` and `Visit` are not provided. `flag.Usage` and
+  `FlagSet.Usage` (M94, 0072 decision 7a) hold only a named function
+  or a function literal that captures nothing ("can hold only a named
+  function or a function literal that captures nothing"); they are
+  assigned, called and compared with nil, never copied (`u :=
+  flag.Usage` is reported). Each call holds the hook's own lock, so a
+  `Usage` that calls or assigns `flag.Usage` itself panics (the checked
+  lock) where Go recurses or replaces it; two goroutines calling it run
+  one at a time. A `FlagSet` from `NewFlagSet` has a nil `Usage` (Go:
+  its default-usage method value, not nil), which prints the same
+  default message.
   `log`: the standard logger writes to standard error only
   (`log.SetOutput`, `log.Writer`, `log.Default` are not provided;
   `log.New` loggers take any writer). `Llongfile` prints the file's
@@ -900,6 +910,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   writer of ioutil's own (it behaves as `io.Discard` but is not `==`
   to it). `io.NopCloser` (new with `io.Discard`) owns the reader it
   wraps and does not implement `WriterTo` (GBC's io has none).
+  `io.LimitReader` (M94, 0072 decision 7b) returns the
+  `*LimitedReader` (Go: an `io.Reader`), which borrows the reader: it
+  is used while the reader lives and is not reassigned
+  (`io.ReadAll(io.LimitReader(r, n))`); it cannot be stored in an
+  `io.Reader` variable or returned as one ("it holds a borrowed
+  interface"), and its `R` and `N` fields are not read or set directly.
 * Compression and archives (M71, lowered from Go 1.26.2's source;
   edits listed in each package comment; reader and writer shapes in
   0015's amendment of 2026-12-05): the readers and writers keep their

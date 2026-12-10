@@ -53,6 +53,24 @@ var stdLockedFuncs = map[string][]mode{
 	"net/http/httptrace.ClientTrace.WroteHeaders":         {},
 	"net/http/httptrace.ClientTrace.Wait100Continue":      {},
 	"net/http/httptrace.ClientTrace.WroteRequest":         {},
+	"flag.FlagSet.Usage":                                  {},
+}
+
+// stdLockedVars maps "path.Var" to the closure's parameter modes for the
+// standard library's package-level functions behind their own lock
+// (mutex[*func(...)], flag.Usage: docs/design/0072-translator-corpus-
+// gaps-4.md decision 7a). Their uses are rewritten as the fields' are.
+var stdLockedVars = map[string][]mode{
+	"flag.Usage": {},
+}
+
+// codePtrOnly lists the locked closures that may hold only plain code
+// pointers (a named function or a function literal that captures
+// nothing): flag's, under the human's 2026-12-06 rule for function
+// values in globals (0072 decision 7a).
+var codePtrOnly = map[string]bool{
+	"flag.Usage":         true,
+	"flag.FlagSet.Usage": true,
 }
 
 // lockedFuncField returns the modes of the lock-guarded closure field
@@ -63,10 +81,54 @@ func (t *translator) lockedFuncField(e ast.Expr) (*ast.SelectorExpr, []mode) {
 		return nil, nil
 	}
 	s := t.info.Selections[sel]
-	if s == nil || s.Kind() != types.FieldVal || len(s.Index()) != 1 {
+	if s == nil {
+		if ms := stdLockedVars[t.lockedVarKey(sel)]; ms != nil {
+			return sel, ms
+		}
+		return nil, nil
+	}
+	if s.Kind() != types.FieldVal || len(s.Index()) != 1 {
 		return nil, nil
 	}
 	return sel, t.lockedFuncOf(s.Recv(), s.Obj().Name())
+}
+
+// lockedVarKey is "path.Var" for a qualified package-level variable of
+// another package (pkg.V), or "".
+func (t *translator) lockedVarKey(sel *ast.SelectorExpr) string {
+	v, ok := t.info.Uses[sel.Sel].(*types.Var)
+	if !ok || v.Pkg() == nil || t.local(v.Pkg()) || v.Parent() != v.Pkg().Scope() {
+		return ""
+	}
+	return v.Pkg().Path() + "." + v.Name()
+}
+
+// lockedKey is the stdLockedFuncs or stdLockedVars key of the locked
+// closure sel names.
+func (t *translator) lockedKey(sel *ast.SelectorExpr) string {
+	s := t.info.Selections[sel]
+	if s == nil {
+		return t.lockedVarKey(sel)
+	}
+	recv := s.Recv()
+	if p, ok := recv.(*types.Pointer); ok {
+		recv = p.Elem()
+	}
+	n, ok := recv.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return ""
+	}
+	return n.Obj().Pkg().Path() + "." + n.Obj().Name() + "." + s.Obj().Name()
+}
+
+// checkCodePtr reports a value stored in a locked closure that may hold
+// only plain code pointers (codePtrOnly) when it is not a named function
+// or a function literal that captures nothing.
+func (t *translator) checkCodePtr(key, name string, v ast.Expr) {
+	if !codePtrOnly[key] || t.fnPtrInit(v) {
+		return
+	}
+	t.errorf(v.Pos(), "%s can hold only a named function or a function literal that captures nothing (docs/design/0072-translator-corpus-gaps-4.md decision 7a, as package-level function values): this value is neither; move what it captures into package-level variables, or call a named function", name)
 }
 
 // lockedFuncOf: the modes of field name of (a pointer to) a named type,
@@ -232,6 +294,15 @@ func (t *translator) genLockedFuncs(f *ast.File) {
 				if !ok || t.lockedLitField(x, kv) == nil {
 					continue
 				}
+				if key, ok := kv.Key.(*ast.Ident); ok {
+					if n, ok := t.typeOf(x).(*types.Named); ok && n.Obj().Pkg() != nil {
+						t.checkCodePtr(n.Obj().Pkg().Path()+"."+n.Obj().Name()+"."+key.Name, n.Obj().Name()+"."+key.Name, kv.Value)
+					} else if p, ok := t.typeOf(x).(*types.Pointer); ok {
+						if n, ok := p.Elem().(*types.Named); ok && n.Obj().Pkg() != nil {
+							t.checkCodePtr(n.Obj().Pkg().Path()+"."+n.Obj().Name()+"."+key.Name, n.Obj().Name()+"."+key.Name, kv.Value)
+						}
+					}
+				}
 				t.wrapNode(kv.Value, "mutex(", ")", lvClone+1)
 				if lit, ok := unparen(kv.Value).(*ast.FuncLit); ok {
 					t.checkReentry(lit, "", t.fieldOfLit(x, kv))
@@ -294,8 +365,13 @@ func (t *translator) genLockedUse(sel *ast.SelectorExpr) {
 			}
 			t.wrapNode(sel, "*", ".Lock()", lvClone+1)
 			if i < len(p.Rhs) {
+				t.checkCodePtr(t.lockedKey(sel), name, p.Rhs[i])
 				if lit, ok := unparen(p.Rhs[i]).(*ast.FuncLit); ok {
-					t.checkReentry(lit, t.srcOf(sel.X), t.info.Selections[sel].Obj().(*types.Var))
+					if s := t.info.Selections[sel]; s != nil {
+						t.checkReentry(lit, t.srcOf(sel.X), s.Obj().(*types.Var))
+					} else if v, ok := t.info.Uses[sel.Sel].(*types.Var); ok {
+						t.checkReentry(lit, "", v)
+					}
 				}
 			}
 			return
@@ -326,8 +402,13 @@ func (t *translator) checkReentry(lit *ast.FuncLit, base string, field *types.Va
 		if !ok {
 			return true
 		}
-		s := t.info.Selections[sel]
-		if s == nil || s.Obj() != types.Object(field) {
+		var obj types.Object
+		if s := t.info.Selections[sel]; s != nil {
+			obj = s.Obj()
+		} else {
+			obj = t.info.Uses[sel.Sel] // pkg.V
+		}
+		if obj != types.Object(field) {
 			return true
 		}
 		if base == "" || t.srcOf(sel.X) == base {

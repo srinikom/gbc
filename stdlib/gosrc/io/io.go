@@ -6,7 +6,10 @@
 // Written in Go and lowered by go run ./stdlib/lower (M53 T4).
 package io
 
-import "errors"
+import (
+	"errors"
+	"sync"
+)
 
 // Reader reads up to len(p) bytes into p. At end of input it returns
 // 0, EOF.
@@ -263,6 +266,48 @@ type nopCloser struct {
 func (c nopCloser) Read(p []byte) (int, error) { return c.r.Read(p) }
 
 func (nopCloser) Close() error { return nil }
+
+// LimitReader returns a Reader that reads from r but stops with EOF
+// after n bytes. The underlying implementation is a *LimitedReader.
+//
+// GBC (docs/design/0072-translator-corpus-gaps-4.md decision 7b): the
+// result is the *LimitedReader itself (Go: an io.Reader), a //gbc:borrows
+// struct that borrows r, used while r lives and is not reassigned, as
+// io.ReadAll(io.LimitReader(r, n)) does; an owned interface value cannot
+// hold it (it holds a borrowed interface, 0051), so it is not stored in
+// an io.Reader variable.
+func LimitReader(r Reader, n int64) *LimitedReader { return &LimitedReader{R: r, N: n} }
+
+// A LimitedReader reads from R but limits the amount of data returned
+// to just N bytes. Each call to Read updates N to reflect the new
+// amount remaining. Read returns EOF when N <= 0 or when the
+// underlying R returns EOF.
+//
+// GBC: R borrows the reader; N is behind a lock (Read takes a shared
+// receiver, as io.Reader's Read does in GBC), so a LimitedReader is
+// made by LimitReader and its fields are not set or read directly.
+//
+//gbc:borrows
+type LimitedReader struct {
+	R  Reader     // underlying reader
+	mu sync.Mutex //gbc:guards N
+	N  int64      // max bytes remaining
+}
+
+//gbc:param p=mutview
+func (l *LimitedReader) Read(p []byte) (n int, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.N <= 0 {
+		return 0, EOF
+	}
+	if int64(len(p)) > l.N {
+		p = p[0:l.N]
+	}
+	n, err = l.R.Read(p)
+	l.N -= int64(n)
+	return
+}
 
 // Discard is a Writer on which all Write calls succeed without doing
 // anything (Go's; since M70).

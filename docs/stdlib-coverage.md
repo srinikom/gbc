@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 114 of Go's 176 public packages (109 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2063 of 2955 (70%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2065 of 2955 (70%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 52.
 
 ## Lowered packages
@@ -63,7 +63,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `io` | 13 / 44 | 30% | 11 / 27 | 0 |
+| `io` | 15 / 44 | 34% | 12 / 27 | 0 |
 | `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
@@ -229,7 +229,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io
 
-`ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `LimitReader`, `LimitedReader.Read`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `TeeReader`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
+`ByteWriter.WriteByte`, `CopyBuffer`, `CopyN`, `MultiReader`, `MultiWriter`, `NewOffsetWriter`, `NewSectionReader`, `OffsetWriter.Seek`, `OffsetWriter.Write`, `OffsetWriter.WriteAt`, `Pipe`, `PipeReader.Close`, `PipeReader.CloseWithError`, `PipeReader.Read`, `PipeWriter.Close`, `PipeWriter.CloseWithError`, `PipeWriter.Write`, `ReaderFrom.ReadFrom`, `RuneReader.ReadRune`, `RuneScanner.UnreadRune`, `SectionReader.Outer`, `SectionReader.Read`, `SectionReader.ReadAt`, `SectionReader.Seek`, `SectionReader.Size`, `Seeker.Seek`, `TeeReader`, `WriterAt.WriteAt`, `WriterTo.WriteTo`
 
 ### io/fs
 

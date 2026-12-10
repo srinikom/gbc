@@ -37,6 +37,11 @@ type Var struct {
 	// (docs/design/0013-packages.md, M91 amendment; the human's decision,
 	// 2026-12-06).
 	FnPtr bool
+	// LockedFn: an exported standard-library global mutex[F] of a
+	// function type (flag.Usage), set by other packages only to named
+	// functions and capture-free literals (checkLockedFnUses;
+	// docs/design/0072-translator-corpus-gaps-4.md decision 7a).
+	LockedFn bool
 	// Sentinel: a global of type error initialized by errors.New or
 	// fmt.Errorf; using it by value makes a copy with the same identity
 	// (docs/design/0014-stdlib.md).

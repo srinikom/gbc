@@ -1,0 +1,15 @@
+sub usage
+sub: flag provided but not defined: -bad 5
+set usage
+set usage
+help: true
+plain: flag provided but not defined: -y
+limit 5: "hello" <nil>, left 7
+limit 100: "hello" <nil>, left 0
+limit 3: "" <nil>, left 0
+"line one" <nil>
+close: <nil>
+missing: true
+18 <nil>
+usage called, verbose = false
+usage called, verbose = true

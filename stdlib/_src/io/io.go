@@ -8,7 +8,10 @@
 // Written in Go and lowered by go run ./stdlib/lower (M53 T4).
 package io
 
-import "errors"
+import (
+	"errors"
+	"sync"
+)
 
 // Reader reads up to len(p) bytes into p. At end of input it returns
 // 0, EOF.
@@ -266,6 +269,53 @@ type nopCloser struct {
 func (c ref[nopCloser] /*gbc:value*/) Read(p mutview[byte]) (int, error) { return c.r.Read(p) }
 
 func (ref[nopCloser] /*gbc:value*/) Close() error { return nil }
+
+// LimitReader returns a Reader that reads from r but stops with EOF
+// after n bytes. The underlying implementation is a *LimitedReader.
+//
+// GBC (docs/design/0072-translator-corpus-gaps-4.md decision 7b): the
+// result is the *LimitedReader itself (Go: an io.Reader), a //gbc:borrows
+// struct that borrows r, used while r lives and is not reassigned, as
+// io.ReadAll(io.LimitReader(r, n)) does; an owned interface value cannot
+// hold it (it holds a borrowed interface, 0051), so it is not stored in
+// an io.Reader variable.
+func LimitReader[a lifetime](r ref[Reader, a], n int64) LimitedReader[a] {
+	return LimitedReader{R: r, mu: mutex(LimitedReaderMuGuarded{N: n})}
+}
+
+// A LimitedReader reads from R but limits the amount of data returned
+// to just N bytes. Each call to Read updates N to reflect the new
+// amount remaining. Read returns EOF when N <= 0 or when the
+// underlying R returns EOF.
+//
+// GBC: R borrows the reader; N is behind a lock (Read takes a shared
+// receiver, as io.Reader's Read does in GBC), so a LimitedReader is
+// made by LimitReader and its fields are not set or read directly.
+//
+//gbc:borrows
+type LimitedReader[a lifetime] struct {
+	R  ref[Reader, a]                // underlying reader
+	mu mutex[LimitedReaderMuGuarded] //gbc:guards N
+	// max bytes remaining
+}
+
+type LimitedReaderMuGuarded struct {
+	N int64
+}
+
+//gbc:param p=mutview
+func (l ref[LimitedReader[a]]) Read(p mutview[byte]) (n int, err error) {
+	_g := l.mu.Lock()
+	if _g.N <= 0 {
+		return 0, EOF
+	}
+	if int64(len(p)) > _g.N {
+		p = mut(p[0:_g.N])
+	}
+	n, err = l.R.Read(p)
+	_g.N -= int64(n)
+	return
+}
 
 // Discard is a Writer on which all Write calls succeed without doing
 // anything (Go's; since M70).
