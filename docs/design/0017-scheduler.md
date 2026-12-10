@@ -360,7 +360,11 @@ Where it differs from the design above:
   with P/2 spinners, woken mutex waiters migrated to other cores at once
   and `mutexcount` ran 3× slower; a spinner that finds work wakes the
   next if more is queued. A worker that gives up its P rechecks the
-  queues and wakes a spinner, so no work is left behind a busy worker.
+  queues, and every worker's `runnext` (as Go's `runqempty` does), and
+  wakes a spinner, so no work is left behind a busy worker. (Until a
+  maintenance fix of 2026-12-10 it rechecked the queues only: a goroutine
+  started by one that then busy-waits for it stayed in that worker's
+  `runnext` forever when the last spinner was giving up at that moment.)
 * **Post-switch actions (M25).** The scheduler lock is no longer handed
   from goroutine to goroutine across a switch. What must wait until the
   switched-out stack is saved — releasing the lock a goroutine parked

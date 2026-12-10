@@ -638,3 +638,38 @@ func TestStackCheckProto(t *testing.T) {
 		t.Errorf("checked build: %v, stderr %q; want exit 2 and %q", err, e.String(), msg)
 	}
 }
+
+// TestSchedSpinWake: main busy-waits for a goroutine it just started
+// (testdata/sched/spinwake.go), 20 000 times, on 2, 4 and 8 workers. A
+// worker giving up spinning must see a goroutine left in a busy
+// worker's runnext; before the fix main spun forever within a few
+// thousand rounds.
+func TestSchedSpinWake(t *testing.T) {
+	opts := driver.BuildOptions{Sched: "user"}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "spinwake.go", &opts)
+	for _, procs := range []string{"2", "4", "8"} {
+		cmd := schedCmd(exe, opts, "20000")
+		cmd.Env = append(os.Environ(), "GBC_MAXPROCS="+procs)
+		var out strings.Builder
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		select {
+		case err := <-done:
+			if err != nil || out.String() != "done 20000\n" {
+				t.Errorf("procs %s: %v, output %q; want \"done 20000\\n\"", procs, err, out.String())
+			}
+		case <-time.After(120 * time.Second):
+			cmd.Process.Kill()
+			<-done
+			t.Errorf("procs %s: no exit after 120 s: a goroutine readied while main busy-waits was never run", procs)
+		}
+	}
+}

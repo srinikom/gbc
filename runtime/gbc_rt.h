@@ -2758,13 +2758,17 @@ static gbc_g *gbc_globget_lock(gbc_m *m, int64_t max) {
 	return g;
 }
 
-/* Work another worker could take: the global queue or a local queue. */
-static bool gbc_anywork(void) {
+/* Work another worker could take: the global queue or a local queue;
+ * with next, also a worker's runnext (stolen once it has waited
+ * GBC_STEAL_NS). */
+static bool gbc_anywork_next(bool next) {
 	if (__atomic_load_n(&gbc_runqn, __ATOMIC_RELAXED) > 0) return true;
 	for (gbc_m *o = __atomic_load_n(&gbc_allm, __ATOMIC_ACQUIRE); o; o = o->allnext)
-		if (gbc_runq_has(o)) return true;
+		if (gbc_runq_has(o) || (next && __atomic_load_n(&o->runnext, __ATOMIC_RELAXED))) return true;
 	return false;
 }
+
+static bool gbc_anywork(void) { return gbc_anywork_next(false); }
 
 static void *gbc_mstart(void *p);
 
@@ -3051,9 +3055,12 @@ static gbc_g *gbc_findrunnable(gbc_m *m) {
 	gbc_mu_unlock(&gbc_qmu);
 	if (was) __atomic_sub_fetch(&gbc_nspinning, 1, __ATOMIC_SEQ_CST);
 	/* work queued while this worker stopped looking must not be left
-	 * waiting for a busy worker: wake a spinner (perhaps this one) */
+	 * waiting for a busy worker: wake a spinner (perhaps this one). That
+	 * includes a busy worker's runnext: gbc_runq_put's wakep saw this
+	 * worker still spinning, and a goroutine that keeps running (a busy
+	 * wait for the one it just started) never runs it itself */
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
-	if (gbc_anywork()) gbc_wakep();
+	if (gbc_anywork_next(true)) gbc_wakep();
 	/* idle flush (0015): no processor runs a goroutine */
 	if (__atomic_load_n(&gbc_nactive, __ATOMIC_SEQ_CST) == 0) fflush(stdout);
 	gbc_idle(m);
