@@ -1,6 +1,7 @@
 package translate
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -13,6 +14,13 @@ import (
 // whether anything changed.
 func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 	changed := false
+	// "cannot move out of" diagnostics of one place at one position are
+	// one move: GBC reports a move of c[0] out of a reference that also
+	// lends c[1] twice ("because it is borrowed", "which is behind a
+	// reference"), and the second must not pick the next matching place
+	// (the lent c[1]) once the first is cloned. Two places moved at one
+	// position (pair := [2]V{vs[0], vs[1]}) take one round each.
+	moveOuts := map[string]bool{}
 	for _, d := range ds {
 		if t.narrowFor(outs, d) {
 			changed = true // a named lifetime on fewer parameters (0025)
@@ -60,6 +68,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			}
 			e = t.outermostPlaceAt(pos)
 			if m := moveOutRe.FindStringSubmatch(d.msg); m != nil && m[1] != "temporary" {
+				key := fmt.Sprintf("%d %s", pos, m[1])
+				if moveOuts[key] {
+					continue
+				}
+				moveOuts[key] = true
 				if e == nil || !placeMatches(t.srcOf(e), m[1]) && !t.guardedPlace(e, m[1]) {
 					e = t.matchPlace(pos, m[1])
 				}
