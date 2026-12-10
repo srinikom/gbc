@@ -363,29 +363,31 @@ type translator struct {
 	fuzzDone     map[ast.Expr]bool // f.Fuzz literals and f.Add arguments genFuzz adapted (fuzz.go)
 	// the t.Run calls of the subtest literals that call t.Parallel
 	// (parallel.go)
-	parallelRuns map[*ast.FuncLit]*ast.CallExpr
-	opts         Options
-	roots        []string // the root package's paths as given (gbcCheck)
-	fset         *token.FileSet
-	directives   []directive.Directive       // the files' //gbc: directives, in file and source order
-	pins         map[*types.Var]mode         // modes fixed by //gbc:param and //gbc:recv (pins.go)
-	fnSpecs      map[*types.Var]*fnSpec      // func specs of function-typed parameters (funcspecs.go)
-	namedSpecs   map[*types.TypeName]*fnSpec // borrowed parameters of defined function types (namedfuncs.go)
-	specFuncs    map[*types.Func]bool        // named functions given a func spec's modes (funcspecs.go)
-	syncIfaces   map[*types.Var]bool         // interface parameters lent as ref[I, sync] (funcspecs.go)
-	iterFuncs    map[*types.Func]*iterBorrow // iterators yielding borrows (iterborrows.go)
-	cloneSites   []cloneSite                 // statements marked //gbc:clone (clonesites.go)
-	takeSites    []takeSite                  // statements marked //gbc:take (takesites.go)
-	moveSites    []takeSite                  // statements marked //gbc:move (movesites.go)
-	weakFields   map[*types.Var]*types.Named // //gbc:weak fields and their element types (weak.go)
-	syncTypes    map[*types.TypeName]bool    // //gbc:shared sync types: arc[mutex[T]] (shared.go)
-	arcTypes     map[*types.TypeName]bool    // sync.WaitGroup and structs holding one: arc[T] (countingwg.go)
-	sharedArc    map[*types.TypeName]int     // //gbc:shared arc types: arc[T], by directive index (sharedarc.go)
-	arcLocals    map[*types.Var]bool         // local WaitGroups whose address is taken: arc handles
-	relock       *relockGraph                // re-lock check of sync types (relock.go)
-	weakTypes    map[ast.Expr]bool           // their type expressions
-	takes        map[ast.Expr]bool           // places moved with take() at //gbc:take sites
-	dirUsed      map[int]bool                // directives (by index into directives) that took effect
+	parallelRuns   map[*ast.FuncLit]*ast.CallExpr
+	opts           Options
+	roots          []string // the root package's paths as given (gbcCheck)
+	fset           *token.FileSet
+	directives     []directive.Directive           // the files' //gbc: directives, in file and source order
+	pins           map[*types.Var]mode             // modes fixed by //gbc:param and //gbc:recv (pins.go)
+	fnSpecs        map[*types.Var]*fnSpec          // func specs of function-typed parameters (funcspecs.go)
+	namedSpecs     map[*types.TypeName]*fnSpec     // borrowed parameters of defined function types (namedfuncs.go)
+	namedTypeFuncs map[*types.Func]*types.TypeName // named functions used as values only as one defined function type (namedfuncs.go)
+	namedTypeLits  map[*types.TypeName]bool        // defined function types given function literals (namedfuncs.go)
+	specFuncs      map[*types.Func]bool            // named functions given a func spec's modes (funcspecs.go)
+	syncIfaces     map[*types.Var]bool             // interface parameters lent as ref[I, sync] (funcspecs.go)
+	iterFuncs      map[*types.Func]*iterBorrow     // iterators yielding borrows (iterborrows.go)
+	cloneSites     []cloneSite                     // statements marked //gbc:clone (clonesites.go)
+	takeSites      []takeSite                      // statements marked //gbc:take (takesites.go)
+	moveSites      []takeSite                      // statements marked //gbc:move (movesites.go)
+	weakFields     map[*types.Var]*types.Named     // //gbc:weak fields and their element types (weak.go)
+	syncTypes      map[*types.TypeName]bool        // //gbc:shared sync types: arc[mutex[T]] (shared.go)
+	arcTypes       map[*types.TypeName]bool        // sync.WaitGroup and structs holding one: arc[T] (countingwg.go)
+	sharedArc      map[*types.TypeName]int         // //gbc:shared arc types: arc[T], by directive index (sharedarc.go)
+	arcLocals      map[*types.Var]bool             // local WaitGroups whose address is taken: arc handles
+	relock         *relockGraph                    // re-lock check of sync types (relock.go)
+	weakTypes      map[ast.Expr]bool               // their type expressions
+	takes          map[ast.Expr]bool               // places moved with take() at //gbc:take sites
+	dirUsed        map[int]bool                    // directives (by index into directives) that took effect
 	// functions marked //gbc:unsupported (bodies dropped) and the imports
 	// only their bodies used (unsupported.go)
 	unsupportedFns map[*types.Func]*unsupportedFn

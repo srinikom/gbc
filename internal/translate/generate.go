@@ -1312,7 +1312,7 @@ func (t *translator) owningFuncType(ft *ast.FuncType) bool {
 	switch p := t.parent[ft].(type) {
 	case *ast.TypeSpec:
 		// type F func(...): an owning closure type (0063 decision 7)
-		return p.Type == ast.Expr(ft) && p.TypeParams == nil
+		return p.Type == ast.Expr(ft)
 	case *ast.Field:
 		fl, _ := t.parent[p].(*ast.FieldList)
 		switch q := t.parent[fl].(type) {

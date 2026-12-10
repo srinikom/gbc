@@ -1,0 +1,10 @@
+30 <nil>
+0.5 never
+no 2
+<nil> 3
+ false <nil>
+= false <nil>
+> true <nil>
+~ true <nil>
+!= true <nil>
+false ~0.1: pre-1.0 not allowed {1 2}

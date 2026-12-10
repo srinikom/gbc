@@ -18,7 +18,7 @@ import (
 // translated package.
 func (t *translator) namedFuncType(ty types.Type) bool {
 	n, ok := ty.(*types.Named)
-	if !ok || n.Obj().Pkg() == nil || !t.local(n.Obj().Pkg()) || n.TypeParams().Len() > 0 {
+	if !ok || n.Obj().Pkg() == nil || !t.local(n.Obj().Pkg()) {
 		return false
 	}
 	_, ok = n.Underlying().(*types.Signature)
@@ -227,5 +227,105 @@ func (t *translator) planNamedFuncLits() {
 			}
 			return true
 		})
+	}
+}
+
+// planNamedTypeFuncs finds the named functions used as values only
+// where Go converts them to one defined function type F of the program
+// (semver's map[string]cfunc{"=": constraintEqual, ...}; 0072 decision
+// 7f). Their parameters are inferred from their bodies (other function
+// values keep Go's modes, 0029), and refineNamedSpecs then lends F's
+// pointer parameters shared (ref[T]) when none of them writes or keeps
+// it.
+func (t *translator) planNamedTypeFuncs() {
+	t.namedTypeFuncs = map[*types.Func]*types.TypeName{}
+	t.namedTypeLits = map[*types.TypeName]bool{}
+	bad := map[*types.Func]bool{}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.FuncLit); ok {
+				// a literal of the type takes its spec's modes
+				// (planNamedFuncLits): the spec stays as it is
+				var e ast.Node = lit
+				for {
+					if p, ok := t.parent[e].(*ast.ParenExpr); ok {
+						e = p
+						continue
+					}
+					break
+				}
+				if nt, ok := t.contextType(e.(ast.Expr)).(*types.Named); ok && t.namedFuncType(nt) {
+					t.namedTypeLits[nt.Obj()] = true
+				}
+				return true
+			}
+			id, ok := n.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			fn, ok := t.info.Uses[id].(*types.Func)
+			if !ok || t.calledName(id) || t.funcs[fn] == nil || fn.Type().(*types.Signature).Recv() != nil {
+				return true
+			}
+			var e ast.Expr = id
+			if sel, ok := t.parent[id].(*ast.SelectorExpr); ok && sel.Sel == id {
+				e = sel
+			}
+			ctx := t.contextType(e)
+			nt, isNamed := ctx.(*types.Named)
+			if ctx == nil || !isNamed || !t.namedFuncType(ctx) || nt.TypeArgs().Len() > 0 {
+				bad[fn] = true
+				return true
+			}
+			if prev := t.namedTypeFuncs[fn]; prev != nil && prev != nt.Obj() {
+				bad[fn] = true
+			}
+			t.namedTypeFuncs[fn] = nt.Obj()
+			return true
+		})
+	}
+	for fn := range bad {
+		delete(t.namedTypeFuncs, fn)
+	}
+}
+
+// refineNamedSpecs lends a pointer parameter of a defined function type
+// shared (ref[T], instead of namedSpec's mut[T]) when every named
+// function converted to the type (planNamedTypeFuncs) reads it only.
+// A function that writes it keeps its mut[T] and matches; one that
+// differs otherwise is rejected by the checker as before.
+func (t *translator) refineNamedSpecs() {
+	byType := map[*types.TypeName][]*types.Func{}
+	var order []*types.TypeName
+	for _, fn := range t.funcList {
+		tn := t.namedTypeFuncs[fn]
+		if tn == nil {
+			continue
+		}
+		if byType[tn] == nil {
+			order = append(order, tn)
+		}
+		byType[tn] = append(byType[tn], fn)
+	}
+	for _, tn := range order {
+		sp := t.namedSpec(tn.Type())
+		if sp == nil || t.namedTypeLits[tn] {
+			continue
+		}
+		for i := range sp.params {
+			if sp.params[i] != mMut {
+				continue
+			}
+			all := true
+			for _, fn := range byType[tn] {
+				pv := fn.Type().(*types.Signature).Params().At(i)
+				if m, ok := t.modes[pv]; !ok || m != mRef {
+					all = false
+				}
+			}
+			if all {
+				sp.params[i] = mRef
+			}
+		}
 	}
 }

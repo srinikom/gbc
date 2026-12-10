@@ -760,6 +760,24 @@ the checked nil dereference (Go's panic message and exit status 2). A
 literal passed for such a parameter cannot capture a borrowed variable
 (`owning closure cannot capture`), as before for fields.
 
+**Implementation (M94 T11: e, f).** A generic defined function type is
+an owning closure type like any other (`type OperationWithData[T any]
+*func() (T, error)`); the checker infers a type argument through it
+from a function literal, an `&func` literal or a named function (the
+declaration's `func(...)` is unified with the argument's signature). A
+method of a defined function type whose owning closure result captures
+the receiver (backoff's `withEmptyData`) takes the receiver owned
+(consumed), not borrowed. Named functions of the program used as values
+only where Go converts them to one defined function type (semver's
+`map[string]cfunc{"=": constraintEqual, ...}`) get their pointer
+parameters inferred from their bodies instead of Go's modes (0029); the
+type's spec then lends such a parameter shared (`ref[T]`) when every one
+of the functions only reads it, and keeps `mut[T]` otherwise (a type
+also given function literals keeps `mut[T]`). A function whose modes
+then differ from the spec's (one writes what the others read, or keeps
+it) is rejected by the checker (`cannot use f (...) as type cfunc`); no
+adapter is generated.
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

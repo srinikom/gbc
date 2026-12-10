@@ -50,7 +50,7 @@ github.com/julienschmidt/httprouter blocked:translate tests:blocked:reflect
 github.com/sergi/go-diff/diffmatchpatch blocked:append-copy tests:blocked:unsafe
 
 # github.com/Masterminds/semver/v3 v3.5.0
-github.com/Masterminds/semver/v3 blocked:translate tests:blocked:reflect
+github.com/Masterminds/semver/v3 ok tests:blocked:reflect
 
 # golang.org/x/mod v0.43.0
 golang.org/x/mod/gosumcheck blocked:translate tests:none
@@ -86,7 +86,7 @@ github.com/agnivade/levenshtein blocked:translate tests:blocked:translate
 github.com/google/shlex blocked:translate tests:blocked:translate
 
 # github.com/cenkalti/backoff/v4 v4.3.0
-github.com/cenkalti/backoff/v4 blocked:named-func-type tests:blocked:translate
+github.com/cenkalti/backoff/v4 blocked:translate tests:blocked:translate
 
 # golang.org/x/sync v0.25.0
 golang.org/x/sync/errgroup blocked:translate tests:blocked:translate

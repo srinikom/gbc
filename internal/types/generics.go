@@ -1363,6 +1363,9 @@ func (c *checker) infer(e *ast.CallExpr, g *Func, known []*Type) ([]*Type, bool)
 		var at *Type
 		if fl, isLit := unparen(a).(*ast.FuncLit); isLit {
 			at = c.funcType(fl.Type)
+		} else if u, isAddr := unparen(a).(*ast.UnaryExpr); isAddr && u.Op == token.AND && isFuncLitExpr(u.X) {
+			// &func(...) {...}: an owning closure literal (0072 7e)
+			at = WithOwned(c.funcType(unparen(u.X).(*ast.FuncLit).Type), true)
 		} else if containsFuncLit(a) {
 			continue
 		} else if ga, ta := c.genericFuncExpr(unparen(a)); ga != nil && len(ta) < len(ga.Generic.Params) {
@@ -1681,6 +1684,29 @@ func (c *checker) unify(pe ast.Expr, at *Type, tps map[string]bool, bind map[str
 				for i := 0; i < len(args) && i < len(at.Name.TArgs); i++ {
 					if !c.unify(args[i], at.Name.TArgs[i], tps, bind) {
 						return false
+					}
+				}
+			} else if o.Generic != nil && o.Spec != nil && isFuncTypeExpr(o.Spec.Type) && (at.Kind == Fn || at.Kind == OwnFn) {
+				// a generic defined function type (type Op[T any]
+				// *func() (T, error)) given a function value: unify
+				// its declaration with the value's type, then the type
+				// arguments with what that binds (0072 decision 7e)
+				inner := map[string]bool{}
+				for _, p := range o.Generic.Params {
+					inner[p.Name] = true
+				}
+				ib := map[string]*Type{}
+				decl := o.Spec.Type
+				if st, ok := decl.(*ast.StarExpr); ok {
+					decl = st.X // *func(...) or a named function's func(...)
+				}
+				if c.unify(decl, at, inner, ib) {
+					for i := 0; i < len(args) && i < len(o.Generic.Params); i++ {
+						if b := ib[o.Generic.Params[i].Name]; b != nil {
+							if !c.unify(args[i], b, tps, bind) {
+								return false
+							}
+						}
 					}
 				}
 			}
@@ -2107,4 +2133,18 @@ func (c *checker) lookupForUnify(name string) Object {
 		return c.uscope.Lookup(name)
 	}
 	return c.scope.Lookup(name)
+}
+
+// isFuncTypeExpr reports whether e is func(...) or *func(...).
+func isFuncTypeExpr(e ast.Expr) bool {
+	if st, ok := e.(*ast.StarExpr); ok {
+		e = st.X
+	}
+	_, ok := e.(*ast.FuncType)
+	return ok
+}
+
+func isFuncLitExpr(e ast.Expr) bool {
+	_, ok := unparen(e).(*ast.FuncLit)
+	return ok
 }

@@ -271,6 +271,16 @@ GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 | `pmezard/go-difflib/difflib` | blocked:translate | blocked:struct-equality, tests blocked:reflect | `isJunk` stored in `SequenceMatcher` translates; `difflib.go:130`/`141`: `&a == &m.a` (pointer identity of the sequences); tests: `reflect.DeepEqual` | no plan |
 | `oklog/ulid/v2/cmd/ulid` | blocked:nil-value | blocked:translate | `Getopt(args, nil)` translates; `main.go:45`-`51` `formatFunc` assigned in each `switch` case ("a recursive closure must be assigned once"), `main.go:70` `mathrand.New(...)` as an `io.Reader` (`Read` has a `mut` receiver); then ulid's own errors (`ulid.go:110`-`606`: `MonotonicReader` through a shared reference, `defaultEntropy`, `id[:]` returned) and getopt v2's (`option` missing `Count`, `&p` into `any`, `sync.Mutex`, pointer map keys); `runtime.Caller` (T17) is not reached | no plan (getopt, ulid); M94 T17 |
 
+**T11, generic defined function types and functions as `cfunc` (0072
+decision 7e, f, 2026-12-10).** Re-run of the two modules (same command,
+`-run 'TestEcosystem$/modules/(github.com_cenkalti_backoff_v4|github.com_Masterminds_semver_v3)$'`);
+the two changed lines edited in `ecosystem/manifest.txt`.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `Masterminds/semver/v3` | blocked:translate | ok, tests blocked:reflect | `constraintOps` (`map[string]cfunc` of named functions, `ref` pointer parameters) translates; `version.go`'s `database/sql/driver` use translates (M80). Tests: `collection_test.go:43` `reflect.DeepEqual` | no plan (tests) |
+| `cenkalti/backoff/v4` | blocked:named-func-type | blocked:translate, tests blocked:translate | `OperationWithData[T]`, `RetryWithData`'s inference and `withEmptyData` translate; `ticker.go:49` `go t.run(...)` with a borrowed receiver, `ticker.go:60` `defer close(...)`. Tests: `context_test.go:16` interface `!=`, `exponential_test.go:158` `Clock != SystemClock`, `retry_test.go:133` an owning closure capturing a borrowed `func` parameter, `retry_test.go:203`/`217` borrowed errors into `t.Errorf` | no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

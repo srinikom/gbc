@@ -80,6 +80,7 @@ func (t *translator) infer() {
 	t.inMut = map[*types.Var]bool{}
 	t.borrowed = map[*types.Var]mode{}
 	var params []*types.Var
+	t.planNamedTypeFuncs()
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fd.Recv != nil {
@@ -92,10 +93,12 @@ func (t *translator) infer() {
 			}
 		}
 		for _, fl := range fd.Type.Params.List {
-			if _, variadic := fl.Type.(*ast.Ellipsis); t.valueFuncs[fn] && !variadic {
+			if _, variadic := fl.Type.(*ast.Ellipsis); t.valueFuncs[fn] && !variadic && (t.namedTypeFuncs[fn] == nil || !t.isBox(t.info.TypeOf(fl.Type))) {
 				// used as a function value: the parameter keeps Go's
 				// mode, so the signature matches the func type (0029);
-				// a variadic one still becomes GBC's ...T
+				// a variadic one still becomes GBC's ...T; a pointer
+				// parameter of a function used only as one defined
+				// function type is inferred (refineNamedSpecs, 0072 7f)
 				continue
 			}
 			// a variadic parameter is a []T in Go; GBC's ...T is a view[T],
@@ -151,6 +154,7 @@ func (t *translator) infer() {
 	t.fuzzLitModes()      // f.Fuzz's literals (fuzz.go)
 	t.parallelLitModes()  // parallel subtests (parallel.go)
 	t.planNilable()       // nil-able receivers and parameters (nilrecv.go)
+	t.refineNamedSpecs()  // shared pointer parameters of defined function types (namedfuncs.go)
 	t.planNamedFuncLits() // literals of defined function types (namedfuncs.go)
 	t.planLockedFuncs()   // literals stored in lock-guarded closure fields (lockedfuncs.go)
 	t.planLockedFuncs()   // literals stored in lock-guarded closure fields (lockedfuncs.go)
@@ -262,7 +266,12 @@ func (t *translator) modeFor(v *types.Var, e effect) mode {
 	if _, fn := ty.Underlying().(*types.Signature); fn && t.isReceiver(v) {
 		// a method of a defined function type (an owning closure type,
 		// 0063 decision 7): mut[F] when it calls the closure, which may
-		// update its captures, ref[F] otherwise (0066 decision 6)
+		// update its captures, ref[F] otherwise (0066 decision 6);
+		// consumed (moved into it) when an owning closure the method
+		// makes captures it (backoff's withEmptyData, 0072 decision 7e)
+		if e&effEscape != 0 {
+			return mOwned
+		}
 		if e&effMut != 0 {
 			return mMut
 		}

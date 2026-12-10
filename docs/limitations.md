@@ -277,7 +277,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   borrowed), and methods on them take `mut[F]` when they call the
   closure, `ref[F]` otherwise (`http.HandlerFunc`-style adapters; such
   a method cannot implement a shared library interface method such as
-  `Error`, 0066 decisions 6 and 7); a named function used as a value both for a
+  `Error`, 0066 decisions 6 and 7; a method whose result closure
+  captures the receiver consumes it; generic ones too since M94 T11,
+  0072 decision 7e); named functions assigned to one defined function
+  type share its pointer parameters' modes (`ref[T]` when none writes
+  or keeps one, 0072 decision 7f), so one that writes a parameter the
+  others only read is rejected rather than adapted; a named function used as a value both for a
   `func(mut)` parameter (or a `ref` position of a pointer) and elsewhere
   is rejected rather than adapted (it would get a copy)
   (`//gbc:result borrows` and

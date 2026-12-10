@@ -186,8 +186,16 @@ tasks:
       - "fail fixtures: a function assigned to cfunc that writes a parameter the others only read keeps a mode-mismatch error; a closure capturing a borrow converted to OperationWithData[T] keeps 'owning closure cannot capture'"
       - "make sanitize on the run fixture"
       - "re-run cenkalti/backoff/v4 and Masterminds/semver/v3 (next expected: database/sql/driver, M80) and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane a)
+    since: 2026-12-10
+    evidence:
+      - "checker: generics.go infers type arguments through a generic defined function type (its declaration's func(...) unified with the argument's signature) from a func literal, an &func literal or a named function; translator: generic defined function types are owning closure types (namedFuncType, owningFuncType); a method of a defined function type whose result closure captures the receiver takes it owned (modes.go); planNamedTypeFuncs/refineNamedSpecs (namedfuncs.go): named functions used as values only as one defined function type get their pointer parameters inferred, and the type's spec lends a pointer parameter ref[T] when all of them only read it"
+      - "run fixture testdata/run/named_func_generic.go (gocompat): backoff's OperationWithData[T], RetryWithData inferring T from literals (int, float64) and from Operation.withEmptyData(), Retry failing and succeeding; semver's map[string]cfunc of five named functions with *Version, *constraint parameters filled in init and called, one returning an error. go test ./internal/driver -run 'TestRunFixtures/named_func_generic$|TestGoCompat/named_func_generic$' ok (user and threads), output equal to go run; gbcsyntax run fixture testdata/gbcsyntax/run/generic_func_type.go (T inferred from an owning closure variable, an &func literal, a named function) ok"
+      - "fail fixtures: testdata/fail/named_func_mode_mismatch.go (a function writing a parameter the others only read: 'cannot use equal'), testdata/fail/named_func_generic_borrow.go (a literal capturing a borrowed receiver converted to OperationWithData[T]: 'owning closure cannot capture b'); TestFailFixtures/named_func_ ok"
+      - "make sanitize (narrowed): GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/named_func_generic$|TestGBCSyntaxRunFixtures/generic_func_type$' ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_cenkalti_backoff_v4|github.com_Masterminds_semver_v3)$' -count=1 -v: semver/v3 blocked:translate -> ok (tests blocked:reflect, reflect.DeepEqual); backoff/v4 blocked:named-func-type -> blocked:translate (next ticker.go:49 go t.run with a borrowed receiver, ticker.go:60 defer close; no plan); manifest lines edited; docs/ecosystem.md and progress"
+      - "checks: make fmt-check ok; go vet ./... ok; genroadmap -check ok; go test ./stdlib/... (TestLoweredCurrent) ./internal/translate ./internal/types ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures|TestGoCompat' ok; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T12
     description: "0072 decision 7g-j: assignability of an unnamed array type to a defined array type ([32]byte as tlog.Hash); conversion between pointers to defined struct types with identical underlying types ((*Lexer)(p)); Unwrap returning a borrowing assertion on a field or the static nil error (singleflight); a type assertion on an owned call result moves out of it (toml/internal/tag)"
     deps: []
