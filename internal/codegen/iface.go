@@ -315,6 +315,13 @@ func (g *gen) finishIfaces() {
 		for _, d := range g.dynList {
 			if ok, _ := types.Implements(d.t, in.t); ok {
 				if g.valueDyn[d.tag] {
+					if !valueImplements(d.t, in.t) {
+						// a value Go stored has Go's value method set: a
+						// method lowered from a pointer receiver is not in
+						// it (0072 decision 7n)
+						fmt.Fprintf(&cases, "\tcase %d: return !t->value ? &%s : NULL;\n", d.id, g.vtable(d.t, in.t))
+						continue
+					}
 					// an owned value descriptor has a drop, a borrowed one
 					// (0032 decision 6) none
 					fmt.Fprintf(&cases, "\tcase %d: return !t->value ? &%s : t->drop ? &%s : &%s;\n", d.id, g.vtable(d.t, in.t), g.ownedValueVtable(d.t, in.t), g.valueVtable(d.t, in.t))
@@ -352,12 +359,19 @@ func (g *gen) ifaceFmtBody(b *strings.Builder, name string, t *types.Type, amp b
 			plain = "gbc_buf_byte(b, '&'); " + plain
 		}
 	}
-	if m, _ := types.FmtGoString(types.NewBox(t)); m != nil {
+	// a value Go stored (amp false, 0043 decision 2) has Go's value
+	// method set: a String or Error lowered from a Go pointer receiver
+	// is not called on it (0072 decision 7n)
+	mt := types.NewBox(t)
+	if !amp {
+		mt = t
+	}
+	if m, _ := types.FmtGoString(mt); m != nil {
 		fmt.Fprintf(b, "\tif (GBC_SHARPV(f)) { %s return; }\n", goStringCall("b", "q", m))
 	}
-	if m, _ := types.FmtMethod(types.NewBox(t)); m != nil {
+	if m, _ := types.FmtMethod(mt); m != nil {
 		fmt.Fprintf(b, "\t%s\n", methodFmt("b", "q", m, "f", plain))
-	} else if name, _ := types.FmtPromoted(types.NewBox(t)); name != "" {
+	} else if name, _ := types.FmtPromoted(mt); name != "" {
 		fmt.Fprintf(b, "\t%s\n", g.promotedFmt("b", "q", t, name, "f", plain))
 	} else {
 		fmt.Fprintf(b, "\t%s\n", plain)
@@ -505,6 +519,28 @@ func (f *fgen) callIface(r *ir.CallIface) string {
 	}
 	return fmt.Sprintf("({ gbc_iface _i = %s; if (__builtin_expect(!_i.vt, 0)) { gbc_raise_nil(); %s; } ((%s (*)(%s))_i.vt->m[%d])(%s); })",
 		f.place(r.Recv), f.fail, ret, strings.Join(append([]string{"void *"}, ps...), ", "), r.Index, strings.Join(args, ", "))
+}
+
+// valueImplements reports whether a value of type t, stored in an
+// interface as Go stores a T (0043 decision 2), has the methods of it in
+// Go's method set of T: a method of t's own with a value receiver, or a
+// ref receiver lowered from a Go value receiver (/*gbc:value*/). The
+// translator rejects storing a value whose pointer-only method is
+// promoted, so other methods count as found (0072 decision 7n).
+func valueImplements(t, it *types.Type) bool {
+	if t.Kind != types.Named || t.Name.Methods == nil {
+		return true
+	}
+	for _, m := range types.Under(it).Methods {
+		f := t.Name.Methods[m.Name]
+		if f == nil {
+			continue
+		}
+		if f.RecvKind != types.RecvValue && !f.GoValue {
+			return false
+		}
+	}
+	return true
 }
 
 // valuePrinted reports whether fmt prints a value of type t inside an

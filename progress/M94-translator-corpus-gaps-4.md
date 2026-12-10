@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T12 done 2026-12-10 (lane a). T12: defined arrays, pointer conversions (moved boxes, lent borrowed pointers), Unwrap through a comma-ok assertion, assertions moving out of call results. Next: T13 onward (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T13 done 2026-12-10 (lane a). T13: exec.Cmd[a] borrowing a bytes.Buffer (exec.Lend), copy from a string, stored values with Go's value method set. Next: T14 onward (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -29,6 +29,8 @@ T1-T12 done 2026-12-10 (lane a). T12: defined arrays, pointer conversions (moved
 - 2026-12-10 (T11, implementation): a defined function type's pointer parameter is ref[T] only when every named function converted to it reads it only and no function literal is given the type; otherwise mut[T] as before, and a function with other modes is rejected (no adapter). Only pointer parameters of such functions are inferred; other parameters keep Go's modes (0029). A method of a defined function type whose result closure captures the receiver consumes it.
 - 2026-12-10 (T12, implementation): 7j is done without new GBC syntax: the translator spills the call to a variable and writes take(*mut(v).(T)) (a checked assertion moving the value out, the zero T left behind). A failed x.(T) now names T as written (Go's message; x.(*T) keeps *T), which changes GBC-syntax messages for x.(T) of structs from *T to T.
 - 2026-12-10 (T12, implementation): (*T)(p) of a borrowed pointer parameter or receiver becomes the 0044 borrow conversion mut[T](p)/ref[T](p) (shlex's (*Tokenizer)(l).Next()), beyond 7h's owned-box case.
+- 2026-12-10 (T13, default taken under the human's delegation of 2026-12-10, pending review): 7l is done with interface fields carrying the Cmd's lifetime (Cmd[a] with io.Writer[a]) and a GBC-only exec.Lend for a bytes.Buffer, not with 0052 decision 4's maybe-owned fields (those cover slices). The buffer must be declared before the Cmd (drop check). Other borrowed writers (strings.Builder, a borrowed io.Writer) stay rejected.
+- 2026-12-10 (T13, implementation): 7n: a stored T has Go's value method set in fmt and in interface conversions (assertions, type switches) at run time; only a promoted pointer-receiver String/Error/GoString stays rejected by the translator.
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -62,6 +64,8 @@ T1-T12 done 2026-12-10 (lane a). T12: defined arrays, pointer conversions (moved
 - 2026-12-10: T11 done (lane a). types/generics.go (inference through generic defined function types, &func literal arguments), translate namedfuncs.go (planNamedTypeFuncs, refineNamedSpecs), modes.go (consumed receiver, inferred pointer parameters), generate.go (generic owning closure types). Fixtures run/named_func_generic (gocompat), gbcsyntax/run/generic_func_type, fail/named_func_mode_mismatch, fail/named_func_generic_borrow. Corpus: semver/v3 -> ok (tests reflect); backoff/v4 -> blocked:translate (ticker.go:49 go t.run borrowed receiver, ticker.go:60 defer close; no plan).
 
 - 2026-12-10: T12 done (lane a). checker expr.go/call.go, IR lower_expr.go, codegen iface.go, translator asserttake.go, errwrap.go, lendconv.go, modes.go. Fixtures run/defined_conversions (gocompat), fail/unwrap_other, fail/pointer_conversion. Corpus: toml/internal/tag -> blocked:nil-value; tlog, shlex, singleflight next blockers recorded. The T9 code's full make check (11a7f8ba, before the override) is green: all packages ok, exit 0.
+
+- 2026-12-10: T13 done (lane a). os/exec Cmd[a] + Lend, translator cmdstreams.go, codegen value method set, planValueIfaces narrowed. Fixtures run/cmd_streams (gocompat), fail/cmd_stdout_borrow, fail/copy_into_string, translate/fail/iface_values updated. Corpus: pflag -> blocked:reflect-setter; homedir, httprouter next blockers recorded. Found: `%s` of a struct value prints int fields as %v (Go: %!s(int=3)), pre-existing, recorded in limitations.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

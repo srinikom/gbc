@@ -808,6 +808,38 @@ adapter is generated.
   message; `x.(*T)` with "not *T"); before, every non-interface target
   was named `*T`.
 
+**Implementation (M94 T13: l, m, n).**
+
+* l: `exec.Cmd` is a borrowing struct `Cmd[a]` whose `Stdin`, `Stdout`
+  and `Stderr` are interface values carrying the lifetime (`io.Reader[a]`,
+  `io.Writer[a]`, 0052 decision 6) rather than maybe-owned fields
+  (decision 4b covers slices only): an owned reader or writer moves in
+  as before, and `exec.Lend(&buf)` (GBC only; a `bytes.Buffer`, whose
+  `Write` takes a shared receiver) is a writer borrowing `buf` for `a`.
+  The translator writes `cmd.Stdout = exec.Lend(&buf)` for Go's
+  `cmd.Stdout = &buf` (and `Stderr`, and the fields of a `Cmd` literal);
+  the checker keeps `buf` borrowed while the `Cmd` is used, and, as the
+  `Cmd` has a destructor, until it is destroyed, so `buf` must be
+  declared before the `Cmd` (homedir's order). Other borrowed writers
+  (a `*strings.Builder`, a borrowed `io.Writer`) are still rejected:
+  an interface value cannot hold a borrowed interface (it may be sent
+  to another goroutine), and a generic lending box is not supported yet.
+  (Default taken under the human's delegation of 2026-12-10, pending
+  review: lifetime-carrying interface fields instead of a new maybe
+  interface type.)
+* m: the translator writes Go's `copy(dst, s)` of a string as
+  `copy(dst, []byte(s))` (one more copy, into a temporary); GBC syntax
+  is unchanged.
+* n: the translator no longer rejects a value whose type has its own
+  pointer-receiver `String`, `Error` or `GoString` stored in an
+  interface: a value Go stored (0043 decision 2's value descriptor) has
+  Go's value method set, in which only value receivers and
+  `/*gbc:value*/` methods are. Its formatter calls only those, so `fmt`
+  prints its fields as Go does, and conversions to an interface
+  (assertions, type switches, comma-ok) fail for it where Go's fail. A
+  pointer-receiver method promoted from an embedded field is still
+  rejected (the value descriptor does not follow embedding).
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

@@ -294,6 +294,18 @@ the changed line edited in `ecosystem/manifest.txt`.
 | `x/sync/singleflight` | blocked:translate | unchanged | `panicError.Unwrap` translates; `singleflight.go:96`/`127` `c, ok := g.m[key]` (a map entry copied, "write ... as a statement of its own"), tests: `wg.Add`/`Done` shapes, captured counters | no plan |
 | `BurntSushi/toml/internal/tag` | blocked:translate | blocked:nil-value | `typed[i] = Add(...).(map[string]any)` translates; `rm.go:82`/`107` `nil` as a `time.Location` value | no plan |
 
+**T13, `exec.Cmd` borrowing a buffer, `copy` from a string, values with
+pointer-receiver `String` in interfaces (0072 decision 7l-n,
+2026-12-10).** Re-run of three modules (same command, `-run
+'TestEcosystem$/modules/(github.com_mitchellh_go-homedir|github.com_julienschmidt_httprouter|github.com_spf13_pflag)$'`);
+the changed line edited in `ecosystem/manifest.txt`.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `mitchellh/go-homedir` | blocked:translate | unchanged | `cmd.Stdout = &stdout` translates; `homedir.go:29` moves `homedirCache` out from behind `RLock`; tests: `homedir_test.go:13` an owning closure capturing a borrowed `key` | no plan |
+| `julienschmidt/httprouter` | blocked:translate | unchanged | `bufApp`'s `copy(*buf, s[:w])` translates; `router.go:121` `Params` returned from a borrow, `router.go:188` `*Router` as `http.Handler`, `router.go:282`/`296`/`301` `http.HandlerFunc`, `FileSystem`, `FileServer` not provided, `tree.go:125`+ `*node` children assigned to borrows | no plan |
+| `spf13/pflag` | blocked:translate | blocked:reflect-setter | `ipNetConv`'s `*n` as `interface{}` translates; `text.go:24` `reflect.Value.Set` from another `Value`; tests: blocked:global-mutation | no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

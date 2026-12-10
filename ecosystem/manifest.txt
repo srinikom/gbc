@@ -19,7 +19,7 @@ github.com/pkg/errors blocked:translate tests:blocked:global-mutation
 github.com/pmezard/go-difflib/difflib blocked:struct-equality tests:blocked:reflect
 
 # github.com/spf13/pflag v1.1.0
-github.com/spf13/pflag blocked:translate tests:blocked:translate
+github.com/spf13/pflag blocked:reflect-setter tests:blocked:global-mutation
 
 # github.com/BurntSushi/toml v1.6.0
 github.com/BurntSushi/toml blocked:reflect-setter tests:blocked:reflect-setter

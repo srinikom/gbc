@@ -474,9 +474,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   only if it prints or reads the clock; M61); `defer w.Flush()` becomes
   explicit flushes that do not run while a panic unwinds; `-rc` cells
   panic at run time on overlapping borrows Go's pointers would allow;
-  storing a `T` by value in an interface is rejected when Go's
-  `String`/`Error`/`GoString` of `T` has a pointer receiver (GBC would call
-  it, Go does not; 0043 decision 2); a `T` and a `*T` stored in interfaces
+  a `T` stored by value in an interface has Go's value
+  method set (its own pointer-receiver `String` is not called and it
+  does not satisfy an interface through it; 0072 decision 7n), but
+  storing one whose pointer-receiver `String`/`Error`/`GoString` is
+  promoted from an embedded field is rejected; `%s` of a struct value
+  prints its int fields as `%v` does (Go: `%!s(int=3)`); a `T` and a `*T` stored in interfaces
   print like Go, but `x.(*T)` also matches a stored `T` (GBC's assertion
   has one form); a loop variable bound to an element that a library
   iterator lends (`for _, p := range slices.All(ptrs)`) is cloned when
@@ -1181,6 +1184,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   identity; package-level signals are passed as `clone(os.Interrupt)`;
   only signals 1-64 of type `syscall.Signal`; `Reset` after `Ignore`
   restores the default action (Go keeps ignoring). os/exec and syscall (M40 T5, 0036 decisions 5-6): `cmd.Stdout =
+  &buf` works for a `bytes.Buffer` only (`exec.Lend`, 0072 decision 7l;
+  `buf` stays borrowed until the `Cmd` is dropped, so it is declared
+  before the `Cmd`), not for a `*strings.Builder` or a borrowed
+  `io.Writer`; `cmd.Stdout =
   os.Stdout` is not expressible (package-level variables cannot be moved;
   use `Output`, a pipe, or a file); `Wait` does not close the
   `StdoutPipe`/`StdinPipe` ends (the caller owns them); no

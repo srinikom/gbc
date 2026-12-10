@@ -1,0 +1,12 @@
+/home/x /home/x
+again <nil>
+ oops exit status 3
+<nil>
+true
+"ax\x00\x00"
+3 hel
+{[10 0 0 0] [255]} <nil>
+{[10 0 0 0] [255]} {IP:[10 0 0 0] Mask:[255]}
+plain false stringer true [1]/0
+[10 0 0 0]/1 4
+invalid string being converted to IPNet: bad

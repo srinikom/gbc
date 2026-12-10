@@ -203,10 +203,11 @@ func (t *translator) boxHelpers(file int) string {
 	return b.String()
 }
 
-// planValueIfaces reports the values stored in interfaces whose Error or
-// String method GBC would call but Go does not: GBC calls the ref
-// methods of an interface's contents, Go only the value methods of a T
-// stored by value (0043 decision 2).
+// planValueIfaces reports the values stored in interfaces whose Error,
+// String or GoString method Go does not call and GBC would: a method
+// with a pointer receiver promoted from an embedded field. A T's own
+// pointer-receiver methods are left out of a stored T's method set by
+// codegen, as in Go (0043 decision 2, 0072 decision 7n).
 func (t *translator) planValueIfaces() {
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -227,9 +228,9 @@ func (t *translator) planValueIfaces() {
 			vm := types.NewMethodSet(tv.Type)
 			pm := types.NewMethodSet(types.NewPointer(tv.Type))
 			for _, name := range []string{"Error", "String", "GoString"} {
-				if vm.Lookup(nil, name) == nil && pm.Lookup(nil, name) != nil {
+				if vm.Lookup(nil, name) == nil && pm.Lookup(nil, name) != nil && len(pm.Lookup(nil, name).Index()) > 1 {
 					ty := t.gbcType(tv.Type)
-					t.errorf(e.Pos(), "storing a %s value in an interface is not supported: %s has a pointer-receiver %s method, which Go does not call on the stored value but GBC does (store a *%s)", ty, ty, name, ty)
+					t.errorf(e.Pos(), "storing a %s value in an interface is not supported: %s has a promoted pointer-receiver %s method, which Go does not call on the stored value but GBC does (store a *%s)", ty, ty, name, ty)
 					break
 				}
 			}

@@ -9,6 +9,7 @@
 package exec
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -91,16 +92,19 @@ func notExecutable(file ref[string]) error {
 }
 
 // Cmd is an external command being prepared or run.
-type Cmd struct {
+type Cmd[a lifetime] struct {
 	Path string
 	Args []string
 	// Env is the environment ("key=value"); nil means the current one.
 	Env []string
 	// Dir is the working directory; "" means the current one.
 	Dir    string
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
+	// Stdin, Stdout and Stderr own their reader or writer, or borrow one
+	// for the Cmd's lifetime a (Lend: Go's cmd.Stdout = &buf, 0072
+	// decision 7l)
+	Stdin  io.Reader[a]
+	Stdout io.Writer[a]
+	Stderr io.Writer[a]
 	// Process is set by Start, ProcessState by Wait.
 	Process      *os.Process
 	ProcessState *os.ProcessState
@@ -122,8 +126,8 @@ type Cmd struct {
 
 // Command returns a Cmd to run name with the given arguments; a name
 // without a slash is looked up in $PATH.
-func Command(name string, arg ...string) *Cmd {
-	c := &Cmd{stdinW: -1, stdoutR: -1, stderrR: -1, pipeFd: [3]int{-1, -1, -1}}
+func Command[a lifetime](name string, arg ...string) *Cmd[a] {
+	c := &Cmd[a]{stdinW: -1, stdoutR: -1, stderrR: -1, pipeFd: [3]int{-1, -1, -1}}
 	c.Args = append(c.Args, clone(name))
 	for i := range arg {
 		c.Args = append(c.Args, clone(arg[i]))
@@ -140,7 +144,7 @@ func Command(name string, arg ...string) *Cmd {
 }
 
 // String returns the command line (Go's form, for debugging).
-func (c ref[Cmd]) String() string {
+func (c ref[Cmd[a]]) String() string {
 	s := clone(c.Path)
 	for i := 1; i < len(c.Args); i++ {
 		s += " " + c.Args[i]
@@ -170,7 +174,7 @@ func newPipe() (int, int, error) {
 // childFd returns the descriptor the child gets for stream i (-1:
 // /dev/null), creating a copy pipe for a reader or writer that is not
 // an *os.File.
-func (c mut[Cmd]) childFd(i int) (int, error) {
+func (c mut[Cmd[a]]) childFd(i int) (int, error) {
 	if c.pipeSet[i] {
 		return c.pipeFd[i], nil
 	}
@@ -242,7 +246,7 @@ func (c mut[Cmd]) childFd(i int) (int, error) {
 
 // fileFdR and fileFdW: the descriptor of an *os.File reader or writer,
 // -1 for anything else.
-func fileFdR(r ref[io.Reader]) int {
+func fileFdR[a lifetime](r ref[io.Reader[a]]) int {
 	switch f := r.(type) {
 	case *os.File:
 		return f.Fd()
@@ -250,7 +254,7 @@ func fileFdR(r ref[io.Reader]) int {
 	return -1
 }
 
-func fileFdW(w ref[io.Writer]) int {
+func fileFdW[a lifetime](w ref[io.Writer[a]]) int {
 	switch f := w.(type) {
 	case *os.File:
 		return f.Fd()
@@ -258,7 +262,7 @@ func fileFdW(w ref[io.Writer]) int {
 	return -1
 }
 
-func (c mut[Cmd]) closeChildFds() {
+func (c mut[Cmd[a]]) closeChildFds() {
 	for i := range c.childFds {
 		sysClose(c.childFds[i])
 	}
@@ -278,14 +282,14 @@ func closeFd(fd mut[int]) {
 	}
 }
 
-func (c mut[Cmd]) closeCopyFds() {
+func (c mut[Cmd[a]]) closeCopyFds() {
 	closeFd(mut(c.stdinW))
 	closeFd(mut(c.stdoutR))
 	closeFd(mut(c.stderrR))
 }
 
 // Start starts the command without waiting for it.
-func (c mut[Cmd]) Start() error {
+func (c mut[Cmd[a]]) Start() error {
 	if c.started {
 		return errors.New("exec: already started")
 	}
@@ -342,7 +346,7 @@ func errnoErr(e int) error {
 
 // copyIO moves data between the copy pipes and Stdin/Stdout/Stderr (or
 // the Output buffers) until the child has closed its ends.
-func (c mut[Cmd]) copyIO() error {
+func (c mut[Cmd[a]]) copyIO() error {
 	var first error
 	var buf [32 * 1024]byte
 	var pending []byte // read from Stdin, not yet written
@@ -421,7 +425,7 @@ func (c mut[Cmd]) copyIO() error {
 
 // Wait copies the command's I/O, waits for it to exit and reports a
 // non-zero exit as an *ExitError.
-func (c mut[Cmd]) Wait() error {
+func (c mut[Cmd[a]]) Wait() error {
 	if !c.started {
 		return errors.New("exec: not started")
 	}
@@ -442,7 +446,7 @@ func (c mut[Cmd]) Wait() error {
 }
 
 // Run starts the command and waits for it.
-func (c mut[Cmd]) Run() error {
+func (c mut[Cmd[a]]) Run() error {
 	if err := c.Start(); err != nil {
 		return err
 	}
@@ -452,7 +456,7 @@ func (c mut[Cmd]) Run() error {
 // Output runs the command and returns its standard output; a failure
 // is an *ExitError whose Stderr holds the standard error (if Stderr was
 // not set).
-func (c mut[Cmd]) Output() ([]byte, error) {
+func (c mut[Cmd[a]]) Output() ([]byte, error) {
 	if c.Stdout != nil || c.pipeSet[1] {
 		return nil, errors.New("exec: Stdout already set")
 	}
@@ -463,7 +467,7 @@ func (c mut[Cmd]) Output() ([]byte, error) {
 
 // CombinedOutput runs the command and returns its standard output and
 // standard error together.
-func (c mut[Cmd]) CombinedOutput() ([]byte, error) {
+func (c mut[Cmd[a]]) CombinedOutput() ([]byte, error) {
 	if c.Stdout != nil || c.pipeSet[1] {
 		return nil, errors.New("exec: Stdout already set")
 	}
@@ -477,7 +481,7 @@ func (c mut[Cmd]) CombinedOutput() ([]byte, error) {
 
 // pipe makes the child's stream i one end of a new pipe and returns the
 // other end, owned by the caller.
-func (c mut[Cmd]) pipe(i int, name string) (*os.File, error) {
+func (c mut[Cmd[a]]) pipe(i int, name string) (*os.File, error) {
 	if c.started {
 		return nil, errors.New("exec: " + name + "Pipe after process started")
 	}
@@ -503,7 +507,7 @@ func (c mut[Cmd]) pipe(i int, name string) (*os.File, error) {
 
 // StdinPipe returns a pipe connected to the command's standard input;
 // close it to signal end of input.
-func (c mut[Cmd]) StdinPipe() (io.WriteCloser, error) {
+func (c mut[Cmd[a]]) StdinPipe() (io.WriteCloser, error) {
 	f, err := c.pipe(0, "Stdin")
 	if err != nil {
 		return nil, err
@@ -512,7 +516,7 @@ func (c mut[Cmd]) StdinPipe() (io.WriteCloser, error) {
 }
 
 // StdoutPipe returns a pipe connected to the command's standard output.
-func (c mut[Cmd]) StdoutPipe() (io.ReadCloser, error) {
+func (c mut[Cmd[a]]) StdoutPipe() (io.ReadCloser, error) {
 	f, err := c.pipe(1, "Stdout")
 	if err != nil {
 		return nil, err
@@ -521,7 +525,7 @@ func (c mut[Cmd]) StdoutPipe() (io.ReadCloser, error) {
 }
 
 // StderrPipe returns a pipe connected to the command's standard error.
-func (c mut[Cmd]) StderrPipe() (io.ReadCloser, error) {
+func (c mut[Cmd[a]]) StderrPipe() (io.ReadCloser, error) {
 	f, err := c.pipe(2, "Stderr")
 	if err != nil {
 		return nil, err
@@ -531,7 +535,7 @@ func (c mut[Cmd]) StderrPipe() (io.ReadCloser, error) {
 
 // Drop: a started command is waited for (no zombie process), with a
 // warning under the leak check; unused descriptors are closed.
-func (c mut[Cmd]) Drop() {
+func (c mut[Cmd[a]]) Drop() {
 	c.closeChildFds()
 	if c.started && !c.waited {
 		msg := "exec.Cmd " + clone(c.Path) + " destroyed after Start without Wait: waiting for process " + strconv.Itoa(c.Process.Pid)
@@ -541,3 +545,15 @@ func (c mut[Cmd]) Drop() {
 	}
 	c.closeCopyFds()
 }
+
+// A lentBuffer is a bytes.Buffer borrowed for a Cmd's lifetime (Go's
+// cmd.Stdout = &buf).
+type lentBuffer[a lifetime] struct{ b ref[bytes.Buffer, a] }
+
+func (w ref[lentBuffer[a]]) Write(p view[byte]) (int, error) { return w.b.Write(p) }
+
+// Lend borrows b as a writer for as long as the Cmd that holds it
+// (GBC only: the translator writes cmd.Stdout = exec.Lend(&buf) for Go's
+// cmd.Stdout = &buf; b may be used again once the Cmd is no longer
+// used).
+func Lend[a lifetime](b ref[bytes.Buffer, a]) io.Writer[a] { return &lentBuffer[a]{b: b} }
