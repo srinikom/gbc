@@ -150,8 +150,16 @@ tasks:
       - "fail fixtures: flag.Usage assigned a closure with captures (the human's 2026-12-06 rule), a LimitedReader kept past its reader"
       - "go test ./stdlib/... for touched packages; go run ./stdlib/lower for them; TestLoweredCurrent"
       - "re-run x/mod/gosumcheck and x/mod/sumdb/dirhash and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane a)
+    since: 2026-12-10
+    evidence:
+      - "stdlib: flag.Usage as mutex[*func()] (flag/usage_gbc.go, Go twin usage.go), FlagSet.Usage a field of that type, Parse calling usage after releasing the command line's lock; io.LimitReader/LimitedReader as a //gbc:borrows struct (R ref[Reader], N behind a lock); translator lockedfuncs.go (stdLockedVars, codePtrOnly, checkCodePtr), fnptrglobals.go (other packages' globals are not captures), returnspill.go (return f() spilled when its results differ from the function's); checker Var.LockedFn and checkLockedFnUses (pkg.go). Commit 11a7f8ba (rebased db3790da)"
+      - "run fixture testdata/run/flag_usage.go (gocompat, args -v -q extra, exit 2, stderr 'flag provided but not defined: -q'): FlagSet.Usage as a capture-free literal and a named function, flag.Usage replaced and called by Parse, io.ReadAll(io.LimitReader) below and above the input, return os.Open(name) as io.ReadCloser (also in a literal) read and closed; go test ./internal/driver -run 'TestRunFixtures/flag_usage|TestGoCompat/flag_usage' ok, GBC output equal to go run (stdout, stderr, exit 2)"
+      - "fail fixtures: testdata/fail/flag_usage_captures.go (capturing literals for flag.Usage and FlagSet.Usage, u := flag.Usage), limit_reader_kept.go ('cannot assign to r because it is borrowed'), limit_reader_return.go ('it holds a borrowed interface'); testdata/gbcsyntax/fail/flag_usage_forms.go (3 forms); TestFailFixtures, TestGBCSyntaxFailFixtures ok"
+      - "TestStdDifferentialFlagUsage (new, 10 argument vectors) and TestStdDifferentialFlag ok; go run ./stdlib/lower (full) ok; go test ./stdlib/... ok (TestLoweredCurrent); make sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/(flag_usage|std_flag)|TestStdDifferentialFlagUsage' ok; GBC_SANITIZE=thread setarch -R ... -run 'TestRunFixtures/(flag_usage|std_flag)' ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$' -count=1 -v: no status change; gosumcheck's own main.go no longer reports flag.Usage or io.LimitReader (next: sumdb T22/T24, modfile borrowing structs, then main.go:79/81, :106, :182); dirhash's return os.Open translates (next hash.go:76 osOpen captures, hash.go:123 *zip.File copy, T19); recorded in docs/ecosystem.md and progress"
+      - "checks: gofmt clean, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./internal/types ./stdlib/... ok (after rebase on 4f91c4eb); full make check: batched (human 2026-12-10), see coordinator batch run (an earlier full make check of db3790da before the override: all packages ok except TestStdDifferentialSyslog, which passes 3/3 when rerun alone, and internal/translate's 60m timeout from a hung semaphore_locked binary, whose translation T9 does not change and which passes 30/30 alone)"
   - id: T10
     description: "0072 decision 7c-d: a function parameter compared with nil or given nil by a caller is a nil-able owning closure (*func); a function parameter stored in a field is owning; calling a nil one panics with Go's message"
     deps: []
