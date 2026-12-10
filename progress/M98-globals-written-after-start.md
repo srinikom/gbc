@@ -12,6 +12,7 @@ Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B)
 - 2026-12-09 (planning, delegated): 0074 decision 5 (a): crypto/rand.Reader where an owned value is needed is a fresh equivalent reader, named by a library annotation; identity comparison differs (-explain).
 - 2026-12-09 (planning, delegated): 0074 decision 7 (bug): 0055 decision 4's "no other initializer reads it" counts only the variable's own package.
 - 2026-12-09 (planning, delegated): M97's B6 "the caller holds the lock" through a stored pointer (0073 decision 7) is recorded in 0074's unresolved questions, not a task; a run-time held-lock check would go to the human.
+- 2026-12-09 (the human): confirmed 0074 decision 3 as (B) in its broad form: owned interface values anywhere in a global's type, not only inside mutex-guarded globals.
 
 ## Blockers
 - (none)

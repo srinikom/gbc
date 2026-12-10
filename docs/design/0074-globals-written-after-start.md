@@ -1,8 +1,10 @@
 # 0074 — Package-level variables written after start-up
 
 Status: accepted (delegated, 2026-12-09). The human decided the
-soundness questions on 2026-12-09: decision 3, owned interface values
-inside mutex-guarded globals are accepted in user packages; decision 4
+soundness questions on 2026-12-09: decision 3 (B), owned interface values
+anywhere in a package-level variable's type (inside `mutex[T]`, slices,
+maps, structs) are accepted in user packages (the human confirmed the
+broader wording the same day); decision 4
 (B), an unexported hook variable replaced without a lock gets its own
 lock, held for each access (`-explain` lists the serialization and
 deadlock difference); decision 6, command-line program state written
