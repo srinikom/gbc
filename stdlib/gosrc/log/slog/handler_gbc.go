@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strconv"
 	"time"
 )
 
@@ -15,7 +16,8 @@ const badKey = "!BADKEY"
 
 // AnyValue returns a Value for v: the kinds Go's AnyValue gives, and
 // for any other type the value formatted with %+v (an error: its
-// message) as a KindAny.
+// message) as a KindAny; a []byte also keeps its quoted text for the
+// text handler.
 func AnyValue(v ref[any]) Value {
 	switch x := v.(type) {
 	case string:
@@ -50,6 +52,10 @@ func AnyValue(v ref[any]) Value {
 		return TimeValue(*x)
 	case Value:
 		return clone(*x)
+	case []byte:
+		// Go's text handler writes a byte slice quoted (byteSlice)
+		bs := string(*x)
+		return Value{kind: KindAny, s: fmt.Sprintf("%+v", v), js: jsonOf(v), tq: strconv.Quote(&bs)}
 	case json.Marshaler:
 		return Value{kind: KindAny, s: fmt.Sprintf("%+v", v), js: jsonOf(v)}
 	case error:

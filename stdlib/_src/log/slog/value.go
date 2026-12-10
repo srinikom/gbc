@@ -90,6 +90,7 @@ type Value struct {
 	kind  Kind
 	s     string
 	js    string
+	tq    string // KindAny of a []byte: the text handler's form, strconv.Quote of its bytes
 	n     int64
 	u     uint64
 	f     float64
@@ -260,7 +261,12 @@ func appendRFC3339Millis(buf []byte, t ref[time.Time]) []byte {
 // appendTextValue appends v as Go's text handler does.
 func appendTextValue(buf []byte, v ref[Value]) []byte {
 	switch v.kind {
-	case KindString, KindAny:
+	case KindAny:
+		if v.tq != "" {
+			return appendStr(buf, &v.tq)
+		}
+		return appendTextString(buf, &v.s)
+	case KindString:
 		return appendTextString(buf, &v.s)
 	case KindTime:
 		return appendRFC3339Millis(buf, &v.t)

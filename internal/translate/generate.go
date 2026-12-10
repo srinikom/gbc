@@ -917,9 +917,10 @@ func (t *translator) genCall(call *ast.CallExpr) {
 		}
 		if ms[i] != mOwned {
 			t.tparamArg = t.typeParamParam(call, i) || t.ifaceParam(call, i)
+			t.libValueArg = t.ifaceParam(call, i) && t.libraryCall(call)
 			t.nilArg = t.nilableParam(call, i)
 			t.adaptArg(a, ms[i])
-			t.tparamArg, t.nilArg = false, false
+			t.tparamArg, t.libValueArg, t.nilArg = false, false, false
 		}
 	}
 }
@@ -957,6 +958,24 @@ func (t *translator) ifaceParam(call *ast.CallExpr, i int) bool {
 		return false
 	}
 	return !isIfaceType(t.typeOf(call.Args[i]))
+}
+
+// libraryCall reports whether call calls a function or method declared
+// outside the packages being translated (the standard library).
+func (t *translator) libraryCall(call *ast.CallExpr) bool {
+	fn := t.calleeFunc(call)
+	return fn != nil && !t.local(fn.Pkg())
+}
+
+// valueFormatted reports whether a borrowed value of type ty formats
+// differently from a pointer to it (a struct, array, slice or map: Go
+// prints {1 2}, not &{1 2}), as the checker's value borrows record.
+func valueFormatted(ty types.Type) bool {
+	switch ty.Underlying().(type) {
+	case *types.Struct, *types.Array, *types.Slice, *types.Map:
+		return true
+	}
+	return false
 }
 
 // adaptArg makes argument a fit a parameter of mode m.
@@ -1068,6 +1087,17 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 		if m == mRef && !t.stdPtr(ty) && !isIfaceType(ty) && t.ifaceTarget(a) != nil {
 			// a value for a ref[I] parameter: GBC borrows it for the
 			// call and records that Go passed a value (0043 decision 2)
+			return
+		}
+		if m == mRef && t.libValueArg && !t.stdPtr(ty) && valueFormatted(ty) {
+			// the same for a library function's ref[I] parameter
+			// (slog.Any(k, xs)): &xs would be formatted as a pointer,
+			// &[1 2] where Go prints [1 2]. A temporary is hoisted into
+			// a variable first, as for &: the result may borrow it
+			// (bufio.NewWriterSize(counting{st}, 64))
+			if !t.addressable(x) {
+				t.hoist(a)
+			}
 			return
 		}
 		if isCopy(ty) && !t.stdPtr(ty) && !t.tparamArg {

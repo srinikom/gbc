@@ -86,7 +86,11 @@ not `*T`:
 * A value passed for a `ref[I]` parameter (a Go `any`/interface
   parameter the translator borrows) is borrowed for the call with the
   same record (the borrowed value descriptor of 0032 decision 6), so
-  `describe(point{1, 2})` prints `{1 2}` and `main.point`. That
+  `describe(point{1, 2})` prints `{1 2}` and `main.point`. The same
+  holds for a struct, array, slice or map value passed for a `ref[I]`
+  parameter of a standard library function (`slog.Any("xs", xs)` writes
+  `xs="[1 2]"`; until a maintenance fix of 2026-12-10 the translator
+  passed `&xs` there, printed `&[1 2]`). That
   descriptor keeps 0032's direct-operand method rule (a `ref` `String`
   is not called), except for a Go value receiver: since M42 (coordinator's
   decision, 2026-12-05) the translator marks the `ref` receiver it lowers

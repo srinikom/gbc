@@ -53,7 +53,7 @@ func main() {
 	src := Point{Name: "src", Tags: []string{"s"}}
 	dst := reflect.MutValueOf(mut(p)).Elem()
 	//gbc:clone
-	dst.Reborrow().Field(2).SetFrom(reflect.ValueOf(&src).Field(2)) // a string: the copy is not observable
+	dst.Reborrow().Field(2).SetFrom(reflect.ValueOf(src).Field(2)) // a string: the copy is not observable
 	dst.Reborrow().Field(4).SetZero()
 	fmt.Println(p.Name, p.Opt == nil, src.Name)
 

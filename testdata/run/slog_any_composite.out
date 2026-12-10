@@ -1,0 +1,10 @@
+level=INFO msg=any xs="[1 2]" ss="[a b c]" m="map[one:1 two:2]"
+level=INFO msg=struct p="{X:3 Y:4}" n="{Name:n Tags:[x y]}" pp="&{X:5 Y:6}"
+level=INFO msg=empty nil=[] e=[] bs="hi"
+level=INFO msg=with w="[1 2]"
+level=INFO msg=kv xs="[1 2]" m="map[one:1 two:2]" p="{X:3 Y:4}"
+{"level":"INFO","msg":"any","xs":[1,2],"ss":["a","b c"],"m":{"one":1,"two":2}}
+{"level":"INFO","msg":"struct","p":{"X":3,"Y":4},"n":{"Name":"n","Tags":["x","y"]},"pp":{"X":5,"Y":6}}
+{"level":"INFO","msg":"empty","nil":null,"e":[],"bs":"aGk="}
+{"level":"INFO","msg":"with","w":[1,2]}
+{"level":"INFO","msg":"kv","xs":[1,2],"m":{"one":1,"two":2},"p":{"X":3,"Y":4}}

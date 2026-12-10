@@ -352,6 +352,7 @@ type translator struct {
 	// sources came from, to map positions back (offsetfields.go)
 	offsetPlan, offsets *offsetRewrite
 	tparamArg           bool                      // adapting an argument borrowed even when Copy (type parameter or interface parameter)
+	libValueArg         bool                      // adapting a value argument for an interface parameter of a library function
 	copyableTP          map[*types.TypeName]bool  // type parameters constrained with copyable (constraints.go)
 	anyTP               map[*types.TypeName]bool  // type parameters pinned any by //gbc:any (constraints.go)
 	funcAliases         map[*types.Var]*funcAlias // package-level aliases of named functions (funcaliases.go)
