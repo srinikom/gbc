@@ -1389,7 +1389,21 @@ func (f *fgen) materialize(s ir.Stmt) (string, ir.Stmt) {
 		if o.Kind == ir.OpConst {
 			continue
 		}
-		id := f.newLocal(o.Type)
+		// *v of a view denotes the viewed elements, but in C it is the
+		// view value itself: the temporary holds the view and the
+		// operand keeps its deref
+		var proj []ir.Proj
+		tt := o.Type
+		if o.Kind != ir.OpMove && len(o.Place.Proj) > 0 && o.Place.Proj[len(o.Place.Proj)-1].Kind == ir.ProjDeref {
+			pt := f.fn.Locals[o.Place.Local].Type
+			for _, pr := range o.Place.Proj[:len(o.Place.Proj)-1] {
+				pt = ir.ProjType(pt, pr)
+			}
+			if types.IsView(pt) {
+				tt, proj = pt, []ir.Proj{{Kind: ir.ProjDeref}}
+			}
+		}
+		id := f.newLocal(tt)
 		name := localName(f.fn, id)
 		fmt.Fprintf(&pre, "%s = %s; ", name, f.operand(*o))
 		if o.Kind == ir.OpMove && types.NeedsDrop(o.Type) {
@@ -1398,7 +1412,7 @@ func (f *fgen) materialize(s ir.Stmt) (string, ir.Stmt) {
 		} else if o.Kind == ir.OpMove {
 			o.Kind = ir.OpCopy
 		}
-		o.Place = ir.Place{Local: id}
+		o.Place = ir.Place{Local: id, Proj: proj}
 		// operands evaluated later may fail: destroy those moved so far
 		if drops.Len() > 0 {
 			f.fail = withCleanup(drops.String(), base)
