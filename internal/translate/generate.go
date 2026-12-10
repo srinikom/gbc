@@ -711,6 +711,13 @@ func (t *translator) genUse(id *ast.Ident) {
 		break
 	}
 	switch p := t.parent[n].(type) {
+	case *ast.StarExpr:
+		if t.stdPtr(v.Type()) {
+			// *q of a borrowed Go *time.Time (a library pointer GBC
+			// holds as a value, lent as mut[time.Time]): Go's * is the
+			// dereference already
+			return
+		}
 	case *ast.SelectorExpr:
 		if p.X == n {
 			return
