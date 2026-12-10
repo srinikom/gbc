@@ -7,6 +7,7 @@
 package syntax
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -343,7 +344,7 @@ func (p mut[parser]) pop() *Regexp {
 	n := len(p.stack)
 	//gbc:take
 	re := take(p.stack[n-1])
-	p.stack = clone(p.stack[:n-1])
+	p.stack = slices.Delete(p.stack, n-1, len(p.stack))
 	return re
 }
 
@@ -354,7 +355,7 @@ func (p mut[parser]) popFrom(i int) []*Regexp {
 		//gbc:take
 		subs = append(subs, take(p.stack[j]))
 	}
-	p.stack = clone(p.stack[:i])
+	p.stack = slices.Delete(p.stack, i, len(p.stack))
 	return subs
 }
 
@@ -1202,7 +1203,7 @@ func parse(s ref[string], flags Flags) (_ *Regexp, err error) {
 	p.concat()
 	if p.swapVerticalBar() {
 		// pop vertical bar
-		p.stack = clone(p.stack[:len(p.stack)-1])
+		p.stack = slices.Delete(p.stack, len(p.stack)-1, len(p.stack))
 	}
 	p.alternate()
 
@@ -1533,7 +1534,7 @@ func (p mut[parser]) parseRightParen() error {
 	p.concat()
 	if p.swapVerticalBar() {
 		// pop vertical bar
-		p.stack = clone(p.stack[:len(p.stack)-1])
+		p.stack = slices.Delete(p.stack, len(p.stack)-1, len(p.stack))
 	}
 	p.alternate()
 

@@ -1,0 +1,36 @@
+drop b
+drop c
+a,d,e, 3 8
+a,x,y,d,e, 5
+drop d
+drop e
+a,x,y, 3
+a,x,y,z,
+normal end
+drop a
+drop x
+drop y
+drop z
+drop q
+o,p,
+drop p
+early exit
+drop q
+drop r
+early: 2
+recovered: runtime error: slice bounds out of range [3:2]
+drop u
+drop v
+drop lost1
+drop lost2
+recovered: runtime error: slice bounds out of range [2:1]
+drop w
+recovered: runtime error: slice bounds out of range [2:1]
+drop m
+drop n
+drop o
+[1 8 1 2 3 7 8] 7
+[5]
+end
+drop o
+drop p

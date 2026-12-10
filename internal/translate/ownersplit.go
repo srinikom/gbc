@@ -50,6 +50,9 @@ func (t *translator) ownerSplitRepair(pos token.Pos, msg string) bool {
 		if !ok || t.exactClone(st.Elem()) || t.resizeForm(se) && isCopy(st.Elem()) {
 			return false // copied or resized (repair's viewRe case)
 		}
+		if t.truncRepair(se) {
+			return true // truncated in place (sliceops.go, 0072 decision 12)
+		}
 		as, _ = t.parent[se].(*ast.AssignStmt)
 		v = t.varOf(se.X)
 	}

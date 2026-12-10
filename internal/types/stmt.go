@@ -550,7 +550,7 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 			lts = append(lts, x.Type)
 		}
 		c.noteSelfAssign(s)
-		if c.maybeReslice(s, lts) || c.ownedResize(s, lts) {
+		if c.maybeReslice(s, lts) || c.ownedResize(s, lts) || c.sliceInPlace(s, lts) {
 			return
 		}
 		c.blankFirst = isBlank(s.Lhs[0])

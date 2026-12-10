@@ -938,6 +938,14 @@ func (b *builder) assignStmt(s *ast.AssignStmt) {
 					return
 				}
 			}
+			if call, ok := types.Unparen(r).(*ast.CallExpr); ok {
+				if ci := b.info.Calls[call]; ci != nil && ci.Kind == types.CallBuiltin && (ci.Name == "slices.Delete" || ci.Name == "slices.Insert") {
+					// s = slices.Delete(s, i, j) / slices.Insert(s, i,
+					// v...): an in-place update of s (0072 decision 12)
+					b.sliceInPlace(l, call, ci, s.Pos())
+					return
+				}
+			}
 			if se, ok := types.Unparen(r).(*ast.SliceExpr); ok && b.info.Resizes[se] {
 				// s = s[:hi] on plain elements: resized in place up to
 				// the capacity (0066 decision 1)
@@ -1147,6 +1155,30 @@ func (b *builder) returnStmt(s *ast.ReturnStmt) {
 
 // resize emits the in-place resize dst = dst[:hi] of an owned slice of
 // elements that own nothing (0066 decision 1).
+// sliceInPlace lowers s = slices.Delete(s, i, j) and s =
+// slices.Insert(s, i, v...) (checker's sliceInPlace) as an in-place
+// update of s: the bounds and values are evaluated first, in order.
+func (b *builder) sliceInPlace(l ast.Expr, call *ast.CallExpr, ci *types.CallInfo, pos token.Pos) {
+	dst := b.placeM(l, pmInsert)
+	ins := &AppendInPlace{Place: dst, Op: "delete", P: pos}
+	nidx := 2
+	if ci.Name == "slices.Insert" {
+		ins.Op, nidx = "insert", 1
+	}
+	for _, a := range call.Args[1 : 1+nidx] {
+		ins.Elems = append(ins.Elems, b.exprTo(a, types.TInt))
+	}
+	for _, a := range call.Args[1+nidx:] {
+		if call.Ellipsis.IsValid() {
+			ins.Elems = append(ins.Elems, b.readDeref(a))
+			ins.Spread = true
+			continue
+		}
+		ins.Elems = append(ins.Elems, b.exprTo(a, ci.ElemTyp))
+	}
+	b.emit(ins)
+}
+
 func (b *builder) resize(dst Place, se *ast.SliceExpr, pos token.Pos) {
 	t := b.fn.PlaceType(dst)
 	args := []Operand{{Kind: OpRead, Place: dst, Type: t}}

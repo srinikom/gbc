@@ -509,7 +509,12 @@ type AppendInPlace struct {
 	Elems  []Operand
 	Spread bool // append(p, src...): Elems is the one source (slice, view or string), read
 	Clone  bool // append(p, clone(src)...): each element of the source cloned (0066 decision 2)
-	P      token.Pos
+	// Op: "" appends; "delete" is p = slices.Delete(p, i, j) (Elems: i,
+	// j), "insert" p = slices.Insert(p, i, v...) (Elems: i, then the
+	// values moved in, or with Spread the one Copy source); both check
+	// their bounds first and may panic (0072 decision 12)
+	Op string
+	P  token.Pos
 }
 
 // Swap exchanges the values in places A and B (p, q = q, p for two
@@ -907,7 +912,11 @@ func (f *Func) String() string {
 			case *FnRelease:
 				fmt.Fprintf(&b, "    release _%d\n", s.Local)
 			case *AppendInPlace:
-				fmt.Fprintf(&b, "    append %s <- %s\n", f.PlaceString(s.Place), f.ops(s.Elems))
+				op := s.Op
+				if op == "" {
+					op = "append"
+				}
+				fmt.Fprintf(&b, "    %s %s <- %s\n", op, f.PlaceString(s.Place), f.ops(s.Elems))
 			case *Swap:
 				fmt.Fprintf(&b, "    swap %s, %s\n", f.PlaceString(s.A), f.PlaceString(s.B))
 			case *MapInsert:

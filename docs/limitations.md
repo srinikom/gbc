@@ -202,8 +202,32 @@ items: [ROADMAP.md](../ROADMAP.md).
   the window when the elements' copy is exact.
   A `[]T` of a type parameter resized so (samber/lo/it's `buf =
   buf[:0]`) makes `T` copyable (M94 T8, 0072 decision 8): callers with
-  string or pointer elements are rejected (the truncation of owning
-  elements, 0072 decision 12, is M94 T18).
+  string or pointer elements are rejected (the truncation below does
+  not apply to a type parameter's elements).
+  Slices of owning elements (M94 T18, 0072 decision 12) are changed in
+  place by `s = slices.Delete(s, i, j)` and `s = slices.Insert(s, i,
+  v...)`, statements on an owned variable or field path the same on
+  both sides; the translator writes Go's `s = append(s[:i], s[j:]...)`
+  (`j >= i` evident: the same expression or the same base plus a larger
+  constant), `s = append(s[:i], append([]T{v...}, s[i:]...)...)`, and,
+  as a repair, `s = s[:hi]` (elements not exactly cloneable) and
+  `return s[:hi]` of an owned local or parameter, as these calls. Go
+  leaves removed elements in the backing array, visible through another
+  slice header; GBC destroys them (there is no second header). A
+  truncation whose bound lies between the length and the capacity
+  panics (`slice bounds out of range [hi:len]`) where Go grows the
+  slice; a bound that evidently grows (`s[:cap(s)]`, `s[:len(s)+1]`)
+  keeps its earlier translation (a copy bounded by the length) or
+  error. Exactly cloneable elements keep the copying truncation
+  (`clone(s[:hi])`, which drops the capacity). Not rewritten: the delete
+  form with `j < i` (Go duplicates elements), deletes and inserts on an
+  element path (`a[k].s`), an inserted `[]T{...}` with keyed elements,
+  and an overlapping `copy(s[i:], s[j:])` (a borrow error). GBC's
+  `slices.Delete` and `slices.Insert` report bounds as the `append`
+  forms do: for a direct call with `j` past the length Go's
+  `slices.Delete` says `[:j] with capacity len` where GBC says
+  `[j:len]`, and Go's `slices.Insert` with `i` past the capacity says
+  `[i:len]` where GBC says `[:i] with capacity cap`.
   An owned local slice assigned a view of itself that is neither
   resized nor copied (`x = x[1:]` of elements whose copy is not exact,
   `s1, s2 = trim(s1, s2)` with results borrowing the arguments) is

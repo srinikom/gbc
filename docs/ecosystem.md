@@ -242,6 +242,17 @@ Re-run of pkg/errors (same command, `-run
 |---|---|---|---|---|
 | `oklog/ulid/v2/cmd/ulid` | blocked:translate | unchanged | getopt's `var.go:33`/`37` `runtime.Caller(0)`/`FuncForPC` translate; `main.go:45`-`51` `formatFunc` reassigned, `main.go:70` `*rand.Rand` as `io.Reader`, ulid's own errors (`ulid.go:110`+), getopt's `bool.go:34` `&p` as `any`, `enum.go:16` `sync.Mutex`, `generic.go:57` (no plan) | no plan |
 
+**T18, in-place delete, insert and truncation (0072 decision 12 (B),
+2026-12-10).** Re-run of go-diff (same command, `-run
+'TestEcosystem$/modules/github.com_sergi_go-diff$'`); its line edited in
+`ecosystem/manifest.txt`. Every decision-12 error (`diff.go:65`, `250`,
+`852`, `1050`, `patch.go:460`, `548`) is gone, and `bigpatch :=
+patches[x]` before the delete moves the element out.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `sergi/go-diff/diffmatchpatch` | blocked:append-copy, tests blocked:unsafe | blocked:translate, tests blocked:unsafe | `diff.go:386`/`387` sub-slices `runes1a`.. passed to `diffMainRunes`'s owned `[]rune` parameters; `diff.go:602`-`605` sub-slices assigned to owned `[]rune` locals; `patch.go:162` `diffs` (a borrow) into `PatchMake`'s `...interface{}`; then, in a copy of splice outside the package, its `copy(slice[i:], slice[j:])` within one slice is a borrow error (not reached in the package yet); tests: go-spew's `unsafe`, testify's `reflect.DeepEqual` | no plan |
+
 **T7, `sync.Map` (0072 decision 5 (B), 2026-12-10).** Re-run of
 x/sync and x/mod (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test
 ./internal/gosrc -run

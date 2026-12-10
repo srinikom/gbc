@@ -21,6 +21,7 @@ package tabwriter
 
 import (
 	"io"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -145,7 +146,7 @@ func (b mut[Writer[a]]) reset() {
 	b.pos = 0
 	b.cell = cell{}
 	b.endChar = 0
-	b.lines = clone(b.lines[0:0])
+	b.lines = slices.Delete(b.lines, 0, len(b.lines))
 	b.widths = b.widths[0:0]
 	b.addLine(true)
 }

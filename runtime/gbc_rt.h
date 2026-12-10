@@ -409,6 +409,18 @@ GBC_RAISE static void gbc_raise_slicecap(int64_t hi, int64_t cap) {
 	gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [:%lld] with capacity %lld", (long long)hi, (long long)cap));
 }
 
+/* Go's panicSliceAcap: s[:hi] with hi negative or past the capacity. */
+GBC_RAISE static void gbc_raise_sliceacap(int64_t hi, int64_t cap) {
+	if (hi < 0) gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [:%lld]", (long long)hi));
+	else gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [:%lld] with capacity %lld", (long long)hi, (long long)cap));
+}
+
+/* Go's panicSliceB: s[lo:hi] with lo > hi (or lo negative). */
+GBC_RAISE static void gbc_raise_sliceb(int64_t lo, int64_t hi) {
+	if (lo < 0) gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [%lld:]", (long long)lo));
+	else gbc_raise_msg(gbc_vfmt("runtime error: slice bounds out of range [%lld:%lld]", (long long)lo, (long long)hi));
+}
+
 GBC_RAISE static void gbc_raise_nil(void) { gbc_raise_cstr("runtime error: invalid memory address or nil pointer dereference"); }
 GBC_RAISE static void gbc_raise_div(void) { gbc_raise_cstr("runtime error: integer divide by zero"); }
 

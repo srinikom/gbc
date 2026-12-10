@@ -167,3 +167,98 @@ func baseStr(e ast.Expr) string {
 	}
 	return exprStr(e)
 }
+
+// inPlaceSliceFn reports slices.Delete and slices.Insert, provided by
+// the compiler as in-place statements (0072 decision 12).
+func inPlaceSliceFn(name string) bool { return name == "Delete" || name == "Insert" }
+
+// sliceInPlace checks s = slices.Delete(s, i, j) and s = slices.Insert(s,
+// i, v...), the same place on both sides, s an owned slice (0072 decision
+// 12): an in-place update of s for any element type. Delete destroys the
+// elements [i, j) and moves the tail down; Insert moves the values v in
+// at i (a spread v... copies, so its elements must be Copy). Nothing past
+// the new length stays readable.
+func (c *checker) sliceInPlace(s *ast.AssignStmt, lts []*Type) bool {
+	if len(s.Lhs) != 1 || len(s.Rhs) != 1 || lts[0] == nil {
+		return false
+	}
+	call, ok := unparen(s.Rhs[0]).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok || !inPlaceSliceFn(sel.Sel.Name) {
+		return false
+	}
+	id, pk := c.userPkg(sel.X)
+	if pk == nil || pk.Pkg == nil || !pk.Pkg.Std || pk.Path != "slices" {
+		return false
+	}
+	c.info.Uses[id] = pk
+	name := "slices." + sel.Sel.Name
+	t := lts[0]
+	u := Under(t)
+	if t.Kind == Invalid {
+		c.argsOnly(call)
+		return true
+	}
+	if u.Kind != Slice {
+		c.errorf(s.Lhs[0].Pos(), diag.Type, "%s changes an owned slice in place: %s has type %s", name, exprStr(s.Lhs[0]), t)
+		c.argsOnly(call)
+		return true
+	}
+	want := 3
+	if sel.Sel.Name == "Insert" {
+		want = 2
+	}
+	if len(call.Args) < want || sel.Sel.Name == "Delete" && len(call.Args) != want {
+		c.errorf(call.Pos(), diag.Type, "wrong number of arguments to %s (have %d, want %d)", name, len(call.Args), want)
+		c.argsOnly(call)
+		return true
+	}
+	if !c.samePath(s.Lhs[0], call.Args[0]) {
+		c.errorf(call.Args[0].Pos(), diag.Type, "%s changes a slice in place in GBC: use it as s = %s(s, ...), with the same slice on both sides", name, name)
+		c.argsOnly(call)
+		return true
+	}
+	c.expr(call.Args[0], nil)
+	for _, a := range call.Args[1:want] {
+		c.intIndex(a)
+	}
+	elem := u.Elem
+	vals := call.Args[want:]
+	if call.Ellipsis.IsValid() {
+		if sel.Sel.Name != "Insert" || len(vals) != 1 {
+			c.errorf(call.Ellipsis, diag.Type, "can only use ... with final argument in list")
+			c.argsOnly(&ast.CallExpr{Args: vals})
+			return true
+		}
+		x := c.expr(vals[0], nil)
+		if x.Type.Kind != Invalid && c.isValue(vals[0], x) {
+			vt := x.Type
+			for !vt.Raw && (vt.Kind == Ref || vt.Kind == MutRef) {
+				vt = vt.Elem
+			}
+			vu := Under(vt)
+			switch {
+			case (vu.Kind == Slice || IsView(vu)) && Identical(vu.Elem, elem):
+				if !IsCopy(elem) {
+					c.errorf(vals[0].Pos(), diag.Move, "%s(s, i, %s...) copies the elements, but %s is not copyable; insert them as separate arguments (moving each)", name, exprStr(vals[0]), elem)
+				}
+			default:
+				c.errorf(vals[0].Pos(), diag.Type, "cannot use %s (type %s) as []%s value with ... in argument to %s", exprStr(vals[0]), x.Type, elem, name)
+			}
+		}
+	} else {
+		for _, v := range vals {
+			x := c.expr(v, elem)
+			if x.Type.Kind != Invalid && c.isValue(v, x) {
+				c.assign(v, x, elem, "argument to "+name)
+			}
+		}
+	}
+	c.info.Calls[call] = &CallInfo{Kind: CallBuiltin, Name: name, ElemTyp: elem}
+	c.info.Types[call.Fun] = TV{Mode: FuncMode, Type: TInvalid}
+	c.info.Types[call] = TV{Mode: Value, Type: t}
+	return true
+}

@@ -47,7 +47,7 @@ github.com/russross/blackfriday/v2 blocked:borrowing-struct tests:blocked:borrow
 github.com/julienschmidt/httprouter blocked:translate tests:blocked:reflect
 
 # github.com/sergi/go-diff v1.4.5
-github.com/sergi/go-diff/diffmatchpatch blocked:append-copy tests:blocked:unsafe
+github.com/sergi/go-diff/diffmatchpatch blocked:translate tests:blocked:unsafe
 
 # github.com/Masterminds/semver/v3 v3.5.0
 github.com/Masterminds/semver/v3 ok tests:blocked:reflect

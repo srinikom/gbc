@@ -56,6 +56,7 @@ func (t *translator) generate() []*rendered {
 		t.genLentParams(f)
 		t.genSyncMapLoads(f)
 		t.genOwnerSplits(f)
+		t.genSliceOps(f)
 		t.genFlagPtrs(f)
 		t.genMutexes(f)
 		t.genOnceFields(f)

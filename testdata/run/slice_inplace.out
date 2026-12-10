@@ -1,0 +1,11 @@
+[{0 a} {-1 d}] 2
+[{0 a} {1 x} {1 y} {-1 d}]
+[{0 z} {1 x} {1 y} {-1 d}]
+[{0 Z} {1 y} {-1 d}]
+[{0 ab} {1 c}]
+5 [@1 0p @2 0q 1r @4 -1s 0t @6 1u @9 0v]
+5
+2 [@1 0p @2 0q 1r]
+delete panic: runtime error: slice bounds out of range [3:2]
+insert panic: runtime error: slice bounds out of range [:3] with capacity 2
+truncate panic: runtime error: slice bounds out of range [:3] with capacity 2

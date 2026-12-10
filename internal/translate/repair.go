@@ -155,6 +155,12 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			if se == nil || t.clones[se] {
 				continue
 			}
+			if t.truncRepair(se) {
+				// s = s[:hi] / return s[:hi] of owning elements: a
+				// truncation (sliceops.go, 0072 decision 12)
+				changed = true
+				continue
+			}
 			if st, ok := t.typeOf(se).Underlying().(*types.Slice); ok && t.selfReslice(se) && !t.exactClone(st.Elem()) {
 				if tp, ok := st.Elem().(*types.TypeParam); ok && t.resizeForm(se) {
 					// x = x[:hi] of a []T: an in-place resize of elements
@@ -194,6 +200,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		}
 		if takeable(e) && t.takeSite(e.Pos()) {
 			t.takes[e] = true // //gbc:take (takesites.go)
+			changed = true
+			continue
+		}
+		if t.deletedNext(e) {
+			t.takes[e] = true // v := s[i]; s = append(s[:i], s[i+1:]...) (sliceops.go)
 			changed = true
 			continue
 		}

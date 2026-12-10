@@ -495,8 +495,13 @@ type translator struct {
 	freshTaken map[string]bool
 
 	// repair decisions (persist across rounds)
-	clones  map[ast.Expr]bool
-	mutSubs map[*ast.SliceExpr]bool // sub-slices defining a variable written through (splits.go)
+	clones map[ast.Expr]bool
+	// truncs: s = s[:hi] / return s[:hi] of an owned slice of owning
+	// elements, written slices.Delete(s, hi, len(s)) (sliceops.go)
+	truncs map[*ast.SliceExpr]bool
+	// sliceOps: in-place deletes and inserts (sliceops.go)
+	sliceOps map[*ast.AssignStmt]*sliceOp
+	mutSubs  map[*ast.SliceExpr]bool // sub-slices defining a variable written through (splits.go)
 	// ownerSplits: owned slice variables that become views of a hidden
 	// owner from an assignment on (ownersplit.go)
 	ownerSplits map[*types.Var]*ast.AssignStmt
@@ -746,6 +751,7 @@ const maxRounds = 60
 // checker accepts the program or no repair applies.
 func (t *translator) run() *Result {
 	t.clones = map[ast.Expr]bool{}
+	t.truncs = map[*ast.SliceExpr]bool{}
 	t.mutSubs = map[*ast.SliceExpr]bool{}
 	t.ownerSplits = map[*types.Var]*ast.AssignStmt{}
 	t.goClones = map[*ast.GoStmt][]string{}
@@ -756,6 +762,7 @@ func (t *translator) run() *Result {
 	t.freshTaken = map[string]bool{}
 	t.dirUsed = map[int]bool{}
 	t.planWrittenSubs() // sub-slices written in place (splits.go)
+	t.planSliceOps()    // in-place deletes and inserts (sliceops.go)
 	t.planParallel()    // parallel subtests, before any effects (parallel.go)
 	t.planFlagPtrs()    // flag handles, before any effects (flagptr.go)
 	// clone sites only record positions; the borrowing-struct plan

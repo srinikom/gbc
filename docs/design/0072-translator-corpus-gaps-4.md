@@ -1128,6 +1128,55 @@ the length could notice, and that stays rejected for owning elements.
 For `j < i` in the delete form (Go duplicates elements), the statement
 keeps today's error.
 
+**Implementation (M94 T18).** (B), the human's decision of 2026-12-09.
+GBC syntax gains two in-place statements, provided by the compiler in
+package `slices` (Go's names and argument order):
+`s = slices.Delete(s, i, j)` destroys the elements `[i, j)` once and
+moves the tail down; `s = slices.Insert(s, i, v...)` makes room at `i`
+and moves the values in (a spread `v...` copies, so its elements must
+be Copy). `s` is an owned slice (`[]T`, any element type) and the same
+variable or field path on both sides (as `s = append(s, x)`); either
+call anywhere else, or on a view, is a type error ("slices.Delete
+changes a slice in place in GBC: ..."). The statement writes `s`
+exclusively, so a live view or element borrow of `s` is a borrow error;
+the length shrinks or grows, the slots past it are zeroed, and nothing
+past the length is ever readable. The bounds are checked first, in the
+order and with the messages of Go's `append(s[:i], s[j:]...)` and
+`append(s[:i], append([]T{v...}, s[i:]...)...)` (`s[:i]` against the
+capacity, then `s[j:]`/`s[i:]` against the length; `Delete` also needs
+`i <= j`); a failed check destroys the values not yet moved in. For a
+direct call Go's own `slices.Delete` words a `j` past the length as
+`[:j] with capacity len` where GBC says `[j:len]` (limitations.md).
+There is no truncation syntax: GBC's `s = s[:hi]` on owning elements
+stays a view (a type error when assigned to `s`), and a truncation is
+`s = slices.Delete(s, hi, len(s))`. The translator (sliceops.go) writes
+Go's delete and insert forms as these calls when `s` is a variable or
+field path (no index or call) the same on both sides and, for the
+delete, `j >= i` is evident (the same expression, or the same base plus
+a constant at least `i`'s); elements of `[]T{...}` written with their
+type elided get it. A truncation is a repair of GBC's "cannot use s[:hi]
+(type view[T]) as type []T": `s = s[:hi]` of an owned slice whose
+elements own memory and are not exactly cloneable, and `return s[:hi]`
+of an owned local (not defined as a sub-slice) or a parameter inferred
+owned, become `s = slices.Delete(s, hi, len(s))` (and `return s`). Exact
+clones keep today's `s = clone(s[:hi])`: code that reuses a buffer up to
+its capacity (`s = s[:0]; if cap(s) < n { s = make(...) }; s = s[:n]`,
+encoding/csv) relies on the copy dropping the capacity to take its
+`make` path, which an in-place truncation would not. A bound that
+evidently grows (`s[:cap(s)]`, `s[:len(s)+1]`) is never truncated: Go
+grows into the capacity there, which GBC never does for owning elements
+(the statement keeps its earlier translation or error). Other bounds
+between the length and the capacity panic at run time
+(`slice bounds out of range [hi:len]`) where Go grows the slice, a
+class 2 difference. `v := s[i]` followed by the delete of exactly
+`[i, i+1)` moves the element out with `take` (go-diff's `bigpatch :=
+patches[x]`), so the delete destroys its zero value. The stdlib lowering
+now truncates regexp/syntax's parser stack and text/tabwriter's lines
+in place (they were deep copies). Not done: deletes and inserts on an
+element path (`a[k].s = append(a[k].s[:i], ...)`), the two-statement
+`copy(s[i:], s[j:])` shift (go-diff's splice; a borrow error, see
+progress/M94).
+
 ### 13. dirhash: borrowed pointers kept in a map
 
 Reaches: x/mod/sumdb/dirhash (after 7k), `hash.go:123`:

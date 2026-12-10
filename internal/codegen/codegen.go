@@ -1644,6 +1644,10 @@ func (f *fgen) stmt(s ir.Stmt) {
 		a, b := f.newTmp(), f.newTmp()
 		fmt.Fprintf(f.b, "\t{ %s *%s = &%s; %s *%s = &%s; %s _t = *%s; *%s = *%s; *%s = _t; }\n", t, a, f.place(s.A), t, b, f.place(s.B), t, a, a, b, b)
 	case *ir.AppendInPlace:
+		if s.Op != "" {
+			f.sliceInPlace(s, pre)
+			return
+		}
 		t := f.fn.PlaceType(s.Place)
 		elemT := types.Under(t).Elem
 		push := f.pushFn(t)
@@ -2757,6 +2761,110 @@ func (f *fgen) resize(dst ir.Place, r *ir.Builtin, pre string) {
 	}
 	fmt.Fprintf(f.b, "\t{ %s__auto_type _rp = &%s; int64_t _hi = (int64_t)(%s); if (__builtin_expect(_hi < 0 || _hi > _rp->cap, 0)) { gbc_raise_slicecap(_hi, _rp->cap); %s; } if (_hi > _rp->len) memset(_rp->ptr + _rp->len, 0, (size_t)(_hi - _rp->len) * sizeof(*_rp->ptr)); _rp->len = _hi; }\n",
 		pre, p, hi, f.fail)
+}
+
+// sliceInPlace emits s = slices.Delete(s, i, j) and s = slices.Insert(s,
+// i, v...) (0072 decision 12). The bounds are checked first, in the
+// order and with the messages of Go's append(s[:i], s[j:]...) and
+// append(s[:i], append([]T{v...}, s[i:]...)...) (s[:i] against the
+// capacity, then s[j:] or s[i:] against the length; Delete also needs i
+// <= j); a panic destroys the values not yet moved in. Then Delete
+// destroys the elements [i, j) and moves the tail down, Insert makes
+// room at i and moves (or, spread, copies) the values in. The slots past
+// the new length are zeroed: nothing there stays readable.
+func (f *fgen) sliceInPlace(s *ir.AppendInPlace, pre string) {
+	t := f.fn.PlaceType(s.Place)
+	elemT := types.Under(t).Elem
+	et := f.ctype(elemT)
+	p := f.newTmp()
+	b := fmt.Sprintf("\t{ %s%s *%s = &%s; ", pre, f.ctype(t), p, f.place(s.Place))
+	i := f.newTmp()
+	b += fmt.Sprintf("int64_t %s = (int64_t)(%s); ", i, f.operand(s.Elems[0]))
+	fail := func(cleanup string) string {
+		if cleanup == "" {
+			return f.fail + ";"
+		}
+		return withCleanup(cleanup, f.fail)
+	}
+	// s[:i]
+	head := func(cleanup string) string {
+		return fmt.Sprintf("if (__builtin_expect(%s < 0 || %s > %s->cap, 0)) { gbc_raise_sliceacap(%s, %s->cap); %s } ", i, i, p, i, p, fail(cleanup))
+	}
+	if s.Op == "delete" {
+		j := f.newTmp()
+		b += fmt.Sprintf("int64_t %s = (int64_t)(%s); ", j, f.operand(s.Elems[1]))
+		b += head("")
+		// s[j:], then i <= j
+		b += fmt.Sprintf("if (__builtin_expect(%s > %s->len, 0)) { gbc_raise_sliceb(%s, %s->len); %s } ", j, p, j, p, fail(""))
+		b += fmt.Sprintf("if (__builtin_expect(%s > %s, 0)) { gbc_raise_sliceb(%s, %s); %s } ", i, j, i, j, fail(""))
+		f.b.WriteString(b + fmt.Sprintf("%s(%s, %s, %s); }\n", f.deleteFn(t), p, i, j))
+		return
+	}
+	// s[:i], then s[i:]
+	check := func(cleanup string) string {
+		return head(cleanup) + fmt.Sprintf("if (__builtin_expect(%s > %s->len, 0)) { gbc_raise_sliceb(%s, %s->len); %s } ", i, p, i, p, fail(cleanup))
+	}
+	if s.Spread {
+		src := f.newTmp()
+		b += fmt.Sprintf("__auto_type %s = %s; ", src, f.operand(s.Elems[1]))
+		b += check("")
+		f.b.WriteString(b + fmt.Sprintf("%s(%s, %s, (const void *)%s.ptr, %s.len); }\n", f.insertFn(t), p, i, src, src))
+		return
+	}
+	vals := s.Elems[1:]
+	if len(vals) == 0 {
+		f.b.WriteString(b + check("") + "}\n")
+		return
+	}
+	v := f.newTmp()
+	var ops []string
+	for _, e := range vals {
+		ops = append(ops, f.operand(e))
+	}
+	b += fmt.Sprintf("%s %s[%d] = { %s }; ", et, v, len(vals), strings.Join(ops, ", "))
+	cleanup := ""
+	if types.NeedsDrop(elemT) {
+		cleanup = fmt.Sprintf("for (int _k = 0; _k < %d; _k++) %s(&%s[_k]); ", len(vals), f.dropFn(elemT), v)
+	}
+	b += check(cleanup)
+	f.b.WriteString(b + fmt.Sprintf("%s(%s, %s, (const void *)%s, %d); }\n", f.insertFn(t), p, i, v, len(vals)))
+}
+
+// deleteFn returns slices.Delete's in-place update for slices of type
+// st, its bounds already checked: the elements [i, j) are destroyed,
+// the tail moved down and the vacated slots zeroed.
+func (g *gen) deleteFn(st *types.Type) string {
+	name := "gbc_sdelete_" + g.id(st)
+	elem := types.Under(st).Elem
+	ct, et := g.ctype(st), g.ctype(elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s *s, int64_t i, int64_t j) {\n\tif (j <= i) return;\n", name, ct)
+		if types.NeedsDrop(elem) {
+			fmt.Fprintf(b, "\tfor (int64_t k = i; k < j; k++) %s(&s->ptr[k]);\n", g.dropFn(elem))
+		}
+		fmt.Fprintf(b, "\tif (s->len > j) memmove(s->ptr + i, s->ptr + j, (size_t)(s->len - j) * sizeof(%s));\n", et)
+		fmt.Fprintf(b, "\ts->len -= j - i;\n\tmemset(s->ptr + s->len, 0, (size_t)(j - i) * sizeof(%s));\n}\n", et)
+	})
+}
+
+// insertFn returns slices.Insert's in-place update for slices of type
+// st, its bounds already checked: room for n elements is made at i
+// (growing as append does) and the n elements at src are moved (or,
+// Copy, copied) in. src may lie in s's own buffer.
+func (g *gen) insertFn(st *types.Type) string {
+	name := "gbc_sinsert_" + g.id(st)
+	ct, et := g.ctype(st), g.ctype(types.Under(st).Elem)
+	return g.helper(name, func(b *strings.Builder) {
+		fmt.Fprintf(b, "static void %s(%s *s, int64_t i, const void *src, int64_t n) {\n", name, ct)
+		b.WriteString("\tif (n <= 0) return;\n")
+		fmt.Fprintf(b, "\tsize_t sz = (size_t)n * sizeof(%s);\n\tvoid *own = NULL;\n", et)
+		fmt.Fprintf(b, "\tif (s->ptr && (const char *)src >= (const char *)s->ptr && (const char *)src < (const char *)(s->ptr + s->cap)) { own = gbc_alloc((int64_t)sz); memcpy(own, src, sz); src = own; }\n")
+		fmt.Fprintf(b, "\tif (s->len + n > s->cap) {\n\t\tint64_t nc = s->cap ? s->cap * 2 : 4;\n\t\twhile (nc < s->len + n) nc *= 2;\n")
+		fmt.Fprintf(b, "\t\tif (nc > INT64_MAX / (int64_t)sizeof(%s)) gbc_oom();\n", et)
+		fmt.Fprintf(b, "\t\ts->ptr = (%s *)gbc_grow(s->ptr, s->cap * (int64_t)sizeof(%s), nc * (int64_t)sizeof(%s));\n\t\ts->cap = nc;\n\t}\n", et, et, et)
+		fmt.Fprintf(b, "\tif (s->len > i) memmove(s->ptr + i + n, s->ptr + i, (size_t)(s->len - i) * sizeof(%s));\n", et)
+		b.WriteString("\tmemcpy(s->ptr + i, src, sz);\n\ts->len += n;\n\tif (own) gbc_free(own);\n}\n")
+	})
 }
 
 // viewCloneFn returns a function copying a view's elements into a new

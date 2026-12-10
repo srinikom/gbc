@@ -49,6 +49,15 @@ func (c *checker) call1(e *ast.CallExpr, hint *Type) TV {
 			}
 			return c.builtin(e, "clone", hint)
 		}
+		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "slices" && inPlaceSliceFn(sel.Sel.Name) {
+			// slices.Delete and slices.Insert outside s = slices.F(s,
+			// ...) (sliceInPlace): GBC has no second slice header
+			// (0072 decision 12)
+			c.info.Uses[id] = pk
+			c.errorf(e.Pos(), diag.Type, "slices.%s changes a slice in place in GBC: use it as s = slices.%s(s, ...), with the same slice on both sides", sel.Sel.Name, sel.Sel.Name)
+			c.argsOnly(e)
+			return invalid
+		}
 		if id, pk := c.userPkg(sel.X); pk != nil && pk.Pkg != nil && pk.Pkg.Std && isGenericBuiltin(pk.Path+"."+sel.Sel.Name) {
 			c.info.Uses[id] = pk
 			return c.genericCall(e, pk.Path, sel.Sel)
