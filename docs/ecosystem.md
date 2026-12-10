@@ -340,6 +340,22 @@ changed.
 |---|---|---|---|---|
 | `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)`, `var z T` and the range copies of `T` translate (`R zeroable`, `T copyable`); `slice.go:15`/`56` goroutines writing `result[_i]` ("cannot borrow result as mutable more than once at a time": disjoint elements written from goroutines), then `slice.go:76`/`96` `GroupBy`/`PartitionBy` calling that `Map` ("func literal does not match inferred type"; not seen with a `Map` without goroutines, so tied to its `go` statement) | no plan |
 
+## M82 re-runs (image)
+
+**T1 decision 5 (a `//gbc:unsupported` library call is a translate
+error, 2026-12-10).** Full corpus run (`GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
+-count=1 -v -update-ecosystem`, on main dc369d0e): no package got worse,
+and no diagnostic names an unsupported library function. Three statuses
+improved, from main's commits since the manifest's last refresh (the
+decision can only reject more):
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `mitchellh/go-homedir` | blocked:translate | needs-hints | `homedir.go:29`: moving `homedirCache` out from behind its RLock guard (hint: `//gbc:clone`); tests: an owning closure capturing `key` (`ref[string]`) | no plan |
+| `x/mod/sumdb/tlog` | blocked:translate (tests: translate) | needs-hints (tests: nil-value) | `note.go:38`, `:90`: `fmt.Appendf` (hint: `//gbc:unsupported`); `note.go:133`, `tlog.go:90`: sub-slices assigned as owned slices (hint: `//gbc:clone`) | no plan |
+| `agnivade/levenshtein` (tests) | tests:blocked:translate | tests:needs-hints | `levenshtein_test.go:145`, `:150`: the benchmark's other implementations (`arbovm.Distance`, `dgryski.Levenshtein`) undefined (hint: `//gbc:unsupported` on `BenchmarkAll`) | no plan |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

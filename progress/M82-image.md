@@ -27,6 +27,7 @@ T1 done (2026-12-10, lane d): image, image/color, image/color/palette lowered fr
 ## Log
 - 2026-12-09: approved; design 0081 accepted, tasks written.
 - 2026-12-10 (lane d): T1 done: image/color/palette lowered; translator: I[_] from //gbc:result on interface results, sub-image rules (subimage.go), mutable assertions on owned interfaces (assertmut.go), unsupported library functions, palette/model globals copied; checker: unnamed→defined slice assignability, element-wise interface globals. TestStdDifferentialImage, run/fail/translate fixtures.
+- 2026-12-10 (lane d): corpus re-run for T1 decision 5 (unsupported library calls a translate error): no corpus change from it (no package worse, no diagnostic names an unsupported library function); three statuses improved from earlier main commits (go-homedir, sumdb/tlog, levenshtein tests), manifest refreshed, docs/ecosystem.md 'M82 re-runs'. Decision 5 kept.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
