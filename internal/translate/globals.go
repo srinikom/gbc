@@ -307,9 +307,11 @@ func (t *translator) inFuncLit(n ast.Node, fd *ast.FuncDecl) bool {
 }
 
 // reaches reports whether n refers to a variable of in, directly or
-// through the bodies of the package's functions it refers to.
+// through the bodies of the package's functions it refers to. A
+// function declared without a body (an assembly stub, a //go:linkname
+// declaration) reaches nothing.
 func (t *translator) reaches(n ast.Node, in map[*types.Var]bool, seen map[*types.Func]bool) bool {
-	if n == nil {
+	if b, ok := n.(*ast.BlockStmt); n == nil || ok && b == nil {
 		return false
 	}
 	found := false
