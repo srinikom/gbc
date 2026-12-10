@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T16 done 2026-12-10 (lane a). T16: errors.As forwarders become generic (asforward.go). Next: T17 (runtime.Caller), T18, T19, T21-T24, then T20 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T17 done 2026-12-10 (lane a). T17: runtime.Caller(0)/FuncForPC from a call-site table (callers.go, stdlib runtime/caller.go). Next: T18 (go-diff in-place delete/insert/truncate; needs new GBC slice operations for owning elements, no slices.Delete/Insert in GBC's slices), T19, T21-T24, then T20 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -74,6 +74,8 @@ T1-T16 done 2026-12-10 (lane a). T16: errors.As forwarders become generic (asfor
 - 2026-12-10: T15 done (lane a). types zeroable (NeedZeroable, Constraint.Zeroable, archetype zero value), translator constraints.go (zeroable and range-copy inference, package-qualified names). Fixtures run/generic_zero (gocompat), fail/generic_zero, fail/generic_zero_make, gbcsyntax/run/zeroable, gbcsyntax/fail/zeroable, zeroable_copy; translate/copyable goldens (Zero[T zeroable]). Corpus: lo/parallel unchanged (blocked:translate), next slice.go:15/56 goroutines writing result[_i] (no plan). Surprise: the first go test ./internal/translate run timed out at 60 m: a TestTranslateCorpus program (run/semaphore_locked) spun for 45 min under load average ~60; another orphaned semaphore_locked program from an earlier run had spun for 12 h (8 h CPU) and was killed; 42 repeated runs of the fixture (plain and -leakcheck) did not reproduce it. Worth a look (T5's fixture or the runtime's list/semaphore wake-up under contention).
 
 - 2026-12-10: T16 done (lane a). translator asforward.go, errwrap.go (forwarder calls, suggestion). Fixtures pkgs/run/errforward (gocompat), fail/errors_as_forward. Corpus: pkg/errors unchanged, next errors.go:127 fmt.State, go113.go:37 Unwrap (no plan).
+
+- 2026-12-10: T17 done (lane a). stdlib runtime caller.go (CallerSite table, FuncForPC, Func), translator callers.go, diverge.go. Fixtures run/runtime_caller (gocompat), run/runtime_caller_skip, TestRuntimeCallerSites. Corpus: ulid/cmd/ulid unchanged; getopt's runtime calls translate, next main.go:45 formatFunc reassigned (no plan).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

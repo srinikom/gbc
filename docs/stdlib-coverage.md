@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 119 of Go's 176 public packages (114 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2242 of 3094 (72%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2247 of 3094 (73%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 47.
 
 ## Lowered packages
@@ -106,7 +106,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `reflect` | 49 / 158 | 31% | 6 / 13 | 44 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
-| `runtime` | 4 / 51 | 8% | 0 / 12 | 0 |
+| `runtime` | 9 / 51 | 18% | 1 / 12 | 1 |
 | `runtime/debug` | 12 / 15 | 80% | 4 / 5 | 0 |
 | `runtime/metrics` | 6 / 6 | 100% | 5 / 5 | 0 |
 | `slices` | 11 / 40 | 28% | 0 / 0 | 0 |
@@ -321,7 +321,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### runtime
 
-`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Caller`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `Func.Entry`, `Func.FileLine`, `Func.Name`, `FuncForPC`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadMemStats`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
+`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadMemStats`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
 
 ### runtime/debug
 

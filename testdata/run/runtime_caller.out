@@ -1,0 +1,7 @@
+main.init.1
+main.
+main.where runtime_caller.go:40 true runtime_caller.go:40
+true
+main.(*T).M 49 main.T.V
+main.main.func1 main.main.main.func1.func2
+true

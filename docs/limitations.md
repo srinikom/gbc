@@ -740,7 +740,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   `runtime/trace`, `net/http/pprof`, `plugin`, `unique`, `weak` and
   `testing/synctest` are rejected at the import (blank imports too),
   and `runtime.SetFinalizer`, `AddCleanup` and `KeepAlive` at the
-  call. `runtime.GC` returns at once and
+  call. `runtime.Caller(skip)` reports no caller (`ok == false`, listed
+  by `-explain`) except `runtime.Caller(0)`, resolved where it is
+  written; `FuncForPC` knows only such pcs, `Func.FileLine` and `Entry`
+  report the `Caller(0)` site, and `Callers`/`CallersFrames` are not
+  provided (M94 T17, 0072 decision 11). `runtime.GC` returns at once and
   `runtime/debug.FreeOSMemory` only calls glibc's `malloc_trim`;
   `debug.SetGCPercent` ignores its argument and returns -1 where Go
   returns the previous setting (100 by default). `runtime/debug`

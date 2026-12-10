@@ -294,8 +294,16 @@ tasks:
       - "run fixture (not gocompat, Go program in a comment): Caller(1) reports ok == false; -explain lists it"
       - "make sanitize on the run fixture"
       - "re-run oklog/ulid/v2/cmd/ulid and record its next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "no decision; 0072 'Implementation (M94 T17)'. stdlib/gosrc/runtime/caller.go (lowered to stdlib/_src/runtime/caller.go): Caller (no caller), GBC-only CallerSite registering the site in a mutex-guarded table (pc = index + 1), FuncForPC, Func.Name/FileLine/Entry; translator callers.go: runtime.Caller(0) becomes runtime.CallerSite(Go's function name, absolute file, line), other skips listed in Divergences (-explain); docs 0014, limitations.md, docs/stdlib-coverage.md (go run ./scripts/stdcov)"
+      - "run fixture testdata/run/runtime_caller.go (gocompat): getopt's init computing thisPackage ('main.') from Caller(0) and FuncForPC(pc).Name(), a second init (main.init.1), file and line of a Caller(0) site and Func.FileLine, the same pc for one site, (*T).M and T.V, a closure and a closure inside it (Go 1.26's main.main.func1, main.main.main.func1.func2), FuncForPC(0) == nil; output equal to go run"
+      - "run fixture testdata/run/runtime_caller_skip.go (not gocompat, the equivalent Go program in a comment): Caller(1) and getopt's calledFrom loop report ok == false; gbc build -explain lists both calls ('runtime.Caller(1) reports no caller (ok == false): ...'); TestRuntimeCallerSites (internal/translate) checks the rewrite text and the divergence"
+      - "go test ./internal/driver -run 'TestRunFixtures/runtime_caller.*$|TestGoCompat/runtime_caller.*$|TestNoGCDependencies' ok; GBC_SANITIZE=1 on TestRunFixtures/runtime_caller.*$ ok (user, threads)"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_oklog_ulid_v2$' -count=1 -v: no status changed; getopt's var.go:33/37 (Caller/FuncForPC) translate; cmd/ulid next main.go:45-51 formatFunc reassigned, main.go:70 *rand.Rand as io.Reader, then ulid's and getopt's own errors (no plan); docs/ecosystem.md 'M94 re-runs' T17"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/translate ok (1556 s under load), ./stdlib/lower ok (259 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T18
     description: "0072 decision 12 (go-diff): first the human's soundness decision (A keep rejecting, B in-place delete/insert/truncate of an owned slice with owning elements, C copy; recommended B). If B: s = append(s[:i], s[j:]...) with j >= i evident is a delete dropping [i, j); s = append(s[:i], append([]T{v...}, s[i:]...)...) an insert moving v in; s = s[:hi] and return s[:hi] with hi <= len on owning elements a truncation dropping the tail; Go's bounds messages"
     deps: []

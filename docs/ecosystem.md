@@ -234,6 +234,14 @@ Re-run of pkg/errors (same command, `-run
 |---|---|---|---|---|
 | `pkg/errors` | blocked:translate | unchanged | `go113.go:31` `As` translates (a generic forwarder); `errors.go:127`+ `fmt.State` in its `Format` methods (`fmt.Formatter`, 0070 unresolved), `go113.go:37` `Unwrap` returning `stderrors.Unwrap(err)` (a borrow) as an owned `error` | no plan |
 
+**T17, `runtime.Caller` and `runtime.FuncForPC` (0072 decision 11,
+2026-12-10).** Re-run of oklog/ulid (same command, `-run
+'TestEcosystem$/modules/github.com_oklog_ulid_v2$'`): no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `oklog/ulid/v2/cmd/ulid` | blocked:translate | unchanged | getopt's `var.go:33`/`37` `runtime.Caller(0)`/`FuncForPC` translate; `main.go:45`-`51` `formatFunc` reassigned, `main.go:70` `*rand.Rand` as `io.Reader`, ulid's own errors (`ulid.go:110`+), getopt's `bool.go:34` `&p` as `any`, `enum.go:16` `sync.Mutex`, `generic.go:57` (no plan) | no plan |
+
 **T7, `sync.Map` (0072 decision 5 (B), 2026-12-10).** Re-run of
 x/sync and x/mod (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test
 ./internal/gosrc -run

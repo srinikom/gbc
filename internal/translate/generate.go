@@ -50,6 +50,7 @@ func (t *translator) generate() []*rendered {
 		t.genListHandles(f)
 		t.genRingValues(f)
 		t.genErrWrap(f)
+		t.genCallers(f)
 		t.genCmdStreams(f)
 		t.genCopyStrings(f)
 		t.genLentParams(f)

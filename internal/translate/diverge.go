@@ -47,6 +47,10 @@ func (t *translator) divergences() []Diag {
 	for pos, msg := range t.oncePeeks {
 		mc = append(mc, Diag{Pos: t.fset.Position(pos), Msg: msg})
 	}
+	// runtime.Caller(n != 0) (0072 decision 11, callers.go)
+	for pos, msg := range t.callerSkips {
+		mc = append(mc, Diag{Pos: t.fset.Position(pos), Msg: msg})
+	}
 	if len(mc) > 0 {
 		out = append(out, mc...)
 		sort.SliceStable(out, func(i, j int) bool { return lessPos(out[i].Pos, out[j].Pos) })

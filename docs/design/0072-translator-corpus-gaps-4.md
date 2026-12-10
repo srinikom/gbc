@@ -1049,6 +1049,23 @@ allows it), so getopt's `init` takes its `!ok` path for callers.
 **Compatibility:** class 2 (listed by `-explain`): `Caller(n)` with
 `n > 0` reports no caller; `Callers` and stack traces stay unsupported.
 
+**Implementation (M94 T17).** No decision. `runtime.Caller(0)` with a
+constant 0 becomes `runtime.CallerSite(name, file, line)` (callers.go;
+a GBC-only function of package runtime, stdlib/gosrc/runtime/caller.go)
+with Go's function name (`path/pkg.F`, `main.F` in package main,
+`pkg.(*T).M`, `pkg.T.M`, `pkg.init.N`, closures `pkg.F.funcN` numbered
+in source order over the declaration and `pkg.<enclosing closure's
+name>.funcN` inside another closure, Go 1.26's names), the file's
+absolute path and the line. `CallerSite` registers the site in a table
+behind a mutex; the pc is its index plus one, the same for every call
+of one site. `FuncForPC` reads the table (nil for 0 or an unknown pc);
+`FileLine` and `Entry` report the `Caller(0)` site (GBC knows no other
+pc of a function). Any other `Caller(skip)` stays `runtime.Caller`,
+which returns `0, "", 0, false`, and is listed by `gbc build -explain`
+("reports no caller ..."). Not provided: `Callers`, `CallersFrames`,
+`Stack`; names of generic functions and of closures in package-level
+initializers may differ from Go's.
+
 ### 12. go-diff: changing a slice through a window of itself
 
 Reaches: sergi/go-diff/diffmatchpatch (`diff.go:852`, `1050`,

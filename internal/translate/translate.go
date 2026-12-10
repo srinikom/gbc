@@ -356,6 +356,7 @@ type translator struct {
 	copyableTP          map[*types.TypeName]bool     // type parameters constrained with copyable (constraints.go)
 	zeroableTP          map[*types.TypeName]bool     // type parameters constrained with zeroable (constraints.go, 0072 decision 9)
 	asForwarders        map[*types.Func]*asForwarder // errors.As forwarders (asforward.go, 0072 decision 10)
+	callerSkips         map[token.Pos]string         // runtime.Caller(n != 0) calls, for -explain (callers.go)
 	anyTP               map[*types.TypeName]bool     // type parameters pinned any by //gbc:any (constraints.go)
 	funcAliases         map[*types.Var]*funcAlias    // package-level aliases of named functions (funcaliases.go)
 	heapLocals          map[*types.Var]bool          // locals whose address is returned: boxes (heaplocals.go)
