@@ -1,0 +1,7 @@
+X25519 public key 32 bytes, secret 32 bytes, agree: true
+X25519 round trip: true true true
+P-256 public key 65 bytes, secret 32 bytes, agree: true
+P-256 round trip: true true true
+mismatched: crypto/ecdh: private key and public key curves do not match
+low order: true crypto/ecdh: bad X25519 remote ECDH input: low order point
+names: X25519 P-256 P-384 P-521 X25519 X25519

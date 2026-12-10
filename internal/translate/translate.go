@@ -1024,6 +1024,8 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			msg, fix = msg+"; "+h, f
 		} else if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; Go pointers into a value's storage cannot outlive a borrow in GBC ("+h+")", f
+		} else if h := t.libBorrowHint(pos); h != "" {
+			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (" + h + ")"
 		} else {
 			msg += "; Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)"
 		}

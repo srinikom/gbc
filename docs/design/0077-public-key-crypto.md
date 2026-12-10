@@ -516,3 +516,72 @@ GBC always uses the pure-Go P-256):
   a square root), a short scalar, `P256OrdInverse`; 589 lines, 0
   differences). Performance (informational, docs/performance.md): 3.4-7.6×
   Go's pure-Go code.
+
+**T4 (ECDH; 2026-12-10).** `crypto/internal/fips140/ecdh` and
+`crypto/ecdh` lowered from Go 1.26.2:
+
+* *Curves (decision 7).* `X25519()` returns `x25519Curve{}` and the
+  NIST curves `nistCurve{id}`, Copy values implementing `Curve` with
+  value receivers; `nistCurve`'s methods switch on the id where Go's
+  singletons hold closures. GBC compares interface values only with
+  nil, so `Curve` gains an unexported `curveID()` method and the
+  package compares curves with it (`sameCurve`; Go: `k.curve ==
+  remote.curve`); `Curve()` rebuilds the value from the id
+  (`curveByID`: an interface value is not cloned). User code cannot
+  write `key.Curve() == ecdh.P256()` (the translator's interface
+  comparison error); comparing `String()`s works.
+* *Keys.* `PrivateKey.PublicKey()` is `//gbc:result borrows(k)`. Being
+  the pointer result of an exported method, the borrow is *mutable*
+  (the translator's rule for exported pointer results, `resultWritten`),
+  not the shared borrow decision 7 describes: while the public key is
+  held the private key cannot be used otherwise, so
+  `k.ECDH(k.PublicKey())` and `k.Equal(x)` in the same call as
+  `k.PublicKey()` are rejected (fail fixture `crypto_ecdh_self_agree`);
+  `alice.ECDH(bob.PublicKey())` and `k.PublicKey().Bytes()` work. A GBC
+  twin returning `ref[PublicKey]` was tried and refused (a `gbc` twin
+  must lower to the Go function's modes). Default taken under the
+  human's delegation of 2026-12-10 (pending review); a directive for a
+  shared pointer result is a decision needed (Progress).
+  `*PrivateKey` therefore does not implement `KeyExchanger` (an
+  interface method's result cannot borrow its receiver): Go's `var _
+  KeyExchanger = (*PrivateKey)(nil)` is dropped. `Public()` returns a
+  new `*PublicKey` equal to `PublicKey()` (an owned `crypto.PublicKey`
+  cannot hold a borrow; Go returns the same pointer). `Bytes()` returns
+  new slices (Go: outlined arrays). `PublicKey` keeps only the curve and
+  the bytes: the NIST shared secret decodes the remote key again (Go
+  keeps the FIPS key decoded by `NewPublicKey`).
+* *rand.* `GenerateKey` (interface and implementations) takes `rand`
+  borrowed (`//gbc:param rand=ref`, decision 6) and reads
+  `crypto/internal/rand.Reader`, as Go 1.26 does without GODEBUG
+  `cryptocustomrand=1` (GBC has no GODEBUG). `NewPrivateKey` and
+  `NewPublicKey` take their key as a view.
+* *FIPS layer.* `Curve[P]` keeps its type parameter only to name the
+  point type: GBC's generics do not see the `nistec` methods through
+  `Point[P]` (their receivers and results are borrows), so
+  `NewPrivateKey`, `NewPublicKey` and `ECDH` switch on the curve ID and
+  call the concrete points (`scalarBaseMult`, `checkPoint`, `sharedX`);
+  `crypto/ecdh` instantiates them explicitly (`ecdh.ECDH[*nistec.P256Point]`:
+  GBC does not infer `P` from the curve's box). `N` is a copy of the
+  order (a global cannot be moved); `GenerateKey` reads `rand` with
+  `io.ReadFull` (Go's `drbg.ReadWithReader` reads the DRBG for its
+  default reader, which is what callers pass); no self-test, PCT or
+  service indicator. `PrivateKey.Bytes`, `PublicKey.Bytes` and
+  `PrivateKey.PublicKey` are `//gbc:result borrows(...)`.
+* *nistec fix.* `P256Point.SetBytes` returns Go's assembly P-256 error
+  for a coordinate not below p ("invalid P256 element encoding", as on
+  amd64 and arm64), where T3 returned the pure-Go fiat error; found by
+  `TestStdDifferentialECDH` against Go on amd64.
+* *Diagnostics.* A `PublicKey()` result kept past its key gets the
+  advice "keep PublicKey().Bytes(), or NewPublicKey of them, instead"
+  (`libBorrowAdvice` in internal/translate/suggest.go).
+* *Translator.* `stdBoxed` += the FIPS `Curve`, `PrivateKey`,
+  `PublicKey` and `crypto/ecdh`'s `PrivateKey`, `PublicKey`.
+* Tests: `TestStdDifferentialECDH` (Go's NIST CAVS 14.1 and RFC 7748
+  vectors with public keys and shared secrets, RFC 7748's iterated
+  X25519 at 1 and 1000 rounds, Go's invalid private and public keys per
+  curve, X25519's identity and low-order points, mismatched curves,
+  six pseudo-random key pairs per curve with both shared secrets,
+  `Bytes` round trips, `Equal`, `Public`, `Curve`/`String`,
+  `GenerateKey` agreement; output equal to Go's); run fixture
+  `crypto_ecdh` (gocompat); fail fixtures `crypto_ecdh_public_kept`,
+  `crypto_ecdh_self_agree`.

@@ -695,6 +695,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   checked by `TestConstantTimeNoBranches`; jumps to the cold panic
   paths (nil boxes, bounds) are allowed there, the rest of the point
   arithmetic is not checked.
+  ECDH (M76 T4): `crypto/ecdh`'s curves are values (Go: pointers to
+  singletons) and cannot be compared with `==` in GBC (interface
+  values compare only with nil): compare `c.String()`s.
+  `PrivateKey.PublicKey()` returns a mutable borrow of the private key:
+  a public key kept past its private key is rejected (keep
+  `PublicKey().Bytes()`), and the private key cannot be used otherwise
+  while the borrow lives (`k.ECDH(k.PublicKey())` is rejected; Go
+  accepts it). `*PrivateKey` does not implement `KeyExchanger`;
+  `Public()` returns a new `*PublicKey` (Go: the same pointer as
+  `PublicKey()`). `GenerateKey` always reads the internal random source
+  (Go 1.26's default; `GODEBUG=cryptocustomrand=1` cannot be set). The
+  NIST curves' `ECDH` decodes the peer's public key again (Go keeps it
+  decoded). No BoringCrypto, no FIPS 140-only mode.
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

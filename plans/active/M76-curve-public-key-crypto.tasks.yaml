@@ -66,8 +66,16 @@ tasks:
       - "gocompat run fixture: X25519 and P-256 key agreement between two parties, keys round-tripped through Bytes; output equal to go run"
       - "fail fixture: keeping priv.PublicKey() after priv is dropped, with the borrow message and the advice to use Bytes"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: stdlib/gosrc/crypto/internal/fips140/ecdh and crypto/ecdh from Go 1.26.2 (edits marked GBC (M76)): curves as Copy values (x25519Curve{}, nistCurve{id}) compared through an unexported curveID (GBC compares interfaces only with nil), PrivateKey.PublicKey //gbc:result borrows(k) (a mutable borrow: exported pointer results are mut; default under the delegation, decision needed recorded), Public a copy, Bytes new slices, GenerateKey reads crypto/internal/rand.Reader with rand pinned ref, FIPS generic functions switching on the curve ID; stdBoxed += 5 types; listed in docs/limitations.md and 0077 'Implementation notes' T4; go test ./stdlib/lower: ok (130 s)"
+      - "TestStdDifferentialECDH (internal/driver/stdlib_godiff_curves_test.go): Go's NIST CAVS 14.1 (P-256/384/521) and RFC 7748 6.1 vectors (public keys and shared secrets), RFC 7748 5.2 iterated X25519 (1 and 1000 rounds: 422c8e7a..., 684cf59b...), Go's invalid private/public keys per curve, X25519 identity and low-order points, mismatched curves, 6 pseudo-random key pairs per curve with both shared secrets, Bytes round trips, Equal, Public, Curve/String, GenerateKey agreement: PASS (output equal to Go's, 175 lines); found and fixed P256Point.SetBytes's coordinate error text (Go amd64's 'invalid P256 element encoding'); TestStdDifferentialNistec re-run PASS"
+      - "run fixture testdata/run/crypto_ecdh.go (gocompat): X25519 and P-256 between two parties, public keys through Bytes/NewPublicKey, private key round trip, mismatched curve, low-order point, names: TestRunFixtures/crypto_ecdh and TestGoCompat/crypto_ecdh PASS"
+      - "fail fixtures: testdata/fail/crypto_ecdh_public_kept.go (PublicKey() returned and stored in a struct past its key: '... ecdh.PrivateKey.PublicKey returns a borrow of the private key: keep PublicKey().Bytes(), or NewPublicKey of them, instead', translator hint libBorrowAdvice) and crypto_ecdh_self_agree.go (k.ECDH(k.PublicKey()): 'cannot borrow *priv as shared because it is also borrowed as mutable'): TestFailFixtures/crypto_ecdh_* PASS"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialECDH$|TestRunFixtures/crypto_ecdh|TestGoCompat/crypto_ecdh': ok (141 s)"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok; go test ./internal/translate ok (405 s); go test ./internal/driver -run 'TestStdDifferential(Edwards25519|Ed25519|MLKEM|Nistec|ECDH)$|TestConstantTimeNoBranches$|TestGoCompat/crypto_|TestRunFixtures/crypto_|TestFailFixtures/crypto_' ok (185 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "ML-KEM: crypto/internal/fips140/mlkem, crypto/mlkem (768 and 1024: GenerateKey, NewDecapsulationKey, Encapsulate, Decapsulate, Bytes) and crypto/mlkem/mlkemtest; the constant-time check for fieldReduceOnce and compress"
     deps: []

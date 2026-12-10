@@ -58,6 +58,13 @@ const p256ElementLength = 32
 const p256UncompressedLength = 1 + 2*p256ElementLength
 const p256CompressedLength = 1 + p256ElementLength
 
+// errP256Element is the error of an encoded coordinate that is not
+// below p. GBC (M76): the message of Go's assembly P-256 (p256_asm.go,
+// amd64 and arm64), where pure-Go builds return fiat's "invalid
+// P256Element encoding"; GBC runs the pure-Go code everywhere but keeps
+// the errors Go gives on the platforms it targets.
+var errP256Element = errors.New("invalid P256 element encoding")
+
 // SetBytes sets p to the compressed, uncompressed, or infinity value encoded in
 // b, as specified in SEC 1, Version 2.0, Section 2.3.4. If the point is not on
 // the curve, it returns nil and an error, and the receiver is unchanged.
@@ -78,10 +85,10 @@ func (p *P256Point) SetBytes(b []byte) (*P256Point, error) {
 	case len(b) == p256UncompressedLength && b[0] == 4:
 		x, y := new(fiat.P256Element), new(fiat.P256Element)
 		if _, err := x.SetBytes(b[1 : 1+p256ElementLength]); err != nil {
-			return p, err
+			return p, errP256Element
 		}
 		if _, err := y.SetBytes(b[1+p256ElementLength:]); err != nil {
-			return p, err
+			return p, errP256Element
 		}
 		if err := p256CheckOnCurve(x, y); err != nil {
 			return p, err
@@ -95,7 +102,7 @@ func (p *P256Point) SetBytes(b []byte) (*P256Point, error) {
 	case len(b) == p256CompressedLength && (b[0] == 2 || b[0] == 3):
 		x := new(fiat.P256Element)
 		if _, err := x.SetBytes(b[1:]); err != nil {
-			return p, err
+			return p, errP256Element
 		}
 
 		// y² = x³ - 3x + b

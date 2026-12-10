@@ -61,6 +61,43 @@ func (t *translator) sharedType(ty types.Type) *types.TypeName {
 	return nil
 }
 
+// libBorrowAdvice: library methods whose results borrow their receiver,
+// with what to keep instead when such a result must outlive it.
+var libBorrowAdvice = map[string]string{
+	// M76 T4 (0077 decision 7)
+	"crypto/ecdh.PrivateKey.PublicKey": "ecdh.PrivateKey.PublicKey returns a borrow of the private key: keep PublicKey().Bytes(), or NewPublicKey of them, instead",
+}
+
+// libBorrowHint is the advice of libBorrowAdvice for the library method
+// called at pos.
+func (t *translator) libBorrowHint(pos token.Pos) string {
+	fi := t.fileIndex(pos)
+	if fi < 0 {
+		return ""
+	}
+	out := ""
+	ast.Inspect(t.files[fi], func(n ast.Node) bool {
+		if out != "" || n == nil || n.Pos() > pos || n.End() <= pos {
+			return false
+		}
+		if c, ok := n.(*ast.CallExpr); ok && c.Pos() == pos {
+			if fn := t.calleeFunc(c); fn != nil && fn.Pkg() != nil {
+				if recv := fn.Type().(*types.Signature).Recv(); recv != nil {
+					rt := recv.Type()
+					if p, ok := rt.(*types.Pointer); ok {
+						rt = p.Elem()
+					}
+					if nt, ok := rt.(*types.Named); ok {
+						out = libBorrowAdvice[fn.Pkg().Path()+"."+nt.Obj().Name()+"."+fn.Name()]
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
 // resultBorrowsHint suggests //gbc:result borrows(x) for a return
 // statement at pos whose result points into parameter or receiver x.
 func (t *translator) resultBorrowsHint(pos token.Pos) (string, Fix) {

@@ -394,6 +394,12 @@ var stdBoxed = map[string]bool{
 	"crypto/internal/fips140/nistec.P256Point":        true,
 	"crypto/internal/fips140/nistec.P384Point":        true,
 	"crypto/internal/fips140/nistec.P521Point":        true,
+	// M76 T4: the ECDH curves and keys
+	"crypto/internal/fips140/ecdh.Curve":      true,
+	"crypto/internal/fips140/ecdh.PrivateKey": true,
+	"crypto/internal/fips140/ecdh.PublicKey":  true,
+	"crypto/ecdh.PrivateKey":                  true,
+	"crypto/ecdh.PublicKey":                   true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.
