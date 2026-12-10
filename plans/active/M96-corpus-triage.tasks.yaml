@@ -27,4 +27,13 @@ tasks:
       - "one repro per cause with no owning plan"
       - "missing stdlib functions listed with the packages that reach them"
       - "plan change requests for M94 and M97 recorded in progress/M96-corpus-triage.md"
-    status: todo
+    status: done
+    owner: "agent (implementation session)"
+    since: "2026-12-09"
+    evidence:
+      - "progress/M96-corpus-triage.md 'T2 findings' B1-B7: one repro per borrowing-struct shape, each naming the corpus packages it blocks (B1 blackfriday, go-md2man; B2 go-md2man x2, blackfriday; B3 yaml.v3, modfile Comments; B4 x/mod modfile, zip; B5 btree; B6 x/mod/sumdb/storage; B7 shlex, from M93)"
+      - "N1-N7: one repro per cause with no owning plan (errors.As with an interface{} target; owned-or-re-slice variable; type alias; uintptr and interfaces in unions; make([]T, n) of a type parameter; sync.Map; runtime.Caller/FuncForPC)"
+      - "every repro extracted from the progress file and checked: go run prints the output in its comments, and gbc check (go build ./cmd/gbc at b11a3d21) reports the quoted error (14 of 14)"
+      - "'Missing standard-library members the corpus reaches' table: sync.Once, sync.Map, flag.Usage, io.LimitReader, os.DirFS, *os.File as io.ReadCloser, net/http HandlerFunc/FileSystem/FileServer, runtime.Caller/FuncForPC, packages database/sql/driver, crypto/ed25519, testing/quick, each with the packages that reach it and an owner"
+      - "Plan change requests in progress/M96-corpus-triage.md: M94 re-scope (task list ordered by packages unblocked), M97 re-scope (shapes B1-B7, add sumdb/storage), causes needing a new plan, and a harness maintenance fix (ecoFixRe and 'mark ... //gbc:')"
+      - "no code change; make roadmap then go run ./scripts/genroadmap -check ok; make fmt-check ok"
