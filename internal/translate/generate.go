@@ -325,6 +325,7 @@ var stdBoxed = map[string]bool{
 	"net.UnixAddr":             true, // ResolveUnixAddr
 	"net.IPAddr":               true, // ResolveIPAddr
 	"net.IPNet":                true, // ParseCIDR
+	"runtime.Func":             true, // FuncForPC (M94 T17)
 	"net/url.URL":              true, // Parse, ParseRequestURI
 	"net/url.Userinfo":         true, // User, UserPassword
 	"net/http.Request":         true, // NewRequest; handlers borrow it

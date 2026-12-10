@@ -459,7 +459,7 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   declared without a value must be assigned on every path before its
   first use, else it is rejected, "x may be nil here"; a library type
   whose methods accept a nil receiver, `ref[T, nil]`, stays a box `*T`
-  that can be nil, as `*net.UDPAddr`, `*net.IPNet`, `*big.Int`;
+  that can be nil, as `*net.UDPAddr`, `*net.IPNet`, `*big.Int`, `*runtime.Func`;
   `TestNilableStdTypesBoxed`; fix 2026-12-10); `defer f.Close()` of an `*os.File` is dropped
   when `f` is an owning local of the function the defer is in (files
   close on destruction); on a parameter, which only borrows the caller's
