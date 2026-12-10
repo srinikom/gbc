@@ -426,6 +426,9 @@ func compileFlags(c *codegen.Output, opts BuildOptions) (string, []string) {
 	if opts.PanicAbort {
 		flags = append([]string{"-DGBC_PANIC_ABORT"}, flags...)
 	}
+	if codegen.StackCheckProto {
+		flags = append([]string{"-DGBC_STACKCHECK_PROTO"}, flags...) // M62 T2 prototype
+	}
 	if strings.Contains(c.C, "#define GBC_THREADS") {
 		flags = append(flags, "-pthread")
 		if opts.Sched == "threads" {

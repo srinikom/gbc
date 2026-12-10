@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"gbc/internal/codegen"
 	"gbc/internal/driver"
 	"gbc/internal/translate"
 )
@@ -605,5 +606,35 @@ func TestSchedMapCountCap(t *testing.T) {
 	const oom = "fatal error: runtime: cannot allocate a goroutine stack (out of memory)\n"
 	if _, stderr, code := run("ulimit -v 4194304", []string{"GBC_STACK=64M"}, "100"); code != 2 || stderr != oom {
 		t.Errorf("100 goroutines of 64 MiB under ulimit -v: exit %d, stderr %q; want exit 2 and %q", code, stderr, oom)
+	}
+}
+
+// TestStackCheckProto: the M62 T2 prototype prologue check
+// (docs/design/0086 decision 3 (a), measurement only) is emitted only
+// with codegen.StackCheckProto (GBC_STACKCHECK_PROTO=1 at build time) and
+// then reports a goroutine stack overflow before the guard is reached:
+// same fatal error, exit status 2. Default builds contain no check.
+func TestStackCheckProto(t *testing.T) {
+	opts := driver.BuildOptions{Sched: "user"}
+	if !opts.UserSched() || os.Getenv("GBC_SANITIZE") != "" {
+		t.Skip("the prototype check is for the user scheduler without sanitizers")
+	}
+	path := filepath.Join(repoRoot(t), "testdata", "run", "sched_overflow.go")
+	if res := compileFixture([]string{path}, "", false); !res.OK() || strings.Contains(res.Out.C, "GBC_SCHK();") {
+		t.Fatalf("default build: ok %v, contains GBC_SCHK(): %v", res.OK(), res.OK() && strings.Contains(res.Out.C, "GBC_SCHK();"))
+	}
+	defer func(v bool) { codegen.StackCheckProto = v }(codegen.StackCheckProto)
+	codegen.StackCheckProto = true
+	if res := compileFixture([]string{path}, "", false); !res.OK() || !strings.Contains(res.Out.C, "GBC_SCHK();") {
+		t.Fatal("checked build: no GBC_SCHK() in the generated C")
+	}
+	exe := buildSched(t, "../run/sched_overflow.go", &opts)
+	var e strings.Builder
+	cmd := schedCmd(exe, opts)
+	cmd.Stderr = &e
+	err := cmd.Run()
+	const msg = "fatal error: goroutine stack overflow (stack size 256 KiB; build with -stack or set GBC_STACK)\n"
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 || e.String() != msg {
+		t.Errorf("checked build: %v, stderr %q; want exit 2 and %q", err, e.String(), msg)
 	}
 }

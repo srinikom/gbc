@@ -251,3 +251,72 @@ goroutine stack below its lowest byte goes undetected, on any path.
 * Whether a 6.12 kernel on bare metal behaves like the 6.8 reference
   machine (expected: the mprotect path is the same since well before
   6.8).
+
+## Measurements (M62 T2, 2026-12-10)
+
+**Prototype.** `GBC_STACKCHECK_PROTO=1` at build time (hidden,
+measurement only: `codegen.StackCheckProto`, `-DGBC_STACKCHECK_PROTO`)
+starts every generated function with `GBC_SCHK()`: one load of a
+thread-local limit (`%fs`-relative, set by `gbc_switch` to the stack's
+lowest byte + guard + 16 KiB), one compare with `%rsp`, one cold branch
+to the overflow report (same message and exit status as the guard).
+Runtime C functions are not checked in the prototype. Default builds
+emit no check (`TestStackCheckProto`).
+
+**Cost** (decision 4's gate; host Linux 6.8, `-release`, 2 workers and
+`GOMAXPROCS=2` under the CPU budget of 2026-12-10 with four build lanes
+on the machine, load 17-50; `tm.go` interleaving GBC, GBC with checks and
+Go, 30 runs per variant (10 for binarytrees and sorting), 3 rounds;
+change of the GBC/Go ratio, per round, median):
+
+| benchmark | change with checks | | benchmark | change |
+|---|---|---|---|---|
+| fib | −5.8 / +4.6 / +14.8%, **+4.6%** | | spawn | −2.1% |
+| binarytrees | −3.5% | | daisy | −1.6% |
+| mergesort | −0.7% (one round +22%) | | pingpong | +19.6 / +8.2 / +1.8%, **+8.2%** |
+| sorting | +18.6 / +2.3 / +14.0%, **+14.0%** | | workerpool | +0.1% |
+| closures | +3.1 / +1.0 / +2.7%, +2.7% | | mutexcount | −15.0% (+48.6% to −18%: noise) |
+| | | | atomiccount | −2.0% |
+| | | | parsum | −3.6% |
+| | | | fanin | +6.0% |
+
+**Decision 4's outcome (default taken under the human's delegation of
+2026-12-10, pending review): checks only with `gbc build -stackcheck`.**
+The call-heavy bar (3%) fails on sorting (+14%, two of three rounds
+above 14%) and fib (+4.6%), the M25 bar (5%) on pingpong (+8.2%) and
+fanin (+6.0%). The machine was noisy, but sorting's increase is
+consistent; a quieter re-measurement could only move the gate the other
+way by a later plan change. A program built without `-stackcheck` keeps
+decision 1's failure past the mapping budget.
+
+**Frame bound `H`** (`gcc -O2 -fstack-usage` with the driver's flags,
+including `-fstack-clash-protection`, over `gbc emit-c` of 276 run
+fixtures and bench programs; 5 017 distinct functions):
+
+* Runtime C: largest static frame 4 192 bytes (`gbc_std_os_sysGetwd`),
+  then 1 664 (a goroutine trampoline), 1 472 (`gbc_fmt_floatn`), 1 104
+  (`gbc_runqputslow`); every other runtime frame ≤ 880 bytes. Dynamic
+  frames without a bound: `gbc_select` (the VLA `gbc_sudog ss[n]`, 272
+  bytes plus n sudogs) and `gbc_unlock_sel` (`uint32_t *more[k]`, 80
+  plus 8k): T3 checks their size before the array, as this decision
+  says. Every other "dynamic" runtime frame is `dynamic,bounded` (stack
+  clash probes).
+* Generated code: 1 266 functions ≤ 256 bytes, 2 109 of 2 135 ≤ 8 KiB;
+  above 16 KiB: `io.Copy` and `os/exec` `copyIO` (32 KiB buffers, 33
+  KiB frames), `compress/gzip.NewReader` (48.6 KiB), a fixture's `main`
+  (102 KiB, main goroutine) and `internal/flatecore.newDeflateFast`
+  (393 KiB, larger than a 256 KiB goroutine stack itself). No generated
+  frame is dynamic without a bound.
+* **Chosen `H` (default taken under the delegation, pending review):
+  64 KiB**, ¼ of the default stack (the bound of
+  `codegen.LargeGoroutineFrames`): it covers every runtime frame and
+  every generated frame measured except two (102 and 393 KiB), both in
+  `std_compress`, which starts no goroutine (they run on the main
+  goroutine's native stack). `newDeflateFast`'s 393 KiB frame would
+  overflow a default 256 KiB goroutine stack today, guarded or not
+  (found here; outside this plan). Under checked stacks a
+  goroutine-reachable function above `H` fails the build (decision 3);
+  for `-stack` sizes other than 256 KiB, `H` is ¼ of the stack size,
+  at least 64 KiB. Decision 3 (a) can bound every frame found (no plan
+  change needed): the two runtime VLAs get explicit checks.
+

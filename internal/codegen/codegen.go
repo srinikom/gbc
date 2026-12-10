@@ -18,6 +18,7 @@ import (
 	"go/constant"
 	"go/token"
 	"math"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -1026,7 +1027,11 @@ func (g *gen) function(fn *ir.Func) {
 	if f.lineFile != "" {
 		text, reset = holdLines(text), lineReset+"\n"
 	}
-	g.fnText[orig] = fmt.Sprintf("%s {\n%s%s}\n%s\n", g.funcSig(fn), f.decl.String(), text, reset)
+	chk := ""
+	if StackCheckProto {
+		chk = "\tGBC_SCHK();\n"
+	}
+	g.fnText[orig] = fmt.Sprintf("%s {\n%s%s%s}\n%s\n", g.funcSig(fn), f.decl.String(), chk, text, reset)
 }
 
 // holdLines repeats each #line directive before every further line of
@@ -1087,6 +1092,12 @@ func resetLines(src, name string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// StackCheckProto (M62 T2, measurement only; docs/design/0086 decision
+// 3 (a)) starts every generated function with GBC_SCHK(), the prototype
+// stack-limit check: set by the driver when GBC_STACKCHECK_PROTO=1 at
+// build time, which also compiles with -DGBC_STACKCHECK_PROTO.
+var StackCheckProto = os.Getenv("GBC_STACKCHECK_PROTO") == "1"
 
 // UnitSplitBytes is the C size above which a package's unit is split
 // into parts compiled separately (docs/design/0027-build-cache.md

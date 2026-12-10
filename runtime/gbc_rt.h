@@ -2220,6 +2220,39 @@ static inline __attribute__((always_inline)) gbc_m *gbc_getm(void) {
 	return m;
 }
 
+/* M62 T2 prototype (docs/design/0086 decision 3 (a)), measurement only,
+ * built with GBC_STACKCHECK_PROTO=1 (gbc build, hidden): generated
+ * functions start with GBC_SCHK(), comparing the stack pointer with the
+ * running goroutine's limit (its stack's lowest byte plus GBC_SCHK_H),
+ * kept in a thread-local variable that gbc_switch sets. */
+#if defined(GBC_STACKCHECK_PROTO) && !defined(GBC_ASAN) && !defined(GBC_TSAN)
+#define GBC_SCHK_ON 1
+#define GBC_SCHK_H (16 * 1024)
+static GBC_TLS char *gbc_stklim_ __attribute__((used));
+__attribute__((noreturn, cold, noinline)) static void gbc_schk_fail(void) {
+	static const char msg[] = "fatal error: goroutine stack overflow (stack size ";
+	ssize_t w = write(2, msg, sizeof msg - 1);
+	char d[24];
+	int nd = 0;
+	size_t kib = gbc_getm()->curg->stksz / 1024;
+	do d[nd++] = (char)('0' + kib % 10); while ((kib /= 10) > 0);
+	char o[24];
+	for (int i = 0; i < nd; i++) o[i] = d[nd - 1 - i];
+	w = write(2, o, (size_t)nd);
+	static const char tail[] = " KiB; build with -stack or set GBC_STACK)\n";
+	w = write(2, tail, sizeof tail - 1);
+	(void)w;
+	_exit(2);
+}
+#define GBC_SCHK()                                                                  \
+	do {                                                                            \
+		char *_schk_l, *_schk_sp;                                                   \
+		__asm__ volatile("movq %%fs:gbc_stklim_@tpoff, %0" : "=r"(_schk_l));        \
+		__asm__("movq %%rsp, %0" : "=r"(_schk_sp));                                 \
+		if (__builtin_expect(_schk_sp < _schk_l, 0)) gbc_schk_fail();               \
+	} while (0)
+#endif
+
 static inline void gbc_futex_wait(uint32_t *a, uint32_t v, const struct timespec *rel) {
 	syscall(SYS_futex, a, FUTEX_WAIT_PRIVATE, v, rel, NULL, 0);
 }
@@ -2554,6 +2587,9 @@ static inline void gbc_switched(gbc_g *self) {
  * resumed, on any worker. */
 static void gbc_switch(gbc_m *m, gbc_g *from, gbc_g *to, int post, bool dead) {
 	gbc_curgs = to->st;
+#ifdef GBC_SCHK_ON
+	gbc_stklim_ = to->stk ? to->stk + GBC_GUARD + GBC_SCHK_H : NULL;
+#endif
 	__atomic_store_n(&m->curg, to == &m->g0 ? NULL : to, __ATOMIC_RELAXED);
 	m->from = from;
 	m->post = post;
@@ -4861,4 +4897,9 @@ __attribute__((noreturn, cold)) static void gbc_die(void) {
 	exit(2);
 }
 
+#endif
+
+/* M62 T2 prototype: no check without GBC_STACKCHECK_PROTO or off the user scheduler */
+#ifndef GBC_SCHK_ON
+#define GBC_SCHK() ((void)0)
 #endif
