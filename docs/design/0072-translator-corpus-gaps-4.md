@@ -483,6 +483,17 @@ so the access must name `_g.waiters`. No new semantics: the helper
 already holds the caller's guard. semaphore is `needs-hints` today; the
 fix lets it reach `ok` with the directive.
 
+**Implementation (M94 T5).** The list a lowered element access names
+(`L.Value(e)`, `L.SetValue(e, x)`, `L.Next(e)`) is inserted as text, so
+it missed the AST rewrite of guarded fields; it is now named through
+the guard when it is a receiver field its mutex guards and the access
+is in a lock region of that receiver or in a `//gbc:locked` helper
+(`_g.waiters.Value(next)`), in ordinary lock regions too. Outside a
+region the text is unchanged and GBC's error stands. With `//gbc:locked
+mu` on `notifyWaiters`, x/sync v0.25.0's semaphore checks with no
+error; the corpus status stays `needs-hints` (the run applies no
+directives).
+
 ### 5. `sync.Map`
 
 Reaches: x/sync/syncmap (with decision 6's alias); x/mod/sumdb later

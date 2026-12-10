@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T4 (0072 decision 3, gorilla/mux's self-rejected inferred `//gbc:result`) done 2026-12-09 (lane a): methods that also store or reassign their receiver are no longer receiver-returning; mux stays blocked:translate with 35 errors (first middleware.go:25, an owning `MiddlewareFunc` copied by `range`, no plan). T3 done before it (go-humanize needs-hints). Next: T5 (lane a), then the rest per the tasks file; T23/T24 after their deps.
+T3, T4, T5 done 2026-12-09 (lane a). T5 (0072 decision 4): container/list element accesses name a guarded list through the guard in lock regions and `//gbc:locked` helpers; x/sync/semaphore checks clean with `//gbc:locked mu` (corpus status stays needs-hints: the run applies no directives). T4: mux 35 errors, first middleware.go:25 (no plan). T3: go-humanize needs-hints (fmt.Sscanf). T1-T5 translator changes still need the milestone's full `make check` (batched). Next ready: T6 onward per the tasks file; T23/T24 after their deps.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -35,6 +35,8 @@ T4 (0072 decision 3, gorilla/mux's self-rejected inferred `//gbc:result`) done 2
 - 2026-12-09: T3 done (lane a). recvreturn.go `genGlobalTempRecv` (through condhoist's initializer literal, the call as a statement), globals.go `genGlobalClone`. Fixtures: run/big_globals (gocompat), fail/big_globals_{borrow,clone,write}, translate/big_globals. Corpus (full run, -update-ecosystem): go-humanize, go-humanize/english blocked:translate -> needs-hints; english's tests -> needs-hints. Next blockers: bigbytes.go:174 `fmt.Sscanf` (no plan); tests: comma_test.go:157 `value = value.Mul(value, value)`, ftoa_test.go:11 `testing/quick` (no plan).
 
 - 2026-12-09: T4 done (lane a). recvreturn.go `planRecvReturns` skips receivers that `escapesOtherwise`. Fixture translate/fail/recv_return_store. Corpus (full run): no status change; gorilla/mux 1 -> 35 package errors, first middleware.go:25 (owning `MiddlewareFunc` copied by `range`, no plan), Route.Name now "cannot use r (type mut[Route]) as type *Route" at route.go:156/158.
+
+- 2026-12-09: T5 done (lane a). listhandles.go `guardedListText`. Fixtures run/semaphore_locked (gocompat, both runtimes, sanitize + tsan), fail/semaphore_locked, translate/list_guarded. Corpus (full run): no status change; semaphore ok with the directive (gbc check on a copy); its tests: errgroup (T23), a `//gbc:param ctx=ref` pin, `wg.Add(int(n))` (no plan). The same fix covers ordinary lock regions (`e.Value` with `q.items` guarded), which failed the same way.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

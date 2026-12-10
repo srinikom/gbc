@@ -199,6 +199,19 @@ as type *Route in assignment / return statement). First error:
 (`mux.go:117`, `376`-`400`), routes stored in maps they reach (0072
 "Unresolved questions": M97 or shared handles).
 
+**T5, x/sync/semaphore's `//gbc:locked` helper (0072 decision 4,
+2026-12-09).** Full corpus run (same command): no status changed. The
+corpus run applies no directives, so `x/sync/semaphore` stays
+`needs-hints` (its two errors suggest `//gbc:locked mu` on
+`notifyWaiters`). With that directive added to a copy of x/sync v0.25.0,
+`gbc check ./semaphore` reports no error (before the fix:
+`semaphore.go:153` `s.waiters undefined`), so the package is `ok` with
+the hint. Its tests stay blocked: errgroup's `g.cancel`/`g.err` (M94
+T23 and errgroup's func field), `semaphore_bench_test.go:118` (a
+`//gbc:param ctx=ref` pin on `Acquire`), `semaphore_test.go:205`
+(`wg.Add(int(n))` not just before the go statements it counts; no
+plan).
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

@@ -1,0 +1,10 @@
+GBC decisions:
+  list_guarded.go:14: type Q struct { mu mutex[QGuarded] }
+  list_guarded.go:17: type QGuarded struct { items list.List }
+  list_guarded.go:19: func (q ref[Q]) Push(v int)
+  list_guarded.go:25: func (q ref[Q]) Front() int
+  list_guarded.go:36: func (q ref[Q]) dropFrontLocked(_g4 mut[QGuarded]) int
+  list_guarded.go:46: func (q ref[Q]) Pop() int
+  list_guarded.go:53: func main()
+
+ok: translates with no directives needed

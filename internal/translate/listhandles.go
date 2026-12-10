@@ -230,16 +230,38 @@ func (t *translator) listFor(s *listScope, x ast.Expr) string {
 	sort.Strings(ls)
 	switch {
 	case len(ls) == 1:
-		return ls[0]
+		return t.guardedListText(ls[0], x.Pos())
 	case len(ls) > 1:
 		t.errorf(x.Pos(), "%s may be an element of more than one list (%s); GBC's list elements are handles that reach their values through their list (docs/design/0067-linked-containers.md): use one list per element variable", t.srcOf(x), strings.Join(ls, ", "))
 		return ""
 	}
 	if s != nil && len(s.lists) == 1 {
-		return s.lists[0]
+		return t.guardedListText(s.lists[0], x.Pos())
 	}
 	t.errorf(x.Pos(), "cannot tell which list %s belongs to; GBC's list elements are handles that reach their values through their list (docs/design/0067-linked-containers.md): use the element in a function that also names its list (where it was made or passed to a list method, or the only list in reach)", t.srcOf(x))
 	return ""
+}
+
+// guardedListText: list l ("s.waiters") at pos, named through the
+// guard when it is a field its mutex guards and pos is in a lock region
+// of s (or in a //gbc:locked helper, whose guard is the caller's):
+// "_g.waiters" (0072 decision 4). The rewrite of guarded fields
+// (mutex.go) works on the AST; a list named in inserted text needs the
+// same name.
+func (t *translator) guardedListText(l string, pos token.Pos) string {
+	recv, field, ok := strings.Cut(l, ".")
+	if !ok || strings.Contains(field, ".") {
+		return l
+	}
+	for fv, p := range t.guardedBy {
+		if p == nil || p.kind != muField || fv == nil || !fv.IsField() || fv.Name() != field {
+			continue
+		}
+		if r := t.inRegion(p, pos); r != nil && r.recv == recv {
+			return r.guard + "." + field
+		}
+	}
+	return l
 }
 
 // genListHandles rewrites one file's uses of container/list elements.

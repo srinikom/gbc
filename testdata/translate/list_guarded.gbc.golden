@@ -1,0 +1,60 @@
+package main
+
+// container/list elements of a mutex-guarded list
+// (docs/design/0072-translator-corpus-gaps-4.md decision 4): the list a
+// lowered element access names (L.Value(e)) is the guard's field in a
+// lock region and in a //gbc:locked helper.
+
+import (
+	"container/list"
+	"fmt"
+	"sync"
+)
+
+type Q struct {
+	mu mutex[QGuarded]
+}
+
+type QGuarded struct {
+	items list.List
+}
+
+func (q ref[Q]) Push(v int) {
+	_g := q.mu.Lock()
+	_g.items.PushBack(v)
+	_g.Unlock()
+}
+
+func (q ref[Q]) Front() int {
+	_g2 := q.mu.Lock()
+	e := _g2.items.Front()
+	if e.IsNil() {
+		return -1
+	}
+	return (*_g2.items.Value(e).(int))
+}
+
+//gbc:locked mu
+func (q ref[Q]) dropFrontLocked(_g4 mut[QGuarded]) int {
+	e := _g4.items.Front()
+	if e.IsNil() {
+		return -1
+	}
+	v := (*_g4.items.Value(e).(int))
+	_g4.items.Detach(e)
+	return v
+}
+
+func (q ref[Q]) Pop() int {
+	_g3 := q.mu.Lock()
+	v := q.dropFrontLocked(mut(*_g3))
+	_g3.Unlock()
+	return v
+}
+
+func main() {
+	q := &Q{}
+	q.Push(4)
+	q.Push(5)
+	fmt.Println(q.Front(), q.Pop(), q.Pop(), q.Pop())
+}

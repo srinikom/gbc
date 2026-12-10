@@ -80,8 +80,16 @@ tasks:
       - "fail fixture: the same helper called outside a lock region keeps 0047's error"
       - "make sanitize and make tsan on the run fixture"
       - "re-run x/sync/semaphore (with //gbc:locked mu as its errors suggest) and record its status (expected ok) and any next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-09"
+    evidence:
+      - "translator (listhandles.go guardedListText): the list named in a lowered element access (L.Value(e), L.SetValue, L.Next/Prev) is the guard's field (_g.waiters) when it is a receiver field its mutex guards and the access is in a lock region of that receiver or a //gbc:locked helper; docs/design/0072 'Implementation (M94 T5)'; also testdata/translate/list_guarded (+ .gbc.golden, .report.golden: a plain lock region and a //gbc:locked helper)"
+      - "run fixture testdata/run/semaphore_locked.go (gocompat): x/sync/semaphore's Weighted with a mutex-guarded list.List of waiters and //gbc:locked mu notifyWaiters (next.Value, s.waiters.Remove(next)); Acquire/Release from 12 goroutines, TryAcquire, a waiter cancelled while queued, queued waiters woken in order; output equal to go run; go test ./internal/driver -run 'TestRunFixtures/semaphore_locked$|TestGoCompat/semaphore_locked$' -count=3 ok (user and threads runtimes); negative control: the T4 binary rejects it with 's.waiters undefined'"
+      - "fail fixture testdata/fail/semaphore_locked.go: the helper called outside a lock region keeps 0047's error ('s.notifyWaiters is //gbc:locked mu: s.mu is not locked here'); go test ./internal/driver -run 'TestFailFixtures/semaphore_locked$' ok"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/semaphore_locked$' -count=1: ok (both runtimes); GBC_SANITIZE=thread setarch -R go test (same -run): ok (both runtimes) (the commands make sanitize / make tsan run, narrowed)"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem ok, manifest unchanged (the run applies no directives: semaphore stays needs-hints); with //gbc:locked mu on notifyWaiters in a copy of x/sync v0.25.0, gbc check ./semaphore: no error (ok with the hint); tests still blocked: errgroup (T23), semaphore_bench_test.go:118 //gbc:param ctx=ref, semaphore_test.go:205 wg.Add(int(n)) (docs/ecosystem.md 'M94 re-runs' T5)"
+      - "checks (translator-only, batched per AGENTS.md): gofmt -l clean; go vet ./... ok; genroadmap -check ok; go test ./internal/translate ok (193 s, plus TestTranslateRun/Report list_guarded); full make check at the milestone's close"
   - id: T6
     description: "0072 decision 6: type aliases (resolved to their target, generic aliases included, exported aliases recorded in package summaries); uintptr as an unsigned integer type (pointer conversions stay rejected); constraint interfaces in type unions flattened to their type sets"
     deps: []
