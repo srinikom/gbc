@@ -7,7 +7,9 @@ only in `Do` or construction, zero-initialized fields readable before
 as the fallback for values that cannot be shared; 12 (B), in-place
 delete, insert and truncate idioms on a slice the function owns, for
 any element type, removed elements freed exactly once, growing past the
-length still rejected. Decided under the delegation: 9 (B), a
+length still rejected; and, for sumdb's `SetTileHeight`, (d): a write
+to a once-guarded field through an exclusive (`mut`) borrow of its owner
+is allowed before or after `Do` (see "1d" below). Decided under the delegation: 9 (B), a
 `zeroable` constraint; 10 (A), generic forwarders; 13 (A), indexes
 instead of pointers in dirhash's map; every "no decision needed" item
 as written. Plan: M94-translator-corpus-gaps-4. Builds on 0004
@@ -306,6 +308,23 @@ borrow past the statement (and an owned copy would need a clone of
 Also in T2 (errgroup's `SetLimit`): `nil` is assignable to a channel
 type (`g.sem = nil`, `(chan T)(nil)`), the nil channel that is already
 the zero value (0010).
+
+
+**1d (the human, 2026-12-09): writes through an exclusive borrow.**
+sumdb's `SetTileHeight` writes `c.tileHeight`, a field `initWork`
+(its `Do` function) also writes, from a method with an exclusive
+borrow of the `Client`. While a `mut` borrow of the owner exists no
+other reference to it does, so no `Do` can be running and no reader
+holds the field: the write cannot race. Rule: a write to a field of a
+once group through a `mut` borrow of the struct that owns the `once`
+cell is accepted whether or not `Do` has run, and stores into the cell's
+value directly (a later `Do` sees it; after `Do`, readers see it from
+their next read, as in Go). This is Rust's `OnceLock::get_mut(&mut
+self)`. Still rejected: a write through a shared borrow (where `Do`'s
+callers are), a write from a goroutine while the owner is shared, and a
+borrow of a group field held across a call that may run `Do`. Go code
+that guards the setter itself (sumdb's `didLookup` check) keeps its
+panic. Task: M94 T22.
 
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 

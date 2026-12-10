@@ -215,9 +215,19 @@ tasks:
       - "re-run x/mod/module (and x/mod/gosumcheck, which reaches it) and record each package's next blocker and owning plan in Progress and docs/ecosystem.md"
     status: todo
     evidence: []
+  - id: T22
+    description: "0072 1d (the human, 2026-12-09): a write to a once-guarded field through an exclusive (mut) borrow of its owner is accepted before or after Do and stores into the once cell's value (Rust's OnceLock::get_mut). sumdb's SetTileHeight shape."
+    deps: [T2]
+    acceptance:
+      - "a gocompat run fixture in sumdb's shape: a setter called before the first Do changes what Do sees (the default is kept when the setter is not called); a setter after Do with the program's own guard panics as in Go; output equal to go run; leak check passes"
+      - "fail fixtures, each with its message: a write to a group field through a shared borrow; a write from a goroutine while the owner is shared; a borrow of a group field held across a call that may run Do"
+      - "make sanitize and make tsan for the new run fixture"
+      - "re-run x/mod/sumdb and x/mod/gosumcheck and record each one's next blocker and owning plan in Progress and docs/ecosystem.md"
+    status: todo
+    evidence: []
   - id: T20
     description: "Close the round: full corpus re-run, docs/ecosystem.md section for M94 (before/after per package, distinct error lines), ecosystem/manifest.txt rewritten, docs/limitations.md and docs/testing.md updated for the round, full make check"
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T21]
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T21, T22]
     acceptance:
       - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem, then make ecosystem against the rewritten manifest: both ok, cited"
       - "docs/ecosystem.md: every package M94 targets with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"
