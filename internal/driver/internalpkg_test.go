@@ -60,7 +60,7 @@ func lowerProbe(dir, path string) (map[string][]byte, string) {
 	out := map[string][]byte{}
 	for name, src := range res.Files {
 		if !bytes.HasPrefix(src, []byte("//go:build")) {
-			out[filepath.Base(name)] = bytes.ReplaceAll(src, []byte(`"`+frontend.GoSrcPrefix), []byte(`"`))
+			out[filepath.Base(name)] = frontend.RespellGoSrcImports(src)
 		}
 	}
 	return out, ""
@@ -144,12 +144,23 @@ func runEnv(exe, godebug string) (stdout, stderr string, err error) {
 
 // TestInternalImportRule: user code may not import an internal library
 // package, in Go's words; a library package may when it is in the
-// tree of the internal element's parent, and not otherwise.
+// tree of the internal element's parent, and not otherwise; Go's
+// vendored packages by library packages only.
 func TestInternalImportRule(t *testing.T) {
 	for _, path := range []string{"internal/byteorder", "internal/godebug", "crypto/internal/fips140", "internal/abi", "net/http/internal/ascii"} {
 		src := "package main\n\nimport _ \"" + path + "\"\n\nfunc main() {}\n"
 		res := driver.CompileSource("main.go", []byte(src))
 		want := "main.go:3:10: error[type]: use of internal package " + path + " not allowed"
+		if got := res.Diags.String(); !strings.Contains(got, want) || strings.Count(got, "error[") != 1 {
+			t.Errorf("import %q:\n%s\nwant only %s", path, got, want)
+		}
+	}
+	// Go's vendored packages (frontend.GoSrcVendor, M76 T6) serve the
+	// library only, as Go's "use of vendored package not allowed"
+	for _, path := range []string{"vendor/golang.org/x/crypto/chacha20poly1305", "vendor/golang.org/x/crypto/internal/alias"} {
+		src := "package main\n\nimport _ \"" + path + "\"\n\nfunc main() {}\n"
+		res := driver.CompileSource("main.go", []byte(src))
+		want := "main.go:3:10: error[type]: use of vendored package " + path + " not allowed"
 		if got := res.Diags.String(); !strings.Contains(got, want) || strings.Count(got, "error[") != 1 {
 			t.Errorf("import %q:\n%s\nwant only %s", path, got, want)
 		}

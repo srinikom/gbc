@@ -427,6 +427,9 @@ var stdBoxed = map[string]bool{
 	"crypto/internal/fips140/ecdh.PublicKey":  true,
 	"crypto/ecdh.PrivateKey":                  true,
 	"crypto/ecdh.PublicKey":                   true,
+	// M76 T6: x/crypto's (Go's vendor copy) MAC and stream cipher
+	"vendor/golang.org/x/crypto/internal/poly1305.MAC": true,
+	"vendor/golang.org/x/crypto/chacha20.Cipher":       true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -103,8 +103,17 @@ tasks:
       - "gocompat run fixture: an HPKE sender/recipient round trip with Export; output equal to go run"
       - "fail fixture: Seal into its own input (0062 decision 3's message)"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: Go 1.26.2's vendored golang.org/x/crypto chacha20, internal/poly1305, chacha20poly1305 (purego files) and internal/alias (gbc twin, externs in runtime/gbc_std.h) under stdlib/gosrc/govendor/..., library paths vendor/golang.org/x/crypto/... (frontend.GoSrcStdPath/GoSrcDir/RespellGoSrcImports used by stdlib/lower, the translator's importer, the frontend loader and goDiffInternal); crypto/hpke (hpke.go, aead.go, kdf.go, kem.go, pq.go) with Copy-value KEMs/KDFs/AEADs, borrowed suite arguments, AES-GCM over crypto/cipher; every edit marked GBC (M76), listed in docs/limitations.md and design 0077 'Implementation notes' T6; 0062 decision 3: chacha20poly1305 seal/open take dst owned and return append(dst, ...); stdBoxed += poly1305.MAC, chacha20.Cipher; go test ./stdlib/lower: ok (223 s)"
+      - "TestStdDifferentialChaCha20Poly1305 (internal/driver/stdlib_godiff_hpke_test.go, goDiffInternal against Go's own vendored sources): RFC 8439 2.4.2 and 2.8.2 (mismatch panics; equal in both), round trips of every length 0-300 with dst prefixes, XChaCha20-Poly1305, tampered ciphertexts/tags/aad, wrong key, wrong key and nonce sizes, Go's panics: PASS (70 lines compared)"
+      - "TestStdDifferentialHPKE: every mode-0 vector of Go's testdata/rfc9180.json (24 triples: DHKEM P-256/P-521/X25519 x HKDF-SHA256/512 x AES-128/256-GCM, ChaCha20-Poly1305, export-only) and hpke-pq.json (ML-KEM-768/1024, MLKEM768-X25519, MLKEM768-P256, MLKEM1024-P384, SHAKE128/256; ML-KEM-512, X448 and TurboSHAKE report Go's unsupported errors) on the recipient side: key encodings, DeriveKeyPair, Open of all 90 pq ciphertexts, the explicit exports and Go's 24 accumulated-export hashes (all true); sender/recipient and single-shot round trips; wrong key, tampered, wrong aad, wrong info, short ciphertext, export length errors; unknown IDs; NewDHKEM*/NewMLKEM*/NewHybrid* constructors: output equal to Go's (808 lines), PASS. PSK modes: Go supports base mode only. Sender-side vectors need Go's testing hook (left out): the recipient's context is the sender's"
+      - "run fixture testdata/run/crypto_hpke.go (gocompat: sender/recipient with Export over four suites): TestRunFixtures/crypto_hpke (user, threads) and TestGoCompat/crypto_hpke: PASS"
+      - "fail fixture testdata/fail/crypto_hpke_inplace.go: g.Seal(msg, nonce, msg, nil) -> 'cannot move out of msg because it is borrowed' (0062 decision 3), keys used after NewDHKEMPrivateKey/NewMLKEMPrivateKey moved them; TestFailFixtures/crypto_hpke_inplace: PASS; TestInternalImportRule (vendored paths rejected from user code): PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/crypto_hpke$|TestStdDifferentialChaCha20Poly1305$|TestStdDifferentialHPKE$|TestNoGCDependencies': PASS (426 s)"
+      - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (822 s); ./scripts/stdcov: ok, docs/stdlib-coverage.md regenerated (crypto/hpke 44/44); TestRunFixtures/crypto_(ecdh|mlkem|cipher): PASS; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "testing/cryptotest (SetGlobalRandom over a mutex-guarded hook in crypto/internal/rand; the cryptotest helpers M76's packages use), fuzz targets, fixtures, docs, performance, stdcov, corpus"
     deps: [T2, T4, T6]

@@ -807,6 +807,14 @@ static inline bool gbc_std_crypto_internal_fips140_alias_InexactOverlap(gbc_sbvi
 	if (x.len == 0 || y.len == 0 || x.ptr == y.ptr) return false;
 	return gbc_std_crypto_internal_fips140_alias_AnyOverlap(x, y);
 }
+/* vendor/golang.org/x/crypto/internal/alias (M76): the same comparisons
+   for Go's vendored x/crypto (chacha20poly1305, for crypto/hpke) */
+static inline bool gbc_std_vendor_golang_u002eorg_x_crypto_internal_alias_AnyOverlap(gbc_sbview x, gbc_sbview y) {
+	return gbc_std_crypto_internal_fips140_alias_AnyOverlap(x, y);
+}
+static inline bool gbc_std_vendor_golang_u002eorg_x_crypto_internal_alias_InexactOverlap(gbc_sbview x, gbc_sbview y) {
+	return gbc_std_crypto_internal_fips140_alias_InexactOverlap(x, y);
+}
 /* crypto/internal/sysrand (M72): fills p from getrandom(2) through
    syscall(2) (no new libc symbol), retrying on EINTR and short reads;
    0, or -errno (ENOSYS on kernels before 3.17) */

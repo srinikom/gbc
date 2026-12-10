@@ -609,3 +609,80 @@ GBC always uses the pure-Go P-256):
   `GenerateKey` agreement; output equal to Go's); run fixture
   `crypto_ecdh` (gocompat); fail fixtures `crypto_ecdh_public_kept`,
   `crypto_ecdh_self_agree`.
+
+**T6 (HPKE; 2026-12-10).** Go's vendored `golang.org/x/crypto`
+(`chacha20`, `internal/poly1305`, `chacha20poly1305`, `internal/alias`)
+and `crypto/hpke` lowered from Go 1.26.2:
+
+* *Vendored packages (decision 2).* Go's tools reject a `vendor`
+  element in an import path inside the gbc module, so the sources live
+  in `stdlib/gosrc/govendor/golang.org/x/crypto/...` and import each
+  other as `gbc/stdlib/gosrc/govendor/...`; the library package is
+  Go's `vendor/golang.org/x/crypto/...` (`frontend.GoSrcStdPath` /
+  `GoSrcDir`, applied by `stdlib/lower`, the translator's library
+  importer and the frontend's library loader). Only library packages
+  may import a `vendor/` path ("use of vendored package ... not
+  allowed", as Go); a module's own `golang.org/x/crypto` stays the
+  module's. `internal/alias` is a `gbc` twin with two externs
+  (`runtime/gbc_std.h`, delegating to `crypto/internal/fips140/alias`'s).
+* *Edits (each `GBC (M76)`).* `chacha20`: no `var _ cipher.Stream`
+  (GBC's `Stream.XORKeyStream` has a shared receiver, M72; only
+  `chacha20poly1305` uses the cipher, directly);
+  `NewUnauthenticatedCipher` initialises through methods returning an
+  error (Go's helper returns its pointer argument); the XChaCha key and
+  nonce are new slices read by `setKeyNonce`, not assigned to the
+  borrowed parameters; the in-place `xorKeyStreamBlocks(s.buf, s.buf)`
+  goes through local arrays; `unaligned` is `true` (GBC's `runtime`
+  has no constant `GOARCH`). `poly1305`: `Sum` copies `Sum(nil)` into
+  `out`; `updateGeneric` takes `msg` as a view. `chacha20poly1305`:
+  `sealGeneric`/`openGeneric` take `dst` owned and return
+  `append(dst, ...)` (0062 decision 3, as `crypto/cipher`'s GCM); the
+  Poly1305 key is the key stream XORed into a zero block; the tag is
+  copied from `Sum(nil)`; `sliceForAppend` is gone. `stdBoxed` +=
+  `poly1305.MAC`, `chacha20.Cipher`.
+* *hpke: singletons (decision 7).* The KEMs, KDFs and AEADs are Copy
+  values identified by their IDs (`dhKEM{id, Nsecret, Nsk, Nenc}`,
+  `hkdfKDF{id}`, `shakeKDF{id}`, `aead{id}`, `hybridKEM{id}`,
+  `mlkemKEM{id}`); Go's function and interface fields (hash
+  constructors, curves, labels, ML-KEM constructors) are methods
+  switching on the id, and Go's pointer comparisons (`kem ==
+  dhKEMX25519`) compare ids. `DHKEM(curve)` switches on the curve's
+  name (`fmt.Sprint`): GBC compares interface values only with nil and
+  `ecdh`'s `curveID` is unexported; the set of curves is closed.
+* *hpke: ownership.* `NewSender`, `NewRecipient`, `Seal`, `Open` borrow
+  their key, KDF and AEAD (`ref`) and byte slices (`view`), so one
+  suite value serves many calls (Go keeps none of them). The
+  constructors over existing keys differ: `NewDHKEMPublicKey(pub)` and
+  `NewHybridPublicKey(pq, t)` borrow the `*ecdh.PublicKey` and hold a
+  new one with its bytes (an `ecdh.PrivateKey.PublicKey()` result is a
+  borrow of its key and cannot be stored); `NewDHKEMPrivateKey`,
+  `NewHybridPrivateKey`, `NewMLKEMPublicKey`, `NewMLKEMPrivateKey`
+  and `NewHybridPublicKey`'s `pq` take ownership of the key (Go keeps a
+  reference; a `KeyExchanger` or `Decapsulator` may hold state GBC
+  cannot copy): a key used after it is moved is rejected (fail fixture
+  `crypto_hpke_inplace`). `PrivateKey.PublicKey()` builds a new
+  `ecdh.PublicKey` from the key's bytes; `hybridPrivateKey.Bytes`
+  returns a copy of the seed (Go: the seed itself).
+* *hpke: context.* Go's `export` closure over the exporter secret and
+  the KDF is a method reading `expSecret` and `kdfID` stored in the
+  context; the base nonce and exporter secret are copies of the derived
+  secret's sub-slices; the one-stage key schedule is split into
+  `newContextOneStage`. The AES-GCM AEADs use `crypto/cipher.NewGCM`
+  over `crypto/aes` (Go: the FIPS module's `gcm.NewGCMForHPKE`, which
+  differs only in FIPS 140-3 mode). `fips140.WithoutEnforcement`
+  wrappers and the testing hooks (`testingOnlyGenerateKey`,
+  `testingOnlyEncapsulate`) are left out.
+* *Unresolved question 2 (hybrid KEMs).* Answered: nothing beyond
+  decisions 3-7 (the hybrid KEMs combine `ecdh` and `mlkem` keys and
+  SHA3; the only new points are the singletons and key constructors
+  above).
+* Tests: `TestStdDifferentialChaCha20Poly1305` (RFC 8439 2.4.2 and
+  2.8.2, round trips of every length to 300 with dst prefixes,
+  XChaCha20-Poly1305, tampering, errors and panics; against Go's own
+  vendored sources through `goDiffInternal`); `TestStdDifferentialHPKE`
+  (every mode-0 vector of Go's `rfc9180.json` and `hpke-pq.json` on the
+  recipient side, as Go's sender side needs its testing hook: key
+  encodings, `DeriveKeyPair`, `Open` of each ciphertext, the exports or
+  Go's accumulated 1000 exports; sender/recipient and single-shot round
+  trips; errors; the key constructors); run fixture `crypto_hpke`
+  (gocompat); fail fixture `crypto_hpke_inplace`.

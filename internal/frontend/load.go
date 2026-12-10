@@ -109,7 +109,7 @@ func (l *Loader) LoadProgram(paths []string) []*LoadedPackage {
 		for _, f := range files {
 			for _, s := range f.Imports {
 				if path, err := strconv.Unquote(s.Path.Value); err == nil && strings.HasPrefix(path, GoSrcPrefix) {
-					s.Path.Value = strconv.Quote(strings.TrimPrefix(path, GoSrcPrefix))
+					s.Path.Value = strconv.Quote(GoSrcStdPath(strings.TrimPrefix(path, GoSrcPrefix)))
 				}
 			}
 		}
@@ -193,6 +193,42 @@ func (l *Loader) imports(p *LoadedPackage) {
 // drops the prefix.
 const GoSrcPrefix = "gbc/stdlib/gosrc/"
 
+// GoSrcVendor is the directory of stdlib/gosrc holding the library's
+// copies of Go's vendored packages (M76: golang.org/x/crypto's
+// chacha20poly1305 for crypto/hpke). Go's tools reject a vendor
+// element in an import path inside a module, so the sources import
+// "gbc/stdlib/gosrc/govendor/golang.org/x/crypto/chacha20"; the
+// library package is Go's "vendor/golang.org/x/crypto/chacha20"
+// (no dot in the first element: never a module's own
+// golang.org/x/crypto).
+const GoSrcVendor = "govendor/"
+
+// GoSrcStdPath returns the library import path of a stdlib/gosrc
+// package directory (relative, slash-separated): "govendor/x" is
+// "vendor/x", any other path is itself.
+func GoSrcStdPath(rel string) string {
+	if r, ok := strings.CutPrefix(rel, GoSrcVendor); ok {
+		return "vendor/" + r
+	}
+	return rel
+}
+
+// RespellGoSrcImports rewrites the GoSrcPrefix import paths of lowered
+// library source to the library's own paths (GoSrcStdPath).
+func RespellGoSrcImports(src []byte) []byte {
+	out := bytes.ReplaceAll(src, []byte(`"`+GoSrcPrefix+GoSrcVendor), []byte(`"vendor/`))
+	return bytes.ReplaceAll(out, []byte(`"`+GoSrcPrefix), []byte(`"`))
+}
+
+// GoSrcDir is the inverse of GoSrcStdPath: the stdlib/gosrc directory
+// (relative, slash-separated) of library package path.
+func GoSrcDir(path string) string {
+	if r, ok := strings.CutPrefix(path, "vendor/"); ok {
+		return GoSrcVendor + r
+	}
+	return path
+}
+
 // InternalParent returns the part of import path before its last
 // "internal" element ("" for internal/byteorder, "crypto" for
 // crypto/internal/boring), and whether path has such an element.
@@ -215,6 +251,10 @@ func InternalParent(path string) (string, bool) {
 // "internal" element may be imported only by library packages in the
 // tree rooted at the element's parent, never by user code.
 func internalAllowed(importer *LoadedPackage, path string) bool {
+	if strings.HasPrefix(path, "vendor/") {
+		// Go's vendored packages (GoSrcVendor) serve the library only
+		return importer.Std
+	}
 	parent, ok := InternalParent(path)
 	if !ok {
 		return true
@@ -244,6 +284,10 @@ func (l *Loader) load(importer *LoadedPackage, path string, pos token.Pos) {
 		return
 	}
 	if !internalAllowed(importer, path) && l.stdPath(path) {
+		if strings.HasPrefix(path, "vendor/") {
+			l.Diags.Errorf(pos, diag.Type, "use of vendored package %s not allowed", path)
+			return
+		}
 		l.Diags.Errorf(pos, diag.Type, "use of internal package %s not allowed", path)
 		return
 	}

@@ -261,7 +261,7 @@ func (m *modImporter) Import(path string) (*types.Package, error) {
 	}
 	if m.lib {
 		gosrcPath := strings.HasPrefix(path, frontend.GoSrcPrefix)
-		path = strings.TrimPrefix(path, frontend.GoSrcPrefix)
+		path = frontend.GoSrcStdPath(strings.TrimPrefix(path, frontend.GoSrcPrefix))
 		p, err := m.std.Import(path)
 		if err != nil && gosrcPath && m.gosrc != "" {
 			if gp, gerr := m.importGoSrc(path); gerr == nil {
@@ -280,7 +280,7 @@ func (m *modImporter) importGoSrc(path string) (*types.Package, error) {
 	if p, ok := m.local[key]; ok {
 		return p, nil
 	}
-	dir := filepath.Join(m.gosrc, filepath.FromSlash(path))
+	dir := filepath.Join(m.gosrc, filepath.FromSlash(frontend.GoSrcDir(path)))
 	names := goFilesIn(dir)
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no Go files in %s", dir)

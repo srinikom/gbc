@@ -761,6 +761,25 @@ items: [ROADMAP.md](../ROADMAP.md).
   (Go 1.26's default; `GODEBUG=cryptocustomrand=1` cannot be set). The
   NIST curves' `ECDH` decodes the peer's public key again (Go keeps it
   decoded). No BoringCrypto, no FIPS 140-only mode.
+  HPKE (M76 T6): `crypto/hpke`'s KEMs, KDFs and AEADs are values (Go:
+  pointers to singletons; `%T` prints `hpke.aead`, not `*hpke.aead`)
+  and cannot be compared with `==`: compare `ID()`s. `NewSender`,
+  `NewRecipient`, `Seal` and `Open` borrow their arguments.
+  `NewDHKEMPrivateKey`, `NewHybridPrivateKey`, `NewMLKEMPublicKey`,
+  `NewMLKEMPrivateKey` and `NewHybridPublicKey`'s ML-KEM key take
+  ownership of the key passed (Go keeps a reference): using that key
+  afterwards is rejected. `NewDHKEMPublicKey` and `NewHybridPublicKey`'s
+  ECDH key, and `PrivateKey.PublicKey()`, hold a new `ecdh.PublicKey`
+  with the same bytes (Go shares the pointer); the hybrid private key's
+  `Bytes()` returns a copy of the seed. `DHKEM` identifies a curve by
+  its name. The AES-GCM AEADs are `crypto/cipher`'s GCM (Go: the FIPS
+  module's HPKE GCM, the same outside FIPS 140-3 mode). The vendored
+  `golang.org/x/crypto` packages behind `ChaCha20Poly1305()`
+  (`vendor/golang.org/x/crypto/chacha20poly1305`, `chacha20`,
+  `internal/poly1305`) serve the library only, as in Go: a module's own
+  `golang.org/x/crypto` is the module's; `chacha20.Cipher` does not
+  implement `cipher.Stream` there (GBC's `Stream` has a shared
+  receiver).
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

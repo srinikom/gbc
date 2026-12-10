@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"gbc/internal/driver"
+	"gbc/internal/frontend"
 )
 
 // Curve-based public-key crypto (M76, docs/design/0077-public-key-crypto.md):
@@ -70,7 +71,11 @@ func goDiffInternal(t *testing.T, name, src string, goroot []string, shims map[s
 		s = strings.ReplaceAll(s, "\t_ \"crypto/internal/fips140/check\"\n", "")
 		s = strings.ReplaceAll(s, "import _ \"crypto/internal/fips140/check\"\n", "")
 		for _, p := range goroot {
-			s = strings.ReplaceAll(s, "\""+p+"\"", "\"gbc/stdlib/gosrc/"+p+"\"")
+			s = strings.ReplaceAll(s, "\""+p+"\"", "\"gbc/stdlib/gosrc/"+frontend.GoSrcDir(p)+"\"")
+			if r, ok := strings.CutPrefix(p, "vendor/"); ok {
+				// Go's vendored packages import each other unprefixed
+				s = strings.ReplaceAll(s, "\""+r+"\"", "\"gbc/stdlib/gosrc/"+frontend.GoSrcDir(p)+"\"")
+			}
 		}
 		for p := range shims {
 			s = strings.ReplaceAll(s, "\""+p+"\"", "\"gbc/stdlib/gosrc/"+p+"\"")
@@ -88,7 +93,7 @@ func goDiffInternal(t *testing.T, name, src string, goroot []string, shims map[s
 			if err != nil {
 				t.Fatal(err)
 			}
-			write("stdlib/gosrc/"+p+"/"+f, []byte(respell(string(data))))
+			write("stdlib/gosrc/"+frontend.GoSrcDir(p)+"/"+f, []byte(respell(string(data))))
 		}
 	}
 	for p, s := range shims {

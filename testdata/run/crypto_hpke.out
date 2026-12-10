@@ -1,0 +1,52 @@
+x25519: kem 0020 kdf 0001 aead 0003, public key 32 bytes ae3bf1cd87c2d2ed...
+x25519 encapsulated key: 32 bytes
+x25519 sealed 0 21 bytes
+x25519 sealed 1 16 bytes
+x25519 sealed 2 77 bytes
+x25519 out of order: chacha20poly1305: message authentication failed
+x25519 opened 0: "hello" <nil>
+x25519 opened 1: "" <nil>
+x25519 opened 2: "a longer message that spans more than one block of the cipher" <nil>
+x25519 tampered: chacha20poly1305: message authentication failed
+x25519 export 16 16 true <nil>
+x25519 export 32 32 true <nil>
+x25519 export 100 100 true <nil>
+x25519 single shot: "one shot" <nil>
+x25519 wrong recipient: chacha20poly1305: message authentication failed
+x-wing: kem 647a kdf 0001 aead 0001, public key 1216 bytes 4f1b7939048eab14...
+x-wing encapsulated key: 1120 bytes
+x-wing sealed 0 21 bytes
+x-wing sealed 1 16 bytes
+x-wing sealed 2 77 bytes
+x-wing out of order: cipher: message authentication failed
+x-wing opened 0: "hello" <nil>
+x-wing opened 1: "" <nil>
+x-wing opened 2: "a longer message that spans more than one block of the cipher" <nil>
+x-wing tampered: cipher: message authentication failed
+x-wing export 16 16 true <nil>
+x-wing export 32 32 true <nil>
+x-wing export 100 100 true <nil>
+x-wing single shot: "one shot" <nil>
+x-wing wrong recipient: cipher: message authentication failed
+ml-kem-768: kem 0041 kdf 0010 aead 0002, public key 1184 bytes d7d08f84670d80fb...
+ml-kem-768 encapsulated key: 1088 bytes
+ml-kem-768 sealed 0 21 bytes
+ml-kem-768 sealed 1 16 bytes
+ml-kem-768 sealed 2 77 bytes
+ml-kem-768 out of order: cipher: message authentication failed
+ml-kem-768 opened 0: "hello" <nil>
+ml-kem-768 opened 1: "" <nil>
+ml-kem-768 opened 2: "a longer message that spans more than one block of the cipher" <nil>
+ml-kem-768 tampered: cipher: message authentication failed
+ml-kem-768 export 16 16 true <nil>
+ml-kem-768 export 32 32 true <nil>
+ml-kem-768 export 100 100 true <nil>
+ml-kem-768 single shot: "one shot" <nil>
+ml-kem-768 wrong recipient: cipher: message authentication failed
+p-256: kem 0010 kdf 0003 aead ffff, public key 65 bytes 04668bda4d1d64dc...
+p-256 encapsulated key: 65 bytes
+p-256 Seal: export-only instantiation
+p-256 export 16 16 true <nil>
+p-256 export 32 32 true <nil>
+p-256 export 100 100 true <nil>
+p-256 single-shot Seal: export-only instantiation
