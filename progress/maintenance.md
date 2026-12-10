@@ -284,3 +284,6 @@ retrospective (moved there from the old PROGRESS.md log).
 
 ### 2026-12-09: the corpus harness missed "mark ... //gbc:" suggestions (found by M96)
 - `ecoFixRe` (internal/gosrc/ecosystem_test.go) counted a diagnostic as directive-fixable only for "add //gbc:" or "to gbc.hints under", so `x/sync/semaphore`, whose errors both end "mark notifyWaiters //gbc:locked mu", was `blocked:translate`. The pattern now also matches "mark NAME //gbc:" and "mark the variable //gbc:" wordings. Manifest: semaphore `blocked:translate` -> `needs-hints` (corpus re-run with -update-ecosystem; no other package changed). Regression: two `TestEcoStatus` cases (the semaphore line and a "mark the variable" line; both classify as `blocked:translate` before the fix).
+
+### 2026-12-09: `make sanitize`/`make tsan` dropped `$` from RUN patterns (found by M94 T1)
+- `RUN='TestX/a$|TestY'` reached go test as `TestX/aTestY`: make expanded `$|` (an automatic variable) in `-run '$(RUN)'`, so an anchored pattern silently matched no test and the target passed having run nothing. Both targets now pass `$(value RUN)`, which keeps the pattern as typed; the default `RUN ?= TestRunFixtures` is unchanged. Regression: `make -n sanitize RUN='TestX/a$|TestY'` prints `-run 'TestX/a$|TestY'` (before: `-run 'TestX/aTestY'`); no Go test covers the Makefile.
