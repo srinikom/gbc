@@ -9,7 +9,7 @@ tasks:
       - "fail fixtures: a write of a guarded field outside Do after construction, a read not dominated by Do of a field the constructor set, a borrow of a guarded field held across Do, a Do function that calls the same Once's Do (compile-time error, Go deadlocks), a goroutine started inside the Do function; each with its message"
       - "make sanitize and make tsan on the run fixture"
       - "re-run x/mod internal/lazyregexp, x/mod/module, x/mod/sumdb and record each one's next blocker (cause, owning plan) in progress/M94 and docs/ecosystem.md"
-    status: blocked
+    status: todo
     evidence: []
   - id: T2
     description: "0072 decision 1c (only if the human chose C in T1) and the rest of the corpus's Once shapes: a read of a zero-initialized group field not dominated by Do reads the done word and yields the zero value before Do finished (errgroup's g.err after g.wg.Wait()); errgroup's nil channel value for its sem field (g.sem = nil) as a nil-able channel; sumdb's initOnce.Do(c.initWork) writing several fields"
@@ -19,7 +19,7 @@ tasks:
       - "fail fixtures: a non-dominated read of a field the constructor set, a non-dominated borrow kept past the statement"
       - "make sanitize and make tsan on the run fixture"
       - "re-run x/sync/errgroup, x/mod/sumdb and cenkalti/backoff/v4 and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: blocked
+    status: todo
     evidence: []
   - id: T3
     description: "0072 decision 2: a package-level variable initialized by a receiver-returning method on a temporary receiver ((&big.Int{}).Mul(...), new(T).M(...), chains) gets an initializer function that binds the temporary, so the global owns its box; a package-level initializer naming another read-only package-level pointer variable where an owned value is needed clones it when the clone is exact (no directive)"
@@ -67,7 +67,7 @@ tasks:
       - "fail fixtures: a value whose type the chosen rule excludes (under B a non-Sync value; under A any value owning mutable data); a borrow of a loaded value kept past a Delete (under A/C)"
       - "make sanitize and make tsan on the run fixture"
       - "re-run x/sync/syncmap and x/mod/sumdb and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: blocked
+    status: todo
     evidence: []
   - id: T8
     description: "0072 decision 8: a variable that is owned and then assigned a re-slice of itself (x = x[:hi] with plain elements: 0066's in-place resize; otherwise, or through a function result borrowing it, the variable is split into a hidden owner and a view from that assignment on, when the owner is not used afterwards except through the view and the view is not moved, returned or stored as owned)"
@@ -175,7 +175,7 @@ tasks:
       - "fail fixtures: the delete form with j < i keeps 'cannot append to a view'; a live view of the slice during the statement is a borrow error; growing an owning-element slice past its length keeps the rejection"
       - "make sanitize on the run fixture"
       - "re-run sergi/go-diff/diffmatchpatch and record its next blocker in progress/M94 and docs/ecosystem.md"
-    status: blocked
+    status: todo
     evidence: []
   - id: T19
     description: "0072 decision 13 (dirhash): first the human's decision (A index map plus borrowed open parameter, B borrowing maps (needs a soundness review), C keep rejecting; recommended A). If A: a local map[K]*T whose values are elements of one slice the function does not change while the map lives becomes a map of indexes, each read &s[index]; the open parameter of a function inside a named function type is borrowed when every function of that type in the package only calls it"

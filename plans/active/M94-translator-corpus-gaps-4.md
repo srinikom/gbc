@@ -4,7 +4,7 @@ title: Translator corpus gaps 4
 status: active
 priority: 62
 approved: 2026-12-09
-approval: delegated by the human (2026-12-09: "let's go ahead with 1-5"); soundness decisions 1b/1c, 5 and 12 of design 0072 left to the human
+approval: delegated by the human (2026-12-09: "let's go ahead with 1-5"); soundness decisions of design 0072 by the human (2026-12-09): 1 (C), 5 (B), 12 (B)
 summary: Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 ---
 

@@ -1,12 +1,16 @@
 # 0072 — Translator corpus gaps, round 4
 
-Status: accepted (delegated, 2026-12-09), except the three soundness
-decisions left to the human: 1b/1c (`sync.Once` fields), 5 (`sync.Map`
-values) and 12 (go-diff); their tasks (M94 T1's field part, T2, T7,
-T18) start only after the human decides. Decided under the delegation:
-9 (B), a `zeroable` constraint; 10 (A), generic forwarders; 13 (A),
-indexes instead of pointers in dirhash's map; every "no decision
-needed" item as written. Plan: M94-translator-corpus-gaps-4. Builds on 0004
+Status: accepted (delegated, 2026-12-09). The human decided the three
+soundness questions on 2026-12-09: 1 (C), once-guarded fields written
+only in `Do` or construction, zero-initialized fields readable before
+`Do`; 5 (B), `sync.Map` values as thread-safe shared handles (arc), (A)
+as the fallback for values that cannot be shared; 12 (B), in-place
+delete, insert and truncate idioms on a slice the function owns, for
+any element type, removed elements freed exactly once, growing past the
+length still rejected. Decided under the delegation: 9 (B), a
+`zeroable` constraint; 10 (A), generic forwarders; 13 (A), indexes
+instead of pointers in dirhash's map; every "no decision needed" item
+as written. Plan: M94-translator-corpus-gaps-4. Builds on 0004
 (closures), 0005 (interfaces), 0007 (maps), 0011 (sync), 0013
 (package-level variables), 0016 (translator), 0023 (generics), 0028
 (error wrapping), 0039 (cloneable interfaces), 0047 (held guards and
