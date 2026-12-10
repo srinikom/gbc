@@ -260,6 +260,17 @@ dependencies fail first), no longer reports `flag.Usage` or
 | `x/mod/gosumcheck` | blocked:translate | unchanged | its dependencies first: sumdb (`client.go:179`, then `321`-`487`: M94 T22, T24) and modfile (`print.go:150`, `read.go:48`: `Line`/`Comments` borrowing structs, no plan); then its own `main.go:79`/`81` (`out` used after it is moved into `log.Fatalf`'s arguments), `main.go:106` (a goroutine literal capturing the loop's `line` and `errs`), `main.go:182` (`http.DefaultClient.Timeout` written, a package-level variable of `net/http`) | M94 T22, T24; others no plan |
 | `x/mod/sumdb/dirhash` | blocked:translate | unchanged | `hash.go:76`'s `return os.Open(...)` into `io.ReadCloser` translates; next `hash.go:76` (`osOpen` captures `dir` and `prefix` as an owning closure) and `hash.go:123` (`*zip.File` copied out of `z.Reader.File`) | M94 T19 (0072 decision 13, after T14) |
 
+**T10, nil and stored function parameters (0072 decision 7c, d,
+2026-12-10).** Re-run of the two modules (`GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(github.com_oklog_ulid_v2|github.com_pmezard_go-difflib)$'
+-count=1 -v`); the two changed lines edited in `ecosystem/manifest.txt`.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `pmezard/go-difflib/difflib` | blocked:translate | blocked:struct-equality, tests blocked:reflect | `isJunk` stored in `SequenceMatcher` translates; `difflib.go:130`/`141`: `&a == &m.a` (pointer identity of the sequences); tests: `reflect.DeepEqual` | no plan |
+| `oklog/ulid/v2/cmd/ulid` | blocked:nil-value | blocked:translate | `Getopt(args, nil)` translates; `main.go:45`-`51` `formatFunc` assigned in each `switch` case ("a recursive closure must be assigned once"), `main.go:70` `mathrand.New(...)` as an `io.Reader` (`Read` has a `mut` receiver); then ulid's own errors (`ulid.go:110`-`606`: `MonotonicReader` through a shared reference, `defaultEntropy`, `id[:]` returned) and getopt v2's (`option` missing `Count`, `&p` into `any`, `sync.Mutex`, pointer map keys); `runtime.Caller` (T17) is not reached | no plan (getopt, ulid); M94 T17 |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

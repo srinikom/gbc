@@ -16,7 +16,7 @@ github.com/google/uuid blocked:translate tests:blocked:reflect
 github.com/pkg/errors blocked:translate tests:blocked:global-mutation
 
 # github.com/pmezard/go-difflib v1.0.0
-github.com/pmezard/go-difflib/difflib blocked:translate tests:blocked:reflect
+github.com/pmezard/go-difflib/difflib blocked:struct-equality tests:blocked:reflect
 
 # github.com/spf13/pflag v1.1.0
 github.com/spf13/pflag blocked:translate tests:blocked:translate
@@ -73,7 +73,7 @@ github.com/kballard/go-shellquote ok tests:blocked:reflect
 
 # github.com/oklog/ulid/v2 v2.1.2
 github.com/oklog/ulid/v2 blocked:translate tests:blocked:translate
-github.com/oklog/ulid/v2/cmd/ulid blocked:nil-value tests:none
+github.com/oklog/ulid/v2/cmd/ulid blocked:translate tests:none
 
 # github.com/dustin/go-humanize v1.1.0
 github.com/dustin/go-humanize needs-hints tests:blocked:translate

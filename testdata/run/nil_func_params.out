@@ -1,0 +1,7 @@
+<nil> [-a -b]
+stopped at -c [-a -b x]
+2 true false
+0 true
+1 true
+5 50
+recovered: runtime error: invalid memory address or nil pointer dereference

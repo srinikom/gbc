@@ -439,7 +439,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   arguments, embedded WaitGroups and value locals of such structs
   (`var g Group; g.Go(...)`) are rejected, and a function parameter a
   goroutine calls, as in errgroup's `Go(f func() error)`, cannot be
-  owned yet), `f(g())` when `f`'s variadic parameter must
+  owned yet; a function parameter compared with `nil`, given `nil` by
+  a caller or stored, as go-difflib's `isJunk`, is an owning closure,
+  so a literal passed for it cannot capture a borrowed variable, 0072
+  decision 7c, 7d), `f(g())` when `f`'s variadic parameter must
   become an owned slice or a mutable view, `errors.As` only right
   after `var target T` (or an initializer without effects, used only
   where the call succeeded) in an `if` condition (the whole condition,

@@ -747,6 +747,19 @@ rejection. Each says why no soundness decision is needed.
   into `{ _r1, _r2 := f(); return _r1, _r2 }`, function literals
   included.
 
+**Implementation (M94 T10: c, d).** A function-typed parameter of a
+declared function is owning (`*func(...)`, the set 0066 decision 7
+started with goroutine-captured parameters) when its function compares
+it with `nil`, a caller passes `nil` for it, or its function stores it:
+as an element or field of a composite literal, or by assignment to a
+field, index, dereference or package-level variable
+(`planNilableFuncParams`, generate.go). Callers pass `&func` literals
+and named functions as owning closures; an owning parameter stored by
+assignment makes the literal it is given escaping. Calling a nil one is
+the checked nil dereference (Go's panic message and exit status 2). A
+literal passed for such a parameter cannot capture a borrowed variable
+(`owning closure cannot capture`), as before for fields.
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

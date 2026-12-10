@@ -1411,8 +1411,8 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 				if v == nil {
 					return false
 				}
-				if t.global(v) {
-					return true
+				if t.global(v) || t.goCapturedParam(v) {
+					return true // an owning parameter (0066 decision 7, 0072 decision 7c)
 				}
 				return t.effects(v)&effEscape != 0
 			}
@@ -1646,6 +1646,106 @@ func (t *translator) goCapturedParam(v *types.Var) bool {
 				return true
 			})
 		}
+		t.planNilableFuncParams()
 	}
 	return t.goParams[v]
+}
+
+// planNilableFuncParams adds to goParams the function parameters that
+// are owning, nil-able closures (*func(...)) for other reasons (0072
+// decision 7c, 7d): the callee compares one with nil, a caller passes
+// nil for it, or the callee stores it (a field or element of a
+// composite literal, an assignment to a field, element or package-level
+// variable). Callers then pass owning closures (a literal becomes
+// &func, a named function an owning closure, 0063); calling a nil one
+// panics through the checked nil dereference.
+func (t *translator) planNilableFuncParams() {
+	params := map[*types.Var]bool{} // function-typed parameters of declared functions
+	var order []*types.Var
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
+		if fd == nil || fd.Body == nil {
+			continue
+		}
+		for _, fl := range fd.Type.Params.List {
+			for _, id := range fl.Names {
+				v, _ := t.info.Defs[id].(*types.Var)
+				if v == nil {
+					continue
+				}
+				if _, ok := v.Type().(*types.Signature); ok {
+					params[v] = true
+					order = append(order, v)
+				}
+			}
+		}
+	}
+	if len(order) == 0 {
+		return
+	}
+	paramOf := func(e ast.Expr) *types.Var {
+		id, ok := unparen(e).(*ast.Ident)
+		if !ok {
+			return nil
+		}
+		v, _ := t.info.Uses[id].(*types.Var)
+		if v != nil && params[v] {
+			return v
+		}
+		return nil
+	}
+	for _, f := range t.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.BinaryExpr:
+				if x.Op == token.EQL || x.Op == token.NEQ {
+					if v := paramOf(x.X); v != nil && isNilExpr(t, x.Y) {
+						t.goParams[v] = true
+					}
+					if v := paramOf(x.Y); v != nil && isNilExpr(t, x.X) {
+						t.goParams[v] = true
+					}
+				}
+			case *ast.CompositeLit:
+				for _, el := range x.Elts {
+					if kv, ok := el.(*ast.KeyValueExpr); ok {
+						el = kv.Value
+					}
+					if v := paramOf(el); v != nil {
+						t.goParams[v] = true
+					}
+				}
+			case *ast.AssignStmt:
+				if len(x.Lhs) != len(x.Rhs) {
+					break
+				}
+				for i, r := range x.Rhs {
+					v := paramOf(r)
+					if v == nil {
+						continue
+					}
+					switch l := unparen(x.Lhs[i]).(type) {
+					case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+						t.goParams[v] = true
+					case *ast.Ident:
+						if g, ok := t.info.Uses[l].(*types.Var); ok && t.global(g) {
+							t.goParams[v] = true
+						}
+					}
+				}
+			case *ast.CallExpr:
+				fn := t.calleeFunc(x)
+				if fn == nil || t.funcs[fn] == nil {
+					break
+				}
+				sig := fn.Type().(*types.Signature)
+				for i, a := range x.Args {
+					if i < sig.Params().Len() && isNilExpr(t, a) && params[sig.Params().At(i)] {
+						t.goParams[sig.Params().At(i)] = true
+					}
+				}
+			}
+			return true
+		})
+	}
 }

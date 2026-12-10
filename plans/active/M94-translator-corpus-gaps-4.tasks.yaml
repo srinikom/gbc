@@ -168,8 +168,16 @@ tasks:
       - "fail fixtures: a closure capturing a borrowed local passed where the parameter is now owning keeps 'owning closure cannot capture'"
       - "make sanitize on the run fixture"
       - "re-run oklog/ulid/v2/cmd/ulid (next expected: getopt's runtime.Caller, T17) and pmezard/go-difflib/difflib and record each one's next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane a)
+    since: 2026-12-10
+    evidence:
+      - "translator: generate.go planNilableFuncParams: a function-typed parameter of a declared function is owning (*func, the goCapturedParam set) when its function compares it with nil, a caller passes nil for it, or its function stores it (composite literal element or field, assignment to a field, index, dereference or package-level variable); escapingLit treats an assignment to such a parameter as escaping"
+      - "run fixture testdata/run/nil_func_params.go (gocompat, exit 2, stderr 'panic: runtime error: invalid memory address or nil pointer dereference'): getopt's Getopt(args, nil) with fn == nil default, a capturing literal; difflib's NewMatcherWithJunk storing isJunk with a named function, nil and a capturing literal, m.IsJunk != nil; apply(n, nil); a nil function parameter called (recovered, then fatal). go test ./internal/driver -run 'TestRunFixtures/nil_func_params$|TestGoCompat/nil_func_params' ok (user and threads), output equal to go run"
+      - "fail fixture testdata/fail/nil_func_params_borrow.go: a literal capturing a borrowed parameter passed for a stored function parameter keeps 'owning closure cannot capture limit' (TestFailFixtures/nil_func_params_borrow ok)"
+      - "make sanitize (narrowed): GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/nil_func_params$' ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_oklog_ulid_v2|github.com_pmezard_go-difflib)$' -count=1 -v: difflib blocked:translate -> blocked:struct-equality (next difflib.go:130/141 &a == &m.a pointer identity; tests reflect.DeepEqual); cmd/ulid blocked:nil-value -> blocked:translate (Getopt(args, nil) translates; next main.go:45-51 formatFunc reassigned, main.go:70 *rand.Rand as io.Reader, ulid's own errors and getopt v2's; runtime.Caller not reached); manifest lines edited; docs/ecosystem.md and progress"
+      - "checks: gofmt clean; go vet ./... ok; genroadmap -check ok; go test ./stdlib/... ./internal/translate ./internal/types ok; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T11
     description: "0072 decision 7e-f: generic defined function types are owning closure types (0063 decision 7) with inference through them; the parameter modes of a defined function type are inferred from the functions assigned to it (semver's cfunc with *Version, *constraint parameters)"
     deps: []
