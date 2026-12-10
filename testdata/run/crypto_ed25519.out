@@ -1,0 +1,9 @@
+32 64 <nil>
+32 64 <nil>
+signature: 64 bytes, valid: true
+other key: false
+Signer.Sign: 64 <nil> true
+Ed25519ph: 64 <nil>
+verify ph: <nil>
+tampered: false
+ed25519: invalid signature

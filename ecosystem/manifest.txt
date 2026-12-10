@@ -60,7 +60,7 @@ golang.org/x/mod/module blocked:translate tests:blocked:translate
 golang.org/x/mod/semver ok tests:same
 golang.org/x/mod/sumdb blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/dirhash blocked:translate tests:blocked:translate
-golang.org/x/mod/sumdb/note blocked:pkg:crypto/ed25519 tests:blocked:pkg:crypto/ed25519
+golang.org/x/mod/sumdb/note blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/storage blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/tlog blocked:translate tests:blocked:translate
 golang.org/x/mod/zip blocked:borrowing-struct tests:blocked:borrowing-struct

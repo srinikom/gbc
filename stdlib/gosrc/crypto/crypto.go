@@ -225,6 +225,10 @@ type Signer interface {
 	// Note that when a signature of a hash of a larger message is needed,
 	// the caller is responsible for hashing the larger message and passing
 	// the hash (as digest) and the hash function (as opts) to Sign.
+	// GBC (M76): rand is borrowed (0077 decision 6); the digest and opts
+	// are borrowed too (implementations only read them).
+	//
+	//gbc:param rand=ref digest=view opts=ref
 	Sign(rand io.Reader, digest []byte, opts SignerOpts) (signature []byte, err error)
 }
 
@@ -242,6 +246,10 @@ type Signer interface {
 // Signer.Sign by always returning an error.
 type MessageSigner interface {
 	Signer
+	// GBC (M76): rand is borrowed (0077 decision 6); msg and opts are
+	// borrowed too (implementations only read them).
+	//
+	//gbc:param rand=ref msg=view opts=ref
 	SignMessage(rand io.Reader, msg []byte, opts SignerOpts) (signature []byte, err error)
 }
 
@@ -272,6 +280,10 @@ type DecrypterOpts any
 // SignMessage signs msg with signer. If signer implements [MessageSigner],
 // [MessageSigner.SignMessage] is called directly. Otherwise, msg is hashed
 // with opts.HashFunc() and signed with [Signer.Sign].
+//
+// GBC (M76): rand is borrowed (0077 decision 6).
+//
+//gbc:param rand=ref
 func SignMessage(signer Signer, rand io.Reader, msg []byte, opts SignerOpts) (signature []byte, err error) {
 	if ms, ok := signer.(MessageSigner); ok {
 		return ms.SignMessage(rand, msg, opts)

@@ -305,6 +305,19 @@ the changed line edited in `ecosystem/manifest.txt`.
 | `oklog/ulid/v2` | blocked:pkg:database/sql/driver | blocked:translate | `ulid.go:110`: `New` type-switches its `io.Reader` parameter to `MonotonicReader` and calls the mutating `MonotonicRead` through the borrowed interface; then `ulid.go:135`, the package-level `defaultEntropy io.Reader` made by a function literal; `ulid.go:137`/`606`, `LockedMonotonicReader` embedding `MonotonicReader` beside its mutex; `ulid.go:270`, `id[:]` returned as `[]byte`; `ulid.go:555`, `return id.MarshalBinary()` (a `([]byte, error)` call returned as `(driver.Value, error)`, which GBC's type check rejects: `cannot use []uint8 value as driver.Value in return statement`); `ulid.go:579`/`588`, a `bufio.Reader` over a borrowed reader stored in an owned interface field | no plan (translator gaps; the tuple return is a candidate for M94's successor) |
 | `Masterminds/semver/v3` | blocked:translate | unchanged | `constraints.go:208`: functions with pointer parameters as the defined type `cfunc` in a map literal. Its `database/sql/driver` use (`Version.Value`, `Version.Scan`) now translates: `version.go` and `collection.go` alone check clean | M94 |
 
+## M76 re-runs (curve public-key crypto)
+
+**T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test
+./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$'`:
+
+| Package | Before | After | Next blocker | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb/note` | `blocked:pkg:crypto/ed25519` (own and tests) | `blocked:translate` (own and tests) | `note.go:259`/`309`: `key[1:]` (a sub-slice) assigned to an owned `[]byte` variable; then `note.go:318` `ed25519.NewKeyFromSeed(key)` (a `PrivateKey`) assigned to that `[]byte` variable, `417` a `Verifier` interface copied out of a slice in a range, `587` a sub-slice passed to `Verifier.Verify`'s owned parameter, `632` `append` to `hbuf[:]`; tests: `note_test.go:227` | no plan (translator shapes; the named-to-unnamed slice assignment and the range copy are M94-style gaps) |
+
+`crypto/ed25519` itself resolves and translates for note. Other
+statuses in the module changed under other lanes' work and are not
+recorded here.
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

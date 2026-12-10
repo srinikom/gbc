@@ -660,6 +660,20 @@ items: [ROADMAP.md](../ROADMAP.md).
   shift count; inlined, the count is a constant). The encoders and
   decoders themselves are not checked: their bounds checks and appends
   branch on lengths, which the check cannot tell from data.
+  Ed25519 (M76 T2): `crypto/ed25519` and
+  `crypto/internal/fips140/ed25519` are Go 1.26.2's code without the
+  FIPS self-test, the pairwise consistency test and `fips140cache`
+  (`PrivateKey.Sign` and `Sign` expand the key on each call); the
+  internal keys' `Seed`, `PublicKey` and `Bytes` return new slices (Go:
+  outlined arrays, same bytes). `GenerateKey(nil)` reads
+  `crypto/internal/rand.Reader` (Go's default; GBC has no GODEBUG, so
+  `cryptocustomrand=1` cannot be set); a non-nil reader is read, as in
+  Go. The `rand` arguments of `GenerateKey`, `crypto.Signer.Sign`,
+  `crypto.MessageSigner.SignMessage` and `crypto.SignMessage` are
+  borrowed for the call, and `Sign`'s digest and options and
+  `SignMessage`'s message and options too: a `crypto.Signer`
+  implementation that keeps any of them does not implement the
+  interface. `crypto/internal/rand` has only `Reader`.
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

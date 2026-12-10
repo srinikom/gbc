@@ -28,8 +28,17 @@ tasks:
       - "fail fixture: a function storing the rand argument it was lent (borrowed for the call), with its message"
       - "make sanitize for the new tests; TestNoGCDependencies with ed25519 linked"
       - "re-run golang.org/x/mod/sumdb/note (and its tests) and record its status and next blocker (cause, owning plan) in progress/M76 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: stdlib/gosrc/crypto/internal/fips140/ed25519, crypto/ed25519, crypto/internal/rand (Reader) from Go 1.26.2; edits marked GBC (M76) (setters named before use, helpers return the error only, owned Seed/PublicKey/Bytes, no CAST/PCT/fips140cache), listed in docs/limitations.md and 0077 'Implementation notes' T2; rand pinned //gbc:param ...=ref on GenerateKey, crypto.Signer.Sign, MessageSigner.SignMessage, crypto.SignMessage (Sign's digest/opts and SignMessage's msg/opts pinned view/ref too, default under the delegation); go test ./stdlib/lower: ok (128 s)"
+      - "TestStdDifferentialEd25519 (internal/driver/stdlib_godiff_curves_test.go): RFC 8032 Ed25519/Ed25519ph/Ed25519ctx vectors, every case of Go's testdata/sign.input.gz (read by the program; 0 mismatches), 64 pseudo-random seeds and messages, invalid keys, signatures, hashes and contexts, Go's panic and error messages, random round trips: PASS (output equal to Go's)"
+      - "run fixture testdata/run/crypto_ed25519.go (gocompat): GenerateKey(nil), GenerateKey(rand.Reader), Sign/Verify, Signer.Sign with crypto.Hash(0) and Ed25519ph (rand.Reader), tampered signature: TestRunFixtures/crypto_ed25519 and TestGoCompat/crypto_ed25519 PASS"
+      - "fail fixture testdata/fail/crypto_rand_borrowed.go: a crypto.Signer whose Sign stores rand is rejected ('keepingSigner does not implement crypto.Signer (method Sign has signature func(io.Reader, ...), want func(ref[io.Reader], ...')): TestFailFixtures/crypto_rand_borrowed PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialEd25519$|TestRunFixtures/crypto_ed25519$|TestGoCompat/crypto_ed25519$': PASS; TestNoGCDependencies with run/crypto_ed25519.go added: PASS"
+      - "x/mod/sumdb/note re-run (GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$'): blocked:pkg:crypto/ed25519 -> blocked:translate (own and tests); next blocker note.go:259 key[1:] stored in an owned variable (no plan); recorded in ecosystem/manifest.txt, docs/ecosystem.md 'M76 re-runs', progress/M76"
+      - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (609 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "NIST curves (0077 decisions 3-5): crypto/internal/fips140/nistec/fiat (generated, P-224/256/384/521) and nistec (points, scalar multiplication, the Once-guarded generator tables, P-256's embedded table decoded at init instead of unsafe), extended constant-time check"
     deps: [T1]

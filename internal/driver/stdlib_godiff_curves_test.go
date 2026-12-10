@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -565,4 +566,174 @@ func main() {
 	}
 }
 `)
+}
+
+// TestStdDifferentialEd25519 (M76 T2): crypto/ed25519 against Go: the
+// RFC 8032 vectors (Ed25519, Ed25519ph, Ed25519ctx), every case of Go's
+// testdata/sign.input.gz (signatures are deterministic: each compared
+// with the file and the whole run hashed), pseudo-random seeds and
+// messages, PrivateKey.Sign through a crypto.Signer with each Options,
+// invalid keys, signatures, hashes and contexts, and Go's panic
+// messages.
+func TestStdDifferentialEd25519(t *testing.T) {
+	goDiffRun(t, `package main
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto"
+	"crypto/ed25519"
+	"crypto/sha512"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"strings"
+)
+
+func unhex(s string) []byte {
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func try(name string, f func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println(name, "panic:", r)
+		}
+	}()
+	f()
+}
+
+func signInput(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+	r, err := gzip.NewReader(f)
+	if err != nil {
+		panic(err)
+	}
+	sc := bufio.NewScanner(r)
+	h := sha512.New()
+	n, bad := 0, 0
+	for sc.Scan() {
+		parts := strings.Split(sc.Text(), ":")
+		if len(parts) != 5 {
+			panic("bad line")
+		}
+		privBytes := unhex(parts[0])
+		pubKey := ed25519.PublicKey(unhex(parts[1]))
+		msg := unhex(parts[2])
+		sig := unhex(parts[3])
+		sig = sig[:ed25519.SignatureSize]
+		priv := ed25519.NewKeyFromSeed(privBytes[:32])
+		if !bytes.Equal(priv[32:], pubKey) {
+			bad++
+		}
+		sig2 := ed25519.Sign(priv, msg)
+		if !bytes.Equal(sig, sig2) {
+			bad++
+		}
+		if !ed25519.Verify(pubKey, msg, sig2) {
+			bad++
+		}
+		h.Write(sig2)
+		n++
+	}
+	fmt.Println("sign.input", n, "cases,", bad, "mismatches", hex.EncodeToString(h.Sum(nil))[:32])
+}
+
+func main() {
+	signInput(os.Args[1])
+
+	// RFC 8032 7.1 test 3
+	seed := unhex("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
+	priv := ed25519.NewKeyFromSeed(seed)
+	pub := priv.Public().(ed25519.PublicKey)
+	fmt.Println(hex.EncodeToString(pub))
+	sig := ed25519.Sign(priv, unhex("af82"))
+	fmt.Println(hex.EncodeToString(sig), ed25519.Verify(pub, unhex("af82"), sig))
+	fmt.Println(bytes.Equal(priv.Seed(), seed), priv.Equal(ed25519.NewKeyFromSeed(seed)), pub.Equal(priv.Public()), pub.Equal(seed))
+
+	// RFC 8032 7.3 (Ed25519ph)
+	phSeed := unhex("833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42")
+	phPriv := ed25519.NewKeyFromSeed(phSeed)
+	digest := sha512.Sum512(unhex("616263"))
+	var signer crypto.Signer = phPriv
+	phSig, err := signer.Sign(nil, digest[:], &ed25519.Options{Hash: crypto.SHA512})
+	fmt.Println(hex.EncodeToString(phSig), err)
+	fmt.Println(ed25519.VerifyWithOptions(signer.Public().(ed25519.PublicKey), digest[:], phSig, &ed25519.Options{Hash: crypto.SHA512}))
+
+	// RFC 8032 7.2 (Ed25519ctx)
+	ctxSeed := unhex("0305334e381af78f141cb666f6199f57bc3495335a256a95bd2a55bf546663f6")
+	ctxPriv := ed25519.NewKeyFromSeed(ctxSeed)
+	ctxMsg := unhex("f726936d19c800494e3fdaff20b276a8")
+	ctxSig, err := ctxPriv.Sign(nil, ctxMsg, &ed25519.Options{Context: "foo"})
+	fmt.Println(hex.EncodeToString(ctxSig), err)
+	ctxPub := ctxPriv.Public().(ed25519.PublicKey)
+	fmt.Println(ed25519.VerifyWithOptions(ctxPub, ctxMsg, ctxSig, &ed25519.Options{Context: "foo"}))
+	fmt.Println(ed25519.VerifyWithOptions(ctxPub, ctxMsg, ctxSig, &ed25519.Options{Context: "bar"}))
+
+	// Sign with crypto.Hash(0) and a plain message
+	s0, err := priv.Sign(nil, unhex("af82"), crypto.Hash(0))
+	fmt.Println(bytes.Equal(s0, sig), err)
+	_, err = priv.Sign(nil, unhex("af82"), crypto.SHA256)
+	fmt.Println(err)
+	_, err = priv.Sign(nil, unhex("af82"), &ed25519.Options{Hash: crypto.SHA512})
+	fmt.Println(err)
+	_, err = priv.Sign(nil, digest[:], &ed25519.Options{Hash: crypto.SHA512, Context: strings.Repeat("x", 256)})
+	fmt.Println(err)
+	_, err = priv.Sign(nil, digest[:], &ed25519.Options{Context: strings.Repeat("x", 256)})
+	fmt.Println(err)
+	fmt.Println(ed25519.VerifyWithOptions(pub, unhex("af82"), sig, &ed25519.Options{Hash: crypto.SHA256}))
+
+	// pseudo-random seeds and messages
+	h := sha512.New()
+	state := sha512.Sum512([]byte("ed25519"))
+	for i := 0; i < 64; i++ {
+		state = sha512.Sum512(state[:])
+		k := ed25519.NewKeyFromSeed(state[:32])
+		m := state[32 : 32+i%33]
+		s := ed25519.Sign(k, m)
+		p := k.Public().(ed25519.PublicKey)
+		ok := ed25519.Verify(p, m, s)
+		s[i%64] ^= 1
+		h.Write(s)
+		fmt.Print(ok, ed25519.Verify(p, m, s), " ")
+	}
+	fmt.Println(hex.EncodeToString(h.Sum(nil))[:32])
+
+	// invalid keys and signatures
+	fmt.Println(ed25519.Verify(pub, unhex("af82"), sig[:63]))
+	bad := make([]byte, 64)
+	copy(bad, sig)
+	bad[63] |= 0xe0
+	fmt.Println(ed25519.VerifyWithOptions(pub, unhex("af82"), bad, &ed25519.Options{}))
+	badPub := make([]byte, 32)
+	for i := range badPub {
+		badPub[i] = 0xff
+	}
+	fmt.Println(ed25519.VerifyWithOptions(ed25519.PublicKey(badPub), unhex("af82"), sig, &ed25519.Options{}))
+	try("short public key", func() { ed25519.Verify(pub[:31], unhex("af82"), sig) })
+	try("short seed", func() { ed25519.NewKeyFromSeed(seed[:31]) })
+	try("short private key", func() { ed25519.Sign(priv[:63], unhex("af82")) })
+	short := make(ed25519.PrivateKey, 63)
+	copy(short, priv)
+	_, err = short.Sign(nil, unhex("af82"), crypto.Hash(0))
+	fmt.Println(err)
+
+	// random keys round-trip (values differ from Go's)
+	for i := 0; i < 4; i++ {
+		p, k, err := ed25519.GenerateKey(nil)
+		s := ed25519.Sign(k, []byte("hello"))
+		fmt.Print(len(p), len(k), err, ed25519.Verify(p, []byte("hello"), s), " ")
+	}
+	fmt.Println()
+}
+`, filepath.Join(runtime.GOROOT(), "src", "crypto", "ed25519", "testdata", "sign.input.gz"))
 }

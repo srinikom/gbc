@@ -378,6 +378,10 @@ var stdBoxed = map[string]bool{
 	"crypto/mlkem.EncapsulationKey768":                   true,
 	"crypto/mlkem.DecapsulationKey1024":                  true,
 	"crypto/mlkem.EncapsulationKey1024":                  true,
+	// M76 T2: crypto/internal/fips140/ed25519's keys
+	"crypto/internal/fips140/ed25519.PrivateKey": true,
+	"crypto/internal/fips140/ed25519.PublicKey":  true,
+	"crypto/ed25519.Options":                     true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

@@ -427,3 +427,34 @@ the generated 1024 file, edited alike), `crypto/mlkem` and
   hash, with Go's expected value, 1024 over 300 rounds, encodings,
   invalid lengths, a tampered ciphertext, random round trips, errors);
   run fixture `crypto_mlkem` (gocompat).
+
+**T2 (Ed25519; 2026-12-10).** `crypto/internal/fips140/ed25519`,
+`crypto/ed25519` and a minimal `crypto/internal/rand` (`Reader` over
+the DRBG) lowered from Go 1.26.2:
+
+* *Results of setters.* `NewScalar().SetUniformBytes(...)`,
+  `(&Point{}).ScalarBaseMult(...)` and the like borrow a temporary;
+  each scalar or point is named first and its setter called as a
+  statement. Helpers (`generateKey`, `newPrivateKey`,
+  `newPrivateKeyFromSeed`, `newPublicKey`) fill their key and return
+  the error only, as in T5.
+* *Left out.* `fips140cache` (decision 2): the expanded key is
+  recomputed per signature; the CAST and PCT.
+* *rand.* `GenerateKey`'s `random`, `Signer.Sign`'s and
+  `MessageSigner.SignMessage`'s `rand` and `crypto.SignMessage`'s
+  `rand` are `//gbc:param ...=ref` (decision 6). `Sign`'s `digest` and
+  `opts` and `SignMessage`'s `msg` and `opts` are pinned `view`/`ref`
+  too: `ed25519.PrivateKey.Sign` infers them borrowed, and an interface
+  whose method takes them owned would not be implemented by it (and
+  would move every caller's digest). Default taken under the human's
+  delegation of 2026-12-10 (pending review). A user `Signer` that
+  stores `rand` infers it owned and is rejected where it is converted
+  to `crypto.Signer` (fail fixture `crypto_rand_borrowed`).
+* *Translator.* `stdBoxed` += the internal `PrivateKey`/`PublicKey`
+  and `crypto/ed25519.Options` (user code passes `&Options{...}` both
+  to `VerifyWithOptions` and as a `SignerOpts`).
+* Tests: `TestStdDifferentialEd25519` (RFC 8032 Ed25519, Ed25519ph
+  and Ed25519ctx vectors, every line of Go's `sign.input.gz` read by
+  the program, 64 pseudo-random keys and messages, invalid keys,
+  signatures, hashes and contexts, panics); run fixture
+  `crypto_ed25519` (gocompat, in `TestNoGCDependencies`).

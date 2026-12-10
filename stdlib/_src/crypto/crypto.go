@@ -226,7 +226,11 @@ type Signer interface {
 	// Note that when a signature of a hash of a larger message is needed,
 	// the caller is responsible for hashing the larger message and passing
 	// the hash (as digest) and the hash function (as opts) to Sign.
-	Sign(rand io.Reader, digest []byte, opts SignerOpts) (signature []byte, err error)
+	// GBC (M76): rand is borrowed (0077 decision 6); the digest and opts
+	// are borrowed too (implementations only read them).
+	//
+	//gbc:param rand=ref digest=view opts=ref
+	Sign(rand ref[io.Reader], digest view[byte], opts ref[SignerOpts]) (signature []byte, err error)
 }
 
 // MessageSigner is an interface for an opaque private key that can be used for
@@ -243,7 +247,11 @@ type Signer interface {
 // Signer.Sign by always returning an error.
 type MessageSigner interface {
 	Signer
-	SignMessage(rand io.Reader, msg []byte, opts SignerOpts) (signature []byte, err error)
+	// GBC (M76): rand is borrowed (0077 decision 6); msg and opts are
+	// borrowed too (implementations only read them).
+	//
+	//gbc:param rand=ref msg=view opts=ref
+	SignMessage(rand ref[io.Reader], msg view[byte], opts ref[SignerOpts]) (signature []byte, err error)
 }
 
 // SignerOpts contains options for signing with a [Signer].
@@ -273,16 +281,20 @@ type DecrypterOpts any
 // SignMessage signs msg with signer. If signer implements [MessageSigner],
 // [MessageSigner.SignMessage] is called directly. Otherwise, msg is hashed
 // with opts.HashFunc() and signed with [Signer.Sign].
-func SignMessage(signer ref[Signer], rand io.Reader, msg []byte, opts SignerOpts) (signature []byte, err error) {
+//
+// GBC (M76): rand is borrowed (0077 decision 6).
+//
+//gbc:param rand=ref
+func SignMessage(signer ref[Signer], rand ref[io.Reader], msg []byte, opts ref[SignerOpts]) (signature []byte, err error) {
 	if ms, ok := signer.(MessageSigner); ok {
-		return ms.SignMessage(rand, msg, opts)
+		return ms.SignMessage(rand, msg[:], opts)
 	}
 	if opts.HashFunc() != 0 {
 		h := opts.HashFunc().New()
 		h.Write(msg[:])
 		msg = h.Sum(nil)
 	}
-	return signer.Sign(rand, msg, opts)
+	return signer.Sign(rand, msg[:], opts)
 }
 
 // Decapsulator is an interface for an opaque private KEM key that can be used for
