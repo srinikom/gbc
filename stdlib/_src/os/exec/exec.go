@@ -98,9 +98,9 @@ type Cmd[a lifetime] struct {
 	// Env is the environment ("key=value"); nil means the current one.
 	Env []string
 	// Dir is the working directory; "" means the current one.
-	Dir    string
+	Dir string
 	// Stdin, Stdout and Stderr own their reader or writer, or borrow one
-	// for the Cmd's lifetime a (Lend: Go's cmd.Stdout = &buf, 0072
+	// for the Cmd's lifetime (Lend: Go's cmd.Stdout = &buf, 0072
 	// decision 7l)
 	Stdin  io.Reader[a]
 	Stdout io.Writer[a]
