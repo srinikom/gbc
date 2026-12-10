@@ -1,0 +1,661 @@
+# 0078 — Filling out os, net, net/http and log/slog
+
+Status: accepted (delegated, 2026-12-09). The human decided the
+soundness question on 2026-12-09: 3 (C), thread-safe owning closures
+`*func(sync, ...)` (the owning form of 0048's borrowing
+`func(sync, ...)`) for `http.HandlerFunc` and `HandleFunc`, falling
+back to a per-closure lock when the closure is not thread-safe.
+Decided under the delegation: 0, the split (decisions 9-13 go to
+M101-net-io); 6 (a), two-form slog handlers; 7 (a), `slog.Value` owns
+its `any`; 8, `LevelVar` as an `arc` handle; 9 (a), poll-based
+deadlines; 10 (a), `getaddrinfo` for hosts and Go's DNS client for
+records; 13, `Hijacker` through an `arc` of the connection; the
+out-of-scope-by-design list; every "Decided (delegated)" item as
+written. Plans: M99-os-net-http-slog-coverage (decisions 1-8, 14, 15)
+and M101-net-io (decisions 9-13). Builds
+on 0014/0015 (standard library, readers and writers), 0036 (files and
+processes), 0037 (log, log/slog), 0039 (cloneable interfaces,
+Send/Sync), 0048 (thread-safe function values), 0050 (networking),
+0055 (set-once globals), 0064 (out of scope by design), 0066 decision 6
+(methods on named function types), 0068 (os/runtime extras), 0069
+(net extras; decision 7's lock-guarded closure fields), 0072 decisions
+6 and 11 (`uintptr`, `runtime.Caller`).
+
+Items marked **Decided (the human, 2026-12-09)** would make GBC
+accept something it rejects today on ownership, aliasing or
+concurrency grounds; their options are kept as the record. "Decided (delegated)" items use only forms GBC already
+checks (owned values, `ref`/`mut` borrows, `arc`, `mutex`, atomics,
+owned Send+Sync interfaces); what the library or translator emits is
+checked again by GBC's checkers. Items marked "Decided (delegated,
+2026-12-09)" were open design choices taken by the coordinator under
+the human's delegation; their options are kept as the record.
+
+## Motivation
+
+docs/stdlib-coverage.md (2026-12-09) shows the largest gaps in packages
+GBC already provides: `net` 46/205, `net/http` 73/150, `os` 66/131,
+`log/slog` 48/108 (about 360 missing functions and methods). Real
+programs reach these more often than the missing packages of M77-M83.
+
+**Where the corpus reaches them** (a scan of the 28 corpus modules'
+sources for these packages' missing names, own code and tests; the M96
+triage table "Missing standard-library members the corpus reaches"):
+
+| Member | Corpus packages | Status today |
+|---|---|---|
+| `net.ParseCIDR`, `IPNet` (`Contains`, `String`), `IPMask.String`, `IPv4Mask` | spf13/pflag (code and tests), mitchellh/mapstructure (code and tests) | first blocker elsewhere (M94/M92), these next |
+| `net.IP.UnmarshalText` (through `encoding.TextUnmarshaler`) | mapstructure | same |
+| `net.Interfaces`, `Interface.HardwareAddr` | google/uuid (`node_net.go`) | behind M98 |
+| `http.HandlerFunc` (type and `ServeHTTP`) | julienschmidt/httprouter, gorilla/mux (code and tests) | behind M94 |
+| `http.FileSystem`, `http.Dir`, `http.File`, `http.FileServer` | httprouter (`router.go:282`, `296`, `301`) | behind M94 |
+| `os.DirFS` | bmatcuk/doublestar (`utils.go:121`, tests) | behind M94 T14 |
+| `os.Symlink`, `os.Chmod`, `File.Chdir` | doublestar tests, x/mod tests | tests |
+| `os.Pipe` | pflag tests | tests |
+
+M99 owns no corpus package's *first* error (docs/ecosystem.md "M96
+re-run"), but these are the next errors of seven packages. Go by
+Example's uses of these packages all compile today (its manifest has no
+`rejected:` entry for them); its slog example uses only `New`,
+`NewJSONHandler`, `Info` and `With`.
+
+Diagnostics today (`gbc check`, built from main 4f8bd3f9, scratch
+repros):
+
+```
+main.go:11:28: error[translate]: cannot translate: http.HandlerFunc is not provided by GBC's package net/http (docs/design/0014-stdlib.md); reached (main)
+main.go:6:60: error[translate]: cannot translate: http.FileServer is not provided by GBC's package net/http (...)
+main.go:10:13: error[translate]: cannot translate: os.DirFS is not provided by GBC's package os (...)
+main.go:9:19: error[translate]: cannot translate: net.ParseCIDR is not provided by GBC's package net (...)
+main.go:10:7: error[translate]: cannot translate: slog.SetDefault is not provided by GBC's package log/slog (...)
+main.go:12:36: error[translate]: cannot translate: slog.Record is not provided by GBC's package log/slog (...)
+main.go:16:57: error[translate]: cannot translate: cannot use x (type h) as type slog.Handler in return statement
+main.go:13:6: error[translate]: cannot translate: srv.Shutdown undefined (type arc[http.Server] has no field or method Shutdown)
+main.go:10:21: error[translate]: cannot translate: r.PathValue undefined (type mut[http.Request] has no field or method PathValue); Go pointers into a value's storage cannot outlive a borrow in GBC (return an index or a copy instead)
+main.go:10:16: error[translate]: cannot translate: net.DialTimeout is not provided by GBC's package net (...)
+main.go:9:16: error[translate]: cannot translate: net.LookupHost is not provided by GBC's package net (...)
+main.go:9:16: error[translate]: cannot translate: net.ListenPacket is not provided by GBC's package net (...)
+```
+
+(The `PathValue` message carries an unrelated hint about pointers into
+storage; the task that adds `PathValue` also fixes that hint, which the
+translator attaches to any undefined method on a borrowed library type.)
+
+Two notes on today's state that this design corrects in the docs:
+docs/limitations.md says an `Attr` cannot be passed among `Info`'s
+`...any` arguments from Go source; that works now (`l.Info("hi",
+slog.Int("n", 1), "k", "v")` prints Go's line), so the sentence is
+removed with a regression fixture. And `http.Flusher` exists as a no-op
+(0050 decision 7, 0069 decision 5); nothing here changes that.
+
+## Scope and order
+
+Order inside the plan: corpus members first, then the members modern
+Go programs use most (slog's `Handler`/`SetDefault`, the 1.22 mux
+patterns, graceful `Shutdown`, deadlines, DNS), then the rest.
+
+**Size.** About 360 members is too much for one plan. Split
+(Decision 0 below): **M99** keeps os, the `net` address values and
+interfaces, `net/http` handlers, files, mux, server lifecycle and
+helpers, and `log/slog` (decisions 1-8, about 210 members, 15 tasks);
+**M101-net-io** (queued) takes deadlines, dialers, DNS, UDP, Unix
+sockets, `net.Pipe`, descriptor hand-off, HTTP timeouts and
+`Hijacker`/`ResponseController` (decisions 9-13, about 150 members,
+10 draft tasks). Both are written below so the decisions are made once.
+
+**Out of scope by design** (rejected at the use with a reason and an
+alternative, 0064's "members of provided packages"; listed in
+stdcov's "Out of scope by design"):
+
+* `os.File.SyscallConn`, and `SyscallConn` of every `net` connection and
+  listener (`TCPConn`, `TCPListener`, `UDPConn`, `UnixConn`,
+  `UnixListener`, `IPConn`): a `syscall.RawConn` hands the raw
+  descriptor to a callback that can only use it through system calls GBC
+  does not provide (`setsockopt` by number); "use the typed methods
+  (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer...)".
+* `os.Process.WithHandle`: it hands the process's pidfd to a callback
+  as a raw number; "use Process.Signal, Kill and Wait".
+* `net.UnixConn.ReadMsgUnix`/`WriteMsgUnix`: their out-of-band data is
+  how descriptors are passed (`SCM_RIGHTS`); a received descriptor has
+  no owner in GBC and `syscall.UnixRights`/`ParseUnixRights` are not
+  provided; "send the data over the connection; pass descriptors to a
+  child process with os/exec's ExtraFiles".
+* `net/http.CloseNotifier`: deprecated in Go since 1.11, and GBC's
+  server reads the whole request before the handler runs and does not
+  watch the connection while it runs; "use Request.Context".
+
+**Owned by other plans:** `ListenAndServeTLS`, `ServeTLS`,
+`Server.ListenAndServeTLS`/`ServeTLS` and `httptest.Server.Certificate`
+need `crypto/tls` (M76). `reflect` stays with M92. `testing/slogtest`
+(M79) depends on decision 6's `Handler` interface.
+
+**Not provided, no plan** (listed in docs/limitations.md):
+`net.IPConn`, `DialIP`, `ListenIP`, `Dialer.DialIP` (raw IP sockets
+need `CAP_NET_RAW`, so they cannot be differential-tested in CI; their
+`Addr` types are provided).
+
+## Decisions
+
+### 0. Split the plan — Decided (delegated, 2026-12-09)
+
+Split as above: M99 keeps decisions 1-8, 14 and 15; M101-net-io takes
+decisions 9-13. M99 has no dependency on M101 except decision 5's
+`File` interface (no deadlines); M101 depends on M99 T1 (address
+values). `net/rpc`'s `HandleHTTP`/`DialHTTP` (M107, split from M79)
+waits on decision 13 (Hijacker, M101 T9).
+
+### 1. `net` address values — Decided (delegated)
+
+Go's `ip.go`, `mac.go`, `parse.go` pieces lowered: `IPNet`, `IPMask`,
+`CIDRMask`, `IPv4Mask`, `ParseCIDR`, `IP.Mask`, `IP.DefaultMask`,
+the predicates (`IsPrivate`, `IsMulticast`, `IsGlobalUnicast`,
+`IsLinkLocalUnicast`/`Multicast`, `IsInterfaceLocalMulticast`),
+`IP.MarshalText`/`UnmarshalText`/`AppendText`, `IPMask.Size`/`String`,
+`IPNet.Contains`/`Network`/`String`, `HardwareAddr` (`String`),
+`ParseMAC`, `ParseError`, `InvalidAddrError`, `Flags.String`,
+`TCPAddr.AddrPort`, `TCPAddrFromAddrPort`, and the value types
+`UDPAddr` (`Network`, `String`, `AddrPort`, `UDPAddrFromAddrPort`) and
+`UnixAddr` (`Network`, `String`) with `ResolveUDPAddr`,
+`ResolveUnixAddr`, `ResolveIPAddr` for numeric hosts and `localhost`
+(the connections that use them are decision 11). `IP`, `IPMask` and
+`HardwareAddr` stay owned byte slices (`[]byte` named types);
+`IPNet` owns its two slices. `IP.UnmarshalText` takes a `mut` receiver
+(it replaces the slice), so `*net.IP` satisfies
+`encoding.TextUnmarshaler` (mapstructure's hook).
+
+```go
+_, n, err := net.ParseCIDR("10.0.0.0/8")           // accepted
+fmt.Println(n, n.Contains(net.ParseIP("10.1.2.3"))) // 10.0.0.0/8 true
+m := net.IPv4Mask(255, 255, 0, 0)
+ones, bits := m.Size()                               // 16 32
+```
+
+Rejected (as any owned slice): `a := n.IP; b := n.IP` keeps 0001's
+"use of moved value" unless the copy is exact and the translator
+inserts `clone` (an `IP` is plain bytes: it does, as for `[]byte`
+copies Go makes).
+
+### 2. `net.Interfaces` — Decided (delegated)
+
+`Interfaces`, `InterfaceByIndex`, `InterfaceByName`, `Interface.Addrs`,
+`Interface.MulticastAddrs`, `InterfaceAddrs` read `getifaddrs(3)`
+(libc) through one extern that returns an owned, encoded `[]byte`
+(index, flags, MTU, name, hardware address, addresses), as `os`'s
+`sysReadDir` does; `MulticastAddrs` reads `/proc/net/igmp` and
+`/proc/net/igmp6` as Go does. Go reads netlink; the interfaces, their
+order (by index) and addresses are the same. No pointer crosses the
+extern. google/uuid's `getHardwareInterface` is the target.
+
+### 3. `http.HandlerFunc` and thread-safe owning closures — **Decided (the human, 2026-12-09): (C)**
+
+**Decided (the human, 2026-12-09): (C) — thread-safe owning closures
+`*func(sync, ...)` (the owning form of 0048's borrowing
+`func(sync, ...)`) for `HandlerFunc` and `HandleFunc`; a closure that
+is not thread-safe falls back to a per-closure lock.** The options
+below are kept as the record.
+
+Go:
+
+```go
+type HandlerFunc func(ResponseWriter, *Request)
+func (f HandlerFunc) ServeHTTP(w ResponseWriter, r *Request) { f(w, r) }
+
+func logging(next http.Handler) http.Handler {          // the middleware idiom
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Println(r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
+}
+```
+
+Today: `http.HandlerFunc is not provided`. The obstacle is not the
+type: GBC translates methods on named function types (0066 decision 6),
+but the receiver is an owning closure, and calling one is an exclusive
+use (0004), so `ServeHTTP` would take `mut[F]` and could not implement
+`Handler.ServeHTTP`, a shared method (0050 decision 8: one handler
+serves every connection at once). `HandleFunc` works around this with
+one `mutex` per route (0050 decision 8), which serializes each route's
+calls. A `HandlerFunc` built the same way would serialize every request
+that passes through a middleware layer, so a server wrapped in one
+logging middleware would serve one request at a time.
+
+0048 decision 3 already defines thread-safe function values,
+`func(sync, P) R` (Rust's `&(dyn Fn + Sync)`): calls are shared uses,
+every capture is thread-safe and never written. Its point e says
+"owning closures are not thread-safe in this milestone". Making
+`HandlerFunc` concurrent needs exactly that extension: an **owning**
+thread-safe closure `*func(sync, P) R` (Rust's `Arc<dyn Fn + Send +
+Sync>`), whose environment is moved in and then only read.
+
+Options:
+
+* **(A) No new rule.** `HandlerFunc` is a library struct holding
+  `mutex[*func(w mut[ResponseWriter], r mut[Request])]` (as
+  `funcHandler` today); the translator rewrites `http.HandlerFunc(f)`
+  to its constructor and `h(w, r)` on a `HandlerFunc` to
+  `h.ServeHTTP(w, r)`. Sound and available now; every request through a
+  `HandlerFunc` layer is serialized (documented; a handler that calls
+  back into its own layer deadlocks, as 0050's routes).
+* **(B) Thread-safe owning closures.** Allow `*func(sync, P) R`: made
+  only from a function literal (or a named function, or a `ref`-receiver
+  method value of a thread-safe type) whose captures pass 0048 3d's
+  check (none written, `mut`-borrowed, taken or exclusively called;
+  every captured place thread-safe; captured funcs themselves
+  thread-safe), the captures moved into the environment as for any
+  owning closure. Calling it is a shared use; the value is Send and
+  Sync; it may be stored in fields, boxes and interfaces like any
+  owning closure (unlike the borrowing `func(sync, ...)`, which 0048 3g
+  keeps out of fields). `HandlerFunc` is `*func(sync, w
+  mut[ResponseWriter], r mut[Request])` with a `ref` receiver
+  `ServeHTTP`, so it implements `Handler` and runs concurrently. A
+  `HandlerFunc` literal that is not thread-safe (it writes a captured
+  counter: a data race in Go) is rejected at the literal with 0048's
+  reason ("it assigns n, which the connections would share; guard it
+  with a sync.Mutex").
+* **(C) (B), with (A) as the fallback.** A thread-safe literal becomes
+  the unlocked closure; any other `HandlerFunc` value (a literal that
+  writes a capture, a `func` parameter of unknown captures) becomes the
+  locked one, as `HandleFunc` routes are today. `HandleFunc` adopts the
+  same rule, which settles 0050's unresolved "unlocked `HandleFunc`
+  handlers". Accepts the most Go code; the lock remains visible only
+  in `-explain` and docs/limitations.md.
+
+Recommendation (taken by the human): **(C)**. The new rule is (B)'s, which is the owning
+counterpart of a rule the human already accepted for borrowing closures
+(0048 decision 3); (C) adds no rule beyond (B) (the fallback is 0050's
+existing lock), keeps every program `HandleFunc` accepts today, and
+makes middleware chains concurrent. Under (B) or (C) the same type also
+serves decision 8's `HandlerOptions.ReplaceAttr`, `Server.ConnState`
+and 0069's `ReverseProxy` hooks, which today take a lock per call.
+
+Ownership invariants for (B)/(C): a `*func(sync, ...)` environment is
+written only when it is built (captures moved in) and destroyed once,
+by its last owner; calls only read it; every value reachable from it is
+Sync, so concurrent calls cannot race; it is Send, so it may move to
+the connection goroutines (inside an `arc`, shared by them, as
+`Handler` values are today).
+
+Accepted under (B)/(C):
+
+```go
+var hits atomic.Int64
+h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	hits.Add(1) // atomic: thread-safe, shared use
+	next.ServeHTTP(w, r)
+})
+```
+
+Rejected under (B) (accepted, locked, under (C)):
+
+```go
+n := 0
+h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	n++ // writes a capture: not thread-safe
+})
+```
+
+Rejected under every option: a `HandlerFunc` literal that keeps `w` or
+`r` past the call (0050's rejected examples), or captures a borrowed
+local (an owning closure cannot capture a borrow).
+
+Also in this task (no decision): `StripPrefix`, `MaxBytesHandler`,
+`AllowQuerySemicolons`, `ServeMux.Handler`, `TimeoutHandler`.
+`TimeoutHandler` runs the inner handler with a context that is
+cancelled at the timeout and answers 503 with Go's body if the handler
+has not finished, but the answer is sent when the inner handler
+returns (the handler borrows the request and response, so GBC waits
+for it rather than leaving it running as Go does): a handler that
+ignores its context delays the 503 (docs/limitations.md).
+
+### 4. `os` file, environment and process-free members — Decided (delegated)
+
+`File.Readdir`, `File.Readdirnames`, `File.ReadFrom`, `File.WriteTo`,
+`File.Chdir`, `File.Chmod`, `File.Chown`, `Pipe`, `Expand`,
+`ExpandEnv`, `Clearenv`, `UserCacheDir`, `UserConfigDir`, `SameFile`,
+`IsPathSeparator`, `IsTimeout`, `NewSyscallError`,
+`SyscallError.Timeout`; `Chmod`, `Chown`, `Lchown`, `Chtimes`, `Link`,
+`Symlink`, `Readlink`; `DirFS`, `CopyFS` (with io/fs's `ReadLinkFS`,
+`Lstat`, `ReadLink`, which `DirFS` implements in Go 1.25). Each system
+call is one narrow extern taking integers and `ref[string]`s and
+returning integers or an owned value (0068 decision 1). `Pipe` returns
+two owned `*File`s, each owning one descriptor. `ReadFrom`/`WriteTo`
+borrow the other stream for the call (an `io.Copy` loop; Go's
+`copy_file_range`/`splice` fast paths are not used: same bytes).
+`DirFS(dir)` returns an owned `fs.FS` holding a copy of `dir`; its
+`Open` returns an owned `fs.File` (an `*os.File`).
+
+```go
+r, w, _ := os.Pipe()          // accepted: two owners
+w.Write([]byte("x")); w.Close()
+fsys := os.DirFS("testdata")  // accepted
+data, _ := fs.ReadFile(fsys, "a.txt")
+```
+
+### 5. `http` file serving — Decided (delegated)
+
+Go's `fs.go` lowered: `FileSystem`, `File` (with `Readdir` and `Stat`),
+`Dir` (and `Dir.Open`), `FS`, `FileServer`, `FileServerFS`,
+`ServeFile`, `ServeFileFS`, `ServeContent` (ranges, multipart byte
+ranges, `If-Modified-Since`/`If-None-Match`/`If-Range`, directory
+listings, `index.html` redirects), `ParseTime`. `ServeContent`'s
+`content io.ReadSeeker` is borrowed for the call. Because responses are
+buffered (0050 decision 7), a file is read into memory before it is
+sent; 0050's 10 MiB limit is for request bodies, so large files work
+but cost their size in memory (docs/limitations.md and
+docs/performance.md).
+
+### 6. `slog.Handler` as an interface — Decided (delegated, 2026-12-09): (a)
+
+Go: `Handler` is an interface (`Enabled`, `Handle(ctx, Record)`,
+`WithAttrs`, `WithGroup`); `*TextHandler` and `*JSONHandler` implement
+it; `Logger` holds any `Handler`; users write their own handlers. GBC
+today (0037 T10): `Handler[a]` is a struct borrowing the writer, there
+is no interface, and custom handlers are rejected (`cannot use x (type
+h) as type slog.Handler`).
+
+Proposed shape:
+
+* `Handler` is Go's interface, **shared receivers** for all four
+  methods (one handler serves every goroutine that logs, as
+  `http.Handler`, 0050 decision 8); a handler with mutable state guards
+  it with a mutex. `Handle` takes the `Record` by value (owned).
+  `Record` is Go's (`Time`, `Message`, `Level`, `PC`, `NewRecord`,
+  `Add`, `AddAttrs`, `Attrs` with a borrowing callback, `NumAttrs`,
+  `Clone`, `Source`); its attributes are owned, so Go's "Clone before
+  retaining" rule is not needed for safety (a retained `Record` owns its
+  attributes) but `Clone` is provided.
+* `TextHandler`/`JSONHandler` exist in two forms, chosen by the writer
+  argument as 0037 does for `log.New`: **owning** (`*TextHandler`,
+  implements `Handler`) when given an owned writer (an `*os.File`, an
+  owned `io.Writer`; `os.Stdout`/`os.Stderr`, whose clones are exact
+  because GBC never closes the standard files), and **borrowing**
+  (`TextHandler[a]`, today's `Handler[a]` renamed) when given `&buf` of
+  a local, which the program may read while the logger lives. A derived
+  handler (`WithAttrs`, `WithGroup`) shares its writer with its parent,
+  as Go's `commonHandler` shares `w` and `mu`: the owning form keeps the
+  writer in an `arc[mutex[io.Writer]]`, the borrowing form copies its
+  `ref`.
+* `Logger[a]` holds either an owned `arc[Handler]` or a borrowing
+  built-in handler; `Logger.Handler()` returns the interface for the
+  first and is not provided for the second (a borrowing handler is not a
+  `Handler` value).
+* `MultiHandler`/`NewMultiHandler` (Go 1.26) own their handlers.
+
+**Decided (delegated, 2026-12-09): (a)**, the two-form shape.
+Options: **(a)** the two-form shape above (recommended: it keeps every
+program that works today and adds Go's interface); **(b)** owning only
+(every handler owns its writer; `slog.New(slog.NewTextHandler(&buf,
+nil))` followed by reading `buf` becomes "use of moved value", which
+breaks the common test idiom that works today); **(c)** keep the
+struct and add no interface (custom handlers and M79's slogtest stay
+impossible).
+
+Rejected under every option: a custom handler whose `Handle` writes its
+receiver without a lock (its method is mutating; `Handler.Handle` is
+shared: in Go it races between goroutines); a handler that keeps a
+borrow of the context past `Handle`.
+
+### 7. `slog.Value` owning its `any` — Decided (delegated, 2026-12-09): (a)
+
+Go's `Value.Any()` returns the original value; `KindLogValuer` values
+are resolved when the record is handled (`Value.Resolve`). GBC today
+formats a `KindAny` value when the attribute is made (`%+v`, JSON text),
+so a `Value` is plain data but `Any`, `LogValuer`, `Resolve`, `Equal`
+on `KindAny`, and custom handlers that inspect values cannot be Go's.
+
+Options: **(a)** `Value` owns an `any` for `KindAny` and
+`KindLogValuer` (an owned Send+Sync interface, 0039); `Any()` returns a
+borrow of it (`ref[any]`, a method result borrows its receiver), and
+`Value`/`Attr` are cloned with 0039's interface clone where Go copies
+them (a non-cloneable dynamic type cannot be put in a `Value` that is
+copied: rejected at the copy with 0039's diagnostic); handlers format
+when they handle, as Go. **(b)** keep eager formatting; `Any()` returns
+the formatted string for `KindAny`; `LogValue` runs when the attribute
+is made (Go: when handled, and not at all when the level is disabled).
+
+**Decided (delegated, 2026-12-09): (a)**; it is what custom handlers
+and slogtest need.
+`Value.Equal` compares `KindAny` values with `==` on the interface, as
+Go (a non-comparable dynamic type panics in both).
+
+### 8. Default logger, options, levels — Decided (delegated)
+
+* `Default`, `SetDefault`, `With` (package level), and the `...Context`
+  variants (`DebugContext`, `InfoContext`, `WarnContext`,
+  `ErrorContext`, package and `Logger`). The default logger is a
+  package-level `mutex` holding an owned `Logger` (interior mutability,
+  0013; not a global written after start-up in M98's sense: the
+  variable itself is never reassigned). `SetDefault` takes an owning
+  logger; a borrowing one is rejected ("a package-level logger cannot
+  hold a borrow: give the handler os.Stdout, os.Stderr or a file"). As
+  in Go, after `SetDefault` the `log` package's standard logger writes
+  through the handler at `LevelInfo` (and `SetLogLoggerLevel` keeps its
+  meaning), and `Default()` returns a `Logger` sharing the handler's
+  `arc`.
+* `LevelVar` is a handle: `new(slog.LevelVar)` makes an `arc` of an
+  atomic level, and the translator copies the handle where Go copies the
+  pointer (`HandlerOptions{Level: lvl}` and a later `lvl.Set(...)`),
+  as it does for other library handles (channels, `flag` variables);
+  the cost (one atomic reference count) is documented. `Level` and
+  `LevelVar` marshal and unmarshal as Go's (`MarshalJSON`,
+  `MarshalText`, `AppendText`, `UnmarshalJSON`, `UnmarshalText`,
+  `String`, `Set`).
+* `HandlerOptions.ReplaceAttr` is an owning closure field called for
+  every attribute from any goroutine: it joins 0069 decision 7's table
+  of lock-guarded closure fields (`mutex[*func(...)]`, calls
+  serialized) when its literal is not thread-safe, and is a
+  thread-safe owning closure when it is (decision 3 (C)).
+* `HandlerOptions.AddSource`, `Record.PC`, `Record.Source`, `NewRecord`'s
+  `pc`: `PC` is a `uintptr` (0072 decision 6) taken from 0072 decision
+  11's per-program call-site table; the logging functions are call-site
+  functions (as `log`'s are, 0037), so `Source` gives Go's function,
+  file and line of the logging call. Depends on M94 T6 and T17.
+* `NewLogLogger` is **not provided**, as `syslog.NewLogger` (0068
+  decision 3): GBC's `log.Logger` borrows its writer, so a function
+  cannot return one over a writer it makes. Both wait for an owning
+  `log.Logger` (an unresolved question below).
+
+### 9. Deadlines without a network poller — Decided (delegated, 2026-12-09): (a) (M101)
+
+0050 left deadlines to "an epoll poller, a later plan". Options:
+**(a)** poll-based deadlines on the existing blocking design: an
+operation on a descriptor with a deadline calls `poll(2)` with the
+remaining time (in the system-call handoff, 0036 decision 4) and then a
+non-blocking `recv`/`send`/`accept`/`read` (`MSG_DONTWAIT`, or
+`O_NONBLOCK` set on that descriptor only while it has a deadline),
+looping on `EAGAIN`; a deadline moved earlier, or a `Close`, wakes a
+blocked operation through the descriptor's wake `eventfd` (created when
+a deadline is first set) polled alongside it; timeouts return
+`os.ErrDeadlineExceeded` inside `*OpError` with `Timeout() == true`.
+`connect` with a timeout is non-blocking plus `poll` for writability.
+**(b)** the epoll poller first (a goroutine waiting on a socket holds no
+thread), then deadlines on it. **Decided (delegated, 2026-12-09): (a)** now (sound,
+self-contained, a thread per blocked connection as today), with (b)
+left as 0050's unresolved question; (a)'s per-descriptor state moves
+into the poller later without API change.
+
+Members (M101): `Conn.SetDeadline`/`SetReadDeadline`/
+`SetWriteDeadline` (the `net.Conn` interface gains them, as Go's has),
+`TCPListener.SetDeadline`, `UnixListener.SetDeadline`, `PacketConn`'s,
+`os.File` deadlines (pipes and terminals; a regular file returns
+`os.ErrNoDeadline`, as Go), `DialTimeout`, `Dialer` (`Dial`,
+`DialContext`, `DialTCP`, `DialUDP`, `DialUnix`; `Timeout`, `Deadline`,
+`LocalAddr`, `KeepAlive`, `KeepAliveConfig`), `ListenConfig.Listen`,
+`TCPConn` options (`SetKeepAlive`, `SetKeepAlivePeriod`,
+`SetKeepAliveConfig`, `SetLinger`, `SetNoDelay`, `CloseRead`,
+`CloseWrite`, `ReadFrom`, `WriteTo`), `MultipathTCP` members (Decided
+(delegated): plain TCP, `MultipathTCP()` false, which is what Go
+reports on a kernel without MPTCP). A context passed to `DialContext`
+is honoured through its deadline and `Done` (the wake descriptor).
+
+### 10. DNS — Decided (delegated, 2026-12-09): (a) (M101)
+
+GBC resolves only numeric hosts and `localhost` (0050 decision 2), so
+`http.Get("http://example.com/")` fails. Options: **(a)**
+`getaddrinfo`/`getnameinfo` (libc; blocking, in the handoff) for
+`LookupHost`, `LookupIP`, `LookupPort`, `LookupAddr`, `LookupCNAME`
+(`AI_CANONNAME`), the `Resolver` methods and every `Dial`/`Listen`/
+`Resolve*` with a host name; Go's pure-Go DNS client (`dnsclient_unix.go`
+and the vendored `dnsmessage`, lowered) for `LookupMX`, `LookupNS`,
+`LookupSRV`, `LookupTXT`, after UDP and deadlines; **(b)** Go's pure-Go
+resolver for everything (Go's default on Linux; exact Go behaviour, but
+the largest task, and nothing resolves until UDP and deadlines exist).
+**Decided (delegated, 2026-12-09): (a)** (Go itself mixes the two in cgo builds); a
+context does not interrupt a `getaddrinfo` call already running (Go's
+cgo resolver has the same limit); `Resolver.PreferGo` and `Dial` fields
+are accepted and select the pure-Go client for the record lookups only.
+`DNSError.Unwrap`, `IsNotFound` and `DNSConfigError` as Go.
+
+### 11. UDP, Unix sockets, `net.Pipe`, `Buffers` — Decided (delegated; M101)
+
+`UDPConn`, `UnixConn`, `UnixListener` follow 0050 decision 4 (an owned
+descriptor, shared-receiver methods, `Close` shuts down and the
+destructor closes, Send and Sync). `PacketConn` is Go's interface;
+`ReadFrom` returns an owned `Addr`. `ListenUDP`, `DialUDP`,
+`ListenPacket`, `ListenMulticastUDP`, `ListenConfig.ListenPacket`,
+`ReadFromUDP(AddrPort)`, `WriteToUDP(AddrPort)`, `ReadMsgUDP`/
+`WriteMsgUDP` (out-of-band bytes copied in and out; no descriptors);
+`ListenUnix`, `DialUnix`, `ListenUnixgram`, `AcceptUnix`,
+`SetUnlinkOnClose` (the listener removes its socket file on `Close`, as
+Go). `log/syslog` gains `udp` (0068 decision 3). `net.Pipe` is Go's
+`pipe.go`: two owned ends sharing an `arc` of their state (channels and
+a mutex, deadlines as decision 9); `Buffers` is `[][]byte` with
+`WriteTo` (`writev` on a socket, a loop otherwise) and `Read` (which
+consumes the slices, as Go's).
+
+### 12. Descriptor hand-off — Decided (delegated; M101)
+
+`FileConn`, `FileListener`, `FilePacketConn`, `TCPListener.File`,
+`UnixListener.File` (and the connections' `File`) duplicate the
+descriptor (`dup`, close-on-exec), exactly as Go does: the new value
+owns the copy, the original keeps its own, and closing one does not
+close the other. This is how systemd socket activation is written in Go
+(`net.FileListener(os.NewFile(3, "..."))`); `os.NewFile` already makes
+the `*File` own the inherited descriptor.
+
+### 13. `Hijacker`, `ResponseController`, `ClientConn` — Decided (delegated, 2026-12-09): provide `Hijacker` (M101)
+
+Go's `Hijack()` gives the handler the connection (`net.Conn`) and a
+`*bufio.ReadWriter` holding bytes already read; the server forgets the
+connection. GBC's connection goroutine owns the connection (shared
+with `Close`'s tracking through an `arc[net.Conn]`, 0050 T3) and lends
+the response writer `mut` for the call. Proposed: `Hijack` (through a
+type assertion of the borrowed `ResponseWriter` to `Hijacker`, a `mut`
+method) untracks the connection and returns an owned `net.Conn` that
+holds the `arc` (a small library type delegating to it; the connection
+goroutine drops its own clone when the handler returns and does not
+touch the connection again), and a `bufio.ReadWriter` whose reader owns
+any pipelined bytes the server had read and reads on from another clone
+of the connection handle; later `ResponseWriter` calls return
+`ErrHijacked`. No new rule (owned values, `arc`, shared methods).
+Option (b): not provide `Hijacker` (WebSocket libraries and
+`net/rpc.HandleHTTP` stay impossible). **Decided (delegated,
+2026-12-09): the proposal.**
+`ResponseController` (`Flush`, `Hijack`, `SetReadDeadline`,
+`SetWriteDeadline`, `EnableFullDuplex`) is a borrowing struct over the
+`ResponseWriter` (`NewResponseController(w)`), its deadline methods
+after decision 9; `Flush` stays 0050's no-op. `Transport.NewClientConn`
+and `ClientConn` (Go 1.26): one persistent HTTP/1.1 connection, requests
+sent one at a time (`Reserve`/`Release` count them), owned by the
+`ClientConn`.
+
+### 14. Server lifecycle and the 1.22 mux — Decided (delegated)
+
+* `Server.Shutdown(ctx)`: closes the listeners, marks the server
+  shutting down, wakes connections idle between requests (`shutdown`
+  of the read side, as `Close` does) and waits for active ones to
+  finish their request, or until `ctx` is done (then returns
+  `ctx.Err()`, as Go; the remaining connections are closed). Calls the
+  functions registered with `RegisterOnShutdown`, each on its own
+  goroutine (Go's `go f()`): they are owning closures, so Send, moved
+  out of the server's list and called once. `SetKeepAlivesEnabled`,
+  `ConnState` (with `String`) and the `Server.ConnState` hook (a
+  thread-safe owning closure, or a lock-guarded closure field (0069
+  decision 7) when its literal is not thread-safe: decision 3 (C)), `Protocols` (a value type; HTTP/2 is accepted and not
+  served, as `http2` is not provided), `Pusher` (the interface only:
+  GBC's HTTP/1 writer does not implement it, as Go's does not).
+* Go 1.22 patterns (`pattern.go`, `routing_tree.go`,
+  `routing_index.go` lowered): methods, hosts, `{name}`, `{name...}`,
+  `{$}`, Go's precedence and conflict panics, 405 with `Allow`, path
+  cleaning redirects; `Request.PathValue`/`SetPathValue` (the request
+  owns its matches). `GODEBUG=httpmuxgo121` is not read.
+
+### 15. `os.Process` and `os.Root` — Decided (delegated)
+
+* `FindProcess` (never fails on Unix, as Go), `StartProcess`
+  (`ProcAttr.Files` borrowed for the call and duplicated into the
+  child; `Sys` must be nil: `syscall.SysProcAttr` is not provided),
+  `Process.Wait` (reaps once; a second `Wait` returns Go's error),
+  `Release`, `ProcessState.Sys`/`SysUsage` (as `any` holding
+  `syscall.WaitStatus` and `*syscall.Rusage`, which `syscall` gains),
+  `SystemTime`, `UserTime`. A `Process` keeps its state behind a mutex,
+  so `Signal` and `Wait` take a shared receiver (a goroutine may wait
+  while another signals, as in Go); after `Wait` reaps the child,
+  `Signal` returns `os: process already finished` (no reused pid is
+  signalled).
+* `OpenRoot`, `OpenInRoot`, `Root` and its 23 methods: Go's
+  `root_unix.go`/`root_openat.go` lowered over narrow `*at` externs
+  (`openat` with `O_NOFOLLOW`, `fstatat`, `mkdirat`, `unlinkat`,
+  `renameat`, `linkat`, `symlinkat`, `readlinkat`, `fchmodat`,
+  `fchownat`, `utimensat`), so names that escape the root through `..`
+  or symbolic links fail as in Go. A `Root` owns its directory
+  descriptor behind an `arc` of its state: `Root.FS()` returns an owned
+  `fs.FS` sharing that `arc`, and `Close` (through a shared receiver, as
+  0050 decision 4) makes both fail afterwards, as Go's; the descriptor
+  is released when the last of them is destroyed.
+
+## Ownership invariants
+
+* Every descriptor (file, pipe end, socket, root directory, duplicate)
+  has one owner, or one `arc` of state that owns it, and is closed
+  exactly once, by its destructor; `Close` only marks it closed (and
+  shuts sockets down), so no borrow sees a reused descriptor number.
+* Handlers (`http.Handler`, `slog.Handler`) are shared by every
+  goroutine that uses them: their methods take shared receivers; their
+  mutable state is behind a mutex or atomic; closures called from them
+  are thread-safe or behind a lock (decision 3 (C)).
+* No value handed out across calls borrows a connection, request or
+  writer it does not own, except the explicitly borrowing structs
+  (`TextHandler[a]`, `JSONHandler[a]`, `ResponseController[a]`), whose
+  lifetimes the checker tracks.
+* No extern returns a pointer into C or runtime memory; results are
+  integers or owned values copied out.
+
+## Compatibility impact
+
+New members only, except: `slog.Handler` changes from a struct to an
+interface (decision 6; GBC-syntax code naming `slog.Handler[a]` uses
+`slog.TextHandler[a]`, and Go input is unaffected since Go's
+`Handler` was already an interface); the `net.Conn` interface gains the
+deadline methods (M101; a user type implementing Go's
+`net.Conn` already has them). Divergences from Go, each in
+docs/limitations.md and `-explain` where a translation is involved:
+serialized `HandlerFunc`/`HandleFunc` calls where the closure is not
+thread-safe (decision 3 (C)); `TimeoutHandler` answers when the
+handler returns; files are served from memory; `ReadFrom`/`WriteTo`
+without `splice`; `NewLogLogger` and `syslog.NewLogger` absent; poll
+based deadlines (a thread per blocked connection); `getaddrinfo` not
+interrupted by a context; no raw IP sockets; MPTCP falls back to TCP;
+the out-of-scope-by-design members above.
+
+## Tests
+
+Differential tests against Go for every task (`internal/driver`,
+`stdlib_godiff_*_test.go`), servers on loopback with addresses over
+channels; fuzz targets for `ParseCIDR`/`ParseMAC` and the 1.22 pattern
+parser against Go; compile-pass and compile-fail fixtures for every
+ownership-facing rule (decision 3's literals, a mutating custom
+`slog.Handler`, `SetDefault` of a borrowing logger, a `Pipe` end used
+after it moved, a hijacked connection used through the writer); gocompat
+run fixtures (output equal to `go run`); `make sanitize`, and `make tsan`
+for servers, handlers, `Shutdown`, `Pipe`, `LevelVar` and deadlines;
+corpus re-runs (pflag, mapstructure, uuid, httprouter, gorilla/mux,
+doublestar, x/mod) recording each package's next blocker; `make stdcov`.
+
+## Unresolved questions
+
+* An owning `log.Logger` (for `slog.NewLogLogger`, `syslog.NewLogger`,
+  `log.SetOutput` of the standard logger).
+* Streaming responses (`Flusher` that writes; chunked output past 2 KiB)
+  and streaming request bodies (0050).
+* The epoll poller (0050), which decision 9's state would move into.
+* Raw IP sockets, if a test environment with `CAP_NET_RAW` exists.

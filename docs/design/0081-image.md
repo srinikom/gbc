@@ -1,0 +1,422 @@
+# 0081 — `image`: owned pixel buffers, sub-images, format registries
+
+Status: accepted (delegated, 2026-12-09). The human decided the
+soundness questions on 2026-12-09: 1 (A), a sub-image is an owned copy
+that keeps its parent shared-borrowed while it lives, drawing into a
+sub-image is rejected and `//gbc:clone` gives an independent copy; 4
+(a), function parameters that accept only named functions or
+capture-free literals ("static function parameters"), recorded below
+as an amendment of 0013 and 0048 that also serves M81 (0080) and
+`crypto.RegisterHash`'s shape. Decided under the delegation: 2, 3, 5,
+6 and the standard codecs' format table (4) as written. Plan: M82-image.
+Builds on 0001 (ownership), 0005
+(interfaces), 0013 (package-level variables; its 2026-12-06 amendment
+on function-pointer globals), 0014 (stdlib; internal library packages),
+0015 (borrowing readers and writers; M71's amendment), 0048 (function
+type specs), 0051 (borrowed interfaces), 0052 (borrowing structs,
+`maybe` fields, `I[a]` interface values), 0059 (registries).
+
+Items marked **Decided (the human, 2026-12-09)** were soundness
+questions (GBC accepting something it rejects today); their options are
+kept as the record. Items marked **Decided (delegated)** add no checker
+rule: what the library and translator produce is ordinary GBC, checked
+again.
+
+## Motivation
+
+`image`, `image/color`, `image/color/palette`, `image/draw` and the
+gif, jpeg and png codecs (10 078 lines of Go 1.26.2) are not provided
+(docs/stdlib-coverage.md, "Not provided"). No corpus package imports
+them (checked 2026-12-09 over every module of `ecosystem/corpus.txt`:
+only x/sync's errgroup *test* names a value `Image`); they matter to
+user programs (thumbnailers, chart and QR generators, Go by Example has
+none) and to modules outside the corpus (x/image).
+
+Re-survey on main (2026-12-09, M94 T2 in progress; Go's files copied
+into one module with the image and internal import paths rewritten so
+each package sees the others, `gbc check`, first gate):
+
+| package | first-gate diagnostics | what they are |
+|---|---|---|
+| `image/color` | 12 | `ModelFunc(f)` stores a function parameter (`cannot use f (type func(color.Color) color.Color) as type *func(...)`); 11 `var XModel Model = ModelFunc(xModel)`: "package-level variable RGBAModel of interface type color.Model must be initialized from a concrete value" |
+| `image/color/palette` | 2 (+ color's) | `var Plan9 = []color.Color{...}`: "holds interface values, whose dynamic types might not be safe to share between goroutines" |
+| `image` | 2 | `format.go:27`: "cannot tell what formatsMu protects: no variable is written while it is locked" (the registry is an `atomic.Value`); `ycbcr.go:206`: "YCbCr borrows and cannot be a field of another struct" |
+| `image/draw` | 31 | "RGBA borrows and cannot be used as a type here" (type switches `dst.(type)` on `*image.RGBA`, `*image.Gray`, ...) |
+| `image/png` | 12 (+ image's) | "Gray borrows and cannot be used as a type here", "NRGBA borrows and cannot be stored in an interface" |
+| `image/jpeg` | 9 (+ image's) | "CMYK borrows and cannot be stored in a box (&CMYK{...})", "Gray borrows ...", "YCbCr borrows ..." |
+| `image/gif` | (draw's) | stops in `image/draw` |
+
+Every "borrows" diagnostic has one cause: the translator infers each
+image type's `Pix` as borrowed because `SubImage` stores a sub-slice of
+the receiver's pixels, `&RGBA{Pix: p.Pix[i:], ...}` (0052's survey
+table counted 76 such sites). Under 0052 the image types would become
+borrowing structs with `mutmaybe` pixels and `SubImage` would return
+`Image[_]` (0052 decision 6, its accepted example). That is sound, but
+then **every** image is a borrowing value: `gif.GIF.Image
+[]*image.Paletted` cannot hold them (no borrowing structs in slices),
+`image.Decode`'s lifetime-free `Image` result cannot hold them, nor a
+struct field, a global, a channel or a goroutine. The survey's
+diagnostics are exactly those positions. So the pixel question below
+decides the whole milestone.
+
+## Decisions
+
+### 1. Pixel buffers and `SubImage`
+
+Go shape:
+
+```go
+m := image.NewRGBA(image.Rect(0, 0, 100, 100))   // m.Pix: make([]uint8, 40000)
+sub := m.SubImage(image.Rect(10, 10, 20, 20))     // &RGBA{Pix: m.Pix[i:], Stride: m.Stride, Rect: ...}
+png.Encode(w, sub)                                // read through the sub-image
+draw.Draw(sub.(draw.Image), sub.Bounds(), src, sp, draw.Src) // write: m changes too
+```
+
+Go's sub-image aliases the parent's pixel array from its first pixel to
+the end of the parent's buffer. Today: the image package does not
+translate (table above). In a user module, the same shape gives "RGBA
+borrows and cannot be stored in an interface".
+
+**Decided (the human, 2026-12-09): (A) — `SubImage` returns an owned
+copy of the bytes Go would share that keeps its parent shared-borrowed
+while it lives; drawing into a sub-image is a translate error;
+`//gbc:clone` gives an independent copy.** The options considered:
+
+* **(A) A copy the checker keeps exact (recommended).** Image types own
+  their `Pix` (`[]uint8`, as `NewRGBA` makes it). `SubImage` returns an
+  owned copy of exactly the bytes Go would share (`p.Pix[i:]` up to the
+  end of the parent's buffer, same `Stride` and `Rect`, so every `At`,
+  `PixOffset`, `Pix[k]` and `len(Pix)` equals Go's), but its result
+  type is `Image[_]` (0052 decision 6, an interface value carrying a
+  lifetime): the sub-image keeps its parent **shared-borrowed** while
+  it lives. While both live neither can be written (the parent is
+  borrowed; writing through the sub-image is rejected, below), so a
+  program GBC accepts cannot tell the copy from Go's alias. Drawing
+  into a sub-image (`sub.(draw.Image)`, `draw.Draw(sub, ...)`, a write
+  to the asserted `*RGBA`'s `Pix` or `Set`) is a translate error:
+  `cannot draw into m.SubImage(r): a GBC sub-image is a copy of m's
+  pixels, so writes would not reach m (draw into m with the rectangle
+  r instead, or add //gbc:clone to keep an independent copy)`.
+  `//gbc:clone` above the statement opts into (B) for that call: a
+  lifetime-free, independent copy that may be stored and written. No
+  new checker rule: `I[a]` values made from a lifetime-free box exist
+  (M68 T7), and the borrow is ordinary. Cost: one copy per `SubImage`
+  of the parent's tail (Go copies nothing).
+* **(A-w) (A) plus write-back.** Writing through a sub-image is
+  allowed: the sub-image borrows the parent *exclusively* and its
+  destructor copies its bytes back into the parent's buffer. Exact for
+  every accepted program (the parent cannot be read while the sub-image
+  lives). Needs a borrowing struct with a `Drop` that writes through a
+  `mut` borrow, an `Image[_]` whose assertion lends `mut`, and two
+  copies per sub-image. More machinery for an idiom (drawing into a
+  sub-image) that `draw.Draw(m, r, ...)` already covers.
+* **(B) A plain copy.** `SubImage` returns an independent owned image
+  (as GBC's `bytes.NewReader` copies its slice). Sub-images can be
+  stored and written anywhere, but a write through either side after
+  `SubImage` is silently not seen by the other: a Go program that draws
+  into a sub-image and then encodes the parent prints a different
+  image. Only `-explain` (`note[divergence]` at each `SubImage` call)
+  and docs/limitations.md would say so. AGENTS.md's rule against
+  silent clones (0001 §2: a non-exact copy needs `//gbc:clone`) argues
+  against it as the default.
+* **(C) 0052 as is: maybe-owned pixels.** Exact, no copy, already
+  implemented, but every image type borrows (the Motivation's list): the
+  codecs, `draw`, `image.Decode` and almost every user program would be
+  rejected. Not viable for this API.
+* **(D) Shared pixel buffers.** `Pix` becomes a reference-counted,
+  thread-safe buffer handle (0012 `arc`) whose bytes may be written
+  through any handle, as relaxed atomic byte loads and stores so that
+  goroutines drawing into one image are not a data race. Exact
+  sharing, including Go's parallel drawing into disjoint rows; but it
+  is a new interior-mutability abstraction (shared mutable memory
+  without a lock), `Pix` is no longer a `[]uint8` (`copy(m.Pix, b)`,
+  `m.Pix[i:j]` passed to a `[]byte` parameter, `append` all change),
+  and every pixel access pays for the handle. A design of its own.
+
+**Recommendation (taken): (A).** It adds no checker rule, keeps Go's results
+for every accepted program, rejects the one idiom it cannot keep exact
+with a message naming the fix, and leaves (A-w) or (D) for later if a
+program needs them.
+
+Accepted:
+
+```go
+sub := m.SubImage(r)                  // Image[_], borrows m
+png.Encode(&buf, sub)                 // reads the copy
+fmt.Println(sub.At(12, 12) == m.At(12, 12))
+m.Set(0, 0, c)                        // after sub's last use: fine
+//gbc:clone
+thumbs = append(thumbs, m.SubImage(r)) // an independent copy, stored
+```
+
+Rejected (expected messages: the checker's existing wording
+for the first and third, the new translate error for the second):
+
+```go
+sub := m.SubImage(r)
+m.Set(11, 11, red)                     // error[borrow]: cannot borrow *m as mutable because it is also borrowed as shared (sub is used below)
+png.Encode(&buf, sub)
+draw.Draw(m.SubImage(r).(draw.Image), r, src, sp, draw.Over) // CANNOT: a GBC sub-image is a copy of m's pixels ...
+s.cached = m.SubImage(r)               // error: cannot convert image.Image[a] to image.Image: its value borrows for a (add //gbc:clone ...)
+```
+
+### 2. Image values, the interfaces and `draw` (Decided (delegated, 2026-12-09))
+
+* Image types (`RGBA`, `RGBA64`, `NRGBA`, `NRGBA64`, `Alpha`,
+  `Alpha16`, `Gray`, `Gray16`, `CMYK`, `Paletted`, `YCbCr`, `NYCbCrA`,
+  `Uniform`) own their buffers; they are Send and Sync (bytes, ints,
+  owned interfaces), so they go into owned `image.Image` values,
+  slices, maps, channels and goroutines as in Go.
+* `YCbCr` and `NYCbCrA`: Go's `NewYCbCr` makes one allocation and
+  slices the three (four) planes out of it with 3-index slices; GBC
+  allocates each plane separately (owned slices cannot share an
+  allocation). Exact: Go caps each plane at its length, so no program
+  can reach one plane through another.
+* `image.Image`'s and `color.Model`'s methods take shared receivers;
+  `draw.Image.Set` and `draw.RGBA64Image.SetRGBA64` are `//gbc:mut`.
+  `draw.Draw(dst, r, src, sp, op)` and `DrawMask` take `dst` as a
+  mutable borrowed interface and `src`, `mask` as shared ones; the
+  translator lends them (`draw.Draw(m, ...)` with `m *image.RGBA`).
+  Type switches on `dst` lend `mut[*RGBA]` etc. as for any borrowed
+  interface.
+* The same image as `dst` and `src` (`draw.Draw(m, r, m, sp, op)`,
+  scrolling) is the checker's rejection, quoted from a repro of the
+  shape on main: `cannot borrow *m as shared because it is also
+  borrowed as mutable`. Go handles the overlap by copying in the right
+  direction (`processBackward`), which is the result of drawing from a
+  copy, so the message's note suggests `src := clone(m)` or, under 1(A),
+  `//gbc:clone` on a `SubImage` source. `draw` keeps Go's overlap code
+  for `dst != src` (unreachable for identical images in GBC).
+* Parallel drawing into one image from several goroutines (Go programs
+  split rows between goroutines sharing `*RGBA`) is rejected (one
+  mutable borrow); listed in docs/limitations.md with the workaround
+  (draw each band into its own image, then `draw.Draw` them together).
+  Only 1(D) would accept it.
+
+### 3. `color`: models and palettes (Decided (delegated, 2026-12-09))
+
+* Go's predefined models are `ModelFunc(rgbaModel)` values: a
+  `*modelFunc` holding a function value, in a package-level interface
+  variable. In GBC's `color` (stdlib/gosrc), each predefined model is a
+  concrete empty struct type with a `Convert` method
+  (`var RGBAModel Model = rgbaModelType{}`): an interface global made
+  from a concrete value (0013), no function values. Same behaviour.
+* `color.ModelFunc(f)` for user code needs an owned interface holding a
+  function value that is safe to share: possible only under
+  decision 4's option (a), which the human chose: `ModelFunc(f)`
+  accepts a static function parameter (named function or capture-free
+  literal; "Amends 0013 and 0048" below) and is supported once that
+  rule is implemented (M82 T4); until then it is `//gbc:unsupported`
+  with the message naming the alternative (declare a type with a
+  `Convert` method).
+* `palette.Plan9` and `palette.WebSafe` (`[]color.Color{color.RGBA{...},
+  ...}`): every element is a concrete `color.RGBA` value, which the
+  checker verifies is Sync where the literal makes the interface value
+  (owned interfaces are checked when made, 0051 decision 1). The
+  translator's rule "an interface global must be initialized from a
+  concrete value" is extended element-wise to slice, array and map
+  literals whose elements are all such values. Same invariant, applied
+  to each element.
+
+### 4. `image.RegisterFormat`: a registry of function values
+
+Go shape (Go 1.26.2, `format.go`):
+
+```go
+type format struct {
+	name, magic  string
+	decode       func(io.Reader) (Image, error)
+	decodeConfig func(io.Reader) (Config, error)
+}
+var (formatsMu sync.Mutex; atomicFormats atomic.Value)
+func RegisterFormat(name, magic string, decode func(io.Reader) (Image, error), decodeConfig func(io.Reader) (Config, error))
+// png: func init() { image.RegisterFormat("png", pngHeader, Decode, DecodeConfig) }
+```
+
+Today, both registry forms are rejected. 0059's `//gbc:registry` form
+(repro, a `[]format` appended to by `RegisterFormat` from `init`):
+
+```
+main.go:10:5: error[translate]: cannot translate: package-level variable formats has a function type ([]format): its initializer initFormats passes function values to a call (line 22); a package-level function value must be a named function or a function literal that captures nothing ...
+main.go:14:2: error[translate]: cannot translate: cannot use decode (type func(string) string) as type *func(string) string in struct literal
+```
+
+and the mutex-guarded form gives the second error. The human's
+2026-12-06 rule (0013 amendment) accepts function values in globals
+only from initializers; "registries of function values filled by
+registration functions (`crypto.RegisterHash`) stay rejected" (M94
+lists `//gbc:registry` for function values as a follow-up).
+
+* **The standard codecs (Decided (delegated, 2026-12-09)).** `image` keeps a
+  mutex-guarded table (0013's "guard it with a sync.Mutex declared just
+  before it") of *format objects*: owned interface values of a
+  library-internal interface (`Decode(r io.Reader) (Image, error)`,
+  `DecodeConfig(...)`), made from the codecs' empty struct types
+  (`pngFormat{}`), registered by the codecs' `init` through a
+  GBC-only registration function in `stdlib/gosrc/image`'s gbc-tagged
+  file (no exported API beyond Go's). `image.Decode` and
+  `DecodeConfig` work as in Go for gif, jpeg and png, including from
+  package initializers (a mutex table has no 0059 read rule). No
+  function values are stored; crypto's M72 port is the precedent
+  (prototype objects behind a mutex, 0062 decision 6).
+* **`image.RegisterFormat` for user formats. Decided (the human,
+  2026-12-09): (a) — static (code-pointer) function parameters, as the
+  amendment of 0013 and 0048 below.** Go programs and x/image's codecs call it
+  with named functions. Options:
+  * **(a) Code-pointer parameters.** A function-type parameter marked
+    as a code pointer (0048's func-spec grammar, e.g.
+    `//gbc:param decode=static`) accepts only named functions and
+    function literals that capture nothing at every call site (checked
+    there, as 0048 checks `sync`), and such values are Copy, Send,
+    Sync and may be stored in registries and mutex-guarded globals,
+    like the function-pointer globals the human accepted in M91. It
+    also unblocks `crypto.RegisterHash`'s own shape, `color.ModelFunc`,
+    `expvar.Func` with named functions and template `Funcs` maps of
+    named functions (M81). **Recommended and chosen**; specified in
+    "Amends 0013 and 0048" below.
+  * **(b) Whole-program inference** that every argument reaching the
+    registry is a code pointer, without a marker. Fragile across
+    packages and summaries; not recommended.
+  * **(c) Keep rejected.** `image.RegisterFormat` is
+    `//gbc:unsupported` ("register formats by importing GBC's gif,
+    jpeg or png; user formats are not supported"); everything else in
+    M82 is unaffected.
+  T3 ships the format table with `RegisterFormat` rejected as in (c);
+  T4 implements (a) and turns `RegisterFormat` and `color.ModelFunc`
+  on.
+
+### 5. Palettes shared between images (Decided (delegated, 2026-12-09))
+
+`image.NewPaletted(r, p)` keeps `p` (Go shares the palette slice), and
+gif's decoder gives every frame that uses the global color table the
+same slice. In GBC `Paletted.Palette` is owned: `NewPaletted` takes
+ownership of `p` (a move); passing a palette the caller keeps using is
+the translator's usual clone rule (an exact clone is inserted where the
+palette is not written afterwards, otherwise "use of moved value" with
+the `//gbc:clone` hint), and passing `palette.Plan9` (a read-only
+global) clones it. gif's decoder copies the global color table into
+each frame (256 colors at most); a program that changes one frame's
+palette entry in place and reads another frame's sees a difference
+(docs/limitations.md).
+
+### 6. Codec internals (Decided (delegated, 2026-12-09))
+
+Lowered from Go's source with recorded edits (each in its package
+comment):
+
+* `image/png` encoder: Go's `EncoderBuffer` (a pooled `encoder`) holds
+  the writer and image of the last encode; GBC pools only the owned
+  scratch buffers and passes the borrowed writer and image to the
+  per-call state. `Encoder.BufferPool` keeps Go's interface (`Get`
+  returns an owned `*EncoderBuffer`, `Put` takes it back).
+* `image/jpeg` decoder: Go allocates the image rounded up to whole MCUs
+  and returns `m.SubImage(visible)`; since the visible rectangle starts
+  at the origin, GBC builds the same image directly (the padded planes
+  with `Rect` set to the visible bounds), which is what Go's sub-image
+  is (same strides, lengths and pixels). No `SubImage` call in the
+  codecs.
+* Readers wrap a non-`Peek`ing `io.Reader` in a `bufio.Reader` that
+  borrows it (0015), as Go's `asReader` does; codecs read through
+  borrowed readers and write through borrowed writers (M71's shapes).
+* gif and png need `compress/lzw`, `compress/zlib`, `hash/crc32`,
+  `encoding/binary` (M70, M71: done); `image/internal/imageutil` is a
+  library-only internal package (0014 amendment).
+
+### Amends 0013 and 0048: static function parameters (the human, 2026-12-09)
+
+Decision 4 (a), recorded here as a small amendment of 0013
+(package-level variables; its 2026-12-06 function-pointer amendment)
+and 0048 (function type specs). It serves M82 (`image.RegisterFormat`,
+`color.ModelFunc`), M81 (0080: `expvar.Func`, and later template
+`Funcs` maps) and the shape of `crypto.RegisterHash`.
+
+* **The marker.** A function-type parameter may be declared *static*
+  in 0048's func-spec grammar (`//gbc:param decode=static`; in GBC
+  syntax a `static func(...)` parameter type). A static parameter
+  accepts, at each call site, only a named function (package-level
+  function or method expression) or a function literal that captures
+  nothing. The check is made at the call site, as 0048 checks `sync`;
+  a literal with a capture is rejected with
+  `cannot pass a closure that captures x as static parameter decode:
+  only named functions and function literals that capture nothing may
+  be stored by RegisterFormat`.
+* **What a static value is.** A code pointer with no environment: Copy,
+  Send and Sync, no drop. It may be stored in fields, slices, maps,
+  mutex-guarded package-level tables and 0059 registries, as the
+  function-pointer globals the human accepted on 2026-12-06 (0013's
+  amendment), and called from any goroutine.
+* **Inference for Go code.** The translator marks a library parameter
+  static only through the library's own directive; user functions get
+  it only where 0013's amendment already infers a function-pointer
+  value (a parameter stored into a function-pointer global or a
+  static field). No whole-program inference (option (b) rejected).
+* **Unchanged.** Owning closures (`*func`) and borrowed closures keep
+  their rules; a static parameter never accepts a closure with
+  captures, so no environment is shared between goroutines. A value of
+  static type converts to an owning or borrowed closure freely, not
+  the reverse.
+
+Accepted:
+
+```go
+image.RegisterFormat("qoi", "qoif", qoi.Decode, qoi.DecodeConfig)
+var Gray4Model = color.ModelFunc(gray4)
+expvar.Publish("uptime", expvar.Func(func() any { return since() }))
+```
+
+Rejected:
+
+```go
+limit := 10
+image.RegisterFormat("x", "x", func(r io.Reader) (image.Image, error) { return dec(r, limit) }, cfg)
+// error: cannot pass a closure that captures limit as static parameter decode ...
+```
+
+Invariant: a stored static value reaches no data except package-level
+state, which the existing global rules already guard.
+
+### 7. Performance (informational)
+
+`draw`'s generic path calls `At` per pixel and returns a `color.Color`
+interface value; the specialized paths (`*RGBA` onto `*RGBA`, `Uniform`
+sources) index `Pix` directly, as in Go. A bench program records
+decode/encode and draw throughput against Go in docs/performance.md;
+no gate.
+
+## Ownership invariants
+
+* Every pixel buffer has one owner (its image); an image value is Send
+  and Sync and needs no lifetime.
+* Under 1(A), a sub-image owns a copy, and while it lives its parent is
+  shared-borrowed and neither is written through GBC code, so the copy
+  and Go's alias hold the same bytes at every read; after its last use
+  the parent is free. `//gbc:clone` is the only way to an independent,
+  storable copy and says so in the source.
+* `draw` never holds `dst` mutably and `src` or `mask` shared when they
+  are the same image (the checker's ordinary rule).
+* The format table holds owned interface values of Sync types behind a
+  mutex, plus, for user formats, static function values (code pointers
+  with no environment).
+
+## Compatibility impact
+
+* New packages; nothing accepted before is rejected.
+* Differences from Go, each in docs/limitations.md (and `-explain`
+  where the translator decides): sub-images (decision 1 (A): drawing into a
+  sub-image rejected, storing one needs `//gbc:clone`); the same image as `dst` and `src` rejected; parallel
+  drawing into one image rejected; `color.ModelFunc` and
+  `image.RegisterFormat` accept only named functions and capture-free
+  literals (decision 4 (a)); gif frames
+  get their own copy of the global color table; png's `EncoderBuffer`
+  does not keep the last writer and image.
+* `image.Decode` knows only gif, jpeg and png (Go knows what is
+  imported, which is the same set for programs using only the standard
+  library).
+
+## Unresolved questions
+
+* Whether `SubImage` on a value the caller owns and does
+  not use again (`m := decode(); return m.SubImage(r)`) should move
+  instead of copy (an optimization; same results).
+* Parallel drawing into disjoint bands (a `split`-style API, Rust's
+  `chunks_mut`) is left to a later design if a program needs it.

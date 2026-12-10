@@ -9,7 +9,9 @@ delete, insert and truncate idioms on a slice the function owns, for
 any element type, removed elements freed exactly once, growing past the
 length still rejected; and, for sumdb's `SetTileHeight`, (d): a write
 to a once-guarded field through an exclusive (`mut`) borrow of its owner
-is allowed before or after `Do` (see "1d" below). Decided under the delegation: 9 (B), a
+is allowed before or after `Do` (see "1d" below); and, for errgroup's
+`return g.err`, (e): a `Peek` read returned as a borrow of the group
+(see "1e" below). Decided under the delegation: 9 (B), a
 `zeroable` constraint; 10 (A), generic forwarders; 13 (A), indexes
 instead of pointers in dirhash's map; every "no decision needed" item
 as written. Plan: M94-translator-corpus-gaps-4. Builds on 0004
@@ -301,9 +303,10 @@ whole result, where Go races). Not changed: calling a func field inside
 `Do` still makes it a group field (errgroup's `cancel`, set by
 `WithContext`'s literal, so `Wait`'s `g.cancel(g.err)` stays rejected);
 helpers called both from a `Do` function and after `Do` (sumdb's
-`mergeLatest`) are not passed the group; errgroup's `return g.err` is a
-borrow past the statement (and an owned copy would need a clone of
-`error`, which is not cloneable).
+`mergeLatest`) are not passed the group (M94 T24 passes it); errgroup's
+`return g.err` is a borrow past the statement (and an owned copy would
+need a clone of `error`, which is not cloneable; the human allowed it
+as a borrow of the group on 2026-12-09: "1e" below).
 
 Also in T2 (errgroup's `SetLimit`): `nil` is assignable to a channel
 type (`g.sem = nil`, `(chan T)(nil)`), the nil channel that is already
@@ -325,6 +328,39 @@ callers are), a write from a goroutine while the owner is shared, and a
 borrow of a group field held across a call that may run `Do`. Go code
 that guards the setter itself (sumdb's `didLookup` check) keeps its
 panic. Task: M94 T22.
+
+**1e (the human, 2026-12-09): a `Peek` read returned as a borrow of the
+group.** errgroup's `Wait` ends `g.wg.Wait(); return g.err`. Under 1c's
+wording the read of `g.err` may not be borrowed past its statement, and
+`error` has no owned copy, so T2 rejects `return g.err`. The value such
+a read refers to cannot change once it is readable: before `Do` it is
+the static zero value, which nothing writes; after `Do` it is the
+group, which no later `Do` writes, and which 1d's writes reach only
+through a `mut` borrow of the owner, excluded while a shared borrow of
+it lives. Rule: a `Peek` read of a group field may be returned from a
+method as a borrow of its receiver (as T1 does for `Get` reads, the
+result is `//gbc:result borrows(r)`), so the caller keeps the group
+borrowed for as long as it holds the result.
+
+```go
+func (g *Group) Wait() error {
+	g.wg.Wait()
+	return g.err // ok under 1e: a borrow of g (errgroup's cancel call left out)
+}
+
+func use(g *Group) {
+	err := g.Wait()
+	g.SetLimit(2) // rejected: SetLimit needs g exclusively while err borrows it
+	fmt.Println(err)
+}
+```
+
+Still rejected: a `Peek` read bound, stored, sent, or passed to `go`
+or `defer` past its statement other than as the method's result (1c's
+message); a returned borrow held across a `mut` use of the owner (1d's
+writes, the ordinary "cannot borrow ... as mutable" error); a `Peek`
+read in a function a `Do` function calls (1c, unchanged). `-explain`
+lists the read as 1c's other reads. Task: M94 T23.
 
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 

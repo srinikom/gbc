@@ -1,0 +1,338 @@
+# 0077 — Public-key crypto: curves, keys, constant time; the plan split for X.509 and TLS
+
+Status: accepted (delegated, 2026-12-09). No soundness decision is
+needed. Decided under the delegation: 1, the split into three plans
+(M76 curves, M102 RSA/ECDSA/DSA/`elliptic`/ASN.1/X.509, M103
+`crypto/tls`); 2-8 as written, including `ecdh.PrivateKey.PublicKey()`
+as a borrow of the key (7) and the once-guarded or initializer tables
+per table (4). Plan: M76-curve-public-key-crypto. Builds on 0014 (standard library, internal packages),
+0055 (set-once globals), 0058 (nil-able references), 0062 (hashes,
+ciphers, constant time, `crypto/rand`), 0070 (`math/big`: receiver
+aliasing, decided by the human; receiver-returning methods), 0072
+decision 1 (`sync.Once`, decided by the human).
+
+This document decides the curve-based half (Ed25519, ECDH over X25519
+and the NIST curves, ML-KEM, HPKE) in full and records, as unresolved
+questions for their own planning sessions, the parts of RSA/ECDSA/X.509
+and TLS that need a design. **No item of the curve-based plan needs a
+soundness decision**: every lowering below is checked again by GBC's
+checkers, and the one aliasing rule it relies on (an argument that is
+the receiver is copied) is 0070 decision 1, which the human decided.
+Candidates for the human in the later plans are flagged in
+"Later plans".
+
+## Motivation
+
+GBC has the symmetric half of `crypto` (M72) and `math/big` (M73).
+Programs that sign, verify, agree on keys or parse certificates fail
+with `cannot find package "crypto/ed25519"` (`x/mod/sumdb/note`,
+`note.go:178`, the one corpus package blocked on M76) and the like.
+The queued plan covers 14 public packages, 30 747 lines with 150
+first-gate diagnostics; their internal packages add about 29 000
+lines more, measured on Go 1.26.2 with `purego` (`go list -deps`):
+
+| group | public packages (lines) | internal packages GBC lacks (lines) | needs |
+|---|---|---|---|
+| curves | `ed25519` 257, `ecdh` 551, `mlkem` 221, `mlkemtest` 53, `hpke` 1 482 | `fips140/edwards25519` 2 289, `edwards25519/field` 704, `fips140/ed25519` 404, `fips140/nistec` 2 339, `nistec/fiat` 12 323 (generated), `fips140/ecdh` 360, `fips140/mlkem` 1 573, x/crypto `chacha20`, `poly1305`, `chacha20poly1305` 1 176, `fips140cache`, `randutil`, `internal/rand`, `drbg` ~540 | M72 only |
+| RSA, ECDSA, X.509 | `rsa` 1 441, `ecdsa` 868, `dsa` 330, `elliptic` 884, `encoding/asn1` 2 107, `x509` 7 765, `pkix` 320 | `fips140/bigmod` 1 250, `fips140/rsa` 1 714, `fips140/ecdsa` 836, x/crypto `cryptobyte` 1 404, `boring/bbig` | M73 (`math/big`), M64 (asn1's reflection), the curves group |
+| TLS | `tls` 14 392 | `fips140/tls12`, `tls13`, `fips140tls` ~360 | all of the above, `net`, `x509` roots |
+| tests | `testing/cryptotest` 76 | — | curves group |
+
+A first-gate check of the Ed25519 stack (Go 1.26.2 copies with stub
+internals, 2026-12-09) shows what the curve code needs: `field` 3
+diagnostics, `edwards25519` 8, the rest hidden behind them, e.g.
+
+```
+edwards25519/scalarmult.go:...: error[translate]: cannot translate: package-level variable basepointTablePrecomp is modified after initialization; GBC globals are read-only (...)
+edwards25519/edwards25519.go:...: error[translate]: cannot translate: s is both the receiver and an argument of Add; GBC copies the argument before the statement, which is only exact when the call is the statement's first effect (t.Multiply runs before it; move the call into its own statement)
+edwards25519/edwards25519.go:...: error[translate]: cannot translate: p is both the receiver and an argument of Add, and edwards25519.Point cannot be copied
+field/fe.go:228: error[translate]: cannot translate: cannot use out[:] (type view[uint8]) as type []uint8 in return statement; a sub-slice borrows its slice in GBC (add //gbc:result borrows(out) above line 228 to return a borrow of out)
+```
+
+These are 0070's shapes (`v.Multiply(v, v)`, receiver-returning
+methods), Go's lazily built tables, and Go's "outlined `Bytes`" idiom
+(a fixed array returned as a slice).
+
+## Decisions
+
+### 1. Split M76 into three plans — Decided (delegated, 2026-12-09)
+
+At ~60 000 lines with three different design problems, M76 is too
+large for one plan (M73, 9 700 lines, took six tasks and two agents
+for its lowering task). Split:
+
+* **M76 (this plan, re-titled "Curve-based public-key crypto"):**
+  `crypto/ed25519`, `crypto/ecdh`, `crypto/mlkem`,
+  `crypto/mlkem/mlkemtest`, `crypto/hpke`, `testing/cryptotest`, and
+  their internals. Needs only M72; no `math/big`, no ASN.1, no
+  reflection. Unblocks `x/mod/sumdb/note`. About 9-10 sessions.
+* **M102-rsa-ecdsa-x509 "RSA, ECDSA, DSA, `elliptic`, `encoding/asn1`, X.509"**
+  (queued, priority after M76): needs M73 and M64; its
+  design questions are listed under "Later plans" below. About 10-12
+  sessions.
+* **M103-crypto-tls "`crypto/tls`"** (queued, after M102): TLS's
+  connection state, `Config` sharing, the HTTPS client and server in
+  `net/http`, system roots. Its own design. 10+ sessions.
+
+The queued plan's open questions are answered here for M76 and
+carried to M102 and M103 for the rest.
+
+### 2. Go's sources with `purego` — Decided (delegated, 2026-12-09)
+
+As 0062 decision 1: Go 1.26.2's sources with the `purego` tag, under
+`stdlib/gosrc`, imports spelled `gbc/stdlib/gosrc/...`, every change
+marked `GBC (M76)` and listed in docs/limitations.md. Left out: the
+FIPS 140-3 self-tests (`cast.go`, `fipsPCT`, `fipsSelfTest`: FIPS mode
+is never on, M67), `boring` (always disabled), and
+`crypto/internal/fips140cache` (a cache of expanded private keys keyed
+by `weak.Pointer` with `runtime.AddCleanup` eviction, which GBC has
+neither of): `ed25519.Sign` re-expands the private key on each call
+(one SHA-512 and one fixed-base scalar multiplication more; measured,
+docs/performance.md). The x/crypto packages HPKE needs
+(`chacha20`, `internal/poly1305`, `chacha20poly1305`,
+`internal/alias`) are lowered from Go's `vendor/` copy as internal
+packages of the standard library; a module's own
+`golang.org/x/crypto` stays the module's.
+
+### 3. Field and point arithmetic: 0070's rules, no new rule — Decided (delegated, 2026-12-09)
+
+`field.Element`, `edwards25519.Point`/`Scalar`, `nistec.P256Point` and
+the fiat elements follow `math/big`'s API style: methods return their
+receiver (`func (v *Element) Multiply(x, y *Element) *Element`) and are
+called with the receiver as an argument (`v.Square(v)`,
+`p.Add(p, q)`).
+
+* Receiver-returning methods are inferred (0070 decision 2); calls on
+  temporaries (`new(field.Element).One()`) bind the temporary.
+* An argument that is the receiver is copied before the call (0070
+  decision 1, the human's rule). The elements are small plain-data
+  structs (`Element` is five `uint64`s, `Point` four `Element`s), so
+  the copy is a stack copy, not an allocation, once Go's `_
+  incomparable` field (`[0]func()`, which only forbids `==`) is
+  removed from `Point` (`GBC (M76)`; Go code that compared Points does
+  not compile in Go, so nothing observable changes). Without that edit
+  `Point` is not copyable ("p is both the receiver and an argument of
+  Add, and edwards25519.Point cannot be copied").
+* Statements where an earlier call precedes the aliased call
+  (`s.Add(s, t.Multiply(x, y))`: "only exact when the call is the
+  statement's first effect") are split into two statements in the
+  library, Go's evaluation order kept. Hot loops where the copy costs
+  (scalar multiplication) use a second temporary instead, as M73 did
+  (0070 decision 4).
+* Go's outlined `Bytes` idiom (`var out [32]byte; return v.bytes(&out)`,
+  returning `out[:]`) becomes `out := make([]byte, 32)` (an owned
+  slice; Go relies on escape analysis to the same effect).
+* `MultiScalarMult(scalars []*Scalar, points []*Point)` and
+  `VarTimeMultiScalarMult` take slices of pointers, which GBC cannot
+  hold ("reference types ... cannot be stored in a slice or array");
+  nothing public in M76 calls them (Ed25519 verification uses
+  `VarTimeDoubleScalarBaseMult`), so they are left out (`GBC (M76)`).
+
+### 4. Precomputed tables — Decided (delegated, 2026-12-09)
+
+Go builds the base-point tables lazily behind `sync.Once`
+(`basepointTablePrecomp.initOnce.Do(...)` in edwards25519,
+`p224GeneratorTableOnce`, `_p256BOnce`, ...), and P-256 reinterprets
+an embedded 88 KiB table with `unsafe.Pointer(&p256PrecomputedEmbed)`.
+
+* The `Once`-guarded tables use 0072 decision 1b's once-guarded
+  package-level groups (M94 T1, done: writes only in the `Do`
+  function, reads dominated by `Do`). Where a table's shape does not
+  fit (a read not dominated by `Do`), it is computed in its
+  initializer (0055) instead: a few milliseconds at start-up for every
+  program importing the package, measured; Go pays it on first use.
+* `p256_table.bin` stays embedded (`//go:embed`, M40) and is decoded
+  once into the typed table with byte-order loads (Go's own s390x path
+  converts it the same way), not reinterpreted.
+
+### 5. Constant time — Decided (delegated, 2026-12-09)
+
+0062 decision 4's position, extended: Go's branch-free source is kept
+unchanged; GBC promises no secret-dependent branch only in the C of
+named functions, checked on the machine code after gcc -O2.
+`TestConstantTimeNoBranches` is extended to `field.Element.Select`
+and `Swap`, edwards25519's table lookups
+(`projLookupTable.SelectInto`, `affineLookupTable.SelectInto`), the
+fiat `Cmovznz` functions (edwards25519's scalar, each NIST curve), the
+fiat elements' and `nistec`'s point and table `Select`, and ML-KEM's `fieldReduceOnce` and `compress`. Functions Go
+documents as variable time (`VarTime*`, verification on public
+inputs) are exempt, as in Go. Same limitations as 0062: neither C nor
+gcc promises constant time, and GBC adds no barrier.
+
+### 6. Randomness and `rand io.Reader` parameters — Decided (delegated, 2026-12-09)
+
+* The DRBG (`crypto/internal/fips140/drbg`) reads
+  `crypto/internal/sysrand` directly (FIPS mode is never on: 0062
+  decision 5). `crypto/internal/rand`, `randutil.MaybeReadByte` keep
+  Go's behaviour.
+* Every `rand io.Reader` parameter (`ed25519.GenerateKey`,
+  `ecdh.Curve.GenerateKey`, `crypto.Signer.Sign`,
+  `crypto.MessageSigner.SignMessage`, `crypto.SignMessage`,
+  `hpke`'s setup functions) is pinned `//gbc:param rand=ref`. With
+  the inferred owned mode, the most common call is rejected today
+  (repro, Go input):
+
+  ```
+  main.go:19:33: error[translate]: cannot translate: cannot move out of package-level variable rand.Reader (//gbc:clone on the statement copies it); the value has one owner in GBC (add //gbc:clone above line 19 to copy it)
+  ```
+
+  With `//gbc:param r=ref` both `gen(rand.Reader)` and `gen(nil)` are
+  accepted and print what Go prints (checked, 2026-12-09). Go 1.26
+  ignores a non-nil `rand` unless `GODEBUG=cryptocustomrand=1`; GBC
+  has no GODEBUG and always ignores it, which is Go's default
+  (docs/limitations.md).
+* `testing/cryptotest.SetGlobalRandom` (tests only) replaces the
+  global source for one test: a mutex-guarded hook in
+  `crypto/internal/rand` (as M72 T7's hash table), not a global written
+  without a lock.
+
+### 7. Keys, curves and interfaces — Decided (delegated, 2026-12-09)
+
+* `ed25519.PublicKey`, `PrivateKey` are named `[]byte` types, owned.
+  `PrivateKey.Public()` returns a new `PublicKey` (Go copies too);
+  `Seed()` a copy (Go too). `Equal(x crypto.PublicKey)` takes
+  `x` borrowed (`ref[any]`).
+* `ecdh.X25519()`, `P256()`, `P384()`, `P521()` return package-level
+  singletons (`var x25519 = &x25519Curve{}`), which GBC cannot move out
+  of a global. The curve types become zero-size (X25519) or
+  read-only, Copy values returned by value (`return x25519Curve{}`;
+  the NIST curves keep their parameters in package-level tables the
+  methods read). Go compares curves by pointer identity
+  (`k.curve == x.curve`); each curve type has one value, so value
+  equality gives the same answers.
+* `ecdh.PrivateKey.PublicKey()` returns a borrow of the key's public
+  key (`//gbc:result borrows(k)`, Go returns the pointer it holds), so
+  `priv.ECDH(peer.PublicKey())` and `pub := priv.PublicKey()` work; a
+  program that keeps the public key after dropping the private key is
+  rejected and is told to call `Bytes` or clone it. Alternative
+  considered: return an owned copy (Go-incompatible only in pointer
+  identity); the borrow is chosen because it costs nothing and the
+  corpus has no case that outlives the key.
+* `crypto.Signer`, `MessageSigner`, `Decrypter`, `Encapsulator`,
+  `Decapsulator` (already in GBC's `crypto`) are implemented by
+  `ed25519.PrivateKey`, `ecdh` and `mlkem` keys with Go's method sets;
+  `ed25519.Options` implements `SignerOpts`.
+* HPKE's AEADs follow 0062 decision 3 (one mutable borrow per buffer:
+  `Seal(dst, ...)` takes `dst` owned).
+
+### 8. Testing — Decided (delegated, 2026-12-09)
+
+Differential tests against Go per package (known-answer vectors from
+Go's `testdata` and RFC 8032 / RFC 7748 / FIPS 203 / RFC 9180, plus
+pseudo-random keys and messages through both implementations; for
+randomized operations, compare the verification or decapsulation
+results and Go's deterministic test hooks); fuzz targets ≥ 60 s each
+(after the build, M72's lesson); gocompat run fixtures; the
+constant-time check; `make sanitize`.
+
+## Ownership invariants
+
+* Keys own their bytes; no key, nonce or signature buffer keeps a
+  reference to a caller's slice past the call (Go copies them too).
+* Curve values hold no references; package-level tables are read-only
+  after their `Once` (or initializer) and Sync.
+* A `rand` argument is borrowed for the call only.
+* Every aliased arithmetic call holds one `mut` receiver and distinct
+  shared arguments (0070 decision 1).
+
+## Accepted examples (Go input)
+
+```go
+pub, priv, err := ed25519.GenerateKey(nil)       // or rand.Reader
+sig := ed25519.Sign(priv, msg)
+ok := ed25519.Verify(pub, msg, sig)
+sig2, err := priv.Sign(nil, msg, &ed25519.Options{Context: "ctx"})
+
+alice, _ := ecdh.X25519().GenerateKey(rand.Reader)
+bob, _ := ecdh.X25519().GenerateKey(rand.Reader)
+s1, _ := alice.ECDH(bob.PublicKey())
+s2, _ := bob.ECDH(alice.PublicKey())             // bytes.Equal(s1, s2)
+
+dk, _ := mlkem.GenerateKey768()
+shared, ct := dk.EncapsulationKey().Encapsulate()
+shared2, _ := dk.Decapsulate(ct)
+```
+
+## Rejected examples
+
+```go
+var pub *ecdh.PublicKey
+{
+	priv, _ := ecdh.P256().GenerateKey(rand.Reader)
+	pub = priv.PublicKey()   // borrowed from priv, which is dropped at the }: rejected
+}
+// accepted instead: pk, _ := ecdh.P256().NewPublicKey(priv.PublicKey().Bytes())
+
+aead.Seal(nonce, nonce, pt, nil) // 0062 decision 3, unchanged
+```
+
+## Compatibility impact
+
+* `ecdh.PrivateKey.PublicKey()` results are borrows (above).
+* A non-nil `rand` is ignored (Go's default; no GODEBUG).
+* Start-up cost where a table is computed in its initializer
+  (measured); `ed25519.Sign` re-expands the key (no `fips140cache`).
+* `MultiScalarMult` is not provided by the internal package (no
+  public API affected).
+* Performance: pure Go without assembly; recorded, not a bar.
+* Each difference in docs/limitations.md; `gbc translate`'s report
+  names the borrow advice.
+
+## Later plans (unresolved here)
+
+**RSA, ECDSA, DSA, `elliptic`, ASN.1, X.509 (M102-rsa-ecdsa-x509, queued).**
+Design questions for its planning session:
+
+1. *Keys over `math/big`.* `rsa.PrivateKey`, `ecdsa.PrivateKey` hold
+   `*big.Int`s and embed their `PublicKey`; `Public()` returns
+   `&priv.PublicKey`, a pointer into the receiver, as an owned
+   `crypto.PublicKey`. An owned interface cannot hold a borrow, so it
+   would return a clone (differs from Go only in pointer identity).
+   `bigmod.Nat`'s methods alias their receiver (`x.Mul(x, m)`): 0070
+   decision 1 applies.
+2. *`encoding/asn1`* decodes into structs through reflection
+   (`asn1.Unmarshal(b, &v)`: `mut[any]` and `reflect.MutValue`, as
+   `encoding/json` in M42/M64). Go's `RawValue.FullBytes`,
+   `RawContent` and the returned `rest` alias the input. Proposed:
+   `rest` is a borrow of the input (`//gbc:result borrows(b)`), the
+   raw fields own a copy (class 2: Go shares the input buffer).
+3. *X.509's certificate graph.* `Certificate.Raw*` fields alias the
+   DER input (copy, as above); `Verify` returns
+   `[][]*Certificate` chains that share certificates with the pools
+   and the leaf; `CertPool` stores lazy `getCert` closures. Options:
+   chains of clones (memory), or `arc[Certificate]` handles inside
+   pools and chains with an owned `*Certificate` for the user's own
+   values. Users also build certificates by writing fields of a
+   template (`tmpl.NotAfter = ...`), which an `arc` handle forbids.
+   A design decision. Library types' pointers may be thread-safe
+   shared handles through the library-only `//gbc:shared arc`
+   directive (the human, 2026-12-09; recorded in 0076), which covers
+   pools and chains; it becomes a **soundness** question only if a
+   proposal lets a uniquely held `arc` be written (Rust's
+   `Arc::get_mut`), which would be new.
+4. System roots (`/etc/ssl/certs`, `SSL_CERT_FILE`/`SSL_CERT_DIR`)
+   loaded once behind `sync.Once`.
+
+**`crypto/tls` (M103-crypto-tls, queued).** Its design must settle:
+
+1. `tls.Config` shared by connections and goroutines, documented by Go
+   as not to be modified after first use: an `arc` handle read-only
+   after construction (a `//gbc:shared arc` library type, 0076), with
+   the same template-writing problem as X.509 (a possible soundness
+   question, as above).
+2. `tls.Conn`: one goroutine reading, one writing and a third closing
+   at once (Go allows it): the input and output halves behind their
+   own mutexes (`//gbc:guards`), a Sync `Conn` shared through `arc`.
+3. Callbacks in `Config` (`GetCertificate`, `VerifyPeerCertificate`,
+   ...) called from handshake goroutines: thread-safe function types
+   (0048, M58).
+4. Session ticket keys and the client session cache (mutex-guarded
+   LRU), HTTPS in `net/http` (Transport and Server), ALPN.
+
+## Unresolved questions (this plan)
+
+1. Whether each `Once`-guarded table fits 0072 decision 1b or needs
+   its initializer (decided per table in the task, measured).
+2. Whether HPKE's hybrid KEMs (ML-KEM + X25519) need anything beyond
+   decisions 3-7; Go 1.26's `crypto/hpke` is new and its first-gate
+   count (1) hides the rest.
