@@ -369,4 +369,54 @@ func structParamStoreThenFree() {
 	println(c.first())
 }
 
+// Scan destinations (M80 T2, 0076 decision 1 (A)): ...mut[any] lists.
+
+//gbc:param v=mut
+func advSet(v any) {
+	switch d := v.(type) {
+	case *int:
+		*d = 1
+	}
+}
+
+//gbc:param dest=mut
+func advScan(dest ...any) {
+	for i := range dest {
+		advSet(dest[i])
+	}
+}
+
+// replacing an element would leave the forwarding caller holding a
+// borrow of advReplace's dead local
+//
+//gbc:param dest=mut
+func advReplace(dest ...any) {
+	var local int
+	dest[0] = &local // ERROR mutability "cannot assign to dest[_]: the elements of a ...mut[any] list are the caller's borrows"
+}
+
+//gbc:param dest=mut
+func advForward(dest ...any) {
+	advReplace(dest...)
+	advSet(dest[0])
+}
+
+func scanAliases() {
+	var a int
+	s := struct{ X, Y int }{}
+	advScan(&a, &a)     // ERROR borrow "cannot borrow a as mutable more than once at a time"
+	advScan(&s, &s.Y)   // ERROR borrow "cannot borrow s.Y as mutable more than once at a time"
+	advForward(&a, &s.X)
+}
+
+// an any destination is lent itself and may be replaced (0076 decision
+// 1 (A)): a borrow of its old value cannot be held across the call
+func scanHeldAny() {
+	var v any = "old"
+	if old, ok := v.(string); ok {
+		advScan(&v) // ERROR borrow "cannot borrow v as mutable because it is also borrowed as shared"
+		println(len(old))
+	}
+}
+
 func main() {}

@@ -51,6 +51,9 @@ type Local struct {
 	// Entry names the map entry (source text "m[k]") a MapRef temporary
 	// points at, for diagnostics.
 	Entry string
+	// Slot names the any variable (source text "*d") a case *any slot
+	// temporary points at, for diagnostics (0076 decision 1 (A)).
+	Slot string
 	// Global names the package-level variable a GlobalRef temporary
 	// points at, for diagnostics; Registry: it is a //gbc:registry
 	// (docs/design/0059-package-init-order.md).
@@ -156,6 +159,13 @@ type RefConvKind int
 const (
 	ConvIface  RefConvKind = iota // borrow as interface Type
 	ConvAssert                    // assert the dynamic value of an interface place is Type
+	// ConvLendSlot lends an any variable itself as a mut[any] argument
+	// (docs/design/0076-database-sql.md decision 1 (A)): the borrow's
+	// dynamic type is any, its data the variable's address.
+	ConvLendSlot
+	// ConvSlotVar: the any variable a mut[any] marked AnySlot (a case
+	// *any binding) borrows, as a raw pointer to the variable.
+	ConvSlotVar
 )
 
 type AssertMode int
@@ -776,6 +786,10 @@ func (f *Func) RvalueString(r Rvalue) string {
 		if r.Conv != nil {
 			if r.Conv.Kind == ConvIface {
 				s += " as " + r.Conv.Type.String()
+			} else if r.Conv.Kind == ConvLendSlot {
+				s += " as slot"
+			} else if r.Conv.Kind == ConvSlotVar {
+				s += " slot var"
 			} else {
 				s += fmt.Sprintf(".(%s)/%d", r.Conv.Type, r.Conv.Mode)
 			}

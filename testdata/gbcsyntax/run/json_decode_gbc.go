@@ -5,8 +5,10 @@ package main
 // json.Unmarshal writes only into the value it was lent mutably
 // (docs/design/0038-type-descriptors.md, amendment A3; M42 T5): it never
 // writes through or replaces a reference, creates a value only when its
-// zero value is all zero bytes (no user Drop), and a nil interface
-// variable lends no value to decode into.
+// zero value is all zero bytes (no user Drop). An any variable is lent
+// itself (docs/design/0076-database-sql.md decision 1 (A)): a nil one
+// gets the decoded value, one holding a value has it replaced, and one
+// holding a pointer to a struct is decoded through it, as in Go.
 
 import (
 	"encoding/json"
@@ -50,8 +52,16 @@ func main() {
 	fmt.Println(err)
 	fmt.Println(v.Name, *v.R, n)
 
-	// a nil interface variable lends no value
+	// an any variable is lent itself
 	var a any
 	err = json.Unmarshal([]byte(`[1]`)[:], mut(a))
-	fmt.Println(err, a == nil)
+	fmt.Println(err, a)
+	a = Res{N: 30}
+	err = json.Unmarshal([]byte(`{"N": 31}`)[:], mut(a))
+	fmt.Println(err, a)
+	var b any = &Res{N: 40}
+	err = json.Unmarshal([]byte(`{"N": 41}`)[:], mut(b))
+	fmt.Println(err, b)
+	err = json.Unmarshal([]byte(`null`)[:], mut(b))
+	fmt.Println(err, b)
 }

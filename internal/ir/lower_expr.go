@@ -137,6 +137,9 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 // argTo lowers a call argument: like exprTo, plus implicit reborrowing of
 // mut[T] places so the caller keeps its reference.
 func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
+	if op, ok := b.slotArg(e, t); ok {
+		return op
+	}
 	et := b.typeOf(e)
 	if (types.IsIface(t) || types.IsIfaceRef(t)) && !types.Identical(et, t) {
 		return b.exprTo(e, t)
@@ -160,6 +163,47 @@ func (b *builder) argTo(e ast.Expr, t *types.Type) Operand {
 		return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}
 	}
 	return b.exprTo(e, t)
+}
+
+// slotArg lowers mut(v) of an any variable v passed as a mut[any]
+// argument (a mut[any] parameter or an element of a ...mut[any] list):
+// the variable itself is lent, so the callee can store a new value into
+// it (docs/design/0076-database-sql.md decision 1 (A), "lend the slot";
+// Go's *any). Elsewhere mut(v) lends v's dynamic value.
+func (b *builder) slotArg(e ast.Expr, t *types.Type) (Operand, bool) {
+	if t == nil || t.Kind != types.MutRef || t.Raw || !types.IsSlotAny(t.Elem) {
+		return Operand{}, false
+	}
+	call, ok := types.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return Operand{}, false
+	}
+	if ci := b.info.Calls[call]; ci == nil || ci.Kind != types.CallBuiltin || ci.Name != "mut" {
+		return Operand{}, false
+	}
+	x := call.Args[0]
+	if !types.IsSlotAny(b.typeOf(x)) || b.tv(x).Mode != types.Variable {
+		return Operand{}, false
+	}
+	p := b.mutPlace(x)
+	if !types.IsSlotAny(b.fn.PlaceType(p)) {
+		return Operand{}, false
+	}
+	r := b.temp(t, e.Pos())
+	b.assign(Place{Local: r}, &Ref{Mut: true, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvLendSlot, Type: t.Elem}}, true, e.Pos())
+	return Operand{Kind: OpMove, Place: Place{Local: r}, Type: t}, true
+}
+
+// slotVarPlace lowers *d of a case *any binding d (types.Type.AnySlot):
+// the any variable d borrows, through a raw pointer reborrowing d.
+func (b *builder) slotVarPlace(e *ast.StarExpr, m placeMode) Place {
+	d := b.placeOrTempM(e.X, m).WithProj(Proj{Kind: ProjDeref})
+	xt := b.typeOf(e.X)
+	mut := m != pmRead
+	r := b.temp(types.NewRawRef(xt.Elem, mut), e.Pos())
+	b.fn.Locals[r].Slot = types.ExprString(e)
+	b.assign(Place{Local: r}, &Ref{Mut: mut, Place: d, Pos: e.Pos(), Conv: &RefConv{Kind: ConvSlotVar, Type: xt.Elem}}, true, e.Pos())
+	return Place{Local: r}.WithProj(Proj{Kind: ProjDeref})
 }
 
 // endsDeref reports whether p's last projection is a dereference.
@@ -329,6 +373,9 @@ func (b *builder) placeM(e ast.Expr, m placeMode) Place {
 		base := b.derefAll(b.placeOrTempM(e.X, inner))
 		return base.WithProj(Proj{Kind: ProjField, Field: b.info.Fields[e]})
 	case *ast.StarExpr:
+		if xt := b.typeOf(e.X); xt != nil && xt.AnySlot {
+			return b.slotVarPlace(e, m)
+		}
 		return b.placeOrTempM(e.X, inner).WithProj(Proj{Kind: ProjDeref})
 	case *ast.IndexExpr:
 		if mi := b.info.MapIndex[e]; mi != nil {
@@ -926,6 +973,10 @@ func (b *builder) lowerArgs(e *ast.CallExpr, pts []*types.Type, variadic, spread
 	}
 	var ops []Operand
 	for _, a := range rest {
+		if op, ok := b.slotArg(a, vt.Elem); ok {
+			ops = append(ops, op)
+			continue
+		}
 		ops = append(ops, b.exprTo(a, vt.Elem))
 	}
 	at := types.NewArray(vt.Elem, int64(len(ops)))

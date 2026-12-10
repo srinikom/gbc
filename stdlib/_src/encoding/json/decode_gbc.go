@@ -30,6 +30,8 @@ func wKeySize(v mut[any]) int
 func wKeyStr(v mut[any]) string
 func wArrayLen(v mut[any]) int
 func wIsNil(v mut[any]) bool
+func wHoldsPtr(v mut[any]) bool
+func wIfaceElem[a lifetime](v mut[any, a]) mut[any, a]
 func wField[a lifetime](v mut[any, a], i int) mut[any, a]
 func wIndex[a lifetime](v mut[any, a], i int) mut[any, a]
 func wElem[a lifetime](v mut[any, a]) mut[any, a]
@@ -155,10 +157,18 @@ func (d mut[decodeState]) skipValue() {
 }
 
 // value consumes a JSON value from d.data[d.off-1:], decoding into v.
+//
+// An interface holding a non-nil pointer to a struct or an array is
+// decoded through it, unless the value is null (Go's indirect; an any
+// variable is lent itself, 0076 decision 1 (A)).
 func (d mut[decodeState]) value(v mut[any]) error {
 	switch d.opcode {
 	case scanBeginArray, scanBeginObject:
-		if err := d.compound(v); err != nil {
+		if wHoldsPtr(v) {
+			if err := d.compound(wIfaceElem(v)); err != nil {
+				return err
+			}
+		} else if err := d.compound(v); err != nil {
 			return err
 		}
 		d.scanNext()
@@ -166,6 +176,9 @@ func (d mut[decodeState]) value(v mut[any]) error {
 		start := d.readIndex()
 		d.rescanLiteral()
 		item := d.literal(start)
+		if item[0] != 'n' && wHoldsPtr(v) {
+			return d.literalStore(item[:], wIfaceElem(v), false)
+		}
 		return d.literalStore(item[:], v, false)
 	default:
 		panic(phasePanicMsg)

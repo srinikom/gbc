@@ -371,6 +371,15 @@ borrowing from two sources names a lifetime for each
 (`//gbc:borrows k v`, `//gbc:lifetime k` on each field, M55), and a
 field's data then keeps only its own source borrowed.
 
+A function that writes through pointers passed as `...any` (a `Scan`
+helper) is the exception: pinned `//gbc:param dest=mut`, its `&x`
+arguments are a list of exclusive borrows lent for the call, checked
+one by one (`Scan(&a, &a)` is rejected), and the function can only
+index, range over, measure or forward the list
+(`docs/directives.md`, M80). A pointer to an `any` variable passed to
+such a function (or to `json.Unmarshal`) lends the variable itself:
+`case *any: *d = v` replaces its value, as in Go.
+
 ## 4. Maps
 
 `map[K]V` is an **owned** value: one owner, moved on assignment, freed

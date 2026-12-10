@@ -3,7 +3,12 @@ json: cannot unmarshal into Go value of type *main.Res: GBC cannot create a valu
 y true 0
 json: cannot unmarshal number into Go struct field View.R of type ref[int]
 v 5 5
-json: Unmarshal(nil) true
+<nil> [1]
+drop Res 30
+<nil> map[N:31]
+<nil> &{41}
+drop Res 41
+<nil> <nil>
 drop Res 0
 drop Res 10
 drop Res 20

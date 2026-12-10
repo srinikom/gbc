@@ -591,6 +591,37 @@ func (c *checker) assertTarget(e ast.Expr, it *Type) *Type {
 	return t
 }
 
+// slotCase reports whether type switch case e is *any (Go's case *any:
+// the destination is a pointer to an any variable), recording its type.
+func (c *checker) slotCase(e ast.Expr) bool {
+	st, ok := unparen(e).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	x, isId := unparen(st.X).(*ast.Ident)
+	if !isId && !isEmptyIfaceLit(st.X) {
+		return false
+	}
+	if isId {
+		tn, _ := c.scope.Lookup(x.Name).(*TypeName)
+		if tn == nil || !IsSlotAny(tn.Type()) {
+			return false
+		}
+	}
+	t := c.typ(st.X)
+	if !IsSlotAny(t) {
+		return false
+	}
+	c.info.Types[e] = TV{Mode: TypeExpr, Type: NewSlotRef(t)}
+	return true
+}
+
+// isEmptyIfaceLit reports whether e is interface{}.
+func isEmptyIfaceLit(e ast.Expr) bool {
+	it, ok := unparen(e).(*ast.InterfaceType)
+	return ok && (it.Methods == nil || len(it.Methods.List) == 0)
+}
+
 func refTo(t *Type, mut bool) *Type {
 	if mut {
 		return NewMutRef(t)
@@ -698,6 +729,12 @@ func (c *checker) typeSwitch(s *ast.TypeSwitchStmt) {
 				c.typ(e)
 				continue
 			}
+			if mut && IsSlotAny(it) && c.slotCase(e) {
+				// case *any over a mut[any]: the borrowed place is an any
+				// variable, lent itself (0076 decision 1 (A))
+				cases = append(cases, NewSlotRef(it))
+				continue
+			}
 			cases = append(cases, c.assertTarget(e, it))
 		}
 		info.Cases = append(info.Cases, cases)
@@ -707,6 +744,9 @@ func (c *checker) typeSwitch(s *ast.TypeSwitchStmt) {
 			vt := refTo(it, mut)
 			if len(cases) == 1 && cases[0] != nil {
 				vt = refTo(cases[0], mut)
+				if cases[0].AnySlot {
+					vt = cases[0]
+				}
 			}
 			v = &Var{Name: bind.Name, Type: vt, Pos: bind.Pos(), ID: c.id(), Owner: c.fn}
 			c.scope.Insert(bind.Name, v)

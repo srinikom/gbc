@@ -1017,6 +1017,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   receiver modes; a write through a handle elsewhere is GBC's error.
   Closing does not free: a closed value lives until its last handle
   drops.
+* Destination lists (M80 T2, 0076 decision 1 (A)): `...mut[any]` only
+  (no `...mut[T]` for other `T`); Go input gets it from a `...any`
+  parameter pinned `//gbc:param dest=mut`. The list cannot be built from
+  a `[]any` of pointers (a slice cannot hold borrows), and a function
+  with a `...mut[any]` parameter cannot return a reference. An `any`
+  variable passed as a `mut[any]` argument is lent itself ("lend the
+  slot"): only for the unnamed `any` (a named empty interface such as
+  `driver.Value`, an `any[a]` or a non-empty interface still lends its
+  dynamic value, so `case *driver.Value` does not translate); only a
+  type switch's `case *any:` binds it (no `v.(*any)` assertion, no
+  `*any` variable, field or result), and its binding cannot be
+  reassigned from another `mut[any]`. `reflect.MutValueOf(mut(a))`
+  still unwraps the variable to its value (0057). json decodes through
+  an `any` holding a pointer to a struct or array as Go does, but
+  replaces one holding a pointer to a basic value (`*int`: GBC cannot
+  tell it from an `int`).
 * `database/sql/driver` (M80 T1) is Go 1.26.2's source, every name,
   with these `GBC (M80)` edits: the driver interface methods that
   change their implementation (`Conn.Prepare`/`Close`/`Begin`,

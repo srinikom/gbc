@@ -431,6 +431,15 @@ func (c *funcChecker) checkMutable(a access) {
 			}
 			return
 		}
+		if pr.Kind == ir.ProjDeref && types.IsMutList(t) && i+2 == len(a.place.Proj) && a.place.Proj[i+1].Kind == ir.ProjIndex && a.kind != accBorrowMut && !a.call && a.mapOp == "" {
+			// dest[i] = mut(y): an element of a ...mut[any] list is a
+			// borrow its caller (or a forwarding caller) lent and still
+			// uses; replacing it would hand that caller a borrow that may
+			// not outlive the call (docs/design/0076-database-sql.md
+			// decision 1 (A))
+			c.errorf(a.pos, diag.Mutability, "cannot assign to %s: the elements of a ...mut[any] list are the caller's borrows, lent for the call", c.placeName(a.place))
+			return
+		}
 		if pr.Kind == ir.ProjDeref && t.Kind == types.View {
 			name := c.placeName(a.place)
 			vname := c.placeName(ir.Place{Local: a.place.Local, Proj: a.place.Proj[:i]})

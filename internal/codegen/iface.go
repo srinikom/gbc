@@ -436,6 +436,14 @@ func (f *fgen) refConv(r *ir.Ref) string {
 	pt := f.fn.PlaceType(r.Place)
 	src := f.place(r.Place)
 	c := r.Conv
+	switch c.Kind {
+	case ir.ConvLendSlot:
+		// an any variable lent itself (0076 decision 1 (A)): its dynamic
+		// type is any, as json's write path lends an any field
+		return fmt.Sprintf("((gbc_iface){ (void *)&%s, &%s })", src, f.anyTable(anyType))
+	case ir.ConvSlotVar:
+		return fmt.Sprintf("((gbc_iface *)(%s).data)", src)
+	}
 	if c.Kind == ir.ConvIface {
 		if types.IsIface(pt) {
 			return f.ifaceConv(src, pt, c.Type)
@@ -473,6 +481,10 @@ func (f *fgen) refConv(r *ir.Ref) string {
 
 func (f *fgen) typeTest(r *ir.TypeTest) string {
 	x := f.operand(r.Op)
+	if r.Target.AnySlot {
+		// case *any over a mut[any]: an any variable lent itself
+		return fmt.Sprintf("((%s).vt == &%s)", x, f.anyTable(anyType))
+	}
 	if types.IsIface(r.Target) {
 		if len(types.Under(r.Target).Methods) == 0 {
 			return fmt.Sprintf("((%s).vt != NULL)", x)

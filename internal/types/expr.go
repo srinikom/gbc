@@ -114,7 +114,7 @@ func (c *checker) expr0(e ast.Expr, hint *Type) TV {
 			}
 			return TV{Mode: TypeExpr, Type: NewBox(x.Type)}
 		}
-		if IsIfaceRef(x.Type) {
+		if IsIfaceRef(x.Type) && !x.Type.AnySlot {
 			c.errorf(e.Pos(), diag.Type, "cannot dereference interface reference %s: it designates the dynamic value; call its methods or use a type assertion", exprStr(e.X))
 			return invalid
 		}
@@ -1298,6 +1298,12 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 		return false
 	}
 	if !c.isValue(e, tv) {
+		return false
+	}
+	if t.AnySlot && !tv.Type.AnySlot {
+		// only a case *any binding is known to borrow an any variable
+		// itself (0076 decision 1 (A))
+		c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as a borrow of an any variable in %s: only a case *any binding of a type switch over a mut[any] borrows the variable itself", exprStr(e), tv.Type, ctx)
 		return false
 	}
 	if IsUntyped(tv.Type) {

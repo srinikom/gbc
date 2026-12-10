@@ -369,6 +369,7 @@ type translator struct {
 	fset           *token.FileSet
 	directives     []directive.Directive           // the files' //gbc: directives, in file and source order
 	pins           map[*types.Var]mode             // modes fixed by //gbc:param and //gbc:recv (pins.go)
+	mutLists       map[*types.Var]bool             // ...any parameters pinned mut: GBC's ...mut[any] (pins.go, 0076 decision 1 (A))
 	fnSpecs        map[*types.Var]*fnSpec          // func specs of function-typed parameters (funcspecs.go)
 	namedSpecs     map[*types.TypeName]*fnSpec     // borrowed parameters of defined function types (namedfuncs.go)
 	namedTypeFuncs map[*types.Func]*types.TypeName // named functions used as values only as one defined function type (namedfuncs.go)
@@ -769,6 +770,7 @@ func (t *translator) run() *Result {
 	t.planRefFuncs()
 	t.planIdxFuncs()
 	t.planPins()
+	t.checkMutLists()
 	t.pinImports()
 	t.planCloser()
 	t.planSharedVars()

@@ -416,7 +416,7 @@ type AssertInfo struct {
 type TypeSwitchInfo struct {
 	Iface *Type
 	Mut   bool
-	Cases [][]*Type // per clause; a nil entry is the nil case; nil list is default
+	Cases [][]*Type // per clause; a nil entry is the nil case; nil list is default; an AnySlot type is case *any over a mut[any] (the variable itself)
 	Vars  []*Var    // per clause binding (nil without a binding)
 }
 

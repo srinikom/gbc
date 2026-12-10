@@ -208,6 +208,12 @@ programs and translated programs compile. `%T` of GBC-only types in GBC syntax a
   (Resolved by 0037 decision 5, M41 T11: `%p` of reference-like values.)
 * `...mut[T]` lists of exclusive references are not provided; no use case
   so far needs them.
+  (Answered by [0076](0076-database-sql.md) decision 1 (A), the human,
+  2026-12-09; implemented in M80 T2: `...mut[any]` only, for `Scan`
+  destinations. Each argument is its own exclusive borrow; the list is a
+  `mutview[mut[any]]` the callee indexes, ranges over by index, measures
+  or forwards with `f(dest...)`, never stores, copies, returns or
+  replaces an element of. `...mut[T]` for other `T` stays rejected.)
 
 ## Amendment (2026-12-05, delegated): empty slices are not nil
 

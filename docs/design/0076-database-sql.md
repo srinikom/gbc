@@ -156,6 +156,86 @@ dest.(type) { case *string: ... }` becomes `case string:` with `d` a
 A3's `kInterface` case), so the column's value is stored into it as Go
 does.
 
+**Implementation (M80 T2, 2026-12-10).** Types: a final parameter
+`...mut[any]` has type `mutview[mut[any]]` (`types.IsMutList`); other
+`...mut[T]` stay "cannot be stored in a variadic parameter"; a
+signature with such a parameter cannot have a reference result ("a
+function with a ...mut[any] parameter cannot return a reference"). The
+call builds 0019's temporary array, of `mut[any]` elements, and lends
+it as a mutable view: each argument's loan lives in the array, so the
+borrow checker's ordinary conflicts reject overlapping arguments, and
+inside the callee `dest[i]` is reborrowed through the view (two live
+reborrows of it conflict; moving it out is "cannot move out of
+dest[_], which is behind a view"). The list itself is a mutable view:
+it cannot be stored (references to references), captured by an owning
+closure or goroutine, and `x := dest` moves it. Replacing an element
+(`dest[i] = mut(y)`, `dest[i] = dest[j]`) is rejected by the borrow
+checker ("cannot assign to dest[_]: the elements of a ...mut[any] list
+are the caller's borrows, lent for the call"): it would hand a
+forwarding caller a borrow that may not outlive the call. Translator:
+`//gbc:param dest=mut` on a variadic `...any` makes it `...mut[any]`;
+`&x` arguments become `mut(x)`, `dest[i]` and `f(dest...)` pass as they
+are, and uses that keep the list or an element are reported in Go's
+words ("dest is a list of borrows lent for the call ...").
+
+**An `any` variable as a destination — Decided (the human, 2026-12-10):
+(A) "lend the slot".** When an `any` variable is passed as a
+`...mut[any]` destination (`rows.Scan(&v)` with `var v any`), the
+callee receives an exclusive borrow of the interface variable itself
+and may store a new value into it (the old value is dropped), like
+Rust's `&mut Box<dyn Any>`; this matches Go, and `json.Unmarshal(&v)`
+gains the same behaviour. (Options not taken: (B) keep lending the
+variable's value, a nil `any` rejected at run time; (C) reject `&v` of
+an `any` as a destination at compile time.)
+
+Implemented (M80 T2, 2026-12-10):
+
+* **Which arguments.** `mut(v)` (Go: `&v`) of a variable, field or
+  element whose type is exactly the unnamed empty interface `any`
+  (`interface{}`, no lifetime), passed as a `mut[any]` argument — an
+  element of a `...mut[any]` list or a `mut[any]` parameter (so also
+  `json.Unmarshal`, `json.Decoder.Decode`, json/v2's `Unmarshal`,
+  `xml.Unmarshal`, `binary.Read`, `reflect.MutValueOf`) — lends the
+  variable: the borrowed interface's data is the variable's address and
+  its dynamic type is `any` itself (0038 A3's `kInterface` case, as an
+  `any` field reached by json). A nil `any` is lent too. Everywhere else
+  (`mut(v)` returned or bound, a named empty interface, an `any[a]`, a
+  non-empty interface) `mut(v)` still lends `v`'s dynamic value.
+* **The callee: `case *any`.** In a type switch over a `mut[any]`,
+  `case *any:` (Go's own spelling; `*any` is otherwise "pointer to
+  interface type any is not supported") matches a lent variable and
+  binds `d` as a `mut[any]` marked as borrowing the variable
+  (`types.Type.AnySlot`); `*d` is the variable: `*d = x` stores an
+  owned value, dropping the old one, and `*d` reads it. No other case
+  matches a lent variable (`case int:` does not, as Go's `*any` is not
+  `*int`), and `case *any` over a `ref[any]` or a non-`any` interface
+  keeps the error; `v.(*any)` assertions are not supported. A
+  `mut[any]` without the mark cannot be assigned to a variable with it
+  ("cannot use ... as a borrow of an any variable"), so `*d` is only
+  ever a lent variable; `d` passed on as a `mut[any]` stays the
+  variable (a forwarding callee's `case *any` matches it), and
+  `mut(*d)` lends it again.
+* **Ownership.** The argument is an ordinary exclusive borrow of the
+  variable for the call: lending it twice, reading it (directly or
+  through a closure) or moving it while lent is rejected. What the
+  callee stores is an owned `any` (a borrowing struct, a borrowing
+  closure, a `mut[any]` element, a view or a pointer to a local are
+  type errors), `*d` is never moved out ("cannot move out of *d, which
+  is behind a reference"), and replacing it while a borrow of its old
+  value is live is the ordinary conflict ("cannot borrow *d as mutable
+  because it is also borrowed as shared"). Fixtures: gbcsyntax run
+  `mut_variadic` and `json_decode_gbc`, Go run `scan_dest` (gocompat),
+  gbcsyntax fail `mut_variadic_slot(_types)`, Go fail
+  `scan_dest_slot(_types)` and `adversarial`.
+* **json.** A lent `any` is decoded as Go's `indirect` does: a nil or
+  non-pointer value is replaced by the decoded value; one holding a
+  non-nil pointer to a struct or an array is decoded through it unless
+  the value is `null` (`wHoldsPtr`/`wIfaceElem`, runtime/gbc_std.h); the
+  same now holds for `any` fields. A boxed basic value (`*int` in an
+  `any`) cannot be told from the value and is replaced.
+  `reflect.MutValueOf` still unwraps a lent `any` to its dynamic value
+  (0057 "Unresolved").
+
 ### 2. `*sql.DB` and the pool are shared through `arc` — Decided (delegated, 2026-12-09)
 
 Go shape: `db, err := sql.Open("fake", dsn)` returns `*DB`, used from

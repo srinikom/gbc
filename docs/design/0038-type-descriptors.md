@@ -266,6 +266,14 @@ variable lends the value `a` holds, not the variable, so a nil `a` is
 refused (`InvalidUnmarshalError`) and a non-nil one is decoded into in
 place where Go replaces it; an `any` field is the empty interface itself
 and is replaced, also when it holds a box Go would decode through.
+*Changed by 0076 decision 1 (A) (the human, 2026-12-10, "lend the
+slot"; M80 T2):* `mut(a)` of an `any` variable passed as a `mut[any]`
+argument lends the variable itself (`kInterface`, as a field), so a nil
+`a` gets the decoded value and a non-pointer one is replaced, as in Go;
+an interface (variable or field) holding a non-nil pointer to a struct
+or an array is decoded through it unless the value is `null` (Go's
+`indirect`; `wHoldsPtr`, `wIfaceElem`). A boxed basic value (a `*int`
+in an `any`) cannot be told from the value and is replaced.
 Since M65 (0054 decision 5) `wMakeEmpty` stores an empty non-nil value:
 decoding `[]` replaces a slice with `{GBC_EMPTY, 0, 0}` (Go's
 `MakeSlice(t, 0, 0)`; the old elements are dropped) and an object

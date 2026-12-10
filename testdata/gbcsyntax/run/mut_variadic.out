@@ -1,0 +1,18 @@
+drop zero
+drop w0
+<nil> 100 col1 [2 4] 3 rec3 {104 col5} {6 {any6}} {7 {any7}}
+forwarding 2
+<nil> 101 [2 4 0 0]
+<nil> too few destinations
+drop any7
+drop any6
+drop rec3
+drops 5
+column 2: unsupported destination 100 101 0 0 kept
+drop kept
+drops 6
+drop before
+unwound 100 col1 2 rec2 3 4 5 6 0
+drop rec2
+recovered: column 7
+drops 8

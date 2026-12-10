@@ -293,6 +293,13 @@ cloneable type when they use `SetFrom`.
   `PointerTo`) and `Method`/`Call`: later plans, by corpus need.
 * An `any` variable lent mutably lends its value, so `MutValueOf(mut(a))`
   cannot replace `a` itself (Go's `reflect.ValueOf(&a).Elem().Set(...)`
-  on an interface variable): as json (0038 A3).
+  on an interface variable): as json (0038 A3). *Partly answered (the
+  human, 2026-12-10, 0076 decision 1 (A) "lend the slot"):* `mut(a)` of
+  an `any` variable passed as a `mut[any]` argument now lends the
+  variable itself (its dynamic type is `any`), and json decodes into it
+  as Go does; `MutValueOf` still unwraps it to the dynamic value
+  (`mIface`), so a `MutValue` of the variable (Kind `Interface`,
+  `Set` replacing it) is still open: a reflect change, not made in
+  M80.
 * `encoding/binary.Read` into structs belongs with `encoding/binary`
   (M70), which can build on `MutValue`.

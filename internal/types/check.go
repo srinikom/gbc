@@ -1288,6 +1288,7 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 		}
 	}
 	c.results(f, fd.Type.Results)
+	c.mutListResults(f.Variadic, f.Params, f.Results, fd.Name.Pos())
 	if f.Extern {
 		c.checkExtern(f)
 	}
@@ -1536,9 +1537,37 @@ func (c *checker) funcType(e *ast.FuncType) *Type {
 			return TInvalid
 		}
 	}
+	var vs []*Var
+	for _, t := range params {
+		vs = append(vs, &Var{Type: t})
+	}
+	c.mutListResults(variadic, vs, results, e.Pos())
 	ft := NewFunc(params, (&Func{Results: results}).Result(), false)
 	ft.Variadic = variadic
 	return ft
+}
+
+// IsMutList reports whether t is the type of a ...mut[any] parameter: a
+// mutable view of exclusive borrows (docs/design/0076-database-sql.md
+// decision 1 (A)).
+func IsMutList(t *Type) bool {
+	return t != nil && t.Kind == MutView && t.Elem != nil && t.Elem.Kind == MutRef && !t.Elem.Raw && isEmptyIface(t.Elem.Elem)
+}
+
+// mutListResults rejects a reference result in a signature with a
+// ...mut[any] parameter: the destinations are lent for the call only, so
+// nothing borrowed from them may be returned (0076 decision 1 (A): the
+// list and its elements are never returned).
+func (c *checker) mutListResults(variadic bool, params []*Var, results []*Type, pos token.Pos) {
+	if !variadic || len(params) == 0 || !IsMutList(params[len(params)-1].Type) {
+		return
+	}
+	for _, r := range results {
+		if r.Kind != Invalid && containsRef(r) {
+			c.errorf(pos, diag.Lifetime, "a function with a ...mut[any] parameter cannot return a reference (%s): the destinations are lent for the call only", r)
+			return
+		}
+	}
 }
 
 // funcLit checks a function literal: a borrowing closure, or an owning one
@@ -1577,6 +1606,7 @@ func (c *checker) funcLit(e *ast.FuncLit, owned bool) TV {
 		}
 	}
 	c.results(lit, e.Type.Results)
+	c.mutListResults(lit.Variadic, lit.Params, lit.Results, e.Pos())
 	// Check the body in its own function context.
 	saveFn, saveScope, saveLoop, saveSwitch := c.fn, c.scope, c.loopDepth, c.switchDepth
 	c.fn, c.scope, c.loopDepth, c.switchDepth = lit, NewScope(c.scope), 0, 0

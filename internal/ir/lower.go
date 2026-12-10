@@ -1866,7 +1866,7 @@ func (b *builder) typeSwitch(s *ast.TypeSwitchStmt) {
 			id := b.newLocal(v.Name, v.Type, v.Pos, LocalUser)
 			b.vars[v] = id
 			conv := &RefConv{Kind: ConvIface, Type: it}
-			if cs := info.Cases[i]; len(cs) == 1 && cs[0] != nil {
+			if cs := info.Cases[i]; len(cs) == 1 && cs[0] != nil && !cs[0].AnySlot {
 				conv = &RefConv{Kind: ConvAssert, Type: cs[0], Iface: it, Mode: AssertUnchecked}
 			}
 			b.assign(Place{Local: id}, &Ref{Mut: info.Mut, Place: subj, Pos: v.Pos, Conv: conv}, true, v.Pos)

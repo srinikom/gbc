@@ -844,13 +844,16 @@ func (c *funcChecker) collectLoans() {
 func (c *funcChecker) placeName(p ir.Place) string {
 	l := c.fn.Locals[p.Local]
 	proj := p.Proj
-	if (l.Entry != "" || l.Global != "" || l.Capture) && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
+	if (l.Entry != "" || l.Global != "" || l.Slot != "" || l.Capture) && len(proj) > 0 && proj[0].Kind == ir.ProjDeref {
 		// *t for a map lookup temporary t: the entry itself; for a
 		// package-level variable reference: the variable; for a closure's
 		// capture parameter: the captured variable
 		s := l.Entry
 		if l.Global != "" {
 			s = l.Global
+		}
+		if l.Slot != "" {
+			s = l.Slot // *d of a case *any binding: the any variable
 		}
 		if l.Capture {
 			s = l.Name

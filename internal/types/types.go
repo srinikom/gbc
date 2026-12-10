@@ -120,6 +120,12 @@ type Type struct {
 	// to the interface variable (IR closure-capture parameters) instead of
 	// a copy of the {data, vt} pair.
 	Raw bool
+	// AnySlot marks a mut[any] known to borrow an any variable itself,
+	// not its dynamic value: the binding of a type switch's case *any
+	// over a mut[any] (docs/design/0076-database-sql.md decision 1 (A),
+	// "lend the slot"). *d is the variable; a mut[any] without the mark
+	// is never stored into one with it.
+	AnySlot bool
 	// Life is the lifetime of a reference (Ref, MutRef, View, MutView);
 	// nil when elided (docs/design/0008-lifetimes.md).
 	Life *Lifetime
@@ -275,6 +281,20 @@ func Lifetimes(t *Type, set map[*Lifetime]bool) (elided bool) {
 		}
 	}
 	return elided
+}
+
+// IsSlotAny reports whether t is the unnamed empty interface any (no
+// lifetime): the type of a variable a mut[any] argument lends itself,
+// not its dynamic value (docs/design/0076-database-sql.md decision 1
+// (A)). A named empty interface or an any[a] keeps lending its value.
+func IsSlotAny(t *Type) bool {
+	return t != nil && t.Kind == Iface && len(t.Methods) == 0 && !t.NeedCloneable && !t.HasTerms && !t.NeedComparable && !t.NeedCopyable && !t.LifeIface
+}
+
+// NewSlotRef returns the type of a borrow of an any variable itself
+// (Type.AnySlot): a mut[any] whose *d is the variable.
+func NewSlotRef(t *Type) *Type {
+	return &Type{Kind: MutRef, Elem: t, AnySlot: true}
 }
 
 // NewRawRef returns a ref/mut[t] that is a pointer to t even when t is an

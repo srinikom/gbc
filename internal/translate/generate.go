@@ -80,6 +80,15 @@ func (t *translator) generate() []*rendered {
 				t.genGlobalTempRecv(n) // var X = new(T).M(...) at package level
 			case *ast.AssignStmt:
 				t.genTempRecv(n)
+				if n.Tok == token.ASSIGN && len(n.Lhs) == len(n.Rhs) {
+					for i, l := range n.Lhs {
+						if t.mutListOf(l) != nil && t.mutListOf(n.Rhs[i]) == nil {
+							// dest[i] = &y: GBC's mut(y), which its
+							// checker rejects as replacing a lent element
+							t.adaptArg(n.Rhs[i], mMut)
+						}
+					}
+				}
 				if m, ok := t.localBorrows[n]; ok {
 					if m {
 						t.wrapNode(n.Rhs[0], "mut(", ")", lvAdapt)
@@ -495,6 +504,12 @@ func (t *translator) genFields(fl *ast.FieldList) {
 	defer func() { t.elideLifes = false }()
 	for _, field := range fl.List {
 		if el, ok := field.Type.(*ast.Ellipsis); ok {
+			if v, _ := t.info.Defs[field.Names[0]].(*types.Var); len(field.Names) == 1 && t.mutLists[v] {
+				// ...any pinned mut: exclusive borrows lent for the call
+				// (0076 decision 1 (A))
+				t.replaceNode(el.Elt, "mut[any]")
+				continue
+			}
 			if len(field.Names) == 1 && t.nativeVariadic(t.info.Defs[field.Names[0]]) {
 				continue // ...T: a view[T] in GBC (0019)
 			}
@@ -908,6 +923,9 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 	x := unparen(a)
 	if isNilExpr(t, x) {
 		return
+	}
+	if m == mMut && t.mutListOf(x) != nil {
+		return // dest[i] of a ...mut[any] list: already a mut[any], reborrowed
 	}
 	av := t.varOf(x)
 	am, aBorrowed := t.borrowMode(av)
@@ -1437,6 +1455,10 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 	if !sig.Variadic() {
 		return
 	}
+	if t.mutLists[sig.Params().At(sig.Params().Len()-1)] {
+		t.genMutListCall(call, sig)
+		return
+	}
 	if t.nativeVariadic(sig.Params().At(sig.Params().Len() - 1)) {
 		return // GBC passes the arguments as written (0019)
 	}
@@ -1467,6 +1489,24 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		return
 	}
 	t.wrapRange(call.Args[n].Pos(), call.Args[len(call.Args)-1].End(), st+"{", "}")
+}
+
+// genMutListCall lends the variadic arguments of a call of a function
+// whose ...any parameter is pinned mut (GBC's ...mut[any], 0076 decision
+// 1 (A)): each &x argument becomes mut(x), each its own exclusive borrow;
+// an element dest[i] of the caller's own list is passed as it is (a
+// reborrow), and so is a forwarded list f(dest...).
+func (t *translator) genMutListCall(call *ast.CallExpr, sig *types.Signature) {
+	n := sig.Params().Len() - 1
+	if call.Ellipsis.IsValid() {
+		return // f(dest...): a list forwards as it is; anything else is not a ...mut[any]
+	}
+	for _, a := range call.Args[min(n, len(call.Args)):] {
+		if t.mutListOf(a) != nil {
+			continue
+		}
+		t.adaptArg(a, mMut)
+	}
 }
 
 // genMutVariadicCall passes the variadic arguments of a call of a

@@ -33,6 +33,13 @@ func (c *checker) paramType(p *ast.Field, last bool) (*Type, bool) {
 		// decision 4)
 		return NewView(elem), true
 	}
+	if elem.Kind == MutRef && !elem.Raw && isEmptyIface(elem.Elem) {
+		// ...mut[any]: one exclusive borrow per argument, lent for the
+		// call (Scan destinations, docs/design/0076-database-sql.md
+		// decision 1 (A)); a mutable view, so that the callee can
+		// reborrow one element at a time
+		return NewMutView(elem), true
+	}
 	c.noRefInside(elem, ell.Elt.Pos(), "a variadic parameter")
 	return NewView(elem), true
 }

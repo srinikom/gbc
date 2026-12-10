@@ -1,0 +1,13 @@
+error: Scan error on column index 2: strconv.ParseBool: parsing "maybe": invalid syntax partial: 3 cy false
+error: Scan error on column index 0: strconv.ParseInt: parsing "four": invalid syntax partial: 0  false
+1 ann true x1
+2 bob false y22
+<nil> 1 ann true x1
+expected 4 destination arguments in Scan, not 2 1 ann
+no rows
+<nil> [0 7] [seven ]
+Scan error on column index 1: unsupported destination 7 0
+<nil> 7 seven
+<nil> 7 seven
+<nil> 1 ann {x1 true}
+int string string

@@ -28,7 +28,7 @@ every directive; the design and its rationale are in 0040
 
 | Directive | On | Effect | Differs from Go? |
 |---|---|---|---|
-| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one), and `f=sync` (or `+sync`) makes it thread-safe (M58, 0048). | no |
+| `//gbc:param x=MODE ...` | function, method, interface method | Pins a parameter's mode: `own`, `ref`, `mut` (maps, pointers, strings, interfaces, structs), `view`, `mutview`, `own` (slices); `mut` on a variadic `...any` makes it a list of exclusive borrows, `...mut[any]` (Scan destinations, M80, 0076 decision 1 (A)). The signature no longer follows the body. On an interface method, every implementation takes the mode, including those in other packages, which cannot otherwise change it (M49). On a function-typed parameter, a func spec `f=func(MODE,...)` gives the parameters of the function borrowed modes (`_` keeps one), and `f=sync` (or `+sync`) makes it thread-safe (M58, 0048). | no |
 | `//gbc:recv ref\|mut` | method with a pointer receiver | Pins the receiver mode. | no |
 | `//gbc:recv own` | method with a value receiver | The method consumes its receiver (GBC's by-value receiver): a call moves it, where Go copies it, so a later use is "use of moved value". Such a method cannot implement an interface method (0044). | no (stricter) |
 | `//gbc:result borrows(x)` | function, method | Pointer and slice results borrow from parameter or receiver `x` (accessors such as `func (inv *Inventory) At(i int) *Item`). `borrows(x, y)` lists several sources: each return is data of one of them, and the result borrows all of them. On a generic function the lifetime follows the type parameters (0045). `x` may be a map: a result `x[k]` (or `x.f[k]` through a source) of a map holding pointers or slices lends the entry in place, and the map is frozen while it is used; a missing key panics at the return, where Go returns nil (0045). | no |
@@ -98,6 +98,51 @@ func (l *Log) Add(line string) { l.lines = append(l.lines, line) }
 
 `gbc translate` lists the result (`func Total(xs view[int]) int`,
 `func (l mut[Log]) Len() int`, `func (l mut[Log]) Add(line string)`).
+
+### Destination lists: `//gbc:param dest=mut` on `...any`
+
+A variadic `...any` parameter whose arguments are pointers the function
+writes through (`database/sql`'s `Rows.Scan(&id, &name)` and helpers of
+its shape) is pinned `mut`. It becomes GBC's `dest ...mut[any]`, and
+each `&x` argument an exclusive borrow lent for the call:
+
+```go
+//gbc:param dest=mut
+func (r *Row) Scan(dest ...any) error {
+	for i := range dest {
+		if err := assign(dest[i], r.cols[i]); err != nil { // assign: //gbc:param v=mut
+			return err
+		}
+	}
+	return nil
+}
+
+r.Scan(&u.ID, &u.Name) // r.Scan(mut(u.ID), mut(u.Name))
+```
+
+Each argument is checked as its own borrow: `r.Scan(&a, &a)`, a variable
+and its field, or two elements of one slice are rejected ("cannot borrow
+a as mutable more than once at a time"). In the function, use `dest[i]`
+(lent on for one use: a call, a type switch), `len(dest)`, `for i :=
+range dest` and `f(dest...)` to forward the list to another such
+function; storing, copying, returning or capturing the list, ranging
+over its values, keeping an element, or replacing one (`dest[i] = &y`)
+is rejected. A `[]any` of pointers built in a loop cannot be spread
+into it (a slice cannot hold borrows). Only `...any` takes the pin
+(`...mut[T]` for other `T` is not provided).
+
+A pointer to an `any` variable (or field) is lent as the variable
+itself (0076 decision 1 (A)): the function's `case *any:` matches it
+and `*d = v` replaces its value, as in Go; no other case matches it:
+
+```go
+switch d := v.(type) { // v: an element dest[i], or a parameter pinned mut
+case *int64:
+	*d = n
+case *any:
+	*d = src // var x any; r.Scan(&x): x now holds src, its old value dropped
+}
+```
 
 ### Callbacks over borrowed values: func specs
 

@@ -1379,6 +1379,20 @@ static inline int64_t gbc_std_encoding_json_wKeySize(gbc_iface v) { return gbc_j
 static inline gbc_string gbc_std_encoding_json_wKeyStr(gbc_iface v) { return gbc_rf_cstr(gbc_jw_rt(v)->key->type->rt->str); }
 static inline int64_t gbc_std_encoding_json_wArrayLen(gbc_iface v) { return gbc_jw_rt(v)->len; }
 static inline bool gbc_std_encoding_json_wIsNil(gbc_iface v) { return gbc_std_reflect_vIsNil(v); }
+/* whether v is an interface holding a non-nil box of a struct or array
+ * that Go stored as a pointer (not recorded as a value, gbc_type.value):
+ * Go's indirect decodes through it (an any variable is lent itself,
+ * docs/design/0076-database-sql.md decision 1 (A)). Other boxed kinds
+ * cannot be told from values (an int and a *int look the same). */
+static inline bool gbc_std_encoding_json_wHoldsPtr(gbc_iface v) {
+	if (!v.vt || !v.vt->type->rt || v.vt->type->rt->kind != 20) return false;
+	gbc_iface x = *(const gbc_iface *)v.data;
+	if (!x.vt || !x.data || x.vt->type->value || !x.vt->type->rt) return false;
+	int64_t k = x.vt->type->rt->kind;
+	return k == 25 || k == 17; /* a struct, an array */
+}
+/* the pointee of the box v holds (wHoldsPtr(v)), reborrowing v */
+static inline gbc_iface gbc_std_encoding_json_wIfaceElem(gbc_iface v) { return *(const gbc_iface *)v.data; }
 static inline int64_t gbc_std_encoding_json_wFlags(gbc_iface v) { return gbc_jw_rt(v)->flags; }
 static inline int64_t gbc_std_encoding_json_wElemFlags(gbc_iface v) { return gbc_jw_ert(v)->flags; }
 /* struct field i, array or slice element i (in range) */

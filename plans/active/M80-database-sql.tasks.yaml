@@ -29,8 +29,18 @@ tasks:
       - "Go-input run fixture (gocompat): a scan(dest ...any) helper over pointers to locals, struct fields and an any variable, first-error behaviour (earlier destinations written), output equal to go run"
       - "fail fixtures (gbcsyntax and Go input): the same variable twice, a variable and its field, two elements of one slice, dest stored in a field, a global, a slice, a channel or an owning closure, returned, captured by a goroutine, dest[i] reborrowed while dest[i] is used again, dest[i] assigned; a []any of pointers spread into Scan keeps today's message; each with its message, and the adversarial cases added to fail/adversarial.go"
       - "docs: 0024's unresolved ...mut[T] note answered, docs/directives.md and docs/gbc_vs_go.md updated; make sanitize on the run fixtures"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "gbcsyntax run fixture testdata/gbcsyntax/run/mut_variadic.go (ints, strings, slices, a struct, any variables lent themselves through case *any, forwarding f(dest...), counters on return/error/panic; Go twin in its comment, golden equal to go run of the twin): TestGBCSyntaxRunFixtures/mut_variadic ok"
+      - "Go-input run fixture testdata/run/scan_dest.go (gocompat; locals, fields, array elements, any variables and an any field, first error leaves earlier destinations written): TestRunFixtures/scan_dest ok, TestGoCompat/scan_dest ok"
+      - "fail fixtures: testdata/fail/scan_dest.go, scan_dest_keep.go, scan_dest_types.go, scan_dest_slot.go, scan_dest_slot_types.go; testdata/gbcsyntax/fail/mut_variadic.go, mut_variadic_types.go, mut_variadic_slot.go, mut_variadic_slot_types.go; adversarial scanHeldAny and the T2 cases in testdata/fail/adversarial.go: TestFailFixtures/TestGBCSyntaxFailFixtures ok for each"
+      - "slot lending (the human's decision (A), 2026-12-10): IR ConvLendSlot/ConvSlotVar, types AnySlot, json indirect; json_decode_gbc, json/xml/binary/reflect fixtures and TestStdDifferential JSONv2/JSONEncode/JSONDecode/Binary/BinaryReflect ok"
+      - "docs: 0024 note answered, 0076 decision 1 implementation, 0038 A3, 0057, docs/directives.md, docs/gbc_vs_go.md, docs/limitations.md, docs/testing.md"
+      - "go test ./internal/types ./internal/borrow ./internal/ir ./internal/codegen ./internal/translate ok; go test ./stdlib/lower ok; gofmt and go vet clean; genroadmap -check ok"
+      - "make sanitize RUN='TestRunFixtures/scan_dest$|TestGBCSyntaxRunFixtures/(mut_variadic|json_decode_gbc)$' ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "0076 decisions 2 and 8 (the human 2026-12-09, cross-plan) and decision 3's destructor: the library-only type directive //gbc:shared arc that makes *T an arc[T] handle in importers (recorded in package summaries, 0060 decision 5's lowering), its gbc vet check (every method takes a shared receiver; every field changed after construction is guarded, atomic or a channel); //gbc:closer on such a type runs Close when the last handle is dropped"
     deps: []

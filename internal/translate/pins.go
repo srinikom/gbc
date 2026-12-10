@@ -21,6 +21,7 @@ var pinModes = map[string]mode{"own": mOwned, "ref": mRef, "mut": mMut, "view": 
 // t.pins, reporting pins the parameter's type cannot take.
 func (t *translator) planPins() {
 	t.pins = map[*types.Var]mode{}
+	t.mutLists = map[*types.Var]bool{}
 	t.ifacePins = map[*types.Func]map[int]mode{}
 	for _, d := range t.directives {
 		if fl, ok := d.Node.(*ast.Field); ok && d.Name == "param" {
@@ -78,7 +79,19 @@ func (t *translator) pin(d directive.Directive, fn *types.Func, v *types.Var, m 
 		}
 		return
 	}
-	_, slice := v.Type().Underlying().(*types.Slice)
+	sl, slice := v.Type().Underlying().(*types.Slice)
+	if slice && pm == mMut && t.variadicParam(fn, v) {
+		// ...any pinned mut: a list of exclusive borrows, ...mut[any]
+		// (Scan destinations, docs/design/0076-database-sql.md decision
+		// 1 (A)); its elements are the caller's &x arguments
+		if !isEmptyIfaceType(sl.Elem()) {
+			t.dirErrorf(d, "%s is variadic: only a ...any parameter can be pinned mut (a list of exclusive borrows, ...mut[any])", v.Name())
+			return
+		}
+		t.pins[v] = mMutView
+		t.mutLists[v] = true
+		return
+	}
 	switch {
 	case slice && (pm == mRef || pm == mMut):
 		t.dirErrorf(d, "%s is a slice: pin view or mutview (or own)", v.Name())
@@ -88,6 +101,40 @@ func (t *translator) pin(d directive.Directive, fn *types.Func, v *types.Var, m 
 		return
 	}
 	t.pins[v] = pm
+}
+
+// variadicParam reports whether v is the variadic parameter of fn.
+func (t *translator) variadicParam(fn *types.Func, v *types.Var) bool {
+	if fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Variadic() && sig.Params().At(sig.Params().Len()-1) == v
+}
+
+// isEmptyIfaceType reports whether t is any (interface{}).
+func isEmptyIfaceType(t types.Type) bool {
+	it, ok := t.Underlying().(*types.Interface)
+	return ok && it.NumMethods() == 0 && it.IsMethodSet()
+}
+
+// mutListOf returns the ...mut[any] parameter (a variadic ...any pinned
+// mut) that e is an element dest[i] of, or nil.
+func (t *translator) mutListOf(e ast.Expr) *types.Var {
+	ix, ok := unparen(e).(*ast.IndexExpr)
+	if !ok {
+		return nil
+	}
+	if v := t.varOf(unparen(ix.X)); v != nil && t.mutLists[v] {
+		return v
+	}
+	return nil
+}
+
+// isMutList reports whether e names a ...mut[any] parameter.
+func (t *translator) isMutList(e ast.Expr) bool {
+	v := t.varOf(unparen(e))
+	return v != nil && t.mutLists[v]
 }
 
 // pinIfaceMethod records //gbc:param on an interface method (M49 T4):
