@@ -76,8 +76,8 @@ github.com/oklog/ulid/v2 blocked:pkg:database/sql/driver tests:blocked:translate
 github.com/oklog/ulid/v2/cmd/ulid blocked:nil-value tests:none
 
 # github.com/dustin/go-humanize v1.1.0
-github.com/dustin/go-humanize blocked:translate tests:blocked:translate
-github.com/dustin/go-humanize/english blocked:translate tests:blocked:translate
+github.com/dustin/go-humanize needs-hints tests:blocked:translate
+github.com/dustin/go-humanize/english needs-hints tests:needs-hints
 
 # github.com/agnivade/levenshtein v1.2.2
 github.com/agnivade/levenshtein blocked:translate tests:blocked:translate

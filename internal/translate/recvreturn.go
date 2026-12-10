@@ -507,3 +507,39 @@ func (t *translator) tempRecvAt(pos token.Pos) string {
 	})
 	return out
 }
+
+// genGlobalTempRecv: a package-level variable initialized by a
+// receiver-returning call on a temporary box (var X = (&T{}).M(...),
+// new(T).M(...).N(...)) gets an initializer function binding the
+// temporary, so the global owns its box (docs/design/0072 decision 2):
+// var X = func() *T { gbcRecvN := &T{}; gbcRecvN.M(...); return gbcRecvN }()
+// (condhoist.go's initializer literal, with the call as a statement).
+func (t *translator) genGlobalTempRecv(gd *ast.GenDecl) {
+	if gd.Tok != token.VAR {
+		return
+	}
+	if _, top := t.parent[gd].(*ast.File); !top {
+		return
+	}
+	for _, sp := range gd.Specs {
+		vs := sp.(*ast.ValueSpec)
+		if len(vs.Names) != 1 || len(vs.Values) != 1 || vs.Names[0].Name == "_" {
+			continue
+		}
+		call, ok := unparen(vs.Values[0]).(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		r, tmp := t.chainTemp(call)
+		if !tmp {
+			continue
+		}
+		at, ok := t.hoistAnchor(call)
+		if !ok {
+			continue
+		}
+		name := t.recvTempName()
+		t.edFor(call).hoistAt(t.off(at.pos), at.key, t.off(r.Pos()), t.off(r.End()), name)
+		t.ch.vrecv[vs.Values[0]] = name
+	}
+}

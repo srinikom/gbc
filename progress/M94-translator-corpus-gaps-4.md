@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T2 (0072 1c, reads before `Do`; nil channels) done 2026-12-09: `once[T].Peek()` (the value after the done word's acquire load, a static zero value before; panics in `Do`'s own function) and the translator's `Peek` reads of zero-until-`Do` fields used in their statement; `nil` assigns to channels. No corpus status changed: errgroup now stops at `g.cancel` (literal-set, joins the group) and `return g.err` (a borrow past the statement: decision needed, Plan change requests), then func-typed field shapes (no plan); sumdb at `SetTileHeight` (the human's decision), then helpers its `Do` function calls (plan change request below); backoff waits for T11. Next ready task: T3. Added 2026-12-09 (planning): T23 (0072 1e, errgroup's `return g.err` as a borrow of the group, the human) and T24 (sumdb's helpers given the group), both ready after their deps (T2 done; T22).
+T3 (0072 decision 2, `*big.Int` globals) done 2026-12-09 (lane a): package-level receiver-returning calls on temporaries become initializer literals binding the temporary; read-only pointer globals named in another global's literal or as its whole initializer are cloned when the pointed-to type is cloneable. go-humanize and go-humanize/english blocked:translate -> needs-hints (next: `fmt.Sscanf`, //gbc:unsupported suggested; no plan). Earlier: T1, T2 done (see Log). Next ready tasks: T4, T5 (lane a), the rest per the tasks file; T23/T24 after their deps.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -17,6 +17,8 @@ T2 (0072 1c, reads before `Do`; nil channels) done 2026-12-09: `once[T].Peek()` 
 - 2026-12-09 (the human, soundness): 0072 1e: a `Peek` read of a once-guarded field may be returned from a method as a borrow of its receiver (errgroup's `return g.err`): its referent (the static zero, or the group after `Do`) cannot change while the borrow lives. Task T23.
 - 2026-12-09 (planning, delegated): T2's sumdb request becomes T24 (helpers take the group as a `ref[G]` parameter, translator only); `c.tileReader.c = c` (a self-reference) stays out of M94 and is recorded as a blocker when reached.
 
+- 2026-12-09 (T3, implementation): the clone of a global in another global's initializer is limited to literal elements/values and whole initializers (never call arguments) and to globals no code writes, addresses or calls a mutating method on, both the cloned one and the one initialized; the clone is deep (`clone(G)` of the box), which is unobservable because both stay read-only. Recorded in 0072's implementation notes.
+
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
 
@@ -29,6 +31,8 @@ T2 (0072 1c, reads before `Do`; nil channels) done 2026-12-09: `once[T].Peek()` 
 - 2026-12-09: T2 done. `once[T].Peek` (checker, IR `oncepeek`, codegen: acquire load of the done word, static zero value before, panic from `Do`'s own goroutine), translator `Peek` reads (oncefields.go `oncePeekUse`, `fromDo`, `litSet`; -explain lists them), `nil` assignable to channels. Fixtures: run/once_zero_reads (gocompat, errgroup-shaped), fail/once_zero_reads (8), translate/once_zero_reads, gbcsyntax run/once_cell (Peek cases), fail/once_cell (+2), once_cell_types (+5). Corpus (subset and full run against the manifest): no status change; errgroup next blockers `g.cancel` at errgroup.go:57/58 and `return g.err` at 60 (decision needed, Plan change requests; then a `func(error)` field holding a `context.CancelCauseFunc` shared by goroutines, `//gbc:take` for `g.err = err` in `Do`, `defer g.done()` moving the arc handle; no plan); sumdb `SetTileHeight` (the human's decision), then helpers called from `initWork` reading the group, `&c.tileReader` passed on, `c.tileReader.c = c` (request below); backoff unchanged (T11). Surprise: the first make check failed once on once_zero_reads/threads printing a drop count after a later run started (an earlier group is freed when its last goroutine drops the arc handle, after `Wait` returned); the fixture now prints the counter only while the first group lives (15 repeated runs ok).
 
 - 2026-12-09: planning: T23 (0072 1e, the human) and T24 (sumdb helpers) added.
+
+- 2026-12-09: T3 done (lane a). recvreturn.go `genGlobalTempRecv` (through condhoist's initializer literal, the call as a statement), globals.go `genGlobalClone`. Fixtures: run/big_globals (gocompat), fail/big_globals_{borrow,clone,write}, translate/big_globals. Corpus (full run, -update-ecosystem): go-humanize, go-humanize/english blocked:translate -> needs-hints; english's tests -> needs-hints. Next blockers: bigbytes.go:174 `fmt.Sscanf` (no plan); tests: comma_test.go:157 `value = value.Mul(value, value)`, ftoa_test.go:11 `testing/quick` (no plan).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

@@ -412,6 +412,23 @@ original. Types whose clone is not exact, or that are not read-only
 global (`map[string]ref[big.Int]`); that relaxes "globals cannot borrow
 other values" and would need the human's decision.
 
+**Implementation (M94 T3).** The initializer function is the literal
+the translator already wraps package-level initializers in when they
+need temporaries (`var v = func() T { ...; return E }()`), with the
+call as a statement: `var BigKiByte = func() *big.Int { gbcRecv1 :=
+&big.Int{}; gbcRecv1.Mul(BigByte, bigIECExp); return gbcRecv1 }()`;
+only a whole initializer that is such a call (or chain) is rewritten.
+The clone is written `clone(G)` (a deep copy of the box) where the
+other global `G` is a map or slice literal's element or value, or the
+whole initializer, never a call argument; it needs both globals to be
+plain read-only globals (no write, address or mutating method call
+anywhere, no atomic, registry, guard, flag handle or init-function
+fill) and the pointed-to type to be cloneable (numbers, strings,
+slices, arrays, structs and boxes of them, no destructor: a channel or
+mutex keeps the error). `clone` of a box is a deep copy, so a
+pointer-typed field's referent is copied too; both copies are
+read-only, so this is still not observable.
+
 ### 3. gorilla/mux: an inferred `//gbc:result` that its own check rejects
 
 ```go

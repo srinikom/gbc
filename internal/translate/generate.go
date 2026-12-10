@@ -74,6 +74,8 @@ func (t *translator) generate() []*rendered {
 				t.genRange(n)
 			case *ast.ReturnStmt, *ast.DeclStmt:
 				t.genTempRecv(n) // return new(T).M(...) (recvreturn.go)
+			case *ast.GenDecl:
+				t.genGlobalTempRecv(n) // var X = new(T).M(...) at package level
 			case *ast.AssignStmt:
 				t.genTempRecv(n)
 				if m, ok := t.localBorrows[n]; ok {
@@ -98,6 +100,7 @@ func (t *translator) generate() []*rendered {
 			switch n := n.(type) {
 			case *ast.Ident:
 				t.genUse(n)
+				t.genGlobalClone(n)
 			case *ast.TypeAssertExpr:
 				t.genAssert(n)
 			case *ast.AssignStmt:

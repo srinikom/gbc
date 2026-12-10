@@ -52,6 +52,7 @@ type condHoists struct {
 	inits  map[ast.Stmt]bool // if/switch whose init moves before it
 	conds  map[*ast.ForStmt]bool
 	vinits map[ast.Expr]token.Pos // package-level initializers wrapped in a literal
+	vrecv  map[ast.Expr]string    // ... whose value is this bound temporary receiver (recvreturn.go)
 }
 
 func (t *translator) resetCondHoists() {
@@ -62,6 +63,7 @@ func (t *translator) resetCondHoists() {
 		inits:  map[ast.Stmt]bool{},
 		conds:  map[*ast.ForStmt]bool{},
 		vinits: map[ast.Expr]token.Pos{},
+		vrecv:  map[ast.Expr]string{},
 	}
 }
 
@@ -218,6 +220,11 @@ func (t *translator) genCondHoists() {
 	for _, v := range vs {
 		ed := t.edFor(v)
 		ed.insertKey(t.off(v.Pos()), keyBrace, "func() "+t.gbcType(t.typeOf(v))+" { ")
+		if name := t.ch.vrecv[v]; name != "" {
+			// R.M(...) as a statement, then the bound receiver
+			ed.suffixKey(t.off(v.End()), 1<<41, "; return "+name+" }()")
+			continue
+		}
 		ed.insertKey(t.off(v.Pos()), keyCopy-5, "return ")
 		ed.suffixKey(t.off(v.End()), 1<<41, " }()")
 	}

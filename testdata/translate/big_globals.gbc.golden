@@ -1,0 +1,35 @@
+package main
+
+// Package-level *big.Int values (docs/design/0072-translator-corpus-gaps-4.md
+// decision 2): a receiver-returning method on a temporary receiver in a
+// global's initializer becomes an initializer literal binding the
+// temporary; another read-only global named where an owned value is
+// needed (a map literal's value, a global initialized from another) is
+// cloned.
+
+import (
+	"fmt"
+	"math/big"
+)
+
+var bigIECExp = big.NewInt(1024)
+
+var (
+	BigByte   = big.NewInt(1)
+	BigKiByte = func() *big.Int { gbcRecv1 := (&big.Int{}); gbcRecv1.Mul(&*BigByte, &*bigIECExp); return gbcRecv1 }()
+	BigMiByte = func() *big.Int { gbcRecv2 := (&big.Int{}); gbcRecv2.Mul(&*BigKiByte, &*bigIECExp); return gbcRecv2 }()
+	Shifted   = func() *big.Int {
+		gbcRecv3 := new(big.Int)
+		_t1 := big.NewInt(5)
+		gbcRecv3.SetInt64(5).Lsh(&*_t1, 3)
+		return gbcRecv3
+	}()
+	Same = clone(BigMiByte)
+)
+
+var table = map[string]*big.Int{"b": clone(BigByte), "kib": clone(BigKiByte), "ki": clone(BigKiByte), "mib": clone(BigMiByte)}
+
+func main() {
+	fmt.Println(BigByte, BigKiByte, BigMiByte, Shifted, Same)
+	fmt.Println(table["ki"], table["mib"], len(table))
+}

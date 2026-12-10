@@ -694,3 +694,80 @@ func (t *translator) globalGbcType(ty types.Type) string {
 	}
 	return t.gbcType(ty)
 }
+
+// genGlobalClone: in a package-level variable's initializer, another
+// package-level pointer variable used where an owned value is needed
+// (var table = map[string]*big.Int{"ki": BigKiByte}) is cloned when the
+// copy cannot be told from Go's sharing: both variables are never
+// written after their initializers (0013), the pointed-to type clones
+// deeply with no handle or destructor, and GBC has no pointer identity
+// comparison (docs/design/0072 decision 2). Anything else keeps GBC's
+// "cannot move out of package-level variable".
+func (t *translator) genGlobalClone(id *ast.Ident) {
+	g, _ := t.info.Uses[id].(*types.Var)
+	if g == nil || t.handled[id] || !t.global(g) || !t.isBox(g.Type()) || !t.cloneable(g.Type()) {
+		return
+	}
+	host := t.initializedGlobal(id)
+	if host == nil || !t.readOnlyGlobal(g) || !t.readOnlyGlobal(host) {
+		return
+	}
+	switch p := t.parent[id].(type) {
+	case *ast.ValueSpec, *ast.CompositeLit: // var A = B, T{B}
+	case *ast.KeyValueExpr: // T{k: B}
+		if p.Value != ast.Expr(id) {
+			return
+		}
+	default:
+		return
+	}
+	t.handled[id] = true
+	t.wrapNode(id, "clone(", ")", lvClone)
+}
+
+// initializedGlobal returns the package-level variable whose initializer
+// expression contains id directly (not inside a function literal).
+func (t *translator) initializedGlobal(id *ast.Ident) *types.Var {
+	var prev ast.Node = id
+	for n := t.parent[id]; n != nil; prev, n = n, t.parent[n] {
+		switch s := n.(type) {
+		case *ast.FuncLit, *ast.FuncDecl, ast.Stmt:
+			return nil
+		case *ast.ValueSpec:
+			gd, ok := t.parent[s].(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				return nil
+			}
+			if _, top := t.parent[gd].(*ast.File); !top {
+				return nil
+			}
+			for i, val := range s.Values {
+				if val == prev && i < len(s.Names) && len(s.Names) == len(s.Values) {
+					v, _ := t.info.Defs[s.Names[i]].(*types.Var)
+					return v
+				}
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
+// readOnlyGlobal: package-level variable v is a plain global no code
+// writes, takes the address of or calls a mutating method on after its
+// initializer (no atomic, registry, guard, flag handle, once or init
+// function filling it).
+func (t *translator) readOnlyGlobal(v *types.Var) bool {
+	if t.guardedBy[v] != nil || t.atomics[v] != nil || t.registries[v] || t.flagBound[v] != "" || isWGNamed(v.Type()) {
+		return false
+	}
+	if _, ok := t.mutexes[v]; ok {
+		return false
+	}
+	for _, id := range t.uses[v] {
+		if t.useEffect(id)&(effMut|effLocal|effReassign) != 0 || t.isAddrOf(id) {
+			return false
+		}
+	}
+	return true
+}

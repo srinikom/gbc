@@ -1,0 +1,4 @@
+GBC decisions:
+  big_globals.go:27: func main()
+
+ok: translates with no directives needed

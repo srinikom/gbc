@@ -175,6 +175,16 @@ test ./internal/gosrc -run
 | `x/mod/gosumcheck` | blocked:translate | sumdb's errors above | as sumdb |
 | `cenkalti/backoff/v4` | blocked:named-func-type | unchanged: `OperationWithData[T]` first | M94 T11 |
 
+**T3, `*big.Int` globals (0072 decision 2, 2026-12-09).** Full corpus
+run (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc
+-run 'TestEcosystem$' -count=1 -v -update-ecosystem`): only
+go-humanize's two packages changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `dustin/go-humanize` | blocked:translate, tests blocked:translate | needs-hints, tests blocked:translate | `bigbytes.go:174`: `fmt.Sscanf` is not supported (suggests `//gbc:unsupported "uses fmt.Sscanf"` on `ParseBigBytes`); tests: `comma_test.go:157` `value = value.Mul(...)` assigns a borrow of `value` to itself, `ftoa_test.go:11` imports `testing/quick` | no plan (fmt scanning; testing/quick) |
+| `dustin/go-humanize/english` | blocked:translate, tests blocked:translate | needs-hints, tests needs-hints | go-humanize's `fmt.Sscanf` (it imports go-humanize) | as go-humanize |
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,
