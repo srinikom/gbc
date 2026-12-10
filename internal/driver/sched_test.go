@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -543,5 +544,66 @@ func TestSchedStackReuse(t *testing.T) {
 				t.Errorf("GBC_STACKGUARD=%q: stacks new=%d warm=%d cold=%d released=%d; want new+warm+cold=6000 (goroutines started), cold > 0, released >= cold, new <= 4256", mode, nw, wm, cd, rl)
 			}
 		}
+	}
+}
+
+// TestSchedMapCountCap: on the mprotect path (Linux before 6.13, or
+// GBC_STACKGUARD=mprotect) each goroutine stack takes two memory
+// mappings; past vm.max_map_count the program stops with a message
+// naming the limit and its value, while running out of memory keeps a
+// message without it (M62 T1, docs/design/0086 decision 1).
+func TestSchedMapCountCap(t *testing.T) {
+	opts := driver.BuildOptions{Sched: "user"}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	if os.Getenv("GBC_SANITIZE") != "" {
+		t.Skip("the sanitizers' own mappings and address-space reservations change both limits")
+	}
+	b, err := os.ReadFile("/proc/sys/vm/max_map_count")
+	if err != nil {
+		t.Skip(err)
+	}
+	limit, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limit > 200000 {
+		t.Skipf("vm.max_map_count %d: too many goroutines needed to reach it", limit)
+	}
+	exe := buildSched(t, "../../bench/guardvm/manyg.go", &opts)
+	run := func(shell string, env []string, args ...string) (string, string, int) {
+		t.Helper()
+		cmd := schedCmd(exe, opts, args...)
+		if shell != "" {
+			cmd = exec.Command("sh", append([]string{"-c", shell + `; exec "$0" "$@"`, exe}, args...)...)
+		}
+		cmd.Env = append(append(os.Environ(), "GBC_STACKGUARD=mprotect", "GBC_MAXPROCS=2"), env...)
+		var o, e strings.Builder
+		cmd.Stdout, cmd.Stderr = &o, &e
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return o.String(), e.String(), code
+	}
+	if limit >= 65530 {
+		if out, stderr, code := run("", nil, "30000"); code != 0 || out != "goroutines 30000 total 119995\n" {
+			t.Errorf("30000 goroutines: exit %d, stdout %q, stderr %q", code, out, stderr)
+		}
+	}
+	n := limit/2 + 10000
+	want := fmt.Sprintf("fatal error: runtime: too many live goroutines for vm.max_map_count (%d; each goroutine stack takes two memory mappings before Linux 6.13): raise it (sysctl -w vm.max_map_count=262144) or use Linux 6.13 or later\n", limit)
+	if _, stderr, code := run("", nil, strconv.Itoa(n)); code != 2 || stderr != want {
+		t.Errorf("%d goroutines: exit %d, stderr %q; want exit 2 and %q", n, code, stderr, want)
+	}
+	// out of address space (ulimit -v 4 GiB) with 64 MiB stacks: 100
+	// goroutines need 6.4 GB, far below the mapping limit
+	const oom = "fatal error: runtime: cannot allocate a goroutine stack (out of memory)\n"
+	if _, stderr, code := run("ulimit -v 4194304", []string{"GBC_STACK=64M"}, "100"); code != 2 || stderr != oom {
+		t.Errorf("100 goroutines of 64 MiB under ulimit -v: exit %d, stderr %q; want exit 2 and %q", code, stderr, oom)
 	}
 }

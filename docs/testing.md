@@ -261,7 +261,10 @@ README.md §Testing and `make help`. Fixture conventions:
   forces each path (`madvise` stops with a runtime error where it is
   unavailable), and stack overflow is the same fatal error on every
   available path; the guard-region path itself runs only on 6.13+, so
-  `go test` here never takes it; M66 `TestSchedStackReuse` runs
+  `go test` here never takes it; M62 `TestSchedMapCountCap` (mprotect
+  path): 30 000 live goroutines run, `vm.max_map_count`/2 + 10 000 stop
+  with the message naming the limit, 64 MiB stacks under `ulimit -v`
+  with the out-of-memory one; M66 `TestSchedStackReuse` runs
   `sched_overflow_reuse` without its overflow on each path and checks
   the `GBC_STATS` stacks line (cold stacks served, every goroutine
   counted once); `bench/guardvm/run.sh` (M33 T2) boots a

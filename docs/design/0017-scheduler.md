@@ -96,7 +96,14 @@ Non-goals (this milestone)
   number of mappings per live goroutine (two) and the `vm.max_map_count`
   limit are unchanged (on Linux 6.13+ since M33 the guard is a guard
   region that does not split the mapping: see the amendment "Guard
-  regions (M33)"). A stack larger than 2 MiB, and each worker's
+  regions (M33)"). Past the limit (M62 T1, 0086 decision 1) the program
+  stops with exit status 2 and
+  `fatal error: runtime: too many live goroutines for vm.max_map_count (N; each goroutine stack takes two memory mappings before Linux 6.13): raise it (sysctl -w vm.max_map_count=262144) or use Linux 6.13 or later`
+  (N the running value, read at start-up on the `mprotect` path; the
+  runtime counts its mappings when a stack cannot be mapped or guarded),
+  and when memory or address space runs out instead with
+  `fatal error: runtime: cannot allocate a goroutine stack (out of memory)`.
+  A stack larger than 2 MiB, and each worker's
   scheduler stack, get a mapping of their own. Since M66 no stack is
   unmapped while the program runs: exited goroutines' stacks are reused
   with their guards (warm caches, then a cold list whose memory is

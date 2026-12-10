@@ -1,7 +1,11 @@
 # Progress: M62-stacks-without-guard-regions
 
 ## Current State  (rewritten each session)
-Approved 2026-12-09 (design 0086 accepted; decision 2 the human's; 5 tasks written). No task started. Ready task: T1 (no dependency on M66); T2 follows T1. T3 and T5 also need M66-goroutine-stack-reuse done (stack reuse tiers, retained mappings).
+T1 done 2026-12-10 (lane d): the mapping-limit message. Next: T2
+(prototype prologue check, cost and frame bound). T3 and T5 need M66
+done: its three tasks are done (2026-12-10) but its close-out (planning
+session, with a pending plan change request on T2's bars) has not
+happened.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0086 decision 2: S4 with S2's strict switch: guard pages while the mapping budget lasts (always on 6.13+); beyond it checked stacks whose every C-library call switches to a guarded per-worker stack. S3 (fixed headroom for C calls, no switch) rejected; S2-leaf (an allow-list) only later, separately decided, if the switch cost proves to matter.
@@ -11,12 +15,14 @@ Approved 2026-12-09 (design 0086 accepted; decision 2 the human's; 5 tasks writt
 - 2026-12-09 (planning, delegated): 0086 decision 5: target 200 000 live goroutines on 6.8 with the default limit, the M25 table within 5%.
 - 2026-12-09 (planning, delegated): 0086 decision 6: beside M33's paths; GBC_STACKGUARD=check forces checked stacks, auto switches to them at the budget (80% of vm.max_map_count minus the mappings at start-up); a stack never changes kind across M66's tiers.
 - 2026-12-09 (planning, delegated): activated while M66 is active; T3 and T5 state their dependency on M66 in their text.
+- 2026-12-10 (T1): the mapping count is compared with vm.max_map_count - 64 when a stack mmap or mprotect fails with ENOMEM on the mprotect path (counting /proc/self/maps lines only then); the guard-region path keeps the out-of-memory message. The old combined message is gone.
 
 ## Blockers
 - (none)
 
 ## Log
 - 2026-12-09: approved (the human: "activate all four", under the delegation); design 0086 accepted, tasks written.
+- 2026-12-10 (lane d, T1): gbc_stack_fail, vm.max_map_count read at start-up on the mprotect path, TestSchedMapCountCap; docs.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

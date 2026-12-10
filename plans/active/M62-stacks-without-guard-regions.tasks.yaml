@@ -9,8 +9,15 @@ tasks:
       - "TestNoGCDependencies green (any new libc symbol on the allow-list with its reason)"
       - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; make check green"
       - "docs/limitations.md and 0017 'Stacks' quote the new message"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "TestSchedMapCountCap (internal/driver/sched_test.go, GBC_STACKGUARD=mprotect, bench/guardvm/manyg.go): on the host (6.8, vm.max_map_count 65530) 30 000 goroutines run; 42 765 (limit/2 + 10 000) stop with exit 2 and stderr exactly 'fatal error: runtime: too many live goroutines for vm.max_map_count (65530; each goroutine stack takes two memory mappings before Linux 6.13): raise it (sysctl -w vm.max_map_count=262144) or use Linux 6.13 or later' (N read from /proc/sys/vm/max_map_count by the test); ok"
+      - "out of memory: the same test runs 100 goroutines with GBC_STACK=64M under ulimit -v 4194304: exit 2 and 'fatal error: runtime: cannot allocate a goroutine stack (out of memory)' (no vm.max_map_count clause); skipped under the sanitizers (their reservations); ok"
+      - "TestNoGCDependencies ok (open, read, close, strtol... no new symbol: open/read/close already allowed, strtol allowed; errno.h and fcntl.h already on the header allow-list)"
+      - "GOFLAGS=-p=2 go test -parallel 2 ./internal/driver -run 'TestSched|TestRunFixtures/(sched_|conc_)|TestNoGCDependencies' ok (213 s); GBC_SANITIZE=1 ... -run 'TestRunFixtures/(sched_|conc_)|TestSchedStackGuard|TestSchedStackReuse|TestSchedMapCountCap' ok (258 s); GBC_SANITIZE=thread setarch -R, same pattern, ok (161 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "docs/limitations.md and 0017 'Stacks' quote the new message (and the out-of-memory one); docs/testing.md lists TestSchedMapCountCap"
   - id: T2
     description: "Measurement spike under 0086 decision 2 as the human decided it (2026-12-09: S4 with S2's strict switch) and decision 3 (a) (delegated: GBC-emitted prologue checks in C, the frame bound verified with -fstack-usage): a prototype prologue check behind a hidden build flag to measure its cost and the frame bound H; decision 4's gate (always on at <= 3% on call-heavy benchmarks and <= 5% on the M25 table, else gbc build -stackcheck) applied to the numbers"
     deps: [T1]

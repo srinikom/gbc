@@ -68,6 +68,8 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <linux/futex.h>
+#include <errno.h> /* gbc_stack_fail */
+#include <fcntl.h>
 #if defined(__SANITIZE_ADDRESS__)
 #define GBC_ASAN 1
 #elif defined(__has_feature)
@@ -2325,12 +2327,52 @@ static void *gbc_ctx_init(char *top, void (*fn)(void)) {
 	return sp;
 }
 
-#define GBC_STACK_NOMEM "runtime: cannot allocate a goroutine stack (out of memory, or too many memory mappings: see vm.max_map_count)"
+/* A goroutine stack could not be mapped or guarded (M62 T1, 0086
+ * decision 1): on the mprotect path, where each stack takes two
+ * mappings, tell vm.max_map_count's cap from memory exhaustion by
+ * counting the process's mappings (only on this failure path). */
+static bool gbc_guard_madv;
+static long gbc_maxmap; /* vm.max_map_count, read at start-up on the mprotect path; 0: unknown */
+
+static long gbc_read_long(const char *path) {
+	int fd = open(path, O_RDONLY);
+	if (fd < 0) return 0;
+	char b[32];
+	ssize_t n = read(fd, b, sizeof b - 1);
+	close(fd);
+	if (n <= 0) return 0;
+	b[n] = 0;
+	return strtol(b, NULL, 10);
+}
+
+static long gbc_count_maps(void) {
+	int fd = open("/proc/self/maps", O_RDONLY);
+	if (fd < 0) return -1;
+	static char b[8192]; /* the failing worker only: the program is about to stop */
+	long lines = 0;
+	ssize_t n;
+	while ((n = read(fd, b, sizeof b)) > 0)
+		for (ssize_t i = 0; i < n; i++) lines += b[i] == '\n';
+	close(fd);
+	return lines;
+}
+
+__attribute__((noreturn, cold)) static void gbc_stack_fail(void) {
+	int e = errno;
+	if (!gbc_guard_madv && gbc_maxmap > 0 && e == ENOMEM && gbc_count_maps() >= gbc_maxmap - 64) {
+		static char msg[256];
+		snprintf(msg, sizeof msg,
+		         "runtime: too many live goroutines for vm.max_map_count (%ld; each goroutine stack takes two memory mappings before Linux 6.13): raise it (sysctl -w vm.max_map_count=262144) or use Linux 6.13 or later",
+		         gbc_maxmap);
+		gbc_fatal(msg);
+	}
+	gbc_fatal("runtime: cannot allocate a goroutine stack (out of memory)");
+}
 
 static char *gbc_stack_map(size_t n) {
 	char *p = (char *)mmap(NULL, n, PROT_READ | PROT_WRITE,
 	                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
-	if (p == MAP_FAILED) gbc_fatal(GBC_STACK_NOMEM);
+	if (p == MAP_FAILED) gbc_stack_fail();
 	return p;
 }
 
@@ -2344,7 +2386,7 @@ static char *gbc_stack_map(size_t n) {
 #ifndef MADV_GUARD_INSTALL
 #define MADV_GUARD_INSTALL 102
 #endif
-static bool gbc_guard_madv;             /* guard regions in use */
+/* gbc_guard_madv (declared above): guard regions in use */
 static const char *gbc_stackguard_name; /* for GBC_STATS; NULL: no scheduler */
 
 /* M66 T3 (0085 decision 3 (a)): on the guard-region path, the guards of
@@ -2431,6 +2473,7 @@ static void gbc_stackguard_probe(void) {
 		/* GBC_STACKGUARD=madvise keeps one madvise per stack */
 		if (gbc_guard_madv && !(mode && gbc_cstr_eq(mode, "madvise"))) (void)gbc_guard_vec_works();
 	}
+	if (!gbc_guard_madv) gbc_maxmap = gbc_read_long("/proc/sys/vm/max_map_count");
 	gbc_stackguard_name = !gbc_guard_madv ? "mprotect" : gbc_guard_pidfd >= 0 ? "madvise-vectored" : "madvise";
 }
 
@@ -2439,7 +2482,7 @@ static void gbc_stackguard_probe(void) {
 static void gbc_stack_set(gbc_g *g, char *p, size_t size, bool guarded) {
 	if (!guarded && !(gbc_guard_madv && madvise(p, GBC_GUARD, MADV_GUARD_INSTALL) == 0) &&
 	    mprotect(p, GBC_GUARD, PROT_NONE) != 0)
-		gbc_fatal(GBC_STACK_NOMEM);
+		gbc_stack_fail();
 	g->stk = p;
 	g->stksz = size;
 #ifdef GBC_ASAN

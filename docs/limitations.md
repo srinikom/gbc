@@ -1534,7 +1534,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   cooperative — a goroutine that never blocks, sleeps or calls
   `runtime.Gosched` keeps its worker; before Linux 6.13 at most ~32 000
   live goroutines with the default `vm.max_map_count` (two mappings per
-  stack; on 6.13+ M33's guard regions lift it: 200 000 ran in a KVM
+  stack; past it the program stops with `fatal error: runtime: too many
+  live goroutines for vm.max_map_count (65530; each goroutine stack
+  takes two memory mappings before Linux 6.13): raise it (sysctl -w
+  vm.max_map_count=262144) or use Linux 6.13 or later`, exit status 2,
+  M62 T1; on 6.13+ M33's guard regions lift it: 200 000 ran in a KVM
   guest on Linux 6.15); fixed
   stacks (256 KiB default, `-stack`; overflow is a fatal error, not a
   panic); per-worker run queues with work stealing since M25 and a lock
