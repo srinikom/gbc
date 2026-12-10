@@ -123,5 +123,13 @@ tasks:
       - "performance numbers recorded (informational)"
       - "ecosystem: oklog/ulid/v2, oklog/ulid/v2/cmd/ulid and Masterminds/semver/v3 re-run, each one's status and next blocker recorded in docs/ecosystem.md and the manifest"
       - "full make check green, cited in the evidence of every task of the plan"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "pkgs run fixture testdata/pkgs/run/sqlmem (gocompat): CRUD over the module's in-memory memdb driver with a struct per row, ULID primary keys (ulid package with oklog/ulid's Value/Scan/MarshalBinary/UnmarshalText shapes), prepared statements, Scan into struct fields, a NULL column, ErrNoRows after a delete, a committed and a rolled-back Tx; go test ./internal/driver -run 'TestPkgRunFixtures/sqlmem$|TestGoCompat/pkgs/sqlmem$' -v: PASS (both goroutine runtimes, golden equal to go run); make sanitize RUN='TestPkgRunFixtures/sqlmem$': ok (165s)"
+      - "make stdcov: docs/stdlib-coverage.md refreshed (database/sql 88/89, missing Conn.Raw; 118 of 176 packages); go test ./scripts/stdcov: ok. Docs in the same commit: docs/limitations.md (database/sql as a whole: destructors, Send/Sync drivers, copies, Conn.Raw), docs/gbc_vs_go.md (database/sql notes, package count), docs/testing.md (14 pkgs run programs), docs/ecosystem.md, docs/performance.md"
+      - "performance (informational): bench/sql/main.go over fakedb, docs/performance.md 'database/sql over fakedb (M80 T7)': gbc ~190k inserts/s vs go 240k-400k, QueryRow+Scan ~13k/s vs ~10k, 100-row query ~4.5k/s vs 5k-7k (loaded machine)"
+      - "ecosystem: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_oklog_ulid_v2|github.com_Masterminds_semver_v3)$' -count=1 -v: both module subtests PASS; statuses unchanged (ulid/v2 blocked:translate, cmd/ulid blocked:translate, semver/v3 ok tests:blocked:reflect), manifest unchanged, next blockers in docs/ecosystem.md 'M80 re-runs' T7. (The top-level TestEcosystem reports FAIL in a narrowed run because it compares every other manifest line with an empty status; not a regression.)"
+      - "static: make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./stdlib/lower: ok (113s); database/sql relowered on main after M76 T3: unchanged"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run (covers T1-T7)"

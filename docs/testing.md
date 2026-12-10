@@ -848,7 +848,7 @@ README.md §Testing and `make help`. Fixture conventions:
   half readers (M40 T7, `TestStdDifferentialReadPeek`); ~200k
   result lines compared with Go's.
 * `testdata/pkgs/` — multi-package programs, each a module with `go.mod`
-  (docs/design/0013-packages.md): 13 run programs (`sharedarc`, M80 T3: a library type marked `//gbc:shared arc` (a mutex-guarded pool with atomics and a `//gbc:closer` Close) used from four goroutines through `go f(p)`, a goroutine literal and a struct field, closed once by its last handle's drop and once explicitly, both goroutine runtimes; its golden equals `go run` of the program with `defer p.Close()`; `aliases`, M94 T6:
+  (docs/design/0013-packages.md): 14 run programs (`sqlmem`, M80 T7, gocompat: a CRUD program over an in-memory `database/sql` driver module (`memdb`) with a struct per row, ULID primary keys (oklog/ulid's `Value`/`Scan` shapes copied into the module's `ulid` package), prepared statements, `Scan` into a struct's fields, a NULL column, `sql.ErrNoRows` after a delete, a committed and a rolled-back `Tx`; `sharedarc`, M80 T3: a library type marked `//gbc:shared arc` (a mutex-guarded pool with atomics and a `//gbc:closer` Close) used from four goroutines through `go f(p)`, a goroutine literal and a struct field, closed once by its last handle's drop and once explicitly, both goroutine runtimes; its golden equals `go run` of the program with `defer p.Close()`; `aliases`, M94 T6:
   gocompat, a package's exported aliases of another package's types, a
   generic alias and an alias of a map of an alias, used by an importer
   that does not import the targets' package; `registry`, M90:

@@ -995,6 +995,28 @@ package-by-package run is about 30× the whole program (2.9× faster with
 8 jobs). That is why a cold build seeds the cache from one
 whole-program analysis (T6).
 
+## database/sql over fakedb (M80 T7, 2026-12-10)
+
+`bench/sql/main.go` (Go source over Go's test driver `fakedb`, built by
+`gbc build` and `go build`, informational): 20 000 prepared INSERTs,
+20 000 prepared `QueryRow(...).Scan` of one row of 100, and 2 000
+queries of 100 rows scanned into two variables. Two runs each on a
+shared machine under load (load average 20-40 on 8 cores, x86-64
+Linux, go1.26.2; M80 T6's code):
+
+| | insert (/s) | QueryRow+Scan (/s) | 100-row query (/s) |
+|---|---|---|---|
+| gbc | 191 000, 190 000 | 13 200, 12 700 | 4 700, 4 300 |
+| go | 401 000, 241 000 | 10 000, 10 700 | 7 000, 5 000 |
+
+Inserts are about half Go's rate: each `Exec` converts its arguments
+from a borrow on every attempt (0076 decision 5) and fakedb copies
+the stored values where Go shares them. `QueryRow` is faster (no GC;
+the Rows' state is freed at once), the 100-row query slower (each
+`Scan` copies the column values, and `Next`, `Scan` and `Close` take
+the Rows' mutex exclusively, 0076 decision 3). The machine's load
+moves the numbers by up to 1.7x between runs.
+
 ## HTTP requests per second (M34 T5, 2026-12-05)
 
 `bench/http/httphello.go` (Go source, built by `gbc build` and `go

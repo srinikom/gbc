@@ -1,0 +1,25 @@
+inserted cy 1
+inserted ann 1
+inserted bob 1
+duplicate: memdb: duplicate id
+users:
+  01HF7YAT010000000000000009 1700000000001 ann   30 {ann@example.com true}
+  01HF7YAT020000000000000001 1700000000002 bob   25 {bob@example.com true}
+  01HF7YAT030000000000000007 1700000000003 cy    41 { false}
+get: 01HF7YAT010000000000000009 ann 30 ann@example.com true <nil> true
+update: 1 <nil>
+delete: 1 <nil>
+deleted: sql: no rows in result set true
+in tx: <nil> <nil> sql: no rows in result set
+commit: <nil>
+after commit:
+  01HF7YAT010000000000000009 1700000000001 ann   31 {ann@example.com true}
+  01HF7YAT030000000000000007 1700000000003 cy    42 { false}
+  01HF7YAT040000000000000002 1700000000004 dee   22 { false}
+rollback: <nil> <nil> <nil> true
+after rollback:
+  01HF7YAT010000000000000009 1700000000001 ann   31 {ann@example.com true}
+  01HF7YAT030000000000000007 1700000000003 cy    42 { false}
+  01HF7YAT040000000000000002 1700000000004 dee   22 { false}
+scan text: <nil> true ulid: source value must be a string or byte slice
+in use: 0

@@ -1193,6 +1193,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   pointer). Context errors and `ErrTxDone` kept for a later call are
   returned as the same sentinels. Not supported: `Conn.Raw` (its
   function would get the driver connection as an owned `any`).
+* `database/sql` as a whole (M80 T7; per-part edits above and below):
+  destructors: `DB.Close`, `Conn.Close`, `Stmt.Close` and `Rows.Close`
+  run when the last handle drops (a `Tx` has none); a second `Close`
+  returns nil (Go's `Conn.Close` returns `ErrConnDone`). Drivers:
+  driver values are owned interfaces, so Send and Sync (0076 decision
+  4): a driver whose connection, statement or rows hold a non-Sync value
+  (an `rc`, a borrowed interface) is rejected where Go accepts it; the
+  fix is an `arc` handle with a mutex (`//gbc:shared arc`), as
+  `fakedb`'s `connState` and the `sqlmem` fixture's `memdb` do.
+  `RawBytes`, `*any` and `*[]byte` destinations get copies.
+  `Conn.Raw` is not provided.
 * `database/sql` Rows and Row (M80 T5): `Rows.Scan`, `Row.Scan`,
   `ColumnTypes`, the Null types, `sql.Null[T]`, `Scanner` and Go's
   `convertAssign`, with these `GBC (M80)` edits. Destinations are a

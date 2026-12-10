@@ -326,6 +326,17 @@ changed.
 | `oklog/ulid/v2` | blocked:pkg:database/sql/driver | blocked:translate | `ulid.go:110`: `New` type-switches its `io.Reader` parameter to `MonotonicReader` and calls the mutating `MonotonicRead` through the borrowed interface; then `ulid.go:135`, the package-level `defaultEntropy io.Reader` made by a function literal; `ulid.go:137`/`606`, `LockedMonotonicReader` embedding `MonotonicReader` beside its mutex; `ulid.go:270`, `id[:]` returned as `[]byte`; `ulid.go:555`, `return id.MarshalBinary()` (a `([]byte, error)` call returned as `(driver.Value, error)`, which GBC's type check rejects: `cannot use []uint8 value as driver.Value in return statement`); `ulid.go:579`/`588`, a `bufio.Reader` over a borrowed reader stored in an owned interface field | no plan (translator gaps; the tuple return is a candidate for M94's successor) |
 | `Masterminds/semver/v3` | blocked:translate | unchanged | `constraints.go:208`: functions with pointer parameters as the defined type `cfunc` in a map literal. Its `database/sql/driver` use (`Version.Value`, `Version.Scan`) now translates: `version.go` and `collection.go` alone check clean | M94 |
 
+**T7, all of `database/sql` (2026-12-10).** Re-run of the two modules
+(`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(github.com_oklog_ulid_v2|github.com_Masterminds_semver_v3)$'
+-count=1 -v`): no status changed; `ecosystem/manifest.txt` unchanged.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `oklog/ulid/v2` | blocked:translate | unchanged | `ulid.go:110`: `MonotonicRead` called through the borrowed `io.Reader` type-switched to `MonotonicReader`; then `ulid.go:135` (`defaultEntropy` from a function literal), `137`/`606` (`LockedMonotonicReader` embedding `MonotonicReader` beside its mutex), `270` (`id[:]` returned), `579`/`588` (a `bufio.Reader` over a borrowed reader in an owned field). `ulid.go:555`'s `return id.MarshalBinary()` as `(driver.Value, error)` no longer appears; `Value` and `Scan` (its `database/sql` shapes) translate. Tests: `ulid_test.go:121` `MustParse` as a function value | no plan (translator gaps) |
+| `oklog/ulid/v2/cmd/ulid` | blocked:translate | unchanged | `main.go:45`-`51`: `formatFunc` assigned in each `switch` case ("a recursive closure must be assigned once"); `main.go:70` `mathrand.New(...)` as an `io.Reader`; then ulid's own errors and getopt v2's (`var.go:99` `option` missing `Count`) | no plan |
+| `Masterminds/semver/v3` | ok, tests blocked:reflect | unchanged | tests: `collection_test.go:43` `reflect.DeepEqual`; its `Version.Value`/`Version.Scan` translate against the full `database/sql` | no plan (tests) |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

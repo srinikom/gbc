@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 114 of Go's 176 public packages (109 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2065 of 2955 (70%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 52.
+* Packages: GBC provides 118 of Go's 176 public packages (113 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2184 of 3075 (71%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 48.
 
 ## Lowered packages
 
@@ -30,10 +30,13 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/aes` | 2 / 2 | 100% | 1 / 1 | 0 |
 | `crypto/cipher` | 23 / 23 | 100% | 6 / 6 | 0 |
 | `crypto/des` | 3 / 3 | 100% | 1 / 1 | 0 |
+| `crypto/ed25519` | 11 / 11 | 100% | 3 / 3 | 0 |
 | `crypto/fips140` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `crypto/hkdf` | 3 / 3 | 100% | 0 / 0 | 0 |
 | `crypto/hmac` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/md5` | 2 / 2 | 100% | 0 / 0 | 0 |
+| `crypto/mlkem` | 18 / 18 | 100% | 4 / 4 | 0 |
+| `crypto/mlkem/mlkemtest` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/pbkdf2` | 1 / 1 | 100% | 0 / 0 | 0 |
 | `crypto/rand` | 4 / 4 | 100% | 0 / 0 | 0 |
 | `crypto/rc4` | 4 / 4 | 100% | 2 / 2 | 0 |
@@ -42,6 +45,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/sha3` | 30 / 30 | 100% | 2 / 2 | 0 |
 | `crypto/sha512` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `crypto/subtle` | 8 / 8 | 100% | 0 / 0 | 0 |
+| `database/sql` | 88 / 89 | 99% | 23 / 24 | 4 |
 | `database/sql/driver` | 46 / 46 | 100% | 36 / 36 | 0 |
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding` | 6 / 6 | 100% | 6 / 6 | 0 |
@@ -93,7 +97,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
 | `os` | 66 / 131 | 50% | 10 / 12 | 4 |
-| `os/exec` | 14 / 16 | 88% | 3 / 3 | 1 |
+| `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
 | `path` | 8 / 8 | 100% | 0 / 0 | 0 |
@@ -156,10 +160,9 @@ Members of provided packages:
 
 ## Not provided
 
-52 packages:
+48 packages:
 
-* `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
-* `database/sql`
+* `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/hpke`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
 * `expvar`
@@ -194,6 +197,10 @@ Go's exported functions and methods each lowered package does not declare.
 ### container/list
 
 `Element.Next`, `Element.Prev`
+
+### database/sql
+
+`Conn.Raw`
 
 ### encoding/ascii85
 
