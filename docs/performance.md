@@ -595,6 +595,48 @@ just as contended there); `workerpool`'s two channels would split it.
 `pingpong` stays on one worker (handoff through `runnext`) and is
 uncontended.
 
+### Goroutine stack reuse (M66 T2, 2026-12-10)
+
+Since M66 an exited goroutine's stack is never unmapped: beyond the warm
+caches it goes to a cold list after its memory is released with batched
+`madvise(MADV_DONTNEED)` (docs/design/0085-goroutine-stack-reuse.md).
+Ratios GBC/Go of the median wall-clock time (`bench/guardvm/tm.go`,
+interleaved), 8 workers, `-release`. Guest: `GUEST=bench/guardvm/m66.sh
+bench/guardvm/run.sh` (Linux 6.15.11, guard regions, 8 vCPUs), 30 runs
+per variant, 3 rounds, median and range of the per-round ratios. Host
+(Linux 6.8, `mprotect`): the machine was shared by four build lanes
+(load 40-66), so the host numbers compare the T1 and T2 binaries in the
+same interleaved run (10-15 runs per variant, one round); absolute
+times are 2-4x the quiet machine's.
+
+| benchmark | T1 (before) | T2 | bar |
+|---|---|---|---|
+| goexit, guest | 9.90 (9.08-10.38) | 2.69 (2.57-3.46) | 1.25: not met |
+| goexit, guest, `MADV_FREE` variant | | 2.26 (2.09-2.88) | |
+| manyg 100000, guest | 4.91 (4.90-5.04) | 1.32 (1.29-1.56) | 1.25: not met |
+| manyg 100000, guest, `MADV_FREE` | | 1.42 (1.36-1.73) | |
+| goexit, host | 5.50 | 3.53 (`MADV_FREE` 2.77) | 1.25: not met |
+| daisy, guest | 0.74 (0.71-0.76) | 0.75 (0.70-0.76) | within 5% |
+| daisy, host | 2.05 | 1.88 | within 3%: no regression |
+| spawn / pingpong / workerpool, guest | 0.93 / 0.35 / 1.11 | 0.96 / 0.33 / 1.08 | within 5% (noise) |
+| mutexcount / atomiccount / parsum / fanin, guest | 0.57 / 0.95 / 0.93 / 0.66 | 0.57 / 0.94 / 0.95 / 0.55 | within 5% (noise) |
+
+* `strace -f -c` of goexit on the host: T1 86 600 `munmap` (33% of
+  system-call time), T2 13 `munmap` (start-up and exit only) and 17 393
+  `madvise` releasing 86 500 stacks (5 stacks per call after merging);
+  `mprotect` 87 906 → 30 692 (round 1 only: recycled stacks keep their
+  guard). goexit max RSS on the host: 145 140 KB → 133 600 KB (median of
+  5).
+* What remains: on the host goexit's wall time is 3.8 s against 1.2 s of
+  CPU time (idle workers woken by `futex` under a load of 40-66, and
+  round 1's 30 000 `mprotect` guards); in the guest round 1 (new
+  stacks, guard install and first touch) and the page faults of
+  recycled cold stacks (their memory was released). `MADV_FREE` gains
+  16% on goexit but loses 7% on manyg and leaves RSS at its peak: not
+  kept (0085 decision 2).
+* 200 000 live goroutines still run in the guest (2 vCPUs); on the host
+  30 000 run and 40 000 stop with the `vm.max_map_count` fatal error.
+
 ### Stack guard regions (M33, 2026-12-05): measured in a KVM guest
 
 Since M33 the runtime installs each stack's guard with

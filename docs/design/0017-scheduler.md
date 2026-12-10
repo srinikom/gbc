@@ -97,8 +97,12 @@ Non-goals (this milestone)
   limit are unchanged (on Linux 6.13+ since M33 the guard is a guard
   region that does not split the mapping: see the amendment "Guard
   regions (M33)"). A stack larger than 2 MiB, and each worker's
-  scheduler stack, get a mapping of their own. Released stacks are
-  `munmap`ped individually (a partial unmap of their chunk).
+  scheduler stack, get a mapping of their own. Since M66 no stack is
+  unmapped while the program runs: exited goroutines' stacks are reused
+  with their guards (warm caches, then a cold list whose memory is
+  released with batched `madvise(MADV_DONTNEED)`); see
+  [0085](0085-goroutine-stack-reuse.md). (Before M66 released stacks
+  were `munmap`ped individually, a partial unmap of their chunk.)
 * Size is set by `gbc build -stack=SIZE` (and the `GBC_STACK` environment
   variable at run time). Large stack-allocated arrays in goroutines need a
   larger value; the compiler's existing frame-size information lets it warn
@@ -108,9 +112,11 @@ Non-goals (this milestone)
   `fatal error: goroutine stack overflow (stack size N; use -stack)`,
   then exits with status 2 (same as Go's fatal errors). Stack overflow is
   not a recoverable panic (it is not in Go either).
-* Exited goroutines return their stack to a per-worker cache (bounded,
-  e.g. 64 stacks); surplus stacks are `munmap`ped. `madvise(MADV_DONTNEED)`
-  on reuse is not needed for correctness and is left to measurement.
+* Exited goroutines return their stack to a per-worker cache (64
+  stacks) and a global one (1 024); since M66 surplus stacks go to a cold
+  list after their memory is released in per-worker batches
+  (`madvise(MADV_DONTNEED)`, guards kept), and are reused before a new
+  stack is carved ([0085](0085-goroutine-stack-reuse.md)).
 
 ### Per-goroutine state (was thread-local)
 

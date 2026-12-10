@@ -268,3 +268,28 @@ docs/limitations.md and docs/performance.md:
 * If T2 shows the retained mappings matter (mprotect path), whole-chunk
   unmapping (§1 alternative (a)) is the fallback; that is a plan change,
   not a new design.
+
+## Implementation notes (M66 T2, 2026-12-10)
+
+* `gbc_galloc` takes the worker's warm cache, then the global warm cache,
+  then the worker's local cold list (refilled with up to 32 stacks from
+  the global cold list under `gbc_qmu`), then carves. `gbc_gcache` puts
+  what exceeds the global warm cache on the worker's release list;
+  `gbc_stack_release` sorts it by address with an insertion sort on the
+  list (small frame: it may run on the resumed goroutine's stack),
+  merges adjacent slots and issues one `madvise(MADV_DONTNEED)` per
+  range, then moves the stacks to the cold list under one lock. It runs
+  at 64 stacks, before the worker spins or sleeps in
+  `gbc_findrunnable`, and before a worker returning from a system call
+  without a P sleeps. There is no exit-time drain in the runtime (the
+  "drain" of §1 did not exist): stacks are unmapped by the process exit;
+  release lists left at exit are not flushed.
+* LSan root regions are unregistered in `gbc_gcache` and registered
+  again in `gbc_galloc` on reuse (sanitizer builds).
+* `MADV_FREE` was measured as a variant (performance.md "Goroutine stack
+  reuse"): 16% faster on goexit, 7% slower on manyg 100000 in the guest,
+  RSS left at the peak; `MADV_DONTNEED` kept, the variant removed.
+* The bars of goexit and manyg 100000 (1.25x Go) are not met (guest 2.69
+  and 1.32, from 9.90 and 4.91); recorded as a plan change request in
+  progress/M66.
+

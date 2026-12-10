@@ -2102,6 +2102,9 @@ typedef struct gbc_m {
 	int npostmore;
 	gbc_g *gfree;           /* exited goroutines cached by this worker */
 	int ngfree;
+	gbc_g *gcold;           /* cold ones taken from the global cold list (0085) */
+	gbc_g *grel;            /* exited ones whose stack memory is to be released */
+	int nrel;
 	char *stknext;          /* unused part of this worker's stack chunk */
 	size_t stkleft;
 	/* stacks served by tier (GBC_STATS "stacks" line, 0085): carved,
@@ -2142,6 +2145,8 @@ typedef struct gbc_sched_globals {
 	gbc_m *midle;
 	gbc_g *gfree;       /* exited goroutines beyond the workers' caches */
 	int ngfree;
+	gbc_g *gcold;       /* beyond both caches, stack memory released (0085) */
+	int ngcold;
 	int nm;             /* workers: written under qmu, read atomically */
 	/* Ps held and spinning workers: atomic read-modify-write only
 	 * (gbc_exitsyscall takes a free P without a lock) */
@@ -2186,6 +2191,8 @@ static gbc_sched_globals gbc_S GBC_LINE = {
 #define gbc_midle (gbc_S.midle)
 #define gbc_gfree (gbc_S.gfree)
 #define gbc_ngfree (gbc_S.ngfree)
+#define gbc_gcold (gbc_S.gcold)
+#define gbc_ngcold (gbc_S.ngcold)
 #define gbc_nm (gbc_S.nm)
 #define gbc_nactive (gbc_S.nactive)
 #define gbc_nspinning (gbc_S.nspinning)
@@ -2390,8 +2397,10 @@ static void gbc_stack_alloc(gbc_g *g, size_t size) {
  * GBC_STACK_CHUNK bytes, one mmap per chunk instead of one per stack;
  * each keeps its own guard: a guard region (no mapping split) when the
  * kernel has MADV_GUARD_INSTALL, else one mprotect, which splits the
- * mapping as a separate mmap would. A stack is released with munmap of
- * its own range (which removes its guard too). */
+ * mapping as a separate mmap would. A stack is never unmapped while the
+ * program runs: an exited goroutine's stack is reused (warm caches, then
+ * the cold list, whose memory is released; gbc_gcache), with its guard
+ * (docs/design/0085-goroutine-stack-reuse.md). */
 #define GBC_STACK_CHUNK ((size_t)8 << 20)
 
 static void gbc_stack_carve(gbc_m *m, gbc_g *g, size_t size) {
@@ -2411,6 +2420,7 @@ static void gbc_stack_carve(gbc_m *m, gbc_g *g, size_t size) {
 }
 
 static void gbc_postswitch(gbc_m *m);
+static void gbc_stack_release(gbc_m *m);
 
 /* In a context just resumed: complete the sanitizers' switch, then the
  * action requested for the context switched away from. */
@@ -2868,6 +2878,8 @@ static gbc_g *gbc_findrunnable(gbc_m *m) {
 	gbc_g *g = NULL;
 	if (++m->tick % 61 == 0) g = gbc_globget_lock(m, 1);
 	if (g || (g = gbc_runqget(m)) || (g = gbc_globget_lock(m, 0))) return g;
+	/* no work at hand: release the exited goroutines' stacks now (0085) */
+	if (m->grel) gbc_stack_release(m);
 	if (m->spinning || __atomic_load_n(&gbc_nspinning, __ATOMIC_RELAXED) == 0) {
 		if (!m->spinning) {
 			m->spinning = true;
@@ -2913,6 +2925,7 @@ __attribute__((noreturn)) static void gbc_mloop(void) {
 		gbc_m *m = gbc_getm();
 		if (!m->hasp) {
 			/* returned from a system call without a P */
+			if (m->grel) gbc_stack_release(m);
 			gbc_mu_lock(&gbc_qmu);
 			gbc_stopm_locked(m);
 			gbc_mu_unlock(&gbc_qmu);
@@ -3568,22 +3581,58 @@ static int gbc_select(gbc_scase *cs, int n, bool dflt, bool *ok) {
 /* ---- goroutines ---- */
 
 #ifdef GBC_USCHED
-static void gbc_gdestroy(gbc_g *v) {
-#ifdef GBC_ASAN
-	__lsan_unregister_root_region(v->asan_bottom, v->asan_size);
-#endif
-	munmap(v->stk, v->stksz + GBC_GUARD);
-#ifdef GBC_TSAN
-	__tsan_destroy_fiber(v->tsan_fiber);
-#endif
-	free(v);
+/* Release the memory of the stacks on m's release list and move them to
+ * the global cold list (0085 decision 2): sorted by address, adjacent
+ * stacks merged (the guard between two slots of a chunk is inside the
+ * merged range: guard regions survive MADV_DONTNEED, and an mprotect
+ * guard is its own PROT_NONE mapping, which it leaves PROT_NONE), one
+ * madvise per range. Guards are never removed. Called with no lock held,
+ * on g0 or in gbc_gcache; a small frame (it may run on a goroutine's
+ * stack). */
+__attribute__((noinline)) static void gbc_stack_release(gbc_m *m) {
+	gbc_g *list = m->grel;
+	int n = m->nrel;
+	m->grel = NULL;
+	m->nrel = 0;
+	if (!list) return;
+	/* insertion sort by stack address (at most ~100 stacks) */
+	gbc_g *sorted = NULL, *last = NULL;
+	while (list) {
+		gbc_g *v = list;
+		list = v->next;
+		gbc_g **pp = &sorted;
+		while (*pp && (*pp)->stk < v->stk) pp = &(*pp)->next;
+		v->next = *pp;
+		*pp = v;
+	}
+	char *lo = NULL, *hi = NULL;
+	for (gbc_g *v = sorted; v; v = v->next) {
+		char *b = v->stk + GBC_GUARD, *e = b + v->stksz;
+		if (lo && v->stk == hi) {
+			hi = e;
+		} else {
+			if (lo) (void)madvise(lo, (size_t)(hi - lo), MADV_DONTNEED);
+			lo = b;
+			hi = e;
+		}
+		last = v;
+	}
+	if (lo) (void)madvise(lo, (size_t)(hi - lo), MADV_DONTNEED);
+	gbc_mu_lock(&gbc_qmu);
+	last->next = gbc_gcold;
+	gbc_gcold = sorted;
+	__atomic_store_n(&gbc_ngcold, gbc_ngcold + n, __ATOMIC_RELAXED);
+	gbc_mu_unlock(&gbc_qmu);
+	__atomic_store_n(&m->stk_released, m->stk_released + (uint64_t)n, __ATOMIC_RELAXED);
 }
 
-/* A goroutine with a stack: cached by this worker, then by others (the
- * global cache), or new. No lock held. */
+/* A goroutine with a stack, by tier (0085): cached by this worker, by
+ * others (the global cache), a cold one (memory released), or new. No
+ * lock held. */
 static gbc_g *gbc_galloc(void) {
 	gbc_m *m = gbc_getm();
-	if (!m->gfree && __atomic_load_n(&gbc_ngfree, __ATOMIC_RELAXED) > 0) {
+	if (!m->gfree && (__atomic_load_n(&gbc_ngfree, __ATOMIC_RELAXED) > 0 ||
+	                  (!m->gcold && __atomic_load_n(&gbc_ngcold, __ATOMIC_RELAXED) > 0))) {
 		gbc_mu_lock(&gbc_qmu);
 		while (gbc_gfree && m->ngfree < GBC_GLOCAL / 2) {
 			gbc_g *v = gbc_gfree;
@@ -3593,6 +3642,13 @@ static gbc_g *gbc_galloc(void) {
 			m->gfree = v;
 			m->ngfree++;
 		}
+		for (int k = 0; !m->gfree && gbc_gcold && k < GBC_GLOCAL / 2; k++) {
+			gbc_g *v = gbc_gcold;
+			gbc_gcold = v->next;
+			__atomic_store_n(&gbc_ngcold, gbc_ngcold - 1, __ATOMIC_RELAXED);
+			v->next = m->gcold;
+			m->gcold = v;
+		}
 		gbc_mu_unlock(&gbc_qmu);
 	}
 	gbc_g *g = m->gfree;
@@ -3600,6 +3656,11 @@ static gbc_g *gbc_galloc(void) {
 		m->gfree = g->next;
 		m->ngfree--;
 		__atomic_store_n(&m->stk_warm, m->stk_warm + 1, __ATOMIC_RELAXED);
+	} else if ((g = m->gcold)) {
+		m->gcold = g->next;
+		__atomic_store_n(&m->stk_cold, m->stk_cold + 1, __ATOMIC_RELAXED);
+	}
+	if (g) {
 		gbc_g keep = *g;
 		memset(g, 0, sizeof *g);
 		g->stk = keep.stk;
@@ -3609,6 +3670,7 @@ static gbc_g *gbc_galloc(void) {
 		g->asan_bottom = keep.asan_bottom;
 		g->asan_size = keep.asan_size;
 		__asan_unpoison_memory_region(g->stk + GBC_GUARD, g->stksz);
+		__lsan_register_root_region(g->asan_bottom, g->asan_size);
 #endif
 #ifdef GBC_TSAN
 		g->tsan_fiber = keep.tsan_fiber;
@@ -3628,20 +3690,25 @@ static gbc_g *gbc_galloc(void) {
 
 /* After an exited goroutine's last switch (GBC_POST_FREE): cache it on
  * this worker; half of a full cache moves to the global one, and what
- * exceeds GBC_GFREE_MAX there is released. */
+ * exceeds GBC_GFREE_MAX there goes on this worker's release list, flushed
+ * to the cold list in batches (gbc_stack_release). A cached stack is not
+ * a LeakSanitizer root (a dead goroutine owns nothing; 0085 §4). */
 static void gbc_gcache(gbc_m *m, gbc_g *g) {
+#ifdef GBC_ASAN
+	__lsan_unregister_root_region(g->asan_bottom, g->asan_size);
+#endif
 	g->next = m->gfree;
 	m->gfree = g;
 	if (++m->ngfree <= GBC_GLOCAL) return;
-	gbc_g *drop = NULL;
 	gbc_mu_lock(&gbc_qmu);
 	while (m->ngfree > GBC_GLOCAL / 2) {
 		gbc_g *v = m->gfree;
 		m->gfree = v->next;
 		m->ngfree--;
 		if (gbc_ngfree >= GBC_GFREE_MAX) {
-			v->next = drop;
-			drop = v;
+			v->next = m->grel;
+			m->grel = v;
+			m->nrel++;
 			continue;
 		}
 		v->next = gbc_gfree;
@@ -3649,11 +3716,7 @@ static void gbc_gcache(gbc_m *m, gbc_g *g) {
 		__atomic_store_n(&gbc_ngfree, gbc_ngfree + 1, __ATOMIC_RELAXED);
 	}
 	gbc_mu_unlock(&gbc_qmu);
-	while (drop) {
-		gbc_g *v = drop;
-		drop = v->next;
-		gbc_gdestroy(v);
-	}
+	if (m->nrel >= GBC_GLOCAL) gbc_stack_release(m);
 }
 
 /* Release a parked select's channel locks. Copy them first: the parked

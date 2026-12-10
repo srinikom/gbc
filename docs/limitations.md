@@ -1527,11 +1527,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   machine without virtualisation yet): `daisy` 27–32% faster than with
   `mprotect` but still ~9% (−2% to +16%) slower than Go there, above
   M33's 5% bar (one `madvise` and the first touch of a 256 KiB stack
-  per new goroutine remain); a goroutine that exits while the stack
-  caches are full (64 per worker, 1 024 global) `munmap`s its stack,
-  so a program ending tens of thousands of goroutines at once spends
-  most of its time in the kernel (30 000: ~0.6 s vs Go ~0.15 s, on
-  both guard paths; docs/performance.md "Stack guard regions"); one
+  per new goroutine remain); goroutine stacks are never unmapped while
+  the program runs (M66, 0085): after a burst of goroutines ends the
+  program keeps its peak stack address space (`MAP_NORESERVE`, resident
+  memory released with `MADV_DONTNEED`), so under strict overcommit
+  (`vm.overcommit_memory=2`) its commit charge stays at the peak, and on
+  the `mprotect` path its mapping count stays at the peak too; one
   worker spins at a time;
   stdout writes through stdio are not system-call
   handoffs; `runtime.GOMAXPROCS` only queries.

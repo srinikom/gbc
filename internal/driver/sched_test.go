@@ -449,7 +449,7 @@ func TestSchedStackGuard(t *testing.T) {
 			t.Errorf("GBC_STACKGUARD=%q: stderr %q does not report %q", c.mode, stderr, want)
 		}
 		// M66: the stacks line follows the stackguard line; every
-		// goroutine started (100) got a new or a warm stack
+		// goroutine started (100) got a new, a warm or a cold stack
 		var nw, wm, cd, rl int
 		i := strings.Index(stderr, "gbc: stackguard=")
 		if i < 0 {
@@ -461,8 +461,8 @@ func TestSchedStackGuard(t *testing.T) {
 		}
 		if _, err := fmt.Sscanf(rest, "gbc: stacks new=%d warm=%d cold=%d released=%d\n", &nw, &wm, &cd, &rl); err != nil {
 			t.Errorf("GBC_STACKGUARD=%q: no stacks line after the stackguard line in %q: %v", c.mode, stderr, err)
-		} else if nw+wm != 100 {
-			t.Errorf("GBC_STACKGUARD=%q: stacks new=%d warm=%d, want new+warm=100 (goroutines started)", c.mode, nw, wm)
+		} else if nw+wm+cd != 100 {
+			t.Errorf("GBC_STACKGUARD=%q: stacks new=%d warm=%d cold=%d, want new+warm+cold=100 (goroutines started)", c.mode, nw, wm, cd)
 		}
 	}
 	if opts.Sanitize || opts.TSan {
@@ -477,6 +477,67 @@ func TestSchedStackGuard(t *testing.T) {
 		const msg = "fatal error: goroutine stack overflow (stack size 256 KiB"
 		if code != 2 || !strings.Contains(stderr, msg) {
 			t.Errorf("GBC_STACKGUARD=%q overflow: exit %d, stderr %q; want exit 2 and %q", mode, code, stderr, msg)
+		}
+	}
+}
+
+// TestSchedStackReuse: exited goroutines' stacks beyond the warm caches
+// go to the cold list with their guard kept and are reused (M66,
+// docs/design/0085-goroutine-stack-reuse.md): run/sched_overflow_reuse.go
+// with "nooverflow" serves cold stacks (GBC_STATS) on each guard path; the
+// overflow on a cold stack is the fatal error of a new one.
+func TestSchedStackReuse(t *testing.T) {
+	opts := driver.BuildOptions{Sched: "user"}
+	if !opts.UserSched() {
+		t.Skip("the user-space scheduler is not available on this target")
+	}
+	exe := buildSched(t, "../run/sched_overflow_reuse.go", &opts)
+	modes := []string{"", "mprotect"}
+	if kernelAtLeast(t, 6, 13) {
+		modes = append(modes, "madvise")
+	}
+	for _, mode := range modes {
+		for _, arg := range []string{"nooverflow", "overflow"} {
+			if arg == "overflow" && (opts.Sanitize || opts.TSan) {
+				continue // the sanitizers report faults (stack overflow) themselves
+			}
+			cmd := schedCmd(exe, opts, arg)
+			cmd.Env = append(os.Environ(), "GBC_STATS=1", "GBC_MAXPROCS=4")
+			if mode != "" {
+				cmd.Env = append(cmd.Env, "GBC_STACKGUARD="+mode)
+			}
+			var o, e strings.Builder
+			cmd.Stdout, cmd.Stderr = &o, &e
+			err := cmd.Run()
+			code := 0
+			if ee, ok := err.(*exec.ExitError); ok {
+				code = ee.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			stderr := e.String()
+			if arg == "overflow" {
+				const msg = "fatal error: goroutine stack overflow (stack size 256 KiB; build with -stack or set GBC_STACK)"
+				if code != 2 || !strings.Contains(stderr, msg) {
+					t.Errorf("GBC_STACKGUARD=%q overflow: exit %d, stderr %q; want exit 2 and %q", mode, code, stderr, msg)
+				}
+				continue
+			}
+			if code != 0 || o.String() != "total 8002000\n" {
+				t.Errorf("GBC_STACKGUARD=%q: exit %d, stdout %q, stderr %q", mode, code, o.String(), stderr)
+			}
+			var nw, wm, cd, rl int
+			i := strings.Index(stderr, "gbc: stacks ")
+			if i < 0 {
+				t.Errorf("GBC_STACKGUARD=%q: no stacks line in %q", mode, stderr)
+				continue
+			}
+			if _, err := fmt.Sscanf(stderr[i:], "gbc: stacks new=%d warm=%d cold=%d released=%d", &nw, &wm, &cd, &rl); err != nil {
+				t.Fatal(err)
+			}
+			if nw+wm+cd != 6000 || cd == 0 || rl < cd || nw > 4000+4*64 {
+				t.Errorf("GBC_STACKGUARD=%q: stacks new=%d warm=%d cold=%d released=%d; want new+warm+cold=6000 (goroutines started), cold > 0, released >= cold, new <= 4256", mode, nw, wm, cd, rl)
+			}
 		}
 	}
 }

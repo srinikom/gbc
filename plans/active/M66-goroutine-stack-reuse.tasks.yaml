@@ -28,8 +28,17 @@ tasks:
       - "no regression: the rest of the M25 table within 5% of the T1 baseline ratios, daisy on the host within 3%; 200 000 live goroutines still run in the guest; on the host 30 000 run and 40 000 still stop with the existing vm.max_map_count fatal error"
       - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; TestSchedStress on 1, 2 and 8 workers; make check green"
       - "docs: 0017 'Stacks' points to 0085; docs/limitations.md (retained address space and commit charge, the munmap-per-exit note removed); docs/performance.md section with the host and guest tables; docs/testing.md lists the new fixtures"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "run fixtures sched_overflow_reuse and sched_overflow_reuse_mprotect (GBC_MAXPROCS=4; 4 000 goroutines exit, 2 000 stay alive, the next one overflows on a cold stack): exit 2 and 'fatal error: goroutine stack overflow (stack size 256 KiB; build with -stack or set GBC_STACK)'; TestSchedStackReuse runs the program with 'nooverflow' and GBC_STATS=1 on each path the machine has: new+warm+cold = 6000, cold > 0, released >= cold; go test ./internal/driver -run 'TestSched|TestRunFixtures/(sched_|conc_)' ok (275 s)"
+      - "run fixture sched_stack_reuse (gocompat, GBC_MAXPROCS=4): 2 000 goroutines fill a [2048]int local and exit, three rounds of 2 000 on recycled warm and cold stacks report no non-zero local; output equals go run (TestGoCompat/sched_stack_reuse ok), leak check clean on both runtimes"
+      - "NOT MET (plan change request in progress/M66): goexit guest 2.69x Go (2.57-3.46; T1 9.90), host 3.53x (T1 5.50, same interleaved run, load 40-66); manyg 100000 guest 1.32x (1.29-1.56; T1 4.91). goexit max RSS 133 600 KB vs T1 145 140 (<= 1.05x met); strace -f -c of goexit on the host: 13 munmap in all (no per-goroutine munmap), 17 393 madvise"
+      - "MADV_FREE variant: goexit guest 2.26x, host 2.77x; manyg 100000 guest 1.42x; recorded in progress/M66 Decisions; MADV_DONTNEED kept, the variant (GBC_STACKRELEASE, measurement only) removed"
+      - "no regression: guest M25 table within noise of T1 (spawn 0.96/0.93, pingpong 0.33/0.35, workerpool 1.08/1.11, mutexcount 0.57/0.57, atomiccount 0.94/0.95, parsum 0.95/0.93, fanin 0.55/0.66, daisy 0.75/0.74); daisy host T2 1.88x vs T1 2.05x in the same interleaved run (15 runs each); guest (2 vCPUs): manyg 200000 runs (stacks new=200001); host: manyg 30000 runs, 40000 stops with the vm.max_map_count fatal error (exit 2)"
+      - "GOFLAGS=-p=2 GBC_SANITIZE=1 go test -parallel 2 ./internal/driver -run 'TestRunFixtures/(sched_|conc_)|TestSchedStackGuard|TestSchedStackReuse': all pass except sched_sleep/threads (sleepers 200 and 250 ms woke out of order on the threads runtime under load ~50; this change touches only the user scheduler; the user variant passes); same with GBC_SANITIZE=thread setarch -R: ok (126 s); TestSchedStress (1, 2, 8 workers) inside the TestSched run above: ok; TestNoGCDependencies ok; full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "docs: 0017 'Stacks' points to 0085; 0085 implementation notes; docs/limitations.md (retained address space and commit charge, munmap-per-exit note removed); docs/performance.md 'Goroutine stack reuse (M66 T2)'; docs/testing.md (fixtures, TestSchedStackReuse)"
   - id: T3
     description: "0085 decision 3 (decided, delegated 2026-12-09: (a) with (b) as a measured variant, else (c) by plan change): on the guard-region path, install the guards of a new chunk's slots with one vectored process_madvise call when a start-up probe finds it works (else one madvise per stack, as today); measure MADV_POPULATE_WRITE of each slot's top page as a variant; keep each only if daisy improves by at least 3% in the guest"
     deps: [T2]
