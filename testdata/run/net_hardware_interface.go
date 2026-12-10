@@ -31,12 +31,10 @@ func getHardwareInterface(name string) (string, []byte) {
 	}
 	for _, ifs := range interfaces {
 		if len(ifs.HardwareAddr) >= 6 && (name == "" || name == ifs.Name) {
-			// uuid returns ifs.HardwareAddr as the []byte result; GBC
-			// needs the conversion written out (Go's assignability of a
-			// named slice type to []byte is not translated yet) and a
-			// copy (the cache keeps the interface's address)
+			// the cache keeps the interface's address: GBC copies it
+			// where Go shares it
 			//gbc:clone
-			return ifs.Name, []byte(ifs.HardwareAddr)
+			return ifs.Name, ifs.HardwareAddr
 		}
 	}
 	return "", nil

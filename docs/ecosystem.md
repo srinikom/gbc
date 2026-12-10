@@ -412,7 +412,7 @@ resolve); the status is unchanged and the manifest is not edited.
 
 | Package | Before | After | Next blocker (first error) | Owner |
 |---|---|---|---|---|
-| `google/uuid` | blocked:translate, tests blocked:reflect | unchanged | `node.go:12` cannot tell what `nodeMu` protects (package variables `ifname`, `nodeID`, `interfaces`, `clockSeq`, `rander` written in callees under `nodeMu`/`timeMu`); behind it, `node_net.go:29` returns `ifs.HardwareAddr` (a `net.HardwareAddr`) as a `[]byte` result: Go's assignability of a named slice type to its unnamed underlying type is not translated (the translation must write `[]byte(...)`; no plan yet, a translator maintenance candidate) | M98 |
+| `google/uuid` | blocked:translate, tests blocked:reflect | unchanged | `node.go:12` cannot tell what `nodeMu` protects (package variables `ifname`, `nodeID`, `interfaces`, `clockSeq`, `rander` written in callees under `nodeMu`/`timeMu`); behind it, `node_net.go:29` returns `ifs.HardwareAddr` from the package-level cache ("cannot move out of ifs.HardwareAddr, which is behind a reference": GBC copies it with `//gbc:clone` where Go shares it; the named-to-unnamed `[]byte` result itself translates, maintenance 2026-12-10) | M98 |
 
 ## M76 re-runs (curve public-key crypto)
 
